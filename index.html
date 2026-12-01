@@ -8,6 +8,32 @@
 </head>
 <body>
   <div id="app"></div>
+  <script>
+    (function () {
+      function showErrBox(msg) {
+        var box = document.getElementById("cic-debug-err");
+        if (!box) {
+          box = document.createElement("pre");
+          box.id = "cic-debug-err";
+          box.style.cssText =
+            "position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;" +
+            "background:#3b0712;color:#fecdd3;border:1px solid #fb7185;" +
+            "padding:10px;border-radius:6px;font-size:11px;white-space:pre-wrap;" +
+            "max-height:45vh;overflow:auto;";
+          document.body.appendChild(box);
+        }
+        box.textContent += msg + "\n";
+      }
+      window.addEventListener("error", function (ev) {
+        var file = ev.filename ? ev.filename.split("/").pop() : "unknown";
+        showErrBox("[ERROR] " + file + " (L" + ev.lineno + "): " + ev.message);
+      });
+      window.addEventListener("unhandledrejection", function (ev) {
+        showErrBox("[PROMISE] " + String(ev.reason));
+      });
+    })();
+  </script>
+
 
   <!-- SOLOMON CIC v3.7.0 マルチファイル構成（読み込み順厳守）
        1. js/data.js   : マスターデータ＆シナリオ定義
