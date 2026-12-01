@@ -1,34 +1,27 @@
 <!DOCTYPE html>
-<!--
-=== SOLOMON CIC 内蔵開発メモ (v3.7.0 / マルチファイル分割完了版) ===
-[開発ルール]
-1. UIレイアウト(左右パネル/中央海図Canvas/上部バー/下部バー/個艦詳細モーダル)と既存ロジックを厳守。
-2. マルチファイル構成（index.html / css/style.css / js/data.js / js/state.js / js/fleet.js / js/combat.js / js/ui.js / js/canvas.js）でモジュール管理。
-3. バージョン表記およびこの冒頭コメントの履歴・次期タスクを常に最新化すること。
-[実装済機能]
-- 編成/電探史実準拠(翔鶴電探1/比叡0/秋雲・舞風配置)、ヘンダーソン飛行場・ツラギ基地攻撃/艦砲射撃/制圧/偵察インテル管理(自然回復なし)
-- ツラギ夜間哨戒PBY(ASV電探/月明触接＆夜間雷撃)、ムンダ監視哨(沿岸通報＆搭乗員救助)
-- Step1-4完了: 多区画ダメージ(compartments)、対空区画＆定数:稼働門数(aaMounts)、3区分装甲(armorProfile)、距離帯別(近/中/遠)砲雷撃＆連鎖効果、2段階対空弾幕、CICデザイン個艦詳細モーダル(区画・装甲/兵装・対空/練度・状態タブ)
-- v3.7.0: 静的データ文字列圧縮・UIデータ駆動ビルダー・マルチファイルモジュール分割完了
-[次期タスク: Step 5 (v3.7.1)]
-1. 多区画応急工作・優先修復区画指示(自動/飛行甲板/機関・舵/主砲・火器)の実装とモーダル・艦カード連携、区画別火災/浸水管理。
-2. 全艦種データ・戦闘バランスの最終点検。
-3. セーブ機能 Step 1〜3（オートセーブ・作戦記録モーダル・JSON入出力）。
--->
 <html lang="ja">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>SOLOMON CIC v3.7.0 - ソロモン海戦術情報室</title>
-<link rel="stylesheet" href="css/style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SOLOMON CIC — 第二次ソロモン海戦 戦術シミュレーション v3.7.0</title>
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-<div id="app-root"></div>
-<script src="js/data.js"></script>
-<script src="js/state.js"></script>
-<script src="js/fleet.js"></script>
-<script src="js/combat.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/canvas.js"></script>
+  <div id="app"></div>
+
+  <!-- SOLOMON CIC v3.7.0 マルチファイル構成（読み込み順厳守）
+       1. js/data.js   : マスターデータ＆シナリオ定義
+       2. js/state.js  : 状態管理・幾何計算・偵察インテル・フェイズログ
+       3. js/fleet.js  : 艦隊管理・空母甲板運用・索敵計画・敵移動/航空
+       4. js/combat.js : 5フェイズ戦術戦闘エンジン（索敵・空戦・砲雷撃・応急工作）
+       5. js/ui.js     : CICシェルDOM生成・左右パネル描画・詳細モーダル
+       6. js/canvas.js : 戦術海図Canvas描画・タッチ/マウス入力・起動処理
+  -->
+  <script src="js/data.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/fleet.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/canvas.js"></script>
 </body>
 </html>
