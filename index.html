@@ -2,12 +2,26 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BOOT TEST</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SOLOMON CIC — 第二次ソロモン海戦 戦術シミュレーション v3.7.0</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div id="app"></div>
-  <script>document.getElementById('app').textContent='BOOT OK';</script>
+
+  <!-- SOLOMON CIC v3.7.0 マルチファイル構成（読み込み順厳守）
+       1. js/data.js   : マスターデータ＆シナリオ定義
+       2. js/state.js  : 状態管理・幾何計算・偵察インテル・フェイズログ
+       3. js/fleet.js  : 艦隊管理・空母甲板運用・索敵計画・敵移動/航空
+       4. js/combat.js : 5フェイズ戦術戦闘エンジン（索敵・空戦・砲雷撃・応急工作）
+       5. js/ui.js     : CICシェルDOM生成・左右パネル描画・詳細モーダル
+       6. js/canvas.js : 戦術海図Canvas描画・タッチ/マウス入力・起動処理
+  -->
+  <script src="js/data.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/fleet.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/canvas.js"></script>
 </body>
 </html>
