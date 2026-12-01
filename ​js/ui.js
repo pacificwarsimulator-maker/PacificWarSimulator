@@ -1,333 +1,618 @@
-// === [MODULE 5: CIC SHELL BUILDER, UI RENDERER & PANEL CONTROLS (v3.7.0)] ===
-(function buildShellDom() {
-  const mkBtns = (arr, cls, idPrefix, fn) => arr.map(([k, t, a]) => `<button id="${idPrefix}-${k}" class="${cls}${a ? ' active' : ''}" onclick="${fn(k)}">${t}</button>`).join('');
-  const subtabs = mkBtns([['all','すべて',1],['recon','📋 索敵計画',0],['fleet','艦隊・損傷図',0]], 'subtab-btn', 'subtab', k => `setLeftSubtab('${k}')`);
-  const modes = mkBtns([['select','🎯 選択',1],['waypoint','🧭 航路移動',0],['airstrike','✈️ 航空作戦',0],['ruler','📏 測距',0],['fit','🗺️ 全体表示',0]], 'mode-btn', 'mode', k => k === 'fit' ? 'fitAllMap()' : `setMapMode('${k}')`);
-  document.getElementById('app-root').innerHTML = `
-  <header id="top-bar">
-    <div class="top-group"><span class="cic-title">⚓ SOLOMON CIC v3.7.0</span><span id="hud-turn-clock" class="badge">T1/73 8/24 05:00</span><span id="hud-tod" class="badge badge-dawn">薄明</span><span id="hud-moon" class="badge">🌔 十三夜・満月前(月照88%)</span></div>
-    <div class="top-group"><span id="hud-fleet-summary" class="badge">味方: 4隊/32艦</span><span id="hud-landing-summary" class="badge" style="border-color:#fbbf24;color:#fde68a;">🚢 輸送3隻 残42h [飛行場未偵察]</span><span id="hud-recon-summary" class="badge">索敵機 待機:33(遅0) 飛行:0 触接:0 整備:0</span></div>
-    <div class="top-group"><button id="btn-layers" class="btn btn-sm active" onclick="toggleLayerMenu(event)">👁 レイヤー (4/4)</button><button id="btn-fog" class="btn btn-sm active" onclick="toggleFog()">視界制限: ON</button><button id="btn-next-turn" class="btn btn-primary" onclick="advanceTurn()">▶ 1時間進行</button></div>
-  </header>
-  <div id="layer-popover" onclick="event.stopPropagation()">
-    <div class="layer-pop-header"><span>👁 CIC 表示レイヤー切替</span><button class="btn btn-sm" style="padding:1px 5px;" onclick="closeLayerMenu()">✕</button></div>
-    <div id="layer-list-wrap"></div>
-    <div class="grid-2 mt2"><button class="btn btn-sm btn-primary" onclick="applyLayerPreset('all')">すべてON</button><button class="btn btn-sm btn-primary" onclick="applyLayerPreset('combat')">戦術集中</button></div>
-  </div>
-  <main id="main-workspace">
-    <aside id="left-panel" class="side-panel">
-      <div class="panel-header"><span class="panel-title-text">味方艦隊指揮・索敵計画</span><button class="btn btn-sm" onclick="togglePanel('left-panel')">◀▶</button></div>
-      <div class="panel-subbar">${subtabs}</div>
-      <div id="left-panel-body" class="panel-body"></div>
-    </aside>
-    <section id="map-container">
-      <canvas id="tactical-canvas"></canvas>
-      <div id="map-hud-top"><div id="hud-mode-hint" class="hud-pill">モード: 選択（艦隊/基地タップで詳細）</div><div id="hud-cursor-info" class="hud-pill">縮尺: 1.45x [標準]</div></div>
-      <div id="cic-toast"></div><div id="base-info-chip"></div>
-      <div id="zoom-controls"><button class="zoom-btn" onclick="zoomMap(1.25)">＋</button><button class="zoom-btn" onclick="zoomMap(0.8)">－</button></div>
-    </section>
-    <aside id="right-panel" class="side-panel">
-      <div class="panel-header"><button class="btn btn-sm" onclick="togglePanel('right-panel')">◀▶</button><span class="panel-title-text">敵接触・基地航空・ログ</span></div>
-      <div id="right-panel-body" class="panel-body"></div>
-    </aside>
-  </main>
-  <footer id="bottom-bar">${modes}</footer>
-  <div id="ship-detail-backdrop" onclick="closeShipDetailModal()"><div id="ship-detail-modal" onclick="event.stopPropagation()"></div></div>`;
-})();
+/* ============================================================================
+   SOLOMON CIC — 第二次ソロモン海戦 戦術シミュレーション v3.7.0
+   CICシェルDOM生成・左右パネル描画・詳細モーダル（js/ui.js）
+   ============================================================================ */
 
-const LAYER_DEFS = [['chartTerrain', '🗺️ 地名・海図地形', '島嶼・等深線・等高線・詳細地名'], ['bases', '★ 基地・行動圏', '航空/水上機拠点・哨戒圏リング'], ['tracksRecon', '✈️ 航跡・索敵線', '艦隊予定航路・索敵範囲・未帰還地点'], ['grid', '📐 座標グリッド', '50nm経緯線・海図スケールバー']];
-const uiStat = (lbl, val, col = '') => `<div class="stat-box"><span class="stat-label">${lbl}</span><span class="stat-val"${col ? ` style="color:${col};"` : ''}>${val}</span></div>`;
-const uiGrid = (cols, stats) => `<div class="grid-${cols}">${stats.map(s => uiStat(...s)).join('')}</div>`;
-const uiBadge = (txt, col = '', border = '') => `<span class="badge"${(col || border) ? ` style="${col ? `color:${col};` : ''}${border ? `border-color:${border};` : ''}"` : ''}>${txt}</span>`;
-const uiSeg = (opts, cur, fn) => `<div class="seg-group">${opts.map(([v, lbl, dis]) => `<button class="seg-btn${cur === v ? ' active' : ''}" ${dis ? 'disabled' : ''} onclick="${fn(v)}">${lbl}</button>`).join('')}</div>`;
-const uiRow = (lbl, inner) => `<div class="recon-row"><span class="recon-label">${lbl}</span>${inner}</div>`;
-const uiRows = rows => rows.map(([l, h]) => uiRow(l, h)).join('');
-const uiBtnGrid = (cols, btns) => `<div class="grid-${cols} mt4">${btns.map(([lbl, fn, cls = '', dis = false]) => `<button class="btn btn-sm ${cls}" ${dis ? 'disabled' : ''} onclick="${fn}">${lbl}</button>`).join('')}</div>`;
-const uiCard = (title, rightHtml, body, borderColor = '', extraCls = '') => `<div class="card${extraCls ? ' ' + extraCls : ''}"${borderColor ? ` style="border-color:${borderColor};"` : ''}><div class="card-header"><span>${title}</span>${rightHtml || ''}</div>${body}</div>`;
-const uiBanner = (cls, text) => `<div class="${cls}">${text}</div>`;
-const uiFuelBar = (pct, col, cls = 'fuel') => `<div class="${cls}-bar-bg"><div class="${cls}-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;background:${col};"></div></div>`;
-const uiSdRow = (titleHtml, rightHtml, subLines = [], barSpec = null, borderCol = '') => `<div class="sd-row"${borderCol ? ` style="border-color:${borderCol};"` : ''}><div class="fb">${titleHtml}${rightHtml}</div>${subLines.map(s => `<div class="mono9 mt2" style="color:${s[1] || 'var(--tx-mu)'};">${s[0]}</div>`).join('')}${barSpec ? uiFuelBar(barSpec[0], barSpec[1], 'sd') : ''}</div>`;
-const getStrikeGuideTag = sm => sm.mode !== 'outbound' ? '' : (sm.guidanceMode === 'shadow' ? ' [📡触接誘導]' : (sm.guidanceMode === 'lkp' ? ' [⚠️最終位置へ]' : ''));
-const getStrikeReturnLabel = (sm, recDest, isShort = false) => {
-  if (!recDest) recDest = resolveStrikeRecoveryDestination(sm);
-  if (recDest.kind === 'divert_cv') return isShort ? `[⚠️代替:${recDest.tf.shortName}]` : `↩ 代替空母へ針路変更 → ${recDest.tf.name}`;
-  if (recDest.kind === 'ditch_escort') return isShort ? `[🛟不時着水救助:${recDest.tf.shortName}]` : `🛟 不時着水救助へ向かう → ${recDest.tf.name}`;
-  if (recDest.kind === 'lost') return isShort ? '[⚠️帰還先喪失]' : '⚠️ 帰還先喪失・不時着域へ';
-  return isShort ? '' : (sm.bingoRtb ? `↩ 燃料限界帰投 → ${recDest.name}` : `↩ 帰投中 → ${recDest.name}`);
-};
-function initLayerMenuDom() { const wrap = document.getElementById('layer-list-wrap'); if (wrap) wrap.innerHTML = LAYER_DEFS.map(([k, title, sub]) => `<div class="layer-item-row" onclick="toggleLayer('${k}')"><div><span class="layer-item-title">${title}</span><span class="layer-item-sub">${sub}</span></div><span id="layer-state-${k}" class="layer-pill on">ON</span></div>`).join(''); }
-function renderAll() { renderTopBar(); renderLeftPanel(); renderRightPanel(); if (gameState.selectedBaseId) showBaseInfoChip(gameState.selectedBaseId); if (gameState.shipDetailTarget) renderShipDetailModal(); scheduleDrawMap(); }
-function renderTopBar() {
-  const tod = getTimeOfDayInfo(gameState.hour), moon = getMoonPhaseInfo(gameState.turn);
-  document.getElementById('hud-turn-clock').textContent = `T${gameState.turn}/73 ${getScenarioDateStr()} ${formatClock(gameState.hour)}`;
-  const todEl = document.getElementById('hud-tod'); todEl.textContent = tod.label; todEl.className = `badge ${tod.cls}`;
-  const moonEl = document.getElementById('hud-moon'); if (moonEl) moonEl.textContent = `${moon.icon} ${moon.label}`;
-  const aTfs = getActiveTaskForces('allied'), retCount = gameState.taskForces.filter(t => t.side === 'allied' && t.retreated).length;
-  document.getElementById('hud-fleet-summary').textContent = `味方: ${aTfs.length}隊/${aTfs.reduce((acc, t) => acc + getAliveShips(t).length, 0)}艦${retCount > 0 ? `(離脱${retCount}隊)` : ''}`;
-  const lSum = getConvoyLandingSummary(), hIntel = lSum.hIntel, lEl = document.getElementById('hud-landing-summary');
-  if (lEl) {
-    if (lSum.status === 'succeeded') { lEl.textContent = `🎉 揚陸成功(T${lSum.landingTurn})`; lEl.style.borderColor = '#34d399'; lEl.style.color = '#6ee7b7'; }
-    else if (lSum.status === 'failed_sunk' || lSum.status === 'failed_timeout') { lEl.textContent = `🚨 揚陸失敗(${lSum.status === 'failed_sunk' ? '船団喪失' : '期限超過'})`; lEl.style.borderColor = '#f87171'; lEl.style.color = '#fca5a5'; }
-    else { lEl.textContent = `🚢 輸送${lSum.aliveApCount}隻 残${lSum.remHours}h ${!hIntel?.isKnown ? '[飛行場未偵察]' : (hIntel.isStale ? '[要再偵察]' : (hIntel.suppressedKnown ? '[飛行場制圧確認]' : '[飛行場稼働中]'))}`; const okH = hIntel?.isKnown && !hIntel.isStale && hIntel.suppressedKnown; lEl.style.borderColor = okH ? '#34d399' : '#fbbf24'; lEl.style.color = okH ? '#a7f3d0' : '#fde68a'; }
+let toastTimer = null;
+
+function showToast(message) {
+  let el = document.getElementById("cic-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "cic-toast";
+    el.className = "toast-banner";
+    document.body.appendChild(el);
   }
-  const rc = getAllAlliedReconCounts(); document.getElementById('hud-recon-summary').textContent = `索敵機 待機:${rc.standby}(遅${rc.delayed}) 飛行:${rc.flying} 触接:${rc.shadowing} 整備:${rc.maint}`;
-  const cnt = LAYER_DEFS.filter(([k]) => gameState.layers[k]).length, lBtn = document.getElementById('btn-layers');
-  if (lBtn) { lBtn.textContent = `👁 レイヤー (${cnt}/4)`; lBtn.classList.toggle('active', gameState.layerMenuOpen || cnt > 0); }
-  for (const [k] of LAYER_DEFS) { const p = document.getElementById(`layer-state-${k}`); if (p) { p.textContent = gameState.layers[k] ? 'ON' : 'OFF'; p.className = `layer-pill ${gameState.layers[k] ? 'on' : 'off'}`; } }
-  const fBtn = document.getElementById('btn-fog'); fBtn.textContent = `視界制限: ${gameState.fogOfWar ? 'ON' : 'OFF'}`; fBtn.classList.toggle('active', gameState.fogOfWar);
-  const nextBtn = document.getElementById('btn-next-turn'); if (nextBtn) { nextBtn.disabled = !!gameState.operationEnded; nextBtn.textContent = gameState.operationEnded ? '■ 作戦終了' : '▶ 1時間進行'; }
-  updateZoomHud();
+  el.textContent = message;
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+  }, 2400);
 }
-function renderShipDamageSvg(ship) {
-  const c = v => v <= 0 ? '#475569' : (v >= 75 ? '#34d399' : (v >= 40 ? '#fbbf24' : '#f87171')), s = ship.subsystems;
-  const boxes = [[24, 11, 18, 14, s.engine, '機'], [45, 10, 20, 16, s.vital, '中枢'], [68, 11, 12, 14, s.bridge, '橋'], ...(!isCarrierShip(ship) ? [[83, 12, 14, 12, s.guns, '砲']] : [])];
-  const rectsHtml = boxes.map(([x, y, w, h, val, lbl]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${c(val)}" opacity="0.88"/><text x="${x + w / 2}" y="21" font-size="7" fill="#04101c" font-weight="bold" text-anchor="middle">${lbl}</text>`).join('');
-  return `<svg width="112" height="36" viewBox="0 0 112 36" style="flex-shrink:0;"><path d="M4,18 L22,6 L96,6 L108,18 L96,30 L22,30 Z" fill="#0f2338" stroke="#38bdf8" stroke-width="1.2"/>${rectsHtml}${isCarrierShip(ship) ? `<rect x="16" y="7" width="76" height="4" rx="1" fill="${c(s.deck)}"/><text x="54" y="10" font-size="5" fill="#04101c" font-weight="bold" text-anchor="middle">飛行甲板</text>` : ''}</svg>`;
+
+function buildShellDom() {
+  const app = document.getElementById("app");
+  if (!app) return;
+
+  app.innerHTML = `
+    <header id="top-bar">
+      <div class="brand-group">
+        <span class="brand-badge">SOLOMON CIC</span>
+        <span class="brand-title">第二次ソロモン海戦 戦術シミュレーション</span>
+        <span class="ver-pill" id="ui-version-badge">${CIC_VERSION}</span>
+      </div>
+
+      <div class="status-strip">
+        <span class="status-chip"><span class="lbl">TURN</span><strong id="ui-turn">1</strong></span>
+        <span class="status-chip"><span class="lbl">TIME</span><strong id="ui-clock">8月24日 06:00</strong></span>
+        <span class="status-chip"><span class="lbl">PHASE</span><strong id="ui-phase">PLANNING</strong></span>
+        <span class="status-chip" id="ui-victory-chip" style="display:none;"><strong id="ui-victory-text"></strong></span>
+      </div>
+
+      <div class="top-actions">
+        <div class="mobile-drawer-btns">
+          <button type="button" class="btn-sm" id="btn-toggle-left">味方/索敵</button>
+          <button type="button" class="btn-sm" id="btn-toggle-right">敵/ログ</button>
+        </div>
+        <button type="button" class="btn-sm" id="btn-help-modal">作戦要綱</button>
+        <button type="button" class="btn-sm btn-amber" id="btn-reset-sim">初期化</button>
+      </div>
+    </header>
+
+    <main id="workspace">
+      <aside id="left-panel" class="side-panel">
+        <section class="panel-section" id="tf-control-section">
+          <div class="section-header">
+            <span class="title-main">⚓ 味方機動部隊・指揮</span>
+            <span class="badge badge-usn">USN</span>
+          </div>
+          <div class="tf-tabs" id="tf-tabs"></div>
+          <div class="tf-summary-box" id="tf-summary-box"></div>
+        </section>
+
+        <section class="panel-section" id="scout-plan-section">
+          <div class="section-header">
+            <span class="title-main">📡 索敵・CAP・攻撃計画</span>
+            <span id="ui-cap-readout" class="badge badge-usn">CAP 35%</span>
+          </div>
+          <div class="search-row">
+            <input type="range" id="cap-slider" min="0" max="80" step="5" value="35" />
+            <button type="button" class="btn-sm" id="btn-scout-now">即応索敵</button>
+          </div>
+          <div class="tf-stat-row">
+            <span>攻撃目標指定:</span>
+            <select id="strike-target-select" style="background:var(--bg-void);color:var(--text-main);border:1px solid var(--border-dim);border-radius:4px;padding:2px 6px;font-size:11px;"></select>
+          </div>
+        </section>
+
+        <section class="panel-section" id="ship-list-section">
+          <div class="section-header">
+            <span class="title-main">🚢 所属艦艇一覧</span>
+            <span id="ui-ship-count" style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim);">0隻</span>
+          </div>
+          <div class="ship-list" id="ship-list"></div>
+        </section>
+      </aside>
+
+      <section id="center-stage">
+        <canvas id="tactical-canvas"></canvas>
+
+        <div class="map-overlay-tl">
+          <span class="map-hud-pill" id="hud-mode-pill">待機中：海図操作可</span>
+          <span class="map-hud-pill" id="hud-coords-pill">POS: 0.0N, 0.0E | ZOOM 1.0x</span>
+        </div>
+
+        <div class="map-overlay-tr">
+          <button type="button" class="btn-sm" id="btn-zoom-in">＋ 拡大</button>
+          <button type="button" class="btn-sm" id="btn-zoom-out">－ 縮小</button>
+          <button type="button" class="btn-sm" id="btn-zoom-reset">中心戻し</button>
+          <button type="button" class="btn-sm active-toggle" id="btn-toggle-grid">経緯度線</button>
+          <button type="button" class="btn-sm active-toggle" id="btn-toggle-ranges">行動圏</button>
+        </div>
+
+        <div class="map-overlay-bl">
+          <div class="legend-strip">
+            <span class="legend-item"><span class="legend-dot" style="background:#38bdf8;"></span>味方TF</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#fb7185;"></span>敵接触(確認/推定)</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span>針路/空爆線</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span>島嶼/飛行場</span>
+          </div>
+        </div>
+      </section>
+
+      <aside id="right-panel" class="side-panel">
+        <section class="panel-section">
+          <div class="section-header">
+            <span class="title-main">🎯 敵接触インテル</span>
+            <span class="badge badge-ijn">IJN</span>
+          </div>
+          <div id="enemy-intel-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <span class="title-main">✈️ 航空戦力サマリ</span>
+            <span id="ui-air-summary-badge" class="badge badge-usn">CV健在</span>
+          </div>
+          <div id="air-summary-box" style="font-family:var(--font-mono);font-size:11px;display:flex;flex-direction:column;gap:4px;"></div>
+        </section>
+
+        <section class="panel-section" style="flex:1;min-height:140px;">
+          <div class="section-header">
+            <span class="title-main">📜 CIC 戦術ログ</span>
+            <button type="button" class="btn-sm" id="btn-clear-old-logs">整理</button>
+          </div>
+          <div class="log-list" id="log-list"></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer id="bottom-bar">
+      <div class="bottom-group">
+        <button type="button" class="btn-sm btn-primary" id="btn-plot-move">🧭 針路プロット</button>
+        <button type="button" class="btn-sm" id="btn-clear-wp">針路解除</button>
+        <button type="button" class="btn-sm" id="btn-focus-tf">自艦隊へ移動</button>
+      </div>
+
+      <div class="bottom-group">
+        <button type="button" class="btn-combat" id="btn-advance-turn">⏭ ターン進行（2時間）</button>
+      </div>
+    </footer>
+
+    <div class="modal-backdrop" id="detail-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <strong id="modal-title">艦艇詳細</strong>
+          <button type="button" class="btn-sm" id="btn-close-modal">✕ 閉じる</button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-sm btn-primary" id="btn-modal-ok">確定</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bindUiEvents();
 }
-function formatCarrierAirGroupLine(ship, airSt) { if (!ship.airGroup) return ''; const ag = ship.airGroup; return [['vf', airSt.vfReady, '艦戦'], ['vb', airSt.vbReady, '艦爆'], ['vt', airSt.vtReady, '艦攻']].filter(([k]) => ag[k]).map(([k, cnt, def]) => `${CARRIER_AIRCRAFT_CATALOG[ag[k].type]?.shortName || def}${cnt}`).join('/'); }
+
+function bindUiEvents() {
+  document.getElementById("btn-toggle-left")?.addEventListener("click", () => {
+    document.getElementById("left-panel")?.classList.toggle("mobile-open");
+    document.getElementById("right-panel")?.classList.remove("mobile-open");
+  });
+
+  document.getElementById("btn-toggle-right")?.addEventListener("click", () => {
+    document.getElementById("right-panel")?.classList.toggle("mobile-open");
+    document.getElementById("left-panel")?.classList.remove("mobile-open");
+  });
+
+  document.getElementById("btn-reset-sim")?.addEventListener("click", () => {
+    resetScenarioState();
+    showToast("シナリオを初期状態（8月24日 06:00）へリセットしました");
+    renderAll();
+  });
+
+  document.getElementById("btn-help-modal")?.addEventListener("click", () => {
+    openHelpModal();
+  });
+
+  document.getElementById("btn-close-modal")?.addEventListener("click", closeModal);
+  document.getElementById("btn-modal-ok")?.addEventListener("click", closeModal);
+  document.getElementById("detail-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "detail-modal") closeModal();
+  });
+
+  document.getElementById("cap-slider")?.addEventListener("input", (e) => {
+    const tf = getActiveUsnTf();
+    if (!tf) return;
+    const ratio = Number(e.target.value) / 100;
+    setTfCapAllocation(tf.id, ratio);
+  });
+
+  document.getElementById("btn-scout-now")?.addEventListener("click", () => {
+    planAndExecuteScouting();
+    showToast("哨戒・索敵レーンを更新しました");
+    renderAll();
+  });
+
+  document.getElementById("strike-target-select")?.addEventListener("change", (e) => {
+    const tf = getActiveUsnTf();
+    if (!tf) return;
+    setTfStrikeTarget(tf.id, e.target.value);
+  });
+
+  document.getElementById("btn-plot-move")?.addEventListener("click", () => {
+    const tf = getActiveUsnTf();
+    if (!tf) return;
+    closeMobileDrawers();
+    togglePlotMoveMode(tf.id);
+  });
+
+  document.getElementById("btn-clear-wp")?.addEventListener("click", () => {
+    const tf = getActiveUsnTf();
+    if (!tf) return;
+    clearTfWaypoint(tf.id);
+  });
+
+  document.getElementById("btn-focus-tf")?.addEventListener("click", () => {
+    const tf = getActiveUsnTf();
+    if (!tf) return;
+    gameState.camera.x = tf.x;
+    gameState.camera.y = tf.y;
+    closeMobileDrawers();
+    showToast(`${tf.code} を海図中央に表示しました`);
+    renderAll();
+  });
+
+  document.getElementById("btn-advance-turn")?.addEventListener("click", () => {
+    closeMobileDrawers();
+    advanceTurn();
+  });
+
+  document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
+    gameState.camera.zoom = Math.min(2.6, +(gameState.camera.zoom * 1.2).toFixed(2));
+    renderCanvasOnly();
+    updateHudPills();
+  });
+
+  document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
+    gameState.camera.zoom = Math.max(0.55, +(gameState.camera.zoom / 1.2).toFixed(2));
+    renderCanvasOnly();
+    updateHudPills();
+  });
+
+  document.getElementById("btn-zoom-reset")?.addEventListener("click", () => {
+    gameState.camera.x = -10;
+    gameState.camera.y = -45;
+    gameState.camera.zoom = 1.0;
+    renderCanvasOnly();
+    updateHudPills();
+  });
+
+  document.getElementById("btn-toggle-grid")?.addEventListener("click", (e) => {
+    gameState.camera.showGrid = !gameState.camera.showGrid;
+    e.currentTarget.classList.toggle("active-toggle", gameState.camera.showGrid);
+    renderCanvasOnly();
+  });
+
+  document.getElementById("btn-toggle-ranges")?.addEventListener("click", (e) => {
+    gameState.camera.showRanges = !gameState.camera.showRanges;
+    e.currentTarget.classList.toggle("active-toggle", gameState.camera.showRanges);
+    renderCanvasOnly();
+  });
+
+  document.getElementById("btn-clear-old-logs")?.addEventListener("click", () => {
+    if (gameState.logs.length > 25) {
+      gameState.logs.length = 25;
+      showToast("古いログを整理しました（直近25件保持）");
+      renderLogs();
+    }
+  });
+}
+
+function closeMobileDrawers() {
+  document.getElementById("left-panel")?.classList.remove("mobile-open");
+  document.getElementById("right-panel")?.classList.remove("mobile-open");
+}
+
+function openModal(title, bodyHtml) {
+  const titleEl = document.getElementById("modal-title");
+  const bodyEl = document.getElementById("modal-body");
+  const backdrop = document.getElementById("detail-modal");
+  if (titleEl) titleEl.textContent = title;
+  if (bodyEl) bodyEl.innerHTML = bodyHtml;
+  if (backdrop) backdrop.classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("detail-modal")?.classList.remove("open");
+}
+
+function openShipDetailModal(shipId) {
+  const found = findShipById(shipId);
+  if (!found) return;
+  const { side, tf, ship } = found;
+  const cond = getShipConditionLabel(ship);
+  const hpPct = Math.round((ship.hp / ship.maxHp) * 100);
+
+  let wingsHtml = `<div style="color:var(--text-dim);font-size:11px;">搭載航空隊なし</div>`;
+  if (Array.isArray(ship.wings) && ship.wings.length > 0) {
+    wingsHtml = `
+      <table class="cic-table">
+        <thead>
+          <tr><th>機種</th><th>種別</th><th>機数</th><th>航続</th></tr>
+        </thead>
+        <tbody>
+          ${ship.wings.map((w) => {
+            const info = AIRCRAFT_TYPES[w.type] || { name: w.type, roleJa: "-", combatRadiusNM: "-" };
+            return `
+              <tr>
+                <td><strong>${info.name}</strong></td>
+                <td>${info.roleJa}</td>
+                <td style="font-family:var(--font-mono);">${w.count} / ${w.maxCount}</td>
+                <td style="font-family:var(--font-mono);">${info.combatRadiusNM}NM</td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  const prioSelectorHtml = side === "USN" ? `
+    <div style="background:var(--bg-card);border:1px solid var(--border-dim);border-radius:5px;padding:8px;">
+      <div style="font-size:11px;font-weight:700;color:var(--text-dim);margin-bottom:6px;">優先修復区画指示（応急工作）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        ${["auto", "deck", "engine", "guns"].map((p) => {
+          const active = (ship.repairPriority || "auto") === p;
+          return `<button type="button" class="btn-sm ${active ? "active-toggle" : ""}" onclick="setShipRepairPriority('${ship.id}','${p}');openShipDetailModal('${ship.id}');">${getRepairPriorityLabel(p)}</button>`;
+        }).join("")}
+      </div>
+    </div>
+  ` : "";
+
+  const html = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <span class="badge ${side === "USN" ? "badge-usn" : "badge-ijn"}">${side}</span>
+        <strong style="font-size:15px;margin-left:4px;">${ship.name}</strong>
+        <span style="color:var(--text-dim);font-size:12px;">（${ship.clsJa} / ${tf.code}）</span>
+      </div>
+      <span class="badge ${cond.cls}">${cond.text}</span>
+    </div>
+
+    <div class="detail-grid">
+      <div class="detail-box"><span class="k">耐久力 (HP)</span><span class="v">${ship.hp} / ${ship.maxHp} (${hpPct}%)</span></div>
+      <div class="detail-box"><span class="k">対空火力 (AA)</span><span class="v">${ship.aa}</span></div>
+      <div class="detail-box"><span class="k">主砲火力</span><span class="v">${ship.gunPower}</span></div>
+      <div class="detail-box"><span class="k">雷装火力</span><span class="v">${ship.torpPower}</span></div>
+      <div class="detail-box"><span class="k">火災 / 浸水</span><span class="v">火${ship.fireLevel} / 浸${ship.floodLevel}</span></div>
+      <div class="detail-box"><span class="k">甲板状態</span><span class="v">${ship.cls === "CV" || ship.cls === "CVL" ? (ship.deckReady ? "発艦可能" : `整備中(${ship.deckCooldown}T)`) : "対象外"}</span></div>
+    </div>
+
+    ${prioSelectorHtml}
+
+    <div>
+      <div style="font-size:11px;font-weight:700;color:var(--text-dim);margin-bottom:5px;">搭載航空隊</div>
+      ${wingsHtml}
+    </div>
+  `;
+
+  openModal(`${ship.name} — 艦艇・航空データ`, html);
+}
+
+function openHelpModal() {
+  const html = `
+    <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+      <p><strong>第二次ソロモン海戦（1942年8月24日）</strong>を舞台とした戦術シミュレーションCICです。</p>
+      <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+        <li><strong>針路プロット：</strong>左または下部バーの「🧭 針路プロット」を押し、海図上の目標地点をタップ/クリックして移動針路を指定します。</li>
+        <li><strong>CAP・攻撃目標：</strong>CAP比率スライダーで防空戦闘機残置率を調整し、攻撃目標の敵部隊を選択します。</li>
+        <li><strong>艦艇詳細：</strong>各艦名をクリックすると、搭載機数や火災/浸水、優先修復区画を確認できます。</li>
+        <li><strong>ターン進行：</strong>1ターン＝2時間。索敵・移動→航空戦→砲雷撃戦→応急工作の順で処理されます。</li>
+      </ul>
+    </div>
+  `;
+  openModal("SOLOMON CIC 作戦要綱", html);
+}
+
+function updateHudPills() {
+  const turnEl = document.getElementById("ui-turn");
+  const clockEl = document.getElementById("ui-clock");
+  const phaseEl = document.getElementById("ui-phase");
+  const verEl = document.getElementById("ui-version-badge");
+  const vicChip = document.getElementById("ui-victory-chip");
+  const vicText = document.getElementById("ui-victory-text");
+  const modePill = document.getElementById("hud-mode-pill");
+  const coordsPill = document.getElementById("hud-coords-pill");
+
+  if (verEl) verEl.textContent = CIC_VERSION;
+  if (turnEl) turnEl.textContent = String(gameState.turn);
+  if (clockEl) clockEl.textContent = `${getDayLabel(gameState.turn)} ${formatClock(gameState.clockHours)}`;
+  if (phaseEl) phaseEl.textContent = gameState.selectedPhasePreview || "PLANNING";
+
+  if (vicChip && vicText) {
+    if (gameState.victoryState) {
+      vicChip.style.display = "inline-flex";
+      vicText.textContent =
+        gameState.victoryState === "USN_WIN"
+          ? "USN 勝利"
+          : gameState.victoryState === "IJN_WIN"
+          ? "IJN 勝利"
+          : "引き分け";
+    } else {
+      vicChip.style.display = "none";
+    }
+  }
+
+  const tf = getActiveUsnTf();
+  if (modePill) {
+    if (gameState.commandMode.plotMoveTfId) {
+      modePill.textContent = `🧭 ${gameState.commandMode.plotMoveTfId} の針路指定中（海図をタップ）`;
+    } else {
+      modePill.textContent = `指揮中: ${tf.code}（${tf.name}）`;
+    }
+  }
+
+  if (coordsPill) {
+    const xLabel = gameState.camera.x >= 0 ? `${gameState.camera.x.toFixed(0)}E` : `${Math.abs(gameState.camera.x).toFixed(0)}W`;
+    const yLabel = gameState.camera.y >= 0 ? `${gameState.camera.y.toFixed(0)}S` : `${Math.abs(gameState.camera.y).toFixed(0)}N`;
+    coordsPill.textContent = `CENTER: ${yLabel}, ${xLabel} | ${gameState.camera.zoom.toFixed(1)}x`;
+  }
+}
+
 function renderLeftPanel() {
-  const body = document.getElementById('left-panel-body'), alliedTfs = getActiveTaskForces('allied'), retreatedTfs = gameState.taskForces.filter(t => t.side === 'allied' && t.retreated);
-  if (!alliedTfs.some(t => t.id === gameState.selectedTfId)) gameState.selectedTfId = alliedTfs[0]?.id || null;
-  const tf = alliedTfs.find(t => t.id === gameState.selectedTfId);
-  if (!tf) { body.innerHTML = uiCard('🏳️ 在戦場味方艦隊なし', '', `<div class="muted10">すべての味方艦隊が戦場離脱または戦闘不能となりました。</div>${retreatedTfs.length > 0 ? `<div class="mt6">${retreatedTfs.map(rt => `<div class="mini-item"><strong class="c-gr">🏳️ ${rt.name}</strong>：${rt.retreatZoneName}へ帰投完了（残存${rt.ships.filter(s=>s.hp>0).length}隻）</div>`).join('')}</div>` : ''}`); return; }
-  const tod = getTimeOfDayInfo(gameState.hour), subtab = gameState.leftSubtab, showRecon = subtab === 'all' || subtab === 'recon', showFleet = subtab === 'all' || subtab === 'fleet';
-  const spd = getTaskForceSpeed(tf), rc = getTaskForceReconCounts(tf), mergeTarget = findMergeCandidate(tf), cvSum = getTaskForceCarrierSummary(tf), isSpotted = (gameState.alliedSpottedTimers[tf.id] || 0) > 0, fuelSum = getTaskForceFuelSummary(tf), fatSum = getTaskForceFatigueSummary(tf), inSquall = getSquallAt(tf.x, tf.y);
-  const aliveApsInTf = getAliveShips(tf).filter(s => s.type === 'AP'), lSum = getConvoyLandingSummary(), retreatZone = getTaskForceRetreatZone(tf);
-  const navState = fuelSum.canResupplyNow ? ['泊地補給・休養', '#34d399'] : (tf.inStandby ? ['待機哨戒(回復)', '#34d399'] : (tf.detourWaypoint ? ['島嶼迂回中', '#34d399'] : (tf.waypoint ? ['目標航行中', '#34d399'] : ['針路直進', '#34d399'])));
-  const fuelColor = fuelSum.minFuel <= 0 ? '#f87171' : (fuelSum.minFuel <= 25 ? '#fbbf24' : '#34d399');
-  let convoyBannerHtml = '';
-  if (aliveApsInTf.length > 0) {
-    const dLanding = Math.round(calcDist(tf.x, tf.y, LUNGA_LANDING_ZONE.x, LUNGA_LANDING_ZONE.y)), etaH = Math.ceil(dLanding / Math.max(4, spd)), hIntel = lSum.hIntel;
-    convoyBannerHtml = uiBanner(`tradeoff-box ${hIntel?.isKnown && hIntel.suppressedKnown ? '' : 'warn'}`, `<div class="fb fw7"><span>🚢 一木支隊第2梯団・揚陸任務 (輸送${aliveApsInTf.length}隻)</span><span class="mono">期限残${lSum.remHours}h</span></div><div class="mono9 mt2">ルンガ揚陸泊地まで ${dLanding}nm (現速力約${etaH}h) ｜ ${lSum.status === 'succeeded' ? '🎉 揚陸作戦成功完了！撤退海域へ帰投可能' : (!hIntel?.isKnown ? '📡 飛行場未偵察（水偵等で偵察の上、滑走路40%未満へ制圧せよ）' : (!hIntel.suppressedKnown ? `⚠️ 揚陸条件未達：ヘンダーソン飛行場(滑走路${hIntel.runwayText})を40%未満へ制圧せよ` : '✅ 飛行場制圧確認！揚陸泊地(15nm以内)へ突入で揚陸完了'))}</div>`);
+  const activeTf = getActiveUsnTf();
+
+  // TFタブ
+  const tabsEl = document.getElementById("tf-tabs");
+  if (tabsEl) {
+    tabsEl.innerHTML = gameState.usnTaskForces.map((tf) => {
+      const isAct = tf.id === activeTf.id;
+      const aliveCnt = tf.ships.filter((s) => s.hp > 0).length;
+      return `
+        <div class="tf-tab ${isAct ? "active" : ""}" onclick="setActiveUsnTf('${tf.id}')">
+          <span class="tf-code">${tf.code}</span>
+          <span class="tf-sub">${tf.name.slice(0, 7)} (${aliveCnt}隻)</span>
+        </div>
+      `;
+    }).join("");
   }
-  const isResupplyingInZone = retreatZone && fuelSum.canResupplyNow;
-  const retreatBannerHtml = retreatZone ? uiBanner(`tradeoff-box ${isResupplyingInZone ? 'warn' : 'ok'}`, `<div class="fb fw7"><span>${isResupplyingInZone ? `⛽ 泊地補給・休養中（「${retreatZone.shortName}」内）` : `🏳️ 撤退海域到達：「${retreatZone.name}」`}</span><span class="mono">${isResupplyingInZone ? '補給未了' : '離脱可能'}</span></div>${isResupplyingInZone ? `<div class="mono9 mt2" style="color:#fde68a;">⚠️ 重油・弾薬の補給実施中です（完了前の戦場離脱も可能）</div>` : ''}<button class="btn ${isResupplyingInZone ? 'btn-warn' : 'btn-success'} btn-sm w100 mt4" onclick="retreatTaskForce('${tf.id}')">${isResupplyingInZone ? `⚠️ 補給を打ち切り戦場離脱（残存${getAliveShips(tf).length}隻）` : `🏳️ 戦場離脱を実行（残存${getAliveShips(tf).length}隻を戦力保全）`}</button>`) : '';
-  const tfStrikes = gameState.activeStrikeMissions.filter(sm => sm.side === 'allied' && sm.originType === 'tf' && ((resolveStrikeOriginTf(sm).tf?.id || sm.originId) === tf.id || (sm.mode === 'rtb' && resolveStrikeRecoveryDestination(sm).tf?.id === tf.id)));
-  const strikeFlightHtml = tfStrikes.length > 0 ? `<div class="deck-box amber"><div class="fb" style="font-size:10px;font-weight:700;color:#fde68a;"><span>✈️ 飛行中攻撃隊 (${tfStrikes.length}隊)</span><span class="mono">飛行時間ラグ</span></div>${tfStrikes.map(sm => {
-    const recDest = sm.mode === 'outbound' ? null : resolveStrikeRecoveryDestination(sm), dest = sm.mode === 'outbound' ? { x: sm.aimX, y: sm.aimY } : recDest, remNm = Math.round(calcDist(sm.pos.x, sm.pos.y, dest.x, dest.y)), etaH = Math.max(1, Math.ceil(remNm / Math.max(1, sm.cruiseKt || 160)));
-    const sf = evaluateStrikeFuelState(sm), sfCol = sf.remHours < sf.reqRetHours + 0.5 ? '#f87171' : (sf.fuelPct <= 40 ? '#fbbf24' : '#34d399'), isAltRtb = recDest && ['divert_cv','ditch_escort','lost'].includes(recDest.kind);
-    return `<div class="mini-item mt4" style="border-color:${sm.mode === 'outbound' ? '#f59e0b' : (isAltRtb ? '#fbbf24' : '#38bdf8')};"><div class="fb"><strong style="color:${isAltRtb ? '#fde68a' : 'inherit'};">${sm.mode === 'outbound' ? `⚔️ 進撃中 → ${sm.targetName}${getStrikeGuideTag(sm)}` : getStrikeReturnLabel(sm, recDest, false)}</strong><span class="mono" style="color:${sm.mode === 'outbound' ? '#fbbf24' : (isAltRtb ? '#fde68a' : '#7dd3fc')};">残${remNm}nm (約${etaH}h)</span></div><div class="fb mono9 mt2" style="color:#cbd5e1;"><span>戦${sm.vf}/爆${sm.vb}/攻${(sm.vtTorp || 0) + (sm.vtBomb || 0)} (${getStrikeMissionPlaneCount(sm)}機)</span><span style="color:${sfCol};">燃料残${sf.remHours.toFixed(1)}h</span></div>${uiFuelBar(sf.fuelPct, sfCol)}</div>`;
-  }).join('')}</div>` : '';
-  let deckControlHtml = '';
-  if (cvSum.cvCount > 0) {
-    const isAllRecBusy = cvSum.recoveringCvCount > 0 && cvSum.recoveringCvCount === cvSum.opCvCount, isPartialRecBusy = cvSum.recoveringCvCount > 0 && !isAllRecBusy;
-    const isMixed = !cvSum.recoveringCvCount && cvSum.opCvCount > 1 && cvSum.readyCvCount > 0 && cvSum.readyCvCount < cvSum.opCvCount;
-    const dMeta = isAllRecBusy ? { label: '全空母着艦収容中', risk: 0.34, color: '#fb923c' } : (isPartialRecBusy ? { label: `一部収容中 (${cvSum.recoveringCvCount}/${cvSum.opCvCount}隻)`, risk: 0.34, color: '#fb923c' } : (isMixed ? { label: `一部甲板待機 (${cvSum.readyCvCount}/${cvSum.opCvCount}隻)`, risk: 0.36, color: '#fbbf24' } : (DECK_STATUS_META[cvSum.primaryDeckStatus] || DECK_STATUS_META.hangar)));
-    const isHazard = cvSum.recoveringCvCount > 0 || isMixed || cvSum.primaryDeckStatus !== 'hangar';
-    const footNote = isAllRecBusy ? '🛬 着艦収容中（所要1h・新規発艦準備/換装一時停止＆甲板誘爆リスク上昇）' : (isPartialRecBusy ? '🛬 収容中空母はロック中（非収容空母のみ輪番で発艦準備/換装可）' : (isMixed ? `⚠️格納庫待機(${cvSum.hangarCvCount}隻)あり` : (isHazard ? '⚠️被弾時・甲板誘爆リスク上昇中' : '格納庫待機中（安全）')));
-    deckControlHtml = `<div class="deck-box ${isHazard ? 'hazard' : ''}"><div class="fb" style="font-size:10px;font-weight:700;"><span>💣 甲板・兵装・弾薬庫管理</span><span class="mono" style="color:${dMeta.color};">${(!isMixed && !isPartialRecBusy && cvSum.maxTimer > 0) ? `${dMeta.label} (残${cvSum.maxTimer}h)` : dMeta.label} / 誘爆率${Math.round(dMeta.risk * 100)}%</span></div><div class="mono9 mt2" style="color:${(cvSum.totalTorpStock <= 8 || cvSum.totalBombStock <= 12) ? '#fbbf24' : '#7dd3fc'};">📦 弾薬庫在庫: 航空魚雷 ${cvSum.totalTorpStock}/${cvSum.totalTorpMax}本 ｜ 爆弾 ${cvSum.totalBombStock}/${cvSum.totalBombMax}発${cvSum.ammoLimited ? ' ⚠️出撃数制限中' : ''}</div>${uiRow('艦攻兵装(1h換装):', uiSeg([['torpedo','魚雷 (雷撃)',isAllRecBusy || cvSum.totalTorpStock<=0],['bomb','爆弾 (爆撃)',isAllRecBusy || cvSum.totalBombStock<=0]], (cvSum.primaryDeckStatus === 'converting' || isAllRecBusy) ? '' : cvSum.primaryOrdnance, v => `orderCarrierOrdnance('${tf.id}','${v}')`))}${uiBtnGrid(2, [['🛡️ 格納庫収容 (安全)', `orderCarrierDeckState('${tf.id}','hangar')`, !isHazard ? 'active' : '', isAllRecBusy], [isAllRecBusy ? '🛬 着艦収容作業中' : (isPartialRecBusy ? '🛫 非収容空母 準備(1h)' : (cvSum.readyCvCount === cvSum.opCvCount && cvSum.opCvCount > 0 ? '🔥 全空母発艦待機中' : '🛫 発艦準備 (1h)')), `orderCarrierDeckState('${tf.id}','ready')`, cvSum.readyCvCount === cvSum.opCvCount && cvSum.opCvCount > 0 ? 'btn-danger' : 'btn-warn', !tod.canLaunch || isAllRecBusy]])}<div class="mono9 mt2" style="color:${isHazard ? '#fde68a' : 'var(--tx-mu)'};">現在艦攻兵装: ${cvSum.primaryOrdnance === 'torpedo' ? '魚雷(雷撃)' : '爆弾(爆撃)'} ｜ ${footNote}</div></div>`;
+
+  // TFサマリ＆指揮方針
+  const sumEl = document.getElementById("tf-summary-box");
+  if (sumEl && activeTf) {
+    const wpText = activeTf.waypoint
+      ? `(${activeTf.waypoint.x.toFixed(0)}, ${activeTf.waypoint.y.toFixed(0)})`
+      : "なし（針路維持）";
+    sumEl.innerHTML = `
+      <div style="font-weight:700;font-size:12px;color:#e6f2ff;">${activeTf.name}</div>
+      <div class="tf-stat-row">
+        <span>司令官: ${activeTf.commander}</span>
+        <span>速力 ${activeTf.speedKt}kt / 針路 ${activeTf.headingDeg}°</span>
+      </div>
+      <div class="tf-stat-row">
+        <span>座標: (${activeTf.x.toFixed(0)}, ${activeTf.y.toFixed(0)})</span>
+        <span>WP: ${wpText}</span>
+      </div>
+      <div class="order-btn-group" style="margin-top:2px;">
+        ${["AGGRESSIVE", "BALANCED", "DEFENSIVE"].map((doc) => `
+          <button type="button" class="btn-sm order-btn ${activeTf.doctrine === doc ? "active" : ""}" onclick="setTfDoctrine('${activeTf.id}','${doc}')">
+            ${getDoctrineLabel(doc)}
+          </button>
+        `).join("")}
+      </div>
+    `;
   }
-  const alertsHtml = [
-    isSpotted ? uiBanner('spotted-banner', '🚨 敵偵察機・夜間哨戒PBYに視認・位置露見中（夜明け後の敵攻撃隊目標に選ばれる恐れあり／CAP・輪形陣・回避に備えよ）') : '',
-    inSquall ? uiBanner('tradeoff-box squall', `⛈️ <strong>スコール雲域内航行中（${inSquall.name}）</strong>：敵航空索敵・夜間ASV電探の被視認幅-58%・被空襲命中率-32%（天然の隠密遮蔽）`) : '',
-    retreatBannerHtml, convoyBannerHtml,
-    fuelSum.emptyCount > 0 ? uiBanner('spotted-banner', `⛽ 重油枯渇艦あり（${fuelSum.emptyCount}隻・速力4kt制限）！ ショートランド泊地へ退避せよ`) : (fuelSum.lowCount > 0 ? uiBanner('warn-strip', `⛽ 重油警戒（最低残油${fuelSum.minFuel}%・最高22kt制限）｜ショートランド距離 ${Math.round(fuelSum.shortlandDist)}nm`) : ''),
-    fuelSum.lowAmmoCount > 0 ? uiBanner('warn-strip', `📦 砲弾残量低下（${fuelSum.lowAmmoCount}隻が25%以下）｜ショートランド泊地で弾薬補給可`) : '',
-    fatSum.critCount > 0 ? uiBanner('spotted-banner', `😫 乗員疲労限界（${fatSum.critCount}隻が75%以上・命中/索敵/応急大幅低下）！ 待機哨戒または泊地で休養せよ`) : (fatSum.highCount > 0 ? uiBanner('warn-strip', `😓 乗員疲労蓄積（${fatSum.highCount}隻が45%以上・命中/索敵効率低下）｜待機哨戒(4kt)で疲労回復`) : '')
-  ].join('');
-  const slCands = getSearchlightCandidates(tf), slControlHtml = slCands.length > 0 ? uiRows([['夜間照射:', uiSeg([['auto','自動照射'],['active','🔦 積極照射'],['off','🌑 無照射']], tf.searchlightMode || 'auto', v => `setSearchlightMode('${tf.id}','${v}')`)], ['🔦 照射艦指定:', `<select class="cic-select" ${(tf.searchlightMode || 'auto') === 'off' ? 'disabled' : ''} onchange="setSearchlightShip('${tf.id}',this.value)"><option value="auto" ${(tf.searchlightShipId || 'auto') === 'auto' ? 'selected' : ''}>自動（駆逐艦優先）</option>${slCands.map(s => `<option value="${s.id}" ${tf.searchlightShipId === s.id ? 'selected' : ''}>${s.name} (${s.type})</option>`).join('')}</select>`]]) : '';
-  const fleetTabsHtml = alliedTfs.length > 1 ? `<div style="display:flex;gap:4px;flex-wrap:wrap;flex-shrink:0;">${alliedTfs.map(t => `<button class="btn btn-sm ${t.id === tf.id ? 'active' : ''}" style="flex:1 1 auto;" onclick="selectTaskForce('${t.id}')">${t.shortName} (${getAliveShips(t).length}隻)</button>`).join('')}</div>` : '';
-  let html = fleetTabsHtml + uiCard(`⚓ ${tf.name}`, `<span class="mono c-cy">針路 ${tf.heading}° / ${spd}kt</span>`, `${alertsHtml}
-    ${uiGrid(3, [['航行状態', navState[0], navState[1]], ['重油(最低/平均)', `${fuelSum.minFuel}% / ${fuelSum.avgFuel}%`, fuelColor], ['乗員疲労(平均/最大)', `${fatSum.avgFatigue}% / ${fatSum.maxFatigue}%`, fatSum.tier.color]])}
-    <div class="mono9 mt2 c-mu">索敵機: 待${rc.standby}(遅${rc.delayed})/飛${rc.flying}/触${rc.shadowing}/整${rc.maint} ｜ 電探直掩管制: <strong class="${hasSharedRadar(tf) ? 'c-cy' : 'c-mu'}">${hasSharedRadar(tf) ? 'ON (+30%誘導)' : 'なし (目視哨戒)'}</strong> ｜ ショートランド: ${Math.round(fuelSum.shortlandDist)}nm</div>
-    ${cvSum.cvCount > 0 ? uiBanner(`tradeoff-box ${cvSum.totalDeduction > 0 ? 'warn' : ''}`, `<div class="fb fw7"><span>🛫 航空隊編制 (零戦${cvSum.totalVf}/艦爆${cvSum.totalVb}/艦攻${cvSum.totalVt})</span><span class="mono">${cvSum.totalDeduction > 0 ? `艦上索敵-${cvSum.totalDeduction}機` : '全機稼働'}</span></div><div class="mono9 mt2">直掩CAP:${cvSum.totalCap}機 / 攻撃隊予定: 護衛${cvSum.totalEscortVf}・艦爆${cvSum.totalStrikeVb}・艦攻${cvSum.totalStrikeVt} (計${cvSum.totalStrike}機)</div>`) : ''}${strikeFlightHtml}${deckControlHtml}
-    ${uiRows([['到達後挙動:', uiSeg([['standby','到着後待機(4kt)'],['continue','針路維持で続行']], tf.arriveAction, v => `setArriveAction('${tf.id}','${v}')`)], ['陣形:', uiSeg([['ring','輪形陣'],['line','単縦陣'],['cruise','警戒航行陣']], tf.formation, v => `setFormation('${tf.id}','${v}')`)]])}
-    ${slControlHtml}
-    ${cvSum.cvCount > 0 ? `<div class="mt6"><div class="fb" style="font-size:10px;"><span class="recon-label">艦戦 直掩CAP割合 (残りは攻撃護衛):</span><span id="cap-val-${tf.id}" class="mono fw7 c-cy">${tf.capRatio}% (直掩${cvSum.totalCap}/護衛${cvSum.totalEscortVf})</span></div><input type="range" min="0" max="100" step="10" value="${tf.capRatio}" oninput="onCapSliderInput('${tf.id}',this.value)" onchange="onCapSliderCommit('${tf.id}',this.value)" /></div>` : ''}
-    ${mergeTarget ? `<div class="mt6"><button class="btn btn-success btn-sm w100" onclick="mergeTaskForces('${tf.id}','${mergeTarget.id}')">🔗 近接艦隊「${mergeTarget.name}」と合流</button></div>` : ''}`);
-  if (showRecon) {
-    const plan = tf.reconPlan, ppl = plan.planesPerLine === 2 ? 2 : 1, isOpen = subtab === 'recon' ? true : plan.open, pool = evaluateReconPlanPool(tf), metrics = calcReconCoverageMetrics(tf);
-    const activeMissions = gameState.activeReconMissions.filter(m => m.originType !== 'base' && (resolveMotherFleet(m).tf?.id || m.tfId) === tf.id), delayedMissions = gameState.delayedReconQueue.filter(dq => dq.originType !== 'base' && (resolveMotherFleet(dq).tf?.id || dq.tfId) === tf.id);
-    const recallablePlanes = activeMissions.filter(m => m.mode === 'shadow' || m.legIndex < 2).reduce((acc, m) => acc + getMissionUnitCount(m), 0) + delayedMissions.reduce((acc, dq) => acc + (dq.unitCount || 1), 0), shadowOn = plan.shadowOnDetect !== false;
-    const todNoticeHtml = tod.isDawn ? uiBanner('tod-banner dawn', '🌅 【黎明索敵好機 (05:00)】今ターン発艦する索敵機は日の出06:00に遠距離海域へ到達し、06:00〜08:00の索敵幅+22%＆識別精度向上ボーナスを獲得！') : (tod.key === 'dusk' ? uiBanner('tod-banner dusk', '🌇 【薄暮警戒 (18:00)】日没間近！帰投・収容機には薄暮着艦／着水事故リスク（14%〜）が発生します。') : (!tod.canLaunch ? uiBanner('tod-banner night', '🌙 【夜間発艦制限 (19:00〜04:00)】原則発艦不可・夜間視認幅85%減。帰投機には高い夜間着艦／着水事故リスク（36%〜）が発生します。') : ''));
-    const tradeoffPreviewHtml = cvSum.cvCount > 0 ? uiBanner(`tradeoff-box ${pool.plannedCvCount > 0 ? 'warn' : ''}`, pool.plannedCvCount > 0 ? `🛫 発令予定内訳: 水偵 ${pool.plannedFloatCount}機 ＋ <strong>空母機 ${pool.plannedCvCount}機</strong>（出撃中空母艦攻枠 ${pool.plannedCvDeduction}機減少／${ppl === 2 ? '2機ペア編成' : '単機編成'}）` : `🛡️ 発令予定内訳: <strong>水偵のみ ${pool.plannedFloatCount}機</strong>（${ppl === 2 ? '2機ペア×' + pool.effectiveLines + '線' : '単機×' + pool.effectiveLines + '線'}／艦上索敵機は攻撃・CAPへ転用可）`) : '';
-    html += `<div class="card recon-plan-card"><div class="card-header" style="cursor:pointer;" onclick="toggleReconPlanOpen('${tf.id}')"><span>📋 索敵計画（索敵範囲＆触接設定）</span>${uiBadge(`${metrics.badge} ${metrics.coveragePct}%`, metrics.badgeColor, metrics.badgeColor)}</div>
-      ${isOpen ? `${todNoticeHtml}${uiBtnGrid(3, [['前面標準',`applyReconPreset('${tf.id}','standard')`],['広域警戒',`applyReconPreset('${tf.id}','wide')`],['最終位置集中',`applyReconPreset('${tf.id}','lkp')`]])}
-        ${uiRows([['機体区分:', uiSeg([['float_first','水偵優先(枠温存)'],['cv_mixed','空母機併用(高速)']], plan.category, v => `updateReconPlan('${tf.id}','category','${v}')`)], ['1線編成:', uiSeg([[1,'単機 (1機/線)'],[2,'2機ペア (2機/線)']], ppl, v => `updateReconPlan('${tf.id}','planesPerLine',${v})`)]])}
-        ${tradeoffPreviewHtml}${uiRow('基準方位:', uiSeg([['heading',`針路連動(${tf.heading}°)`],['manual','手動方位']], plan.bearingMode, v => `updateReconPlan('${tf.id}','bearingMode','${v}')`))}
-        ${plan.bearingMode === 'manual' ? `<div class="mt4"><div class="fb" style="font-size:10px;"><span class="recon-label">手動基準方位:</span><span id="bearing-val-${tf.id}" class="mono fw7 c-cy">${plan.manualBearing}°</span></div><input type="range" min="0" max="359" step="1" value="${plan.manualBearing}" oninput="onBearingSliderInput('${tf.id}',this.value)" onchange="onBearingSliderCommit('${tf.id}',this.value)" /></div>` : ''}
-        ${uiRows([['索敵扇角:', uiSeg([[60,'60°'],[90,'90°'],[120,'120°']], plan.fanAngle, v => `updateReconPlan('${tf.id}','fanAngle',${v})`)], ['進出距離:', uiSeg([[150,'150nm'],[200,'200nm'],[250,'250nm']], plan.radiusNm, v => `updateReconPlan('${tf.id}','radiusNm',${v})`)], ['投入本数:', uiSeg([2,3,4,5,6].map(n => [n, `${n}線`]), plan.lines, v => `updateReconPlan('${tf.id}','lines',${v})`)], ['敵発見時:', uiSeg([[true,'👁 触接移行'],[false,'索敵続行']], shadowOn, v => `updateReconPlan('${tf.id}','shadowOnDetect',${v})`)]])}
-        ${pool.clamped ? uiBanner('warn-strip', `⚠️ 稼働上限により${pool.effectiveLines}線(${pool.totalPlannedPlanes}機)に調整（待機機: ${pool.totalStandby}機${pool.fireBlockedCount > 0 ? ` / 🔥火災発艦停止: ${pool.fireBlockedCount}機` : ''}${rc.delayed > 0 ? ` / 発艦遅延: ${rc.delayed}機` : ''}）`) : ''}
-        <div class="mt6">${uiGrid(3, [['カバー率', `${metrics.coveragePct}% (${metrics.badge})`, metrics.badgeColor], ['最遠死角', `${metrics.maxBlindSpotNm} nm`], ['実効視認幅', `±${metrics.visWidth} nm`]])}</div>
-        ${uiBtnGrid(2, [[tod.canLaunch ? (tod.isDawn ? `🌅 黎明発令 (${pool.totalPlannedPlanes}機)` : `🛫 索敵発令 (${pool.totalPlannedPlanes}機)`) : '🌙 夜間発艦不可', `dispatchReconMission('${tf.id}')`, tod.canLaunch ? 'btn-primary' : '', !tod.canLaunch], [`↩ 帰投命令 (${recallablePlanes}機)`, `recallReconMissions('${tf.id}')`, 'btn-warn']])}
-        ${(activeMissions.length > 0 || delayedMissions.length > 0) ? `<div class="mt6" style="border-top:1px solid #1e3a56;padding-top:4px;"><div class="c-cy fw7" style="font-size:10px;">飛行・触接・発艦待機中 (${activeMissions.reduce((a,m)=>a+getMissionUnitCount(m),0) + delayedMissions.reduce((a,d)=>a+(d.unitCount||1),0)}機):</div>
-        ${delayedMissions.map(dq => `<div class="mini-item delay"><div class="fb"><span>⏳ 第${dq.lineNo}線 ${dq.planeType}${dq.unitCount === 2 ? ' <span class="pair-badge">2機ペア</span>' : ''}</span><span class="mono fw7 c-am">${tod.canLaunch ? '発艦遅延(+1h)' : '黎明05:00待機'}</span></div><div style="font-size:9px;color:#fde68a;margin-top:1px;">原因: ${dq.reason}（${tod.canLaunch ? '次ターン発艦' : '夜間制限解除後に発艦'}）</div></div>`).join('')}
-        ${activeMissions.map(m => { const isSh = m.mode === 'shadow', isBingoRtb = m.mode === 'rtb' && m.bingoRtb, fuel = evaluateMissionFuelState(m), isPair = getMissionUnitCount(m) === 2, stateStr = isSh ? `👁 触接中(T${m.shadowTurns || 1})` : (isBingoRtb ? '↩ 燃料限界帰投中' : ['進出中', '横行中', '帰投中'][m.legIndex]), stateColor = isSh ? '#fbbf24' : (isBingoRtb ? '#f87171' : '#38bdf8'), fuelColor = fuel.marginHours < 0.65 ? '#f87171' : (fuel.marginHours < 1.0 ? '#fbbf24' : '#34d399'), arrivalHour = (gameState.hour + Math.ceil(fuel.reqReturnHours)) % 24; return `<div class="mini-item"><div class="fb"><span>✈ ${m.lineNo ? `第${m.lineNo}線 ` : ''}${m.planeType}${isPair ? ' <span class="pair-badge">2機ペア</span>' : ''}${m.isDawnLaunch ? ' <span class="dawn-badge">🌅黎明</span>' : ''}</span><span class="mono fw7" style="color:${stateColor};">${stateStr}</span></div><div class="fb mono9" style="color:${fuelColor};margin-top:1px;"><span>残${fuel.remHours.toFixed(1)}h / 帰${fuel.reqReturnHours.toFixed(1)}h</span><span>余裕:${fuel.marginHours >= 0 ? '+' : ''}${fuel.marginHours.toFixed(1)}h${(arrivalHour >= 18 || arrivalHour <= 4) ? ' ⚠️薄暮/夜帰還' : ''}</span></div>${uiFuelBar(fuel.fuelPct, fuelColor)}</div>`; }).join('')}</div>` : ''}` : `<div class="muted10">タップして索敵計画・索敵範囲・単機/ペア編成を展開</div>`}</div>`;
+
+  // CAPスライダー＆攻撃目標セレクト
+  const capPct = Math.round((activeTf.capAllocation || 0.35) * 100);
+  const sliderEl = document.getElementById("cap-slider");
+  const capBadge = document.getElementById("ui-cap-readout");
+  if (sliderEl) sliderEl.value = String(capPct);
+  if (capBadge) capBadge.textContent = `CAP ${capPct}%`;
+
+  const selEl = document.getElementById("strike-target-select");
+  if (selEl) {
+    selEl.innerHTML = gameState.ijnTaskForces.map((etf) => {
+      const selected = activeTf.strikeTargetId === etf.id ? "selected" : "";
+      const tag = etf.detectionLevel === 2 ? "[確認]" : etf.detectionLevel === 1 ? "[推定]" : "[未確]";
+      return `<option value="${etf.id}" ${selected}>${tag} ${etf.code}</option>`;
+    }).join("");
   }
-  if (showFleet) {
-    html += uiCard('🚢 所属艦艇・部位損傷図', '<span class="muted10">緑:健在 黄:中破 赤:大破</span>', tf.ships.map(ship => {
-      const isSunk = ship.hp <= 0, sp = ship.reconPlanes || [], gSpec = GUN_SPECS[ship.gunKey] || GUN_SPECS['12.7cm'], curG = ship.gunAmmo ?? ship.maxGunAmmo ?? 16, maxG = ship.maxGunAmmo || 16, ammoCol = curG <= 0 ? '#f87171' : (curG <= 4 ? '#fbbf24' : '#cbd5e1');
-      const torpLabel = ship.torpedo ? (ship.torpedo.isOxygen ? '酸素魚雷' : '魚雷') : '', torpStr = ship.torpedo ? (ship.torpedo.loaded ? ` / ${torpLabel}:装填済(予備${ship.torpedo.reloads || 0})` : (ship.torpedo.reloadTimer > 0 ? ` / ${torpLabel}:次発装填中` : ` / ${torpLabel}:撃ち尽くし`)) : '', fireVal = ship.fire || 0, hasDamage = !isSunk && (fireVal > 0 || ship.flooding > 0 || ship.listAngle > 0);
-      const sFuel = Math.round(ship.fuel ?? 100), isRefuelingShip = !isSunk && fuelSum.canRefuelNow && sFuel < 100, isRearmingShip = !isSunk && fuelSum.canResupplyNow && isShipAmmoIncomplete(ship), sFuelCol = isRefuelingShip ? '#34d399' : (sFuel <= 0 ? '#f87171' : (sFuel <= 25 ? '#fbbf24' : '#34d399')), sBurn = calcHourlyFuelBurn(ship, spd), sFuelTrend = isRefuelingShip ? `⛽+${fuelSum.refuelRate}%/h` : `-${sBurn}/h`;
-      const sFat = Math.round(ship.fatigue || 0), fTier = getFatigueTier(sFat), aaSum = getShipAaBarrelSummary(ship);
-      const dmgComps = (ship.compartments || []).filter(c => c.hp < 75), dmgCompStr = dmgComps.length ? `<div style="color:#fda4af;">損傷区画: ${dmgComps.slice(0, 3).map(c => `${c.label}(${c.hp}%)`).join('・')}${dmgComps.length > 3 ? ` 他${dmgComps.length - 3}` : ''}</div>` : '';
-      let strikeInfo = ''; if (isCarrierShip(ship)) { const airSt = getCarrierEffectiveAirStrength(ship, tf.capRatio), dMeta = DECK_STATUS_META[ship.deckStatus || 'hangar'], mag = ship.airMagazine; strikeInfo = `<div style="color:${airSt.reconDeduction > 0 ? '#fde68a' : '#fbbf24'};">${formatCarrierAirGroupLine(ship, airSt)} (${airSt.effectivePool}機)${mag ? ` [雷${mag.torp}/爆${mag.bomb}]` : ''}</div><div style="color:${dMeta.color};">甲板:${ship.subsystems.deck}% [${dMeta.short}${ship.deckTimer > 0 ? `(${ship.deckTimer}h)` : ''}/${(ship.vtOrdnance || 'torpedo') === 'torpedo' ? '魚雷' : '爆弾'}]</div>`; }
-      const dcRowHtml = hasDamage ? `<div class="mt4">${uiSeg([['balanced','標準応急'],['fire','🚒 消火注力'],['counterflood','⚖️ 反対舷注水',(ship.listAngle || 0) <= 0]], ship.dcMode || 'balanced', m => `setShipDcMode('${tf.id}','${ship.id}','${m}')`)}</div>` : '';
-      const btnsHtml = `<div style="display:flex;gap:3px;"><button class="btn btn-sm c-lt" style="border-color:var(--c-cy);" onclick="openShipDetailModal('${tf.id}','${ship.id}')">📋 詳細</button>${!isSunk && getAliveShips(tf).length > 1 ? `<button class="btn btn-sm" onclick="detachShip('${tf.id}','${ship.id}')">分離</button>` : ''}</div>`;
-      return `<div class="ship-card ${isSunk ? 'sunk' : ''}" style="${fireVal >= 30 && !isSunk ? 'border-color:#ea580c;' : ''}"><div class="fb"><span class="fw7" style="font-size:11px;cursor:pointer;" onclick="openShipDetailModal('${tf.id}','${ship.id}')">[${ship.type}] ${ship.name} <span class="mono10" style="color:${ship.hp > 60 ? '#34d399' : (ship.hp > 25 ? '#fbbf24' : '#f87171')};">HP:${ship.hp}%</span>${fireVal > 0 && !isSunk ? ` <span class="mono9" style="color:#fb923c;">🔥火災${fireVal}%</span>` : ''}</span>${btnsHtml}</div><div class="ship-svg-wrap">${renderShipDamageSvg(ship)}<div class="mono9 flex1" style="line-height:1.4;"><div>速力:${getShipEffectiveSpeed(ship)}kt <span style="color:${sFuelCol};">重油:${sFuel}%(${sFuelTrend})</span> <span style="color:${fTier.color};">疲労:${sFat}%(${fTier.short})</span></div><div>浸水:${ship.flooding}% <span class="${ship.listAngle >= 20 ? 'c-rd' : ''}">傾斜:${ship.listAngle}°</span>${sFat >= 45 ? ` <span style="color:${fTier.color};">[命中${Math.round(fTier.accMult*100)}%/応急${Math.round(fTier.dcMult*100)}%]</span>` : ''}</div><div style="color:${ammoCol};">兵装:${gSpec.label}[弾${curG}/${maxG}]${torpStr}${isRearmingShip ? ' <span class="c-gr">📦補給中</span>' : ''}</div><div style="color:#93c5fd;">対空(定:稼): 高角:${aaSum.heavyMax}:${aaSum.heavyActive} / 機銃:${aaSum.lightMax}:${aaSum.lightActive} [弾${aaSum.ammoPct}%]</div>${dmgCompStr}${strikeInfo}${sp.length ? `<div class="c-cy">${isCarrierShip(ship) ? '艦上索敵' : '搭載水偵'}: 待${sp.filter(p=>p.status==='standby').length}(遅${sp.filter(p=>p.status==='delayed').length}) 飛${sp.filter(p=>p.status==='flying').length} 触${sp.filter(p=>p.status==='shadowing').length} 整${sp.filter(p=>p.status==='maint').length}${fireVal >= 25 && !isSunk ? ' [🔥発艦停止]' : ''}</div>` : `<div class="c-mu">搭載索敵機なし</div>`}</div></div>${dcRowHtml}</div>`;
-    }).join(''));
+
+  // 所属艦艇リスト
+  const listEl = document.getElementById("ship-list");
+  const cntEl = document.getElementById("ui-ship-count");
+  if (cntEl) cntEl.textContent = `${activeTf.ships.length}隻`;
+
+  if (listEl) {
+    listEl.innerHTML = activeTf.ships.map((ship) => {
+      const hpRatio = Math.max(0, Math.min(1, ship.hp / ship.maxHp));
+      const hpPct = Math.round(hpRatio * 100);
+      const barColor =
+        ship.hp <= 0 ? "#64748b" : hpRatio <= 0.35 ? "#ef4444" : hpRatio <= 0.7 ? "#f59e0b" : "#10b981";
+      const cond = getShipConditionLabel(ship);
+      const cardClass =
+        ship.hp <= 0 ? "sunk" : hpRatio <= 0.35 ? "heavy-dmg" : hpRatio < 1 || ship.fireLevel > 0 || ship.floodLevel > 0 ? "damaged" : "";
+
+      const wingsHtml = Array.isArray(ship.wings) && ship.wings.length > 0
+        ? `<div class="air-wing-mini">${ship.wings.map((w) => {
+            const isStrike = w.type === "SBD" || w.type === "TBF";
+            return `<span class="wing-tag ${isStrike ? "strike" : ""}">${w.type} ${w.count}</span>`;
+          }).join("")}</div>`
+        : "";
+
+      return `
+        <div class="ship-card ${cardClass}">
+          <div class="ship-top">
+            <div class="ship-name-wrap" onclick="openShipDetailModal('${ship.id}')">
+              <span class="ship-name">${ship.name}</span>
+              <span class="ship-cls">${ship.cls}</span>
+            </div>
+            <span class="badge ${cond.cls}">${cond.text}</span>
+          </div>
+          <div class="hp-bar-track">
+            <div class="hp-bar-fill" style="width:${hpPct}%;background:${barColor};"></div>
+          </div>
+          <div class="ship-meta-line">
+            <span>HP ${ship.hp}/${ship.maxHp}</span>
+            <span>火${ship.fireLevel} 浸${ship.floodLevel} | ${getRepairPriorityLabel(ship.repairPriority)}</span>
+          </div>
+          ${wingsHtml}
+        </div>
+      `;
+    }).join("");
   }
-  body.innerHTML = html;
 }
-function openShipDetailModal(tfId, shipId, tab = null) { gameState.shipDetailTarget = { tfId, shipId }; if (tab) gameState.shipDetailTab = tab; document.getElementById('ship-detail-backdrop')?.classList.add('open'); renderShipDetailModal(); }
-function closeShipDetailModal() { gameState.shipDetailTarget = null; document.getElementById('ship-detail-backdrop')?.classList.remove('open'); }
-function setShipDetailTab(tab) { gameState.shipDetailTab = tab; renderShipDetailModal(); }
-function findShipAcrossTaskForces(shipId, hintTfId = null) {
-  if (hintTfId) { const tf = gameState.taskForces.find(t => t.id === hintTfId), s = tf?.ships.find(sh => sh.id === shipId); if (s) return { tf, ship: s }; }
-  for (const tf of gameState.taskForces) { const s = tf.ships.find(sh => sh.id === shipId); if (s) return { tf, ship: s }; }
-  return { tf: null, ship: null };
-}
-function renderShipDetailModal() {
-  const modal = document.getElementById('ship-detail-modal'); if (!modal || !gameState.shipDetailTarget) return;
-  const { tfId, shipId } = gameState.shipDetailTarget, { tf, ship } = findShipAcrossTaskForces(shipId, tfId);
-  if (!ship || !tf) { closeShipDetailModal(); return; }
-  gameState.shipDetailTarget.tfId = tf.id;
-  const tab = gameState.shipDetailTab || 'compartments', isSunk = ship.hp <= 0, hpColor = v => v <= 0 ? '#475569' : (v >= 75 ? '#34d399' : (v >= 40 ? '#fbbf24' : '#f87171')), hpCol = isSunk ? '#f87171' : hpColor(ship.hp);
-  const armorProf = ship.armorProfile || buildShipArmorProfile(ship), gSpec = GUN_SPECS[ship.gunKey] || GUN_SPECS['12.7cm'], curG = ship.gunAmmo ?? ship.maxGunAmmo ?? 16, maxG = ship.maxGunAmmo || 16, aaSum = getShipAaBarrelSummary(ship), crew = ship.crewProfile || getDefaultShipProfile(ship), fTier = getFatigueTier(ship.fatigue);
-  let bodyHtml = '';
-  if (tab === 'compartments') {
-    const catLabelMap = { deck: '飛行甲板', guns: '砲熕・兵装', bridge: '艦橋・指揮', engine: '機関・推進', vital: '中枢・弾薬・舵' };
-    bodyHtml += uiGrid(3, [['舷側装甲 (近〜中)', `${armorProf.belt} mm`, '#7dd3fc'], ['水平甲板装甲 (遠距離)', `${armorProf.deck} mm`, '#bae6fd'], ['水線下防御 (魚雷)', `${armorProf.torpedoBelt} mm`, '#93c5fd']])
-      + uiGrid(3, [['現在速力 / 最大', `${getShipEffectiveSpeed(ship)} / ${ship.maxSpeed} kt`, '#34d399'], ['火災 / 浸水', `🔥${ship.fire || 0}% / 🌊${ship.flooding || 0}%`, (ship.fire || 0) >= 30 || (ship.flooding || 0) >= 40 ? '#f87171' : '#e2f1ff'], ['艦体傾斜', `${ship.listAngle || 0}° ${(ship.listAngle || 0) >= 25 ? '(危険)' : ''}`, (ship.listAngle || 0) >= 20 ? '#f87171' : '#e2f1ff']])
-      + `<div class="mono9 c-mu mt2">物理区画一覧（全${(ship.compartments || []).length}区画・個別装甲＆耐久）</div>`
-      + (ship.compartments || []).map(c => { const col = hpColor(c.hp), stateTag = c.hp <= 0 ? ' [破壊]' : (c.hp < 40 ? ' [大破]' : (c.hp < 75 ? ' [損傷]' : ' [健在]')); return uiSdRow(`<span class="fw7" style="font-size:11px;">${c.label} <span class="mono9 c-mu">[${catLabelMap[c.cat] || c.cat} / 装甲${c.armor}mm]</span></span>`, `<span class="mono10 fw7" style="color:${col};">${c.hp}%${stateTag}${c.flooding > 0 ? ` <span style="color:#60a5fa;">🌊浸水${c.flooding}%</span>` : ''}</span>`, [], [c.hp, col]); }).join('');
-  } else if (tab === 'weapons') {
-    const torp = ship.torpedo, torpMount = getCompartmentById(ship, 'torp_mount'), torpStatus = !torp ? '非搭載' : (torpMount && torpMount.hp < 30 ? '発射管大破・使用不能' : (torp.loaded ? `装填完了 (予備${torp.reloads || 0}回分)` : (torp.reloadTimer > 0 ? `次発装填作業中 (残${torp.reloadTimer}h)` : '全弾発射済')));
-    let airSecHtml = '';
-    if (isCarrierShip(ship) && ship.airGroup) {
-      const airSt = getCarrierEffectiveAirStrength(ship, tf.capRatio), mag = ship.airMagazine || { torp: 0, torpMax: 0, bomb: 0, bombMax: 0 }, dMeta = DECK_STATUS_META[ship.deckStatus || 'hangar'];
-      airSecHtml = uiSdRow(`<span class="fw7" style="color:#fde68a;">🛫 搭載航空隊・甲板状態</span>`, `<span class="mono10" style="color:${dMeta.color};">${dMeta.label}</span>`, [[`稼働機数: ${formatCarrierAirGroupLine(ship, airSt)}（計${airSt.effectivePool}機 / 索敵抽出-${airSt.reconDeduction}機）`, '#e2f1ff'], [`弾薬庫在庫: 航空魚雷 ${mag.torp}/${mag.torpMax}本 ｜ 航空爆弾 ${mag.bomb}/${mag.bombMax}発`, '#7dd3fc']], null, '#2563eb');
-    }
-    bodyHtml += uiSdRow(`<span class="fw7" style="color:#e2f1ff;">🔫 主砲・砲熕兵装: ${gSpec.label}</span>`, `<span class="mono10" style="color:${curG <= 4 ? '#fbbf24' : '#34d399'};">残弾 ${curG} / ${maxG} 斉射分</span>`, [[`基礎貫通力: ${gSpec.pen}mm ｜ 最大有効射程: ${gSpec.maxRangeNm}nm ｜ 主砲稼働率: ${Math.round(getShipMainBatteryRatio(ship) * 100)}%`]], [(curG / Math.max(1, maxG)) * 100, curG <= 4 ? '#fbbf24' : '#38bdf8'])
-      + (torp ? uiSdRow(`<span class="fw7 c-sky">🚀 雷装: ${torp.name} (${torp.tubes}門)</span>`, `<span class="mono10 ${torp.loaded ? 'c-gr' : 'c-am'}">${torpStatus}</span>`, [[`雷速・射程: ${torp.rangeNm}nm ｜ 威力指数: ${torp.power}${torp.isOxygen ? ' ｜ 酸素魚雷(夜戦命中+25%)' : ''}`]]) : '')
-      + airSecHtml
-      + `<div class="fb mt2"><span class="mono9 fw7" style="color:#93c5fd;">🛡️ 対空火器区画（定数門数：稼働門数）</span><span class="mono9 c-lt">合計 ${aaSum.totalMax}:${aaSum.totalActive}門 (対空指数 ${ship.aa}/${ship.baseAa})</span></div>`
-      + (ship.aaMounts || []).map(m => { const ratio = m.maxBarrels > 0 ? Math.round((m.activeBarrels / m.maxBarrels) * 100) : 0, col = hpColor(ratio), curA = m.ammo ?? m.maxAmmo ?? 20, maxA = m.maxAmmo ?? 20; return uiSdRow(`<span class="fw7" style="font-size:10.5px;">${m.label} <span class="mono9 c-mu">(${m.weaponName} / ${m.kind === 'heavy_aa' ? '長距離弾幕' : '近距離弾幕'})</span></span>`, `<span class="mono10 fw7" style="color:${col};">定数${m.maxBarrels} : 稼働${m.activeBarrels}門</span>`, [[`稼働率 ${ratio}% ｜ 対空弾薬: ${curA} / ${maxA}`, curA <= 3 ? '#fbbf24' : 'var(--tx-mu)']], [ratio, col]); }).join('');
-  } else {
-    bodyHtml += uiSdRow(`<span class="fw7 c-sky" style="font-size:11.5px;">🎖️ 艦級・諸元諸データ</span>`, `<span class="badge">${ship.className} (${ship.type})</span>`, [[`基準速力: ${ship.maxSpeed}kt ｜ 砲撃火力: ${ship.firepower} ｜ 対空基準: ${ship.baseAa} ｜ 電探: ${ship.radar ? '搭載済' : '未搭載'}`]], null, '#2563eb')
-      + uiGrid(3, [['昼戦練度', `${crew.daySkill}`, '#38bdf8'], ['夜戦練度', `${crew.nightSkill}`, '#a78bfa'], ['航空・対空練度', `${crew.airSkill}`, '#fbbf24']])
-      + uiSdRow(`<span class="fw7" style="font-size:10.5px;">乗員コンディション・疲労度</span>`, `<span class="mono10 fw7" style="color:${fTier.color};">疲労 ${Math.round(ship.fatigue || 0)}% (${fTier.label})</span>`, [[`命中補正: ${Math.round(fTier.accMult * 100)}% ｜ 見張り索敵補正: ${Math.round(fTier.visMult * 100)}% ｜ 応急工作効率: ${Math.round(fTier.dcMult * 100)}%`]], [100 - Math.round(ship.fatigue || 0), fTier.color]);
-  }
-  modal.innerHTML = `<div class="sd-header"><div><div style="font-weight:800;font-size:13px;color:#fff;">[${ship.type}] ${ship.name} <span class="mono10 c-mu">(${ship.className} / ${tf.name})</span></div><div class="mono9 mt2" style="color:${hpCol};">艦体耐久 HP: ${ship.hp}% ${isSunk ? '【沈没】' : ''} ｜ 乗員疲労: ${Math.round(ship.fatigue || 0)}%</div></div><button class="btn btn-sm" onclick="closeShipDetailModal()">✕ 閉じる</button></div>
-    <div class="sd-tabs">${[['compartments','🛡️ 区画・装甲'],['weapons','🔫 兵装・対空'],['crew','🎖️ 練度・状態']].map(([k, lbl]) => `<button class="sd-tab ${tab === k ? 'active' : ''}" onclick="setShipDetailTab('${k}')">${lbl}</button>`).join('')}</div>
-    <div class="sd-body">${bodyHtml}</div>`;
-}
+
 function renderRightPanel() {
-  const body = document.getElementById('right-panel-body'), tod = getTimeOfDayInfo(gameState.hour), contacts = Object.values(gameState.contacts), selectedTf = getActiveTaskForces('allied').find(t => t.id === gameState.selectedTfId), mias = gameState.miaMarkers || [], henderson = getBaseById('BASE_HENDERSON'), tulagi = getBaseById('BASE_TULAGI'), hIntel = getHendersonIntelView(henderson), tIntel = getTulagiIntelView(tulagi), alliedAirBases = getAllBases().filter(b => b.side === 'allied' && b.airGroup), alliedReconBases = getAllBases().filter(b => b.side === 'allied' && b.reconPlanes?.length), cvSum = selectedTf ? getTaskForceCarrierSummary(selectedTf) : null, canStrike = !!(cvSum && cvSum.cvCount > 0);
-  const lSum = getConvoyLandingSummary(), opRemH = Math.max(0, OPERATION_MAX_TURN - gameState.turn), lBadgeCol = lSum.status === 'succeeded' ? '#34d399' : (lSum.status === 'in_progress' ? (hIntel?.isKnown && !hIntel.isStale && hIntel.suppressedKnown ? '#34d399' : '#fbbf24') : '#f87171'), lBadgeTxt = lSum.status === 'succeeded' ? `揚陸完了(T${lSum.landingTurn})` : (lSum.status === 'in_progress' ? `揚陸残${lSum.remHours}h` : '揚陸未達'), retreatedTfs = gameState.taskForces.filter(t => t.side === 'allied' && t.retreated);
-  const hGoalTxt = !hIntel?.isKnown ? '未偵察（水偵等で要偵察）' : `${hIntel.runwayText} ${hIntel.statusText}`, hGoalCol = !hIntel?.isKnown ? '#7dd3fc' : (hIntel.isStale ? '#fbbf24' : (hIntel.suppressedKnown ? '#34d399' : '#fbbf24'));
-  let html = uiCard('🎯 作戦目標・撤退帰投', uiBadge(`${lBadgeTxt} / 期限残${opRemH}h`, lBadgeCol, lBadgeCol), `<div class="mono9" style="line-height:1.45;color:#e2e8f0;"><div>① <strong>ヘンダーソン飛行場制圧</strong>: 滑走路40%未満（現在: <strong style="color:${hGoalCol};">${hGoalTxt}</strong>）</div><div>② <strong>輸送船団ルンガ沖揚陸</strong>: 輸送船 <strong>${lSum.aliveApCount}/3隻</strong>${lSum.bestDist !== null ? `（泊地まで ${lSum.bestDist}nm / 8/25 23:00期限）` : ''}</div><div>③ <strong>戦場離脱・戦力保全</strong>: 撤退海域到達で「戦場離脱」可${retreatedTfs.length > 0 ? `（離脱済: ${retreatedTfs.map(t => t.shortName).join('・')}）` : ''}</div></div>${uiBtnGrid(2, [['📍 ルンガ揚陸泊地', `focusMapOn(${LUNGA_LANDING_ZONE.x},${LUNGA_LANDING_ZONE.y},'${LUNGA_LANDING_ZONE.name}')`], ['🏳️ 北方撤退海域', `focusMapOn(-115,-225,'北方トラック帰投海域')`]])}`, lBadgeCol);
-  const alliedStrikes = gameState.activeStrikeMissions.filter(sm => sm.side === 'allied');
-  if (alliedStrikes.length > 0) {
-    html += uiCard('✈️ 飛行中攻撃隊（往路/復路）', uiBadge(`${alliedStrikes.length}隊`, '#fde68a', '#f59e0b'), alliedStrikes.map(sm => {
-      const recDest = sm.mode === 'outbound' ? null : resolveStrikeRecoveryDestination(sm), dest = sm.mode === 'outbound' ? { x: sm.aimX, y: sm.aimY } : recDest, remNm = Math.round(calcDist(sm.pos.x, sm.pos.y, dest.x, dest.y)), etaH = Math.max(1, Math.ceil(remNm / Math.max(1, sm.cruiseKt || 160)));
-      const origLabel = sm.originType === 'tf' ? (resolveStrikeOriginTf(sm).tf?.name || sm.originName) : sm.originName, sf = evaluateStrikeFuelState(sm), sfCol = sf.remHours < sf.reqRetHours + 0.5 ? '#f87171' : (sf.fuelPct <= 40 ? '#fbbf24' : '#34d399'), isAltRtb = recDest && ['divert_cv','ditch_escort','lost'].includes(recDest.kind);
-      const rtbTitle = sm.mode === 'outbound' ? `⚔️ ${origLabel} → ${sm.targetName}${getStrikeGuideTag(sm)}` : (isAltRtb ? `${origLabel}: ${getStrikeReturnLabel(sm, recDest, false)}` : (sm.bingoRtb ? `↩ ${origLabel} 燃料限界帰投` : `↩ ${origLabel} 帰投中`));
-      return `<div class="ship-card" style="border-color:${sm.mode === 'outbound' ? '#d97706' : (isAltRtb ? '#f59e0b' : '#0284c7')};"><div class="fb"><span class="fw7" style="color:${sm.mode === 'outbound' || isAltRtb ? '#fde68a' : '#7dd3fc'};">${rtbTitle}</span><span class="mono10 c-am">残${remNm}nm (約${etaH}h)</span></div><div class="fb mono9 mt2 c-mu"><span>戦${sm.vf}/爆${sm.vb}/攻${(sm.vtTorp || 0) + (sm.vtBomb || 0)} (${getStrikeMissionPlaneCount(sm)}機)</span><span style="color:${sfCol};">燃料残${sf.remHours.toFixed(1)}h</span></div>${uiFuelBar(sf.fuelPct, sfCol)}</div>`;
-    }).join(''), '#f59e0b');
+  // 敵接触インテル
+  const enemyEl = document.getElementById("enemy-intel-list");
+  if (enemyEl) {
+    enemyEl.innerHTML = gameState.ijnTaskForces.map((etf) => {
+      const alive = etf.ships.filter((s) => s.hp > 0);
+      const isConf = etf.detectionLevel === 2;
+      const isEst = etf.detectionLevel === 1;
+      const badgeText = alive.length === 0 ? "全滅" : isConf ? "確認" : isEst ? "推定" : "未探知";
+      const badgeCls = alive.length === 0 ? "badge-ok" : isConf ? "badge-crit" : isEst ? "badge-warn" : "badge-ijn";
+
+      const posText =
+        alive.length === 0
+          ? "撃破確認"
+          : isConf
+          ? `(${etf.x.toFixed(0)}, ${etf.y.toFixed(0)}) ${etf.speedKt}kt`
+          : isEst
+          ? `北方推定圏内（T-${Math.max(0, gameState.turn - etf.lastSeenTurn)}）`
+          : "位置未確定";
+
+      return `
+        <div class="enemy-card ${isConf ? "confirmed" : ""}" onclick="focusEnemyOnMap('${etf.id}')">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <strong style="font-size:12px;color:#ffd5dc;">${etf.code}</strong>
+            <span class="badge ${badgeCls}">${badgeText}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-dim);">${isConf ? etf.name : "艦型・規模精査中"}</div>
+          <div style="font-family:var(--font-mono);font-size:10px;color:#fca5a5;">${posText}</div>
+        </div>
+      `;
+    }).join("");
   }
-  const renderHendersonCard = () => {
-    if (!henderson || !hIntel) return '';
-    const hKnown = hIntel.isKnown, hOp = hIntel.operational, hStale = hIntel.isStale, isHTargeted = selectedTf && selectedTf.strikeTargetId === henderson.id;
-    const badgeCol = !hKnown ? '#38bdf8' : (hStale ? '#fbbf24' : (hOp ? '#fdba74' : '#6ee7b7')), badgeBorder = !hKnown ? '#0284c7' : (hStale ? '#d97706' : (hOp ? '#ea580c' : '#34d399')), badgeLabel = !hKnown ? '未偵察・状況不明' : (hStale ? '要再偵察 (4h以上経過)' : (hOp ? 'ヘンダーソン稼働' : 'ヘンダーソン制圧確認'));
-    const cvSumBase = selectedTf ? getTaskForceCarrierSummary(selectedTf, true) : null;
-    const hAtkBtnLabel = isHTargeted ? '✈️ 飛行場制圧目標に設定中（解除）' : (tod.canLaunch && canStrike ? `💣 飛行場制圧攻撃 (戦${cvSumBase.totalEscortVf}/爆${cvSumBase.totalStrikeVb + cvSumBase.totalStrikeVt})` : '🌙 夜間発艦不可（攻撃設定制限）');
-    const bombardmentHtml = !canStrike ? uiBanner('tradeoff-box warn', '⚓ 艦砲射撃制圧：戦艦/重巡/駆逐部隊を「🧭 航路移動」で基地16nm以内へ接近させると夜間・薄明薄暮に艦砲射撃を実施') : '';
-    const tKnown = tIntel ? tIntel.isKnown : false, tOp = tIntel ? tIntel.operational : true, tStale = tIntel ? tIntel.isStale : false, isTTargeted = tulagi && selectedTf && selectedTf.strikeTargetId === tulagi.id;
-    const tCol = !tKnown ? '#7dd3fc' : (tStale ? '#fde68a' : (tOp ? '#fdba74' : '#6ee7b7')), tBorder = !tKnown ? '#1e40af' : (tStale ? '#b45309' : (tOp ? '#9a3412' : '#065f46'));
-    const tAtkBtnLabel = isTTargeted ? '✈️ ツラギ攻撃目標に設定中（解除）' : (tod.canLaunch && canStrike ? `💣 ツラギ基地攻撃 (戦${cvSumBase.totalEscortVf}/爆${cvSumBase.totalStrikeVb + cvSumBase.totalStrikeVt})` : '🌙 夜間発艦不可（攻撃設定制限）');
-    const tulagiCardHtml = (tulagi && tIntel) ? `<div class="ship-card" style="border-color:${tBorder};"><div class="fb"><span class="fw7" style="color:${tCol};">★ ${tulagi.name}</span><span class="mono10" style="color:${tCol};">${tIntel.statusText}</span></div><div class="mono9 mt2" style="color:${!tKnown ? '#7dd3fc' : '#e2e8f0'};">スロープ:${tIntel.rampText} ｜ 燃料係留:${tIntel.fuelText}</div><div class="mono9 mt2 c-mu">配備飛行艇: ${tIntel.pbyText}</div><div class="mono9 mt2" style="color:${tStale ? '#fbbf24' : '#7fa0c0'};">偵察状況: ${tIntel.lastReconText}</div>${canStrike ? `<button class="btn btn-sm w100 mt4 ${isTTargeted ? 'btn-danger' : 'btn-warn'}" ${!tod.canLaunch && !isTTargeted ? 'disabled' : ''} onclick="assignAirStrikeTarget('BASE_TULAGI')">${tAtkBtnLabel}</button>` : ''}</div>` : '';
-    const rBase = getBaseById(gameState.selectedReconBaseId) || alliedReconBases[0]; let baseReconHtml = '';
-    if (rBase?.reconPlan) {
-      const rp = rBase.reconPlan, bPool = evaluateBaseReconPool(rBase), bRc = getBaseReconCounts(rBase), bMissions = gameState.activeReconMissions.filter(m => m.originType === 'base' && m.baseId === rBase.id), recallPlanes = bMissions.filter(m => m.mode === 'shadow' || m.legIndex < 2).reduce((a, m) => a + getMissionUnitCount(m), 0);
-      const radOpts = rBase.id === 'BASE_SHORTLAND' ? [[150,'150nm'],[240,'240nm'],[320,'320nm'],[420,'420nm']] : [[120,'120nm'],[150,'150nm'],[200,'200nm']], slotSummary = (rBase.id === 'BASE_SHORTLAND' ? ['九七式飛行艇','零式三座水偵'] : ['零式三座水偵','零式水上観測機']).map(t => `${t}:${rBase.reconPlanes.filter(p => p.type === t && p.status === 'standby').length}/3`).join(' ');
-      const catOpts = rBase.id === 'BASE_SHORTLAND' ? [['flying_boat_first','飛行艇優先(長距離)'],['seaplane_first','水偵優先(温存)']] : [['flying_boat_first','三座水偵優先'],['seaplane_first','零観優先']], isBaseOpen = !!gameState.baseReconOpen;
-      baseReconHtml = `<div class="deck-box" style="border-color:${isBaseOpen ? '#38bdf8' : '#1e3a56'};margin-top:6px;"><div class="fb fw7 c-sky" style="font-size:10px;cursor:pointer;" onclick="toggleBaseReconOpen()"><span>🔭 前線基地・索敵計画（十一航戦）</span><span class="mono">${isBaseOpen ? '▲閉じる' : '▼展開'} (待${bRc.standby}/飛${bRc.flying})</span></div>
-        ${isBaseOpen ? `<div class="grid-2 mt4">${alliedReconBases.map(rb => `<button class="btn btn-sm ${rb.id === rBase.id ? 'active' : ''}" onclick="selectReconBase('${rb.id}')">★ ${rb.shortName} (${getBaseReconCounts(rb).standby}機)</button>`).join('')}</div><div class="mono9 mt2 c-lt">配備機: ${slotSummary}</div><div class="mt4"><button class="btn btn-sm w100 c-lt" style="border-color:var(--c-cy);" onclick="aimBaseReconAtHenderson('${rBase.id}')">🎯 ヘンダーソン飛行場方面へ照準（方位${Math.round(calcBearing(rBase.x,rBase.y,henderson.x,henderson.y))}° / ${Math.round(calcDist(rBase.x,rBase.y,henderson.x,henderson.y))}nm）</button></div>
-        ${uiRow('機体区分:', uiSeg(catOpts, rp.category || 'flying_boat_first', v => `updateBaseReconPlan('${rBase.id}','category','${v}')`))}${bPool.plannedTypesText ? `<div class="mono9 mt2" style="color:#a7f3d0;">発進予定機種: ${bPool.plannedTypesText}</div>` : ''}${uiRow('編成:', uiSeg([[1,'単機'],[2,'2機ペア']], rp.planesPerLine || 1, v => `updateBaseReconPlan('${rBase.id}','planesPerLine',${v})`))}
-        <div class="mt4"><div class="fb" style="font-size:10px;"><span class="recon-label">発進方位:</span><span id="base-bearing-val-${rBase.id}" class="mono fw7 c-cy">${rp.manualBearing}°</span></div><input type="range" min="0" max="359" step="1" value="${rp.manualBearing}" oninput="onBaseBearingSliderInput('${rBase.id}',this.value)" onchange="onBaseBearingSliderCommit('${rBase.id}',this.value)" /></div>
-        ${uiRows([['索敵扇角:', uiSeg([[60,'60°'],[90,'90°'],[120,'120°']], rp.fanAngle, v => `updateBaseReconPlan('${rBase.id}','fanAngle',${v})`)], ['進出距離:', uiSeg(radOpts, rp.radiusNm, v => `updateBaseReconPlan('${rBase.id}','radiusNm',${v})`)], ['投入線数:', uiSeg([1,2,3].map(n => [n, `${n}線`]), rp.lines, v => `updateBaseReconPlan('${rBase.id}','lines',${v})`)]])}
-        ${uiBtnGrid(2, [[tod.canLaunch ? `🛫 基地索敵発進 (${bPool.totalPlannedPlanes}機)` : '🌙 夜間発進不可', `dispatchBaseReconMission('${rBase.id}')`, tod.canLaunch && bPool.totalPlannedPlanes > 0 ? 'btn-primary' : '', !tod.canLaunch || bPool.totalPlannedPlanes <= 0], [`↩ 帰投命令 (${recallPlanes}機)`, `recallBaseReconMissions('${rBase.id}')`, 'btn-warn', recallPlanes <= 0]])}` : `<div class="muted10 mt2" style="cursor:pointer;" onclick="toggleBaseReconOpen()">タップして基地索敵機（レカタ/ショートランド）の索敵範囲・発進を展開</div>`}
-        ${bMissions.length > 0 ? `<div class="mt4" style="border-top:1px solid #1e3a56;padding-top:3px;">${bMissions.map(m => `<div class="mono9 fb c-lt mt2"><span>✈ #${m.lineNo} ${m.planeType}${getMissionUnitCount(m)===2?'×2':''}</span><span>${m.mode === 'shadow' ? '👁 触接中' : ['進出中', '横行中', '帰投中'][m.legIndex]} (残${evaluateMissionFuelState(m).remHours.toFixed(1)}h)</span></div>`).join('')}</div>` : ''}</div>`;
+
+  // 航空戦力サマリ
+  const airBox = document.getElementById("air-summary-box");
+  const airBadge = document.getElementById("ui-air-summary-badge");
+  if (airBox) {
+    const usnShips = getAllUsnShips().map((x) => x.ship);
+    const f4f = getTotalAircraftCount(usnShips, "FIGHTER");
+    const sbd = getTotalAircraftCount(usnShips, "DIVE_BOMBER");
+    const tbf = getTotalAircraftCount(usnShips, "TORPEDO_BOMBER");
+    const readyCvs = usnShips.filter((s) => (s.cls === "CV" || s.cls === "CVL") && s.hp > 0 && s.deckReady).length;
+
+    if (airBadge) {
+      airBadge.textContent = readyCvs > 0 ? `発艦可能 ${readyCvs}隻` : "甲板整備中";
+      airBadge.className = `badge ${readyCvs > 0 ? "badge-ok" : "badge-warn"}`;
     }
-    return uiCard('🛫 基地航空作戦・飛行場偵察', uiBadge(badgeLabel, badgeCol, badgeBorder), `<div class="ship-card" style="border-color:${!hKnown ? '#1e40af' : (hStale ? '#b45309' : (hOp ? '#9a3412' : '#065f46'))};"><div class="fb"><span class="fw7" style="color:${badgeCol};">★ ${henderson.name}</span><span class="mono10" style="color:${!hKnown ? '#7dd3fc' : (hStale ? '#fde68a' : (hOp ? '#fbbf24' : '#34d399'))};">滑走路:${hIntel.runwayText}</span></div><div class="mono9 mt2 c-mu">駐機戦力: ${hIntel.airDetailText}</div><div class="mono9 mt2" style="color:${hStale ? '#fbbf24' : '#7fa0c0'};">偵察状況: ${hIntel.lastReconText}</div>${canStrike ? `<button class="btn btn-sm w100 mt4 ${isHTargeted ? 'btn-danger' : 'btn-warn'}" ${!tod.canLaunch && !isHTargeted ? 'disabled' : ''} onclick="assignAirStrikeTarget('BASE_HENDERSON')">${hAtkBtnLabel}</button>` : bombardmentHtml}</div>
-      ${tulagiCardHtml}${baseReconHtml}
-      ${alliedAirBases.map(ab => { const ag = ab.airGroup, tgtName = ab.strikeTargetId ? (getBaseById(ab.strikeTargetId)?.shortName || gameState.contacts[ab.strikeTargetId]?.title || '敵艦隊') : '待機中', firstContact = contacts[0]; return `<div class="ship-card" style="border-color:#1e3a56;"><div class="fb"><span class="fw7 c-sky">★ ${ab.shortName}</span><span class="mono9" style="color:${ab.strikeTargetId ? '#fbbf24' : 'var(--tx-mu)'};">${ab.strikeTargetId ? `出撃目標:${tgtName}` : (ab.strikeCooldown > 0 ? `再編中(${ab.strikeCooldown}h)` : '出撃可能')}</span></div><div class="mono9 mt2 c-mu">戦力: 戦${ag.vf}/爆${ag.vb}/攻${ag.vt}（行動圏${ab.radiusNm}nm）</div>${uiBtnGrid(3, [[ab.strikeTargetId === 'BASE_HENDERSON' ? '解除' : '飛行場攻撃', `assignBaseAirStrike('${ab.id}','BASE_HENDERSON')`, ab.strikeTargetId === 'BASE_HENDERSON' ? 'btn-danger' : '', !tod.canLaunch && ab.strikeTargetId !== 'BASE_HENDERSON'], [ab.strikeTargetId === 'BASE_TULAGI' ? '解除' : 'ツラギ攻撃', `assignBaseAirStrike('${ab.id}','BASE_TULAGI')`, ab.strikeTargetId === 'BASE_TULAGI' ? 'btn-danger' : '', !tod.canLaunch && ab.strikeTargetId !== 'BASE_TULAGI'], [firstContact && ab.strikeTargetId === firstContact.enemyId ? '解除' : '敵接触攻撃', `assignBaseAirStrike('${ab.id}','${firstContact ? firstContact.enemyId : ''}')`, firstContact && ab.strikeTargetId === firstContact.enemyId ? 'btn-danger' : '', (!firstContact || !tod.canLaunch) && !(firstContact && ab.strikeTargetId === firstContact.enemyId)]])}</div>`; }).join('')}`, badgeBorder);
-  };
-  if (contacts.length === 0) html += renderHendersonCard();
-  html += uiCard('📡 敵接触情報 & 推定位置', uiBadge(`${contacts.length}件`), contacts.length === 0 ? `<div class="muted10">現在探知中の敵部隊はありません。索敵機を発令して索敵網を展開してください。</div>` : contacts.map(c => {
-    const elapsed = gameState.turn - c.lastSeenTurn, isTargeted = selectedTf && selectedTf.strikeTargetId === c.enemyId, atkBtnLabel = isTargeted ? '✈️ 航空攻撃目標に設定中（解除）' : (tod.canLaunch && canStrike ? `✈️ 攻撃隊発令 (戦${cvSum.totalEscortVf}/爆${cvSum.totalStrikeVb}/攻${cvSum.totalStrikeVt})${cvSum && cvSum.readyCvCount === 0 ? ' [次ターン準備後発艦]' : ''}` : '🌙 夜間発艦不可（攻撃設定制限）');
-    return `<div class="ship-card" style="border-color:${c.isLive ? '#f87171' : '#fbbf24'};"><div class="fb"><span class="fw7" style="color:${c.isLive ? '#fca5a5' : '#fde68a'};">${c.isLive ? `【視認 Lv.${c.level}】` : `【見失い中・最終位置】`} ${c.title}</span>${c.isLive && c.isShadowed ? `<span class="shadow-badge">👁 触接監視中 (T${c.shadowTurns || 1})</span>` : ''}</div><div class="mono10 mt2 c-mu">最終確認:${c.lastSeenClock} (経過${elapsed}h) / 推定針路:${c.estHeading}°${!c.isLive ? ` / 推定航行圏:${c.aouRadiusNm}nm` : ''}</div><div style="margin-top:3px;font-size:10px;color:#e2e8f0;">${c.shipsText.map(st => `・${st}`).join('<br>')}</div>${canStrike ? `<button class="btn btn-sm w100 mt5 ${isTargeted ? 'btn-danger' : 'btn-warn'}" ${!tod.canLaunch && !isTargeted ? 'disabled' : ''} onclick="assignAirStrikeTarget('${c.enemyId}')">${atkBtnLabel}</button>` : ''}</div>`;
-  }).join(''));
-  if (contacts.length > 0) html += renderHendersonCard();
-  if (mias.length > 0) html += uiCard('✖ 未帰還機 記録', uiBadge(`${mias.length}件`, '#fca5a5', '#f87171'), mias.slice(0, 6).map(m => `<div class="ship-card" style="border-color:#991b1b;background:#160b10;"><div class="fb"><span class="fw7" style="color:#fca5a5;font-size:10px;">✖ ${m.tfShortName} ${m.lineTag}</span><span class="mia-badge">T${m.turn} ${m.clock}</span></div><div class="mono9 mt2 c-mu">${m.planeType}(${m.shipName}) / 座標(${Math.round(m.x)},${Math.round(m.y)})</div><button class="btn btn-sm w100 mt4" style="border-color:#b91c1c;color:#fecaca;" onclick="focusMapOn(${m.x},${m.y},'${m.lineTag} 未帰還推定地点')">📍 最終推定地点へ移動</button></div>`).join(''), '#7f1d1d');
-  html += `<div class="card flex1"><div class="card-header"><span>📻 CIC 電報ログ</span><span style="font-size:9px;color:var(--tx-mu);">最新順</span></div><div style="display:flex;flex-direction:column;gap:4px;">${gameState.logs.map(l => `<div class="log-item ${l.cls}"><span class="log-time">[T${l.turn} ${l.dateStr || ''} ${l.clock} ${l.category}]</span>${l.text}</div>`).join('')}</div></div>`;
-  body.innerHTML = html;
-}
-function isReconOverlayActive(tf) { const leftEl = document.getElementById('left-panel'); return !!(tf && leftEl && !leftEl.classList.contains('collapsed') && (gameState.leftSubtab === 'recon' || (gameState.leftSubtab === 'all' && tf.reconPlan && tf.reconPlan.open))); }
-function isBaseReconOverlayActive() { const rightEl = document.getElementById('right-panel'); return !!(rightEl && !rightEl.classList.contains('collapsed') && gameState.baseReconOpen); }
-function updateModeHintBanner() {
-  const hintEl = document.getElementById('hud-mode-hint'); if (!hintEl) return;
-  const selectedTf = getActiveTaskForces('allied').find(t => t.id === gameState.selectedTfId), reconTag = (isReconOverlayActive(selectedTf) || isBaseReconOverlayActive()) ? '｜索敵範囲表示中' : '';
-  hintEl.textContent = { select: `モード: 選択（艦隊/基地タップで詳細）${reconTag}`, waypoint: `モード: 航路移動（地図タップで目的地設定）${reconTag}`, airstrike: `モード: 航空作戦（基地行動圏強調中／敵接触・敵基地タップで攻撃指定）`, ruler: `モード: 測距（2点をタップして距離・方位を計測）${reconTag}` }[gameState.mapMode] || '';
-}
-function showBaseInfoChip(baseId) {
-  const chip = document.getElementById('base-info-chip'), base = getBaseById(baseId); if (!chip || !base) { hideBaseInfoChip(); return; }
-  gameState.selectedBaseId = base.id; const tod = getTimeOfDayInfo(gameState.hour), isAllied = base.side === 'allied', selectedTf = getActiveTaskForces('allied').find(t => t.id === gameState.selectedTfId), canCvStrike = !!(selectedTf && getAliveShips(selectedTf).some(s => isCarrierShip(s)));
-  const distTag = selectedTf ? ` ｜ 自隊距離:${Math.round(calcDist(selectedTf.x, selectedTf.y, base.x, base.y))}nm` : '', hIntel = base.id === 'BASE_HENDERSON' ? getHendersonIntelView(base) : null, tIntel = base.id === 'BASE_TULAGI' ? getTulagiIntelView(base) : null;
-  const statusTag = base.id === 'BASE_HENDERSON' ? (hIntel.isKnown ? `滑走路:${hIntel.runwayText} ${hIntel.statusText}` : '滑走路:未偵察') : (base.id === 'BASE_TULAGI' ? (tIntel.isKnown ? `スロープ:${tIntel.rampText} / 燃料係留:${tIntel.fuelText} ${tIntel.statusText}` : 'スロープ・燃料係留:未偵察') : (base.id === 'BASE_MUNDA' ? `沿岸見張り・救難小艇稼働中` : (base.canRefuel ? `耐久:${base.hp}% / ⛽📦🛌補給・🏳️離脱可` : `耐久:${base.hp}% ${isBaseOperational(base) ? '[稼働]' : '[制圧中]'}`)));
-  const agText = base.id === 'BASE_HENDERSON' ? ` ｜ 駐機戦力:${hIntel.airDetailText}` : (base.id === 'BASE_TULAGI' ? ` ｜ 配備飛行艇:${tIntel.pbyText}` : (base.airGroup ? ` ｜ 戦力:戦${base.airGroup.vf}/爆${base.airGroup.vb}${base.airGroup.fb > 0 ? `/低空${base.airGroup.fb}` : ''}${base.airGroup.vt > 0 ? `/攻${base.airGroup.vt}` : ''}` : ''));
-  const reconText = (isAllied && base.reconPlanes?.length) ? ` ｜ 基地索敵機:待機${getBaseReconCounts(base).standby}機` : ''; let actionBtn = '';
-  if (isStrikeableEnemyBase(base) && canCvStrike) { const isTgt = selectedTf.strikeTargetId === base.id; actionBtn = `<button class="btn btn-sm ${isTgt ? 'btn-danger' : 'btn-warn'}" ${!tod.canLaunch && !isTgt ? 'disabled' : ''} onclick="assignAirStrikeTarget('${base.id}')">${isTgt ? '攻撃解除' : (tod.canLaunch ? '✈️ 制圧攻撃' : '🌙 夜間不可')}</button>`; }
-  else if (isAllied && base.reconPlanes?.length) { const bPool = evaluateBaseReconPool(base); actionBtn = `<button class="btn btn-sm" onclick="selectReconBase('${base.id}')">🔭 索敵計画</button><button class="btn btn-sm btn-primary" ${(!tod.canLaunch || bPool.totalPlannedPlanes <= 0) ? 'disabled' : ''} onclick="dispatchBaseReconMission('${base.id}')">${tod.canLaunch ? `🛫 索敵発進(${bPool.totalPlannedPlanes}機)` : '🌙 夜間不可'}</button>`; }
-  else if (isAllied && base.airGroup) { const isTgt = base.strikeTargetId === 'BASE_HENDERSON'; actionBtn = `<button class="btn btn-sm ${isTgt ? 'btn-danger' : 'btn-primary'}" ${!tod.canLaunch && !isTgt ? 'disabled' : ''} onclick="assignBaseAirStrike('${base.id}','BASE_HENDERSON')">${isTgt ? '出撃解除' : (tod.canLaunch ? '🛫 飛行場攻撃' : '🌙 夜間不可')}</button>`; }
-  chip.style.borderColor = isAllied ? '#38bdf8' : '#fb923c';
-  chip.innerHTML = `<div style="line-height:1.35;"><div><span style="color:${isAllied ? '#38bdf8' : '#fb923c'};font-weight:800;">${isAllied ? '[味方拠点]' : '[敵拠点]'}</span> <strong>${base.kind === 'outpost' ? '▲' : '★'} ${base.name}</strong> <span class="mono" style="color:${isAllied ? '#7dd3fc' : '#fdba74'};">(${base.ringLabel} / ${statusTag}${distTag})</span></div><div class="muted10">${base.capability}${agText}${reconText}</div></div>${actionBtn}<button class="btn btn-sm" onclick="hideBaseInfoChip()">✕</button>`;
-  chip.classList.add('show'); scheduleDrawMap();
-}
-function hideBaseInfoChip() { gameState.selectedBaseId = null; const chip = document.getElementById('base-info-chip'); if (chip) { chip.classList.remove('show'); chip.innerHTML = ''; } scheduleDrawMap(); }
-function togglePanel(id) { document.getElementById(id).classList.toggle('collapsed'); updateModeHintBanner(); setTimeout(resizeCanvas, 200); }
-function setLeftSubtab(tab) { gameState.leftSubtab = tab; ['all', 'recon', 'fleet'].forEach(k => document.getElementById(`subtab-${k}`).classList.toggle('active', tab === k)); const tf = gameState.taskForces.find(t => t.id === gameState.selectedTfId); if (tf && tab === 'recon') tf.reconPlan.open = true; updateModeHintBanner(); renderLeftPanel(); scheduleDrawMap(); }
-function selectTaskForce(tfId) { gameState.selectedTfId = tfId; renderAll(); }
-function toggleLayerMenu(e) { if (e) e.stopPropagation(); gameState.layerMenuOpen = !gameState.layerMenuOpen; document.getElementById('layer-popover').classList.toggle('open', gameState.layerMenuOpen); renderTopBar(); }
-function closeLayerMenu() { gameState.layerMenuOpen = false; document.getElementById('layer-popover').classList.remove('open'); renderTopBar(); }
-function toggleLayer(key) { if (key in gameState.layers) { gameState.layers[key] = !gameState.layers[key]; if (key === 'bases' && !gameState.layers.bases) hideBaseInfoChip(); renderTopBar(); scheduleDrawMap(); } }
-function applyLayerPreset(preset) { const on = preset === 'all'; gameState.layers = { chartTerrain: true, bases: on, tracksRecon: on, grid: on }; if (!on) hideBaseInfoChip(); showToast(on ? '全レイヤーを表示しました' : '戦術集中表示（地形＋艦隊・敵接触のみ）'); renderTopBar(); scheduleDrawMap(); }
-document.addEventListener('pointerdown', e => { if (!gameState.layerMenuOpen) return; const pop = document.getElementById('layer-popover'), btn = document.getElementById('btn-layers'); if (pop && !pop.contains(e.target) && btn && !btn.contains(e.target)) closeLayerMenu(); });
-function toggleFog() { gameState.fogOfWar = !gameState.fogOfWar; renderAll(); showToast(`視界制限 (索敵準拠): ${gameState.fogOfWar ? 'ON（未発見の敵・未偵察基地戦力を隠蔽）' : 'OFF（全敵艦・基地情報を表示）'}`); }
-function setFormation(tfId, f) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.formation = f; renderLeftPanel(); scheduleDrawMap(); } }
-function toggleReconPlanOpen(tfId) { if (gameState.leftSubtab === 'recon') return; const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.reconPlan.open = !tf.reconPlan.open; updateModeHintBanner(); renderLeftPanel(); scheduleDrawMap(); } }
-function updateReconPlan(tfId, k, v) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.reconPlan[k] = v; if (k === 'bearingMode' && v === 'heading') tf.reconPlan.manualBearing = tf.heading; renderLeftPanel(); scheduleDrawMap(); } }
-function onBearingSliderInput(tfId, v) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.reconPlan.manualBearing = Number(v); const l = document.getElementById(`bearing-val-${tfId}`); if (l) l.textContent = `${v}°`; scheduleDrawMap(); } }
-function onBearingSliderCommit(tfId, v) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.reconPlan.manualBearing = Number(v); renderLeftPanel(); scheduleDrawMap(); } }
-function onCapSliderInput(tfId, v) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.capRatio = Number(v); const cvSum = getTaskForceCarrierSummary(tf), l = document.getElementById(`cap-val-${tfId}`); if (l) l.textContent = `${v}% (直掩${cvSum.totalCap}/護衛${cvSum.totalEscortVf})`; } }
-function onCapSliderCommit(tfId, v) { const tf = gameState.taskForces.find(t => t.id === tfId); if (tf) { tf.capRatio = Number(v); renderLeftPanel(); } }
-function assignBaseAirStrike(baseId, targetId) {
-  const base = getBaseById(baseId); if (!base?.airGroup || !targetId) return;
-  if (base.strikeTargetId === targetId) { base.strikeTargetId = null; showToast(`${base.shortName}: 基地航空隊の出撃目標を解除`); renderAll(); return; }
-  if (!getTimeOfDayInfo(gameState.hour).canLaunch) { showToast('🌙 夜間は基地航空隊の発進が制限されています'); return; }
-  if (base.strikeCooldown > 0) { showToast(`⏳ ${base.shortName}航空隊は出撃再編中（あと${base.strikeCooldown}時間）`); return; }
-  const tgtBase = getBaseById(targetId), c = gameState.contacts[targetId], d = calcDist(base.x, base.y, tgtBase ? tgtBase.x : (c ? c.lkpX : 0), tgtBase ? tgtBase.y : (c ? c.lkpY : 0));
-  if (d > base.radiusNm) { showToast(`⚠️ 目標距離 ${Math.round(d)}nm は${base.shortName}行動圏(${base.radiusNm}nm)外です`); return; }
-  base.strikeTargetId = targetId; const tgtTitle = tgtBase ? tgtBase.name : (c ? c.title : targetId);
-  addLog('航空', `🛫 【基地航空隊指令】${base.name}航空隊が「${tgtTitle}」を攻撃目標に設定（距離${Math.round(d)}nm・次ターン出撃）。`); showToast(`${base.shortName}: 「${tgtTitle}」へ出撃指令`); renderAll();
-}
-function assignAirStrikeTarget(targetId) {
-  const tf = getActiveTaskForces('allied').find(t => t.id === gameState.selectedTfId);
-  if (!tf || !getAliveShips(tf).some(s => isCarrierShip(s))) { showToast('空母を含む艦隊を選択してください'); return; }
-  if (tf.strikeTargetId === targetId) { tf.strikeTargetId = null; showToast('航空攻撃目標を解除しました'); }
-  else {
-    if (!getTimeOfDayInfo(gameState.hour).canLaunch) { showToast('🌙 夜間（19:00〜04:00）は攻撃隊の発艦が制限されています'); return; }
-    const isAntiBase = !!getBaseById(targetId), cvSum = getTaskForceCarrierSummary(tf, isAntiBase);
-    if (cvSum.totalStrike <= 0) { showToast(cvSum.ammoLimited ? '⚠️ 弾薬庫の航空魚雷・爆弾在庫が枯渇しているため攻撃隊を発艦できません' : '⚠️ 発艦可能な艦爆・艦攻がありません'); return; }
-    tf.strikeTargetId = targetId; const tgtBase = getBaseById(targetId), c = gameState.contacts[targetId], tgtName = tgtBase ? tgtBase.name : (c ? c.title : targetId), compDesc = `艦戦${cvSum.totalEscortVf}・艦爆${cvSum.totalStrikeVb}・艦攻${cvSum.totalStrikeVt}`;
-    const stateHint = cvSum.recoveringCvCount > 0 ? '着艦収容作業完了後の準備を経て発艦' : (cvSum.readyCvCount > 0 ? '甲板待機中の攻撃隊が次ターン発艦' : '甲板発艦準備ののち発艦');
-    showToast(`${tf.name}: ${tgtName}を攻撃目標に設定（${compDesc}）`); addLog('航空', `${tf.name} が ${tgtName} を航空攻撃目標に設定（${compDesc}／${stateHint}）。`);
+
+    airBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;"><span>F4F 戦闘機</span><strong>${f4f} 機</strong></div>
+      <div style="display:flex;justify-content:space-between;"><span>SBD 急降下爆撃</span><strong>${sbd} 機</strong></div>
+      <div style="display:flex;justify-content:space-between;"><span>TBF 雷撃機</span><strong>${tbf} 機</strong></div>
+    `;
   }
-  renderAll();
+
+  renderLogs();
 }
-function setMapMode(mode) { gameState.mapMode = mode; document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active')); document.getElementById(`mode-${mode}`)?.classList.add('active'); updateModeHintBanner(); if (mode !== 'ruler') { gameState.rulerStart = null; gameState.rulerEnd = null; } scheduleDrawMap(); }
-function fitAllMap() { gameState.camera = { x: -55, y: -35, scale: 1.12 }; updateZoomHud(); scheduleDrawMap(); showToast('ソロモン諸島全域表示へリセット'); }
-function zoomMap(f) { gameState.camera.scale = Math.max(0.45, Math.min(5.0, gameState.camera.scale * f)); updateZoomHud(); scheduleDrawMap(); }
-const getLodTier = s => s < 1.15 ? { key: 'wide', label: '広域' } : (s < 1.85 ? { key: 'standard', label: '標準' } : { key: 'detail', label: '詳細' });
-function updateZoomHud() { const el = document.getElementById('hud-cursor-info'); if (el) el.textContent = `縮尺: ${gameState.camera.scale.toFixed(2)}x [${getLodTier(gameState.camera.scale).label}]`; }
+
+function renderLogs() {
+  const logEl = document.getElementById("log-list");
+  if (!logEl) return;
+  logEl.innerHTML = gameState.logs.map((entry) => {
+    const cls = entry.type === "phase" ? "phase" : entry.type === "combat" ? "combat" : "intel";
+    return `
+      <div class="log-entry ${cls}">
+        <span class="log-time">[T${entry.turn} ${entry.time}]</span>
+        <span>${entry.text}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderAll() {
+  updateHudPills();
+  renderLeftPanel();
+  renderRightPanel();
+  renderCanvasOnly();
+}
