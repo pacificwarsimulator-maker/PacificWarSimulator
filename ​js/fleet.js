@@ -1,4 +1,3 @@
-```javascript
 // === [MODULE 3: FLEET, CARRIER DECK/ORDNANCE & RECON PLANNER (v3.7.0)] ===
 const isCarrierShip = s => Boolean(s && (s.type === 'CV' || s.type === 'CVL'));
 const isCarrierDeckOperational = s => Boolean(isCarrierShip(s) && s.hp > 0 && s.subsystems.deck >= 40 && (s.fire || 0) < 35 && s.airGroup);
@@ -411,4 +410,3 @@ function evaluateMissionFuelState(m, nextPos = null, targetTf = null) {
   const reqReturnHours = effectiveReturnDistNm / cruiseKt, bingoReserveHours = 0.6, marginHours = remHours - reqReturnHours, isBingo = remHours <= baseReturnHours + bingoReserveHours, willExceedNextTurn = (remHours - 1.0) <= reqReturnHours + bingoReserveHours;
   return { res, retOrigin, distToHome, returnDistNm: effectiveReturnDistNm, maxEnduranceHours, elapsedHours, remHours, reqReturnHours, baseReturnHours, bingoReserveHours, marginHours, isBingo, willExceedNextTurn, shouldAbortNextTurn: isBingo || willExceedNextTurn, fuelPct: Math.max(0, Math.min(100, Math.round((remHours / Math.max(0.1, maxEnduranceHours)) * 100))) };
 }
-```
