@@ -1,1 +1,131 @@
+(function(global) {
+  function calcNauticalMiles(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180;
+    const dLat = (lat2 - lat1) * r;
+    const dLon = (lon2 - lon1) * r;
+    const h = Math.sin(dLat * 0.5) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon * 0.5) ** 2;
+    return 3440.065 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
 
+  function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {
+    const pts = [[startLat, startLon], ...(waypoints || []), [endLat, endLon]];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      total += calcNauticalMiles(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    }
+    return Math.round(total);
+  }
+
+  const rawBases = [
+    {
+      id: 'rabaul', name: 'ラバウル', short: 'ラバウル', owner: 'JP', lat: -4.20, lon: 152.17,
+      labelSide: 'right', fuel: 5000, supply: 5000, airbaseLv: 5, portLv: 5,
+      note: 'ニューブリテン島北東端・シンプソン湾の主要航空・補給拠点',
+      routeTargets: [
+        {
+          to: 'buin_shortland',
+          waypoints: [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]],
+          labelOffset: { dx: -44, dy: 4 }
+        }
+      ]
+    },
+    {
+      id: 'buin_shortland', name: 'ブイン／ショートランド', short: 'ブイン/ショートランド', owner: 'JP', lat: -6.85, lon: 155.78,
+      labelSide: 'right', fuel: 2400, supply: 2200, airbaseLv: 2, portLv: 4,
+      note: 'ブーゲンビル南端〜ショートランド諸島の前進泊地',
+      routeTargets: [
+        { to: 'rabaul', waypoints: [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]] },
+        { to: 'new_georgia', waypoints: [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]], labelOffset: { dx: -44, dy: 8 } },
+        { to: 'santa_isabel', waypoints: [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]], labelOffset: { dx: 6, dy: -10 } }
+      ]
+    },
+    {
+      id: 'santa_isabel', name: 'サンタイサベル（レカタ湾）', short: 'サンタイサベル', owner: 'NEUTRAL', lat: -7.95, lon: 158.92,
+      labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
+      note: 'サンタイサベル島北東岸レカタ湾周辺',
+      routeTargets: [
+        { to: 'buin_shortland', waypoints: [[-7.75, 158.65], [-7.35, 157.88], [-7.12, 156.78]] },
+        { to: 'new_georgia', waypoints: [[-7.42, 158.35], [-7.28, 157.92], [-7.82, 157.48], [-8.36, 157.08]], labelOffset: { dx: -16, dy: -10 } },
+        { to: 'tulagi', waypoints: [[-8.38, 159.52], [-8.86, 159.88], [-9.08, 159.92]], labelOffset: { dx: 10, dy: -4 } }
+      ]
+    },
+    {
+      id: 'new_georgia', name: 'ニュージョージア（ムンダ）', short: 'ニュージョージア', owner: 'NEUTRAL', lat: -8.33, lon: 157.26,
+      labelSide: 'left', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
+      note: 'ニュージョージア島南西端ムンダ（1942年8月時点は飛行場未建設）',
+      routeTargets: [
+        { to: 'buin_shortland', waypoints: [[-8.38, 157.05], [-7.82, 156.68], [-7.28, 156.20]] },
+        { to: 'santa_isabel', waypoints: [[-8.36, 157.08], [-7.82, 157.48], [-7.28, 157.92], [-7.42, 158.35]] },
+        { to: 'guadalcanal', waypoints: [[-8.92, 158.25], [-9.20, 159.18]], labelOffset: { dx: -46, dy: 8 } }
+      ]
+    },
+    {
+      id: 'tulagi', name: 'ツラギ（ガブツ）', short: 'ツラギ', owner: 'US', lat: -9.10, lon: 160.15,
+      labelSide: 'right', fuel: 900, supply: 1000, airbaseLv: 1, portLv: 3,
+      note: 'フロリダ諸島南岸・鉄底海峡北側の泊地・水上機基地',
+      routeTargets: [
+        { to: 'santa_isabel', waypoints: [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]] },
+        { to: 'guadalcanal', waypoints: [[-9.26, 160.06]], labelOffset: { dx: 14, dy: -4 } }
+      ]
+    },
+    {
+      id: 'guadalcanal', name: 'ガダルカナル（ルンガ／ヘンダーソン）', short: 'ガダルカナル', owner: 'US', lat: -9.43, lon: 160.05,
+      labelSide: 'left', fuel: 1500, supply: 1600, airbaseLv: 3, portLv: 2,
+      note: 'ルンガ岬周辺のヘンダーソン飛行場をめぐる主戦場',
+      routeTargets: [
+        { to: 'new_georgia', waypoints: [[-9.20, 159.18], [-8.92, 158.25]] },
+        { to: 'tulagi', waypoints: [[-9.26, 160.06]] },
+        { to: 'san_cristobal', waypoints: [[-9.36, 160.42], [-9.65, 161.08]], labelOffset: { dx: 10, dy: -4 } },
+        { to: 'espiritu_santo', waypoints: [[-11.35, 162.85], [-13.45, 164.95]], labelOffset: { dx: -44, dy: 8 } }
+      ]
+    },
+    {
+      id: 'san_cristobal', name: 'サンクリストバル（キラキラ）', short: 'サンクリストバル', owner: 'NEUTRAL', lat: -10.45, lon: 161.92,
+      labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
+      note: 'ソロモン諸島南東端・サンクリストバル島',
+      routeTargets: [
+        { to: 'guadalcanal', waypoints: [[-9.65, 161.08], [-9.36, 160.42]] },
+        { to: 'espiritu_santo', waypoints: [[-12.15, 163.65], [-13.85, 165.35]], labelOffset: { dx: 10, dy: 0 } }
+      ]
+    },
+    {
+      id: 'espiritu_santo', name: 'エスピリトゥサント（ルガンビル）', short: 'エスピリトゥサント', owner: 'US', lat: -15.52, lon: 167.18,
+      labelSide: 'left', fuel: 4800, supply: 4800, airbaseLv: 4, portLv: 4,
+      note: 'ニューヘブリディーズ諸島・連合軍の南方後方補給拠点',
+      routeTargets: [
+        { to: 'guadalcanal', waypoints: [[-13.45, 164.95], [-11.35, 162.85]] },
+        { to: 'san_cristobal', waypoints: [[-13.85, 165.35], [-12.15, 163.65]] }
+      ]
+    }
+  ];
+
+  const bases = rawBases.map((b) => {
+    const { routeTargets, ...rest } = b;
+    return {
+      ...rest,
+      routes: routeTargets.map((rt) => {
+        const target = rawBases.find((x) => x.id === rt.to);
+        const wps = rt.waypoints || [];
+        return {
+          to: rt.to,
+          waypoints: wps,
+          nm: target ? calcSeaRouteNm(b.lat, b.lon, wps, target.lat, target.lon) : 0,
+          labelOffset: rt.labelOffset
+        };
+      })
+    };
+  });
+
+  const getBaseById = (id) => bases.find((b) => b.id === id);
+  const ownerLabel = (owner) => owner === 'JP' ? '日本軍' : owner === 'US' ? '米軍' : '未占領／中立';
+  const ownerColor = (owner) => owner === 'JP' ? '#ff6b6b' : owner === 'US' ? '#5ca8ff' : '#93a8bd';
+
+  global.SolomonLogistics = {
+    bases,
+    getBaseById,
+    ownerLabel,
+    ownerColor,
+    calcNauticalMiles,
+    calcSeaRouteNm
+  };
+})(window);
