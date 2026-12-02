@@ -70,7 +70,7 @@
       ringText: 'rgba(206, 147, 216, 0.88)',
       ringDash: [2, 4],
       canLaunch: false,
-      summary: '航空機発着不可・付近を通過する敵機を探知し司令部へ即時通報'
+      summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ即時通報'
     }
   };
 
@@ -119,6 +119,7 @@
   const bases = BASE_ROWS.map(([id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note, routeTargets]) => ({
     id, name, short, owner, lat, lon, labelSide, fuel, supply,
     airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note,
+    knownBy: { JP: true, US: true },
     routes: routeTargets.map(([to, waypoints]) => {
       const dst = baseCoordMap.get(to);
       return { to, waypoints, nm: dst ? calcSeaRouteNm(lat, lon, waypoints, dst[0], dst[1]) : 0 };
@@ -147,7 +148,7 @@
     };
   }
 
-  // 将来の航空機ユニット・空襲経路実装用：監視哨の敵機通過探知判定
+  // 監視哨の敵機通過探知判定（ステップ2の航空機ユニット連動用）
   function checkWatchtowerDetections(airFlights, baseList = bases) {
     const reports = [];
     const watchtowers = (baseList || []).filter(
@@ -172,35 +173,29 @@
     return reports;
   }
 
-  const INITIAL_FLEETS = [
-    {
-      id: 'jp_3rd_fleet',
-      name: '第三艦隊主隊（南雲機動部隊）',
-      short: '第三艦隊主隊',
-      owner: 'JP',
-      type: 'CV',
-      lat: -4.85,
-      lon: 158.60,
-      cruiseKt: 20,
-      flankKt: 26,
-      speedMode: 'cruise',
-      fuel: 2400,
-      maxFuel: 2800,
-      baseFuelPerHour: 18,
-      flankFuelMultiplier: 1.8,
-      composition: '空母3（翔鶴・瑞鶴・龍驤）・重巡2・軽巡1・駆逐8'
-    }
-  ];
-
   function getFleetMovementSpec(fleet) {
+    const shipApi = global.SolomonShips;
+    const summary = shipApi ? shipApi.summarizeFleetShips(fleet) : null;
+    const cruiseKt = summary ? summary.cruiseKt : (fleet?.cruiseKt || 20);
+    const flankKt = summary ? summary.flankKt : (fleet?.flankKt || 26);
     const isFlank = fleet?.speedMode === 'flank';
-    const speedKt = isFlank ? (fleet.flankKt || 26) : (fleet?.cruiseKt || 20);
+    const speedKt = isFlank ? flankKt : cruiseKt;
     const fuelPerHour = (fleet?.baseFuelPerHour || 18) * (isFlank ? (fleet.flankFuelMultiplier || 1.8) : 1);
-    return { speedKt, fuelPerHour, modeLabel: isFlank ? '強行軍' : '通常航行' };
+    return { speedKt, cruiseKt, flankKt, fuelPerHour, modeLabel: isFlank ? '強行軍' : '通常航行', summary };
   }
 
-  function createInitialFleets() {
-    return INITIAL_FLEETS.map((f) => ({ ...f, waypoints: [], collisionIsland: null }));
+  function createInitialFleets(eraYear = 1942) {
+    const shipApi = global.SolomonShips;
+    const defs = shipApi?.INITIAL_FLEET_DEFS || [];
+    const maxShips = shipApi?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || shipApi?.FLEET_SIZE_RULES?.defaultMaxShips || 20;
+    return defs.map((f) => ({
+      ...f,
+      maxShips,
+      knownBy: { JP: Boolean(f.knownBy?.JP), US: Boolean(f.knownBy?.US) },
+      ships: (f.ships || []).map((sh) => ({ ...sh, mods: [...(sh.mods || [])] })),
+      waypoints: [],
+      collisionIsland: null
+    }));
   }
 
   function getTurnInfo(turn) {
@@ -217,6 +212,67 @@
       return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'night', phaseLabel: '夜間', phaseIcon: '🌙' };
     }
     return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '☀' };
+  }
+
+  // 時間帯フェーズに応じた索敵有効半径を算出
+  function getEffectiveReconRange(sourceType, unit, phase = 'day') {
+    const nightMul = phase === 'night' ? 0.30 : phase === 'twilight' ? 0.65 : 1.0;
+    if (sourceType === 'fleet') {
+      const baseRecon = unit?.reconNm || 90;
+      // 夜間でもレーダー・見張による最低28nmの海上視認圏は維持
+      return Math.max(28, Math.round(baseRecon * nightMul));
+    }
+    const spec = getBaseAirSpec(unit);
+    if (!spec || spec.rangeNm <= 0) return 0;
+    if (unit.airType === 'watchtower') return spec.rangeNm;
+    // 水上機基地は夜間索敵ボーナスあり
+    const airMul = unit.airType === 'seaplane' && phase === 'night' ? 0.50 : nightMul;
+    return Math.round(spec.rangeNm * airMul);
+  }
+
+  // 戦場の霧：全拠点・全艦隊の索敵圏内に敵艦隊が入ったかを判定し発見通知を返す
+  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day') {
+    const discoveries = [];
+    const sides = ['JP', 'US'];
+
+    sides.forEach((observer) => {
+      const enemy = observer === 'JP' ? 'US' : 'JP';
+      const friendlyBases = (baseList || []).filter((b) => b.owner === observer);
+      const friendlyFleets = (fleets || []).filter((f) => f.owner === observer);
+      const enemyFleets = (fleets || []).filter((f) => f.owner === enemy);
+
+      enemyFleets.forEach((ef) => {
+        if (!ef.knownBy) ef.knownBy = { JP: ef.owner === 'JP', US: ef.owner === 'US' };
+        let spotterName = null;
+        let spotDist = Infinity;
+
+        friendlyBases.forEach((fb) => {
+          const r = getEffectiveReconRange('base', fb, phase);
+          if (r <= 0) return;
+          const d = calcNauticalMiles(fb.lat, fb.lon, ef.lat, ef.lon);
+          if (d <= r && d < spotDist) { spotDist = d; spotterName = fb.short; }
+        });
+
+        friendlyFleets.forEach((ff) => {
+          const r = getEffectiveReconRange('fleet', ff, phase);
+          if (r <= 0) return;
+          const d = calcNauticalMiles(ff.lat, ff.lon, ef.lat, ef.lon);
+          if (d <= r && d < spotDist) { spotDist = d; spotterName = ff.short; }
+        });
+
+        if (spotterName && !ef.knownBy[observer]) {
+          ef.knownBy[observer] = true;
+          discoveries.push({
+            observer,
+            targetFleet: ef,
+            spotterName,
+            distanceNm: Math.round(spotDist)
+          });
+        }
+      });
+    });
+
+    return discoveries;
   }
 
   function calcFleetRouteStats(fleet, waypointsOverride) {
@@ -239,6 +295,8 @@
     createInitialFleets,
     getFleetMovementSpec,
     getTurnInfo,
+    getEffectiveReconRange,
+    evaluateReconVisibility,
     calcFleetRouteStats,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立',
     ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
