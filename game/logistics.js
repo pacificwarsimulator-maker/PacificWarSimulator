@@ -134,7 +134,8 @@
       maxFuel: 2800,
       fuelPerHour: 24,
       composition: '空母2（翔鶴・瑞鶴）・重巡2・駆逐6',
-      waypoints: []
+      waypoints: [],
+      collisionIsland: null
     },
     {
       id: 'jp_vanguard',
@@ -149,7 +150,8 @@
       maxFuel: 2200,
       fuelPerHour: 22,
       composition: '戦艦2（比叡・霧島）・重巡3・軽巡1・駆逐4',
-      waypoints: []
+      waypoints: [],
+      collisionIsland: null
     },
     {
       id: 'jp_transport',
@@ -164,7 +166,8 @@
       maxFuel: 1500,
       fuelPerHour: 11,
       composition: '軽巡1（神通）・駆逐8・輸送船4',
-      waypoints: []
+      waypoints: [],
+      collisionIsland: null
     },
     {
       id: 'us_tf61',
@@ -179,7 +182,8 @@
       maxFuel: 2800,
       fuelPerHour: 24,
       composition: '空母2（サラトガ・エンタープライズ）・戦艦1・巡洋艦4・駆逐10',
-      waypoints: []
+      waypoints: [],
+      collisionIsland: null
     },
     {
       id: 'us_tf62',
@@ -194,14 +198,16 @@
       maxFuel: 1700,
       fuelPerHour: 16,
       composition: '重巡3・軽巡1・駆逐6',
-      waypoints: []
+      waypoints: [],
+      collisionIsland: null
     }
   ];
 
   function createInitialFleets() {
     return initialFleets.map((f) => ({
       ...f,
-      waypoints: (f.waypoints || []).map((wp) => [...wp])
+      waypoints: (f.waypoints || []).map((wp) => [...wp]),
+      collisionIsland: null
     }));
   }
 
