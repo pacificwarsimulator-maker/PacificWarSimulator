@@ -1,21 +1,23 @@
 (function(global) {
-  const CENTER_LAT = -9.5;
-  const CENTER_LON = 158.6;
+  // 初期表示（1.0x）をガダルカナル〜中部ソロモン主戦場に寄せる
+  const CENTER_LAT = -8.55;
+  const CENTER_LON = 158.45;
   const COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
-  const SPAN_LON = 20.6;
+  const SPAN_LON = 11.4;
+  const MIN_MAP_SCALE = 0.42;
   const MAX_MAP_SCALE = 12.0;
 
   const viewState = { scale: 1.0, offsetX: 0, offsetY: 0 };
 
   function clampView(baseW, baseH) {
-    const maxPanX = baseW * 0.5 * Math.max(0.25, viewState.scale - 0.55);
-    const maxPanY = baseH * 0.5 * Math.max(0.25, viewState.scale - 0.55);
+    const maxPanX = baseW * 0.5 * Math.max(0.65, viewState.scale * 1.15);
+    const maxPanY = baseH * 0.5 * Math.max(0.65, viewState.scale * 1.15);
     viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
     viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
 
   function setView(nextScale, nextOffsetX, nextOffsetY, baseW, baseH) {
-    viewState.scale = Math.max(0.7, Math.min(MAX_MAP_SCALE, Number(nextScale) || 1.0));
+    viewState.scale = Math.max(MIN_MAP_SCALE, Math.min(MAX_MAP_SCALE, Number(nextScale) || 1.0));
     if (typeof nextOffsetX === 'number') viewState.offsetX = nextOffsetX;
     if (typeof nextOffsetY === 'number') viewState.offsetY = nextOffsetY;
     if (baseW && baseH) clampView(baseW, baseH);
@@ -34,7 +36,7 @@
   function getBasePixelsPerDeg(w, h) {
     return Math.min(
       Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT),
-      Math.max(120, h - 36) / 13.8
+      Math.max(120, h - 36) / 7.8
     );
   }
 
@@ -43,6 +45,14 @@
     return {
       x: w * 0.5 + (lon - CENTER_LON) * COS_CENTER_LAT * ppd,
       y: h * 0.5 + (CENTER_LAT - lat) * ppd
+    };
+  }
+
+  function worldToGeo(wx, wy, w, h) {
+    const ppd = getBasePixelsPerDeg(w, h);
+    return {
+      lat: CENTER_LAT - (wy - h * 0.5) / ppd,
+      lon: CENTER_LON + (wx - w * 0.5) / (COS_CENTER_LAT * ppd)
     };
   }
 
@@ -65,6 +75,21 @@
   function geoToPixel(lat, lon, w, h) {
     const wp = geoToWorld(lat, lon, w, h);
     return worldToScreen(wp.x, wp.y, w, h);
+  }
+
+  function pixelToGeo(sx, sy, w, h) {
+    const wp = screenToWorld(sx, sy, w, h);
+    return worldToGeo(wp.x, wp.y, w, h);
+  }
+
+  function focusGeo(lat, lon, targetScale, w, h) {
+    const nextScale = Math.max(MIN_MAP_SCALE, Math.min(MAX_MAP_SCALE, targetScale || viewState.scale));
+    viewState.scale = nextScale;
+    const wp = geoToWorld(lat, lon, w, h);
+    const cx = w * 0.5, cy = h * 0.5;
+    viewState.offsetX = -(wp.x - cx) * nextScale;
+    viewState.offsetY = -(wp.y - cy) * nextScale;
+    clampView(w, h);
   }
 
   function isInsideView(x, y, w, h, margin = 32) {
@@ -352,7 +377,7 @@
   ];
 
   const ISLAND_FEATURES = RAW_ISLAND_SPECS.map((spec) => {
-    const expanded = expandCoastPolygon(spec.coords, spec.seed || 1, 16, 0.45);
+    const expanded = expandCoastPolygon(spec.coords, spec.seed || 1, 12, 0.45);
     return {
       name: spec.name,
       tier: spec.tier,
@@ -364,6 +389,68 @@
       bbox: expanded.bbox
     };
   });
+
+  // 陸地接触判定（Ray-Casting法による点内包 + 線分交差判定）
+  function isPointInPolygon(lat, lon, polyCoords) {
+    let inside = false;
+    for (let i = 0, j = polyCoords.length - 1; i < polyCoords.length; j = i++) {
+      const yi = polyCoords[i][0], xi = polyCoords[i][1];
+      const yj = polyCoords[j][0], xj = polyCoords[j][1];
+      const intersect = ((yi > lat) !== (yj > lat)) &&
+        (lon < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function segmentsIntersect(aLat, aLon, bLat, bLon, cLat, cLon, dLat, dLon) {
+    const ccw = (p1Lat, p1Lon, p2Lat, p2Lon, p3Lat, p3Lon) =>
+      (p3Lat - p1Lat) * (p2Lon - p1Lon) > (p2Lat - p1Lat) * (p3Lon - p1Lon);
+    return (
+      ccw(aLat, aLon, cLat, cLon, dLat, dLon) !== ccw(bLat, bLon, cLat, cLon, dLat, dLon) &&
+      ccw(aLat, aLon, bLat, bLon, cLat, cLon) !== ccw(aLat, aLon, bLat, bLon, dLat, dLon)
+    );
+  }
+
+  function isPointOnLand(lat, lon) {
+    for (const isl of ISLAND_FEATURES) {
+      const b = isl.bbox;
+      if (b && (lat < b.minLat || lat > b.maxLat || lon < b.minLon || lon > b.maxLon)) continue;
+      if (isPointInPolygon(lat, lon, isl.coords)) return isl.name;
+    }
+    return null;
+  }
+
+  function checkRouteLandCollision(geoPoints) {
+    if (!geoPoints || geoPoints.length < 2) return { hasCollision: false, islandName: null, segmentIndex: -1 };
+    for (let s = 0; s < geoPoints.length - 1; s++) {
+      const p1 = geoPoints[s];
+      const p2 = geoPoints[s + 1];
+      const segMinLat = Math.min(p1[0], p2[0]);
+      const segMaxLat = Math.max(p1[0], p2[0]);
+      const segMinLon = Math.min(p1[1], p2[1]);
+      const segMaxLon = Math.max(p1[1], p2[1]);
+
+      // 終点の陸地判定
+      const endIsland = isPointOnLand(p2[0], p2[1]);
+      if (endIsland) return { hasCollision: true, islandName: endIsland, segmentIndex: s };
+
+      // ポリゴン辺との交差判定
+      for (const isl of ISLAND_FEATURES) {
+        const b = isl.bbox;
+        if (b && (segMaxLat < b.minLat || segMinLat > b.maxLat || segMaxLon < b.minLon || segMinLon > b.maxLon)) continue;
+        const poly = isl.coords;
+        for (let i = 0; i < poly.length; i++) {
+          const c1 = poly[i];
+          const c2 = poly[(i + 1) % poly.length];
+          if (segmentsIntersect(p1[0], p1[1], p2[0], p2[1], c1[0], c1[1], c2[0], c2[1])) {
+            return { hasCollision: true, islandName: isl.name, segmentIndex: s };
+          }
+        }
+      }
+    }
+    return { hasCollision: false, islandName: null, segmentIndex: -1 };
+  }
 
   const SEA_AND_TACTICAL_LABELS = [
     { ja: '鉄底海峡', lat: -9.24, lon: 159.94, size: 9, level: 'detail', isLandmark: false },
@@ -389,20 +476,18 @@
     );
   }
 
-  function traceScreenPoly(ctx, pts, cx, cy, scaleRatio, stride = 1) {
+  function traceScreenPoly(ctx, pts, stride = 1) {
     if (!pts || pts.length < 3) return;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i += stride) {
       const p = pts[i];
-      const x = typeof cx === 'number' && typeof scaleRatio === 'number' ? cx + (p.x - cx) * scaleRatio : p.x;
-      const y = typeof cy === 'number' && typeof scaleRatio === 'number' ? cy + (p.y - cy) * scaleRatio : p.y;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
     }
     ctx.closePath();
   }
 
   function canPlaceRect(rect, w, h, occupiedRects) {
-    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < 14 || rect.y + rect.h > h - 22) return false;
+    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < 32 || rect.y + rect.h > h - 22) return false;
     if (rect.x + rect.w > w - 54 && rect.y + rect.h > h - 128) return false;
     return !occupiedRects.some((ex) => !(
       rect.x + rect.w + 3 < ex.x || ex.x + ex.w + 3 < rect.x ||
@@ -446,10 +531,10 @@
   }
 
   function drawIslandFeature(ctx, isl, w, h, occupiedRects) {
-    if (viewState.scale < 1.15 && isl.tier === 'minor') return;
+    if (viewState.scale < 0.75 && isl.tier === 'minor') return;
     if (!isBboxNearView(isl.bbox, w, h)) return;
 
-    const stride = viewState.scale >= 2.0 ? 1 : 2;
+    const stride = viewState.scale >= 1.5 ? 1 : 2;
     const pts = [];
     for (let i = 0; i < isl.coords.length; i += stride) {
       pts.push(geoToPixel(isl.coords[i][0], isl.coords[i][1], w, h));
@@ -464,19 +549,19 @@
     ctx.lineCap = 'round';
 
     traceScreenPoly(ctx, pts);
-    ctx.strokeStyle = 'rgba(14, 165, 233, 0.15)';
-    ctx.lineWidth = Math.max(3.5, Math.min(18.0, 7.0 * Math.sqrt(viewState.scale)));
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)';
+    ctx.lineWidth = Math.max(3.0, Math.min(18.0, 6.0 * Math.sqrt(viewState.scale)));
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
-    ctx.lineWidth = Math.max(1.8, Math.min(9.0, 3.2 * Math.sqrt(viewState.scale)));
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.24)';
+    ctx.lineWidth = Math.max(1.5, Math.min(9.0, 2.8 * Math.sqrt(viewState.scale)));
     ctx.stroke();
 
     traceScreenPoly(ctx, pts);
     ctx.fillStyle = '#10261f';
     ctx.fill();
 
-    if (isl.spine && isl.spine.length >= 2 && viewState.scale >= 1.1) {
+    if (isl.spine && isl.spine.length >= 2 && viewState.scale >= 0.8) {
       ctx.save();
       traceScreenPoly(ctx, pts);
       ctx.clip();
@@ -506,7 +591,7 @@
     ctx.lineWidth = isl.tier === 'major' ? 1.35 : 1.05;
     ctx.stroke();
 
-    if (isl.isCaldera && viewState.scale >= 1.6) {
+    if (isl.isCaldera && viewState.scale >= 1.2) {
       const calPos = isl.calderaAt ? geoToPixel(isl.calderaAt[0], isl.calderaAt[1], w, h) : { x: cenX, y: cenY };
       ctx.beginPath();
       ctx.arc(calPos.x, calPos.y, Math.max(2.0, Math.min(14.0, 2.2 * viewState.scale)), 0, Math.PI * 2);
@@ -518,7 +603,7 @@
     }
     ctx.restore();
 
-    const showLabel = isl.labelAt && (isl.tier === 'major' || (isl.tier === 'medium' && viewState.scale >= 1.45));
+    const showLabel = isl.labelAt && (isl.tier === 'major' || (isl.tier === 'medium' && viewState.scale >= 1.1));
     if (showLabel && isl.name) {
       const lp = geoToPixel(isl.labelAt[0], isl.labelAt[1], w, h);
       ctx.save();
@@ -527,7 +612,7 @@
       const tw = ctx.measureText(isl.name).width;
       if (tryPlaceLabel(ctx, isl.name, lp.x - tw * 0.5, lp.y, font, w, h, occupiedRects)) {
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(176, 224, 202, 0.78)';
+        ctx.fillStyle = 'rgba(176, 224, 202, 0.72)';
         ctx.fillText(isl.name, lp.x, lp.y);
       }
       ctx.restore();
@@ -540,7 +625,7 @@
     ctx.fillStyle = 'rgba(130, 182, 224, 0.62)';
     ctx.font = '9px monospace';
 
-    const latStep = viewState.scale >= 3.2 ? 1 : 2;
+    const latStep = viewState.scale >= 2.2 ? 1 : 2;
     for (let lat = 0; lat >= -20; lat -= latStep) {
       const pLeft = geoToPixel(lat, 142.0, w, h);
       const pRight = geoToPixel(lat, 176.0, w, h);
@@ -548,13 +633,13 @@
       ctx.moveTo(pLeft.x, pLeft.y);
       ctx.lineTo(pRight.x, pRight.y);
       ctx.stroke();
-      if (pLeft.y >= 14 && pLeft.y <= h - 20) {
+      if (pLeft.y >= 34 && pLeft.y <= h - 20) {
         const label = lat === 0 ? '0°' : `${Math.abs(lat)}°S`;
         ctx.fillText(label, 5, pLeft.y + 3);
       }
     }
 
-    const lonStep = viewState.scale >= 3.2 ? 2 : 4;
+    const lonStep = viewState.scale >= 2.2 ? 2 : 4;
     for (let lon = 144; lon <= 174; lon += lonStep) {
       const pTop = geoToPixel(1.0, lon, w, h);
       const pBot = geoToPixel(-21.0, lon, w, h);
@@ -565,11 +650,11 @@
       if (pBot.x >= 26 && pBot.x <= w - 56) ctx.fillText(`${lon}°E`, pBot.x - 14, h - 10);
     }
 
-    const rosePos = geoToPixel(-13.8, 151.6, w, h);
+    const rosePos = geoToPixel(-11.2, 155.2, w, h);
     if (isInsideView(rosePos.x, rosePos.y, w, h, 30)) {
-      const r = Math.max(14, Math.min(26, 16 * Math.sqrt(viewState.scale)));
+      const r = Math.max(14, Math.min(26, 15 * Math.sqrt(viewState.scale)));
       ctx.save();
-      ctx.strokeStyle = 'rgba(110, 175, 225, 0.25)';
+      ctx.strokeStyle = 'rgba(110, 175, 225, 0.24)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(rosePos.x, rosePos.y, r, 0, Math.PI * 2);
@@ -586,7 +671,7 @@
     }
 
     const pxPerNm = (getBasePixelsPerDeg(w, h) / 60) * viewState.scale;
-    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 150;
+    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
     const sStartX = 24, sStartY = h - 34;
     const scaleW = Math.max(28, Math.min(w * 0.35, chosenNm * pxPerNm));
 
@@ -607,7 +692,7 @@
     ctx.fillText(`${chosenNm}nm`, sStartX + scaleW - 14, sStartY - 6);
 
     ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
-    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, 42);
+    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, 46);
 
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
@@ -617,9 +702,9 @@
   function drawTacticalAndSeaLabels(ctx, w, h, occupiedRects) {
     for (const lbl of SEA_AND_TACTICAL_LABELS) {
       const visible =
-        (lbl.level === 'wide' && viewState.scale < 3.5) ||
-        (lbl.level === 'medium' && viewState.scale >= 1.3) ||
-        (lbl.level === 'detail' && viewState.scale >= 2.0);
+        (lbl.level === 'wide' && viewState.scale < 2.2) ||
+        (lbl.level === 'medium' && viewState.scale >= 0.85) ||
+        (lbl.level === 'detail' && viewState.scale >= 1.35);
       if (!visible) continue;
 
       const sp = geoToPixel(lbl.lat, lbl.lon, w, h);
@@ -643,41 +728,77 @@
     }
   }
 
-  function drawMap(ctx, w, h, selectedBaseId, basesArg) {
-    const baseList = Array.isArray(basesArg) ? basesArg : (global.SolomonLogistics?.bases || []);
-    const baseMap = new Map(baseList.map((b) => [b.id, b]));
+  // 行動半径・到達圏サークル描画
+  function drawRangeCircles(ctx, w, h, selectedUnit, unitType) {
+    if (!selectedUnit) return;
+    const center = geoToPixel(selectedUnit.lat, selectedUnit.lon, w, h);
+    const pxPerNm = (getBasePixelsPerDeg(w, h) / 60) * viewState.scale;
 
-    ctx.clearRect(0, 0, w, h);
-    const occupiedRects = [];
+    ctx.save();
+    if (unitType === 'fleet') {
+      const nm12h = selectedUnit.speedKt * 12;
+      const nm24h = selectedUnit.speedKt * 24;
+      const r12 = nm12h * pxPerNm;
+      const r24 = nm24h * pxPerNm;
 
-    drawBathymetry(ctx, w, h);
-    drawChartFrameAndLabels(ctx, w, h);
-    ISLAND_FEATURES.forEach((isl) => drawIslandFeature(ctx, isl, w, h, occupiedRects));
-    drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.34)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, r12, 0, Math.PI * 2);
+      ctx.stroke();
 
-    const drawnPairs = new Set();
-    const uniqueRoutes = [];
-    baseList.forEach((b) => {
-      (b.routes || []).forEach((r) => {
-        const target = baseMap.get(r.to);
-        if (!target) return;
-        const pairKey = [b.id, target.id].sort().join('--');
-        if (drawnPairs.has(pairKey)) return;
-        drawnPairs.add(pairKey);
-        const isConnected = b.id === selectedBaseId || target.id === selectedBaseId;
-        uniqueRoutes.push({ b, target, r, isConnected });
-      });
-    });
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.18)';
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, r24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    uniqueRoutes.sort((a, b) => Number(a.isConnected) - Number(b.isConnected));
+      ctx.fillStyle = 'rgba(140, 224, 255, 0.72)';
+      ctx.font = '9px monospace';
+      ctx.fillText(`12h(${nm12h}nm)`, center.x + 4, center.y - r12 - 3);
+      ctx.fillText(`24h(${nm24h}nm)`, center.x + 4, center.y - r24 - 3);
+    } else if (unitType === 'base' && selectedUnit.airbaseLv > 0) {
+      const airRangeNm = selectedUnit.airbaseLv * 85;
+      const rAir = airRangeNm * pxPerNm;
+      ctx.strokeStyle = 'rgba(255, 224, 130, 0.28)';
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.04)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, rAir, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    uniqueRoutes.forEach(({ b, target, r, isConnected }) => {
-      const geoPts = [[b.lat, b.lon], ...(r.waypoints || []), [target.lat, target.lon]];
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.78)';
+      ctx.font = '9px monospace';
+      ctx.fillText(`航空行動圏(${airRangeNm}nm)`, center.x + 4, center.y - rAir - 3);
+    }
+    ctx.restore();
+  }
+
+  // 艦隊の予定進路とリアルタイム事前プレビュー描画
+  function drawFleetRoutes(ctx, w, h, fleets, selectedFleetId, occupiedRects) {
+    (fleets || []).forEach((fleet) => {
+      if (!fleet.waypoints || fleet.waypoints.length === 0) return;
+      const isSelected = fleet.id === selectedFleetId;
+      const geoPts = [[fleet.lat, fleet.lon], ...fleet.waypoints];
       const screenPts = geoPts.map((gp) => geoToPixel(gp[0], gp[1], w, h));
+      const collision = checkRouteLandCollision(geoPts);
+      const isInvalid = collision.hasCollision;
 
-      ctx.strokeStyle = isConnected ? '#64d2ff' : 'rgba(68, 122, 170, 0.38)';
-      ctx.lineWidth = isConnected ? 2.4 : 1.2;
-      ctx.setLineDash(isConnected ? [7, 3] : [5, 4]);
+      const baseColor = isInvalid
+        ? '#ff4d4f'
+        : fleet.owner === 'JP'
+          ? (isSelected ? '#ff9f43' : 'rgba(255, 107, 107, 0.55)')
+          : (isSelected ? '#54a0ff' : 'rgba(92, 168, 255, 0.55)');
+
+      ctx.save();
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = isSelected ? 2.4 : 1.5;
+      ctx.setLineDash(isInvalid ? [4, 3] : [6, 4]);
       ctx.beginPath();
       screenPts.forEach((sp, idx) => {
         if (idx === 0) ctx.moveTo(sp.x, sp.y);
@@ -686,97 +807,200 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      let totalScreenLen = 0;
-      for (let i = 0; i < screenPts.length - 1; i++) {
-        totalScreenLen += Math.hypot(screenPts[i + 1].x - screenPts[i].x, screenPts[i + 1].y - screenPts[i].y);
+      // 中継点マーカー
+      for (let i = 1; i < screenPts.length; i++) {
+        const wp = screenPts[i];
+        ctx.fillStyle = isInvalid ? '#ff4d4f' : '#ffd166';
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, isSelected ? 4.2 : 3.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#050e17';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        if (isSelected) {
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 8.5px sans-serif';
+          ctx.fillText(String(i), wp.x + 6, wp.y - 4);
+        }
       }
-      if (totalScreenLen < 34) return;
 
-      const midIdx = Math.floor(screenPts.length * 0.5);
-      const anchorA = screenPts[Math.max(0, midIdx - 1)];
-      const anchorB = screenPts[midIdx];
-      const off = r.labelOffset || { dx: 0, dy: -4 };
-      const centerX = (anchorA.x + anchorB.x) * 0.5 + off.dx;
-      const ly = (anchorA.y + anchorB.y) * 0.5 + off.dy;
+      // 選択中の艦隊なら終点に事前プレビュー吹き出しを表示
+      if (isSelected && global.SolomonLogistics) {
+        const stats = global.SolomonLogistics.calcFleetRouteStats(fleet);
+        const lastPt = screenPts[screenPts.length - 1];
+        const previewText = isInvalid
+          ? `⚠ 陸地接触(${collision.islandName})`
+          : `${stats.nm}nm / ${stats.hours}h / 燃料-${stats.fuelCost}${stats.outOfFuel ? '(不足!)' : ''}`;
 
-      const labelText = `${r.nm}nm`;
-      const font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
-      ctx.save();
-      ctx.font = font;
-      const tw = ctx.measureText(labelText).width;
-      const rect = tryPlaceLabel(ctx, labelText, centerX - tw * 0.5, ly, font, w, h, occupiedRects, 13, 2, 10);
-      if (rect) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isConnected ? 'rgba(10, 32, 52, 0.92)' : 'rgba(5, 15, 25, 0.78)';
-        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-        ctx.fillStyle = isConnected ? '#b8efff' : '#7ea3c4';
-        ctx.fillText(labelText, centerX, ly);
+        const font = 'bold 10px sans-serif';
+        ctx.font = font;
+        const tw = ctx.measureText(previewText).width;
+        const boxX = Math.max(8, Math.min(w - tw - 16, lastPt.x - tw * 0.5));
+        const boxY = Math.max(38, Math.min(h - 24, lastPt.y + 18));
+
+        ctx.fillStyle = isInvalid || stats.outOfFuel ? 'rgba(68, 12, 16, 0.94)' : 'rgba(8, 26, 44, 0.92)';
+        ctx.fillRect(boxX - 4, boxY - 10, tw + 8, 15);
+        ctx.strokeStyle = isInvalid || stats.outOfFuel ? '#ff4d4f' : '#64d2ff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(boxX - 4, boxY - 10, tw + 8, 15);
+
+        ctx.fillStyle = isInvalid || stats.outOfFuel ? '#ffd6d6' : '#d8f4ff';
+        ctx.fillText(previewText, boxX, boxY + 1);
       }
       ctx.restore();
     });
+  }
 
-    baseList.forEach((b) => {
-      const pos = geoToPixel(b.lat, b.lon, w, h);
-      if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
-
+  function drawFleetUnits(ctx, w, h, fleets, selectedFleetId, occupiedRects) {
+    (fleets || []).forEach((fleet) => {
+      const pos = geoToPixel(fleet.lat, fleet.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
       const { x: px, y: py } = pos;
-      const isSelected = b.id === selectedBaseId;
+      const isSelected = fleet.id === selectedFleetId;
+      const color = resolveOwnerColor(fleet.owner);
 
+      ctx.save();
       if (isSelected) {
         ctx.strokeStyle = '#ffd166';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(px, py, 15, 0, Math.PI * 2);
         ctx.stroke();
+      }
 
-        ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
-        ctx.lineWidth = 1.2;
+      // 艦隊ダイヤモンド（菱形）タクティカルマーカー
+      const r = 8.5;
+      ctx.beginPath();
+      ctx.moveTo(px, py - r);
+      ctx.lineTo(px + r, py);
+      ctx.lineTo(px, py + r);
+      ctx.lineTo(px - r, py);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#040b12';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 艦種アイコン文字
+      ctx.fillStyle = '#05101a';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(fleet.type, px, py + 2.5);
+      ctx.textAlign = 'left';
+
+      // 艦隊ラベル
+      const font = isSelected ? 'bold 10.5px sans-serif' : '10px sans-serif';
+      ctx.font = font;
+      const tw = ctx.measureText(fleet.short).width;
+      const tx = px - tw * 0.5;
+      const ty = py - 14 - (isSelected ? 4 : 0);
+      const rect = tryPlaceLabel(ctx, fleet.short, tx, ty, font, w, h, occupiedRects, 13, 3, 9);
+      if (rect) {
+        ctx.fillStyle = isSelected ? 'rgba(32, 24, 6, 0.92)' : 'rgba(6, 18, 30, 0.86)';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.strokeStyle = isSelected ? '#ffd166' : color;
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.fillStyle = isSelected ? '#fff3c4' : '#eef7ff';
+        ctx.fillText(fleet.short, tx, ty);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawMap(ctx, w, h, state) {
+    const baseList = Array.isArray(state?.bases) ? state.bases : (global.SolomonLogistics?.bases || []);
+    const fleets = Array.isArray(state?.fleets) ? state.fleets : [];
+    const selectedType = state?.selectedType || 'base';
+    const selectedId = state?.selectedId || null;
+    const phase = state?.phase || 'day';
+
+    ctx.clearRect(0, 0, w, h);
+
+    // 昼夜（時間帯）に応じた海面トーンオーバーレイ
+    if (phase === 'night') {
+      ctx.fillStyle = 'rgba(1, 4, 11, 0.52)';
+      ctx.fillRect(0, 0, w, h);
+    } else if (phase === 'twilight') {
+      ctx.fillStyle = 'rgba(24, 12, 36, 0.24)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    const occupiedRects = [];
+
+    drawBathymetry(ctx, w, h);
+    drawChartFrameAndLabels(ctx, w, h);
+    ISLAND_FEATURES.forEach((isl) => drawIslandFeature(ctx, isl, w, h, occupiedRects));
+    drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
+
+    // 選択中ユニットの行動半径・到達圏サークル
+    const selectedUnit = selectedType === 'fleet'
+      ? fleets.find((f) => f.id === selectedId)
+      : baseList.find((b) => b.id === selectedId);
+    drawRangeCircles(ctx, w, h, selectedUnit, selectedType);
+
+    // 拠点マーカー描画（固定補給線は非表示）
+    baseList.forEach((b) => {
+      const pos = geoToPixel(b.lat, b.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
+
+      const { x: px, y: py } = pos;
+      const isSelected = selectedType === 'base' && b.id === selectedId;
+
+      if (isSelected) {
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(px, py, 20, 0, Math.PI * 2);
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       ctx.fillStyle = resolveOwnerColor(b.owner);
       ctx.beginPath();
-      ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 6.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#050e17';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      ctx.font = 'bold 9px sans-serif';
-      if (b.airbaseLv > 0) {
-        ctx.fillStyle = '#ffe082';
-        ctx.fillText(`✈${b.airbaseLv}`, px - 18, py - 11);
-      }
-      if (b.portLv > 0) {
-        ctx.fillStyle = '#80deea';
-        ctx.fillText(`⚓${b.portLv}`, px + 6, py + 17);
+      // 施設Lvバッジは拡大時のみ表示して海図をすっきり保つ
+      if (viewState.scale >= 1.6) {
+        ctx.font = 'bold 8.5px sans-serif';
+        if (b.airbaseLv > 0) {
+          ctx.fillStyle = '#ffe082';
+          ctx.fillText(`✈${b.airbaseLv}`, px - 16, py - 10);
+        }
+        if (b.portLv > 0) {
+          ctx.fillStyle = '#80deea';
+          ctx.fillText(`⚓${b.portLv}`, px + 6, py + 15);
+        }
       }
 
-      const font = isSelected ? 'bold 11.5px sans-serif' : '11px sans-serif';
+      const font = isSelected ? 'bold 11px sans-serif' : '10.5px sans-serif';
       ctx.font = font;
       const textWidth = ctx.measureText(b.short).width;
-      const zoomPad = Math.min(10, Math.max(0, (viewState.scale - 1.0) * 1.4));
+      const zoomPad = Math.min(8, Math.max(0, (viewState.scale - 1.0) * 1.2));
 
-      let tx = px + 12 + zoomPad;
+      let tx = px + 11 + zoomPad;
       let ty = py + 4;
       if (b.labelSide === 'left') {
-        tx = px - textWidth - 12 - zoomPad;
+        tx = px - textWidth - 11 - zoomPad;
       } else if (b.labelSide === 'top') {
         tx = px - textWidth * 0.5;
-        ty = py - 15 - zoomPad;
+        ty = py - 14 - zoomPad;
       }
 
       if (isSelected) {
         tx = px - textWidth * 0.5;
-        ty = py - 24 - zoomPad * 0.5;
+        ty = py - 21 - zoomPad * 0.5;
       }
 
-      const rect = tryPlaceLabel(ctx, b.short, tx, ty, font, w, h, occupiedRects, 14, 3, 10);
+      const rect = tryPlaceLabel(ctx, b.short, tx, ty, font, w, h, occupiedRects, 13, 3, 9);
       if (!rect) return;
 
-      ctx.fillStyle = isSelected ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.84)';
+      ctx.fillStyle = isSelected ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.80)';
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
 
       if (isSelected) {
@@ -785,26 +1009,64 @@
         ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
       }
 
-      ctx.fillStyle = isSelected ? '#fff3c4' : '#e8f4ff';
+      ctx.fillStyle = isSelected ? '#fff3c4' : '#d6e9fa';
       ctx.fillText(b.short, tx, ty);
     });
+
+    // 艦隊進路と艦隊ユニットの描画
+    const selectedFleetId = selectedType === 'fleet' ? selectedId : null;
+    drawFleetRoutes(ctx, w, h, fleets, selectedFleetId, occupiedRects);
+    drawFleetUnits(ctx, w, h, fleets, selectedFleetId, occupiedRects);
   }
 
-  function findHitBase(clickX, clickY, width, height, basesArg) {
+  function findHitUnit(clickX, clickY, width, height, basesArg, fleetsArg) {
     const baseList = Array.isArray(basesArg) ? basesArg : (global.SolomonLogistics?.bases || []);
-    let hitBase = null;
-    let minDist = Math.min(34, Math.max(24, 26 + (viewState.scale - 1.0) * 1.2));
-    baseList.forEach((b) => {
-      const pos = geoToPixel(b.lat, b.lon, width, height);
+    const fleetList = Array.isArray(fleetsArg) ? fleetsArg : [];
+    const hitRadius = Math.min(32, Math.max(22, 24 + (viewState.scale - 1.0) * 1.1));
+
+    let bestHit = null;
+    let minDist = hitRadius;
+
+    // 艦隊を優先的に判定
+    fleetList.forEach((f) => {
+      const pos = geoToPixel(f.lat, f.lon, width, height);
       if (!isInsideView(pos.x, pos.y, width, height, 32)) return;
       const dist = Math.hypot(pos.x - clickX, pos.y - clickY);
-      if (dist < minDist) { minDist = dist; hitBase = b; }
+      if (dist < minDist) {
+        minDist = dist;
+        bestHit = { type: 'fleet', item: f };
+      }
     });
-    return hitBase;
+
+    // 艦隊にヒットしなければ拠点を判定
+    if (!bestHit) {
+      minDist = hitRadius;
+      baseList.forEach((b) => {
+        const pos = geoToPixel(b.lat, b.lon, width, height);
+        if (!isInsideView(pos.x, pos.y, width, height, 32)) return;
+        const dist = Math.hypot(pos.x - clickX, pos.y - clickY);
+        if (dist < minDist) {
+          minDist = dist;
+          bestHit = { type: 'base', item: b };
+        }
+      });
+    }
+
+    return bestHit;
   }
 
   global.SolomonMap = {
-    drawMap, findHitBase,
-    setView, resetView, getView, screenToWorld, worldToScreen, geoToPixel
+    drawMap,
+    findHitUnit,
+    setView,
+    resetView,
+    getView,
+    focusGeo,
+    screenToWorld,
+    worldToScreen,
+    geoToPixel,
+    pixelToGeo,
+    isPointOnLand,
+    checkRouteLandCollision
   };
 })(window);
