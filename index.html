@@ -18,22 +18,22 @@
   header {
     background: #0b1d2f;
     border-bottom: 1px solid #1d4263;
-    padding: 5px 10px;
+    padding: 5px 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     font-size: 11.5px;
     flex-shrink: 0;
   }
-  .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.4px; white-space: nowrap; }
+  .header-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
   .turn-badge {
     background: rgba(16, 42, 68, 0.9);
     border: 1px solid #2b5b84;
     border-radius: 4px;
-    padding: 2px 6px;
-    font-size: 10.5px;
+    padding: 2px 5px;
+    font-size: 10px;
     color: #e6f3ff;
     white-space: nowrap;
   }
@@ -44,13 +44,18 @@
     border: 1px solid #5cc8ff;
     color: #fff;
     border-radius: 4px;
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 3px 7px;
+    font-size: 10.5px;
     font-weight: bold;
     touch-action: manipulation;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .next-turn-btn:active { background: #2366a3; }
+
+  @media (max-width: 460px) {
+    .title { display: none; }
+  }
 
   #main-workspace {
     flex: 1;
@@ -103,18 +108,19 @@
   #toggle-left { left: 7px; }
   #toggle-right { right: 7px; }
 
+  /* 縦画面では左右パネル開閉ボタンとの重なりを避けて2段目に配置 */
   .sector-shortcuts {
     position: absolute;
-    top: 7px;
+    top: 36px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 6;
     display: flex;
-    gap: 4px;
+    gap: 5px;
   }
   .sector-btn {
-    height: 24px;
-    padding: 0 7px;
+    height: 23px;
+    padding: 0 8px;
     border-radius: 4px;
     font-size: 10px;
     white-space: nowrap;
@@ -221,6 +227,7 @@
   }
 
   @media (orientation: landscape) {
+    .sector-shortcuts { top: 7px; }
     #main-workspace { flex-direction: row; }
     #left-panel {
       width: 24%;
@@ -362,6 +369,16 @@
     }
   }
 
+  function updateFleetCollisionCache(fleet) {
+    if (!fleet || !fleet.waypoints || fleet.waypoints.length === 0) {
+      if (fleet) fleet.collisionIsland = null;
+      return null;
+    }
+    const col = mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...fleet.waypoints]);
+    fleet.collisionIsland = col.hasCollision ? col.islandName : null;
+    return fleet.collisionIsland;
+  }
+
   function getSelectedFleet() {
     return selectedType === 'fleet' ? fleets.find((f) => f.id === selectedId) : null;
   }
@@ -473,22 +490,22 @@
     detailName.className = 'unit-name ' + (fleet.owner === 'JP' ? 'owner-jp' : 'owner-us');
 
     const stats = logisticsApi.calcFleetRouteStats(fleet);
-    const geoPts = [[fleet.lat, fleet.lon], ...(fleet.waypoints || [])];
-    const collision = mapApi.checkRouteLandCollision(geoPts);
 
     let routeStatusHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
     if (fleet.waypoints && fleet.waypoints.length > 0) {
-      if (collision.hasCollision) {
-        routeStatusHtml = `<span style="width:100%;" class="warn-text">⚠ 警告: ${collision.islandName}に接触（進路を引き直してください）</span>`;
+      if (fleet.collisionIsland) {
+        routeStatusHtml = `<span style="width:100%;" class="warn-text">⚠ 警告: ${fleet.collisionIsland}に接触（進路を引き直してください）</span>`;
       } else {
         const fuelWarn = stats.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : '';
         routeStatusHtml = `<span style="width:100%;" class="ok-text">予定針路: ${fleet.waypoints.length}点 / ${stats.nm}nm / 所要 ${stats.hours}h / 消費燃料 ${stats.fuelCost}${fuelWarn}</span>`;
       }
     }
 
+    const fuelStatus = fleet.fuel <= 0 ? `<span class="warn-text">0/${fleet.maxFuel}(燃料切れ)</span>` : `<b>${fleet.fuel}/${fleet.maxFuel}</b>`;
+
     detailMeta.innerHTML =
       `<span>速力: <b>${fleet.speedKt}kt</b></span>` +
-      `<span>燃料: <b>${fleet.fuel}/${fleet.maxFuel}</b></span>` +
+      `<span>燃料: ${fuelStatus}</span>` +
       `<span style="width:100%;">編成: ${fleet.composition}</span>` +
       routeStatusHtml;
 
@@ -508,22 +525,25 @@
   function advanceOneHour() {
     if (currentTurn >= 72) return;
 
-    // 1. 陸地接触している進路があるかチェック
     for (const f of fleets) {
-      if (f.waypoints && f.waypoints.length > 0) {
-        const col = mapApi.checkRouteLandCollision([[f.lat, f.lon], ...f.waypoints]);
-        if (col.hasCollision) {
-          selectFleet(f);
-          addLog(`⚠ ${f.short} の進路が${col.islandName}に接触しているため進行できません。`);
-          return;
-        }
+      if (f.waypoints && f.waypoints.length > 0 && f.collisionIsland) {
+        selectFleet(f);
+        addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`);
+        return;
       }
     }
 
-    // 2. 各艦隊を1時間分移動
     fleets.forEach((f) => {
       if (!f.waypoints || f.waypoints.length === 0) return;
-      let remainingNm = f.speedKt;
+      if (f.fuel <= 0) {
+        addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`);
+        return;
+      }
+
+      const maxHoursAllowed = Math.min(1.0, f.fuel / Math.max(1, f.fuelPerHour || 15));
+      let remainingNm = f.speedKt * maxHoursAllowed;
+      let steamedNm = 0;
+
       while (remainingNm > 0.01 && f.waypoints.length > 0) {
         const nextWp = f.waypoints[0];
         const dist = logisticsApi.calcNauticalMiles(f.lat, f.lon, nextWp[0], nextWp[1]);
@@ -532,14 +552,24 @@
           f.lon = nextWp[1];
           f.waypoints.shift();
           remainingNm -= dist;
+          steamedNm += dist;
         } else {
           const ratio = remainingNm / dist;
           f.lat += (nextWp[0] - f.lat) * ratio;
           f.lon += (nextWp[1] - f.lon) * ratio;
+          steamedNm += remainingNm;
           remainingNm = 0;
         }
       }
-      f.fuel = Math.max(0, f.fuel - (f.fuelPerHour || 15));
+
+      const steamedHours = steamedNm / Math.max(1, f.speedKt);
+      const consumedFuel = Math.max(1, Math.round(steamedHours * (f.fuelPerHour || 15)));
+      f.fuel = Math.max(0, f.fuel - consumedFuel);
+      updateFleetCollisionCache(f);
+
+      if (f.fuel === 0) {
+        addLog(`⚠ ${f.short} の燃料が尽きました！`);
+      }
     });
 
     currentTurn += 1;
@@ -576,18 +606,25 @@
   function handleMapTap(sx, sy) {
     const fleet = getSelectedFleet();
 
-    // 進路指定モード中はタップ地点をウェイポイントとして追加
     if (activeMode === 'waypoint' && fleet) {
+      // 別の艦隊を直接タップした場合は中継点追加ではなくその艦隊へ選択切替
+      const hitFleet = mapApi.findHitUnit(sx, sy, viewW, viewH, [], fleets);
+      if (hitFleet && hitFleet.type === 'fleet' && hitFleet.item.id !== fleet.id) {
+        selectFleet(hitFleet.item);
+        addLog(`艦隊切替: ${hitFleet.item.name}`);
+        return;
+      }
+
       const geo = mapApi.pixelToGeo(sx, sy, viewW, viewH);
       const lat = Number(geo.lat.toFixed(3));
       const lon = Number(geo.lon.toFixed(3));
       fleet.waypoints.push([lat, lon]);
+      const hitIsland = updateFleetCollisionCache(fleet);
       updateModeBar();
       selectFleet(fleet);
 
-      const col = mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...fleet.waypoints]);
-      if (col.hasCollision) {
-        addLog(`⚠ ${fleet.short}: 中継点${fleet.waypoints.length}が${col.islandName}に接触！`);
+      if (hitIsland) {
+        addLog(`⚠ ${fleet.short}: 中継点${fleet.waypoints.length}が${hitIsland}に接触！`);
       } else {
         const st = logisticsApi.calcFleetRouteStats(fleet);
         addLog(`${fleet.short}: 中継点${fleet.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
@@ -595,7 +632,6 @@
       return;
     }
 
-    // 閲覧・選択モード中はユニット選択
     const hit = mapApi.findHitUnit(sx, sy, viewW, viewH, logisticsApi.bases, fleets);
     if (hit) {
       if (hit.type === 'fleet') {
@@ -734,7 +770,6 @@
     addLog('主戦場表示（1.0x）に戻しました。');
   });
 
-  // 戦域ショートカットボタン
   document.querySelectorAll('.sector-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const targetBase = logisticsApi.getBaseById(btn.dataset.sector);
@@ -745,7 +780,6 @@
     });
   });
 
-  // 下部モードバー操作
   btnModeInspect.addEventListener('click', () => {
     if (activeMode === 'inspect') return;
     setMode('inspect');
@@ -763,6 +797,7 @@
     const fleet = getSelectedFleet();
     if (!fleet) return;
     fleet.waypoints = [];
+    updateFleetCollisionCache(fleet);
     updateModeBar();
     selectFleet(fleet);
     addLog(`${fleet.short} の予定進路をクリアしました。`);
