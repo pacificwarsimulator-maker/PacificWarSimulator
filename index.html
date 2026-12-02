@@ -37,6 +37,41 @@
     display: block;
     width: 100%;
     height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+
+  .zoom-controls {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 5;
+  }
+  .zoom-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid #2b5b84;
+    background: rgba(11, 29, 47, 0.88);
+    color: #dff2ff;
+    font-size: 15px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .zoom-btn:active {
+    background: rgba(34, 84, 128, 0.95);
+  }
+  .zoom-btn.reset-btn {
+    font-size: 10px;
   }
 
   #base-detail {
@@ -83,6 +118,11 @@
 
 <div id="map-container">
   <canvas id="solomon-canvas"></canvas>
+  <div class="zoom-controls" aria-label="マップ拡大縮小">
+    <button type="button" class="zoom-btn" id="zoom-in" title="拡大">+</button>
+    <button type="button" class="zoom-btn" id="zoom-out" title="縮小">−</button>
+    <button type="button" class="zoom-btn reset-btn" id="zoom-reset" title="表示リセット">1x</button>
+  </div>
 </div>
 
 <div id="base-detail">
@@ -108,11 +148,47 @@
   const detailName = document.getElementById('detail-name');
   const detailMeta = document.getElementById('detail-meta');
   const logBox = document.getElementById('log-box');
+  const zoomInBtn = document.getElementById('zoom-in');
+  const zoomOutBtn = document.getElementById('zoom-out');
+  const zoomResetBtn = document.getElementById('zoom-reset');
+
+  let viewW = 360;
+  let viewH = 360;
+
+  // ドラッグ・ピンチ操作用の状態
+  let isDragging = false;
+  let hasDragged = false;
+  let lastX = 0;
+  let lastY = 0;
+  let pinchStartDist = null;
+  let pinchStartScale = 1.0;
 
   function addLog(text) {
     const line = document.createElement('div');
     line.textContent = text;
     logBox.prepend(line);
+  }
+
+  function render() {
+    mapApi.drawMap(ctx, viewW, viewH, selectedBaseId);
+  }
+
+  function zoomAt(factor, pivotX, pivotY) {
+    const current = mapApi.getView();
+    const nextScale = Math.max(0.7, Math.min(4.0, current.scale * factor));
+    const ratio = nextScale / current.scale;
+
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.5;
+    const px = (typeof pivotX === 'number') ? pivotX : cx;
+    const py = (typeof pivotY === 'number') ? pivotY : cy;
+
+    // 指定座標（指先・画面中心）を基準にオフセット補正
+    const nextOffsetX = (px - cx) - ((px - cx) - current.offsetX) * ratio;
+    const nextOffsetY = (py - cy) - ((py - cy) - current.offsetY) * ratio;
+
+    mapApi.setView(nextScale, nextOffsetX, nextOffsetY, viewW, viewH);
+    render();
   }
 
   function updateBaseDetail(base) {
@@ -139,26 +215,145 @@
   function resizeCanvas() {
     const rect = canvas.parentElement.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(rect.width * dpr);
-    canvas.height = Math.floor(rect.height * dpr);
+    viewW = Math.max(100, rect.width);
+    viewH = Math.max(100, rect.height);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    canvas._cssWidth = rect.width;
-    canvas._cssHeight = rect.height;
-    mapApi.drawMap(ctx, rect.width, rect.height, selectedBaseId);
+    canvas._cssWidth = viewW;
+    canvas._cssHeight = viewH;
+    render();
   }
 
-  canvas.addEventListener('click', function(e) {
+  function handleTap(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const clickY = e.clientY - rect.top;
-    const hitBase = mapApi.findHitBase(clickX, clickY, rect.width, rect.height);
+    const clickX = clientX - rect.left;
+    const clickY = clientY - rect.top;
+    const hitBase = mapApi.findHitBase(clickX, clickY, viewW, viewH);
 
     if (hitBase) {
       selectedBaseId = hitBase.id;
       updateBaseDetail(hitBase);
-      mapApi.drawMap(ctx, rect.width, rect.height, selectedBaseId);
+      render();
       addLog('拠点選択: ' + hitBase.name + '（' + mapApi.ownerLabel(hitBase.owner) + '）');
     }
+  }
+
+  // タッチ操作（1本指パン／2本指ピンチズーム／タップ）
+  canvas.addEventListener('touchstart', function(e) {
+    if (e.touches.length === 1) {
+      isDragging = true;
+      hasDragged = false;
+      pinchStartDist = null;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    } else if (e.touches.length >= 2) {
+      isDragging = false;
+      hasDragged = true;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.hypot(dx, dy);
+      pinchStartScale = mapApi.getView().scale;
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', function(e) {
+    if (e.touches.length === 1 && isDragging) {
+      const x = e.touches[0].clientX;
+      const y = e.touches[0].clientY;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      if (Math.hypot(dx, dy) > 6) {
+        hasDragged = true;
+      }
+      if (hasDragged) {
+        const cur = mapApi.getView();
+        mapApi.setView(cur.scale, cur.offsetX + dx, cur.offsetY + dy, viewW, viewH);
+        render();
+      }
+      lastX = x;
+      lastY = y;
+    } else if (e.touches.length >= 2 && pinchStartDist) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+      if (dist > 0) {
+        const rect = canvas.getBoundingClientRect();
+        const midX = ((t0.clientX + t1.clientX) * 0.5) - rect.left;
+        const midY = ((t0.clientY + t1.clientY) * 0.5) - rect.top;
+        const targetScale = pinchStartScale * (dist / pinchStartDist);
+        const cur = mapApi.getView();
+        const factor = targetScale / cur.scale;
+        zoomAt(factor, midX, midY);
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', function(e) {
+    if (e.touches.length === 0) {
+      if (!hasDragged && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        handleTap(t.clientX, t.clientY);
+      }
+      isDragging = false;
+      pinchStartDist = null;
+    }
+  }, { passive: true });
+
+  // マウスドラッグ＆クリック（PC／ブラウザ検証用）
+  canvas.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    isDragging = true;
+    hasDragged = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    if (!isDragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    if (Math.hypot(dx, dy) > 6) {
+      hasDragged = true;
+    }
+    if (hasDragged) {
+      const cur = mapApi.getView();
+      mapApi.setView(cur.scale, cur.offsetX + dx, cur.offsetY + dy, viewW, viewH);
+      render();
+    }
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+
+  window.addEventListener('mouseup', function(e) {
+    if (!isDragging) return;
+    if (!hasDragged && e.button === 0) {
+      handleTap(e.clientX, e.clientY);
+    }
+    isDragging = false;
+  });
+
+  // ホイールズーム
+  canvas.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    zoomAt(factor, px, py);
+  }, { passive: false });
+
+  // ズームボタン
+  zoomInBtn.addEventListener('click', function() {
+    zoomAt(1.25, viewW * 0.5, viewH * 0.5);
+  });
+  zoomOutBtn.addEventListener('click', function() {
+    zoomAt(0.8, viewW * 0.5, viewH * 0.5);
+  });
+  zoomResetBtn.addEventListener('click', function() {
+    mapApi.resetView();
+    render();
+    addLog('海図表示倍率を 1.0x にリセットしました。');
   });
 
   window.addEventListener('resize', resizeCanvas);
@@ -167,7 +362,7 @@
   if (initialBase) {
     updateBaseDetail(initialBase);
   }
-  addLog('海図ディテールと施設インジケータを更新しました。');
+  addLog('海図の拡大縮小・移動操作に対応しました。');
 })();
 </script>
 </body>
