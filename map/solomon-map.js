@@ -116,6 +116,7 @@
       note: 'サンタイサベル島北東岸レカタ湾周辺',
       routeTargets: [
         { to: 'buin_shortland', waypoints: [[-7.52, 157.82], [-7.16, 156.82]] },
+        { to: 'new_georgia', waypoints: [[-7.25, 158.45], [-7.20, 157.95], [-7.75, 157.55]], labelOffset: { dx: -16, dy: -10 } },
         { to: 'tulagi', waypoints: [[-8.38, 159.46], [-8.82, 159.86]], labelOffset: { dx: 10, dy: -4 } }
       ]
     },
@@ -125,6 +126,7 @@
       note: 'ニュージョージア島南西端ムンダ（1942年8月時点は飛行場未建設）',
       routeTargets: [
         { to: 'buin_shortland', waypoints: [[-7.76, 156.66], [-7.26, 156.22]] },
+        { to: 'santa_isabel', waypoints: [[-7.75, 157.55], [-7.20, 157.95], [-7.25, 158.45]] },
         { to: 'guadalcanal', waypoints: [[-8.78, 158.12], [-9.06, 159.14]], labelOffset: { dx: -46, dy: 8 } }
       ]
     },
@@ -228,7 +230,6 @@
     return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
   }
 
-  // Googleマップの地形特徴（細長い列島・半島・群島小島群）を反映した制御点データ
   const RAW_ISLAND_SPECS = [
     {
       name: 'ニューブリテン島', tier: 'major', hasRidges: true, seed: 11, labelAt: [-5.68, 150.55],
@@ -595,6 +596,7 @@
     drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
 
     const drawnPairs = new Set();
+    const uniqueRoutes = [];
     bases.forEach((b) => {
       b.routes.forEach((r) => {
         const target = getBaseById(r.to);
@@ -602,45 +604,56 @@
         const pairKey = [b.id, target.id].sort().join('--');
         if (drawnPairs.has(pairKey)) return;
         drawnPairs.add(pairKey);
-
-        const geoPts = [[b.lat, b.lon], ...(r.waypoints || []), [target.lat, target.lon]];
-        const screenPts = geoPts.map((gp) => geoToPixel(gp[0], gp[1], w, h));
         const isConnected = b.id === selectedBaseId || target.id === selectedBaseId;
+        uniqueRoutes.push({ b, target, r, isConnected });
+      });
+    });
 
-        ctx.strokeStyle = isConnected ? '#64d2ff' : 'rgba(68, 122, 170, 0.38)';
-        ctx.lineWidth = isConnected ? 2.4 : 1.2;
-        ctx.setLineDash(isConnected ? [7, 3] : [5, 4]);
-        ctx.beginPath();
-        screenPts.forEach((sp, idx) => {
-          if (idx === 0) ctx.moveTo(sp.x, sp.y);
-          else ctx.lineTo(sp.x, sp.y);
-        });
-        ctx.stroke();
-        ctx.setLineDash([]);
+    // 非選択航路を先に描き、選択拠点に接続する航路を最前面に描画
+    uniqueRoutes.sort((a, b) => Number(a.isConnected) - Number(b.isConnected));
 
-        let totalScreenLen = 0;
-        for (let i = 0; i < screenPts.length - 1; i++) {
-          totalScreenLen += Math.hypot(screenPts[i + 1].x - screenPts[i].x, screenPts[i + 1].y - screenPts[i].y);
-        }
-        if (totalScreenLen < 34) return;
+    uniqueRoutes.forEach(({ b, target, r, isConnected }) => {
+      const geoPts = [[b.lat, b.lon], ...(r.waypoints || []), [target.lat, target.lon]];
+      const screenPts = geoPts.map((gp) => geoToPixel(gp[0], gp[1], w, h));
 
-        const midIdx = Math.floor(screenPts.length * 0.5);
-        const anchorA = screenPts[Math.max(0, midIdx - 1)];
-        const anchorB = screenPts[midIdx];
-        const off = r.labelOffset || { dx: 4, dy: -4 };
-        const lx = (anchorA.x + anchorB.x) * 0.5 + off.dx;
-        const ly = (anchorA.y + anchorB.y) * 0.5 + off.dy;
+      ctx.strokeStyle = isConnected ? '#64d2ff' : 'rgba(68, 122, 170, 0.38)';
+      ctx.lineWidth = isConnected ? 2.4 : 1.2;
+      ctx.setLineDash(isConnected ? [7, 3] : [5, 4]);
+      ctx.beginPath();
+      screenPts.forEach((sp, idx) => {
+        if (idx === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-        const labelText = `${r.nm}nm`;
-        const font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
-        const rect = tryPlaceLabel(ctx, labelText, lx, ly, font, w, h, occupiedRects, 13, 2, 10);
-        if (!rect) return;
+      let totalScreenLen = 0;
+      for (let i = 0; i < screenPts.length - 1; i++) {
+        totalScreenLen += Math.hypot(screenPts[i + 1].x - screenPts[i].x, screenPts[i + 1].y - screenPts[i].y);
+      }
+      if (totalScreenLen < 34) return;
 
+      const midIdx = Math.floor(screenPts.length * 0.5);
+      const anchorA = screenPts[Math.max(0, midIdx - 1)];
+      const anchorB = screenPts[midIdx];
+      const off = r.labelOffset || { dx: 0, dy: -4 };
+      const centerX = (anchorA.x + anchorB.x) * 0.5 + off.dx;
+      const ly = (anchorA.y + anchorB.y) * 0.5 + off.dy;
+
+      const labelText = `${r.nm}nm`;
+      const font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
+      ctx.save();
+      ctx.font = font;
+      const tw = ctx.measureText(labelText).width;
+      const rect = tryPlaceLabel(ctx, labelText, centerX - tw * 0.5, ly, font, w, h, occupiedRects, 13, 2, 10);
+      if (rect) {
+        ctx.textAlign = 'center';
         ctx.fillStyle = isConnected ? 'rgba(10, 32, 52, 0.92)' : 'rgba(5, 15, 25, 0.78)';
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
         ctx.fillStyle = isConnected ? '#b8efff' : '#7ea3c4';
-        ctx.fillText(labelText, lx, ly);
-      });
+        ctx.fillText(labelText, centerX, ly);
+      }
+      ctx.restore();
     });
 
     bases.forEach((b) => {
@@ -720,7 +733,7 @@
 
   function findHitBase(clickX, clickY, width, height) {
     let hitBase = null;
-    let minDist = 26;
+    let minDist = Math.min(34, Math.max(24, 26 + (viewState.scale - 1.0) * 1.2));
     bases.forEach((b) => {
       const pos = geoToPixel(b.lat, b.lon, width, height);
       if (!isInsideView(pos.x, pos.y, width, height, 32)) return;
