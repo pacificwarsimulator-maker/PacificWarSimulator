@@ -8,9 +8,10 @@
   const viewState = { scale: 1.0, offsetX: 0, offsetY: 0 };
 
   function clampView(baseW, baseH) {
-    const maxPan = Math.max(0.65, viewState.scale * 1.15);
-    viewState.offsetX = Math.max(-baseW * maxPan, Math.min(baseW * maxPan, viewState.offsetX));
-    viewState.offsetY = Math.max(-baseH * maxPan, Math.min(baseH * maxPan, viewState.offsetY));
+    const maxPanX = baseW * 0.5 * Math.max(0.25, viewState.scale - 0.55);
+    const maxPanY = baseH * 0.5 * Math.max(0.25, viewState.scale - 0.55);
+    viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
+    viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
 
   function setView(nextScale, nextOffsetX, nextOffsetY, baseW, baseH) {
@@ -540,20 +541,23 @@
     ctx.font = '9px monospace';
 
     const latStep = viewState.scale >= 3.2 ? 1 : 2;
-    for (let lat = -3; lat >= -16; lat -= latStep) {
-      const pLeft = geoToPixel(lat, 145.0, w, h);
-      const pRight = geoToPixel(lat, 172.0, w, h);
+    for (let lat = 0; lat >= -20; lat -= latStep) {
+      const pLeft = geoToPixel(lat, 142.0, w, h);
+      const pRight = geoToPixel(lat, 176.0, w, h);
       ctx.beginPath();
       ctx.moveTo(pLeft.x, pLeft.y);
       ctx.lineTo(pRight.x, pRight.y);
       ctx.stroke();
-      if (pLeft.y >= 14 && pLeft.y <= h - 20) ctx.fillText(`${Math.abs(lat)}°S`, 5, pLeft.y + 3);
+      if (pLeft.y >= 14 && pLeft.y <= h - 20) {
+        const label = lat === 0 ? '0°' : `${Math.abs(lat)}°S`;
+        ctx.fillText(label, 5, pLeft.y + 3);
+      }
     }
 
     const lonStep = viewState.scale >= 3.2 ? 2 : 4;
-    for (let lon = 150; lon <= 168; lon += lonStep) {
-      const pTop = geoToPixel(-2.0, lon, w, h);
-      const pBot = geoToPixel(-18.0, lon, w, h);
+    for (let lon = 144; lon <= 174; lon += lonStep) {
+      const pTop = geoToPixel(1.0, lon, w, h);
+      const pBot = geoToPixel(-21.0, lon, w, h);
       ctx.beginPath();
       ctx.moveTo(pTop.x, pTop.y);
       ctx.lineTo(pBot.x, pBot.y);
