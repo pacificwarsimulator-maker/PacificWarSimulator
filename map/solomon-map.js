@@ -269,22 +269,24 @@
         labelOffset: rt.labelOffset
       };
     });
-    return Object.assign({}, b, { routes: routes });
+    const cleanBase = Object.assign({}, b, { routes: routes });
+    delete cleanBase.routeTargets;
+    return cleanBase;
   });
 
-  // 決定論的疑似乱数（海岸線の細部凹凸用）
   function hashNoise(idx, seed) {
     const x = Math.sin(idx * 127.1 + seed * 311.7) * 43758.5453123;
     return (x - Math.floor(x)) * 2 - 1;
   }
 
-  // 閉じた制御点列を Catmull-Rom スプライン＋海岸線ディテールで50倍密度に展開
-  function expandHighDensityPolygon(baseCoords, seed, subdivisions) {
+  // 制御点列を Catmull-Rom スプライン＋海岸線微細凹凸で展開
+  function expandCoastPolygon(baseCoords, seed, subdivisions) {
     const n = baseCoords.length;
-    if (n < 3) return baseCoords;
+    if (n < 3) return { coords: baseCoords, bbox: null };
 
-    const steps = subdivisions || 50;
+    const steps = subdivisions || 40;
     const dense = [];
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
 
     for (let i = 0; i < n; i++) {
       const p0 = baseCoords[(i - 1 + n) % n];
@@ -292,68 +294,71 @@
       const p2 = baseCoords[(i + 1) % n];
       const p3 = baseCoords[(i + 2) % n];
 
+      const dLat = p2[0] - p0[0];
+      const dLon = p2[1] - p0[1];
+      const segLen = Math.hypot(dLat, dLon) || 0.01;
+      const nLat = -dLon / segLen;
+      const nLon = dLat / segLen;
+
       for (let s = 0; s < steps; s++) {
         const t = s / steps;
         const t2 = t * t;
         const t3 = t2 * t;
 
-        // Catmull-Rom 補間
-        const lat = 0.5 * (
+        const baseLat = 0.5 * (
           (2 * p1[0]) +
           (-p0[0] + p2[0]) * t +
           (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
           (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
         );
-        const lon = 0.5 * (
+        const baseLon = 0.5 * (
           (2 * p1[1]) +
           (-p0[1] + p2[1]) * t +
           (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
           (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
         );
 
-        // 接線方向の法線へ微細な海岸線凹凸（岬・入江）を付与
-        const dLat = p2[0] - p0[0];
-        const dLon = p2[1] - p0[1];
-        const segLen = Math.hypot(dLat, dLon) || 0.01;
-        const nLat = -dLon / segLen;
-        const nLon = dLat / segLen;
-
         const gIdx = i * steps + s;
         const wave =
-          Math.sin(gIdx * 0.37 + seed) * 0.55 +
-          Math.cos(gIdx * 0.91 + seed * 1.7) * 0.30 +
+          Math.sin(gIdx * 0.45 + seed) * 0.55 +
+          Math.cos(gIdx * 1.15 + seed * 1.7) * 0.30 +
           hashNoise(gIdx, seed) * 0.15;
-        const amp = Math.min(0.022, segLen * 0.032) * (Math.sin(Math.PI * t) * 0.65 + 0.35);
+        const amp = Math.min(0.018, segLen * 0.024) * (Math.sin(Math.PI * t) * 0.7 + 0.3);
 
-        dense.push([
-          lat + nLat * wave * amp,
-          lon + nLon * wave * amp
-        ]);
+        const lat = baseLat + nLat * wave * amp;
+        const lon = baseLon + nLon * wave * amp;
+        dense.push([lat, lon]);
+
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
       }
     }
 
-    return dense;
+    return {
+      coords: dense,
+      bbox: { minLat: minLat, maxLat: maxLat, minLon: minLon, maxLon: maxLon }
+    };
   }
 
-  // === 実地図準拠・島嶼データ（1島あたり50倍高密度ポリゴン自動生成） ===
   const RAW_ISLAND_SPECS = [
     {
       name: 'ニューブリテン島',
       tier: 'major',
       hasRidges: true,
       seed: 11,
-      labelAt: [-5.62, 150.45],
+      labelAt: [-5.72, 150.35],
       coords: [
-        [-5.62, 148.32], [-5.48, 148.55], [-5.45, 148.88], [-5.52, 149.25],
-        [-5.48, 149.65], [-5.35, 149.95], [-5.02, 150.06], [-5.05, 150.16],
-        [-5.38, 150.15], [-5.48, 150.45], [-5.42, 150.80], [-5.22, 151.08],
-        [-4.95, 151.28], [-4.88, 151.55], [-4.65, 151.72], [-4.35, 151.82],
-        [-4.16, 151.96], [-4.12, 152.14], [-4.22, 152.18], [-4.18, 152.26],
-        [-4.32, 152.38], [-4.56, 152.32], [-4.78, 152.14], [-4.98, 152.04],
-        [-5.14, 152.08], [-5.35, 152.00], [-5.58, 151.82], [-5.82, 151.55],
-        [-6.05, 151.25], [-6.22, 150.92], [-6.30, 150.55], [-6.26, 150.15],
-        [-6.18, 149.75], [-6.14, 149.35], [-6.08, 148.95], [-5.92, 148.58],
-        [-5.76, 148.35]
+        [-5.62, 148.32], [-5.46, 148.62], [-5.42, 148.95], [-5.52, 149.28],
+        [-5.66, 149.55], [-5.72, 149.85], [-5.64, 150.12], [-5.42, 150.28],
+        [-5.15, 150.32], [-4.95, 150.55], [-4.88, 150.92], [-4.82, 151.32],
+        [-4.65, 151.68], [-4.38, 151.88], [-4.16, 152.04], [-4.12, 152.18],
+        [-4.22, 152.22], [-4.20, 152.34], [-4.38, 152.42], [-4.62, 152.34],
+        [-4.85, 152.14], [-5.02, 152.02], [-5.18, 152.06], [-5.42, 151.96],
+        [-5.68, 151.76], [-5.94, 151.48], [-6.16, 151.14], [-6.28, 150.74],
+        [-6.28, 150.30], [-6.22, 149.85], [-6.16, 149.40], [-6.08, 148.95],
+        [-5.90, 148.56]
       ]
     },
     {
@@ -363,11 +368,11 @@
       seed: 23,
       labelAt: [-3.65, 152.35],
       coords: [
-        [-2.58, 150.80], [-2.78, 151.05], [-3.02, 151.35], [-3.28, 151.68],
-        [-3.55, 152.02], [-3.82, 152.35], [-4.10, 152.66], [-4.38, 152.94],
-        [-4.68, 153.14], [-4.86, 153.08], [-4.72, 152.86], [-4.45, 152.60],
-        [-4.16, 152.32], [-3.88, 152.02], [-3.60, 151.70], [-3.32, 151.38],
-        [-3.04, 151.08], [-2.76, 150.84]
+        [-2.58, 150.80], [-2.82, 151.08], [-3.08, 151.38], [-3.34, 151.70],
+        [-3.60, 152.02], [-3.86, 152.34], [-4.12, 152.64], [-4.38, 152.92],
+        [-4.66, 153.12], [-4.84, 153.06], [-4.70, 152.84], [-4.44, 152.58],
+        [-4.18, 152.30], [-3.92, 152.00], [-3.66, 151.68], [-3.40, 151.36],
+        [-3.12, 151.06], [-2.82, 150.84]
       ]
     },
     {
@@ -376,7 +381,7 @@
       hasRidges: false,
       seed: 31,
       coords: [
-        [-5.02, 154.56], [-5.12, 154.68], [-5.34, 154.68], [-5.42, 154.56],
+        [-5.02, 154.56], [-5.14, 154.68], [-5.34, 154.68], [-5.42, 154.56],
         [-5.26, 154.48], [-5.08, 154.50]
       ]
     },
@@ -387,11 +392,11 @@
       seed: 41,
       labelAt: [-6.05, 155.12],
       coords: [
-        [-5.44, 154.62], [-5.52, 154.82], [-5.66, 155.02], [-5.84, 155.22],
-        [-6.04, 155.42], [-6.22, 155.62], [-6.36, 155.82], [-6.54, 155.94],
-        [-6.76, 155.98], [-6.92, 155.88], [-6.88, 155.64], [-6.76, 155.42],
-        [-6.62, 155.22], [-6.48, 155.08], [-6.32, 155.06], [-6.18, 155.00],
-        [-6.06, 154.84], [-5.90, 154.70], [-5.70, 154.60], [-5.52, 154.56]
+        [-5.44, 154.62], [-5.54, 154.82], [-5.68, 155.04], [-5.86, 155.26],
+        [-6.06, 155.48], [-6.24, 155.68], [-6.40, 155.86], [-6.58, 155.96],
+        [-6.78, 155.98], [-6.92, 155.88], [-6.86, 155.62], [-6.72, 155.38],
+        [-6.56, 155.18], [-6.38, 155.06], [-6.20, 154.98], [-6.02, 154.82],
+        [-5.84, 154.68], [-5.64, 154.58]
       ]
     },
     {
@@ -410,10 +415,10 @@
       seed: 53,
       labelAt: [-6.92, 156.98],
       coords: [
-        [-6.62, 156.42], [-6.72, 156.66], [-6.84, 156.92], [-6.98, 157.18],
-        [-7.14, 157.44], [-7.32, 157.68], [-7.48, 157.86], [-7.58, 157.78],
-        [-7.46, 157.54], [-7.28, 157.26], [-7.10, 156.96], [-6.92, 156.68],
-        [-6.74, 156.44]
+        [-6.62, 156.42], [-6.74, 156.68], [-6.86, 156.94], [-7.00, 157.20],
+        [-7.16, 157.46], [-7.34, 157.70], [-7.50, 157.86], [-7.58, 157.76],
+        [-7.44, 157.50], [-7.26, 157.22], [-7.08, 156.92], [-6.90, 156.64],
+        [-6.72, 156.44]
       ]
     },
     {
@@ -422,7 +427,7 @@
       hasRidges: true,
       seed: 59,
       coords: [
-        [-7.56, 156.52], [-7.64, 156.68], [-7.82, 156.78], [-7.94, 156.72],
+        [-7.56, 156.52], [-7.66, 156.68], [-7.82, 156.78], [-7.94, 156.72],
         [-7.88, 156.54], [-7.70, 156.46]
       ]
     },
@@ -473,10 +478,10 @@
       seed: 89,
       labelAt: [-7.92, 158.85],
       coords: [
-        [-7.34, 158.14], [-7.46, 158.38], [-7.62, 158.64], [-7.78, 158.92],
-        [-7.96, 159.18], [-8.14, 159.44], [-8.34, 159.68], [-8.52, 159.84],
-        [-8.60, 159.72], [-8.44, 159.48], [-8.24, 159.20], [-8.04, 158.90],
-        [-7.84, 158.60], [-7.64, 158.32], [-7.44, 158.08]
+        [-7.34, 158.14], [-7.48, 158.40], [-7.64, 158.66], [-7.80, 158.94],
+        [-7.98, 159.20], [-8.16, 159.46], [-8.36, 159.70], [-8.52, 159.84],
+        [-8.60, 159.70], [-8.42, 159.44], [-8.22, 159.16], [-8.02, 158.86],
+        [-7.82, 158.56], [-7.62, 158.30], [-7.42, 158.08]
       ]
     },
     {
@@ -515,10 +520,10 @@
       seed: 107,
       labelAt: [-9.66, 160.05],
       coords: [
-        [-9.25, 159.62], [-9.34, 159.82], [-9.40, 160.04], [-9.42, 160.22],
-        [-9.43, 160.36], [-9.54, 160.56], [-9.68, 160.76], [-9.82, 160.84],
-        [-9.92, 160.72], [-9.90, 160.48], [-9.86, 160.20], [-9.82, 159.92],
-        [-9.74, 159.68], [-9.58, 159.56], [-9.38, 159.56]
+        [-9.25, 159.62], [-9.35, 159.84], [-9.40, 160.06], [-9.42, 160.24],
+        [-9.43, 160.38], [-9.55, 160.58], [-9.70, 160.78], [-9.82, 160.84],
+        [-9.92, 160.70], [-9.88, 160.44], [-9.84, 160.16], [-9.80, 159.88],
+        [-9.72, 159.66], [-9.56, 159.56], [-9.38, 159.56]
       ]
     },
     {
@@ -528,10 +533,10 @@
       seed: 109,
       labelAt: [-8.95, 160.98],
       coords: [
-        [-8.34, 160.56], [-8.52, 160.74], [-8.72, 160.92], [-8.94, 161.12],
-        [-9.16, 161.30], [-9.38, 161.48], [-9.60, 161.62], [-9.74, 161.64],
-        [-9.72, 161.48], [-9.52, 161.32], [-9.30, 161.14], [-9.06, 160.94],
-        [-8.82, 160.74], [-8.58, 160.56], [-8.40, 160.46]
+        [-8.34, 160.56], [-8.54, 160.76], [-8.74, 160.94], [-8.96, 161.14],
+        [-9.18, 161.32], [-9.40, 161.50], [-9.62, 161.62], [-9.74, 161.64],
+        [-9.70, 161.46], [-9.50, 161.30], [-9.28, 161.12], [-9.04, 160.92],
+        [-8.80, 160.72], [-8.56, 160.54], [-8.40, 160.46]
       ]
     },
     {
@@ -541,9 +546,9 @@
       seed: 113,
       labelAt: [-10.58, 161.78],
       coords: [
-        [-10.18, 161.26], [-10.30, 161.50], [-10.44, 161.76], [-10.58, 162.02],
-        [-10.72, 162.24], [-10.86, 162.36], [-10.94, 162.24], [-10.82, 162.00],
-        [-10.68, 161.74], [-10.52, 161.48], [-10.34, 161.26], [-10.22, 161.18]
+        [-10.18, 161.26], [-10.32, 161.52], [-10.46, 161.78], [-10.60, 162.04],
+        [-10.74, 162.26], [-10.86, 162.36], [-10.94, 162.22], [-10.80, 161.98],
+        [-10.66, 161.72], [-10.50, 161.46], [-10.32, 161.26], [-10.22, 161.18]
       ]
     },
     {
@@ -573,17 +578,16 @@
     }
   ];
 
-  // 1島あたり50倍に展開したポリゴン配列を構築
   const ISLAND_FEATURES = RAW_ISLAND_SPECS.map(function(spec) {
-    const highDensityCoords = expandHighDensityPolygon(spec.coords, spec.seed || 1, 50);
+    const expanded = expandCoastPolygon(spec.coords, spec.seed || 1, 40);
     return {
       name: spec.name,
       tier: spec.tier,
       hasRidges: !!spec.hasRidges,
       isCaldera: !!spec.isCaldera,
       labelAt: spec.labelAt,
-      vertexCount: highDensityCoords.length,
-      coords: highDensityCoords
+      coords: expanded.coords,
+      bbox: expanded.bbox
     };
   });
 
@@ -614,6 +618,17 @@
     return '#93a8bd';
   }
 
+  function isBboxNearView(bbox, w, h) {
+    if (!bbox) return true;
+    const p1 = geoToPixel(bbox.maxLat + 0.3, bbox.minLon - 0.3, w, h);
+    const p2 = geoToPixel(bbox.minLat - 0.3, bbox.maxLon + 0.3, w, h);
+    const minX = Math.min(p1.x, p2.x);
+    const maxX = Math.max(p1.x, p2.x);
+    const minY = Math.min(p1.y, p2.y);
+    const maxY = Math.max(p1.y, p2.y);
+    return !(maxX < 0 || minX > w || maxY < 0 || minY > h);
+  }
+
   function traceScreenPoly(ctx, pts, cx, cy, scaleRatio, stride) {
     if (!pts || pts.length < 3) return;
     const step = stride || 1;
@@ -639,58 +654,50 @@
 
   function drawIslandFeature(ctx, isl, w, h, occupiedRects) {
     if (viewState.scale < 1.15 && isl.tier === 'minor') return;
+    if (!isBboxNearView(isl.bbox, w, h)) return;
 
-    const pts = isl.coords.map(function(c) {
-      return geoToPixel(c[0], c[1], w, h);
-    });
+    const stride = viewState.scale >= 2.2 ? 1 : 2;
+    const pts = [];
+    for (let i = 0; i < isl.coords.length; i += stride) {
+      pts.push(geoToPixel(isl.coords[i][0], isl.coords[i][1], w, h));
+    }
+    if (pts.length < 3) return;
 
-    const anyInside = pts.some(function(p) {
-      return isInsideView(p.x, p.y, w, h, 48);
-    });
-    if (!anyInside) return;
-
-    // ズーム倍率に応じて描画ステップを調整（高倍率時は全頂点を描画）
-    const stride = viewState.scale >= 2.0 ? 1 : (viewState.scale >= 1.2 ? 2 : 3);
     const shelfOuter = Math.max(4.0, 8.5 * Math.sqrt(viewState.scale));
     const reefOuter = Math.max(2.0, 4.0 * Math.sqrt(viewState.scale));
 
     let sumX = 0, sumY = 0;
-    for (let i = 0; i < pts.length; i += stride) {
+    for (let i = 0; i < pts.length; i++) {
       sumX += pts[i].x;
       sumY += pts[i].y;
     }
-    const sampledCount = Math.ceil(pts.length / stride);
-    const cenX = sumX / Math.max(1, sampledCount);
-    const cenY = sumY / Math.max(1, sampledCount);
+    const cenX = sumX / pts.length;
+    const cenY = sumY / pts.length;
 
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    // 1. 大陸棚・深浅瀬帯
-    traceScreenPoly(ctx, pts, null, null, null, stride);
+    traceScreenPoly(ctx, pts);
     ctx.strokeStyle = 'rgba(14, 165, 233, 0.13)';
     ctx.lineWidth = shelfOuter;
     ctx.stroke();
 
-    // 2. 沿岸浅瀬・珊瑚礁帯
     ctx.strokeStyle = 'rgba(45, 212, 191, 0.22)';
     ctx.lineWidth = reefOuter;
     ctx.stroke();
 
-    // 3. 海岸線・島本体ポリゴン
-    traceScreenPoly(ctx, pts, null, null, null, stride);
+    traceScreenPoly(ctx, pts);
     ctx.fillStyle = '#0f231d';
     ctx.fill();
     ctx.strokeStyle = isl.tier === 'major' ? '#48a484' : '#357a63';
     ctx.lineWidth = isl.tier === 'major' ? 1.35 : 1.05;
     ctx.stroke();
 
-    // 4. 島内陸部の等高線・稜線（拡大時）
     if (isl.hasRidges && viewState.scale >= 1.2) {
       const ridgeAlpha = Math.min(1, (viewState.scale - 1.2) / 0.8);
       [0.62, 0.32].forEach(function(r, idx) {
-        traceScreenPoly(ctx, pts, cenX, cenY, r, stride);
+        traceScreenPoly(ctx, pts, cenX, cenY, r);
         ctx.fillStyle = idx === 0
           ? 'rgba(24, 54, 43, ' + (0.45 * ridgeAlpha) + ')'
           : 'rgba(36, 72, 58, ' + (0.36 * ridgeAlpha) + ')';
