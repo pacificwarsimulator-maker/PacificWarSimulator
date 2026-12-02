@@ -1,8 +1,8 @@
 (function(global) {
   // === 地図投影範囲（実際の緯度・経度ベース） ===
-  // 経度: 150.0°E 〜 168.5°E / 緯度: 3.5°S 〜 16.5°S
+  // 経度: 149.8°E 〜 168.5°E / 緯度: 3.5°S 〜 16.5°S
   const MAP_BOUNDS = {
-    minLon: 150.0,
+    minLon: 149.8,
     maxLon: 168.5,
     minLat: -3.5,
     maxLat: -16.5
@@ -10,13 +10,13 @@
 
   // ビュー状態（拡大率・パンオフセット）
   const viewState = {
-    scale: 1.0,     // 0.75 〜 3.5 程度を想定
-    offsetX: 0,     // ワールド座標(基準w,h)に対するXオフセット
-    offsetY: 0      // ワールド座標(基準w,h)に対するYオフセット
+    scale: 1.0,
+    offsetX: 0,
+    offsetY: 0
   };
 
   function setView(nextScale, nextOffsetX, nextOffsetY, baseW, baseH) {
-    const clampedScale = Math.max(0.7, Math.min(4.0, Number(nextScale) || 1.0));
+    const clampedScale = Math.max(0.7, Math.min(4.5, Number(nextScale) || 1.0));
     viewState.scale = clampedScale;
 
     if (typeof nextOffsetX === 'number') {
@@ -32,9 +32,8 @@
   }
 
   function clampView(baseW, baseH) {
-    // 画面外へ完全に飛び出しすぎないよう範囲制限
-    const maxPanX = baseW * Math.max(0.4, viewState.scale * 0.75);
-    const maxPanY = baseH * Math.max(0.4, viewState.scale * 0.75);
+    const maxPanX = baseW * Math.max(0.5, viewState.scale * 0.8);
+    const maxPanY = baseH * Math.max(0.5, viewState.scale * 0.8);
     viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
     viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
@@ -53,21 +52,44 @@
     };
   }
 
-  // 緯度・経度 -> ワールド基準ピクセル座標（scale=1, offset=0 のときの座標）
-  function geoToWorld(lat, lon, w, h) {
-    const padL = 28;
+  // 横向き（w > h）時に縦方向の過大な引き伸ばしを抑える描画領域計算
+  function getPlotRect(w, h) {
+    const padL = 30;
     const padR = 14;
     const padT = 16;
     const padB = 28;
-    const drawW = w - padL - padR;
-    const drawH = h - padT - padB;
+    const availW = Math.max(80, w - padL - padR);
+    const availH = Math.max(80, h - padT - padB);
 
+    // 緯度13度・経度18.7度に対して、横長画面では縦高さを程よく整えて余白を海面として活かす
+    if (w > h * 1.15) {
+      const targetH = Math.min(availH, availW * 0.68);
+      const offsetY = (availH - targetH) * 0.5;
+      return {
+        left: padL,
+        top: padT + offsetY,
+        width: availW,
+        height: targetH
+      };
+    }
+
+    return {
+      left: padL,
+      top: padT,
+      width: availW,
+      height: availH
+    };
+  }
+
+  // 緯度・経度 -> ワールド基準ピクセル座標（scale=1, offset=0 のときの座標）
+  function geoToWorld(lat, lon, w, h) {
+    const plot = getPlotRect(w, h);
     const u = (lon - MAP_BOUNDS.minLon) / (MAP_BOUNDS.maxLon - MAP_BOUNDS.minLon);
     const v = (lat - MAP_BOUNDS.minLat) / (MAP_BOUNDS.maxLat - MAP_BOUNDS.minLat);
 
     return {
-      x: padL + u * drawW,
-      y: padT + v * drawH
+      x: plot.left + u * plot.width,
+      y: plot.top + v * plot.height
     };
   }
 
@@ -131,7 +153,7 @@
       note: 'ブーゲンビル南部の前進基地・泊地',
       routes: [
         { to: 'rabaul', nm: 290 },
-        { to: 'new_georgia', nm: 210, labelOffset: { dx: -42, dy: 8 } },
+        { to: 'new_georgia', nm: 210, labelOffset: { dx: -44, dy: 8 } },
         { to: 'santa_isabel', nm: 250, labelOffset: { dx: 6, dy: -10 } }
       ]
     },
@@ -150,7 +172,7 @@
       note: '海戦北方の島嶼（哨戒・索敵ライン周辺）',
       routes: [
         { to: 'buin_shortland', nm: 250 },
-        { to: 'tulagi', nm: 135, labelOffset: { dx: 10, dy: -2 } }
+        { to: 'tulagi', nm: 135, labelOffset: { dx: 10, dy: -4 } }
       ]
     },
     {
@@ -168,7 +190,7 @@
       note: 'スロット中間の島嶼（1942年8月時点は未整備）',
       routes: [
         { to: 'buin_shortland', nm: 210 },
-        { to: 'guadalcanal', nm: 185, labelOffset: { dx: -44, dy: 8 } }
+        { to: 'guadalcanal', nm: 185, labelOffset: { dx: -46, dy: 8 } }
       ]
     },
     {
@@ -186,7 +208,7 @@
       note: 'ガダルカナル対岸の泊地・水上機基地',
       routes: [
         { to: 'santa_isabel', nm: 135 },
-        { to: 'guadalcanal', nm: 25, labelOffset: { dx: 12, dy: -4 } }
+        { to: 'guadalcanal', nm: 25, labelOffset: { dx: 14, dy: -4 } }
       ]
     },
     {
@@ -195,7 +217,7 @@
       short: 'ガダルカナル',
       owner: 'US',
       lat: -9.43,
-      lon: 160.05,
+      lon: 160.03,
       labelSide: 'left',
       fuel: 1500,
       supply: 1600,
@@ -205,7 +227,7 @@
       routes: [
         { to: 'new_georgia', nm: 185 },
         { to: 'tulagi', nm: 25 },
-        { to: 'san_cristobal', nm: 120, labelOffset: { dx: 10, dy: -6 } },
+        { to: 'san_cristobal', nm: 120, labelOffset: { dx: 10, dy: -4 } },
         { to: 'espiritu_santo', nm: 560, labelOffset: { dx: -44, dy: 8 } }
       ]
     },
@@ -247,78 +269,80 @@
     }
   ];
 
-  // === 主要島嶼ポリゴン（実際の [緯度, 経度] 座標配列） ===
+  // === 主要島嶼ポリゴン（実際の [緯度, 経度] 座標配列・実形状ベース） ===
   const islandPolygons = [
     {
       name: 'ニューブリテン',
-      labelAt: [-5.10, 150.30],
+      labelAt: [-5.15, 150.15],
       coords: [
-        [-5.60, 149.80], [-5.30, 150.80], [-4.50, 151.70], [-4.15, 152.35],
-        [-4.55, 152.40], [-5.25, 151.65], [-6.10, 150.50], [-6.25, 149.80]
+        [-5.65, 149.65], [-5.25, 150.45], [-4.65, 151.15], [-4.15, 151.85],
+        [-4.12, 152.35], [-4.52, 152.38], [-4.95, 151.95], [-5.45, 151.45],
+        [-6.15, 150.65], [-6.25, 149.95], [-5.90, 149.70]
       ]
     },
     {
-      name: '',
+      name: '', // ニューアイルランド南部
       coords: [
-        [-3.50, 152.20], [-4.10, 152.65], [-4.80, 152.95],
-        [-4.85, 152.75], [-4.15, 152.45], [-3.50, 152.00]
+        [-3.50, 152.10], [-4.05, 152.60], [-4.75, 152.95],
+        [-4.85, 152.78], [-4.18, 152.40], [-3.52, 151.95]
       ]
     },
     {
       name: 'ブーゲンビル',
-      labelAt: [-5.65, 154.20],
+      labelAt: [-5.55, 153.95],
       coords: [
-        [-5.35, 154.55], [-5.75, 155.35], [-6.55, 155.95], [-6.95, 155.90],
-        [-6.80, 155.35], [-6.15, 154.70], [-5.55, 154.45]
+        [-5.10, 154.55], [-5.55, 155.05], [-6.05, 155.45], [-6.65, 155.90],
+        [-6.95, 155.88], [-6.88, 155.55], [-6.35, 155.10], [-5.75, 154.65],
+        [-5.25, 154.38]
       ]
     },
     {
       name: '', // チョイスル島
       coords: [
-        [-6.65, 156.40], [-7.05, 157.15], [-7.45, 157.85],
-        [-7.55, 157.75], [-7.20, 157.00], [-6.75, 156.30]
+        [-6.62, 156.35], [-6.95, 156.95], [-7.35, 157.55], [-7.58, 157.90],
+        [-7.65, 157.82], [-7.32, 157.25], [-6.92, 156.65], [-6.68, 156.25]
       ]
     },
     {
-      name: '', // ニュージョージア諸島
+      name: '', // ニュージョージア諸島（コロンバンガラ・ニュージョージア・バングヌ）
       coords: [
-        [-7.95, 156.90], [-8.15, 157.55], [-8.55, 158.15],
-        [-8.70, 158.00], [-8.40, 157.30], [-8.10, 156.80]
+        [-7.88, 156.85], [-8.08, 157.35], [-8.28, 157.85], [-8.62, 158.25],
+        [-8.74, 158.12], [-8.48, 157.65], [-8.22, 157.15], [-7.98, 156.75]
       ]
     },
     {
       name: '', // サンタイサベル島
       coords: [
-        [-7.35, 158.15], [-7.85, 158.95], [-8.45, 159.75],
-        [-8.60, 159.65], [-8.05, 158.80], [-7.48, 158.05]
+        [-7.32, 158.10], [-7.75, 158.75], [-8.22, 159.35], [-8.55, 159.82],
+        [-8.65, 159.72], [-8.28, 159.18], [-7.82, 158.55], [-7.42, 157.98]
       ]
     },
     {
       name: '', // マライタ島
       coords: [
-        [-8.35, 160.55], [-8.95, 161.10], [-9.65, 161.55],
-        [-9.75, 161.40], [-9.10, 160.90], [-8.45, 160.42]
+        [-8.32, 160.52], [-8.82, 160.95], [-9.35, 161.35], [-9.72, 161.62],
+        [-9.80, 161.48], [-9.38, 161.15], [-8.85, 160.75], [-8.40, 160.38]
       ]
     },
     {
       name: '', // ガダルカナル島
       coords: [
-        [-9.25, 159.60], [-9.40, 160.25], [-9.75, 160.82],
-        [-9.92, 160.72], [-9.80, 160.05], [-9.55, 159.55]
+        [-9.25, 159.55], [-9.36, 160.05], [-9.52, 160.48], [-9.78, 160.85],
+        [-9.94, 160.75], [-9.84, 160.25], [-9.72, 159.75], [-9.52, 159.48]
       ]
     },
     {
-      name: '', // サンクリストバル島
+      name: '', // サンクリストバル島（マキラ島）
       coords: [
-        [-10.25, 161.35], [-10.55, 161.95], [-10.85, 162.40],
-        [-10.98, 162.28], [-10.72, 161.75], [-10.40, 161.25]
+        [-10.22, 161.30], [-10.52, 161.85], [-10.88, 162.42],
+        [-11.00, 162.30], [-10.68, 161.75], [-10.35, 161.20]
       ]
     },
     {
       name: '', // エスピリトゥサント島
       coords: [
-        [-14.65, 166.60], [-14.95, 167.20], [-15.65, 167.25],
-        [-15.70, 166.75], [-15.10, 166.55]
+        [-14.65, 166.62], [-14.92, 167.15], [-15.22, 167.22], [-15.65, 167.25],
+        [-15.72, 166.95], [-15.38, 166.85], [-15.10, 166.55]
       ]
     }
   ];
@@ -352,8 +376,8 @@
     ctx.save();
     ctx.beginPath();
     pts.forEach(function(p, idx) {
-      const sx = gx + (p.x - gx) * 1.22;
-      const sy = gy + (p.y - gy) * 1.22;
+      const sx = gx + (p.x - gx) * 1.18;
+      const sy = gy + (p.y - gy) * 1.18;
       if (idx === 0) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     });
@@ -367,16 +391,16 @@
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = 'rgba(40, 86, 66, 0.54)';
-    ctx.strokeStyle = 'rgba(96, 172, 138, 0.58)';
-    ctx.lineWidth = 1.1;
+    ctx.fillStyle = 'rgba(40, 86, 66, 0.56)';
+    ctx.strokeStyle = 'rgba(96, 172, 138, 0.62)';
+    ctx.lineWidth = 1.15;
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
     if (isl.name && isl.labelAt) {
       const lp = geoToPixel(isl.labelAt[0], isl.labelAt[1], w, h);
-      ctx.fillStyle = 'rgba(155, 208, 184, 0.64)';
+      ctx.fillStyle = 'rgba(155, 208, 184, 0.66)';
       ctx.font = '10px sans-serif';
       ctx.fillText(isl.name, lp.x, lp.y);
     }
@@ -417,7 +441,7 @@
     ctx.fillText('THE SLOT', -22, 0);
     ctx.restore();
 
-    const solSea = geoToPixel(-6.5, 161.2, w, h);
+    const solSea = geoToPixel(-6.2, 161.2, w, h);
     ctx.fillStyle = 'rgba(110, 165, 210, 0.18)';
     ctx.font = 'bold 11px sans-serif';
     ctx.fillText('SOLOMON SEA', solSea.x, solSea.y);
