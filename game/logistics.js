@@ -148,7 +148,6 @@
     };
   }
 
-  // 監視哨の敵機通過探知判定（ステップ2の航空機ユニット連動用）
   function checkWatchtowerDetections(airFlights, baseList = bases) {
     const reports = [];
     const watchtowers = (baseList || []).filter(
@@ -173,15 +172,22 @@
     return reports;
   }
 
+  // 艦隊の3段階速力仕様（eco: 経済航行 / cruise: 通常航行 / max: 最大船速）
   function getFleetMovementSpec(fleet) {
     const shipApi = global.SolomonShips;
     const summary = shipApi ? shipApi.summarizeFleetShips(fleet) : null;
-    const cruiseKt = summary ? summary.cruiseKt : (fleet?.cruiseKt || 20);
-    const flankKt = summary ? summary.flankKt : (fleet?.flankKt || 26);
-    const isFlank = fleet?.speedMode === 'flank';
-    const speedKt = isFlank ? flankKt : cruiseKt;
-    const fuelPerHour = (fleet?.baseFuelPerHour || 18) * (isFlank ? (fleet.flankFuelMultiplier || 1.8) : 1);
-    return { speedKt, cruiseKt, flankKt, fuelPerHour, modeLabel: isFlank ? '強行軍' : '通常航行', summary };
+    const ecoKt = summary ? summary.ecoKt : 15;
+    const cruiseKt = summary ? summary.cruiseKt : 20;
+    const maxKt = summary ? summary.maxKt : 26;
+    const mode = fleet?.speedMode === 'eco' ? 'eco' : fleet?.speedMode === 'max' ? 'max' : 'cruise';
+
+    const speedKt = mode === 'eco' ? ecoKt : mode === 'max' ? maxKt : cruiseKt;
+    const baseFuel = fleet?.baseFuelPerHour || 18;
+    const mul = mode === 'eco' ? (fleet?.ecoFuelMultiplier || 0.55) : mode === 'max' ? (fleet?.maxFuelMultiplier || 1.8) : 1.0;
+    const fuelPerHour = baseFuel * mul;
+    const modeLabel = mode === 'eco' ? '経済航行' : mode === 'max' ? '最大船速' : '通常航行';
+
+    return { mode, speedKt, ecoKt, cruiseKt, maxKt, fuelPerHour, modeLabel, summary };
   }
 
   function createInitialFleets(eraYear = 1942) {
@@ -214,23 +220,19 @@
     return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '☀' };
   }
 
-  // 時間帯フェーズに応じた索敵有効半径を算出
   function getEffectiveReconRange(sourceType, unit, phase = 'day') {
     const nightMul = phase === 'night' ? 0.30 : phase === 'twilight' ? 0.65 : 1.0;
     if (sourceType === 'fleet') {
       const baseRecon = unit?.reconNm || 90;
-      // 夜間でもレーダー・見張による最低28nmの海上視認圏は維持
       return Math.max(28, Math.round(baseRecon * nightMul));
     }
     const spec = getBaseAirSpec(unit);
     if (!spec || spec.rangeNm <= 0) return 0;
     if (unit.airType === 'watchtower') return spec.rangeNm;
-    // 水上機基地は夜間索敵ボーナスあり
     const airMul = unit.airType === 'seaplane' && phase === 'night' ? 0.50 : nightMul;
     return Math.round(spec.rangeNm * airMul);
   }
 
-  // 戦場の霧：全拠点・全艦隊の索敵圏内に敵艦隊が入ったかを判定し発見通知を返す
   function evaluateReconVisibility(fleets, baseList = bases, phase = 'day') {
     const discoveries = [];
     const sides = ['JP', 'US'];
