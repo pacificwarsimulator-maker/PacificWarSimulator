@@ -118,13 +118,7 @@
     font-size: 11px;
     line-height: 1.45;
     overflow-y: auto;
-    transition: all 0.2s ease;
   }
-  /* 縦画面での格納状態 */
-  .side-panel.collapsed {
-    display: none !important;
-  }
-
   .panel-heading {
     font-size: 11px;
     font-weight: bold;
@@ -232,6 +226,13 @@
       border: 1px solid rgba(43, 91, 132, 0.5);
     }
   }
+
+  /* 縦向き・横向き問わず確実に格納するためのルール（末尾に配置） */
+  .side-panel.collapsed,
+  #left-panel.collapsed,
+  #right-panel.collapsed {
+    display: none !important;
+  }
 </style>
 </head>
 <body>
@@ -289,7 +290,6 @@
   let selectedBaseId = 'guadalcanal';
   let activeMode = 'route';
 
-  // ズーム上限・下限設定（より拡大できるよう上限を 12.0 に引き上げ）
   const MIN_ZOOM = 0.7;
   const MAX_ZOOM = 12.0;
 
@@ -384,7 +384,6 @@
     render();
   }
 
-  // 左右パネルの格納・展開トグル
   toggleLeftBtn.addEventListener('click', function() {
     const collapsed = leftPanel.classList.toggle('collapsed');
     toggleLeftBtn.textContent = collapsed ? '拠点 ▶' : '◀ 拠点';
@@ -406,7 +405,6 @@
     if (hitBase) {
       selectedBaseId = hitBase.id;
       updateBaseDetail(hitBase);
-      // 拠点タップ時に左パネルが格納されていたら自動で展開する
       if (leftPanel.classList.contains('collapsed')) {
         leftPanel.classList.remove('collapsed');
         toggleLeftBtn.textContent = '◀ 拠点';
@@ -459,7 +457,7 @@
         const rect = canvas.getBoundingClientRect();
         const midX = ((t0.clientX + t1.clientX) * 0.5) - rect.left;
         const midY = ((t0.clientY + t1.clientY) * 0.5) - rect.top;
-        const targetScale = pinchStartScale * (dist / pinchStartDist);
+        const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * (dist / pinchStartDist)));
         const cur = mapApi.getView();
         const factor = targetScale / cur.scale;
         zoomAt(factor, midX, midY);
