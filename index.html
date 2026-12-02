@@ -124,7 +124,7 @@
 
     const routeNames = base.routes.map(function(r) {
       const target = mapApi.getBaseById(r.to);
-      return (target ? target.short : r.to) + '(' + r.nm + '海里)';
+      return (target ? target.short : r.to) + '(' + r.nm + 'nm)';
     }).join(' / ');
 
     detailMeta.innerHTML =
@@ -167,7 +167,7 @@
   if (initialBase) {
     updateBaseDetail(initialBase);
   }
-  addLog('map/solomon-map.js 経由で海図を読み込みました。');
+  addLog('海図ディテールと施設インジケータを更新しました。');
 })();
 </script>
 </body>
