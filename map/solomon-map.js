@@ -25,8 +25,14 @@
     const nw = geoToWorld(BOUNDS.maxLat, BOUNDS.minLon, w, h);
     const se = geoToWorld(BOUNDS.minLat, BOUNDS.maxLon, w, h);
     const cx = w * 0.5, cy = h * 0.5;
-    view.offsetX = Math.max(-(se.x - cx) * view.scale, Math.min(-(nw.x - cx) * view.scale, view.offsetX));
-    view.offsetY = Math.max(-(se.y - cy) * view.scale, Math.min(-(nw.y - cy) * view.scale, view.offsetY));
+    const padX = view.scale < 0.75 ? cx * 0.35 : 0;
+    const padY = view.scale < 0.75 ? cy * 0.35 : 0;
+    const minX = Math.min(0, -(se.x - cx) * view.scale + padX);
+    const maxX = Math.max(0, -(nw.x - cx) * view.scale - padX);
+    const minY = Math.min(0, -(se.y - cy) * view.scale + padY);
+    const maxY = Math.max(0, -(nw.y - cy) * view.scale - padY);
+    view.offsetX = Math.max(minX, Math.min(maxX, view.offsetX));
+    view.offsetY = Math.max(minY, Math.min(maxY, view.offsetY));
   }
 
   function setView(scale, ox, oy, w, h) {
@@ -111,7 +117,9 @@
     { type: 'shelf', coords: [[-7.45,156.42],[-7.58,156.92],[-7.82,157.32],[-7.95,157.82],[-8.28,158.18],[-8.78,158.32],[-8.95,158.08],[-8.88,157.42],[-8.68,157.12],[-8.28,156.95],[-8.02,156.45],[-7.65,156.32]] },
     { type: 'shelf', coords: [[-7.18,157.52],[-7.24,158.15],[-7.52,158.42],[-7.75,158.12],[-7.62,157.58]] },
     { type: 'shelf', coords: [[-8.88,159.88],[-8.95,160.48],[-9.28,160.52],[-9.48,160.22],[-9.35,159.72],[-9.06,159.75]] },
-    { type: 'shelf', coords: [[-12.22,159.95],[-12.35,160.38],[-12.68,160.58],[-12.78,160.32],[-12.48,159.92]] }
+    { type: 'shelf', coords: [[-12.22,159.95],[-12.35,160.38],[-12.68,160.58],[-12.78,160.32],[-12.48,159.92]] },
+    { type: 'shelf', coords: [[-4.82,158.95],[-4.95,159.85],[-5.45,160.15],[-5.68,159.65],[-5.42,159.05]] },
+    { type: 'shelf', coords: [[-8.28,162.72],[-8.34,163.02],[-8.52,162.98],[-8.48,162.70]] }
   ];
 
   const RAW_ISLANDS = [
@@ -141,7 +149,9 @@
     { name: 'サンクリストバル島', tier: 'major', seed: 113, labelAt: [-10.58, 161.78], spine: [[-10.30,161.40],[-10.58,161.82],[-10.82,162.20]], coords: [[-10.18,161.26],[-10.30,161.50],[-10.44,161.76],[-10.58,162.02],[-10.72,162.24],[-10.84,162.36],[-10.94,162.24],[-10.82,162.00],[-10.68,161.74],[-10.52,161.48],[-10.34,161.28],[-10.22,161.18]] },
     { name: 'レンネル島', tier: 'medium', isCaldera: true, calderaAt: [-11.74, 160.42], seed: 127, labelAt: [-11.65, 160.25], coords: [[-11.52,159.95],[-11.58,160.22],[-11.66,160.48],[-11.78,160.52],[-11.82,160.30],[-11.72,160.04],[-11.60,159.90]] },
     { name: 'ベローナ島', tier: 'minor', seed: 129, coords: [[-11.27,159.75],[-11.29,159.84],[-11.33,159.83],[-11.31,159.74]] },
-    { name: 'エスピリトゥサント島', tier: 'major', seed: 131, labelAt: [-15.18, 166.95], spine: [[-14.78,166.70],[-15.22,166.84],[-15.52,167.02]], coords: [[-14.64,166.64],[-14.88,166.76],[-15.12,166.84],[-14.95,166.96],[-14.68,167.04],[-14.85,167.16],[-15.10,167.22],[-15.36,167.22],[-15.56,167.16],[-15.66,166.98],[-15.54,166.80],[-15.32,166.70],[-15.08,166.62],[-14.84,166.58]] }
+    { name: 'エスピリトゥサント島', tier: 'major', seed: 131, labelAt: [-15.18, 166.95], spine: [[-14.78,166.70],[-15.22,166.84],[-15.52,167.02]], coords: [[-14.64,166.64],[-14.88,166.76],[-15.12,166.84],[-14.95,166.96],[-14.68,167.04],[-14.85,167.16],[-15.10,167.22],[-15.36,167.22],[-15.56,167.16],[-15.66,166.98],[-15.54,166.80],[-15.32,166.70],[-15.08,166.62],[-14.84,166.58]] },
+    { name: 'オントンジャワ環礁', tier: 'minor', seed: 137, coords: [[-5.02,159.22],[-5.06,159.58],[-5.32,159.72],[-5.45,159.48],[-5.26,159.16]] },
+    { name: 'スチュワート諸島', tier: 'minor', seed: 139, coords: [[-8.36,162.82],[-8.38,162.92],[-8.45,162.90],[-8.43,162.80]] }
   ];
 
   const ISLANDS = RAW_ISLANDS.map((spec) => {
@@ -158,6 +168,8 @@
     { ja: 'SOLOMON SEA', lat: -8.60, lon: 154.60, size: 11, level: 'wide', landmark: false },
     { ja: 'CORAL SEA', lat: -13.20, lon: 155.20, size: 11, level: 'wide', landmark: false },
     { ja: 'NEW BRITAIN TRENCH', lat: -6.68, lon: 150.40, size: 8.5, level: 'medium', landmark: false },
+    { ja: 'オントンジャワ環礁', lat: -5.18, lon: 159.45, size: 8.5, level: 'medium', landmark: true },
+    { ja: 'スチュワート諸島', lat: -8.38, lon: 162.86, size: 8.5, level: 'detail', landmark: true },
     { ja: 'エスペランス岬', lat: -9.24, lon: 159.58, size: 8.5, level: 'detail', landmark: true },
     { ja: 'ルンガ岬', lat: -9.39, lon: 160.05, size: 8.5, level: 'detail', landmark: true },
     { ja: 'タイボ岬', lat: -9.43, lon: 160.40, size: 8.5, level: 'detail', landmark: true }
@@ -250,7 +262,6 @@
   }
 
   function drawBackgroundAndTerrain(ctx, w, h) {
-    // 海底地形
     ctx.save();
     ctx.lineJoin = 'round';
     for (const f of BATHYMETRY) {
@@ -274,7 +285,6 @@
     }
     ctx.restore();
 
-    // 経緯度・方位・縮尺スケール
     ctx.strokeStyle = 'rgba(34, 84, 128, 0.24)';
     ctx.lineWidth = 1;
     ctx.fillStyle = 'rgba(130, 182, 224, 0.62)';
@@ -328,7 +338,6 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(4, 4, w - 8, h - 8);
 
-    // 島地形ポリゴン
     const stride = view.scale >= 1.5 ? 1 : 2;
     for (const isl of ISLANDS) {
       if (view.scale < 0.75 && isl.tier === 'minor') continue;
@@ -418,7 +427,6 @@
     const occupied = [];
     drawBackgroundAndTerrain(ctx, w, h);
 
-    // 行動圏サークル線
     const selUnit = selType === 'fleet' ? fleets.find((f) => f.id === selId) : baseList.find((b) => b.id === selId);
     const pxPerNm = (getPpd(w, h) / 60) * view.scale;
     const ringLabels = [];
@@ -427,7 +435,8 @@
       const c = geoToPixel(selUnit.lat, selUnit.lon, w, h);
       ctx.save();
       if (selType === 'fleet') {
-        const nm12 = selUnit.speedKt * 12, nm24 = selUnit.speedKt * 24;
+        const kt = global.SolomonLogistics?.getFleetMovementSpec(selUnit).speedKt || selUnit.cruiseKt || 20;
+        const nm12 = kt * 12, nm24 = kt * 24;
         drawRangeRing(ctx, c, nm12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, nm24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${nm12}nm)`, c, nm12 * pxPerNm, 'rgba(140, 224, 255, 0.78)']);
@@ -440,7 +449,6 @@
       ctx.restore();
     }
 
-    // ① 艦隊ユニット
     const selFleetId = selType === 'fleet' ? selId : null;
     fleets.forEach((f) => {
       const pos = geoToPixel(f.lat, f.lon, w, h);
@@ -474,7 +482,6 @@
       ctx.restore();
     });
 
-    // ② 拠点マーカー
     baseList.forEach((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
@@ -509,7 +516,6 @@
       ctx.restore();
     });
 
-    // ③ 艦隊進路＆事前プレビュー
     fleets.forEach((f) => {
       if (!f.waypoints || f.waypoints.length === 0) return;
       const isSel = f.id === selFleetId;
@@ -553,7 +559,6 @@
       ctx.restore();
     });
 
-    // ④ 行動圏ラベル
     ctx.save();
     for (const [text, c, rad, col] of ringLabels) {
       const cands = [{ x: c.x + 6, y: c.y - rad - 3 }, { x: c.x + 6, y: c.y + rad + 11 }, { x: c.x + rad * 0.72, y: c.y + rad * 0.72 }];
@@ -567,7 +572,6 @@
     }
     ctx.restore();
 
-    // ⑤ 島名・海峡名
     ISLANDS.forEach((isl) => {
       if (!isl.labelAt || (isl.tier !== 'major' && !(isl.tier === 'medium' && view.scale >= 1.1))) return;
       const lp = geoToPixel(isl.labelAt[0], isl.labelAt[1], w, h);
