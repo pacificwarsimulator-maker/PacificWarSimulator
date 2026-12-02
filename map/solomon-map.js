@@ -115,7 +115,6 @@
     return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
   }
 
-  // [type, coords]
   const BATHYMETRY = [
     ['trench', [[-6.45,148.40],[-6.65,150.20],[-6.40,152.10],[-5.60,153.50],[-6.35,154.35],[-7.35,155.30],[-8.55,156.55],[-9.65,158.40],[-10.65,160.35],[-11.45,162.40],[-12.10,162.10],[-11.20,160.05],[-10.15,158.10],[-8.95,156.10],[-7.65,154.75],[-6.65,153.75],[-6.05,153.20],[-6.85,151.90],[-7.10,150.00],[-6.85,148.20]]],
     ['shelf', [[-7.42,156.40],[-7.55,156.92],[-7.80,157.34],[-7.94,157.86],[-8.28,158.24],[-8.82,158.36],[-8.98,158.08],[-8.90,157.40],[-8.68,157.10],[-8.28,156.92],[-8.02,156.42],[-7.65,156.30]]],
@@ -126,7 +125,6 @@
     ['shelf', [[-8.28,162.72],[-8.34,163.02],[-8.52,162.98],[-8.48,162.70]]]
   ].map(([type, coords]) => ({ type, coords }));
 
-  // [name, tier, coast, seed, coords, labelAt, spine, calderaAt]
   const ISLAND_ROWS = [
     ['ニューブリテン島', 'major', 'rias', 11,
       [[-5.58,148.32],[-5.45,148.46],[-5.42,148.74],[-5.52,149.04],[-5.56,149.36],[-5.50,149.68],[-5.36,149.88],[-5.14,149.98],[-4.98,150.02],[-4.95,150.12],[-5.12,150.14],[-5.36,150.08],[-5.52,150.24],[-5.54,150.52],[-5.44,150.82],[-5.26,151.04],[-5.04,151.22],[-4.94,151.42],[-4.82,151.60],[-4.62,151.72],[-4.42,151.84],[-4.24,151.96],[-4.12,152.10],[-4.14,152.18],[-4.22,152.15],[-4.21,152.26],[-4.26,152.38],[-4.42,152.40],[-4.64,152.32],[-4.86,152.16],[-5.04,152.04],[-5.18,152.06],[-5.34,152.00],[-5.56,151.86],[-5.80,151.60],[-6.04,151.24],[-6.20,150.86],[-6.28,150.44],[-6.26,149.98],[-6.18,149.52],[-6.10,149.06],[-5.98,148.66],[-5.78,148.40]],
@@ -204,7 +202,6 @@
     };
   });
 
-  // [ja, lat, lon, size, level, landmark]
   const SEA_LABELS = [
     ['鉄底海峡', -9.24, 159.94, 9, 'detail', false],
     ['ニュージョージア海峡 (THE SLOT)', -7.90, 158.05, 10, 'medium', false],
@@ -285,8 +282,7 @@
     ctx.font = font;
     const tw = ctx.measureText(text).width;
     const rect = { x: x - padX, y: y - topOff, w: tw + padX * 2, h: boxH };
-    const topSafe = w < 480 ? 64 : 36;
-    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < topSafe || rect.y + rect.h > h - 22) return null;
+    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < 36 || rect.y + rect.h > h - 22) return null;
     if (rect.x + rect.w > w - 54 && rect.y + rect.h > h - 128) return null;
     if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
     occupied.push(rect);
@@ -335,12 +331,11 @@
     ctx.lineWidth = 1;
     ctx.fillStyle = 'rgba(130, 182, 224, 0.62)';
     ctx.font = '9px monospace';
-    const topLimit = w < 480 ? 68 : 38;
     const latStep = view.scale >= 2.2 ? 1 : 2;
     for (let lat = 0; lat >= -20; lat -= latStep) {
       const pL = geoToPixel(lat, 142, w, h), pR = geoToPixel(lat, 176, w, h);
       ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
-      if (pL.y >= topLimit && pL.y <= h - 20) ctx.fillText(lat === 0 ? '0°' : `${Math.abs(lat)}°S`, 5, pL.y + 3);
+      if (pL.y >= 38 && pL.y <= h - 20) ctx.fillText(lat === 0 ? '0°' : `${Math.abs(lat)}°S`, 5, pL.y + 3);
     }
     const lonStep = view.scale >= 2.2 ? 2 : 4;
     for (let lon = 144; lon <= 174; lon += lonStep) {
@@ -379,7 +374,7 @@
     ctx.fillStyle = 'rgba(155, 214, 255, 0.85)';
     ctx.fillText('0', sx - 2, sy - 6);
     ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6);
-    ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, w < 480 ? 74 : 46);
+    ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
     ctx.strokeRect(4, 4, w - 8, h - 8);
@@ -605,7 +600,7 @@
         ctx.font = font;
         const tw = ctx.measureText(text).width;
         const bx = Math.max(8, Math.min(w - tw - 16, last.x - tw * 0.5));
-        const by = Math.max(w < 480 ? 68 : 38, Math.min(h - 24, last.y + 18));
+        const by = Math.max(38, Math.min(h - 24, last.y + 18));
         occupied.push({ x: bx - 4, y: by - 10, w: tw + 8, h: 15 });
         const alert = isBad || st.outOfFuel;
         ctx.fillStyle = alert ? 'rgba(68, 12, 16, 0.94)' : 'rgba(8, 26, 44, 0.92)';
