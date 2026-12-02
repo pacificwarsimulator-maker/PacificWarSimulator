@@ -78,7 +78,11 @@
   .owner-jp { color: #ff7b7b; }
   .owner-us { color: #6eb5ff; }
   .owner-neutral { color: #a7b8c9; }
-  .unit-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: #b7d2eb; font-size: 11px; }
+  .unit-meta { display: flex; flex-wrap: wrap; gap: 5px 10px; color: #b7d2eb; font-size: 11px; }
+  .facility-badge {
+    display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold;
+    background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff;
+  }
   .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; width: 100%; }
   .route-chip {
     background: #102a44; border: 1px solid #2b5b84; color: #cbe6ff;
@@ -233,11 +237,16 @@
 
   function selectBase(b, focus = false) {
     selectedType = 'base'; selectedId = b.id; setMode('inspect');
+    const airSpec = api.getBaseAirSpec(b);
     detailName.textContent = `${b.name} [${api.ownerLabel(b.owner)}]`;
     detailName.className = 'unit-name ' + (b.owner === 'JP' ? 'owner-jp' : b.owner === 'US' ? 'owner-us' : 'owner-neutral');
+
+    const rangeInfo = airSpec.rangeNm > 0 ? `<span>${airSpec.ringLabel}: <b>${airSpec.rangeNm}nm</b></span>` : '';
     detailMeta.innerHTML =
-      `<span>燃料: <b>${b.fuel}</b></span><span>補給: <b>${b.supply}</b></span>` +
-      `<span>飛行場Lv: <b>${b.airbaseLv}</b></span><span>泊地Lv: <b>${b.portLv}</b></span>` +
+      `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span>` +
+      ` <span style="font-size:10px;color:#8fb7d9;">(将来上限: ${airSpec.expansionLabel})</span></span>` +
+      `<span>泊地Lv: <b>${b.portLv}</b></span><span>燃料: <b>${b.fuel}</b></span><span>補給: <b>${b.supply}</b></span>${rangeInfo}` +
+      `<span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span>` +
       `<span style="width:100%;">備考: ${b.note}</span>` +
       `<span style="width:100%;">接続海路（タップで移動）:</span><div class="route-chip-list" id="chips"></div>`;
 
