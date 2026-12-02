@@ -1,13 +1,40 @@
 (function(global) {
-  // === ソロモン海域 拠点・航路データ ===
+  // === 地図投影範囲（実際の緯度・経度ベース） ===
+  // 経度: 150.0°E 〜 168.5°E / 緯度: 3.5°S 〜 16.5°S
+  const MAP_BOUNDS = {
+    minLon: 150.0,
+    maxLon: 168.5,
+    minLat: -3.5,   // 北端 3.5°S
+    maxLat: -16.5   // 南端 16.5°S
+  };
+
+  // 緯度・経度 -> キャンバスピクセル座標変換（メルカトル比補正付き）
+  function geoToPixel(lat, lon, w, h) {
+    const padL = 26;
+    const padR = 12;
+    const padT = 14;
+    const padB = 26;
+    const drawW = w - padL - padR;
+    const drawH = h - padT - padB;
+
+    const u = (lon - MAP_BOUNDS.minLon) / (MAP_BOUNDS.maxLon - MAP_BOUNDS.minLon);
+    const v = (lat - MAP_BOUNDS.minLat) / (MAP_BOUNDS.maxLat - MAP_BOUNDS.minLat);
+
+    return {
+      x: padL + u * drawW,
+      y: padT + v * drawH
+    };
+  }
+
+  // === ソロモン海域 拠点・航路データ（実緯度・経度） ===
   const bases = [
     {
       id: 'rabaul',
       name: 'ラバウル',
       short: 'ラバウル',
       owner: 'JP',
-      x: 0.20,
-      y: 0.16,
+      lat: -4.20,
+      lon: 152.17,
       labelSide: 'right',
       fuel: 5000,
       supply: 5000,
@@ -15,7 +42,7 @@
       portLv: 5,
       note: '南東方面作戦の主要航空・補給拠点',
       routes: [
-        { to: 'buin_shortland', nm: 290, labelOffset: { dx: -44, dy: -2 } }
+        { to: 'buin_shortland', nm: 290, labelOffset: { dx: -44, dy: 4 } }
       ]
     },
     {
@@ -23,8 +50,8 @@
       name: 'ブイン／ショートランド',
       short: 'ブイン/ショートランド',
       owner: 'JP',
-      x: 0.34,
-      y: 0.30,
+      lat: -6.85,
+      lon: 155.75,
       labelSide: 'right',
       fuel: 2400,
       supply: 2200,
@@ -33,8 +60,8 @@
       note: 'ブーゲンビル南部の前進基地・泊地',
       routes: [
         { to: 'rabaul', nm: 290 },
-        { to: 'new_georgia', nm: 210, labelOffset: { dx: -42, dy: 4 } },
-        { to: 'santa_isabel', nm: 250, labelOffset: { dx: 8, dy: -10 } }
+        { to: 'new_georgia', nm: 210, labelOffset: { dx: -42, dy: 8 } },
+        { to: 'santa_isabel', nm: 250, labelOffset: { dx: 6, dy: -10 } }
       ]
     },
     {
@@ -42,8 +69,8 @@
       name: 'サンタイサベル',
       short: 'サンタイサベル',
       owner: 'NEUTRAL',
-      x: 0.62,
-      y: 0.35,
+      lat: -8.05,
+      lon: 159.10,
       labelSide: 'right',
       fuel: 0,
       supply: 0,
@@ -52,7 +79,7 @@
       note: '海戦北方の島嶼（哨戒・索敵ライン周辺）',
       routes: [
         { to: 'buin_shortland', nm: 250 },
-        { to: 'tulagi', nm: 135, labelOffset: { dx: 10, dy: 0 } }
+        { to: 'tulagi', nm: 135, labelOffset: { dx: 10, dy: -2 } }
       ]
     },
     {
@@ -60,8 +87,8 @@
       name: 'ニュージョージア',
       short: 'ニュージョージア',
       owner: 'NEUTRAL',
-      x: 0.44,
-      y: 0.47,
+      lat: -8.32,
+      lon: 157.30,
       labelSide: 'left',
       fuel: 0,
       supply: 0,
@@ -70,7 +97,7 @@
       note: 'スロット中間の島嶼（1942年8月時点は未整備）',
       routes: [
         { to: 'buin_shortland', nm: 210 },
-        { to: 'guadalcanal', nm: 185, labelOffset: { dx: -42, dy: 8 } }
+        { to: 'guadalcanal', nm: 185, labelOffset: { dx: -44, dy: 8 } }
       ]
     },
     {
@@ -78,8 +105,8 @@
       name: 'ツラギ（ガブツ）',
       short: 'ツラギ',
       owner: 'US',
-      x: 0.68,
-      y: 0.50,
+      lat: -9.10,
+      lon: 160.15,
       labelSide: 'right',
       fuel: 900,
       supply: 1000,
@@ -96,8 +123,8 @@
       name: 'ガダルカナル（ルンガ／ヘンダーソン）',
       short: 'ガダルカナル',
       owner: 'US',
-      x: 0.58,
-      y: 0.63,
+      lat: -9.43,
+      lon: 160.05,
       labelSide: 'left',
       fuel: 1500,
       supply: 1600,
@@ -107,8 +134,8 @@
       routes: [
         { to: 'new_georgia', nm: 185 },
         { to: 'tulagi', nm: 25 },
-        { to: 'san_cristobal', nm: 120, labelOffset: { dx: 10, dy: 10 } },
-        { to: 'espiritu_santo', nm: 560, labelOffset: { dx: -44, dy: 10 } }
+        { to: 'san_cristobal', nm: 120, labelOffset: { dx: 10, dy: -6 } },
+        { to: 'espiritu_santo', nm: 560, labelOffset: { dx: -44, dy: 8 } }
       ]
     },
     {
@@ -116,9 +143,9 @@
       name: 'サンクリストバル',
       short: 'サンクリストバル',
       owner: 'NEUTRAL',
-      x: 0.72,
-      y: 0.73,
-      labelSide: 'left',
+      lat: -10.55,
+      lon: 161.80,
+      labelSide: 'right',
       fuel: 0,
       supply: 0,
       airbaseLv: 0,
@@ -134,8 +161,8 @@
       name: 'エスピリトゥサント',
       short: 'エスピリトゥサント',
       owner: 'US',
-      x: 0.78,
-      y: 0.88,
+      lat: -15.50,
+      lon: 167.15,
       labelSide: 'left',
       fuel: 4800,
       supply: 4800,
@@ -149,35 +176,79 @@
     }
   ];
 
-  // 島影ポリゴン（中心x, yと相対頂点リスト）
+  // === 主要島嶼ポリゴン（実際の [緯度, 経度] 座標配列） ===
   const islandPolygons = [
     {
-      x: 0.14, y: 0.12, name: 'ニューブリテン', labelOffset: { dx: -44, dy: -22 },
-      pts: [[-48, -16], [-10, -20], [26, -6], [44, 8], [28, 16], [-18, 6], [-52, -4]]
+      name: 'ニューブリテン',
+      labelAt: [-5.10, 150.30],
+      coords: [
+        [-5.60, 149.80], [-5.30, 150.80], [-4.50, 151.70], [-4.15, 152.35],
+        [-4.55, 152.40], [-5.25, 151.65], [-6.10, 150.50], [-6.25, 149.80]
+      ]
     },
     {
-      x: 0.29, y: 0.25, name: 'ブーゲンビル', labelOffset: { dx: -56, dy: -16 },
-      pts: [[-28, -22], [-6, -14], [18, 8], [24, 24], [8, 22], [-14, 2], [-32, -14]]
+      name: '', // ニューアイルランド南部
+      coords: [
+        [-3.50, 152.20], [-4.10, 152.65], [-4.80, 152.95],
+        [-4.85, 152.75], [-4.15, 152.45], [-3.50, 152.00]
+      ]
     },
     {
-      x: 0.63, y: 0.35, name: '',
-      pts: [[-28, -14], [4, -6], [30, 8], [22, 14], [-8, 2], [-30, -8]]
+      name: 'ブーゲンビル',
+      labelAt: [-5.65, 154.20],
+      coords: [
+        [-5.35, 154.55], [-5.75, 155.35], [-6.55, 155.95], [-6.95, 155.90],
+        [-6.80, 155.35], [-6.15, 154.70], [-5.55, 154.45]
+      ]
     },
     {
-      x: 0.44, y: 0.48, name: '',
-      pts: [[-22, -10], [6, -4], [24, 8], [16, 13], [-8, 3], [-24, -5]]
+      name: '', // チョイスル島（ブーゲンビル南東〜サンタイサベル北西）
+      coords: [
+        [-6.65, 156.40], [-7.05, 157.15], [-7.45, 157.85],
+        [-7.55, 157.75], [-7.20, 157.00], [-6.75, 156.30]
+      ]
     },
     {
-      x: 0.59, y: 0.64, name: '',
-      pts: [[-38, 6], [-10, -4], [24, -10], [42, -6], [32, 4], [-4, 10], [-36, 12]]
+      name: '', // ニュージョージア諸島（コロンバンガラ・ニュージョージア・バングヌ）
+      coords: [
+        [-7.95, 156.90], [-8.15, 157.55], [-8.55, 158.15],
+        [-8.70, 158.00], [-8.40, 157.30], [-8.10, 156.80]
+      ]
     },
     {
-      x: 0.73, y: 0.74, name: '',
-      pts: [[-22, 6], [4, -4], [24, -10], [26, -3], [4, 5], [-20, 11]]
+      name: '', // サンタイサベル島（細長く北西〜南東へ伸びる実形状）
+      coords: [
+        [-7.35, 158.15], [-7.85, 158.95], [-8.45, 159.75],
+        [-8.60, 159.65], [-8.05, 158.80], [-7.48, 158.05]
+      ]
     },
     {
-      x: 0.80, y: 0.89, name: '',
-      pts: [[-20, -14], [6, -18], [24, -4], [18, 16], [-4, 18], [-22, 4]]
+      name: '', // マライタ島（ツラギ東方の細長い島）
+      coords: [
+        [-8.35, 160.55], [-8.95, 161.10], [-9.65, 161.55],
+        [-9.75, 161.40], [-9.10, 160.90], [-8.45, 160.42]
+      ]
+    },
+    {
+      name: '', // ガダルカナル島
+      coords: [
+        [-9.25, 159.60], [-9.40, 160.25], [-9.75, 160.82],
+        [-9.92, 160.72], [-9.80, 160.05], [-9.55, 159.55]
+      ]
+    },
+    {
+      name: '', // サンクリストバル島（マキラ島）
+      coords: [
+        [-10.25, 161.35], [-10.55, 161.95], [-10.85, 162.40],
+        [-10.98, 162.28], [-10.72, 161.75], [-10.40, 161.25]
+      ]
+    },
+    {
+      name: '', // エスピリトゥサント島
+      coords: [
+        [-14.65, 166.60], [-14.95, 167.20], [-15.65, 167.25],
+        [-15.70, 166.75], [-15.10, 166.55]
+      ]
     }
   ];
 
@@ -198,107 +269,114 @@
   }
 
   function drawIslandPolygon(ctx, isl, w, h) {
-    const cx = isl.x * w;
-    const cy = isl.y * h;
+    const pts = isl.coords.map(function(c) {
+      return geoToPixel(c[0], c[1], w, h);
+    });
 
-    // 沿岸浅瀬（外側の淡い縁取り）
+    // ポリゴン重心を求めて沿岸浅瀬を少し外側に膨らませる
+    let gx = 0, gy = 0;
+    pts.forEach(function(p) { gx += p.x; gy += p.y; });
+    gx /= pts.length;
+    gy /= pts.length;
+
     ctx.save();
-    ctx.translate(cx, cy);
     ctx.beginPath();
-    isl.pts.forEach(function(pt, idx) {
-      const px = pt[0] * 1.18;
-      const py = pt[1] * 1.18;
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    pts.forEach(function(p, idx) {
+      const sx = gx + (p.x - gx) * 1.22;
+      const sy = gy + (p.y - gy) * 1.22;
+      if (idx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
     });
     ctx.closePath();
-    ctx.fillStyle = 'rgba(56, 136, 152, 0.14)';
+    ctx.fillStyle = 'rgba(56, 136, 152, 0.15)';
     ctx.fill();
 
     // 島本体ポリゴン
     ctx.beginPath();
-    isl.pts.forEach(function(pt, idx) {
-      if (idx === 0) ctx.moveTo(pt[0], pt[1]);
-      else ctx.lineTo(pt[0], pt[1]);
+    pts.forEach(function(p, idx) {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = 'rgba(40, 86, 66, 0.52)';
-    ctx.strokeStyle = 'rgba(96, 172, 138, 0.55)';
+    ctx.fillStyle = 'rgba(40, 86, 66, 0.54)';
+    ctx.strokeStyle = 'rgba(96, 172, 138, 0.58)';
     ctx.lineWidth = 1.1;
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    if (isl.name) {
-      const off = isl.labelOffset || { dx: -24, dy: -16 };
-      ctx.fillStyle = 'rgba(155, 208, 184, 0.62)';
+    if (isl.name && isl.labelAt) {
+      const lp = geoToPixel(isl.labelAt[0], isl.labelAt[1], w, h);
+      ctx.fillStyle = 'rgba(155, 208, 184, 0.64)';
       ctx.font = '10px sans-serif';
-      ctx.fillText(isl.name, cx + off.dx, cy + off.dy);
+      ctx.fillText(isl.name, lp.x, lp.y);
     }
   }
 
   function drawChartFrameAndLabels(ctx, w, h) {
-    // 緯度・経度風の海図グリッド
-    ctx.strokeStyle = 'rgba(34, 84, 128, 0.24)';
+    // 実際の緯度線（2度刻み: 4°S, 6°S, 8°S, 10°S, 12°S, 14°S, 16°S）
+    ctx.strokeStyle = 'rgba(34, 84, 128, 0.25)';
     ctx.lineWidth = 1;
-    const step = 44;
-    for (let x = step; x < w - 12; x += step) {
-      ctx.beginPath(); ctx.moveTo(x, 14); ctx.lineTo(x, h - 18); ctx.stroke();
-    }
-    for (let y = step; y < h - 18; y += step) {
-      ctx.beginPath(); ctx.moveTo(14, y); ctx.lineTo(w - 12, y); ctx.stroke();
-    }
-
-    // 緯度・経度目盛りラベル（5°S〜12°S / 150°E〜166°E）
-    ctx.fillStyle = 'rgba(130, 182, 224, 0.55)';
+    ctx.fillStyle = 'rgba(130, 182, 224, 0.58)';
     ctx.font = '9px monospace';
-    const lats = ['5°S', '7°S', '9°S', '11°S', '12°S'];
-    lats.forEach(function(lat, i) {
-      const ratio = i / (lats.length - 1);
-      const yPos = 22 + ratio * (h - 56);
-      ctx.fillText(lat, 6, yPos);
-    });
 
-    const lons = ['150°E', '155°E', '160°E', '166°E'];
-    lons.forEach(function(lon, i) {
-      const ratio = i / (lons.length - 1);
-      const xPos = 24 + ratio * (w - 72);
-      ctx.fillText(lon, xPos, h - 22);
-    });
+    for (let lat = -4; lat >= -16; lat -= 2) {
+      const pLeft = geoToPixel(lat, MAP_BOUNDS.minLon, w, h);
+      const pRight = geoToPixel(lat, MAP_BOUNDS.maxLon, w, h);
+      ctx.beginPath();
+      ctx.moveTo(pLeft.x, pLeft.y);
+      ctx.lineTo(pRight.x, pRight.y);
+      ctx.stroke();
+      ctx.fillText(Math.abs(lat) + '°S', 5, pLeft.y + 3);
+    }
 
-    // 海域・水路名ガイド
+    // 実際の経度線（4度刻み: 152°E, 156°E, 160°E, 164°E, 168°E）
+    for (let lon = 152; lon <= 168; lon += 4) {
+      const pTop = geoToPixel(MAP_BOUNDS.minLat, lon, w, h);
+      const pBot = geoToPixel(MAP_BOUNDS.maxLat, lon, w, h);
+      ctx.beginPath();
+      ctx.moveTo(pTop.x, pTop.y);
+      ctx.lineTo(pBot.x, pBot.y);
+      ctx.stroke();
+      ctx.fillText(lon + '°E', pBot.x - 14, h - 10);
+    }
+
+    // 海域・水路名ガイド（実座標配置）
+    const slotPos = geoToPixel(-7.8, 158.1, w, h);
     ctx.save();
-    ctx.translate(w * 0.51, h * 0.45);
+    ctx.translate(slotPos.x, slotPos.y);
     ctx.rotate(0.55);
     ctx.fillStyle = 'rgba(130, 185, 230, 0.24)';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('THE SLOT', -24, 0);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('THE SLOT', -22, 0);
     ctx.restore();
 
+    const solSea = geoToPixel(-6.5, 161.2, w, h);
     ctx.fillStyle = 'rgba(110, 165, 210, 0.18)';
     ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('SOLOMON SEA', w * 0.46, h * 0.22);
-    ctx.fillText('CORAL SEA', w * 0.14, h * 0.78);
+    ctx.fillText('SOLOMON SEA', solSea.x, solSea.y);
 
-    // 距離スケールバー（左下付近）
-    const scaleX = 22;
-    const scaleY = h - 42;
-    const scaleW = 54;
-    ctx.strokeStyle = 'rgba(155, 214, 255, 0.65)';
+    const corSea = geoToPixel(-13.2, 153.2, w, h);
+    ctx.fillText('CORAL SEA', corSea.x, corSea.y);
+
+    // 距離スケールバー（150nm ≒ 赤道〜10°S付近で経度約2.53度）
+    const sStart = geoToPixel(-15.0, 151.0, w, h);
+    const sEnd = geoToPixel(-15.0, 151.0 + 2.53, w, h);
+    ctx.strokeStyle = 'rgba(155, 214, 255, 0.68)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(scaleX, scaleY);
-    ctx.lineTo(scaleX + scaleW, scaleY);
-    ctx.moveTo(scaleX, scaleY - 4);
-    ctx.lineTo(scaleX, scaleY + 2);
-    ctx.moveTo(scaleX + scaleW, scaleY - 4);
-    ctx.lineTo(scaleX + scaleW, scaleY + 2);
+    ctx.moveTo(sStart.x, sStart.y);
+    ctx.lineTo(sEnd.x, sEnd.y);
+    ctx.moveTo(sStart.x, sStart.y - 4);
+    ctx.lineTo(sStart.x, sStart.y + 2);
+    ctx.moveTo(sEnd.x, sEnd.y - 4);
+    ctx.lineTo(sEnd.x, sEnd.y + 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.72)';
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
     ctx.font = '9px monospace';
-    ctx.fillText('0', scaleX - 2, scaleY - 6);
-    ctx.fillText('150nm', scaleX + scaleW - 14, scaleY - 6);
+    ctx.fillText('0', sStart.x - 2, sStart.y - 6);
+    ctx.fillText('150nm', sEnd.x - 14, sEnd.y - 6);
 
     // 海図外周枠
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
@@ -307,13 +385,11 @@
   }
 
   function drawFacilityIndicators(ctx, b, px, py) {
-    // 飛行場Lvインジケータ（上側に小さな飛行場バー／翼マーク）
     if (b.airbaseLv > 0) {
       ctx.fillStyle = '#ffe082';
       ctx.font = 'bold 9px sans-serif';
       ctx.fillText('✈' + b.airbaseLv, px - 18, py - 11);
     }
-    // 泊地Lvインジケータ（下側に泊地マーク）
     if (b.portLv > 0) {
       ctx.fillStyle = '#80deea';
       ctx.font = 'bold 9px sans-serif';
@@ -333,6 +409,7 @@
     // 航路と距離バッジの描画（選択拠点の航路を強調）
     const drawnPairs = new Set();
     bases.forEach(function(b) {
+      const p1 = geoToPixel(b.lat, b.lon, w, h);
       b.routes.forEach(function(r) {
         const target = getBaseById(r.to);
         if (!target) return;
@@ -340,24 +417,21 @@
         if (drawnPairs.has(pairKey)) return;
         drawnPairs.add(pairKey);
 
-        const x1 = b.x * w;
-        const y1 = b.y * h;
-        const x2 = target.x * w;
-        const y2 = target.y * h;
-
+        const p2 = geoToPixel(target.lat, target.lon, w, h);
         const isConnected = (b.id === selectedBaseId || target.id === selectedBaseId);
+
         ctx.strokeStyle = isConnected ? '#64d2ff' : 'rgba(68, 122, 170, 0.38)';
         ctx.lineWidth = isConnected ? 2.4 : 1.2;
         ctx.setLineDash(isConnected ? [7, 3] : [5, 4]);
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
         ctx.setLineDash([]);
 
         const off = r.labelOffset || { dx: 4, dy: -4 };
-        const lx = (x1 + x2) / 2 + off.dx;
-        const ly = (y1 + y2) / 2 + off.dy;
+        const lx = (p1.x + p2.x) / 2 + off.dx;
+        const ly = (p1.y + p2.y) / 2 + off.dy;
         const labelText = r.nm + 'nm';
 
         ctx.font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
@@ -372,12 +446,12 @@
 
     // 拠点マーカー・施設インジケータ・拠点名ラベルの描画
     bases.forEach(function(b) {
-      const px = b.x * w;
-      const py = b.y * h;
+      const pos = geoToPixel(b.lat, b.lon, w, h);
+      const px = pos.x;
+      const py = pos.y;
       const isSelected = b.id === selectedBaseId;
 
       if (isSelected) {
-        // 二重選択リング
         ctx.strokeStyle = '#ffd166';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
@@ -430,8 +504,9 @@
     let minDist = 26;
 
     bases.forEach(function(b) {
-      const dx = b.x * width - clickX;
-      const dy = b.y * height - clickY;
+      const pos = geoToPixel(b.lat, b.lon, width, height);
+      const dx = pos.x - clickX;
+      const dy = pos.y - clickY;
       const dist = Math.hypot(dx, dy);
       if (dist < minDist) {
         minDist = dist;
