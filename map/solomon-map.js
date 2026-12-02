@@ -412,7 +412,8 @@
   }
 
   function drawMap(ctx, w, h, state) {
-    const baseList = state?.bases || global.SolomonLogistics?.bases || [];
+    const logistics = global.SolomonLogistics;
+    const baseList = state?.bases || logistics?.bases || [];
     const fleets = state?.fleets || [];
     const selType = state?.selectedType || 'base';
     const selId = state?.selectedId || null;
@@ -435,16 +436,18 @@
       const c = geoToPixel(selUnit.lat, selUnit.lon, w, h);
       ctx.save();
       if (selType === 'fleet') {
-        const kt = global.SolomonLogistics?.getFleetMovementSpec(selUnit).speedKt || selUnit.cruiseKt || 20;
+        const kt = logistics?.getFleetMovementSpec(selUnit).speedKt || selUnit.cruiseKt || 20;
         const nm12 = kt * 12, nm24 = kt * 24;
         drawRangeRing(ctx, c, nm12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, nm24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${nm12}nm)`, c, nm12 * pxPerNm, 'rgba(140, 224, 255, 0.78)']);
         ringLabels.push([`24h(${nm24}nm)`, c, nm24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
-      } else if (selUnit.airbaseLv > 0) {
-        const airNm = selUnit.airbaseLv * 85;
-        drawRangeRing(ctx, c, airNm * pxPerNm, 'rgba(255, 224, 130, 0.28)', 'rgba(255, 224, 130, 0.04)', [6, 4]);
-        ringLabels.push([`航空行動圏(${airNm}nm)`, c, airNm * pxPerNm, 'rgba(255, 224, 130, 0.82)']);
+      } else {
+        const airSpec = logistics?.getBaseAirSpec(selUnit);
+        if (airSpec && airSpec.rangeNm > 0) {
+          drawRangeRing(ctx, c, airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash);
+          ringLabels.push([`${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, c, airSpec.rangeNm * pxPerNm, airSpec.ringText]);
+        }
       }
       ctx.restore();
     }
@@ -486,6 +489,7 @@
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const isSel = selType === 'base' && b.id === selId;
+      const airSpec = logistics?.getBaseAirSpec(b);
 
       ctx.save();
       if (isSel) {
@@ -498,7 +502,10 @@
 
       if (view.scale >= 1.6) {
         ctx.font = 'bold 8.5px sans-serif';
-        if (b.airbaseLv > 0) { ctx.fillStyle = '#ffe082'; ctx.fillText(`✈${b.airbaseLv}`, pos.x - 16, pos.y - 10); }
+        if (airSpec && airSpec.lv > 0) {
+          ctx.fillStyle = airSpec.ringText;
+          ctx.fillText(`${airSpec.shortIcon}${airSpec.lv}`, pos.x - 18, pos.y - 10);
+        }
         if (b.portLv > 0) { ctx.fillStyle = '#80deea'; ctx.fillText(`⚓${b.portLv}`, pos.x + 6, pos.y + 15); }
       }
 
@@ -538,8 +545,8 @@
         if (isSel) { ctx.fillStyle = '#fff'; ctx.font = 'bold 8.5px sans-serif'; ctx.fillText(String(i), sPts[i].x + 6, sPts[i].y - 4); }
       }
 
-      if (isSel && global.SolomonLogistics) {
-        const st = global.SolomonLogistics.calcFleetRouteStats(f);
+      if (isSel && logistics) {
+        const st = logistics.calcFleetRouteStats(f);
         const last = sPts[sPts.length - 1];
         const text = isBad ? `⚠ 陸地接触(${f.collisionIsland})` : `${st.nm}nm / ${st.hours}h / 燃料-${st.fuelCost}${st.outOfFuel ? '(不足!)' : ''}`;
         const font = 'bold 10px sans-serif';
