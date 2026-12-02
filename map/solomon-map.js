@@ -1,5 +1,4 @@
 (function(global) {
-  // 初期表示（1.0x）をガダルカナル〜中部ソロモン主戦場に寄せる
   const CENTER_LAT = -8.55;
   const CENTER_LON = 158.45;
   const COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
@@ -10,8 +9,8 @@
   const viewState = { scale: 1.0, offsetX: 0, offsetY: 0 };
 
   function clampView(baseW, baseH) {
-    const maxPanX = baseW * 0.5 * Math.max(0.65, viewState.scale * 1.15);
-    const maxPanY = baseH * 0.5 * Math.max(0.65, viewState.scale * 1.15);
+    const maxPanX = baseW * 0.5 * Math.max(0.25, viewState.scale - 0.25);
+    const maxPanY = baseH * 0.5 * Math.max(0.25, viewState.scale - 0.25);
     viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
     viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
@@ -108,7 +107,7 @@
     return (x - Math.floor(x)) * 2 - 1;
   }
 
-  function expandCoastPolygon(baseCoords, seed, subdivisions = 16, tension = 0.45) {
+  function expandCoastPolygon(baseCoords, seed, subdivisions = 12, tension = 0.45) {
     const n = baseCoords.length;
     if (n < 3) return { coords: baseCoords, bbox: null };
 
@@ -390,7 +389,6 @@
     };
   });
 
-  // 陸地接触判定（Ray-Casting法による点内包 + 線分交差判定）
   function isPointInPolygon(lat, lon, polyCoords) {
     let inside = false;
     for (let i = 0, j = polyCoords.length - 1; i < polyCoords.length; j = i++) {
@@ -431,11 +429,9 @@
       const segMinLon = Math.min(p1[1], p2[1]);
       const segMaxLon = Math.max(p1[1], p2[1]);
 
-      // 終点の陸地判定
       const endIsland = isPointOnLand(p2[0], p2[1]);
       if (endIsland) return { hasCollision: true, islandName: endIsland, segmentIndex: s };
 
-      // ポリゴン辺との交差判定
       for (const isl of ISLAND_FEATURES) {
         const b = isl.bbox;
         if (b && (segMaxLat < b.minLat || segMinLat > b.maxLat || segMaxLon < b.minLon || segMinLon > b.maxLon)) continue;
@@ -487,7 +483,8 @@
   }
 
   function canPlaceRect(rect, w, h, occupiedRects) {
-    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < 32 || rect.y + rect.h > h - 22) return false;
+    const topSafeMargin = w < 480 ? 64 : 36;
+    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < topSafeMargin || rect.y + rect.h > h - 22) return false;
     if (rect.x + rect.w > w - 54 && rect.y + rect.h > h - 128) return false;
     return !occupiedRects.some((ex) => !(
       rect.x + rect.w + 3 < ex.x || ex.x + ex.w + 3 < rect.x ||
@@ -625,6 +622,7 @@
     ctx.fillStyle = 'rgba(130, 182, 224, 0.62)';
     ctx.font = '9px monospace';
 
+    const topLabelLimit = w < 480 ? 68 : 38;
     const latStep = viewState.scale >= 2.2 ? 1 : 2;
     for (let lat = 0; lat >= -20; lat -= latStep) {
       const pLeft = geoToPixel(lat, 142.0, w, h);
@@ -633,7 +631,7 @@
       ctx.moveTo(pLeft.x, pLeft.y);
       ctx.lineTo(pRight.x, pRight.y);
       ctx.stroke();
-      if (pLeft.y >= 34 && pLeft.y <= h - 20) {
+      if (pLeft.y >= topLabelLimit && pLeft.y <= h - 20) {
         const label = lat === 0 ? '0°' : `${Math.abs(lat)}°S`;
         ctx.fillText(label, 5, pLeft.y + 3);
       }
@@ -692,7 +690,7 @@
     ctx.fillText(`${chosenNm}nm`, sStartX + scaleW - 14, sStartY - 6);
 
     ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
-    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, 46);
+    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, w < 480 ? 74 : 46);
 
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
@@ -728,11 +726,27 @@
     }
   }
 
-  // 行動半径・到達圏サークル描画
-  function drawRangeCircles(ctx, w, h, selectedUnit, unitType) {
+  function placeRingLabel(ctx, text, center, radius, font, color, w, h, occupiedRects) {
+    ctx.font = font;
+    const candidates = [
+      { x: center.x + 6, y: center.y - radius - 3 },
+      { x: center.x + 6, y: center.y + radius + 11 },
+      { x: center.x + radius * 0.72, y: center.y + radius * 0.72 }
+    ];
+    for (const pt of candidates) {
+      if (tryPlaceLabel(ctx, text, pt.x, pt.y, font, w, h, occupiedRects, 11, 2, 8)) {
+        ctx.fillStyle = color;
+        ctx.fillText(text, pt.x, pt.y);
+        return;
+      }
+    }
+  }
+
+  function drawRangeCircles(ctx, w, h, selectedUnit, unitType, occupiedRects) {
     if (!selectedUnit) return;
     const center = geoToPixel(selectedUnit.lat, selectedUnit.lon, w, h);
     const pxPerNm = (getBasePixelsPerDeg(w, h) / 60) * viewState.scale;
+    const font = '9px monospace';
 
     ctx.save();
     if (unitType === 'fleet') {
@@ -755,10 +769,8 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(140, 224, 255, 0.72)';
-      ctx.font = '9px monospace';
-      ctx.fillText(`12h(${nm12h}nm)`, center.x + 4, center.y - r12 - 3);
-      ctx.fillText(`24h(${nm24h}nm)`, center.x + 4, center.y - r24 - 3);
+      placeRingLabel(ctx, `12h(${nm12h}nm)`, center, r12, font, 'rgba(140, 224, 255, 0.78)', w, h, occupiedRects);
+      placeRingLabel(ctx, `24h(${nm24h}nm)`, center, r24, font, 'rgba(140, 224, 255, 0.65)', w, h, occupiedRects);
     } else if (unitType === 'base' && selectedUnit.airbaseLv > 0) {
       const airRangeNm = selectedUnit.airbaseLv * 85;
       const rAir = airRangeNm * pxPerNm;
@@ -772,22 +784,19 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(255, 224, 130, 0.78)';
-      ctx.font = '9px monospace';
-      ctx.fillText(`航空行動圏(${airRangeNm}nm)`, center.x + 4, center.y - rAir - 3);
+      placeRingLabel(ctx, `航空行動圏(${airRangeNm}nm)`, center, rAir, font, 'rgba(255, 224, 130, 0.82)', w, h, occupiedRects);
     }
     ctx.restore();
   }
 
-  // 艦隊の予定進路とリアルタイム事前プレビュー描画
-  function drawFleetRoutes(ctx, w, h, fleets, selectedFleetId, occupiedRects) {
+  // キャッシュ済みの fleet.collisionIsland を参照し、毎フレームのポリゴン交差計算を回避
+  function drawFleetRoutes(ctx, w, h, fleets, selectedFleetId) {
     (fleets || []).forEach((fleet) => {
       if (!fleet.waypoints || fleet.waypoints.length === 0) return;
       const isSelected = fleet.id === selectedFleetId;
       const geoPts = [[fleet.lat, fleet.lon], ...fleet.waypoints];
       const screenPts = geoPts.map((gp) => geoToPixel(gp[0], gp[1], w, h));
-      const collision = checkRouteLandCollision(geoPts);
-      const isInvalid = collision.hasCollision;
+      const isInvalid = Boolean(fleet.collisionIsland);
 
       const baseColor = isInvalid
         ? '#ff4d4f'
@@ -807,7 +816,6 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 中継点マーカー
       for (let i = 1; i < screenPts.length; i++) {
         const wp = screenPts[i];
         ctx.fillStyle = isInvalid ? '#ff4d4f' : '#ffd166';
@@ -825,19 +833,19 @@
         }
       }
 
-      // 選択中の艦隊なら終点に事前プレビュー吹き出しを表示
       if (isSelected && global.SolomonLogistics) {
         const stats = global.SolomonLogistics.calcFleetRouteStats(fleet);
         const lastPt = screenPts[screenPts.length - 1];
         const previewText = isInvalid
-          ? `⚠ 陸地接触(${collision.islandName})`
+          ? `⚠ 陸地接触(${fleet.collisionIsland})`
           : `${stats.nm}nm / ${stats.hours}h / 燃料-${stats.fuelCost}${stats.outOfFuel ? '(不足!)' : ''}`;
 
         const font = 'bold 10px sans-serif';
         ctx.font = font;
         const tw = ctx.measureText(previewText).width;
+        const topSafe = w < 480 ? 68 : 38;
         const boxX = Math.max(8, Math.min(w - tw - 16, lastPt.x - tw * 0.5));
-        const boxY = Math.max(38, Math.min(h - 24, lastPt.y + 18));
+        const boxY = Math.max(topSafe, Math.min(h - 24, lastPt.y + 18));
 
         ctx.fillStyle = isInvalid || stats.outOfFuel ? 'rgba(68, 12, 16, 0.94)' : 'rgba(8, 26, 44, 0.92)';
         ctx.fillRect(boxX - 4, boxY - 10, tw + 8, 15);
@@ -869,7 +877,6 @@
         ctx.stroke();
       }
 
-      // 艦隊ダイヤモンド（菱形）タクティカルマーカー
       const r = 8.5;
       ctx.beginPath();
       ctx.moveTo(px, py - r);
@@ -883,14 +890,12 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // 艦種アイコン文字
       ctx.fillStyle = '#05101a';
       ctx.font = 'bold 7.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(fleet.type, px, py + 2.5);
       ctx.textAlign = 'left';
 
-      // 艦隊ラベル
       const font = isSelected ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       const tw = ctx.measureText(fleet.short).width;
@@ -919,7 +924,6 @@
 
     ctx.clearRect(0, 0, w, h);
 
-    // 昼夜（時間帯）に応じた海面トーンオーバーレイ
     if (phase === 'night') {
       ctx.fillStyle = 'rgba(1, 4, 11, 0.52)';
       ctx.fillRect(0, 0, w, h);
@@ -935,13 +939,11 @@
     ISLAND_FEATURES.forEach((isl) => drawIslandFeature(ctx, isl, w, h, occupiedRects));
     drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
 
-    // 選択中ユニットの行動半径・到達圏サークル
     const selectedUnit = selectedType === 'fleet'
       ? fleets.find((f) => f.id === selectedId)
       : baseList.find((b) => b.id === selectedId);
-    drawRangeCircles(ctx, w, h, selectedUnit, selectedType);
+    drawRangeCircles(ctx, w, h, selectedUnit, selectedType, occupiedRects);
 
-    // 拠点マーカー描画（固定補給線は非表示）
     baseList.forEach((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
@@ -965,7 +967,6 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // 施設Lvバッジは拡大時のみ表示して海図をすっきり保つ
       if (viewState.scale >= 1.6) {
         ctx.font = 'bold 8.5px sans-serif';
         if (b.airbaseLv > 0) {
@@ -1013,9 +1014,8 @@
       ctx.fillText(b.short, tx, ty);
     });
 
-    // 艦隊進路と艦隊ユニットの描画
     const selectedFleetId = selectedType === 'fleet' ? selectedId : null;
-    drawFleetRoutes(ctx, w, h, fleets, selectedFleetId, occupiedRects);
+    drawFleetRoutes(ctx, w, h, fleets, selectedFleetId);
     drawFleetUnits(ctx, w, h, fleets, selectedFleetId, occupiedRects);
   }
 
@@ -1027,7 +1027,6 @@
     let bestHit = null;
     let minDist = hitRadius;
 
-    // 艦隊を優先的に判定
     fleetList.forEach((f) => {
       const pos = geoToPixel(f.lat, f.lon, width, height);
       if (!isInsideView(pos.x, pos.y, width, height, 32)) return;
@@ -1038,7 +1037,6 @@
       }
     });
 
-    // 艦隊にヒットしなければ拠点を判定
     if (!bestHit) {
       minDist = hitRadius;
       baseList.forEach((b) => {
