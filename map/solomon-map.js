@@ -32,8 +32,8 @@
   }
 
   function clampView(baseW, baseH) {
-    const maxPanX = baseW * Math.max(0.5, viewState.scale * 0.8);
-    const maxPanY = baseH * Math.max(0.5, viewState.scale * 0.8);
+    const maxPanX = baseW * Math.max(0.5, viewState.scale * 0.85);
+    const maxPanY = baseH * Math.max(0.5, viewState.scale * 0.85);
     viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
     viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
@@ -116,6 +116,12 @@
   function geoToPixel(lat, lon, w, h) {
     const wp = geoToWorld(lat, lon, w, h);
     return worldToScreen(wp.x, wp.y, w, h);
+  }
+
+  // 画面表示範囲内かどうかの判定（マージン付き）
+  function isInsideView(x, y, w, h, margin) {
+    const m = (typeof margin === 'number') ? margin : 24;
+    return x >= -m && x <= w + m && y >= -m && y <= h + m;
   }
 
   // === ソロモン海域 拠点・航路データ（実緯度・経度） ===
@@ -275,18 +281,18 @@
       labelAt: [-5.15, 150.05],
       coords: [
         [-5.78, 149.55], [-5.52, 149.92], [-5.30, 150.32], [-5.08, 150.72],
-        [-4.85, 151.08], [-4.60, 151.45], [-4.32, 151.82], [-4.14, 152.15],
-        [-4.12, 152.36], [-4.28, 152.42], [-4.52, 152.32], [-4.76, 152.12],
-        [-4.98, 151.90], [-5.22, 151.68], [-5.48, 151.45], [-5.75, 151.18],
-        [-6.02, 150.88], [-6.22, 150.52], [-6.28, 150.10], [-6.12, 149.72]
+        [-4.85, 151.08], [-4.60, 151.45], [-4.32, 151.82], [-4.15, 152.08],
+        [-4.24, 152.26], [-4.45, 152.28], [-4.72, 152.08], [-4.96, 151.86],
+        [-5.20, 151.64], [-5.46, 151.42], [-5.74, 151.16], [-6.02, 150.86],
+        [-6.22, 150.52], [-6.28, 150.10], [-6.12, 149.72]
       ]
     },
     {
-      name: '', // ニューアイルランド南部
+      name: '', // ニューアイルランド南部（セント・ジョージ海峡を挟んで配置）
       coords: [
-        [-3.40, 152.02], [-3.68, 152.25], [-3.98, 152.48], [-4.28, 152.68],
-        [-4.58, 152.86], [-4.84, 152.98], [-4.89, 152.82], [-4.65, 152.65],
-        [-4.36, 152.45], [-4.05, 152.22], [-3.75, 152.00], [-3.48, 151.85]
+        [-3.40, 152.10], [-3.68, 152.35], [-3.98, 152.58], [-4.28, 152.78],
+        [-4.58, 152.95], [-4.84, 153.06], [-4.89, 152.90], [-4.65, 152.74],
+        [-4.36, 152.54], [-4.05, 152.32], [-3.75, 152.10], [-3.48, 151.94]
       ]
     },
     {
@@ -380,7 +386,6 @@
     return '#93a8bd';
   }
 
-  // 多頂点ポリゴンをそのまま lineTo で描画するヘルパー
   function tracePolygonPath(ctx, pts, scaleAroundCenter) {
     if (!pts || pts.length < 3) return;
     let cx = 0, cy = 0;
@@ -398,32 +403,63 @@
     ctx.closePath();
   }
 
+  // 等深線（外周の深浅瀬・内側の浅瀬・海岸線・島本体）を描画
   function drawIslandPolygon(ctx, isl, w, h) {
     const pts = isl.coords.map(function(c) {
       return geoToPixel(c[0], c[1], w, h);
     });
 
     ctx.save();
-    // 沿岸浅瀬（外側の淡い縁取り）
-    tracePolygonPath(ctx, pts, 1.15);
-    ctx.fillStyle = 'rgba(56, 136, 152, 0.15)';
+    // 1. 外側等深線（大陸棚・深浅瀬帯）
+    tracePolygonPath(ctx, pts, 1.34);
+    ctx.fillStyle = 'rgba(28, 86, 118, 0.14)';
+    ctx.strokeStyle = 'rgba(72, 148, 186, 0.22)';
+    ctx.lineWidth = 0.9;
     ctx.fill();
+    ctx.stroke();
 
-    // 島本体ポリゴン（多頂点・直線輪郭）
+    // 2. 内側等深線（沿岸浅瀬帯）
+    tracePolygonPath(ctx, pts, 1.16);
+    ctx.fillStyle = 'rgba(46, 124, 138, 0.20)';
+    ctx.strokeStyle = 'rgba(98, 178, 186, 0.34)';
+    ctx.lineWidth = 1.0;
+    ctx.fill();
+    ctx.stroke();
+
+    // 3. 島本体ポリゴン（海岸線）
     tracePolygonPath(ctx, pts, 1.0);
-    ctx.fillStyle = 'rgba(40, 86, 66, 0.58)';
-    ctx.strokeStyle = 'rgba(96, 172, 138, 0.65)';
-    ctx.lineWidth = 1.15;
+    ctx.fillStyle = 'rgba(42, 92, 70, 0.64)';
+    ctx.strokeStyle = 'rgba(116, 192, 154, 0.72)';
+    ctx.lineWidth = 1.2;
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
     if (isl.name && isl.labelAt) {
       const lp = geoToPixel(isl.labelAt[0], isl.labelAt[1], w, h);
-      ctx.fillStyle = 'rgba(155, 208, 184, 0.68)';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(isl.name, lp.x, lp.y);
+      if (isInsideView(lp.x, lp.y, w, h, 40)) {
+        ctx.fillStyle = 'rgba(165, 216, 192, 0.72)';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(isl.name, lp.x, lp.y);
+      }
     }
+  }
+
+  // ズーム倍率に応じてスケールバーの海里表記（150nm / 50nm / 25nm）を自動切替
+  function getDynamicScaleSpec(w, h) {
+    const degPer150nm = 2.53;
+    const world150 = Math.abs(
+      geoToWorld(-15.0, 151.0 + degPer150nm, w, h).x - geoToWorld(-15.0, 151.0, w, h).x
+    );
+    const px150 = world150 * viewState.scale;
+
+    if (px150 > 130) {
+      return { nm: 50, px: px150 * (50 / 150) };
+    }
+    if (px150 < 48) {
+      return { nm: 150, px: px150 };
+    }
+    return { nm: 150, px: px150 };
   }
 
   function drawChartFrameAndLabels(ctx, w, h) {
@@ -439,7 +475,9 @@
       ctx.moveTo(pLeft.x, pLeft.y);
       ctx.lineTo(pRight.x, pRight.y);
       ctx.stroke();
-      ctx.fillText(Math.abs(lat) + '°S', 5, pLeft.y + 3);
+      if (pLeft.y >= 12 && pLeft.y <= h - 18) {
+        ctx.fillText(Math.abs(lat) + '°S', 5, pLeft.y + 3);
+      }
     }
 
     for (let lon = 152; lon <= 168; lon += 4) {
@@ -449,33 +487,43 @@
       ctx.moveTo(pTop.x, pTop.y);
       ctx.lineTo(pBot.x, pBot.y);
       ctx.stroke();
-      ctx.fillText(lon + '°E', pBot.x - 14, h - 10);
+      if (pBot.x >= 20 && pBot.x <= w - 20) {
+        ctx.fillText(lon + '°E', pBot.x - 14, h - 10);
+      }
     }
 
     const slotPos = geoToPixel(-7.8, 158.1, w, h);
-    ctx.save();
-    ctx.translate(slotPos.x, slotPos.y);
-    ctx.rotate(0.55);
-    ctx.fillStyle = 'rgba(130, 185, 230, 0.24)';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillText('THE SLOT', -22, 0);
-    ctx.restore();
+    if (isInsideView(slotPos.x, slotPos.y, w, h, 40)) {
+      ctx.save();
+      ctx.translate(slotPos.x, slotPos.y);
+      ctx.rotate(0.55);
+      ctx.fillStyle = 'rgba(130, 185, 230, 0.25)';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('THE SLOT', -22, 0);
+      ctx.restore();
+    }
 
     const solSea = geoToPixel(-6.2, 161.2, w, h);
-    ctx.fillStyle = 'rgba(110, 165, 210, 0.18)';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('SOLOMON SEA', solSea.x, solSea.y);
+    if (isInsideView(solSea.x, solSea.y, w, h, 50)) {
+      ctx.fillStyle = 'rgba(110, 165, 210, 0.20)';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('SOLOMON SEA', solSea.x, solSea.y);
+    }
 
     const corSea = geoToPixel(-13.2, 153.2, w, h);
-    ctx.fillText('CORAL SEA', corSea.x, corSea.y);
+    if (isInsideView(corSea.x, corSea.y, w, h, 50)) {
+      ctx.fillStyle = 'rgba(110, 165, 210, 0.20)';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('CORAL SEA', corSea.x, corSea.y);
+    }
 
-    // 距離スケールバー（画面左下に固定表示・現在の倍率を反映）
+    // 距離スケールバー（画面左下に固定表示・ズーム倍率に応じて単位自動調整）
+    const scaleSpec = getDynamicScaleSpec(w, h);
     const sStartX = 22;
     const sStartY = h - 34;
-    const base150nmWorld = geoToWorld(-15.0, 151.0 + 2.53, w, h).x - geoToWorld(-15.0, 151.0, w, h).x;
-    const scaleW = Math.max(24, base150nmWorld * viewState.scale);
+    const scaleW = Math.max(24, Math.min(w * 0.35, scaleSpec.px));
 
-    ctx.strokeStyle = 'rgba(155, 214, 255, 0.72)';
+    ctx.strokeStyle = 'rgba(155, 214, 255, 0.75)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(sStartX, sStartY);
@@ -486,14 +534,14 @@
     ctx.lineTo(sStartX + scaleW, sStartY + 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.78)';
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.80)';
     ctx.font = '9px monospace';
     ctx.fillText('0', sStartX - 2, sStartY - 6);
-    ctx.fillText('150nm', sStartX + scaleW - 14, sStartY - 6);
+    ctx.fillText(scaleSpec.nm + 'nm', sStartX + scaleW - 14, sStartY - 6);
 
     // 現在ズーム率表示（右上）
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.65)';
-    ctx.fillText('x' + viewState.scale.toFixed(1), w - 36, 18);
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.72)';
+    ctx.fillText('x' + viewState.scale.toFixed(1), w - 38, 18);
 
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
@@ -522,6 +570,7 @@
       drawIslandPolygon(ctx, isl, w, h);
     });
 
+    // 航路と距離バッジ（画面外に大きく外れたラベルは描画せず重なりを防止）
     const drawnPairs = new Set();
     bases.forEach(function(b) {
       const p1 = geoToPixel(b.lat, b.lon, w, h);
@@ -547,8 +596,9 @@
         const off = r.labelOffset || { dx: 4, dy: -4 };
         const lx = (p1.x + p2.x) / 2 + off.dx;
         const ly = (p1.y + p2.y) / 2 + off.dy;
-        const labelText = r.nm + 'nm';
+        if (!isInsideView(lx, ly, w, h, 8)) return;
 
+        const labelText = r.nm + 'nm';
         ctx.font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
         const tw = ctx.measureText(labelText).width;
         ctx.fillStyle = isConnected ? 'rgba(10, 32, 52, 0.92)' : 'rgba(5, 15, 25, 0.78)';
@@ -559,10 +609,13 @@
       });
     });
 
+    // 拠点マーカー・施設インジケータ・拠点名ラベル（画面外のものは描画スキップ）
     bases.forEach(function(b) {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       const px = pos.x;
       const py = pos.y;
+      if (!isInsideView(px, py, w, h, 24)) return;
+
       const isSelected = b.id === selectedBaseId;
 
       if (isSelected) {
@@ -602,8 +655,7 @@
         ty = py - 15;
       }
 
-      tx = Math.max(6, Math.min(w - textWidth - 6, tx));
-      ty = Math.max(14, Math.min(h - 8, ty));
+      if (tx < 4 || tx + textWidth > w - 4 || ty < 12 || ty > h - 6) return;
 
       ctx.fillStyle = 'rgba(4, 12, 20, 0.80)';
       ctx.fillRect(tx - 2, ty - 10, textWidth + 4, 14);
@@ -619,6 +671,7 @@
 
     bases.forEach(function(b) {
       const pos = geoToPixel(b.lat, b.lon, width, height);
+      if (!isInsideView(pos.x, pos.y, width, height, 24)) return;
       const dx = pos.x - clickX;
       const dy = pos.y - clickY;
       const dist = Math.hypot(dx, dy);
