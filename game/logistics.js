@@ -18,55 +18,159 @@
     return Math.round(total);
   }
 
-  // [id, name, short, owner, lat, lon, labelSide, fuel, supply, airbaseLv, portLv, note, routeTargets]
+  // 航空・監視施設種別マスター
+  const AIRBASE_TYPES = {
+    airfield: {
+      key: 'airfield',
+      label: '飛行場',
+      shortIcon: '✈',
+      rangePerLv: 85,
+      ringLabel: '航空行動圏',
+      ringStroke: 'rgba(255, 224, 130, 0.30)',
+      ringFill: 'rgba(255, 224, 130, 0.04)',
+      ringText: 'rgba(255, 224, 130, 0.85)',
+      ringDash: [6, 4],
+      canLaunch: true,
+      summary: '全機種運用可（Lv3以上で大型機解禁）・攻撃隊発進/補給/退避受入'
+    },
+    seaplane: {
+      key: 'seaplane',
+      label: '水上機基地',
+      shortIcon: '🌊',
+      rangePerLv: 110,
+      ringLabel: '水上機哨戒圏',
+      ringStroke: 'rgba(77, 208, 225, 0.34)',
+      ringFill: 'rgba(77, 208, 225, 0.04)',
+      ringText: 'rgba(128, 222, 234, 0.88)',
+      ringDash: [6, 4],
+      canLaunch: true,
+      summary: '水上機・飛行艇専用・広域/夜間索敵ボーナス・滑走路破壊無効'
+    },
+    emergency: {
+      key: 'emergency',
+      label: '不時着場',
+      shortIcon: '✚',
+      rangePerLv: 60,
+      ringLabel: '不時着回収圏',
+      ringStroke: 'rgba(129, 199, 132, 0.34)',
+      ringFill: 'rgba(129, 199, 132, 0.04)',
+      ringText: 'rgba(165, 214, 167, 0.88)',
+      ringDash: [3, 4],
+      canLaunch: false,
+      summary: '攻撃発進不可・圏内で燃料切れ/被弾帰還中の味方機を回収し全損防止'
+    },
+    watchtower: {
+      key: 'watchtower',
+      label: '監視哨',
+      shortIcon: '👁',
+      rangePerLv: 45,
+      ringLabel: '早期警戒監視圏',
+      ringStroke: 'rgba(186, 104, 200, 0.36)',
+      ringFill: 'rgba(186, 104, 200, 0.04)',
+      ringText: 'rgba(206, 147, 216, 0.88)',
+      ringDash: [2, 4],
+      canLaunch: false,
+      summary: '航空機発着不可・付近を通過する敵機を探知し司令部へ即時通報'
+    }
+  };
+
+  // [id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note, routeTargets]
   const BASE_ROWS = [
-    ['rabaul', 'ラバウル', 'ラバウル', 'JP', -4.20, 152.17, 'right', 5000, 5000, 5, 5,
-      'ニューブリテン島北東端・シンプソン湾の主要航空・補給拠点',
+    ['rabaul', 'ラバウル航空基地', 'ラバウル', 'JP', -4.20, 152.17, 'right', 5000, 5000, 'airfield', 5, 'airfield', 5, 5,
+      'ニューブリテン島北東端シンプソン湾の南東方面最大航空・補給要塞（一式陸攻運用可）',
       [['buin_shortland', [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]]]]],
-    ['buin_shortland', 'ブイン／ショートランド', 'ブイン/ショートランド', 'JP', -6.85, 155.78, 'right', 2400, 2200, 0, 4,
-      'ブーゲンビル南端〜ショートランド諸島の前進泊地（飛行場は未完成）',
+    ['buin_shortland', 'ショートランド泊地', 'ショートランド', 'JP', -6.85, 155.78, 'right', 2400, 2200, 'seaplane', 2, 'airfield', 4, 4,
+      'ブーゲンビル南端〜ショートランド諸島の前進泊地・水上機基地（戦略マップで飛行場拡張可）',
       [['rabaul', [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]]],
        ['new_georgia', [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]]],
        ['santa_isabel', [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]]]]],
-    ['santa_isabel', 'サンタイサベル（レカタ湾）', 'サンタイサベル', 'JP', -7.95, 158.92, 'right', 400, 400, 1, 1,
-      'サンタイサベル島北東岸レカタ湾・水上機前進基地',
+    ['santa_isabel', 'レカタ水上機基地', 'レカタ', 'JP', -7.95, 158.92, 'right', 450, 450, 'seaplane', 1, 'seaplane', 2, 1,
+      'サンタイサベル島北東岸レカタ湾の水上機前線基地（山岳地形のため飛行場化は不可）',
       [['buin_shortland', [[-7.75, 158.65], [-7.35, 157.88], [-7.12, 156.78]]],
        ['new_georgia', [[-7.42, 158.35], [-7.28, 157.92], [-7.82, 157.48], [-8.36, 157.08]]],
        ['tulagi', [[-8.38, 159.52], [-8.86, 159.88], [-9.08, 159.92]]]]],
-    ['new_georgia', 'ニュージョージア（ムンダ）', 'ニュージョージア', 'NEUTRAL', -8.33, 157.26, 'left', 0, 0, 0, 1,
-      'ニュージョージア島南西端ムンダ（1942年8月時点は飛行場未建設）',
+    ['new_georgia', 'ムンダ監視哨', 'ムンダ', 'JP', -8.33, 157.26, 'left', 120, 150, 'watchtower', 1, 'airfield', 4, 1,
+      'ニュージョージア島南西端の見張所（航空機発着不可・通過敵機を通報／戦略マップで飛行場建設可）',
       [['buin_shortland', [[-8.38, 157.05], [-7.82, 156.68], [-7.28, 156.20]]],
        ['santa_isabel', [[-8.36, 157.08], [-7.82, 157.48], [-7.28, 157.92], [-7.42, 158.35]]],
        ['guadalcanal', [[-8.92, 158.25], [-9.20, 159.18]]]]],
-    ['tulagi', 'ツラギ（ガブツ）', 'ツラギ', 'US', -9.10, 160.15, 'right', 900, 1000, 1, 3,
-      'フロリダ諸島南岸・鉄底海峡北側の泊地・水上機基地',
+    ['tulagi', 'ツラギ水上機基地', 'ツラギ', 'US', -9.10, 160.15, 'right', 900, 1000, 'seaplane', 2, 'seaplane', 2, 3,
+      'フロリダ諸島南岸・鉄底海峡北側の泊地・カタリナ飛行艇哨戒拠点',
       [['santa_isabel', [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]]],
        ['guadalcanal', [[-9.26, 160.06]]]]],
-    ['guadalcanal', 'ガダルカナル（ルンガ／ヘンダーソン）', 'ガダルカナル', 'US', -9.43, 160.05, 'left', 1500, 1600, 3, 2,
-      'ルンガ岬周辺のヘンダーソン飛行場をめぐる主戦場',
+    ['guadalcanal', 'ヘンダーソン飛行場', 'ヘンダーソン', 'US', -9.43, 160.05, 'left', 1500, 1600, 'airfield', 2, 'airfield', 4, 2,
+      'ルンガ岬の最重要飛行場（8/24時点は小型機のみ運用可・Lv3以上でB-17解禁）',
       [['new_georgia', [[-9.20, 159.18], [-8.92, 158.25]]],
        ['tulagi', [[-9.26, 160.06]]],
        ['san_cristobal', [[-9.36, 160.42], [-9.65, 161.08]]],
        ['espiritu_santo', [[-11.35, 162.85], [-13.45, 164.95]]]]],
-    ['san_cristobal', 'サンクリストバル', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 0, 0, 0, 1,
-      'ソロモン諸島南東端・サンクリストバル島',
+    ['san_cristobal', 'サンクリストバル', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 0, 0, 'emergency', 0, 'emergency', 2, 1,
+      'ソロモン諸島南東端（8/24時点は未設営・戦略マップで不時着場Lv2まで整備可）',
       [['guadalcanal', [[-9.65, 161.08], [-9.36, 160.42]]],
        ['espiritu_santo', [[-12.15, 163.65], [-13.85, 165.35]]]]],
-    ['espiritu_santo', 'エスピリトゥサント（ルガンビル）', 'エスピリトゥサント', 'US', -15.52, 167.18, 'left', 4800, 4800, 4, 4,
-      'ニューヘブリディーズ諸島・連合軍の南方後方補給拠点',
+    ['espiritu_santo', 'エスピリトゥサント基地', 'サント基地', 'US', -15.52, 167.18, 'left', 4800, 4800, 'airfield', 4, 'airfield', 5, 4,
+      'ニューヘブリディーズ諸島・連合軍の後方一大航空補給拠点（B-17重爆撃機運用可）',
       [['guadalcanal', [[-13.45, 164.95], [-11.35, 162.85]]],
        ['san_cristobal', [[-13.85, 165.35], [-12.15, 163.65]]]]]
   ];
 
   const baseCoordMap = new Map(BASE_ROWS.map((r) => [r[0], [r[4], r[5]]]));
 
-  const bases = BASE_ROWS.map(([id, name, short, owner, lat, lon, labelSide, fuel, supply, airbaseLv, portLv, note, routeTargets]) => ({
-    id, name, short, owner, lat, lon, labelSide, fuel, supply, airbaseLv, portLv, note,
+  const bases = BASE_ROWS.map(([id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note, routeTargets]) => ({
+    id, name, short, owner, lat, lon, labelSide, fuel, supply,
+    airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note,
     routes: routeTargets.map(([to, waypoints]) => {
       const dst = baseCoordMap.get(to);
       return { to, waypoints, nm: dst ? calcSeaRouteNm(lat, lon, waypoints, dst[0], dst[1]) : 0 };
     })
   }));
+
+  function getBaseAirSpec(base) {
+    if (!base) return null;
+    const curSpec = AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.airfield;
+    const maxSpec = AIRBASE_TYPES[base.maxAirType] || curSpec;
+    const lv = Math.max(0, base.airbaseLv || 0);
+    const maxLv = Math.max(lv, base.maxAirbaseLv || 0);
+    const rangeNm = lv > 0 ? lv * curSpec.rangePerLv : 0;
+    const isHeavyCapable = base.airType === 'airfield' && lv >= 3;
+    const hasExpansion = lv < maxLv || base.airType !== base.maxAirType;
+    const expansionLabel = hasExpansion ? `${maxSpec.label} Lv${maxLv}まで` : '最大拡張済';
+    return {
+      ...curSpec,
+      lv,
+      maxLv,
+      rangeNm,
+      isHeavyCapable,
+      hasExpansion,
+      expansionLabel,
+      statusText: lv > 0 ? `${curSpec.label} Lv${lv}` : `未設営（予定: ${curSpec.label}）`
+    };
+  }
+
+  // 将来の航空機ユニット・空襲経路実装用：監視哨の敵機通過探知判定
+  function checkWatchtowerDetections(airFlights, baseList = bases) {
+    const reports = [];
+    const watchtowers = (baseList || []).filter(
+      (b) => b.airType === 'watchtower' && b.airbaseLv > 0 && (b.owner === 'JP' || b.owner === 'US')
+    );
+    (airFlights || []).forEach((flight) => {
+      watchtowers.forEach((wt) => {
+        if (wt.owner === flight.owner) return;
+        const spec = getBaseAirSpec(wt);
+        const dist = calcNauticalMiles(wt.lat, wt.lon, flight.lat, flight.lon);
+        if (dist <= spec.rangeNm) {
+          reports.push({
+            watchtowerId: wt.id,
+            watchtowerName: wt.name,
+            reporterOwner: wt.owner,
+            targetName: flight.name || '敵編隊',
+            distanceNm: Math.round(dist)
+          });
+        }
+      });
+    });
+    return reports;
+  }
 
   const INITIAL_FLEETS = [
     {
@@ -127,8 +231,11 @@
   }
 
   global.SolomonLogistics = {
+    AIRBASE_TYPES,
     bases,
     getBaseById: (id) => bases.find((b) => b.id === id),
+    getBaseAirSpec,
+    checkWatchtowerDetections,
     createInitialFleets,
     getFleetMovementSpec,
     getTurnInfo,
