@@ -65,7 +65,6 @@
   }
   .map-btn:active { background: rgba(28, 72, 110, 0.92); }
 
-  /* 改善2: コンパクト化＆位置整理 */
   .panel-toggle-btn {
     position: absolute;
     top: 7px;
@@ -159,9 +158,9 @@
   @media (orientation: landscape) {
     #main-workspace { flex-direction: row; }
     #left-panel {
-      width: 25%;
-      min-width: 190px;
-      max-width: 280px;
+      width: 24%;
+      min-width: 156px;
+      max-width: 220px;
       border-top: none;
       border-right: 1px solid #1d4263;
       display: flex;
@@ -169,9 +168,9 @@
     }
     #map-container { flex: 1; height: 100%; }
     #right-panel {
-      width: 24%;
-      min-width: 180px;
-      max-width: 270px;
+      width: 23%;
+      min-width: 150px;
+      max-width: 210px;
       border-top: none;
       border-left: 1px solid #1d4263;
       display: flex;
@@ -179,7 +178,7 @@
       justify-content: space-between;
     }
     #log-box {
-      height: 76px;
+      height: 72px;
       margin-top: 6px;
       border-radius: 4px;
       border: 1px solid rgba(43, 91, 132, 0.5);
@@ -211,7 +210,7 @@
 
   <div id="map-container">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 拠点</button>
-    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">◀ 作戦</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls" aria-label="マップ拡大縮小">
       <button type="button" class="map-btn zoom-btn" id="zoom-in" title="拡大">+</button>
@@ -424,6 +423,13 @@
     }
   }, { passive: true });
 
+  canvas.addEventListener('touchcancel', () => {
+    isDragging = false;
+    hasDragged = false;
+    pinchStartDist = null;
+    prevTouchCount = 0;
+  }, { passive: true });
+
   canvas.addEventListener('mousedown', (e) => { if (e.button === 0) startDrag(e.clientX, e.clientY); });
   window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
   window.addEventListener('mouseup', (e) => { if (e.button === 0) endDrag(e.clientX, e.clientY); });
@@ -454,7 +460,7 @@
   resizeCanvas();
   const initialBase = mapApi.getBaseById(selectedBaseId);
   if (initialBase) updateBaseDetail(initialBase);
-  addLog('海路補給線・ラベル視認性・パネルボタンを調整しました。');
+  addLog('バグ修正（ボタン表記・touchcancel・サンタイサベル迂回航路・描画順）を反映しました。');
 })();
 </script>
 </body>
