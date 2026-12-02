@@ -67,6 +67,9 @@
     background: #0a1929; border-top: 1px solid #1d4263; padding: 8px 10px;
     font-size: 11px; line-height: 1.45; overflow-y: auto;
   }
+  @media (orientation: portrait) {
+    .side-panel { max-height: 25dvh; flex-shrink: 0; }
+  }
   .panel-heading {
     font-size: 11px; font-weight: bold; color: #7cc4f8;
     border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 3px; margin-bottom: 6px;
@@ -76,11 +79,12 @@
   .owner-us { color: #6eb5ff; }
   .owner-neutral { color: #a7b8c9; }
   .unit-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: #b7d2eb; font-size: 11px; }
-  .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; width: 100%; }
   .route-chip {
     background: #102a44; border: 1px solid #2b5b84; color: #cbe6ff;
     border-radius: 4px; padding: 2px 6px; font-size: 10px; touch-action: manipulation;
   }
+  .route-chip.active { background: #1d4b75; border-color: #ffd166; color: #fff3c4; }
   .route-chip:active { background: #1d4b75; }
   .warn-text { color: #ff7875; font-weight: bold; }
   .ok-text { color: #73d13d; font-weight: bold; }
@@ -255,9 +259,11 @@
 
   function selectFleet(f) {
     selectedType = 'fleet'; selectedId = f.id;
+    const spec = api.getFleetMovementSpec(f);
+    const st = api.calcFleetRouteStats(f);
     detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
     detailName.className = 'unit-name ' + (f.owner === 'JP' ? 'owner-jp' : 'owner-us');
-    const st = api.calcFleetRouteStats(f);
+
     let routeHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
     if (f.waypoints.length) {
       routeHtml = f.collisionIsland
@@ -265,7 +271,23 @@
         : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
     }
     const fuelStr = f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${f.fuel}/${f.maxFuel}</b>`;
-    detailMeta.innerHTML = `<span>速力: <b>${f.speedKt}kt</b></span><span>燃料: ${fuelStr}</span><span style="width:100%;">編成: ${f.composition}</span>${routeHtml}`;
+
+    detailMeta.innerHTML =
+      `<span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span><span>燃料: ${fuelStr}</span>` +
+      `<div class="route-chip-list">` +
+      `<button type="button" class="route-chip ${f.speedMode !== 'flank' ? 'active' : ''}" id="spd-cruise">通常航行 (${f.cruiseKt}kt)</button>` +
+      `<button type="button" class="route-chip ${f.speedMode === 'flank' ? 'active' : ''}" id="spd-flank">強行軍 (${f.flankKt}kt)</button>` +
+      `</div>` +
+      `<span style="width:100%;">編成: ${f.composition}</span>${routeHtml}`;
+
+    $('spd-cruise').onclick = () => {
+      if ((f.speedMode || 'cruise') === 'cruise') return;
+      f.speedMode = 'cruise'; selectFleet(f); addLog(`${f.short}: 通常航行（${f.cruiseKt}kt）へ変更`);
+    };
+    $('spd-flank').onclick = () => {
+      if (f.speedMode === 'flank') return;
+      f.speedMode = 'flank'; selectFleet(f); addLog(`${f.short}: 強行軍（${f.flankKt}kt・燃料消費増）へ変更`);
+    };
     updateUI();
   }
 
@@ -400,18 +422,24 @@
   nextTurnBtn.onclick = () => {
     if (currentTurn >= 72) return;
     for (const f of fleets) {
-      if (f.waypoints.length && f.collisionIsland) { selectFleet(f); addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`); return; }
+      if (f.waypoints.length && f.collisionIsland) {
+        map.focusGeo(f.lat, f.lon, map.getView().scale, viewW, viewH);
+        selectFleet(f);
+        addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`);
+        return;
+      }
     }
     fleets.forEach((f) => {
       if (!f.waypoints.length) return;
       if (f.fuel <= 0) { addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`); return; }
-      let rem = f.speedKt * Math.min(1, f.fuel / Math.max(1, f.fuelPerHour || 15)), steamed = 0;
+      const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f);
+      let rem = speedKt * Math.min(1, f.fuel / Math.max(1, fuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
         if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
         else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
       }
-      if (steamed > 0) f.fuel = Math.max(0, f.fuel - Math.max(1, Math.round((steamed / Math.max(1, f.speedKt)) * (f.fuelPerHour || 15))));
+      if (steamed > 0) f.fuel = Math.max(0, f.fuel - Math.max(1, Math.round((steamed / Math.max(1, speedKt)) * fuelPerHour)));
       updateCollision(f);
       if (f.fuel === 0) addLog(`⚠ ${f.short} の燃料が尽きました！`);
     });
@@ -427,7 +455,7 @@
   resizeCanvas();
   const initF = fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（第三艦隊主隊を配置）。');
+  addLog('戦闘マップ初期化完了（8/24 06:00・第三艦隊主隊配置）。');
 })();
 </script>
 </body>
