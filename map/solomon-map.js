@@ -75,6 +75,7 @@
 
   const isInsideView = (x, y, w, h, m = 32) => x >= -m && x <= w + m && y >= -m && y <= h + m;
   const resolveOwnerColor = (o) => global.SolomonLogistics?.ownerColor(o) || (o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd');
+  const isUnitVisible = (unit, side = 'JP') => !unit?.knownBy || Boolean(unit.knownBy[side]);
 
   function expandCoastPolygon(baseCoords, seed, coastType = 'smooth') {
     const n = baseCoords.length;
@@ -125,7 +126,7 @@
     ['shelf', [[-8.28,162.72],[-8.34,163.02],[-8.52,162.98],[-8.48,162.70]]]
   ].map(([type, coords]) => ({ type, coords }));
 
-  // [name, tier, coast, seed, coords, labelAt, spine, calderaAt] (calderaAt: true=重心, [lat,lon]=指定座標)
+  // [name, tier, coast, seed, coords, labelAt, spine, calderaAt]
   const ISLAND_ROWS = [
     ['ニューブリテン島', 'major', 'rias', 11,
       [[-5.58,148.32],[-5.45,148.46],[-5.42,148.74],[-5.52,149.04],[-5.56,149.36],[-5.50,149.68],[-5.36,149.88],[-5.14,149.98],[-4.98,150.02],[-4.95,150.12],[-5.12,150.14],[-5.36,150.08],[-5.52,150.24],[-5.54,150.52],[-5.44,150.82],[-5.26,151.04],[-5.04,151.22],[-4.94,151.42],[-4.82,151.60],[-4.62,151.72],[-4.42,151.84],[-4.24,151.96],[-4.12,152.10],[-4.14,152.18],[-4.22,152.15],[-4.21,152.26],[-4.26,152.38],[-4.42,152.40],[-4.64,152.32],[-4.86,152.16],[-5.04,152.04],[-5.18,152.06],[-5.34,152.00],[-5.56,151.86],[-5.80,151.60],[-6.04,151.24],[-6.20,150.86],[-6.28,150.44],[-6.26,149.98],[-6.18,149.52],[-6.10,149.06],[-5.98,148.66],[-5.78,148.40]],
@@ -458,8 +459,9 @@
 
   function drawMap(ctx, w, h, state) {
     const logistics = global.SolomonLogistics;
-    const baseList = state?.bases || logistics?.bases || [];
-    const fleets = state?.fleets || [];
+    const playerSide = state?.playerSide || 'JP';
+    const baseList = (state?.bases || logistics?.bases || []).filter((b) => isUnitVisible(b, playerSide));
+    const fleets = (state?.fleets || []).filter((f) => isUnitVisible(f, playerSide));
     const selType = state?.selectedType || 'base';
     const selId = state?.selectedId || null;
     const phase = state?.phase || 'day';
@@ -481,12 +483,17 @@
       const c = geoToPixel(selUnit.lat, selUnit.lon, w, h);
       ctx.save();
       if (selType === 'fleet') {
-        const kt = logistics?.getFleetMovementSpec(selUnit).speedKt || selUnit.cruiseKt || 20;
+        const kt = logistics?.getFleetMovementSpec(selUnit).speedKt || 20;
         const nm12 = kt * 12, nm24 = kt * 24;
         drawRangeRing(ctx, c, nm12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, nm24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${nm12}nm)`, c, nm12 * pxPerNm, 'rgba(140, 224, 255, 0.78)']);
         ringLabels.push([`24h(${nm24}nm)`, c, nm24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
+        if (selUnit.owner === playerSide && logistics?.getEffectiveReconRange) {
+          const reconNm = logistics.getEffectiveReconRange('fleet', selUnit, phase);
+          drawRangeRing(ctx, c, reconNm * pxPerNm, 'rgba(129, 199, 132, 0.34)', 'rgba(129, 199, 132, 0.03)', [5, 3]);
+          ringLabels.push([`索敵圏(${reconNm}nm)`, c, reconNm * pxPerNm, 'rgba(165, 214, 167, 0.82)']);
+        }
       } else {
         const airSpec = logistics?.getBaseAirSpec(selUnit);
         if (airSpec && airSpec.rangeNm > 0) {
@@ -652,11 +659,11 @@
     });
   }
 
-  function findHitUnit(cx, cy, w, h, basesArg, fleetsArg) {
+  function findHitUnit(cx, cy, w, h, basesArg, fleetsArg, playerSide = 'JP') {
     const rad = Math.min(32, Math.max(22, 24 + (view.scale - 1.0) * 1.1));
     const search = (list, type) => {
       let best = null, minD = rad;
-      (list || []).forEach((item) => {
+      (list || []).filter((item) => isUnitVisible(item, playerSide)).forEach((item) => {
         const pos = geoToPixel(item.lat, item.lon, w, h);
         if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
         const d = Math.hypot(pos.x - cx, pos.y - cy);
