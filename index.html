@@ -83,6 +83,10 @@
     display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold;
     background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff;
   }
+  .ship-list-box {
+    width: 100%; background: rgba(6, 16, 28, 0.78); border: 1px solid rgba(43, 91, 132, 0.45);
+    border-radius: 4px; padding: 4px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.38;
+  }
   .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; width: 100%; }
   .route-chip {
     background: #102a44; border: 1px solid #2b5b84; color: #cbe6ff;
@@ -174,6 +178,7 @@
   <button type="button" class="mode-btn danger" id="btn-clear-route" style="display:none;">進路クリア</button>
 </nav>
 
+<script src="./data/ships.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./map/solomon-map.js"></script>
 <script>
@@ -181,6 +186,7 @@
   const api = window.SolomonLogistics, map = window.SolomonMap;
   if (!api || !map) return;
 
+  const PLAYER_SIDE = 'JP';
   const $ = (id) => document.getElementById(id);
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
   const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn');
@@ -188,12 +194,16 @@
   const logBox = $('log-box'), btnInspect = document.querySelector('[data-mode="inspect"]');
   const btnWaypoint = $('btn-mode-waypoint'), btnClear = $('btn-clear-route');
 
-  let currentTurn = 1, fleets = api.createInitialFleets();
+  let currentTurn = 1, fleets = api.createInitialFleets(1942);
   let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
   let viewW = 360, viewH = 360, isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
 
   const getSelectedFleet = () => selectedType === 'fleet' ? fleets.find((f) => f.id === selectedId) : null;
+  const getControllableFleet = () => {
+    const f = getSelectedFleet();
+    return f && f.owner === PLAYER_SIDE ? f : null;
+  };
 
   function addLog(text) {
     const d = document.createElement('div');
@@ -209,7 +219,7 @@
   }
 
   function setMode(mode) {
-    if (mode === 'waypoint' && !getSelectedFleet()) return;
+    if (mode === 'waypoint' && !getControllableFleet()) return;
     activeMode = mode;
     btnInspect.classList.toggle('active', activeMode === 'inspect');
     btnWaypoint.classList.toggle('active', activeMode === 'waypoint');
@@ -223,16 +233,24 @@
     nextTurnBtn.disabled = done;
     nextTurnBtn.textContent = done ? '戦闘終了' : '1時間進める ▶';
 
-    const f = getSelectedFleet();
-    btnWaypoint.disabled = !f;
-    if (!f && activeMode === 'waypoint') setMode('inspect');
-    btnClear.style.display = f && f.waypoints.length ? 'block' : 'none';
+    const ctrlF = getControllableFleet();
+    btnWaypoint.disabled = !ctrlF;
+    if (!ctrlF && activeMode === 'waypoint') setMode('inspect');
+    btnClear.style.display = ctrlF && ctrlF.waypoints.length ? 'block' : 'none';
 
-    const jp = fleets.filter((x) => x.owner === 'JP').length;
-    const us = fleets.filter((x) => x.owner === 'US').length;
-    $('fleet-summary').textContent = `展開艦隊: 日本軍 ${jp} / 米軍 ${us}`;
+    const jpCount = fleets.filter((x) => x.owner === 'JP').length;
+    const usDetected = fleets.filter((x) => x.owner === 'US' && x.knownBy?.[PLAYER_SIDE]).length;
+    const usTotal = fleets.filter((x) => x.owner === 'US').length;
+    $('fleet-summary').textContent = `日本軍: ${jpCount}艦隊 / 米軍: ${usDetected}発見 (未発見${usTotal - usDetected})`;
 
-    map.drawMap(ctx, viewW, viewH, { bases: api.bases, fleets, selectedType, selectedId, phase: info.phase });
+    map.drawMap(ctx, viewW, viewH, {
+      bases: api.bases,
+      fleets,
+      selectedType,
+      selectedId,
+      phase: info.phase,
+      playerSide: PLAYER_SIDE
+    });
   }
 
   function selectBase(b, focus = false) {
@@ -268,10 +286,26 @@
 
   function selectFleet(f) {
     selectedType = 'fleet'; selectedId = f.id;
+    const isFriendly = f.owner === PLAYER_SIDE;
+    if (!isFriendly) setMode('inspect');
+
     const spec = api.getFleetMovementSpec(f);
+    const sum = spec.summary;
     const st = api.calcFleetRouteStats(f);
+    const info = api.getTurnInfo(currentTurn);
+    const reconNm = api.getEffectiveReconRange('fleet', f, info.phase);
+
     detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
     detailName.className = 'unit-name ' + (f.owner === 'JP' ? 'owner-jp' : 'owner-us');
+
+    if (!isFriendly) {
+      detailMeta.innerHTML =
+        `<span style="width:100%;"><span class="facility-badge">👁 索敵発見済みの敵艦隊</span></span>` +
+        `<span>推定規模: <b>${sum ? sum.count + '隻' : '不明'}</b>（${sum ? sum.roleSummary : ''}）</span>` +
+        `<div class="ship-list-box">識別艦艇: ${sum ? sum.shipNames.join('・') : '不明'}</div>`;
+      updateUI();
+      return;
+    }
 
     let routeHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
     if (f.waypoints.length) {
@@ -280,22 +314,27 @@
         : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
     }
     const fuelStr = f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${f.fuel}/${f.maxFuel}</b>`;
+    const countStr = sum ? `${sum.count}/${sum.maxShips}隻` : '-';
 
     detailMeta.innerHTML =
-      `<span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span><span>燃料: ${fuelStr}</span>` +
+      `<span>編成数: <b>${countStr}</b></span>` +
+      `<span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
+      `<span>燃料: ${fuelStr}</span>` +
+      `<span>索敵圏: <b>${reconNm}nm</b></span>` +
       `<div class="route-chip-list">` +
-      `<button type="button" class="route-chip ${f.speedMode !== 'flank' ? 'active' : ''}" id="spd-cruise">通常航行 (${f.cruiseKt}kt)</button>` +
-      `<button type="button" class="route-chip ${f.speedMode === 'flank' ? 'active' : ''}" id="spd-flank">強行軍 (${f.flankKt}kt)</button>` +
+      `<button type="button" class="route-chip ${f.speedMode !== 'flank' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button>` +
+      `<button type="button" class="route-chip ${f.speedMode === 'flank' ? 'active' : ''}" id="spd-flank">強行軍 (${spec.flankKt}kt)</button>` +
       `</div>` +
-      `<span style="width:100%;">編成: ${f.composition}</span>${routeHtml}`;
+      `<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''}):</b> ${sum ? sum.shipNames.join('・') : ''}</div>` +
+      `${routeHtml}`;
 
     $('spd-cruise').onclick = () => {
       if ((f.speedMode || 'cruise') === 'cruise') return;
-      f.speedMode = 'cruise'; selectFleet(f); addLog(`${f.short}: 通常航行（${f.cruiseKt}kt）へ変更`);
+      f.speedMode = 'cruise'; selectFleet(f); addLog(`${f.short}: 通常航行（${spec.cruiseKt}kt）へ変更`);
     };
     $('spd-flank').onclick = () => {
       if (f.speedMode === 'flank') return;
-      f.speedMode = 'flank'; selectFleet(f); addLog(`${f.short}: 強行軍（${f.flankKt}kt・燃料消費増）へ変更`);
+      f.speedMode = 'flank'; selectFleet(f); addLog(`${f.short}: 強行軍（${spec.flankKt}kt・燃料消費増）へ変更`);
     };
     updateUI();
   }
@@ -324,25 +363,28 @@
   });
 
   function handleTap(sx, sy) {
-    const f = getSelectedFleet();
-    if (activeMode === 'waypoint' && f) {
-      const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], fleets);
+    const ctrlF = getControllableFleet();
+    if (activeMode === 'waypoint' && ctrlF) {
+      const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], fleets, PLAYER_SIDE);
       if (hitF) {
-        if (hitF.item.id !== f.id) { selectFleet(hitF.item); addLog(`艦隊切替: ${hitF.item.name}`); }
+        if (hitF.item.id !== ctrlF.id) {
+          selectFleet(hitF.item);
+          addLog(`艦隊切替: ${hitF.item.name}`);
+        }
         return;
       }
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
-      f.waypoints.push([Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))]);
-      const hitIsl = updateCollision(f);
-      selectFleet(f);
-      if (hitIsl) addLog(`⚠ ${f.short}: 中継点${f.waypoints.length}が${hitIsl}に接触！`);
+      ctrlF.waypoints.push([Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))]);
+      const hitIsl = updateCollision(ctrlF);
+      selectFleet(ctrlF);
+      if (hitIsl) addLog(`⚠ ${ctrlF.short}: 中継点${ctrlF.waypoints.length}が${hitIsl}に接触！`);
       else {
-        const st = api.calcFleetRouteStats(f);
-        addLog(`${f.short}: 中継点${f.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
+        const st = api.calcFleetRouteStats(ctrlF);
+        addLog(`${ctrlF.short}: 中継点${ctrlF.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
       }
       return;
     }
-    const hit = map.findHitUnit(sx, sy, viewW, viewH, api.bases, fleets);
+    const hit = map.findHitUnit(sx, sy, viewW, viewH, api.bases, fleets, PLAYER_SIDE);
     if (hit) {
       if (hit.type === 'fleet') { selectFleet(hit.item); addLog(`艦隊選択: ${hit.item.name}`); }
       else { selectBase(hit.item); addLog(`拠点選択: ${hit.item.name}（${api.ownerLabel(hit.item.owner)}）`); }
@@ -420,13 +462,22 @@
 
   btnInspect.onclick = () => { if (activeMode !== 'inspect') { setMode('inspect'); updateUI(); addLog('モード: 閲覧・選択'); } };
   btnWaypoint.onclick = () => {
-    const f = getSelectedFleet();
-    if (f && activeMode !== 'waypoint') { setMode('waypoint'); updateUI(); addLog(`モード: 進路指定（海図タップで ${f.short} の中継点を追加）`); }
+    const ctrlF = getControllableFleet();
+    if (ctrlF && activeMode !== 'waypoint') { setMode('waypoint'); updateUI(); addLog(`モード: 進路指定（海図タップで ${ctrlF.short} の中継点を追加）`); }
   };
   btnClear.onclick = () => {
-    const f = getSelectedFleet();
-    if (f) { f.waypoints = []; updateCollision(f); selectFleet(f); addLog(`${f.short} の予定進路をクリアしました。`); }
+    const ctrlF = getControllableFleet();
+    if (ctrlF) { ctrlF.waypoints = []; updateCollision(ctrlF); selectFleet(ctrlF); addLog(`${ctrlF.short} の予定進路をクリアしました。`); }
   };
+
+  function runReconCheck(phase) {
+    const found = api.evaluateReconVisibility(fleets, api.bases, phase);
+    found.forEach((d) => {
+      if (d.observer === PLAYER_SIDE) {
+        addLog(`❗【索敵発見】${d.spotterName}が敵「${d.targetFleet.name}」を発見（距離${d.distanceNm}nm）！`);
+      }
+    });
+  }
 
   nextTurnBtn.onclick = () => {
     if (currentTurn >= 72) return;
@@ -456,15 +507,17 @@
     setMode('inspect');
     const info = api.getTurnInfo(currentTurn);
     addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
+    runReconCheck(info.phase);
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
     else { const b = api.getBaseById(selectedId); if (b) selectBase(b); else updateUI(); }
   };
 
   window.addEventListener('resize', resizeCanvas);
+  runReconCheck('day');
   resizeCanvas();
   const initF = fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（8/24 06:00・第三艦隊主隊配置）。');
+  addLog('戦闘マップ初期化完了（8/24 06:00・日本軍5艦隊配置／敵艦隊は未発見）。');
 })();
 </script>
 </body>
