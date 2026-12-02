@@ -53,29 +53,32 @@
   canvas:active { cursor: grabbing; }
 
   .map-btn {
-    border: 1px solid #2b5b84;
-    background: rgba(11, 29, 47, 0.88);
-    color: #dff2ff;
+    border: 1px solid rgba(64, 126, 178, 0.65);
+    background: rgba(8, 22, 36, 0.78);
+    color: #cfe7fa;
     font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
     touch-action: manipulation;
+    backdrop-filter: blur(2px);
   }
-  .map-btn:active { background: rgba(34, 84, 128, 0.95); }
+  .map-btn:active { background: rgba(28, 72, 110, 0.92); }
 
+  /* 改善2: コンパクト化＆位置整理 */
   .panel-toggle-btn {
     position: absolute;
-    top: 8px;
+    top: 7px;
     z-index: 6;
-    height: 28px;
-    padding: 0 9px;
-    border-radius: 5px;
-    font-size: 11px;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.2px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   }
-  #toggle-left { left: 8px; }
-  #toggle-right { right: 8px; }
+  #toggle-left { left: 7px; }
+  #toggle-right { right: 7px; }
 
   .zoom-controls {
     position: absolute;
@@ -208,7 +211,7 @@
 
   <div id="map-container">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 拠点</button>
-    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">◀ 作戦</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls" aria-label="マップ拡大縮小">
       <button type="button" class="map-btn zoom-btn" id="zoom-in" title="拡大">+</button>
@@ -310,7 +313,7 @@
       `<span>飛行場Lv: <b>${base.airbaseLv}</b></span>` +
       `<span>泊地Lv: <b>${base.portLv}</b></span>` +
       `<span style="width:100%;">備考: ${base.note}</span>` +
-      `<span style="width:100%;">航路: ${routeNames || 'なし'}</span>`;
+      `<span style="width:100%;">海路: ${routeNames || 'なし'}</span>`;
   }
 
   function resizeCanvas() {
@@ -451,7 +454,7 @@
   resizeCanvas();
   const initialBase = mapApi.getBaseById(selectedBaseId);
   if (initialBase) updateBaseDetail(initialBase);
-  addLog('横向き3ペイン＆モードバーのレイアウトを適用しました。');
+  addLog('海路補給線・ラベル視認性・パネルボタンを調整しました。');
 })();
 </script>
 </body>
