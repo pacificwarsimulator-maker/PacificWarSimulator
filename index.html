@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>PacificWarSimulator - ソロモン海域マップ</title>
+<title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -18,15 +18,39 @@
   header {
     background: #0b1d2f;
     border-bottom: 1px solid #1d4263;
-    padding: 6px 12px;
+    padding: 5px 10px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 12px;
+    gap: 8px;
+    font-size: 11.5px;
     flex-shrink: 0;
   }
-  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.5px; }
-  .subtitle { color: #8fb4d6; font-size: 11px; }
+  .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.4px; white-space: nowrap; }
+  .turn-badge {
+    background: rgba(16, 42, 68, 0.9);
+    border: 1px solid #2b5b84;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    color: #e6f3ff;
+    white-space: nowrap;
+  }
+  .turn-badge.night { border-color: #4f6d9a; background: #0a1324; color: #b9d1f5; }
+  .turn-badge.twilight { border-color: #8b5cf6; background: #1d1533; color: #e2d4ff; }
+  .next-turn-btn {
+    background: #174978;
+    border: 1px solid #5cc8ff;
+    color: #fff;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  .next-turn-btn:active { background: #2366a3; }
 
   #main-workspace {
     flex: 1;
@@ -54,7 +78,7 @@
 
   .map-btn {
     border: 1px solid rgba(64, 126, 178, 0.65);
-    background: rgba(8, 22, 36, 0.78);
+    background: rgba(8, 22, 36, 0.82);
     color: #cfe7fa;
     font-weight: bold;
     display: flex;
@@ -78,6 +102,23 @@
   }
   #toggle-left { left: 7px; }
   #toggle-right { right: 7px; }
+
+  .sector-shortcuts {
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: flex;
+    gap: 4px;
+  }
+  .sector-btn {
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
 
   .zoom-controls {
     position: absolute;
@@ -107,11 +148,25 @@
     padding-bottom: 3px;
     margin-bottom: 6px;
   }
-  .base-name { font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+  .unit-name { font-size: 12.5px; font-weight: bold; margin-bottom: 4px; }
   .owner-jp { color: #ff7b7b; }
   .owner-us { color: #6eb5ff; }
   .owner-neutral { color: #a7b8c9; }
-  .base-meta { display: flex; flex-wrap: wrap; gap: 8px; color: #b7d2eb; font-size: 11px; }
+  .unit-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: #b7d2eb; font-size: 11px; }
+  .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .route-chip {
+    background: #102a44;
+    border: 1px solid #2b5b84;
+    color: #cbe6ff;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10px;
+    touch-action: manipulation;
+  }
+  .route-chip:active { background: #1d4b75; }
+  .warn-text { color: #ff7875; font-weight: bold; }
+  .ok-text { color: #73d13d; font-weight: bold; }
+
   .info-card {
     background: rgba(13, 33, 54, 0.72);
     border: 1px solid rgba(43, 91, 132, 0.45);
@@ -132,7 +187,7 @@
   }
   #mode-bar {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     padding: 5px 8px;
     background: #081523;
     border-top: 1px solid #1d4263;
@@ -154,13 +209,23 @@
     border-color: #5cc8ff;
     color: #fff;
   }
+  .mode-btn.danger {
+    flex: 0.7;
+    background: #331419;
+    border-color: #a8323e;
+    color: #ffccc7;
+  }
+  .mode-btn.danger:active { background: #521d25; }
+  .mode-btn:disabled {
+    opacity: 0.42;
+  }
 
   @media (orientation: landscape) {
     #main-workspace { flex-direction: row; }
     #left-panel {
       width: 24%;
-      min-width: 156px;
-      max-width: 220px;
+      min-width: 158px;
+      max-width: 225px;
       border-top: none;
       border-right: 1px solid #1d4263;
       display: flex;
@@ -169,8 +234,8 @@
     #map-container { flex: 1; height: 100%; }
     #right-panel {
       width: 23%;
-      min-width: 150px;
-      max-width: 210px;
+      min-width: 152px;
+      max-width: 215px;
       border-top: none;
       border-left: 1px solid #1d4263;
       display: flex;
@@ -178,7 +243,7 @@
       justify-content: space-between;
     }
     #log-box {
-      height: 72px;
+      height: 76px;
       margin-top: 6px;
       border-radius: 4px;
       border: 1px solid rgba(43, 91, 132, 0.5);
@@ -195,36 +260,45 @@
 <body>
 
 <header>
-  <div class="title">PacificWarSimulator</div>
-  <div class="subtitle">第二次ソロモン海戦（1942年8月）戦術海図</div>
+  <div class="header-left">
+    <div class="title">PacificWarSimulator</div>
+    <div class="turn-badge" id="turn-badge">T1/72 | 8/24 06:00 ☀昼間</div>
+  </div>
+  <button type="button" class="next-turn-btn" id="next-turn-btn">1時間進める ▶</button>
 </header>
 
 <div id="main-workspace">
   <aside id="left-panel" class="side-panel">
-    <div class="panel-heading">拠点・戦術情報</div>
-    <div id="base-detail">
-      <div class="base-name" id="detail-name">拠点をタップしてください</div>
-      <div class="base-meta" id="detail-meta">マップ上の拠点マーカーをタップすると詳細が表示されます。</div>
+    <div class="panel-heading" id="left-panel-heading">拠点・艦隊情報</div>
+    <div id="unit-detail">
+      <div class="unit-name" id="detail-name">ユニットをタップしてください</div>
+      <div class="unit-meta" id="detail-meta">拠点または艦隊をタップすると詳細が表示されます。</div>
     </div>
   </aside>
 
   <div id="map-container">
-    <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 拠点</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
+    <div class="sector-shortcuts" aria-label="戦域ジャンプ">
+      <button type="button" class="map-btn sector-btn" data-sector="rabaul">ラバウル</button>
+      <button type="button" class="map-btn sector-btn" data-sector="guadalcanal">ガ島</button>
+      <button type="button" class="map-btn sector-btn" data-sector="espiritu_santo">サント</button>
+    </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls" aria-label="マップ拡大縮小">
       <button type="button" class="map-btn zoom-btn" id="zoom-in" title="拡大">+</button>
       <button type="button" class="map-btn zoom-btn" id="zoom-out" title="縮小">−</button>
-      <button type="button" class="map-btn zoom-btn reset-btn" id="zoom-reset" title="全体表示">1x</button>
+      <button type="button" class="map-btn zoom-btn reset-btn" id="zoom-reset" title="主戦場表示">1x</button>
     </div>
   </div>
 
   <aside id="right-panel" class="side-panel">
     <div>
-      <div class="panel-heading">作戦・兵站状況</div>
-      <div class="info-card">
-        <div><b>戦域:</b> ソロモン諸島方面（1942年8月）</div>
-        <div><b>主眼:</b> ガダルカナル飛行場・補給線維持</div>
+      <div class="panel-heading">作戦・戦況概要</div>
+      <div class="info-card" id="status-card">
+        <div><b>戦域:</b> ソロモン諸島（1942年8月）</div>
+        <div><b>規模:</b> 1ターン＝1時間（最大72h）</div>
+        <div id="fleet-summary" style="margin-top:4px;">日本軍: 3艦隊 / 米軍: 2艦隊</div>
       </div>
     </div>
     <div id="log-box"></div>
@@ -232,7 +306,9 @@
 </div>
 
 <nav id="mode-bar" aria-label="操作モード">
-  <button type="button" class="mode-btn active" data-mode="route">航路移動</button>
+  <button type="button" class="mode-btn active" data-mode="inspect">閲覧・選択</button>
+  <button type="button" class="mode-btn" data-mode="waypoint" id="btn-mode-waypoint" disabled>進路指定</button>
+  <button type="button" class="mode-btn danger" id="btn-clear-route" style="display:none;">進路クリア</button>
 </nav>
 
 <script src="./game/logistics.js"></script>
@@ -240,19 +316,21 @@
 <script>
 (function() {
   if (!window.SolomonLogistics || !window.SolomonMap) {
-    document.getElementById('detail-name').textContent = 'スクリプトの読み込みに失敗しました（game/logistics.js または map/solomon-map.js）';
+    document.getElementById('detail-name').textContent = 'スクリプトの読み込みに失敗しました';
     return;
   }
 
   const logisticsApi = window.SolomonLogistics;
   const mapApi = window.SolomonMap;
-  const MIN_ZOOM = 0.7;
+  const MIN_ZOOM = 0.42;
   const MAX_ZOOM = 12.0;
   const MAX_LOG_LINES = 80;
   const TOUCH_GUARD_MS = 500;
 
   const canvas = document.getElementById('solomon-canvas');
   const ctx = canvas.getContext('2d');
+  const turnBadge = document.getElementById('turn-badge');
+  const nextTurnBtn = document.getElementById('next-turn-btn');
   const detailName = document.getElementById('detail-name');
   const detailMeta = document.getElementById('detail-meta');
   const logBox = document.getElementById('log-box');
@@ -260,10 +338,16 @@
   const rightPanel = document.getElementById('right-panel');
   const toggleLeftBtn = document.getElementById('toggle-left');
   const toggleRightBtn = document.getElementById('toggle-right');
-  const modeButtons = Array.from(document.querySelectorAll('#mode-bar .mode-btn'));
+  const btnModeInspect = document.querySelector('#mode-bar .mode-btn[data-mode="inspect"]');
+  const btnModeWaypoint = document.getElementById('btn-mode-waypoint');
+  const btnClearRoute = document.getElementById('btn-clear-route');
 
-  let selectedBaseId = 'guadalcanal';
-  let activeMode = 'route';
+  let currentTurn = 1;
+  let fleets = logisticsApi.createInitialFleets();
+  let selectedType = 'fleet';
+  let selectedId = 'jp_kidobutai';
+  let activeMode = 'inspect';
+
   let viewW = 360, viewH = 360;
   let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchStartDist = null, pinchStartScale = 1.0, prevTouchCount = 0;
@@ -278,8 +362,43 @@
     }
   }
 
+  function getSelectedFleet() {
+    return selectedType === 'fleet' ? fleets.find((f) => f.id === selectedId) : null;
+  }
+
+  function setMode(nextMode) {
+    if (nextMode === 'waypoint' && !getSelectedFleet()) return;
+    activeMode = nextMode;
+    btnModeInspect.classList.toggle('active', activeMode === 'inspect');
+    btnModeWaypoint.classList.toggle('active', activeMode === 'waypoint');
+  }
+
+  function updateModeBar() {
+    const fleet = getSelectedFleet();
+    btnModeWaypoint.disabled = !fleet;
+    if (!fleet && activeMode === 'waypoint') {
+      setMode('inspect');
+    }
+    const hasWaypoints = Boolean(fleet && fleet.waypoints && fleet.waypoints.length > 0);
+    btnClearRoute.style.display = hasWaypoints ? 'block' : 'none';
+  }
+
+  function updateTurnHeader() {
+    const info = logisticsApi.getTurnInfo(currentTurn);
+    turnBadge.textContent = `T${info.turn}/${info.maxTurn} | ${info.dateText} ${info.phaseIcon}${info.phaseLabel}`;
+    turnBadge.className = 'turn-badge ' + (info.phase !== 'day' ? info.phase : '');
+    nextTurnBtn.disabled = currentTurn >= info.maxTurn;
+  }
+
   function render() {
-    mapApi.drawMap(ctx, viewW, viewH, selectedBaseId, logisticsApi.bases);
+    const info = logisticsApi.getTurnInfo(currentTurn);
+    mapApi.drawMap(ctx, viewW, viewH, {
+      bases: logisticsApi.bases,
+      fleets,
+      selectedType,
+      selectedId,
+      phase: info.phase
+    });
   }
 
   function zoomAt(factor, pivotX, pivotY) {
@@ -300,15 +419,16 @@
     render();
   }
 
-  function updateBaseDetail(base) {
+  function selectBase(base, shouldFocus = false) {
+    selectedType = 'base';
+    selectedId = base.id;
+    setMode('inspect');
+    updateModeBar();
+
     detailName.textContent = `${base.name} [${logisticsApi.ownerLabel(base.owner)}]`;
-    detailName.className = 'base-name ' + (
+    detailName.className = 'unit-name ' + (
       base.owner === 'JP' ? 'owner-jp' : base.owner === 'US' ? 'owner-us' : 'owner-neutral'
     );
-    const routeNames = base.routes.map((r) => {
-      const target = logisticsApi.getBaseById(r.to);
-      return `${target ? target.short : r.to}(${r.nm}nm)`;
-    }).join(' / ');
 
     detailMeta.innerHTML =
       `<span>燃料: <b>${base.fuel}</b></span>` +
@@ -316,7 +436,118 @@
       `<span>飛行場Lv: <b>${base.airbaseLv}</b></span>` +
       `<span>泊地Lv: <b>${base.portLv}</b></span>` +
       `<span style="width:100%;">備考: ${base.note}</span>` +
-      `<span style="width:100%;">海路: ${routeNames || 'なし'}</span>`;
+      `<span style="width:100%;">接続海路（タップで移動）:</span>` +
+      `<div class="route-chip-list" id="base-route-chips"></div>`;
+
+    const chipContainer = document.getElementById('base-route-chips');
+    if (base.routes && base.routes.length > 0) {
+      base.routes.forEach((r) => {
+        const target = logisticsApi.getBaseById(r.to);
+        if (!target) return;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'route-chip';
+        chip.textContent = `${target.short} (${r.nm}nm)`;
+        chip.addEventListener('click', () => {
+          selectBase(target, true);
+          addLog(`海路参照移動: ${target.name}`);
+        });
+        chipContainer.appendChild(chip);
+      });
+    } else {
+      chipContainer.textContent = 'なし';
+    }
+
+    if (shouldFocus) {
+      mapApi.focusGeo(base.lat, base.lon, Math.max(1.1, mapApi.getView().scale), viewW, viewH);
+    }
+    render();
+  }
+
+  function selectFleet(fleet) {
+    selectedType = 'fleet';
+    selectedId = fleet.id;
+    updateModeBar();
+
+    detailName.textContent = `${fleet.name} [${logisticsApi.ownerLabel(fleet.owner)}]`;
+    detailName.className = 'unit-name ' + (fleet.owner === 'JP' ? 'owner-jp' : 'owner-us');
+
+    const stats = logisticsApi.calcFleetRouteStats(fleet);
+    const geoPts = [[fleet.lat, fleet.lon], ...(fleet.waypoints || [])];
+    const collision = mapApi.checkRouteLandCollision(geoPts);
+
+    let routeStatusHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
+    if (fleet.waypoints && fleet.waypoints.length > 0) {
+      if (collision.hasCollision) {
+        routeStatusHtml = `<span style="width:100%;" class="warn-text">⚠ 警告: ${collision.islandName}に接触（進路を引き直してください）</span>`;
+      } else {
+        const fuelWarn = stats.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : '';
+        routeStatusHtml = `<span style="width:100%;" class="ok-text">予定針路: ${fleet.waypoints.length}点 / ${stats.nm}nm / 所要 ${stats.hours}h / 消費燃料 ${stats.fuelCost}${fuelWarn}</span>`;
+      }
+    }
+
+    detailMeta.innerHTML =
+      `<span>速力: <b>${fleet.speedKt}kt</b></span>` +
+      `<span>燃料: <b>${fleet.fuel}/${fleet.maxFuel}</b></span>` +
+      `<span style="width:100%;">編成: ${fleet.composition}</span>` +
+      routeStatusHtml;
+
+    render();
+  }
+
+  function refreshSelectedDetail() {
+    if (selectedType === 'fleet') {
+      const f = getSelectedFleet();
+      if (f) selectFleet(f);
+    } else {
+      const b = logisticsApi.getBaseById(selectedId);
+      if (b) selectBase(b, false);
+    }
+  }
+
+  function advanceOneHour() {
+    if (currentTurn >= 72) return;
+
+    // 1. 陸地接触している進路があるかチェック
+    for (const f of fleets) {
+      if (f.waypoints && f.waypoints.length > 0) {
+        const col = mapApi.checkRouteLandCollision([[f.lat, f.lon], ...f.waypoints]);
+        if (col.hasCollision) {
+          selectFleet(f);
+          addLog(`⚠ ${f.short} の進路が${col.islandName}に接触しているため進行できません。`);
+          return;
+        }
+      }
+    }
+
+    // 2. 各艦隊を1時間分移動
+    fleets.forEach((f) => {
+      if (!f.waypoints || f.waypoints.length === 0) return;
+      let remainingNm = f.speedKt;
+      while (remainingNm > 0.01 && f.waypoints.length > 0) {
+        const nextWp = f.waypoints[0];
+        const dist = logisticsApi.calcNauticalMiles(f.lat, f.lon, nextWp[0], nextWp[1]);
+        if (dist <= remainingNm) {
+          f.lat = nextWp[0];
+          f.lon = nextWp[1];
+          f.waypoints.shift();
+          remainingNm -= dist;
+        } else {
+          const ratio = remainingNm / dist;
+          f.lat += (nextWp[0] - f.lat) * ratio;
+          f.lon += (nextWp[1] - f.lon) * ratio;
+          remainingNm = 0;
+        }
+      }
+      f.fuel = Math.max(0, f.fuel - (f.fuelPerHour || 15));
+    });
+
+    currentTurn += 1;
+    const info = logisticsApi.getTurnInfo(currentTurn);
+    updateTurnHeader();
+    updateModeBar();
+    refreshSelectedDetail();
+    addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
   }
 
   function resizeCanvas() {
@@ -339,8 +570,43 @@
       resizeCanvas();
     });
   }
-  bindPanelToggle(toggleLeftBtn, leftPanel, '拠点 ▶', '◀ 拠点');
+  bindPanelToggle(toggleLeftBtn, leftPanel, '情報 ▶', '◀ 情報');
   bindPanelToggle(toggleRightBtn, rightPanel, '◀ 作戦', '作戦 ▶');
+
+  function handleMapTap(sx, sy) {
+    const fleet = getSelectedFleet();
+
+    // 進路指定モード中はタップ地点をウェイポイントとして追加
+    if (activeMode === 'waypoint' && fleet) {
+      const geo = mapApi.pixelToGeo(sx, sy, viewW, viewH);
+      const lat = Number(geo.lat.toFixed(3));
+      const lon = Number(geo.lon.toFixed(3));
+      fleet.waypoints.push([lat, lon]);
+      updateModeBar();
+      selectFleet(fleet);
+
+      const col = mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...fleet.waypoints]);
+      if (col.hasCollision) {
+        addLog(`⚠ ${fleet.short}: 中継点${fleet.waypoints.length}が${col.islandName}に接触！`);
+      } else {
+        const st = logisticsApi.calcFleetRouteStats(fleet);
+        addLog(`${fleet.short}: 中継点${fleet.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
+      }
+      return;
+    }
+
+    // 閲覧・選択モード中はユニット選択
+    const hit = mapApi.findHitUnit(sx, sy, viewW, viewH, logisticsApi.bases, fleets);
+    if (hit) {
+      if (hit.type === 'fleet') {
+        selectFleet(hit.item);
+        addLog(`艦隊選択: ${hit.item.name}`);
+      } else {
+        selectBase(hit.item, false);
+        addLog(`拠点選択: ${hit.item.name}（${logisticsApi.ownerLabel(hit.item.owner)}）`);
+      }
+    }
+  }
 
   function startDrag(x, y) {
     isDragging = true;
@@ -367,13 +633,7 @@
     if (!isDragging) return;
     if (!hasDragged && !wasPinching && typeof clientX === 'number') {
       const rect = canvas.getBoundingClientRect();
-      const hitBase = mapApi.findHitBase(clientX - rect.left, clientY - rect.top, viewW, viewH, logisticsApi.bases);
-      if (hitBase) {
-        selectedBaseId = hitBase.id;
-        updateBaseDetail(hitBase);
-        render();
-        addLog(`[${activeMode}] 拠点選択: ${hitBase.name}（${logisticsApi.ownerLabel(hitBase.owner)}）`);
-      }
+      handleMapTap(clientX - rect.left, clientY - rect.top);
     }
     isDragging = false;
   }
@@ -471,23 +731,51 @@
   document.getElementById('zoom-reset').addEventListener('click', () => {
     mapApi.resetView();
     render();
-    addLog('海図表示を全体（1.0x）に戻しました。');
+    addLog('主戦場表示（1.0x）に戻しました。');
   });
 
-  modeButtons.forEach((btn) => {
+  // 戦域ショートカットボタン
+  document.querySelectorAll('.sector-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (btn.dataset.mode === activeMode) return;
-      activeMode = btn.dataset.mode;
-      modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
-      addLog(`モード切替: ${btn.textContent}`);
+      const targetBase = logisticsApi.getBaseById(btn.dataset.sector);
+      if (!targetBase) return;
+      mapApi.focusGeo(targetBase.lat, targetBase.lon, 1.15, viewW, viewH);
+      render();
+      addLog(`戦域移動: ${targetBase.short}`);
     });
   });
 
+  // 下部モードバー操作
+  btnModeInspect.addEventListener('click', () => {
+    if (activeMode === 'inspect') return;
+    setMode('inspect');
+    addLog('モード: 閲覧・選択');
+  });
+
+  btnModeWaypoint.addEventListener('click', () => {
+    const fleet = getSelectedFleet();
+    if (!fleet || activeMode === 'waypoint') return;
+    setMode('waypoint');
+    addLog(`モード: 進路指定（海図タップで ${fleet.short} の中継点を追加）`);
+  });
+
+  btnClearRoute.addEventListener('click', () => {
+    const fleet = getSelectedFleet();
+    if (!fleet) return;
+    fleet.waypoints = [];
+    updateModeBar();
+    selectFleet(fleet);
+    addLog(`${fleet.short} の予定進路をクリアしました。`);
+  });
+
+  nextTurnBtn.addEventListener('click', advanceOneHour);
+
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
-  const initialBase = logisticsApi.getBaseById(selectedBaseId);
-  if (initialBase) updateBaseDetail(initialBase);
-  addLog('拠点データを game/logistics.js へ分離しました。');
+  updateTurnHeader();
+  const initialFleet = fleets.find((f) => f.id === selectedId);
+  if (initialFleet) selectFleet(initialFleet);
+  addLog('戦闘マップ初期化完了（艦隊進路・陸地接触判定・時間帯対応）。');
 })();
 </script>
 </body>
