@@ -273,16 +273,17 @@
   // 個別艦艇の最終性能計算（改装補正込み）
   function getShipEffectiveStats(ship) {
     const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0 };
+    const cruiseKt = base.cruiseKt || 18;
     const stat = {
       name: ship?.name || base.name,
       className: base.name,
       role: base.role,
-      ecoKt: base.ecoKt || Math.round(base.cruiseKt * 0.75),
-      cruiseKt: base.cruiseKt,
-      maxKt: base.maxKt,
-      aa: base.aa,
-      asw: base.asw,
-      cargo: base.cargo
+      ecoKt: base.ecoKt || Math.round(cruiseKt * 0.75),
+      cruiseKt,
+      maxKt: base.maxKt || Math.round(cruiseKt * 1.35),
+      aa: base.aa || 0,
+      asw: base.asw || 0,
+      cargo: base.cargo || 0
     };
     (ship?.mods || []).forEach((modKey) => {
       const m = REFIT_PRESETS[modKey];
