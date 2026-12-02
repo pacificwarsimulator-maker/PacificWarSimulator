@@ -249,6 +249,7 @@
   const MIN_ZOOM = 0.7;
   const MAX_ZOOM = 12.0;
   const MAX_LOG_LINES = 80;
+  const TOUCH_GUARD_MS = 500;
 
   const canvas = document.getElementById('solomon-canvas');
   const ctx = canvas.getContext('2d');
@@ -266,6 +267,7 @@
   let viewW = 360, viewH = 360;
   let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchStartDist = null, pinchStartScale = 1.0, prevTouchCount = 0;
+  let wasPinching = false, lastTouchTime = 0;
 
   function addLog(text) {
     const line = document.createElement('div');
@@ -325,6 +327,8 @@
     canvas.width = Math.floor(viewW * dpr);
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cur = mapApi.getView();
+    mapApi.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
     render();
   }
 
@@ -361,7 +365,7 @@
 
   function endDrag(clientX, clientY) {
     if (!isDragging) return;
-    if (!hasDragged && typeof clientX === 'number') {
+    if (!hasDragged && !wasPinching && typeof clientX === 'number') {
       const rect = canvas.getBoundingClientRect();
       const hitBase = mapApi.findHitBase(clientX - rect.left, clientY - rect.top, viewW, viewH, logisticsApi.bases);
       if (hitBase) {
@@ -377,17 +381,24 @@
   function startPinch(t0, t1) {
     isDragging = false;
     hasDragged = true;
+    wasPinching = true;
     pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
     pinchStartScale = mapApi.getView().scale;
   }
 
   canvas.addEventListener('touchstart', (e) => {
+    lastTouchTime = Date.now();
     prevTouchCount = e.touches.length;
-    if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
-    else if (e.touches.length >= 2) startPinch(e.touches[0], e.touches[1]);
+    if (e.touches.length === 1) {
+      wasPinching = false;
+      startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    } else if (e.touches.length >= 2) {
+      startPinch(e.touches[0], e.touches[1]);
+    }
   }, { passive: true });
 
   canvas.addEventListener('touchmove', (e) => {
+    lastTouchTime = Date.now();
     if (e.touches.length !== prevTouchCount) {
       prevTouchCount = e.touches.length;
       if (e.touches.length === 1) {
@@ -414,11 +425,13 @@
   }, { passive: true });
 
   canvas.addEventListener('touchend', (e) => {
+    lastTouchTime = Date.now();
     prevTouchCount = e.touches.length;
     if (e.touches.length === 0) {
       const t = e.changedTouches[0];
       endDrag(t ? t.clientX : undefined, t ? t.clientY : undefined);
       pinchStartDist = null;
+      wasPinching = false;
     } else if (e.touches.length === 1) {
       startDrag(e.touches[0].clientX, e.touches[0].clientY);
       hasDragged = true;
@@ -426,15 +439,26 @@
   }, { passive: true });
 
   canvas.addEventListener('touchcancel', () => {
+    lastTouchTime = Date.now();
     isDragging = false;
     hasDragged = false;
+    wasPinching = false;
     pinchStartDist = null;
     prevTouchCount = 0;
   }, { passive: true });
 
-  canvas.addEventListener('mousedown', (e) => { if (e.button === 0) startDrag(e.clientX, e.clientY); });
-  window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
-  window.addEventListener('mouseup', (e) => { if (e.button === 0) endDrag(e.clientX, e.clientY); });
+  canvas.addEventListener('mousedown', (e) => {
+    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
+    if (e.button === 0) startDrag(e.clientX, e.clientY);
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
+    moveDrag(e.clientX, e.clientY);
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
+    if (e.button === 0) endDrag(e.clientX, e.clientY);
+  });
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -452,6 +476,7 @@
 
   modeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.mode === activeMode) return;
       activeMode = btn.dataset.mode;
       modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
       addLog(`モード切替: ${btn.textContent}`);
