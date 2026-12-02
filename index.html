@@ -302,7 +302,8 @@
         ? `<span style="width:100%;" class="warn-text">⚠ 警告: ${f.collisionIsland}に接触（進路を引き直してください）</span>`
         : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
     }
-    const fuelStr = f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${f.fuel}/${f.maxFuel}</b>`;
+    const dispFuel = Math.round(f.fuel);
+    const fuelStr = f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${dispFuel}/${f.maxFuel}</b>`;
     const countStr = sum ? `${sum.count}/${sum.maxShips}隻` : '-';
 
     detailMeta.innerHTML =
@@ -368,13 +369,25 @@
         return;
       }
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
-      ctrlF.waypoints.push([Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))]);
+      const targetPt = [Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))];
+      const startPt = ctrlF.waypoints.length ? ctrlF.waypoints[ctrlF.waypoints.length - 1] : [ctrlF.lat, ctrlF.lon];
+
+      const res = map.buildAvoidanceWaypoints(startPt, targetPt);
+      if (res.blockedByLand) {
+        addLog(`⚠ ${ctrlF.short}: 陸地の上には進路を指定できません（海面をタップしてください）`);
+        return;
+      }
+
+      ctrlF.waypoints.push(...res.waypoints);
       const hitIsl = updateCollision(ctrlF);
       selectFleet(ctrlF);
-      if (hitIsl) addLog(`⚠ ${ctrlF.short}: 中継点${ctrlF.waypoints.length}が${hitIsl}に接触！`);
-      else {
+
+      if (hitIsl) {
+        addLog(`⚠ ${ctrlF.short}: ${hitIsl}付近の狭い海峡を通過できません（手前に中継点を置いてください）`);
+      } else {
         const st = api.calcFleetRouteStats(ctrlF);
-        addLog(`${ctrlF.short}: 中継点${ctrlF.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
+        const avoidNote = res.avoidedIslands.length ? `（${res.avoidedIslands.join('・')}を自動迂回）` : '';
+        addLog(`${ctrlF.short}: 進路設定${avoidNote}（計${st.nm}nm / ${st.hours}h）`);
       }
       return;
     }
@@ -486,7 +499,10 @@
         if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
         else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
       }
-      if (steamed > 0) f.fuel = Math.max(0, f.fuel - Math.max(1, Math.round((steamed / Math.max(1, speedKt)) * fuelPerHour)));
+      if (steamed > 0) {
+        const usedFuel = Number(((steamed / Math.max(1, speedKt)) * fuelPerHour).toFixed(1));
+        f.fuel = Math.max(0, Number((f.fuel - usedFuel).toFixed(1)));
+      }
       updateCollision(f);
       if (f.fuel === 0) addLog(`⚠ ${f.short} の燃料が尽きました！`);
     });
