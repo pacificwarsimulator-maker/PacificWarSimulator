@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PacificWarSimulator - 第二次ソロモン海戦</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #07131f;
+    color: #d8e8f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  header {
+    background: #0d2136;
+    border-bottom: 1px solid #1e4266;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.5px; }
+  .turn-info { background: #143252; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+
+  #map-container {
+    flex: 1;
+    position: relative;
+    background: #050e17;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #status-bar {
+    background: #0b1b2b;
+    border-top: 1px solid #1e4266;
+    padding: 8px 12px;
+    font-size: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .team-jp { color: #ff7b7b; }
+  .team-us { color: #6eb5ff; }
+
+  #controls {
+    background: #0d2136;
+    border-top: 1px solid #1e4266;
+    padding: 8px 12px;
+    display: flex;
+    gap: 8px;
+  }
+  button {
+    flex: 1;
+    background: #1a4b78;
+    color: #fff;
+    border: 1px solid #357ab8;
+    border-radius: 6px;
+    padding: 10px 6px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:active { background: #2669a6; }
+
+  #log-box {
+    height: 76px;
+    background: #040a10;
+    border-top: 1px solid #1e4266;
+    padding: 6px 10px;
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-y: auto;
+    color: #9bb8d3;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">PacificWarSimulator v1.0</div>
+  <div class="turn-info" id="turn-display">TURN 1 / 06:00</div>
+</header>
+
+<div id="map-container">
+  <canvas id="tactical-canvas"></canvas>
+</div>
+
+<div id="status-bar">
+  <div class="team-jp" id="jp-status">日本軍: 機動部隊 (健全)</div>
+  <div class="team-us" id="us-status">米軍: 第61任務部隊 (健全)</div>
+</div>
+
+<div id="controls">
+  <button id="btn-advance">1時間進める</button>
+  <button id="btn-recon">索敵機発艦</button>
+</div>
+
+<div id="log-box"></div>
+
+<script>
+(function() {
+  // === 1. ゲーム状態データ ===
+  const state = {
+    turn: 1,
+    hour: 6,
+    fleets: [
+      { id: 'jp1', name: '第一航空戦隊(翔鶴・瑞鶴)', side: 'JP', x: 0.78, y: 0.28, hp: 100 },
+      { id: 'jp2', name: '前衛部隊(比叡・霧島)',     side: 'JP', x: 0.70, y: 0.42, hp: 100 },
+      { id: 'us1', name: '第61任務部隊(エンタープライズ)', side: 'US', x: 0.25, y: 0.72, hp: 100 }
+    ],
+    selectedId: 'jp1'
+  };
+
+  // === 2. DOM要素の取得 ===
+  const canvas = document.getElementById('tactical-canvas');
+  const ctx = canvas.getContext('2d');
+  const turnDisplay = document.getElementById('turn-display');
+  const logBox = document.getElementById('log-box');
+  const btnAdvance = document.getElementById('btn-advance');
+  const btnRecon = document.getElementById('btn-recon');
+
+  // === 3. ログ出力関数 ===
+  function addLog(msg) {
+    const timeStr = String(state.hour).padStart(2, '0') + ':00';
+    const line = document.createElement('div');
+    line.textContent = '[' + timeStr + '] ' + msg;
+    logBox.prepend(line);
+  }
+
+  // === 4. Canvasリサイズとレーダー海図描画 ===
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    drawMap();
+  }
+
+  function drawMap() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // グリッド線
+    ctx.strokeStyle = '#112a42';
+    ctx.lineWidth = 1;
+    const step = 40;
+    for (let x = 0; x < w; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = 0; y < h; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    // ガダルカナル島（簡易ランドマーク）
+    const islandX = w * 0.35;
+    const islandY = h * 0.85;
+    ctx.fillStyle = '#1d3a2f';
+    ctx.strokeStyle = '#366b56';
+    ctx.beginPath();
+    ctx.ellipse(islandX, islandY, 48, 18, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7bb89e';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('ガダルカナル島', islandX - 38, islandY + 4);
+
+    // 艦隊マーカーの描画
+    state.fleets.forEach(function(f) {
+      const px = f.x * w;
+      const py = f.y * h;
+      const isSelected = f.id === state.selectedId;
+
+      if (isSelected) {
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = f.side === 'JP' ? '#ff5252' : '#448aff';
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#e3f2fd';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(f.name, px + 10, py + 4);
+    });
+  }
+
+  // === 5. 操作イベント ===
+  btnAdvance.addEventListener('click', function() {
+    state.turn += 1;
+    state.hour = (state.hour + 1) % 24;
+    turnDisplay.textContent = 'TURN ' + state.turn + ' / ' + String(state.hour).padStart(2, '0') + ':00';
+
+    // テスト用の簡単な移動（南下・北上）
+    state.fleets.forEach(function(f) {
+      if (f.side === 'JP') f.y = Math.min(0.8, f.y + 0.02);
+      if (f.side === 'US') f.y = Math.max(0.2, f.y - 0.015);
+    });
+
+    addLog('艦隊が針路を維持して前進。');
+    drawMap();
+  });
+
+  btnRecon.addEventListener('click', function() {
+    addLog('索敵機を発艦させました。周辺海域を警戒中。');
+  });
+
+  // 艦隊タップで選択切り替え
+  canvas.addEventListener('click', function(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+
+    state.fleets.forEach(function(f) {
+      const dx = f.x * canvas.width - clickX;
+      const dy = f.y * canvas.height - clickY;
+      if (Math.hypot(dx, dy) < 25) {
+        state.selectedId = f.id;
+        addLog('選択艦隊: ' + f.name);
+        drawMap();
+      }
+    });
+  });
+
+  // === 6. 初期化 ===
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+  addLog('PacificWarSimulator 起動：第二次ソロモン海戦 作戦開始。艦隊をタップして選択できます。');
+})();
+</script>
+</body>
+</html>
