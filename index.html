@@ -7,7 +7,7 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background-color: #06101a;
+    background: #06101a;
     color: #d8e8f5;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     display: flex;
@@ -28,7 +28,6 @@
   .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.5px; }
   .subtitle { color: #8fb4d6; font-size: 11px; }
 
-  /* メイン領域：基本は縦積み、横向き画面（orientation: landscape）で3ペイン化 */
   #main-workspace {
     flex: 1;
     display: flex;
@@ -36,7 +35,6 @@
     min-height: 0;
     overflow: hidden;
   }
-
   #map-container {
     flex: 1;
     position: relative;
@@ -52,11 +50,20 @@
     touch-action: none;
     cursor: grab;
   }
-  canvas:active {
-    cursor: grabbing;
-  }
+  canvas:active { cursor: grabbing; }
 
-  /* 左右パネル格納・展開ボタン（マップ上部左右に配置） */
+  .map-btn {
+    border: 1px solid #2b5b84;
+    background: rgba(11, 29, 47, 0.88);
+    color: #dff2ff;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .map-btn:active { background: rgba(34, 84, 128, 0.95); }
+
   .panel-toggle-btn {
     position: absolute;
     top: 8px;
@@ -64,19 +71,8 @@
     height: 28px;
     padding: 0 9px;
     border-radius: 5px;
-    border: 1px solid #2b5b84;
-    background: rgba(11, 29, 47, 0.88);
-    color: #dff2ff;
     font-size: 11px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: manipulation;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  }
-  .panel-toggle-btn:active {
-    background: rgba(34, 84, 128, 0.95);
   }
   #toggle-left { left: 8px; }
   #toggle-right { right: 8px; }
@@ -90,26 +86,8 @@
     gap: 6px;
     z-index: 5;
   }
-  .zoom-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    border: 1px solid #2b5b84;
-    background: rgba(11, 29, 47, 0.88);
-    color: #dff2ff;
-    font-size: 15px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: manipulation;
-  }
-  .zoom-btn:active {
-    background: rgba(34, 84, 128, 0.95);
-  }
-  .zoom-btn.reset-btn {
-    font-size: 10px;
-  }
+  .zoom-btn { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
+  .zoom-btn.reset-btn { font-size: 10px; }
 
   .side-panel {
     background: #0a1929;
@@ -127,31 +105,17 @@
     padding-bottom: 3px;
     margin-bottom: 6px;
   }
-  .base-name {
-    font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 4px;
-  }
+  .base-name { font-size: 13px; font-weight: bold; margin-bottom: 4px; }
   .owner-jp { color: #ff7b7b; }
   .owner-us { color: #6eb5ff; }
   .owner-neutral { color: #a7b8c9; }
-  .base-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    color: #b7d2eb;
-    font-size: 11px;
-  }
+  .base-meta { display: flex; flex-wrap: wrap; gap: 8px; color: #b7d2eb; font-size: 11px; }
   .info-card {
     background: rgba(13, 33, 54, 0.72);
     border: 1px solid rgba(43, 91, 132, 0.45);
     border-radius: 5px;
     padding: 6px 8px;
-    margin-bottom: 6px;
     color: #c5dcf0;
-  }
-  .info-card:last-child {
-    margin-bottom: 0;
   }
 
   #log-box {
@@ -164,8 +128,6 @@
     overflow-y: auto;
     color: #9bb8d3;
   }
-
-  /* 下部モードバー */
   #mode-bar {
     display: flex;
     gap: 4px;
@@ -188,14 +150,11 @@
   .mode-btn.active {
     background: #17436e;
     border-color: #5cc8ff;
-    color: #ffffff;
+    color: #fff;
   }
 
-  /* 横向き（ランドスケープ）時の3ペイン配置 */
   @media (orientation: landscape) {
-    #main-workspace {
-      flex-direction: row;
-    }
+    #main-workspace { flex-direction: row; }
     #left-panel {
       width: 25%;
       min-width: 190px;
@@ -205,10 +164,7 @@
       display: flex;
       flex-direction: column;
     }
-    #map-container {
-      flex: 1;
-      height: 100%;
-    }
+    #map-container { flex: 1; height: 100%; }
     #right-panel {
       width: 24%;
       min-width: 180px;
@@ -227,7 +183,6 @@
     }
   }
 
-  /* 縦向き・横向き問わず確実に格納するためのルール（末尾に配置） */
   .side-panel.collapsed,
   #left-panel.collapsed,
   #right-panel.collapsed {
@@ -252,13 +207,13 @@
   </aside>
 
   <div id="map-container">
-    <button type="button" class="panel-toggle-btn" id="toggle-left" title="左パネル格納/展開">◀ 拠点</button>
-    <button type="button" class="panel-toggle-btn" id="toggle-right" title="右パネル格納/展開">作戦 ▶</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 拠点</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls" aria-label="マップ拡大縮小">
-      <button type="button" class="zoom-btn" id="zoom-in" title="拡大">+</button>
-      <button type="button" class="zoom-btn" id="zoom-out" title="縮小">−</button>
-      <button type="button" class="zoom-btn reset-btn" id="zoom-reset" title="全体表示">1x</button>
+      <button type="button" class="map-btn zoom-btn" id="zoom-in" title="拡大">+</button>
+      <button type="button" class="map-btn zoom-btn" id="zoom-out" title="縮小">−</button>
+      <button type="button" class="map-btn zoom-btn reset-btn" id="zoom-reset" title="全体表示">1x</button>
     </div>
   </div>
 
@@ -287,9 +242,6 @@
   }
 
   const mapApi = window.SolomonMap;
-  let selectedBaseId = 'guadalcanal';
-  let activeMode = 'route';
-
   const MIN_ZOOM = 0.7;
   const MAX_ZOOM = 12.0;
   const MAX_LOG_LINES = 80;
@@ -299,25 +251,17 @@
   const detailName = document.getElementById('detail-name');
   const detailMeta = document.getElementById('detail-meta');
   const logBox = document.getElementById('log-box');
-  const zoomInBtn = document.getElementById('zoom-in');
-  const zoomOutBtn = document.getElementById('zoom-out');
-  const zoomResetBtn = document.getElementById('zoom-reset');
   const leftPanel = document.getElementById('left-panel');
   const rightPanel = document.getElementById('right-panel');
   const toggleLeftBtn = document.getElementById('toggle-left');
   const toggleRightBtn = document.getElementById('toggle-right');
-  const modeButtons = Array.prototype.slice.call(document.querySelectorAll('#mode-bar .mode-btn'));
+  const modeButtons = Array.from(document.querySelectorAll('#mode-bar .mode-btn'));
 
-  let viewW = 360;
-  let viewH = 360;
-
-  let isDragging = false;
-  let hasDragged = false;
-  let lastX = 0;
-  let lastY = 0;
-  let pinchStartDist = null;
-  let pinchStartScale = 1.0;
-  let prevTouchCount = 0;
+  let selectedBaseId = 'guadalcanal';
+  let activeMode = 'route';
+  let viewW = 360, viewH = 360;
+  let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
+  let pinchStartDist = null, pinchStartScale = 1.0, prevTouchCount = 0;
 
   function addLog(text) {
     const line = document.createElement('div');
@@ -332,48 +276,41 @@
     mapApi.drawMap(ctx, viewW, viewH, selectedBaseId);
   }
 
-  function resetMapView() {
-    mapApi.resetView();
-    render();
-    addLog('海図表示を全体（1.0x）に戻しました。');
-  }
-
   function zoomAt(factor, pivotX, pivotY) {
-    const current = mapApi.getView();
-    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, current.scale * factor));
-    const ratio = nextScale / current.scale;
+    const cur = mapApi.getView();
+    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cur.scale * factor));
+    const ratio = nextScale / cur.scale;
+    const cx = viewW * 0.5, cy = viewH * 0.5;
+    const px = typeof pivotX === 'number' ? pivotX : cx;
+    const py = typeof pivotY === 'number' ? pivotY : cy;
 
-    const cx = viewW * 0.5;
-    const cy = viewH * 0.5;
-    const px = (typeof pivotX === 'number') ? pivotX : cx;
-    const py = (typeof pivotY === 'number') ? pivotY : cy;
-
-    const nextOffsetX = (px - cx) - ((px - cx) - current.offsetX) * ratio;
-    const nextOffsetY = (py - cy) - ((py - cy) - current.offsetY) * ratio;
-
-    mapApi.setView(nextScale, nextOffsetX, nextOffsetY, viewW, viewH);
+    mapApi.setView(
+      nextScale,
+      (px - cx) - ((px - cx) - cur.offsetX) * ratio,
+      (py - cy) - ((py - cy) - cur.offsetY) * ratio,
+      viewW,
+      viewH
+    );
     render();
   }
 
   function updateBaseDetail(base) {
-    detailName.textContent = base.name + ' [' + mapApi.ownerLabel(base.owner) + ']';
+    detailName.textContent = `${base.name} [${mapApi.ownerLabel(base.owner)}]`;
     detailName.className = 'base-name ' + (
-      base.owner === 'JP' ? 'owner-jp' :
-      base.owner === 'US' ? 'owner-us' : 'owner-neutral'
+      base.owner === 'JP' ? 'owner-jp' : base.owner === 'US' ? 'owner-us' : 'owner-neutral'
     );
-
-    const routeNames = base.routes.map(function(r) {
+    const routeNames = base.routes.map((r) => {
       const target = mapApi.getBaseById(r.to);
-      return (target ? target.short : r.to) + '(' + r.nm + 'nm)';
+      return `${target ? target.short : r.to}(${r.nm}nm)`;
     }).join(' / ');
 
     detailMeta.innerHTML =
-      '<span>燃料: <b>' + base.fuel + '</b></span>' +
-      '<span>補給: <b>' + base.supply + '</b></span>' +
-      '<span>飛行場Lv: <b>' + base.airbaseLv + '</b></span>' +
-      '<span>泊地Lv: <b>' + base.portLv + '</b></span>' +
-      '<span style="width:100%;">備考: ' + base.note + '</span>' +
-      '<span style="width:100%;">航路: ' + (routeNames || 'なし') + '</span>';
+      `<span>燃料: <b>${base.fuel}</b></span>` +
+      `<span>補給: <b>${base.supply}</b></span>` +
+      `<span>飛行場Lv: <b>${base.airbaseLv}</b></span>` +
+      `<span>泊地Lv: <b>${base.portLv}</b></span>` +
+      `<span style="width:100%;">備考: ${base.note}</span>` +
+      `<span style="width:100%;">航路: ${routeNames || 'なし'}</span>`;
   }
 
   function resizeCanvas() {
@@ -384,198 +321,136 @@
     canvas.width = Math.floor(viewW * dpr);
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    canvas._cssWidth = viewW;
-    canvas._cssHeight = viewH;
     render();
   }
 
-  toggleLeftBtn.addEventListener('click', function() {
-    const collapsed = leftPanel.classList.toggle('collapsed');
-    toggleLeftBtn.textContent = collapsed ? '拠点 ▶' : '◀ 拠点';
-    resizeCanvas();
-  });
-
-  toggleRightBtn.addEventListener('click', function() {
-    const collapsed = rightPanel.classList.toggle('collapsed');
-    toggleRightBtn.textContent = collapsed ? '◀ 作戦' : '作戦 ▶';
-    resizeCanvas();
-  });
-
-  function handleTap(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const clickX = clientX - rect.left;
-    const clickY = clientY - rect.top;
-    const hitBase = mapApi.findHitBase(clickX, clickY, viewW, viewH);
-
-    if (hitBase) {
-      selectedBaseId = hitBase.id;
-      updateBaseDetail(hitBase);
-      render();
-      addLog('[' + activeMode + '] 拠点選択: ' + hitBase.name + '（' + mapApi.ownerLabel(hitBase.owner) + '）');
-    }
+  function bindPanelToggle(btn, panel, openText, closeText) {
+    btn.addEventListener('click', () => {
+      const collapsed = panel.classList.toggle('collapsed');
+      btn.textContent = collapsed ? openText : closeText;
+      resizeCanvas();
+    });
   }
+  bindPanelToggle(toggleLeftBtn, leftPanel, '拠点 ▶', '◀ 拠点');
+  bindPanelToggle(toggleRightBtn, rightPanel, '◀ 作戦', '作戦 ▶');
 
-  canvas.addEventListener('touchstart', function(e) {
-    prevTouchCount = e.touches.length;
-    if (e.touches.length === 1) {
-      isDragging = true;
-      hasDragged = false;
-      pinchStartDist = null;
-      lastX = e.touches[0].clientX;
-      lastY = e.touches[0].clientY;
-    } else if (e.touches.length >= 2) {
-      isDragging = false;
-      hasDragged = true;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDist = Math.hypot(dx, dy);
-      pinchStartScale = mapApi.getView().scale;
-    }
-  }, { passive: true });
-
-  canvas.addEventListener('touchmove', function(e) {
-    // 指の本数が変わった直後は基準座標をリセットしてジャンプを防止
-    if (e.touches.length !== prevTouchCount) {
-      prevTouchCount = e.touches.length;
-      if (e.touches.length === 1) {
-        isDragging = true;
-        hasDragged = true;
-        pinchStartDist = null;
-        lastX = e.touches[0].clientX;
-        lastY = e.touches[0].clientY;
-      } else if (e.touches.length >= 2) {
-        isDragging = false;
-        hasDragged = true;
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinchStartDist = Math.hypot(dx, dy);
-        pinchStartScale = mapApi.getView().scale;
-      }
-      return;
-    }
-
-    if (e.touches.length === 1 && isDragging) {
-      const x = e.touches[0].clientX;
-      const y = e.touches[0].clientY;
-      const dx = x - lastX;
-      const dy = y - lastY;
-      if (Math.hypot(dx, dy) > 6) {
-        hasDragged = true;
-      }
-      if (hasDragged) {
-        const cur = mapApi.getView();
-        mapApi.setView(cur.scale, cur.offsetX + dx, cur.offsetY + dy, viewW, viewH);
-        render();
-      }
-      lastX = x;
-      lastY = y;
-    } else if (e.touches.length >= 2 && pinchStartDist) {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-      if (dist > 0) {
-        const rect = canvas.getBoundingClientRect();
-        const midX = ((t0.clientX + t1.clientX) * 0.5) - rect.left;
-        const midY = ((t0.clientY + t1.clientY) * 0.5) - rect.top;
-        const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * (dist / pinchStartDist)));
-        const cur = mapApi.getView();
-        const factor = targetScale / cur.scale;
-        zoomAt(factor, midX, midY);
-      }
-    }
-  }, { passive: true });
-
-  canvas.addEventListener('touchend', function(e) {
-    prevTouchCount = e.touches.length;
-    if (e.touches.length === 0) {
-      if (!hasDragged && e.changedTouches.length > 0) {
-        const t = e.changedTouches[0];
-        handleTap(t.clientX, t.clientY);
-      }
-      isDragging = false;
-      pinchStartDist = null;
-    } else if (e.touches.length === 1) {
-      // 2本指ピンチから1本指へ戻った際の基準座標更新
-      lastX = e.touches[0].clientX;
-      lastY = e.touches[0].clientY;
-      isDragging = true;
-      hasDragged = true;
-      pinchStartDist = null;
-    }
-  }, { passive: true });
-
-  canvas.addEventListener('mousedown', function(e) {
-    if (e.button !== 0) return;
+  function startDrag(x, y) {
     isDragging = true;
     hasDragged = false;
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
+    pinchStartDist = null;
+    lastX = x;
+    lastY = y;
+  }
 
-  window.addEventListener('mousemove', function(e) {
+  function moveDrag(x, y) {
     if (!isDragging) return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    if (Math.hypot(dx, dy) > 6) {
-      hasDragged = true;
-    }
+    const dx = x - lastX, dy = y - lastY;
+    if (Math.hypot(dx, dy) > 6) hasDragged = true;
     if (hasDragged) {
       const cur = mapApi.getView();
       mapApi.setView(cur.scale, cur.offsetX + dx, cur.offsetY + dy, viewW, viewH);
       render();
     }
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
+    lastX = x;
+    lastY = y;
+  }
 
-  window.addEventListener('mouseup', function(e) {
+  function endDrag(clientX, clientY) {
     if (!isDragging) return;
-    if (!hasDragged && e.button === 0) {
-      handleTap(e.clientX, e.clientY);
+    if (!hasDragged && typeof clientX === 'number') {
+      const rect = canvas.getBoundingClientRect();
+      const hitBase = mapApi.findHitBase(clientX - rect.left, clientY - rect.top, viewW, viewH);
+      if (hitBase) {
+        selectedBaseId = hitBase.id;
+        updateBaseDetail(hitBase);
+        render();
+        addLog(`[${activeMode}] 拠点選択: ${hitBase.name}（${mapApi.ownerLabel(hitBase.owner)}）`);
+      }
     }
     isDragging = false;
-  });
+  }
 
-  canvas.addEventListener('wheel', function(e) {
+  function startPinch(t0, t1) {
+    isDragging = false;
+    hasDragged = true;
+    pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    pinchStartScale = mapApi.getView().scale;
+  }
+
+  canvas.addEventListener('touchstart', (e) => {
+    prevTouchCount = e.touches.length;
+    if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    else if (e.touches.length >= 2) startPinch(e.touches[0], e.touches[1]);
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== prevTouchCount) {
+      prevTouchCount = e.touches.length;
+      if (e.touches.length === 1) {
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+        hasDragged = true;
+      } else if (e.touches.length >= 2) {
+        startPinch(e.touches[0], e.touches[1]);
+      }
+      return;
+    }
+    if (e.touches.length === 1) {
+      moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    } else if (e.touches.length >= 2 && pinchStartDist) {
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+      if (dist > 0) {
+        const rect = canvas.getBoundingClientRect();
+        const midX = (t0.clientX + t1.clientX) * 0.5 - rect.left;
+        const midY = (t0.clientY + t1.clientY) * 0.5 - rect.top;
+        const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * (dist / pinchStartDist)));
+        zoomAt(targetScale / mapApi.getView().scale, midX, midY);
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', (e) => {
+    prevTouchCount = e.touches.length;
+    if (e.touches.length === 0) {
+      const t = e.changedTouches[0];
+      endDrag(t ? t.clientX : undefined, t ? t.clientY : undefined);
+      pinchStartDist = null;
+    } else if (e.touches.length === 1) {
+      startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      hasDragged = true;
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('mousedown', (e) => { if (e.button === 0) startDrag(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) endDrag(e.clientX, e.clientY); });
+
+  canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.18 : 0.85;
-    zoomAt(factor, px, py);
+    zoomAt(e.deltaY < 0 ? 1.18 : 0.85, e.clientX - rect.left, e.clientY - rect.top);
   }, { passive: false });
 
-  zoomInBtn.addEventListener('click', function() {
-    zoomAt(1.3, viewW * 0.5, viewH * 0.5);
-  });
-  zoomOutBtn.addEventListener('click', function() {
-    zoomAt(0.77, viewW * 0.5, viewH * 0.5);
-  });
-  zoomResetBtn.addEventListener('click', function() {
-    resetMapView();
+  document.getElementById('zoom-in').addEventListener('click', () => zoomAt(1.3, viewW * 0.5, viewH * 0.5));
+  document.getElementById('zoom-out').addEventListener('click', () => zoomAt(0.77, viewW * 0.5, viewH * 0.5));
+  document.getElementById('zoom-reset').addEventListener('click', () => {
+    mapApi.resetView();
+    render();
+    addLog('海図表示を全体（1.0x）に戻しました。');
   });
 
-  modeButtons.forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      const mode = btn.getAttribute('data-mode');
-      if (mode === 'reset') {
-        resetMapView();
-        return;
-      }
-      activeMode = mode;
-      modeButtons.forEach(function(b) {
-        b.classList.toggle('active', b === btn);
-      });
-      addLog('モード切替: ' + btn.textContent);
+  modeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeMode = btn.dataset.mode;
+      modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      addLog(`モード切替: ${btn.textContent}`);
     });
   });
 
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
   const initialBase = mapApi.getBaseById(selectedBaseId);
-  if (initialBase) {
-    updateBaseDetail(initialBase);
-  }
+  if (initialBase) updateBaseDetail(initialBase);
   addLog('横向き3ペイン＆モードバーのレイアウトを適用しました。');
 })();
 </script>
