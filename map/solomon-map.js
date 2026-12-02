@@ -71,69 +71,161 @@
     const dLat = (lat2 - lat1) * r;
     const dLon = (lon2 - lon1) * r;
     const h = Math.sin(dLat * 0.5) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon * 0.5) ** 2;
-    return Math.round(3440.065 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
+    return 3440.065 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+
+  // 経由点（[lat, lon]）を含む実際の海路航程（nm）を計算
+  function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {
+    const pts = [[startLat, startLon], ...(waypoints || []), [endLat, endLon]];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      total += calcNauticalMiles(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    }
+    return Math.round(total);
   }
 
   function isInsideView(x, y, w, h, margin = 32) {
     return x >= -margin && x <= w + margin && y >= -margin && y <= h + margin;
   }
 
+  // === ソロモン海域 拠点データと実海路（陸地・浅瀬を迂回する中継ウェイポイント） ===
   const rawBases = [
     {
       id: 'rabaul', name: 'ラバウル', short: 'ラバウル', owner: 'JP', lat: -4.20, lon: 152.17,
       labelSide: 'right', fuel: 5000, supply: 5000, airbaseLv: 5, portLv: 5,
       note: 'ニューブリテン島北東端・シンプソン湾の主要航空・補給拠点',
-      routeTargets: [{ to: 'buin_shortland', labelOffset: { dx: -44, dy: 4 } }]
+      routeTargets: [
+        {
+          to: 'buin_shortland',
+          waypoints: [[-4.82, 152.95], [-5.65, 153.95], [-6.45, 154.95]],
+          labelOffset: { dx: -44, dy: 4 }
+        }
+      ]
     },
     {
       id: 'buin_shortland', name: 'ブイン／ショートランド', short: 'ブイン/ショートランド', owner: 'JP', lat: -6.85, lon: 155.78,
       labelSide: 'right', fuel: 2400, supply: 2200, airbaseLv: 2, portLv: 4,
       note: 'ブーゲンビル南端〜ショートランド諸島の前進泊地',
       routeTargets: [
-        { to: 'rabaul' },
-        { to: 'new_georgia', labelOffset: { dx: -44, dy: 8 } },
-        { to: 'santa_isabel', labelOffset: { dx: 6, dy: -10 } }
+        {
+          to: 'rabaul',
+          waypoints: [[-6.45, 154.95], [-5.65, 153.95], [-4.82, 152.95]]
+        },
+        {
+          to: 'new_georgia',
+          waypoints: [[-7.28, 156.25], [-7.78, 156.68]],
+          labelOffset: { dx: -44, dy: 8 }
+        },
+        {
+          to: 'santa_isabel',
+          waypoints: [[-7.18, 156.85], [-7.55, 157.85]],
+          labelOffset: { dx: 6, dy: -10 }
+        }
       ]
     },
     {
       id: 'santa_isabel', name: 'サンタイサベル（レカタ湾）', short: 'サンタイサベル', owner: 'NEUTRAL', lat: -7.95, lon: 158.92,
       labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'サンタイサベル島北東岸レカタ湾周辺',
-      routeTargets: [{ to: 'buin_shortland' }, { to: 'tulagi', labelOffset: { dx: 10, dy: -4 } }]
+      routeTargets: [
+        {
+          to: 'buin_shortland',
+          waypoints: [[-7.55, 157.85], [-7.18, 156.85]]
+        },
+        {
+          to: 'tulagi',
+          waypoints: [[-8.38, 159.48], [-8.82, 159.88]],
+          labelOffset: { dx: 10, dy: -4 }
+        }
+      ]
     },
     {
       id: 'new_georgia', name: 'ニュージョージア（ムンダ）', short: 'ニュージョージア', owner: 'NEUTRAL', lat: -8.33, lon: 157.26,
       labelSide: 'left', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'ニュージョージア島南西端ムンダ（1942年8月時点は飛行場未建設）',
-      routeTargets: [{ to: 'buin_shortland' }, { to: 'guadalcanal', labelOffset: { dx: -46, dy: 8 } }]
+      routeTargets: [
+        {
+          to: 'buin_shortland',
+          waypoints: [[-7.78, 156.68], [-7.28, 156.25]]
+        },
+        {
+          to: 'guadalcanal',
+          waypoints: [[-8.78, 158.15], [-9.05, 159.15]],
+          labelOffset: { dx: -46, dy: 8 }
+        }
+      ]
     },
     {
       id: 'tulagi', name: 'ツラギ（ガブツ）', short: 'ツラギ', owner: 'US', lat: -9.10, lon: 160.15,
       labelSide: 'right', fuel: 900, supply: 1000, airbaseLv: 1, portLv: 3,
       note: 'フロリダ諸島南岸・鉄底海峡北側の泊地・水上機基地',
-      routeTargets: [{ to: 'santa_isabel' }, { to: 'guadalcanal', labelOffset: { dx: 14, dy: -4 } }]
+      routeTargets: [
+        {
+          to: 'santa_isabel',
+          waypoints: [[-8.82, 159.88], [-8.38, 159.48]]
+        },
+        {
+          to: 'guadalcanal',
+          waypoints: [[-9.25, 160.05]],
+          labelOffset: { dx: 14, dy: -4 }
+        }
+      ]
     },
     {
       id: 'guadalcanal', name: 'ガダルカナル（ルンガ／ヘンダーソン）', short: 'ガダルカナル', owner: 'US', lat: -9.43, lon: 160.05,
       labelSide: 'left', fuel: 1500, supply: 1600, airbaseLv: 3, portLv: 2,
       note: 'ルンガ岬周辺のヘンダーソン飛行場をめぐる主戦場',
       routeTargets: [
-        { to: 'new_georgia' }, { to: 'tulagi' },
-        { to: 'san_cristobal', labelOffset: { dx: 10, dy: -4 } },
-        { to: 'espiritu_santo', labelOffset: { dx: -44, dy: 8 } }
+        {
+          to: 'new_georgia',
+          waypoints: [[-9.05, 159.15], [-8.78, 158.15]]
+        },
+        {
+          to: 'tulagi',
+          waypoints: [[-9.25, 160.05]]
+        },
+        {
+          to: 'san_cristobal',
+          waypoints: [[-9.75, 161.15]],
+          labelOffset: { dx: 10, dy: -4 }
+        },
+        {
+          to: 'espiritu_santo',
+          waypoints: [[-11.35, 162.85], [-13.45, 164.95]],
+          labelOffset: { dx: -44, dy: 8 }
+        }
       ]
     },
     {
       id: 'san_cristobal', name: 'サンクリストバル（キラキラ）', short: 'サンクリストバル', owner: 'NEUTRAL', lat: -10.45, lon: 161.92,
       labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'ソロモン諸島南東端・サンクリストバル島',
-      routeTargets: [{ to: 'guadalcanal' }, { to: 'espiritu_santo', labelOffset: { dx: 10, dy: 0 } }]
+      routeTargets: [
+        {
+          to: 'guadalcanal',
+          waypoints: [[-9.75, 161.15]]
+        },
+        {
+          to: 'espiritu_santo',
+          waypoints: [[-12.15, 163.65], [-13.85, 165.35]],
+          labelOffset: { dx: 10, dy: 0 }
+        }
+      ]
     },
     {
       id: 'espiritu_santo', name: 'エスピリトゥサント（ルガンビル）', short: 'エスピリトゥサント', owner: 'US', lat: -15.52, lon: 167.18,
       labelSide: 'left', fuel: 4800, supply: 4800, airbaseLv: 4, portLv: 4,
       note: 'ニューヘブリディーズ諸島・連合軍の南方後方補給拠点',
-      routeTargets: [{ to: 'guadalcanal' }, { to: 'san_cristobal' }]
+      routeTargets: [
+        {
+          to: 'guadalcanal',
+          waypoints: [[-13.45, 164.95], [-11.35, 162.85]]
+        },
+        {
+          to: 'san_cristobal',
+          waypoints: [[-13.85, 165.35], [-12.15, 163.65]]
+        }
+      ]
     }
   ];
 
@@ -143,9 +235,11 @@
       ...rest,
       routes: routeTargets.map((rt) => {
         const target = rawBases.find((x) => x.id === rt.to);
+        const wps = rt.waypoints || [];
         return {
           to: rt.to,
-          nm: target ? calcNauticalMiles(b.lat, b.lon, target.lat, target.lon) : 0,
+          waypoints: wps,
+          nm: target ? calcSeaRouteNm(b.lat, b.lon, wps, target.lat, target.lon) : 0,
           labelOffset: rt.labelOffset
         };
       })
@@ -499,8 +593,9 @@
     ctx.fillText('0', sStartX - 2, sStartY - 6);
     ctx.fillText(`${chosenNm}nm`, sStartX + scaleW - 14, sStartY - 6);
 
+    // 改善2: 右上パネルボタンと重ならない位置に倍率表示を配置
     ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
-    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, 18);
+    ctx.fillText(`x${viewState.scale.toFixed(1)}`, w - 42, 42);
 
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
@@ -544,9 +639,9 @@
     ISLAND_FEATURES.forEach((isl) => drawIslandFeature(ctx, isl, w, h, occupiedRects));
     drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
 
+    // 改善3: ウェイポイントを経由する実海路ポリラインを描画
     const drawnPairs = new Set();
     bases.forEach((b) => {
-      const p1 = geoToPixel(b.lat, b.lon, w, h);
       b.routes.forEach((r) => {
         const target = getBaseById(r.to);
         if (!target) return;
@@ -554,22 +649,34 @@
         if (drawnPairs.has(pairKey)) return;
         drawnPairs.add(pairKey);
 
-        const p2 = geoToPixel(target.lat, target.lon, w, h);
+        const geoPts = [[b.lat, b.lon], ...(r.waypoints || []), [target.lat, target.lon]];
+        const screenPts = geoPts.map((gp) => geoToPixel(gp[0], gp[1], w, h));
         const isConnected = b.id === selectedBaseId || target.id === selectedBaseId;
 
         ctx.strokeStyle = isConnected ? '#64d2ff' : 'rgba(68, 122, 170, 0.38)';
         ctx.lineWidth = isConnected ? 2.4 : 1.2;
         ctx.setLineDash(isConnected ? [7, 3] : [5, 4]);
         ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
+        screenPts.forEach((sp, idx) => {
+          if (idx === 0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        });
         ctx.stroke();
         ctx.setLineDash([]);
 
-        if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 34) return;
+        let totalScreenLen = 0;
+        for (let i = 0; i < screenPts.length - 1; i++) {
+          totalScreenLen += Math.hypot(screenPts[i + 1].x - screenPts[i].x, screenPts[i + 1].y - screenPts[i].y);
+        }
+        if (totalScreenLen < 34) return;
+
+        const midIdx = Math.floor(screenPts.length * 0.5);
+        const anchorA = screenPts[Math.max(0, midIdx - 1)];
+        const anchorB = screenPts[midIdx];
         const off = r.labelOffset || { dx: 4, dy: -4 };
-        const lx = (p1.x + p2.x) * 0.5 + off.dx;
-        const ly = (p1.y + p2.y) * 0.5 + off.dy;
+        const lx = (anchorA.x + anchorB.x) * 0.5 + off.dx;
+        const ly = (anchorA.y + anchorB.y) * 0.5 + off.dy;
+
         const labelText = `${r.nm}nm`;
         const font = isConnected ? 'bold 10px sans-serif' : '10px sans-serif';
         const rect = tryPlaceLabel(ctx, labelText, lx, ly, font, w, h, occupiedRects, 13, 2, 10);
@@ -582,6 +689,7 @@
       });
     });
 
+    // 改善1: 選択拠点や高倍率ズーム時のラベルオフセット＆視認性強化
     bases.forEach((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
@@ -624,15 +732,35 @@
       const font = isSelected ? 'bold 11.5px sans-serif' : '11px sans-serif';
       ctx.font = font;
       const textWidth = ctx.measureText(b.short).width;
-      let tx = px + 12, ty = py + 4;
-      if (b.labelSide === 'left') tx = px - textWidth - 12;
-      else if (b.labelSide === 'top') { tx = px - textWidth * 0.5; ty = py - 15; }
+      const zoomPad = Math.min(10, Math.max(0, (viewState.scale - 1.0) * 1.4));
 
-      const rect = tryPlaceLabel(ctx, b.short, tx, ty, font, w, h, occupiedRects, 14, 2, 10);
+      let tx = px + 12 + zoomPad;
+      let ty = py + 4;
+      if (b.labelSide === 'left') {
+        tx = px - textWidth - 12 - zoomPad;
+      } else if (b.labelSide === 'top') {
+        tx = px - textWidth * 0.5;
+        ty = py - 15 - zoomPad;
+      }
+
+      // 選択中拠点はリングや島影と重なりにくいよう上側へ逃がす
+      if (isSelected) {
+        tx = px - textWidth * 0.5;
+        ty = py - 24 - zoomPad * 0.5;
+      }
+
+      const rect = tryPlaceLabel(ctx, b.short, tx, ty, font, w, h, occupiedRects, 14, 3, 10);
       if (!rect) return;
 
-      ctx.fillStyle = 'rgba(4, 12, 20, 0.82)';
+      ctx.fillStyle = isSelected ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.84)';
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+      if (isSelected) {
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      }
+
       ctx.fillStyle = isSelected ? '#fff3c4' : '#e8f4ff';
       ctx.fillText(b.short, tx, ty);
     });
