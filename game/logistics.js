@@ -9,7 +9,10 @@
   }
 
   function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {
-    const pts = [[startLat, startLon], ...(waypoints || []), [endLat, endLon]];
+    const pts = [[startLat, startLon], ...(waypoints || [])];
+    if (typeof endLat === 'number' && typeof endLon === 'number') {
+      pts.push([endLat, endLon]);
+    }
     let total = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       total += calcNauticalMiles(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
@@ -117,6 +120,141 @@
     };
   });
 
+  const initialFleets = [
+    {
+      id: 'jp_kidobutai',
+      name: '第一航空艦隊（機動部隊）',
+      short: '一航艦(翔鶴･瑞鶴)',
+      owner: 'JP',
+      type: 'CV',
+      lat: -6.10,
+      lon: 157.85,
+      speedKt: 26,
+      fuel: 2400,
+      maxFuel: 2800,
+      fuelPerHour: 24,
+      composition: '空母2（翔鶴・瑞鶴）・重巡2・駆逐6',
+      waypoints: []
+    },
+    {
+      id: 'jp_vanguard',
+      name: '前衛部隊（第八艦隊支援）',
+      short: '前衛部隊(比叡･霧島)',
+      owner: 'JP',
+      type: 'BB',
+      lat: -7.15,
+      lon: 156.35,
+      speedKt: 24,
+      fuel: 1900,
+      maxFuel: 2200,
+      fuelPerHour: 22,
+      composition: '戦艦2（比叡・霧島）・重巡3・軽巡1・駆逐4',
+      waypoints: []
+    },
+    {
+      id: 'jp_transport',
+      name: 'ガ島増援輸送船団',
+      short: '増援船団(二水戦)',
+      owner: 'JP',
+      type: 'TP',
+      lat: -7.10,
+      lon: 155.82,
+      speedKt: 14,
+      fuel: 1350,
+      maxFuel: 1500,
+      fuelPerHour: 11,
+      composition: '軽巡1（神通）・駆逐8・輸送船4',
+      waypoints: []
+    },
+    {
+      id: 'us_tf61',
+      name: '第61任務部隊（空母機動部隊）',
+      short: 'TF61(サラトガ･エンプラ)',
+      owner: 'US',
+      type: 'CV',
+      lat: -10.35,
+      lon: 160.85,
+      speedKt: 25,
+      fuel: 2500,
+      maxFuel: 2800,
+      fuelPerHour: 24,
+      composition: '空母2（サラトガ・エンタープライズ）・戦艦1・巡洋艦4・駆逐10',
+      waypoints: []
+    },
+    {
+      id: 'us_tf62',
+      name: 'ルンガ哨戒・支援艦隊',
+      short: 'ルンガ哨戒隊',
+      owner: 'US',
+      type: 'CA',
+      lat: -9.26,
+      lon: 160.05,
+      speedKt: 22,
+      fuel: 1400,
+      maxFuel: 1700,
+      fuelPerHour: 16,
+      composition: '重巡3・軽巡1・駆逐6',
+      waypoints: []
+    }
+  ];
+
+  function createInitialFleets() {
+    return initialFleets.map((f) => ({
+      ...f,
+      waypoints: (f.waypoints || []).map((wp) => [...wp])
+    }));
+  }
+
+  function getTurnInfo(turn) {
+    const safeTurn = Math.max(1, Math.min(72, Math.floor(turn || 1)));
+    const elapsedHours = safeTurn - 1;
+    const totalHoursFromMidnight = 6 + elapsedHours;
+    const dayOffset = Math.floor(totalHoursFromMidnight / 24);
+    const hour = totalHoursFromMidnight % 24;
+    const dayNum = 24 + dayOffset;
+    const hourStr = String(hour).padStart(2, '0') + ':00';
+
+    let phase = 'day';
+    let phaseLabel = '昼間';
+    let phaseIcon = '☀';
+    if (hour === 5 || hour === 18) {
+      phase = 'twilight';
+      phaseLabel = hour === 5 ? '黎明' : '薄暮';
+      phaseIcon = '🌅';
+    } else if (hour >= 19 || hour <= 4) {
+      phase = 'night';
+      phaseLabel = '夜間';
+      phaseIcon = '🌙';
+    }
+
+    return {
+      turn: safeTurn,
+      maxTurn: 72,
+      dateText: `8/${dayNum} ${hourStr}`,
+      hour,
+      phase,
+      phaseLabel,
+      phaseIcon
+    };
+  }
+
+  function calcFleetRouteStats(fleet, waypointsOverride) {
+    if (!fleet) return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
+    const wps = waypointsOverride !== undefined ? waypointsOverride : (fleet.waypoints || []);
+    if (!wps || wps.length === 0) {
+      return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
+    }
+    const nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps);
+    const hours = nm / Math.max(1, fleet.speedKt);
+    const fuelCost = Math.round(hours * (fleet.fuelPerHour || 15));
+    return {
+      nm,
+      hours: Number(hours.toFixed(1)),
+      fuelCost,
+      outOfFuel: fuelCost > fleet.fuel
+    };
+  }
+
   const getBaseById = (id) => bases.find((b) => b.id === id);
   const ownerLabel = (owner) => owner === 'JP' ? '日本軍' : owner === 'US' ? '米軍' : '未占領／中立';
   const ownerColor = (owner) => owner === 'JP' ? '#ff6b6b' : owner === 'US' ? '#5ca8ff' : '#93a8bd';
@@ -124,6 +262,9 @@
   global.SolomonLogistics = {
     bases,
     getBaseById,
+    createInitialFleets,
+    getTurnInfo,
+    calcFleetRouteStats,
     ownerLabel,
     ownerColor,
     calcNauticalMiles,
