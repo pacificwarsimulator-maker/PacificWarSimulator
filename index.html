@@ -54,11 +54,6 @@
   #toggle-left { left: 7px; }
   #toggle-right { right: 7px; }
 
-  .sector-shortcuts {
-    position: absolute; top: 36px; left: 50%; transform: translateX(-50%);
-    z-index: 6; display: flex; gap: 5px;
-  }
-  .sector-btn { height: 23px; padding: 0 8px; border-radius: 4px; font-size: 10px; white-space: nowrap; }
   .zoom-controls { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
   .zoom-btn { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
   .zoom-btn.reset-btn { font-size: 10px; }
@@ -116,7 +111,6 @@
   .mode-btn:disabled { opacity: 0.42; }
 
   @media (orientation: landscape) {
-    .sector-shortcuts { top: 7px; }
     #main-workspace { flex-direction: row; }
     #left-panel { width: 24%; min-width: 158px; max-width: 225px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
     #map-container { flex: 1; height: 100%; }
@@ -145,11 +139,6 @@
 
   <div id="map-container">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
-    <div class="sector-shortcuts">
-      <button type="button" class="map-btn sector-btn" data-sector="rabaul">ラバウル</button>
-      <button type="button" class="map-btn sector-btn" data-sector="guadalcanal">ガ島</button>
-      <button type="button" class="map-btn sector-btn" data-sector="espiritu_santo">サント</button>
-    </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls">
@@ -322,19 +311,24 @@
       `<span>燃料: ${fuelStr}</span>` +
       `<span>索敵圏: <b>${reconNm}nm</b></span>` +
       `<div class="route-chip-list">` +
-      `<button type="button" class="route-chip ${f.speedMode !== 'flank' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button>` +
-      `<button type="button" class="route-chip ${f.speedMode === 'flank' ? 'active' : ''}" id="spd-flank">強行軍 (${spec.flankKt}kt)</button>` +
+      `<button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済航行 (${spec.ecoKt}kt)</button>` +
+      `<button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button>` +
+      `<button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大船速 (${spec.maxKt}kt)</button>` +
       `</div>` +
       `<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''}):</b> ${sum ? sum.shipNames.join('・') : ''}</div>` +
       `${routeHtml}`;
 
+    $('spd-eco').onclick = () => {
+      if (spec.mode === 'eco') return;
+      f.speedMode = 'eco'; selectFleet(f); addLog(`${f.short}: 経済航行（${spec.ecoKt}kt・燃料節約）へ変更`);
+    };
     $('spd-cruise').onclick = () => {
-      if ((f.speedMode || 'cruise') === 'cruise') return;
+      if (spec.mode === 'cruise') return;
       f.speedMode = 'cruise'; selectFleet(f); addLog(`${f.short}: 通常航行（${spec.cruiseKt}kt）へ変更`);
     };
-    $('spd-flank').onclick = () => {
-      if (f.speedMode === 'flank') return;
-      f.speedMode = 'flank'; selectFleet(f); addLog(`${f.short}: 強行軍（${spec.flankKt}kt・燃料消費増）へ変更`);
+    $('spd-max').onclick = () => {
+      if (spec.mode === 'max') return;
+      f.speedMode = 'max'; selectFleet(f); addLog(`${f.short}: 最大船速（${spec.maxKt}kt・燃料消費増）へ変更`);
     };
     updateUI();
   }
@@ -452,13 +446,6 @@
   $('zoom-in').onclick = () => zoomAt(1.3);
   $('zoom-out').onclick = () => zoomAt(0.77);
   $('zoom-reset').onclick = () => { map.resetView(); updateUI(); addLog('主戦場表示（1.0x）に戻しました。'); };
-
-  document.querySelectorAll('.sector-btn').forEach((btn) => {
-    btn.onclick = () => {
-      const b = api.getBaseById(btn.dataset.sector);
-      if (b) { map.focusGeo(b.lat, b.lon, 1.15, viewW, viewH); updateUI(); addLog(`戦域移動: ${b.short}`); }
-    };
-  });
 
   btnInspect.onclick = () => { if (activeMode !== 'inspect') { setMode('inspect'); updateUI(); addLog('モード: 閲覧・選択'); } };
   btnWaypoint.onclick = () => {
