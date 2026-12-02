@@ -7,152 +7,69 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: #06101a;
-    color: #d8e8f5;
+    background: #06101a; color: #d8e8f5;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    overflow: hidden;
+    display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
   }
   header {
-    background: #0b1d2f;
-    border-bottom: 1px solid #1d4263;
-    padding: 5px 8px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    font-size: 11.5px;
-    flex-shrink: 0;
+    background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 5px 8px;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-size: 11.5px; flex-shrink: 0;
   }
   .header-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
   .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
   .turn-badge {
-    background: rgba(16, 42, 68, 0.9);
-    border: 1px solid #2b5b84;
-    border-radius: 4px;
-    padding: 2px 5px;
-    font-size: 10px;
-    color: #e6f3ff;
-    white-space: nowrap;
+    background: rgba(16, 42, 68, 0.9); border: 1px solid #2b5b84; border-radius: 4px;
+    padding: 2px 5px; font-size: 10px; color: #e6f3ff; white-space: nowrap;
   }
   .turn-badge.night { border-color: #4f6d9a; background: #0a1324; color: #b9d1f5; }
   .turn-badge.twilight { border-color: #8b5cf6; background: #1d1533; color: #e2d4ff; }
   .next-turn-btn {
-    background: #174978;
-    border: 1px solid #5cc8ff;
-    color: #fff;
-    border-radius: 4px;
-    padding: 3px 7px;
-    font-size: 10.5px;
-    font-weight: bold;
-    touch-action: manipulation;
-    white-space: nowrap;
-    flex-shrink: 0;
+    background: #174978; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px;
+    padding: 3px 7px; font-size: 10.5px; font-weight: bold; touch-action: manipulation;
+    white-space: nowrap; flex-shrink: 0;
   }
   .next-turn-btn:active { background: #2366a3; }
+  .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; }
+  @media (max-width: 460px) { .title { display: none; } }
 
-  @media (max-width: 460px) {
-    .title { display: none; }
-  }
-
-  #main-workspace {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-  }
+  #main-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   #map-container {
-    flex: 1;
-    position: relative;
+    flex: 1; position: relative; overflow: hidden; min-height: 140px; min-width: 0;
     background: radial-gradient(circle at 50% 45%, #091d30 0%, #040d16 100%);
-    overflow: hidden;
-    min-height: 140px;
-    min-width: 0;
   }
-  canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    touch-action: none;
-    cursor: grab;
-  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
 
   .map-btn {
-    border: 1px solid rgba(64, 126, 178, 0.65);
-    background: rgba(8, 22, 36, 0.82);
-    color: #cfe7fa;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: manipulation;
-    backdrop-filter: blur(2px);
+    border: 1px solid rgba(64, 126, 178, 0.65); background: rgba(8, 22, 36, 0.82);
+    color: #cfe7fa; font-weight: bold; display: flex; align-items: center;
+    justify-content: center; touch-action: manipulation; backdrop-filter: blur(2px);
   }
   .map-btn:active { background: rgba(28, 72, 110, 0.92); }
-
   .panel-toggle-btn {
-    position: absolute;
-    top: 7px;
-    z-index: 6;
-    height: 24px;
-    padding: 0 7px;
-    border-radius: 4px;
-    font-size: 10.5px;
-    letter-spacing: 0.2px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    position: absolute; top: 7px; z-index: 6; height: 24px; padding: 0 7px;
+    border-radius: 4px; font-size: 10.5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   }
   #toggle-left { left: 7px; }
   #toggle-right { right: 7px; }
 
-  /* 縦画面では左右パネル開閉ボタンとの重なりを避けて2段目に配置 */
   .sector-shortcuts {
-    position: absolute;
-    top: 36px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 6;
-    display: flex;
-    gap: 5px;
+    position: absolute; top: 36px; left: 50%; transform: translateX(-50%);
+    z-index: 6; display: flex; gap: 5px;
   }
-  .sector-btn {
-    height: 23px;
-    padding: 0 8px;
-    border-radius: 4px;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
-  .zoom-controls {
-    position: absolute;
-    right: 10px;
-    bottom: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    z-index: 5;
-  }
+  .sector-btn { height: 23px; padding: 0 8px; border-radius: 4px; font-size: 10px; white-space: nowrap; }
+  .zoom-controls { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
   .zoom-btn { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
   .zoom-btn.reset-btn { font-size: 10px; }
 
   .side-panel {
-    background: #0a1929;
-    border-top: 1px solid #1d4263;
-    padding: 8px 10px;
-    font-size: 11px;
-    line-height: 1.45;
-    overflow-y: auto;
+    background: #0a1929; border-top: 1px solid #1d4263; padding: 8px 10px;
+    font-size: 11px; line-height: 1.45; overflow-y: auto;
   }
   .panel-heading {
-    font-size: 11px;
-    font-weight: bold;
-    color: #7cc4f8;
-    border-bottom: 1px solid rgba(43, 91, 132, 0.5);
-    padding-bottom: 3px;
-    margin-bottom: 6px;
+    font-size: 11px; font-weight: bold; color: #7cc4f8;
+    border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 3px; margin-bottom: 6px;
   }
   .unit-name { font-size: 12.5px; font-weight: bold; margin-bottom: 4px; }
   .owner-jp { color: #ff7b7b; }
@@ -161,107 +78,40 @@
   .unit-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: #b7d2eb; font-size: 11px; }
   .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .route-chip {
-    background: #102a44;
-    border: 1px solid #2b5b84;
-    color: #cbe6ff;
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-size: 10px;
-    touch-action: manipulation;
+    background: #102a44; border: 1px solid #2b5b84; color: #cbe6ff;
+    border-radius: 4px; padding: 2px 6px; font-size: 10px; touch-action: manipulation;
   }
   .route-chip:active { background: #1d4b75; }
   .warn-text { color: #ff7875; font-weight: bold; }
   .ok-text { color: #73d13d; font-weight: bold; }
 
   .info-card {
-    background: rgba(13, 33, 54, 0.72);
-    border: 1px solid rgba(43, 91, 132, 0.45);
-    border-radius: 5px;
-    padding: 6px 8px;
-    color: #c5dcf0;
+    background: rgba(13, 33, 54, 0.72); border: 1px solid rgba(43, 91, 132, 0.45);
+    border-radius: 5px; padding: 6px 8px; color: #c5dcf0;
   }
-
   #log-box {
-    height: 58px;
-    background: #04090f;
-    border-top: 1px solid #1d4263;
-    padding: 5px 10px;
-    font-size: 10.5px;
-    line-height: 1.35;
-    overflow-y: auto;
-    color: #9bb8d3;
+    height: 58px; background: #04090f; border-top: 1px solid #1d4263; padding: 5px 10px;
+    font-size: 10.5px; line-height: 1.35; overflow-y: auto; color: #9bb8d3;
   }
-  #mode-bar {
-    display: flex;
-    gap: 5px;
-    padding: 5px 8px;
-    background: #081523;
-    border-top: 1px solid #1d4263;
-    flex-shrink: 0;
-  }
+  #mode-bar { display: flex; gap: 5px; padding: 5px 8px; background: #081523; border-top: 1px solid #1d4263; flex-shrink: 0; }
   .mode-btn {
-    flex: 1;
-    padding: 6px 4px;
-    border-radius: 5px;
-    border: 1px solid #1e4366;
-    background: #0d2238;
-    color: #b8d5ef;
-    font-size: 11px;
-    font-weight: bold;
-    touch-action: manipulation;
+    flex: 1; padding: 6px 4px; border-radius: 5px; border: 1px solid #1e4366;
+    background: #0d2238; color: #b8d5ef; font-size: 11px; font-weight: bold; touch-action: manipulation;
   }
-  .mode-btn.active {
-    background: #17436e;
-    border-color: #5cc8ff;
-    color: #fff;
-  }
-  .mode-btn.danger {
-    flex: 0.7;
-    background: #331419;
-    border-color: #a8323e;
-    color: #ffccc7;
-  }
+  .mode-btn.active { background: #17436e; border-color: #5cc8ff; color: #fff; }
+  .mode-btn.danger { flex: 0.7; background: #331419; border-color: #a8323e; color: #ffccc7; }
   .mode-btn.danger:active { background: #521d25; }
-  .mode-btn:disabled {
-    opacity: 0.42;
-  }
+  .mode-btn:disabled { opacity: 0.42; }
 
   @media (orientation: landscape) {
     .sector-shortcuts { top: 7px; }
     #main-workspace { flex-direction: row; }
-    #left-panel {
-      width: 24%;
-      min-width: 158px;
-      max-width: 225px;
-      border-top: none;
-      border-right: 1px solid #1d4263;
-      display: flex;
-      flex-direction: column;
-    }
+    #left-panel { width: 24%; min-width: 158px; max-width: 225px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
     #map-container { flex: 1; height: 100%; }
-    #right-panel {
-      width: 23%;
-      min-width: 152px;
-      max-width: 215px;
-      border-top: none;
-      border-left: 1px solid #1d4263;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    #log-box {
-      height: 76px;
-      margin-top: 6px;
-      border-radius: 4px;
-      border: 1px solid rgba(43, 91, 132, 0.5);
-    }
+    #right-panel { width: 23%; min-width: 152px; max-width: 215px; border-top: none; border-left: 1px solid #1d4263; display: flex; flex-direction: column; justify-content: space-between; }
+    #log-box { height: 76px; margin-top: 6px; border-radius: 4px; border: 1px solid rgba(43, 91, 132, 0.5); }
   }
-
-  .side-panel.collapsed,
-  #left-panel.collapsed,
-  #right-panel.collapsed {
-    display: none !important;
-  }
+  .side-panel.collapsed, #left-panel.collapsed, #right-panel.collapsed { display: none !important; }
 </style>
 </head>
 <body>
@@ -276,43 +126,41 @@
 
 <div id="main-workspace">
   <aside id="left-panel" class="side-panel">
-    <div class="panel-heading" id="left-panel-heading">拠点・艦隊情報</div>
-    <div id="unit-detail">
-      <div class="unit-name" id="detail-name">ユニットをタップしてください</div>
-      <div class="unit-meta" id="detail-meta">拠点または艦隊をタップすると詳細が表示されます。</div>
-    </div>
+    <div class="panel-heading">拠点・艦隊情報</div>
+    <div class="unit-name" id="detail-name">ユニットをタップしてください</div>
+    <div class="unit-meta" id="detail-meta">拠点または艦隊をタップすると詳細が表示されます。</div>
   </aside>
 
   <div id="map-container">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
-    <div class="sector-shortcuts" aria-label="戦域ジャンプ">
+    <div class="sector-shortcuts">
       <button type="button" class="map-btn sector-btn" data-sector="rabaul">ラバウル</button>
       <button type="button" class="map-btn sector-btn" data-sector="guadalcanal">ガ島</button>
       <button type="button" class="map-btn sector-btn" data-sector="espiritu_santo">サント</button>
     </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
     <canvas id="solomon-canvas"></canvas>
-    <div class="zoom-controls" aria-label="マップ拡大縮小">
-      <button type="button" class="map-btn zoom-btn" id="zoom-in" title="拡大">+</button>
-      <button type="button" class="map-btn zoom-btn" id="zoom-out" title="縮小">−</button>
-      <button type="button" class="map-btn zoom-btn reset-btn" id="zoom-reset" title="主戦場表示">1x</button>
+    <div class="zoom-controls">
+      <button type="button" class="map-btn zoom-btn" id="zoom-in">+</button>
+      <button type="button" class="map-btn zoom-btn" id="zoom-out">−</button>
+      <button type="button" class="map-btn zoom-btn reset-btn" id="zoom-reset">1x</button>
     </div>
   </div>
 
   <aside id="right-panel" class="side-panel">
     <div>
       <div class="panel-heading">作戦・戦況概要</div>
-      <div class="info-card" id="status-card">
+      <div class="info-card">
         <div><b>戦域:</b> ソロモン諸島（1942年8月）</div>
         <div><b>規模:</b> 1ターン＝1時間（最大72h）</div>
-        <div id="fleet-summary" style="margin-top:4px;">日本軍: 3艦隊 / 米軍: 2艦隊</div>
+        <div id="fleet-summary" style="margin-top:4px;"></div>
       </div>
     </div>
     <div id="log-box"></div>
   </aside>
 </div>
 
-<nav id="mode-bar" aria-label="操作モード">
+<nav id="mode-bar">
   <button type="button" class="mode-btn active" data-mode="inspect">閲覧・選択</button>
   <button type="button" class="mode-btn" data-mode="waypoint" id="btn-mode-waypoint" disabled>進路指定</button>
   <button type="button" class="mode-btn danger" id="btn-clear-route" style="display:none;">進路クリア</button>
@@ -322,495 +170,264 @@
 <script src="./map/solomon-map.js"></script>
 <script>
 (function() {
-  if (!window.SolomonLogistics || !window.SolomonMap) {
-    document.getElementById('detail-name').textContent = 'スクリプトの読み込みに失敗しました';
-    return;
-  }
+  const api = window.SolomonLogistics, map = window.SolomonMap;
+  if (!api || !map) return;
 
-  const logisticsApi = window.SolomonLogistics;
-  const mapApi = window.SolomonMap;
-  const MIN_ZOOM = 0.42;
-  const MAX_ZOOM = 12.0;
-  const MAX_LOG_LINES = 80;
-  const TOUCH_GUARD_MS = 500;
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
+  const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn');
+  const detailName = $('detail-name'), detailMeta = $('detail-meta');
+  const logBox = $('log-box'), btnInspect = document.querySelector('[data-mode="inspect"]');
+  const btnWaypoint = $('btn-mode-waypoint'), btnClear = $('btn-clear-route');
 
-  const canvas = document.getElementById('solomon-canvas');
-  const ctx = canvas.getContext('2d');
-  const turnBadge = document.getElementById('turn-badge');
-  const nextTurnBtn = document.getElementById('next-turn-btn');
-  const detailName = document.getElementById('detail-name');
-  const detailMeta = document.getElementById('detail-meta');
-  const logBox = document.getElementById('log-box');
-  const leftPanel = document.getElementById('left-panel');
-  const rightPanel = document.getElementById('right-panel');
-  const toggleLeftBtn = document.getElementById('toggle-left');
-  const toggleRightBtn = document.getElementById('toggle-right');
-  const btnModeInspect = document.querySelector('#mode-bar .mode-btn[data-mode="inspect"]');
-  const btnModeWaypoint = document.getElementById('btn-mode-waypoint');
-  const btnClearRoute = document.getElementById('btn-clear-route');
+  let currentTurn = 1, fleets = api.createInitialFleets();
+  let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
+  let viewW = 360, viewH = 360, isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
+  let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
 
-  let currentTurn = 1;
-  let fleets = logisticsApi.createInitialFleets();
-  let selectedType = 'fleet';
-  let selectedId = 'jp_kidobutai';
-  let activeMode = 'inspect';
-
-  let viewW = 360, viewH = 360;
-  let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
-  let pinchStartDist = null, pinchStartScale = 1.0, prevTouchCount = 0;
-  let wasPinching = false, lastTouchTime = 0;
+  const getSelectedFleet = () => selectedType === 'fleet' ? fleets.find((f) => f.id === selectedId) : null;
 
   function addLog(text) {
-    const line = document.createElement('div');
-    line.textContent = text;
-    logBox.prepend(line);
-    while (logBox.children.length > MAX_LOG_LINES) {
-      logBox.removeChild(logBox.lastChild);
-    }
+    const d = document.createElement('div');
+    d.textContent = text;
+    logBox.prepend(d);
+    while (logBox.children.length > 80) logBox.removeChild(logBox.lastChild);
   }
 
-  function updateFleetCollisionCache(fleet) {
-    if (!fleet || !fleet.waypoints || fleet.waypoints.length === 0) {
-      if (fleet) fleet.collisionIsland = null;
-      return null;
-    }
-    const col = mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...fleet.waypoints]);
-    fleet.collisionIsland = col.hasCollision ? col.islandName : null;
-    return fleet.collisionIsland;
+  function updateCollision(f) {
+    if (!f || !f.waypoints.length) return (f ? (f.collisionIsland = null) : null);
+    const col = map.checkRouteLandCollision([[f.lat, f.lon], ...f.waypoints]);
+    return (f.collisionIsland = col.hasCollision ? col.islandName : null);
   }
 
-  function getSelectedFleet() {
-    return selectedType === 'fleet' ? fleets.find((f) => f.id === selectedId) : null;
+  function setMode(mode) {
+    if (mode === 'waypoint' && !getSelectedFleet()) return;
+    activeMode = mode;
+    btnInspect.classList.toggle('active', activeMode === 'inspect');
+    btnWaypoint.classList.toggle('active', activeMode === 'waypoint');
   }
 
-  function setMode(nextMode) {
-    if (nextMode === 'waypoint' && !getSelectedFleet()) return;
-    activeMode = nextMode;
-    btnModeInspect.classList.toggle('active', activeMode === 'inspect');
-    btnModeWaypoint.classList.toggle('active', activeMode === 'waypoint');
-  }
-
-  function updateModeBar() {
-    const fleet = getSelectedFleet();
-    btnModeWaypoint.disabled = !fleet;
-    if (!fleet && activeMode === 'waypoint') {
-      setMode('inspect');
-    }
-    const hasWaypoints = Boolean(fleet && fleet.waypoints && fleet.waypoints.length > 0);
-    btnClearRoute.style.display = hasWaypoints ? 'block' : 'none';
-  }
-
-  function updateTurnHeader() {
-    const info = logisticsApi.getTurnInfo(currentTurn);
+  function updateUI() {
+    const info = api.getTurnInfo(currentTurn);
     turnBadge.textContent = `T${info.turn}/${info.maxTurn} | ${info.dateText} ${info.phaseIcon}${info.phaseLabel}`;
     turnBadge.className = 'turn-badge ' + (info.phase !== 'day' ? info.phase : '');
-    nextTurnBtn.disabled = currentTurn >= info.maxTurn;
+    const done = currentTurn >= info.maxTurn;
+    nextTurnBtn.disabled = done;
+    nextTurnBtn.textContent = done ? '戦闘終了' : '1時間進める ▶';
+
+    const f = getSelectedFleet();
+    btnWaypoint.disabled = !f;
+    if (!f && activeMode === 'waypoint') setMode('inspect');
+    btnClear.style.display = f && f.waypoints.length ? 'block' : 'none';
+
+    const jp = fleets.filter((x) => x.owner === 'JP').length;
+    const us = fleets.filter((x) => x.owner === 'US').length;
+    $('fleet-summary').textContent = `展開艦隊: 日本軍 ${jp} / 米軍 ${us}`;
+
+    map.drawMap(ctx, viewW, viewH, { bases: api.bases, fleets, selectedType, selectedId, phase: info.phase });
   }
 
-  function render() {
-    const info = logisticsApi.getTurnInfo(currentTurn);
-    mapApi.drawMap(ctx, viewW, viewH, {
-      bases: logisticsApi.bases,
-      fleets,
-      selectedType,
-      selectedId,
-      phase: info.phase
-    });
-  }
-
-  function zoomAt(factor, pivotX, pivotY) {
-    const cur = mapApi.getView();
-    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cur.scale * factor));
-    const ratio = nextScale / cur.scale;
-    const cx = viewW * 0.5, cy = viewH * 0.5;
-    const px = typeof pivotX === 'number' ? pivotX : cx;
-    const py = typeof pivotY === 'number' ? pivotY : cy;
-
-    mapApi.setView(
-      nextScale,
-      (px - cx) - ((px - cx) - cur.offsetX) * ratio,
-      (py - cy) - ((py - cy) - cur.offsetY) * ratio,
-      viewW,
-      viewH
-    );
-    render();
-  }
-
-  function selectBase(base, shouldFocus = false) {
-    selectedType = 'base';
-    selectedId = base.id;
-    setMode('inspect');
-    updateModeBar();
-
-    detailName.textContent = `${base.name} [${logisticsApi.ownerLabel(base.owner)}]`;
-    detailName.className = 'unit-name ' + (
-      base.owner === 'JP' ? 'owner-jp' : base.owner === 'US' ? 'owner-us' : 'owner-neutral'
-    );
-
+  function selectBase(b, focus = false) {
+    selectedType = 'base'; selectedId = b.id; setMode('inspect');
+    detailName.textContent = `${b.name} [${api.ownerLabel(b.owner)}]`;
+    detailName.className = 'unit-name ' + (b.owner === 'JP' ? 'owner-jp' : b.owner === 'US' ? 'owner-us' : 'owner-neutral');
     detailMeta.innerHTML =
-      `<span>燃料: <b>${base.fuel}</b></span>` +
-      `<span>補給: <b>${base.supply}</b></span>` +
-      `<span>飛行場Lv: <b>${base.airbaseLv}</b></span>` +
-      `<span>泊地Lv: <b>${base.portLv}</b></span>` +
-      `<span style="width:100%;">備考: ${base.note}</span>` +
-      `<span style="width:100%;">接続海路（タップで移動）:</span>` +
-      `<div class="route-chip-list" id="base-route-chips"></div>`;
+      `<span>燃料: <b>${b.fuel}</b></span><span>補給: <b>${b.supply}</b></span>` +
+      `<span>飛行場Lv: <b>${b.airbaseLv}</b></span><span>泊地Lv: <b>${b.portLv}</b></span>` +
+      `<span style="width:100%;">備考: ${b.note}</span>` +
+      `<span style="width:100%;">接続海路（タップで移動）:</span><div class="route-chip-list" id="chips"></div>`;
 
-    const chipContainer = document.getElementById('base-route-chips');
-    if (base.routes && base.routes.length > 0) {
-      base.routes.forEach((r) => {
-        const target = logisticsApi.getBaseById(r.to);
-        if (!target) return;
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'route-chip';
-        chip.textContent = `${target.short} (${r.nm}nm)`;
-        chip.addEventListener('click', () => {
-          selectBase(target, true);
-          addLog(`海路参照移動: ${target.name}`);
-        });
-        chipContainer.appendChild(chip);
+    const box = $('chips');
+    if (b.routes.length) {
+      b.routes.forEach((r) => {
+        const t = api.getBaseById(r.to);
+        if (!t) return;
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'route-chip'; btn.textContent = `${t.short} (${r.nm}nm)`;
+        btn.onclick = () => { selectBase(t, true); addLog(`海路参照移動: ${t.name}`); };
+        box.appendChild(btn);
       });
-    } else {
-      chipContainer.textContent = 'なし';
-    }
+    } else box.textContent = 'なし';
 
-    if (shouldFocus) {
-      mapApi.focusGeo(base.lat, base.lon, Math.max(1.1, mapApi.getView().scale), viewW, viewH);
-    }
-    render();
+    if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
+    updateUI();
   }
 
-  function selectFleet(fleet) {
-    selectedType = 'fleet';
-    selectedId = fleet.id;
-    updateModeBar();
-
-    detailName.textContent = `${fleet.name} [${logisticsApi.ownerLabel(fleet.owner)}]`;
-    detailName.className = 'unit-name ' + (fleet.owner === 'JP' ? 'owner-jp' : 'owner-us');
-
-    const stats = logisticsApi.calcFleetRouteStats(fleet);
-
-    let routeStatusHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
-    if (fleet.waypoints && fleet.waypoints.length > 0) {
-      if (fleet.collisionIsland) {
-        routeStatusHtml = `<span style="width:100%;" class="warn-text">⚠ 警告: ${fleet.collisionIsland}に接触（進路を引き直してください）</span>`;
-      } else {
-        const fuelWarn = stats.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : '';
-        routeStatusHtml = `<span style="width:100%;" class="ok-text">予定針路: ${fleet.waypoints.length}点 / ${stats.nm}nm / 所要 ${stats.hours}h / 消費燃料 ${stats.fuelCost}${fuelWarn}</span>`;
-      }
+  function selectFleet(f) {
+    selectedType = 'fleet'; selectedId = f.id;
+    detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
+    detailName.className = 'unit-name ' + (f.owner === 'JP' ? 'owner-jp' : 'owner-us');
+    const st = api.calcFleetRouteStats(f);
+    let routeHtml = '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>';
+    if (f.waypoints.length) {
+      routeHtml = f.collisionIsland
+        ? `<span style="width:100%;" class="warn-text">⚠ 警告: ${f.collisionIsland}に接触（進路を引き直してください）</span>`
+        : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
     }
-
-    const fuelStatus = fleet.fuel <= 0 ? `<span class="warn-text">0/${fleet.maxFuel}(燃料切れ)</span>` : `<b>${fleet.fuel}/${fleet.maxFuel}</b>`;
-
-    detailMeta.innerHTML =
-      `<span>速力: <b>${fleet.speedKt}kt</b></span>` +
-      `<span>燃料: ${fuelStatus}</span>` +
-      `<span style="width:100%;">編成: ${fleet.composition}</span>` +
-      routeStatusHtml;
-
-    render();
+    const fuelStr = f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${f.fuel}/${f.maxFuel}</b>`;
+    detailMeta.innerHTML = `<span>速力: <b>${f.speedKt}kt</b></span><span>燃料: ${fuelStr}</span><span style="width:100%;">編成: ${f.composition}</span>${routeHtml}`;
+    updateUI();
   }
 
-  function refreshSelectedDetail() {
-    if (selectedType === 'fleet') {
-      const f = getSelectedFleet();
-      if (f) selectFleet(f);
-    } else {
-      const b = logisticsApi.getBaseById(selectedId);
-      if (b) selectBase(b, false);
-    }
-  }
-
-  function advanceOneHour() {
-    if (currentTurn >= 72) return;
-
-    for (const f of fleets) {
-      if (f.waypoints && f.waypoints.length > 0 && f.collisionIsland) {
-        selectFleet(f);
-        addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`);
-        return;
-      }
-    }
-
-    fleets.forEach((f) => {
-      if (!f.waypoints || f.waypoints.length === 0) return;
-      if (f.fuel <= 0) {
-        addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`);
-        return;
-      }
-
-      const maxHoursAllowed = Math.min(1.0, f.fuel / Math.max(1, f.fuelPerHour || 15));
-      let remainingNm = f.speedKt * maxHoursAllowed;
-      let steamedNm = 0;
-
-      while (remainingNm > 0.01 && f.waypoints.length > 0) {
-        const nextWp = f.waypoints[0];
-        const dist = logisticsApi.calcNauticalMiles(f.lat, f.lon, nextWp[0], nextWp[1]);
-        if (dist <= remainingNm) {
-          f.lat = nextWp[0];
-          f.lon = nextWp[1];
-          f.waypoints.shift();
-          remainingNm -= dist;
-          steamedNm += dist;
-        } else {
-          const ratio = remainingNm / dist;
-          f.lat += (nextWp[0] - f.lat) * ratio;
-          f.lon += (nextWp[1] - f.lon) * ratio;
-          steamedNm += remainingNm;
-          remainingNm = 0;
-        }
-      }
-
-      const steamedHours = steamedNm / Math.max(1, f.speedKt);
-      const consumedFuel = Math.max(1, Math.round(steamedHours * (f.fuelPerHour || 15)));
-      f.fuel = Math.max(0, f.fuel - consumedFuel);
-      updateFleetCollisionCache(f);
-
-      if (f.fuel === 0) {
-        addLog(`⚠ ${f.short} の燃料が尽きました！`);
-      }
-    });
-
-    currentTurn += 1;
-    const info = logisticsApi.getTurnInfo(currentTurn);
-    updateTurnHeader();
-    updateModeBar();
-    refreshSelectedDetail();
-    addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
+  function zoomAt(factor, px = viewW * 0.5, py = viewH * 0.5) {
+    const cur = map.getView();
+    const next = Math.max(0.42, Math.min(12.0, cur.scale * factor));
+    const ratio = next / cur.scale, cx = viewW * 0.5, cy = viewH * 0.5;
+    map.setView(next, (px - cx) - ((px - cx) - cur.offsetX) * ratio, (py - cy) - ((py - cy) - cur.offsetY) * ratio, viewW, viewH);
+    updateUI();
   }
 
   function resizeCanvas() {
     const rect = canvas.parentElement.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = Math.max(100, rect.width);
-    viewH = Math.max(100, rect.height);
-    canvas.width = Math.floor(viewW * dpr);
-    canvas.height = Math.floor(viewH * dpr);
+    viewW = Math.max(100, rect.width); viewH = Math.max(100, rect.height);
+    canvas.width = Math.floor(viewW * dpr); canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cur = mapApi.getView();
-    mapApi.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
-    render();
+    const cur = map.getView();
+    map.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
+    updateUI();
   }
 
-  function bindPanelToggle(btn, panel, openText, closeText) {
-    btn.addEventListener('click', () => {
-      const collapsed = panel.classList.toggle('collapsed');
-      btn.textContent = collapsed ? openText : closeText;
-      resizeCanvas();
-    });
-  }
-  bindPanelToggle(toggleLeftBtn, leftPanel, '情報 ▶', '◀ 情報');
-  bindPanelToggle(toggleRightBtn, rightPanel, '◀ 作戦', '作戦 ▶');
+  [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 作戦', '作戦 ▶']].forEach(([bId, pId, openT, closeT]) => {
+    $(bId).onclick = () => { $(bId).textContent = $(pId).classList.toggle('collapsed') ? openT : closeT; resizeCanvas(); };
+  });
 
-  function handleMapTap(sx, sy) {
-    const fleet = getSelectedFleet();
-
-    if (activeMode === 'waypoint' && fleet) {
-      // 別の艦隊を直接タップした場合は中継点追加ではなくその艦隊へ選択切替
-      const hitFleet = mapApi.findHitUnit(sx, sy, viewW, viewH, [], fleets);
-      if (hitFleet && hitFleet.type === 'fleet' && hitFleet.item.id !== fleet.id) {
-        selectFleet(hitFleet.item);
-        addLog(`艦隊切替: ${hitFleet.item.name}`);
+  function handleTap(sx, sy) {
+    const f = getSelectedFleet();
+    if (activeMode === 'waypoint' && f) {
+      const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], fleets);
+      if (hitF) {
+        if (hitF.item.id !== f.id) { selectFleet(hitF.item); addLog(`艦隊切替: ${hitF.item.name}`); }
         return;
       }
-
-      const geo = mapApi.pixelToGeo(sx, sy, viewW, viewH);
-      const lat = Number(geo.lat.toFixed(3));
-      const lon = Number(geo.lon.toFixed(3));
-      fleet.waypoints.push([lat, lon]);
-      const hitIsland = updateFleetCollisionCache(fleet);
-      updateModeBar();
-      selectFleet(fleet);
-
-      if (hitIsland) {
-        addLog(`⚠ ${fleet.short}: 中継点${fleet.waypoints.length}が${hitIsland}に接触！`);
-      } else {
-        const st = logisticsApi.calcFleetRouteStats(fleet);
-        addLog(`${fleet.short}: 中継点${fleet.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
+      const g = map.pixelToGeo(sx, sy, viewW, viewH);
+      f.waypoints.push([Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))]);
+      const hitIsl = updateCollision(f);
+      selectFleet(f);
+      if (hitIsl) addLog(`⚠ ${f.short}: 中継点${f.waypoints.length}が${hitIsl}に接触！`);
+      else {
+        const st = api.calcFleetRouteStats(f);
+        addLog(`${f.short}: 中継点${f.waypoints.length}設定（計${st.nm}nm / ${st.hours}h）`);
       }
       return;
     }
-
-    const hit = mapApi.findHitUnit(sx, sy, viewW, viewH, logisticsApi.bases, fleets);
+    const hit = map.findHitUnit(sx, sy, viewW, viewH, api.bases, fleets);
     if (hit) {
-      if (hit.type === 'fleet') {
-        selectFleet(hit.item);
-        addLog(`艦隊選択: ${hit.item.name}`);
-      } else {
-        selectBase(hit.item, false);
-        addLog(`拠点選択: ${hit.item.name}（${logisticsApi.ownerLabel(hit.item.owner)}）`);
-      }
+      if (hit.type === 'fleet') { selectFleet(hit.item); addLog(`艦隊選択: ${hit.item.name}`); }
+      else { selectBase(hit.item); addLog(`拠点選択: ${hit.item.name}（${api.ownerLabel(hit.item.owner)}）`); }
     }
   }
 
-  function startDrag(x, y) {
-    isDragging = true;
-    hasDragged = false;
-    pinchStartDist = null;
-    lastX = x;
-    lastY = y;
-  }
-
+  const startDrag = (x, y) => { isDragging = true; hasDragged = false; pinchDist = null; lastX = x; lastY = y; };
   function moveDrag(x, y) {
     if (!isDragging) return;
     const dx = x - lastX, dy = y - lastY;
     if (Math.hypot(dx, dy) > 6) hasDragged = true;
-    if (hasDragged) {
-      const cur = mapApi.getView();
-      mapApi.setView(cur.scale, cur.offsetX + dx, cur.offsetY + dy, viewW, viewH);
-      render();
-    }
-    lastX = x;
-    lastY = y;
+    if (hasDragged) { const c = map.getView(); map.setView(c.scale, c.offsetX + dx, c.offsetY + dy, viewW, viewH); updateUI(); }
+    lastX = x; lastY = y;
   }
-
-  function endDrag(clientX, clientY) {
-    if (!isDragging) return;
-    if (!hasDragged && !wasPinching && typeof clientX === 'number') {
-      const rect = canvas.getBoundingClientRect();
-      handleMapTap(clientX - rect.left, clientY - rect.top);
+  function endDrag(cx, cy) {
+    if (isDragging && !hasDragged && !wasPinching && typeof cx === 'number') {
+      const r = canvas.getBoundingClientRect();
+      handleTap(cx - r.left, cy - r.top);
     }
     isDragging = false;
   }
-
   function startPinch(t0, t1) {
-    isDragging = false;
-    hasDragged = true;
-    wasPinching = true;
-    pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-    pinchStartScale = mapApi.getView().scale;
+    isDragging = false; hasDragged = true; wasPinching = true;
+    pinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    pinchScale = map.getView().scale;
   }
 
   canvas.addEventListener('touchstart', (e) => {
-    lastTouchTime = Date.now();
-    prevTouchCount = e.touches.length;
-    if (e.touches.length === 1) {
-      wasPinching = false;
-      startDrag(e.touches[0].clientX, e.touches[0].clientY);
-    } else if (e.touches.length >= 2) {
-      startPinch(e.touches[0], e.touches[1]);
-    }
+    lastTouch = Date.now(); touchCount = e.touches.length;
+    if (touchCount === 1) { wasPinching = false; startDrag(e.touches[0].clientX, e.touches[0].clientY); }
+    else if (touchCount >= 2) startPinch(e.touches[0], e.touches[1]);
   }, { passive: true });
 
   canvas.addEventListener('touchmove', (e) => {
-    lastTouchTime = Date.now();
-    if (e.touches.length !== prevTouchCount) {
-      prevTouchCount = e.touches.length;
-      if (e.touches.length === 1) {
-        startDrag(e.touches[0].clientX, e.touches[0].clientY);
-        hasDragged = true;
-      } else if (e.touches.length >= 2) {
-        startPinch(e.touches[0], e.touches[1]);
-      }
+    lastTouch = Date.now();
+    if (e.touches.length !== touchCount) {
+      touchCount = e.touches.length;
+      if (touchCount === 1) { startDrag(e.touches[0].clientX, e.touches[0].clientY); hasDragged = true; }
+      else if (touchCount >= 2) startPinch(e.touches[0], e.touches[1]);
       return;
     }
-    if (e.touches.length === 1) {
-      moveDrag(e.touches[0].clientX, e.touches[0].clientY);
-    } else if (e.touches.length >= 2 && pinchStartDist) {
-      const t0 = e.touches[0], t1 = e.touches[1];
-      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    if (touchCount === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    else if (touchCount >= 2 && pinchDist) {
+      const t0 = e.touches[0], t1 = e.touches[1], dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
       if (dist > 0) {
-        const rect = canvas.getBoundingClientRect();
-        const midX = (t0.clientX + t1.clientX) * 0.5 - rect.left;
-        const midY = (t0.clientY + t1.clientY) * 0.5 - rect.top;
-        const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * (dist / pinchStartDist)));
-        zoomAt(targetScale / mapApi.getView().scale, midX, midY);
+        const r = canvas.getBoundingClientRect();
+        zoomAt(Math.max(0.42, Math.min(12, pinchScale * (dist / pinchDist))) / map.getView().scale,
+          (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top);
       }
     }
   }, { passive: true });
 
   canvas.addEventListener('touchend', (e) => {
-    lastTouchTime = Date.now();
-    prevTouchCount = e.touches.length;
-    if (e.touches.length === 0) {
-      const t = e.changedTouches[0];
-      endDrag(t ? t.clientX : undefined, t ? t.clientY : undefined);
-      pinchStartDist = null;
-      wasPinching = false;
-    } else if (e.touches.length === 1) {
-      startDrag(e.touches[0].clientX, e.touches[0].clientY);
-      hasDragged = true;
-    }
+    lastTouch = Date.now(); touchCount = e.touches.length;
+    if (touchCount === 0) { const t = e.changedTouches[0]; endDrag(t?.clientX, t?.clientY); pinchDist = null; wasPinching = false; }
+    else if (touchCount === 1) { startDrag(e.touches[0].clientX, e.touches[0].clientY); hasDragged = true; }
   }, { passive: true });
 
-  canvas.addEventListener('touchcancel', () => {
-    lastTouchTime = Date.now();
-    isDragging = false;
-    hasDragged = false;
-    wasPinching = false;
-    pinchStartDist = null;
-    prevTouchCount = 0;
-  }, { passive: true });
+  canvas.addEventListener('touchcancel', () => { lastTouch = Date.now(); isDragging = hasDragged = wasPinching = false; pinchDist = null; touchCount = 0; }, { passive: true });
+  canvas.addEventListener('mousedown', (e) => { if (Date.now() - lastTouch >= 500 && e.button === 0) startDrag(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', (e) => { if (Date.now() - lastTouch >= 500) moveDrag(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', (e) => { if (Date.now() - lastTouch >= 500 && e.button === 0) endDrag(e.clientX, e.clientY); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.18 : 0.85, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 
-  canvas.addEventListener('mousedown', (e) => {
-    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
-    if (e.button === 0) startDrag(e.clientX, e.clientY);
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
-    moveDrag(e.clientX, e.clientY);
-  });
-  window.addEventListener('mouseup', (e) => {
-    if (Date.now() - lastTouchTime < TOUCH_GUARD_MS) return;
-    if (e.button === 0) endDrag(e.clientX, e.clientY);
-  });
-
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const rect = canvas.getBoundingClientRect();
-    zoomAt(e.deltaY < 0 ? 1.18 : 0.85, e.clientX - rect.left, e.clientY - rect.top);
-  }, { passive: false });
-
-  document.getElementById('zoom-in').addEventListener('click', () => zoomAt(1.3, viewW * 0.5, viewH * 0.5));
-  document.getElementById('zoom-out').addEventListener('click', () => zoomAt(0.77, viewW * 0.5, viewH * 0.5));
-  document.getElementById('zoom-reset').addEventListener('click', () => {
-    mapApi.resetView();
-    render();
-    addLog('主戦場表示（1.0x）に戻しました。');
-  });
+  $('zoom-in').onclick = () => zoomAt(1.3);
+  $('zoom-out').onclick = () => zoomAt(0.77);
+  $('zoom-reset').onclick = () => { map.resetView(); updateUI(); addLog('主戦場表示（1.0x）に戻しました。'); };
 
   document.querySelectorAll('.sector-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetBase = logisticsApi.getBaseById(btn.dataset.sector);
-      if (!targetBase) return;
-      mapApi.focusGeo(targetBase.lat, targetBase.lon, 1.15, viewW, viewH);
-      render();
-      addLog(`戦域移動: ${targetBase.short}`);
+    btn.onclick = () => {
+      const b = api.getBaseById(btn.dataset.sector);
+      if (b) { map.focusGeo(b.lat, b.lon, 1.15, viewW, viewH); updateUI(); addLog(`戦域移動: ${b.short}`); }
+    };
+  });
+
+  btnInspect.onclick = () => { if (activeMode !== 'inspect') { setMode('inspect'); updateUI(); addLog('モード: 閲覧・選択'); } };
+  btnWaypoint.onclick = () => {
+    const f = getSelectedFleet();
+    if (f && activeMode !== 'waypoint') { setMode('waypoint'); updateUI(); addLog(`モード: 進路指定（海図タップで ${f.short} の中継点を追加）`); }
+  };
+  btnClear.onclick = () => {
+    const f = getSelectedFleet();
+    if (f) { f.waypoints = []; updateCollision(f); selectFleet(f); addLog(`${f.short} の予定進路をクリアしました。`); }
+  };
+
+  nextTurnBtn.onclick = () => {
+    if (currentTurn >= 72) return;
+    for (const f of fleets) {
+      if (f.waypoints.length && f.collisionIsland) { selectFleet(f); addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`); return; }
+    }
+    fleets.forEach((f) => {
+      if (!f.waypoints.length) return;
+      if (f.fuel <= 0) { addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`); return; }
+      let rem = f.speedKt * Math.min(1, f.fuel / Math.max(1, f.fuelPerHour || 15)), steamed = 0;
+      while (rem > 0.01 && f.waypoints.length) {
+        const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+        if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
+        else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
+      }
+      if (steamed > 0) f.fuel = Math.max(0, f.fuel - Math.max(1, Math.round((steamed / Math.max(1, f.speedKt)) * (f.fuelPerHour || 15))));
+      updateCollision(f);
+      if (f.fuel === 0) addLog(`⚠ ${f.short} の燃料が尽きました！`);
     });
-  });
-
-  btnModeInspect.addEventListener('click', () => {
-    if (activeMode === 'inspect') return;
+    currentTurn += 1;
     setMode('inspect');
-    addLog('モード: 閲覧・選択');
-  });
-
-  btnModeWaypoint.addEventListener('click', () => {
-    const fleet = getSelectedFleet();
-    if (!fleet || activeMode === 'waypoint') return;
-    setMode('waypoint');
-    addLog(`モード: 進路指定（海図タップで ${fleet.short} の中継点を追加）`);
-  });
-
-  btnClearRoute.addEventListener('click', () => {
-    const fleet = getSelectedFleet();
-    if (!fleet) return;
-    fleet.waypoints = [];
-    updateFleetCollisionCache(fleet);
-    updateModeBar();
-    selectFleet(fleet);
-    addLog(`${fleet.short} の予定進路をクリアしました。`);
-  });
-
-  nextTurnBtn.addEventListener('click', advanceOneHour);
+    const info = api.getTurnInfo(currentTurn);
+    addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
+    if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
+    else { const b = api.getBaseById(selectedId); if (b) selectBase(b); else updateUI(); }
+  };
 
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
-  updateTurnHeader();
-  const initialFleet = fleets.find((f) => f.id === selectedId);
-  if (initialFleet) selectFleet(initialFleet);
-  addLog('戦闘マップ初期化完了（艦隊進路・陸地接触判定・時間帯対応）。');
+  const initF = fleets.find((f) => f.id === selectedId);
+  if (initF) selectFleet(initF);
+  addLog('戦闘マップ初期化完了（第三艦隊主隊を配置）。');
 })();
 </script>
 </body>
