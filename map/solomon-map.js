@@ -4,6 +4,7 @@
   const CENTER_LON = 158.6;
   const COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
   const SPAN_LON = 20.6;
+  const MAX_MAP_SCALE = 12.0;
 
   // ビュー状態（拡大率・パンオフセット）
   const viewState = {
@@ -13,7 +14,7 @@
   };
 
   function setView(nextScale, nextOffsetX, nextOffsetY, baseW, baseH) {
-    const clampedScale = Math.max(0.7, Math.min(5.0, Number(nextScale) || 1.0));
+    const clampedScale = Math.max(0.7, Math.min(MAX_MAP_SCALE, Number(nextScale) || 1.0));
     viewState.scale = clampedScale;
 
     if (typeof nextOffsetX === 'number') {
@@ -29,8 +30,8 @@
   }
 
   function clampView(baseW, baseH) {
-    const maxPanX = baseW * Math.max(0.55, viewState.scale * 0.90);
-    const maxPanY = baseH * Math.max(0.55, viewState.scale * 0.90);
+    const maxPanX = baseW * Math.max(0.55, viewState.scale * 0.95);
+    const maxPanY = baseH * Math.max(0.55, viewState.scale * 0.95);
     viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
     viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
   }
@@ -350,14 +351,12 @@
       seed: 11,
       labelAt: [-5.68, 150.55],
       coords: [
-        // 西端（ダンピア海峡・グロスター岬）〜北岸西〜ウィローメズ半島〜キンベ湾〜ガゼレ半島〜ラバウル
         [-5.58, 148.32], [-5.44, 148.58], [-5.40, 148.92], [-5.48, 149.28],
         [-5.44, 149.68], [-5.28, 149.96], [-5.02, 150.06], [-5.06, 150.16],
         [-5.36, 150.15], [-5.48, 150.42], [-5.44, 150.78], [-5.24, 151.08],
         [-4.96, 151.30], [-4.84, 151.56], [-4.58, 151.74], [-4.32, 151.88],
         [-4.16, 152.04], [-4.13, 152.18], [-4.22, 152.21], [-4.20, 152.34],
         [-4.40, 152.42], [-4.66, 152.32], [-4.90, 152.12],
-        // 南岸（ワイド湾〜南東岸〜ガスマタ〜アラウェ〜南西岸）
         [-5.12, 152.04], [-5.36, 151.96], [-5.62, 151.74], [-5.88, 151.44],
         [-6.10, 151.08], [-6.24, 150.68], [-6.26, 150.25], [-6.20, 149.80],
         [-6.14, 149.35], [-6.08, 148.92], [-5.88, 148.54]
@@ -665,8 +664,8 @@
     }
     if (pts.length < 3) return;
 
-    const shelfOuter = Math.max(4.0, 8.5 * Math.sqrt(viewState.scale));
-    const reefOuter = Math.max(2.0, 4.0 * Math.sqrt(viewState.scale));
+    const shelfOuter = Math.max(4.0, Math.min(22.0, 8.5 * Math.sqrt(viewState.scale)));
+    const reefOuter = Math.max(2.0, Math.min(11.0, 4.0 * Math.sqrt(viewState.scale)));
 
     let sumX = 0, sumY = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -711,7 +710,7 @@
 
       if (isl.isCaldera && viewState.scale >= 1.7) {
         ctx.beginPath();
-        ctx.arc(cenX, cenY, Math.max(2.0, 2.2 * viewState.scale), 0, Math.PI * 2);
+        ctx.arc(cenX, cenY, Math.max(2.0, Math.min(14.0, 2.2 * viewState.scale)), 0, Math.PI * 2);
         ctx.fillStyle = isl.name === 'レンネル島' ? 'rgba(14, 116, 144, 0.55)' : 'rgba(15, 29, 24, 0.80)';
         ctx.fill();
       }
@@ -761,7 +760,7 @@
     const ppd = getBasePixelsPerDeg(w, h);
     const pxPerNm = (ppd / 60) * viewState.scale;
 
-    const candidates = [25, 50, 100, 150, 200, 300];
+    const candidates = [10, 25, 50, 100, 150, 200, 300];
     let chosenNm = 150;
     for (let i = 0; i < candidates.length; i++) {
       const px = candidates[i] * pxPerNm;
@@ -846,7 +845,7 @@
     ctx.fillText(scaleSpec.nm + 'nm', sStartX + scaleW - 14, sStartY - 6);
 
     ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
-    ctx.fillText('x' + viewState.scale.toFixed(1), w - 38, 18);
+    ctx.fillText('x' + viewState.scale.toFixed(1), w - 42, 18);
 
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
