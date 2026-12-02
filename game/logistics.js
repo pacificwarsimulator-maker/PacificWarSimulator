@@ -23,13 +23,13 @@
     ['rabaul', 'ラバウル', 'ラバウル', 'JP', -4.20, 152.17, 'right', 5000, 5000, 5, 5,
       'ニューブリテン島北東端・シンプソン湾の主要航空・補給拠点',
       [['buin_shortland', [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]]]]],
-    ['buin_shortland', 'ブイン／ショートランド', 'ブイン/ショートランド', 'JP', -6.85, 155.78, 'right', 2400, 2200, 2, 4,
-      'ブーゲンビル南端〜ショートランド諸島の前進泊地',
+    ['buin_shortland', 'ブイン／ショートランド', 'ブイン/ショートランド', 'JP', -6.85, 155.78, 'right', 2400, 2200, 0, 4,
+      'ブーゲンビル南端〜ショートランド諸島の前進泊地（飛行場は未完成）',
       [['rabaul', [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]]],
        ['new_georgia', [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]]],
        ['santa_isabel', [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]]]]],
-    ['santa_isabel', 'サンタイサベル（レカタ湾）', 'サンタイサベル', 'NEUTRAL', -7.95, 158.92, 'right', 0, 0, 0, 1,
-      'サンタイサベル島北東岸レカタ湾周辺',
+    ['santa_isabel', 'サンタイサベル（レカタ湾）', 'サンタイサベル', 'JP', -7.95, 158.92, 'right', 400, 400, 1, 1,
+      'サンタイサベル島北東岸レカタ湾・水上機前進基地',
       [['buin_shortland', [[-7.75, 158.65], [-7.35, 157.88], [-7.12, 156.78]]],
        ['new_georgia', [[-7.42, 158.35], [-7.28, 157.92], [-7.82, 157.48], [-8.36, 157.08]]],
        ['tulagi', [[-8.38, 159.52], [-8.86, 159.88], [-9.08, 159.92]]]]],
@@ -48,7 +48,7 @@
        ['tulagi', [[-9.26, 160.06]]],
        ['san_cristobal', [[-9.36, 160.42], [-9.65, 161.08]]],
        ['espiritu_santo', [[-11.35, 162.85], [-13.45, 164.95]]]]],
-    ['san_cristobal', 'サンクリストバル（キラキラ）', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 0, 0, 0, 1,
+    ['san_cristobal', 'サンクリストバル', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 0, 0, 0, 1,
       'ソロモン諸島南東端・サンクリストバル島',
       [['guadalcanal', [[-9.65, 161.08], [-9.36, 160.42]]],
        ['espiritu_santo', [[-12.15, 163.65], [-13.85, 165.35]]]]],
@@ -75,15 +75,25 @@
       short: '第三艦隊主隊',
       owner: 'JP',
       type: 'CV',
-      lat: -6.10,
-      lon: 157.85,
-      speedKt: 26,
+      lat: -4.85,
+      lon: 158.60,
+      cruiseKt: 20,
+      flankKt: 26,
+      speedMode: 'cruise',
       fuel: 2400,
       maxFuel: 2800,
-      fuelPerHour: 24,
+      baseFuelPerHour: 18,
+      flankFuelMultiplier: 1.8,
       composition: '空母3（翔鶴・瑞鶴・龍驤）・重巡2・軽巡1・駆逐8'
     }
   ];
+
+  function getFleetMovementSpec(fleet) {
+    const isFlank = fleet?.speedMode === 'flank';
+    const speedKt = isFlank ? (fleet.flankKt || 26) : (fleet?.cruiseKt || 20);
+    const fuelPerHour = (fleet?.baseFuelPerHour || 18) * (isFlank ? (fleet.flankFuelMultiplier || 1.8) : 1);
+    return { speedKt, fuelPerHour, modeLabel: isFlank ? '強行軍' : '通常航行' };
+  }
 
   function createInitialFleets() {
     return INITIAL_FLEETS.map((f) => ({ ...f, waypoints: [], collisionIsland: null }));
@@ -108,16 +118,19 @@
   function calcFleetRouteStats(fleet, waypointsOverride) {
     const wps = waypointsOverride !== undefined ? waypointsOverride : (fleet?.waypoints || []);
     if (!fleet || wps.length === 0) return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
+    const { speedKt, fuelPerHour } = getFleetMovementSpec(fleet);
     const nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps);
-    const hours = nm / Math.max(1, fleet.speedKt);
-    const fuelCost = Math.round(hours * (fleet.fuelPerHour || 15));
-    return { nm, hours: Number(hours.toFixed(1)), fuelCost, outOfFuel: fuelCost > fleet.fuel };
+    const rawHours = nm / Math.max(1, speedKt);
+    const hours = nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0;
+    const fuelCost = Math.round(rawHours * fuelPerHour);
+    return { nm, hours, fuelCost, outOfFuel: fuelCost > fleet.fuel };
   }
 
   global.SolomonLogistics = {
     bases,
     getBaseById: (id) => bases.find((b) => b.id === id),
     createInitialFleets,
+    getFleetMovementSpec,
     getTurnInfo,
     calcFleetRouteStats,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立',
