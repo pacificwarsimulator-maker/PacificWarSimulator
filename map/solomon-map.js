@@ -272,6 +272,93 @@
     return { hasCollision: false, islandName: null };
   }
 
+  // 陸地接触を自動回避する中継点リストを生成（湾曲島・多島海対応）
+  function buildAvoidanceWaypoints(startPt, targetPt) {
+    if (isPointOnLand(targetPt[0], targetPt[1])) {
+      return { waypoints: [], avoidedIslands: [], blockedByLand: true };
+    }
+
+    const avoidedSet = new Set();
+    let path = [startPt, targetPt];
+
+    for (let iter = 0; iter < 10; iter++) {
+      let replaced = false;
+
+      for (let s = 0; s < path.length - 1; s++) {
+        const p1 = path[s], p2 = path[s + 1];
+        const minLat = Math.min(p1[0], p2[0]), maxLat = Math.max(p1[0], p2[0]);
+        const minLon = Math.min(p1[1], p2[1]), maxLon = Math.max(p1[1], p2[1]);
+
+        let hitIsland = null;
+        for (const isl of ISLANDS) {
+          const b = isl.bbox;
+          if (b && (maxLat < b.minLat || minLat > b.maxLat || maxLon < b.minLon || minLon > b.maxLon)) continue;
+          const poly = isl.coords;
+          for (let i = 0; i < poly.length; i++) {
+            const hit = getIntersection(
+              p1[0], p1[1], p2[0], p2[1],
+              poly[i][0], poly[i][1], poly[(i + 1) % poly.length][0], poly[(i + 1) % poly.length][1]
+            );
+            if (hit && !isNearAnchorage(hit[0], hit[1])) {
+              hitIsland = isl;
+              break;
+            }
+          }
+          if (hitIsland) break;
+        }
+
+        if (hitIsland) {
+          const poly = hitIsland.coords;
+          const n = poly.length;
+          let bestWp = null;
+          let bestCost = Infinity;
+          const step = Math.max(1, Math.floor(n / 32));
+
+          for (let i = 0; i < n; i += step) {
+            const prev = poly[(i - 1 + n) % n];
+            const curr = poly[i];
+            const next = poly[(i + 1) % n];
+
+            // 前後頂点の接線から垂直法線（両側）を生成し、海側になる方向を採用
+            const tLat = next[0] - prev[0];
+            const tLon = next[1] - prev[1];
+            const tLen = Math.hypot(tLat, tLon) || 0.01;
+            const n1 = [-tLon / tLen, tLat / tLen];
+            const n2 = [tLon / tLen, -tLat / tLen];
+
+            for (const norm of [n1, n2]) {
+              const candLat = Number((curr[0] + norm[0] * 0.085).toFixed(3));
+              const candLon = Number((curr[1] + norm[1] * 0.085).toFixed(3));
+
+              if (isPointOnLand(candLat, candLon)) continue;
+              if (Math.hypot(candLat - p1[0], candLon - p1[1]) < 0.03 || Math.hypot(candLat - p2[0], candLon - p2[1]) < 0.03) continue;
+
+              const cost = Math.hypot(candLat - p1[0], candLon - p1[1]) + Math.hypot(p2[0] - candLat, p2[1] - candLon);
+              if (cost < bestCost) {
+                bestCost = cost;
+                bestWp = [candLat, candLon];
+              }
+            }
+          }
+
+          if (bestWp) {
+            path.splice(s + 1, 0, bestWp);
+            avoidedSet.add(hitIsland.name);
+            replaced = true;
+            break;
+          }
+        }
+      }
+      if (!replaced) break;
+    }
+
+    return {
+      waypoints: path.slice(1),
+      avoidedIslands: Array.from(avoidedSet),
+      blockedByLand: false
+    };
+  }
+
   function tracePoly(ctx, pts) {
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -669,5 +756,5 @@
     return search(fleetsArg, 'fleet') || search(basesArg || global.SolomonLogistics?.bases, 'base');
   }
 
-  global.SolomonMap = { drawMap, findHitUnit, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision };
+  global.SolomonMap = { drawMap, findHitUnit, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints };
 })(window);
