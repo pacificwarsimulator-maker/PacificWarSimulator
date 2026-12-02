@@ -95,7 +95,7 @@
       routeTargets: [
         {
           to: 'buin_shortland',
-          waypoints: [[-4.78, 152.92], [-5.62, 153.92], [-6.42, 154.92]],
+          waypoints: [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]],
           labelOffset: { dx: -44, dy: 4 }
         }
       ]
@@ -105,9 +105,9 @@
       labelSide: 'right', fuel: 2400, supply: 2200, airbaseLv: 2, portLv: 4,
       note: 'ブーゲンビル南端〜ショートランド諸島の前進泊地',
       routeTargets: [
-        { to: 'rabaul', waypoints: [[-6.42, 154.92], [-5.62, 153.92], [-4.78, 152.92]] },
-        { to: 'new_georgia', waypoints: [[-7.26, 156.22], [-7.76, 156.66]], labelOffset: { dx: -44, dy: 8 } },
-        { to: 'santa_isabel', waypoints: [[-7.16, 156.82], [-7.52, 157.82]], labelOffset: { dx: 6, dy: -10 } }
+        { to: 'rabaul', waypoints: [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]] },
+        { to: 'new_georgia', waypoints: [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]], labelOffset: { dx: -44, dy: 8 } },
+        { to: 'santa_isabel', waypoints: [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]], labelOffset: { dx: 6, dy: -10 } }
       ]
     },
     {
@@ -115,9 +115,9 @@
       labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'サンタイサベル島北東岸レカタ湾周辺',
       routeTargets: [
-        { to: 'buin_shortland', waypoints: [[-7.52, 157.82], [-7.16, 156.82]] },
-        { to: 'new_georgia', waypoints: [[-7.25, 158.45], [-7.20, 157.95], [-7.75, 157.55]], labelOffset: { dx: -16, dy: -10 } },
-        { to: 'tulagi', waypoints: [[-8.38, 159.46], [-8.82, 159.86]], labelOffset: { dx: 10, dy: -4 } }
+        { to: 'buin_shortland', waypoints: [[-7.75, 158.65], [-7.35, 157.88], [-7.12, 156.78]] },
+        { to: 'new_georgia', waypoints: [[-7.42, 158.35], [-7.28, 157.92], [-7.82, 157.48], [-8.36, 157.08]], labelOffset: { dx: -16, dy: -10 } },
+        { to: 'tulagi', waypoints: [[-8.38, 159.52], [-8.86, 159.88], [-9.08, 159.92]], labelOffset: { dx: 10, dy: -4 } }
       ]
     },
     {
@@ -125,9 +125,9 @@
       labelSide: 'left', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'ニュージョージア島南西端ムンダ（1942年8月時点は飛行場未建設）',
       routeTargets: [
-        { to: 'buin_shortland', waypoints: [[-7.76, 156.66], [-7.26, 156.22]] },
-        { to: 'santa_isabel', waypoints: [[-7.75, 157.55], [-7.20, 157.95], [-7.25, 158.45]] },
-        { to: 'guadalcanal', waypoints: [[-8.78, 158.12], [-9.06, 159.14]], labelOffset: { dx: -46, dy: 8 } }
+        { to: 'buin_shortland', waypoints: [[-8.38, 157.05], [-7.82, 156.68], [-7.28, 156.20]] },
+        { to: 'santa_isabel', waypoints: [[-8.36, 157.08], [-7.82, 157.48], [-7.28, 157.92], [-7.42, 158.35]] },
+        { to: 'guadalcanal', waypoints: [[-8.92, 158.25], [-9.20, 159.18]], labelOffset: { dx: -46, dy: 8 } }
       ]
     },
     {
@@ -135,8 +135,8 @@
       labelSide: 'right', fuel: 900, supply: 1000, airbaseLv: 1, portLv: 3,
       note: 'フロリダ諸島南岸・鉄底海峡北側の泊地・水上機基地',
       routeTargets: [
-        { to: 'santa_isabel', waypoints: [[-8.82, 159.86], [-8.38, 159.46]] },
-        { to: 'guadalcanal', waypoints: [[-9.26, 160.05]], labelOffset: { dx: 14, dy: -4 } }
+        { to: 'santa_isabel', waypoints: [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]] },
+        { to: 'guadalcanal', waypoints: [[-9.26, 160.06]], labelOffset: { dx: 14, dy: -4 } }
       ]
     },
     {
@@ -144,9 +144,9 @@
       labelSide: 'left', fuel: 1500, supply: 1600, airbaseLv: 3, portLv: 2,
       note: 'ルンガ岬周辺のヘンダーソン飛行場をめぐる主戦場',
       routeTargets: [
-        { to: 'new_georgia', waypoints: [[-9.06, 159.14], [-8.78, 158.12]] },
-        { to: 'tulagi', waypoints: [[-9.26, 160.05]] },
-        { to: 'san_cristobal', waypoints: [[-9.76, 161.12]], labelOffset: { dx: 10, dy: -4 } },
+        { to: 'new_georgia', waypoints: [[-9.20, 159.18], [-8.92, 158.25]] },
+        { to: 'tulagi', waypoints: [[-9.26, 160.06]] },
+        { to: 'san_cristobal', waypoints: [[-9.36, 160.42], [-9.65, 161.08]], labelOffset: { dx: 10, dy: -4 } },
         { to: 'espiritu_santo', waypoints: [[-11.35, 162.85], [-13.45, 164.95]], labelOffset: { dx: -44, dy: 8 } }
       ]
     },
@@ -155,7 +155,7 @@
       labelSide: 'right', fuel: 0, supply: 0, airbaseLv: 0, portLv: 1,
       note: 'ソロモン諸島南東端・サンクリストバル島',
       routeTargets: [
-        { to: 'guadalcanal', waypoints: [[-9.76, 161.12]] },
+        { to: 'guadalcanal', waypoints: [[-9.65, 161.08], [-9.36, 160.42]] },
         { to: 'espiritu_santo', waypoints: [[-12.15, 163.65], [-13.85, 165.35]], labelOffset: { dx: 10, dy: 0 } }
       ]
     },
@@ -192,7 +192,7 @@
     return (x - Math.floor(x)) * 2 - 1;
   }
 
-  function expandCoastPolygon(baseCoords, seed, subdivisions = 26) {
+  function expandCoastPolygon(baseCoords, seed, subdivisions = 16, tension = 0.45) {
     const n = baseCoords.length;
     if (n < 3) return { coords: baseCoords, bbox: null };
 
@@ -209,13 +209,24 @@
       const segLen = Math.hypot(dLat, dLon) || 0.01;
       const nLat = -dLon / segLen, nLon = dLat / segLen;
 
+      const m1Lat = tension * (p2[0] - p0[0]);
+      const m1Lon = tension * (p2[1] - p0[1]);
+      const m2Lat = tension * (p3[0] - p1[0]);
+      const m2Lon = tension * (p3[1] - p1[1]);
+
       for (let s = 0; s < subdivisions; s++) {
         const t = s / subdivisions, t2 = t * t, t3 = t2 * t;
-        const baseLat = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
-        const baseLon = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+        const h00 = 2 * t3 - 3 * t2 + 1;
+        const h10 = t3 - 2 * t2 + t;
+        const h01 = -2 * t3 + 3 * t2;
+        const h11 = t3 - t2;
+
+        const baseLat = h00 * p1[0] + h10 * m1Lat + h01 * p2[0] + h11 * m2Lat;
+        const baseLon = h00 * p1[1] + h10 * m1Lon + h01 * p2[1] + h11 * m2Lon;
+
         const gIdx = i * subdivisions + s;
-        const wave = Math.sin(gIdx * 0.52 + seed) * 0.65 + hashNoise(gIdx, seed) * 0.35;
-        const amp = Math.min(0.008, segLen * 0.011) * Math.sin(Math.PI * t);
+        const wave = Math.sin(gIdx * 0.68 + seed) * 0.6 + hashNoise(gIdx, seed) * 0.4;
+        const amp = Math.min(0.0042, segLen * 0.007) * Math.sin(Math.PI * t);
 
         const lat = baseLat + nLat * wave * amp;
         const lon = baseLon + nLon * wave * amp;
@@ -230,137 +241,217 @@
     return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
   }
 
+  const BATHYMETRY_FEATURES = [
+    {
+      type: 'trench',
+      coords: [
+        [-6.45, 148.40], [-6.65, 150.20], [-6.40, 152.10], [-5.60, 153.50], [-6.35, 154.35],
+        [-7.35, 155.30], [-8.55, 156.55], [-9.65, 158.40], [-10.65, 160.35], [-11.45, 162.40],
+        [-12.10, 162.10], [-11.20, 160.05], [-10.15, 158.10], [-8.95, 156.10], [-7.65, 154.75],
+        [-6.65, 153.75], [-6.05, 153.20], [-6.85, 151.90], [-7.10, 150.00], [-6.85, 148.20]
+      ]
+    },
+    {
+      type: 'shelf',
+      coords: [
+        [-7.45, 156.42], [-7.58, 156.92], [-7.82, 157.32], [-7.95, 157.82], [-8.28, 158.18],
+        [-8.78, 158.32], [-8.95, 158.08], [-8.88, 157.42], [-8.68, 157.12], [-8.28, 156.95],
+        [-8.02, 156.45], [-7.65, 156.32]
+      ]
+    },
+    {
+      type: 'shelf',
+      coords: [
+        [-7.18, 157.52], [-7.24, 158.15], [-7.52, 158.42], [-7.75, 158.12], [-7.62, 157.58]
+      ]
+    },
+    {
+      type: 'shelf',
+      coords: [
+        [-8.88, 159.88], [-8.95, 160.48], [-9.28, 160.52], [-9.48, 160.22], [-9.35, 159.72], [-9.06, 159.75]
+      ]
+    },
+    {
+      type: 'shelf',
+      coords: [
+        [-12.22, 159.95], [-12.35, 160.38], [-12.68, 160.58], [-12.78, 160.32], [-12.48, 159.92]
+      ]
+    }
+  ];
+
   const RAW_ISLAND_SPECS = [
     {
-      name: 'ニューブリテン島', tier: 'major', hasRidges: true, seed: 11, labelAt: [-5.68, 150.55],
+      name: 'ニューブリテン島', tier: 'major', seed: 11, labelAt: [-5.78, 150.45],
+      spine: [[-5.65, 148.55], [-5.68, 149.35], [-5.78, 150.25], [-5.62, 151.15], [-5.08, 151.78], [-4.52, 152.12]],
       coords: [
-        [-5.58, 148.32], [-5.42, 148.62], [-5.39, 148.95], [-5.49, 149.30], [-5.42, 149.70], [-5.22, 149.98],
-        [-4.98, 150.08], [-5.08, 150.18], [-5.38, 150.16], [-5.49, 150.45], [-5.42, 150.80], [-5.20, 151.12],
-        [-4.92, 151.34], [-4.78, 151.58], [-4.52, 151.76], [-4.28, 151.90], [-4.15, 152.05], [-4.13, 152.18],
-        [-4.22, 152.21], [-4.20, 152.34], [-4.42, 152.42], [-4.70, 152.30], [-4.95, 152.10], [-5.18, 152.02],
-        [-5.42, 151.92], [-5.68, 151.70], [-5.92, 151.40], [-6.14, 151.04], [-6.26, 150.64], [-6.26, 150.20],
-        [-6.19, 149.75], [-6.12, 149.30], [-6.06, 148.88], [-5.86, 148.52]
+        [-5.62, 148.30], [-5.46, 148.52], [-5.42, 148.85], [-5.52, 149.18], [-5.54, 149.55], [-5.45, 149.85],
+        [-5.25, 149.98], [-5.00, 150.03], [-4.96, 150.14], [-5.18, 150.15], [-5.45, 150.12], [-5.56, 150.32],
+        [-5.52, 150.65], [-5.38, 150.95], [-5.12, 151.15], [-4.95, 151.32], [-4.86, 151.55], [-4.65, 151.68],
+        [-4.40, 151.82], [-4.22, 151.96], [-4.12, 152.12], [-4.16, 152.20], [-4.24, 152.16], [-4.22, 152.34],
+        [-4.38, 152.40], [-4.62, 152.32], [-4.85, 152.16], [-5.05, 152.06], [-5.28, 152.02], [-5.52, 151.88],
+        [-5.78, 151.62], [-6.02, 151.28], [-6.20, 150.90], [-6.28, 150.48], [-6.25, 150.02], [-6.18, 149.55],
+        [-6.12, 149.10], [-6.02, 148.70], [-5.84, 148.42]
       ]
     },
     {
-      name: 'ニューアイルランド島', tier: 'major', hasRidges: true, seed: 23, labelAt: [-3.68, 152.28],
+      name: 'ニューアイルランド島', tier: 'major', seed: 23, labelAt: [-3.65, 152.22],
+      spine: [[-2.75, 150.95], [-3.35, 151.62], [-3.98, 152.28], [-4.62, 152.86]],
       coords: [
-        [-2.58, 150.80], [-2.86, 151.10], [-3.14, 151.40], [-3.42, 151.72], [-3.70, 152.04], [-3.98, 152.34],
-        [-4.26, 152.64], [-4.54, 152.90], [-4.80, 153.05], [-4.87, 152.92], [-4.65, 152.66], [-4.36, 152.40],
-        [-4.06, 152.12], [-3.78, 151.82], [-3.50, 151.52], [-3.22, 151.22], [-2.92, 150.96], [-2.66, 150.81]
+        [-2.55, 150.78], [-2.78, 151.05], [-3.05, 151.34], [-3.32, 151.64], [-3.60, 151.95], [-3.88, 152.26],
+        [-4.16, 152.58], [-4.45, 152.86], [-4.72, 153.04], [-4.86, 152.94], [-4.78, 152.76], [-4.54, 152.62],
+        [-4.26, 152.54], [-3.98, 152.36], [-3.70, 152.02], [-3.42, 151.68], [-3.14, 151.34], [-2.86, 151.02],
+        [-2.64, 150.80]
       ]
     },
     {
-      name: 'ブカ島', tier: 'minor', hasRidges: false, seed: 31,
-      coords: [[-5.02, 154.56], [-5.16, 154.68], [-5.34, 154.68], [-5.41, 154.56], [-5.26, 154.48], [-5.08, 154.50]]
+      name: 'デューク・オブ・ヨーク諸島', tier: 'minor', seed: 27,
+      coords: [[-4.13, 152.43], [-4.15, 152.50], [-4.22, 152.49], [-4.20, 152.42]]
     },
     {
-      name: 'ブーゲンビル島', tier: 'major', hasRidges: true, seed: 41, labelAt: [-6.08, 155.12],
+      name: 'ブカ島', tier: 'minor', seed: 31,
+      coords: [[-5.01, 154.55], [-5.14, 154.68], [-5.32, 154.69], [-5.41, 154.58], [-5.34, 154.48], [-5.16, 154.47]]
+    },
+    {
+      name: 'ブーゲンビル島', tier: 'major', seed: 41, labelAt: [-6.12, 155.15],
+      spine: [[-5.62, 154.76], [-6.02, 155.15], [-6.42, 155.52], [-6.72, 155.78]],
       coords: [
-        [-5.45, 154.62], [-5.58, 154.84], [-5.75, 155.06], [-5.93, 155.28], [-6.11, 155.50], [-6.29, 155.70],
-        [-6.47, 155.88], [-6.66, 155.97], [-6.85, 155.96], [-6.92, 155.83], [-6.80, 155.56], [-6.62, 155.32],
-        [-6.44, 155.12], [-6.26, 155.00], [-6.08, 154.90], [-5.90, 154.76], [-5.72, 154.64], [-5.54, 154.57]
+        [-5.44, 154.60], [-5.54, 154.82], [-5.68, 155.02], [-5.84, 155.22], [-6.02, 155.44], [-6.18, 155.62],
+        [-6.36, 155.78], [-6.54, 155.94], [-6.74, 155.98], [-6.88, 155.92], [-6.91, 155.76], [-6.84, 155.54],
+        [-6.72, 155.34], [-6.56, 155.18], [-6.42, 155.16], [-6.32, 155.08], [-6.26, 154.96], [-6.12, 154.88],
+        [-5.94, 154.78], [-5.76, 154.65], [-5.58, 154.54]
       ]
     },
     {
-      name: 'ショートランド諸島', tier: 'minor', hasRidges: false, seed: 47,
-      coords: [[-6.98, 155.72], [-7.03, 155.92], [-7.12, 155.94], [-7.13, 155.76], [-7.05, 155.68]]
+      name: 'ショートランド諸島', tier: 'minor', seed: 47,
+      coords: [[-6.99, 155.70], [-7.02, 155.88], [-7.11, 155.92], [-7.13, 155.76], [-7.06, 155.66]]
     },
     {
-      name: 'チョイセル島', tier: 'major', hasRidges: true, seed: 53, labelAt: [-6.95, 156.92],
+      name: 'チョイセル島', tier: 'major', seed: 53, labelAt: [-6.98, 156.95],
+      spine: [[-6.72, 156.55], [-7.05, 157.05], [-7.38, 157.58]],
       coords: [
-        [-6.62, 156.42], [-6.78, 156.70], [-6.93, 156.96], [-7.08, 157.22], [-7.24, 157.48], [-7.40, 157.72],
-        [-7.53, 157.85], [-7.57, 157.72], [-7.41, 157.45], [-7.22, 157.16], [-7.04, 156.86], [-6.86, 156.58], [-6.68, 156.42]
+        [-6.60, 156.40], [-6.74, 156.66], [-6.88, 156.92], [-7.04, 157.18], [-7.20, 157.44], [-7.36, 157.68],
+        [-7.50, 157.84], [-7.56, 157.74], [-7.44, 157.52], [-7.28, 157.24], [-7.12, 156.96], [-6.95, 156.70],
+        [-6.78, 156.46], [-6.66, 156.38]
       ]
     },
     {
-      name: 'ワジーナ島', tier: 'minor', hasRidges: false, seed: 55,
-      coords: [[-7.42, 157.68], [-7.45, 157.82], [-7.52, 157.80], [-7.50, 157.66]]
+      name: 'ワジーナ島', tier: 'minor', seed: 55,
+      coords: [[-7.41, 157.68], [-7.44, 157.82], [-7.51, 157.80], [-7.49, 157.66]]
     },
     {
-      name: 'ベララベラ島', tier: 'medium', hasRidges: true, seed: 59,
-      coords: [[-7.55, 156.52], [-7.66, 156.69], [-7.83, 156.79], [-7.95, 156.72], [-7.88, 156.53], [-7.69, 156.45]]
-    },
-    {
-      name: 'コロンバンガラ島', tier: 'medium', hasRidges: true, isCaldera: true, seed: 67,
-      coords: [[-7.89, 157.02], [-7.92, 157.15], [-8.03, 157.17], [-8.07, 157.04], [-7.97, 156.96]]
-    },
-    {
-      name: 'ニュージョージア島', tier: 'major', hasRidges: true, seed: 73, labelAt: [-8.18, 157.58],
+      name: 'ベララベラ島', tier: 'medium', seed: 59,
+      spine: [[-7.62, 156.56], [-7.84, 156.68]],
       coords: [
-        [-8.04, 157.28], [-8.01, 157.48], [-8.07, 157.69], [-8.18, 157.87], [-8.34, 157.97], [-8.48, 157.90],
-        [-8.45, 157.69], [-8.35, 157.47], [-8.32, 157.26], [-8.22, 157.17], [-8.12, 157.21]
+        [-7.52, 156.52], [-7.62, 156.68], [-7.78, 156.78], [-7.94, 156.74], [-7.92, 156.58],
+        [-7.78, 156.48], [-7.62, 156.44]
       ]
     },
     {
-      name: 'レンドバ島', tier: 'minor', hasRidges: true, seed: 79,
-      coords: [[-8.44, 157.26], [-8.48, 157.38], [-8.62, 157.36], [-8.64, 157.22], [-8.52, 157.20]]
+      name: 'ラノンガ島', tier: 'minor', seed: 63,
+      coords: [[-7.96, 156.52], [-8.04, 156.58], [-8.14, 156.56], [-8.08, 156.49]]
     },
     {
-      name: 'テテバレ島', tier: 'minor', hasRidges: true, seed: 81,
-      coords: [[-8.66, 157.48], [-8.70, 157.68], [-8.80, 157.66], [-8.78, 157.46]]
-    },
-    {
-      name: 'ガトカエ島', tier: 'minor', hasRidges: false, seed: 82,
-      coords: [[-8.72, 158.04], [-8.76, 158.18], [-8.86, 158.16], [-8.84, 158.02]]
-    },
-    {
-      name: 'バングヌ島', tier: 'minor', hasRidges: true, seed: 83,
-      coords: [[-8.56, 157.92], [-8.62, 158.08], [-8.76, 158.06], [-8.74, 157.90]]
-    },
-    {
-      name: 'サンタイサベル島', tier: 'major', hasRidges: true, seed: 89, labelAt: [-7.90, 158.85],
+      name: 'コロンバンガラ島', tier: 'medium', isCaldera: true, seed: 67,
       coords: [
-        [-7.32, 158.12], [-7.46, 158.38], [-7.62, 158.65], [-7.79, 158.93], [-7.98, 159.21], [-8.17, 159.48],
-        [-8.37, 159.72], [-8.53, 159.85], [-8.60, 159.70], [-8.41, 159.43], [-8.20, 159.14], [-8.00, 158.84],
-        [-7.80, 158.54], [-7.60, 158.28], [-7.40, 158.06]
+        [-7.88, 157.02], [-7.91, 157.14], [-8.02, 157.18], [-8.08, 157.08], [-8.04, 156.97], [-7.94, 156.96]
       ]
     },
     {
-      name: 'ラッセル諸島', tier: 'minor', hasRidges: false, seed: 97,
-      coords: [[-9.02, 159.12], [-9.04, 159.26], [-9.14, 159.26], [-9.14, 159.10]]
+      name: 'ニュージョージア島', tier: 'major', seed: 73, labelAt: [-8.22, 157.62],
+      spine: [[-8.12, 157.32], [-8.24, 157.64], [-8.38, 157.88]],
+      coords: [
+        [-8.03, 157.26], [-8.00, 157.44], [-8.06, 157.62], [-8.14, 157.80], [-8.26, 157.96], [-8.42, 158.02],
+        [-8.50, 157.92], [-8.44, 157.76], [-8.36, 157.62], [-8.34, 157.44], [-8.33, 157.25], [-8.24, 157.16],
+        [-8.14, 157.18]
+      ]
     },
     {
-      name: 'サボ島', tier: 'minor', hasRidges: true, isCaldera: true, seed: 101,
+      name: 'レンドバ島', tier: 'minor', seed: 79,
+      spine: [[-8.46, 157.30], [-8.60, 157.28]],
+      coords: [[-8.42, 157.26], [-8.46, 157.38], [-8.60, 157.36], [-8.65, 157.24], [-8.54, 157.20]]
+    },
+    {
+      name: 'テテバレ島', tier: 'minor', seed: 81,
+      coords: [[-8.67, 157.46], [-8.71, 157.68], [-8.79, 157.66], [-8.76, 157.45]]
+    },
+    {
+      name: 'バングヌ島', tier: 'minor', seed: 83,
+      spine: [[-8.60, 157.96], [-8.72, 158.00]],
+      coords: [[-8.55, 157.92], [-8.61, 158.08], [-8.75, 158.06], [-8.74, 157.90]]
+    },
+    {
+      name: 'ガトカエ島', tier: 'minor', seed: 82,
+      coords: [[-8.73, 158.05], [-8.77, 158.20], [-8.86, 158.18], [-8.84, 158.04]]
+    },
+    {
+      name: 'サンタイサベル島', tier: 'major', seed: 89, labelAt: [-7.92, 158.88],
+      spine: [[-7.42, 158.22], [-7.85, 158.85], [-8.32, 159.52]],
+      coords: [
+        [-7.30, 158.10], [-7.42, 158.34], [-7.58, 158.60], [-7.75, 158.88], [-7.94, 159.16], [-8.14, 159.44],
+        [-8.34, 159.68], [-8.50, 159.84], [-8.58, 159.74], [-8.46, 159.54], [-8.38, 159.46], [-8.28, 159.26],
+        [-8.08, 158.96], [-7.88, 158.66], [-7.68, 158.38], [-7.48, 158.14], [-7.36, 158.04]
+      ]
+    },
+    {
+      name: 'ラッセル諸島', tier: 'minor', seed: 97,
+      coords: [[-9.01, 159.10], [-9.03, 159.26], [-9.13, 159.27], [-9.14, 159.12], [-9.08, 159.08]]
+    },
+    {
+      name: 'サボ島', tier: 'minor', isCaldera: true, seed: 101,
       coords: [[-9.11, 159.80], [-9.11, 159.85], [-9.16, 159.85], [-9.16, 159.80]]
     },
     {
-      name: 'フロリダ諸島', tier: 'medium', hasRidges: false, seed: 103,
-      coords: [[-8.97, 160.03], [-9.01, 160.24], [-9.12, 160.39], [-9.18, 160.30], [-9.12, 160.11], [-9.03, 159.98]]
-    },
-    {
-      name: 'ガダルカナル島', tier: 'major', hasRidges: true, seed: 107, labelAt: [-9.68, 160.02],
+      name: 'フロリダ諸島', tier: 'medium', seed: 103,
+      spine: [[-9.02, 160.08], [-9.10, 160.28]],
       coords: [
-        [-9.24, 159.58], [-9.34, 159.82], [-9.39, 160.05], [-9.41, 160.25], [-9.43, 160.40], [-9.56, 160.62],
-        [-9.72, 160.82], [-9.84, 160.86], [-9.93, 160.70], [-9.88, 160.42], [-9.83, 160.12], [-9.79, 159.84],
-        [-9.70, 159.62], [-9.54, 159.54], [-9.36, 159.54]
+        [-8.97, 160.02], [-9.00, 160.22], [-9.08, 160.38], [-9.17, 160.36], [-9.14, 160.22],
+        [-9.11, 160.12], [-9.06, 159.98]
       ]
     },
     {
-      name: 'マライタ島', tier: 'major', hasRidges: true, seed: 109, labelAt: [-8.95, 160.98],
+      name: 'ガダルカナル島', tier: 'major', seed: 107, labelAt: [-9.66, 160.05],
+      spine: [[-9.46, 159.72], [-9.68, 160.08], [-9.78, 160.56]],
       coords: [
-        [-8.32, 160.55], [-8.53, 160.75], [-8.74, 160.94], [-8.96, 161.14], [-9.18, 161.32], [-9.40, 161.50],
-        [-9.62, 161.62], [-9.74, 161.64], [-9.70, 161.46], [-9.50, 161.30], [-9.28, 161.12], [-9.04, 160.92],
-        [-8.80, 160.72], [-8.56, 160.54], [-8.38, 160.46]
+        [-9.24, 159.58], [-9.32, 159.76], [-9.39, 159.96], [-9.39, 160.06], [-9.42, 160.22], [-9.43, 160.40],
+        [-9.52, 160.58], [-9.66, 160.78], [-9.78, 160.86], [-9.88, 160.82], [-9.92, 160.64], [-9.88, 160.38],
+        [-9.84, 160.10], [-9.78, 159.82], [-9.68, 159.62], [-9.52, 159.54], [-9.36, 159.54]
       ]
     },
     {
-      name: 'マラマシケ島', tier: 'minor', hasRidges: false, seed: 111,
-      coords: [[-9.58, 161.46], [-9.68, 161.56], [-9.78, 161.54], [-9.74, 161.42]]
-    },
-    {
-      name: 'サンクリストバル島', tier: 'major', hasRidges: true, seed: 113, labelAt: [-10.58, 161.78],
+      name: 'マライタ島', tier: 'major', seed: 109, labelAt: [-8.95, 160.98],
+      spine: [[-8.48, 160.66], [-8.95, 161.04], [-9.44, 161.42]],
       coords: [
-        [-10.18, 161.26], [-10.32, 161.52], [-10.46, 161.78], [-10.60, 162.04], [-10.74, 162.26], [-10.86, 162.36],
-        [-10.94, 162.22], [-10.80, 161.98], [-10.66, 161.72], [-10.50, 161.46], [-10.32, 161.26], [-10.22, 161.18]
+        [-8.32, 160.55], [-8.50, 160.74], [-8.70, 160.92], [-8.92, 161.12], [-9.14, 161.30], [-9.36, 161.48],
+        [-9.56, 161.60], [-9.64, 161.56], [-9.54, 161.38], [-9.34, 161.20], [-9.12, 161.00], [-8.88, 160.80],
+        [-8.64, 160.62], [-8.42, 160.48]
       ]
     },
     {
-      name: 'レンネル島', tier: 'medium', hasRidges: true, isCaldera: true, seed: 127, labelAt: [-11.65, 160.25],
-      coords: [[-11.52, 159.95], [-11.58, 160.22], [-11.66, 160.48], [-11.78, 160.52], [-11.82, 160.30], [-11.72, 160.04], [-11.60, 159.90]]
+      name: 'マラマシケ島', tier: 'minor', seed: 111,
+      coords: [[-9.58, 161.46], [-9.66, 161.58], [-9.78, 161.56], [-9.74, 161.42], [-9.64, 161.42]]
     },
     {
-      name: 'エスピリトゥサント島', tier: 'major', hasRidges: true, seed: 131, labelAt: [-15.18, 166.95],
+      name: 'サンクリストバル島', tier: 'major', seed: 113, labelAt: [-10.58, 161.78],
+      spine: [[-10.30, 161.40], [-10.58, 161.82], [-10.82, 162.20]],
+      coords: [
+        [-10.18, 161.26], [-10.30, 161.50], [-10.44, 161.76], [-10.58, 162.02], [-10.72, 162.24], [-10.84, 162.36],
+        [-10.94, 162.24], [-10.82, 162.00], [-10.68, 161.74], [-10.52, 161.48], [-10.34, 161.28], [-10.22, 161.18]
+      ]
+    },
+    {
+      name: 'レンネル島', tier: 'medium', isCaldera: true, calderaAt: [-11.74, 160.42], seed: 127, labelAt: [-11.65, 160.25],
+      coords: [
+        [-11.52, 159.95], [-11.58, 160.22], [-11.66, 160.48], [-11.78, 160.52], [-11.82, 160.30],
+        [-11.72, 160.04], [-11.60, 159.90]
+      ]
+    },
+    {
+      name: 'ベローナ島', tier: 'minor', seed: 129,
+      coords: [[-11.27, 159.75], [-11.29, 159.84], [-11.33, 159.83], [-11.31, 159.74]]
+    },
+    {
+      name: 'エスピリトゥサント島', tier: 'major', seed: 131, labelAt: [-15.18, 166.95],
+      spine: [[-14.78, 166.70], [-15.22, 166.84], [-15.52, 167.02]],
       coords: [
         [-14.64, 166.64], [-14.88, 166.76], [-15.12, 166.84], [-14.95, 166.96], [-14.68, 167.04], [-14.85, 167.16],
         [-15.10, 167.22], [-15.36, 167.22], [-15.56, 167.16], [-15.66, 166.98], [-15.54, 166.80], [-15.32, 166.70],
@@ -370,11 +461,16 @@
   ];
 
   const ISLAND_FEATURES = RAW_ISLAND_SPECS.map((spec) => {
-    const expanded = expandCoastPolygon(spec.coords, spec.seed || 1, 26);
+    const expanded = expandCoastPolygon(spec.coords, spec.seed || 1, 16, 0.45);
     return {
-      name: spec.name, tier: spec.tier, hasRidges: !!spec.hasRidges,
-      isCaldera: !!spec.isCaldera, labelAt: spec.labelAt,
-      coords: expanded.coords, bbox: expanded.bbox
+      name: spec.name,
+      tier: spec.tier,
+      spine: spec.spine || null,
+      isCaldera: !!spec.isCaldera,
+      calderaAt: spec.calderaAt || null,
+      labelAt: spec.labelAt,
+      coords: expanded.coords,
+      bbox: expanded.bbox
     };
   });
 
@@ -382,8 +478,11 @@
     { ja: '鉄底海峡', lat: -9.24, lon: 159.94, size: 9, level: 'detail', isLandmark: false },
     { ja: 'ニュージョージア海峡 (THE SLOT)', lat: -7.90, lon: 158.05, size: 10, level: 'medium', isLandmark: false },
     { ja: 'インディスペンサブル海峡', lat: -9.15, lon: 160.75, size: 9, level: 'detail', isLandmark: false },
+    { ja: 'セントジョージ海峡', lat: -4.55, lon: 152.52, size: 8.5, level: 'detail', isLandmark: false },
+    { ja: 'ブーゲンビル海峡', lat: -6.78, lon: 156.18, size: 8.5, level: 'detail', isLandmark: false },
     { ja: 'SOLOMON SEA', lat: -8.60, lon: 154.60, size: 11, level: 'wide', isLandmark: false },
     { ja: 'CORAL SEA', lat: -13.20, lon: 155.20, size: 11, level: 'wide', isLandmark: false },
+    { ja: 'NEW BRITAIN TRENCH', lat: -6.68, lon: 150.40, size: 8.5, level: 'medium', isLandmark: false },
     { ja: 'エスペランス岬', lat: -9.24, lon: 159.58, size: 8.5, level: 'detail', isLandmark: true },
     { ja: 'ルンガ岬', lat: -9.39, lon: 160.05, size: 8.5, level: 'detail', isLandmark: true },
     { ja: 'タイボ岬', lat: -9.43, lon: 160.40, size: 8.5, level: 'detail', isLandmark: true }
@@ -433,11 +532,37 @@
     return rect;
   }
 
+  function drawBathymetry(ctx, w, h) {
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const feat of BATHYMETRY_FEATURES) {
+      const pts = feat.coords.map((c) => geoToPixel(c[0], c[1], w, h));
+      if (pts.length < 3) continue;
+      traceScreenPoly(ctx, pts);
+      if (feat.type === 'trench') {
+        ctx.fillStyle = 'rgba(2, 7, 15, 0.56)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(26, 72, 118, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = 'rgba(20, 148, 178, 0.13)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.22)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawIslandFeature(ctx, isl, w, h, occupiedRects) {
     if (viewState.scale < 1.15 && isl.tier === 'minor') return;
     if (!isBboxNearView(isl.bbox, w, h)) return;
 
-    const stride = viewState.scale >= 2.2 ? 1 : 2;
+    const stride = viewState.scale >= 2.0 ? 1 : 2;
     const pts = [];
     for (let i = 0; i < isl.coords.length; i += stride) {
       pts.push(geoToPixel(isl.coords[i][0], isl.coords[i][1], w, h));
@@ -452,38 +577,57 @@
     ctx.lineCap = 'round';
 
     traceScreenPoly(ctx, pts);
-    ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)';
-    ctx.lineWidth = Math.max(4.0, Math.min(22.0, 8.5 * Math.sqrt(viewState.scale)));
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.15)';
+    ctx.lineWidth = Math.max(3.5, Math.min(18.0, 7.0 * Math.sqrt(viewState.scale)));
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.24)';
-    ctx.lineWidth = Math.max(2.0, Math.min(11.0, 4.0 * Math.sqrt(viewState.scale)));
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
+    ctx.lineWidth = Math.max(1.8, Math.min(9.0, 3.2 * Math.sqrt(viewState.scale)));
     ctx.stroke();
 
     traceScreenPoly(ctx, pts);
-    ctx.fillStyle = '#0f231d';
+    ctx.fillStyle = '#10261f';
     ctx.fill();
-    ctx.strokeStyle = isl.tier === 'major' ? '#48a484' : '#357a63';
+
+    if (isl.spine && isl.spine.length >= 2 && viewState.scale >= 1.1) {
+      ctx.save();
+      traceScreenPoly(ctx, pts);
+      ctx.clip();
+
+      const spinePts = isl.spine.map((sp) => geoToPixel(sp[0], sp[1], w, h));
+      const baseW = (isl.tier === 'major' ? 14 : 8) * Math.sqrt(viewState.scale);
+
+      [
+        { widthMul: 1.45, color: 'rgba(25, 58, 45, 0.58)' },
+        { widthMul: 0.85, color: 'rgba(38, 78, 60, 0.52)' },
+        { widthMul: 0.36, color: 'rgba(58, 108, 84, 0.45)' }
+      ].forEach((layer) => {
+        ctx.beginPath();
+        spinePts.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth = Math.max(2, baseW * layer.widthMul);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    traceScreenPoly(ctx, pts);
+    ctx.strokeStyle = isl.tier === 'major' ? '#4fb28f' : '#39846b';
     ctx.lineWidth = isl.tier === 'major' ? 1.35 : 1.05;
     ctx.stroke();
 
-    if (isl.hasRidges && viewState.scale >= 1.2) {
-      const ridgeAlpha = Math.min(1, (viewState.scale - 1.2) / 0.8);
-      [0.62, 0.32].forEach((r, idx) => {
-        traceScreenPoly(ctx, pts, cenX, cenY, r);
-        ctx.fillStyle = idx === 0 ? `rgba(24, 54, 43, ${0.45 * ridgeAlpha})` : `rgba(36, 72, 58, ${0.36 * ridgeAlpha})`;
-        ctx.fill();
-        ctx.strokeStyle = `rgba(74, 150, 120, ${0.30 * ridgeAlpha})`;
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-      });
-
-      if (isl.isCaldera && viewState.scale >= 1.7) {
-        ctx.beginPath();
-        ctx.arc(cenX, cenY, Math.max(2.0, Math.min(14.0, 2.2 * viewState.scale)), 0, Math.PI * 2);
-        ctx.fillStyle = isl.name === 'レンネル島' ? 'rgba(14, 116, 144, 0.55)' : 'rgba(15, 29, 24, 0.80)';
-        ctx.fill();
-      }
+    if (isl.isCaldera && viewState.scale >= 1.6) {
+      const calPos = isl.calderaAt ? geoToPixel(isl.calderaAt[0], isl.calderaAt[1], w, h) : { x: cenX, y: cenY };
+      ctx.beginPath();
+      ctx.arc(calPos.x, calPos.y, Math.max(2.0, Math.min(14.0, 2.2 * viewState.scale)), 0, Math.PI * 2);
+      ctx.fillStyle = isl.name === 'レンネル島' ? 'rgba(14, 116, 144, 0.62)' : 'rgba(13, 26, 21, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(79, 178, 143, 0.45)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
     }
     ctx.restore();
 
@@ -496,7 +640,7 @@
       const tw = ctx.measureText(isl.name).width;
       if (tryPlaceLabel(ctx, isl.name, lp.x - tw * 0.5, lp.y, font, w, h, occupiedRects)) {
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(164, 214, 192, 0.72)';
+        ctx.fillStyle = 'rgba(176, 224, 202, 0.78)';
         ctx.fillText(isl.name, lp.x, lp.y);
       }
       ctx.restore();
@@ -504,12 +648,13 @@
   }
 
   function drawChartFrameAndLabels(ctx, w, h) {
-    ctx.strokeStyle = 'rgba(34, 84, 128, 0.25)';
+    ctx.strokeStyle = 'rgba(34, 84, 128, 0.24)';
     ctx.lineWidth = 1;
-    ctx.fillStyle = 'rgba(130, 182, 224, 0.58)';
+    ctx.fillStyle = 'rgba(130, 182, 224, 0.62)';
     ctx.font = '9px monospace';
 
-    for (let lat = -4; lat >= -16; lat -= 2) {
+    const latStep = viewState.scale >= 3.2 ? 1 : 2;
+    for (let lat = -3; lat >= -16; lat -= latStep) {
       const pLeft = geoToPixel(lat, 145.0, w, h);
       const pRight = geoToPixel(lat, 172.0, w, h);
       ctx.beginPath();
@@ -519,7 +664,8 @@
       if (pLeft.y >= 14 && pLeft.y <= h - 20) ctx.fillText(`${Math.abs(lat)}°S`, 5, pLeft.y + 3);
     }
 
-    for (let lon = 150; lon <= 168; lon += 4) {
+    const lonStep = viewState.scale >= 3.2 ? 2 : 4;
+    for (let lon = 150; lon <= 168; lon += lonStep) {
       const pTop = geoToPixel(-2.0, lon, w, h);
       const pBot = geoToPixel(-18.0, lon, w, h);
       ctx.beginPath();
@@ -527,6 +673,26 @@
       ctx.lineTo(pBot.x, pBot.y);
       ctx.stroke();
       if (pBot.x >= 26 && pBot.x <= w - 56) ctx.fillText(`${lon}°E`, pBot.x - 14, h - 10);
+    }
+
+    const rosePos = geoToPixel(-13.8, 151.6, w, h);
+    if (isInsideView(rosePos.x, rosePos.y, w, h, 30)) {
+      const r = Math.max(14, Math.min(26, 16 * Math.sqrt(viewState.scale)));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110, 175, 225, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(rosePos.x, rosePos.y, r, 0, Math.PI * 2);
+      ctx.moveTo(rosePos.x - r * 1.2, rosePos.y);
+      ctx.lineTo(rosePos.x + r * 1.2, rosePos.y);
+      ctx.moveTo(rosePos.x, rosePos.y - r * 1.2);
+      ctx.lineTo(rosePos.x, rosePos.y + r * 1.2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(130, 195, 240, 0.42)';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', rosePos.x, rosePos.y - r * 1.3);
+      ctx.restore();
     }
 
     const pxPerNm = (getBasePixelsPerDeg(w, h) / 60) * viewState.scale;
@@ -591,6 +757,7 @@
     ctx.clearRect(0, 0, w, h);
     const occupiedRects = [];
 
+    drawBathymetry(ctx, w, h);
     drawChartFrameAndLabels(ctx, w, h);
     ISLAND_FEATURES.forEach((isl) => drawIslandFeature(ctx, isl, w, h, occupiedRects));
     drawTacticalAndSeaLabels(ctx, w, h, occupiedRects);
@@ -609,7 +776,6 @@
       });
     });
 
-    // 非選択航路を先に描き、選択拠点に接続する航路を最前面に描画
     uniqueRoutes.sort((a, b) => Number(a.isConnected) - Number(b.isConnected));
 
     uniqueRoutes.forEach(({ b, target, r, isConnected }) => {
