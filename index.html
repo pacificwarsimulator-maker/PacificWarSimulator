@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>PacificWarSimulator - 第二次ソロモン海戦</title>
+<title>PacificWarSimulator - ソロモン海域マップ</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -25,7 +25,7 @@
     font-size: 13px;
   }
   .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.5px; }
-  .turn-info { background: #143252; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+  .subtitle { color: #8fb4d6; font-size: 11px; }
 
   #map-container {
     flex: 1;
@@ -39,44 +39,36 @@
     height: 100%;
   }
 
-  #status-bar {
+  #base-detail {
     background: #0b1b2b;
     border-top: 1px solid #1e4266;
-    padding: 8px 12px;
+    padding: 10px 12px;
     font-size: 12px;
-    display: flex;
-    justify-content: space-between;
+    line-height: 1.5;
   }
-  .team-jp { color: #ff7b7b; }
-  .team-us { color: #6eb5ff; }
-
-  #controls {
-    background: #0d2136;
-    border-top: 1px solid #1e4266;
-    padding: 8px 12px;
-    display: flex;
-    gap: 8px;
-  }
-  button {
-    flex: 1;
-    background: #1a4b78;
-    color: #fff;
-    border: 1px solid #357ab8;
-    border-radius: 6px;
-    padding: 10px 6px;
-    font-size: 13px;
+  .base-name {
+    font-size: 14px;
     font-weight: bold;
-    cursor: pointer;
+    margin-bottom: 4px;
   }
-  button:active { background: #2669a6; }
+  .owner-jp { color: #ff7b7b; }
+  .owner-us { color: #6eb5ff; }
+  .owner-neutral { color: #a7b8c9; }
+  .base-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #b7d2eb;
+    font-size: 11px;
+  }
 
   #log-box {
-    height: 76px;
+    height: 64px;
     background: #040a10;
     border-top: 1px solid #1e4266;
     padding: 6px 10px;
     font-size: 11px;
-    line-height: 1.45;
+    line-height: 1.4;
     overflow-y: auto;
     color: #9bb8d3;
   }
@@ -85,57 +77,211 @@
 <body>
 
 <header>
-  <div class="title">PacificWarSimulator v1.0</div>
-  <div class="turn-info" id="turn-display">TURN 1 / 06:00</div>
+  <div class="title">PacificWarSimulator</div>
+  <div class="subtitle">第二次ソロモン海戦（1942年8月）海域図</div>
 </header>
 
 <div id="map-container">
-  <canvas id="tactical-canvas"></canvas>
+  <canvas id="solomon-canvas"></canvas>
 </div>
 
-<div id="status-bar">
-  <div class="team-jp" id="jp-status">日本軍: 機動部隊 (健全)</div>
-  <div class="team-us" id="us-status">米軍: 第61任務部隊 (健全)</div>
-</div>
-
-<div id="controls">
-  <button id="btn-advance">1時間進める</button>
-  <button id="btn-recon">索敵機発艦</button>
+<div id="base-detail">
+  <div class="base-name" id="detail-name">拠点をタップしてください</div>
+  <div class="base-meta" id="detail-meta">マップ上の拠点マーカーをタップすると詳細が表示されます。</div>
 </div>
 
 <div id="log-box"></div>
 
 <script>
 (function() {
-  // === 1. ゲーム状態データ ===
-  const state = {
-    turn: 1,
-    hour: 6,
-    fleets: [
-      { id: 'jp1', name: '第一航空戦隊(翔鶴・瑞鶴)', side: 'JP', x: 0.78, y: 0.28, hp: 100 },
-      { id: 'jp2', name: '前衛部隊(比叡・霧島)',     side: 'JP', x: 0.70, y: 0.42, hp: 100 },
-      { id: 'us1', name: '第61任務部隊(エンタープライズ)', side: 'US', x: 0.25, y: 0.72, hp: 100 }
-    ],
-    selectedId: 'jp1'
-  };
+  // === 1. ソロモン海域 拠点・航路データ ===
+  const bases = [
+    {
+      id: 'rabaul',
+      name: 'ラバウル',
+      owner: 'JP',
+      x: 0.16,
+      y: 0.16,
+      fuel: 5000,
+      supply: 5000,
+      airbaseLv: 5,
+      portLv: 5,
+      note: '南東方面作戦の主要航空・補給拠点',
+      routes: [
+        { to: 'buin_shortland', nm: 290 }
+      ]
+    },
+    {
+      id: 'buin_shortland',
+      name: 'ブイン／ショートランド',
+      owner: 'JP',
+      x: 0.33,
+      y: 0.30,
+      fuel: 2400,
+      supply: 2200,
+      airbaseLv: 2,
+      portLv: 4,
+      note: 'ブーゲンビル南部の前進基地・泊地',
+      routes: [
+        { to: 'rabaul', nm: 290 },
+        { to: 'new_georgia', nm: 210 },
+        { to: 'santa_isabel', nm: 250 }
+      ]
+    },
+    {
+      id: 'new_georgia',
+      name: 'ニュージョージア',
+      owner: 'NEUTRAL',
+      x: 0.46,
+      y: 0.45,
+      fuel: 0,
+      supply: 0,
+      airbaseLv: 0,
+      portLv: 1,
+      note: 'スロット中間の島嶼（1942年8月時点は未整備）',
+      routes: [
+        { to: 'buin_shortland', nm: 210 },
+        { to: 'guadalcanal', nm: 185 }
+      ]
+    },
+    {
+      id: 'santa_isabel',
+      name: 'サンタイサベル',
+      owner: 'NEUTRAL',
+      x: 0.56,
+      y: 0.34,
+      fuel: 0,
+      supply: 0,
+      airbaseLv: 0,
+      portLv: 1,
+      note: '海戦北方の島嶼（哨戒・索敵ライン周辺）',
+      routes: [
+        { to: 'buin_shortland', nm: 250 },
+        { to: 'tulagi', nm: 135 }
+      ]
+    },
+    {
+      id: 'guadalcanal',
+      name: 'ガダルカナル（ルンガ／ヘンダーソン）',
+      owner: 'US',
+      x: 0.62,
+      y: 0.62,
+      fuel: 1500,
+      supply: 1600,
+      airbaseLv: 3,
+      portLv: 2,
+      note: '飛行場をめぐる攻防の主戦場',
+      routes: [
+        { to: 'new_georgia', nm: 185 },
+        { to: 'tulagi', nm: 25 },
+        { to: 'san_cristobal', nm: 120 },
+        { to: 'espiritu_santo', nm: 560 }
+      ]
+    },
+    {
+      id: 'tulagi',
+      name: 'ツラギ（ガブツ）',
+      owner: 'US',
+      x: 0.65,
+      y: 0.54,
+      fuel: 900,
+      supply: 1000,
+      airbaseLv: 1,
+      portLv: 3,
+      note: 'ガダルカナル対岸の泊地・水上機基地',
+      routes: [
+        { to: 'santa_isabel', nm: 135 },
+        { to: 'guadalcanal', nm: 25 }
+      ]
+    },
+    {
+      id: 'san_cristobal',
+      name: 'サンクリストバル',
+      owner: 'NEUTRAL',
+      x: 0.78,
+      y: 0.73,
+      fuel: 0,
+      supply: 0,
+      airbaseLv: 0,
+      portLv: 1,
+      note: 'ソロモン諸島南東端の島嶼',
+      routes: [
+        { to: 'guadalcanal', nm: 120 },
+        { to: 'espiritu_santo', nm: 450 }
+      ]
+    },
+    {
+      id: 'espiritu_santo',
+      name: 'エスピリトゥサント',
+      owner: 'US',
+      x: 0.86,
+      y: 0.90,
+      fuel: 4800,
+      supply: 4800,
+      airbaseLv: 4,
+      portLv: 4,
+      note: '連合軍の南方前進・後方補給拠点',
+      routes: [
+        { to: 'guadalcanal', nm: 560 },
+        { to: 'san_cristobal', nm: 450 }
+      ]
+    }
+  ];
+
+  let selectedBaseId = 'guadalcanal';
 
   // === 2. DOM要素の取得 ===
-  const canvas = document.getElementById('tactical-canvas');
+  const canvas = document.getElementById('solomon-canvas');
   const ctx = canvas.getContext('2d');
-  const turnDisplay = document.getElementById('turn-display');
+  const detailName = document.getElementById('detail-name');
+  const detailMeta = document.getElementById('detail-meta');
   const logBox = document.getElementById('log-box');
-  const btnAdvance = document.getElementById('btn-advance');
-  const btnRecon = document.getElementById('btn-recon');
 
-  // === 3. ログ出力関数 ===
-  function addLog(msg) {
-    const timeStr = String(state.hour).padStart(2, '0') + ':00';
+  function getBaseById(id) {
+    return bases.find(function(b) { return b.id === id; });
+  }
+
+  function ownerLabel(owner) {
+    if (owner === 'JP') return '日本軍';
+    if (owner === 'US') return '米軍';
+    return '未占領／中立';
+  }
+
+  function ownerColor(owner) {
+    if (owner === 'JP') return '#ff6b6b';
+    if (owner === 'US') return '#5ca8ff';
+    return '#8fa4b8';
+  }
+
+  function addLog(text) {
     const line = document.createElement('div');
-    line.textContent = '[' + timeStr + '] ' + msg;
+    line.textContent = text;
     logBox.prepend(line);
   }
 
-  // === 4. Canvasリサイズとレーダー海図描画 ===
+  // === 3. 拠点詳細パネルの更新 ===
+  function updateBaseDetail(base) {
+    detailName.textContent = base.name + ' [' + ownerLabel(base.owner) + ']';
+    detailName.className = 'base-name ' + (
+      base.owner === 'JP' ? 'owner-jp' :
+      base.owner === 'US' ? 'owner-us' : 'owner-neutral'
+    );
+
+    const routeNames = base.routes.map(function(r) {
+      const target = getBaseById(r.to);
+      return (target ? target.name.split('（')[0] : r.to) + '(' + r.nm + '海里)';
+    }).join(' / ');
+
+    detailMeta.innerHTML =
+      '<span>燃料: <b>' + base.fuel + '</b></span>' +
+      '<span>補給: <b>' + base.supply + '</b></span>' +
+      '<span>飛行場Lv: <b>' + base.airbaseLv + '</b></span>' +
+      '<span>泊地Lv: <b>' + base.portLv + '</b></span>' +
+      '<span style="width:100%;">備考: ' + base.note + '</span>' +
+      '<span style="width:100%;">航路: ' + (routeNames || 'なし') + '</span>';
+  }
+
+  // === 4. Canvas描画 ===
   function resizeCanvas() {
     const rect = canvas.parentElement.getBoundingClientRect();
     canvas.width = rect.width;
@@ -148,96 +294,117 @@
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // グリッド線
-    ctx.strokeStyle = '#112a42';
+    // 緯度・経度風の海図グリッド
+    ctx.strokeStyle = '#102840';
     ctx.lineWidth = 1;
-    const step = 40;
-    for (let x = 0; x < w; x += step) {
+    const step = 44;
+    for (let x = 0; x <= w; x += step) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
-    for (let y = 0; y < h; y += step) {
+    for (let y = 0; y <= h; y += step) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    // ガダルカナル島（簡易ランドマーク）
-    const islandX = w * 0.35;
-    const islandY = h * 0.85;
-    ctx.fillStyle = '#1d3a2f';
-    ctx.strokeStyle = '#366b56';
-    ctx.beginPath();
-    ctx.ellipse(islandX, islandY, 48, 18, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#7bb89e';
-    ctx.font = '11px sans-serif';
-    ctx.fillText('ガダルカナル島', islandX - 38, islandY + 4);
+    // 航路（リンク）と距離（海里）の描画
+    const drawnPairs = new Set();
+    bases.forEach(function(b) {
+      b.routes.forEach(function(r) {
+        const target = getBaseById(r.to);
+        if (!target) return;
+        const pairKey = [b.id, target.id].sort().join('--');
+        if (drawnPairs.has(pairKey)) return;
+        drawnPairs.add(pairKey);
 
-    // 艦隊マーカーの描画
-    state.fleets.forEach(function(f) {
-      const px = f.x * w;
-      const py = f.y * h;
-      const isSelected = f.id === state.selectedId;
+        const x1 = b.x * w;
+        const y1 = b.y * h;
+        const x2 = target.x * w;
+        const y2 = target.y * h;
+
+        const isConnectedToSelected = (b.id === selectedBaseId || target.id === selectedBaseId);
+        ctx.strokeStyle = isConnectedToSelected ? '#4ea8de' : '#234668';
+        ctx.lineWidth = isConnectedToSelected ? 2 : 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 距離ラベル
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        ctx.fillStyle = isConnectedToSelected ? '#90e0ef' : '#6688a8';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(r.nm + 'nm', mx + 4, my - 3);
+      });
+    });
+
+    // 拠点マーカーの描画
+    bases.forEach(function(b) {
+      const px = b.x * w;
+      const py = b.y * h;
+      const isSelected = b.id === selectedBaseId;
 
       if (isSelected) {
-        ctx.strokeStyle = '#ffd54f';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.arc(px, py, 15, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.fillStyle = f.side === 'JP' ? '#ff5252' : '#448aff';
+      ctx.fillStyle = ownerColor(b.owner);
       ctx.beginPath();
-      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#e3f2fd';
-      ctx.font = '11px sans-serif';
-      ctx.fillText(f.name, px + 10, py + 4);
+      ctx.strokeStyle = '#06111c';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 拠点名ラベル
+      ctx.fillStyle = '#e8f4ff';
+      ctx.font = isSelected ? 'bold 12px sans-serif' : '11px sans-serif';
+      const shortName = b.name.split('（')[0];
+      ctx.fillText(shortName, px + 11, py + 4);
     });
   }
 
-  // === 5. 操作イベント ===
-  btnAdvance.addEventListener('click', function() {
-    state.turn += 1;
-    state.hour = (state.hour + 1) % 24;
-    turnDisplay.textContent = 'TURN ' + state.turn + ' / ' + String(state.hour).padStart(2, '0') + ':00';
-
-    // テスト用の簡単な移動（南下・北上）
-    state.fleets.forEach(function(f) {
-      if (f.side === 'JP') f.y = Math.min(0.8, f.y + 0.02);
-      if (f.side === 'US') f.y = Math.max(0.2, f.y - 0.015);
-    });
-
-    addLog('艦隊が針路を維持して前進。');
-    drawMap();
-  });
-
-  btnRecon.addEventListener('click', function() {
-    addLog('索敵機を発艦させました。周辺海域を警戒中。');
-  });
-
-  // 艦隊タップで選択切り替え
+  // === 5. 拠点タップ判定 ===
   canvas.addEventListener('click', function(e) {
     const rect = canvas.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
-    state.fleets.forEach(function(f) {
-      const dx = f.x * canvas.width - clickX;
-      const dy = f.y * canvas.height - clickY;
-      if (Math.hypot(dx, dy) < 25) {
-        state.selectedId = f.id;
-        addLog('選択艦隊: ' + f.name);
-        drawMap();
+    let hitBase = null;
+    let minDist = 28;
+
+    bases.forEach(function(b) {
+      const dx = b.x * canvas.width - clickX;
+      const dy = b.y * canvas.height - clickY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minDist) {
+        minDist = dist;
+        hitBase = b;
       }
     });
+
+    if (hitBase) {
+      selectedBaseId = hitBase.id;
+      updateBaseDetail(hitBase);
+      drawMap();
+      addLog('拠点選択: ' + hitBase.name + '（' + ownerLabel(hitBase.owner) + '）');
+    }
   });
 
   // === 6. 初期化 ===
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
-  addLog('PacificWarSimulator 起動：第二次ソロモン海戦 作戦開始。艦隊をタップして選択できます。');
+  const initialBase = getBaseById(selectedBaseId);
+  if (initialBase) {
+    updateBaseDetail(initialBase);
+  }
+  addLog('ソロモン海域マップを初期化しました。拠点をタップして情報を確認できます。');
 })();
 </script>
 </body>
