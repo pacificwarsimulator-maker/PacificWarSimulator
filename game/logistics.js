@@ -4,7 +4,8 @@
     const dLat = (lat2 - lat1) * r;
     const dLon = (lon2 - lon1) * r;
     const h = Math.sin(dLat * 0.5) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon * 0.5) ** 2;
-    return 3440.065 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    const clampedH = Math.min(1, Math.max(0, h));
+    return 3440.065 * 2 * Math.atan2(Math.sqrt(clampedH), Math.sqrt(1 - clampedH));
   }
 
   function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {
