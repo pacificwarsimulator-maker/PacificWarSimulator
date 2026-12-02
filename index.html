@@ -18,20 +18,31 @@
   header {
     background: #0b1d2f;
     border-bottom: 1px solid #1d4263;
-    padding: 8px 12px;
+    padding: 6px 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 13px;
+    font-size: 12px;
+    flex-shrink: 0;
   }
   .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.5px; }
   .subtitle { color: #8fb4d6; font-size: 11px; }
+
+  /* メイン領域：基本は縦積み、横向き画面（orientation: landscape）で3ペイン化 */
+  #main-workspace {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
 
   #map-container {
     flex: 1;
     position: relative;
     background: radial-gradient(circle at 50% 45%, #091d30 0%, #040d16 100%);
     overflow: hidden;
+    min-height: 140px;
   }
   canvas {
     display: block;
@@ -54,8 +65,8 @@
     z-index: 5;
   }
   .zoom-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 6px;
     border: 1px solid #2b5b84;
     background: rgba(11, 29, 47, 0.88);
@@ -74,15 +85,24 @@
     font-size: 10px;
   }
 
-  #base-detail {
+  .side-panel {
     background: #0a1929;
     border-top: 1px solid #1d4263;
-    padding: 10px 12px;
-    font-size: 12px;
-    line-height: 1.5;
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-y: auto;
+  }
+  .panel-heading {
+    font-size: 11px;
+    font-weight: bold;
+    color: #7cc4f8;
+    border-bottom: 1px solid rgba(43, 91, 132, 0.5);
+    padding-bottom: 3px;
+    margin-bottom: 6px;
   }
   .base-name {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: bold;
     margin-bottom: 4px;
   }
@@ -92,20 +112,93 @@
   .base-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     color: #b7d2eb;
     font-size: 11px;
   }
+  .info-card {
+    background: rgba(13, 33, 54, 0.72);
+    border: 1px solid rgba(43, 91, 132, 0.45);
+    border-radius: 5px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+    color: #c5dcf0;
+  }
+  .info-card:last-child {
+    margin-bottom: 0;
+  }
 
   #log-box {
-    height: 62px;
+    height: 58px;
     background: #04090f;
     border-top: 1px solid #1d4263;
-    padding: 6px 10px;
-    font-size: 11px;
-    line-height: 1.4;
+    padding: 5px 10px;
+    font-size: 10.5px;
+    line-height: 1.35;
     overflow-y: auto;
     color: #9bb8d3;
+  }
+
+  /* 下部モードバー */
+  #mode-bar {
+    display: flex;
+    gap: 4px;
+    padding: 5px 8px;
+    background: #081523;
+    border-top: 1px solid #1d4263;
+    flex-shrink: 0;
+  }
+  .mode-btn {
+    flex: 1;
+    padding: 6px 4px;
+    border-radius: 5px;
+    border: 1px solid #1e4366;
+    background: #0d2238;
+    color: #b8d5ef;
+    font-size: 11px;
+    font-weight: bold;
+    touch-action: manipulation;
+  }
+  .mode-btn.active {
+    background: #17436e;
+    border-color: #5cc8ff;
+    color: #ffffff;
+  }
+
+  /* 横向き（ランドスケープ）時の3ペイン配置 */
+  @media (orientation: landscape) {
+    #main-workspace {
+      flex-direction: row;
+    }
+    #left-panel {
+      width: 25%;
+      min-width: 190px;
+      max-width: 280px;
+      border-top: none;
+      border-right: 1px solid #1d4263;
+      display: flex;
+      flex-direction: column;
+    }
+    #map-container {
+      flex: 1;
+      height: 100%;
+    }
+    #right-panel {
+      width: 24%;
+      min-width: 180px;
+      max-width: 270px;
+      border-top: none;
+      border-left: 1px solid #1d4263;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    #log-box {
+      height: 76px;
+      margin-top: 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(43, 91, 132, 0.5);
+    }
   }
 </style>
 </head>
@@ -116,21 +209,46 @@
   <div class="subtitle">第二次ソロモン海戦（1942年8月）戦術海図</div>
 </header>
 
-<div id="map-container">
-  <canvas id="solomon-canvas"></canvas>
-  <div class="zoom-controls" aria-label="マップ拡大縮小">
-    <button type="button" class="zoom-btn" id="zoom-in" title="拡大">+</button>
-    <button type="button" class="zoom-btn" id="zoom-out" title="縮小">−</button>
-    <button type="button" class="zoom-btn reset-btn" id="zoom-reset" title="表示リセット">1x</button>
+<div id="main-workspace">
+  <aside id="left-panel" class="side-panel">
+    <div class="panel-heading">拠点・戦術情報</div>
+    <div id="base-detail">
+      <div class="base-name" id="detail-name">拠点をタップしてください</div>
+      <div class="base-meta" id="detail-meta">マップ上の拠点マーカーをタップすると詳細が表示されます。</div>
+    </div>
+  </aside>
+
+  <div id="map-container">
+    <canvas id="solomon-canvas"></canvas>
+    <div class="zoom-controls" aria-label="マップ拡大縮小">
+      <button type="button" class="zoom-btn" id="zoom-in" title="拡大">+</button>
+      <button type="button" class="zoom-btn" id="zoom-out" title="縮小">−</button>
+      <button type="button" class="zoom-btn reset-btn" id="zoom-reset" title="全体表示">1x</button>
+    </div>
   </div>
+
+  <aside id="right-panel" class="side-panel">
+    <div>
+      <div class="panel-heading">作戦・兵站状況</div>
+      <div class="info-card">
+        <div><b>戦域:</b> ソロモン諸島方面（1942年8月）</div>
+        <div><b>主眼:</b> ガダルカナル飛行場・補給線維持</div>
+      </div>
+      <div class="info-card">
+        <div><b>次期実装:</b> ②燃料・補給 → ③航空・練度 → ④艦隊戦術</div>
+      </div>
+    </div>
+    <div id="log-box"></div>
+  </aside>
 </div>
 
-<div id="base-detail">
-  <div class="base-name" id="detail-name">拠点をタップしてください</div>
-  <div class="base-meta" id="detail-meta">マップ上の拠点マーカーをタップすると詳細が表示されます。</div>
-</div>
-
-<div id="log-box"></div>
+<nav id="mode-bar" aria-label="操作モード">
+  <button type="button" class="mode-btn active" data-mode="select">選択</button>
+  <button type="button" class="mode-btn" data-mode="route">航路移動</button>
+  <button type="button" class="mode-btn" data-mode="air">航空作戦</button>
+  <button type="button" class="mode-btn" data-mode="measure">測距</button>
+  <button type="button" class="mode-btn" data-mode="reset">全体表示</button>
+</nav>
 
 <script src="./map/solomon-map.js"></script>
 <script>
@@ -142,6 +260,7 @@
 
   const mapApi = window.SolomonMap;
   let selectedBaseId = 'guadalcanal';
+  let activeMode = 'select';
 
   const canvas = document.getElementById('solomon-canvas');
   const ctx = canvas.getContext('2d');
@@ -151,11 +270,11 @@
   const zoomInBtn = document.getElementById('zoom-in');
   const zoomOutBtn = document.getElementById('zoom-out');
   const zoomResetBtn = document.getElementById('zoom-reset');
+  const modeButtons = Array.prototype.slice.call(document.querySelectorAll('#mode-bar .mode-btn'));
 
   let viewW = 360;
   let viewH = 360;
 
-  // ドラッグ・ピンチ操作用の状態
   let isDragging = false;
   let hasDragged = false;
   let lastX = 0;
@@ -173,9 +292,15 @@
     mapApi.drawMap(ctx, viewW, viewH, selectedBaseId);
   }
 
+  function resetMapView() {
+    mapApi.resetView();
+    render();
+    addLog('海図表示を全体（1.0x）に戻しました。');
+  }
+
   function zoomAt(factor, pivotX, pivotY) {
     const current = mapApi.getView();
-    const nextScale = Math.max(0.7, Math.min(4.0, current.scale * factor));
+    const nextScale = Math.max(0.7, Math.min(4.5, current.scale * factor));
     const ratio = nextScale / current.scale;
 
     const cx = viewW * 0.5;
@@ -183,7 +308,6 @@
     const px = (typeof pivotX === 'number') ? pivotX : cx;
     const py = (typeof pivotY === 'number') ? pivotY : cy;
 
-    // 指定座標（指先・画面中心）を基準にオフセット補正
     const nextOffsetX = (px - cx) - ((px - cx) - current.offsetX) * ratio;
     const nextOffsetY = (py - cy) - ((py - cy) - current.offsetY) * ratio;
 
@@ -235,11 +359,10 @@
       selectedBaseId = hitBase.id;
       updateBaseDetail(hitBase);
       render();
-      addLog('拠点選択: ' + hitBase.name + '（' + mapApi.ownerLabel(hitBase.owner) + '）');
+      addLog('[' + activeMode + '] 拠点選択: ' + hitBase.name + '（' + mapApi.ownerLabel(hitBase.owner) + '）');
     }
   }
 
-  // タッチ操作（1本指パン／2本指ピンチズーム／タップ）
   canvas.addEventListener('touchstart', function(e) {
     if (e.touches.length === 1) {
       isDragging = true;
@@ -300,7 +423,6 @@
     }
   }, { passive: true });
 
-  // マウスドラッグ＆クリック（PC／ブラウザ検証用）
   canvas.addEventListener('mousedown', function(e) {
     if (e.button !== 0) return;
     isDragging = true;
@@ -333,7 +455,6 @@
     isDragging = false;
   });
 
-  // ホイールズーム
   canvas.addEventListener('wheel', function(e) {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
@@ -343,7 +464,6 @@
     zoomAt(factor, px, py);
   }, { passive: false });
 
-  // ズームボタン
   zoomInBtn.addEventListener('click', function() {
     zoomAt(1.25, viewW * 0.5, viewH * 0.5);
   });
@@ -351,9 +471,22 @@
     zoomAt(0.8, viewW * 0.5, viewH * 0.5);
   });
   zoomResetBtn.addEventListener('click', function() {
-    mapApi.resetView();
-    render();
-    addLog('海図表示倍率を 1.0x にリセットしました。');
+    resetMapView();
+  });
+
+  modeButtons.forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const mode = btn.getAttribute('data-mode');
+      if (mode === 'reset') {
+        resetMapView();
+        return;
+      }
+      activeMode = mode;
+      modeButtons.forEach(function(b) {
+        b.classList.toggle('active', b === btn);
+      });
+      addLog('モード切替: ' + btn.textContent);
+    });
   });
 
   window.addEventListener('resize', resizeCanvas);
@@ -362,7 +495,7 @@
   if (initialBase) {
     updateBaseDetail(initialBase);
   }
-  addLog('海図の拡大縮小・移動操作に対応しました。');
+  addLog('横向き3ペイン＆モードバーのレイアウトを適用しました。');
 })();
 </script>
 </body>
