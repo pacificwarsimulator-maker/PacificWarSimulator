@@ -234,20 +234,13 @@
         <div><b>戦域:</b> ソロモン諸島方面（1942年8月）</div>
         <div><b>主眼:</b> ガダルカナル飛行場・補給線維持</div>
       </div>
-      <div class="info-card">
-        <div><b>次期実装:</b> ②燃料・補給 → ③航空・練度 → ④艦隊戦術</div>
-      </div>
     </div>
     <div id="log-box"></div>
   </aside>
 </div>
 
 <nav id="mode-bar" aria-label="操作モード">
-  <button type="button" class="mode-btn active" data-mode="select">選択</button>
-  <button type="button" class="mode-btn" data-mode="route">航路移動</button>
-  <button type="button" class="mode-btn" data-mode="air">航空作戦</button>
-  <button type="button" class="mode-btn" data-mode="measure">測距</button>
-  <button type="button" class="mode-btn" data-mode="reset">全体表示</button>
+  <button type="button" class="mode-btn active" data-mode="route">航路移動</button>
 </nav>
 
 <script src="./map/solomon-map.js"></script>
@@ -260,7 +253,7 @@
 
   const mapApi = window.SolomonMap;
   let selectedBaseId = 'guadalcanal';
-  let activeMode = 'select';
+  let activeMode = 'route';
 
   const canvas = document.getElementById('solomon-canvas');
   const ctx = canvas.getContext('2d');
