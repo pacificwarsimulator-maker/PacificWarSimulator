@@ -4,16 +4,61 @@
   const MAP_BOUNDS = {
     minLon: 150.0,
     maxLon: 168.5,
-    minLat: -3.5,   // 北端 3.5°S
-    maxLat: -16.5   // 南端 16.5°S
+    minLat: -3.5,
+    maxLat: -16.5
   };
 
-  // 緯度・経度 -> キャンバスピクセル座標変換（メルカトル比補正付き）
-  function geoToPixel(lat, lon, w, h) {
-    const padL = 26;
-    const padR = 12;
-    const padT = 14;
-    const padB = 26;
+  // ビュー状態（拡大率・パンオフセット）
+  const viewState = {
+    scale: 1.0,     // 0.75 〜 3.5 程度を想定
+    offsetX: 0,     // ワールド座標(基準w,h)に対するXオフセット
+    offsetY: 0      // ワールド座標(基準w,h)に対するYオフセット
+  };
+
+  function setView(nextScale, nextOffsetX, nextOffsetY, baseW, baseH) {
+    const clampedScale = Math.max(0.7, Math.min(4.0, Number(nextScale) || 1.0));
+    viewState.scale = clampedScale;
+
+    if (typeof nextOffsetX === 'number') {
+      viewState.offsetX = nextOffsetX;
+    }
+    if (typeof nextOffsetY === 'number') {
+      viewState.offsetY = nextOffsetY;
+    }
+
+    if (baseW && baseH) {
+      clampView(baseW, baseH);
+    }
+  }
+
+  function clampView(baseW, baseH) {
+    // 画面外へ完全に飛び出しすぎないよう範囲制限
+    const maxPanX = baseW * Math.max(0.4, viewState.scale * 0.75);
+    const maxPanY = baseH * Math.max(0.4, viewState.scale * 0.75);
+    viewState.offsetX = Math.max(-maxPanX, Math.min(maxPanX, viewState.offsetX));
+    viewState.offsetY = Math.max(-maxPanY, Math.min(maxPanY, viewState.offsetY));
+  }
+
+  function resetView() {
+    viewState.scale = 1.0;
+    viewState.offsetX = 0;
+    viewState.offsetY = 0;
+  }
+
+  function getView() {
+    return {
+      scale: viewState.scale,
+      offsetX: viewState.offsetX,
+      offsetY: viewState.offsetY
+    };
+  }
+
+  // 緯度・経度 -> ワールド基準ピクセル座標（scale=1, offset=0 のときの座標）
+  function geoToWorld(lat, lon, w, h) {
+    const padL = 28;
+    const padR = 14;
+    const padT = 16;
+    const padB = 28;
     const drawW = w - padL - padR;
     const drawH = h - padT - padB;
 
@@ -24,6 +69,32 @@
       x: padL + u * drawW,
       y: padT + v * drawH
     };
+  }
+
+  // ワールド基準座標 -> 現在の画面(Canvas)ピクセル座標
+  function worldToScreen(wx, wy, w, h) {
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    return {
+      x: cx + (wx - cx) * viewState.scale + viewState.offsetX,
+      y: cy + (wy - cy) * viewState.scale + viewState.offsetY
+    };
+  }
+
+  // 画面(Canvas)ピクセル座標 -> ワールド基準座標
+  function screenToWorld(sx, sy, w, h) {
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    return {
+      x: cx + (sx - cx - viewState.offsetX) / viewState.scale,
+      y: cy + (sy - cy - viewState.offsetY) / viewState.scale
+    };
+  }
+
+  // 緯度・経度 -> 現在の画面(Canvas)ピクセル座標
+  function geoToPixel(lat, lon, w, h) {
+    const wp = geoToWorld(lat, lon, w, h);
+    return worldToScreen(wp.x, wp.y, w, h);
   }
 
   // === ソロモン海域 拠点・航路データ（実緯度・経度） ===
@@ -115,7 +186,7 @@
       note: 'ガダルカナル対岸の泊地・水上機基地',
       routes: [
         { to: 'santa_isabel', nm: 135 },
-        { to: 'guadalcanal', nm: 25, labelOffset: { dx: 12, dy: 2 } }
+        { to: 'guadalcanal', nm: 25, labelOffset: { dx: 12, dy: -4 } }
       ]
     },
     {
@@ -187,7 +258,7 @@
       ]
     },
     {
-      name: '', // ニューアイルランド南部
+      name: '',
       coords: [
         [-3.50, 152.20], [-4.10, 152.65], [-4.80, 152.95],
         [-4.85, 152.75], [-4.15, 152.45], [-3.50, 152.00]
@@ -202,28 +273,28 @@
       ]
     },
     {
-      name: '', // チョイスル島（ブーゲンビル南東〜サンタイサベル北西）
+      name: '', // チョイスル島
       coords: [
         [-6.65, 156.40], [-7.05, 157.15], [-7.45, 157.85],
         [-7.55, 157.75], [-7.20, 157.00], [-6.75, 156.30]
       ]
     },
     {
-      name: '', // ニュージョージア諸島（コロンバンガラ・ニュージョージア・バングヌ）
+      name: '', // ニュージョージア諸島
       coords: [
         [-7.95, 156.90], [-8.15, 157.55], [-8.55, 158.15],
         [-8.70, 158.00], [-8.40, 157.30], [-8.10, 156.80]
       ]
     },
     {
-      name: '', // サンタイサベル島（細長く北西〜南東へ伸びる実形状）
+      name: '', // サンタイサベル島
       coords: [
         [-7.35, 158.15], [-7.85, 158.95], [-8.45, 159.75],
         [-8.60, 159.65], [-8.05, 158.80], [-7.48, 158.05]
       ]
     },
     {
-      name: '', // マライタ島（ツラギ東方の細長い島）
+      name: '', // マライタ島
       coords: [
         [-8.35, 160.55], [-8.95, 161.10], [-9.65, 161.55],
         [-9.75, 161.40], [-9.10, 160.90], [-8.45, 160.42]
@@ -237,7 +308,7 @@
       ]
     },
     {
-      name: '', // サンクリストバル島（マキラ島）
+      name: '', // サンクリストバル島
       coords: [
         [-10.25, 161.35], [-10.55, 161.95], [-10.85, 162.40],
         [-10.98, 162.28], [-10.72, 161.75], [-10.40, 161.25]
@@ -273,7 +344,6 @@
       return geoToPixel(c[0], c[1], w, h);
     });
 
-    // ポリゴン重心を求めて沿岸浅瀬を少し外側に膨らませる
     let gx = 0, gy = 0;
     pts.forEach(function(p) { gx += p.x; gy += p.y; });
     gx /= pts.length;
@@ -291,7 +361,6 @@
     ctx.fillStyle = 'rgba(56, 136, 152, 0.15)';
     ctx.fill();
 
-    // 島本体ポリゴン
     ctx.beginPath();
     pts.forEach(function(p, idx) {
       if (idx === 0) ctx.moveTo(p.x, p.y);
@@ -314,7 +383,6 @@
   }
 
   function drawChartFrameAndLabels(ctx, w, h) {
-    // 実際の緯度線（2度刻み: 4°S, 6°S, 8°S, 10°S, 12°S, 14°S, 16°S）
     ctx.strokeStyle = 'rgba(34, 84, 128, 0.25)';
     ctx.lineWidth = 1;
     ctx.fillStyle = 'rgba(130, 182, 224, 0.58)';
@@ -330,7 +398,6 @@
       ctx.fillText(Math.abs(lat) + '°S', 5, pLeft.y + 3);
     }
 
-    // 実際の経度線（4度刻み: 152°E, 156°E, 160°E, 164°E, 168°E）
     for (let lon = 152; lon <= 168; lon += 4) {
       const pTop = geoToPixel(MAP_BOUNDS.minLat, lon, w, h);
       const pBot = geoToPixel(MAP_BOUNDS.maxLat, lon, w, h);
@@ -341,7 +408,6 @@
       ctx.fillText(lon + '°E', pBot.x - 14, h - 10);
     }
 
-    // 海域・水路名ガイド（実座標配置）
     const slotPos = geoToPixel(-7.8, 158.1, w, h);
     ctx.save();
     ctx.translate(slotPos.x, slotPos.y);
@@ -359,26 +425,32 @@
     const corSea = geoToPixel(-13.2, 153.2, w, h);
     ctx.fillText('CORAL SEA', corSea.x, corSea.y);
 
-    // 距離スケールバー（150nm ≒ 赤道〜10°S付近で経度約2.53度）
-    const sStart = geoToPixel(-15.0, 151.0, w, h);
-    const sEnd = geoToPixel(-15.0, 151.0 + 2.53, w, h);
-    ctx.strokeStyle = 'rgba(155, 214, 255, 0.68)';
+    // 距離スケールバー（画面左下に固定表示・現在の倍率を反映）
+    const sStartX = 22;
+    const sStartY = h - 34;
+    const base150nmWorld = geoToWorld(-15.0, 151.0 + 2.53, w, h).x - geoToWorld(-15.0, 151.0, w, h).x;
+    const scaleW = Math.max(24, base150nmWorld * viewState.scale);
+
+    ctx.strokeStyle = 'rgba(155, 214, 255, 0.72)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(sStart.x, sStart.y);
-    ctx.lineTo(sEnd.x, sEnd.y);
-    ctx.moveTo(sStart.x, sStart.y - 4);
-    ctx.lineTo(sStart.x, sStart.y + 2);
-    ctx.moveTo(sEnd.x, sEnd.y - 4);
-    ctx.lineTo(sEnd.x, sEnd.y + 2);
+    ctx.moveTo(sStartX, sStartY);
+    ctx.lineTo(sStartX + scaleW, sStartY);
+    ctx.moveTo(sStartX, sStartY - 4);
+    ctx.lineTo(sStartX, sStartY + 2);
+    ctx.moveTo(sStartX + scaleW, sStartY - 4);
+    ctx.lineTo(sStartX + scaleW, sStartY + 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.75)';
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.78)';
     ctx.font = '9px monospace';
-    ctx.fillText('0', sStart.x - 2, sStart.y - 6);
-    ctx.fillText('150nm', sEnd.x - 14, sEnd.y - 6);
+    ctx.fillText('0', sStartX - 2, sStartY - 6);
+    ctx.fillText('150nm', sStartX + scaleW - 14, sStartY - 6);
 
-    // 海図外周枠
+    // 現在ズーム率表示（右上）
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.65)';
+    ctx.fillText('x' + viewState.scale.toFixed(1), w - 36, 18);
+
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)';
     ctx.lineWidth = 1;
     ctx.strokeRect(4, 4, w - 8, h - 8);
@@ -406,7 +478,6 @@
       drawIslandPolygon(ctx, isl, w, h);
     });
 
-    // 航路と距離バッジの描画（選択拠点の航路を強調）
     const drawnPairs = new Set();
     bases.forEach(function(b) {
       const p1 = geoToPixel(b.lat, b.lon, w, h);
@@ -444,7 +515,6 @@
       });
     });
 
-    // 拠点マーカー・施設インジケータ・拠点名ラベルの描画
     bases.forEach(function(b) {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       const px = pos.x;
@@ -522,6 +592,11 @@
     getBaseById: getBaseById,
     ownerLabel: ownerLabel,
     drawMap: drawMap,
-    findHitBase: findHitBase
+    findHitBase: findHitBase,
+    setView: setView,
+    resetView: resetView,
+    getView: getView,
+    screenToWorld: screenToWorld,
+    worldToScreen: worldToScreen
   };
 })(window);
