@@ -235,14 +235,16 @@
   <button type="button" class="mode-btn active" data-mode="route">航路移動</button>
 </nav>
 
+<script src="./game/logistics.js"></script>
 <script src="./map/solomon-map.js"></script>
 <script>
 (function() {
-  if (!window.SolomonMap) {
-    document.getElementById('detail-name').textContent = 'map/solomon-map.js の読み込みに失敗しました';
+  if (!window.SolomonLogistics || !window.SolomonMap) {
+    document.getElementById('detail-name').textContent = 'スクリプトの読み込みに失敗しました（game/logistics.js または map/solomon-map.js）';
     return;
   }
 
+  const logisticsApi = window.SolomonLogistics;
   const mapApi = window.SolomonMap;
   const MIN_ZOOM = 0.7;
   const MAX_ZOOM = 12.0;
@@ -275,7 +277,7 @@
   }
 
   function render() {
-    mapApi.drawMap(ctx, viewW, viewH, selectedBaseId);
+    mapApi.drawMap(ctx, viewW, viewH, selectedBaseId, logisticsApi.bases);
   }
 
   function zoomAt(factor, pivotX, pivotY) {
@@ -297,12 +299,12 @@
   }
 
   function updateBaseDetail(base) {
-    detailName.textContent = `${base.name} [${mapApi.ownerLabel(base.owner)}]`;
+    detailName.textContent = `${base.name} [${logisticsApi.ownerLabel(base.owner)}]`;
     detailName.className = 'base-name ' + (
       base.owner === 'JP' ? 'owner-jp' : base.owner === 'US' ? 'owner-us' : 'owner-neutral'
     );
     const routeNames = base.routes.map((r) => {
-      const target = mapApi.getBaseById(r.to);
+      const target = logisticsApi.getBaseById(r.to);
       return `${target ? target.short : r.to}(${r.nm}nm)`;
     }).join(' / ');
 
@@ -361,12 +363,12 @@
     if (!isDragging) return;
     if (!hasDragged && typeof clientX === 'number') {
       const rect = canvas.getBoundingClientRect();
-      const hitBase = mapApi.findHitBase(clientX - rect.left, clientY - rect.top, viewW, viewH);
+      const hitBase = mapApi.findHitBase(clientX - rect.left, clientY - rect.top, viewW, viewH, logisticsApi.bases);
       if (hitBase) {
         selectedBaseId = hitBase.id;
         updateBaseDetail(hitBase);
         render();
-        addLog(`[${activeMode}] 拠点選択: ${hitBase.name}（${mapApi.ownerLabel(hitBase.owner)}）`);
+        addLog(`[${activeMode}] 拠点選択: ${hitBase.name}（${logisticsApi.ownerLabel(hitBase.owner)}）`);
       }
     }
     isDragging = false;
@@ -458,9 +460,9 @@
 
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
-  const initialBase = mapApi.getBaseById(selectedBaseId);
+  const initialBase = logisticsApi.getBaseById(selectedBaseId);
   if (initialBase) updateBaseDetail(initialBase);
-  addLog('バグ修正（ボタン表記・touchcancel・サンタイサベル迂回航路・描画順）を反映しました。');
+  addLog('拠点データを game/logistics.js へ分離しました。');
 })();
 </script>
 </body>
