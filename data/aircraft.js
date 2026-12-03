@@ -389,7 +389,7 @@
   }
 
   // 毎ターンの全飛行隊移動・索敵・空襲・帰還・燃料切れ不時着回収処理
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP') {
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', turn = 1) {
     const logistics = global.SolomonLogistics;
     const logs = [];
     const remainingFlights = [];
@@ -404,8 +404,10 @@
       let destLat = fl.targetLat, destLon = fl.targetLon;
       let targetFleet = null;
       if (fl.status === 'outbound' && fl.targetFleetId) {
-        targetFleet = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
-        if (targetFleet) {
+        const cand = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
+        // 目標艦隊が見えているか、現在位置から周囲35nm以内にいる場合のみ自動追尾（見失ったまま遠方へ逃げられた場合は最終確認位置へ飛ぶ）
+        if (cand && (cand.intel?.[fl.owner]?.visible || logistics.calcNauticalMiles(fl.lat, fl.lon, cand.lat, cand.lon) <= 35)) {
+          targetFleet = cand;
           destLat = targetFleet.lat;
           destLon = targetFleet.lon;
           fl.targetLat = destLat;
@@ -449,14 +451,20 @@
           if (fl.mission === 'recon') {
             logs.push(`👁 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）の偵察を完了し帰投を開始。`);
           } else {
-            const strikeTarget = targetFleet || (fleets || []).find(
-              (f) => f.owner !== fl.owner && logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) <= 22
-            );
+            // 指定目標艦隊が近くにいるか、目標海域の周囲30nm以内で最も近い敵艦隊を捕捉して攻撃
+            const strikeTarget = (targetFleet && logistics.calcNauticalMiles(fl.lat, fl.lon, targetFleet.lat, targetFleet.lon) <= 30)
+              ? targetFleet
+              : (fleets || [])
+                  .filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
+                  .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) }))
+                  .filter((x) => x.d <= 30)
+                  .sort((a, b) => a.d - b.d)[0]?.f;
+
             if (strikeTarget) {
               const strikeLogs = resolveAirStrike(fl, strikeTarget, phase);
               strikeLogs.forEach((m) => logs.push(m));
             } else {
-              logs.push(`🔍 ${fl.name}が目標海域を捜索しましたが敵艦隊を発見できず帰投。`);
+              logs.push(`🔍 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             }
           }
           fl.status = 'returning';
@@ -496,20 +504,6 @@
         fl.lat += (destLat - fl.lat) * r;
         fl.lon += (destLon - fl.lon) * r;
       }
-
-      // 飛行中の索敵（周囲65nm以内の敵艦隊を発見）
-      const enemySide = fl.owner === 'JP' ? 'US' : 'JP';
-      const spotRadius = phase === 'night' ? 18 : 65;
-      (fleets || []).filter((f) => f.owner === enemySide).forEach((ef) => {
-        if (!ef.knownBy) ef.knownBy = { JP: ef.owner === 'JP', US: ef.owner === 'US' };
-        const d = logistics.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
-        if (d <= spotRadius && !ef.knownBy[fl.owner]) {
-          ef.knownBy[fl.owner] = true;
-          if (fl.owner === playerSide) {
-            logs.push(`❗【航空索敵発見】${fl.name}が敵「${ef.name}」を発見（距離${Math.round(d)}nm）！`);
-          }
-        }
-      });
 
       remainingFlights.push(fl);
     });
