@@ -190,18 +190,39 @@
     return { mode, speedKt, ecoKt, cruiseKt, maxKt, fuelPerHour, modeLabel, summary };
   }
 
+  function cloneFleetDef(def, maxShips) {
+    return {
+      ...def,
+      maxShips,
+      knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) },
+      ships: (def.ships || []).map((sh) => ({
+        ...sh,
+        mods: [...(sh.mods || [])],
+        parts: (sh.parts || []).map((p) => ({ ...p }))
+      })),
+      waypoints: [],
+      collisionIsland: null
+    };
+  }
+
   function createInitialFleets(eraYear = 1942) {
     const shipApi = global.SolomonShips;
     const defs = shipApi?.INITIAL_FLEET_DEFS || [];
     const maxShips = shipApi?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || shipApi?.FLEET_SIZE_RULES?.defaultMaxShips || 20;
-    return defs.map((f) => ({
-      ...f,
-      maxShips,
-      knownBy: { JP: Boolean(f.knownBy?.JP), US: Boolean(f.knownBy?.US) },
-      ships: (f.ships || []).map((sh) => ({ ...sh, mods: [...(sh.mods || [])] })),
-      waypoints: [],
-      collisionIsland: null
-    }));
+    return defs
+      .filter((f) => (f.spawnTurn || 1) <= 1)
+      .map((f) => cloneFleetDef(f, maxShips));
+  }
+
+  // 指定ターンに出現する増援艦隊を生成
+  function spawnReinforcementFleets(turn, existingFleets = [], eraYear = 1942) {
+    const shipApi = global.SolomonShips;
+    const defs = shipApi?.INITIAL_FLEET_DEFS || [];
+    const maxShips = shipApi?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || shipApi?.FLEET_SIZE_RULES?.defaultMaxShips || 20;
+    const existingIds = new Set((existingFleets || []).map((f) => f.id));
+    return defs
+      .filter((f) => (f.spawnTurn || 1) === turn && !existingIds.has(f.id))
+      .map((f) => cloneFleetDef(f, maxShips));
   }
 
   function getTurnInfo(turn) {
@@ -295,6 +316,7 @@
     getBaseAirSpec,
     checkWatchtowerDetections,
     createInitialFleets,
+    spawnReinforcementFleets,
     getFleetMovementSpec,
     getTurnInfo,
     getEffectiveReconRange,
