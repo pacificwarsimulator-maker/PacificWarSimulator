@@ -368,7 +368,6 @@
     }
   }
 
-  // 未偵察海域の「戦場の霧」シェード描画（味方の索敵圏・飛行隊視界を切り抜く）
   function drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase) {
     const logistics = global.SolomonLogistics;
     if (!logistics) return;
@@ -495,7 +494,6 @@
         ctx.setLineDash([]);
       }
 
-      // 敵艦隊の推定針路矢印（発見中またはゴースト時）
       if (f.owner !== playerSide && typeof disp.intel?.headingDeg === 'number') {
         const rad = ((disp.intel.headingDeg - 90) * Math.PI) / 180;
         const ax = pos.x + Math.cos(rad) * 20, ay = pos.y + Math.sin(rad) * 20;
@@ -520,8 +518,9 @@
       ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(typeLabel, pos.x, pos.y + 2.5); ctx.textAlign = 'left';
 
+      const radioTag = f.owner === playerSide && f.radioSilence === false ? '📡' : '';
       const baseLabel = f.owner === playerSide
-        ? f.short
+        ? `${radioTag}${f.short}`
         : (disp.detailLevel >= 2 ? f.short : '敵艦影');
       const badgeLabel = isGhost ? `? ${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel;
       const font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
@@ -561,7 +560,6 @@
       ctx.restore();
     });
 
-    // 自軍艦隊のみ予定進路を描画（敵艦隊の進路は絶対に表示しない）
     friendlyFleets.forEach((f) => {
       if (!f.waypoints?.length) return;
       const isSel = f.id === selFleetId, isBad = Boolean(f.collisionIsland);
@@ -600,7 +598,7 @@
       const totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
 
       ctx.save();
-      if (fl.owner === playerSide && fl.status === 'outbound') {
+      if (fl.owner === playerSide && (fl.status === 'outbound' || fl.status === 'shadowing')) {
         const dst = geoToPixel(fl.targetLat, fl.targetLon, w, h);
         ctx.strokeStyle = fl.mission === 'strike' ? 'rgba(255, 107, 107, 0.5)' : 'rgba(129, 199, 132, 0.5)';
         ctx.lineWidth = 1.2;
@@ -622,7 +620,8 @@
       ctx.fill();
       ctx.stroke();
 
-      const tag = `${fl.shortName || fl.name}(${totalPlanes})`;
+      const shadowSuffix = fl.status === 'shadowing' ? '👁' : '';
+      const tag = `${fl.shortName || fl.name}${shadowSuffix}(${totalPlanes})`;
       drawPillBadge(ctx, tag, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
       ctx.restore();
     });
