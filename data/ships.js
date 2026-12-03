@@ -26,131 +26,151 @@
       ['mg1', '1番主砲', 'mainGun', 'fore', 'center', 28],
       ['mg2', '2番主砲', 'mainGun', 'fore', 'center', 28],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 22],
-      ['sec_p', '左舷副砲群', 'secGun', 'mid', 'port', 10],
-      ['sec_s', '右舷副砲群', 'secGun', 'mid', 'starboard', 10],
+      ['sec_p', '左舷副砲・高角砲', 'secGun', 'mid', 'port', 10],
+      ['sec_s', '右舷副砲・高角砲', 'secGun', 'mid', 'starboard', 10],
       ['mg3', '3番主砲', 'mainGun', 'aft', 'center', 28],
       ['mg4', '4番主砲', 'mainGun', 'aft', 'center', 28],
       ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 30],
-      ['hull_f', '前部船体', 'hull', 'fore', 'port', 12],
+      ['hull_fp', '前部左舷船体', 'hull', 'fore', 'port', 12],
+      ['hull_fs', '前部右舷船体', 'hull', 'fore', 'starboard', 12],
       ['eng1', '第1機関室', 'engine', 'mid', 'port', 30],
       ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 30],
       ['gen1', '第1発電機', 'generator', 'mid', 'port', 25],
       ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 25],
       ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 30],
-      ['hull_a', '後部船体', 'hull', 'aft', 'starboard', 12],
+      ['hull_ap', '後部左舷船体', 'hull', 'aft', 'port', 12],
+      ['hull_as', '後部右舷船体', 'hull', 'aft', 'starboard', 12],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 14]
     ],
     cv: [
       ['hng_f', '前部甲板/格納', 'hangar', 'fore', 'center', 6],
+      ['sec_fp', '前部左舷高角砲', 'secGun', 'fore', 'port', 4],
+      ['sec_fs', '前部右舷高角砲', 'secGun', 'fore', 'starboard', 4],
       ['brg', '艦橋', 'bridge', 'mid', 'starboard', 6],
-      ['sec_p', '左舷高角砲群', 'secGun', 'mid', 'port', 4],
-      ['sec_s', '右舷高角砲群', 'secGun', 'mid', 'starboard', 4],
       ['hng_a', '後部甲板/格納', 'hangar', 'aft', 'center', 6],
+      ['sec_ap', '後部左舷高角砲', 'secGun', 'aft', 'port', 4],
+      ['sec_as', '後部右舷高角砲', 'secGun', 'aft', 'starboard', 4],
       ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 15],
-      ['hull_f', '前部船体', 'hull', 'fore', 'port', 5],
+      ['hull_fp', '前部左舷船体', 'hull', 'fore', 'port', 5],
+      ['hull_fs', '前部右舷船体', 'hull', 'fore', 'starboard', 5],
       ['eng1', '第1機関室', 'engine', 'mid', 'port', 12],
       ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 12],
       ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
       ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
       ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 15],
-      ['hull_a', '後部船体', 'hull', 'aft', 'starboard', 5],
+      ['hull_ap', '後部左舷船体', 'hull', 'aft', 'port', 5],
+      ['hull_as', '後部右舷船体', 'hull', 'aft', 'starboard', 5],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 6]
     ],
     cvl: [
       ['hng_f', '前部甲板/格納', 'hangar', 'fore', 'center', 4],
       ['brg', '艦橋', 'bridge', 'fore', 'starboard', 4],
-      ['sec_m', '高角砲群', 'secGun', 'mid', 'center', 3],
+      ['sec_p', '左舷高角砲群', 'secGun', 'mid', 'port', 3],
+      ['sec_s', '右舷高角砲群', 'secGun', 'mid', 'starboard', 3],
       ['hng_a', '後部甲板/格納', 'hangar', 'aft', 'center', 4],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 10],
+      ['hull_p', '左舷船体', 'hull', 'fore', 'port', 4],
       ['eng1', '第1機関室', 'engine', 'mid', 'port', 8],
       ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 8],
       ['gen1', '発電機', 'generator', 'mid', 'center', 7],
-      ['hull_m', '中部船体', 'hull', 'mid', 'port', 4],
+      ['hull_s', '右舷船体', 'hull', 'aft', 'starboard', 4],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
     ],
     ca: [
       ['mg1', '前部主砲群', 'mainGun', 'fore', 'center', 6],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 6],
-      ['sec_m', '高角砲群', 'secGun', 'mid', 'port', 4],
-      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 3],
+      ['sec_p', '左舷高角砲・機銃', 'secGun', 'mid', 'port', 4],
+      ['sec_s', '右舷高角砲・機銃', 'secGun', 'mid', 'starboard', 4],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 3],
       ['mg2', '後部主砲群', 'mainGun', 'aft', 'center', 6],
       ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 13],
+      ['hull_p', '左舷船体', 'hull', 'fore', 'port', 5],
       ['eng1', '第1機関室', 'engine', 'mid', 'port', 12],
       ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 12],
       ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
       ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
       ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 13],
-      ['hull_m', '船体区画', 'hull', 'mid', 'port', 5],
+      ['hull_s', '右舷船体', 'hull', 'aft', 'starboard', 5],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
     ],
     ca_tone: [
       ['mg1', '1・2番主砲群', 'mainGun', 'fore', 'center', 6],
       ['mg2', '3・4番主砲群', 'mainGun', 'fore', 'center', 6],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 6],
-      ['sec_m', '高角砲群', 'secGun', 'mid', 'port', 4],
-      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 3],
+      ['sec_p', '左舷高角砲・機銃', 'secGun', 'mid', 'port', 4],
+      ['sec_s', '右舷高角砲・機銃', 'secGun', 'mid', 'starboard', 4],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 3],
       ['hng_a', '水上機作業甲板', 'hangar', 'aft', 'center', 3],
       ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 13],
+      ['hull_p', '左舷船体', 'hull', 'fore', 'port', 5],
       ['eng1', '第1機関室', 'engine', 'mid', 'port', 12],
       ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 12],
       ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
       ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
-      ['hull_a', '後部航空兵装庫', 'hull', 'aft', 'port', 5],
+      ['hull_s', '右舷船体', 'hull', 'aft', 'starboard', 5],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
     ],
     cl: [
       ['mg1', '前部主砲', 'mainGun', 'fore', 'center', 3],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 3],
-      ['sec_m', '高角砲群', 'secGun', 'mid', 'port', 2],
-      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 2],
+      ['sec_p', '左舷高角砲・機銃', 'secGun', 'mid', 'port', 2],
+      ['sec_s', '右舷高角砲・機銃', 'secGun', 'mid', 'starboard', 2],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 2],
       ['mg2', '後部主砲', 'mainGun', 'aft', 'center', 3],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 6],
-      ['eng1', '機関室', 'engine', 'mid', 'port', 6],
-      ['gen1', '発電機', 'generator', 'mid', 'starboard', 5],
-      ['hull_m', '船体区画', 'hull', 'mid', 'starboard', 3],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 6],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 5],
+      ['hull_p', '左舷船体', 'hull', 'mid', 'port', 3],
+      ['hull_s', '右舷船体', 'hull', 'mid', 'starboard', 3],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 3]
     ],
     cl_aa: [
       ['mg1', '前部両用砲群', 'mainGun', 'fore', 'center', 4],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 4],
-      ['sec_m', '対空機銃群', 'secGun', 'mid', 'port', 3],
-      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 2],
+      ['sec_p', '左舷対空機銃群', 'secGun', 'mid', 'port', 3],
+      ['sec_s', '右舷対空機銃群', 'secGun', 'mid', 'starboard', 3],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 2],
       ['mg2', '後部両用砲群', 'mainGun', 'aft', 'center', 4],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 7],
-      ['eng1', '機関室', 'engine', 'mid', 'port', 7],
-      ['gen1', '発電機', 'generator', 'mid', 'starboard', 6],
-      ['hull_m', '船体区画', 'hull', 'mid', 'starboard', 3],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 7],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 6],
+      ['hull_p', '左舷船体', 'hull', 'mid', 'port', 3],
+      ['hull_s', '右舷船体', 'hull', 'mid', 'starboard', 3],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 3]
     ],
     dd: [
       ['mg1', '前部主砲', 'mainGun', 'fore', 'center', 1],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 1],
+      ['sec_m', '対空機銃', 'secGun', 'mid', 'center', 1],
       ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 1],
       ['mg2', '後部主砲', 'mainGun', 'aft', 'center', 1],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 2],
-      ['eng1', '機関室', 'engine', 'mid', 'port', 2],
-      ['gen1', '発電機', 'generator', 'mid', 'starboard', 2],
-      ['hull_m', '船体区画', 'hull', 'mid', 'port', 1],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 2],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 2],
+      ['hull_p', '左舷船体', 'hull', 'mid', 'port', 1],
+      ['hull_s', '右舷船体', 'hull', 'mid', 'starboard', 1],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
     ],
     pb: [
       ['mg1', '1番12cm砲', 'mainGun', 'fore', 'center', 1],
       ['brg', '艦橋', 'bridge', 'fore', 'center', 1],
-      ['sec_m', '25mm対空機銃', 'secGun', 'mid', 'port', 1],
+      ['sec_m', '25mm対空機銃', 'secGun', 'mid', 'center', 1],
       ['mg2', '2番12cm砲', 'mainGun', 'aft', 'center', 1],
       ['mag_f', '弾薬・爆雷庫', 'magazine', 'fore', 'center', 2],
-      ['eng1', '機関室', 'engine', 'mid', 'port', 2],
-      ['gen1', '発電機', 'generator', 'mid', 'starboard', 1],
-      ['hull_a', '大発・揚陸区画', 'hull', 'aft', 'starboard', 1],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 2],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 1],
+      ['hull_p', '左舷船体', 'hull', 'mid', 'port', 1],
+      ['hull_s', '右舷船体', 'hull', 'mid', 'starboard', 1],
+      ['hull_a', '大発・揚陸区画', 'hull', 'aft', 'center', 1],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
     ],
     aux: [
       ['brg', '艦橋', 'bridge', 'fore', 'center', 1],
       ['sec_m', '自衛火器', 'secGun', 'mid', 'center', 1],
-      ['hull_f', '前部船倉', 'hull', 'fore', 'port', 1],
+      ['hull_p', '左舷船倉', 'hull', 'mid', 'port', 1],
       ['eng1', '機関室', 'engine', 'mid', 'center', 2],
-      ['gen1', '発電機', 'generator', 'mid', 'starboard', 1],
-      ['hull_a', '後部船倉', 'hull', 'aft', 'starboard', 1],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 1],
+      ['hull_s', '右舷船倉', 'hull', 'mid', 'starboard', 1],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
     ]
   };
@@ -161,19 +181,22 @@
     shokaku_cv: {
       name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 130, torpedoDefense: 3, airCap: 72,
       mainGunName: '12.7cm連装高角砲×8', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃' }
+      weaponLabels: {
+        sec_fp: '12.7cm連装高角砲', sec_fs: '12.7cm連装高角砲',
+        sec_ap: '12.7cm連装高角砲・25mm機銃', sec_as: '12.7cm連装高角砲・25mm機銃'
+      }
     },
     ryujo_cv: {
       name: '龍驤型軽空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2, cargo: 0, buoyancy: 75, torpedoDefense: 1, airCap: 36,
       mainGunName: '12.7cm連装高角砲×4', torpName: null, refitOptions: ['aa_1943'],
-      weaponLabels: { sec_m: '12.7cm連装高角砲・25mm機銃' }
+      weaponLabels: { sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃' }
     },
     kongo_bb: {
       name: '金剛型高速戦艦', role: 'BB', layout: 'bb', ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0, cargo: 0, buoyancy: 160, torpedoDefense: 3, airCap: 3,
       mainGunName: '36cm連装砲×4', torpName: null, refitOptions: ['aa_1944'],
       weaponLabels: {
         mg1: '1番36cm連装砲', mg2: '2番36cm連装砲', mg3: '3番36cm連装砲', mg4: '4番36cm連装砲',
-        sec_p: '15cm単装副砲・高角砲', sec_s: '12.7cm連装高角砲・25mm機銃'
+        sec_p: '15cm副砲・12.7cm高角砲', sec_s: '15cm副砲・12.7cm高角砲'
       }
     },
     nagato_bb: {
@@ -181,88 +204,88 @@
       mainGunName: '41cm連装砲×4', torpName: null, refitOptions: ['aa_1944'],
       weaponLabels: {
         mg1: '1番41cm連装砲', mg2: '2番41cm連装砲', mg3: '3番41cm連装砲', mg4: '4番41cm連装砲',
-        sec_p: '14cm単装副砲・高角砲', sec_s: '12.7cm連装高角砲・25mm機銃'
+        sec_p: '14cm副砲・12.7cm高角砲', sec_s: '14cm副砲・12.7cm高角砲'
       }
     },
     takao_ca: {
       name: '高雄型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3,
       mainGunName: '20.3cm連装砲×5', torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12.7cm連装高角砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm四連装魚雷' }
     },
     myoko_ca: {
       name: '妙高型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3,
       mainGunName: '20.3cm連装砲×5', torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12.7cm連装高角砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm四連装魚雷' }
     },
     mogami_ca: {
       name: '最上型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 92, torpedoDefense: 2, airCap: 3,
       mainGunName: '20.3cm連装砲×5', torpName: '61cm三連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12.7cm連装高角砲', torp: '61cm三連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm三連装魚雷' }
     },
     tone_ca: {
       name: '利根型航空重巡', role: 'CA', layout: 'ca_tone', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 4, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 5,
       mainGunName: '20.3cm連装砲×4', torpName: '61cm三連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '1・2番20.3cm連装砲', mg2: '3・4番20.3cm連装砲', sec_m: '12.7cm連装高角砲', torp: '61cm三連装魚雷' }
+      weaponLabels: { mg1: '1・2番20.3cm連装砲', mg2: '3・4番20.3cm連装砲', sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm三連装魚雷' }
     },
     chokai_ca: {
       name: '鳥海型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3,
       mainGunName: '20.3cm連装砲×5', torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12cm単装高角砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12cm単装高角砲', sec_s: '12cm単装高角砲・25mm機銃', torp: '61cm四連装魚雷' }
     },
     aoba_ca: {
       name: '青葉型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 12, asw: 2, cargo: 0, buoyancy: 80, torpedoDefense: 1, airCap: 2,
       mainGunName: '20.3cm連装砲×3', torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12cm単装高角砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12cm単装高角砲', sec_s: '12cm単装高角砲・25mm機銃', torp: '61cm四連装魚雷' }
     },
     furutaka_ca: {
       name: '古鷹型重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 10, asw: 2, cargo: 0, buoyancy: 80, torpedoDefense: 1, airCap: 2,
       mainGunName: '20.3cm連装砲×3', torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_m: '12cm単装高角砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12cm単装高角砲', sec_s: '12cm単装高角砲・機銃', torp: '61cm四連装魚雷' }
     },
     nagara_cl: {
       name: '長良型軽巡', role: 'CL', layout: 'cl', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6, cargo: 1, buoyancy: 55, torpedoDefense: 1, airCap: 1,
       mainGunName: '14cm単装砲×7', torpName: '61cm連装魚雷×4', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '13mm・25mm対空機銃', torp: '61cm連装魚雷' }
+      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_p: '8cm高角砲・13mm機銃', sec_s: '25mm連装機銃', torp: '61cm連装魚雷' }
     },
     sendai_cl: {
       name: '川内型軽巡', role: 'CL', layout: 'cl', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6, cargo: 1, buoyancy: 55, torpedoDefense: 1, airCap: 1,
       mainGunName: '14cm単装砲×7', torpName: '61cm連装魚雷×4', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '13mm・25mm対空機銃', torp: '61cm連装魚雷' }
+      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_p: '8cm高角砲・13mm機銃', sec_s: '25mm連装機銃', torp: '61cm連装魚雷' }
     },
     tenryu_cl: {
       name: '天龍型軽巡', role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8, asw: 6, cargo: 1, buoyancy: 45, torpedoDefense: 0, airCap: 0,
       mainGunName: '14cm単装砲×4', torpName: '53cm三連装魚雷×2', refitOptions: ['asw_upgrade'],
-      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', torp: '53cm三連装魚雷' }
+      weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '25mm連装機銃', torp: '53cm三連装魚雷' }
     },
     yubari_cl: {
       name: '夕張型軽巡', role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6, cargo: 1, buoyancy: 42, torpedoDefense: 0, airCap: 0,
       mainGunName: '14cm連装砲×2', torpName: '61cm連装魚雷×2', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部14cm連装砲', mg2: '後部14cm連装砲', torp: '61cm連装魚雷' }
+      weaponLabels: { mg1: '前部14cm連装砲', mg2: '後部14cm連装砲', sec_m: '12cm高角砲・25mm機銃', torp: '61cm連装魚雷' }
     },
     yugumo_dd: {
       name: '夕雲型駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 11, cargo: 1, buoyancy: 33, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm連装砲×3', torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '25mm連装機銃', torp: '61cm四連装魚雷' }
     },
     kagero_dd: {
       name: '陽炎型駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8, asw: 10, cargo: 1, buoyancy: 32, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm連装砲×3', torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '25mm連装機銃', torp: '61cm四連装魚雷' }
     },
     shiratsuyu_dd: {
       name: '白露型駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 8, asw: 10, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm連装砲×2・単装×1', torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装・単装砲', torp: '61cm四連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装・単装砲', sec_m: '13mm・25mm機銃', torp: '61cm四連装魚雷' }
     },
     mutsuki_dd: {
       name: '睦月型旧式駆逐', role: 'DD', layout: 'dd', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 26, torpedoDefense: 0, airCap: 0,
       mainGunName: '12cm単装砲×4', torpName: '61cm三連装魚雷×2', refitOptions: ['apd_transport', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', torp: '61cm三連装魚雷' }
+      weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '61cm三連装魚雷' }
     },
     kamikaze_dd: {
       name: '神風型旧式駆逐', role: 'DD', layout: 'dd', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 26, torpedoDefense: 0, airCap: 0,
       mainGunName: '12cm単装砲×4', torpName: '53cm連装魚雷×3', refitOptions: ['apd_transport', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', torp: '53cm連装魚雷' }
+      weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '53cm連装魚雷' }
     },
     pb_patrol: {
       name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, buoyancy: 24, torpedoDefense: 0, airCap: 0,
@@ -279,60 +302,66 @@
     lexington_cv: {
       name: 'レキシントン級空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 22, asw: 2, cargo: 0, buoyancy: 150, torpedoDefense: 3, airCap: 80,
       mainGunName: '12.7cm単装高角砲×12', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { sec_p: '12.7cm単装高角砲', sec_s: '28mm四連装・20mm機銃' }
+      weaponLabels: {
+        sec_fp: '12.7cm単装高角砲', sec_fs: '12.7cm単装高角砲',
+        sec_ap: '28mm四連装・20mm機銃', sec_as: '28mm四連装・20mm機銃'
+      }
     },
     yorktown_cv: {
       name: 'ヨークタウン級空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 24, asw: 2, cargo: 0, buoyancy: 125, torpedoDefense: 2, airCap: 80,
       mainGunName: '12.7cm単装高角砲×8', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { sec_p: '12.7cm単装高角砲', sec_s: '28mm四連装・20mm機銃' }
+      weaponLabels: {
+        sec_fp: '12.7cm単装高角砲', sec_fs: '12.7cm単装高角砲',
+        sec_ap: '28mm四連装・20mm機銃', sec_as: '28mm四連装・20mm機銃'
+      }
     },
     wasp_cv: {
       name: 'ワスプ級空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2, cargo: 0, buoyancy: 100, torpedoDefense: 1, airCap: 72,
       mainGunName: '12.7cm単装高角砲×8', torpName: null, refitOptions: [],
-      weaponLabels: { sec_m: '12.7cm高角砲・28mm機銃' }
+      weaponLabels: { sec_p: '12.7cm高角砲・28mm機銃', sec_s: '12.7cm高角砲・20mm機銃' }
     },
     nc_bb: {
       name: 'ノースカロライナ級戦艦', role: 'BB', layout: 'bb', ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0, cargo: 0, buoyancy: 175, torpedoDefense: 4, airCap: 3,
       mainGunName: '40.6cm三連装砲×3', torpName: null, refitOptions: ['aa_1944'],
       weaponLabels: {
         mg1: '1番40.6cm三連装砲', mg2: '2番40.6cm三連装砲', mg3: '3番40.6cm三連装砲', mg4: '後部副砲指揮所',
-        sec_p: '12.7cm連装両用砲', sec_s: '28mm四連装・20mm機銃'
+        sec_p: '12.7cm連装両用砲・機銃', sec_s: '12.7cm連装両用砲・機銃'
       }
     },
     neworleans_ca: {
       name: 'ニューオーリンズ級重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2, cargo: 0, buoyancy: 90, torpedoDefense: 2, airCap: 4,
       mainGunName: '20.3cm三連装砲×3', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_m: '12.7cm単装高角砲' }
+      weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_p: '12.7cm単装高角砲', sec_s: '12.7cm高角砲・20mm機銃' }
     },
     portland_ca: {
       name: 'ポートランド級重巡', role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2, cargo: 0, buoyancy: 90, torpedoDefense: 2, airCap: 4,
       mainGunName: '20.3cm三連装砲×3', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_m: '12.7cm単装高角砲' }
+      weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_p: '12.7cm単装高角砲', sec_s: '12.7cm高角砲・20mm機銃' }
     },
     pensacola_ca: {
       name: 'ペンサコーラ級重巡', role: 'CA', layout: 'ca', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, asw: 2, cargo: 0, buoyancy: 85, torpedoDefense: 1, airCap: 4,
       mainGunName: '20.3cm連装/三連装×4', torpName: null, refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部20.3cm砲塔群', mg2: '後部20.3cm砲塔群', sec_m: '12.7cm単装高角砲' }
+      weaponLabels: { mg1: '前部20.3cm砲塔群', mg2: '後部20.3cm砲塔群', sec_p: '12.7cm単装高角砲', sec_s: '12.7cm高角砲・20mm機銃' }
     },
     atlanta_cl: {
       name: 'アトランタ級防空軽巡', role: 'CL', layout: 'cl_aa', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8, cargo: 0, buoyancy: 58, torpedoDefense: 1, airCap: 0,
       mainGunName: '12.7cm連装両用砲×8', torpName: '53cm四連装魚雷×2', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部12.7cm連装両用砲', mg2: '後部12.7cm連装両用砲', sec_m: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm連装両用砲', mg2: '後部12.7cm連装両用砲', sec_p: '28mm四連装機銃', sec_s: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
     },
     fletcher_dd: {
       name: 'フレッチャー級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 32, aa: 14, asw: 14, cargo: 1, buoyancy: 34, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm単装砲×5', torpName: '53cm五連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', torp: '53cm五連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '28mm・20mm対空機銃', torp: '53cm五連装魚雷' }
     },
     benson_dd: {
       name: 'ベンソン級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm単装砲×4', torpName: '53cm五連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'],
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', torp: '53cm五連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm五連装魚雷' }
     },
     bagley_dd: {
       name: 'バッグレイ級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 12, cargo: 1, buoyancy: 28, torpedoDefense: 0, airCap: 0,
       mainGunName: '12.7cm単装砲×4', torpName: '53cm四連装魚雷×4', refitOptions: ['aa_1944'],
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', torp: '53cm四連装魚雷' }
+      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm四連装魚雷' }
     },
     apd_us: {
       name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 26, torpedoDefense: 0, airCap: 0,
@@ -831,9 +860,10 @@
       }
     }
 
+    const floodThreshold = ['BB', 'CV', 'CA'].includes(base.role) ? 3 : 2;
     const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
     ship.parts.filter((p) => p.type === 'generator').forEach((g) => {
-      if (!g.submerged && midFlood >= 3) {
+      if (!g.submerged && midFlood >= floodThreshold) {
         g.submerged = true;
         logs.push(`⚡ ${ship.name}の${g.label}が浸水により水没停止！`);
       }
@@ -892,9 +922,10 @@
     });
 
     // 3. 発電機の水没・推進器の応急復旧
+    const floodThreshold = ['BB', 'CV', 'CA'].includes(base.role) ? 3 : 2;
     const midFlood = parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
     parts.filter((p) => p.type === 'generator').forEach((g) => {
-      if (!g.submerged && midFlood >= 3) {
+      if (!g.submerged && midFlood >= floodThreshold) {
         g.submerged = true;
         logs.push(`⚡ ${ship.name}の${g.label}が浸水で水没停止！`);
       } else if (g.submerged && midFlood <= 1 && Math.random() < 0.35) {
