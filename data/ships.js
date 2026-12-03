@@ -604,7 +604,99 @@
         const ratio = pen >= target.armor ? 1.0 : 0.55;
         const dmg = Math.max(10, Math.round(power * ratio * hullScale));
         target.hp = Math.max(0, target.hp - dmg);
-        logs.push(`${ship.name}の${target.label}に直撃貫通（健全度${target.hp}\%）！`);  const fireChance = target.type === 'hangar' ? 0.75 : target.type === 'torpedo' ? 0.55 : 0.38; if (Math.random() < fireChance) { target.fire = Math.min(2, target.fire + 1); logs.push(`🔥 ${ship.name}の${target.label}で火災発生！`); }  if (target.type === 'magazine' && target.hp <= 35 && Math.random() < 0.45) { ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発'; logs.push(`💥【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`); return logs; } } }  const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0); ship.parts.filter((p) => p.type === 'generator').forEach((g) => { if (!g.submerged && midFlood >= 3) { g.submerged = true; logs.push(`⚡ ${ship.name}の${g.label}が浸水により水没停止！`); } });  return logs; }  // 毎ターンのダメージ進行・延焼・弾薬庫誘爆・自動注水・排水処理 function processShipTurnDamage(ship) { if (!ship.parts \vert{}\vert{} !ship.parts.length) ensureShipState(ship); if (ship.sunk) return []; const base = SHIP_CLASSES[ship.classKey] \vert{}\vert{} { role: 'DD', buoyancy: 40 }; const logs = []; const parts = ship.parts;  const gens = parts.filter((p) => p.type === 'generator'); const powerRatio = gens.length ? gens.reduce((acc, p) => acc + (!p.submerged && p.hp > 0 ? 1 : 0), 0) / gens.length : 1.0;  // 1. 火災ダメージ・隣接区画への延焼（fore⇔mid⇔aft）・弾薬庫誘爆・消火判定 const snapshotFires = parts.map((p) => ({ pos: p.pos, fire: p.fire })); parts.forEach((p) => { if (p.fire > 0) { p.hp = Math.max(0, p.hp - p.fire * 10); if (Math.random() < 0.24) { p.fire = Math.max(0, p.fire - 1); if (p.fire === 0) logs.push(`🧯 ${ship.name}の${p.label}の火災を鎮火。`); } } else { const adjFire = snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos \vert{}\vert{} isAdjacentPos(f.pos, p.pos))); if (adjFire && Math.random() < 0.10) { p.fire = 1; logs.push(`🔥 ${ship.name}の${p.label}へ火災が延焼！`); if (p.type === 'magazine' && Math.random() < 0.35) { ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発'; logs.push(`💥【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`); } } } }); if (ship.sunk) return logs;  // 2. 浸水進行と排水ポンプ処理 parts.forEach((p) => { if (p.flood > 0) { p.hp = Math.max(0, p.hp - p.flood * 4); const pumpChance = 0.08 + powerRatio * 0.26; if (Math.random() < pumpChance) { p.flood = Math.max(0, p.flood - 1); if (p.flood === 0) logs.push(`💧 ${ship.name}の${p.label}の応急止水・排水完了。`); } } });  // 3. 発電機の水没・推進器の応急復旧 const midFlood = parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0); parts.filter((p) => p.type === 'generator').forEach((g) => { if (!g.submerged && midFlood >= 3) { g.submerged = true; logs.push(`⚡ ${ship.name}の${g.label}が浸水で水没停止！`); } else if (g.submerged && midFlood <= 1 && Math.random() < 0.35) { g.submerged = false; logs.push(`⚡ ${ship.name}の${g.label}が排水により復旧。`); } });  const prop = parts.find((p) => p.type === 'propulsion'); if (prop && prop.hp === 0 && Math.random() < 0.22) { prop.hp = 25; logs.push(`🔧 ${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`);
+        logs.push(`${ship.name}の${target.label}に直撃貫通（健全度${target.hp}%）！`);
+
+        const fireChance = target.type === 'hangar' ? 0.75 : target.type === 'torpedo' ? 0.55 : 0.38;
+        if (Math.random() < fireChance) {
+          target.fire = Math.min(2, target.fire + 1);
+          logs.push(`🔥 ${ship.name}の${target.label}で火災発生！`);
+        }
+
+        if (target.type === 'magazine' && target.hp <= 35 && Math.random() < 0.45) {
+          ship.sunk = true;
+          ship.sunkReason = '弾薬庫被弾大爆発';
+          logs.push(`💥【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`);
+          return logs;
+        }
+      }
+    }
+
+    const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    ship.parts.filter((p) => p.type === 'generator').forEach((g) => {
+      if (!g.submerged && midFlood >= 3) {
+        g.submerged = true;
+        logs.push(`⚡ ${ship.name}の${g.label}が浸水により水没停止！`);
+      }
+    });
+
+    return logs;
+  }
+
+  // 毎ターンのダメージ進行・延焼・弾薬庫誘爆・自動注水・排水処理
+  function processShipTurnDamage(ship) {
+    if (!ship.parts || !ship.parts.length) ensureShipState(ship);
+    if (ship.sunk) return [];
+    const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', buoyancy: 40 };
+    const logs = [];
+    const parts = ship.parts;
+
+    const gens = parts.filter((p) => p.type === 'generator');
+    const powerRatio = gens.length
+      ? gens.reduce((acc, p) => acc + (!p.submerged && p.hp > 0 ? 1 : 0), 0) / gens.length
+      : 1.0;
+
+    // 1. 火災ダメージ・隣接区画への延焼（fore⇔mid⇔aft）・弾薬庫誘爆・消火判定
+    const snapshotFires = parts.map((p) => ({ pos: p.pos, fire: p.fire }));
+    parts.forEach((p) => {
+      if (p.fire > 0) {
+        p.hp = Math.max(0, p.hp - p.fire * 10);
+        if (Math.random() < 0.24) {
+          p.fire = Math.max(0, p.fire - 1);
+          if (p.fire === 0) logs.push(`🧯 ${ship.name}の${p.label}の火災を鎮火。`);
+        }
+      } else {
+        const adjFire = snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos)));
+        if (adjFire && Math.random() < 0.10) {
+          p.fire = 1;
+          logs.push(`🔥 ${ship.name}の${p.label}へ火災が延焼！`);
+          if (p.type === 'magazine' && Math.random() < 0.35) {
+            ship.sunk = true;
+            ship.sunkReason = '火災延焼による弾薬庫大爆発';
+            logs.push(`💥【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`);
+          }
+        }
+      }
+    });
+    if (ship.sunk) return logs;
+
+    // 2. 浸水進行と排水ポンプ処理
+    parts.forEach((p) => {
+      if (p.flood > 0) {
+        p.hp = Math.max(0, p.hp - p.flood * 4);
+        const pumpChance = 0.08 + powerRatio * 0.26;
+        if (Math.random() < pumpChance) {
+          p.flood = Math.max(0, p.flood - 1);
+          if (p.flood === 0) logs.push(`💧 ${ship.name}の${p.label}の応急止水・排水完了。`);
+        }
+      }
+    });
+
+    // 3. 発電機の水没・推進器の応急復旧
+    const midFlood = parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    parts.filter((p) => p.type === 'generator').forEach((g) => {
+      if (!g.submerged && midFlood >= 3) {
+        g.submerged = true;
+        logs.push(`⚡ ${ship.name}の${g.label}が浸水で水没停止！`);
+      } else if (g.submerged && midFlood <= 1 && Math.random() < 0.35) {
+        g.submerged = false;
+        logs.push(`⚡ ${ship.name}の${g.label}が排水により復旧。`);
+      }
+    });
+
+    const prop = parts.find((p) => p.type === 'propulsion');
+    if (prop && prop.hp === 0 && Math.random() < 0.22) {
+      prop.hp = 25;
+      logs.push(`🔧 ${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`);
     }
 
     // 4. 傾斜・予備浮力チェック＆軽巡以上の自動反対舷注水
@@ -650,7 +742,7 @@
       shipNames.push(st.name);
     });
     const roleLabelMap = { CV: '空母', BB: '戦艦', CA: '重巡', CL: '軽巡', DD: '駆逐', APD: '高速輸送', PB: '哨戒艇', TP: '輸送船' };
-    const roleSummary = Object.entries(roleCounts).map(([r, c]) => `${roleLabelMap[r] \vert{}\vert{} r}${c}`).join('・');
+    const roleSummary = Object.entries(roleCounts).map(([r, c]) => `${roleLabelMap[r] || r}${c}`).join('・');
     return {
       count: list.length,
       maxShips,
