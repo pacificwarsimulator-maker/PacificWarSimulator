@@ -122,14 +122,14 @@
 
   /* 艦艇区画・ダメージ詳細モーダル */
   #ship-modal {
-    position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.82);
+    position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.84);
     display: none; align-items: center; justify-content: center; padding: 10px;
   }
   #ship-modal.open { display: flex; }
   .ship-modal-card {
-    width: 100%; max-width: 560px; max-height: 90dvh; overflow-y: auto;
+    width: 100%; max-width: 580px; max-height: 92dvh; overflow-y: auto;
     background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65); font-size: 11px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7); font-size: 11px;
   }
   .ship-modal-header {
     display: flex; justify-content: space-between; align-items: center;
@@ -140,17 +140,34 @@
     border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold;
   }
   .hull-diagram {
-    background: #071422; border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px;
+    background: linear-gradient(180deg, #07192b 0%, #09243d 58%, #04101c 58%, #030b14 100%);
+    border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px;
   }
-  .zone-row { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-  .hull-bar {
-    margin: 6px 0; padding: 4px 8px; border-radius: 14px; text-align: center;
-    background: linear-gradient(90deg, #1b3248 0%, #2b4a68 50%, #1b3248 100%);
-    border: 1px solid #4e7ca6; font-size: 10px; font-weight: bold; color: #e2f1ff;
+  .diagram-axis {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 9.5px; color: #8fb7d9; margin-bottom: 4px;
+  }
+  .zone-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+  }
+  .zone-col {
+    display: flex; flex-direction: column; gap: 3px; align-items: stretch;
+  }
+  .zone-col-label {
+    text-align: center; font-size: 9px; color: #6c96bd; border-bottom: 1px dashed rgba(64,126,178,0.3); padding-bottom: 1px;
+  }
+  .ship-silhouette-wrap {
+    margin: 5px 0; position: relative;
+  }
+  .ship-silhouette-wrap svg {
+    display: block; width: 100%; height: 54px;
+  }
+  .hull-caption {
+    text-align: center; font-size: 9.5px; color: #bfe0ff; margin-top: -2px; margin-bottom: 4px;
   }
   .part-badge {
-    padding: 3px 6px; border-radius: 4px; font-size: 10px; border: 1px solid #389e0d;
-    background: #103224; color: #d9f7be;
+    padding: 2px 5px; border-radius: 3px; font-size: 9.5px; border: 1px solid #389e0d;
+    background: rgba(16, 50, 36, 0.92); color: #d9f7be; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .part-badge.warn { background: #3b2d0a; border-color: #faad14; color: #fff1b8; }
   .part-badge.fire { background: #4a1216; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
@@ -278,14 +295,77 @@
     btnWaypoint.classList.toggle('active', activeMode === 'waypoint');
   }
 
-  // 艦艇区画・ダメージ詳細モーダルを開く（自軍艦艇のみ内部区画公開）
+  // 艦型別SVG側面シルエット生成（左:艦尾 / 右:艦首）
+  function buildShipSilhouetteSvg(layout) {
+    const hullBase =
+      `<line x1="6" y1="36" x2="354" y2="36" stroke="#3b82f6" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>` +
+      `<polygon points="22,36 28,45 332,45 344,36" fill="#3b1d22" stroke="#7f3b44" stroke-width="1"/>` +
+      `<rect x="18" y="38" width="5" height="6" rx="1" fill="#64748b"/>` +
+      `<circle cx="26" cy="41" r="2.2" fill="#94a3b8"/>`;
+
+    if (layout === 'cv' || layout === 'cvl') {
+      const lenStart = layout === 'cv' ? 24 : 36;
+      const lenEnd = layout === 'cv' ? 338 : 326;
+      return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${hullBase}` +
+        `<polygon points="28,36 36,24 328,24 344,36" fill="#475569" stroke="#94a3b8" stroke-width="1.1"/>` +
+        `<rect x="${lenStart}" y="20" width="${lenEnd - lenStart}" height="4" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/>` +
+        `<rect x="195" y="11" width="22" height="9" rx="1" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<line x1="205" y1="4" x2="205" y2="11" stroke="#cbd5e1" stroke-width="1.2"/>` +
+        `<line x1="200" y1="7" x2="210" y2="7" stroke="#cbd5e1" stroke-width="1"/>` +
+        `</svg>`;
+    }
+    if (layout === 'bb') {
+      return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${hullBase}` +
+        `<polygon points="22,36 30,27 330,27 348,36" fill="#475569" stroke="#94a3b8" stroke-width="1.1"/>` +
+        `<rect x="52" y="22" width="24" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="34" y1="24" x2="52" y2="23" stroke="#e2e8f0" stroke-width="1.5"/>` +
+        `<rect x="82" y="20" width="22" height="7" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="64" y1="22" x2="82" y2="21" stroke="#e2e8f0" stroke-width="1.5"/>` +
+        `<polygon points="122,27 128,15 144,15 148,27" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="160,27 166,13 182,13 186,27" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="198,27 204,7 224,7 228,27" fill="#475569" stroke="#cbd5e1" stroke-width="1.1"/>` +
+        `<line x1="214" y1="2" x2="214" y2="7" stroke="#cbd5e1" stroke-width="1.2"/>` +
+        `<rect x="244" y="20" width="22" height="7" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="266" y1="22" x2="284" y2="21" stroke="#e2e8f0" stroke-width="1.5"/>` +
+        `<rect x="274" y="22" width="24" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="298" y1="24" x2="316" y2="23" stroke="#e2e8f0" stroke-width="1.5"/>` +
+        `</svg>`;
+    }
+    if (layout === 'ca' || layout === 'cl') {
+      return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${hullBase}` +
+        `<polygon points="24,36 30,28 332,28 348,36" fill="#475569" stroke="#94a3b8" stroke-width="1.1"/>` +
+        `<rect x="58" y="23" width="22" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="42" y1="25" x2="58" y2="24" stroke="#e2e8f0" stroke-width="1.3"/>` +
+        `<polygon points="136,28 142,16 156,16 160,28" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="168,28 174,15 188,15 192,28" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="204,28 210,10 228,10 232,28" fill="#475569" stroke="#cbd5e1" stroke-width="1.1"/>` +
+        `<line x1="219" y1="4" x2="219" y2="10" stroke="#cbd5e1" stroke-width="1.1"/>` +
+        `<rect x="256" y="21" width="20" height="7" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="276" y1="23" x2="294" y2="22" stroke="#e2e8f0" stroke-width="1.3"/>` +
+        `<rect x="284" y="23" width="22" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="306" y1="25" x2="322" y2="24" stroke="#e2e8f0" stroke-width="1.3"/>` +
+        `</svg>`;
+    }
+    if (layout === 'dd') {
+      return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${hullBase}` +
+        `<polygon points="28,36 34,29 330,29 346,36" fill="#475569" stroke="#94a3b8" stroke-width="1.1"/>` +
+        `<rect x="64" y="24" width="18" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="50" y1="26" x2="64" y2="25" stroke="#e2e8f0" stroke-width="1.2"/>` +
+        `<rect x="132" y="23" width="22" height="6" rx="1" fill="#334155" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="168,29 172,18 184,18 188,29" fill="#475569" stroke="#94a3b8" stroke-width="1"/>` +
+        `<polygon points="212,29 218,14 234,14 238,29" fill="#475569" stroke="#cbd5e1" stroke-width="1.1"/>` +
+        `<line x1="226" y1="7" x2="226" y2="14" stroke="#cbd5e1" stroke-width="1.1"/>` +
+        `<rect x="276" y="24" width="18" height="5" rx="1" fill="#64748b" stroke="#cbd5e1" stroke-width="1"/><line x1="294" y1="26" x2="310" y2="25" stroke="#e2e8f0" stroke-width="1.2"/>` +
+        `</svg>`;
+    }
+    // aux（輸送船・哨戒艇）
+    return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${hullBase}` +
+      `<polygon points="30,36 36,26 326,26 342,36" fill="#475569" stroke="#94a3b8" stroke-width="1.1"/>` +
+      `<rect x="76" y="21" width="54" height="5" fill="#334155" stroke="#64748b" stroke-width="1"/>` +
+      `<polygon points="166,26 172,13 196,13 200,26" fill="#475569" stroke="#cbd5e1" stroke-width="1.1"/>` +
+      `<line x1="150" y1="10" x2="150" y2="26" stroke="#94a3b8" stroke-width="1.2"/>` +
+      `<line x1="224" y1="10" x2="224" y2="26" stroke="#94a3b8" stroke-width="1.2"/>` +
+      `<rect x="242" y="21" width="54" height="5" fill="#334155" stroke="#64748b" stroke-width="1"/>` +
+      `</svg>`;
+  }
+
+  // 艦艇区画・ダメージ詳細モーダルを開く（左:艦尾 / 中央:中部 / 右:艦首）
   function openShipDetailModal(fleet, ship) {
     if (!shipApi || !ship || fleet.owner !== PLAYER_SIDE) return;
     const st = shipApi.getShipEffectiveStats(ship);
     $('modal-ship-title').textContent = `${st.name}（${st.className} / ${api.ownerLabel(fleet.owner)}）`;
-
-    const upperParts = (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === 'upper');
-    const lowerParts = (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'lower') === 'lower');
 
     const renderPartBadge = (p) => {
       let cls = 'part-badge';
@@ -295,28 +375,46 @@
       else if (p.submerged) { cls += ' flood'; stateTag = '水没'; }
       else if (p.flood > 0) { cls += ' flood'; stateTag = `浸水Lv${p.flood}`; }
       else if (p.hp < 100) { cls += ' warn'; }
-      return `<span class="${cls}" title="装甲:${p.armor}">${p.label} [${stateTag}]</span>`;
+      return `<div class="${cls}" title="装甲:${p.armor}">${p.label} [${stateTag}]</div>`;
     };
+
+    const byZoneAndPos = (zone, pos) =>
+      (ship.parts || [])
+        .filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === zone && p.pos === pos)
+        .map(renderPartBadge)
+        .join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
 
     const listStr = st.listDeg === 0 ? '0°（水平）' : `${st.listDeg > 0 ? '右舷' : '左舷'} ${st.absList}°${st.gunBlockedByList ? ' ⚠砲撃不能' : ''}`;
     const powerStr = `${Math.round(st.powerRatio * 100)}%`;
     const speedStr = st.maxKt === st.nominalMaxKt ? `${st.maxKt}kt` : `${st.maxKt}(${st.nominalMaxKt})kt`;
-    const gunStatus = st.gunBlockedByList ? '<span class="warn-text">大傾斜により射撃不能</span>' : `${st.activeMainGuns}/${st.totalMainGuns}群稼働`;
+    const gunStatus = st.gunBlockedByList
+      ? '<span class="warn-text">大傾斜により射撃不能</span>'
+      : st.totalMainGuns > 0
+        ? `${st.activeMainGuns}/${st.totalMainGuns}群稼働`
+        : `${st.activeSecGuns}/${st.totalSecGuns}群稼働`;
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram">` +
-      `<div style="font-size:10px;color:#8fb7d9;margin-bottom:4px;">上部構造物・兵装区画（艦尾 ◀ ─── ▶ 艦首）</div>` +
-      `<div class="zone-row">${upperParts.map(renderPartBadge).join('')}</div>` +
-      `<div class="hull-bar">◀ 艦尾　[ ${st.name} / 予備浮力 ${st.remainingBuoyancy}/${st.maxBuoyancy} ]　艦首 ▶</div>` +
-      `<div class="zone-row">${lowerParts.map(renderPartBadge).join('')}</div>` +
-      `<div style="font-size:10px;color:#8fb7d9;margin-top:4px;">喫水下・機関・弾薬・推進区画</div>` +
+      `<div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div>` +
+      `<div class="zone-grid">` +
+        `<div class="zone-col"><div class="zone-col-label">後部</div>${byZoneAndPos('upper', 'aft')}</div>` +
+        `<div class="zone-col"><div class="zone-col-label">中部</div>${byZoneAndPos('upper', 'mid')}</div>` +
+        `<div class="zone-col"><div class="zone-col-label">前部</div>${byZoneAndPos('upper', 'fore')}</div>` +
+      `</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.layout)}</div>` +
+      `<div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b> ｜ 喫水下・機関・弾薬・推進区画</div>` +
+      `<div class="zone-grid">` +
+        `<div class="zone-col">${byZoneAndPos('lower', 'aft')}</div>` +
+        `<div class="zone-col">${byZoneAndPos('lower', 'mid')}</div>` +
+        `<div class="zone-col">${byZoneAndPos('lower', 'fore')}</div>` +
+      `</div>` +
       `</div>` +
       `<div class="spec-grid">` +
       `<div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div>` +
       `<div><b>最大速力:</b> ${speedStr}</div>` +
       `<div><b>船体傾斜:</b> ${listStr}</div>` +
       `<div><b>艦内電力:</b> ${powerStr}</div>` +
-      `<div><b>主砲:</b> ${st.mainGunName}（${gunStatus}）</div>` +
+      `<div><b>主砲/高角砲:</b> ${st.mainGunName}（${gunStatus}）</div>` +
       `<div><b>魚雷:</b> ${st.torpName}${st.totalTorps ? `（${st.activeTorps}/${st.totalTorps}基稼働）` : ''}</div>` +
       `<div><b>対空火力:</b> ${st.aa} / <b>対潜:</b> ${st.asw}</div>` +
       `<div><b>搭載機:</b> ${shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0}機（${st.canOperateAircraft ? '発着艦可' : '不可'}）</div>` +
