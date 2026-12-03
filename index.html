@@ -167,9 +167,11 @@
   .side-tag.port { background: rgba(14, 116, 144, 0.55); border: 1px solid #38bdf8; color: #bae6fd; }
   .side-tag.starboard { background: rgba(180, 83, 9, 0.55); border: 1px solid #fbbf24; color: #fef08a; }
   .spec-grid {
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
-    background: rgba(6, 16, 28, 0.8); border: 1px solid #1e4366; border-radius: 5px; padding: 7px;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 8px;
+    background: rgba(6, 16, 28, 0.85); border: 1px solid #1e4366; border-radius: 5px; padding: 7px 8px;
+    font-size: 10.5px; line-height: 1.35;
   }
+  .spec-full { grid-column: 1 / -1; }
 
   @media (orientation: landscape) {
     #main-workspace { flex-direction: row; }
@@ -281,7 +283,6 @@
     btnWaypoint.classList.toggle('active', activeMode === 'waypoint');
   }
 
-  // 艦型別SVG側面シルエット生成（ヘルパー統合版）
   function buildShipSilhouetteSvg(layout) {
     const r = (x, y, w, h, f = '#64748b', s = '#cbd5e1', rx = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="1"/>`;
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
@@ -294,8 +295,8 @@
       p('22,36 28,45 332,45 344,36', '#3b1d22', '#7f3b44') + r(18, 38, 5, 6, '#64748b', 'none') + `<circle cx="26" cy="41" r="2.2" fill="#94a3b8"/>`;
 
     const shapes = {
-      cv: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(24, 20, 314, 4) + r(195, 11, 22, 9, '#475569', '#94a3b8') + l(205, 4, 205, 11, '#cbd5e1') + l(200, 7, 210, 7, '#cbd5e1', 1),
-      cvl: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(36, 20, 290, 4) + r(195, 11, 22, 9, '#475569', '#94a3b8') + l(205, 4, 205, 11, '#cbd5e1') + l(200, 7, 210, 7, '#cbd5e1', 1),
+      cv: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(24, 20, 314, 4) + r(225, 11, 22, 9, '#475569', '#94a3b8') + l(236, 4, 236, 11, '#cbd5e1') + l(231, 7, 241, 7, '#cbd5e1', 1),
+      cvl: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(36, 20, 290, 4) + r(225, 11, 22, 9, '#475569', '#94a3b8') + l(236, 4, 236, 11, '#cbd5e1') + l(231, 7, 241, 7, '#cbd5e1', 1),
       bb: () => p('22,36 30,27 330,27 348,36', '#475569', '#94a3b8', 1.1) + turret(52, 22, 24, 5, -1, 18, 1.5) + turret(82, 20, 22, 7, -1, 18, 1.5) + funnel(122, 15, 27, 26) + funnel(160, 13, 27, 26) + bridge(198, 7, 27, 30, 2) + turret(244, 20, 22, 7, 1, 18, 1.5) + turret(274, 22, 24, 5, 1, 18, 1.5),
       ca: () => p('24,36 30,28 332,28 348,36', '#475569', '#94a3b8', 1.1) + turret(58, 23, 22, 5, -1) + funnel(136, 16, 28, 24) + funnel(168, 15, 28, 24) + bridge(204, 10, 28, 28, 4) + turret(256, 21, 20, 7, 1, 18) + turret(284, 23, 22, 5, 1),
       ca_tone: () => p('24,36 28,28 332,28 348,36', '#475569', '#94a3b8', 1.1) + r(34, 25, 76, 3, '#1e3a5f', '#38bdf8') + l(116, 18, 116, 28, '#cbd5e1', 1) + funnel(136, 16, 28, 24) + funnel(168, 15, 28, 24) + bridge(200, 10, 28, 26, 4) + turret(234, 23, 18, 5, -1, 10) + turret(256, 23, 18, 5, 1, 14) + turret(278, 20, 18, 8, 1, 16) + turret(300, 23, 18, 5, 1, 16),
@@ -326,7 +327,14 @@
 
     const byZonePos = (zone, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === zone && p.pos === pos).map(renderPartBadge).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
     const listStr = st.listDeg === 0 ? '0°（水平）' : `${st.listDeg > 0 ? '右舷' : '左舷'} ${st.absList}°${st.gunBlockedByList ? ' ⚠砲撃不能' : ''}`;
-    const gunStatus = st.gunBlockedByList ? '<span class="warn-text">大傾斜により射撃不能</span>' : st.totalMainGuns > 0 ? `${st.activeMainGuns}/${st.totalMainGuns}群稼働` : `${st.activeSecGuns}/${st.totalSecGuns}群稼働`;
+    const arm = st.armament;
+    const mainStatus = st.totalMainGuns > 0
+      ? (st.gunBlockedByList ? '<span class="warn-text">大傾斜射撃不能</span>' : `${arm.main}（${st.activeMainGuns}/${st.totalMainGuns}群稼働）`)
+      : arm.main;
+    const secStatus = st.totalSecGuns > 0
+      ? (st.gunBlockedByList ? '<span class="warn-text">大傾斜射撃不能</span>' : `${arm.aaGun}（${st.activeSecGuns}/${st.totalSecGuns}群稼働）`)
+      : arm.aaGun;
+    const torpStatus = st.totalTorps > 0 ? `${arm.torp}（${st.activeTorps}/${st.totalTorps}基稼働）` : arm.torp;
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram">` +
@@ -341,8 +349,11 @@
       `<div><b>最大速力:</b> ${st.maxKt === st.nominalMaxKt ? `${st.maxKt}kt` : `${st.maxKt}(${st.nominalMaxKt})kt`}</div>` +
       `<div><b>船体傾斜:</b> ${listStr}</div>` +
       `<div><b>艦内電力:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
-      `<div><b>主砲/高角砲:</b> ${st.mainGunName}（${gunStatus}）</div>` +
-      `<div><b>魚雷:</b> ${st.torpName}${st.totalTorps ? `（${st.activeTorps}/${st.totalTorps}基稼働）` : ''}</div>` +
+      `<div class="spec-full"><b>主砲:</b> ${mainStatus}</div>` +
+      `<div class="spec-full"><b>高角砲・副砲:</b> ${secStatus}</div>` +
+      `<div class="spec-full"><b>対空機銃:</b> ${arm.mg}</div>` +
+      `<div><b>魚雷:</b> ${torpStatus}</div>` +
+      `<div><b>爆雷:</b> ${arm.depthCharge}</div>` +
       `<div><b>対空火力:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送力:</b> ${st.cargo}</div>` +
       `<div><b>搭載機:</b> ${shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0}機（${st.canOperateAircraft ? '発着艦可' : '不可'}）</div>` +
       `</div>`;
