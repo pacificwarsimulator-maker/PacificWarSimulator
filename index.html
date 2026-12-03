@@ -63,7 +63,7 @@
     font-size: 11px; line-height: 1.45; overflow-y: auto;
   }
   @media (orientation: portrait) {
-    .side-panel { max-height: 25dvh; flex-shrink: 0; }
+    .side-panel { max-height: 26dvh; flex-shrink: 0; }
   }
   .panel-heading {
     font-size: 11px; font-weight: bold; color: #7cc4f8;
@@ -80,8 +80,18 @@
   }
   .ship-list-box {
     width: 100%; background: rgba(6, 16, 28, 0.78); border: 1px solid rgba(43, 91, 132, 0.45);
-    border-radius: 4px; padding: 4px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.38;
+    border-radius: 4px; padding: 5px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.4;
   }
+  .ship-chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .ship-chip {
+    background: #0f263d; border: 1px solid #2b5b84; color: #d5ebff;
+    border-radius: 4px; padding: 2px 5px; font-size: 10px; touch-action: manipulation;
+  }
+  .ship-chip.enemy-chip { cursor: default; }
+  .ship-chip.dmg-minor { border-color: #d4b106; color: #fff1b8; }
+  .ship-chip.dmg-med { background: #33270b; border-color: #faad14; color: #ffe58f; }
+  .ship-chip.dmg-heavy { background: #3b1216; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
+
   .route-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; width: 100%; }
   .route-chip {
     background: #102a44; border: 1px solid #2b5b84; color: #cbe6ff;
@@ -110,9 +120,51 @@
   .mode-btn.danger:active { background: #521d25; }
   .mode-btn:disabled { opacity: 0.42; }
 
+  /* 艦艇区画・ダメージ詳細モーダル */
+  #ship-modal {
+    position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.82);
+    display: none; align-items: center; justify-content: center; padding: 10px;
+  }
+  #ship-modal.open { display: flex; }
+  .ship-modal-card {
+    width: 100%; max-width: 560px; max-height: 90dvh; overflow-y: auto;
+    background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65); font-size: 11px;
+  }
+  .ship-modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #254e73; padding-bottom: 6px; margin-bottom: 8px;
+  }
+  .close-modal-btn {
+    background: #1b3b5c; border: 1px solid #5cc8ff; color: #fff;
+    border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold;
+  }
+  .hull-diagram {
+    background: #071422; border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px;
+  }
+  .zone-row { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .hull-bar {
+    margin: 6px 0; padding: 4px 8px; border-radius: 14px; text-align: center;
+    background: linear-gradient(90deg, #1b3248 0%, #2b4a68 50%, #1b3248 100%);
+    border: 1px solid #4e7ca6; font-size: 10px; font-weight: bold; color: #e2f1ff;
+  }
+  .part-badge {
+    padding: 3px 6px; border-radius: 4px; font-size: 10px; border: 1px solid #389e0d;
+    background: #103224; color: #d9f7be;
+  }
+  .part-badge.warn { background: #3b2d0a; border-color: #faad14; color: #fff1b8; }
+  .part-badge.fire { background: #4a1216; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
+  .part-badge.flood { background: #0d2b4d; border-color: #40a9ff; color: #bae7ff; font-weight: bold; }
+  .part-badge.dead { background: #1f1f1f; border-color: #595959; color: #8c8c8c; text-decoration: line-through; }
+
+  .spec-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
+    background: rgba(6, 16, 28, 0.8); border: 1px solid #1e4366; border-radius: 5px; padding: 7px;
+  }
+
   @media (orientation: landscape) {
     #main-workspace { flex-direction: row; }
-    #left-panel { width: 24%; min-width: 158px; max-width: 225px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
+    #left-panel { width: 25%; min-width: 165px; max-width: 235px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
     #map-container { flex: 1; height: 100%; }
     #right-panel { width: 23%; min-width: 152px; max-width: 215px; border-top: none; border-left: 1px solid #1d4263; display: flex; flex-direction: column; justify-content: space-between; }
     #log-box { height: 76px; margin-top: 6px; border-radius: 4px; border: 1px solid rgba(43, 91, 132, 0.5); }
@@ -167,12 +219,23 @@
   <button type="button" class="mode-btn danger" id="btn-clear-route" style="display:none;">進路クリア</button>
 </nav>
 
+<!-- 艦艇区画・ダメージ詳細モーダル -->
+<div id="ship-modal">
+  <div class="ship-modal-card">
+    <div class="ship-modal-header">
+      <div id="modal-ship-title" style="font-weight:bold;font-size:13px;color:#7cc4f8;">艦艇情報</div>
+      <button type="button" class="close-modal-btn" id="close-ship-modal">閉じる ✕</button>
+    </div>
+    <div id="modal-ship-body"></div>
+  </div>
+</div>
+
 <script src="./data/ships.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./map/solomon-map.js"></script>
 <script>
 (function() {
-  const api = window.SolomonLogistics, map = window.SolomonMap;
+  const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
   if (!api || !map) return;
 
   const PLAYER_SIDE = 'JP';
@@ -182,6 +245,7 @@
   const detailName = $('detail-name'), detailMeta = $('detail-meta');
   const logBox = $('log-box'), btnInspect = document.querySelector('[data-mode="inspect"]');
   const btnWaypoint = $('btn-mode-waypoint'), btnClear = $('btn-clear-route');
+  const shipModal = $('ship-modal');
 
   let currentTurn = 1, fleets = api.createInitialFleets(1942);
   let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
@@ -213,6 +277,56 @@
     btnInspect.classList.toggle('active', activeMode === 'inspect');
     btnWaypoint.classList.toggle('active', activeMode === 'waypoint');
   }
+
+  // 艦艇区画・ダメージ詳細モーダルを開く（自軍艦艇のみ内部区画公開）
+  function openShipDetailModal(fleet, ship) {
+    if (!shipApi || !ship || fleet.owner !== PLAYER_SIDE) return;
+    const st = shipApi.getShipEffectiveStats(ship);
+    $('modal-ship-title').textContent = `${st.name}（${st.className} / ${api.ownerLabel(fleet.owner)}）`;
+
+    const upperParts = (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === 'upper');
+    const lowerParts = (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'lower') === 'lower');
+
+    const renderPartBadge = (p) => {
+      let cls = 'part-badge';
+      let stateTag = `${p.hp}%`;
+      if (p.hp <= 0) { cls += ' dead'; stateTag = '破壊'; }
+      else if (p.fire > 0) { cls += ' fire'; stateTag = `火災Lv${p.fire}`; }
+      else if (p.submerged) { cls += ' flood'; stateTag = '水没'; }
+      else if (p.flood > 0) { cls += ' flood'; stateTag = `浸水Lv${p.flood}`; }
+      else if (p.hp < 100) { cls += ' warn'; }
+      return `<span class="${cls}" title="装甲:${p.armor}">${p.label} [${stateTag}]</span>`;
+    };
+
+    const listStr = st.listDeg === 0 ? '0°（水平）' : `${st.listDeg > 0 ? '右舷' : '左舷'} ${st.absList}°${st.gunBlockedByList ? ' ⚠砲撃不能' : ''}`;
+    const powerStr = `${Math.round(st.powerRatio * 100)}%`;
+    const speedStr = st.maxKt === st.nominalMaxKt ? `${st.maxKt}kt` : `${st.maxKt}(${st.nominalMaxKt})kt`;
+    const gunStatus = st.gunBlockedByList ? '<span class="warn-text">大傾斜により射撃不能</span>' : `${st.activeMainGuns}/${st.totalMainGuns}群稼働`;
+
+    $('modal-ship-body').innerHTML =
+      `<div class="hull-diagram">` +
+      `<div style="font-size:10px;color:#8fb7d9;margin-bottom:4px;">上部構造物・兵装区画（艦尾 ◀ ─── ▶ 艦首）</div>` +
+      `<div class="zone-row">${upperParts.map(renderPartBadge).join('')}</div>` +
+      `<div class="hull-bar">◀ 艦尾　[ ${st.name} / 予備浮力 ${st.remainingBuoyancy}/${st.maxBuoyancy} ]　艦首 ▶</div>` +
+      `<div class="zone-row">${lowerParts.map(renderPartBadge).join('')}</div>` +
+      `<div style="font-size:10px;color:#8fb7d9;margin-top:4px;">喫水下・機関・弾薬・推進区画</div>` +
+      `</div>` +
+      `<div class="spec-grid">` +
+      `<div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div>` +
+      `<div><b>最大速力:</b> ${speedStr}</div>` +
+      `<div><b>船体傾斜:</b> ${listStr}</div>` +
+      `<div><b>艦内電力:</b> ${powerStr}</div>` +
+      `<div><b>主砲:</b> ${st.mainGunName}（${gunStatus}）</div>` +
+      `<div><b>魚雷:</b> ${st.torpName}${st.totalTorps ? `（${st.activeTorps}/${st.totalTorps}基稼働）` : ''}</div>` +
+      `<div><b>対空火力:</b> ${st.aa} / <b>対潜:</b> ${st.asw}</div>` +
+      `<div><b>搭載機:</b> ${shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0}機（${st.canOperateAircraft ? '発着艦可' : '不可'}）</div>` +
+      `</div>`;
+
+    shipModal.classList.add('open');
+  }
+
+  $('close-ship-modal').onclick = () => shipModal.classList.remove('open');
+  shipModal.onclick = (e) => { if (e.target === shipModal) shipModal.classList.remove('open'); };
 
   function updateUI() {
     const info = api.getTurnInfo(currentTurn);
@@ -273,6 +387,22 @@
     updateUI();
   }
 
+  function renderShipChips(container, fleet, isFriendly) {
+    if (!container || !shipApi) return;
+    (fleet.ships || []).filter((sh) => !sh.sunk).forEach((sh) => {
+      const st = shipApi.getShipEffectiveStats(sh);
+      const el = document.createElement(isFriendly ? 'button' : 'span');
+      if (isFriendly) el.type = 'button';
+      el.className = 'ship-chip' + (!isFriendly ? ' enemy-chip' : '') + (st.severity === 3 ? ' dmg-heavy' : st.severity === 2 ? ' dmg-med' : st.severity === 1 ? ' dmg-minor' : '');
+      const visibleTag = isFriendly
+        ? (st.severity >= 1 ? `(${st.condition})` : '')
+        : (st.fireCount > 0 ? '(炎上)' : st.severity >= 3 ? '(大破)' : st.severity === 2 ? '(損傷)' : '');
+      el.textContent = `${st.name}${visibleTag}`;
+      if (isFriendly) el.onclick = () => openShipDetailModal(fleet, sh);
+      container.appendChild(el);
+    });
+  }
+
   function selectFleet(f) {
     selectedType = 'fleet'; selectedId = f.id;
     const isFriendly = f.owner === PLAYER_SIDE;
@@ -291,7 +421,8 @@
       detailMeta.innerHTML =
         `<span style="width:100%;"><span class="facility-badge">👁 索敵発見済みの敵艦隊</span></span>` +
         `<span>推定規模: <b>${sum ? sum.count + '隻' : '不明'}</b>（${sum ? sum.roleSummary : ''}）</span>` +
-        `<div class="ship-list-box">識別艦艇: ${sum ? sum.shipNames.join('・') : '不明'}</div>`;
+        `<div class="ship-list-box">視認艦艇（外見損傷のみ判別）:<div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>`;
+      renderShipChips($('fleet-ship-chips'), f, false);
       updateUI();
       return;
     }
@@ -316,8 +447,10 @@
       `<button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button>` +
       `<button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大船速 (${spec.maxKt}kt)</button>` +
       `</div>` +
-      `<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''}):</b> ${sum ? sum.shipNames.join('・') : ''}</div>` +
+      `<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9.5px;color:#7ea8cc;">※艦名タップで区画・損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` +
       `${routeHtml}`;
+
+    renderShipChips($('fleet-ship-chips'), f, true);
 
     $('spd-eco').onclick = () => {
       if (spec.mode === 'eco') return;
@@ -489,10 +622,13 @@
         return;
       }
     }
+
+    // 艦隊の移動処理
     fleets.forEach((f) => {
       if (!f.waypoints.length) return;
       if (f.fuel <= 0) { addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`); return; }
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f);
+      if (speedKt <= 0) { addLog(`⚠ ${f.short} は機関損傷により航行不能です。`); return; }
       let rem = speedKt * Math.min(1, f.fuel / Math.max(1, fuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
@@ -506,13 +642,40 @@
       updateCollision(f);
       if (f.fuel === 0) addLog(`⚠ ${f.short} の燃料が尽きました！`);
     });
+
+    // 全艦艇の毎ターン応急工作・延焼・浸水傾斜・反対舷注水処理＆全滅艦隊の除外
+    if (shipApi?.processShipTurnDamage) {
+      fleets.forEach((f) => {
+        (f.ships || []).forEach((sh) => {
+          if (sh.sunk) return;
+          const dmgLogs = shipApi.processShipTurnDamage(sh);
+          if (f.owner === PLAYER_SIDE || f.knownBy?.[PLAYER_SIDE]) {
+            dmgLogs.forEach((msg) => addLog(msg));
+          }
+        });
+        f.ships = (f.ships || []).filter((sh) => !sh.sunk);
+        if (f.ships.length === 0) {
+          addLog(`💀【艦隊全滅】${f.name}は所属艦をすべて失い消滅しました。`);
+        }
+      });
+      fleets = fleets.filter((f) => f.ships.length > 0);
+    }
+
     currentTurn += 1;
     setMode('inspect');
     const info = api.getTurnInfo(currentTurn);
     addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
     runReconCheck(info.phase);
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
-    else { const b = api.getBaseById(selectedId); if (b) selectBase(b); else updateUI(); }
+    else if (selectedType === 'fleet') {
+      selectedId = null;
+      detailName.textContent = '艦隊消滅';
+      detailMeta.textContent = '選択中の艦隊は全滅しました。';
+      updateUI();
+    } else {
+      const b = api.getBaseById(selectedId);
+      if (b) selectBase(b); else updateUI();
+    }
   };
 
   window.addEventListener('resize', resizeCanvas);
@@ -520,7 +683,7 @@
   resizeCanvas();
   const initF = fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（8/24 06:00・日本軍5艦隊配置／敵艦隊は未発見）。');
+  addLog('戦闘マップ初期化完了（8/24 06:00・パーツ制ダメージモデル稼働）。');
 })();
 </script>
 </body>
