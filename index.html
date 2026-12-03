@@ -489,9 +489,9 @@
     nextTurnBtn.textContent = done ? '戦闘終了' : '1時間進める ▶';
 
     const ctrlF = getControllableFleet();
-    btnWaypoint.disabled = !ctrlF;
-    if (!ctrlF && activeMode === 'waypoint') setMode('inspect');
-    btnClear.style.display = ctrlF && ctrlF.waypoints.length ? 'block' : 'none';
+    btnWaypoint.disabled = !ctrlF || done;
+    if ((!ctrlF || done) && activeMode === 'waypoint') setMode('inspect');
+    btnClear.style.display = ctrlF && ctrlF.waypoints.length && !done ? 'block' : 'none';
 
     const jpCount = fleets.filter((x) => x.owner === 'JP').length;
     const usDetected = fleets.filter((x) => x.owner === 'US' && x.knownBy?.[PLAYER_SIDE]).length;
@@ -646,7 +646,7 @@
 
   function handleTap(sx, sy) {
     const ctrlF = getControllableFleet();
-    if (activeMode === 'waypoint' && ctrlF) {
+    if (activeMode === 'waypoint' && ctrlF && currentTurn < 72) {
       const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], fleets, PLAYER_SIDE);
       if (hitF) {
         if (hitF.item.id !== ctrlF.id) {
@@ -750,11 +750,11 @@
   btnInspect.onclick = () => { if (activeMode !== 'inspect') { setMode('inspect'); updateUI(); addLog('モード: 閲覧・選択'); } };
   btnWaypoint.onclick = () => {
     const ctrlF = getControllableFleet();
-    if (ctrlF && activeMode !== 'waypoint') { setMode('waypoint'); updateUI(); addLog(`モード: 進路指定（海図タップで ${ctrlF.short} の中継点を追加）`); }
+    if (ctrlF && currentTurn < 72 && activeMode !== 'waypoint') { setMode('waypoint'); updateUI(); addLog(`モード: 進路指定（海図タップで ${ctrlF.short} の中継点を追加）`); }
   };
   btnClear.onclick = () => {
     const ctrlF = getControllableFleet();
-    if (ctrlF) { ctrlF.waypoints = []; updateCollision(ctrlF); selectFleet(ctrlF); addLog(`${ctrlF.short} の予定進路をクリアしました。`); }
+    if (ctrlF && currentTurn < 72) { ctrlF.waypoints = []; updateCollision(ctrlF); selectFleet(ctrlF); addLog(`${ctrlF.short} の予定進路をクリアしました。`); }
   };
 
   function runReconCheck(phase) {
@@ -819,6 +819,9 @@
     setMode('inspect');
     const info = api.getTurnInfo(currentTurn);
     addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
+    if (currentTurn >= 72) {
+      addLog('🏁【戦闘終了】72時間（3日間）の作戦期間が終了しました。');
+    }
 
     // 増援艦隊の出現判定（Turn 47 = 8/26 04:00 にTF18が出現）
     if (api.spawnReinforcementFleets) {
