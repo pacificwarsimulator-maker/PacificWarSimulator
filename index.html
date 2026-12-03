@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -17,6 +19,7 @@
     font-size: 11.5px; flex-shrink: 0;
   }
   .header-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+  .header-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
   .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
   .turn-badge {
     background: rgba(16, 42, 68, 0.9); border: 1px solid #2b5b84; border-radius: 4px;
@@ -24,6 +27,13 @@
   }
   .turn-badge.night { border-color: #4f6d9a; background: #0a1324; color: #b9d1f5; }
   .turn-badge.twilight { border-color: #8b5cf6; background: #1d1533; color: #e2d4ff; }
+  .hdr-btn {
+    background: #102a44; border: 1px solid #356d9c; color: #d8e8f5; border-radius: 4px;
+    padding: 3px 6px; font-size: 10.5px; font-weight: bold; touch-action: manipulation;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .hdr-btn:active { background: #1d4b75; }
+  .hdr-btn.active { background: #154534; border-color: #52c41a; color: #d9f7be; }
   .next-turn-btn {
     background: #174978; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px;
     padding: 3px 7px; font-size: 10.5px; font-weight: bold; touch-action: manipulation;
@@ -59,13 +69,14 @@
   .zoom-btn.reset-btn { font-size: 10px; }
 
   .side-panel {
-    background: #0a1929; border-top: 1px solid #1d4263; padding: 8px 10px;
+    background: #0a1929; border-top: 1px solid #1d4263; padding: 7px 9px;
     font-size: 11px; line-height: 1.45; overflow-y: auto;
   }
-  @media (orientation: portrait) { .side-panel { max-height: 28dvh; flex-shrink: 0; } }
+  @media (orientation: portrait) { .side-panel { max-height: 26dvh; flex-shrink: 0; } }
   .panel-heading {
     font-size: 11px; font-weight: bold; color: #7cc4f8;
-    border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 3px; margin-bottom: 6px;
+    border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 3px; margin-bottom: 5px;
+    flex-shrink: 0;
   }
   .unit-name { font-size: 12.5px; font-weight: bold; margin-bottom: 4px; }
   .owner-jp { color: #ff7b7b; }
@@ -100,14 +111,17 @@
   .warn-text { color: #ff7875; font-weight: bold; }
   .ok-text { color: #73d13d; font-weight: bold; }
 
-  .info-card {
-    background: rgba(13, 33, 54, 0.72); border: 1px solid rgba(43, 91, 132, 0.45);
-    border-radius: 5px; padding: 6px 8px; color: #c5dcf0;
-  }
+  #right-panel { display: flex; flex-direction: column; overflow: hidden; }
   #log-box {
-    height: 64px; background: #04090f; border-top: 1px solid #1d4263; padding: 5px 10px;
-    font-size: 10.5px; line-height: 1.35; overflow-y: auto; color: #9bb8d3;
+    flex: 1; min-height: 54px; background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5);
+    border-radius: 4px; padding: 5px 7px; font-size: 10.5px; line-height: 1.4;
+    overflow-y: auto; color: #b5cde3;
   }
+  #log-box > div {
+    padding: 2px 0; border-bottom: 1px dashed rgba(30, 67, 102, 0.45);
+  }
+  #log-box > div:last-child { border-bottom: none; }
+
   #mode-bar { display: flex; gap: 4px; padding: 5px 8px; background: #081523; border-top: 1px solid #1d4263; flex-shrink: 0; }
   .mode-btn {
     flex: 1; padding: 6px 3px; border-radius: 5px; border: 1px solid #1e4366;
@@ -180,8 +194,7 @@
     #main-workspace { flex-direction: row; }
     #left-panel { width: 25%; min-width: 165px; max-width: 235px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
     #map-container { flex: 1; height: 100%; }
-    #right-panel { width: 23%; min-width: 152px; max-width: 215px; border-top: none; border-left: 1px solid #1d4263; display: flex; flex-direction: column; justify-content: space-between; }
-    #log-box { height: 84px; margin-top: 6px; border-radius: 4px; border: 1px solid rgba(43, 91, 132, 0.5); }
+    #right-panel { width: 24%; min-width: 160px; max-width: 225px; border-top: none; border-left: 1px solid #1d4263; }
   }
   .side-panel.collapsed, #left-panel.collapsed, #right-panel.collapsed { display: none !important; }
 </style>
@@ -193,7 +206,10 @@
     <div class="title">PacificWarSimulator</div>
     <div class="turn-badge" id="turn-badge">T1/72 | 8/24 06:00 ☀昼間</div>
   </div>
-  <button type="button" class="next-turn-btn" id="next-turn-btn">1時間進める ▶</button>
+  <div class="header-right">
+    <button type="button" class="hdr-btn" id="fullscreen-btn" title="全画面表示切替">⛶ 全画面</button>
+    <button type="button" class="next-turn-btn" id="next-turn-btn">1時間進める ▶</button>
+  </div>
 </header>
 
 <div id="main-workspace">
@@ -205,7 +221,7 @@
 
   <div id="map-container">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
-    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">作戦 ▶</button>
+    <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">戦況 ▶</button>
     <canvas id="solomon-canvas"></canvas>
     <div class="zoom-controls">
       <button type="button" class="map-btn zoom-btn" id="zoom-in">+</button>
@@ -215,15 +231,7 @@
   </div>
 
   <aside id="right-panel" class="side-panel">
-    <div>
-      <div class="panel-heading">作戦・戦況概要</div>
-      <div class="info-card">
-        <div><b>戦域:</b> ソロモン諸島（1942年8月）</div>
-        <div><b>規模:</b> 1ターン＝1時間（最大72h）</div>
-        <div id="fleet-summary" style="margin-top:4px;"></div>
-        <div id="air-summary" style="margin-top:2px;color:#ffd166;"></div>
-      </div>
-    </div>
+    <div class="panel-heading">戦況報告</div>
     <div id="log-box"></div>
   </aside>
 </div>
@@ -259,7 +267,7 @@
   const STRIKE_CATEGORIES = ['val_11', 'kate_12', 'betty_11', 'sbd_3', 'tbf_1', 'b17_e'];
   const $ = (id) => document.getElementById(id);
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
-  const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn');
+  const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn'), fullscreenBtn = $('fullscreen-btn');
   const detailName = $('detail-name'), detailMeta = $('detail-meta');
   const logBox = $('log-box'), btnInspect = document.querySelector('[data-mode="inspect"]');
   const btnWaypoint = $('btn-mode-waypoint'), btnRecon = $('btn-mode-recon'), btnStrike = $('btn-mode-strike');
@@ -287,6 +295,49 @@
     logBox.prepend(d);
     while (logBox.children.length > 90) logBox.removeChild(logBox.lastChild);
   }
+
+  // 全画面表示（アドレスバー非表示）切替
+  function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+  }
+
+  function updateFullscreenButton() {
+    const isFs = Boolean(getFullscreenElement());
+    fullscreenBtn.textContent = isFs ? '✕ 通常表示' : '⛶ 全画面';
+    fullscreenBtn.classList.toggle('active', isFs);
+  }
+
+  fullscreenBtn.onclick = async () => {
+    const root = document.documentElement;
+    try {
+      if (!getFullscreenElement()) {
+        if (root.requestFullscreen) {
+          await root.requestFullscreen({ navigationUI: 'hide' });
+        } else if (root.webkitRequestFullscreen) {
+          root.webkitRequestFullscreen();
+        } else {
+          addLog('ℹ お使いのブラウザは全画面API未対応です。共有メニューの「ホーム画面に追加」から起動するとアドレスバーなしで全画面表示できます。');
+          return;
+        }
+        if (screen.orientation?.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } else {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    } catch (err) {
+      addLog('ℹ 全画面表示に切り替えられませんでした（ブラウザ設定または「ホーム画面に追加」をお試しください）。');
+    }
+    setTimeout(resizeCanvas, 120);
+  };
+
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
+    document.addEventListener(ev, () => {
+      updateFullscreenButton();
+      setTimeout(resizeCanvas, 100);
+    });
+  });
 
   function updateCollision(f) {
     if (!f || !f.waypoints.length) return (f ? (f.collisionIsland = null) : null);
@@ -405,13 +456,6 @@
     if ((!airSrc || !hasReconPlanes || info.phase === 'night' || done) && activeMode === 'air_recon') setMode('inspect');
     if ((!airSrc || !hasStrikePlanes || info.phase === 'night' || done) && activeMode === 'air_strike') setMode('inspect');
     btnClear.style.display = ctrlF && ctrlF.waypoints.length && !done ? 'block' : 'none';
-
-    const jpCount = fleets.filter((x) => x.owner === 'JP').length;
-    const usDetected = fleets.filter((x) => x.owner === 'US' && x.knownBy?.[PLAYER_SIDE]).length;
-    const usTotal = fleets.filter((x) => x.owner === 'US').length;
-    const jpFlights = airFlights.filter((fl) => fl.owner === PLAYER_SIDE).length;
-    $('fleet-summary').textContent = `日本軍: ${jpCount}艦隊 / 米軍: ${usDetected}発見 (未発見${usTotal - usDetected})`;
-    $('air-summary').textContent = jpFlights > 0 ? `✈ 行動中の味方飛行隊: ${jpFlights}編隊` : '✈ 行動中の味方飛行隊: なし';
 
     map.drawMap(ctx, viewW, viewH, { bases: api.bases, fleets, airFlights, selectedType, selectedId, phase: info.phase, playerSide: PLAYER_SIDE });
   }
@@ -540,7 +584,7 @@
     updateUI();
   }
 
-  [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 作戦', '作戦 ▶']].forEach(([bId, pId, openT, closeT]) => {
+  [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 戦況', '戦況 ▶']].forEach(([bId, pId, openT, closeT]) => {
     $(bId).onclick = () => { $(bId).textContent = $(pId).classList.toggle('collapsed') ? openT : closeT; resizeCanvas(); };
   });
 
