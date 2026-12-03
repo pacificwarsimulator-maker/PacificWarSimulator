@@ -41,7 +41,7 @@
   }
   .next-turn-btn:active { background: #2366a3; }
   .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; }
-  @media (max-width: 460px) { .title { display: none; } }
+  @media (max-width: 780px) { .title { display: none; } }
 
   #main-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   #map-container {
@@ -318,9 +318,6 @@
         } else {
           addLog('ℹ お使いのブラウザは全画面API未対応です。共有メニューの「ホーム画面に追加」から起動するとアドレスバーなしで全画面表示できます。');
           return;
-        }
-        if (screen.orientation?.lock) {
-          screen.orientation.lock('landscape').catch(() => {});
         }
       } else {
         if (document.exitFullscreen) await document.exitFullscreen();
