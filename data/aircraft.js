@@ -234,7 +234,7 @@
     const ready = getReadyAirMap(sourceType, sourceUnit);
     const sq = {};
     if (mission === 'recon') {
-      const reconOrder = ['jake_0', 'mavis_97', 'os2u_3', 'pby_5', 'sbd_3', 'zero_21', 'f4f_4'];
+      const reconOrder = ['jake_0', 'mavis_97', 'os2u_3', 'pby_5', 'sbd_3', 'kate_12', 'tbf_1', 'zero_21', 'f4f_4'];
       const picked = reconOrder.find((k) => (ready[k] || 0) > 0);
       if (!picked) return { ok: false, reason: '発進可能な偵察機・索敵機がありません。' };
       sq[picked] = Math.min(ready[picked], picked === 'mavis_97' || picked === 'pby_5' ? 1 : 2);
@@ -426,7 +426,7 @@
       fl.flownNm = (fl.flownNm || 0) + Math.min(dist, stepNm);
 
       // 航続距離（往復限界）超過チェック
-      if (fl.flownNm > (fl.maxRangeNm || 400) * 2.15) {
+      if (fl.flownNm > (fl.maxRangeNm || 400) * 2.35) {
         const planesLeft = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
         const rescueBase = (bases || [])
           .filter((b) => b.owner === fl.owner && (b.airbaseLv || 0) > 0 && ['airfield', 'seaplane', 'emergency'].includes(b.airType))
