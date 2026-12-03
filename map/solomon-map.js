@@ -360,10 +360,25 @@
     ctx.stroke(); ctx.setLineDash([]);
   }
 
+  function isFlightVisible(fl, fleets, baseList, playerSide) {
+    if (fl.owner === playerSide) return true;
+    const logistics = global.SolomonLogistics;
+    if (!logistics) return false;
+    const spotters = [
+      ...(baseList || []).filter((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0),
+      ...(fleets || []).filter((f) => f.owner === playerSide)
+    ];
+    return spotters.some((s) => {
+      const r = s.airType ? (logistics.getBaseAirSpec(s)?.rangeNm || 0) : (s.reconNm || 80);
+      return logistics.calcNauticalMiles(s.lat, s.lon, fl.lat, fl.lon) <= r;
+    });
+  }
+
   function drawMap(ctx, w, h, state) {
     const logistics = global.SolomonLogistics, playerSide = state?.playerSide || 'JP';
     const baseList = (state?.bases || logistics?.bases || []).filter((b) => isUnitVisible(b, playerSide));
     const fleets = (state?.fleets || []).filter((f) => isUnitVisible(f, playerSide));
+    const airFlights = (state?.airFlights || []).filter((fl) => isFlightVisible(fl, fleets, baseList, playerSide));
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, phase = state?.phase || 'day';
 
     ctx.clearRect(0, 0, w, h);
@@ -477,6 +492,40 @@
         ctx.strokeStyle = alert ? '#ff4d4f' : '#64d2ff'; ctx.strokeRect(bx - 4, by - 10, tw + 8, 15);
         ctx.fillStyle = alert ? '#ffd6d6' : '#d8f4ff'; ctx.fillText(text, bx, by + 1);
       }
+      ctx.restore();
+    });
+
+    // 飛行隊ユニット描画
+    airFlights.forEach((fl) => {
+      const pos = geoToPixel(fl.lat, fl.lon, w, h);
+      const col = fl.owner === 'JP' ? '#ff9f43' : '#48dbfb';
+      const totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
+
+      ctx.save();
+      if (fl.owner === playerSide && fl.status === 'outbound') {
+        const dst = geoToPixel(fl.targetLat, fl.targetLon, w, h);
+        ctx.strokeStyle = fl.mission === 'strike' ? 'rgba(255, 107, 107, 0.5)' : 'rgba(129, 199, 132, 0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(dst.x, dst.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (!isInsideView(pos.x, pos.y, w, h, 24)) { ctx.restore(); return; }
+
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#040b12';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y - 6.5);
+      ctx.lineTo(pos.x + 5.5, pos.y + 4.5);
+      ctx.lineTo(pos.x, pos.y + 2);
+      ctx.lineTo(pos.x - 5.5, pos.y + 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const tag = `${fl.shortName || fl.name}(${totalPlanes})`;
+      drawPillBadge(ctx, tag, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
       ctx.restore();
     });
 
