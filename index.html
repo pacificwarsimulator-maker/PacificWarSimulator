@@ -110,6 +110,8 @@
     border-radius: 4px; padding: 2px 6px; font-size: 10px; touch-action: manipulation;
   }
   .route-chip.active { background: #1d4b75; border-color: #ffd166; color: #fff3c4; }
+  .route-chip.radio-silent { background: #112a26; border-color: #389e0d; color: #b7eb8f; }
+  .route-chip.radio-open { background: #3d280b; border-color: #faad14; color: #ffe58f; font-weight: bold; }
   .route-chip:active { background: #1d4b75; }
   .warn-text { color: #ff7875; font-weight: bold; }
   .ok-text { color: #73d13d; font-weight: bold; }
@@ -443,17 +445,18 @@
 
     const ctrlF = getControllableFleet();
     const airSrc = getControllableAirSource();
+    const isFleetRadioSilent = airSrc?.type === 'fleet' && airSrc.unit.radioSilence !== false;
     const readyMap = airSrc && airApi ? airApi.getReadyAirMap(airSrc.type, airSrc.unit) : {};
     const hasReconPlanes = Object.keys(readyMap).length > 0;
     const hasStrikePlanes = Object.entries(readyMap).some(([k, v]) => v > 0 && STRIKE_CATEGORIES.includes(k));
 
     btnWaypoint.disabled = !ctrlF || done;
-    btnRecon.disabled = !airSrc || !hasReconPlanes || info.phase === 'night' || done;
-    btnStrike.disabled = !airSrc || !hasStrikePlanes || info.phase === 'night' || done;
+    btnRecon.disabled = !airSrc || !hasReconPlanes || isFleetRadioSilent || info.phase === 'night' || done;
+    btnStrike.disabled = !airSrc || !hasStrikePlanes || isFleetRadioSilent || info.phase === 'night' || done;
 
     if ((!ctrlF || done) && activeMode === 'waypoint') setMode('inspect');
-    if ((!airSrc || !hasReconPlanes || info.phase === 'night' || done) && activeMode === 'air_recon') setMode('inspect');
-    if ((!airSrc || !hasStrikePlanes || info.phase === 'night' || done) && activeMode === 'air_strike') setMode('inspect');
+    if ((!airSrc || !hasReconPlanes || isFleetRadioSilent || info.phase === 'night' || done) && activeMode === 'air_recon') setMode('inspect');
+    if ((!airSrc || !hasStrikePlanes || isFleetRadioSilent || info.phase === 'night' || done) && activeMode === 'air_strike') setMode('inspect');
     btnClear.style.display = ctrlF && ctrlF.waypoints.length && !done ? 'block' : 'none';
 
     map.drawMap(ctx, viewW, viewH, { bases: api.bases, fleets, airFlights, selectedType, selectedId, phase: info.phase, playerSide: PLAYER_SIDE, currentTurn });
@@ -553,14 +556,20 @@
         ? `<span class="facility-badge ghost-badge">❓ 最終確認: T${intel.lastTurn} (${intel.lastDateText}) / ${intel.headingText}</span>`
         : `<span class="facility-badge">👁 視認中（${api.getDetailLevelLabel(lv)}）</span>`;
       const scaleText = lv >= 2
-        ? `<span>規模・編成: <b>${intel.estimatedCount || sum?.count || '?'}隻</b>（${intel.estimatedRoles || sum?.roleSummary || ''}）</span>`
-        : `<span>規模・艦種: <b>不明（複数艦影のみ探知）</b></span>`;
+        ? `<span>推定規模: <b>${intel.estimatedCount || sum?.count || '?'}隻</b>（${intel.estimatedRoles || sum?.roleSummary || ''}）</span>`
+        : `<span>規模・艦種: <b>不明（艦影/電探反応のみ）</b></span>`;
       const headingInfo = `<span>針路・速力: <b>${intel.headingText || '不明'}</b>${lv >= 2 && intel.estSpeedKt ? ` / 約${intel.estSpeedKt}kt` : ''}</span>`;
+      const silentNoteHtml = !isGhost && intel.unreportedSilentSighting
+        ? `<span style="width:100%;font-size:10px;color:#b7eb8f;">🔇 発見部隊が無線封止中のため詳細照合未了（封止解除で精密化）</span>`
+        : '';
+      const misidHtml = lv === 2 && intel.misidentifiedNote
+        ? `<span style="width:100%;font-size:10px;color:#ffd599;">⚠ ${intel.misidentifiedNote}</span>`
+        : '';
       const shipBoxHtml = lv >= 3
         ? `<div class="ship-list-box">${isGhost ? '最終確認時の艦艇一覧:' : '視認艦艇（外見損傷のみ判別）:'}<div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>`
-        : `<div class="ship-list-box" style="color:#8fb7d9;">※さらに接近するか航空索敵機を飛ばすと艦名・損傷状況を判別できます。</div>`;
+        : `<div class="ship-list-box" style="color:#8fb7d9;">※さらに接近するか航空索敵機を肉薄させると艦名・正確な編成を確定できます。</div>`;
 
-      detailMeta.innerHTML = `<span style="width:100%;">${statusBadge}</span>${scaleText}${headingInfo}${shipBoxHtml}`;
+      detailMeta.innerHTML = `<span style="width:100%;">${statusBadge}</span>${scaleText}${headingInfo}${silentNoteHtml}${misidHtml}${shipBoxHtml}`;
       if (lv >= 3) renderShipChips($('fleet-ship-chips'), f, false);
       return updateUI();
     }
@@ -568,10 +577,14 @@
     detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
     detailName.className = 'unit-name owner-jp';
 
+    const isRadioSilent = f.radioSilence !== false;
     const readyAirMap = airApi ? airApi.getReadyAirMap('fleet', f) : {};
     const hasAir = Object.keys(readyAirMap).length > 0;
+    const airNote = isRadioSilent
+      ? '<span style="display:block;color:#ffd599;margin-top:2px;">※無線封止中のため発艦不可（下のボタンで解除可）</span>'
+      : '';
     const airHtml = hasAir
-      ? `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(readyAirMap)}</div>`
+      ? `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(readyAirMap)}${airNote}</div>`
       : '';
 
     const routeHtml = !f.waypoints.length
@@ -590,6 +603,9 @@
       `<button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button>` +
       `<button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大船速 (${spec.maxKt}kt)</button>` +
       `</div>` +
+      `<div class="route-chip-list">` +
+      `<button type="button" class="route-chip ${isRadioSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isRadioSilent ? '🔇 無線封止中（タップで解除）' : '📡 無線封止解除中（タップで封止）'}</button>` +
+      `</div>` +
       airHtml +
       `<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9.5px;color:#7ea8cc;">※艦名タップで区画・損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` +
       routeHtml;
@@ -598,6 +614,14 @@
     [['eco', spec.ecoKt, '経済航行（燃料節約）'], ['cruise', spec.cruiseKt, '通常航行'], ['max', spec.maxKt, '最大船速（燃料消費増）']].forEach(([m, kt, lbl]) => {
       $(`spd-${m}`).onclick = () => { if (spec.mode !== m) { f.speedMode = m; selectFleet(f); addLog(`${f.short}: ${lbl}（${kt}kt）へ変更`); } };
     });
+    $('btn-radio-toggle').onclick = () => {
+      f.radioSilence = !isRadioSilent;
+      if (f.radioSilence && (activeMode === 'air_recon' || activeMode === 'air_strike')) setMode('inspect');
+      selectFleet(f);
+      addLog(f.radioSilence
+        ? `🔇 ${f.short}: 無線封止を実施（敵通信傍受を回避／艦載機発進不可）。`
+        : `📡 ${f.short}: 無線封止を解除（艦載機発進可能／敵方位測定の危険あり）。`);
+    };
     updateUI();
   }
 
@@ -744,13 +768,17 @@
       if (ev.observer !== PLAYER_SIDE) return;
       const label = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵艦影';
       if (ev.type === 'discovered') {
-        addLog(`❗【索敵発見】${ev.spotterName}が「${label}」を発見（距離${ev.distanceNm}nm / ${api.getDetailLevelLabel(ev.detailLevel)}）！`);
+        const srcTag = ev.isRadar ? '【電探探知】' : '【索敵発見】';
+        addLog(`❗${srcTag}${ev.spotterName}が「${label}」を探知（距離${ev.distanceNm}nm / ${api.getDetailLevelLabel(ev.detailLevel)}）！`);
       } else if (ev.type === 'upgraded') {
         addLog(`🔍【接触精密化】${ev.spotterName}が「${label}」の詳細を識別（${api.getDetailLevelLabel(ev.detailLevel)}）。`);
       } else if (ev.type === 'lost') {
         addLog(`🌫【接触喪失】「${label}」を視界から見失いました（最終確認: ${ev.headingText}）。`);
       }
     });
+    if (api.evaluateSigintInterceptions) {
+      api.evaluateSigintInterceptions(fleets, api.bases, PLAYER_SIDE).forEach((msg) => addLog(msg));
+    }
   }
 
   nextTurnBtn.onclick = () => {
@@ -783,7 +811,7 @@
     const nextTurn = currentTurn + 1;
     const nextPhase = api.getTurnInfo(nextTurn).phase;
 
-    // 2. 航空機ユニット（飛行隊）の移動・索敵・空襲・帰還処理
+    // 2. 航空機ユニット（飛行隊）の移動・触接・空襲・帰還処理
     if (airApi?.processAirFlightsTurn && airFlights.length) {
       const airRes = airApi.processAirFlightsTurn(airFlights, fleets, api.bases, nextPhase, PLAYER_SIDE, nextTurn);
       airFlights = airRes.flights;
@@ -830,5 +858,5 @@
   resizeCanvas();
   const initF = fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（戦場の霧・索敵識別システム稼働）。');
+  addLog('戦闘マップ初期化完了（無線封止・戦場の霧・史実索敵識別システム稼働）。');
 })();
