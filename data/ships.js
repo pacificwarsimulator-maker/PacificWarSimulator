@@ -115,61 +115,61 @@
 
   // 共通艦型ベース定義
   const BASE_JP_CA = {
-    role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3,
+    role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3, radarNm: 0,
     refitOptions: ['aa_1944'],
     armament: { main: '20.3cm連装砲×5基(10門)', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装機銃×4基(8挺)', torp: '61cm四連装魚雷×4基(16門)', depthCharge: 'なし' },
     weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12.7cm連装高角砲', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm四連装魚雷' }
   };
   const BASE_JP_CL5500 = {
-    role: 'CL', layout: 'cl', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6, cargo: 1, buoyancy: 55, torpedoDefense: 1, airCap: 1,
+    role: 'CL', layout: 'cl', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6, cargo: 1, buoyancy: 55, torpedoDefense: 1, airCap: 1, radarNm: 0,
     refitOptions: ['aa_1944', 'asw_upgrade'],
     armament: { main: '14cm単装砲×7基(7門)', aaGun: '8cm単装高角砲×2基(2門)', mg: '25mm連装×2・13mm機銃', torp: '61cm連装魚雷×4基(8門)', depthCharge: '投射機×1・爆雷18個' },
     weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_p: '8cm高角砲・13mm機銃', sec_s: '25mm連装機銃', torp: '61cm連装魚雷' }
   };
   const BASE_JP_DD = {
-    role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8, asw: 10, cargo: 1, buoyancy: 32, torpedoDefense: 0, airCap: 0,
+    role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8, asw: 10, cargo: 1, buoyancy: 32, torpedoDefense: 0, airCap: 0, radarNm: 0,
     refitOptions: ['aa_1944', 'asw_upgrade'],
     armament: { main: '12.7cm連装砲×3基(6門)', aaGun: 'なし(主砲両用限定的)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' },
     weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '25mm連装機銃', torp: '61cm四連装魚雷' }
   };
   const BASE_US_CV = {
-    role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, asw: 2, cargo: 0, airCap: 80, refitOptions: ['aa_1944'],
+    role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, asw: 2, cargo: 0, airCap: 80, radarNm: 20, refitOptions: ['aa_1944'],
     weaponLabels: { sec_fp: '12.7cm単装高角砲', sec_fs: '12.7cm単装高角砲', sec_ap: '28mm四連装・20mm機銃', sec_as: '28mm四連装・20mm機銃' }
   };
   const BASE_US_CA = {
-    role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2, cargo: 0, buoyancy: 90, torpedoDefense: 2, airCap: 4,
+    role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2, cargo: 0, buoyancy: 90, torpedoDefense: 2, airCap: 4, radarNm: 18,
     refitOptions: ['aa_1944'],
     armament: { main: '20.3cm三連装砲×3基(9門)', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×12', torp: 'なし', depthCharge: 'なし' },
     weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_p: '12.7cm単装高角砲', sec_s: '12.7cm高角砲・20mm機銃' }
   };
   const BASE_US_DD = {
-    role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0,
+    role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0, radarNm: 14,
     refitOptions: ['aa_1944', 'asw_upgrade'],
-    weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm四連装魚雷' }
+    armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約28個)' }
   };
 
   const SHIP_CLASSES = {
-    // 日本軍
+    // 日本軍（1942年8月時点は対水上電探ほぼ未装備）
     shokaku_cv: {
-      name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 130, torpedoDefense: 3, airCap: 72,
+      name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 130, torpedoDefense: 3, airCap: 72, radarNm: 0,
       refitOptions: ['aa_1944'],
       armament: { main: 'なし', aaGun: '12.7cm連装高角砲×8基(16門)', mg: '25mm三連装機銃×10基(30挺)', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { sec_fp: '12.7cm連装高角砲', sec_fs: '12.7cm連装高角砲', sec_ap: '12.7cm連装高角砲・25mm機銃', sec_as: '12.7cm連装高角砲・25mm機銃' }
     },
     ryujo_cv: {
-      name: '龍驤型軽空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2, cargo: 0, buoyancy: 75, torpedoDefense: 1, airCap: 36,
+      name: '龍驤型軽空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2, cargo: 0, buoyancy: 75, torpedoDefense: 1, airCap: 36, radarNm: 0,
       refitOptions: ['aa_1943'],
       armament: { main: 'なし', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装×4・13mm機銃', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃' }
     },
     kongo_bb: {
-      name: '金剛型高速戦艦', role: 'BB', layout: 'bb', ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0, cargo: 0, buoyancy: 160, torpedoDefense: 3, airCap: 3,
+      name: '金剛型高速戦艦', role: 'BB', layout: 'bb', ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0, cargo: 0, buoyancy: 160, torpedoDefense: 3, airCap: 3, radarNm: 0,
       refitOptions: ['aa_1944'],
       armament: { main: '36cm連装砲×4基(8門)', aaGun: '15cm単装副砲×14・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { mg1: '1番36cm連装砲', mg2: '2番36cm連装砲', mg3: '3番36cm連装砲', mg4: '4番36cm連装砲', sec_p: '15cm副砲・12.7cm高角砲', sec_s: '15cm副砲・12.7cm高角砲' }
     },
     nagato_bb: {
-      name: '長門型戦艦', role: 'BB', layout: 'bb', ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0, cargo: 0, buoyancy: 180, torpedoDefense: 4, airCap: 3,
+      name: '長門型戦艦', role: 'BB', layout: 'bb', ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0, cargo: 0, buoyancy: 180, torpedoDefense: 4, airCap: 3, radarNm: 0,
       refitOptions: ['aa_1944'],
       armament: { main: '41cm連装砲×4基(8門)', aaGun: '14cm単装副砲×18・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { mg1: '1番41cm連装砲', mg2: '2番41cm連装砲', mg3: '3番41cm連装砲', mg4: '4番41cm連装砲', sec_p: '14cm副砲・12.7cm高角砲', sec_s: '14cm副砲・12.7cm高角砲' }
@@ -204,13 +204,13 @@
     nagara_cl: { ...BASE_JP_CL5500, name: '長良型軽巡' },
     sendai_cl: { ...BASE_JP_CL5500, name: '川内型軽巡' },
     tenryu_cl: {
-      role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8, asw: 6, cargo: 1, buoyancy: 45, torpedoDefense: 0, airCap: 0,
+      role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8, asw: 6, cargo: 1, buoyancy: 45, torpedoDefense: 0, airCap: 0, radarNm: 0,
       name: '天龍型軽巡', refitOptions: ['asw_upgrade'],
       armament: { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '53cm三連装魚雷×2基(6門)', depthCharge: '投射機×1・爆雷18個' },
       weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '25mm連装機銃', torp: '53cm三連装魚雷' }
     },
     yubari_cl: {
-      role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6, cargo: 1, buoyancy: 42, torpedoDefense: 0, airCap: 0,
+      role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6, cargo: 1, buoyancy: 42, torpedoDefense: 0, airCap: 0, radarNm: 0,
       name: '夕張型軽巡', refitOptions: ['aa_1944'],
       armament: { main: '14cm連装砲×2基(4門)', aaGun: '12cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm連装魚雷×2基(4門)', depthCharge: '投射機×1・爆雷18個' },
       weaponLabels: { mg1: '前部14cm連装砲', mg2: '後部14cm連装砲', sec_m: '12cm高角砲・25mm機銃', torp: '61cm連装魚雷' }
@@ -239,35 +239,35 @@
       weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '53cm連装魚雷' }
     },
     pb_patrol: {
-      name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, buoyancy: 24, torpedoDefense: 0, airCap: 0,
+      name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, buoyancy: 24, torpedoDefense: 0, airCap: 0, radarNm: 0,
       refitOptions: ['asw_upgrade'],
       armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×3基(6挺)', torp: 'なし', depthCharge: '投射機×2・爆雷36個' },
       weaponLabels: { mg1: '1番12cm単装砲', mg2: '2番12cm単装砲', sec_m: '25mm連装機銃' }
     },
     tp_transport: {
-      name: '特設輸送船', role: 'TP', layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2, asw: 0, cargo: 12, buoyancy: 48, torpedoDefense: 0, airCap: 0,
+      name: '特設輸送船', role: 'TP', layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2, asw: 0, cargo: 12, buoyancy: 48, torpedoDefense: 0, airCap: 0, radarNm: 0,
       refitOptions: ['aa_defense'],
       armament: { main: 'なし', aaGun: 'なし', mg: '自衛用7.7mm単装機銃×2', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { sec_m: '自衛用7.7mm機銃' }
     },
 
-    // 米軍
+    // 米軍（SG水上電探・CXAM対空電探を装備）
     lexington_cv: {
-      ...BASE_US_CV, name: 'レキシントン級空母', aa: 22, buoyancy: 150, torpedoDefense: 3,
+      ...BASE_US_CV, name: 'レキシントン級空母', aa: 22, buoyancy: 150, torpedoDefense: 3, radarNm: 22,
       armament: { main: 'なし', aaGun: '12.7cm単装高角砲×12基(12門)', mg: '28mm四連装×5・20mm×22', torp: 'なし', depthCharge: 'なし' }
     },
     yorktown_cv: {
-      ...BASE_US_CV, name: 'ヨークタウン級空母', aa: 24, buoyancy: 125, torpedoDefense: 2,
+      ...BASE_US_CV, name: 'ヨークタウン級空母', aa: 24, buoyancy: 125, torpedoDefense: 2, radarNm: 22,
       armament: { main: 'なし', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×24', torp: 'なし', depthCharge: 'なし' }
     },
     wasp_cv: {
-      name: 'ワスプ級空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2, cargo: 0, buoyancy: 100, torpedoDefense: 1, airCap: 72,
+      name: 'ワスプ級空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2, cargo: 0, buoyancy: 100, torpedoDefense: 1, airCap: 72, radarNm: 20,
       refitOptions: [],
       armament: { main: 'なし', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×24', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { sec_p: '12.7cm高角砲・28mm機銃', sec_s: '12.7cm高角砲・20mm機銃' }
     },
     nc_bb: {
-      name: 'ノースカロライナ級戦艦', role: 'BB', layout: 'bb', ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0, cargo: 0, buoyancy: 175, torpedoDefense: 4, airCap: 3,
+      name: 'ノースカロライナ級戦艦', role: 'BB', layout: 'bb', ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0, cargo: 0, buoyancy: 175, torpedoDefense: 4, airCap: 3, radarNm: 24,
       refitOptions: ['aa_1944'],
       armament: { main: '40.6cm三連装砲×3基(9門)', aaGun: '12.7cm連装両用砲×10基(20門)', mg: '28mm四連装×4・20mm×40', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { mg1: '1番40.6cm三連装砲', mg2: '2番40.6cm三連装砲', mg3: '3番40.6cm三連装砲', mg4: '後部副砲指揮所', sec_p: '12.7cm連装両用砲・機銃', sec_s: '12.7cm連装両用砲・機銃' }
@@ -275,49 +275,49 @@
     neworleans_ca: { ...BASE_US_CA, name: 'ニューオーリンズ級重巡' },
     portland_ca:   { ...BASE_US_CA, name: 'ポートランド級重巡' },
     pensacola_ca: {
-      ...BASE_US_CA, name: 'ペンサコーラ級重巡', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, buoyancy: 85, torpedoDefense: 1,
+      ...BASE_US_CA, name: 'ペンサコーラ級重巡', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, buoyancy: 85, torpedoDefense: 1, radarNm: 16,
       armament: { main: '20.3cm三連装×2・連装×2(10門)', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×8', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { ...BASE_US_CA.weaponLabels, mg1: '前部20.3cm砲塔群', mg2: '後部20.3cm砲塔群' }
     },
     atlanta_cl: {
-      name: 'アトランタ級防空軽巡', role: 'CL', layout: 'cl_aa', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8, cargo: 0, buoyancy: 58, torpedoDefense: 1, airCap: 0,
+      name: 'アトランタ級防空軽巡', role: 'CL', layout: 'cl_aa', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8, cargo: 0, buoyancy: 58, torpedoDefense: 1, airCap: 0, radarNm: 22,
       refitOptions: ['aa_1944'],
       armament: { main: '12.7cm連装両用砲×8基(16門)', aaGun: '主砲兼対空両用(16門)', mg: '28mm四連装×3・20mm×8', torp: '53cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷24個' },
       weaponLabels: { mg1: '前部12.7cm連装両用砲', mg2: '後部12.7cm連装両用砲', sec_p: '28mm四連装機銃', sec_s: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
     },
     porter_dd: {
-      ...BASE_US_DD, name: 'ポーター級嚮導駆逐艦', maxKt: 32, aa: 14, buoyancy: 33,
+      ...BASE_US_DD, name: 'ポーター級嚮導駆逐艦', maxKt: 32, aa: 14, buoyancy: 33, radarNm: 15,
       armament: { main: '12.7cm連装砲×4基(8門)', aaGun: 'なし（平射専用砲）', mg: '28mm四連装×2・20mm単装×6', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約36個)' },
       weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
     },
     farragut_dd: {
-      ...BASE_US_DD, name: 'ファラガット級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 11, buoyancy: 27,
+      ...BASE_US_DD, name: 'ファラガット級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 11, buoyancy: 27, radarNm: 12,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約28個)' }
     },
     gridley_dd: {
-      ...BASE_US_DD, name: 'グリッドレイ級駆逐艦', maxKt: 32, aa: 10, buoyancy: 28,
+      ...BASE_US_DD, name: 'グリッドレイ級駆逐艦', maxKt: 32, aa: 10, buoyancy: 28, radarNm: 14,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約32個)' }
     },
     benham_dd: {
-      ...BASE_US_DD, name: 'ベンハム級駆逐艦', maxKt: 31, aa: 11, buoyancy: 29,
+      ...BASE_US_DD, name: 'ベンハム級駆逐艦', maxKt: 31, aa: 11, buoyancy: 29, radarNm: 14,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約36個)' }
     },
     benson_dd: {
-      ...BASE_US_DD, name: 'ベンソン/グリーブス級', maxKt: 31, aa: 12, buoyancy: 30,
+      ...BASE_US_DD, name: 'ベンソン/グリーブス級', maxKt: 31, aa: 12, buoyancy: 30, radarNm: 16,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' },
       weaponLabels: { ...BASE_US_DD.weaponLabels, torp: '53cm五連装魚雷' }
     },
     bagley_dd: {
-      ...BASE_US_DD, name: 'バッグレイ級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 28,
+      ...BASE_US_DD, name: 'バッグレイ級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 28, radarNm: 12,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' }
     },
     fletcher_dd: {
-      ...BASE_US_DD, name: 'フレッチャー級駆逐艦', maxKt: 32, aa: 16, asw: 14, buoyancy: 34,
+      ...BASE_US_DD, name: 'フレッチャー級駆逐艦', maxKt: 32, aa: 16, asw: 14, buoyancy: 34, radarNm: 18,
       armament: { main: '12.7cm単装両用砲×5基(5門)', aaGun: '主砲兼対空両用(5門)', mg: '40mm連装×2・20mm単装×6', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×6・爆雷軌条2(約50個)' },
       weaponLabels: { ...BASE_US_DD.weaponLabels, sec_m: '40mm連装・20mm対空機銃', torp: '53cm五連装魚雷' }
     },
     apd_us: {
-      name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 26, torpedoDefense: 0, airCap: 0,
+      name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 26, torpedoDefense: 0, airCap: 0, radarNm: 8,
       refitOptions: ['aa_1944'],
       armament: { main: '10.2cm単装砲×4基(4門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' },
       weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_m: '20mm対空機銃' }
@@ -358,11 +358,11 @@
 
   const s = (name, classKey, mods = []) => ({ name, classKey, mods });
 
-  // 1942年8月24日 06:00時点 日米全9艦隊初期データ（全艦史実艦級反映）
+  // 1942年8月24日 06:00時点 日米全9艦隊初期データ
   const INITIAL_FLEET_DEFS = [
     {
       id: 'jp_3rd_fleet', name: '第三艦隊主隊', short: '第三艦隊主隊', owner: 'JP', type: 'CV', spawnTurn: 1,
-      lat: -4.85, lon: 158.60, speedMode: 'cruise', fuel: 2600, maxFuel: 3100, baseFuelPerHour: 20, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 140,
+      lat: -4.85, lon: 158.60, speedMode: 'cruise', radioSilence: true, fuel: 2600, maxFuel: 3100, baseFuelPerHour: 20, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 140,
       knownBy: { JP: true, US: false },
       ships: [
         s('翔鶴', 'shokaku_cv'), s('瑞鶴', 'shokaku_cv'),
@@ -374,13 +374,13 @@
     },
     {
       id: 'jp_ryujo_det', name: '機動部隊支隊（龍驤支隊）', short: '龍驤支隊', owner: 'JP', type: 'CV', spawnTurn: 1,
-      lat: -6.15, lon: 159.35, speedMode: 'cruise', fuel: 1100, maxFuel: 1300, baseFuelPerHour: 9, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 115,
+      lat: -6.15, lon: 159.35, speedMode: 'cruise', radioSilence: true, fuel: 1100, maxFuel: 1300, baseFuelPerHour: 9, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 115,
       knownBy: { JP: true, US: false },
       ships: [s('龍驤', 'ryujo_cv'), s('利根', 'tone_ca'), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')]
     },
     {
       id: 'jp_2nd_fleet', name: '第二艦隊（前進部隊）', short: '前進部隊', owner: 'JP', type: 'CA', spawnTurn: 1,
-      lat: -5.55, lon: 157.85, speedMode: 'cruise', fuel: 1900, maxFuel: 2300, baseFuelPerHour: 14, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 95,
+      lat: -5.55, lon: 157.85, speedMode: 'cruise', radioSilence: true, fuel: 1900, maxFuel: 2300, baseFuelPerHour: 14, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 95,
       knownBy: { JP: true, US: false },
       ships: [
         s('愛宕', 'takao_ca'), s('高雄', 'takao_ca'), s('摩耶', 'takao_ca'), s('妙高', 'myoko_ca'), s('羽黒', 'myoko_ca'),
@@ -389,7 +389,7 @@
     },
     {
       id: 'jp_reinforce', name: 'ガダルカナル増援船団', short: '増援船団', owner: 'JP', type: 'TP', spawnTurn: 1,
-      lat: -6.40, lon: 157.20, speedMode: 'cruise', fuel: 1400, maxFuel: 1600, baseFuelPerHour: 10, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.7, reconNm: 65,
+      lat: -6.40, lon: 157.20, speedMode: 'cruise', radioSilence: true, fuel: 1400, maxFuel: 1600, baseFuelPerHour: 10, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.7, reconNm: 65,
       knownBy: { JP: true, US: false },
       ships: [
         s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl'),
@@ -399,13 +399,13 @@
     },
     {
       id: 'jp_8th_fleet', name: '第八艦隊（外南洋部隊）', short: '第八艦隊', owner: 'JP', type: 'CA', spawnTurn: 1,
-      lat: -6.95, lon: 156.10, speedMode: 'cruise', fuel: 1500, maxFuel: 1800, baseFuelPerHour: 12, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 90,
+      lat: -6.95, lon: 156.10, speedMode: 'cruise', radioSilence: true, fuel: 1500, maxFuel: 1800, baseFuelPerHour: 12, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 90,
       knownBy: { JP: true, US: false },
       ships: [s('鳥海', 'chokai_ca'), s('青葉', 'aoba_ca'), s('衣笠', 'aoba_ca'), s('古鷹', 'furutaka_ca'), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')]
     },
     {
       id: 'us_tf61_1', name: '第61任務部隊 第1群（サラトガ基幹）', short: 'TF61.1', owner: 'US', type: 'CV', spawnTurn: 1,
-      lat: -9.35, lon: 163.20, speedMode: 'cruise', fuel: 2200, maxFuel: 2600, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 145,
+      lat: -9.35, lon: 163.20, speedMode: 'cruise', radioSilence: true, fuel: 2200, maxFuel: 2600, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 145,
       knownBy: { JP: false, US: true },
       ships: [
         s('サラトガ', 'lexington_cv'), s('ミネアポリス', 'neworleans_ca'), s('ニューオーリンズ', 'neworleans_ca'),
@@ -414,7 +414,7 @@
     },
     {
       id: 'us_tf61_2', name: '第61任務部隊 第2群（エンタープライズ基幹）', short: 'TF61.2', owner: 'US', type: 'CV', spawnTurn: 1,
-      lat: -9.85, lon: 163.75, speedMode: 'cruise', fuel: 2300, maxFuel: 2700, baseFuelPerHour: 17, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 145,
+      lat: -9.85, lon: 163.75, speedMode: 'cruise', radioSilence: true, fuel: 2300, maxFuel: 2700, baseFuelPerHour: 17, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 145,
       knownBy: { JP: false, US: true },
       ships: [
         s('エンタープライズ', 'yorktown_cv'), s('ノースカロライナ', 'nc_bb'), s('ポートランド', 'portland_ca'), s('アトランタ', 'atlanta_cl'),
@@ -423,7 +423,7 @@
     },
     {
       id: 'us_tf18', name: '第18任務部隊（ワスプ基幹）', short: 'TF18', owner: 'US', type: 'CV', spawnTurn: 47,
-      lat: -13.60, lon: 164.20, speedMode: 'cruise', fuel: 2500, maxFuel: 2500, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 135,
+      lat: -13.60, lon: 164.20, speedMode: 'cruise', radioSilence: true, fuel: 2500, maxFuel: 2500, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 135,
       knownBy: { JP: false, US: true },
       ships: [
         s('ワスプ', 'wasp_cv'), s('サンフランシスコ', 'neworleans_ca'), s('ソルトレイクシティ', 'pensacola_ca'), s('サンフアン', 'atlanta_cl'),
@@ -432,7 +432,7 @@
     },
     {
       id: 'us_tf62_screen', name: 'ガダルカナル警戒部隊', short: 'ガ島警戒隊', owner: 'US', type: 'DD', spawnTurn: 1,
-      lat: -9.28, lon: 160.02, speedMode: 'cruise', fuel: 800, maxFuel: 1000, baseFuelPerHour: 7, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 55,
+      lat: -9.28, lon: 160.02, speedMode: 'cruise', radioSilence: false, fuel: 800, maxFuel: 1000, baseFuelPerHour: 7, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, reconNm: 55,
       knownBy: { JP: false, US: true },
       ships: [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]
     }
@@ -444,7 +444,7 @@
   function getShipEffectiveStats(ship) {
     if (!ship.parts || !ship.parts.length) ensureShipState(ship);
     const base = SHIP_CLASSES[ship?.classKey] || {
-      name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, buoyancy: 30, torpedoDefense: 0, airCap: 0
+      name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, buoyancy: 30, torpedoDefense: 0, airCap: 0, radarNm: 0
     };
     const mods = ship?.mods || [];
     let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, dKtMod = 0, dMaxKtMod = 0;
@@ -509,6 +509,9 @@
       ? Math.round(aa * 0.25)
       : Math.max(1, Math.round(aa * (secGuns.length ? activeSecGuns / secGuns.length : 1) * (0.55 + powerRatio * 0.45)));
 
+    const bridgeDamaged = bridges.some((p) => p.hp <= 40);
+    const radarNm = (!bridgeDamaged && powerRatio >= 0.5) ? (base.radarNm || 0) : 0;
+
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
     const armament = {
       main: baseArm.main,
@@ -529,11 +532,11 @@
     return {
       name: ship.name || base.name, className: base.name, role: base.role, layout: base.layout || 'dd',
       nominalMaxKt: nominalMax, ecoKt: curEcoKt, cruiseKt: curCruiseKt, maxKt: curMaxKt,
-      aa: effectiveAa, asw, cargo, listDeg: effectiveList, absList, gunBlockedByList, rudderBroken,
+      aa: effectiveAa, asw, cargo, radarNm, listDeg: effectiveList, absList, gunBlockedByList, rudderBroken,
       powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
       activeMainGuns, totalMainGuns: mainGuns.length, activeSecGuns, totalSecGuns: secGuns.length,
       activeTorps, totalTorps: torps.length, canOperateAircraft, armament,
-      condition, severity, bridgeDamaged: bridges.some((p) => p.hp <= 40)
+      condition, severity, bridgeDamaged
     };
   }
 
@@ -656,9 +659,9 @@
   function summarizeFleetShips(fleet) {
     const list = (fleet?.ships || []).filter((sh) => !sh.sunk);
     const maxShips = fleet?.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
-    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, damagedCount: 0, roleSummary: '全滅', shipNames: [] };
+    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, maxRadarNm: 0, damagedCount: 0, roleCounts: {}, roleSummary: '全滅', shipNames: [] };
 
-    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, damagedCount = 0;
+    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, maxRadarNm = 0, damagedCount = 0;
     const roleCounts = {}, shipNames = [];
     list.forEach((sh) => {
       const st = getShipEffectiveStats(sh);
@@ -670,6 +673,7 @@
       }
       if (st.severity >= 2) damagedCount += 1;
       totalAa += st.aa; totalAsw += st.asw; totalCargo += st.cargo;
+      maxRadarNm = Math.max(maxRadarNm, st.radarNm || 0);
       roleCounts[st.role] = (roleCounts[st.role] || 0) + 1;
       shipNames.push(st.name);
     });
@@ -677,7 +681,7 @@
     return {
       count: list.length, maxShips,
       ecoKt: minEco === Infinity ? 0 : minEco, cruiseKt: minCruise === Infinity ? 0 : minCruise, maxKt: minMax === Infinity ? 0 : minMax,
-      totalAa, totalAsw, totalCargo, damagedCount,
+      totalAa, totalAsw, totalCargo, maxRadarNm, damagedCount, roleCounts,
       roleSummary: Object.entries(roleCounts).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'),
       shipNames
     };
