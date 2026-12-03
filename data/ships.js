@@ -6,46 +6,157 @@
     eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 }
   };
 
-  // 艦種・兵装マスター（将来の改装ツリー・兵装強化対応）
-  const SHIP_CLASSES = {
-    // 日本軍艦艇
-    shokaku_cv:   { name: '翔鶴型正規空母', role: 'CV',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    ryujo_cv:     { name: '龍驤型軽空母',   role: 'CV',  ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2,  cargo: 0,  refitOptions: ['aa_1943'] },
-    kongo_bb:     { name: '金剛型高速戦艦', role: 'BB',  ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0,  cargo: 0,  refitOptions: ['aa_1944'] },
-    nagato_bb:    { name: '長門型戦艦',     role: 'BB',  ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0,  cargo: 0,  refitOptions: ['aa_1944'] },
-    takao_ca:     { name: '高雄型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    myoko_ca:     { name: '妙高型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    tone_ca:      { name: '利根型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 4,  cargo: 0,  refitOptions: ['aa_1944'] },
-    chokai_ca:    { name: '鳥海型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    aoba_ca:      { name: '青葉型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 12, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    furutaka_ca:  { name: '古鷹型重巡',     role: 'CA',  ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 10, asw: 2,  cargo: 0,  refitOptions: ['aa_1944'] },
-    nagara_cl:    { name: '長良型軽巡',     role: 'CL',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6,  cargo: 1,  refitOptions: ['aa_1944', 'asw_upgrade'] },
-    sendai_cl:    { name: '川内型軽巡',     role: 'CL',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6,  cargo: 1,  refitOptions: ['aa_1944', 'asw_upgrade'] },
-    tenryu_cl:    { name: '天龍型軽巡',     role: 'CL',  ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8,  asw: 6,  cargo: 1,  refitOptions: ['asw_upgrade'] },
-    yubari_cl:    { name: '夕張型軽巡',     role: 'CL',  ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6,  cargo: 1,  refitOptions: ['aa_1944'] },
-    kagero_dd:    { name: '陽炎型駆逐艦',   role: 'DD',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8,  asw: 10, cargo: 1,  refitOptions: ['aa_1944', 'asw_upgrade'] },
-    shiratsuyu_dd:{ name: '白露型駆逐艦',   role: 'DD',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 8,  asw: 10, cargo: 1,  refitOptions: ['aa_1944', 'asw_upgrade'] },
-    mutsuki_dd:   { name: '睦月型旧式駆逐', role: 'DD',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6,  asw: 8,  cargo: 2,  refitOptions: ['apd_transport', 'asw_upgrade'] },
-    kamikaze_dd:  { name: '神風型旧式駆逐', role: 'DD',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6,  asw: 8,  cargo: 2,  refitOptions: ['apd_transport', 'asw_upgrade'] },
-    pb_patrol:    { name: '第一号型哨戒艇', role: 'PB',  ecoKt: 11, cruiseKt: 14, maxKt: 17, aa: 4,  asw: 8,  cargo: 3,  refitOptions: ['asw_upgrade'] },
-    tp_transport: { name: '特設輸送船',     role: 'TP',  ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2,  asw: 0,  cargo: 12, refitOptions: ['aa_defense'] },
-
-    // 米軍艦艇
-    lexington_cv: { name: 'レキシントン級空母',   role: 'CV',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 22, asw: 2,  cargo: 0, refitOptions: ['aa_1944'] },
-    yorktown_cv:  { name: 'ヨークタウン級空母',   role: 'CV',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 24, asw: 2,  cargo: 0, refitOptions: ['aa_1944'] },
-    wasp_cv:      { name: 'ワスプ級空母',         role: 'CV',  ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2,  cargo: 0, refitOptions: [] },
-    nc_bb:        { name: 'ノースカロライナ級戦艦', role: 'BB',  ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0,  cargo: 0, refitOptions: ['aa_1944'] },
-    neworleans_ca:{ name: 'ニューオーリンズ級重巡', role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2,  cargo: 0, refitOptions: ['aa_1944'] },
-    portland_ca:  { name: 'ポートランド級重巡',   role: 'CA',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2,  cargo: 0, refitOptions: ['aa_1944'] },
-    pensacola_ca: { name: 'ペンサコーラ級重巡',   role: 'CA',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, asw: 2,  cargo: 0, refitOptions: ['aa_1944'] },
-    atlanta_cl:   { name: 'アトランタ級防空軽巡', role: 'CL',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8,  cargo: 0, refitOptions: ['aa_1944'] },
-    fletcher_dd:  { name: 'フレッチャー級駆逐艦', role: 'DD',  ecoKt: 16, cruiseKt: 22, maxKt: 32, aa: 14, asw: 14, cargo: 1, refitOptions: ['aa_1944', 'asw_upgrade'] },
-    benson_dd:    { name: 'ベンソン級駆逐艦',     role: 'DD',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, refitOptions: ['aa_1944', 'asw_upgrade'] },
-    bagley_dd:    { name: 'バッグレイ級駆逐艦',   role: 'DD',  ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 12, cargo: 1, refitOptions: ['aa_1944'] },
-    apd_us:       { name: '高速輸送艦(APD)',      role: 'APD', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8,  asw: 8,  cargo: 5, refitOptions: ['aa_1944'] }
+  // パーツ種別マスター（全10種別）
+  const PART_TYPES = {
+    bridge:     { label: '艦橋',       zone: 'upper' },
+    mainGun:    { label: '主砲塔',     zone: 'upper' },
+    secGun:     { label: '副砲・高角', zone: 'upper' },
+    torpedo:    { label: '魚雷発射管', zone: 'upper' },
+    hangar:     { label: '甲板・格納', zone: 'upper' },
+    magazine:   { label: '弾薬庫',     zone: 'lower' },
+    engine:     { label: '機関室',     zone: 'lower' },
+    generator:  { label: '発電機',     zone: 'lower' },
+    hull:       { label: '船体・居住', zone: 'lower' },
+    propulsion: { label: '推進・舵',   zone: 'lower' }
   };
 
-  // 将来実装する改装メニュー定義（旧式駆逐艦の輸送艦化・対空/対潜強化など）
+  // 艦型別パーツレイアウト定義 [id, label, type, pos('fore'|'mid'|'aft'), side('port'|'center'|'starboard'), armor]
+  const LAYOUT_TEMPLATES = {
+    bb: [
+      ['mg1', '1番主砲', 'mainGun', 'fore', 'center', 28],
+      ['mg2', '2番主砲', 'mainGun', 'fore', 'center', 28],
+      ['brg', '艦橋', 'bridge', 'fore', 'center', 22],
+      ['sec_p', '左舷副砲群', 'secGun', 'mid', 'port', 10],
+      ['sec_s', '右舷副砲群', 'secGun', 'mid', 'starboard', 10],
+      ['mg3', '3番主砲', 'mainGun', 'aft', 'center', 28],
+      ['mg4', '4番主砲', 'mainGun', 'aft', 'center', 28],
+      ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 30],
+      ['hull_f', '前部船体', 'hull', 'fore', 'port', 12],
+      ['eng1', '第1機関室', 'engine', 'mid', 'port', 30],
+      ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 30],
+      ['gen1', '第1発電機', 'generator', 'mid', 'port', 25],
+      ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 25],
+      ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 30],
+      ['hull_a', '後部船体', 'hull', 'aft', 'starboard', 12],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 14]
+    ],
+    cv: [
+      ['hng_f', '前部甲板/格納', 'hangar', 'fore', 'center', 6],
+      ['brg', '艦橋(アイランド)', 'bridge', 'mid', 'starboard', 6],
+      ['sec_p', '左舷高角砲群', 'secGun', 'mid', 'port', 4],
+      ['sec_s', '右舷高角砲群', 'secGun', 'mid', 'starboard', 4],
+      ['hng_a', '後部甲板/格納', 'hangar', 'aft', 'center', 6],
+      ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 15],
+      ['hull_f', '前部船体', 'hull', 'fore', 'port', 5],
+      ['eng1', '第1機関室', 'engine', 'mid', 'port', 12],
+      ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 12],
+      ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
+      ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
+      ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 15],
+      ['hull_a', '後部船体', 'hull', 'aft', 'starboard', 5],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 6]
+    ],
+    cvl: [
+      ['hng_f', '前部甲板/格納', 'hangar', 'fore', 'center', 4],
+      ['brg', '艦橋', 'bridge', 'fore', 'starboard', 4],
+      ['sec_m', '高角砲群', 'secGun', 'mid', 'center', 3],
+      ['hng_a', '後部甲板/格納', 'hangar', 'aft', 'center', 4],
+      ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 10],
+      ['eng1', '第1機関室', 'engine', 'mid', 'port', 8],
+      ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 8],
+      ['gen1', '発電機', 'generator', 'mid', 'center', 7],
+      ['hull_m', '中部船体', 'hull', 'mid', 'port', 4],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
+    ],
+    ca: [
+      ['mg1', '前部主砲群', 'mainGun', 'fore', 'center', 6],
+      ['brg', '艦橋', 'bridge', 'fore', 'center', 6],
+      ['sec_m', '高角砲群', 'secGun', 'mid', 'port', 4],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 3],
+      ['mg2', '後部主砲群', 'mainGun', 'aft', 'center', 6],
+      ['mag_f', '前部弾薬庫', 'magazine', 'fore', 'center', 13],
+      ['eng1', '第1機関室', 'engine', 'mid', 'port', 12],
+      ['eng2', '第2機関室', 'engine', 'mid', 'starboard', 12],
+      ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
+      ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
+      ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 13],
+      ['hull_m', '船体区画', 'hull', 'mid', 'center', 5],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
+    ],
+    cl: [
+      ['mg1', '前部主砲', 'mainGun', 'fore', 'center', 3],
+      ['brg', '艦橋', 'bridge', 'fore', 'center', 3],
+      ['sec_m', '高角砲群', 'secGun', 'mid', 'port', 2],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 2],
+      ['mg2', '後部主砲', 'mainGun', 'aft', 'center', 3],
+      ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 6],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 6],
+      ['gen1', '発電機', 'generator', 'mid', 'port', 5],
+      ['hull_m', '船体区画', 'hull', 'mid', 'starboard', 3],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 3]
+    ],
+    dd: [
+      ['mg1', '前部主砲', 'mainGun', 'fore', 'center', 1],
+      ['brg', '艦橋', 'bridge', 'fore', 'center', 1],
+      ['torp', '魚雷発射管', 'torpedo', 'mid', 'center', 1],
+      ['mg2', '後部主砲', 'mainGun', 'aft', 'center', 1],
+      ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 2],
+      ['eng1', '機関室', 'engine', 'mid', 'port', 2],
+      ['gen1', '発電機', 'generator', 'mid', 'starboard', 2],
+      ['hull_m', '船体区画', 'hull', 'mid', 'center', 1],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
+    ],
+    aux: [
+      ['brg', '艦橋', 'bridge', 'fore', 'center', 1],
+      ['sec_m', '自衛火器', 'secGun', 'mid', 'center', 1],
+      ['hull_f', '前部船倉', 'hull', 'fore', 'port', 1],
+      ['eng1', '機関室', 'engine', 'mid', 'center', 2],
+      ['gen1', '発電機', 'generator', 'mid', 'starboard', 1],
+      ['hull_a', '後部船倉', 'hull', 'aft', 'starboard', 1],
+      ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
+    ]
+  };
+
+  // 艦種・兵装マスター
+  const SHIP_CLASSES = {
+    // 日本軍艦艇
+    shokaku_cv:   { name: '翔鶴型正規空母', role: 'CV',  layout: 'cv',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2,  cargo: 0,  buoyancy: 130, torpedoDefense: 3, airCap: 72, mainGunName: '12.7cm連装高角砲×8', torpName: null, refitOptions: ['aa_1944'] },
+    ryujo_cv:     { name: '龍驤型軽空母',   role: 'CV',  layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2,  cargo: 0,  buoyancy: 75,  torpedoDefense: 1, airCap: 36, mainGunName: '12.7cm連装高角砲×4', torpName: null, refitOptions: ['aa_1943'] },
+    kongo_bb:     { name: '金剛型高速戦艦', role: 'BB',  layout: 'bb',  ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0,  cargo: 0,  buoyancy: 160, torpedoDefense: 3, airCap: 3,  mainGunName: '36cm連装砲×4',       torpName: null, refitOptions: ['aa_1944'] },
+    nagato_bb:    { name: '長門型戦艦',     role: 'BB',  layout: 'bb',  ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0,  cargo: 0,  buoyancy: 180, torpedoDefense: 4, airCap: 3,  mainGunName: '41cm連装砲×4',       torpName: null, refitOptions: ['aa_1944'] },
+    takao_ca:     { name: '高雄型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2,  cargo: 0,  buoyancy: 95,  torpedoDefense: 2, airCap: 3,  mainGunName: '20.3cm連装砲×5',     torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'] },
+    myoko_ca:     { name: '妙高型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2,  cargo: 0,  buoyancy: 95,  torpedoDefense: 2, airCap: 3,  mainGunName: '20.3cm連装砲×5',     torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'] },
+    tone_ca:      { name: '利根型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 4,  cargo: 0,  buoyancy: 95,  torpedoDefense: 2, airCap: 5,  mainGunName: '20.3cm連装砲×4',     torpName: '61cm三連装魚雷×4', refitOptions: ['aa_1944'] },
+    chokai_ca:    { name: '鳥海型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 2,  cargo: 0,  buoyancy: 95,  torpedoDefense: 2, airCap: 3,  mainGunName: '20.3cm連装砲×5',     torpName: '61cm四連装魚雷×4', refitOptions: ['aa_1944'] },
+    aoba_ca:      { name: '青葉型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 12, asw: 2,  cargo: 0,  buoyancy: 80,  torpedoDefense: 1, airCap: 2,  mainGunName: '20.3cm連装砲×3',     torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944'] },
+    furutaka_ca:  { name: '古鷹型重巡',     role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 21, maxKt: 30, aa: 10, asw: 2,  cargo: 0,  buoyancy: 80,  torpedoDefense: 1, airCap: 2,  mainGunName: '20.3cm連装砲×3',     torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944'] },
+    nagara_cl:    { name: '長良型軽巡',     role: 'CL',  layout: 'cl',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6,  cargo: 1,  buoyancy: 55,  torpedoDefense: 1, airCap: 1,  mainGunName: '14cm単装砲×7',       torpName: '61cm連装魚雷×4', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    sendai_cl:    { name: '川内型軽巡',     role: 'CL',  layout: 'cl',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6,  cargo: 1,  buoyancy: 55,  torpedoDefense: 1, airCap: 1,  mainGunName: '14cm単装砲×7',       torpName: '61cm連装魚雷×4', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    tenryu_cl:    { name: '天龍型軽巡',     role: 'CL',  layout: 'cl',  ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8,  asw: 6,  cargo: 1,  buoyancy: 45,  torpedoDefense: 0, airCap: 0,  mainGunName: '14cm単装砲×4',       torpName: '53cm三連装魚雷×2', refitOptions: ['asw_upgrade'] },
+    yubari_cl:    { name: '夕張型軽巡',     role: 'CL',  layout: 'cl',  ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6,  cargo: 1,  buoyancy: 42,  torpedoDefense: 0, airCap: 0,  mainGunName: '14cm連装砲×2',       torpName: '61cm連装魚雷×2', refitOptions: ['aa_1944'] },
+    kagero_dd:    { name: '陽炎型駆逐艦',   role: 'DD',  layout: 'dd',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8,  asw: 10, cargo: 1,  buoyancy: 32,  torpedoDefense: 0, airCap: 0,  mainGunName: '12.7cm連装砲×3',     torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    shiratsuyu_dd:{ name: '白露型駆逐艦',   role: 'DD',  layout: 'dd',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 8,  asw: 10, cargo: 1,  buoyancy: 30,  torpedoDefense: 0, airCap: 0,  mainGunName: '12.7cm連装砲×2',     torpName: '61cm四連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    mutsuki_dd:   { name: '睦月型旧式駆逐', role: 'DD',  layout: 'dd',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6,  asw: 8,  cargo: 2,  buoyancy: 26,  torpedoDefense: 0, airCap: 0,  mainGunName: '12cm単装砲×4',       torpName: '61cm三連装魚雷×2', refitOptions: ['apd_transport', 'asw_upgrade'] },
+    kamikaze_dd:  { name: '神風型旧式駆逐', role: 'DD',  layout: 'dd',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6,  asw: 8,  cargo: 2,  buoyancy: 26,  torpedoDefense: 0, airCap: 0,  mainGunName: '12cm単装砲×4',       torpName: '53cm連装魚雷×3', refitOptions: ['apd_transport', 'asw_upgrade'] },
+    pb_patrol:    { name: '第一号型哨戒艇', role: 'PB',  layout: 'aux', ecoKt: 11, cruiseKt: 14, maxKt: 17, aa: 4,  asw: 8,  cargo: 3,  buoyancy: 22,  torpedoDefense: 0, airCap: 0,  mainGunName: '12cm単装砲×2',       torpName: null, refitOptions: ['asw_upgrade'] },
+    tp_transport: { name: '特設輸送船',     role: 'TP',  layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2,  asw: 0,  cargo: 12, buoyancy: 48,  torpedoDefense: 0, airCap: 0,  mainGunName: '自衛機銃のみ',       torpName: null, refitOptions: ['aa_defense'] },
+
+    // 米軍艦艇
+    lexington_cv: { name: 'レキシントン級空母',   role: 'CV',  layout: 'cv',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 22, asw: 2,  cargo: 0, buoyancy: 150, torpedoDefense: 3, airCap: 80, mainGunName: '12.7cm単装高角砲×12', torpName: null, refitOptions: ['aa_1944'] },
+    yorktown_cv:  { name: 'ヨークタウン級空母',   role: 'CV',  layout: 'cv',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 24, asw: 2,  cargo: 0, buoyancy: 125, torpedoDefense: 2, airCap: 80, mainGunName: '12.7cm単装高角砲×8',  torpName: null, refitOptions: ['aa_1944'] },
+    wasp_cv:      { name: 'ワスプ級空母',         role: 'CV',  layout: 'cvl', ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2,  cargo: 0, buoyancy: 100, torpedoDefense: 1, airCap: 72, mainGunName: '12.7cm単装高角砲×8',  torpName: null, refitOptions: [] },
+    nc_bb:        { name: 'ノースカロライナ級戦艦', role: 'BB',  layout: 'bb',  ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0,  cargo: 0, buoyancy: 175, torpedoDefense: 4, airCap: 3,  mainGunName: '40.6cm三連装砲×3',    torpName: null, refitOptions: ['aa_1944'] },
+    neworleans_ca:{ name: 'ニューオーリンズ級重巡', role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2,  cargo: 0, buoyancy: 90,  torpedoDefense: 2, airCap: 4,  mainGunName: '20.3cm三連装砲×3',    torpName: null, refitOptions: ['aa_1944'] },
+    portland_ca:  { name: 'ポートランド級重巡',   role: 'CA',  layout: 'ca',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2,  cargo: 0, buoyancy: 90,  torpedoDefense: 2, airCap: 4,  mainGunName: '20.3cm三連装砲×3',    torpName: null, refitOptions: ['aa_1944'] },
+    pensacola_ca: { name: 'ペンサコーラ級重巡',   role: 'CA',  layout: 'ca',  ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, asw: 2,  cargo: 0, buoyancy: 85,  torpedoDefense: 1, airCap: 4,  mainGunName: '20.3cm連装/三連装×4', torpName: null, refitOptions: ['aa_1944'] },
+    atlanta_cl:   { name: 'アトランタ級防空軽巡', role: 'CL',  layout: 'cl',  ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8,  cargo: 0, buoyancy: 58,  torpedoDefense: 1, airCap: 0,  mainGunName: '12.7cm連装両用砲×8',  torpName: '53cm四連装魚雷×2', refitOptions: ['aa_1944'] },
+    fletcher_dd:  { name: 'フレッチャー級駆逐艦', role: 'DD',  layout: 'dd',  ecoKt: 16, cruiseKt: 22, maxKt: 32, aa: 14, asw: 14, cargo: 1, buoyancy: 34,  torpedoDefense: 0, airCap: 0,  mainGunName: '12.7cm単装砲×5',      torpName: '53cm五連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    benson_dd:    { name: 'ベンソン級駆逐艦',     role: 'DD',  layout: 'dd',  ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30,  torpedoDefense: 0, airCap: 0,  mainGunName: '12.7cm単装砲×4',      torpName: '53cm五連装魚雷×2', refitOptions: ['aa_1944', 'asw_upgrade'] },
+    bagley_dd:    { name: 'バッグレイ級駆逐艦',   role: 'DD',  layout: 'dd',  ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 12, cargo: 1, buoyancy: 28,  torpedoDefense: 0, airCap: 0,  mainGunName: '12.7cm単装砲×4',      torpName: '53cm四連装魚雷×4', refitOptions: ['aa_1944'] },
+    apd_us:       { name: '高速輸送艦(APD)',      role: 'APD', layout: 'aux', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8,  asw: 8,  cargo: 5, buoyancy: 26,  torpedoDefense: 0, airCap: 0,  mainGunName: '10.2cm単装砲×3',      torpName: null, refitOptions: ['aa_1944'] }
+  };
+
+  // 将来実装する改装メニュー定義
   const REFIT_PRESETS = {
     apd_transport: { label: '高速輸送艦改装(APD)', deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2,  deltaAsw: 0, deltaCargo: 4 },
     aa_1943:       { label: '1943年型対空兵装強化', deltaCruiseKt: 0,  deltaAa: 6,  deltaAsw: 0, deltaCargo: 0 },
@@ -54,7 +165,40 @@
     aa_defense:    { label: '自衛用対空機銃装備',   deltaCruiseKt: 0,  deltaAa: 4,  deltaAsw: 0, deltaCargo: -1 }
   };
 
-  const s = (name, classKey, mods = []) => ({ name, classKey, mods });
+  // パーツ配列の初期化
+  function createShipParts(classKey) {
+    const base = SHIP_CLASSES[classKey];
+    const tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
+    return tpl.map(([id, label, type, pos, side, armor]) => ({
+      id,
+      label,
+      type,
+      pos,
+      side,
+      armor,
+      hp: 100,
+      fire: 0,
+      flood: 0,
+      submerged: false
+    }));
+  }
+
+  // 個別艦艇データの生成＆パーツ状態の保証（ディープコピー対応）
+  function ensureShipState(ship) {
+    if (!ship) return null;
+    if (!Array.isArray(ship.parts) || !ship.parts.length) {
+      ship.parts = createShipParts(ship.classKey);
+    } else {
+      ship.parts = ship.parts.map((p) => ({ ...p }));
+    }
+    if (typeof ship.listDeg !== 'number') ship.listDeg = 0;
+    if (typeof ship.counterFloodCount !== 'number') ship.counterFloodCount = 0;
+    if (typeof ship.sunk !== 'boolean') ship.sunk = false;
+    if (!ship.sunkReason) ship.sunkReason = null;
+    return ship;
+  }
+
+  const s = (name, classKey, mods = []) => ensureShipState({ name, classKey, mods });
 
   // 1942年8月24日 06:00時点 日米全9艦隊初期データ
   const INITIAL_FLEET_DEFS = [
@@ -270,51 +414,327 @@
     }
   ];
 
-  // 個別艦艇の最終性能計算（改装補正込み）
+  const isLightCruiserOrLarger = (role) => ['CL', 'CA', 'BB', 'CV'].includes(role);
+  const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
+
+  // 個別艦艇の最終性能計算（改装補正＋パーツ損傷・浸水・傾斜・電力・推進器連動）
   function getShipEffectiveStats(ship) {
-    const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0 };
-    const cruiseKt = base.cruiseKt || 18;
-    const stat = {
-      name: ship?.name || base.name,
-      className: base.name,
-      role: base.role,
-      ecoKt: base.ecoKt || Math.round(cruiseKt * 0.75),
-      cruiseKt,
-      maxKt: base.maxKt || Math.round(cruiseKt * 1.35),
-      aa: base.aa || 0,
-      asw: base.asw || 0,
-      cargo: base.cargo || 0
+    if (!ship.parts || !ship.parts.length) ensureShipState(ship);
+    const base = SHIP_CLASSES[ship?.classKey] || {
+      name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, buoyancy: 30, torpedoDefense: 0, airCap: 0
     };
+    const baseCruise = base.cruiseKt || 18;
+    const baseMax = base.maxKt || Math.round(baseCruise * 1.35);
+    const baseEco = base.ecoKt || Math.round(baseCruise * 0.75);
+
+    let aa = base.aa || 0;
+    let asw = base.asw || 0;
+    let cargo = base.cargo || 0;
+    let dKtMod = 0, dMaxKtMod = 0;
+
     (ship?.mods || []).forEach((modKey) => {
       const m = REFIT_PRESETS[modKey];
       if (!m) return;
       const dKt = m.deltaCruiseKt || 0;
-      const dMaxKt = m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      stat.ecoKt = Math.max(6, stat.ecoKt + dKt);
-      stat.cruiseKt = Math.max(8, stat.cruiseKt + dKt);
-      stat.maxKt = Math.max(10, stat.maxKt + dMaxKt);
-      stat.aa += m.deltaAa || 0;
-      stat.asw += m.deltaAsw || 0;
-      stat.cargo += m.deltaCargo || 0;
+      dKtMod += dKt;
+      dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
+      aa += m.deltaAa || 0;
+      asw += m.deltaAsw || 0;
+      cargo += m.deltaCargo || 0;
     });
-    return stat;
+
+    const parts = ship.parts || [];
+    const engines = parts.filter((p) => p.type === 'engine');
+    const gens = parts.filter((p) => p.type === 'generator');
+    const props = parts.filter((p) => p.type === 'propulsion');
+    const mainGuns = parts.filter((p) => p.type === 'mainGun');
+    const secGuns = parts.filter((p) => p.type === 'secGun');
+    const torps = parts.filter((p) => p.type === 'torpedo');
+    const hangars = parts.filter((p) => p.type === 'hangar');
+    const bridges = parts.filter((p) => p.type === 'bridge');
+
+    const engineRatio = engines.length
+      ? engines.reduce((acc, p) => acc + (p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0), 0) / engines.length
+      : 1.0;
+
+    const powerRatio = gens.length
+      ? gens.reduce((acc, p) => acc + (!p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0), 0) / gens.length
+      : 1.0;
+
+    const propPart = props[0];
+    let propFactor = 1.0;
+    let rudderBroken = false;
+    if (propPart) {
+      if (propPart.hp <= 0) { propFactor = 0.35; rudderBroken = true; }
+      else if (propPart.hp <= 60) { propFactor = 0.72; }
+    }
+
+    let portFlood = 0, stbdFlood = 0, totalFlood = 0, fireCount = 0, destroyedCount = 0;
+    parts.forEach((p) => {
+      if (p.hp <= 0) destroyedCount += 1;
+      if (p.fire > 0) fireCount += p.fire;
+      if (p.flood > 0) {
+        const fVal = p.flood * 8;
+        totalFlood += fVal;
+        if (p.side === 'port') portFlood += fVal;
+        else if (p.side === 'starboard') stbdFlood += fVal;
+      }
+    });
+
+    const maxBuoyancy = base.buoyancy || 40;
+    const counterFloodPenalty = (ship.counterFloodCount || 0) * (maxBuoyancy * 0.14);
+    const remainingBuoyancy = Math.max(0, Math.round(maxBuoyancy - totalFlood - counterFloodPenalty));
+
+    const rawList = ((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45;
+    const effectiveList = Math.round((rawList / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
+    ship.listDeg = effectiveList;
+    const absList = Math.abs(effectiveList);
+
+    const floodSpeedFactor = Math.max(0.4, 1 - (totalFlood / Math.max(20, maxBuoyancy)) * 0.65);
+    const speedFactor = engineRatio * propFactor * floodSpeedFactor;
+    const nominalMax = Math.max(10, baseMax + dMaxKtMod);
+    const nominalCruise = Math.max(8, baseCruise + dKtMod);
+    const nominalEco = Math.max(6, baseEco + dKtMod);
+
+    const curMaxKt = engineRatio <= 0 ? 0 : Math.max(4, Math.round(nominalMax * speedFactor));
+    const curCruiseKt = engineRatio <= 0 ? 0 : Math.max(4, Math.min(curMaxKt, Math.round(nominalCruise * speedFactor)));
+    const curEcoKt = engineRatio <= 0 ? 0 : Math.max(3, Math.min(curCruiseKt, Math.round(nominalEco * speedFactor)));
+
+    const gunBlockedByList = absList >= 12;
+    const activeMainGuns = mainGuns.filter((p) => p.hp > 0).length;
+    const activeSecGuns = secGuns.filter((p) => p.hp > 0).length;
+    const activeTorps = torps.filter((p) => p.hp > 0).length;
+    const canOperateAircraft = hangars.length > 0 && hangars.every((p) => p.hp > 30 && p.fire === 0) && absList < 10;
+
+    const powerGunMul = 0.55 + powerRatio * 0.45;
+    const secRatio = secGuns.length ? activeSecGuns / secGuns.length : 1;
+    const effectiveAa = gunBlockedByList ? Math.round(aa * 0.25) : Math.max(1, Math.round(aa * secRatio * powerGunMul));
+
+    let condition = '無傷';
+    let severity = 0;
+    if (ship.sunk) { condition = '撃沈'; severity = 4; }
+    else if (fireCount >= 3 || absList >= 15 || remainingBuoyancy <= maxBuoyancy * 0.25 || engineRatio <= 0.3 || rudderBroken) {
+      condition = '大破'; severity = 3;
+    } else if (fireCount > 0 || totalFlood > 0 || destroyedCount > 0 || absList >= 8) {
+      condition = '中破'; severity = 2;
+    } else if (parts.some((p) => p.hp < 100)) {
+      condition = '小破'; severity = 1;
+    }
+
+    return {
+      name: ship.name || base.name,
+      className: base.name,
+      role: base.role,
+      nominalMaxKt: nominalMax,
+      ecoKt: curEcoKt,
+      cruiseKt: curCruiseKt,
+      maxKt: curMaxKt,
+      aa: effectiveAa,
+      asw,
+      cargo,
+      listDeg: effectiveList,
+      absList,
+      gunBlockedByList,
+      rudderBroken,
+      powerRatio,
+      engineRatio,
+      fireCount,
+      totalFlood,
+      remainingBuoyancy,
+      maxBuoyancy,
+      activeMainGuns,
+      totalMainGuns: mainGuns.length,
+      activeSecGuns,
+      totalSecGuns: secGuns.length,
+      activeTorps,
+      totalTorps: torps.length,
+      canOperateAircraft,
+      mainGunName: base.mainGunName || 'なし',
+      torpName: base.torpName || 'なし',
+      condition,
+      severity,
+      bridgeDamaged: bridges.some((p) => p.hp <= 40)
+    };
   }
 
-  // 艦隊の編成集計（艦数・上限・3段階艦隊速力・対空/対潜合計）
+  // 艦艇への被弾・ダメージ適用（艦型規模による区画耐性補正付き）
+  function applyHitToShip(ship, hitSpec) {
+    if (!ship.parts || !ship.parts.length) ensureShipState(ship);
+    if (ship.sunk) return [];
+    const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', torpedoDefense: 0, buoyancy: 35 };
+    const logs = [];
+    const kind = hitSpec?.kind || 'bomb';
+    const pen = hitSpec?.penetration || 8;
+    const power = hitSpec?.power || 35;
+
+    // 船体規模に応じた区画ダメージ軽減係数（小型艦は1発の衝撃が大きく、大型艦は区画容積が大きい）
+    const hullScale = Math.max(0.55, Math.min(1.25, 45 / Math.max(22, base.buoyancy || 45)));
+
+    const isUnderwater = kind === 'torpedo' || kind === 'nearMiss';
+    const candidates = ship.parts.filter((p) =>
+      isUnderwater ? ['hull', 'engine', 'magazine', 'propulsion', 'generator'].includes(p.type) : true
+    );
+    const target = candidates[Math.floor(Math.random() * candidates.length)] || ship.parts[0];
+    if (!target) return logs;
+
+    if (kind === 'torpedo') {
+      const td = base.torpedoDefense || 0;
+      const dmg = Math.max(15, Math.round(power * (1 - td * 0.14) * hullScale));
+      target.hp = Math.max(0, target.hp - dmg);
+      target.flood = Math.min(2, target.flood + (dmg >= 45 ? 2 : 1));
+      logs.push(`${ship.name}の${target.label}に魚雷命中（浸水発生）！`);
+
+      if (target.type === 'magazine' && dmg >= 55 && Math.random() < 0.35) {
+        ship.sunk = true;
+        ship.sunkReason = '弾薬庫誘爆（雷撃）';
+        logs.push(`💥【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`);
+        return logs;
+      }
+    } else if (kind === 'nearMiss') {
+      if (target.armor <= 4) {
+        target.flood = Math.min(2, target.flood + 1);
+        target.hp = Math.max(0, target.hp - Math.round(power * 0.35 * hullScale));
+        logs.push(`${ship.name}の${target.label}付近に至近弾（破口より浸水）！`);
+      }
+    } else {
+      if (pen < target.armor * 0.7) {
+        target.hp = Math.max(0, target.hp - 4);
+        logs.push(`${ship.name}の${target.label}に命中するも装甲が弾き返した。`);
+      } else {
+        const ratio = pen >= target.armor ? 1.0 : 0.55;
+        const dmg = Math.max(10, Math.round(power * ratio * hullScale));
+        target.hp = Math.max(0, target.hp - dmg);
+        logs.push(`${ship.name}の${target.label}に直撃貫通（健全度${target.hp}%）！`);
+
+        const fireChance = target.type === 'hangar' ? 0.75 : target.type === 'torpedo' ? 0.55 : 0.38;
+        if (Math.random() < fireChance) {
+          target.fire = Math.min(2, target.fire + 1);
+          logs.push(`🔥 ${ship.name}の${target.label}で火災発生！`);
+        }
+
+        if (target.type === 'magazine' && target.hp <= 35 && Math.random() < 0.45) {
+          ship.sunk = true;
+          ship.sunkReason = '弾薬庫被弾大爆発';
+          logs.push(`💥【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`);
+          return logs;
+        }
+      }
+    }
+
+    const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    ship.parts.filter((p) => p.type === 'generator').forEach((g) => {
+      if (!g.submerged && midFlood >= 3) {
+        g.submerged = true;
+        logs.push(`⚡ ${ship.name}の${g.label}が浸水により水没停止！`);
+      }
+    });
+
+    return logs;
+  }
+
+  // 毎ターンのダメージ進行・延焼・弾薬庫誘爆・自動注水・排水処理
+  function processShipTurnDamage(ship) {
+    if (!ship.parts || !ship.parts.length) ensureShipState(ship);
+    if (ship.sunk) return [];
+    const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', buoyancy: 40 };
+    const logs = [];
+    const parts = ship.parts;
+
+    const gens = parts.filter((p) => p.type === 'generator');
+    const powerRatio = gens.length
+      ? gens.reduce((acc, p) => acc + (!p.submerged && p.hp > 0 ? 1 : 0), 0) / gens.length
+      : 1.0;
+
+    // 1. 火災ダメージ・隣接区画への延焼（fore⇔mid⇔aft）・弾薬庫誘爆・消火判定
+    const snapshotFires = parts.map((p) => ({ pos: p.pos, fire: p.fire }));
+    parts.forEach((p) => {
+      if (p.fire > 0) {
+        p.hp = Math.max(0, p.hp - p.fire * 10);
+        if (Math.random() < 0.24) {
+          p.fire = Math.max(0, p.fire - 1);
+          if (p.fire === 0) logs.push(`🧯 ${ship.name}の${p.label}の火災を鎮火。`);
+        }
+      } else {
+        const adjFire = snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos)));
+        if (adjFire && Math.random() < 0.10) {
+          p.fire = 1;
+          logs.push(`🔥 ${ship.name}の${p.label}へ火災が延焼！`);
+          if (p.type === 'magazine' && Math.random() < 0.35) {
+            ship.sunk = true;
+            ship.sunkReason = '火災延焼による弾薬庫大爆発';
+            logs.push(`💥【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`);
+          }
+        }
+      }
+    });
+    if (ship.sunk) return logs;
+
+    // 2. 浸水進行と排水ポンプ処理
+    parts.forEach((p) => {
+      if (p.flood > 0) {
+        p.hp = Math.max(0, p.hp - p.flood * 4);
+        const pumpChance = 0.08 + powerRatio * 0.26;
+        if (Math.random() < pumpChance) {
+          p.flood = Math.max(0, p.flood - 1);
+          if (p.flood === 0) logs.push(`💧 ${ship.name}の${p.label}の応急止水・排水完了。`);
+        }
+      }
+    });
+
+    // 3. 発電機の水没・推進器の応急復旧
+    const midFlood = parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    parts.filter((p) => p.type === 'generator').forEach((g) => {
+      if (!g.submerged && midFlood >= 3) {
+        g.submerged = true;
+        logs.push(`⚡ ${ship.name}の${g.label}が浸水で水没停止！`);
+      } else if (g.submerged && midFlood <= 1 && Math.random() < 0.35) {
+        g.submerged = false;
+        logs.push(`⚡ ${ship.name}の${g.label}が排水により復旧。`);
+      }
+    });
+
+    const prop = parts.find((p) => p.type === 'propulsion');
+    if (prop && prop.hp === 0 && Math.random() < 0.22) {
+      prop.hp = 25;
+      logs.push(`🔧 ${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`);
+    }
+
+    // 4. 傾斜・予備浮力チェック＆軽巡以上の自動反対舷注水
+    let stats = getShipEffectiveStats(ship);
+    if (isLightCruiserOrLarger(base.role) && stats.absList >= 9 && (ship.counterFloodCount || 0) < 2) {
+      if (stats.remainingBuoyancy > stats.maxBuoyancy * 0.25) {
+        ship.counterFloodCount = (ship.counterFloodCount || 0) + 1;
+        stats = getShipEffectiveStats(ship);
+        logs.push(`⚖ ${ship.name}が反対舷注水を実施（傾斜を${Math.abs(stats.listDeg)}°へ復元）。`);
+      }
+    }
+
+    if (stats.remainingBuoyancy <= 0 || stats.absList >= 28) {
+      ship.sunk = true;
+      ship.sunkReason = stats.absList >= 28 ? '大傾斜による転覆沈没' : '予備浮力喪失による沈没';
+      logs.push(`🌊【沈没】${ship.name}は${ship.sunkReason}しました。`);
+    }
+
+    return logs;
+  }
+
+  // 艦隊の編成集計（艦数・上限・3段階艦隊速力・対空/対潜合計・損傷数）
   function summarizeFleetShips(fleet) {
-    const list = fleet?.ships || [];
+    const list = (fleet?.ships || []).filter((sh) => !sh.sunk);
     const maxShips = fleet?.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
     if (!list.length) {
-      return { count: 0, maxShips, ecoKt: 15, cruiseKt: 20, maxKt: 26, totalAa: 0, totalAsw: 0, totalCargo: 0, roleSummary: 'なし', shipNames: [] };
+      return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, damagedCount: 0, roleSummary: '全滅', shipNames: [] };
     }
-    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0;
+    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, damagedCount = 0;
     const roleCounts = {};
     const shipNames = [];
     list.forEach((sh) => {
       const st = getShipEffectiveStats(sh);
-      if (st.ecoKt < minEco) minEco = st.ecoKt;
-      if (st.cruiseKt < minCruise) minCruise = st.cruiseKt;
-      if (st.maxKt < minMax) minMax = st.maxKt;
+      if (st.ecoKt > 0 && st.ecoKt < minEco) minEco = st.ecoKt;
+      if (st.cruiseKt > 0 && st.cruiseKt < minCruise) minCruise = st.cruiseKt;
+      if (st.maxKt > 0 && st.maxKt < minMax) minMax = st.maxKt;
+      if (st.ecoKt === 0) { minEco = 0; minCruise = 0; minMax = 0; }
+      if (st.severity >= 2) damagedCount += 1;
       totalAa += st.aa;
       totalAsw += st.asw;
       totalCargo += st.cargo;
@@ -326,12 +746,13 @@
     return {
       count: list.length,
       maxShips,
-      ecoKt: minEco === Infinity ? 15 : minEco,
-      cruiseKt: minCruise === Infinity ? 20 : minCruise,
-      maxKt: minMax === Infinity ? 26 : minMax,
+      ecoKt: minEco === Infinity ? 0 : minEco,
+      cruiseKt: minCruise === Infinity ? 0 : minCruise,
+      maxKt: minMax === Infinity ? 0 : minMax,
       totalAa,
       totalAsw,
       totalCargo,
+      damagedCount,
       roleSummary,
       shipNames
     };
@@ -339,10 +760,14 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES,
+    PART_TYPES,
     SHIP_CLASSES,
     REFIT_PRESETS,
     INITIAL_FLEET_DEFS,
+    ensureShipState,
     getShipEffectiveStats,
+    applyHitToShip,
+    processShipTurnDamage,
     summarizeFleetShips
   };
 })(window);
