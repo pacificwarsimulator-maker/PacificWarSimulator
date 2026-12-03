@@ -218,7 +218,7 @@
     shiratsuyu_dd: {
       ...BASE_JP_DD, name: '白露型駆逐艦', maxKt: 30, buoyancy: 30,
       armament: { main: '12.7cm連装×2・単装×1(5門)', aaGun: 'なし', mg: '13mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' },
-      weaponLabels: { ...BASE_JP_DD.weaponLabels, mg2: '後部12.7cm連装・単装砲', sec_m: '13mm・25mm機銃' }
+      weaponLabels: { ...BASE_JP_DD.weaponLabels, mg2: '後部12.7cm連装・単装砲', sec_m: '13mm連装機銃' }
     },
     mutsuki_dd: {
       ...BASE_JP_DD, name: '睦月型旧式駆逐', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 26,
@@ -497,7 +497,9 @@
       aaGun: baseArm.aaGun,
       mg: mods.includes('aa_1944') ? `${baseArm.mg}＋25mm三連装増設` : mods.includes('aa_1943') ? `${baseArm.mg}＋25mm増設` : baseArm.mg,
       torp: baseArm.torp,
-      depthCharge: mods.includes('asw_upgrade') ? `${baseArm.depthCharge}＋爆雷増備` : baseArm.depthCharge
+      depthCharge: mods.includes('asw_upgrade')
+        ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`)
+        : baseArm.depthCharge
     };
 
     let condition = '無傷', severity = 0;
