@@ -142,13 +142,18 @@
     armament: { main: '20.3cm三連装砲×3基(9門)', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×12', torp: 'なし', depthCharge: 'なし' },
     weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_p: '12.7cm単装高角砲', sec_s: '12.7cm高角砲・20mm機銃' }
   };
+  const BASE_US_DD = {
+    role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0,
+    refitOptions: ['aa_1944', 'asw_upgrade'],
+    weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm四連装魚雷' }
+  };
 
   const SHIP_CLASSES = {
     // 日本軍
     shokaku_cv: {
       name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 130, torpedoDefense: 3, airCap: 72,
       refitOptions: ['aa_1944'],
-      armament: { main: 'なし', aaGun: '12.7cm連装高角砲×8基(16門)', mg: '25mm三連装機銃×14基(42挺)', torp: 'なし', depthCharge: 'なし' },
+      armament: { main: 'なし', aaGun: '12.7cm連装高角砲×8基(16門)', mg: '25mm三連装機銃×10基(30挺)', torp: 'なし', depthCharge: 'なし' },
       weaponLabels: { sec_fp: '12.7cm連装高角砲', sec_fs: '12.7cm連装高角砲', sec_ap: '12.7cm連装高角砲・25mm機銃', sec_as: '12.7cm連装高角砲・25mm機銃' }
     },
     ryujo_cv: {
@@ -212,7 +217,8 @@
     },
     yugumo_dd: {
       ...BASE_JP_DD, name: '夕雲型駆逐艦', aa: 10, asw: 11, buoyancy: 33,
-      armament: { ...BASE_JP_DD.armament, aaGun: '12.7cmD型両用砲×3基(6門)' }
+      armament: { ...BASE_JP_DD.armament, main: '12.7cm連装砲(D型)×3基(6門)', aaGun: '主砲兼対空(仰角75°・限定的)' },
+      weaponLabels: { ...BASE_JP_DD.weaponLabels, mg1: '前部12.7cm連装砲(D型)', mg2: '後部12.7cm連装砲(D型)' }
     },
     kagero_dd: { ...BASE_JP_DD, name: '陽炎型駆逐艦' },
     shiratsuyu_dd: {
@@ -279,28 +285,41 @@
       armament: { main: '12.7cm連装両用砲×8基(16門)', aaGun: '主砲兼対空両用(16門)', mg: '28mm四連装×3・20mm×8', torp: '53cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷24個' },
       weaponLabels: { mg1: '前部12.7cm連装両用砲', mg2: '後部12.7cm連装両用砲', sec_p: '28mm四連装機銃', sec_s: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
     },
-    fletcher_dd: {
-      name: 'フレッチャー級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 32, aa: 14, asw: 14, cargo: 1, buoyancy: 34, torpedoDefense: 0, airCap: 0,
-      refitOptions: ['aa_1944', 'asw_upgrade'],
-      armament: { main: '12.7cm単装両用砲×5基(5門)', aaGun: '主砲兼対空両用(5門)', mg: '28mm四連装×1・20mm×6', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×6・爆雷軌条2(約50個)' },
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '28mm・20mm対空機銃', torp: '53cm五連装魚雷' }
+    porter_dd: {
+      ...BASE_US_DD, name: 'ポーター級嚮導駆逐艦', maxKt: 32, aa: 14, buoyancy: 33,
+      armament: { main: '12.7cm連装砲×4基(8門)', aaGun: 'なし（平射専用砲）', mg: '28mm四連装×2・20mm単装×6', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約36個)' },
+      weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' }
+    },
+    farragut_dd: {
+      ...BASE_US_DD, name: 'ファラガット級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 11, buoyancy: 27,
+      armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約28個)' }
+    },
+    gridley_dd: {
+      ...BASE_US_DD, name: 'グリッドレイ級駆逐艦', maxKt: 32, aa: 10, buoyancy: 28,
+      armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約32個)' }
+    },
+    benham_dd: {
+      ...BASE_US_DD, name: 'ベンハム級駆逐艦', maxKt: 31, aa: 11, buoyancy: 29,
+      armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約36個)' }
     },
     benson_dd: {
-      name: 'ベンソン級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0,
-      refitOptions: ['aa_1944', 'asw_upgrade'],
+      ...BASE_US_DD, name: 'ベンソン/グリーブス級', maxKt: 31, aa: 12, buoyancy: 30,
       armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' },
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm五連装魚雷' }
+      weaponLabels: { ...BASE_US_DD.weaponLabels, torp: '53cm五連装魚雷' }
     },
     bagley_dd: {
-      name: 'バッグレイ級駆逐艦', role: 'DD', layout: 'dd', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 12, cargo: 1, buoyancy: 28, torpedoDefense: 0, airCap: 0,
-      refitOptions: ['aa_1944'],
-      armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' },
-      weaponLabels: { mg1: '前部12.7cm単装砲', mg2: '後部12.7cm単装砲', sec_m: '20mm対空機銃', torp: '53cm四連装魚雷' }
+      ...BASE_US_DD, name: 'バッグレイ級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 28,
+      armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×4基(16門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' }
+    },
+    fletcher_dd: {
+      ...BASE_US_DD, name: 'フレッチャー級駆逐艦', maxKt: 32, aa: 16, asw: 14, buoyancy: 34,
+      armament: { main: '12.7cm単装両用砲×5基(5門)', aaGun: '主砲兼対空両用(5門)', mg: '40mm連装×2・20mm単装×6', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×6・爆雷軌条2(約50個)' },
+      weaponLabels: { ...BASE_US_DD.weaponLabels, sec_m: '40mm連装・20mm対空機銃', torp: '53cm五連装魚雷' }
     },
     apd_us: {
       name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 26, torpedoDefense: 0, airCap: 0,
       refitOptions: ['aa_1944'],
-      armament: { main: '10.2cm単装砲×3基(3門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' },
+      armament: { main: '10.2cm単装砲×4基(4門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' },
       weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_m: '20mm対空機銃' }
     }
   };
@@ -339,7 +358,7 @@
 
   const s = (name, classKey, mods = []) => ({ name, classKey, mods });
 
-  // 1942年8月24日 06:00時点 日米全9艦隊初期データ
+  // 1942年8月24日 06:00時点 日米全9艦隊初期データ（全艦史実艦級反映）
   const INITIAL_FLEET_DEFS = [
     {
       id: 'jp_3rd_fleet', name: '第三艦隊主隊', short: '第三艦隊主隊', owner: 'JP', type: 'CV', spawnTurn: 1,
@@ -390,7 +409,7 @@
       knownBy: { JP: false, US: true },
       ships: [
         s('サラトガ', 'lexington_cv'), s('ミネアポリス', 'neworleans_ca'), s('ニューオーリンズ', 'neworleans_ca'),
-        s('フェルプス', 'benson_dd'), s('ファラガット', 'bagley_dd'), s('ウォーデン', 'bagley_dd'), s('マクドノー', 'bagley_dd'), s('デール', 'bagley_dd')
+        s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')
       ]
     },
     {
@@ -399,7 +418,7 @@
       knownBy: { JP: false, US: true },
       ships: [
         s('エンタープライズ', 'yorktown_cv'), s('ノースカロライナ', 'nc_bb'), s('ポートランド', 'portland_ca'), s('アトランタ', 'atlanta_cl'),
-        s('バルチ', 'benson_dd'), s('モーリー', 'bagley_dd'), s('エルレット', 'benson_dd'), s('ベンハム', 'bagley_dd'), s('グウィン', 'benson_dd'), s('グレイソン', 'benson_dd')
+        s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('グウィン', 'benson_dd'), s('グレイソン', 'benson_dd')
       ]
     },
     {
@@ -408,7 +427,7 @@
       knownBy: { JP: false, US: true },
       ships: [
         s('ワスプ', 'wasp_cv'), s('サンフランシスコ', 'neworleans_ca'), s('ソルトレイクシティ', 'pensacola_ca'), s('サンフアン', 'atlanta_cl'),
-        s('ファレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ランズダウン', 'benson_dd'), s('ラフィー', 'benson_dd'), s('スタレット', 'benson_dd')
+        s('ファレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ランズダウン', 'benson_dd'), s('ラフィー', 'benson_dd'), s('スタレット', 'benham_dd')
       ]
     },
     {
@@ -490,12 +509,11 @@
       ? Math.round(aa * 0.25)
       : Math.max(1, Math.round(aa * (secGuns.length ? activeSecGuns / secGuns.length : 1) * (0.55 + powerRatio * 0.45)));
 
-    // 兵装内訳（改装補正反映）
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
     const armament = {
       main: baseArm.main,
       aaGun: baseArm.aaGun,
-      mg: mods.includes('aa_1944') ? `${baseArm.mg}＋25mm三連装増設` : mods.includes('aa_1943') ? `${baseArm.mg}＋25mm増設` : baseArm.mg,
+      mg: mods.includes('aa_1944') ? `${baseArm.mg}＋機銃増設` : mods.includes('aa_1943') ? `${baseArm.mg}＋機銃増設` : baseArm.mg,
       torp: baseArm.torp,
       depthCharge: mods.includes('asw_upgrade')
         ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`)
