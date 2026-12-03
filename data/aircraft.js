@@ -1,5 +1,4 @@
 (function(global) {
-  // 1942年8月24日時点 史実機種マスター
   const AIRCRAFT_TYPES = {
     // === 日本軍（7機種） ===
     zero_21: {
@@ -71,7 +70,6 @@
     }
   };
 
-  // 艦級別・初期搭載機編成（1942年8月24日時点の実数）
   const INITIAL_SHIP_AIR = {
     shokaku_cv:    { zero_21: 27, val_11: 27, kate_12: 18 },
     ryujo_cv:      { zero_21: 24, kate_12: 9 },
@@ -95,7 +93,6 @@
     pensacola_ca:  { os2u_3: 4 }
   };
 
-  // 基地別・初期配備航空隊（1942年8月24日時点の実数）
   const INITIAL_BASE_AIR = {
     rabaul:         { zero_21: 36, betty_11: 48, mavis_97: 6 },
     buin_shortland: { rufe_2: 6, jake_0: 12 },
@@ -150,6 +147,12 @@
     const entries = Object.entries(airMap || {}).filter(([, c]) => c > 0);
     if (!entries.length) return '稼働機なし';
     return entries.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k}${c}`).join('・');
+  }
+
+  function getFlightReconPower(flight) {
+    const entries = Object.entries(flight?.squadrons || {}).filter(([, c]) => c > 0);
+    if (!entries.length) return 4;
+    return Math.max(...entries.map(([k]) => AIRCRAFT_TYPES[k]?.reconPower || 4));
   }
 
   function consumeAirFromSource(sourceType, unit, reqMap) {
@@ -224,6 +227,10 @@
     if (!sourceUnit) return { ok: false, reason: '発進元ユニットが見つかりません。' };
     if (phase === 'night') return { ok: false, reason: '夜間のため航空機を発進できません。' };
 
+    if (sourceType === 'fleet' && sourceUnit.radioSilence !== false) {
+      return { ok: false, reason: `${sourceUnit.short}は「無線封止中」のため航空機を発進できません（先に無線封止を解除してください）。` };
+    }
+
     if (sourceType === 'base') {
       const airSpec = global.SolomonLogistics?.getBaseAirSpec(sourceUnit);
       if (!airSpec || !airSpec.canLaunch || (sourceUnit.airbaseLv || 0) <= 0) {
@@ -281,7 +288,8 @@
       name: `${sourceUnit.short}${labelHead}`,
       owner: sourceUnit.owner,
       mission,
-      status: 'outbound',
+      status: 'outbound', // outbound | shadowing | returning
+      shadowTurns: 0,
       originType: sourceType,
       originId: sourceUnit.id,
       lat: sourceUnit.lat,
@@ -299,17 +307,24 @@
     return { ok: true, flight, totalPlanes, summary: formatAirSummary(sq) };
   }
 
-  // 空襲戦闘解決（直衛迎撃 → 艦隊対空砲火 → 爆撃・雷撃 → パーツ被弾適用）
-  function resolveAirStrike(flight, targetFleet, phase = 'day') {
+  // 空襲戦闘解決（来襲・退避方位ログ付き）
+  function resolveAirStrike(flight, targetFleet, originUnit, phase = 'day') {
     const logs = [];
     const shipApi = global.SolomonShips;
+    const logistics = global.SolomonLogistics;
     const targetShips = (targetFleet?.ships || []).filter((sh) => !sh.sunk);
     if (!targetShips.length) {
       logs.push(`${flight.name}が目標海域に到達しましたが、敵艦隊はすでに存在しません。`);
       return logs;
     }
 
-    logs.push(`✈【空襲発生】${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetFleet.name}へ突入！`);
+    const originLat = originUnit ? originUnit.lat : flight.lat;
+    const originLon = originUnit ? originUnit.lon : flight.lon;
+    const bearingFromTarget = logistics?.bearingToCompass
+      ? logistics.bearingToCompass(logistics.calcBearingDeg(targetFleet.lat, targetFleet.lon, originLat, originLon))
+      : '不明';
+
+    logs.push(`✈【空襲発生】${bearingFromTarget}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetFleet.name}へ突入！`);
 
     // 1. 目標艦隊の直衛戦闘機（CAP）による迎撃
     const capReady = getReadyAirMap('fleet', targetFleet);
@@ -355,7 +370,7 @@
     });
     if (aaShotDown > 0) logs.push(`💥 ${targetFleet.short}の対空砲火により攻撃機${aaShotDown}機を撃墜！`);
 
-    // 3. 残存攻撃機による急降下爆撃・雷撃・水平爆撃（大型艦優先狙い）
+    // 3. 残存攻撃機による爆撃・雷撃
     const weightedTargets = [];
     targetShips.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role || 'DD';
@@ -385,10 +400,14 @@
     });
 
     if (totalHits === 0) logs.push(`🌊 ${flight.name}の投弾・雷撃はすべて回避され有効弾なし。`);
+    const survivors = Object.values(flight.squadrons).reduce((a, b) => a + b, 0);
+    if (survivors > 0) {
+      logs.push(`🧭 攻撃終了後、敵編隊の残存機は${bearingFromTarget}方向へ退避しました。`);
+    }
     return logs;
   }
 
-  // 毎ターンの全飛行隊移動・索敵・空襲・帰還・燃料切れ不時着回収処理
+  // 毎ターンの全飛行隊移動・触接継続・空襲・帰還・燃料切れ不時着回収処理
   function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', turn = 1) {
     const logistics = global.SolomonLogistics;
     const logs = [];
@@ -401,11 +420,52 @@
         return;
       }
 
+      const origin = fl.originType === 'fleet'
+        ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk))
+        : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
+
+      // === 触接（シャドウイング）継続中の偵察機 ===
+      if (fl.status === 'shadowing') {
+        const shadowTarget = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
+        fl.shadowTurns = (fl.shadowTurns || 0) + 1;
+        fl.flownNm = (fl.flownNm || 0) + Math.round(fl.speedKt * 0.65);
+
+        const returnDist = origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120;
+        const fuelLow = fl.flownNm + returnDist > (fl.maxRangeNm || 400) * 1.95;
+
+        if (!shadowTarget || phase === 'night' || fuelLow || fl.shadowTurns > 2) {
+          fl.status = 'returning';
+          if (fl.owner === playerSide) {
+            logs.push(`📡 ${fl.name}は${fuelLow ? '燃料限界のため' : '日没/予定時間到達により'}触接を終了し帰投を開始。`);
+          }
+        } else {
+          fl.lat = shadowTarget.lat;
+          fl.lon = shadowTarget.lon;
+          // 敵直衛戦闘機（CAP）による触接機妨害判定
+          const capReady = getReadyAirMap('fleet', shadowTarget);
+          const hasCap = ['zero_21', 'f4f_4'].some((k) => (capReady[k] || 0) > 0);
+          if (hasCap && Math.random() < 0.28) {
+            const firstKey = Object.keys(fl.squadrons).find((k) => fl.squadrons[k] > 0);
+            if (firstKey) fl.squadrons[firstKey] -= 1;
+            const left = Object.values(fl.squadrons).reduce((a, b) => a + b, 0);
+            if (left <= 0) {
+              if (fl.owner === playerSide) logs.push(`💥 触接中の${fl.name}は敵直衛戦闘機に撃墜され消息を絶ちました！`);
+              return;
+            }
+            fl.status = 'returning';
+            if (fl.owner === playerSide) logs.push(`⚔ ${fl.name}は敵直衛戦闘機の追撃を受け被弾、触接を打ち切り離脱！`);
+          } else if (fl.owner === playerSide) {
+            logs.push(`👁【触接継続】${fl.name}が敵艦隊の上空で追尾監視を継続中（位置・針路を打電中）。`);
+          }
+          remainingFlights.push(fl);
+          return;
+        }
+      }
+
       let destLat = fl.targetLat, destLon = fl.targetLon;
       let targetFleet = null;
       if (fl.status === 'outbound' && fl.targetFleetId) {
         const cand = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
-        // 目標艦隊が見えているか、現在位置から周囲35nm以内にいる場合のみ自動追尾（見失ったまま遠方へ逃げられた場合は最終確認位置へ飛ぶ）
         if (cand && (cand.intel?.[fl.owner]?.visible || logistics.calcNauticalMiles(fl.lat, fl.lon, cand.lat, cand.lon) <= 35)) {
           targetFleet = cand;
           destLat = targetFleet.lat;
@@ -413,14 +473,9 @@
           fl.targetLat = destLat;
           fl.targetLon = destLon;
         }
-      } else if (fl.status === 'returning') {
-        const origin = fl.originType === 'fleet'
-          ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk))
-          : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
-        if (origin) {
-          destLat = origin.lat;
-          destLon = origin.lon;
-        }
+      } else if (fl.status === 'returning' && origin) {
+        destLat = origin.lat;
+        destLon = origin.lon;
       }
 
       const dist = logistics.calcNauticalMiles(fl.lat, fl.lon, destLat, destLon);
@@ -437,8 +492,10 @@
           .sort((a, b) => a.d - b.d)[0]?.base;
         if (rescueBase) {
           if (rescueBase.airType !== 'emergency') returnAirToSource('base', rescueBase, fl.squadrons);
-          logs.push(`✚ ${fl.name}（${planesLeft}機）は燃料限界のため${rescueBase.short}（${logistics.getBaseAirSpec(rescueBase).label}）へ不時着回収されました。`);
-        } else {
+          if (fl.owner === playerSide) {
+            logs.push(`✚ ${fl.name}（${planesLeft}機）は燃料限界のため${rescueBase.short}（${logistics.getBaseAirSpec(rescueBase).label}）へ不時着回収されました。`);
+          }
+        } else if (fl.owner === playerSide) {
           logs.push(`⛽ ${fl.name}（${planesLeft}機）は燃料切れにより海上不時着（全損）しました。`);
         }
         return;
@@ -449,9 +506,32 @@
         fl.lon = destLon;
         if (fl.status === 'outbound') {
           if (fl.mission === 'recon') {
-            logs.push(`👁 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）の偵察を完了し帰投を開始。`);
+            const nearEnemy = (fleets || [])
+              .filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
+              .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) }))
+              .filter((x) => x.d <= 55)
+              .sort((a, b) => a.d - b.d)[0]?.f;
+
+            const returnDist = origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120;
+            const canShadow = nearEnemy && phase !== 'night' && (fl.flownNm + returnDist + fl.speedKt * 0.7 <= (fl.maxRangeNm || 400) * 2.0);
+
+            if (canShadow) {
+              fl.status = 'shadowing';
+              fl.targetFleetId = nearEnemy.id;
+              fl.lat = nearEnemy.lat;
+              fl.lon = nearEnemy.lon;
+              if (fl.owner === playerSide) {
+                logs.push(`👁【触接開始】${fl.name}が目標海域で敵艦隊を捕捉し、上空で触接（追尾監視）を開始！`);
+              }
+              remainingFlights.push(fl);
+              return;
+            } else {
+              if (fl.owner === playerSide) {
+                logs.push(`👁 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）の偵察を完了し帰投を開始。`);
+              }
+              fl.status = 'returning';
+            }
           } else {
-            // 指定目標艦隊が近くにいるか、目標海域の周囲30nm以内で最も近い敵艦隊を捕捉して攻撃
             const strikeTarget = (targetFleet && logistics.calcNauticalMiles(fl.lat, fl.lon, targetFleet.lat, targetFleet.lon) <= 30)
               ? targetFleet
               : (fleets || [])
@@ -461,27 +541,25 @@
                   .sort((a, b) => a.d - b.d)[0]?.f;
 
             if (strikeTarget) {
-              const strikeLogs = resolveAirStrike(fl, strikeTarget, phase);
-              strikeLogs.forEach((m) => logs.push(m));
-            } else {
+              const strikeLogs = resolveAirStrike(fl, strikeTarget, origin, phase);
+              if (fl.owner === playerSide || strikeTarget.owner === playerSide) {
+                strikeLogs.forEach((m) => logs.push(m));
+              }
+            } else if (fl.owner === playerSide) {
               logs.push(`🔍 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             }
+            fl.status = 'returning';
           }
-          fl.status = 'returning';
+
           const planesLeft = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
           if (planesLeft <= 0) {
-            logs.push(`💀 ${fl.name}は攻撃隊全機喪失により帰還機なし。`);
+            if (fl.owner === playerSide) logs.push(`💀 ${fl.name}は攻撃隊全機喪失により帰還機なし。`);
             return;
           }
         } else {
-          // 帰還着艦・着陸処理
-          const origin = fl.originType === 'fleet'
-            ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk))
-            : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
           const planesLeft = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
-
           if (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) {
-            logs.push(`🛬 ${fl.name}（残存${planesLeft}機）が${origin.short}へ無事帰還しました。`);
+            if (fl.owner === playerSide) logs.push(`🛬 ${fl.name}（残存${planesLeft}機）が${origin.short}へ無事帰還しました。`);
             return;
           }
           const remPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
@@ -493,8 +571,10 @@
 
           if (rescueBase) {
             if (rescueBase.airType !== 'emergency') returnAirToSource('base', rescueBase, fl.squadrons);
-            logs.push(`✚ ${fl.name}（${remPlanes}機）は母艦着艦不能のため${rescueBase.short}（${logistics.getBaseAirSpec(rescueBase).label}）へ退避着陸しました。`);
-          } else {
+            if (fl.owner === playerSide) {
+              logs.push(`✚ ${fl.name}（${remPlanes}機）は母艦着艦不能のため${rescueBase.short}（${logistics.getBaseAirSpec(rescueBase).label}）へ退避着陸しました。`);
+            }
+          } else if (fl.owner === playerSide) {
             logs.push(`🌊 ${fl.name}（${remPlanes}機）は帰投先を失い海上不時着（喪失）しました。`);
           }
           return;
@@ -508,12 +588,12 @@
       remainingFlights.push(fl);
     });
 
-    // 監視哨による敵飛行隊の早期警戒探知（自軍の監視哨のみログ出力）
+    // 監視哨による敵飛行隊の早期警戒探知（方位情報付き）
     if (logistics?.checkWatchtowerDetections) {
       const wtReports = logistics.checkWatchtowerDetections(remainingFlights, bases);
       wtReports.forEach((rep) => {
         if (rep.reporterOwner === playerSide) {
-          logs.push(`👁【監視哨通報】${rep.watchtowerName}が敵編隊「${rep.targetName}」の上空通過を探知（距離${rep.distanceNm}nm）！`);
+          logs.push(`👁【監視哨通報】${rep.watchtowerName}が敵編隊「${rep.targetName}」の上空通過を探知（距離${rep.distanceNm}nm / ${rep.headingText}）！`);
         }
       });
     }
@@ -529,6 +609,7 @@
     initBaseAirUnits,
     getReadyAirMap,
     formatAirSummary,
+    getFlightReconPower,
     launchAirMission,
     processAirFlightsTurn
   };
