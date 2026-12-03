@@ -80,7 +80,7 @@
       ['gen1', '第1発電機', 'generator', 'mid', 'port', 10],
       ['gen2', '第2発電機', 'generator', 'mid', 'starboard', 10],
       ['mag_a', '後部弾薬庫', 'magazine', 'aft', 'center', 13],
-      ['hull_m', '船体区画', 'hull', 'mid', 'center', 5],
+      ['hull_m', '船体区画', 'hull', 'mid', 'port', 5],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 5]
     ],
     cl: [
@@ -90,8 +90,8 @@
       ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 2],
       ['mg2', '後部主砲', 'mainGun', 'aft', 'center', 3],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 6],
-      ['eng1', '機関室', 'engine', 'mid', 'center', 6],
-      ['gen1', '発電機', 'generator', 'mid', 'port', 5],
+      ['eng1', '機関室', 'engine', 'mid', 'port', 6],
+      ['gen1', '発電機', 'generator', 'mid', 'starboard', 5],
       ['hull_m', '船体区画', 'hull', 'mid', 'starboard', 3],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 3]
     ],
@@ -102,8 +102,8 @@
       ['torp', '魚雷発射管', 'torpedo', 'mid', 'starboard', 2],
       ['mg2', '後部両用砲群', 'mainGun', 'aft', 'center', 4],
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 7],
-      ['eng1', '機関室', 'engine', 'mid', 'center', 7],
-      ['gen1', '発電機', 'generator', 'mid', 'port', 6],
+      ['eng1', '機関室', 'engine', 'mid', 'port', 7],
+      ['gen1', '発電機', 'generator', 'mid', 'starboard', 6],
       ['hull_m', '船体区画', 'hull', 'mid', 'starboard', 3],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 3]
     ],
@@ -115,7 +115,7 @@
       ['mag_f', '弾薬庫', 'magazine', 'fore', 'center', 2],
       ['eng1', '機関室', 'engine', 'mid', 'port', 2],
       ['gen1', '発電機', 'generator', 'mid', 'starboard', 2],
-      ['hull_m', '船体区画', 'hull', 'mid', 'center', 1],
+      ['hull_m', '船体区画', 'hull', 'mid', 'port', 1],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
     ],
     pb: [
@@ -126,7 +126,7 @@
       ['mag_f', '弾薬・爆雷庫', 'magazine', 'fore', 'center', 2],
       ['eng1', '機関室', 'engine', 'mid', 'port', 2],
       ['gen1', '発電機', 'generator', 'mid', 'starboard', 1],
-      ['hull_a', '大発・揚陸区画', 'hull', 'aft', 'center', 1],
+      ['hull_a', '大発・揚陸区画', 'hull', 'aft', 'starboard', 1],
       ['prop', 'スクリュー・舵', 'propulsion', 'aft', 'center', 1]
     ],
     aux: [
@@ -221,7 +221,7 @@
     return ship;
   }
 
-  const s = (name, classKey, mods = []) => ensureShipState({ name, classKey, mods });
+  const s = (name, classKey, mods = []) => ({ name, classKey, mods });
 
   // 1942年8月24日 06:00時点 日米全9艦隊初期データ（TF18は8/26 04:00増援出現）
   const INITIAL_FLEET_DEFS = [
