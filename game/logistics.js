@@ -15,6 +15,19 @@
     return Math.round(total);
   }
 
+  function calcBearingDeg(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180;
+    const dLon = (lon2 - lon1) * r;
+    const y = Math.sin(dLon) * Math.cos(lat2 * r);
+    const x = Math.cos(lat1 * r) * Math.sin(lat2 * r) - Math.sin(lat1 * r) * Math.cos(lat2 * r) * Math.cos(dLon);
+    return (Math.atan2(y, x) * (180 / Math.PI) + 360) % 360;
+  }
+
+  function bearingToCompass(deg) {
+    const dirs = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  }
+
   const AIRBASE_TYPES = {
     airfield: {
       key: 'airfield', label: '飛行場', shortIcon: '✈', rangePerLv: 85, ringLabel: '航空行動圏',
@@ -142,18 +155,56 @@
     return rules?.eraLimits?.[eraYear] || rules?.defaultMaxShips || 20;
   };
 
+  function createEmptyIntel() {
+    return {
+      visible: false,
+      everSpotted: false,
+      lastLat: null,
+      lastLon: null,
+      lastTurn: 0,
+      lastDateText: '',
+      headingDeg: null,
+      headingText: '針路不明',
+      estSpeedKt: null,
+      detailLevel: 0, // 0:未発見, 1:艦影のみ, 2:艦種・規模判別, 3:全艦名詳細判別
+      spotterName: '',
+      estimatedCount: 0,
+      estimatedRoles: ''
+    };
+  }
+
+  function ensureFleetIntel(fleet) {
+    if (!fleet) return;
+    if (!fleet.intel) {
+      fleet.intel = { JP: createEmptyIntel(), US: createEmptyIntel() };
+    }
+    ['JP', 'US'].forEach((side) => {
+      if (!fleet.intel[side]) fleet.intel[side] = createEmptyIntel();
+      if (fleet.owner === side) {
+        fleet.intel[side].visible = true;
+        fleet.intel[side].everSpotted = true;
+        fleet.intel[side].detailLevel = 3;
+      }
+    });
+    if (!fleet.knownBy) {
+      fleet.knownBy = { JP: fleet.owner === 'JP', US: fleet.owner === 'US' };
+    }
+  }
+
   const cloneFleetDef = (def, maxShips) => {
     const ships = (def.ships || []).map((sh) => {
       const copy = { ...sh, mods: [...(sh.mods || [])], parts: (sh.parts || []).map((p) => ({ ...p })) };
       global.SolomonAircraft?.initShipAirUnits(copy);
       return copy;
     });
-    return {
+    const f = {
       ...def, maxShips,
       knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) },
       ships,
       waypoints: [], collisionIsland: null
     };
+    ensureFleetIntel(f);
+    return f;
   };
 
   function createInitialFleets(eraYear = 1942) {
@@ -186,30 +237,151 @@
     return Math.round(spec.rangeNm * (unit.airType === 'seaplane' && phase === 'night' ? 0.50 : nightMul));
   }
 
-  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day') {
-    const discoveries = [];
+  function computeDetailLevel(distNm, maxRangeNm, sourceType, phase) {
+    if (phase === 'night') return distNm <= 14 ? 2 : 1;
+    const ratio = distNm / Math.max(1, maxRangeNm);
+    if (sourceType === 'flight') {
+      if (ratio <= 0.45) return 3;
+      if (ratio <= 0.80) return 2;
+      return 1;
+    }
+    if (sourceType === 'fleet') {
+      if (ratio <= 0.35) return 3;
+      if (ratio <= 0.72) return 2;
+      return 1;
+    }
+    if (ratio <= 0.30) return 3;
+    if (ratio <= 0.65) return 2;
+    return 1;
+  }
+
+  function getDetailLevelLabel(lv) {
+    if (lv >= 3) return '精密識別（全艦名・損傷判別）';
+    if (lv === 2) return '艦種・規模判別';
+    return '艦影探知（規模・詳細不明）';
+  }
+
+  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase) {
+    ensureFleetIntel(targetFleet);
+    const intel = targetFleet.intel[observer];
+    const info = getTurnInfo(turn);
+    const wasVisible = intel.visible;
+    const prevDetail = intel.detailLevel;
+
+    // 前回観測位置からの針路・速度推定
+    let headingDeg = intel.headingDeg;
+    if (targetFleet.waypoints && targetFleet.waypoints.length > 0) {
+      headingDeg = calcBearingDeg(targetFleet.lat, targetFleet.lon, targetFleet.waypoints[0][0], targetFleet.waypoints[0][1]);
+    } else if (intel.everSpotted && typeof intel.lastLat === 'number' && typeof intel.lastLon === 'number') {
+      const movedNm = calcNauticalMiles(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon);
+      if (movedNm > 1.5) headingDeg = calcBearingDeg(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon);
+    }
+
+    const newLevel = computeDetailLevel(distNm, maxRangeNm, sourceType, phase);
+    const sum = global.SolomonShips?.summarizeFleetShips(targetFleet);
+    const mov = getFleetMovementSpec(targetFleet);
+
+    intel.visible = true;
+    intel.everSpotted = true;
+    intel.lastLat = targetFleet.lat;
+    intel.lastLon = targetFleet.lon;
+    intel.lastTurn = turn;
+    intel.lastDateText = info.dateText;
+    intel.headingDeg = headingDeg;
+    intel.headingText = typeof headingDeg === 'number' ? `${bearingToCompass(headingDeg)}進` : '停泊/針路不明';
+    intel.estSpeedKt = mov.speedKt;
+    intel.detailLevel = Math.max(wasVisible ? prevDetail : 1, newLevel);
+    intel.spotterName = spotterName;
+    if (sum) {
+      intel.estimatedCount = sum.count;
+      intel.estimatedRoles = sum.roleSummary;
+    }
+    targetFleet.knownBy[observer] = true;
+
+    return {
+      isNewDiscovery: !wasVisible,
+      isUpgraded: wasVisible && intel.detailLevel > prevDetail,
+      detailLevel: intel.detailLevel
+    };
+  }
+
+  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day', turn = 1, airFlights = []) {
+    const events = [];
+    (fleets || []).forEach(ensureFleetIntel);
+
     ['JP', 'US'].forEach((observer) => {
       const enemy = observer === 'JP' ? 'US' : 'JP';
       const fBases = (baseList || []).filter((b) => b.owner === observer);
       const fFleets = (fleets || []).filter((f) => f.owner === observer);
+      const fFlights = (airFlights || []).filter((fl) => fl.owner === observer);
+
       (fleets || []).filter((f) => f.owner === enemy).forEach((ef) => {
-        if (!ef.knownBy) ef.knownBy = { JP: ef.owner === 'JP', US: ef.owner === 'US' };
-        let spotterName = null, spotDist = Infinity;
-        const check = (list, type) => list.forEach((src) => {
-          const r = getEffectiveReconRange(type, src, phase);
-          if (r <= 0) return;
-          const d = calcNauticalMiles(src.lat, src.lon, ef.lat, ef.lon);
-          if (d <= r && d < spotDist) { spotDist = d; spotterName = src.short; }
-        });
-        check(fBases, 'base');
-        check(fFleets, 'fleet');
-        if (spotterName && !ef.knownBy[observer]) {
-          ef.knownBy[observer] = true;
-          discoveries.push({ observer, targetFleet: ef, spotterName, distanceNm: Math.round(spotDist) });
+        const intel = ef.intel[observer];
+        const prevVisible = Boolean(intel.visible);
+        let bestSpotter = null;
+
+        const consider = (name, lat, lon, rangeNm, srcType) => {
+          if (rangeNm <= 0) return;
+          const d = calcNauticalMiles(lat, lon, ef.lat, ef.lon);
+          if (d <= rangeNm) {
+            const lv = computeDetailLevel(d, rangeNm, srcType, phase);
+            if (!bestSpotter || lv > bestSpotter.lv || (lv === bestSpotter.lv && d < bestSpotter.dist)) {
+              bestSpotter = { name, dist: d, rangeNm, srcType, lv };
+            }
+          }
+        };
+
+        fBases.forEach((b) => consider(b.short, b.lat, b.lon, getEffectiveReconRange('base', b, phase), 'base'));
+        fFleets.forEach((fl) => consider(fl.short, fl.lat, fl.lon, getEffectiveReconRange('fleet', fl, phase), 'fleet'));
+        const flightRadius = phase === 'night' ? 18 : 65;
+        fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, flightRadius, 'flight'));
+
+        if (bestSpotter) {
+          const res = registerFleetSighting(
+            observer, ef, bestSpotter.name, bestSpotter.dist, bestSpotter.rangeNm, bestSpotter.srcType, turn, phase
+          );
+          if (res.isNewDiscovery) {
+            events.push({
+              type: 'discovered',
+              observer,
+              targetFleet: ef,
+              spotterName: bestSpotter.name,
+              distanceNm: Math.round(bestSpotter.dist),
+              detailLevel: res.detailLevel
+            });
+          } else if (res.isUpgraded) {
+            events.push({
+              type: 'upgraded',
+              observer,
+              targetFleet: ef,
+              spotterName: bestSpotter.name,
+              distanceNm: Math.round(bestSpotter.dist),
+              detailLevel: res.detailLevel
+            });
+          }
+        } else {
+          if (prevVisible) {
+            intel.visible = false;
+            targetFleetLost(ef, observer);
+            events.push({
+              type: 'lost',
+              observer,
+              targetFleet: ef,
+              lastLat: intel.lastLat,
+              lastLon: intel.lastLon,
+              headingText: intel.headingText
+            });
+          } else {
+            intel.visible = false;
+          }
         }
       });
     });
-    return discoveries;
+    return events;
+  }
+
+  function targetFleetLost(ef, observer) {
+    ef.knownBy[observer] = false;
   }
 
   function calcFleetRouteStats(fleet, waypointsOverride) {
@@ -225,6 +397,7 @@
   global.SolomonLogistics = {
     AIRBASE_TYPES, bases, getBaseById: (id) => bases.find((b) => b.id === id),
     getBaseAirSpec, checkWatchtowerDetections, createInitialFleets, spawnReinforcementFleets,
+    ensureFleetIntel, getDetailLevelLabel,
     getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, calcFleetRouteStats,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立',
     ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
