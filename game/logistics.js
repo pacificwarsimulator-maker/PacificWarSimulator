@@ -79,14 +79,18 @@
 
   const baseCoordMap = new Map(BASE_ROWS.map((r) => [r[0], [r[4], r[5]]]));
 
-  const bases = BASE_ROWS.map(([id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note, routeTargets]) => ({
-    id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note,
-    knownBy: { JP: true, US: true },
-    routes: routeTargets.map(([to, waypoints]) => {
-      const dst = baseCoordMap.get(to);
-      return { to, waypoints, nm: dst ? calcSeaRouteNm(lat, lon, waypoints, dst[0], dst[1]) : 0 };
-    })
-  }));
+  const bases = BASE_ROWS.map(([id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note, routeTargets]) => {
+    const b = {
+      id, name, short, owner, lat, lon, labelSide, fuel, supply, airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, note,
+      knownBy: { JP: true, US: true },
+      routes: routeTargets.map(([to, waypoints]) => {
+        const dst = baseCoordMap.get(to);
+        return { to, waypoints, nm: dst ? calcSeaRouteNm(lat, lon, waypoints, dst[0], dst[1]) : 0 };
+      })
+    };
+    global.SolomonAircraft?.initBaseAirUnits(b);
+    return b;
+  });
 
   function getBaseAirSpec(base) {
     if (!base) return null;
@@ -138,12 +142,19 @@
     return rules?.eraLimits?.[eraYear] || rules?.defaultMaxShips || 20;
   };
 
-  const cloneFleetDef = (def, maxShips) => ({
-    ...def, maxShips,
-    knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) },
-    ships: (def.ships || []).map((sh) => ({ ...sh, mods: [...(sh.mods || [])], parts: (sh.parts || []).map((p) => ({ ...p })) })),
-    waypoints: [], collisionIsland: null
-  });
+  const cloneFleetDef = (def, maxShips) => {
+    const ships = (def.ships || []).map((sh) => {
+      const copy = { ...sh, mods: [...(sh.mods || [])], parts: (sh.parts || []).map((p) => ({ ...p })) };
+      global.SolomonAircraft?.initShipAirUnits(copy);
+      return copy;
+    });
+    return {
+      ...def, maxShips,
+      knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) },
+      ships,
+      waypoints: [], collisionIsland: null
+    };
+  };
 
   function createInitialFleets(eraYear = 1942) {
     const maxShips = getEraMaxShips(eraYear);
