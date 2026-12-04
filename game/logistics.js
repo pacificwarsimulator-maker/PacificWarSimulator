@@ -6,17 +6,31 @@
     return 3440.065 * 2 * Math.atan2(Math.sqrt(Math.min(1, Math.max(0, h))), Math.sqrt(Math.max(0, 1 - h)));
   }
 
+  function calcDestinationPoint(lat, lon, bearingDeg, distNm) {
+    const brng = ((Number(bearingDeg) % 360) + 360) % 360 * RAD, angDist = Math.max(0, Number(distNm) || 0) / 3440.065;
+    const lat1 = lat * RAD, lon1 = lon * RAD;
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angDist) + Math.cos(lat1) * Math.sin(angDist) * Math.cos(brng));
+    const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(angDist) * Math.cos(lat1), Math.cos(angDist) - Math.sin(lat1) * Math.sin(lat2));
+    return [Number((lat2 / RAD).toFixed(4)), Number((lon2 / RAD).toFixed(4))];
+  }
+
+  function calcPointToSegmentNm(pLat, pLon, aLat, aLon, bLat, bLon) {
+    if (typeof aLat !== 'number' || typeof bLat !== 'number') return calcNauticalMiles(pLat, pLon, bLat ?? aLat, bLon ?? aLon);
+    const cosLat = Math.cos(((aLat + bLat) * 0.5) * RAD);
+    const ax = aLon * cosLat, ay = aLat, dx = bLon * cosLat - ax, dy = bLat - ay, lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, ((pLon * cosLat - ax) * dx + (pLat - ay) * dy) / lenSq)) : 0;
+    return calcNauticalMiles(pLat, pLon, aLat + t * (bLat - aLat), aLon + t * (bLon - aLon));
+  }
+
   function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {
-    const pts = [[startLat, startLon], ...(waypoints || [])];
-    if (typeof endLat === 'number' && typeof endLon === 'number') pts.push([endLat, endLon]);
+    const pts = [[startLat, startLon], ...(waypoints || []), ...(typeof endLat === 'number' && typeof endLon === 'number' ? [[endLat, endLon]] : [])];
     let total = 0;
     for (let i = 0; i < pts.length - 1; i++) total += calcNauticalMiles(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
     return Math.round(total);
   }
 
   function calcBearingDeg(lat1, lon1, lat2, lon2) {
-    const dLon = (lon2 - lon1) * RAD;
-    const y = Math.sin(dLon) * Math.cos(lat2 * RAD);
+    const dLon = (lon2 - lon1) * RAD, y = Math.sin(dLon) * Math.cos(lat2 * RAD);
     const x = Math.cos(lat1 * RAD) * Math.sin(lat2 * RAD) - Math.sin(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.cos(dLon);
     return (Math.atan2(y, x) / RAD + 360) % 360;
   }
@@ -52,8 +66,7 @@
   function getBaseAirSpec(base) {
     if (!base) return null;
     const cur = AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.airfield, max = AIRBASE_TYPES[base.maxAirType] || cur;
-    const lv = Math.max(0, base.airbaseLv || 0), maxLv = Math.max(lv, base.maxAirbaseLv || 0);
-    const hasExpansion = lv < maxLv || base.airType !== base.maxAirType;
+    const lv = Math.max(0, base.airbaseLv || 0), maxLv = Math.max(lv, base.maxAirbaseLv || 0), hasExpansion = lv < maxLv || base.airType !== base.maxAirType;
     return { ...cur, lv, maxLv, rangeNm: lv > 0 ? lv * cur.rangePerLv : 0, isHeavyCapable: base.airType === 'airfield' && lv >= 3, hasExpansion, expansionLabel: hasExpansion ? `${max.label} Lv${maxLv}まで` : '最大拡張済', statusText: lv > 0 ? `${cur.label} Lv${lv}` : `未設営（予定: ${cur.label}）` };
   }
 
@@ -61,7 +74,7 @@
     const reports = [], watchtowers = (baseList || []).filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && (b.owner === 'JP' || b.owner === 'US'));
     (airFlights || []).forEach((fl) => watchtowers.forEach((wt) => {
       if (wt.owner === fl.owner) return;
-      const dist = calcNauticalMiles(wt.lat, wt.lon, fl.lat, fl.lon);
+      const dist = calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
       if (dist <= getBaseAirSpec(wt).rangeNm) reports.push({ watchtowerId: wt.id, watchtowerName: wt.name, reporterOwner: wt.owner, targetName: fl.name || '敵編隊', distanceNm: Math.round(dist), headingText: `${bearingToCompass(calcBearingDeg(wt.lat, wt.lon, fl.targetLat, fl.targetLon))}進中` });
     }));
     return reports;
@@ -69,11 +82,12 @@
 
   function getFleetMovementSpec(fleet) {
     const summary = global.SolomonShips?.summarizeFleetShips(fleet) || null;
+    const form = global.SolomonShips?.getFormationSpec ? global.SolomonShips.getFormationSpec(fleet?.formation) : { fuelMul: 1.0, name: '複縦陣' };
     const ecoKt = summary?.ecoKt ?? 15, cruiseKt = summary?.cruiseKt ?? 20, maxKt = summary?.maxKt ?? 26;
     const mode = fleet?.speedMode === 'eco' ? 'eco' : fleet?.speedMode === 'max' ? 'max' : 'cruise';
     const speedKt = mode === 'eco' ? ecoKt : mode === 'max' ? maxKt : cruiseKt;
     const mul = mode === 'eco' ? (fleet?.ecoFuelMultiplier || 0.55) : mode === 'max' ? (fleet?.maxFuelMultiplier || 1.8) : 1.0;
-    return { mode, speedKt, ecoKt, cruiseKt, maxKt, summary, fuelPerHour: (fleet?.baseFuelPerHour || 18) * mul, modeLabel: mode === 'eco' ? '経済航行' : mode === 'max' ? '最大船速' : '通常航行' };
+    return { mode, speedKt, ecoKt, cruiseKt, maxKt, summary, formation: form, fuelPerHour: (fleet?.baseFuelPerHour || 18) * mul * (form.fuelMul || 1.0), modeLabel: mode === 'eco' ? '経済航行' : mode === 'max' ? '最大船速' : '通常航行' };
   }
 
   const getEraMaxShips = (eraYear = 1942) => global.SolomonShips?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || 20;
@@ -82,6 +96,7 @@
   function ensureFleetIntel(fleet) {
     if (!fleet) return;
     if (typeof fleet.radioSilence !== 'boolean') fleet.radioSilence = true;
+    if (!fleet.formation) fleet.formation = fleet.owner === 'US' && fleet.type === 'CV' ? 'ring' : 'double_column';
     if (!fleet.intel) fleet.intel = { JP: createEmptyIntel(), US: createEmptyIntel() };
     ['JP', 'US'].forEach((side) => {
       if (!fleet.intel[side]) fleet.intel[side] = createEmptyIntel();
@@ -91,12 +106,8 @@
   }
 
   const cloneFleetDef = (def, maxShips) => {
-    const ships = (def.ships || []).map((sh) => {
-      const copy = { ...sh, mods: [...(sh.mods || [])], parts: (sh.parts || []).map((p) => ({ ...p })) };
-      global.SolomonAircraft?.initShipAirUnits(copy);
-      return copy;
-    });
-    const f = { ...def, maxShips, radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) }, ships, waypoints: [], collisionIsland: null };
+    const ships = (def.ships || []).map((sh) => { const c = { ...sh, mods: [...(sh.mods || [])], parts: (sh.parts || []).map((p) => ({ ...p })) }; global.SolomonAircraft?.initShipAirUnits(c); return c; });
+    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) }, ships, waypoints: [], collisionIsland: null };
     ensureFleetIntel(f);
     return f;
   };
@@ -108,60 +119,41 @@
   };
 
   function getTurnInfo(turn) {
-    const safeTurn = Math.max(1, Math.min(72, Math.floor(turn || 1))), totalHours = 6 + (safeTurn - 1);
-    const dateText = `8/${24 + Math.floor(totalHours / 24)} ${String(totalHours % 24).padStart(2, '0')}:00`, hour = totalHours % 24;
+    const safeTurn = Math.max(1, Math.min(72, Math.floor(turn || 1))), totalHours = 6 + (safeTurn - 1), hour = totalHours % 24;
+    const dateText = `8/${24 + Math.floor(totalHours / 24)} ${String(hour).padStart(2, '0')}:00`;
     if (hour === 5 || hour === 18) return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'twilight', phaseLabel: hour === 5 ? '黎明' : '薄暮', phaseIcon: '🌅' };
     if (hour >= 19 || hour <= 4) return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'night', phaseLabel: '夜間', phaseIcon: '🌙' };
     return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '☀' };
   }
 
-  // 艦隊の視界（水平線目視）と電探（水上電探・対空電探）の実距離を算出
   function getFleetSensors(fleet, phase = 'day') {
-    const isJp = fleet?.owner === 'JP';
-    const sum = global.SolomonShips?.summarizeFleetShips(fleet);
-    // 水平線見張り（日本軍は熟練見張り員・夜戦光学兵器により夜間に優位）
-    const visualNm = phase === 'day' ? 24 : phase === 'twilight' ? 16 : (isJp ? 13 : 9);
-    const surfaceRadarNm = sum?.maxSurfaceRadarNm || 0;
-    const airRadarNm = sum?.maxAirRadarNm || 0;
-    return {
-      visualNm,
-      surfaceRadarNm,
-      airRadarNm,
-      surfaceEffNm: Math.max(visualNm, surfaceRadarNm),
-      airEffNm: Math.max(visualNm, airRadarNm)
-    };
+    const sum = global.SolomonShips?.summarizeFleetShips(fleet), visualNm = phase === 'day' ? 24 : phase === 'twilight' ? 16 : (fleet?.owner === 'JP' ? 13 : 9);
+    const surfaceRadarNm = sum?.maxSurfaceRadarNm || 0, airRadarNm = sum?.maxAirRadarNm || 0;
+    return { visualNm, surfaceRadarNm, airRadarNm, surfaceEffNm: Math.max(visualNm, surfaceRadarNm), airEffNm: Math.max(visualNm, airRadarNm) };
   }
 
-  // 基地の自動警戒圏（沿岸レーダー・見張り。遠距離は手動の偵察発進でカバー）
   function getBaseAutoGuardRange(base, phase = 'day') {
     if (!base || (base.airbaseLv || 0) <= 0) return 0;
     if (base.airType === 'watchtower') return getBaseAirSpec(base).rangeNm;
-    const nightMul = phase === 'night' ? 0.55 : phase === 'twilight' ? 0.78 : 1.0;
     const baseGuard = base.airType === 'airfield' ? (32 + base.airbaseLv * 5) : base.airType === 'seaplane' ? (28 + base.airbaseLv * 6) : 20;
-    return Math.round(baseGuard * nightMul);
+    return Math.round(baseGuard * (phase === 'night' ? 0.55 : phase === 'twilight' ? 0.78 : 1.0));
   }
 
-  function getEffectiveReconRange(sourceType, unit, phase = 'day') {
-    if (sourceType === 'fleet') return getFleetSensors(unit, phase).surfaceEffNm;
-    return getBaseAutoGuardRange(unit, phase);
-  }
+  const getEffectiveReconRange = (sourceType, unit, phase = 'day') => sourceType === 'fleet' ? getFleetSensors(unit, phase).surfaceEffNm : getBaseAutoGuardRange(unit, phase);
 
   function calcDetectionChance(distNm, maxRangeNm, srcType, phase, reconPower = 12, isRadar = false) {
     if (isRadar) return 0.98;
     const ratio = distNm / Math.max(1, maxRangeNm);
     if (ratio <= 0.45) return 0.96;
-    let p = Math.max(0.32, 1.0 - ratio * 0.62);
-    if (srcType === 'flight') p *= Math.max(0.68, Math.min(1.25, 0.74 + reconPower / 32));
-    else if (srcType === 'base') p *= 0.90;
-    if (phase === 'night') p *= 0.82; else if (phase === 'twilight') p *= 0.90;
+    let p = Math.max(0.32, 1.0 - ratio * 0.62) * (srcType === 'flight' ? Math.max(0.68, Math.min(1.25, 0.74 + reconPower / 32)) : srcType === 'base' ? 0.90 : 1.0);
+    if (phase !== 'day') p *= phase === 'night' ? 0.82 : 0.90;
     return Math.max(0.25, Math.min(0.98, p));
   }
 
   function computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly = false) {
     if (isRadarOnly) return 1;
     if (phase === 'night') return distNm <= 10 ? 2 : 1;
-    const r = distNm / Math.max(1, maxRangeNm);
-    const [t3, t2] = sourceType === 'flight' ? [0.48, 0.82] : [0.45, 0.80];
+    const r = distNm / Math.max(1, maxRangeNm), [t3, t2] = sourceType === 'flight' ? [0.48, 0.82] : [0.45, 0.80];
     return r <= t3 ? 3 : r <= t2 ? 2 : 1;
   }
 
@@ -210,15 +202,12 @@
   function evaluateSigintInterceptions(fleets, baseList = bases, playerSide = 'JP') {
     const reports = [];
     ['JP', 'US'].forEach((observer) => {
-      const enemy = observer === 'JP' ? 'US' : 'JP';
-      const intelBases = (baseList || []).filter((b) => b.owner === observer && (b.airbaseLv || 0) >= 2);
+      const enemy = observer === 'JP' ? 'US' : 'JP', intelBases = (baseList || []).filter((b) => b.owner === observer && (b.airbaseLv || 0) >= 2);
       (fleets || []).filter((f) => f.owner === enemy && f.radioSilence === false && !f.intel?.[observer]?.visible).forEach((ef) => {
         const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
           .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < 0.55)
           .map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
-        if (hits.length && observer === playerSide) {
-          reports.push(`📡【通信傍受】${hits.join('・')}に米艦隊の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
-        }
+        if (hits.length && observer === playerSide) reports.push(`📡【通信傍受】${hits.join('・')}に米艦隊の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
       });
     });
     return reports;
@@ -230,21 +219,19 @@
 
     ['JP', 'US'].forEach((observer) => {
       const enemy = observer === 'JP' ? 'US' : 'JP';
-      const fBases = (baseList || []).filter((b) => b.owner === observer);
-      const fFleets = (fleets || []).filter((f) => f.owner === observer);
-      const fFlights = (airFlights || []).filter((fl) => fl.owner === observer);
+      const fBases = (baseList || []).filter((b) => b.owner === observer), fFleets = (fleets || []).filter((f) => f.owner === observer), fFlights = (airFlights || []).filter((fl) => fl.owner === observer);
 
       (fleets || []).filter((f) => f.owner === enemy).forEach((ef) => {
         const intel = ef.intel[observer], prevVis = Boolean(intel.visible);
         let best = null;
         const shadower = fFlights.find((af) => af.status === 'shadowing' && af.targetFleetId === ef.id);
         if (shadower) {
-          best = { name: shadower.shortName || shadower.name, dist: 0, rangeNm: 65, srcType: 'flight', lv: 3, isRadar: false, isSilent: false, isShadowing: true };
+          best = { name: shadower.shortName || shadower.name, dist: 0, rangeNm: 32, srcType: 'flight', lv: 3, isRadar: false, isSilent: false, isShadowing: true };
         } else {
-          const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false) => {
+          const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false, prevLat = null, prevLon = null) => {
             const effRange = Math.max(visualNm, surfaceRadarNm);
             if (effRange <= 0) return;
-            const d = calcNauticalMiles(lat, lon, ef.lat, ef.lon);
+            const d = (srcType === 'flight' && typeof prevLat === 'number') ? calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm;
             if (Math.random() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
@@ -256,7 +243,7 @@
           };
           fBases.forEach((b) => consider(b.short, b.lat, b.lon, getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
           fFleets.forEach((fl) => { const s = getFleetSensors(fl, phase); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
-          fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, phase === 'night' ? 18 : 65, 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false));
+          fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24), 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false, af.prevLat, af.prevLon));
         }
 
         if (best) {
@@ -274,18 +261,15 @@
   function calcFleetRouteStats(fleet, waypointsOverride) {
     const wps = waypointsOverride !== undefined ? waypointsOverride : (fleet?.waypoints || []);
     if (!fleet || !wps.length) return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
-    const { speedKt, fuelPerHour } = getFleetMovementSpec(fleet), nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps);
-    const rawHours = nm / Math.max(1, speedKt), fuelCost = Math.round(rawHours * fuelPerHour);
+    const { speedKt, fuelPerHour } = getFleetMovementSpec(fleet), nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps), rawHours = nm / Math.max(1, speedKt), fuelCost = Math.round(rawHours * fuelPerHour);
     return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost, outOfFuel: fuelCost > fleet.fuel };
   }
 
   global.SolomonLogistics = {
     AIRBASE_TYPES, bases, getBaseById: (id) => bases.find((b) => b.id === id),
     getBaseAirSpec, getBaseAutoGuardRange, getFleetSensors, checkWatchtowerDetections, createInitialFleets, spawnReinforcementFleets,
-    ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions,
-    getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, calcFleetRouteStats,
-    ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立',
-    ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
-    calcNauticalMiles, calcSeaRouteNm, calcBearingDeg, bearingToCompass
+    ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, calcFleetRouteStats,
+    ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立', ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
+    calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcSeaRouteNm, calcBearingDeg, bearingToCompass
   };
 })(window);
