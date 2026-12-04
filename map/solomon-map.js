@@ -140,7 +140,7 @@
     ['エスペランス岬', -9.24, 159.58, 8.5, 'detail', true], ['ルンガ岬', -9.39, 160.05, 8.5, 'detail', true], ['タイボ岬', -9.43, 160.40, 8.5, 'detail', true]
   ].map(([ja, lat, lon, size, level, landmark]) => ({ ja, lat, lon, size, level, landmark }));
 
-  const isNearAnchorage = (lat, lon) => (global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, lon - b.lon) <= 0.06);
+  const isNearAnchorage = (lat, lon, baseList) => (baseList || global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, lon - b.lon) <= 0.06);
 
   function isPointInPolygon(lat, lon, poly) {
     let inside = false;
@@ -158,8 +158,8 @@
     return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? [aLat + t * rLat, aLon + t * rLon] : null;
   }
 
-  function isPointOnLand(lat, lon) {
-    if (isNearAnchorage(lat, lon)) return null;
+  function isPointOnLand(lat, lon, baseList = null) {
+    if (isNearAnchorage(lat, lon, baseList)) return null;
     for (const isl of ISLANDS) {
       const b = isl.bbox;
       if (b && (lat < b.minLat || lat > b.maxLat || lon < b.minLon || lon > b.maxLon)) continue;
@@ -168,7 +168,7 @@
     return null;
   }
 
-  function findSegmentHitIsland(p1, p2) {
+  function findSegmentHitIsland(p1, p2, baseList = null) {
     const minLat = Math.min(p1[0], p2[0]), maxLat = Math.max(p1[0], p2[0]), minLon = Math.min(p1[1], p2[1]), maxLon = Math.max(p1[1], p2[1]);
     for (const isl of ISLANDS) {
       const b = isl.bbox;
@@ -176,30 +176,30 @@
       const poly = isl.coords;
       for (let i = 0; i < poly.length; i++) {
         const hit = getIntersection(p1[0], p1[1], p2[0], p2[1], poly[i][0], poly[i][1], poly[(i + 1) % poly.length][0], poly[(i + 1) % poly.length][1]);
-        if (hit && !isNearAnchorage(hit[0], hit[1])) return isl;
+        if (hit && !isNearAnchorage(hit[0], hit[1], baseList)) return isl;
       }
     }
     return null;
   }
 
-  function checkRouteLandCollision(pts) {
+  function checkRouteLandCollision(pts, baseList = null) {
     if (!pts || pts.length < 2) return { hasCollision: false, islandName: null };
     for (let s = 0; s < pts.length - 1; s++) {
-      const endIsl = isPointOnLand(pts[s + 1][0], pts[s + 1][1]);
+      const endIsl = isPointOnLand(pts[s + 1][0], pts[s + 1][1], baseList);
       if (endIsl) return { hasCollision: true, islandName: endIsl };
-      const hitIsl = findSegmentHitIsland(pts[s], pts[s + 1]);
+      const hitIsl = findSegmentHitIsland(pts[s], pts[s + 1], baseList);
       if (hitIsl) return { hasCollision: true, islandName: hitIsl.name };
     }
     return { hasCollision: false, islandName: null };
   }
 
-  function buildAvoidanceWaypoints(startPt, targetPt) {
-    if (isPointOnLand(targetPt[0], targetPt[1])) return { waypoints: [], avoidedIslands: [], blockedByLand: true };
+  function buildAvoidanceWaypoints(startPt, targetPt, baseList = null) {
+    if (isPointOnLand(targetPt[0], targetPt[1], baseList)) return { waypoints: [], avoidedIslands: [], blockedByLand: true };
     const avoidedSet = new Set(), path = [startPt, targetPt];
     for (let iter = 0; iter < 10; iter++) {
       let replaced = false;
       for (let s = 0; s < path.length - 1; s++) {
-        const p1 = path[s], p2 = path[s + 1], hitIsland = findSegmentHitIsland(p1, p2);
+        const p1 = path[s], p2 = path[s + 1], hitIsland = findSegmentHitIsland(p1, p2, baseList);
         if (!hitIsland) continue;
         const poly = hitIsland.coords, n = poly.length, step = Math.max(1, Math.floor(n / 36));
         let bestWp = null, bestCost = Infinity;
@@ -208,7 +208,7 @@
           const tLat = next[0] - prev[0], tLon = next[1] - prev[1], tLen = Math.hypot(tLat, tLon) || 0.01;
           for (const norm of [[-tLon / tLen, tLat / tLen], [tLon / tLen, -tLat / tLen]]) {
             const cLat = Number((curr[0] + norm[0] * 0.085).toFixed(3)), cLon = Number((curr[1] + norm[1] * 0.085).toFixed(3));
-            if (isPointOnLand(cLat, cLon) || Math.hypot(cLat - p1[0], cLon - p1[1]) < 0.03 || Math.hypot(cLat - p2[0], cLon - p2[1]) < 0.03) continue;
+            if (isPointOnLand(cLat, cLon, baseList) || Math.hypot(cLat - p1[0], cLon - p1[1]) < 0.03 || Math.hypot(cLat - p2[0], cLon - p2[1]) < 0.03) continue;
             const cost = Math.hypot(cLat - p1[0], cLon - p1[1]) + Math.hypot(p2[0] - cLat, p2[1] - cLon);
             if (cost < bestCost) { bestCost = cost; bestWp = [cLat, cLon]; }
           }
@@ -413,7 +413,7 @@
   }
 
   function drawMap(ctx, w, h, state) {
-    const logistics = global.SolomonLogistics, playerSide = state?.playerSide || 'JP';
+    const logistics = global.SolomonLogistics, playerSide = state?.playerSide || 'JP', factionState = state?.factionState || null;
     const baseList = state?.bases || logistics?.bases || [], allFleets = state?.fleets || [];
     const friendlyFleets = allFleets.filter((f) => f.owner === playerSide), friendlyBases = baseList.filter((b) => b.owner === playerSide);
     const friendlyFlights = (state?.airFlights || []).filter((fl) => fl.owner === playerSide);
@@ -435,7 +435,7 @@
       const c = geoToPixel(selFleetDisp.lat, selFleetDisp.lon, w, h);
       ctx.save();
       if (selFleetObj.owner === playerSide) {
-        const kt = logistics?.getFleetMovementSpec(selFleetObj).speedKt || 20;
+        const kt = logistics?.getFleetMovementSpec(selFleetObj, factionState).speedKt || 20;
         drawRangeRing(ctx, c, kt * 12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, kt * 24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${kt * 12}nm)`, c, kt * 12 * pxPerNm, 'rgba(140, 224, 255, 0.78)'], [`24h(${kt * 24}nm)`, c, kt * 24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
@@ -446,7 +446,7 @@
         ringLabels.push([`推定移動圏(${estRadius}nm)`, c, estRadius * pxPerNm, 'rgba(255, 204, 128, 0.82)']);
       }
       ctx.restore();
-    } else if (selBaseObj) {
+    } else if (selBaseObj && (!logistics?.isBaseKnownTo || logistics.isBaseKnownTo(selBaseObj, playerSide))) {
       const airSpec = logistics?.getBaseAirSpec(selBaseObj);
       if (airSpec?.rangeNm > 0) {
         const c = geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h);
@@ -491,6 +491,7 @@
     });
 
     baseList.forEach((b) => {
+      if (logistics?.isBaseKnownTo && !logistics.isBaseKnownTo(b, playerSide)) return;
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const isSel = selType === 'base' && b.id === selId, airSpec = logistics?.getBaseAirSpec(b);
@@ -526,7 +527,7 @@
         if (isSel) { ctx.fillStyle = '#fff'; ctx.font = 'bold 8.5px sans-serif'; ctx.fillText(String(i), sPts[i].x + 6, sPts[i].y - 4); }
       }
       if (isSel && logistics) {
-        const st = logistics.calcFleetRouteStats(f), last = sPts[sPts.length - 1], alert = isBad || st.outOfFuel;
+        const st = logistics.calcFleetRouteStats(f, undefined, factionState), last = sPts[sPts.length - 1], alert = isBad || st.outOfFuel;
         const text = isBad ? `⚠ 陸地接触(${f.collisionIsland})` : `${st.nm}nm / ${st.hours}h / 燃料-${st.fuelCost}${st.outOfFuel ? '(不足!)' : ''}`;
         ctx.font = 'bold 10px sans-serif';
         const tw = ctx.measureText(text).width, bx = Math.max(8, Math.min(w - tw - 16, last.x - tw * 0.5)), by = Math.max(38, Math.min(h - 24, last.y + 18));
@@ -591,6 +592,7 @@
     if (best) return best;
 
     (basesArg || global.SolomonLogistics?.bases || []).forEach((item) => {
+      if (global.SolomonLogistics?.isBaseKnownTo && !global.SolomonLogistics.isBaseKnownTo(item, playerSide)) return;
       const pos = geoToPixel(item.lat, item.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const d = Math.hypot(pos.x - cx, pos.y - cy);
