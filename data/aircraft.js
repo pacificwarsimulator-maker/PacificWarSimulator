@@ -169,13 +169,16 @@
     const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetFleet.lat, targetFleet.lon, originLat, originLon)) : '不明';
     logs.push(`✈【空襲発生】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetFleet.name}へ突入！`);
 
+    // 1. 目標艦隊の直衛戦闘機（CAP）＋対空電探による早期警戒迎撃補正
     const capReady = getReadyAirMap('fleet', targetFleet);
     const capFighters = ['zero_21', 'f4f_4'].filter((k) => (capReady[k] || 0) > 0);
     const capCount = capFighters.reduce((a, k) => a + Math.min(capReady[k], 12), 0);
     if (capCount > 0 && phase !== 'night') {
+      const airRadarNm = shipApi ? (shipApi.summarizeFleetShips(targetFleet).maxAirRadarNm || 0) : 0;
+      const radarBonus = airRadarNm >= 50 ? 1.28 : airRadarNm > 0 ? 1.12 : 1.0;
       const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => a + (AIRCRAFT_TYPES[k]?.category === 'fighter' ? c * AIRCRAFT_TYPES[k].airCombat : 0), 0);
-      const capPower = capCount * 26;
-      const attRate = Math.min(0.45, (capPower / Math.max(80, capPower + escortPower)) * 0.42);
+      const capPower = capCount * 26 * radarBonus;
+      const attRate = Math.min(0.48, (capPower / Math.max(80, capPower + escortPower)) * 0.44);
       const capLoss = Math.min(capCount, Math.floor((escortPower / Math.max(100, capPower + escortPower)) * capCount * 0.45));
       let lostTotal = 0;
       Object.keys(flight.squadrons).forEach((k) => {
@@ -183,7 +186,7 @@
         flight.squadrons[k] = cur - loss; lostTotal += loss;
       });
       if (capLoss > 0 && capFighters[0]) consumeAirFromSource('fleet', targetFleet, { [capFighters[0]]: capLoss });
-      logs.push(`⚔ 直衛戦闘機（${capCount}機）が迎撃！攻撃隊${lostTotal}機撃墜・直衛機${capLoss}機喪失。`);
+      logs.push(`⚔ ${airRadarNm >= 50 ? '対空電探警戒下の' : ''}直衛戦闘機（${capCount}機）が迎撃！攻撃隊${lostTotal}機撃墜・直衛機${capLoss}機喪失。`);
     }
 
     const totalAa = shipApi ? shipApi.summarizeFleetShips(targetFleet).totalAa || 30 : 40;
@@ -285,7 +288,7 @@
         if (fl.status === 'outbound') {
           if (fl.mission === 'recon') {
             const nearEnemy = (fleets || []).filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
-              .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= 55).sort((a, b) => a.d - b.d)[0]?.f;
+              .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= 65).sort((a, b) => a.d - b.d)[0]?.f;
             const retDist = origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120;
             if (nearEnemy && phase !== 'night' && fl.flownNm + retDist + stepNm * 0.7 <= (fl.maxRangeNm || 400) * 2.0) {
               fl.status = 'shadowing'; fl.targetFleetId = nearEnemy.id; fl.lat = nearEnemy.lat; fl.lon = nearEnemy.lon;
