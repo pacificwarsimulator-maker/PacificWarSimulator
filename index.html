@@ -95,8 +95,9 @@
   .zone-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
   .zone-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
   .zone-col-label { text-align: center; font-size: 9px; color: #6c96bd; border-bottom: 1px dashed rgba(64,126,178,0.3); padding-bottom: 1px; }
-  .ship-silhouette-wrap { margin: 5px 0; }
-  .ship-silhouette-wrap svg { display: block; width: 100%; height: 54px; }
+  .ship-silhouette-wrap { margin: 5px 0; display: flex; align-items: center; gap: 6px; }
+  .ship-silhouette-wrap .side-svg { flex: 1; min-width: 0; height: 64px; display: block; }
+  .ship-silhouette-wrap .list-svg { width: 76px; height: 64px; flex-shrink: 0; display: block; background: rgba(4, 14, 26, 0.72); border: 1px solid #1e4366; border-radius: 4px; }
   .hull-caption { text-align: center; font-size: 9.5px; color: #bfe0ff; margin-top: -2px; margin-bottom: 4px; }
   .part-badge { padding: 2px 4px; border-radius: 3px; font-size: 9px; line-height: 1.25; border: 1px solid #389e0d; background: rgba(16, 50, 36, 0.92); color: #d9f7be; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
   .part-badge.warn { background: #3b2d0a; border-color: #faad14; color: #fff1b8; }
@@ -315,27 +316,126 @@
     if (mode === 'air_recon' || mode === 'air_strike') leftPanel.scrollTop = 0;
   }
 
-  function buildShipSilhouetteSvg(layout) {
-    const r = (x, y, w, h, f = '#64748b', s = '#cbd5e1', rx = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="1"/>`;
+  function buildShipSilhouetteSvg(layout, st = {}) {
+    const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
-    const l = (x1, y1, x2, y2, s = '#e2e8f0', sw = 1.2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s}" stroke-width="${sw}"/>`;
-    const turret = (x, y, w, h, dir, bx = 16, sw = 1.3) => r(x, y, w, h) + (dir < 0 ? l(x - bx, y + 2, x, y + 1, '#e2e8f0', sw) : l(x + w, y + 2, x + w + bx, y + 1, '#e2e8f0', sw));
-    const funnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY} ${x + w - 4},${topY} ${x + w},${baseY}`);
-    const bridge = (x, topY, baseY, w, mastY) => p(`${x},${baseY} ${x + 6},${topY} ${x + w - 4},${topY} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.1) + l(x + w * 0.55, mastY, x + w * 0.55, topY, '#cbd5e1', 1.1);
-    const base = `<line x1="6" y1="36" x2="354" y2="36" stroke="#3b82f6" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>` + p('22,36 28,45 332,45 344,36', '#3b1d22', '#7f3b44') + r(18, 38, 5, 6, '#64748b', 'none') + `<circle cx="26" cy="41" r="2.2" fill="#94a3b8"/>`;
-    const shapes = {
-      cv: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(24, 20, 314, 4) + r(225, 11, 22, 9, '#475569', '#94a3b8') + l(236, 4, 236, 11, '#cbd5e1') + l(231, 7, 241, 7, '#cbd5e1', 1),
-      cvl: () => p('28,36 36,24 328,24 344,36', '#475569', '#94a3b8', 1.1) + r(36, 20, 290, 4) + r(225, 11, 22, 9, '#475569', '#94a3b8') + l(236, 4, 236, 11, '#cbd5e1') + l(231, 7, 241, 7, '#cbd5e1', 1),
-      bb: () => p('22,36 30,27 330,27 348,36', '#475569', '#94a3b8', 1.1) + turret(52, 22, 24, 5, -1, 18, 1.5) + turret(82, 20, 22, 7, -1, 18, 1.5) + funnel(122, 15, 27, 26) + funnel(160, 13, 27, 26) + bridge(198, 7, 27, 30, 2) + turret(244, 20, 22, 7, 1, 18, 1.5) + turret(274, 22, 24, 5, 1, 18, 1.5),
-      ca: () => p('24,36 30,28 332,28 348,36', '#475569', '#94a3b8', 1.1) + turret(58, 23, 22, 5, -1) + funnel(136, 16, 28, 24) + funnel(168, 15, 28, 24) + bridge(204, 10, 28, 28, 4) + turret(256, 21, 20, 7, 1, 18) + turret(284, 23, 22, 5, 1),
-      ca_tone: () => p('24,36 28,28 332,28 348,36', '#475569', '#94a3b8', 1.1) + r(34, 25, 76, 3, '#1e3a5f', '#38bdf8') + l(116, 18, 116, 28, '#cbd5e1', 1) + funnel(136, 16, 28, 24) + funnel(168, 15, 28, 24) + bridge(200, 10, 28, 26, 4) + turret(234, 23, 18, 5, -1, 10) + turret(256, 23, 18, 5, 1, 14) + turret(278, 20, 18, 8, 1, 16) + turret(300, 23, 18, 5, 1, 16),
-      cl: () => p('26,36 32,29 332,29 348,36', '#475569', '#94a3b8', 1.1) + turret(58, 24, 14, 5, -1, 14) + turret(82, 25, 12, 4, -1, 12) + funnel(122, 18, 29, 15) + funnel(146, 17, 29, 15) + funnel(170, 17, 29, 15) + bridge(204, 12, 29, 26, 5) + turret(268, 25, 12, 4, 1, 12) + turret(290, 24, 14, 5, 1, 14),
-      cl_aa: () => p('24,36 30,28 332,28 348,36', '#475569', '#94a3b8', 1.1) + turret(46, 24, 16, 4, -1, 12) + turret(68, 21, 16, 7, -1, 12) + turret(90, 18, 16, 10, -1, 12) + funnel(134, 16, 28, 21) + funnel(166, 16, 28, 21) + bridge(198, 11, 28, 28, 4) + turret(246, 18, 16, 10, 1, 12) + turret(268, 21, 16, 7, 1, 12) + turret(290, 24, 16, 4, 1, 12),
-      dd: () => p('28,36 34,29 330,29 346,36', '#475569', '#94a3b8', 1.1) + turret(64, 24, 18, 5, -1, 14) + r(132, 23, 22, 6, '#334155', '#94a3b8') + funnel(168, 18, 29, 20) + bridge(212, 14, 29, 26, 7) + turret(276, 24, 18, 5, 1, 16),
-      pb: () => p('28,36 32,30 220,30 232,26 334,26 346,36', '#475569', '#94a3b8', 1.1) + r(44, 26, 38, 4, '#1e3a5f', '#38bdf8') + turret(94, 25, 14, 5, -1, 12) + funnel(146, 20, 30, 18) + funnel(180, 19, 30, 18) + bridge(236, 14, 26, 24, 8) + turret(284, 21, 14, 5, 1, 14),
-      aux: () => p('30,36 36,26 326,26 342,36', '#475569', '#94a3b8', 1.1) + r(76, 21, 54, 5, '#334155', '#64748b', 0) + bridge(166, 13, 26, 34, 10) + l(150, 10, 150, 26, '#94a3b8') + l(224, 10, 224, 26, '#94a3b8') + r(242, 21, 54, 5, '#334155', '#64748b', 0)
+    const path = (d, f = '#475569', s = '#94a3b8', sw = 1.1) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
+    const l = (x1, y1, x2, y2, s = '#cbd5e1', sw = 1) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s}" stroke-width="${sw}"/>`;
+    const turret = (x, y, w, h, dir, bx = 16, sw = 1.3, barbetteH = 0) => {
+      const barb = barbetteH > 0 ? r(x + 2, y + h, w - 4, barbetteH, '#3b4c5e', '#7c93ab', 0) : '';
+      const pts = dir < 0 ? `${x + 3},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` : `${x},${y} ${x + w - 3},${y} ${x + w},${y + h} ${x},${y + h}`;
+      const barrel = dir < 0 ? l(x - bx, y + h * 0.45, x + 2, y + h * 0.35, '#e2e8f0', sw) + l(x - bx * 0.92, y + h * 0.65, x + 2, y + h * 0.55, '#94a3b8', sw * 0.85)
+        : l(x + w - 2, y + h * 0.35, x + w + bx, y + h * 0.45, '#e2e8f0', sw) + l(x + w - 2, y + h * 0.55, x + w + bx * 0.92, y + h * 0.65, '#94a3b8', sw * 0.85);
+      return barb + p(pts, '#64748b', '#e2e8f0', 0.9) + barrel;
     };
-    return `<svg viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
+    const funnel = (x, topY, baseY, w, rake = 3) => p(`${x},${baseY} ${x + 3 + rake},${topY} ${x + w - 3 + rake},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95)
+      + p(`${x + 3 + rake},${topY} ${x + 3.4 + rake},${topY + 2.2} ${x + w - 2.6 + rake},${topY + 2.2} ${x + w - 3 + rake},${topY}`, '#1e293b', 'none');
+    const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95)
+      + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
+    const mast = (x, topY, baseY, spread = 5) => l(x, topY, x - spread, baseY, '#94a3b8', 0.9) + l(x, topY, x + spread * 0.7, baseY, '#cbd5e1', 1.1) + l(x - spread * 0.8, topY + (baseY - topY) * 0.35, x + spread * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - spread * 0.5, topY + (baseY - topY) * 0.16, x + spread * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
+    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0)
+      + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5)
+      + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
+    const hull = (sternX, deckY, stepX, stepY, bowDeckX, bowTipX) => {
+      const d = stepX
+        ? `M${sternX},37 L${sternX + 4},${deckY} L${stepX},${deckY} L${stepX + 4},${stepY} L${bowDeckX},${stepY} Q${bowDeckX + 7},${stepY + 3} ${bowTipX},37 Z`
+        : `M${sternX},37 L${sternX + 5},${deckY} L${bowDeckX},${deckY} Q${bowDeckX + 7},${deckY + 3} ${bowTipX},37 Z`;
+      let ports = '';
+      for (let px = sternX + 18; px < bowDeckX - 10; px += 14) ports += `<circle cx="${px}" cy="${(px >= (stepX || 999) ? stepY : deckY) + 3.5}" r="0.8" fill="#0f172a"/>`;
+      return path(d, '#475569', '#94a3b8', 1.1) + ports;
+    };
+    const base = `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>`
+      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1)
+      + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>`
+      + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2);
+
+    const shapes = {
+      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1)
+        + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7)
+        + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6)
+        + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1)
+        + path('M218,20 L221,11 L242,11 L245,20 Z', '#475569', '#cbd5e1', 1) + r(224, 8, 14, 3, '#64748b', '#e2e8f0', 0.4)
+        + mast(231, 2, 11, 4) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
+      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1)
+        + r(54, 25, 250, 7, '#1e293b', '#475569', 0) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5)
+        + l(48, 24, 42, 31, '#94a3b8', 1) + l(312, 24, 320, 31, '#94a3b8', 1)
+        + path('M220,20 L223,12 L240,12 L243,20 Z', '#475569', '#cbd5e1', 1) + mast(231, 3, 12, 4)
+        + r(72, 23, 14, 4, '#475569', '#cbd5e1', 0.5) + r(268, 23, 14, 4, '#475569', '#cbd5e1', 0.5),
+      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + mast(222, 2, 25, 5)
+        + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3)
+        + funnel(122, 14, 28, 22, 2) + funnel(154, 12, 28, 24, 2) + pagoda(188, 6, 28, 32)
+        + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5)
+        + r(114, 23, 72, 5, '#3b4c5e', '#94a3b8', 0.5),
+      ca: () => hull(23, 29, 235, 26, 335, 349) + mast(110, 8, 29, 5) + mast(228, 4, 26, 5)
+        + turret(54, 23, 21, 5, -1, 16, 1.3) + r(120, 24, 76, 5, '#3b4c5e', '#94a3b8', 0.5)
+        + curvedFunnel(134, 15, 29, 22) + funnel(166, 15, 29, 18, 2) + pagoda(196, 9, 26, 30)
+        + turret(248, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(278, 21, 21, 5, 1, 16, 1.3),
+      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4)
+        + mast(118, 8, 29, 5) + mast(218, 4, 26, 5) + r(124, 24, 68, 5, '#3b4c5e', '#94a3b8', 0.5)
+        + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18, 2) + pagoda(192, 9, 26, 28)
+        + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2)
+        + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
+      cl: () => hull(25, 30, 245, 27, 336, 349) + mast(102, 10, 30, 4) + mast(230, 5, 27, 4)
+        + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1)
+        + funnel(118, 18, 30, 14, 2) + funnel(140, 17, 30, 14, 2) + funnel(162, 17, 30, 14, 2)
+        + path('M196,27 L202,12 L222,12 L226,27 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4)
+        + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
+      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + mast(114, 8, 29, 4) + mast(226, 4, 26, 4)
+        + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + turret(84, 18, 15, 4.5, -1, 11, 1.1, 6)
+        + funnel(130, 16, 29, 18, 2) + funnel(160, 16, 29, 18, 2)
+        + path('M194,26 L200,11 L222,11 L226,26 Z', '#475569', '#cbd5e1', 1) + r(198, 9, 18, 3, '#64748b', '#e2e8f0', 0.4)
+        + turret(242, 15, 15, 4.5, 1, 11, 1.1, 6) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
+      dd: () => hull(27, 30, 252, 27, 334, 347) + mast(112, 12, 30, 4) + mast(236, 7, 27, 4)
+        + turret(60, 25, 16, 4.5, -1, 13, 1.1) + r(126, 24, 22, 5.5, '#334155', '#94a3b8', 0.5)
+        + funnel(164, 18, 30, 18, 2) + path('M206,27 L212,14 L232,14 L236,27 Z', '#475569', '#cbd5e1', 1)
+        + r(210, 12, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
+      pb: () => hull(27, 31, 224, 27, 336, 347) + r(42, 27, 38, 4, '#1e3a5f', '#38bdf8', 0.4)
+        + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15, 2) + funnel(176, 19, 31, 15, 2)
+        + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3)
+        + turret(282, 22, 13, 4.5, 1, 13, 1.1),
+      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3)
+        + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4)
+        + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8)
+        + r(240, 22, 52, 5, '#334155', '#64748b', 0.3)
+    };
+
+    const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
+    const sinkRatio = st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0;
+    const sinkY = sinkRatio * 9;
+    const isCv = layout === 'cv' || layout === 'cvl';
+    const isHeavy = layout === 'bb' || layout === 'ca' || layout === 'ca_tone';
+    const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
+
+    const crossHull = isCv
+      ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
+        + `<rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
+        + `<rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
+        + `<line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>`
+      : isHeavy
+      ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
+        + `<rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
+        + `<polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
+        + `<line x1="38" y1="10" x2="38" y2="15" stroke="#cbd5e1" stroke-width="0.9"/>`
+      : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
+        + `<rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
+        + `<line x1="38" y1="15" x2="38" y2="24" stroke="#cbd5e1" stroke-width="0.9"/>`;
+
+    const crossBottom = `<path d="M${isCv ? 29 : isHeavy ? 29 : 31},34 L31,39 L45,39 L${isCv ? 47 : isHeavy ? 47 : 45},34 Z" fill="#451a22" stroke="#883947" stroke-width="0.8"/>`;
+
+    const listSvg = `<svg class="list-svg" viewBox="0 0 76 50">`
+      + `<line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/>`
+      + `<line x1="38" y1="34" x2="31" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<line x1="38" y1="34" x2="45" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<line x1="38" y1="34" x2="22" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<line x1="38" y1="34" x2="54" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossBottom}${crossHull}</g>`
+      + `<rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/>`
+      + `<line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/>`
+      + `<text x="5" y="12" font-size="7" fill="#7ea8cc">左</text><text x="64" y="12" font-size="7" fill="#7ea8cc">右</text>`
+      + `<text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text>`
+      + `</svg>`;
+
+    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>${listSvg}`;
   }
 
   function openShipDetailModal(fleet, ship) {
@@ -350,12 +450,12 @@
     };
     const byZonePos = (z, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map(renderPart).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
     const arm = st.armament, fmtGun = (tot, act, lbl) => tot > 0 ? (st.gunBlockedByList ? '<span class="warn-text">大傾斜射撃不能</span>' : `${lbl}（${act}/${tot}群稼働）`) : lbl;
-    const maxAirCap = shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0;
+    const maxAirCap = st.airCap ?? (shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0);
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div>` +
       `<div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZonePos('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZonePos('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZonePos('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.layout)}</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.layout, st)}</div>` +
       `<div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b> ｜ 喫水下・機関・弾薬・推進区画</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZonePos('lower', 'aft')}</div><div class="zone-col">${byZonePos('lower', 'mid')}</div><div class="zone-col">${byZonePos('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div>` +
@@ -742,7 +842,7 @@
     if (info.hour === 6) api.processDailyBaseLogistics?.(battleState.bases, playerSide).forEach(addLog);
     airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, playerSide).forEach(addLog);
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
-      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, playerSide);
+      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, playerSide, battleState.factions);
       battleState.airFlights = airRes.flights; airRes.logs.forEach(addLog);
     }
 
