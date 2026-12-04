@@ -25,7 +25,7 @@
 
   const AIRBASE_TYPES = {
     airfield:   { key: 'airfield', label: '飛行場', shortIcon: '✈', rangePerLv: 85, ringLabel: '航空行動圏', ringStroke: 'rgba(255,224,130,0.30)', ringFill: 'rgba(255,224,130,0.04)', ringText: 'rgba(255,224,130,0.85)', ringDash: [6, 4], canLaunch: true, summary: '全機種運用可（Lv3以上で大型機解禁）・攻撃隊発進/補給/退避受入' },
-    seaplane:   { key: 'seaplane', label: '水上機基地', shortIcon: '🌊', rangePerLv: 110, ringLabel: '水上機哨戒圏', ringStroke: 'rgba(77,208,225,0.34)', ringFill: 'rgba(77,208,225,0.04)', ringText: 'rgba(128,222,234,0.88)', ringDash: [6, 4], canLaunch: true, summary: '水上機・飛行艇専用・広域/夜間索敵ボーナス・滑走路破壊無効' },
+    seaplane:   { key: 'seaplane', label: '水上機基地', shortIcon: '🌊', rangePerLv: 110, ringLabel: '水上機哨戒圏', ringStroke: 'rgba(77,208,225,0.34)', ringFill: 'rgba(77,208,225,0.04)', ringText: 'rgba(128,222,234,0.88)', ringDash: [6, 4], canLaunch: true, summary: '水上機・飛行艇専用・広域哨戒・滑走路破壊無効' },
     emergency:  { key: 'emergency', label: '不時着場', shortIcon: '✚', rangePerLv: 60, ringLabel: '不時着回収圏', ringStroke: 'rgba(129,199,132,0.34)', ringFill: 'rgba(129,199,132,0.04)', ringText: 'rgba(165,214,167,0.88)', ringDash: [3, 4], canLaunch: false, summary: '攻撃発進不可・圏内で燃料切れ/被弾帰還中の味方機を回収し全損防止' },
     watchtower: { key: 'watchtower', label: '監視哨', shortIcon: '👁', rangePerLv: 18, ringLabel: '早期警戒監視圏', ringStroke: 'rgba(186,104,200,0.36)', ringFill: 'rgba(186,104,200,0.04)', ringText: 'rgba(206,147,216,0.88)', ringDash: [2, 4], canLaunch: false, summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ即時通報' }
   };
@@ -115,39 +115,53 @@
     return { turn: safeTurn, maxTurn: 72, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '☀' };
   }
 
-  function getFleetVisualAndRadar(fleet, phase = 'day') {
+  // 艦隊の視界（水平線目視）と電探（水上電探・対空電探）の実距離を算出
+  function getFleetSensors(fleet, phase = 'day') {
     const isJp = fleet?.owner === 'JP';
-    const nightMul = phase === 'night' ? (isJp ? 0.42 : 0.30) : phase === 'twilight' ? (isJp ? 0.72 : 0.65) : 1.0;
-    const visualNm = Math.max(isJp ? 34 : 26, Math.round((fleet?.reconNm || 90) * nightMul));
-    const radarNm = global.SolomonShips?.summarizeFleetShips(fleet)?.maxRadarNm || 0;
-    return { visualNm, radarNm, effNm: Math.max(visualNm, radarNm) };
+    const sum = global.SolomonShips?.summarizeFleetShips(fleet);
+    // 水平線見張り（日本軍は熟練見張り員・夜戦光学兵器により夜間に優位）
+    const visualNm = phase === 'day' ? 24 : phase === 'twilight' ? 16 : (isJp ? 13 : 9);
+    const surfaceRadarNm = sum?.maxSurfaceRadarNm || 0;
+    const airRadarNm = sum?.maxAirRadarNm || 0;
+    return {
+      visualNm,
+      surfaceRadarNm,
+      airRadarNm,
+      surfaceEffNm: Math.max(visualNm, surfaceRadarNm),
+      airEffNm: Math.max(visualNm, airRadarNm)
+    };
+  }
+
+  // 基地の自動警戒圏（沿岸レーダー・見張り。遠距離は手動の偵察発進でカバー）
+  function getBaseAutoGuardRange(base, phase = 'day') {
+    if (!base || (base.airbaseLv || 0) <= 0) return 0;
+    if (base.airType === 'watchtower') return getBaseAirSpec(base).rangeNm;
+    const nightMul = phase === 'night' ? 0.55 : phase === 'twilight' ? 0.78 : 1.0;
+    const baseGuard = base.airType === 'airfield' ? (32 + base.airbaseLv * 5) : base.airType === 'seaplane' ? (28 + base.airbaseLv * 6) : 20;
+    return Math.round(baseGuard * nightMul);
   }
 
   function getEffectiveReconRange(sourceType, unit, phase = 'day') {
-    if (sourceType === 'fleet') return getFleetVisualAndRadar(unit, phase).effNm;
-    const spec = getBaseAirSpec(unit);
-    if (!spec || spec.rangeNm <= 0) return 0;
-    if (unit.airType === 'watchtower') return spec.rangeNm;
-    const nightMul = phase === 'night' ? (unit.airType === 'seaplane' ? 0.52 : 0.30) : phase === 'twilight' ? 0.65 : 1.0;
-    return Math.round(spec.rangeNm * nightMul);
+    if (sourceType === 'fleet') return getFleetSensors(unit, phase).surfaceEffNm;
+    return getBaseAutoGuardRange(unit, phase);
   }
 
   function calcDetectionChance(distNm, maxRangeNm, srcType, phase, reconPower = 12, isRadar = false) {
     if (isRadar) return 0.98;
     const ratio = distNm / Math.max(1, maxRangeNm);
-    if (ratio <= 0.35) return 0.96;
-    let p = Math.max(0.28, 1.0 - ratio * 0.68);
-    if (srcType === 'flight') p *= Math.max(0.65, Math.min(1.25, 0.72 + reconPower / 32));
-    else if (srcType === 'base') p *= 0.88;
-    if (phase === 'night') p *= 0.78; else if (phase === 'twilight') p *= 0.88;
-    return Math.max(0.22, Math.min(0.98, p));
+    if (ratio <= 0.45) return 0.96;
+    let p = Math.max(0.32, 1.0 - ratio * 0.62);
+    if (srcType === 'flight') p *= Math.max(0.68, Math.min(1.25, 0.74 + reconPower / 32));
+    else if (srcType === 'base') p *= 0.90;
+    if (phase === 'night') p *= 0.82; else if (phase === 'twilight') p *= 0.90;
+    return Math.max(0.25, Math.min(0.98, p));
   }
 
   function computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly = false) {
     if (isRadarOnly) return 1;
-    if (phase === 'night') return distNm <= 14 ? 2 : 1;
+    if (phase === 'night') return distNm <= 10 ? 2 : 1;
     const r = distNm / Math.max(1, maxRangeNm);
-    const [t3, t2] = sourceType === 'flight' ? [0.45, 0.80] : sourceType === 'fleet' ? [0.35, 0.72] : [0.30, 0.65];
+    const [t3, t2] = sourceType === 'flight' ? [0.48, 0.82] : [0.45, 0.80];
     return r <= t3 ? 3 : r <= t2 ? 2 : 1;
   }
 
@@ -227,21 +241,21 @@
         if (shadower) {
           best = { name: shadower.shortName || shadower.name, dist: 0, rangeNm: 65, srcType: 'flight', lv: 3, isRadar: false, isSilent: false, isShadowing: true };
         } else {
-          const consider = (name, lat, lon, rangeNm, srcType, rp = 12, radarNm = 0, isSilent = false) => {
-            const effRange = Math.max(rangeNm, radarNm);
+          const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false) => {
+            const effRange = Math.max(visualNm, surfaceRadarNm);
             if (effRange <= 0) return;
             const d = calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
-            const isRadar = radarNm > 0 && d <= radarNm && (phase === 'night' || d > rangeNm);
-            if (Math.random() > (prevVis ? 0.90 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
+            const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm;
+            if (Math.random() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
             let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
             if (isSilent && lv > 2) lv = 2;
             if (!best || lv > best.lv || (lv === best.lv && !isSilent && best.isSilent) || (lv === best.lv && d < best.dist)) {
               best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };
             }
           };
-          fBases.forEach((b) => consider(b.short, b.lat, b.lon, getEffectiveReconRange('base', b, phase), 'base', 14, 0, false));
-          fFleets.forEach((fl) => { const vr = getFleetVisualAndRadar(fl, phase); consider(fl.short, fl.lat, fl.lon, vr.visualNm, 'fleet', 12, vr.radarNm, fl.radioSilence !== false); });
+          fBases.forEach((b) => consider(b.short, b.lat, b.lon, getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
+          fFleets.forEach((fl) => { const s = getFleetSensors(fl, phase); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
           fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, phase === 'night' ? 18 : 65, 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false));
         }
 
@@ -267,7 +281,7 @@
 
   global.SolomonLogistics = {
     AIRBASE_TYPES, bases, getBaseById: (id) => bases.find((b) => b.id === id),
-    getBaseAirSpec, checkWatchtowerDetections, createInitialFleets, spawnReinforcementFleets,
+    getBaseAirSpec, getBaseAutoGuardRange, getFleetSensors, checkWatchtowerDetections, createInitialFleets, spawnReinforcementFleets,
     ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions,
     getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, calcFleetRouteStats,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立',
