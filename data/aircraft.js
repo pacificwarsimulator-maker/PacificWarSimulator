@@ -7,6 +7,7 @@
     rufe_2:   { name: '二式水上戦闘機', short: '二式水戦', owner: 'JP', category: 'fighter', canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 160, rangeNm: 380, airCombat: 22, defense: 13, reconPower: 5, reconWidthNm: 15, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.15 },
     jake_0:   { name: '零式三座水偵', short: '零式水偵', owner: 'JP', category: 'recon', canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 130, rangeNm: 520, airCombat: 3, defense: 10, reconPower: 16, reconWidthNm: 24, attackKind: 'bomb', bombPower: 10, penetration: 1, antiShipHit: 0.12 },
     mavis_97: { name: '九七式飛行艇', short: '九七大艇', owner: 'JP', category: 'recon', canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 120, rangeNm: 1100, airCombat: 4, defense: 12, reconPower: 20, reconWidthNm: 32, attackKind: 'bomb', bombPower: 24, penetration: 4, antiShipHit: 0.14 },
+    emily_2:  { name: '二式飛行艇一一型', short: '二式大艇', owner: 'JP', category: 'recon', canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 155, rangeNm: 1350, airCombat: 11, defense: 20, reconPower: 22, reconWidthNm: 34, attackKind: 'bomb', bombPower: 28, penetration: 5, antiShipHit: 0.16 },
     f4f_4:    { name: 'F4F-4 ワイルドキャット', short: 'F4F', owner: 'US', category: 'fighter', canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 175, rangeNm: 420, airCombat: 27, defense: 18, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.16 },
     sbd_3:    { name: 'SBD-3 ドーントレス', short: 'SBD', owner: 'US', category: 'diveBomber', canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 160, rangeNm: 480, airCombat: 10, defense: 16, reconPower: 7, reconWidthNm: 18, attackKind: 'bomb', bombPower: 58, penetration: 14, antiShipHit: 0.46 },
     tbf_1:    { name: 'TBF-1 アベンジャー', short: 'TBF', owner: 'US', category: 'torpedoBomber', canTorpedo: true, isSeaplane: false, isLarge: false, speedKt: 155, rangeNm: 520, airCombat: 7, defense: 16, reconPower: 6, reconWidthNm: 16, attackKind: 'torpedo', bombPower: 48, penetration: 10, antiShipHit: 0.22, levelBombPower: 50, levelBombPen: 11, levelBombHit: 0.25 },
@@ -26,7 +27,7 @@
     }
   };
 
-  const DEDICATED_RECON_KEYS = ['mavis_97', 'pby_5', 'jake_0', 'os2u_3'];
+  const DEDICATED_RECON_KEYS = ['emily_2', 'mavis_97', 'pby_5', 'jake_0', 'os2u_3'];
   const RECON_FALLBACK_KEYS = ['sbd_3', 'kate_12', 'tbf_1', 'betty_11', 'b17_e', 'zero_21', 'f4f_4', 'rufe_2'];
   const TORPEDO_CAPABLE_KEYS = ['kate_12', 'betty_11', 'tbf_1'];
 
@@ -38,8 +39,9 @@
     nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
   };
 
+  // 1942/8/24 06:00 史実配備（ラバウルに二式大艇＋九七大艇、レカタは設営直後で零式水偵4機のみ）
   const INITIAL_BASE_AIR = {
-    rabaul: { zero_21: 36, betty_11: 48, mavis_97: 6 }, buin_shortland: { rufe_2: 6, jake_0: 12 }, santa_isabel: { rufe_2: 6, jake_0: 4 },
+    rabaul: { zero_21: 36, betty_11: 48, emily_2: 3, mavis_97: 6 }, buin_shortland: { rufe_2: 6, jake_0: 10 }, santa_isabel: { jake_0: 4 },
     tulagi: { pby_5: 8 }, guadalcanal: { f4f_4: 19, sbd_3: 12 }, espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
   };
 
