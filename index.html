@@ -371,7 +371,8 @@
     if (!disp) { selectedId = null; detailName.textContent = 'ユニット未選択'; detailMeta.textContent = '敵艦隊は戦場の霧の中に消えました。'; return updateUI(); }
 
     const spec = api.getFleetMovementSpec(f), sum = spec.summary, st = api.calcFleetRouteStats(f);
-    const reconNm = api.getEffectiveReconRange('fleet', f, api.getTurnInfo(currentTurn).phase);
+    const phase = api.getTurnInfo(currentTurn).phase;
+    const sens = api.getFleetSensors(f, phase);
     const intel = disp.intel || {}, lv = disp.detailLevel || 1;
 
     if (!isFriendly) {
@@ -396,10 +397,11 @@
     const routeHtml = !f.waypoints.length ? '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>'
       : f.collisionIsland ? `<span style="width:100%;" class="warn-text">⚠ 警告: ${f.collisionIsland}に接触（進路を引き直してください）</span>`
       : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
+    const sensorLabel = `目視${sens.visualNm}nm${sens.surfaceRadarNm > 0 ? `/水上電探${sens.surfaceRadarNm}nm` : ''}${sens.airRadarNm > 0 ? `/対空電探${sens.airRadarNm}nm` : ''}`;
 
     detailMeta.innerHTML =
       `<span>編成数: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
-      `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span><span>索敵圏: <b>${reconNm}nm</b></span>` +
+      `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span><span>視界・電探: <b>${sensorLabel}</b></span>` +
       `${sum?.totalCargo > 0 ? `<span>輸送力: <b>${sum.totalCargo}</b></span>` : ''}` +
       `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済航行 (${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常航行 (${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大船速 (${spec.maxKt}kt)</button></div>` +
       `<div class="route-chip-list"><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '🔇 無線封止中（タップで解除）' : '📡 無線封止解除中（タップで封止）'}</button></div>` +
@@ -582,7 +584,7 @@
   resizeCanvas();
   const initF = fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（無線封止・戦場の霧・史実索敵識別システム稼働）。');
+  addLog('戦闘マップ初期化完了（目視・電探探知／グラデーション戦場の霧稼働）。');
 })();
 </script>
 </body>
