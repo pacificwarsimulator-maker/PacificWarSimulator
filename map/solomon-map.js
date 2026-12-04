@@ -55,25 +55,18 @@
   function expandCoastPolygon(baseCoords, seed, coastType = 'smooth') {
     const n = baseCoords.length;
     if (n < 3) return { coords: baseCoords, bbox: null };
-    const isRias = coastType === 'rias';
-    const sub = isRias ? 10 : 7, tension = isRias ? 0.34 : 0.42, ampScale = isRias ? 0.0038 : 0.0012, dense = [];
+    const isRias = coastType === 'rias', sub = isRias ? 10 : 7, tension = isRias ? 0.34 : 0.42, ampScale = isRias ? 0.0038 : 0.0012, dense = [];
     let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
 
     for (let i = 0; i < n; i++) {
       const p0 = baseCoords[(i - 1 + n) % n], p1 = baseCoords[i], p2 = baseCoords[(i + 1) % n], p3 = baseCoords[(i + 2) % n];
-      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1], len = Math.hypot(dLat, dLon) || 0.01;
-      const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-      const nLat = -dLon / len, nLon = dLat / len;
-      const m1Lat = tension * dLat, m1Lon = tension * dLon, m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
+      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1], len = Math.hypot(dLat, dLon) || 0.01, segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const nLat = -dLon / len, nLon = dLat / len, m1Lat = tension * dLat, m1Lon = tension * dLon, m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
 
       for (let s = 0; s < sub; s++) {
         const t = s / sub, t2 = t * t, t3 = t2 * t, idx = i * sub + s;
-        const h1 = Math.sin(idx * 73.1 + seed * 197.3) * 43758.5453;
-        const h2 = Math.sin(idx * 191.7 + seed * 419.1) * 29183.1234;
-        const n1 = (h1 - Math.floor(h1)) * 2 - 1, n2 = (h2 - Math.floor(h2)) * 2 - 1;
-        const env = Math.sin(Math.PI * t);
-        const amp = Math.min(ampScale, segLen * 0.09) * env * (n1 * 0.72 + n2 * 0.28);
-
+        const h1 = Math.sin(idx * 73.1 + seed * 197.3) * 43758.5453, h2 = Math.sin(idx * 191.7 + seed * 419.1) * 29183.1234;
+        const amp = Math.min(ampScale, segLen * 0.09) * Math.sin(Math.PI * t) * (((h1 - Math.floor(h1)) * 2 - 1) * 0.72 + ((h2 - Math.floor(h2)) * 2 - 1) * 0.28);
         const lat = (2 * t3 - 3 * t2 + 1) * p1[0] + (t3 - 2 * t2 + t) * m1Lat + (-2 * t3 + 3 * t2) * p2[0] + (t3 - t2) * m2Lat + nLat * amp;
         const lon = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1Lon + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2Lon + nLon * amp;
         dense.push([lat, lon]);
@@ -227,11 +220,7 @@
     return { waypoints: path.slice(1), avoidedIslands: Array.from(avoidedSet), blockedByLand: false };
   }
 
-  function tracePoly(ctx, pts) {
-    ctx.beginPath();
-    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.closePath();
-  }
+  function tracePoly(ctx, pts) { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); }
 
   function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) {
     ctx.font = font;
@@ -338,9 +327,8 @@
   }
 
   function drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase) {
-    const logistics = global.SolomonLogistics;
+    const logistics = global.SolomonLogistics, airApi = global.SolomonAircraft;
     if (!logistics) return;
-
     if (!fogCanvas) { fogCanvas = document.createElement('canvas'); fogCtx = fogCanvas.getContext('2d'); }
     const iw = Math.max(1, Math.floor(w)), ih = Math.max(1, Math.floor(h));
     if (fogCanvas.width !== iw || fogCanvas.height !== ih) { fogCanvas.width = iw; fogCanvas.height = ih; }
@@ -348,29 +336,65 @@
     fogCtx.save();
     fogCtx.globalCompositeOperation = 'source-over';
     fogCtx.clearRect(0, 0, iw, ih);
-    fogCtx.fillStyle = phase === 'night' ? 'rgba(1, 4, 12, 0.48)' : 'rgba(2, 7, 16, 0.38)';
+    fogCtx.fillStyle = phase === 'night' ? 'rgba(1, 4, 12, 0.50)' : 'rgba(2, 7, 16, 0.40)';
     fogCtx.fillRect(0, 0, iw, ih);
-
     fogCtx.globalCompositeOperation = 'destination-out';
+
     const punchSoftCircle = (lat, lon, rangeNm) => {
       if (rangeNm <= 0) return;
       const p = geoToPixel(lat, lon, w, h), r = rangeNm * pxPerNm;
       if (p.x + r < 0 || p.x - r > iw || p.y + r < 0 || p.y - r > ih || r < 2) return;
       const grad = fogCtx.createRadialGradient(p.x, p.y, r * 0.72, p.x, p.y, r);
-      grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
-      grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.72)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      fogCtx.fillStyle = grad;
-      fogCtx.beginPath(); fogCtx.arc(p.x, p.y, r, 0, Math.PI * 2); fogCtx.fill();
+      grad.addColorStop(0, 'rgba(0,0,0,1)'); grad.addColorStop(0.65, 'rgba(0,0,0,0.72)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      fogCtx.fillStyle = grad; fogCtx.beginPath(); fogCtx.arc(p.x, p.y, r, 0, Math.PI * 2); fogCtx.fill();
     };
 
-    // 艦隊は目視＋水上電探の至近距離のみ、基地は沿岸警戒圏、飛行隊は捜索帯のみ霧が晴れる
     (friendlyBases || []).forEach((b) => punchSoftCircle(b.lat, b.lon, logistics.getEffectiveReconRange('base', b, phase)));
     (friendlyFleets || []).forEach((f) => punchSoftCircle(f.lat, f.lon, logistics.getEffectiveReconRange('fleet', f, phase)));
-    (friendlyFlights || []).forEach((fl) => punchSoftCircle(fl.lat, fl.lon, phase === 'night' ? 18 : 65));
+    (friendlyFlights || []).forEach((fl) => {
+      const wNm = airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(fl, phase) : (phase === 'night' ? 10 : 24), r = wNm * pxPerNm;
+      if (r >= 2 && typeof fl.prevLat === 'number' && (fl.prevLat !== fl.lat || fl.prevLon !== fl.lon)) {
+        const p1 = geoToPixel(fl.prevLat, fl.prevLon, w, h), p2 = geoToPixel(fl.lat, fl.lon, w, h);
+        fogCtx.lineCap = 'round'; fogCtx.strokeStyle = 'rgba(0,0,0,0.55)'; fogCtx.lineWidth = r * 1.7;
+        fogCtx.beginPath(); fogCtx.moveTo(p1.x, p1.y); fogCtx.lineTo(p2.x, p2.y); fogCtx.stroke();
+      }
+      punchSoftCircle(fl.lat, fl.lon, wNm);
+    });
     fogCtx.restore();
-
     ctx.drawImage(fogCanvas, 0, 0, w, h);
+  }
+
+  function drawReconSectorPreview(ctx, w, h, pxPerNm, sourceUnit, preview, reconWidthNm) {
+    const logistics = global.SolomonLogistics, airApi = global.SolomonAircraft;
+    if (!logistics || !airApi || !sourceUnit || !preview) return;
+    const lines = airApi.computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, preview.bearingDeg, preview.rangeNm, preview.spreadDeg, preview.lineCount);
+    if (!lines.length) return;
+
+    const originPt = geoToPixel(sourceUnit.lat, sourceUnit.lon, w, h), halfSpread = (preview.spreadDeg || 0) * 0.5;
+    ctx.save();
+    if (preview.spreadDeg > 0) {
+      const lPt = logistics.calcDestinationPoint(sourceUnit.lat, sourceUnit.lon, preview.bearingDeg - halfSpread, preview.rangeNm);
+      const rPt = logistics.calcDestinationPoint(sourceUnit.lat, sourceUnit.lon, preview.bearingDeg + halfSpread, preview.rangeNm);
+      const lPx = geoToPixel(lPt[0], lPt[1], w, h), rPx = geoToPixel(rPt[0], rPt[1], w, h);
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.35)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(originPt.x, originPt.y); ctx.lineTo(lPx.x, lPx.y); ctx.moveTo(originPt.x, originPt.y); ctx.lineTo(rPx.x, rPx.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    const bandWidthPx = Math.max(4, (reconWidthNm || 24) * 2 * pxPerNm);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const projLines = lines.map((ln) => ({ ln, tPx: geoToPixel(ln.turnLat, ln.turnLon, w, h), cPx: geoToPixel(ln.crossLat, ln.crossLon, w, h) }));
+
+    projLines.forEach(({ tPx, cPx }) => {
+      ctx.strokeStyle = 'rgba(82, 196, 26, 0.14)'; ctx.lineWidth = bandWidthPx;
+      ctx.beginPath(); ctx.moveTo(originPt.x, originPt.y); ctx.lineTo(tPx.x, tPx.y); ctx.lineTo(cPx.x, cPx.y); ctx.stroke();
+    });
+    projLines.forEach(({ ln, tPx, cPx }) => {
+      ctx.strokeStyle = 'rgba(149, 222, 100, 0.90)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(originPt.x, originPt.y); ctx.lineTo(tPx.x, tPx.y); ctx.lineTo(cPx.x, cPx.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#b7eb8f'; ctx.beginPath(); ctx.arc(tPx.x, tPx.y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#d9f7be'; ctx.fillText(`#${ln.lineIndex}(${String(ln.bearingDeg).padStart(3, '0')}°)`, tPx.x + 5, tPx.y - 3);
+    });
+    ctx.restore();
   }
 
   function drawRangeRing(ctx, center, radius, stroke, fill, dash) {
@@ -380,19 +404,12 @@
     ctx.stroke(); ctx.setLineDash([]);
   }
 
-  // 敵飛行隊の視認判定（味方艦隊の対空電探＋目視、味方基地、味方飛行隊）
   function isFlightVisible(fl, fleets, baseList, playerSide, phase = 'day') {
     if (fl.owner === playerSide) return true;
     const logistics = global.SolomonLogistics;
     if (!logistics) return false;
-    const friendlyBases = (baseList || []).filter((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0);
-    if (friendlyBases.some((b) => logistics.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logistics.getBaseAirSpec(b)?.rangeNm || 0))) return true;
-
-    const friendlyFleets = (fleets || []).filter((f) => f.owner === playerSide);
-    return friendlyFleets.some((f) => {
-      const s = logistics.getFleetSensors ? logistics.getFleetSensors(f, phase) : { airEffNm: 24 };
-      return logistics.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= s.airEffNm;
-    });
+    if ((baseList || []).some((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0 && logistics.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logistics.getBaseAirSpec(b)?.rangeNm || 0))) return true;
+    return (fleets || []).some((f) => f.owner === playerSide && logistics.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24));
   }
 
   function drawMap(ctx, w, h, state) {
@@ -418,15 +435,11 @@
       const c = geoToPixel(selFleetDisp.lat, selFleetDisp.lon, w, h);
       ctx.save();
       if (selFleetObj.owner === playerSide) {
-        // 広域自動索敵円は廃止。移動圏(12h/24h)と水平線目視・電探の至近視界のみ表示
         const kt = logistics?.getFleetMovementSpec(selFleetObj).speedKt || 20;
         drawRangeRing(ctx, c, kt * 12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, kt * 24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${kt * 12}nm)`, c, kt * 12 * pxPerNm, 'rgba(140, 224, 255, 0.78)'], [`24h(${kt * 24}nm)`, c, kt * 24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
-        if (logistics?.getFleetSensors) {
-          const sens = logistics.getFleetSensors(selFleetObj, phase);
-          drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
-        }
+        if (logistics?.getFleetSensors) drawRangeRing(ctx, c, logistics.getFleetSensors(selFleetObj, phase).surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
       } else if (selFleetDisp.mode === 'ghost') {
         const estRadius = Math.min(220, Math.max(1, (state?.currentTurn || 1) - (selFleetDisp.intel?.lastTurn || 1)) * (selFleetDisp.intel?.estSpeedKt || 20));
         drawRangeRing(ctx, c, estRadius * pxPerNm, 'rgba(255, 183, 77, 0.35)', 'rgba(255, 183, 77, 0.04)', [3, 4]);
@@ -442,6 +455,8 @@
       }
     }
 
+    if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24);
+
     const selFleetId = selType === 'fleet' ? selId : null;
     allFleets.forEach((f) => {
       const disp = getFleetDisplayInfo(f, playerSide);
@@ -452,11 +467,7 @@
 
       ctx.save();
       if (isGhost) ctx.globalAlpha = 0.68;
-      if (isSel) {
-        ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4;
-        if (isGhost) ctx.setLineDash([3, 2]);
-        ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      }
+      if (isSel) { ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4; if (isGhost) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
       if (f.owner !== playerSide && typeof disp.intel?.headingDeg === 'number') {
         const rad = ((disp.intel.headingDeg - 90) * Math.PI) / 180;
         ctx.strokeStyle = isGhost ? 'rgba(255, 183, 77, 0.7)' : 'rgba(255, 224, 130, 0.85)'; ctx.lineWidth = 1.4;
@@ -471,8 +482,7 @@
       ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? f.type : '?', pos.x, pos.y + 2.5); ctx.textAlign = 'left';
 
       const baseLabel = f.owner === playerSide ? `${f.radioSilence === false ? '📡' : ''}${f.short}` : (disp.detailLevel >= 2 ? f.short : '敵艦影');
-      const badgeLabel = isGhost ? `? ${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel;
-      const font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
+      const badgeLabel = isGhost ? `? ${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       drawPillBadge(ctx, badgeLabel, pos.x - ctx.measureText(badgeLabel).width * 0.5, pos.y - 14 - (isSel ? 4 : 0), font,
         isSel ? 'rgba(32, 24, 6, 0.92)' : isGhost ? 'rgba(18, 22, 32, 0.84)' : 'rgba(6, 18, 30, 0.86)',
@@ -505,11 +515,9 @@
 
     friendlyFleets.forEach((f) => {
       if (!f.waypoints?.length) return;
-      const isSel = f.id === selFleetId, isBad = Boolean(f.collisionIsland);
-      const sPts = [[f.lat, f.lon], ...f.waypoints].map((gp) => geoToPixel(gp[0], gp[1], w, h));
+      const isSel = f.id === selFleetId, isBad = Boolean(f.collisionIsland), sPts = [[f.lat, f.lon], ...f.waypoints].map((gp) => geoToPixel(gp[0], gp[1], w, h));
       ctx.save();
-      ctx.strokeStyle = isBad ? '#ff4d4f' : (isSel ? '#ff9f43' : 'rgba(255,107,107,0.55)');
-      ctx.lineWidth = isSel ? 2.4 : 1.5; ctx.setLineDash(isBad ? [4, 3] : [6, 4]);
+      ctx.strokeStyle = isBad ? '#ff4d4f' : (isSel ? '#ff9f43' : 'rgba(255,107,107,0.55)'); ctx.lineWidth = isSel ? 2.4 : 1.5; ctx.setLineDash(isBad ? [4, 3] : [6, 4]);
       ctx.beginPath(); sPts.forEach((sp, i) => (i === 0 ? ctx.moveTo(sp.x, sp.y) : ctx.lineTo(sp.x, sp.y))); ctx.stroke(); ctx.setLineDash([]);
 
       for (let i = 1; i < sPts.length; i++) {
@@ -531,12 +539,11 @@
     });
 
     airFlights.forEach((fl) => {
-      const pos = geoToPixel(fl.lat, fl.lon, w, h), col = fl.owner === 'JP' ? '#ff9f43' : '#48dbfb';
-      const totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
+      const pos = geoToPixel(fl.lat, fl.lon, w, h), col = fl.owner === 'JP' ? '#ff9f43' : '#48dbfb', totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
       ctx.save();
-      if (fl.owner === playerSide && (fl.status === 'outbound' || fl.status === 'shadowing')) {
-        const dst = geoToPixel(fl.targetLat, fl.targetLon, w, h);
-        ctx.strokeStyle = fl.mission === 'strike' ? 'rgba(255, 107, 107, 0.5)' : 'rgba(129, 199, 132, 0.5)';
+      if (fl.owner === playerSide && (fl.status === 'outbound' || fl.status === 'crossleg' || fl.status === 'shadowing')) {
+        const dst = geoToPixel(fl.status === 'crossleg' ? fl.crossLat : fl.targetLat, fl.status === 'crossleg' ? fl.crossLon : fl.targetLon, w, h);
+        ctx.strokeStyle = fl.mission === 'strike' ? 'rgba(255, 107, 107, 0.5)' : 'rgba(129, 199, 132, 0.55)';
         ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(dst.x, dst.y); ctx.stroke(); ctx.setLineDash([]);
       }
       if (!isInsideView(pos.x, pos.y, w, h, 24)) { ctx.restore(); return; }
