@@ -395,7 +395,7 @@
   }
 
   function drawRangeRing(ctx, center, radius, stroke, fill, dash) {
-    ctx.strokeStyle = stroke; ctx.lineWidth = 1.1; ctx.setLineDash(dash);
+    ctx.strokeStyle = stroke; ctx.lineWidth = 1.25; ctx.setLineDash(dash);
     ctx.beginPath(); ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     ctx.stroke(); ctx.setLineDash([]);
@@ -416,6 +416,7 @@
     const friendlyFlights = (state?.airFlights || []).filter((fl) => fl.owner === playerSide);
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, phase = state?.phase || 'day';
     const airFlights = (state?.airFlights || []).filter((fl) => isFlightVisible(fl, allFleets, baseList, playerSide, phase));
+    const combatMarkers = Array.isArray(state?.combatMarkers) ? state.combatMarkers : [];
     const pxPerNm = (getPpd(w, h) / 60) * view.scale, occupied = [], ringLabels = [];
 
     ctx.clearRect(0, 0, w, h);
@@ -450,6 +451,15 @@
         ctx.save(); drawRangeRing(ctx, c, airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash);
         ringLabels.push([`${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, c, airSpec.rangeNm * pxPerNm, airSpec.ringText]); ctx.restore();
       }
+    }
+
+    if (state?.strikePreview && state?.strikeSource && state.strikePreview.maxRangeNm > 0) {
+      const sc = geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h);
+      const sr = state.strikePreview.maxRangeNm * pxPerNm;
+      ctx.save();
+      drawRangeRing(ctx, sc, sr, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4]);
+      ringLabels.push([`攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, sc, sr, 'rgba(255, 163, 158, 0.92)']);
+      ctx.restore();
     }
 
     if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24);
@@ -536,6 +546,17 @@
       ctx.restore();
     });
 
+    combatMarkers.forEach((cm) => {
+      const pos = geoToPixel(cm.lat, cm.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 77, 79, 0.88)'; ctx.fillStyle = 'rgba(255, 169, 64, 0.28)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
+      drawPillBadge(ctx, `💥 ${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif', 'rgba(68, 12, 16, 0.94)', '#ffd6d6', '#ff4d4f', w, h, occupied, 13);
+      ctx.restore();
+    });
+
     airFlights.forEach((fl) => {
       const pos = geoToPixel(fl.lat, fl.lon, w, h), col = fl.owner === 'JP' ? '#ff9f43' : '#48dbfb', totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
       ctx.save();
@@ -547,7 +568,8 @@
       if (!isInsideView(pos.x, pos.y, w, h, 24)) { ctx.restore(); return; }
       ctx.fillStyle = col; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.moveTo(pos.x, pos.y - 6.5); ctx.lineTo(pos.x + 5.5, pos.y + 4.5); ctx.lineTo(pos.x, pos.y + 2); ctx.lineTo(pos.x - 5.5, pos.y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-      drawPillBadge(ctx, `${fl.shortName || fl.name}${fl.status === 'shadowing' ? '👁' : ''}(${totalPlanes})`, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
+      const targetTag = fl.owner === playerSide && fl.mission === 'strike' && fl.status === 'outbound' && fl.targetShort ? `→${fl.targetShort}` : '';
+      drawPillBadge(ctx, `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '👁' : ''}(${totalPlanes})`, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
       ctx.restore();
     });
 
