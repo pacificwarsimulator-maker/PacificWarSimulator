@@ -200,6 +200,46 @@
     };
   }
 
+  function buildStrikeWavePreview(sourceType, unit, strikeOrdnance = null, factions = null) {
+    const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false), sq = {};
+    const shipApi = global.SolomonShips;
+    const maxStrikeCap = sourceType === 'fleet'
+      ? Math.max(12, Math.min(48, Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => a + (shipApi?.getShipEffectiveStats(sh).canOperateAircraft ? (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0) : 0), 0) * 0.34)))
+      : Math.max(12, Math.min(30, (unit.airbaseLv || 1) * 6));
+
+    const allocateGroup = (pred, capLimit) => {
+      let total = 0;
+      const keys = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && pred(k)).sort((a, b) => ready[a] - ready[b]);
+      keys.forEach((k, idx) => {
+        const t = Math.min(ready[k], Math.ceil((capLimit - total) / (keys.length - idx)));
+        if (t > 0) { sq[k] = (sq[k] || 0) + t; total += t; }
+      });
+      return total;
+    };
+
+    const strikeCount = allocateGroup(isStrikeAircraft, maxStrikeCap);
+    const fCount = strikeCount > 0 ? allocateGroup(isEscortFighter, Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail)) : 0;
+    const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
+    const fState = factions?.[unit.owner] || null, keys = Object.keys(sq);
+    const minSpeed = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.speedKt || 140) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).speedMul))) : 0;
+    const minRange = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul))) : 0;
+    return { sq, strikeCount, fCount, bombType, torpedoMode, fState, minSpeed, minRange };
+  }
+
+  function getStrikeCapability(sourceType, unit, strikeOrdnance = null, factions = null) {
+    if (!unit) return { canStrike: false, maxRangeNm: 0, speedKt: 0, totalPlanes: 0, strikeCount: 0, escortCount: 0, summary: '' };
+    const wave = buildStrikeWavePreview(sourceType, unit, strikeOrdnance, factions);
+    return {
+      canStrike: wave.strikeCount > 0,
+      maxRangeNm: wave.minRange,
+      speedKt: wave.minSpeed,
+      totalPlanes: sumSquadrons(wave.sq),
+      strikeCount: wave.strikeCount,
+      escortCount: wave.fCount,
+      summary: wave.strikeCount > 0 ? formatAirSummary(wave.sq) : ''
+    };
+  }
+
   const formatAirSummary = (airMap) => { const e = Object.entries(airMap || {}).filter(([, c]) => c > 0); return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k}${c}`).join('・') : '稼働機なし'; };
   const activeAirKeys = (fl) => Object.keys(fl?.squadrons || {}).filter((k) => fl.squadrons[k] > 0);
   const getFlightReconPower = (fl) => { const ks = activeAirKeys(fl); return ks.length ? Math.max(...ks.map((k) => AIRCRAFT_TYPES[k]?.reconPower || 4)) : 4; };
@@ -313,14 +353,14 @@
         id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`,
         owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg,
         originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon,
-        targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null,
+        targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetShort: '',
         speedKt: sp?.speedKt || 130, maxRangeNm: sp?.rangeNm || 450, flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' }
       };
     });
     return { ok: true, flights, actualLines, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
   }
 
-  function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null, factions = null) {
+  function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null, factions = null, targetShort = '') {
     if (mission === 'recon') {
       const l = global.SolomonLogistics;
       return launchReconSector(sourceType, sourceUnit, {
@@ -332,30 +372,11 @@
     const err = validateLaunchSource(sourceType, sourceUnit, phase);
     if (err) return { ok: false, reason: err };
 
-    const ord = ensureUnitOrdnance(sourceType, sourceUnit), ready = getReadyAirMap(sourceType, sourceUnit, false), sq = {};
-    const shipApi = global.SolomonShips;
-    const maxStrikeCap = sourceType === 'fleet'
-      ? Math.max(12, Math.min(48, Math.round((sourceUnit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => a + (shipApi?.getShipEffectiveStats(sh).canOperateAircraft ? (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0) : 0), 0) * 0.34)))
-      : Math.max(12, Math.min(30, (sourceUnit.airbaseLv || 1) * 6));
-
-    const allocateGroup = (pred, capLimit) => {
-      let total = 0;
-      const keys = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && pred(k)).sort((a, b) => ready[a] - ready[b]);
-      keys.forEach((k, idx) => {
-        const t = Math.min(ready[k], Math.ceil((capLimit - total) / (keys.length - idx)));
-        if (t > 0) { sq[k] = (sq[k] || 0) + t; total += t; }
-      });
-      return total;
-    };
-
-    const strikeCount = allocateGroup(isStrikeAircraft, maxStrikeCap);
+    const ord = ensureUnitOrdnance(sourceType, sourceUnit);
+    const wave = buildStrikeWavePreview(sourceType, sourceUnit, strikeOrdnance, factions);
+    const { sq, strikeCount, fCount, bombType, torpedoMode, fState, minSpeed, minRange } = wave;
     if (!strikeCount) return { ok: false, reason: ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆）がありません。' };
-    const fCount = allocateGroup(isEscortFighter, Math.min(24, getCapAndEscortAllocation(sourceType, sourceUnit).escortAvail));
 
-    const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
-    const fState = factions?.[sourceUnit.owner] || null, keys = Object.keys(sq);
-    const minSpeed = Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.speedKt || 140) * getOrdnanceFlightModifiers(k, sourceUnit.owner, torpedoMode, bombType, fState).speedMul)));
-    const minRange = Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380) * getOrdnanceFlightModifiers(k, sourceUnit.owner, torpedoMode, bombType, fState).rangeMul)));
     const dist = global.SolomonLogistics?.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) || 0;
     if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、現兵装の行動半径(${minRange}nm)を超えています。` };
 
@@ -372,7 +393,7 @@
       id: `air_${flightSeq++}`, name: `${sourceUnit.short}攻撃隊`, shortName: `${sourceUnit.short}攻撃`,
       owner: sourceUnit.owner, mission: 'strike', status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id,
       prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon,
-      targetLat, targetLon, targetFleetId, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq,
+      targetLat, targetLon, targetFleetId, targetShort: targetShort || '', speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq,
       torpedoMode, bombType, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' }
     };
     return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType, fState)}]` };
@@ -395,7 +416,6 @@
     activeAirKeys(flight).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, targetFleet.owner, 'aircraft', k, 2, '空襲迎撃時の目撃報告により飛来機種・兵装を確認'));
     targetShips.forEach((sh) => logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'ships', sh.classKey, 2, '攻撃隊の突入時報告により艦型・対空陣形を確認'));
 
-    // 1. 直衛戦闘機迎撃（直掩比率 capRatio および機種特性を反映・複数機種按分）
     const capReady = getReadyAirMap('fleet', targetFleet, false), targetOrd = ensureUnitOrdnance('fleet', targetFleet);
     const capFighters = Object.keys(capReady).filter((k) => (capReady[k] || 0) > 0 && isCapFighter(k));
     const rawCapAvail = capFighters.reduce((a, k) => a + capReady[k], 0);
@@ -445,7 +465,6 @@
       logs.push(`⚔ ${airRadarNm >= 50 ? '対空電探警戒下の' : ''}直衛戦闘機（${capCount}機）が迎撃！攻撃隊${lostTotal}機撃墜・直衛機${capLoss}機喪失。`);
     }
 
-    // 2. 艦隊対空砲火
     const totalAa = shipApi ? shipApi.summarizeFleetShips(targetFleet, defFact).totalAa || 30 : 40;
     let aaShotDown = 0;
     Object.keys(flight.squadrons).forEach((k) => {
@@ -461,7 +480,6 @@
       logs.push(`💥 ${targetFleet.short}（${form.name}）の対空砲火により攻撃隊${aaShotDown}機を撃墜！`);
     }
 
-    // 3. 雷爆撃・低空機銃掃射の命中＆損害解決
     const weightedTargets = [], strafeTargets = [];
     targetShips.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role || 'DD';
@@ -519,8 +537,8 @@
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null) {
-    const logistics = global.SolomonLogistics, logs = [], remaining = [];
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1) {
+    const logistics = global.SolomonLogistics, logs = [], remaining = [], combatMarkers = [];
     const findRescueBase = (fl, extraNm = 0) => (bases || [])
       .filter((b) => b.owner === fl.owner && (b.airbaseLv || 0) > 0 && ['airfield', 'seaplane', 'emergency'].includes(b.airType) && !(b.airType === 'airfield' && (b.runwayDamage || 0) >= 80))
       .map((b) => ({ base: b, d: logistics.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon) }))
@@ -533,7 +551,7 @@
         .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= radiusNm).sort((a, b) => a.d - b.d)[0]?.f;
       const retDist = origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120;
       if (!target || fl.flownNm + retDist + fl.speedKt * 0.7 > (fl.maxRangeNm || 400) * 2.15) return false;
-      fl.status = 'shadowing'; fl.targetFleetId = target.id; fl.lat = target.lat; fl.lon = target.lon;
+      fl.status = 'shadowing'; fl.targetFleetId = target.id; fl.targetShort = target.short; fl.lat = target.lat; fl.lon = target.lon;
       activeAirKeys(fl).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, target.owner, 'aircraft', k, 2, '艦隊上空での触接追尾時に機種を確認'));
       if (fl.owner === playerSide) logs.push(msg);
       return true;
@@ -601,8 +619,12 @@
               : (fleets || []).filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
                 .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= 30).sort((a, b) => a.d - b.d)[0]?.f;
             if (strikeTarget) {
+              logistics?.registerFleetSighting?.(fl.owner, strikeTarget, fl.shortName || fl.name, 5, 30, 'flight', turn, phase, false, false, true, intelCatalog);
               const sLogs = resolveAirStrike(fl, strikeTarget, origin, phase, factions, intelCatalog);
-              if (isPlayer || strikeTarget.owner === playerSide) sLogs.forEach((m) => logs.push(m));
+              if (isPlayer || strikeTarget.owner === playerSide) {
+                sLogs.forEach((m) => logs.push(m));
+                combatMarkers.push({ lat: strikeTarget.lat, lon: strikeTarget.lon, label: `空襲:${strikeTarget.short}`, kind: 'airstrike' });
+              }
             } else if (isPlayer) logs.push(`🔍 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             fl.status = 'returning';
           }
@@ -633,7 +655,7 @@
     (logistics?.checkWatchtowerDetections?.(remaining, bases, phase) || []).forEach((rep) => {
       if (rep.reporterOwner === playerSide) logs.push(`👁【監視哨通報】${rep.watchtowerName}が敵編隊「${rep.targetName}」の上空通過を探知（距離${rep.distanceNm}nm / ${rep.headingText}）！`);
     });
-    return { flights: remaining, logs };
+    return { flights: remaining, logs, combatMarkers };
   }
 
   global.SolomonAircraft = {
@@ -642,7 +664,7 @@
     isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft,
     initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
-    getReadyAirMap, getReconCapability,
+    getReadyAirMap, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
     computeReconSectorLines, launchReconSector, launchAirMission, processAirFlightsTurn
   };
