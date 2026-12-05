@@ -88,7 +88,7 @@
 
   .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.86); display: none; align-items: center; justify-content: center; padding: 10px; }
   .modal-backdrop.open { display: flex; }
-  .ship-modal-card { width: 100%; max-width: 640px; max-height: 92dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); font-size: 11px; }
+  .ship-modal-card { width: 100%; max-width: 660px; max-height: 92dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); font-size: 11px; }
   .ship-modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding-bottom: 6px; margin-bottom: 8px; gap: 6px; }
   .close-modal-btn { background: #1b3b5c; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold; flex-shrink: 0; }
   .hull-diagram { background: linear-gradient(180deg, #07192b 0%, #09243d 58%, #04101c 58%, #030b14 100%); border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
@@ -97,8 +97,8 @@
   .zone-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
   .zone-col-label { text-align: center; font-size: 9px; color: #6c96bd; border-bottom: 1px dashed rgba(64,126,178,0.3); padding-bottom: 1px; }
   .ship-silhouette-wrap { margin: 5px 0; display: flex; align-items: center; gap: 6px; }
-  .ship-silhouette-wrap .side-svg { flex: 1; min-width: 0; height: 64px; display: block; }
-  .ship-silhouette-wrap .list-svg { width: 76px; height: 64px; flex-shrink: 0; display: block; background: rgba(4, 14, 26, 0.72); border: 1px solid #1e4366; border-radius: 4px; }
+  .ship-silhouette-wrap .side-svg { flex: 1; min-width: 0; height: 74px; display: block; }
+  .ship-silhouette-wrap .list-svg { width: 82px; height: 74px; flex-shrink: 0; display: block; background: rgba(4, 14, 26, 0.72); border: 1px solid #1e4366; border-radius: 4px; }
   .hull-caption { text-align: center; font-size: 9.5px; color: #bfe0ff; margin-top: -2px; margin-bottom: 4px; }
   .part-badge { padding: 2px 4px; border-radius: 3px; font-size: 9px; line-height: 1.25; border: 1px solid #389e0d; background: rgba(16, 50, 36, 0.92); color: #d9f7be; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
   .part-badge.warn { background: #3b2d0a; border-color: #faad14; color: #fff1b8; }
@@ -122,9 +122,10 @@
   .intel-pill.lv0 { background: #141c24; border-color: #435568; color: #8c9fb3; }
   .intel-pill.lv2 { background: #2b2109; border-color: #d48806; color: #ffe58f; }
   .intel-pill.lv3 { background: #13361c; border-color: #52c41a; color: #b7eb8f; }
-  .cat-sil-box { background: linear-gradient(180deg, #07192b 0%, #09243d 66%, #04101c 66%, #030b14 100%); border: 1px solid #193854; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }
-  .cat-sil-box svg { width: 100%; height: 46px; display: block; }
+  .cat-sil-box { background: linear-gradient(180deg, #07192b 0%, #09243d 68%, #04101c 68%, #030b14 100%); border: 1px solid #193854; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }
+  .cat-sil-box svg { width: 100%; height: 64px; display: block; }
   .cat-sil-box.obscured svg { filter: brightness(0.28) contrast(1.4) blur(0.6px); }
+  .cat-sil-hint { font-size: 9.5px; color: #93c5fd; margin-top: 2px; border-top: 1px dashed rgba(56, 189, 248, 0.25); padding-top: 2px; }
   .cat-note-box { margin-top: 5px; padding: 4px 6px; border-radius: 4px; background: rgba(16, 42, 68, 0.55); border-left: 2px solid #5cc8ff; font-size: 10px; color: #cbe6ff; line-height: 1.35; }
 
   @media (orientation: landscape) {
@@ -239,6 +240,7 @@
     const b = getSelectedBase();
     return (b && b.owner === getPlayerSide() && api.getBaseAirSpec(b)?.canLaunch && (b.airbaseLv || 0) > 0) ? { type: 'base', unit: b } : null;
   };
+  const refreshUnitPanel = (type, unit) => type === 'fleet' ? selectFleet(unit) : selectBase(unit);
 
   function addLog(text) {
     const d = document.createElement('div'); d.textContent = text; logBox.prepend(d);
@@ -263,6 +265,13 @@
 
   const updateCollision = (f) => !f || !f.waypoints.length ? (f ? (f.collisionIsland = null) : null) : (f.collisionIsland = map.checkRouteLandCollision([[f.lat, f.lon], ...f.waypoints], battleState.bases).islandName);
 
+  function buildCapSliderHtml(sourceType, unit, attrName) {
+    const al = airApi?.getCapAndEscortAllocation ? airApi.getCapAndEscortAllocation(sourceType, unit) : null;
+    if (!al || al.totalFighters <= 0) return '';
+    return `<div class="recon-row" style="margin-top:4px;border-top:1px dashed rgba(43,91,132,0.45);padding-top:3px;"><span>直掩/護衛配分: <b>直掩${al.capReserved}機(${al.capPct}%) / 護衛${al.escortAvail}機(${al.escortPct}%)</b></span></div>` +
+      `<div class="route-chip-list">${[0, 0.25, 0.5, 0.75, 1.0].map((r) => `<button type="button" class="route-chip ${Math.abs(al.capRatio - r) < 0.05 ? 'active' : ''}" ${attrName}="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`;
+  }
+
   function executeReconLaunch() {
     const src = getControllableAirSource();
     if (!src || !airApi) return;
@@ -270,8 +279,7 @@
     if (!res.ok) return addLog(`⚠ 偵察発進不可: ${res.reason}`);
     battleState.airFlights.push(...res.flights);
     addLog(`🛫【扇形索敵発進】${src.unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！`);
-    setMode('inspect');
-    if (src.type === 'fleet') selectFleet(src.unit); else selectBase(src.unit);
+    setMode('inspect'); refreshUnitPanel(src.type, src.unit);
   }
 
   function renderAirActionConfigPanel() {
@@ -294,20 +302,15 @@
         `<div class="route-chip-list">` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button>` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button>` +
-        `</div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>` +
-        `${airApi.getCapAndEscortAllocation ? (() => {
-          const al = airApi.getCapAndEscortAllocation(src.type, src.unit);
-          if (al.totalFighters <= 0) return '';
-          return `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>戦闘機配分: <b>直掩${al.capReserved}機(${al.capPct}%) / 護衛${al.escortAvail}機(${al.escortPct}%)</b></span></div>` +
-            `<div class="route-chip-list">${[0, 0.25, 0.5, 0.75, 1.0].map((r) => `<button type="button" class="route-chip ${Math.abs(al.capRatio - r) < 0.05 ? 'active' : ''}" data-st-cap="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`;
-        })() : ''}</div>`;
+        `</div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>${buildCapSliderHtml(src.type, src.unit, 'data-st-cap')}</div>`;
 
       reconConfigBox.querySelectorAll('[data-bomb-type]').forEach((b) => { b.onclick = () => { strikeOrdnance.bombType = b.dataset.bombType; renderAirActionConfigPanel(); }; });
       reconConfigBox.querySelectorAll('[data-st-cap]').forEach((b) => {
         b.onclick = () => {
-          airApi.ensureUnitOrdnance(src.type, src.unit).capRatio = Number(b.dataset.stCap);
-          if (src.type === 'fleet') selectFleet(src.unit); else selectBase(src.unit);
-          setMode('air_strike');
+          const r = Number(b.dataset.stCap);
+          airApi.ensureUnitOrdnance(src.type, src.unit).capRatio = r;
+          refreshUnitPanel(src.type, src.unit); setMode('air_strike');
+          addLog(`🛡 ${src.unit.short}: 戦闘機配分を「直掩${Math.round(r * 100)}% / 護衛${Math.round((1 - r) * 100)}%」に変更しました。`);
         };
       });
       const rearmBtn = $('st-rearm-btn');
@@ -315,7 +318,7 @@
         const r = airApi.startOrdnanceConversion(src.type, src.unit);
         if (!r.ok) return addLog(`⚠ ${r.reason}`);
         addLog(`🔧【兵装転換開始】${src.unit.short}の艦攻・陸攻を「${r.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
-        setMode('inspect'); if (src.type === 'fleet') selectFleet(src.unit); else selectBase(src.unit);
+        setMode('inspect'); refreshUnitPanel(src.type, src.unit);
       };
       return;
     }
@@ -361,6 +364,22 @@
     if (mode === 'air_recon' || mode === 'air_strike') leftPanel.scrollTop = 0;
   }
 
+  const SILHOUETTE_HINTS = {
+    cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）・前部白線標識',
+    cv_us: '識別点: 右舷アイランドと一体化した大型直立煙突・頂部にCXAM対空レーダー',
+    cvl: '識別点: 飛行甲板上に島型艦橋なし（平甲板型）・甲板前端下の艦橋と右舷2本湾曲煙突',
+    bb: '識別点: 高いパゴダ型艦橋・直立2本煙突・連装主砲塔（前2・後2）と光学測距儀',
+    bb_us: '識別点: 塔型艦橋（タワーマスト）頂部に大型レーダー・三連装主砲塔（前2・後1）',
+    ca: '識別点: 誘導煙突（湾曲第1煙突）・大型塔型艦橋・背負い式主砲塔（前2〜3・後2）',
+    ca_us: '識別点: 三脚マスト・直立2本煙突・中央航空機格納庫とカタパルト・三連装砲（前2・後1）',
+    ca_tone: '識別点: 全主砲4基を艦首側に集中配置・後部は水上機作業甲板とカタパルト・誘導煙突',
+    cl: '識別点: 匙型艦首（スプーンバウ）・特徴的な3本煙突・中央水上機滑走台',
+    cl_aa: '識別点: 前後背負い式6基の12.7cm連装両用砲塔（段々配置）・直立2本煙突と対空電探',
+    dd: '識別点: 低乾舷船体・中央の魚雷発射管と次発装填装置・艦尾の爆雷投下軌条',
+    pb: '識別点: 旧式駆逐艦改造の2本煙突・艦尾に大発動艇搭載用の傾斜スロープ',
+    aux: '識別点: 船首楼・中央機関室・船尾楼の三島型船体と前後の荷役デリックポスト'
+  };
+
   function buildSideSilhouetteOnly(layout) {
     const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
@@ -372,26 +391,38 @@
     const funnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 5},${topY} ${x + w - 1},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95) + p(`${x + 5},${topY} ${x + 5.4},${topY + 2.2} ${x + w - 0.6},${topY + 2.2} ${x + w - 1},${topY}`, '#1e293b', 'none');
     const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95) + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
     const mast = (x, topY, baseY, sp = 5) => l(x, topY, x - sp, baseY, '#94a3b8', 0.9) + l(x, topY, x + sp * 0.7, baseY, '#cbd5e1', 1.1) + l(x - sp * 0.8, topY + (baseY - topY) * 0.35, x + sp * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - sp * 0.5, topY + (baseY - topY) * 0.16, x + sp * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
-    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
-    const hull = (sx, dy, stX, stY, bdx, btx) => {
-      const d = stX ? `M${sx},37 L${sx + 4},${dy} L${stX},${dy} L${stX + 4},${stY} L${bdx},${stY} Q${bdx + 7},${stY + 3} ${btx},37 Z` : `M${sx},37 L${sx + 5},${dy} L${bdx},${dy} Q${bdx + 7},${dy + 3} ${btx},37 Z`;
+    const radar = (x, y, w = 6, h = 4) => r(x - w * 0.5, y - h, w, h, 'rgba(56,189,248,0.22)', '#7dd3fc', 0.2) + l(x - w * 0.5, y - h * 0.5, x + w * 0.5, y - h * 0.5, '#7dd3fc', 0.5) + l(x, y - h, x, y + 1, '#e2e8f0', 0.8);
+    const rangefinder = (x, y) => l(x - 4.5, y, x + 4.5, y, '#f8fafc', 1.2) + r(x - 2, y - 1.5, 4, 2.5, '#94a3b8', '#f8fafc', 0.3);
+    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + rangefinder(x + w * 0.5, topY - 1.5) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
+    const towerBridge = (x, topY, baseY, w) => path(`M${x},${baseY} L${x + 3},${topY + 5} L${x + w - 3},${topY + 5} L${x + w},${baseY} Z`, '#475569', '#cbd5e1', 1.0) + r(x + 2, topY + 2, w - 4, 3.5, '#64748b', '#e2e8f0', 0.4) + r(x + 5, topY - 1, w - 10, 3, '#94a3b8', '#f8fafc', 0.4) + l(x + w * 0.5, topY - 6, x + w * 0.5, topY - 1, '#e2e8f0', 1.0) + radar(x + w * 0.5, topY - 6, 7, 4);
+    const parkedPlane = (x, y) => path(`M${x},${y} L${x + 8},${y} L${x + 10},${y - 2} L${x + 11},${y} L${x + 13},${y} L${x + 13},${y - 2.5} L${x + 12},${y} L${x + 3},${y} L${x + 1},${y - 3} Z`, '#cbd5e1', '#f8fafc', 0.6);
+    const catapultPlane = (x, y) => l(x - 6, y, x + 8, y, '#94a3b8', 1.1) + l(x, y, x, y + 3, '#64748b', 1.0) + parkedPlane(x - 4, y - 0.6);
+    const torpTube = (x, y, w = 13) => r(x, y - 3.5, w, 3.5, '#334155', '#94a3b8', 0.5) + l(x - 3, y - 2.2, x + w + 2, y - 2.2, '#e2e8f0', 1.1);
+    const hull = (sx, dy, stX, stY, bdx, btx, spoonBow = false) => {
+      const bowCurve = spoonBow ? `Q${bdx + 3},${stY + 4.5} ${btx},37` : `Q${bdx + 7},${stY + 3} ${btx},37`;
+      const d = stX ? `M${sx},37 L${sx + 4},${dy} L${stX},${dy} L${stX + 4},${stY} L${bdx},${stY} ${bowCurve} Z` : `M${sx},37 L${sx + 5},${dy} L${bdx},${dy} Q${bdx + 7},${dy + 3} ${btx},37 Z`;
       let ports = '';
       for (let px = sx + 18; px < bdx - 10; px += 14) ports += `<circle cx="${px}" cy="${(px >= (stX || 999) ? stY : dy) + 3.5}" r="0.8" fill="#0f172a"/>`;
       return path(d, '#475569', '#94a3b8', 1.1) + ports;
     };
+
     const base = `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>`
-      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>` + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2);
+      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>` + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2)
+      + `<text x="6" y="10" font-size="6.5" fill="#64748b">◀ 艦尾</text><text x="331" y="10" font-size="6.5" fill="#64748b">艦首 ▶</text>`;
 
     const shapes = {
-      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6) + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1) + path('M218,20 L221,11 L242,11 L245,20 Z', '#475569', '#cbd5e1', 1) + r(224, 8, 14, 3, '#64748b', '#e2e8f0', 0.4) + mast(231, 2, 11, 4) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
-      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(54, 25, 250, 7, '#1e293b', '#475569', 0) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + l(48, 24, 42, 31, '#94a3b8', 1) + l(312, 24, 320, 31, '#94a3b8', 1) + path('M220,20 L223,12 L240,12 L243,20 Z', '#475569', '#cbd5e1', 1) + mast(231, 3, 12, 4) + r(72, 23, 14, 4, '#475569', '#cbd5e1', 0.5) + r(268, 23, 14, 4, '#475569', '#cbd5e1', 0.5),
-      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + mast(222, 2, 25, 5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5) + r(114, 23, 72, 5, '#3b4c5e', '#94a3b8', 0.5),
-      ca: () => hull(23, 29, 235, 26, 335, 349) + mast(110, 8, 29, 5) + mast(228, 4, 26, 5) + turret(54, 23, 21, 5, -1, 16, 1.3) + r(120, 24, 76, 5, '#3b4c5e', '#94a3b8', 0.5) + curvedFunnel(134, 15, 29, 22) + funnel(166, 15, 29, 18) + pagoda(196, 9, 26, 30) + turret(248, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(278, 21, 21, 5, 1, 16, 1.3),
-      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4) + mast(118, 8, 29, 5) + mast(218, 4, 26, 5) + r(124, 24, 68, 5, '#3b4c5e', '#94a3b8', 0.5) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(192, 9, 26, 28) + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
-      cl: () => hull(25, 30, 245, 27, 336, 349) + mast(102, 10, 30, 4) + mast(230, 5, 27, 4) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + path('M196,27 L202,12 L222,12 L226,27 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
-      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + mast(114, 8, 29, 4) + mast(226, 4, 26, 4) + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + turret(84, 18, 15, 4.5, -1, 11, 1.1, 6) + funnel(130, 16, 29, 18) + funnel(160, 16, 29, 18) + path('M194,26 L200,11 L222,11 L226,26 Z', '#475569', '#cbd5e1', 1) + r(198, 9, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(242, 15, 15, 4.5, 1, 11, 1.1, 6) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
-      dd: () => hull(27, 30, 252, 27, 334, 347) + mast(112, 12, 30, 4) + mast(236, 7, 27, 4) + turret(60, 25, 16, 4.5, -1, 13, 1.1) + r(126, 24, 22, 5.5, '#334155', '#94a3b8', 0.5) + funnel(164, 18, 30, 18) + path('M206,27 L212,14 L232,14 L236,27 Z', '#475569', '#cbd5e1', 1) + r(210, 12, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
-      pb: () => hull(27, 31, 224, 27, 336, 347) + r(42, 27, 38, 4, '#1e3a5f', '#38bdf8', 0.4) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
+      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + r(229, 8, 13, 3, '#64748b', '#e2e8f0', 0.4) + mast(236, 2, 11, 3.5) + parkedPlane(46, 19.6) + parkedPlane(66, 19.6) + parkedPlane(86, 19.6) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
+      cv_us: () => path('M24,37 L32,24 L330,24 Q339,30 347,37 Z', '#334155', '#94a3b8', 1.1) + r(46, 25, 270, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 316, 28.5, '#64748b', 0.7) + r(18, 20, 326, 3.8, '#64748b', '#e2e8f0', 0.5) + l(20, 21.8, 342, 21.8, '#cbd5e1', 0.6) + l(38, 24, 32, 31, '#94a3b8', 1) + l(324, 24, 332, 31, '#94a3b8', 1) + path('M178,20 L182,7 L204,7 L207,20 Z', '#475569', '#94a3b8', 1) + r(182, 7, 22, 2.2, '#1e293b', 'none') + path('M207,20 L210,10 L234,10 L238,20 Z', '#475569', '#cbd5e1', 1) + r(213, 7, 17, 3, '#64748b', '#e2e8f0', 0.4) + mast(222, 2, 10, 3.5) + radar(222, 2, 7, 4) + parkedPlane(44, 19.6) + parkedPlane(64, 19.6) + parkedPlane(84, 19.6) + r(60, 21.5, 16, 4.5, '#475569', '#cbd5e1', 0.5) + r(282, 21.5, 16, 4.5, '#475569', '#cbd5e1', 0.5),
+      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(54, 25, 250, 7, '#1e293b', '#475569', 0) + l(54, 28.5, 304, 28.5, '#64748b', 0.7) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + l(34, 21.8, 326, 21.8, '#cbd5e1', 0.6) + l(48, 24, 42, 31, '#94a3b8', 1) + l(312, 24, 320, 31, '#94a3b8', 1) + r(304, 23.8, 16, 4.8, '#475569', '#cbd5e1', 0.5) + path('M170,26 L186,26 L190,29 L170,29 Z', '#475569', '#94a3b8', 0.8) + path('M202,26 L216,26 L220,29 L202,29 Z', '#475569', '#94a3b8', 0.8) + parkedPlane(56, 19.6) + parkedPlane(78, 19.6) + r(72, 23, 14, 4, '#475569', '#cbd5e1', 0.5) + r(268, 23, 14, 4, '#475569', '#cbd5e1', 0.5),
+      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + mast(222, 2, 25, 5) + catapultPlane(108, 21.5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5) + r(114, 23, 72, 5, '#3b4c5e', '#94a3b8', 0.5),
+      bb_us: () => hull(21, 28, 226, 25, 336, 349) + catapultPlane(32, 25.5) + mast(112, 7, 28, 5) + radar(112, 7, 6, 3.5) + turret(52, 21.5, 25, 6, -1, 20, 1.6) + r(116, 23, 82, 5, '#3b4c5e', '#94a3b8', 0.5) + funnel(128, 13, 28, 20) + funnel(160, 12, 28, 20) + towerBridge(192, 5, 28, 28) + turret(242, 17, 24, 6, 1, 20, 1.6, 3) + turret(276, 20, 25, 6, 1, 20, 1.6),
+      ca: () => hull(23, 29, 228, 26, 335, 349) + mast(106, 8, 29, 5) + mast(222, 4, 26, 5) + catapultPlane(104, 22.5) + turret(46, 23, 20, 5, -1, 16, 1.3) + turret(74, 20, 20, 5, -1, 16, 1.3, 3) + r(116, 24, 72, 5, '#3b4c5e', '#94a3b8', 0.5) + torpTube(120, 29, 14) + curvedFunnel(130, 15, 29, 22) + funnel(160, 15, 29, 18) + pagoda(190, 9, 26, 28) + turret(242, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(272, 21, 20, 5, 1, 16, 1.3),
+      ca_us: () => hull(23, 29, 232, 26, 336, 349) + mast(108, 8, 29, 5) + mast(226, 5, 26, 4) + radar(226, 5, 6, 3.5) + turret(56, 23, 22, 5.2, -1, 17, 1.4) + r(114, 23, 82, 6, '#3b4c5e', '#94a3b8', 0.5) + catapultPlane(152, 21.5) + funnel(130, 14, 29, 18) + funnel(160, 14, 29, 18) + towerBridge(192, 8, 26, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
+      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4) + catapultPlane(52, 24.2) + catapultPlane(86, 24.2) + mast(118, 8, 29, 5) + mast(218, 4, 26, 5) + r(124, 24, 68, 5, '#3b4c5e', '#94a3b8', 0.5) + torpTube(126, 29, 13) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(192, 9, 26, 28) + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
+      cl: () => hull(25, 30, 245, 27, 336, 349, true) + mast(102, 10, 30, 4) + mast(230, 5, 27, 4) + catapultPlane(100, 24.5) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1) + torpTube(148, 30, 12) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + path('M196,27 L202,12 L222,12 L226,27 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
+      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + mast(114, 8, 29, 4) + mast(226, 4, 26, 4) + radar(226, 4, 6, 3.5) + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + turret(84, 18, 15, 4.5, -1, 11, 1.1, 6) + funnel(130, 16, 29, 18) + funnel(160, 16, 29, 18) + path('M194,26 L200,11 L222,11 L226,26 Z', '#475569', '#cbd5e1', 1) + r(198, 9, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(242, 15, 15, 4.5, 1, 11, 1.1, 6) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
+      dd: () => hull(27, 30, 252, 27, 334, 347) + r(28, 28, 14, 2, '#334155', '#94a3b8', 0.3) + mast(112, 12, 30, 4) + mast(236, 7, 27, 4) + turret(60, 25, 16, 4.5, -1, 13, 1.1) + torpTube(124, 30, 15) + r(142, 26, 12, 4, '#334155', '#94a3b8', 0.4) + funnel(164, 18, 30, 18) + path('M206,27 L212,14 L232,14 L236,27 Z', '#475569', '#cbd5e1', 1) + r(210, 12, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
+      pb: () => hull(27, 31, 224, 27, 336, 347) + path('M27,31 L42,27 L80,27 L80,31 Z', '#1e3a5f', '#38bdf8', 0.6) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
       aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3)
     };
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
@@ -400,11 +431,11 @@
   function buildShipSilhouetteSvg(layout, st = {}) {
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
     const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
-    const isCv = layout === 'cv' || layout === 'cvl', isHeavy = layout === 'bb' || layout === 'ca' || layout === 'ca_tone';
+    const isCv = layout === 'cv' || layout === 'cv_us' || layout === 'cvl', isHeavy = ['bb', 'bb_us', 'ca', 'ca_us', 'ca_tone'].includes(layout);
     const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
 
     const crossHull = isCv
-      ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>`
+      ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>${layout === 'cvl' ? '' : '<rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>'}`
       : isHeavy
       ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="38" y1="10" x2="38" y2="15" stroke="#cbd5e1" stroke-width="0.9"/>`
       : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><line x1="38" y1="15" x2="38" y2="24" stroke="#cbd5e1" stroke-width="0.9"/>`;
@@ -457,24 +488,15 @@
     const body = $('catalog-body');
     if (!body || !shipApi || !airApi) return;
     const playerSide = getPlayerSide(), enemySide = playerSide === 'JP' ? 'US' : 'JP';
-    const isFriendly = catalogState.sideMode === 'friendly';
-    const targetSide = isFriendly ? playerSide : enemySide;
+    const isFriendly = catalogState.sideMode === 'friendly', targetSide = isFriendly ? playerSide : enemySide;
     const cat = battleState.intelCatalog?.[playerSide] || { ships: {}, aircraft: {}, weapons: {} };
 
     const roleNames = { CV: '空母', BB: '戦艦', CA: '重巡洋艦', CL: '軽巡洋艦', DD: '駆逐艦', APD: '高速輸送艦', PB: '哨戒艇', TP: '輸送船' };
     const airCatNames = { fighter: '戦闘機', diveBomber: '急降下爆撃機', torpedoBomber: '艦上攻撃機', levelBomber: '陸上/重爆撃機', recon: '偵察機・飛行艇' };
     const wpnCatNames = { coastalArtillery: '沿岸砲・要塞砲', antiAir: '高射砲・対空機銃', artillery: '野戦重砲', infantryWeapon: '歩兵重火器', armor: '戦車・装甲車両', landingCraft: '上陸用舟艇', heavyMachinery: '設営重機' };
-    const matchesOwner = (obj) => obj && (
-      obj.owner === targetSide ||
-      (isFriendly && obj.owner === 'BOTH') ||
-      (Array.isArray(obj.owners) && obj.owners.includes(targetSide))
-    );
-
-    const lvBadge = (lv) => isFriendly ? '<span class="intel-pill lv3">友軍公式諸元</span>'
-      : lv === 0 ? '<span class="intel-pill lv0">Lv0 未遭遇</span>'
-      : lv === 1 ? '<span class="intel-pill">Lv1 視認確認</span>'
-      : lv === 2 ? '<span class="intel-pill lv2">Lv2 交戦・精密識別</span>'
-      : '<span class="intel-pill lv3">Lv3 戦訓・弱点解明</span>';
+    const matchesOwner = (obj) => obj && (obj.owner === targetSide || (isFriendly && obj.owner === 'BOTH') || (Array.isArray(obj.owners) && obj.owners.includes(targetSide)));
+    const lvBadge = (lv) => isFriendly ? '<span class="intel-pill lv3">友軍公式諸元</span>' : lv === 0 ? '<span class="intel-pill lv0">Lv0 未遭遇</span>' : lv === 1 ? '<span class="intel-pill">Lv1 視認確認</span>' : lv === 2 ? '<span class="intel-pill lv2">Lv2 交戦・精密識別</span>' : '<span class="intel-pill lv3">Lv3 戦訓・弱点解明</span>';
+    const formatNotes = (info) => (!isFriendly && info.notes?.length) ? `<div class="cat-note-box"><b>情報部・戦訓記録:</b><br>${info.notes.map((n) => `・${n}`).join('<br>')}</div>` : '';
 
     let listHtml = '', totalItems = 0, spottedItems = 0, lv3Items = 0;
 
@@ -482,106 +504,59 @@
       const shipKeys = Object.keys(shipApi.SHIP_CLASSES || {}).filter((ck) => matchesOwner(shipApi.SHIP_CLASSES[ck]));
       totalItems = shipKeys.length;
       listHtml = shipKeys.map((ck) => {
-        const sc = shipApi.SHIP_CLASSES[ck];
-        const info = isFriendly ? { lv: 3, notes: [] } : (cat.ships?.[ck] || { lv: 0, notes: [] });
-        const lv = info.lv || 0, arm = sc.armament || {};
+        const sc = shipApi.SHIP_CLASSES[ck], lay = sc.layout || 'dd', info = isFriendly ? { lv: 3, notes: [] } : (cat.ships?.[ck] || { lv: 0, notes: [] }), lv = info.lv || 0, arm = sc.armament || {};
         if (lv >= 1) spottedItems++;
         if (lv >= 3) lv3Items++;
         if (!isFriendly && lv === 0) {
-          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認艦型（${roleNames[sc.role] || sc.role}級）</b>${lvBadge(0)}</div>` +
-            `<div class="cat-sil-box obscured">${buildSideSilhouetteOnly(sc.layout || 'dd')}</div>` +
-            `<div style="font-size:10px;color:#8fb7d9;">索敵発見または交戦により艦型・兵装データが登録されます。</div></div>`;
+          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認艦型（${roleNames[sc.role] || sc.role}級）</b>${lvBadge(0)}</div><div class="cat-sil-box obscured">${buildSideSilhouetteOnly(lay)}</div><div style="font-size:10px;color:#8fb7d9;">索敵発見または交戦により艦型・兵装データが登録されます。</div></div>`;
         }
         const radarText = [sc.surfaceRadarNm > 0 ? `水上電探${sc.surfaceRadarNm}nm` : '', sc.airRadarNm > 0 ? `対空電探${sc.airRadarNm}nm` : ''].filter(Boolean).join('・') || 'なし';
-        const notesHtml = (!isFriendly && info.notes?.length) ? `<div class="cat-note-box"><b>情報部・戦訓記録:</b><br>${info.notes.map((n) => `・${n}`).join('<br>')}</div>` : '';
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} <span style="font-size:10px;color:#8fb7d9;">(${roleNames[sc.role] || sc.role})</span></b>${lvBadge(lv)}</div>` +
-          `<div class="cat-sil-box">${buildSideSilhouetteOnly(sc.layout || 'dd')}</div>` +
-          `<div class="spec-grid">` +
-          `<div><b>最大速力:</b> ${lv >= 2 ? `${sc.maxKt}kt (巡航${sc.cruiseKt}kt)` : `約${sc.maxKt}kt`}</div>` +
-          `<div><b>艦載機定数:</b> ${sc.airCap > 0 ? `${sc.airCap}機` : 'なし'}</div>` +
-          (lv >= 2 ? `<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}（砲力${sc.gunPower} / 貫通${sc.gunPen}）</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>主砲・兵装:</b> 交戦または肉薄偵察（Lv2）で詳細開示</div>`) +
-          (lv >= 2 ? `<div class="spec-full"><b>高角砲・機銃:</b> ${arm.aaGun || 'なし'} / ${arm.mg || 'なし'}（対空${sc.aa}）</div>` : '') +
-          (lv >= 2 ? `<div><b>魚雷:</b> ${arm.torp || 'なし'}${sc.torpPower > 0 ? `（雷撃${sc.torpPower}）` : ''}</div><div><b>爆雷:</b> ${arm.depthCharge || 'なし'}（対潜${sc.asw}）</div>` : '') +
+          `<div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div>` +
+          `<div class="spec-grid"><div><b>最大速力:</b> ${lv >= 2 ? `${sc.maxKt}kt (巡航${sc.cruiseKt}kt)` : `約${sc.maxKt}kt`}</div><div><b>艦載機定数:</b> ${sc.airCap > 0 ? `${sc.airCap}機` : 'なし'}</div>` +
+          (lv >= 2 ? `<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}（砲力${sc.gunPower} / 貫通${sc.gunPen}）</div><div class="spec-full"><b>高角砲・機銃:</b> ${arm.aaGun || 'なし'} / ${arm.mg || 'なし'}（対空${sc.aa}）</div><div><b>魚雷:</b> ${arm.torp || 'なし'}${sc.torpPower > 0 ? `（雷撃${sc.torpPower}）` : ''}</div><div><b>爆雷:</b> ${arm.depthCharge || 'なし'}（対潜${sc.asw}）</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>主砲・兵装:</b> 交戦または肉薄偵察（Lv2）で詳細開示</div>`) +
           (lv >= 3 ? `<div><b>予備浮力:</b> ${sc.buoyancy} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div><b>電探装備:</b> ${radarText}</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>装甲・予備浮力・電探:</b> 撃沈戦果または複数回交戦（Lv3）で解明</div>`) +
-          `</div>${notesHtml}</div>`;
+          `</div>${formatNotes(info)}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       const airEntries = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([, sp]) => matchesOwner(sp));
       totalItems = airEntries.length;
       let ordSummaryHtml = '';
       if (isFriendly && airApi.getActiveTorpedoSpec && airApi.BOMB_PROFILES?.[playerSide]) {
-        const torp = airApi.getActiveTorpedoSpec(playerSide, getFactionOf(playerSide));
-        const bp = airApi.BOMB_PROFILES[playerSide];
-        ordSummaryHtml = `<div class="cat-entry" style="border-color:#356d9c;background:rgba(12,34,56,0.9);">` +
-          `<div style="font-weight:bold;color:#ffd166;margin-bottom:4px;">💣 配備中の航空兵装諸元（${api.ownerLabel(playerSide)}）</div>` +
-          `<div style="font-size:10px;line-height:1.4;color:#d8e8f5;">` +
-          `<div><b>航空魚雷:</b> ${torp.name}（威力×${torp.powerMul} / 貫通×${torp.penMul} / 命中×${torp.hitMul}）— ${torp.detail}</div>` +
-          `<div><b>${bp.ap.label}:</b> 威力×${bp.ap.powerMul} / 貫通×${bp.ap.penMul} / 命中×${bp.ap.hitMul}（重装甲艦向け）</div>` +
-          `<div><b>${bp.gp.label}:</b> 威力×${bp.gp.powerMul} / 貫通×${bp.gp.penMul} / 命中×${bp.gp.hitMul}（空母・軽艦艇向け）</div>` +
-          `</div></div>`;
+        const torp = airApi.getActiveTorpedoSpec(playerSide, getFactionOf(playerSide)), bp = airApi.BOMB_PROFILES[playerSide];
+        ordSummaryHtml = `<div class="cat-entry" style="border-color:#356d9c;background:rgba(12,34,56,0.9);"><div style="font-weight:bold;color:#ffd166;margin-bottom:4px;">💣 配備中の航空兵装諸元（${api.ownerLabel(playerSide)}）</div><div style="font-size:10px;line-height:1.4;color:#d8e8f5;"><div><b>航空魚雷:</b> ${torp.name}（威力×${torp.powerMul} / 貫通×${torp.penMul} / 命中×${torp.hitMul}）— ${torp.detail}</div><div><b>${bp.ap.label}:</b> 威力×${bp.ap.powerMul} / 貫通×${bp.ap.penMul} / 命中×${bp.ap.hitMul}（重装甲艦向け）</div><div><b>${bp.gp.label}:</b> 威力×${bp.gp.powerMul} / 貫通×${bp.gp.penMul} / 命中×${bp.gp.hitMul}（空母・軽艦艇向け）</div></div></div>`;
       }
       listHtml = ordSummaryHtml + airEntries.map(([ak, sp]) => {
-        const info = isFriendly ? { lv: 3, notes: [] } : (cat.aircraft?.[ak] || { lv: 0, notes: [] });
-        const lv = info.lv || 0;
+        const info = isFriendly ? { lv: 3, notes: [] } : (cat.aircraft?.[ak] || { lv: 0, notes: [] }), lv = info.lv || 0;
         if (lv >= 1) spottedItems++;
         if (lv >= 3) lv3Items++;
-        if (!isFriendly && lv === 0) {
-          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認機種（${airCatNames[sp.category] || '軍用機'}）</b>${lvBadge(0)}</div>` +
-            `<div style="font-size:10px;color:#8fb7d9;">空戦・空襲・偵察接触により機体諸元と弱点が登録されます。</div></div>`;
-        }
-        const notesHtml = (!isFriendly && info.notes?.length) ? `<div class="cat-note-box"><b>情報部・戦訓記録:</b><br>${info.notes.map((n) => `・${n}`).join('<br>')}</div>` : '';
+        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認機種（${airCatNames[sp.category] || '軍用機'}）</b>${lvBadge(0)}</div><div style="font-size:10px;color:#8fb7d9;">空戦・空襲・偵察接触により機体諸元と弱点が登録されます。</div></div>`;
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${airCatNames[sp.category] || sp.category}${sp.isLarge ? '・大型機' : sp.isSeaplane ? '・水上機' : ''})</span></b>${lvBadge(lv)}</div>` +
-          `<div class="spec-grid">` +
-          `<div><b>巡航速度:</b> ${lv >= 2 ? `${sp.speedKt}kt` : `約${sp.speedKt}kt`}</div>` +
-          `<div><b>行動半径:</b> ${lv >= 2 ? `${sp.rangeNm}nm` : '推定中（Lv2で開示）'}</div>` +
+          `<div class="spec-grid"><div><b>巡航速度:</b> ${lv >= 2 ? `${sp.speedKt}kt` : `約${sp.speedKt}kt`}</div><div><b>行動半径:</b> ${lv >= 2 ? `${sp.rangeNm}nm` : '推定中（Lv2で開示）'}</div>` +
           (lv >= 2 ? `<div><b>空戦力:</b> ${sp.airCombat} / <b>耐久・防御:</b> ${sp.defense}</div><div><b>索敵力:</b> ${sp.reconPower}（視認幅${sp.reconWidthNm}nm）</div>` : '') +
           (lv >= 2 && sp.isStrike ? `<div class="spec-full"><b>対艦攻撃力:</b> 威力${sp.bombPower} / 貫通${sp.penetration}${sp.canTorpedo ? '（航空魚雷搭載可）' : ''}</div>` : '') +
           (lv >= 3 ? `<div class="spec-full"><b>機体特性・弱点:</b> <span style="color:#ffd599;">${sp.traitLabel || '標準機体'}</span></div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>防弾・機体弱点:</b> 撃墜戦果の蓄積（Lv3）で解明</div>`) +
-          `</div>${notesHtml}</div>`;
+          `</div>${formatNotes(info)}</div>`;
       }).join('');
     } else {
       const wpnEntries = Object.entries(api.GROUND_WEAPON_TYPES || {}).filter(([, sp]) => matchesOwner(sp));
       totalItems = wpnEntries.length;
       listHtml = wpnEntries.map(([wk, sp]) => {
-        const info = isFriendly ? { lv: 3, notes: [] } : (cat.weapons?.[wk] || { lv: 0, notes: [] });
-        const lv = info.lv || 0;
+        const info = isFriendly ? { lv: 3, notes: [] } : (cat.weapons?.[wk] || { lv: 0, notes: [] }), lv = info.lv || 0;
         if (lv >= 1) spottedItems++;
         if (lv >= 3) lv3Items++;
-        if (!isFriendly && lv === 0) {
-          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認地上火砲・装備（${wpnCatNames[sp.category] || '陸戦装備'}）</b>${lvBadge(0)}</div>` +
-            `<div style="font-size:10px;color:#8fb7d9;">拠点砲撃の反撃や上陸戦での交戦により諸元が登録されます。</div></div>`;
-        }
-        const stats = [
-          sp.coastalAttack ? `対艦火力:${sp.coastalAttack}` : '',
-          sp.airAttack ? `対空火力:${sp.airAttack}` : '',
-          sp.softAttack ? `対人:${sp.softAttack}` : '',
-          sp.hardAttack ? `対甲:${sp.hardAttack}` : '',
-          sp.buildPower ? `設営力:${sp.buildPower}` : '',
-          `輸送重量:${sp.cargoWeight}`
-        ].filter(Boolean).join(' / ');
-        const notesHtml = (!isFriendly && info.notes?.length) ? `<div class="cat-note-box"><b>情報部・戦訓記録:</b><br>${info.notes.map((n) => `・${n}`).join('<br>')}</div>` : '';
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${wpnCatNames[sp.category] || sp.category})</span></b>${lvBadge(lv)}</div>` +
-          `<div class="spec-grid"><div class="spec-full"><b>諸元:</b> ${lv >= 2 ? stats : '反撃・交戦により詳細数値開示'}</div>` +
-          (lv >= 3 && sp.note ? `<div class="spec-full"><b>運用特性:</b> ${sp.note}</div>` : '') +
-          `</div>${notesHtml}</div>`;
+        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認地上火砲・装備（${wpnCatNames[sp.category] || '陸戦装備'}）</b>${lvBadge(0)}</div><div style="font-size:10px;color:#8fb7d9;">拠点砲撃の反撃や上陸戦での交戦により諸元が登録されます。</div></div>`;
+        const stats = [sp.coastalAttack ? `対艦火力:${sp.coastalAttack}` : '', sp.airAttack ? `対空火力:${sp.airAttack}` : '', sp.softAttack ? `対人:${sp.softAttack}` : '', sp.hardAttack ? `対甲:${sp.hardAttack}` : '', sp.buildPower ? `設営力:${sp.buildPower}` : '', `輸送重量:${sp.cargoWeight}`].filter(Boolean).join(' / ');
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${wpnCatNames[sp.category] || sp.category})</span></b>${lvBadge(lv)}</div><div class="spec-grid"><div class="spec-full"><b>諸元:</b> ${lv >= 2 ? stats : '反撃・交戦により詳細数値開示'}</div>${lv >= 3 && sp.note ? `<div class="spec-full"><b>運用特性:</b> ${sp.note}</div>` : ''}</div>${formatNotes(info)}</div>`;
       }).join('');
     }
 
-    const progressBanner = !isFriendly
-      ? `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(48,18,16,0.75);border:1px solid #8c3232;border-radius:4px;padding:4px 8px;margin-bottom:7px;font-size:10px;color:#ffd6d6;">` +
-        `<span>識別進捗: <b>視認確認 ${spottedItems}/${totalItems}種</b></span>` +
-        `<span>戦訓・弱点解明(Lv3): <b style="color:#b7eb8f;">${lv3Items}/${totalItems}種</b></span></div>`
-      : '';
+    const progressBanner = !isFriendly ? `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(48,18,16,0.75);border:1px solid #8c3232;border-radius:4px;padding:4px 8px;margin-bottom:7px;font-size:10px;color:#ffd6d6;"><span>識別進捗: <b>視認確認 ${spottedItems}/${totalItems}種</b></span><span>戦訓・弱点解明(Lv3): <b style="color:#b7eb8f;">${lv3Items}/${totalItems}種</b></span></div>` : '';
 
     body.innerHTML =
-      `<div class="cat-tabs">` +
-      `<button type="button" class="cat-tab ${isFriendly ? 'active' : ''}" data-cat-side="friendly">🛡 友軍識別表（${api.ownerLabel(playerSide)}）</button>` +
-      `<button type="button" class="cat-tab enemy-tab ${!isFriendly ? 'active' : ''}" data-cat-side="enemy">🎯 敵軍識別表（${api.ownerLabel(enemySide)}）</button>` +
-      `</div><div class="cat-tabs">` +
-      `<button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">⚓ 艦艇</button>` +
-      `<button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">✈ 航空機</button>` +
-      `<button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">🪖 陸上火砲・装備</button>` +
-      `</div>${progressBanner}${listHtml}`;
+      `<div class="cat-tabs"><button type="button" class="cat-tab ${isFriendly ? 'active' : ''}" data-cat-side="friendly">🛡 友軍識別表（${api.ownerLabel(playerSide)}）</button><button type="button" class="cat-tab enemy-tab ${!isFriendly ? 'active' : ''}" data-cat-side="enemy">🎯 敵軍識別表（${api.ownerLabel(enemySide)}）</button></div>` +
+      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">⚓ 艦艇</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">✈ 航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">🪖 陸上火砲・装備</button></div>` +
+      `${progressBanner}${listHtml}`;
 
     body.querySelectorAll('[data-cat-side]').forEach((b) => { b.onclick = () => { catalogState.sideMode = b.dataset.catSide; renderCatalogModal(); }; });
     body.querySelectorAll('[data-cat-grp]').forEach((b) => { b.onclick = () => { catalogState.category = b.dataset.catGrp; renderCatalogModal(); }; });
@@ -636,13 +611,7 @@
       hasStrike ? `<button type="button" class="route-chip" id="unit-strike-btn">✈ 攻撃発進</button>` : ''
     ].filter(Boolean).join('');
 
-    const capAlloc = airApi.getCapAndEscortAllocation ? airApi.getCapAndEscortAllocation(sourceType, unit) : null;
-    const capRowHtml = (capAlloc && capAlloc.totalFighters > 0)
-      ? `<div class="recon-row" style="margin-top:4px;border-top:1px dashed rgba(43,91,132,0.45);padding-top:3px;"><span>直掩/護衛配分: <b>直掩${capAlloc.capReserved}機(${capAlloc.capPct}%) / 護衛${capAlloc.escortAvail}機(${capAlloc.escortPct}%)</b></span></div>` +
-        `<div class="route-chip-list">${[0, 0.25, 0.5, 0.75, 1.0].map((r) => `<button type="button" class="route-chip ${Math.abs(capAlloc.capRatio - r) < 0.05 ? 'active' : ''}" data-cap-ratio="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`
-      : '';
-
-    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${capRowHtml}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
+    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -696,10 +665,7 @@
 
     if (b.owner === playerSide) bindOrdnanceBoxEvents('base', b, () => selectBase(b));
     const box = $('chips');
-    const knownRoutes = b.routes.filter((r) => {
-      const t = api.getBaseById(r.to, battleState.bases);
-      return t && (!api.isBaseKnownTo || api.isBaseKnownTo(t, playerSide));
-    });
+    const knownRoutes = b.routes.filter((r) => { const t = api.getBaseById(r.to, battleState.bases); return t && (!api.isBaseKnownTo || api.isBaseKnownTo(t, playerSide)); });
     if (knownRoutes.length) {
       knownRoutes.forEach((r) => {
         const t = api.getBaseById(r.to, battleState.bases);
@@ -816,8 +782,11 @@
         f.ships = (f.ships || []).filter((sh) => !sh.sunk);
         if (!f.ships.length) {
           battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
-          selectedId = null; detailName.textContent = '艦隊全滅'; detailMeta.textContent = '反撃により艦隊は全滅しました。';
+          selectedId = null; setMode('inspect');
+          detailName.textContent = '艦隊全滅'; detailMeta.textContent = '反撃により艦隊は全滅しました。';
           addLog(`💀【艦隊全滅】${f.name}は反撃により全滅しました。`);
+          const orphanFlights = battleState.airFlights.filter((fl) => fl.originType === 'fleet' && fl.originId === f.id);
+          if (orphanFlights.length > 0) addLog(`⚠ 母艦喪失により、発進中の航空隊（${orphanFlights.length}隊）は帰投先を失いました（圏内の味方基地へ退避を試みます）。`);
           return updateUI();
         }
         selectFleet(f);
@@ -890,7 +859,7 @@
       const knownEnemyName = (dispIntel?.detailLevel || 1) >= 2 ? hitEnemy.item.short : '敵艦影';
       const targetLabel = hitEnemy ? (hitEnemy.displayMode === 'ghost' ? `${knownEnemyName}の最終確認海域` : knownEnemyName) : `海域(${tLat}, ${tLon})`;
       addLog(`🛫【発進】${src.unit.short}から攻撃隊（${res.summary}）が${targetLabel}へ発進！`);
-      setMode('inspect'); if (src.type === 'fleet') selectFleet(src.unit); else selectBase(src.unit); return;
+      setMode('inspect'); refreshUnitPanel(src.type, src.unit); return;
     }
 
     const ctrlF = getControllableFleet();
