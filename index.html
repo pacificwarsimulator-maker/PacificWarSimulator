@@ -265,9 +265,22 @@
         `<div class="route-chip-list">` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button>` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button>` +
-        `</div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div></div>`;
+        `</div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>` +
+        `${airApi.getCapAndEscortAllocation ? (() => {
+          const al = airApi.getCapAndEscortAllocation(src.type, src.unit);
+          if (al.totalFighters <= 0) return '';
+          return `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>戦闘機配分: <b>直掩${al.capReserved}機(${al.capPct}%) / 護衛${al.escortAvail}機(${al.escortPct}%)</b></span></div>` +
+            `<div class="route-chip-list">${[0, 0.25, 0.5, 0.75, 1.0].map((r) => `<button type="button" class="route-chip ${Math.abs(al.capRatio - r) < 0.05 ? 'active' : ''}" data-st-cap="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`;
+        })() : ''}</div>`;
 
       reconConfigBox.querySelectorAll('[data-bomb-type]').forEach((b) => { b.onclick = () => { strikeOrdnance.bombType = b.dataset.bombType; renderAirActionConfigPanel(); }; });
+      reconConfigBox.querySelectorAll('[data-st-cap]').forEach((b) => {
+        b.onclick = () => {
+          airApi.ensureUnitOrdnance(src.type, src.unit).capRatio = Number(b.dataset.stCap);
+          if (src.type === 'fleet') selectFleet(src.unit); else selectBase(src.unit);
+          setMode('air_strike');
+        };
+      });
       const rearmBtn = $('st-rearm-btn');
       if (rearmBtn) rearmBtn.onclick = () => {
         const r = airApi.startOrdnanceConversion(src.type, src.unit);
@@ -457,7 +470,13 @@
       .map((k) => `<div>・<b>${airApi.AIRCRAFT_TYPES[k].short}:</b> ${airApi.AIRCRAFT_TYPES[k].traitLabel}</div>`).join('');
     const traitHtml = traitNotes ? `<div style="margin-top:3px;font-size:9px;color:#8fb7d9;line-height:1.3;">${traitNotes}</div>` : '';
 
-    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${traitHtml}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
+    const capAlloc = airApi.getCapAndEscortAllocation ? airApi.getCapAndEscortAllocation(sourceType, unit) : null;
+    const capRowHtml = (capAlloc && capAlloc.totalFighters > 0)
+      ? `<div class="recon-row" style="margin-top:4px;border-top:1px dashed rgba(43,91,132,0.45);padding-top:3px;"><span>直掩/護衛配分: <b>直掩${capAlloc.capReserved}機(${capAlloc.capPct}%) / 護衛${capAlloc.escortAvail}機(${capAlloc.escortPct}%)</b></span></div>` +
+        `<div class="route-chip-list">${[0, 0.25, 0.5, 0.75, 1.0].map((r) => `<button type="button" class="route-chip ${Math.abs(capAlloc.capRatio - r) < 0.05 ? 'active' : ''}" data-cap-ratio="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`
+      : '';
+
+    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${traitHtml}${capRowHtml}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -468,6 +487,16 @@
       addLog(`🔧【兵装転換開始】${unit.short}の艦攻・陸攻を「${res.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
       refreshFn();
     };
+    if (airApi) {
+      detailMeta.querySelectorAll('[data-cap-ratio]').forEach((btn) => {
+        btn.onclick = () => {
+          const r = Number(btn.dataset.capRatio);
+          airApi.ensureUnitOrdnance(sourceType, unit).capRatio = r;
+          refreshFn();
+          addLog(`🛡 ${unit.short}: 戦闘機配分を「直掩${Math.round(r * 100)}% / 護衛${Math.round((1 - r) * 100)}%」に変更しました。`);
+        };
+      });
+    }
     if ($('unit-recon-btn')) $('unit-recon-btn').onclick = () => btnRecon.click();
     if ($('unit-strike-btn')) $('unit-strike-btn').onclick = () => btnStrike.click();
   }
@@ -760,7 +789,7 @@
   };
   btnStrike.onclick = () => {
     const src = getControllableAirSource();
-    if (src && battleState.currentTurn < maxTurn && activeMode !== 'air_strike') {
+    if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
       addLog('モード: 攻撃発進（左パネルで爆弾種別を確認し、敵艦隊・目標海域をタップして発進）');
@@ -863,7 +892,7 @@
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（艦砲射撃・基地復旧・水上砲雷撃戦・夜戦・秘密監視哨稼働）。');
+  addLog('戦闘マップ初期化完了（直掩/護衛配分・艦砲射撃・基地復旧・水上砲雷撃戦・夜戦・秘密監視哨稼働）。');
 })();
 </script>
 </body>
