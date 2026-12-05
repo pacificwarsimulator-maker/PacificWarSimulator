@@ -6,9 +6,11 @@
     betty_11: { name: '一式陸攻一一型', short: '一式陸攻', owner: 'JP', category: 'levelBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 4, canTorpedo: true, isSeaplane: false, isLarge: true, speedKt: 170, rangeNm: 850, airCombat: 6, defense: 9, reconPower: 7, reconWidthNm: 20, attackKind: 'torpedo', bombPower: 56, penetration: 12, antiShipHit: 0.30, levelBombPower: 56, levelBombPen: 10, levelBombHit: 0.20 },
     rufe_2:   { name: '二式水上戦闘機', short: '二式水戦', owner: 'JP', category: 'fighter', isStrike: false, isCapFighter: false, canRecon: false, reconFallbackOrder: 13, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 160, rangeNm: 380, airCombat: 22, defense: 13, reconPower: 5, reconWidthNm: 15, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.15 },
     jake_0:   { name: '零式三座水偵', short: '零式水偵', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 4, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 130, rangeNm: 520, airCombat: 3, defense: 10, reconPower: 16, reconWidthNm: 24, attackKind: 'bomb', bombPower: 10, penetration: 1, antiShipHit: 0.12 },
+    alf_94:   { name: '九四式水上偵察機', short: '九四水偵', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 6, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 110, rangeNm: 400, airCombat: 2, defense: 9, reconPower: 13, reconWidthNm: 20, attackKind: 'bomb', bombPower: 8, penetration: 1, antiShipHit: 0.10 },
     mavis_97: { name: '九七式飛行艇', short: '九七大艇', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 2, canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 120, rangeNm: 1100, airCombat: 4, defense: 12, reconPower: 20, reconWidthNm: 32, attackKind: 'bomb', bombPower: 24, penetration: 4, antiShipHit: 0.14 },
     emily_2:  { name: '二式飛行艇一一型', short: '二式大艇', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 1, canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 155, rangeNm: 1350, airCombat: 11, defense: 20, reconPower: 22, reconWidthNm: 34, attackKind: 'bomb', bombPower: 28, penetration: 5, antiShipHit: 0.16 },
     f4f_4:    { name: 'F4F-4 ワイルドキャット', short: 'F4F', owner: 'US', category: 'fighter', isStrike: false, isCapFighter: true, canRecon: false, reconFallbackOrder: 12, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 175, rangeNm: 420, airCombat: 27, defense: 18, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.16 },
+    p400:     { name: 'P-400 エアラコブラ', short: 'P-400', owner: 'US', category: 'fighter', isStrike: false, isCapFighter: true, canRecon: false, reconFallbackOrder: 10, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 185, rangeNm: 360, airCombat: 20, defense: 16, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 18, penetration: 3, antiShipHit: 0.20 },
     sbd_3:    { name: 'SBD-3 ドーントレス', short: 'SBD', owner: 'US', category: 'diveBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 1, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 160, rangeNm: 480, airCombat: 10, defense: 16, reconPower: 7, reconWidthNm: 18, attackKind: 'bomb', bombPower: 58, penetration: 14, antiShipHit: 0.46 },
     tbf_1:    { name: 'TBF-1 アベンジャー', short: 'TBF', owner: 'US', category: 'torpedoBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 3, canTorpedo: true, isSeaplane: false, isLarge: false, speedKt: 155, rangeNm: 520, airCombat: 7, defense: 16, reconPower: 6, reconWidthNm: 16, attackKind: 'torpedo', bombPower: 48, penetration: 10, antiShipHit: 0.22, levelBombPower: 50, levelBombPen: 11, levelBombHit: 0.25 },
     b17_e:    { name: 'B-17E フライングフォートレス', short: 'B-17E', owner: 'US', category: 'levelBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 5, canTorpedo: false, isSeaplane: false, isLarge: true, speedKt: 185, rangeNm: 950, airCombat: 14, defense: 26, reconPower: 9, reconWidthNm: 22, attackKind: 'bomb', bombPower: 46, penetration: 11, antiShipHit: 0.12 },
@@ -41,14 +43,14 @@
   const INITIAL_SHIP_AIR = {
     shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 },
     kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
-    tone_ca: { jake_0: 5 }, chokai_ca: { jake_0: 3 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { jake_0: 1 }, sendai_cl: { jake_0: 1 },
+    tone_ca: { jake_0: 5 }, chokai_ca: { jake_0: 3 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
     lexington_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 15 }, yorktown_cv: { f4f_4: 28, sbd_3: 36, tbf_1: 14 }, wasp_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 12 },
     nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
   };
 
   const INITIAL_BASE_AIR = {
     rabaul: { zero_21: 36, betty_11: 48, emily_2: 3, mavis_97: 6 }, buin_shortland: { rufe_2: 6, jake_0: 10 }, santa_isabel: { jake_0: 4 },
-    tulagi: { pby_5: 8 }, guadalcanal: { f4f_4: 19, sbd_3: 12 }, espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
+    tulagi: { pby_5: 8 }, guadalcanal: { f4f_4: 19, p400: 14, sbd_3: 12 }, espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
   };
 
   let flightSeq = 1;
@@ -107,8 +109,11 @@
     const isRearming = !includeRearming && ensureUnitOrdnance(sourceType, unit).rearmTurnsLeft > 0;
     if (sourceType === 'base') {
       initBaseAirUnits(unit);
-      const mul = (unit.food ?? 100) <= 0 ? 0.5 : 1.0;
+      const rwDmg = unit.airType === 'airfield' ? (unit.runwayDamage || 0) : 0;
+      if (rwDmg >= 80) return out;
+      const mul = ((unit.food ?? 100) <= 0 ? 0.5 : 1.0) * (rwDmg >= 50 ? 0.5 : 1.0);
       Object.entries(unit.airUnits || {}).forEach(([k, v]) => {
+        if (rwDmg >= 50 && AIRCRAFT_TYPES[k]?.isLarge) return;
         if (v > 0 && !(isRearming && isTorpedoCapable(k))) out[k] = mul < 1.0 ? Math.max(1, Math.floor(v * mul)) : v;
       });
       return out;
@@ -185,6 +190,7 @@
     if (!unit) return false;
     if (sourceType === 'base') {
       if ((unit.airbaseLv || 0) <= 0) return false;
+      if (unit.airType === 'airfield' && (unit.runwayDamage || 0) >= 80) return false;
       initBaseAirUnits(unit);
       Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) { unit.airUnits[k] = (unit.airUnits[k] || 0) + cnt; squadrons[k] = 0; } });
       return true;
@@ -229,6 +235,7 @@
     if (sourceType === 'base') {
       const airSpec = global.SolomonLogistics?.getBaseAirSpec(sourceUnit);
       if (!airSpec?.canLaunch || (sourceUnit.airbaseLv || 0) <= 0) return `${sourceUnit.short}からは航空機を発進できません。`;
+      if (sourceUnit.airType === 'airfield' && (sourceUnit.runwayDamage || 0) >= 80) return `${sourceUnit.short}は滑走路大破（被害${sourceUnit.runwayDamage}%）のため発進不能です。`;
     }
     return null;
   }
@@ -317,7 +324,7 @@
     return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType)}]` };
   }
 
-  function resolveAirStrike(flight, targetFleet, originUnit, phase = 'day') {
+  function resolveAirStrike(flight, targetFleet, originUnit, phase = 'day', factions = null) {
     const logs = [], shipApi = global.SolomonShips, logistics = global.SolomonLogistics;
     const targetShips = (targetFleet?.ships || []).filter((sh) => !sh.sunk);
     if (!targetShips.length) return [`${flight.name}が目標海域に到達しましたが、敵艦隊はすでに存在しません。`];
@@ -325,7 +332,7 @@
     const bombSpec = BOMB_PROFILES[flight.owner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp;
     const ordLabel = formatStrikeOrdnanceLabel(flight.squadrons, flight.owner, flight.torpedoMode, flight.bombType);
     const fleetRearming = (targetFleet?.ordnanceState?.rearmTurnsLeft || 0) > 0;
-    const form = shipApi?.getFormationSpec ? shipApi.getFormationSpec(targetFleet.formation) : { name: '複縦陣', capMul: 1.0, evasionMul: 1.0 };
+    const form = shipApi?.getFormationSpec ? shipApi.getFormationSpec(targetFleet.formation, factions?.[targetFleet.owner]?.doctrine) : { name: '複縦陣', capMul: 1.0, evasionMul: 1.0 };
     const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetFleet.lat, targetFleet.lon, originUnit ? originUnit.lat : flight.lat, originUnit ? originUnit.lon : flight.lon)) : '不明';
     logs.push(`✈【空襲発生】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)} / ${ordLabel}）が${targetFleet.name}（${form.name}）へ突入！`);
 
@@ -391,10 +398,10 @@
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP') {
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null) {
     const logistics = global.SolomonLogistics, logs = [], remaining = [];
     const findRescueBase = (fl, extraNm = 0) => (bases || [])
-      .filter((b) => b.owner === fl.owner && (b.airbaseLv || 0) > 0 && ['airfield', 'seaplane', 'emergency'].includes(b.airType))
+      .filter((b) => b.owner === fl.owner && (b.airbaseLv || 0) > 0 && ['airfield', 'seaplane', 'emergency'].includes(b.airType) && !(b.airType === 'airfield' && (b.runwayDamage || 0) >= 80))
       .map((b) => ({ base: b, d: logistics.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon) }))
       .filter((x) => x.d <= (logistics.getBaseAirSpec(x.base)?.rangeNm || 60) + extraNm)
       .sort((a, b) => a.d - b.d)[0]?.base;
@@ -470,7 +477,7 @@
               : (fleets || []).filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
                 .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= 30).sort((a, b) => a.d - b.d)[0]?.f;
             if (strikeTarget) {
-              const sLogs = resolveAirStrike(fl, strikeTarget, origin, phase);
+              const sLogs = resolveAirStrike(fl, strikeTarget, origin, phase, factions);
               if (isPlayer || strikeTarget.owner === playerSide) sLogs.forEach((m) => logs.push(m));
             } else if (isPlayer) logs.push(`🔍 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             fl.status = 'returning';
@@ -484,7 +491,7 @@
           const rb = findRescueBase(fl, 60);
           if (rb) {
             if (rb.airType !== 'emergency') returnAirToSource('base', rb, fl.squadrons);
-            if (isPlayer) logs.push(`✚ ${fl.name}（${left}機）は母艦着艦不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。`);
+            if (isPlayer) logs.push(`✚ ${fl.name}（${left}機）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。`);
           } else if (isPlayer) logs.push(`🌊 ${fl.name}（${left}機）は帰投先を失い海上不時着（喪失）しました。`);
           return;
         }
