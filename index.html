@@ -253,12 +253,14 @@
       const ord = airApi.ensureUnitOrdnance(src.type, src.unit), hasTorp = airApi.hasTorpedoCapableAircraft(src.type, src.unit);
       const bombProfiles = airApi.BOMB_PROFILES?.[src.unit.owner] || airApi.BOMB_PROFILES.JP;
       const curBomb = bombProfiles[strikeOrdnance.bombType] || bombProfiles.gp;
-      const torpStatusText = !hasTorp ? '対象機なし（爆装のみ）' : ord.rearmTurnsLeft > 0 ? `転換中（残${ord.rearmTurnsLeft}h・発進不可）` : ord.mode === 'torpedo' ? '雷装（航空魚雷）' : '爆装（大型爆弾）';
+      const curTorp = airApi.getActiveTorpedoSpec ? airApi.getActiveTorpedoSpec(src.unit.owner, getFactionOf(src.unit.owner)) : { name: '航空魚雷', detail: '' };
+      const torpStatusText = !hasTorp ? '対象機なし（爆装のみ）' : ord.rearmTurnsLeft > 0 ? `転換中（残${ord.rearmTurnsLeft}h・発進不可）` : ord.mode === 'torpedo' ? `雷装（${curTorp.name}）` : '爆装（大型爆弾）';
 
       reconConfigBox.innerHTML =
         `<div class="strike-panel-box"><div style="font-weight:bold;color:#ffa39e;">✈ 攻撃発進指令（敵艦隊・目標海域をタップ）</div>` +
         `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpStatusText}</b></span>` +
         `${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button>` : ''}</div>` +
+        `${hasTorp && ord.mode === 'torpedo' ? `<div style="margin-top:3px;font-size:9.5px;color:#ffd599;">🐟 ${curTorp.detail}（重量増により脚約8%短縮）</div>` : ''}` +
         `<div class="recon-row"><span>使用爆弾種別（爆装機・艦爆・重爆）:</span></div>` +
         `<div class="route-chip-list">` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button>` +
@@ -442,15 +444,20 @@
     const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
     const isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearming = ord.rearmTurnsLeft > 0;
     const isFoodLow = sourceType === 'base' && (unit.food ?? 100) <= 0;
+    const curTorp = airApi.getActiveTorpedoSpec ? airApi.getActiveTorpedoSpec(unit.owner, getFactionOf(unit.owner)) : { short: '魚雷' };
 
-    const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>艦攻・陸攻兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? '雷装（魚雷）' : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
+    const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>艦攻・陸攻兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount);
     const btns = [
       reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn">${reconCap.useDedicated ? '👁 扇形索敵' : '👁 代替機索敵'}</button>` : '',
       hasStrike ? `<button type="button" class="route-chip" id="unit-strike-btn">✈ 攻撃発進</button>` : ''
     ].filter(Boolean).join('');
 
-    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
+    const traitNotes = Object.keys(allReady).filter((k) => allReady[k] > 0 && airApi.AIRCRAFT_TYPES[k]?.traitLabel)
+      .map((k) => `<div>・<b>${airApi.AIRCRAFT_TYPES[k].short}:</b> ${airApi.AIRCRAFT_TYPES[k].traitLabel}</div>`).join('');
+    const traitHtml = traitNotes ? `<div style="margin-top:3px;font-size:9px;color:#8fb7d9;line-height:1.3;">${traitNotes}</div>` : '';
+
+    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${traitHtml}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -681,7 +688,7 @@
       const hitEnemy = map.findHitUnit(sx, sy, viewW, viewH, [], battleState.fleets.filter((f) => f.owner !== playerSide), playerSide, true);
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
       const tLat = hitEnemy ? hitEnemy.displayLat : Number(g.lat.toFixed(3)), tLon = hitEnemy ? hitEnemy.displayLon : Number(g.lon.toFixed(3));
-      const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, hitEnemy && hitEnemy.displayMode === 'visible' ? hitEnemy.item.id : null, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance);
+      const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, hitEnemy && hitEnemy.displayMode === 'visible' ? hitEnemy.item.id : null, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance, battleState.factions);
       if (!res.ok) return addLog(`⚠ 発進不可: ${res.reason}`);
       battleState.airFlights.push(res.flight);
       const targetLabel = hitEnemy ? (hitEnemy.displayMode === 'ghost' ? `${hitEnemy.item.short}の最終確認海域` : hitEnemy.item.short) : `海域(${tLat}, ${tLon})`;
@@ -753,7 +760,7 @@
   };
   btnStrike.onclick = () => {
     const src = getControllableAirSource();
-    if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
+    if (src && battleState.currentTurn < maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
       addLog('モード: 攻撃発進（左パネルで爆弾種別を確認し、敵艦隊・目標海域をタップして発進）');
