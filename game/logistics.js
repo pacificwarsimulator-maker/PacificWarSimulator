@@ -36,6 +36,7 @@
   }
 
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  const phaseScale = (phase) => phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
   const SUPPLY_TYPES = [
     { key: 'fuel', label: '燃料', icon: '⛽' }, { key: 'ammo', label: '弾薬', icon: '💣' },
@@ -100,8 +101,7 @@
   }
 
   function createDefaultFacilities(b) {
-    const t = TERRAIN_SIZES[b.terrainSize] || TERRAIN_SIZES.medium_island, isAf = b.airType === 'airfield', isSp = b.airType === 'seaplane';
-    const d = b.initDef || {};
+    const t = TERRAIN_SIZES[b.terrainSize] || TERRAIN_SIZES.medium_island, isAf = b.airType === 'airfield', isSp = b.airType === 'seaplane', d = b.initDef || {};
     return {
       airfield: { lv: isAf ? (b.airbaseLv || 0) : 0, maxLv: b.maxAirType === 'airfield' ? Math.min(t.maxAirfieldLv, b.maxAirbaseLv || t.maxAirfieldLv) : 0, progress: 0 },
       seaplane: { lv: isSp ? (b.airbaseLv || 0) : 0, maxLv: (isSp || b.maxAirType === 'seaplane') ? Math.max(b.airbaseLv || 0, b.maxAirbaseLv || 2) : 2, progress: 0 },
@@ -387,25 +387,20 @@
     const sigintBases = (baseList || []).filter((b) => b.owner === playerSide && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
 
     hiddenBases.forEach((hb) => {
-      if (phase === 'day') {
+      if (phase === 'day' && fFlights.some((fl) => calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= 8)) {
         const nearFlight = fFlights.find((fl) => calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= 8);
-        if (nearFlight) {
-          if (!hb.knownBy) hb.knownBy = {};
-          hb.knownBy[playerSide] = true;
-          logs.push(`❗【秘密監視哨発見】${nearFlight.shortName || nearFlight.name}が${hb.short}上空で偽装された敵沿岸監視哨のアンテナ・幕舎を視認しました！`);
-          return;
-        }
+        hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
+        logs.push(`❗【秘密監視哨発見】${nearFlight.shortName || nearFlight.name}が${hb.short}上空で偽装された敵沿岸監視哨のアンテナ・幕舎を視認しました！`);
+        return;
       }
 
-      const watchRange = getBaseAutoGuardRange(hb, phase);
-      const airWatchRange = Math.round((getBaseAirSpec(hb)?.rangeNm || 18) * (phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0));
+      const watchRange = getBaseAutoGuardRange(hb, phase), airWatchRange = Math.round((getBaseAirSpec(hb)?.rangeNm || 18) * phaseScale(phase));
       const observedUnit = fFleets.find((f) => calcNauticalMiles(f.lat, f.lon, hb.lat, hb.lon) <= watchRange)
         || fFlights.find((fl) => calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= airWatchRange);
       if (observedUnit && sigintBases.length) {
         const dfHits = sigintBases.filter((sb) => calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && Math.random() < 0.30);
         if (dfHits.length >= 2) {
-          if (!hb.knownBy) hb.knownBy = {};
-          hb.knownBy[playerSide] = true;
+          hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
           logs.push(`📡【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
         } else if (dfHits.length === 1 && Math.random() < 0.45) {
           logs.push(`📻【怪電波傍受】${dfHits[0].short}が${bearingToCompass(calcBearingDeg(dfHits[0].lat, dfHits[0].lon, hb.lat, hb.lon))}方位の島嶼部から発せられる正体不明の短波無線を傍受（発信源未特定）。`);
@@ -417,11 +412,11 @@
 
   function checkWatchtowerDetections(airFlights, baseList = bases, phase = 'day') {
     const reports = [], watchtowers = (baseList || []).filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && (b.owner === 'JP' || b.owner === 'US'));
-    const phaseMul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
+    const mul = phaseScale(phase);
     (airFlights || []).forEach((fl) => watchtowers.forEach((wt) => {
       if (wt.owner === fl.owner) return;
       const dist = calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
-      if (dist <= Math.round(getBaseAirSpec(wt).rangeNm * phaseMul)) {
+      if (dist <= Math.round(getBaseAirSpec(wt).rangeNm * mul)) {
         reports.push({ watchtowerId: wt.id, watchtowerName: wt.name, reporterOwner: wt.owner, targetName: fl.name || '敵編隊', distanceNm: Math.round(dist), headingText: `${bearingToCompass(calcBearingDeg(wt.lat, wt.lon, fl.targetLat, fl.targetLon))}進中` });
       }
     }));
