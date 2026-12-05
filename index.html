@@ -64,6 +64,7 @@
   .route-chip.radio-open { background: #3d280b; border-color: #faad14; color: #ffe58f; font-weight: bold; }
   .route-chip.rearm-busy { background: #3b1c0c; border-color: #ff7a45; color: #ffd8bf; }
   .route-chip.port-op { background: #11324d; border-color: #40a9ff; color: #e6f7ff; font-weight: bold; }
+  .route-chip.bombard-op { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
   .route-chip:disabled { opacity: 0.45; }
   .ship-chip.enemy-chip { cursor: default; }
   .ship-chip.dmg-minor { border-color: #d4b106; color: #fff1b8; }
@@ -196,7 +197,7 @@
 
   let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
   let reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
-  let strikeOrdnance = { bombType: 'gp' };
+  let strikeOrdnance = { bombType: 'gp' }, bombardTargetMode = 'airfield';
   let viewW = 360, viewH = 360, isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
 
@@ -321,119 +322,53 @@
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
     const path = (d, f = '#475569', s = '#94a3b8', sw = 1.1) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
     const l = (x1, y1, x2, y2, s = '#cbd5e1', sw = 1) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s}" stroke-width="${sw}"/>`;
-    const turret = (x, y, w, h, dir, bx = 16, sw = 1.3, barbetteH = 0) => {
-      const barb = barbetteH > 0 ? r(x + 2, y + h, w - 4, barbetteH, '#3b4c5e', '#7c93ab', 0) : '';
-      const pts = dir < 0 ? `${x + 3},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` : `${x},${y} ${x + w - 3},${y} ${x + w},${y + h} ${x},${y + h}`;
-      const barrel = dir < 0 ? l(x - bx, y + h * 0.45, x + 2, y + h * 0.35, '#e2e8f0', sw) + l(x - bx * 0.92, y + h * 0.65, x + 2, y + h * 0.55, '#94a3b8', sw * 0.85)
-        : l(x + w - 2, y + h * 0.35, x + w + bx, y + h * 0.45, '#e2e8f0', sw) + l(x + w - 2, y + h * 0.55, x + w + bx * 0.92, y + h * 0.65, '#94a3b8', sw * 0.85);
-      return barb + p(pts, '#64748b', '#e2e8f0', 0.9) + barrel;
-    };
-    const funnel = (x, topY, baseY, w, rake = 3) => p(`${x},${baseY} ${x + 3 + rake},${topY} ${x + w - 3 + rake},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95)
-      + p(`${x + 3 + rake},${topY} ${x + 3.4 + rake},${topY + 2.2} ${x + w - 2.6 + rake},${topY + 2.2} ${x + w - 3 + rake},${topY}`, '#1e293b', 'none');
-    const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95)
-      + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
-    const mast = (x, topY, baseY, spread = 5) => l(x, topY, x - spread, baseY, '#94a3b8', 0.9) + l(x, topY, x + spread * 0.7, baseY, '#cbd5e1', 1.1) + l(x - spread * 0.8, topY + (baseY - topY) * 0.35, x + spread * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - spread * 0.5, topY + (baseY - topY) * 0.16, x + spread * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
-    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0)
-      + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5)
-      + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
-    const hull = (sternX, deckY, stepX, stepY, bowDeckX, bowTipX) => {
-      const d = stepX
-        ? `M${sternX},37 L${sternX + 4},${deckY} L${stepX},${deckY} L${stepX + 4},${stepY} L${bowDeckX},${stepY} Q${bowDeckX + 7},${stepY + 3} ${bowTipX},37 Z`
-        : `M${sternX},37 L${sternX + 5},${deckY} L${bowDeckX},${deckY} Q${bowDeckX + 7},${deckY + 3} ${bowTipX},37 Z`;
+    const turret = (x, y, w, h, dir, bx = 16, sw = 1.3, barbH = 0) => (barbH > 0 ? r(x + 2, y + h, w - 4, barbH, '#3b4c5e', '#7c93ab', 0) : '')
+      + p(dir < 0 ? `${x + 3},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` : `${x},${y} ${x + w - 3},${y} ${x + w},${y + h} ${x},${y + h}`, '#64748b', '#e2e8f0', 0.9)
+      + (dir < 0 ? l(x - bx, y + h * 0.45, x + 2, y + h * 0.35, '#e2e8f0', sw) + l(x - bx * 0.92, y + h * 0.65, x + 2, y + h * 0.55, '#94a3b8', sw * 0.85) : l(x + w - 2, y + h * 0.35, x + w + bx, y + h * 0.45, '#e2e8f0', sw) + l(x + w - 2, y + h * 0.55, x + w + bx * 0.92, y + h * 0.65, '#94a3b8', sw * 0.85));
+    const funnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 5},${topY} ${x + w - 1},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95) + p(`${x + 5},${topY} ${x + 5.4},${topY + 2.2} ${x + w - 0.6},${topY + 2.2} ${x + w - 1},${topY}`, '#1e293b', 'none');
+    const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95) + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
+    const mast = (x, topY, baseY, sp = 5) => l(x, topY, x - sp, baseY, '#94a3b8', 0.9) + l(x, topY, x + sp * 0.7, baseY, '#cbd5e1', 1.1) + l(x - sp * 0.8, topY + (baseY - topY) * 0.35, x + sp * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - sp * 0.5, topY + (baseY - topY) * 0.16, x + sp * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
+    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
+    const hull = (sx, dy, stX, stY, bdx, btx) => {
+      const d = stX ? `M${sx},37 L${sx + 4},${dy} L${stX},${dy} L${stX + 4},${stY} L${bdx},${stY} Q${bdx + 7},${stY + 3} ${btx},37 Z` : `M${sx},37 L${sx + 5},${dy} L${bdx},${dy} Q${bdx + 7},${dy + 3} ${btx},37 Z`;
       let ports = '';
-      for (let px = sternX + 18; px < bowDeckX - 10; px += 14) ports += `<circle cx="${px}" cy="${(px >= (stepX || 999) ? stepY : deckY) + 3.5}" r="0.8" fill="#0f172a"/>`;
+      for (let px = sx + 18; px < bdx - 10; px += 14) ports += `<circle cx="${px}" cy="${(px >= (stX || 999) ? stY : dy) + 3.5}" r="0.8" fill="#0f172a"/>`;
       return path(d, '#475569', '#94a3b8', 1.1) + ports;
     };
     const base = `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>`
-      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1)
-      + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>`
-      + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2);
+      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>` + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2);
 
     const shapes = {
-      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1)
-        + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7)
-        + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6)
-        + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1)
-        + path('M218,20 L221,11 L242,11 L245,20 Z', '#475569', '#cbd5e1', 1) + r(224, 8, 14, 3, '#64748b', '#e2e8f0', 0.4)
-        + mast(231, 2, 11, 4) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
-      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1)
-        + r(54, 25, 250, 7, '#1e293b', '#475569', 0) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5)
-        + l(48, 24, 42, 31, '#94a3b8', 1) + l(312, 24, 320, 31, '#94a3b8', 1)
-        + path('M220,20 L223,12 L240,12 L243,20 Z', '#475569', '#cbd5e1', 1) + mast(231, 3, 12, 4)
-        + r(72, 23, 14, 4, '#475569', '#cbd5e1', 0.5) + r(268, 23, 14, 4, '#475569', '#cbd5e1', 0.5),
-      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + mast(222, 2, 25, 5)
-        + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3)
-        + funnel(122, 14, 28, 22, 2) + funnel(154, 12, 28, 24, 2) + pagoda(188, 6, 28, 32)
-        + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5)
-        + r(114, 23, 72, 5, '#3b4c5e', '#94a3b8', 0.5),
-      ca: () => hull(23, 29, 235, 26, 335, 349) + mast(110, 8, 29, 5) + mast(228, 4, 26, 5)
-        + turret(54, 23, 21, 5, -1, 16, 1.3) + r(120, 24, 76, 5, '#3b4c5e', '#94a3b8', 0.5)
-        + curvedFunnel(134, 15, 29, 22) + funnel(166, 15, 29, 18, 2) + pagoda(196, 9, 26, 30)
-        + turret(248, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(278, 21, 21, 5, 1, 16, 1.3),
-      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4)
-        + mast(118, 8, 29, 5) + mast(218, 4, 26, 5) + r(124, 24, 68, 5, '#3b4c5e', '#94a3b8', 0.5)
-        + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18, 2) + pagoda(192, 9, 26, 28)
-        + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2)
-        + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
-      cl: () => hull(25, 30, 245, 27, 336, 349) + mast(102, 10, 30, 4) + mast(230, 5, 27, 4)
-        + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1)
-        + funnel(118, 18, 30, 14, 2) + funnel(140, 17, 30, 14, 2) + funnel(162, 17, 30, 14, 2)
-        + path('M196,27 L202,12 L222,12 L226,27 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4)
-        + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
-      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + mast(114, 8, 29, 4) + mast(226, 4, 26, 4)
-        + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + turret(84, 18, 15, 4.5, -1, 11, 1.1, 6)
-        + funnel(130, 16, 29, 18, 2) + funnel(160, 16, 29, 18, 2)
-        + path('M194,26 L200,11 L222,11 L226,26 Z', '#475569', '#cbd5e1', 1) + r(198, 9, 18, 3, '#64748b', '#e2e8f0', 0.4)
-        + turret(242, 15, 15, 4.5, 1, 11, 1.1, 6) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
-      dd: () => hull(27, 30, 252, 27, 334, 347) + mast(112, 12, 30, 4) + mast(236, 7, 27, 4)
-        + turret(60, 25, 16, 4.5, -1, 13, 1.1) + r(126, 24, 22, 5.5, '#334155', '#94a3b8', 0.5)
-        + funnel(164, 18, 30, 18, 2) + path('M206,27 L212,14 L232,14 L236,27 Z', '#475569', '#cbd5e1', 1)
-        + r(210, 12, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
-      pb: () => hull(27, 31, 224, 27, 336, 347) + r(42, 27, 38, 4, '#1e3a5f', '#38bdf8', 0.4)
-        + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15, 2) + funnel(176, 19, 31, 15, 2)
-        + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3)
-        + turret(282, 22, 13, 4.5, 1, 13, 1.1),
-      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3)
-        + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4)
-        + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8)
-        + r(240, 22, 52, 5, '#334155', '#64748b', 0.3)
+      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6) + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1) + path('M218,20 L221,11 L242,11 L245,20 Z', '#475569', '#cbd5e1', 1) + r(224, 8, 14, 3, '#64748b', '#e2e8f0', 0.4) + mast(231, 2, 11, 4) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
+      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(54, 25, 250, 7, '#1e293b', '#475569', 0) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + l(48, 24, 42, 31, '#94a3b8', 1) + l(312, 24, 320, 31, '#94a3b8', 1) + path('M220,20 L223,12 L240,12 L243,20 Z', '#475569', '#cbd5e1', 1) + mast(231, 3, 12, 4) + r(72, 23, 14, 4, '#475569', '#cbd5e1', 0.5) + r(268, 23, 14, 4, '#475569', '#cbd5e1', 0.5),
+      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + mast(222, 2, 25, 5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5) + r(114, 23, 72, 5, '#3b4c5e', '#94a3b8', 0.5),
+      ca: () => hull(23, 29, 235, 26, 335, 349) + mast(110, 8, 29, 5) + mast(228, 4, 26, 5) + turret(54, 23, 21, 5, -1, 16, 1.3) + r(120, 24, 76, 5, '#3b4c5e', '#94a3b8', 0.5) + curvedFunnel(134, 15, 29, 22) + funnel(166, 15, 29, 18) + pagoda(196, 9, 26, 30) + turret(248, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(278, 21, 21, 5, 1, 16, 1.3),
+      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4) + mast(118, 8, 29, 5) + mast(218, 4, 26, 5) + r(124, 24, 68, 5, '#3b4c5e', '#94a3b8', 0.5) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(192, 9, 26, 28) + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
+      cl: () => hull(25, 30, 245, 27, 336, 349) + mast(102, 10, 30, 4) + mast(230, 5, 27, 4) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + path('M196,27 L202,12 L222,12 L226,27 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
+      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + mast(114, 8, 29, 4) + mast(226, 4, 26, 4) + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + turret(84, 18, 15, 4.5, -1, 11, 1.1, 6) + funnel(130, 16, 29, 18) + funnel(160, 16, 29, 18) + path('M194,26 L200,11 L222,11 L226,26 Z', '#475569', '#cbd5e1', 1) + r(198, 9, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(242, 15, 15, 4.5, 1, 11, 1.1, 6) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
+      dd: () => hull(27, 30, 252, 27, 334, 347) + mast(112, 12, 30, 4) + mast(236, 7, 27, 4) + turret(60, 25, 16, 4.5, -1, 13, 1.1) + r(126, 24, 22, 5.5, '#334155', '#94a3b8', 0.5) + funnel(164, 18, 30, 18) + path('M206,27 L212,14 L232,14 L236,27 Z', '#475569', '#cbd5e1', 1) + r(210, 12, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
+      pb: () => hull(27, 31, 224, 27, 336, 347) + r(42, 27, 38, 4, '#1e3a5f', '#38bdf8', 0.4) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
+      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3)
     };
 
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
-    const sinkRatio = st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0;
-    const sinkY = sinkRatio * 9;
-    const isCv = layout === 'cv' || layout === 'cvl';
-    const isHeavy = layout === 'bb' || layout === 'ca' || layout === 'ca_tone';
+    const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
+    const isCv = layout === 'cv' || layout === 'cvl', isHeavy = layout === 'bb' || layout === 'ca' || layout === 'ca_tone';
     const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
 
     const crossHull = isCv
-      ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
-        + `<rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
-        + `<rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
-        + `<line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>`
+      ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>`
       : isHeavy
-      ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
-        + `<rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
-        + `<polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
-        + `<line x1="38" y1="10" x2="38" y2="15" stroke="#cbd5e1" stroke-width="0.9"/>`
-      : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/>`
-        + `<rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
-        + `<line x1="38" y1="15" x2="38" y2="24" stroke="#cbd5e1" stroke-width="0.9"/>`;
+      ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="38" y1="10" x2="38" y2="15" stroke="#cbd5e1" stroke-width="0.9"/>`
+      : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><line x1="38" y1="15" x2="38" y2="24" stroke="#cbd5e1" stroke-width="0.9"/>`;
+    const crossBottom = `<path d="M${isCv || isHeavy ? 29 : 31},34 L31,39 L45,39 L${isCv || isHeavy ? 47 : 45},34 Z" fill="#451a22" stroke="#883947" stroke-width="0.8"/>`;
 
-    const crossBottom = `<path d="M${isCv ? 29 : isHeavy ? 29 : 31},34 L31,39 L45,39 L${isCv ? 47 : isHeavy ? 47 : 45},34 Z" fill="#451a22" stroke="#883947" stroke-width="0.8"/>`;
-
-    const listSvg = `<svg class="list-svg" viewBox="0 0 76 50">`
-      + `<line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/>`
-      + `<line x1="38" y1="34" x2="31" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
-      + `<line x1="38" y1="34" x2="45" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
-      + `<line x1="38" y1="34" x2="22" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
-      + `<line x1="38" y1="34" x2="54" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
-      + `<g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossBottom}${crossHull}</g>`
-      + `<rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/>`
-      + `<line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/>`
+    const listSvg = `<svg class="list-svg" viewBox="0 0 76 50"><line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/>`
+      + `<line x1="38" y1="34" x2="31" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/><line x1="38" y1="34" x2="45" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<line x1="38" y1="34" x2="22" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/><line x1="38" y1="34" x2="54" y2="12" stroke="rgba(255,77,79,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
+      + `<g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossBottom}${crossHull}</g><rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/><line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/>`
       + `<text x="5" y="12" font-size="7" fill="#7ea8cc">左</text><text x="64" y="12" font-size="7" fill="#7ea8cc">右</text>`
-      + `<text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text>`
-      + `</svg>`;
+      + `<text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text></svg>`;
 
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>${listSvg}`;
   }
@@ -624,6 +559,7 @@
     const airHtml = buildOrdnanceBoxHtml('fleet', f, Boolean(airApi?.hasStrikeAircraft?.(readyAirMap)));
 
     const nearbyPort = api.findNearbyFriendlyBase(f, 15, battleState.bases), portOpLocked = f.portOpDoneTurn === battleState.currentTurn;
+    const nearbyEnemyBase = api.findNearbyEnemyBase ? api.findNearbyEnemyBase(f, 15, battleState.bases, playerSide) : null;
     const cargoEntries = f.cargoLoad ? api.SUPPLY_TYPES.filter((t) => (f.cargoLoad[t.key] || 0) > 0) : [];
     const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad : [];
     const cargoHtml = (cargoEntries.length > 0 || troopEntries.length > 0)
@@ -631,6 +567,13 @@
         `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>📦 ${nearbyPort.base.short}へ揚陸${portOpLocked ? '(本ターン済)' : ''}</button></div>` : `<div style="font-size:9.5px;color:#8fb7d9;">※自軍拠点の15nm以内に接近すると揚陸可能</div>`}</div>` : '';
 
     const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>⚓ ${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : '（燃料・弾薬・缶水）'}</button></div>` : '';
+    const hasEnemyAirFac = nearbyEnemyBase && (nearbyEnemyBase.base.airType === 'airfield' || nearbyEnemyBase.base.airType === 'seaplane') && (nearbyEnemyBase.base.airbaseLv || 0) > 0;
+    const curBombardMode = hasEnemyAirFac ? bombardTargetMode : 'troops';
+    const bombardHtml = nearbyEnemyBase
+      ? `<div class="ship-list-box"><b>艦砲射撃目標（${nearbyEnemyBase.base.short} / 距離${Math.round(nearbyEnemyBase.nm)}nm）:</b>` +
+        `${hasEnemyAirFac ? `<div class="route-chip-list"><button type="button" class="route-chip ${curBombardMode === 'airfield' ? 'active' : ''}" data-bm-mode="airfield">✈ 飛行場・駐機集中</button><button type="button" class="route-chip ${curBombardMode === 'troops' ? 'active' : ''}" data-bm-mode="troops">🪖 駐留兵力・陣地制圧</button></div>` : ''}` +
+        `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base" ${portOpLocked ? 'disabled' : ''}>🔥 ${nearbyEnemyBase.base.short}へ艦砲射撃実行${portOpLocked ? '(本ターン済)' : ''}</button></div></div>` : '';
+
     const routeHtml = !f.waypoints.length ? '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>'
       : f.collisionIsland ? `<span style="width:100%;" class="warn-text">⚠ 警告: ${f.collisionIsland}に接触（進路を引き直してください）</span>`
       : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
@@ -643,7 +586,7 @@
       `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
       `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span>` +
       `<span>弾薬: <b class="${(f.ammoPct ?? 100) < 35 ? 'warn-text' : ''}">${f.ammoPct ?? 100}%</b> / 缶水: <b class="${(f.waterPct ?? 100) < 35 ? 'warn-text' : ''}">${Math.round(f.waterPct ?? 100)}%</b></span>` +
-      `<span>視界・電探: <b>${sensorLabel}</b></span>${portResupplyHtml}${cargoHtml}` +
+      `<span>視界・電探: <b>${sensorLabel}</b></span>${portResupplyHtml}${bombardHtml}${cargoHtml}` +
       `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '🔇 封止中' : '📡 封止解除'}</button></div>` +
       `${formHtml}${airHtml}<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
 
@@ -659,6 +602,23 @@
         if (!res.ok) return addLog(`⚠ 揚陸不可: ${res.reason}`);
         selectFleet(f);
         addLog(`📦【揚陸完了】${f.short}が${nearbyPort.base.short}へ揚陸（${res.summaryText}／船団残物資:${res.leftTotal}）。`);
+      };
+    }
+
+    if (nearbyEnemyBase) {
+      detailMeta.querySelectorAll('[data-bm-mode]').forEach((b) => { b.onclick = () => { bombardTargetMode = b.dataset.bmMode; selectFleet(f); }; });
+      if ($('btn-bombard-base')) $('btn-bombard-base').onclick = () => {
+        const res = shipApi.bombardBase(f, nearbyEnemyBase.base, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, curBombardMode);
+        if (!res.ok) return addLog(`⚠ 艦砲射撃不可: ${res.reason}`);
+        res.logs.forEach(addLog);
+        f.ships = (f.ships || []).filter((sh) => !sh.sunk);
+        if (!f.ships.length) {
+          battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
+          selectedId = null; detailName.textContent = '艦隊全滅'; detailMeta.textContent = '反撃により艦隊は全滅しました。';
+          addLog(`💀【艦隊全滅】${f.name}は反撃により全滅しました。`);
+          return updateUI();
+        }
+        selectFleet(f);
       };
     }
 
@@ -839,6 +799,7 @@
     });
 
     const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
+    api.processHourlyBaseRepairs?.(battleState.bases, playerSide, battleState.factions).forEach(addLog);
     if (info.hour === 6) api.processDailyBaseLogistics?.(battleState.bases, playerSide).forEach(addLog);
     airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, playerSide).forEach(addLog);
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
@@ -895,7 +856,7 @@
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（水上砲雷撃戦・夜戦・秘密監視哨・拡張基盤稼働）。');
+  addLog('戦闘マップ初期化完了（艦砲射撃・基地復旧・水上砲雷撃戦・夜戦・秘密監視哨稼働）。');
 })();
 </script>
 </body>
