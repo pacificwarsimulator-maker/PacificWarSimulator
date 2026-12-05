@@ -751,7 +751,7 @@
     detailName.className = 'unit-name ' + (b.owner === 'JP' ? 'owner-jp' : b.owner === 'US' ? 'owner-us' : 'owner-neutral');
 
     if (b.owner !== playerSide && b.owner !== 'NEUTRAL') {
-      detailMeta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span><span>泊地Lv: <b>${b.portLv}</b></span><span style="color:#9bc5e8;">守備戦力・5物資・配備機数は戦場の霧により不明</span><span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span><span style="width:100%;">備考: ${b.note}</span>`;
+      detailMeta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span><span>泊地Lv: <b>${b.portLv}</b></span><span style="color:#9bc5e8;">守備戦力・5物資・配備機数は戦場の霧により不明</span><span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
     }
@@ -769,7 +769,7 @@
       `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span> <span style="font-size:10px;color:#8fb7d9;">(将来上限: ${airSpec.expansionLabel})</span></span>` +
       `${supplyGridHtml}<div class="ship-list-box"><b>施設・陣地（${tLabel}）:</b> ${defBadges}<br><b>駐留部隊:</b> ${groundList}</div>` +
       `<span style="width:100%;font-size:10px;color:#9bc5e8;">水源: <b>${ws.label}</b>${airSpec.rangeNm > 0 ? ` ｜ ${airSpec.ringLabel}: <b>${airSpec.rangeNm}nm</b>` : ''}</span>` +
-      `${airBoxHtml}<span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span><span style="width:100%;">備考: ${b.note}</span><span style="width:100%;">接続海路（タップで移動）:</span><div class="route-chip-list" id="chips"></div>`;
+      `${airBoxHtml}<span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span><span style="width:100%;">接続海路（タップで移動）:</span><div class="route-chip-list" id="chips"></div>`;
 
     if (b.owner === playerSide) bindOrdnanceBoxEvents('base', b, () => selectBase(b));
     const box = $('chips');
