@@ -1,519 +1,609 @@
 (function(global) {
-  const AIRCRAFT_TYPES = {
-    zero_21:  { name: '零戦二一型', short: '零戦', owner: 'JP', category: 'fighter', isStrike: false, isCapFighter: true, canRecon: false, reconFallbackOrder: 11, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 180, rangeNm: 550, airCombat: 28, defense: 14, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 14, penetration: 2, antiShipHit: 0.18 },
-    val_11:   { name: '九九艦爆一一型', short: '九九艦爆', owner: 'JP', category: 'diveBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 1, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 160, rangeNm: 420, airCombat: 8, defense: 12, reconPower: 5, reconWidthNm: 16, attackKind: 'bomb', bombPower: 42, penetration: 9, antiShipHit: 0.44 },
-    kate_12:  { name: '九七艦攻一二型', short: '九七艦攻', owner: 'JP', category: 'torpedoBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 2, canTorpedo: true, isSeaplane: false, isLarge: false, speedKt: 150, rangeNm: 480, airCombat: 5, defense: 11, reconPower: 5, reconWidthNm: 16, attackKind: 'torpedo', bombPower: 54, penetration: 12, antiShipHit: 0.36, levelBombPower: 52, levelBombPen: 10, levelBombHit: 0.24 },
-    betty_11: { name: '一式陸攻一一型', short: '一式陸攻', owner: 'JP', category: 'levelBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 4, canTorpedo: true, isSeaplane: false, isLarge: true, speedKt: 170, rangeNm: 850, airCombat: 6, defense: 9, reconPower: 7, reconWidthNm: 20, attackKind: 'torpedo', bombPower: 56, penetration: 12, antiShipHit: 0.30, levelBombPower: 56, levelBombPen: 10, levelBombHit: 0.20 },
-    rufe_2:   { name: '二式水上戦闘機', short: '二式水戦', owner: 'JP', category: 'fighter', isStrike: false, isCapFighter: false, canRecon: false, reconFallbackOrder: 13, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 160, rangeNm: 380, airCombat: 22, defense: 13, reconPower: 5, reconWidthNm: 15, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.15 },
-    jake_0:   { name: '零式三座水偵', short: '零式水偵', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 4, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 130, rangeNm: 520, airCombat: 3, defense: 10, reconPower: 16, reconWidthNm: 24, attackKind: 'bomb', bombPower: 10, penetration: 1, antiShipHit: 0.12 },
-    alf_94:   { name: '九四式水上偵察機', short: '九四水偵', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 6, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 110, rangeNm: 400, airCombat: 2, defense: 9, reconPower: 13, reconWidthNm: 20, attackKind: 'bomb', bombPower: 8, penetration: 1, antiShipHit: 0.10 },
-    mavis_97: { name: '九七式飛行艇', short: '九七大艇', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 2, canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 120, rangeNm: 1100, airCombat: 4, defense: 12, reconPower: 20, reconWidthNm: 32, attackKind: 'bomb', bombPower: 24, penetration: 4, antiShipHit: 0.14 },
-    emily_2:  { name: '二式飛行艇一一型', short: '二式大艇', owner: 'JP', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 1, canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 155, rangeNm: 1350, airCombat: 11, defense: 20, reconPower: 22, reconWidthNm: 34, attackKind: 'bomb', bombPower: 28, penetration: 5, antiShipHit: 0.16 },
-    f4f_4:    { name: 'F4F-4 ワイルドキャット', short: 'F4F', owner: 'US', category: 'fighter', isStrike: false, isCapFighter: true, canRecon: false, reconFallbackOrder: 12, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 175, rangeNm: 420, airCombat: 27, defense: 18, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 12, penetration: 2, antiShipHit: 0.16 },
-    p400:     { name: 'P-400 エアラコブラ', short: 'P-400', owner: 'US', category: 'fighter', isStrike: false, isCapFighter: true, canRecon: false, reconFallbackOrder: 10, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 185, rangeNm: 360, airCombat: 20, defense: 16, reconPower: 4, reconWidthNm: 14, attackKind: 'bomb', bombPower: 18, penetration: 3, antiShipHit: 0.20 },
-    sbd_3:    { name: 'SBD-3 ドーントレス', short: 'SBD', owner: 'US', category: 'diveBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 1, canTorpedo: false, isSeaplane: false, isLarge: false, speedKt: 160, rangeNm: 480, airCombat: 10, defense: 16, reconPower: 7, reconWidthNm: 18, attackKind: 'bomb', bombPower: 58, penetration: 14, antiShipHit: 0.46 },
-    tbf_1:    { name: 'TBF-1 アベンジャー', short: 'TBF', owner: 'US', category: 'torpedoBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 3, canTorpedo: true, isSeaplane: false, isLarge: false, speedKt: 155, rangeNm: 520, airCombat: 7, defense: 16, reconPower: 6, reconWidthNm: 16, attackKind: 'torpedo', bombPower: 48, penetration: 10, antiShipHit: 0.22, levelBombPower: 50, levelBombPen: 11, levelBombHit: 0.25 },
-    b17_e:    { name: 'B-17E フライングフォートレス', short: 'B-17E', owner: 'US', category: 'levelBomber', isStrike: true, isCapFighter: false, canRecon: false, reconFallbackOrder: 5, canTorpedo: false, isSeaplane: false, isLarge: true, speedKt: 185, rangeNm: 950, airCombat: 14, defense: 26, reconPower: 9, reconWidthNm: 22, attackKind: 'bomb', bombPower: 46, penetration: 11, antiShipHit: 0.12 },
-    os2u_3:   { name: 'OS2U キングフィッシャー', short: 'OS2U', owner: 'US', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 5, canTorpedo: false, isSeaplane: true, isLarge: false, speedKt: 115, rangeNm: 360, airCombat: 2, defense: 10, reconPower: 14, reconWidthNm: 22, attackKind: 'bomb', bombPower: 8, penetration: 1, antiShipHit: 0.10 },
-    pby_5:    { name: 'PBY-5 カタリナ', short: 'PBY', owner: 'US', category: 'recon', isStrike: false, isCapFighter: false, canRecon: true, reconPriority: 3, canTorpedo: false, isSeaplane: true, isLarge: true, speedKt: 110, rangeNm: 1050, airCombat: 3, defense: 13, reconPower: 19, reconWidthNm: 32, attackKind: 'bomb', bombPower: 22, penetration: 4, antiShipHit: 0.12 }
-  };
+  const FLEET_SIZE_RULES = { defaultMaxShips: 20, absoluteMaxShips: 25, eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 } };
 
-  const isStrikeAircraft = (k) => Boolean(AIRCRAFT_TYPES[k]?.isStrike ?? ['diveBomber', 'torpedoBomber', 'levelBomber'].includes(AIRCRAFT_TYPES[k]?.category));
-  const isTorpedoCapable = (k) => Boolean(AIRCRAFT_TYPES[k]?.canTorpedo);
-  const isDedicatedRecon = (k) => Boolean(AIRCRAFT_TYPES[k]?.canRecon ?? (AIRCRAFT_TYPES[k]?.category === 'recon'));
-  const isCapFighter = (k) => Boolean(AIRCRAFT_TYPES[k]?.isCapFighter ?? (AIRCRAFT_TYPES[k]?.category === 'fighter' && !AIRCRAFT_TYPES[k]?.isSeaplane));
-  const isEscortFighter = (k) => AIRCRAFT_TYPES[k]?.category === 'fighter';
-  const hasStrikeAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isStrikeAircraft(k));
+  const FORMATION_ROWS = [
+    ['ring', '輪型陣', '輪型', 0.90, 1.05, 1.30, 1.15, 1.00, 0.75, 0.75, 0.85, 1.10, '対空防御重視（対空+30%・直衛+15%／速力-10%・砲雷撃-25%）'],
+    ['line_ahead', '単縦陣', '単縦', 1.00, 1.00, 0.85, 0.95, 0.95, 1.25, 1.20, 1.10, 0.90, '砲雷撃決戦重視（砲撃+25%・魚雷+20%／対空-15%）'],
+    ['double_column', '複縦陣', '複縦', 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.15, '標準警戒航行（バランス型・対潜警戒+15%）'],
+    ['echelon', '梯形陣', '梯形', 1.05, 1.10, 0.80, 0.90, 1.00, 1.10, 1.30, 1.25, 0.85, '夜戦・強襲突撃（魚雷+30%・夜戦命中+25%・速力+5%／対空-20%）'],
+    ['dispersed', '散開陣', '散開', 0.95, 1.05, 0.75, 0.95, 1.25, 0.70, 0.70, 0.75, 1.20, '空襲・雷撃回避（被弾率-25%・対潜+20%／対空-25%・砲雷撃-30%）']
+  ];
+  const FLEET_FORMATIONS = Object.fromEntries(FORMATION_ROWS.map(([key, name, short, speedMul, fuelMul, aaMul, capMul, evasionMul, gunMul, torpMul, nightHitMul, aswMul, desc]) => [
+    key, { key, name, short, speedMul, fuelMul, aaMul, capMul, evasionMul, gunMul, torpMul, nightHitMul, aswMul, desc }
+  ]));
 
-  const getReconKeys = (dedicated) => Object.keys(AIRCRAFT_TYPES)
-    .filter((k) => dedicated ? isDedicatedRecon(k) : !isDedicatedRecon(k))
-    .sort((a, b) => (AIRCRAFT_TYPES[a][dedicated ? 'reconPriority' : 'reconFallbackOrder'] || 99) - (AIRCRAFT_TYPES[b][dedicated ? 'reconPriority' : 'reconFallbackOrder'] || 99));
-
-  const BOMB_PROFILES = {
-    JP: {
-      ap: { key: 'ap', label: '徹甲爆弾(AP)', detail: '80番5号／25番徹甲（高貫通・戦艦/重巡向け）', powerMul: 0.92, penMul: 1.45, hitMul: 0.90, fireBonus: -0.08 },
-      gp: { key: 'gp', label: '通常爆弾(GP)', detail: '80番通常／25番通常（高威力・空母/軽艦艇/基地向け）', powerMul: 1.15, penMul: 0.65, hitMul: 1.05, fireBonus: 0.18 }
-    },
-    US: {
-      ap: { key: 'ap', label: '徹甲爆弾(AP)', detail: '1000lb/500lb AP（高貫通・戦艦/重巡向け）', powerMul: 0.94, penMul: 1.40, hitMul: 0.92, fireBonus: -0.06 },
-      gp: { key: 'gp', label: '通常爆弾(GP)', detail: '1000lb/500lb GP（高威力・空母/軽艦艇/基地向け）', powerMul: 1.15, penMul: 0.68, hitMul: 1.05, fireBonus: 0.16 }
-    }
-  };
-
-  const INITIAL_SHIP_AIR = {
-    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 },
-    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
-    tone_ca: { jake_0: 5 }, chokai_ca: { jake_0: 3 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
-    lexington_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 15 }, yorktown_cv: { f4f_4: 28, sbd_3: 36, tbf_1: 14 }, wasp_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 12 },
-    nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
-  };
-
-  const INITIAL_BASE_AIR = {
-    rabaul: { zero_21: 36, betty_11: 48, emily_2: 3, mavis_97: 6 }, buin_shortland: { rufe_2: 6, jake_0: 10 }, santa_isabel: { jake_0: 4 },
-    tulagi: { pby_5: 8 }, guadalcanal: { f4f_4: 19, p400: 14, sbd_3: 12 }, espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
-  };
-
-  let flightSeq = 1;
-  const sumSquadrons = (sq) => Object.values(sq || {}).reduce((a, b) => a + b, 0);
-
-  function initAirMap(obj, table, key) {
-    if (!obj) return;
-    if (!obj.airUnits) {
-      obj.airUnits = {};
-      Object.entries(table[key] || {}).forEach(([k, cnt]) => { if (cnt > 0) obj.airUnits[k] = cnt; });
-    }
-    if (!obj.ordnanceState) obj.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
-  }
-  const initShipAirUnits = (sh) => initAirMap(sh, INITIAL_SHIP_AIR, sh?.classKey);
-  const initBaseAirUnits = (b) => initAirMap(b, INITIAL_BASE_AIR, b?.id);
-
-  function ensureUnitOrdnance(sourceType, unit) {
-    if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0 };
-    if (sourceType === 'base') { initBaseAirUnits(unit); return unit.ordnanceState; }
-    if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
-    return unit.ordnanceState;
+  function getFormationSpec(key, doctrineState = null) {
+    const base = FLEET_FORMATIONS[key] || FLEET_FORMATIONS.double_column;
+    const b = doctrineState?.formationBonuses?.[base.key];
+    if (!b) return base;
+    const mul = (v, m) => Number((v * (m || 1)).toFixed(3));
+    return { ...base, aaMul: mul(base.aaMul, b.aaMul), capMul: mul(base.capMul, b.capMul), gunMul: mul(base.gunMul, b.gunMul), torpMul: mul(base.torpMul, b.torpMul), nightHitMul: mul(base.nightHitMul, b.nightHitMul), evasionMul: mul(base.evasionMul, b.evasionMul), aswMul: mul(base.aswMul, b.aswMul) };
   }
 
-  const hasTorpedoCapableAircraft = (sourceType, unit) => Object.entries(getReadyAirMap(sourceType, unit, true)).some(([k, v]) => v > 0 && isTorpedoCapable(k));
+  const PART_TYPES = {
+    bridge: { label: '艦橋', zone: 'upper', fragility: 1.35 }, mainGun: { label: '主砲塔', zone: 'upper', fragility: 0.95 },
+    secGun: { label: '副砲・高角', zone: 'upper', fragility: 1.40 }, torpedo: { label: '魚雷発射管', zone: 'upper', fragility: 1.45 },
+    hangar: { label: '甲板・格納', zone: 'upper', fragility: 1.30 }, magazine: { label: '弾薬庫', zone: 'lower', fragility: 0.90 },
+    engine: { label: '機関室', zone: 'lower', fragility: 0.85 }, generator: { label: '発電機', zone: 'lower', fragility: 1.15 },
+    hull: { label: '船体・居住', zone: 'lower', fragility: 1.00 }, propulsion: { label: '推進・舵', zone: 'lower', fragility: 1.25 }
+  };
 
-  function startOrdnanceConversion(sourceType, unit) {
-    const ord = ensureUnitOrdnance(sourceType, unit);
-    if (!hasTorpedoCapableAircraft(sourceType, unit)) return { ok: false, reason: '雷爆転換の対象機（艦攻・陸攻）が配備されていません。' };
-    if (ord.rearmTurnsLeft > 0) return { ok: false, reason: '現在すでに兵装転換作業中です（次ターン完了）。' };
-    if (sourceType === 'base') {
-      if ((unit.ammo || 0) < 15) return { ok: false, reason: '基地の弾薬備蓄が不足しているため兵装転換できません（必要弾薬15）。' };
-      unit.ammo = Math.max(0, unit.ammo - 15);
-    } else if ((unit.ammoPct ?? 100) < 10) {
-      return { ok: false, reason: '艦隊の弾薬残量が不足しているため兵装転換できません。' };
-    }
-    ord.mode = ord.mode === 'torpedo' ? 'bomb' : 'torpedo';
-    ord.rearmTurnsLeft = 1;
-    return { ok: true, nextMode: ord.mode, label: ord.mode === 'torpedo' ? '雷装（航空魚雷）' : '爆装（大型爆弾）' };
+  const RAW_LAYOUTS = {
+    bb: 'mg1:1番主砲:mainGun:fore:center:28|mg2:2番主砲:mainGun:fore:center:28|brg:艦橋:bridge:fore:center:22|sec_p:左舷副砲・高角砲:secGun:mid:port:10|sec_s:右舷副砲・高角砲:secGun:mid:starboard:10|mg3:3番主砲:mainGun:aft:center:28|mg4:4番主砲:mainGun:aft:center:28|mag_f:前部弾薬庫:magazine:fore:center:30|hull_fp:前部左舷船体:hull:fore:port:12|hull_fs:前部右舷船体:hull:fore:starboard:12|eng1:第1機関室:engine:mid:port:30|eng2:第2機関室:engine:mid:starboard:30|gen1:第1発電機:generator:mid:port:25|gen2:第2発電機:generator:mid:starboard:25|mag_a:後部弾薬庫:magazine:aft:center:30|hull_ap:後部左舷船体:hull:aft:port:12|hull_as:後部右舷船体:hull:aft:starboard:12|prop:スクリュー・舵:propulsion:aft:center:14',
+    cv: 'hng_f:前部甲板/格納:hangar:fore:center:6|brg:艦橋:bridge:fore:starboard:6|sec_fp:前部左舷高角砲:secGun:fore:port:4|sec_fs:前部右舷高角砲:secGun:fore:starboard:4|hng_a:後部甲板/格納:hangar:aft:center:6|sec_ap:後部左舷高角砲:secGun:aft:port:4|sec_as:後部右舷高角砲:secGun:aft:starboard:4|mag_f:前部弾薬庫:magazine:fore:center:15|hull_fp:前部左舷船体:hull:fore:port:5|hull_fs:前部右舷船体:hull:fore:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:15|hull_ap:後部左舷船体:hull:aft:port:5|hull_as:後部右舷船体:hull:aft:starboard:5|prop:スクリュー・舵:propulsion:aft:center:6',
+    cvl: 'hng_f:前部甲板/格納:hangar:fore:center:4|brg:艦橋:bridge:fore:starboard:4|sec_p:左舷高角砲群:secGun:mid:port:3|sec_s:右舷高角砲群:secGun:mid:starboard:3|hng_a:後部甲板/格納:hangar:aft:center:4|mag_f:弾薬庫:magazine:fore:center:10|hull_p:左舷船体:hull:mid:port:4|hull_s:右舷船体:hull:mid:starboard:4|eng1:第1機関室:engine:mid:port:8|eng2:第2機関室:engine:mid:starboard:8|gen1:発電機:generator:mid:center:7|prop:スクリュー・舵:propulsion:aft:center:5',
+    ca: 'mg1:前部主砲群:mainGun:fore:center:6|brg:艦橋:bridge:fore:center:6|sec_p:左舷高角砲・機銃:secGun:mid:port:4|sec_s:右舷高角砲・機銃:secGun:mid:starboard:4|torp:魚雷発射管:torpedo:mid:center:3|mg2:後部主砲群:mainGun:aft:center:6|mag_f:前部弾薬庫:magazine:fore:center:13|hull_p:左舷船体:hull:mid:port:5|hull_s:右舷船体:hull:mid:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:13|prop:スクリュー・舵:propulsion:aft:center:5',
+    ca_tone: 'mg1:1・2番主砲群:mainGun:fore:center:6|mg2:3・4番主砲群:mainGun:fore:center:6|brg:艦橋:bridge:fore:center:6|sec_p:左舷高角砲・機銃:secGun:mid:port:4|sec_s:右舷高角砲・機銃:secGun:mid:starboard:4|torp:魚雷発射管:torpedo:mid:center:3|hng_a:水上機作業甲板:hangar:aft:center:3|mag_f:前部弾薬庫:magazine:fore:center:13|hull_p:左舷船体:hull:mid:port:5|hull_s:右舷船体:hull:mid:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|prop:スクリュー・舵:propulsion:aft:center:5',
+    cl: 'mg1:前部主砲:mainGun:fore:center:3|brg:艦橋:bridge:fore:center:3|sec_p:左舷高角砲・機銃:secGun:mid:port:2|sec_s:右舷高角砲・機銃:secGun:mid:starboard:2|torp:魚雷発射管:torpedo:mid:center:2|mg2:後部主砲:mainGun:aft:center:3|mag_f:弾薬庫:magazine:fore:center:6|eng1:機関室:engine:mid:center:6|gen1:発電機:generator:mid:center:5|hull_p:左舷船体:hull:mid:port:3|hull_s:右舷船体:hull:mid:starboard:3|prop:スクリュー・舵:propulsion:aft:center:3',
+    cl_aa: 'mg1:前部両用砲群:mainGun:fore:center:4|brg:艦橋:bridge:fore:center:4|sec_p:左舷対空機銃群:secGun:mid:port:3|sec_s:右舷対空機銃群:secGun:mid:starboard:3|torp:魚雷発射管:torpedo:mid:center:2|mg2:後部両用砲群:mainGun:aft:center:4|mag_f:弾薬庫:magazine:fore:center:7|eng1:機関室:engine:mid:center:7|gen1:発電機:generator:mid:center:6|hull_p:左舷船体:hull:mid:port:3|hull_s:右舷船体:hull:mid:starboard:3|prop:スクリュー・舵:propulsion:aft:center:3',
+    dd: 'mg1:前部主砲:mainGun:fore:center:1|brg:艦橋:bridge:fore:center:1|sec_m:対空機銃:secGun:mid:center:1|torp:魚雷発射管:torpedo:mid:center:1|mg2:後部主砲:mainGun:aft:center:1|mag_f:弾薬庫:magazine:fore:center:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:2|hull_p:左舷船体:hull:mid:port:1|hull_s:右舷船体:hull:mid:starboard:1|prop:スクリュー・舵:propulsion:aft:center:1',
+    pb: 'mg1:1番12cm砲:mainGun:fore:center:1|brg:艦橋:bridge:fore:center:1|sec_m:25mm対空機銃:secGun:mid:center:1|mg2:2番12cm砲:mainGun:aft:center:1|mag_f:弾薬・爆雷庫:magazine:fore:center:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:1|hull_p:左舷船体:hull:mid:port:1|hull_s:右舷船体:hull:mid:starboard:1|hull_a:大発・揚陸区画:hull:aft:center:1|prop:スクリュー・舵:propulsion:aft:center:1',
+    aux: 'brg:艦橋:bridge:fore:center:1|sec_m:自衛火器:secGun:mid:center:1|hull_p:左舷船倉:hull:mid:port:1|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:1|hull_s:右舷船倉:hull:mid:starboard:1|prop:スクリュー・舵:propulsion:aft:center:1'
+  };
+
+  const LAYOUT_TEMPLATES = Object.fromEntries(
+    Object.entries(RAW_LAYOUTS).map(([k, str]) => [k, str.split('|').map((row) => { const [id, label, type, pos, side, armor] = row.split(':'); return [id, label, type, pos, side, Number(armor)]; })])
+  );
+
+  const BASE_JP_CA = { role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 14, asw: 2, cargo: 0, buoyancy: 95, torpedoDefense: 2, airCap: 3, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 42, gunPen: 16, torpPower: 58, refitOptions: ['aa_1944'], armament: { main: '20.3cm連装砲×5基(10門)', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装機銃×4基(8挺)', torp: '61cm四連装魚雷×4基(16門)', depthCharge: 'なし' }, weaponLabels: { mg1: '前部20.3cm連装砲', mg2: '後部20.3cm連装砲', sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃', torp: '61cm四連装魚雷' } };
+  const BASE_JP_CL5500 = { role: 'CL', layout: 'cl', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 10, asw: 6, cargo: 1, buoyancy: 55, torpedoDefense: 1, airCap: 1, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 22, gunPen: 7, torpPower: 52, refitOptions: ['aa_1944', 'asw_upgrade'], armament: { main: '14cm単装砲×7基(7門)', aaGun: '8cm単装高角砲×2基(2門)', mg: '25mm連装×2・13mm機銃', torp: '61cm連装魚雷×4基(8門)', depthCharge: '投射機×1・爆雷18個' }, weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_p: '8cm高角砲・25mm機銃', sec_s: '8cm高角砲・25mm機銃', torp: '61cm連装魚雷' } };
+  const BASE_JP_DD = { role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 8, asw: 10, cargo: 1, buoyancy: 32, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 16, gunPen: 5, torpPower: 54, refitOptions: ['aa_1944', 'asw_upgrade'], armament: { main: '12.7cm連装砲×3基(6門)', aaGun: 'なし(主砲両用限定的)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '25mm連装機銃', torp: '61cm四連装魚雷' } };
+  const BASE_US_CV = { role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, asw: 2, cargo: 0, airCap: 80, surfaceRadarNm: 0, airRadarNm: 65, gunPower: 12, gunPen: 4, torpPower: 0, refitOptions: ['aa_1944'], weaponLabels: { sec_fp: '12.7cm単装高角砲', sec_fs: '12.7cm単装高角砲', sec_ap: '28mm四連装・20mm機銃', sec_as: '28mm四連装・20mm機銃' } };
+  const BASE_US_CA = { role: 'CA', layout: 'ca', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 18, asw: 2, cargo: 0, buoyancy: 90, torpedoDefense: 2, airCap: 4, surfaceRadarNm: 0, airRadarNm: 45, gunPower: 40, gunPen: 16, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: '20.3cm三連装砲×3基(9門)', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×12', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '前部20.3cm三連装砲', mg2: '後部20.3cm三連装砲', sec_p: '12.7cm高角砲・20mm機銃', sec_s: '12.7cm高角砲・20mm機銃' } };
+  const BASE_US_DD = { role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 12, asw: 12, cargo: 1, buoyancy: 30, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 35, gunPower: 15, gunPen: 5, torpPower: 44, refitOptions: ['aa_1944', 'asw_upgrade'], armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約28個)' } };
+
+  const SHIP_CLASSES = {
+    shokaku_cv: { name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 130, torpedoDefense: 3, airCap: 72, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 10, gunPen: 4, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: 'なし', aaGun: '12.7cm連装高角砲×8基(16門)', mg: '25mm三連装機銃×10基(30挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_fp: '12.7cm連装高角砲', sec_fs: '12.7cm連装高角砲', sec_ap: '12.7cm連装高角砲・25mm機銃', sec_as: '12.7cm連装高角砲・25mm機銃' } },
+    ryujo_cv: { name: '龍驤型軽空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2, cargo: 0, buoyancy: 75, torpedoDefense: 1, airCap: 36, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 6, gunPen: 3, torpPower: 0, refitOptions: ['aa_1943'], armament: { main: 'なし', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装×4・13mm機銃', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃' } },
+    kongo_bb: { name: '金剛型高速戦艦', role: 'BB', layout: 'bb', ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0, cargo: 0, buoyancy: 160, torpedoDefense: 3, airCap: 3, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 68, gunPen: 28, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: '36cm連装砲×4基(8門)', aaGun: '15cm単装副砲×14・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番36cm連装砲', mg2: '2番36cm連装砲', mg3: '3番36cm連装砲', mg4: '4番36cm連装砲', sec_p: '15cm副砲・12.7cm高角砲', sec_s: '15cm副砲・12.7cm高角砲' } },
+    nagato_bb: { name: '長門型戦艦', role: 'BB', layout: 'bb', ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0, cargo: 0, buoyancy: 180, torpedoDefense: 4, airCap: 3, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 82, gunPen: 34, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: '41cm連装砲×4基(8門)', aaGun: '14cm単装副砲×18・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番41cm連装砲', mg2: '2番41cm連装砲', mg3: '3番41cm連装砲', mg4: '4番41cm連装砲', sec_p: '14cm副砲・12.7cm高角砲', sec_s: '14cm副砲・12.7cm高角砲' } },
+    takao_ca: { ...BASE_JP_CA, name: '高雄型重巡' },
+    myoko_ca: { ...BASE_JP_CA, name: '妙高型重巡', torpPower: 46, armament: { ...BASE_JP_CA.armament, torp: '61cm四連装魚雷×2基(8門)' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, torp: '61cm四連装魚雷(8門)' } },
+    mogami_ca: { ...BASE_JP_CA, name: '最上型重巡', buoyancy: 92, torpPower: 52, armament: { ...BASE_JP_CA.armament, torp: '61cm三連装魚雷×4基(12門)' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, torp: '61cm三連装魚雷' } },
+    tone_ca: { ...BASE_JP_CA, name: '利根型航空重巡', layout: 'ca_tone', asw: 4, airCap: 5, gunPower: 36, torpPower: 52, armament: { main: '20.3cm連装砲×4基(8門)', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装機銃×6基(12挺)', torp: '61cm三連装魚雷×4基(12門)', depthCharge: '投射機×1・爆雷12個' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, mg1: '1・2番20.3cm連装砲', mg2: '3・4番20.3cm連装砲', torp: '61cm三連装魚雷' } },
+    chokai_ca: { ...BASE_JP_CA, name: '鳥海型重巡', aa: 12, armament: { ...BASE_JP_CA.armament, aaGun: '12cm単装高角砲×4基(4門)' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, sec_p: '12cm単装高角砲・25mm機銃', sec_s: '12cm単装高角砲・25mm機銃' } },
+    aoba_ca: { ...BASE_JP_CA, name: '青葉型重巡', cruiseKt: 21, maxKt: 30, aa: 12, buoyancy: 80, torpedoDefense: 1, airCap: 2, gunPower: 28, gunPen: 15, torpPower: 48, armament: { main: '20.3cm連装砲×3基(6門)', aaGun: '12cm単装高角砲×4基(4門)', mg: '25mm連装機銃×4基(8挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: 'なし' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, sec_p: '12cm単装高角砲・25mm機銃', sec_s: '12cm単装高角砲・25mm機銃' } },
+    furutaka_ca: { ...BASE_JP_CA, name: '古鷹型重巡', cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 80, torpedoDefense: 1, airCap: 2, gunPower: 28, gunPen: 15, torpPower: 48, armament: { main: '20.3cm連装砲×3基(6門)', aaGun: '12cm単装高角砲×4基(4門)', mg: '25mm連装×2・13mm機銃', torp: '61cm四連装魚雷×2基(8門)', depthCharge: 'なし' }, weaponLabels: { ...BASE_JP_CA.weaponLabels, sec_p: '12cm単装高角砲・機銃', sec_s: '12cm単装高角砲・機銃' } },
+    nagara_cl: { ...BASE_JP_CL5500, name: '長良型軽巡' }, sendai_cl: { ...BASE_JP_CL5500, name: '川内型軽巡' },
+    tenryu_cl: { role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8, asw: 6, cargo: 1, buoyancy: 45, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 14, gunPen: 6, torpPower: 42, name: '天龍型軽巡', refitOptions: ['asw_upgrade'], armament: { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '53cm三連装魚雷×2基(6門)', depthCharge: '投射機×1・爆雷18個' }, weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '25mm連装機銃', torp: '53cm三連装魚雷' } },
+    yubari_cl: { role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6, cargo: 1, buoyancy: 42, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 16, gunPen: 6, torpPower: 44, name: '夕張型軽巡', refitOptions: ['aa_1944'], armament: { main: '14cm連装砲×2基(4門)', aaGun: '12cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm連装魚雷×2基(4門)', depthCharge: '投射機×1・爆雷18個' }, weaponLabels: { mg1: '前部14cm連装砲', mg2: '後部14cm連装砲', sec_m: '12cm高角砲・25mm機銃', torp: '61cm連装魚雷' } },
+    yugumo_dd: { ...BASE_JP_DD, name: '夕雲型駆逐艦', aa: 10, asw: 11, buoyancy: 33, armament: { ...BASE_JP_DD.armament, main: '12.7cm連装砲(D型)×3基(6門)', aaGun: '主砲兼対空(仰角75°・限定的)' }, weaponLabels: { ...BASE_JP_DD.weaponLabels, mg1: '前部12.7cm連装砲(D型)', mg2: '後部12.7cm連装砲(D型)' } },
+    kagero_dd: { ...BASE_JP_DD, name: '陽炎型駆逐艦' },
+    shiratsuyu_dd: { ...BASE_JP_DD, name: '白露型駆逐艦', maxKt: 30, buoyancy: 30, gunPower: 14, armament: { main: '12.7cm連装×2・単装×1(5門)', aaGun: 'なし', mg: '13mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { ...BASE_JP_DD.weaponLabels, mg2: '後部12.7cm連装・単装砲', sec_m: '13mm連装機銃' } },
+    mutsuki_dd: { ...BASE_JP_DD, name: '睦月型旧式駆逐', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 26, gunPower: 11, gunPen: 4, torpPower: 46, refitOptions: ['apd_transport', 'asw_upgrade'], armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '61cm三連装魚雷×2基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '61cm三連装魚雷' } },
+    kamikaze_dd: { ...BASE_JP_DD, name: '神風型旧式駆逐', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 26, gunPower: 11, gunPen: 4, torpPower: 40, refitOptions: ['apd_transport', 'asw_upgrade'], armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '53cm連装魚雷×3基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '53cm連装魚雷' } },
+    pb_patrol: { name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 7, gunPen: 4, torpPower: 0, refitOptions: ['asw_upgrade'], armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×3基(6挺)', torp: 'なし', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { mg1: '1番12cm単装砲', mg2: '2番12cm単装砲', sec_m: '25mm連装機銃' } },
+    tp_transport: { name: '特設輸送船', role: 'TP', layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2, asw: 0, cargo: 12, buoyancy: 48, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 2, gunPen: 1, torpPower: 0, refitOptions: ['aa_defense'], armament: { main: 'なし', aaGun: 'なし', mg: '自衛用7.7mm単装機銃×2', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_m: '自衛用7.7mm機銃' } },
+    lexington_cv: { ...BASE_US_CV, name: 'レキシントン級空母', aa: 22, buoyancy: 150, torpedoDefense: 3, airRadarNm: 70, armament: { main: 'なし', aaGun: '12.7cm単装高角砲×12基(12門)', mg: '28mm四連装×5・20mm×22', torp: 'なし', depthCharge: 'なし' } },
+    yorktown_cv: { ...BASE_US_CV, name: 'ヨークタウン級空母', aa: 24, buoyancy: 125, torpedoDefense: 2, airRadarNm: 70, armament: { main: 'なし', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×24', torp: 'なし', depthCharge: 'なし' } },
+    wasp_cv: { name: 'ワスプ級空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 21, maxKt: 28, aa: 20, asw: 2, cargo: 0, buoyancy: 100, torpedoDefense: 1, airCap: 78, surfaceRadarNm: 0, airRadarNm: 65, gunPower: 10, gunPen: 4, torpPower: 0, refitOptions: [], armament: { main: 'なし', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×24', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_p: '12.7cm高角砲・28mm/20mm機銃', sec_s: '12.7cm高角砲・28mm/20mm機銃' } },
+    nc_bb: { name: 'ノースカロライナ級戦艦', role: 'BB', layout: 'bb', ecoKt: 15, cruiseKt: 21, maxKt: 27, aa: 32, asw: 0, cargo: 0, buoyancy: 175, torpedoDefense: 4, airCap: 3, surfaceRadarNm: 24, airRadarNm: 70, gunPower: 86, gunPen: 35, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: '40.6cm三連装砲×3基(9門)', aaGun: '12.7cm連装両用砲×10基(20門)', mg: '28mm四連装×4・20mm×40', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番40.6cm三連装砲', mg2: '2番40.6cm三連装砲', mg3: '3番40.6cm三連装砲', mg4: '後部副砲指揮所', sec_p: '12.7cm連装両用砲・機銃', sec_s: '12.7cm連装両用砲・機銃' } },
+    neworleans_ca: { ...BASE_US_CA, name: 'ニューオーリンズ級重巡' }, portland_ca: { ...BASE_US_CA, name: 'ポートランド級重巡' },
+    pensacola_ca: { ...BASE_US_CA, name: 'ペンサコーラ級重巡', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 16, buoyancy: 85, torpedoDefense: 1, airRadarNm: 40, gunPower: 43, armament: { main: '20.3cm三連装×2・連装×2(10門)', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×8', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { ...BASE_US_CA.weaponLabels, mg1: '前部20.3cm砲塔群', mg2: '後部20.3cm砲塔群' } },
+    atlanta_cl: { name: 'アトランタ級防空軽巡', role: 'CL', layout: 'cl_aa', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 28, asw: 8, cargo: 0, buoyancy: 58, torpedoDefense: 1, airCap: 0, surfaceRadarNm: 22, airRadarNm: 60, gunPower: 26, gunPen: 6, torpPower: 42, refitOptions: ['aa_1944'], armament: { main: '12.7cm連装両用砲×8基(16門)', aaGun: '主砲兼対空両用(16門)', mg: '28mm四連装×3・20mm×8', torp: '53cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷24個' }, weaponLabels: { mg1: '前部12.7cm連装両用砲', mg2: '後部12.7cm連装両用砲', sec_p: '28mm四連装・20mm機銃', sec_s: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' } },
+    porter_dd: { ...BASE_US_DD, name: 'ポーター級嚮導駆逐艦', maxKt: 32, aa: 14, buoyancy: 33, airRadarNm: 38, gunPower: 21, armament: { main: '12.7cm連装砲×4基(8門)', aaGun: 'なし（平射専用砲）', mg: '28mm四連装×2・20mm単装×6', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約36個)' }, weaponLabels: { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_m: '28mm四連装・20mm機銃', torp: '53cm四連装魚雷' } },
+    farragut_dd: { ...BASE_US_DD, name: 'ファラガット級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, asw: 11, buoyancy: 27, airRadarNm: 32 },
+    gridley_dd: { ...BASE_US_DD, name: 'グリッドレイ級駆逐艦', maxKt: 32, aa: 10, buoyancy: 28, torpPower: 52 },
+    benham_dd: { ...BASE_US_DD, name: 'ベンハム級駆逐艦', maxKt: 31, aa: 11, buoyancy: 29, torpPower: 52 },
+    benson_dd: { ...BASE_US_DD, name: 'ベンソン/グリーブス級', maxKt: 31, aa: 12, buoyancy: 30, surfaceRadarNm: 16, airRadarNm: 45, torpPower: 48, armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' }, weaponLabels: { ...BASE_US_DD.weaponLabels, torp: '53cm五連装魚雷' } },
+    bagley_dd: { ...BASE_US_DD, name: 'バッグレイ級駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 28, airRadarNm: 32, torpPower: 52 },
+    fletcher_dd: { ...BASE_US_DD, name: 'フレッチャー級駆逐艦', maxKt: 32, aa: 16, asw: 14, buoyancy: 34, surfaceRadarNm: 20, airRadarNm: 50, gunPower: 18, torpPower: 48, armament: { main: '12.7cm単装両用砲×5基(5門)', aaGun: '主砲兼対空両用(5門)', mg: '40mm連装×2・20mm単装×6', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×6・爆雷軌条2(約50個)' }, weaponLabels: { ...BASE_US_DD.weaponLabels, sec_m: '40mm連装・20mm対空機銃', torp: '53cm五連装魚雷' } },
+    apd_us: { name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 26, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 20, gunPower: 9, gunPen: 3, torpPower: 0, refitOptions: ['aa_1944'], armament: { main: '10.2cm単装砲×4基(4門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' }, weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_m: '20mm対空機銃' } }
+  };
+
+  const REFIT_PRESETS = {
+    apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4 },
+    aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
+    aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
+    asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 8, deltaCargo: 0 },
+    aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' }
+  };
+
+  const getShipAppliedMods = (ship) => Array.from(new Set([...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])]));
+
+  function createShipParts(classKey, mods = []) {
+    const base = SHIP_CLASSES[classKey], tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
+    const wLabels = base?.weaponLabels || {}, refitSec = (mods || []).map((mk) => REFIT_PRESETS[mk]?.secGunLabel).find(Boolean);
+    return tpl.map(([id, fallback, type, pos, side, armor]) => ({ id, label: type === 'secGun' && refitSec ? refitSec : (wLabels[id] || fallback), type, pos, side, armor, hp: 100, fire: 0, flood: 0, submerged: false }));
   }
 
-  function advanceOrdnanceConversionTurn(fleets, bases, playerSide = 'JP') {
-    const logs = [];
-    const tick = (unit) => {
-      if (!unit?.ordnanceState || unit.ordnanceState.rearmTurnsLeft <= 0) return;
-      if (--unit.ordnanceState.rearmTurnsLeft === 0 && unit.owner === playerSide) {
-        logs.push(`🔧【兵装転換完了】${unit.short}の艦攻・陸攻が「${unit.ordnanceState.mode === 'torpedo' ? '雷装（航空魚雷）' : '爆装（大型爆弾）'}」への転換を完了しました。`);
-      }
-    };
-    (fleets || []).forEach(tick); (bases || []).forEach(tick);
-    return logs;
+  function ensureShipState(ship) {
+    if (!ship) return null;
+    if (!Array.isArray(ship.refits)) ship.refits = (ship.mods || []).filter((m) => REFIT_PRESETS[m]?.kind !== 'fieldMod');
+    if (!Array.isArray(ship.fieldMods)) ship.fieldMods = (ship.mods || []).filter((m) => REFIT_PRESETS[m]?.kind === 'fieldMod');
+    ship.mods = getShipAppliedMods(ship);
+    if (!ship.equipment || typeof ship.equipment !== 'object') {
+      ship.equipment = { surfaceRadar: ship.surfaceRadarNm !== undefined ? { rangeNm: ship.surfaceRadarNm } : null, airRadar: ship.airRadarNm !== undefined ? { rangeNm: ship.airRadarNm } : null };
+    }
+    ship.parts = Array.isArray(ship.parts) && ship.parts.length ? ship.parts.map((p) => ({ ...p })) : createShipParts(ship.classKey, ship.mods);
+    if (typeof ship.listDeg !== 'number') ship.listDeg = 0;
+    if (typeof ship.counterFloodCount !== 'number') ship.counterFloodCount = 0;
+    if (typeof ship.sunk !== 'boolean') ship.sunk = false;
+    if (!ship.sunkReason) ship.sunkReason = null;
+    return ship;
   }
 
-  function getReadyAirMap(sourceType, unit, includeRearming = false) {
-    const out = {};
-    if (!unit) return out;
-    const isRearming = !includeRearming && ensureUnitOrdnance(sourceType, unit).rearmTurnsLeft > 0;
-    if (sourceType === 'base') {
-      initBaseAirUnits(unit);
-      const mul = (unit.food ?? 100) <= 0 ? 0.5 : 1.0;
-      Object.entries(unit.airUnits || {}).forEach(([k, v]) => {
-        if (v > 0 && !(isRearming && isTorpedoCapable(k))) out[k] = mul < 1.0 ? Math.max(1, Math.floor(v * mul)) : v;
-      });
-      return out;
-    }
-    const shipApi = global.SolomonShips;
-    (unit.ships || []).forEach((sh) => {
-      if (sh.sunk) return;
-      initShipAirUnits(sh);
-      if (shipApi && !shipApi.getShipEffectiveStats(sh).canOperateAircraft) return;
-      Object.entries(sh.airUnits || {}).forEach(([k, v]) => {
-        if (v > 0 && !(isRearming && isTorpedoCapable(k))) out[k] = (out[k] || 0) + v;
-      });
+  const s = (name, classKey, mods = [], extra = {}) => ({ name, classKey, mods, ...extra });
+
+  const INITIAL_FLEET_DEFS = [
+    { id: 'jp_3rd_fleet', name: '第三艦隊主隊', short: '第三艦隊主隊', owner: 'JP', type: 'CV', formation: 'double_column', spawnTurn: 1, lat: -4.85, lon: 158.60, speedMode: 'cruise', radioSilence: true, fuel: 2500, maxFuel: 3000, ammoPct: 100, waterPct: 100, baseFuelPerHour: 19, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: true, US: false },
+      ships: [s('翔鶴', 'shokaku_cv', [], { airRadarNm: 30 }), s('瑞鶴', 'shokaku_cv'), s('比叡', 'kongo_bb'), s('霧島', 'kongo_bb'), s('摩耶', 'takao_ca'), s('熊野', 'mogami_ca'), s('鈴谷', 'mogami_ca'), s('筑摩', 'tone_ca'), s('長良', 'nagara_cl'), s('秋雲', 'kagero_dd'), s('夕雲', 'yugumo_dd'), s('巻雲', 'yugumo_dd'), s('風雲', 'yugumo_dd'), s('初風', 'kagero_dd'), s('舞風', 'kagero_dd')] },
+    { id: 'jp_ryujo_det', name: '機動部隊支隊（龍驤支隊）', short: '龍驤支隊', owner: 'JP', type: 'CV', formation: 'double_column', spawnTurn: 1, lat: -6.15, lon: 159.35, speedMode: 'cruise', radioSilence: true, fuel: 1100, maxFuel: 1300, ammoPct: 100, waterPct: 100, baseFuelPerHour: 9, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: true, US: false },
+      ships: [s('龍驤', 'ryujo_cv'), s('利根', 'tone_ca'), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')] },
+    { id: 'jp_2nd_fleet', name: '第二艦隊（前進部隊）', short: '前進部隊', owner: 'JP', type: 'CA', formation: 'line_ahead', spawnTurn: 1, lat: -5.55, lon: 157.85, speedMode: 'cruise', radioSilence: true, fuel: 1850, maxFuel: 2200, ammoPct: 100, waterPct: 100, baseFuelPerHour: 13, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: true, US: false },
+      ships: [s('愛宕', 'takao_ca'), s('高雄', 'takao_ca'), s('妙高', 'myoko_ca'), s('羽黒', 'myoko_ca'), s('由良', 'nagara_cl'), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峰雲', 'shiratsuyu_dd')] },
+    { id: 'jp_mutsu_support', name: '支援隊（戦艦陸奥隊）', short: '陸奥支援隊', owner: 'JP', type: 'BB', formation: 'double_column', spawnTurn: 1, lat: -4.45, lon: 157.60, speedMode: 'eco', radioSilence: true, fuel: 950, maxFuel: 1400, ammoPct: 100, waterPct: 92, baseFuelPerHour: 10, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: true, US: false },
+      ships: [s('陸奥', 'nagato_bb'), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')] },
+    { id: 'jp_reinforce', name: 'ガダルカナル増援船団', short: '増援船団', owner: 'JP', type: 'TP', formation: 'double_column', spawnTurn: 1, lat: -6.40, lon: 157.20, speedMode: 'cruise', radioSilence: true, fuel: 1400, maxFuel: 1600, ammoPct: 100, waterPct: 100, cargoLoad: { fuel: 200, ammo: 450, food: 500, water: 200, cement: 350 }, baseFuelPerHour: 10, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.7, knownBy: { JP: true, US: false },
+      ships: [s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl'), s('海風', 'shiratsuyu_dd'), s('江風', 'shiratsuyu_dd'), s('涼風', 'shiratsuyu_dd'), s('睦月', 'mutsuki_dd'), s('弥生', 'mutsuki_dd'), s('哨戒艇1号', 'pb_patrol'), s('哨戒艇2号', 'pb_patrol'), s('哨戒艇34号', 'pb_patrol'), s('哨戒艇35号', 'pb_patrol')] },
+    { id: 'jp_8th_fleet', name: '第八艦隊（外南洋部隊）', short: '第八艦隊', owner: 'JP', type: 'CA', formation: 'echelon', spawnTurn: 1, lat: -6.95, lon: 156.10, speedMode: 'cruise', radioSilence: true, fuel: 1500, maxFuel: 1800, ammoPct: 100, waterPct: 100, baseFuelPerHour: 12, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: true, US: false },
+      ships: [s('鳥海', 'chokai_ca'), s('青葉', 'aoba_ca'), s('衣笠', 'aoba_ca'), s('古鷹', 'furutaka_ca'), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')] },
+    { id: 'us_tf61_1', name: '第61任務部隊 第1群（サラトガ基幹）', short: 'TF61.1', owner: 'US', type: 'CV', formation: 'ring', spawnTurn: 1, lat: -9.35, lon: 163.20, speedMode: 'cruise', radioSilence: true, fuel: 2200, maxFuel: 2600, ammoPct: 100, waterPct: 100, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: false, US: true },
+      ships: [s('サラトガ', 'lexington_cv'), s('ミネアポリス', 'neworleans_ca'), s('ニューオーリンズ', 'neworleans_ca'), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')] },
+    { id: 'us_tf61_2', name: '第61任務部隊 第2群（エンタープライズ基幹）', short: 'TF61.2', owner: 'US', type: 'CV', formation: 'ring', spawnTurn: 1, lat: -9.85, lon: 163.75, speedMode: 'cruise', radioSilence: false, fuel: 2300, maxFuel: 2700, ammoPct: 100, waterPct: 100, baseFuelPerHour: 17, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: false, US: true },
+      ships: [s('エンタープライズ', 'yorktown_cv'), s('ノースカロライナ', 'nc_bb'), s('ポートランド', 'portland_ca'), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('グウィン', 'benson_dd'), s('グレイソン', 'benson_dd')] },
+    { id: 'us_tf18', name: '第18任務部隊（ワスプ基幹・南方補給退避中）', short: 'TF18', owner: 'US', type: 'CV', formation: 'ring', spawnTurn: 1, lat: -13.60, lon: 165.40, speedMode: 'eco', radioSilence: true, fuel: 1150, maxFuel: 2500, ammoPct: 100, waterPct: 78, baseFuelPerHour: 16, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: false, US: true },
+      ships: [s('ワスプ', 'wasp_cv'), s('サンフランシスコ', 'neworleans_ca'), s('ソルトレイクシティ', 'pensacola_ca'), s('サンフアン', 'atlanta_cl'), s('ファレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ランズダウン', 'benson_dd'), s('ラフィー', 'benson_dd'), s('スタレット', 'benham_dd')] },
+    { id: 'us_tf62_screen', name: 'ガダルカナル警戒部隊', short: 'ガ島警戒隊', owner: 'US', type: 'DD', formation: 'line_ahead', spawnTurn: 1, lat: -9.28, lon: 160.02, speedMode: 'cruise', radioSilence: false, fuel: 800, maxFuel: 1000, ammoPct: 100, waterPct: 100, baseFuelPerHour: 7, ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, knownBy: { JP: false, US: true },
+      ships: [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')] }
+  ];
+
+  const isLightCruiserOrLarger = (role) => ['CL', 'CA', 'BB', 'CV'].includes(role);
+  const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
+  const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 40) <= 35 ? 55 : (buoyancy || 40) <= 60 ? 42 : 32;
+  const pickRandomShip = (ships) => { const c = (ships || []).filter((sh) => !sh.sunk); return c.length ? c[Math.floor(Math.random() * c.length)] : null; };
+
+  function getShipEffectiveStats(ship, factionState = null) {
+    if (!ship.parts?.length) ensureShipState(ship);
+    const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, buoyancy: 30, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
+    const mods = getShipAppliedMods(ship);
+    let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0;
+    mods.forEach((mk) => {
+      const m = REFIT_PRESETS[mk]; if (!m) return;
+      const dKt = m.deltaCruiseKt || 0;
+      dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
+      aa += m.deltaAa || 0; asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; airCap += m.deltaAirCap || 0;
     });
-    return out;
-  }
-
-  function getReconCapability(sourceType, unit, desiredLines = 3) {
-    const ready = getReadyAirMap(sourceType, unit, false), dedKeys = getReconKeys(true), fbKeys = getReconKeys(false);
-    const dedicatedPlanes = dedKeys.reduce((a, k) => a + (ready[k] || 0), 0), fallbackPlanes = fbKeys.reduce((a, k) => a + (ready[k] || 0), 0);
-    const useDedicated = dedicatedPlanes > 0, poolKeys = useDedicated ? dedKeys : fbKeys;
-    const availablePlanes = useDedicated ? dedicatedPlanes : fallbackPlanes, maxLines = Math.min(5, availablePlanes);
-    const count = Math.max(1, Math.min(maxLines, desiredLines || 1)), temp = { ...ready }, picked = [];
-    for (let i = 0; i < count; i++) {
-      const k = poolKeys.find((key) => (temp[key] || 0) > 0);
-      if (!k) break;
-      picked.push(k); temp[k] -= 1;
+    if (factionState?.techBonuses) {
+      aa = Math.round(aa * (factionState.techBonuses.shipAaMul || 1));
+      asw = Math.round(asw * (factionState.techBonuses.shipAswMul || 1));
     }
+
+    const parts = ship.parts, byType = (t) => parts.filter((p) => p.type === t);
+    const engines = byType('engine'), gens = byType('generator'), propPart = byType('propulsion')[0];
+    const mainGuns = byType('mainGun'), secGuns = byType('secGun'), torps = byType('torpedo'), hangars = byType('hangar'), bridges = byType('bridge');
+
+    const engineRatio = engines.length ? engines.reduce((a, p) => a + (p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0), 0) / engines.length : 1;
+    const powerRatio = gens.length ? gens.reduce((a, p) => a + (!p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0), 0) / gens.length : 1;
+    const rudderBroken = Boolean(propPart && propPart.hp <= 0);
+    const propFactor = rudderBroken ? 0.35 : (propPart && propPart.hp <= 60 ? 0.72 : 1);
+
+    let portFlood = 0, stbdFlood = 0, totalFlood = 0, fireCount = 0, destroyedCount = 0;
+    parts.forEach((p) => {
+      if (p.hp <= 0) destroyedCount++;
+      if (p.fire > 0) fireCount += p.fire;
+      if (p.flood > 0) { const fVal = p.flood * 8; totalFlood += fVal; if (p.side === 'port') portFlood += fVal; else if (p.side === 'starboard') stbdFlood += fVal; }
+    });
+
+    const maxBuoyancy = base.buoyancy || 40;
+    const remainingBuoyancy = Math.max(0, Math.round(maxBuoyancy - totalFlood - (ship.counterFloodCount || 0) * (maxBuoyancy * 0.14)));
+    const effectiveList = Math.round(((((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45) / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
+    ship.listDeg = effectiveList;
+    const absList = Math.abs(effectiveList);
+
+    const speedFactor = engineRatio * propFactor * Math.max(0.4, 1 - (totalFlood / Math.max(20, maxBuoyancy)) * 0.65);
+    const nominalMax = Math.max(10, (base.maxKt || 24) + dMaxKtMod), nominalCruise = Math.max(8, (base.cruiseKt || 18) + dKtMod), nominalEco = Math.max(6, (base.ecoKt || 14) + dKtMod);
+    const curMaxKt = engineRatio <= 0 ? 0 : Math.max(4, Math.round(nominalMax * speedFactor));
+    const curCruiseKt = engineRatio <= 0 ? 0 : Math.max(4, Math.min(curMaxKt, Math.round(nominalCruise * speedFactor)));
+    const curEcoKt = engineRatio <= 0 ? 0 : Math.max(3, Math.min(curCruiseKt, Math.round(nominalEco * speedFactor)));
+
+    const gunBlockedByList = absList >= 12;
+    const deckParts = hangars.length ? hangars : byType('hull');
+    const canOperateAircraft = airCap > 0 && absList < 12 && deckParts.some((p) => p.hp > 20 && p.fire < 2);
+    const activeMainGuns = mainGuns.filter((p) => p.hp > 0).length, activeSecGuns = secGuns.filter((p) => p.hp > 0).length, activeTorps = torps.filter((p) => p.hp > 0).length;
+
+    const effectiveAa = gunBlockedByList ? Math.round(aa * 0.25) : Math.max(1, Math.round(aa * (secGuns.length ? activeSecGuns / secGuns.length : 1) * (0.55 + powerRatio * 0.45)));
+    const mainRatio = mainGuns.length ? activeMainGuns / mainGuns.length : (secGuns.length ? activeSecGuns / secGuns.length : 0);
+    const effectiveGunPower = gunBlockedByList ? 0 : Math.round((base.gunPower || 10) * mainRatio * (0.65 + powerRatio * 0.35));
+    const effectiveTorpPower = (torps.length && activeTorps > 0) ? Math.round((base.torpPower || 45) * (activeTorps / torps.length)) : 0;
+
+    const bridgeDamaged = bridges.some((p) => p.hp <= 40), radarActive = !bridgeDamaged && powerRatio >= 0.5;
+    const eqSurf = ship.equipment?.surfaceRadar?.rangeNm, eqAir = ship.equipment?.airRadar?.rangeNm;
+    const rawSurfaceRadar = eqSurf !== undefined ? eqSurf : (ship.surfaceRadarNm !== undefined ? ship.surfaceRadarNm : (base.surfaceRadarNm || 0));
+    const rawAirRadar = eqAir !== undefined ? eqAir : (ship.airRadarNm !== undefined ? ship.airRadarNm : (base.airRadarNm || 0));
+
+    const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
+    const armament = {
+      ...baseArm,
+      mg: mods.includes('aa_1944') || mods.includes('aa_1943') ? `${baseArm.mg}＋機銃増設` : baseArm.mg,
+      depthCharge: mods.includes('asw_upgrade') ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`) : baseArm.depthCharge
+    };
+
+    let condition = '無傷', severity = 0;
+    if (ship.sunk) { condition = '撃沈'; severity = 4; }
+    else if (fireCount >= 3 || absList >= 15 || remainingBuoyancy <= maxBuoyancy * 0.25 || engineRatio <= 0.3 || rudderBroken) { condition = '大破'; severity = 3; }
+    else if (fireCount > 0 || totalFlood > 0 || destroyedCount > 0 || absList >= 8) { condition = '中破'; severity = 2; }
+    else if (parts.some((p) => p.hp < 100)) { condition = '小破'; severity = 1; }
+
     return {
-      maxLines, dedicatedPlanes, fallbackPlanes, useDedicated, availablePlanes,
-      primaryKey: picked[0] || null, primarySpec: picked[0] ? AIRCRAFT_TYPES[picked[0]] : null,
-      maxRangeNm: picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) : 380,
-      reconWidthNm: picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.reconWidthNm || 18)) : 18
+      name: ship.name || base.name, className: base.name, role: base.role, layout: base.layout || 'dd',
+      nominalMaxKt: nominalMax, ecoKt: curEcoKt, cruiseKt: curCruiseKt, maxKt: curMaxKt,
+      aa: effectiveAa, asw, cargo, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
+      gunPower: effectiveGunPower, gunPen: base.gunPen || 5, torpPower: effectiveTorpPower,
+      listDeg: effectiveList, absList, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
+      activeMainGuns, totalMainGuns: mainGuns.length, activeSecGuns, totalSecGuns: secGuns.length,
+      activeTorps, totalTorps: torps.length, canOperateAircraft, armament, condition, severity, bridgeDamaged
     };
   }
 
-  const formatAirSummary = (airMap) => {
-    const e = Object.entries(airMap || {}).filter(([, c]) => c > 0);
-    return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k}${c}`).join('・') : '稼働機なし';
-  };
-  const activeAirKeys = (fl) => Object.keys(fl?.squadrons || {}).filter((k) => fl.squadrons[k] > 0);
-  const getFlightReconPower = (fl) => { const ks = activeAirKeys(fl); return ks.length ? Math.max(...ks.map((k) => AIRCRAFT_TYPES[k]?.reconPower || 4)) : 4; };
-  const getFlightReconWidthNm = (fl, phase = 'day') => {
-    const ks = activeAirKeys(fl), baseW = ks.length ? Math.max(...ks.map((k) => AIRCRAFT_TYPES[k]?.reconWidthNm || 18)) : 18;
-    return Math.max(8, Math.round(baseW * (phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0)));
-  };
+  function applyHitToShip(ship, hitSpec) {
+    if (!ship.parts?.length) ensureShipState(ship);
+    if (ship.sunk) return [];
+    const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', torpedoDefense: 0, buoyancy: 35 };
+    const logs = [], kind = hitSpec?.kind || 'bomb', pen = hitSpec?.penetration || 8, power = hitSpec?.power || 35;
+    const fireBonus = hitSpec?.fireBonus || 0, isRearming = Boolean(hitSpec?.isRearming);
+    const hullScale = Math.max(0.55, Math.min(1.85, 48 / Math.max(22, base.buoyancy || 45)));
+    const isUnderwater = kind === 'torpedo' || kind === 'nearMiss';
+    const candidates = ship.parts.filter((p) => isUnderwater ? ['hull', 'engine', 'magazine', 'propulsion', 'generator'].includes(p.type) : true);
+    const activeCands = candidates.filter((p) => p.hp > 0);
+    const pool = activeCands.length ? activeCands : candidates;
+    const target = pool[Math.floor(Math.random() * pool.length)] || ship.parts[0];
+    if (!target) return logs;
 
-  function formatStrikeOrdnanceLabel(squadrons, owner, torpedoMode, bombType) {
-    const keys = activeAirKeys({ squadrons }), bombSpec = BOMB_PROFILES[owner]?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
-    if (keys.some(isTorpedoCapable) && torpedoMode === 'torpedo') {
-      return keys.some((k) => isStrikeAircraft(k) && !isTorpedoCapable(k)) ? `雷装＋${bombSpec.label}` : '雷装（航空魚雷）';
-    }
-    return bombSpec.label;
-  }
-
-  function consumeAirFromSource(sourceType, unit, reqMap) {
-    if (sourceType === 'base') {
-      initBaseAirUnits(unit);
-      Object.entries(reqMap).forEach(([k, need]) => { unit.airUnits[k] = Math.max(0, (unit.airUnits[k] || 0) - need); });
-      return;
-    }
-    const shipApi = global.SolomonShips;
-    Object.entries(reqMap).forEach(([k, need]) => {
-      let rem = need;
-      (unit.ships || []).forEach((sh) => {
-        if (rem <= 0 || sh.sunk || (shipApi && !shipApi.getShipEffectiveStats(sh).canOperateAircraft)) return;
-        initShipAirUnits(sh);
-        const take = Math.min(sh.airUnits[k] || 0, rem);
-        if (take > 0) { sh.airUnits[k] -= take; rem -= take; }
-      });
-    });
-  }
-
-  function returnAirToSource(sourceType, unit, squadrons) {
-    if (!unit) return false;
-    if (sourceType === 'base') {
-      if ((unit.airbaseLv || 0) <= 0) return false;
-      initBaseAirUnits(unit);
-      Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) { unit.airUnits[k] = (unit.airUnits[k] || 0) + cnt; squadrons[k] = 0; } });
-      return true;
-    }
-    const shipApi = global.SolomonShips;
-    const activeShips = (unit.ships || []).filter((sh) => !sh.sunk && (!shipApi || shipApi.getShipEffectiveStats(sh).canOperateAircraft));
-    if (!activeShips.length) return false;
-    const cvList = activeShips.filter((sh) => shipApi?.SHIP_CLASSES[sh.classKey]?.role === 'CV');
-    const seaList = activeShips.filter((sh) => ['BB', 'CA', 'CL'].includes(shipApi?.SHIP_CLASSES[sh.classKey]?.role));
-
-    let allLanded = true;
-    Object.entries(squadrons || {}).forEach(([k, cnt]) => {
-      if (cnt <= 0) return;
-      const destList = AIRCRAFT_TYPES[k]?.isSeaplane ? seaList : cvList;
-      if (!destList.length) { allLanded = false; return; }
-      let rem = cnt;
-      destList.forEach((sh, idx) => { initShipAirUnits(sh); const share = idx === destList.length - 1 ? rem : Math.ceil(rem / (destList.length - idx)); sh.airUnits[k] = (sh.airUnits[k] || 0) + share; rem -= share; });
-      squadrons[k] = 0;
-    });
-    return allLanded;
-  }
-
-  function computeReconSectorLines(originLat, originLon, bearingDeg, rangeNm, spreadDeg, lineCount) {
-    const logistics = global.SolomonLogistics;
-    if (!logistics?.calcDestinationPoint) return [];
-    const n = Math.max(1, Math.min(5, Math.floor(lineCount || 1))), spread = Math.max(0, Math.min(180, Number(spreadDeg) || 0));
-    const center = ((Number(bearingDeg) % 360) + 360) % 360, dist = Math.max(40, Number(rangeNm) || 250), stepDeg = n > 1 ? spread / (n - 1) : 0;
-    return Array.from({ length: n }, (_, i) => {
-      const deg = (center + (n === 1 ? 0 : (-spread * 0.5 + stepDeg * i)) + 360) % 360;
-      const turnPt = logistics.calcDestinationPoint(originLat, originLon, deg, dist);
-      const crossDeg = (deg + (i < n - 1 ? 90 : -90) + 360) % 360;
-      const crossNm = n > 1 ? Math.min(35, Math.round(dist * ((stepDeg * Math.PI) / 180) * 0.32)) : 20;
-      const crossPt = logistics.calcDestinationPoint(turnPt[0], turnPt[1], crossDeg, crossNm);
-      return { lineIndex: i + 1, bearingDeg: Math.round(deg), turnLat: turnPt[0], turnLon: turnPt[1], crossLat: crossPt[0], crossLon: crossPt[1] };
-    });
-  }
-
-  function validateLaunchSource(sourceType, sourceUnit, phase) {
-    if (!sourceUnit) return '発進元ユニットが見つかりません。';
-    if (phase === 'night') return '夜間のため航空機を発進できません。';
-    if (sourceType === 'fleet' && sourceUnit.radioSilence !== false) return `${sourceUnit.short}は「無線封止中」のため発進できません（先に無線封止を解除してください）。`;
-    if (sourceType === 'base') {
-      const airSpec = global.SolomonLogistics?.getBaseAirSpec(sourceUnit);
-      if (!airSpec?.canLaunch || (sourceUnit.airbaseLv || 0) <= 0) return `${sourceUnit.short}からは航空機を発進できません。`;
-    }
-    return null;
-  }
-
-  function launchReconSector(sourceType, sourceUnit, params, phase = 'day') {
-    const err = validateLaunchSource(sourceType, sourceUnit, phase);
-    if (err) return { ok: false, reason: err };
-    const cap = getReconCapability(sourceType, sourceUnit, params?.lineCount || 3);
-    if (cap.maxLines <= 0) return { ok: false, reason: '発進可能な偵察機がありません。' };
-
-    const reqLines = Math.max(1, Math.min(cap.maxLines, Math.floor(params?.lineCount || 3))), fuelNeed = reqLines * 6;
-    if (sourceType === 'base' && (sourceUnit.fuel || 0) < fuelNeed) return { ok: false, reason: `${sourceUnit.short}の燃料が不足しています（必要燃料${fuelNeed}）。` };
-
-    const poolKeys = getReconKeys(cap.useDedicated), temp = { ...getReadyAirMap(sourceType, sourceUnit, false) }, picked = [];
-    for (let i = 0; i < reqLines; i++) {
-      const k = poolKeys.find((key) => (temp[key] || 0) > 0);
-      if (!k) break;
-      picked.push(k); temp[k] -= 1;
-    }
-    if (!picked.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
-
-    const actualLines = picked.length, minRange = Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380));
-    const rangeNm = Math.max(40, Math.min(minRange, Math.round(params?.rangeNm || 250)));
-    const bearingDeg = ((Number(params?.bearingDeg) % 360) + 360) % 360, spreadDeg = actualLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
-    const sectorLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, actualLines);
-    const totalConsume = {};
-    picked.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
-    consumeAirFromSource(sourceType, sourceUnit, totalConsume);
-    if (sourceType === 'base') sourceUnit.fuel = Math.max(0, (sourceUnit.fuel || 0) - actualLines * 6);
-
-    const flights = sectorLines.map((ln, idx) => {
-      const k = picked[idx], sp = AIRCRAFT_TYPES[k];
-      return {
-        id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`,
-        owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg,
-        originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon,
-        targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null,
-        speedKt: sp?.speedKt || 130, maxRangeNm: sp?.rangeNm || 450, flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' }
-      };
-    });
-    return { ok: true, flights, actualLines, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
-  }
-
-  function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null) {
-    if (mission === 'recon') {
-      const l = global.SolomonLogistics;
-      return launchReconSector(sourceType, sourceUnit, {
-        bearingDeg: sectorParams?.bearingDeg ?? (l ? l.calcBearingDeg(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 90),
-        rangeNm: sectorParams?.rangeNm ?? (l ? l.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 250),
-        spreadDeg: sectorParams?.spreadDeg ?? 60, lineCount: sectorParams?.lineCount ?? 3
-      }, phase);
-    }
-    const err = validateLaunchSource(sourceType, sourceUnit, phase);
-    if (err) return { ok: false, reason: err };
-
-    const ord = ensureUnitOrdnance(sourceType, sourceUnit), ready = getReadyAirMap(sourceType, sourceUnit, false), sq = {};
-    let strikeCount = 0, fCount = 0;
-    Object.keys(ready).filter(isStrikeAircraft).forEach((k) => { const t = Math.min(ready[k] || 0, 24 - strikeCount); if (t > 0) { sq[k] = t; strikeCount += t; } });
-    if (!strikeCount) return { ok: false, reason: ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆）がありません。' };
-    Object.keys(ready).filter(isEscortFighter).forEach((k) => { const a = ready[k] || 0, t = Math.min(a, Math.min(12 - fCount, Math.max(4, Math.floor(a * 0.45)))); if (t > 0) { sq[k] = (sq[k] || 0) + t; fCount += t; } });
-
-    const keys = Object.keys(sq), minSpeed = Math.min(...keys.map((k) => AIRCRAFT_TYPES[k]?.speedKt || 140)), minRange = Math.min(...keys.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380));
-    const dist = global.SolomonLogistics?.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) || 0;
-    if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、行動半径(${minRange}nm)を超えています。` };
-
-    const fuelCost = Math.max(10, Math.round(sumSquadrons(sq) * 3.5)), ammoCost = Math.max(12, Math.round(strikeCount * 4 + fCount));
-    if (sourceType === 'base') {
-      if ((sourceUnit.fuel || 0) < fuelCost) return { ok: false, reason: `${sourceUnit.short}の燃料不足（必要燃料${fuelCost} / 現在${sourceUnit.fuel}）。` };
-      if ((sourceUnit.ammo || 0) < ammoCost) return { ok: false, reason: `${sourceUnit.short}の弾薬不足（必要弾薬${ammoCost} / 現在${sourceUnit.ammo}）。` };
-      sourceUnit.fuel = Math.max(0, sourceUnit.fuel - fuelCost); sourceUnit.ammo = Math.max(0, sourceUnit.ammo - ammoCost);
-    } else if ((sourceUnit.ammoPct ?? 100) < 15) {
-      return { ok: false, reason: `${sourceUnit.short}の航空弾薬が欠乏しています（泊地補給が必要）。` };
-    } else {
-      sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(18, Math.round(strikeCount * 0.6)));
-    }
-
-    const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
-    consumeAirFromSource(sourceType, sourceUnit, sq);
-    const flight = {
-      id: `air_${flightSeq++}`, name: `${sourceUnit.short}攻撃隊`, shortName: `${sourceUnit.short}攻撃`,
-      owner: sourceUnit.owner, mission: 'strike', status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id,
-      prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon,
-      targetLat, targetLon, targetFleetId, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq,
-      torpedoMode, bombType, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' }
+    const partFragility = PART_TYPES[target.type]?.fragility || 1.0;
+    const spreadBlast = (baseDmg) => {
+      const samePos = ship.parts.filter((p) => p !== target && p.pos === target.pos && p.hp > 0);
+      if (!samePos.length) return;
+      const splash = samePos[Math.floor(Math.random() * samePos.length)];
+      splash.hp = Math.max(0, splash.hp - Math.max(4, Math.round(baseDmg * (0.22 + Math.random() * 0.16) * (PART_TYPES[splash.type]?.fragility || 1.0))));
+      if (splash.hp === 0) logs.push(`💨 爆風・破片により${ship.name}の${splash.label}も破壊！`);
     };
-    return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType)}]` };
-  }
 
-  function resolveAirStrike(flight, targetFleet, originUnit, phase = 'day', factions = null) {
-    const logs = [], shipApi = global.SolomonShips, logistics = global.SolomonLogistics;
-    const targetShips = (targetFleet?.ships || []).filter((sh) => !sh.sunk);
-    if (!targetShips.length) return [`${flight.name}が目標海域に到達しましたが、敵艦隊はすでに存在しません。`];
-
-    const bombSpec = BOMB_PROFILES[flight.owner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp;
-    const ordLabel = formatStrikeOrdnanceLabel(flight.squadrons, flight.owner, flight.torpedoMode, flight.bombType);
-    const fleetRearming = (targetFleet?.ordnanceState?.rearmTurnsLeft || 0) > 0;
-    const form = shipApi?.getFormationSpec ? shipApi.getFormationSpec(targetFleet.formation, factions?.[targetFleet.owner]?.doctrine) : { name: '複縦陣', capMul: 1.0, evasionMul: 1.0 };
-    const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetFleet.lat, targetFleet.lon, originUnit ? originUnit.lat : flight.lat, originUnit ? originUnit.lon : flight.lon)) : '不明';
-    logs.push(`✈【空襲発生】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)} / ${ordLabel}）が${targetFleet.name}（${form.name}）へ突入！`);
-
-    const capReady = getReadyAirMap('fleet', targetFleet, false);
-    const capFighters = Object.keys(capReady).filter((k) => (capReady[k] || 0) > 0 && isCapFighter(k));
-    const capCount = capFighters.reduce((a, k) => a + Math.min(capReady[k], 12), 0);
-    if (capCount > 0 && phase !== 'night') {
-      const airRadarNm = shipApi ? (shipApi.summarizeFleetShips(targetFleet).maxAirRadarNm || 0) : 0;
-      const radarBonus = airRadarNm >= 50 ? 1.28 : airRadarNm > 0 ? 1.12 : 1.0;
-      const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => a + (isEscortFighter(k) ? c * AIRCRAFT_TYPES[k].airCombat : 0), 0);
-      const capPower = capCount * 26 * radarBonus * (form.capMul || 1.0);
-      const attRate = Math.min(0.48, (capPower / Math.max(80, capPower + escortPower)) * 0.44);
-      const capLoss = Math.min(capCount, Math.floor((escortPower / Math.max(100, capPower + escortPower)) * capCount * 0.45));
-      let lostTotal = 0;
-      Object.keys(flight.squadrons).forEach((k) => { const cur = flight.squadrons[k] || 0, loss = Math.min(cur, Math.round(cur * attRate * (0.7 + Math.random() * 0.6))); flight.squadrons[k] = cur - loss; lostTotal += loss; });
-      if (capLoss > 0 && capFighters[0]) consumeAirFromSource('fleet', targetFleet, { [capFighters[0]]: capLoss });
-      logs.push(`⚔ ${airRadarNm >= 50 ? '対空電探警戒下の' : ''}直衛戦闘機（${capCount}機）が迎撃！攻撃隊${lostTotal}機撃墜・直衛機${capLoss}機喪失。`);
-    }
-
-    const totalAa = shipApi ? shipApi.summarizeFleetShips(targetFleet).totalAa || 30 : 40;
-    let aaShotDown = 0;
-    Object.keys(flight.squadrons).forEach((k) => {
-      const cur = flight.squadrons[k] || 0, sp = AIRCRAFT_TYPES[k];
-      if (cur <= 0 || isEscortFighter(k)) return;
-      const loss = Math.min(cur, Math.round(cur * Math.min(0.40, (totalAa / 380) * Math.max(0.5, 16 / Math.max(8, sp?.defense || 12))) * (0.6 + Math.random() * 0.8)));
-      flight.squadrons[k] = cur - loss; aaShotDown += loss;
-    });
-    if (aaShotDown > 0) {
-      targetFleet.ammoPct = Math.max(0, (targetFleet.ammoPct ?? 100) - Math.min(8, Math.ceil(aaShotDown * 0.8)));
-      logs.push(`💥 ${targetFleet.short}（${form.name}）の対空砲火により攻撃機${aaShotDown}機を撃墜！`);
-    }
-
-    const weightedTargets = [];
-    targetShips.forEach((sh) => {
-      const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role || 'DD', w = role === 'CV' ? 6 : role === 'BB' ? 4 : role === 'CA' || role === 'TP' ? 3 : 1;
-      for (let i = 0; i < w; i++) weightedTargets.push(sh);
-    });
-
-    const hitDivisor = Math.max(0.75, form.evasionMul || 1.0);
-    let totalHits = 0;
-    Object.entries(flight.squadrons).forEach(([k, cnt]) => {
-      const sp = AIRCRAFT_TYPES[k];
-      if (cnt <= 0 || !sp || isEscortFighter(k)) return;
-      const useTorp = sp.canTorpedo && flight.torpedoMode === 'torpedo', kind = useTorp ? 'torpedo' : 'bomb';
-      const baseHit = useTorp ? sp.antiShipHit : ((sp.levelBombHit ?? sp.antiShipHit) * bombSpec.hitMul);
-      const basePow = useTorp ? sp.bombPower : Math.round((sp.levelBombPower ?? sp.bombPower) * bombSpec.powerMul);
-      const basePen = useTorp ? sp.penetration : Math.max(1, Math.round((sp.levelBombPen ?? sp.penetration) * bombSpec.penMul));
-
-      for (let i = 0; i < cnt; i++) {
-        if (Math.random() < (baseHit / hitDivisor)) {
-          totalHits++;
-          const victim = weightedTargets[Math.floor(Math.random() * weightedTargets.length)];
-          if (victim && !victim.sunk && shipApi?.applyHitToShip) {
-            const victimHasTorpPlanes = shipApi.SHIP_CLASSES[victim.classKey]?.role === 'CV' && Object.entries(victim.airUnits || {}).some(([tk, tv]) => tv > 0 && isTorpedoCapable(tk));
-            shipApi.applyHitToShip(victim, { kind, penetration: basePen, power: basePow, fireBonus: useTorp ? 0 : bombSpec.fireBonus, isRearming: fleetRearming && victimHasTorpPlanes }).forEach((m) => logs.push(m));
-          }
-        }
+    if (kind === 'torpedo') {
+      const dmg = Math.max(18, Math.round(power * (1 - (base.torpedoDefense || 0) * 0.14) * hullScale * partFragility));
+      target.hp = Math.max(0, target.hp - dmg);
+      target.flood = Math.min(2, target.flood + (dmg >= 40 ? 2 : 1));
+      logs.push(`${ship.name}の${target.label}に魚雷命中（浸水発生・健全度${target.hp}%）！`);
+      spreadBlast(dmg);
+      if (target.type === 'magazine' && dmg >= 50 && Math.random() < 0.42) {
+        ship.sunk = true; ship.sunkReason = '弾薬庫誘爆（雷撃）';
+        return [...logs, `💥【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`];
       }
-    });
+    } else if (kind === 'nearMiss') {
+      if (target.armor <= 4) {
+        target.flood = Math.min(2, target.flood + 1);
+        target.hp = Math.max(0, target.hp - Math.round(power * 0.42 * hullScale * partFragility));
+        logs.push(`${ship.name}の${target.label}付近に至近弾（破口より浸水・健全度${target.hp}%）！`);
+      }
+    } else if (pen < target.armor * 0.7) {
+      target.hp = Math.max(0, target.hp - 4);
+      logs.push(`${ship.name}の${target.label}に${kind === 'shell' ? '砲弾命中' : '命中'}するも装甲が弾き返した。`);
+    } else {
+      const isOverPen = kind === 'shell' && pen >= 25 && target.armor <= 4;
+      const dmg = Math.max(10, Math.round(power * (isOverPen ? 0.58 : (pen >= target.armor ? 1.0 : 0.55)) * hullScale * partFragility));
+      target.hp = Math.max(0, target.hp - dmg);
+      logs.push(`${ship.name}の${target.label}に${isOverPen ? '大口径弾が過貫通' : kind === 'shell' ? '徹甲弾が貫通' : '直撃貫通'}（健全度${target.hp}%）！`);
+      spreadBlast(dmg);
 
-    if (!totalHits) logs.push(`🌊 ${flight.name}の投弾・雷撃はすべて回避され有効弾なし。`);
-    if (sumSquadrons(flight.squadrons) > 0) logs.push(`🧭 攻撃終了後、敵編隊の残存機は${bearing}方向へ退避しました。`);
+      const zone = PART_TYPES[target.type]?.zone || 'upper';
+      const canCauseFlood = kind === 'shell'
+        ? (zone === 'lower' && pen >= 14 && (dmg >= 35 || (base.buoyancy || 40) <= 55) && Math.random() < 0.58)
+        : (zone === 'lower' && (dmg >= 38 || (base.buoyancy || 40) <= 55) && Math.random() < 0.72);
+      if (canCauseFlood) {
+        target.flood = Math.min(2, target.flood + (dmg >= 65 ? 2 : 1));
+        logs.push(`💧 被弾の衝撃で${ship.name}の${target.label}外板に破口が生じ浸水！`);
+      }
+
+      const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.75) : target.type === 'torpedo' ? 0.55 : (kind === 'shell' && pen < 14 ? 0.42 : 0.32);
+      if (Math.random() < Math.min(0.98, baseFireProb + fireBonus)) {
+        target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
+        logs.push(isRearming && target.type === 'hangar' ? `🔥【兵装誘爆】${ship.name}の${target.label}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `🔥 ${ship.name}の${target.label}で火災発生！`);
+      }
+      if (target.type === 'magazine' && target.hp <= 40 && Math.random() < 0.48) {
+        ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
+        return [...logs, `💥【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`];
+      }
+    }
+
+    const stats = getShipEffectiveStats(ship), avgHp = ship.parts.reduce((a, p) => a + p.hp, 0) / Math.max(1, ship.parts.length), sinkThreshold = getStructuralSinkThreshold(base.buoyancy);
+    if (stats.remainingBuoyancy <= 0 || stats.absList >= 28 || avgHp < sinkThreshold) {
+      ship.sunk = true;
+      ship.sunkReason = avgHp < sinkThreshold ? '船体構造破壊による大破沈没' : stats.absList >= 28 ? '大傾斜による転覆沈没' : '予備浮力喪失による沈没';
+      logs.push(`🌊【撃沈】${ship.name}は${ship.sunkReason}しました！`);
+      return logs;
+    }
+
+    const floodThreshold = ['BB', 'CV', 'CA'].includes(base.role) ? 3 : 2;
+    const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    ship.parts.filter((p) => p.type === 'generator').forEach((g) => {
+      if (!g.submerged && midFlood >= floodThreshold) { g.submerged = true; logs.push(`⚡ ${ship.name}の${g.label}が浸水により水没停止！`); }
+    });
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null) {
-    const logistics = global.SolomonLogistics, logs = [], remaining = [];
-    const findRescueBase = (fl, extraNm = 0) => (bases || [])
-      .filter((b) => b.owner === fl.owner && (b.airbaseLv || 0) > 0 && ['airfield', 'seaplane', 'emergency'].includes(b.airType))
-      .map((b) => ({ base: b, d: logistics.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon) }))
-      .filter((x) => x.d <= (logistics.getBaseAirSpec(x.base)?.rangeNm || 60) + extraNm)
-      .sort((a, b) => a.d - b.d)[0]?.base;
+  function processShipTurnDamage(ship) {
+    if (!ship.parts?.length) ensureShipState(ship);
+    if (ship.sunk) return [];
+    const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', buoyancy: 40 }, logs = [], parts = ship.parts;
+    const gens = parts.filter((p) => p.type === 'generator');
+    const powerRatio = gens.length ? gens.reduce((a, p) => a + (!p.submerged && p.hp > 0 ? 1 : 0), 0) / gens.length : 1;
+    const snapshotFires = parts.map((p) => ({ pos: p.pos, fire: p.fire }));
 
-    const tryStartShadowing = (fl, origin, radiusNm, msg) => {
-      if (phase === 'night') return false;
-      const target = (fleets || []).filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
-        .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= radiusNm).sort((a, b) => a.d - b.d)[0]?.f;
-      const retDist = origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120;
-      if (!target || fl.flownNm + retDist + fl.speedKt * 0.7 > (fl.maxRangeNm || 400) * 2.15) return false;
-      fl.status = 'shadowing'; fl.targetFleetId = target.id; fl.lat = target.lat; fl.lon = target.lon;
-      if (fl.owner === playerSide) logs.push(msg);
-      return true;
-    };
-
-    (airFlights || []).forEach((fl) => {
-      if (sumSquadrons(fl.squadrons) <= 0) { logs.push(`💀 ${fl.name}は全機未帰還となりました。`); return; }
-      fl.prevLat = fl.lat; fl.prevLon = fl.lon;
-      const isPlayer = fl.owner === playerSide;
-      const origin = fl.originType === 'fleet'
-        ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk))
-        : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
-
-      if (fl.status === 'shadowing') {
-        const target = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
-        fl.shadowTurns = (fl.shadowTurns || 0) + 1; fl.flownNm = (fl.flownNm || 0) + Math.round(fl.speedKt * 0.65);
-        const fuelLow = fl.flownNm + (origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120) > (fl.maxRangeNm || 400) * 2.10;
-        if (!target || phase === 'night' || fuelLow || fl.shadowTurns > 2) {
-          fl.status = 'returning';
-          if (isPlayer) logs.push(`📡 ${fl.name}は${fuelLow ? '燃料限界のため' : '日没/予定時間到達により'}触接を終了し帰投を開始。`);
-        } else {
-          fl.lat = target.lat; fl.lon = target.lon;
-          const capReady = getReadyAirMap('fleet', target, false), airRadarNm = global.SolomonShips ? (global.SolomonShips.summarizeFleetShips(target).maxAirRadarNm || 0) : 0;
-          if (Object.entries(capReady).some(([k, v]) => v > 0 && isCapFighter(k)) && Math.random() < (airRadarNm >= 50 ? 0.46 : airRadarNm > 0 ? 0.34 : 0.18)) {
-            const k0 = activeAirKeys(fl)[0]; if (k0) fl.squadrons[k0] -= 1;
-            if (sumSquadrons(fl.squadrons) <= 0) { if (isPlayer) logs.push(`💥 触接中の${fl.name}は敵直衛戦闘機に撃墜され消息を絶ちました！`); return; }
-            fl.status = 'returning';
-            if (isPlayer) logs.push(`⚔ ${fl.name}は敵直衛戦闘機の追撃を受け被弾、触接を打ち切り離脱！`);
-          } else if (isPlayer) logs.push(`👁【触接継続】${fl.name}が敵艦隊の上空で追尾監視を継続中（位置・針路を打電中）。`);
-          remaining.push(fl); return;
-        }
+    parts.forEach((p) => {
+      if (p.fire > 0) { p.hp = Math.max(0, p.hp - p.fire * 10); if (Math.random() < 0.24 && --p.fire === 0) logs.push(`🧯 ${ship.name}の${p.label}の火災を鎮火。`); }
+      else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && Math.random() < 0.10) {
+        p.fire = 1; logs.push(`🔥 ${ship.name}の${p.label}へ火災が延焼！`);
+        if (p.type === 'magazine' && Math.random() < 0.35) { ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発'; logs.push(`💥【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`); }
       }
+    });
+    if (ship.sunk) return logs;
 
-      let destLat = fl.targetLat, destLon = fl.targetLon, targetFleet = null;
-      if (fl.status === 'outbound' && fl.targetFleetId) {
-        const cand = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
-        if (cand && (cand.intel?.[fl.owner]?.visible || logistics.calcNauticalMiles(fl.lat, fl.lon, cand.lat, cand.lon) <= 35)) {
-          targetFleet = cand; destLat = fl.targetLat = cand.lat; destLon = fl.targetLon = cand.lon;
-        }
-      } else if (fl.status === 'crossleg') { destLat = fl.crossLat; destLon = fl.crossLon; }
-      else if (fl.status === 'returning' && origin) { destLat = origin.lat; destLon = origin.lon; }
+    parts.forEach((p) => { if (p.flood > 0) { p.hp = Math.max(0, p.hp - p.flood * 4); if (Math.random() < (0.08 + powerRatio * 0.26) && --p.flood === 0) logs.push(`💧 ${ship.name}の${p.label}の応急止水・排水完了。`); } });
 
-      const dist = logistics.calcNauticalMiles(fl.lat, fl.lon, destLat, destLon), stepNm = fl.speedKt;
-      fl.flownNm = (fl.flownNm || 0) + Math.min(dist, stepNm);
+    let stats = getShipEffectiveStats(ship);
+    if (isLightCruiserOrLarger(base.role) && stats.absList >= 9 && (ship.counterFloodCount || 0) < 2 && stats.remainingBuoyancy > stats.maxBuoyancy * 0.25) {
+      ship.counterFloodCount = (ship.counterFloodCount || 0) + 1; stats = getShipEffectiveStats(ship);
+      logs.push(`⚖ ${ship.name}が反対舷注水を実施（傾斜を${Math.abs(stats.listDeg)}°へ復元）。`);
+    }
+    const avgHp = parts.reduce((a, p) => a + p.hp, 0) / Math.max(1, parts.length), sinkThreshold = getStructuralSinkThreshold(base.buoyancy);
+    if (stats.remainingBuoyancy <= 0 || stats.absList >= 28 || avgHp < sinkThreshold) {
+      ship.sunk = true;
+      ship.sunkReason = avgHp < sinkThreshold ? '船体構造破壊による大破沈没' : stats.absList >= 28 ? '大傾斜による転覆沈没' : '予備浮力喪失による沈没';
+      logs.push(`🌊【沈没】${ship.name}は${ship.sunkReason}しました。`);
+      return logs;
+    }
 
-      if (fl.flownNm > (fl.maxRangeNm || 400) * 2.25) {
-        const left = sumSquadrons(fl.squadrons), rb = findRescueBase(fl, 0);
-        if (rb) {
-          if (rb.airType !== 'emergency') returnAirToSource('base', rb, fl.squadrons);
-          if (isPlayer) logs.push(`✚ ${fl.name}（${left}機）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ不時着回収されました。`);
-        } else if (isPlayer) logs.push(`⛽ ${fl.name}（${left}機）は燃料切れにより海上不時着（全損）しました。`);
-        return;
-      }
-
-      if (dist <= stepNm) {
-        fl.lat = destLat; fl.lon = destLon;
-        if (fl.status === 'outbound') {
-          if (fl.mission === 'recon') {
-            if (typeof fl.crossLat === 'number' && typeof fl.crossLon === 'number') fl.status = 'crossleg';
-            else { if (isPlayer) logs.push(`👁 ${fl.name}が折り返し地点に到達し帰投を開始。`); fl.status = 'returning'; }
-          } else {
-            const strikeTarget = (targetFleet && logistics.calcNauticalMiles(fl.lat, fl.lon, targetFleet.lat, targetFleet.lon) <= 30) ? targetFleet
-              : (fleets || []).filter((f) => f.owner !== fl.owner && (f.ships || []).some((s) => !s.sunk))
-                .map((f) => ({ f, d: logistics.calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) })).filter((x) => x.d <= 30).sort((a, b) => a.d - b.d)[0]?.f;
-            if (strikeTarget) {
-              const sLogs = resolveAirStrike(fl, strikeTarget, origin, phase, factions);
-              if (isPlayer || strikeTarget.owner === playerSide) sLogs.forEach((m) => logs.push(m));
-            } else if (isPlayer) logs.push(`🔍 ${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
-            fl.status = 'returning';
-          }
-          if (sumSquadrons(fl.squadrons) <= 0) { if (isPlayer) logs.push(`💀 ${fl.name}は攻撃隊全機喪失により帰還機なし。`); return; }
-        } else if (fl.status === 'crossleg') {
-          if (!tryStartShadowing(fl, origin, 28, `👁【触接開始】${fl.name}が敵艦隊に接近し、上空で触接（追尾監視）を開始！`)) fl.status = 'returning';
-        } else {
-          const left = sumSquadrons(fl.squadrons);
-          if (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) { if (isPlayer) logs.push(`🛬 ${fl.name}（残存${left}機）が${origin.short}へ無事帰還しました。`); return; }
-          const rb = findRescueBase(fl, 60);
-          if (rb) {
-            if (rb.airType !== 'emergency') returnAirToSource('base', rb, fl.squadrons);
-            if (isPlayer) logs.push(`✚ ${fl.name}（${left}機）は母艦着艦不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。`);
-          } else if (isPlayer) logs.push(`🌊 ${fl.name}（${left}機）は帰投先を失い海上不時着（喪失）しました。`);
-          return;
-        }
-      } else {
-        const r = stepNm / Math.max(1, dist);
-        fl.lat += (destLat - fl.lat) * r; fl.lon += (destLon - fl.lon) * r;
-      }
-
-      if (fl.mission === 'recon' && (fl.status === 'outbound' || fl.status === 'crossleg')) {
-        tryStartShadowing(fl, origin, 25, `👁【触接開始】${fl.name}が敵艦隊上空へ肉薄し、触接（追尾監視）を開始！`);
-      }
-      remaining.push(fl);
+    const floodThreshold = ['BB', 'CV', 'CA'].includes(base.role) ? 3 : 2;
+    const midFlood = parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
+    gens.forEach((g) => {
+      if (!g.submerged && midFlood >= floodThreshold) { g.submerged = true; logs.push(`⚡ ${ship.name}の${g.label}が浸水で水没停止！`); }
+      else if (g.submerged && midFlood <= 1 && Math.random() < 0.35) { g.submerged = false; logs.push(`⚡ ${ship.name}の${g.label}が排水により復旧。`); }
     });
 
-    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase) || []).forEach((rep) => {
-      if (rep.reporterOwner === playerSide) logs.push(`👁【監視哨通報】${rep.watchtowerName}が敵編隊「${rep.targetName}」の上空通過を探知（距離${rep.distanceNm}nm / ${rep.headingText}）！`);
-    });
-    return { flights: remaining, logs };
+    const prop = parts.find((p) => p.type === 'propulsion');
+    if (prop && prop.hp === 0 && Math.random() < 0.22) { prop.hp = 25; logs.push(`🔧 ${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`); }
+    return logs;
   }
 
-  global.SolomonAircraft = {
-    AIRCRAFT_TYPES, BOMB_PROFILES, INITIAL_SHIP_AIR, INITIAL_BASE_AIR,
-    isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft,
-    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, hasTorpedoCapableAircraft,
-    startOrdnanceConversion, advanceOrdnanceConversionTurn,
-    getReadyAirMap, getReconCapability,
-    formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
-    computeReconSectorLines, launchReconSector, launchAirMission, processAirFlightsTurn
+  function summarizeFleetShips(fleet, factionState = null) {
+    const list = (fleet?.ships || []).filter((sh) => !sh.sunk), maxShips = fleet?.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
+    const form = getFormationSpec(fleet?.formation, factionState?.doctrine);
+    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, maxSurfaceRadarNm: 0, maxAirRadarNm: 0, damagedCount: 0, roleCounts: {}, roleSummary: '全滅', shipNames: [], formation: form };
+
+    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, maxSurfaceRadarNm = 0, maxAirRadarNm = 0, damagedCount = 0;
+    const roleCounts = {}, shipNames = [];
+    list.forEach((sh) => {
+      const st = getShipEffectiveStats(sh, factionState);
+      if (st.ecoKt === 0) minEco = minCruise = minMax = 0;
+      else { minEco = Math.min(minEco, st.ecoKt); minCruise = Math.min(minCruise, st.cruiseKt); minMax = Math.min(minMax, st.maxKt); }
+      if (st.severity >= 2) damagedCount++;
+      totalAa += st.aa; totalAsw += st.asw; totalCargo += st.cargo;
+      maxSurfaceRadarNm = Math.max(maxSurfaceRadarNm, st.surfaceRadarNm || 0); maxAirRadarNm = Math.max(maxAirRadarNm, st.airRadarNm || 0);
+      roleCounts[st.role] = (roleCounts[st.role] || 0) + 1; shipNames.push(st.name);
+    });
+    const roleLabels = { CV: '空母', BB: '戦艦', CA: '重巡', CL: '軽巡', DD: '駆逐', APD: '高速輸送', PB: '哨戒艇', TP: '輸送船' };
+    const waterPenalty = (fleet?.waterPct ?? 100) < 35 ? 0.88 : 1.0;
+    const ammoPenalty = (fleet?.ammoPct ?? 100) <= 0 ? 0.25 : (fleet?.ammoPct ?? 100) < 30 ? 0.65 : 1.0;
+    const applySpd = (v) => v <= 0 ? 0 : Math.max(3, Math.round(v * form.speedMul * waterPenalty));
+    return {
+      count: list.length, maxShips, ecoKt: minEco === Infinity ? 0 : applySpd(minEco), cruiseKt: minCruise === Infinity ? 0 : applySpd(minCruise), maxKt: minMax === Infinity ? 0 : applySpd(minMax),
+      totalAa: Math.max(1, Math.round(totalAa * form.aaMul * ammoPenalty)), totalAsw: Math.round(totalAsw * form.aswMul), totalCargo, maxSurfaceRadarNm, maxAirRadarNm, damagedCount, roleCounts, formation: form,
+      roleSummary: Object.entries(roleCounts).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'), shipNames
+    };
+  }
+
+  function resolveSurfaceBattle(fleetA, fleetB, distanceNm, phase = 'day', factions = null) {
+    const logs = [];
+    if (!(fleetA?.ships || []).some((sh) => !sh.sunk) || !(fleetB?.ships || []).some((sh) => !sh.sunk)) return logs;
+
+    const isNight = phase === 'night', isTwilight = phase === 'twilight';
+    const formA = getFormationSpec(fleetA.formation, factions?.[fleetA.owner]?.doctrine);
+    const formB = getFormationSpec(fleetB.formation, factions?.[fleetB.owner]?.doctrine);
+    const dist = Math.max(1, Math.round(distanceNm));
+
+    logs.push(`${isNight ? '🌙【夜間砲雷撃戦】' : '💥【水上砲雷撃戦】'}${fleetA.name}（${formA.name}）と${fleetB.name}（${formB.name}）が距離${dist}nmで交戦！`);
+
+    const pickWeightedTarget = (ships) => {
+      const pool = [];
+      ships.forEach((sh) => {
+        if (sh.sunk) return;
+        const r = SHIP_CLASSES[sh.classKey]?.role || 'DD';
+        const w = dist <= 8 ? (r === 'BB' || r === 'CA' ? 5 : r === 'CV' || r === 'TP' ? 4 : 3) : (r === 'BB' || r === 'CA' ? 6 : r === 'CL' || r === 'DD' ? 3 : 1);
+        for (let i = 0; i < w; i++) pool.push(sh);
+      });
+      return pool[Math.floor(Math.random() * pool.length)] || null;
+    };
+
+    const executeSalvo = (attacker, defender, attForm, defForm) => {
+      const attShips = (attacker.ships || []).filter((sh) => !sh.sunk), defShips = (defender.ships || []).filter((sh) => !sh.sunk);
+      if (!attShips.length || !defShips.length) return;
+
+      const ammoPct = attacker.ammoPct ?? 100;
+      if (ammoPct <= 0) { logs.push(`⚠ ${attacker.short}は砲雷撃弾薬が尽きており反撃不能！`); return; }
+      const ammoMul = ammoPct < 30 ? 0.55 : 1.0, attFact = factions?.[attacker.owner] || null;
+      const hasSurfaceRadar = (summarizeFleetShips(attacker, attFact).maxSurfaceRadarNm || 0) >= dist;
+      const radarHitBonus = hasSurfaceRadar ? (isNight ? 1.38 : 1.15) : 1.0;
+      const nightSkillMul = isNight ? (attacker.owner === 'JP' ? 1.25 : (hasSurfaceRadar ? 1.15 : 0.72)) * (attForm.nightHitMul || 1.0) : (isTwilight ? 0.92 : 1.0);
+      const distAccFactor = Math.max(0.28, Math.min(1.15, (24 - dist * 0.55) / 14));
+      const evasionDiv = Math.max(0.75, defForm.evasionMul || 1.0);
+
+      if (isNight && hasSurfaceRadar) logs.push(`📡 ${attacker.short}はSG水上電探によるレーダー照準射撃を実施！`);
+
+      let gunHits = 0, outOfRangeCount = 0;
+      attShips.forEach((sh) => {
+        const st = getShipEffectiveStats(sh, attFact);
+        if (st.gunPower <= 0 || st.gunBlockedByList) return;
+        if (dist > (st.role === 'BB' ? 25 : st.role === 'CA' ? 21 : 15)) { outOfRangeCount++; return; }
+
+        const salvos = st.role === 'BB' || st.role === 'CA' ? 2 : 1;
+        const baseHitProb = Math.min(0.65, 0.24 * distAccFactor * nightSkillMul * radarHitBonus * (attForm.gunMul || 1.0) * ammoMul / evasionDiv);
+        const shellPower = Math.round(st.gunPower * (attForm.gunMul || 1.0) * (0.85 + Math.random() * 0.3));
+        for (let i = 0; i < salvos; i++) {
+          if (Math.random() < baseHitProb) {
+            const target = pickWeightedTarget(defShips);
+            if (target && !target.sunk) { gunHits++; applyHitToShip(target, { kind: 'shell', penetration: st.gunPen, power: shellPower, fireBonus: st.role === 'BB' || st.role === 'CA' ? 0.08 : 0.03 }).forEach((m) => logs.push(m)); }
+          }
+        }
+      });
+      if (!gunHits) logs.push(outOfRangeCount === attShips.length ? `🔭 ${attacker.short}は距離${dist}nmで主砲射程外のため発砲できず。` : `🌊 ${attacker.short}の砲撃は水柱を上げるのみで命中弾なし。`);
+
+      if (dist <= (attacker.owner === 'JP' ? 15 : 11)) {
+        let torpLaunched = 0, torpHits = 0;
+        attShips.forEach((sh) => {
+          const st = getShipEffectiveStats(sh, attFact);
+          if (st.torpPower <= 0 || st.activeTorps <= 0) return;
+          const launchCount = Math.max(1, Math.min(2, st.activeTorps));
+          torpLaunched += launchCount;
+          const torpHitProb = Math.min(0.55, 0.22 * (attacker.owner === 'JP' ? 1.25 : 0.90) * (attForm.torpMul || 1.0) * (isNight ? 1.20 : 0.85) * ammoMul / evasionDiv);
+          for (let t = 0; t < launchCount; t++) {
+            if (Math.random() < torpHitProb) {
+              const target = pickWeightedTarget(defShips);
+              if (target && !target.sunk) { torpHits++; applyHitToShip(target, { kind: 'torpedo', penetration: 20, power: Math.round(st.torpPower * (attForm.torpMul || 1.0)) }).forEach((m) => logs.push(m)); }
+            }
+          }
+        });
+        if (torpLaunched > 0) logs.push(torpHits > 0 ? `🐟 ${attacker.short}の雷撃隊が魚雷${torpHits}本を敵艦隊へ命中させた！` : `🌊 ${attacker.short}が魚雷を発射するもすべて回避された。`);
+      }
+      attacker.ammoPct = Math.max(0, ammoPct - Math.min(ammoPct, Math.max(6, Math.round((8 + attShips.length * 0.8) * (attForm.gunMul || 1.0)))));
+    };
+
+    let aFirst;
+    if (isNight) {
+      const usFleet = fleetA.owner === 'US' ? fleetA : fleetB;
+      const usFirst = ((summarizeFleetShips(usFleet, factions?.US).maxSurfaceRadarNm || 0) >= dist) && Math.random() < (factions?.US?.doctrine?.radarFirstStrikeProb ?? 0.25);
+      aFirst = (fleetA.owner === 'US') ? usFirst : !usFirst;
+    } else aFirst = Math.random() < 0.5;
+
+    if (aFirst) { executeSalvo(fleetA, fleetB, formA, formB); executeSalvo(fleetB, fleetA, formB, formA); }
+    else { executeSalvo(fleetB, fleetA, formB, formA); executeSalvo(fleetA, fleetB, formA, formB); }
+    return logs;
+  }
+
+  function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield') {
+    if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '砲撃可能な敵拠点がありません。' };
+    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
+    const aliveShips = (fleet.ships || []).filter((sh) => !sh.sunk);
+    if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
+
+    const ammoPct = fleet.ammoPct ?? 100;
+    if (ammoPct < 20) return { ok: false, reason: `${fleet.short}の砲撃弾薬が不足しています（必要弾薬20%以上）。` };
+
+    const fact = factions?.[fleet.owner] || null, form = getFormationSpec(fleet.formation, fact?.doctrine), logistics = global.SolomonLogistics;
+    const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { bunkerBonus: 0, coastalDefense: 0, mineThreat: 0 };
+
+    let heavySalvo = 0, lightSalvo = 0, shooterCount = 0;
+    aliveShips.forEach((sh) => {
+      const st = getShipEffectiveStats(sh, fact);
+      if (st.gunPower <= 0 || st.gunBlockedByList) return;
+      shooterCount++;
+      const pwr = st.gunPower * (form.gunMul || 1.0);
+      if (st.role === 'BB' || st.role === 'CA') heavySalvo += pwr * (st.gunPen / 16);
+      else lightSalvo += pwr * 0.35;
+    });
+    if (shooterCount <= 0) return { ok: false, reason: `${fleet.short}に砲撃可能な主砲がありません。` };
+
+    const hasAirFacility = (base.airType === 'airfield' || base.airType === 'seaplane') && (base.airbaseLv || 0) > 0;
+    const mode = (targetMode === 'troops' || !hasAirFacility) ? 'troops' : 'airfield';
+    const afMul = mode === 'airfield' ? 1.0 : Number((0.10 + Math.random() * 0.35).toFixed(2));
+    const troopMul = mode === 'troops' ? Number((1.95 + Math.random() * 0.50).toFixed(2)) : Number((0.15 + Math.random() * 0.40).toFixed(2));
+
+    const logs = [`🔥【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${mode === 'airfield' ? '飛行場・施設集中' : '駐留兵力・陣地制圧'}】${fleet.name}（${form.name}）が${base.name}へ接近し艦砲射撃を開始！`];
+    const fireCounterAttack = (shots, prob, hitSpec, onHitMsg) => {
+      for (let i = 0; i < shots; i++) {
+        if (Math.random() < prob) {
+          const target = pickRandomShip(aliveShips);
+          if (target) { if (onHitMsg) logs.push(onHitMsg(target)); applyHitToShip(target, hitSpec).forEach((m) => logs.push(m)); }
+        }
+      }
+    };
+
+    if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', penetration: 18, power: 46 }, (t) => `💣 接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
+
+    const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + Math.random() * 0.30);
+    const bunkerMitigation = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * 0.75);
+
+    let runwayDelta = 0;
+    if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
+      runwayDelta = Math.min(65, Math.max(1, Math.round((totalBombardPower / 11.5) * bunkerMitigation * afMul)));
+      base.runwayDamage = Math.min(100, (base.runwayDamage || 0) + runwayDelta);
+      logs.push(`💥 ${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾！' : '流れ弾が滑走路にも波及し、'}${base.short}の滑走路被害+${runwayDelta}%（累計被害: ${base.runwayDamage}%）。`);
+    } else if (base.airType === 'seaplane' && (base.airbaseLv || 0) > 0) {
+      logs.push(`🌊 ${base.short}は水上機基地のため滑走路破壊は無効（水上機係留施設・桟橋へ着弾）。`);
+    }
+
+    let destroyedPlanes = 0;
+    const destroyedDetail = [];
+    if (base.airUnits) {
+      const killProb = Math.min(0.45, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul);
+      Object.entries(base.airUnits).forEach(([k, cnt]) => {
+        let lost = 0;
+        for (let i = 0; i < cnt; i++) if (Math.random() < killProb) lost++;
+        if (lost > 0) { base.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost; destroyedDetail.push(`${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k}${lost}機`); }
+      });
+    }
+    if (destroyedPlanes > 0) logs.push(`🔥 駐機場・掩体壕への砲撃により敵駐機${destroyedPlanes}機（${destroyedDetail.join('・')}）を地上炎上撃破！`);
+
+    let totalCasualties = 0, destroyedWeapons = 0;
+    const unitDamages = [];
+    if (Array.isArray(base.groundUnits) && base.groundUnits.length > 0) {
+      const troopMit = 1 - Math.min(0.65, (defSpec.bunkerBonus || 0) * 0.85);
+      const rawCasRate = Math.min(0.32, (totalBombardPower / 2400) * troopMul * troopMit);
+      const orgDrop = Math.min(28, Math.max(2, Math.round((totalBombardPower / 42) * troopMul * troopMit)));
+      const weaponTypes = logistics?.GROUND_WEAPON_TYPES || {};
+
+      base.groundUnits.forEach((u) => {
+        if ((u.manpower || 0) <= 0) return;
+        const unitRate = rawCasRate * (0.75 + Math.random() * 0.5);
+        const lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
+        u.manpower = Math.max(0, u.manpower - lostMen);
+        u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop);
+        totalCasualties += lostMen;
+        unitDamages.push(`${u.name}-${lostMen}名`);
+        if (u.equipment) {
+          Object.entries(u.equipment).forEach(([wk, cnt]) => {
+            if (cnt <= 0 || !['coastalArtillery', 'antiAir', 'infantryWeapon', 'artillery'].includes(weaponTypes[wk]?.category)) return;
+            let lostEq = 0;
+            for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * 1.15) lostEq++;
+            if (lostEq > 0) { u.equipment[wk] = Math.max(0, cnt - lostEq); destroyedWeapons += lostEq; }
+          });
+        }
+      });
+      base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
+    }
+    if (totalCasualties > 0) {
+      const eqNote = destroyedWeapons > 0 ? `・火砲/機銃${destroyedWeapons}門破損` : '';
+      logs.push(mode === 'troops' ? `🪖 陣地・野営地への集中砲撃により駐留部隊へ計${totalCasualties}名の損害・混乱を与えた（${unitDamages.join('・')}${eqNote}）！` : `🪖 飛行場周辺への弾片・爆風により駐留部隊にも計${totalCasualties}名の副次損害（${unitDamages.join('・')}${eqNote}）。`);
+    }
+
+    const supMul = mode === 'airfield' ? 1.0 : Number((0.50 + Math.random() * 0.30).toFixed(2));
+    const [burnFuel, burnAmmo, burnFood] = [0.55, 0.45, 0.35].map((r, i) => {
+      const k = ['fuel', 'ammo', 'food'][i], v = Math.min(base[k] || 0, Math.round(totalBombardPower * r * bunkerMitigation * supMul));
+      base[k] = Math.max(0, (base[k] || 0) - v); return v;
+    });
+    if (burnFuel + burnAmmo + burnFood > 0) logs.push(`🔥 集積所が炎上し物資焼失（燃料-${burnFuel}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
+
+    const isDay = phase === 'day';
+    const coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' ? 0.80 : 1.0);
+    if (coastalPower > 10) {
+      fireCounterAttack(isDay ? 3 : 2, Math.min(0.65, (coastalPower / 260) / Math.max(0.8, form.evasionMul || 1.0)), { kind: 'shell', penetration: 12, power: Math.round(22 + coastalPower * 0.14), fireBonus: 0.08 }, (t) => `🛡 ${base.short}の沿岸砲台が反撃！${t.name}に反撃弾命中！`);
+    }
+    if (isDay && (base.runwayDamage || 0) < 80 && base.airUnits && Object.entries(base.airUnits).some(([k, v]) => v > 0 && ['diveBomber', 'torpedoBomber'].includes(global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.category))) {
+      logs.push(`⚠【白昼砲撃の代償】${base.short}から緊急発進した敵急降下爆撃隊が至近距離の${fleet.short}へ殺到！`);
+      fireCounterAttack(2, 1.0, { kind: 'bomb', penetration: 12, power: 48, fireBonus: 0.15 }, null);
+    }
+
+    const spentAmmo = Math.min(ammoPct, Math.max(22, Math.round(26 * (form.gunMul || 1.0))));
+    fleet.ammoPct = Math.max(0, ammoPct - spentAmmo);
+    fleet.portOpDoneTurn = turn;
+    fleet.waypoints = [];
+    fleet.collisionIsland = null;
+    logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 5, 25, 'base', turn, phase, false, false, true);
+
+    return { ok: true, logs, runwayDelta, destroyedPlanes, totalCasualties, destroyedWeapons, spentAmmo };
+  }
+
+  global.SolomonShips = {
+    FLEET_SIZE_RULES, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
+    getShipAppliedMods, ensureShipState, getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, resolveSurfaceBattle, bombardBase
   };
 })(window);
