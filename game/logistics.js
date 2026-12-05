@@ -703,6 +703,270 @@
     return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost, outOfFuel: fuelCost > fleet.fuel };
   }
 
+  function runEnemyAI(battleState, info = null) {
+    const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap;
+    if (!battleState || !airApi || !shipApi) return;
+
+    const playerSide = battleState.playerSide || 'JP';
+    const aiSide = playerSide === 'JP' ? 'US' : 'JP';
+    const turn = battleState.currentTurn || 1;
+    const phase = info?.phase || getTurnInfo(turn, battleState.maxTurn).phase;
+    const isDayOrTwilight = phase !== 'night';
+    const aiFact = battleState.factions?.[aiSide] || null;
+
+    const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
+    const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
+    const enemyFleets = (battleState.fleets || []).filter((f) => f.owner === playerSide && (f.ships || []).some((sh) => !sh.sunk));
+    const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
+    const keyBase = aiBases.find((b) => b.id === (aiSide === 'US' ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
+
+    const trySetRouteTo = (fleet, lat, lon) => {
+      const clampLat = Math.max(-16.2, Math.min(-3.0, Number(lat.toFixed(3))));
+      const clampLon = Math.max(149.0, Math.min(168.0, Number(lon.toFixed(3))));
+      if (calcNauticalMiles(fleet.lat, fleet.lon, clampLat, clampLon) < 8) {
+        fleet.waypoints = [];
+        fleet.collisionIsland = null;
+        return true;
+      }
+      if (mapApi?.buildAvoidanceWaypoints) {
+        const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [clampLat, clampLon], battleState.bases);
+        if (!res.blockedByLand && res.waypoints.length) {
+          const hitIsl = mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...res.waypoints], battleState.bases).islandName;
+          if (!hitIsl) {
+            fleet.waypoints = res.waypoints;
+            fleet.collisionIsland = null;
+            return true;
+          }
+        }
+      }
+      const directHit = mapApi?.checkRouteLandCollision ? mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], [clampLat, clampLon]], battleState.bases).islandName : null;
+      if (!directHit) {
+        fleet.waypoints = [[clampLat, clampLon]];
+        fleet.collisionIsland = null;
+        return true;
+      }
+      return false;
+    };
+
+    const assignSeaRoute = (fleet, targetLat, targetLon) => {
+      if (trySetRouteTo(fleet, targetLat, targetLon)) return;
+      const baseBrg = calcBearingDeg(fleet.lat, fleet.lon, targetLat, targetLon);
+      const distNm = Math.max(20, Math.min(120, calcNauticalMiles(fleet.lat, fleet.lon, targetLat, targetLon)));
+      for (const delta of [30, -30, 60, -60, 90, -90]) {
+        const alt = calcDestinationPoint(fleet.lat, fleet.lon, (baseBrg + delta + 360) % 360, distNm);
+        if (trySetRouteTo(fleet, alt[0], alt[1])) return;
+      }
+      fleet.waypoints = [];
+      fleet.collisionIsland = null;
+    };
+
+    const pickBestStrikeTarget = (originUnit, maxRangeNm) => {
+      let best = null;
+      enemyFleets.forEach((ef) => {
+        const intel = ef.intel?.[aiSide];
+        if (!intel?.visible) return;
+        const d = calcNauticalMiles(originUnit.lat, originUnit.lon, ef.lat, ef.lon);
+        if (d > maxRangeNm) return;
+        const sum = shipApi.summarizeFleetShips(ef);
+        const rc = sum.roleCounts || {};
+        const valueScore = (rc.CV || 0) * 120 + (rc.BB || 0) * 75 + (rc.TP || 0) * 55 + (rc.CA || 0) * 45 + sum.count * 6 - d * 0.15;
+        if (!best || valueScore > best.score) best = { fleet: ef, dist: d, score: valueScore, hasHeavyArmor: (rc.BB || 0) + (rc.CA || 0) >= 2 };
+      });
+      return best;
+    };
+
+    const getDefaultSearchBearing = (lat, lon) => {
+      if (keyBase && calcNauticalMiles(lat, lon, keyBase.lat, keyBase.lon) > 25) return calcBearingDeg(lat, lon, keyBase.lat, keyBase.lon);
+      return aiSide === 'US' ? 315 : 135;
+    };
+
+    aiBases.forEach((b) => {
+      if (!isDayOrTwilight) return;
+      const airSpec = getBaseAirSpec(b);
+      if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0) return;
+      if (b.airType === 'airfield' && (b.runwayDamage || 0) >= 80) return;
+
+      const ord = airApi.ensureUnitOrdnance('base', b);
+      ord.capRatio = 0.45;
+      const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
+      const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
+
+      if (stCap.canStrike && !alreadyStriking && (b.fuel || 0) >= 60 && (b.ammo || 0) >= 60) {
+        const target = pickBestStrikeTarget(b, stCap.maxRangeNm);
+        if (target) {
+          const bombType = target.hasHeavyArmor ? 'ap' : 'gp';
+          if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (target.hasHeavyArmor || target.fleet.type === 'CV')) {
+            airApi.startOrdnanceConversion('base', b);
+            return;
+          }
+          const launchRes = airApi.launchAirMission('base', b, 'strike', target.fleet.lat, target.fleet.lon, target.fleet.id, phase, null, { bombType }, battleState.factions, target.fleet.short);
+          if (launchRes.ok && launchRes.flight) {
+            battleState.airFlights.push(launchRes.flight);
+            activeAiFlights.push(launchRes.flight);
+            b.aiLastStrikeTurn = turn;
+            return;
+          }
+        }
+      }
+
+      const reconFlightsOut = activeAiFlights.filter((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon').length;
+      const reconCap = airApi.getReconCapability('base', b, 3);
+      if (reconCap.useDedicated && reconCap.maxLines > 0 && reconFlightsOut === 0 && (turn - (b.aiLastReconTurn || -9)) >= 4 && (b.fuel || 0) >= 40) {
+        const ghostEnemy = enemyFleets.find((ef) => ef.intel?.[aiSide]?.everSpotted && !ef.intel?.[aiSide]?.visible && typeof ef.intel?.[aiSide]?.lastLat === 'number');
+        const bearing = ghostEnemy ? calcBearingDeg(b.lat, b.lon, ghostEnemy.intel[aiSide].lastLat, ghostEnemy.intel[aiSide].lastLon) : getDefaultSearchBearing(b.lat, b.lon);
+        const rangeNm = Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.72)));
+        const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
+        const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm, spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase);
+        if (recRes.ok && recRes.flights?.length) {
+          battleState.airFlights.push(...recRes.flights);
+          activeAiFlights.push(...recRes.flights);
+          b.aiLastReconTurn = turn;
+        }
+      }
+    });
+
+    const visibleEnemies = enemyFleets.filter((ef) => ef.intel?.[aiSide]?.visible);
+    const enemyCvThreat = visibleEnemies.some((ef) => ef.type === 'CV' || (shipApi.summarizeFleetShips(ef).roleCounts?.CV || 0) > 0);
+    const enemyAirAttackIncoming = (battleState.airFlights || []).some((fl) => fl.owner === playerSide && fl.mission === 'strike');
+
+    aiFleets.forEach((f) => {
+      ensureFleetIntel(f);
+      const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
+      const ammoLow = (f.ammoPct ?? 100) < 35;
+      const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
+      const cvShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
+      const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
+
+      const friendlyPorts = aiBases.filter((b) => (b.portLv || 0) >= 2).sort((a, b) => calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - calcNauticalMiles(f.lat, f.lon, b.lat, b.lon));
+      const nearestPort = friendlyPorts[0] || aiBases[0] || null;
+      const nearBaseInfo = findNearbyFriendlyBase(f, 15, battleState.bases);
+
+      if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
+        const res = resupplyFleetAtBase(f, nearBaseInfo.base, turn);
+        if (res.ok && f.id === 'us_tf18') f.aiRefueledOnce = true;
+      }
+
+      const tf18InitialRefuel = f.id === 'us_tf18' && !f.aiRefueledOnce && ((f.fuel || 0) / Math.max(1, f.maxFuel || 1000)) < 0.85;
+      const needsRetreat = ((f.fuel || 0) / Math.max(1, f.maxFuel || 1000)) < 0.35 || tf18InitialRefuel || ammoLow || damagedShips.length > 0 || cvInoperable;
+
+      if (needsRetreat && nearestPort) {
+        f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise';
+        f.formation = 'ring';
+        f.radioSilence = true;
+        if (calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) {
+          assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
+        } else {
+          f.waypoints = [];
+          f.collisionIsland = null;
+        }
+        return;
+      }
+
+      let launchedAirThisTurn = false;
+      if (isDayOrTwilight && f.type === 'CV' && !cvInoperable) {
+        const ord = airApi.ensureUnitOrdnance('fleet', f);
+        ord.capRatio = enemyCvThreat || enemyAirAttackIncoming ? 0.60 : 0.45;
+        const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp' }, battleState.factions);
+        const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike');
+
+        if (stCap.canStrike && !alreadyStriking && (f.ammoPct ?? 100) >= 25) {
+          const target = pickBestStrikeTarget(f, stCap.maxRangeNm);
+          if (target) {
+            const bombType = target.hasHeavyArmor ? 'ap' : 'gp';
+            if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (target.hasHeavyArmor || target.fleet.type === 'CV')) {
+              airApi.startOrdnanceConversion('fleet', f);
+            } else {
+              const prevSilence = f.radioSilence;
+              f.radioSilence = false;
+              const launchRes = airApi.launchAirMission('fleet', f, 'strike', target.fleet.lat, target.fleet.lon, target.fleet.id, phase, null, { bombType }, battleState.factions, target.fleet.short);
+              if (launchRes.ok && launchRes.flight) {
+                battleState.airFlights.push(launchRes.flight);
+                activeAiFlights.push(launchRes.flight);
+                launchedAirThisTurn = true;
+              } else {
+                f.radioSilence = prevSilence;
+              }
+            }
+          }
+        }
+
+        const reconOut = activeAiFlights.filter((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon').length;
+        const reconCap = airApi.getReconCapability('fleet', f, 3);
+        if (!launchedAirThisTurn && reconCap.maxLines > 0 && reconOut === 0 && !visibleEnemies.length && (turn - (f.aiLastReconTurn || -9)) >= 3) {
+          const prevSilence = f.radioSilence;
+          f.radioSilence = false;
+          const bearing = getDefaultSearchBearing(f.lat, f.lon);
+          const lines = Math.min(reconCap.maxLines, 3);
+          const rangeNm = Math.min(reconCap.maxRangeNm, 280);
+          const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm, spreadDeg: lines > 1 ? 60 : 0, lineCount: lines }, phase);
+          if (recRes.ok && recRes.flights?.length) {
+            battleState.airFlights.push(...recRes.flights);
+            activeAiFlights.push(...recRes.flights);
+            f.aiLastReconTurn = turn;
+            launchedAirThisTurn = true;
+          } else {
+            f.radioSilence = prevSilence;
+          }
+        }
+      }
+
+      if (!launchedAirThisTurn && turn % 2 === 1) {
+        f.radioSilence = true;
+      }
+
+      const nearestVisibleEnemy = visibleEnemies
+        .map((ef) => ({ ef, d: calcNauticalMiles(f.lat, f.lon, ef.lat, ef.lon) }))
+        .sort((a, b) => a.d - b.d)[0] || null;
+
+      if (f.type === 'CV') {
+        f.formation = 'ring';
+        if (nearestVisibleEnemy) {
+          const d = nearestVisibleEnemy.d;
+          const brgToEnemy = calcBearingDeg(f.lat, f.lon, nearestVisibleEnemy.ef.lat, nearestVisibleEnemy.ef.lon);
+          if (d < 155) {
+            f.speedMode = 'max';
+            const evadePt = calcDestinationPoint(f.lat, f.lon, (brgToEnemy + 180) % 360, 75);
+            assignSeaRoute(f, evadePt[0], evadePt[1]);
+          } else if (d > 245) {
+            f.speedMode = 'cruise';
+            const closePt = calcDestinationPoint(f.lat, f.lon, brgToEnemy, Math.min(70, d - 195));
+            assignSeaRoute(f, closePt[0], closePt[1]);
+          } else {
+            f.speedMode = 'cruise';
+            if (!f.waypoints?.length) {
+              const zigPt = calcDestinationPoint(f.lat, f.lon, (brgToEnemy + (turn % 2 === 0 ? 90 : 270)) % 360, 45);
+              assignSeaRoute(f, zigPt[0], zigPt[1]);
+            }
+          }
+        } else {
+          f.speedMode = 'cruise';
+          if (!f.waypoints?.length) {
+            const patrolAnchor = aiSide === 'US'
+              ? (f.id === 'us_tf61_1' ? [-9.20, 162.40] : [-10.10, 163.00])
+              : [-5.40, 158.80];
+            const offsetLat = patrolAnchor[0] + Math.sin(turn * 0.45) * 0.55;
+            const offsetLon = patrolAnchor[1] + Math.cos(turn * 0.45) * 0.55;
+            assignSeaRoute(f, offsetLat, offsetLon);
+          }
+        }
+      } else {
+        if (nearestVisibleEnemy && nearestVisibleEnemy.d <= 140) {
+          f.speedMode = nearestVisibleEnemy.d <= 55 ? 'max' : 'cruise';
+          f.formation = phase === 'night' ? 'echelon' : (enemyCvThreat || enemyAirAttackIncoming ? 'ring' : 'line_ahead');
+          assignSeaRoute(f, nearestVisibleEnemy.ef.lat, nearestVisibleEnemy.ef.lon);
+        } else {
+          f.speedMode = 'cruise';
+          f.formation = enemyCvThreat || enemyAirAttackIncoming ? 'ring' : 'double_column';
+          if (!f.waypoints?.length) {
+            const seaGuardCenter = aiSide === 'US' ? [-9.20, 160.02] : [-7.18, 155.98];
+            const guardTarget = [seaGuardCenter[0] + Math.sin(turn * 0.6) * 0.14, seaGuardCenter[1] + Math.cos(turn * 0.6) * 0.14];
+            assignSeaRoute(f, guardTarget[0], guardTarget[1]);
+          }
+        }
+      }
+    });
+  }
+
   global.SolomonLogistics = {
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
@@ -712,6 +976,7 @@
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
     createBattleState, exportBattleState, importBattleState,
     ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, evaluateSurfaceEngagements, calcFleetRouteStats,
+    runEnemyAI,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立', ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
     calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcSeaRouteNm, calcBearingDeg, bearingToCompass
   };
