@@ -1071,18 +1071,19 @@
     if (battleState.currentTurn >= battleState.maxTurn) return;
     const playerSide = getPlayerSide();
     for (const f of battleState.fleets) {
-      if (f.waypoints.length && f.collisionIsland) { map.focusGeo(f.lat, f.lon, map.getView().scale, viewW, viewH); selectFleet(f); return addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`); }
+      if (f.owner === playerSide && f.waypoints.length && f.collisionIsland) { map.focusGeo(f.lat, f.lon, map.getView().scale, viewW, viewH); selectFleet(f); return addLog(`⚠ ${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`); }
     }
 
+    api.runEnemyAI?.(battleState, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
     battleState.combatMarkers = [];
 
     battleState.fleets.forEach((f) => {
       const anchoredPort = api.findNearbyFriendlyBase(f, 15, battleState.bases);
       if (!anchoredPort || (anchoredPort.base.portLv || 0) <= 0) f.waterPct = Math.max(0, Number(((f.waterPct ?? 100) - 0.25).toFixed(2)));
       if (!f.waypoints.length) return;
-      if (f.fuel <= 0) return addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`);
+      if (f.fuel <= 0) { if (f.owner === playerSide) addLog(`⚠ ${f.short} は燃料切れのため航行不能です。`); return; }
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f, getFactionOf(f.owner));
-      if (speedKt <= 0) return addLog(`⚠ ${f.short} は機関損傷により航行不能です。`);
+      if (speedKt <= 0) { if (f.owner === playerSide) addLog(`⚠ ${f.short} は機関損傷により航行不能です。`); return; }
       let rem = speedKt * Math.min(1, f.fuel / Math.max(1, fuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
@@ -1091,7 +1092,7 @@
       }
       if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, speedKt)) * fuelPerHour).toFixed(1))).toFixed(1)));
       updateCollision(f);
-      if (f.fuel === 0) addLog(`⚠ ${f.short} の燃料が尽きました！`);
+      if (f.fuel === 0 && f.owner === playerSide) addLog(`⚠ ${f.short} の燃料が尽きました！`);
     });
 
     const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
@@ -1158,7 +1159,7 @@
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（識別図譜・攻撃半径リング・進路1点戻し・交戦マーカー稼働）。');
+  addLog('戦闘マップ初期化完了（敵AI自律行動ルーチン・識別図譜・交戦マーカー稼働）。');
 })();
 </script>
 </body>
