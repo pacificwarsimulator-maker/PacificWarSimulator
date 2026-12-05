@@ -70,18 +70,28 @@
     mines: { key: 'mines', label: '機雷原', cementPerLv: 20 }, radar: { key: 'radar', label: '対空・水上電探網', cementPerLv: 45 }
   };
 
-  const GROUND_WEAPON_TYPES = {
-    bulldozer:      { name: '大型ブルドーザー', category: 'heavyMachinery', buildPower: 18, fuelUsePerDay: 4, cargoWeight: 4 },
-    grader:         { name: 'ロードグレーダー・転圧機', category: 'heavyMachinery', buildPower: 14, fuelUsePerDay: 3, cargoWeight: 4 },
-    daihatsu_lc:    { name: '大発動艇（大発）', category: 'landingCraft', landingBonus: 0.25, cargoWeight: 3 },
-    lvt_amtrac:     { name: 'LVT水陸両用車', category: 'landingCraft', landingBonus: 0.40, softAttack: 4, armor: 2, cargoWeight: 3 },
-    type92_hmg:     { name: '九二式重機関銃', category: 'infantryWeapon', softAttack: 6, defense: 8, cargoWeight: 1 },
-    type96_15cm:    { name: '九六式十五糎榴弾砲', category: 'artillery', softAttack: 18, hardAttack: 8, coastalAttack: 10, cargoWeight: 3 },
-    type88_75mm_aa: { name: '八八式七糎野戦高射砲', category: 'antiAir', airAttack: 12, hardAttack: 7, cargoWeight: 2 },
-    bofors_40mm:    { name: 'ボフォース40mm機関砲', category: 'antiAir', airAttack: 16, softAttack: 6, cargoWeight: 2 },
-    type97_chiha:   { name: '九七式中戦車（チハ）', category: 'armor', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, cargoWeight: 4 },
-    m4_sherman:     { name: 'M4中戦車（シャーマン）', category: 'armor', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, cargoWeight: 5 }
-  };
+  const GROUND_WEAPON_ROWS = [
+    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { buildPower: 18, fuelUsePerDay: 4 }],
+    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { buildPower: 14, fuelUsePerDay: 3 }],
+    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { landingBonus: 0.25 }],
+    ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { landingBonus: 0.40, softAttack: 4, armor: 2 }],
+    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { softAttack: 6, defense: 8 }],
+    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6 }],
+    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { softAttack: 18, hardAttack: 8, coastalAttack: 10 }],
+    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18 }],
+    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14 }],
+    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25 }],
+    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34 }],
+    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { airAttack: 12, hardAttack: 7, coastalAttack: 5 }],
+    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20 }],
+    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19 }],
+    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24 }],
+    ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10 }],
+    ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6 }],
+    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3 }],
+    ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4 }]
+  ];
+  const GROUND_WEAPON_TYPES = Object.fromEntries(GROUND_WEAPON_ROWS.map(([k, name, category, cargoWeight, extra]) => [k, { name, category, cargoWeight, ...extra }]));
 
   function getBaseMaxStock(base) {
     if (base?.maxStock) return base.maxStock;
@@ -90,14 +100,11 @@
   }
 
   function createDefaultFacilities(b) {
-    const t = TERRAIN_SIZES[b.terrainSize] || TERRAIN_SIZES.medium_island;
-    const isAf = b.airType === 'airfield', isSp = b.airType === 'seaplane';
-    const maxAf = b.maxAirType === 'airfield' ? Math.min(t.maxAirfieldLv, b.maxAirbaseLv || t.maxAirfieldLv) : 0;
-    const maxSp = (isSp || b.maxAirType === 'seaplane') ? Math.max(b.airbaseLv || 0, b.maxAirbaseLv || 2) : 2;
+    const t = TERRAIN_SIZES[b.terrainSize] || TERRAIN_SIZES.medium_island, isAf = b.airType === 'airfield', isSp = b.airType === 'seaplane';
     const d = b.initDef || {};
     return {
-      airfield: { lv: isAf ? (b.airbaseLv || 0) : 0, maxLv: maxAf, progress: 0 },
-      seaplane: { lv: isSp ? (b.airbaseLv || 0) : 0, maxLv: maxSp, progress: 0 },
+      airfield: { lv: isAf ? (b.airbaseLv || 0) : 0, maxLv: b.maxAirType === 'airfield' ? Math.min(t.maxAirfieldLv, b.maxAirbaseLv || t.maxAirfieldLv) : 0, progress: 0 },
+      seaplane: { lv: isSp ? (b.airbaseLv || 0) : 0, maxLv: (isSp || b.maxAirType === 'seaplane') ? Math.max(b.airbaseLv || 0, b.maxAirbaseLv || 2) : 2, progress: 0 },
       port:     { lv: b.portLv || 1, maxLv: Math.max(b.portLv || 1, t.maxPortLv), progress: 0 },
       aa:       { lv: d.aa || 0, maxLv: Math.min(5, Math.ceil(t.maxTotalSlots / 6)), progress: 0 },
       bunker:   { lv: d.bunker || 0, maxLv: t.maxBunkerLv, progress: 0 },
@@ -107,14 +114,13 @@
     };
   }
 
-  // [id, name, short, owner, lat, lon, labelSide, terrainSize, waterSource, [fuel,ammo,food,water,cement], airType, airbaseLv, maxAirType, maxAirbaseLv, portLv, initDef, initGround, knownBy, note, routeTargets]
   const BASE_ROWS = [
     ['rabaul', 'ラバウル航空基地', 'ラバウル', 'JP', -4.20, 152.17, 'right', 'major_island', 'river', [5000, 4500, 4000, 3500, 2500], 'airfield', 5, 'airfield', 5, 5, { aa: 4, bunker: 3, coastal: 3, mines: 2, radar: 1 },
-      [{ id: 'jp_rabaul_eng', name: '第8方面軍設営隊', owner: 'JP', category: 'engineer', manpower: 1200, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 12 } }, { id: 'jp_rabaul_aa', name: 'ラバウル防空高射砲隊', owner: 'JP', category: 'antiAir', manpower: 800, orgPct: 100, equipment: { type88_75mm_aa: 18, type92_hmg: 24 } }],
+      [{ id: 'jp_rabaul_eng', name: '第8方面軍設営隊', owner: 'JP', category: 'engineer', manpower: 1200, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 12 } }, { id: 'jp_rabaul_aa', name: 'ラバウル防空・要塞砲隊', owner: 'JP', category: 'coastalArtillery', manpower: 950, orgPct: 100, equipment: { type88_75mm_aa: 18, jp_127mm_aa: 6, jp_15cm_coastal: 4, type96_25mm: 16 } }],
       { JP: true, US: true },
       'ニューブリテン島北東端シンプソン湾の南東方面最大航空・補給要塞（一式陸攻・二式大艇運用可）', [['buin_shortland', [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]]]]],
     ['buin_shortland', 'ショートランド泊地', 'ショートランド', 'JP', -6.85, 155.78, 'right', 'medium_island', 'river', [2400, 2000, 1800, 1600, 800], 'seaplane', 2, 'airfield', 4, 4, { aa: 2, bunker: 1, coastal: 1, mines: 1, radar: 0 },
-      [{ id: 'jp_buin_eng', name: 'ブイン設営隊', owner: 'JP', category: 'engineer', manpower: 600, orgPct: 100, equipment: { daihatsu_lc: 16 } }],
+      [{ id: 'jp_buin_eng', name: 'ブイン設営隊', owner: 'JP', category: 'engineer', manpower: 600, orgPct: 100, equipment: { daihatsu_lc: 16 } }, { id: 'jp_buin_snlf', name: '佐世保鎮守府特別陸戦隊分遣隊', owner: 'JP', category: 'coastalArtillery', manpower: 420, orgPct: 100, equipment: { jp_14cm_coastal: 4, type96_25mm: 8, type92_hmg: 8 } }],
       { JP: true, US: true },
       'ブーゲンビル南端〜ショートランド諸島の前進泊地・水上機基地（戦略マップで飛行場拡張可）', [['rabaul', [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]]], ['new_georgia', [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]]], ['santa_isabel', [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]]]]],
     ['santa_isabel', 'レカタ水上機基地', 'レカタ', 'JP', -7.95, 158.92, 'right', 'small_island', 'river', [280, 180, 220, 350, 60], 'seaplane', 1, 'seaplane', 2, 1, { aa: 1 },
@@ -126,18 +132,18 @@
       { JP: false, US: true },
       'ニュージョージア島南西端に潜伏する連合軍沿岸監視哨（8/24時点では日本軍未発見／通過部隊をガ島へ無線通報）', [['buin_shortland', [[-8.38, 157.05], [-7.82, 156.68], [-7.28, 156.20]]], ['santa_isabel', [[-8.36, 157.08], [-7.82, 157.48], [-7.28, 157.92], [-7.42, 158.35]]], ['guadalcanal', [[-8.92, 158.25], [-9.20, 159.18]]]]],
     ['tulagi', 'ツラギ水上機基地', 'ツラギ', 'US', -9.10, 160.15, 'right', 'small_island', 'spring', [900, 750, 600, 450, 200], 'seaplane', 2, 'seaplane', 2, 3, { aa: 2, bunker: 1, coastal: 1, mines: 1, radar: 1 },
-      [{ id: 'us_tulagi_marines', name: '第1海兵挺身大隊', owner: 'US', category: 'infantry', manpower: 900, orgPct: 100, equipment: { bofors_40mm: 6, lvt_amtrac: 8 } }],
+      [{ id: 'us_tulagi_marines', name: '第1海兵挺身大隊・防御分遣隊', owner: 'US', category: 'infantry', manpower: 950, orgPct: 100, equipment: { us_5in51_coastal: 2, us_90mm_aa: 4, bofors_40mm: 4, lvt_amtrac: 8 } }],
       { JP: true, US: true },
       'フロリダ諸島南岸・鉄底海峡北側の泊地・カタリナ飛行艇哨戒拠点', [['santa_isabel', [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]]], ['guadalcanal', [[-9.26, 160.06]]]]],
     ['guadalcanal', 'ヘンダーソン飛行場', 'ヘンダーソン', 'US', -9.43, 160.05, 'left', 'medium_island', 'river', [1500, 1100, 950, 1200, 350], 'airfield', 2, 'airfield', 4, 2, { aa: 3, bunker: 2, coastal: 2, radar: 1 },
-      [{ id: 'us_1st_mar_div', name: '第1海兵師団基幹', owner: 'US', category: 'infantry', manpower: 11000, orgPct: 95, equipment: { bofors_40mm: 16, lvt_amtrac: 24 } }, { id: 'us_6th_seabees', name: '第6海軍建設大隊（シービーズ）', owner: 'US', category: 'engineer', manpower: 950, orgPct: 100, equipment: { bulldozer: 10, grader: 6 } }],
+      [{ id: 'us_1st_mar_div', name: '第1海兵師団基幹', owner: 'US', category: 'infantry', manpower: 11000, orgPct: 95, equipment: { lvt_amtrac: 24 } }, { id: 'us_3rd_def_bn', name: '第3海兵防御大隊（沿岸・防空砲）', owner: 'US', category: 'coastalArtillery', manpower: 850, orgPct: 100, equipment: { us_5in51_coastal: 6, us_90mm_aa: 12, bofors_40mm: 10 } }, { id: 'us_6th_seabees', name: '第6海軍建設大隊（シービーズ）', owner: 'US', category: 'engineer', manpower: 950, orgPct: 100, equipment: { bulldozer: 10, grader: 6 } }],
       { JP: true, US: true },
       'ルンガ岬の最重要飛行場（8/24時点は小型機のみ運用可・Lv3以上でB-17解禁）', [['new_georgia', [[-9.20, 159.18], [-8.92, 158.25]]], ['tulagi', [[-9.26, 160.06]]], ['san_cristobal', [[-9.36, 160.42], [-9.65, 161.08]]], ['espiritu_santo', [[-11.35, 162.85], [-13.45, 164.95]]]]],
     ['san_cristobal', 'サンクリストバル', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 'small_island', 'spring', [0, 0, 0, 0, 0], 'emergency', 0, 'emergency', 2, 1, {}, [],
       { JP: true, US: true },
       'ソロモン諸島南東端（8/24時点は未設営・戦略マップで不時着場Lv2まで整備可）', [['guadalcanal', [[-9.65, 161.08], [-9.36, 160.42]]], ['espiritu_santo', [[-12.15, 163.65], [-13.85, 165.35]]]]],
     ['espiritu_santo', 'エスピリトゥサント（ルガンビル）', 'エスピリトゥサント', 'US', -15.52, 167.18, 'left', 'major_island', 'river', [4800, 4500, 4500, 4000, 3000], 'airfield', 4, 'airfield', 5, 4, { aa: 4, bunker: 2, coastal: 2, mines: 2, radar: 2 },
-      [{ id: 'us_santo_seabees', name: '第1海軍建設大隊群', owner: 'US', category: 'engineer', manpower: 1800, orgPct: 100, equipment: { bulldozer: 18, grader: 10 } }],
+      [{ id: 'us_santo_def_bn', name: '第4海兵防御大隊（沿岸・防空砲）', owner: 'US', category: 'coastalArtillery', manpower: 1100, orgPct: 100, equipment: { us_5in38_dp: 8, us_155mm_gpf: 6, us_90mm_aa: 16, bofors_40mm: 20 } }, { id: 'us_santo_seabees', name: '第1海軍建設大隊群', owner: 'US', category: 'engineer', manpower: 1800, orgPct: 100, equipment: { bulldozer: 18, grader: 10 } }],
       { JP: true, US: true },
       'ニューヘブリディーズ諸島・連合軍の後方一大航空補給拠点（B-17重爆撃機運用可）', [['guadalcanal', [[-13.45, 164.95], [-11.35, 162.85]]], ['san_cristobal', [[-13.85, 165.35], [-12.15, 163.65]]]]]
   ];
@@ -182,10 +188,9 @@
     if (!base) return { aaPower: 0, bunkerBonus: 0, coastalDefense: 0, mineThreat: 0, radarRangeNm: 0, buildPower: 0, totalManpower: 0 };
     const fac = base.facilities || createDefaultFacilities(base);
     const ammoFactor = (base.ammo || 0) <= 0 ? 0.15 : (base.ammo || 0) < 50 ? 0.6 : 1.0;
-    const foodFactor = (base.food || 0) <= 0 ? 0.5 : 1.0;
-    const fuelFactor = (base.fuel || 0) <= 0 ? 0.2 : 1.0;
+    const foodFactor = (base.food || 0) <= 0 ? 0.5 : 1.0, fuelFactor = (base.fuel || 0) <= 0 ? 0.2 : 1.0;
 
-    let groundAa = 0, groundBuild = 0, totalManpower = 0;
+    let groundAa = 0, groundCoastal = 0, groundMgDef = 0, groundBuild = 0, totalManpower = 0;
     (base.groundUnits || []).forEach((u) => {
       totalManpower += u.manpower || 0;
       const orgMul = ((u.orgPct ?? 100) / 100) * foodFactor;
@@ -194,14 +199,16 @@
         const sp = GROUND_WEAPON_TYPES[wk];
         if (!sp || cnt <= 0) return;
         if (sp.airAttack) groundAa += sp.airAttack * cnt * orgMul;
+        if (sp.coastalAttack) groundCoastal += sp.coastalAttack * cnt * orgMul;
+        if (sp.defense) groundMgDef += sp.defense * cnt * orgMul;
         if (sp.buildPower) groundBuild += sp.buildPower * cnt * fuelFactor * (factionState?.techBonuses?.machineryMul || 1);
       });
     });
 
     return {
       aaPower: Math.round(((fac.aa?.lv || 0) * 28 + groundAa) * ammoFactor * (factionState?.techBonuses?.baseAaMul || 1)),
-      bunkerBonus: Math.min(0.65, (fac.bunker?.lv || 0) * 0.12),
-      coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + totalManpower * 0.015) * ammoFactor),
+      bunkerBonus: Math.min(0.65, (fac.bunker?.lv || 0) * 0.12 + Math.min(0.15, groundMgDef * 0.001)),
+      coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + groundCoastal + totalManpower * 0.015) * ammoFactor),
       mineThreat: (base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0,
       radarRangeNm: (fac.radar?.lv || 0) * 35,
       buildPower: Math.max(1, Math.round(groundBuild)),
@@ -213,7 +220,9 @@
     if (!base) return null;
     const cur = AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.airfield, max = AIRBASE_TYPES[base.maxAirType] || cur;
     const lv = Math.max(0, base.airbaseLv || 0), maxLv = Math.max(lv, base.maxAirbaseLv || 0), hasExpansion = lv < maxLv || base.airType !== base.maxAirType;
-    return { ...cur, lv, maxLv, rangeNm: lv > 0 ? lv * cur.rangePerLv : 0, isHeavyCapable: base.airType === 'airfield' && lv >= 3, hasExpansion, expansionLabel: hasExpansion ? `${max.label} Lv${maxLv}まで` : '最大拡張済', statusText: lv > 0 ? `${cur.label} Lv${lv}` : `未設営（予定: ${cur.label}）` };
+    const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
+    const rwSuffix = rwDmg >= 80 ? ` [滑走路閉鎖:${rwDmg}%]` : rwDmg >= 50 ? ` [滑走路半壊:${rwDmg}%]` : rwDmg > 0 ? ` [滑走路損傷:${rwDmg}%]` : '';
+    return { ...cur, lv, maxLv, runwayDamage: rwDmg, rangeNm: lv > 0 ? lv * cur.rangePerLv : 0, isHeavyCapable: base.airType === 'airfield' && lv >= 3 && rwDmg < 50, hasExpansion, expansionLabel: hasExpansion ? `${max.label} Lv${maxLv}まで` : '最大拡張済', statusText: lv > 0 ? `${cur.label} Lv${lv}${rwSuffix}` : `未設営（予定: ${cur.label}）` };
   }
 
   function processDailyBaseLogistics(baseList = bases, playerSide = 'JP') {
@@ -238,18 +247,30 @@
     return logs;
   }
 
-  function findNearbyFriendlyBase(fleet, maxNm = 15, baseList = bases) {
-    if (!fleet) return null;
-    return (baseList || [])
-      .filter((b) => b.owner === fleet.owner)
-      .map((b) => ({ base: b, nm: calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) }))
-      .filter((x) => x.nm <= maxNm)
-      .sort((a, b) => a.nm - b.nm)[0] || null;
+  function processHourlyBaseRepairs(baseList = bases, playerSide = 'JP', factions = null) {
+    const logs = [];
+    (baseList || []).forEach((b) => {
+      if ((b.runwayDamage || 0) <= 0) return;
+      const hasCement = (b.cement || 0) > 0;
+      const repairPts = hasCement ? Math.max(2, Math.round(summarizeBaseDefense(b, factions?.[b.owner]).buildPower * 0.14)) : 1;
+      if (hasCement) b.cement = Math.max(0, b.cement - Math.min(b.cement, Math.max(2, Math.round(repairPts * 1.5))));
+      const prev = b.runwayDamage;
+      b.runwayDamage = Math.max(0, prev - repairPts);
+      if (b.owner === playerSide) {
+        if (b.runwayDamage === 0) logs.push(`🚧【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
+        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`🚧【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型機の発着が可能になりました。`);
+      }
+    });
+    return logs;
   }
+
+  const findNearbyBase = (fleet, maxNm, baseList, pred) => !fleet ? null : (baseList || []).filter(pred).map((b) => ({ base: b, nm: calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) })).filter((x) => x.nm <= maxNm).sort((a, b) => a.nm - b.nm)[0] || null;
+  const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === fleet.owner);
+  const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === (fleet.owner === 'JP' ? 'US' : 'JP') && isBaseKnownTo(b, observerSide));
 
   function resupplyFleetAtBase(fleet, base, turn = 1) {
     if (!fleet || !base || fleet.owner !== base.owner) return { ok: false, reason: '補給可能な自軍拠点がありません。' };
-    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地作業（補給・揚陸）を実施済みです（次ターン再実行可）。' };
+    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const shipCount = (fleet.ships || []).filter((s) => !s.sunk).length;
     if (!shipCount) return { ok: false, reason: '艦隊に艦艇が存在しません。' };
 
@@ -274,7 +295,7 @@
 
   function unloadFleetCargoToBase(fleet, base, turn = 1) {
     if (!fleet || !base || fleet.owner !== base.owner) return { ok: false, reason: '揚陸可能な自軍拠点がありません。' };
-    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地作業（補給・揚陸）を実施済みです（次ターン再実行可）。' };
+    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const load = fleet.cargoLoad, troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad : [];
     const totalSupply = load ? SUPPLY_TYPES.reduce((a, t) => a + (load[t.key] || 0), 0) : 0;
     if (totalSupply <= 0 && !troops.length) return { ok: false, reason: '積載物資・揚陸部隊がありません。' };
@@ -433,17 +454,11 @@
 
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
-    if (options.bases !== bases) {
-      const nextBases = options.bases ? options.bases.map(cloneBaseObj) : createInitialBases();
-      bases.splice(0, bases.length, ...nextBases);
-    }
+    if (options.bases !== bases) bases.splice(0, bases.length, ...(options.bases ? options.bases.map(cloneBaseObj) : createInitialBases()));
     return {
       version: 2, scenarioId: options.scenarioId || 'solomon_1942_08', eraYear, playerSide,
       strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72,
-      factions: {
-        JP: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.JP || {}) },
-        US: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.US || {}) }
-      },
+      factions: { JP: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.JP || {}) }, US: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.US || {}) } },
       bases,
       fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef(f, f.maxShips || getEraMaxShips(eraYear))) : createInitialFleets(eraYear),
       airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : []
@@ -605,29 +620,21 @@
     jpFleets.forEach((jf) => {
       if (!(jf.ships || []).some((sh) => !sh.sunk)) return;
       const sensJ = getFleetSensors(jf, phase);
-
       usFleets.forEach((uf) => {
         if (!(jf.ships || []).some((sh) => !sh.sunk) || !(uf.ships || []).some((sh) => !sh.sunk)) return;
-        const dist = calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon);
-        const sensU = getFleetSensors(uf, phase);
-        const engageLimit = isNight
-          ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)))
-          : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
+        const dist = calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon), sensU = getFleetSensors(uf, phase);
+        const engageLimit = isNight ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm))) : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
 
         if (dist <= engageLimit) {
           if (jf.waypoints?.length) { jf.waypoints = []; jf.collisionIsland = null; }
           if (uf.waypoints?.length) { uf.waypoints = []; uf.collisionIsland = null; }
-
           registerFleetSighting('JP', uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true);
           registerFleetSighting('US', jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true);
-
-          const isPlayerInvolved = jf.owner === playerSide || uf.owner === playerSide || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible;
           const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions);
-          if (isPlayerInvolved) battleLogs.forEach((m) => logs.push(m));
+          if (jf.owner === playerSide || uf.owner === playerSide || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) battleLogs.forEach((m) => logs.push(m));
         }
       });
     });
-
     return logs;
   }
 
@@ -642,7 +649,7 @@
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
-    processDailyBaseLogistics, findNearbyFriendlyBase, resupplyFleetAtBase, unloadFleetCargoToBase,
+    processDailyBaseLogistics, processHourlyBaseRepairs, findNearbyFriendlyBase, findNearbyEnemyBase, resupplyFleetAtBase, unloadFleetCargoToBase,
     createInitialBases, createInitialFleets, spawnReinforcementFleets,
     createBattleState, exportBattleState, importBattleState,
     ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, evaluateSurfaceEngagements, calcFleetRouteStats,
