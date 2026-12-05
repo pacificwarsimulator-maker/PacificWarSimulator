@@ -168,7 +168,6 @@
   const bases = createInitialBases();
   const isBaseKnownTo = (base, side = 'JP') => Boolean(base && (base.owner === side || base.knownBy?.[side] !== false));
 
-  // --- 識別図譜（敵軍情報レベル0〜3＆戦訓メモ） ---
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd'],
     US: ['ryujo_cv', 'kongo_bb', 'nagato_bb', 'takao_ca', 'myoko_ca', 'mogami_ca', 'chokai_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport']
@@ -504,7 +503,8 @@
       intelCatalog: ensureIntelCatalog(options.intelCatalog),
       bases,
       fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef(f, f.maxShips || getEraMaxShips(eraYear))) : createInitialFleets(eraYear),
-      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : []
+      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : [],
+      combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : []
     };
   }
 
@@ -660,8 +660,8 @@
   }
 
   function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null, intelCatalog = null) {
-    const logs = [], shipApi = global.SolomonShips;
-    if (!shipApi?.resolveSurfaceBattle) return logs;
+    const logs = [], combatMarkers = [], shipApi = global.SolomonShips;
+    if (!shipApi?.resolveSurfaceBattle) return { logs, combatMarkers };
 
     const jpFleets = (fleets || []).filter((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk));
     const usFleets = (fleets || []).filter((f) => f.owner === 'US' && (f.ships || []).some((sh) => !sh.sunk));
@@ -681,11 +681,19 @@
           registerFleetSighting('JP', uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
           registerFleetSighting('US', jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
           const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
-          if (jf.owner === playerSide || uf.owner === playerSide || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) battleLogs.forEach((m) => logs.push(m));
+          if (jf.owner === playerSide || uf.owner === playerSide || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) {
+            battleLogs.forEach((m) => logs.push(m));
+            combatMarkers.push({
+              lat: Number(((jf.lat + uf.lat) * 0.5).toFixed(3)),
+              lon: Number(((jf.lon + uf.lon) * 0.5).toFixed(3)),
+              label: isNight ? `夜戦:${jf.short}×${uf.short}` : `砲雷撃戦:${jf.short}×${uf.short}`,
+              kind: 'surface'
+            });
+          }
         }
       });
     });
-    return logs;
+    return { logs, combatMarkers };
   }
 
   function calcFleetRouteStats(fleet, waypointsOverride, factionState = null) {
