@@ -71,25 +71,25 @@
   };
 
   const GROUND_WEAPON_ROWS = [
-    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { buildPower: 18, fuelUsePerDay: 4 }],
-    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { buildPower: 14, fuelUsePerDay: 3 }],
-    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { landingBonus: 0.25 }],
-    ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { landingBonus: 0.40, softAttack: 4, armor: 2 }],
-    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { softAttack: 6, defense: 8 }],
-    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6 }],
-    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { softAttack: 18, hardAttack: 8, coastalAttack: 10 }],
-    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18 }],
-    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14 }],
-    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25 }],
-    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34 }],
-    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { airAttack: 12, hardAttack: 7, coastalAttack: 5 }],
-    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20 }],
-    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19 }],
-    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24 }],
-    ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10 }],
-    ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6 }],
-    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3 }],
-    ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4 }]
+    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 18, fuelUsePerDay: 4, note: '飛行場・陣地の急速設営に不可欠な重機（燃料消費あり）' }],
+    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 14, fuelUsePerDay: 3, note: '滑走路の整地・転圧を担う土木機械' }],
+    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { owner: 'JP', landingBonus: 0.25, note: '日本軍の主力上陸用舟艇・泊地揚陸と上陸戦を支援' }],
+    ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { owner: 'US', landingBonus: 0.40, softAttack: 4, armor: 2, note: '米海兵隊の水陸両用装軌車・珊瑚礁を越えて上陸可能' }],
+    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { owner: 'JP', softAttack: 6, defense: 8, note: '日本陸海軍陸戦隊の標準重機関銃・水際防御と拠点防衛の要' }],
+    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）' }],
+    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力' }],
+    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）' }],
+    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲' }],
+    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）' }],
+    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）' }],
+    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { owner: 'JP', airAttack: 12, hardAttack: 7, coastalAttack: 5, note: '陸海軍共通の標準高射砲・移動と展開が比較的容易' }],
+    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { owner: 'US', rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20, note: '米海兵防御大隊の主力平射沿岸砲・高い発射速度で駆逐艦・輸送船を阻止' }],
+    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { owner: 'US', rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19, note: '対空・対艦の双方に極めて高い性能を発揮する米軍最優秀両用砲' }],
+    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' }],
+    ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { owner: 'US', airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10, note: 'B-17級の高高度爆撃機にも届く強力高射砲（対艦・対戦車水平射撃も可）' }],
+    ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { owner: 'US', airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6, note: '低空襲撃機に対して絶大な弾幕を張る高性能対空機関砲' }],
+    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効' }],
+    ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { owner: 'US', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, note: '厚い傾斜装甲と75mm砲を備える連合軍主力中戦車' }]
   ];
   const GROUND_WEAPON_TYPES = Object.fromEntries(GROUND_WEAPON_ROWS.map(([k, name, category, cargoWeight, extra]) => [k, { name, category, cargoWeight, ...extra }]));
 
@@ -167,6 +167,52 @@
 
   const bases = createInitialBases();
   const isBaseKnownTo = (base, side = 'JP') => Boolean(base && (base.owner === side || base.knownBy?.[side] !== false));
+
+  // --- 識別図譜（敵軍情報レベル0〜3＆戦訓メモ） ---
+  const PREWAR_KNOWN_SHIPS = {
+    JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd'],
+    US: ['ryujo_cv', 'kongo_bb', 'nagato_bb', 'takao_ca', 'myoko_ca', 'mogami_ca', 'chokai_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport']
+  };
+  const PREWAR_KNOWN_AIR = {
+    JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'],
+    US: ['zero_21', 'val_11', 'kate_12', 'alf_94', 'mavis_97']
+  };
+
+  function createDefaultIntelCatalog() {
+    const cat = { JP: { ships: {}, aircraft: {}, weapons: {} }, US: { ships: {}, aircraft: {}, weapons: {} } };
+    ['JP', 'US'].forEach((obs) => {
+      (PREWAR_KNOWN_SHIPS[obs] || []).forEach((k) => { cat[obs].ships[k] = { lv: 1, notes: ['開戦前より艦型・概略諸元を把握（改装後の電探・対空兵装は未確認）'] }; });
+      (PREWAR_KNOWN_AIR[obs] || []).forEach((k) => { cat[obs].aircraft[k] = { lv: 1, notes: ['開戦前情報により機体概要を把握（実戦の装甲・武装詳細は交戦待ち）'] }; });
+    });
+    return cat;
+  }
+
+  function ensureIntelCatalog(raw) {
+    const base = createDefaultIntelCatalog();
+    if (!raw || typeof raw !== 'object') return base;
+    ['JP', 'US'].forEach((obs) => {
+      ['ships', 'aircraft', 'weapons'].forEach((grp) => {
+        Object.entries(raw[obs]?.[grp] || {}).forEach(([k, val]) => {
+          const prev = base[obs][grp][k] || { lv: 0, notes: [] };
+          base[obs][grp][k] = {
+            lv: Math.max(prev.lv, Number(val?.lv) || 0),
+            notes: Array.from(new Set([...prev.notes, ...(Array.isArray(val?.notes) ? val.notes : [])]))
+          };
+        });
+      });
+    });
+    return base;
+  }
+
+  function recordCatalogIntel(catalog, observer, category, key, targetLv = 1, note = null) {
+    if (!catalog || !observer || !category || !key || !catalog[observer]?.[category]) return false;
+    const cur = catalog[observer][category][key] || { lv: 0, notes: [] };
+    let changed = false;
+    if (targetLv > cur.lv) { cur.lv = Math.min(3, targetLv); changed = true; }
+    if (note && !cur.notes.includes(note)) { cur.notes.push(note); changed = true; }
+    catalog[observer][category][key] = cur;
+    return changed;
+  }
 
   function cloneBaseObj(rawBase) {
     const b = {
@@ -454,11 +500,13 @@
 
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
-    if (options.bases !== bases) bases.splice(0, bases.length, ...(options.bases ? options.bases.map(cloneBaseObj) : createInitialBases()));
+    const nextBases = options.bases ? options.bases.map(cloneBaseObj) : createInitialBases();
+    bases.splice(0, bases.length, ...nextBases);
     return {
       version: 2, scenarioId: options.scenarioId || 'solomon_1942_08', eraYear, playerSide,
       strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72,
       factions: { JP: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.JP || {}) }, US: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.US || {}) } },
+      intelCatalog: ensureIntelCatalog(options.intelCatalog),
       bases,
       fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef(f, f.maxShips || getEraMaxShips(eraYear))) : createInitialFleets(eraYear),
       airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : []
@@ -525,7 +573,7 @@
     return { count: Object.values(est).reduce((a, b) => a + b, 0), roles: Object.entries(est).filter(([, c]) => c > 0).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'), note };
   }
 
-  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false) {
+  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null) {
     ensureFleetIntel(targetFleet);
     const intel = targetFleet.intel[observer], wasVis = intel.visible, prevLv = intel.detailLevel;
     let headingDeg = intel.headingDeg;
@@ -547,24 +595,31 @@
       estSpeedKt: getFleetMovementSpec(targetFleet).speedKt, detailLevel: finalLv, spotterName, unreportedSilentSighting: Boolean(isSilent)
     });
     targetFleet.knownBy[observer] = true;
+
+    if (intelCatalog && !isRadarOnly && finalLv >= 2) {
+      (targetFleet.ships || []).filter((sh) => !sh.sunk).forEach((sh) => {
+        recordCatalogIntel(intelCatalog, observer, 'ships', sh.classKey, finalLv >= 3 ? 2 : 1, finalLv >= 3 ? `${spotterName}による肉薄精密視認で艦型・兵装配置を確認` : null);
+      });
+    }
     return { isNewDiscovery: !wasVis, isUpgraded: wasVis && finalLv > prevLv, detailLevel: finalLv, isRadarOnly, isSilentSpotter: isSilent };
   }
 
   function evaluateSigintInterceptions(fleets, baseList = bases, playerSide = 'JP') {
     const reports = [];
+    const enemyFleetLabel = (side) => side === 'JP' ? '日本艦隊' : side === 'US' ? '米艦隊' : `${side}艦隊`;
     ['JP', 'US'].forEach((observer) => {
       const enemy = observer === 'JP' ? 'US' : 'JP', intelBases = (baseList || []).filter((b) => b.owner === observer && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
       (fleets || []).filter((f) => f.owner === enemy && f.radioSilence === false && !f.intel?.[observer]?.visible).forEach((ef) => {
         const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
           .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < 0.55)
           .map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
-        if (hits.length && observer === playerSide) reports.push(`📡【通信傍受】${hits.join('・')}に米艦隊の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
+        if (hits.length && observer === playerSide) reports.push(`📡【通信傍受】${hits.join('・')}に${enemyFleetLabel(enemy)}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
       });
     });
     return reports;
   }
 
-  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day', turn = 1, airFlights = []) {
+  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day', turn = 1, airFlights = [], intelCatalog = null) {
     const events = [], airApi = global.SolomonAircraft;
     (fleets || []).forEach(ensureFleetIntel);
 
@@ -598,7 +653,7 @@
         }
 
         if (best) {
-          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing);
+          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog);
           if (res.isNewDiscovery || res.isUpgraded) events.push({ type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent });
         } else {
           if (prevVis) events.push({ type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText });
@@ -609,7 +664,7 @@
     return events;
   }
 
-  function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null) {
+  function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null, intelCatalog = null) {
     const logs = [], shipApi = global.SolomonShips;
     if (!shipApi?.resolveSurfaceBattle) return logs;
 
@@ -628,9 +683,9 @@
         if (dist <= engageLimit) {
           if (jf.waypoints?.length) { jf.waypoints = []; jf.collisionIsland = null; }
           if (uf.waypoints?.length) { uf.waypoints = []; uf.collisionIsland = null; }
-          registerFleetSighting('JP', uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true);
-          registerFleetSighting('US', jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true);
-          const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions);
+          registerFleetSighting('JP', uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
+          registerFleetSighting('US', jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
+          const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
           if (jf.owner === playerSide || uf.owner === playerSide || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) battleLogs.forEach((m) => logs.push(m));
         }
       });
@@ -651,6 +706,7 @@
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
     processDailyBaseLogistics, processHourlyBaseRepairs, findNearbyFriendlyBase, findNearbyEnemyBase, resupplyFleetAtBase, unloadFleetCargoToBase,
     createInitialBases, createInitialFleets, spawnReinforcementFleets,
+    createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
     createBattleState, exportBattleState, importBattleState,
     ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, evaluateSurfaceEngagements, calcFleetRouteStats,
     ownerLabel: (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : '未占領／中立', ownerColor: (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd',
