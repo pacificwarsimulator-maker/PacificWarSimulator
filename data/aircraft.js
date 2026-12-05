@@ -34,7 +34,6 @@
       traitLabel: '超長距離哨戒飛行艇・夜間/薄暮レーダー哨戒適正', traits: { nightReconBonus: 1.35 } }
   };
 
-  // 航空魚雷の世代マスタ（1942年8月初期値および将来の技術ツリー更新用）
   const TORPEDO_PROFILES = {
     JP: {
       defaultKey: 'type91_mod2',
@@ -124,10 +123,23 @@
   const initBaseAirUnits = (b) => initAirMap(b, INITIAL_BASE_AIR, b?.id);
 
   function ensureUnitOrdnance(sourceType, unit) {
-    if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0 };
-    if (sourceType === 'base') { initBaseAirUnits(unit); return unit.ordnanceState; }
-    if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
+    if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: 0.5 };
+    if (sourceType === 'base') initBaseAirUnits(unit);
+    else if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
+    if (typeof unit.ordnanceState.capRatio !== 'number') {
+      unit.ordnanceState.capRatio = unit.owner === 'US' ? 0.6 : 0.5;
+    }
     return unit.ordnanceState;
+  }
+
+  function getCapAndEscortAllocation(sourceType, unit) {
+    const ord = ensureUnitOrdnance(sourceType, unit);
+    const ready = getReadyAirMap(sourceType, unit, false);
+    const totalFighters = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && isEscortFighter(k)).reduce((a, k) => a + ready[k], 0);
+    const capRatio = Math.max(0, Math.min(1, ord.capRatio));
+    const capReserved = Math.round(totalFighters * capRatio);
+    const escortAvail = Math.max(0, totalFighters - capReserved);
+    return { capRatio, capPct: Math.round(capRatio * 100), escortPct: Math.round((1 - capRatio) * 100), totalFighters, capReserved, escortAvail };
   }
 
   const hasTorpedoCapableAircraft = (sourceType, unit) => Object.entries(getReadyAirMap(sourceType, unit, true)).some(([k, v]) => v > 0 && isTorpedoCapable(k));
@@ -357,10 +369,28 @@
     if (err) return { ok: false, reason: err };
 
     const ord = ensureUnitOrdnance(sourceType, sourceUnit), ready = getReadyAirMap(sourceType, sourceUnit, false), sq = {};
+    const shipApi = global.SolomonShips;
+    const maxStrikeCap = sourceType === 'fleet'
+      ? Math.max(12, Math.min(48, Math.round((sourceUnit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => a + (shipApi?.getShipEffectiveStats(sh).canOperateAircraft ? (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0) : 0), 0) * 0.34)))
+      : Math.max(12, Math.min(30, (sourceUnit.airbaseLv || 1) * 6));
+
     let strikeCount = 0, fCount = 0;
-    Object.keys(ready).filter(isStrikeAircraft).forEach((k) => { const t = Math.min(ready[k] || 0, 24 - strikeCount); if (t > 0) { sq[k] = t; strikeCount += t; } });
+    const strikeKeys = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && isStrikeAircraft(k)).sort((a, b) => ready[a] - ready[b]);
+    strikeKeys.forEach((k, idx) => {
+      const share = Math.ceil((maxStrikeCap - strikeCount) / (strikeKeys.length - idx));
+      const t = Math.min(ready[k], share);
+      if (t > 0) { sq[k] = t; strikeCount += t; }
+    });
     if (!strikeCount) return { ok: false, reason: ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆）がありません。' };
-    Object.keys(ready).filter(isEscortFighter).forEach((k) => { const a = ready[k] || 0, t = Math.min(a, Math.min(12 - fCount, Math.max(4, Math.floor(a * 0.45)))); if (t > 0) { sq[k] = (sq[k] || 0) + t; fCount += t; } });
+
+    const alloc = getCapAndEscortAllocation(sourceType, sourceUnit);
+    const maxEscort = Math.min(24, alloc.escortAvail);
+    const escortKeys = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && isEscortFighter(k)).sort((a, b) => ready[a] - ready[b]);
+    escortKeys.forEach((k, idx) => {
+      const share = Math.ceil((maxEscort - fCount) / (escortKeys.length - idx));
+      const t = Math.min(ready[k], share);
+      if (t > 0) { sq[k] = (sq[k] || 0) + t; fCount += t; }
+    });
 
     const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
     const fState = factions?.[sourceUnit.owner] || null;
@@ -406,10 +436,13 @@
     const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetFleet.lat, targetFleet.lon, originUnit ? originUnit.lat : flight.lat, originUnit ? originUnit.lon : flight.lon)) : '不明';
     logs.push(`✈【空襲発生】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)} / ${ordLabel}）が${targetFleet.name}（${form.name}）へ突入！`);
 
-    // 1. 直衛戦闘機迎撃（機種の格闘戦・防弾・自衛火器特性を反映）
+    // 1. 直衛戦闘機迎撃（直掩比率 capRatio および機種の格闘戦・防弾・自衛火器特性を反映）
     const capReady = getReadyAirMap('fleet', targetFleet, false);
+    const targetOrd = ensureUnitOrdnance('fleet', targetFleet);
+    const capRatio = Math.max(0, Math.min(1, targetOrd.capRatio));
     const capFighters = Object.keys(capReady).filter((k) => (capReady[k] || 0) > 0 && isCapFighter(k));
-    const capCount = capFighters.reduce((a, k) => a + Math.min(capReady[k], 12), 0);
+    const rawCapAvail = capFighters.reduce((a, k) => a + capReady[k], 0);
+    const capCount = Math.min(24, Math.round(rawCapAvail * capRatio));
     if (capCount > 0 && phase !== 'night') {
       const airRadarNm = shipApi ? (shipApi.summarizeFleetShips(targetFleet, defFact).maxAirRadarNm || 0) : 0;
       const radarBonus = airRadarNm >= 50 ? 1.28 : airRadarNm > 0 ? 1.12 : 1.0;
@@ -634,7 +667,7 @@
     AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, INITIAL_SHIP_AIR, INITIAL_BASE_AIR,
     getActiveTorpedoSpec, getOrdnanceFlightModifiers,
     isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft,
-    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, hasTorpedoCapableAircraft,
+    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getReconCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
