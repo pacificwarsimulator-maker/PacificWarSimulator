@@ -141,6 +141,7 @@
   ].map(([ja, lat, lon, size, level, landmark]) => ({ ja, lat, lon, size, level, landmark }));
 
   const isNearAnchorage = (lat, lon, baseList) => (baseList || global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, lon - b.lon) <= 0.06);
+  const inBbox = (b, minLat, maxLat, minLon, maxLon) => !b || !(maxLat < b.minLat || minLat > b.maxLat || maxLon < b.minLon || minLon > b.maxLon);
 
   function isPointInPolygon(lat, lon, poly) {
     let inside = false;
@@ -161,9 +162,7 @@
   function isPointOnLand(lat, lon, baseList = null) {
     if (isNearAnchorage(lat, lon, baseList)) return null;
     for (const isl of ISLANDS) {
-      const b = isl.bbox;
-      if (b && (lat < b.minLat || lat > b.maxLat || lon < b.minLon || lon > b.maxLon)) continue;
-      if (isPointInPolygon(lat, lon, isl.coords)) return isl.name;
+      if (inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords)) return isl.name;
     }
     return null;
   }
@@ -171,8 +170,7 @@
   function findSegmentHitIsland(p1, p2, baseList = null) {
     const minLat = Math.min(p1[0], p2[0]), maxLat = Math.max(p1[0], p2[0]), minLon = Math.min(p1[1], p2[1]), maxLon = Math.max(p1[1], p2[1]);
     for (const isl of ISLANDS) {
-      const b = isl.bbox;
-      if (b && (maxLat < b.minLat || minLat > b.maxLat || maxLon < b.minLon || minLon > b.maxLon)) continue;
+      if (!inBbox(isl.bbox, minLat, maxLat, minLon, maxLon)) continue;
       const poly = isl.coords;
       for (let i = 0; i < poly.length; i++) {
         const hit = getIntersection(p1[0], p1[1], p2[0], p2[1], poly[i][0], poly[i][1], poly[(i + 1) % poly.length][0], poly[(i + 1) % poly.length][1]);
@@ -220,7 +218,7 @@
     return { waypoints: path.slice(1), avoidedIslands: Array.from(avoidedSet), blockedByLand: false };
   }
 
-  function tracePoly(ctx, pts) { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); }
+  const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };
 
   function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) {
     ctx.font = font;
@@ -288,9 +286,8 @@
     const stride = view.scale >= 1.5 ? 1 : 2;
     for (const isl of ISLANDS) {
       if (view.scale < 0.75 && isl.tier === 'minor') continue;
-      const b = isl.bbox;
-      if (b) {
-        const p1 = geoToPixel(b.maxLat + 0.3, b.minLon - 0.3, w, h), p2 = geoToPixel(b.minLat - 0.3, b.maxLon + 0.3, w, h);
+      if (isl.bbox) {
+        const p1 = geoToPixel(isl.bbox.maxLat + 0.3, isl.bbox.minLon - 0.3, w, h), p2 = geoToPixel(isl.bbox.minLat - 0.3, isl.bbox.maxLon + 0.3, w, h);
         if (Math.max(p1.x, p2.x) < 0 || Math.min(p1.x, p2.x) > w || Math.max(p1.y, p2.y) < 0 || Math.min(p1.y, p2.y) > h) continue;
       }
       const pts = [];
