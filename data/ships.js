@@ -501,10 +501,32 @@
     const childFleet = ensureSubmarineState(fDef(
       `jp_midget_${Date.now()}_${midgetSeq}`, `${mName}隊`, `${carrier.name}甲標的`, fleet.owner, 'SS', 'double_column',
       Number((fleet.lat + safeOff[0]).toFixed(4)), Number((fleet.lon + safeOff[1]).toFixed(4)), 'cruise', true, 120, 120, 1, 1.4, [mShip],
-      { subDepth: 'periscope', batteryPct: 100, batteryMax: 42, ecoFuelMultiplier: 0.7, waypoints: [], collisionIsland: null }
+      { subDepth: 'periscope', batteryPct: 100, batteryMax: 42, ecoFuelMultiplier: 0.7, parentFleetId: fleet.id, waypoints: [], collisionIsland: null }
     ), mShip);
     global.SolomonLogistics?.ensureFleetIntel?.(childFleet);
     return { ok: true, childFleet, carrierName: carrier.name, midgetName: mName };
+  }
+
+  function recoverMidgetToSub(midgetFleet, carrierFleet) {
+    if (!midgetFleet || !carrierFleet) return { ok: false, reason: '収容対象の母潜が見つかりません。' };
+    const mShip = getAliveShips(midgetFleet).find((sh) => SHIP_CLASSES[sh.classKey]?.isMidget && !SHIP_CLASSES[sh.classKey]?.canRecharge);
+    if (!mShip) return { ok: false, reason: '母潜へ収容可能な甲標的ではありません。' };
+    if (carrierFleet.subDepth !== 'surface') return { ok: false, reason: `母潜（${carrierFleet.short}）が潜航中のため収容できません（母潜を「水上航行」へ浮上させてください）。` };
+    if ((carrierFleet.suppressedTurns || 0) > 0) return { ok: false, reason: `母潜（${carrierFleet.short}）は爆雷制圧中のため収容作業を行えません。` };
+
+    const hostSub = getAliveShips(carrierFleet).find((sh) => {
+      const cap = SHIP_CLASSES[sh.classKey]?.midgetCap || 0;
+      return cap > 0 && (sh.midgetCount || 0) < cap;
+    });
+    if (!hostSub) return { ok: false, reason: `${carrierFleet.short}の甲標的搭載架台に空きがありません。` };
+
+    const dist = global.SolomonLogistics?.calcNauticalMiles?.(midgetFleet.lat, midgetFleet.lon, carrierFleet.lat, carrierFleet.lon) ?? 999;
+    if (dist > 10) return { ok: false, reason: `母潜まで距離${Math.round(dist)}nm離れています（10nm以内に接近してください）。` };
+
+    hostSub.midgetCount = (hostSub.midgetCount || 0) + 1;
+    mShip.sunk = true;
+    mShip.sunkReason = '母潜へ収容完了';
+    return { ok: true, carrierName: carrierFleet.short, hostSubName: hostSub.name, midgetName: mShip.name };
   }
 
   function applyConvoyCargoLoss(targetFleet, hitRatio, logs) {
@@ -792,9 +814,9 @@
         if (u.equipment) {
           Object.entries(u.equipment).forEach(([wk, cnt]) => {
             if (cnt <= 0 || !['coastalArtillery', 'antiAir', 'infantryWeapon', 'artillery'].includes(weaponTypes[wk]?.category)) return;
-            let lostEq = 0;
-            for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * 1.15) lostEq++;
-            if (lostEq > 0) { u.equipment[wk] = Math.max(0, cnt - lostEq); destroyedWeapons += lostEq; }
+            let lostW = 0;
+            for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * 1.15) lostW++;
+            if (lostW > 0) { u.equipment[wk] = Math.max(0, cnt - lostW); destroyedWeapons += lostW; }
           });
         }
       });
@@ -814,7 +836,9 @@
 
     const isDay = phase === 'day';
     const coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' ? 0.80 : 1.0);
+    let sawCoastalFire = false;
     if (coastalPower > 10) {
+      sawCoastalFire = true;
       (base.groundUnits || []).forEach((u) => {
         Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
           if (cnt > 0 && ['coastalArtillery', 'antiAir'].includes(logistics?.GROUND_WEAPON_TYPES?.[wk]?.category)) {
@@ -834,6 +858,19 @@
       fireCounterAttack(2, 1.0, { kind: 'bomb', penetration: 12, power: 48, fireBonus: 0.15 }, null);
     }
 
+    const battleNotes = [
+      runwayDelta > 0 ? `滑走路被害+${runwayDelta}%（累計${base.runwayDamage}%）` : '',
+      destroyedPlanes > 0 ? `地上機${destroyedPlanes}機炎上` : '',
+      totalCasualties > 0 ? `守備陣地へ砲撃損害確認` : '',
+      burnFuel + burnAmmo + burnFood > 0 ? `集積所炎上確認` : '',
+      sawCoastalFire ? `沿岸砲台の反撃を確認` : ''
+    ].filter(Boolean);
+    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, {
+      turn, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1,
+      isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null,
+      combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）'
+    });
+
     const spentAmmo = Math.min(ammoPct, Math.max(22, Math.round(26 * (form.gunMul || 1.0))));
     fleet.ammoPct = Math.max(0, ammoPct - spentAmmo);
     fleet.portOpDoneTurn = turn;
@@ -846,7 +883,7 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    getShipAppliedMods, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, applyConvoyCargoLoss,
+    getShipAppliedMods, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, recoverMidgetToSub, applyConvoyCargoLoss,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
     resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase
   };
