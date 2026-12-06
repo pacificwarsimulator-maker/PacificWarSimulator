@@ -147,9 +147,6 @@
     }
     if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
     if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 25 : 5;
-    if (!factionState.torpedoKey) {
-      factionState.torpedoKey = side === 'JP' ? (eraYear >= 1938 ? 'type91_mod2' : 'type91_mod2') : (eraYear >= 1944 ? 'mk13_late' : 'mk13_early');
-    }
     recalculateFactionModifiers(factionState, side);
   }
 
@@ -166,8 +163,9 @@
       if (ef.machineryMul) tb.machineryMul = Math.max(tb.machineryMul, ef.machineryMul);
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
     });
-    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey || torpKey };
-    if (!factionState.torpedoKey) factionState.torpedoKey = torpKey;
+    const resolvedTorp = factionState.manualTorpedoKey || torpKey;
+    factionState.torpedoKey = resolvedTorp;
+    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: resolvedTorp };
 
     const fb = {};
     let radarProb = side === 'US' ? 0.25 : 0.10;
@@ -217,7 +215,6 @@
         fState.techProgress[node.key] = Number(curDays.toFixed(1));
         if (curDays >= node.requiredDays) {
           fState.unlockedTechs.push(node.key);
-          if (node.effect?.torpedoKey) fState.torpedoKey = node.effect.torpedoKey;
           recalculateFactionModifiers(fState, side);
           if (side === playerSide) logs.push(`🔬【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
         }
@@ -1263,6 +1260,19 @@
             const offsetLon = patrolAnchor[1] + Math.cos(turn * 0.45) * 0.55;
             assignSeaRoute(f, offsetLat, offsetLon);
           }
+        }
+      } else if (f.type === 'TP') {
+        f.formation = eraYear >= 1943 ? 'dispersed' : 'double_column';
+        const unloadTarget = (battleState.bases || []).find((b) => b.id === (isUS ? 'guadalcanal' : 'guadalcanal')) || nearestPort;
+        if (nearestContact && nearestContact.d < 65 && isDayOrTwilight) {
+          f.speedMode = 'max';
+          const awayBrg = (calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360;
+          const evadePt = calcDestinationPoint(f.lat, f.lon, awayBrg, 50);
+          assignSeaRoute(f, evadePt[0], evadePt[1]);
+        } else if (unloadTarget) {
+          f.speedMode = 'cruise';
+          const destPt = unloadTarget.id === 'guadalcanal' ? [-9.32, 159.95] : [unloadTarget.lat, unloadTarget.lon];
+          assignSeaRoute(f, destPt[0], destPt[1]);
         }
       } else {
         const hasSurfaceRadar = (getFleetSensors(f, phase).surfaceRadarNm || 0) > 0;
