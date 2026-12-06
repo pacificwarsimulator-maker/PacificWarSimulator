@@ -3,7 +3,6 @@
   const SPAN_LON = 11.4, MIN_SCALE = 0.42, MAX_SCALE = 12.0;
   const BOUNDS = { minLat: -16.8, maxLat: -2.2, minLon: 147.8, maxLon: 168.8 };
   const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
-
   let fogCanvas = null, fogCtx = null;
 
   const getPpd = (w, h) => Math.min(Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT), Math.max(120, h - 36) / 7.8);
@@ -161,10 +160,7 @@
 
   function isPointOnLand(lat, lon, baseList = null) {
     if (isNearAnchorage(lat, lon, baseList)) return null;
-    for (const isl of ISLANDS) {
-      if (inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords)) return isl.name;
-    }
-    return null;
+    return ISLANDS.find((isl) => inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords))?.name || null;
   }
 
   function findSegmentHitIsland(p1, p2, baseList = null) {
@@ -240,7 +236,7 @@
 
   function drawBackgroundAndTerrain(ctx, w, h) {
     ctx.save(); ctx.lineJoin = 'round';
-    for (const f of BATHYMETRY) {
+    BATHYMETRY.forEach((f) => {
       tracePoly(ctx, f.coords.map((c) => geoToPixel(c[0], c[1], w, h)));
       const isTrench = f.type === 'trench';
       ctx.fillStyle = isTrench ? 'rgba(2, 7, 15, 0.56)' : 'rgba(20, 148, 178, 0.13)'; ctx.fill();
@@ -248,7 +244,7 @@
       if (isTrench) ctx.setLineDash([4, 4]);
       ctx.stroke();
       if (isTrench) ctx.setLineDash([]);
-    }
+    });
     ctx.restore();
 
     ctx.strokeStyle = 'rgba(34, 84, 128, 0.24)'; ctx.lineWidth = 1; ctx.fillStyle = 'rgba(130, 182, 224, 0.62)'; ctx.font = '9px monospace';
@@ -394,20 +390,21 @@
     ctx.restore();
   }
 
-  function drawRangeRing(ctx, center, radius, stroke, fill, dash) {
+  function drawRangeRing(ctx, center, radius, stroke, fill, dash, label, labelColor, ringLabels) {
     if (radius <= 0) return;
     ctx.strokeStyle = stroke; ctx.lineWidth = 1.25; ctx.setLineDash(dash);
     ctx.beginPath(); ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     ctx.stroke(); ctx.setLineDash([]);
+    if (label && ringLabels) ringLabels.push([label, center, radius, labelColor || stroke]);
   }
 
   function isFlightVisible(fl, fleets, baseList, playerSide, phase = 'day') {
     if (fl.owner === playerSide) return true;
     const logistics = global.SolomonLogistics;
     if (!logistics) return false;
-    if ((baseList || []).some((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0 && logistics.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logistics.getBaseAirSpec(b)?.rangeNm || 0))) return true;
-    return (fleets || []).some((f) => f.owner === playerSide && logistics.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24));
+    return (baseList || []).some((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0 && logistics.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logistics.getBaseAirSpec(b)?.rangeNm || 0))
+      || (fleets || []).some((f) => f.owner === playerSide && logistics.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24));
   }
 
   function drawMap(ctx, w, h, state) {
@@ -435,52 +432,36 @@
       ctx.save();
       if (selFleetObj.owner === playerSide) {
         const kt = logistics?.getFleetMovementSpec(selFleetObj, factionState).speedKt || 20;
-        drawRangeRing(ctx, c, kt * 12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
-        drawRangeRing(ctx, c, kt * 24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
-        ringLabels.push([`12h(${kt * 12}nm)`, c, kt * 12 * pxPerNm, 'rgba(140, 224, 255, 0.78)'], [`24h(${kt * 24}nm)`, c, kt * 24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
+        drawRangeRing(ctx, c, kt * 12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4], `12h(${kt * 12}nm)`, 'rgba(140, 224, 255, 0.78)', ringLabels);
+        drawRangeRing(ctx, c, kt * 24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4], `24h(${kt * 24}nm)`, 'rgba(140, 224, 255, 0.65)', ringLabels);
+        const sens = logistics?.getFleetSensors ? logistics.getFleetSensors(selFleetObj, phase, factionState) : null;
+        if (sens) drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
         if (selFleetObj.type === 'SS') {
           const hasTorps = (global.SolomonShips?.summarizeFleetShips?.(selFleetObj, factionState)?.totalTorpCount || 0) > 0;
           const torpRange = hasTorps ? (selFleetObj.subDepth === 'surface' ? 8 : selFleetObj.subDepth === 'periscope' ? 6 : 0) : 0;
-          if (torpRange > 0) {
-            drawRangeRing(ctx, c, torpRange * pxPerNm, 'rgba(255, 107, 107, 0.72)', 'rgba(255, 107, 107, 0.08)', [3, 2]);
-            ringLabels.push([`雷撃射程(${torpRange}nm)`, c, torpRange * pxPerNm, 'rgba(255, 163, 158, 0.90)']);
-          }
-          if (logistics?.getFleetSensors) {
-            const sens = logistics.getFleetSensors(selFleetObj, phase, factionState);
-            drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
-          }
-        } else if (logistics?.getFleetSensors) {
-          const sens = logistics.getFleetSensors(selFleetObj, phase, factionState);
-          drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
-          if (selFleetObj.aswSweepMode && sens.sonarNm > 0) {
-            drawRangeRing(ctx, c, sens.sonarNm * pxPerNm, 'rgba(77, 208, 225, 0.72)', 'rgba(77, 208, 225, 0.08)', [2, 2]);
-            ringLabels.push([`対潜掃討ソナー(${sens.sonarNm}nm)`, c, sens.sonarNm * pxPerNm, 'rgba(128, 222, 234, 0.92)']);
-          }
+          drawRangeRing(ctx, c, torpRange * pxPerNm, 'rgba(255, 107, 107, 0.72)', 'rgba(255, 107, 107, 0.08)', [3, 2], `雷撃射程(${torpRange}nm)`, 'rgba(255, 163, 158, 0.90)', ringLabels);
+        } else if (selFleetObj.aswSweepMode && sens?.sonarNm > 0) {
+          drawRangeRing(ctx, c, sens.sonarNm * pxPerNm, 'rgba(77, 208, 225, 0.72)', 'rgba(77, 208, 225, 0.08)', [2, 2], `対潜掃討ソナー(${sens.sonarNm}nm)`, 'rgba(128, 222, 234, 0.92)', ringLabels);
         }
       } else if (selFleetDisp.mode === 'ghost') {
         const estRadius = Math.min(220, Math.max(1, (state?.currentTurn || 1) - (selFleetDisp.intel?.lastTurn || 1)) * (selFleetDisp.intel?.estSpeedKt || 20));
-        drawRangeRing(ctx, c, estRadius * pxPerNm, 'rgba(255, 183, 77, 0.35)', 'rgba(255, 183, 77, 0.04)', [3, 4]);
-        ringLabels.push([`推定移動圏(${estRadius}nm)`, c, estRadius * pxPerNm, 'rgba(255, 204, 128, 0.82)']);
+        drawRangeRing(ctx, c, estRadius * pxPerNm, 'rgba(255, 183, 77, 0.35)', 'rgba(255, 183, 77, 0.04)', [3, 4], `推定移動圏(${estRadius}nm)`, 'rgba(255, 204, 128, 0.82)', ringLabels);
       }
       ctx.restore();
     } else if (selBaseObj && (!logistics?.isBaseKnownTo || logistics.isBaseKnownTo(selBaseObj, playerSide))) {
       const airSpec = logistics?.getBaseAirSpec(selBaseObj);
       if (airSpec?.rangeNm > 0) {
-        const c = geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h);
-        ctx.save(); drawRangeRing(ctx, c, airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash);
-        ringLabels.push([`${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, c, airSpec.rangeNm * pxPerNm, airSpec.ringText]); ctx.restore();
+        ctx.save();
+        drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, `${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, airSpec.ringText, ringLabels);
+        ctx.restore();
       }
     }
 
     if (state?.strikePreview && state?.strikeSource && state.strikePreview.maxRangeNm > 0) {
-      const sc = geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h);
-      const sr = state.strikePreview.maxRangeNm * pxPerNm;
       ctx.save();
-      drawRangeRing(ctx, sc, sr, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4]);
-      ringLabels.push([`攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, sc, sr, 'rgba(255, 163, 158, 0.92)']);
+      drawRangeRing(ctx, geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h), state.strikePreview.maxRangeNm * pxPerNm, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4], `攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, 'rgba(255, 163, 158, 0.92)', ringLabels);
       ctx.restore();
     }
-
     if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24);
 
     const selFleetId = selType === 'fleet' ? selId : null;
@@ -490,12 +471,10 @@
       const pos = geoToPixel(disp.lat, disp.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
       const isSel = f.id === selFleetId, isGhost = disp.mode === 'ghost', col = resolveOwnerColor(f.owner);
-      const isSub = f.type === 'SS', isSubmerged = isSub && f.subDepth !== 'surface';
-      const r = isSub ? 7.5 : 8.5;
+      const isSub = f.type === 'SS', isSubmerged = isSub && f.subDepth !== 'surface', r = isSub ? 7.5 : 8.5;
 
       ctx.save();
-      if (isGhost) ctx.globalAlpha = 0.68;
-      else if (isSubmerged) ctx.globalAlpha = 0.78;
+      if (isGhost) ctx.globalAlpha = 0.68; else if (isSubmerged) ctx.globalAlpha = 0.78;
       if (isSel) { ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4; if (isGhost || isSubmerged) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
       if (f.owner !== playerSide && typeof disp.intel?.headingDeg === 'number') {
         const rad = ((disp.intel.headingDeg - 90) * Math.PI) / 180;
@@ -503,35 +482,20 @@
         ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(pos.x + Math.cos(rad) * 20, pos.y + Math.sin(rad) * 20); ctx.stroke();
       }
 
-      if (isSub) {
-        ctx.beginPath();
-        ctx.ellipse(pos.x, pos.y, r + 2.5, r * 0.68, 0, 0, Math.PI * 2);
-        if (isGhost || isSubmerged) {
-          ctx.fillStyle = 'rgba(10, 26, 44, 0.88)'; ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
-        } else {
-          ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.5; ctx.stroke();
-        }
-        ctx.fillStyle = (isGhost || isSubmerged) ? col : '#05101a';
-        ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? (f.subDepth === 'deep' ? '深' : 'SS') : '?', pos.x, pos.y + 2.5);
-        ctx.textAlign = 'left';
-      } else {
-        ctx.beginPath(); ctx.moveTo(pos.x, pos.y - r); ctx.lineTo(pos.x + r, pos.y); ctx.lineTo(pos.x, pos.y + r); ctx.lineTo(pos.x - r, pos.y); ctx.closePath();
-        if (isGhost) { ctx.fillStyle = 'rgba(14, 32, 52, 0.85)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
-        else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.6; ctx.stroke(); }
+      ctx.beginPath();
+      if (isSub) ctx.ellipse(pos.x, pos.y, r + 2.5, r * 0.68, 0, 0, Math.PI * 2);
+      else { ctx.moveTo(pos.x, pos.y - r); ctx.lineTo(pos.x + r, pos.y); ctx.lineTo(pos.x, pos.y + r); ctx.lineTo(pos.x - r, pos.y); ctx.closePath(); }
+      if (isGhost || isSubmerged) { ctx.fillStyle = 'rgba(10, 26, 44, 0.88)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+      else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.6; ctx.stroke(); }
 
-        ctx.fillStyle = isGhost ? col : '#05101a'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? f.type : '?', pos.x, pos.y + 2.5); ctx.textAlign = 'left';
-      }
+      ctx.fillStyle = (isGhost || isSubmerged) ? col : '#05101a';
+      ctx.font = isSub ? 'bold 7px sans-serif' : 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? (isSub ? (f.subDepth === 'deep' ? '深' : 'SS') : f.type) : '?', pos.x, pos.y + 2.5);
+      ctx.textAlign = 'left';
 
       const subPrefix = isSub && f.owner === playerSide ? (f.subDepth === 'deep' ? '[深]' : f.subDepth === 'periscope' ? '[潜]' : '[浮]') : '';
-      const statusTags = f.owner === playerSide
-        ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '[電]' : ''}${f.aswSweepMode ? '[掃]' : ''}`
-        : '';
-      const baseLabel = f.owner === playerSide
-        ? `${statusTags}${f.short}`
-        : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
+      const statusTags = f.owner === playerSide ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '[電]' : ''}${f.aswSweepMode ? '[掃]' : ''}` : '';
+      const baseLabel = f.owner === playerSide ? `${statusTags}${f.short}` : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
       const badgeLabel = isGhost ? `※${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       drawPillBadge(ctx, badgeLabel, pos.x - ctx.measureText(badgeLabel).width * 0.5, pos.y - 14 - (isSel ? 4 : 0), font,
@@ -600,15 +564,14 @@
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
       drawPillBadge(ctx, `※${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
-        isAsw ? 'rgba(10, 34, 58, 0.94)' : 'rgba(68, 12, 16, 0.94)',
-        isAsw ? '#bae7ff' : '#ffd6d6', isAsw ? '#40a9ff' : '#ff4d4f', w, h, occupied, 13);
+        isAsw ? 'rgba(10, 34, 58, 0.94)' : 'rgba(68, 12, 16, 0.94)', isAsw ? '#bae7ff' : '#ffd6d6', isAsw ? '#40a9ff' : '#ff4d4f', w, h, occupied, 13);
       ctx.restore();
     });
 
     airFlights.forEach((fl) => {
       const pos = geoToPixel(fl.lat, fl.lon, w, h), col = fl.owner === 'JP' ? '#ff9f43' : '#48dbfb', totalPlanes = Object.values(fl.squadrons || {}).reduce((a, b) => a + b, 0);
       ctx.save();
-      if (fl.owner === playerSide && (fl.status === 'outbound' || fl.status === 'crossleg' || fl.status === 'shadowing')) {
+      if (fl.owner === playerSide && ['outbound', 'crossleg', 'shadowing'].includes(fl.status)) {
         const dst = geoToPixel(fl.status === 'crossleg' ? fl.crossLat : fl.targetLat, fl.status === 'crossleg' ? fl.crossLon : fl.targetLon, w, h);
         ctx.strokeStyle = fl.mission === 'strike' ? 'rgba(255, 107, 107, 0.5)' : 'rgba(129, 199, 132, 0.55)';
         ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(dst.x, dst.y); ctx.stroke(); ctx.setLineDash([]);
