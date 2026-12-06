@@ -40,7 +40,7 @@
   }
 
   const isInsideView = (x, y, w, h, m = 32) => x >= -m && x <= w + m && y >= -m && y <= h + m;
-  const resolveOwnerColor = (o) => global.SolomonLogistics?.ownerColor(o) || (o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : '#93a8bd');
+  const resolveOwnerColor = (o) => global.SolomonLogistics?.ownerColor(o) || (o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : o === 'IT' ? '#4ade80' : '#93a8bd');
 
   function getFleetDisplayInfo(fleet, playerSide = 'JP') {
     if (!fleet) return null;
@@ -395,6 +395,7 @@
   }
 
   function drawRangeRing(ctx, center, radius, stroke, fill, dash) {
+    if (radius <= 0) return;
     ctx.strokeStyle = stroke; ctx.lineWidth = 1.25; ctx.setLineDash(dash);
     ctx.beginPath(); ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
@@ -437,7 +438,25 @@
         drawRangeRing(ctx, c, kt * 12 * pxPerNm, 'rgba(100, 210, 255, 0.34)', null, [4, 4]);
         drawRangeRing(ctx, c, kt * 24 * pxPerNm, 'rgba(100, 210, 255, 0.18)', null, [2, 4]);
         ringLabels.push([`12h(${kt * 12}nm)`, c, kt * 12 * pxPerNm, 'rgba(140, 224, 255, 0.78)'], [`24h(${kt * 24}nm)`, c, kt * 24 * pxPerNm, 'rgba(140, 224, 255, 0.65)']);
-        if (logistics?.getFleetSensors) drawRangeRing(ctx, c, logistics.getFleetSensors(selFleetObj, phase).surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
+        if (selFleetObj.type === 'SS') {
+          const hasTorps = (global.SolomonShips?.summarizeFleetShips?.(selFleetObj, factionState)?.totalTorpCount || 0) > 0;
+          const torpRange = hasTorps ? (selFleetObj.subDepth === 'surface' ? 8 : selFleetObj.subDepth === 'periscope' ? 6 : 0) : 0;
+          if (torpRange > 0) {
+            drawRangeRing(ctx, c, torpRange * pxPerNm, 'rgba(255, 107, 107, 0.72)', 'rgba(255, 107, 107, 0.08)', [3, 2]);
+            ringLabels.push([`雷撃射程(${torpRange}nm)`, c, torpRange * pxPerNm, 'rgba(255, 163, 158, 0.90)']);
+          }
+          if (logistics?.getFleetSensors) {
+            const sens = logistics.getFleetSensors(selFleetObj, phase, factionState);
+            drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
+          }
+        } else if (logistics?.getFleetSensors) {
+          const sens = logistics.getFleetSensors(selFleetObj, phase, factionState);
+          drawRangeRing(ctx, c, sens.surfaceEffNm * pxPerNm, 'rgba(129, 199, 132, 0.35)', 'rgba(129, 199, 132, 0.04)', [3, 3]);
+          if (selFleetObj.aswSweepMode && sens.sonarNm > 0) {
+            drawRangeRing(ctx, c, sens.sonarNm * pxPerNm, 'rgba(77, 208, 225, 0.72)', 'rgba(77, 208, 225, 0.08)', [2, 2]);
+            ringLabels.push([`対潜掃討ソナー(${sens.sonarNm}nm)`, c, sens.sonarNm * pxPerNm, 'rgba(128, 222, 234, 0.92)']);
+          }
+        }
       } else if (selFleetDisp.mode === 'ghost') {
         const estRadius = Math.min(220, Math.max(1, (state?.currentTurn || 1) - (selFleetDisp.intel?.lastTurn || 1)) * (selFleetDisp.intel?.estSpeedKt || 20));
         drawRangeRing(ctx, c, estRadius * pxPerNm, 'rgba(255, 183, 77, 0.35)', 'rgba(255, 183, 77, 0.04)', [3, 4]);
@@ -470,25 +489,46 @@
       if (!disp) return;
       const pos = geoToPixel(disp.lat, disp.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
-      const isSel = f.id === selFleetId, isGhost = disp.mode === 'ghost', col = resolveOwnerColor(f.owner), r = 8.5;
+      const isSel = f.id === selFleetId, isGhost = disp.mode === 'ghost', col = resolveOwnerColor(f.owner);
+      const isSub = f.type === 'SS', isSubmerged = isSub && f.subDepth !== 'surface';
+      const r = isSub ? 7.5 : 8.5;
 
       ctx.save();
       if (isGhost) ctx.globalAlpha = 0.68;
-      if (isSel) { ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4; if (isGhost) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+      else if (isSubmerged) ctx.globalAlpha = 0.78;
+      if (isSel) { ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4; if (isGhost || isSubmerged) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
       if (f.owner !== playerSide && typeof disp.intel?.headingDeg === 'number') {
         const rad = ((disp.intel.headingDeg - 90) * Math.PI) / 180;
         ctx.strokeStyle = isGhost ? 'rgba(255, 183, 77, 0.7)' : 'rgba(255, 224, 130, 0.85)'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(pos.x + Math.cos(rad) * 20, pos.y + Math.sin(rad) * 20); ctx.stroke();
       }
 
-      ctx.beginPath(); ctx.moveTo(pos.x, pos.y - r); ctx.lineTo(pos.x + r, pos.y); ctx.lineTo(pos.x, pos.y + r); ctx.lineTo(pos.x - r, pos.y); ctx.closePath();
-      if (isGhost) { ctx.fillStyle = 'rgba(14, 32, 52, 0.85)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
-      else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.6; ctx.stroke(); }
+      if (isSub) {
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, r + 2.5, r * 0.68, 0, 0, Math.PI * 2);
+        if (isGhost || isSubmerged) {
+          ctx.fillStyle = 'rgba(10, 26, 44, 0.88)'; ctx.fill();
+          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
+        } else {
+          ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        ctx.fillStyle = (isGhost || isSubmerged) ? col : '#05101a';
+        ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? (f.subDepth === 'deep' ? '深' : 'SS') : '?', pos.x, pos.y + 2.5);
+        ctx.textAlign = 'left';
+      } else {
+        ctx.beginPath(); ctx.moveTo(pos.x, pos.y - r); ctx.lineTo(pos.x + r, pos.y); ctx.lineTo(pos.x, pos.y + r); ctx.lineTo(pos.x - r, pos.y); ctx.closePath();
+        if (isGhost) { ctx.fillStyle = 'rgba(14, 32, 52, 0.85)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+        else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.6; ctx.stroke(); }
 
-      ctx.fillStyle = isGhost ? col : '#05101a'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? f.type : '?', pos.x, pos.y + 2.5); ctx.textAlign = 'left';
+        ctx.fillStyle = isGhost ? col : '#05101a'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? f.type : '?', pos.x, pos.y + 2.5); ctx.textAlign = 'left';
+      }
 
-      const baseLabel = f.owner === playerSide ? `${f.radioSilence === false ? '📡' : ''}${f.short}` : (disp.detailLevel >= 2 ? f.short : '敵艦影');
+      const subPrefix = isSub && f.owner === playerSide ? (f.subDepth === 'deep' ? '🤿' : f.subDepth === 'periscope' ? '👁' : '🚤') : '';
+      const baseLabel = f.owner === playerSide
+        ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '📡' : ''}${f.aswSweepMode ? '💣' : ''}${f.short}`
+        : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
       const badgeLabel = isGhost ? `? ${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       drawPillBadge(ctx, badgeLabel, pos.x - ctx.measureText(badgeLabel).width * 0.5, pos.y - 14 - (isSel ? 4 : 0), font,
@@ -549,11 +589,16 @@
     combatMarkers.forEach((cm) => {
       const pos = geoToPixel(cm.lat, cm.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
+      const isAsw = cm.kind === 'asw';
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 77, 79, 0.88)'; ctx.fillStyle = 'rgba(255, 169, 64, 0.28)'; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isAsw ? 'rgba(64, 169, 255, 0.92)' : 'rgba(255, 77, 79, 0.88)';
+      ctx.fillStyle = isAsw ? 'rgba(24, 144, 255, 0.25)' : 'rgba(255, 169, 64, 0.28)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
-      drawPillBadge(ctx, `💥 ${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif', 'rgba(68, 12, 16, 0.94)', '#ffd6d6', '#ff4d4f', w, h, occupied, 13);
+      drawPillBadge(ctx, `💥 ${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
+        isAsw ? 'rgba(10, 34, 58, 0.94)' : 'rgba(68, 12, 16, 0.94)',
+        isAsw ? '#bae7ff' : '#ffd6d6', isAsw ? '#40a9ff' : '#ff4d4f', w, h, occupied, 13);
       ctx.restore();
     });
 
