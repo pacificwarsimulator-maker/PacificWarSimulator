@@ -525,11 +525,14 @@
         ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? f.type : '?', pos.x, pos.y + 2.5); ctx.textAlign = 'left';
       }
 
-      const subPrefix = isSub && f.owner === playerSide ? (f.subDepth === 'deep' ? '🤿' : f.subDepth === 'periscope' ? '👁' : '🚤') : '';
+      const subPrefix = isSub && f.owner === playerSide ? (f.subDepth === 'deep' ? '[深]' : f.subDepth === 'periscope' ? '[潜]' : '[浮]') : '';
+      const statusTags = f.owner === playerSide
+        ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '[電]' : ''}${f.aswSweepMode ? '[掃]' : ''}`
+        : '';
       const baseLabel = f.owner === playerSide
-        ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '📡' : ''}${f.aswSweepMode ? '💣' : ''}${f.short}`
+        ? `${statusTags}${f.short}`
         : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
-      const badgeLabel = isGhost ? `? ${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
+      const badgeLabel = isGhost ? `※${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       drawPillBadge(ctx, badgeLabel, pos.x - ctx.measureText(badgeLabel).width * 0.5, pos.y - 14 - (isSel ? 4 : 0), font,
         isSel ? 'rgba(32, 24, 6, 0.92)' : isGhost ? 'rgba(18, 22, 32, 0.84)' : 'rgba(6, 18, 30, 0.86)',
@@ -549,8 +552,8 @@
 
       if (view.scale >= 1.6 && b.owner === playerSide) {
         ctx.font = 'bold 8.5px sans-serif';
-        if (airSpec?.lv > 0) { ctx.fillStyle = airSpec.ringText; ctx.fillText(`${airSpec.shortIcon}${airSpec.lv}`, pos.x - 18, pos.y - 10); }
-        if (b.portLv > 0) { ctx.fillStyle = '#80deea'; ctx.fillText(`⚓${b.portLv}`, pos.x + 6, pos.y + 15); }
+        if (airSpec?.lv > 0) { ctx.fillStyle = airSpec.ringText; ctx.fillText(`${airSpec.shortIcon}${airSpec.lv}`, pos.x - 22, pos.y - 10); }
+        if (b.portLv > 0) { ctx.fillStyle = '#80deea'; ctx.fillText(`[泊${b.portLv}]`, pos.x + 6, pos.y + 15); }
       }
       const font = isSel ? 'bold 11px sans-serif' : '10.5px sans-serif';
       ctx.font = font;
@@ -575,7 +578,7 @@
       }
       if (isSel && logistics) {
         const st = logistics.calcFleetRouteStats(f, undefined, factionState), last = sPts[sPts.length - 1], alert = isBad || st.outOfFuel;
-        const text = isBad ? `⚠ 陸地接触(${f.collisionIsland})` : `${st.nm}nm / ${st.hours}h / 燃料-${st.fuelCost}${st.outOfFuel ? '(不足!)' : ''}`;
+        const text = isBad ? `警告:陸地接触(${f.collisionIsland})` : `${st.nm}nm / ${st.hours}h / 燃料-${st.fuelCost}${st.outOfFuel ? '(不足)' : ''}`;
         ctx.font = 'bold 10px sans-serif';
         const tw = ctx.measureText(text).width, bx = Math.max(8, Math.min(w - tw - 16, last.x - tw * 0.5)), by = Math.max(38, Math.min(h - 24, last.y + 18));
         occupied.push({ x: bx - 4, y: by - 10, w: tw + 8, h: 15 });
@@ -596,7 +599,7 @@
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
-      drawPillBadge(ctx, `💥 ${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
+      drawPillBadge(ctx, `※${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
         isAsw ? 'rgba(10, 34, 58, 0.94)' : 'rgba(68, 12, 16, 0.94)',
         isAsw ? '#bae7ff' : '#ffd6d6', isAsw ? '#40a9ff' : '#ff4d4f', w, h, occupied, 13);
       ctx.restore();
@@ -614,7 +617,7 @@
       ctx.fillStyle = col; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.moveTo(pos.x, pos.y - 6.5); ctx.lineTo(pos.x + 5.5, pos.y + 4.5); ctx.lineTo(pos.x, pos.y + 2); ctx.lineTo(pos.x - 5.5, pos.y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
       const targetTag = fl.owner === playerSide && fl.mission === 'strike' && fl.status === 'outbound' && fl.targetShort ? `→${fl.targetShort}` : '';
-      drawPillBadge(ctx, `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '👁' : ''}(${totalPlanes})`, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
+      drawPillBadge(ctx, `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
       ctx.restore();
     });
 
