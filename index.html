@@ -45,7 +45,7 @@
   .panel-heading { font-size: 11px; font-weight: bold; color: #7cc4f8; border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 2px; margin-bottom: 4px; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   .quick-jump-select { background: #0f263d; border: 1px solid #356d9c; color: #e2f2ff; border-radius: 4px; padding: 1px 4px; font-size: 10px; max-width: 138px; }
   .unit-name { font-size: 12px; font-weight: bold; margin-bottom: 3px; }
-  .owner-jp { color: #ff7b7b; } .owner-us { color: #6eb5ff; } .owner-neutral { color: #a7b8c9; }
+  .owner-jp { color: #ff7b7b; } .owner-us { color: #6eb5ff; } .owner-it { color: #4ade80; } .owner-neutral { color: #a7b8c9; }
   .unit-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #b7d2eb; font-size: 10.5px; }
   .facility-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold; background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff; }
   .facility-badge.ghost-badge { background: rgba(66, 44, 14, 0.85); border-color: #d48806; color: #ffe58f; }
@@ -63,6 +63,7 @@
   .route-chip.active, .route-chip:active { background: #1d4b75; border-color: #ffd166; color: #fff3c4; }
   .route-chip.radio-silent { background: #112a26; border-color: #389e0d; color: #b7eb8f; }
   .route-chip.radio-open { background: #3d280b; border-color: #faad14; color: #ffe58f; font-weight: bold; }
+  .route-chip.asw-active { background: #0e344d; border-color: #40a9ff; color: #bae7ff; font-weight: bold; }
   .route-chip.rearm-busy { background: #3b1c0c; border-color: #ff7a45; color: #ffd8bf; }
   .route-chip.port-op { background: #11324d; border-color: #40a9ff; color: #e6f7ff; font-weight: bold; }
   .route-chip.bombard-op { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
@@ -263,9 +264,9 @@
   function classifyLog(text) {
     if (text.startsWith('--- Turn')) return 'log-turn';
     if (/【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|全機未帰還|全機喪失/.test(text)) return 'log-sink';
-    if (/【空襲発生】|【水上砲雷撃戦】|【夜間砲雷撃戦】|艦砲射撃|魚雷命中|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(text)) return 'log-combat';
+    if (/【空襲発生】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(text)) return 'log-combat';
     if (/【索敵発見】|【電探探知】|【接触精密化】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】/.test(text)) return 'log-recon';
-    if (/^⚠|欠乏|枯渇|燃料が尽きました/.test(text)) return 'log-warn';
+    if (/^⚠|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(text)) return 'log-warn';
     return '';
   }
 
@@ -287,7 +288,10 @@
 
     quickJumpSelect.innerHTML =
       `<option value="">-- 部隊・拠点へ移動 --</option>` +
-      `<optgroup label="味方艦隊 (${myFleets.length})">${myFleets.map((f) => `<option value="fleet:${f.id}">${f.radioSilence === false ? '📡' : '⚓'}${f.short}</option>`).join('')}</optgroup>` +
+      `<optgroup label="味方艦隊・潜水隊 (${myFleets.length})">${myFleets.map((f) => {
+        const icon = f.type === 'SS' ? (f.subDepth === 'surface' ? '🚤' : '🤿') : (f.radioSilence === false ? '📡' : '⚓');
+        return `<option value="fleet:${f.id}">${icon}${f.short}</option>`;
+      }).join('')}</optgroup>` +
       `<optgroup label="拠点・泊地 (${knownBases.length})">${knownBases.map((b) => `<option value="base:${b.id}">${b.owner === playerSide ? '★' : '・'}${b.short}</option>`).join('')}</optgroup>`;
     if (curVal && Array.from(quickJumpSelect.options).some((o) => o.value === curVal)) quickJumpSelect.value = curVal;
   }
@@ -302,7 +306,7 @@
         if (f) {
           map.focusGeo(f.lat, f.lon, Math.max(1.0, map.getView().scale), viewW, viewH);
           selectFleet(f);
-          addLog(`艦隊移動・選択: ${f.name}`);
+          addLog(`部隊移動・選択: ${f.name}`);
         }
       } else if (type === 'base') {
         const b = api.getBaseById(id, battleState.bases);
@@ -364,7 +368,7 @@
         `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpStatusText}</b></span>` +
         `${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button>` : ''}</div>` +
         `${hasTorp && ord.mode === 'torpedo' ? `<div style="margin-top:3px;font-size:9.5px;color:#ffd599;">🐟 ${curTorp.detail}（重量増により脚約8%短縮）</div>` : ''}` +
-        `<div class="recon-row"><span>使用爆弾種別（爆装機・艦爆・重爆）:</span></div>` +
+        `<div class="recon-row"><span>使用爆弾種別（爆装機・艦爆・重爆・晴嵐）:</span></div>` +
         `<div class="route-chip-list">` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button>` +
         `<button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button>` +
@@ -381,9 +385,9 @@
       });
       const rearmBtn = $('st-rearm-btn');
       if (rearmBtn) rearmBtn.onclick = () => {
-        const r = airApi.startOrdnanceConversion(src.type, src.unit);
-        if (!r.ok) return addLog(`⚠ ${r.reason}`);
-        addLog(`🔧【兵装転換開始】${src.unit.short}の艦攻・陸攻を「${r.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
+        const res = airApi.startOrdnanceConversion(src.type, src.unit);
+        if (!res.ok) return addLog(`⚠ ${res.reason}`);
+        addLog(`🔧【兵装転換開始】${src.unit.short}の攻撃機を「${res.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
         setMode('inspect'); refreshUnitPanel(src.type, src.unit);
       };
       return;
@@ -450,7 +454,9 @@
     dd_us: '識別点: 平甲板/船首楼船体・直立2本煙突・前檣頂部の対空電探・単装両用砲塔',
     dd_us_1f: '識別点: 船首楼船体・太い直立1本煙突・前檣頂部の対空電探・中央重雷装発射管',
     pb: '識別点: 旧式駆逐艦改造の2本煙突・艦尾に大発動艇搭載用の傾斜スロープ',
-    aux: '識別点: 船首楼・中央機関室・船尾楼の三島型船体と前後の荷役デリックポスト'
+    aux: '識別点: 船首楼・中央機関室・船尾楼の三島型船体と前後の荷役デリックポスト',
+    ss: '識別点: 細長い葉巻型耐圧船体・中央司令塔と潜望鏡/電波探知機・前後潜舵・甲板砲',
+    ss_midget: '識別点: 極小の紡錘形耐圧殻・小型司令塔・艦首魚雷発射管/吸着爆雷・艦尾二重反転プロペラ'
   };
 
   function buildSideSilhouetteOnly(layout) {
@@ -483,9 +489,12 @@
       return path(d, '#475569', '#94a3b8', 1.1) + ports;
     };
 
-    const base = `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>`
-      + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>` + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2)
-      + `<text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`;
+    const isSubLayout = layout === 'ss' || layout === 'ss_midget';
+    const base = isSubLayout
+      ? `<line x1="4" y1="34" x2="356" y2="34" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/><rect x="4" y="34" width="352" height="14" fill="rgba(14,116,144,0.16)"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`
+      : `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>`
+        + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>` + l(343, 36.5, 353, 36.5, '#bae6fd', 1.2)
+        + `<text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`;
 
     const shapes = {
       cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(46, 25, 268, 7, '#1e293b', '#475569', 0) + l(46, 28.5, 314, 28.5, '#64748b', 0.7) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(22, 21.8, 340, 21.8, '#cbd5e1', 0.6) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + l(40, 24, 34, 31, '#94a3b8', 1) + l(322, 24, 330, 31, '#94a3b8', 1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + r(229, 8, 13, 3, '#64748b', '#e2e8f0', 0.4) + mast(236, 2, 11, 3.5) + parkedPlane(46, 19.6) + parkedPlane(66, 19.6) + parkedPlane(86, 19.6) + r(64, 22, 16, 4, '#475569', '#cbd5e1', 0.5) + r(278, 22, 16, 4, '#475569', '#cbd5e1', 0.5),
@@ -498,7 +507,7 @@
       ca_furutaka: () => hull(23, 29, 228, 26, 335, 349) + mast(98, 8, 29, 5) + catapultPlane(104, 22.5) + turret(54, 23, 20, 5, -1, 16, 1.3) + r(116, 24, 72, 5, '#3b4c5e', '#94a3b8', 0.5) + torpTube(120, 29, 14) + curvedFunnel(130, 15, 29, 22) + funnel(160, 15, 29, 18) + pagoda(188, 9, 29, 28) + mast(216, 4, 29, 4.5) + turret(242, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(272, 21, 20, 5, 1, 16, 1.3),
       ca_us: () => hull(23, 29, 232, 26, 336, 349) + mast(106, 8, 29, 5) + turret(56, 23, 22, 5.2, -1, 17, 1.4) + r(114, 23, 76, 6, '#3b4c5e', '#94a3b8', 0.5) + catapultPlane(150, 21.5) + funnel(126, 14, 29, 17) + funnel(156, 14, 29, 17) + mast(192, 5, 29, 5) + radar(192, 5, 6, 3.5) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
       ca_us_4t: () => hull(23, 29, 232, 26, 336, 349) + mast(108, 8, 29, 5) + turret(46, 23, 20, 5, -1, 16, 1.3) + turret(74, 20, 20, 5, -1, 16, 1.3, 3) + r(116, 23, 74, 6, '#3b4c5e', '#94a3b8', 0.5) + catapultPlane(148, 21.5) + funnel(128, 14, 29, 17) + funnel(156, 14, 29, 17) + mast(192, 5, 29, 5) + radar(192, 5, 6, 3.5) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
-      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4) + catapultPlane(52, 24.2) + catapultPlane(86, 24.2) + mast(118, 8, 29, 5) + r(124, 24, 66, 5, '#3b4c5e', '#94a3b8', 0.5) + torpTube(126, 29, 13) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(190, 9, 29, 28) + mast(218, 4, 27, 4.5) + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
+      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + r(32, 25.5, 84, 3.5, '#1e3a5f', '#38bdf8', 0.4) + catapultPlane(52, 24.2) + catapultPlane(86, 24.2) + mast(118, 8, 29, 5) + r(124, 24, 66, 5, '#3b4c5e', '#94a3b8', 0.5) + torpTube(126, 29, 13) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(190, 9, 29, 28) + mast(218, 4, 26, 4.5) + turret(228, 21, 17, 4.5, -1, 11, 1.2) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
       cl: () => hull(25, 30, 245, 27, 336, 349, true) + mast(102, 10, 30, 4) + mast(230, 5, 30, 4) + catapultPlane(100, 24.5) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + turret(76, 25.5, 13, 4, -1, 12, 1.1) + torpTube(148, 30, 12) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + path('M196,30 L202,12 L222,12 L226,30 Z', '#475569', '#cbd5e1', 1) + r(200, 10, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
       cl_sendai: () => hull(25, 30, 245, 27, 336, 349, true) + mast(96, 10, 30, 4) + mast(232, 5, 30, 4) + catapultPlane(94, 24.5) + turret(52, 25, 14, 4.5, -1, 13, 1.1) + turret(72, 25.5, 13, 4, -1, 12, 1.1) + torpTube(146, 30, 12) + funnel(110, 18, 30, 11) + funnel(128, 17, 30, 12) + funnel(147, 17, 30, 12) + funnel(166, 18, 30, 11) + path('M198,30 L204,12 L224,12 L228,30 Z', '#475569', '#cbd5e1', 1) + r(202, 10, 18, 3, '#64748b', '#e2e8f0', 0.4) + turret(262, 22.5, 13, 4, 1, 12, 1.1) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
       cl_yubari: () => hull(34, 30, 248, 27, 332, 345) + mast(106, 11, 30, 4) + mast(226, 6, 30, 4) + turret(58, 25, 15, 4.5, -1, 13, 1.1) + turret(78, 22.5, 15, 4.5, -1, 13, 1.1, 2.5) + torpTube(124, 30, 13) + curvedFunnel(146, 15, 30, 28) + path('M192,30 L198,13 L218,13 L222,30 Z', '#475569', '#cbd5e1', 1) + r(196, 11, 16, 3, '#64748b', '#e2e8f0', 0.4) + turret(254, 20, 15, 4.5, 1, 13, 1.1, 2.5) + turret(276, 22.5, 15, 4.5, 1, 13, 1.1),
@@ -507,7 +516,21 @@
       dd_us: () => hull(27, 30, 246, 27, 335, 347) + mast(110, 12, 30, 4) + singleTurret(54, 25.5, 14, 4.5, -1, 12, 1.1) + singleTurret(76, 25.5, 14, 4.5, -1, 12, 1.1) + torpTube(126, 30, 14) + straightFunnel(146, 17, 30, 14) + straightFunnel(174, 17, 30, 14) + path('M204,30 L209,14 L228,14 L232,30 Z', '#475569', '#cbd5e1', 1) + r(208, 11.5, 16, 2.8, '#64748b', '#e2e8f0', 0.4) + mast(232, 6, 30, 4) + radar(232, 6, 6, 3.5) + singleTurret(256, 20.5, 14, 4.5, 1, 12, 1.1, 2) + singleTurret(280, 22.5, 14, 4.5, 1, 12, 1.1),
       dd_us_1f: () => hull(27, 30, 246, 27, 335, 347) + mast(112, 12, 30, 4) + singleTurret(56, 25.5, 14, 4.5, -1, 12, 1.1) + singleTurret(78, 25.5, 14, 4.5, -1, 12, 1.1) + torpTube(130, 30, 15) + straightFunnel(158, 16, 30, 22) + path('M204,30 L209,14 L228,14 L232,30 Z', '#475569', '#cbd5e1', 1) + r(208, 11.5, 16, 2.8, '#64748b', '#e2e8f0', 0.4) + mast(232, 6, 30, 4) + radar(232, 6, 6, 3.5) + singleTurret(256, 20.5, 14, 4.5, 1, 12, 1.1, 2) + singleTurret(280, 22.5, 14, 4.5, 1, 12, 1.1),
       pb: () => hull(27, 31, 224, 27, 336, 347) + path('M27,31 L42,27 L80,27 L80,31 Z', '#1e3a5f', '#38bdf8', 0.6) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + path('M232,27 L237,14 L256,14 L260,27 Z', '#475569', '#cbd5e1', 1) + mast(244, 8, 14, 3) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
-      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3)
+      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + path('M164,27 L168,14 L198,14 L202,27 Z', '#475569', '#cbd5e1', 1) + r(170, 11, 24, 3, '#64748b', '#e2e8f0', 0.4) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + l(148, 11, 132, 21, '#94a3b8', 0.8) + l(222, 11, 238, 21, '#94a3b8', 0.8) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3),
+      ss: () => path('M24,33 Q34,29 66,29 L298,29 Q332,29 342,34 Q332,41 298,41 L66,41 Q34,41 24,35 Z', '#334155', '#94a3b8', 1.15)
+        + l(62, 29, 302, 29, '#e2e8f0', 1.2)
+        + path('M156,29 L162,17 L204,17 L210,29 Z', '#475569', '#cbd5e1', 1.0)
+        + r(170, 13, 24, 4, '#64748b', '#e2e8f0', 0.5)
+        + l(180, 5, 180, 13, '#e2e8f0', 1.1) + l(188, 7, 188, 13, '#94a3b8', 0.9)
+        + singleTurret(126, 25, 13, 4, -1, 10, 1.0)
+        + p('M22,31 L28,33 L28,37 L22,39 Z', '#64748b', '#cbd5e1', 0.8)
+        + r(316, 33, 12, 2.5, '#64748b', '#e2e8f0', 0.4)
+        + l(80, 35, 286, 35, '#1e293b', 0.9),
+      ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15)
+        + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0)
+        + l(182, 12, 182, 18, '#e2e8f0', 1.0)
+        + p('M66,30 L74,33 L74,36 L66,39 Z', '#64748b', '#cbd5e1', 0.8)
+        + l(290, 32.5, 304, 32.5, '#f8fafc', 1.2) + l(290, 35.5, 304, 35.5, '#cbd5e1', 1.2)
     };
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
   }
@@ -516,14 +539,17 @@
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
     const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
     const isCv = layout === 'cv' || layout === 'cv_us' || layout === 'cvl', isHeavy = ['bb', 'bb_us', 'ca', 'ca_mogami', 'ca_furutaka', 'ca_us', 'ca_us_4t', 'ca_tone'].includes(layout);
+    const isSub = layout === 'ss' || layout === 'ss_midget';
     const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
 
-    const crossHull = isCv
+    const crossHull = isSub
+      ? `<circle cx="38" cy="33" r="6.5" fill="#334155" stroke="#cbd5e1" stroke-width="1"/><rect x="36" y="21" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="38" y1="16" x2="38" y2="21" stroke="#e2e8f0" stroke-width="0.9"/>`
+      : isCv
       ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>${layout === 'cvl' ? '' : '<rect x="46" y="18" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="48" y1="13" x2="48" y2="18" stroke="#cbd5e1" stroke-width="0.9"/>'}`
       : isHeavy
       ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/><line x1="38" y1="10" x2="38" y2="15" stroke="#cbd5e1" stroke-width="0.9"/>`
       : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><line x1="38" y1="15" x2="38" y2="24" stroke="#cbd5e1" stroke-width="0.9"/>`;
-    const crossBottom = `<path d="M${isCv || isHeavy ? 29 : 31},34 L31,39 L45,39 L${isCv || isHeavy ? 47 : 45},34 Z" fill="#451a22" stroke="#883947" stroke-width="0.8"/>`;
+    const crossBottom = isSub ? '' : `<path d="M${isCv || isHeavy ? 29 : 31},34 L31,39 L45,39 L${isCv || isHeavy ? 47 : 45},34 Z" fill="#451a22" stroke="#883947" stroke-width="0.8"/>`;
 
     const listSvg = `<svg class="list-svg" viewBox="0 0 76 50"><line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/>`
       + `<line x1="38" y1="34" x2="31" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/><line x1="38" y1="34" x2="45" y2="8" stroke="rgba(250,173,20,0.45)" stroke-width="0.7" stroke-dasharray="1.5 1.5"/>`
@@ -548,6 +574,9 @@
     const byZonePos = (z, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map(renderPart).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
     const arm = st.armament, fmtGun = (tot, act, lbl) => tot > 0 ? (st.gunBlockedByList ? '<span class="warn-text">大傾斜射撃不能</span>' : `${lbl}（${act}/${tot}群稼働）`) : lbl;
     const maxAirCap = st.airCap ?? (shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0);
+    const torpDetail = st.isSub
+      ? `${arm.torp}（残魚雷: <b>${ship.torpCount ?? 0}本</b> / ${st.activeTorps}/${st.totalTorps}基稼働）`
+      : (st.totalTorps > 0 ? `${arm.torp}（${st.activeTorps}/${st.totalTorps}基稼働）` : arm.torp);
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div>` +
@@ -556,15 +585,15 @@
       `<div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b> ｜ 喫水下・機関・弾薬・推進区画</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZonePos('lower', 'aft')}</div><div class="zone-col">${byZonePos('lower', 'mid')}</div><div class="zone-col">${byZonePos('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div>` +
-      `<div><b>最大速力:</b> ${st.maxKt === st.nominalMaxKt ? `${st.maxKt}kt` : `${st.maxKt}(${st.nominalMaxKt})kt`}</div>` +
+      `<div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : (st.maxKt === st.nominalMaxKt ? `${st.maxKt}kt` : `${st.maxKt}(${st.nominalMaxKt})kt`)}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°（水平）' : `${st.listDeg > 0 ? '右舷' : '左舷'} ${st.absList}°${st.gunBlockedByList ? ' ⚠砲撃不能' : ''}`}</div>` +
-      `<div><b>艦内電力:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
-      `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div>` +
+      `<div><b>${st.isSub ? '蓄電池系統' : '艦内電力'}:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
+      `<div class="spec-full"><b>主砲・甲板砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div>` +
       `<div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
       `<div class="spec-full"><b>対空機銃:</b> ${arm.mg}</div>` +
-      `<div><b>魚雷:</b> ${st.totalTorps > 0 ? `${arm.torp}（${st.activeTorps}/${st.totalTorps}基稼働）` : arm.torp}</div>` +
+      `<div class="spec-full"><b>魚雷・特殊兵装:</b> ${torpDetail}${ship.midgetCount > 0 ? ` ｜ <b>搭載甲標的: ${ship.midgetCount}隻</b>` : ''}</div>` +
       `<div><b>爆雷:</b> ${arm.depthCharge}</div><div><b>対空火力:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送力:</b> ${st.cargo}</div>` +
-      `<div><b>搭載機:</b> ${maxAirCap > 0 ? `${airApi && ship.airUnits ? airApi.formatAirSummary(ship.airUnits) : '0機'}（${st.canOperateAircraft ? '発着艦可' : '不可'}）` : 'なし（非搭載艦）'}</div></div>`;
+      `<div class="spec-full"><b>搭載機:</b> ${maxAirCap > 0 ? `${airApi && ship.airUnits ? airApi.formatAirSummary(ship.airUnits) : '0機'}（${st.canOperateAircraft ? (st.isSub && fleet.subDepth !== 'surface' ? '要浮上発進' : '発着艦可') : '不可'}）` : 'なし（非搭載艦）'}</div></div>`;
     shipModal.classList.add('open');
   }
 
@@ -575,23 +604,26 @@
     const isFriendly = catalogState.sideMode === 'friendly', targetSide = isFriendly ? playerSide : enemySide;
     const cat = battleState.intelCatalog?.[playerSide] || { ships: {}, aircraft: {}, weapons: {} };
 
-    const roleNames = { CV: '空母', BB: '戦艦', CA: '重巡洋艦', CL: '軽巡洋艦', DD: '駆逐艦', APD: '高速輸送艦', PB: '哨戒艇', TP: '輸送船' };
+    const roleNames = { CV: '空母', BB: '戦艦', CA: '重巡洋艦', CL: '軽巡洋艦', DD: '駆逐艦', APD: '高速輸送艦', PB: '哨戒艇', TP: '輸送船', SS: '潜水艦・潜航艇' };
     const airCatNames = { fighter: '戦闘機', diveBomber: '急降下爆撃機', torpedoBomber: '艦上攻撃機', levelBomber: '陸上/重爆撃機', recon: '偵察機・飛行艇' };
     const wpnCatNames = { coastalArtillery: '沿岸砲・要塞砲', antiAir: '高射砲・対空機銃', artillery: '野戦重砲', infantryWeapon: '歩兵重火器', armor: '戦車・装甲車両', landingCraft: '上陸用舟艇', heavyMachinery: '設営重機' };
-    const matchesOwner = (obj) => obj && (obj.owner === targetSide || (isFriendly && obj.owner === 'BOTH') || (Array.isArray(obj.owners) && obj.owners.includes(targetSide)));
+    const matchesOwner = (obj) => obj && (obj.owner === targetSide || (isFriendly && obj.owner === 'BOTH') || (targetSide === 'JP' && obj.owner === 'IT') || (Array.isArray(obj.owners) && obj.owners.includes(targetSide)));
     const matchesRoleFilter = (role) => {
       const rf = catalogState.roleFilter || 'all';
       if (rf === 'all') return true;
-      if (rf === 'DD_OTHER') return ['DD', 'APD', 'PB', 'TP'].includes(role);
+      if (rf === 'DD_OTHER') return ['DD', 'APD', 'PB', 'TP', 'SS'].includes(role);
       return role === rf;
     };
-    const lvBadge = (lv) => isFriendly ? '<span class="intel-pill lv3">友軍公式諸元</span>' : lv === 0 ? '<span class="intel-pill lv0">Lv0 未遭遇</span>' : lv === 1 ? '<span class="intel-pill">Lv1 視認確認</span>' : lv === 2 ? '<span class="intel-pill lv2">Lv2 交戦・精密識別</span>' : '<span class="intel-pill lv3">Lv3 戦訓・弱点解明</span>';
+    const lvBadge = (lv, owner) => {
+      if (isFriendly) return owner === 'IT' ? '<span class="intel-pill lv3">同盟軍公式諸元</span>' : '<span class="intel-pill lv3">友軍公式諸元</span>';
+      return lv === 0 ? '<span class="intel-pill lv0">Lv0 未遭遇</span>' : lv === 1 ? '<span class="intel-pill">Lv1 視認確認</span>' : lv === 2 ? '<span class="intel-pill lv2">Lv2 交戦・精密識別</span>' : '<span class="intel-pill lv3">Lv3 戦訓・弱点解明</span>';
+    };
     const formatNotes = (info) => (!isFriendly && info.notes?.length) ? `<div class="cat-note-box"><b>情報部・戦訓記録:</b><br>${info.notes.map((n) => `・${n}`).join('<br>')}</div>` : '';
 
     let listHtml = '', totalItems = 0, spottedItems = 0, lv3Items = 0, subFilterHtml = '';
 
     if (catalogState.category === 'ships') {
-      const roleFilters = [['all', 'すべて'], ['CV', '空母'], ['BB', '戦艦'], ['CA', '重巡'], ['CL', '軽巡'], ['DD_OTHER', '駆逐・他']];
+      const roleFilters = [['all', 'すべて'], ['CV', '空母'], ['BB', '戦艦'], ['CA', '重巡'], ['CL', '軽巡'], ['DD_OTHER', '駆逐・潜・他']];
       subFilterHtml = `<div class="cat-subtabs">${roleFilters.map(([rk, rl]) => `<button type="button" class="cat-subtab ${catalogState.roleFilter === rk ? 'active' : ''}" data-cat-role="${rk}">${rl}</button>`).join('')}</div>`;
 
       const allSideShipKeys = Object.keys(shipApi.SHIP_CLASSES || {}).filter((ck) => matchesOwner(shipApi.SHIP_CLASSES[ck]));
@@ -606,13 +638,16 @@
       listHtml = shipKeys.map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.layout || 'dd', info = isFriendly ? { lv: 3, notes: [] } : (cat.ships?.[ck] || { lv: 0, notes: [] }), lv = info.lv || 0, arm = sc.armament || {};
         if (!isFriendly && lv === 0) {
-          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認艦型（${roleNames[sc.role] || sc.role}級）</b>${lvBadge(0)}</div><div class="cat-sil-box obscured">${buildSideSilhouetteOnly(lay)}</div><div style="font-size:10px;color:#8fb7d9;">索敵発見または交戦により艦型・兵装データが登録されます。</div></div>`;
+          return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認艦型（${roleNames[sc.role] || sc.role}級）</b>${lvBadge(0, sc.owner)}</div><div class="cat-sil-box obscured">${buildSideSilhouetteOnly(lay)}</div><div style="font-size:10px;color:#8fb7d9;">索敵発見または交戦により艦型・兵装データが登録されます。</div></div>`;
         }
         const radarText = [sc.surfaceRadarNm > 0 ? `水上電探${sc.surfaceRadarNm}nm` : '', sc.airRadarNm > 0 ? `対空電探${sc.airRadarNm}nm` : ''].filter(Boolean).join('・') || 'なし';
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} <span style="font-size:10px;color:#8fb7d9;">(${roleNames[sc.role] || sc.role})</span></b>${lvBadge(lv)}</div>` +
+        const speedText = sc.role === 'SS'
+          ? (lv >= 2 ? `水上${sc.maxKt}kt / 潜航${sc.subCruiseKt}kt` : `水上約${sc.maxKt}kt`)
+          : (lv >= 2 ? `${sc.maxKt}kt (巡航${sc.cruiseKt}kt)` : `約${sc.maxKt}kt`);
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} <span style="font-size:10px;color:#8fb7d9;">(${roleNames[sc.role] || sc.role})</span></b>${lvBadge(lv, sc.owner)}</div>` +
           `<div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div>` +
-          `<div class="spec-grid"><div><b>最大速力:</b> ${lv >= 2 ? `${sc.maxKt}kt (巡航${sc.cruiseKt}kt)` : `約${sc.maxKt}kt`}</div><div><b>艦載機定数:</b> ${sc.airCap > 0 ? `${sc.airCap}機` : 'なし'}</div>` +
-          (lv >= 2 ? `<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}（砲力${sc.gunPower} / 貫通${sc.gunPen}）</div><div class="spec-full"><b>高角砲・機銃:</b> ${arm.aaGun || 'なし'} / ${arm.mg || 'なし'}（対空${sc.aa}）</div><div><b>魚雷:</b> ${arm.torp || 'なし'}${sc.torpPower > 0 ? `（雷撃${sc.torpPower}）` : ''}</div><div><b>爆雷:</b> ${arm.depthCharge || 'なし'}（対潜${sc.asw}）</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>主砲・兵装:</b> 交戦または肉薄偵察（Lv2）で詳細開示</div>`) +
+          `<div class="spec-grid"><div><b>速力:</b> ${speedText}</div><div><b>艦載機定数:</b> ${sc.airCap > 0 ? `${sc.airCap}機` : 'なし'}</div>` +
+          (lv >= 2 ? `<div class="spec-full"><b>主砲・甲板砲:</b> ${arm.main || 'なし'}${sc.gunPower > 0 ? `（砲力${sc.gunPower} / 貫通${sc.gunPen}）` : ''}</div><div class="spec-full"><b>高角砲・機銃:</b> ${arm.aaGun || 'なし'} / ${arm.mg || 'なし'}（対空${sc.aa}）</div><div><b>魚雷:</b> ${arm.torp || 'なし'}${sc.torpPower > 0 ? `（雷撃${sc.torpPower}）` : ''}</div><div><b>爆雷:</b> ${arm.depthCharge || 'なし'}（対潜${sc.asw}）</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>主砲・兵装:</b> 交戦または肉薄偵察（Lv2）で詳細開示</div>`) +
           (lv >= 3 ? `<div><b>予備浮力:</b> ${sc.buoyancy} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div><b>電探装備:</b> ${radarText}</div>` : `<div class="spec-full" style="color:#8fb7d9;"><b>装甲・予備浮力・電探:</b> 撃沈戦果または複数回交戦（Lv3）で解明</div>`) +
           `</div>${(isFriendly || lv >= 2) && sc.note ? `<div class="cat-class-note"><b>艦型解説:</b> ${sc.note}</div>` : ''}${formatNotes(info)}</div>`;
       }).join('');
@@ -628,8 +663,8 @@
         const info = isFriendly ? { lv: 3, notes: [] } : (cat.aircraft?.[ak] || { lv: 0, notes: [] }), lv = info.lv || 0;
         if (lv >= 1) spottedItems++;
         if (lv >= 3) lv3Items++;
-        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認機種（${airCatNames[sp.category] || '軍用機'}）</b>${lvBadge(0)}</div><div style="font-size:10px;color:#8fb7d9;">空戦・空襲・偵察接触により機体諸元と弱点が登録されます。</div></div>`;
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${airCatNames[sp.category] || sp.category}${sp.isLarge ? '・大型機' : sp.isSeaplane ? '・水上機' : ''})</span></b>${lvBadge(lv)}</div>` +
+        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認機種（${airCatNames[sp.category] || '軍用機'}）</b>${lvBadge(0, sp.owner)}</div><div style="font-size:10px;color:#8fb7d9;">空戦・空襲・偵察接触により機体諸元と弱点が登録されます。</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${airCatNames[sp.category] || sp.category}${sp.isLarge ? '・大型機' : sp.isSeaplane ? '・水上機' : ''})</span></b>${lvBadge(lv, sp.owner)}</div>` +
           `<div class="spec-grid"><div><b>巡航速度:</b> ${lv >= 2 ? `${sp.speedKt}kt` : `約${sp.speedKt}kt`}</div><div><b>行動半径:</b> ${lv >= 2 ? `${sp.rangeNm}nm` : '推定中（Lv2で開示）'}</div>` +
           (lv >= 2 ? `<div><b>空戦力:</b> ${sp.airCombat} / <b>耐久・防御:</b> ${sp.defense}</div><div><b>索敵力:</b> ${sp.reconPower}（視認幅${sp.reconWidthNm}nm）</div>` : '') +
           (lv >= 2 && sp.isStrike ? `<div class="spec-full"><b>対艦攻撃力:</b> 威力${sp.bombPower} / 貫通${sp.penetration}${sp.canTorpedo ? '（航空魚雷搭載可）' : ''}</div>` : '') +
@@ -643,9 +678,9 @@
         const info = isFriendly ? { lv: 3, notes: [] } : (cat.weapons?.[wk] || { lv: 0, notes: [] }), lv = info.lv || 0;
         if (lv >= 1) spottedItems++;
         if (lv >= 3) lv3Items++;
-        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認地上火砲・装備（${wpnCatNames[sp.category] || '陸戦装備'}）</b>${lvBadge(0)}</div><div style="font-size:10px;color:#8fb7d9;">拠点砲撃の反撃や上陸戦での交戦により諸元が登録されます。</div></div>`;
+        if (!isFriendly && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認地上火砲・装備（${wpnCatNames[sp.category] || '陸戦装備'}）</b>${lvBadge(0, sp.owner)}</div><div style="font-size:10px;color:#8fb7d9;">拠点砲撃の反撃や上陸戦での交戦により諸元が登録されます。</div></div>`;
         const stats = [sp.coastalAttack ? `対艦火力:${sp.coastalAttack}` : '', sp.airAttack ? `対空火力:${sp.airAttack}` : '', sp.softAttack ? `対人:${sp.softAttack}` : '', sp.hardAttack ? `対甲:${sp.hardAttack}` : '', sp.buildPower ? `設営力:${sp.buildPower}` : '', `輸送重量:${sp.cargoWeight}`].filter(Boolean).join(' / ');
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${wpnCatNames[sp.category] || sp.category})</span></b>${lvBadge(lv)}</div><div class="spec-grid"><div class="spec-full"><b>諸元:</b> ${lv >= 2 ? stats : '反撃・交戦により詳細数値開示'}</div>${lv >= 3 && sp.note ? `<div class="spec-full"><b>運用特性:</b> ${sp.note}</div>` : ''}</div>${formatNotes(info)}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name} <span style="font-size:10px;color:#8fb7d9;">(${wpnCatNames[sp.category] || sp.category})</span></b>${lvBadge(lv, sp.owner)}</div><div class="spec-grid"><div class="spec-full"><b>諸元:</b> ${lv >= 2 ? stats : '反撃・交戦により詳細数値開示'}</div>${lv >= 3 && sp.note ? `<div class="spec-full"><b>運用特性:</b> ${sp.note}</div>` : ''}</div>${formatNotes(info)}</div>`;
       }).join('');
     }
 
@@ -654,7 +689,7 @@
     body.innerHTML =
       `<div class="cat-sticky-nav">` +
       `<div class="cat-tabs"><button type="button" class="cat-tab ${isFriendly ? 'active' : ''}" data-cat-side="friendly">🛡 友軍識別表（${api.ownerLabel(playerSide)}）</button><button type="button" class="cat-tab enemy-tab ${!isFriendly ? 'active' : ''}" data-cat-side="enemy">🎯 敵軍識別表（${api.ownerLabel(enemySide)}）</button></div>` +
-      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">⚓ 艦艇</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">✈ 航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">🪖 陸上火砲・装備</button></div>` +
+      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">⚓ 艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">✈ 航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">🪖 陸上火砲・装備</button></div>` +
       `${subFilterHtml}</div>` +
       `${progressBanner}${listHtml}`;
 
@@ -679,13 +714,14 @@
 
     const ctrlF = getControllableFleet(), airSrc = getControllableAirSource();
     const isSilent = airSrc?.type === 'fleet' && airSrc.unit.radioSilence !== false;
+    const isSubmerged = airSrc?.type === 'fleet' && airSrc.unit.type === 'SS' && airSrc.unit.subDepth !== 'surface';
     const readyMap = airSrc && airApi ? airApi.getReadyAirMap(airSrc.type, airSrc.unit, false) : {};
     const reconCap = airSrc && airApi ? airApi.getReconCapability(airSrc.type, airSrc.unit, reconParams.lineCount) : null;
     const strikeCap = airSrc && airApi?.getStrikeCapability ? airApi.getStrikeCapability(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions) : null;
 
     btnWaypoint.disabled = !ctrlF || done;
-    btnRecon.disabled = !airSrc || !reconCap || reconCap.maxLines <= 0 || isSilent || info.phase === 'night' || done;
-    btnStrike.disabled = !airSrc || !(airApi?.hasStrikeAircraft ? airApi.hasStrikeAircraft(readyMap) : false) || isSilent || info.phase === 'night' || done;
+    btnRecon.disabled = !airSrc || !reconCap || reconCap.maxLines <= 0 || isSilent || isSubmerged || info.phase === 'night' || done;
+    btnStrike.disabled = !airSrc || !(airApi?.hasStrikeAircraft ? airApi.hasStrikeAircraft(readyMap) : false) || isSilent || isSubmerged || info.phase === 'night' || done;
 
     if ((activeMode === 'waypoint' && btnWaypoint.disabled) || (activeMode === 'air_recon' && btnRecon.disabled) || (activeMode === 'air_strike' && btnStrike.disabled)) setMode('inspect');
     const hasWaypoints = Boolean(ctrlF && ctrlF.waypoints.length && !done);
@@ -708,18 +744,24 @@
     const allReady = airApi.getReadyAirMap(sourceType, unit, true);
     if (!Object.keys(allReady).length) return '';
     const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
+    const isSubmerged = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface';
     const isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearming = ord.rearmTurnsLeft > 0;
     const isFoodLow = sourceType === 'base' && (unit.food ?? 100) <= 0;
     const curTorp = airApi.getActiveTorpedoSpec ? airApi.getActiveTorpedoSpec(unit.owner, getFactionOf(unit.owner)) : { short: '魚雷' };
 
-    const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>艦攻・陸攻兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
+    const statusNote = isSubmerged
+      ? ' <span style="color:#ffd599;">(潜航中・要浮上発進)</span>'
+      : isSilent
+      ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>'
+      : '';
+    const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>攻撃機兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount);
     const btns = [
-      reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn">${reconCap.useDedicated ? '👁 扇形索敵' : '👁 代替機索敵'}</button>` : '',
-      hasStrike ? `<button type="button" class="route-chip" id="unit-strike-btn">✈ 攻撃発進</button>` : ''
+      reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>${reconCap.useDedicated ? '👁 扇形索敵' : '👁 代替機索敵'}</button>` : '',
+      hasStrike ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>✈ 攻撃発進</button>` : ''
     ].filter(Boolean).join('');
 
-    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : ''}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
+    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${statusNote}${isFoodLow ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -727,7 +769,7 @@
     if (rearmBtn && airApi) rearmBtn.onclick = () => {
       const res = airApi.startOrdnanceConversion(sourceType, unit);
       if (!res.ok) return addLog(`⚠ ${res.reason}`);
-      addLog(`🔧【兵装転換開始】${unit.short}の艦攻・陸攻を「${res.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
+      addLog(`🔧【兵装転換開始】${unit.short}の攻撃機を「${res.label}」へ転換開始（完了まで1時間／転換中は被弾誘爆危険増）。`);
       refreshFn();
     };
     if (airApi) {
@@ -808,42 +850,43 @@
     if (!isFriendly || isSwitched) setMode('inspect');
 
     const disp = map.getFleetDisplayInfo(f, playerSide);
-    if (!disp) { selectedId = null; detailName.textContent = 'ユニット未選択'; detailMeta.textContent = '敵艦隊は戦場の霧の中に消えました。'; return updateUI(); }
+    if (!disp) { selectedId = null; detailName.textContent = 'ユニット未選択'; detailMeta.textContent = '敵部隊は戦場の霧の中に消えました。'; return updateUI(); }
 
     const spec = api.getFleetMovementSpec(f, fState), sum = spec.summary, st = api.calcFleetRouteStats(f, undefined, fState);
-    const sens = api.getFleetSensors(f, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase), intel = disp.intel || {}, lv = disp.detailLevel || 1;
+    const sens = api.getFleetSensors(f, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, fState), intel = disp.intel || {}, lv = disp.detailLevel || 1;
     const form = spec.formation || (shipApi?.getFormationSpec ? shipApi.getFormationSpec(f.formation, fState?.doctrine) : { key: 'double_column', name: '複縦陣', short: '複縦', desc: '' });
+    const isSub = f.type === 'SS';
 
     if (!isFriendly) {
       const isGhost = disp.mode === 'ghost';
-      detailName.textContent = `${isGhost ? '[見失い] ' : ''}${lv >= 2 ? f.name : '正体不明の敵艦隊'} [${api.ownerLabel(f.owner)}]`;
-      detailName.className = 'unit-name ' + (f.owner === 'US' ? 'owner-us' : 'owner-jp');
+      detailName.textContent = `${isGhost ? '[見失い] ' : ''}${lv >= 2 ? f.name : (isSub ? '正体不明の敵潜水艦反応' : '正体不明の敵艦隊')} [${api.ownerLabel(f.owner)}]`;
+      detailName.className = 'unit-name ' + (f.owner === 'US' ? 'owner-us' : f.owner === 'IT' ? 'owner-it' : 'owner-jp');
       detailMeta.innerHTML =
-        `<span style="width:100%;">${isGhost ? `<span class="facility-badge ghost-badge">❓ 最終確認: T${intel.lastTurn} (${intel.lastDateText}) / ${intel.headingText}</span>` : `<span class="facility-badge">👁 視認中（${api.getDetailLevelLabel(lv)}）</span>`}</span>` +
-        (lv >= 2 ? `<span>推定規模: <b>${intel.estimatedCount || sum?.count || '?'}隻</b>（${intel.estimatedRoles || sum?.roleSummary || ''}）</span>` : `<span>規模・艦種: <b>不明（艦影/電探反応のみ）</b></span>`) +
-        (lv >= 3 ? `<span>確認陣形: <b>${form.name}</b></span>` : '') +
+        `<span style="width:100%;">${isGhost ? `<span class="facility-badge ghost-badge">❓ 最終確認: T${intel.lastTurn} (${intel.lastDateText}) / ${intel.headingText}</span>` : `<span class="facility-badge">${isSub ? '📡 聴音・潜望鏡探知中' : '👁 視認中'}（${api.getDetailLevelLabel(lv)}）</span>`}</span>` +
+        (lv >= 2 ? `<span>推定規模: <b>${intel.estimatedCount || sum?.count || '?'}隻</b>（${intel.estimatedRoles || sum?.roleSummary || ''}）</span>` : `<span>規模・艦種: <b>不明（${isSub ? '水中聴音反応のみ' : '艦影/電探反応のみ'}）</b></span>`) +
+        (lv >= 3 && !isSub ? `<span>確認陣形: <b>${form.name}</b></span>` : '') +
         `<span>針路・速力: <b>${intel.headingText || '不明'}</b>${lv >= 2 && intel.estSpeedKt ? ` / 約${intel.estSpeedKt}kt` : ''}</span>` +
         (!isGhost && intel.unreportedSilentSighting ? `<span style="width:100%;font-size:10px;color:#b7eb8f;">🔇 発見部隊が無線封止中のため詳細照合未了（封止解除で精密化）</span>` : '') +
         (lv === 2 && intel.misidentifiedNote ? `<span style="width:100%;font-size:10px;color:#ffd599;">⚠ ${intel.misidentifiedNote}</span>` : '') +
-        (lv >= 3 ? `<div class="ship-list-box">${isGhost ? '最終確認時の艦艇一覧:' : '視認艦艇（外見損傷のみ判別）:'}<div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : `<div class="ship-list-box" style="color:#8fb7d9;">※さらに接近するか航空索敵機を肉薄させると艦名・正確な編成を確定できます。</div>`);
+        (lv >= 3 ? `<div class="ship-list-box">${isGhost ? '最終確認時の艦艇一覧:' : '視認艦艇（外見損傷のみ判別）:'}<div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : `<div class="ship-list-box" style="color:#8fb7d9;">※さらに接近するか${isSub ? '対潜掃討・低空哨戒機' : '航空索敵機'}で精密識別できます。</div>`);
       if (lv >= 3) renderShipChips($('fleet-ship-chips'), f, false);
       return updateUI();
     }
 
     detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
-    detailName.className = 'unit-name ' + (f.owner === 'JP' ? 'owner-jp' : 'owner-us');
+    detailName.className = 'unit-name ' + (f.owner === 'JP' ? 'owner-jp' : f.owner === 'IT' ? 'owner-it' : 'owner-us');
     const isSilent = f.radioSilence !== false, readyAirMap = airApi ? airApi.getReadyAirMap('fleet', f, false) : {};
     const airHtml = buildOrdnanceBoxHtml('fleet', f, Boolean(airApi?.hasStrikeAircraft?.(readyAirMap)));
 
     const nearbyPort = api.findNearbyFriendlyBase(f, 15, battleState.bases), portOpLocked = f.portOpDoneTurn === battleState.currentTurn;
-    const nearbyEnemyBase = api.findNearbyEnemyBase ? api.findNearbyEnemyBase(f, 15, battleState.bases, playerSide) : null;
+    const nearbyEnemyBase = !isSub && api.findNearbyEnemyBase ? api.findNearbyEnemyBase(f, 15, battleState.bases, playerSide) : null;
     const cargoEntries = f.cargoLoad ? api.SUPPLY_TYPES.filter((t) => (f.cargoLoad[t.key] || 0) > 0) : [];
     const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad : [];
     const cargoHtml = (cargoEntries.length > 0 || troopEntries.length > 0)
       ? `<div class="ship-list-box"><b>積載輸送物資・部隊（輸送力${sum?.totalCargo || 0}）:</b> ${[...cargoEntries.map((t) => `${t.icon}${t.label}${f.cargoLoad[t.key]}`), ...troopEntries.map((u) => `🪖${u.name}`)].join('・')}` +
-        `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>📦 ${nearbyPort.base.short}へ揚陸${portOpLocked ? '(本ターン済)' : ''}</button></div>` : `<div style="font-size:9.5px;color:#8fb7d9;">※自軍拠点の15nm以内に接近すると揚陸可能</div>`}</div>` : '';
+        `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>📦 ${nearbyPort.base.short}へ${isSub ? '隠密揚陸' : '揚陸'}${portOpLocked ? '(本ターン済)' : ''}</button></div>` : `<div style="font-size:9.5px;color:#8fb7d9;">※自軍拠点の15nm以内に接近すると揚陸可能</div>`}</div>` : '';
 
-    const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>⚓ ${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : '（燃料・弾薬・缶水）'}</button></div>` : '';
+    const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>⚓ ${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : isSub ? '（燃料・魚雷・充電）' : '（燃料・弾薬・缶水）'}</button></div>` : '';
     const hasEnemyAirFac = nearbyEnemyBase && (nearbyEnemyBase.base.airType === 'airfield' || nearbyEnemyBase.base.airType === 'seaplane') && (nearbyEnemyBase.base.airbaseLv || 0) > 0;
     const curBombardMode = hasEnemyAirFac ? bombardTargetMode : 'troops';
     const bombardHtml = nearbyEnemyBase
@@ -854,18 +897,88 @@
     const routeHtml = !f.waypoints.length ? '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>'
       : f.collisionIsland ? `<span style="width:100%;" class="warn-text">⚠ 警告: ${f.collisionIsland}に接触（進路を引き直してください）</span>`
       : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
-    const sensorLabel = `目視${sens.visualNm}nm${sens.surfaceRadarNm > 0 ? `/水上電探${sens.surfaceRadarNm}nm` : ''}${sens.airRadarNm > 0 ? `/対空電探${sens.airRadarNm}nm` : ''}`;
 
-    const formations = shipApi?.FLEET_FORMATIONS ? Object.values(shipApi.FLEET_FORMATIONS) : [];
-    const formHtml = formations.length ? `<div class="ship-list-box"><b>陣形: ${form.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${form.desc})</span><div class="route-chip-list">${formations.map((fm) => `<button type="button" class="route-chip form-chip ${form.key === fm.key ? 'active' : ''}" data-form-key="${fm.key}">${fm.short}</button>`).join('')}</div></div>` : '';
+    if (isSub) {
+      shipApi.ensureSubmarineState?.(f);
+      const depthLabels = { surface: '水上航行', periscope: '潜望鏡深度', deep: '深々度潜航' };
+      const midgetAvail = (f.ships || []).reduce((a, sh) => a + (!sh.sunk ? (sh.midgetCount || 0) : 0), 0);
+      const subCtrlHtml =
+        `<div class="ship-list-box"><b>潜航深度: ${depthLabels[f.subDepth] || '潜望鏡深度'}</b>` +
+        `${(f.suppressedTurns || 0) > 0 ? ` <span class="warn-text">(爆雷制圧中・残${f.suppressedTurns}h)</span>` : ''}` +
+        `<div class="route-chip-list">` +
+        `<button type="button" class="route-chip form-chip ${f.subDepth === 'surface' ? 'active' : ''}" data-sub-depth="surface">🚤 水上</button>` +
+        `<button type="button" class="route-chip form-chip ${f.subDepth === 'periscope' ? 'active' : ''}" data-sub-depth="periscope">👁 潜望鏡</button>` +
+        `<button type="button" class="route-chip form-chip ${f.subDepth === 'deep' ? 'active' : ''}" data-sub-depth="deep">🤿 深々度</button>` +
+        `</div>` +
+        `${midgetAvail > 0 ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-launch-midget">🚀 搭載甲標的を発進（残${midgetAvail}隻）</button></div>` : ''}` +
+        `</div>`;
 
-    detailMeta.innerHTML =
-      `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
-      `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span>` +
-      `<span>弾薬: <b class="${(f.ammoPct ?? 100) < 35 ? 'warn-text' : ''}">${f.ammoPct ?? 100}%</b> / 缶水: <b class="${(f.waterPct ?? 100) < 35 ? 'warn-text' : ''}">${Math.round(f.waterPct ?? 100)}%</b></span>` +
-      `<span>視界・電探: <b>${sensorLabel}</b></span>${portResupplyHtml}${bombardHtml}${cargoHtml}` +
-      `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '🔇 封止中' : '📡 封止解除'}</button></div>` +
-      `${formHtml}${airHtml}<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+      detailMeta.innerHTML =
+        `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span>` +
+        `<span>蓄電池: <b class="${(f.batteryPct ?? 100) <= 20 ? 'warn-text' : ''}">${f.batteryPct ?? 100}%</b></span>` +
+        `<span>搭載魚雷: <b class="${(sum?.totalTorpCount || 0) <= 2 ? 'warn-text' : ''}">${sum?.totalTorpCount ?? 0}本</b></span>` +
+        `<span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
+        `<span>探知圏: <b>${f.subDepth === 'surface' ? `水上視界${sens.visualNm}nm` : `水中聴音${sens.sonarNm}nm`}</b></span>` +
+        `${portResupplyHtml}${cargoHtml}${subCtrlHtml}` +
+        `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">微速(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">全力(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle" ${f.subDepth !== 'surface' ? 'disabled' : ''}>${isSilent ? '🔇 封止中' : '📡 封止解除'}</button></div>` +
+        `${airHtml}<div class="ship-list-box"><b>所属艦 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+
+      detailMeta.querySelectorAll('[data-sub-depth]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = shipApi.setSubmarineDepth(f, btn.dataset.subDepth);
+          if (!res.ok) return addLog(`⚠ 深度変更不可: ${res.reason}`);
+          selectFleet(f);
+          addLog(`🤿 ${f.short}: 潜航深度を「${res.label}」へ変更しました。`);
+        };
+      });
+      if ($('btn-launch-midget')) $('btn-launch-midget').onclick = () => {
+        const res = shipApi.launchMidgetFromSub(f);
+        if (!res.ok) return addLog(`⚠ 甲標的発進不可: ${res.reason}`);
+        battleState.fleets.push(res.childFleet);
+        selectFleet(res.childFleet);
+        addLog(`🚀【特殊潜航艇発進】${res.carrierName}より「${res.midgetName}」が潜航発進しました！`);
+      };
+    } else {
+      const sensorLabel = `目視${sens.visualNm}nm${sens.surfaceRadarNm > 0 ? `/水上電探${sens.surfaceRadarNm}nm` : ''}${sens.airRadarNm > 0 ? `/対空電探${sens.airRadarNm}nm` : ''}${sens.sonarNm > 2 ? `/聴音${sens.sonarNm}nm` : ''}`;
+      const formations = shipApi?.FLEET_FORMATIONS ? Object.values(shipApi.FLEET_FORMATIONS) : [];
+      const formHtml = formations.length ? `<div class="ship-list-box"><b>陣形: ${form.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${form.desc})</span><div class="route-chip-list">${formations.map((fm) => `<button type="button" class="route-chip form-chip ${form.key === fm.key ? 'active' : ''}" data-form-key="${fm.key}">${fm.short}</button>`).join('')}</div></div>` : '';
+      const hasAswCap = (sum?.totalAsw || 0) > 0;
+      const tacticalToggleHtml = `<div class="route-chip-list">` +
+        `<button type="button" class="route-chip ${f.zigzag ? 'active' : ''}" id="btn-zigzag-toggle">${f.zigzag ? '〰 之字運動:ON' : '〰 之字運動:OFF'}</button>` +
+        `${hasAswCap ? `<button type="button" class="route-chip ${f.aswSweepMode ? 'asw-active' : ''}" id="btn-asw-toggle">${f.aswSweepMode ? '💣 対潜掃討:ON' : '💣 対潜掃討:OFF'}</button>` : ''}` +
+        `</div>`;
+
+      detailMeta.innerHTML =
+        `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
+        `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span>` +
+        `<span>弾薬: <b class="${(f.ammoPct ?? 100) < 35 ? 'warn-text' : ''}">${f.ammoPct ?? 100}%</b> / 缶水: <b class="${(f.waterPct ?? 100) < 35 ? 'warn-text' : ''}">${Math.round(f.waterPct ?? 100)}%</b></span>` +
+        `<span>視界・電探: <b>${sensorLabel}</b></span>${portResupplyHtml}${bombardHtml}${cargoHtml}` +
+        `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '🔇 封止中' : '📡 封止解除'}</button></div>` +
+        `${tacticalToggleHtml}${formHtml}${airHtml}<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+
+      detailMeta.querySelectorAll('[data-form-key]').forEach((btn) => {
+        btn.onclick = () => {
+          const fk = btn.dataset.formKey;
+          if (f.formation !== fk) {
+            const prevKt = api.getFleetMovementSpec(f, fState).speedKt;
+            f.formation = fk;
+            const nextForm = shipApi.getFormationSpec(fk, fState?.doctrine), nextKt = api.getFleetMovementSpec(f, fState).speedKt;
+            selectFleet(f);
+            addLog(`⚓ ${f.short}: 戦術陣形を「${nextForm.name}」へ変更（速力${prevKt}kt→${nextKt}kt / ${nextForm.desc}）`);
+          }
+        };
+      });
+      $('btn-zigzag-toggle').onclick = () => {
+        f.zigzag = !f.zigzag;
+        selectFleet(f);
+        addLog(f.zigzag ? `〰 ${f.short}: 之字運動（ジグザグ航行）を開始（実効速力-12%／魚雷・爆撃回避率向上）。` : `➡ ${f.short}: 之字運動を解除し直進航行へ復帰しました。`);
+      };
+      if ($('btn-asw-toggle')) $('btn-asw-toggle').onclick = () => {
+        f.aswSweepMode = !f.aswSweepMode;
+        selectFleet(f);
+        addLog(f.aswSweepMode ? `💣 ${f.short}: 対潜掃討モードを開始（ソナー探知範囲拡大・爆雷集中制圧を実施）。` : `⚓ ${f.short}: 対潜掃討モードを解除しました。`);
+      };
+    }
 
     if (nearbyPort) {
       $('btn-port-resupply').onclick = () => {
@@ -878,7 +991,7 @@
         const res = api.unloadFleetCargoToBase(f, nearbyPort.base, battleState.currentTurn);
         if (!res.ok) return addLog(`⚠ 揚陸不可: ${res.reason}`);
         selectFleet(f);
-        addLog(`📦【揚陸完了】${f.short}が${nearbyPort.base.short}へ揚陸（${res.summaryText}／船団残物資:${res.leftTotal}）。`);
+        addLog(`📦【揚陸完了】${f.short}が${nearbyPort.base.short}へ揚陸（${res.summaryText}／残積載物資:${res.leftTotal}）。`);
       };
     }
 
@@ -908,26 +1021,15 @@
 
     bindOrdnanceBoxEvents('fleet', f, () => selectFleet(f));
     renderShipChips($('fleet-ship-chips'), f, true);
-    [['eco', spec.ecoKt, '経済航行（燃料節約）'], ['cruise', spec.cruiseKt, '通常航行'], ['max', spec.maxKt, '最大船速（燃料消費増）']].forEach(([m, kt, lbl]) => {
+    [['eco', spec.ecoKt, isSub ? '微速潜航' : '経済航行（燃料節約）'], ['cruise', spec.cruiseKt, '通常航行'], ['max', spec.maxKt, isSub ? '全力航行' : '最大船速（燃料消費増）']].forEach(([m, kt, lbl]) => {
       $(`spd-${m}`).onclick = () => { if (spec.mode !== m) { f.speedMode = m; selectFleet(f); addLog(`${f.short}: ${lbl}（${kt}kt）へ変更`); } };
     });
-    detailMeta.querySelectorAll('[data-form-key]').forEach((btn) => {
-      btn.onclick = () => {
-        const fk = btn.dataset.formKey;
-        if (f.formation !== fk) {
-          const prevKt = api.getFleetMovementSpec(f, fState).speedKt;
-          f.formation = fk;
-          const nextForm = shipApi.getFormationSpec(fk, fState?.doctrine), nextKt = api.getFleetMovementSpec(f, fState).speedKt;
-          selectFleet(f);
-          addLog(`⚓ ${f.short}: 戦術陣形を「${nextForm.name}」へ変更（速力${prevKt}kt→${nextKt}kt / ${nextForm.desc}）`);
-        }
-      };
-    });
     $('btn-radio-toggle').onclick = () => {
+      if (isSub && f.subDepth !== 'surface') return addLog(`⚠ ${f.short}は潜航中のため無線を送信できません（水上航行時のみ解除可）。`);
       f.radioSilence = !isSilent;
       if (f.radioSilence && (activeMode === 'air_recon' || activeMode === 'air_strike')) setMode('inspect');
       selectFleet(f);
-      addLog(f.radioSilence ? `🔇 ${f.short}: 無線封止を実施（敵通信傍受を回避／艦載機発進不可）。` : `📡 ${f.short}: 無線封止を解除（艦載機発進可能／敵方位測定の危険あり）。`);
+      addLog(f.radioSilence ? `🔇 ${f.short}: 無線封止を実施（敵通信傍受を回避／搭載機発進不可）。` : `📡 ${f.short}: 無線封止を解除（搭載機発進可能／敵方位測定の危険あり）。`);
     };
     updateUI();
   }
@@ -966,7 +1068,7 @@
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
       const tLat = hitEnemy ? hitEnemy.displayLat : Number(g.lat.toFixed(3)), tLon = hitEnemy ? hitEnemy.displayLon : Number(g.lon.toFixed(3));
       const dispIntel = hitEnemy ? map.getFleetDisplayInfo(hitEnemy.item, playerSide) : null;
-      const knownEnemyName = hitEnemy ? ((dispIntel?.detailLevel || 1) >= 2 ? hitEnemy.item.short : '敵艦影') : '';
+      const knownEnemyName = hitEnemy ? ((dispIntel?.detailLevel || 1) >= 2 ? hitEnemy.item.short : (hitEnemy.item.type === 'SS' ? '敵潜反応' : '敵艦影')) : '';
       const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, hitEnemy && hitEnemy.displayMode === 'visible' ? hitEnemy.item.id : null, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance, battleState.factions, knownEnemyName);
       if (!res.ok) return addLog(`⚠ 発進不可: ${res.reason}`);
       battleState.airFlights.push(res.flight);
@@ -978,7 +1080,7 @@
     const ctrlF = getControllableFleet();
     if (activeMode === 'waypoint' && ctrlF && battleState.currentTurn < maxTurn) {
       const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], battleState.fleets.filter((f) => f.owner === playerSide), playerSide, false);
-      if (hitF) { if (hitF.item.id !== ctrlF.id) { selectFleet(hitF.item); addLog(`艦隊切替: ${hitF.item.name}`); } return; }
+      if (hitF) { if (hitF.item.id !== ctrlF.id) { selectFleet(hitF.item); addLog(`部隊切替: ${hitF.item.name}`); } return; }
       const g = map.pixelToGeo(sx, sy, viewW, viewH), startPt = ctrlF.waypoints.length ? ctrlF.waypoints[ctrlF.waypoints.length - 1] : [ctrlF.lat, ctrlF.lon];
       const res = map.buildAvoidanceWaypoints(startPt, [Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))], battleState.bases);
       if (res.blockedByLand) return addLog(`⚠ ${ctrlF.short}: 陸地の上には進路を指定できません（海面をタップしてください）`);
@@ -994,7 +1096,7 @@
       if (hit.type === 'fleet') {
         selectFleet(hit.item);
         const disp = map.getFleetDisplayInfo(hit.item, playerSide);
-        addLog(hit.item.owner === playerSide ? `艦隊選択: ${hit.item.name}` : disp?.mode === 'ghost' ? `最終確認情報: ${disp.detailLevel >= 2 ? hit.item.name : '敵艦影'}（T${disp.intel?.lastTurn}地点）` : `敵艦隊選択: ${disp?.detailLevel >= 2 ? hit.item.name : '正体不明の敵艦隊'}`);
+        addLog(hit.item.owner === playerSide ? `部隊選択: ${hit.item.name}` : disp?.mode === 'ghost' ? `最終確認情報: ${disp.detailLevel >= 2 ? hit.item.name : '敵部隊反応'}（T${disp.intel?.lastTurn}地点）` : `敵部隊選択: ${disp?.detailLevel >= 2 ? hit.item.name : '正体不明の敵反応'}`);
       } else { selectBase(hit.item); addLog(`拠点選択: ${hit.item.name}（${api.ownerLabel(hit.item.owner)}）`); }
     }
   }
@@ -1039,7 +1141,7 @@
   };
   btnStrike.onclick = () => {
     const src = getControllableAirSource();
-    if (src && battleState.currentTurn < maxTurn && activeMode !== 'air_strike') {
+    if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
       addLog('モード: 攻撃発進（左パネルで爆弾種別を確認し、敵艦隊・目標海域をタップして発進）');
@@ -1059,7 +1161,8 @@
     const playerSide = getPlayerSide();
     api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog).forEach((ev) => {
       if (ev.observer !== playerSide) return;
-      const label = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵艦影';
+      const isSub = ev.targetFleet?.type === 'SS';
+      const label = ev.detailLevel >= 2 ? ev.targetFleet.name : (isSub ? '正体不明の敵潜水艦反応' : '正体不明の敵艦影');
       if (ev.type === 'discovered') addLog(`❗${ev.isRadar ? '【電探探知】' : '【索敵発見】'}${ev.spotterName}が「${label}」を探知（距離${ev.distanceNm}nm / ${api.getDetailLevelLabel(ev.detailLevel)}）！`);
       else if (ev.type === 'upgraded') addLog(`🔍【接触精密化】${ev.spotterName}が「${label}」の詳細を識別（${api.getDetailLevelLabel(ev.detailLevel)}）。`);
       else if (ev.type === 'lost') addLog(`🌫【接触喪失】「${label}」を視界から見失いました（最終確認: ${ev.headingText}）。`);
@@ -1096,6 +1199,7 @@
     });
 
     const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
+    api.processSubmarineHourlyCycle?.(battleState.fleets, playerSide).forEach(addLog);
     api.processHourlyBaseRepairs?.(battleState.bases, playerSide, battleState.factions).forEach(addLog);
     if (info.hour === 6) api.processDailyBaseLogistics?.(battleState.bases, playerSide).forEach(addLog);
     airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, playerSide).forEach(addLog);
@@ -1120,7 +1224,7 @@
           if (f.owner === playerSide || f.intel?.[playerSide]?.visible) dmgLogs.forEach(addLog);
         });
         f.ships = (f.ships || []).filter((sh) => !sh.sunk);
-        if (!f.ships.length && (f.owner === playerSide || f.intel?.[playerSide]?.everSpotted)) addLog(`💀【艦隊全滅】${f.name}は所属艦をすべて失い消滅しました。`);
+        if (!f.ships.length && (f.owner === playerSide || f.intel?.[playerSide]?.everSpotted)) addLog(`💀【部隊全滅】${f.name}は所属艦をすべて失い消滅しました。`);
       });
       battleState.fleets = battleState.fleets.filter((f) => f.ships.length > 0);
     }
@@ -1129,7 +1233,7 @@
     addLog(`--- Turn ${info.turn} (${info.dateText} ${info.phaseIcon}${info.phaseLabel}) ---`);
     if (battleState.currentTurn >= battleState.maxTurn) addLog('🏁【戦闘終了】作戦期間が終了しました。');
 
-    api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear).forEach((rf) => {
+    api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear, battleState.factions).forEach((rf) => {
       battleState.fleets.push(rf);
       if (rf.owner === playerSide) addLog(`⚓【増援到着】${rf.name}が戦域に到着しました！`);
     });
@@ -1137,7 +1241,7 @@
     api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, playerSide, info.phase).forEach(addLog);
     runReconCheck(info.phase, battleState.currentTurn);
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
-    else if (selectedType === 'fleet') { selectedId = null; detailName.textContent = '艦隊消滅'; detailMeta.textContent = '選択中の艦隊は全滅しました。'; updateUI(); }
+    else if (selectedType === 'fleet') { selectedId = null; detailName.textContent = '部隊消滅'; detailMeta.textContent = '選択中の部隊は全滅しました。'; updateUI(); }
     else { const b = api.getBaseById(selectedId, battleState.bases); if (b) selectBase(b); else updateUI(); }
   };
 
@@ -1159,7 +1263,7 @@
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（敵AI自律行動ルーチン・識別図譜・交戦マーカー稼働）。');
+  addLog('戦闘マップ初期化完了（潜水艦戦・対潜掃討・特殊潜航艇・之字運動システム稼働）。');
 })();
 </script>
 </body>
