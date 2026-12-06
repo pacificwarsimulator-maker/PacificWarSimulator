@@ -266,7 +266,7 @@
     [(t) => t.startsWith('--- Turn'), 'log-turn'],
     [(t) => /【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】/.test(t), 'log-sink'],
     [(t) => /【空襲発生】|【拠点空襲発生|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(t), 'log-combat'],
-    [(t) => /【索敵発見】|【電探探知】|【接触精密化】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】/.test(t), 'log-recon'],
+    [(t) => /【索敵発見】|【電探探知】|【接触精密化】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(t), 'log-recon'],
     [(t) => /【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(t), 'log-warn']
   ];
 
@@ -733,7 +733,38 @@
     detailName.className = 'unit-name ' + ownerClass(b.owner);
 
     if (b.owner !== playerSide && b.owner !== 'NEUTRAL') {
-      detailMeta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span><span>泊地Lv: <b>${b.portLv}</b></span><span style="color:#9bc5e8;">守備戦力・5物資・配備機数は戦場の霧により不明</span><span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span>`;
+      api.ensureBaseIntel?.(b);
+      const snap = b.intel?.[playerSide];
+      const baseCur = api.AIRBASE_TYPES?.[b.airType] || { shortIcon: '[拠]', label: '拠点', summary: '' };
+      const basicStatus = (b.airbaseLv || 0) > 0 ? `${baseCur.label} Lv${b.airbaseLv}` : '未設営拠点';
+
+      let intelHtml = '';
+      if (!snap || !snap.everInspected) {
+        intelHtml = `<div class="ship-list-box" style="color:#9bc5e8;"><b>偵察・情報状況:</b> 未偵察（開戦前の地図情報のみ）<br>※守備戦力・5物資・現在の滑走路被害・配備機数は戦場の霧により不明です。</div>`;
+      } else {
+        const age = Math.max(0, battleState.currentTurn - (snap.lastTurn || battleState.currentTurn));
+        const ageText = age === 0 ? '最新確認' : `${age}時間前の記録・自動更新なし`;
+        const airEstText = snap.estAirCount === null ? '不明' : snap.estAirCount === 0 ? '駐機影なし' : snap.confirmedAirKeys?.length
+          ? `約${snap.estAirCount}機（${snap.confirmedAirKeys.map((k) => airApi?.AIRCRAFT_TYPES?.[k]?.short || k).join('・')}等を確認）`
+          : `約${snap.estAirCount}機（遠距離のため機種不明）`;
+        const defText = snap.detailLevel >= 2
+          ? (snap.observedDefenses?.length ? snap.observedDefenses.join('・') : '目立った対空・要塞陣地を確認せず')
+          : '不明（低空精密偵察または交戦で判明）';
+
+        intelHtml =
+          `<div class="ship-list-box">` +
+          `<div style="margin-bottom:3px;"><span class="facility-badge ghost-badge">[情報記録] T${snap.lastTurn} (${snap.lastDateText}) / ${snap.spotterName}（${ageText}）</span></div>` +
+          `<div><b>滑走路・施設状況:</b> ${snap.runwayStatus}</div>` +
+          `<div><b>駐留航空機（推定）:</b> ${airEstText}</div>` +
+          `<div><b>確認された防空・防御:</b> ${defText}</div>` +
+          `${snap.combatReportText ? `<div style="margin-top:2px;color:#ffd599;"><b>直近攻撃報告:</b> ${snap.combatReportText}</div>` : ''}` +
+          `<div style="margin-top:3px;font-size:9.5px;color:#8fb7d9;">※守備兵力総数・5物資残量は不明。現況を知るには再偵察が必要です。</div></div>`;
+      }
+
+      detailMeta.innerHTML =
+        `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${basicStatus}</span></span>` +
+        `<span>泊地Lv: <b>${b.portLv}</b></span>${intelHtml}` +
+        `<span style="width:100%;color:#9bc5e8;">特性: ${baseCur.summary}</span>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
     }
@@ -818,6 +849,7 @@
 
     const nearbyPort = api.findNearbyFriendlyBase(f, 15, battleState.bases), portOpLocked = f.portOpDoneTurn === battleState.currentTurn;
     const nearbyEnemyBase = !isSub && api.findNearbyEnemyBase?.(f, 15, battleState.bases, playerSide);
+    const nearbyCarrierSub = isSub ? api.findNearbyCarrierSub?.(f, battleState.fleets, 10) : null;
     const cargoEntries = f.cargoLoad ? api.SUPPLY_TYPES.filter((t) => (f.cargoLoad[t.key] || 0) > 0) : [];
     const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad : [];
     const cargoHtml = (cargoEntries.length > 0 || troopEntries.length > 0)
@@ -825,6 +857,7 @@
         `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}へ${isSub ? '隠密揚陸' : '揚陸'}${portOpLocked ? '(本ターン済)' : ''}</button></div>` : `<div style="font-size:9.5px;color:#8fb7d9;">※自軍拠点の15nm以内に接近すると揚陸可能</div>`}</div>` : '';
 
     const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : isSub ? '（燃料・魚雷・充電）' : '（燃料・弾薬・缶水）'}</button></div>` : '';
+    const recoverMidgetHtml = nearbyCarrierSub ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-recover-midget">母潜（${nearbyCarrierSub.fleet.short} / ${Math.round(nearbyCarrierSub.nm)}nm）へ収容</button></div>` : '';
     const hasEnemyAirFac = nearbyEnemyBase && ['airfield', 'seaplane'].includes(nearbyEnemyBase.base.airType) && (nearbyEnemyBase.base.airbaseLv || 0) > 0;
     const curBombardMode = hasEnemyAirFac ? bombardTargetMode : 'troops';
     const bombardHtml = nearbyEnemyBase
@@ -850,7 +883,7 @@
         `<span>搭載魚雷: <b class="${(sum?.totalTorpCount || 0) <= 2 ? 'warn-text' : ''}">${sum?.totalTorpCount ?? 0}本</b></span>` +
         `<span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
         `<span>探知圏: <b>${f.subDepth === 'surface' ? `水上視界${sens.visualNm}nm` : `水中聴音${sens.sonarNm}nm`}</b></span>` +
-        `${portResupplyHtml}${cargoHtml}${subCtrlHtml}${spdButtonsHtml}${airHtml}<div class="ship-list-box"><b>所属艦 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+        `${recoverMidgetHtml}${portResupplyHtml}${cargoHtml}${subCtrlHtml}${spdButtonsHtml}${airHtml}<div class="ship-list-box"><b>所属艦 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
 
       detailMeta.querySelectorAll('[data-sub-depth]').forEach((btn) => {
         btn.onclick = () => { const res = shipApi.setSubmarineDepth(f, btn.dataset.subDepth); if (!res.ok) return addLog(`【警告】深度変更不可: ${res.reason}`); selectFleet(f); addLog(`${f.short}: 潜航深度を「${res.label}」へ変更しました。`); };
@@ -859,6 +892,13 @@
         const res = shipApi.launchMidgetFromSub(f);
         if (!res.ok) return addLog(`【警告】甲標的発進不可: ${res.reason}`);
         battleState.fleets.push(res.childFleet); selectFleet(res.childFleet); addLog(`【特殊潜航艇発進】${res.carrierName}より「${res.midgetName}」が潜航発進しました！`);
+      };
+      if ($('btn-recover-midget') && nearbyCarrierSub) $('btn-recover-midget').onclick = () => {
+        const res = shipApi.recoverMidgetToSub(f, nearbyCarrierSub.fleet);
+        if (!res.ok) return addLog(`【警告】母潜収容不可: ${res.reason}`);
+        battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
+        selectFleet(nearbyCarrierSub.fleet);
+        addLog(`【特殊潜航艇収容】${res.midgetName}が母潜${res.hostSubName}（${res.carrierName}）へ無事収容されました！`);
       };
     } else {
       const sensorLabel = `目視${sens.visualNm}nm${sens.surfaceRadarNm > 0 ? `/水上電探${sens.surfaceRadarNm}nm` : ''}${sens.airRadarNm > 0 ? `/対空電探${sens.airRadarNm}nm` : ''}${sens.sonarNm > 2 ? `/聴音${sens.sonarNm}nm` : ''}`;
