@@ -253,6 +253,66 @@
     };
   }
 
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+
+  function ensureBaseIntel(base) {
+    if (!base) return;
+    if (!base.intel || typeof base.intel !== 'object') base.intel = { JP: createEmptyBaseIntel(), US: createEmptyBaseIntel() };
+    ['JP', 'US'].forEach((side) => {
+      if (!base.intel[side]) base.intel[side] = createEmptyBaseIntel();
+    });
+  }
+
+  function recordBaseIntelSnapshot(base, observer, opts = {}) {
+    if (!base || !observer || base.owner === observer || base.owner === 'NEUTRAL') return null;
+    ensureBaseIntel(base);
+    const prev = base.intel[observer], turn = opts.turn || 1, lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
+    const snap = {
+      ...prev,
+      everInspected: true,
+      lastTurn: turn,
+      lastDateText: getTurnInfo(turn).dateText,
+      spotterName: opts.spotterName || prev.spotterName || '偵察部隊',
+      detailLevel: Math.max(prev.detailLevel || 0, lv)
+    };
+
+    const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
+    if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
+      if (typeof opts.runwayDamageKnown === 'number') {
+        snap.runwayDamageKnown = opts.runwayDamageKnown;
+        snap.runwayStatus = opts.runwayDamageKnown >= 80 ? `使用不能（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 45 ? `大破・制限中（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown > 0 ? `一部損傷（被害約${opts.runwayDamageKnown}%）` : '発着支障なし';
+      } else if (!opts.isCombatReport) {
+        snap.runwayDamageKnown = lv >= 2 ? rwDmg : null;
+        snap.runwayStatus = rwDmg >= 80 ? (lv >= 2 ? `使用不能（被害約${rwDmg}%）` : '滑走路大破・使用不能') : rwDmg >= 45 ? (lv >= 2 ? `半壊・大型機不可（被害約${rwDmg}%）` : '滑走路損傷・発着制限') : rwDmg > 0 ? (lv >= 2 ? `軽微損傷（被害約${rwDmg}%）` : '滑走路に一部弾痕あり') : '滑走路異常なし';
+      }
+    } else if ((base.airbaseLv || 0) > 0) {
+      snap.runwayStatus = `${(AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.seaplane).label}稼働中`;
+    } else {
+      snap.runwayStatus = '航空施設なし';
+    }
+
+    if (!opts.isCombatReport) {
+      const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
+      const errRate = lv >= 2 ? 0.15 : 0.32;
+      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (1 + (Math.random() * 2 - 1) * errRate)));
+      const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
+      snap.confirmedAirKeys = lv >= 2 ? keys.slice(0, 3) : [];
+      if (lv >= 2) {
+        const fac = base.facilities || {};
+        const defs = [];
+        if ((fac.aa?.lv || 0) >= 2) defs.push('高射砲陣地');
+        if ((fac.radar?.lv || 0) >= 1) defs.push('防空電探施設');
+        if ((fac.coastal?.lv || 0) >= 2) defs.push('沿岸砲台');
+        if ((fac.bunker?.lv || 0) >= 2) defs.push('掩体壕・トーチカ群');
+        if ((fac.mines?.lv || 0) >= 1) defs.push('泊地機雷原警戒');
+        snap.observedDefenses = defs;
+      }
+    }
+    if (opts.combatReportText) snap.combatReportText = opts.combatReportText;
+    base.intel[observer] = snap;
+    return snap;
+  }
+
   const BASE_ROWS = [
     ['rabaul', 'ラバウル航空基地', 'ラバウル', 'JP', -4.20, 152.17, 'right', 'major_island', 'river', [5000, 4500, 4000, 3500, 2500], 'airfield', 5, 'airfield', 5, 5, { aa: 4, bunker: 3, coastal: 3, mines: 2, radar: 1 },
       [{ id: 'jp_rabaul_eng', name: '第8方面軍設営隊', owner: 'JP', category: 'engineer', manpower: 1200, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 12 } }, { id: 'jp_rabaul_aa', name: 'ラバウル防空・要塞砲隊', owner: 'JP', category: 'coastalArtillery', manpower: 950, orgPct: 100, equipment: { type88_75mm_aa: 18, jp_127mm_aa: 6, jp_15cm_coastal: 4, type96_25mm: 16 } }],
@@ -291,6 +351,7 @@
     };
     b.facilities = createDefaultFacilities(b);
     b.maxStock = getBaseMaxStock(b);
+    ensureBaseIntel(b);
     global.SolomonAircraft?.initBaseAirUnits(b);
     return b;
   });
@@ -342,10 +403,12 @@
       ordnanceState: rawBase.ordnanceState ? { ...rawBase.ordnanceState } : undefined,
       groundUnits: cloneGroundUnits(rawBase.groundUnits),
       facilities: rawBase.facilities ? JSON.parse(JSON.stringify(rawBase.facilities)) : createDefaultFacilities(rawBase),
+      intel: rawBase.intel ? JSON.parse(JSON.stringify(rawBase.intel)) : undefined,
       knownBy: rawBase.knownBy ? { ...rawBase.knownBy } : { JP: true, US: true },
       routes: Array.isArray(rawBase.routes) ? rawBase.routes.map((r) => ({ ...r, waypoints: (r.waypoints || []).map((w) => [...w]) })) : []
     };
     b.maxStock = getBaseMaxStock(b);
+    ensureBaseIntel(b);
     global.SolomonAircraft?.initBaseAirUnits(b);
     return b;
   }
@@ -458,6 +521,21 @@
   const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === fleet.owner);
   const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === (fleet.owner === 'JP' ? 'US' : 'JP') && isBaseKnownTo(b, observerSide));
 
+  function findNearbyCarrierSub(midgetFleet, fleets, maxNm = 10) {
+    const shipApi = global.SolomonShips;
+    if (!midgetFleet || !shipApi) return null;
+    const isRecoverableMidget = (midgetFleet.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.isMidget && !shipApi.SHIP_CLASSES[sh.classKey]?.canRecharge);
+    if (!isRecoverableMidget) return null;
+
+    const cands = (fleets || []).filter((f) => f.id !== midgetFleet.id && f.owner === midgetFleet.owner && f.type === 'SS' && (f.ships || []).some((sh) => {
+      if (sh.sunk) return false;
+      const cap = shipApi.SHIP_CLASSES[sh.classKey]?.midgetCap || 0;
+      return cap > 0 && (sh.midgetCount || 0) < cap;
+    })).map((f) => ({ fleet: f, nm: calcNauticalMiles(midgetFleet.lat, midgetFleet.lon, f.lat, f.lon) })).filter((x) => x.nm <= maxNm);
+
+    return cands.sort((a, b) => (a.fleet.id === midgetFleet.parentFleetId ? -1 : b.fleet.id === midgetFleet.parentFleetId ? 1 : a.nm - b.nm))[0] || null;
+  }
+
   function resupplyFleetAtBase(fleet, base, turn = 1) {
     if (!fleet || !base || fleet.owner !== base.owner) return { ok: false, reason: '補給可能な自軍拠点がありません。' };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
@@ -465,12 +543,13 @@
     if (!aliveShips.length) return { ok: false, reason: '艦隊に艦艇が存在しません。' };
 
     const shipApi = global.SolomonShips, isSub = fleet.type === 'SS';
+    const isMidget = isSub && aliveShips.every((sh) => shipApi?.SHIP_CLASSES[sh.classKey]?.isMidget);
     const needTorps = isSub ? aliveShips.reduce((a, sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 0; return a + Math.max(0, maxT - (sh.torpCount ?? maxT)); }, 0) : 0;
     const curAmmoPct = fleet.ammoPct ?? 100, curWaterPct = fleet.waterPct ?? 100, curBat = fleet.batteryPct ?? 100;
     const needFuel = Math.max(0, Math.ceil((fleet.maxFuel || 1000) - (fleet.fuel || 0)));
-    const needAmmo = (curAmmoPct < 100 || needTorps > 0) ? Math.max(1, Math.ceil(((100 - curAmmoPct) / 100) * aliveShips.length * 22 + needTorps * 2)) : 0;
-    const needWater = curWaterPct < 100 ? Math.max(1, Math.ceil(((100 - curWaterPct) / 100) * aliveShips.length * 16)) : 0;
-    const needFood = Math.max(5, Math.round(aliveShips.length * 4));
+    const needAmmo = (curAmmoPct < 100 || needTorps > 0) ? Math.max(1, Math.ceil(((100 - curAmmoPct) / 100) * aliveShips.length * (isMidget ? 4 : 22) + needTorps * 2)) : 0;
+    const needWater = isMidget ? 0 : (curWaterPct < 100 ? Math.max(1, Math.ceil(((100 - curWaterPct) / 100) * aliveShips.length * 16)) : 0);
+    const needFood = isMidget ? 2 : Math.max(5, Math.round(aliveShips.length * 4));
     if (!needFuel && !needAmmo && !needWater && (!isSub || curBat >= 100)) return { ok: false, reason: `${fleet.short}はすでに燃料・弾薬・缶水・電池ともに満タンです。` };
 
     const gotFuel = Math.min(base.fuel || 0, needFuel), gotAmmo = Math.min(base.ammo || 0, needAmmo), gotWater = Math.min(base.water || 0, needWater), gotFood = Math.min(base.food || 0, needFood);
@@ -1194,9 +1273,10 @@
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
     TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers, advanceFactionResearchAndDoctrine, getEraDoctrineProfile, getEraMaxShips,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
+    ensureBaseIntel, recordBaseIntelSnapshot,
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle,
-    findNearbyFriendlyBase, findNearbyEnemyBase, resupplyFleetAtBase, unloadFleetCargoToBase,
+    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyCarrierSub, resupplyFleetAtBase, unloadFleetCargoToBase,
     createInitialBases, createInitialFleets, spawnReinforcementFleets,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
     createBattleState, exportBattleState, importBattleState,
