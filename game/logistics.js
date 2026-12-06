@@ -39,9 +39,9 @@
   const phaseScale = (phase) => phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
   const SUPPLY_TYPES = [
-    { key: 'fuel', label: '燃料', icon: '⛽' }, { key: 'ammo', label: '弾薬', icon: '💣' },
-    { key: 'food', label: '糧食', icon: '🍚' }, { key: 'water', label: '真水', icon: '💧' },
-    { key: 'cement', label: 'セメント', icon: '🧱' }
+    { key: 'fuel', label: '燃料', icon: '■' }, { key: 'ammo', label: '弾薬', icon: '▲' },
+    { key: 'food', label: '糧食', icon: '●' }, { key: 'water', label: '真水', icon: '◆' },
+    { key: 'cement', label: 'セメント', icon: '▪' }
   ];
 
   const WATER_SOURCES = {
@@ -51,10 +51,10 @@
   };
 
   const AIRBASE_TYPES = {
-    airfield:   { key: 'airfield', label: '飛行場', shortIcon: '✈', rangePerLv: 85, ringLabel: '航空行動圏', ringStroke: 'rgba(255,224,130,0.30)', ringFill: 'rgba(255,224,130,0.04)', ringText: 'rgba(255,224,130,0.85)', ringDash: [6, 4], canLaunch: true, summary: '全機種運用可（Lv3以上で大型機解禁）・攻撃隊発進/補給/退避受入' },
-    seaplane:   { key: 'seaplane', label: '水上機基地', shortIcon: '🌊', rangePerLv: 110, ringLabel: '水上機哨戒圏', ringStroke: 'rgba(77,208,225,0.34)', ringFill: 'rgba(77,208,225,0.04)', ringText: 'rgba(128,222,234,0.88)', ringDash: [6, 4], canLaunch: true, summary: '水上機・飛行艇専用・広域哨戒・滑走路破壊無効' },
-    emergency:  { key: 'emergency', label: '不時着場', shortIcon: '✚', rangePerLv: 60, ringLabel: '不時着回収圏', ringStroke: 'rgba(129,199,132,0.34)', ringFill: 'rgba(129,199,132,0.04)', ringText: 'rgba(165,214,167,0.88)', ringDash: [3, 4], canLaunch: false, summary: '攻撃発進不可・圏内で燃料切れ/被弾帰還中の味方機を回収し全損防止' },
-    watchtower: { key: 'watchtower', label: '監視哨', shortIcon: '👁', rangePerLv: 18, ringLabel: '早期警戒監視圏', ringStroke: 'rgba(186,104,200,0.36)', ringFill: 'rgba(186,104,200,0.04)', ringText: 'rgba(206,147,216,0.88)', ringDash: [2, 4], canLaunch: false, summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ即時通報' }
+    airfield:   { key: 'airfield', label: '飛行場', shortIcon: '[飛]', rangePerLv: 85, ringLabel: '航空行動圏', ringStroke: 'rgba(255,224,130,0.30)', ringFill: 'rgba(255,224,130,0.04)', ringText: 'rgba(255,224,130,0.85)', ringDash: [6, 4], canLaunch: true, summary: '全機種運用可（Lv3以上で大型機解禁）・攻撃隊発進/補給/退避受入' },
+    seaplane:   { key: 'seaplane', label: '水上機基地', shortIcon: '[水]', rangePerLv: 110, ringLabel: '水上機哨戒圏', ringStroke: 'rgba(77,208,225,0.34)', ringFill: 'rgba(77,208,225,0.04)', ringText: 'rgba(128,222,234,0.88)', ringDash: [6, 4], canLaunch: true, summary: '水上機・飛行艇専用・広域哨戒・滑走路破壊無効' },
+    emergency:  { key: 'emergency', label: '不時着場', shortIcon: '[救]', rangePerLv: 60, ringLabel: '不時着回収圏', ringStroke: 'rgba(129,199,132,0.34)', ringFill: 'rgba(129,199,132,0.04)', ringText: 'rgba(165,214,167,0.88)', ringDash: [3, 4], canLaunch: false, summary: '攻撃発進不可・圏内で燃料切れ/被弾帰還中の味方機を回収し全損防止' },
+    watchtower: { key: 'watchtower', label: '監視哨', shortIcon: '[哨]', rangePerLv: 18, ringLabel: '早期警戒監視圏', ringStroke: 'rgba(186,104,200,0.36)', ringFill: 'rgba(186,104,200,0.04)', ringText: 'rgba(206,147,216,0.88)', ringDash: [2, 4], canLaunch: false, summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ即時通報' }
   };
 
   const TERRAIN_SIZES = {
@@ -227,7 +227,7 @@
         if (curDays >= node.requiredDays) {
           fState.unlockedTechs.push(node.key);
           recalculateFactionModifiers(fState, side);
-          if (side === playerSide) logs.push(`🔬【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
+          if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
         }
       });
 
@@ -243,7 +243,7 @@
         fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
         fState.unlockedDoctrines.push(nextDoc.key);
         recalculateFactionModifiers(fState, side);
-        if (side === playerSide) logs.push(`📘【戦訓ドクトリン確立】「${nextDoc.name}」を採用しました（${nextDoc.desc}）！`);
+        if (side === playerSide) logs.push(`【戦訓ドクトリン確立】「${nextDoc.name}」を採用しました（${nextDoc.desc}）！`);
       }
     });
     return logs;
@@ -497,9 +497,9 @@
       if (dailyWater > 0) b.water = Math.max(0, (b.water || 0) - dailyWater);
 
       if (b.owner === playerSide) {
-        if (b.food <= 0) logs.push(`🍚【糧食欠乏】${b.name}の糧食が底をつきました！駐留部隊の士気・航空整備効率が50%に低下します。`);
-        else if (b.food < dailyFood * 2) logs.push(`⚠【糧食逼迫】${b.name}の糧食残量が残りわずかです（残${b.food}）。`);
-        if (dailyWater > 0 && b.water <= 0) logs.push(`💧【真水欠乏】${b.name}の真水が枯渇しました！早急な給水輸送が必要です。`);
+        if (b.food <= 0) logs.push(`【糧食欠乏】${b.name}の糧食が底をつきました！駐留部隊の士気・航空整備効率が50%に低下します。`);
+        else if (b.food < dailyFood * 2) logs.push(`【糧食逼迫】${b.name}の糧食残量が残りわずかです（残${b.food}）。`);
+        if (dailyWater > 0 && b.water <= 0) logs.push(`【真水欠乏】${b.name}の真水が枯渇しました！早急な給水輸送が必要です。`);
       }
     });
     return logs;
@@ -515,8 +515,8 @@
       const prev = b.runwayDamage;
       b.runwayDamage = Math.max(0, prev - repairPts);
       if (b.owner === playerSide) {
-        if (b.runwayDamage === 0) logs.push(`🚧【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
-        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`🚧【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型機の発着が可能になりました。`);
+        if (b.runwayDamage === 0) logs.push(`【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
+        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型機の発着が可能になりました。`);
       }
     });
     return logs;
@@ -545,9 +545,9 @@
         f.batteryPct = Math.max(0, (f.batteryPct ?? 100) - drain);
         if (f.batteryPct === 0) {
           f.subDepth = 'surface';
-          if (f.owner === playerSide) logs.push(`🔋【強制浮上】${f.short}は蓄電池残量が枯渇したため海上へ強制浮上しました！`);
+          if (f.owner === playerSide) logs.push(`【強制浮上】${f.short}は蓄電池残量が枯渇したため海上へ強制浮上しました！`);
         } else if (f.batteryPct <= 15 && f.owner === playerSide && f.batteryPct + drain > 15) {
-          logs.push(`🔋【電池低下警告】${f.short}の蓄電池残量が${f.batteryPct}%に低下しています（夜間または敵圏外での浮上充電を推奨）。`);
+          logs.push(`【電池低下警告】${f.short}の蓄電池残量が${f.batteryPct}%に低下しています（夜間または敵圏外での浮上充電を推奨）。`);
         }
       }
     });
@@ -655,7 +655,7 @@
       if (phase === 'day' && fFlights.some((fl) => calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= 8)) {
         const nearFlight = fFlights.find((fl) => calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= 8);
         hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
-        logs.push(`❗【秘密監視哨発見】${nearFlight.shortName || nearFlight.name}が${hb.short}上空で偽装された敵沿岸監視哨のアンテナ・幕舎を視認しました！`);
+        logs.push(`【秘密監視哨発見】${nearFlight.shortName || nearFlight.name}が${hb.short}上空で偽装された敵沿岸監視哨のアンテナ・幕舎を視認しました！`);
         return;
       }
 
@@ -666,9 +666,9 @@
         const dfHits = sigintBases.filter((sb) => calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && Math.random() < 0.30);
         if (dfHits.length >= 2) {
           hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
-          logs.push(`📡【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
+          logs.push(`【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
         } else if (dfHits.length === 1 && Math.random() < 0.45) {
-          logs.push(`📻【怪電波傍受】${dfHits[0].short}が${bearingToCompass(calcBearingDeg(dfHits[0].lat, dfHits[0].lon, hb.lat, hb.lon))}方位の島嶼部から発せられる正体不明の短波無線を傍受（発信源未特定）。`);
+          logs.push(`【怪電波傍受】${dfHits[0].short}が${bearingToCompass(calcBearingDeg(dfHits[0].lat, dfHits[0].lon, hb.lat, hb.lon))}方位の島嶼部から発せられる正体不明の短波無線を傍受（発信源未特定）。`);
         }
       }
     });
@@ -802,9 +802,9 @@
   function getTurnInfo(turn, maxTurn = 72) {
     const safeTurn = Math.max(1, Math.min(maxTurn, Math.floor(turn || 1))), totalHours = 6 + (safeTurn - 1), hour = totalHours % 24;
     const dateText = `8/${24 + Math.floor(totalHours / 24)} ${String(hour).padStart(2, '0')}:00`;
-    if (hour === 5 || hour === 18) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'twilight', phaseLabel: hour === 5 ? '黎明' : '薄暮', phaseIcon: '🌅' };
-    if (hour >= 19 || hour <= 4) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'night', phaseLabel: '夜間', phaseIcon: '🌙' };
-    return { turn: safeTurn, maxTurn, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '☀' };
+    if (hour === 5 || hour === 18) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'twilight', phaseLabel: hour === 5 ? '黎明' : '薄暮', phaseIcon: '半明' };
+    if (hour >= 19 || hour <= 4) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'night', phaseLabel: '夜間', phaseIcon: '夜' };
+    return { turn: safeTurn, maxTurn, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '昼' };
   }
 
   function getFleetSensors(fleet, phase = 'day', factionState = null) {
@@ -914,7 +914,7 @@
           .map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
         if (hits.length && observer === playerSide) {
           const targetDesc = ef.type === 'SS' ? `${enemy === 'JP' ? '日本' : '米'}潜水艦` : enemyFleetLabel(enemy);
-          reports.push(`📡【通信傍受】${hits.join('・')}に${targetDesc}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
+          reports.push(`【通信傍受】${hits.join('・')}に${targetDesc}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
         }
       });
     });
@@ -1076,7 +1076,6 @@
     return { logs, combatMarkers };
   }
 
-  // 戦略パート（3日ターン）専用の通商破壊解決基盤（戦術戦闘マップでは発火しない）
   function resolveStrategicCommerceRaiding(battleState, seaZones = []) {
     if (!battleState || battleState.mode !== 'strategic') return { logs: [], reports: [] };
     const shipApi = global.SolomonShips;
@@ -1134,6 +1133,7 @@
     const doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
 
     const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
+    const enemyAirBases = (battleState.bases || []).filter((b) => b.owner === playerSide && isBaseKnownTo(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 75);
     const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
     const allEnemyFleets = (battleState.fleets || []).filter((f) => f.owner === playerSide && (f.ships || []).some((sh) => !sh.sunk));
     const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
@@ -1263,8 +1263,16 @@
         const d = calcNauticalMiles(originUnit.lat, originUnit.lon, c.estLat, c.estLon);
         if (d > maxRangeNm) return;
         const score = c.threatScore - d * 0.14;
-        if (!best || score > best.score) best = { contact: c, dist: d, score };
+        if (!best || score > best.score) best = { kind: 'fleet', contact: c, dist: d, score };
       });
+      if (!best) {
+        enemyAirBases.forEach((eb) => {
+          const d = calcNauticalMiles(originUnit.lat, originUnit.lon, eb.lat, eb.lon);
+          if (d > maxRangeNm) return;
+          const score = (eb.airbaseLv || 1) * 24 - d * 0.12;
+          if (!best || score > best.score) best = { kind: 'base', base: eb, dist: d, score };
+        });
+      }
       return best;
     };
 
@@ -1299,19 +1307,34 @@
       if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && (b.fuel || 0) >= 65 && (b.ammo || 0) >= 65) {
         const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm);
         if (targetPick) {
-          const c = targetPick.contact;
-          const bombType = c.hasHeavyArmor ? 'ap' : 'gp';
-          if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
-            airApi.startOrdnanceConversion('base', b);
-            return;
-          }
-          const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
-          if (launchRes.ok && launchRes.flight) {
-            battleState.airFlights.push(launchRes.flight);
-            activeAiFlights.push(launchRes.flight);
-            b.aiLastStrikeTurn = turn;
-            if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
-            return;
+          if (targetPick.kind === 'fleet') {
+            const c = targetPick.contact;
+            const bombType = c.hasHeavyArmor ? 'ap' : 'gp';
+            if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
+              airApi.startOrdnanceConversion('base', b);
+              return;
+            }
+            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
+            if (launchRes.ok && launchRes.flight) {
+              battleState.airFlights.push(launchRes.flight);
+              activeAiFlights.push(launchRes.flight);
+              b.aiLastStrikeTurn = turn;
+              if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
+              return;
+            }
+          } else if (targetPick.kind === 'base' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4) {
+            const eb = targetPick.base;
+            if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
+              airApi.startOrdnanceConversion('base', b);
+              return;
+            }
+            const launchRes = airApi.launchAirMission('base', b, 'strike', eb.lat, eb.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield' }, battleState.factions, eb.short, eb.id);
+            if (launchRes.ok && launchRes.flight) {
+              battleState.airFlights.push(launchRes.flight);
+              activeAiFlights.push(launchRes.flight);
+              b.aiLastBaseStrikeTurn = turn;
+              return;
+            }
           }
         }
       }
@@ -1418,7 +1441,7 @@
 
         if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
           const targetPick = pickStrikeTargetFromIntel(f, stCap.maxRangeNm);
-          if (targetPick) {
+          if (targetPick && targetPick.kind === 'fleet') {
             const c = targetPick.contact;
             const bombType = c.hasHeavyArmor ? 'ap' : 'gp';
             if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
