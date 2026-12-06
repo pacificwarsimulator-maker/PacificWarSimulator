@@ -558,7 +558,7 @@
     };
 
     (airFlights || []).forEach((fl) => {
-      if (sumSquadrons(fl.squadrons) <= 0) { logs.push(`💀 ${fl.name}は全機未帰還となりました。`); return; }
+      if (sumSquadrons(fl.squadrons) <= 0) { if (fl.owner === playerSide) logs.push(`💀 ${fl.name}は全機未帰還となりました。`); return; }
       fl.prevLat = fl.lat; fl.prevLon = fl.lon;
       const isPlayer = fl.owner === playerSide;
       const origin = fl.originType === 'fleet'
