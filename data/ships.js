@@ -394,7 +394,8 @@
       }
       if (target.type === 'torpedo' && dmg >= 28 && Math.random() < 0.34) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
-        return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し搭載酸素魚雷が誘爆！`];
+        const torpTerm = base.owner === 'JP' ? '搭載酸素魚雷' : '搭載魚雷';
+        return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${torpTerm}が誘爆！`];
       }
       if (target.type === 'magazine' && target.hp <= 48 && Math.random() < 0.54) {
         ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
