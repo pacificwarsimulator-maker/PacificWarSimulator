@@ -76,10 +76,10 @@
     shiratsuyu_dd: { ...BASE_JP_DD, name: '白露型駆逐艦', maxKt: 30, buoyancy: 22, gunPower: 15, note: '初春型の復原力問題を改善し、初めて61cm四連装魚雷発射管を採用した駆逐艦。', armament: { main: '12.7cm連装×2・単装×1(5門)', aaGun: 'なし', mg: '13mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { ...BASE_JP_DD.weaponLabels, mg2: '後部12.7cm連装・単装砲', sec_m: '13mm連装機銃' } },
     mutsuki_dd: { ...BASE_JP_DD, name: '睦月型駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 19, gunPower: 12, gunPen: 4, torpPower: 48, refitOptions: ['apd_transport', 'asw_upgrade'], note: '初めて61cm魚雷を搭載した旧式駆逐艦。ソロモン戦線では高速輸送（鼠輸送）にも活躍。', armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '61cm三連装魚雷×2基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '61cm三連装魚雷' } },
     kamikaze_dd: { ...BASE_JP_DD, name: '神風型駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 19, gunPower: 12, gunPen: 4, torpPower: 42, refitOptions: ['apd_transport', 'asw_upgrade'], note: '大正末期建造の旧式駆逐艦。前線護衛や小規模輸送任務に従事する。', armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '53cm連装魚雷×3基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '53cm連装魚雷' } },
-    pb_patrol: { owner: 'JP', name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, buoyancy: 18, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 8, gunPen: 4, torpPower: 0, refitOptions: ['asw_upgrade'], note: '旧式駆逐艦（峯風型等）を改造し、艦尾に大発動艇搭載用スロープを設けた強行輸送・哨戒艇。', armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×3基(6挺)', torp: 'なし', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { mg1: '1番12cm単装砲', mg2: '2番12cm単装砲', sec_m: '25mm連装機銃' } },
-    aux_cruiser: { owner: 'JP', name: '特設巡洋艦（報国丸級）', role: 'TP', layout: 'aux', ecoKt: 13, cruiseKt: 17, maxKt: 20, aa: 8, asw: 6, cargo: 10, buoyancy: 42, torpedoDefense: 0, airCap: 1, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 15, gunPen: 6, torpPower: 30, refitOptions: ['aa_defense', 'asw_upgrade'], note: '優秀貨客船を武装化した仮装巡洋艦。14cm砲・魚雷・爆雷・水偵を備え、無護衛でも限定的な反撃が可能。', armament: { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×2基(2門)', mg: '25mm連装機銃×2基(4挺)', torp: '53cm連装魚雷×2基(4門)', depthCharge: '爆雷投射機×1・爆雷12個' }, weaponLabels: { sec_m: '14cm単装砲・25mm機銃' } },
-    aux_gunboat: { owner: 'JP', name: '特設砲艦・特設駆潜艇', role: 'PB', layout: 'aux', ecoKt: 11, cruiseKt: 14, maxKt: 16, aa: 6, asw: 9, cargo: 4, buoyancy: 22, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 10, gunPen: 4, torpPower: 0, refitOptions: ['asw_upgrade'], note: '徴用捕鯨船や貨客船に12cm砲・爆雷を搭載した特設護衛艦艇。船団護衛や哨戒に投入される。', armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×2基(4挺)', torp: 'なし', depthCharge: '爆雷投射機×2・爆雷24個' }, weaponLabels: { sec_m: '12cm砲・25mm機銃' } },
-    tp_transport: { owner: 'JP', name: '特設輸送船', role: 'TP', layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2, asw: 0, cargo: 12, buoyancy: 36, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 2, gunPen: 1, torpPower: 0, refitOptions: ['aa_defense'], note: '徴用商船を改装した輸送船。大量の物資・兵員を搭載できるが、防御力・対空火力は極めて低い。', armament: { main: 'なし', aaGun: 'なし', mg: '自衛用7.7mm単装機銃×2', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_m: '自衛用7.7mm機銃' } },
+    pb_patrol: { owner: 'JP', name: '第一号型哨戒艇', role: 'PB', layout: 'pb', ecoKt: 11, cruiseKt: 15, maxKt: 18, aa: 6, asw: 11, cargo: 4, landingCraftCap: 2, buoyancy: 18, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 8, gunPen: 4, torpPower: 0, refitOptions: ['asw_upgrade'], note: '旧式駆逐艦（峯風型等）を改造し、艦尾に大発動艇2隻搭載用の傾斜スロープを設けた強行輸送・哨戒艇。', armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×3基(6挺)', torp: 'なし', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { mg1: '1番12cm単装砲', mg2: '2番12cm単装砲', sec_m: '25mm連装機銃' } },
+    aux_cruiser: { owner: 'JP', name: '特設巡洋艦（報国丸級）', role: 'TP', layout: 'aux', ecoKt: 13, cruiseKt: 17, maxKt: 20, aa: 8, asw: 6, cargo: 10, landingCraftCap: 2, buoyancy: 42, torpedoDefense: 0, airCap: 1, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 15, gunPen: 6, torpPower: 30, refitOptions: ['aa_defense', 'asw_upgrade'], note: '優秀貨客船を武装化した仮装巡洋艦。14cm砲・魚雷・爆雷・水偵を備え、無護衛でも限定的な反撃が可能。', armament: { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×2基(2門)', mg: '25mm連装機銃×2基(4挺)', torp: '53cm連装魚雷×2基(4門)', depthCharge: '爆雷投射機×1・爆雷12個' }, weaponLabels: { sec_m: '14cm単装砲・25mm機銃' } },
+    aux_gunboat: { owner: 'JP', name: '特設砲艦・特設駆潜艇', role: 'PB', layout: 'aux', ecoKt: 11, cruiseKt: 14, maxKt: 16, aa: 6, asw: 9, cargo: 4, landingCraftCap: 1, buoyancy: 22, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 10, gunPen: 4, torpPower: 0, refitOptions: ['asw_upgrade'], note: '徴用捕鯨船や貨客船に12cm砲・爆雷を搭載した特設護衛艦艇。船団護衛や哨戒に投入される。', armament: { main: '12cm単装砲×2基(2門)', aaGun: 'なし', mg: '25mm連装機銃×2基(4挺)', torp: 'なし', depthCharge: '爆雷投射機×2・爆雷24個' }, weaponLabels: { sec_m: '12cm砲・25mm機銃' } },
+    tp_transport: { owner: 'JP', name: '特設輸送船', role: 'TP', layout: 'aux', ecoKt: 10, cruiseKt: 13, maxKt: 16, aa: 2, asw: 0, cargo: 12, landingCraftCap: 2, buoyancy: 36, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 2, gunPen: 1, torpPower: 0, refitOptions: ['aa_defense'], note: '徴用商船を改装した輸送船。大量の物資・兵員を搭載できるが、防御力・対空火力は極めて低い。', armament: { main: 'なし', aaGun: 'なし', mg: '自衛用7.7mm単装機銃×2', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_m: '自衛用7.7mm機銃' } },
     i_boat_ss: { owner: 'JP', name: '伊号大型潜水艦（巡潜型）', role: 'SS', layout: 'ss', ecoKt: 12, cruiseKt: 16, maxKt: 22, subCruiseKt: 7, subDeepKt: 3, aa: 4, asw: 0, cargo: 2, buoyancy: 28, torpedoDefense: 0, airCap: 1, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 8, gunPen: 4, torpPower: 68, torpCount: 17, batteryMax: 100, midgetCap: 1, stealthBonus: 1.0, deepDiveBonus: 1.0, refitOptions: ['asw_upgrade'], note: '長大な航続力と九五式酸素魚雷（無航跡・大威力）を備える日本海軍主力大型潜水艦。格納筒に零式小型水偵や甲標的を搭載可能。', armament: { main: '14cm単装甲板砲×1門', aaGun: 'なし', mg: '25mm連装機銃×1基(2挺)', torp: '53cm艦首魚雷発射管×6門（九五式魚雷17本）', depthCharge: 'なし' }, weaponLabels: { mg1: '14cm単装甲板砲', torp: '53cm艦首魚雷発射管(6門)' } },
     ro_boat_ss: { owner: 'JP', name: '呂号中型潜水艦（海中・呂百型）', role: 'SS', layout: 'ss', ecoKt: 11, cruiseKt: 14, maxKt: 19, subCruiseKt: 7, subDeepKt: 3, aa: 3, asw: 0, cargo: 1, buoyancy: 20, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 5, gunPen: 3, torpPower: 55, torpCount: 10, batteryMax: 90, stealthBonus: 1.15, deepDiveBonus: 1.0, refitOptions: [], note: '小型で小回りが利き、沿岸・海峡での待ち伏せ雷撃や局地防衛に適した中型潜水艦。', armament: { main: '8cm単装高角砲×1門', aaGun: 'なし', mg: '25mm単装機銃×1挺', torp: '53cm艦首魚雷発射管×4門（魚雷10本）', depthCharge: 'なし' }, weaponLabels: { mg1: '8cm単装高角砲', torp: '53cm艦首魚雷発射管(4門)' } },
     i400_ss: { owner: 'JP', name: '伊400型潜水艦（潜特型）', role: 'SS', layout: 'ss', ecoKt: 13, cruiseKt: 16, maxKt: 19, subCruiseKt: 7, subDeepKt: 3, aa: 8, asw: 0, cargo: 4, buoyancy: 44, torpedoDefense: 0, airCap: 3, surfaceRadarNm: 14, airRadarNm: 25, gunPower: 9, gunPen: 4, torpPower: 68, torpCount: 20, batteryMax: 120, stealthBonus: 0.88, deepDiveBonus: 1.05, refitOptions: [], note: '地球一周半の航続力と大型水密格納筒を備えた水中空母。特殊攻撃機「晴嵐」3機を搭載し隠密奇襲を行う。', armament: { main: '14cm単装甲板砲×1門', aaGun: 'なし', mg: '25mm三連装×3・単装×1(10挺)', torp: '53cm艦首魚雷発射管×8門（魚雷20本）', depthCharge: 'なし' }, weaponLabels: { mg1: '14cm単装甲板砲', torp: '53cm艦首魚雷発射管(8門)' } },
@@ -101,7 +101,7 @@
     benson_dd: { ...BASE_US_DD, name: 'ベンソン/グリーブス級', maxKt: 31, aa: 12, buoyancy: 23, surfaceRadarNm: 16, airRadarNm: 45, torpPower: 50, note: '缶室と機械室を交互配置し抗堪性を高めた2本煙突の主力艦隊駆逐艦。', armament: { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×6挺', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×4・爆雷軌条2(約40個)' }, weaponLabels: { ...BASE_US_DD.weaponLabels, torp: '53cm五連装魚雷' } },
     bagley_dd: { ...BASE_US_DD, name: 'バッグレイ級駆逐艦', layout: 'dd_us_1f', ecoKt: 15, cruiseKt: 21, maxKt: 30, aa: 10, buoyancy: 21, airRadarNm: 32, torpPower: 54, note: 'マハン級の機関とグリッドレイ級の雷装を組み合わせた1本煙突駆逐艦。' },
     fletcher_dd: { ...BASE_US_DD, name: 'フレッチャー級駆逐艦', maxKt: 32, aa: 16, asw: 14, buoyancy: 26, surfaceRadarNm: 20, airRadarNm: 50, gunPower: 19, torpPower: 50, note: '平甲板型船体と優れた対空・対潜・レーダー装備を誇る大戦後半の米標準駆逐艦。', armament: { main: '12.7cm単装両用砲×5基(5門)', aaGun: '主砲兼対空両用(5門)', mg: '40mm連装×2・20mm単装×6', torp: '53cm五連装魚雷×2基(10門)', depthCharge: 'K砲×6・爆雷軌条2(約50個)' }, weaponLabels: { ...BASE_US_DD.weaponLabels, sec_m: '40mm連装・20mm対空機銃', torp: '53cm五連装魚雷' } },
-    apd_us: { owner: 'US', name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, buoyancy: 19, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 20, gunPower: 9, gunPen: 3, torpPower: 0, refitOptions: ['aa_1944'], note: '旧式平甲板駆逐艦を改造し、海兵隊の奇襲揚陸や前線補給に投入される高速輸送艦。', armament: { main: '10.2cm単装砲×4基(4門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' }, weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_m: '20mm対空機銃' } },
+    apd_us: { owner: 'US', name: '高速輸送艦(APD)', role: 'APD', layout: 'pb', ecoKt: 15, cruiseKt: 20, maxKt: 25, aa: 8, asw: 8, cargo: 5, landingCraftCap: 4, buoyancy: 19, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 20, gunPower: 9, gunPen: 3, torpPower: 0, refitOptions: ['aa_1944'], note: '旧式平甲板駆逐艦を改造し、上陸用舟艇4隻を搭載して海兵隊の奇襲揚陸を担う高速輸送艦。', armament: { main: '10.2cm単装砲×4基(4門)', aaGun: 'なし', mg: '20mm単装機銃×5挺', torp: 'なし', depthCharge: 'K砲×2・爆雷軌条2(約24個)' }, weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_m: '20mm対空機銃' } },
     gato_ss: { owner: 'US', name: 'ガトー級潜水艦', role: 'SS', layout: 'ss', ecoKt: 12, cruiseKt: 16, maxKt: 21, subCruiseKt: 8, subDeepKt: 3, aa: 6, asw: 0, cargo: 1, buoyancy: 26, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 18, airRadarNm: 30, gunPower: 7, gunPen: 3, torpPower: 58, torpCount: 24, batteryMax: 105, stealthBonus: 1.05, deepDiveBonus: 1.25, refitOptions: [], note: 'SJ水上レーダー・優秀なソナー・大深度潜航耐圧殻を備えた米海軍主力艦隊潜水艦。魚雷24本を搭載。', armament: { main: '7.6cm単装甲板砲×1門', aaGun: 'なし', mg: '20mm・12.7mm機銃×2', torp: '53cm魚雷発射管×10門（Mk14魚雷24本）', depthCharge: 'なし' }, weaponLabels: { mg1: '7.6cm単装甲板砲', torp: '53cm前後魚雷発射管(10門)' } },
     balao_ss: { owner: 'US', name: 'バラオ級潜水艦', role: 'SS', layout: 'ss', ecoKt: 12, cruiseKt: 16, maxKt: 21, subCruiseKt: 8, subDeepKt: 4, aa: 8, asw: 0, cargo: 1, buoyancy: 29, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 20, airRadarNm: 35, gunPower: 9, gunPen: 4, torpPower: 60, torpCount: 24, batteryMax: 110, stealthBonus: 1.08, deepDiveBonus: 1.40, refitOptions: [], note: '高張力鋼（HTS）の採用により試験潜航深度120m超を実現した米潜水艦の完成型。爆雷への耐性が極めて高い。', armament: { main: '12.7cm単装甲板砲×1門', aaGun: 'なし', mg: '40mm・20mm機関砲×2', torp: '53cm魚雷発射管×10門（Mk18電動魚雷24本）', depthCharge: 'なし' }, weaponLabels: { mg1: '12.7cm単装甲板砲', torp: '53cm前後魚雷発射管(10門)' } },
     s_boat_ss: { owner: 'US', name: 'S級潜水艦（Sボート）', role: 'SS', layout: 'ss', ecoKt: 10, cruiseKt: 13, maxKt: 15, subCruiseKt: 6, subDeepKt: 3, aa: 3, asw: 0, cargo: 0, buoyancy: 18, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 6, gunPen: 3, torpPower: 46, torpCount: 12, batteryMax: 80, stealthBonus: 1.12, deepDiveBonus: 0.92, refitOptions: [], note: '第一次大戦後に建造された旧式小型潜水艦。ソロモン戦線初期にはラバウル〜ブイン航路の哨戒・襲撃の主力を担った。', armament: { main: '10.2cm単装甲板砲×1門', aaGun: 'なし', mg: '12.7mm機銃×1挺', torp: '53cm艦首魚雷発射管×4門（Mk10魚雷12本）', depthCharge: 'なし' }, weaponLabels: { mg1: '10.2cm単装甲板砲', torp: '53cm艦首魚雷発射管(4門)' } },
@@ -109,7 +109,7 @@
   };
 
   const REFIT_PRESETS = {
-    apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4 },
+    apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
     aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
     aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
     asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 8, deltaCargo: 0 },
@@ -138,6 +138,7 @@
       if (typeof ship.torpCount !== 'number') ship.torpCount = sc.torpCount ?? 12;
       if (typeof ship.midgetCount !== 'number') ship.midgetCount = ship.hasMidget ? 1 : 0;
     }
+    ship.landingCraftLost = typeof ship.landingCraftLost === 'number' ? ship.landingCraftLost : 0;
     ship.listDeg = typeof ship.listDeg === 'number' ? ship.listDeg : 0;
     ship.counterFloodCount = typeof ship.counterFloodCount === 'number' ? ship.counterFloodCount : 0;
     ship.sunk = Boolean(ship.sunk);
@@ -222,15 +223,16 @@
 
   function getShipEffectiveStats(ship, factionState = null) {
     if (!ship.parts?.length) ensureShipState(ship);
-    const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
+    const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, landingCraftCap: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
     const mods = getShipAppliedMods(ship);
-    let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0;
+    let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0;
     mods.forEach((mk) => {
       const m = REFIT_PRESETS[mk]; if (!m) return;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      aa += m.deltaAa || 0; asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; airCap += m.deltaAirCap || 0;
+      aa += m.deltaAa || 0; asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
     });
+    landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));
     if (factionState?.techBonuses) {
       aa = Math.round(aa * (factionState.techBonuses.shipAaMul || 1));
       asw = Math.round(asw * (factionState.techBonuses.shipAswMul || 1));
@@ -297,7 +299,7 @@
       name: ship.name || base.name, className: base.name, role: base.role, layout: base.layout || 'dd',
       isSub: base.role === 'SS', isMidget: Boolean(base.isMidget), isCargoSub: Boolean(base.isCargoSub), isLimpet: Boolean(base.isLimpet),
       nominalMaxKt: nominalMax, ecoKt: curEcoKt, cruiseKt: curCruiseKt, maxKt: curMaxKt, subCruiseKt, subDeepKt,
-      aa: effectiveAa, asw, cargo, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
+      aa: effectiveAa, asw, cargo, landingCraftCap, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
       gunPower: effectiveGunPower, gunPen: base.gunPen || 5, torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
       stealthBonus: base.stealthBonus || 1.0, deepDiveBonus: base.deepDiveBonus || 1.0,
       listDeg: effectiveList, absList, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
@@ -453,9 +455,9 @@
   function summarizeFleetShips(fleet, factionState = null) {
     const list = getAliveShips(fleet), maxShips = fleet?.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
     const form = getFormationSpec(fleet?.formation, factionState?.doctrine), subState = ensureSubmarineState(fleet, list[0]);
-    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, totalTorpCount: 0, maxSurfaceRadarNm: 0, maxAirRadarNm: 0, damagedCount: 0, roleCounts: {}, roleSummary: '全滅', shipNames: [], formation: form, isSubFleet: Boolean(subState) };
+    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, totalLandingCraft: 0, totalTorpCount: 0, maxSurfaceRadarNm: 0, maxAirRadarNm: 0, damagedCount: 0, roleCounts: {}, roleSummary: '全滅', shipNames: [], formation: form, isSubFleet: Boolean(subState) };
 
-    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, totalTorpCount = 0, maxSurfaceRadarNm = 0, maxAirRadarNm = 0, damagedCount = 0;
+    let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, totalLandingCraft = 0, totalTorpCount = 0, maxSurfaceRadarNm = 0, maxAirRadarNm = 0, damagedCount = 0;
     const roleCounts = {}, shipNames = [];
     list.forEach((sh) => {
       const st = getShipEffectiveStats(sh, factionState);
@@ -470,7 +472,7 @@
       }
       if (st.severity >= 2) damagedCount++;
       totalAa += (subState && fleet.subDepth !== 'surface') ? 0 : st.aa;
-      totalAsw += st.asw; totalCargo += st.cargo; totalTorpCount += st.torpCount || 0;
+      totalAsw += st.asw; totalCargo += st.cargo; totalLandingCraft += st.landingCraftCap || 0; totalTorpCount += st.torpCount || 0;
       if (!subState || fleet.subDepth === 'surface') {
         maxSurfaceRadarNm = Math.max(maxSurfaceRadarNm, st.surfaceRadarNm || 0);
         maxAirRadarNm = Math.max(maxAirRadarNm, st.airRadarNm || 0);
@@ -484,7 +486,7 @@
 
     return {
       count: list.length, maxShips, ecoKt: minEco === Infinity ? 0 : applySpd(minEco), cruiseKt: minCruise === Infinity ? 0 : applySpd(minCruise), maxKt: minMax === Infinity ? 0 : applySpd(minMax),
-      totalAa: Math.max(0, Math.round(totalAa * form.aaMul * ammoPenalty)), totalAsw: Math.round(totalAsw * form.aswMul), totalCargo, totalTorpCount, maxSurfaceRadarNm, maxAirRadarNm, damagedCount, roleCounts, formation: form,
+      totalAa: Math.max(0, Math.round(totalAa * form.aaMul * ammoPenalty)), totalAsw: Math.round(totalAsw * form.aswMul), totalCargo, totalLandingCraft, totalTorpCount, maxSurfaceRadarNm, maxAirRadarNm, damagedCount, roleCounts, formation: form,
       roleSummary: Object.entries(roleCounts).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'), shipNames, isSubFleet: Boolean(subState)
     };
   }
@@ -731,32 +733,47 @@
 
   function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield', intelCatalog = null) {
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '砲撃可能な敵拠点がありません。' };
+    if (base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}は未占領の中立拠点のため艦砲射撃は不要です。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
     if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
     const ammoPct = fleet.ammoPct ?? 100;
     if (ammoPct < 20) return { ok: false, reason: `${fleet.short}の砲撃弾薬が不足しています（必要弾薬20%以上）。` };
 
+    const isPrepMode = targetMode === 'amphib_prep';
+    if (isPrepMode && base.canLand === false) return { ok: false, reason: `${base.short}は内陸拠点のため上陸準備砲撃の対象外です（飛行場・陣地砲撃を選択してください）。` };
+
     const fact = factions?.[fleet.owner] || null, form = getFormationSpec(fleet.formation, fact?.doctrine), logistics = global.SolomonLogistics;
+    const prepSpec = fact?.amphibPrep || { allowedRoles: ['DD', 'CL', 'CA'], efficiencyMul: 1.0, mineClearProb: 0, suppressHours: 3 };
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { bunkerBonus: 0, coastalDefense: 0, mineThreat: 0 };
 
-    let heavySalvo = 0, lightSalvo = 0, shooterCount = 0;
+    let heavySalvo = 0, lightSalvo = 0, shooterCount = 0, ineligibleBigGuns = 0, sweeperCount = 0;
     aliveShips.forEach((sh) => {
       const st = getShipEffectiveStats(sh, fact);
       if (st.gunPower <= 0 || st.gunBlockedByList) return;
+      if (['DD', 'PB', 'APD'].includes(st.role)) sweeperCount++;
+      if (isPrepMode && Array.isArray(prepSpec.allowedRoles) && !prepSpec.allowedRoles.includes(st.role)) {
+        if (st.role === 'BB') ineligibleBigGuns++;
+        return;
+      }
       shooterCount++;
       const pwr = st.gunPower * (form.gunMul || 1.0);
       if (st.role === 'BB' || st.role === 'CA') heavySalvo += pwr * (st.gunPen / 16);
-      else lightSalvo += pwr * 0.35;
+      else lightSalvo += pwr * 0.42;
     });
-    if (shooterCount <= 0) return { ok: false, reason: `${fleet.short}に砲撃可能な主砲がありません。` };
+    if (shooterCount <= 0) {
+      return { ok: false, reason: ineligibleBigGuns > 0 ? `現在のドクトリンでは戦艦による上陸準備砲撃が未開放です（巡洋艦・駆逐艦の随伴または戦訓開放が必要）。` : `${fleet.short}に砲撃可能な主砲がありません。` };
+    }
 
     const hasAirFacility = (base.airType === 'airfield' || base.airType === 'seaplane') && (base.airbaseLv || 0) > 0;
-    const mode = (targetMode === 'troops' || !hasAirFacility) ? 'troops' : 'airfield';
-    const afMul = mode === 'airfield' ? 1.0 : Number((0.10 + Math.random() * 0.35).toFixed(2));
-    const troopMul = mode === 'troops' ? Number((1.95 + Math.random() * 0.50).toFixed(2)) : Number((0.15 + Math.random() * 0.40).toFixed(2));
+    const mode = isPrepMode ? 'amphib_prep' : ((targetMode === 'troops' || !hasAirFacility) ? 'troops' : 'airfield');
+    const afMul = mode === 'airfield' ? 1.0 : mode === 'amphib_prep' ? 0.15 : Number((0.10 + Math.random() * 0.35).toFixed(2));
+    const troopMul = mode === 'amphib_prep' ? Number((1.45 * (prepSpec.efficiencyMul || 1.0)).toFixed(2)) : mode === 'troops' ? Number((1.95 + Math.random() * 0.50).toFixed(2)) : Number((0.15 + Math.random() * 0.40).toFixed(2));
 
-    const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${mode === 'airfield' ? '飛行場・施設集中' : '駐留兵力・陣地制圧'}】${fleet.name}（${form.name}）が${base.name}へ接近し艦砲射撃を開始！`];
+    const modeTitle = mode === 'amphib_prep' ? '上陸準備砲撃・水際陣地制圧' : mode === 'airfield' ? '飛行場・施設集中' : '駐留兵力・陣地制圧';
+    const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${modeTitle}】${fleet.name}（${form.name}）が${base.name}へ接近し艦砲射撃を開始！`];
+    if (ineligibleBigGuns > 0) logs.push(`・※現ドクトリン制約により戦艦${ineligibleBigGuns}隻は対地観測射撃に参加せず待機。`);
+
     const fireCounterAttack = (shots, prob, hitSpec, onHitMsg) => {
       for (let i = 0; i < shots; i++) {
         if (Math.random() < prob) {
@@ -766,23 +783,30 @@
       }
     };
 
+    if (mode === 'amphib_prep' && sweeperCount > 0 && (base.facilities?.mines?.lv || 0) > 0 && (prepSpec.mineClearProb || 0) > 0) {
+      if (Math.random() < Math.min(0.75, prepSpec.mineClearProb * (1 + sweeperCount * 0.1))) {
+        base.facilities.mines.lv = Math.max(0, base.facilities.mines.lv - 1);
+        logs.push(`・随伴駆逐艦隊の掃海作業により${base.short}沖の機雷原を一部啓開（機雷Lv→${base.facilities.mines.lv}）！`);
+      }
+    }
+
     if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
 
     const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + Math.random() * 0.30);
-    const bunkerMitigation = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * 0.75);
+    const bunkerMitigation = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.55 : 0.75));
 
     let runwayDelta = 0;
-    if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
+    if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0 && mode !== 'amphib_prep') {
       runwayDelta = Math.min(65, Math.max(1, Math.round((totalBombardPower / 11.5) * bunkerMitigation * afMul)));
       base.runwayDamage = Math.min(100, (base.runwayDamage || 0) + runwayDelta);
       logs.push(`・${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾！' : '流れ弾が滑走路にも波及し、'}${base.short}の滑走路被害+${runwayDelta}%（累計被害: ${base.runwayDamage}%）。`);
-    } else if (base.airType === 'seaplane' && (base.airbaseLv || 0) > 0) {
+    } else if (base.airType === 'seaplane' && (base.airbaseLv || 0) > 0 && mode === 'airfield') {
       logs.push(`・${base.short}は水上機基地のため滑走路破壊は無効（水上機係留施設・桟橋へ着弾）。`);
     }
 
     let destroyedPlanes = 0;
     const destroyedDetail = [];
-    if (base.airUnits) {
+    if (base.airUnits && mode !== 'amphib_prep') {
       const killProb = Math.min(0.45, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul);
       Object.entries(base.airUnits).forEach(([k, cnt]) => {
         let lost = 0;
@@ -796,16 +820,24 @@
     }
     if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${destroyedPlanes}機（${destroyedDetail.join('・')}）を地上炎上撃破！`);
 
-    let totalCasualties = 0, destroyedWeapons = 0;
+    let totalCasualties = 0, destroyedWeapons = 0, friendlyFireCas = 0;
     const unitDamages = [];
     if (Array.isArray(base.groundUnits) && base.groundUnits.length > 0) {
-      const troopMit = 1 - Math.min(0.65, (defSpec.bunkerBonus || 0) * 0.85);
+      const troopMit = 1 - Math.min(0.65, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.60 : 0.85));
       const rawCasRate = Math.min(0.32, (totalBombardPower / 2400) * troopMul * troopMit);
-      const orgDrop = Math.min(28, Math.max(2, Math.round((totalBombardPower / 42) * troopMul * troopMit)));
+      const orgDrop = Math.min(34, Math.max(3, Math.round((totalBombardPower / 36) * troopMul * troopMit)));
       const weaponTypes = logistics?.GROUND_WEAPON_TYPES || {};
 
       base.groundUnits.forEach((u) => {
         if ((u.manpower || 0) <= 0) return;
+        if (u.owner === fleet.owner) {
+          if (Math.random() < 0.35) {
+            const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22)));
+            u.manpower = Math.max(0, u.manpower - ffLost);
+            friendlyFireCas += ffLost;
+          }
+          return;
+        }
         const unitRate = rawCasRate * (0.75 + Math.random() * 0.5);
         const lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
         u.manpower = Math.max(0, u.manpower - lostMen);
@@ -816,7 +848,7 @@
           Object.entries(u.equipment).forEach(([wk, cnt]) => {
             if (cnt <= 0 || !['coastalArtillery', 'antiAir', 'infantryWeapon', 'artillery'].includes(weaponTypes[wk]?.category)) return;
             let lostW = 0;
-            for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * 1.15) lostW++;
+            for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * (mode === 'amphib_prep' ? 1.45 : 1.15)) lostW++;
             if (lostW > 0) { u.equipment[wk] = Math.max(0, cnt - lostW); destroyedWeapons += lostW; }
           });
         }
@@ -824,11 +856,24 @@
       base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
     }
     if (totalCasualties > 0) {
-      const eqNote = destroyedWeapons > 0 ? `・火砲/機銃${destroyedWeapons}門破損` : '';
-      logs.push(mode === 'troops' ? `・陣地・野営地への集中砲撃により駐留部隊へ計${totalCasualties}名の損害・混乱を与えた（${unitDamages.join('・')}${eqNote}）！` : `・飛行場周辺への弾片・爆風により駐留部隊にも計${totalCasualties}名の副次損害（${unitDamages.join('・')}${eqNote}）。`);
+      const eqNote = destroyedWeapons > 0 ? `・沿岸砲/機関銃${destroyedWeapons}門破壊` : '';
+      logs.push(mode === 'amphib_prep'
+        ? `・水際陣地への集中制圧砲撃により敵守備部隊へ計${totalCasualties}名の損害・指揮混乱（${unitDamages.join('・')}${eqNote}）！`
+        : mode === 'troops'
+          ? `・陣地・野営地への集中砲撃により駐留部隊へ計${totalCasualties}名の損害・混乱を与えた（${unitDamages.join('・')}${eqNote}）！`
+          : `・飛行場周辺への弾片・爆風により駐留部隊にも計${totalCasualties}名の副次損害（${unitDamages.join('・')}${eqNote}）。`);
+    }
+    if (friendlyFireCas > 0) logs.push(`・※地上混戦中のため友軍上陸部隊にも流れ弾による誤射損害（-${friendlyFireCas}名）が発生。`);
+
+    if (mode === 'amphib_prep') {
+      const supHours = prepSpec.suppressHours || 3;
+      const supPower = Math.min(72, Math.max(18, Math.round(totalBombardPower * 0.14 * (prepSpec.efficiencyMul || 1.0))));
+      base.prepSuppressTurns = Math.max(base.prepSuppressTurns || 0, supHours);
+      base.prepSuppressPower = Math.max(base.prepSuppressPower || 0, supPower);
+      logs.push(`【水際陣地制圧完了】${base.short}の水際防御・沿岸砲火力を向こう${base.prepSuppressTurns}時間、約${Math.min(68, Math.round((supPower / 110) * 100))}%制圧しました（強襲上陸の好機）！`);
     }
 
-    const supMul = mode === 'airfield' ? 1.0 : Number((0.50 + Math.random() * 0.30).toFixed(2));
+    const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + Math.random() * 0.25).toFixed(2));
     const [burnFuel, burnAmmo, burnFood] = [0.55, 0.45, 0.35].map((r, i) => {
       const k = ['fuel', 'ammo', 'food'][i], v = Math.min(base[k] || 0, Math.round(totalBombardPower * r * bunkerMitigation * supMul));
       base[k] = Math.max(0, (base[k] || 0) - v); return v;
@@ -836,7 +881,7 @@
     if (burnFuel + burnAmmo + burnFood > 0) logs.push(`・集積所が炎上し物資焼失（燃料-${burnFuel}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
 
     const isDay = phase === 'day';
-    const coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' ? 0.80 : 1.0);
+    const coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' || mode === 'amphib_prep' ? 0.80 : 1.0);
     let sawCoastalFire = false;
     if (coastalPower > 10) {
       sawCoastalFire = true;
@@ -860,6 +905,7 @@
     }
 
     const battleNotes = [
+      mode === 'amphib_prep' ? `水際陣地制圧実施(${base.prepSuppressTurns}h有効)` : '',
       runwayDelta > 0 ? `滑走路被害+${runwayDelta}%（累計${base.runwayDamage}%）` : '',
       destroyedPlanes > 0 ? `地上機${destroyedPlanes}機炎上` : '',
       totalCasualties > 0 ? `守備陣地へ砲撃損害確認` : '',
@@ -872,20 +918,204 @@
       combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）'
     });
 
-    const spentAmmo = Math.min(ammoPct, Math.max(22, Math.round(26 * (form.gunMul || 1.0))));
+    const spentAmmo = Math.min(ammoPct, Math.max(18, Math.round(24 * (form.gunMul || 1.0))));
     fleet.ammoPct = Math.max(0, ammoPct - spentAmmo);
     fleet.portOpDoneTurn = turn;
     fleet.waypoints = [];
     fleet.collisionIsland = null;
     logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 5, 25, 'base', turn, phase, false, false, true, intelCatalog);
 
-    return { ok: true, logs, runwayDelta, destroyedPlanes, totalCasualties, destroyedWeapons, spentAmmo, combatMarker: { lat: base.lat, lon: base.lon, label: `${base.short}砲撃`, kind: 'bombard' } };
+    return { ok: true, logs, runwayDelta, destroyedPlanes, totalCasualties, destroyedWeapons, spentAmmo, combatMarker: { lat: base.lat, lon: base.lon, label: mode === 'amphib_prep' ? `${base.short}準備砲撃` : `${base.short}砲撃`, kind: 'bombard' } };
+  }
+
+  function executeAmphibiousLanding(fleet, base, phase = 'day', turn = 1, factions = null, intelCatalog = null, battleState = null) {
+    if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
+    if (base.canLand === false) return { ok: false, reason: `${base.short}は断崖・内陸拠点のため海上から直接上陸できません（タサファロンガまたはタイボ岬から上陸し陸路進撃してください）。` };
+    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
+    const aliveShips = getAliveShips(fleet);
+    if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
+
+    const troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad.filter((u) => (u.manpower || 0) > 0) : [];
+    const load = fleet.cargoLoad || null;
+    const totalSupply = load ? ['fuel', 'ammo', 'food', 'water', 'cement'].reduce((a, k) => a + (load[k] || 0), 0) : 0;
+    const hasFriendlyBeachhead = (base.groundUnits || []).some((u) => u.owner === fleet.owner && !u.marching && (u.manpower || 0) > 0);
+    if (!troops.length && !hasFriendlyBeachhead) {
+      return { ok: false, reason: base.owner === 'NEUTRAL'
+        ? `${fleet.short}に占領用の陸戦隊・設営部隊が積載されていません（物資のみでは占領不可）。`
+        : `${fleet.short}に揚陸部隊が積載されておらず、${base.short}に友軍橋頭堡も確保されていないため強襲上陸できません。` };
+    }
+    if (!troops.length && totalSupply <= 0) return { ok: false, reason: `${fleet.short}に揚陸可能な部隊・補給物資が積載されていません。` };
+
+    const logistics = global.SolomonLogistics;
+    const fact = factions?.[fleet.owner] || null;
+    const prepSpec = fact?.amphibPrep || { nightLandingBonus: 1.0 };
+    const sum = summarizeFleetShips(fleet, fact);
+
+    if (base.owner === 'NEUTRAL') {
+      const logs = [`【無血上陸・拠点占領】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始！`];
+      if (!base.groundUnits) base.groundUnits = [];
+      troops.forEach((u) => { base.groundUnits.push(u); logs.push(`・${u.name}（${u.manpower}名）が上陸完了。`); });
+      fleet.troopLoad = null;
+      if (load) {
+        const landedSup = [];
+        [['fuel', '燃料'], ['ammo', '弾薬'], ['food', '糧食'], ['water', '真水'], ['cement', 'セメント']].forEach(([k, lbl]) => {
+          if ((load[k] || 0) > 0) { base[k] = (base[k] || 0) + load[k]; landedSup.push(`${lbl}+${load[k]}`); load[k] = 0; }
+        });
+        if (landedSup.length) logs.push(`・物資揚陸完了（${landedSup.join('・')}）。`);
+      }
+      logistics?.captureBase?.(base, fleet.owner, battleState, logs);
+      fleet.portOpDoneTurn = turn;
+      fleet.waypoints = []; fleet.collisionIsland = null;
+      return { ok: true, logs, combatMarker: null };
+    }
+
+    const craftTypeKey = fleet.owner === 'US' ? 'lvt_amtrac' : 'daihatsu_lc';
+    const craftLabel = fleet.owner === 'US' ? 'LVT水陸両用車' : '大発動艇（大発）';
+    let troopCraftCount = 0;
+    troops.forEach((u) => { troopCraftCount += u.equipment?.[craftTypeKey] || 0; });
+    const shipCraftCount = sum.totalLandingCraft || 0;
+    const totalCraft = troopCraftCount + shipCraftCount;
+    const portFactor = (base.portLv || 0) > 0 ? (1 + base.portLv * 0.35) : 0.70;
+    const maxLiftMen = Math.max(250, Math.round((totalCraft * 55 + (sum.totalCargo || 4) * 35) * portFactor));
+
+    const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { coastalDefense: 0, bunkerBonus: 0, mineThreat: 0, isSuppressed: false };
+    const isNight = phase === 'night';
+    const nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
+
+    const logs = [`【強襲上陸作戦・${base.name}】${fleet.name}（${craftLabel}計${totalCraft}隻稼働／1回揚陸上限${maxLiftMen}名）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`];
+    if (defSpec.isSuppressed) logs.push(`・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！`);
+    else if ((defSpec.coastalDefense || 0) > 25) logs.push(`・【警戒】敵水際陣地・沿岸砲台が健在のため激しい水際迎撃が予想されます！`);
+
+    let escortSuppress = 0;
+    aliveShips.forEach((sh) => {
+      const st = getShipEffectiveStats(sh, fact);
+      if (st.gunPower > 0 && ['DD', 'CL', 'CA', 'BB', 'PB', 'APD'].includes(st.role)) escortSuppress += st.gunPower * 0.5;
+    });
+    if (escortSuppress > 0 && (fleet.ammoPct ?? 100) >= 10) {
+      fleet.ammoPct = Math.max(0, (fleet.ammoPct ?? 100) - Math.min(12, Math.max(3, Math.round(escortSuppress / 18))));
+      logs.push(`・随伴護衛艦艇が接岸援護射撃を実施（敵水際火点を牽制）。`);
+    }
+
+    if ((defSpec.mineThreat || 0) > 0 && Math.random() < Math.min(0.60, defSpec.mineThreat)) {
+      const victimShip = pickWeightedShip(aliveShips, (r) => r === 'TP' || r === 'APD' || r === 'PB' ? 5 : 2);
+      if (victimShip) {
+        logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`);
+        applyHitToShip(victimShip, { kind: 'torpedo', penetration: 18, power: 44 }).forEach((m) => logs.push(m));
+      }
+    }
+
+    const effectiveDefense = Math.max(0, ((defSpec.coastalDefense || 0) * (1 + (defSpec.bunkerBonus || 0)) - escortSuppress * 0.45) * nightMul);
+    let lostCraft = 0;
+    if (effectiveDefense > 8 && totalCraft > 0) {
+      const craftLossRate = Math.min(0.45, (effectiveDefense / 280) * (isNight ? 0.72 : 1.15));
+      for (let i = 0; i < totalCraft; i++) if (Math.random() < craftLossRate) lostCraft++;
+      if (lostCraft > 0) {
+        let remDestroy = lostCraft;
+        troops.forEach((u) => {
+          if (remDestroy <= 0 || !u.equipment?.[craftTypeKey]) return;
+          const d = Math.min(u.equipment[craftTypeKey], remDestroy);
+          u.equipment[craftTypeKey] -= d;
+          remDestroy -= d;
+        });
+        if (remDestroy > 0) {
+          aliveShips.forEach((sh) => {
+            if (remDestroy <= 0) return;
+            const st = getShipEffectiveStats(sh, fact);
+            if ((st.landingCraftCap || 0) > 0) {
+              const d = Math.min(st.landingCraftCap, remDestroy);
+              sh.landingCraftLost = (sh.landingCraftLost || 0) + d;
+              remDestroy -= d;
+            }
+          });
+        }
+        logs.push(`・敵トーチカ・機関銃の十字砲火により${craftLabel}${lostCraft}隻が炎上・撃破された！`);
+      }
+    }
+
+    const waterCasRate = Math.min(0.38, (effectiveDefense / 360) * (isNight ? 0.75 : 1.18));
+    let remainingLift = maxLiftMen, totalLandedMen = 0, totalWaterCas = 0;
+    const landedUnitNames = [], remainingTroops = [];
+    if (!base.groundUnits) base.groundUnits = [];
+
+    troops.forEach((u) => {
+      if (remainingLift <= 0 || (u.manpower || 0) <= 0) {
+        if ((u.manpower || 0) > 0) remainingTroops.push(u);
+        return;
+      }
+      const boardingMen = Math.min(u.manpower, remainingLift);
+      remainingLift -= boardingMen;
+      const cas = waterCasRate > 0.01 ? Math.min(boardingMen - 1, Math.max(0, Math.round(boardingMen * waterCasRate * (0.75 + Math.random() * 0.5)))) : 0;
+      const survivedMen = Math.max(1, boardingMen - cas);
+      totalWaterCas += cas;
+      totalLandedMen += survivedMen;
+
+      if (boardingMen >= u.manpower) {
+        u.manpower = survivedMen;
+        u.orgPct = Math.max(35, (u.orgPct ?? 100) - Math.min(28, Math.round(waterCasRate * 65)));
+        base.groundUnits.push(u);
+        landedUnitNames.push(`${u.name}(${survivedMen}名)`);
+      } else {
+        u.manpower -= boardingMen;
+        remainingTroops.push(u);
+        const splitEq = {};
+        if (u.equipment) {
+          Object.entries(u.equipment).forEach(([wk, cnt]) => {
+            const moveCnt = Math.floor(cnt * (boardingMen / (boardingMen + u.manpower)));
+            if (moveCnt > 0) { splitEq[wk] = moveCnt; u.equipment[wk] -= moveCnt; }
+          });
+        }
+        base.groundUnits.push({
+          id: `${u.id}_ech_${turn}`, name: `${u.name}(先遣波)`, owner: u.owner, category: u.category,
+          manpower: survivedMen, orgPct: Math.max(40, (u.orgPct ?? 100) - Math.min(25, Math.round(waterCasRate * 60))), equipment: splitEq
+        });
+        landedUnitNames.push(`${u.name}先遣波(${survivedMen}名)`);
+      }
+    });
+    fleet.troopLoad = remainingTroops.length ? remainingTroops : null;
+
+    if (totalWaterCas > 0) logs.push(`・水際突破時の敵砲火により揚陸部隊に計${totalWaterCas}名の水際死傷者が発生！`);
+    if (landedUnitNames.length > 0) logs.push(`【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の海岸へ強行上陸に成功！`);
+
+    if (load && totalSupply > 0) {
+      let supCap = Math.max(40, Math.round((totalCraft - lostCraft) * 28 + (sum.totalCargo || 4) * 14));
+      const landedSup = [];
+      [['ammo', '弾薬'], ['food', '糧食'], ['water', '真水'], ['fuel', '燃料'], ['cement', 'セメント']].forEach(([k, lbl]) => {
+        if (supCap <= 0 || !(load[k] > 0)) return;
+        const take = Math.min(load[k], supCap);
+        load[k] -= take; supCap -= take;
+        base[k] = (base[k] || 0) + take;
+        landedSup.push(`${lbl}+${take}`);
+      });
+      if (landedSup.length) logs.push(`・橋頭堡へ初期作戦物資を揚陸（${landedSup.join('・')}）。`);
+    }
+
+    base.knownBy = { ...(base.knownBy || {}), [fleet.owner]: true };
+    const defenders = (base.groundUnits || []).filter((u) => u.owner === base.owner && !u.marching && (u.manpower || 0) > 0);
+    if (!defenders.length) {
+      logs.push(`・${base.short}には組織的な敵守備隊が存在せず、上陸部隊が直ちに拠点を制圧！`);
+      logistics?.captureBase?.(base, fleet.owner, battleState, logs);
+    } else {
+      const defMen = defenders.reduce((a, u) => a + u.manpower, 0);
+      base.groundBattle = { active: true, attackerSide: fleet.owner, defenderSide: base.owner, attPct: Math.max(15, Math.min(85, Math.round((totalLandedMen / Math.max(1, totalLandedMen + defMen)) * 100))), defPct: 50 };
+      logs.push(`・${base.short}の敵守備隊（約${defMen}名）との間で拠点内地上戦に突入（以後3時間ごとに戦況が進行します）！`);
+    }
+
+    fleet.portOpDoneTurn = turn;
+    fleet.waypoints = []; fleet.collisionIsland = null;
+    if (factions?.[fleet.owner]) factions[fleet.owner].doctrinePoints = (factions[fleet.owner].doctrinePoints || 0) + 14;
+    logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 2, 25, 'base', turn, phase, false, false, true, intelCatalog);
+    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, {
+      turn, phase, spotterName: `${fleet.short}(強襲上陸)`, detailLevel: 2,
+      isCombatReport: true, combatReportText: `強襲上陸実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）`
+    });
+
+    return { ok: true, logs, totalLandedMen, totalWaterCas, lostCraft, combatMarker: { lat: base.lat, lon: base.lon, label: `強襲上陸:${base.short}`, kind: 'amphib' } };
   }
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     getShipAppliedMods, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, recoverMidgetToSub, applyConvoyCargoLoss,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
-    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase
+    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding
   };
 })(window);
