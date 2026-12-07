@@ -280,10 +280,10 @@
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
       if (typeof opts.runwayDamageKnown === 'number') {
         snap.runwayDamageKnown = opts.runwayDamageKnown;
-        snap.runwayStatus = opts.runwayDamageKnown >= 80 ? `使用不能（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 45 ? `大破・制限中（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown > 0 ? `一部損傷（被害約${opts.runwayDamageKnown}%）` : '発着支障なし';
+        snap.runwayStatus = opts.runwayDamageKnown >= 90 ? `使用不能（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 80 ? `閉鎖・戦闘機のみ可（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 45 ? `大破・制限中（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown > 0 ? `一部損傷（被害約${opts.runwayDamageKnown}%）` : '発着支障なし';
       } else if (!opts.isCombatReport) {
         snap.runwayDamageKnown = lv >= 2 ? rwDmg : null;
-        snap.runwayStatus = rwDmg >= 80 ? (lv >= 2 ? `使用不能（被害約${rwDmg}%）` : '滑走路大破・使用不能') : rwDmg >= 45 ? (lv >= 2 ? `半壊・大型機不可（被害約${rwDmg}%）` : '滑走路損傷・発着制限') : rwDmg > 0 ? (lv >= 2 ? `軽微損傷（被害約${rwDmg}%）` : '滑走路に一部弾痕あり') : '滑走路異常なし';
+        snap.runwayStatus = rwDmg >= 90 ? (lv >= 2 ? `使用不能（被害約${rwDmg}%）` : '滑走路使用不能') : rwDmg >= 80 ? (lv >= 2 ? `閉鎖・戦闘機のみ可（被害約${rwDmg}%）` : '滑走路大破（戦闘機のみ発進可）') : rwDmg >= 45 ? (lv >= 2 ? `半壊・大型機不可（被害約${rwDmg}%）` : '滑走路損傷・発着制限') : rwDmg > 0 ? (lv >= 2 ? `軽微損傷（被害約${rwDmg}%）` : '滑走路に一部弾痕あり') : '滑走路異常なし';
       }
     } else if ((base.airbaseLv || 0) > 0) {
       snap.runwayStatus = `${(AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.seaplane).label}稼働中`;
@@ -450,7 +450,7 @@
     const cur = AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.airfield, max = AIRBASE_TYPES[base.maxAirType] || cur;
     const lv = Math.max(0, base.airbaseLv || 0), maxLv = Math.max(lv, base.maxAirbaseLv || 0), hasExpansion = lv < maxLv || base.airType !== base.maxAirType;
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
-    const rwSuffix = rwDmg >= 80 ? ` [滑走路閉鎖:${rwDmg}%]` : rwDmg >= 50 ? ` [滑走路半壊:${rwDmg}%]` : rwDmg > 0 ? ` [滑走路損傷:${rwDmg}%]` : '';
+    const rwSuffix = rwDmg >= 90 ? ` [滑走路使用不能:${rwDmg}%]` : rwDmg >= 80 ? ` [滑走路閉鎖・戦闘機のみ可:${rwDmg}%]` : rwDmg >= 50 ? ` [滑走路半壊:${rwDmg}%]` : rwDmg > 0 ? ` [滑走路損傷:${rwDmg}%]` : '';
     return { ...cur, lv, maxLv, runwayDamage: rwDmg, rangeNm: lv > 0 ? lv * cur.rangePerLv : 0, isHeavyCapable: base.airType === 'airfield' && lv >= 3 && rwDmg < 50, hasExpansion, expansionLabel: hasExpansion ? `${max.label} Lv${maxLv}まで` : '最大拡張済', statusText: lv > 0 ? `${cur.label} Lv${lv}${rwSuffix}` : `未設営（予定: ${cur.label}）` };
   }
 
@@ -486,7 +486,8 @@
       b.runwayDamage = Math.max(0, prev - repairPts);
       if (b.owner === playerSide) {
         if (b.runwayDamage === 0) logs.push(`【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
-        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型機の発着が可能になりました。`);
+        else if (prev >= 90 && b.runwayDamage < 90) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、戦闘機のみ緊急発進が可能になりました。`);
+        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型攻撃機・偵察機の発着が可能になりました。`);
       }
     });
     return logs;
@@ -1020,7 +1021,7 @@
     const mem = battleState.aiMemory[aiSide], doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
 
     const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
-    const enemyAirBases = (battleState.bases || []).filter((b) => b.owner === playerSide && isBaseKnownTo(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 75);
+    const enemyAirBases = (battleState.bases || []).filter((b) => b.owner === playerSide && isBaseKnownTo(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
     const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
     const allEnemyFleets = (battleState.fleets || []).filter((f) => f.owner === playerSide && (f.ships || []).some((sh) => !sh.sunk));
     const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
@@ -1084,10 +1085,11 @@
       fleet.waypoints = []; fleet.collisionIsland = null;
     };
 
-    const pickStrikeTargetFromIntel = (originUnit, maxRangeNm) => {
+    const pickStrikeTargetFromIntel = (originUnit, maxRangeNm, fighterSweepOnly = false) => {
       let best = null;
       visibleContacts.forEach((c) => {
         if (c.lv < doctrine.strikeConfidenceMinLv || c.perceivesSub) return;
+        if (fighterSweepOnly && (c.hasHeavyArmor || c.perceivesCv)) return;
         const d = calcNauticalMiles(originUnit.lat, originUnit.lon, c.estLat, c.estLon);
         if (d <= maxRangeNm) { const score = c.threatScore - d * 0.14; if (!best || score > best.score) best = { kind: 'fleet', contact: c, dist: d, score }; }
       });
@@ -1111,7 +1113,7 @@
     aiBases.forEach((b) => {
       if (!isDayOrTwilight) return;
       const airSpec = getBaseAirSpec(b);
-      if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0 || (b.airType === 'airfield' && (b.runwayDamage || 0) >= 80)) return;
+      if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0 || (b.airType === 'airfield' && (b.runwayDamage || 0) >= 90)) return;
 
       const ord = airApi.ensureUnitOrdnance('base', b);
       ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
@@ -1120,7 +1122,7 @@
       const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
       if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && (b.fuel || 0) >= 65 && (b.ammo || 0) >= 65) {
-        const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm);
+        const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
         if (targetPick) {
           if (targetPick.kind === 'fleet') {
             const c = targetPick.contact;
@@ -1130,6 +1132,15 @@
           } else if (targetPick.kind === 'base' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4) {
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) { airApi.startOrdnanceConversion('base', b); return; }
             const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
+            if (launchRes.ok && launchRes.flight) { battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn; return; }
+          }
+        }
+      } else if (!stCap.canStrike && !alreadyStriking && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && (b.fuel || 0) >= 40 && (b.ammo || 0) >= 30) {
+        const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
+        if (ftrCap.canStrike && ftrCap.strikeCount >= 4) {
+          const targetPick = pickStrikeTargetFromIntel(b, ftrCap.maxRangeNm, true);
+          if (targetPick?.kind === 'base') {
+            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) { battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn; return; }
           }
         }
@@ -1191,7 +1202,7 @@
 
         const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp' }, battleState.factions);
         if (stCap.canStrike && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike') && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
-          const targetPick = pickStrikeTargetFromIntel(f, stCap.maxRangeNm);
+          const targetPick = pickStrikeTargetFromIntel(f, stCap.maxRangeNm, false);
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) airApi.startOrdnanceConversion('fleet', f);
