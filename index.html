@@ -699,8 +699,12 @@
     };
     const byZonePos = (z, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map(renderPart).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
     const arm = st.armament, fmtGun = (tot, act, lbl) => tot > 0 ? (st.gunBlockedByList ? '<span class="warn-text">大傾斜射撃不能</span>' : `${lbl}（${act}/${tot}群稼働）`) : lbl;
-    const maxAirCap = st.airCap ?? (shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0);
+    const airBd = airApi?.getAirStatusBreakdown ? airApi.getAirStatusBreakdown('ship', ship, fleet) : { cap: st.airCap ?? (shipApi.SHIP_CLASSES[ship.classKey]?.airCap || 0), loadedMap: ship.airUnits || {}, loadedTotal: 0, readyTotal: 0 };
+    const maxAirCap = airBd.cap;
     const torpDetail = st.isSub ? `${arm.torp}（残魚雷: <b>${ship.torpCount ?? 0}本</b> / ${st.activeTorps}/${st.totalTorps}基稼働）` : (st.totalTorps > 0 ? `${arm.torp}（${st.activeTorps}/${st.totalTorps}基稼働）` : arm.torp);
+    const airStatusHtml = maxAirCap > 0
+      ? `稼働 <b>${airBd.readyTotal}機</b> / 実搭載 <b>${airBd.loadedTotal}機</b>（定数 ${maxAirCap}機）｜${airApi ? airApi.formatAirSummary(airBd.loadedMap) : '0機'}（${st.canOperateAircraft ? (st.isSub && fleet.subDepth !== 'surface' ? '要浮上発進' : '発着艦可') : '<span class="warn-text">発着艦不可</span>'}）`
+      : 'なし（非搭載艦）';
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div>` +
@@ -717,7 +721,7 @@
       `<div class="spec-full"><b>対空機銃:</b> ${arm.mg}</div>` +
       `<div class="spec-full"><b>魚雷・特殊兵装:</b> ${torpDetail}${ship.midgetCount > 0 ? ` ｜ <b>搭載甲標的: ${ship.midgetCount}隻</b>` : ''}</div>` +
       `<div><b>爆雷:</b> ${arm.depthCharge}</div><div><b>対空火力:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送力:</b> ${st.cargo}</div>` +
-      `<div class="spec-full"><b>搭載機:</b> ${maxAirCap > 0 ? `${airApi && ship.airUnits ? airApi.formatAirSummary(ship.airUnits) : '0機'}（${st.canOperateAircraft ? (st.isSub && fleet.subDepth !== 'surface' ? '要浮上発進' : '発着艦可') : '不可'}）` : 'なし（非搭載艦）'}</div></div>`;
+      `<div class="spec-full"><b>搭載機:</b> ${airStatusHtml}</div></div>`;
     shipModal.classList.add('open');
   }
 
@@ -853,15 +857,16 @@
 
   function buildOrdnanceBoxHtml(sourceType, unit, canAttack) {
     if (!airApi) return '';
-    const allReady = airApi.getReadyAirMap(sourceType, unit, true);
-    if (!Object.keys(allReady).length) return '';
+    const bd = airApi.getAirStatusBreakdown ? airApi.getAirStatusBreakdown(sourceType, unit) : { cap: 0, loadedMap: airApi.getReadyAirMap(sourceType, unit, true), loadedTotal: 0, readyMap: airApi.getReadyAirMap(sourceType, unit, false), readyTotal: 0 };
+    if (bd.loadedTotal <= 0 && bd.readyTotal <= 0) return '';
     const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
     const isSubmerged = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface';
     const isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearming = ord.rearmTurnsLeft > 0;
     const curTorp = airApi.getActiveTorpedoSpec?.(unit.owner, getFactionOf(unit.owner)) || { short: '魚雷' };
-    const hasBombers = Boolean(airApi.hasStrikeAircraft?.(allReady));
+    const hasBombers = Boolean(airApi.hasStrikeAircraft?.(bd.loadedMap));
 
     const statusNote = isSubmerged ? ' <span style="color:#ffd599;">(潜航中・要浮上発進)</span>' : isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : '';
+    const capSuffix = bd.cap > 0 ? ` / 実搭載 ${bd.loadedTotal}機（定数 ${bd.cap}機）` : '';
     const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>攻撃機兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount);
     const btns = [
@@ -869,7 +874,7 @@
       canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>${hasBombers ? '攻撃発進' : '戦闘機銃撃'}</button>` : ''
     ].filter(Boolean).join('');
 
-    return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${statusNote}${sourceType === 'base' && (unit.food ?? 100) <= 0 ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
+    return `<div class="ship-list-box"><b>稼働機（${bd.readyTotal}機${capSuffix}）:</b> ${airApi.formatAirSummary(bd.readyMap)}${statusNote}${sourceType === 'base' && (unit.food ?? 100) <= 0 ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -1311,7 +1316,7 @@
     setMode('inspect');
     startTurnBlock(nextTurn, info);
 
-    const aiRes = api.runEnemyAI?.(battleState, api.getTurnInfo(nextTurn - 1, battleState.maxTurn));
+    const aiRes = api.runEnemyAI?.(battleState, info);
     battleState.combatMarkers = [...(aiRes?.combatMarkers || [])];
     addSectionLogs('敵軍行動・上陸作戦', aiRes?.logs);
 
