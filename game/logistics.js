@@ -38,6 +38,25 @@
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   const phaseScale = (phase) => phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
+  const FACTION_ALLIANCES = {
+    AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'],
+    ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP']
+  };
+
+  function getAllianceKey(side = 'JP') {
+    return FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : 'ALLIES';
+  }
+
+  function getAlliedOwners(side = 'JP') {
+    const grp = FACTION_ALLIANCES[getAllianceKey(side)] || [];
+    return grp.filter((o) => o !== side);
+  }
+
+  function getEnemyOwners(side = 'JP') {
+    const enemyKey = getAllianceKey(side) === 'AXIS' ? 'ALLIES' : 'AXIS';
+    return [...(FACTION_ALLIANCES[enemyKey] || [])];
+  }
+
   const SUPPLY_TYPES = [
     { key: 'fuel', label: '燃料', icon: '■' }, { key: 'ammo', label: '弾薬', icon: '▲' },
     { key: 'food', label: '糧食', icon: '●' }, { key: 'water', label: '真水', icon: '◆' },
@@ -397,7 +416,7 @@
 
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
-    US: ['ryujo_cv', 'kongo_bb', 'nagato_bb', 'takao_ca', 'myoko_ca', 'mogami_ca', 'chokai_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'ro_boat_ss']
+    US: ['ryujo_cv', 'chitose_cs', 'kongo_bb', 'nagato_bb', 'takao_ca', 'myoko_ca', 'mogami_ca', 'chokai_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'ro_boat_ss']
   };
   const PREWAR_KNOWN_AIR = { JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['zero_21', 'val_11', 'kate_12', 'alf_94', 'mavis_97'] };
 
@@ -1155,10 +1174,9 @@
   const getDetailLevelLabel = (lv) => lv >= 3 ? '精密識別（全艦名・損傷判別）' : lv === 2 ? '艦種・規模概算（誤認の可能性あり）' : '艦影/電探/聴音反応（艦種・規模不明）';
 
   function generateEstimatedReport(targetFleet, detailLevel) {
-    const sum = global.SolomonShips?.summarizeFleetShips(targetFleet);
+    const sum = global.SolomonShips?.summarizeFleetShips(targetFleet), roleDefs = global.SolomonShips?.SHIP_ROLE_DEFS || {};
     if (!sum) return { count: 0, roles: '不明', note: '' };
     if (detailLevel >= 3) return { count: sum.count, roles: sum.roleSummary, note: '' };
-    const roleLabels = { CV: '空母', BB: '戦艦', CA: '重巡', CL: '軽巡', DD: '駆逐', APD: '高速輸送', PB: '哨戒艇', TP: '輸送船', SS: '潜水艦' };
     const est = { ...(sum.roleCounts || {}) };
     let note = '遠距離視認のため隻数・艦種に誤差を含む可能性あり';
     if (targetFleet.type === 'SS') note = '水中聴音・潜望鏡視認による推定（隻数・艦型に誤差あり）';
@@ -1167,7 +1185,7 @@
       else if ((est.TP || 0) >= 2 && !est.CV && Math.random() < 0.4) { est.TP--; est.CV = 1; note = '大型輸送船を空母と誤認している可能性あり'; }
       else if ((est.DD || 0) >= 2) est.DD = Math.max(1, est.DD + (Math.random() < 0.6 ? 1 : -1));
     }
-    return { count: Object.values(est).reduce((a, b) => a + b, 0), roles: Object.entries(est).filter(([, c]) => c > 0).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'), note };
+    return { count: Object.values(est).reduce((a, b) => a + b, 0), roles: Object.entries(est).filter(([, c]) => c > 0).map(([r, c]) => `${roleDefs[r]?.short || r}${c}`).join('・'), note };
   }
 
   function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null) {
@@ -1677,10 +1695,13 @@
     return { logs, combatMarkers };
   }
 
-  const ownerLabel = (o) => o === 'JP' ? '日本軍' : o === 'US' ? '米軍' : o === 'IT' ? 'イタリア軍' : '未占領／中立';
-  const ownerColor = (o) => o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : o === 'IT' ? '#4ade80' : '#93a8bd';
+  const OWNER_LABELS = { JP: '日本軍', US: '米軍', IT: 'イタリア軍', UK: '英軍', NL: '蘭軍', DE: '独軍', AU: '豪軍', CN: '中華民国軍', CCP: '中共軍', MAN: '満州国軍', TH: 'タイ軍' };
+  const OWNER_COLORS = { JP: '#ff6b6b', US: '#5ca8ff', IT: '#4ade80', UK: '#38bdf8', NL: '#fb923c', DE: '#a3a3a3', AU: '#34d399', CN: '#60a5fa', CCP: '#f87171', MAN: '#facc15', TH: '#c084fc' };
+  const ownerLabel = (o) => OWNER_LABELS[o] || '未占領／中立';
+  const ownerColor = (o) => OWNER_COLORS[o] || '#93a8bd';
 
   global.SolomonLogistics = {
+    FACTION_ALLIANCES, getAllianceKey, getAlliedOwners, getEnemyOwners,
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, LAND_TERRAIN_TYPES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
     TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers, advanceFactionResearchAndDoctrine, getEraDoctrineProfile, getEraMaxShips,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
