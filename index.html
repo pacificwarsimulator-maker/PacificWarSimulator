@@ -246,7 +246,7 @@
 
   let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
   let reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
-  let strikeOrdnance = { bombType: 'gp', baseTargetMode: 'airfield' }, bombardTargetMode = 'airfield';
+  let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' }, bombardTargetMode = 'airfield';
   let catalogState = { sideMode: 'friendly', category: 'ships', roleFilter: 'all' };
   let viewW = 360, viewH = 360, isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
@@ -265,7 +265,7 @@
   const LOG_RULES = [
     [(t) => t.startsWith('--- Turn'), 'log-turn'],
     [(t) => /【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】/.test(t), 'log-sink'],
-    [(t) => /【空襲発生】|【拠点空襲発生|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(t), 'log-combat'],
+    [(t) => /【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(t), 'log-combat'],
     [(t) => /【索敵発見】|【電探探知】|【接触精密化】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(t), 'log-recon'],
     [(t) => /【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(t), 'log-warn']
   ];
@@ -353,6 +353,13 @@
     if (!src || !airApi || (activeMode !== 'air_recon' && activeMode !== 'air_strike')) { reconConfigBox.innerHTML = ''; return; }
 
     if (activeMode === 'air_strike') {
+      const readyMap = airApi.getReadyAirMap(src.type, src.unit, false);
+      const hasBombers = Boolean(airApi.hasStrikeAircraft?.(readyMap));
+      const hasFighters = Boolean(airApi.hasFighterAircraft?.(readyMap));
+      if (!hasBombers && hasFighters) strikeOrdnance.waveType = 'fighter_only';
+      else if (hasBombers && !hasFighters) strikeOrdnance.waveType = 'standard';
+
+      const isFighterOnly = strikeOrdnance.waveType === 'fighter_only';
       const ord = airApi.ensureUnitOrdnance(src.type, src.unit), hasTorp = airApi.hasTorpedoCapableAircraft(src.type, src.unit);
       const bombProfiles = airApi.BOMB_PROFILES?.[src.unit.owner] || airApi.BOMB_PROFILES.JP;
       const curBomb = bombProfiles[strikeOrdnance.bombType] || bombProfiles.gp;
@@ -360,18 +367,28 @@
       const stCap = airApi.getStrikeCapability?.(src.type, src.unit, strikeOrdnance, battleState.factions);
       const torpStatusText = !hasTorp ? '対象機なし（爆装のみ）' : ord.rearmTurnsLeft > 0 ? `転換中（残${ord.rearmTurnsLeft}h・発進不可）` : ord.mode === 'torpedo' ? `雷装（${curTorp.name}）` : '爆装（大型爆弾）';
 
+      const waveSwitchHtml = (hasBombers && hasFighters)
+        ? `<div class="recon-row" style="margin-top:3px;"><span>出撃編隊区分:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${!isFighterOnly ? 'active' : ''}" data-wave-type="standard">標準攻撃隊</button><button type="button" class="route-chip ${isFighterOnly ? 'active' : ''}" data-wave-type="fighter_only">戦闘機隊のみ(低空銃撃)</button></div>`
+        : '';
+
+      const ordDetailsHtml = isFighterOnly
+        ? `<div style="margin-top:4px;font-size:9.5px;color:#ffd599;">※ 戦闘機のみで超低空突入し、敵駐留機・人員・燃料集積所や駆逐艦以下の小型艦艇へ機銃掃射を行います（滑走路破壊・大型艦への攻撃は不可／行動半径85%）。</div>`
+        : `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpStatusText}</b></span>` +
+          `${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button>` : ''}</div>` +
+          `${hasTorp && ord.mode === 'torpedo' ? `<div style="margin-top:3px;font-size:9.5px;color:#ffd599;">${curTorp.detail}（重量増により脚約8%短縮）</div>` : ''}` +
+          `<div class="recon-row"><span>使用爆弾種別（爆装機・艦爆・重爆・晴嵐）:</span></div>` +
+          `<div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div>` +
+          `<div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>`;
+
       reconConfigBox.innerHTML =
-        `<div class="strike-panel-box"><div style="font-weight:bold;color:#ffa39e;">攻撃発進指令（敵艦隊・敵拠点・目標海域をタップ）</div>` +
-        `${stCap?.canStrike ? `<div style="margin-top:3px;font-size:10px;color:#fff3c4;">出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>）</div>` : ''}` +
-        `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpStatusText}</b></span>` +
-        `${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button>` : ''}</div>` +
-        `${hasTorp && ord.mode === 'torpedo' ? `<div style="margin-top:3px;font-size:9.5px;color:#ffd599;">${curTorp.detail}（重量増により脚約8%短縮）</div>` : ''}` +
-        `<div class="recon-row"><span>使用爆弾種別（爆装機・艦爆・重爆・晴嵐）:</span></div>` +
-        `<div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div>` +
-        `<div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>` +
-        `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>敵拠点爆撃時の目標方針:</span></div>` +
+        `<div class="strike-panel-box"><div style="font-weight:bold;color:#ffa39e;">${isFighterOnly ? '戦闘機銃撃指令（敵拠点・小型艦艇をタップ）' : '攻撃発進指令（敵艦隊・敵拠点・目標海域をタップ）'}</div>` +
+        `${waveSwitchHtml}` +
+        `${stCap?.canStrike ? `<div style="margin-top:3px;font-size:10px;color:#fff3c4;">出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>）</div>` : `<div style="margin-top:3px;font-size:10px;color:#ffa39e;">※直掩配分が100%のため護衛・銃撃に回せる戦闘機がありません。</div>`}` +
+        `${ordDetailsHtml}` +
+        `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>敵拠点襲撃時の目標方針:</span></div>` +
         `<div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'airfield' ? 'active' : ''}" data-base-strike-mode="airfield">飛行場・駐機集中</button><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'troops' ? 'active' : ''}" data-base-strike-mode="troops">港湾・守備陣地制圧</button></div>${buildCapSliderHtml(src.type, src.unit, 'data-st-cap')}</div>`;
 
+      reconConfigBox.querySelectorAll('[data-wave-type]').forEach((b) => { b.onclick = () => { strikeOrdnance.waveType = b.dataset.waveType; renderAirActionConfigPanel(); updateUI(); }; });
       reconConfigBox.querySelectorAll('[data-bomb-type]').forEach((b) => { b.onclick = () => { strikeOrdnance.bombType = b.dataset.bombType; renderAirActionConfigPanel(); updateUI(); }; });
       reconConfigBox.querySelectorAll('[data-base-strike-mode]').forEach((b) => { b.onclick = () => { strikeOrdnance.baseTargetMode = b.dataset.baseStrikeMode; renderAirActionConfigPanel(); }; });
       reconConfigBox.querySelectorAll('[data-st-cap]').forEach((b) => {
@@ -668,12 +685,13 @@
     const isSilent = airSrc?.type === 'fleet' && airSrc.unit.radioSilence !== false;
     const isSubmerged = airSrc?.type === 'fleet' && airSrc.unit.type === 'SS' && airSrc.unit.subDepth !== 'surface';
     const readyMap = airSrc && airApi ? airApi.getReadyAirMap(airSrc.type, airSrc.unit, false) : {};
+    const canAnyAttack = Boolean(airApi?.hasStrikeAircraft?.(readyMap) || airApi?.hasFighterAircraft?.(readyMap));
     const reconCap = airSrc && airApi ? airApi.getReconCapability(airSrc.type, airSrc.unit, reconParams.lineCount) : null;
     const strikeCap = airSrc && airApi?.getStrikeCapability?.(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions);
 
     btnWaypoint.disabled = !ctrlF || done;
     btnRecon.disabled = !airSrc || !reconCap || reconCap.maxLines <= 0 || isSilent || isSubmerged || info.phase === 'night' || done;
-    btnStrike.disabled = !airSrc || !(airApi?.hasStrikeAircraft?.(readyMap)) || isSilent || isSubmerged || info.phase === 'night' || done;
+    btnStrike.disabled = !airSrc || !canAnyAttack || isSilent || isSubmerged || info.phase === 'night' || done;
 
     if ((activeMode === 'waypoint' && btnWaypoint.disabled) || (activeMode === 'air_recon' && btnRecon.disabled) || (activeMode === 'air_strike' && btnStrike.disabled)) setMode('inspect');
     const hasWaypoints = Boolean(ctrlF && ctrlF.waypoints.length && !done);
@@ -691,7 +709,7 @@
     });
   }
 
-  function buildOrdnanceBoxHtml(sourceType, unit, hasStrike) {
+  function buildOrdnanceBoxHtml(sourceType, unit, canAttack) {
     if (!airApi) return '';
     const allReady = airApi.getReadyAirMap(sourceType, unit, true);
     if (!Object.keys(allReady).length) return '';
@@ -699,13 +717,14 @@
     const isSubmerged = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface';
     const isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearming = ord.rearmTurnsLeft > 0;
     const curTorp = airApi.getActiveTorpedoSpec?.(unit.owner, getFactionOf(unit.owner)) || { short: '魚雷' };
+    const hasBombers = Boolean(airApi.hasStrikeAircraft?.(allReady));
 
     const statusNote = isSubmerged ? ' <span style="color:#ffd599;">(潜航中・要浮上発進)</span>' : isSilent ? ' <span style="color:#ffd599;">(無線封止中・発進不可)</span>' : '';
     const ordRowHtml = hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>攻撃機兵装: ${isRearming ? `<span class="warn-text">兵装転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装（爆弾）'}</b>`}</span><button type="button" class="route-chip ${isRearming ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearming ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : '';
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount);
     const btns = [
       reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>${reconCap.useDedicated ? '扇形索敵' : '代替機索敵'}</button>` : '',
-      hasStrike ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''
+      canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSubmerged || isSilent ? 'disabled' : ''}>${hasBombers ? '攻撃発進' : '戦闘機銃撃'}</button>` : ''
     ].filter(Boolean).join('');
 
     return `<div class="ship-list-box"><b>稼働搭載機:</b> ${airApi.formatAirSummary(allReady)}${statusNote}${sourceType === 'base' && (unit.food ?? 100) <= 0 ? ' <span class="warn-text">(糧食枯渇・整備稼働50%)</span>' : ''}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}${ordRowHtml}${btns ? `<div class="route-chip-list">${btns}</div>` : ''}</div>`;
@@ -771,7 +790,8 @@
     }
 
     const readyMap = b.owner === playerSide && airApi ? airApi.getReadyAirMap('base', b, false) : {};
-    const airBoxHtml = b.owner === playerSide ? buildOrdnanceBoxHtml('base', b, Boolean(airApi?.hasStrikeAircraft?.(readyMap))) : '';
+    const canAttack = Boolean(airApi?.hasStrikeAircraft?.(readyMap) || airApi?.hasFighterAircraft?.(readyMap));
+    const airBoxHtml = b.owner === playerSide ? buildOrdnanceBoxHtml('base', b, canAttack) : '';
     const ws = api.WATER_SOURCES?.[b.waterSource] || { label: '河川あり' }, maxStock = api.getBaseMaxStock(b);
     const supplyGridHtml = `<div class="supply-grid">${api.SUPPLY_TYPES.map((t) => `<div>${t.icon}${t.label}: <b class="${t.key !== 'cement' && b[t.key] <= 50 ? 'warn-text' : ''}">${b[t.key]}</b><span style="font-size:8.5px;color:#7ea8cc;">/${maxStock[t.key]}</span></div>`).join('')}<div>泊地Lv: <b>${b.portLv}</b></div></div>`;
     const fac = b.facilities || {}, tLabel = api.TERRAIN_SIZES?.[b.terrainSize]?.label || '中規模島';
@@ -846,7 +866,8 @@
     detailName.textContent = `${f.name} [${api.ownerLabel(f.owner)}]`;
     detailName.className = 'unit-name ' + ownerClass(f.owner);
     const isSilent = f.radioSilence !== false, readyAirMap = airApi ? airApi.getReadyAirMap('fleet', f, false) : {};
-    const airHtml = buildOrdnanceBoxHtml('fleet', f, Boolean(airApi?.hasStrikeAircraft?.(readyAirMap)));
+    const canAttack = Boolean(airApi?.hasStrikeAircraft?.(readyAirMap) || airApi?.hasFighterAircraft?.(readyAirMap));
+    const airHtml = buildOrdnanceBoxHtml('fleet', f, canAttack);
 
     const nearbyPort = api.findNearbyFriendlyBase(f, 15, battleState.bases), portOpLocked = f.portOpDoneTurn === battleState.currentTurn;
     const nearbyEnemyBase = !isSub && api.findNearbyEnemyBase?.(f, 15, battleState.bases, playerSide);
@@ -993,16 +1014,27 @@
 
     if (activeMode === 'air_strike' && battleState.currentTurn < maxTurn && airApi) {
       const src = getControllableAirSource(); if (!src) return setMode('inspect');
+      const isFighterOnly = strikeOrdnance.waveType === 'fighter_only';
       const hitEnemyFleet = map.findHitUnit(sx, sy, viewW, viewH, [], battleState.fleets.filter((f) => f.owner !== playerSide), playerSide, true);
       const hitEnemyBase = !hitEnemyFleet ? map.findHitUnit(sx, sy, viewW, viewH, battleState.bases.filter((b) => b.owner !== playerSide && b.owner !== 'NEUTRAL'), [], playerSide, false) : null;
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
 
+      if (isFighterOnly && !hitEnemyFleet && !hitEnemyBase) {
+        return addLog('【警告】戦闘機隊のみでの出撃時は、敵拠点または軽装甲/非装甲艦を含む敵部隊を直接タップしてください。');
+      }
+
       let tLat = Number(g.lat.toFixed(3)), tLon = Number(g.lon.toFixed(3)), targetFleetId = null, targetBaseId = null, targetShort = '', targetLabel = `海域(${tLat}, ${tLon})`;
       if (hitEnemyFleet) {
+        const dispIntel = map.getFleetDisplayInfo(hitEnemyFleet.item, playerSide);
+        const lv = dispIntel?.detailLevel || 1;
+        if (isFighterOnly) {
+          const rolesStr = dispIntel?.intel?.estimatedRoles || '';
+          const hasHeavyOnly = lv >= 2 && !['駆逐', '高速輸送', '哨戒艇', '輸送船', '潜水艦'].some((kw) => rolesStr.includes(kw));
+          if (hasHeavyOnly) return addLog(`【警告】戦闘機銃撃は駆逐艦以下の小型艦艇・輸送艦のみ対象です（${hitEnemyFleet.item.short}には有効な軽装甲目標が視認されません）。`);
+        }
         tLat = hitEnemyFleet.displayLat; tLon = hitEnemyFleet.displayLon;
         targetFleetId = hitEnemyFleet.displayMode === 'visible' ? hitEnemyFleet.item.id : null;
-        const dispIntel = map.getFleetDisplayInfo(hitEnemyFleet.item, playerSide);
-        targetShort = (dispIntel?.detailLevel || 1) >= 2 ? hitEnemyFleet.item.short : (hitEnemyFleet.item.type === 'SS' ? '敵潜反応' : '敵艦影');
+        targetShort = lv >= 2 ? hitEnemyFleet.item.short : (hitEnemyFleet.item.type === 'SS' ? '敵潜反応' : '敵艦影');
         targetLabel = hitEnemyFleet.displayMode === 'ghost' ? `${targetShort}の最終確認海域` : targetShort;
       } else if (hitEnemyBase) {
         tLat = hitEnemyBase.item.lat; tLon = hitEnemyBase.item.lon; targetBaseId = hitEnemyBase.item.id; targetShort = hitEnemyBase.item.short;
@@ -1012,7 +1044,7 @@
       const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, targetFleetId, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance, battleState.factions, targetShort, targetBaseId);
       if (!res.ok) return addLog(`【警告】発進不可: ${res.reason}`);
       battleState.airFlights.push(res.flight);
-      addLog(`【攻撃隊発進】${src.unit.short}から攻撃隊（${res.summary}）が${targetLabel}へ発進！`);
+      addLog(`【${isFighterOnly ? '戦闘機隊発進' : '攻撃隊発進'}】${src.unit.short}から${isFighterOnly ? '戦闘機隊' : '攻撃隊'}（${res.summary}）が${targetLabel}へ発進！`);
       setMode('inspect'); refreshUnitPanel(src.type, src.unit); return;
     }
 
@@ -1083,7 +1115,7 @@
     if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
-      addLog('モード: 攻撃発進（左パネルで兵装・目標方針を確認し、敵艦隊・敵拠点・目標海域をタップして発進）');
+      addLog('モード: 攻撃発進（左パネルで編隊・兵装・目標方針を確認し、敵拠点・敵部隊をタップして発進）');
     }
   };
   btnUndo.onclick = () => { const f = getControllableFleet(); if (f?.waypoints.length && battleState.currentTurn < battleState.maxTurn) { f.waypoints.pop(); updateCollision(f); selectFleet(f); addLog(`${f.short}: 直前の中継点を1点取り消しました（残${f.waypoints.length}点）。`); } };
