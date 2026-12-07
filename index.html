@@ -349,7 +349,7 @@
       turn, title, entries: [],
       combatEvents: 0, sinkEvents: 0, reconEvents: 0,
       hasCombat: false, hasSink: false,
-      expanded: true, userToggled: false
+      expanded: true, filteredExpanded: true, userToggled: false
     });
     while (turnLogs.length > MAX_LOG_TURNS) turnLogs.pop();
     applyAutoCollapsePolicy();
@@ -374,7 +374,7 @@
         blk.reconEvents > 0 ? `<span class="log-mini-tag recon">索敵${blk.reconEvents}</span>` : ''
       ].filter(Boolean).join('');
 
-      const isExpanded = isFiltered ? true : blk.expanded;
+      const isExpanded = isFiltered ? (blk.filteredExpanded !== false) : blk.expanded;
       const blockCls = `log-turn-block${!isExpanded ? ' collapsed-block' : ''}${blk.hasSink ? ' has-sink' : blk.hasCombat ? ' has-combat' : ''}`;
       const arrow = isExpanded ? '▼' : '▶';
       const itemsHtml = visibleEntries.map((e) => `<div class="log-item ${e.cls}">${e.text}</div>`).join('');
@@ -384,13 +384,15 @@
     container.innerHTML = html || '<div style="padding:8px;text-align:center;color:#6c96bd;font-size:10px;">該当する戦況報告はありません。</div>';
     container.querySelectorAll('[data-log-bidx]').forEach((btn) => {
       btn.onclick = () => {
-        if (logFilter !== 'all') return;
         const blk = turnLogs[Number(btn.dataset.logBidx)];
-        if (blk) {
+        if (!blk) return;
+        if (logFilter !== 'all') {
+          blk.filteredExpanded = blk.filteredExpanded === false;
+        } else {
           blk.expanded = !blk.expanded;
           blk.userToggled = true;
-          renderBattleLogs();
         }
+        renderBattleLogs();
       };
     });
   }
@@ -899,7 +901,10 @@
   }
 
   function selectBase(b, focus = false) {
-    selectedType = 'base'; selectedId = b.id; setMode('inspect');
+    const isSwitched = selectedType !== 'base' || selectedId !== b.id;
+    selectedType = 'base'; selectedId = b.id;
+    if (isSwitched) strikeOrdnance.waveType = 'standard';
+    setMode('inspect');
     const airSpec = api.getBaseAirSpec(b), playerSide = getPlayerSide();
     detailName.textContent = `${b.name} [${api.ownerLabel(b.owner)}]`;
     detailName.className = 'unit-name ' + ownerClass(b.owner);
@@ -988,6 +993,7 @@
   function selectFleet(f) {
     const isSwitched = selectedType !== 'fleet' || selectedId !== f.id;
     selectedType = 'fleet'; selectedId = f.id;
+    if (isSwitched) strikeOrdnance.waveType = 'standard';
     const playerSide = getPlayerSide(), isFriendly = f.owner === playerSide, fState = getFactionOf(f.owner);
     if (!isFriendly || isSwitched) setMode('inspect');
 
@@ -1167,8 +1173,11 @@
     if (activeMode === 'air_strike' && battleState.currentTurn < maxTurn && airApi) {
       const src = getControllableAirSource(); if (!src) return setMode('inspect');
       const isFighterOnly = strikeOrdnance.waveType === 'fighter_only';
-      const hitEnemyFleet = map.findHitUnit(sx, sy, viewW, viewH, [], battleState.fleets.filter((f) => f.owner !== playerSide), playerSide, true);
-      const hitEnemyBase = !hitEnemyFleet ? map.findHitUnit(sx, sy, viewW, viewH, battleState.bases.filter((b) => b.owner !== playerSide && b.owner !== 'NEUTRAL'), [], playerSide, false) : null;
+      const enemyFleets = battleState.fleets.filter((f) => f.owner !== playerSide);
+      const enemyBases = battleState.bases.filter((b) => b.owner !== playerSide && b.owner !== 'NEUTRAL');
+      const hitVisibleEnemyFleet = map.findHitUnit(sx, sy, viewW, viewH, [], enemyFleets, playerSide, false);
+      const hitEnemyBase = !hitVisibleEnemyFleet ? map.findHitUnit(sx, sy, viewW, viewH, enemyBases, [], playerSide, false) : null;
+      const hitEnemyFleet = hitVisibleEnemyFleet || (!hitEnemyBase ? map.findHitUnit(sx, sy, viewW, viewH, [], enemyFleets, playerSide, true) : null);
       const g = map.pixelToGeo(sx, sy, viewW, viewH);
 
       if (isFighterOnly && !hitEnemyFleet && !hitEnemyBase) {
