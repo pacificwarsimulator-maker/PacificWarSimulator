@@ -75,14 +75,37 @@
   .warn-text { color: #ff7875; font-weight: bold; } .ok-text { color: #73d13d; font-weight: bold; }
 
   #right-panel { display: flex; flex-direction: column; overflow: hidden; }
-  #log-box { flex: 1; min-height: 54px; background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 5px 7px; font-size: 10.5px; line-height: 1.4; overflow-y: auto; color: #b5cde3; }
-  #log-box > div { padding: 2px 3px; border-bottom: 1px dashed rgba(30, 67, 102, 0.45); border-radius: 2px; }
-  #log-box > div:last-child { border-bottom: none; }
-  #log-box > div.log-turn { background: rgba(23, 73, 120, 0.38); color: #7cc4f8; font-weight: bold; text-align: center; border-bottom: 1px solid #2b5b84; margin: 2px 0; }
-  #log-box > div.log-sink { background: rgba(74, 18, 22, 0.55); color: #ffa39e; font-weight: bold; border-left: 2px solid #ff4d4f; }
-  #log-box > div.log-combat { background: rgba(68, 36, 12, 0.42); color: #ffd591; border-left: 2px solid #fa8c16; }
-  #log-box > div.log-recon { background: rgba(14, 48, 32, 0.42); color: #b7eb8f; border-left: 2px solid #52c41a; }
-  #log-box > div.log-warn { color: #ffe58f; }
+  .log-filter-bar { display: flex; gap: 3px; margin-bottom: 4px; flex-shrink: 0; }
+  .log-filter-btn { flex: 1; padding: 2px 4px; border-radius: 3px; border: 1px solid #23496b; background: #091b2e; color: #9bc0e0; font-size: 9.5px; font-weight: bold; touch-action: manipulation; white-space: nowrap; }
+  .log-filter-btn.active { background: #174978; border-color: #5cc8ff; color: #fff; }
+  .log-expand-btn { background: #102a44; border: 1px solid #356d9c; color: #bfe0ff; border-radius: 3px; padding: 1px 5px; font-size: 9.5px; font-weight: bold; touch-action: manipulation; }
+  .log-expand-btn:active { background: #1d4b75; }
+
+  #log-box, #log-modal-list { background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 5px; font-size: 10.5px; line-height: 1.4; overflow-y: auto; color: #b5cde3; }
+  #log-box { flex: 1; min-height: 54px; }
+  #log-modal-list { max-height: 70dvh; font-size: 11.5px; line-height: 1.48; }
+
+  .log-turn-block { border: 1px solid rgba(43, 91, 132, 0.45); border-radius: 4px; margin-bottom: 5px; background: rgba(7, 18, 30, 0.85); overflow: hidden; }
+  .log-turn-block:last-child { margin-bottom: 0; }
+  .log-turn-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 3px 6px; background: rgba(20, 62, 102, 0.45); border: none; border-bottom: 1px solid rgba(43, 91, 132, 0.4); color: #8ad0ff; font-size: 10px; font-weight: bold; text-align: left; touch-action: manipulation; cursor: pointer; }
+  .log-turn-block.collapsed-block .log-turn-header { border-bottom: none; background: rgba(13, 38, 64, 0.38); color: #7ca5c9; }
+  .log-turn-block.has-combat .log-turn-header { background: rgba(68, 34, 14, 0.52); color: #ffd591; border-bottom-color: rgba(250, 140, 22, 0.45); }
+  .log-turn-block.has-sink .log-turn-header { background: rgba(78, 18, 22, 0.58); color: #ffa39e; border-bottom-color: rgba(255, 77, 79, 0.48); }
+  .log-turn-badges { display: flex; gap: 3px; flex-shrink: 0; font-size: 9px; }
+  .log-mini-tag { padding: 0 4px; border-radius: 2px; background: rgba(8, 22, 36, 0.75); border: 1px solid rgba(92, 200, 255, 0.35); color: #bfe0ff; }
+  .log-mini-tag.combat { border-color: rgba(250, 140, 22, 0.6); color: #ffd591; }
+  .log-mini-tag.sink { border-color: rgba(255, 77, 79, 0.7); color: #ffa39e; }
+  .log-mini-tag.recon { border-color: rgba(82, 196, 26, 0.55); color: #b7eb8f; }
+  .log-turn-items { padding: 2px 4px; }
+  .log-turn-block.collapsed-block .log-turn-items { display: none; }
+
+  .log-item { padding: 2px 4px; border-bottom: 1px dashed rgba(30, 67, 102, 0.4); border-radius: 2px; }
+  .log-item:last-child { border-bottom: none; }
+  .log-item.log-sink { background: rgba(74, 18, 22, 0.52); color: #ffa39e; font-weight: bold; border-left: 2px solid #ff4d4f; }
+  .log-item.log-combat { background: rgba(68, 36, 12, 0.38); color: #ffd591; border-left: 2px solid #fa8c16; }
+  .log-item.log-recon { background: rgba(14, 48, 32, 0.38); color: #b7eb8f; border-left: 2px solid #52c41a; }
+  .log-item.log-warn { color: #ffe58f; }
+  .log-item.log-sec { color: #7cc4f8; font-weight: bold; background: rgba(16, 42, 68, 0.35); margin-top: 2px; }
 
   #mode-bar { display: flex; gap: 3px; padding: 5px 6px; background: #081523; border-top: 1px solid #1d4263; flex-shrink: 0; }
   .mode-btn { flex: 1; min-width: 0; padding: 6px 2px; border-radius: 5px; border: 1px solid #1e4366; background: #0d2238; color: #b8d5ef; font-size: 10px; font-weight: bold; touch-action: manipulation; white-space: nowrap; }
@@ -189,7 +212,15 @@
   </div>
 
   <aside id="right-panel" class="side-panel">
-    <div class="panel-heading">戦況報告</div>
+    <div class="panel-heading">
+      <span>戦況報告</span>
+      <button type="button" class="log-expand-btn" id="log-expand-btn" title="戦況報告を拡大表示">拡大</button>
+    </div>
+    <div class="log-filter-bar" id="side-log-filters">
+      <button type="button" class="log-filter-btn active" data-log-filter="all">すべて</button>
+      <button type="button" class="log-filter-btn" data-log-filter="combat">戦闘・損害</button>
+      <button type="button" class="log-filter-btn" data-log-filter="recon">索敵・情報</button>
+    </div>
     <div id="log-box"></div>
   </aside>
 </div>
@@ -223,6 +254,21 @@
   </div>
 </div>
 
+<div id="log-modal" class="modal-backdrop">
+  <div class="ship-modal-card">
+    <div class="ship-modal-header">
+      <div style="font-weight:bold;font-size:13px;color:#7cc4f8;">戦況報告一覧（時系列記録）</div>
+      <button type="button" class="close-modal-btn" id="close-log-modal">閉じる ✕</button>
+    </div>
+    <div class="log-filter-bar" id="modal-log-filters" style="margin-bottom:6px;">
+      <button type="button" class="log-filter-btn active" data-log-filter="all">すべて</button>
+      <button type="button" class="log-filter-btn" data-log-filter="combat">戦闘・損害</button>
+      <button type="button" class="log-filter-btn" data-log-filter="recon">索敵・情報</button>
+    </div>
+    <div id="log-modal-list"></div>
+  </div>
+</div>
+
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./game/logistics.js"></script>
@@ -237,7 +283,7 @@
   const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn'), fullscreenBtn = $('fullscreen-btn');
   const leftPanel = $('left-panel'), quickJumpSelect = $('quick-jump-select'), reconConfigBox = $('recon-config-box'), detailName = $('detail-name'), detailMeta = $('detail-meta'), logBox = $('log-box');
   const btnInspect = document.querySelector('[data-mode="inspect"]'), btnWaypoint = $('btn-mode-waypoint'), btnRecon = $('btn-mode-recon'), btnStrike = $('btn-mode-strike'), btnUndo = $('btn-undo-route'), btnClear = $('btn-clear-route');
-  const shipModal = $('ship-modal'), catalogModal = $('catalog-modal');
+  const shipModal = $('ship-modal'), catalogModal = $('catalog-modal'), logModal = $('log-modal'), logModalList = $('log-modal-list');
 
   let battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
   const getPlayerSide = () => battleState.playerSide || 'JP';
@@ -262,21 +308,127 @@
   };
   const refreshUnitPanel = (type, unit) => type === 'fleet' ? selectFleet(unit) : selectBase(unit);
 
-  const LOG_RULES = [
-    [(t) => t.startsWith('--- Turn'), 'log-turn'],
-    [(t) => /【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】/.test(t), 'log-sink'],
-    [(t) => /【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射/.test(t), 'log-combat'],
-    [(t) => /【索敵発見】|【電探探知】|【接触精密化】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(t), 'log-recon'],
-    [(t) => /【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(t), 'log-warn']
-  ];
+  const MAX_LOG_TURNS = 30;
+  let turnLogs = [], logFilter = 'all';
+
+  function classifyLogEntry(text) {
+    if (/^\[.+\]$/.test(text)) return { cat: 'section', cls: 'log-sec' };
+    if (/【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】/.test(text)) return { cat: 'sink', cls: 'log-sink' };
+    if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射|鎮火|応急止水|反対舷注水|応急修理|水没停止|排水により復旧/.test(text)) return { cat: 'combat', cls: 'log-combat' };
+    if (/【索敵発見】|【電探探知】|【接触精密化】|【接触喪失】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(text)) return { cat: 'recon', cls: 'log-recon' };
+    if (/【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(text)) return { cat: 'warn', cls: 'log-warn' };
+    return { cat: 'ops', cls: '' };
+  }
+
+  function applyAutoCollapsePolicy() {
+    let keptCombatBlocks = 0;
+    turnLogs.forEach((blk, idx) => {
+      if (blk.userToggled) return;
+      if (idx === 0) {
+        blk.expanded = true;
+        if (blk.hasCombat || blk.hasSink) keptCombatBlocks++;
+        return;
+      }
+      if ((blk.hasCombat || blk.hasSink) && keptCombatBlocks < 3) {
+        blk.expanded = true;
+        keptCombatBlocks++;
+      } else {
+        blk.expanded = false;
+      }
+    });
+  }
+
+  function startTurnBlock(turn, info) {
+    const phaseTag = info.phaseIcon === info.phaseLabel ? `[${info.phaseLabel}]` : `[${info.phaseIcon}]${info.phaseLabel}`;
+    const title = `T${turn} (${info.dateText} ${phaseTag})`;
+    if (turnLogs[0]?.turn === turn) {
+      turnLogs[0].title = title;
+      return;
+    }
+    turnLogs.unshift({
+      turn, title, entries: [],
+      combatEvents: 0, sinkEvents: 0, reconEvents: 0,
+      hasCombat: false, hasSink: false,
+      expanded: true, userToggled: false
+    });
+    while (turnLogs.length > MAX_LOG_TURNS) turnLogs.pop();
+    applyAutoCollapsePolicy();
+    renderBattleLogs();
+  }
+
+  function renderLogContainer(container) {
+    if (!container) return;
+    const isFiltered = logFilter !== 'all';
+    const html = turnLogs.map((blk, bIdx) => {
+      const visibleEntries = blk.entries.filter((e) => {
+        if (logFilter === 'all') return true;
+        if (logFilter === 'combat') return e.cat === 'combat' || e.cat === 'sink' || e.cat === 'warn';
+        if (logFilter === 'recon') return e.cat === 'recon';
+        return true;
+      });
+      if (isFiltered && !visibleEntries.length) return '';
+
+      const badges = [
+        blk.sinkEvents > 0 ? `<span class="log-mini-tag sink">撃沈${blk.sinkEvents}</span>` : '',
+        blk.combatEvents > 0 ? `<span class="log-mini-tag combat">戦闘${blk.combatEvents}</span>` : '',
+        blk.reconEvents > 0 ? `<span class="log-mini-tag recon">索敵${blk.reconEvents}</span>` : ''
+      ].filter(Boolean).join('');
+
+      const isExpanded = isFiltered ? true : blk.expanded;
+      const blockCls = `log-turn-block${!isExpanded ? ' collapsed-block' : ''}${blk.hasSink ? ' has-sink' : blk.hasCombat ? ' has-combat' : ''}`;
+      const arrow = isExpanded ? '▼' : '▶';
+      const itemsHtml = visibleEntries.map((e) => `<div class="log-item ${e.cls}">${e.text}</div>`).join('');
+      return `<div class="${blockCls}"><button type="button" class="log-turn-header" data-log-bidx="${bIdx}"><span>${arrow} ${blk.title}</span><span class="log-turn-badges">${badges || `<span class="log-mini-tag">${blk.entries.length}件</span>`}</span></button><div class="log-turn-items">${itemsHtml || '<div class="log-item" style="color:#6c96bd;">報告なし</div>'}</div></div>`;
+    }).join('');
+
+    container.innerHTML = html || '<div style="padding:8px;text-align:center;color:#6c96bd;font-size:10px;">該当する戦況報告はありません。</div>';
+    container.querySelectorAll('[data-log-bidx]').forEach((btn) => {
+      btn.onclick = () => {
+        if (logFilter !== 'all') return;
+        const blk = turnLogs[Number(btn.dataset.logBidx)];
+        if (blk) {
+          blk.expanded = !blk.expanded;
+          blk.userToggled = true;
+          renderBattleLogs();
+        }
+      };
+    });
+  }
+
+  function renderBattleLogs() {
+    renderLogContainer(logBox);
+    if (logModal?.classList.contains('open')) renderLogContainer(logModalList);
+  }
+
+  function setLogFilter(nextFilter) {
+    logFilter = nextFilter;
+    document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter));
+    renderBattleLogs();
+  }
+
+  document.querySelectorAll('[data-log-filter]').forEach((b) => { b.onclick = () => setLogFilter(b.dataset.logFilter); });
+  if ($('log-expand-btn')) $('log-expand-btn').onclick = () => { logModal.classList.add('open'); renderBattleLogs(); };
+  if ($('close-log-modal')) $('close-log-modal').onclick = () => logModal.classList.remove('open');
+  if (logModal) logModal.onclick = (e) => { if (e.target === logModal) logModal.classList.remove('open'); };
 
   function addLog(text) {
-    const d = document.createElement('div');
-    d.textContent = text;
-    const cls = LOG_RULES.find(([fn]) => fn(text))?.[1];
-    if (cls) d.className = cls;
-    logBox.prepend(d);
-    while (logBox.children.length > 95) logBox.removeChild(logBox.lastChild);
+    if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
+    const blk = turnLogs[0];
+    const { cat, cls } = classifyLogEntry(text);
+    blk.entries.push({ text, cat, cls });
+    if (cat === 'sink') { blk.sinkEvents++; blk.hasSink = true; blk.hasCombat = true; }
+    else if (cat === 'combat') {
+      if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃/.test(text)) blk.combatEvents++;
+      blk.hasCombat = true;
+    } else if (cat === 'recon') blk.reconEvents++;
+    applyAutoCollapsePolicy();
+    renderBattleLogs();
+  }
+
+  function addSectionLogs(sectionTitle, lines) {
+    if (!lines || !lines.length) return;
+    addLog(`[${sectionTitle}]`);
+    lines.forEach(addLog);
   }
 
   function refreshQuickJumpSelect() {
@@ -1122,15 +1274,16 @@
   btnClear.onclick = () => { const f = getControllableFleet(); if (f && battleState.currentTurn < battleState.maxTurn) { f.waypoints = []; updateCollision(f); selectFleet(f); addLog(`${f.short} の予定進路をクリアしました。`); } };
 
   function runReconCheck(phase, turn) {
-    const playerSide = getPlayerSide();
+    const playerSide = getPlayerSide(), lines = [];
     api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog).forEach((ev) => {
       if (ev.observer !== playerSide) return;
       const label = ev.detailLevel >= 2 ? ev.targetFleet.name : (ev.targetFleet?.type === 'SS' ? '正体不明の敵潜水艦反応' : '正体不明の敵艦影');
-      if (ev.type === 'discovered') addLog(`${ev.isRadar ? '【電探探知】' : '【索敵発見】'}${ev.spotterName}が「${label}」を探知（距離${ev.distanceNm}nm / ${api.getDetailLevelLabel(ev.detailLevel)}）！`);
-      else if (ev.type === 'upgraded') addLog(`【接触精密化】${ev.spotterName}が「${label}」の詳細を識別（${api.getDetailLevelLabel(ev.detailLevel)}）。`);
-      else if (ev.type === 'lost') addLog(`【接触喪失】「${label}」を視界から見失いました（最終確認: ${ev.headingText}）。`);
+      if (ev.type === 'discovered') lines.push(`${ev.isRadar ? '【電探探知】' : '【索敵発見】'}${ev.spotterName}が「${label}」を探知（距離${ev.distanceNm}nm / ${api.getDetailLevelLabel(ev.detailLevel)}）！`);
+      else if (ev.type === 'upgraded') lines.push(`【接触精密化】${ev.spotterName}が「${label}」の詳細を識別（${api.getDetailLevelLabel(ev.detailLevel)}）。`);
+      else if (ev.type === 'lost') lines.push(`【接触喪失】「${label}」を視界から見失いました（最終確認: ${ev.headingText}）。`);
     });
-    api.evaluateSigintInterceptions?.(battleState.fleets, battleState.bases, playerSide).forEach(addLog);
+    api.evaluateSigintInterceptions?.(battleState.fleets, battleState.bases, playerSide).forEach((m) => lines.push(m));
+    addSectionLogs('索敵・電探・通信情報', lines);
   }
 
   nextTurnBtn.onclick = () => {
@@ -1140,16 +1293,22 @@
       if (f.owner === playerSide && f.waypoints.length && f.collisionIsland) { map.focusGeo(f.lat, f.lon, map.getView().scale, viewW, viewH); selectFleet(f); return addLog(`【警告】${f.short} の進路が${f.collisionIsland}に接触しているため進行できません。`); }
     }
 
-    api.runEnemyAI?.(battleState, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
+    const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
+    battleState.currentTurn = nextTurn;
+    setMode('inspect');
+    startTurnBlock(nextTurn, info);
+
+    api.runEnemyAI?.(battleState, api.getTurnInfo(nextTurn - 1, battleState.maxTurn));
     battleState.combatMarkers = [];
 
+    const moveLines = [];
     battleState.fleets.forEach((f) => {
       const anchoredPort = api.findNearbyFriendlyBase(f, 15, battleState.bases);
       if (!anchoredPort || (anchoredPort.base.portLv || 0) <= 0) f.waterPct = Math.max(0, Number(((f.waterPct ?? 100) - 0.25).toFixed(2)));
       if (!f.waypoints.length) return;
-      if (f.fuel <= 0) { if (f.owner === playerSide) addLog(`【警告】${f.short} は燃料切れのため航行不能です。`); return; }
+      if (f.fuel <= 0) { if (f.owner === playerSide) moveLines.push(`【警告】${f.short} は燃料切れのため航行不能です。`); return; }
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f, getFactionOf(f.owner));
-      if (speedKt <= 0) { if (f.owner === playerSide) addLog(`【警告】${f.short} は機関損傷により航行不能です。`); return; }
+      if (speedKt <= 0) { if (f.owner === playerSide) moveLines.push(`【警告】${f.short} は機関損傷により航行不能です。`); return; }
       let rem = speedKt * Math.min(1, f.fuel / Math.max(1, fuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
@@ -1158,54 +1317,62 @@
       }
       if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, speedKt)) * fuelPerHour).toFixed(1))).toFixed(1)));
       updateCollision(f);
-      if (f.fuel === 0 && f.owner === playerSide) addLog(`【警告】${f.short} の燃料が尽きました！`);
+      if (f.fuel === 0 && f.owner === playerSide) moveLines.push(`【警告】${f.short} の燃料が尽きました！`);
     });
 
-    const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
-    api.processSubmarineHourlyCycle?.(battleState.fleets, playerSide).forEach(addLog);
-    api.processHourlyBaseRepairs?.(battleState.bases, playerSide, battleState.factions).forEach(addLog);
-    if (info.hour === 6) api.processDailyBaseLogistics?.(battleState.bases, playerSide).forEach(addLog);
-    airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, playerSide).forEach(addLog);
+    const cycleLines = [
+      ...moveLines,
+      ...(api.processSubmarineHourlyCycle?.(battleState.fleets, playerSide) || []),
+      ...(api.processHourlyBaseRepairs?.(battleState.bases, playerSide, battleState.factions) || []),
+      ...(info.hour === 6 ? (api.processDailyBaseLogistics?.(battleState.bases, playerSide) || []) : []),
+      ...(airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, playerSide) || [])
+    ];
+    addSectionLogs('艦隊行動・補給・整備', cycleLines);
+
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
       const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, playerSide, battleState.factions, battleState.intelCatalog, nextTurn);
       battleState.airFlights = airRes.flights;
       if (airRes.combatMarkers?.length) battleState.combatMarkers.push(...airRes.combatMarkers);
-      airRes.logs.forEach(addLog);
+      addSectionLogs('航空作戦・空襲・哨戒', airRes.logs);
     }
 
     const surfRes = api.evaluateSurfaceEngagements?.(battleState.fleets, info.phase, nextTurn, playerSide, battleState.factions, battleState.intelCatalog);
     if (surfRes) {
-      (Array.isArray(surfRes) ? surfRes : surfRes.logs || []).forEach(addLog);
+      const sLogs = Array.isArray(surfRes) ? surfRes : surfRes.logs || [];
       if (surfRes.combatMarkers?.length) battleState.combatMarkers.push(...surfRes.combatMarkers);
+      addSectionLogs('水上砲雷撃・潜水艦・対潜戦', sLogs);
     }
 
     if (shipApi?.processShipTurnDamage) {
+      const dmgControlLines = [];
       battleState.fleets.forEach((f) => {
         const isMyFleet = f.owner === playerSide, isEnemyVisible = !isMyFleet && Boolean(f.intel?.[playerSide]?.visible);
         (f.ships || []).forEach((sh) => {
           if (sh.sunk) return;
           const dmgLogs = shipApi.processShipTurnDamage(sh);
-          if (isMyFleet) dmgLogs.forEach(addLog);
-          else if (isEnemyVisible && sh.sunk) dmgLogs.filter((m) => /^【(撃沈|沈没|大爆発|爆沈|轟沈)】/.test(m)).forEach(addLog);
+          if (isMyFleet) dmgControlLines.push(...dmgLogs);
+          else if (isEnemyVisible && sh.sunk) dmgControlLines.push(...dmgLogs.filter((m) => /^【(撃沈|沈没|大爆発|爆沈|轟沈)】/.test(m)));
         });
         f.ships = (f.ships || []).filter((sh) => !sh.sunk);
-        if (!f.ships.length && (isMyFleet || isEnemyVisible)) addLog(`【部隊全滅】${f.name}は所属艦をすべて失い消滅しました。`);
+        if (!f.ships.length && (isMyFleet || isEnemyVisible)) dmgControlLines.push(`【部隊全滅】${f.name}は所属艦をすべて失い消滅しました。`);
       });
       battleState.fleets = battleState.fleets.filter((f) => f.ships.length > 0);
+      addSectionLogs('応急工作・損害経過', dmgControlLines);
     }
 
-    battleState.currentTurn = nextTurn; setMode('inspect');
-    const logPhaseTag = info.phaseIcon === info.phaseLabel ? `[${info.phaseLabel}]` : `[${info.phaseIcon}]${info.phaseLabel}`;
-    addLog(`--- Turn ${info.turn} (${info.dateText} ${logPhaseTag}) ---`);
-    if (battleState.currentTurn >= battleState.maxTurn) addLog('【戦闘終了】作戦期間が終了しました。');
-
+    const arrivalLines = [];
     api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear, battleState.factions).forEach((rf) => {
       battleState.fleets.push(rf);
-      if (rf.owner === playerSide) addLog(`【増援到着】${rf.name}が戦域に到着しました！`);
+      if (rf.owner === playerSide) arrivalLines.push(`【増援到着】${rf.name}が戦域に到着しました！`);
     });
+    addSectionLogs('増援到着', arrivalLines);
 
-    api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, playerSide, info.phase).forEach(addLog);
+    const hiddenDisc = api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, playerSide, info.phase) || [];
+    if (hiddenDisc.length) addSectionLogs('秘密拠点探知', hiddenDisc);
     runReconCheck(info.phase, battleState.currentTurn);
+
+    if (battleState.currentTurn >= battleState.maxTurn) addLog('【戦闘終了】作戦期間が終了しました。');
+
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
     else if (selectedType === 'fleet') { selectedId = null; detailName.textContent = '部隊消滅'; detailMeta.textContent = '選択中の部隊は全滅しました。'; updateUI(); }
     else { const b = api.getBaseById(selectedId, battleState.bases); if (b) selectBase(b); else updateUI(); }
@@ -1216,6 +1383,8 @@
     exportState: () => api.exportBattleState(battleState),
     importState: (raw) => {
       battleState = api.importBattleState(raw);
+      turnLogs = [];
+      startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
       selectedType = 'fleet'; selectedId = null; setMode('inspect');
       const f = battleState.fleets.find((fl) => fl.owner === getPlayerSide());
       if (f) selectFleet(f);
@@ -1225,11 +1394,12 @@
   };
 
   window.addEventListener('resize', resizeCanvas);
+  startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
+  addLog('戦闘マップ初期化完了（潜水艦戦・対潜掃討・特殊潜航艇・拠点空襲・低空銃撃システム稼働）。');
   runReconCheck('day', battleState.currentTurn);
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
   if (initF) selectFleet(initF);
-  addLog('戦闘マップ初期化完了（潜水艦戦・対潜掃討・特殊潜航艇・拠点空襲システム稼働）。');
 })();
 </script>
 </body>
