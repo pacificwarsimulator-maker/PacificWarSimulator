@@ -234,8 +234,7 @@
     let strikeCount = 0, fCount = 0;
     if (isFighterOnly) {
       const capAlloc = getCapAndEscortAllocation(sourceType, unit);
-      const fighterBudget = capAlloc.escortAvail > 0 ? capAlloc.escortAvail : capAlloc.totalFighters;
-      fCount = allocateGroup(isEscortFighter, Math.min(24, fighterBudget));
+      fCount = allocateGroup(isEscortFighter, Math.min(24, capAlloc.escortAvail));
       strikeCount = fCount;
     } else {
       const rawCap = sourceType === 'fleet'
@@ -522,6 +521,7 @@
     if (!targetBase || targetBase.owner === flight.owner) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
 
     const isFighterSweep = flight.waveType === 'fighter_only';
+    const attFact = factions?.[flight.owner] || null;
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(targetBase, factions?.[targetBase.owner]) : { aaPower: 20, bunkerBonus: 0, radarRangeNm: 0 };
     const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetBase.lat, targetBase.lon, originUnit ? originUnit.lat : flight.lat, originUnit ? originUnit.lon : flight.lon)) : '不明';
     const hasAirFac = (targetBase.airType === 'airfield' || targetBase.airType === 'seaplane') && (targetBase.airbaseLv || 0) > 0;
@@ -535,7 +535,7 @@
     const capMsg = resolveCapInterception(flight, 'base', targetBase, defSpec.radarRangeNm || 0, 1.0, phase, intelCatalog, '防空電探');
     if (capMsg) logs.push(capMsg);
 
-    const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, null, null, null, '', isFighterSweep);
+    const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, attFact, intelCatalog, targetBase.owner, `${targetBase.short}基地防空砲火での撃墜戦果から機体防御・弱点を解明`, isFighterSweep);
     if (aaShotDown > 0) {
       targetBase.ammo = Math.max(0, (targetBase.ammo || 0) - Math.min(targetBase.ammo || 0, Math.max(4, aaShotDown * 3)));
       logs.push(`・${targetBase.short}の対空砲火により${isFighterSweep ? '低空銃撃機' : '攻撃隊'}${aaShotDown}機を撃墜！`);
@@ -616,7 +616,7 @@
         if (u.equipment) Object.entries(u.equipment).forEach(([wk, cnt]) => {
           if (cnt <= 0 || !validCats.includes(weaponTypes[wk]?.category)) return;
           let lostW = 0;
-          for (let i = 0; i < cnt; i++) if (Math.random() < casRate * (isFighterSweep ? 1.1 : 1.1)) lostW++;
+          for (let i = 0; i < cnt; i++) if (Math.random() < casRate * 1.1) lostW++;
           if (lostW > 0) { u.equipment[wk] = Math.max(0, cnt - lostW); destroyedEq += lostW; }
         });
       });
