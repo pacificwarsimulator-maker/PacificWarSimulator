@@ -85,9 +85,9 @@
 
   const INITIAL_SHIP_AIR = {
     shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 }, chitose_cs: { jake_0: 8, alf_94: 8 },
-    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
-    tone_ca: { jake_0: 5 }, chokai_ca: { jake_0: 3 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
-    i400_ss: { seiran_m6a: 3 },
+    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, takao_early_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
+    tone_ca: { jake_0: 5 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
+    i_boat_ss: { e14y_glenn: 1 }, i400_ss: { seiran_m6a: 3 },
     lexington_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 15 }, yorktown_cv: { f4f_4: 28, sbd_3: 36, tbf_1: 14 }, wasp_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 12 },
     nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
   };
@@ -179,6 +179,41 @@
       Object.entries(sh.airUnits || {}).forEach(([k, v]) => { if (v > 0 && !(isRearming && isTorpedoCapable(k))) out[k] = (out[k] || 0) + v; });
     });
     return out;
+  }
+
+  function getAirStatusBreakdown(sourceType, unit, parentFleet = null) {
+    const loadedMap = {}, readyMap = getReadyAirMap(sourceType, unit, false);
+    const shipApi = global.SolomonShips;
+    let cap = 0;
+
+    if (!unit) return { cap: 0, loadedMap, loadedTotal: 0, readyMap, readyTotal: 0 };
+
+    if (sourceType === 'base') {
+      initBaseAirUnits(unit);
+      Object.entries(unit.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
+      cap = (unit.airbaseLv || 0) * (unit.airType === 'airfield' ? 24 : unit.airType === 'seaplane' ? 12 : 0);
+    } else if (sourceType === 'ship') {
+      initShipAirUnits(unit);
+      Object.entries(unit.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
+      const st = shipApi ? shipApi.getShipEffectiveStats(unit) : null;
+      cap = st ? (st.airCap || 0) : (shipApi?.SHIP_CLASSES[unit.classKey]?.airCap || 0);
+      const isRearming = (parentFleet?.ordnanceState?.rearmTurnsLeft || unit?.ordnanceState?.rearmTurnsLeft || 0) > 0;
+      if (!st || st.canOperateAircraft) {
+        Object.entries(loadedMap).forEach(([k, v]) => {
+          if (v > 0 && !(isRearming && isTorpedoCapable(k))) readyMap[k] = v;
+        });
+      }
+    } else {
+      (unit.ships || []).forEach((sh) => {
+        if (sh.sunk) return;
+        initShipAirUnits(sh);
+        const st = shipApi ? shipApi.getShipEffectiveStats(sh) : null;
+        cap += st ? (st.airCap || 0) : (shipApi?.SHIP_CLASSES[sh.classKey]?.airCap || 0);
+        Object.entries(sh.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
+      });
+    }
+
+    return { cap, loadedMap, loadedTotal: sumSquadrons(loadedMap), readyMap, readyTotal: sumSquadrons(readyMap) };
   }
 
   function pickPlanesFromPool(readyMap, poolKeys, count) {
@@ -784,7 +819,7 @@
     isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft, hasFighterAircraft,
     initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
-    getReadyAirMap, getReconCapability, getStrikeCapability,
+    getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
     computeReconSectorLines, launchReconSector, launchAirMission, resolveBaseAirStrike, processAirFlightsTurn
   };
