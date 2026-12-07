@@ -226,7 +226,7 @@
     return { canStrike: w.strikeCount > 0, maxRangeNm: w.minRange, speedKt: w.minSpeed, totalPlanes: sumSquadrons(w.sq), strikeCount: w.strikeCount, escortCount: w.fCount, summary: w.strikeCount > 0 ? formatAirSummary(w.sq) : '' };
   }
 
-  const formatAirSummary = (airMap) => { const e = Object.entries(airMap || {}).filter(([, c]) => c > 0); return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k}${c}`).join('・') : '稼働機なし'; };
+  const formatAirSummary = (airMap) => { const e = Object.entries(airMap || {}).filter(([, c]) => c > 0); return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k} ${c}機`).join('・') : '稼働機なし'; };
   const activeAirKeys = (fl) => Object.keys(fl?.squadrons || {}).filter((k) => fl.squadrons[k] > 0);
   const getFlightReconPower = (fl) => { const ks = activeAirKeys(fl); return ks.length ? Math.max(...ks.map((k) => AIRCRAFT_TYPES[k]?.reconPower || 4)) : 4; };
   const getFlightReconWidthNm = (fl, phase = 'day') => {
@@ -507,7 +507,7 @@
         for (let i = 0; i < cnt; i++) if (Math.random() < killProb) lost++;
         if (lost > 0) {
           targetBase.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost;
-          destroyedDetail.push(`${AIRCRAFT_TYPES[k]?.short || k}${lost}機`);
+          destroyedDetail.push(`${AIRCRAFT_TYPES[k]?.short || k} ${lost}機`);
           logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetBase.short}空襲時の地上炎上撃破報告により駐留機種を確認`);
         }
       });
@@ -743,9 +743,9 @@
           const escapeMul = (tr0.shadowEscapeBonus || 1.0) * (tr0.heavyGunner ? 0.72 : 1.0) * (tr0.rugged ? 0.80 : 1.0);
           if (Object.entries(capReady).some(([k, v]) => v > 0 && isCapFighter(k)) && Math.random() < (airRadarNm >= 50 ? 0.46 : airRadarNm > 0 ? 0.34 : 0.18) * escapeMul) {
             if (k0) { fl.squadrons[k0] -= 1; logistics?.recordCatalogIntel?.(intelCatalog, target.owner, 'aircraft', k0, 3, '触接機の撃墜により長距離偵察機の性能を解明'); }
-            if (sumSquadrons(fl.squadrons) <= 0) { if (isPlayer) logs.push(`【未帰還】触接中の${fl.name}は敵直衛戦闘機に撃墜され消息を絶ちました！`); return; }
+            if (sumSquadrons(fl.squadrons) <= 0) { if (isPlayer) logs.push(`【未帰還】触接中の${fl.name}は敵直掩戦闘機に撃墜され消息を絶ちました！`); return; }
             fl.status = 'returning';
-            if (isPlayer) logs.push(`・${fl.name}は敵直衛戦闘機の追撃を受け被弾、触接を打ち切り離脱！`);
+            if (isPlayer) logs.push(`・${fl.name}は敵直掩戦闘機の追撃を受け被弾、触接を打ち切り離脱！`);
           } else if (isPlayer) logs.push(`【触接継続】${fl.name}が敵艦隊の上空で追尾監視を継続中（位置・針路を打電中）。`);
           remaining.push(fl); return;
         }
