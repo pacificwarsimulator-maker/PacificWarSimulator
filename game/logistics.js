@@ -1135,10 +1135,10 @@
             if (launchRes.ok && launchRes.flight) { battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn; return; }
           }
         }
-      } else if (!stCap.canStrike && !alreadyStriking && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && (b.fuel || 0) >= 40 && (b.ammo || 0) >= 30) {
+      } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && (b.fuel || 0) >= 40 && (b.ammo || 0) >= 30) {
         const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
-        if (ftrCap.canStrike && ftrCap.strikeCount >= 4) {
-          const targetPick = pickStrikeTargetFromIntel(b, ftrCap.maxRangeNm, true);
+        if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
+          const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
           if (targetPick?.kind === 'base') {
             const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) { battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn; return; }
