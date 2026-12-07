@@ -49,7 +49,12 @@
   .unit-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #b7d2eb; font-size: 10.5px; }
   .facility-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold; background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff; }
   .facility-badge.ghost-badge { background: rgba(66, 44, 14, 0.85); border-color: #d48806; color: #ffe58f; }
+  .facility-badge.ground-badge { background: rgba(74, 24, 14, 0.90); border-color: #ff9f43; color: #ffd591; }
   .ship-list-box { width: 100%; background: rgba(6, 16, 28, 0.78); border: 1px solid rgba(43, 91, 132, 0.45); border-radius: 4px; padding: 4px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.35; }
+  .ground-battle-box { width: 100%; background: rgba(46, 20, 12, 0.88); border: 1px solid #ff9f43; border-radius: 4px; padding: 5px 6px; font-size: 10px; color: #ffd591; }
+  .front-bar { display: flex; height: 8px; border-radius: 3px; overflow: hidden; border: 1px solid #1e4366; margin: 4px 0; background: #091b2e; }
+  .front-bar-jp { background: #ff6b6b; height: 100%; }
+  .front-bar-us { background: #5ca8ff; height: 100%; }
   .supply-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 6px; width: 100%; background: rgba(6, 18, 32, 0.85); border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 6px; font-size: 10px; }
   .recon-panel-box { width: 100%; background: rgba(12, 36, 28, 0.92); border: 1px solid #52c41a; border-radius: 5px; padding: 6px 7px; font-size: 10px; color: #d9f7be; margin-bottom: 5px; }
   .strike-panel-box { width: 100%; background: rgba(48, 18, 16, 0.92); border: 1px solid #ff7875; border-radius: 5px; padding: 6px 7px; font-size: 10px; color: #ffd6d6; margin-bottom: 5px; }
@@ -67,6 +72,8 @@
   .route-chip.rearm-busy { background: #3b1c0c; border-color: #ff7a45; color: #ffd8bf; }
   .route-chip.port-op { background: #11324d; border-color: #40a9ff; color: #e6f7ff; font-weight: bold; }
   .route-chip.bombard-op { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
+  .route-chip.amphib-op { background: #42250b; border-color: #ffa940; color: #ffe7ba; font-weight: bold; }
+  .route-chip.land-op { background: #1a3318; border-color: #73d13d; color: #d9f7be; font-weight: bold; }
   .route-chip:disabled { opacity: 0.45; }
   .ship-chip.enemy-chip { cursor: default; }
   .ship-chip.dmg-minor { border-color: #d4b106; color: #fff1b8; }
@@ -313,8 +320,8 @@
 
   function classifyLogEntry(text) {
     if (/^\[.+\]$/.test(text)) return { cat: 'section', cls: 'log-sec' };
-    if (/【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】/.test(text)) return { cat: 'sink', cls: 'log-sink' };
-    if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射|鎮火|応急止水|反対舷注水|応急修理|水没停止|排水により復旧/.test(text)) return { cat: 'combat', cls: 'log-combat' };
+    if (/【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】|【攻勢頓挫】/.test(text)) return { cat: 'sink', cls: 'log-sink' };
+    if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【橋頭堡確保】|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射|鎮火|応急止水|反対舷注水|応急修理|水没停止|排水により復旧/.test(text)) return { cat: 'combat', cls: 'log-combat' };
     if (/【索敵発見】|【電探探知】|【接触精密化】|【接触喪失】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(text)) return { cat: 'recon', cls: 'log-recon' };
     if (/【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(text)) return { cat: 'warn', cls: 'log-warn' };
     return { cat: 'ops', cls: '' };
@@ -420,7 +427,7 @@
     blk.entries.push({ text, cat, cls });
     if (cat === 'sink') { blk.sinkEvents++; blk.hasSink = true; blk.hasCombat = true; }
     else if (cat === 'combat') {
-      if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|艦砲射撃/.test(text)) blk.combatEvents++;
+      if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【拠点占領】|【拠点地上戦|艦砲射撃/.test(text)) blk.combatEvents++;
       blk.hasCombat = true;
     } else if (cat === 'recon') blk.reconEvents++;
     applyAutoCollapsePolicy();
@@ -443,7 +450,7 @@
     quickJumpSelect.innerHTML =
       `<option value="">-- 部隊・拠点へ移動 --</option>` +
       `<optgroup label="味方艦隊・潜水隊 (${myFleets.length})">${myFleets.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup>` +
-      `<optgroup label="拠点・泊地 (${knownBases.length})">${knownBases.map((b) => `<option value="base:${b.id}">${b.owner === playerSide ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
+      `<optgroup label="拠点・泊地 (${knownBases.length})">${knownBases.map((b) => `<option value="base:${b.id}">${b.groundBattle?.active ? '[戦]' : b.owner === playerSide ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
     if (curVal && Array.from(quickJumpSelect.options).some((o) => o.value === curVal)) quickJumpSelect.value = curVal;
   }
 
@@ -900,6 +907,20 @@
     if ($('unit-strike-btn')) $('unit-strike-btn').onclick = () => btnStrike.click();
   }
 
+  function buildGroundBattleHtml(b) {
+    if (!b?.groundBattle?.active) return '';
+    const jpUnits = (b.groundUnits || []).filter((u) => u.owner === 'JP' && !u.marching && (u.manpower || 0) > 0);
+    const usUnits = (b.groundUnits || []).filter((u) => u.owner === 'US' && !u.marching && (u.manpower || 0) > 0);
+    const jpMen = jpUnits.reduce((a, u) => a + u.manpower, 0);
+    const usMen = usUnits.reduce((a, u) => a + u.manpower, 0);
+    const jpPct = Math.max(8, Math.min(92, Math.round((jpMen / Math.max(1, jpMen + usMen)) * 100)));
+    return `<div class="ground-battle-box">` +
+      `<div style="font-weight:bold;">[拠点内地上戦発生中] 戦線均衡度</div>` +
+      `<div class="front-bar"><div class="front-bar-jp" style="width:${jpPct}%"></div><div class="front-bar-us" style="width:${100 - jpPct}%"></div></div>` +
+      `<div style="display:flex;justify-content:space-between;font-size:9.5px;"><span>日本軍: <b>${jpMen}名</b> (${jpUnits.map((u) => u.name).join('・') || 'なし'})</span><span>米軍: <b>${usMen}名</b> (${usUnits.map((u) => u.name).join('・') || 'なし'})</span></div>` +
+      `</div>`;
+  }
+
   function selectBase(b, focus = false) {
     const isSwitched = selectedType !== 'base' || selectedId !== b.id;
     selectedType = 'base'; selectedId = b.id;
@@ -908,6 +929,9 @@
     const airSpec = api.getBaseAirSpec(b), playerSide = getPlayerSide();
     detailName.textContent = `${b.name} [${api.ownerLabel(b.owner)}]`;
     detailName.className = 'unit-name ' + ownerClass(b.owner);
+    const landBadge = b.canLand === false ? '<span class="facility-badge" style="border-color:#d48806;color:#ffe58f;">内陸・直接上陸不可</span>' : '<span class="facility-badge" style="border-color:#389e0d;color:#b7eb8f;">上陸・揚陸可能</span>';
+    const suppressBadge = (b.prepSuppressTurns || 0) > 0 ? `<span class="facility-badge ground-badge">水際制圧中(残${b.prepSuppressTurns}h)</span>` : '';
+    const groundBattleHtml = buildGroundBattleHtml(b);
 
     if (b.owner !== playerSide && b.owner !== 'NEUTRAL') {
       api.ensureBaseIntel?.(b);
@@ -939,8 +963,8 @@
       }
 
       detailMeta.innerHTML =
-        `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${basicStatus}</span></span>` +
-        `<span>泊地Lv: <b>${b.portLv}</b></span>${intelHtml}` +
+        `<span style="width:100%;display:flex;flex-wrap:wrap;gap:4px;"><span class="facility-badge">${baseCur.shortIcon} ${basicStatus}</span>${landBadge}${suppressBadge}</span>` +
+        `<span>泊地Lv: <b>${b.portLv}</b></span>${groundBattleHtml}${intelHtml}` +
         `<span style="width:100%;color:#9bc5e8;">特性: ${baseCur.summary}</span>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
@@ -953,15 +977,60 @@
     const supplyGridHtml = `<div class="supply-grid">${api.SUPPLY_TYPES.map((t) => `<div>${t.icon}${t.label}: <b class="${t.key !== 'cement' && b[t.key] <= 50 ? 'warn-text' : ''}">${b[t.key]}</b><span style="font-size:8.5px;color:#7ea8cc;">/${maxStock[t.key]}</span></div>`).join('')}<div>泊地Lv: <b>${b.portLv}</b></div></div>`;
     const fac = b.facilities || {}, tLabel = api.TERRAIN_SIZES?.[b.terrainSize]?.label || '中規模島';
     const defBadges = [['対空', 'aa'], ['トーチカ', 'bunker'], ['水際', 'coastal'], ['機雷', 'mines'], ['電探', 'radar']].map(([lbl, k]) => `${lbl}Lv${fac[k]?.lv || 0}/${fac[k]?.maxLv || 0}`).join('・');
-    const groundList = (b.groundUnits || []).length ? b.groundUnits.map((u) => `${u.name}(${u.manpower}名)`).join('・') : 'なし';
+    const ownUnits = (b.groundUnits || []).filter((u) => u.owner === b.owner);
+    const groundList = ownUnits.length ? ownUnits.map((u) => u.marching ? `${u.name}(${u.manpower}名→${u.marching.toBaseName}へ進撃中 ${Math.round(u.marching.progressNm)}/${u.marching.totalNm}nm)` : `${u.name}(${u.manpower}名)`).join('・') : 'なし';
+
+    const landRoutes = Array.isArray(b.landRoutes) ? b.landRoutes : [];
+    let landOpsHtml = '';
+    if (b.owner === playerSide && landRoutes.length > 0) {
+      const lrItems = landRoutes.map((lr, idx) => {
+        const dst = api.getBaseById(lr.to, battleState.bases);
+        if (!dst) return '';
+        const tSpec = api.LAND_TERRAIN_TYPES?.[lr.terrain] || { label: '陸路', supplyEff: 0.75 };
+        const isFriendlyDst = dst.owner === playerSide;
+        const canMarch = ownUnits.some((u) => !u.marching && (u.manpower || 0) > 0);
+        return `<div style="margin-top:4px;padding-top:4px;border-top:1px dashed rgba(43,91,132,0.45);">` +
+          `<div><b>陸路接続 → ${dst.short}</b>（${tSpec.label}・${lr.nm}nm / 補給効率${Math.round(tSpec.supplyEff * 100)}%）</div>` +
+          `<div class="route-chip-list">` +
+          `<button type="button" class="route-chip land-op" data-land-march="${idx}" ${!canMarch ? 'disabled' : ''}>${isFriendlyDst ? `${dst.short}へ部隊移動` : `${dst.short}へ陸路進撃`}</button>` +
+          `${isFriendlyDst ? `<button type="button" class="route-chip port-op" data-land-sup="${idx}:ammo">弾薬輸送(100)</button><button type="button" class="route-chip port-op" data-land-sup="${idx}:food">糧食輸送(100)</button>` : ''}` +
+          `</div></div>`;
+      }).join('');
+      landOpsHtml = `<div class="ship-list-box"><b>陸路作戦・兵站連絡:</b>${lrItems}</div>`;
+    }
 
     detailMeta.innerHTML =
-      `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span> <span style="font-size:10px;color:#8fb7d9;">(将来上限: ${airSpec.expansionLabel})</span></span>` +
-      `${supplyGridHtml}<div class="ship-list-box"><b>施設・陣地（${tLabel}）:</b> ${defBadges}<br><b>駐留部隊:</b> ${groundList}</div>` +
+      `<span style="width:100%;display:flex;flex-wrap:wrap;gap:4px;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span>${landBadge}${suppressBadge}</span>` +
+      `${groundBattleHtml}${supplyGridHtml}<div class="ship-list-box"><b>施設・陣地（${tLabel}）:</b> ${defBadges}<br><b>駐留部隊:</b> ${groundList}</div>` +
+      `${landOpsHtml}` +
       `<span style="width:100%;font-size:10px;color:#9bc5e8;">水源: <b>${ws.label}</b>${airSpec.rangeNm > 0 ? ` ｜ ${airSpec.ringLabel}: <b>${airSpec.rangeNm}nm</b>` : ''}</span>` +
       `${airBoxHtml}<span style="width:100%;color:#9bc5e8;">特性: ${airSpec.summary}</span><span style="width:100%;">接続海路（タップで移動）:</span><div class="route-chip-list" id="chips"></div>`;
 
-    if (b.owner === playerSide) bindOrdnanceBoxEvents('base', b, () => selectBase(b));
+    if (b.owner === playerSide) {
+      bindOrdnanceBoxEvents('base', b, () => selectBase(b));
+      detailMeta.querySelectorAll('[data-land-march]').forEach((btn) => {
+        btn.onclick = () => {
+          const lr = landRoutes[Number(btn.dataset.landMarch)];
+          if (!lr) return;
+          const res = api.startLandMarch(b, lr.to, null, battleState);
+          if (!res.ok) return addLog(`【警告】陸路進撃不可: ${res.reason}`);
+          addLog(`【陸路進撃開始】${b.short}の${res.movedNames.join('・')}が${res.destName}へ向けて前進開始（${res.terrainLabel}・${res.distNm}nm / 到着まで約${res.estHours}時間）。`);
+          selectBase(b);
+        };
+      });
+      detailMeta.querySelectorAll('[data-land-sup]').forEach((btn) => {
+        btn.onclick = () => {
+          const [idxStr, sKey] = btn.dataset.landSup.split(':');
+          const lr = landRoutes[Number(idxStr)];
+          if (!lr) return;
+          const res = api.transferLandSupply(b, lr.to, sKey, 100, battleState);
+          if (!res.ok) return addLog(`【警告】陸路輸送不可: ${res.reason}`);
+          addLog(`【陸路補給】${b.short}から${res.destName}へ${res.sLabel}を発送（発送${res.sent} → ${res.terrainLabel}経由で到着${res.arrived}）。`);
+          selectBase(b);
+        };
+      });
+    }
+
     const box = $('chips'), knownRoutes = b.routes.filter((r) => { const t = api.getBaseById(r.to, battleState.bases); return t && (!api.isBaseKnownTo || api.isBaseKnownTo(t, playerSide)); });
     if (knownRoutes.length) {
       knownRoutes.forEach((r) => {
@@ -1029,21 +1098,37 @@
 
     const nearbyPort = api.findNearbyFriendlyBase(f, 15, battleState.bases), portOpLocked = f.portOpDoneTurn === battleState.currentTurn;
     const nearbyEnemyBase = !isSub && api.findNearbyEnemyBase?.(f, 15, battleState.bases, playerSide);
+    const nearbyLandingTarget = !isSub && api.findNearbyLandingTarget?.(f, 15, battleState.bases, playerSide);
     const nearbyCarrierSub = isSub ? api.findNearbyCarrierSub?.(f, battleState.fleets, 10) : null;
     const cargoEntries = f.cargoLoad ? api.SUPPLY_TYPES.filter((t) => (f.cargoLoad[t.key] || 0) > 0) : [];
-    const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad : [];
-    const cargoHtml = (cargoEntries.length > 0 || troopEntries.length > 0)
-      ? `<div class="ship-list-box"><b>積載輸送物資・部隊（輸送力${sum?.totalCargo || 0}）:</b> ${[...cargoEntries.map((t) => `${t.icon}${t.label}${f.cargoLoad[t.key]}`), ...troopEntries.map((u) => `[部隊]${u.name}`)].join('・')}` +
-        `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}へ${isSub ? '隠密揚陸' : '揚陸'}${portOpLocked ? '(本ターン済)' : ''}</button></div>` : `<div style="font-size:9.5px;color:#8fb7d9;">※自軍拠点の15nm以内に接近すると揚陸可能</div>`}</div>` : '';
+    const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad.filter((u) => (u.manpower || 0) > 0) : [];
+    const hasCargoOrTroops = cargoEntries.length > 0 || troopEntries.length > 0;
 
-    const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : isSub ? '（燃料・魚雷・充電）' : '（燃料・弾薬・缶水）'}</button></div>` : '';
+    const landingB = nearbyLandingTarget?.base;
+    const hasBeachheadAtTarget = landingB && (landingB.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
+    const canExecuteLanding = Boolean(landingB && (troopEntries.length > 0 || (hasBeachheadAtTarget && cargoEntries.length > 0)));
+
+    const cargoHtml = hasCargoOrTroops
+      ? `<div class="ship-list-box"><b>積載輸送物資・部隊（輸送力${sum?.totalCargo || 0} / 舟艇${sum?.totalLandingCraft || 0}）:</b> ${[...cargoEntries.map((t) => `${t.icon}${t.label}${f.cargoLoad[t.key]}`), ...troopEntries.map((u) => `[部隊]${u.name}(${u.manpower}名)`)].join('・')}` +
+        `${nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-unload-cargo" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}へ${isSub ? '隠密揚陸' : '無血揚陸'}${portOpLocked ? '(本ターン済)' : ''}</button></div>` : ''}` +
+        `${canExecuteLanding ? `<div class="route-chip-list"><button type="button" class="route-chip amphib-op" id="btn-amphib-landing" ${portOpLocked ? 'disabled' : ''}>${landingB.short}へ${landingB.owner === 'NEUTRAL' ? '無血上陸占領' : troopEntries.length > 0 ? '強襲上陸作戦(第一波)' : '橋頭堡補給揚陸'}${portOpLocked ? '(本ターン済)' : ''}</button></div>` : ''}` +
+        `${!nearbyPort && !canExecuteLanding ? `<div style="font-size:9.5px;color:#8fb7d9;">※拠点15nm以内で無血揚陸可（強襲上陸は揚陸部隊積載時に上陸可能拠点15nm以内で実行可）</div>` : ''}</div>` : '';
+
+    const portResupplyHtml = nearbyPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply" ${portOpLocked ? 'disabled' : ''}>${nearbyPort.base.short}で泊地補給${portOpLocked ? '(本ターン済)' : isSub ? '（燃料・魚雷・充電）' : '（燃料・弾薬・缶水・舟艇）'}</button></div>` : '';
     const recoverMidgetHtml = nearbyCarrierSub ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-recover-midget">母潜（${nearbyCarrierSub.fleet.short} / ${Math.round(nearbyCarrierSub.nm)}nm）へ収容</button></div>` : '';
-    const hasEnemyAirFac = nearbyEnemyBase && ['airfield', 'seaplane'].includes(nearbyEnemyBase.base.airType) && (nearbyEnemyBase.base.airbaseLv || 0) > 0;
-    const curBombardMode = hasEnemyAirFac ? bombardTargetMode : 'troops';
-    const bombardHtml = nearbyEnemyBase
-      ? `<div class="ship-list-box"><b>艦砲射撃目標（${nearbyEnemyBase.base.short} / 距離${Math.round(nearbyEnemyBase.nm)}nm）:</b>` +
-        `${hasEnemyAirFac ? `<div class="route-chip-list"><button type="button" class="route-chip ${curBombardMode === 'airfield' ? 'active' : ''}" data-bm-mode="airfield">飛行場・駐機集中</button><button type="button" class="route-chip ${curBombardMode === 'troops' ? 'active' : ''}" data-bm-mode="troops">駐留兵力・陣地制圧</button></div>` : ''}` +
-        `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base" ${portOpLocked ? 'disabled' : ''}>${nearbyEnemyBase.base.short}へ艦砲射撃実行${portOpLocked ? '(本ターン済)' : ''}</button></div></div>` : '';
+
+    const enemyB = nearbyEnemyBase?.base;
+    const isHostileBase = Boolean(enemyB && enemyB.owner !== 'NEUTRAL');
+    const hasEnemyAirFac = isHostileBase && ['airfield', 'seaplane'].includes(enemyB.airType) && (enemyB.airbaseLv || 0) > 0;
+    const canPrepBombard = isHostileBase && enemyB.canLand !== false;
+    const validModes = [hasEnemyAirFac ? 'airfield' : null, 'troops', canPrepBombard ? 'amphib_prep' : null].filter(Boolean);
+    const curBombardMode = validModes.includes(bombardTargetMode) ? bombardTargetMode : validModes[0];
+    const bmLabels = { airfield: '飛行場・駐機集中', troops: '駐留兵力・陣地制圧', amphib_prep: '上陸準備砲撃(水際制圧)' };
+
+    const bombardHtml = isHostileBase
+      ? `<div class="ship-list-box"><b>艦砲射撃目標（${enemyB.short} / 距離${Math.round(nearbyEnemyBase.nm)}nm）:</b>` +
+        `<div class="route-chip-list">${validModes.map((mk) => `<button type="button" class="route-chip ${curBombardMode === mk ? 'active' : ''}" data-bm-mode="${mk}">${bmLabels[mk]}</button>`).join('')}</div>` +
+        `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base" ${portOpLocked ? 'disabled' : ''}>${enemyB.short}へ${curBombardMode === 'amphib_prep' ? '上陸準備砲撃実行' : '艦砲射撃実行'}${portOpLocked ? '(本ターン済)' : ''}</button></div></div>` : '';
 
     const routeHtml = !f.waypoints.length ? '<span style="width:100%;">予定進路: 未設定（「進路指定」で海図タップ）</span>'
       : f.collisionIsland ? `<span style="width:100%;" class="warn-text">【警告】${f.collisionIsland}に接触（進路を引き直してください）</span>`
@@ -1103,14 +1188,31 @@
     }
 
     if (nearbyPort) {
-      $('btn-port-resupply').onclick = () => { const res = api.resupplyFleetAtBase(f, nearbyPort.base, battleState.currentTurn); if (!res.ok) return addLog(`【警告】泊地補給不可: ${res.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}が${nearbyPort.base.short}から補給完了（燃料+${res.gotFuel}・弾薬+${res.gotAmmo}・真水+${res.gotWater}・糧食+${res.gotFood}）。`); };
+      $('btn-port-resupply').onclick = () => { const res = api.resupplyFleetAtBase(f, nearbyPort.base, battleState.currentTurn); if (!res.ok) return addLog(`【警告】泊地補給不可: ${res.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}が${nearbyPort.base.short}から補給完了（燃料+${res.gotFuel}・弾薬+${res.gotAmmo}・真水+${res.gotWater}・糧食+${res.gotFood}${res.restoredCraft ? `・舟艇+${res.restoredCraft}` : ''}）。`); };
       if ($('btn-unload-cargo')) $('btn-unload-cargo').onclick = () => { const res = api.unloadFleetCargoToBase(f, nearbyPort.base, battleState.currentTurn); if (!res.ok) return addLog(`【警告】揚陸不可: ${res.reason}`); selectFleet(f); addLog(`【揚陸完了】${f.short}が${nearbyPort.base.short}へ揚陸（${res.summaryText}／残積載物資:${res.leftTotal}）。`); };
     }
 
-    if (nearbyEnemyBase) {
+    if (canExecuteLanding && $('btn-amphib-landing')) {
+      $('btn-amphib-landing').onclick = () => {
+        const res = shipApi.executeAmphibiousLanding(f, landingB, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, battleState.intelCatalog, battleState);
+        if (!res.ok) return addLog(`【警告】強襲上陸不可: ${res.reason}`);
+        if (res.combatMarker) (battleState.combatMarkers = battleState.combatMarkers || []).push(res.combatMarker);
+        res.logs.forEach(addLog);
+        f.ships = (f.ships || []).filter((sh) => !sh.sunk);
+        if (!f.ships.length) {
+          battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
+          selectedId = null; setMode('inspect'); detailName.textContent = '船団全滅'; detailMeta.textContent = '水際迎撃により船団は全滅しました。';
+          addLog(`【部隊全滅】${f.name}は水際迎撃により全滅しました。`);
+          return updateUI();
+        }
+        selectFleet(f);
+      };
+    }
+
+    if (isHostileBase) {
       detailMeta.querySelectorAll('[data-bm-mode]').forEach((b) => { b.onclick = () => { bombardTargetMode = b.dataset.bmMode; selectFleet(f); }; });
       if ($('btn-bombard-base')) $('btn-bombard-base').onclick = () => {
-        const res = shipApi.bombardBase(f, nearbyEnemyBase.base, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, curBombardMode, battleState.intelCatalog);
+        const res = shipApi.bombardBase(f, enemyB, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, curBombardMode, battleState.intelCatalog);
         if (!res.ok) return addLog(`【警告】艦砲射撃不可: ${res.reason}`);
         if (res.combatMarker) (battleState.combatMarkers = battleState.combatMarkers || []).push(res.combatMarker);
         res.logs.forEach(addLog);
@@ -1307,8 +1409,10 @@
     setMode('inspect');
     startTurnBlock(nextTurn, info);
 
-    api.runEnemyAI?.(battleState, api.getTurnInfo(nextTurn - 1, battleState.maxTurn));
+    const aiRes = api.runEnemyAI?.(battleState, api.getTurnInfo(nextTurn - 1, battleState.maxTurn));
     battleState.combatMarkers = [];
+    if (aiRes?.combatMarkers?.length) battleState.combatMarkers.push(...aiRes.combatMarkers);
+    if (aiRes?.logs?.length) addSectionLogs('敵軍行動・上陸作戦', aiRes.logs);
 
     const moveLines = [];
     battleState.fleets.forEach((f) => {
@@ -1350,6 +1454,12 @@
       const sLogs = Array.isArray(surfRes) ? surfRes : surfRes.logs || [];
       if (surfRes.combatMarkers?.length) battleState.combatMarkers.push(...surfRes.combatMarkers);
       addSectionLogs('水上砲雷撃・潜水艦・対潜戦', sLogs);
+    }
+
+    const groundRes = api.processHourlyGroundOperations?.(battleState, info);
+    if (groundRes) {
+      if (groundRes.combatMarkers?.length) battleState.combatMarkers.push(...groundRes.combatMarkers);
+      addSectionLogs('陸上作戦・陸路進撃・地上戦', groundRes.logs);
     }
 
     if (shipApi?.processShipTurnDamage) {
@@ -1404,7 +1514,7 @@
 
   window.addEventListener('resize', resizeCanvas);
   startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
-  addLog('戦闘マップ初期化完了（潜水艦戦・対潜掃討・特殊潜航艇・拠点空襲・低空銃撃システム稼働）。');
+  addLog('戦闘マップ初期化完了（上陸準備砲撃・強襲上陸・陸路進撃・拠点内地上戦システム稼働）。');
   runReconCheck('day', battleState.currentTurn);
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
