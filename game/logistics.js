@@ -902,7 +902,7 @@
       return c;
     });
     const rawTroops = def.troopLoad !== undefined ? def.troopLoad : DEFAULT_TROOP_LOADS[def.id];
-    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) }, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null };
+    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: { JP: Boolean(def.knownBy?.JP), US: Boolean(def.knownBy?.US) }, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null, withdrawDest: def.withdrawDest || null };
     ensureFleetIntel(f);
     return f;
   };
@@ -1230,7 +1230,7 @@
     const enemyCvPerceived = perceivedContacts.some((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4)), enemySubPerceived = perceivedContacts.some((c) => c.perceivesSub && (c.visible || c.ageTurns <= 3));
 
     const trySetRouteTo = (fleet, lat, lon) => {
-      const clampLat = Math.max(-16.2, Math.min(-3.0, Number(lat.toFixed(3)))), clampLon = Math.max(149.0, Math.min(168.0, Number(lon.toFixed(3))));
+      const clampLat = Math.max(-16.6, Math.min(-3.0, Number(lat.toFixed(3)))), clampLon = Math.max(149.0, Math.min(168.5, Number(lon.toFixed(3))));
       if (calcNauticalMiles(fleet.lat, fleet.lon, clampLat, clampLon) < 8) { fleet.waypoints = []; fleet.collisionIsland = null; return true; }
       if (mapApi?.buildAvoidanceWaypoints) {
         const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [clampLat, clampLon], battleState.bases);
@@ -1309,6 +1309,16 @@
 
     aiFleets.forEach((f) => {
       ensureFleetIntel(f);
+      if (f.withdrawDest) {
+        f.speedMode = 'cruise'; f.formation = 'ring'; f.radioSilence = true; f.zigzag = false; f.aswSweepMode = false;
+        if (!f.waypoints?.length && calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) > 18) assignSeaRoute(f, -16.65, 168.10);
+        if (calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) <= 18) {
+          battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
+          logs.push(`【戦域離脱】${f.name}は${f.withdrawDest}方面へ向けて海域から離脱しました。`);
+        }
+        return;
+      }
+
       const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000), ammoLow = (f.ammoPct ?? 100) < 35;
       const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
       const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2).sort((a, b) => calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
@@ -1330,10 +1340,9 @@
 
       const cvShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
       const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
-      if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80) && resupplyFleetAtBase(f, nearBaseInfo.base, turn).ok && f.id === 'us_tf18') f.aiRefueledOnce = true;
+      if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) resupplyFleetAtBase(f, nearBaseInfo.base, turn);
 
-      const tf18InitialRefuel = f.id === 'us_tf18' && !f.aiRefueledOnce && ((f.fuel || 0) / Math.max(1, f.maxFuel || 1000)) < 0.85;
-      if ((((f.fuel || 0) / Math.max(1, f.maxFuel || 1000)) < doctrine.retreatFuelThreshold || tf18InitialRefuel || ammoLow || damagedShips.length > 0 || cvInoperable) && nearestPort) {
+      if ((fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable) && nearestPort) {
         f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
         if (calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
         else { f.waypoints = []; f.collisionIsland = null; }
@@ -1387,7 +1396,7 @@
           else { f.speedMode = 'cruise'; if (!f.waypoints?.length) { const pt = calcDestinationPoint(f.lat, f.lon, (brgToEnemy + (turn % 2 === 0 ? 90 : 270)) % 360, 45); assignSeaRoute(f, pt[0], pt[1]); } }
         } else {
           f.speedMode = 'cruise';
-          if (!f.waypoints?.length) { const anchor = isUS ? (f.id === 'us_tf61_1' ? [-9.20, 162.40] : [-10.10, 163.00]) : [-5.40, 158.80]; assignSeaRoute(f, anchor[0] + Math.sin(turn * 0.45) * 0.55, anchor[1] + Math.cos(turn * 0.45) * 0.55); }
+          if (!f.waypoints?.length) { const anchor = isUS ? (f.id === 'us_tf11' ? [-9.20, 162.40] : [-10.10, 163.00]) : [-5.40, 158.80]; assignSeaRoute(f, anchor[0] + Math.sin(turn * 0.45) * 0.55, anchor[1] + Math.cos(turn * 0.45) * 0.55); }
         }
       } else if (f.type === 'TP') {
         f.formation = eraYear >= 1943 ? 'dispersed' : 'double_column';
