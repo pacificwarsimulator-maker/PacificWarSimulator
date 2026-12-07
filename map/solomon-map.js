@@ -136,7 +136,7 @@
     ['ブーゲンビル海峡', -6.78, 156.18, 8.5, 'detail', false], ['SOLOMON SEA', -8.60, 154.60, 11, 'wide', false],
     ['CORAL SEA', -13.20, 155.20, 11, 'wide', false], ['NEW BRITAIN TRENCH', -6.68, 150.40, 8.5, 'medium', false],
     ['オントンジャワ環礁', -5.18, 159.45, 8.5, 'medium', true], ['スチュワート諸島', -8.38, 162.86, 8.5, 'detail', true],
-    ['エスペランス岬', -9.24, 159.58, 8.5, 'detail', true], ['ルンガ岬', -9.39, 160.05, 8.5, 'detail', true], ['タイボ岬', -9.43, 160.40, 8.5, 'detail', true]
+    ['エスペランス岬', -9.24, 159.58, 8.5, 'detail', true], ['ルンガ岬', -9.39, 160.05, 8.5, 'detail', true]
   ].map(([ja, lat, lon, size, level, landmark]) => ({ ja, lat, lon, size, level, landmark }));
 
   const isNearAnchorage = (lat, lon, baseList) => (baseList || global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, lon - b.lon) <= 0.06);
@@ -319,6 +319,33 @@
     }
   }
 
+  function drawLandRoutes(ctx, w, h, baseList, playerSide) {
+    const logistics = global.SolomonLogistics;
+    if (!baseList?.length || view.scale < 0.8) return;
+    const drawnPairs = new Set();
+    ctx.save();
+    baseList.forEach((b) => {
+      if (logistics?.isBaseKnownTo && !logistics.isBaseKnownTo(b, playerSide)) return;
+      (b.landRoutes || []).forEach((lr) => {
+        const dst = baseList.find((x) => x.id === lr.to);
+        if (!dst || (logistics?.isBaseKnownTo && !logistics.isBaseKnownTo(dst, playerSide))) return;
+        const pairKey = [b.id, dst.id].sort().join('::');
+        if (drawnPairs.has(pairKey)) return;
+        drawnPairs.add(pairKey);
+
+        const p1 = geoToPixel(b.lat, b.lon, w, h), p2 = geoToPixel(dst.lat, dst.lon, w, h);
+        if (!isInsideView(p1.x, p1.y, w, h, 40) && !isInsideView(p2.x, p2.y, w, h, 40)) return;
+        const isJungle = lr.terrain === 'jungle', isRoad = lr.terrain === 'road';
+        ctx.strokeStyle = isJungle ? 'rgba(217, 119, 6, 0.72)' : isRoad ? 'rgba(250, 204, 21, 0.78)' : 'rgba(214, 158, 46, 0.75)';
+        ctx.lineWidth = Math.max(1.4, Math.min(3.2, 1.5 * Math.sqrt(view.scale)));
+        ctx.setLineDash(isJungle ? [2, 3] : isRoad ? [] : [5, 3]);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      });
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   function drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase) {
     const logistics = global.SolomonLogistics, airApi = global.SolomonAircraft;
     if (!logistics) return;
@@ -421,6 +448,7 @@
     if (phase !== 'day') { ctx.fillStyle = phase === 'night' ? 'rgba(1, 4, 11, 0.42)' : 'rgba(24, 12, 36, 0.20)'; ctx.fillRect(0, 0, w, h); }
 
     drawBackgroundAndTerrain(ctx, w, h);
+    drawLandRoutes(ctx, w, h, baseList, playerSide);
     drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase);
 
     const selFleetObj = selType === 'fleet' ? allFleets.find((f) => f.id === selId) : null;
@@ -509,9 +537,22 @@
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const isSel = selType === 'base' && b.id === selId, airSpec = logistics?.getBaseAirSpec(b);
+      const isGroundBattle = Boolean(b.groundBattle?.active), isSuppressed = (b.prepSuppressTurns || 0) > 0;
       ctx.save();
-      if (isSel) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(pos.x, pos.y, 14, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.fillStyle = resolveOwnerColor(b.owner); ctx.beginPath(); ctx.arc(pos.x, pos.y, 6.8, 0, Math.PI * 2); ctx.fill();
+      if (isGroundBattle) {
+        ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 2.0; ctx.setLineDash([3, 2]);
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 11.5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (isSel) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(pos.x, pos.y, 14.5, 0, Math.PI * 2); ctx.stroke(); }
+
+      ctx.fillStyle = resolveOwnerColor(b.owner);
+      ctx.beginPath();
+      if (b.canLand === false) {
+        ctx.rect(pos.x - 6, pos.y - 6, 12, 12);
+      } else {
+        ctx.arc(pos.x, pos.y, 6.8, 0, Math.PI * 2);
+      }
+      ctx.fill();
       ctx.strokeStyle = '#050e17'; ctx.lineWidth = 1.5; ctx.stroke();
 
       if (view.scale >= 1.6 && b.owner === playerSide) {
@@ -519,12 +560,16 @@
         if (airSpec?.lv > 0) { ctx.fillStyle = airSpec.ringText; ctx.fillText(`${airSpec.shortIcon}${airSpec.lv}`, pos.x - 22, pos.y - 10); }
         if (b.portLv > 0) { ctx.fillStyle = '#80deea'; ctx.fillText(`[泊${b.portLv}]`, pos.x + 6, pos.y + 15); }
       }
+      const statusPrefix = `${isGroundBattle ? '[地上戦]' : ''}${isSuppressed ? '[制圧]' : ''}`;
+      const labelText = `${statusPrefix}${b.short}`;
       const font = isSel ? 'bold 11px sans-serif' : '10.5px sans-serif';
       ctx.font = font;
-      const tw = ctx.measureText(b.short).width, pad = Math.min(8, Math.max(0, (view.scale - 1.0) * 1.2));
-      drawPillBadge(ctx, b.short, isSel ? pos.x - tw * 0.5 : (b.labelSide === 'left' ? pos.x - tw - 11 - pad : pos.x + 11 + pad),
-        isSel ? pos.y - 21 - pad * 0.5 : pos.y + 4, font, isSel ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.80)',
-        isSel ? '#fff3c4' : '#d6e9fa', isSel ? 'rgba(255, 209, 102, 0.75)' : null, w, h, occupied);
+      const tw = ctx.measureText(labelText).width, pad = Math.min(8, Math.max(0, (view.scale - 1.0) * 1.2));
+      drawPillBadge(ctx, labelText, isSel ? pos.x - tw * 0.5 : (b.labelSide === 'left' ? pos.x - tw - 11 - pad : pos.x + 11 + pad),
+        isSel ? pos.y - 21 - pad * 0.5 : pos.y + 4, font,
+        isGroundBattle ? 'rgba(62, 24, 10, 0.92)' : isSel ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.80)',
+        isGroundBattle ? '#ffd591' : isSel ? '#fff3c4' : '#d6e9fa',
+        isGroundBattle ? '#ff9f43' : isSel ? 'rgba(255, 209, 102, 0.75)' : null, w, h, occupied);
       ctx.restore();
     });
 
@@ -556,15 +601,17 @@
     combatMarkers.forEach((cm) => {
       const pos = geoToPixel(cm.lat, cm.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
-      const isAsw = cm.kind === 'asw';
+      const isAsw = cm.kind === 'asw', isGround = cm.kind === 'ground' || cm.kind === 'amphib';
       ctx.save();
-      ctx.strokeStyle = isAsw ? 'rgba(64, 169, 255, 0.92)' : 'rgba(255, 77, 79, 0.88)';
-      ctx.fillStyle = isAsw ? 'rgba(24, 144, 255, 0.25)' : 'rgba(255, 169, 64, 0.28)';
+      ctx.strokeStyle = isAsw ? 'rgba(64, 169, 255, 0.92)' : isGround ? 'rgba(255, 159, 67, 0.92)' : 'rgba(255, 77, 79, 0.88)';
+      ctx.fillStyle = isAsw ? 'rgba(24, 144, 255, 0.25)' : isGround ? 'rgba(255, 159, 67, 0.25)' : 'rgba(255, 169, 64, 0.28)';
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
       drawPillBadge(ctx, `※${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
-        isAsw ? 'rgba(10, 34, 58, 0.94)' : 'rgba(68, 12, 16, 0.94)', isAsw ? '#bae7ff' : '#ffd6d6', isAsw ? '#40a9ff' : '#ff4d4f', w, h, occupied, 13);
+        isAsw ? 'rgba(10, 34, 58, 0.94)' : isGround ? 'rgba(58, 28, 10, 0.94)' : 'rgba(68, 12, 16, 0.94)',
+        isAsw ? '#bae7ff' : isGround ? '#ffd591' : '#ffd6d6',
+        isAsw ? '#40a9ff' : isGround ? '#ff9f43' : '#ff4d4f', w, h, occupied, 13);
       ctx.restore();
     });
 
