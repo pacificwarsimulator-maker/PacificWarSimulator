@@ -85,7 +85,7 @@
   }
 
   const INITIAL_SHIP_AIR = {
-    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 },
+    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 }, chitose_cs: { jake_0: 8, alf_94: 8 },
     kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
     tone_ca: { jake_0: 5 }, chokai_ca: { jake_0: 3 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
     i400_ss: { seiran_m6a: 3 },
@@ -308,7 +308,10 @@
     const activeShips = (unit.ships || []).filter((sh) => !sh.sunk && (!shipApi || shipApi.getShipEffectiveStats(sh).canOperateAircraft));
     if (!activeShips.length) return false;
     const cvList = activeShips.filter((sh) => shipApi?.SHIP_CLASSES[sh.classKey]?.role === 'CV');
-    const seaList = activeShips.filter((sh) => ['BB', 'CA', 'CL', 'SS'].includes(shipApi?.SHIP_CLASSES[sh.classKey]?.role));
+    const seaList = activeShips.filter((sh) => {
+      const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role;
+      return shipApi?.SHIP_ROLE_DEFS ? Boolean(shipApi.SHIP_ROLE_DEFS[role]?.canOperateSeaplanes) : ['BB', 'CA', 'CL', 'CS', 'AV', 'SS'].includes(role);
+    });
     let allLanded = true;
     Object.entries(squadrons || {}).forEach(([k, cnt]) => {
       if (cnt <= 0) return;
@@ -679,7 +682,7 @@
     const weightedTargets = [], strafeTargets = [];
     targetShips.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role || 'DD';
-      const w = role === 'CV' ? 6 : role === 'BB' ? 4 : role === 'CA' || role === 'TP' ? 3 : 1;
+      const w = role === 'CV' ? 6 : role === 'BB' ? 4 : ['CA', 'CS', 'AV', 'TP'].includes(role) ? 3 : 1;
       for (let i = 0; i < w; i++) weightedTargets.push(sh);
       if (isLightStrafeTargetRole(role)) {
         const sw = ['TP', 'PB', 'APD'].includes(role) ? 5 : 3;
