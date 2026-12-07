@@ -1,6 +1,23 @@
 (function(global) {
   const FLEET_SIZE_RULES = { defaultMaxShips: 20, absoluteMaxShips: 25, eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 } };
 
+  const SHIP_ROLE_DEFS = {
+    CV:  { name: '航空母艦', short: '空母', catalogGroup: 'CV', canOperateSeaplanes: false, canCounterFlood: true },
+    BB:  { name: '戦艦', short: '戦艦', catalogGroup: 'BB', canOperateSeaplanes: true, canCounterFlood: true },
+    CA:  { name: '重巡洋艦', short: '重巡', catalogGroup: 'CA', canOperateSeaplanes: true, canCounterFlood: true },
+    CL:  { name: '軽巡洋艦', short: '軽巡', catalogGroup: 'CL', canOperateSeaplanes: true, canCounterFlood: true },
+    DD:  { name: '駆逐艦', short: '駆逐', catalogGroup: 'DD', canOperateSeaplanes: false, canCounterFlood: false },
+    CS:  { name: '水上機母艦', short: '水母', catalogGroup: 'AUX', canOperateSeaplanes: true, canCounterFlood: true },
+    AV:  { name: '飛行艇母艦', short: '飛母', catalogGroup: 'AUX', canOperateSeaplanes: true, canSupportFlyingBoats: true, canCounterFlood: true },
+    AS:  { name: '潜水母艦', short: '潜母', catalogGroup: 'AUX', canOperateSeaplanes: false, canResupplySubs: true, canCounterFlood: true },
+    AR:  { name: '工作艦', short: '工作艦', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: true },
+    AO:  { name: '給油艦', short: '給油艦', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
+    APD: { name: '高速輸送艦', short: '高速輸送', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
+    PB:  { name: '哨戒艇', short: '哨戒艇', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
+    TP:  { name: '輸送船', short: '輸送船', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
+    SS:  { name: '潜水艦・潜航艇', short: '潜水艦', catalogGroup: 'SS', canOperateSeaplanes: true, canCounterFlood: false }
+  };
+
   const FORMATION_ROWS = [
     ['ring', '輪型陣', '輪型', 0.90, 1.05, 1.30, 1.15, 1.00, 0.75, 0.75, 0.85, 1.10, '対空防御重視（対空+30%・直掩+15%／速力-10%・砲雷撃-25%）'],
     ['line_ahead', '単縦陣', '単縦', 1.00, 1.00, 0.85, 0.95, 0.95, 1.25, 1.20, 1.10, 0.90, '砲雷撃決戦重視（砲撃+25%・魚雷+20%／対空-15%）'],
@@ -58,6 +75,7 @@
   const SHIP_CLASSES = {
     shokaku_cv: { owner: 'JP', name: '翔鶴型正規空母', role: 'CV', layout: 'cv', ecoKt: 16, cruiseKt: 22, maxKt: 30, aa: 16, asw: 2, cargo: 0, buoyancy: 112, torpedoDefense: 3, airCap: 72, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 10, gunPen: 4, torpPower: 0, refitOptions: ['aa_1944'], note: '日本海軍機動部隊の中核を成す大型正規空母。高速力・大搭載機数・高い防御力を兼備する。', armament: { main: 'なし', aaGun: '12.7cm連装高角砲×8基(16門)', mg: '25mm三連装機銃×10基(30挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_fp: '12.7cm連装高角砲', sec_fs: '12.7cm連装高角砲', sec_ap: '12.7cm連装高角砲・25mm機銃', sec_as: '12.7cm連装高角砲・25mm機銃' } },
     ryujo_cv: { owner: 'JP', name: '龍驤型軽空母', role: 'CV', layout: 'cvl', ecoKt: 15, cruiseKt: 20, maxKt: 27, aa: 10, asw: 2, cargo: 0, buoyancy: 62, torpedoDefense: 1, airCap: 36, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 6, gunPen: 3, torpPower: 0, refitOptions: ['aa_1943'], note: '二段格納庫による高い機数収容力を持つ平甲板型軽空母。艦橋は飛行甲板前端下に配置。', armament: { main: 'なし', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装×4・13mm機銃', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃' } },
+    chitose_cs: { owner: 'JP', name: '千歳型水上機母艦', role: 'CS', layout: 'ca_tone', ecoKt: 15, cruiseKt: 20, maxKt: 26, aa: 12, asw: 2, cargo: 6, landingCraftCap: 4, buoyancy: 58, torpedoDefense: 1, airCap: 20, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 14, gunPen: 4, torpPower: 0, refitOptions: ['aa_1944'], note: '多数の水上偵察機・観測機と大発動艇を搭載できる大型水上機母艦。前線での航空偵察支援や高速輸送任務に活躍する。', armament: { main: '12.7cm連装高角砲×2基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '25mm連装機銃×6基(12挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番12.7cm連装高角砲', mg2: '2番12.7cm連装高角砲', sec_p: '25mm連装機銃', sec_s: '25mm連装機銃' } },
     kongo_bb: { owner: 'JP', name: '金剛型高速戦艦', role: 'BB', layout: 'bb', ecoKt: 16, cruiseKt: 21, maxKt: 28, aa: 18, asw: 0, cargo: 0, buoyancy: 142, torpedoDefense: 3, airCap: 3, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 72, gunPen: 28, torpPower: 0, refitOptions: ['aa_1944'], note: '空母機動部隊に随伴可能な唯一の戦艦群。高いパゴダ型艦橋と30ノット級の高速力を誇る。', armament: { main: '36cm連装砲×4基(8門)', aaGun: '15cm単装副砲×14・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番36cm連装砲', mg2: '2番36cm連装砲', mg3: '3番36cm連装砲', mg4: '4番36cm連装砲', sec_p: '15cm副砲・12.7cm高角砲', sec_s: '15cm副砲・12.7cm高角砲' } },
     nagato_bb: { owner: 'JP', name: '長門型戦艦', role: 'BB', layout: 'bb', ecoKt: 14, cruiseKt: 19, maxKt: 24, aa: 18, asw: 0, cargo: 0, buoyancy: 162, torpedoDefense: 4, airCap: 3, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 86, gunPen: 34, torpPower: 0, refitOptions: ['aa_1944'], note: '41cm連装砲8門と重装甲を備えた主力戦艦。艦隊決戦における砲撃戦の要。', armament: { main: '41cm連装砲×4基(8門)', aaGun: '14cm単装副砲×18・12.7cm高角砲×4基(8門)', mg: '25mm連装機銃×10基(20挺)', torp: 'なし', depthCharge: 'なし' }, weaponLabels: { mg1: '1番41cm連装砲', mg2: '2番41cm連装砲', mg3: '3番41cm連装砲', mg4: '4番41cm連装砲', sec_p: '14cm副砲・12.7cm高角砲', sec_s: '14cm副砲・12.7cm高角砲' } },
     takao_ca: { ...BASE_JP_CA, name: '高雄型重巡', note: '巨大で城郭のような大型艦橋を持つ重巡。前部3基・後部2基の主砲と16門の酸素魚雷を装備。' },
@@ -71,8 +89,10 @@
     sendai_cl: { ...BASE_JP_CL5500, name: '川内型軽巡', layout: 'cl_sendai', note: '重油専焼缶と石炭混焼缶の併用により4本煙突を持つ5500トン型軽巡の最終発展型。' },
     tenryu_cl: { owner: 'JP', role: 'CL', layout: 'dd', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 8, asw: 6, cargo: 1, buoyancy: 36, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 15, gunPen: 6, torpPower: 44, name: '天龍型軽巡', refitOptions: ['asw_upgrade'], note: '日本海軍初の軽巡洋艦。大型駆逐艦を拡大した軽快な船体で夜戦部隊を率いる。', armament: { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '53cm三連装魚雷×2基(6門)', depthCharge: '投射機×1・爆雷18個' }, weaponLabels: { mg1: '前部14cm単装砲', mg2: '後部14cm単装砲', sec_m: '25mm連装機銃', torp: '53cm三連装魚雷' } },
     yubari_cl: { owner: 'JP', role: 'CL', layout: 'cl_yubari', ecoKt: 16, cruiseKt: 21, maxKt: 29, aa: 10, asw: 6, cargo: 1, buoyancy: 34, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 17, gunPen: 6, torpPower: 46, name: '夕張型軽巡', refitOptions: ['aa_1944'], note: '3000トン級の小型船体に5500トン型並みの兵装を凝縮した実験的軽巡。大型集合煙突が特徴。', armament: { main: '14cm連装砲×2基(4門)', aaGun: '12cm単装高角砲×1基(1門)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm連装魚雷×2基(4門)', depthCharge: '投射機×1・爆雷18個' }, weaponLabels: { mg1: '前部14cm連装砲', mg2: '後部14cm連装砲', sec_m: '12cm高角砲・25mm機銃', torp: '61cm連装魚雷' } },
+    akizuki_dd: { owner: 'JP', name: '秋月型駆逐艦', role: 'DD', layout: 'dd', ecoKt: 16, cruiseKt: 22, maxKt: 31, aa: 22, asw: 12, cargo: 1, buoyancy: 29, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 25, gunPower: 19, gunPen: 5, torpPower: 52, refitOptions: ['aa_1944', 'asw_upgrade'], note: '長10cm連装高角砲4基8門と九四式高射装置を備えた防空駆逐艦。機動部隊の直衛に特化し、次発装填装置付の四連装魚雷発射管も備える。', armament: { main: '10cm連装高角砲×4基(8門)', aaGun: '主砲兼対空両用(8門)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×1基(4門・次発装填付)', depthCharge: '投射機×2・爆雷54個' }, weaponLabels: { mg1: '前部10cm連装高角砲', mg2: '後部10cm連装高角砲', sec_m: '25mm連装機銃', torp: '61cm四連装魚雷(次発付)' } },
     yugumo_dd: { ...BASE_JP_DD, name: '夕雲型駆逐艦', aa: 10, asw: 11, buoyancy: 25, note: '仰角75度のD型砲塔と艦橋構造を洗練させた艦隊型駆逐艦の最新鋭。', armament: { ...BASE_JP_DD.armament, main: '12.7cm連装砲(D型)×3基(6門)', aaGun: '主砲兼対空(仰角75°・限定的)' }, weaponLabels: { ...BASE_JP_DD.weaponLabels, mg1: '前部12.7cm連装砲(D型)', mg2: '後部12.7cm連装砲(D型)' } },
     kagero_dd: { ...BASE_JP_DD, name: '陽炎型駆逐艦', note: '無条約時代に建造された理想の艦隊型駆逐艦。次発装填装置付きの酸素魚雷16本を搭載。' },
+    asashio_dd: { ...BASE_JP_DD, name: '朝潮型駆逐艦', maxKt: 30, buoyancy: 23, note: 'ロンドン軍縮条約脱退後に建造された艦隊型駆逐艦の原型。12.7cm連装砲6門と次発装填装置付61cm四連装魚雷2基を備える。' },
     shiratsuyu_dd: { ...BASE_JP_DD, name: '白露型駆逐艦', maxKt: 30, buoyancy: 22, gunPower: 15, note: '初春型の復原力問題を改善し、初めて61cm四連装魚雷発射管を採用した駆逐艦。', armament: { main: '12.7cm連装×2・単装×1(5門)', aaGun: 'なし', mg: '13mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' }, weaponLabels: { ...BASE_JP_DD.weaponLabels, mg2: '後部12.7cm連装・単装砲', sec_m: '13mm連装機銃' } },
     mutsuki_dd: { ...BASE_JP_DD, name: '睦月型駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 19, gunPower: 12, gunPen: 4, torpPower: 48, refitOptions: ['apd_transport', 'asw_upgrade'], note: '初めて61cm魚雷を搭載した旧式駆逐艦。ソロモン戦線では高速輸送（鼠輸送）にも活躍。', armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '61cm三連装魚雷×2基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '61cm三連装魚雷' } },
     kamikaze_dd: { ...BASE_JP_DD, name: '神風型駆逐艦', ecoKt: 15, cruiseKt: 21, maxKt: 29, aa: 6, asw: 8, cargo: 2, buoyancy: 19, gunPower: 12, gunPen: 4, torpPower: 42, refitOptions: ['apd_transport', 'asw_upgrade'], note: '大正末期建造の旧式駆逐艦。前線護衛や小規模輸送任務に従事する。', armament: { main: '12cm単装砲×4基(4門)', aaGun: 'なし', mg: '7.7mm・13mm機銃×2', torp: '53cm連装魚雷×3基(6門)', depthCharge: '投射機×2・爆雷18個' }, weaponLabels: { mg1: '前部12cm単装砲', mg2: '後部12cm単装砲', sec_m: '13mm対空機銃', torp: '53cm連装魚雷' } },
@@ -177,16 +197,18 @@
   });
 
   const INITIAL_FLEET_DEFS = [
-    fDef('jp_3rd_fleet', '第三艦隊主隊', '第三艦隊主隊', 'JP', 'CV', 'double_column', -4.85, 158.60, 'cruise', true, 2500, 3000, 19, 1.8,
-      [s('翔鶴', 'shokaku_cv', [], { airRadarNm: 30 }), s('瑞鶴', 'shokaku_cv'), s('比叡', 'kongo_bb'), s('霧島', 'kongo_bb'), s('摩耶', 'takao_ca'), s('熊野', 'mogami_ca'), s('鈴谷', 'mogami_ca'), s('筑摩', 'tone_ca'), s('長良', 'nagara_cl'), s('秋雲', 'kagero_dd'), s('夕雲', 'yugumo_dd'), s('巻雲', 'yugumo_dd'), s('風雲', 'yugumo_dd'), s('初風', 'kagero_dd'), s('舞風', 'kagero_dd')]),
-    fDef('jp_ryujo_det', '機動部隊支隊（龍驤支隊）', '龍驤支隊', 'JP', 'CV', 'double_column', -6.15, 159.35, 'cruise', true, 1100, 1300, 9, 1.8,
+    fDef('jp_3rd_fleet', '第三艦隊（空母機動部隊本隊）', '機動部隊本隊', 'JP', 'CV', 'ring', -4.85, 158.60, 'cruise', true, 1600, 1900, 13, 1.8,
+      [s('翔鶴', 'shokaku_cv', [], { airRadarNm: 30 }), s('瑞鶴', 'shokaku_cv'), s('秋雲', 'kagero_dd'), s('夕雲', 'yugumo_dd'), s('巻雲', 'yugumo_dd'), s('風雲', 'yugumo_dd'), s('初風', 'kagero_dd'), s('秋月', 'akizuki_dd')]),
+    fDef('jp_3rd_vanguard', '第三艦隊（前衛部隊）', '機動前衛部隊', 'JP', 'BB', 'line_ahead', -5.25, 158.95, 'cruise', true, 1800, 2100, 14, 1.8,
+      [s('比叡', 'kongo_bb'), s('霧島', 'kongo_bb'), s('熊野', 'mogami_ca'), s('鈴谷', 'mogami_ca'), s('筑摩', 'tone_ca'), s('長良', 'nagara_cl'), s('野分', 'kagero_dd'), s('舞風', 'kagero_dd'), s('谷風', 'kagero_dd')]),
+    fDef('jp_ryujo_det', '機動部隊支隊（龍驤分派隊）', '龍驤分派隊', 'JP', 'CV', 'double_column', -6.15, 159.35, 'cruise', true, 1100, 1300, 9, 1.8,
       [s('龍驤', 'ryujo_cv'), s('利根', 'tone_ca'), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')]),
-    fDef('jp_2nd_fleet', '第二艦隊（前進部隊）', '前進部隊', 'JP', 'CA', 'line_ahead', -5.55, 157.85, 'cruise', true, 1850, 2200, 13, 1.8,
-      [s('愛宕', 'takao_ca'), s('高雄', 'takao_ca'), s('妙高', 'myoko_ca'), s('羽黒', 'myoko_ca'), s('由良', 'nagara_cl'), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峰雲', 'shiratsuyu_dd')]),
+    fDef('jp_2nd_fleet', '第二艦隊（前進部隊）', '前進部隊', 'JP', 'CA', 'line_ahead', -5.55, 157.85, 'cruise', true, 2250, 2650, 16, 1.8,
+      [s('愛宕', 'takao_ca'), s('高雄', 'takao_ca'), s('妙高', 'myoko_ca'), s('羽黒', 'myoko_ca'), s('摩耶', 'takao_ca'), s('由良', 'nagara_cl'), s('千歳', 'chitose_cs', [], { airUnits: { jake_0: 8, alf_94: 8 } }), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峯雲', 'asashio_dd'), s('夏雲', 'asashio_dd'), s('朝雲', 'asashio_dd')]),
     fDef('jp_mutsu_support', '支援隊（戦艦陸奥隊）', '陸奥支援隊', 'JP', 'BB', 'double_column', -4.45, 157.60, 'eco', true, 950, 1400, 10, 1.8,
       [s('陸奥', 'nagato_bb'), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')], { waterPct: 92 }),
-    fDef('jp_reinforce', 'ガダルカナル増援船団', '増援船団', 'JP', 'TP', 'double_column', -6.40, 157.20, 'cruise', true, 1400, 1600, 10, 1.7,
-      [s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl'), s('海風', 'shiratsuyu_dd'), s('江風', 'shiratsuyu_dd'), s('涼風', 'shiratsuyu_dd'), s('睦月', 'mutsuki_dd'), s('弥生', 'mutsuki_dd'), s('哨戒艇1号', 'pb_patrol'), s('哨戒艇2号', 'pb_patrol'), s('哨戒艇34号', 'pb_patrol'), s('哨戒艇35号', 'pb_patrol')],
+    fDef('jp_reinforce', 'ガダルカナル増援船団', '増援船団', 'JP', 'TP', 'double_column', -6.40, 157.20, 'cruise', true, 1650, 1900, 12, 1.7,
+      [s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl'), s('陽炎', 'kagero_dd'), s('磯風', 'kagero_dd'), s('海風', 'shiratsuyu_dd'), s('江風', 'shiratsuyu_dd'), s('涼風', 'shiratsuyu_dd'), s('睦月', 'mutsuki_dd'), s('弥生', 'mutsuki_dd'), s('卯月', 'mutsuki_dd'), s('哨戒艇1号', 'pb_patrol'), s('哨戒艇2号', 'pb_patrol'), s('哨戒艇34号', 'pb_patrol'), s('哨戒艇35号', 'pb_patrol')],
       { cargoLoad: { fuel: 200, ammo: 450, food: 500, water: 200, cement: 350 } }),
     fDef('jp_8th_fleet', '第八艦隊（外南洋部隊）', '第八艦隊', 'JP', 'CA', 'echelon', -7.02, 156.22, 'cruise', true, 1500, 1800, 12, 1.8,
       [s('鳥海', 'chokai_ca'), s('青葉', 'aoba_ca'), s('衣笠', 'aoba_ca'), s('古鷹', 'furutaka_ca'), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')]),
@@ -210,7 +232,7 @@
       [s('S-44', 's_boat_ss')], { subDepth: 'periscope', batteryPct: 90 })
   ];
 
-  const isLightCruiserOrLarger = (role) => ['CL', 'CA', 'BB', 'CV'].includes(role);
+  const canRoleCounterFlood = (role) => Boolean(SHIP_ROLE_DEFS[role]?.canCounterFlood);
   const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
   const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 35) <= 30 ? 60 : (buoyancy || 35) <= 55 ? 48 : 38;
   const getAliveShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk);
@@ -440,7 +462,7 @@
     });
 
     let stats = getShipEffectiveStats(ship);
-    if (isLightCruiserOrLarger(base.role) && stats.absList >= 9 && (ship.counterFloodCount || 0) < 2 && stats.remainingBuoyancy > stats.maxBuoyancy * 0.25) {
+    if (canRoleCounterFlood(base.role) && stats.absList >= 9 && (ship.counterFloodCount || 0) < 2 && stats.remainingBuoyancy > stats.maxBuoyancy * 0.25) {
       ship.counterFloodCount = (ship.counterFloodCount || 0) + 1; stats = getShipEffectiveStats(ship);
       logs.push(`・${ship.name}が反対舷注水を実施（傾斜を${Math.abs(stats.listDeg)}°へ復元）。`);
     }
@@ -479,7 +501,6 @@
       }
       roleCounts[st.role] = (roleCounts[st.role] || 0) + 1; shipNames.push(st.name);
     });
-    const roleLabels = { CV: '空母', BB: '戦艦', CA: '重巡', CL: '軽巡', DD: '駆逐', APD: '高速輸送', PB: '哨戒艇', TP: '輸送船', SS: '潜水艦' };
     const spdScale = (subState ? 1.0 : form.speedMul) * ((fleet?.waterPct ?? 100) < 35 ? 0.88 : 1.0) * (fleet?.zigzag ? 0.88 : 1.0);
     const applySpd = (v) => v <= 0 ? 0 : Math.max(1, Math.round(v * spdScale));
     const ammoPenalty = (fleet?.ammoPct ?? 100) <= 0 ? 0.25 : (fleet?.ammoPct ?? 100) < 30 ? 0.65 : 1.0;
@@ -487,7 +508,7 @@
     return {
       count: list.length, maxShips, ecoKt: minEco === Infinity ? 0 : applySpd(minEco), cruiseKt: minCruise === Infinity ? 0 : applySpd(minCruise), maxKt: minMax === Infinity ? 0 : applySpd(minMax),
       totalAa: Math.max(0, Math.round(totalAa * form.aaMul * ammoPenalty)), totalAsw: Math.round(totalAsw * form.aswMul), totalCargo, totalLandingCraft, totalTorpCount, maxSurfaceRadarNm, maxAirRadarNm, damagedCount, roleCounts, formation: form,
-      roleSummary: Object.entries(roleCounts).map(([r, c]) => `${roleLabels[r] || r}${c}`).join('・'), shipNames, isSubFleet: Boolean(subState)
+      roleSummary: Object.entries(roleCounts).map(([r, c]) => `${SHIP_ROLE_DEFS[r]?.short || r}${c}`).join('・'), shipNames, isSubFleet: Boolean(subState)
     };
   }
 
@@ -1113,7 +1134,7 @@
   }
 
   global.SolomonShips = {
-    FLEET_SIZE_RULES, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
+    FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     getShipAppliedMods, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, recoverMidgetToSub, applyConvoyCargoLoss,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
     resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding
