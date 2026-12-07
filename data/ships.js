@@ -2,7 +2,7 @@
   const FLEET_SIZE_RULES = { defaultMaxShips: 20, absoluteMaxShips: 25, eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 } };
 
   const FORMATION_ROWS = [
-    ['ring', '輪型陣', '輪型', 0.90, 1.05, 1.30, 1.15, 1.00, 0.75, 0.75, 0.85, 1.10, '対空防御重視（対空+30%・直衛+15%／速力-10%・砲雷撃-25%）'],
+    ['ring', '輪型陣', '輪型', 0.90, 1.05, 1.30, 1.15, 1.00, 0.75, 0.75, 0.85, 1.10, '対空防御重視（対空+30%・直掩+15%／速力-10%・砲雷撃-25%）'],
     ['line_ahead', '単縦陣', '単縦', 1.00, 1.00, 0.85, 0.95, 0.95, 1.25, 1.20, 1.10, 0.90, '砲雷撃決戦重視（砲撃+25%・魚雷+20%／対空-15%）'],
     ['double_column', '複縦陣', '複縦', 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.15, '標準警戒航行（バランス型・対潜警戒+15%）'],
     ['echelon', '梯形陣', '梯形', 1.05, 1.10, 0.80, 0.90, 1.00, 1.10, 1.30, 1.25, 0.85, '夜戦・強襲突撃（魚雷+30%・夜戦命中+25%・速力+5%／対空-20%）'],
@@ -311,7 +311,7 @@
     const sinkThreshold = getStructuralSinkThreshold(base.buoyancy);
     if (stats.remainingBuoyancy > 0 && stats.absList < 26 && avgHp >= sinkThreshold) return false;
     ship.sunk = true;
-    ship.sunkReason = base.role === 'SS' ? '耐圧殻破壊による圧壊沈没' : (avgHp < sinkThreshold ? '船体構造破壊による大破沈没' : stats.absList >= 26 ? '大傾斜による転覆沈没' : '予備浮力喪失による沈没');
+    ship.sunkReason = base.role === 'SS' ? '耐圧殻破壊により圧壊沈没' : (avgHp < sinkThreshold ? '船体構造破壊により大破沈没' : stats.absList >= 26 ? '大傾斜により転覆沈没' : '予備浮力喪失により沈没');
     logs.push(`【${pastTense ? '撃沈' : '沈没'}】${ship.name}は${ship.sunkReason}しました${pastTense ? '！' : '。'}`);
     return true;
   }
@@ -788,7 +788,7 @@
         for (let i = 0; i < cnt; i++) if (Math.random() < killProb) lost++;
         if (lost > 0) {
           base.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost;
-          destroyedDetail.push(`${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k}${lost}機`);
+          destroyedDetail.push(`${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${lost}機`);
           logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'aircraft', k, 2, `${base.short}への艦砲射撃により地上炎上した残骸から機種を確認`);
         }
       });
