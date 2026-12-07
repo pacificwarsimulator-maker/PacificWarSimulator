@@ -337,7 +337,7 @@
     ['tulagi', 'ツラギ水上機基地', 'ツラギ', 'US', -9.10, 160.15, 'right', 'small_island', 'spring', [900, 750, 600, 450, 200], 'seaplane', 2, 'seaplane', 2, 3, { aa: 2, bunker: 1, coastal: 1, mines: 1, radar: 1 },
       [{ id: 'us_tulagi_marines', name: '第1海兵挺身大隊・防御分遣隊', owner: 'US', category: 'infantry', manpower: 950, orgPct: 100, equipment: { us_5in51_coastal: 2, us_90mm_aa: 4, bofors_40mm: 4, lvt_amtrac: 8 } }],
       { JP: true, US: true }, 'フロリダ諸島南岸・鉄底海峡北側の泊地・カタリナ飛行艇哨戒拠点', [['santa_isabel', [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]]], ['guadalcanal', [[-9.26, 160.06]]]], true, []],
-    ['tassafaronga', 'タサファロンガ泊地', 'タサファロンガ', 'US', -9.31, 159.84, 'left', 'small_island', 'river', [180, 140, 220, 280, 40], 'emergency', 0, 'emergency', 1, 0, { aa: 1, coastal: 1 },
+    ['tassafaronga', 'タサファロンガ泊地', 'タサファロンガ', 'US', -9.36, 159.84, 'left', 'small_island', 'river', [180, 140, 220, 280, 40], 'emergency', 0, 'emergency', 1, 0, { aa: 1, coastal: 1 },
       [{ id: 'us_tassa_picket', name: '第1海兵師団西翼警戒隊', owner: 'US', category: 'infantry', manpower: 240, orgPct: 95, equipment: { bofors_40mm: 2 } }],
       { JP: true, US: true }, 'ガダルカナル島北西岸の上陸可能拠点（沿岸道15nmでヘンダーソン飛行場へ連結／大発揚陸に適する）', [['new_georgia', [[-9.18, 159.15], [-8.92, 158.25]]], ['guadalcanal', []]], true, [['guadalcanal', 'coastal_track', 15]]],
     ['guadalcanal', 'ヘンダーソン飛行場', 'ヘンダーソン', 'US', -9.44, 160.05, 'left', 'medium_island', 'river', [1500, 1100, 950, 1200, 350], 'airfield', 2, 'airfield', 4, 2, { aa: 3, bunker: 2, coastal: 2, radar: 1 },
@@ -377,7 +377,7 @@
 
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
-    US: ['ryujo_cv', 'chitose_cs', 'kongo_bb', 'nagato_bb', 'takao_ca', 'myoko_ca', 'mogami_ca', 'chokai_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'ro_boat_ss']
+    US: ['ryujo_cv', 'chitose_cs', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
   };
   const PREWAR_KNOWN_AIR = { JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['zero_21', 'val_11', 'kate_12', 'alf_94', 'mavis_97'] };
 
@@ -663,10 +663,10 @@
   }
 
   function captureBase(base, winnerSide, battleState = null, logs = []) {
-    const prevOwner = base.owner, airApi = global.SolomonAircraft;
+    const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
     if (prevOwner !== 'NEUTRAL' && base.airUnits && Object.values(base.airUnits).some((v) => v > 0)) {
       const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
-      const rescueBase = rwDmg < 85 ? (battleState?.bases || bases).filter((b) => b.id !== base.id && b.owner === prevOwner && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85)
+      const rescueBase = rwDmg < 85 ? baseList.filter((b) => b.id !== base.id && b.owner === prevOwner && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85)
         .map((b) => ({ b, d: calcNauticalMiles(base.lat, base.lon, b.lat, b.lon) })).filter((x) => x.d <= (getBaseAirSpec(x.b)?.rangeNm || 120) + 180).sort((a, b) => a.d - b.d)[0]?.b : null;
       let escaped = 0, destroyed = 0;
       Object.entries(base.airUnits).forEach(([k, cnt]) => {
@@ -686,9 +686,19 @@
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
 
+    const keptUnits = [];
+    (base.groundUnits || []).forEach((u) => {
+      if ((u.manpower || 0) <= 0) return;
+      if (u.owner === winnerSide) { keptUnits.push(u); return; }
+      if (u.marching) {
+        const dst = baseList.find((x) => x.id === u.marching.toBaseId);
+        if (dst) { (dst.groundUnits = dst.groundUnits || []).push(u); return; }
+      }
+    });
+
     base.owner = winnerSide;
-    base.knownBy = { ...(base.knownBy || {}), [winnerSide]: true, JP: true, US: true };
-    base.groundUnits = (base.groundUnits || []).filter((u) => u.owner === winnerSide && (u.manpower || 0) > 0);
+    base.knownBy = { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) };
+    base.groundUnits = keptUnits;
     base.groundBattle = null; base.prepSuppressTurns = 0; base.prepSuppressPower = 0;
     base.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: winnerSide === 'US' ? 0.6 : 0.5 };
     if (battleState?.factions?.[winnerSide]) battleState.factions[winnerSide].doctrinePoints = (battleState.factions[winnerSide].doctrinePoints || 0) + 18;
@@ -1177,6 +1187,12 @@
     return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost, outOfFuel: fuelCost > fleet.fuel };
   }
 
+  const SUB_PATROL_ANCHORS = {
+    us_sub_s38: [-7.25, 156.25], us_sub_s44: [-5.60, 153.45],
+    jp_sub_i11: [-10.35, 162.55], jp_sub_i15: [-10.60, 162.70], jp_sub_i17: [-10.10, 162.25],
+    jp_sub_i19: [-10.85, 162.85], jp_sub_i26: [-11.45, 163.55], jp_sub_i25: [-12.20, 164.30]
+  };
+
   function runEnemyAI(battleState, info = null) {
     const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap;
     const logs = [], combatMarkers = [];
@@ -1334,7 +1350,7 @@
         f.subDepth = batPct <= 8 ? 'surface' : (f.suppressedTurns || 0) > 0 ? 'deep' : ((batPct <= 22 && (!nearEnemy || nearEnemy.d > 28)) || (phase === 'night' && (!nearEnemy || nearEnemy.d > 24) && batPct < 85)) ? 'surface' : 'periscope';
         f.radioSilence = true;
         if (nearEnemy && nearEnemy.d <= 75) { f.speedMode = 'cruise'; assignSeaRoute(f, nearEnemy.c.estLat, nearEnemy.c.estLon); }
-        else if (!f.waypoints?.length) { const ambushPt = isUS ? (f.id === 'us_sub_s38' ? [-7.25, 156.25] : [-5.60, 153.45]) : [-10.20, 162.20]; assignSeaRoute(f, ambushPt[0] + Math.sin(turn * 0.4) * 0.25, ambushPt[1] + Math.cos(turn * 0.4) * 0.25); }
+        else if (!f.waypoints?.length) { const ambushPt = SUB_PATROL_ANCHORS[f.id] || (isUS ? [-7.25, 156.25] : [-10.50, 162.60]); assignSeaRoute(f, ambushPt[0] + Math.sin(turn * 0.4) * 0.25, ambushPt[1] + Math.cos(turn * 0.4) * 0.25); }
         return;
       }
 
