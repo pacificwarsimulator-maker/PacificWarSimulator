@@ -659,7 +659,8 @@
   function updateUI() {
     refreshQuickJumpSelect();
     const info = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn), done = battleState.currentTurn >= info.maxTurn;
-    turnBadge.textContent = `T${info.turn}/${info.maxTurn} | ${info.dateText} [${info.phaseIcon}]${info.phaseLabel}`;
+    const phaseTag = info.phaseIcon === info.phaseLabel ? `[${info.phaseLabel}]` : `[${info.phaseIcon}]${info.phaseLabel}`;
+    turnBadge.textContent = `T${info.turn}/${info.maxTurn} | ${info.dateText} ${phaseTag}`;
     turnBadge.className = 'turn-badge ' + (info.phase !== 'day' ? info.phase : '');
     nextTurnBtn.disabled = done; nextTurnBtn.textContent = done ? '戦闘終了' : '1時間進める ▶';
 
@@ -869,7 +870,7 @@
       : f.collisionIsland ? `<span style="width:100%;" class="warn-text">【警告】${f.collisionIsland}に接触（進路を引き直してください）</span>`
       : `<span style="width:100%;" class="ok-text">予定針路: ${f.waypoints.length}点 / ${st.nm}nm / 所要 ${st.hours}h / 消費燃料 ${st.fuelCost}${st.outOfFuel ? ' <span class="warn-text">(燃料不足!)</span>' : ''}</span>`;
 
-    const spdButtonsHtml = `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">${isSub ? '微速' : '経済'}(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">${isSub ? '全力' : '最大'}(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle" ${isSub && f.subDepth !== 'surface' ? 'disabled' : ''}>${isSilent ? '封止中' : '封止解除'}</button></div>`;
+    const spdButtonsHtml = `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">${isSub ? '微速' : '経済'}(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">${isSub ? '全力' : '最大'}(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle" ${isSub && f.subDepth !== 'surface' ? 'disabled' : ''}>${isSilent ? '無線封止' : '無線封止解除'}</button></div>`;
 
     if (isSub) {
       shipApi.ensureSubmarineState?.(f);
@@ -1162,7 +1163,8 @@
     }
 
     battleState.currentTurn = nextTurn; setMode('inspect');
-    addLog(`--- Turn ${info.turn} (${info.dateText} [${info.phaseIcon}]${info.phaseLabel}) ---`);
+    const logPhaseTag = info.phaseIcon === info.phaseLabel ? `[${info.phaseLabel}]` : `[${info.phaseIcon}]${info.phaseLabel}`;
+    addLog(`--- Turn ${info.turn} (${info.dateText} ${logPhaseTag}) ---`);
     if (battleState.currentTurn >= battleState.maxTurn) addLog('【戦闘終了】作戦期間が終了しました。');
 
     api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear, battleState.factions).forEach((rf) => {
