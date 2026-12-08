@@ -346,6 +346,37 @@
     ctx.restore();
   }
 
+  function drawWithdrawalZones(ctx, w, h, pxPerNm, zones, playerSide, occupied) {
+    const zList = Array.isArray(zones) && zones.length ? zones : (global.SolomonLogistics?.DEFAULT_WITHDRAWAL_ZONES || []);
+    if (!zList.length) return;
+    ctx.save();
+    zList.forEach((z) => {
+      const pos = geoToPixel(z.lat, z.lon, w, h);
+      const r = Math.max(10, (z.radiusNm || 32) * pxPerNm);
+      if (!isInsideView(pos.x, pos.y, w, h, r + 40)) return;
+      const isOwn = z.owner === playerSide;
+      const col = resolveOwnerColor(z.owner);
+
+      ctx.strokeStyle = isOwn ? col : 'rgba(148, 163, 184, 0.45)';
+      ctx.fillStyle = isOwn ? (z.owner === 'JP' ? 'rgba(255, 107, 107, 0.08)' : 'rgba(92, 168, 255, 0.08)') : 'rgba(148, 163, 184, 0.03)';
+      ctx.lineWidth = isOwn ? 1.8 : 1.1;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const label = `[離脱海域:${z.short}]`;
+      ctx.font = 'bold 9.5px sans-serif';
+      const tw = ctx.measureText(label).width;
+      const lx = Math.max(32, Math.min(w - tw - 16, pos.x - tw * 0.5));
+      const ly = Math.max(46, Math.min(h - 26, pos.y + 3));
+      drawPillBadge(ctx, label, lx, ly, 'bold 9.5px sans-serif',
+        isOwn ? 'rgba(10, 24, 40, 0.90)' : 'rgba(12, 18, 28, 0.76)',
+        isOwn ? '#fff3c4' : '#94a3b8',
+        isOwn ? col : 'rgba(148, 163, 184, 0.5)', w, h, occupied, 13);
+    });
+    ctx.restore();
+  }
+
   function drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase) {
     const logistics = global.SolomonLogistics, airApi = global.SolomonAircraft;
     if (!logistics) return;
@@ -450,6 +481,7 @@
     drawBackgroundAndTerrain(ctx, w, h);
     drawLandRoutes(ctx, w, h, baseList, playerSide);
     drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase);
+    drawWithdrawalZones(ctx, w, h, pxPerNm, state?.withdrawalZones, playerSide, occupied);
 
     const selFleetObj = selType === 'fleet' ? allFleets.find((f) => f.id === selId) : null;
     const selFleetDisp = selFleetObj ? getFleetDisplayInfo(selFleetObj, playerSide) : null;
