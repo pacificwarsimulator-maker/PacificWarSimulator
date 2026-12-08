@@ -84,6 +84,7 @@
   .nation-btn { flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 5px; border: 1px solid #ff6b6b; background: rgba(74, 22, 24, 0.55); color: #ffd6d6; font-size: 11px; font-weight: bold; text-align: left; cursor: pointer; }
   .nation-btn.locked { border-color: #3a5673; background: rgba(15, 28, 44, 0.65); color: #7c96b0; cursor: not-allowed; }
   .start-exec-btn { width: 100%; margin-top: 12px; padding: 10px; border-radius: 6px; background: linear-gradient(180deg, #1f64a3 0%, #144370 100%); border: 1px solid #5cc8ff; color: #fff; font-size: 13.5px; font-weight: bold; cursor: pointer; }
+  .resume-exec-btn { width: 100%; margin-top: 8px; padding: 8px; border-radius: 6px; background: #154534; border: 1px solid #52c41a; color: #d9f7be; font-size: 12px; font-weight: bold; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -108,6 +109,7 @@
         </div>
       </div>
       <button type="button" class="start-exec-btn" id="btn-start-new-game">このシナリオで作戦開始 ▶</button>
+      <button type="button" class="resume-exec-btn" id="btn-return-active-game" style="display:none;">進行中の作戦司令部へ戻る ↩</button>
     </div>
     <div id="pane-load" style="display:none;"><div id="load-slot-container"></div></div>
   </div>
@@ -172,6 +174,7 @@
   let viewW = 400, viewH = 360;
 
   let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  let hasActiveSession = false;
   let returnedBattleReport = null, selectedType = 'fleet', selectedId = strategicState.fleets[0]?.id || 'kure', routeAssignMode = false;
   const logs = [];
 
@@ -214,6 +217,9 @@
         `<div class="sc-title">${sel ? '▶ ' : ''}${sc.title}</div><div class="sc-desc">${sc.summary}</div></div>`;
     }).join('');
     bindAll($('scenario-list-container'), 'data-sc-id', (id, el) => { if (el.dataset.scDis !== '1') { chosenScenarioId = id; renderScenarioCards(); } });
+    if ($('btn-return-active-game')) {
+      $('btn-return-active-game').style.display = hasActiveSession ? 'block' : 'none';
+    }
   }
 
   function renderLoadPane() {
@@ -231,7 +237,14 @@
         `<div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（Turn ${dInfo.turn}）</b><br>` +
         `保有艦隊・船団: <b>${(parsed.fleets || []).filter((f) => f.owner === side).length}部隊</b> ｜ 支配拠点: <b>${(parsed.bases || []).filter((b) => b.owner === side).length}拠点</b></div>` +
         `<div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" id="btn-exec-load-save">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" id="btn-delete-save">削除</button></div></div>`;
-      $('btn-exec-load-save').onclick = () => { strategicState = parsed; hydrateStrategicState(strategicState); startScreen.classList.add('hidden'); addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech'); resize(); };
+      $('btn-exec-load-save').onclick = () => {
+        strategicState = parsed;
+        hydrateStrategicState(strategicState);
+        hasActiveSession = true;
+        startScreen.classList.add('hidden');
+        addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
+        resize();
+      };
       $('btn-delete-save').onclick = () => { localStorage.removeItem('pacificwar_strategic_save'); renderLoadPane(); };
     } catch { $('load-slot-container').innerHTML = '<div class="box warn-text">セーブデータの読み込みに失敗しました。</div>'; }
   }
@@ -248,8 +261,16 @@
       return;
     }
     strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
-    hydrateStrategicState(strategicState); smap.resetView(); startScreen.classList.add('hidden');
-    addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'tech'); resize();
+    hydrateStrategicState(strategicState);
+    hasActiveSession = true;
+    smap.resetView();
+    startScreen.classList.add('hidden');
+    addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'tech');
+    resize();
+  };
+  $('btn-return-active-game').onclick = () => {
+    startScreen.classList.add('hidden');
+    resize();
   };
   $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
 
@@ -261,7 +282,9 @@
       returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
       localStorage.removeItem('pacificwar_tactical_result'); localStorage.removeItem('pacificwar_strategic_backup');
       localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
-      hydrateStrategicState(strategicState); startScreen.classList.add('hidden');
+      hydrateStrategicState(strategicState);
+      hasActiveSession = true;
+      startScreen.classList.add('hidden');
     } catch {}
   }
 
