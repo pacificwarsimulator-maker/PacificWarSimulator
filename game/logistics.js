@@ -379,7 +379,7 @@
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
     US: ['ryujo_cv', 'chitose_cs', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
   };
-  const PREWAR_KNOWN_AIR = { JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['zero_21', 'val_11', 'kate_12', 'alf_94', 'mavis_97'] };
+  const PREWAR_KNOWN_AIR = { JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
 
   function createDefaultIntelCatalog() {
     const cat = { JP: { ships: {}, aircraft: {}, weapons: {} }, US: { ships: {}, aircraft: {}, weapons: {} } };
@@ -1323,17 +1323,20 @@
       }
     });
 
-    aiFleets.forEach((f) => {
+    (battleState.fleets || []).forEach((f) => {
+      if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
       ensureFleetIntel(f);
-      if (f.withdrawDest) {
-        f.speedMode = 'cruise'; f.formation = 'ring'; f.radioSilence = true; f.zigzag = false; f.aswSweepMode = false;
-        if (!f.waypoints?.length && calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) > 18) assignSeaRoute(f, -16.65, 168.10);
-        if (calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) <= 18) {
-          battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
-          logs.push(`【戦域離脱】${f.name}は${f.withdrawDest}方面へ向けて海域から離脱しました。`);
-        }
-        return;
+      f.speedMode = 'cruise'; f.formation = 'ring'; f.radioSilence = true; f.zigzag = false; f.aswSweepMode = false;
+      if (!f.waypoints?.length && calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) > 18) assignSeaRoute(f, -16.65, 168.10);
+      if (calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) <= 18) {
+        battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
+        logs.push(`【戦域離脱】${f.name}は${f.withdrawDest}方面へ向けて海域から離脱しました。`);
       }
+    });
+
+    aiFleets.forEach((f) => {
+      if (f.withdrawDest) return;
+      ensureFleetIntel(f);
 
       const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000), ammoLow = (f.ammoPct ?? 100) < 35;
       const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
