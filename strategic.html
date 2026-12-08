@@ -144,8 +144,8 @@
 <div id="encounter-modal" class="modal-backdrop">
   <div class="modal-card" style="max-width:540px;border-color:#ff4d4f;">
     <div class="modal-head">
-      <div style="font-weight:bold;font-size:13px;color:#ffa39e;">⚔ 海域交戦発生 — 指揮方針の選択</div>
-      <button type="button" class="close-btn" id="close-encounter-modal">後で判断</button>
+      <div id="encounter-modal-title" style="font-weight:bold;font-size:13px;color:#ffa39e;">⚔ 海域交戦発生 — 指揮方針の選択</div>
+      <button type="button" class="close-btn" id="close-encounter-modal">閉じる</button>
     </div>
     <div id="encounter-modal-body"></div>
   </div>
@@ -170,36 +170,74 @@
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
 
-  const startTurn1942 = Math.floor((Date.UTC(1942, 7, 24) - Date.UTC(1935, 0, 1)) / (86400000 * 3)) + 1;
-  const stratBases = world.createStrategicBases();
-  const initialFleets = api.createInitialFleets(1942).map((f) => {
-    const isUs = f.owner === 'US';
-    const anchor = isUs ? stratBases.find((b) => b.id === 'guadalcanal') : stratBases.find((b) => b.id === 'rabaul');
-    f.strategicZoneId = anchor?.zoneId || 'zone_solomons';
-    api.ensureFleetIntel(f);
-    return f;
-  });
+  function createDefaultStrategicState() {
+    const startTurn1942 = Math.floor((Date.UTC(1942, 7, 24) - Date.UTC(1935, 0, 1)) / (86400000 * 3)) + 1;
+    const stratBases = world.createStrategicBases();
+    const initialFleets = api.createInitialFleets(1942).map((f) => {
+      const isUs = f.owner === 'US';
+      const anchor = isUs ? stratBases.find((b) => b.id === 'guadalcanal') : stratBases.find((b) => b.id === 'rabaul');
+      f.strategicZoneId = anchor?.zoneId || 'zone_solomons';
+      api.ensureFleetIntel(f);
+      return f;
+    });
+    const st = {
+      mode: 'strategic',
+      eraYear: 1942,
+      playerSide: 'JP',
+      strategicTurnDays: 3,
+      currentTurn: startTurn1942,
+      bases: stratBases,
+      fleets: initialFleets,
+      factions: {
+        JP: { techBonuses: {}, doctrine: { formationBonuses: {} } },
+        US: { techBonuses: {}, doctrine: { formationBonuses: {} } }
+      },
+      intelCatalog: api.createDefaultIntelCatalog(),
+      buildQueue: [],
+      pendingEncounters: []
+    };
+    api.ensureFactionProgression(st.factions.JP, 'JP', 1942);
+    api.ensureFactionProgression(st.factions.US, 'US', 1942);
+    return st;
+  }
 
-  let strategicState = {
-    mode: 'strategic',
-    eraYear: 1942,
-    playerSide: 'JP',
-    strategicTurnDays: 3,
-    currentTurn: startTurn1942,
-    bases: stratBases,
-    fleets: initialFleets,
-    factions: {
-      JP: { techBonuses: {}, doctrine: { formationBonuses: {} } },
-      US: { techBonuses: {}, doctrine: { formationBonuses: {} } }
-    },
-    intelCatalog: api.createDefaultIntelCatalog(),
-    buildQueue: [],
-    pendingEncounters: []
-  };
-  api.ensureFactionProgression(strategicState.factions.JP, 'JP', 1942);
-  api.ensureFactionProgression(strategicState.factions.US, 'US', 1942);
+  let strategicState = null;
+  let returnedBattleReport = null;
 
-  let selectedType = 'fleet', selectedId = strategicState.fleets[0]?.id || 'rabaul';
+  // 戦術マップからの帰還結果、またはバックアップ・セーブデータの復元
+  const rawTacResult = localStorage.getItem('pacificwar_tactical_result');
+  const rawBackup = localStorage.getItem('pacificwar_strategic_backup');
+  const rawSave = localStorage.getItem('pacificwar_strategic_save');
+
+  if (rawTacResult && rawBackup) {
+    try {
+      strategicState = JSON.parse(rawBackup);
+      const parsedRes = JSON.parse(rawTacResult);
+      const syncInfo = api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState);
+      returnedBattleReport = { outcome: parsedRes.outcome, syncInfo };
+      localStorage.removeItem('pacificwar_tactical_result');
+      localStorage.removeItem('pacificwar_strategic_backup');
+      localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
+    } catch {
+      strategicState = null;
+    }
+  } else if (rawSave) {
+    try {
+      strategicState = JSON.parse(rawSave);
+    } catch {
+      strategicState = null;
+    }
+  }
+
+  if (!strategicState) {
+    strategicState = createDefaultStrategicState();
+  }
+  api.ensureFactionProgression(strategicState.factions.JP, 'JP', strategicState.eraYear || 1942);
+  api.ensureFactionProgression(strategicState.factions.US, 'US', strategicState.eraYear || 1942);
+  (strategicState.fleets || []).forEach(api.ensureFleetIntel);
+
+  let selectedType = strategicState.fleets[0] ? 'fleet' : 'base';
+  let selectedId = strategicState.fleets[0]?.id || strategicState.bases[0]?.id || 'rabaul';
   let routeAssignMode = false;
   const logs = [];
 
@@ -421,6 +459,7 @@
 
   function openEncounterModal(enc) {
     if (!enc) return;
+    $('encounter-modal-title').textContent = '⚔ 海域交戦発生 — 指揮方針の選択';
     const axisNames = enc.axisFleets.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・');
     const alliesNames = enc.alliesFleets.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・');
 
@@ -447,6 +486,7 @@
       if (res.ok && res.outcome) {
         const o = res.outcome;
         addStratLog(`【自動戦闘決着・${enc.zoneName}】判定: ${o.verdict}（日本喪失${o.stats.JP.sunk.length}隻 / 米軍喪失${o.stats.US.sunk.length}隻）`, 'combat');
+        $('encounter-modal-title').textContent = '自動戦闘 戦果報告';
         $('encounter-modal-body').innerHTML =
           `<div class="box"><b>自動戦闘結果（${enc.zoneName}）</b><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin:4px 0;">${o.verdict}</div>` +
           `<div>日本軍 撃沈喪失: ${o.stats.JP.sunk.join('・') || 'なし'}</div>` +
@@ -454,6 +494,22 @@
       }
       updateAll();
     };
+    $('encounter-modal').classList.add('open');
+  }
+
+  function showReturnedBattleSummary(report) {
+    if (!report?.outcome) return;
+    const o = report.outcome;
+    const zName = (world.STRATEGIC_SEA_ZONES || []).find((z) => z.id === report.syncInfo?.zoneId)?.name || '作戦海域';
+    addStratLog(`【戦術指揮帰還・${zName}】判定: ${o.verdict}（生還艦${report.syncInfo?.survivingCount || 0}隻 / 戦没艦${report.syncInfo?.lostCount || 0}隻）`, 'combat');
+
+    $('encounter-modal-title').textContent = `戦術作戦帰還報告（${zName}）`;
+    $('encounter-modal-body').innerHTML =
+      `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);">` +
+      `<div style="font-size:13px;font-weight:bold;color:#fff3c4;margin-bottom:4px;">総合判定: ${o.verdict}</div>` +
+      `<div>戦略マップの艦隊・損傷・拠点支配・戦訓ポイントへ戦果を反映しました。</div>` +
+      `<div style="margin-top:5px;"><b>日本軍 撃沈喪失:</b> ${o.stats.JP.sunk.join('・') || 'なし'}</div>` +
+      `<div><b>米軍 撃沈喪失:</b> ${o.stats.US.sunk.join('・') || 'なし'}</div></div>`;
     $('encounter-modal').classList.add('open');
   }
 
@@ -524,7 +580,9 @@
     jump.innerHTML =
       `<optgroup label="味方艦隊・船団">${strategicState.fleets.filter((f) => f.owner === strategicState.playerSide).map((f) => `<option value="fleet:${f.id}">${f.short}</option>`).join('')}</optgroup>` +
       `<optgroup label="主要拠点">${strategicState.bases.map((b) => `<option value="base:${b.id}">${b.short}</option>`).join('')}</optgroup>`;
-    jump.value = `${selectedType}:${selectedId}`;
+    if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) {
+      jump.value = `${selectedType}:${selectedId}`;
+    }
 
     renderDetailPanel();
     smap.drawStrategicMap(ctx, viewW, viewH, {
@@ -563,7 +621,11 @@
   $('btn-open-factions').onclick = renderFactionModal;
   $('close-faction-modal').onclick = () => $('faction-modal').classList.remove('open');
   $('close-encounter-modal').onclick = () => $('encounter-modal').classList.remove('open');
-  $('btn-open-tactical').onclick = () => { window.location.href = './index.html'; };
+  $('btn-open-tactical').onclick = () => {
+    localStorage.removeItem('pacificwar_tactical_handoff');
+    localStorage.removeItem('pacificwar_strategic_backup');
+    window.location.href = './index.html';
+  };
   $('btn-save-strat').onclick = () => {
     localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
     addStratLog('戦略セーブデータをブラウザに保存しました。');
@@ -606,6 +668,9 @@
   window.addEventListener('resize', resize);
   addStratLog('1935〜1948 戦略司令部システムを起動しました（1ターン=3日）。');
   resize();
+  if (returnedBattleReport) {
+    showReturnedBattleSummary(returnedBattleReport);
+  }
 })();
 </script>
 </body>
