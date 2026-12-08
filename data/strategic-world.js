@@ -8,6 +8,13 @@
     daysPerTurn: 3
   };
 
+  function dateToStrategicTurn(year, month, day, daysPerTurn = 3) {
+    const baseMs = Date.UTC(STRATEGIC_TIME_CONFIG.startYear, STRATEGIC_TIME_CONFIG.startMonth - 1, STRATEGIC_TIME_CONFIG.startDay);
+    const targetMs = Date.UTC(year, month - 1, day);
+    const diffDays = Math.max(0, Math.floor((targetMs - baseMs) / 86400000));
+    return Math.floor(diffDays / daysPerTurn) + 1;
+  }
+
   function getStrategicDateInfo(turn = 1, daysPerTurn = 3) {
     const safeTurn = Math.max(1, Math.floor(turn || 1));
     const totalDays = (safeTurn - 1) * daysPerTurn;
@@ -26,6 +33,46 @@
       shortDate: `${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`
     };
   }
+
+  // プレイ可能なシナリオ定義
+  const STRATEGIC_SCENARIOS = [
+    {
+      id: 'long_1935_01_01',
+      kind: 'long',
+      badge: 'ロングシナリオ（1935〜1948）',
+      title: '1935年1月1日 — 無条約時代前夜・軍備拡張',
+      startYear: 1935,
+      startMonth: 1,
+      startDay: 1,
+      playableFactions: ['JP'],
+      plannedFactions: ['US'],
+      summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。技術開発と造船工廠での新造艦建造・兵装改装を長期計画で進め、来るべき大戦へ備えます。'
+    },
+    {
+      id: 'long_1941_12_07',
+      kind: 'long',
+      badge: 'ロングシナリオ（1941〜1948）',
+      title: '1941年12月7日 — 太平洋戦争開戦（南方作戦・真珠湾）',
+      startYear: 1941,
+      startMonth: 12,
+      startDay: 7,
+      playableFactions: ['JP'],
+      plannedFactions: ['US'],
+      summary: '日米英蘭開戦前夜から開始。第一航空艦隊・南方部隊・南洋部隊を指揮し、マニラ・シンガポール・蘭印油田地帯の攻略と防衛圏確立を目指します。'
+    },
+    {
+      id: 'short_1942_08_24',
+      kind: 'short',
+      badge: 'ショートシナリオ（全72ターン・1ターン=1時間）',
+      title: '1942年8月24日 — 第二次ソロモン海戦',
+      startYear: 1942,
+      startMonth: 8,
+      startDay: 24,
+      playableFactions: ['JP'],
+      plannedFactions: ['US'],
+      summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。'
+    }
+  ];
 
   // 11陣営の戦略工業・外交・時代別参戦マスタ
   const STRATEGIC_FACTION_PROFILES = {
@@ -108,7 +155,7 @@
     }
   };
 
-  // 戦略マップ広域拠点マスタ（緯度経度は太平洋・アジア広域座標）
+  // 戦略マップ広域拠点マスタ（基準: 1941〜1942年時点）
   // [id, name, short, owner, lat, lon, zoneId, terrainSize, airType, airLv, portLv, isDockyard, prodPerTurn, routes]
   const STRATEGIC_BASE_ROWS = [
     ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 'major_island', 'airfield', 5, 5, true, { fuel: 180, ammo: 260, food: 220, water: 240, cement: 220 }, ['kure', 'truk', 'saipan', 'shanghai']],
@@ -163,7 +210,6 @@
   ];
 
   // 造船所新造艦カタログ（1935〜1948年）
-  // buildDays: 建造日数（3日=1ターン換算で自動進行）、cost: { fuel, ammo, cement }
   const SHIP_BUILD_CATALOG = [
     { classKey: 'shokaku_cv', owner: 'JP', minYear: 1937, buildDays: 270, cost: { fuel: 600, ammo: 450, cement: 900 }, defaultPrefix: '新造正規空母' },
     { classKey: 'ryujo_cv', owner: 'JP', minYear: 1935, buildDays: 180, cost: { fuel: 380, ammo: 280, cement: 550 }, defaultPrefix: '新造軽空母' },
@@ -207,9 +253,22 @@
     { id: 'ev_1945_endgame', year: 1945, month: 5, title: 'ドイツ降伏・本土決戦および終戦工作段階', desc: '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。' }
   ];
 
-  function createStrategicBases() {
+  function createStrategicBases(scenarioId = 'long_1941_12_07') {
     const logistics = global.SolomonLogistics;
-    return STRATEGIC_BASE_ROWS.map(([id, name, short, owner, lat, lon, zoneId, terrainSize, airType, airLv, portLv, isDockyard, prodPerTurn, routeIds]) => {
+    return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, terrainSize, rawAirType, rawAirLv, rawPortLv, isDockyard, prodPerTurn, routeIds]) => {
+      let name = rawName, short = rawShort, owner = rawOwner, airType = rawAirType, airLv = rawAirLv, portLv = rawPortLv;
+
+      // シナリオ年代に応じた史実拠点支配・設営状態の補正
+      if (scenarioId === 'long_1935_01_01') {
+        if (id === 'shanghai') { owner = 'CN'; name = '上海（中華民国・国際都市）'; }
+        if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル島（未開発）'; short = 'ガダルカナル'; airLv = 0; portLv = 1; }
+        if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州委任統治領）'; airLv = 1; portLv = 3; }
+        if (id === 'kwajalein' || id === 'saipan') { airLv = Math.max(1, airLv - 2); portLv = Math.max(1, portLv - 1); }
+      } else if (scenarioId === 'long_1941_12_07') {
+        if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
+        if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
+      }
+
       const b = {
         id, name, short, owner, lat, lon, zoneId,
         terrainSize: terrainSize || 'major_island',
@@ -224,7 +283,7 @@
         isDockyard: Boolean(isDockyard),
         prodPerTurn: { ...prodPerTurn },
         runwayDamage: 0,
-        groundUnits: [
+        groundUnits: owner === 'NEUTRAL' ? [] : [
           {
             id: `${id}_garrison`,
             name: `${short}守備・設営隊`,
@@ -249,14 +308,151 @@
     });
   }
 
+  function createScenarioInitialFleets(scenarioId, stratBases, factions) {
+    const logistics = global.SolomonLogistics;
+    const shipApi = global.SolomonShips;
+    const airApi = global.SolomonAircraft;
+    if (!logistics || !shipApi) return [];
+
+    const mkShip = (name, classKey, airUnits = null) => {
+      const sh = shipApi.ensureShipState({ name, classKey, mods: [], airUnits: airUnits ? { ...airUnits } : undefined });
+      if (!airUnits) airApi?.initShipAirUnits?.(sh);
+      return sh;
+    };
+
+    const mkFleet = (id, name, short, owner, type, formation, baseId, fuel, ships) => {
+      const anchor = stratBases.find((b) => b.id === baseId) || stratBases[0];
+      const f = {
+        id, name, short, owner, type, formation,
+        lat: anchor.lat, lon: anchor.lon,
+        strategicZoneId: anchor.zoneId || 'zone_home_islands',
+        speedMode: 'cruise', radioSilence: true,
+        fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100,
+        baseFuelPerHour: Math.max(4, ships.length * 2),
+        ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8,
+        ships, waypoints: [], collisionIsland: null
+      };
+      logistics.ensureFleetIntel(f);
+      return f;
+    };
+
+    if (scenarioId === 'long_1935_01_01') {
+      return [
+        mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦部隊）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3200, [
+          mkShip('長門', 'nagato_bb'), mkShip('陸奥', 'nagato_bb'), mkShip('金剛', 'kongo_bb'), mkShip('比叡', 'kongo_bb'),
+          mkShip('妙高', 'myoko_ca'), mkShip('那智', 'myoko_ca'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd'),
+          mkShip('神風', 'kamikaze_dd'), mkShip('朝風', 'kamikaze_dd')
+        ]),
+        mkFleet('jp_1935_2nd_fleet', '第二艦隊（条約型重巡・軽空母部隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2600, [
+          mkShip('龍驤', 'ryujo_cv'), mkShip('高雄', 'takao_ca'), mkShip('愛宕', 'takao_ca'), mkShip('古鷹', 'furutaka_ca'),
+          mkShip('青葉', 'aoba_ca'), mkShip('長良', 'nagara_cl'), mkShip('川内', 'sendai_cl'), mkShip('白露', 'shiratsuyu_dd')
+        ]),
+        mkFleet('jp_1935_south_seas', '第四艦隊（南洋警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'truk', 1800, [
+          mkShip('天龍', 'tenryu_cl'), mkShip('夕張', 'yubari_cl'), mkShip('追風', 'kamikaze_dd'),
+          mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
+        ]),
+        mkFleet('us_1935_pacific', '米合衆国艦隊（真珠湾駐留部隊）', '米太平洋艦隊', 'US', 'CV', 'double_column', 'pearl_harbor', 3400, [
+          mkShip('レキシントン', 'lexington_cv'), mkShip('サラトガ', 'lexington_cv'),
+          mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ポートランド', 'portland_ca'),
+          mkShip('ファラガット', 'farragut_dd'), mkShip('ポーター', 'porter_dd')
+        ]),
+        mkFleet('uk_1935_china_station', '英東洋艦隊（シンガポール警備隊）', '英東洋艦隊', 'UK', 'CA', 'double_column', 'singapore', 2200, [
+          mkShip('ケント', 'neworleans_ca'), mkShip('サフォーク', 'neworleans_ca'), mkShip('テネドス', 'farragut_dd')
+        ])
+      ];
+    }
+
+    // デフォルト: 1941年12月7日 開戦時配置
+    return [
+      mkFleet('jp_1941_kido_butai', '第一航空艦隊（ハワイ作戦機動部隊）', '第一航空艦隊', 'JP', 'CV', 'ring', 'kwajalein', 3600, [
+        mkShip('翔鶴', 'shokaku_cv'), mkShip('瑞鶴', 'shokaku_cv'),
+        mkShip('比叡', 'kongo_bb'), mkShip('霧島', 'kongo_bb'),
+        mkShip('利根', 'tone_ca'), mkShip('筑摩', 'tone_ca'),
+        mkShip('秋雲', 'kagero_dd'), mkShip('陽炎', 'kagero_dd'), mkShip('不知火', 'kagero_dd'), mkShip('谷風', 'kagero_dd')
+      ]),
+      mkFleet('jp_1941_malaya_force', '南遣艦隊・マレー攻略部隊', '馬来部隊', 'JP', 'BB', 'line_ahead', 'takao_tw', 3200, [
+        mkShip('金剛', 'kongo_bb'), mkShip('榛名', 'kongo_bb'),
+        mkShip('鳥海', 'takao_early_ca'), mkShip('最上', 'mogami_ca'), mkShip('三隈', 'mogami_ca'),
+        mkShip('川内', 'sendai_cl'), mkShip('吹雪', 'asashio_dd'), mkShip('白雪', 'asashio_dd'), mkShip('初雪', 'asashio_dd')
+      ]),
+      mkFleet('jp_1941_philippines_force', '第三艦隊・比島攻略部隊', '比島攻略部隊', 'JP', 'CV', 'double_column', 'takao_tw', 2800, [
+        mkShip('龍驤', 'ryujo_cv'), mkShip('千歳', 'chitose_cs'),
+        mkShip('妙高', 'myoko_ca'), mkShip('羽黒', 'myoko_ca'), mkShip('長良', 'nagara_cl'),
+        mkShip('黒潮', 'kagero_dd'), mkShip('親潮', 'kagero_dd'),
+        mkShip('ぼすとん丸', 'tp_transport'), mkShip('金龍丸', 'tp_transport')
+      ]),
+      mkFleet('jp_1941_south_seas', '第四艦隊（南洋部隊・ラバウル攻略隊）', '第四艦隊', 'JP', 'CA', 'echelon', 'truk', 2200, [
+        mkShip('青葉', 'aoba_ca'), mkShip('衣笠', 'aoba_ca'), mkShip('古鷹', 'furutaka_ca'),
+        mkShip('天龍', 'tenryu_cl'), mkShip('夕張', 'yubari_cl'),
+        mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd'), mkShip('哨戒艇1号', 'pb_patrol')
+      ]),
+      mkFleet('jp_1941_sub_sq1', '先遣部隊（伊号潜水戦隊）', '先遣潜水隊', 'JP', 'SS', 'double_column', 'kwajalein', 1100, [
+        mkShip('伊19', 'i_boat_ss')
+      ]),
+      mkFleet('us_1941_pac_tf', '米太平洋艦隊・空母任務部隊', '米空母機動隊', 'US', 'CV', 'ring', 'pearl_harbor', 3400, [
+        mkShip('エンタープライズ', 'yorktown_cv'), mkShip('レキシントン', 'lexington_cv'),
+        mkShip('ニューオーリンズ', 'neworleans_ca'), mkShip('ポートランド', 'portland_ca'),
+        mkShip('ベンソン', 'benson_dd'), mkShip('フェルプス', 'porter_dd')
+      ]),
+      mkFleet('us_1941_asiatic', '米アジア艦隊（マニラ防衛部隊）', '米アジア艦隊', 'US', 'CA', 'line_ahead', 'manila', 2000, [
+        mkShip('ヒューストン', 'portland_ca'), mkShip('ブルー', 'bagley_dd'), mkShip('S-38', 's_boat_ss')
+      ]),
+      mkFleet('uk_1941_force_z', '英東洋艦隊・Z部隊（シンガポール）', '英Z部隊', 'UK', 'BB', 'line_ahead', 'singapore', 2600, [
+        mkShip('プリンス・オブ・ウェールズ', 'nc_bb'), mkShip('レパルス', 'kongo_bb'),
+        mkShip('エレクトラ', 'benson_dd'), mkShip('エクスプレス', 'benson_dd')
+      ]),
+      mkFleet('nl_1941_abda', '蘭印艦隊（スラバヤ防衛部隊）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
+        mkShip('デ・ロイテル', 'nagara_cl'), mkShip('ジャワ', 'sendai_cl'), mkShip('コルテノール', 'farragut_dd')
+      ])
+    ];
+  }
+
+  function createStrategicScenarioState(scenarioId = 'long_1941_12_07', playerSide = 'JP') {
+    const logistics = global.SolomonLogistics;
+    const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId) || STRATEGIC_SCENARIOS[1];
+    const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
+    const stratBases = createStrategicBases(sc.id);
+
+    const factions = {};
+    (logistics?.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
+      factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
+      logistics?.ensureFactionProgression?.(factions[code], code, sc.startYear);
+    });
+
+    const initialFleets = createScenarioInitialFleets(sc.id, stratBases, factions);
+    const triggeredEventIds = STRATEGIC_TIMELINE_EVENTS
+      .filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month))
+      .map((ev) => ev.id);
+
+    return {
+      mode: 'strategic',
+      scenarioId: sc.id,
+      scenarioTitle: sc.title,
+      eraYear: sc.startYear,
+      playerSide,
+      strategicTurnDays: 3,
+      currentTurn: startTurn,
+      bases: stratBases,
+      fleets: initialFleets,
+      factions,
+      intelCatalog: logistics?.createDefaultIntelCatalog ? logistics.createDefaultIntelCatalog() : {},
+      buildQueue: [],
+      pendingEncounters: [],
+      triggeredEventIds
+    };
+  }
+
   global.SolomonStrategicWorld = {
     STRATEGIC_TIME_CONFIG,
+    dateToStrategicTurn,
     getStrategicDateInfo,
+    STRATEGIC_SCENARIOS,
     STRATEGIC_FACTION_PROFILES,
     STRATEGIC_BASE_ROWS,
     STRATEGIC_SEA_ZONES,
     SHIP_BUILD_CATALOG,
     STRATEGIC_TIMELINE_EVENTS,
-    createStrategicBases
+    createStrategicBases,
+    createStrategicScenarioState
   };
 })(window);
