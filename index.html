@@ -74,6 +74,7 @@
   .route-chip.bombard-op { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
   .route-chip.amphib-op { background: #42250b; border-color: #ffa940; color: #ffe7ba; font-weight: bold; }
   .route-chip.land-op { background: #1a3318; border-color: #73d13d; color: #d9f7be; font-weight: bold; }
+  .route-chip.withdraw-op { background: #3b2609; border-color: #ffd166; color: #fff3c4; font-weight: bold; }
   .route-chip:disabled { opacity: 0.45; }
   .ship-chip.enemy-chip { cursor: default; }
   .ship-chip.dmg-minor { border-color: #d4b106; color: #fff1b8; }
@@ -149,6 +150,8 @@
   .side-tag.starboard { background: rgba(180, 83, 9, 0.55); border: 1px solid #fbbf24; color: #fef08a; }
   .spec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 8px; background: rgba(6, 16, 28, 0.85); border: 1px solid #1e4366; border-radius: 5px; padding: 8px 9px; font-size: 10.5px; line-height: 1.38; }
   .spec-full { grid-column: 1 / -1; }
+  .split-check-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border: 1px solid #1e4366; border-radius: 4px; background: rgba(8, 22, 38, 0.85); margin-bottom: 4px; cursor: pointer; }
+  .split-check-row input { transform: scale(1.2); }
 
   .cat-sticky-nav { position: sticky; top: 37px; z-index: 7; background: #0b1d30; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(43, 91, 132, 0.45); }
   .cat-tabs { display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap; }
@@ -191,6 +194,7 @@
     <div class="turn-badge" id="turn-badge">T1/72 | 8/24 06:00 [昼]昼間</div>
   </div>
   <div class="header-right">
+    <button type="button" class="hdr-btn" id="outcome-btn" title="戦果・損耗状況">戦果</button>
     <button type="button" class="hdr-btn" id="catalog-btn" title="友軍・敵軍識別図譜">識別図譜</button>
     <button type="button" class="hdr-btn" id="fullscreen-btn" title="全画面表示切替">[ ] 全画面</button>
     <button type="button" class="next-turn-btn" id="next-turn-btn">1時間進める ▶</button>
@@ -277,6 +281,26 @@
   </div>
 </div>
 
+<div id="split-modal" class="modal-backdrop">
+  <div class="ship-modal-card">
+    <div class="ship-modal-header">
+      <div id="split-modal-title" style="font-weight:bold;font-size:13px;color:#7cc4f8;">艦隊分離（分遣隊編制）</div>
+      <button type="button" class="close-modal-btn" id="close-split-modal">閉じる ✕</button>
+    </div>
+    <div id="split-modal-body"></div>
+  </div>
+</div>
+
+<div id="outcome-modal" class="modal-backdrop">
+  <div class="ship-modal-card">
+    <div class="ship-modal-header">
+      <div id="outcome-modal-title" style="font-weight:bold;font-size:13px;color:#ffd166;">作戦戦果・勝敗判定</div>
+      <button type="button" class="close-modal-btn" id="close-outcome-modal">閉じる ✕</button>
+    </div>
+    <div id="outcome-modal-body"></div>
+  </div>
+</div>
+
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./game/logistics.js"></script>
@@ -298,7 +322,7 @@
   const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn'), fullscreenBtn = $('fullscreen-btn');
   const leftPanel = $('left-panel'), quickJumpSelect = $('quick-jump-select'), reconConfigBox = $('recon-config-box'), detailName = $('detail-name'), detailMeta = $('detail-meta'), logBox = $('log-box');
   const btnInspect = document.querySelector('[data-mode="inspect"]'), btnWaypoint = $('btn-mode-waypoint'), btnRecon = $('btn-mode-recon'), btnStrike = $('btn-mode-strike'), btnUndo = $('btn-undo-route'), btnClear = $('btn-clear-route');
-  const shipModal = $('ship-modal'), catalogModal = $('catalog-modal'), logModal = $('log-modal'), logModalList = $('log-modal-list');
+  const shipModal = $('ship-modal'), catalogModal = $('catalog-modal'), logModal = $('log-modal'), logModalList = $('log-modal-list'), splitModal = $('split-modal'), outcomeModal = $('outcome-modal');
 
   let battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
   const getPlayerSide = () => battleState.playerSide || 'JP';
@@ -395,6 +419,59 @@
   bindModal(logModal, 'close-log-modal', 'log-expand-btn', () => { logModal.classList.add('open'); renderBattleLogs(); });
   bindModal(catalogModal, 'close-catalog-modal', 'catalog-btn', () => renderCatalogModal());
   bindModal(shipModal, 'close-ship-modal', null, null);
+  bindModal(splitModal, 'close-split-modal', null, null);
+  bindModal(outcomeModal, 'close-outcome-modal', 'outcome-btn', () => openOutcomeModal(false));
+
+  function openOutcomeModal(isFinal = false) {
+    if (!outcomeModal || !api.evaluateScenarioOutcome) return;
+    const res = api.evaluateScenarioOutcome(battleState);
+    const jp = res.stats.JP, us = res.stats.US;
+    const fmtList = (arr) => arr.length ? arr.join('・') : 'なし';
+    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】第二次ソロモン海戦 戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
+    $('outcome-modal-body').innerHTML =
+      `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;">` +
+      `<div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div>` +
+      `<div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${res.verdict}</div>` +
+      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">日本軍 ${res.jpNet}pt</b> ／ <b class="owner-us">米軍 ${res.usNet}pt</b> ｜ ヘンダーソン飛行場支配: <b>${api.ownerLabel(res.hendersonOwner)}</b></div></div>` +
+      `<div class="cat-entry"><div class="cat-entry-head"><b class="owner-jp">日本軍 戦力・損耗内訳</b><span>戦果指数 ${res.jpNet}pt</span></div>` +
+      `<div class="spec-grid"><div><b>撃沈喪失:</b> ${jp.sunk.length}隻</div><div><b>大破・航行困難:</b> ${jp.heavyDamaged.length}隻</div>` +
+      `<div><b>戦域離脱・生還:</b> ${jp.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${jp.active.length}隻</div>` +
+      `<div class="spec-full"><b>撃沈艦:</b> ${fmtList(jp.sunk)}</div>` +
+      `<div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmtList(jp.withdrawn)}</div></div></div>` +
+      `<div class="cat-entry"><div class="cat-entry-head"><b class="owner-us">米軍 戦力・損耗内訳</b><span>戦果指数 ${res.usNet}pt</span></div>` +
+      `<div class="spec-grid"><div><b>撃沈喪失:</b> ${us.sunk.length}隻</div><div><b>大破・航行困難:</b> ${us.heavyDamaged.length}隻</div>` +
+      `<div><b>戦域離脱・生還:</b> ${us.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${us.active.length}隻</div>` +
+      `<div class="spec-full"><b>撃沈艦:</b> ${fmtList(us.sunk)}</div>` +
+      `<div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmtList(us.withdrawn)}</div></div></div>`;
+    outcomeModal.classList.add('open');
+  }
+
+  function openFleetSplitModal(fleet) {
+    if (!splitModal || !shipApi || !fleet) return;
+    const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
+    if (alive.length < 2) return;
+    const fState = getFactionOf(fleet.owner);
+    $('split-modal-title').textContent = `${fleet.short} - 艦隊分離（分遣隊編制）`;
+    const rowsHtml = alive.map((sh, idx) => {
+      const st = shipApi.getShipEffectiveStats(sh, fState);
+      return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${st.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${st.className} / ${st.maxKt}kt)</span></span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`;
+    }).join('');
+
+    $('split-modal-body').innerHTML =
+      `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（1隻以上選択／本隊にも最低1隻残す必要があります。燃料・積載物資は隻数比で自動按分されます）。</div>` +
+      `<div>${rowsHtml}</div>` +
+      `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split">選択した艦艇を分遣隊として分離</button></div>`;
+
+    $('exec-fleet-split').onclick = () => {
+      const checked = Array.from($('split-modal-body').querySelectorAll('.split-ship-cb:checked')).map((el) => Number(el.value));
+      const res = shipApi.splitFleet(fleet, checked, battleState);
+      if (!res.ok) return addLog(`【警告】艦隊分離不可: ${res.reason}`);
+      splitModal.classList.remove('open');
+      addLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);
+      selectFleet(res.newFleet);
+    };
+    splitModal.classList.add('open');
+  }
 
   function addLog(text) {
     if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
@@ -849,6 +926,7 @@
     const showStrikePreview = activeMode === 'air_strike' && airSrc && strikeCap?.canStrike;
     map.drawMap(ctx, viewW, viewH, {
       bases: battleState.bases, fleets: battleState.fleets, airFlights: battleState.airFlights, combatMarkers: battleState.combatMarkers || [],
+      withdrawalZones: battleState.withdrawalZones || [],
       selectedType, selectedId, phase: info.phase, playerSide: getPlayerSide(), factionState: getFactionOf(getPlayerSide()), currentTurn: battleState.currentTurn,
       reconSource: showReconPreview ? airSrc.unit : null, reconPreview: showReconPreview ? reconParams : null, reconWidthNm: reconCap ? reconCap.reconWidthNm : 24,
       strikeSource: showStrikePreview ? airSrc.unit : null, strikePreview: showStrikePreview ? strikeCap : null
@@ -1042,6 +1120,19 @@
     const nearbyEnemyBase = !isSub && api.findNearbyEnemyBase?.(f, 15, battleState.bases, playerSide);
     const nearbyLandingTarget = !isSub && api.findNearbyLandingTarget?.(f, 15, battleState.bases, playerSide);
     const nearbyCarrierSub = isSub ? api.findNearbyCarrierSub?.(f, battleState.fleets, 10) : null;
+    const inWithdrawZone = !f.withdrawDest ? api.findWithdrawalZoneForFleet?.(f, battleState.withdrawalZones) : null;
+    const mergeCands = !f.withdrawDest && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, battleState.fleets, 15) : [];
+    const canSplit = !f.withdrawDest && (sum?.count || 0) >= 2;
+
+    const withdrawHtml = inWithdrawZone
+      ? `<div class="ship-list-box" style="border-color:#ffd166;background:rgba(46,32,8,0.88);"><b style="color:#fff3c4;">[撤退海域到達] ${inWithdrawZone.zone.name}</b><div class="route-chip-list"><button type="button" class="route-chip withdraw-op" id="btn-manual-withdraw">戦域離脱を実行（${inWithdrawZone.zone.short}へ帰還）</button></div></div>` : '';
+
+    const orgButtons = [
+      canSplit ? `<button type="button" class="route-chip" id="btn-split-fleet">艦隊分離</button>` : '',
+      ...mergeCands.map((mc) => `<button type="button" class="route-chip port-op" data-merge-id="${mc.fleet.id}">合流統合: ${mc.fleet.short}(${Math.round(mc.nm)}nm)</button>`)
+    ].filter(Boolean);
+    const orgHtml = orgButtons.length ? `<div class="route-chip-list">${orgButtons.join('')}</div>` : '';
+
     const cargoEntries = f.cargoLoad ? api.SUPPLY_TYPES.filter((t) => (f.cargoLoad[t.key] || 0) > 0) : [];
     const troopEntries = Array.isArray(f.troopLoad) ? f.troopLoad.filter((u) => (u.manpower || 0) > 0) : [];
     const landingB = nearbyLandingTarget?.base;
@@ -1082,7 +1173,7 @@
         `<span>搭載魚雷: <b class="${(sum?.totalTorpCount || 0) <= 2 ? 'warn-text' : ''}">${sum?.totalTorpCount ?? 0}本</b></span>` +
         `<span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
         `<span>探知圏: <b>${f.subDepth === 'surface' ? `水上視界${sens.visualNm}nm` : `水中聴音${sens.sonarNm}nm`}</b></span>` +
-        `${recoverMidgetHtml}${portResupplyHtml}${cargoHtml}${subCtrlHtml}${spdButtonsHtml}${airHtml}<div class="ship-list-box"><b>所属艦 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+        `${withdrawHtml}${recoverMidgetHtml}${portResupplyHtml}${orgHtml}${cargoHtml}${subCtrlHtml}${spdButtonsHtml}${airHtml}<div class="ship-list-box"><b>所属艦 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
 
       bindChips(detailMeta, 'data-sub-depth', (dk) => { const res = shipApi.setSubmarineDepth(f, dk); if (!res.ok) return addLog(`【警告】深度変更不可: ${res.reason}`); selectFleet(f); addLog(`${f.short}: 潜航深度を「${res.label}」へ変更しました。`); });
       if ($('btn-launch-midget')) $('btn-launch-midget').onclick = () => { const res = shipApi.launchMidgetFromSub(f); if (!res.ok) return addLog(`【警告】甲標的発進不可: ${res.reason}`); battleState.fleets.push(res.childFleet); selectFleet(res.childFleet); addLog(`【特殊潜航艇発進】${res.carrierName}より「${res.midgetName}」が潜航発進しました！`); };
@@ -1097,7 +1188,7 @@
         `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b> (${spec.modeLabel})</span>` +
         `<span>燃料: ${f.fuel <= 0 ? `<span class="warn-text">0/${f.maxFuel}(燃料切れ)</span>` : `<b>${Math.round(f.fuel)}/${f.maxFuel}</b>`}</span>` +
         `<span>弾薬: <b class="${(f.ammoPct ?? 100) < 35 ? 'warn-text' : ''}">${f.ammoPct ?? 100}%</b> / 缶水: <b class="${(f.waterPct ?? 100) < 35 ? 'warn-text' : ''}">${Math.round(f.waterPct ?? 100)}%</b></span>` +
-        `<span>視界・電探: <b>${sensorLabel}</b></span>${portResupplyHtml}${bombardHtml}${cargoHtml}${spdButtonsHtml}${tacticalToggleHtml}${formHtml}${airHtml}<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
+        `<span>視界・電探: <b>${sensorLabel}</b></span>${withdrawHtml}${portResupplyHtml}${orgHtml}${bombardHtml}${cargoHtml}${spdButtonsHtml}${tacticalToggleHtml}${formHtml}${airHtml}<div class="ship-list-box"><b>編成 (${sum ? sum.roleSummary : ''})</b> <span style="font-size:9px;color:#7ea8cc;">※艦名タップで損傷図</span><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>${routeHtml}`;
 
       bindChips(detailMeta, 'data-form-key', (fk) => {
         if (f.formation !== fk) { const prevKt = api.getFleetMovementSpec(f, fState).speedKt; f.formation = fk; const nextForm = shipApi.getFormationSpec(fk, fState?.doctrine), nextKt = api.getFleetMovementSpec(f, fState).speedKt; selectFleet(f); addLog(`${f.short}: 戦術陣形を「${nextForm.name}」へ変更（速力${prevKt}kt→${nextKt}kt / ${nextForm.desc}）`); }
@@ -1105,6 +1196,27 @@
       if ($('btn-zigzag-toggle')) $('btn-zigzag-toggle').onclick = () => { f.zigzag = !f.zigzag; selectFleet(f); addLog(f.zigzag ? `${f.short}: 之字運動（ジグザグ航行）を開始（実効速力-12%／魚雷・爆撃回避率向上）。` : `${f.short}: 之字運動を解除し直進航行へ復帰しました。`); };
       if ($('btn-asw-toggle')) $('btn-asw-toggle').onclick = () => { f.aswSweepMode = !f.aswSweepMode; selectFleet(f); addLog(f.aswSweepMode ? `${f.short}: 対潜掃討モードを開始（ソナー探知範囲拡大・爆雷集中制圧を実施）。` : `${f.short}: 対潜掃討モードを解除しました。`); };
     }
+
+    if (inWithdrawZone && $('btn-manual-withdraw')) {
+      $('btn-manual-withdraw').onclick = () => {
+        const res = api.withdrawFleetFromTheater(f, battleState, inWithdrawZone.zone, '司令部手動離脱命令');
+        if (!res.ok) return addLog(`【警告】戦域離脱不可: ${res.reason}`);
+        selectedType = 'none'; selectedId = null; setMode('inspect');
+        detailName.textContent = '戦域離脱完了';
+        detailMeta.textContent = `${f.name}は${res.destLabel}へ帰還しました（生還${res.shipCount}隻）。`;
+        addLog(`【戦域離脱完了】${f.name}（${res.shipCount}隻）が${res.destLabel}へ向けて戦域から離脱しました${res.redirectedAir.length ? `（発進中航空隊の帰投先を移管: ${res.redirectedAir.join('・')}）` : ''}。`);
+        updateUI();
+      };
+    }
+
+    if ($('btn-split-fleet')) $('btn-split-fleet').onclick = () => openFleetSplitModal(f);
+    bindChips(detailMeta, 'data-merge-id', (donorId) => {
+      const donor = battleState.fleets.find((fl) => fl.id === donorId);
+      const res = shipApi.mergeFleets(f, donor, battleState);
+      if (!res.ok) return addLog(`【警告】艦隊統合不可: ${res.reason}`);
+      addLog(`【艦隊統合】${res.donorName}（${res.mergedCount}隻）が${f.short}へ合流・統合しました。`);
+      selectFleet(f);
+    });
 
     if (nearbyPort) {
       $('btn-port-resupply').onclick = () => { const res = api.resupplyFleetAtBase(f, nearbyPort.base, battleState.currentTurn); if (!res.ok) return addLog(`【警告】泊地補給不可: ${res.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}が${nearbyPort.base.short}から補給完了（燃料+${res.gotFuel}・弾薬+${res.gotAmmo}・真水+${res.gotWater}・糧食+${res.gotFood}${res.restoredCraft ? `・舟艇+${res.restoredCraft}` : ''}）。`); };
@@ -1287,7 +1399,7 @@
   };
   btnStrike.onclick = () => {
     const src = getControllableAirSource();
-    if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
+    if (src && battleState.currentTurn < maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
       addLog('モード: 攻撃発進（左パネルで編隊・兵装・目標方針を確認し、敵拠点・敵部隊をタップして発進）');
@@ -1342,6 +1454,10 @@
       if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, speedKt)) * fuelPerHour).toFixed(1))).toFixed(1)));
       updateCollision(f);
       if (f.fuel === 0 && f.owner === playerSide) moveLines.push(`【警告】${f.short} の燃料が尽きました！`);
+      if (f.owner === playerSide && !f.waypoints.length) {
+        const wz = api.findWithdrawalZoneForFleet?.(f, battleState.withdrawalZones);
+        if (wz) moveLines.push(`【撤退海域進入】${f.short}が${wz.zone.name}へ進入しました（左パネルの「戦域離脱を実行」で手動撤退可能）。`);
+      }
     });
 
     addSectionLogs('艦隊行動・補給・整備', [
@@ -1394,7 +1510,10 @@
     addSectionLogs('秘密拠点探知', api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, playerSide, info.phase));
     runReconCheck(info.phase, battleState.currentTurn);
 
-    if (battleState.currentTurn >= battleState.maxTurn) addLog('【戦闘終了】作戦期間が終了しました。');
+    if (battleState.currentTurn >= battleState.maxTurn) {
+      addLog('【戦闘終了】作戦期間（72時間）が終了しました。');
+      openOutcomeModal(true);
+    }
 
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
     else if (selectedType === 'fleet') { selectedType = 'none'; selectedId = null; detailName.textContent = '部隊消滅'; detailMeta.textContent = '選択中の部隊は全滅しました。'; updateUI(); }
@@ -1419,7 +1538,7 @@
 
   window.addEventListener('resize', resizeCanvas);
   startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
-  addLog('戦闘マップ初期化完了（上陸準備砲撃・強襲上陸・陸路進撃・拠点内地上戦システム稼働）。');
+  addLog('戦闘マップ初期化完了（撤退海域・艦隊分離/統合・戦果判定システム稼働）。');
   runReconCheck('day', battleState.currentTurn);
   resizeCanvas();
   const initF = battleState.fleets.find((f) => f.id === selectedId);
