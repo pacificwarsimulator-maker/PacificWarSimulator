@@ -48,7 +48,8 @@
     if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。' };
 
     const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track;
-    const candidates = (fromBase.groundUnits || []).filter((u) => u.owner === fromBase.owner && !u.marching && (!unitIds || unitIds.includes(u.id)));
+    const isFriendlyUnit = (u) => u.owner === fromBase.owner || logistics?.isAlliedFaction?.(u.owner, fromBase.owner);
+    const candidates = (fromBase.groundUnits || []).filter((u) => isFriendlyUnit(u) && !u.marching && (!unitIds || unitIds.includes(u.id)));
     if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。' };
 
     const movedNames = [], blockedWeapons = [];
@@ -78,7 +79,8 @@
     const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
     if (!route) return { ok: false, reason: '隣接する陸路がありません。' };
     const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
-    if (!destBase || destBase.owner !== fromBase.owner) return { ok: false, reason: '陸路物資輸送は同一陣営の隣接拠点間でのみ実施できます。' };
+    const sameSide = destBase && (destBase.owner === fromBase.owner || logistics?.isAlliedFaction?.(destBase.owner, fromBase.owner));
+    if (!sameSide) return { ok: false, reason: '陸路物資輸送は自軍・同盟軍の隣接拠点間でのみ実施できます。' };
 
     const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track, avail = fromBase[supplyKey] || 0;
     const sendAmt = Math.min(avail, Math.max(10, Math.round(amount || 100)));
@@ -129,19 +131,28 @@
   function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 3) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
+    const getAlliance = logistics?.getAllianceKey || ((s) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(s) ? 'AXIS' : 'ALLIES'));
+    const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b || getAlliance(a) === getAlliance(b));
     const logs = [], combatMarkers = [];
     if (!base || !Array.isArray(base.groundUnits)) return { logs, combatMarkers };
 
     const activeUnits = base.groundUnits.filter((u) => !u.marching && (u.manpower || 0) > 0);
-    const jpUnits = activeUnits.filter((u) => u.owner === 'JP'), usUnits = activeUnits.filter((u) => u.owner === 'US');
-    if (base.owner === 'NEUTRAL' && (jpUnits.length > 0 || usUnits.length > 0)) {
-      logistics?.captureBase?.(base, jpUnits.length > 0 ? 'JP' : 'US', battleState, logs);
+    const axisUnits = activeUnits.filter((u) => getAlliance(u.owner) === 'AXIS');
+    const alliesUnits = activeUnits.filter((u) => getAlliance(u.owner) === 'ALLIES');
+
+    if (base.owner === 'NEUTRAL' && (axisUnits.length > 0 || alliesUnits.length > 0)) {
+      const winnerSide = axisUnits.length > 0 ? axisUnits[0].owner : alliesUnits[0].owner;
+      logistics?.captureBase?.(base, winnerSide, battleState, logs);
       return { logs, combatMarkers };
     }
-    if (!jpUnits.length || !usUnits.length) { base.groundBattle = null; return { logs, combatMarkers }; }
+    if (!axisUnits.length || !alliesUnits.length) { base.groundBattle = null; return { logs, combatMarkers }; }
 
-    const defSide = base.owner === 'JP' || base.owner === 'US' ? base.owner : 'US', attSide = defSide === 'JP' ? 'US' : 'JP';
-    const defUnits = defSide === 'JP' ? jpUnits : usUnits, attUnits = attSide === 'JP' ? jpUnits : usUnits;
+    const baseAlliance = getAlliance(base.owner);
+    const defUnits = baseAlliance === 'AXIS' ? axisUnits : alliesUnits;
+    const attUnits = baseAlliance === 'AXIS' ? alliesUnits : axisUnits;
+    const defSide = base.owner !== 'NEUTRAL' ? base.owner : defUnits[0].owner;
+    const attSide = attUnits[0].owner;
+
     const scale = Math.max(0.5, timeSpanHours / 3);
     const attStat = calcGroundForceCombatPower(attUnits, base, false, battleState?.factions);
     const defStat = calcGroundForceCombatPower(defUnits, base, true, battleState?.factions);
@@ -167,15 +178,16 @@
     const attLoss = applyCasualties(attUnits, defStat.power, attStat.power, false);
     base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
 
-    const summarizeSide = (side) => {
-      const us = base.groundUnits.filter((u) => !u.marching && u.owner === side && (u.manpower || 0) > 0);
+    const summarizeGroup = (allianceKey) => {
+      const us = base.groundUnits.filter((u) => !u.marching && getAlliance(u.owner) === allianceKey && (u.manpower || 0) > 0);
       const men = us.reduce((a, u) => a + u.manpower, 0);
       return { units: us, men, org: men > 0 ? us.reduce((a, u) => a + (u.orgPct ?? 100) * u.manpower, 0) / men : 0 };
     };
-    const remDef = summarizeSide(defSide), remAtt = summarizeSide(attSide);
+    const remDef = summarizeGroup(baseAlliance === 'AXIS' ? 'AXIS' : 'ALLIES');
+    const remAtt = summarizeGroup(baseAlliance === 'AXIS' ? 'ALLIES' : 'AXIS');
     base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen: remAtt.men, defMen: remDef.men };
 
-    const showLog = attSide === playerSide || defSide === playerSide || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true);
+    const showLog = isAllied(attSide, playerSide) || isAllied(defSide, playerSide) || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true);
     if (showLog) {
       logs.push(`【拠点地上戦・${base.short}】${ownerLabel(attSide)}攻勢隊(${remAtt.men}名) vs ${ownerLabel(defSide)}守備隊(${remDef.men}名) が交戦（戦線優勢度 ${ownerLabel(attSide)}${frontPct}% / 損害: ${ownerLabel(attSide)}-${attLoss.lostMen}名・${ownerLabel(defSide)}-${defLoss.lostMen}名）。`);
       combatMarkers.push({ lat: base.lat, lon: base.lon, label: `地上戦:${base.short}`, kind: 'ground' });
@@ -186,13 +198,13 @@
       logistics?.captureBase?.(base, attSide, battleState, logs);
     } else if (remAtt.men <= 0 || (remAtt.org <= 12 && remDef.men > remAtt.men * 2.0)) {
       const baseList = battleState?.bases || logistics?.bases || [];
-      const retreatRoute = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && x.owner === attSide) })).find((x) => x.dst);
+      const retreatRoute = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
       if (remAtt.men > 0 && retreatRoute) {
         remAtt.units.forEach((u) => { u.marching = { toBaseId: retreatRoute.dst.id, toBaseName: retreatRoute.dst.short, progressNm: 0, totalNm: retreatRoute.lr.nm || 15, terrain: retreatRoute.lr.terrain || 'coastal_track' }; });
         base.groundBattle = null;
         if (showLog) logs.push(`【攻勢頓挫・陸路後退】${base.short}への攻撃部隊は損耗により攻勢を断念し、${retreatRoute.dst.short}へ後退を開始しました。`);
       } else {
-        base.groundUnits = base.groundUnits.filter((u) => !(!u.marching && u.owner === attSide));
+        base.groundUnits = base.groundUnits.filter((u) => !(!u.marching && isAllied(u.owner, attSide)));
         base.groundBattle = null;
         if (showLog) logs.push(`【攻勢頓挫】${base.short}へ突入した${ownerLabel(attSide)}上陸・攻撃部隊は損耗により撃退されました。`);
       }
@@ -202,6 +214,7 @@
 
   function processHourlyGroundOperations(battleState) {
     const logistics = global.SolomonLogistics;
+    const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b);
     const logs = [], combatMarkers = [];
     if (!battleState) return { logs, combatMarkers };
     const playerSide = battleState.playerSide || 'JP', turn = battleState.currentTurn || 1, baseList = battleState.bases || logistics?.bases || [];
@@ -218,7 +231,7 @@
           const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
           if (armorKey) {
             u.equipment[armorKey] -= 1;
-            if (u.owner === playerSide) logs.push(`・悪路行軍により${u.name}の${GROUND_WEAPON_TYPES[armorKey].name}1両が故障・落伍しました。`);
+            if (isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${GROUND_WEAPON_TYPES[armorKey].name}1両が故障・落伍しました。`);
           }
         }
         if (u.marching.progressNm >= (u.marching.totalNm || 15)) arrivingIds.push(u.id);
@@ -231,12 +244,12 @@
           u.marching = null;
           if (!dst) return true;
           (dst.groundUnits = dst.groundUnits || []).push(u);
-          if (u.owner === playerSide || dst.owner === playerSide) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
+          if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
           if (dst.owner === 'NEUTRAL') logistics?.captureBase?.(dst, u.owner, battleState, logs);
-          else if (dst.owner !== u.owner) {
+          else if (!isAllied(dst.owner, u.owner)) {
             dst.knownBy = { ...(dst.knownBy || {}), [u.owner]: true };
             dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: dst.owner, attPct: 50, defPct: 50 };
-            if (u.owner === playerSide || dst.owner === playerSide) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
+            if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
           }
           return false;
         });
