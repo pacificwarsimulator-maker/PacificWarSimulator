@@ -943,7 +943,9 @@
       : JSON.parse(JSON.stringify(DEFAULT_WITHDRAWAL_ZONES));
 
     return {
-      version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08', eraYear, playerSide,
+      version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08',
+      sourceZoneId: options.sourceZoneId || null,
+      eraYear, playerSide,
       strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
       withdrawalZones: wZones,
@@ -1459,7 +1461,7 @@
     const world = global.SolomonStrategicWorld;
     const zone = (world?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId) || { id: zoneId, lat: -8.55, lon: 158.45, tacticalTheaterId: 'solomon_1942_08' };
     if (zone.tacticalTheaterId === 'solomon_1942_08' && !strategicState?.fleets?.length) {
-      return createBattleState({ eraYear: strategicState?.eraYear || 1942, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical' });
+      return createBattleState({ eraYear: strategicState?.eraYear || 1942, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
     }
 
     const zoneFleets = (strategicState?.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
@@ -1475,6 +1477,7 @@
     return createBattleState({
       mode: 'tactical',
       scenarioId: zone.tacticalTheaterId || zone.id,
+      sourceZoneId: zone.id,
       eraYear: strategicState?.eraYear || 1942,
       playerSide: strategicState?.playerSide || 'JP',
       currentTurn: 1,
@@ -1486,27 +1489,82 @@
   }
 
   function applyTacticalOutcomeToStrategic(strategicState, tacticalState) {
-    if (!strategicState || !tacticalState) return;
+    if (!strategicState || !tacticalState) return { zoneId: null, survivingCount: 0, lostCount: 0 };
+    const sourceZoneId = tacticalState.sourceZoneId || 'zone_solomons';
     const allTacFleets = [...(tacticalState.fleets || []), ...(tacticalState.withdrawnFleets || [])];
     const tacMap = new Map(allTacFleets.map((f) => [f.id, f]));
+    const participatedIds = new Set(
+      (strategicState.fleets || [])
+        .filter((sf) => sf.strategicZoneId === sourceZoneId || tacMap.has(sf.id))
+        .map((sf) => sf.id)
+    );
 
-    strategicState.fleets = (strategicState.fleets || []).map((sf) => {
+    let survivingCount = 0;
+    let lostCount = 0;
+    const updatedFleets = [];
+
+    (strategicState.fleets || []).forEach((sf) => {
+      if (!participatedIds.has(sf.id)) {
+        updatedFleets.push(sf);
+        return;
+      }
       const tf = tacMap.get(sf.id);
-      if (!tf) return sf;
+      if (!tf) {
+        // 戦闘中に全艦撃沈されて戦術マップ配列から消滅した艦隊
+        lostCount += (sf.ships || []).filter((sh) => !sh.sunk).length;
+        return;
+      }
+      const prevAlive = (sf.ships || []).filter((sh) => !sh.sunk).length;
       const alive = (tf.ships || []).filter((sh) => !sh.sunk);
-      if (!alive.length) return null;
+      lostCount += Math.max(0, prevAlive - alive.length);
+      survivingCount += alive.length;
+      if (!alive.length) return;
+
       sf.ships = alive;
       sf.fuel = tf.fuel;
       sf.ammoPct = tf.ammoPct;
       sf.waterPct = tf.waterPct;
       sf.cargoLoad = tf.cargoLoad;
       sf.troopLoad = tf.troopLoad;
+      if (tf.type === 'TP') sf.tacticalCommand = Boolean(sf.tacticalCommand) && hasConvoyEscortShip(sf);
       ensureFleetIntel(sf);
-      return sf;
-    }).filter(Boolean);
+      updatedFleets.push(sf);
+    });
+
+    // 戦術マップ中に艦隊分離（splitFleet）で新設された分遣隊も戦略マップへ編入
+    allTacFleets.forEach((tf) => {
+      if (updatedFleets.some((sf) => sf.id === tf.id)) return;
+      const alive = (tf.ships || []).filter((sh) => !sh.sunk);
+      if (!alive.length) return;
+      const c = JSON.parse(JSON.stringify(tf));
+      c.ships = alive;
+      c.strategicZoneId = sourceZoneId;
+      c.waypoints = [];
+      c.withdrawDest = null;
+      ensureFleetIntel(c);
+      updatedFleets.push(c);
+      survivingCount += alive.length;
+    });
+
+    strategicState.fleets = updatedFleets;
+
+    // 占領・損耗した拠点状態を戦略拠点へ同期
+    if (Array.isArray(tacticalState.bases) && Array.isArray(strategicState.bases)) {
+      const tacBaseMap = new Map(tacticalState.bases.map((b) => [b.id, b]));
+      strategicState.bases.forEach((sb) => {
+        const tb = tacBaseMap.get(sb.id);
+        if (!tb) return;
+        sb.owner = tb.owner;
+        sb.runwayDamage = tb.runwayDamage || 0;
+        if (tb.airUnits) sb.airUnits = { ...tb.airUnits };
+      });
+    }
 
     if (tacticalState.factions) strategicState.factions = JSON.parse(JSON.stringify(tacticalState.factions));
     if (tacticalState.intelCatalog) strategicState.intelCatalog = JSON.parse(JSON.stringify(tacticalState.intelCatalog));
+    strategicState.pendingEncounters = (strategicState.pendingEncounters || []).filter((e) => e.zoneId !== sourceZoneId);
+
+    return { zoneId: sourceZoneId, survivingCount, lostCount };
   }
 
   function calcFleetRouteStats(fleet, waypointsOverride, factionState = null) {
