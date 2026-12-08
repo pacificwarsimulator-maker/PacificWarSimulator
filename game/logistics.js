@@ -323,10 +323,10 @@
 
   const BASE_ROWS = [
     ['rabaul', 'ラバウル航空基地', 'ラバウル', 'JP', -4.20, 152.17, 'right', 'major_island', 'river', [5000, 4500, 4000, 3500, 2500], 'airfield', 5, 'airfield', 5, 5, { aa: 4, bunker: 3, coastal: 3, mines: 2, radar: 1 },
-      [{ id: 'jp_rabaul_eng', name: '第8方面軍設営隊', owner: 'JP', category: 'engineer', manpower: 1200, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 12 } }, { id: 'jp_rabaul_aa', name: 'ラバウル防空・要塞砲隊', owner: 'JP', category: 'coastalArtillery', manpower: 950, orgPct: 100, equipment: { type88_75mm_aa: 18, jp_127mm_aa: 6, jp_15cm_coastal: 4, type96_25mm: 16 } }],
+      [{ id: 'jp_rabaul_eng', name: '第17軍・海軍第14設営隊', owner: 'JP', category: 'engineer', manpower: 1200, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 12 } }, { id: 'jp_rabaul_aa', name: '第8根拠地隊防空・要塞砲隊', owner: 'JP', category: 'coastalArtillery', manpower: 950, orgPct: 100, equipment: { type88_75mm_aa: 18, jp_127mm_aa: 6, jp_15cm_coastal: 4, type96_25mm: 16 } }],
       { JP: true, US: true }, 'ニューブリテン島北東端シンプソン湾の南東方面最大航空・補給要塞（一式陸攻・二式大艇運用可）', [['buin_shortland', [[-4.28, 152.26], [-4.42, 152.48], [-5.05, 153.05], [-5.82, 154.08], [-6.55, 154.95]]]], true, []],
     ['buin_shortland', 'ショートランド泊地', 'ショートランド', 'JP', -6.85, 155.78, 'right', 'medium_island', 'river', [2400, 2000, 1800, 1600, 800], 'seaplane', 2, 'airfield', 4, 4, { aa: 2, bunker: 1, coastal: 1, mines: 1, radar: 0 },
-      [{ id: 'jp_buin_eng', name: 'ブイン設営隊', owner: 'JP', category: 'engineer', manpower: 600, orgPct: 100, equipment: { daihatsu_lc: 16 } }, { id: 'jp_buin_snlf', name: '佐世保鎮守府特別陸戦隊分遣隊', owner: 'JP', category: 'coastalArtillery', manpower: 420, orgPct: 100, equipment: { jp_14cm_coastal: 4, type96_25mm: 8, type92_hmg: 8 } }],
+      [{ id: 'jp_buin_eng', name: 'ブイン設営隊', owner: 'JP', category: 'engineer', manpower: 600, orgPct: 100, equipment: { daihatsu_lc: 16 } }, { id: 'jp_buin_snlf', name: '呉鎮守府第3特別陸戦隊', owner: 'JP', category: 'coastalArtillery', manpower: 480, orgPct: 100, equipment: { jp_14cm_coastal: 4, type96_25mm: 8, type92_hmg: 8 } }],
       { JP: true, US: true }, 'ブーゲンビル南端〜ショートランド諸島の前進泊地・水上機基地（戦略マップで飛行場拡張可）', [['rabaul', [[-6.55, 154.95], [-5.82, 154.08], [-5.05, 153.05], [-4.42, 152.48], [-4.28, 152.26]]], ['new_georgia', [[-7.28, 156.20], [-7.82, 156.68], [-8.38, 157.05]]], ['santa_isabel', [[-7.12, 156.78], [-7.35, 157.88], [-7.75, 158.65]]]], true, []],
     ['santa_isabel', 'レカタ水上機基地', 'レカタ', 'JP', -7.95, 158.92, 'right', 'small_island', 'river', [280, 180, 220, 350, 60], 'seaplane', 1, 'seaplane', 2, 1, { aa: 1 },
       [{ id: 'jp_rekata_gar', name: 'レカタ基地警備隊', owner: 'JP', category: 'infantry', manpower: 250, orgPct: 95, equipment: { type92_hmg: 6 } }],
@@ -335,17 +335,17 @@
       [{ id: 'us_munda_cw', name: '連合軍沿岸監視員（コーストウォッチャーズ）', owner: 'US', category: 'infantry', manpower: 40, orgPct: 100, equipment: {} }],
       { JP: false, US: true }, 'ニュージョージア島南西端に潜伏する連合軍沿岸監視哨（8/24時点では日本軍未発見／通過部隊をガ島へ無線通報）', [['buin_shortland', [[-8.38, 157.05], [-7.82, 156.68], [-7.28, 156.20]]], ['santa_isabel', [[-8.36, 157.08], [-7.82, 157.48], [-7.28, 157.92], [-7.42, 158.35]]], ['tassafaronga', [[-8.92, 158.25], [-9.18, 159.15]]]], true, []],
     ['tulagi', 'ツラギ水上機基地', 'ツラギ', 'US', -9.10, 160.15, 'right', 'small_island', 'spring', [900, 750, 600, 450, 200], 'seaplane', 2, 'seaplane', 2, 3, { aa: 2, bunker: 1, coastal: 1, mines: 1, radar: 1 },
-      [{ id: 'us_tulagi_marines', name: '第1海兵挺身大隊・防御分遣隊', owner: 'US', category: 'infantry', manpower: 950, orgPct: 100, equipment: { us_5in51_coastal: 2, us_90mm_aa: 4, bofors_40mm: 4, lvt_amtrac: 8 } }],
+      [{ id: 'us_tulagi_marines', name: '第2海兵連隊第1大隊・第1海兵挺身大隊', owner: 'US', category: 'infantry', manpower: 820, orgPct: 100, equipment: { lvt_amtrac: 8 } }, { id: 'us_tulagi_def', name: '第3海兵防御大隊ツラギ分遣隊', owner: 'US', category: 'coastalArtillery', manpower: 240, orgPct: 100, equipment: { us_5in51_coastal: 2, us_90mm_aa: 4, bofors_40mm: 4 } }],
       { JP: true, US: true }, 'フロリダ諸島南岸・鉄底海峡北側の泊地・カタリナ飛行艇哨戒拠点', [['santa_isabel', [[-9.08, 159.92], [-8.86, 159.88], [-8.38, 159.52]]], ['guadalcanal', [[-9.26, 160.06]]]], true, []],
-    ['tassafaronga', 'タサファロンガ泊地', 'タサファロンガ', 'US', -9.36, 159.84, 'left', 'small_island', 'river', [180, 140, 220, 280, 40], 'emergency', 0, 'emergency', 1, 0, { aa: 1, coastal: 1 },
-      [{ id: 'us_tassa_picket', name: '第1海兵師団西翼警戒隊', owner: 'US', category: 'infantry', manpower: 240, orgPct: 95, equipment: { bofors_40mm: 2 } }],
-      { JP: true, US: true }, 'ガダルカナル島北西岸の上陸可能拠点（沿岸道15nmでヘンダーソン飛行場へ連結／大発揚陸に適する）', [['new_georgia', [[-9.18, 159.15], [-8.92, 158.25]]], ['guadalcanal', []]], true, [['guadalcanal', 'coastal_track', 15]]],
+    ['tassafaronga', 'タサファロンガ泊地', 'タサファロンガ', 'JP', -9.36, 159.84, 'left', 'small_island', 'river', [160, 120, 180, 260, 30], 'emergency', 0, 'emergency', 1, 0, { bunker: 1 },
+      [{ id: 'jp_tassa_gar', name: '第84警備隊・海軍第11/13設営隊残余', owner: 'JP', category: 'infantry', manpower: 280, orgPct: 88, equipment: { type92_hmg: 4, daihatsu_lc: 2 } }],
+      { JP: true, US: true }, 'ガダルカナル島北西岸の日本軍支配揚陸拠点（沿岸道15nmでヘンダーソン飛行場へ連結／鼠輸送の揚陸点）', [['new_georgia', [[-9.18, 159.15], [-8.92, 158.25]]], ['guadalcanal', []]], true, [['guadalcanal', 'coastal_track', 15]]],
     ['guadalcanal', 'ヘンダーソン飛行場', 'ヘンダーソン', 'US', -9.44, 160.05, 'left', 'medium_island', 'river', [1500, 1100, 950, 1200, 350], 'airfield', 2, 'airfield', 4, 2, { aa: 3, bunker: 2, coastal: 2, radar: 1 },
-      [{ id: 'us_1st_mar_div', name: '第1海兵師団基幹', owner: 'US', category: 'infantry', manpower: 11000, orgPct: 95, equipment: { lvt_amtrac: 24 } }, { id: 'us_3rd_def_bn', name: '第3海兵防御大隊（沿岸・防空砲）', owner: 'US', category: 'coastalArtillery', manpower: 850, orgPct: 100, equipment: { us_5in51_coastal: 6, us_90mm_aa: 12, bofors_40mm: 10 } }, { id: 'us_6th_seabees', name: '第6海軍建設大隊（シービーズ）', owner: 'US', category: 'engineer', manpower: 950, orgPct: 100, equipment: { bulldozer: 10, grader: 6 } }],
+      [{ id: 'us_1st_mar_div', name: '第1海兵師団（第1・第5海兵連隊基幹）', owner: 'US', category: 'infantry', manpower: 10800, orgPct: 95, equipment: { lvt_amtrac: 24 } }, { id: 'us_3rd_def_bn', name: '第3海兵防御大隊主力', owner: 'US', category: 'coastalArtillery', manpower: 850, orgPct: 100, equipment: { us_5in51_coastal: 6, us_90mm_aa: 12, bofors_40mm: 10 } }, { id: 'us_6th_seabees', name: '第6海軍建設大隊（シービーズ）', owner: 'US', category: 'engineer', manpower: 950, orgPct: 100, equipment: { bulldozer: 10, grader: 6 } }],
       { JP: true, US: true }, 'ルンガ岬内陸の最重要飛行場（直接上陸不可／タサファロンガまたはタイボ岬からの陸路進撃で攻略）', [['tulagi', [[-9.26, 160.06]]], ['san_cristobal', [[-9.36, 160.42], [-9.65, 161.08]]], ['espiritu_santo', [[-11.35, 162.85], [-13.45, 164.95]]]], false, [['tassafaronga', 'coastal_track', 15], ['taivu_point', 'jungle', 20]]],
-    ['taivu_point', 'タイボ岬上陸拠点', 'タイボ岬', 'US', -9.43, 160.38, 'right', 'small_island', 'river', [120, 90, 160, 220, 20], 'emergency', 0, 'emergency', 1, 0, { coastal: 0 },
-      [{ id: 'us_taivu_patrol', name: '米海兵東部偵察前哨', owner: 'US', category: 'infantry', manpower: 70, orgPct: 90, equipment: {} }],
-      { JP: true, US: true }, 'ガダルカナル島北東岸タイボ岬の上陸可能拠点（密林悪路20nmでヘンダーソン飛行場へ連結）', [['san_cristobal', [[-9.65, 161.08]]]], true, [['guadalcanal', 'jungle', 20]]],
+    ['taivu_point', 'タイボ岬上陸拠点', 'タイボ岬', 'NEUTRAL', -9.43, 160.38, 'right', 'small_island', 'river', [40, 20, 60, 180, 0], 'emergency', 0, 'emergency', 1, 0, {},
+      [],
+      { JP: true, US: true }, 'ガダルカナル島北東岸タイボ岬の上陸可能拠点（8/24時点は無人／密林悪路20nmでヘンダーソン飛行場へ連結）', [['san_cristobal', [[-9.65, 161.08]]]], true, [['guadalcanal', 'jungle', 20]]],
     ['san_cristobal', 'サンクリストバル', 'サンクリストバル', 'NEUTRAL', -10.45, 161.92, 'right', 'small_island', 'spring', [0, 0, 0, 0, 0], 'emergency', 0, 'emergency', 2, 1, {}, [],
       { JP: true, US: true }, 'ソロモン諸島南東端（8/24時点は未設営・戦略マップで不時着場Lv2まで整備可）', [['guadalcanal', [[-9.65, 161.08], [-9.36, 160.42]]], ['espiritu_santo', [[-12.15, 163.65], [-13.85, 165.35]]]], true, []],
     ['espiritu_santo', 'エスピリトゥサント（ルガンビル）', 'エスピリトゥサント', 'US', -15.52, 167.18, 'left', 'major_island', 'river', [4800, 4500, 4500, 4000, 3000], 'airfield', 4, 'airfield', 5, 4, { aa: 4, bunker: 2, coastal: 2, mines: 2, radar: 2 },
@@ -900,8 +900,8 @@
 
   const DEFAULT_TROOP_LOADS = {
     jp_reinforce: [
-      { id: 'jp_ichiki_1st', name: '一木支隊先遣隊', owner: 'JP', category: 'infantry', manpower: 916, orgPct: 100, equipment: { type92_hmg: 8, daihatsu_lc: 8 } },
-      { id: 'jp_11_eng', name: '第11設営隊先遣班', owner: 'JP', category: 'engineer', manpower: 350, orgPct: 100, equipment: { bulldozer: 2, grader: 1, daihatsu_lc: 4 } }
+      { id: 'jp_ichiki_2nd', name: '一木支隊第二梯団（歩兵第28連隊主力）', owner: 'JP', category: 'infantry', manpower: 1480, orgPct: 100, equipment: { type92_hmg: 12, daihatsu_lc: 6 } },
+      { id: 'jp_yokosuka_5th', name: '横須賀鎮守府第5特別陸戦隊', owner: 'JP', category: 'infantry', manpower: 650, orgPct: 100, equipment: { type92_hmg: 6, type96_25mm: 4, daihatsu_lc: 6 } }
     ]
   };
 
