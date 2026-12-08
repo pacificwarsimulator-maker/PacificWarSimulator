@@ -258,6 +258,14 @@
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips, airApi = window.SolomonAircraft;
   if (!api || !map) return;
 
+  // タイトル画面（strategic.html）を経由せず直接開かれた場合はタイトル画面へ遷移
+  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
+  const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
+  if (!rawHandoff && !isShortStart) {
+    window.location.replace('./strategic.html');
+    return;
+  }
+
   const $ = (id) => document.getElementById(id);
   const bindChips = (root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((b) => { b.onclick = () => fn(b.getAttribute(attr), b); });
   const bindModal = (modalEl, closeBtnId, onOpenBtnId, onOpenFn) => {
@@ -269,7 +277,6 @@
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
   let viewW = 360, viewH = 360, isStrategicCampaignBattle = false, battleState = null;
 
-  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
   if (rawHandoff) {
     try { battleState = api.importBattleState(rawHandoff); isStrategicCampaignBattle = Boolean(localStorage.getItem('pacificwar_strategic_backup')); } catch { battleState = null; }
   }
@@ -278,6 +285,7 @@
   function finishTacticalAndReturnToStrategic() {
     localStorage.setItem('pacificwar_tactical_result', JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() }));
     localStorage.removeItem('pacificwar_tactical_handoff');
+    sessionStorage.removeItem('pacificwar_short_scenario_start');
     window.location.href = './strategic.html';
   }
 
@@ -285,7 +293,10 @@
     $('return-strategic-btn').style.display = 'inline-block';
     $('return-strategic-btn').onclick = finishTacticalAndReturnToStrategic;
     if ($('title-menu-btn')) $('title-menu-btn').style.display = 'none';
-  } else if ($('title-menu-btn')) $('title-menu-btn').onclick = () => { window.location.href = './strategic.html'; };
+  } else if ($('title-menu-btn')) $('title-menu-btn').onclick = () => {
+    sessionStorage.removeItem('pacificwar_short_scenario_start');
+    window.location.href = './strategic.html';
+  };
 
   const getPlayerSide = () => battleState.playerSide || 'JP', getFactionOf = (side) => battleState.factions?.[side] || null;
   const ownerClass = (o) => api.isPlayableFaction?.(o) ? `owner-${o.toLowerCase()}` : 'owner-neutral';
@@ -398,7 +409,7 @@
     const blk = turnLogs[0], { cat, cls } = classifyLogEntry(text);
     blk.entries.push({ text, cat, cls });
     if (cat === 'sink') { blk.sinkEvents++; blk.hasSink = blk.hasCombat = true; }
-    else if (cat === 'combat') { if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【拠点占領】|【拠点地上戦|艦砲射撃/.test(text)) blk.combatEvents++; blk.hasCombat = true; }
+    else if (cat === 'combat') { if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃/.test(text)) blk.combatEvents++; blk.hasCombat = true; }
     else if (cat === 'recon') blk.reconEvents++;
     applyAutoCollapsePolicy(); renderBattleLogs();
   }
