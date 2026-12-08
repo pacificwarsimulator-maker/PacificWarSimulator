@@ -241,8 +241,11 @@
 
   $('btn-start-new-game').onclick = () => {
     if (chosenScenarioId === 'short_1942_08_24') {
-      localStorage.removeItem('pacificwar_tactical_handoff'); localStorage.removeItem('pacificwar_strategic_backup');
-      window.location.href = './index.html'; return;
+      localStorage.removeItem('pacificwar_tactical_handoff');
+      localStorage.removeItem('pacificwar_strategic_backup');
+      sessionStorage.setItem('pacificwar_short_scenario_start', '1');
+      window.location.href = './index.html';
+      return;
     }
     strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
     hydrateStrategicState(strategicState); smap.resetView(); startScreen.classList.add('hidden');
