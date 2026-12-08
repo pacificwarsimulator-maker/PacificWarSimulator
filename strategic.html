@@ -238,7 +238,7 @@
 <div id="faction-modal" class="modal-backdrop">
   <div class="modal-card">
     <div class="modal-head">
-      <div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・11陣営データ基盤（1935〜1948）</div>
+      <div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・11陣営外交ステータス（1935〜1948）</div>
       <button type="button" class="close-btn" id="close-faction-modal">閉じる ✕</button>
     </div>
     <div id="faction-modal-body"></div>
@@ -660,15 +660,27 @@
   }
 
   function renderFactionModal() {
-    const year = strategicState.eraYear;
+    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+    const playerSide = strategicState.playerSide || 'JP';
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
-      const active = year >= fp.activeFromYear;
+      const active = dInfo.year >= fp.activeFromYear;
+      const isPlayer = fp.code === playerSide;
+      const isAlly = !isPlayer && api.isAlliedFaction(fp.code, playerSide);
+      const atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
+      const relationBadge = isPlayer
+        ? '<span style="color:#ffe58f;">★ 自国</span>'
+        : isAlly
+          ? '<span style="color:#4ade80;">同盟・友好</span>'
+          : atWar
+            ? '<span style="color:#ff4d4f;">⚔ 交戦状態</span>'
+            : '<span style="color:#94a3b8;">平時・非交戦</span>';
+
       return `<div class="tree-node ${active ? 'unlocked' : ''}">` +
-        `<div style="display:flex;justify-content:space-between;"><b style="color:${api.ownerColor(fp.code)};">${fp.name} (${fp.code})</b><span>${fp.alliance === 'AXIS' ? '枢軸陣営' : '連合陣営'}</span></div>` +
+        `<div style="display:flex;justify-content:space-between;"><b style="color:${api.ownerColor(fp.code)};">${fp.name} (${fp.code})</b><span>${relationBadge}</span></div>` +
         `<div style="font-size:10px;color:#cbd5e1;margin:2px 0;">基礎工業力: <b>${fp.baseIndustry}</b> / 造船枠: <b>${fp.dockyardSlots}</b> / 研究枠: <b>${fp.researchSlots}</b></div>` +
         `<div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div></div>`;
     }).join('');
-    $('faction-modal-body').innerHTML = `<div class="grid-2">${cards}</div>`;
+    $('faction-modal-body').innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）</div><div class="grid-2">${cards}</div>`;
     $('faction-modal').classList.add('open');
   }
 
@@ -752,6 +764,13 @@
     const alive = (f.ships || []).filter((sh) => !sh.sunk);
     const nearBase = strategicState.bases.find((b) => (b.owner === f.owner || api.isAlliedFaction(b.owner, f.owner)) && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35);
     const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
+    const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner]);
+    const estTurns = routeStats.hours > 0 ? Math.max(1, Math.ceil(routeStats.hours / 72)) : 0;
+    const statusText = f.waypoints?.length
+      ? `航行予定: ${routeStats.nm}nm（約${estTurns}ターン / ${estTurns * 3}日）`
+      : nearBase
+        ? `停泊中: <b>${nearBase.short}</b>（自動補給圏内）`
+        : '洋上待機中';
 
     let convoyFlagHtml = '';
     if (isOwn && f.type === 'TP') {
@@ -777,7 +796,7 @@
     $('strat-detail').innerHTML =
       `<div class="box"><b style="color:${api.ownerColor(f.owner)};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>` +
       `稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>` +
-      `燃料: ${Math.round(f.fuel)}/${f.maxFuel} ｜ 予定航路: ${f.waypoints?.length || 0}点${actionsHtml}</div>` +
+      `燃料: ${Math.round(f.fuel)}/${f.maxFuel} ｜ ${statusText}${actionsHtml}</div>` +
       convoyFlagHtml +
       mergeHtml;
 
