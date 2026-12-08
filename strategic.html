@@ -101,7 +101,6 @@
   </aside>
 </div>
 
-<!-- 技術開発・戦訓ドクトリンツリーモーダル -->
 <div id="tech-modal" class="modal-backdrop">
   <div class="modal-card">
     <div class="modal-head">
@@ -112,7 +111,6 @@
   </div>
 </div>
 
-<!-- 造船所・兵装改装(Refit)・修理ドックモーダル -->
 <div id="dock-modal" class="modal-backdrop">
   <div class="modal-card">
     <div class="modal-head">
@@ -123,7 +121,6 @@
   </div>
 </div>
 
-<!-- 地上部隊・5物資積載モーダル（戦略パート専用） -->
 <div id="load-modal" class="modal-backdrop">
   <div class="modal-card">
     <div class="modal-head">
@@ -134,7 +131,6 @@
   </div>
 </div>
 
-<!-- 11陣営・時代データモーダル -->
 <div id="faction-modal" class="modal-backdrop">
   <div class="modal-card">
     <div class="modal-head">
@@ -145,7 +141,6 @@
   </div>
 </div>
 
-<!-- 交戦発生モーダル（直接指揮 vs 自動戦闘） -->
 <div id="encounter-modal" class="modal-backdrop">
   <div class="modal-card" style="max-width:540px;border-color:#ff4d4f;">
     <div class="modal-head">
@@ -158,6 +153,7 @@
 
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
+<script src="./data/ground.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./data/strategic-world.js"></script>
 <script src="./map/strategic-map.js"></script>
@@ -174,7 +170,6 @@
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
 
-  // 初期戦略ステート構築（1942年8月24日基準・1ターン=3日）
   const startTurn1942 = Math.floor((Date.UTC(1942, 7, 24) - Date.UTC(1935, 0, 1)) / (86400000 * 3)) + 1;
   const stratBases = world.createStrategicBases();
   const initialFleets = api.createInitialFleets(1942).map((f) => {
@@ -215,7 +210,6 @@
     $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
   }
 
-  // 技術開発・戦訓ドクトリンツリーモーダル
   function renderTechModal() {
     const side = strategicState.playerSide;
     const fState = strategicState.factions[side];
@@ -286,7 +280,6 @@
     $('tech-modal').classList.add('open');
   }
 
-  // 造船・兵装改装(Refit)・修理ドックモーダル
   function renderDockModal() {
     const side = strategicState.playerSide;
     const dockBases = strategicState.bases.filter((b) => b.owner === side && (b.portLv || 0) >= 2);
@@ -302,7 +295,6 @@
       dockBases.map((b) => `<button type="button" class="chip ${b.id === targetBase.id ? 'active' : ''}" data-dock-base="${b.id}">${b.short}(港Lv${b.portLv}${b.isDockyard ? '・工廠' : ''})</button>`).join('') +
       `</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;">備蓄資材: 燃料<b>${targetBase.fuel}</b> / 弾薬<b>${targetBase.ammo}</b> / セメント<b>${targetBase.cement}</b></div></div>`;
 
-    // 停泊中の艦艇一覧（改装・修理）
     const anchoredFleets = strategicState.fleets.filter((f) => f.owner === side && api.calcNauticalMiles(f.lat, f.lon, targetBase.lat, targetBase.lon) <= 30);
     const shipsHtml = anchoredFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk).map((sh) => {
       const sc = shipApi.SHIP_CLASSES[sh.classKey];
@@ -323,7 +315,6 @@
         `</div>`;
     })).join('') || '<div class="box">この泊地に停泊中の艦艇はありません。</div>';
 
-    // 新造艦建造（工廠のみ）
     const buildCatalog = (world.SHIP_BUILD_CATALOG || []).filter((c) => c.owner === side && strategicState.eraYear >= c.minYear);
     const buildHtml = targetBase.isDockyard
       ? `<div class="box"><b>新造艦建造（建造船台 最大3隻同時）:</b><div class="chip-row">` +
@@ -340,7 +331,6 @@
       b.onclick = () => { selectedType = 'base'; selectedId = b.dataset.dockBase; renderDockModal(); };
     });
     $('dock-modal-body').querySelectorAll('[data-build-class]').forEach((b) => {
-      btnClass = b.dataset.buildClass;
       b.onclick = () => {
         const res = api.startShipConstruction(strategicState, targetBase, b.dataset.buildClass);
         if (!res.ok) return addStratLog(`建造不可: ${res.reason}`);
@@ -364,7 +354,7 @@
         const [fid, sname, rk] = b.dataset.refitShip.split(':');
         const fl = strategicState.fleets.find((x) => x.id === fid);
         const sh = fl?.ships.find((x) => x.name === sname);
-        const res = api.startShipRefit(sh, rk, targetBase, strategicState.factions[side]);
+        const res = api.startShipRefit(sh, rk, targetBase);
         if (!res.ok) return addStratLog(`兵装改装不可: ${res.reason}`);
         addStratLog(`【兵装改装着工】${targetBase.short}にて${sh.name}の「${res.label}」を開始（工期${res.days}日）。`, 'tech');
         renderDockModal(); updateAll();
@@ -373,7 +363,6 @@
     $('dock-modal').classList.add('open');
   }
 
-  // 拠点からの地上部隊・5物資積載モーダル（戦略パート専用）
   function openLoadingModal(fleet, base) {
     if (!fleet || !base) return;
     const cap = api.getFleetCargoCapacity(fleet);
@@ -417,7 +406,6 @@
     $('load-modal').classList.add('open');
   }
 
-  // 11陣営・外交状況モーダル
   function renderFactionModal() {
     const year = strategicState.eraYear;
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
@@ -431,7 +419,6 @@
     $('faction-modal').classList.add('open');
   }
 
-  // 交戦発生モーダル（「直接指揮」 vs 「自動戦闘」）
   function openEncounterModal(enc) {
     if (!enc) return;
     const axisNames = enc.axisFleets.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・');
