@@ -86,9 +86,14 @@
     padding: 9px 11px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s;
   }
   .sc-card.selected { border-color: #ffd166; background: rgba(24, 52, 82, 0.85); }
+  .sc-card.disabled {
+    opacity: 0.52; border-color: #2c4257; background: rgba(8, 16, 26, 0.72); cursor: not-allowed;
+  }
   .sc-badge { display: inline-block; font-size: 9.5px; font-weight: bold; padding: 1px 6px; border-radius: 3px; background: #102a44; border: 1px solid #356d9c; color: #7dd3fc; margin-bottom: 3px; }
   .sc-badge.short { border-color: #fa8c16; color: #ffd591; background: rgba(68, 34, 14, 0.65); }
+  .sc-badge.locked { border-color: #4b647d; color: #94a3b8; background: rgba(15, 23, 42, 0.75); }
   .sc-title { font-size: 13px; font-weight: bold; color: #fff; margin-bottom: 3px; }
+  .sc-card.disabled .sc-title { color: #94a3b8; }
   .sc-desc { font-size: 10.5px; color: #a8c7e4; line-height: 1.42; }
   .nation-box { background: rgba(6, 17, 30, 0.92); border: 1px solid #23496b; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
   .nation-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
@@ -151,7 +156,7 @@
 <header>
   <div class="header-left">
     <div class="title">PacificWarSimulator 戦略パート</div>
-    <div class="date-badge" id="strat-date-badge">T1 | 1941年12月7日（1ターン=3日）</div>
+    <div class="date-badge" id="strat-date-badge">T1 | 1935年1月1日（1ターン=3日）</div>
   </div>
   <div class="header-right">
     <button type="button" class="hdr-btn" id="btn-open-start">タイトルへ</button>
@@ -269,11 +274,11 @@
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
 
-  let strategicState = world.createStrategicScenarioState('long_1941_12_07', 'JP');
+  let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   let returnedBattleReport = null;
 
   let selectedType = 'fleet';
-  let selectedId = strategicState.fleets[0]?.id || 'yokosuka';
+  let selectedId = strategicState.fleets[0]?.id || 'kure';
   let routeAssignMode = false;
   const logs = [];
 
@@ -284,11 +289,11 @@
     if (!st.factions) st.factions = {};
     (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       if (!st.factions[code]) st.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-      api.ensureFactionProgression(st.factions[code], code, st.eraYear || 1941);
+      api.ensureFactionProgression(st.factions[code], code, st.eraYear || 1935);
     });
     (st.fleets || []).forEach(api.ensureFleetIntel);
     selectedType = st.fleets[0] ? 'fleet' : 'base';
-    selectedId = st.fleets[0]?.id || st.bases[0]?.id || 'yokosuka';
+    selectedId = st.fleets[0]?.id || st.bases[0]?.id || 'kure';
     routeAssignMode = false;
     logs.length = 0;
   }
@@ -307,15 +312,18 @@
   function renderScenarioCards() {
     const list = world.STRATEGIC_SCENARIOS || [];
     $('scenario-list-container').innerHTML = list.map((sc) => {
-      const isSel = sc.id === chosenScenarioId;
-      return `<div class="sc-card ${isSel ? 'selected' : ''}" data-sc-id="${sc.id}">` +
-        `<div class="sc-badge ${sc.kind === 'short' ? 'short' : ''}">${sc.badge}</div>` +
+      const isDisabled = Boolean(sc.disabled);
+      const isSel = !isDisabled && sc.id === chosenScenarioId;
+      const badgeCls = isDisabled ? 'locked' : sc.kind === 'short' ? 'short' : '';
+      return `<div class="sc-card ${isSel ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}" data-sc-id="${sc.id}" data-sc-disabled="${isDisabled ? '1' : '0'}">` +
+        `<div class="sc-badge ${badgeCls}">${sc.badge}</div>` +
         `<div class="sc-title">${isSel ? '▶ ' : ''}${sc.title}</div>` +
         `<div class="sc-desc">${sc.summary}</div></div>`;
     }).join('');
 
     $('scenario-list-container').querySelectorAll('[data-sc-id]').forEach((card) => {
       card.onclick = () => {
+        if (card.dataset.scDisabled === '1') return;
         chosenScenarioId = card.dataset.scId;
         renderScenarioCards();
       };
@@ -334,7 +342,7 @@
     try {
       const parsed = JSON.parse(rawSave);
       const dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3);
-      const scTitle = parsed.scenarioTitle || `開始年 ${parsed.eraYear || 1941}年 キャンペーン`;
+      const scTitle = parsed.scenarioTitle || `開始年 ${parsed.eraYear || 1935}年 キャンペーン`;
       const ownFleets = (parsed.fleets || []).filter((f) => f.owner === (parsed.playerSide || 'JP')).length;
       const ownBases = (parsed.bases || []).filter((b) => b.owner === (parsed.playerSide || 'JP')).length;
 
