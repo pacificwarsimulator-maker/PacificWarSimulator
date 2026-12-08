@@ -54,6 +54,32 @@
   const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && getAllianceKey(a) === getAllianceKey(b));
   const isEnemyFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b));
 
+  // 年代・月に応じた陣営間の交戦状態判定（平時期間中の誤交戦を防止）
+  function areFactionsAtWar(sideA, sideB, eraYear = 1942, eraMonth = 8) {
+    if (!isEnemyFaction(sideA, sideB)) return false;
+    const pair = [sideA, sideB];
+    const hasChina = pair.includes('CN') || pair.includes('CCP');
+    const hasAxisAsia = pair.includes('JP') || pair.includes('MAN') || pair.includes('TH');
+    const hasWesternAllies = pair.includes('US') || pair.includes('UK') || pair.includes('NL') || pair.includes('AU');
+    const hasEuropeanAxis = pair.includes('DE') || pair.includes('IT');
+
+    // 日中戦争（1937年7月以降）
+    if (hasChina && hasAxisAsia) {
+      return eraYear > 1937 || (eraYear === 1937 && eraMonth >= 7);
+    }
+    // 欧州大戦（独英豪1939年9月〜、蘭1940年5月〜、伊1940年6月〜）
+    if (hasEuropeanAxis && hasWesternAllies) {
+      if (pair.includes('US')) return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 12);
+      if (pair.includes('IT')) return eraYear > 1940 || (eraYear === 1940 && eraMonth >= 6);
+      return eraYear > 1939 || (eraYear === 1939 && eraMonth >= 9);
+    }
+    // 太平洋戦争（1941年12月以降）
+    if (hasAxisAsia && hasWesternAllies) {
+      return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 12);
+    }
+    return eraYear >= 1941;
+  }
+
   const DEFAULT_WITHDRAWAL_ZONES = [
     { id: 'jp_truk_exit', owner: 'JP', name: 'トラック泊地方面離脱海域', short: 'トラック方面', lat: -3.00, lon: 154.50, radiusNm: 32, targetBaseId: 'truk' },
     { id: 'jp_kavieng_exit', owner: 'JP', name: 'カビエン・アドミラルティ方面離脱海域', short: 'カビエン方面', lat: -2.85, lon: 150.50, radiusNm: 32, targetBaseId: 'kavieng' },
@@ -202,7 +228,6 @@
     ]
   };
 
-  // 同盟陣営に応じた技術・戦訓ツリーのベースキーを取得
   const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (getAllianceKey(side) === 'AXIS' ? 'JP' : 'US');
 
   function ensureFactionProgression(factionState, side = 'JP', eraYear = 1942) {
@@ -963,7 +988,7 @@
 
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
-    const nextBases = options.bases ? options.bases.map(cloneBaseObj) : createInitialBases();
+    const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
     const factions = {};
     ALL_FACTIONS.forEach((side) => {
@@ -971,7 +996,7 @@
       ensureFactionProgression(factions[side], side, eraYear);
     });
 
-    const wZones = Array.isArray(options.withdrawalZones) && options.withdrawalZones.length
+    const wZones = Array.isArray(options.withdrawalZones)
       ? JSON.parse(JSON.stringify(options.withdrawalZones))
       : JSON.parse(JSON.stringify(DEFAULT_WITHDRAWAL_ZONES));
 
@@ -1079,7 +1104,6 @@
     Object.assign(intel, sightData);
     targetFleet.knownBy[observer] = true;
 
-    // 同盟陣営にも視認情報を共有
     getAlliedOwners(observer).forEach((ally) => {
       if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData);
       targetFleet.knownBy[ally] = true;
@@ -1226,14 +1250,14 @@
     return { logs, combatMarkers };
   }
 
-  function resolveStrategicCommerceRaiding(battleState, seaZones = []) {
+  function resolveStrategicCommerceRaiding(battleState, seaZones = [], eraYear = 1942, eraMonth = 8) {
     if (!battleState || battleState.mode !== 'strategic') return { logs: [], reports: [] };
     const shipApi = global.SolomonShips, logs = [], reports = [];
     (seaZones || []).forEach((zone) => {
       const raiders = (battleState.fleets || []).filter((f) => f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const convoys = (battleState.fleets || []).filter((f) => f.type === 'TP' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       raiders.forEach((raider) => {
-        const targetConvoy = convoys.find((c) => isEnemyFaction(c.owner, raider.owner) && (c.ships || []).some((sh) => !sh.sunk));
+        const targetConvoy = convoys.find((c) => areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
         if (!targetConvoy) return;
         const combined = raider.type === 'SS'
           ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false) || [])]
@@ -1434,37 +1458,50 @@
       });
     });
 
+    // 艦隊移動（1ターン=72時間）および港湾停泊時の自動補給
     (strategicState.fleets || []).forEach((f) => {
-      if (!f.waypoints?.length) return;
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
-      if (hasBusyShip) return;
-      const spec = getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
-      let remNm = spec.speedKt * 72;
-      while (remNm > 1 && f.waypoints.length) {
-        const wp = f.waypoints[0];
-        const dist = calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
-        if (dist <= remNm) {
-          f.lat = wp[0];
-          f.lon = wp[1];
-          f.waypoints.shift();
-          remNm -= dist;
-        } else {
-          const r = remNm / dist;
-          f.lat += (wp[0] - f.lat) * r;
-          f.lon += (wp[1] - f.lon) * r;
-          remNm = 0;
+      if (f.waypoints?.length && !hasBusyShip) {
+        const spec = getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
+        let remNm = spec.speedKt * 72;
+        while (remNm > 1 && f.waypoints.length) {
+          const wp = f.waypoints[0];
+          const dist = calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+          if (dist <= remNm) {
+            f.lat = wp[0];
+            f.lon = wp[1];
+            f.waypoints.shift();
+            remNm -= dist;
+          } else {
+            const r = remNm / dist;
+            f.lat += (wp[0] - f.lat) * r;
+            f.lon += (wp[1] - f.lon) * r;
+            remNm = 0;
+          }
+        }
+        const nearestZone = (world.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: calcNauticalMiles(f.lat, f.lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z;
+        if (nearestZone) f.strategicZoneId = nearestZone.id;
+      }
+
+      // 航行中でない艦隊が友軍港湾（35nm以内）に停泊していれば燃料・弾薬・缶水を自動補給
+      if (!f.waypoints?.length) {
+        const nearPort = findNearbyFriendlyBase(f, 35, strategicState.bases);
+        if (nearPort && (nearPort.base.portLv || 0) >= 1) {
+          resupplyFleetAtBase(f, nearPort.base, nextTurn);
         }
       }
-      const nearestZone = (world.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: calcNauticalMiles(f.lat, f.lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z;
-      if (nearestZone) f.strategicZoneId = nearestZone.id;
     });
 
+    // 交戦状態にある陣営間のみ海域遭遇・交戦を判定（平時は交戦発生なし）
     const pendingEncounters = [];
     (world.STRATEGIC_SEA_ZONES || []).forEach((zone) => {
       const zoneFleets = (strategicState.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const axisFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'AXIS');
       const alliesFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'ALLIES');
       if (!axisFleets.length || !alliesFleets.length) return;
+
+      const hasHostility = axisFleets.some((af) => alliesFleets.some((bf) => areFactionsAtWar(af.owner, bf.owner, dateInfo.year, dateInfo.month)));
+      if (!hasHostility) return;
 
       const isActionableFleet = (f) => {
         if (f.type !== 'TP') return true;
@@ -1484,7 +1521,7 @@
           alliesFleets: alliesFleets.map((f) => f.id)
         });
       } else {
-        const raidRes = resolveStrategicCommerceRaiding(strategicState, [zone]);
+        const raidRes = resolveStrategicCommerceRaiding(strategicState, [zone], dateInfo.year, dateInfo.month);
         logs.push(...raidRes.logs);
       }
     });
@@ -1522,7 +1559,9 @@
   function extractTacticalScenarioFromStrategic(strategicState, zoneId) {
     const world = global.SolomonStrategicWorld;
     const zone = (world?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId) || { id: zoneId, lat: -8.55, lon: 158.45, tacticalTheaterId: 'solomon_1942_08' };
-    if (zone.tacticalTheaterId === 'solomon_1942_08' && !strategicState?.fleets?.length) {
+    const isSolomonsTheater = zone.tacticalTheaterId === 'solomon_1942_08';
+
+    if (isSolomonsTheater && !strategicState?.fleets?.length) {
       return createBattleState({ eraYear: strategicState?.eraYear || 1942, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
     }
 
@@ -1530,8 +1569,8 @@
     const localFleets = zoneFleets.map((f, idx) => {
       const c = JSON.parse(JSON.stringify(f));
       const isAxis = getAllianceKey(c.owner) === 'AXIS';
-      c.lat = Number((zone.lat + (isAxis ? 0.45 : -0.45) + idx * 0.08).toFixed(3));
-      c.lon = Number((zone.lon + (isAxis ? -0.45 : 0.45) + idx * 0.08).toFixed(3));
+      c.lat = Number((-8.55 + (isAxis ? 0.55 : -0.55) + idx * 0.08).toFixed(3));
+      c.lon = Number((158.45 + (isAxis ? -0.55 : 0.55) + idx * 0.08).toFixed(3));
       c.waypoints = [];
       return c;
     });
@@ -1546,6 +1585,7 @@
       maxTurn: 72,
       factions: strategicState?.factions,
       intelCatalog: strategicState?.intelCatalog,
+      bases: isSolomonsTheater ? undefined : [],
       fleets: localFleets
     });
   }
@@ -1608,7 +1648,7 @@
 
     strategicState.fleets = updatedFleets;
 
-    if (Array.isArray(tacticalState.bases) && Array.isArray(strategicState.bases)) {
+    if (Array.isArray(tacticalState.bases) && tacticalState.bases.length > 0 && Array.isArray(strategicState.bases)) {
       const tacBaseMap = new Map(tacticalState.bases.map((b) => [b.id, b]));
       strategicState.bases.forEach((sb) => {
         const tb = tacBaseMap.get(sb.id);
@@ -1917,7 +1957,6 @@
       });
     });
 
-    // 撤退指令中艦隊の離脱処理（全陣営共通）
     (battleState.fleets || []).slice().forEach((f) => {
       if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
       ensureFleetIntel(f);
@@ -1983,14 +2022,17 @@
     inspectFleetList(battleState?.fleets, false);
     inspectFleetList(battleState?.withdrawnFleets, true);
 
+    const hasTheaterBases = Array.isArray(battleState?.bases) && battleState.bases.length > 0;
     const keyBaseWeights = { guadalcanal: 140, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
-    (battleState?.bases || []).forEach((b) => {
-      const ak = getAllianceKey(b.owner);
-      if ((ak === 'AXIS' || ak === 'ALLIES') && keyBaseWeights[b.id]) {
-        stats[b.owner].basePts += keyBaseWeights[b.id];
-        stats[ak].basePts += keyBaseWeights[b.id];
-      }
-    });
+    if (hasTheaterBases) {
+      battleState.bases.forEach((b) => {
+        const ak = getAllianceKey(b.owner);
+        if ((ak === 'AXIS' || ak === 'ALLIES') && keyBaseWeights[b.id]) {
+          stats[b.owner].basePts += keyBaseWeights[b.id];
+          stats[ak].basePts += keyBaseWeights[b.id];
+        }
+      });
+    }
 
     const axisNet = stats.AXIS.basePts + stats.ALLIES.lossPts - stats.AXIS.lossPts;
     const alliesNet = stats.ALLIES.basePts + stats.AXIS.lossPts - stats.ALLIES.lossPts;
@@ -2005,7 +2047,7 @@
     else if (playerDiff <= -140) verdict = `${ownerLabel(playerSide)} 戦略的敗北`;
     else if (playerDiff <= -55) verdict = `${ownerLabel(playerSide)} 戦術的敗北`;
 
-    const henderson = (battleState?.bases || []).find((b) => b.id === 'guadalcanal');
+    const henderson = hasTheaterBases ? battleState.bases.find((b) => b.id === 'guadalcanal') : null;
     return {
       playerSide,
       verdict,
@@ -2014,6 +2056,7 @@
       axisNet,
       alliesNet,
       stats,
+      hasTheaterBases,
       hendersonOwner: henderson?.owner || 'US'
     };
   }
@@ -2027,7 +2070,7 @@
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';
 
   global.SolomonLogistics = {
-    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction,
+    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES,
     get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
