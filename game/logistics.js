@@ -1184,7 +1184,7 @@
     return events;
   }
 
-  function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null, intelCatalog = null) {
+  function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null, intelCatalog = null, eraYear = 1942, eraMonth = 8) {
     const logs = [], combatMarkers = [], shipApi = global.SolomonShips;
     if (!shipApi?.resolveSurfaceBattle) return { logs, combatMarkers };
 
@@ -1197,6 +1197,7 @@
       const sensJ = getFleetSensors(jf, phase, factions?.[jf.owner]);
       alliesFleets.forEach((uf) => {
         if (!(jf.ships || []).some((sh) => !sh.sunk) || !(uf.ships || []).some((sh) => !sh.sunk) || (jf.type === 'SS' && uf.type === 'SS')) return;
+        if (!areFactionsAtWar(jf.owner, uf.owner, eraYear, eraMonth)) return;
         const dist = calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon), sensU = getFleetSensors(uf, phase, factions?.[uf.owner]);
         const involvesPlayer = jf.owner === playerSide || uf.owner === playerSide || isAlliedFaction(jf.owner, playerSide) || isAlliedFaction(uf.owner, playerSide);
 
@@ -1534,7 +1535,7 @@
         const aRes = global.SolomonAircraft.processAirFlightsTurn(tacticalState.airFlights, tacticalState.fleets, tacticalState.bases, info.phase, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, h);
         tacticalState.airFlights = aRes.flights;
       }
-      evaluateSurfaceEngagements(tacticalState.fleets, info.phase, h, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog);
+      evaluateSurfaceEngagements(tacticalState.fleets, info.phase, h, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, tacticalState.eraYear, tacticalState.eraMonth);
       getGroundApi().processHourlyGroundOperations?.(tacticalState);
       if (global.SolomonShips?.processShipTurnDamage) {
         tacticalState.fleets.forEach((f) => {
@@ -1550,6 +1551,23 @@
     return { ok: true, outcome };
   }
 
+  function findOpenSeaCoord(lat, lon, baseList = []) {
+    const mapApi = global.SolomonMap;
+    if (!mapApi?.isPointOnLand || !mapApi.isPointOnLand(lat, lon, baseList)) {
+      return [Number(lat.toFixed(3)), Number(lon.toFixed(3))];
+    }
+    for (let step = 1; step <= 18; step++) {
+      const d = step * 0.08;
+      for (const [dLat, dLon] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]]) {
+        const cLat = lat + dLat, cLon = lon + dLon;
+        if (!mapApi.isPointOnLand(cLat, cLon, baseList)) {
+          return [Number(cLat.toFixed(3)), Number(cLon.toFixed(3))];
+        }
+      }
+    }
+    return [Number(lat.toFixed(3)), Number(lon.toFixed(3))];
+  }
+
   function extractTacticalScenarioFromStrategic(strategicState, zoneId) {
     const world = global.SolomonStrategicWorld;
     const zone = (world?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId) || { id: zoneId, lat: -8.55, lon: 158.45, tacticalTheaterId: 'solomon_1942_08' };
@@ -1559,13 +1577,19 @@
       return createBattleState({ eraYear: strategicState?.eraYear || 1942, eraMonth: strategicState?.eraMonth || 8, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
     }
 
+    const theaterBases = isSolomonsTheater ? undefined : [];
     const zoneFleets = (strategicState?.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
     const localFleets = zoneFleets.map((f, idx) => {
       const c = JSON.parse(JSON.stringify(f));
       const isAxis = getAllianceKey(c.owner) === 'AXIS';
-      c.lat = Number((-8.55 + (isAxis ? 0.55 : -0.55) + idx * 0.08).toFixed(3));
-      c.lon = Number((158.45 + (isAxis ? -0.55 : 0.55) + idx * 0.08).toFixed(3));
+      // 鉄底海峡〜ソロモン中央の広い海面（isAxis: 北西側 / isAllies: 南東側）へ配置し陸地判定で海面へ補正
+      const rawLat = (isAxis ? -8.65 : -9.15) + (idx % 4) * 0.06;
+      const rawLon = (isAxis ? 159.45 : 159.95) + Math.floor(idx / 4) * 0.08;
+      const [safeLat, safeLon] = findOpenSeaCoord(rawLat, rawLon, theaterBases || bases);
+      c.lat = safeLat;
+      c.lon = safeLon;
       c.waypoints = [];
+      c.collisionIsland = null;
       return c;
     });
 
@@ -1580,7 +1604,7 @@
       maxTurn: 72,
       factions: strategicState?.factions,
       intelCatalog: strategicState?.intelCatalog,
-      bases: isSolomonsTheater ? undefined : [],
+      bases: theaterBases,
       fleets: localFleets
     });
   }
