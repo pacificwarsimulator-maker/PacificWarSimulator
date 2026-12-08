@@ -226,6 +226,7 @@
     if (!Array.isArray(factionState.unlockedTechs)) factionState.unlockedTechs = (TECH_TREE_DEFS[side] || []).filter((t) => t.minYear < eraYear).map((t) => t.key);
     if (!Array.isArray(factionState.unlockedDoctrines)) factionState.unlockedDoctrines = (DOCTRINE_TREE_DEFS[side] || []).filter((d) => d.minYear < eraYear && d.key !== 'jp_doc_wolfpack').map((d) => d.key);
     if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
+    if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
     if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 25 : 5;
     recalculateFactionModifiers(factionState, side);
   }
@@ -269,6 +270,46 @@
     factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
   }
 
+  // 戦略パート専用：プレイヤーによる戦訓ドクトリン手動採用
+  function unlockDoctrineByPlayer(factionState, side, docKey, eraYear = 1942) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    ensureFactionProgression(factionState, side, eraYear);
+    const node = (DOCTRINE_TREE_DEFS[side] || []).find((d) => d.key === docKey);
+    if (!node) return { ok: false, reason: '指定された戦訓ドクトリンが見つかりません。' };
+    if (factionState.unlockedDoctrines.includes(docKey)) return { ok: false, reason: 'すでに確立済みの戦訓ドクトリンです。' };
+    if (eraYear < node.minYear) return { ok: false, reason: `${node.minYear}年以降に開放される戦訓です（現在${eraYear}年）。` };
+    const missing = (node.prereq || []).filter((pk) => !factionState.unlockedDoctrines.includes(pk));
+    if (missing.length) return { ok: false, reason: '前提となる戦訓ドクトリンが未確立です。' };
+    if ((factionState.doctrinePoints || 0) < node.costPts) return { ok: false, reason: `戦訓ポイントが不足しています（必要: ${node.costPts}pt / 所持: ${Math.floor(factionState.doctrinePoints || 0)}pt）。` };
+
+    factionState.doctrinePoints = Math.max(0, Number((factionState.doctrinePoints - node.costPts).toFixed(2)));
+    factionState.unlockedDoctrines.push(docKey);
+    recalculateFactionModifiers(factionState, side);
+    return { ok: true, node };
+  }
+
+  // 戦略パート専用：使用航空魚雷種別の選択
+  function setManualTorpedoType(factionState, side, torpKey) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    const profiles = global.SolomonAircraft?.TORPEDO_PROFILES?.[side];
+    if (!profiles?.variants?.[torpKey]) return { ok: false, reason: '指定された魚雷種別が見つかりません。' };
+    factionState.manualTorpedoKey = torpKey;
+    recalculateFactionModifiers(factionState, side);
+    return { ok: true, spec: profiles.variants[torpKey] };
+  }
+
+  // 戦略パート専用：技術研究スロット設定（最大2枠）
+  function setResearchFocus(factionState, side, techKeys = [], eraYear = 1942) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    ensureFactionProgression(factionState, side, eraYear);
+    const valid = (techKeys || []).filter((k) => {
+      const n = (TECH_TREE_DEFS[side] || []).find((t) => t.key === k);
+      return n && !factionState.unlockedTechs.includes(k) && eraYear >= n.minYear && (n.prereq || []).every((pk) => factionState.unlockedTechs.includes(pk));
+    }).slice(0, 2);
+    factionState.activeResearchKeys = valid;
+    return { ok: true, activeResearchKeys: valid };
+  }
+
   function advanceFactionResearchAndDoctrine(battleState, elapsedDays = 1, isAI = true) {
     const logs = [];
     if (!battleState || elapsedDays <= 0 || battleState.mode !== 'strategic') return logs;
@@ -285,22 +326,31 @@
       fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * (0.35 + Math.min(0.65, intelCount * 0.04))).toFixed(2));
 
       const effMul = side === 'US' ? (eraYear >= 1942 ? 1.15 : 1.0) : (eraYear >= 1943 ? 0.92 : 1.05);
-      (TECH_TREE_DEFS[side] || []).filter((n) => !(fState.unlockedTechs || []).includes(n.key) && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedTechs || []).includes(pk))).slice(0, 2).forEach((node) => {
+      const availNodes = (TECH_TREE_DEFS[side] || []).filter((n) => !(fState.unlockedTechs || []).includes(n.key) && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedTechs || []).includes(pk)));
+      let targetNodes = availNodes.slice(0, 2);
+      if (!isAI && Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
+        const picked = availNodes.filter((n) => fState.activeResearchKeys.includes(n.key)).slice(0, 2);
+        if (picked.length) targetNodes = picked;
+      }
+
+      targetNodes.forEach((node) => {
         const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul;
         fState.techProgress[node.key] = Number(curDays.toFixed(1));
         if (curDays >= node.requiredDays) {
           fState.unlockedTechs.push(node.key);
+          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
           recalculateFactionModifiers(fState, side);
           if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
         }
       });
 
-      const nextDoc = (DOCTRINE_TREE_DEFS[side] || []).find((n) => !(fState.unlockedDoctrines || []).includes(n.key) && !(isAI && side === 'JP' && n.key === 'jp_doc_wolfpack') && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) && (fState.doctrinePoints || 0) >= n.costPts);
-      if (nextDoc) {
-        fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
-        fState.unlockedDoctrines.push(nextDoc.key);
-        recalculateFactionModifiers(fState, side);
-        if (side === playerSide) logs.push(`【戦訓ドクトリン確立】「${nextDoc.name}」を採用しました（${nextDoc.desc}）！`);
+      if (isAI) {
+        const nextDoc = (DOCTRINE_TREE_DEFS[side] || []).find((n) => !(fState.unlockedDoctrines || []).includes(n.key) && !(side === 'JP' && n.key === 'jp_doc_wolfpack') && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) && (fState.doctrinePoints || 0) >= n.costPts);
+        if (nextDoc) {
+          fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
+          fState.unlockedDoctrines.push(nextDoc.key);
+          recalculateFactionModifiers(fState, side);
+        }
       }
     });
     return logs;
@@ -625,6 +675,88 @@
     const cands = (fleets || []).filter((f) => f.id !== midgetFleet.id && f.owner === midgetFleet.owner && f.type === 'SS' && (f.ships || []).some((sh) => !sh.sunk && (shipApi.SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > (sh.midgetCount || 0)))
       .map((f) => ({ fleet: f, nm: calcNauticalMiles(midgetFleet.lat, midgetFleet.lon, f.lat, f.lon) })).filter((x) => x.nm <= maxNm);
     return cands.sort((a, b) => (a.fleet.id === midgetFleet.parentFleetId ? -1 : b.fleet.id === midgetFleet.parentFleetId ? 1 : a.nm - b.nm))[0] || null;
+  }
+
+  // 輸送船団の戦術指揮フラグ判定・切替（護衛艦1隻以上が必須）
+  function hasConvoyEscortShip(fleet) {
+    const shipApi = global.SolomonShips;
+    if (!fleet || !shipApi) return false;
+    return (fleet.ships || []).some((sh) => {
+      if (sh.sunk) return false;
+      const role = shipApi.SHIP_CLASSES[sh.classKey]?.role || 'TP';
+      return role !== 'TP';
+    });
+  }
+
+  function setConvoyTacticalFlag(fleet, enabled) {
+    if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
+    if (fleet.type !== 'TP') return { ok: true, tacticalCommand: true };
+    if (!enabled) {
+      fleet.tacticalCommand = false;
+      return { ok: true, tacticalCommand: false };
+    }
+    if (!hasConvoyEscortShip(fleet)) {
+      fleet.tacticalCommand = false;
+      return { ok: false, reason: '戦術指揮フラグを有効化するには、船団内に護衛戦闘艦（駆逐艦・哨戒艇・巡洋艦等）が最低1隻以上必要です。' };
+    }
+    fleet.tacticalCommand = true;
+    return { ok: true, tacticalCommand: true };
+  }
+
+  // 戦略パート専用：自軍拠点からの5物資・地上部隊積載（Loading）
+  function getFleetCargoCapacity(fleet) {
+    const sum = global.SolomonShips?.summarizeFleetShips(fleet);
+    if (!sum) return { maxSupply: 0, maxTroops: 0 };
+    if (fleet.type === 'SS') {
+      return { maxSupply: Math.max(0, (sum.totalCargo || 0) * 15), maxTroops: 0 };
+    }
+    return {
+      maxSupply: Math.max(0, (sum.totalCargo || 0) * 45),
+      maxTroops: Math.max(0, (sum.totalCargo || 0) * 120 + (sum.totalLandingCraft || 0) * 60)
+    };
+  }
+
+  function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
+    if (!fleet || !base || fleet.owner !== base.owner) return { ok: false, reason: '積載可能な自軍拠点がありません。' };
+    const dist = calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon);
+    if (dist > 25) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
+
+    const cap = getFleetCargoCapacity(fleet);
+    if (!fleet.cargoLoad) fleet.cargoLoad = { fuel: 0, ammo: 0, food: 0, water: 0, cement: 0 };
+    if (!Array.isArray(fleet.troopLoad)) fleet.troopLoad = [];
+
+    let curSupply = SUPPLY_TYPES.reduce((a, t) => a + (fleet.cargoLoad[t.key] || 0), 0);
+    const loadedSummary = [];
+
+    if (cargoReq && typeof cargoReq === 'object') {
+      SUPPLY_TYPES.forEach(({ key, label }) => {
+        const req = Math.max(0, Math.round(cargoReq[key] || 0));
+        if (req <= 0) return;
+        const room = Math.max(0, cap.maxSupply - curSupply);
+        const take = Math.min(req, base[key] || 0, room);
+        if (take > 0) {
+          base[key] -= take;
+          fleet.cargoLoad[key] = (fleet.cargoLoad[key] || 0) + take;
+          curSupply += take;
+          loadedSummary.push(`${label}+${take}`);
+        }
+      });
+    }
+
+    if (Array.isArray(troopIds) && troopIds.length && Array.isArray(base.groundUnits)) {
+      let curMen = fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0);
+      base.groundUnits = base.groundUnits.filter((u) => {
+        if (!troopIds.includes(u.id) || u.owner !== fleet.owner || u.marching) return true;
+        if (curMen + (u.manpower || 0) > cap.maxTroops) return true;
+        fleet.troopLoad.push(u);
+        curMen += u.manpower || 0;
+        loadedSummary.push(`${u.name}(${u.manpower}名)`);
+        return false;
+      });
+    }
+
+    if (!loadedSummary.length) return { ok: false, reason: '積載容量上限または拠点備蓄不足のため積み込みできませんでした。' };
+    return { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply };
   }
 
   function resupplyFleetAtBase(fleet, base, turn = 1) {
@@ -962,6 +1094,11 @@
     if (typeof fleet.ammoPct !== 'number') fleet.ammoPct = 100;
     if (typeof fleet.waterPct !== 'number') fleet.waterPct = 100;
     fleet.zigzag = Boolean(fleet.zigzag); fleet.aswSweepMode = Boolean(fleet.aswSweepMode);
+    if (fleet.type === 'TP') {
+      fleet.tacticalCommand = Boolean(fleet.tacticalCommand) && hasConvoyEscortShip(fleet);
+    } else if (typeof fleet.tacticalCommand !== 'boolean') {
+      fleet.tacticalCommand = true;
+    }
     global.SolomonShips?.ensureSubmarineState?.(fleet);
     if (!fleet.intel) fleet.intel = { JP: createEmptyIntel(), US: createEmptyIntel() };
     ['JP', 'US'].forEach((side) => {
@@ -1253,10 +1390,340 @@
           ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false) || [])]
           : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog) || []);
         logs.push(...combined);
-        reports.push({ zoneId: zone.id, zoneName: zone.name || zone.id, raiderName: raider.name, convoyName: targetConvoy.name, logs: combined });
+        reports.push({ zoneId: zone.id, zoneName: zone.name || zone.id, raiderName: raider.name, convoyName: targetConvoy.name, tacticalCommand: Boolean(targetConvoy.tacticalCommand && hasConvoyEscortShip(targetConvoy)), logs: combined });
       });
     });
     return { logs, reports };
+  }
+
+  // 戦略パート：泊地・母港での兵装改装（Refit）着工
+  function startShipRefit(ship, presetKey, base, factionState = null) {
+    const shipApi = global.SolomonShips;
+    if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または泊地データが見つかりません。' };
+    if (ship.sunk) return { ok: false, reason: '撃沈された艦艇は改装できません。' };
+    if (ship.refitJob) return { ok: false, reason: `${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。` };
+    if (ship.repairJob) return { ok: false, reason: `${ship.name}は現在修理ドックに入渠中です。` };
+
+    const sc = shipApi.SHIP_CLASSES[ship.classKey];
+    const preset = shipApi.REFIT_PRESETS[presetKey];
+    if (!sc || !preset) return { ok: false, reason: '指定された改装プリセットが見つかりません。' };
+    if (!(sc.refitOptions || []).includes(presetKey)) return { ok: false, reason: `${ship.name}（${sc.name}）はこの改装に対応していません。` };
+    if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
+
+    const isFieldMod = preset.kind === 'fieldMod';
+    const reqPortLv = isFieldMod ? 2 : 4;
+    if ((base.portLv || 0) < reqPortLv) return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠'}が必要です。` };
+
+    const cementCost = isFieldMod ? 40 : 140;
+    const ammoCost = isFieldMod ? 30 : 90;
+    const days = isFieldMod ? 6 : 18;
+    if ((base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost) {
+      return { ok: false, reason: `${base.short}の資材が不足しています（必要: セメント${cementCost}・弾薬${ammoCost}）。` };
+    }
+
+    base.cement -= cementCost;
+    base.ammo -= ammoCost;
+    ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, baseId: base.id };
+    return { ok: true, label: preset.label, days };
+  }
+
+  // 戦略パート：港湾での損傷艦修理
+  function startShipRepair(ship, base) {
+    const shipApi = global.SolomonShips;
+    if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または港湾が見つかりません。' };
+    if (ship.sunk) return { ok: false, reason: '撃沈艦は修理できません。' };
+    if (ship.repairJob || ship.refitJob) return { ok: false, reason: 'すでに入渠・工事中です。' };
+    const st = shipApi.getShipEffectiveStats(ship);
+    if (st.severity === 0 && (ship.landingCraftLost || 0) <= 0) return { ok: false, reason: `${ship.name}に修理が必要な損傷箇所はありません。` };
+    if ((base.portLv || 0) < 2) return { ok: false, reason: '損傷修理には港湾Lv2以上の施設が必要です。' };
+
+    const cementCost = Math.max(20, st.severity * 45);
+    const fuelCost = Math.max(15, st.severity * 30);
+    if ((base.cement || 0) < cementCost || (base.fuel || 0) < fuelCost) return { ok: false, reason: `修理資材が不足しています（セメント${cementCost}・燃料${fuelCost}）。` };
+
+    base.cement -= cementCost;
+    base.fuel -= fuelCost;
+    const days = Math.max(3, st.severity * 6);
+    ship.repairJob = { daysLeft: days, baseId: base.id };
+    return { ok: true, days };
+  }
+
+  // 戦略パート：造船所での新造艦建造開始
+  function startShipConstruction(strategicState, base, classKey, customName = '') {
+    const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
+    if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船システムが初期化されていません。' };
+    if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
+
+    const eraYear = strategicState.eraYear || 1942;
+    const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && c.owner === base.owner);
+    if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
+    if (eraYear < entry.minYear) return { ok: false, reason: `${entry.minYear}年以降に建造可能となる艦級です。` };
+
+    if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
+    const activeAtBase = strategicState.buildQueue.filter((q) => q.baseId === base.id).length;
+    if (activeAtBase >= 3) return { ok: false, reason: `${base.short}の建造船台（最大3隻同時）が満杯です。` };
+
+    const { fuel = 0, ammo = 0, cement = 0 } = entry.cost || {};
+    if ((base.fuel || 0) < fuel || (base.ammo || 0) < ammo || (base.cement || 0) < cement) {
+      return { ok: false, reason: `${base.short}の建造資材が不足しています（燃料${fuel}・弾薬${ammo}・セメント${cement}）。` };
+    }
+
+    base.fuel -= fuel;
+    base.ammo -= ammo;
+    base.cement -= cement;
+    const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
+    const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
+    const job = {
+      id: `build_${Date.now()}_${seq}`,
+      baseId: base.id,
+      baseShort: base.short,
+      owner: base.owner,
+      classKey,
+      shipName,
+      daysLeft: entry.buildDays,
+      totalDays: entry.buildDays
+    };
+    strategicState.buildQueue.push(job);
+    return { ok: true, job };
+  }
+
+  // 戦略パート：1ターン（3日）進行処理
+  function processStrategicTurn(strategicState) {
+    const logs = [];
+    const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
+    if (!strategicState || !world) return { logs, pendingEncounters: [] };
+
+    const days = strategicState.strategicTurnDays || 3;
+    const nextTurn = (strategicState.currentTurn || 1) + 1;
+    strategicState.currentTurn = nextTurn;
+    const dateInfo = world.getStrategicDateInfo(nextTurn, days);
+    strategicState.eraYear = dateInfo.year;
+    const playerSide = strategicState.playerSide || 'JP';
+
+    // 1. 拠点資源生産・備蓄上限反映
+    (strategicState.bases || []).forEach((b) => {
+      if (b.owner === 'NEUTRAL' || !b.prodPerTurn) return;
+      const maxS = getBaseMaxStock(b);
+      SUPPLY_TYPES.forEach(({ key }) => {
+        const add = b.prodPerTurn[key] || 0;
+        if (add > 0) b[key] = Math.min(maxS[key] || 99999, (b[key] || 0) + add);
+      });
+    });
+
+    // 2. 技術開発・戦訓ポイント進行（3日分）
+    logs.push(...advanceFactionResearchAndDoctrine(strategicState, days, false));
+    advanceFactionResearchAndDoctrine(strategicState, days, true);
+
+    // 3. 新造艦建造進行
+    if (Array.isArray(strategicState.buildQueue)) {
+      const doneJobs = [];
+      strategicState.buildQueue.forEach((job) => {
+        job.daysLeft = Math.max(0, job.daysLeft - days);
+        if (job.daysLeft === 0) doneJobs.push(job);
+      });
+      strategicState.buildQueue = strategicState.buildQueue.filter((j) => j.daysLeft > 0);
+      doneJobs.forEach((job) => {
+        const homeBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
+        if (!homeBase || !shipApi) return;
+        const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [] });
+        airApi?.initShipAirUnits?.(newShip);
+        const isSub = shipApi.SHIP_CLASSES[job.classKey]?.role === 'SS';
+        const newFleet = cloneFleetDef({
+          id: `commissioned_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          name: `${job.shipName}隊`,
+          short: job.shipName,
+          owner: job.owner,
+          type: isSub ? 'SS' : (shipApi.SHIP_CLASSES[job.classKey]?.role || 'DD'),
+          formation: 'double_column',
+          lat: homeBase.lat,
+          lon: homeBase.lon,
+          speedMode: 'cruise',
+          radioSilence: true,
+          fuel: 1200,
+          maxFuel: 1200,
+          baseFuelPerHour: 10,
+          maxFuelMultiplier: 1.8,
+          ships: [newShip]
+        }, getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]));
+        strategicState.fleets.push(newFleet);
+        if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・就役しました！`);
+      });
+    }
+
+    // 4. 泊地改装・損傷艦修理進行
+    (strategicState.fleets || []).forEach((f) => {
+      (f.ships || []).forEach((sh) => {
+        if (sh.sunk) return;
+        if (sh.refitJob) {
+          sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days);
+          if (sh.refitJob.daysLeft === 0) {
+            const pk = sh.refitJob.presetKey, lbl = sh.refitJob.label, kind = sh.refitJob.kind;
+            if (kind === 'fieldMod') sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
+            else sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
+            sh.mods = shipApi.getShipAppliedMods(sh);
+            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            sh.refitJob = null;
+            if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);
+          }
+        }
+        if (sh.repairJob) {
+          sh.repairJob.daysLeft = Math.max(0, sh.repairJob.daysLeft - days);
+          if (sh.repairJob.daysLeft === 0) {
+            (sh.parts || []).forEach((p) => { p.hp = 100; p.fire = 0; p.flood = 0; p.submerged = false; });
+            sh.listDeg = 0;
+            sh.counterFloodCount = 0;
+            sh.landingCraftLost = 0;
+            sh.repairJob = null;
+            if (f.owner === playerSide) logs.push(`【修理完了】${sh.name}の損傷復旧工事が完了し戦列へ復帰しました！`);
+          }
+        }
+      });
+    });
+
+    // 5. 広域航路移動（3日間＝72時間分の戦略航行）
+    (strategicState.fleets || []).forEach((f) => {
+      if (!f.waypoints?.length) return;
+      const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
+      if (hasBusyShip) return;
+      const spec = getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
+      let remNm = spec.speedKt * 72;
+      while (remNm > 1 && f.waypoints.length) {
+        const wp = f.waypoints[0];
+        const dist = calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+        if (dist <= remNm) {
+          f.lat = wp[0];
+          f.lon = wp[1];
+          f.waypoints.shift();
+          remNm -= dist;
+        } else {
+          const r = remNm / dist;
+          f.lat += (wp[0] - f.lat) * r;
+          f.lon += (wp[1] - f.lon) * r;
+          remNm = 0;
+        }
+      }
+      // 到着地点の海域ゾーンID更新
+      const nearestZone = (world.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: calcNauticalMiles(f.lat, f.lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z;
+      if (nearestZone) f.strategicZoneId = nearestZone.id;
+    });
+
+    // 6. 海域ごとの会敵判定（プレイヤー親征 or AI委任対象と、自動通商破壊の分離）
+    const pendingEncounters = [];
+    (world.STRATEGIC_SEA_ZONES || []).forEach((zone) => {
+      const zoneFleets = (strategicState.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      const axisFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'AXIS');
+      const alliesFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'ALLIES');
+      if (!axisFleets.length || !alliesFleets.length) return;
+
+      const isActionableFleet = (f) => {
+        if (f.type !== 'TP') return true;
+        ensureFleetIntel(f);
+        return Boolean(f.tacticalCommand && hasConvoyEscortShip(f));
+      };
+
+      const axisActionable = axisFleets.filter(isActionableFleet);
+      const alliesActionable = alliesFleets.filter(isActionableFleet);
+
+      if (axisActionable.length > 0 && alliesActionable.length > 0) {
+        pendingEncounters.push({
+          zoneId: zone.id,
+          zoneName: zone.name,
+          tacticalTheaterId: zone.tacticalTheaterId,
+          axisFleets: axisFleets.map((f) => f.id),
+          alliesFleets: alliesFleets.map((f) => f.id)
+        });
+      } else {
+        // 護衛なし輸送船団または戦術指揮OFF船団のみの場合は自動通商破壊で解決
+        const raidRes = resolveStrategicCommerceRaiding(strategicState, [zone]);
+        logs.push(...raidRes.logs);
+      }
+    });
+
+    return { logs, dateInfo, pendingEncounters };
+  }
+
+  // AI委任戦闘解決（戦術マップを開かず3日分の戦闘を自動シミュレート）
+  function resolveDelegatedBattle(strategicState, zoneId) {
+    const tacticalState = extractTacticalScenarioFromStrategic(strategicState, zoneId);
+    if (!tacticalState) return { ok: false, reason: '対象海域の戦術データ生成に失敗しました。' };
+
+    for (let h = 1; h <= 24; h++) {
+      const info = getTurnInfo(h, 24);
+      runEnemyAI(tacticalState, info);
+      if (global.SolomonAircraft?.processAirFlightsTurn && tacticalState.airFlights.length) {
+        const aRes = global.SolomonAircraft.processAirFlightsTurn(tacticalState.airFlights, tacticalState.fleets, tacticalState.bases, info.phase, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, h);
+        tacticalState.airFlights = aRes.flights;
+      }
+      evaluateSurfaceEngagements(tacticalState.fleets, info.phase, h, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog);
+      processHourlyGroundOperations(tacticalState);
+      if (global.SolomonShips?.processShipTurnDamage) {
+        tacticalState.fleets.forEach((f) => {
+          (f.ships || []).forEach((sh) => { if (!sh.sunk) global.SolomonShips.processShipTurnDamage(sh); });
+          f.ships = (f.ships || []).filter((sh) => !sh.sunk);
+        });
+        tacticalState.fleets = tacticalState.fleets.filter((f) => f.ships.length > 0);
+      }
+    }
+
+    const outcome = evaluateScenarioOutcome(tacticalState);
+    applyTacticalOutcomeToStrategic(strategicState, tacticalState);
+    return { ok: true, outcome };
+  }
+
+  // 戦略マップの該当海域から戦術マップ用BattleStateを切り出し
+  function extractTacticalScenarioFromStrategic(strategicState, zoneId) {
+    const world = global.SolomonStrategicWorld;
+    const zone = (world?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId) || { id: zoneId, lat: -8.55, lon: 158.45, tacticalTheaterId: 'solomon_1942_08' };
+    if (zone.tacticalTheaterId === 'solomon_1942_08' && !strategicState?.fleets?.length) {
+      return createBattleState({ eraYear: strategicState?.eraYear || 1942, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical' });
+    }
+
+    const zoneFleets = (strategicState?.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+    const localFleets = zoneFleets.map((f, idx) => {
+      const c = JSON.parse(JSON.stringify(f));
+      const isAxis = getAllianceKey(c.owner) === 'AXIS';
+      c.lat = Number((zone.lat + (isAxis ? 0.45 : -0.45) + idx * 0.08).toFixed(3));
+      c.lon = Number((zone.lon + (isAxis ? -0.45 : 0.45) + idx * 0.08).toFixed(3));
+      c.waypoints = [];
+      return c;
+    });
+
+    return createBattleState({
+      mode: 'tactical',
+      scenarioId: zone.tacticalTheaterId || zone.id,
+      eraYear: strategicState?.eraYear || 1942,
+      playerSide: strategicState?.playerSide || 'JP',
+      currentTurn: 1,
+      maxTurn: 72,
+      factions: strategicState?.factions,
+      intelCatalog: strategicState?.intelCatalog,
+      fleets: localFleets
+    });
+  }
+
+  // 戦術マップの戦闘結果を戦略マップへ還元
+  function applyTacticalOutcomeToStrategic(strategicState, tacticalState) {
+    if (!strategicState || !tacticalState) return;
+    const allTacFleets = [...(tacticalState.fleets || []), ...(tacticalState.withdrawnFleets || [])];
+    const tacMap = new Map(allTacFleets.map((f) => [f.id, f]));
+
+    strategicState.fleets = (strategicState.fleets || []).map((sf) => {
+      const tf = tacMap.get(sf.id);
+      if (!tf) return sf;
+      const alive = (tf.ships || []).filter((sh) => !sh.sunk);
+      if (!alive.length) return null;
+      sf.ships = alive;
+      sf.fuel = tf.fuel;
+      sf.ammoPct = tf.ammoPct;
+      sf.waterPct = tf.waterPct;
+      sf.cargoLoad = tf.cargoLoad;
+      sf.troopLoad = tf.troopLoad;
+      ensureFleetIntel(sf);
+      return sf;
+    }).filter(Boolean);
+
+    if (tacticalState.factions) strategicState.factions = JSON.parse(JSON.stringify(tacticalState.factions));
+    if (tacticalState.intelCatalog) strategicState.intelCatalog = JSON.parse(JSON.stringify(tacticalState.intelCatalog));
   }
 
   function calcFleetRouteStats(fleet, waypointsOverride, factionState = null) {
@@ -1635,12 +2102,18 @@
     FACTION_ALLIANCES, getAllianceKey, getAlliedOwners, getEnemyOwners,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, LAND_TERRAIN_TYPES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
-    TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers, advanceFactionResearchAndDoctrine, getEraDoctrineProfile, getEraMaxShips,
+    TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers,
+    unlockDoctrineByPlayer, setManualTorpedoType, setResearchFocus, advanceFactionResearchAndDoctrine,
+    getEraDoctrineProfile, getEraMaxShips,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot,
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle,
-    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets, findNearbyCarrierSub, resupplyFleetAtBase, unloadFleetCargoToBase,
+    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets, findNearbyCarrierSub,
+    hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, loadCargoAndTroopsToFleet,
+    resupplyFleetAtBase, unloadFleetCargoToBase,
+    startShipRefit, startShipRepair, startShipConstruction, processStrategicTurn,
+    resolveDelegatedBattle, extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic,
     startLandMarch, transferLandSupply, captureBase, resolveBaseGroundBattle, processHourlyGroundOperations,
     createInitialBases, createInitialFleets, spawnReinforcementFleets,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
