@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>PacificWarSimulator - 1935〜1948 戦略司令部</title>
+<title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
@@ -59,16 +59,102 @@
   .progress-fill { height: 100%; background: #38bdf8; }
   .split-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border: 1px solid #1e4366; border-radius: 4px; background: rgba(8, 22, 38, 0.85); margin-bottom: 4px; cursor: pointer; }
   .split-row input { transform: scale(1.2); }
+
+  /* タイトル・スタート画面オーバーレイ */
+  #start-screen {
+    position: fixed; inset: 0; z-index: 60;
+    background: radial-gradient(circle at 50% 25%, #0e2c4a 0%, #050f1a 70%, #02070d 100%);
+    display: flex; align-items: center; justify-content: center; padding: 12px; overflow-y: auto;
+  }
+  #start-screen.hidden { display: none; }
+  .start-card {
+    width: 100%; max-width: 680px; max-height: 94dvh; overflow-y: auto;
+    background: rgba(9, 24, 40, 0.95); border: 1px solid #3c78ab; border-radius: 10px;
+    padding: 16px 18px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85);
+  }
+  .start-hero { text-align: center; border-bottom: 1px solid #1f486e; padding-bottom: 10px; margin-bottom: 12px; }
+  .start-title { font-size: 22px; font-weight: bold; color: #5cc8ff; letter-spacing: 0.8px; }
+  .start-sub { font-size: 11px; color: #9bc5e8; margin-top: 3px; }
+  .menu-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .menu-tab {
+    flex: 1; padding: 8px; border-radius: 6px; border: 1px solid #2b5b84;
+    background: #0d2238; color: #b8d5ef; font-size: 12px; font-weight: bold; cursor: pointer;
+  }
+  .menu-tab.active { background: #174978; border-color: #ffd166; color: #fff3c4; }
+  .sc-card {
+    border: 1px solid #23496b; background: rgba(6, 17, 30, 0.92); border-radius: 6px;
+    padding: 9px 11px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s;
+  }
+  .sc-card.selected { border-color: #ffd166; background: rgba(24, 52, 82, 0.85); }
+  .sc-badge { display: inline-block; font-size: 9.5px; font-weight: bold; padding: 1px 6px; border-radius: 3px; background: #102a44; border: 1px solid #356d9c; color: #7dd3fc; margin-bottom: 3px; }
+  .sc-badge.short { border-color: #fa8c16; color: #ffd591; background: rgba(68, 34, 14, 0.65); }
+  .sc-title { font-size: 13px; font-weight: bold; color: #fff; margin-bottom: 3px; }
+  .sc-desc { font-size: 10.5px; color: #a8c7e4; line-height: 1.42; }
+  .nation-box { background: rgba(6, 17, 30, 0.92); border: 1px solid #23496b; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+  .nation-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .nation-btn {
+    flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 5px; border: 1px solid #ff6b6b;
+    background: rgba(74, 22, 24, 0.55); color: #ffd6d6; font-size: 11px; font-weight: bold; text-align: left; cursor: pointer;
+  }
+  .nation-btn.locked {
+    border-color: #3a5673; background: rgba(15, 28, 44, 0.65); color: #7c96b0; cursor: not-allowed;
+  }
+  .start-exec-btn {
+    width: 100%; margin-top: 12px; padding: 10px; border-radius: 6px;
+    background: linear-gradient(180deg, #1f64a3 0%, #144370 100%);
+    border: 1px solid #5cc8ff; color: #fff; font-size: 13.5px; font-weight: bold; cursor: pointer;
+  }
+  .start-exec-btn:active { filter: brightness(1.1); }
 </style>
 </head>
 <body>
 
+<!-- スタート画面オーバーレイ -->
+<div id="start-screen">
+  <div class="start-card">
+    <div class="start-hero">
+      <div class="start-title">PacificWarSimulator</div>
+      <div class="start-sub">太平洋戦争 戦略・戦術統合海戦シミュレーション（1935〜1948）</div>
+    </div>
+
+    <div class="menu-tabs">
+      <button type="button" class="menu-tab active" id="tab-menu-scenario">シナリオ選択（新規開始）</button>
+      <button type="button" class="menu-tab" id="tab-menu-load">ロード（セーブデータから再開）</button>
+    </div>
+
+    <div id="pane-scenario">
+      <div id="scenario-list-container"></div>
+
+      <div class="nation-box">
+        <div style="font-size:11px;font-weight:bold;color:#7cc4f8;">担当国家（プレイ陣営）選択:</div>
+        <div class="nation-row">
+          <button type="button" class="nation-btn" id="btn-nation-jp">
+            🇯🇵 大日本帝国（プレイ可能）<br>
+            <span style="font-size:9.5px;font-weight:normal;color:#ffb3b3;">連合艦隊・陸海軍航空隊および戦時生産・技術開発を指揮</span>
+          </button>
+          <button type="button" class="nation-btn locked" disabled>
+            🇺🇸 アメリカ合衆国（今後対応予定）<br>
+            <span style="font-size:9.5px;font-weight:normal;color:#6c86a1;">米太平洋艦隊・統合参謀本部キャンペーンは今後のアップデートで実装予定</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="start-exec-btn" id="btn-start-new-game">このシナリオで作戦開始 ▶</button>
+    </div>
+
+    <div id="pane-load" style="display:none;">
+      <div id="load-slot-container"></div>
+    </div>
+  </div>
+</div>
+
 <header>
   <div class="header-left">
     <div class="title">PacificWarSimulator 戦略パート</div>
-    <div class="date-badge" id="strat-date-badge">T1 | 1942年8月24日（1ターン=3日）</div>
+    <div class="date-badge" id="strat-date-badge">T1 | 1941年12月7日（1ターン=3日）</div>
   </div>
   <div class="header-right">
+    <button type="button" class="hdr-btn" id="btn-open-start">タイトルへ</button>
     <button type="button" class="hdr-btn doc-btn" id="btn-open-tech">技術・戦訓ツリー</button>
     <button type="button" class="hdr-btn dock-btn" id="btn-open-dock">造船・改装・修理</button>
     <button type="button" class="hdr-btn" id="btn-open-factions">11陣営・外交</button>
@@ -183,44 +269,143 @@
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
 
-  function createDefaultStrategicState() {
-    const startTurn1942 = Math.floor((Date.UTC(1942, 7, 24) - Date.UTC(1935, 0, 1)) / (86400000 * 3)) + 1;
-    const stratBases = world.createStrategicBases();
-    const initialFleets = api.createInitialFleets(1942).map((f) => {
-      const isAllies = api.getAllianceKey(f.owner) === 'ALLIES';
-      const anchor = isAllies ? stratBases.find((b) => b.id === 'guadalcanal') : stratBases.find((b) => b.id === 'rabaul');
-      f.strategicZoneId = anchor?.zoneId || 'zone_solomons';
-      api.ensureFleetIntel(f);
-      return f;
-    });
-    const factions = {};
-    (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
-      factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-      api.ensureFactionProgression(factions[code], code, 1942);
-    });
-    return {
-      mode: 'strategic',
-      eraYear: 1942,
-      playerSide: 'JP',
-      strategicTurnDays: 3,
-      currentTurn: startTurn1942,
-      bases: stratBases,
-      fleets: initialFleets,
-      factions,
-      intelCatalog: api.createDefaultIntelCatalog(),
-      buildQueue: [],
-      pendingEncounters: [],
-      triggeredEventIds: []
-    };
-  }
-
-  let strategicState = null;
+  let strategicState = world.createStrategicScenarioState('long_1941_12_07', 'JP');
   let returnedBattleReport = null;
 
+  let selectedType = 'fleet';
+  let selectedId = strategicState.fleets[0]?.id || 'yokosuka';
+  let routeAssignMode = false;
+  const logs = [];
+
+  let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
+  let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
+
+  function hydrateStrategicState(st) {
+    if (!st.factions) st.factions = {};
+    (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
+      if (!st.factions[code]) st.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
+      api.ensureFactionProgression(st.factions[code], code, st.eraYear || 1941);
+    });
+    (st.fleets || []).forEach(api.ensureFleetIntel);
+    selectedType = st.fleets[0] ? 'fleet' : 'base';
+    selectedId = st.fleets[0]?.id || st.bases[0]?.id || 'yokosuka';
+    routeAssignMode = false;
+    logs.length = 0;
+  }
+
+  function addStratLog(text, kind = '') {
+    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+    logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind });
+    if (logs.length > 90) logs.pop();
+    $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
+  }
+
+  // --- スタート画面制御 ---
+  let chosenScenarioId = 'long_1935_01_01';
+  const startScreen = $('start-screen');
+
+  function renderScenarioCards() {
+    const list = world.STRATEGIC_SCENARIOS || [];
+    $('scenario-list-container').innerHTML = list.map((sc) => {
+      const isSel = sc.id === chosenScenarioId;
+      return `<div class="sc-card ${isSel ? 'selected' : ''}" data-sc-id="${sc.id}">` +
+        `<div class="sc-badge ${sc.kind === 'short' ? 'short' : ''}">${sc.badge}</div>` +
+        `<div class="sc-title">${isSel ? '▶ ' : ''}${sc.title}</div>` +
+        `<div class="sc-desc">${sc.summary}</div></div>`;
+    }).join('');
+
+    $('scenario-list-container').querySelectorAll('[data-sc-id]').forEach((card) => {
+      card.onclick = () => {
+        chosenScenarioId = card.dataset.scId;
+        renderScenarioCards();
+      };
+    });
+  }
+
+  function renderLoadPane() {
+    const rawSave = localStorage.getItem('pacificwar_strategic_save');
+    if (!rawSave) {
+      $('load-slot-container').innerHTML =
+        `<div class="box" style="text-align:center;padding:18px;color:#8fb7d9;">` +
+        `保存済みのセーブデータが見つかりません。<br>` +
+        `<span style="font-size:10px;">※戦略司令部画面の右上「保存」ボタンで進行状況をブラウザへ保存できます。</span></div>`;
+      return;
+    }
+    try {
+      const parsed = JSON.parse(rawSave);
+      const dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3);
+      const scTitle = parsed.scenarioTitle || `開始年 ${parsed.eraYear || 1941}年 キャンペーン`;
+      const ownFleets = (parsed.fleets || []).filter((f) => f.owner === (parsed.playerSide || 'JP')).length;
+      const ownBases = (parsed.bases || []).filter((b) => b.owner === (parsed.playerSide || 'JP')).length;
+
+      $('load-slot-container').innerHTML =
+        `<div class="sc-card selected" style="cursor:default;">` +
+        `<div class="sc-badge">ブラウザ保存データ（オート/手動セーブ）</div>` +
+        `<div class="sc-title">${scTitle}</div>` +
+        `<div class="sc-desc" style="margin-top:4px;">` +
+        `担当国家: <b>${api.ownerLabel(parsed.playerSide || 'JP')}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（Turn ${dInfo.turn}）</b><br>` +
+        `保有艦隊・船団: <b>${ownFleets}部隊</b> ｜ 支配拠点: <b>${ownBases}拠点</b>` +
+        `</div>` +
+        `<div class="chip-row" style="margin-top:10px;">` +
+        `<button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" id="btn-exec-load-save">このセーブデータから再開する ▶</button>` +
+        `<button type="button" class="chip warn" style="padding:8px;" id="btn-delete-save">削除</button>` +
+        `</div></div>`;
+
+      $('btn-exec-load-save').onclick = () => {
+        strategicState = parsed;
+        hydrateStrategicState(strategicState);
+        startScreen.classList.add('hidden');
+        addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
+        resize();
+      };
+      $('btn-delete-save').onclick = () => {
+        localStorage.removeItem('pacificwar_strategic_save');
+        renderLoadPane();
+      };
+    } catch {
+      $('load-slot-container').innerHTML = '<div class="box warn-text">セーブデータの読み込みに失敗しました（データ破損）。</div>';
+    }
+  }
+
+  $('tab-menu-scenario').onclick = () => {
+    $('tab-menu-scenario').classList.add('active');
+    $('tab-menu-load').classList.remove('active');
+    $('pane-scenario').style.display = 'block';
+    $('pane-load').style.display = 'none';
+    renderScenarioCards();
+  };
+
+  $('tab-menu-load').onclick = () => {
+    $('tab-menu-load').classList.add('active');
+    $('tab-menu-scenario').classList.remove('active');
+    $('pane-load').style.display = 'block';
+    $('pane-scenario').style.display = 'none';
+    renderLoadPane();
+  };
+
+  $('btn-start-new-game').onclick = () => {
+    if (chosenScenarioId === 'short_1942_08_24') {
+      localStorage.removeItem('pacificwar_tactical_handoff');
+      localStorage.removeItem('pacificwar_strategic_backup');
+      window.location.href = './index.html';
+      return;
+    }
+    strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
+    hydrateStrategicState(strategicState);
+    smap.resetView();
+    startScreen.classList.add('hidden');
+    addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'tech');
+    resize();
+  };
+
+  $('btn-open-start').onclick = () => {
+    renderScenarioCards();
+    startScreen.classList.remove('hidden');
+  };
+
+  // 戦術戦闘からの自動帰還チェック
   const rawTacResult = localStorage.getItem('pacificwar_tactical_result');
   const rawBackup = localStorage.getItem('pacificwar_strategic_backup');
-  const rawSave = localStorage.getItem('pacificwar_strategic_save');
-
   if (rawTacResult && rawBackup) {
     try {
       strategicState = JSON.parse(rawBackup);
@@ -230,41 +415,11 @@
       localStorage.removeItem('pacificwar_tactical_result');
       localStorage.removeItem('pacificwar_strategic_backup');
       localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
+      hydrateStrategicState(strategicState);
+      startScreen.classList.add('hidden');
     } catch {
-      strategicState = null;
+      // 帰還データ不整合時はタイトル画面を表示
     }
-  } else if (rawSave) {
-    try {
-      strategicState = JSON.parse(rawSave);
-    } catch {
-      strategicState = null;
-    }
-  }
-
-  if (!strategicState) {
-    strategicState = createDefaultStrategicState();
-  }
-  if (!strategicState.factions) strategicState.factions = {};
-  (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
-    if (!strategicState.factions[code]) strategicState.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-    api.ensureFactionProgression(strategicState.factions[code], code, strategicState.eraYear || 1942);
-  });
-  (strategicState.fleets || []).forEach(api.ensureFleetIntel);
-
-  let selectedType = strategicState.fleets[0] ? 'fleet' : 'base';
-  let selectedId = strategicState.fleets[0]?.id || strategicState.bases[0]?.id || 'rabaul';
-  let routeAssignMode = false;
-  const logs = [];
-
-  // マウス・タッチドラッグ＆ピンチズーム状態
-  let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
-  let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
-
-  function addStratLog(text, kind = '') {
-    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-    logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind });
-    if (logs.length > 90) logs.pop();
-    $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
   }
 
   function renderTechModal() {
@@ -825,7 +980,7 @@
   }
 
   window.addEventListener('resize', resize);
-  addStratLog('1935〜1948 戦略司令部システムを起動しました（1ターン=3日）。');
+  renderScenarioCards();
   resize();
   if (returnedBattleReport) {
     showReturnedBattleSummary(returnedBattleReport);
