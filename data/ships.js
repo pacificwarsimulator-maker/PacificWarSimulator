@@ -249,7 +249,7 @@
       [s('エンタープライズ', 'yorktown_cv', [], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb'), s('ポートランド', 'portland_ca'), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
       [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca'), s('ソルトレイクシティ', 'pensacola_ca'), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スターット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
-      { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.65, 168.10]], withdrawDest: 'エファテ島' }),
+      { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.55, 168.00]], withdrawDest: 'エファテ・ヌメア方面' }),
     fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', false, 800, 1000, 7, 1.8,
       [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]),
     fDef('us_sub_s38', 'S-38潜水艦（第42潜水隊）', 'S-38潜', 'US', 'SS', 'double_column', -7.45, 156.45, 'cruise', true, 550, 650, 3, 1.5,
@@ -268,6 +268,139 @@
     (ships || []).forEach((sh) => { if (!sh.sunk) { const w = weightFn(SHIP_CLASSES[sh.classKey]?.role || 'DD'); for (let i = 0; i < w; i++) pool.push(sh); } });
     return pool[Math.floor(Math.random() * pool.length)] || null;
   };
+
+  function inferFleetTypeFromShips(ships) {
+    const roles = (ships || []).filter((sh) => !sh.sunk).map((sh) => SHIP_CLASSES[sh.classKey]?.role || 'DD');
+    if (!roles.length) return 'DD';
+    if (roles.every((r) => r === 'SS')) return 'SS';
+    for (const r of ['CV', 'TP', 'BB', 'CA', 'CL', 'CS', 'AV', 'APD', 'PB', 'DD']) {
+      if (roles.includes(r)) return r === 'CS' || r === 'AV' ? 'CA' : r === 'APD' || r === 'PB' ? 'DD' : r;
+    }
+    return 'DD';
+  }
+
+  let splitSeq = 1;
+  function splitFleet(sourceFleet, selectedIndices, battleState = null) {
+    if (!sourceFleet) return { ok: false, reason: '分離元の艦隊が見つかりません。' };
+    if (sourceFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は分離できません。' };
+    const alive = getAliveShips(sourceFleet);
+    if (alive.length < 2) return { ok: false, reason: '稼働艦が1隻のみの艦隊は分離できません。' };
+    const idxSet = new Set((selectedIndices || []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < alive.length));
+    if (idxSet.size <= 0) return { ok: false, reason: '分派する艦艇を1隻以上選択してください。' };
+    if (idxSet.size >= alive.length) return { ok: false, reason: '本隊にも最低1隻の艦艇を残す必要があります。' };
+
+    const detachedShips = [], keptShips = [];
+    alive.forEach((sh, idx) => (idxSet.has(idx) ? detachedShips : keptShips).push(sh));
+    const sunkShips = (sourceFleet.ships || []).filter((sh) => sh.sunk);
+    sourceFleet.ships = [...keptShips, ...sunkShips];
+
+    const ratio = detachedShips.length / alive.length;
+    const detMaxFuel = Math.max(120, Math.round((sourceFleet.maxFuel || 1000) * ratio));
+    const detFuel = Math.min(detMaxFuel, Math.round((sourceFleet.fuel || 0) * ratio));
+    sourceFleet.maxFuel = Math.max(120, (sourceFleet.maxFuel || 1000) - detMaxFuel);
+    sourceFleet.fuel = Math.max(0, Math.min(sourceFleet.maxFuel, (sourceFleet.fuel || 0) - detFuel));
+
+    const detBaseFuelPerHour = Math.max(1, Math.round((sourceFleet.baseFuelPerHour || 10) * ratio));
+    sourceFleet.baseFuelPerHour = Math.max(1, (sourceFleet.baseFuelPerHour || 10) - detBaseFuelPerHour);
+
+    let detCargo = null;
+    if (sourceFleet.cargoLoad) {
+      detCargo = {};
+      Object.entries(sourceFleet.cargoLoad).forEach(([k, val]) => {
+        const moveAmt = Math.round((val || 0) * ratio);
+        detCargo[k] = moveAmt;
+        sourceFleet.cargoLoad[k] = Math.max(0, (val || 0) - moveAmt);
+      });
+    }
+
+    let detTroops = null;
+    if (Array.isArray(sourceFleet.troopLoad) && sourceFleet.troopLoad.length > 0) {
+      const moveCount = Math.max(1, Math.round(sourceFleet.troopLoad.length * ratio));
+      if (moveCount < sourceFleet.troopLoad.length) {
+        detTroops = sourceFleet.troopLoad.splice(0, moveCount);
+      }
+    }
+
+    const safeOff = [[0.03, 0.03], [-0.03, 0.03], [0.03, -0.03], [-0.03, -0.03], [0.05, 0], [0, 0]].find(([dLat, dLon]) => !global.SolomonMap?.isPointOnLand?.(sourceFleet.lat + dLat, sourceFleet.lon + dLon, battleState?.bases)) || [0, 0];
+    const detType = inferFleetTypeFromShips(detachedShips);
+    const detNum = splitSeq++;
+    const detShort = `${sourceFleet.short}分派${detNum}`;
+    const detName = `${sourceFleet.name}（分遣隊#${detNum}）`;
+    const newFleet = fDef(
+      `${sourceFleet.id}_split_${Date.now()}_${detNum}`, detName, detShort, sourceFleet.owner, detType,
+      detType === 'CV' ? 'ring' : 'double_column',
+      Number((sourceFleet.lat + safeOff[0]).toFixed(4)), Number((sourceFleet.lon + safeOff[1]).toFixed(4)),
+      sourceFleet.speedMode || 'cruise', sourceFleet.radioSilence !== false,
+      detFuel, detMaxFuel, detBaseFuelPerHour, sourceFleet.maxFuelMultiplier || 1.8, detachedShips,
+      {
+        maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips,
+        ammoPct: sourceFleet.ammoPct ?? 100,
+        waterPct: sourceFleet.waterPct ?? 100,
+        cargoLoad: detCargo,
+        troopLoad: detTroops,
+        waypoints: [],
+        collisionIsland: null
+      }
+    );
+    if (detType === 'SS') {
+      newFleet.subDepth = sourceFleet.subDepth || 'periscope';
+      newFleet.batteryPct = sourceFleet.batteryPct ?? 100;
+      newFleet.batteryMax = sourceFleet.batteryMax || 100;
+    }
+    global.SolomonLogistics?.ensureFleetIntel?.(newFleet);
+    if (Array.isArray(battleState?.fleets)) battleState.fleets.push(newFleet);
+
+    return { ok: true, newFleet, detachedNames: detachedShips.map((sh) => sh.name) };
+  }
+
+  function mergeFleets(targetFleet, donorFleet, battleState = null) {
+    if (!targetFleet || !donorFleet || targetFleet.id === donorFleet.id) return { ok: false, reason: '統合対象の艦隊が正しく選択されていません。' };
+    if (targetFleet.owner !== donorFleet.owner) return { ok: false, reason: '異なる陣営の艦隊とは統合できません。' };
+    if (targetFleet.withdrawDest || donorFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は統合できません。' };
+
+    const targetAlive = getAliveShips(targetFleet), donorAlive = getAliveShips(donorFleet);
+    if (!targetAlive.length || !donorAlive.length) return { ok: false, reason: '稼働艦が存在しない艦隊は統合できません。' };
+
+    const isTargetSub = targetFleet.type === 'SS', isDonorSub = donorFleet.type === 'SS';
+    if (isTargetSub !== isDonorSub) return { ok: false, reason: '水上艦隊と潜水艦部隊は統合できません。' };
+
+    const maxShips = targetFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
+    if (targetAlive.length + donorAlive.length > maxShips) {
+      return { ok: false, reason: `統合後の合計隻数（${targetAlive.length + donorAlive.length}隻）が編成上限（${maxShips}隻）を超過します。` };
+    }
+
+    const dist = global.SolomonLogistics?.calcNauticalMiles?.(targetFleet.lat, targetFleet.lon, donorFleet.lat, donorFleet.lon) ?? 999;
+    if (dist > 15) return { ok: false, reason: `友軍艦隊まで距離${Math.round(dist)}nm離れています（15nm以内に接近してください）。` };
+
+    const totCnt = targetAlive.length + donorAlive.length;
+    targetFleet.ammoPct = Math.round(((targetFleet.ammoPct ?? 100) * targetAlive.length + (donorFleet.ammoPct ?? 100) * donorAlive.length) / totCnt);
+    targetFleet.waterPct = Math.round(((targetFleet.waterPct ?? 100) * targetAlive.length + (donorFleet.waterPct ?? 100) * donorAlive.length) / totCnt);
+    targetFleet.maxFuel = (targetFleet.maxFuel || 1000) + (donorFleet.maxFuel || 1000);
+    targetFleet.fuel = Math.min(targetFleet.maxFuel, Math.round((targetFleet.fuel || 0) + (donorFleet.fuel || 0)));
+    targetFleet.baseFuelPerHour = (targetFleet.baseFuelPerHour || 10) + (donorFleet.baseFuelPerHour || 10);
+
+    if (donorFleet.cargoLoad) {
+      if (!targetFleet.cargoLoad) targetFleet.cargoLoad = { fuel: 0, ammo: 0, food: 0, water: 0, cement: 0 };
+      Object.entries(donorFleet.cargoLoad).forEach(([k, v]) => { targetFleet.cargoLoad[k] = (targetFleet.cargoLoad[k] || 0) + (v || 0); });
+    }
+    if (Array.isArray(donorFleet.troopLoad) && donorFleet.troopLoad.length) {
+      if (!Array.isArray(targetFleet.troopLoad)) targetFleet.troopLoad = [];
+      targetFleet.troopLoad.push(...donorFleet.troopLoad);
+    }
+
+    targetFleet.ships = [...(targetFleet.ships || []), ...(donorFleet.ships || [])];
+    targetFleet.type = inferFleetTypeFromShips(targetFleet.ships);
+
+    if (Array.isArray(battleState?.airFlights)) {
+      battleState.airFlights.forEach((fl) => {
+        if (fl.originType === 'fleet' && fl.originId === donorFleet.id) fl.originId = targetFleet.id;
+      });
+    }
+    if (Array.isArray(battleState?.fleets)) {
+      battleState.fleets = battleState.fleets.filter((fl) => fl.id !== donorFleet.id);
+    }
+    return { ok: true, mergedCount: donorAlive.length, donorName: donorFleet.short };
+  }
 
   function getShipEffectiveStats(ship, factionState = null) {
     if (!ship.parts?.length) ensureShipState(ship);
@@ -1058,6 +1191,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     getShipAppliedMods, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, recoverMidgetToSub, applyConvoyCargoLoss,
+    splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
     resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding
   };
