@@ -1,0 +1,267 @@
+(function(global) {
+  const LAND_TERRAIN_TYPES = {
+    road:          { key: 'road', label: '整備道路', speedMul: 1.0, heavySpeedMul: 0.90, supplyEff: 1.0, heavyWeaponAllowed: true, armorAttrition: 0, note: '車両・重砲の通行が容易で補給効率100%' },
+    coastal_track: { key: 'coastal_track', label: '沿岸道・軽易路', speedMul: 0.65, heavySpeedMul: 0.45, supplyEff: 0.75, heavyWeaponAllowed: true, armorAttrition: 0.03, note: '移動速度65%・補給効率75%・重砲は半速' },
+    jungle:        { key: 'jungle', label: '密林・山岳路', speedMul: 0.35, heavySpeedMul: 0.0, supplyEff: 0.40, heavyWeaponAllowed: false, armorAttrition: 0.08, note: '悪路（速度35%・補給効率40%・重要塞砲通行不可・車両損耗大）' }
+  };
+
+  // [key, name, category, cargoWeight, extra]
+  // 将来の11陣営（JP, US, UK, NL, AU, IT, DE, CN, CCP, MAN, TH）拡張を見据え owners 配列にも対応
+  const GROUND_WEAPON_ROWS = [
+    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 18, fuelUsePerDay: 4, note: '飛行場・陣地の急速設営に不可欠な重機（燃料消費あり）' }],
+    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 14, fuelUsePerDay: 3, note: '滑走路の整地・転圧を担う土木機械' }],
+    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { owner: 'JP', landingCap: 45, landingBonus: 0.25, note: '日本軍の主力上陸用舟艇・泊地揚陸と強襲上陸を支援' }],
+    ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { owner: 'US', landingCap: 40, landingBonus: 0.40, softAttack: 4, armor: 2, note: '米海兵隊の水陸両用装軌車・珊瑚礁を越えて上陸可能' }],
+    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { owner: 'JP', softAttack: 6, defense: 8, note: '日本陸海軍陸戦隊の標準重機関銃・水際防御と拠点防衛の要' }],
+    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）' }],
+    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力' }],
+    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）' }],
+    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲' }],
+    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）' }],
+    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）' }],
+    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { owner: 'JP', airAttack: 12, hardAttack: 7, coastalAttack: 5, note: '陸海軍共通の標準高射砲・移動と展開が比較的容易' }],
+    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { owner: 'US', rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20, note: '米海兵防御大隊の主力平射沿岸砲・高い発射速度で駆逐艦・輸送船を阻止' }],
+    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { owner: 'US', rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19, note: '対空・対艦の双方に極めて高い性能を発揮する米軍最優秀両用砲' }],
+    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' }],
+    ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { owner: 'US', airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10, note: 'B-17級の高高度爆撃機にも届く強力高射砲（対艦・対戦車水平射撃も可）' }],
+    ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { owner: 'US', airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6, note: '低空襲撃機に対して絶大な弾幕を張る高性能対空機関砲' }],
+    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効' }],
+    ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { owner: 'US', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, note: '厚い傾斜装甲と75mm砲を備える連合軍主力中戦車' }]
+  ];
+
+  const GROUND_WEAPON_TYPES = Object.fromEntries(
+    GROUND_WEAPON_ROWS.map(([k, name, category, cargoWeight, extra]) => [k, { name, category, cargoWeight, ...extra }])
+  );
+
+  const cloneGroundUnits = (units) => (units || []).map((u) => ({
+    ...u,
+    equipment: u.equipment ? { ...u.equipment } : {},
+    marching: u.marching ? { ...u.marching } : null
+  }));
+
+  function startLandMarch(fromBase, toBaseId, unitIds = null, battleState = null) {
+    const logistics = global.SolomonLogistics;
+    if (!fromBase) return { ok: false, reason: '出発拠点が見つかりません。' };
+    const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
+    if (!route) return { ok: false, reason: `${fromBase.short}から指定拠点への陸路がありません。` };
+    const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
+    if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。' };
+
+    const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track;
+    const candidates = (fromBase.groundUnits || []).filter((u) => u.owner === fromBase.owner && !u.marching && (!unitIds || unitIds.includes(u.id)));
+    if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。' };
+
+    const movedNames = [], blockedWeapons = [];
+    candidates.forEach((u) => {
+      const heavyKeys = Object.entries(u.equipment || {}).filter(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
+      if (heavyKeys.length && !terrain.heavyWeaponAllowed) {
+        heavyKeys.forEach(([wk, cnt]) => blockedWeapons.push(`${GROUND_WEAPON_TYPES[wk].name}×${cnt}`));
+        return;
+      }
+      u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: route.nm || 15, terrain: terrain.key };
+      movedNames.push(u.name);
+    });
+    if (!movedNames.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。` };
+    return {
+      ok: true,
+      movedNames,
+      destName: destBase.short,
+      terrainLabel: terrain.label,
+      distNm: route.nm,
+      estHours: Math.max(2, Math.round((route.nm || 15) / Math.max(0.25, 1.45 * terrain.speedMul)))
+    };
+  }
+
+  function transferLandSupply(fromBase, toBaseId, supplyKey, amount, battleState = null) {
+    const logistics = global.SolomonLogistics;
+    if (!fromBase) return { ok: false, reason: '輸送元拠点が見つかりません。' };
+    const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
+    if (!route) return { ok: false, reason: '隣接する陸路がありません。' };
+    const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
+    if (!destBase || destBase.owner !== fromBase.owner) return { ok: false, reason: '陸路物資輸送は同一陣営の隣接拠点間でのみ実施できます。' };
+
+    const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track, avail = fromBase[supplyKey] || 0;
+    const sendAmt = Math.min(avail, Math.max(10, Math.round(amount || 100)));
+    if (sendAmt <= 0) return { ok: false, reason: '輸送可能な物資備蓄がありません。' };
+
+    const maxStock = logistics?.getBaseMaxStock ? logistics.getBaseMaxStock(destBase) : {};
+    const room = Math.max(0, (maxStock[supplyKey] || 99999) - (destBase[supplyKey] || 0));
+    if (room <= 0) return { ok: false, reason: `${destBase.short}の保管庫が満杯です。` };
+
+    const actualSend = Math.min(sendAmt, Math.ceil(room / Math.max(0.2, terrain.supplyEff)));
+    const arrivedAmt = Math.min(room, Math.max(1, Math.round(actualSend * terrain.supplyEff)));
+    fromBase[supplyKey] = Math.max(0, avail - actualSend);
+    destBase[supplyKey] = (destBase[supplyKey] || 0) + arrivedAmt;
+    const sLabel = logistics?.SUPPLY_TYPES?.find((t) => t.key === supplyKey)?.label || supplyKey;
+    return { ok: true, sLabel, sent: actualSend, arrived: arrivedAmt, terrainLabel: terrain.label, destName: destBase.short };
+  }
+
+  function calcGroundForceCombatPower(units, base, isDefender, factions = null) {
+    const logistics = global.SolomonLogistics;
+    let totalMen = 0, softPwr = 0, hardPwr = 0, armorRating = 0, avgOrg = 0;
+    units.forEach((u) => {
+      const men = u.manpower || 0;
+      if (men <= 0) return;
+      const org = (u.orgPct ?? 100) / 100;
+      totalMen += men; avgOrg += (u.orgPct ?? 100) * men; softPwr += men * 0.045 * org;
+      Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
+        const sp = GROUND_WEAPON_TYPES[wk];
+        if (!sp || cnt <= 0) return;
+        softPwr += (sp.softAttack || 0) * cnt * org;
+        hardPwr += (sp.hardAttack || 0) * cnt * org;
+        armorRating += (sp.armor || 0) * cnt;
+        if (isDefender && sp.defense) softPwr += sp.defense * cnt * 0.65 * org;
+      });
+    });
+    if (totalMen <= 0) return { totalMen: 0, power: 0, armorRating: 0, avgOrg: 0 };
+    const ammoFactor = isDefender ? ((base.ammo || 0) <= 0 ? 0.35 : (base.ammo || 0) < 60 ? 0.72 : 1.0) : 0.85;
+    const foodFactor = isDefender ? ((base.food || 0) <= 0 ? 0.55 : 1.0) : 0.88;
+    const defInfo = isDefender && logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : null;
+    const bunkerMul = isDefender ? (1 + ((defInfo?.bunkerBonus || 0) * 1.35)) : 1.0;
+    return {
+      totalMen,
+      power: Math.max(1, (softPwr + hardPwr * 0.75 + armorRating * 0.6) * ammoFactor * foodFactor * bunkerMul),
+      armorRating,
+      avgOrg: Math.round(avgOrg / totalMen)
+    };
+  }
+
+  function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 3) {
+    const logistics = global.SolomonLogistics;
+    const ownerLabel = logistics?.ownerLabel || ((s) => s);
+    const logs = [], combatMarkers = [];
+    if (!base || !Array.isArray(base.groundUnits)) return { logs, combatMarkers };
+
+    const activeUnits = base.groundUnits.filter((u) => !u.marching && (u.manpower || 0) > 0);
+    const jpUnits = activeUnits.filter((u) => u.owner === 'JP'), usUnits = activeUnits.filter((u) => u.owner === 'US');
+    if (base.owner === 'NEUTRAL' && (jpUnits.length > 0 || usUnits.length > 0)) {
+      logistics?.captureBase?.(base, jpUnits.length > 0 ? 'JP' : 'US', battleState, logs);
+      return { logs, combatMarkers };
+    }
+    if (!jpUnits.length || !usUnits.length) { base.groundBattle = null; return { logs, combatMarkers }; }
+
+    const defSide = base.owner === 'JP' || base.owner === 'US' ? base.owner : 'US', attSide = defSide === 'JP' ? 'US' : 'JP';
+    const defUnits = defSide === 'JP' ? jpUnits : usUnits, attUnits = attSide === 'JP' ? jpUnits : usUnits;
+    const scale = Math.max(0.5, timeSpanHours / 3);
+    const attStat = calcGroundForceCombatPower(attUnits, base, false, battleState?.factions);
+    const defStat = calcGroundForceCombatPower(defUnits, base, true, battleState?.factions);
+    const frontPct = Math.max(5, Math.min(95, Math.round((attStat.power / Math.max(1, attStat.power + defStat.power)) * 100)));
+
+    const applyCasualties = (units, enemyPower, ownPower, isDef) => {
+      const totalMen = units.reduce((a, u) => a + (u.manpower || 0), 0);
+      if (totalMen <= 0) return { lostMen: 0 };
+      const rawLoss = Math.min(totalMen * 0.24, Math.max(6, Math.round((enemyPower / Math.max(20, ownPower)) * 28 * scale * (0.8 + Math.random() * 0.4))));
+      const orgLoss = Math.min(18, Math.max(2, Math.round((enemyPower / Math.max(25, ownPower)) * 7 * scale)));
+      let lostMen = 0;
+      units.forEach((u) => {
+        if ((u.manpower || 0) <= 0) return;
+        const share = Math.min(u.manpower, Math.max(1, Math.round(rawLoss * (u.manpower / totalMen))));
+        u.manpower = Math.max(0, u.manpower - share); u.orgPct = Math.max(5, (u.orgPct ?? 100) - orgLoss); lostMen += share;
+        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && Math.random() < 0.08 * scale) u.equipment[wk] = cnt - 1; });
+      });
+      if (isDef && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(4, Math.round(totalMen * 0.008 * scale))));
+      return { lostMen };
+    };
+
+    const defLoss = applyCasualties(defUnits, attStat.power, defStat.power, true);
+    const attLoss = applyCasualties(attUnits, defStat.power, attStat.power, false);
+    base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
+
+    const summarizeSide = (side) => {
+      const us = base.groundUnits.filter((u) => !u.marching && u.owner === side && (u.manpower || 0) > 0);
+      const men = us.reduce((a, u) => a + u.manpower, 0);
+      return { units: us, men, org: men > 0 ? us.reduce((a, u) => a + (u.orgPct ?? 100) * u.manpower, 0) / men : 0 };
+    };
+    const remDef = summarizeSide(defSide), remAtt = summarizeSide(attSide);
+    base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen: remAtt.men, defMen: remDef.men };
+
+    const showLog = attSide === playerSide || defSide === playerSide || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true);
+    if (showLog) {
+      logs.push(`【拠点地上戦・${base.short}】${ownerLabel(attSide)}攻勢隊(${remAtt.men}名) vs ${ownerLabel(defSide)}守備隊(${remDef.men}名) が交戦（戦線優勢度 ${ownerLabel(attSide)}${frontPct}% / 損害: ${ownerLabel(attSide)}-${attLoss.lostMen}名・${ownerLabel(defSide)}-${defLoss.lostMen}名）。`);
+      combatMarkers.push({ lat: base.lat, lon: base.lon, label: `地上戦:${base.short}`, kind: 'ground' });
+    }
+
+    if (remDef.men <= 0 || (remDef.org <= 14 && remAtt.men > remDef.men * 1.8)) {
+      if (remDef.men > 0 && showLog) logs.push(`・${base.short}の${ownerLabel(defSide)}守備隊は組織的抵抗力を喪失し壊走・投降しました！`);
+      logistics?.captureBase?.(base, attSide, battleState, logs);
+    } else if (remAtt.men <= 0 || (remAtt.org <= 12 && remDef.men > remAtt.men * 2.0)) {
+      const baseList = battleState?.bases || logistics?.bases || [];
+      const retreatRoute = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && x.owner === attSide) })).find((x) => x.dst);
+      if (remAtt.men > 0 && retreatRoute) {
+        remAtt.units.forEach((u) => { u.marching = { toBaseId: retreatRoute.dst.id, toBaseName: retreatRoute.dst.short, progressNm: 0, totalNm: retreatRoute.lr.nm || 15, terrain: retreatRoute.lr.terrain || 'coastal_track' }; });
+        base.groundBattle = null;
+        if (showLog) logs.push(`【攻勢頓挫・陸路後退】${base.short}への攻撃部隊は損耗により攻勢を断念し、${retreatRoute.dst.short}へ後退を開始しました。`);
+      } else {
+        base.groundUnits = base.groundUnits.filter((u) => !(!u.marching && u.owner === attSide));
+        base.groundBattle = null;
+        if (showLog) logs.push(`【攻勢頓挫】${base.short}へ突入した${ownerLabel(attSide)}上陸・攻撃部隊は損耗により撃退されました。`);
+      }
+    }
+    return { logs, combatMarkers };
+  }
+
+  function processHourlyGroundOperations(battleState) {
+    const logistics = global.SolomonLogistics;
+    const logs = [], combatMarkers = [];
+    if (!battleState) return { logs, combatMarkers };
+    const playerSide = battleState.playerSide || 'JP', turn = battleState.currentTurn || 1, baseList = battleState.bases || logistics?.bases || [];
+
+    baseList.forEach((b) => {
+      if (!Array.isArray(b.groundUnits)) return;
+      const arrivingIds = [];
+      b.groundUnits.forEach((u) => {
+        if (!u.marching) return;
+        const terrain = LAND_TERRAIN_TYPES[u.marching.terrain] || LAND_TERRAIN_TYPES.coastal_track;
+        const hasHeavy = Object.entries(u.equipment || {}).some(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
+        u.marching.progressNm = Number(((u.marching.progressNm || 0) + 1.45 * (hasHeavy ? terrain.heavySpeedMul : terrain.speedMul)).toFixed(2));
+        if (terrain.armorAttrition > 0 && u.equipment && Math.random() < terrain.armorAttrition) {
+          const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
+          if (armorKey) {
+            u.equipment[armorKey] -= 1;
+            if (u.owner === playerSide) logs.push(`・悪路行軍により${u.name}の${GROUND_WEAPON_TYPES[armorKey].name}1両が故障・落伍しました。`);
+          }
+        }
+        if (u.marching.progressNm >= (u.marching.totalNm || 15)) arrivingIds.push(u.id);
+      });
+
+      if (arrivingIds.length) {
+        b.groundUnits = b.groundUnits.filter((u) => {
+          if (!arrivingIds.includes(u.id)) return true;
+          const dst = baseList.find((x) => x.id === u.marching.toBaseId);
+          u.marching = null;
+          if (!dst) return true;
+          (dst.groundUnits = dst.groundUnits || []).push(u);
+          if (u.owner === playerSide || dst.owner === playerSide) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
+          if (dst.owner === 'NEUTRAL') logistics?.captureBase?.(dst, u.owner, battleState, logs);
+          else if (dst.owner !== u.owner) {
+            dst.knownBy = { ...(dst.knownBy || {}), [u.owner]: true };
+            dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: dst.owner, attPct: 50, defPct: 50 };
+            if (u.owner === playerSide || dst.owner === playerSide) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
+          }
+          return false;
+        });
+      }
+    });
+
+    if (turn % 3 === 0) {
+      baseList.forEach((b) => {
+        const res = resolveBaseGroundBattle(b, battleState, playerSide, 3);
+        logs.push(...res.logs);
+        combatMarkers.push(...res.combatMarkers);
+      });
+    }
+    return { logs, combatMarkers };
+  }
+
+  global.SolomonGround = {
+    LAND_TERRAIN_TYPES,
+    GROUND_WEAPON_ROWS,
+    GROUND_WEAPON_TYPES,
+    cloneGroundUnits,
+    startLandMarch,
+    transferLandSupply,
+    calcGroundForceCombatPower,
+    resolveBaseGroundBattle,
+    processHourlyGroundOperations
+  };
+})(window);
