@@ -16,6 +16,7 @@
   .hdr-btn:active { background: #1d4b75; }
   .hdr-btn.doc-btn { border-color: #d48806; color: #ffe58f; }
   .hdr-btn.dock-btn { border-color: #38bdf8; color: #bae6fd; }
+  .hdr-btn.combat-alert { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; }
   .next-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; }
   .next-btn:active { background: #2366a3; }
 
@@ -163,7 +164,7 @@
     <button type="button" class="hdr-btn doc-btn" id="btn-open-tech">技術・戦訓ツリー</button>
     <button type="button" class="hdr-btn dock-btn" id="btn-open-dock">造船・改装・修理</button>
     <button type="button" class="hdr-btn" id="btn-open-factions">11陣営・外交</button>
-    <button type="button" class="hdr-btn" id="btn-open-tactical">戦術戦闘マップへ</button>
+    <button type="button" class="hdr-btn" id="btn-open-tactical">交戦海域なし</button>
     <button type="button" class="next-btn" id="btn-next-strat-turn">3日進める ▶</button>
   </div>
 </header>
@@ -287,9 +288,15 @@
 
   function hydrateStrategicState(st) {
     if (!st.factions) st.factions = {};
+    const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
+    st.eraYear = dInfo.year;
+    st.eraMonth = dInfo.month;
+    if (!st.scenarioTitle) st.scenarioTitle = `開始年 ${st.eraYear}年 キャンペーン`;
+    if (!Array.isArray(st.triggeredEventIds)) st.triggeredEventIds = [];
+    if (!Array.isArray(st.pendingEncounters)) st.pendingEncounters = [];
     (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       if (!st.factions[code]) st.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-      api.ensureFactionProgression(st.factions[code], code, st.eraYear || 1935);
+      api.ensureFactionProgression(st.factions[code], code, st.eraYear);
     });
     (st.fleets || []).forEach(api.ensureFleetIntel);
     selectedType = st.fleets[0] ? 'fleet' : 'base';
@@ -788,7 +795,7 @@
       `</div>` : '';
 
     const mergeHtml = mergeCands.length
-      ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">` +
+      ? `<div class="box"><b>同海域の友軍艦隊と合流・統合（新造艦編入可）:</b><div class="chip-row">` +
         mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('') +
         `</div></div>`
       : '';
@@ -841,6 +848,16 @@
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
     $('strat-date-badge').textContent = `T${dInfo.turn} | ${dInfo.dateText}（1ターン=3日）`;
 
+    const tacBtn = $('btn-open-tactical');
+    const pendingCount = (strategicState.pendingEncounters || []).length;
+    if (pendingCount > 0) {
+      tacBtn.textContent = `⚔ 交戦発生中(${pendingCount}海域)`;
+      tacBtn.classList.add('combat-alert');
+    } else {
+      tacBtn.textContent = '交戦海域なし';
+      tacBtn.classList.remove('combat-alert');
+    }
+
     const jump = $('strat-jump');
     jump.innerHTML =
       `<optgroup label="味方艦隊・船団">${strategicState.fleets.filter((f) => f.owner === strategicState.playerSide).map((f) => `<option value="fleet:${f.id}">${f.short}</option>`).join('')}</optgroup>` +
@@ -888,9 +905,11 @@
   $('close-faction-modal').onclick = () => $('faction-modal').classList.remove('open');
   $('close-encounter-modal').onclick = () => $('encounter-modal').classList.remove('open');
   $('btn-open-tactical').onclick = () => {
-    localStorage.removeItem('pacificwar_tactical_handoff');
-    localStorage.removeItem('pacificwar_strategic_backup');
-    window.location.href = './index.html';
+    if ((strategicState.pendingEncounters || []).length > 0) {
+      openEncounterModal(strategicState.pendingEncounters[0]);
+    } else {
+      addStratLog('現在交戦中の海域はありません（交戦発生時、またはタイトル画面のショートシナリオから戦術戦闘マップへ移行できます）。');
+    }
   };
   $('btn-save-strat').onclick = () => {
     localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
