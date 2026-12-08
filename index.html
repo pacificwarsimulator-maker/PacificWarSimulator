@@ -198,6 +198,7 @@
   </div>
   <div class="header-right">
     <button type="button" class="hdr-btn return-strat" id="return-strategic-btn" style="display:none;" title="現在の戦況を戦略司令部へ報告して帰還">戦略マップへ帰還</button>
+    <button type="button" class="hdr-btn" id="title-menu-btn" title="スタート画面へ戻る">タイトルへ</button>
     <button type="button" class="hdr-btn" id="outcome-btn" title="戦果・損耗状況">戦果</button>
     <button type="button" class="hdr-btn" id="catalog-btn" title="友軍・敵軍識別図譜">識別図譜</button>
     <button type="button" class="hdr-btn" id="fullscreen-btn" title="全画面表示切替">[ ] 全画面</button>
@@ -356,6 +357,11 @@
   if (isStrategicCampaignBattle && returnStratBtn) {
     returnStratBtn.style.display = 'inline-block';
     returnStratBtn.onclick = finishTacticalAndReturnToStrategic;
+    if ($('title-menu-btn')) $('title-menu-btn').style.display = 'none';
+  } else if ($('title-menu-btn')) {
+    $('title-menu-btn').onclick = () => {
+      window.location.href = './strategic.html';
+    };
   }
 
   const getPlayerSide = () => battleState.playerSide || 'JP';
@@ -369,7 +375,7 @@
   let reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
   let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' }, bombardTargetMode = 'airfield';
   let catalogState = { sideMode: 'own', category: 'ships', roleFilter: 'all' };
-  let viewW = 360, viewH = 360, isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
+  let isDragging = false, hasDragged = false, lastX = 0, lastY = 0;
   let pinchDist = null, pinchScale = 1.0, touchCount = 0, wasPinching = false, lastTouch = 0;
 
   const getSelectedFleet = () => selectedType === 'fleet' ? battleState.fleets.find((f) => f.id === selectedId) : null;
@@ -1608,7 +1614,7 @@
   startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
   addLog(isStrategicCampaignBattle
     ? '戦略司令部より戦域作戦指揮を受領しました（終了後は「戦略マップへ帰還」で戦果を還元します）。'
-    : '戦闘マップ初期化完了（11陣営同盟対応・撤退海域・艦隊分離/統合・戦果判定システム稼働）。');
+    : 'ショートシナリオ（1942年8月24日・第二次ソロモン海戦／72ターン）を開始しました。');
   runReconCheck('day', battleState.currentTurn);
   resizeCanvas();
   if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
