@@ -43,6 +43,69 @@
   const getAlliedOwners = (side = 'JP') => (FACTION_ALLIANCES[getAllianceKey(side)] || []).filter((o) => o !== side);
   const getEnemyOwners = (side = 'JP') => [...(FACTION_ALLIANCES[getAllianceKey(side) === 'AXIS' ? 'ALLIES' : 'AXIS'] || [])];
 
+  const DEFAULT_WITHDRAWAL_ZONES = [
+    { id: 'jp_truk_exit', owner: 'JP', name: 'トラック泊地方面離脱海域', short: 'トラック方面', lat: -3.00, lon: 154.50, radiusNm: 32, targetBaseId: 'truk' },
+    { id: 'jp_kavieng_exit', owner: 'JP', name: 'カビエン・アドミラルティ方面離脱海域', short: 'カビエン方面', lat: -2.85, lon: 150.50, radiusNm: 32, targetBaseId: 'kavieng' },
+    { id: 'us_efate_exit', owner: 'US', name: 'エファテ・ヌメア方面離脱海域', short: 'エファテ方面', lat: -16.55, lon: 168.00, radiusNm: 35, targetBaseId: 'efate' },
+    { id: 'us_coral_west_exit', owner: 'US', name: 'ブリスベン・珊瑚海西方離脱海域', short: '珊瑚海西方', lat: -15.80, lon: 151.00, radiusNm: 35, targetBaseId: 'brisbane' }
+  ];
+
+  function findWithdrawalZoneForFleet(fleet, zones = DEFAULT_WITHDRAWAL_ZONES) {
+    if (!fleet) return null;
+    const zList = Array.isArray(zones) && zones.length ? zones : DEFAULT_WITHDRAWAL_ZONES;
+    return zList
+      .filter((z) => z.owner === fleet.owner)
+      .map((z) => ({ zone: z, distNm: calcNauticalMiles(fleet.lat, fleet.lon, z.lat, z.lon) }))
+      .filter((x) => x.distNm <= (x.zone.radiusNm || 32))
+      .sort((a, b) => a.distNm - b.distNm)[0] || null;
+  }
+
+  function withdrawFleetFromTheater(fleet, battleState, zone = null, reasonText = '') {
+    if (!fleet || !battleState) return { ok: false, reason: '艦隊または戦場データが見つかりません。' };
+    const aliveShips = (fleet.ships || []).filter((sh) => !sh.sunk);
+    if (!aliveShips.length) return { ok: false, reason: '稼働艦が存在しないため離脱できません。' };
+
+    const targetZone = zone || findWithdrawalZoneForFleet(fleet, battleState.withdrawalZones)?.zone;
+    if (!targetZone && !fleet.withdrawDest) {
+      return { ok: false, reason: '自軍の戦域離脱海域（破線サークル内）へ到達していません。' };
+    }
+    const destLabel = targetZone?.short || fleet.withdrawDest || '後方根拠地';
+
+    const redirectedAir = [];
+    if (Array.isArray(battleState.airFlights)) {
+      const friendlyAirBases = (battleState.bases || []).filter((b) => b.owner === fleet.owner && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
+      battleState.airFlights.forEach((fl) => {
+        if (fl.originType === 'fleet' && fl.originId === fleet.id) {
+          const nearestB = friendlyAirBases.sort((a, b) => calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
+          if (nearestB) {
+            fl.originType = 'base';
+            fl.originId = nearestB.id;
+            redirectedAir.push(`${fl.shortName || fl.name}→${nearestB.short}`);
+          }
+        }
+      });
+    }
+
+    if (!Array.isArray(battleState.withdrawnFleets)) battleState.withdrawnFleets = [];
+    const archived = JSON.parse(JSON.stringify(fleet));
+    archived.withdrawnTurn = battleState.currentTurn || 1;
+    archived.withdrawnZoneId = targetZone?.id || null;
+    archived.withdrawnDestName = destLabel;
+    archived.withdrawnTargetBaseId = targetZone?.targetBaseId || null;
+    archived.withdrawReason = reasonText || '戦域離脱';
+    archived.waypoints = [];
+    battleState.withdrawnFleets.push(archived);
+
+    battleState.fleets = (battleState.fleets || []).filter((fl) => fl.id !== fleet.id);
+    return {
+      ok: true,
+      destLabel,
+      shipCount: aliveShips.length,
+      shipNames: aliveShips.map((sh) => sh.name),
+      redirectedAir
+    };
+  }
+
   const SUPPLY_TYPES = [
     { key: 'fuel', label: '燃料', icon: '■' }, { key: 'ammo', label: '弾薬', icon: '▲' },
     { key: 'food', label: '糧食', icon: '●' }, { key: 'water', label: '真水', icon: '◆' },
@@ -208,7 +271,7 @@
 
   function advanceFactionResearchAndDoctrine(battleState, elapsedDays = 1, isAI = true) {
     const logs = [];
-    if (!battleState || elapsedDays <= 0) return logs;
+    if (!battleState || elapsedDays <= 0 || battleState.mode !== 'strategic') return logs;
     const eraYear = battleState.eraYear || 1942, playerSide = battleState.playerSide || 'JP';
 
     ['JP', 'US'].forEach((side) => {
@@ -545,6 +608,16 @@
   const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === fleet.owner);
   const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner !== fleet.owner && b.owner !== 'NEUTRAL' && isBaseKnownTo(b, observerSide));
   const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner !== fleet.owner && b.canLand !== false && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
+
+  function findNearbyMergeableFleets(fleet, fleets, maxNm = 15) {
+    if (!fleet || fleet.withdrawDest) return [];
+    const isSub = fleet.type === 'SS';
+    return (fleets || [])
+      .filter((f) => f.id !== fleet.id && f.owner === fleet.owner && !f.withdrawDest && (f.type === 'SS') === isSub && (f.ships || []).some((sh) => !sh.sunk))
+      .map((f) => ({ fleet: f, nm: calcNauticalMiles(fleet.lat, fleet.lon, f.lat, f.lon) }))
+      .filter((x) => x.nm <= maxNm)
+      .sort((a, b) => a.nm - b.nm);
+  }
 
   function findNearbyCarrierSub(midgetFleet, fleets, maxNm = 10) {
     const shipApi = global.SolomonShips;
@@ -930,11 +1003,17 @@
     const factions = { JP: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.JP || {}) }, US: { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.US || {}) } };
     ensureFactionProgression(factions.JP, 'JP', eraYear); ensureFactionProgression(factions.US, 'US', eraYear);
 
+    const wZones = Array.isArray(options.withdrawalZones) && options.withdrawalZones.length
+      ? JSON.parse(JSON.stringify(options.withdrawalZones))
+      : JSON.parse(JSON.stringify(DEFAULT_WITHDRAWAL_ZONES));
+
     return {
       version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08', eraYear, playerSide,
       strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
+      withdrawalZones: wZones,
       fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef(f, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : createInitialFleets(eraYear, factions),
+      withdrawnFleets: Array.isArray(options.withdrawnFleets) ? JSON.parse(JSON.stringify(options.withdrawnFleets)) : [],
       airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : [],
       combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : [],
       aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {}
@@ -1202,7 +1281,7 @@
     const phase = info?.phase || getTurnInfo(turn, battleState.maxTurn).phase, isDayOrTwilight = phase !== 'night', aiFact = battleState.factions?.[aiSide] || null, isUS = aiSide === 'US';
 
     if (aiFact) ensureFactionProgression(aiFact, aiSide, eraYear);
-    advanceFactionResearchAndDoctrine(battleState, 1 / 24, true);
+    if (battleState.mode === 'strategic') advanceFactionResearchAndDoctrine(battleState, 1 / 24, true);
 
     if (!battleState.aiMemory) battleState.aiMemory = {};
     if (!battleState.aiMemory[aiSide]) battleState.aiMemory[aiSide] = { lastSigintBearing: null, lastSigintOrigin: null, lastSigintTurn: -99, strikeCooldownUntil: 0, alertLevel: 0 };
@@ -1246,7 +1325,7 @@
     const enemyCvPerceived = perceivedContacts.some((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4)), enemySubPerceived = perceivedContacts.some((c) => c.perceivesSub && (c.visible || c.ageTurns <= 3));
 
     const trySetRouteTo = (fleet, lat, lon) => {
-      const clampLat = Math.max(-16.6, Math.min(-3.0, Number(lat.toFixed(3)))), clampLon = Math.max(149.0, Math.min(168.5, Number(lon.toFixed(3))));
+      const clampLat = Math.max(-16.65, Math.min(-2.80, Number(lat.toFixed(3)))), clampLon = Math.max(149.0, Math.min(168.5, Number(lon.toFixed(3))));
       if (calcNauticalMiles(fleet.lat, fleet.lon, clampLat, clampLon) < 8) { fleet.waypoints = []; fleet.collisionIsland = null; return true; }
       if (mapApi?.buildAvoidanceWaypoints) {
         const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [clampLat, clampLon], battleState.bases);
@@ -1323,17 +1402,20 @@
       }
     });
 
-    (battleState.fleets || []).forEach((f) => {
+    (battleState.fleets || []).slice().forEach((f) => {
       if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
       ensureFleetIntel(f);
       f.speedMode = 'cruise'; f.formation = 'ring'; f.radioSilence = true; f.zigzag = false; f.aswSweepMode = false;
-      if (!f.waypoints?.length && calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) > 18) assignSeaRoute(f, -16.65, 168.10);
-      if (calcNauticalMiles(f.lat, f.lon, -16.65, 168.10) <= 18) {
-        battleState.fleets = battleState.fleets.filter((fl) => fl.id !== f.id);
-        logs.push(`【戦域離脱】${f.name}は${f.withdrawDest}方面へ向けて海域から離脱しました。`);
+      const ownZones = (battleState.withdrawalZones || DEFAULT_WITHDRAWAL_ZONES).filter((z) => z.owner === f.owner);
+      const targetZone = ownZones.sort((a, b) => calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || { lat: -16.55, lon: 168.00, radiusNm: 35, short: f.withdrawDest };
+      if (!f.waypoints?.length && calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) > (targetZone.radiusNm || 32)) assignSeaRoute(f, targetZone.lat, targetZone.lon);
+      if (calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) <= (targetZone.radiusNm || 32)) {
+        const wRes = withdrawFleetFromTheater(f, battleState, targetZone, `戦域離脱指令（${f.withdrawDest}）`);
+        if (wRes.ok) logs.push(`【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`);
       }
     });
 
+    const aiExitZones = (battleState.withdrawalZones || DEFAULT_WITHDRAWAL_ZONES).filter((z) => z.owner === aiSide);
     aiFleets.forEach((f) => {
       if (f.withdrawDest) return;
       ensureFleetIntel(f);
@@ -1341,6 +1423,7 @@
       const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000), ammoLow = (f.ammoPct ?? 100) < 35;
       const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
       const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2).sort((a, b) => calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
+      const nearestExit = aiExitZones.sort((a, b) => calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
       const nearBaseInfo = findNearbyFriendlyBase(f, 15, battleState.bases);
 
       if (f.type === 'SS') {
@@ -1361,10 +1444,21 @@
       const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
       if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) resupplyFleetAtBase(f, nearBaseInfo.base, turn);
 
-      if ((fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable) && nearestPort) {
+      const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
+      if ((fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
         f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
-        if (calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
-        else { f.waypoints = []; f.collisionIsland = null; }
+        const preferExit = nearestExit && (cvInoperable || damagedShips.length >= 2 || isLatePhaseRetreat || !nearestPort || calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) < calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon));
+        if (preferExit) {
+          if (calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) <= (nearestExit.radiusNm || 32)) {
+            const wRes = withdrawFleetFromTheater(f, battleState, nearestExit, damagedShips.length > 0 || cvInoperable ? '損傷退避' : '作戦完了帰投');
+            if (wRes.ok) logs.push(`【敵艦隊戦域離脱】${f.name}は${wRes.destLabel}方面へ離脱しました。`);
+          } else {
+            assignSeaRoute(f, nearestExit.lat, nearestExit.lon);
+          }
+        } else if (nearestPort) {
+          if (calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
+          else { f.waypoints = []; f.collisionIsland = null; }
+        }
         return;
       }
 
@@ -1462,6 +1556,73 @@
     return { logs, combatMarkers };
   }
 
+  function evaluateScenarioOutcome(battleState) {
+    const shipApi = global.SolomonShips;
+    const rolePoints = { CV: 120, BB: 110, CA: 55, CS: 45, AV: 40, CL: 32, DD: 18, APD: 16, TP: 24, PB: 12, SS: 22 };
+    const stats = {
+      JP: { sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 },
+      US: { sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 }
+    };
+
+    const inspectFleetList = (list, isWithdrawn) => {
+      (list || []).forEach((f) => {
+        const side = f.owner;
+        if (!stats[side]) return;
+        (f.ships || []).forEach((sh) => {
+          const sc = shipApi?.SHIP_CLASSES?.[sh.classKey] || { role: 'DD' };
+          const pts = rolePoints[sc.role] || 15;
+          if (sh.sunk) {
+            if (sh.sunkReason === '母潜へ収容完了') return;
+            stats[side].sunk.push(`${sh.name}(${shipApi?.SHIP_ROLE_DEFS?.[sc.role]?.short || sc.role})`);
+            stats[side].lossPts += pts;
+          } else if (isWithdrawn) {
+            stats[side].withdrawn.push(sh.name);
+          } else {
+            const eff = shipApi?.getShipEffectiveStats ? shipApi.getShipEffectiveStats(sh) : { severity: 0 };
+            if (eff.severity >= 3) {
+              stats[side].heavyDamaged.push(sh.name);
+              stats[side].lossPts += Math.round(pts * 0.45);
+            } else {
+              stats[side].active.push(sh.name);
+            }
+          }
+        });
+      });
+    };
+
+    inspectFleetList(battleState?.fleets, false);
+    inspectFleetList(battleState?.withdrawnFleets, true);
+
+    const keyBaseWeights = { guadalcanal: 140, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
+    (battleState?.bases || []).forEach((b) => {
+      if ((b.owner === 'JP' || b.owner === 'US') && keyBaseWeights[b.id]) {
+        stats[b.owner].basePts += keyBaseWeights[b.id];
+      }
+    });
+
+    const jpNet = stats.JP.basePts + stats.US.lossPts - stats.JP.lossPts;
+    const usNet = stats.US.basePts + stats.JP.lossPts - stats.US.lossPts;
+    const diff = jpNet - usNet;
+
+    const playerSide = battleState?.playerSide || 'JP';
+    const playerDiff = playerSide === 'JP' ? diff : -diff;
+    let verdict = '戦略的引き分け（戦線膠着）';
+    if (playerDiff >= 140) verdict = `${ownerLabel(playerSide)} 決定的大勝利`;
+    else if (playerDiff >= 55) verdict = `${ownerLabel(playerSide)} 戦術的勝利`;
+    else if (playerDiff <= -140) verdict = `${ownerLabel(playerSide)} 戦略的敗北`;
+    else if (playerDiff <= -55) verdict = `${ownerLabel(playerSide)} 戦術的敗北`;
+
+    const henderson = (battleState?.bases || []).find((b) => b.id === 'guadalcanal');
+    return {
+      playerSide,
+      verdict,
+      jpNet,
+      usNet,
+      stats,
+      hendersonOwner: henderson?.owner || 'US'
+    };
+  }
+
   const FACTION_META = {
     JP: ['日本軍', '#ff6b6b'], US: ['米軍', '#5ca8ff'], IT: ['イタリア軍', '#4ade80'], UK: ['英軍', '#38bdf8'],
     NL: ['蘭軍', '#fb923c'], DE: ['独軍', '#a3a3a3'], AU: ['豪軍', '#34d399'], CN: ['中華民国軍', '#60a5fa'],
@@ -1472,19 +1633,20 @@
 
   global.SolomonLogistics = {
     FACTION_ALLIANCES, getAllianceKey, getAlliedOwners, getEnemyOwners,
+    DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, LAND_TERRAIN_TYPES, BASE_FACILITY_TYPES, GROUND_WEAPON_TYPES,
     TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers, advanceFactionResearchAndDoctrine, getEraDoctrineProfile, getEraMaxShips,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot,
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle,
-    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyCarrierSub, resupplyFleetAtBase, unloadFleetCargoToBase,
+    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets, findNearbyCarrierSub, resupplyFleetAtBase, unloadFleetCargoToBase,
     startLandMarch, transferLandSupply, captureBase, resolveBaseGroundBattle, processHourlyGroundOperations,
     createInitialBases, createInitialFleets, spawnReinforcementFleets,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
     createBattleState, exportBattleState, importBattleState,
     ensureFleetIntel, getDetailLevelLabel, evaluateSigintInterceptions, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, evaluateReconVisibility, evaluateSurfaceEngagements,
-    resolveStrategicCommerceRaiding, calcFleetRouteStats, runEnemyAI,
+    resolveStrategicCommerceRaiding, calcFleetRouteStats, runEnemyAI, evaluateScenarioOutcome,
     ownerLabel, ownerColor,
     calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcSeaRouteNm, calcBearingDeg, bearingToCompass
   };
