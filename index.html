@@ -21,6 +21,7 @@
   .hdr-btn { background: #102a44; border: 1px solid #356d9c; color: #d8e8f5; }
   .hdr-btn:active { background: #1d4b75; }
   .hdr-btn.active { background: #154534; border-color: #52c41a; color: #d9f7be; }
+  .hdr-btn.return-strat { background: #3b2609; border-color: #ffd166; color: #fff3c4; }
   .next-turn-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; padding: 3px 7px; }
   .next-turn-btn:active { background: #2366a3; }
   .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; }
@@ -194,6 +195,7 @@
     <div class="turn-badge" id="turn-badge">T1/72 | 8/24 06:00 [昼]昼間</div>
   </div>
   <div class="header-right">
+    <button type="button" class="hdr-btn return-strat" id="return-strategic-btn" style="display:none;" title="現在の戦況を戦略司令部へ報告して帰還">戦略マップへ帰還</button>
     <button type="button" class="hdr-btn" id="outcome-btn" title="戦果・損耗状況">戦果</button>
     <button type="button" class="hdr-btn" id="catalog-btn" title="友軍・敵軍識別図譜">識別図譜</button>
     <button type="button" class="hdr-btn" id="fullscreen-btn" title="全画面表示切替">[ ] 全画面</button>
@@ -320,17 +322,52 @@
   };
 
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
-  const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn'), fullscreenBtn = $('fullscreen-btn');
+  const turnBadge = $('turn-badge'), nextTurnBtn = $('next-turn-btn'), fullscreenBtn = $('fullscreen-btn'), returnStratBtn = $('return-strategic-btn');
   const leftPanel = $('left-panel'), quickJumpSelect = $('quick-jump-select'), reconConfigBox = $('recon-config-box'), detailName = $('detail-name'), detailMeta = $('detail-meta'), logBox = $('log-box');
   const btnInspect = document.querySelector('[data-mode="inspect"]'), btnWaypoint = $('btn-mode-waypoint'), btnRecon = $('btn-mode-recon'), btnStrike = $('btn-mode-strike'), btnUndo = $('btn-undo-route'), btnClear = $('btn-clear-route');
   const shipModal = $('ship-modal'), catalogModal = $('catalog-modal'), logModal = $('log-modal'), logModalList = $('log-modal-list'), splitModal = $('split-modal'), outcomeModal = $('outcome-modal');
 
-  let battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  // 戦略マップからの引き継ぎデータ確認
+  let isStrategicCampaignBattle = false;
+  let battleState = null;
+  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
+  if (rawHandoff) {
+    try {
+      battleState = api.importBattleState(rawHandoff);
+      isStrategicCampaignBattle = Boolean(localStorage.getItem('pacificwar_strategic_backup'));
+    } catch {
+      battleState = null;
+    }
+  }
+  if (!battleState) {
+    battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  }
+
+  function finishTacticalAndReturnToStrategic() {
+    const exported = api.exportBattleState(battleState);
+    const outcome = api.evaluateScenarioOutcome(battleState);
+    localStorage.setItem('pacificwar_tactical_result', JSON.stringify({
+      tacticalState: exported,
+      outcome,
+      completedAt: Date.now()
+    }));
+    localStorage.removeItem('pacificwar_tactical_handoff');
+    window.location.href = './strategic.html';
+  }
+
+  if (isStrategicCampaignBattle && returnStratBtn) {
+    returnStratBtn.style.display = 'inline-block';
+    returnStratBtn.onclick = finishTacticalAndReturnToStrategic;
+  }
+
   const getPlayerSide = () => battleState.playerSide || 'JP';
   const getFactionOf = (side) => battleState.factions?.[side] || null;
   const ownerClass = (o) => o === 'JP' ? 'owner-jp' : o === 'US' ? 'owner-us' : o === 'IT' ? 'owner-it' : 'owner-neutral';
 
-  let selectedType = 'fleet', selectedId = 'jp_3rd_fleet', activeMode = 'inspect';
+  const firstOwnFleet = battleState.fleets.find((f) => f.owner === getPlayerSide());
+  let selectedType = firstOwnFleet ? 'fleet' : 'base';
+  let selectedId = firstOwnFleet ? firstOwnFleet.id : (battleState.bases.find((b) => b.owner === getPlayerSide())?.id || 'rabaul');
+  let activeMode = 'inspect';
   let reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
   let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' }, bombardTargetMode = 'airfield';
   let catalogState = { sideMode: 'own', category: 'ships', roleFilter: 'all' };
@@ -428,12 +465,17 @@
     const res = api.evaluateScenarioOutcome(battleState);
     const jp = res.stats.JP, us = res.stats.US;
     const fmtList = (arr) => arr.length ? arr.join('・') : 'なし';
-    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】第二次ソロモン海戦 戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
+    const returnButtonHtml = isStrategicCampaignBattle
+      ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>`
+      : '';
+
+    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
     $('outcome-modal-body').innerHTML =
       `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;">` +
       `<div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div>` +
       `<div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${res.verdict}</div>` +
-      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">日本軍 ${res.jpNet}pt</b> ／ <b class="owner-us">米軍 ${res.usNet}pt</b> ｜ ヘンダーソン飛行場支配: <b>${api.ownerLabel(res.hendersonOwner)}</b></div></div>` +
+      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">日本軍 ${res.jpNet}pt</b> ／ <b class="owner-us">米軍 ${res.usNet}pt</b> ｜ ヘンダーソン飛行場支配: <b>${api.ownerLabel(res.hendersonOwner)}</b></div>` +
+      `${returnButtonHtml}</div>` +
       `<div class="cat-entry"><div class="cat-entry-head"><b class="owner-jp">日本軍 戦力・損耗内訳</b><span>戦果指数 ${res.jpNet}pt</span></div>` +
       `<div class="spec-grid"><div><b>撃沈喪失:</b> ${jp.sunk.length}隻</div><div><b>大破・航行困難:</b> ${jp.heavyDamaged.length}隻</div>` +
       `<div><b>戦域離脱・生還:</b> ${jp.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${jp.active.length}隻</div>` +
@@ -444,6 +486,10 @@
       `<div><b>戦域離脱・生還:</b> ${us.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${us.active.length}隻</div>` +
       `<div class="spec-full"><b>撃沈艦:</b> ${fmtList(us.sunk)}</div>` +
       `<div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmtList(us.withdrawn)}</div></div></div>`;
+
+    if ($('btn-outcome-return-strat')) {
+      $('btn-outcome-return-strat').onclick = finishTacticalAndReturnToStrategic;
+    }
     outcomeModal.classList.add('open');
   }
 
@@ -1502,12 +1548,14 @@
       addSectionLogs('応急工作・損害経過', dmgControlLines);
     }
 
-    const arrivalLines = [];
-    api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear, battleState.factions).forEach((rf) => {
-      battleState.fleets.push(rf);
-      if (rf.owner === playerSide) arrivalLines.push(`【増援到着】${rf.name}が戦域に到着しました！`);
-    });
-    addSectionLogs('増援到着', arrivalLines);
+    if (!isStrategicCampaignBattle) {
+      const arrivalLines = [];
+      api.spawnReinforcementFleets?.(battleState.currentTurn, battleState.fleets, battleState.eraYear, battleState.factions).forEach((rf) => {
+        battleState.fleets.push(rf);
+        if (rf.owner === playerSide) arrivalLines.push(`【増援到着】${rf.name}が戦域に到着しました！`);
+      });
+      addSectionLogs('増援到着', arrivalLines);
+    }
     addSectionLogs('秘密拠点探知', api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, playerSide, info.phase));
     runReconCheck(info.phase, battleState.currentTurn);
 
@@ -1539,11 +1587,13 @@
 
   window.addEventListener('resize', resizeCanvas);
   startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
-  addLog('戦闘マップ初期化完了（撤退海域・艦隊分離/統合・戦果判定システム稼働）。');
+  addLog(isStrategicCampaignBattle
+    ? '戦略司令部より戦域作戦指揮を受領しました（終了後は「戦略マップへ帰還」で戦果を還元します）。'
+    : '戦闘マップ初期化完了（撤退海域・艦隊分離/統合・戦果判定システム稼働）。');
   runReconCheck('day', battleState.currentTurn);
   resizeCanvas();
-  const initF = battleState.fleets.find((f) => f.id === selectedId);
-  if (initF) selectFleet(initF);
+  if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
+  else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
 })();
 </script>
 </body>
