@@ -303,6 +303,7 @@
 
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
+<script src="./data/ground.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./map/solomon-map.js"></script>
 <script>
@@ -1399,7 +1400,7 @@
   };
   btnStrike.onclick = () => {
     const src = getControllableAirSource();
-    if (src && battleState.currentTurn < maxTurn && activeMode !== 'air_strike') {
+    if (src && battleState.currentTurn < battleState.maxTurn && activeMode !== 'air_strike') {
       if (leftPanel.classList.contains('collapsed')) { leftPanel.classList.remove('collapsed'); $('toggle-left').textContent = '◀ 情報'; resizeCanvas(); }
       setMode('air_strike'); updateUI();
       addLog('モード: 攻撃発進（左パネルで編隊・兵装・目標方針を確認し、敵拠点・敵部隊をタップして発進）');
