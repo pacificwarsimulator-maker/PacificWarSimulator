@@ -63,17 +63,14 @@
     const hasWesternAllies = pair.includes('US') || pair.includes('UK') || pair.includes('NL') || pair.includes('AU');
     const hasEuropeanAxis = pair.includes('DE') || pair.includes('IT');
 
-    // 日中戦争（1937年7月以降）
     if (hasChina && hasAxisAsia) {
       return eraYear > 1937 || (eraYear === 1937 && eraMonth >= 7);
     }
-    // 欧州大戦（独英豪1939年9月〜、蘭1940年5月〜、伊1940年6月〜）
     if (hasEuropeanAxis && hasWesternAllies) {
       if (pair.includes('US')) return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 12);
       if (pair.includes('IT')) return eraYear > 1940 || (eraYear === 1940 && eraMonth >= 6);
       return eraYear > 1939 || (eraYear === 1939 && eraMonth >= 9);
     }
-    // 太平洋戦争（1941年12月以降）
     if (hasAxisAsia && hasWesternAllies) {
       return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 12);
     }
@@ -987,7 +984,7 @@
   };
 
   function createBattleState(options = {}) {
-    const eraYear = options.eraYear || 1942, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
+    const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
     const factions = {};
@@ -1003,7 +1000,7 @@
     return {
       version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08',
       sourceZoneId: options.sourceZoneId || null,
-      eraYear, playerSide,
+      eraYear, eraMonth, playerSide,
       strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
       withdrawalZones: wZones,
@@ -1367,9 +1364,9 @@
     strategicState.currentTurn = nextTurn;
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
     strategicState.eraYear = dateInfo.year;
+    strategicState.eraMonth = dateInfo.month;
     const playerSide = strategicState.playerSide || 'JP';
 
-    // 史実タイムラインイベントの自動発火判定
     const triggeredEvents = [];
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
@@ -1458,7 +1455,6 @@
       });
     });
 
-    // 艦隊移動（1ターン=72時間）および港湾停泊時の自動補給
     (strategicState.fleets || []).forEach((f) => {
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
       if (f.waypoints?.length && !hasBusyShip) {
@@ -1483,7 +1479,6 @@
         if (nearestZone) f.strategicZoneId = nearestZone.id;
       }
 
-      // 航行中でない艦隊が友軍港湾（35nm以内）に停泊していれば燃料・弾薬・缶水を自動補給
       if (!f.waypoints?.length) {
         const nearPort = findNearbyFriendlyBase(f, 35, strategicState.bases);
         if (nearPort && (nearPort.base.portLv || 0) >= 1) {
@@ -1492,7 +1487,6 @@
       }
     });
 
-    // 交戦状態にある陣営間のみ海域遭遇・交戦を判定（平時は交戦発生なし）
     const pendingEncounters = [];
     (world.STRATEGIC_SEA_ZONES || []).forEach((zone) => {
       const zoneFleets = (strategicState.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
@@ -1562,7 +1556,7 @@
     const isSolomonsTheater = zone.tacticalTheaterId === 'solomon_1942_08';
 
     if (isSolomonsTheater && !strategicState?.fleets?.length) {
-      return createBattleState({ eraYear: strategicState?.eraYear || 1942, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
+      return createBattleState({ eraYear: strategicState?.eraYear || 1942, eraMonth: strategicState?.eraMonth || 8, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
     }
 
     const zoneFleets = (strategicState?.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
@@ -1580,6 +1574,7 @@
       scenarioId: zone.tacticalTheaterId || zone.id,
       sourceZoneId: zone.id,
       eraYear: strategicState?.eraYear || 1942,
+      eraMonth: strategicState?.eraMonth || 8,
       playerSide: strategicState?.playerSide || 'JP',
       currentTurn: 1,
       maxTurn: 72,
@@ -1685,7 +1680,7 @@
     if (!battleState || !airApi || !shipApi) return { logs, combatMarkers };
 
     const playerSide = battleState.playerSide || 'JP';
-    const turn = battleState.currentTurn || 1, eraYear = battleState.eraYear || 1942;
+    const turn = battleState.currentTurn || 1, eraYear = battleState.eraYear || 1942, eraMonth = battleState.eraMonth || 8;
     const phase = info?.phase || getTurnInfo(turn, battleState.maxTurn).phase, isDayOrTwilight = phase !== 'night';
 
     if (battleState.mode === 'strategic') advanceFactionResearchAndDoctrine(battleState, 1 / 24, true);
@@ -1704,8 +1699,8 @@
       if (!battleState.aiMemory[aiSide]) battleState.aiMemory[aiSide] = { lastSigintBearing: null, lastSigintOrigin: null, lastSigintTurn: -99, strikeCooldownUntil: 0, alertLevel: 0 };
       const mem = battleState.aiMemory[aiSide], doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
 
-      const enemyAirBases = (battleState.bases || []).filter((b) => isEnemyFaction(b.owner, aiSide) && isBaseKnownTo(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
-      const allEnemyFleets = (battleState.fleets || []).filter((f) => isEnemyFaction(f.owner, aiSide) && (f.ships || []).some((sh) => !sh.sunk));
+      const enemyAirBases = (battleState.bases || []).filter((b) => areFactionsAtWar(b.owner, aiSide, eraYear, eraMonth) && isBaseKnownTo(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
+      const allEnemyFleets = (battleState.fleets || []).filter((f) => areFactionsAtWar(f.owner, aiSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
       const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
       const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
 
@@ -1722,7 +1717,7 @@
       });
 
       const watchtowerAlerts = checkWatchtowerDetections(battleState.airFlights, battleState.bases, phase).filter((rep) => rep.reporterOwner === aiSide);
-      const detectedIncomingEnemyAir = (battleState.airFlights || []).some((fl) => isEnemyFaction(fl.owner, aiSide) && fl.mission === 'strike' && (aiBases.some((b) => (b.airbaseLv || 0) > 0 && calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (getBaseAirSpec(b)?.rangeNm || 0)) || aiFleets.some((f) => calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= getFleetSensors(f, phase).airEffNm)));
+      const detectedIncomingEnemyAir = (battleState.airFlights || []).some((fl) => areFactionsAtWar(fl.owner, aiSide, eraYear, eraMonth) && fl.mission === 'strike' && (aiBases.some((b) => (b.airbaseLv || 0) > 0 && calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (getBaseAirSpec(b)?.rangeNm || 0)) || aiFleets.some((f) => calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= getFleetSensors(f, phase).airEffNm)));
       mem.alertLevel = (detectedIncomingEnemyAir || watchtowerAlerts.length > 0) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
 
       const perceivedContacts = allEnemyFleets.map((ef) => {
@@ -1916,7 +1911,7 @@
         } else if (f.type === 'TP') {
           f.formation = eraYear >= 1943 ? 'dispersed' : 'double_column';
           const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0), hasSupply = f.cargoLoad && SUPPLY_TYPES.some((t) => (f.cargoLoad[t.key] || 0) > 0);
-          const enemyLandingTarget = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && isEnemyFaction(b.owner, aiSide) && b.canLand !== false) || (battleState.bases || []).find((b) => isEnemyFaction(b.owner, aiSide) && b.canLand !== false && isBaseKnownTo(b, aiSide));
+          const enemyLandingTarget = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && areFactionsAtWar(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false) || (battleState.bases || []).find((b) => areFactionsAtWar(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false && isBaseKnownTo(b, aiSide));
           const friendlyBeachhead = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && (b.owner === aiSide || isAlliedFaction(b.owner, aiSide)));
 
           if (nearestContact && nearestContact.d < 65 && isDayOrTwilight) { f.speedMode = 'max'; const pt = calcDestinationPoint(f.lat, f.lon, (calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360, 50); assignSeaRoute(f, pt[0], pt[1]); }
