@@ -179,7 +179,7 @@
           mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd'), mkShip('神風', 'kamikaze_dd'), mkShip('朝風', 'kamikaze_dd')
         ]),
         mkFleet('jp_1935_2nd_fleet', '第二艦隊（条約型重巡・軽空母部隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2600, [
-          mkShip('龍驤', 'ryujo_cv', { rufe_2: 12, alf_94: 8 }),
+          mkShip('龍驤', 'ryujo_cv', { zero_21: 12, val_11: 9, kate_12: 6 }),
           mkShip('高雄', 'takao_ca', { alf_94: 2 }), mkShip('愛宕', 'takao_ca', { alf_94: 2 }),
           mkShip('古鷹', 'furutaka_ca', { alf_94: 1 }), mkShip('青葉', 'aoba_ca', { alf_94: 1 }),
           mkShip('長良', 'nagara_cl'), mkShip('川内', 'sendai_cl'), mkShip('白露', 'shiratsuyu_dd')
