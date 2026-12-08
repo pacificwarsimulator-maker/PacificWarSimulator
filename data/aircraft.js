@@ -15,6 +15,7 @@
     seiran_m6a:mkAir('晴嵐（M6A1）', '晴嵐', 'JP', 'diveBomber', 25, 195, 640, 11, 13, 9, 20, 'bomb', 68, 15, 0.46, '伊400型潜特型専用・800kg爆弾/魚雷搭載の隠密奇襲水上攻撃機', { diveAccuracy: 1.15, torpSpecialist: 1.08, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 64, levelBombPen: 13, levelBombHit: 0.35 }),
     betty_11:  mkAir('一式陸攻一一型', '一式陸攻', 'JP', 'levelBomber', 41, 170, 850, 6, 9, 7, 20, 'torpedo', 60, 13, 0.32, '超長距離雷爆撃／インテグラルタンク防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.72 }, { reconFallbackOrder: 4, levelBombPower: 58, levelBombPen: 11, levelBombHit: 0.22 }),
     rufe_2:    mkAir('二式水上戦闘機', '二式水戦', 'JP', 'fighter', 16, 160, 380, 22, 13, 5, 15, 'bomb', 12, 2, 0.15, '水上機基地運用可・局地防空／フロート抵抗あり', { fragile: true }, { reconFallbackOrder: 13, strafePower: 11 }),
+    f1m2_pete: mkAir('零式水上観測機（F1M2）', '零式水観', 'JP', 'recon', 20, 135, 340, 9, 10, 14, 20, 'bomb', 8, 1, 0.12, '複葉水上観測機・偵察機としては高い空戦機動と薄暮/夜間触接適正', { twilightReconBonus: 1.22, shadowEscapeBonus: 0.78 }, { reconPriority: 5 }),
     e14y_glenn:mkAir('零式小型水上偵察機', '零式小型水偵', 'JP', 'recon', 20, 105, 460, 2, 8, 14, 20, 'bomb', 6, 1, 0.10, '伊号潜水艦格納筒搭載専用・低速だが隠密長距離偵察が可能', { shadowEscapeBonus: 0.85, fragile: true }, { reconPriority: 7 }),
     jake_0:    mkAir('零式三座水偵', '零式水偵', 'JP', 'recon', 20, 130, 520, 3, 10, 16, 24, 'bomb', 10, 1, 0.12, '3座電信員搭乗・高精度索敵＆触接離脱適正', { shadowEscapeBonus: 0.72 }, { reconPriority: 4 }),
     alf_94:    mkAir('九四式水上偵察機', '九四水偵', 'JP', 'recon', 20, 110, 400, 2, 9, 13, 20, 'bomb', 8, 1, 0.10, '低速復葉機・軽巡搭載可／薄暮視認減衰小', { twilightReconBonus: 1.18 }, { reconPriority: 6 }),
@@ -84,7 +85,7 @@
   }
 
   const INITIAL_SHIP_AIR = {
-    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 }, chitose_cs: { jake_0: 8, alf_94: 8 },
+    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 }, chitose_cs: { jake_0: 8, f1m2_pete: 8 },
     kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, takao_early_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
     tone_ca: { jake_0: 5 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
     i_boat_ss: { e14y_glenn: 1 }, i400_ss: { seiran_m6a: 3 },
@@ -93,8 +94,12 @@
   };
 
   const INITIAL_BASE_AIR = {
-    rabaul: { zero_21: 36, betty_11: 48, emily_2: 3, mavis_97: 6 }, buin_shortland: { rufe_2: 6, jake_0: 10 }, santa_isabel: { jake_0: 4 },
-    tulagi: { pby_5: 8 }, guadalcanal: { f4f_4: 19, p400: 14, sbd_3: 12 }, espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
+    rabaul: { zero_21: 36, val_11: 12, betty_11: 42, emily_2: 3, mavis_97: 6 },
+    buin_shortland: { rufe_2: 6, jake_0: 8, f1m2_pete: 10 },
+    santa_isabel: { rufe_2: 4, f1m2_pete: 4, jake_0: 2 },
+    tulagi: { pby_5: 8 },
+    guadalcanal: { f4f_4: 19, p400: 12, sbd_3: 12 },
+    espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
   };
 
   let flightSeq = 1;
