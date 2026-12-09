@@ -1,6 +1,7 @@
 (function(global) {
   const MIN_SCALE = 0.55, MAX_SCALE = 18.0;
   const view = { scale: 3.4, offsetX: 0, offsetY: 0, initialized: false };
+  let lastHitRects = [];
 
   // 投影範囲: 西はインド(66°E) 〜 東はアメリカ西海岸(114°W = 246°E)、南は38°S 〜 北は58°N
   const MIN_LON = 66.0, MAX_LON = 246.0;
@@ -287,11 +288,11 @@
   // 外交関係ベースのカラー決定（自国=青、同盟=緑、交戦国/敵=赤、中立・非交戦国=黄）
   function resolveDiplomaticColor(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
     const logistics = global.SolomonLogistics;
-    if (!owner || owner === 'NEUTRAL') return '#eab308'; // 黄色（中立・非交戦）
-    if (owner === playerSide) return '#3b82f6'; // 青（自国・友軍）
-    if (logistics?.isAlliedFaction?.(owner, playerSide)) return '#22c55e'; // 緑（同盟国）
-    if (logistics?.areFactionsAtWar?.(owner, playerSide, eraYear, eraMonth)) return '#ef4444'; // 赤（交戦国）
-    return '#eab308'; // 黄色（平時・非交戦国）
+    if (!owner || owner === 'NEUTRAL') return '#eab308';
+    if (owner === playerSide) return '#3b82f6';
+    if (logistics?.isAlliedFaction?.(owner, playerSide)) return '#22c55e';
+    if (logistics?.areFactionsAtWar?.(owner, playerSide, eraYear, eraMonth)) return '#ef4444';
+    return '#eab308';
   }
 
   const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };
@@ -311,7 +312,7 @@
         && logistics.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) <= fleetDetectRange);
   }
 
-  // 外洋行動中艦隊のクラスタリング配置（入港中艦隊は海図非表示）
+  // 外洋行動中艦隊のクラスタリング配置
   function computeFleetScreenNodes(fleets, w, h) {
     const nodes = fleets.map((f) => {
       const pos = geoToPixel(f.lat, f.lon, w, h);
@@ -353,12 +354,13 @@
     return rect;
   }
 
-  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) {
+  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null) {
     const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9);
     if (!rect) return false;
     ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
     ctx.fillStyle = textColor; ctx.fillText(text, x, y);
+    if (hitTarget) lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item });
     return true;
   }
 
@@ -376,7 +378,6 @@
     const s = view.scale;
 
     const visibleFleets = allFleets.filter((f) => isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
-    // 入港中（dockedBaseId あり）の艦隊は海図上には出さず拠点内へ格納
     const seaFleets = visibleFleets.filter((f) => !f.dockedBaseId);
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => {
@@ -385,6 +386,7 @@
 
     const maxVisibleTier = s < 1.35 ? 1 : s < 2.25 ? 2 : 3;
     const occupied = [];
+    lastHitRects = [];
 
     ctx.clearRect(0, 0, w, h);
 
@@ -611,7 +613,6 @@
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // 在泊艦隊インジケータ（拠点内に艦隊が格納されている場合の白点）
       if (dockedCnt > 0) {
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#040b12';
@@ -637,12 +638,12 @@
         if (drawPillBadge(ctx, bLabel, lx, ly, bFont,
           isSel ? 'rgba(12, 28, 48, 0.94)' : 'rgba(4, 12, 20, 0.84)',
           isSel ? '#ffffff' : bTier === 1 ? '#f8fafc' : '#cbd5e1',
-          isSel ? col : null, w, h, occupied, 12)) break;
+          isSel ? col : null, w, h, occupied, 12, { type: 'base', item: b })) break;
       }
       ctx.restore();
     });
 
-    // 7. 外洋行動中艦隊・船団の移動予定航路＆アイコン描画（入港中は非表示）
+    // 7. 外洋行動中艦隊・船団の移動予定航路＆アイコン描画
     seaFleets.forEach((f) => {
       if (!f.waypoints?.length || f.owner !== playerSide) return;
       const pts = [[f.lat, f.lon], ...f.waypoints].map(([lat, lon]) => geoToPixel(lat, lon, w, h));
@@ -711,7 +712,7 @@
         if (drawPillBadge(ctx, fLabel, lx, ly, fFont,
           isSel ? 'rgba(12, 28, 48, 0.94)' : 'rgba(6, 18, 30, 0.88)',
           isSel ? '#ffffff' : '#e2e8f0',
-          isSel ? '#ffffff' : col, w, h, occupied, 12)) break;
+          isSel ? '#ffffff' : col, w, h, occupied, 12, { type: 'fleet', item: f })) break;
       }
       ctx.restore();
     });
@@ -753,13 +754,21 @@
     });
     if (best) return best;
 
+    const hitFleetLabel = lastHitRects.find((hr) => hr.type === 'fleet' && cx >= hr.rect.x - 2 && cx <= hr.rect.x + hr.rect.w + 2 && cy >= hr.rect.y - 2 && cy <= hr.rect.y + hr.rect.h + 2);
+    if (hitFleetLabel) return { type: 'fleet', item: hitFleetLabel.item };
+
     (bases || []).forEach((b) => {
       if ((b.tier || 2) > maxVisibleTier) return;
       const pos = geoToPixel(b.lat, b.lon, w, h);
       const d = Math.hypot(pos.x - cx, pos.y - cy);
       if (d < minD) { minD = d; best = { type: 'base', item: b }; }
     });
-    return best;
+    if (best) return best;
+
+    const hitBaseLabel = lastHitRects.find((hr) => hr.type === 'base' && cx >= hr.rect.x - 2 && cx <= hr.rect.x + hr.rect.w + 2 && cy >= hr.rect.y - 2 && cy <= hr.rect.y + hr.rect.h + 2);
+    if (hitBaseLabel) return { type: 'base', item: hitBaseLabel.item };
+
+    return null;
   }
 
   global.SolomonStrategicMap = {
