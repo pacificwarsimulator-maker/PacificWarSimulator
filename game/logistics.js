@@ -278,7 +278,7 @@
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
     US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_cv', 'chitose_cs', 'fuso_bb', 'ise_bb', 'kongo_1935_bb', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_cl', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
   };
-  const PREWAR_KNOWN_AIR = { JP: ['hawk_3', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['a2n_90', 'd1a1_94', 'b2m_89', 'h4h_91', 'zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
+  const PREWAR_KNOWN_AIR = { JP: ['hawk_3', 'f2a_buffalo', 'tbd_devastator', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['a2n_90', 'a5m_96', 'd1a1_94', 'b2m_89', 'g2h_95', 'g3m_96', 'h4h_91', 'zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
 
   function createDefaultIntelCatalog() {
     const cat = {};
@@ -810,9 +810,11 @@
   function evaluateSigintInterceptions(fleets, baseList = bases, playerSide = 'JP', factions = null) {
     const reports = [], intelBases = (baseList || []).filter((b) => (b.owner === playerSide || isAlliedFaction(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
     if (!intelBases.length) return reports;
-    const sigintProb = Math.min(0.85, 0.55 + (factions?.[playerSide]?.techBonuses?.sigintBonus || 0));
+    const sigintProb = Math.min(0.88, 0.55 + (factions?.[playerSide]?.techBonuses?.sigintBonus || 0));
     (fleets || []).filter((f) => isEnemyFaction(f.owner, playerSide) && f.radioSilence === false && !f.intel?.[playerSide]?.visible).forEach((ef) => {
-      const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < sigintProb).map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
+      const antiSigint = factions?.[ef.owner]?.techBonuses?.antiSigintBonus || 0;
+      const effProb = Math.max(0.15, sigintProb - antiSigint * 0.5);
+      const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < effProb).map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
       if (hits.length) reports.push(`【通信傍受】${hits.join('・')}に${ef.type === 'SS' ? `${ownerLabel(ef.owner)}潜水艦` : `${ownerLabel(ef.owner)}艦隊`}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
     });
     return reports;
@@ -1007,6 +1009,9 @@
     const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && (c.owner === base.owner || isAlliedFaction(c.owner, base.owner)));
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
     if (eraYear < entry.minYear) return { ok: false, reason: `${entry.minYear}年以降に建造可能となる艦級です。` };
+    if (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear)) {
+      return { ok: false, reason: '対応する海軍・陸軍技術ツリーの設計研究が未完了のため起工できません。' };
+    }
 
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     if (strategicState.buildQueue.filter((q) => q.baseId === base.id).length >= 3) return { ok: false, reason: `${base.short}の建造船台（最大3隻同時）が満杯です。` };
@@ -1289,7 +1294,7 @@
       const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
 
       const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1), sigintFixes = [];
-      const aiSigintProb = Math.min(0.85, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
+      const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
       allEnemyFleets.forEach((ef) => {
         if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
         const hits = sigintBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < aiSigintProb);
@@ -1388,11 +1393,11 @@
           }
         }
 
-        const reconCap = airApi.getReconCapability('base', b, 3);
+        const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
         if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && (b.fuel || 0) >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
           const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
-          const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase);
+          const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
           if (recRes.ok && recRes.flights?.length) { battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); b.aiLastReconTurn = turn; }
         }
       });
@@ -1460,12 +1465,12 @@
               }
             }
           }
-          const reconCap = airApi.getReconCapability('fleet', f, 3);
+          const reconCap = airApi.getReconCapability('fleet', f, 3, battleState.factions);
           if (!launchedAirThisTurn && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon') && !visibleContacts.length && (turn - (f.aiLastReconTurn || -9)) >= 3) {
             const prevSilence = f.radioSilence; f.radioSilence = false;
             const bearing = chooseSearchBearing(f.lat, f.lon, keyBase && calcNauticalMiles(f.lat, f.lon, keyBase.lat, keyBase.lon) > 30 ? calcBearingDeg(f.lat, f.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
             const lines = Math.min(reconCap.maxLines, 3);
-            const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines }, phase);
+            const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines }, phase, battleState.factions);
             if (recRes.ok && recRes.flights?.length) { battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); f.aiLastReconTurn = turn; launchedAirThisTurn = true; }
             else f.radioSilence = prevSilence;
           }
