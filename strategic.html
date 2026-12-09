@@ -83,11 +83,12 @@
   .hoi-tree-stage { position: relative; padding: 18px 22px 28px; min-width: max-content; }
   .hoi-svg-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
   .hoi-grid { position: relative; z-index: 2; display: grid; column-gap: 26px; row-gap: 32px; }
-  .hoi-node { width: 182px; min-height: 104px; background: rgba(8, 22, 38, 0.96); border: 1.5px solid #2c5b85; border-radius: 6px; padding: 7px 8px; font-size: 10px; line-height: 1.36; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5); }
+  .hoi-node { width: 182px; min-height: 104px; background: rgba(8, 22, 38, 0.96); border: 1.5px solid #2c5b85; border-radius: 6px; padding: 7px 8px; font-size: 10px; line-height: 1.36; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5); transition: opacity 0.15s; }
   .hoi-node.unlocked { border-color: #52c41a; background: rgba(15, 48, 28, 0.94); box-shadow: 0 0 10px rgba(82, 196, 26, 0.28); }
   .hoi-node.available { border-color: #ffd166; background: rgba(24, 46, 68, 0.96); }
   .hoi-node.active-research { border-color: #38bdf8; background: rgba(14, 44, 72, 0.96); box-shadow: 0 0 10px rgba(56, 189, 248, 0.38); }
-  .hoi-node.excluded { opacity: 0.44; border-color: #7f1d1d; background: rgba(30, 12, 14, 0.85); }
+  .hoi-node.excluded { opacity: 0.42; border-color: #7f1d1d; background: rgba(30, 12, 14, 0.85); }
+  .hoi-node.dimmed-branch { opacity: 0.38; }
   .hoi-node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; margin-bottom: 3px; }
   .hoi-node-title { font-weight: bold; color: #f1f5f9; font-size: 10.5px; }
   .hoi-node.unlocked .hoi-node-title { color: #b7eb8f; }
@@ -228,7 +229,7 @@
 
   let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure', routeAssignMode = false;
-  let activeTreeTab = 'naval', activeDoctrineBranch = 'all';
+  let activeTreeTab = 'naval', activeDoctrineBranch = 'all', treeNotice = '';
   const logs = [];
 
   bindAll(document, 'data-close-modal', (id) => $(id)?.classList.remove('open'));
@@ -401,7 +402,6 @@
       const dst = cardCenters.get(n.key);
       if (!dst) return;
 
-      // 1. 縦の前提線 (prereq)
       (n.prereq || []).forEach((pk) => {
         const src = cardCenters.get(pk);
         if (!src) return;
@@ -411,7 +411,6 @@
         svgHtml += `<polygon points="${dst.cx - 4.5},${dst.top - 5.5} ${dst.cx + 4.5},${dst.top - 5.5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
       });
 
-      // 2. 横の排他分岐線 (mutuallyExclusive: >< アイコン)
       (n.mutuallyExclusive || []).forEach((exKey) => {
         const pairId = [n.key, exKey].sort().join('::');
         if (drawnExPairs.has(pairId)) return;
@@ -447,10 +446,8 @@
     viewportEl.addEventListener('mousemove', (e) => {
       if (!isDown) return;
       e.preventDefault();
-      const x = e.pageX - viewportEl.offsetLeft;
-      const y = e.pageY - viewportEl.offsetTop;
-      viewportEl.scrollLeft = scrollLeft - (x - startX);
-      viewportEl.scrollTop = scrollTop - (y - startY);
+      viewportEl.scrollLeft = scrollLeft - ((e.pageX - viewportEl.offsetLeft) - startX);
+      viewportEl.scrollTop = scrollTop - ((e.pageY - viewportEl.offsetTop) - startY);
     });
   }
 
@@ -475,17 +472,17 @@
       extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
       const branches = [
-        { key: 'all', label: '全系統表示' },
-        { key: 'naval_doc', label: '海軍砲雷・潜水戦訓' },
-        { key: 'air_doc', label: '航空機動部隊戦訓' },
-        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓' }
+        { key: 'all', label: '全系統ハイライト', scrollCol: 0 },
+        { key: 'naval_doc', label: '海軍砲雷・潜水戦訓', scrollCol: 0 },
+        { key: 'air_doc', label: '航空機動部隊戦訓', scrollCol: 1 },
+        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓', scrollCol: 4 }
       ];
-      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フィルタ:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}">${br.label}</button>`).join('')}</div></div>`;
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}" data-scroll-col="${br.scrollCol}">${br.label}</button>`).join('')}</div></div>`;
     } else {
       extraCtrlHtml = `<div class="hoi-subbar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※ドラッグまたはスクロールで全体俯瞰可</span></div>`;
     }
 
-    const nodes = api.getTreeNodesByTab(side, activeTreeTab, activeDoctrineBranch);
+    const nodes = api.getTreeNodesByTab(side, activeTreeTab);
     const maxTier = nodes.reduce((m, n) => Math.max(m, n.tier || 0), 0);
     const numCols = Math.max(curTabMeta.cols || 5, nodes.reduce((m, n) => Math.max(m, (n.col || 0) + 1), 3));
     const gridCells = [];
@@ -502,10 +499,11 @@
         const lockedByEx = !unl && api.isNodeLockedByExclusion(fState, n);
         const prereqOk = (n.prereq || []).every((pk) => isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk));
         const yearOk = strategicState.eraYear >= n.minYear;
+        const dimCls = (isDoc && activeDoctrineBranch !== 'all' && (n.branch || 'naval_doc') !== activeDoctrineBranch) ? 'dimmed-branch' : '';
 
         if (isDoc) {
           const canBuy = !unl && !lockedByEx && prereqOk && yearOk && (fState.doctrinePoints || 0) >= n.costPts;
-          const cls = unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : '';
+          const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : ''} ${dimCls}`;
           const statusTag = unl ? '✅ 確立済' : lockedByEx ? '🔒 排他ロック' : `${n.costPts}pt (${n.minYear}〜)`;
           const btnHtml = unl ? '' : lockedByEx
             ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>`
@@ -521,11 +519,11 @@
           const pct = unl ? 100 : Math.min(100, Math.round((prog / n.requiredDays) * 100));
           const foc = (fState.activeResearchKeys || []).includes(n.key);
           const avail = !unl && !lockedByEx && prereqOk && yearOk;
-          const cls = unl ? 'unlocked' : lockedByEx ? 'excluded' : foc ? 'active-research' : avail ? 'available' : '';
+          const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : foc ? 'active-research' : avail ? 'available' : ''} ${dimCls}`;
           const statusTag = unl ? '✅ 実用化' : lockedByEx ? '🔒 排他ロック' : `${Math.round(prog)}/${n.requiredDays}日`;
           const btnHtml = unl ? '' : lockedByEx
             ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>`
-            : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中' : '研究枠に指定'}</button>`
+            : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>`
             : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
           gridCells.push(
             `<div class="hoi-node ${cls}" data-node-key="${n.key}">` +
@@ -538,19 +536,36 @@
       }
     }
 
+    const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">⚠ ${treeNotice}</div>` : '';
     const body = $('tech-modal-body');
     body.innerHTML =
       `<div class="hoi-subbar">` +
       `<span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span>` +
-      `<span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b> <span style="font-size:9.5px;color:#9bc5e8;">(演練・実戦・歴史イベントで獲得)</span></span></div>` +
+      `<span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b> <span style="font-size:9.5px;color:#9bc5e8;">(演練・実戦・歴史イベントで獲得)</span></span>${noticeHtml}</div>` +
       `${tabBarHtml}${extraCtrlHtml}` +
       `<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 182px);">${gridCells.join('')}</div></div></div>`;
 
-    bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; renderTechModal(); });
-    bindAll(body, 'data-doc-branch', (br) => { activeDoctrineBranch = br; renderTechModal(); });
-    bindAll(body, 'data-torp-key', (k) => { const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(); } });
-    bindAll(body, 'data-doc-key', (k) => { const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) return addStratLog(`戦訓採用不可: ${r.reason}`); addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(); });
-    bindAll(body, 'data-tech-focus', (k) => { const cur = new Set(fState.activeResearchKeys || []); cur.has(k) ? cur.delete(k) : cur.add(k); api.setResearchFocus(fState, side, Array.from(cur), strategicState.eraYear); renderTechModal(); });
+    bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; treeNotice = ''; renderTechModal(); });
+    bindAll(body, 'data-doc-branch', (br, el) => {
+      activeDoctrineBranch = br;
+      const colIdx = Number(el?.dataset?.scrollCol || 0);
+      renderTechModal();
+      const vp = $('hoi-tree-viewport');
+      if (vp) vp.scrollLeft = Math.max(0, colIdx * 208 - 20);
+    });
+    bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(); } });
+    bindAll(body, 'data-doc-key', (k) => {
+      treeNotice = '';
+      const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear);
+      if (!r.ok) { treeNotice = r.reason; addStratLog(`戦訓採用不可: ${r.reason}`); renderTechModal(); return; }
+      addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal();
+    });
+    bindAll(body, 'data-tech-focus', (k) => {
+      treeNotice = '';
+      const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear);
+      if (!r.ok) { treeNotice = r.reason; addStratLog(`研究指定不可: ${r.reason}`); }
+      renderTechModal();
+    });
 
     attachTreeDragScroll($('hoi-tree-viewport'));
     $('tech-modal').classList.add('open');
@@ -798,7 +813,7 @@
     if (strategicState.pendingEncounters.length > 0) openEncounterModal(strategicState.pendingEncounters[0]);
   };
 
-  $('btn-open-tech').onclick = renderTechModal;
+  $('btn-open-tech').onclick = () => { treeNotice = ''; renderTechModal(); };
   $('btn-open-dock').onclick = renderDockModal;
   $('btn-open-factions').onclick = renderFactionModal;
   $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? openEncounterModal(strategicState.pendingEncounters[0]) : addStratLog('現在交戦中の海域はありません（交戦発生時、またはタイトル画面のショートシナリオから戦術マップへ移行できます）。');
@@ -857,7 +872,7 @@
     if (cur.initialized) smap.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
     updateAll();
     if ($('tech-modal').classList.contains('open')) {
-      requestAnimationFrame(() => drawHoiTreeConnectors(api.getTreeNodesByTab(strategicState.playerSide, activeTreeTab, activeDoctrineBranch)));
+      requestAnimationFrame(() => drawHoiTreeConnectors(api.getTreeNodesByTab(strategicState.playerSide, activeTreeTab)));
     }
   }
 
