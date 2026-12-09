@@ -13,7 +13,7 @@
   }
 
   const STRATEGIC_SCENARIOS = [
-    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。技術開発と造船工廠での新造艦建造・兵装改装を長期計画で進め、来るべき大戦へ備えます。' },
+    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。三段甲板空母や第一次改装戦艦の近代化改装、艦隊・基地での演練による戦訓確立を進め、大陸戦線および来るべき大戦へ備えます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
@@ -108,11 +108,13 @@
 
   const SHIP_BUILD_CATALOG = [
     ['shokaku_cv', 'JP', 1937, 270, [600, 450, 900], '新造正規空母'], ['ryujo_cv', 'JP', 1935, 180, [380, 280, 550], '新造軽空母'],
-    ['chitose_cs', 'JP', 1936, 165, [320, 240, 480], '新造水上機母艦'], ['kongo_bb', 'JP', 1935, 300, [800, 700, 1200], '新造高速戦艦'],
+    ['chitose_cs', 'JP', 1936, 165, [320, 240, 480], '新造水上機母艦'], ['kongo_bb', 'JP', 1937, 300, [800, 700, 1200], '新造高速戦艦'],
     ['nagato_bb', 'JP', 1935, 330, [900, 800, 1350], '新造主力戦艦'], ['tone_ca', 'JP', 1937, 210, [480, 400, 700], '新造航空重巡'],
-    ['mogami_ca', 'JP', 1935, 195, [450, 380, 680], '新造重巡'], ['akizuki_dd', 'JP', 1941, 135, [240, 220, 360], '新造防空駆逐艦'],
-    ['yugumo_dd', 'JP', 1940, 120, [210, 190, 320], '新造艦隊駆逐艦'], ['kagero_dd', 'JP', 1938, 120, [200, 180, 310], '新造駆逐艦'],
-    ['pb_patrol', 'JP', 1939, 60, [100, 90, 160], '新造哨戒艇'], ['tp_transport', 'JP', 1935, 45, [90, 40, 150], '特設輸送船'],
+    ['mogami_cl', 'JP', 1935, 180, [420, 350, 640], '新造大型軽巡'], ['mogami_ca', 'JP', 1937, 195, [450, 380, 680], '新造重巡'],
+    ['shiratsuyu_dd', 'JP', 1935, 110, [180, 160, 270], '新造白露型駆逐艦'], ['asashio_dd', 'JP', 1937, 115, [190, 170, 290], '新造朝潮型駆逐艦'],
+    ['kagero_dd', 'JP', 1938, 120, [200, 180, 310], '新造駆逐艦'], ['yugumo_dd', 'JP', 1940, 120, [210, 190, 320], '新造艦隊駆逐艦'],
+    ['akizuki_dd', 'JP', 1941, 135, [240, 220, 360], '新造防空駆逐艦'], ['pb_patrol', 'JP', 1939, 60, [100, 90, 160], '新造哨戒艇'],
+    ['tp_transport', 'JP', 1935, 45, [90, 40, 150], '特設輸送船'], ['kaidai_ss', 'JP', 1935, 125, [200, 180, 290], '海大型大型潜水艦'],
     ['i_boat_ss', 'JP', 1936, 135, [220, 200, 320], '伊号潜水艦'], ['i_boat_c_ss', 'JP', 1940, 140, [230, 220, 330], '伊号丙型母潜'],
     ['i400_ss', 'JP', 1944, 210, [360, 300, 520], '伊400型潜特型'], ['maruyu_ss', 'JP', 1943, 45, [70, 30, 110], 'まるゆ輸送艇'],
     ['yorktown_cv', 'US', 1936, 240, [620, 480, 920], '新造正規空母'], ['wasp_cv', 'US', 1938, 210, [520, 420, 780], '新造中型空母'],
@@ -123,17 +125,20 @@
     ['maiale_ss', 'IT', 1939, 30, [45, 60, 80], 'マイアーレ人間魚雷']
   ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({ classKey, owner, minYear, buildDays, cost: { fuel, ammo, cement }, defaultPrefix }));
 
+  // 歴史イベント定義（戦訓ポイント獲得条件に連動）
   const STRATEGIC_TIMELINE_EVENTS = [
-    ['ev_1936_london', 1936, 1, '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争が本格化。'],
-    ['ev_1937_marco_polo', 1937, 7, '盧溝橋事件・日中全面戦争勃発', '日本軍と中華民国・中共軍の全面衝突が開始。大陸沿岸封鎖と内陸補給戦が激化。'],
-    ['ev_1939_ww2_eu', 1939, 9, '第二次世界大戦（欧州戦線）勃発', '独英仏が交戦状態に突入。英東洋艦隊・豪州軍の戦時動員とUボート通商破壊が開始。'],
-    ['ev_1940_tripartite', 1940, 9, '日独伊三国同盟締結・北部仏印進駐', '日独伊の枢軸陣営が連携を強化。欧州からの技術供与および東南アジア資源地帯への圧力が高まる。'],
-    ['ev_1941_pacific_war', 1941, 12, '太平洋戦争開戦（真珠湾・マレー沖・比島進攻）', '日本軍と米・英・蘭・豪連合軍が全面開戦。南方の油田・航空基地を巡る大海戦時代へ突入。'],
-    ['ev_1942_solomons', 1942, 8, 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。'],
-    ['ev_1943_italy_armistice', 1943, 9, 'イタリア休戦・連合軍の反攻本格化', '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。'],
-    ['ev_1944_marianas_leyte', 1944, 6, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
-    ['ev_1945_endgame', 1945, 5, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
-  ].map(([id, year, month, title, desc]) => ({ id, year, month, title, desc }));
+    ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
+    ['ev_1936_london', 1936, 1, 10, '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争と近代化大改装が本格化。'],
+    ['ev_1937_marco_polo', 1937, 7, 20, '盧溝橋事件・日中全面戦争勃発', '日本軍と中華民国・中共軍の全面衝突が開始。大陸沿岸封鎖、渡洋爆撃および敵前強襲上陸の実戦戦訓が蓄積される。'],
+    ['ev_1939_nomonhan', 1939, 5, 18, 'ノモンハン事件（満蒙国境紛争）', 'ソ連機械化部隊との激しい砲兵・機甲・航空戦から、対戦車火力・重砲支援および地上航空協同の戦訓を獲得。'],
+    ['ev_1939_ww2_eu', 1939, 9, 10, '第二次世界大戦（欧州戦線）勃発', '独英仏が交戦状態に突入。英東洋艦隊・豪州軍の戦時動員とUボート通商破壊が開始。'],
+    ['ev_1940_tripartite', 1940, 9, 12, '日独伊三国同盟締結・北部仏印進駐', '日独伊の枢軸陣営が連携を強化。欧州からの技術供与および東南アジア資源地帯への圧力が高まる。'],
+    ['ev_1941_pacific_war', 1941, 12, 25, '太平洋戦争開戦（真珠湾・マレー沖・比島進攻）', '日本軍と米・英・蘭・豪連合軍が全面開戦。南方の油田・航空基地を巡る大海戦時代へ突入。'],
+    ['ev_1942_solomons', 1942, 8, 20, 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。'],
+    ['ev_1943_italy_armistice', 1943, 9, 15, 'イタリア休戦・連合軍の反攻本格化', '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。'],
+    ['ev_1944_marianas_leyte', 1944, 6, 20, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
+    ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
+  ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r]));
@@ -149,17 +154,71 @@
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
+
+      // 1935年時点の時代適合型地上部隊・装備
+      const buildInitialGround = () => {
+        if (owner === 'NEUTRAL') return [];
+        const is1935 = scenarioId === 'long_1935_01_01';
+        if (owner === 'JP') {
+          if (is1935 && ['dalian', 'busan'].includes(id)) {
+            return [{
+              id: `${id}_garrison`, name: `${short}駐屯師団・戦車隊`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100,
+              equipment: { type92_hmg: 16, type91_10cm: 12, type89_iro: 10, daihatsu_lc: 8 }
+            }];
+          }
+          return [{
+            id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100,
+            equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, daihatsu_lc: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 }
+          }];
+        }
+        if (owner === 'CN') {
+          return [{
+            id: `${id}_garrison`, name: `国民革命軍 ${short}警備師団`, owner: 'CN', category: 'infantry', manpower: portLv >= 2 || tier === 1 ? 3600 : 2200, orgPct: 95,
+            equipment: { cn_75mm_field: 10, cn_20mm_aa: 6 }
+          }];
+        }
+        if (owner === 'CCP') {
+          return [{
+            id: `${id}_garrison`, name: `紅軍・八路軍 ${short}守備隊`, owner: 'CCP', category: 'infantry', manpower: 1800, orgPct: 95,
+            equipment: { cn_75mm_field: 4 }
+          }];
+        }
+        if (owner === 'MAN') {
+          return [{
+            id: `${id}_garrison`, name: `満州国軍 ${short}警備旅団`, owner: 'MAN', category: 'infantry', manpower: 1600, orgPct: 90,
+            equipment: { type92_hmg: 6, type91_10cm: 4 }
+          }];
+        }
+        return [{
+          id: `${id}_garrison`, name: `${short}守備・警備隊`, owner, category: 'infantry', manpower: portLv >= 4 ? 1800 : 800, orgPct: 100,
+          equipment: is1935 ? { us_5in51_coastal: 2 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }
+        }];
+      };
+
+      // 1935年時点の拠点航空隊（九〇艦戦・九五陸攻・九一飛行艇・中華民国ホークIII）
+      let initAirUnits;
+      if (scenarioId === 'long_1935_01_01') {
+        if (id === 'yokosuka') initAirUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
+        else if (id === 'kure') initAirUnits = { a2n_90: 12, b2m_89: 12 };
+        else if (id === 'sasebo') initAirUnits = { a2n_90: 12, g2h_95: 9, h4h_91: 4 };
+        else if (id === 'takao_tw') initAirUnits = { a2n_90: 12, g2h_95: 12 };
+        else if (id === 'dalian') initAirUnits = { a2n_90: 9, g2h_95: 6 };
+        else if (id === 'nanjing') initAirUnits = { hawk_3: 18 };
+        else if (id === 'shanghai') initAirUnits = { hawk_3: 15 };
+        else if (id === 'wuhan') initAirUnits = { hawk_3: 12 };
+        else if (id === 'pearl_harbor') initAirUnits = { pby_5: 6 };
+        else if (id === 'singapore') initAirUnits = { pby_5: 4 };
+      }
+
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
         waterSource: terrainSize === 'atoll' ? 'none' : 'river', canLand: portLv > 0,
         fuel: pf * 12, ammo: pa * 12, food: pfo * 12, water: pw * 12, cement: pc * 10,
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
         prodPerTurn: { fuel: pf, ammo: pa, food: pfo, water: pw, cement: pc }, runwayDamage: 0,
-        groundUnits: owner === 'NEUTRAL' ? [] : [{
-          id: `${id}_garrison`, name: `${short}守備・設営隊`, owner, category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100,
-          equipment: owner === 'JP' ? { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }
-        }],
-        knownBy: { JP: true, US: true },
+        airUnits: initAirUnits,
+        groundUnits: buildInitialGround(),
+        knownBy: { JP: true, US: true, CN: true },
         routes: (routeIds || []).map((toId) => { const d = rowMap.get(toId); return { to: toId, waypoints: [], nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 }; }),
         landRoutes: []
       };
@@ -193,33 +252,72 @@
 
     if (scenarioId === 'long_1935_01_01') {
       return [
-        mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦部隊）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3200, [
-          mkShip('長門', 'nagato_bb', { alf_94: 2 }), mkShip('陸奥', 'nagato_bb', { alf_94: 2 }),
-          mkShip('金剛', 'kongo_bb', { alf_94: 2 }), mkShip('比叡', 'kongo_bb', { alf_94: 2 }),
-          mkShip('妙高', 'myoko_ca', { alf_94: 2 }), mkShip('那智', 'myoko_ca', { alf_94: 2 }),
-          mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd'), mkShip('神風', 'kamikaze_dd'), mkShip('朝風', 'kamikaze_dd')
+        // === 日本海軍（1935年1月1日 史実ベースライン編成） ===
+        mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
+          mkShip('扶桑', 'fuso_bb', { alf_94: 2 }),
+          mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
+          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }),
+          mkShip('比叡', 'kongo_1935_bb', { alf_94: 2 }),
+          mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
+          mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
+          mkShip('吹雪', 'fubuki_dd'), mkShip('白雪', 'fubuki_dd'), mkShip('初雪', 'fubuki_dd'), mkShip('叢雲', 'fubuki_dd')
         ]),
-        mkFleet('jp_1935_2nd_fleet', '第二艦隊（条約型重巡・軽空母部隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2600, [
-          mkShip('龍驤', 'ryujo_cv', { zero_21: 12, val_11: 9, kate_12: 6 }),
-          mkShip('高雄', 'takao_ca', { alf_94: 2 }), mkShip('愛宕', 'takao_ca', { alf_94: 2 }),
-          mkShip('古鷹', 'furutaka_ca', { alf_94: 1 }), mkShip('青葉', 'aoba_ca', { alf_94: 1 }),
-          mkShip('長良', 'nagara_cl'), mkShip('川内', 'sendai_cl'), mkShip('白露', 'shiratsuyu_dd')
+        mkFleet('jp_1935_2nd_fleet', '第二艦隊（二航戦・条約型巡洋艦隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2900, [
+          mkShip('加賀', 'kaga_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
+          mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, b2m_89: 12 }),
+          mkShip('妙高', 'myoko_ca', { alf_94: 2 }),
+          mkShip('高雄', 'takao_ca', { alf_94: 2 }),
+          mkShip('最上', 'mogami_cl', { alf_94: 2 }),
+          mkShip('三隈', 'mogami_cl', { alf_94: 2 }),
+          mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
         ]),
-        mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・佐世保警備隊）', '第三艦隊', 'JP', 'CL', 'double_column', 'sasebo', 1900, [
-          mkShip('夕張', 'yubari_cl'), mkShip('天龍', 'tenryu_cl'), mkShip('追風', 'kamikaze_dd'), mkShip('弥生', 'mutsuki_dd')
+        mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・佐世保警備隊）', '第三艦隊', 'JP', 'CL', 'double_column', 'sasebo', 2100, [
+          mkShip('球磨', 'kuma_cl', { alf_94: 1 }),
+          mkShip('多摩', 'kuma_cl', { alf_94: 1 }),
+          mkShip('夕張', 'yubari_cl'),
+          mkShip('天龍', 'tenryu_cl'),
+          mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
+        ]),
+        mkFleet('jp_1935_sub_ron', '第一潜水戦隊（海大型潜水艦隊）', '第一潜戦', 'JP', 'SS', 'double_column', 'kure', 1200, [
+          mkShip('伊53', 'kaidai_ss')
         ]),
         mkFleet('jp_1935_south_seas', '第四艦隊（南洋警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'truk', 1800, [
-          mkShip('神通', 'sendai_cl'), mkShip('卯月', 'mutsuki_dd'), mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
+          mkShip('神通', 'sendai_cl', { alf_94: 1 }),
+          mkShip('神風', 'kamikaze_dd'),
+          mkShip('特設輸送船1号', 'tp_transport'),
+          mkShip('特設輸送船2号', 'tp_transport')
         ]),
-        mkFleet('us_1935_pacific', '米合衆国艦隊（サンディエゴ・真珠湾駐留）', '米太平洋艦隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
-          mkShip('レキシントン', 'lexington_cv', { f4f_4: 16, sbd_3: 18 }), mkShip('サラトガ', 'lexington_cv', { f4f_4: 16, sbd_3: 18 }),
-          mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ポートランド', 'portland_ca'), mkShip('ファラガット', 'farragut_dd'), mkShip('ポーター', 'porter_dd')
+
+        // === 中華民国海軍（CN：1935年シナリオのメイン対峙勢力） ===
+        mkFleet('cn_1935_1st_fleet', '中華民国海軍第一艦隊（上海・呉淞駐留）', '民国第一艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1400, [
+          mkShip('寧海', 'yubari_cl'),
+          mkShip('平海', 'yubari_cl'),
+          mkShip('海容', 'tenryu_cl'),
+          mkShip('逸仙', 'pb_patrol')
         ]),
-        mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備部隊）', '米アジア艦隊', 'US', 'CA', 'double_column', 'manila', 2000, [
-          mkShip('ヒューストン', 'neworleans_ca'), mkShip('S-38', 's_boat_ss')
+        mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [
+          mkShip('応瑞', 'tenryu_cl'),
+          mkShip('肇和', 'tenryu_cl'),
+          mkShip('永健', 'pb_patrol')
         ]),
-        mkFleet('uk_1935_china_station', '英東洋艦隊（シンガポール警備隊）', '英東洋艦隊', 'UK', 'CA', 'double_column', 'singapore', 2200, [
-          mkShip('ケント', 'neworleans_ca'), mkShip('サフォーク', 'neworleans_ca'), mkShip('テネドス', 'farragut_dd')
+        mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
+          mkShip('海圻', 'kuma_cl'),
+          mkShip('海琛', 'tenryu_cl')
+        ]),
+
+        // === 米・英・蘭・豪（1935年時点は最小限の警備レベルに留める） ===
+        mkFleet('us_1935_pacific', '米合衆国艦隊（真珠湾・西岸警備隊）', '米太平洋警備', 'US', 'CV', 'double_column', 'pearl_harbor', 3200, [
+          mkShip('レキシントン', 'lexington_cv', { f4f_4: 12, sbd_3: 12 }),
+          mkShip('ペンサコーラ', 'pensacola_ca'),
+          mkShip('ファラガット', 'farragut_dd')
+        ]),
+        mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備隊）', '米アジア警備', 'US', 'CA', 'double_column', 'manila', 1600, [
+          mkShip('ヒューストン', 'neworleans_ca'),
+          mkShip('S-38', 's_boat_ss')
+        ]),
+        mkFleet('uk_1935_china_station', '英支那艦隊（シンガポール警備隊）', '英極東警備', 'UK', 'CA', 'double_column', 'singapore', 1800, [
+          mkShip('ケント', 'neworleans_ca'),
+          mkShip('テネドス', 'farragut_dd')
         ])
       ];
     }
