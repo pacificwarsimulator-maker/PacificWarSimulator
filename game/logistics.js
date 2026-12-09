@@ -143,201 +143,8 @@
   };
 
   const getGroundApi = () => global.SolomonGround || {};
-  const mkTech = (key, name, minYear, requiredDays, prereq, effect, desc) => ({ key, name, minYear, requiredDays, prereq, effect, desc });
-  const mkDoc = (key, name, minYear, costPts, prereq, extra, desc) => ({ key, name, minYear, costPts, prereq, ...extra, desc });
-
-  const TECH_TREE_DEFS = {
-    JP: [
-      mkTech('jp_air_1936', '九六式艦戦＆九六式陸攻実用化', 1936, 150, [], { unlockAir: ['a5m_96', 'g3m_96'] }, '全金属単葉艦戦と長距離双発陸上攻撃機の制式採用'),
-      mkTech('jp_25mm_aa_net', '九六式25mm機銃量産・対空弾幕網', 1936, 165, [], { shipAaMul: 1.08, baseAaMul: 1.10 }, '艦艇・基地の対空機関砲配備を拡充'),
-      mkTech('jp_army_1937', '九七式中戦車（チハ）＆九六式15cm榴弾砲', 1937, 180, [], { groundModernized: true }, '大陸戦線および上陸作戦に向けた機甲・重砲火力刷新'),
-      mkTech('jp_yamato_design', '無条約建艦計画・大和型戦艦設計承認', 1937, 210, [], { unlockHull: 'yamato_plan' }, 'ロンドン軍縮条約脱退後の超大型艦艇建造基盤を整備'),
-      mkTech('jp_torp_mod2', '九一式航空魚雷 改二実用化', 1938, 195, [], { torpedoKey: 'type91_mod2' }, '安定枠板と浅深度航走機構の完成'),
-      mkTech('jp_air_1938', '九七式艦攻・九九艦爆・九七大艇実用化', 1938, 210, ['jp_air_1936'], { unlockAir: ['kate_12', 'val_11', 'mavis_97'] }, '第一航空艦隊の主力となる新世代艦載機・飛行艇を確立'),
-      mkTech('jp_air_1940', '零戦二一型＆一式陸攻実用化', 1940, 240, ['jp_air_1938'], { unlockAir: ['zero_21', 'betty_11', 'jake_0', 'f1m2_pete'] }, '超長距離制空戦闘機と高速陸上攻撃機の戦列配備'),
-      mkTech('jp_midget_sub', '特殊潜航艇（甲標的）実戦化', 1941, 200, [], { unlockUnit: 'kohyoteki_ss' }, '母潜・基地発進による泊地隠密奇襲が可能'),
-      mkTech('jp_radar_mark21', '二一号・二二号電探開発', 1941, 270, ['jp_25mm_aa_net'], { shipAaMul: 1.14, shipAswMul: 1.08 }, '艦載対空・水上警戒電探の戦列配備'),
-      mkTech('jp_torp_mod3', '九一式航空魚雷 改三（炸薬増量）', 1942, 240, ['jp_torp_mod2'], { torpedoKey: 'type91_mod3' }, '大型艦の装甲帯突破力を強化'),
-      mkTech('jp_asw_sonar93', '九三式水中聴音機・三式爆雷', 1941, 210, [], { shipAswMul: 1.24 }, '駆逐艦・海防艦の深深度対潜探知と爆雷威力を向上'),
-      mkTech('jp_maruyu_transport', '三式潜航輸送艇（まるゆ）量産', 1943, 210, [], { unlockUnit: 'maruyu_ss' }, '封鎖孤島への隠密潜航物資輸送（モグラ輸送）を実現'),
-      mkTech('jp_i400_seiran', '伊400型潜特型＆特殊攻撃機「晴嵐」', 1944, 320, ['jp_midget_sub'], { unlockUnit: 'i400_ss' }, '晴嵐3機搭載の水中空母による超長距離隠密奇襲'),
-      mkTech('jp_torp_mod7', '九一式航空魚雷 改七（高高度高速投下）', 1944, 300, ['jp_torp_mod3'], { torpedoKey: 'type91_mod7' }, '420kg炸薬・高速雷撃対応型'),
-      mkTech('jp_12cm_rocket_aa', '12cm噴進砲・三式焼霰弾対空網', 1944, 270, ['jp_radar_mark21'], { shipAaMul: 1.28, baseAaMul: 1.24, amphibPrepEffMul: 1.15 }, '艦隊防空火力および対地支援弾幕の濃密化')
-    ],
-    US: [
-      mkTech('us_5in38_fcs', '5インチ38口径両用砲＆Mk37射撃盤', 1938, 210, [], { shipAaMul: 1.12, baseAaMul: 1.10, amphibPrepEffMul: 1.12 }, '高精度対空・対地レーダー連動射撃指揮装置の配備'),
-      mkTech('us_cxam_sg_radar', 'CXAM対空電探＆SGマイクロ波水上電探', 1941, 260, ['us_5in38_fcs'], { shipAaMul: 1.20, shipAswMul: 1.12 }, '夜間・悪天候下での精密水上測距と早期警戒を実現'),
-      mkTech('us_seabees_heavy', '海軍建設大隊（シービーズ）重機設営工兵', 1941, 180, [], { machineryMul: 1.35 }, 'ブルドーザー・グレーダーによる滑走路急速設営・復旧'),
-      mkTech('us_bofors_oerlikon', 'ボフォース40mm＆エリコン20mm大量配備', 1942, 220, ['us_5in38_fcs'], { shipAaMul: 1.32, baseAaMul: 1.25 }, '近接防空火網の飛躍的強化'),
-      mkTech('us_mk13_improved', 'Mk13航空魚雷 安定尾翼・長帽改良', 1942, 210, [], { torpedoKey: 'mk13_improved' }, '高速・高高度投下時の不発と深度暴走を解消'),
-      mkTech('us_mk14_torp_fix', 'Mk14潜水艦魚雷 磁気信管・深度調整改良', 1943, 220, [], { subTorpFix: true }, '潜水艦用Mk14魚雷の早期爆発・深度過深不具合を解消'),
-      mkTech('us_hedgehog_asw', 'ヘッジホッグ前方投射対潜弾＆対潜電探', 1943, 240, ['us_cxam_sg_radar'], { shipAswMul: 1.35 }, 'ソナー探知を維持したまま深々度潜水艦へ集中対潜弾投射'),
-      mkTech('us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 300, ['us_cxam_sg_radar', 'us_bofors_oerlikon'], { shipAaMul: 1.52, baseAaMul: 1.38 }, '対空砲弾の自動近接起爆により迎撃効率が劇的向上'),
-      mkTech('us_mk13_late', 'Mk13航空魚雷 後期完成型', 1944, 260, ['us_mk13_improved'], { torpedoKey: 'mk13_late' }, '信頼性と雷速を極限まで高めた後期型')
-    ]
-  };
-
-  const DOCTRINE_TREE_DEFS = {
-    JP: [
-      mkDoc('jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1935, 30, [], { formationKey: 'echelon', bonus: { torpMul: 1.12, nightHitMul: 1.12 }, amphibPrep: { nightLandingBonus: 1.25 } }, '夜間梯形陣での魚雷一斉射撃と夜間奇襲揚陸練度を強化'),
-      mkDoc('jp_doc_sub_screen', '潜水艦散開線哨戒・漸減邀撃ドクトリン', 1936, 30, [], { maxSubmarines: 1 }, '単艦広域散開による敵主力艦隊の早期捕捉と一撃離脱雷撃'),
-      mkDoc('jp_doc_carrier_mass', '航空艦隊集中運用・アウトレンジ戦法', 1939, 45, [], { formationKey: 'double_column', bonus: { capMul: 1.08, evasionMul: 1.06 } }, '複数空母の攻撃隊同時発進と艦隊運動を体系化'),
-      mkDoc('jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, ['jp_doc_carrier_mass'], { formationKey: 'ring', bonus: { aaMul: 1.15, capMul: 1.12 } }, '空母戦の戦訓から輪型陣防空を改善'),
-      mkDoc('jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.15, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化'),
-      mkDoc('jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（ウルフパック）', 1942, 60, [], { maxSubmarines: 3 }, 'IF戦訓分岐：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'),
-      mkDoc('jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, [], { formationKey: 'dispersed', bonus: { aswMul: 1.24, evasionMul: 1.08 } }, '通商破壊戦の戦訓に基づく船団散開・対潜制圧')
-    ],
-    US: [
-      mkDoc('us_doc_fdo_ring', 'FDO戦闘機管制・輪型陣防空ドクトリン', 1941, 35, [], { formationKey: 'ring', bonus: { aaMul: 1.16, capMul: 1.18 } }, 'レーダー誘導による直掩戦闘機管制と空母輪型陣の確立'),
-      mkDoc('us_doc_amphib_fire', '海兵隊水陸両用・事前艦砲支援ドクトリン', 1941, 40, [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.22, mineClearProb: 0.25, suppressHours: 5 } }, '観測機連携による戦艦・巡洋艦の事前準備砲撃と駆逐艦の機雷掃海を標準化'),
-      mkDoc('us_doc_radar_gunnery', 'SG水上電探夜間先制射撃ドクトリン', 1942, 55, [], { formationKey: 'line_ahead', bonus: { gunMul: 1.12, nightHitMul: 1.22 }, radarFirstStrikeProb: 0.58 }, '夜戦の戦訓を反映し、電探測距による夜間先制砲撃を徹底'),
-      mkDoc('us_doc_wolfpack', '群狼作戦（Coordinated Attack Group）', 1943, 60, [], { maxSubmarines: 3 }, 'レーダー連携による最大3隻までの潜水隊編成・同時集中雷撃を解禁'),
-      mkDoc('us_doc_sfcp_assault', '統合火力支援班（SFCP）・要塞破砕戦訓', 1943, 70, ['us_doc_amphib_fire'], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD'], efficiencyMul: 1.48, mineClearProb: 0.45, suppressHours: 6 } }, '上陸戦の戦訓によりトーチカ直接射撃とロケット弾近接制圧を確立'),
-      mkDoc('us_doc_taskforce_multi', '高速空母任務部隊（TF38/58型）輪型統合', 1943, 75, ['us_doc_fdo_ring'], { formationKey: 'ring', bonus: { aaMul: 1.28, capMul: 1.25, evasionMul: 1.08 } }, '複数空母群の相互防空傘と集中打撃ドクトリン'),
-      mkDoc('us_doc_hunter_killer', 'ハンターキラー対潜掃討ドクトリン', 1943, 65, [], { formationKey: 'double_column', bonus: { aswMul: 1.30 } }, '護衛駆逐艦と哨戒機の連携による潜水艦包囲撃滅戦術')
-    ]
-  };
-
-  const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (getAllianceKey(side) === 'AXIS' ? 'JP' : 'US');
-
-  function ensureFactionProgression(factionState, side = 'JP', eraYear = 1942) {
-    if (!factionState || typeof factionState !== 'object') return;
-    const baseSide = getTreeBaseSide(side);
-    if (!factionState.techBonuses) factionState.techBonuses = {};
-    if (!factionState.doctrine) factionState.doctrine = { formationBonuses: {} };
-    if (!factionState.doctrine.formationBonuses) factionState.doctrine.formationBonuses = {};
-    if (!Array.isArray(factionState.unlockedTechs)) factionState.unlockedTechs = (TECH_TREE_DEFS[baseSide] || []).filter((t) => t.minYear < eraYear).map((t) => t.key);
-    if (!Array.isArray(factionState.unlockedDoctrines)) factionState.unlockedDoctrines = (DOCTRINE_TREE_DEFS[baseSide] || []).filter((d) => d.minYear < eraYear && d.key !== 'jp_doc_wolfpack').map((d) => d.key);
-    if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
-    if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
-    if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 25 : 5;
-    recalculateFactionModifiers(factionState, side);
-  }
-
-  function recalculateFactionModifiers(factionState, side = 'JP') {
-    if (!factionState) return;
-    const baseSide = getTreeBaseSide(side);
-    const tb = { shipAaMul: 1, shipAswMul: 1, baseAaMul: 1, machineryMul: 1, amphibPrepEffMul: 1, subTorpFix: false };
-    let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
-    (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
-      if (!(factionState.unlockedTechs || []).includes(node.key)) return;
-      const ef = node.effect || {};
-      ['shipAaMul', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul'].forEach((k) => { if (ef[k]) tb[k] = Math.max(tb[k], ef[k]); });
-      if (ef.subTorpFix) tb.subTorpFix = true;
-      if (ef.torpedoKey) torpKey = ef.torpedoKey;
-    });
-    factionState.torpedoKey = factionState.manualTorpedoKey || torpKey;
-    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey };
-
-    const fb = {};
-    let radarProb = baseSide === 'US' ? 0.25 : 0.10, maxSubs = 1;
-    const amphibPrep = baseSide === 'US'
-      ? { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.15, mineClearProb: 0.20, suppressHours: 4, nightLandingBonus: 1.0 }
-      : { allowedRoles: ['DD', 'CL', 'CA'], efficiencyMul: 0.85, mineClearProb: 0.0, suppressHours: 3, nightLandingBonus: 1.22 };
-
-    (DOCTRINE_TREE_DEFS[baseSide] || []).forEach((node) => {
-      if (!(factionState.unlockedDoctrines || []).includes(node.key)) return;
-      if (node.formationKey && node.bonus) {
-        const cur = fb[node.formationKey] || {}, next = { ...cur };
-        Object.entries(node.bonus).forEach(([bk, val]) => { next[bk] = Math.max(cur[bk] || 1, val); });
-        fb[node.formationKey] = next;
-      }
-      if (node.amphibPrep) {
-        if (Array.isArray(node.amphibPrep.allowedRoles)) amphibPrep.allowedRoles = Array.from(new Set([...amphibPrep.allowedRoles, ...node.amphibPrep.allowedRoles]));
-        ['efficiencyMul', 'mineClearProb', 'suppressHours', 'nightLandingBonus'].forEach((k) => { if (typeof node.amphibPrep[k] === 'number') amphibPrep[k] = Math.max(amphibPrep[k], node.amphibPrep[k]); });
-      }
-      if (typeof node.radarFirstStrikeProb === 'number') radarProb = Math.max(radarProb, node.radarFirstStrikeProb);
-      if (typeof node.maxSubmarines === 'number') maxSubs = Math.max(maxSubs, node.maxSubmarines);
-    });
-    amphibPrep.efficiencyMul = Number((amphibPrep.efficiencyMul * (tb.amphibPrepEffMul || 1)).toFixed(2));
-    factionState.amphibPrep = amphibPrep;
-    factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
-  }
-
-  function unlockDoctrineByPlayer(factionState, side, docKey, eraYear = 1942) {
-    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
-    const baseSide = getTreeBaseSide(side);
-    ensureFactionProgression(factionState, side, eraYear);
-    const node = (DOCTRINE_TREE_DEFS[baseSide] || []).find((d) => d.key === docKey);
-    if (!node) return { ok: false, reason: '指定された戦訓ドクトリンが見つかりません。' };
-    if (factionState.unlockedDoctrines.includes(docKey)) return { ok: false, reason: 'すでに確立済みの戦訓ドクトリンです。' };
-    if (eraYear < node.minYear) return { ok: false, reason: `${node.minYear}年以降に開放される戦訓です（現在${eraYear}年）。` };
-    if ((node.prereq || []).some((pk) => !factionState.unlockedDoctrines.includes(pk))) return { ok: false, reason: '前提となる戦訓ドクトリンが未確立です。' };
-    if ((factionState.doctrinePoints || 0) < node.costPts) return { ok: false, reason: `戦訓ポイントが不足しています（必要: ${node.costPts}pt / 所持: ${Math.floor(factionState.doctrinePoints || 0)}pt）。` };
-
-    factionState.doctrinePoints = Math.max(0, Number((factionState.doctrinePoints - node.costPts).toFixed(2)));
-    factionState.unlockedDoctrines.push(docKey);
-    recalculateFactionModifiers(factionState, side);
-    return { ok: true, node };
-  }
-
-  function setManualTorpedoType(factionState, side, torpKey) {
-    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
-    const profiles = global.SolomonAircraft?.TORPEDO_PROFILES?.[getTreeBaseSide(side)];
-    if (!profiles?.variants?.[torpKey]) return { ok: false, reason: '指定された魚雷種別が見つかりません。' };
-    factionState.manualTorpedoKey = torpKey;
-    recalculateFactionModifiers(factionState, side);
-    return { ok: true, spec: profiles.variants[torpKey] };
-  }
-
-  function setResearchFocus(factionState, side, techKeys = [], eraYear = 1942) {
-    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
-    const baseSide = getTreeBaseSide(side);
-    ensureFactionProgression(factionState, side, eraYear);
-    const valid = (techKeys || []).filter((k) => {
-      const n = (TECH_TREE_DEFS[baseSide] || []).find((t) => t.key === k);
-      return n && !factionState.unlockedTechs.includes(k) && eraYear >= n.minYear && (n.prereq || []).every((pk) => factionState.unlockedTechs.includes(pk));
-    }).slice(0, 2);
-    factionState.activeResearchKeys = valid;
-    return { ok: true, activeResearchKeys: valid };
-  }
-
-  function advanceFactionResearchAndDoctrine(battleState, elapsedDays = 1, isAI = true) {
-    const logs = [];
-    if (!battleState || elapsedDays <= 0 || battleState.mode !== 'strategic') return logs;
-    const eraYear = battleState.eraYear || 1942, playerSide = battleState.playerSide || 'JP';
-
-    ALL_FACTIONS.forEach((side) => {
-      if ((isAI && side === playerSide) || (!isAI && side !== playerSide)) return;
-      const fState = battleState.factions?.[side];
-      if (!fState) return;
-      const baseSide = getTreeBaseSide(side);
-      ensureFactionProgression(fState, side, eraYear);
-
-      const cat = battleState.intelCatalog?.[side] || { ships: {}, aircraft: {} };
-      const intelCount = Object.values(cat.ships || {}).filter((x) => (x?.lv || 0) >= 2).length + Object.values(cat.aircraft || {}).filter((x) => (x?.lv || 0) >= 2).length;
-      fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * (0.35 + Math.min(0.65, intelCount * 0.04))).toFixed(2));
-
-      const effMul = baseSide === 'US' ? (eraYear >= 1942 ? 1.15 : 1.0) : (eraYear >= 1943 ? 0.92 : 1.05);
-      const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => !(fState.unlockedTechs || []).includes(n.key) && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedTechs || []).includes(pk)));
-      let targetNodes = availNodes.slice(0, 2);
-      if (!isAI && Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
-        const picked = availNodes.filter((n) => fState.activeResearchKeys.includes(n.key)).slice(0, 2);
-        if (picked.length) targetNodes = picked;
-      }
-
-      targetNodes.forEach((node) => {
-        const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul;
-        fState.techProgress[node.key] = Number(curDays.toFixed(1));
-        if (curDays >= node.requiredDays) {
-          fState.unlockedTechs.push(node.key);
-          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
-          recalculateFactionModifiers(fState, side);
-          if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
-        }
-      });
-
-      if (isAI) {
-        const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || []).find((n) => !(fState.unlockedDoctrines || []).includes(n.key) && !(baseSide === 'JP' && n.key === 'jp_doc_wolfpack') && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) && (fState.doctrinePoints || 0) >= n.costPts);
-        if (nextDoc) {
-          fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
-          fState.unlockedDoctrines.push(nextDoc.key);
-          recalculateFactionModifiers(fState, side);
-        }
-      }
-    });
-    return logs;
-  }
+  const getTreeApi = () => global.SolomonTechTree || {};
+  const getTreeBaseSide = (side = 'JP') => getTreeApi().getTreeBaseSide ? getTreeApi().getTreeBaseSide(side) : (getAllianceKey(side) === 'AXIS' ? 'JP' : 'US');
 
   function getEraDoctrineProfile(aiSide, eraYear = 1942, factionState = null) {
     const isAllies = getAllianceKey(aiSide) === 'ALLIES', unlockedTechs = factionState?.unlockedTechs || [], unlockedDocs = factionState?.unlockedDoctrines || [];
@@ -883,7 +690,10 @@
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
     const factions = {};
-    ALL_FACTIONS.forEach((side) => { factions[side] = { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.[side] || {}) }; ensureFactionProgression(factions[side], side, eraYear); });
+    ALL_FACTIONS.forEach((side) => {
+      factions[side] = { techBonuses: {}, doctrine: { formationBonuses: {} }, ...(options.factions?.[side] || {}) };
+      getTreeApi().ensureFactionProgression?.(factions[side], side, eraYear);
+    });
 
     return {
       version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08', sourceZoneId: options.sourceZoneId || null,
@@ -911,6 +721,12 @@
 
   function getFleetSensors(fleet, phase = 'day', factionState = null) {
     const sum = global.SolomonShips?.summarizeFleetShips(fleet, factionState);
+    const techSurfBonus = factionState?.techBonuses?.surfaceRadarBonusNm || 0;
+    const techAirBonus = factionState?.techBonuses?.airRadarBonusNm || 0;
+    const hasCombatShip = (fleet?.ships || []).some((sh) => !sh.sunk && !['TP', 'SS'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD'));
+    const effSurfRadar = Math.max(sum?.maxSurfaceRadarNm || 0, hasCombatShip ? techSurfBonus : 0);
+    const effAirRadar = Math.max(sum?.maxAirRadarNm || 0, hasCombatShip ? techAirBonus : 0);
+
     if (fleet?.type === 'SS') {
       if (fleet.subDepth === 'surface') {
         const visualNm = phase === 'day' ? 14 : phase === 'twilight' ? 10 : 8;
@@ -922,7 +738,7 @@
     const visualNm = phase === 'day' ? 24 : phase === 'twilight' ? 16 : (getAllianceKey(fleet?.owner) === 'AXIS' ? 13 : 9);
     const aswVal = sum?.totalAsw || 0, baseSonar = aswVal > 0 ? Math.min(11, 4 + Math.floor(aswVal / 18)) : 2;
     const sonarNm = fleet?.aswSweepMode ? Math.min(14, baseSonar + 3) : baseSonar;
-    return { visualNm, surfaceRadarNm: sum?.maxSurfaceRadarNm || 0, airRadarNm: sum?.maxAirRadarNm || 0, sonarNm, surfaceEffNm: Math.max(visualNm, sum?.maxSurfaceRadarNm || 0), airEffNm: Math.max(visualNm, sum?.maxAirRadarNm || 0) };
+    return { visualNm, surfaceRadarNm: effSurfRadar, airRadarNm: effAirRadar, sonarNm, surfaceEffNm: Math.max(visualNm, effSurfRadar), airEffNm: Math.max(visualNm, effAirRadar) };
   }
 
   function getBaseAutoGuardRange(base, phase = 'day') {
@@ -991,17 +807,18 @@
     return { isNewDiscovery: !wasVis, isUpgraded: wasVis && finalLv > prevLv, detailLevel: finalLv, isRadarOnly, isSilentSpotter: isSilent };
   }
 
-  function evaluateSigintInterceptions(fleets, baseList = bases, playerSide = 'JP') {
+  function evaluateSigintInterceptions(fleets, baseList = bases, playerSide = 'JP', factions = null) {
     const reports = [], intelBases = (baseList || []).filter((b) => (b.owner === playerSide || isAlliedFaction(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
     if (!intelBases.length) return reports;
+    const sigintProb = Math.min(0.85, 0.55 + (factions?.[playerSide]?.techBonuses?.sigintBonus || 0));
     (fleets || []).filter((f) => isEnemyFaction(f.owner, playerSide) && f.radioSilence === false && !f.intel?.[playerSide]?.visible).forEach((ef) => {
-      const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < 0.55).map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
+      const hits = intelBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < sigintProb).map((x) => `${x.b.short}より${bearingToCompass(calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
       if (hits.length) reports.push(`【通信傍受】${hits.join('・')}に${ef.type === 'SS' ? `${ownerLabel(ef.owner)}潜水艦` : `${ownerLabel(ef.owner)}艦隊`}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
     });
     return reports;
   }
 
-  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day', turn = 1, airFlights = [], intelCatalog = null) {
+  function evaluateReconVisibility(fleets, baseList = bases, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null) {
     const events = [], airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
     (fleets || []).forEach(ensureFleetIntel);
     const activeObservers = new Set();
@@ -1024,8 +841,8 @@
         else if (isSubmerged) {
           const depthScale = ef.subDepth === 'deep' ? 0.38 : 1.0;
           fFleets.forEach((fl) => {
-            if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl)?.totalAsw || 0) <= 0)) return;
-            const s = getFleetSensors(fl, phase), effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv)), d = calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
+            if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) return;
+            const s = getFleetSensors(fl, phase, factions?.[fl.owner]), effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv)), d = calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
             if (d <= effSonar && Math.random() < (prevVis ? 0.85 : 0.65)) { const lv = d <= 3 ? 2 : 1; if (!best || lv > best.lv || d < best.dist) best = { name: `${fl.short}(聴音)`, dist: d, rangeNm: effSonar, srcType: 'fleet', lv, isRadar: false, isSilent: fl.radioSilence !== false, isShadowing: false }; }
           });
           if (phase !== 'night' && ef.subDepth === 'periscope') fFlights.forEach((af) => { const d = calcPointToSegmentNm(ef.lat, ef.lon, af.prevLat, af.prevLon, af.lat, af.lon); if (d <= 12 && Math.random() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false }; });
@@ -1043,7 +860,7 @@
             if (!best || lv > best.lv || (lv === best.lv && !isSilent && best.isSilent) || (lv === best.lv && d < best.dist)) best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };
           };
           fBases.forEach((b) => consider(b.short, b.lat, b.lon, getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
-          fFleets.forEach((fl) => { const s = getFleetSensors(fl, phase); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
+          fFleets.forEach((fl) => { const s = getFleetSensors(fl, phase, factions?.[fl.owner]); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
           fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24), 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false, af.prevLat, af.prevLon));
         }
 
@@ -1198,15 +1015,17 @@
     if ((base.fuel || 0) < fuel || (base.ammo || 0) < ammo || (base.cement || 0) < cement) return { ok: false, reason: `${base.short}の建造資材が不足しています（燃料${fuel}・弾薬${ammo}・セメント${cement}）。` };
 
     base.fuel -= fuel; base.ammo -= ammo; base.cement -= cement;
+    const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
+    const effectiveDays = Math.max(15, Math.round(entry.buildDays / buildSpeedMul));
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
-    const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: entry.buildDays, totalDays: entry.buildDays };
+    const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays };
     strategicState.buildQueue.push(job);
     return { ok: true, job };
   }
 
   function processStrategicTurn(strategicState) {
-    const logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
+    const logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft, treeApi = getTreeApi();
     if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
 
     const days = strategicState.strategicTurnDays || 3, nextTurn = (strategicState.currentTurn || 1) + 1;
@@ -1219,18 +1038,38 @@
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
       if (!strategicState.triggeredEventIds.includes(ev.id) && (dateInfo.year > ev.year || (dateInfo.year === ev.year && dateInfo.month >= ev.month))) {
         strategicState.triggeredEventIds.push(ev.id); triggeredEvents.push(ev);
-        logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}`);
+        const rewardPts = ev.doctrinePoints || 0;
+        if (rewardPts > 0 && strategicState.factions?.[playerSide]) {
+          strategicState.factions[playerSide].doctrinePoints = Number(((strategicState.factions[playerSide].doctrinePoints || 0) + rewardPts).toFixed(2));
+        }
+        if (ev.id === 'ev_1935_4th_fleet' && shipApi) {
+          const targetFleet = (strategicState.fleets || []).find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk));
+          const victim = targetFleet?.ships?.find((sh) => !sh.sunk && ['DD', 'CA', 'CL'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
+          if (victim) {
+            shipApi.ensureShipState(victim);
+            const hullPart = victim.parts.find((p) => p.type === 'hull');
+            if (hullPart) hullPart.hp = Math.max(45, hullPart.hp - 35);
+          }
+        }
+        const ptsSuffix = rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : '';
+        logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${ptsSuffix}`);
       }
     });
 
     (strategicState.bases || []).forEach((b) => {
       if (b.owner === 'NEUTRAL' || !b.prodPerTurn) return;
       const maxS = getBaseMaxStock(b);
-      SUPPLY_TYPES.forEach(({ key }) => { const add = b.prodPerTurn[key] || 0; if (add > 0) b[key] = Math.min(maxS[key] || 99999, (b[key] || 0) + add); });
+      const prodMul = strategicState.factions?.[b.owner]?.techBonuses?.industryProdMul || 1.0;
+      SUPPLY_TYPES.forEach(({ key }) => {
+        const add = Math.round((b.prodPerTurn[key] || 0) * prodMul);
+        if (add > 0) b[key] = Math.min(maxS[key] || 99999, (b[key] || 0) + add);
+      });
     });
 
-    logs.push(...advanceFactionResearchAndDoctrine(strategicState, days, false));
-    advanceFactionResearchAndDoctrine(strategicState, days, true);
+    if (treeApi.advanceFactionResearchAndDoctrine) {
+      logs.push(...treeApi.advanceFactionResearchAndDoctrine(strategicState, days, false));
+      treeApi.advanceFactionResearchAndDoctrine(strategicState, days, true);
+    }
 
     if (Array.isArray(strategicState.buildQueue)) {
       const doneJobs = [];
@@ -1426,12 +1265,12 @@
   };
 
   function runEnemyAI(battleState, info = null) {
-    const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap, logs = [], combatMarkers = [];
+    const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap, treeApi = getTreeApi(), logs = [], combatMarkers = [];
     if (!battleState || !airApi || !shipApi) return { logs, combatMarkers };
 
     const playerSide = battleState.playerSide || 'JP', turn = battleState.currentTurn || 1, eraYear = battleState.eraYear || 1942, eraMonth = battleState.eraMonth || 8;
     const phase = info?.phase || getTurnInfo(turn, battleState.maxTurn).phase, isDayOrTwilight = phase !== 'night';
-    if (battleState.mode === 'strategic') advanceFactionResearchAndDoctrine(battleState, 1 / 24, true);
+    if (battleState.mode === 'strategic') treeApi.advanceFactionResearchAndDoctrine?.(battleState, 1 / 24, true);
 
     ALL_FACTIONS.filter((s) => isEnemyFaction(s, playerSide)).forEach((aiSide) => {
       const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
@@ -1439,7 +1278,7 @@
       if (!aiBases.length && !aiFleets.length) return;
 
       const aiFact = battleState.factions?.[aiSide] || null, isAllies = getAllianceKey(aiSide) === 'ALLIES';
-      if (aiFact) ensureFactionProgression(aiFact, aiSide, eraYear);
+      if (aiFact) treeApi.ensureFactionProgression?.(aiFact, aiSide, eraYear);
       if (!battleState.aiMemory) battleState.aiMemory = {};
       if (!battleState.aiMemory[aiSide]) battleState.aiMemory[aiSide] = { lastSigintBearing: null, lastSigintOrigin: null, lastSigintTurn: -99, strikeCooldownUntil: 0, alertLevel: 0 };
       const mem = battleState.aiMemory[aiSide], doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
@@ -1450,9 +1289,10 @@
       const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
 
       const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1), sigintFixes = [];
+      const aiSigintProb = Math.min(0.85, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
       allEnemyFleets.forEach((ef) => {
         if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
-        const hits = sigintBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < 0.55);
+        const hits = sigintBases.map((b) => ({ b, d: calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) })).filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < aiSigintProb);
         if (hits.length) {
           const origin = hits[0].b, brg = calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
           const estPt = calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (Math.random() - 0.5) * 45)) : 240);
@@ -1462,7 +1302,7 @@
       });
 
       const watchtowerAlerts = checkWatchtowerDetections(battleState.airFlights, battleState.bases, phase).filter((rep) => rep.reporterOwner === aiSide);
-      const detectedIncomingAir = (battleState.airFlights || []).some((fl) => areFactionsAtWar(fl.owner, aiSide, eraYear, eraMonth) && fl.mission === 'strike' && (aiBases.some((b) => (b.airbaseLv || 0) > 0 && calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (getBaseAirSpec(b)?.rangeNm || 0)) || aiFleets.some((f) => calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= getFleetSensors(f, phase).airEffNm)));
+      const detectedIncomingAir = (battleState.airFlights || []).some((fl) => areFactionsAtWar(fl.owner, aiSide, eraYear, eraMonth) && fl.mission === 'strike' && (aiBases.some((b) => (b.airbaseLv || 0) > 0 && calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (getBaseAirSpec(b)?.rangeNm || 0)) || aiFleets.some((f) => calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= getFleetSensors(f, phase, aiFact).airEffNm)));
       mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.length > 0) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
 
       const perceivedContacts = allEnemyFleets.map((ef) => {
@@ -1672,7 +1512,7 @@
             else { f.waypoints = []; f.collisionIsland = null; }
           }
         } else {
-          const hasSurfaceRadar = (getFleetSensors(f, phase).surfaceRadarNm || 0) > 0;
+          const hasSurfaceRadar = (getFleetSensors(f, phase, aiFact).surfaceRadarNm || 0) > 0;
           const willingToEngage = phase === 'night' ? (doctrine.nightAggression || (doctrine.nightRadarEngage && hasSurfaceRadar)) : (doctrine.seekSurfaceDay || doctrine.preferBigGunSurface || !enemyCvPerceived);
 
           if (f.aswSweepMode && nearestSubContact) { f.speedMode = 'cruise'; f.formation = 'double_column'; assignSeaRoute(f, nearestSubContact.c.estLat, nearestSubContact.c.estLon); }
@@ -1761,8 +1601,18 @@
     SUPPLY_TYPES, WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES,
     get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },
-    TECH_TREE_DEFS, DOCTRINE_TREE_DEFS, ensureFactionProgression, recalculateFactionModifiers,
-    unlockDoctrineByPlayer, setManualTorpedoType, setResearchFocus, advanceFactionResearchAndDoctrine,
+    get TECH_TREE_DEFS() { return getTreeApi().TECH_TREE_DEFS || {}; },
+    get DOCTRINE_TREE_DEFS() { return getTreeApi().DOCTRINE_TREE_DEFS || {}; },
+    isNodeLockedByExclusion: (...a) => getTreeApi().isNodeLockedByExclusion?.(...a),
+    getTreeNodesByTab: (...a) => getTreeApi().getTreeNodesByTab?.(...a) || [],
+    getMaxResearchSlots: (...a) => getTreeApi().getMaxResearchSlots?.(...a) || 2,
+    ensureFactionProgression: (...a) => getTreeApi().ensureFactionProgression?.(...a),
+    recalculateFactionModifiers: (...a) => getTreeApi().recalculateFactionModifiers?.(...a),
+    unlockDoctrineByPlayer: (...a) => getTreeApi().unlockDoctrineByPlayer?.(...a),
+    setManualTorpedoType: (...a) => getTreeApi().setManualTorpedoType?.(...a),
+    setResearchFocus: (...a) => getTreeApi().setResearchFocus?.(...a),
+    executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
+    advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraDoctrineProfile, getEraMaxShips,
     bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot,
