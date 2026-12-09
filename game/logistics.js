@@ -359,7 +359,7 @@
       if (isAI) {
         const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || []).find((n) => !(fState.unlockedDoctrines || []).includes(n.key) && !(baseSide === 'JP' && n.key === 'jp_doc_wolfpack') && eraYear >= n.minYear && (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) && (fState.doctrinePoints || 0) >= n.costPts);
         if (nextDoc) {
-          fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
+          fState.doctrinePoints = Math.max(0, Number((factionState.doctrinePoints - nextDoc.costPts).toFixed(2)));
           fState.unlockedDoctrines.push(nextDoc.key);
           recalculateFactionModifiers(fState, side);
         }
@@ -739,7 +739,8 @@
   function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '積載可能な自軍・同盟軍拠点がありません。' };
     const dist = calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon);
-    if (dist > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
+    if (fleet.dockedBaseId && fleet.dockedBaseId !== base.id) return { ok: false, reason: '別の泊地に入港中のため積載できません。' };
+    if (!fleet.dockedBaseId && dist > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
 
     const cap = getFleetCargoCapacity(fleet);
     if (!fleet.cargoLoad) fleet.cargoLoad = { fuel: 0, ammo: 0, food: 0, water: 0, cement: 0 };
@@ -839,7 +840,7 @@
     }
 
     const summaryText = [...SUPPLY_TYPES.filter((t) => unloaded[t.key] > 0).map((t) => `${t.label}+${unloaded[t.key]}`), ...(landedUnitNames.length ? [`部隊揚陸(${landedUnitNames.join('・')})`] : [])].join('・');
-    if (!summaryText) return { ok: false, reason: `${base.short}の物資備蓄庫が満杯のためこれ以上揚陸できません。` };
+    if (!summaryText) return { ok: false, reason: `${base.short}の物資備蓄庫が満杯のためこれ以上揚陸できません。' };
     fleet.portOpDoneTurn = turn;
     return { ok: true, unloaded, landedUnitNames, summaryText, leftTotal: load ? SUPPLY_TYPES.reduce((a, t) => a + (load[t.key] || 0), 0) : 0 };
   }
@@ -972,7 +973,7 @@
       return c;
     });
     const rawTroops = def.troopLoad !== undefined ? def.troopLoad : DEFAULT_TROOP_LOADS[def.id];
-    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: def.knownBy ? { ...def.knownBy } : {}, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null, withdrawDest: def.withdrawDest || null };
+    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: def.knownBy ? { ...def.knownBy } : {}, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null, withdrawDest: def.withdrawDest || null, dockedBaseId: def.dockedBaseId || null };
     ensureFleetIntel(f);
     return f;
   };
@@ -1252,8 +1253,8 @@
     if (!battleState || battleState.mode !== 'strategic') return { logs: [], reports: [] };
     const shipApi = global.SolomonShips, logs = [], reports = [];
     (seaZones || []).forEach((zone) => {
-      const raiders = (battleState.fleets || []).filter((f) => f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
-      const convoys = (battleState.fleets || []).filter((f) => f.type === 'TP' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       raiders.forEach((raider) => {
         const targetConvoy = convoys.find((c) => areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
         if (!targetConvoy) return;
@@ -1414,6 +1415,7 @@
           lat: homeBase.lat,
           lon: homeBase.lon,
           strategicZoneId: homeBase.zoneId || 'zone_home_islands',
+          dockedBaseId: homeBase.id,
           speedMode: 'cruise',
           radioSilence: true,
           fuel: 1200,
@@ -1423,7 +1425,7 @@
           ships: [newShip]
         }, getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]));
         strategicState.fleets.push(newFleet);
-        if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・就役しました！`);
+        if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました！`);
       });
     }
 
@@ -1459,6 +1461,7 @@
     (strategicState.fleets || []).forEach((f) => {
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
       if (f.waypoints?.length && !hasBusyShip) {
+        if (f.dockedBaseId) f.dockedBaseId = null;
         const spec = getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
         let remNm = spec.speedKt * 72;
         while (remNm > 1 && f.waypoints.length) {
@@ -1480,17 +1483,22 @@
         if (nearestZone) f.strategicZoneId = nearestZone.id;
       }
 
-      if (!f.waypoints?.length) {
-        const nearPort = findNearbyFriendlyBase(f, 35, strategicState.bases);
-        if (nearPort && (nearPort.base.portLv || 0) >= 1) {
-          resupplyFleetAtBase(f, nearPort.base, nextTurn);
+      if (f.dockedBaseId) {
+        const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && (b.owner === f.owner || isAlliedFaction(b.owner, f.owner)));
+        if (dockBase && (dockBase.portLv || 0) >= 1) {
+          f.lat = dockBase.lat;
+          f.lon = dockBase.lon;
+          resupplyFleetAtBase(f, dockBase, nextTurn);
+        } else {
+          f.dockedBaseId = null;
         }
       }
     });
 
     const pendingEncounters = [];
     (world.STRATEGIC_SEA_ZONES || []).forEach((zone) => {
-      const zoneFleets = (strategicState.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      // 港湾入港中の艦隊（dockedBaseId あり）は拠点内に格納されており外洋遭遇戦から除外
+      const zoneFleets = (strategicState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const axisFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'AXIS');
       const alliesFleets = zoneFleets.filter((f) => getAllianceKey(f.owner) === 'ALLIES');
       if (!axisFleets.length || !alliesFleets.length) return;
@@ -1578,11 +1586,10 @@
     }
 
     const theaterBases = isSolomonsTheater ? undefined : [];
-    const zoneFleets = (strategicState?.fleets || []).filter((f) => f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+    const zoneFleets = (strategicState?.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
     const localFleets = zoneFleets.map((f, idx) => {
       const c = JSON.parse(JSON.stringify(f));
       const isAxis = getAllianceKey(c.owner) === 'AXIS';
-      // 鉄底海峡〜ソロモン中央の広い海面（isAxis: 北西側 / isAllies: 南東側）へ配置し陸地判定で海面へ補正
       const rawLat = (isAxis ? -8.65 : -9.15) + (idx % 4) * 0.06;
       const rawLon = (isAxis ? 159.45 : 159.95) + Math.floor(idx / 4) * 0.08;
       const [safeLat, safeLon] = findOpenSeaCoord(rawLat, rawLon, theaterBases || bases);
