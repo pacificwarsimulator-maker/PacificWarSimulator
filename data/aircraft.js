@@ -10,37 +10,57 @@
   // flags: 1=isStrike, 2=isCapFighter, 4=canRecon, 8=canTorpedo, 16=isSeaplane, 32=isLarge
   const AIRCRAFT_TYPES = {
     // --- 1935〜1938年世代（日本海軍・陸攻・飛行艇） ---
-    a2n_90:    mkAir('九〇式艦上戦闘機', '九〇艦戦', 'JP', 'fighter', 2, 135, 260, 14, 8, 3, 12, 'bomb', 6, 1, 0.12, '複葉艦戦・軽快な格闘戦／低速・短距離・武装貧弱', { dogfightBonus: 1.12, fragile: true }, { reconFallbackOrder: 14, strafePower: 7 }),
-    a5m_96:    mkAir('九六式艦上戦闘機', '九六艦戦', 'JP', 'fighter', 2, 165, 360, 21, 11, 3, 13, 'bomb', 8, 1, 0.14, '全金属単葉艦戦・極めて高い格闘戦能力／無線・防弾未装備', { dogfightBonus: 1.16, fragile: true }, { reconFallbackOrder: 12, strafePower: 9 }),
-    d1a1_94:   mkAir('九四式艦上爆撃機', '九四艦爆', 'JP', 'diveBomber', 1, 130, 310, 5, 8, 4, 14, 'bomb', 34, 7, 0.36, '複葉急降下爆撃機（250kg爆弾1発・低速）', { diveAccuracy: 1.05, lightBombVsHeavyArmor: true, fragile: true }, { reconFallbackOrder: 3 }),
-    b2m_89:    mkAir('八九式艦上攻撃機', '八九艦攻', 'JP', 'torpedoBomber', 9, 115, 340, 3, 8, 4, 14, 'torpedo', 46, 11, 0.30, '複葉三座艦攻・魚雷または800kg爆弾搭載／低速・脆弱', { torpSpecialist: 1.04, fragile: true }, { reconFallbackOrder: 4, levelBombPower: 42, levelBombPen: 8, levelBombHit: 0.20 }),
-    g2h_95:    mkAir('九五式陸上攻撃機', '九五陸攻', 'JP', 'levelBomber', 33, 125, 580, 3, 8, 6, 18, 'bomb', 44, 9, 0.20, '初期大型双発攻撃機・長距離爆撃可／鈍重で防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.65 }, { reconFallbackOrder: 6 }),
-    g3m_96:    mkAir('九六式陸上攻撃機', '九六陸攻', 'JP', 'levelBomber', 41, 155, 760, 5, 9, 7, 19, 'torpedo', 54, 12, 0.30, '渡洋爆撃の主力双発陸攻・雷撃可／防弾タンク未装備', { highFireRisk: true, levelBombShipPenalty: 0.70 }, { reconFallbackOrder: 5, levelBombPower: 52, levelBombPen: 10, levelBombHit: 0.22 }),
-    h4h_91:    mkAir('九一式飛行艇', '九一飛行艇', 'JP', 'recon', 52, 100, 720, 2, 9, 16, 26, 'bomb', 18, 3, 0.10, '初期大型哨戒飛行艇・低速だが広域洋上索敵を担う', { fragile: true }, { reconPriority: 4 }),
+    a2n_90:          mkAir('九〇式艦上戦闘機', '九〇艦戦', 'JP', 'fighter', 2, 135, 260, 14, 8, 3, 12, 'bomb', 6, 1, 0.12, '複葉艦戦・軽快な格闘戦／低速・短距離・武装貧弱', { dogfightBonus: 1.12, fragile: true }, { reconFallbackOrder: 14, strafePower: 7 }),
+    a5m_96:          mkAir('九六式艦上戦闘機', '九六艦戦', 'JP', 'fighter', 2, 165, 360, 21, 11, 3, 13, 'bomb', 8, 1, 0.14, '全金属単葉艦戦・極めて高い格闘戦能力／無線・防弾未装備', { dogfightBonus: 1.16, fragile: true }, { reconFallbackOrder: 12, strafePower: 9 }),
+    d1a1_94:         mkAir('九四式艦上爆撃機', '九四艦爆', 'JP', 'diveBomber', 1, 130, 310, 5, 8, 4, 14, 'bomb', 34, 7, 0.36, '複葉急降下爆撃機（250kg爆弾1発・低速）', { diveAccuracy: 1.05, lightBombVsHeavyArmor: true, fragile: true }, { reconFallbackOrder: 3 }),
+    b2m_89:          mkAir('八九式艦上攻撃機', '八九艦攻', 'JP', 'torpedoBomber', 9, 115, 340, 3, 8, 4, 14, 'torpedo', 46, 11, 0.30, '複葉三座艦攻・魚雷または800kg爆弾搭載／低速・脆弱', { torpSpecialist: 1.04, fragile: true }, { reconFallbackOrder: 4, levelBombPower: 42, levelBombPen: 8, levelBombHit: 0.20 }),
+    g2h_95:          mkAir('九五式陸上攻撃機', '九五陸攻', 'JP', 'levelBomber', 33, 125, 580, 3, 8, 6, 18, 'bomb', 44, 9, 0.20, '初期大型双発攻撃機・長距離爆撃可／鈍重で防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.65 }, { reconFallbackOrder: 6 }),
+    g3m_96:          mkAir('九六式陸上攻撃機', '九六陸攻', 'JP', 'levelBomber', 41, 155, 760, 5, 9, 7, 19, 'torpedo', 54, 12, 0.30, '渡洋爆撃の主力双発陸攻・雷撃可／防弾タンク未装備', { highFireRisk: true, levelBombShipPenalty: 0.70 }, { reconFallbackOrder: 5, levelBombPower: 52, levelBombPen: 10, levelBombHit: 0.22 }),
+    h4h_91:          mkAir('九一式飛行艇', '九一飛行艇', 'JP', 'recon', 52, 100, 720, 2, 9, 16, 26, 'bomb', 18, 3, 0.10, '初期大型哨戒飛行艇・低速だが広域洋上索敵を担う', { fragile: true }, { reconPriority: 4 }),
 
-    // --- 1939〜1945年世代（日本海軍主力） ---
-    zero_21:   mkAir('零戦二一型', '零戦', 'JP', 'fighter', 2, 180, 550, 28, 14, 4, 14, 'bomb', 14, 2, 0.18, '格闘戦優位・超長距離／防弾薄弱', { dogfightBonus: 1.18, fragile: true }, { reconFallbackOrder: 11, strafePower: 14 }),
-    val_11:    mkAir('九九艦爆一一型', '九九艦爆', 'JP', 'diveBomber', 1, 160, 420, 8, 12, 5, 16, 'bomb', 46, 10, 0.45, '急降下精密爆撃（250kg爆弾・対重装甲やや弱）', { diveAccuracy: 1.14, lightBombVsHeavyArmor: true }, { reconFallbackOrder: 1 }),
-    kate_12:   mkAir('九七艦攻一二型', '九七艦攻', 'JP', 'torpedoBomber', 9, 150, 480, 5, 11, 5, 16, 'torpedo', 58, 13, 0.38, '熟練雷撃適正／低速・防弾薄弱', { torpSpecialist: 1.12, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 54, levelBombPen: 10, levelBombHit: 0.25 }),
-    seiran_m6a:mkAir('晴嵐（M6A1）', '晴嵐', 'JP', 'diveBomber', 25, 195, 640, 11, 13, 9, 20, 'bomb', 68, 15, 0.46, '伊400型潜特型専用・800kg爆弾/魚雷搭載の隠密奇襲水上攻撃機', { diveAccuracy: 1.15, torpSpecialist: 1.08, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 64, levelBombPen: 13, levelBombHit: 0.35 }),
-    betty_11:  mkAir('一式陸攻一一型', '一式陸攻', 'JP', 'levelBomber', 41, 170, 850, 6, 9, 7, 20, 'torpedo', 60, 13, 0.32, '超長距離雷爆撃／インテグラルタンク防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.72 }, { reconFallbackOrder: 4, levelBombPower: 58, levelBombPen: 11, levelBombHit: 0.22 }),
-    rufe_2:    mkAir('二式水上戦闘機', '二式水戦', 'JP', 'fighter', 16, 160, 380, 22, 13, 5, 15, 'bomb', 12, 2, 0.15, '水上機基地運用可・局地防空／フロート抵抗あり', { fragile: true }, { reconFallbackOrder: 13, strafePower: 11 }),
-    f1m2_pete: mkAir('零式水上観測機（F1M2）', '零式水観', 'JP', 'recon', 20, 135, 340, 9, 10, 14, 20, 'bomb', 8, 1, 0.12, '複葉水上観測機・偵察機としては高い空戦機動と薄暮/夜間触接適正', { twilightReconBonus: 1.22, shadowEscapeBonus: 0.78 }, { reconPriority: 5 }),
-    e14y_glenn:mkAir('零式小型水上偵察機', '零式小型水偵', 'JP', 'recon', 20, 105, 460, 2, 8, 14, 20, 'bomb', 6, 1, 0.10, '伊号潜水艦格納筒搭載専用・低速だが隠密長距離偵察が可能', { shadowEscapeBonus: 0.85, fragile: true }, { reconPriority: 7 }),
-    jake_0:    mkAir('零式三座水偵', '零式水偵', 'JP', 'recon', 20, 130, 520, 3, 10, 16, 24, 'bomb', 10, 1, 0.12, '3座電信員搭乗・高精度索敵＆触接離脱適正', { shadowEscapeBonus: 0.72 }, { reconPriority: 4 }),
-    alf_94:    mkAir('九四式水上偵察機', '九四水偵', 'JP', 'recon', 20, 110, 400, 2, 9, 13, 20, 'bomb', 8, 1, 0.10, '低速復葉機・軽巡搭載可／薄暮視認減衰小', { twilightReconBonus: 1.18 }, { reconPriority: 6 }),
-    mavis_97:  mkAir('九七式飛行艇', '九七大艇', 'JP', 'recon', 52, 120, 1100, 4, 12, 20, 32, 'bomb', 24, 4, 0.14, '超長距離洋上哨戒／低速・防弾未装備', { fragile: true }, { reconPriority: 2 }),
-    emily_2:   mkAir('二式飛行艇一一型', '二式大艇', 'JP', 'recon', 52, 155, 1350, 11, 20, 22, 34, 'bomb', 28, 5, 0.16, '世界最高峰の大型飛行艇・20mm旋回機銃多数＆防弾装備', { heavyGunner: true, rugged: true }, { reconPriority: 1 }),
+    // --- 1939〜1944年世代（日本海軍主力） ---
+    zero_21:         mkAir('零戦二一型', '零戦', 'JP', 'fighter', 2, 180, 550, 28, 14, 4, 14, 'bomb', 14, 2, 0.18, '格闘戦優位・超長距離／防弾薄弱', { dogfightBonus: 1.18, fragile: true }, { reconFallbackOrder: 11, strafePower: 14 }),
+    val_11:          mkAir('九九艦爆一一型', '九九艦爆', 'JP', 'diveBomber', 1, 160, 420, 8, 12, 5, 16, 'bomb', 46, 10, 0.45, '急降下精密爆撃（250kg爆弾・対重装甲やや弱）', { diveAccuracy: 1.14, lightBombVsHeavyArmor: true }, { reconFallbackOrder: 1 }),
+    kate_12:         mkAir('九七艦攻一二型', '九七艦攻', 'JP', 'torpedoBomber', 9, 150, 480, 5, 11, 5, 16, 'torpedo', 58, 13, 0.38, '熟練雷撃適正／低速・防弾薄弱', { torpSpecialist: 1.12, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 54, levelBombPen: 10, levelBombHit: 0.25 }),
+    seiran_m6a:      mkAir('晴嵐（M6A1）', '晴嵐', 'JP', 'diveBomber', 25, 195, 640, 11, 13, 9, 20, 'bomb', 68, 15, 0.46, '伊400型潜特型専用・800kg爆弾/魚雷搭載の隠密奇襲水上攻撃機', { diveAccuracy: 1.15, torpSpecialist: 1.08, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 64, levelBombPen: 13, levelBombHit: 0.35 }),
+    betty_11:        mkAir('一式陸攻一一型', '一式陸攻', 'JP', 'levelBomber', 41, 170, 850, 6, 9, 7, 20, 'torpedo', 60, 13, 0.32, '超長距離雷爆撃／インテグラルタンク防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.72 }, { reconFallbackOrder: 4, levelBombPower: 58, levelBombPen: 11, levelBombHit: 0.22 }),
+    rufe_2:          mkAir('二式水上戦闘機', '二式水戦', 'JP', 'fighter', 16, 160, 380, 22, 13, 5, 15, 'bomb', 12, 2, 0.15, '水上機基地運用可・局地防空／フロート抵抗あり', { fragile: true }, { reconFallbackOrder: 13, strafePower: 11 }),
+    f1m2_pete:       mkAir('零式水上観測機（F1M2）', '零式水観', 'JP', 'recon', 20, 135, 340, 9, 10, 14, 20, 'bomb', 8, 1, 0.12, '複葉水上観測機・偵察機としては高い空戦機動と薄暮/夜間触接適正', { twilightReconBonus: 1.22, shadowEscapeBonus: 0.78 }, { reconPriority: 5 }),
+    e14y_glenn:      mkAir('零式小型水上偵察機', '零式小型水偵', 'JP', 'recon', 20, 105, 460, 2, 8, 14, 20, 'bomb', 6, 1, 0.10, '伊号潜水艦格納筒搭載専用・低速だが隠密長距離偵察が可能', { shadowEscapeBonus: 0.85, fragile: true }, { reconPriority: 7 }),
+    jake_0:          mkAir('零式三座水偵', '零式水偵', 'JP', 'recon', 20, 130, 520, 3, 10, 16, 24, 'bomb', 10, 1, 0.12, '3座電信員搭乗・高精度索敵＆触接離脱適正', { shadowEscapeBonus: 0.72 }, { reconPriority: 4 }),
+    alf_94:          mkAir('九四式水上偵察機', '九四水偵', 'JP', 'recon', 20, 110, 400, 2, 9, 13, 20, 'bomb', 8, 1, 0.10, '低速復葉機・軽巡搭載可／薄暮視認減衰小', { twilightReconBonus: 1.18 }, { reconPriority: 6 }),
+    mavis_97:        mkAir('九七式飛行艇', '九七大艇', 'JP', 'recon', 52, 120, 1100, 4, 12, 20, 32, 'bomb', 24, 4, 0.14, '超長距離洋上哨戒／低速・防弾未装備', { fragile: true }, { reconPriority: 2 }),
+    emily_2:         mkAir('二式飛行艇一一型', '二式大艇', 'JP', 'recon', 52, 155, 1350, 11, 20, 22, 34, 'bomb', 28, 5, 0.16, '世界最高峰の大型飛行艇・20mm旋回機銃多数＆防弾装備', { heavyGunner: true, rugged: true }, { reconPriority: 1 }),
 
-    // --- 中華民国空軍・連合軍機 ---
-    hawk_3:    mkAir('カーチス・ホークIII', 'ホークIII', 'CN', 'fighter', 3, 155, 320, 16, 10, 4, 13, 'bomb', 24, 5, 0.24, '中華民国空軍の主力複葉戦闘爆撃機・防空と急降下爆撃を兼任', { dogfightBonus: 1.08, diveAccuracy: 1.04 }, { reconFallbackOrder: 9, strafePower: 11 }),
-    f4f_4:     mkAir('F4F-4 ワイルドキャット', 'F4F', 'US', 'fighter', 2, 175, 420, 27, 18, 4, 14, 'bomb', 12, 2, 0.16, '重武装6挺・頑丈な機体と防弾タンク（サッチウィーブ）', { rugged: true }, { reconFallbackOrder: 12, strafePower: 13 }),
-    p400:      mkAir('P-400 エアラコブラ', 'P-400', 'US', 'fighter', 2, 185, 360, 20, 16, 4, 14, 'bomb', 18, 3, 0.20, '高高度空戦苦手／20mm機関砲による低空掃射・哨戒適正', { strafeBonus: 1.25 }, { reconFallbackOrder: 10, strafePower: 22 }),
-    sbd_3:     mkAir('SBD-3 ドーントレス', 'SBD', 'US', 'diveBomber', 1, 160, 480, 10, 16, 7, 18, 'bomb', 62, 15, 0.47, '1000lb爆弾の急降下大威力＋後部連装機銃による高い自衛力', { diveAccuracy: 1.12, heavyGunner: true, rugged: true }, { reconFallbackOrder: 1 }),
-    tbf_1:     mkAir('TBF-1 アベンジャー', 'TBF', 'US', 'torpedoBomber', 9, 155, 520, 7, 16, 6, 16, 'torpedo', 52, 11, 0.24, '重装甲・防御銃座装備／初期Mk13魚雷の投下制約あり', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, levelBombPower: 52, levelBombPen: 11, levelBombHit: 0.26 }),
-    b17_e:     mkAir('B-17E フライングフォートレス', 'B-17E', 'US', 'levelBomber', 33, 185, 950, 14, 26, 9, 22, 'bomb', 48, 11, 0.13, '重防御要塞・迎撃耐性極高／高高度水平爆撃のため対艦命中低', { rugged: true, heavyGunner: true, levelBombShipPenalty: 0.55 }, { reconFallbackOrder: 5 }),
-    os2u_3:    mkAir('OS2U キングフィッシャー', 'OS2U', 'US', 'recon', 20, 115, 360, 2, 10, 14, 22, 'bomb', 8, 1, 0.10, '艦載カタパルト観測機・低速短距離', {}, { reconPriority: 5 }),
-    pby_5:     mkAir('PBY-5 カタリナ', 'PBY', 'US', 'recon', 52, 110, 1050, 3, 13, 19, 32, 'bomb', 22, 4, 0.12, '超長距離哨戒飛行艇・夜間/薄暮レーダー哨戒適正', { nightReconBonus: 1.35 }, { reconPriority: 3 })
+    // --- 1944〜1948年世代（日本海軍新鋭機・ジェット・四発重爆） ---
+    a7m_reppu:       mkAir('烈風一一型（A7M2）', '烈風', 'JP', 'fighter', 2, 235, 580, 38, 19, 5, 15, 'bomb', 18, 3, 0.22, '2000馬力級「誉」搭載の次世代艦戦・格闘戦と防弾重武装を両立', { dogfightBonus: 1.22, rugged: true }, { reconFallbackOrder: 10, strafePower: 20 }),
+    b7a_ryusei:      mkAir('流星改（B7A2）', '流星改', 'JP', 'torpedoBomber', 9, 215, 620, 13, 16, 7, 18, 'torpedo', 68, 15, 0.48, '艦爆・艦攻統合の高速万能攻撃機（800kg爆弾/魚雷搭載）', { diveAccuracy: 1.16, torpSpecialist: 1.15 }, { reconFallbackOrder: 1, levelBombPower: 66, levelBombPen: 15, levelBombHit: 0.44 }),
+    c6n_saiun:       mkAir('彩雲一一型（C6N1）', '彩雲', 'JP', 'recon', 4, 245, 780, 7, 14, 21, 30, 'bomb', 10, 1, 0.12, '「我ニ追イツク敵機ナシ」高速艦上偵察機・触接離脱率極高', { shadowEscapeBonus: 0.45 }, { reconPriority: 1 }),
+    p1y_ginga:       mkAir('銀河一一型（P1Y1）', '銀河', 'JP', 'levelBomber', 41, 220, 920, 10, 14, 8, 22, 'torpedo', 66, 14, 0.40, '急降下爆撃・雷撃兼用の高速双発陸上爆撃機', { diveAccuracy: 1.12, torpSpecialist: 1.10 }, { reconFallbackOrder: 3, levelBombPower: 64, levelBombPen: 14, levelBombHit: 0.36 }),
+    kikka_jet:       mkAir('特殊攻撃機「橘花」', '橘花', 'JP', 'diveBomber', 1, 290, 420, 24, 15, 5, 15, 'bomb', 74, 16, 0.50, '双発ターボジェット推進の高速奇襲攻撃機（800kg爆弾搭載・迎撃困難）', { diveAccuracy: 1.18, jetSpeed: true }, { reconFallbackOrder: 4 }),
+    j8m_shusui:      mkAir('局地戦闘機「秋水」', '秋水', 'JP', 'fighter', 2, 330, 240, 44, 15, 3, 12, 'bomb', 12, 2, 0.18, 'ロケット推進・30mm機関砲装備の超高速迎撃機（短航続・重爆撃墜特化）', { dogfightBonus: 1.28, jetSpeed: true }, { reconFallbackOrder: 15, strafePower: 26 }),
+    g8n_renzan:      mkAir('四発重爆撃機「連山」', '連山', 'JP', 'levelBomber', 33, 230, 1450, 18, 25, 12, 26, 'bomb', 72, 15, 0.24, '防弾タンク・20mm旋回銃座完備の超長距離四発大型攻撃機', { rugged: true, heavyGunner: true, levelBombShipPenalty: 0.65 }, { reconFallbackOrder: 4 }),
+
+    // --- 中華民国空軍・連合軍機（1935〜1942年世代） ---
+    hawk_3:          mkAir('カーチス・ホークIII', 'ホークIII', 'CN', 'fighter', 3, 155, 320, 16, 10, 4, 13, 'bomb', 24, 5, 0.24, '中華民国空軍の主力複葉戦闘爆撃機・防空と急降下爆撃を兼任', { dogfightBonus: 1.08, diveAccuracy: 1.04 }, { reconFallbackOrder: 9, strafePower: 11 }),
+    f2a_buffalo:     mkAir('F2A-3 バッファロー', 'F2A', 'US', 'fighter', 2, 168, 360, 19, 13, 4, 13, 'bomb', 10, 2, 0.14, '初期単葉艦上戦闘機・運動性良好だが重武装化で速度低下', { dogfightBonus: 1.06 }, { reconFallbackOrder: 13, strafePower: 11 }),
+    tbd_devastator:  mkAir('TBD-1 デバステーター', 'TBD', 'US', 'torpedoBomber', 9, 132, 380, 4, 11, 5, 15, 'torpedo', 48, 11, 0.22, '初期単葉艦上雷撃機・低速で防御弱く初期Mk13魚雷の制約あり', { fragile: true }, { reconFallbackOrder: 4, levelBombPower: 46, levelBombPen: 10, levelBombHit: 0.22 }),
+    f4f_4:           mkAir('F4F-4 ワイルドキャット', 'F4F', 'US', 'fighter', 2, 175, 420, 27, 18, 4, 14, 'bomb', 12, 2, 0.16, '重武装6挺・頑丈な機体と防弾タンク（サッチウィーブ）', { rugged: true }, { reconFallbackOrder: 12, strafePower: 13 }),
+    p400:            mkAir('P-400 エアラコブラ', 'P-400', 'US', 'fighter', 2, 185, 360, 20, 16, 4, 14, 'bomb', 18, 3, 0.20, '高高度空戦苦手／20mm機関砲による低空掃射・哨戒適正', { strafeBonus: 1.25 }, { reconFallbackOrder: 10, strafePower: 22 }),
+    sbd_3:           mkAir('SBD-3 ドーントレス', 'SBD', 'US', 'diveBomber', 1, 160, 480, 10, 16, 7, 18, 'bomb', 62, 15, 0.47, '1000lb爆弾の急降下大威力＋後部連装機銃による高い自衛力', { diveAccuracy: 1.12, heavyGunner: true, rugged: true }, { reconFallbackOrder: 1 }),
+    tbf_1:           mkAir('TBF-1 アベンジャー', 'TBF', 'US', 'torpedoBomber', 9, 155, 520, 7, 16, 6, 16, 'torpedo', 52, 11, 0.24, '重装甲・防御銃座装備／初期Mk13魚雷の投下制約あり', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, levelBombPower: 52, levelBombPen: 11, levelBombHit: 0.26 }),
+    b17_e:           mkAir('B-17E フライングフォートレス', 'B-17E', 'US', 'levelBomber', 33, 185, 950, 14, 26, 9, 22, 'bomb', 48, 11, 0.13, '重防御要塞・迎撃耐性極高／高高度水平爆撃のため対艦命中低', { rugged: true, heavyGunner: true, levelBombShipPenalty: 0.55 }, { reconFallbackOrder: 5 }),
+    os2u_3:          mkAir('OS2U キングフィッシャー', 'OS2U', 'US', 'recon', 20, 115, 360, 2, 10, 14, 22, 'bomb', 8, 1, 0.10, '艦載カタパルト観測機・低速短距離', {}, { reconPriority: 5 }),
+    pby_5:           mkAir('PBY-5 カタリナ', 'PBY', 'US', 'recon', 52, 110, 1050, 3, 13, 19, 32, 'bomb', 22, 4, 0.12, '超長距離哨戒飛行艇・夜間/薄暮レーダー哨戒適正', { nightReconBonus: 1.35 }, { reconPriority: 3 }),
+
+    // --- 連合軍機（1943〜1948年世代・新鋭艦載機・B-29・ジェット戦闘機） ---
+    f6f_hellcat:     mkAir('F6F-5 ヘルキャット', 'F6F', 'US', 'fighter', 3, 225, 540, 37, 22, 5, 15, 'bomb', 24, 4, 0.24, '2000馬力級艦上戦闘機・重装甲とロケット/爆弾搭載能力を兼備', { rugged: true, dogfightBonus: 1.16, strafeBonus: 1.15 }, { reconFallbackOrder: 10, strafePower: 20 }),
+    f4u_corsair:     mkAir('F4U-1D コルセア', 'F4U', 'US', 'fighter', 3, 245, 560, 39, 21, 5, 15, 'bomb', 28, 5, 0.26, '高速逆ガル翼艦戦・制空から対艦爆装攻撃までこなす万能機', { rugged: true, dogfightBonus: 1.18, diveAccuracy: 1.06 }, { reconFallbackOrder: 9, strafePower: 22 }),
+    sb2c_helldiver:  mkAir('SB2C-4 ヘルダイバー', 'SB2C', 'US', 'diveBomber', 1, 195, 540, 12, 18, 7, 18, 'bomb', 74, 17, 0.50, '機内爆弾倉に1600lb爆弾搭載可能な大型急降下爆撃機', { diveAccuracy: 1.15, rugged: true, heavyGunner: true }, { reconFallbackOrder: 1 }),
+    p51_mustang:     mkAir('P-51D マスタング', 'P-51D', 'US', 'fighter', 2, 255, 820, 41, 19, 5, 16, 'bomb', 20, 3, 0.22, 'ドロップタンク装備の超長距離護衛戦闘機・高高度制空の王者', { dogfightBonus: 1.22, strafeBonus: 1.20 }, { reconFallbackOrder: 8, strafePower: 22 }),
+    b29_superfortress: mkAir('B-29 スーパーフォートレス', 'B-29', 'US', 'levelBomber', 33, 235, 1650, 20, 30, 14, 28, 'bomb', 82, 16, 0.20, '与圧キャビン・遠隔操作銃座を備えた超大型戦略重爆撃機', { rugged: true, heavyGunner: true, levelBombShipPenalty: 0.62 }, { reconFallbackOrder: 4 }),
+    p80_shootingstar:mkAir('P-80 シューティングスター', 'P-80', 'US', 'fighter', 2, 325, 520, 45, 20, 5, 15, 'bomb', 22, 4, 0.24, '米陸軍航空軍初の実用ターボジェット戦闘機・圧倒的高速力', { dogfightBonus: 1.24, jetSpeed: true, rugged: true }, { reconFallbackOrder: 11, strafePower: 24 }),
+    f9f_panther:     mkAir('F9F-2 パンサー', 'F9F', 'US', 'fighter', 3, 335, 560, 48, 23, 6, 16, 'bomb', 30, 5, 0.28, '20mm機関砲4門・艦載運用可能な全天候艦上ジェット戦闘爆撃機', { dogfightBonus: 1.26, jetSpeed: true, rugged: true }, { reconFallbackOrder: 9, strafePower: 28 })
   };
 
   const TORPEDO_PROFILES = {
@@ -71,8 +91,15 @@
   const LIGHT_STRAFE_ROLES = ['DD', 'APD', 'PB', 'TP', 'SS'];
   const isLightStrafeTargetRole = (role) => LIGHT_STRAFE_ROLES.includes(role);
   const getActiveTorpedoSpec = (owner = 'JP', fState = null) => {
-    const g = TORPEDO_PROFILES[owner] || TORPEDO_PROFILES.JP;
+    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US';
+    const g = TORPEDO_PROFILES[baseOwner] || TORPEDO_PROFILES.JP;
     return g.variants[fState?.torpedoKey || fState?.techBonuses?.torpedoKey || g.defaultKey] || g.variants[g.defaultKey];
+  };
+
+  const isAircraftUnlockedForSide = (side, airKey, factions = null, eraYear = 1942) => {
+    const treeApi = global.SolomonTechTree;
+    if (treeApi?.isAircraftUnlocked) return treeApi.isAircraftUnlocked(factions?.[side], side, airKey, eraYear);
+    return true;
   };
 
   const isStrikeAircraft = (k) => Boolean(AIRCRAFT_TYPES[k]?.isStrike);
@@ -87,15 +114,19 @@
   function getOrdnanceFlightModifiers(aircraftKey, owner, torpedoMode, bombType, fState = null) {
     const sp = AIRCRAFT_TYPES[aircraftKey];
     if (!sp) return { rangeMul: 1.0, speedMul: 1.0, aaVulnMul: 1.0 };
+    const techRangeMul = fState?.techBonuses?.airRangeMul || 1.0;
+    const techSurvMul = fState?.techBonuses?.airSurvivabilityMul || 1.0;
+    const survAaDiv = Math.max(0.75, 1 / Math.sqrt(techSurvMul));
+
     if (sp.canTorpedo && torpedoMode === 'torpedo') {
       const t = getActiveTorpedoSpec(owner, fState);
-      return { rangeMul: t.rangeMul || 0.92, speedMul: t.speedMul || 0.94, aaVulnMul: 1.12 };
+      return { rangeMul: (t.rangeMul || 0.92) * techRangeMul, speedMul: t.speedMul || 0.94, aaVulnMul: 1.12 * survAaDiv };
     }
     if (isStrikeAircraft(aircraftKey)) {
-      const b = BOMB_PROFILES[owner]?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
-      return { rangeMul: b.rangeMul || 1.0, speedMul: b.speedMul || 1.0, aaVulnMul: 0.96 };
+      const b = BOMB_PROFILES[['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US']?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
+      return { rangeMul: (b.rangeMul || 1.0) * techRangeMul, speedMul: b.speedMul || 1.0, aaVulnMul: 0.96 * survAaDiv };
     }
-    return { rangeMul: 1.0, speedMul: 1.0, aaVulnMul: 1.0 };
+    return { rangeMul: 1.0 * techRangeMul, speedMul: 1.0, aaVulnMul: 1.0 * survAaDiv };
   }
 
   const INITIAL_SHIP_AIR = {
@@ -105,16 +136,22 @@
     akagi_cv: { zero_21: 21, val_11: 21, kate_12: 24 },
     kaga_cv: { zero_21: 24, val_11: 24, kate_12: 27 },
     shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 },
+    taiho_cv: { a7m_reppu: 27, b7a_ryusei: 27, c6n_saiun: 6 },
+    shinano_cv: { a7m_reppu: 24, b7a_ryusei: 21, c6n_saiun: 6 },
+    unryu_cv: { zero_21: 24, val_11: 18, kate_12: 18 },
     ryujo_cv: { zero_21: 24, kate_12: 9 },
     chitose_cs: { jake_0: 8, f1m2_pete: 8 },
     fuso_bb: { alf_94: 2 }, ise_bb: { alf_94: 2 },
-    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 },
+    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, yamato_bb: { f1m2_pete: 3, jake_0: 3 }, super_yamato_bb: { f1m2_pete: 3, jake_0: 3 },
     takao_ca: { jake_0: 3 }, takao_early_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 }, mogami_cl: { alf_94: 2 },
     tone_ca: { jake_0: 5 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 },
     kuma_cl: { alf_94: 1 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
     i_boat_ss: { e14y_glenn: 1 }, i400_ss: { seiran_m6a: 3 },
     lexington_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 15 }, yorktown_cv: { f4f_4: 28, sbd_3: 36, tbf_1: 14 }, wasp_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 12 },
-    nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
+    essex_cv: { f6f_hellcat: 36, sb2c_helldiver: 36, tbf_1: 18 },
+    midway_cv: { f6f_hellcat: 48, f4u_corsair: 24, sb2c_helldiver: 36, tbf_1: 18 },
+    nc_bb: { os2u_3: 3 }, iowa_bb: { os2u_3: 3 },
+    neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }, desmoines_ca: { os2u_3: 4 }
   };
 
   const INITIAL_BASE_AIR = {
@@ -128,7 +165,11 @@
 
   let flightSeq = 1;
   const sumSquadrons = (sq) => Object.values(sq || {}).reduce((a, b) => a + b, 0);
-  const vulnFactor = (tr) => tr?.highFireRisk ? 1.36 : tr?.fragile ? 1.15 : tr?.rugged ? 0.76 : 1.0;
+  const vulnFactor = (tr, fState = null) => {
+    const base = tr?.highFireRisk ? 1.36 : tr?.fragile ? 1.15 : tr?.rugged ? 0.76 : 1.0;
+    const survMul = fState?.techBonuses?.airSurvivabilityMul || 1.0;
+    return base / survMul;
+  };
 
   function initAirMap(obj, table, key) {
     if (!obj) return;
@@ -142,7 +183,7 @@
     if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: 0.5 };
     if (sourceType === 'base') initBaseAirUnits(unit);
     else if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
-    if (typeof unit.ordnanceState.capRatio !== 'number') unit.ordnanceState.capRatio = unit.owner === 'US' ? 0.6 : 0.5;
+    if (typeof unit.ordnanceState.capRatio !== 'number') unit.ordnanceState.capRatio = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(unit.owner) ? 0.5 : 0.6;
     return unit.ordnanceState;
   }
 
@@ -251,15 +292,16 @@
     return picked;
   }
 
-  function getReconCapability(sourceType, unit, desiredLines = 3) {
+  function getReconCapability(sourceType, unit, desiredLines = 3, factions = null) {
     const ready = getReadyAirMap(sourceType, unit, false), dedKeys = getReconKeys(true), fbKeys = getReconKeys(false);
     const dedicatedPlanes = dedKeys.reduce((a, k) => a + (ready[k] || 0), 0), fallbackPlanes = fbKeys.reduce((a, k) => a + (ready[k] || 0), 0);
     const useDedicated = dedicatedPlanes > 0, availablePlanes = useDedicated ? dedicatedPlanes : fallbackPlanes, maxLines = Math.min(5, availablePlanes);
     const picked = pickPlanesFromPool(ready, useDedicated ? dedKeys : fbKeys, Math.max(1, Math.min(maxLines, desiredLines || 1)));
+    const techRangeMul = factions?.[unit?.owner]?.techBonuses?.airRangeMul || 1.0;
     return {
       maxLines, dedicatedPlanes, fallbackPlanes, useDedicated, availablePlanes,
       primaryKey: picked[0] || null, primarySpec: picked[0] ? AIRCRAFT_TYPES[picked[0]] : null,
-      maxRangeNm: picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) : 380,
+      maxRangeNm: Math.round((picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) : 380) * techRangeMul),
       reconWidthNm: picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.reconWidthNm || 18)) : 18
     };
   }
@@ -309,7 +351,8 @@
 
   function formatStrikeOrdnanceLabel(squadrons, owner, torpedoMode, bombType, fState = null, waveType = 'standard') {
     if (waveType === 'fighter_only') return '低空機銃掃射・制空戦';
-    const keys = activeAirKeys({ squadrons }), bombSpec = BOMB_PROFILES[owner]?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
+    const keys = activeAirKeys({ squadrons }), baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US';
+    const bombSpec = BOMB_PROFILES[baseOwner]?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
     if (keys.some(isTorpedoCapable) && torpedoMode === 'torpedo') {
       const torpSpec = getActiveTorpedoSpec(owner, fState);
       return keys.some((k) => isStrikeAircraft(k) && !isTorpedoCapable(k)) ? `${torpSpec.short}＋${bombSpec.label}` : torpSpec.name;
@@ -388,10 +431,10 @@
     return null;
   }
 
-  function launchReconSector(sourceType, sourceUnit, params, phase = 'day') {
+  function launchReconSector(sourceType, sourceUnit, params, phase = 'day', factions = null) {
     const err = validateLaunchSource(sourceType, sourceUnit, phase);
     if (err) return { ok: false, reason: err };
-    const cap = getReconCapability(sourceType, sourceUnit, params?.lineCount || 3);
+    const cap = getReconCapability(sourceType, sourceUnit, params?.lineCount || 3, factions);
     if (cap.maxLines <= 0) return { ok: false, reason: '発進可能な偵察機がありません。' };
 
     const reqLines = Math.max(1, Math.min(cap.maxLines, Math.floor(params?.lineCount || 3)));
@@ -399,7 +442,8 @@
     const picked = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
     if (!picked.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
 
-    const actualLines = picked.length, minRange = Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380));
+    const techRangeMul = factions?.[sourceUnit.owner]?.techBonuses?.airRangeMul || 1.0;
+    const actualLines = picked.length, minRange = Math.round(Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) * techRangeMul);
     const rangeNm = Math.max(40, Math.min(minRange, Math.round(params?.rangeNm || 250)));
     const bearingDeg = ((Number(params?.bearingDeg) % 360) + 360) % 360, spreadDeg = actualLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
     const sectorLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, actualLines);
@@ -410,7 +454,7 @@
 
     const flights = sectorLines.map((ln, idx) => {
       const k = picked[idx], sp = AIRCRAFT_TYPES[k];
-      return { id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: sp?.rangeNm || 450, flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } };
+      return { id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } };
     });
     return { ok: true, flights, actualLines, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
   }
@@ -418,14 +462,14 @@
   function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null, factions = null, targetShort = '', targetBaseId = null) {
     if (mission === 'recon') {
       const l = global.SolomonLogistics;
-      return launchReconSector(sourceType, sourceUnit, { bearingDeg: sectorParams?.bearingDeg ?? (l ? l.calcBearingDeg(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 90), rangeNm: sectorParams?.rangeNm ?? (l ? l.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 250), spreadDeg: sectorParams?.spreadDeg ?? 60, lineCount: sectorParams?.lineCount ?? 3 }, phase);
+      return launchReconSector(sourceType, sourceUnit, { bearingDeg: sectorParams?.bearingDeg ?? (l ? l.calcBearingDeg(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 90), rangeNm: sectorParams?.rangeNm ?? (l ? l.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) : 250), spreadDeg: sectorParams?.spreadDeg ?? 60, lineCount: sectorParams?.lineCount ?? 3 }, phase, factions);
     }
     const err = validateLaunchSource(sourceType, sourceUnit, phase);
     if (err) return { ok: false, reason: err };
 
     const ord = ensureUnitOrdnance(sourceType, sourceUnit), waveType = strikeOrdnance?.waveType === 'fighter_only' ? 'fighter_only' : 'standard';
     const { sq, strikeCount, fCount, bombType, torpedoMode, fState, minSpeed, minRange } = buildStrikeWavePreview(sourceType, sourceUnit, strikeOrdnance, factions);
-    if (!strikeCount) return { ok: false, reason: waveType === 'fighter_only' ? '発進可能な戦闘機がありません（直掩配分を100%未満にするか稼働戦闘機を配備してください）。' : (ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆・晴嵐）がありません。') };
+    if (!strikeCount) return { ok: false, reason: waveType === 'fighter_only' ? '発進可能な戦闘機がありません（直掩配分を100%未満にするか稼働戦闘機を配備してください）。' : (ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆・晴嵐・橘花）がありません。') };
 
     const dist = global.SolomonLogistics?.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) || 0;
     if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、現兵装の行動半径(${minRange}nm)を超えています。` };
@@ -444,7 +488,7 @@
     return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType, fState, waveType)}]` };
   }
 
-  function resolveCapInterception(flight, targetType, targetUnit, radarRangeNm, capMul, phase, intelCatalog, radarLabel) {
+  function resolveCapInterception(flight, targetType, targetUnit, radarRangeNm, capMul, phase, intelCatalog, radarLabel, attFact = null, defFact = null) {
     if (phase === 'night') return null;
     const logistics = global.SolomonLogistics;
     const capReady = getReadyAirMap(targetType, targetUnit, false), targetOrd = ensureUnitOrdnance(targetType, targetUnit);
@@ -455,16 +499,18 @@
 
     capFighters.forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetUnit.short}上空で迎撃戦闘機として交戦を確認`));
     const radarBonus = radarRangeNm >= 50 ? 1.28 : radarRangeNm > 0 ? 1.12 : 1.0;
-    const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
-    const capPower = capCount * 26 * capFighters.reduce((m, k) => Math.max(m, AIRCRAFT_TYPES[k]?.traits?.dogfightBonus || 1.0), 1.0) * radarBonus * capMul;
-    const attRate = Math.min(0.48, (capPower / Math.max(80, capPower + escortPower)) * 0.43);
-    const capLoss = Math.min(capCount, Math.floor((escortPower / Math.max(100, capPower + escortPower)) * capCount * 0.45 * (capFighters.some((k) => AIRCRAFT_TYPES[k]?.traits?.rugged) ? 0.78 : 1.0)));
+    const attEvasionMul = attFact?.techBonuses?.airEvasionMul || 1.0;
+    const defEvasionMul = defFact?.techBonuses?.airEvasionMul || 1.0;
+    const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * attEvasionMul : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
+    const capPower = capCount * 26 * capFighters.reduce((m, k) => Math.max(m, AIRCRAFT_TYPES[k]?.traits?.dogfightBonus || 1.0), 1.0) * radarBonus * capMul * defEvasionMul;
+    const attRate = Math.min(0.48, ((capPower / Math.max(80, capPower + escortPower)) * 0.43) / Math.sqrt(attEvasionMul));
+    const capLoss = Math.min(capCount, Math.floor(((escortPower / Math.max(100, capPower + escortPower)) * capCount * 0.45 * (capFighters.some((k) => AIRCRAFT_TYPES[k]?.traits?.rugged) ? 0.78 : 1.0)) / (defFact?.techBonuses?.airSurvivabilityMul || 1.0)));
 
     let lostTotal = 0;
     Object.keys(flight.squadrons).forEach((k) => {
       const cur = flight.squadrons[k] || 0;
       if (cur <= 0) return;
-      const loss = Math.min(cur, Math.round(cur * attRate * vulnFactor(AIRCRAFT_TYPES[k]?.traits) * (0.7 + Math.random() * 0.6)));
+      const loss = Math.min(cur, Math.round(cur * attRate * vulnFactor(AIRCRAFT_TYPES[k]?.traits, attFact) * (0.7 + Math.random() * 0.6)));
       flight.squadrons[k] = cur - loss; lostTotal += loss;
       if (loss >= 2) logistics?.recordCatalogIntel?.(intelCatalog, targetUnit.owner, 'aircraft', k, 3, '防空空戦での撃墜戦果により機体防御・弱点を解明');
     });
@@ -487,7 +533,8 @@
       const cur = flight.squadrons[k] || 0, sp = AIRCRAFT_TYPES[k], tr = sp?.traits || {};
       if (cur <= 0 || (!includeAllFighters && isEscortFighter(k) && !tr.strafeBonus)) return;
       const ordMul = attFact ? getOrdnanceFlightModifiers(k, flight.owner, flight.torpedoMode, flight.bombType, attFact).aaVulnMul : 1.0;
-      const loss = Math.min(cur, Math.round(cur * Math.min(maxRate, (aaPower / aaDivisor) * Math.max(0.45, 16 / Math.max(8, sp?.defense || 12)) * vulnFactor(tr) * ordMul * (includeAllFighters && isEscortFighter(k) ? 1.35 : 1.0)) * (0.6 + Math.random() * 0.8)));
+      const jetMul = tr.jetSpeed ? 0.72 : 1.0;
+      const loss = Math.min(cur, Math.round(cur * Math.min(maxRate, (aaPower / aaDivisor) * Math.max(0.45, 16 / Math.max(8, sp?.defense || 12)) * vulnFactor(tr, attFact) * ordMul * jetMul * (includeAllFighters && isEscortFighter(k) ? 1.35 : 1.0)) * (0.6 + Math.random() * 0.8)));
       flight.squadrons[k] = cur - loss; shotDown += loss;
       if (loss >= 2 && ownerForIntel && intelNote) logistics?.recordCatalogIntel?.(intelCatalog, ownerForIntel, 'aircraft', k, 3, intelNote);
     });
@@ -523,8 +570,8 @@
     const logs = [], logistics = global.SolomonLogistics;
     if (!targetBase || targetBase.owner === flight.owner) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
 
-    const isFighterSweep = flight.waveType === 'fighter_only', attFact = factions?.[flight.owner] || null;
-    const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(targetBase, factions?.[targetBase.owner]) : { aaPower: 20, bunkerBonus: 0, radarRangeNm: 0 };
+    const isFighterSweep = flight.waveType === 'fighter_only', attFact = factions?.[flight.owner] || null, defFact = factions?.[targetBase.owner] || null;
+    const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(targetBase, defFact) : { aaPower: 20, bunkerBonus: 0, radarRangeNm: 0 };
     const bearing = logistics?.bearingToCompass ? logistics.bearingToCompass(logistics.calcBearingDeg(targetBase.lat, targetBase.lon, originUnit ? originUnit.lat : flight.lat, originUnit ? originUnit.lon : flight.lon)) : '不明';
     const hasAirFac = ['airfield', 'seaplane'].includes(targetBase.airType) && (targetBase.airbaseLv || 0) > 0;
     const mode = (flight.baseStrikeMode === 'troops' || !hasAirFac) ? 'troops' : 'airfield';
@@ -532,7 +579,7 @@
     logs.push(isFighterSweep ? `【拠点低空銃撃・制空掃討】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetBase.name}へ超低空突入！` : `【拠点空襲発生・${mode === 'airfield' ? '飛行場・駐機集中' : '港湾・守備陣地制圧'}】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetBase.name}上空へ突入！`);
     activeAirKeys(flight).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, targetBase.owner, 'aircraft', k, 2, `${targetBase.short}防空戦時の目撃報告により飛来機種を確認`));
 
-    const capMsg = resolveCapInterception(flight, 'base', targetBase, defSpec.radarRangeNm || 0, 1.0, phase, intelCatalog, '防空電探');
+    const capMsg = resolveCapInterception(flight, 'base', targetBase, defSpec.radarRangeNm || 0, 1.0, phase, intelCatalog, '防空電探', attFact, defFact);
     if (capMsg) logs.push(capMsg);
 
     const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, attFact, intelCatalog, targetBase.owner, `${targetBase.short}基地防空砲火での撃墜戦果から機体防御・弱点を解明`, isFighterSweep);
@@ -542,13 +589,15 @@
       (targetBase.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && logistics?.GROUND_WEAPON_TYPES?.[wk]?.category === 'antiAir') logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'weapons', wk, 2, `${targetBase.short}空襲時の対空弾幕を受け高射火器を確認`); }));
     }
 
-    const bombSpec = BOMB_PROFILES[flight.owner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp;
+    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(flight.owner) ? 'JP' : 'US';
+    const bombSpec = BOMB_PROFILES[baseOwner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp;
+    const techBombMul = (attFact?.techBonuses?.bombHitMul || 1.0) * (attFact?.techBonuses?.guidedMunitionMul || 1.0);
     let totalBombPower = 0, strafePower = 0;
     Object.entries(flight.squadrons).forEach(([k, cnt]) => {
       const sp = AIRCRAFT_TYPES[k], tr = sp?.traits || {};
       if (cnt <= 0 || !sp) return;
       if (isEscortFighter(k)) { if (isFighterSweep || tr.strafeBonus) strafePower += cnt * (sp.strafePower || sp.bombPower || 12) * (tr.strafeBonus || 1.0) * (isFighterSweep ? 1.15 : 0.65); return; }
-      totalBombPower += cnt * (sp.levelBombPower ?? sp.bombPower) * (bombSpec.powerMul || 1.0) * (sp.category === 'diveBomber' ? 1.15 : sp.category === 'levelBomber' ? 0.95 : 0.90) * (0.82 + Math.random() * 0.36);
+      totalBombPower += cnt * (sp.levelBombPower ?? sp.bombPower) * (bombSpec.powerMul || 1.0) * techBombMul * (sp.category === 'diveBomber' ? 1.15 : sp.category === 'levelBomber' ? 0.95 : 0.90) * (0.82 + Math.random() * 0.36);
     });
 
     const totalGroundStrike = totalBombPower + strafePower;
@@ -609,7 +658,8 @@
     if (!targetShips.length) return [`${flight.name}が目標海域に到達しましたが、敵艦隊はすでに存在しません。`];
 
     const isFighterSweep = flight.waveType === 'fighter_only', attFact = factions?.[flight.owner] || null, defFact = factions?.[targetFleet.owner] || null;
-    const bombSpec = BOMB_PROFILES[flight.owner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp, torpSpec = getActiveTorpedoSpec(flight.owner, attFact);
+    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(flight.owner) ? 'JP' : 'US';
+    const bombSpec = BOMB_PROFILES[baseOwner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp, torpSpec = getActiveTorpedoSpec(flight.owner, attFact);
     const ordLabel = formatStrikeOrdnanceLabel(flight.squadrons, flight.owner, flight.torpedoMode, flight.bombType, attFact, flight.waveType);
     const fleetRearming = (targetFleet?.ordnanceState?.rearmTurnsLeft || 0) > 0;
     const form = shipApi?.getFormationSpec ? shipApi.getFormationSpec(targetFleet.formation, defFact?.doctrine) : { name: '複縦陣', capMul: 1.0, evasionMul: 1.0 };
@@ -620,7 +670,7 @@
     targetShips.forEach((sh) => logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'ships', sh.classKey, 2, '攻撃隊の突入時報告により艦型・対空陣形を確認'));
 
     const defSum = shipApi ? shipApi.summarizeFleetShips(targetFleet, defFact) : { totalAa: 40, maxAirRadarNm: 0 };
-    const capMsg = resolveCapInterception(flight, 'fleet', targetFleet, defSum.maxAirRadarNm || 0, form.capMul || 1.0, phase, intelCatalog, '対空電探');
+    const capMsg = resolveCapInterception(flight, 'fleet', targetFleet, defSum.maxAirRadarNm || 0, form.capMul || 1.0, phase, intelCatalog, '対空電探', attFact, defFact);
     if (capMsg) logs.push(capMsg);
 
     const aaShotDown = applyAaAttrit(flight, defSum.totalAa || 30, isFighterSweep ? 300 : 380, isFighterSweep ? 0.52 : 0.45, attFact, intelCatalog, targetFleet.owner, '艦隊対空砲火での撃墜戦果から防御・炎上耐性を解明', isFighterSweep);
@@ -635,6 +685,7 @@
     });
 
     const hitDivisor = Math.max(0.75, (form.evasionMul || 1.0) * (targetFleet.zigzag ? 1.12 : 1.0));
+    const techBombHitMul = (attFact?.techBonuses?.bombHitMul || 1.0) * (attFact?.techBonuses?.guidedMunitionMul || 1.0);
     let totalHits = 0, totalStrafeHits = 0, tpHits = 0;
     Object.entries(flight.squadrons).forEach(([k, cnt]) => {
       const sp = AIRCRAFT_TYPES[k], tr = sp?.traits || {}, isStrafe = isEscortFighter(k) && (isFighterSweep || Boolean(tr.strafeBonus));
@@ -655,7 +706,7 @@
       }
 
       const useTorp = sp.canTorpedo && flight.torpedoMode === 'torpedo', kind = useTorp ? 'torpedo' : 'bomb';
-      const baseHit = useTorp ? (sp.antiShipHit * torpSpec.hitMul * (tr.torpSpecialist || 1.0)) : ((sp.levelBombHit ?? sp.antiShipHit) * bombSpec.hitMul * (tr.diveAccuracy || 1.0) * (tr.levelBombShipPenalty || 1.0));
+      const baseHit = useTorp ? (sp.antiShipHit * torpSpec.hitMul * (tr.torpSpecialist || 1.0)) : ((sp.levelBombHit ?? sp.antiShipHit) * bombSpec.hitMul * techBombHitMul * (tr.diveAccuracy || 1.0) * (tr.levelBombShipPenalty || 1.0));
       const basePow = useTorp ? Math.round(sp.bombPower * torpSpec.powerMul) : Math.round((sp.levelBombPower ?? sp.bombPower) * bombSpec.powerMul);
       const basePen = useTorp ? Math.max(1, Math.round(sp.penetration * torpSpec.penMul)) : Math.max(1, Math.round((sp.levelBombPen ?? sp.penetration) * bombSpec.penMul));
 
@@ -844,7 +895,7 @@
 
   global.SolomonAircraft = {
     AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, INITIAL_SHIP_AIR, INITIAL_BASE_AIR,
-    getActiveTorpedoSpec, getOrdnanceFlightModifiers, isLightStrafeTargetRole,
+    getActiveTorpedoSpec, getOrdnanceFlightModifiers, isLightStrafeTargetRole, isAircraftUnlockedForSide,
     isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft, hasFighterAircraft,
     initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
