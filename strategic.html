@@ -63,31 +63,36 @@
   .log-entry.tech { background: rgba(14, 48, 32, 0.45); color: #b7eb8f; border-left: 2px solid #52c41a; }
   .log-entry.event { background: rgba(46, 32, 8, 0.55); color: #fff3c4; border-left: 2px solid #ffd166; font-weight: bold; }
 
-  .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.88); display: none; align-items: center; justify-content: center; padding: 10px; }
+  .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.88); display: none; align-items: center; justify-content: center; padding: 8px; }
   .modal-backdrop.open { display: flex; }
-  .modal-card { width: 100%; max-width: 780px; max-height: 92dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px 12px; font-size: 11px; }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding-bottom: 6px; margin-bottom: 8px; }
+  .modal-card { width: 100%; max-width: 820px; max-height: 94dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px 12px; font-size: 11px; }
+  .modal-card.tree-modal-wide { max-width: 96vw; height: 94dvh; display: flex; flex-direction: column; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding-bottom: 6px; margin-bottom: 8px; flex-shrink: 0; }
   .close-btn { background: #1b3b5c; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px; padding: 3px 9px; font-weight: bold; cursor: pointer; }
   .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
   @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
 
-  /* HoI4形式 階層＆排他分岐ツリーUI */
-  .hoi-tabs { display: flex; gap: 5px; margin-bottom: 8px; }
-  .hoi-tab { flex: 1; padding: 6px 4px; border-radius: 5px; border: 1px solid #2b5b84; background: #0d2238; color: #9bc5e8; font-size: 10.5px; font-weight: bold; cursor: pointer; text-align: center; }
-  .hoi-tab.active { background: #174978; border-color: #ffd166; color: #fff3c4; }
-  .hoi-tree-wrap { position: relative; background: radial-gradient(circle at 50% 20%, #091d32 0%, #040d17 100%); border: 1px solid #1e4366; border-radius: 6px; padding: 10px 8px; overflow-x: auto; }
+  /* 5ページ構成 HoI4形式 広域ツリーUI */
+  #tech-modal-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .hoi-tabs { display: flex; gap: 5px; margin-bottom: 6px; overflow-x: auto; flex-shrink: 0; padding-bottom: 2px; }
+  .hoi-tab { padding: 6px 10px; border-radius: 5px; border: 1px solid #2b5b84; background: #0d2238; color: #9bc5e8; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .hoi-tab.active { background: #174978; border-color: #ffd166; color: #fff3c4; box-shadow: 0 0 8px rgba(255, 209, 102, 0.25); }
+  .hoi-subbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(6, 16, 28, 0.9); border: 1px solid #1e4366; border-radius: 5px; padding: 5px 8px; margin-bottom: 6px; font-size: 10.5px; flex-shrink: 0; }
+  .hoi-tree-viewport { flex: 1; min-height: 220px; position: relative; background: radial-gradient(circle at 50% 25%, #0a1f36 0%, #030a12 100%); border: 1px solid #245078; border-radius: 6px; overflow: auto; cursor: grab; user-select: none; }
+  .hoi-tree-viewport:active { cursor: grabbing; }
+  .hoi-tree-stage { position: relative; padding: 18px 22px 28px; min-width: max-content; }
   .hoi-svg-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-  .hoi-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; row-gap: 22px; min-width: 320px; }
-  .hoi-node { background: rgba(8, 22, 38, 0.96); border: 1.5px solid #2c5b85; border-radius: 6px; padding: 6px 7px; font-size: 10px; line-height: 1.35; display: flex; flex-direction: column; justify-content: space-between; min-height: 92px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
-  .hoi-node.unlocked { border-color: #52c41a; background: rgba(15, 48, 28, 0.92); box-shadow: 0 0 8px rgba(82, 196, 26, 0.25); }
+  .hoi-grid { position: relative; z-index: 2; display: grid; column-gap: 26px; row-gap: 32px; }
+  .hoi-node { width: 182px; min-height: 104px; background: rgba(8, 22, 38, 0.96); border: 1.5px solid #2c5b85; border-radius: 6px; padding: 7px 8px; font-size: 10px; line-height: 1.36; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5); }
+  .hoi-node.unlocked { border-color: #52c41a; background: rgba(15, 48, 28, 0.94); box-shadow: 0 0 10px rgba(82, 196, 26, 0.28); }
   .hoi-node.available { border-color: #ffd166; background: rgba(24, 46, 68, 0.96); }
-  .hoi-node.active-research { border-color: #38bdf8; background: rgba(14, 44, 72, 0.96); box-shadow: 0 0 8px rgba(56, 189, 248, 0.35); }
+  .hoi-node.active-research { border-color: #38bdf8; background: rgba(14, 44, 72, 0.96); box-shadow: 0 0 10px rgba(56, 189, 248, 0.38); }
   .hoi-node.excluded { opacity: 0.44; border-color: #7f1d1d; background: rgba(30, 12, 14, 0.85); }
-  .hoi-node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 3px; margin-bottom: 3px; }
+  .hoi-node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; margin-bottom: 3px; }
   .hoi-node-title { font-weight: bold; color: #f1f5f9; font-size: 10.5px; }
   .hoi-node.unlocked .hoi-node-title { color: #b7eb8f; }
-  .hoi-node-tag { font-size: 9px; padding: 1px 4px; border-radius: 3px; background: #102a44; color: #7dd3fc; white-space: nowrap; flex-shrink: 0; }
-  .hoi-node-desc { font-size: 9.5px; color: #9bc5e8; margin-bottom: 4px; flex: 1; }
+  .hoi-node-tag { font-size: 9px; padding: 1px 5px; border-radius: 3px; background: #102a44; color: #7dd3fc; white-space: nowrap; flex-shrink: 0; }
+  .hoi-node-desc { font-size: 9.5px; color: #9bc5e8; margin-bottom: 5px; flex: 1; }
   .hoi-node-foot { margin-top: auto; }
 
   .tree-node { background: rgba(6, 18, 32, 0.9); border: 1px solid #23496b; border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; }
@@ -196,7 +201,7 @@
   </aside>
 </div>
 
-<div id="tech-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#ffe58f;">技術開発・戦訓ドクトリンツリー（HoI4階層＆排他分岐）</div><button type="button" class="close-btn" data-close-modal="tech-modal">閉じる ✕</button></div><div id="tech-modal-body"></div></div></div>
+<div id="tech-modal" class="modal-backdrop"><div class="modal-card tree-modal-wide"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#ffe58f;">技術開発・戦訓ドクトリン体系（5系統・階層＆排他分岐ツリー）</div><button type="button" class="close-btn" data-close-modal="tech-modal">閉じる ✕</button></div><div id="tech-modal-body"></div></div></div>
 <div id="dock-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">造船工廠・泊地兵装改装（Refit）・損傷修理ドック</div><button type="button" class="close-btn" data-close-modal="dock-modal">閉じる ✕</button></div><div id="dock-modal-body"></div></div></div>
 <div id="load-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">拠点からの地上部隊・5物資積載（Loading）</div><button type="button" class="close-btn" data-close-modal="load-modal">閉じる ✕</button></div><div id="load-modal-body"></div></div></div>
 <div id="strat-split-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;"><div class="modal-head"><div id="strat-split-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">艦隊分離・分遣隊編制</div><button type="button" class="close-btn" data-close-modal="strat-split-modal">閉じる ✕</button></div><div id="strat-split-body"></div></div></div>
@@ -206,13 +211,14 @@
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./data/ground.js"></script>
+<script src="./data/tech-tree.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./data/strategic-world.js"></script>
 <script src="./map/strategic-map.js"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
-  const shipApi = window.SolomonShips, airApi = window.SolomonAircraft;
+  const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, treeApi = window.SolomonTechTree;
   if (!api || !world || !smap) return;
 
   const $ = (id) => document.getElementById(id);
@@ -222,7 +228,7 @@
 
   let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure', routeAssignMode = false;
-  let activeTreeTab = 'doctrine';
+  let activeTreeTab = 'naval', activeDoctrineBranch = 'all';
   const logs = [];
 
   bindAll(document, 'data-close-modal', (id) => $(id)?.classList.remove('open'));
@@ -367,24 +373,24 @@
     } catch {}
   }
 
-  // HoI4形式 SVG接続線（前提線 prereq & 排他分岐 >< マーカー）の描画
+  // HoI4形式 広域ツリーSVG接続線（前提線 prereq & 排他分岐 >< マーカー）の描画
   function drawHoiTreeConnectors(nodes) {
-    const gridEl = $('hoi-grid-container'), svgEl = $('hoi-svg-connectors');
-    if (!gridEl || !svgEl) return;
-    const gRect = gridEl.getBoundingClientRect();
-    if (gRect.width <= 0 || gRect.height <= 0) return;
-    svgEl.setAttribute('viewBox', `0 0 ${gRect.width} ${gRect.height}`);
+    const stageEl = $('hoi-tree-stage'), gridEl = $('hoi-grid-container'), svgEl = $('hoi-svg-connectors');
+    if (!stageEl || !gridEl || !svgEl) return;
+    const sRect = stageEl.getBoundingClientRect();
+    if (sRect.width <= 0 || sRect.height <= 0) return;
+    svgEl.setAttribute('viewBox', `0 0 ${sRect.width} ${sRect.height}`);
 
     const cardCenters = new Map();
     gridEl.querySelectorAll('[data-node-key]').forEach((el) => {
       const r = el.getBoundingClientRect();
       cardCenters.set(el.dataset.nodeKey, {
-        cx: r.left - gRect.left + r.width * 0.5,
-        top: r.top - gRect.top,
-        bottom: r.bottom - gRect.top,
-        cy: r.top - gRect.top + r.height * 0.5,
-        left: r.left - gRect.left,
-        right: r.right - gRect.left
+        cx: r.left - sRect.left + r.width * 0.5,
+        top: r.top - sRect.top,
+        bottom: r.bottom - sRect.top,
+        cy: r.top - sRect.top + r.height * 0.5,
+        left: r.left - sRect.left,
+        right: r.right - sRect.left
       });
     });
 
@@ -401,8 +407,8 @@
         if (!src) return;
         const midY = (src.bottom + dst.top) * 0.5;
         const pathD = `M ${src.cx} ${src.bottom} L ${src.cx} ${midY} L ${dst.cx} ${midY} L ${dst.cx} ${dst.top}`;
-        svgHtml += `<path d="${pathD}" fill="none" stroke="#4785b8" stroke-width="2" stroke-linecap="round"/>`;
-        svgHtml += `<polygon points="${dst.cx - 4},${dst.top - 5} ${dst.cx + 4},${dst.top - 5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
+        svgHtml += `<path d="${pathD}" fill="none" stroke="#4785b8" stroke-width="2.2" stroke-linecap="round"/>`;
+        svgHtml += `<polygon points="${dst.cx - 4.5},${dst.top - 5.5} ${dst.cx + 4.5},${dst.top - 5.5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
       });
 
       // 2. 横の排他分岐線 (mutuallyExclusive: >< アイコン)
@@ -416,37 +422,79 @@
         const rightNode = dst.cx <= peer.cx ? peer : dst;
         const y = (leftNode.cy + rightNode.cy) * 0.5;
         const mx = (leftNode.right + rightNode.left) * 0.5;
-        svgHtml += `<line x1="${leftNode.right}" y1="${y}" x2="${rightNode.left}" y2="${y}" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3,2"/>`;
-        svgHtml += `<rect x="${mx - 11}" y="${y - 8}" width="22" height="16" rx="3" fill="#451a03" stroke="#f59e0b" stroke-width="1.3"/>`;
-        svgHtml += `<text x="${mx}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#fde68a">&gt;&lt;</text>`;
+        svgHtml += `<line x1="${leftNode.right}" y1="${y}" x2="${rightNode.left}" y2="${y}" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4,2"/>`;
+        svgHtml += `<rect x="${mx - 12}" y="${y - 9}" width="24" height="18" rx="4" fill="#451a03" stroke="#f59e0b" stroke-width="1.5"/>`;
+        svgHtml += `<text x="${mx}" y="${y + 3.5}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#fde68a">&gt;&lt;</text>`;
       });
     });
 
     svgEl.innerHTML = svgHtml;
   }
 
+  function attachTreeDragScroll(viewportEl) {
+    if (!viewportEl) return;
+    let isDown = false, startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
+    viewportEl.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return;
+      isDown = true;
+      startX = e.pageX - viewportEl.offsetLeft;
+      startY = e.pageY - viewportEl.offsetTop;
+      scrollLeft = viewportEl.scrollLeft;
+      scrollTop = viewportEl.scrollTop;
+    });
+    viewportEl.addEventListener('mouseleave', () => { isDown = false; });
+    viewportEl.addEventListener('mouseup', () => { isDown = false; });
+    viewportEl.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      e.preventDefault();
+      const x = e.pageX - viewportEl.offsetLeft;
+      const y = e.pageY - viewportEl.offsetTop;
+      viewportEl.scrollLeft = scrollLeft - (x - startX);
+      viewportEl.scrollTop = scrollTop - (y - startY);
+    });
+  }
+
   function renderTechModal() {
     const side = strategicState.playerSide, fState = strategicState.factions[side], baseSide = api.getAllianceKey(side) === 'AXIS' ? 'JP' : 'US';
     api.ensureFactionProgression(fState, side, strategicState.eraYear);
-    const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
-    const torpHtml = `<div class="box" style="margin-bottom:6px;"><b>配備航空魚雷（戦略工廠切替）:</b><div class="chip-row">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
+    const maxSlots = api.getMaxResearchSlots(fState, side);
 
-    const tabs = [
-      { key: 'doctrine', label: '⚓ 海軍ドクトリン' },
-      { key: 'tech', label: '✈ 航空・技術開発' },
-      { key: 'amphib', label: '⚔ 陸軍・水陸両用戦訓' }
+    const tabs = treeApi?.TREE_TABS || [
+      { key: 'naval', label: '⚓ 海軍技術開発ツリー', cols: 6, desc: '' },
+      { key: 'army', label: '🛡 陸軍技術開発ツリー', cols: 5, desc: '' },
+      { key: 'air', label: '✈ 航空機技術開発ツリー', cols: 6, desc: '' },
+      { key: 'science', label: '🔬 科学技術ツリー', cols: 5, desc: '' },
+      { key: 'doctrine', label: '📜 戦訓ツリー', cols: 6, desc: '' }
     ];
+    const curTabMeta = tabs.find((t) => t.key === activeTreeTab) || tabs[0];
     const tabBarHtml = `<div class="hoi-tabs">${tabs.map((t) => `<button type="button" class="hoi-tab ${activeTreeTab === t.key ? 'active' : ''}" data-hoi-tab="${t.key}">${t.label}</button>`).join('')}</div>`;
 
-    const nodes = api.getTreeNodesByTab(side, activeTreeTab);
+    let extraCtrlHtml = '';
+    if (activeTreeTab === 'naval') {
+      const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
+    } else if (activeTreeTab === 'doctrine') {
+      const branches = [
+        { key: 'all', label: '全系統表示' },
+        { key: 'naval_doc', label: '海軍砲雷・潜水戦訓' },
+        { key: 'air_doc', label: '航空機動部隊戦訓' },
+        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓' }
+      ];
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フィルタ:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}">${br.label}</button>`).join('')}</div></div>`;
+    } else {
+      extraCtrlHtml = `<div class="hoi-subbar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※ドラッグまたはスクロールで全体俯瞰可</span></div>`;
+    }
+
+    const nodes = api.getTreeNodesByTab(side, activeTreeTab, activeDoctrineBranch);
     const maxTier = nodes.reduce((m, n) => Math.max(m, n.tier || 0), 0);
+    const numCols = Math.max(curTabMeta.cols || 5, nodes.reduce((m, n) => Math.max(m, (n.col || 0) + 1), 3));
     const gridCells = [];
 
     for (let t = 0; t <= maxTier; t++) {
-      for (let c = 0; c < 3; c++) {
+      for (let c = 0; c < numCols; c++) {
         const n = nodes.find((item) => (item.tier || 0) === t && (item.col || 0) === c);
         if (!n) {
-          gridCells.push(`<div style="min-height:1px;"></div>`);
+          gridCells.push(`<div style="width:182px;min-height:1px;"></div>`);
           continue;
         }
         const isDoc = n.nodeType === 'doctrine';
@@ -461,7 +509,7 @@
           const statusTag = unl ? '✅ 確立済' : lockedByEx ? '🔒 排他ロック' : `${n.costPts}pt (${n.minYear}〜)`;
           const btnHtml = unl ? '' : lockedByEx
             ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>`
-            : `<button type="button" class="chip ok" style="width:100%;padding:3px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
+            : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
           gridCells.push(
             `<div class="hoi-node ${cls}" data-node-key="${n.key}">` +
             `<div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>` +
@@ -477,7 +525,7 @@
           const statusTag = unl ? '✅ 実用化' : lockedByEx ? '🔒 排他ロック' : `${Math.round(prog)}/${n.requiredDays}日`;
           const btnHtml = unl ? '' : lockedByEx
             ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>`
-            : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:3px;" data-tech-focus="${n.key}">${foc ? '★ 研究中' : '研究枠に指定'}</button>`
+            : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中' : '研究枠に指定'}</button>`
             : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
           gridCells.push(
             `<div class="hoi-node ${cls}" data-node-key="${n.key}">` +
@@ -492,16 +540,19 @@
 
     const body = $('tech-modal-body');
     body.innerHTML =
-      `<div class="box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">` +
-      `<span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜研究枠: <b>${(fState.activeResearchKeys || []).length}/2枠</b></span>` +
-      `<span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b> <span style="font-size:9.5px;color:#9bc5e8;">(訓練・実戦・歴史イベントで獲得)</span></span></div>` +
-      `${torpHtml}${tabBarHtml}` +
-      `<div class="hoi-tree-wrap"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container">${gridCells.join('')}</div></div>`;
+      `<div class="hoi-subbar">` +
+      `<span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span>` +
+      `<span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b> <span style="font-size:9.5px;color:#9bc5e8;">(演練・実戦・歴史イベントで獲得)</span></span></div>` +
+      `${tabBarHtml}${extraCtrlHtml}` +
+      `<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 182px);">${gridCells.join('')}</div></div></div>`;
 
     bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; renderTechModal(); });
+    bindAll(body, 'data-doc-branch', (br) => { activeDoctrineBranch = br; renderTechModal(); });
     bindAll(body, 'data-torp-key', (k) => { const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(); } });
     bindAll(body, 'data-doc-key', (k) => { const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) return addStratLog(`戦訓採用不可: ${r.reason}`); addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(); });
     bindAll(body, 'data-tech-focus', (k) => { const cur = new Set(fState.activeResearchKeys || []); cur.has(k) ? cur.delete(k) : cur.add(k); api.setResearchFocus(fState, side, Array.from(cur), strategicState.eraYear); renderTechModal(); });
+
+    attachTreeDragScroll($('hoi-tree-viewport'));
     $('tech-modal').classList.add('open');
     requestAnimationFrame(() => drawHoiTreeConnectors(nodes));
   }
@@ -521,9 +572,10 @@
       return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy}</div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}">${p.label}（${d}日）</button>`; }).join('')}</div>`}</div>`;
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません（洋上待機中の艦隊は入港ボタンを押して入港させてください）。</div>';
 
+    const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
     const buildCatalog = (world.SHIP_BUILD_CATALOG || []).filter((c) => (c.owner === side || api.isAlliedFaction(c.owner, side)) && strategicState.eraYear >= c.minYear);
     const buildHtml = targetBase.isDockyard
-      ? `<div class="box"><b>新造艦建造（最大3隻同時）:</b><div class="chip-row">${buildCatalog.map((c) => `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${c.buildDays}日 / 燃${c.cost.fuel}・弾${c.cost.ammo}・セ${c.cost.cement}）</button>`).join('')}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
+      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b><div class="chip-row">${buildCatalog.map((c) => { const effDays = Math.max(15, Math.round(c.buildDays / buildSpeedMul)); return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 燃${c.cost.fuel}・弾${c.cost.ammo}・セ${c.cost.cement}）</button>`; }).join('')}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（横須賀・呉・佐世保・舞鶴・トラック・大連等で新造艦建造可）。</div>';
 
     body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装（Refit）・修理</div>${shipsHtml}`;
@@ -805,7 +857,7 @@
     if (cur.initialized) smap.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
     updateAll();
     if ($('tech-modal').classList.contains('open')) {
-      requestAnimationFrame(() => drawHoiTreeConnectors(api.getTreeNodesByTab(strategicState.playerSide, activeTreeTab)));
+      requestAnimationFrame(() => drawHoiTreeConnectors(api.getTreeNodesByTab(strategicState.playerSide, activeTreeTab, activeDoctrineBranch)));
     }
   }
 
