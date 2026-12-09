@@ -1,0 +1,551 @@
+(function(global) {
+  const TREE_TABS = [
+    { key: 'naval',    label: '⚓ 海軍技術開発ツリー',   cols: 7, desc: '艦型設計・大型艦建造・艦載電探・水中聴音機・魚雷の開発（1935〜1948）' },
+    { key: 'army',     label: '🛡 陸軍技術開発ツリー',   cols: 6, desc: '戦車・野戦重砲・要塞沿岸砲・高射砲・上陸用舟艇の近代化（1935〜1948）' },
+    { key: 'air',      label: '✈ 航空機技術開発ツリー', cols: 7, desc: '艦上戦闘機・艦爆・艦攻・陸上攻撃機・飛行艇・噴進機の世代更新（1935〜1948）' },
+    { key: 'science',  label: '🔬 科学技術ツリー',       cols: 6, desc: '電子工学・レーダー・暗号戦・工業生産・研究枠拡張・決戦兵器（1935〜1948）' },
+    { key: 'doctrine', label: '📜 戦訓ツリー',           cols: 7, desc: '訓練（演練）・実戦・歴史イベントで得た戦訓ポイントによる独自ドクトリン確立' }
+  ];
+
+  // [key, name, minYear, requiredDays, tier, col, prereq, mutuallyExclusive, effect, desc]
+  const JP_TECH_ROWS = {
+    naval: [
+      ['jp_nav_treaty_exit', '条約脱退建艦研究・艦政本部拡張', 1935, 140, 0, 3, [], [], { researchSlotsBonus: 1, buildSpeedMul: 1.06 }, '軍縮条約失効に備えた大型艦艇設計基盤の拡充（研究枠+1・建艦速度+6%）'],
+      ['jp_nav_hull_strength', '艦体強度・復原性改善（第四艦隊教訓）', 1936, 150, 1, 0, ['jp_nav_treaty_exit'], [], { buildSpeedMul: 1.08 }, '電気溶接見直しと船体補強による荒天耐性・造船効率向上'],
+      ['jp_yamato_design', '大和型超弩級戦艦基本設計', 1937, 210, 1, 2, ['jp_nav_treaty_exit'], ['jp_nav_cv_mass_plan'], { unlockHulls: ['yamato_bb'] }, '排他分岐（><）：46cm砲搭載の超大型戦艦「大和型」建造計画を承認する大艦巨砲路線'],
+      ['jp_nav_cv_mass_plan', '大型正規空母量産・航空優先建艦', 1937, 210, 1, 4, ['jp_nav_treaty_exit'], ['jp_yamato_design'], { unlockHulls: ['shokaku_cv', 'unryu_cv'], buildSpeedMul: 1.15 }, '排他分岐（><）：翔鶴型・雲龍型など正規空母の建造を最優先する機動部隊路線'],
+      ['jp_nav_oxygen_torp', '九三式酸素魚雷（艦載61cm）量産', 1936, 165, 1, 6, ['jp_nav_treaty_exit'], [], {}, '無航跡・長射程の重雷装水雷戦隊戦力を確立'],
+
+      ['jp_asw_sonar93', '九三式水中聴音機・探信儀', 1938, 195, 2, 0, ['jp_nav_hull_strength'], [], { shipAswMul: 1.22 }, '駆逐艦・軽巡の潜水艦探知能力を向上'],
+      ['jp_nav_shokaku_std', '翔鶴型大型空母設計標準化', 1939, 200, 2, 2, ['jp_yamato_design'], [], { unlockHulls: ['shokaku_cv'] }, '大艦巨砲路線下でも最低限の新型正規空母（翔鶴型）建造を承認'],
+      ['jp_nav_taiho_armored', '大鳳型装甲空母・飛行甲板防御設計', 1940, 220, 2, 4, ['jp_nav_cv_mass_plan'], [], { unlockHulls: ['taiho_cv'] }, '爆撃に耐える装甲飛行甲板を備えた重防御正規空母を実用化'],
+      ['jp_torp_mod2', '九一式航空魚雷 改二', 1938, 195, 2, 6, ['jp_nav_oxygen_torp'], [], { torpedoKey: 'type91_mod2' }, '安定枠板と浅深度航走機構の完成'],
+
+      ['jp_nav_akizuki_plan', '乙型（秋月型）防空駆逐艦設計', 1940, 210, 3, 1, ['jp_asw_sonar93'], [], { unlockHulls: ['akizuki_dd'], shipAaMul: 1.12 }, '長10cm連装高角砲搭載の艦隊防空駆逐艦を実用化'],
+      ['jp_midget_sub', '特殊潜航艇（甲標的）実戦化', 1940, 200, 3, 5, ['jp_nav_oxygen_torp'], [], { unlockUnits: ['kohyoteki_ss'] }, '母潜・基地発進による泊地隠密奇襲が可能'],
+      ['jp_torp_mod3', '九一式航空魚雷 改三（炸薬増量）', 1941, 240, 3, 6, ['jp_torp_mod2'], [], { torpedoKey: 'type91_mod3' }, '大型艦の装甲帯突破力を強化'],
+
+      ['jp_nav_type3_dc', '三式爆雷・対潜迫撃砲整備', 1942, 225, 4, 0, ['jp_asw_sonar93'], [], { shipAswMul: 1.36 }, '深深度潜航する米新鋭潜水艦への爆雷攻撃力を強化'],
+      ['jp_nav_shinano_conv', '改大鳳型・超大型装甲空母群整備', 1943, 270, 4, 3, ['jp_nav_taiho_armored'], [], { unlockHulls: ['shinano_cv'], buildSpeedMul: 1.18 }, '大型船体を転用した超大型航空母艦の建造能力を獲得'],
+      ['jp_i400_seiran', '伊400型潜特型（水中空母）建造計画', 1943, 290, 4, 5, ['jp_midget_sub'], [], { unlockUnits: ['i400_ss'] }, '特殊攻撃機「晴嵐」3機搭載の超大型潜水艦'],
+      ['jp_torp_mod7', '九一式航空魚雷 改七（高高度投下）', 1944, 285, 4, 6, ['jp_torp_mod3'], [], { torpedoKey: 'type91_mod7' }, '420kg大型炸薬・高速高高度雷撃対応型'],
+
+      ['jp_nav_super_yamato', '超大和型（51cm砲）最終決戦戦艦計画', 1946, 320, 5, 2, ['jp_yamato_design'], [], { unlockHulls: ['super_yamato_bb'] }, '94式51cm連装砲搭載・基準排水量7万トン級の究極戦艦'],
+      ['jp_nav_i201_highspeed', '伊201型潜高型・水中高速潜水艦隊', 1945, 260, 5, 5, ['jp_i400_seiran'], [], { unlockUnits: ['i201_ss'], shipAswMul: 1.42 }, '水中速力19ノットを誇る高出力蓄電池潜水艦の実用化']
+    ],
+
+    army: [
+      ['jp_arm_inf_1936', '歩兵装備刷新・九二式重機関銃増備', 1935, 135, 0, 2, [], [], { amphibPrepEffMul: 1.05, groundAttackMul: 1.05 }, '歩兵連隊の重機関銃・歩兵砲配備を標準化'],
+      ['jp_army_1937', '九七式中戦車（チハ）＆九六式15cm榴弾砲', 1937, 180, 1, 1, ['jp_arm_inf_1936'], [], { groundModernized: true, groundAttackMul: 1.12 }, '大陸戦線および陣地突破に向けた機甲・重砲火力刷新'],
+      ['jp_arm_landing_1937', '大発動艇量産・特種船（神州丸）運用', 1937, 175, 1, 3, ['jp_arm_inf_1936'], [], { amphibPrepEffMul: 1.12 }, '敵前強襲上陸と泊地揚陸能力を強化'],
+      ['jp_arm_aa_1938', '八八式7.5cm野戦高射砲・陣地防空網', 1938, 170, 1, 5, ['jp_arm_inf_1936'], [], { baseAaMul: 1.10 }, '野戦および重要拠点の初期防空火力を底上げ'],
+
+      ['jp_arm_heavy_armor', '一式中戦車・重砲兵旅団強化路線', 1940, 220, 2, 0, ['jp_army_1937'], ['jp_arm_amphib_special'], { groundAttackMul: 1.22, amphibPrepEffMul: 1.14 }, '排他分岐（><）：大陸・要塞攻略を重視した重戦車・重砲火力路線'],
+      ['jp_arm_amphib_special', '特二式内火艇（カミ車）・陸戦隊装備刷新', 1940, 220, 2, 2, ['jp_arm_landing_1937'], ['jp_arm_heavy_armor'], { amphibPrepEffMul: 1.24, groundAttackMul: 1.14 }, '排他分岐（><）：島嶼強襲上陸と水陸両用戦車を重視する南方作戦路線'],
+      ['jp_arm_aa_1940', '八九式12.7cm高角砲・基地防空網拡充', 1940, 200, 2, 5, ['jp_arm_aa_1938'], [], { baseAaMul: 1.18 }, '重要拠点の対空砲台・高射砲陣地を強化'],
+
+      ['jp_arm_chi_nu_1943', '三式中戦車（チヌ）・対戦車火砲整備', 1943, 230, 3, 0, ['jp_arm_heavy_armor'], [], { groundAttackMul: 1.30, groundDefenseMul: 1.15 }, '連合軍M4戦車に対抗しうる75mm戦車砲搭載中戦車'],
+      ['jp_maruyu_transport', '三式潜航輸送艇（まるゆ）陸軍独自建造', 1943, 210, 3, 3, ['jp_arm_amphib_special'], [], { unlockUnits: ['maruyu_ss'] }, '制海権喪失下の孤島へ隠密潜航輸送（モグラ輸送）を実施'],
+      ['jp_arm_fortress_1943', '島嶼洞窟要塞・水際重砲陣地化技術', 1943, 240, 3, 5, ['jp_arm_aa_1940'], [], { baseAaMul: 1.26, groundDefenseMul: 1.25 }, '艦砲射撃に耐える地下掩体壕と水際防御網を構築'],
+
+      ['jp_arm_chi_ri_1945', '五式中戦車（チリ）・重砲兵団拡充', 1945, 270, 4, 1, ['jp_arm_chi_nu_1943'], [], { groundAttackMul: 1.40, groundDefenseMul: 1.30 }, '長砲身75mm砲搭載の重中戦車と機甲師団編成'],
+      ['jp_arm_rocket_artillery', '陸軍噴進砲兵団・沿岸要塞砲網', 1946, 290, 5, 3, ['jp_arm_fortress_1943'], [], { baseAaMul: 1.36, groundDefenseMul: 1.42, amphibPrepEffMul: 1.30 }, '多連装ロケット砲と地下要塞による鉄壁の島嶼・本土防衛網']
+    ],
+
+    air: [
+      ['jp_air_1936', '全金属単葉機実用化（九六艦戦・九六陸攻）', 1936, 150, 0, 3, [], [], { unlockAir: ['a5m_96', 'g3m_96'] }, '複葉機時代を終わらせる単葉艦上戦闘機と渡洋爆撃陸攻の制式採用'],
+
+      ['jp_air_1938', '新世代艦載機＆大型飛行艇（九七艦攻・九九艦爆・九七大艇）', 1938, 210, 1, 2, ['jp_air_1936'], [], { unlockAir: ['kate_12', 'val_11', 'mavis_97'] }, '機動部隊の主力となる艦上攻撃機・急降下爆撃機・長距離飛行艇を確立'],
+      ['jp_air_seaplane_1939', '水上観測機・三座水偵（零式水観・零式水偵）', 1939, 185, 1, 5, ['jp_air_1936'], [], { unlockAir: ['jake_0', 'f1m2_pete', 'rufe_2'] }, '艦隊索敵と前線水上機基地防空を担う高性能水上機群'],
+
+      ['jp_air_1940', '零戦二一型＆一式陸攻一一型実用化', 1940, 240, 2, 2, ['jp_air_1938'], [], { unlockAir: ['zero_21', 'betty_11'] }, '超長距離制空戦闘機と高速陸上攻撃機の戦列配備'],
+      ['jp_air_emily', '二式大型飛行艇実用化', 1941, 225, 2, 5, ['jp_air_seaplane_1939'], [], { unlockAir: ['emily_2'] }, '重武装・防弾タンクを備えた超長距離偵察飛行艇'],
+
+      ['jp_air_range_agile', '軽量高機動・超長距離翼内タンク路線', 1942, 240, 3, 1, ['jp_air_1940'], ['jp_air_armor_heavy'], { airRangeMul: 1.15, airEvasionMul: 1.12 }, '排他分岐（><）：格闘戦性能と航続距離を極限まで追求する伝統的航空設計（航続+15%・回避+12%）'],
+      ['jp_air_armor_heavy', '防弾鋼板・自動防漏タンク標準装備路線', 1942, 240, 3, 3, ['jp_air_1940'], ['jp_air_range_agile'], { airSurvivabilityMul: 1.22, bombHitMul: 1.08 }, '排他分岐（><）：被弾生残性と急降下耐性を重視する重防御航空設計（生残+22%・爆撃命中+8%）'],
+      ['jp_air_seiran_tech', '特殊攻撃機「晴嵐」開発', 1943, 250, 3, 5, ['jp_air_emily'], [], { unlockAir: ['seiran_m6a'] }, '潜水艦格納筒収容・800kg爆弾/魚雷搭載の奇襲水上攻撃機'],
+
+      ['jp_air_reppu_ryusei', '次期主力艦上機（烈風・流星・彩雲）', 1944, 280, 4, 2, ['jp_air_1940'], [], { unlockAir: ['a7m_reppu', 'b7a_ryusei', 'c6n_saiun'] }, '2000馬力級「誉」エンジン搭載の次世代艦上機群'],
+      ['jp_air_ginga', '双発高速爆撃機「銀河」実用化', 1944, 250, 4, 4, ['jp_air_1940'], [], { unlockAir: ['p1y_ginga'] }, '急降下爆撃と雷撃をこなす高速双発陸上爆撃機'],
+
+      ['jp_air_kikka_shusui', '噴進・ロケット航空機（橘花・秋水）', 1945, 310, 5, 1, ['jp_air_reppu_ryusei'], [], { unlockAir: ['kikka_jet', 'j8m_shusui'], airEvasionMul: 1.18 }, 'ジェット攻撃機「橘花」とロケット局地戦闘機「秋水」の実戦投入'],
+      ['jp_air_renzan', '四発重爆撃機「連山」・超長距離戦略航空隊', 1946, 320, 5, 4, ['jp_air_ginga'], [], { unlockAir: ['g8n_renzan'], airRangeMul: 1.22 }, '防弾重武装を備えた日本初の本格四発大型陸上攻撃機']
+    ],
+
+    science: [
+      ['jp_sci_base_eng', '基礎工学・航空研究所拡充', 1935, 150, 0, 2, [], [], { researchSlotsBonus: 1 }, '官民研究機関の統合により同時並行研究能力を強化（研究枠+1）'],
+
+      ['jp_25mm_aa_net', '九六式25mm機銃量産・光学測距儀改良', 1936, 165, 1, 0, ['jp_sci_base_eng'], [], { shipAaMul: 1.08, baseAaMul: 1.08 }, '艦艇・基地の対空火器管制と連装・三連装機銃量産'],
+      ['jp_sci_industry_1', '工作機械国産化・重工業生産拡充', 1937, 195, 1, 2, ['jp_sci_base_eng'], [], { industryProdMul: 1.12, machineryMul: 1.15 }, '全拠点の軍需生産・設営重機効率を向上（資源生産+12%）'],
+      ['jp_sci_crypto_1', '暗号通信網・無線方位測定局整備', 1937, 180, 1, 4, ['jp_sci_base_eng'], [], { sigintBonus: 0.12 }, '短波無線傍受と交差方位測定による敵艦隊探知精度を向上'],
+
+      ['jp_radar_mark21', '二一号対空電探・二二号水上電探実用化', 1941, 260, 2, 0, ['jp_25mm_aa_net'], [], { shipAaMul: 1.15, shipAswMul: 1.08, surfaceRadarBonusNm: 14, airRadarBonusNm: 35 }, '艦載レーダーの戦列配備（全戦闘艦へ電探測距能力を付与）'],
+      ['jp_sci_synth_fuel', '人造石油・資源増産プラント計画', 1941, 250, 2, 1, ['jp_sci_industry_1'], ['jp_sci_total_mobilization'], { industryProdMul: 1.25 }, '排他分岐（><）：長期持久戦に備え燃料・資材生産を底上げ（資源生産+25%）'],
+      ['jp_sci_total_mobilization', '戦時総動員・特別研究機関設立', 1941, 250, 2, 3, ['jp_sci_industry_1'], ['jp_sci_synth_fuel'], { researchSlotsBonus: 1, buildSpeedMul: 1.15 }, '排他分岐（><）：研究リソースを集中投入し新兵器開発を加速（研究枠+1・建艦+15%）'],
+      ['jp_sci_crypto_2', '九七式印字機改良・通信保安強化', 1941, 220, 2, 5, ['jp_sci_crypto_1'], [], { sigintBonus: 0.18, antiSigintBonus: 0.25 }, '味方通信の解読防止と敵任務部隊の呼出符号解析を強化'],
+
+      ['jp_12cm_rocket_aa', '12cm噴進砲・三式焼霰弾対空網', 1943, 270, 3, 0, ['jp_radar_mark21'], [], { shipAaMul: 1.28, baseAaMul: 1.24, amphibPrepEffMul: 1.15 }, '艦隊防空火力および対地ロケット弾幕の濃密化'],
+      ['jp_sci_underground_fac', '地下軍需工場網・疎開生産体制', 1944, 260, 3, 2, ['jp_sci_industry_1'], [], { industryProdMul: 1.32, machineryMul: 1.30 }, '空襲下でも軍需生産と滑走路復旧を維持する地下生産網'],
+      ['jp_sci_igo_guided', 'イ号無線誘導爆弾（一型甲・乙）実用化', 1944, 280, 3, 4, ['jp_sci_crypto_2'], [], { guidedMunitionMul: 1.22, bombHitMul: 1.15 }, '母機から無線誘導される対艦誘導爆弾により大型艦命中率を向上'],
+
+      ['jp_sci_centimeter_radar', 'センチ波精密射撃電探・電探連動高射砲', 1945, 300, 4, 0, ['jp_12cm_rocket_aa'], [], { shipAaMul: 1.40, baseAaMul: 1.34, surfaceRadarBonusNm: 20, airRadarBonusNm: 50 }, '磁電管（マグネトロン）改良による夜間・悪天候精密射撃電探'],
+      ['jp_sci_nigo_atomic', 'ニ号研究・F研究（ウラン濃縮・原子爆弾開発）', 1947, 360, 5, 3, ['jp_sci_igo_guided', 'jp_sci_underground_fac'], [], { nukeUnlocked: true }, '熱拡散法によるウラン濃縮を完了し、決戦兵器「原子爆弾」を実戦配備']
+    ]
+  };
+
+  const US_TECH_ROWS = {
+    naval: [
+      ['us_vinson_trammell', 'ヴィンソン＝トランメル法・条約型艦艇整備', 1935, 140, 0, 2, [], [], { buildSpeedMul: 1.08 }, '軍縮条約上限までの艦艇更新と造船所設備近代化を開始'],
+
+      ['us_5in38_fcs', '5インチ38口径両用砲＆Mk37射撃盤', 1938, 200, 1, 1, ['us_vinson_trammell'], [], { shipAaMul: 1.15, baseAaMul: 1.10, amphibPrepEffMul: 1.12 }, '高精度対空・対地レーダー連動射撃指揮装置の配備'],
+      ['us_two_ocean_act', '両洋艦隊法（Two-Ocean Navy Act）成立', 1940, 230, 1, 3, ['us_vinson_trammell'], [], { unlockHulls: ['essex_cv', 'iowa_bb', 'fletcher_dd'], buildSpeedMul: 1.22, researchSlotsBonus: 1 }, 'エセックス級・アイオワ級・フレッチャー級の大規模同時建造を開始（研究枠+1）'],
+      ['us_mk13_early_dev', 'Mk13航空魚雷・大型潜水艦（ガトー級）量産', 1939, 190, 1, 5, ['us_vinson_trammell'], [], { unlockUnits: ['gato_ss'] }, '長距離航洋型潜水艦と航空魚雷の標準配備'],
+
+      ['us_damage_control', 'ダメージコントロール（応急工作）体系化', 1942, 210, 2, 0, ['us_5in38_fcs'], [], { buildSpeedMul: 1.26 }, '不燃化・注排水システム・消火班訓練の標準化により艦艇生残性を向上'],
+      ['us_mk13_improved', 'Mk13航空魚雷 安定尾翼・長帽改良', 1942, 210, 2, 4, ['us_mk13_early_dev'], [], { torpedoKey: 'mk13_improved' }, '高速・高高度投下時の不発と深度暴走を解消'],
+      ['us_mk14_torp_fix', 'Mk14潜水艦魚雷 磁気信管・深度改良', 1943, 220, 2, 6, ['us_mk13_early_dev'], [], { subTorpFix: true }, '潜水艦用Mk14魚雷の早期爆発・深度過深不具合を解消'],
+
+      ['us_hedgehog_asw', 'ヘッジホッグ前方投射対潜弾＆護衛駆逐艦(DE)', 1943, 240, 3, 1, ['us_damage_control'], [], { unlockHulls: ['buckley_de'], shipAswMul: 1.38 }, '船団護衛用DEと前方投射対潜弾による対潜掃討能力の確立'],
+      ['us_midway_cv_plan', 'ミッドウェイ級大型装甲空母計画', 1944, 280, 3, 3, ['us_two_ocean_act'], [], { unlockHulls: ['midway_cv'] }, '100機以上の艦載機と重装甲飛行甲板を持つ超大型空母を建造'],
+      ['us_mk13_late', 'Mk13航空魚雷 後期完成型', 1944, 250, 3, 5, ['us_mk13_improved'], [], { torpedoKey: 'mk13_late' }, '信頼性と雷速を極限まで高めた後期型'],
+
+      ['us_des_moines_ca', 'デモイン級自動装填8インチ重巡洋艦', 1945, 290, 4, 2, ['us_midway_cv_plan'], [], { unlockHulls: ['desmoines_ca'], shipAaMul: 1.45 }, '毎分10発の高速自動装填20.3cm砲と全自動対空火器を搭載'],
+      ['us_nuclear_sub_plan', '原子力潜水艦（ノーチラス計画）推進機関研究', 1947, 340, 5, 4, ['us_mk14_torp_fix', 'us_midway_cv_plan'], [], { unlockUnits: ['nautilus_ssn'], shipAswMul: 1.50 }, '無制限の水中航続力を持つ世界初の原子力推進潜水艦']
+    ],
+
+    army: [
+      ['us_amphib_doctrine_dev', '海兵隊水陸両用戦研究（ヒギンズボート・LVT）', 1936, 150, 0, 2, [], [], { amphibPrepEffMul: 1.10 }, '上陸用舟艇（LCVP）と水陸両用装軌車（LVT）の基礎開発'],
+
+      ['us_m1_garand_inf', 'M1ガーランド半自動小銃・海兵隊編成拡充', 1939, 175, 1, 1, ['us_amphib_doctrine_dev'], [], { groundAttackMul: 1.12 }, '全兵士への半自動小銃標準配備による歩兵火力の圧倒的優位'],
+      ['us_seabees_heavy', '海軍建設大隊（シービーズ）重機工兵', 1941, 180, 1, 3, ['us_amphib_doctrine_dev'], [], { machineryMul: 1.38, amphibPrepEffMul: 1.18 }, 'ブルドーザー・グレーダーによる滑走路急速設営・復旧'],
+
+      ['us_m4_sherman_tank', 'M4シャーマン中戦車・M7自走榴弾砲量産', 1942, 220, 2, 1, ['us_m1_garand_inf'], [], { groundModernized: true, groundAttackMul: 1.24 }, '高い機械的信頼性と大量生産性を誇る機甲・自走砲戦力'],
+      ['us_bofors_oerlikon', 'ボフォース40mm＆エリコン20mm大量配備', 1942, 220, 2, 4, ['us_seabees_heavy'], [], { shipAaMul: 1.32, baseAaMul: 1.26 }, '艦隊・基地の近接防空火網の飛躍的強化'],
+
+      ['us_lvta_lst_mass', '水陸両用戦車(LVT-A)・強襲揚陸艦(LST)量産', 1943, 240, 3, 2, ['us_m4_sherman_tank', 'us_seabees_heavy'], [], { amphibPrepEffMul: 1.32, groundAttackMul: 1.30 }, '戦車・重砲を直接海岸へ揚陸する大規模強襲上陸能力'],
+      ['us_m26_pershing', 'M26パーシング重戦車・無反動砲部隊', 1945, 280, 4, 1, ['us_lvta_lst_mass'], [], { groundAttackMul: 1.42, groundDefenseMul: 1.30 }, '90mm高初速砲搭載の重戦車と歩兵携行無反動砲の投入'],
+      ['us_airborne_corps_46', '戦略空挺軍団・全天候機動工兵部隊', 1946, 300, 5, 3, ['us_lvta_lst_mass'], [], { amphibPrepEffMul: 1.45, machineryMul: 1.55 }, '空挺降下と重機空輸を組み合わせた高速拠点奪取能力']
+    ],
+
+    air: [
+      ['us_air_monoplane_37', '単葉艦載機世代（F2A・TBD・SBD・PBYカタリナ）', 1937, 165, 0, 3, [], [], { unlockAir: ['f2a_buffalo', 'tbd_devastator', 'sbd_3', 'pby_5'] }, '全金属単葉艦上機と長距離哨戒飛行艇PBYカタリナの実用化'],
+
+      ['us_air_grumman_iron', 'グラマン防弾設計（F4Fワイルドキャット・TBF・OS2U）', 1940, 215, 1, 2, ['us_air_monoplane_37'], [], { unlockAir: ['f4f_4', 'tbf_1', 'os2u_3'], airSurvivabilityMul: 1.15 }, '防弾鋼板・自動防漏タンクを備えた頑強な艦上戦闘機・雷撃機'],
+      ['us_air_b17_fortress', 'B-17フライングフォートレス四発重爆撃機', 1940, 220, 1, 4, ['us_air_monoplane_37'], [], { unlockAir: ['b17_e'] }, '高高度精密爆撃と重防御火器を備えた戦略四発重爆'],
+
+      ['us_air_navy_priority', '海軍機動部隊・艦上機最優先路線（F6F・F4U・SB2C）', 1943, 250, 2, 1, ['us_air_grumman_iron'], ['us_air_usaaf_priority'], { unlockAir: ['f6f_hellcat', 'f4u_corsair', 'sb2c_helldiver'], airSurvivabilityMul: 1.24, bombHitMul: 1.12 }, '排他分岐（><）：2000馬力級新型艦載機（ヘルキャット・コルセア・ヘルダイバー）を最優先配備'],
+      ['us_air_usaaf_priority', '陸軍航空軍・超重爆戦略爆撃路線（B-29・P-51）', 1943, 250, 2, 4, ['us_air_b17_fortress'], ['us_air_navy_priority'], { unlockAir: ['b29_superfortress', 'p51_mustang'], airRangeMul: 1.22, bombHitMul: 1.14 }, '排他分岐（><）：超長距離重爆B-29と護衛戦闘機P-51による戦略爆撃・制空を最優先'],
+
+      ['us_air_std_44', '全軍新型機標準化（未選択系統の補完配備）', 1944, 260, 3, 3, ['us_air_grumman_iron'], [], { unlockAir: ['f6f_hellcat', 'sb2c_helldiver', 'b29_superfortress'] }, '巨大工業力により陸海軍双方の新型主力機を戦列へ供給'],
+
+      ['us_air_p80_jet', 'ジェット戦闘機P-80シューティングスター', 1945, 290, 4, 2, ['us_air_std_44'], [], { unlockAir: ['p80_shootingstar'], airEvasionMul: 1.20 }, '時速900km級の実用ジェット戦闘機部隊を編成'],
+      ['us_air_fh1_phantom', '艦上ジェット戦闘機（FHファントム・F9Fパンサー）', 1947, 330, 5, 3, ['us_air_p80_jet'], [], { unlockAir: ['f9f_panther'], airEvasionMul: 1.26, airSurvivabilityMul: 1.30 }, '空母から発艦・着艦可能な全天候艦上ジェット戦闘機隊']
+    ],
+
+    science: [
+      ['us_sci_base_eng', 'MIT・海軍研究所(NRL)産学連携拡張', 1935, 150, 0, 2, [], [], { researchSlotsBonus: 1 }, '大規模研究開発体制の確立（研究枠+1）'],
+
+      ['us_sci_early_radar', '初期パルス対空レーダー（XAF/CXAM基礎）', 1938, 180, 1, 0, ['us_sci_base_eng'], [], { airRadarBonusNm: 25 }, '艦艇搭載型早期警戒レーダーの実験配備'],
+      ['us_sci_magic_crypto', '暗号解読機（マジック・パープル解読網）', 1940, 210, 1, 2, ['us_sci_base_eng'], [], { sigintBonus: 0.24, antiSigintBonus: 0.20 }, '日本軍暗号電文の解読と通信解析局による敵艦隊動静把握'],
+      ['us_sci_liberty_prod', 'リバティ船・戦時標準型ブロック工法大量生産', 1941, 220, 1, 4, ['us_sci_base_eng'], [], { industryProdMul: 1.25, buildSpeedMul: 1.25 }, 'ブロック工法と大量生産による圧倒的物量・資材供給（生産+25%・建艦+25%）'],
+
+      ['us_cxam_sg_radar', 'CXAM対空電探＆SGマイクロ波水上電探', 1941, 250, 2, 0, ['us_sci_early_radar'], [], { shipAaMul: 1.20, shipAswMul: 1.12, surfaceRadarBonusNm: 18, airRadarBonusNm: 55 }, '夜間・悪天候下での精密水上測距と早期警戒を実現'],
+      ['us_sci_cic_system', 'CIC（戦闘情報センター）艦隊統合管制', 1942, 230, 2, 2, ['us_sci_magic_crypto', 'us_sci_early_radar'], [], { shipAaMul: 1.26, shipAswMul: 1.18 }, '電探・聴音・味方機情報を艦内CICで一元化し防空・対潜指揮を高速化'],
+      ['us_sci_war_mobilization', '戦時生産局(WPB)総動員・軍事研究庁(OSRD)', 1942, 250, 2, 4, ['us_sci_liberty_prod'], [], { industryProdMul: 1.38, researchSlotsBonus: 1 }, '全米工業力の戦時転換と国家科学動員（生産+38%・研究枠+1）'],
+
+      ['us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 290, 3, 0, ['us_cxam_sg_radar'], [], { shipAaMul: 1.52, baseAaMul: 1.38 }, '対空砲弾の自動近接起爆により迎撃効率が劇的向上'],
+      ['us_sci_bat_guided', 'ASM-N-2バット自動レーダー誘導滑空爆弾', 1944, 280, 3, 2, ['us_sci_cic_system'], [], { guidedMunitionMul: 1.28, bombHitMul: 1.18 }, '世界初の自律型レーダー誘導対艦滑空爆弾を実戦投入'],
+
+      ['us_sci_manhattan', 'マンハッタン計画（原子爆弾実戦配備）', 1945, 340, 4, 3, ['us_sci_war_mobilization', 'us_vt_fuze'], [], { nukeUnlocked: true }, 'ロスアラモス・テネシー・ハンフォード計画を完了し原子爆弾を実戦配備'],
+      ['us_sci_early_warn_net', '統合防空レーダー網・誘導ミサイル基礎', 1947, 330, 5, 1, ['us_vt_fuze', 'us_sci_bat_guided'], [], { shipAaMul: 1.65, baseAaMul: 1.50, surfaceRadarBonusNm: 26, airRadarBonusNm: 75 }, '艦対空・地対空誘導ミサイルと広域早期警戒ネットワーク']
+    ]
+  };
+
+  // [key, name, minYear, costPts, branch, tier, col, prereq, mutuallyExclusive, extra, desc]
+  const JP_DOCTRINE_ROWS = [
+    ['jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1935, 30, 'naval_doc', 0, 0, [], [], { formationKey: 'echelon', bonus: { torpMul: 1.12, nightHitMul: 1.12 }, amphibPrep: { nightLandingBonus: 1.20 } }, '夜間梯形陣での魚雷一斉射撃と夜襲練度を強化'],
+    ['jp_doc_sub_screen', '潜水艦散開線哨戒・漸減邀撃', 1936, 30, 'naval_doc', 0, 3, [], [], { maxSubmarines: 1 }, '単艦広域散開による敵主力艦隊の早期捕捉と一撃離脱雷撃'],
+    ['jp_doc_night_infiltration', '夜襲浸透戦術・夜間強襲揚陸訓練', 1935, 25, 'amphib_doc', 0, 5, [], [], { amphibPrep: { nightLandingBonus: 1.32, efficiencyMul: 1.08 } }, '月明・闇夜を利用した奇襲上陸と陸軍歩兵の夜襲白兵戦練度を向上'],
+
+    ['jp_doc_big_gun_decisive', '艦隊決戦・大艦巨砲集中砲撃戦訓', 1938, 45, 'naval_doc', 1, 0, ['jp_doc_night_torp'], ['jp_doc_carrier_mass'], { formationKey: 'line_ahead', bonus: { gunMul: 1.16, nightHitMul: 1.10 } }, '排他分岐（><）：戦艦主砲による昼夜艦隊決戦の砲撃命中・威力を極限強化'],
+    ['jp_doc_carrier_mass', '航空艦隊集中運用・アウトレンジ戦法', 1939, 45, 'air_doc', 1, 2, ['jp_doc_night_torp'], ['jp_doc_big_gun_decisive'], { formationKey: 'double_column', bonus: { capMul: 1.08, evasionMul: 1.06 } }, '排他分岐（><）：複数空母の攻撃隊同時発進と機動部隊運用を体系化'],
+    ['jp_doc_china_landing', '大陸渡洋爆撃・敵前強襲上陸戦訓', 1938, 40, 'amphib_doc', 1, 5, ['jp_doc_night_infiltration'], [], { amphibPrep: { efficiencyMul: 1.14, suppressHours: 4 } }, '日中戦争の実戦経験に基づく上陸船団護衛と対地爆撃協同'],
+
+    ['jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, 'air_doc', 2, 2, ['jp_doc_carrier_mass'], [], { formationKey: 'ring', bonus: { aaMul: 1.15, capMul: 1.12 } }, '空母戦の戦訓から輪型陣防空・直掩機誘導を改善'],
+    ['jp_doc_sub_attrition', '艦隊決戦漸減・大型艦狙撃ドクトリン', 1942, 55, 'naval_doc', 2, 3, ['jp_doc_sub_screen'], ['jp_doc_wolfpack'], { formationKey: 'dispersed', bonus: { evasionMul: 1.06 } }, '排他分岐（><）：空母・戦艦など主力艦への単艦隠密雷撃精度を重視'],
+    ['jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（ウルフパック）', 1942, 60, 'naval_doc', 2, 4, ['jp_doc_sub_screen'], ['jp_doc_sub_attrition'], { maxSubmarines: 3 }, '排他分岐（><）：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'],
+    ['jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, 'amphib_doc', 2, 5, ['jp_doc_china_landing'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.20, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化'],
+
+    ['jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, 'naval_doc', 3, 2, ['jp_doc_ring_aa'], [], { formationKey: 'dispersed', bonus: { aswMul: 1.28, evasionMul: 1.08 } }, '通商破壊戦の戦訓に基づく船団散開・対潜制圧ドクトリン'],
+    ['jp_doc_island_fortress', '島嶼縦深陣地・水際撃滅防衛戦訓', 1943, 65, 'amphib_doc', 3, 5, ['jp_doc_amphib_support'], [], { amphibPrep: { efficiencyMul: 1.26, suppressHours: 5 } }, 'ガダルカナル以降の戦訓に基づく洞窟陣地構築と統合火力支援の確立'],
+
+    ['jp_doc_radar_night_1945', '電探連動夜間砲雷撃戦・全天候機動戦訓', 1945, 85, 'naval_doc', 4, 1, ['jp_doc_asw_convoy'], [], { formationKey: 'echelon', bonus: { nightHitMul: 1.24, gunMul: 1.18, torpMul: 1.20 }, radarFirstStrikeProb: 0.45 }, '電探測距と伝統の夜間水雷戦術を融合させた新世代夜戦ドクトリン'],
+    ['jp_doc_decisive_homeland', '立体防空・海空特攻統合邀撃ドクトリン', 1946, 95, 'air_doc', 5, 3, ['jp_doc_radar_night_1945', 'jp_doc_island_fortress'], [], { formationKey: 'ring', bonus: { aaMul: 1.28, capMul: 1.22, aswMul: 1.35 } }, '基地航空隊・要塞防空網・潜水艦隊を一体化した最終防衛戦訓']
+  ];
+
+  const US_DOCTRINE_ROWS = [
+    ['us_doc_battleline_gun', '大艦戦列砲撃・オレンジ計画渡洋進攻戦訓', 1935, 30, 'naval_doc', 0, 0, [], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.12 } }, '戦艦戦列による遠距離砲撃と中部太平洋渡洋進攻計画の標準戦術'],
+    ['us_doc_amphib_fire', '海兵隊水陸両用・事前艦砲支援ドクトリン', 1938, 35, 'amphib_doc', 0, 5, [], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.22, mineClearProb: 0.25, suppressHours: 5 } }, '観測機連携による戦艦・巡洋艦の事前準備砲撃と駆逐艦の機雷掃海を標準化'],
+
+    ['us_doc_fdo_ring', 'FDO戦闘機管制・輪型陣防空（サッチウィーブ）', 1941, 40, 'air_doc', 1, 2, [], [], { formationKey: 'ring', bonus: { aaMul: 1.16, capMul: 1.20 } }, 'レーダー誘導による直掩戦闘機管制と空母輪型陣・二機編隊空戦戦法の確立'],
+    ['us_doc_radar_gunnery', 'SG水上電探夜間先制射撃ドクトリン', 1942, 55, 'naval_doc', 1, 0, ['us_doc_battleline_gun'], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.14, nightHitMul: 1.24 }, radarFirstStrikeProb: 0.60 }, '夜戦の戦訓を反映し、マイクロ波電探測距による夜間先制砲撃を徹底'],
+
+    ['us_doc_taskforce_multi', '高速空母任務部隊（TF38/58型）集中打撃', 1943, 70, 'air_doc', 2, 1, ['us_doc_fdo_ring'], ['us_doc_dispersed_raids'], { formationKey: 'ring', bonus: { aaMul: 1.28, capMul: 1.26, evasionMul: 1.08 } }, '排他分岐（><）：4個空母群を集中運用し、圧倒的防空傘と同時集中打撃を行う主力決戦ドクトリン'],
+    ['us_doc_dispersed_raids', '分散機動部隊・広域同時制圧ドクトリン', 1943, 70, 'air_doc', 2, 3, ['us_doc_fdo_ring'], ['us_doc_taskforce_multi'], { formationKey: 'dispersed', bonus: { capMul: 1.18, evasionMul: 1.14 } }, '排他分岐（><）：複数海域へ機動部隊を分散展開し、敵の防衛網を同時に麻痺させる広域制圧ドクトリン'],
+    ['us_doc_wolfpack', '群狼作戦（Coordinated Attack Group）', 1943, 60, 'naval_doc', 2, 4, [], [], { maxSubmarines: 3 }, 'レーダー連携による最大3隻までの潜水隊編成・同時集中雷撃を解禁'],
+    ['us_doc_sfcp_assault', '統合火力支援班（SFCP）・要塞破砕戦訓', 1943, 70, 'amphib_doc', 2, 5, ['us_doc_amphib_fire'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD'], efficiencyMul: 1.48, mineClearProb: 0.45, suppressHours: 6 } }, '上陸戦の戦訓によりトーチカ直接射撃とロケット弾近接制圧を確立'],
+
+    ['us_doc_hunter_killer', 'ハンターキラー対潜掃討ドクトリン', 1943, 65, 'naval_doc', 3, 4, ['us_doc_wolfpack'], [], { formationKey: 'double_column', bonus: { aswMul: 1.32 } }, '護衛空母・護衛駆逐艦と哨戒機の連携による潜水艦包囲撃滅戦術'],
+    ['us_doc_joint_amphib_45', '海空陸統合上陸作戦（ダウンフォール型作戦計画）', 1945, 85, 'amphib_doc', 4, 5, ['us_doc_sfcp_assault'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD', 'CV'], efficiencyMul: 1.65, mineClearProb: 0.65, suppressHours: 8 } }, '艦上機近接航空支援と大規模艦砲射撃を完全同期させた最終強襲上陸体系'],
+    ['us_doc_strategic_deterrence', '戦略爆撃・統合核抑止ドクトリン', 1946, 95, 'air_doc', 5, 2, ['us_doc_hunter_killer', 'us_doc_joint_amphib_45'], [], { formationKey: 'ring', bonus: { aaMul: 1.36, capMul: 1.32, gunMul: 1.20 } }, '制海権・制空権・戦略爆撃・核抑止力を統合した戦後米国統合参謀本部ドクトリン']
+  ];
+
+  const expandTechTable = (table) => Object.entries(table).flatMap(([tab, rows]) =>
+    rows.map(([key, name, minYear, requiredDays, tier, col, prereq, mutuallyExclusive, effect, desc]) => ({
+      key, name, minYear, requiredDays, tab, tier, col, prereq: prereq || [], mutuallyExclusive: mutuallyExclusive || [], effect: effect || {}, desc
+    }))
+  );
+
+  const expandDocRows = (rows) => rows.map(([key, name, minYear, costPts, branch, tier, col, prereq, mutuallyExclusive, extra, desc]) => ({
+    key, name, minYear, costPts, tab: 'doctrine', branch: branch || 'naval_doc', tier, col, prereq: prereq || [], mutuallyExclusive: mutuallyExclusive || [], ...extra, desc
+  }));
+
+  const TECH_TREE_DEFS = { JP: expandTechTable(JP_TECH_ROWS), US: expandTechTable(US_TECH_ROWS) };
+  const DOCTRINE_TREE_DEFS = { JP: expandDocRows(JP_DOCTRINE_ROWS), US: expandDocRows(US_DOCTRINE_ROWS) };
+
+  const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(side) ? 'JP' : 'US');
+
+  function isNodeLockedByExclusion(factionState, node) {
+    if (!factionState || !node || !node.mutuallyExclusive?.length) return false;
+    const unlocked = new Set([...(factionState.unlockedTechs || []), ...(factionState.unlockedDoctrines || [])]);
+    return node.mutuallyExclusive.some((exKey) => unlocked.has(exKey));
+  }
+
+  function getTreeNodesByTab(side = 'JP', tabKey = 'naval') {
+    const baseSide = getTreeBaseSide(side);
+    const list = tabKey === 'doctrine'
+      ? (DOCTRINE_TREE_DEFS[baseSide] || []).map((n) => ({ ...n, nodeType: 'doctrine' }))
+      : (TECH_TREE_DEFS[baseSide] || []).filter((n) => n.tab === tabKey).map((n) => ({ ...n, nodeType: 'tech' }));
+    return list.sort((a, b) => (a.tier - b.tier) || (a.col - b.col));
+  }
+
+  function getMaxResearchSlots(factionState, side = 'JP') {
+    const baseSlots = getTreeBaseSide(side) === 'US' ? 3 : 2;
+    return Math.min(4, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0));
+  }
+
+  function ensureFactionProgression(factionState, side = 'JP', eraYear = 1942) {
+    if (!factionState || typeof factionState !== 'object') return;
+    const baseSide = getTreeBaseSide(side);
+    if (!factionState.techBonuses) factionState.techBonuses = {};
+    if (!factionState.doctrine) factionState.doctrine = { formationBonuses: {} };
+    if (!factionState.doctrine.formationBonuses) factionState.doctrine.formationBonuses = {};
+
+    if (!Array.isArray(factionState.unlockedTechs)) {
+      factionState.unlockedTechs = (TECH_TREE_DEFS[baseSide] || [])
+        .filter((t) => t.minYear < eraYear && !t.mutuallyExclusive?.length)
+        .map((t) => t.key);
+    }
+    if (!Array.isArray(factionState.unlockedDoctrines)) {
+      factionState.unlockedDoctrines = (DOCTRINE_TREE_DEFS[baseSide] || [])
+        .filter((d) => d.minYear < eraYear && !d.mutuallyExclusive?.length)
+        .map((d) => d.key);
+    }
+    if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
+    if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
+    if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 30 : 0;
+    recalculateFactionModifiers(factionState, side);
+  }
+
+  function recalculateFactionModifiers(factionState, side = 'JP') {
+    if (!factionState) return;
+    const baseSide = getTreeBaseSide(side);
+    const tb = {
+      shipAaMul: 1, shipAswMul: 1, baseAaMul: 1, machineryMul: 1, amphibPrepEffMul: 1,
+      buildSpeedMul: 1, industryProdMul: 1, researchSlotsBonus: 0,
+      surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
+      groundAttackMul: 1, groundDefenseMul: 1,
+      airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1,
+      groundModernized: false, subTorpFix: false, nukeUnlocked: false,
+      unlockedHulls: [], unlockedUnits: [], unlockedAir: []
+    };
+    let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
+
+    const hullSet = new Set();
+    const unitSet = new Set();
+    const airSet = new Set();
+
+    (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
+      if (!(factionState.unlockedTechs || []).includes(node.key)) return;
+      const ef = node.effect || {};
+      [
+        'shipAaMul', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
+        'buildSpeedMul', 'industryProdMul', 'surfaceRadarBonusNm', 'airRadarBonusNm',
+        'sigintBonus', 'antiSigintBonus', 'groundAttackMul', 'groundDefenseMul',
+        'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul'
+      ].forEach((k) => {
+        if (ef[k]) tb[k] = Math.max(tb[k], ef[k]);
+      });
+      if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
+      if (ef.groundModernized) tb.groundModernized = true;
+      if (ef.subTorpFix) tb.subTorpFix = true;
+      if (ef.nukeUnlocked) tb.nukeUnlocked = true;
+      if (ef.torpedoKey) torpKey = ef.torpedoKey;
+      if (Array.isArray(ef.unlockHulls)) ef.unlockHulls.forEach((h) => hullSet.add(h));
+      if (Array.isArray(ef.unlockUnits)) ef.unlockUnits.forEach((u) => unitSet.add(u));
+      if (Array.isArray(ef.unlockAir)) ef.unlockAir.forEach((a) => airSet.add(a));
+    });
+
+    tb.unlockedHulls = Array.from(hullSet);
+    tb.unlockedUnits = Array.from(unitSet);
+    tb.unlockedAir = Array.from(airSet);
+
+    factionState.torpedoKey = factionState.manualTorpedoKey || torpKey;
+    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey };
+
+    const fb = {};
+    let radarProb = baseSide === 'US' ? 0.25 : 0.10, maxSubs = 1;
+    const amphibPrep = baseSide === 'US'
+      ? { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.15, mineClearProb: 0.20, suppressHours: 4, nightLandingBonus: 1.0 }
+      : { allowedRoles: ['DD', 'CL', 'CA'], efficiencyMul: 0.85, mineClearProb: 0.0, suppressHours: 3, nightLandingBonus: 1.22 };
+
+    (DOCTRINE_TREE_DEFS[baseSide] || []).forEach((node) => {
+      if (!(factionState.unlockedDoctrines || []).includes(node.key)) return;
+      if (node.formationKey && node.bonus) {
+        const cur = fb[node.formationKey] || {}, next = { ...cur };
+        Object.entries(node.bonus).forEach(([bk, val]) => { next[bk] = Math.max(cur[bk] || 1, val); });
+        fb[node.formationKey] = next;
+      }
+      if (node.amphibPrep) {
+        if (Array.isArray(node.amphibPrep.allowedRoles)) amphibPrep.allowedRoles = Array.from(new Set([...amphibPrep.allowedRoles, ...node.amphibPrep.allowedRoles]));
+        ['efficiencyMul', 'mineClearProb', 'suppressHours', 'nightLandingBonus'].forEach((k) => {
+          if (typeof node.amphibPrep[k] === 'number') amphibPrep[k] = Math.max(amphibPrep[k], node.amphibPrep[k]);
+        });
+      }
+      if (typeof node.radarFirstStrikeProb === 'number') radarProb = Math.max(radarProb, node.radarFirstStrikeProb);
+      if (typeof node.maxSubmarines === 'number') maxSubs = Math.max(maxSubs, node.maxSubmarines);
+    });
+
+    amphibPrep.efficiencyMul = Number((amphibPrep.efficiencyMul * (tb.amphibPrepEffMul || 1)).toFixed(2));
+    factionState.amphibPrep = amphibPrep;
+    factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
+  }
+
+  function isHullUnlocked(factionState, side, hullKey, eraYear = 1942) {
+    if (!hullKey) return true;
+    const baseSide = getTreeBaseSide(side);
+    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey));
+    if (!reqNode) return true;
+    if (factionState && Array.isArray(factionState.unlockedTechs)) {
+      return factionState.unlockedTechs.includes(reqNode.key);
+    }
+    return eraYear >= reqNode.minYear;
+  }
+
+  function isUnitUnlocked(factionState, side, unitKey, eraYear = 1942) {
+    if (!unitKey) return true;
+    const baseSide = getTreeBaseSide(side);
+    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey));
+    if (!reqNode) return true;
+    if (factionState && Array.isArray(factionState.unlockedTechs)) {
+      return factionState.unlockedTechs.includes(reqNode.key);
+    }
+    return eraYear >= reqNode.minYear;
+  }
+
+  function isAircraftUnlocked(factionState, side, airKey, eraYear = 1942) {
+    if (!airKey) return true;
+    const baseSide = getTreeBaseSide(side);
+    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey));
+    if (!reqNode) return true;
+    if (factionState && Array.isArray(factionState.unlockedTechs)) {
+      return factionState.unlockedTechs.includes(reqNode.key);
+    }
+    return eraYear >= reqNode.minYear;
+  }
+
+  function unlockDoctrineByPlayer(factionState, side, docKey, eraYear = 1942) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    const baseSide = getTreeBaseSide(side);
+    ensureFactionProgression(factionState, side, eraYear);
+    const node = (DOCTRINE_TREE_DEFS[baseSide] || []).find((d) => d.key === docKey);
+    if (!node) return { ok: false, reason: '指定された戦訓ドクトリンが見つかりません。' };
+    if (factionState.unlockedDoctrines.includes(docKey)) return { ok: false, reason: 'すでに確立済みの戦訓ドクトリンです。' };
+    if (isNodeLockedByExclusion(factionState, node)) return { ok: false, reason: '排他分岐の反対側ルートをすでに選択済みのためロックされています。' };
+    if (eraYear < node.minYear) return { ok: false, reason: `${node.minYear}年以降に開放される戦訓です（現在${eraYear}年）。` };
+    if ((node.prereq || []).some((pk) => !factionState.unlockedDoctrines.includes(pk))) return { ok: false, reason: '前提となる戦訓ドクトリンが未確立です。' };
+    if ((factionState.doctrinePoints || 0) < node.costPts) {
+      return { ok: false, reason: `戦訓ポイントが不足しています（必要: ${node.costPts}pt / 所持: ${Math.floor(factionState.doctrinePoints || 0)}pt）。` };
+    }
+
+    factionState.doctrinePoints = Math.max(0, Number((factionState.doctrinePoints - node.costPts).toFixed(2)));
+    factionState.unlockedDoctrines.push(docKey);
+    recalculateFactionModifiers(factionState, side);
+    return { ok: true, node };
+  }
+
+  function setManualTorpedoType(factionState, side, torpKey) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    const profiles = global.SolomonAircraft?.TORPEDO_PROFILES?.[getTreeBaseSide(side)];
+    if (!profiles?.variants?.[torpKey]) return { ok: false, reason: '指定された魚雷種別が見つかりません。' };
+    factionState.manualTorpedoKey = torpKey;
+    recalculateFactionModifiers(factionState, side);
+    return { ok: true, spec: profiles.variants[torpKey] };
+  }
+
+  function toggleResearchFocus(factionState, side, techKey, eraYear = 1942) {
+    if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
+    const baseSide = getTreeBaseSide(side);
+    ensureFactionProgression(factionState, side, eraYear);
+    const cur = new Set(factionState.activeResearchKeys || []);
+    if (cur.has(techKey)) {
+      cur.delete(techKey);
+      factionState.activeResearchKeys = Array.from(cur);
+      return { ok: true, activeResearchKeys: factionState.activeResearchKeys };
+    }
+    const maxSlots = getMaxResearchSlots(factionState, side);
+    if (cur.size >= maxSlots) {
+      return { ok: false, reason: `同時研究枠（最大${maxSlots}枠）が満杯です。先に進行中の研究を解除してください。` };
+    }
+    const n = (TECH_TREE_DEFS[baseSide] || []).find((t) => t.key === techKey);
+    if (!n || factionState.unlockedTechs.includes(techKey) || isNodeLockedByExclusion(factionState, n) || eraYear < n.minYear || (n.prereq || []).some((pk) => !factionState.unlockedTechs.includes(pk))) {
+      return { ok: false, reason: '年代または前提条件を満たしていないため研究開始できません。' };
+    }
+    cur.add(techKey);
+    factionState.activeResearchKeys = Array.from(cur);
+    return { ok: true, activeResearchKeys: factionState.activeResearchKeys };
+  }
+
+  function executeUnitTraining(strategicState, sourceType, unitId) {
+    if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
+    const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
+    const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions?.[side];
+    if (!fState) return { ok: false, reason: '陣営データが見つかりません。' };
+    ensureFactionProgression(fState, side, strategicState.eraYear || 1935);
+
+    if (sourceType === 'fleet') {
+      const fleet = (strategicState.fleets || []).find((f) => f.id === unitId && f.owner === side);
+      const alive = (fleet?.ships || []).filter((sh) => !sh.sunk);
+      if (!fleet || !alive.length) return { ok: false, reason: '稼働艦が存在しないため訓練を実施できません。' };
+      if ((fleet.trainedTurn || 0) >= turn) return { ok: false, reason: `${fleet.short}は今ターンすでに演練を実施済みです（次ターン実行可）。` };
+      if (alive.some((sh) => sh.refitJob || sh.repairJob)) return { ok: false, reason: '改装・修理入渠中の艦艇が含まれるため演練に出動できません。' };
+
+      const fuelCost = Math.max(35, alive.length * 18), ammoPctCost = Math.min(12, Math.max(4, Math.round(alive.length * 1.1)));
+      if ((fleet.fuel || 0) < fuelCost) return { ok: false, reason: `訓練に必要な燃料が不足しています（必要: ${fuelCost} / 現在: ${Math.round(fleet.fuel || 0)}）。` };
+      if ((fleet.ammoPct ?? 100) < ammoPctCost + 10) return { ok: false, reason: `演習弾薬が不足しています（現在弾薬: ${fleet.ammoPct ?? 100}%）。` };
+
+      fleet.fuel = Math.max(0, Math.round((fleet.fuel || 0) - fuelCost));
+      fleet.ammoPct = Math.max(0, (fleet.ammoPct ?? 100) - ammoPctCost);
+      fleet.trainedTurn = turn;
+      const gainedPts = Math.min(5, Math.max(2, Math.round(1.5 + alive.length * 0.45)));
+      fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
+      return { ok: true, gainedPts, summary: `【艦隊演練実施】${fleet.short}（${alive.length}隻）が砲雷撃・艦隊運動演練を実施（燃料-${fuelCost}・弾薬-${ammoPctCost}%／戦訓ポイント +${gainedPts}pt 獲得）。` };
+    }
+
+    if (sourceType === 'base') {
+      const base = (strategicState.bases || []).find((b) => b.id === unitId && (b.owner === side || isAllied(b.owner, side)));
+      if (!base) return { ok: false, reason: '対象拠点が見つかりません。' };
+      if ((base.trainedTurn || 0) >= turn) return { ok: false, reason: `${base.short}は今ターンすでに基地訓練を実施済みです（次ターン実行可）。` };
+
+      const totalAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side || isAllied(u.owner, side)).reduce((a, u) => a + (u.manpower || 0), 0);
+      if (totalAir <= 0 && totalMen < 300) return { ok: false, reason: `${base.short}には訓練可能な航空隊または十分な駐留地上部隊がいません。` };
+
+      const fuelCost = Math.max(30, Math.round(totalAir * 2.2 + totalMen * 0.015)), ammoCost = Math.max(25, Math.round(totalAir * 2.5 + totalMen * 0.02));
+      if ((base.fuel || 0) < fuelCost || (base.ammo || 0) < ammoCost) return { ok: false, reason: `${base.short}の訓練用備蓄が不足しています（必要: 燃料${fuelCost}・弾薬${ammoCost}）。` };
+
+      base.fuel -= fuelCost; base.ammo -= ammoCost; base.trainedTurn = turn;
+      const gainedPts = Math.min(4, Math.max(2, Math.round(1.5 + totalAir * 0.06 + totalMen * 0.0006)));
+      fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
+      const drillLabel = totalAir > 0 && totalMen >= 300 ? '航空隊爆撃演習・地上部隊水際演練' : totalAir > 0 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演練';
+      return { ok: true, gainedPts, summary: `【基地訓練実施】${base.short}にて${drillLabel}を実施（燃料-${fuelCost}・弾薬-${ammoCost}／戦訓ポイント +${gainedPts}pt 獲得）。` };
+    }
+    return { ok: false, reason: '不明な訓練対象種別です。' };
+  }
+
+  function scoreAiTechNode(node, baseSide) {
+    let score = 100 - (node.tier || 0) * 10;
+    const ef = node.effect || {};
+    if (ef.researchSlotsBonus) score += 45;
+    if (ef.industryProdMul || ef.buildSpeedMul) score += 30;
+    if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
+    if (ef.subTorpFix || ef.torpedoKey) score += 32;
+    if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 28;
+    if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 25;
+    if (baseSide === 'US' && node.key === 'us_air_usaaf_priority') score -= 18;
+    if (baseSide === 'JP' && node.key === 'jp_doc_wolfpack') score -= 15;
+    return score;
+  }
+
+  function advanceFactionResearchAndDoctrine(battleState, elapsedDays = 1, isAI = true) {
+    const logs = [];
+    if (!battleState || elapsedDays <= 0 || battleState.mode !== 'strategic') return logs;
+    const eraYear = battleState.eraYear || 1942, playerSide = battleState.playerSide || 'JP';
+    const allFactions = global.SolomonLogistics?.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH'];
+
+    allFactions.forEach((side) => {
+      if ((isAI && side === playerSide) || (!isAI && side !== playerSide)) return;
+      const fState = battleState.factions?.[side];
+      if (!fState) return;
+      const baseSide = getTreeBaseSide(side);
+      ensureFactionProgression(fState, side, eraYear);
+
+      const maxSlots = getMaxResearchSlots(fState, side);
+      const effMul = baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05);
+      const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
+        !(fState.unlockedTechs || []).includes(n.key) &&
+        !isNodeLockedByExclusion(fState, n) &&
+        eraYear >= n.minYear &&
+        (n.prereq || []).every((pk) => (fState.unlockedTechs || []).includes(pk))
+      );
+
+      let targetNodes = [];
+      if (isAI) {
+        targetNodes = availNodes
+          .slice()
+          .sort((a, b) => scoreAiTechNode(b, baseSide) - scoreAiTechNode(a, baseSide))
+          .slice(0, maxSlots);
+      } else if (Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
+        targetNodes = availNodes.filter((n) => fState.activeResearchKeys.includes(n.key)).slice(0, maxSlots);
+      }
+
+      targetNodes.forEach((node) => {
+        const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul;
+        fState.techProgress[node.key] = Number(curDays.toFixed(1));
+        if (curDays >= node.requiredDays) {
+          fState.unlockedTechs.push(node.key);
+          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
+          recalculateFactionModifiers(fState, side);
+          if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
+        }
+      });
+
+      if (isAI) {
+        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.28).toFixed(2));
+        const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || []).find((n) =>
+          !(fState.unlockedDoctrines || []).includes(n.key) &&
+          !isNodeLockedByExclusion(fState, n) &&
+          !(baseSide === 'JP' && (n.key === 'jp_doc_wolfpack' || n.key === 'jp_doc_big_gun_decisive')) &&
+          eraYear >= n.minYear &&
+          (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) &&
+          (fState.doctrinePoints || 0) >= n.costPts
+        );
+        if (nextDoc) {
+          fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
+          fState.unlockedDoctrines.push(nextDoc.key);
+          recalculateFactionModifiers(fState, side);
+        }
+      }
+    });
+    return logs;
+  }
+
+  global.SolomonTechTree = {
+    TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
+    getTreeBaseSide, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots,
+    isHullUnlocked, isUnitUnlocked, isAircraftUnlocked,
+    ensureFactionProgression, recalculateFactionModifiers,
+    unlockDoctrineByPlayer, setManualTorpedoType, toggleResearchFocus,
+    executeUnitTraining, advanceFactionResearchAndDoctrine
+  };
+})(window);
