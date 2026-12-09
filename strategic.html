@@ -347,7 +347,7 @@
   }
 
   $('tab-menu-scenario').onclick = () => { $('tab-menu-scenario').classList.add('active'); $('tab-menu-load').classList.remove('active'); $('pane-scenario').style.display = 'block'; $('pane-load').style.display = 'none'; renderScenarioCards(); };
-  $('tab-menu-load').onclick = () => { $('tab-menu-load').classList.add('active'); $('tab-menu-scenario').classList.remove('active'); $('pane-load').style.display = 'block'; $('pane-scenario').style.display = 'none'; renderLoadPane(); };
+  $('tab-menu-load').onclick = () => { $('tab-menu-load').classList.add('active'); $('tab-menu-scenario').classList.remove('active'); $('pane-scenario').style.display = 'none'; $('pane-load').style.display = 'block'; renderLoadPane(); };
 
   $('btn-start-new-game').onclick = () => {
     if (chosenScenarioId === 'short_1942_08_24') {
@@ -457,11 +457,11 @@
     const maxSlots = api.getMaxResearchSlots(fState, side);
 
     const tabs = treeApi?.TREE_TABS || [
-      { key: 'naval', label: '⚓ 海軍技術開発ツリー', cols: 6, desc: '' },
-      { key: 'army', label: '🛡 陸軍技術開発ツリー', cols: 5, desc: '' },
-      { key: 'air', label: '✈ 航空機技術開発ツリー', cols: 6, desc: '' },
-      { key: 'science', label: '🔬 科学技術ツリー', cols: 5, desc: '' },
-      { key: 'doctrine', label: '📜 戦訓ツリー', cols: 6, desc: '' }
+      { key: 'naval', label: '⚓ 海軍技術開発ツリー', cols: 7, desc: '' },
+      { key: 'army', label: '🛡 陸軍技術開発ツリー', cols: 6, desc: '' },
+      { key: 'air', label: '✈ 航空機技術開発ツリー', cols: 7, desc: '' },
+      { key: 'science', label: '🔬 科学技術ツリー', cols: 6, desc: '' },
+      { key: 'doctrine', label: '📜 戦訓ツリー', cols: 7, desc: '' }
     ];
     const curTabMeta = tabs.find((t) => t.key === activeTreeTab) || tabs[0];
     const tabBarHtml = `<div class="hoi-tabs">${tabs.map((t) => `<button type="button" class="hoi-tab ${activeTreeTab === t.key ? 'active' : ''}" data-hoi-tab="${t.key}">${t.label}</button>`).join('')}</div>`;
@@ -474,8 +474,8 @@
       const branches = [
         { key: 'all', label: '全系統ハイライト', scrollCol: 0 },
         { key: 'naval_doc', label: '海軍砲雷・潜水戦訓', scrollCol: 0 },
-        { key: 'air_doc', label: '航空機動部隊戦訓', scrollCol: 1 },
-        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓', scrollCol: 4 }
+        { key: 'air_doc', label: '航空機動部隊戦訓', scrollCol: 2 },
+        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓', scrollCol: 5 }
       ];
       extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}" data-scroll-col="${br.scrollCol}">${br.label}</button>`).join('')}</div></div>`;
     } else {
@@ -484,7 +484,7 @@
 
     const nodes = api.getTreeNodesByTab(side, activeTreeTab);
     const maxTier = nodes.reduce((m, n) => Math.max(m, n.tier || 0), 0);
-    const numCols = Math.max(curTabMeta.cols || 5, nodes.reduce((m, n) => Math.max(m, (n.col || 0) + 1), 3));
+    const numCols = Math.max(curTabMeta.cols || 6, nodes.reduce((m, n) => Math.max(m, (n.col || 0) + 1), 3));
     const gridCells = [];
 
     for (let t = 0; t <= maxTier; t++) {
@@ -588,9 +588,11 @@
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません（洋上待機中の艦隊は入港ボタンを押して入港させてください）。</div>';
 
     const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
-    const buildCatalog = (world.SHIP_BUILD_CATALOG || []).filter((c) => (c.owner === side || api.isAlliedFaction(c.owner, side)) && strategicState.eraYear >= c.minYear);
+    const buildCatalog = world.getAvailableBuildCatalog
+      ? world.getAvailableBuildCatalog(strategicState, side)
+      : (world.SHIP_BUILD_CATALOG || []).filter((c) => (c.owner === side || api.isAlliedFaction(c.owner, side)) && strategicState.eraYear >= c.minYear);
     const buildHtml = targetBase.isDockyard
-      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b><div class="chip-row">${buildCatalog.map((c) => { const effDays = Math.max(15, Math.round(c.buildDays / buildSpeedMul)); return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 燃${c.cost.fuel}・弾${c.cost.ammo}・セ${c.cost.cement}）</button>`; }).join('')}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
+      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b><div class="chip-row">${buildCatalog.map((c) => { const effDays = Math.max(15, Math.round(c.buildDays / buildSpeedMul)); return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 燃${c.cost.fuel}・弾${c.cost.ammo}・セ${c.cost.cement}）</button>`; }).join('') || '<span style="color:#8fb7d9;font-size:10px;">現時点で建造可能な設計艦はありません（技術開発を進めると解禁されます）。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（横須賀・呉・佐世保・舞鶴・トラック・大連等で新造艦建造可）。</div>';
 
     body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装（Refit）・修理</div>${shipsHtml}`;
