@@ -19,8 +19,7 @@
   ];
 
   const mkFp = (code, name, short, alliance, activeFromYear, baseIndustry, dockyardSlots, researchSlots, [fuel, ammo, food, water, cement], note, extra = {}) => ({
-    code, name, short, alliance, activeFromYear, baseIndustry, dockyardSlots, researchSlots,
-    initialStock: { fuel, ammo, food, water, cement }, note, ...extra
+    code, name, short, alliance, activeFromYear, baseIndustry, dockyardSlots, researchSlots, initialStock: { fuel, ammo, food, water, cement }, note, ...extra
   });
 
   const STRATEGIC_FACTION_PROFILES = {
@@ -37,10 +36,8 @@
     TH:  mkFp('TH',  'タイ王国軍', 'タイ軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 })
   };
 
-  // tier: 1=主要軍港・首都・戦略要衝（広域表示）, 2=中規模基地・要港（中倍率表示）, 3=前進飛行場・離島泊地（拡大表示）
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr, routes]
   const STRATEGIC_BASE_ROWS = [
-    // --- 日本本土・北方 ---
     ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.72, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['kure', 'ominato', 'chichijima', 'saipan', 'truk']],
     ['kure', '呉軍港・瀬戸内工廠', '呉', 'JP', 34.22, 132.52, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [160, 280, 210, 220, 230], ['yokosuka', 'sasebo', 'maizuru', 'shanghai']],
     ['sasebo', '佐世保軍港・九州基地', '佐世保', 'JP', 33.16, 129.72, 'zone_east_china_sea', 2, 'major_island', 'airfield', 4, 4, true, [130, 190, 180, 190, 170], ['kure', 'busan', 'shanghai', 'naha', 'takao_tw']],
@@ -50,8 +47,6 @@
     ['naha', '那覇・中城湾泊地（沖縄）', '那覇', 'JP', 26.21, 127.68, 'zone_east_china_sea', 2, 'medium_island', 'airfield', 3, 3, false, [80, 95, 110, 110, 85], ['sasebo', 'shanghai', 'takao_tw', 'chichijima']],
     ['chichijima', '父島・小笠原要塞', '父島', 'JP', 27.09, 142.19, 'zone_marianas', 3, 'small_island', 'seaplane', 2, 2, false, [55, 70, 65, 75, 55], ['yokosuka', 'naha', 'saipan']],
     ['iwo_jima', '硫黄島航空基地', '硫黄島', 'JP', 24.78, 141.32, 'zone_marianas', 3, 'small_island', 'airfield', 1, 1, false, [40, 55, 45, 40, 45], ['chichijima', 'saipan']],
-
-    // --- 朝鮮・満州・中国大陸 ---
     ['busan', '釜山・鎮海要港（朝鮮）', '釜山', 'JP', 35.10, 129.04, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 3, 4, false, [115, 145, 180, 160, 140], ['sasebo', 'maizuru', 'dalian']],
     ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'qingdao', 'hsinking']],
     ['hsinking', '新京（満州国首都・重工業）', '新京', 'MAN', 43.88, 125.32, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [150, 180, 260, 190, 220], ['dalian']],
@@ -63,8 +58,6 @@
     ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], ['qingdao', 'nanjing', 'chongqing']],
     ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'wuhan', 'hanoi', 'manila']],
     ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 4, 4, false, [120, 160, 210, 180, 140], ['shanghai', 'naha', 'hong_kong', 'manila', 'saipan']],
-
-    // --- 東南アジア・インド洋 ---
     ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'chongqing', 'saigon']],
     ['saigon', 'サイゴン・カムラン湾泊地', 'カムラン湾', 'TH', 11.88, 109.25, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [105, 115, 180, 150, 100], ['hanoi', 'bangkok', 'singapore', 'manila']],
     ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 240, 180, 110], ['saigon', 'singapore', 'rangoon']],
@@ -73,8 +66,6 @@
     ['calcutta', 'カルカッタ（ベンガル湾拠点）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo']],
     ['colombo', 'コロンボ・トリンコマリー軍港', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 4, 5, true, [210, 230, 210, 200, 180], ['singapore', 'calcutta', 'bombay']],
     ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo']],
-
-    // --- フィリピン・蘭印・豪州 ---
     ['manila', 'マニラ・カビテ軍港（フィリピン）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [130, 160, 180, 170, 140], ['takao_tw', 'hong_kong', 'saigon', 'davao', 'palau']],
     ['davao', 'ダバオ・ミンダナオ基地', 'ダバオ', 'US', 7.07, 125.61, 'zone_philippines', 3, 'medium_island', 'airfield', 2, 3, false, [75, 85, 110, 110, 75], ['manila', 'palau', 'balikpapan']],
     ['batavia', 'バタビア・パレンバン油田地帯', 'パレンバン', 'NL', -2.85, 104.92, 'zone_java_sea', 2, 'major_island', 'airfield', 3, 3, false, [360, 110, 160, 150, 120], ['singapore', 'soerabaja']],
@@ -83,8 +74,6 @@
     ['darwin', 'ポートダーウィン基地', 'ダーウィン', 'AU', -12.46, 130.84, 'zone_timor_sea', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 140, 130, 110], ['soerabaja', 'balikpapan', 'port_moresby', 'brisbane']],
     ['port_moresby', 'ポートモレスビー基地', 'モレスビー', 'AU', -9.45, 147.15, 'zone_coral_sea', 2, 'medium_island', 'airfield', 3, 3, false, [95, 120, 140, 130, 100], ['darwin', 'rabaul', 'guadalcanal', 'brisbane']],
     ['brisbane', 'ブリスベン・シドニー軍港', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 1, 'major_island', 'airfield', 4, 5, true, [190, 220, 260, 230, 200], ['darwin', 'port_moresby', 'espiritu_santo']],
-
-    // --- 中部太平洋・南東太平洋 ---
     ['palau', 'パラオ・コロール泊地', 'パラオ', 'JP', 7.34, 134.48, 'zone_carolines', 3, 'medium_island', 'seaplane', 3, 3, false, [85, 100, 95, 95, 85], ['manila', 'davao', 'saipan', 'truk']],
     ['saipan', 'サイパン・テニアン航空基地', 'サイパン', 'JP', 15.18, 145.75, 'zone_marianas', 2, 'medium_island', 'airfield', 4, 3, false, [90, 110, 120, 110, 100], ['yokosuka', 'chichijima', 'iwo_jima', 'takao_tw', 'palau', 'truk', 'wake']],
     ['truk', 'トラック諸島環礁（連合艦隊泊地）', 'トラック', 'JP', 7.42, 151.85, 'zone_carolines', 1, 'medium_island', 'airfield', 4, 5, true, [150, 180, 140, 130, 130], ['yokosuka', 'saipan', 'palau', 'rabaul', 'kwajalein']],
@@ -93,8 +82,6 @@
     ['rabaul', 'ラバウル要塞・シンプソン湾', 'ラバウル', 'JP', -4.20, 152.17, 'zone_solomons', 1, 'major_island', 'airfield', 5, 5, false, [130, 160, 150, 150, 120], ['truk', 'guadalcanal', 'port_moresby']],
     ['guadalcanal', 'ガダルカナル・ツラギ泊地', 'ガダルカナル', 'US', -9.44, 160.05, 'zone_solomons', 2, 'medium_island', 'airfield', 2, 3, false, [80, 100, 110, 120, 80], ['rabaul', 'espiritu_santo', 'port_moresby']],
     ['espiritu_santo', 'エスピリトゥサント・ヌメア', 'サント', 'US', -15.52, 167.18, 'zone_coral_sea', 2, 'major_island', 'airfield', 4, 4, false, [160, 190, 180, 170, 150], ['guadalcanal', 'brisbane', 'pearl_harbor']],
-
-    // --- ハワイ・アリューシャン・アメリカ西海岸 ---
     ['midway', 'ミッドウェー環礁基地', 'ミッドウェー', 'US', 28.21, -177.37, 'zone_central_pacific', 2, 'atoll', 'airfield', 3, 2, false, [65, 80, 70, 55, 60], ['wake', 'pearl_harbor', 'attu']],
     ['pearl_harbor', '真珠湾・オアフ島統合基地', '真珠湾', 'US', 21.35, -157.95, 'zone_central_pacific', 1, 'major_island', 'airfield', 5, 5, true, [420, 450, 420, 380, 380], ['midway', 'kwajalein', 'espiritu_santo', 'san_francisco', 'san_diego']],
     ['attu', 'アッツ島・キスカ島（アリューシャン）', 'アッツ島', 'US', 52.88, 173.15, 'zone_aleutians', 3, 'small_island', 'airfield', 1, 1, false, [40, 50, 50, 65, 40], ['paramushiro', 'midway', 'dutch_harbor']],
@@ -134,64 +121,57 @@
     ['benson_dd', 'US', 1939, 105, [190, 180, 290], '新造艦隊駆逐艦'], ['apd_us', 'US', 1941, 75, [140, 120, 210], '新造高速輸送艦'],
     ['gato_ss', 'US', 1940, 120, [210, 200, 300], 'ガトー級潜水艦'], ['balao_ss', 'US', 1943, 120, [220, 210, 310], 'バラオ級潜水艦'],
     ['maiale_ss', 'IT', 1939, 30, [45, 60, 80], 'マイアーレ人間魚雷']
-  ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({
-    classKey, owner, minYear, buildDays, cost: { fuel, ammo, cement }, defaultPrefix
-  }));
+  ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({ classKey, owner, minYear, buildDays, cost: { fuel, ammo, cement }, defaultPrefix }));
 
   const STRATEGIC_TIMELINE_EVENTS = [
-    { id: 'ev_1936_london', year: 1936, month: 1, title: '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', desc: '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争が本格化。' },
-    { id: 'ev_1937_marco_polo', year: 1937, month: 7, title: '盧溝橋事件・日中全面戦争勃発', desc: '日本軍と中華民国・中共軍の全面衝突が開始。大陸沿岸封鎖と内陸補給戦が激化。' },
-    { id: 'ev_1939_ww2_eu', year: 1939, month: 9, title: '第二次世界大戦（欧州戦線）勃発', desc: '独英仏が交戦状態に突入。英東洋艦隊・豪州軍の戦時動員とUボート通商破壊が開始。' },
-    { id: 'ev_1940_tripartite', year: 1940, month: 9, title: '日独伊三国同盟締結・北部仏印進駐', desc: '日独伊の枢軸陣営が連携を強化。欧州からの技術供与および東南アジア資源地帯への圧力が高まる。' },
-    { id: 'ev_1941_pacific_war', year: 1941, month: 12, title: '太平洋戦争開戦（真珠湾・マレー沖・比島進攻）', desc: '日本軍と米・英・蘭・豪連合軍が全面開戦。南方の油田・航空基地を巡る大海戦時代へ突入。' },
-    { id: 'ev_1942_solomons', year: 1942, month: 8, title: 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', desc: '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。' },
-    { id: 'ev_1943_italy_armistice', year: 1943, month: 9, title: 'イタリア休戦・連合軍の反攻本格化', desc: '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。' },
-    { id: 'ev_1944_marianas_leyte', year: 1944, month: 6, title: '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', desc: '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。' },
-    { id: 'ev_1945_endgame', year: 1945, month: 5, title: 'ドイツ降伏・本土決戦および終戦工作段階', desc: '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。' }
-  ];
+    ['ev_1936_london', 1936, 1, '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争が本格化。'],
+    ['ev_1937_marco_polo', 1937, 7, '盧溝橋事件・日中全面戦争勃発', '日本軍と中華民国・中共軍の全面衝突が開始。大陸沿岸封鎖と内陸補給戦が激化。'],
+    ['ev_1939_ww2_eu', 1939, 9, '第二次世界大戦（欧州戦線）勃発', '独英仏が交戦状態に突入。英東洋艦隊・豪州軍の戦時動員とUボート通商破壊が開始。'],
+    ['ev_1940_tripartite', 1940, 9, '日独伊三国同盟締結・北部仏印進駐', '日独伊の枢軸陣営が連携を強化。欧州からの技術供与および東南アジア資源地帯への圧力が高まる。'],
+    ['ev_1941_pacific_war', 1941, 12, '太平洋戦争開戦（真珠湾・マレー沖・比島進攻）', '日本軍と米・英・蘭・豪連合軍が全面開戦。南方の油田・航空基地を巡る大海戦時代へ突入。'],
+    ['ev_1942_solomons', 1942, 8, 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。'],
+    ['ev_1943_italy_armistice', 1943, 9, 'イタリア休戦・連合軍の反攻本格化', '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。'],
+    ['ev_1944_marianas_leyte', 1944, 6, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
+    ['ev_1945_endgame', 1945, 5, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
+  ].map(([id, year, month, title, desc]) => ({ id, year, month, title, desc }));
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
-    const logistics = global.SolomonLogistics;
+    const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r]));
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, [pf, pa, pfo, pw, pc], routeIds]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
       if (scenarioId === 'long_1935_01_01') {
         if (id === 'shanghai') { owner = 'CN'; name = '上海（中華民国・国際都市）'; }
-        if (id === 'qingdao') { owner = 'CN'; }
-        if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル島（未開発）'; short = 'ガダルカナル'; airLv = 0; portLv = 1; }
-        if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州委任統治領）'; airLv = 1; portLv = 3; }
-        if (['kwajalein', 'saipan', 'iwo_jima', 'palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
+        else if (id === 'qingdao') owner = 'CN';
+        else if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル島（未開発）'; short = 'ガダルカナル'; airLv = 0; portLv = 1; }
+        else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州委任統治領）'; airLv = 1; portLv = 3; }
+        else if (['kwajalein', 'saipan', 'iwo_jima', 'palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
-        if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
+        else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
-      const prodPerTurn = { fuel: pf, ammo: pa, food: pfo, water: pw, cement: pc };
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
         waterSource: terrainSize === 'atoll' ? 'none' : 'river', canLand: portLv > 0,
         fuel: pf * 12, ammo: pa * 12, food: pfo * 12, water: pw * 12, cement: pc * 10,
-        airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv,
-        isDockyard: Boolean(isDockyard), prodPerTurn, runwayDamage: 0,
+        airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
+        prodPerTurn: { fuel: pf, ammo: pa, food: pfo, water: pw, cement: pc }, runwayDamage: 0,
         groundUnits: owner === 'NEUTRAL' ? [] : [{
-          id: `${id}_garrison`, name: `${short}守備・設営隊`, owner, category: 'infantry',
-          manpower: portLv >= 4 ? 2400 : 900, orgPct: 100,
+          id: `${id}_garrison`, name: `${short}守備・設営隊`, owner, category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100,
           equipment: owner === 'JP' ? { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }
         }],
         knownBy: { JP: true, US: true },
-        routes: (routeIds || []).map((toId) => {
-          const dstRow = STRATEGIC_BASE_ROWS.find((r) => r[0] === toId);
-          return { to: toId, waypoints: [], nm: (dstRow && logistics?.calcNauticalMiles) ? Math.round(logistics.calcNauticalMiles(lat, lon, dstRow[4], dstRow[5])) : 600 };
-        }),
+        routes: (routeIds || []).map((toId) => { const d = rowMap.get(toId); return { to: toId, waypoints: [], nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 }; }),
         landRoutes: []
       };
-      if (logistics?.getBaseMaxStock) b.maxStock = logistics.getBaseMaxStock(b);
-      logistics?.ensureBaseIntel?.(b);
+      if (logi?.getBaseMaxStock) b.maxStock = logi.getBaseMaxStock(b);
+      logi?.ensureBaseIntel?.(b);
       return b;
     });
   }
 
   function createScenarioInitialFleets(scenarioId, stratBases) {
-    const logistics = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
-    if (!logistics || !shipApi) return [];
+    const logi = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
+    if (!logi || !shipApi) return [];
 
     const mkShip = (name, classKey, airUnits = null) => {
       const sh = shipApi.ensureShipState({ name, classKey, mods: [], airUnits: airUnits ? { ...airUnits } : undefined });
@@ -203,13 +183,11 @@
       const anchor = stratBases.find((b) => b.id === baseId) || stratBases[0];
       const f = {
         id, name, short, owner, type, formation, lat: anchor.lat, lon: anchor.lon,
-        strategicZoneId: anchor.zoneId || 'zone_home_islands',
-        dockedBaseId: (anchor.portLv || 0) > 0 ? anchor.id : null,
-        speedMode: 'cruise', radioSilence: true,
-        fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100, baseFuelPerHour: Math.max(4, ships.length * 2),
-        ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
+        strategicZoneId: anchor.zoneId || 'zone_home_islands', dockedBaseId: (anchor.portLv || 0) > 0 ? anchor.id : null,
+        speedMode: 'cruise', radioSilence: true, fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100,
+        baseFuelPerHour: Math.max(4, ships.length * 2), ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
       };
-      logistics.ensureFleetIntel(f);
+      logi.ensureFleetIntel(f);
       return f;
     };
 
@@ -231,13 +209,11 @@
           mkShip('夕張', 'yubari_cl'), mkShip('天龍', 'tenryu_cl'), mkShip('追風', 'kamikaze_dd'), mkShip('弥生', 'mutsuki_dd')
         ]),
         mkFleet('jp_1935_south_seas', '第四艦隊（南洋警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'truk', 1800, [
-          mkShip('神通', 'sendai_cl'), mkShip('卯月', 'mutsuki_dd'),
-          mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
+          mkShip('神通', 'sendai_cl'), mkShip('卯月', 'mutsuki_dd'), mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
         ]),
         mkFleet('us_1935_pacific', '米合衆国艦隊（サンディエゴ・真珠湾駐留）', '米太平洋艦隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
           mkShip('レキシントン', 'lexington_cv', { f4f_4: 16, sbd_3: 18 }), mkShip('サラトガ', 'lexington_cv', { f4f_4: 16, sbd_3: 18 }),
-          mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ポートランド', 'portland_ca'),
-          mkShip('ファラガット', 'farragut_dd'), mkShip('ポーター', 'porter_dd')
+          mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ポートランド', 'portland_ca'), mkShip('ファラガット', 'farragut_dd'), mkShip('ポーター', 'porter_dd')
         ]),
         mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備部隊）', '米アジア艦隊', 'US', 'CA', 'double_column', 'manila', 2000, [
           mkShip('ヒューストン', 'neworleans_ca'), mkShip('S-38', 's_boat_ss')
@@ -261,31 +237,25 @@
   }
 
   function createStrategicScenarioState(scenarioId = 'long_1935_01_01', playerSide = 'JP') {
-    const logistics = global.SolomonLogistics;
+    const logi = global.SolomonLogistics;
     const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
-    const stratBases = createStrategicBases(sc.id);
-    const factions = {};
-    (logistics?.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
+    const stratBases = createStrategicBases(sc.id), factions = {};
+    (logi?.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-      logistics?.ensureFactionProgression?.(factions[code], code, sc.startYear);
+      logi?.ensureFactionProgression?.(factions[code], code, sc.startYear);
     });
 
     return {
-      mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title,
-      eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
-      strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases,
-      fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
-      intelCatalog: logistics?.createDefaultIntelCatalog ? logistics.createDefaultIntelCatalog() : {},
-      buildQueue: [], pendingEncounters: [],
+      mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
+      strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
+      intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
   }
 
   global.SolomonStrategicWorld = {
-    STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo,
-    STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, STRATEGIC_BASE_ROWS,
-    STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, STRATEGIC_TIMELINE_EVENTS,
-    createStrategicBases, createStrategicScenarioState
+    STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo, STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
+    STRATEGIC_BASE_ROWS, STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, STRATEGIC_TIMELINE_EVENTS, createStrategicBases, createStrategicScenarioState
   };
 })(window);
