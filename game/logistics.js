@@ -684,8 +684,9 @@
   function findNearbyMergeableFleets(fleet, fleets, maxNm = 15) {
     if (!fleet || fleet.withdrawDest) return [];
     const isSub = fleet.type === 'SS';
+    const myDock = fleet.dockedBaseId || null;
     return (fleets || [])
-      .filter((f) => f.id !== fleet.id && f.owner === fleet.owner && !f.withdrawDest && (f.type === 'SS') === isSub && (f.ships || []).some((sh) => !sh.sunk))
+      .filter((f) => f.id !== fleet.id && f.owner === fleet.owner && !f.withdrawDest && (f.type === 'SS') === isSub && (f.dockedBaseId || null) === myDock && (f.ships || []).some((sh) => !sh.sunk))
       .map((f) => ({ fleet: f, nm: calcNauticalMiles(fleet.lat, fleet.lon, f.lat, f.lon) }))
       .filter((x) => x.nm <= maxNm)
       .sort((a, b) => a.nm - b.nm);
@@ -840,7 +841,7 @@
     }
 
     const summaryText = [...SUPPLY_TYPES.filter((t) => unloaded[t.key] > 0).map((t) => `${t.label}+${unloaded[t.key]}`), ...(landedUnitNames.length ? [`部隊揚陸(${landedUnitNames.join('・')})`] : [])].join('・');
-    if (!summaryText) return { ok: false, reason: `${base.short}の物資備蓄庫が満杯のためこれ以上揚陸できません。' };
+    if (!summaryText) return { ok: false, reason: `${base.short}の物資備蓄庫が満杯のためこれ以上揚陸できません。` };
     fleet.portOpDoneTurn = turn;
     return { ok: true, unloaded, landedUnitNames, summaryText, leftTotal: load ? SUPPLY_TYPES.reduce((a, t) => a + (load[t.key] || 0), 0) : 0 };
   }
@@ -1623,7 +1624,7 @@
     const tacMap = new Map(allTacFleets.map((f) => [f.id, f]));
     const participatedIds = new Set(
       (strategicState.fleets || [])
-        .filter((sf) => sf.strategicZoneId === sourceZoneId || tacMap.has(sf.id))
+        .filter((sf) => (!sf.dockedBaseId && sf.strategicZoneId === sourceZoneId) || tacMap.has(sf.id))
         .map((sf) => sf.id)
     );
 
@@ -1653,6 +1654,7 @@
       sf.waterPct = tf.waterPct;
       sf.cargoLoad = tf.cargoLoad;
       sf.troopLoad = tf.troopLoad;
+      sf.dockedBaseId = null;
       if (tf.type === 'TP') sf.tacticalCommand = Boolean(sf.tacticalCommand) && hasConvoyEscortShip(sf);
       ensureFleetIntel(sf);
       updatedFleets.push(sf);
@@ -1665,6 +1667,7 @@
       const c = JSON.parse(JSON.stringify(tf));
       c.ships = alive;
       c.strategicZoneId = sourceZoneId;
+      c.dockedBaseId = null;
       c.waypoints = [];
       c.withdrawDest = null;
       ensureFleetIntel(c);
