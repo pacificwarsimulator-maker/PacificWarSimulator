@@ -148,8 +148,13 @@
 
   const TECH_TREE_DEFS = {
     JP: [
-      mkTech('jp_torp_mod2', '九一式航空魚雷 改二実用化', 1938, 210, [], { torpedoKey: 'type91_mod2' }, '安定枠板と浅深度航走機構の完成'),
-      mkTech('jp_25mm_aa_net', '九六式25mm機銃量産・対空弾幕網', 1937, 180, [], { shipAaMul: 1.08, baseAaMul: 1.10 }, '艦艇・基地の対空機関砲配備を拡充'),
+      mkTech('jp_air_1936', '九六式艦戦＆九六式陸攻実用化', 1936, 150, [], { unlockAir: ['a5m_96', 'g3m_96'] }, '全金属単葉艦戦と長距離双発陸上攻撃機の制式採用'),
+      mkTech('jp_25mm_aa_net', '九六式25mm機銃量産・対空弾幕網', 1936, 165, [], { shipAaMul: 1.08, baseAaMul: 1.10 }, '艦艇・基地の対空機関砲配備を拡充'),
+      mkTech('jp_army_1937', '九七式中戦車（チハ）＆九六式15cm榴弾砲', 1937, 180, [], { groundModernized: true }, '大陸戦線および上陸作戦に向けた機甲・重砲火力刷新'),
+      mkTech('jp_yamato_design', '無条約建艦計画・大和型戦艦設計承認', 1937, 210, [], { unlockHull: 'yamato_plan' }, 'ロンドン軍縮条約脱退後の超大型艦艇建造基盤を整備'),
+      mkTech('jp_torp_mod2', '九一式航空魚雷 改二実用化', 1938, 195, [], { torpedoKey: 'type91_mod2' }, '安定枠板と浅深度航走機構の完成'),
+      mkTech('jp_air_1938', '九七式艦攻・九九艦爆・九七大艇実用化', 1938, 210, ['jp_air_1936'], { unlockAir: ['kate_12', 'val_11', 'mavis_97'] }, '第一航空艦隊の主力となる新世代艦載機・飛行艇を確立'),
+      mkTech('jp_air_1940', '零戦二一型＆一式陸攻実用化', 1940, 240, ['jp_air_1938'], { unlockAir: ['zero_21', 'betty_11', 'jake_0', 'f1m2_pete'] }, '超長距離制空戦闘機と高速陸上攻撃機の戦列配備'),
       mkTech('jp_midget_sub', '特殊潜航艇（甲標的）実戦化', 1941, 200, [], { unlockUnit: 'kohyoteki_ss' }, '母潜・基地発進による泊地隠密奇襲が可能'),
       mkTech('jp_radar_mark21', '二一号・二二号電探開発', 1941, 270, ['jp_25mm_aa_net'], { shipAaMul: 1.14, shipAswMul: 1.08 }, '艦載対空・水上警戒電探の戦列配備'),
       mkTech('jp_torp_mod3', '九一式航空魚雷 改三（炸薬増量）', 1942, 240, ['jp_torp_mod2'], { torpedoKey: 'type91_mod3' }, '大型艦の装甲帯突破力を強化'),
@@ -174,10 +179,10 @@
 
   const DOCTRINE_TREE_DEFS = {
     JP: [
-      mkDoc('jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1937, 35, [], { formationKey: 'echelon', bonus: { torpMul: 1.12, nightHitMul: 1.12 }, amphibPrep: { nightLandingBonus: 1.25 } }, '夜間梯形陣での酸素魚雷一斉射撃と夜間奇襲揚陸練度を強化'),
-      mkDoc('jp_doc_sub_screen', '潜水艦散開線哨戒・漸減邀撃ドクトリン', 1938, 30, [], { maxSubmarines: 1 }, '単艦広域散開による敵機動部隊の早期捕捉と一撃離脱雷撃'),
-      mkDoc('jp_doc_carrier_mass', '航空艦隊集中運用・アウトレンジ戦法', 1940, 45, [], { formationKey: 'double_column', bonus: { capMul: 1.08, evasionMul: 1.06 } }, '複数空母の攻撃隊同時発進と艦隊運動を体系化'),
-      mkDoc('jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, ['jp_doc_carrier_mass'], { formationKey: 'ring', bonus: { aaMul: 1.15, capMul: 1.12 } }, '米機動部隊との空母戦の戦訓から輪型陣防空を改善'),
+      mkDoc('jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1935, 30, [], { formationKey: 'echelon', bonus: { torpMul: 1.12, nightHitMul: 1.12 }, amphibPrep: { nightLandingBonus: 1.25 } }, '夜間梯形陣での魚雷一斉射撃と夜間奇襲揚陸練度を強化'),
+      mkDoc('jp_doc_sub_screen', '潜水艦散開線哨戒・漸減邀撃ドクトリン', 1936, 30, [], { maxSubmarines: 1 }, '単艦広域散開による敵主力艦隊の早期捕捉と一撃離脱雷撃'),
+      mkDoc('jp_doc_carrier_mass', '航空艦隊集中運用・アウトレンジ戦法', 1939, 45, [], { formationKey: 'double_column', bonus: { capMul: 1.08, evasionMul: 1.06 } }, '複数空母の攻撃隊同時発進と艦隊運動を体系化'),
+      mkDoc('jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, ['jp_doc_carrier_mass'], { formationKey: 'ring', bonus: { aaMul: 1.15, capMul: 1.12 } }, '空母戦の戦訓から輪型陣防空を改善'),
       mkDoc('jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.15, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化'),
       mkDoc('jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（ウルフパック）', 1942, 60, [], { maxSubmarines: 3 }, 'IF戦訓分岐：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'),
       mkDoc('jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, [], { formationKey: 'dispersed', bonus: { aswMul: 1.24, evasionMul: 1.08 } }, '通商破壊戦の戦訓に基づく船団散開・対潜制圧')
@@ -213,7 +218,7 @@
     if (!factionState) return;
     const baseSide = getTreeBaseSide(side);
     const tb = { shipAaMul: 1, shipAswMul: 1, baseAaMul: 1, machineryMul: 1, amphibPrepEffMul: 1, subTorpFix: false };
-    let torpKey = baseSide === 'JP' ? 'type91_mod2' : 'mk13_early';
+    let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
     (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
       if (!(factionState.unlockedTechs || []).includes(node.key)) return;
       const ef = node.effect || {};
@@ -464,9 +469,9 @@
 
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
-    US: ['ryujo_cv', 'chitose_cs', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
+    US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_cv', 'chitose_cs', 'fuso_bb', 'ise_bb', 'kongo_1935_bb', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_cl', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
   };
-  const PREWAR_KNOWN_AIR = { JP: ['f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
+  const PREWAR_KNOWN_AIR = { JP: ['hawk_3', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['a2n_90', 'd1a1_94', 'b2m_89', 'h4h_91', 'zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
 
   function createDefaultIntelCatalog() {
     const cat = {};
@@ -1148,7 +1153,10 @@
 
     const isFieldMod = preset.kind === 'fieldMod', reqPortLv = isFieldMod ? 2 : 4;
     if ((base.portLv || 0) < reqPortLv) return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠'}が必要です。` };
-    const cementCost = isFieldMod ? 40 : 140, ammoCost = isFieldMod ? 30 : 90, days = isFieldMod ? 6 : 18;
+    const isMajorConversion = Boolean(preset.convertMap);
+    const cementCost = isMajorConversion ? 320 : isFieldMod ? 40 : 140;
+    const ammoCost = isMajorConversion ? 180 : isFieldMod ? 30 : 90;
+    const days = isMajorConversion ? 180 : isFieldMod ? 6 : 18;
     if ((base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost) return { ok: false, reason: `${base.short}の資材が不足しています（必要: セメント${cementCost}・弾薬${ammoCost}）。` };
 
     base.cement -= cementCost; base.ammo -= ammoCost;
@@ -1249,9 +1257,23 @@
         if (sh.sunk) return;
         if (sh.refitJob && (sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days)) === 0) {
           const { presetKey: pk, label: lbl, kind } = sh.refitJob;
-          if (kind === 'fieldMod') sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
-          else sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
-          sh.mods = shipApi.getShipAppliedMods(sh); sh.parts = shipApi.createShipParts(sh.classKey, sh.mods); sh.refitJob = null;
+          const preset = shipApi.REFIT_PRESETS?.[pk];
+          if (preset?.convertMap?.[sh.classKey]) {
+            sh.classKey = preset.convertMap[sh.classKey];
+            sh.refits = (sh.refits || []).filter((m) => m !== pk);
+            sh.mods = shipApi.getShipAppliedMods(sh);
+            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            if (shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV') {
+              sh.airUnits = undefined;
+              airApi?.initShipAirUnits?.(sh);
+            }
+          } else {
+            if (kind === 'fieldMod') sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
+            else sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
+            sh.mods = shipApi.getShipAppliedMods(sh);
+            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+          }
+          sh.refitJob = null;
           if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);
         }
         if (sh.repairJob && (sh.repairJob.daysLeft = Math.max(0, sh.repairJob.daysLeft - days)) === 0) {
@@ -1260,6 +1282,7 @@
           if (f.owner === playerSide) logs.push(`【修理完了】${sh.name}の損傷復旧工事が完了し戦列へ復帰しました！`);
         }
       });
+      f.type = shipApi.inferFleetTypeFromShips ? shipApi.inferFleetTypeFromShips(f.ships) : f.type;
 
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
       if (f.waypoints?.length && !hasBusyShip) {
