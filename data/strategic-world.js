@@ -107,23 +107,56 @@
   ].map(([id, name, lat, lon, radiusNm, tacticalTheaterId]) => ({ id, name, lat, lon, radiusNm, tacticalTheaterId }));
 
   const SHIP_BUILD_CATALOG = [
-    ['shokaku_cv', 'JP', 1937, 270, [600, 450, 900], '新造正規空母'], ['ryujo_cv', 'JP', 1935, 180, [380, 280, 550], '新造軽空母'],
-    ['chitose_cs', 'JP', 1936, 165, [320, 240, 480], '新造水上機母艦'], ['kongo_bb', 'JP', 1937, 300, [800, 700, 1200], '新造高速戦艦'],
-    ['nagato_bb', 'JP', 1935, 330, [900, 800, 1350], '新造主力戦艦'], ['tone_ca', 'JP', 1937, 210, [480, 400, 700], '新造航空重巡'],
-    ['mogami_cl', 'JP', 1935, 180, [420, 350, 640], '新造大型軽巡'], ['mogami_ca', 'JP', 1937, 195, [450, 380, 680], '新造重巡'],
-    ['shiratsuyu_dd', 'JP', 1935, 110, [180, 160, 270], '新造白露型駆逐艦'], ['asashio_dd', 'JP', 1937, 115, [190, 170, 290], '新造朝潮型駆逐艦'],
-    ['kagero_dd', 'JP', 1938, 120, [200, 180, 310], '新造駆逐艦'], ['yugumo_dd', 'JP', 1940, 120, [210, 190, 320], '新造艦隊駆逐艦'],
-    ['akizuki_dd', 'JP', 1941, 135, [240, 220, 360], '新造防空駆逐艦'], ['pb_patrol', 'JP', 1939, 60, [100, 90, 160], '新造哨戒艇'],
-    ['tp_transport', 'JP', 1935, 45, [90, 40, 150], '特設輸送船'], ['kaidai_ss', 'JP', 1935, 125, [200, 180, 290], '海大型大型潜水艦'],
-    ['i_boat_ss', 'JP', 1936, 135, [220, 200, 320], '伊号潜水艦'], ['i_boat_c_ss', 'JP', 1940, 140, [230, 220, 330], '伊号丙型母潜'],
-    ['i400_ss', 'JP', 1944, 210, [360, 300, 520], '伊400型潜特型'], ['maruyu_ss', 'JP', 1943, 45, [70, 30, 110], 'まるゆ輸送艇'],
+    // === 大日本帝国（JP） ===
+    ['shokaku_cv', 'JP', 1937, 270, [600, 450, 900], '新造正規空母'], ['taiho_cv', 'JP', 1940, 310, [720, 540, 1100], '大鳳型装甲空母'],
+    ['shinano_cv', 'JP', 1943, 360, [950, 720, 1450], '信濃型超大型空母'], ['unryu_cv', 'JP', 1942, 220, [500, 380, 760], '雲龍型戦時空母'],
+    ['ryujo_cv', 'JP', 1935, 180, [380, 280, 550], '新造軽空母'], ['chitose_cs', 'JP', 1936, 165, [320, 240, 480], '新造水上機母艦'],
+    ['kongo_bb', 'JP', 1937, 300, [800, 700, 1200], '新造高速戦艦'], ['nagato_bb', 'JP', 1935, 330, [900, 800, 1350], '新造主力戦艦'],
+    ['yamato_bb', 'JP', 1937, 420, [1300, 1150, 1950], '大和型超弩級戦艦'], ['super_yamato_bb', 'JP', 1946, 480, [1600, 1400, 2400], '超大和型戦艦'],
+    ['tone_ca', 'JP', 1937, 210, [480, 400, 700], '新造航空重巡'], ['mogami_cl', 'JP', 1935, 180, [420, 350, 640], '新造大型軽巡'],
+    ['mogami_ca', 'JP', 1937, 195, [450, 380, 680], '新造重巡'], ['shiratsuyu_dd', 'JP', 1935, 110, [180, 160, 270], '新造白露型駆逐艦'],
+    ['asashio_dd', 'JP', 1937, 115, [190, 170, 290], '新造朝潮型駆逐艦'], ['kagero_dd', 'JP', 1938, 120, [200, 180, 310], '新造駆逐艦'],
+    ['yugumo_dd', 'JP', 1940, 120, [210, 190, 320], '新造艦隊駆逐艦'], ['akizuki_dd', 'JP', 1940, 135, [240, 220, 360], '秋月型防空駆逐艦'],
+    ['pb_patrol', 'JP', 1939, 60, [100, 90, 160], '新造哨戒艇'], ['tp_transport', 'JP', 1935, 45, [90, 40, 150], '特設輸送船'],
+    ['kaidai_ss', 'JP', 1935, 125, [200, 180, 290], '海大型大型潜水艦'], ['i_boat_ss', 'JP', 1936, 135, [220, 200, 320], '伊号潜水艦'],
+    ['i_boat_c_ss', 'JP', 1940, 140, [230, 220, 330], '伊号丙型母潜'], ['kohyoteki_ss', 'JP', 1940, 36, [55, 65, 90], '甲標的特殊潜航艇'],
+    ['i400_ss', 'JP', 1943, 210, [360, 300, 520], '伊400型潜特型'], ['i201_ss', 'JP', 1945, 145, [240, 210, 340], '伊201型潜高型'],
+    ['maruyu_ss', 'JP', 1943, 45, [70, 30, 110], 'まるゆ輸送艇'],
+
+    // === アメリカ合衆国・連合軍（US） ===
     ['yorktown_cv', 'US', 1936, 240, [620, 480, 920], '新造正規空母'], ['wasp_cv', 'US', 1938, 210, [520, 420, 780], '新造中型空母'],
-    ['nc_bb', 'US', 1939, 300, [880, 780, 1300], '新造高速戦艦'], ['neworleans_ca', 'US', 1935, 195, [440, 380, 660], '新造重巡'],
-    ['atlanta_cl', 'US', 1940, 150, [310, 290, 460], '新造防空軽巡'], ['fletcher_dd', 'US', 1942, 105, [200, 190, 300], '新造フレッチャー級'],
-    ['benson_dd', 'US', 1939, 105, [190, 180, 290], '新造艦隊駆逐艦'], ['apd_us', 'US', 1941, 75, [140, 120, 210], '新造高速輸送艦'],
-    ['gato_ss', 'US', 1940, 120, [210, 200, 300], 'ガトー級潜水艦'], ['balao_ss', 'US', 1943, 120, [220, 210, 310], 'バラオ級潜水艦'],
+    ['essex_cv', 'US', 1940, 260, [680, 540, 1020], 'エセックス級空母'], ['midway_cv', 'US', 1944, 340, [920, 740, 1380], 'ミッドウェイ級空母'],
+    ['nc_bb', 'US', 1939, 300, [880, 780, 1300], '新造高速戦艦'], ['iowa_bb', 'US', 1940, 360, [1100, 950, 1650], 'アイオワ級高速戦艦'],
+    ['neworleans_ca', 'US', 1935, 195, [440, 380, 660], '新造重巡'], ['desmoines_ca', 'US', 1945, 240, [560, 480, 840], 'デモイン級重巡'],
+    ['atlanta_cl', 'US', 1940, 150, [310, 290, 460], '新造防空軽巡'], ['fletcher_dd', 'US', 1940, 105, [200, 190, 300], 'フレッチャー級駆逐艦'],
+    ['benson_dd', 'US', 1939, 105, [190, 180, 290], '新造艦隊駆逐艦'], ['buckley_de', 'US', 1943, 75, [145, 135, 220], 'バックレイ級護衛駆逐艦'],
+    ['apd_us', 'US', 1941, 75, [140, 120, 210], '新造高速輸送艦'], ['gato_ss', 'US', 1939, 120, [210, 200, 300], 'ガトー級潜水艦'],
+    ['balao_ss', 'US', 1943, 120, [220, 210, 310], 'バラオ級潜水艦'], ['nautilus_ssn', 'US', 1947, 260, [480, 360, 720], 'ノーチラス級原潜'],
+
+    // === イタリア（IT） ===
     ['maiale_ss', 'IT', 1939, 30, [45, 60, 80], 'マイアーレ人間魚雷']
   ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({ classKey, owner, minYear, buildDays, cost: { fuel, ammo, cement }, defaultPrefix }));
+
+  function isCatalogEntryUnlocked(entry, factions, eraYear) {
+    if (!entry) return false;
+    if ((eraYear || 1935) < entry.minYear) return false;
+    const treeApi = global.SolomonTechTree;
+    if (!treeApi) return true;
+    const fState = factions?.[entry.owner] || null;
+    if (treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
+    if (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
+    return true;
+  }
+
+  function getAvailableBuildCatalog(strategicState, owner = 'JP') {
+    const logi = global.SolomonLogistics;
+    const eraYear = strategicState?.eraYear || 1935;
+    const factions = strategicState?.factions || null;
+    return SHIP_BUILD_CATALOG.filter((c) => {
+      const sameOrAlly = c.owner === owner || Boolean(logi?.isAlliedFaction?.(c.owner, owner));
+      return sameOrAlly && isCatalogEntryUnlocked(c, factions, eraYear);
+    });
+  }
 
   // 歴史イベント定義（戦訓ポイント獲得条件に連動）
   const STRATEGIC_TIMELINE_EVENTS = [
@@ -354,6 +387,7 @@
 
   global.SolomonStrategicWorld = {
     STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo, STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
-    STRATEGIC_BASE_ROWS, STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, STRATEGIC_TIMELINE_EVENTS, createStrategicBases, createStrategicScenarioState
+    STRATEGIC_BASE_ROWS, STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, isCatalogEntryUnlocked, getAvailableBuildCatalog,
+    STRATEGIC_TIMELINE_EVENTS, createStrategicBases, createStrategicScenarioState
   };
 })(window);
