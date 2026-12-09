@@ -1,16 +1,19 @@
 (function(global) {
-  const MIN_SCALE = 0.65, MAX_SCALE = 6.5;
-  const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
+  const MIN_SCALE = 0.42, MAX_SCALE = 7.5;
+  const view = { scale: 1.0, offsetX: 0, offsetY: 0, initialized: false };
 
-  // 太平洋・東アジア・インド洋〜地中海連絡域の広域投影（lon: 15°E 〜 215°E [145°W]）
-  const MIN_LON = 12.0, MAX_LON = 212.0;
-  const MIN_LAT = -36.0, MAX_LAT = 50.0;
+  // 投影範囲: 西はインド(66°E) 〜 東はアメリカ西海岸(114°W = 246°E)、南は38°S 〜 北は58°N
+  const MIN_LON = 66.0, MAX_LON = 246.0;
+  const MIN_LAT = -38.0, MAX_LAT = 58.0;
+  // 初期表示中心: 日本列島・東シナ海周辺
+  const HOME_FOCUS = { lat: 32.5, lon: 136.5, scale: 2.35 };
 
   const normalizeLon = (lon) => (lon < -30 ? lon + 360 : lon);
 
+  // ベース投影（scale=1.0 でインド〜米西海岸全体が収まるワールド座標系）
   function geoToWorld(lat, lon, w, h) {
     const nLon = normalizeLon(lon);
-    const padX = 24, padY = 24;
+    const padX = 20, padY = 20;
     const usableW = Math.max(120, w - padX * 2);
     const usableH = Math.max(120, h - padY * 2);
     const x = padX + ((nLon - MIN_LON) / (MAX_LON - MIN_LON)) * usableW;
@@ -19,7 +22,7 @@
   }
 
   function worldToGeo(wx, wy, w, h) {
-    const padX = 24, padY = 24;
+    const padX = 20, padY = 20;
     const usableW = Math.max(120, w - padX * 2);
     const usableH = Math.max(120, h - padY * 2);
     let lon = MIN_LON + ((wx - padX) / usableW) * (MAX_LON - MIN_LON);
@@ -29,20 +32,40 @@
   }
 
   function clampView(w, h) {
-    const maxOx = w * 0.45 * view.scale;
-    const maxOy = h * 0.45 * view.scale;
-    view.offsetX = Math.max(-maxOx, Math.min(maxOx, view.offsetX));
-    view.offsetY = Math.max(-maxOy, Math.min(maxOy, view.offsetY));
+    const nw = geoToWorld(MAX_LAT, MIN_LON, w, h), se = geoToWorld(MIN_LAT, MAX_LON, w, h);
+    const cx = w * 0.5, cy = h * 0.5;
+    const padX = view.scale < 0.8 ? cx * 0.3 : 20;
+    const padY = view.scale < 0.8 ? cy * 0.3 : 20;
+    view.offsetX = Math.max(Math.min(0, -(se.x - cx) * view.scale + padX), Math.min(Math.max(0, -(nw.x - cx) * view.scale - padX), view.offsetX));
+    view.offsetY = Math.max(Math.min(0, -(se.y - cy) * view.scale + padY), Math.min(Math.max(0, -(nw.y - cy) * view.scale - padY), view.offsetY));
   }
 
   function setView(scale, ox, oy, w, h) {
     view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(scale) || 1.0));
     if (typeof ox === 'number') view.offsetX = ox;
     if (typeof oy === 'number') view.offsetY = oy;
+    view.initialized = true;
     if (w && h) clampView(w, h);
   }
 
-  const resetView = () => { view.scale = 1.0; view.offsetX = 0; view.offsetY = 0; };
+  function focusGeo(lat, lon, targetScale, w, h) {
+    view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale || view.scale));
+    const wp = geoToWorld(lat, lon, w, h);
+    view.offsetX = -(wp.x - w * 0.5) * view.scale;
+    view.offsetY = -(wp.y - h * 0.5) * view.scale;
+    view.initialized = true;
+    clampView(w, h);
+  }
+
+  function resetView(w, h) {
+    if (w && h) {
+      focusGeo(HOME_FOCUS.lat, HOME_FOCUS.lon, HOME_FOCUS.scale, w, h);
+    } else {
+      view.scale = HOME_FOCUS.scale;
+      view.initialized = false;
+    }
+  }
+
   const getView = () => ({ ...view });
   const worldToScreen = (wx, wy, w, h) => ({
     x: w * 0.5 + (wx - w * 0.5) * view.scale + view.offsetX,
@@ -61,39 +84,201 @@
     return worldToGeo(wp.x, wp.y, w, h);
   };
 
-  function focusGeo(lat, lon, targetScale, w, h) {
-    view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale || view.scale));
-    const wp = geoToWorld(lat, lon, w, h);
-    view.offsetX = -(wp.x - w * 0.5) * view.scale;
-    view.offsetY = -(wp.y - h * 0.5) * view.scale;
-    clampView(w, h);
+  // Catmull-Rom スプライン補間＋海岸線マイクロディテール生成
+  function expandCoastPolygon(rawCoords, seed = 1, coastType = 'smooth') {
+    const pts = rawCoords.map(([lat, lon]) => [lat, normalizeLon(lon)]);
+    const n = pts.length;
+    if (n < 3) return { coords: pts, bbox: null };
+    const isRias = coastType === 'rias';
+    const sub = isRias ? 7 : 5;
+    const tension = isRias ? 0.36 : 0.42;
+    const ampScale = isRias ? 0.14 : 0.05;
+    const dense = [];
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1];
+      const len = Math.hypot(dLat, dLon) || 0.01;
+      const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const nLat = -dLon / len, nLon = dLat / len;
+      const m1Lat = tension * dLat, m1Lon = tension * dLon;
+      const m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
+
+      for (let s = 0; s < sub; s++) {
+        const t = s / sub, t2 = t * t, t3 = t2 * t, idx = i * sub + s;
+        const h1 = Math.sin(idx * 73.1 + seed * 197.3) * 43758.5453;
+        const h2 = Math.sin(idx * 191.7 + seed * 419.1) * 29183.1234;
+        const jitter = ((h1 - Math.floor(h1)) * 2 - 1) * 0.72 + ((h2 - Math.floor(h2)) * 2 - 1) * 0.28;
+        const amp = Math.min(ampScale, segLen * 0.08) * Math.sin(Math.PI * t) * jitter;
+        const lat = (2 * t3 - 3 * t2 + 1) * p1[0] + (t3 - 2 * t2 + t) * m1Lat + (-2 * t3 + 3 * t2) * p2[0] + (t3 - t2) * m2Lat + nLat * amp;
+        const lon = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1Lon + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2Lon + nLon * amp;
+        dense.push([lat, lon]);
+        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
+        minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
+      }
+    }
+    return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
   }
 
-  // 概略大陸・主要島嶼シルエット（広域戦略海図用）
-  const MACRO_LANDMASSES = [
-    // ユーラシア大陸東岸（インド〜東南アジア〜中国〜沿海州）
-    [[38, 15], [30, 32], [12, 44], [25, 67], [8, 77], [22, 88], [16, 97], [1.3, 103.8], [13.5, 100.5], [10, 105], [21, 108], [23, 114], [31, 121.8], [35, 120], [39, 118], [40, 124], [35, 129], [43, 132], [50, 140], [50, 15]],
-    // 日本列島（本州・九州・四国・北海道）
-    [[31.5, 130.5], [34.2, 132.5], [35.3, 139.8], [41.3, 141.2], [43.5, 145.0], [42.0, 140.2], [37.5, 137.0], [33.5, 130.0]],
-    // 台湾
-    [[22.0, 120.7], [25.1, 121.6], [24.2, 120.4]],
-    // フィリピン諸島
-    [[18.2, 120.6], [14.6, 121.0], [10.5, 122.5], [6.5, 125.5], [8.5, 123.0], [13.5, 120.5]],
-    // スマトラ・ジャワ・ボルネオ・セレベス
-    [[5.5, 95.3], [-5.8, 105.5], [-6.2, 106.5], [-7.5, 113.5], [-8.4, 115.5], [-6.5, 111.0], [-4.5, 105.0], [2.0, 101.5]],
-    [[6.5, 116.5], [1.5, 118.5], [-3.5, 116.0], [-2.8, 110.5], [2.0, 109.5]],
-    [[1.2, 120.5], [-4.5, 122.5], [-5.2, 119.5], [-1.0, 119.5]],
-    // ニューギニア島
-    [[-1.2, 131.5], [-4.5, 145.0], [-9.8, 148.5], [-8.5, 141.0], [-5.0, 136.0]],
-    // オーストラリア大陸
-    [[-12.0, 131.0], [-11.5, 142.2], [-27.5, 153.2], [-35.5, 150.2], [-35.0, 117.5], [-22.0, 114.2], [-14.5, 126.5]],
-    // ハワイ諸島（オアフ・ハワイ）
-    [[21.5, -158.1], [21.2, -157.7], [20.7, -156.4], [19.5, -155.2], [19.9, -155.9]]
+  // 海底地形（海溝・大陸棚）
+  const BATHYMETRY = [
+    { type: 'trench', coords: [[48.0, 156.0], [42.0, 146.5], [35.0, 142.2], [26.0, 143.2], [14.0, 147.2], [11.2, 142.5], [12.5, 141.0], [25.0, 141.5], [34.5, 140.8], [41.5, 145.0], [47.5, 154.5]] },
+    { type: 'trench', coords: [[16.0, 125.0], [10.0, 127.2], [4.0, 128.0], [4.0, 126.5], [10.0, 125.8], [16.0, 123.6]] },
+    { type: 'trench', coords: [[-6.5, 102.0], [-10.5, 112.0], [-11.2, 120.0], [-9.8, 120.0], [-9.2, 112.0], [-5.5, 101.0]] },
+    { type: 'trench', coords: [[51.5, 174.0], [50.8, -172.0], [53.2, -162.0], [54.4, -162.0], [52.2, -172.0], [52.6, 174.0]] },
+    { type: 'shelf', coords: [[39.5, 118.5], [38.0, 124.0], [34.5, 126.5], [31.0, 127.5], [25.5, 122.5], [22.5, 118.0], [21.5, 113.0], [25.0, 119.5], [31.5, 122.0], [36.0, 121.0]] },
+    { type: 'shelf', coords: [[10.0, 100.5], [3.0, 104.5], [-3.5, 108.0], [-6.5, 115.5], [-2.0, 117.5], [4.5, 114.0], [8.5, 106.0]] },
+    { type: 'shelf', coords: [[-10.5, 131.5], [-10.0, 142.5], [-16.5, 145.5], [-16.5, 138.0], [-12.5, 135.5]] }
   ];
 
+  // 高精細・大陸＆島嶼ポリゴン（インド〜日本〜豪州〜ハワイ〜アメリカ西海岸）
+  // [name, tier, coastType, seed, coords, spineCoords]
+  const LANDMASS_ROWS = [
+    // ユーラシア大陸（インド〜東南アジア〜中国〜朝鮮半島〜沿海州・カムチャツカ）
+    ['ユーラシア大陸', 'major', 'rias', 11, [
+      [58.0, 66.0], [25.0, 67.0], [22.3, 69.0], [20.5, 72.8], [18.9, 72.8], [15.4, 73.8], [12.9, 74.8], [8.1, 77.5],
+      [9.3, 79.3], [13.1, 80.3], [16.5, 82.2], [20.3, 86.7], [21.8, 88.5], [22.3, 91.8], [16.8, 94.3], [16.2, 97.6],
+      [12.5, 98.5], [7.9, 98.3], [5.4, 100.3], [1.3, 103.8], [2.5, 103.9], [6.2, 102.3], [9.2, 99.3], [13.4, 100.6],
+      [12.6, 101.8], [10.4, 104.4], [8.7, 104.8], [10.3, 107.0], [11.9, 109.2], [16.1, 108.2], [18.5, 105.7], [20.8, 106.8],
+      [21.5, 108.5], [20.3, 110.3], [21.4, 111.2], [22.3, 114.2], [23.3, 116.7], [24.5, 118.1], [26.1, 119.6], [28.0, 121.2],
+      [30.0, 121.8], [31.4, 121.6], [33.5, 120.2], [35.1, 119.3], [36.1, 120.4], [37.5, 122.6], [37.8, 120.8], [37.3, 119.0],
+      [39.0, 117.8], [40.0, 119.8], [40.8, 121.2], [39.8, 122.2], [38.9, 121.6], [39.9, 124.2], [39.5, 125.6], [37.9, 125.3],
+      [37.4, 126.6], [35.5, 126.4], [34.4, 126.5], [35.1, 129.0], [36.0, 129.5], [37.8, 128.9], [39.2, 127.5], [40.7, 129.2],
+      [42.3, 130.7], [43.1, 131.9], [42.8, 133.5], [44.8, 136.4], [47.5, 139.0], [51.5, 140.8], [53.5, 138.5], [54.5, 135.5],
+      [58.0, 140.0], [58.0, 155.0], [51.0, 156.7], [53.0, 159.5], [56.5, 162.5], [58.0, 162.0]
+    ], [[28.0, 85.0], [31.0, 102.0], [35.0, 112.0], [42.0, 124.0], [48.0, 135.0]]],
+    // セイロン島（スリランカ）
+    ['セイロン島', 'medium', 'smooth', 15, [[9.8, 80.1], [8.6, 81.2], [6.9, 81.8], [5.9, 80.5], [6.9, 79.8], [8.5, 79.9]], null],
+    // 海南島
+    ['海南島', 'minor', 'smooth', 17, [[20.0, 110.3], [19.2, 110.6], [18.2, 109.5], [18.9, 108.6], [19.8, 109.2]], null],
+    // 台湾
+    ['台湾', 'medium', 'smooth', 19, [[25.2, 121.5], [24.0, 121.6], [22.6, 120.9], [21.9, 120.8], [22.7, 120.2], [24.2, 120.4], [25.0, 121.1]], [[24.8, 121.4], [23.5, 121.0], [22.3, 120.7]]],
+    // 九州
+    ['九州', 'medium', 'rias', 21, [[33.9, 130.9], [33.2, 131.6], [32.4, 131.6], [31.4, 131.3], [31.0, 130.6], [31.6, 130.3], [32.3, 130.4], [32.7, 129.8], [33.2, 129.6], [33.5, 130.2]], [[33.4, 130.8], [32.4, 131.0], [31.5, 130.7]]],
+    // 四国
+    ['四国', 'minor', 'rias', 23, [[34.3, 134.0], [33.8, 134.6], [33.3, 134.2], [33.5, 133.5], [32.8, 132.9], [33.4, 132.4], [34.0, 132.8], [34.1, 133.5]], null],
+    // 本州
+    ['本州', 'major', 'rias', 25, [
+      [41.5, 140.9], [41.3, 141.4], [40.2, 141.8], [39.0, 141.7], [38.3, 141.0], [37.0, 141.0], [35.8, 140.8],
+      [35.0, 139.9], [35.5, 139.8], [35.2, 139.6], [34.6, 138.9], [35.0, 138.5], [34.6, 137.1], [34.3, 136.8],
+      [33.5, 135.8], [34.2, 135.1], [34.7, 135.4], [34.5, 134.0], [34.3, 132.5], [33.9, 130.9], [34.4, 131.2],
+      [35.4, 132.7], [35.5, 134.2], [35.6, 135.3], [36.2, 136.1], [37.4, 136.8], [36.8, 137.0], [37.9, 139.0],
+      [39.7, 140.0], [40.8, 140.3], [41.2, 140.4]
+    ], [[41.0, 140.8], [38.5, 140.5], [36.2, 138.0], [35.2, 136.0], [34.8, 133.2], [34.2, 131.5]]],
+    // 北海道
+    ['北海道', 'medium', 'smooth', 27, [[45.5, 141.9], [44.2, 143.6], [43.4, 145.8], [42.9, 144.4], [42.0, 143.2], [42.6, 141.4], [41.8, 140.9], [41.5, 140.1], [42.4, 139.8], [43.3, 140.4], [43.9, 141.6]], [[44.8, 142.3], [43.5, 142.8], [42.6, 142.5]]],
+    // 樺太（サハリン）
+    ['樺太', 'medium', 'smooth', 29, [[54.2, 142.6], [51.5, 143.3], [48.5, 142.7], [46.0, 143.4], [46.6, 142.4], [46.0, 141.9], [49.0, 142.1], [52.5, 141.8]], [[53.0, 142.4], [49.5, 142.5], [46.8, 142.5]]],
+    // 沖縄本島・琉球諸島
+    ['沖縄諸島', 'minor', 'rias', 31, [[26.8, 128.2], [26.4, 128.0], [26.1, 127.7], [26.3, 127.6], [26.7, 127.9]], null],
+    // ルソン島（フィリピン北部）
+    ['ルソン島', 'medium', 'rias', 33, [[18.5, 120.6], [18.4, 122.2], [16.5, 122.2], [14.8, 122.0], [13.2, 123.8], [12.6, 124.0], [13.0, 123.3], [13.8, 121.3], [14.6, 120.9], [14.8, 120.2], [16.3, 119.9], [16.1, 120.3], [17.6, 120.4]], [[18.0, 121.3], [16.0, 121.2], [14.2, 121.8]]],
+    // ビサヤ諸島（サマール・レイテ・セブ・パナイ・ネグロス）
+    ['ビサヤ諸島', 'minor', 'rias', 35, [[12.5, 124.3], [12.1, 125.5], [10.4, 125.2], [10.1, 124.7], [11.2, 124.4], [11.5, 123.8], [10.3, 123.6], [9.5, 123.2], [10.6, 122.2], [11.6, 122.3]], null],
+    // ミンダナオ島（フィリピン南部）
+    ['ミンダナオ島', 'medium', 'rias', 37, [[9.8, 125.5], [8.5, 126.4], [6.4, 126.2], [7.0, 125.6], [5.6, 125.3], [6.3, 124.1], [7.4, 124.2], [7.3, 122.0], [8.2, 122.8], [8.6, 123.6], [8.3, 124.6], [9.0, 124.8]], [[8.8, 125.6], [7.6, 125.0], [7.6, 123.0]]],
+    // パラワン島
+    ['パラワン島', 'minor', 'smooth', 39, [[11.4, 119.5], [10.2, 119.2], [8.5, 117.5], [8.7, 117.2], [10.5, 118.9]], null],
+    // スマトラ島
+    ['スマトラ島', 'major', 'smooth', 41, [[5.6, 95.3], [4.2, 98.2], [1.8, 101.4], [-1.0, 104.3], [-3.2, 105.9], [-5.9, 105.7], [-5.5, 104.5], [-3.8, 102.2], [-1.0, 100.3], [2.0, 98.5], [4.5, 95.8]], [[4.5, 96.5], [0.5, 100.5], [-4.5, 104.5]]],
+    // ジャワ島
+    ['ジャワ島', 'medium', 'smooth', 43, [[-5.9, 106.0], [-6.2, 108.3], [-6.9, 110.4], [-7.2, 112.8], [-7.8, 114.4], [-8.7, 114.3], [-8.3, 111.5], [-7.7, 109.0], [-7.4, 106.4], [-6.5, 105.6]], [[-6.5, 107.0], [-7.3, 110.5], [-7.9, 113.5]]],
+    // 小スンダ列島（バリ〜ティモール）
+    ['小スンダ列島', 'minor', 'rias', 45, [[-8.2, 115.0], [-8.5, 118.5], [-8.4, 122.5], [-8.6, 127.0], [-10.2, 123.6], [-9.6, 119.5], [-8.8, 115.2]], null],
+    // ボルネオ島
+    ['ボルネオ島', 'major', 'rias', 47, [[7.0, 117.1], [5.8, 118.2], [4.2, 117.9], [1.8, 118.8], [0.8, 117.5], [-1.3, 116.8], [-3.8, 116.1], [-3.4, 114.5], [-3.1, 111.5], [-1.5, 109.3], [1.6, 109.6], [2.8, 111.5], [4.5, 114.0], [6.0, 116.1]], [[5.5, 117.0], [2.0, 115.0], [-1.5, 113.5]]],
+    // スラウェシ島（セレベス）
+    ['スラウェシ島', 'medium', 'rias', 49, [[1.7, 125.1], [0.8, 124.5], [0.5, 120.5], [-1.5, 119.3], [-3.5, 119.0], [-5.4, 119.5], [-5.2, 120.3], [-3.2, 120.4], [-4.5, 122.2], [-3.2, 122.5], [-1.5, 121.8], [-0.8, 123.2], [-0.4, 121.5], [0.6, 120.0], [1.2, 121.2], [1.0, 124.0]], null],
+    // ハルマヘラ・モルッカ諸島
+    ['ハルマヘラ島', 'minor', 'rias', 51, [[2.2, 128.0], [1.2, 128.7], [0.3, 127.9], [-0.8, 128.2], [-0.4, 127.4], [1.0, 127.5]], null],
+    // ニューギニア島
+    ['ニューギニア島', 'major', 'rias', 53, [
+      [-0.8, 131.3], [-1.5, 134.1], [-2.5, 134.5], [-2.2, 136.5], [-2.6, 140.7], [-4.2, 144.8], [-6.2, 147.6],
+      [-8.5, 148.5], [-10.3, 150.5], [-10.6, 149.8], [-9.5, 147.2], [-8.0, 144.2], [-8.9, 143.2], [-8.4, 140.8],
+      [-6.5, 138.5], [-4.8, 136.5], [-3.5, 133.5], [-2.2, 132.2], [-1.5, 131.0]
+    ], [[-2.0, 133.0], [-4.2, 138.5], [-6.5, 144.5], [-9.5, 148.5]]],
+    // ニューブリテン・ソロモン諸島
+    ['ビスマルク・ソロモン諸島', 'minor', 'rias', 55, [[-4.2, 152.2], [-5.8, 151.5], [-6.2, 149.0], [-5.4, 149.5], [-4.5, 151.8], [-6.2, 155.5], [-8.5, 158.0], [-9.6, 160.3], [-9.2, 159.6], [-7.2, 156.2]], null],
+    // オーストラリア大陸
+    ['オーストラリア大陸', 'major', 'smooth', 57, [
+      [-11.5, 130.8], [-12.2, 136.8], [-14.5, 135.8], [-17.5, 140.8], [-11.0, 142.3], [-15.5, 145.3], [-20.5, 148.8],
+      [-25.5, 153.0], [-27.5, 153.3], [-33.9, 151.2], [-37.5, 149.9], [-38.0, 144.8], [-35.0, 136.0], [-32.0, 132.0],
+      [-33.5, 123.5], [-35.0, 117.8], [-32.0, 115.7], [-26.0, 113.5], [-21.8, 114.1], [-18.0, 122.2], [-14.5, 125.5], [-12.5, 130.5]
+    ], [[-16.0, 144.5], [-25.0, 150.5], [-34.0, 149.5]]],
+    // ハワイ諸島（オアフ・マウイ・ハワイ島）
+    ['ハワイ諸島', 'minor', 'smooth', 59, [[21.6, -158.2], [21.3, -157.7], [20.9, -156.4], [20.1, -155.8], [19.5, -154.9], [19.0, -155.7], [19.8, -156.1], [20.7, -156.9], [21.3, -158.1]], null],
+    // アリューシャン・アラスカ半島
+    ['アリューシャン・アラスカ', 'minor', 'rias', 61, [[58.0, -156.0], [56.5, -158.5], [54.8, -163.5], [53.9, -166.5], [52.2, -174.0], [51.8, 177.0], [52.8, 173.1], [53.2, 173.5], [52.4, 178.0], [54.2, -166.0], [56.0, -160.0], [58.0, -157.5]], null],
+    // 北アメリカ大陸西海岸（アラスカ南東〜シアトル〜サンフランシスコ〜サンディエゴ〜バハカリフォルニア）
+    ['アメリカ西海岸', 'major', 'rias', 63, [
+      [58.0, -136.0], [54.5, -130.5], [50.5, -127.8], [48.4, -124.7], [47.6, -122.4], [46.2, -124.0], [42.8, -124.5],
+      [38.9, -123.7], [37.8, -122.5], [36.6, -121.9], [34.4, -120.5], [33.8, -118.2], [32.7, -117.2], [28.0, -114.2],
+      [23.0, -110.0], [25.0, -114.0], [58.0, -114.0]
+    ], [[55.0, -128.0], [47.0, -121.5], [39.0, -121.0], [34.0, -117.5]]]
+  ];
+
+  const LANDMASSES = LANDMASS_ROWS.map(([name, tier, coast, seed, rawCoords, spineCoords]) => {
+    const exp = expandCoastPolygon(rawCoords, seed, coast);
+    return {
+      name,
+      tier,
+      coords: exp.coords,
+      bbox: exp.bbox,
+      spine: Array.isArray(spineCoords) ? spineCoords.map(([lat, lon]) => [lat, normalizeLon(lon)]) : null
+    };
+  });
+
+  // 海域・地理ラベル（ズーム段階に応じた段階表示）
+  const GEO_LABELS = [
+    ['NORTH PACIFIC OCEAN', 28.0, 178.0, 13, 'wide'],
+    ['SOUTH PACIFIC OCEAN', -19.0, 176.0, 12, 'wide'],
+    ['INDIAN OCEAN', -8.0, 86.0, 12, 'wide'],
+    ['日本海', 39.2, 134.8, 10.5, 'medium'],
+    ['東シナ海', 28.8, 124.8, 10.5, 'medium'],
+    ['南シナ海', 15.5, 114.5, 11, 'medium'],
+    ['フィリピン海', 18.5, 134.0, 11, 'medium'],
+    ['珊瑚海', -16.5, 156.5, 10.5, 'medium'],
+    ['ベンガル湾', 15.0, 88.5, 10.5, 'medium'],
+    ['アラビア海', 14.5, 69.5, 10.5, 'medium'],
+    ['ベーリング海', 55.8, 178.0, 10, 'medium'],
+    ['オホーツク海', 52.0, 149.0, 10, 'detail'],
+    ['黄海', 35.8, 123.5, 9.5, 'detail'],
+    ['ジャワ海', -5.4, 111.5, 9.5, 'detail'],
+    ['バンダ海', -5.5, 127.0, 9.5, 'detail'],
+    ['アラフラ海', -10.0, 136.5, 9.5, 'detail'],
+    ['マリアナ海溝', 18.0, 147.8, 9, 'detail'],
+    ['小笠原諸島', 26.8, 143.5, 9, 'detail']
+  ].map(([label, lat, lon, size, level]) => ({ label, lat, lon, size, level }));
+
   const resolveOwnerColor = (o) => global.SolomonLogistics?.ownerColor(o) || '#93a8bd';
+  const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };
+
+  // ラベル重なり防止配置判定
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) {
+    ctx.font = font;
+    const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
+    if (rect.x < 18 || rect.x + rect.w > w - 12 || rect.y < 14 || rect.y + rect.h > h - 18) return null;
+    if (rect.x + rect.w > w - 52 && rect.y + rect.h > h - 118) return null;
+    if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    occupied.push(rect);
+    return rect;
+  }
+
+  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) {
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9);
+    if (!rect) return false;
+    ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
+    ctx.fillStyle = textColor; ctx.fillText(text, x, y);
+    return true;
+  }
 
   function drawStrategicMap(ctx, w, h, state) {
+    if (!view.initialized) {
+      resetView(w, h);
+    }
+
     const logistics = global.SolomonLogistics;
     const world = global.SolomonStrategicWorld;
     const bases = state?.bases || [];
@@ -102,57 +287,123 @@
     const playerSide = state?.playerSide || 'JP';
     const selType = state?.selectedType || 'base';
     const selId = state?.selectedId || null;
+    const s = view.scale;
+
+    // ズーム倍率に応じた表示詳細度（LOD）
+    const maxVisibleTier = s < 1.35 ? 1 : s < 2.25 ? 2 : 3;
+    const occupied = [];
 
     ctx.clearRect(0, 0, w, h);
 
-    // 緯度経度グリッド
+    // 1. 海底地形（海溝・大陸棚）
+    ctx.save();
+    ctx.lineJoin = 'round';
+    BATHYMETRY.forEach((f) => {
+      tracePoly(ctx, f.coords.map(([lat, lon]) => geoToPixel(lat, lon, w, h)));
+      const isTrench = f.type === 'trench';
+      ctx.fillStyle = isTrench ? 'rgba(2, 8, 18, 0.58)' : 'rgba(20, 148, 178, 0.12)';
+      ctx.fill();
+      ctx.strokeStyle = isTrench ? 'rgba(28, 76, 124, 0.30)' : 'rgba(45, 212, 191, 0.20)';
+      ctx.lineWidth = isTrench ? 1 : 0.8;
+      if (isTrench) ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      if (isTrench) ctx.setLineDash([]);
+    });
+    ctx.restore();
+
+    // 2. 経緯度グリッド線
     ctx.save();
     ctx.strokeStyle = 'rgba(34, 84, 128, 0.22)';
     ctx.lineWidth = 1;
-    ctx.fillStyle = 'rgba(130, 182, 224, 0.52)';
+    ctx.fillStyle = 'rgba(130, 182, 224, 0.56)';
     ctx.font = '9px monospace';
-
-    for (let lat = -30; lat <= 45; lat += 15) {
-      const pL = geoToPixel(lat, 15, w, h), pR = geoToPixel(lat, -150, w, h);
+    const latStep = s >= 2.2 ? 5 : s >= 1.2 ? 10 : 15;
+    for (let lat = -35; lat <= 55; lat += latStep) {
+      const pL = geoToPixel(lat, 66, w, h), pR = geoToPixel(lat, -114, w, h);
       ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
-      if (pL.y > 16 && pL.y < h - 16) ctx.fillText(lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`, 6, pL.y - 2);
+      if (pL.y > 16 && pL.y < h - 18) ctx.fillText(lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`, 5, pL.y - 2);
     }
-    [30, 60, 90, 120, 150, 180, -150].forEach((lon) => {
-      const pT = geoToPixel(48, lon, w, h), pB = geoToPixel(-34, lon, w, h);
+    const lonStep = s >= 2.2 ? 10 : s >= 1.2 ? 15 : 30;
+    for (let nLon = 70; nLon <= 245; nLon += lonStep) {
+      const dispLon = nLon > 180 ? nLon - 360 : nLon;
+      const pT = geoToPixel(58, dispLon, w, h), pB = geoToPixel(-38, dispLon, w, h);
       ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
-      if (pB.x > 20 && pB.x < w - 30) ctx.fillText(lon === 180 ? '180°' : lon > 0 ? `${lon}°E` : `${Math.abs(lon)}°W`, pB.x - 14, h - 8);
-    });
+      if (pB.x > 24 && pB.x < w - 55) {
+        const lbl = dispLon === 180 ? '180°' : dispLon > 0 ? `${dispLon}°E` : `${Math.abs(dispLon)}°W`;
+        ctx.fillText(lbl, pB.x - 14, h - 8);
+      }
+    }
     ctx.restore();
 
-    // 大陸・島嶼シルエット描画
-    ctx.save();
-    MACRO_LANDMASSES.forEach((poly) => {
-      const pts = poly.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
-      ctx.beginPath();
-      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-      ctx.closePath();
-      ctx.fillStyle = '#0f2720';
-      ctx.fill();
-      ctx.strokeStyle = '#3b8c70';
-      ctx.lineWidth = 1.1;
+    // 3. 大陸・島嶼ポリゴン＆山脈陰影
+    const stride = s >= 2.0 ? 1 : s >= 1.1 ? 2 : 3;
+    LANDMASSES.forEach((lm) => {
+      if (lm.bbox) {
+        const p1 = geoToPixel(lm.bbox.maxLat + 1, lm.bbox.minLon - 1, w, h);
+        const p2 = geoToPixel(lm.bbox.minLat - 1, lm.bbox.maxLon + 1, w, h);
+        if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
+      }
+      const pts = [];
+      for (let i = 0; i < lm.coords.length; i += stride) {
+        pts.push(geoToPixel(lm.coords[i][0], lm.coords[i][1], w, h));
+      }
+      if (pts.length < 3) return;
+
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      tracePoly(ctx, pts);
+      // 浅瀬グロー
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)';
+      ctx.lineWidth = Math.max(2.5, Math.min(12, 3.8 * Math.sqrt(s)));
       ctx.stroke();
-    });
-    ctx.restore();
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.24)';
+      ctx.lineWidth = Math.max(1.2, Math.min(6, 1.8 * Math.sqrt(s)));
+      ctx.stroke();
 
-    // 海域ゾーン（制海権サークル・交戦警告表示）
+      ctx.fillStyle = '#0e241d';
+      ctx.fill();
+
+      // 内陸山脈陰影
+      if (lm.spine && s >= 0.85) {
+        ctx.save();
+        ctx.clip();
+        const sPts = lm.spine.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
+        const baseW = (lm.tier === 'major' ? 14 : 7) * Math.sqrt(s);
+        [[1.5, 'rgba(20,50,39,0.58)'], [0.85, 'rgba(34,72,55,0.52)'], [0.35, 'rgba(54,102,79,0.45)']].forEach(([mul, col]) => {
+          ctx.beginPath();
+          sPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1.5, baseW * mul);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      tracePoly(ctx, pts);
+      ctx.strokeStyle = lm.tier === 'major' ? '#48a886' : '#367c64';
+      ctx.lineWidth = lm.tier === 'major' ? 1.25 : 1.0;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 4. 戦略海域ゾーン（拡大時または交戦発生時のみ強調表示）
     const pendingSet = new Set((state?.pendingEncounters || []).map((e) => e.zoneId));
     ctx.save();
     zones.forEach((z) => {
       const pos = geoToPixel(z.lat, z.lon, w, h);
-      const r = Math.max(16, (z.radiusNm / 60) * 4.2 * view.scale);
+      const isPending = pendingSet.has(z.id);
+      if (!isPending && s < 1.35) return;
+      const r = Math.max(14, (z.radiusNm / 60) * 3.8 * s);
+      if (pos.x + r < -30 || pos.x - r > w + 30 || pos.y + r < -30 || pos.y - r > h + 30) return;
+
       const zFleets = fleets.filter((f) => f.strategicZoneId === z.id && (f.ships || []).some((sh) => !sh.sunk));
       const hasAxis = zFleets.some((f) => logistics?.getAllianceKey(f.owner) === 'AXIS');
       const hasAllies = zFleets.some((f) => logistics?.getAllianceKey(f.owner) === 'ALLIES');
-      const isPending = pendingSet.has(z.id);
 
-      ctx.strokeStyle = isPending ? '#ff4d4f' : (hasAxis && hasAllies) ? '#faad14' : hasAxis ? 'rgba(255,107,107,0.32)' : hasAllies ? 'rgba(92,168,255,0.32)' : 'rgba(64,126,178,0.18)';
-      ctx.fillStyle = isPending ? 'rgba(255, 77, 79, 0.14)' : hasAxis && !hasAllies ? 'rgba(255,107,107,0.04)' : hasAllies && !hasAxis ? 'rgba(92,168,255,0.04)' : 'transparent';
-      ctx.lineWidth = isPending ? 2.0 : 1.0;
+      ctx.strokeStyle = isPending ? '#ff4d4f' : hasAxis ? 'rgba(255,107,107,0.28)' : hasAllies ? 'rgba(92,168,255,0.28)' : 'rgba(64,126,178,0.16)';
+      ctx.fillStyle = isPending ? 'rgba(255, 77, 79, 0.14)' : 'transparent';
+      ctx.lineWidth = isPending ? 2.0 : 0.9;
       ctx.setLineDash(isPending ? [4, 3] : [3, 4]);
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
@@ -160,99 +411,87 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (view.scale >= 1.15 || isPending) {
-        ctx.font = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
-        ctx.fillStyle = isPending ? '#ffccc7' : 'rgba(155, 200, 238, 0.55)';
-        ctx.textAlign = 'center';
-        ctx.fillText(isPending ? `⚔交戦発生: ${z.name}` : z.name, pos.x, pos.y + r + 10);
-        ctx.textAlign = 'left';
+      if (isPending || s >= 2.0) {
+        const zText = isPending ? `⚔交戦発生: ${z.name}` : z.name;
+        const zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
+        ctx.font = zFont;
+        const tw = ctx.measureText(zText).width;
+        if (isPending) {
+          drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68, 12, 16, 0.92)', '#ffccc7', '#ff4d4f', w, h, occupied, 13);
+        } else if (tryPlaceLabel(ctx, zText, pos.x - tw * 0.5, pos.y + r + 10, zFont, w, h, occupied, 11, 2, 8)) {
+          ctx.fillStyle = 'rgba(155, 200, 238, 0.48)';
+          ctx.fillText(zText, pos.x - tw * 0.5, pos.y + r + 10);
+        }
       }
     });
     ctx.restore();
 
-    // 戦略シーレーン（拠点間連絡航路）
+    // 5. 拠点間シーレーン（ズーム段階に応じて幹線→支線→細線を表示）
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     const drawnLines = new Set();
     ctx.save();
-    ctx.strokeStyle = 'rgba(84, 154, 214, 0.24)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
     bases.forEach((b) => {
+      const tierA = b.tier || 2;
       (b.routes || []).forEach((rt) => {
         const dst = baseMap.get(rt.to);
         if (!dst) return;
+        const tierB = dst.tier || 2;
+        const routeTier = Math.max(tierA, tierB);
+        if (routeTier > maxVisibleTier) return;
+
         const key = [b.id, dst.id].sort().join('::');
         if (drawnLines.has(key)) return;
         drawnLines.add(key);
+
         const p1 = geoToPixel(b.lat, b.lon, w, h), p2 = geoToPixel(dst.lat, dst.lon, w, h);
+        if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
+
+        ctx.strokeStyle = routeTier === 1 ? 'rgba(92, 178, 242, 0.34)' : routeTier === 2 ? 'rgba(84, 154, 214, 0.24)' : 'rgba(84, 154, 214, 0.18)';
+        ctx.lineWidth = routeTier === 1 ? 1.3 : 0.9;
+        ctx.setLineDash(routeTier === 1 ? [6, 4] : [3, 4]);
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       });
     });
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 拠点描画
-    bases.forEach((b) => {
-      const pos = geoToPixel(b.lat, b.lon, w, h);
-      const isSel = selType === 'base' && selId === b.id;
-      const col = resolveOwnerColor(b.owner);
-      ctx.save();
-      if (isSel) {
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      if (b.isDockyard) {
-        ctx.rect(pos.x - 5.5, pos.y - 5.5, 11, 11);
-      } else {
-        ctx.arc(pos.x, pos.y, 5.2, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.strokeStyle = '#040b12';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      ctx.font = isSel ? 'bold 10.5px sans-serif' : '9.5px sans-serif';
-      const label = `${b.isDockyard ? '⚓' : ''}${b.short}`;
-      ctx.fillStyle = isSel ? '#fff3c4' : '#d8ebfa';
-      ctx.fillText(label, pos.x + 8, pos.y + 3);
-      ctx.restore();
-    });
-
-    // 艦隊・輸送船団の予定針路描画
+    // 6. 艦隊・船団アイコン＆移動予定航路（重なり防止付き）
     fleets.forEach((f) => {
       if (!f.waypoints?.length || f.owner !== playerSide) return;
       const pts = [[f.lat, f.lon], ...f.waypoints].map(([lat, lon]) => geoToPixel(lat, lon, w, h));
+      const isSel = selType === 'fleet' && selId === f.id;
       ctx.save();
-      ctx.strokeStyle = selType === 'fleet' && selId === f.id ? '#ff9f43' : 'rgba(255,159,67,0.45)';
-      ctx.lineWidth = selType === 'fleet' && selId === f.id ? 2.0 : 1.2;
+      ctx.strokeStyle = isSel ? '#ff9f43' : 'rgba(255,159,67,0.52)';
+      ctx.lineWidth = isSel ? 2.2 : 1.3;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.stroke();
       ctx.setLineDash([]);
+      pts.slice(1).forEach((p) => {
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+      });
       ctx.restore();
     });
 
-    // 艦隊・輸送船団アイコン描画
     fleets.forEach((f, idx) => {
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!alive.length) return;
-      // 同一拠点停泊時の重なり防止オフセット
       const angle = (idx % 6) * (Math.PI / 3);
       const pos = geoToPixel(f.lat, f.lon, w, h);
-      const ox = pos.x + Math.cos(angle) * 10;
-      const oy = pos.y - 10 + Math.sin(angle) * 6;
+      const ox = pos.x + Math.cos(angle) * 11;
+      const oy = pos.y - 11 + Math.sin(angle) * 7;
+      if (ox < -30 || ox > w + 30 || oy < -30 || oy > h + 30) return;
+
       const isSel = selType === 'fleet' && selId === f.id;
       const col = resolveOwnerColor(f.owner);
 
       ctx.save();
       if (isSel) {
         ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(ox, oy, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 2.3;
+        ctx.beginPath(); ctx.arc(ox, oy, 11.5, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.fillStyle = col;
       ctx.strokeStyle = '#040b12';
@@ -264,32 +503,120 @@
       ctx.stroke();
 
       const flagTag = f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : '';
-      ctx.font = isSel ? 'bold 10px sans-serif' : '9px sans-serif';
-      ctx.fillStyle = isSel ? '#fff3c4' : '#ffe8c2';
-      ctx.fillText(`${flagTag}${f.short}(${alive.length})`, ox + 8, oy + 3);
+      const fLabel = `${flagTag}${f.short}(${alive.length})`;
+      const fFont = isSel ? 'bold 10px sans-serif' : '9.5px sans-serif';
+      ctx.font = fFont;
+      const tw = ctx.measureText(fLabel).width;
+      const cands = [
+        [ox + 9, oy - 3],
+        [ox - tw - 9, oy - 3],
+        [ox - tw * 0.5, oy - 13],
+        [ox - tw * 0.5, oy + 16]
+      ];
+      for (const [lx, ly] of cands) {
+        if (drawPillBadge(ctx, fLabel, lx, ly, fFont,
+          isSel ? 'rgba(32, 24, 6, 0.92)' : 'rgba(6, 18, 30, 0.88)',
+          isSel ? '#fff3c4' : '#ffe8c2',
+          isSel ? '#ffd166' : col, w, h, occupied, 12)) break;
+      }
       ctx.restore();
     });
 
-    // スケール表示
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.78)';
-    ctx.font = '9.5px monospace';
-    ctx.fillText(`広域戦略海図 | x${view.scale.toFixed(1)} | 1ターン=3日`, w - 185, h - 8);
+    // 7. 拠点・都市マーカー（ズーム倍率に応じた Tier 1〜3 段階表示＋重なり防止）
+    const sortedBases = [...bases].sort((a, b) => {
+      const aSel = selType === 'base' && selId === a.id ? 0 : 1;
+      const bSel = selType === 'base' && selId === b.id ? 0 : 1;
+      if (aSel !== bSel) return aSel - bSel;
+      return (a.tier || 2) - (b.tier || 2);
+    });
+
+    sortedBases.forEach((b) => {
+      const bTier = b.tier || 2;
+      const isSel = selType === 'base' && selId === b.id;
+      if (!isSel && bTier > maxVisibleTier) return;
+
+      const pos = geoToPixel(b.lat, b.lon, w, h);
+      if (pos.x < -30 || pos.x > w + 30 || pos.y < -30 || pos.y > h + 30) return;
+      const col = resolveOwnerColor(b.owner);
+
+      ctx.save();
+      if (isSel) {
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.stroke();
+      }
+      const radius = bTier === 1 ? 5.6 : bTier === 2 ? 4.5 : 3.6;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      if (b.isDockyard) ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
+      else ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#040b12';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      const bLabel = `${b.isDockyard && s >= 1.5 ? '⚓' : ''}${b.short}`;
+      const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
+      ctx.font = bFont;
+      const tw = ctx.measureText(bLabel).width;
+      const cands = [
+        [pos.x + radius + 5, pos.y + 3.5],
+        [pos.x - tw - radius - 5, pos.y + 3.5],
+        [pos.x - tw * 0.5, pos.y - radius - 5],
+        [pos.x - tw * 0.5, pos.y + radius + 12]
+      ];
+      for (const [lx, ly] of cands) {
+        if (drawPillBadge(ctx, bLabel, lx, ly, bFont,
+          isSel ? 'rgba(28, 22, 6, 0.92)' : 'rgba(4, 12, 20, 0.78)',
+          isSel ? '#fff3c4' : bTier === 1 ? '#ffffff' : '#cbe2f6',
+          isSel ? '#ffd166' : null, w, h, occupied, 12)) break;
+      }
+      ctx.restore();
+    });
+
+    // 8. 海洋・地理ラベル（ズーム段階表示）
+    ctx.save();
+    GEO_LABELS.forEach((gl) => {
+      if ((gl.level === 'wide' && s >= 2.4) || (gl.level === 'medium' && s < 1.15) || (gl.level === 'detail' && s < 2.2)) return;
+      const p = geoToPixel(gl.lat, gl.lon, w, h);
+      const font = `bold ${gl.size}px sans-serif`;
+      ctx.font = font;
+      const tx = p.x - ctx.measureText(gl.label).width * 0.5;
+      if (tryPlaceLabel(ctx, gl.label, tx, p.y, font, w, h, occupied, 13, 3, 10)) {
+        ctx.fillStyle = 'rgba(126, 194, 234, 0.42)';
+        ctx.fillText(gl.label, tx, p.y);
+      }
+    });
+    ctx.restore();
+
+    // 右下ズーム倍率バッジ（ボタンと被らない位置に配置）
+    const zoomTag = `倍率 x${s.toFixed(1)} | ${maxVisibleTier === 1 ? '主要拠点表示' : maxVisibleTier === 2 ? '中規模拠点表示' : '全拠点詳細表示'}`;
+    ctx.font = 'bold 9.5px monospace';
+    const ztw = ctx.measureText(zoomTag).width;
+    ctx.fillStyle = 'rgba(6, 18, 30, 0.85)';
+    ctx.fillRect(w - ztw - 56, h - 22, ztw + 10, 15);
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.88)';
+    ctx.fillText(zoomTag, w - ztw - 51, h - 11);
   }
 
   function findHitUnit(cx, cy, w, h, bases, fleets) {
+    const s = view.scale;
+    const maxVisibleTier = s < 1.35 ? 1 : s < 2.25 ? 2 : 3;
     let best = null, minD = 22;
+
     (fleets || []).forEach((f, idx) => {
       if (!(f.ships || []).some((sh) => !sh.sunk)) return;
       const angle = (idx % 6) * (Math.PI / 3);
       const pos = geoToPixel(f.lat, f.lon, w, h);
-      const ox = pos.x + Math.cos(angle) * 10;
-      const oy = pos.y - 10 + Math.sin(angle) * 6;
+      const ox = pos.x + Math.cos(angle) * 11;
+      const oy = pos.y - 11 + Math.sin(angle) * 7;
       const d = Math.hypot(ox - cx, oy - cy);
       if (d < minD) { minD = d; best = { type: 'fleet', item: f }; }
     });
     if (best) return best;
 
     (bases || []).forEach((b) => {
+      if ((b.tier || 2) > maxVisibleTier) return;
       const pos = geoToPixel(b.lat, b.lon, w, h);
       const d = Math.hypot(pos.x - cx, pos.y - cy);
       if (d < minD) { minD = d; best = { type: 'base', item: b }; }
