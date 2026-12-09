@@ -1610,7 +1610,7 @@
     recalculateFactionModifiers: (...a) => getTreeApi().recalculateFactionModifiers?.(...a),
     unlockDoctrineByPlayer: (...a) => getTreeApi().unlockDoctrineByPlayer?.(...a),
     setManualTorpedoType: (...a) => getTreeApi().setManualTorpedoType?.(...a),
-    setResearchFocus: (...a) => getTreeApi().setResearchFocus?.(...a),
+    toggleResearchFocus: (...a) => getTreeApi().toggleResearchFocus?.(...a),
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraDoctrineProfile, getEraMaxShips,
