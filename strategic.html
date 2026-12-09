@@ -234,7 +234,7 @@
     try {
       if (!getFullscreenEl()) {
         if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
-        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+        else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
         else return addStratLog('お使いのブラウザは全画面API未対応です。「ホーム画面に追加」から起動すると全画面表示できます。');
       } else if (document.exitFullscreen) {
         await document.exitFullscreen();
@@ -287,7 +287,7 @@
     return true;
   }
 
-  function hydrateStrategicState(st) {
+  function hydrateStrategicState(st, isReturnedFromTactical = false) {
     if (!st.factions) st.factions = {};
     const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
     st.eraYear = dInfo.year; st.eraMonth = dInfo.month;
@@ -300,10 +300,14 @@
     });
     (st.fleets || []).forEach((f) => {
       api.ensureFleetIntel(f);
-      if (f.dockedBaseId === undefined && !(f.waypoints && f.waypoints.length)) {
-        const home = (st.bases || []).find((b) => isFriendlyOwner(b.owner, f.owner) && (b.portLv || 0) > 0 && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35);
-        if (home) { f.dockedBaseId = home.id; f.lat = home.lat; f.lon = home.lon; }
-        else f.dockedBaseId = null;
+      if (f.dockedBaseId === undefined) {
+        if (!isReturnedFromTactical && (st.currentTurn || 1) <= 1 && !(f.waypoints && f.waypoints.length)) {
+          const home = (st.bases || []).find((b) => isFriendlyOwner(b.owner, f.owner) && (b.portLv || 0) > 0 && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35);
+          if (home) { f.dockedBaseId = home.id; f.lat = home.lat; f.lon = home.lon; }
+          else f.dockedBaseId = null;
+        } else {
+          f.dockedBaseId = null;
+        }
       }
     });
     const playerSide = st.playerSide || 'JP';
@@ -362,7 +366,7 @@
         `<div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" id="btn-exec-load-save">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" id="btn-delete-save">削除</button></div></div>`;
       $('btn-exec-load-save').onclick = () => {
         strategicState = parsed;
-        hydrateStrategicState(strategicState);
+        hydrateStrategicState(strategicState, false);
         hasActiveSession = true;
         startScreen.classList.add('hidden');
         addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
@@ -384,7 +388,7 @@
       return;
     }
     strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
-    hydrateStrategicState(strategicState);
+    hydrateStrategicState(strategicState, false);
     hasActiveSession = true;
     startScreen.classList.add('hidden');
     addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'event');
@@ -406,7 +410,7 @@
       returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
       localStorage.removeItem('pacificwar_tactical_result'); localStorage.removeItem('pacificwar_strategic_backup');
       localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState));
-      hydrateStrategicState(strategicState);
+      hydrateStrategicState(strategicState, true);
       hasActiveSession = true;
       startScreen.classList.add('hidden');
     } catch {}
@@ -604,7 +608,11 @@
     api.ensureFleetIntel(f);
     const isOwn = f.owner === playerSide, alive = (f.ships || []).filter((sh) => !sh.sunk);
     const col = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);
-    const dockedBase = f.dockedBaseId ? strategicState.bases.find((b) => b.id === f.dockedBaseId) : null;
+    let dockedBase = f.dockedBaseId ? strategicState.bases.find((b) => b.id === f.dockedBaseId) : null;
+    if (dockedBase && (!isFriendlyOwner(dockedBase.owner, f.owner) || (dockedBase.portLv || 0) <= 0)) {
+      f.dockedBaseId = null;
+      dockedBase = null;
+    }
     const entryBase = !dockedBase && isOwn ? findNearbyEntryBase(f, strategicState.bases) : null;
     const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
     const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner]);
