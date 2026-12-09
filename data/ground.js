@@ -104,12 +104,17 @@
 
   function calcGroundForceCombatPower(units, base, isDefender, factions = null) {
     const logistics = global.SolomonLogistics;
-    let totalMen = 0, softPwr = 0, hardPwr = 0, armorRating = 0, avgOrg = 0;
+    let totalMen = 0, softPwr = 0, hardPwr = 0, armorRating = 0, avgOrg = 0, weightedTechMul = 0;
     units.forEach((u) => {
       const men = u.manpower || 0;
       if (men <= 0) return;
       const org = (u.orgPct ?? 100) / 100;
-      totalMen += men; avgOrg += (u.orgPct ?? 100) * men; softPwr += men * 0.045 * org;
+      const tb = factions?.[u.owner]?.techBonuses || {};
+      const uTechMul = isDefender ? (tb.groundDefenseMul || 1.0) : (tb.groundAttackMul || 1.0);
+      totalMen += men;
+      avgOrg += (u.orgPct ?? 100) * men;
+      weightedTechMul += uTechMul * men;
+      softPwr += men * 0.045 * org;
       Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
         const sp = GROUND_WEAPON_TYPES[wk];
         if (!sp || cnt <= 0) return;
@@ -124,9 +129,10 @@
     const foodFactor = isDefender ? ((base.food || 0) <= 0 ? 0.55 : 1.0) : 0.88;
     const defInfo = isDefender && logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : null;
     const bunkerMul = isDefender ? (1 + ((defInfo?.bunkerBonus || 0) * 1.35)) : 1.0;
+    const techMul = weightedTechMul / totalMen;
     return {
       totalMen,
-      power: Math.max(1, (softPwr + hardPwr * 0.75 + armorRating * 0.6) * ammoFactor * foodFactor * bunkerMul),
+      power: Math.max(1, (softPwr + hardPwr * 0.75 + armorRating * 0.6) * ammoFactor * foodFactor * bunkerMul * techMul),
       armorRating,
       avgOrg: Math.round(avgOrg / totalMen)
     };
