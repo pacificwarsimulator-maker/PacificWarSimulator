@@ -9,6 +9,16 @@
 
   // flags: 1=isStrike, 2=isCapFighter, 4=canRecon, 8=canTorpedo, 16=isSeaplane, 32=isLarge
   const AIRCRAFT_TYPES = {
+    // --- 1935〜1938年世代（日本海軍・陸攻・飛行艇） ---
+    a2n_90:    mkAir('九〇式艦上戦闘機', '九〇艦戦', 'JP', 'fighter', 2, 135, 260, 14, 8, 3, 12, 'bomb', 6, 1, 0.12, '複葉艦戦・軽快な格闘戦／低速・短距離・武装貧弱', { dogfightBonus: 1.12, fragile: true }, { reconFallbackOrder: 14, strafePower: 7 }),
+    a5m_96:    mkAir('九六式艦上戦闘機', '九六艦戦', 'JP', 'fighter', 2, 165, 360, 21, 11, 3, 13, 'bomb', 8, 1, 0.14, '全金属単葉艦戦・極めて高い格闘戦能力／無線・防弾未装備', { dogfightBonus: 1.16, fragile: true }, { reconFallbackOrder: 12, strafePower: 9 }),
+    d1a1_94:   mkAir('九四式艦上爆撃機', '九四艦爆', 'JP', 'diveBomber', 1, 130, 310, 5, 8, 4, 14, 'bomb', 34, 7, 0.36, '複葉急降下爆撃機（250kg爆弾1発・低速）', { diveAccuracy: 1.05, lightBombVsHeavyArmor: true, fragile: true }, { reconFallbackOrder: 3 }),
+    b2m_89:    mkAir('八九式艦上攻撃機', '八九艦攻', 'JP', 'torpedoBomber', 9, 115, 340, 3, 8, 4, 14, 'torpedo', 46, 11, 0.30, '複葉三座艦攻・魚雷または800kg爆弾搭載／低速・脆弱', { torpSpecialist: 1.04, fragile: true }, { reconFallbackOrder: 4, levelBombPower: 42, levelBombPen: 8, levelBombHit: 0.20 }),
+    g2h_95:    mkAir('九五式陸上攻撃機', '九五陸攻', 'JP', 'levelBomber', 33, 125, 580, 3, 8, 6, 18, 'bomb', 44, 9, 0.20, '初期大型双発攻撃機・長距離爆撃可／鈍重で防弾欠如', { highFireRisk: true, levelBombShipPenalty: 0.65 }, { reconFallbackOrder: 6 }),
+    g3m_96:    mkAir('九六式陸上攻撃機', '九六陸攻', 'JP', 'levelBomber', 41, 155, 760, 5, 9, 7, 19, 'torpedo', 54, 12, 0.30, '渡洋爆撃の主力双発陸攻・雷撃可／防弾タンク未装備', { highFireRisk: true, levelBombShipPenalty: 0.70 }, { reconFallbackOrder: 5, levelBombPower: 52, levelBombPen: 10, levelBombHit: 0.22 }),
+    h4h_91:    mkAir('九一式飛行艇', '九一飛行艇', 'JP', 'recon', 52, 100, 720, 2, 9, 16, 26, 'bomb', 18, 3, 0.10, '初期大型哨戒飛行艇・低速だが広域洋上索敵を担う', { fragile: true }, { reconPriority: 4 }),
+
+    // --- 1939〜1945年世代（日本海軍主力） ---
     zero_21:   mkAir('零戦二一型', '零戦', 'JP', 'fighter', 2, 180, 550, 28, 14, 4, 14, 'bomb', 14, 2, 0.18, '格闘戦優位・超長距離／防弾薄弱', { dogfightBonus: 1.18, fragile: true }, { reconFallbackOrder: 11, strafePower: 14 }),
     val_11:    mkAir('九九艦爆一一型', '九九艦爆', 'JP', 'diveBomber', 1, 160, 420, 8, 12, 5, 16, 'bomb', 46, 10, 0.45, '急降下精密爆撃（250kg爆弾・対重装甲やや弱）', { diveAccuracy: 1.14, lightBombVsHeavyArmor: true }, { reconFallbackOrder: 1 }),
     kate_12:   mkAir('九七艦攻一二型', '九七艦攻', 'JP', 'torpedoBomber', 9, 150, 480, 5, 11, 5, 16, 'torpedo', 58, 13, 0.38, '熟練雷撃適正／低速・防弾薄弱', { torpSpecialist: 1.12, fragile: true }, { reconFallbackOrder: 2, levelBombPower: 54, levelBombPen: 10, levelBombHit: 0.25 }),
@@ -21,6 +31,9 @@
     alf_94:    mkAir('九四式水上偵察機', '九四水偵', 'JP', 'recon', 20, 110, 400, 2, 9, 13, 20, 'bomb', 8, 1, 0.10, '低速復葉機・軽巡搭載可／薄暮視認減衰小', { twilightReconBonus: 1.18 }, { reconPriority: 6 }),
     mavis_97:  mkAir('九七式飛行艇', '九七大艇', 'JP', 'recon', 52, 120, 1100, 4, 12, 20, 32, 'bomb', 24, 4, 0.14, '超長距離洋上哨戒／低速・防弾未装備', { fragile: true }, { reconPriority: 2 }),
     emily_2:   mkAir('二式飛行艇一一型', '二式大艇', 'JP', 'recon', 52, 155, 1350, 11, 20, 22, 34, 'bomb', 28, 5, 0.16, '世界最高峰の大型飛行艇・20mm旋回機銃多数＆防弾装備', { heavyGunner: true, rugged: true }, { reconPriority: 1 }),
+
+    // --- 中華民国空軍・連合軍機 ---
+    hawk_3:    mkAir('カーチス・ホークIII', 'ホークIII', 'CN', 'fighter', 3, 155, 320, 16, 10, 4, 13, 'bomb', 24, 5, 0.24, '中華民国空軍の主力複葉戦闘爆撃機・防空と急降下爆撃を兼任', { dogfightBonus: 1.08, diveAccuracy: 1.04 }, { reconFallbackOrder: 9, strafePower: 11 }),
     f4f_4:     mkAir('F4F-4 ワイルドキャット', 'F4F', 'US', 'fighter', 2, 175, 420, 27, 18, 4, 14, 'bomb', 12, 2, 0.16, '重武装6挺・頑丈な機体と防弾タンク（サッチウィーブ）', { rugged: true }, { reconFallbackOrder: 12, strafePower: 13 }),
     p400:      mkAir('P-400 エアラコブラ', 'P-400', 'US', 'fighter', 2, 185, 360, 20, 16, 4, 14, 'bomb', 18, 3, 0.20, '高高度空戦苦手／20mm機関砲による低空掃射・哨戒適正', { strafeBonus: 1.25 }, { reconFallbackOrder: 10, strafePower: 22 }),
     sbd_3:     mkAir('SBD-3 ドーントレス', 'SBD', 'US', 'diveBomber', 1, 160, 480, 10, 16, 7, 18, 'bomb', 62, 15, 0.47, '1000lb爆弾の急降下大威力＋後部連装機銃による高い自衛力', { diveAccuracy: 1.12, heavyGunner: true, rugged: true }, { reconFallbackOrder: 1 }),
@@ -31,7 +44,8 @@
   };
 
   const TORPEDO_PROFILES = {
-    JP: { defaultKey: 'type91_mod2', variants: {
+    JP: { defaultKey: 'type91_mod1', variants: {
+      type91_mod1: { key: 'type91_mod1', name: '九一式航空魚雷 初期型', short: '九一式初期', powerMul: 0.88, penMul: 0.92, hitMul: 0.94, rangeMul: 0.93, speedMul: 0.95, detail: '1935年時点の標準航空魚雷（浅深度発射の安定性に課題あり）' },
       type91_mod2: { key: 'type91_mod2', name: '九一式航空魚雷 改二', short: '九一式改二', powerMul: 1.00, penMul: 1.00, hitMul: 1.08, rangeMul: 0.92, speedMul: 0.94, detail: '枠板付・浅深度発射可（信頼性・雷速ともに世界最高水準）' },
       type91_mod3: { key: 'type91_mod3', name: '九一式航空魚雷 改三', short: '九一式改三', powerMul: 1.15, penMul: 1.10, hitMul: 1.12, rangeMul: 0.90, speedMul: 0.93, detail: '炸薬増量・強雷速化型（大型艦への破壊力向上）' },
       type91_mod7: { key: 'type91_mod7', name: '九一式航空魚雷 改七', short: '九一式改七', powerMul: 1.32, penMul: 1.25, hitMul: 1.15, rangeMul: 0.88, speedMul: 0.92, detail: '420kg大型炸薬・高速高高度投下対応型' }
@@ -85,9 +99,19 @@
   }
 
   const INITIAL_SHIP_AIR = {
-    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 }, ryujo_cv: { zero_21: 24, kate_12: 9 }, chitose_cs: { jake_0: 8, f1m2_pete: 8 },
-    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 }, takao_ca: { jake_0: 3 }, takao_early_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 },
-    tone_ca: { jake_0: 5 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
+    hosho_cv: { a2n_90: 9, b2m_89: 9 },
+    akagi_3deck_cv: { a2n_90: 18, d1a1_94: 18, b2m_89: 24 },
+    kaga_3deck_cv: { a2n_90: 18, d1a1_94: 18, b2m_89: 24 },
+    akagi_cv: { zero_21: 21, val_11: 21, kate_12: 24 },
+    kaga_cv: { zero_21: 24, val_11: 24, kate_12: 27 },
+    shokaku_cv: { zero_21: 27, val_11: 27, kate_12: 18 },
+    ryujo_cv: { zero_21: 24, kate_12: 9 },
+    chitose_cs: { jake_0: 8, f1m2_pete: 8 },
+    fuso_bb: { alf_94: 2 }, ise_bb: { alf_94: 2 },
+    kongo_bb: { jake_0: 3 }, nagato_bb: { jake_0: 3 },
+    takao_ca: { jake_0: 3 }, takao_early_ca: { jake_0: 3 }, myoko_ca: { jake_0: 3 }, mogami_ca: { jake_0: 3 }, mogami_cl: { alf_94: 2 },
+    tone_ca: { jake_0: 5 }, aoba_ca: { jake_0: 2 }, furutaka_ca: { jake_0: 2 },
+    kuma_cl: { alf_94: 1 }, nagara_cl: { alf_94: 1 }, sendai_cl: { alf_94: 1 },
     i_boat_ss: { e14y_glenn: 1 }, i400_ss: { seiran_m6a: 3 },
     lexington_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 15 }, yorktown_cv: { f4f_4: 28, sbd_3: 36, tbf_1: 14 }, wasp_cv: { f4f_4: 29, sbd_3: 36, tbf_1: 12 },
     nc_bb: { os2u_3: 3 }, neworleans_ca: { os2u_3: 4 }, portland_ca: { os2u_3: 4 }, pensacola_ca: { os2u_3: 4 }
