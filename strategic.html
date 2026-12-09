@@ -34,6 +34,9 @@
   .panel-toggle-btn { position: absolute; top: 7px; z-index: 6; height: 24px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
   #toggle-left { left: 7px; }
   #toggle-right { right: 7px; }
+  .theater-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 126px); overflow-x: auto; scrollbar-width: none; }
+  .theater-bar::-webkit-scrollbar { display: none; }
+  .theater-chip { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; flex-shrink: 0; }
   .zoom-controls { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 5px; z-index: 5; }
   .zoom-btn { width: 32px; height: 32px; border-radius: 6px; font-size: 14px; }
   .collapsed { display: none !important; }
@@ -150,6 +153,14 @@
   </aside>
   <div id="map-wrap">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
+    <div class="theater-bar" id="theater-bar">
+      <button type="button" class="map-btn theater-chip" data-theater="33.8,135.2,3.4">本土</button>
+      <button type="button" class="map-btn theater-chip" data-theater="33.5,116.5,2.4">大陸</button>
+      <button type="button" class="map-btn theater-chip" data-theater="6.5,108.0,2.2">東南亜</button>
+      <button type="button" class="map-btn theater-chip" data-theater="-2.0,152.0,2.2">南洋</button>
+      <button type="button" class="map-btn theater-chip" data-theater="22.5,-162.0,2.4">ハワイ</button>
+      <button type="button" class="map-btn theater-chip" data-theater="37.5,-122.0,2.4">米西岸</button>
+    </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">報告 ▶</button>
     <canvas id="strat-canvas"></canvas>
     <div class="zoom-controls">
@@ -195,6 +206,13 @@
 
   bindAll(document, 'data-close-modal', (id) => $(id)?.classList.remove('open'));
   document.querySelectorAll('.modal-backdrop').forEach((m) => { m.onclick = (e) => { if (e.target === m) m.classList.remove('open'); }; });
+
+  // 戦域クイックジャンプバー
+  bindAll($('theater-bar'), 'data-theater', (val) => {
+    const [lat, lon, sc] = val.split(',').map(Number);
+    smap.focusGeo(lat, lon, sc, viewW, viewH);
+    updateAll();
+  });
 
   // 左右ウィンドウ格納切替
   [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']].forEach(([bId, pId, openText, closeText]) => {
@@ -552,6 +570,7 @@
     smap.drawStrategicMap(ctx, viewW, viewH, {
       bases: strategicState.bases,
       fleets: strategicState.fleets,
+      factions: strategicState.factions,
       playerSide: strategicState.playerSide,
       eraYear: dInfo.year,
       eraMonth: dInfo.month,
