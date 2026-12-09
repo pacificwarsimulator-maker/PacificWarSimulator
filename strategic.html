@@ -46,6 +46,7 @@
   .log-entry { padding: 3px 5px; border-bottom: 1px dashed rgba(43, 91, 132, 0.4); font-size: 10px; line-height: 1.38; }
   .log-entry.combat { background: rgba(68, 36, 12, 0.45); color: #ffd591; border-left: 2px solid #fa8c16; }
   .log-entry.tech { background: rgba(14, 48, 32, 0.45); color: #b7eb8f; border-left: 2px solid #52c41a; }
+  .log-entry.event { background: rgba(46, 32, 8, 0.55); color: #fff3c4; border-left: 2px solid #ffd166; font-weight: bold; }
 
   .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.88); display: none; align-items: center; justify-content: center; padding: 10px; }
   .modal-backdrop.open { display: flex; }
@@ -140,7 +141,7 @@
     <div class="zoom-controls">
       <button type="button" class="zoom-btn" id="z-in">+</button>
       <button type="button" class="zoom-btn" id="z-out">−</button>
-      <button type="button" class="zoom-btn" id="z-reset" style="font-size:10px;">1x</button>
+      <button type="button" class="zoom-btn" id="z-reset" style="font-size:10px;">本土</button>
     </div>
   </div>
   <aside id="right-panel" class="side-panel">
@@ -199,9 +200,17 @@
     logs.length = 0;
   }
 
+  function classifyStratLog(text, kind) {
+    if (kind) return kind;
+    if (/【歴史イベント/.test(text)) return 'event';
+    if (/【自動戦闘|【戦術指揮/.test(text)) return 'combat';
+    if (/【技術開発|【戦訓確立|【新造艦|【兵装改装|【修理完了/.test(text)) return 'tech';
+    return '';
+  }
+
   function addStratLog(text, kind = '') {
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-    logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind });
+    logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: classifyStratLog(text, kind) });
     if (logs.length > 90) logs.pop();
     $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
   }
@@ -263,10 +272,11 @@
     strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
     hydrateStrategicState(strategicState);
     hasActiveSession = true;
-    smap.resetView();
     startScreen.classList.add('hidden');
-    addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'tech');
+    addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'event');
     resize();
+    smap.resetView(viewW, viewH);
+    updateAll();
   };
   $('btn-return-active-game').onclick = () => {
     startScreen.classList.add('hidden');
@@ -331,7 +341,7 @@
     const buildCatalog = (world.SHIP_BUILD_CATALOG || []).filter((c) => (c.owner === side || api.isAlliedFaction(c.owner, side)) && strategicState.eraYear >= c.minYear);
     const buildHtml = targetBase.isDockyard
       ? `<div class="box"><b>新造艦建造（最大3隻同時）:</b><div class="chip-row">${buildCatalog.map((c) => `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${c.buildDays}日 / 燃${c.cost.fuel}・弾${c.cost.ammo}・セ${c.cost.cement}）</button>`).join('')}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
-      : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（横須賀・呉・トラック・大連等で新造艦建造可）。</div>';
+      : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（横須賀・呉・佐世保・舞鶴・トラック・大連等で新造艦建造可）。</div>';
 
     body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">停泊艦艇の兵装改装（Refit）・修理</div>${shipsHtml}`;
     bindAll(body, 'data-dock-base', (id) => { selectedType = 'base'; selectedId = id; renderDockModal(); });
@@ -475,6 +485,8 @@
 
   function updateAll() {
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+    strategicState.eraYear = dInfo.year;
+    strategicState.eraMonth = dInfo.month;
     $('strat-date-badge').textContent = `T${dInfo.turn} | ${dInfo.dateText}（1ターン=3日）`;
 
     const tacBtn = $('btn-open-tactical'), pendingCount = (strategicState.pendingEncounters || []).length;
@@ -486,20 +498,29 @@
     if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) jump.value = `${selectedType}:${selectedId}`;
 
     renderDetailPanel();
-    smap.drawStrategicMap(ctx, viewW, viewH, { bases: strategicState.bases, fleets: strategicState.fleets, playerSide: strategicState.playerSide, selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters });
+    smap.drawStrategicMap(ctx, viewW, viewH, {
+      bases: strategicState.bases,
+      fleets: strategicState.fleets,
+      playerSide: strategicState.playerSide,
+      eraYear: dInfo.year,
+      eraMonth: dInfo.month,
+      selectedType,
+      selectedId,
+      pendingEncounters: strategicState.pendingEncounters
+    });
   }
 
   $('strat-jump').onchange = () => {
     const [t, id] = $('strat-jump').value.split(':');
     selectedType = t; selectedId = id; routeAssignMode = false;
     const obj = t === 'fleet' ? strategicState.fleets.find((f) => f.id === id) : strategicState.bases.find((b) => b.id === id);
-    if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(1.2, smap.getView().scale), viewW, viewH);
+    if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(2.0, smap.getView().scale), viewW, viewH);
     updateAll();
   };
 
   $('btn-next-strat-turn').onclick = () => {
     const res = api.processStrategicTurn(strategicState);
-    (res.logs || []).forEach((m) => addStratLog(m, 'tech'));
+    (res.logs || []).forEach((m) => addStratLog(m));
     strategicState.pendingEncounters = res.pendingEncounters || [];
     updateAll();
     if (strategicState.pendingEncounters.length > 0) openEncounterModal(strategicState.pendingEncounters[0]);
@@ -538,7 +559,7 @@
     return zoomAt;
   }
 
-  const zoomAt = attachPanZoom(canvas, smap, 0.65, 6.5, (sx, sy) => {
+  const zoomAt = attachPanZoom(canvas, smap, 0.45, 7.5, (sx, sy) => {
     if (routeAssignMode && selectedType === 'fleet') {
       const f = strategicState.fleets.find((x) => x.id === selectedId && x.owner === strategicState.playerSide);
       if (f) {
@@ -547,11 +568,12 @@
         addStratLog(`${f.short}: 戦略目標地点（${g.lat}, ${g.lon}）を追加設定しました。`); updateAll(); return;
       }
     }
-    const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets);
+    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+    const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month);
     if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; updateAll(); }
   });
 
-  $('z-in').onclick = () => zoomAt(1.25); $('z-out').onclick = () => zoomAt(0.8); $('z-reset').onclick = () => { smap.resetView(); updateAll(); };
+  $('z-in').onclick = () => zoomAt(1.25); $('z-out').onclick = () => zoomAt(0.8); $('z-reset').onclick = () => { smap.resetView(viewW, viewH); updateAll(); };
 
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
