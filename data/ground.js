@@ -14,6 +14,7 @@
     ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { owner: 'US', landingCap: 40, landingBonus: 0.40, softAttack: 4, armor: 2, note: '米海兵隊の水陸両用装軌車・珊瑚礁を越えて上陸可能' }],
     ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { owner: 'JP', softAttack: 6, defense: 8, note: '日本陸海軍陸戦隊の標準重機関銃・水際防御と拠点防衛の要' }],
     ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）' }],
+    ['type91_10cm', '九一式十糎榴弾砲', 'artillery', 2, { owner: 'JP', softAttack: 13, hardAttack: 5, coastalAttack: 6, note: '1935年時点の日本陸軍師団砲兵の主力軽榴弾砲' }],
     ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力' }],
     ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）' }],
     ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲' }],
@@ -25,6 +26,9 @@
     ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' }],
     ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { owner: 'US', airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10, note: 'B-17級の高高度爆撃機にも届く強力高射砲（対艦・対戦車水平射撃も可）' }],
     ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { owner: 'US', airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6, note: '低空襲撃機に対して絶大な弾幕を張る高性能対空機関砲' }],
+    ['cn_75mm_field', 'ボフォース／クルップ75mm野砲', 'artillery', 2, { owner: 'CN', softAttack: 11, hardAttack: 5, coastalAttack: 6, note: '中華民国国民革命軍の主力師団野砲・陣地防衛に広く配備' }],
+    ['cn_20mm_aa', 'ゾロターン20mm対空機関砲', 'antiAir', 1, { owner: 'CN', airAttack: 8, softAttack: 5, defense: 5, note: '中華民国軍の主要都市・飛行場防空を担う20mm機関砲' }],
+    ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, fuelUsePerDay: 2, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う' }],
     ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効' }],
     ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { owner: 'US', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, note: '厚い傾斜装甲と75mm砲を備える連合軍主力中戦車' }]
   ];
