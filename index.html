@@ -251,6 +251,7 @@
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./data/ground.js"></script>
+<script src="./data/tech-tree.js"></script>
 <script src="./game/logistics.js"></script>
 <script src="./map/solomon-map.js"></script>
 <script>
@@ -409,7 +410,7 @@
     const blk = turnLogs[0], { cat, cls } = classifyLogEntry(text);
     blk.entries.push({ text, cat, cls });
     if (cat === 'sink') { blk.sinkEvents++; blk.hasSink = blk.hasCombat = true; }
-    else if (cat === 'combat') { if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃/.test(text)) blk.combatEvents++; blk.hasCombat = true; }
+    else if (cat === 'combat') { if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【橋頭堡確保】|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃/.test(text)) blk.combatEvents++; blk.hasCombat = true; }
     else if (cat === 'recon') blk.reconEvents++;
     applyAutoCollapsePolicy(); renderBattleLogs();
   }
@@ -463,7 +464,7 @@
 
   function executeReconLaunch() {
     const src = getControllableAirSource(); if (!src || !airApi) return;
-    const res = airApi.launchReconSector(src.type, src.unit, reconParams, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase);
+    const res = airApi.launchReconSector(src.type, src.unit, reconParams, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.factions);
     if (!res.ok) return addLog(`【警告】偵察発進不可: ${res.reason}`);
     battleState.airFlights.push(...res.flights);
     addLog(`【扇形索敵発進】${src.unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！`);
@@ -499,10 +500,10 @@
       return;
     }
 
-    const cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount);
+    const cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount, battleState.factions);
     if (cap.maxLines <= 0) { box.innerHTML = ''; return; }
     reconParams.lineCount = Math.max(1, Math.min(cap.maxLines, reconParams.lineCount || 3));
-    const capAl = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount);
+    const capAl = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount, battleState.factions);
     reconParams.rangeNm = Math.max(60, Math.min(capAl.maxRangeNm, reconParams.rangeNm || Math.min(300, capAl.maxRangeNm)));
     reconParams.spreadDeg = reconParams.lineCount === 1 ? 0 : (reconParams.spreadDeg <= 0 ? 60 : reconParams.spreadDeg);
 
@@ -693,7 +694,7 @@
     const isSilent = airSrc?.type === 'fleet' && airSrc.unit.radioSilence !== false;
     const isSub = airSrc?.type === 'fleet' && airSrc.unit.type === 'SS' && airSrc.unit.subDepth !== 'surface';
     const readyMap = airSrc && airApi ? airApi.getReadyAirMap(airSrc.type, airSrc.unit, false) : {};
-    const reconCap = airSrc && airApi ? airApi.getReconCapability(airSrc.type, airSrc.unit, reconParams.lineCount) : null;
+    const reconCap = airSrc && airApi ? airApi.getReconCapability(airSrc.type, airSrc.unit, reconParams.lineCount, battleState.factions) : null;
     const strikeCap = airSrc && airApi?.getStrikeCapability?.(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions);
 
     $('btn-mode-waypoint').disabled = !ctrlF || done;
@@ -719,7 +720,7 @@
     const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
     const isSub = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface', isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearm = ord.rearmTurnsLeft > 0;
     const torpSide = api.getAllianceKey?.(unit.owner) === 'AXIS' ? 'JP' : 'US', curTorp = airApi.getActiveTorpedoSpec?.(torpSide, getFactionOf(unit.owner)) || { short: '魚雷' };
-    const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount);
+    const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, battleState.factions);
     return `<div class="ship-list-box"><b>稼働機（${bd.readyTotal}機${bd.cap > 0 ? ` / 定数${bd.cap}機` : ''}）:</b> ${airApi.formatAirSummary(bd.readyMap)}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}` +
       `${hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>兵装: ${isRearm ? `<span class="warn-text">転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装'}</b>`}</span><button type="button" class="route-chip ${isRearm ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearm ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : ''}` +
       `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''}</div></div>`;
@@ -897,7 +898,7 @@
     const ps = getPlayerSide(), maxTurn = battleState.maxTurn;
     if (activeMode === 'air_recon' && battleState.currentTurn < maxTurn && airApi) {
       const src = getControllableAirSource(); if (!src) return setMode('inspect');
-      const g = map.pixelToGeo(sx, sy, viewW, viewH), cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount);
+      const g = map.pixelToGeo(sx, sy, viewW, viewH), cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount, battleState.factions);
       reconParams.bearingDeg = Math.round(api.calcBearingDeg(src.unit.lat, src.unit.lon, g.lat, g.lon));
       reconParams.rangeNm = Math.max(60, Math.min(cap.maxRangeNm, Math.round(api.calcNauticalMiles(src.unit.lat, src.unit.lon, g.lat, g.lon))));
       renderAirActionConfigPanel(); updateUI(); return;
@@ -951,13 +952,13 @@
 
   function runReconCheck(phase, turn) {
     const ps = getPlayerSide(), lines = [];
-    api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog).forEach((ev) => {
+    api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog, battleState.factions).forEach((ev) => {
       if (ev.observer !== ps) return;
       const lbl = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵反応';
       if (ev.type === 'discovered') lines.push(`【索敵発見】${ev.spotterName}が「${lbl}」を探知（${ev.distanceNm}nm）！`);
       else if (ev.type === 'lost') lines.push(`【接触喪失】「${lbl}」を見失いました。`);
     });
-    api.evaluateSigintInterceptions?.(battleState.fleets, battleState.bases, ps).forEach((m) => lines.push(m));
+    api.evaluateSigintInterceptions?.(battleState.fleets, battleState.bases, ps, battleState.factions).forEach((m) => lines.push(m));
     addSectionLogs('索敵・電探・通信情報', lines);
   }
 
