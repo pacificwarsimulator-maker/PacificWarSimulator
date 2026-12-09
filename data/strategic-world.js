@@ -203,7 +203,9 @@
       const anchor = stratBases.find((b) => b.id === baseId) || stratBases[0];
       const f = {
         id, name, short, owner, type, formation, lat: anchor.lat, lon: anchor.lon,
-        strategicZoneId: anchor.zoneId || 'zone_home_islands', speedMode: 'cruise', radioSilence: true,
+        strategicZoneId: anchor.zoneId || 'zone_home_islands',
+        dockedBaseId: (anchor.portLv || 0) > 0 ? anchor.id : null,
+        speedMode: 'cruise', radioSilence: true,
         fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100, baseFuelPerHour: Math.max(4, ships.length * 2),
         ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
       };
