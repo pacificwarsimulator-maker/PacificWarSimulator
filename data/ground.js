@@ -1,4 +1,9 @@
 (function(global) {
+  // 陸軍工廠生産・備蓄プール解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?]
+  const mkGroundBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null) => ({
+    minYear, lotSize, buildDays, cost, scrap, ...(reqTech ? { reqTech } : {})
+  });
+
   const LAND_TERRAIN_TYPES = {
     road:          { key: 'road', label: '整備道路', speedMul: 1.0, heavySpeedMul: 0.90, supplyEff: 1.0, heavyWeaponAllowed: true, armorAttrition: 0, note: '車両・重砲の通行が容易で補給効率100%' },
     coastal_track: { key: 'coastal_track', label: '沿岸道・軽易路', speedMul: 0.65, heavySpeedMul: 0.45, supplyEff: 0.75, heavyWeaponAllowed: true, armorAttrition: 0.03, note: '移動速度65%・補給効率75%・重砲は半速' },
@@ -8,19 +13,19 @@
   // [key, name, category, cargoWeight, extra]
   // 将来の11陣営（JP, US, UK, NL, AU, IT, DE, CN, CCP, MAN, TH）拡張を見据え owners 配列にも対応
   const GROUND_WEAPON_ROWS = [
-    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 18, fuelUsePerDay: 4, note: '飛行場・陣地の急速設営に不可欠な重機（燃料消費あり）' }],
-    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 14, fuelUsePerDay: 3, note: '滑走路の整地・転圧を担う土木機械' }],
-    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { owner: 'JP', landingCap: 45, landingBonus: 0.25, note: '日本軍の主力上陸用舟艇・泊地揚陸と強襲上陸を支援' }],
+    ['bulldozer', '大型ブルドーザー', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 18, fuelUsePerDay: 4, note: '飛行場・陣地の急速設営に不可欠な重機（燃料消費あり）', build: mkGroundBuild(1935, 4, 18, [85, 40, 120], [25, 15, 45]) }],
+    ['grader', 'ロードグレーダー・転圧機', 'heavyMachinery', 4, { owner: 'BOTH', buildPower: 14, fuelUsePerDay: 3, note: '滑走路の整地・転圧を担う土木機械', build: mkGroundBuild(1935, 4, 18, [80, 35, 115], [25, 10, 40]) }],
+    ['daihatsu_lc', '大発動艇（大発）', 'landingCraft', 3, { owner: 'JP', landingCap: 45, landingBonus: 0.25, note: '日本軍の主力上陸用舟艇・泊地揚陸と強襲上陸を支援', build: mkGroundBuild(1937, 6, 21, [100, 60, 145], [35, 20, 55], 'jp_arm_landing_1937') }],
     ['lvt_amtrac', 'LVT水陸両用車', 'landingCraft', 3, { owner: 'US', landingCap: 40, landingBonus: 0.40, softAttack: 4, armor: 2, note: '米海兵隊の水陸両用装軌車・珊瑚礁を越えて上陸可能' }],
-    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { owner: 'JP', softAttack: 6, defense: 8, note: '日本陸海軍陸戦隊の標準重機関銃・水際防御と拠点防衛の要' }],
-    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）' }],
-    ['type91_10cm', '九一式十糎榴弾砲', 'artillery', 2, { owner: 'JP', softAttack: 13, hardAttack: 5, coastalAttack: 6, note: '1935年時点の日本陸軍師団砲兵の主力軽榴弾砲' }],
-    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力' }],
-    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）' }],
-    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲' }],
-    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）' }],
-    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）' }],
-    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { owner: 'JP', airAttack: 12, hardAttack: 7, coastalAttack: 5, note: '陸海軍共通の標準高射砲・移動と展開が比較的容易' }],
+    ['type92_hmg', '九二式重機関銃', 'infantryWeapon', 1, { owner: 'JP', softAttack: 6, defense: 8, note: '日本陸海軍陸戦隊の標準重機関銃・水際防御と拠点防衛の要', build: mkGroundBuild(1935, 12, 15, [45, 80, 70], [15, 25, 25]) }],
+    ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）', build: mkGroundBuild(1936, 10, 18, [60, 110, 95], [20, 35, 35], 'jp_25mm_aa_net') }],
+    ['type91_10cm', '九一式十糎榴弾砲', 'artillery', 2, { owner: 'JP', softAttack: 13, hardAttack: 5, coastalAttack: 6, note: '1935年時点の日本陸軍師団砲兵の主力軽榴弾砲', build: mkGroundBuild(1935, 6, 18, [65, 110, 95], [20, 35, 35]) }],
+    ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力', build: mkGroundBuild(1937, 4, 24, [95, 150, 135], [30, 50, 50], 'jp_army_1937') }],
+    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）', build: mkGroundBuild(1938, 4, 24, [90, 145, 140], [30, 45, 50], 'jp_arm_landing_1937') }],
+    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲', build: mkGroundBuild(1940, 4, 27, [110, 175, 165], [35, 55, 60], 'jp_arm_aa_1940') }],
+    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）', build: mkGroundBuild(1943, 2, 30, [120, 190, 210], [40, 60, 75], 'jp_arm_fortress_1943') }],
+    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）', build: mkGroundBuild(1943, 2, 36, [150, 230, 260], [50, 75, 95], 'jp_arm_fortress_1943') }],
+    ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { owner: 'JP', airAttack: 12, hardAttack: 7, coastalAttack: 5, note: '陸海軍共通の標準高射砲・移動と展開が比較的容易', build: mkGroundBuild(1938, 6, 21, [80, 130, 115], [25, 45, 40], 'jp_arm_aa_1938') }],
     ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { owner: 'US', rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20, note: '米海兵防御大隊の主力平射沿岸砲・高い発射速度で駆逐艦・輸送船を阻止' }],
     ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { owner: 'US', rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19, note: '対空・対艦の双方に極めて高い性能を発揮する米軍最優秀両用砲' }],
     ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' }],
@@ -28,8 +33,8 @@
     ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { owner: 'US', airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6, note: '低空襲撃機に対して絶大な弾幕を張る高性能対空機関砲' }],
     ['cn_75mm_field', 'ボフォース／クルップ75mm野砲', 'artillery', 2, { owner: 'CN', softAttack: 11, hardAttack: 5, coastalAttack: 6, note: '中華民国国民革命軍の主力師団野砲・陣地防衛に広く配備' }],
     ['cn_20mm_aa', 'ゾロターン20mm対空機関砲', 'antiAir', 1, { owner: 'CN', airAttack: 8, softAttack: 5, defense: 5, note: '中華民国軍の主要都市・飛行場防空を担う20mm機関砲' }],
-    ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, fuelUsePerDay: 2, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う' }],
-    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効' }],
+    ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, fuelUsePerDay: 2, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う', build: mkGroundBuild(1935, 6, 21, [95, 105, 130], [30, 35, 45]) }],
+    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効', build: mkGroundBuild(1937, 6, 24, [125, 140, 175], [40, 45, 65], 'jp_army_1937') }],
     ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { owner: 'US', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, note: '厚い傾斜装甲と75mm砲を備える連合軍主力中戦車' }]
   ];
 
