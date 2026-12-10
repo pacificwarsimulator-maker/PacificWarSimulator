@@ -1,12 +1,12 @@
 (function(global) {
   const MIN_SCALE = 0.55, MAX_SCALE = 18.0;
-  const view = { scale: 3.4, offsetX: 0, offsetY: 0, initialized: false };
+  const view = { scale: 4.6, offsetX: 0, offsetY: 0, initialized: false };
   let lastHitRects = [];
 
   // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南38°S 〜 北58°N
   const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -38.0, MAX_LAT = 58.0;
   const CENTER_LAT = 22.0, CENTER_LON = 156.0, COS_REF = Math.cos((28 * Math.PI) / 180);
-  const HOME_FOCUS = { lat: 33.8, lon: 135.2, scale: 3.4 };
+  const HOME_FOCUS = { lat: 36.2, lon: 132.5, scale: 4.6 };
 
   const normalizeLon = (lon) => (lon < -30 ? lon + 360 : lon);
   const getPpd = (w, h) => Math.min(Math.max(120, w - 32) / ((MAX_LON - MIN_LON) * COS_REF), Math.max(120, h - 32) / (MAX_LAT - MIN_LAT));
@@ -205,6 +205,7 @@
     return '#eab308';
   }
 
+  const getMaxVisibleTier = (scale) => (scale < 3.8 ? 1 : scale < 5.6 ? 2 : 3);
   const tracePath = (ctx, pts, close = true) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); if (close) ctx.closePath(); };
 
   function isStrategicFleetVisible(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
@@ -255,10 +256,21 @@
     return true;
   }
 
+  function drawHexagon(ctx, cx, cy, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
   function drawStrategicMap(ctx, w, h, state) {
     if (!view.initialized) resetView(w, h);
     const logi = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const bases = state?.bases || [], allFleets = state?.fleets || [], zones = world?.STRATEGIC_SEA_ZONES || [];
+    const railways = world?.STRATEGIC_RAILWAYS || [], autoConvoys = state?.autoConvoys || [];
     const playerSide = state?.playerSide || 'JP', eraYear = state?.eraYear || 1935, eraMonth = state?.eraMonth || 1;
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, s = view.scale;
 
@@ -267,7 +279,7 @@
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
-    const maxVisibleTier = s < 1.35 ? 1 : s < 2.25 ? 2 : 3, occupied = [];
+    const maxVisibleTier = getMaxVisibleTier(s), occupied = [];
     lastHitRects = [];
     ctx.clearRect(0, 0, w, h);
 
@@ -339,6 +351,26 @@
     });
     ctx.restore();
 
+    const baseMap = new Map(bases.map((b) => [b.id, b]));
+
+    // 3.5. 鉄道・主要陸路網（ズーム倍率 x4.0 以上で詳細表示）
+    if (s >= 4.0 && railways.length) {
+      ctx.save();
+      railways.forEach((rw) => {
+        const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
+        if (!b1 || !b2) return;
+        const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
+        if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
+        // 枕木風の鉄道ライン表現
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.lineWidth = s >= 6.0 ? 2.4 : 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // 4. 戦略海域ゾーン
     const pendingSet = new Set((state?.pendingEncounters || []).map((e) => e.zoneId));
     ctx.save();
@@ -357,7 +389,7 @@
       ctx.lineWidth = isPending ? 2.0 : 0.9; ctx.setLineDash(isPending ? [4, 3] : [3, 4]);
       ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
 
-      if (isPending || s >= 3.6) {
+      if (isPending || s >= 4.2) {
         const zText = isPending ? `⚔交戦発生: ${z.name}` : z.name, zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
         ctx.font = zFont; const tw = ctx.measureText(zText).width;
         if (isPending) drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13);
@@ -366,8 +398,8 @@
     });
     ctx.restore();
 
-    // 5. シーレーン
-    const baseMap = new Map(bases.map((b) => [b.id, b])), drawnLines = new Set();
+    // 5. シーレーン＆自動輸送船団ルート
+    const drawnLines = new Set();
     ctx.save();
     bases.forEach((b) => (b.routes || []).forEach((rt) => {
       const dst = baseMap.get(rt.to); if (!dst) return;
@@ -379,9 +411,21 @@
       ctx.lineWidth = routeTier === 1 ? 1.3 : 0.9; ctx.setLineDash(routeTier === 1 ? [6, 4] : [3, 4]);
       ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     }));
+
+    // 自動往復輸送船団の航路ハイライト
+    autoConvoys.forEach((ac) => {
+      if (!ac.active || ac.owner !== playerSide) return;
+      const b1 = baseMap.get(ac.fromBaseId), b2 = baseMap.get(ac.toBaseId);
+      if (!b1 || !b2) return;
+      const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.52)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    });
     ctx.setLineDash([]); ctx.restore();
 
-    // 6. 拠点マーカー（外交関係4色）
+    // 6. 拠点マーカー（外交関係4色・港湾/工廠/内陸の形状差別化）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     [...bases].sort((a, b) => {
       const aSel = (selType === 'base' && selId === a.id) || selectedDockedBaseId === a.id ? 0 : 1;
@@ -393,12 +437,19 @@
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (pos.x < -30 || pos.x > w + 30 || pos.y < -30 || pos.y > h + 30) return;
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth), dockedCnt = dockedCountByBase.get(b.id) || 0;
+      const isInland = b.isPort === false || (b.portLv || 0) <= 0;
 
       ctx.save();
       if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.stroke(); }
-      const radius = bTier === 1 ? 5.6 : bTier === 2 ? 4.5 : 3.6;
-      ctx.fillStyle = col; ctx.beginPath();
-      if (b.isDockyard) ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2); else ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+      const radius = bTier === 1 ? 5.6 : bTier === 2 ? 4.6 : 3.8;
+      ctx.fillStyle = col;
+      if (b.isDockyard) {
+        ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
+      } else if (isInland) {
+        drawHexagon(ctx, pos.x, pos.y, radius + 0.6);
+      } else {
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+      }
       ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
 
       if (dockedCnt > 0) {
@@ -406,11 +457,12 @@
         ctx.beginPath(); ctx.arc(pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
-      const bLabel = `${dockedCnt > 0 && s >= 1.5 ? `⚓${dockedCnt}` : (b.isDockyard && s >= 1.8 ? '⚓' : '')}${b.short}`;
+      const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `⚓${dockedCnt}` : isInland && s >= 4.0 ? '🏭' : (b.isDockyard && s >= 1.8 ? '⚓' : '');
+      const bLabel = `${prefixIcon}${b.short}`;
       const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
       for (const [lx, ly] of [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12]]) {
-        if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.84)', isSel ? '#ffffff' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : null, w, h, occupied, 12, { type: 'base', item: b })) break;
+        if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : null, w, h, occupied, 12, { type: 'base', item: b })) break;
       }
       ctx.restore();
     });
@@ -447,7 +499,7 @@
       ctx.restore();
     });
 
-    // 8. 地理ラベル＆倍率表示
+    // 8. 地理ラベル＆倍率・LOD階層表示
     ctx.save();
     GEO_LABELS.forEach((gl) => {
       if ((gl.level === 'wide' && s >= 2.6) || (gl.level === 'medium' && s < 1.15) || (gl.level === 'detail' && s < 2.2)) return;
@@ -457,14 +509,15 @@
     });
     ctx.restore();
 
-    const zoomTag = `倍率 x${s.toFixed(1)} | ${maxVisibleTier === 1 ? '主要拠点表示' : maxVisibleTier === 2 ? '中規模拠点表示' : '全拠点詳細表示'}`;
+    const lodLabel = maxVisibleTier === 1 ? '広域（主要拠点）' : maxVisibleTier === 2 ? '標準（主要工業都市・港湾）' : '詳細（全鉱山・内陸拠点・鉄道網）';
+    const zoomTag = `倍率 x${s.toFixed(1)} | ${lodLabel}`;
     ctx.font = 'bold 9.5px monospace'; const ztw = ctx.measureText(zoomTag).width;
     ctx.fillStyle = 'rgba(6,18,30,0.85)'; ctx.fillRect(w - ztw - 56, h - 22, ztw + 10, 15);
     ctx.fillStyle = 'rgba(155,214,255,0.88)'; ctx.fillText(zoomTag, w - ztw - 51, h - 11);
   }
 
   function findHitUnit(cx, cy, w, h, bases, allFleets, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
-    const s = view.scale, maxVisibleTier = s < 1.35 ? 1 : s < 2.25 ? 2 : 3;
+    const s = view.scale, maxVisibleTier = getMaxVisibleTier(s);
     const seaFleets = (allFleets || []).filter((f) => !f.dockedBaseId && isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
     let best = null, minD = 24;
 
