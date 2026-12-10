@@ -104,15 +104,16 @@
 <script src="./game/strategic-economy.js"></script>
 <script src="./data/strategic-world.js"></script>
 <script src="./map/strategic-map.js"></script>
+<script src="./ui/common.js"></script>
 <script src="./ui/strategic-modals.js"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
-  const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround, ui = window.SolomonStrategicUI;
-  if (!api || !world || !smap || !ui) return;
+  const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround;
+  const ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
+  if (!api || !world || !smap || !ui || !cui) return;
 
-  const $ = (id) => document.getElementById(id);
-  const bindAll = (root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((el) => { el.onclick = (e) => fn(el.getAttribute(attr), el, e); });
+  const { $, bindAll, isFriendlyOwner } = cui;
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
 
@@ -122,38 +123,20 @@
   const logs = [], startScreen = $('start-screen');
 
   const getUiCtx = () => ({
-    strategicState,
-    addStratLog,
-    updateAll,
+    strategicState, addStratLog, updateAll,
     getSelection: () => ({ selectedType, selectedId }),
     setSelection: (t, id) => { selectedType = t; selectedId = id; routeAssignMode = false; }
   });
 
-  bindAll(document, 'data-close-modal', (id) => $(id)?.classList.remove('open'));
-  document.querySelectorAll('.modal-backdrop').forEach((m) => { m.onclick = (e) => { if (e.target === m) m.classList.remove('open'); }; });
+  cui.initCommonModalClosers();
   bindAll($('theater-bar'), 'data-theater', (val) => { const [lat, lon, sc] = val.split(',').map(Number); smap.focusGeo(lat, lon, sc, viewW, viewH); updateAll(); });
 
-  [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']].forEach(([bId, pId, openText, closeText]) => {
-    $(bId).onclick = () => { $(bId).textContent = $(pId).classList.toggle('collapsed') ? openText : closeText; resize(); };
-  });
-
-  const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-  const syncFsBtn = () => { const on = Boolean(getFsEl()); $('fullscreen-btn').textContent = on ? '✕ 通常表示' : '[ ] 全画面'; $('fullscreen-btn').classList.toggle('active', on); };
-  $('fullscreen-btn').onclick = async () => {
-    const r = document.documentElement;
-    try {
-      if (!getFsEl()) {
-        if (r.requestFullscreen) await r.requestFullscreen({ navigationUI: 'hide' });
-        else if (r.webkitRequestFullscreen) r.webkitRequestFullscreen();
-        else return addStratLog('お使いのブラウザは全画面API未対応です。');
-      } else if (document.exitFullscreen) await document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch { addStratLog('全画面表示に切り替えられませんでした。'); }
-    setTimeout(resize, 120);
-  };
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { syncFsBtn(); setTimeout(resize, 100); }));
-
-  const isFriendlyOwner = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(api.isAlliedFaction?.(owner, side)));
+  const resize = cui.createCanvasResizer(canvas, ctx, smap, (w, h) => { viewW = w; viewH = h; }, () => {
+    updateAll();
+    ui.redrawOpenTechConnectors(strategicState.playerSide);
+  }, true);
+  cui.bindPanelToggles([['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']], resize);
+  cui.bindFullscreenButton('fullscreen-btn', resize, addStratLog);
 
   function findNearbyEntryBase(fleet, bases, maxRangeNm = 45.0) {
     if (!fleet) return null;
@@ -194,53 +177,6 @@
     fleet.dockedBaseId = base.id; fleet.waypoints = [];
   }
 
-  // 旧セーブデータ（5物資形式・旧拠点リスト）を12物資・産業施設・鉄道網形式へ自動移行する
-  function migrateStrategicBasesTo12Resources(st) {
-    if (!st || !world.createStrategicBases) return;
-    if (!Array.isArray(st.bases)) st.bases = [];
-    const freshBases = world.createStrategicBases(st.scenarioId || 'long_1935_01_01');
-    const freshMap = new Map(freshBases.map((fb) => [fb.id, fb]));
-    const existingIds = new Set(st.bases.map((b) => b.id));
-
-    st.bases.forEach((b) => {
-      const ref = freshMap.get(b.id);
-      if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
-        const oldFuel = b.fuel || 0;
-        const oldCement = b.cement || 0;
-        b.crudeOil = typeof b.crudeOil === 'number' ? b.crudeOil : (ref?.crudeOil || 0);
-        b.heavyOil = typeof b.heavyOil === 'number' ? b.heavyOil : Math.max(ref?.heavyOil || 0, Math.round(oldFuel * 0.55));
-        b.diesel = typeof b.diesel === 'number' ? b.diesel : Math.max(ref?.diesel || 0, Math.round(oldFuel * 0.25));
-        b.avgas = typeof b.avgas === 'number' ? b.avgas : Math.max(ref?.avgas || 0, Math.round(oldFuel * 0.20));
-        b.ironOre = typeof b.ironOre === 'number' ? b.ironOre : (ref?.ironOre || 0);
-        b.iron = typeof b.iron === 'number' ? b.iron : Math.max(ref?.iron || 0, Math.round(oldCement * 0.6));
-        b.bauxite = typeof b.bauxite === 'number' ? b.bauxite : (ref?.bauxite || 0);
-        b.aluminum = typeof b.aluminum === 'number' ? b.aluminum : Math.max(ref?.aluminum || 0, Math.round(oldCement * 0.25));
-        if (ref) {
-          b.industry = { ...ref.industry, ...(b.industry || {}) };
-          b.industryDamage = b.industryDamage || {};
-          b.prodPerTurn = { ...ref.prodPerTurn };
-          b.maxStock = { ...ref.maxStock };
-          b.isPort = ref.isPort;
-          b.canLand = ref.canLand;
-          b.tier = ref.tier;
-          b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
-        }
-      }
-      if (ref && (!Array.isArray(b.landRoutes) || !b.landRoutes.length) && ref.landRoutes?.length) {
-        b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
-      }
-      api.syncBaseFuelTotal?.(b);
-      api.ensureBaseIntel?.(b);
-    });
-
-    // 旧セーブに存在しない新規追加拠点（京浜・中京・阪神・北九州・室蘭・釜石・宇部・朝鮮・満州各都市）を補完
-    freshBases.forEach((fb) => {
-      if (!existingIds.has(fb.id)) {
-        st.bases.push(fb);
-      }
-    });
-  }
-
   function hydrateStrategicState(st, isReturnedFromTactical = false) {
     if (!st.factions) st.factions = {};
     const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
@@ -249,7 +185,7 @@
     if (!Array.isArray(st.triggeredEventIds)) st.triggeredEventIds = [];
     if (!Array.isArray(st.pendingEncounters)) st.pendingEncounters = [];
     if (!Array.isArray(st.autoConvoys)) st.autoConvoys = [];
-    migrateStrategicBasesTo12Resources(st);
+    api.migrateStrategicBasesTo12Resources?.(st);
     api.ensureStrategicStockpile?.(st);
     (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       if (!st.factions[code]) st.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
@@ -417,7 +353,7 @@
       if (airKeys.length) carrierTransferHtml = `<div class="box" style="border-color:#52c41a;"><b>✈ 艦載機を${nearAirBase.short}へ空輸補充（片道発進）:</b><div class="chip-row">${airKeys.map((ak) => `<button type="button" class="chip ok" data-cv-transfer="${ak}:${Math.min(6, fleetAirMap[ak])}">${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}(${fleetAirMap[ak]}機) → 6機発進補充</button>`).join('')}</div></div>`;
     }
 
-    const actionsHtml = isOwn ? `<div class="chip-row">${dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : ''}${entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">⚓ ${entryBase.short}へ入港</button>` : ''}<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図タップ)' : '広域航路を指定'}</button>${f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : ''}<button type="button" class="chip drill" id="btn-fleet-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演練実施済(次T可)' : '🎯 艦隊演練（戦訓獲得）'}</button>${alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : ''}${dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : ''}${hasEqCargo && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">📦 輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''}</div>` : '';
+    const actionsHtml = isOwn ? `<div class="chip-row">${dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : ''}${entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">⚓ ${entryBase.short}へ入港</button>' : ''}<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図タップ)' : '広域航路を指定'}</button>${f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : ''}<button type="button" class="chip drill" id="btn-fleet-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演練実施済(次T可)' : '🎯 艦隊演練（戦訓獲得）'}</button>${alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : ''}${dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : ''}${hasEqCargo && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">📦 輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''}</div>` : '';
     const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('')}</div></div>` : '';
 
     det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): ${Math.round(f.fuel)}/${f.maxFuel} ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${convoyRouteBadge}${eqCargoText}${actionsHtml}</div>${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
@@ -487,60 +423,29 @@
   $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx()) : addStratLog('現在交戦中の海域はありません。');
   $('btn-save-strat').onclick = () => { localStorage.setItem('pacificwar_strategic_save', JSON.stringify(strategicState)); addStratLog('戦略セーブデータをブラウザに保存しました。'); };
 
-  function attachPanZoom(el, mapApi, minS, maxS, onTap) {
-    let drag = false, moved = false, lx = 0, ly = 0, pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
-    const zoomAt = (f, px = viewW * 0.5, py = viewH * 0.5) => {
-      const c = mapApi.getView(), n = Math.max(minS, Math.min(maxS, c.scale * f)), r = n / c.scale, cx = viewW * 0.5, cy = viewH * 0.5;
-      mapApi.setView(n, (px - cx) - ((px - cx) - c.offsetX) * r, (py - cy) - ((py - cy) - c.offsetY) * r, viewW, viewH); updateAll();
-    };
-    const sDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; };
-    const mDrag = (x, y) => { if (!drag) return; if (Math.hypot(x - lx, y - ly) > 6) moved = true; if (moved) { const c = mapApi.getView(); mapApi.setView(c.scale, c.offsetX + (x - lx), c.offsetY + (y - ly), viewW, viewH); updateAll(); } lx = x; ly = y; };
-    const eDrag = (cx, cy) => { if (drag && !moved && !pinching && typeof cx === 'number') { const r = el.getBoundingClientRect(); onTap(cx - r.left, cy - r.top); } drag = false; };
-    const sPinch = (t0, t1) => { drag = false; moved = pinching = true; pDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY); pScale = mapApi.getView().scale; };
-
-    el.addEventListener('touchstart', (e) => { lastT = Date.now(); tCnt = e.touches.length; if (tCnt === 1) { pinching = false; sDrag(e.touches[0].clientX, e.touches[0].clientY); } else if (tCnt >= 2) sPinch(e.touches[0], e.touches[1]); }, { passive: true });
-    el.addEventListener('touchmove', (e) => {
-      lastT = Date.now();
-      if (e.touches.length !== tCnt) { tCnt = e.touches.length; if (tCnt === 1) { sDrag(e.touches[0].clientX, e.touches[0].clientY); moved = true; } else if (tCnt >= 2) sPinch(e.touches[0], e.touches[1]); return; }
-      if (tCnt === 1) mDrag(e.touches[0].clientX, e.touches[0].clientY);
-      else if (tCnt >= 2 && pDist) { const t0 = e.touches[0], t1 = e.touches[1], d = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY); if (d > 0) { const r = el.getBoundingClientRect(); zoomAt(Math.max(minS, Math.min(maxS, pScale * (d / pDist))) / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top); } }
-    }, { passive: true });
-    el.addEventListener('touchend', (e) => { lastT = Date.now(); tCnt = e.touches.length; if (tCnt === 0) { const t = e.changedTouches[0]; eDrag(t?.clientX, t?.clientY); pDist = null; pinching = false; } else if (tCnt === 1) { sDrag(e.touches[0].clientX, e.touches[0].clientY); moved = true; } }, { passive: true });
-    el.addEventListener('touchcancel', () => { lastT = Date.now(); drag = moved = pinching = false; pDist = null; tCnt = 0; }, { passive: true });
-    el.addEventListener('mousedown', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) sDrag(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', (e) => { if (Date.now() - lastT >= 500) mDrag(e.clientX, e.clientY); });
-    window.addEventListener('mouseup', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) eDrag(e.clientX, e.clientY); });
-    el.addEventListener('wheel', (e) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.22 : 0.82, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-    return zoomAt;
-  }
-
-  const zoomAt = attachPanZoom(canvas, smap, 0.55, 18.0, (sx, sy) => {
-    if (routeAssignMode && selectedType === 'fleet') {
-      const f = strategicState.fleets.find((x) => x.id === selectedId && x.owner === strategicState.playerSide);
-      if (f) {
-        if (f.dockedBaseId) undockFleetToSea(f, strategicState.bases);
-        const g = smap.pixelToGeo(sx, sy, viewW, viewH);
-        (f.waypoints = f.waypoints || []).push([g.lat, g.lon]);
-        addStratLog(`${f.short}: 戦略目標地点（${g.lat}, ${g.lon}）を追加設定しました。`); updateAll(); return;
+  const zoomAt = cui.attachPanZoom(canvas, smap, {
+    minS: 0.55, maxS: 18.0, wheelStep: 1.22,
+    getSize: () => ({ w: viewW, h: viewH }),
+    onUpdate: updateAll,
+    onTap: (sx, sy) => {
+      if (routeAssignMode && selectedType === 'fleet') {
+        const f = strategicState.fleets.find((x) => x.id === selectedId && x.owner === strategicState.playerSide);
+        if (f) {
+          if (f.dockedBaseId) undockFleetToSea(f, strategicState.bases);
+          const g = smap.pixelToGeo(sx, sy, viewW, viewH);
+          (f.waypoints = f.waypoints || []).push([g.lat, g.lon]);
+          addStratLog(`${f.short}: 戦略目標地点（${g.lat}, ${g.lon}）を追加設定しました。`); updateAll(); return;
+        }
       }
+      const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+      const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month);
+      if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; updateAll(); }
     }
-    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-    const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month);
-    if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; updateAll(); }
   });
 
-  $('z-in').onclick = () => zoomAt(1.3); $('z-out').onclick = () => zoomAt(0.77); $('z-reset').onclick = () => { smap.resetView(viewW, viewH); updateAll(); };
-
-  function resize() {
-    const rect = canvas.parentElement.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = Math.max(120, rect.width); viewH = Math.max(120, rect.height);
-    canvas.width = Math.floor(viewW * dpr); canvas.height = Math.floor(viewH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cur = smap.getView();
-    if (cur.initialized) smap.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH);
-    updateAll();
-    ui.redrawOpenTechConnectors(strategicState.playerSide);
-  }
+  $('z-in').onclick = () => zoomAt(1.3);
+  $('z-out').onclick = () => zoomAt(0.77);
+  $('z-reset').onclick = () => { smap.resetView(viewW, viewH); updateAll(); };
 
   window.addEventListener('resize', resize);
   renderScenarioCards(); resize();
