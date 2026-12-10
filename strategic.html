@@ -194,6 +194,53 @@
     fleet.dockedBaseId = base.id; fleet.waypoints = [];
   }
 
+  // 旧セーブデータ（5物資形式・旧拠点リスト）を12物資・産業施設・鉄道網形式へ自動移行する
+  function migrateStrategicBasesTo12Resources(st) {
+    if (!st || !world.createStrategicBases) return;
+    if (!Array.isArray(st.bases)) st.bases = [];
+    const freshBases = world.createStrategicBases(st.scenarioId || 'long_1935_01_01');
+    const freshMap = new Map(freshBases.map((fb) => [fb.id, fb]));
+    const existingIds = new Set(st.bases.map((b) => b.id));
+
+    st.bases.forEach((b) => {
+      const ref = freshMap.get(b.id);
+      if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
+        const oldFuel = b.fuel || 0;
+        const oldCement = b.cement || 0;
+        b.crudeOil = typeof b.crudeOil === 'number' ? b.crudeOil : (ref?.crudeOil || 0);
+        b.heavyOil = typeof b.heavyOil === 'number' ? b.heavyOil : Math.max(ref?.heavyOil || 0, Math.round(oldFuel * 0.55));
+        b.diesel = typeof b.diesel === 'number' ? b.diesel : Math.max(ref?.diesel || 0, Math.round(oldFuel * 0.25));
+        b.avgas = typeof b.avgas === 'number' ? b.avgas : Math.max(ref?.avgas || 0, Math.round(oldFuel * 0.20));
+        b.ironOre = typeof b.ironOre === 'number' ? b.ironOre : (ref?.ironOre || 0);
+        b.iron = typeof b.iron === 'number' ? b.iron : Math.max(ref?.iron || 0, Math.round(oldCement * 0.6));
+        b.bauxite = typeof b.bauxite === 'number' ? b.bauxite : (ref?.bauxite || 0);
+        b.aluminum = typeof b.aluminum === 'number' ? b.aluminum : Math.max(ref?.aluminum || 0, Math.round(oldCement * 0.25));
+        if (ref) {
+          b.industry = { ...ref.industry, ...(b.industry || {}) };
+          b.industryDamage = b.industryDamage || {};
+          b.prodPerTurn = { ...ref.prodPerTurn };
+          b.maxStock = { ...ref.maxStock };
+          b.isPort = ref.isPort;
+          b.canLand = ref.canLand;
+          b.tier = ref.tier;
+          b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
+        }
+      }
+      if (ref && (!Array.isArray(b.landRoutes) || !b.landRoutes.length) && ref.landRoutes?.length) {
+        b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
+      }
+      api.syncBaseFuelTotal?.(b);
+      api.ensureBaseIntel?.(b);
+    });
+
+    // 旧セーブに存在しない新規追加拠点（京浜・中京・阪神・北九州・室蘭・釜石・宇部・朝鮮・満州各都市）を補完
+    freshBases.forEach((fb) => {
+      if (!existingIds.has(fb.id)) {
+        st.bases.push(fb);
+      }
+    });
+  }
+
   function hydrateStrategicState(st, isReturnedFromTactical = false) {
     if (!st.factions) st.factions = {};
     const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
@@ -202,6 +249,7 @@
     if (!Array.isArray(st.triggeredEventIds)) st.triggeredEventIds = [];
     if (!Array.isArray(st.pendingEncounters)) st.pendingEncounters = [];
     if (!Array.isArray(st.autoConvoys)) st.autoConvoys = [];
+    migrateStrategicBasesTo12Resources(st);
     api.ensureStrategicStockpile?.(st);
     (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       if (!st.factions[code]) st.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
@@ -369,7 +417,7 @@
       if (airKeys.length) carrierTransferHtml = `<div class="box" style="border-color:#52c41a;"><b>✈ 艦載機を${nearAirBase.short}へ空輸補充（片道発進）:</b><div class="chip-row">${airKeys.map((ak) => `<button type="button" class="chip ok" data-cv-transfer="${ak}:${Math.min(6, fleetAirMap[ak])}">${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}(${fleetAirMap[ak]}機) → 6機発進補充</button>`).join('')}</div></div>`;
     }
 
-    const actionsHtml = isOwn ? `<div class="chip-row">${dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : ''}${entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">⚓ ${entryBase.short}へ入港</button>' : ''}<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図タップ)' : '広域航路を指定'}</button>${f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : ''}<button type="button" class="chip drill" id="btn-fleet-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演練実施済(次T可)' : '🎯 艦隊演練（戦訓獲得）'}</button>${alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : ''}${dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : ''}${hasEqCargo && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">📦 輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''}</div>` : '';
+    const actionsHtml = isOwn ? `<div class="chip-row">${dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : ''}${entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">⚓ ${entryBase.short}へ入港</button>` : ''}<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図タップ)' : '広域航路を指定'}</button>${f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : ''}<button type="button" class="chip drill" id="btn-fleet-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演練実施済(次T可)' : '🎯 艦隊演練（戦訓獲得）'}</button>${alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : ''}${dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : ''}${hasEqCargo && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">📦 輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''}</div>` : '';
     const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('')}</div></div>` : '';
 
     det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): ${Math.round(f.fuel)}/${f.maxFuel} ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${convoyRouteBadge}${eqCargoText}${actionsHtml}</div>${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
