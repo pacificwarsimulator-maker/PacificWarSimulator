@@ -6,185 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-  header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; flex-shrink: 0; }
-  .header-left, .header-right { display: flex; align-items: center; gap: 5px; }
-  .header-left { min-width: 0; overflow: hidden; gap: 6px; }
-  .header-right { flex-shrink: 0; }
-  .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
-  .turn-badge { background: rgba(16, 42, 68, 0.9); border: 1px solid #2b5b84; border-radius: 4px; padding: 2px 5px; font-size: 10px; color: #e6f3ff; white-space: nowrap; }
-  .turn-badge.night { border-color: #4f6d9a; background: #0a1324; color: #b9d1f5; }
-  .turn-badge.twilight { border-color: #8b5cf6; background: #1d1533; color: #e2d4ff; }
-  .hdr-btn, .next-turn-btn { border-radius: 4px; padding: 3px 6px; font-size: 10.5px; font-weight: bold; touch-action: manipulation; white-space: nowrap; flex-shrink: 0; }
-  .hdr-btn { background: #102a44; border: 1px solid #356d9c; color: #d8e8f5; }
-  .hdr-btn:active { background: #1d4b75; }
-  .hdr-btn.active { background: #154534; border-color: #52c41a; color: #d9f7be; }
-  .hdr-btn.return-strat { background: #3b2609; border-color: #ffd166; color: #fff3c4; }
-  .next-turn-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; padding: 3px 7px; }
-  .next-turn-btn:active { background: #2366a3; }
-  .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; }
-  @media (max-width: 780px) { .title { display: none; } }
-
-  #main-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-  #map-container { flex: 1; position: relative; overflow: hidden; min-height: 140px; min-width: 0; background: radial-gradient(circle at 50% 45%, #091d30 0%, #040d16 100%); }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  canvas:active { cursor: grabbing; }
-
-  .map-btn { border: 1px solid rgba(64, 126, 178, 0.65); background: rgba(8, 22, 36, 0.82); color: #cfe7fa; font-weight: bold; display: flex; align-items: center; justify-content: center; touch-action: manipulation; backdrop-filter: blur(2px); }
-  .map-btn:active { background: rgba(28, 72, 110, 0.92); }
-  .panel-toggle-btn { position: absolute; top: 7px; z-index: 6; height: 24px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
-  #toggle-left { left: 7px; }
-  #toggle-right { right: 7px; }
-  .zoom-controls { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
-  .zoom-btn { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
-  .zoom-btn.reset-btn { font-size: 10px; }
-
-  .side-panel { background: #0a1929; border-top: 1px solid #1d4263; padding: 6px 8px; font-size: 11px; line-height: 1.4; overflow-y: auto; }
-  @media (orientation: portrait) { .side-panel { max-height: 31dvh; flex-shrink: 0; } }
-  .panel-heading { font-size: 11px; font-weight: bold; color: #7cc4f8; border-bottom: 1px solid rgba(43, 91, 132, 0.5); padding-bottom: 2px; margin-bottom: 4px; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-  .quick-jump-select { background: #0f263d; border: 1px solid #356d9c; color: #e2f2ff; border-radius: 4px; padding: 1px 4px; font-size: 10px; max-width: 138px; }
-  .unit-name { font-size: 12px; font-weight: bold; margin-bottom: 3px; }
-  .owner-jp { color: #ff7b7b; } .owner-us { color: #6eb5ff; } .owner-it { color: #4ade80; } .owner-uk { color: #38bdf8; }
-  .owner-nl { color: #fb923c; } .owner-de { color: #cbd5e1; } .owner-au { color: #34d399; } .owner-cn { color: #60a5fa; }
-  .owner-ccp { color: #f87171; } .owner-man { color: #facc15; } .owner-th { color: #c084fc; } .owner-neutral { color: #a7b8c9; }
-  .unit-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #b7d2eb; font-size: 10.5px; }
-  .facility-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold; background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff; }
-  .facility-badge.ghost-badge { background: rgba(66, 44, 14, 0.85); border-color: #d48806; color: #ffe58f; }
-  .facility-badge.ground-badge { background: rgba(74, 24, 14, 0.90); border-color: #ff9f43; color: #ffd591; }
-  .ship-list-box { width: 100%; background: rgba(6, 16, 28, 0.78); border: 1px solid rgba(43, 91, 132, 0.45); border-radius: 4px; padding: 4px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.35; }
-  .ground-battle-box { width: 100%; background: rgba(46, 20, 12, 0.88); border: 1px solid #ff9f43; border-radius: 4px; padding: 5px 6px; font-size: 10px; color: #ffd591; }
-  .front-bar { display: flex; height: 8px; border-radius: 3px; overflow: hidden; border: 1px solid #1e4366; margin: 4px 0; background: #091b2e; }
-  .front-bar-jp { background: #ff6b6b; height: 100%; }
-  .front-bar-us { background: #5ca8ff; height: 100%; }
-  .supply-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 6px; width: 100%; background: rgba(6, 18, 32, 0.85); border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 6px; font-size: 10px; }
-  .recon-panel-box { width: 100%; background: rgba(12, 36, 28, 0.92); border: 1px solid #52c41a; border-radius: 5px; padding: 6px 7px; font-size: 10px; color: #d9f7be; margin-bottom: 5px; }
-  .strike-panel-box { width: 100%; background: rgba(48, 18, 16, 0.92); border: 1px solid #ff7875; border-radius: 5px; padding: 6px 7px; font-size: 10px; color: #ffd6d6; margin-bottom: 5px; }
-  .recon-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
-  .recon-launch-btn { flex: 1; padding: 5px 6px; border-radius: 4px; background: #1e5c2b; border: 1px solid #73d13d; color: #fff; font-weight: bold; font-size: 10.5px; touch-action: manipulation; }
-  .recon-launch-btn:active { background: #2c7a3d; }
-  .ship-chip-wrap, .route-chip-list { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; width: 100%; }
-  .ship-chip, .route-chip { background: #0f263d; border: 1px solid #2b5b84; color: #d5ebff; border-radius: 4px; padding: 2px 5px; font-size: 10px; touch-action: manipulation; }
-  .route-chip { background: #102a44; color: #cbe6ff; }
-  .route-chip.form-chip { flex: 1; text-align: center; padding: 2px; font-size: 9.5px; }
-  .route-chip.active, .route-chip:active { background: #1d4b75; border-color: #ffd166; color: #fff3c4; }
-  .route-chip.radio-silent { background: #112a26; border-color: #389e0d; color: #b7eb8f; }
-  .route-chip.radio-open { background: #3d280b; border-color: #faad14; color: #ffe58f; font-weight: bold; }
-  .route-chip.asw-active { background: #0e344d; border-color: #40a9ff; color: #bae7ff; font-weight: bold; }
-  .route-chip.rearm-busy { background: #3b1c0c; border-color: #ff7a45; color: #ffd8bf; }
-  .route-chip.port-op { background: #11324d; border-color: #40a9ff; color: #e6f7ff; font-weight: bold; }
-  .route-chip.bombard-op { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
-  .route-chip.amphib-op { background: #42250b; border-color: #ffa940; color: #ffe7ba; font-weight: bold; }
-  .route-chip.land-op { background: #1a3318; border-color: #73d13d; color: #d9f7be; font-weight: bold; }
-  .route-chip.withdraw-op { background: #3b2609; border-color: #ffd166; color: #fff3c4; font-weight: bold; }
-  .route-chip:disabled { opacity: 0.45; }
-  .ship-chip.enemy-chip { cursor: default; }
-  .ship-chip.dmg-minor { border-color: #d4b106; color: #fff1b8; }
-  .ship-chip.dmg-med { background: #33270b; border-color: #faad14; color: #ffe58f; }
-  .ship-chip.dmg-heavy { background: #3b1216; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
-  .warn-text { color: #ff7875; font-weight: bold; } .ok-text { color: #73d13d; font-weight: bold; }
-
-  #right-panel { display: flex; flex-direction: column; overflow: hidden; }
-  .log-filter-bar { display: flex; gap: 3px; margin-bottom: 4px; flex-shrink: 0; }
-  .log-filter-btn { flex: 1; padding: 2px 4px; border-radius: 3px; border: 1px solid #23496b; background: #091b2e; color: #9bc0e0; font-size: 9.5px; font-weight: bold; touch-action: manipulation; white-space: nowrap; }
-  .log-filter-btn.active { background: #174978; border-color: #5cc8ff; color: #fff; }
-  .log-expand-btn { background: #102a44; border: 1px solid #356d9c; color: #bfe0ff; border-radius: 3px; padding: 1px 5px; font-size: 9.5px; font-weight: bold; touch-action: manipulation; }
-
-  #log-box, #log-modal-list { background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 5px; font-size: 10.5px; line-height: 1.4; overflow-y: auto; color: #b5cde3; }
-  #log-box { flex: 1; min-height: 54px; }
-  #log-modal-list { max-height: 70dvh; font-size: 11.5px; line-height: 1.48; }
-
-  .log-turn-block { border: 1px solid rgba(43, 91, 132, 0.45); border-radius: 4px; margin-bottom: 5px; background: rgba(7, 18, 30, 0.85); overflow: hidden; }
-  .log-turn-block:last-child { margin-bottom: 0; }
-  .log-turn-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 3px 6px; background: rgba(20, 62, 102, 0.45); border: none; border-bottom: 1px solid rgba(43, 91, 132, 0.4); color: #8ad0ff; font-size: 10px; font-weight: bold; text-align: left; touch-action: manipulation; cursor: pointer; }
-  .log-turn-block.collapsed-block .log-turn-header { border-bottom: none; background: rgba(13, 38, 64, 0.38); color: #7ca5c9; }
-  .log-turn-block.has-combat .log-turn-header { background: rgba(68, 34, 14, 0.52); color: #ffd591; border-bottom-color: rgba(250, 140, 22, 0.45); }
-  .log-turn-block.has-sink .log-turn-header { background: rgba(78, 18, 22, 0.58); color: #ffa39e; border-bottom-color: rgba(255, 77, 79, 0.48); }
-  .log-turn-badges { display: flex; gap: 3px; flex-shrink: 0; font-size: 9px; }
-  .log-mini-tag { padding: 0 4px; border-radius: 2px; background: rgba(8, 22, 36, 0.75); border: 1px solid rgba(92, 200, 255, 0.35); color: #bfe0ff; }
-  .log-mini-tag.combat { border-color: rgba(250, 140, 22, 0.6); color: #ffd591; }
-  .log-mini-tag.sink { border-color: rgba(255, 77, 79, 0.7); color: #ffa39e; }
-  .log-mini-tag.recon { border-color: rgba(82, 196, 26, 0.55); color: #b7eb8f; }
-  .log-turn-items { padding: 2px 4px; }
-  .log-turn-block.collapsed-block .log-turn-items { display: none; }
-
-  .log-item { padding: 2px 4px; border-bottom: 1px dashed rgba(30, 67, 102, 0.4); border-radius: 2px; }
-  .log-item:last-child { border-bottom: none; }
-  .log-item.log-sink { background: rgba(74, 18, 22, 0.52); color: #ffa39e; font-weight: bold; border-left: 2px solid #ff4d4f; }
-  .log-item.log-combat { background: rgba(68, 36, 12, 0.38); color: #ffd591; border-left: 2px solid #fa8c16; }
-  .log-item.log-recon { background: rgba(14, 48, 32, 0.38); color: #b7eb8f; border-left: 2px solid #52c41a; }
-  .log-item.log-warn { color: #ffe58f; }
-  .log-item.log-sec { color: #7cc4f8; font-weight: bold; background: rgba(16, 42, 68, 0.35); margin-top: 2px; }
-
-  #mode-bar { display: flex; gap: 3px; padding: 5px 6px; background: #081523; border-top: 1px solid #1d4263; flex-shrink: 0; }
-  .mode-btn { flex: 1; min-width: 0; padding: 6px 2px; border-radius: 5px; border: 1px solid #1e4366; background: #0d2238; color: #b8d5ef; font-size: 10px; font-weight: bold; touch-action: manipulation; white-space: nowrap; }
-  .mode-btn.active { background: #17436e; border-color: #5cc8ff; color: #fff; }
-  .mode-btn.air-recon.active { background: #154534; border-color: #52c41a; color: #d9f7be; }
-  .mode-btn.air-strike.active { background: #4a1c16; border-color: #ff7875; color: #ffd6d6; }
-  .mode-btn.undo { flex: 0.72; background: #262112; border-color: #d48806; color: #ffe58f; }
-  .mode-btn.danger { flex: 0.72; background: #331419; border-color: #a8323e; color: #ffccc7; }
-  .mode-btn:disabled { opacity: 0.38; }
-
-  .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.86); display: none; align-items: center; justify-content: center; padding: 10px; }
-  .modal-backdrop.open { display: flex; }
-  .ship-modal-card { width: 100%; max-width: 680px; max-height: 92dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 0 10px 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); font-size: 11px; }
-  .ship-modal-header { position: sticky; top: 0; z-index: 8; background: #0b1d30; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding: 9px 0 7px; margin-bottom: 8px; gap: 6px; }
-  .close-modal-btn { background: #1b3b5c; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold; flex-shrink: 0; touch-action: manipulation; }
-  .hull-diagram { background: linear-gradient(180deg, #07192b 0%, #09243d 58%, #04101c 58%, #030b14 100%); border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
-  .diagram-axis { display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; color: #8fb7d9; margin-bottom: 4px; }
-  .zone-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-  .zone-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
-  .zone-col-label { text-align: center; font-size: 9px; color: #6c96bd; border-bottom: 1px dashed rgba(64,126,178,0.3); padding-bottom: 1px; }
-  .ship-silhouette-wrap { margin: 5px 0; display: flex; align-items: center; gap: 6px; }
-  .ship-silhouette-wrap .side-svg { flex: 1; min-width: 0; height: 74px; display: block; }
-  .ship-silhouette-wrap .list-svg { width: 82px; height: 74px; flex-shrink: 0; display: block; background: rgba(4, 14, 26, 0.72); border: 1px solid #1e4366; border-radius: 4px; }
-  .hull-caption { text-align: center; font-size: 9.5px; color: #bfe0ff; margin-top: -2px; margin-bottom: 4px; }
-  .part-badge { padding: 2px 4px; border-radius: 3px; font-size: 9px; line-height: 1.25; border: 1px solid #389e0d; background: rgba(16, 50, 36, 0.92); color: #d9f7be; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
-  .part-badge.warn { background: #3b2d0a; border-color: #faad14; color: #fff1b8; }
-  .part-badge.fire { background: #4a1216; border-color: #ff4d4f; color: #ffccc7; font-weight: bold; }
-  .part-badge.flood { background: #0d2b4d; border-color: #40a9ff; color: #bae7ff; font-weight: bold; }
-  .part-badge.dead { background: #1f1f1f; border-color: #595959; color: #8c8c8c; text-decoration: line-through; }
-  .side-tag { display: inline-block; padding: 0 3px; margin-right: 3px; border-radius: 2px; font-size: 8px; font-weight: bold; line-height: 1.35; }
-  .side-tag.port { background: rgba(14, 116, 144, 0.55); border: 1px solid #38bdf8; color: #bae6fd; }
-  .side-tag.starboard { background: rgba(180, 83, 9, 0.55); border: 1px solid #fbbf24; color: #fef08a; }
-  .spec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 8px; background: rgba(6, 16, 28, 0.85); border: 1px solid #1e4366; border-radius: 5px; padding: 8px 9px; font-size: 10.5px; line-height: 1.38; }
-  .spec-full { grid-column: 1 / -1; }
-  .split-check-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border: 1px solid #1e4366; border-radius: 4px; background: rgba(8, 22, 38, 0.85); margin-bottom: 4px; cursor: pointer; }
-  .split-check-row input { transform: scale(1.2); }
-
-  .cat-sticky-nav { position: sticky; top: 37px; z-index: 7; background: #0b1d30; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(43, 91, 132, 0.45); }
-  .cat-tabs { display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap; }
-  .cat-tabs:last-child { margin-bottom: 0; }
-  .cat-tab { flex: 1; padding: 5px 4px; border-radius: 4px; border: 1px solid #2b5b84; background: #0f263d; color: #b7d2eb; font-size: 10px; font-weight: bold; text-align: center; touch-action: manipulation; white-space: nowrap; }
-  .cat-tab.active { background: #1b4b75; border-color: #ffd166; color: #fff3c4; }
-  .cat-tab.ally-tab.active { background: #133c2b; border-color: #4ade80; color: #dcfce7; }
-  .cat-tab.enemy-tab.active { background: #4a1c16; border-color: #ff7875; color: #ffd6d6; }
-  .cat-subtabs { display: flex; gap: 4px; flex-wrap: wrap; }
-  .cat-subtab { flex: 1; min-width: 40px; padding: 3px 4px; border-radius: 4px; border: 1px solid #23496b; background: #091b2e; color: #9bc0e0; font-size: 9.5px; font-weight: bold; text-align: center; touch-action: manipulation; }
-  .cat-subtab.active { background: #163d61; border-color: #5cc8ff; color: #e6f7ff; }
-  .cat-entry { background: rgba(6, 16, 28, 0.88); border: 1px solid #1e4366; border-radius: 6px; padding: 7px 8px; margin-bottom: 7px; }
-  .cat-entry.unknown { opacity: 0.65; border-style: dashed; border-color: #3a5673; }
-  .cat-entry-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-bottom: 1px dashed rgba(64,126,178,0.35); padding-bottom: 4px; margin-bottom: 5px; }
-  .intel-pill { font-size: 9.5px; padding: 1px 6px; border-radius: 3px; font-weight: bold; background: #102a44; border: 1px solid #356d9c; color: #91d5ff; white-space: nowrap; }
-  .intel-pill.lv0 { background: #141c24; border-color: #435568; color: #8c9fb3; }
-  .intel-pill.lv2 { background: #2b2109; border-color: #d48806; color: #ffe58f; }
-  .intel-pill.lv3 { background: #13361c; border-color: #52c41a; color: #b7eb8f; }
-  .cat-sil-box { background: linear-gradient(180deg, #07192b 0%, #09243d 68%, #04101c 68%, #030b14 100%); border: 1px solid #193854; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }
-  .cat-sil-box svg { width: 100%; height: 64px; display: block; }
-  .cat-sil-box.obscured svg { filter: brightness(0.28) contrast(1.4) blur(0.6px); }
-  .cat-sil-hint { font-size: 9.5px; color: #93c5fd; margin-top: 2px; border-top: 1px dashed rgba(56, 189, 248, 0.25); padding-top: 2px; }
-  .cat-class-note { margin-top: 5px; padding: 4px 6px; border-radius: 4px; background: rgba(14, 34, 54, 0.65); font-size: 10px; color: #b8d8f4; line-height: 1.38; }
-  .cat-note-box { margin-top: 5px; padding: 4px 6px; border-radius: 4px; background: rgba(16, 42, 68, 0.55); border-left: 2px solid #5cc8ff; font-size: 10px; color: #cbe6ff; line-height: 1.35; }
-
-  @media (orientation: landscape) {
-    #main-workspace { flex-direction: row; }
-    #left-panel { width: 26%; min-width: 175px; max-width: 245px; border-top: none; border-right: 1px solid #1d4263; display: flex; flex-direction: column; }
-    #map-container { flex: 1; height: 100%; }
-    #right-panel { width: 24%; min-width: 160px; max-width: 225px; border-top: none; border-left: 1px solid #1d4263; }
-  }
-  .collapsed { display: none !important; }
-</style>
+<link rel="stylesheet" href="./ui/common.css">
 </head>
 <body>
 
@@ -253,19 +75,19 @@
 <script src="./data/ground.js"></script>
 <script src="./data/tech-tree.js"></script>
 <script src="./game/logistics.js"></script>
+<script src="./game/recon-combat.js"></script>
+<script src="./game/tactical-ai.js"></script>
+<script src="./game/strategic-economy.js"></script>
 <script src="./map/solomon-map.js"></script>
+<script src="./ui/tactical-modals.js"></script>
 <script>
 (function() {
-  const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips, airApi = window.SolomonAircraft;
-  if (!api || !map) return;
+  const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips, airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI;
+  if (!api || !map || !ui) return;
 
-  // タイトル画面（strategic.html）を経由せず直接開かれた場合はタイトル画面へ遷移
   const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
   const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
-  if (!rawHandoff && !isShortStart) {
-    window.location.replace('./strategic.html');
-    return;
-  }
+  if (!rawHandoff && !isShortStart) { window.location.replace('./strategic.html'); return; }
 
   const $ = (id) => document.getElementById(id);
   const bindChips = (root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((b) => { b.onclick = () => fn(b.getAttribute(attr), b); });
@@ -305,8 +127,7 @@
   const firstOwnFleet = battleState.fleets.find((f) => f.owner === getPlayerSide());
   let selectedType = firstOwnFleet ? 'fleet' : 'base', selectedId = firstOwnFleet ? firstOwnFleet.id : (battleState.bases.find((b) => b.owner === getPlayerSide())?.id || 'rabaul');
   let activeMode = 'inspect', reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
-  let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' }, bombardTargetMode = 'airfield';
-  let catalogState = { sideMode: 'own', category: 'ships', roleFilter: 'all' };
+  let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
 
   const getSelectedFleet = () => selectedType === 'fleet' ? battleState.fleets.find((f) => f.id === selectedId) : null;
   const getSelectedBase = () => selectedType === 'base' && selectedId ? api.getBaseById(selectedId, battleState.bases) : null;
@@ -365,45 +186,10 @@
 
   bindChips(document, 'data-log-filter', (val) => { logFilter = val; document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter)); renderBattleLogs(); });
   bindModal($('log-modal'), 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
-  bindModal($('catalog-modal'), 'close-catalog-modal', 'catalog-btn', () => renderCatalogModal());
+  bindModal($('catalog-modal'), 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
   bindModal($('ship-modal'), 'close-ship-modal', null, null);
   bindModal($('split-modal'), 'close-split-modal', null, null);
-  bindModal($('outcome-modal'), 'close-outcome-modal', 'outcome-btn', () => openOutcomeModal(false));
-
-  function openOutcomeModal(isFinal = false) {
-    if (!$('outcome-modal') || !api.evaluateScenarioOutcome) return;
-    const res = api.evaluateScenarioOutcome(battleState), axis = res.stats.AXIS || res.stats.JP, allies = res.stats.ALLIES || res.stats.US;
-    const fmt = (arr) => arr.length ? arr.join('・') : 'なし';
-    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
-    $('outcome-modal-body').innerHTML =
-      `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${res.verdict}</div>` +
-      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">枢軸陣営 ${res.axisNet}pt</b> ／ <b class="owner-us">連合陣営 ${res.alliesNet}pt</b>${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
-      `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
-      [['枢軸陣営（日・伊・独・満・タイ）', 'owner-jp', res.axisNet, axis], ['連合陣営（米・英・蘭・豪・中・中共）', 'owner-us', res.alliesNet, allies]].map(([lbl, cls, net, st]) =>
-        `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>戦果指数 ${net}pt</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`
-      ).join('');
-    if ($('btn-outcome-return-strat')) $('btn-outcome-return-strat').onclick = finishTacticalAndReturnToStrategic;
-    $('outcome-modal').classList.add('open');
-  }
-
-  function openFleetSplitModal(fleet) {
-    const alive = (fleet?.ships || []).filter((sh) => !sh.sunk);
-    if (alive.length < 2 || !shipApi) return;
-    const fState = getFactionOf(fleet.owner);
-    $('split-modal-title').textContent = `${fleet.short} - 艦隊分離（分遣隊編制）`;
-    $('split-modal-body').innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
-      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${st.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${st.className} / ${st.maxKt}kt)</span></span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`; }).join('') +
-      `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split">選択した艦艇を分遣隊として分離</button></div>`;
-    $('exec-fleet-split').onclick = () => {
-      const checked = Array.from($('split-modal-body').querySelectorAll('.split-ship-cb:checked')).map((el) => Number(el.value));
-      const res = shipApi.splitFleet(fleet, checked, battleState);
-      if (!res.ok) return addLog(`【警告】艦隊分離不可: ${res.reason}`);
-      $('split-modal').classList.remove('open');
-      addLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);
-      selectFleet(res.newFleet);
-    };
-    $('split-modal').classList.add('open');
-  }
+  bindModal($('outcome-modal'), 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
 
   function addLog(text) {
     if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
@@ -535,154 +321,6 @@
     if (mode === 'air_recon' || mode === 'air_strike') $('left-panel').scrollTop = 0;
   }
 
-  const SILHOUETTE_HINTS = {
-    cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）・前部白線標識', cv_us: '識別点: 右舷アイランドと一体化した大型直立煙突・頂部にCXAM対空レーダー', cvl: '識別点: 飛行甲板上に島型艦橋なし（平甲板型）・甲板前端下の艦橋と右舷2本湾曲煙突',
-    cs: '識別点: 艦首側に12.7cm連装高角砲2基・中央に集合煙突・後部に大型水上機作業甲板', bb: '識別点: 高いパゴダ型艦橋・直立2本煙突・連装主砲塔（前2・後2）と光学測距儀',
-    bb_us: '識別点: 塔型艦橋（タワーマスト）頂部に大型レーダー・三連装主砲塔（前2・後1）', bb_uk: '識別点: 箱型の重厚なクイーン・アンズ・マンション型艦橋・直立2本煙突・前2後1主砲',
-    bb_de: '識別点: 凌波性の高いクリッパー艦首・大型塔型前檣・太い集合1本煙突・前2後2連装主砲', ca: '識別点: 前部3基・後部2基の計5砲塔・大型塔型艦橋・誘導煙突（湾曲第1煙突）',
-    ca_mogami: '識別点: 前部3基・後部2基の計5砲塔・大型の集合1本煙突・塔型艦橋', ca_furutaka: '識別点: 前部2基・後部1基の計3砲塔・塔型艦橋・誘導煙突・中央カタパルト',
-    ca_us: '識別点: 艦橋直後に立つ三脚前檣・直立2本煙突・中央格納庫・三連装砲（前2・後1）', ca_us_4t: '識別点: 前部2基・後部2基の計4砲塔背負い式・艦橋後方の三脚前檣・直立2本煙突',
-    ca_tone: '識別点: 全主砲4基を艦首側に集中配置・後部は水上機作業甲板とカタパルト', cl: '識別点: 匙型艦首（スプーンバウ）・特徴的な3本煙突・中央水上機滑走台',
-    cl_sendai: '識別点: 匙型艦首・5500トン型唯一の特徴的な4本煙突・中央滑走台', cl_yubari: '識別点: 3000トン級小型船体・傾斜した大型集合1本煙突・前後背負い式14cm連装砲',
-    cl_aa: '識別点: 前後背負い式6基の12.7cm連装両用砲塔・直立2本煙突と対空電探', dd: '識別点: 低乾舷船体・湾曲煙突・中央の魚雷発射管と次発装填装置・艦尾爆雷軌条',
-    dd_us: '識別点: 平甲板/船首楼船体・直立2本煙突・前檣頂部の対空電探・単装両用砲塔', dd_us_1f: '識別点: 船首楼船体・太い直立1本煙突・前檣頂部の対空電探・中央重雷装発射管',
-    pb: '識別点: 旧式駆逐艦改造の2本煙突・艦尾に大発動艇搭載用の傾斜スロープ', aux: '識別点: 船首楼・中央機関室・船尾楼の三島型船体と前後の荷役デリックポスト',
-    ss: '識別点: 細長い葉巻型耐圧船体・中央司令塔と潜望鏡・前後潜舵・甲板砲', ss_midget: '識別点: 極小の紡錘形耐圧殻・小型司令塔・艦首魚雷発射管/吸着爆雷'
-  };
-
-  function buildSideSilhouetteOnly(layout) {
-    const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
-    const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
-    const path = (d, f = '#475569', s = '#94a3b8', sw = 1.1) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
-    const l = (x1, y1, x2, y2, s = '#cbd5e1', sw = 1) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s}" stroke-width="${sw}"/>`;
-    const turret = (x, y, w, h, dir, bx = 16, sw = 1.3, barbH = 0) => (barbH > 0 ? r(x + 2, y + h, w - 4, barbH, '#3b4c5e', '#7c93ab', 0) : '') + p(dir < 0 ? `${x + 3},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` : `${x},${y} ${x + w - 3},${y} ${x + w},${y + h} ${x},${y + h}`, '#64748b', '#e2e8f0', 0.9) + (dir < 0 ? l(x - bx, y + h * 0.45, x + 2, y + h * 0.35, '#e2e8f0', sw) + l(x - bx * 0.92, y + h * 0.65, x + 2, y + h * 0.55, '#94a3b8', sw * 0.85) : l(x + w - 2, y + h * 0.35, x + w + bx, y + h * 0.45, '#e2e8f0', sw) + l(x + w - 2, y + h * 0.55, x + w + bx * 0.92, y + h * 0.65, '#94a3b8', sw * 0.85));
-    const singleTurret = (x, y, w, h, dir, bx = 12, sw = 1.1, barbH = 0) => (barbH > 0 ? r(x + 2, y + h, w - 4, barbH, '#3b4c5e', '#7c93ab', 0) : '') + p(dir < 0 ? `${x + 2},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` : `${x},${y} ${x + w - 2},${y} ${x + w},${y + h} ${x},${y + h}`, '#64748b', '#e2e8f0', 0.85) + (dir < 0 ? l(x - bx, y + h * 0.5, x + 2, y + h * 0.42, '#e2e8f0', sw) : l(x + w - 2, y + h * 0.42, x + w + bx, y + h * 0.5, '#e2e8f0', sw));
-    const funnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 5},${topY} ${x + w - 1},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95) + p(`${x + 5},${topY} ${x + 5.4},${topY + 2.2} ${x + w - 0.6},${topY + 2.2} ${x + w - 1},${topY}`, '#1e293b', 'none');
-    const straightFunnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 1.5},${topY} ${x + w - 1.5},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95) + r(x + 1.5, topY, w - 3, 2, '#1e293b', 'none', 0);
-    const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95) + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
-    const mast = (x, topY, baseY, sp = 5) => l(x, topY, x - sp, baseY, '#94a3b8', 0.9) + l(x, topY, x + sp * 0.7, baseY, '#cbd5e1', 1.1) + l(x - sp * 0.8, topY + (baseY - topY) * 0.35, x + sp * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - sp * 0.5, topY + (baseY - topY) * 0.16, x + sp * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
-    const radar = (x, y, w = 6, h = 4) => r(x - w * 0.5, y - h, w, h, 'rgba(56,189,248,0.22)', '#7dd3fc', 0.2) + l(x - w * 0.5, y - h * 0.5, x + w * 0.5, y - h * 0.5, '#7dd3fc', 0.5) + l(x, y - h, x, y + 1, '#e2e8f0', 0.8);
-    const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + l(x + w * 0.5 - 4.5, topY - 1.5, x + w * 0.5 + 4.5, topY - 1.5, '#f8fafc', 1.2) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
-    const towerBridge = (x, topY, baseY, w) => path(`M${x},${baseY} L${x + 3},${topY + 5} L${x + w - 3},${topY + 5} L${x + w},${baseY} Z`, '#475569', '#cbd5e1', 1.0) + r(x + 2, topY + 2, w - 4, 3.5, '#64748b', '#e2e8f0', 0.4) + r(x + 5, topY - 1, w - 10, 3, '#94a3b8', '#f8fafc', 0.4) + l(x + w * 0.5, topY - 6, x + w * 0.5, topY - 1, '#e2e8f0', 1.0) + radar(x + w * 0.5, topY - 6, 7, 4);
-    const parkedPlane = (x, y) => path(`M${x},${y} L${x + 8},${y} L${x + 10},${y - 2} L${x + 11},${y} L${x + 13},${y} L${x + 13},${y - 2.5} L${x + 12},${y} L${x + 3},${y} L${x + 1},${y - 3} Z`, '#cbd5e1', '#f8fafc', 0.6);
-    const catapultPlane = (x, y) => l(x - 6, y, x + 8, y, '#94a3b8', 1.1) + l(x, y, x, y + 3, '#64748b', 1.0) + parkedPlane(x - 4, y - 0.6);
-    const torpTube = (x, y, w = 13) => r(x, y - 3.5, w, 3.5, '#334155', '#94a3b8', 0.5) + l(x - 3, y - 2.2, x + w + 2, y - 2.2, '#e2e8f0', 1.1);
-    const hull = (sx, dy, stX, stY, bdx, btx, spoonBow = false) => {
-      const bowCurve = spoonBow ? `Q${bdx + 3},${stY + 4.5} ${btx},37` : `Q${bdx + 7},${stY + 3} ${btx},37`;
-      return path(stX ? `M${sx},37 L${sx + 4},${dy} L${stX},${dy} L${stX + 4},${stY} L${bdx},${stY} ${bowCurve} Z` : `M${sx},37 L${sx + 5},${dy} L${bdx},${dy} Q${bdx + 7},${dy + 3} ${btx},37 Z`, '#475569', '#94a3b8', 1.1);
-    };
-
-    const isSub = layout === 'ss' || layout === 'ss_midget';
-    const base = isSub
-      ? `<line x1="4" y1="34" x2="356" y2="34" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/><rect x="4" y="34" width="352" height="14" fill="rgba(14,116,144,0.16)"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`
-      : `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>` + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`;
-
-    const shapes = {
-      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + mast(236, 2, 11, 3.5) + parkedPlane(46, 19.6) + parkedPlane(66, 19.6),
-      cv_us: () => path('M24,37 L32,24 L330,24 Q339,30 347,37 Z', '#334155', '#94a3b8', 1.1) + r(18, 20, 326, 3.8, '#64748b', '#e2e8f0', 0.5) + path('M178,20 L182,7 L204,7 L207,20 Z', '#475569', '#94a3b8', 1) + path('M207,20 L210,10 L234,10 L238,20 Z', '#475569', '#cbd5e1', 1) + mast(222, 2, 10, 3.5) + radar(222, 2, 7, 4) + parkedPlane(44, 19.6) + parkedPlane(64, 19.6),
-      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + r(304, 23.8, 16, 4.8, '#475569', '#cbd5e1', 0.5) + parkedPlane(56, 19.6) + parkedPlane(78, 19.6),
-      cs: () => hull(24, 28, 224, 25, 334, 348) + r(36, 23.5, 114, 4.5, '#1e3a5f', '#38bdf8', 0.5) + parkedPlane(44, 23) + catapultPlane(104, 22.2) + funnel(166, 13, 28, 22) + towerBridge(202, 12, 28, 28) + turret(254, 18.5, 16, 4.5, 1, 12, 1.1, 2) + turret(282, 20.5, 16, 4.5, 1, 12, 1.1),
-      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + catapultPlane(108, 21.5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5),
-      bb_us: () => hull(21, 28, 226, 25, 336, 349) + mast(112, 7, 28, 5) + radar(112, 7, 6, 3.5) + turret(52, 21.5, 25, 6, -1, 20, 1.6) + funnel(128, 13, 28, 20) + funnel(160, 12, 28, 20) + towerBridge(192, 5, 28, 28) + turret(242, 17, 24, 6, 1, 20, 1.6, 3) + turret(276, 20, 25, 6, 1, 20, 1.6),
-      bb_uk: () => hull(22, 28, 222, 26, 336, 349) + mast(106, 7, 28, 5) + turret(52, 22, 24, 5.8, -1, 19, 1.5) + straightFunnel(128, 13, 28, 16) + straightFunnel(158, 13, 28, 16) + r(184, 9, 34, 19, '#475569', '#cbd5e1', 0.6) + radar(218, 3, 7, 4) + turret(240, 18, 24, 5.8, 1, 19, 1.5, 3) + turret(274, 20.5, 25, 5.8, 1, 19, 1.5),
-      bb_de: () => hull(22, 28, 226, 25, 338, 352) + mast(110, 7, 28, 5) + turret(46, 22, 22, 5.5, -1, 18, 1.5) + turret(76, 19.5, 22, 5.5, -1, 18, 1.5, 2.5) + funnel(142, 11, 28, 28) + towerBridge(186, 6, 28, 32) + turret(238, 17.5, 22, 5.5, 1, 18, 1.5, 2.5) + turret(270, 20, 22, 5.5, 1, 18, 1.5),
-      ca: () => hull(23, 29, 214, 26, 336, 349) + mast(102, 8, 29, 5) + catapultPlane(100, 22.5) + turret(44, 23, 18, 4.8, -1, 15, 1.3) + turret(70, 20.5, 18, 4.8, -1, 15, 1.3, 2.5) + torpTube(118, 29, 13) + curvedFunnel(128, 15, 29, 21) + funnel(158, 15, 29, 17) + pagoda(184, 9, 29, 28) + turret(226, 21.2, 18, 4.8, -1, 12, 1.2) + turret(254, 18.5, 18, 4.8, 1, 15, 1.3, 2.5) + turret(284, 21.2, 18, 4.8, 1, 15, 1.3),
-      ca_mogami: () => hull(23, 29, 214, 26, 336, 349) + mast(102, 8, 29, 5) + turret(44, 23, 18, 4.8, -1, 15, 1.3) + turret(70, 20.5, 18, 4.8, -1, 15, 1.3, 2.5) + curvedFunnel(136, 14, 29, 32) + pagoda(184, 9, 29, 28) + turret(254, 18.5, 18, 4.8, 1, 15, 1.3, 2.5) + turret(284, 21.2, 18, 4.8, 1, 15, 1.3),
-      ca_furutaka: () => hull(23, 29, 228, 26, 335, 349) + turret(54, 23, 20, 5, -1, 16, 1.3) + curvedFunnel(130, 15, 29, 22) + funnel(160, 15, 29, 18) + pagoda(188, 9, 29, 28) + turret(242, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(272, 21, 20, 5, 1, 16, 1.3),
-      ca_us: () => hull(23, 29, 232, 26, 336, 349) + mast(106, 8, 29, 5) + turret(56, 23, 22, 5.2, -1, 17, 1.4) + funnel(126, 14, 29, 17) + funnel(156, 14, 29, 17) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
-      ca_us_4t: () => hull(23, 29, 232, 26, 336, 349) + turret(46, 23, 20, 5, -1, 16, 1.3) + turret(74, 20, 20, 5, -1, 16, 1.3, 3) + funnel(128, 14, 29, 17) + funnel(156, 14, 29, 17) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
-      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + catapultPlane(52, 24.2) + catapultPlane(86, 24.2) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(190, 9, 29, 28) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
-      cl: () => hull(25, 30, 245, 27, 336, 349, true) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + towerBridge(196, 12, 30, 26) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
-      cl_sendai: () => hull(25, 30, 245, 27, 336, 349, true) + turret(52, 25, 14, 4.5, -1, 13, 1.1) + funnel(110, 18, 30, 11) + funnel(128, 17, 30, 12) + funnel(147, 17, 30, 12) + funnel(166, 18, 30, 11) + towerBridge(198, 12, 30, 26) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
-      cl_yubari: () => hull(34, 30, 248, 27, 332, 345) + turret(58, 25, 15, 4.5, -1, 13, 1.1) + curvedFunnel(146, 15, 30, 28) + towerBridge(192, 13, 30, 26) + turret(276, 22.5, 15, 4.5, 1, 13, 1.1),
-      cl_aa: () => hull(23, 29, 232, 26, 335, 349) + turret(44, 24, 15, 4.5, -1, 11, 1.1) + turret(64, 21, 15, 4.5, -1, 11, 1.1, 3) + funnel(130, 16, 29, 18) + funnel(160, 16, 29, 18) + towerBridge(194, 11, 29, 28) + turret(262, 18, 15, 4.5, 1, 11, 1.1, 3) + turret(282, 21, 15, 4.5, 1, 11, 1.1),
-      dd: () => hull(27, 30, 252, 27, 334, 347) + turret(60, 25, 16, 4.5, -1, 13, 1.1) + torpTube(124, 30, 15) + funnel(164, 18, 30, 18) + towerBridge(206, 14, 30, 26) + turret(272, 22, 16, 4.5, 1, 14, 1.1),
-      dd_us: () => hull(27, 30, 246, 27, 335, 347) + singleTurret(54, 25.5, 14, 4.5, -1, 12, 1.1) + torpTube(126, 30, 14) + straightFunnel(146, 17, 30, 14) + straightFunnel(174, 17, 30, 14) + towerBridge(204, 14, 30, 24) + singleTurret(280, 22.5, 14, 4.5, 1, 12, 1.1),
-      dd_us_1f: () => hull(27, 30, 246, 27, 335, 347) + singleTurret(56, 25.5, 14, 4.5, -1, 12, 1.1) + torpTube(130, 30, 15) + straightFunnel(158, 16, 30, 22) + towerBridge(204, 14, 30, 24) + singleTurret(280, 22.5, 14, 4.5, 1, 12, 1.1),
-      pb: () => hull(27, 31, 224, 27, 336, 347) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + towerBridge(232, 14, 27, 24) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
-      aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + towerBridge(164, 14, 27, 34) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3),
-      ss: () => path('M24,33 Q34,29 66,29 L298,29 Q332,29 342,34 Q332,41 298,41 L66,41 Q34,41 24,35 Z', '#334155', '#94a3b8', 1.15) + path('M156,29 L162,17 L204,17 L210,29 Z', '#475569', '#cbd5e1', 1.0) + l(180, 5, 180, 13, '#e2e8f0', 1.1) + singleTurret(126, 25, 13, 4, -1, 10, 1.0),
-      ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15) + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0) + l(182, 12, 182, 18, '#e2e8f0', 1.0)
-    };
-    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
-  }
-
-  function buildShipSilhouetteSvg(layout, st = {}) {
-    const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
-    const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
-    const isCv = ['cv', 'cv_us', 'cvl'].includes(layout), isHeavy = ['bb', 'bb_us', 'bb_uk', 'bb_de', 'ca', 'ca_mogami', 'ca_furutaka', 'ca_us', 'ca_us_4t', 'ca_tone', 'cs'].includes(layout), isSub = ['ss', 'ss_midget'].includes(layout);
-    const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
-    const crossHull = isSub ? `<circle cx="38" cy="33" r="6.5" fill="#334155" stroke="#cbd5e1" stroke-width="1"/><rect x="36" y="21" width="4" height="6" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
-      : isCv ? `<path d="M27,27 L29,34 L47,34 L49,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="22" y="24" width="32" height="3" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`
-      : isHeavy ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
-      : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`;
-    const listSvg = `<svg class="list-svg" viewBox="0 0 76 50"><line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/><g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossHull}</g><rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/><line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/><text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text></svg>`;
-    return `${buildSideSilhouetteOnly(layout)}${listSvg}`;
-  }
-
-  function openShipDetailModal(fleet, ship) {
-    if (!shipApi || !ship || fleet.owner !== getPlayerSide()) return;
-    const st = shipApi.getShipEffectiveStats(ship, getFactionOf(fleet.owner));
-    $('modal-ship-title').textContent = `${st.name}（${st.className} / ${api.ownerLabel(fleet.owner)}）`;
-    const renderPart = (p) => {
-      const [cls, tag] = p.hp <= 0 ? [' dead', '破壊'] : p.fire > 0 ? [' fire', `火災Lv${p.fire}`] : p.submerged ? [' flood', '水没'] : p.flood > 0 ? [' flood', `浸水Lv${p.flood}`] : p.hp < 100 ? [' warn', `${p.hp}%`] : ['', `${p.hp}%`];
-      const sb = p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : '';
-      return `<div class="part-badge${cls}" title="装甲:${p.armor}">${sb}${p.label} [${tag}]</div>`;
-    };
-    const byZP = (z, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map(renderPart).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
-    const arm = st.armament, fmtGun = (tot, act, lbl, msg = '大傾斜射撃不能') => tot > 0 ? (st.gunBlockedByList ? `<span class="warn-text">${msg}</span>` : `${lbl}（${act}/${tot}群稼働）`) : lbl;
-    const airBd = airApi?.getAirStatusBreakdown ? airApi.getAirStatusBreakdown('ship', ship, fleet) : { cap: 0, loadedMap: {}, loadedTotal: 0, readyTotal: 0 };
-
-    $('modal-ship-body').innerHTML =
-      `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st)}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b></div>` +
-      `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
-      `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
-      `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
-      `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
-      `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
-      `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>`;
-    $('ship-modal').classList.add('open');
-  }
-
-  function renderCatalogModal() {
-    const body = $('catalog-body'); if (!body || !shipApi || !airApi) return;
-    const ps = getPlayerSide(), allied = api.getAlliedOwners ? api.getAlliedOwners(ps) : [], enemy = api.getEnemyOwners ? api.getEnemyOwners(ps) : [];
-    const mode = ['own', 'ally', 'enemy'].includes(catalogState.sideMode) ? catalogState.sideMode : 'own', isOwn = mode === 'own', isAlly = mode === 'ally', isFr = isOwn || isAlly;
-    const cat = battleState.intelCatalog?.[ps] || { ships: {}, aircraft: {}, weapons: {} }, roleDefs = shipApi.SHIP_ROLE_DEFS || {};
-    const matchesOwner = (o) => { const list = Array.isArray(o?.owners) ? o.owners : (o?.owner === 'BOTH' ? api.ALL_FACTIONS : [o?.owner]); return isOwn ? list.includes(ps) : isAlly ? list.some((x) => allied.includes(x)) : list.some((x) => enemy.includes(x)); };
-    const lvBadge = (lv) => isOwn ? `<span class="intel-pill lv3">自軍公式諸元</span>` : isAlly ? `<span class="intel-pill lv3" style="border-color:#4ade80;color:#bbf7d0;">同盟軍公式諸元</span>` : `<span class="intel-pill ${lv === 0 ? 'lv0' : lv >= 2 ? `lv${lv}` : ''}">${['Lv0 未遭遇', 'Lv1 視認確認', 'Lv2 交戦・精密識別', 'Lv3 戦訓解明'][lv] || 'Lv0'}</span>`;
-
-    let listHtml = '', subFilterHtml = '';
-    if (catalogState.category === 'ships') {
-      subFilterHtml = `<div class="cat-subtabs">${[['all', 'すべて'], ['CV', '空母'], ['BB', '戦艦'], ['CA', '重巡'], ['CL', '軽巡'], ['DD', '駆逐'], ['SS', '潜水艦'], ['AUX', '水母・補助']].map(([rk, rl]) => `<button type="button" class="cat-subtab ${catalogState.roleFilter === rk ? 'active' : ''}" data-cat-role="${rk}">${rl}</button>`).join('')}</div>`;
-      listHtml = Object.keys(shipApi.SHIP_CLASSES || {}).filter((ck) => matchesOwner(shipApi.SHIP_CLASSES[ck]) && ((catalogState.roleFilter || 'all') === 'all' || (roleDefs[shipApi.SHIP_CLASSES[ck]?.role]?.catalogGroup || 'AUX') === catalogState.roleFilter)).map((ck) => {
-        const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 0), arm = sc.armament || {};
-        if (!isFr && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認艦型（${roleDefs[sc.role]?.name || sc.role}）</b>${lvBadge(0)}</div><div class="cat-sil-box obscured">${buildSideSilhouetteOnly(lay)}</div></div>`;
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> ${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'} / <b>魚雷:</b> ${arm.torp || 'なし'}</div>` : ''}</div></div>`;
-      }).join('');
-    } else if (catalogState.category === 'aircraft') {
-      listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([, sp]) => matchesOwner(sp)).map(([ak, sp]) => {
-        const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 0);
-        if (!isFr && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認機種</b>${lvBadge(0)}</div></div>`;
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>半径:</b> ${sp.rangeNm}nm</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div>` : ''}</div></div>`;
-      }).join('');
-    } else {
-      listHtml = Object.entries(api.GROUND_WEAPON_TYPES || {}).filter(([, sp]) => matchesOwner(sp)).map(([wk, sp]) => {
-        const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 0);
-        if (!isFr && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認陸戦装備</b>${lvBadge(0)}</div></div>`;
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div class="spec-full">${sp.note || ''}</div></div></div>`;
-      }).join('');
-    }
-
-    body.innerHTML = `<div class="cat-sticky-nav"><div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍</button></div>` +
-      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上火砲</button></div>${subFilterHtml}</div>${listHtml || '<div style="padding:14px;text-align:center;color:#8fb7d9;">登録データなし</div>'}`;
-    bindChips(body, 'data-cat-side', (v) => { catalogState.sideMode = v; renderCatalogModal(); });
-    bindChips(body, 'data-cat-grp', (v) => { catalogState.category = v; renderCatalogModal(); });
-    bindChips(body, 'data-cat-role', (v) => { catalogState.roleFilter = v; renderCatalogModal(); });
-    $('catalog-modal').classList.add('open');
-  }
-
   function updateUI() {
     refreshQuickJumpSelect();
     const info = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn), done = battleState.currentTurn >= info.maxTurn;
@@ -777,7 +415,7 @@
       if (isFriendly) el.type = 'button';
       el.className = 'ship-chip' + (!isFriendly ? ' enemy-chip' : '') + (st.severity === 3 ? ' dmg-heavy' : st.severity === 2 ? ' dmg-med' : st.severity === 1 ? ' dmg-minor' : '');
       el.textContent = `${st.name}${isFriendly && st.severity >= 1 ? `(${st.condition})` : ''}`;
-      if (isFriendly) el.onclick = () => openShipDetailModal(fleet, sh);
+      if (isFriendly) el.onclick = () => ui.openShipDetailModal(fleet, sh, battleState);
       container.appendChild(el);
     });
   }
@@ -837,7 +475,7 @@
     };
 
     if (inWz && $('btn-manual-withdraw')) $('btn-manual-withdraw').onclick = () => { const r = api.withdrawFleetFromTheater(f, battleState, inWz.zone, '手動離脱'); if (r.ok) { selectedType = 'none'; selectedId = null; addLog(`【戦域離脱】${f.name}が${r.destLabel}へ離脱。`); updateUI(); } };
-    if ($('btn-split-fleet')) $('btn-split-fleet').onclick = () => openFleetSplitModal(f);
+    if ($('btn-split-fleet')) $('btn-split-fleet').onclick = () => ui.openFleetSplitModal(f, battleState, addLog, selectFleet);
     bindChips(meta, 'data-merge-id', (id) => { const r = shipApi.mergeFleets(f, battleState.fleets.find((fl) => fl.id === id), battleState); if (r.ok) { addLog(`【艦隊統合】${r.donorName}が合流。`); selectFleet(f); } });
     if (nearPort) {
       $('btn-port-resupply').onclick = () => { const r = api.resupplyFleetAtBase(f, nearPort.base, battleState.currentTurn); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}補給完了。`); };
@@ -973,7 +611,6 @@
     battleState.combatMarkers = [...(aiRes?.combatMarkers || [])];
     addSectionLogs('敵軍行動・上陸作戦', aiRes?.logs);
 
-    const moveLines = [];
     battleState.fleets.forEach((f) => {
       if (!f.waypoints.length || f.fuel <= 0) return;
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f, getFactionOf(f.owner));
@@ -989,7 +626,7 @@
     });
 
     addSectionLogs('艦隊行動・補給・整備', [
-      ...moveLines, ...(api.processSubmarineHourlyCycle?.(battleState.fleets, ps) || []),
+      ...(api.processSubmarineHourlyCycle?.(battleState.fleets, ps) || []),
       ...(api.processHourlyBaseRepairs?.(battleState.bases, ps, battleState.factions) || []),
       ...(info.hour === 6 ? (api.processDailyBaseLogistics?.(battleState.bases, ps) || []) : []),
       ...(airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, ps) || [])
@@ -1023,7 +660,7 @@
     addSectionLogs('秘密拠点探知', api.evaluateHiddenBaseDiscovery?.(battleState.fleets, battleState.airFlights, battleState.bases, ps, info.phase));
     runReconCheck(info.phase, battleState.currentTurn);
 
-    if (battleState.currentTurn >= battleState.maxTurn) { addLog('【戦闘終了】作戦期間が終了しました。'); openOutcomeModal(true); }
+    if (battleState.currentTurn >= battleState.maxTurn) { addLog('【戦闘終了】作戦期間が終了しました。'); ui.openOutcomeModal(battleState, true, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic); }
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
     else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
     else updateUI();
