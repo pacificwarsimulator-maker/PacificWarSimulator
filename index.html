@@ -79,24 +79,19 @@
 <script src="./game/tactical-ai.js"></script>
 <script src="./game/strategic-economy.js"></script>
 <script src="./map/solomon-map.js"></script>
+<script src="./ui/common.js"></script>
 <script src="./ui/tactical-modals.js"></script>
 <script>
 (function() {
-  const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips, airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI;
-  if (!api || !map || !ui) return;
+  const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
+  const airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
+  if (!api || !map || !ui || !cui) return;
 
   const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
   const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
   if (!rawHandoff && !isShortStart) { window.location.replace('./strategic.html'); return; }
 
-  const $ = (id) => document.getElementById(id);
-  const bindChips = (root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((b) => { b.onclick = () => fn(b.getAttribute(attr), b); });
-  const bindModal = (modalEl, closeBtnId, onOpenBtnId, onOpenFn) => {
-    if (onOpenBtnId && $(onOpenBtnId)) $(onOpenBtnId).onclick = onOpenFn;
-    if ($(closeBtnId)) $(closeBtnId).onclick = () => modalEl.classList.remove('open');
-    if (modalEl) modalEl.onclick = (e) => { if (e.target === modalEl) modalEl.classList.remove('open'); };
-  };
-
+  const { $, bindAll, isFriendlyOwner } = cui;
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
   let viewW = 360, viewH = 360, isStrategicCampaignBattle = false, battleState = null;
 
@@ -179,17 +174,17 @@
       const exp = isFiltered ? (blk.filteredExpanded !== false) : blk.expanded;
       return `<div class="log-turn-block${!exp ? ' collapsed-block' : ''}${blk.hasSink ? ' has-sink' : blk.hasCombat ? ' has-combat' : ''}"><button type="button" class="log-turn-header" data-log-bidx="${bIdx}"><span>${exp ? '▼' : '▶'} ${blk.title}</span><span class="log-turn-badges">${badges || `<span class="log-mini-tag">${blk.entries.length}件</span>`}</span></button><div class="log-turn-items">${vis.map((e) => `<div class="log-item ${e.cls}">${e.text}</div>`).join('') || '<div class="log-item" style="color:#6c96bd;">報告なし</div>'}</div></div>`;
     }).join('') || '<div style="padding:8px;text-align:center;color:#6c96bd;font-size:10px;">該当する戦況報告はありません。</div>';
-    bindChips(container, 'data-log-bidx', (val) => { const blk = turnLogs[Number(val)]; if (!blk) return; if (logFilter !== 'all') blk.filteredExpanded = blk.filteredExpanded === false; else { blk.expanded = !blk.expanded; blk.userToggled = true; } renderBattleLogs(); });
+    bindAll(container, 'data-log-bidx', (val) => { const blk = turnLogs[Number(val)]; if (!blk) return; if (logFilter !== 'all') blk.filteredExpanded = blk.filteredExpanded === false; else { blk.expanded = !blk.expanded; blk.userToggled = true; } renderBattleLogs(); });
   }
 
   const renderBattleLogs = () => { renderLogContainer($('log-box')); if ($('log-modal')?.classList.contains('open')) renderLogContainer($('log-modal-list')); };
 
-  bindChips(document, 'data-log-filter', (val) => { logFilter = val; document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter)); renderBattleLogs(); });
-  bindModal($('log-modal'), 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
-  bindModal($('catalog-modal'), 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
-  bindModal($('ship-modal'), 'close-ship-modal', null, null);
-  bindModal($('split-modal'), 'close-split-modal', null, null);
-  bindModal($('outcome-modal'), 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
+  bindAll(document, 'data-log-filter', (val) => { logFilter = val; document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter)); renderBattleLogs(); });
+  cui.bindModal('log-modal', 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
+  cui.bindModal('catalog-modal', 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
+  cui.bindModal('ship-modal', 'close-ship-modal');
+  cui.bindModal('split-modal', 'close-split-modal');
+  cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
 
   function addLog(text) {
     if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
@@ -204,9 +199,9 @@
 
   function refreshQuickJumpSelect() {
     const sel = $('quick-jump-select'); if (!sel) return;
-    const ps = getPlayerSide(), myF = battleState.fleets.filter((f) => f.owner === ps || api.isAlliedFaction?.(f.owner, ps)), kB = battleState.bases.filter((b) => !api.isBaseKnownTo || api.isBaseKnownTo(b, ps));
+    const ps = getPlayerSide(), myF = battleState.fleets.filter((f) => isFriendlyOwner(f.owner, ps)), kB = battleState.bases.filter((b) => !api.isBaseKnownTo || api.isBaseKnownTo(b, ps));
     const cur = selectedId ? `${selectedType}:${selectedId}` : '';
-    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${b.groundBattle?.active ? '[戦]' : (b.owner === ps || api.isAlliedFaction?.(b.owner, ps)) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${b.groundBattle?.active ? '[戦]' : isFriendlyOwner(b.owner, ps) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
     if (cur && Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
   }
 
@@ -216,17 +211,9 @@
     else if (type === 'base') { const b = api.getBaseById(id, battleState.bases); if (b) { selectBase(b, true); addLog(`拠点移動・選択: ${b.name}`); } }
   };
 
-  const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-  const updateFullscreenBtn = () => { const isFs = Boolean(getFullscreenEl()); $('fullscreen-btn').textContent = isFs ? '✕ 通常表示' : '[ ] 全画面'; $('fullscreen-btn').classList.toggle('active', isFs); };
-  $('fullscreen-btn').onclick = async () => {
-    const root = document.documentElement;
-    try {
-      if (!getFullscreenEl()) { if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' }); else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen(); else return addLog('全画面API未対応ブラウザです。'); }
-      else if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch { addLog('全画面表示に切り替えられませんでした。'); }
-    setTimeout(resizeCanvas, 120);
-  };
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { updateFullscreenBtn(); setTimeout(resizeCanvas, 100); }));
+  const resizeCanvas = cui.createCanvasResizer(canvas, ctx, map, (w, h) => { viewW = w; viewH = h; }, updateUI, false);
+  cui.bindPanelToggles([['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 戦況', '戦況 ▶']], resizeCanvas);
+  cui.bindFullscreenButton('fullscreen-btn', resizeCanvas, addLog);
 
   const updateCollision = (f) => !f || !f.waypoints.length ? (f ? (f.collisionIsland = null) : null) : (f.collisionIsland = map.checkRouteLandCollision([[f.lat, f.lon], ...f.waypoints], battleState.bases).islandName);
 
@@ -278,10 +265,10 @@
             `<div class="recon-row"><span>爆弾種別:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>`) +
         `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>敵拠点目標方針:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'airfield' ? 'active' : ''}" data-base-strike-mode="airfield">飛行場・駐機集中</button><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'troops' ? 'active' : ''}" data-base-strike-mode="troops">港湾・守備陣地制圧</button></div>${buildCapSliderHtml(src.type, src.unit, 'data-st-cap')}</div>`;
 
-      bindChips(box, 'data-wave-type', (v) => { strikeOrdnance.waveType = v; renderAirActionConfigPanel(); updateUI(); });
-      bindChips(box, 'data-bomb-type', (v) => { strikeOrdnance.bombType = v; renderAirActionConfigPanel(); updateUI(); });
-      bindChips(box, 'data-base-strike-mode', (v) => { strikeOrdnance.baseTargetMode = v; renderAirActionConfigPanel(); });
-      bindChips(box, 'data-st-cap', (v) => applyCapRatioChange(src.type, src.unit, v, true));
+      bindAll(box, 'data-wave-type', (v) => { strikeOrdnance.waveType = v; renderAirActionConfigPanel(); updateUI(); });
+      bindAll(box, 'data-bomb-type', (v) => { strikeOrdnance.bombType = v; renderAirActionConfigPanel(); updateUI(); });
+      bindAll(box, 'data-base-strike-mode', (v) => { strikeOrdnance.baseTargetMode = v; renderAirActionConfigPanel(); });
+      bindAll(box, 'data-st-cap', (v) => applyCapRatioChange(src.type, src.unit, v, true));
       if ($('st-rearm-btn')) $('st-rearm-btn').onclick = () => handleOrdnanceConversion(src.type, src.unit, () => { setMode('inspect'); refreshUnitPanel(src.type, src.unit); });
       return;
     }
@@ -306,10 +293,10 @@
       `<div class="recon-row" style="margin-top:5px;"><button type="button" class="recon-launch-btn" id="rc-exec-launch">索敵隊発進（${reconParams.lineCount}機）</button></div></div>`;
 
     const refresh = () => { renderAirActionConfigPanel(); updateUI(); };
-    bindChips(box, 'data-rc-deg', (v) => { reconParams.bearingDeg = (reconParams.bearingDeg + Number(v) + 360) % 360; refresh(); });
-    bindChips(box, 'data-rc-dist', (v) => { reconParams.rangeNm = Number(v); refresh(); });
-    bindChips(box, 'data-rc-ang', (v) => { reconParams.spreadDeg = Number(v); if (reconParams.lineCount === 1 && capAl.maxLines >= 2) reconParams.lineCount = Math.min(3, capAl.maxLines); refresh(); });
-    bindChips(box, 'data-rc-lines', (v) => { reconParams.lineCount = Number(v); if (reconParams.lineCount > 1 && reconParams.spreadDeg === 0) reconParams.spreadDeg = 60; refresh(); });
+    bindAll(box, 'data-rc-deg', (v) => { reconParams.bearingDeg = (reconParams.bearingDeg + Number(v) + 360) % 360; refresh(); });
+    bindAll(box, 'data-rc-dist', (v) => { reconParams.rangeNm = Number(v); refresh(); });
+    bindAll(box, 'data-rc-ang', (v) => { reconParams.spreadDeg = Number(v); if (reconParams.lineCount === 1 && capAl.maxLines >= 2) reconParams.lineCount = Math.min(3, capAl.maxLines); refresh(); });
+    bindAll(box, 'data-rc-lines', (v) => { reconParams.lineCount = Number(v); if (reconParams.lineCount > 1 && reconParams.spreadDeg === 0) reconParams.spreadDeg = 60; refresh(); });
     $('rc-exec-launch').onclick = executeReconLaunch;
   }
 
@@ -366,7 +353,7 @@
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
     if ($('unit-rearm-btn') && airApi) $('unit-rearm-btn').onclick = () => handleOrdnanceConversion(sourceType, unit, refreshFn);
-    if (airApi) bindChips($('detail-meta'), 'data-cap-ratio', (v) => applyCapRatioChange(sourceType, unit, v, false));
+    if (airApi) bindAll($('detail-meta'), 'data-cap-ratio', (v) => applyCapRatioChange(sourceType, unit, v, false));
     if ($('unit-recon-btn')) $('unit-recon-btn').onclick = () => $('btn-mode-recon').click();
     if ($('unit-strike-btn')) $('unit-strike-btn').onclick = () => $('btn-mode-strike').click();
   }
@@ -374,7 +361,7 @@
   function selectBase(b, focus = false) {
     if (!b) return updateUI();
     selectedType = 'base'; selectedId = b.id; strikeOrdnance.waveType = 'standard'; setMode('inspect');
-    const airSpec = api.getBaseAirSpec(b), ps = getPlayerSide(), isFr = b.owner === ps || api.isAlliedFaction?.(b.owner, ps);
+    const airSpec = api.getBaseAirSpec(b), ps = getPlayerSide(), isFr = isFriendlyOwner(b.owner, ps);
     $('detail-name').textContent = `${b.name} [${api.ownerLabel(b.owner)}]`; $('detail-name').className = 'unit-name ' + ownerClass(b.owner);
     const meta = $('detail-meta');
 
@@ -388,7 +375,7 @@
 
     const readyMap = b.owner === ps && airApi ? airApi.getReadyAirMap('base', b, false) : {};
     const canAttack = Boolean(airApi?.hasStrikeAircraft?.(readyMap) || airApi?.hasFighterAircraft?.(readyMap));
-    const maxStock = api.getBaseMaxStock(b), ownUnits = (b.groundUnits || []).filter((u) => u.owner === b.owner || api.isAlliedFaction?.(u.owner, b.owner));
+    const maxStock = api.getBaseMaxStock(b), ownUnits = (b.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, b.owner));
     const landRoutes = Array.isArray(b.landRoutes) ? b.landRoutes : [];
 
     meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span>` +
@@ -399,7 +386,7 @@
 
     if (isFr) {
       bindOrdnanceBoxEvents('base', b, () => selectBase(b));
-      bindChips(meta, 'data-land-march', (i) => { const lr = landRoutes[Number(i)]; if (!lr) return; const r = api.startLandMarch(b, lr.to, null, battleState); if (!r.ok) return addLog(`【警告】${r.reason}`); addLog(`【陸路進撃】${r.movedNames.join('・')}が${r.destName}へ前進開始。`); selectBase(b); });
+      bindAll(meta, 'data-land-march', (i) => { const lr = landRoutes[Number(i)]; if (!lr) return; const r = api.startLandMarch(b, lr.to, null, battleState); if (!r.ok) return addLog(`【警告】${r.reason}`); addLog(`【陸路進撃】${r.movedNames.join('・')}が${r.destName}へ前進開始。`); selectBase(b); });
     }
     const knownRoutes = (b.routes || []).filter((r) => { const t = api.getBaseById(r.to, battleState.bases); return t && (!api.isBaseKnownTo || api.isBaseKnownTo(t, ps)); });
     knownRoutes.forEach((r) => { const t = api.getBaseById(r.to, battleState.bases); const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'route-chip'; btn.textContent = `${t.short}(${r.nm}nm)`; btn.onclick = () => selectBase(t, true); $('chips').appendChild(btn); });
@@ -423,7 +410,7 @@
   function selectFleet(f) {
     if (!f) return updateUI();
     selectedType = 'fleet'; selectedId = f.id; strikeOrdnance.waveType = 'standard';
-    const ps = getPlayerSide(), isFr = f.owner === ps || api.isAlliedFaction?.(f.owner, ps), fState = getFactionOf(f.owner);
+    const ps = getPlayerSide(), isFr = isFriendlyOwner(f.owner, ps), fState = getFactionOf(f.owner);
     if (f.owner !== ps) setMode('inspect');
     const disp = map.getFleetDisplayInfo(f, ps); if (!disp) return updateUI();
 
@@ -450,7 +437,7 @@
     const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0);
     const hasAnyLoad = hasCargo || hasTroops;
     const landingB = nearLandB?.base;
-    const hasBeachhead = Boolean(landingB && (landingB.groundUnits || []).some((u) => (u.owner === ps || api.isAlliedFaction?.(u.owner, ps)) && !u.marching && (u.manpower || 0) > 0));
+    const hasBeachhead = Boolean(landingB && (landingB.groundUnits || []).some((u) => isFriendlyOwner(u.owner, ps) && !u.marching && (u.manpower || 0) > 0));
     const canLanding = Boolean(landingB && (hasTroops || (hasBeachhead && hasCargo)));
 
     meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
@@ -476,7 +463,7 @@
 
     if (inWz && $('btn-manual-withdraw')) $('btn-manual-withdraw').onclick = () => { const r = api.withdrawFleetFromTheater(f, battleState, inWz.zone, '手動離脱'); if (r.ok) { selectedType = 'none'; selectedId = null; addLog(`【戦域離脱】${f.name}が${r.destLabel}へ離脱。`); updateUI(); } };
     if ($('btn-split-fleet')) $('btn-split-fleet').onclick = () => ui.openFleetSplitModal(f, battleState, addLog, selectFleet);
-    bindChips(meta, 'data-merge-id', (id) => { const r = shipApi.mergeFleets(f, battleState.fleets.find((fl) => fl.id === id), battleState); if (r.ok) { addLog(`【艦隊統合】${r.donorName}が合流。`); selectFleet(f); } });
+    bindAll(meta, 'data-merge-id', (id) => { const r = shipApi.mergeFleets(f, battleState.fleets.find((fl) => fl.id === id), battleState); if (r.ok) { addLog(`【艦隊統合】${r.donorName}が合流。`); selectFleet(f); } });
     if (nearPort) {
       $('btn-port-resupply').onclick = () => { const r = api.resupplyFleetAtBase(f, nearPort.base, battleState.currentTurn); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}補給完了。`); };
       if ($('btn-unload-cargo')) $('btn-unload-cargo').onclick = () => { const r = api.unloadFleetCargoToBase(f, nearPort.base, battleState.currentTurn); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【揚陸完了】${r.summaryText}`); };
@@ -495,7 +482,7 @@
     };
     if (isOwn) {
       bindOrdnanceBoxEvents('fleet', f, () => selectFleet(f));
-      bindChips(meta, 'data-sub-depth', (dk) => { const r = shipApi.setSubmarineDepth(f, dk); if (r.ok) selectFleet(f); });
+      bindAll(meta, 'data-sub-depth', (dk) => { const r = shipApi.setSubmarineDepth(f, dk); if (r.ok) selectFleet(f); });
       if (!f.withdrawDest) {
         ['eco', 'cruise', 'max'].forEach((m) => { if ($(`spd-${m}`)) $(`spd-${m}`).onclick = () => { f.speedMode = m; selectFleet(f); }; });
         if ($('btn-radio-toggle')) $('btn-radio-toggle').onclick = () => { f.radioSilence = !isSilent; selectFleet(f); };
@@ -505,86 +492,55 @@
     updateUI();
   }
 
-  function attachPanZoom(el, mapApi, minS, maxS, onTap) {
-    let drag = false, moved = false, lx = 0, ly = 0, pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
-    const zoomAt = (f, px = viewW * 0.5, py = viewH * 0.5) => {
-      const c = mapApi.getView(), n = Math.max(minS, Math.min(maxS, c.scale * f)), r = n / c.scale, cx = viewW * 0.5, cy = viewH * 0.5;
-      mapApi.setView(n, (px - cx) - ((px - cx) - c.offsetX) * r, (py - cy) - ((py - cy) - c.offsetY) * r, viewW, viewH); updateUI();
-    };
-    const sDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; };
-    const mDrag = (x, y) => { if (!drag) return; if (Math.hypot(x - lx, y - ly) > 6) moved = true; if (moved) { const c = mapApi.getView(); mapApi.setView(c.scale, c.offsetX + (x - lx), c.offsetY + (y - ly), viewW, viewH); updateUI(); } lx = x; ly = y; };
-    const eDrag = (cx, cy) => { if (drag && !moved && !pinching && typeof cx === 'number') { const r = el.getBoundingClientRect(); onTap(cx - r.left, cy - r.top); } drag = false; };
-    const sPinch = (t0, t1) => { drag = false; moved = pinching = true; pDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY); pScale = mapApi.getView().scale; };
-
-    el.addEventListener('touchstart', (e) => { lastT = Date.now(); tCnt = e.touches.length; if (tCnt === 1) { pinching = false; sDrag(e.touches[0].clientX, e.touches[0].clientY); } else if (tCnt >= 2) sPinch(e.touches[0], e.touches[1]); }, { passive: true });
-    el.addEventListener('touchmove', (e) => {
-      lastT = Date.now();
-      if (e.touches.length !== tCnt) { tCnt = e.touches.length; if (tCnt === 1) { sDrag(e.touches[0].clientX, e.touches[0].clientY); moved = true; } else if (tCnt >= 2) sPinch(e.touches[0], e.touches[1]); return; }
-      if (tCnt === 1) mDrag(e.touches[0].clientX, e.touches[0].clientY);
-      else if (tCnt >= 2 && pDist) { const t0 = e.touches[0], t1 = e.touches[1], d = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY); if (d > 0) { const r = el.getBoundingClientRect(); zoomAt(Math.max(minS, Math.min(maxS, pScale * (d / pDist))) / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top); } }
-    }, { passive: true });
-    el.addEventListener('touchend', (e) => { lastT = Date.now(); tCnt = e.touches.length; if (tCnt === 0) { const t = e.changedTouches[0]; eDrag(t?.clientX, t?.clientY); pDist = null; pinching = false; } else if (tCnt === 1) { sDrag(e.touches[0].clientX, e.touches[0].clientY); moved = true; } }, { passive: true });
-    el.addEventListener('touchcancel', () => { lastT = Date.now(); drag = moved = pinching = false; pDist = null; tCnt = 0; }, { passive: true });
-    el.addEventListener('mousedown', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) sDrag(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', (e) => { if (Date.now() - lastT >= 500) mDrag(e.clientX, e.clientY); });
-    window.addEventListener('mouseup', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) eDrag(e.clientX, e.clientY); });
-    el.addEventListener('wheel', (e) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.18 : 0.85, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-    return zoomAt;
-  }
-
-  const zoomAt = attachPanZoom(canvas, map, 0.42, 12.0, (sx, sy) => {
-    const ps = getPlayerSide(), maxTurn = battleState.maxTurn;
-    if (activeMode === 'air_recon' && battleState.currentTurn < maxTurn && airApi) {
-      const src = getControllableAirSource(); if (!src) return setMode('inspect');
-      const g = map.pixelToGeo(sx, sy, viewW, viewH), cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount, battleState.factions);
-      reconParams.bearingDeg = Math.round(api.calcBearingDeg(src.unit.lat, src.unit.lon, g.lat, g.lon));
-      reconParams.rangeNm = Math.max(60, Math.min(cap.maxRangeNm, Math.round(api.calcNauticalMiles(src.unit.lat, src.unit.lon, g.lat, g.lon))));
-      renderAirActionConfigPanel(); updateUI(); return;
-    }
-    if (activeMode === 'air_strike' && battleState.currentTurn < maxTurn && airApi) {
-      const src = getControllableAirSource(); if (!src) return setMode('inspect');
-      const enemyFleets = battleState.fleets.filter((f) => api.isEnemyFaction ? api.isEnemyFaction(f.owner, ps) : f.owner !== ps);
-      const enemyBases = battleState.bases.filter((b) => api.isEnemyFaction ? api.isEnemyFaction(b.owner, ps) : (b.owner !== ps && b.owner !== 'NEUTRAL'));
-      const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], enemyFleets, ps, true), hitB = !hitF ? map.findHitUnit(sx, sy, viewW, viewH, enemyBases, [], ps, false) : null;
-      const g = map.pixelToGeo(sx, sy, viewW, viewH);
-      let tLat = Number(g.lat.toFixed(3)), tLon = Number(g.lon.toFixed(3)), tfId = null, tbId = null, tShort = '';
-      if (hitF) {
-        const dispIntel = map.getFleetDisplayInfo(hitF.item, ps), lv = dispIntel?.detailLevel || 1;
-        tLat = hitF.displayLat; tLon = hitF.displayLon;
-        tfId = hitF.displayMode === 'visible' ? hitF.item.id : null;
-        tShort = lv >= 2 ? hitF.item.short : (hitF.item.type === 'SS' ? '敵潜反応' : '敵艦影');
-      } else if (hitB) {
-        tLat = hitB.item.lat; tLon = hitB.item.lon; tbId = hitB.item.id; tShort = hitB.item.short;
+  const zoomAt = cui.attachPanZoom(canvas, map, {
+    minS: 0.42, maxS: 12.0, wheelStep: 1.18,
+    getSize: () => ({ w: viewW, h: viewH }),
+    onUpdate: updateUI,
+    onTap: (sx, sy) => {
+      const ps = getPlayerSide(), maxTurn = battleState.maxTurn;
+      if (activeMode === 'air_recon' && battleState.currentTurn < maxTurn && airApi) {
+        const src = getControllableAirSource(); if (!src) return setMode('inspect');
+        const g = map.pixelToGeo(sx, sy, viewW, viewH), cap = airApi.getReconCapability(src.type, src.unit, reconParams.lineCount, battleState.factions);
+        reconParams.bearingDeg = Math.round(api.calcBearingDeg(src.unit.lat, src.unit.lon, g.lat, g.lon));
+        reconParams.rangeNm = Math.max(60, Math.min(cap.maxRangeNm, Math.round(api.calcNauticalMiles(src.unit.lat, src.unit.lon, g.lat, g.lon))));
+        renderAirActionConfigPanel(); updateUI(); return;
       }
-      const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance, battleState.factions, tShort, tbId);
-      if (!res.ok) return addLog(`【警告】発進不可: ${res.reason}`);
-      battleState.airFlights.push(res.flight); addLog(`【攻撃隊発進】${src.unit.short}より発進（${res.summary}）。`);
-      setMode('inspect'); refreshUnitPanel(src.type, src.unit); return;
+      if (activeMode === 'air_strike' && battleState.currentTurn < maxTurn && airApi) {
+        const src = getControllableAirSource(); if (!src) return setMode('inspect');
+        const enemyFleets = battleState.fleets.filter((f) => api.isEnemyFaction ? api.isEnemyFaction(f.owner, ps) : f.owner !== ps);
+        const enemyBases = battleState.bases.filter((b) => api.isEnemyFaction ? api.isEnemyFaction(b.owner, ps) : (b.owner !== ps && b.owner !== 'NEUTRAL'));
+        const hitF = map.findHitUnit(sx, sy, viewW, viewH, [], enemyFleets, ps, true), hitB = !hitF ? map.findHitUnit(sx, sy, viewW, viewH, enemyBases, [], ps, false) : null;
+        const g = map.pixelToGeo(sx, sy, viewW, viewH);
+        let tLat = Number(g.lat.toFixed(3)), tLon = Number(g.lon.toFixed(3)), tfId = null, tbId = null, tShort = '';
+        if (hitF) {
+          const dispIntel = map.getFleetDisplayInfo(hitF.item, ps), lv = dispIntel?.detailLevel || 1;
+          tLat = hitF.displayLat; tLon = hitF.displayLon;
+          tfId = hitF.displayMode === 'visible' ? hitF.item.id : null;
+          tShort = lv >= 2 ? hitF.item.short : (hitF.item.type === 'SS' ? '敵潜反応' : '敵艦影');
+        } else if (hitB) {
+          tLat = hitB.item.lat; tLon = hitB.item.lon; tbId = hitB.item.id; tShort = hitB.item.short;
+        }
+        const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, api.getTurnInfo(battleState.currentTurn, maxTurn).phase, null, strikeOrdnance, battleState.factions, tShort, tbId);
+        if (!res.ok) return addLog(`【警告】発進不可: ${res.reason}`);
+        battleState.airFlights.push(res.flight); addLog(`【攻撃隊発進】${src.unit.short}より発進（${res.summary}）。`);
+        setMode('inspect'); refreshUnitPanel(src.type, src.unit); return;
+      }
+      const ctrlF = getControllableFleet();
+      if (activeMode === 'waypoint' && ctrlF && battleState.currentTurn < maxTurn) {
+        const g = map.pixelToGeo(sx, sy, viewW, viewH), startPt = ctrlF.waypoints.length ? ctrlF.waypoints[ctrlF.waypoints.length - 1] : [ctrlF.lat, ctrlF.lon];
+        const res = map.buildAvoidanceWaypoints(startPt, [Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))], battleState.bases);
+        if (res.blockedByLand) return addLog(`【警告】陸地の上には進路を指定できません。`);
+        ctrlF.waypoints.push(...res.waypoints); updateCollision(ctrlF); selectFleet(ctrlF); return;
+      }
+      const hit = map.findHitUnit(sx, sy, viewW, viewH, battleState.bases, battleState.fleets, ps, true);
+      if (hit) hit.type === 'fleet' ? selectFleet(hit.item) : selectBase(hit.item);
     }
-    const ctrlF = getControllableFleet();
-    if (activeMode === 'waypoint' && ctrlF && battleState.currentTurn < maxTurn) {
-      const g = map.pixelToGeo(sx, sy, viewW, viewH), startPt = ctrlF.waypoints.length ? ctrlF.waypoints[ctrlF.waypoints.length - 1] : [ctrlF.lat, ctrlF.lon];
-      const res = map.buildAvoidanceWaypoints(startPt, [Number(g.lat.toFixed(3)), Number(g.lon.toFixed(3))], battleState.bases);
-      if (res.blockedByLand) return addLog(`【警告】陸地の上には進路を指定できません。`);
-      ctrlF.waypoints.push(...res.waypoints); updateCollision(ctrlF); selectFleet(ctrlF); return;
-    }
-    const hit = map.findHitUnit(sx, sy, viewW, viewH, battleState.bases, battleState.fleets, ps, true);
-    if (hit) hit.type === 'fleet' ? selectFleet(hit.item) : selectBase(hit.item);
   });
 
-  function resizeCanvas() {
-    const rect = canvas.parentElement.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = Math.max(100, rect.width); viewH = Math.max(100, rect.height);
-    canvas.width = Math.floor(viewW * dpr); canvas.height = Math.floor(viewH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cur = map.getView(); map.setView(cur.scale, cur.offsetX, cur.offsetY, viewW, viewH); updateUI();
-  }
-
-  [['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 戦況', '戦況 ▶']].forEach(([bId, pId, oT, cT]) => {
-    $(bId).onclick = () => { $(bId).textContent = $(pId).classList.toggle('collapsed') ? oT : cT; resizeCanvas(); };
-  });
-  $('zoom-in').onclick = () => zoomAt(1.3); $('zoom-out').onclick = () => zoomAt(0.77); $('zoom-reset').onclick = () => { map.resetView(); updateUI(); };
-  bindChips(document, 'data-mode', (m) => { setMode(m); updateUI(); });
+  $('zoom-in').onclick = () => zoomAt(1.3);
+  $('zoom-out').onclick = () => zoomAt(0.77);
+  $('zoom-reset').onclick = () => { map.resetView(); updateUI(); };
+  bindAll(document, 'data-mode', (m) => { setMode(m); updateUI(); });
   $('btn-undo-route').onclick = () => { const f = getControllableFleet(); if (f?.waypoints.length) { f.waypoints.pop(); updateCollision(f); selectFleet(f); } };
   $('btn-clear-route').onclick = () => { const f = getControllableFleet(); if (f) { f.waypoints = []; updateCollision(f); selectFleet(f); } };
 
@@ -647,7 +603,7 @@
     if (shipApi?.processShipTurnDamage) {
       const dmgLines = [];
       battleState.fleets.forEach((f) => {
-        (f.ships || []).forEach((sh) => { if (!sh.sunk) { const l = shipApi.processShipTurnDamage(sh); if (f.owner === ps || api.isAlliedFaction?.(f.owner, ps)) dmgLines.push(...l); } });
+        (f.ships || []).forEach((sh) => { if (!sh.sunk) { const l = shipApi.processShipTurnDamage(sh); if (isFriendlyOwner(f.owner, ps)) dmgLines.push(...l); } });
         f.ships = (f.ships || []).filter((sh) => !sh.sunk);
       });
       battleState.fleets = battleState.fleets.filter((f) => f.ships.length > 0);
