@@ -1,0 +1,354 @@
+(function(global) {
+  const getLogi = () => global.SolomonLogistics || {};
+
+  function evaluateHiddenBaseDiscovery(fleets, airFlights, baseList = null, playerSide = 'JP', phase = 'day') {
+    const logi = getLogi();
+    const list = baseList || logi.bases || [];
+    const logs = [];
+    const hiddenBases = list.filter((b) => logi.isEnemyFaction?.(b.owner, playerSide) && !logi.isBaseKnownTo?.(b, playerSide));
+    if (!hiddenBases.length) return logs;
+
+    const fFleets = (fleets || []).filter((f) => (f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide)) && (f.ships || []).some((s) => !s.sunk));
+    const fFlights = (airFlights || []).filter((fl) => fl.owner === playerSide || logi.isAlliedFaction?.(fl.owner, playerSide));
+    const sigintBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
+    const pScale = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
+
+    hiddenBases.forEach((hb) => {
+      const nearFlight = phase === 'day' ? fFlights.find((fl) => logi.calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= 8) : null;
+      if (nearFlight) {
+        hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
+        logs.push(`【秘密監視哨発見】${nearFlight.shortName || nearFlight.name}が${hb.short}上空で偽装された敵沿岸監視哨のアンテナ・幕舎を視認しました！`);
+        return;
+      }
+      const watchRange = logi.getBaseAutoGuardRange?.(hb, phase) || 20;
+      const airWatchRange = Math.round((logi.getBaseAirSpec?.(hb)?.rangeNm || 18) * pScale);
+      const observedUnit = fFleets.find((f) => !(f.type === 'SS' && f.subDepth !== 'surface') && logi.calcNauticalMiles(f.lat, f.lon, hb.lat, hb.lon) <= watchRange)
+        || fFlights.find((fl) => logi.calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= airWatchRange);
+
+      if (observedUnit && sigintBases.length) {
+        const dfHits = sigintBases.filter((sb) => logi.calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && Math.random() < 0.30);
+        if (dfHits.length >= 2) {
+          hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
+          logs.push(`【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
+        } else if (dfHits.length === 1 && Math.random() < 0.45) {
+          logs.push(`【怪電波傍受】${dfHits[0].short}が${logi.bearingToCompass(logi.calcBearingDeg(dfHits[0].lat, dfHits[0].lon, hb.lat, hb.lon))}方位の島嶼部から発せられる正体不明の短波無線を傍受（発信源未特定）。`);
+        }
+      }
+    });
+    return logs;
+  }
+
+  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day') {
+    const logi = getLogi();
+    const list = baseList || logi.bases || [];
+    const reports = [];
+    const watchtowers = list.filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && logi.isPlayableFaction?.(b.owner));
+    const mul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
+
+    (airFlights || []).forEach((fl) => watchtowers.forEach((wt) => {
+      if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
+      const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
+      if (dist <= Math.round((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul)) {
+        reports.push({
+          watchtowerId: wt.id,
+          watchtowerName: wt.name,
+          reporterOwner: wt.owner,
+          targetName: fl.name || '敵編隊',
+          distanceNm: Math.round(dist),
+          headingText: `${logi.bearingToCompass(logi.calcBearingDeg(wt.lat, wt.lon, fl.targetLat, fl.targetLon))}進中`
+        });
+      }
+    }));
+    return reports;
+  }
+
+  function calcDetectionChance(distNm, maxRangeNm, srcType, phase, reconPower = 12, isRadar = false) {
+    if (isRadar) return 0.98;
+    const ratio = distNm / Math.max(1, maxRangeNm);
+    if (ratio <= 0.45) return 0.96;
+    let p = Math.max(0.32, 1.0 - ratio * 0.62) * (srcType === 'flight' ? Math.max(0.68, Math.min(1.25, 0.74 + reconPower / 32)) : srcType === 'base' ? 0.90 : 1.0);
+    if (phase !== 'day') p *= phase === 'night' ? 0.82 : 0.90;
+    return Math.max(0.25, Math.min(0.98, p));
+  }
+
+  function computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly = false) {
+    if (isRadarOnly) return 1;
+    if (phase === 'night') return distNm <= 10 ? 2 : 1;
+    const r = distNm / Math.max(1, maxRangeNm);
+    const [t3, t2] = sourceType === 'flight' ? [0.48, 0.82] : [0.45, 0.80];
+    return r <= t3 ? 3 : r <= t2 ? 2 : 1;
+  }
+
+  const getDetailLevelLabel = (lv) => lv >= 3
+    ? '精密識別（全艦名・損傷判別）'
+    : lv === 2
+      ? '艦種・規模概算（誤認の可能性あり）'
+      : '艦影/電探/聴音反応（艦種・規模不明）';
+
+  function generateEstimatedReport(targetFleet, detailLevel) {
+    const sum = global.SolomonShips?.summarizeFleetShips(targetFleet);
+    const roleDefs = global.SolomonShips?.SHIP_ROLE_DEFS || {};
+    if (!sum) return { count: 0, roles: '不明', note: '' };
+    if (detailLevel >= 3) return { count: sum.count, roles: sum.roleSummary, note: '' };
+
+    const est = { ...(sum.roleCounts || {}) };
+    let note = '遠距離視認のため隻数・艦種に誤差を含む可能性あり';
+    if (targetFleet.type === 'SS') {
+      note = '水中聴音・潜望鏡視認による推定（隻数・艦型に誤差あり）';
+    } else if (Math.random() < 0.45) {
+      if ((est.CA || 0) >= 2 && !est.CV && Math.random() < 0.5) { est.CA--; est.CV = 1; note = '大型巡洋艦の艦影を空母と誤認している可能性あり'; }
+      else if ((est.TP || 0) >= 2 && !est.CV && Math.random() < 0.4) { est.TP--; est.CV = 1; note = '大型輸送船を空母と誤認している可能性あり'; }
+      else if ((est.DD || 0) >= 2) est.DD = Math.max(1, est.DD + (Math.random() < 0.6 ? 1 : -1));
+    }
+    return {
+      count: Object.values(est).reduce((a, b) => a + b, 0),
+      roles: Object.entries(est).filter(([, c]) => c > 0).map(([r, c]) => `${roleDefs[r]?.short || r}${c}`).join('・'),
+      note
+    };
+  }
+
+  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null) {
+    const logi = getLogi();
+    logi.ensureFleetIntel?.(targetFleet);
+    const intel = targetFleet.intel[observer], wasVis = intel.visible, prevLv = intel.detailLevel;
+    let headingDeg = intel.headingDeg;
+    if (targetFleet.waypoints?.length) {
+      headingDeg = logi.calcBearingDeg(targetFleet.lat, targetFleet.lon, targetFleet.waypoints[0][0], targetFleet.waypoints[0][1]);
+    } else if (intel.everSpotted && typeof intel.lastLat === 'number' && logi.calcNauticalMiles(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon) > 1.5) {
+      headingDeg = logi.calcBearingDeg(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon);
+    }
+
+    let newLv = isShadowing ? 3 : computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly);
+    if (isSilent && newLv > 2) newLv = 2;
+    const finalLv = Math.max(wasVis ? prevLv : 1, newLv);
+
+    if (!wasVis || finalLv > prevLv || intel.estimatedCount === 0) {
+      const est = generateEstimatedReport(targetFleet, finalLv);
+      intel.estimatedCount = est.count;
+      intel.estimatedRoles = est.roles;
+      intel.misidentifiedNote = est.note;
+    }
+    const sightData = {
+      visible: true, everSpotted: true,
+      lastLat: targetFleet.lat, lastLon: targetFleet.lon,
+      lastTurn: turn, lastDateText: logi.getTurnInfo?.(turn)?.dateText || `Turn ${turn}`,
+      headingDeg, headingText: typeof headingDeg === 'number' ? `${logi.bearingToCompass(headingDeg)}進` : '停泊/針路不明',
+      estSpeedKt: logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18,
+      detailLevel: finalLv, spotterName, unreportedSilentSighting: Boolean(isSilent)
+    };
+    Object.assign(intel, sightData);
+    targetFleet.knownBy[observer] = true;
+    (logi.getAlliedOwners?.(observer) || []).forEach((ally) => {
+      if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData);
+      targetFleet.knownBy[ally] = true;
+    });
+    if (intelCatalog && !isRadarOnly && finalLv >= 2) {
+      (targetFleet.ships || []).filter((sh) => !sh.sunk).forEach((sh) =>
+        logi.recordCatalogIntel?.(intelCatalog, observer, 'ships', sh.classKey, finalLv >= 3 ? 2 : 1, finalLv >= 3 ? `${spotterName}による肉薄精密視認で艦型・兵装配置を確認` : null)
+      );
+    }
+    return { isNewDiscovery: !wasVis, isUpgraded: wasVis && finalLv > prevLv, detailLevel: finalLv, isRadarOnly, isSilentSpotter: isSilent };
+  }
+
+  function evaluateSigintInterceptions(fleets, baseList = null, playerSide = 'JP', factions = null) {
+    const logi = getLogi();
+    const list = baseList || logi.bases || [];
+    const reports = [];
+    const intelBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
+    if (!intelBases.length) return reports;
+
+    const sigintProb = Math.min(0.88, 0.55 + (factions?.[playerSide]?.techBonuses?.sigintBonus || 0));
+    (fleets || []).filter((f) => logi.isEnemyFaction?.(f.owner, playerSide) && f.radioSilence === false && !f.intel?.[playerSide]?.visible).forEach((ef) => {
+      const antiSigint = factions?.[ef.owner]?.techBonuses?.antiSigintBonus || 0;
+      const effProb = Math.max(0.15, sigintProb - antiSigint * 0.5);
+      const hits = intelBases
+        .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
+        .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < effProb)
+        .map((x) => `${x.b.short}より${logi.bearingToCompass(logi.calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
+      if (hits.length) {
+        reports.push(`【通信傍受】${hits.join('・')}に${ef.type === 'SS' ? `${logi.ownerLabel(ef.owner)}潜水艦` : `${logi.ownerLabel(ef.owner)}艦隊`}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
+      }
+    });
+    return reports;
+  }
+
+  function evaluateReconVisibility(fleets, baseList = null, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null) {
+    const logi = getLogi();
+    const list = baseList || logi.bases || [];
+    const events = [], airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
+    (fleets || []).forEach((f) => logi.ensureFleetIntel?.(f));
+
+    const activeObservers = new Set();
+    (fleets || []).forEach((f) => { if ((f.ships || []).some((s) => !s.sunk)) activeObservers.add(f.owner); });
+    list.forEach((b) => { if (logi.isPlayableFaction?.(b.owner)) activeObservers.add(b.owner); });
+
+    activeObservers.forEach((observer) => {
+      const fBases = list.filter((b) => b.owner === observer || logi.isAlliedFaction?.(b.owner, observer));
+      const fFleets = (fleets || []).filter((f) => f.owner === observer || logi.isAlliedFaction?.(f.owner, observer));
+      const fFlights = (airFlights || []).filter((fl) => fl.owner === observer || logi.isAlliedFaction?.(fl.owner, observer));
+
+      (fleets || []).filter((f) => logi.isEnemyFaction?.(f.owner, observer)).forEach((ef) => {
+        const intel = ef.intel[observer], prevVis = Boolean(intel.visible);
+        let best = null;
+        const isSubmerged = ef.type === 'SS' && ef.subDepth !== 'surface';
+        const subSh = isSubmerged ? (ef.ships || []).find((s) => !s.sunk) : null;
+        const stealthDiv = Math.max(0.85, shipApi?.SHIP_CLASSES[subSh?.classKey]?.stealthBonus || 1.0);
+        const shadower = !isSubmerged ? fFlights.find((af) => af.status === 'shadowing' && af.targetFleetId === ef.id) : null;
+
+        if (shadower) {
+          best = { name: shadower.shortName || shadower.name, dist: 0, rangeNm: 32, srcType: 'flight', lv: 3, isRadar: false, isSilent: false, isShadowing: true };
+        } else if (isSubmerged) {
+          const depthScale = ef.subDepth === 'deep' ? 0.38 : 1.0;
+          fFleets.forEach((fl) => {
+            if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) return;
+            const s = logi.getFleetSensors(fl, phase, factions?.[fl.owner]);
+            const effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv));
+            const d = logi.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
+            if (d <= effSonar && Math.random() < (prevVis ? 0.85 : 0.65)) {
+              const lv = d <= 3 ? 2 : 1;
+              if (!best || lv > best.lv || d < best.dist) best = { name: `${fl.short}(聴音)`, dist: d, rangeNm: effSonar, srcType: 'fleet', lv, isRadar: false, isSilent: fl.radioSilence !== false, isShadowing: false };
+            }
+          });
+          if (phase !== 'night' && ef.subDepth === 'periscope') {
+            fFlights.forEach((af) => {
+              const d = logi.calcPointToSegmentNm(ef.lat, ef.lon, af.prevLat, af.prevLon, af.lat, af.lon);
+              if (d <= 12 && Math.random() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false };
+            });
+          }
+        } else {
+          const subSizeMul = ef.type === 'SS' ? 0.62 : 1.0;
+          const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false, prevLat = null, prevLon = null) => {
+            const effRange = Math.max(Math.round(visualNm * subSizeMul), Math.round(surfaceRadarNm * (ef.type === 'SS' ? 0.72 : 1.0)));
+            if (effRange <= 0) return;
+            const d = (srcType === 'flight' && typeof prevLat === 'number') ? logi.calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : logi.calcNauticalMiles(lat, lon, ef.lat, ef.lon);
+            if (d > effRange) return;
+            const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
+            if (Math.random() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
+            let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
+            if (isSilent && lv > 2) lv = 2;
+            if (!best || lv > best.lv || (lv === best.lv && !isSilent && best.isSilent) || (lv === best.lv && d < best.dist)) {
+              best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };
+            }
+          };
+          fBases.forEach((b) => consider(b.short, b.lat, b.lon, logi.getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
+          fFleets.forEach((fl) => { const s = logi.getFleetSensors(fl, phase, factions?.[fl.owner]); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
+          fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24), 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false, af.prevLat, af.prevLon));
+        }
+
+        if (best) {
+          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog);
+          if (res.isNewDiscovery || res.isUpgraded) {
+            events.push({ type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent });
+          }
+        } else {
+          if (prevVis) events.push({ type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText });
+          intel.visible = false; intel.unreportedSilentSighting = false; ef.knownBy[observer] = false;
+        }
+      });
+    });
+    return events;
+  }
+
+  function evaluateSurfaceEngagements(fleets, phase = 'day', turn = 1, playerSide = 'JP', factions = null, intelCatalog = null, eraYear = 1942, eraMonth = 8) {
+    const logi = getLogi();
+    const logs = [], combatMarkers = [], shipApi = global.SolomonShips;
+    if (!shipApi?.resolveSurfaceBattle) return { logs, combatMarkers };
+
+    const axisFleets = (fleets || []).filter((f) => logi.getAllianceKey(f.owner) === 'AXIS' && (f.ships || []).some((sh) => !sh.sunk));
+    const alliesFleets = (fleets || []).filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES' && (f.ships || []).some((sh) => !sh.sunk));
+    const isNight = phase === 'night';
+
+    axisFleets.forEach((jf) => {
+      if (!(jf.ships || []).some((sh) => !sh.sunk)) return;
+      const sensJ = logi.getFleetSensors(jf, phase, factions?.[jf.owner]);
+      alliesFleets.forEach((uf) => {
+        if (!(jf.ships || []).some((sh) => !sh.sunk) || !(uf.ships || []).some((sh) => !sh.sunk) || (jf.type === 'SS' && uf.type === 'SS') || !logi.areFactionsAtWar(jf.owner, uf.owner, eraYear, eraMonth)) return;
+        const dist = logi.calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon);
+        const sensU = logi.getFleetSensors(uf, phase, factions?.[uf.owner]);
+        const involvesPlayer = jf.owner === playerSide || uf.owner === playerSide || logi.isAlliedFaction(jf.owner, playerSide) || logi.isAlliedFaction(uf.owner, playerSide);
+
+        if (jf.type === 'SS' || uf.type === 'SS') {
+          const subF = jf.type === 'SS' ? jf : uf, surfF = jf.type === 'SS' ? uf : jf, surfSens = jf.type === 'SS' ? sensU : sensJ;
+          const subRange = subF.subDepth === 'surface' ? 8 : subF.subDepth === 'periscope' ? 6 : 0;
+          const sonarRange = surfF.aswSweepMode ? Math.max(8, surfSens.sonarNm) : surfSens.sonarNm;
+          const maxContact = Math.max(subRange, sonarRange);
+          if (dist > maxContact) return;
+
+          let subAttacked = false;
+          if (subRange > 0 && dist <= subRange && (subF.subStrikeCooldown || 0) <= 0 && (subF.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0) && shipApi.resolveSubmarineAttack) {
+            if (subF.waypoints?.length) { subF.waypoints = []; subF.collisionIsland = null; }
+            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog);
+            const subLogs = shipApi.resolveSubmarineAttack(subF, surfF, dist, phase, factions, intelCatalog);
+            subAttacked = true;
+            if (factions?.[subF.owner]) factions[subF.owner].doctrinePoints = (factions[subF.owner].doctrinePoints || 0) + 10;
+            if (involvesPlayer) { logs.push(...subLogs); combatMarkers.push({ lat: surfF.lat, lon: surfF.lon, label: `雷撃:${subF.short}→${surfF.short}`, kind: 'submarine' }); }
+          }
+
+          if ((surfF.ships || []).some((sh) => !sh.sunk) && (subF.ships || []).some((sh) => !sh.sunk) && (subAttacked || subF.subDepth === 'surface' || (dist <= sonarRange && Math.random() < (surfF.aswSweepMode ? 0.85 : 0.65))) && shipApi.resolveAswCounterAttack) {
+            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog);
+            const aswLogs = shipApi.resolveAswCounterAttack(surfF, subF, dist, phase, factions, intelCatalog, Boolean(surfF.aswSweepMode));
+            if (aswLogs.length) {
+              if (factions?.[surfF.owner]) factions[surfF.owner].doctrinePoints = (factions[surfF.owner].doctrinePoints || 0) + 8;
+              if (involvesPlayer) { logs.push(...aswLogs); if (!subAttacked) combatMarkers.push({ lat: subF.lat, lon: subF.lon, label: `対潜:${surfF.short}→${surfF.short}`, kind: 'asw' }); }
+            }
+          }
+          return;
+        }
+
+        const engageLimit = isNight ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm))) : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
+        if (dist <= engageLimit) {
+          jf.waypoints = []; jf.collisionIsland = null; uf.waypoints = []; uf.collisionIsland = null;
+          registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
+          registerFleetSighting(uf.owner, jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
+          const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
+          if (factions?.[jf.owner]) factions[jf.owner].doctrinePoints = (factions[jf.owner].doctrinePoints || 0) + 12;
+          if (factions?.[uf.owner]) factions[uf.owner].doctrinePoints = (factions[uf.owner].doctrinePoints || 0) + 12;
+          if (involvesPlayer || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) {
+            logs.push(...battleLogs);
+            combatMarkers.push({ lat: Number(((jf.lat + uf.lat) * 0.5).toFixed(3)), lon: Number(((jf.lon + uf.lon) * 0.5).toFixed(3)), label: isNight ? `夜戦:${jf.short}×${uf.short}` : `砲雷撃戦:${jf.short}×${uf.short}`, kind: 'surface' });
+          }
+        }
+      });
+    });
+    return { logs, combatMarkers };
+  }
+
+  function resolveStrategicCommerceRaiding(battleState, seaZones = [], eraYear = 1942, eraMonth = 8) {
+    const logi = getLogi();
+    if (!battleState || battleState.mode !== 'strategic') return { logs: [], reports: [] };
+    const shipApi = global.SolomonShips, logs = [], reports = [];
+    (seaZones || []).forEach((zone) => {
+      const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      raiders.forEach((raider) => {
+        const targetConvoy = convoys.find((c) => logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
+        if (!targetConvoy) return;
+        const combined = raider.type === 'SS'
+          ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false) || [])]
+          : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog) || []);
+        logs.push(...combined);
+        reports.push({
+          zoneId: zone.id, zoneName: zone.name || zone.id,
+          raiderName: raider.name, convoyName: targetConvoy.name,
+          tacticalCommand: Boolean(targetConvoy.tacticalCommand && logi.hasConvoyEscortShip?.(targetConvoy)),
+          logs: combined
+        });
+      });
+    });
+    return { logs, reports };
+  }
+
+  const reconCombatExports = {
+    evaluateHiddenBaseDiscovery,
+    checkWatchtowerDetections,
+    getDetailLevelLabel,
+    registerFleetSighting,
+    evaluateSigintInterceptions,
+    evaluateReconVisibility,
+    evaluateSurfaceEngagements,
+    resolveStrategicCommerceRaiding
+  };
+
+  global.SolomonReconCombat = reconCombatExports;
+  if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, reconCombatExports);
+})(window);
