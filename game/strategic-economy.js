@@ -147,7 +147,6 @@
     if (!canUseFrom || !canUseTo) return { ok: false, reason: '自軍・同盟軍の港湾拠点のみ指定できます。' };
 
     if (!Array.isArray(strategicState.autoConvoys)) strategicState.autoConvoys = [];
-    // 同じ船団の既存ルートがあれば上書き更新
     strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.fleetId !== fleet.id);
 
     const route = {
@@ -160,6 +159,7 @@
       outboundResources: Array.isArray(params.outboundResources) && params.outboundResources.length ? params.outboundResources : ['crudeOil', 'ironOre', 'bauxite'],
       returnResources: Array.isArray(params.returnResources) ? params.returnResources : ['ammo', 'cement'],
       phase: 'outbound',
+      departedTurn: -1,
       active: true
     };
     strategicState.autoConvoys.push(route);
@@ -177,6 +177,7 @@
     const logi = getLogi();
     if (!strategicState || !Array.isArray(strategicState.autoConvoys)) return;
     const playerSide = strategicState.playerSide || 'JP';
+    const curTurn = strategicState.currentTurn || 1;
 
     strategicState.autoConvoys.forEach((ac) => {
       if (!ac.active) return;
@@ -240,24 +241,10 @@
       const originBase = ac.phase === 'return' ? toBase : fromBase;
       const distToTarget = logi.calcNauticalMiles(fleet.lat, fleet.lon, targetBase.lat, targetBase.lon);
       const distToOrigin = logi.calcNauticalMiles(fleet.lat, fleet.lon, originBase.lat, originBase.lon);
+      const canArriveThisTurn = (ac.departedTurn ?? -1) < curTurn;
 
-      // 出発港にいる場合：積荷がなければ積載して出港
-      if (distToOrigin <= 28) {
-        const curWeight = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0;
-        if (curWeight <= 10) {
-          const keys = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
-          const loaded = loadFrom(originBase, keys);
-          if (loaded.length && fleet.owner === playerSide) {
-            logs.push(`【定期船団積込】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
-          }
-        }
-        fleet.dockedBaseId = null;
-        fleet.waypoints = [[targetBase.lat, targetBase.lon]];
-        return;
-      }
-
-      // 目的港に到着した場合：揚陸して復路/往路へ反転
-      if (distToTarget <= 28) {
+      // 1. 目的港に到着した場合（前ターン以前の出港分）：揚陸して復路/往路へ反転
+      if (canArriveThisTurn && distToTarget <= 28) {
         fleet.lat = targetBase.lat;
         fleet.lon = targetBase.lon;
         fleet.waypoints = [];
@@ -266,15 +253,35 @@
           logs.push(`【定期船団揚陸】${fleet.short}が${targetBase.short}へ到着し物資（${unloaded.join('・')}）を揚陸しました。`);
         }
         ac.phase = ac.phase === 'return' ? 'outbound' : 'return';
+        ac.departedTurn = curTurn;
         const nextDest = ac.phase === 'return' ? fromBase : toBase;
         const nextKeys = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
-        loadFrom(targetBase, nextKeys);
+        const nextLoaded = loadFrom(targetBase, nextKeys);
+        if (nextLoaded.length && fleet.owner === playerSide) {
+          logs.push(`【定期船団積込】${fleet.short}が${targetBase.short}にて復路物資（${nextLoaded.join('・')}）を積載し${nextDest.short}へ出港。`);
+        }
         fleet.dockedBaseId = null;
         fleet.waypoints = [[nextDest.lat, nextDest.lon]];
         return;
       }
 
-      // 航行途中の場合は目的地への針路を維持
+      // 2. 初回出港時など、出発港にいる場合：積荷がなければ積載して出港
+      if (distToOrigin <= 28 && !fleet.waypoints?.length) {
+        const curWeight = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0;
+        if (curWeight <= 10) {
+          const keys = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
+          const loaded = loadFrom(originBase, keys);
+          if (loaded.length && fleet.owner === playerSide) {
+            logs.push(`【定期船団積込】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
+          }
+        }
+        ac.departedTurn = curTurn;
+        fleet.dockedBaseId = null;
+        fleet.waypoints = [[targetBase.lat, targetBase.lon]];
+        return;
+      }
+
+      // 3. 航行途中の場合は目的地への針路を維持
       if (!fleet.waypoints?.length) {
         fleet.dockedBaseId = null;
         fleet.waypoints = [[targetBase.lat, targetBase.lon]];
