@@ -1,0 +1,599 @@
+(function(global) {
+  const $ = (id) => document.getElementById(id);
+  const bindAll = (root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((el) => { el.onclick = (e) => fn(el.getAttribute(attr), el, e); });
+  const isFriendlyOwner = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(global.SolomonLogistics?.isAlliedFaction?.(owner, side)));
+
+  let activeTreeTab = 'naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
+  let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
+
+  // HoI4形式 広域ツリーSVG接続線
+  function drawHoiTreeConnectors(nodes) {
+    const stageEl = $('hoi-tree-stage'), gridEl = $('hoi-grid-container'), svgEl = $('hoi-svg-connectors');
+    if (!stageEl || !gridEl || !svgEl) return;
+    const sRect = stageEl.getBoundingClientRect();
+    if (sRect.width <= 0 || sRect.height <= 0) return;
+    svgEl.setAttribute('viewBox', `0 0 ${sRect.width} ${sRect.height}`);
+
+    const cardCenters = new Map();
+    gridEl.querySelectorAll('[data-node-key]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      cardCenters.set(el.dataset.nodeKey, {
+        cx: r.left - sRect.left + r.width * 0.5, top: r.top - sRect.top, bottom: r.bottom - sRect.top,
+        cy: r.top - sRect.top + r.height * 0.5, left: r.left - sRect.left, right: r.right - sRect.left
+      });
+    });
+
+    let svgHtml = '';
+    const drawnExPairs = new Set();
+    nodes.forEach((n) => {
+      const dst = cardCenters.get(n.key);
+      if (!dst) return;
+      (n.prereq || []).forEach((pk) => {
+        const src = cardCenters.get(pk);
+        if (!src) return;
+        const midY = (src.bottom + dst.top) * 0.5;
+        svgHtml += `<path d="M ${src.cx} ${src.bottom} L ${src.cx} ${midY} L ${dst.cx} ${midY} L ${dst.cx} ${dst.top}" fill="none" stroke="#4785b8" stroke-width="2.2" stroke-linecap="round"/>`;
+        svgHtml += `<polygon points="${dst.cx - 4.5},${dst.top - 5.5} ${dst.cx + 4.5},${dst.top - 5.5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
+      });
+      (n.mutuallyExclusive || []).forEach((exKey) => {
+        const pairId = [n.key, exKey].sort().join('::');
+        if (drawnExPairs.has(pairId)) return;
+        drawnExPairs.add(pairId);
+        const peer = cardCenters.get(exKey);
+        if (!peer) return;
+        const leftNode = dst.cx <= peer.cx ? dst : peer, rightNode = dst.cx <= peer.cx ? peer : dst;
+        const y = (leftNode.cy + rightNode.cy) * 0.5, mx = (leftNode.right + rightNode.left) * 0.5;
+        svgHtml += `<line x1="${leftNode.right}" y1="${y}" x2="${rightNode.left}" y2="${y}" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4,2"/>`;
+        svgHtml += `<rect x="${mx - 12}" y="${y - 9}" width="24" height="18" rx="4" fill="#451a03" stroke="#f59e0b" stroke-width="1.5"/>`;
+        svgHtml += `<text x="${mx}" y="${y + 3.5}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#fde68a">&gt;&lt;</text>`;
+      });
+    });
+    svgEl.innerHTML = svgHtml;
+  }
+
+  function attachTreeDragScroll(viewportEl) {
+    if (!viewportEl) return;
+    let isDown = false, startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
+    viewportEl.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return;
+      isDown = true; startX = e.pageX - viewportEl.offsetLeft; startY = e.pageY - viewportEl.offsetTop;
+      scrollLeft = viewportEl.scrollLeft; scrollTop = viewportEl.scrollTop;
+    });
+    viewportEl.addEventListener('mouseleave', () => { isDown = false; });
+    viewportEl.addEventListener('mouseup', () => { isDown = false; });
+    viewportEl.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      e.preventDefault();
+      viewportEl.scrollLeft = scrollLeft - ((e.pageX - viewportEl.offsetLeft) - startX);
+      viewportEl.scrollTop = scrollTop - ((e.pageY - viewportEl.offsetTop) - startY);
+    });
+  }
+
+  function renderTechModal(ctxObj) {
+    const api = global.SolomonLogistics, airApi = global.SolomonAircraft, treeApi = global.SolomonTechTree;
+    const { strategicState, addStratLog } = ctxObj;
+    const side = strategicState.playerSide, fState = strategicState.factions[side], baseSide = api.getAllianceKey(side) === 'AXIS' ? 'JP' : 'US';
+    api.ensureFactionProgression(fState, side, strategicState.eraYear);
+    const maxSlots = api.getMaxResearchSlots(fState, side);
+
+    const tabs = treeApi?.TREE_TABS || [
+      { key: 'naval', label: '⚓ 海軍技術開発ツリー', cols: 8, desc: '' },
+      { key: 'army', label: '🛡 陸軍技術開発ツリー', cols: 8, desc: '' },
+      { key: 'air', label: '✈ 航空機技術開発ツリー', cols: 8, desc: '' },
+      { key: 'science', label: '🔬 科学・工業力ツリー', cols: 8, desc: '' },
+      { key: 'doctrine', label: '📜 戦訓ツリー', cols: 8, desc: '' }
+    ];
+    const curTabMeta = tabs.find((t) => t.key === activeTreeTab) || tabs[0];
+    const tabBarHtml = `<div class="hoi-tabs">${tabs.map((t) => `<button type="button" class="hoi-tab ${activeTreeTab === t.key ? 'active' : ''}" data-hoi-tab="${t.key}">${t.label}</button>`).join('')}</div>`;
+    const activeSummary = treeApi?.getFactionActiveSummary ? treeApi.getFactionActiveSummary(fState, side) : [];
+    const bonusStripHtml = `<div class="hoi-bonus-strip"><span style="color:#7dd3fc;font-weight:bold;white-space:nowrap;">📊 適用中ボーナス:</span>${activeSummary.map((it) => `<span class="hoi-bonus-pill">${it.label}: <b>${it.value}</b></span>`).join('')}</div>`;
+
+    let extraCtrlHtml = '';
+    if (activeTreeTab === 'naval') {
+      const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
+    } else if (activeTreeTab === 'doctrine') {
+      const branches = [
+        { key: 'all', label: '全系統ハイライト', scrollCol: 0 },
+        { key: 'naval_doc', label: '海軍砲雷・潜水戦訓', scrollCol: 0 },
+        { key: 'air_doc', label: '航空機動部隊戦訓', scrollCol: 2 },
+        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓', scrollCol: 6 }
+      ];
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}" data-scroll-col="${br.scrollCol}">${br.label}</button>`).join('')}</div></div>`;
+    } else {
+      extraCtrlHtml = `<div class="hoi-subbar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※アンロック後は「工場・備蓄プール」で生産可能になります</span></div>`;
+    }
+
+    const nodes = api.getTreeNodesByTab(side, activeTreeTab);
+    if (!nodes.some((n) => n.key === selectedTreeNodeKey)) {
+      selectedTreeNodeKey = (nodes.find((n) => (fState.activeResearchKeys || []).includes(n.key)) || nodes[0])?.key || null;
+    }
+
+    const maxTier = nodes.reduce((m, n) => Math.max(m, n.tier || 0), 0);
+    const numCols = Math.max(curTabMeta.cols || 8, nodes.reduce((m, n) => Math.max(m, (n.col || 0) + 1), 3));
+    const gridCells = [];
+
+    for (let t = 0; t <= maxTier; t++) {
+      for (let c = 0; c < numCols; c++) {
+        const n = nodes.find((item) => (item.tier || 0) === t && (item.col || 0) === c);
+        if (!n) { gridCells.push(`<div style="width:192px;min-height:1px;"></div>`); continue; }
+        const isDoc = n.nodeType === 'doctrine';
+        const unl = isDoc ? fState.unlockedDoctrines.includes(n.key) : fState.unlockedTechs.includes(n.key);
+        const lockedByEx = !unl && api.isNodeLockedByExclusion(fState, n);
+        const prereqOk = (n.prereq || []).every((pk) => isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk));
+        const yearOk = strategicState.eraYear >= n.minYear;
+        const dimCls = (isDoc && activeDoctrineBranch !== 'all' && (n.branch || 'naval_doc') !== activeDoctrineBranch) ? 'dimmed-branch' : '';
+        const selCls = n.key === selectedTreeNodeKey ? 'selected-node' : '';
+        const efDetails = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(n, side, fState) : { badges: [] };
+        const efBadgesHtml = efDetails.badges.length ? `<div class="hoi-effect-badges">${efDetails.badges.slice(0, 3).map((b) => `<span class="hoi-ef-badge">${b}</span>`).join('')}</div>` : '';
+
+        if (isDoc) {
+          const canBuy = !unl && !lockedByEx && prereqOk && yearOk && (fState.doctrinePoints || 0) >= n.costPts;
+          const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : ''} ${dimCls} ${selCls}`;
+          const statusTag = unl ? '✅ 確立済' : lockedByEx ? '🔒 排他ロック' : `${n.costPts}pt (${n.minYear}〜)`;
+          const btnHtml = unl ? '' : lockedByEx ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>` : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
+          gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
+        } else {
+          const prog = fState.techProgress[n.key] || 0;
+          const pct = unl ? 100 : Math.min(100, Math.round((prog / n.requiredDays) * 100));
+          const foc = (fState.activeResearchKeys || []).includes(n.key);
+          const avail = !unl && !lockedByEx && prereqOk && yearOk;
+          const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : foc ? 'active-research' : avail ? 'available' : ''} ${dimCls} ${selCls}`;
+          const statusTag = unl ? '✅ 実用化' : lockedByEx ? '🔒 排他ロック' : `${Math.round(prog)}/${n.requiredDays}日`;
+          const btnHtml = unl ? '' : lockedByEx ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>` : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>` : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
+          gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
+        }
+      }
+    }
+
+    const selNode = nodes.find((n) => n.key === selectedTreeNodeKey) || nodes[0];
+    let inspectorHtml = '';
+    if (selNode) {
+      const isDoc = selNode.nodeType === 'doctrine';
+      const unl = isDoc ? fState.unlockedDoctrines.includes(selNode.key) : fState.unlockedTechs.includes(selNode.key);
+      const lockedByEx = !unl && api.isNodeLockedByExclusion(fState, selNode);
+      const prereqOk = (selNode.prereq || []).every((pk) => isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk));
+      const yearOk = strategicState.eraYear >= selNode.minYear;
+      const details = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(selNode, side, fState) : { lines: [], exclusiveNames: [], leadsToNames: [] };
+      const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${ln.cat}]</span> <b>${ln.label}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
+      const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">⚠ 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
+      const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;">🔗 <b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
+      let inspActionHtml = unl ? `<span style="color:#4ade80;font-weight:bold;">✅ 習得・適用済み</span>`
+        : lockedByEx ? `<span style="color:#f87171;font-weight:bold;">🔒 排他ルート選択済みのためロック</span>`
+        : isDoc ? `<button type="button" class="chip ok" style="padding:4px 10px;" data-doc-key="${selNode.key}" ${prereqOk && yearOk && (fState.doctrinePoints || 0) >= selNode.costPts ? '' : 'disabled'}>戦訓 ${selNode.costPts}pt 消費で採用する</button>`
+        : (prereqOk && yearOk) ? `<button type="button" class="chip ${(fState.activeResearchKeys || []).includes(selNode.key) ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${(fState.activeResearchKeys || []).includes(selNode.key) ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
+        : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
+
+      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">🔍 ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}</div>`;
+    }
+
+    const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">⚠ ${treeNotice}</div>` : '';
+    const body = $('tech-modal-body');
+    body.innerHTML = `<div class="hoi-subbar"><span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span><span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b></span>${noticeHtml}</div>${bonusStripHtml}${tabBarHtml}${extraCtrlHtml}<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 192px);">${gridCells.join('')}</div></div></div>${inspectorHtml}`;
+
+    bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; treeNotice = ''; renderTechModal(ctxObj); });
+    bindAll(body, 'data-select-node', (k, _el, e) => { if (!e?.target?.closest('button')) { selectedTreeNodeKey = k; renderTechModal(ctxObj); } });
+    bindAll(body, 'data-doc-branch', (br, el) => { activeDoctrineBranch = br; const colIdx = Number(el?.dataset?.scrollCol || 0); renderTechModal(ctxObj); const vp = $('hoi-tree-viewport'); if (vp) vp.scrollLeft = Math.max(0, colIdx * 216 - 20); });
+    bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(ctxObj); } });
+    bindAll(body, 'data-doc-key', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) { treeNotice = r.reason; renderTechModal(ctxObj); return; } addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(ctxObj); });
+    bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); });
+
+    attachTreeDragScroll($('hoi-tree-viewport'));
+    $('tech-modal').classList.add('open');
+    requestAnimationFrame(() => drawHoiTreeConnectors(nodes));
+  }
+
+  function redrawOpenTechConnectors(side) {
+    if ($('tech-modal')?.classList.contains('open') && global.SolomonLogistics) {
+      requestAnimationFrame(() => drawHoiTreeConnectors(global.SolomonLogistics.getTreeNodesByTab(side, activeTreeTab)));
+    }
+  }
+
+  function renderAutoConvoyModal(ctxObj) {
+    const api = global.SolomonLogistics;
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    const side = strategicState.playerSide || 'JP';
+    const body = $('convoy-modal-body');
+    const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
+    const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
+    const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side);
+
+    const activeListHtml = activeConvoys.length
+      ? activeConvoys.map((ac) => {
+          const fl = (strategicState.fleets || []).find((f) => f.id === ac.fleetId);
+          const b1 = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId);
+          const b2 = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
+          const outLabels = (ac.outboundResources || []).map((k) => api.getResourceLabel(k)).join('・');
+          const retLabels = (ac.returnResources || []).map((k) => api.getResourceLabel(k)).join('・') || 'なし';
+          return `<div class="tree-node unlocked">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;"><b>🚢 ${ac.name}（担当: ${fl?.short || '不明'}）</b><button type="button" class="chip warn" data-del-convoy="${ac.id}">航路解除</button></div>` +
+            `<div style="font-size:10px;color:#d1fae5;margin-top:2px;">往路（${b1?.short}→${b2?.short}）: <b>${outLabels}</b> ／ 復路（${b2?.short}→${b1?.short}）: <b>${retLabels}</b></div>` +
+            `<div style="font-size:9.5px;color:#9bc5e8;">現在状態: ${ac.phase === 'return' ? `復路運航中（→${b1?.short}）` : `往路運航中（→${b2?.short}）`}</div></div>`;
+        }).join('')
+      : '<div class="box" style="color:#8fb7d9;">現在設定されている自動往復輸送航路はありません。</div>';
+
+    const presetOptions = [
+      { key: 'raw_to_jp', label: '資源還送（原油・鉄鉱石・ボーキサイト → 帰路: 弾薬・セメント）', out: ['crudeOil', 'ironOre', 'bauxite'], ret: ['ammo', 'cement'] },
+      { key: 'manchu_steel', label: '日満重工業（鉄鉱石・鉄鋼・糧食 → 帰路: 弾薬・セメント・重油）', out: ['ironOre', 'iron', 'food'], ret: ['ammo', 'cement', 'heavyOil'] },
+      { key: 'front_supply', label: '前線兵站補給（重油・軽油・航燃・弾薬・糧食・真水 → 帰路: 空荷）', out: ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'], ret: [] },
+      { key: 'oil_tanker', label: '南方油槽船団（原油・重油 → 帰路: 弾薬・糧食）', out: ['crudeOil', 'heavyOil'], ret: ['ammo', 'food'] }
+    ];
+
+    const formHtml = tpFleets.length && portBases.length >= 2
+      ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き定期輸送航路の設定:</b>` +
+        `<div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
+        `<div>担当輸送船団: <select id="ac-fleet" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:3px 6px;">${tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join('')}</select></div>` +
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;">` +
+        `<span>積出港: <select id="ac-from" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:3px 6px;">${portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join('')}</select></span>` +
+        `<span>揚陸港: <select id="ac-to" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:3px 6px;">${portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join('')}</select></span>` +
+        `</div>` +
+        `<div>輸送品目プリセット: <select id="ac-preset" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:3px 6px;max-width:100%;">${presetOptions.map((p) => `<option value="${p.key}">${p.label}</option>`).join('')}</select></div>` +
+        `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で定期往復輸送を開始する ▶</button>` +
+        `</div></div>`
+      : '<div class="box">定期航路に割り当て可能な輸送船団（TP）がありません（造船工廠で「特設輸送船」を建造するか、艦隊分離で輸送船団を編成してください）。</div>';
+
+    body.innerHTML = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を往復し、積み込みから揚陸まで自動実行します（内陸拠点は鉄道網で最寄り港湾と自動連携します）。</div>${activeListHtml}${formHtml}`;
+
+    bindAll(body, 'data-del-convoy', (id) => {
+      if (api.removeAutoConvoyRoute?.(strategicState, id)) {
+        addStratLog('定期輸送航路の自動運航を解除しました。');
+        renderAutoConvoyModal(ctxObj); updateAll();
+      }
+    });
+    if ($('btn-create-autoconvoy')) {
+      $('btn-create-autoconvoy').onclick = () => {
+        const preset = presetOptions.find((p) => p.key === $('ac-preset').value) || presetOptions[0];
+        const r = api.createAutoConvoyRoute(strategicState, {
+          fleetId: $('ac-fleet').value, fromBaseId: $('ac-from').value, toBaseId: $('ac-to').value,
+          outboundResources: preset.out, returnResources: preset.ret
+        });
+        if (!r.ok) return addStratLog(`定期航路設定不可: ${r.reason}`);
+        addStratLog(`【定期輸送航路設定】${r.route.name}の自動往復運航を開始しました。`, 'tech');
+        renderAutoConvoyModal(ctxObj); updateAll();
+      };
+    }
+    $('convoy-modal').classList.add('open');
+  }
+
+  function openFerryModal(fromBase, ctxObj) {
+    const api = global.SolomonLogistics, airApi = global.SolomonAircraft;
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    if (!fromBase || !airApi) return;
+    const side = strategicState.playerSide || 'JP';
+    const airEntries = Object.entries(fromBase.airUnits || {}).filter(([, c]) => c > 0);
+    const body = $('ferry-modal-body');
+    $('ferry-modal-title').textContent = `✈ 基地間自力空輸（出発: ${fromBase.short}）`;
+
+    if (!airEntries.length) {
+      body.innerHTML = `<div class="box">${fromBase.short}には空輸可能な航空機が配備されていません。</div>`;
+      $('ferry-modal').classList.add('open');
+      return;
+    }
+
+    const techRangeMul = strategicState.factions?.[side]?.techBonuses?.airRangeMul || 1.0;
+    const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && isFriendlyOwner(b.owner, side) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
+
+    const rowsHtml = airEntries.map(([ak, cnt]) => {
+      const sp = airApi.AIRCRAFT_TYPES?.[ak];
+      const maxFerryNm = Math.round((sp?.rangeNm || 350) * 2.0 * techRangeMul);
+      const reachable = friendlyBases
+        .filter((b) => !(b.airType === 'seaplane' && !sp?.isSeaplane) && !(b.airType === 'airfield' && (b.runwayDamage || 0) >= 85))
+        .map((b) => ({ b, dist: Math.round(api.calcNauticalMiles(fromBase.lat, fromBase.lon, b.lat, b.lon)) }))
+        .filter((x) => x.dist <= maxFerryNm)
+        .sort((a, b) => a.dist - b.dist);
+
+      const destBtns = reachable.length
+        ? reachable.map(({ b, dist }) => `<button type="button" class="chip ok" data-exec-ferry="${ak}:${b.id}:${Math.min(6, cnt)}">→ ${b.short} (${dist}nm${dist > 600 && !sp?.isSeaplane && !sp?.isLarge ? '⚠長距離' : ''})</button>`).join('')
+        : `<span style="font-size:9.5px;color:#94a3b8;">フェリー航続限界（${maxFerryNm}nm）内に到着可能な味方航空基地がありません</span>`;
+
+      return `<div class="tree-node"><div style="display:flex;justify-content:space-between;"><b>${sp?.name || ak}（配備 ${cnt}機）</b><span style="color:#7dd3fc;">増槽フェリー限界: ${maxFerryNm}nm</span></div><div class="chip-row">${destBtns}</div></div>`;
+    }).join('');
+
+    body.innerHTML = `<div class="box">出発基地 航空機燃料: <b>${fromBase.avgas ?? fromBase.fuel}</b> ｜ 航続距離の2倍以内の味方航空基地へ最大6機単位で自力空輸します。</div>${rowsHtml}`;
+    bindAll(body, 'data-exec-ferry', (val) => {
+      const [ak, toId, cntStr] = val.split(':');
+      const toBase = (strategicState.bases || []).find((b) => b.id === toId);
+      const r = api.ferryAircraftBetweenBases(strategicState, fromBase, toBase, ak, Number(cntStr));
+      if (!r.ok) return addStratLog(`空輸不可: ${r.reason}`);
+      addStratLog(r.summary, 'tech');
+      openFerryModal(fromBase, ctxObj);
+      updateAll();
+    });
+    $('ferry-modal').classList.add('open');
+  }
+
+  function renderFactoryAndPoolModal(ctxObj, presetBaseId = null, presetTab = null) {
+    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
+    const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
+    if (presetBaseId) factoryBaseId = presetBaseId;
+    if (presetTab) activeFactoryTab = presetTab;
+
+    const side = strategicState.playerSide || 'JP';
+    const pool = api.ensureStrategicStockpile(strategicState);
+    const ownBases = (strategicState.bases || [])
+      .filter((b) => b.owner === side)
+      .sort((a, b) => (world.isHomelandBase?.(b, side) ? 1 : 0) - (world.isHomelandBase?.(a, side) ? 1 : 0));
+
+    const sel = getSelection();
+    if (!presetBaseId && sel.selectedType === 'base' && ownBases.some((b) => b.id === sel.selectedId)) factoryBaseId = sel.selectedId;
+    else if (!ownBases.some((b) => b.id === factoryBaseId)) factoryBaseId = ownBases[0]?.id || 'tokyo';
+
+    const activeBase = ownBases.find((b) => b.id === factoryBaseId) || ownBases[0];
+    const isHomeland = world.isHomelandBase ? world.isHomelandBase(activeBase, side) : false;
+    const body = $('factory-modal-body');
+    if (!activeBase) { body.innerHTML = '<div class="box">自軍拠点が見つかりません。</div>'; $('factory-modal').classList.add('open'); return; }
+
+    const baseSelectorHtml =
+      `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '✅ 日本本土拠点（国家備蓄プール出し入れ・工場発注可）' : '⚠ 外地拠点（国家備蓄プールからの出し入れ不可・本土拠点を選択してください）'}</span>` +
+      `<div class="chip-row" style="max-height:66px;overflow-y:auto;">${ownBases.map((b) => `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-fac-base="${b.id}">${world.isHomelandBase?.(b, side) ? '🗾' : ''}${b.short}</button>`).join('')}</div>` +
+      `<div style="margin-top:4px;font-size:10px;color:#9bc5e8;">${activeBase.name} 工業資材: 鉄鋼<b>${activeBase.iron ?? 0}</b> / アルミ<b>${activeBase.aluminum ?? 0}</b> / 航燃<b>${activeBase.avgas ?? 0}</b> / 軽油<b>${activeBase.diesel ?? 0}</b> / 弾薬<b>${activeBase.ammo ?? 0}</b></div></div>`;
+
+    const tabHtml =
+      `<div class="hoi-tabs">` +
+      `<button type="button" class="hoi-tab ${activeFactoryTab === 'pool' ? 'active' : ''}" data-fac-tab="pool">📦 国家備蓄プール（配備・回収・解体・供与）</button>` +
+      `<button type="button" class="hoi-tab ${activeFactoryTab === 'aircraft' ? 'active' : ''}" data-fac-tab="aircraft">✈ 航空機工場（アルミ・航燃消費）</button>` +
+      `<button type="button" class="hoi-tab ${activeFactoryTab === 'ground' ? 'active' : ''}" data-fac-tab="ground">🛡 陸軍工廠（鉄鋼・軽油消費）</button>` +
+      `</div>`;
+
+    const allQueue = strategicState.factoryQueue || [];
+    const baseQueue = allQueue.filter((q) => q.baseId === activeBase.id);
+    const maxLines = Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
+
+    let contentHtml = '';
+    if (activeFactoryTab === 'aircraft' || activeFactoryTab === 'ground') {
+      const isAir = activeFactoryTab === 'aircraft';
+      const catalog = isAir ? (world.getAvailableAircraftCatalog ? world.getAvailableAircraftCatalog(strategicState, side) : []) : (world.getAvailableGroundCatalog ? world.getAvailableGroundCatalog(strategicState, side) : []);
+      const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0;
+      const milLv = activeBase.industry?.militaryFactory || 0;
+
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv.${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
+      const cardsHtml = milLv <= 0
+        ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・阪神・呉・北九州・佐世保・舞鶴・室蘭を選択してください）。</div>'
+        : catalog.map((entry) => {
+            const key = isAir ? entry.airKey : entry.weaponKey;
+            const spec = isAir ? airApi?.AIRCRAFT_TYPES?.[key] : groundApi?.GROUND_WEAPON_TYPES?.[key];
+            const effDays = Math.max(6, Math.round(entry.buildDays / Math.sqrt(prodMul)));
+            const inPool = (isAir ? pool.aircraft[key] : pool.weapons[key]) || 0;
+            const rc = entry.resourceCost || {};
+            const costStr = isAir
+              ? `アルミ${rc.aluminum || 60}・鉄鋼${rc.iron || 25}・航燃${rc.avgas || 35}・弾薬${rc.ammo || 40}`
+              : `鉄鋼${rc.iron || 60}・軽油${rc.diesel || 30}・弾薬${rc.ammo || 45}`;
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${spec?.name || key}</b><span style="font-size:10px;color:#7dd3fc;">備蓄プール在庫: <b>${inPool}</b>${isAir ? '機' : '門/両'}</span></div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${isAir ? `速度${spec?.speedKt || 0}kt / 半径${spec?.rangeNm || 0}nm / ${spec?.traitLabel || ''}` : (spec?.note || '')}</div><div class="chip-row"><button type="button" class="chip ok" data-order-fac="${activeFactoryTab}:${key}" ${isHomeland ? '' : 'disabled'}>${entry.lotSize}${isAir ? '機' : '門/両'} 生産発注（${effDays}日 / ${costStr}）</button></div></div>`;
+          }).join('') || '<div class="box">生産可能な設計図がありません。</div>';
+
+      contentHtml = `${queueHtml}${cardsHtml}`;
+    } else {
+      const dockedFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.dockedBaseId === activeBase.id);
+      const carrierShips = dockedFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && (shipApi?.SHIP_CLASSES?.[sh.classKey]?.airCap || 0) > 0).map((sh) => ({ fleet: f, ship: sh, sc: shipApi.SHIP_CLASSES[sh.classKey] })));
+
+      const targetOptions = [
+        `<option value="base">${activeBase.short} 基地航空隊（現在 ${Object.values(activeBase.airUnits || {}).reduce((a, c) => a + c, 0)}/${(activeBase.airbaseLv || 0) * (activeBase.airType === 'airfield' ? 24 : 12)}機）</option>`,
+        ...carrierShips.map(({ fleet, ship, sc }) => `<option value="ship:${fleet.id}:${ship.name}">⚓ ${ship.name}（${fleet.short} / ${Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${sc.airCap}機）</option>`)
+      ];
+      const validValues = ['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)];
+      if (!validValues.includes(poolTargetSpec)) poolTargetSpec = 'base';
+
+      const allyOptions = ['MAN', 'TH', 'DE', 'IT'].filter((c) => c !== side).map((c) => `<option value="${c}" ${poolDonateSide === c ? 'selected' : ''}>${api.ownerLabel(c)}（${c}）</option>`).join('');
+      const activeQueueBanner = allQueue.length ? `<div class="box" style="border-color:#d48806;"><b>🏭 本土工場で生産中（完了後プール入庫）:</b> ${allQueue.map((q) => `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ')}</div>` : '';
+      const targetBarHtml = `<div class="box" style="border-color:#38bdf8;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span><b>航空機配備先:</b> <select id="sel-pool-target" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 5px;font-size:10.5px;">${targetOptions.join('')}</select></span><span><b>供与先同盟国:</b> <select id="sel-pool-donate" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 5px;font-size:10.5px;">${allyOptions}</select></span></div></div>`;
+
+      const airEntries = Object.entries(pool.aircraft || {}).filter(([, cnt]) => cnt > 0);
+      const airPoolHtml = airEntries.length
+        ? airEntries.map(([ak, cnt]) => {
+            const sp = airApi?.AIRCRAFT_TYPES?.[ak];
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>✈ ${sp?.name || ak}</b><span style="color:#ffe58f;font-weight:bold;">プール在庫: ${cnt}機</span></div><div style="font-size:9.5px;color:#9bc5e8;">速度${sp?.speedKt || 0}kt / 半径${sp?.rangeNm || 0}nm / ${sp?.traitLabel || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機配備</button><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:12" ${isHomeland ? '' : 'disabled'}>12機配備</button><button type="button" class="chip drill" data-pool-donate="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>同盟国へ6機供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機解体(アルミ/鉄還元)</button></div></div>`;
+          }).join('')
+        : '<div class="box" style="color:#8fb7d9;">国家備蓄プールに未配備の航空機はありません。</div>';
+
+      const deployedAirRows = [];
+      Object.entries(activeBase.airUnits || {}).forEach(([ak, cnt]) => { if (cnt > 0) deployedAirRows.push({ src: 'base', label: `${activeBase.short}基地`, ak, cnt }); });
+      carrierShips.forEach(({ fleet, ship }) => Object.entries(ship.airUnits || {}).forEach(([ak, cnt]) => { if (cnt > 0) deployedAirRows.push({ src: `ship:${fleet.id}:${ship.name}`, label: `⚓${ship.name}`, ak, cnt }); }));
+
+      const retrieveAirHtml = isHomeland && deployedAirRows.length
+        ? `<div class="box"><b>本土配備機・在泊艦載機のプール回収:</b><div class="chip-row">${deployedAirRows.map((r) => {
+            const shortName = airApi?.AIRCRAFT_TYPES?.[r.ak]?.short || r.ak;
+            return `<button type="button" class="chip" data-pool-retrieve="aircraft:${r.ak}:${r.src}:${Math.min(6, r.cnt)}">${r.label}: ${shortName}(${r.cnt}機) → 6機回収</button>` + (r.cnt > 6 ? `<button type="button" class="chip active" data-pool-retrieve="aircraft:${r.ak}:${r.src}:${r.cnt}">全${r.cnt}機回収</button>` : '');
+          }).join('')}</div></div>`
+        : '';
+
+      const wpEntries = Object.entries(pool.weapons || {}).filter(([, cnt]) => cnt > 0);
+      const wpPoolHtml = wpEntries.length
+        ? wpEntries.map(([wk, cnt]) => {
+            const wp = groundApi?.GROUND_WEAPON_TYPES?.[wk];
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>🛡 ${wp?.name || wk}</b><span style="color:#ffe58f;font-weight:bold;">プール在庫: ${cnt}門/両</span></div><div style="font-size:9.5px;color:#9bc5e8;">${wp?.note || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>${activeBase.short}守備隊へ4配備</button><button type="button" class="chip drill" data-pool-donate="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>同盟国へ4供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>4解体(鉄鋼還元)</button></div></div>`;
+          }).join('')
+        : '<div class="box" style="color:#8fb7d9;">国家備蓄プールに未配備の陸戦兵器はありません。</div>';
+
+      const baseEqChips = [];
+      (activeBase.groundUnits || []).forEach((u) => { if (u.owner === side && !u.marching) Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0) baseEqChips.push(`<button type="button" class="chip" data-pool-retrieve="ground:${wk}:base:${Math.min(4, cnt)}">${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}(${cnt}) → 回収</button>`); }); });
+      const retrieveWpHtml = isHomeland && baseEqChips.length ? `<div class="box"><b>${activeBase.short}駐留部隊の装備回収:</b><div class="chip-row">${baseEqChips.join('')}</div></div>` : '';
+
+      contentHtml = `${activeQueueBanner}${targetBarHtml}<div style="font-weight:bold;color:#7dd3fc;margin:4px 0;">未配備航空機プール</div>${airPoolHtml}${retrieveAirHtml}<div style="font-weight:bold;color:#7dd3fc;margin:6px 0 4px;">未配備陸戦兵器プール</div>${wpPoolHtml}${retrieveWpHtml}`;
+    }
+
+    body.innerHTML = `${baseSelectorHtml}${tabHtml}${contentHtml}`;
+    bindAll(body, 'data-fac-base', (id) => { factoryBaseId = id; setSelection('base', id); renderFactoryAndPoolModal(ctxObj, id); });
+    bindAll(body, 'data-fac-tab', (t) => { activeFactoryTab = t; renderFactoryAndPoolModal(ctxObj); });
+    if ($('sel-pool-target')) { $('sel-pool-target').value = poolTargetSpec; $('sel-pool-target').onchange = (e) => { poolTargetSpec = e.target.value; }; }
+    if ($('sel-pool-donate')) { $('sel-pool-donate').value = poolDonateSide; $('sel-pool-donate').onchange = (e) => { poolDonateSide = e.target.value; }; }
+    bindAll(body, 'data-order-fac', (val) => { const [kind, key] = val.split(':'), r = api.startFactoryProduction(strategicState, activeBase, kind, key); if (!r.ok) return addStratLog(`生産発注不可: ${r.reason}`); addStratLog(`【工場生産発注】${activeBase.short}にて「${r.job.itemName}」${r.job.lotSize}${r.job.unitLabel}の生産を開始（工期${r.job.daysLeft}日）。`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-pool-deploy', (val) => { const [kind, key, cntStr] = val.split(':'), r = api.deployFromStockpile(strategicState, activeBase, kind, key, kind === 'aircraft' ? poolTargetSpec : 'base', Number(cntStr)); if (!r.ok) return addStratLog(`配備不可: ${r.reason}`); addStratLog(r.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-pool-retrieve', (val) => { const parts = val.split(':'), kind = parts[0], key = parts[1], cnt = Number(parts[parts.length - 1]), src = parts.slice(2, parts.length - 1).join(':'), r = api.retrieveToStockpile(strategicState, activeBase, kind, key, src, cnt); if (!r.ok) return addStratLog(`回収不可: ${r.reason}`); addStratLog(r.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-pool-scrap', (val) => { const [kind, key, cntStr] = val.split(':'), r = api.scrapFromStockpile(strategicState, activeBase, kind, key, Number(cntStr)); if (!r.ok) return addStratLog(`解体不可: ${r.reason}`); addStratLog(r.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-pool-donate', (val) => { const [kind, key, cntStr] = val.split(':'), r = api.donateFromStockpile(strategicState, activeBase, poolDonateSide, kind, key, Number(cntStr)); if (!r.ok) return addStratLog(`供与不可: ${r.reason}`); addStratLog(r.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+
+    $('factory-modal').classList.add('open');
+  }
+
+  function renderDockModal(ctxObj) {
+    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
+    const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
+    const side = strategicState.playerSide, dockBases = strategicState.bases.filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) >= 2);
+    const sel = getSelection();
+    const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) >= 2) : null) || dockBases[0];
+    const body = $('dock-modal-body');
+    if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地がありません。</div>'; $('dock-modal').classList.add('open'); return; }
+
+    const baseSelectHtml = `<div class="box"><b>作業拠点切替:</b><div class="chip-row">${dockBases.map((b) => `<button type="button" class="chip ${b.id === targetBase.id ? 'active' : ''}" data-dock-base="${b.id}">${b.short}(港Lv${b.portLv}${b.isDockyard ? '・工廠' : ''})</button>`).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;">備蓄: 鉄鋼<b>${targetBase.iron ?? 0}</b> / 重油<b>${targetBase.heavyOil ?? targetBase.fuel}</b> / 弾薬<b>${targetBase.ammo}</b> / セメント<b>${targetBase.cement}</b></div></div>`;
+    const anchored = strategicState.fleets.filter((f) => f.owner === side && f.dockedBaseId === targetBase.id);
+    const shipsHtml = anchored.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk).map((sh) => {
+      const sc = shipApi.SHIP_CLASSES[sh.classKey], st = shipApi.getShipEffectiveStats(sh, strategicState.factions[side]);
+      const availRefits = (sc?.refitOptions || []).filter((rk) => !shipApi.getShipAppliedMods(sh).includes(rk));
+      const busy = sh.refitJob ? `🔧 改装中: ${sh.refitJob.label}（残${sh.refitJob.daysLeft}日）` : sh.repairJob ? `🛠 修理入渠中（残${sh.repairJob.daysLeft}日）` : '';
+      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy}</div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}">${p.label}（${d}日）</button>`; }).join('')}</div>`}</div>`;
+    })).join('') || '<div class="box">この泊地に入港中の艦艇はありません。</div>';
+
+    const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
+    const buildCatalog = world.getAvailableBuildCatalog ? world.getAvailableBuildCatalog(strategicState, side) : [];
+    const buildHtml = targetBase.isDockyard
+      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b><div class="chip-row">${buildCatalog.map((c) => {
+          const effDays = Math.max(15, Math.round(c.buildDays / buildSpeedMul));
+          const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
+          return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}）</button>`;
+        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
+      : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし</div>';
+
+    body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装（Refit）・修理</div>${shipsHtml}`;
+    bindAll(body, 'data-dock-base', (id) => { setSelection('base', id); renderDockModal(ctxObj); });
+    bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-repair-ship', (val) => { const [fid, sname] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRepair(sh, targetBase); if (!r.ok) return addStratLog(`修理不可: ${r.reason}`); addStratLog(`【入渠修理】${targetBase.short}にて${sh.name}の修理開始（工期${r.days}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-refit-ship', (val) => { const [fid, sname, rk] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRefit(sh, rk, targetBase); if (!r.ok) return addStratLog(`改装不可: ${r.reason}`); addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    $('dock-modal').classList.add('open');
+  }
+
+  function openLoadingModal(fleet, base, ctxObj) {
+    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    if (!fleet || !base) return;
+    const side = strategicState.playerSide || 'JP';
+    const isHomeland = Boolean(world.isHomelandBase?.(base, side));
+    const pool = api.ensureStrategicStockpile(strategicState);
+    const cap = api.getFleetCargoCapacity(fleet);
+    const curLoad = fleet.cargoLoad || {};
+    const curTotal = api.getFleetUsedCargoWeight(fleet);
+    const troops = (base.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, fleet.owner) && !u.marching);
+    const resList = api.is12ResourceBase?.(base) ? api.getAllResourceTypes() : api.SUPPLY_TYPES;
+    const body = $('load-modal-body');
+
+    const loadedEqAir = Object.entries(fleet.equipmentCargo?.aircraft || {}).filter(([, c]) => c > 0);
+    const loadedEqWp = Object.entries(fleet.equipmentCargo?.weapons || {}).filter(([, c]) => c > 0);
+    const loadedEqSummary = [
+      ...loadedEqAir.map(([ak, c]) => `${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}×${c}機`),
+      ...loadedEqWp.map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}×${c}`)
+    ].join('・') || 'なし';
+
+    let poolLoadHtml = '';
+    if (isHomeland) {
+      const airItems = Object.entries(pool.aircraft || {}).filter(([, c]) => c > 0);
+      const wpItems = Object.entries(pool.weapons || {}).filter(([, c]) => c > 0);
+      poolLoadHtml = `<div class="box" style="border-color:#38bdf8;"><b>📦 国家備蓄プールから輸送機材を積載（分解梱包）:</b>` +
+        `${airItems.length ? airItems.map(([ak, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>✈ ${airApi?.AIRCRAFT_TYPES?.[ak]?.name || ak}（プール:${c}機）</span><button type="button" class="chip ok" data-load-pool="aircraft:${ak}:6">+6機積載</button></div>`).join('') : '<div style="color:#8fb7d9;font-size:10px;">プールに未配備航空機なし</div>'}` +
+        `${wpItems.length ? wpItems.map(([wk, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>🛡 ${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}（プール:${c}）</span><button type="button" class="chip ok" data-load-pool="ground:${wk}:4">+4積載</button></div>`).join('') : ''}</div>`;
+    }
+
+    body.innerHTML = `<div class="box"><b>積載先:</b> ${fleet.name} ｜ <b>積出拠点:</b> ${base.name}<br>貨物積載容量: <b>${curTotal}/${cap.maxSupply}</b> ｜ 部隊収容: <b>${(fleet.troopLoad || []).reduce((a, u) => a + u.manpower, 0)}/${cap.maxTroops}名</b><br>輸送機材積載中: <b>${loadedEqSummary}</b></div>` +
+      `${poolLoadHtml}` +
+      `<div class="box"><b>12物資の積み込み:</b><div style="margin-top:5px;">${resList.map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;"><span>${t.icon}${t.label}（拠点:${base[t.key] || 0} / 積載済:${curLoad[t.key] || 0}）</span><span><button type="button" class="chip" data-load-sup="${t.key}:100">+100</button> <button type="button" class="chip" data-load-sup="${t.key}:300">+300</button></span></div>`).join('')}</div></div>` +
+      `<div class="box"><b>地上部隊の乗船:</b><div style="margin-top:5px;">${troops.length ? troops.map((u) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>${u.name}（${u.manpower}名）</span><button type="button" class="chip ok" data-load-troop="${u.id}">乗船積載</button></div>`).join('') : '<div style="color:#8fb7d9;">駐留部隊なし</div>'}</div></div>`;
+
+    bindAll(body, 'data-load-pool', (v) => { const [kind, key, cntStr] = v.split(':'), r = api.loadPoolEquipmentToFleet(strategicState, fleet, base, kind, key, Number(cntStr)); if (!r.ok) return addStratLog(`機材積載不可: ${r.reason}`); addStratLog(r.summary, 'tech'); openLoadingModal(fleet, base, ctxObj); updateAll(); });
+    bindAll(body, 'data-load-sup', (v) => { const [k, a] = v.split(':'), r = api.loadCargoAndTroopsToFleet(fleet, base, { [k]: Number(a) }, []); if (!r.ok) return addStratLog(`積載不可: ${r.reason}`); addStratLog(`【物資積載】${base.short}→${fleet.short}（${r.summaryText}）。`); openLoadingModal(fleet, base, ctxObj); updateAll(); });
+    bindAll(body, 'data-load-troop', (id) => { const r = api.loadCargoAndTroopsToFleet(fleet, base, null, [id]); if (!r.ok) return addStratLog(`乗船不可: ${r.reason}`); addStratLog(`【部隊積載】${base.short}→${fleet.short}（${r.summaryText}）。`); openLoadingModal(fleet, base, ctxObj); updateAll(); });
+    $('load-modal').classList.add('open');
+  }
+
+  function openStratSplitModal(fleet, ctxObj) {
+    const api = global.SolomonLogistics, shipApi = global.SolomonShips;
+    const { strategicState, addStratLog, updateAll, setSelection } = ctxObj;
+    const alive = (fleet?.ships || []).filter((sh) => !sh.sunk);
+    if (alive.length < 2 || !shipApi) return;
+    const fState = strategicState.factions[fleet.owner], body = $('strat-split-body');
+    $('strat-split-title').textContent = `${fleet.short} - 分遣隊編制`;
+    body.innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
+      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-row"><span><input type="checkbox" class="strat-split-cb" value="${idx}"> <b>${st.name}</b> (${st.className}/${st.maxKt}kt)</span><span>${st.condition}</span></label>`; }).join('') +
+      `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip ok" style="flex:1;padding:6px;" id="exec-strat-split">選択した艦艇を分遣隊として分離</button></div>`;
+    $('exec-strat-split').onclick = () => {
+      const checked = Array.from(body.querySelectorAll('.strat-split-cb:checked')).map((el) => Number(el.value));
+      const res = shipApi.splitFleet(fleet, checked, strategicState);
+      if (!res.ok) return addStratLog(`艦隊分離不可: ${res.reason}`);
+      res.newFleet.strategicZoneId = fleet.strategicZoneId; res.newFleet.dockedBaseId = fleet.dockedBaseId || null;
+      if (fleet.type === 'TP') fleet.tacticalCommand = Boolean(fleet.tacticalCommand) && api.hasConvoyEscortShip(fleet);
+      if (res.newFleet.type === 'TP') res.newFleet.tacticalCommand = api.hasConvoyEscortShip(res.newFleet);
+      $('strat-split-modal').classList.remove('open');
+      addStratLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);
+      setSelection('fleet', res.newFleet.id); updateAll();
+    };
+    $('strat-split-modal').classList.add('open');
+  }
+
+  function renderFactionModal(ctxObj) {
+    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap;
+    const { strategicState } = ctxObj;
+    const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3), playerSide = strategicState.playerSide || 'JP';
+    const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
+      const isPlayer = fp.code === playerSide, isAlly = !isPlayer && api.isAlliedFaction(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
+      const rel = isPlayer ? '<span style="color:#60a5fa;">★ 自国（青）</span>' : isAlly ? '<span style="color:#4ade80;">同盟・友好（緑）</span>' : atWar ? '<span style="color:#f87171;">⚔ 交戦状態（赤）</span>' : '<span style="color:#facc15;">平時・非交戦（黄）</span>';
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name} (${fp.code})</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">工業力: <b>${fp.baseIndustry}</b> / 造船枠: <b>${fp.dockyardSlots}</b> / 研究枠: <b>${fp.researchSlots}</b></div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div></div>`;
+    }).join('');
+    $('faction-modal-body').innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）</div><div class="grid-2">${cards}</div>`;
+    $('faction-modal').classList.add('open');
+  }
+
+  function openEncounterModal(enc, ctxObj) {
+    const api = global.SolomonLogistics;
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    if (!enc) return;
+    $('encounter-modal-title').textContent = '⚔ 海域交戦発生 — 指揮方針の選択';
+    const fmtNames = (ids) => ids.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・') || 'なし';
+    $('encounter-modal-body').innerHTML =
+      `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
+      `<div style="margin-top:4px;"><b>枢軸軍:</b> ${fmtNames(enc.axisFleets)}</div><div><b>連合軍:</b> ${fmtNames(enc.alliesFleets)}</div>` +
+      `<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「直接指揮」は1時間刻みの戦術マップへ移行、「自動戦闘」はAIが即時解決します。</div></div>` +
+      `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">直接指揮（戦術マップへ移行）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">自動戦闘（結果のみ表示）</button></div>`;
+
+    $('btn-enc-direct').onclick = () => {
+      const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc.zoneId);
+      localStorage.setItem('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState)));
+      localStorage.setItem('pacificwar_strategic_backup', JSON.stringify(strategicState));
+      window.location.href = './index.html';
+    };
+    $('btn-enc-auto').onclick = () => {
+      const res = api.resolveDelegatedBattle(strategicState, enc.zoneId);
+      strategicState.pendingEncounters = (strategicState.pendingEncounters || []).filter((e) => e.zoneId !== enc.zoneId);
+      if (res.ok && res.outcome) {
+        const o = res.outcome, axisSunk = o.stats.AXIS?.sunk || o.stats.JP.sunk, alliesSunk = o.stats.ALLIES?.sunk || o.stats.US.sunk;
+        addStratLog(`【自動戦闘決着・${enc.zoneName}】判定: ${o.verdict}（枢軸喪失${axisSunk.length}隻 / 連合喪失${alliesSunk.length}隻）`, 'combat');
+        $('encounter-modal-title').textContent = '自動戦闘 戦果報告';
+        $('encounter-modal-body').innerHTML = `<div class="box"><b>自動戦闘結果（${enc.zoneName}）</b><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin:4px 0;">${o.verdict}</div><div>枢軸撃沈: ${axisSunk.join('・') || 'なし'}</div><div>連合撃沈: ${alliesSunk.join('・') || 'なし'}</div></div>`;
+      }
+      updateAll();
+    };
+    $('encounter-modal').classList.add('open');
+  }
+
+  function showReturnedBattleSummary(report, addStratLog) {
+    const world = global.SolomonStrategicWorld;
+    if (!report?.outcome) return;
+    const o = report.outcome, axisSunk = o.stats.AXIS?.sunk || o.stats.JP.sunk, alliesSunk = o.stats.ALLIES?.sunk || o.stats.US.sunk;
+    const zName = (world.STRATEGIC_SEA_ZONES || []).find((z) => z.id === report.syncInfo?.zoneId)?.name || '作戦海域';
+    addStratLog(`【戦術指揮帰還・${zName}】判定: ${o.verdict}（生還${report.syncInfo?.survivingCount || 0}隻 / 戦没${report.syncInfo?.lostCount || 0}隻）`, 'combat');
+    $('encounter-modal-title').textContent = `戦術作戦帰還報告（${zName}）`;
+    $('encounter-modal-body').innerHTML = `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);"><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin-bottom:4px;">総合判定: ${o.verdict}</div><div>戦略マップの艦隊・損傷・拠点支配・戦訓ポイントへ戦果を反映しました。</div><div style="margin-top:5px;"><b>枢軸撃沈:</b> ${axisSunk.join('・') || 'なし'}</div><div><b>連合撃沈:</b> ${alliesSunk.join('・') || 'なし'}</div></div>`;
+    $('encounter-modal').classList.add('open');
+  }
+
+  global.SolomonStrategicUI = {
+    resetTreeNotice: () => { treeNotice = ''; },
+    redrawOpenTechConnectors,
+    renderTechModal,
+    renderAutoConvoyModal,
+    openFerryModal,
+    renderFactoryAndPoolModal,
+    renderDockModal,
+    openLoadingModal,
+    openStratSplitModal,
+    renderFactionModal,
+    openEncounterModal,
+    showReturnedBattleSummary
+  };
+})(window);
