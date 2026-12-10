@@ -102,29 +102,29 @@
     ],
 
     science: [
-      // Tier 0 (1935) — 基礎工業力 I / 民需工業力 I / 基礎工学
+      // Tier 0 (1935)
       ['jp_ind_basic_1', '基礎工業力強化 I（製鉄拡充・工作機械国産化）', 1935, 145, 0, 0, [], [], { buildSpeedMul: 1.06, machineryMul: 1.08 }, '日本製鉄合同と工作機械国産化により造船・重工業の生産基盤を強化（建艦+6%・重機+8%）'],
-      ['jp_ind_civil_1', '民需工業力強化 I（軽工業輸出・国内資源開発）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.08 }, '紡績・化学工業の振興と国内鉱山開発により全拠点の5物資供給を底上げ（生産+8%）'],
+      ['jp_ind_civil_1', '民需工業力強化 I（軽工業輸出・国内資源開発）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.08 }, '紡績・化学工業の振興と国内鉱山開発により全拠点の12物資供給を底上げ（生産+8%）'],
       ['jp_sci_base_eng', '基礎工学・航空研究所拡充', 1935, 150, 0, 5, [], [], { researchSlotsBonus: 1 }, '官民研究機関の統合により同時並行研究能力を強化（研究枠+1）'],
 
-      // Tier 1 (1936〜1938) — 基礎工業力 II / 民需工業力 II / 光学機銃 / 暗号局
+      // Tier 1 (1936〜1938)
       ['jp_ind_basic_2', '基礎工業力強化 II（生産力拡充五ヶ年計画・造船台増設）', 1938, 190, 1, 0, ['jp_ind_basic_1'], [], { buildSpeedMul: 1.13, machineryMul: 1.16 }, '大型艦船建造ドックと重機工作設備の増設により建艦・設営効率を強化（建艦+13%・重機+16%）'],
       ['jp_ind_civil_2', '民需工業力強化 II（戦時物資備蓄・化学工業拡充）', 1938, 190, 1, 2, ['jp_ind_civil_1'], [], { industryProdMul: 1.16 }, '燃料精製・肥料・セメント生産網の拡充により全拠点の補給生産力を強化（生産+16%）'],
       ['jp_25mm_aa_net', '九六式25mm機銃量産・光学測距儀改良', 1936, 165, 1, 4, ['jp_sci_base_eng'], [], { shipAaMul: 1.08, baseAaMul: 1.08 }, '艦艇・基地の対空火器管制と連装・三連装機銃量産'],
       ['jp_sci_crypto_1', '暗号通信網・無線方位測定局整備', 1937, 180, 1, 6, ['jp_sci_base_eng'], [], { sigintBonus: 0.12 }, '短波無線傍受と交差方位測定による敵艦隊探知精度を向上'],
 
-      // Tier 2 (1941) — 基礎工業力 III / 民需工業力 III（排他転換） / 超短波研究 / 暗号改良
+      // Tier 2 (1941)
       ['jp_ind_basic_3', '基礎工業力強化 III（重工業重点配分・ブロック建造導入）', 1941, 235, 2, 0, ['jp_ind_basic_2'], [], { buildSpeedMul: 1.21, machineryMul: 1.24 }, '造船工程の標準化と鉄鋼・工作機械の重点投入により建艦速度を大幅向上（建艦+21%）'],
       ['jp_ind_civil_3_preserve', '民需工業力強化 III（持久経済・人造石油プラント）', 1941, 240, 2, 1, ['jp_ind_civil_2'], ['jp_ind_civil_3_mobilize'], { industryProdMul: 1.28 }, '排他分岐（><）：民需・資源産業の生産余力を維持し長期戦の物資供給を最大化（生産+28%）'],
       ['jp_ind_civil_3_mobilize', '民需工業力転換 III（企業整備令・戦時総動員研究）', 1941, 240, 2, 3, ['jp_ind_civil_2'], ['jp_ind_civil_3_preserve'], { industryProdMul: 1.20, researchSlotsBonus: 1, buildSpeedMul: 1.18 }, '排他分岐（><）：民需工場を軍需・研究機関へ全面転換し同時研究枠と建艦を加速（研究枠+1・生産+20%）'],
       ['jp_sci_vhf_magnetron', '超短波・分割陽極磁電管（マグネトロン）研究', 1941, 200, 2, 4, ['jp_25mm_aa_net'], [], { airRadarBonusNm: 20 }, '艦載・陸上レーダー実用化に向けたマイクロ波発振管の基礎確立'],
       ['jp_sci_crypto_2', '九七式印字機改良・通信保安強化', 1941, 220, 2, 6, ['jp_sci_crypto_1'], [], { sigintBonus: 0.18, antiSigintBonus: 0.25 }, '味方通信の解読防止と敵任務部隊の呼出符号解析を強化'],
 
-      // Tier 3 (1942〜1944) — 電探実用化 / 誘導爆弾
+      // Tier 3 (1942〜1944)
       ['jp_radar_mark21', '二一号対空電探・二二号水上電探実用化', 1942, 255, 3, 4, ['jp_sci_vhf_magnetron'], [], { shipAaMul: 1.16, shipAswMul: 1.08, surfaceRadarBonusNm: 14, airRadarBonusNm: 35 }, '艦載レーダーの戦列配備（全戦闘艦へ電探測距能力を付与）'],
       ['jp_sci_igo_guided', 'イ号無線誘導爆弾（一型甲・乙）実用化', 1944, 275, 3, 6, ['jp_sci_crypto_2'], [], { guidedMunitionMul: 1.22, bombHitMul: 1.15 }, '母機から無線誘導される対艦誘導爆弾により大型艦命中率を向上'],
 
-      // Tier 4 (1944〜1945) — 基礎工業力 IV / 民需工業力 IV / 噴進砲 / センチ波電探
+      // Tier 4 (1944〜1945)
       ['jp_ind_basic_4', '基礎工業力強化 IV（地下軍需工場網・疎開造船体制）', 1944, 275, 4, 0, ['jp_ind_basic_3'], [], { buildSpeedMul: 1.28, machineryMul: 1.34 }, '空襲下でも建艦・滑走路復旧・軍需生産を維持する地下疎開工業網（建艦+28%・重機+34%）'],
       ['jp_ind_civil_4', '民需工業力強化 IV（決戦非常生産・松根油/代替資源網）', 1944, 275, 4, 2, ['jp_ind_civil_3_preserve', 'jp_ind_civil_3_mobilize'], [], { industryProdMul: 1.36 }, '国内全土の資源回収と代替燃料・食糧増産体制による総力戦生産網（生産+36%）'],
       ['jp_12cm_rocket_aa', '12cm噴進砲・三式焼霰弾対空網', 1944, 265, 4, 4, ['jp_radar_mark21'], [], { shipAaMul: 1.28, baseAaMul: 1.24, amphibPrepEffMul: 1.15 }, '艦隊防空火力および対地ロケット弾幕の濃密化'],
@@ -137,168 +137,102 @@
 
   const US_TECH_ROWS = {
     naval: [
-      // Tier 0 (1935)
       ['us_vinson_trammell', 'ヴィンソン＝トランメル法・条約型艦艇整備', 1935, 140, 0, 2, [], [], { buildSpeedMul: 1.08 }, '軍縮条約上限までの艦艇更新と造船所設備近代化を開始'],
-
-      // Tier 1 (1937〜1939)
       ['us_nc_bb_design', 'ノースカロライナ級新戦艦設計（条約エスカレーター条項）', 1937, 195, 1, 1, ['us_vinson_trammell'], [], { buildSpeedMul: 1.12 }, '16インチ三連装砲9門と27ノット速力を備えた新世代高速戦艦の建造体制確立'],
       ['us_5in38_fcs', '5インチ38口径両用砲＆Mk37射撃盤', 1938, 200, 1, 3, ['us_vinson_trammell'], [], { shipAaMul: 1.15, baseAaMul: 1.10, amphibPrepEffMul: 1.12 }, '高精度対空・対地レーダー連動射撃指揮装置の配備'],
       ['us_mk13_early_dev', 'Mk13航空魚雷・大型潜水艦（ガトー級）設計', 1939, 190, 1, 6, ['us_vinson_trammell'], [], { unlockUnits: ['gato_ss'] }, '長距離航洋型潜水艦と航空魚雷の標準配備'],
-
-      // Tier 2 (1940〜1942)
       ['us_two_ocean_act', '両洋艦隊法（Two-Ocean Navy Act）成立', 1940, 230, 2, 2, ['us_nc_bb_design', 'us_5in38_fcs'], [], { unlockHulls: ['essex_cv', 'fletcher_dd'], buildSpeedMul: 1.22, researchSlotsBonus: 1 }, 'エセックス級空母・フレッチャー級駆逐艦の空前の大規模同時建造を開始（研究枠+1）'],
       ['us_iowa_bb_plan', 'アイオワ級超高速戦艦（33ノット）計画', 1941, 240, 2, 0, ['us_nc_bb_design'], [], { unlockHulls: ['iowa_bb'] }, '長砲身50口径16インチ砲と高速空母機動部隊に随伴可能な33ノット速力を実現'],
       ['us_damage_control', 'ダメージコントロール（応急工作）体系化', 1942, 210, 2, 4, ['us_5in38_fcs'], [], { buildSpeedMul: 1.26 }, '不燃化・注排水システム・消火班訓練の標準化により艦艇生残性を向上'],
       ['us_mk13_improved', 'Mk13航空魚雷 安定尾翼・長帽改良', 1942, 210, 2, 6, ['us_mk13_early_dev'], [], { torpedoKey: 'mk13_improved' }, '高速・高高度投下時の不発と深度暴走を解消'],
-
-      // Tier 3 (1943〜1944)
       ['us_hedgehog_asw', 'ヘッジホッグ前方投射対潜弾＆護衛駆逐艦(DE)', 1943, 240, 3, 1, ['us_damage_control'], [], { unlockHulls: ['buckley_de'], shipAswMul: 1.38 }, '船団護衛用DEと前方投射対潜弾による対潜掃討能力の確立'],
       ['us_midway_cv_plan', 'ミッドウェイ級大型装甲空母計画', 1944, 280, 3, 3, ['us_two_ocean_act'], [], { unlockHulls: ['midway_cv'] }, '100機以上の艦載機と重装甲飛行甲板を持つ超大型空母を建造'],
       ['us_mk14_torp_fix', 'Mk14潜水艦魚雷 磁気信管・深度改良', 1943, 220, 3, 5, ['us_mk13_early_dev'], [], { subTorpFix: true }, '潜水艦用Mk14魚雷の早期爆発・深度過深不具合を解消'],
       ['us_mk13_late', 'Mk13航空魚雷 後期完成型', 1944, 250, 3, 7, ['us_mk13_improved'], [], { torpedoKey: 'mk13_late' }, '信頼性と雷速を極限まで高めた後期型'],
-
-      // Tier 4 (1944〜1945)
       ['us_balao_fleet_sub', 'バラオ級高張力鋼潜水艦＆Mk18電動魚雷', 1944, 245, 4, 5, ['us_mk14_torp_fix'], [], { unlockUnits: ['balao_ss'], shipAswMul: 1.42 }, '試験潜航深度120m超の深深度潜航能力と無航跡電動魚雷を実用化'],
       ['us_des_moines_ca', 'デモイン級自動装填8インチ重巡洋艦', 1945, 290, 4, 2, ['us_midway_cv_plan'], [], { unlockHulls: ['desmoines_ca'], shipAaMul: 1.45 }, '毎分10発の高速自動装填20.3cm砲と全自動対空火器を搭載'],
-
-      // Tier 5 (1947)
       ['us_nuclear_sub_plan', '原子力潜水艦（ノーチラス計画）推進機関研究', 1947, 340, 5, 4, ['us_balao_fleet_sub', 'us_midway_cv_plan'], [], { unlockUnits: ['nautilus_ssn'], shipAswMul: 1.52 }, '無制限の水中航続力を持つ世界初の原子力推進潜水艦']
     ],
 
     army: [
-      // Tier 0 (1936)
       ['us_amphib_doctrine_dev', '海兵隊水陸両用戦研究（ヒギンズボート・LVT）', 1936, 150, 0, 3, [], [], { amphibPrepEffMul: 1.10 }, '上陸用舟艇（LCVP）と水陸両用装軌車（LVT）の基礎開発'],
-
-      // Tier 1 (1939〜1941)
       ['us_m1_garand_inf', 'M1ガーランド半自動小銃・海兵隊編成拡充', 1939, 175, 1, 1, ['us_amphib_doctrine_dev'], [], { groundAttackMul: 1.12 }, '全兵士への半自動小銃標準配備による歩兵火力の圧倒的優位'],
       ['us_seabees_heavy', '海軍建設大隊（シービーズ）重機工兵', 1941, 180, 1, 4, ['us_amphib_doctrine_dev'], [], { machineryMul: 1.38, amphibPrepEffMul: 1.18 }, 'ブルドーザー・グレーダーによる滑走路急速設営・復旧'],
-
-      // Tier 2 (1942)
       ['us_m4_sherman_tank', 'M4シャーマン中戦車・M7自走榴弾砲量産', 1942, 220, 2, 1, ['us_m1_garand_inf'], [], { groundModernized: true, groundAttackMul: 1.24 }, '高い機械的信頼性と大量生産性を誇る機甲・自走砲戦力'],
       ['us_bofors_oerlikon', 'ボフォース40mm＆エリコン20mm大量配備', 1942, 220, 2, 5, ['us_seabees_heavy'], [], { shipAaMul: 1.32, baseAaMul: 1.26 }, '艦隊・基地の近接防空火網の飛躍的強化'],
-
-      // Tier 3 (1943)
       ['us_lvta_lst_mass', '水陸両用戦車(LVT-A)・強襲揚陸艦(LST)量産', 1943, 240, 3, 2, ['us_m4_sherman_tank', 'us_seabees_heavy'], [], { amphibPrepEffMul: 1.32, groundAttackMul: 1.30 }, '戦車・重砲を直接海岸へ揚陸する大規模強襲上陸能力'],
-
-      // Tier 4 (1945)
       ['us_m26_pershing', 'M26パーシング重戦車・無反動砲部隊', 1945, 280, 4, 1, ['us_lvta_lst_mass'], [], { groundAttackMul: 1.42, groundDefenseMul: 1.30 }, '90mm高初速砲搭載の重戦車と歩兵携行無反動砲の投入'],
-
-      // Tier 5 (1946)
       ['us_airborne_corps_46', '戦略空挺軍団・全天候機動工兵部隊', 1946, 300, 5, 3, ['us_lvta_lst_mass'], [], { amphibPrepEffMul: 1.45, machineryMul: 1.55 }, '空挺降下と重機空輸を組み合わせた高速拠点奪取能力']
     ],
 
     air: [
-      // Tier 0 (1937)
       ['us_air_monoplane_37', '単葉艦載機世代（F2A・TBD・SBD・PBYカタリナ）', 1937, 165, 0, 3, [], [], { unlockAir: ['f2a_buffalo', 'tbd_devastator', 'sbd_3', 'pby_5'] }, '全金属単葉艦上機と長距離哨戒飛行艇PBYカタリナの実用化'],
-
-      // Tier 1 (1940〜1941)
       ['us_air_grumman_iron', 'グラマン防弾設計（F4Fワイルドキャット・TBF・OS2U）', 1940, 215, 1, 2, ['us_air_monoplane_37'], [], { unlockAir: ['f4f_4', 'tbf_1', 'os2u_3'], airSurvivabilityMul: 1.15 }, '防弾鋼板・自動防漏タンクを備えた頑強な艦上戦闘機・雷撃機'],
       ['us_air_b17_fortress', 'B-17Eフライングフォートレス四発重爆撃機', 1941, 220, 1, 5, ['us_air_monoplane_37'], [], { unlockAir: ['b17_e'] }, '高高度精密爆撃と重防御尾銃座を備えた戦略四発重爆'],
-
-      // Tier 2 (1943)
       ['us_air_navy_priority', '海軍機動部隊・艦上機最優先路線（F6F・F4U・SB2C）', 1943, 250, 2, 1, ['us_air_grumman_iron'], ['us_air_usaaf_priority'], { unlockAir: ['f6f_hellcat', 'f4u_corsair', 'sb2c_helldiver'], airSurvivabilityMul: 1.24, bombHitMul: 1.12 }, '排他分岐（><）：2000馬力級新型艦載機（ヘルキャット・コルセア・ヘルダイバー）を最優先配備'],
       ['us_air_usaaf_priority', '陸軍航空軍・超重爆戦略爆撃路線（B-29・P-51）', 1943, 250, 2, 4, ['us_air_b17_fortress'], ['us_air_navy_priority'], { unlockAir: ['b29_superfortress', 'p51_mustang'], airRangeMul: 1.22, bombHitMul: 1.14 }, '排他分岐（><）：超長距離重爆B-29と護衛戦闘機P-51による戦略爆撃・制空を最優先'],
-
-      // Tier 3 (1944)
       ['us_air_std_44', '全軍新型機標準化（未選択系統の補完配備）', 1944, 260, 3, 3, ['us_air_grumman_iron'], [], { unlockAir: ['f6f_hellcat', 'sb2c_helldiver', 'b29_superfortress'] }, '巨大工業力により陸海軍双方の新型主力機を戦列へ供給'],
-
-      // Tier 4 (1945)
       ['us_air_p80_jet', 'ジェット戦闘機P-80シューティングスター', 1945, 290, 4, 2, ['us_air_std_44'], [], { unlockAir: ['p80_shootingstar'], airEvasionMul: 1.20 }, '時速900km級の実用ジェット戦闘機部隊を編成'],
-
-      // Tier 5 (1947)
       ['us_air_fh1_phantom', '艦上ジェット戦闘機（FHファントム・F9Fパンサー）', 1947, 330, 5, 3, ['us_air_p80_jet'], [], { unlockAir: ['f9f_panther'], airEvasionMul: 1.26, airSurvivabilityMul: 1.30 }, '空母から発艦・着艦可能な全天候艦上ジェット戦闘機隊']
     ],
 
     science: [
-      // Tier 0 (1935) — 基礎工業力 I / 民需工業力 I / 産学連携
       ['us_ind_basic_1', '基礎工業力強化 I（重工業設備・大規模造船ドック整備）', 1935, 145, 0, 0, [], [], { buildSpeedMul: 1.10, machineryMul: 1.12 }, '全米の製鉄・重機械設備の近代化により造船基盤を強化（建艦+10%・重機+12%）'],
       ['us_ind_civil_1', '民需工業力強化 I（大量生産ライン・石油化学基盤）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.12 }, '自動車・化学・石油精製産業の生産力により全拠点の物資供給を底上げ（生産+12%）'],
       ['us_sci_base_eng', 'MIT・海軍研究所(NRL)産学連携拡張', 1935, 150, 0, 5, [], [], { researchSlotsBonus: 1 }, '大規模研究開発体制の確立（研究枠+1）'],
-
-      // Tier 1 (1938〜1940) — 基礎工業力 II / 民需工業力 II / CXAM電探 / マジック暗号
       ['us_ind_basic_2', '基礎工業力強化 II（海洋委員会商船拡充・カイザー造船網）', 1939, 195, 1, 0, ['us_ind_basic_1'], [], { buildSpeedMul: 1.18, machineryMul: 1.22 }, '大型船台の増設と溶接工法の標準化により建艦速度を強化（建艦+18%・重機+22%）'],
-      ['us_ind_civil_2', '民需工業力強化 II（武器貸与法生産基盤・合成ゴム/石油網）', 1940, 195, 1, 2, ['us_ind_civil_1'], [], { industryProdMul: 1.22 }, '連合国への軍需供給網構築により全拠点の5物資生産を拡大（生産+22%）'],
+      ['us_ind_civil_2', '民需工業力強化 II（武器貸与法生産基盤・合成ゴム/石油網）', 1940, 195, 1, 2, ['us_ind_civil_1'], [], { industryProdMul: 1.22 }, '連合国への軍需供給網構築により全拠点の12物資生産を拡大（生産+22%）'],
       ['us_sci_early_radar', 'CXAMパルス対空レーダー実用化', 1940, 185, 1, 4, ['us_sci_base_eng'], [], { airRadarBonusNm: 35 }, '主力空母・戦艦への早期警戒対空レーダー配備'],
       ['us_sci_magic_crypto', '暗号解読機（マジック・パープル解読網）', 1940, 210, 1, 6, ['us_sci_base_eng'], [], { sigintBonus: 0.24, antiSigintBonus: 0.20 }, '日本軍暗号電文の解読と通信解析局による敵艦隊動静把握'],
-
-      // Tier 2 (1941〜1942) — 基礎工業力 III / 民需工業力 III / SGマイクロ波電探 / CIC
       ['us_sci_liberty_prod', '基礎工業力強化 III（リバティ船ブロック工法大量生産）', 1941, 220, 2, 0, ['us_ind_basic_2'], [], { buildSpeedMul: 1.28, machineryMul: 1.32 }, '完全ブロック工法と流れ作業による圧倒的建艦スピード（建艦+28%・重機+32%）'],
       ['us_sci_war_mobilization', '民需工業力転換 III（戦時生産局WPB・軍事研究庁OSRD）', 1942, 245, 2, 2, ['us_ind_civil_2'], [], { industryProdMul: 1.35, researchSlotsBonus: 1 }, '全米自動車・民需工場の戦時転換と国家科学動員（生産+35%・研究枠+1）'],
       ['us_cxam_sg_radar', 'SGマイクロ波水上電探＆Mk4射撃レーダー', 1942, 245, 2, 4, ['us_sci_early_radar'], [], { shipAaMul: 1.22, shipAswMul: 1.12, surfaceRadarBonusNm: 20, airRadarBonusNm: 55 }, '夜間・悪天候下での精密水上測距と盲目射撃を実現'],
       ['us_sci_cic_system', 'CIC（戦闘情報センター）艦隊統合管制', 1942, 230, 2, 6, ['us_sci_magic_crypto', 'us_sci_early_radar'], [], { shipAaMul: 1.26, shipAswMul: 1.18 }, '電探・聴音・味方機情報を艦内CICで一元化し防空・対潜指揮を高速化'],
-
-      // Tier 3 (1943〜1944) — VT信管 / バット誘導爆弾
       ['us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 285, 3, 4, ['us_cxam_sg_radar'], [], { shipAaMul: 1.52, baseAaMul: 1.38 }, '対空砲弾の自動近接起爆により迎撃効率が劇的向上'],
       ['us_sci_bat_guided', 'ASM-N-2バット自動レーダー誘導滑空爆弾', 1944, 275, 3, 6, ['us_sci_cic_system'], [], { guidedMunitionMul: 1.28, bombHitMul: 1.18 }, '世界初の自律型レーダー誘導対艦滑空爆弾を実戦投入'],
-
-      // Tier 4 (1944〜1945) — 基礎工業力 IV / 民需工業力 IV / マンハッタン計画
       ['us_ind_basic_4', '基礎工業力強化 IV（自動化生産ライン・超大型ドック網）', 1944, 275, 4, 0, ['us_sci_liberty_prod'], [], { buildSpeedMul: 1.36, machineryMul: 1.42 }, '戦時標準造船所の完全自動化により超大艦隊の連続建造を実現（建艦+36%）'],
       ['us_ind_civil_4', '民需工業力強化 IV（太平洋全域兵站・石油パイプライン網）', 1944, 275, 4, 2, ['us_sci_war_mobilization'], [], { industryProdMul: 1.48 }, '前線基地への無尽蔵の燃料・弾薬・糧食供給網を確立（生産+48%）'],
       ['us_sci_manhattan', 'マンハッタン計画（原子爆弾実戦配備）', 1945, 340, 4, 5, ['us_sci_war_mobilization', 'us_vt_fuze'], [], { nukeUnlocked: true }, 'ロスアラモス・テネシー・ハンフォード計画を完了し原子爆弾を実戦配備'],
-
-      // Tier 5 (1947)
       ['us_sci_early_warn_net', '統合防空レーダー網・誘導ミサイル基礎', 1947, 330, 5, 4, ['us_vt_fuze', 'us_sci_bat_guided'], [], { shipAaMul: 1.65, baseAaMul: 1.50, surfaceRadarBonusNm: 26, airRadarBonusNm: 75 }, '艦対空・地対空誘導ミサイルと広域早期警戒ネットワーク']
     ]
   };
 
   // [key, name, minYear, costPts, branch, tier, col, prereq, mutuallyExclusive, extra, desc]
   const JP_DOCTRINE_ROWS = [
-    // Tier 0 (1935〜1936)
     ['jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1935, 30, 'naval_doc', 0, 0, [], [], { formationKey: 'echelon', bonus: { torpMul: 1.12, nightHitMul: 1.12 }, amphibPrep: { nightLandingBonus: 1.20 } }, '夜間梯形陣での魚雷一斉射撃と夜襲練度を強化'],
     ['jp_doc_carrier_div_36', '第一・第二航空戦隊 協同発艦演習戦訓', 1936, 30, 'air_doc', 0, 2, [], [], { formationKey: 'double_column', bonus: { capMul: 1.06, evasionMul: 1.05 } }, '2隻の空母による攻撃隊編制・発着艦管制の基礎戦訓'],
     ['jp_doc_sub_screen', '潜水艦散開線哨戒・漸減邀撃', 1936, 30, 'naval_doc', 0, 4, [], [], { maxSubmarines: 1 }, '単艦広域散開による敵主力艦隊の早期捕捉と一撃離脱雷撃'],
     ['jp_doc_night_infiltration', '夜襲浸透戦術・夜間強襲揚陸訓練', 1935, 25, 'amphib_doc', 0, 6, [], [], { amphibPrep: { nightLandingBonus: 1.32, efficiencyMul: 1.08 } }, '月明・闇夜を利用した奇襲上陸と陸軍歩兵の夜襲白兵戦練度を向上'],
-
-    // Tier 1 (1938〜1939)
     ['jp_doc_big_gun_decisive', '艦隊決戦・大艦巨砲集中砲撃戦訓', 1938, 45, 'naval_doc', 1, 0, ['jp_doc_night_torp'], ['jp_doc_carrier_mass'], { formationKey: 'line_ahead', bonus: { gunMul: 1.16, nightHitMul: 1.10 } }, '排他分岐（><）：戦艦主砲による昼夜艦隊決戦の砲撃命中・威力を極限強化'],
     ['jp_doc_carrier_mass', '航空艦隊集中運用・アウトレンジ戦法', 1939, 45, 'air_doc', 1, 2, ['jp_doc_carrier_div_36'], ['jp_doc_big_gun_decisive'], { formationKey: 'double_column', bonus: { capMul: 1.10, evasionMul: 1.08 } }, '排他分岐（><）：複数空母の攻撃隊同時発進と機動部隊運用を体系化'],
     ['jp_doc_sub_recon_39', '航空機搭載潜水艦・隠密泊地偵察戦訓', 1939, 40, 'naval_doc', 1, 4, ['jp_doc_sub_screen'], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.05 } }, '巡潜型潜水艦による敵根拠地偵察と哨戒線構築戦訓'],
     ['jp_doc_china_landing', '大陸渡洋爆撃・敵前強襲上陸戦訓', 1938, 40, 'amphib_doc', 1, 6, ['jp_doc_night_infiltration'], [], { amphibPrep: { efficiencyMul: 1.14, suppressHours: 4 } }, '日中戦争の実戦経験に基づく上陸船団護衛と対地爆撃協同'],
-
-    // Tier 2 (1941〜1942)
     ['jp_doc_torpedo_cruiser_41', '重雷装艦隊・遠距離酸素魚雷斉射戦訓', 1941, 55, 'naval_doc', 2, 0, ['jp_doc_night_torp'], [], { formationKey: 'echelon', bonus: { torpMul: 1.18, nightHitMul: 1.16 } }, '軽巡・駆逐艦の九三式酸素魚雷による20km級遠距離一斉雷撃戦法'],
     ['jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, 'air_doc', 2, 2, ['jp_doc_carrier_mass'], [], { formationKey: 'ring', bonus: { aaMul: 1.15, capMul: 1.14 } }, '空母戦の戦訓から輪型陣防空・直掩機誘導を改善'],
     ['jp_doc_sub_attrition', '艦隊決戦漸減・大型艦狙撃ドクトリン', 1942, 55, 'naval_doc', 2, 4, ['jp_doc_sub_recon_39'], ['jp_doc_wolfpack'], { formationKey: 'dispersed', bonus: { evasionMul: 1.08 } }, '排他分岐（><）：空母・戦艦など主力艦への単艦隠密雷撃精度を重視'],
     ['jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（ウルフパック）', 1942, 60, 'naval_doc', 2, 5, ['jp_doc_sub_recon_39'], ['jp_doc_sub_attrition'], { maxSubmarines: 3 }, '排他分岐（><）：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'],
     ['jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, 'amphib_doc', 2, 6, ['jp_doc_china_landing'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.20, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化'],
-
-    // Tier 3 (1943)
     ['jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, 'naval_doc', 3, 2, ['jp_doc_ring_aa'], [], { formationKey: 'dispersed', bonus: { aswMul: 1.28, evasionMul: 1.10 } }, '通商破壊戦の戦訓に基づく船団散開・対潜制圧ドクトリン'],
     ['jp_doc_island_fortress', '島嶼縦深陣地・水際撃滅防衛戦訓', 1943, 65, 'amphib_doc', 3, 6, ['jp_doc_amphib_support'], [], { amphibPrep: { efficiencyMul: 1.26, suppressHours: 5 } }, 'ガダルカナル以降の戦訓に基づく洞窟陣地構築と統合火力支援の確立'],
-
-    // Tier 4 (1944〜1945)
     ['jp_doc_radar_night_1945', '電探連動夜間砲雷撃戦・全天候機動戦訓', 1944, 85, 'naval_doc', 4, 1, ['jp_doc_torpedo_cruiser_41', 'jp_doc_asw_convoy'], [], { formationKey: 'echelon', bonus: { nightHitMul: 1.24, gunMul: 1.18, torpMul: 1.22 }, radarFirstStrikeProb: 0.45 }, '電探測距と伝統の夜間水雷戦術を融合させた新世代夜戦ドクトリン'],
     ['jp_doc_joint_air_sea_45', '基地・機動部隊連動アウトレンジ打撃戦訓', 1945, 85, 'air_doc', 4, 3, ['jp_doc_asw_convoy'], [], { formationKey: 'ring', bonus: { aaMul: 1.22, capMul: 1.20 } }, '前線基地航空隊と空母艦載機の波状攻撃連携ドクトリン'],
-
-    // Tier 5 (1946)
     ['jp_doc_decisive_homeland', '立体防空・海空特攻統合邀撃ドクトリン', 1946, 95, 'air_doc', 5, 3, ['jp_doc_radar_night_1945', 'jp_doc_island_fortress'], [], { formationKey: 'ring', bonus: { aaMul: 1.30, capMul: 1.24, aswMul: 1.36 } }, '基地航空隊・要塞防空網・潜水艦隊を一体化した最終防衛戦訓']
   ];
 
   const US_DOCTRINE_ROWS = [
-    // Tier 0 (1935〜1938)
     ['us_doc_battleline_gun', '大艦戦列砲撃・オレンジ計画渡洋進攻戦訓', 1935, 30, 'naval_doc', 0, 0, [], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.12 } }, '戦艦戦列による遠距離砲撃と中部太平洋渡洋進攻計画の標準戦術'],
     ['us_doc_fleet_problem_cv', 'フリート・プロブレム演習・空母独立運用戦訓', 1937, 35, 'air_doc', 0, 2, [], [], { formationKey: 'double_column', bonus: { capMul: 1.08 } }, '戦艦戦列から空母機動部隊を分離運用する大演習戦訓'],
     ['us_doc_amphib_fire', '海兵隊水陸両用・事前艦砲支援ドクトリン', 1938, 35, 'amphib_doc', 0, 6, [], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.22, mineClearProb: 0.25, suppressHours: 5 } }, '観測機連携による戦艦・巡洋艦の事前準備砲撃と駆逐艦の機雷掃海を標準化'],
-
-    // Tier 1 (1941〜1942)
     ['us_doc_radar_gunnery', 'SG水上電探夜間先制射撃ドクトリン', 1942, 55, 'naval_doc', 1, 0, ['us_doc_battleline_gun'], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.14, nightHitMul: 1.24 }, radarFirstStrikeProb: 0.60 }, '夜戦の戦訓を反映し、マイクロ波電探測距による夜間先制砲撃を徹底'],
     ['us_doc_fdo_ring', 'FDO戦闘機管制・輪型陣防空（サッチウィーブ）', 1941, 40, 'air_doc', 1, 2, ['us_doc_fleet_problem_cv'], [], { formationKey: 'ring', bonus: { aaMul: 1.16, capMul: 1.20 } }, 'レーダー誘導による直掩戦闘機管制と空母輪型陣・二機編隊空戦戦法の確立'],
     ['us_doc_sub_war_patrol', '無制限潜水艦作戦・通商路封鎖ドクトリン', 1942, 45, 'naval_doc', 1, 4, [], [], { maxSubmarines: 1, formationKey: 'dispersed', bonus: { evasionMul: 1.06 } }, '日本本土〜南方資源航路への長距離潜水艦哨戒ドクトリン'],
-
-    // Tier 2 (1943)
     ['us_doc_taskforce_multi', '高速空母任務部隊（TF38/58型）集中打撃', 1943, 70, 'air_doc', 2, 1, ['us_doc_fdo_ring'], ['us_doc_dispersed_raids'], { formationKey: 'ring', bonus: { aaMul: 1.28, capMul: 1.26, evasionMul: 1.08 } }, '排他分岐（><）：4個空母群を集中運用し、圧倒的防空傘と同時集中打撃を行う主力決戦ドクトリン'],
     ['us_doc_dispersed_raids', '分散機動部隊・広域同時制圧ドクトリン', 1943, 70, 'air_doc', 2, 3, ['us_doc_fdo_ring'], ['us_doc_taskforce_multi'], { formationKey: 'dispersed', bonus: { capMul: 1.18, evasionMul: 1.14 } }, '排他分岐（><）：複数海域へ機動部隊を分散展開し、敵の防衛網を同時に麻痺させる広域制圧ドクトリン'],
     ['us_doc_wolfpack', '群狼作戦（Coordinated Attack Group）', 1943, 60, 'naval_doc', 2, 4, ['us_doc_sub_war_patrol'], [], { maxSubmarines: 3 }, 'レーダー連携による最大3隻までの潜水隊編成・同時集中雷撃を解禁'],
     ['us_doc_sfcp_assault', '統合火力支援班（SFCP）・要塞破砕戦訓', 1943, 70, 'amphib_doc', 2, 6, ['us_doc_amphib_fire'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD'], efficiencyMul: 1.48, mineClearProb: 0.45, suppressHours: 6 } }, '上陸戦の戦訓によりトーチカ直接射撃とロケット弾近接制圧を確立'],
-
-    // Tier 3 (1943〜1944)
     ['us_doc_night_dd_torp', '駆逐戦隊レーダー雷撃戦術（アーレイ・バーク戦訓）', 1943, 65, 'naval_doc', 3, 0, ['us_doc_radar_gunnery'], [], { formationKey: 'echelon', bonus: { torpMul: 1.20, nightHitMul: 1.28 } }, '電探誘導による駆逐戦隊の夜間先制魚雷斉射と高速離脱戦法'],
     ['us_doc_hunter_killer', 'ハンターキラー対潜掃討ドクトリン', 1943, 65, 'naval_doc', 3, 4, ['us_doc_wolfpack'], [], { formationKey: 'double_column', bonus: { aswMul: 1.32 } }, '護衛空母・護衛駆逐艦と哨戒機の連携による潜水艦包囲撃滅戦術'],
-
-    // Tier 4 (1945)
     ['us_doc_joint_amphib_45', '海空陸統合上陸作戦（ダウンフォール型作戦計画）', 1945, 85, 'amphib_doc', 4, 6, ['us_doc_sfcp_assault'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD', 'CV'], efficiencyMul: 1.65, mineClearProb: 0.65, suppressHours: 8 } }, '艦上機近接航空支援と大規模艦砲射撃を完全同期させた最終強襲上陸体系'],
-
-    // Tier 5 (1946)
     ['us_doc_strategic_deterrence', '戦略爆撃・統合核抑止ドクトリン', 1946, 95, 'air_doc', 5, 3, ['us_doc_hunter_killer', 'us_doc_joint_amphib_45'], [], { formationKey: 'ring', bonus: { aaMul: 1.36, capMul: 1.32, gunMul: 1.20 } }, '制海権・制空権・戦略爆撃・核抑止力を統合した戦後米国統合参謀本部ドクトリン']
   ];
 
@@ -468,7 +402,7 @@
 
   const TECH_STAT_META = {
     buildSpeedMul:       { label: '新造艦建艦速度', kind: 'pctMul', group: '造船・工業' },
-    industryProdMul:     { label: '全拠点5物資生産量', kind: 'pctMul', group: '造船・工業' },
+    industryProdMul:     { label: '全拠点12物資・精製生産量', kind: 'pctMul', group: '造船・工業' },
     machineryMul:        { label: '設営重機・滑走路復旧効率', kind: 'pctMul', group: '造船・工業' },
     shipAaMul:           { label: '全艦艇 対空火力', kind: 'pctMul', group: '海軍戦闘' },
     shipAswMul:          { label: '全艦艇 対潜攻撃力', kind: 'pctMul', group: '海軍戦闘' },
@@ -604,7 +538,14 @@
         if (sc.role === 'CV') specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
         else if (sc.role === 'SS') specText = `水上${sc.maxKt}kt・潜航${sc.subCruiseKt || 7}kt / 魚雷${sc.torpCount || 0}本${sc.airCap > 0 ? ` / 搭載機${sc.airCap}機` : ''}`;
         else if (sc.gunPower > 0) specText = `${sc.armament?.main || `砲撃${sc.gunPower}`} / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
-        const buildText = catEntry ? `【造船工廠解禁：工期${catEntry.buildDays}日・燃${catEntry.cost.fuel}/弾${catEntry.cost.ammo}/セ${catEntry.cost.cement}】` : '【造船工廠での新規建造解禁】';
+
+        let buildText = '【造船工廠での新規建造解禁】';
+        if (catEntry) {
+          const rc = catEntry.resourceCost;
+          buildText = rc
+            ? `【造船工廠解禁：工期${catEntry.buildDays}日・鉄鋼${rc.iron}/重油${rc.heavyOil}/弾薬${rc.ammo}/セメ${rc.cement}】`
+            : `【造船工廠解禁：工期${catEntry.buildDays}日・燃${catEntry.cost.fuel}/弾${catEntry.cost.ammo}/セ${catEntry.cost.cement}】`;
+        }
         lines.push({
           cat: `新造艦設計（${roleLabel}）`,
           label: sc.name,
