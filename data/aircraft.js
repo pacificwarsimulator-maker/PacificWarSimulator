@@ -111,6 +111,19 @@
   const hasFighterAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isEscortFighter(k));
   const getReconKeys = (ded) => Object.keys(AIRCRAFT_TYPES).filter((k) => ded ? isDedicatedRecon(k) : !isDedicatedRecon(k)).sort((a, b) => (AIRCRAFT_TYPES[a][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99) - (AIRCRAFT_TYPES[b][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99));
 
+  // 12物資対応：拠点の航空機燃料（avgas）参照・消費ヘルパー（未定義の戦術マップでは従来の fuel を使用）
+  const hasAvgasField = (base) => typeof base?.avgas === 'number';
+  const getBaseAvgas = (base) => (hasAvgasField(base) ? base.avgas : (base?.fuel || 0));
+  function consumeBaseAvgas(base, amount) {
+    if (!base || amount <= 0) return;
+    if (hasAvgasField(base)) {
+      base.avgas = Math.max(0, base.avgas - amount);
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    } else {
+      base.fuel = Math.max(0, (base.fuel || 0) - amount);
+    }
+  }
+
   function getOrdnanceFlightModifiers(aircraftKey, owner, torpedoMode, bombType, fState = null) {
     const sp = AIRCRAFT_TYPES[aircraftKey];
     if (!sp) return { rangeMul: 1.0, speedMul: 1.0, aaVulnMul: 1.0 };
@@ -438,7 +451,9 @@
     if (cap.maxLines <= 0) return { ok: false, reason: '発進可能な偵察機がありません。' };
 
     const reqLines = Math.max(1, Math.min(cap.maxLines, Math.floor(params?.lineCount || 3)));
-    if (sourceType === 'base' && (sourceUnit.fuel || 0) < reqLines * 6) return { ok: false, reason: `${sourceUnit.short}の燃料が不足しています（必要燃料${reqLines * 6}）。` };
+    if (sourceType === 'base' && getBaseAvgas(sourceUnit) < reqLines * 6) {
+      return { ok: false, reason: `${sourceUnit.short}の${hasAvgasField(sourceUnit) ? '航空機燃料' : '燃料'}が不足しています（必要${reqLines * 6}）。` };
+    }
     const picked = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
     if (!picked.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
 
@@ -450,7 +465,7 @@
     const totalConsume = {};
     picked.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
     consumeAirFromSource(sourceType, sourceUnit, totalConsume);
-    if (sourceType === 'base') sourceUnit.fuel = Math.max(0, (sourceUnit.fuel || 0) - actualLines * 6);
+    if (sourceType === 'base') consumeBaseAvgas(sourceUnit, actualLines * 6);
 
     const flights = sectorLines.map((ln, idx) => {
       const k = picked[idx], sp = AIRCRAFT_TYPES[k];
@@ -477,9 +492,11 @@
     const fuelCost = Math.max(8, Math.round(sumSquadrons(sq) * (waveType === 'fighter_only' ? 2.5 : 3.5)));
     const ammoCost = waveType === 'fighter_only' ? Math.max(6, Math.round(fCount * 1.5)) : Math.max(12, Math.round(strikeCount * 4 + fCount));
     if (sourceType === 'base') {
-      if ((sourceUnit.fuel || 0) < fuelCost) return { ok: false, reason: `${sourceUnit.short}の燃料不足（必要燃料${fuelCost} / 現在${sourceUnit.fuel}）。` };
+      const availAvgas = getBaseAvgas(sourceUnit);
+      if (availAvgas < fuelCost) return { ok: false, reason: `${sourceUnit.short}の${hasAvgasField(sourceUnit) ? '航空機燃料' : '燃料'}不足（必要${fuelCost} / 現在${availAvgas}）。` };
       if ((sourceUnit.ammo || 0) < ammoCost) return { ok: false, reason: `${sourceUnit.short}の弾薬不足（必要弾薬${ammoCost} / 現在${sourceUnit.ammo}）。` };
-      sourceUnit.fuel = Math.max(0, sourceUnit.fuel - fuelCost); sourceUnit.ammo = Math.max(0, sourceUnit.ammo - ammoCost);
+      consumeBaseAvgas(sourceUnit, fuelCost);
+      sourceUnit.ammo = Math.max(0, sourceUnit.ammo - ammoCost);
     } else if ((sourceUnit.ammoPct ?? 100) < (waveType === 'fighter_only' ? 8 : 15)) return { ok: false, reason: `${sourceUnit.short}の航空弾薬が欠乏しています（泊地補給が必要）。` };
     else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(18, Math.max(2, Math.round(strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6)))));
 
@@ -558,6 +575,23 @@
   }
 
   function burnBaseSupplies(base, totalPower, bunkerMit, supScale, logs) {
+    if (hasAvgasField(base)) {
+      let burnFuelTotal = 0;
+      ['crudeOil', 'heavyOil', 'diesel', 'avgas'].forEach((fk) => {
+        const v = Math.min(base[fk] || 0, Math.round(totalPower * 0.12 * bunkerMit * supScale));
+        if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuelTotal += v; }
+      });
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      const burnAmmo = Math.min(base.ammo || 0, Math.round(totalPower * 0.26 * bunkerMit * supScale));
+      const burnFood = Math.min(base.food || 0, Math.round(totalPower * 0.20 * bunkerMit * supScale));
+      base.ammo = Math.max(0, (base.ammo || 0) - burnAmmo);
+      base.food = Math.max(0, (base.food || 0) - burnFood);
+      if (burnFuelTotal + burnAmmo + burnFood > 0) {
+        logs.push(`・露出した燃料・弾薬集積所が銃爆撃で引火炎上（石油類-${burnFuelTotal}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
+      }
+      return burnFuelTotal + burnAmmo + burnFood > 0;
+    }
+
     const [burnFuel, burnAmmo, burnFood] = [0.32, 0.26, 0.20].map((r, i) => {
       const k = ['fuel', 'ammo', 'food'][i], v = Math.min(base[k] || 0, Math.round(totalPower * r * bunkerMit * supScale));
       base[k] = Math.max(0, (base[k] || 0) - v); return v;
