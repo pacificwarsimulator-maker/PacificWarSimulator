@@ -1,0 +1,541 @@
+(function(global) {
+  const getLogi = () => global.SolomonLogistics || {};
+
+  const SUB_PATROL_ANCHORS = {
+    us_sub_s38: [-7.25, 156.25], us_sub_s44: [-5.60, 153.45],
+    jp_sub_i11: [-10.35, 162.55], jp_sub_i15: [-10.60, 162.70], jp_sub_i17: [-10.10, 162.25],
+    jp_sub_i19: [-10.85, 162.85], jp_sub_i26: [-11.45, 163.55], jp_sub_i25: [-12.20, 164.30]
+  };
+
+  function getEraDoctrineProfile(aiSide, eraYear = 1942, factionState = null) {
+    const logi = getLogi();
+    const isAllies = logi.getAllianceKey?.(aiSide) === 'ALLIES';
+    const unlockedTechs = factionState?.unlockedTechs || [];
+    const unlockedDocs = factionState?.unlockedDoctrines || [];
+
+    if (eraYear <= 1938) {
+      return isAllies
+        ? { eraStage: 'prewar_gunline', capBaseRatio: 0.40, capAlertRatio: 0.52, cvStandOffMinNm: 120, cvStandOffMaxNm: 200, nightAggression: false, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.35, preferBigGunSurface: true }
+        : { eraStage: 'prewar_decisive', capBaseRatio: 0.32, capAlertRatio: 0.42, cvStandOffMinNm: 115, cvStandOffMaxNm: 195, nightAggression: true, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: true };
+    }
+    if (eraYear <= 1941) {
+      return isAllies
+        ? { eraStage: 'early_carrier', capBaseRatio: 0.48, capAlertRatio: 0.62, cvStandOffMinNm: 145, cvStandOffMaxNm: 225, nightAggression: false, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.35, preferBigGunSurface: false }
+        : { eraStage: 'kidobutai_peak', capBaseRatio: 0.35, capAlertRatio: 0.48, cvStandOffMinNm: 150, cvStandOffMaxNm: 245, nightAggression: true, seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.30, preferBigGunSurface: false };
+    }
+
+    const hasFdoRing = unlockedDocs.includes('us_doc_fdo_ring') || unlockedDocs.includes('us_doc_taskforce_multi');
+    const hasJpRing = unlockedDocs.includes('jp_doc_ring_aa');
+    const hasRadarDoctrine = unlockedDocs.includes('us_doc_radar_gunnery') || unlockedTechs.includes('us_cxam_sg_radar');
+
+    return isAllies
+      ? { eraStage: eraYear >= 1944 ? 'late_fast_carrier' : 'solomon_attrition', capBaseRatio: hasFdoRing ? 0.64 : 0.56, capAlertRatio: eraYear >= 1944 ? 0.78 : (hasFdoRing ? 0.74 : 0.66), cvStandOffMinNm: 170, cvStandOffMaxNm: 255, nightAggression: false, nightRadarEngage: hasRadarDoctrine, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.36, preferBigGunSurface: false }
+      : { eraStage: eraYear >= 1944 ? 'late_defensive' : 'solomon_night_attrition', capBaseRatio: hasJpRing ? 0.46 : 0.38, capAlertRatio: hasJpRing ? 0.60 : 0.50, cvStandOffMinNm: 155, cvStandOffMaxNm: 245, nightAggression: true, nightRadarEngage: unlockedTechs.includes('jp_radar_mark21'), seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: false };
+  }
+
+  function runEnemyAI(battleState, info = null) {
+    const logi = getLogi();
+    const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap, treeApi = global.SolomonTechTree;
+    const logs = [], combatMarkers = [];
+    if (!battleState || !airApi || !shipApi) return { logs, combatMarkers };
+
+    const playerSide = battleState.playerSide || 'JP';
+    const turn = battleState.currentTurn || 1;
+    const eraYear = battleState.eraYear || 1942;
+    const eraMonth = battleState.eraMonth || 8;
+    const phase = info?.phase || logi.getTurnInfo?.(turn, battleState.maxTurn)?.phase || 'day';
+    const isDayOrTwilight = phase !== 'night';
+    if (battleState.mode === 'strategic') treeApi?.advanceFactionResearchAndDoctrine?.(battleState, 1 / 24, true);
+
+    const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH'];
+    const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
+
+    allFactions.filter((s) => logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => {
+      const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
+      const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
+      if (!aiBases.length && !aiFleets.length) return;
+
+      const aiFact = battleState.factions?.[aiSide] || null;
+      const isAllies = logi.getAllianceKey?.(aiSide) === 'ALLIES';
+      if (aiFact) treeApi?.ensureFactionProgression?.(aiFact, aiSide, eraYear);
+      if (!battleState.aiMemory) battleState.aiMemory = {};
+      if (!battleState.aiMemory[aiSide]) {
+        battleState.aiMemory[aiSide] = { lastSigintBearing: null, lastSigintOrigin: null, lastSigintTurn: -99, strikeCooldownUntil: 0, alertLevel: 0 };
+      }
+      const mem = battleState.aiMemory[aiSide];
+      const doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
+
+      const enemyAirBases = (battleState.bases || []).filter((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && logi.isBaseKnownTo?.(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
+      const allEnemyFleets = (battleState.fleets || []).filter((f) => logi.areFactionsAtWar?.(f.owner, aiSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
+      const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
+      const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
+
+      const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1);
+      const sigintFixes = [];
+      const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
+      allEnemyFleets.forEach((ef) => {
+        if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
+        const hits = sigintBases
+          .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
+          .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < aiSigintProb);
+        if (hits.length) {
+          const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
+          const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (Math.random() - 0.5) * 45)) : 240);
+          sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
+          Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
+        }
+      });
+
+      const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase) || []).filter((rep) => rep.reporterOwner === aiSide);
+      const detectedIncomingAir = (battleState.airFlights || []).some((fl) =>
+        logi.areFactionsAtWar?.(fl.owner, aiSide, eraYear, eraMonth) && fl.mission === 'strike' &&
+        (aiBases.some((b) => (b.airbaseLv || 0) > 0 && logi.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logi.getBaseAirSpec?.(b)?.rangeNm || 0))
+          || aiFleets.some((f) => logi.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logi.getFleetSensors?.(f, phase, aiFact)?.airEffNm || 24)))
+      );
+      mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.length > 0) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
+
+      const perceivedContacts = allEnemyFleets.map((ef) => {
+        const intel = ef.intel?.[aiSide];
+        if (!intel || (!intel.visible && !intel.everSpotted)) return null;
+        const lv = intel.detailLevel || 1, rolesStr = intel.estimatedRoles || '', ageTurns = Math.max(0, turn - (intel.lastTurn || turn));
+        let estLat = intel.lastLat, estLon = intel.lastLon;
+        if (!intel.visible && ageTurns > 0 && typeof intel.headingDeg === 'number') {
+          [estLat, estLon] = logi.calcDestinationPoint(intel.lastLat, intel.lastLon, intel.headingDeg, Math.min(180, ageTurns * (intel.estSpeedKt || 18)));
+        }
+        const perceivesCv = lv >= 2 && rolesStr.includes('空母');
+        const perceivesBb = lv >= 2 && rolesStr.includes('戦艦');
+        const perceivesCa = lv >= 2 && rolesStr.includes('重巡');
+        const perceivesTp = lv >= 2 && (rolesStr.includes('輸送') || rolesStr.includes('高速輸送'));
+        const estCount = lv >= 2 ? (intel.estimatedCount || 3) : 3;
+        return {
+          fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon, headingDeg: intel.headingDeg,
+          perceivesCv, perceivesBb, perceivesCa, perceivesTp,
+          perceivesSub: ef.type === 'SS' || (lv >= 2 && rolesStr.includes('潜水')),
+          hasHeavyArmor: perceivesBb || perceivesCa, estCount,
+          threatScore: (perceivesCv ? 130 : 0) + (perceivesBb ? 80 : 0) + (perceivesTp ? 65 : 0) + (perceivesCa ? 50 : 0) + estCount * 7
+        };
+      }).filter(Boolean);
+
+      const visibleContacts = perceivedContacts.filter((c) => c.visible);
+      const recentGhostContacts = perceivedContacts.filter((c) => !c.visible && c.ageTurns <= 5);
+      const enemyCvPerceived = perceivedContacts.some((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4));
+      const enemySubPerceived = perceivedContacts.some((c) => c.perceivesSub && (c.visible || c.ageTurns <= 3));
+
+      const trySetRouteTo = (fleet, lat, lon) => {
+        const cLat = Math.max(-16.65, Math.min(-2.80, Number(lat.toFixed(3))));
+        const cLon = Math.max(149.0, Math.min(168.5, Number(lon.toFixed(3))));
+        if (logi.calcNauticalMiles(fleet.lat, fleet.lon, cLat, cLon) < 8) { fleet.waypoints = []; fleet.collisionIsland = null; return true; }
+        if (mapApi?.buildAvoidanceWaypoints) {
+          const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [cLat, cLon], battleState.bases);
+          if (!res.blockedByLand && res.waypoints.length && !mapApi.checkRouteLandCollision([[fleet.lat, fleet.lon], ...res.waypoints], battleState.bases).islandName) {
+            fleet.waypoints = res.waypoints; fleet.collisionIsland = null; return true;
+          }
+        }
+        if (!mapApi?.checkRouteLandCollision?.([[fleet.lat, fleet.lon], [cLat, cLon]], battleState.bases).islandName) {
+          fleet.waypoints = [[cLat, cLon]]; fleet.collisionIsland = null; return true;
+        }
+        return false;
+      };
+
+      const assignSeaRoute = (fleet, targetLat, targetLon) => {
+        if (trySetRouteTo(fleet, targetLat, targetLon)) return;
+        const baseBrg = logi.calcBearingDeg(fleet.lat, fleet.lon, targetLat, targetLon);
+        const distNm = Math.max(20, Math.min(120, logi.calcNauticalMiles(fleet.lat, fleet.lon, targetLat, targetLon)));
+        for (const delta of [30, -30, 60, -60, 90, -90]) {
+          const alt = logi.calcDestinationPoint(fleet.lat, fleet.lon, (baseBrg + delta + 360) % 360, distNm);
+          if (trySetRouteTo(fleet, alt[0], alt[1])) return;
+        }
+        fleet.waypoints = []; fleet.collisionIsland = null;
+      };
+
+      const pickStrikeTargetFromIntel = (originUnit, maxRangeNm, fighterSweepOnly = false) => {
+        let best = null;
+        visibleContacts.forEach((c) => {
+          if (c.lv < doctrine.strikeConfidenceMinLv || c.perceivesSub || (fighterSweepOnly && (c.hasHeavyArmor || c.perceivesCv))) return;
+          const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, c.estLat, c.estLon);
+          if (d <= maxRangeNm) {
+            const score = c.threatScore - d * 0.14;
+            if (!best || score > best.score) best = { kind: 'fleet', contact: c, dist: d, score };
+          }
+        });
+        if (!best) {
+          enemyAirBases.forEach((eb) => {
+            const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, eb.lat, eb.lon);
+            if (d <= maxRangeNm) {
+              const score = (eb.airbaseLv || 1) * 24 - d * 0.12;
+              if (!best || score > best.score) best = { kind: 'base', base: eb, dist: d, score };
+            }
+          });
+        }
+        return best;
+      };
+
+      const chooseSearchBearing = (oLat, oLon, defBrg) => {
+        if (recentGhostContacts.length) return logi.calcBearingDeg(oLat, oLon, recentGhostContacts[0].estLat, recentGhostContacts[0].estLon);
+        if (sigintFixes.length) return logi.calcBearingDeg(oLat, oLon, sigintFixes[0].estLat, sigintFixes[0].estLon);
+        if (mem.lastSigintOrigin && (turn - mem.lastSigintTurn) <= 4 && typeof mem.lastSigintBearing === 'number') {
+          const proj = logi.calcDestinationPoint(mem.lastSigintOrigin.lat, mem.lastSigintOrigin.lon, mem.lastSigintBearing, 220);
+          return logi.calcBearingDeg(oLat, oLon, proj[0], proj[1]);
+        }
+        return (defBrg + (((turn * 29 + Math.round(Math.abs(oLat * 10))) % 50) - 25) + 360) % 360;
+      };
+
+      aiBases.forEach((b) => {
+        if (!isDayOrTwilight) return;
+        const airSpec = logi.getBaseAirSpec?.(b);
+        if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0 || (b.airType === 'airfield' && (b.runwayDamage || 0) >= 90)) return;
+        const ord = airApi.ensureUnitOrdnance('base', b);
+        ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
+
+        const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
+        const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
+
+        if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && (b.fuel || 0) >= 65 && (b.ammo || 0) >= 65) {
+          const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
+          if (targetPick?.kind === 'fleet') {
+            const c = targetPick.contact;
+            if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
+              airApi.startOrdnanceConversion('base', b); return;
+            }
+            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
+            if (launchRes.ok && launchRes.flight) {
+              battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastStrikeTurn = turn;
+              if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
+              return;
+            }
+          } else if (targetPick?.kind === 'base' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4) {
+            if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
+              airApi.startOrdnanceConversion('base', b); return;
+            }
+            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
+            if (launchRes.ok && launchRes.flight) {
+              battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
+              return;
+            }
+          }
+        } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && (b.fuel || 0) >= 40 && (b.ammo || 0) >= 30) {
+          const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
+          if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
+            const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
+            if (targetPick?.kind === 'base') {
+              const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
+              if (launchRes.ok && launchRes.flight) {
+                battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
+                return;
+              }
+            }
+          }
+        }
+
+        const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
+        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && (b.fuel || 0) >= 40) {
+          const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
+          const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
+          const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
+          if (recRes.ok && recRes.flights?.length) {
+            battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); b.aiLastReconTurn = turn;
+          }
+        }
+      });
+
+      const aiExitZones = (battleState.withdrawalZones || defaultExitZones).filter((z) => z.owner === aiSide || logi.isAlliedFaction?.(z.owner, aiSide));
+      aiFleets.forEach((f) => {
+        if (f.withdrawDest) return;
+        logi.ensureFleetIntel?.(f);
+
+        const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
+        const ammoLow = (f.ammoPct ?? 100) < 35;
+        const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
+        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
+        const nearestExit = aiExitZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
+        const nearBaseInfo = logi.findNearbyFriendlyBase?.(f, 15, battleState.bases);
+
+        if (f.type === 'SS') {
+          shipApi.ensureSubmarineState?.(f);
+          const hasTorps = (f.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0);
+          if (nearBaseInfo && (!hasTorps || fuelRatio < 0.45)) logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
+          if ((!hasTorps || fuelRatio < 0.25 || damagedShips.length > 0) && nearestPort) {
+            f.subDepth = phase === 'night' ? 'surface' : 'periscope'; f.speedMode = 'cruise';
+            assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
+            return;
+          }
+          const nearEnemy = [...visibleContacts, ...recentGhostContacts]
+            .map((c) => ({ c, d: logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon) }))
+            .sort((a, b) => a.d - b.d)[0] || null;
+          const batPct = f.batteryPct ?? 100;
+          f.subDepth = batPct <= 8 ? 'surface'
+            : (f.suppressedTurns || 0) > 0 ? 'deep'
+            : ((batPct <= 22 && (!nearEnemy || nearEnemy.d > 28)) || (phase === 'night' && (!nearEnemy || nearEnemy.d > 24) && batPct < 85)) ? 'surface' : 'periscope';
+          f.radioSilence = true;
+          if (nearEnemy && nearEnemy.d <= 75) {
+            f.speedMode = 'cruise';
+            assignSeaRoute(f, nearEnemy.c.estLat, nearEnemy.c.estLon);
+          } else if (!f.waypoints?.length) {
+            const ambushPt = SUB_PATROL_ANCHORS[f.id] || (isAllies ? [-7.25, 156.25] : [-10.50, 162.60]);
+            assignSeaRoute(f, ambushPt[0] + Math.sin(turn * 0.4) * 0.25, ambushPt[1] + Math.cos(turn * 0.4) * 0.25);
+          }
+          return;
+        }
+
+        const cvShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
+        const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
+        if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
+          logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
+        }
+
+        const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
+        if ((fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
+          f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
+          const preferExit = nearestExit && (cvInoperable || damagedShips.length >= 2 || isLatePhaseRetreat || !nearestPort || logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) < logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon));
+          if (preferExit) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) <= (nearestExit.radiusNm || 32)) {
+              const wRes = logi.withdrawFleetFromTheater?.(f, battleState, nearestExit, damagedShips.length > 0 || cvInoperable ? '損傷退避' : '作戦完了帰投');
+              if (wRes?.ok) logs.push(`【敵艦隊戦域離脱】${f.name}は${wRes.destLabel}方面へ離脱しました。`);
+            } else {
+              assignSeaRoute(f, nearestExit.lat, nearestExit.lon);
+            }
+          } else if (nearestPort) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
+            else { f.waypoints = []; f.collisionIsland = null; }
+          }
+          return;
+        }
+
+        let launchedAirThisTurn = false;
+        if (isDayOrTwilight && f.type === 'CV' && !cvInoperable) {
+          const ord = airApi.ensureUnitOrdnance('fleet', f);
+          ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
+          const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp' }, battleState.factions);
+          if (stCap.canStrike && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike') && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
+            const targetPick = pickStrikeTargetFromIntel(f, stCap.maxRangeNm, false);
+            if (targetPick?.kind === 'fleet') {
+              const c = targetPick.contact;
+              if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
+                airApi.startOrdnanceConversion('fleet', f);
+              } else {
+                const prevSilence = f.radioSilence; f.radioSilence = false;
+                const launchRes = airApi.launchAirMission('fleet', f, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
+                if (launchRes.ok && launchRes.flight) {
+                  battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); launchedAirThisTurn = true;
+                  if (stCap.strikeCount <= 8) mem.strikeCooldownUntil = turn + 2;
+                } else {
+                  f.radioSilence = prevSilence;
+                }
+              }
+            }
+          }
+          const reconCap = airApi.getReconCapability('fleet', f, 3, battleState.factions);
+          if (!launchedAirThisTurn && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon') && !visibleContacts.length && (turn - (f.aiLastReconTurn || -9)) >= 3) {
+            const prevSilence = f.radioSilence; f.radioSilence = false;
+            const bearing = chooseSearchBearing(f.lat, f.lon, keyBase && logi.calcNauticalMiles(f.lat, f.lon, keyBase.lat, keyBase.lon) > 30 ? logi.calcBearingDeg(f.lat, f.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
+            const lines = Math.min(reconCap.maxLines, 3);
+            const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines }, phase, battleState.factions);
+            if (recRes.ok && recRes.flights?.length) {
+              battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); f.aiLastReconTurn = turn; launchedAirThisTurn = true;
+            } else {
+              f.radioSilence = prevSilence;
+            }
+          }
+        }
+
+        if (!launchedAirThisTurn && (doctrine.strictRadioSilence || turn % 2 === 1)) f.radioSilence = true;
+        const nearestContact = [...visibleContacts, ...recentGhostContacts]
+          .filter((c) => !c.perceivesSub)
+          .map((c) => ({ c, d: logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon) }))
+          .sort((a, b) => (a.c.visible === b.c.visible ? a.d - b.d : a.c.visible ? -1 : 1))[0] || null;
+        const nearestSubContact = [...visibleContacts, ...recentGhostContacts]
+          .filter((c) => c.perceivesSub)
+          .map((c) => ({ c, d: logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon) }))
+          .sort((a, b) => a.d - b.d)[0] || null;
+
+        f.zigzag = Boolean(enemySubPerceived && (f.type === 'CV' || f.type === 'TP'));
+        f.aswSweepMode = Boolean(nearestSubContact && nearestSubContact.d <= 25 && (f.type === 'DD' || f.type === 'CL'));
+
+        if (f.type === 'CV') {
+          f.formation = eraYear <= 1938 ? 'double_column' : 'ring';
+          if (nearestContact) {
+            const d = nearestContact.d, brgToEnemy = logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon);
+            if (d < doctrine.cvStandOffMinNm) {
+              f.speedMode = 'max';
+              const pt = logi.calcDestinationPoint(f.lat, f.lon, (brgToEnemy + 180) % 360, 80);
+              assignSeaRoute(f, pt[0], pt[1]);
+            } else if (d > doctrine.cvStandOffMaxNm && nearestContact.c.visible) {
+              f.speedMode = 'cruise';
+              const pt = logi.calcDestinationPoint(f.lat, f.lon, brgToEnemy, Math.min(70, d - (doctrine.cvStandOffMinNm + 30)));
+              assignSeaRoute(f, pt[0], pt[1]);
+            } else {
+              f.speedMode = 'cruise';
+              if (!f.waypoints?.length) {
+                const pt = logi.calcDestinationPoint(f.lat, f.lon, (brgToEnemy + (turn % 2 === 0 ? 90 : 270)) % 360, 45);
+                assignSeaRoute(f, pt[0], pt[1]);
+              }
+            }
+          } else {
+            f.speedMode = 'cruise';
+            if (!f.waypoints?.length) {
+              const anchor = isAllies ? (f.id === 'us_tf11' ? [-9.20, 162.40] : [-10.10, 163.00]) : [-5.40, 158.80];
+              assignSeaRoute(f, anchor[0] + Math.sin(turn * 0.45) * 0.55, anchor[1] + Math.cos(turn * 0.45) * 0.55);
+            }
+          }
+        } else if (f.type === 'TP') {
+          f.formation = eraYear >= 1943 ? 'dispersed' : 'double_column';
+          const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0);
+          const supplyList = logi.SUPPLY_TYPES || [];
+          const hasSupply = f.cargoLoad && supplyList.some((t) => (f.cargoLoad[t.key] || 0) > 0);
+          const enemyLandingTarget = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false)
+            || (battleState.bases || []).find((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false && logi.isBaseKnownTo?.(b, aiSide));
+          const friendlyBeachhead = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && (b.owner === aiSide || logi.isAlliedFaction?.(b.owner, aiSide)));
+
+          if (nearestContact && nearestContact.d < 65 && isDayOrTwilight) {
+            f.speedMode = 'max';
+            const pt = logi.calcDestinationPoint(f.lat, f.lon, (logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360, 50);
+            assignSeaRoute(f, pt[0], pt[1]);
+          } else if (hasTroops && enemyLandingTarget) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, enemyLandingTarget.lat, enemyLandingTarget.lon) <= 14 && shipApi.executeAmphibiousLanding) {
+              const res = shipApi.executeAmphibiousLanding(f, enemyLandingTarget, phase, turn, battleState.factions, battleState.intelCatalog, battleState);
+              if (res.ok) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
+              f.waypoints = []; f.collisionIsland = null;
+            } else {
+              f.speedMode = 'cruise';
+              assignSeaRoute(f, enemyLandingTarget.lat, enemyLandingTarget.lon);
+            }
+          } else if ((hasTroops || hasSupply) && friendlyBeachhead) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, friendlyBeachhead.lat, friendlyBeachhead.lon) <= 14) {
+              if (logi.unloadFleetCargoToBase?.(f, friendlyBeachhead, turn)?.ok && (friendlyBeachhead.owner === playerSide || logi.isAlliedFaction?.(friendlyBeachhead.owner, playerSide))) {
+                logs.push(`・${f.short}が${friendlyBeachhead.short}へ増援物資を揚陸。`);
+              }
+              f.waypoints = []; f.collisionIsland = null;
+            } else {
+              f.speedMode = 'cruise';
+              assignSeaRoute(f, friendlyBeachhead.lat, friendlyBeachhead.lon);
+            }
+          } else if (nearestPort) {
+            f.speedMode = 'cruise';
+            if (logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
+            else { f.waypoints = []; f.collisionIsland = null; }
+          }
+        } else {
+          const hasSurfaceRadar = (logi.getFleetSensors?.(f, phase, aiFact)?.surfaceRadarNm || 0) > 0;
+          const willingToEngage = phase === 'night'
+            ? (doctrine.nightAggression || (doctrine.nightRadarEngage && hasSurfaceRadar))
+            : (doctrine.seekSurfaceDay || doctrine.preferBigGunSurface || !enemyCvPerceived);
+
+          if (f.aswSweepMode && nearestSubContact) {
+            f.speedMode = 'cruise'; f.formation = 'double_column';
+            assignSeaRoute(f, nearestSubContact.c.estLat, nearestSubContact.c.estLon);
+          } else if (nearestContact && nearestContact.d <= 150 && willingToEngage) {
+            f.speedMode = nearestContact.d <= 60 ? 'max' : 'cruise';
+            f.formation = phase === 'night'
+              ? (isAllies || eraYear <= 1938 ? 'line_ahead' : 'echelon')
+              : (doctrine.preferBigGunSurface ? 'line_ahead' : (mem.alertLevel > 0 || enemyCvPerceived ? 'ring' : 'line_ahead'));
+            assignSeaRoute(f, nearestContact.c.estLat, nearestContact.c.estLon);
+          } else if (nearestContact && nearestContact.d < 90 && !willingToEngage) {
+            f.speedMode = 'cruise'; f.formation = eraYear <= 1938 ? 'double_column' : 'ring';
+            const pt = logi.calcDestinationPoint(f.lat, f.lon, (logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360, 55);
+            assignSeaRoute(f, pt[0], pt[1]);
+          } else {
+            f.speedMode = 'cruise';
+            f.formation = (mem.alertLevel > 0 || enemyCvPerceived) && eraYear >= 1939 ? 'ring' : 'double_column';
+            if (!f.waypoints?.length) {
+              const c = isAllies ? [-9.20, 160.02] : [-7.18, 155.98];
+              assignSeaRoute(f, c[0] + Math.sin(turn * 0.6) * 0.14, c[1] + Math.cos(turn * 0.6) * 0.14);
+            }
+          }
+        }
+      });
+    });
+
+    (battleState.fleets || []).slice().forEach((f) => {
+      if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
+      logi.ensureFleetIntel?.(f);
+      Object.assign(f, { speedMode: 'cruise', formation: 'ring', radioSilence: true, zigzag: false, aswSweepMode: false });
+      const ownZones = (battleState.withdrawalZones || defaultExitZones).filter((z) => z.owner === f.owner || logi.isAlliedFaction?.(z.owner, f.owner));
+      const targetZone = ownZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || { lat: -16.55, lon: 168.00, radiusNm: 35, short: f.withdrawDest };
+      if (!f.waypoints?.length && logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) > (targetZone.radiusNm || 32) && mapApi?.buildAvoidanceWaypoints) {
+        const res = mapApi.buildAvoidanceWaypoints([f.lat, f.lon], [targetZone.lat, targetZone.lon], battleState.bases);
+        if (!res.blockedByLand && res.waypoints.length) f.waypoints = res.waypoints;
+      }
+      if (logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) <= (targetZone.radiusNm || 32)) {
+        const wRes = logi.withdrawFleetFromTheater?.(f, battleState, targetZone, `戦域離脱指令（${f.withdrawDest}）`);
+        if (wRes?.ok) logs.push(`【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`);
+      }
+    });
+
+    return { logs, combatMarkers };
+  }
+
+  function evaluateScenarioOutcome(battleState) {
+    const logi = getLogi();
+    const shipApi = global.SolomonShips;
+    const rolePoints = { CV: 120, BB: 110, CA: 55, CS: 45, AV: 40, CL: 32, DD: 18, APD: 16, TP: 24, PB: 12, SS: 22 };
+    const mkStat = () => ({ sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 });
+    const stats = { AXIS: mkStat(), ALLIES: mkStat() };
+    (logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH']).forEach((code) => { stats[code] = mkStat(); });
+
+    const inspectFleetList = (list, isWithdrawn) => (list || []).forEach((f) => {
+      const side = f.owner, ak = logi.getAllianceKey?.(side);
+      if (!stats[side] || !stats[ak]) return;
+      (f.ships || []).forEach((sh) => {
+        const sc = shipApi?.SHIP_CLASSES?.[sh.classKey] || { role: 'DD' }, pts = rolePoints[sc.role] || 15;
+        if (sh.sunk) {
+          if (sh.sunkReason === '母潜へ収容完了') return;
+          const entry = `${sh.name}(${shipApi?.SHIP_ROLE_DEFS?.[sc.role]?.short || sc.role})`;
+          stats[side].sunk.push(entry); stats[side].lossPts += pts;
+          stats[ak].sunk.push(entry); stats[ak].lossPts += pts;
+        } else if (isWithdrawn) {
+          stats[side].withdrawn.push(sh.name); stats[ak].withdrawn.push(sh.name);
+        } else if ((shipApi?.getShipEffectiveStats ? shipApi.getShipEffectiveStats(sh) : { severity: 0 }).severity >= 3) {
+          stats[side].heavyDamaged.push(sh.name); stats[side].lossPts += Math.round(pts * 0.45);
+          stats[ak].heavyDamaged.push(sh.name); stats[ak].lossPts += Math.round(pts * 0.45);
+        } else {
+          stats[side].active.push(sh.name); stats[ak].active.push(sh.name);
+        }
+      });
+    });
+
+    inspectFleetList(battleState?.fleets, false);
+    inspectFleetList(battleState?.withdrawnFleets, true);
+    const hasTheaterBases = Array.isArray(battleState?.bases) && battleState.bases.length > 0;
+    const keyBaseWeights = { guadalcanal: 140, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
+    if (hasTheaterBases) {
+      battleState.bases.forEach((b) => {
+        const ak = logi.getAllianceKey?.(b.owner);
+        if ((ak === 'AXIS' || ak === 'ALLIES') && keyBaseWeights[b.id]) {
+          stats[b.owner].basePts += keyBaseWeights[b.id];
+          stats[ak].basePts += keyBaseWeights[b.id];
+        }
+      });
+    }
+
+    const axisNet = stats.AXIS.basePts + stats.ALLIES.lossPts - stats.AXIS.lossPts;
+    const alliesNet = stats.ALLIES.basePts + stats.AXIS.lossPts - stats.ALLIES.lossPts;
+    const playerSide = battleState?.playerSide || 'JP';
+    const playerDiff = (logi.getAllianceKey?.(playerSide) === 'AXIS' ? 1 : -1) * (axisNet - alliesNet);
+    const verdict = playerDiff >= 140
+      ? `${logi.ownerLabel(playerSide)} 決定的大勝利`
+      : playerDiff >= 55
+        ? `${logi.ownerLabel(playerSide)} 戦術的勝利`
+        : playerDiff <= -140
+          ? `${logi.ownerLabel(playerSide)} 戦略的敗北`
+          : playerDiff <= -55
+            ? `${logi.ownerLabel(playerSide)} 戦術的敗北`
+            : '戦略的引き分け（戦線膠着）';
+
+    return {
+      playerSide, verdict,
+      jpNet: axisNet, usNet: alliesNet, axisNet, alliesNet,
+      stats, hasTheaterBases,
+      hendersonOwner: (hasTheaterBases && battleState.bases.find((b) => b.id === 'guadalcanal')?.owner) || 'US'
+    };
+  }
+
+  const tacticalAiExports = {
+    SUB_PATROL_ANCHORS,
+    getEraDoctrineProfile,
+    runEnemyAI,
+    evaluateScenarioOutcome
+  };
+
+  global.SolomonTacticalAI = tacticalAiExports;
+  if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tacticalAiExports);
+})(window);
