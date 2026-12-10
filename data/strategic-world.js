@@ -13,7 +13,7 @@
   }
 
   const STRATEGIC_SCENARIOS = [
-    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。三段甲板空母や第一次改装戦艦の近代化改装、艦隊・基地での演練による戦訓確立を進め、大陸戦線および来るべき大戦へ備えます。' },
+    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。三段甲板空母や第一次改装戦艦の近代化改装、技術開発と工場生産・国家備蓄プール運用、艦隊・基地での演練による戦訓確立を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
@@ -91,6 +91,15 @@
     ['san_diego', 'サンディエゴ軍港（米太平洋艦隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor']]
   ];
 
+  // 日本本土拠点判定（国家備蓄プールからの出し入れは日本本土の拠点内でのみ許可）
+  const JP_HOMELAND_BASE_IDS = new Set(['yokosuka', 'kure', 'sasebo', 'maizuru', 'ominato']);
+  function isHomelandBase(base, side = 'JP') {
+    if (!base || base.owner !== side) return false;
+    if (side === 'JP') return JP_HOMELAND_BASE_IDS.has(base.id) || base.zoneId === 'zone_home_islands';
+    if (side === 'US') return base.zoneId === 'zone_us_west_coast' || base.id === 'pearl_harbor';
+    return base.tier === 1;
+  }
+
   const STRATEGIC_SEA_ZONES = [
     ['zone_home_islands', '日本本土近海', 34.5, 136.5, 340, 'home_defense'], ['zone_sea_of_japan', '日本海・朝鮮海峡', 37.5, 133.5, 300, 'sea_of_japan'],
     ['zone_kurils', '千島列島・オホーツク海', 46.5, 150.0, 360, 'kurils'], ['zone_yellow_sea', '黄海・渤海湾', 37.5, 123.0, 260, 'yellow_sea'],
@@ -120,6 +129,7 @@
     ['pb_patrol', 'JP', 1939, 60, [100, 90, 160], '新造哨戒艇'], ['tp_transport', 'JP', 1935, 45, [90, 40, 150], '特設輸送船'],
     ['kaidai_ss', 'JP', 1935, 125, [200, 180, 290], '海大型大型潜水艦'], ['i_boat_ss', 'JP', 1936, 135, [220, 200, 320], '伊号潜水艦'],
     ['i_boat_c_ss', 'JP', 1940, 140, [230, 220, 330], '伊号丙型母潜'], ['kohyoteki_ss', 'JP', 1940, 36, [55, 65, 90], '甲標的特殊潜航艇'],
+    ['koryu_ss', 'JP', 1945, 48, [70, 80, 110], '蛟龍特殊潜航艇'],
     ['i400_ss', 'JP', 1943, 210, [360, 300, 520], '伊400型潜特型'], ['i201_ss', 'JP', 1945, 145, [240, 210, 340], '伊201型潜高型'],
     ['maruyu_ss', 'JP', 1943, 45, [70, 30, 110], 'まるゆ輸送艇'],
 
@@ -137,14 +147,90 @@
     ['maiale_ss', 'IT', 1939, 30, [45, 60, 80], 'マイアーレ人間魚雷']
   ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({ classKey, owner, minYear, buildDays, cost: { fuel, ammo, cement }, defaultPrefix }));
 
+  // 航空機工場生産カタログ（完了すると国家備蓄プールへ保管される）
+  // [airKey, owner, minYear, lotSize, buildDays, [fuel, ammo, cement], scrapGain[fuel, ammo, cement]]
+  const AIRCRAFT_BUILD_CATALOG = [
+    ['a2n_90',      'JP', 1935, 12, 18, [80, 90, 110],    [25, 30, 40]],
+    ['d1a1_94',     'JP', 1935, 12, 18, [85, 95, 115],    [25, 30, 40]],
+    ['b2m_89',      'JP', 1935, 12, 21, [90, 105, 120],   [30, 35, 45]],
+    ['g2h_95',      'JP', 1935,  6, 24, [110, 120, 150],  [35, 40, 55]],
+    ['h4h_91',      'JP', 1935,  6, 24, [115, 110, 160],  [35, 35, 60]],
+    ['alf_94',      'JP', 1935,  6, 15, [60, 60, 80],     [20, 20, 30]],
+    ['e14y_glenn',  'JP', 1938,  4, 18, [55, 55, 75],     [18, 18, 25]],
+    ['a5m_96',      'JP', 1936, 12, 21, [100, 115, 140],  [35, 40, 50]],
+    ['g3m_96',      'JP', 1936,  6, 27, [140, 155, 190],  [45, 50, 70]],
+    ['kate_12',     'JP', 1937, 12, 24, [125, 140, 175],  [40, 45, 65]],
+    ['mavis_97',    'JP', 1937,  4, 30, [150, 145, 220],  [50, 45, 80]],
+    ['jake_0',      'JP', 1939,  6, 18, [80, 85, 115],    [25, 30, 40]],
+    ['f1m2_pete',   'JP', 1939,  6, 18, [75, 80, 110],    [25, 25, 40]],
+    ['rufe_2',      'JP', 1939,  9, 21, [105, 115, 150],  [35, 40, 55]],
+    ['val_11',      'JP', 1939, 12, 24, [120, 135, 170],  [40, 45, 60]],
+    ['zero_21',     'JP', 1940, 12, 24, [130, 150, 185],  [45, 50, 70]],
+    ['betty_11',    'JP', 1940,  6, 30, [170, 185, 230],  [55, 60, 85]],
+    ['emily_2',     'JP', 1942,  4, 33, [185, 180, 260],  [60, 60, 95]],
+    ['seiran_m6a',  'JP', 1943,  6, 30, [145, 160, 200],  [45, 50, 75]],
+    ['a7m_reppu',   'JP', 1944, 12, 30, [175, 195, 240],  [60, 65, 90]],
+    ['b7a_ryusei',  'JP', 1944, 12, 30, [180, 200, 250],  [60, 65, 95]],
+    ['c6n_saiun',   'JP', 1944,  6, 27, [135, 125, 185],  [45, 40, 70]],
+    ['p1y_ginga',   'JP', 1944,  6, 33, [205, 220, 275],  [70, 75, 100]],
+    ['kikka_jet',   'JP', 1945,  6, 36, [240, 250, 320],  [80, 85, 120]],
+    ['j8m_shusui',  'JP', 1945,  6, 36, [230, 245, 310],  [75, 80, 115]],
+    ['g8n_renzan',  'JP', 1946,  4, 42, [280, 300, 380],  [95, 100, 140]]
+  ].map(([airKey, owner, minYear, lotSize, buildDays, [fuel, ammo, cement], [sf, sa, sc]]) => ({
+    airKey, owner, minYear, lotSize, buildDays, cost: { fuel, ammo, cement }, scrapGain: { fuel: sf, ammo: sa, cement: sc }
+  }));
+
+  // 陸軍工廠生産カタログ（完了すると国家備蓄プールへ保管される）
+  // [weaponKey, owner, minYear, lotSize, buildDays, reqTech, [fuel, ammo, cement], scrapGain[fuel, ammo, cement]]
+  const GROUND_BUILD_CATALOG = [
+    ['type92_hmg',       'JP', 1935, 12, 15, null,                    [45, 80, 70],    [15, 25, 25]],
+    ['type91_10cm',      'JP', 1935,  6, 18, null,                    [65, 110, 95],   [20, 35, 35]],
+    ['type89_iro',       'JP', 1935,  6, 21, null,                    [95, 105, 130],  [30, 35, 45]],
+    ['bulldozer',        'JP', 1935,  4, 18, null,                    [85, 40, 120],   [25, 15, 45]],
+    ['grader',           'JP', 1935,  4, 18, null,                    [80, 35, 115],   [25, 10, 40]],
+    ['type96_25mm',      'JP', 1936, 10, 18, 'jp_25mm_aa_net',        [60, 110, 95],   [20, 35, 35]],
+    ['type97_chiha',     'JP', 1937,  6, 24, 'jp_army_1937',          [125, 140, 175], [40, 45, 65]],
+    ['type96_15cm',      'JP', 1937,  4, 24, 'jp_army_1937',          [95, 150, 135],  [30, 50, 50]],
+    ['daihatsu_lc',      'JP', 1937,  6, 21, 'jp_arm_landing_1937',   [100, 60, 145],  [35, 20, 55]],
+    ['type88_75mm_aa',   'JP', 1938,  6, 21, 'jp_arm_aa_1938',        [80, 130, 115],  [25, 45, 40]],
+    ['jp_14cm_coastal',  'JP', 1938,  4, 24, 'jp_arm_landing_1937',   [90, 145, 140],  [30, 45, 50]],
+    ['jp_127mm_aa',      'JP', 1940,  4, 27, 'jp_arm_aa_1940',        [110, 175, 165], [35, 55, 60]],
+    ['jp_15cm_coastal',  'JP', 1943,  2, 30, 'jp_arm_fortress_1943',  [120, 190, 210], [40, 60, 75]],
+    ['jp_20cm_coastal',  'JP', 1943,  2, 36, 'jp_arm_fortress_1943',  [150, 230, 260], [50, 75, 95]]
+  ].map(([weaponKey, owner, minYear, lotSize, buildDays, reqTech, [fuel, ammo, cement], [sf, sa, sc]]) => ({
+    weaponKey, owner, minYear, lotSize, buildDays, reqTech, cost: { fuel, ammo, cement }, scrapGain: { fuel: sf, ammo: sa, cement: sc }
+  }));
+
+  function createInitialStockpile(side = 'JP', eraYear = 1935) {
+    if (side === 'JP') {
+      return {
+        aircraft: eraYear <= 1936
+          ? { a2n_90: 24, d1a1_94: 18, b2m_89: 18, g2h_95: 9, alf_94: 8 }
+          : { zero_21: 24, val_11: 18, kate_12: 18, betty_11: 12, jake_0: 8 },
+        weapons: eraYear <= 1936
+          ? { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, daihatsu_lc: 12, bulldozer: 4 }
+          : { type92_hmg: 30, type96_25mm: 20, type97_chiha: 12, daihatsu_lc: 16, bulldozer: 6 }
+      };
+    }
+    return { aircraft: {}, weapons: {} };
+  }
+
   function isCatalogEntryUnlocked(entry, factions, eraYear) {
     if (!entry) return false;
     if ((eraYear || 1935) < entry.minYear) return false;
     const treeApi = global.SolomonTechTree;
     if (!treeApi) return true;
     const fState = factions?.[entry.owner] || null;
-    if (treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
-    if (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
+    if (entry.classKey) {
+      if (treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
+      if (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, entry.owner, entry.classKey, eraYear)) return false;
+    }
+    if (entry.airKey) {
+      if (treeApi.isAircraftUnlocked && !treeApi.isAircraftUnlocked(fState, entry.owner, entry.airKey, eraYear)) return false;
+    }
+    if (entry.reqTech) {
+      if (fState && Array.isArray(fState.unlockedTechs)) return fState.unlockedTechs.includes(entry.reqTech);
+    }
     return true;
   }
 
@@ -156,6 +242,18 @@
       const sameOrAlly = c.owner === owner || Boolean(logi?.isAlliedFaction?.(c.owner, owner));
       return sameOrAlly && isCatalogEntryUnlocked(c, factions, eraYear);
     });
+  }
+
+  function getAvailableAircraftCatalog(strategicState, owner = 'JP') {
+    const eraYear = strategicState?.eraYear || 1935;
+    const factions = strategicState?.factions || null;
+    return AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, factions, eraYear));
+  }
+
+  function getAvailableGroundCatalog(strategicState, owner = 'JP') {
+    const eraYear = strategicState?.eraYear || 1935;
+    const factions = strategicState?.factions || null;
+    return GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, factions, eraYear));
   }
 
   // 歴史イベント定義（戦訓ポイント獲得条件に連動）
@@ -188,7 +286,6 @@
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 
-      // 1935年時点の時代適合型地上部隊・装備
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
         const is1935 = scenarioId === 'long_1935_01_01';
@@ -228,7 +325,6 @@
         }];
       };
 
-      // 1935年時点の拠点航空隊（九〇艦戦・九五陸攻・九一飛行艇・中華民国ホークIII）
       let initAirUnits;
       if (scenarioId === 'long_1935_01_01') {
         if (id === 'yokosuka') initAirUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
@@ -285,7 +381,6 @@
 
     if (scenarioId === 'long_1935_01_01') {
       return [
-        // === 日本海軍（1935年1月1日 史実ベースライン編成） ===
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
           mkShip('扶桑', 'fuso_bb', { alf_94: 2 }),
           mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
@@ -320,8 +415,6 @@
           mkShip('特設輸送船1号', 'tp_transport'),
           mkShip('特設輸送船2号', 'tp_transport')
         ]),
-
-        // === 中華民国海軍（CN：1935年シナリオのメイン対峙勢力） ===
         mkFleet('cn_1935_1st_fleet', '中華民国海軍第一艦隊（上海・呉淞駐留）', '民国第一艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1400, [
           mkShip('寧海', 'yubari_cl'),
           mkShip('平海', 'yubari_cl'),
@@ -337,8 +430,6 @@
           mkShip('海圻', 'kuma_cl'),
           mkShip('海琛', 'tenryu_cl')
         ]),
-
-        // === 米・英・蘭・豪（1935年時点は最小限の警備レベルに留める） ===
         mkFleet('us_1935_pacific', '米合衆国艦隊（真珠湾・西岸警備隊）', '米太平洋警備', 'US', 'CV', 'double_column', 'pearl_harbor', 3200, [
           mkShip('レキシントン', 'lexington_cv', { f4f_4: 12, sbd_3: 12 }),
           mkShip('ペンサコーラ', 'pensacola_ca'),
@@ -380,6 +471,8 @@
     return {
       mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
+      stockpile: createInitialStockpile(playerSide, sc.startYear),
+      factoryQueue: [],
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
@@ -387,7 +480,9 @@
 
   global.SolomonStrategicWorld = {
     STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo, STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
-    STRATEGIC_BASE_ROWS, STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, isCatalogEntryUnlocked, getAvailableBuildCatalog,
+    STRATEGIC_BASE_ROWS, JP_HOMELAND_BASE_IDS, isHomelandBase,
+    STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
+    createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
     STRATEGIC_TIMELINE_EVENTS, createStrategicBases, createStrategicScenarioState
   };
 })(window);
