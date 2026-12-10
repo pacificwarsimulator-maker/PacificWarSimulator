@@ -24,35 +24,35 @@
   ];
 
   const RESOURCE_TYPES = [
-    { key: 'crudeOil',  label: '原油',       short: '原油', cat: 'fuel',      refined: false, icon: '🛢' },
-    { key: 'heavyOil',  label: '重油',       short: '重油', cat: 'fuel',      refined: true,  icon: '⬛' },
-    { key: 'diesel',    label: '軽油',       short: '軽油', cat: 'fuel',      refined: true,  icon: '🟫' },
-    { key: 'avgas',     label: '航空機燃料', short: '航燃', cat: 'fuel',      refined: true,  icon: '⛽' },
-    { key: 'ironOre',   label: '鉄鉱石',     short: '鉄鉱', cat: 'industry',  refined: false, icon: '🪨' },
-    { key: 'iron',      label: '鉄（鋼材）', short: '鉄鋼', cat: 'industry',  refined: true,  icon: '⚙' },
-    { key: 'bauxite',   label: 'ボーキサイト', short: 'ボ鉱', cat: 'industry', refined: false, icon: '🧱' },
-    { key: 'aluminum',  label: 'アルミニウム', short: 'アルミ', cat: 'industry', refined: true, icon: '🛡' },
-    { key: 'cement',    label: 'セメント',   short: 'セメ', cat: 'industry',  refined: false, icon: '🏗' },
-    { key: 'ammo',      label: '弾薬',       short: '弾薬', cat: 'logistics', refined: true,  icon: '▲' },
-    { key: 'food',      label: '糧食',       short: '糧食', cat: 'logistics', refined: false, icon: '●' },
-    { key: 'water',     label: '真水',       short: '真水', cat: 'logistics', refined: false, icon: '◆' }
+    { key: 'crudeOil',  label: '原油',         short: '原油',   cat: 'fuel',      refined: false, icon: '🛢' },
+    { key: 'heavyOil',  label: '重油',         short: '重油',   cat: 'fuel',      refined: true,  icon: '⬛' },
+    { key: 'diesel',    label: '軽油',         short: '軽油',   cat: 'fuel',      refined: true,  icon: '🟫' },
+    { key: 'avgas',     label: '航空機燃料',   short: '航燃',   cat: 'fuel',      refined: true,  icon: '⛽' },
+    { key: 'ironOre',   label: '鉄鉱石',       short: '鉄鉱',   cat: 'industry',  refined: false, icon: '🪨' },
+    { key: 'iron',      label: '鉄（鋼材）',   short: '鉄鋼',   cat: 'industry',  refined: true,  icon: '⚙' },
+    { key: 'bauxite',   label: 'ボーキサイト', short: 'ボ鉱',   cat: 'industry',  refined: false, icon: '🧱' },
+    { key: 'aluminum',  label: 'アルミニウム', short: 'アルミ', cat: 'industry',  refined: true,  icon: '🛡' },
+    { key: 'cement',    label: 'セメント',     short: 'セメ',   cat: 'industry',  refined: false, icon: '🏗' },
+    { key: 'ammo',      label: '弾薬',         short: '弾薬',   cat: 'logistics', refined: true,  icon: '▲' },
+    { key: 'food',      label: '糧食',         short: '糧食',   cat: 'logistics', refined: false, icon: '●' },
+    { key: 'water',     label: '真水',         short: '真水',   cat: 'logistics', refined: false, icon: '◆' }
   ];
 
   const RESOURCE_KEY_SET = new Set(RESOURCE_TYPES.map((r) => r.key));
 
   // === 産業施設マスタ＆精製・加工レシピ ===
   const INDUSTRIAL_FACILITY_TYPES = {
-    oilField:        { key: 'oilField',        label: '油田・採油施設',     short: '油田',   desc: '毎ターン原油を採掘する（一部良質油田は重油も直接産出）。' },
-    refinery:        { key: 'refinery',        label: '精油所',             short: '精油',   desc: '原油を精製し、重油・軽油・航空機燃料を生成する。' },
-    syntheticFuel:   { key: 'syntheticFuel',   label: '人造石油・炭鉱施設', short: '人造油', desc: '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。' },
-    ironMine:        { key: 'ironMine',        label: '鉄鉱山',             short: '鉄鉱山', desc: '毎ターン鉄鉱石を採掘する。' },
-    steelWorks:      { key: 'steelWorks',      label: '製鉄所（高炉）',     short: '製鉄所', desc: '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。' },
-    bauxiteMine:     { key: 'bauxiteMine',     label: 'ボーキサイト鉱山',   short: 'ボ鉱山', desc: '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。' },
-    aluminumSmelter: { key: 'aluminumSmelter', label: 'アルミ精錬所',       short: 'アルミ', desc: 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。' },
-    ammoFactory:     { key: 'ammoFactory',     label: '弾薬工場（火薬廠）', short: '弾薬廠', desc: '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。' },
-    cementPlant:     { key: 'cementPlant',     label: 'セメント工場',       short: 'セメ廠', desc: '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。' },
+    oilField:        { key: 'oilField',        label: '油田・採油施設',       short: '油田',   desc: '毎ターン原油を採掘する（一部良質油田は重油も直接産出）。' },
+    refinery:        { key: 'refinery',        label: '精油所',               short: '精油',   desc: '原油を精製し、重油・軽油・航空機燃料を生成する。' },
+    syntheticFuel:   { key: 'syntheticFuel',   label: '人造石油・炭鉱施設',   short: '人造油', desc: '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。' },
+    ironMine:        { key: 'ironMine',        label: '鉄鉱山',               short: '鉄鉱山', desc: '毎ターン鉄鉱石を採掘する。' },
+    steelWorks:      { key: 'steelWorks',      label: '製鉄所（高炉）',       short: '製鉄所', desc: '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。' },
+    bauxiteMine:     { key: 'bauxiteMine',     label: 'ボーキサイト鉱山',     short: 'ボ鉱山', desc: '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。' },
+    aluminumSmelter: { key: 'aluminumSmelter', label: 'アルミ精錬所',         short: 'アルミ', desc: 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。' },
+    ammoFactory:     { key: 'ammoFactory',     label: '弾薬工場（火薬廠）',   short: '弾薬廠', desc: '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。' },
+    cementPlant:     { key: 'cementPlant',     label: 'セメント工場',         short: 'セメ廠', desc: '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。' },
     militaryFactory: { key: 'militaryFactory', label: '軍需工場（航空・兵器）', short: '軍需廠', desc: '航空機・戦車・火砲・艦載兵装の生産ライン稼働枠と生産速度を決定する。' },
-    civilianFactory: { key: 'civilianFactory', label: '民需工場',           short: '民需廠', desc: '拠点インフラ建設・空襲被害復旧および戦時軍需転換の母体となる工業基盤。' }
+    civilianFactory: { key: 'civilianFactory', label: '民需工場',             short: '民需廠', desc: '拠点インフラ建設・空襲被害復旧および戦時軍需転換の母体となる工業基盤。' }
   };
 
   const REFINING_RECIPES = {
@@ -125,8 +125,6 @@
   };
 
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
-  // tier: 1=基本ズーム表示, 2=中拡大表示, 3=最大拡大表示（鉱山・内陸小拠点・離島）
-  // portLv === 0 の内陸拠点は自動的に isPort: false, canLand: false となる
   const STRATEGIC_BASE_ROWS = [
     // === 日本本土（京浜・中京・阪神・呉・北九州・佐世保・舞鶴・新潟・釜石・大湊・室蘭・宇部・沖縄・小笠原） ===
     ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'],
@@ -265,9 +263,8 @@
       { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
   ];
 
-  // === 鉄道・主要陸路ネットワーク（zoom拡大時に描画＆同盟内陸路物資自動融通に使用） ===
+  // === 鉄道・主要陸路ネットワーク ===
   const STRATEGIC_RAILWAYS = [
-    // 満州鉄道網（南満州鉄道・京図線・浜洲線・浜綏線）
     ['dalian', 'anzan', '満鉄本線（大連—鞍山）'],
     ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'],
     ['mukden', 'fushun', '撫順線（奉天—撫順）'],
@@ -276,14 +273,12 @@
     ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
     ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'],
     ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'],
-    // 朝鮮鉄道網（京釜線・京義線・咸鏡線・満鮮連絡）
     ['busan', 'keijo', '京釜線（釜山—京城）'],
     ['keijo', 'pyongyang', '京義線（京城—平壌）'],
     ['pyongyang', 'mukden', '安奉線（平壌—安東—奉天）'],
     ['keijo', 'konan', '京元・咸鏡線（京城—興南）'],
     ['konan', 'seishin', '咸鏡線（興南—清津）'],
     ['seishin', 'botanko', '図佳線（清津—牡丹江）'],
-    // 日本本土鉄道網（東海道・山陽・東北・奥羽・室蘭本線）
     ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'],
     ['ube', 'kure', '山陽本線（宇部—呉）'],
     ['kure', 'osaka', '山陽本線（呉—阪神）'],
@@ -296,7 +291,6 @@
     ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
     ['niigata', 'ominato', '奥羽本線（新潟—大湊）'],
     ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'],
-    // 中国大陸・東南アジア鉄道網
     ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
     ['nanjing', 'qingdao', '津浦・膠済鉄道（南京—青島）'],
     ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'],
@@ -304,7 +298,6 @@
     ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
   ].map(([from, to, name]) => ({ from, to, name }));
 
-  // 日本本土拠点判定（国家備蓄プールからの出し入れは日本本土の拠点内でのみ許可）
   const JP_HOMELAND_BASE_IDS = new Set([
     'tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran'
   ]);
@@ -330,9 +323,7 @@
     ['zone_us_west_coast', 'アメリカ西海岸・東太平洋', 38.0, -124.0, 480, 'us_west_coast']
   ].map(([id, name, lat, lon, radiusNm, tacticalTheaterId]) => ({ id, name, lat, lon, radiusNm, tacticalTheaterId }));
 
-  // 新造艦建造カタログ（iron: 鉄鋼, heavyOil: 重油, ammo: 弾薬, cement: セメント）
   const SHIP_BUILD_CATALOG = [
-    // === 大日本帝国（JP） ===
     ['shokaku_cv', 'JP', 1937, 270, [600, 450, 900], '新造正規空母'], ['taiho_cv', 'JP', 1940, 310, [720, 540, 1100], '大鳳型装甲空母'],
     ['shinano_cv', 'JP', 1943, 360, [950, 720, 1450], '信濃型超大型空母'], ['unryu_cv', 'JP', 1942, 220, [500, 380, 760], '雲龍型戦時空母'],
     ['ryujo_cv', 'JP', 1935, 180, [380, 280, 550], '新造軽空母'], ['chitose_cs', 'JP', 1936, 165, [320, 240, 480], '新造水上機母艦'],
@@ -348,8 +339,6 @@
     ['koryu_ss', 'JP', 1945, 48, [70, 80, 110], '蛟龍特殊潜航艇'],
     ['i400_ss', 'JP', 1943, 210, [360, 300, 520], '伊400型潜特型'], ['i201_ss', 'JP', 1945, 145, [240, 210, 340], '伊201型潜高型'],
     ['maruyu_ss', 'JP', 1943, 45, [70, 30, 110], 'まるゆ輸送艇'],
-
-    // === アメリカ合衆国・連合軍（US） ===
     ['yorktown_cv', 'US', 1936, 240, [620, 480, 920], '新造正規空母'], ['wasp_cv', 'US', 1938, 210, [520, 420, 780], '新造中型空母'],
     ['essex_cv', 'US', 1940, 260, [680, 540, 1020], 'エセックス級空母'], ['midway_cv', 'US', 1944, 340, [920, 740, 1380], 'ミッドウェイ級空母'],
     ['nc_bb', 'US', 1939, 300, [880, 780, 1300], '新造高速戦艦'], ['iowa_bb', 'US', 1940, 360, [1100, 950, 1650], 'アイオワ級高速戦艦'],
@@ -358,8 +347,6 @@
     ['benson_dd', 'US', 1939, 105, [190, 180, 290], '新造艦隊駆逐艦'], ['buckley_de', 'US', 1943, 75, [145, 135, 220], 'バックレイ級護衛駆逐艦'],
     ['apd_us', 'US', 1941, 75, [140, 120, 210], '新造高速輸送艦'], ['gato_ss', 'US', 1939, 120, [210, 200, 300], 'ガトー級潜水艦'],
     ['balao_ss', 'US', 1943, 120, [220, 210, 310], 'バラオ級潜水艦'], ['nautilus_ssn', 'US', 1947, 260, [480, 360, 720], 'ノーチラス級原潜'],
-
-    // === イタリア（IT） ===
     ['maiale_ss', 'IT', 1939, 30, [45, 60, 80], 'マイアーレ人間魚雷']
   ].map(([classKey, owner, minYear, buildDays, [fuel, ammo, cement], defaultPrefix]) => ({
     classKey, owner, minYear, buildDays,
@@ -373,8 +360,6 @@
     defaultPrefix
   }));
 
-  // 航空機工場生産カタログ（完了すると国家備蓄プールへ保管される・アルミニウム必須）
-  // [airKey, owner, minYear, lotSize, buildDays, [fuel, ammo, cement], scrapGain[fuel, ammo, cement]]
   const AIRCRAFT_BUILD_CATALOG = [
     ['a2n_90',      'JP', 1935, 12, 18, [80, 90, 110],    [25, 30, 40]],
     ['d1a1_94',     'JP', 1935, 12, 18, [85, 95, 115],    [25, 30, 40]],
@@ -414,8 +399,6 @@
     scrapGain: { fuel: sf, ammo: sa, cement: sc, aluminum: Math.round(sc * 0.55), iron: Math.round(sc * 0.2) }
   }));
 
-  // 陸軍工廠生産カタログ（完了すると国家備蓄プールへ保管される・鉄鋼必須）
-  // [weaponKey, owner, minYear, lotSize, buildDays, reqTech, [fuel, ammo, cement], scrapGain[fuel, ammo, cement]]
   const GROUND_BUILD_CATALOG = [
     ['type92_hmg',       'JP', 1935, 12, 15, null,                    [45, 80, 70],    [15, 25, 25]],
     ['type91_10cm',      'JP', 1935,  6, 18, null,                    [65, 110, 95],   [20, 35, 35]],
@@ -497,7 +480,6 @@
     return GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, factions, eraYear));
   }
 
-  // 歴史イベント定義（戦訓ポイント獲得条件に連動）
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
     ['ev_1936_london', 1936, 1, 10, '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争と近代化大改装が本格化。'],
@@ -512,7 +494,6 @@
     ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
   ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
 
-  // 産業施設レベルと既存産出値から12物資の初期備蓄＆基礎産出を生成
   function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, owner) {
     const ind = {
       oilField: 0, refinery: 0, syntheticFuel: 0,
@@ -524,7 +505,6 @@
     const p = Math.max(1, portLv || 1);
     const hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
 
-    // 初期備蓄（12物資）
     const stock = {
       crudeOil: ind.oilField > 0 ? ind.oilField * 900 : (ind.refinery > 0 ? ind.refinery * 650 : 0),
       heavyOil: Math.round(pf * (portLv > 0 ? 7 : 1.5)),
@@ -539,13 +519,11 @@
       food:     pfo * 12,
       water:    pw * 12
     };
-    // 後方互換用 fuel 合算値
     stock.fuel = stock.heavyOil + stock.diesel + stock.avgas;
 
-    // 毎ターン基礎産出（一次資源・食料・真水・セメント。精製系はREFINING_RECIPESで施設が原料消費して生産）
     const baseProd = {
       crudeOil: ind.oilField * 130,
-      heavyOil: ind.oilField >= 4 ? 35 : 0, // タラカン・パレンバン等の良質重油分
+      heavyOil: ind.oilField >= 4 ? 35 : 0,
       diesel: 0,
       avgas: 0,
       ironOre: ind.ironMine * 120,
@@ -556,7 +534,7 @@
       ammo: 0,
       food: pfo,
       water: pw,
-      fuel: pf // 旧式参照互換用
+      fuel: pf
     };
 
     const maxStock = {
@@ -651,7 +629,6 @@
       const { industry, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
       const isPort = (portLv || 0) > 0;
 
-      // 鉄道網からこの拠点の landRoutes を自動構築
       const landRoutes = STRATEGIC_RAILWAYS
         .filter((rw) => rw.from === id || rw.to === id)
         .map((rw) => {
@@ -687,6 +664,7 @@
         landRoutes
       };
       logi?.ensureBaseIntel?.(b);
+      global.SolomonAircraft?.initBaseAirUnits?.(b);
       return b;
     });
   }
@@ -807,7 +785,6 @@
       logi?.ensureFactionProgression?.(factions[code], code, sc.startYear);
     });
 
-    // 初期自動輸送航路（大連→北九州：鉄鉱石・鉄鋼・糧食の還送ルート）
     const initialAutoConvoys = sc.id === 'long_1935_01_01' && playerSide === 'JP'
       ? [{
           id: 'auto_convoy_dalian_kitakyushu',
@@ -819,6 +796,7 @@
           outboundResources: ['ironOre', 'iron', 'food'],
           returnResources: ['ammo', 'cement', 'heavyOil'],
           phase: 'outbound',
+          departedTurn: -1,
           active: true
         }]
       : [];
