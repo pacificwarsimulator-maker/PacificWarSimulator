@@ -470,6 +470,14 @@
       : { maxSupply: Math.max(0, (sum.totalCargo || 0) * 45), maxTroops: Math.max(0, (sum.totalCargo || 0) * 120 + (sum.totalLandingCraft || 0) * 60) };
   }
 
+  // 分解梱包された航空機（1機=容量8）と陸戦兵器（1門/両=容量5）を含む貨物積載量を計算
+  function getFleetUsedCargoWeight(fleet) {
+    const supWeight = SUPPLY_TYPES.reduce((a, t) => a + (fleet?.cargoLoad?.[t.key] || 0), 0);
+    const airWeight = Object.values(fleet?.equipmentCargo?.aircraft || {}).reduce((a, c) => a + (c || 0) * 8, 0);
+    const wpWeight = Object.values(fleet?.equipmentCargo?.weapons || {}).reduce((a, c) => a + (c || 0) * 5, 0);
+    return supWeight + airWeight + wpWeight;
+  }
+
   function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '積載可能な自軍・同盟軍拠点がありません。' };
     if (fleet.dockedBaseId && fleet.dockedBaseId !== base.id) return { ok: false, reason: '別の泊地に入港中のため積載できません。' };
@@ -479,7 +487,7 @@
     if (!fleet.cargoLoad) fleet.cargoLoad = { fuel: 0, ammo: 0, food: 0, water: 0, cement: 0 };
     if (!Array.isArray(fleet.troopLoad)) fleet.troopLoad = [];
 
-    let curSupply = SUPPLY_TYPES.reduce((a, t) => a + (fleet.cargoLoad[t.key] || 0), 0);
+    let curSupply = getFleetUsedCargoWeight(fleet);
     const loadedSummary = [];
     if (cargoReq && typeof cargoReq === 'object') {
       SUPPLY_TYPES.forEach(({ key, label }) => {
@@ -536,8 +544,11 @@
     if (base.canLand === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません（隣接する上陸拠点から陸路輸送してください）。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const load = fleet.cargoLoad, troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad : [];
+    const eqAir = fleet.equipmentCargo?.aircraft || {}, eqWp = fleet.equipmentCargo?.weapons || {};
     const totalSupply = load ? SUPPLY_TYPES.reduce((a, t) => a + (load[t.key] || 0), 0) : 0;
-    if (totalSupply <= 0 && !troops.length) return { ok: false, reason: '積載物資・揚陸部隊がありません。' };
+    const totalEqAir = Object.values(eqAir).reduce((a, c) => a + (c || 0), 0);
+    const totalEqWp = Object.values(eqWp).reduce((a, c) => a + (c || 0), 0);
+    if (totalSupply <= 0 && !troops.length && totalEqAir <= 0 && totalEqWp <= 0) return { ok: false, reason: '積載物資・揚陸部隊・輸送機材がありません。' };
 
     const maxStock = getBaseMaxStock(base), sum = global.SolomonShips?.summarizeFleetShips(fleet);
     let remCap = fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75)));
@@ -555,10 +566,51 @@
       fleet.troopLoad = null;
     }
 
-    const summaryText = [...SUPPLY_TYPES.filter((t) => unloaded[t.key] > 0).map((t) => `${t.label}+${unloaded[t.key]}`), ...(landedUnitNames.length ? [`部隊揚陸(${landedUnitNames.join('・')})`] : [])].join('・');
-    if (!summaryText) return { ok: false, reason: `${base.short}の物資備蓄庫が満杯のためこれ以上揚陸できません。` };
+    // 分解梱包輸送されていた航空機・陸戦兵器の揚陸配備
+    const eqSummary = [];
+    const airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (totalEqAir > 0) {
+      airApi?.initBaseAirUnits?.(base);
+      const airCap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0);
+      Object.entries(eqAir).forEach(([ak, cnt]) => {
+        if (cnt <= 0) return;
+        const sp = airApi?.AIRCRAFT_TYPES?.[ak];
+        if (!['airfield', 'seaplane'].includes(base.airType) || airCap <= 0) return;
+        if (base.airType === 'seaplane' && !sp?.isSeaplane) return;
+        const curAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+        const take = Math.min(cnt, Math.max(0, airCap - curAir));
+        if (take > 0) {
+          base.airUnits[ak] = (base.airUnits[ak] || 0) + take;
+          eqAir[ak] -= take;
+          if (eqAir[ak] <= 0) delete eqAir[ak];
+          eqSummary.push(`${sp?.short || ak}+${take}機`);
+        }
+      });
+    }
+    if (totalEqWp > 0) {
+      if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
+      let gUnit = base.groundUnits.find((u) => (u.owner === fleet.owner || isAlliedFaction(u.owner, fleet.owner)) && !u.marching);
+      if (!gUnit) {
+        gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: 600, orgPct: 100, equipment: {} };
+        base.groundUnits.push(gUnit);
+      }
+      if (!gUnit.equipment) gUnit.equipment = {};
+      Object.entries(eqWp).forEach(([wk, cnt]) => {
+        if (cnt <= 0) return;
+        gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + cnt;
+        delete eqWp[wk];
+        eqSummary.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}+${cnt}`);
+      });
+    }
+
+    const summaryText = [
+      ...SUPPLY_TYPES.filter((t) => unloaded[t.key] > 0).map((t) => `${t.label}+${unloaded[t.key]}`),
+      ...(landedUnitNames.length ? [`部隊揚陸(${landedUnitNames.join('・')})`] : []),
+      ...eqSummary
+    ].join('・');
+    if (!summaryText) return { ok: false, reason: `${base.short}の備蓄庫または飛行場収容枠が満杯（または対応施設なし）のため揚陸できません。` };
     fleet.portOpDoneTurn = turn;
-    return { ok: true, unloaded, landedUnitNames, summaryText, leftTotal: load ? SUPPLY_TYPES.reduce((a, t) => a + (load[t.key] || 0), 0) : 0 };
+    return { ok: true, unloaded, landedUnitNames, summaryText, leftTotal: getFleetUsedCargoWeight(fleet) };
   }
 
   function captureBase(base, winnerSide, battleState = null, logs = []) {
@@ -674,7 +726,7 @@
       return c;
     });
     const rawTroops = def.troopLoad !== undefined ? def.troopLoad : DEFAULT_TROOP_LOADS[def.id];
-    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: def.knownBy ? { ...def.knownBy } : {}, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null, withdrawDest: def.withdrawDest || null, dockedBaseId: def.dockedBaseId || null };
+    const f = { ...def, maxShips, formation: def.formation || 'double_column', radioSilence: def.radioSilence !== undefined ? Boolean(def.radioSilence) : true, ammoPct: def.ammoPct ?? 100, waterPct: def.waterPct ?? 100, zigzag: Boolean(def.zigzag), aswSweepMode: Boolean(def.aswSweepMode), cargoLoad: def.cargoLoad ? { ...def.cargoLoad } : null, equipmentCargo: def.equipmentCargo ? JSON.parse(JSON.stringify(def.equipmentCargo)) : null, troopLoad: rawTroops ? cloneGroundUnits(rawTroops) : null, ordnanceState: def.ordnanceState ? { ...def.ordnanceState } : undefined, intel: def.intel ? JSON.parse(JSON.stringify(def.intel)) : undefined, knownBy: def.knownBy ? { ...def.knownBy } : {}, ships, waypoints: Array.isArray(def.waypoints) ? def.waypoints.map((w) => [...w]) : [], collisionIsland: def.collisionIsland || null, withdrawDest: def.withdrawDest || null, dockedBaseId: def.dockedBaseId || null };
     ensureFleetIntel(f);
     return f;
   };
@@ -1022,15 +1074,534 @@
     base.fuel -= fuel; base.ammo -= ammo; base.cement -= cement;
     const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
     const effectiveDays = Math.max(15, Math.round(entry.buildDays / buildSpeedMul));
-    const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
+    const seq = (strategicState.buildSeq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1));
     const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
     const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays };
     strategicState.buildQueue.push(job);
     return { ok: true, job };
   }
 
+  // === 国家備蓄プール＆航空機・陸戦兵器工場生産ロジック ===
+  function ensureStrategicStockpile(strategicState) {
+    if (!strategicState) return { aircraft: {}, weapons: {} };
+    if (!strategicState.stockpile || typeof strategicState.stockpile !== 'object') {
+      const world = global.SolomonStrategicWorld;
+      strategicState.stockpile = world?.createInitialStockpile
+        ? world.createInitialStockpile(strategicState.playerSide || 'JP', strategicState.eraYear || 1935)
+        : { aircraft: {}, weapons: {} };
+    }
+    if (!strategicState.stockpile.aircraft) strategicState.stockpile.aircraft = {};
+    if (!strategicState.stockpile.weapons) strategicState.stockpile.weapons = {};
+    if (!Array.isArray(strategicState.factoryQueue)) strategicState.factoryQueue = [];
+    return strategicState.stockpile;
+  }
+
+  function startFactoryProduction(strategicState, base, kind, itemKey) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !base || !world) return { ok: false, reason: '工場生産システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '航空機工場・陸軍工廠の生産発注は日本本土の工業拠点でのみ実施できます。' };
+    }
+    ensureStrategicStockpile(strategicState);
+
+    const eraYear = strategicState.eraYear || 1935;
+    const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
+    const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey) && c.owner === playerSide);
+    if (!entry) return { ok: false, reason: '生産対象の設計図が見つかりません。' };
+    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear))) {
+      return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
+    }
+
+    if (strategicState.factoryQueue.filter((q) => q.baseId === base.id).length >= 4) {
+      return { ok: false, reason: `${base.short}の軍需工場ライン（最大4ライン同時）が満杯です。` };
+    }
+
+    const { fuel = 0, ammo = 0, cement = 0 } = entry.cost || {};
+    if ((base.fuel || 0) < fuel || (base.ammo || 0) < ammo || (base.cement || 0) < cement) {
+      return { ok: false, reason: `${base.short}の生産資材が不足しています（燃料${fuel}・弾薬${ammo}・セメント${cement}）。` };
+    }
+
+    base.fuel -= fuel; base.ammo -= ammo; base.cement -= cement;
+    const prodMul = strategicState.factions?.[playerSide]?.techBonuses?.industryProdMul || 1.0;
+    const effectiveDays = Math.max(6, Math.round(entry.buildDays / Math.sqrt(prodMul)));
+    const itemName = kind === 'aircraft'
+      ? (airApi?.AIRCRAFT_TYPES?.[itemKey]?.name || itemKey)
+      : (groundApi?.GROUND_WEAPON_TYPES?.[itemKey]?.name || itemKey);
+    const unitLabel = kind === 'aircraft' ? '機' : '門/両';
+
+    const job = {
+      id: `fac_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+      baseId: base.id, baseShort: base.short, owner: playerSide,
+      kind, itemKey, itemName, lotSize: entry.lotSize, unitLabel,
+      daysLeft: effectiveDays, totalDays: effectiveDays
+    };
+    strategicState.factoryQueue.push(job);
+    return { ok: true, job };
+  }
+
+  function deployFromStockpile(strategicState, base, kind, itemKey, targetSpec = 'base', countOverride = null) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi(), shipApi = global.SolomonShips;
+    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '国家備蓄プールからの出し入れは日本本土の拠点（横須賀・呉・佐世保・舞鶴・大湊）内でのみ実施できます。' };
+    }
+
+    const pool = ensureStrategicStockpile(strategicState);
+    const bucket = kind === 'aircraft' ? pool.aircraft : pool.weapons;
+    const avail = bucket[itemKey] || 0;
+    if (avail <= 0) return { ok: false, reason: '国家備蓄プールに該当機材の在庫がありません。' };
+
+    if (kind === 'aircraft') {
+      const sp = airApi?.AIRCRAFT_TYPES?.[itemKey];
+      if (!sp) return { ok: false, reason: '不明な航空機種です。' };
+      const reqCount = Math.min(avail, Math.max(1, countOverride || 6));
+
+      if (targetSpec === 'base') {
+        if ((base.airbaseLv || 0) <= 0 || !['airfield', 'seaplane'].includes(base.airType)) {
+          return { ok: false, reason: `${base.short}には航空機を配備できる飛行場・水上機基地施設がありません。` };
+        }
+        if (base.airType === 'seaplane' && !sp.isSeaplane) return { ok: false, reason: `${base.short}は水上機基地のため陸上機・艦上機は配備できません。` };
+        airApi?.initBaseAirUnits?.(base);
+        const cap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12);
+        const curTotal = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+        const room = Math.max(0, cap - curTotal);
+        if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${cap}機）に達しています。` };
+
+        const moveCnt = Math.min(reqCount, room);
+        bucket[itemKey] = Math.max(0, avail - moveCnt);
+        if (bucket[itemKey] === 0) delete bucket[itemKey];
+        base.airUnits[itemKey] = (base.airUnits[itemKey] || 0) + moveCnt;
+        return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました。` };
+      }
+
+      if (String(targetSpec).startsWith('ship:')) {
+        const [, fleetId, shipName] = String(targetSpec).split(':');
+        const fleet = (strategicState.fleets || []).find((f) => f.id === fleetId && f.owner === playerSide && f.dockedBaseId === base.id);
+        const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName);
+        if (!fleet || !ship || !shipApi) return { ok: false, reason: '対象艦艇がこの本土泊地に入港していません。' };
+
+        const sc = shipApi.SHIP_CLASSES[ship.classKey];
+        const st = shipApi.getShipEffectiveStats(ship);
+        const airCap = st.airCap || sc?.airCap || 0;
+        if (airCap <= 0) return { ok: false, reason: `${ship.name}は航空機を搭載できません。` };
+        if (sp.isLarge) return { ok: false, reason: `大型機（${sp.name}）は艦艇に搭載できません。` };
+        if (sc?.role === 'CV' && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
+        if (sc?.role !== 'CV' && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
+
+        airApi?.initShipAirUnits?.(ship);
+        const curTotal = Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+        const room = Math.max(0, airCap - curTotal);
+        if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機をプールへ回収してください）。` };
+
+        const moveCnt = Math.min(reqCount, room);
+        bucket[itemKey] = Math.max(0, avail - moveCnt);
+        if (bucket[itemKey] === 0) delete bucket[itemKey];
+        ship.airUnits[itemKey] = (ship.airUnits[itemKey] || 0) + moveCnt;
+        return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました。` };
+      }
+      return { ok: false, reason: '配備先が正しく指定されていません。' };
+    }
+
+    // 陸戦兵器の本土駐留部隊への配備
+    const wp = groundApi?.GROUND_WEAPON_TYPES?.[itemKey];
+    if (!wp) return { ok: false, reason: '不明な陸戦兵器です。' };
+    const moveCnt = Math.min(avail, Math.max(1, countOverride || 4));
+    if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
+    let unit = base.groundUnits.find((u) => u.owner === playerSide && !u.marching);
+    if (!unit) {
+      unit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}防衛部隊`, owner: playerSide, category: 'infantry', manpower: 800, orgPct: 100, equipment: {} };
+      base.groundUnits.push(unit);
+    }
+    if (!unit.equipment) unit.equipment = {};
+    bucket[itemKey] = Math.max(0, avail - moveCnt);
+    if (bucket[itemKey] === 0) delete bucket[itemKey];
+    unit.equipment[itemKey] = (unit.equipment[itemKey] || 0) + moveCnt;
+    return { ok: true, moved: moveCnt, summary: `【陸戦兵器配備】国家備蓄プールから「${wp.name}」${moveCnt}門/両を${base.short}の${unit.name}へ配備しました。` };
+  }
+
+  function retrieveToStockpile(strategicState, base, kind, itemKey, sourceSpec = 'base', countOverride = null) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '国家備蓄プールからの出し入れは日本本土の拠点（横須賀・呉・佐世保・舞鶴・大湊）内でのみ実施できます。' };
+    }
+
+    const pool = ensureStrategicStockpile(strategicState);
+    if (kind === 'aircraft') {
+      const sp = airApi?.AIRCRAFT_TYPES?.[itemKey];
+      if (!sp) return { ok: false, reason: '不明な航空機種です。' };
+
+      if (sourceSpec === 'base') {
+        const cur = base.airUnits?.[itemKey] || 0;
+        if (cur <= 0) return { ok: false, reason: `${base.short}に該当機体が配備されていません。` };
+        const take = Math.min(cur, Math.max(1, countOverride || cur));
+        base.airUnits[itemKey] = Math.max(0, cur - take);
+        if (base.airUnits[itemKey] === 0) delete base.airUnits[itemKey];
+        pool.aircraft[itemKey] = (pool.aircraft[itemKey] || 0) + take;
+        return { ok: true, moved: take, summary: `【備蓄回収】${base.short}基地航空隊から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
+      }
+
+      if (String(sourceSpec).startsWith('ship:')) {
+        const [, fleetId, shipName] = String(sourceSpec).split(':');
+        const fleet = (strategicState.fleets || []).find((f) => f.id === fleetId && f.owner === playerSide && f.dockedBaseId === base.id);
+        const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName);
+        if (!fleet || !ship) return { ok: false, reason: '対象艦艇がこの本土泊地に入港していません。' };
+        const cur = ship.airUnits?.[itemKey] || 0;
+        if (cur <= 0) return { ok: false, reason: `${ship.name}に該当機体が搭載されていません。` };
+        const take = Math.min(cur, Math.max(1, countOverride || cur));
+        ship.airUnits[itemKey] = Math.max(0, cur - take);
+        if (ship.airUnits[itemKey] === 0) delete ship.airUnits[itemKey];
+        pool.aircraft[itemKey] = (pool.aircraft[itemKey] || 0) + take;
+        return { ok: true, moved: take, summary: `【艦載機回収】${ship.name}から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
+      }
+      return { ok: false, reason: '回収元が正しく指定されていません。' };
+    }
+
+    const wp = groundApi?.GROUND_WEAPON_TYPES?.[itemKey];
+    if (!wp) return { ok: false, reason: '不明な陸戦兵器です。' };
+    const unit = (base.groundUnits || []).find((u) => u.owner === playerSide && !u.marching && (u.equipment?.[itemKey] || 0) > 0);
+    if (!unit) return { ok: false, reason: `${base.short}の駐留部隊に該当装備がありません。` };
+    const cur = unit.equipment[itemKey] || 0;
+    const take = Math.min(cur, Math.max(1, countOverride || Math.min(cur, 4)));
+    unit.equipment[itemKey] = Math.max(0, cur - take);
+    if (unit.equipment[itemKey] === 0) delete unit.equipment[itemKey];
+    pool.weapons[itemKey] = (pool.weapons[itemKey] || 0) + take;
+    return { ok: true, moved: take, summary: `【装備回収】${base.short}駐留部隊から「${wp.name}」${take}門/両を国家備蓄プールへ回収しました。` };
+  }
+
+  function scrapFromStockpile(strategicState, base, kind, itemKey, countOverride = null) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '国家備蓄プールの機材解体・資源化は日本本土の拠点内でのみ実施できます。' };
+    }
+
+    const pool = ensureStrategicStockpile(strategicState);
+    const bucket = kind === 'aircraft' ? pool.aircraft : pool.weapons;
+    const avail = bucket[itemKey] || 0;
+    if (avail <= 0) return { ok: false, reason: '備蓄プールに解体対象の在庫がありません。' };
+
+    const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
+    const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey));
+    const lotSize = entry?.lotSize || 6;
+    const scrapCnt = Math.min(avail, Math.max(1, countOverride || lotSize));
+    const ratio = scrapCnt / Math.max(1, lotSize);
+    const gain = entry?.scrapGain || { fuel: 20, ammo: 25, cement: 30 };
+
+    const addFuel = Math.max(5, Math.round((gain.fuel || 20) * ratio));
+    const addAmmo = Math.max(5, Math.round((gain.ammo || 25) * ratio));
+    const addCement = Math.max(5, Math.round((gain.cement || 30) * ratio));
+
+    bucket[itemKey] = Math.max(0, avail - scrapCnt);
+    if (bucket[itemKey] === 0) delete bucket[itemKey];
+
+    const maxS = getBaseMaxStock(base);
+    base.fuel = Math.min(maxS.fuel || 99999, (base.fuel || 0) + addFuel);
+    base.ammo = Math.min(maxS.ammo || 99999, (base.ammo || 0) + addAmmo);
+    base.cement = Math.min(maxS.cement || 99999, (base.cement || 0) + addCement);
+
+    const itemName = kind === 'aircraft'
+      ? (airApi?.AIRCRAFT_TYPES?.[itemKey]?.name || itemKey)
+      : (groundApi?.GROUND_WEAPON_TYPES?.[itemKey]?.name || itemKey);
+    return {
+      ok: true,
+      summary: `【機材解体・資源回収】国家備蓄プールの「${itemName}」${scrapCnt}${kind === 'aircraft' ? '機' : '門/両'}を解体し、${base.short}へ資源還元（燃料+${addFuel}・弾薬+${addAmmo}・セメント+${addCement}）。`
+    };
+  }
+
+  function donateFromStockpile(strategicState, base, targetSide, kind, itemKey, countOverride = null) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '他国への機材供与は日本本土の拠点内でのみ手続き可能です。' };
+    }
+    if (!targetSide || targetSide === playerSide || !isAlliedFaction(targetSide, playerSide)) {
+      return { ok: false, reason: '供与先は同盟・友好陣営（満州国・タイ・ドイツ・イタリア）のみ選択できます。' };
+    }
+
+    const pool = ensureStrategicStockpile(strategicState);
+    const bucket = kind === 'aircraft' ? pool.aircraft : pool.weapons;
+    const avail = bucket[itemKey] || 0;
+    if (avail <= 0) return { ok: false, reason: '備蓄プールに供与対象の在庫がありません。' };
+
+    const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
+    const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey));
+    const donateCnt = Math.min(avail, Math.max(1, countOverride || (entry?.lotSize || 6)));
+
+    bucket[itemKey] = Math.max(0, avail - donateCnt);
+    if (bucket[itemKey] === 0) delete bucket[itemKey];
+
+    const allyBases = (strategicState.bases || []).filter((b) => b.owner === targetSide);
+    const dstBase = allyBases.sort((a, b) => (b.portLv || 0) - (a.portLv || 0))[0] || null;
+    if (dstBase) {
+      if (kind === 'aircraft') {
+        airApi?.initBaseAirUnits?.(dstBase);
+        dstBase.airUnits[itemKey] = (dstBase.airUnits[itemKey] || 0) + donateCnt;
+      } else {
+        if (!Array.isArray(dstBase.groundUnits)) dstBase.groundUnits = [];
+        let u = dstBase.groundUnits.find((x) => x.owner === targetSide);
+        if (!u) {
+          u = { id: `${dstBase.id}_aid_${Date.now()}`, name: `${ownerLabel(targetSide)} 供与装備隊`, owner: targetSide, category: 'infantry', manpower: 900, orgPct: 100, equipment: {} };
+          dstBase.groundUnits.push(u);
+        }
+        if (!u.equipment) u.equipment = {};
+        u.equipment[itemKey] = (u.equipment[itemKey] || 0) + donateCnt;
+      }
+    }
+
+    const gainedDocPts = Math.min(6, Math.max(2, Math.round(donateCnt * 0.35)));
+    if (strategicState.factions?.[playerSide]) {
+      strategicState.factions[playerSide].doctrinePoints = Number(((strategicState.factions[playerSide].doctrinePoints || 0) + gainedDocPts).toFixed(2));
+    }
+
+    const itemName = kind === 'aircraft'
+      ? (airApi?.AIRCRAFT_TYPES?.[itemKey]?.name || itemKey)
+      : (groundApi?.GROUND_WEAPON_TYPES?.[itemKey]?.name || itemKey);
+    return {
+      ok: true,
+      gainedDocPts,
+      summary: `【同盟国供与】国家備蓄プールから「${itemName}」${donateCnt}${kind === 'aircraft' ? '機' : '門/両'}を${ownerLabel(targetSide)}${dstBase ? `（${dstBase.short}配備）` : ''}へ供与しました（軍事顧問報告により戦訓ポイント +${gainedDocPts}pt 獲得）。`
+    };
+  }
+
+  // === 海上輸送（分解梱包積載・揚陸配備・空母片道発進補充）＆基地間空輸（フェリー移動） ===
+  function loadPoolEquipmentToFleet(strategicState, fleet, base, kind, itemKey, count = 6) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !fleet || !base || !world) return { ok: false, reason: '輸送システムが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    if (!world.isHomelandBase?.(base, playerSide)) {
+      return { ok: false, reason: '国家備蓄プールからの機材積載は日本本土の拠点（横須賀・呉・佐世保・舞鶴・大湊）でのみ実施できます。' };
+    }
+    if (fleet.dockedBaseId !== base.id) return { ok: false, reason: `${fleet.short}を先に${base.short}へ入港させてください。` };
+
+    const pool = ensureStrategicStockpile(strategicState);
+    const bucket = kind === 'aircraft' ? pool.aircraft : pool.weapons;
+    const avail = bucket[itemKey] || 0;
+    if (avail <= 0) return { ok: false, reason: '国家備蓄プールに在庫がありません。' };
+
+    const cap = getFleetCargoCapacity(fleet);
+    const used = getFleetUsedCargoWeight(fleet);
+    const unitWeight = kind === 'aircraft' ? 8 : 5;
+    const maxByCap = Math.floor(Math.max(0, cap.maxSupply - used) / unitWeight);
+    if (maxByCap <= 0) return { ok: false, reason: `${fleet.short}の貨物積載容量（${used}/${cap.maxSupply}）に空きがありません（輸送船や水上機母艦を編入してください）。` };
+
+    const moveCnt = Math.min(avail, maxByCap, Math.max(1, count));
+    bucket[itemKey] = Math.max(0, avail - moveCnt);
+    if (bucket[itemKey] === 0) delete bucket[itemKey];
+
+    if (!fleet.equipmentCargo) fleet.equipmentCargo = { aircraft: {}, weapons: {} };
+    if (!fleet.equipmentCargo.aircraft) fleet.equipmentCargo.aircraft = {};
+    if (!fleet.equipmentCargo.weapons) fleet.equipmentCargo.weapons = {};
+    const dstBucket = kind === 'aircraft' ? fleet.equipmentCargo.aircraft : fleet.equipmentCargo.weapons;
+    dstBucket[itemKey] = (dstBucket[itemKey] || 0) + moveCnt;
+
+    const itemName = kind === 'aircraft'
+      ? (airApi?.AIRCRAFT_TYPES?.[itemKey]?.name || itemKey)
+      : (groundApi?.GROUND_WEAPON_TYPES?.[itemKey]?.name || itemKey);
+    return {
+      ok: true,
+      moved: moveCnt,
+      summary: `【輸送機材積載】国家備蓄プールから「${itemName}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました。`
+    };
+  }
+
+  function unloadFleetEquipmentToBase(strategicState, fleet, base) {
+    const world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = getGroundApi();
+    if (!strategicState || !fleet || !base) return { ok: false, reason: '輸送データが見つかりません。' };
+    if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 45) {
+      return { ok: false, reason: `${base.short}へ接岸または近接（45nm以内）していません。` };
+    }
+    if (base.owner !== fleet.owner && !isAlliedFaction(base.owner, fleet.owner)) {
+      return { ok: false, reason: '自軍・同盟軍の拠点にのみ揚陸できます。' };
+    }
+
+    const eqAir = fleet.equipmentCargo?.aircraft || {}, eqWp = fleet.equipmentCargo?.weapons || {};
+    const airKeys = Object.keys(eqAir).filter((k) => (eqAir[k] || 0) > 0);
+    const wpKeys = Object.keys(eqWp).filter((k) => (eqWp[k] || 0) > 0);
+    if (!airKeys.length && !wpKeys.length) return { ok: false, reason: `${fleet.short}に積載中の航空機・陸戦兵器がありません。` };
+
+    const isHomeland = Boolean(world?.isHomelandBase?.(base, fleet.owner));
+    const pool = ensureStrategicStockpile(strategicState);
+    const unloadedNotes = [];
+
+    if (airKeys.length) {
+      const hasAirFac = ['airfield', 'seaplane'].includes(base.airType) && (base.airbaseLv || 0) > 0;
+      const airCap = hasAirFac ? (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12) : 0;
+      airApi?.initBaseAirUnits?.(base);
+
+      airKeys.forEach((ak) => {
+        const cnt = eqAir[ak] || 0;
+        const sp = airApi?.AIRCRAFT_TYPES?.[ak];
+        if (hasAirFac && !(base.airType === 'seaplane' && !sp?.isSeaplane)) {
+          const curAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+          const take = Math.min(cnt, Math.max(0, airCap - curAir));
+          if (take > 0) {
+            base.airUnits[ak] = (base.airUnits[ak] || 0) + take;
+            eqAir[ak] -= take;
+            unloadedNotes.push(`${sp?.short || ak} ${take}機（現地組立・配備）`);
+          }
+        }
+        if ((eqAir[ak] || 0) > 0 && isHomeland) {
+          const rem = eqAir[ak];
+          pool.aircraft[ak] = (pool.aircraft[ak] || 0) + rem;
+          eqAir[ak] = 0;
+          unloadedNotes.push(`${sp?.short || ak} ${rem}機（国家備蓄プールへ返納）`);
+        }
+        if ((eqAir[ak] || 0) <= 0) delete eqAir[ak];
+      });
+    }
+
+    if (wpKeys.length) {
+      if (isHomeland) {
+        wpKeys.forEach((wk) => {
+          const cnt = eqWp[wk] || 0;
+          pool.weapons[wk] = (pool.weapons[wk] || 0) + cnt;
+          delete eqWp[wk];
+          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${cnt}門/両（備蓄プール返納）`);
+        });
+      } else {
+        if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
+        let gUnit = base.groundUnits.find((u) => (u.owner === fleet.owner || isAlliedFaction(u.owner, fleet.owner)) && !u.marching);
+        if (!gUnit) {
+          gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}防衛部隊`, owner: base.owner, category: 'infantry', manpower: 600, orgPct: 100, equipment: {} };
+          base.groundUnits.push(gUnit);
+        }
+        if (!gUnit.equipment) gUnit.equipment = {};
+        wpKeys.forEach((wk) => {
+          const cnt = eqWp[wk] || 0;
+          gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + cnt;
+          delete eqWp[wk];
+          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${cnt}門/両（守備隊配備）`);
+        });
+      }
+    }
+
+    if (!unloadedNotes.length) {
+      return { ok: false, reason: `${base.short}には航空機を受け入れる飛行場施設がないか、収容上限に達しています。` };
+    }
+    return {
+      ok: true,
+      summary: `【輸送機材揚陸】${fleet.short}から${base.short}へ揚陸完了（${unloadedNotes.join('・')}）。`
+    };
+  }
+
+  // 空母・水上機母艦からの完成機片道発進補充（外地拠点への艦載機移管）
+  function transferCarrierAirToBase(fleet, base, airKey, count = 6) {
+    const airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
+    if (!fleet || !base || !airApi || !shipApi) return { ok: false, reason: '艦隊または拠点が見つかりません。' };
+    if (base.owner !== fleet.owner && !isAlliedFaction(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の拠点にのみ補充できます。' };
+    if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 85) {
+      return { ok: false, reason: `${base.short}の航空発進圏内（85nm以内）に接近していません。` };
+    }
+    const sp = airApi.AIRCRAFT_TYPES?.[airKey];
+    if (!sp) return { ok: false, reason: '不明な機種です。' };
+    if (!['airfield', 'seaplane'].includes(base.airType) || (base.airbaseLv || 0) <= 0) {
+      return { ok: false, reason: `${base.short}には航空機を受け入れる飛行場・水上機基地がありません。` };
+    }
+    if (base.airType === 'seaplane' && !sp.isSeaplane) return { ok: false, reason: `${base.short}は水上機基地のため艦上機は着陸できません。` };
+
+    airApi.initBaseAirUnits?.(base);
+    const airCap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12);
+    const curBaseAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+    const room = Math.max(0, airCap - curBaseAir);
+    if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${airCap}機）が満杯です。` };
+
+    let availOnFleet = 0;
+    (fleet.ships || []).forEach((sh) => { if (!sh.sunk) availOnFleet += sh.airUnits?.[airKey] || 0; });
+    if (availOnFleet <= 0) return { ok: false, reason: `${fleet.short}に該当機種が搭載されていません。` };
+
+    const moveCnt = Math.min(availOnFleet, room, Math.max(1, count));
+    let rem = moveCnt;
+    (fleet.ships || []).forEach((sh) => {
+      if (rem <= 0 || sh.sunk || !(sh.airUnits?.[airKey] > 0)) return;
+      const take = Math.min(sh.airUnits[airKey], rem);
+      sh.airUnits[airKey] -= take;
+      if (sh.airUnits[airKey] <= 0) delete sh.airUnits[airKey];
+      rem -= take;
+    });
+    base.airUnits[airKey] = (base.airUnits[airKey] || 0) + moveCnt;
+    return {
+      ok: true,
+      moved: moveCnt,
+      summary: `【艦載機空輸補充】${fleet.short}から「${sp.name}」${moveCnt}機が発艦し、${base.short}基地航空隊へ着陸・編入しました。`
+    };
+  }
+
+  // 基地間自力空輸（フェリー移動：増槽装備2倍航続距離内、燃料消費＆長距離洋上損耗リスクあり）
+  function ferryAircraftBetweenBases(strategicState, fromBase, toBase, airKey, count = 6) {
+    const airApi = global.SolomonAircraft;
+    if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: '空輸システムが初期化されていません。' };
+    if (fromBase.id === toBase.id) return { ok: false, reason: '出発拠点と到着拠点が同じです。' };
+    if (fromBase.owner !== toBase.owner && !isAlliedFaction(fromBase.owner, toBase.owner)) {
+      return { ok: false, reason: '自軍・同盟軍の航空基地間でのみ空輸できます。' };
+    }
+    const sp = airApi.AIRCRAFT_TYPES?.[airKey];
+    if (!sp) return { ok: false, reason: '不明な機種です。' };
+
+    const curFrom = fromBase.airUnits?.[airKey] || 0;
+    if (curFrom <= 0) return { ok: false, reason: `${fromBase.short}に該当機体が配備されていません。` };
+
+    if (!['airfield', 'seaplane'].includes(toBase.airType) || (toBase.airbaseLv || 0) <= 0) {
+      return { ok: false, reason: `${toBase.short}には着陸可能な飛行場・水上機基地がありません。` };
+    }
+    if (toBase.airType === 'seaplane' && !sp.isSeaplane) {
+      return { ok: false, reason: `${toBase.short}は水上機基地のため陸上機・艦上機は空輸着陸できません。` };
+    }
+    if (toBase.airType === 'airfield' && (toBase.runwayDamage || 0) >= 85) {
+      return { ok: false, reason: `${toBase.short}は滑走路大破のため空輸着陸できません。` };
+    }
+
+    const techRangeMul = strategicState.factions?.[fromBase.owner]?.techBonuses?.airRangeMul || 1.0;
+    const maxFerryNm = Math.round((sp.rangeNm || 350) * 2.0 * techRangeMul);
+    const distNm = Math.round(calcNauticalMiles(fromBase.lat, fromBase.lon, toBase.lat, toBase.lon));
+    if (distNm > maxFerryNm) {
+      return { ok: false, reason: `距離${distNm}nmは「${sp.short}」の増槽フェリー航続限界（${maxFerryNm}nm）を超えています。途中の島嶼基地へ中継するか輸送船団で運んでください。` };
+    }
+
+    airApi.initBaseAirUnits?.(toBase);
+    const toCap = (toBase.airbaseLv || 0) * (toBase.airType === 'airfield' ? 24 : 12);
+    const curTo = Object.values(toBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+    const room = Math.max(0, toCap - curTo);
+    if (room <= 0) return { ok: false, reason: `${toBase.short}の基地航空隊収容上限（${toCap}機）が満杯です。` };
+
+    const sendCnt = Math.min(curFrom, room, Math.max(1, count));
+    const fuelCost = Math.max(10, Math.round(sendCnt * (distNm / 120) * (sp.isLarge ? 4.5 : 2.5)));
+    if ((fromBase.fuel || 0) < fuelCost) {
+      return { ok: false, reason: `${fromBase.short}の空輸用燃料が不足しています（必要燃料: ${fuelCost} / 現在: ${fromBase.fuel}）。` };
+    }
+
+    // 長距離洋上空輸時の天候・航法事故判定（600nm超で発生、大型機・飛行艇は半減）
+    let lostCnt = 0;
+    if (distNm > 600 && !sp.isSeaplane && !sp.isLarge) {
+      const riskPerPlane = Math.min(0.14, ((distNm - 600) / 1000) * 0.11);
+      for (let i = 0; i < sendCnt; i++) {
+        if (Math.random() < riskPerPlane) lostCnt++;
+      }
+      if (lostCnt >= sendCnt) lostCnt = Math.max(0, sendCnt - 1);
+    }
+
+    const arrivedCnt = sendCnt - lostCnt;
+    fromBase.fuel -= fuelCost;
+    fromBase.airUnits[airKey] = Math.max(0, curFrom - sendCnt);
+    if (fromBase.airUnits[airKey] <= 0) delete fromBase.airUnits[airKey];
+    toBase.airUnits[airKey] = (toBase.airUnits[airKey] || 0) + arrivedCnt;
+
+    const lossNote = lostCnt > 0 ? `（⚠ 長距離洋上空輸中の悪天候・航法失宜により${lostCnt}機が未着・喪失）` : '';
+    return {
+      ok: true,
+      arrivedCnt,
+      lostCnt,
+      summary: `【基地間空輸完了】${fromBase.short}から${toBase.short}（${distNm}nm）へ「${sp.name}」${sendCnt}機が空輸発進し、${arrivedCnt}機が到着配備されました（燃料-${fuelCost}）${lossNote}。`
+    };
+  }
+
   function processStrategicTurn(strategicState) {
-    const logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft, treeApi = getTreeApi();
+    const logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, treeApi = getTreeApi();
     if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
 
     const days = strategicState.strategicTurnDays || 3, nextTurn = (strategicState.currentTurn || 1) + 1;
@@ -1038,6 +1609,7 @@
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
+    ensureStrategicStockpile(strategicState);
 
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
@@ -1076,6 +1648,22 @@
       treeApi.advanceFactionResearchAndDoctrine(strategicState, days, true);
     }
 
+    // 航空機工場・陸軍工廠の生産進行（完了時は国家備蓄プールへ保管）
+    if (Array.isArray(strategicState.factoryQueue) && strategicState.factoryQueue.length > 0) {
+      const doneFac = [];
+      strategicState.factoryQueue.forEach((job) => { job.daysLeft = Math.max(0, job.daysLeft - days); if (job.daysLeft === 0) doneFac.push(job); });
+      strategicState.factoryQueue = strategicState.factoryQueue.filter((j) => j.daysLeft > 0);
+      doneFac.forEach((job) => {
+        const pool = ensureStrategicStockpile(strategicState);
+        const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
+        bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
+        if (job.owner === playerSide) {
+          logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
+        }
+      });
+    }
+
+    // 新造艦建造進行（竣工時は国家備蓄プールではなく工廠のある港湾へ直接格納）
     if (Array.isArray(strategicState.buildQueue)) {
       const doneJobs = [];
       strategicState.buildQueue.forEach((job) => { job.daysLeft = Math.max(0, job.daysLeft - days); if (job.daysLeft === 0) doneJobs.push(job); });
@@ -1083,16 +1671,19 @@
       doneJobs.forEach((job) => {
         const homeBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
         if (!homeBase || !shipApi) return;
-        const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [] });
-        airApi?.initShipAirUnits?.(newShip);
-        const isSub = shipApi.SHIP_CLASSES[job.classKey]?.role === 'SS';
+        const sc = shipApi.SHIP_CLASSES[job.classKey];
+        const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
+        const isSub = sc?.role === 'SS';
         strategicState.fleets.push(cloneFleetDef({
           id: `commissioned_${Date.now()}_${Math.floor(Math.random() * 999)}`, name: `${job.shipName}隊`, short: job.shipName, owner: job.owner,
-          type: isSub ? 'SS' : (shipApi.SHIP_CLASSES[job.classKey]?.role || 'DD'), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
+          type: isSub ? 'SS' : (sc?.role || 'DD'), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
           strategicZoneId: homeBase.zoneId || 'zone_home_islands', dockedBaseId: homeBase.id, speedMode: 'cruise', radioSilence: true,
           fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
         }, getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
-        if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました！`);
+        if (job.owner === playerSide) {
+          const airNote = (sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄プールから配備可）' : '';
+          logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${airNote}！`);
+        }
       });
     }
 
@@ -1107,10 +1698,7 @@
             sh.refits = (sh.refits || []).filter((m) => m !== pk);
             sh.mods = shipApi.getShipAppliedMods(sh);
             sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
-            if (shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV') {
-              sh.airUnits = undefined;
-              airApi?.initShipAirUnits?.(sh);
-            }
+            if (!sh.airUnits) sh.airUnits = {};
           } else {
             if (kind === 'fieldMod') sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
             else sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
@@ -1624,9 +2212,12 @@
     getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, evaluateHiddenBaseDiscovery, checkWatchtowerDetections,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets, findNearbyCarrierSub,
-    hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, loadCargoAndTroopsToFleet,
+    hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase,
-    startShipRefit, startShipRepair, startShipConstruction, processStrategicTurn,
+    startShipRefit, startShipRepair, startShipConstruction,
+    ensureStrategicStockpile, startFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile,
+    loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases,
+    processStrategicTurn,
     resolveDelegatedBattle, extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
     transferLandSupply: (...a) => getGroundApi().transferLandSupply?.(...a),
