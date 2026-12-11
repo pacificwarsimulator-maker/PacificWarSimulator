@@ -106,7 +106,8 @@
     const checks = [
       ['data/ships.js', 'SolomonShips'], ['data/aircraft.js', 'SolomonAircraft'], ['data/ground.js', 'SolomonGround'],
       ['data/tech-tree.js', 'SolomonTechTree'], ['game/logistics.js', 'SolomonLogistics'], ['game/recon-combat.js', 'SolomonReconCombat'],
-      ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'], ['data/strategic-world.js', 'SolomonStrategicWorld'],
+      ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
+      ['game/strategic-ai.js', 'SolomonStrategicAI'], ['data/strategic-world.js', 'SolomonStrategicWorld'],
       ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'], ['ui/strategic-modals.js', 'SolomonStrategicUI']
     ];
     const statusHtml = checks.map(([file, key]) => {
@@ -132,6 +133,7 @@
 <script src="./game/recon-combat.js"></script>
 <script src="./game/tactical-ai.js"></script>
 <script src="./game/strategic-economy.js"></script>
+<script src="./game/strategic-ai.js"></script>
 <script src="./data/strategic-world.js"></script>
 <script src="./map/strategic-map.js"></script>
 <script src="./ui/common.js"></script>
@@ -140,8 +142,8 @@
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround;
-  const ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !ui || !cui || !shipApi || !airApi || !groundApi) {
+  const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
+  if (!api || !world || !smap || !stratAi || !ui || !cui || !shipApi || !airApi || !groundApi) {
     window.__PWS_RENDER_BOOT_ERROR__?.('必須モジュールの初期化が未完了のため起動を停止しました。');
     return;
   }
@@ -528,6 +530,9 @@
     $('btn-next-strat-turn').onclick = () => {
       const res = api.processStrategicTurn(strategicState);
       (res.logs || []).forEach((m) => addStratLog(m));
+      const aiLogs = [];
+      stratAi.processStrategicAITurn(strategicState, aiLogs);
+      aiLogs.forEach((m) => addStratLog(m));
       strategicState.pendingEncounters = res.pendingEncounters || [];
       updateAll();
       if (strategicState.pendingEncounters.length > 0) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
