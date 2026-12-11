@@ -4,10 +4,25 @@
   const bindAll = cui.bindAll || ((root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((el) => { el.onclick = (e) => fn(el.getAttribute(attr), el, e); }));
   const isFriendlyOwner = cui.isFriendlyOwner || ((owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(global.SolomonLogistics?.isAlliedFaction?.(owner, side))));
   const mkSelect = (id, optsHtml, extraStyle = '') => `<select id="${id}" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 6px;font-size:10.5px;${extraStyle}">${optsHtml}</select>`;
+  const mkFilterBar = (tabs, activeKey, attr, margin = '4px 0') => `<div class="chip-row" style="margin:${margin};">${tabs.map(([k, lbl]) => `<button type="button" class="chip ${activeKey === k ? 'active' : ''}" ${attr}="${k}">${lbl}</button>`).join('')}</div>`;
+  const openModal = (id) => $(id)?.classList.add('open');
 
   let activeTreeTab = 'naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
   let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
   let activeAirFilter = 'all', activeGroundFilter = 'all', activeDockShipFilter = 'all', facilityBaseId = 'tokyo';
+
+  function resolveActiveBase(bases, sel, presetId, curId, fallback = 'tokyo') {
+    if (presetId && bases.some((b) => b.id === presetId)) return presetId;
+    if (!presetId && sel?.selectedType === 'base' && bases.some((b) => b.id === sel.selectedId)) return sel.selectedId;
+    return bases.some((b) => b.id === curId) ? curId : (bases[0]?.id || fallback);
+  }
+
+  function formatEquipmentSummary(eqCargo, airApi, groundApi) {
+    return [
+      ...Object.entries(eqCargo?.aircraft || {}).filter(([, c]) => c > 0).map(([ak, c]) => `${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}×${c}機`),
+      ...Object.entries(eqCargo?.weapons || {}).filter(([, c]) => c > 0).map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}×${c}`)
+    ].join('・') || 'なし';
+  }
 
   // HoI4形式 広域ツリーSVG接続線
   function drawHoiTreeConnectors(nodes) {
@@ -118,7 +133,7 @@
     for (let t = 0; t <= maxTier; t++) {
       for (let c = 0; c < numCols; c++) {
         const n = nodes.find((item) => (item.tier || 0) === t && (item.col || 0) === c);
-        if (!n) { gridCells.push(`<div style="width:192px;min-height:1px;"></div>`); continue; }
+        if (!n) { gridCells.push('<div style="width:192px;min-height:1px;"></div>'); continue; }
         const isDoc = n.nodeType === 'doctrine';
         const unl = isDoc ? fState.unlockedDoctrines.includes(n.key) : fState.unlockedTechs.includes(n.key);
         const lockedByEx = !unl && api.isNodeLockedByExclusion(fState, n);
@@ -133,7 +148,7 @@
           const canBuy = !unl && !lockedByEx && prereqOk && yearOk && (fState.doctrinePoints || 0) >= n.costPts;
           const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : ''} ${dimCls} ${selCls}`;
           const statusTag = unl ? '✅ 確立済' : lockedByEx ? '🔒 排他ロック' : `${n.costPts}pt (${n.minYear}〜)`;
-          const btnHtml = unl ? '' : lockedByEx ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>` : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
+          const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
           gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
         } else {
           const prog = fState.techProgress[n.key] || 0;
@@ -142,7 +157,7 @@
           const avail = !unl && !lockedByEx && prereqOk && yearOk;
           const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : foc ? 'active-research' : avail ? 'available' : ''} ${dimCls} ${selCls}`;
           const statusTag = unl ? '✅ 実用化' : lockedByEx ? '🔒 排他ロック' : `${Math.round(prog)}/${n.requiredDays}日`;
-          const btnHtml = unl ? '' : lockedByEx ? `<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>` : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>` : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
+          const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>` : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
           gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
         }
       }
@@ -161,8 +176,8 @@
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">⚠ 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
       const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;">🔗 <b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
       const isFocused = (fState.activeResearchKeys || []).includes(selNode.key);
-      const inspActionHtml = unl ? `<span style="color:#4ade80;font-weight:bold;">✅ 習得・適用済み</span>`
-        : lockedByEx ? `<span style="color:#f87171;font-weight:bold;">🔒 排他ルート選択済みのためロック</span>`
+      const inspActionHtml = unl ? '<span style="color:#4ade80;font-weight:bold;">✅ 習得・適用済み</span>'
+        : lockedByEx ? '<span style="color:#f87171;font-weight:bold;">🔒 排他ルート選択済みのためロック</span>'
         : isDoc ? `<button type="button" class="chip ok" style="padding:4px 10px;" data-doc-key="${selNode.key}" ${prereqOk && yearOk && (fState.doctrinePoints || 0) >= selNode.costPts ? '' : 'disabled'}>戦訓 ${selNode.costPts}pt 消費で採用する</button>`
         : (prereqOk && yearOk) ? `<button type="button" class="chip ${isFocused ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${isFocused ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
         : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
@@ -182,7 +197,7 @@
     bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); });
 
     attachTreeDragScroll($('hoi-tree-viewport'));
-    $('tech-modal').classList.add('open');
+    openModal('tech-modal');
     requestAnimationFrame(() => drawHoiTreeConnectors(nodes));
   }
 
@@ -196,138 +211,72 @@
   function renderFacilityModal(ctxObj, presetBaseId = null) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
-    if (presetBaseId) facilityBaseId = presetBaseId;
+    const side = strategicState.playerSide || 'JP', friendlyBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side));
+    facilityBaseId = resolveActiveBase(friendlyBases, getSelection(), presetBaseId, facilityBaseId);
 
-    const side = strategicState.playerSide || 'JP';
-    const friendlyBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side));
-    const sel = getSelection();
-    if (!presetBaseId && sel.selectedType === 'base' && friendlyBases.some((b) => b.id === sel.selectedId)) {
-      facilityBaseId = sel.selectedId;
-    } else if (!friendlyBases.some((b) => b.id === facilityBaseId)) {
-      facilityBaseId = friendlyBases[0]?.id || 'tokyo';
-    }
+    const activeBase = friendlyBases.find((b) => b.id === facilityBaseId) || friendlyBases[0], body = $('facility-modal-body');
+    if (!activeBase) { body.innerHTML = '<div class="box">自軍・同盟軍の拠点が見つかりません。</div>'; return openModal('facility-modal'); }
 
-    const activeBase = friendlyBases.find((b) => b.id === facilityBaseId) || friendlyBases[0];
-    const body = $('facility-modal-body');
-    if (!activeBase) {
-      body.innerHTML = '<div class="box">自軍・同盟軍の拠点が見つかりません。</div>';
-      $('facility-modal').classList.add('open');
-      return;
-    }
-
-    const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {};
-    const recipes = world.REFINING_RECIPES || {};
-    const statusMap = activeBase.industryStatus || {};
-    const allFacQueue = strategicState.facilityQueue || [];
-    const baseQueue = allFacQueue.filter((q) => q.baseId === activeBase.id);
-    const civLv = activeBase.industry?.civilianFactory || 0;
-    const maxSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
-    const prodMul = strategicState.factions?.[activeBase.owner]?.techBonuses?.industryProdMul || 1.0;
-    const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
+    const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
+    const baseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
+    const civLv = activeBase.industry?.civilianFactory || 0, maxSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
+    const prodMul = strategicState.factions?.[activeBase.owner]?.techBonuses?.industryProdMul || 1.0, civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
 
     const baseSelectorHtml =
-      `<div class="box"><b>対象拠点切替:</b>` +
-      `<div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
-        const hasShortage = Object.values(b.industryStatus || {}).some((st) => st && st.shortageKey);
+      `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
+        const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
         return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '⚠' : ''}${b.short}</button>`;
-      }).join('')}</div>` +
-      `<div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv.${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
+      }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv.${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
-    const queueHtml = baseQueue.length
-      ? `<div class="box" style="border-color:#f59e0b;"><b>🏗 施工中プロジェクト:</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>`
-      : '';
+    const queueHtml = baseQueue.length ? `<div class="box" style="border-color:#f59e0b;"><b>🏗 施工中プロジェクト:</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>` : '';
 
     let surveyHtml = '';
     const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[activeBase.id];
     if (dep) {
-      const discovered = (activeBase.discoveredDepositIds || []).includes(dep.id);
-      const surveying = baseQueue.some((q) => q.kind === 'survey');
-      const yearOk = (strategicState.eraYear || 1935) >= dep.minYear;
-      const sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
-      const btnText = discovered ? '✅ 発見・開鉱済み'
-        : surveying ? '⛏ 地質試掘実施中...'
-        : !yearOk ? `${dep.minYear}年以降に試掘可能`
-        : `🛢 地質試掘プロジェクト開始（${dep.surveyDays}日 / セメ${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
-      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;">` +
-        `<div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">🌟 潜在大規模鉱床: ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv.${dep.newMaxLv}開放</span></div>` +
-        `<div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div>` +
-        `<div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
+      const discovered = (activeBase.discoveredDepositIds || []).includes(dep.id), surveying = baseQueue.some((q) => q.kind === 'survey');
+      const yearOk = (strategicState.eraYear || 1935) >= dep.minYear, sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
+      const btnText = discovered ? '✅ 発見・開鉱済み' : surveying ? '⛏ 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `🛢 地質試掘プロジェクト開始（${dep.surveyDays}日 / セメ${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
+      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">🌟 潜在大規模鉱床: ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv.${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
     }
 
     const cardsHtml = Object.values(facDefs).map((def) => {
-      const fk = def.key;
-      const curLv = activeBase.industry?.[fk] || 0;
-      const maxLv = api.getBaseFacilityLimit ? api.getBaseFacilityLimit(activeBase, fk) : (def.maxLv || 8);
-      const st = statusMap[fk];
-      const isPrimaryUnavailable = def.category === 'primary' && curLv <= 0 && maxLv <= 0;
-      const isMaxed = curLv >= maxLv && !isPrimaryUnavailable;
-      const inProgress = baseQueue.some((q) => q.facilityKey === fk);
-
-      let statusBadge = '<span style="color:#94a3b8;font-size:9.5px;">未建設</span>';
-      if (curLv > 0) {
-        if (st && st.shortageKey) {
-          const isStop = st.ratio <= 0;
-          statusBadge = `<span style="color:${isStop ? '#f87171' : '#fbbf24'};font-weight:bold;font-size:9.5px;">${isStop ? '⛔' : '⚠'} ${st.shortageLabel}（稼働${Math.round(st.ratio * 100)}%）</span>`;
-        } else {
-          statusBadge = `<span style="color:#4ade80;font-size:9.5px;">✅ 稼働中${st?.outputText ? ` (${st.outputText})` : ''}</span>`;
-        }
-      }
+      const fk = def.key, curLv = activeBase.industry?.[fk] || 0, maxLv = api.getBaseFacilityLimit ? api.getBaseFacilityLimit(activeBase, fk) : (def.maxLv || 8);
+      const st = statusMap[fk], isPrimaryUnavailable = def.category === 'primary' && curLv <= 0 && maxLv <= 0, inProgress = baseQueue.some((q) => q.facilityKey === fk);
+      const statusBadge = curLv <= 0 ? '<span style="color:#94a3b8;font-size:9.5px;">未建設</span>'
+        : st?.shortageKey ? `<span style="color:${st.ratio <= 0 ? '#f87171' : '#fbbf24'};font-weight:bold;font-size:9.5px;">${st.ratio <= 0 ? '⛔' : '⚠'} ${st.shortageLabel}（稼働${Math.round(st.ratio * 100)}%）</span>`
+        : `<span style="color:#4ade80;font-size:9.5px;">✅ 稼働中${st?.outputText ? ` (${st.outputText})` : ''}</span>`;
 
       const rec = recipes[fk];
-      const ioNote = rec && rec.inputKey
-        ? `消費: ${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}`
-        : def.desc;
+      const ioNote = rec?.inputKey ? `消費: ${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
+      const isExpand = curLv > 0, costScale = isExpand ? (1 + curLv * 0.15) : 1.0;
+      const needCement = Math.round((def.cost?.cement || 200) * costScale), needIron = Math.round((def.cost?.iron || 150) * costScale);
+      const effDays = Math.max(24, Math.round((isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus)));
 
-      const isExpand = curLv > 0;
-      const costScale = isExpand ? (1 + curLv * 0.15) : 1.0;
-      const needCement = Math.round((def.cost?.cement || 200) * costScale);
-      const needIron = Math.round((def.cost?.iron || 150) * costScale);
-      const rawDays = isExpand ? (def.expandDays || 90) : (def.buildDays || 150);
-      const effDays = Math.max(24, Math.round(rawDays / (Math.sqrt(prodMul) * civSpeedBonus)));
+      const btnHtml = isPrimaryUnavailable ? '<span style="font-size:9.5px;color:#64748b;">天然資源なし（新規建設不可）</span>'
+        : curLv >= maxLv ? `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv.${maxLv}）</span>`
+        : inProgress ? '<span style="font-size:9.5px;color:#fde68a;">🏗 建設・拡張工事中</span>'
+        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv.${curLv + 1}へ増築` : 'Lv.1 新規建設'}（${effDays}日 / セメ${needCement}・鉄${needIron}）</button>`;
 
-      let btnHtml = '';
-      if (isPrimaryUnavailable) {
-        btnHtml = `<span style="font-size:9.5px;color:#64748b;">天然資源なし（新規建設不可）</span>`;
-      } else if (isMaxed) {
-        btnHtml = `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv.${maxLv}）</span>`;
-      } else if (inProgress) {
-        btnHtml = `<span style="font-size:9.5px;color:#fde68a;">🏗 建設・拡張工事中</span>`;
-      } else {
-        const actLabel = isExpand ? `Lv.${curLv + 1}へ増築` : 'Lv.1 新規建設';
-        btnHtml = `<button type="button" class="chip ok" data-build-fac="${fk}">${actLabel}（${effDays}日 / セメ${needCement}・鉄${needIron}）</button>`;
-      }
-
-      return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}">` +
-        `<div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv.${curLv}/${maxLv}</span></b>${statusBadge}</div>` +
-        `<div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div>` +
-        `<div class="chip-row">${btnHtml}</div></div>`;
+      return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv.${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}</div></div>`;
     }).join('');
 
     body.innerHTML = `${baseSelectorHtml}${queueHtml}${surveyHtml}<div class="grid-2">${cardsHtml}</div>`;
-
-    bindAll(body, 'data-facbuild-base', (id) => {
-      facilityBaseId = id;
-      setSelection('base', id);
-      renderFacilityModal(ctxObj, id);
-    });
+    bindAll(body, 'data-facbuild-base', (id) => { facilityBaseId = id; setSelection('base', id); renderFacilityModal(ctxObj, id); });
     if ($('btn-start-deposit-survey')) {
       $('btn-start-deposit-survey').onclick = () => {
         const r = api.startDepositSurvey(strategicState, activeBase);
         if (!r.ok) return addStratLog(`地質試掘不可: ${r.reason}`);
         addStratLog(`【地質試掘着手】${activeBase.short}にて「${r.deposit.name}」の試掘プロジェクトを開始（工期${r.job.daysLeft}日）。`, 'tech');
-        renderFacilityModal(ctxObj);
-        updateAll();
+        renderFacilityModal(ctxObj); updateAll();
       };
     }
     bindAll(body, 'data-build-fac', (fk) => {
       const r = api.startFacilityConstruction(strategicState, activeBase, fk);
       if (!r.ok) return addStratLog(`施設建設不可: ${r.reason}`);
       addStratLog(`【施設着工】${activeBase.short}にて「${r.job.label}」を着工しました（工期${r.job.daysLeft}日）。`, 'tech');
-      renderFacilityModal(ctxObj);
-      updateAll();
+      renderFacilityModal(ctxObj); updateAll();
     });
-
-    $('facility-modal').classList.add('open');
+    openModal('facility-modal');
   }
 
   function renderAutoConvoyModal(ctxObj) {
@@ -340,8 +289,7 @@
     const activeListHtml = activeConvoys.length
       ? activeConvoys.map((ac) => {
           const fl = (strategicState.fleets || []).find((f) => f.id === ac.fleetId);
-          const b1 = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId);
-          const b2 = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
+          const b1 = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId), b2 = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
           const outLabels = (ac.outboundResources || []).map((k) => api.getResourceLabel(k)).join('・');
           const retLabels = (ac.returnResources || []).map((k) => api.getResourceLabel(k)).join('・') || 'なし';
           return `<div class="tree-node unlocked"><div style="display:flex;justify-content:space-between;align-items:center;"><b>🚢 ${ac.name}（担当: ${fl?.short || '不明'}）</b><button type="button" class="chip warn" data-del-convoy="${ac.id}">航路解除</button></div><div style="font-size:10px;color:#d1fae5;margin-top:2px;">往路（${b1?.short}→${b2?.short}）: <b>${outLabels}</b> ／ 復路（${b2?.short}→${b1?.short}）: <b>${retLabels}</b></div><div style="font-size:9.5px;color:#9bc5e8;">現在状態: ${ac.phase === 'return' ? `復路運航中（→${b1?.short}）` : `往路運航中（→${b2?.short}）`}</div></div>`;
@@ -360,17 +308,12 @@
         `<div>担当輸送船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` +
         `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
         `<div>輸送品目プリセット: ${mkSelect('ac-preset', presetOptions.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
-        `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で定期往復輸送を開始する ▶</button></div></div>`
+        '<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で定期往復輸送を開始する ▶</button></div></div>'
       : '<div class="box">定期航路に割り当て可能な輸送船団（TP）がありません（造船工廠で「特設輸送船」を建造するか、艦隊分離で輸送船団を編成してください）。</div>';
 
     body.innerHTML = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を往復し、積み込みから揚陸まで自動実行します（内陸拠点は鉄道網で最寄り港湾と自動連携します）。</div>${activeListHtml}${formHtml}`;
 
-    bindAll(body, 'data-del-convoy', (id) => {
-      if (api.removeAutoConvoyRoute?.(strategicState, id)) {
-        addStratLog('定期輸送航路の自動運航を解除しました。');
-        renderAutoConvoyModal(ctxObj); updateAll();
-      }
-    });
+    bindAll(body, 'data-del-convoy', (id) => { if (api.removeAutoConvoyRoute?.(strategicState, id)) { addStratLog('定期輸送航路の自動運航を解除しました。'); renderAutoConvoyModal(ctxObj); updateAll(); } });
     if ($('btn-create-autoconvoy')) {
       $('btn-create-autoconvoy').onclick = () => {
         const preset = presetOptions.find((p) => p.key === $('ac-preset').value) || presetOptions[0];
@@ -380,7 +323,7 @@
         renderAutoConvoyModal(ctxObj); updateAll();
       };
     }
-    $('convoy-modal').classList.add('open');
+    openModal('convoy-modal');
   }
 
   function openFerryModal(fromBase, ctxObj) {
@@ -389,7 +332,7 @@
     const side = strategicState.playerSide || 'JP', airEntries = Object.entries(fromBase.airUnits || {}).filter(([, c]) => c > 0), body = $('ferry-modal-body');
     $('ferry-modal-title').textContent = `✈ 基地間自力空輸（出発: ${fromBase.short}）`;
 
-    if (!airEntries.length) { body.innerHTML = `<div class="box">${fromBase.short}には空輸可能な航空機が配備されていません。</div>`; $('ferry-modal').classList.add('open'); return; }
+    if (!airEntries.length) { body.innerHTML = `<div class="box">${fromBase.short}には空輸可能な航空機が配備されていません。</div>`; return openModal('ferry-modal'); }
 
     const techRangeMul = strategicState.factions?.[side]?.techBonuses?.airRangeMul || 1.0;
     const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && isFriendlyOwner(b.owner, side) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
@@ -415,25 +358,21 @@
       if (!r.ok) return addStratLog(`空輸不可: ${r.reason}`);
       addStratLog(r.summary, 'tech'); openFerryModal(fromBase, ctxObj); updateAll();
     });
-    $('ferry-modal').classList.add('open');
+    openModal('ferry-modal');
   }
 
   function renderFactoryAndPoolModal(ctxObj, presetBaseId = null, presetTab = null) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
-    if (presetBaseId) factoryBaseId = presetBaseId;
     if (presetTab) activeFactoryTab = presetTab;
 
     const side = strategicState.playerSide || 'JP', pool = api.ensureStrategicStockpile(strategicState);
     const ownBases = (strategicState.bases || []).filter((b) => b.owner === side).sort((a, b) => (world.isHomelandBase?.(b, side) ? 1 : 0) - (world.isHomelandBase?.(a, side) ? 1 : 0));
-
-    const sel = getSelection();
-    if (!presetBaseId && sel.selectedType === 'base' && ownBases.some((b) => b.id === sel.selectedId)) factoryBaseId = sel.selectedId;
-    else if (!ownBases.some((b) => b.id === factoryBaseId)) factoryBaseId = ownBases[0]?.id || 'tokyo';
+    factoryBaseId = resolveActiveBase(ownBases, getSelection(), presetBaseId, factoryBaseId);
 
     const activeBase = ownBases.find((b) => b.id === factoryBaseId) || ownBases[0];
     const isHomeland = Boolean(world.isHomelandBase?.(activeBase, side)), body = $('factory-modal-body');
-    if (!activeBase) { body.innerHTML = '<div class="box">自軍拠点が見つかりません。</div>'; $('factory-modal').classList.add('open'); return; }
+    if (!activeBase) { body.innerHTML = '<div class="box">自軍拠点が見つかりません。</div>'; return openModal('factory-modal'); }
 
     const baseSelectorHtml =
       `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '✅ 日本本土拠点（国家備蓄プール出し入れ・工場発注可）' : '⚠ 外地拠点（国家備蓄プールからの出し入れ不可・本土拠点を選択してください）'}</span>` +
@@ -450,43 +389,20 @@
       const rawCatalog = isAir ? (world.getAvailableAircraftCatalog?.(strategicState, side) || []) : (world.getAvailableGroundCatalog?.(strategicState, side) || []);
       const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0, milLv = activeBase.industry?.militaryFactory || 0;
 
-      // スマホ横画面の1行に収まるカテゴリー絞り込みタブ（最後のタブをその他受け皿にして漏れ防止）
-      let filterBarHtml = '';
-      let filteredCatalog = rawCatalog;
-      if (isAir) {
-        const airCats = [
-          ['all', 'すべて'],
-          ['fighter', '戦闘機'],
-          ['dive_bomber', '急降下爆撃'],
-          ['torpedo_bomber', '艦攻・雷撃'],
-          ['medium_bomber', '陸上攻撃機'],
-          ['recon', '偵察・飛行艇・他']
-        ];
-        filterBarHtml = `<div class="chip-row" style="margin-bottom:4px;">${airCats.map(([fk, fl]) => `<button type="button" class="chip ${activeAirFilter === fk ? 'active' : ''}" data-air-filter="${fk}">${fl}</button>`).join('')}</div>`;
-        if (activeAirFilter !== 'all') {
-          filteredCatalog = rawCatalog.filter((entry) => {
-            const role = airApi?.AIRCRAFT_TYPES?.[entry.airKey]?.role || entry.role || 'fighter';
-            if (activeAirFilter === 'recon') return !['fighter', 'dive_bomber', 'torpedo_bomber', 'medium_bomber'].includes(role);
-            return role === activeAirFilter;
-          });
+      const filterDefs = isAir
+        ? [['all', 'すべて'], ['fighter', '戦闘機'], ['dive_bomber', '急降下爆撃'], ['torpedo_bomber', '艦攻・雷撃'], ['medium_bomber', '陸上攻撃機'], ['recon', '偵察・飛行艇・他']]
+        : [['all', 'すべて'], ['tank', '戦車・装甲車'], ['artillery', '野砲・重砲'], ['aa_gun', '高射砲・機関砲'], ['infantry', '歩兵・工兵・他']];
+      const activeKey = isAir ? activeAirFilter : activeGroundFilter;
+      const filterBarHtml = mkFilterBar(filterDefs, activeKey, isAir ? 'data-air-filter' : 'data-ground-filter', '0 0 4px 0');
+
+      const filteredCatalog = activeKey === 'all' ? rawCatalog : rawCatalog.filter((entry) => {
+        if (isAir) {
+          const role = airApi?.AIRCRAFT_TYPES?.[entry.airKey]?.role || entry.role || 'fighter';
+          return activeKey === 'recon' ? !['fighter', 'dive_bomber', 'torpedo_bomber', 'medium_bomber'].includes(role) : role === activeKey;
         }
-      } else {
-        const groundCats = [
-          ['all', 'すべて'],
-          ['tank', '戦車・装甲車'],
-          ['artillery', '野砲・重砲'],
-          ['aa_gun', '高射砲・機関砲'],
-          ['infantry', '歩兵・工兵・他']
-        ];
-        filterBarHtml = `<div class="chip-row" style="margin-bottom:4px;">${groundCats.map(([fk, fl]) => `<button type="button" class="chip ${activeGroundFilter === fk ? 'active' : ''}" data-ground-filter="${fk}">${fl}</button>`).join('')}</div>`;
-        if (activeGroundFilter !== 'all') {
-          filteredCatalog = rawCatalog.filter((entry) => {
-            const cat = groundApi?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.category || entry.category || 'artillery';
-            if (activeGroundFilter === 'infantry') return !['tank', 'artillery', 'aa_gun'].includes(cat);
-            return cat === activeGroundFilter;
-          });
-        }
-      }
+        const cat = groundApi?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.category || entry.category || 'artillery';
+        return activeKey === 'infantry' ? !['tank', 'artillery', 'aa_gun'].includes(cat) : cat === activeKey;
+      });
 
       const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv.${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
       const cardsHtml = milLv <= 0
@@ -561,7 +477,7 @@
     bindAll(body, 'data-pool-scrap', (val) => { const [kind, key, cnt] = val.split(':'); runPoolAction(api.scrapFromStockpile(strategicState, activeBase, kind, key, Number(cnt))); });
     bindAll(body, 'data-pool-donate', (val) => { const [kind, key, cnt] = val.split(':'); runPoolAction(api.donateFromStockpile(strategicState, activeBase, poolDonateSide, kind, key, Number(cnt))); });
 
-    $('factory-modal').classList.add('open');
+    openModal('factory-modal');
   }
 
   function renderDockModal(ctxObj) {
@@ -571,7 +487,7 @@
     const sel = getSelection();
     const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) >= 2) : null) || dockBases[0];
     const body = $('dock-modal-body');
-    if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地がありません。</div>'; $('dock-modal').classList.add('open'); return; }
+    if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地がありません。</div>'; return openModal('dock-modal'); }
 
     const baseSelectHtml = `<div class="box"><b>作業拠点切替:</b><div class="chip-row">${dockBases.map((b) => `<button type="button" class="chip ${b.id === targetBase.id ? 'active' : ''}" data-dock-base="${b.id}">${b.short}(港Lv${b.portLv}${b.isDockyard ? '・工廠' : ''})</button>`).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;">備蓄: 鉄鋼<b>${targetBase.iron ?? 0}</b> / 重油<b>${targetBase.heavyOil ?? targetBase.fuel}</b> / 弾薬<b>${targetBase.ammo}</b> / セメント<b>${targetBase.cement}</b></div></div>`;
     const anchored = strategicState.fleets.filter((f) => f.owner === side && f.dockedBaseId === targetBase.id);
@@ -584,32 +500,16 @@
 
     const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
     const rawCatalog = world.getAvailableBuildCatalog?.(strategicState, side) || [];
-    const shipRoleTabs = [
-      ['all', 'すべて'],
-      ['BB', '戦艦'],
-      ['CV', '空母'],
-      ['CA_CL', '巡洋艦'],
-      ['DD', '駆逐・海防'],
-      ['SS', '潜水艦'],
-      ['TP', '輸送・補助']
-    ];
-    const mainRoles = ['BB', 'BC', 'CV', 'CVL', 'CVE', 'CA', 'CL', 'CLT', 'DD', 'DE', 'PB', 'SS'];
-    const filteredShips = activeDockShipFilter === 'all'
-      ? rawCatalog
-      : rawCatalog.filter((c) => {
-          const role = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
-          if (activeDockShipFilter === 'BB') return ['BB', 'BC'].includes(role);
-          if (activeDockShipFilter === 'CV') return ['CV', 'CVL', 'CVE'].includes(role);
-          if (activeDockShipFilter === 'CA_CL') return ['CA', 'CL', 'CLT'].includes(role);
-          if (activeDockShipFilter === 'DD') return ['DD', 'DE', 'PB'].includes(role);
-          if (activeDockShipFilter === 'SS') return role === 'SS';
-          return !mainRoles.includes(role);
-        });
-
-    const roleFilterHtml = `<div class="chip-row" style="margin:4px 0;">${shipRoleTabs.map(([rk, rl]) => `<button type="button" class="chip ${activeDockShipFilter === rk ? 'active' : ''}" data-dock-filter="${rk}">${rl}</button>`).join('')}</div>`;
+    const shipRoleTabs = [['all', 'すべて'], ['BB', '戦艦'], ['CV', '空母'], ['CA_CL', '巡洋艦'], ['DD', '駆逐・海防'], ['SS', '潜水艦'], ['TP', '輸送・補助']];
+    const roleGroups = { BB: ['BB', 'BC'], CV: ['CV', 'CVL', 'CVE'], CA_CL: ['CA', 'CL', 'CLT'], DD: ['DD', 'DE', 'PB'], SS: ['SS'] };
+    const mainRoles = Object.values(roleGroups).flat();
+    const filteredShips = activeDockShipFilter === 'all' ? rawCatalog : rawCatalog.filter((c) => {
+      const role = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
+      return roleGroups[activeDockShipFilter] ? roleGroups[activeDockShipFilter].includes(role) : !mainRoles.includes(role);
+    });
 
     const buildHtml = targetBase.isDockyard
-      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b>${roleFilterHtml}<div class="chip-row" style="max-height:140px;overflow-y:auto;">${filteredShips.map((c) => {
+      ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b>${mkFilterBar(shipRoleTabs, activeDockShipFilter, 'data-dock-filter')}<div class="chip-row" style="max-height:140px;overflow-y:auto;">${filteredShips.map((c) => {
           const effDays = Math.max(15, Math.round(c.buildDays / buildSpeedMul));
           const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
           return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}）</button>`;
@@ -622,7 +522,7 @@
     bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-repair-ship', (val) => { const [fid, sname] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRepair(sh, targetBase); if (!r.ok) return addStratLog(`修理不可: ${r.reason}`); addStratLog(`【入渠修理】${targetBase.short}にて${sh.name}の修理開始（工期${r.days}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-refit-ship', (val) => { const [fid, sname, rk] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRefit(sh, rk, targetBase); if (!r.ok) return addStratLog(`改装不可: ${r.reason}`); addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
-    $('dock-modal').classList.add('open');
+    openModal('dock-modal');
   }
 
   function openLoadingModal(fleet, base, ctxObj) {
@@ -634,11 +534,6 @@
     const troops = (base.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, fleet.owner) && !u.marching);
     const resList = api.is12ResourceBase?.(base) ? api.getAllResourceTypes() : api.SUPPLY_TYPES, body = $('load-modal-body');
 
-    const loadedEqSummary = [
-      ...Object.entries(fleet.equipmentCargo?.aircraft || {}).filter(([, c]) => c > 0).map(([ak, c]) => `${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}×${c}機`),
-      ...Object.entries(fleet.equipmentCargo?.weapons || {}).filter(([, c]) => c > 0).map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}×${c}`)
-    ].join('・') || 'なし';
-
     let poolLoadHtml = '';
     if (isHomeland) {
       const airItems = Object.entries(pool.aircraft || {}).filter(([, c]) => c > 0);
@@ -648,7 +543,7 @@
         `${wpItems.map(([wk, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>🛡 ${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}（プール:${c}）</span><button type="button" class="chip ok" data-load-pool="ground:${wk}:4">+4積載</button></div>`).join('')}</div>`;
     }
 
-    body.innerHTML = `<div class="box"><b>積載先:</b> ${fleet.name} ｜ <b>積出拠点:</b> ${base.name}<br>貨物積載容量: <b>${curTotal}/${cap.maxSupply}</b> ｜ 部隊収容: <b>${(fleet.troopLoad || []).reduce((a, u) => a + u.manpower, 0)}/${cap.maxTroops}名</b><br>輸送機材積載中: <b>${loadedEqSummary}</b></div>` +
+    body.innerHTML = `<div class="box"><b>積載先:</b> ${fleet.name} ｜ <b>積出拠点:</b> ${base.name}<br>貨物積載容量: <b>${curTotal}/${cap.maxSupply}</b> ｜ 部隊収容: <b>${(fleet.troopLoad || []).reduce((a, u) => a + u.manpower, 0)}/${cap.maxTroops}名</b><br>輸送機材積載中: <b>${formatEquipmentSummary(fleet.equipmentCargo, airApi, groundApi)}</b></div>` +
       `${poolLoadHtml}` +
       `<div class="box"><b>12物資の積み込み:</b><div style="margin-top:5px;">${resList.map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;"><span>${t.icon}${t.label}（拠点:${base[t.key] || 0} / 積載済:${curLoad[t.key] || 0}）</span><span><button type="button" class="chip" data-load-sup="${t.key}:100">+100</button> <button type="button" class="chip" data-load-sup="${t.key}:300">+300</button></span></div>`).join('')}</div></div>` +
       `<div class="box"><b>地上部隊の乗船:</b><div style="margin-top:5px;">${troops.length ? troops.map((u) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>${u.name}（${u.manpower}名）</span><button type="button" class="chip ok" data-load-troop="${u.id}">乗船積載</button></div>`).join('') : '<div style="color:#8fb7d9;">駐留部隊なし</div>'}</div></div>`;
@@ -656,7 +551,7 @@
     bindAll(body, 'data-load-pool', (v) => { const [kind, key, cnt] = v.split(':'), r = api.loadPoolEquipmentToFleet(strategicState, fleet, base, kind, key, Number(cnt)); if (!r.ok) return addStratLog(`機材積載不可: ${r.reason}`); addStratLog(r.summary, 'tech'); openLoadingModal(fleet, base, ctxObj); updateAll(); });
     bindAll(body, 'data-load-sup', (v) => { const [k, a] = v.split(':'), r = api.loadCargoAndTroopsToFleet(fleet, base, { [k]: Number(a) }, []); if (!r.ok) return addStratLog(`積載不可: ${r.reason}`); addStratLog(`【物資積載】${base.short}→${fleet.short}（${r.summaryText}）。`); openLoadingModal(fleet, base, ctxObj); updateAll(); });
     bindAll(body, 'data-load-troop', (id) => { const r = api.loadCargoAndTroopsToFleet(fleet, base, null, [id]); if (!r.ok) return addStratLog(`乗船不可: ${r.reason}`); addStratLog(`【部隊積載】${base.short}→${fleet.short}（${r.summaryText}）。`); openLoadingModal(fleet, base, ctxObj); updateAll(); });
-    $('load-modal').classList.add('open');
+    openModal('load-modal');
   }
 
   function openStratSplitModal(fleet, ctxObj) {
@@ -665,9 +560,9 @@
     if (alive.length < 2 || !shipApi) return;
     const fState = strategicState.factions[fleet.owner], body = $('strat-split-body');
     $('strat-split-title').textContent = `${fleet.short} - 分遣隊編制`;
-    body.innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
+    body.innerHTML = '<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>' +
       alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-row"><span><input type="checkbox" class="strat-split-cb" value="${idx}"> <b>${st.name}</b> (${st.className}/${st.maxKt}kt)</span><span>${st.condition}</span></label>`; }).join('') +
-      `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip ok" style="flex:1;padding:6px;" id="exec-strat-split">選択した艦艇を分遣隊として分離</button></div>`;
+      '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip ok" style="flex:1;padding:6px;" id="exec-strat-split">選択した艦艇を分遣隊として分離</button></div>';
     $('exec-strat-split').onclick = () => {
       const checked = Array.from(body.querySelectorAll('.strat-split-cb:checked')).map((el) => Number(el.value));
       const res = shipApi.splitFleet(fleet, checked, strategicState);
@@ -679,7 +574,7 @@
       addStratLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);
       setSelection('fleet', res.newFleet.id); updateAll();
     };
-    $('strat-split-modal').classList.add('open');
+    openModal('strat-split-modal');
   }
 
   function renderFactionModal(ctxObj) {
@@ -691,7 +586,12 @@
       return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name} (${fp.code})</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">工業力: <b>${fp.baseIndustry}</b> / 造船枠: <b>${fp.dockyardSlots}</b> / 研究枠: <b>${fp.researchSlots}</b></div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div></div>`;
     }).join('');
     $('faction-modal-body').innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）</div><div class="grid-2">${cards}</div>`;
-    $('faction-modal').classList.add('open');
+    openModal('faction-modal');
+  }
+
+  function renderSunkSummaryHtml(outcome) {
+    const axisSunk = outcome.stats.AXIS?.sunk || outcome.stats.JP.sunk, alliesSunk = outcome.stats.ALLIES?.sunk || outcome.stats.US.sunk;
+    return `<div>枢軸撃沈: ${axisSunk.join('・') || 'なし'}</div><div>連合撃沈: ${alliesSunk.join('・') || 'なし'}</div>`;
   }
 
   function openEncounterModal(enc, ctxObj) {
@@ -702,8 +602,8 @@
     $('encounter-modal-body').innerHTML =
       `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
       `<div style="margin-top:4px;"><b>枢軸軍:</b> ${fmtNames(enc.axisFleets)}</div><div><b>連合軍:</b> ${fmtNames(enc.alliesFleets)}</div>` +
-      `<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「直接指揮」は1時間刻みの戦術マップへ移行、「自動戦闘」はAIが即時解決します。</div></div>` +
-      `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">直接指揮（戦術マップへ移行）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">自動戦闘（結果のみ表示）</button></div>`;
+      '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「直接指揮」は1時間刻みの戦術マップへ移行、「自動戦闘」はAIが即時解決します。</div></div>' +
+      '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">直接指揮（戦術マップへ移行）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">自動戦闘（結果のみ表示）</button></div>';
 
     $('btn-enc-direct').onclick = () => {
       const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc.zoneId);
@@ -718,22 +618,21 @@
         const o = res.outcome, axisSunk = o.stats.AXIS?.sunk || o.stats.JP.sunk, alliesSunk = o.stats.ALLIES?.sunk || o.stats.US.sunk;
         addStratLog(`【自動戦闘決着・${enc.zoneName}】判定: ${o.verdict}（枢軸喪失${axisSunk.length}隻 / 連合喪失${alliesSunk.length}隻）`, 'combat');
         $('encounter-modal-title').textContent = '自動戦闘 戦果報告';
-        $('encounter-modal-body').innerHTML = `<div class="box"><b>自動戦闘結果（${enc.zoneName}）</b><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin:4px 0;">${o.verdict}</div><div>枢軸撃沈: ${axisSunk.join('・') || 'なし'}</div><div>連合撃沈: ${alliesSunk.join('・') || 'なし'}</div></div>`;
+        $('encounter-modal-body').innerHTML = `<div class="box"><b>自動戦闘結果（${enc.zoneName}）</b><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin:4px 0;">${o.verdict}</div>${renderSunkSummaryHtml(o)}</div>`;
       }
       updateAll();
     };
-    $('encounter-modal').classList.add('open');
+    openModal('encounter-modal');
   }
 
   function showReturnedBattleSummary(report, addStratLog) {
     const world = global.SolomonStrategicWorld;
     if (!report?.outcome) return;
-    const o = report.outcome, axisSunk = o.stats.AXIS?.sunk || o.stats.JP.sunk, alliesSunk = o.stats.ALLIES?.sunk || o.stats.US.sunk;
-    const zName = (world.STRATEGIC_SEA_ZONES || []).find((z) => z.id === report.syncInfo?.zoneId)?.name || '作戦海域';
+    const o = report.outcome, zName = (world.STRATEGIC_SEA_ZONES || []).find((z) => z.id === report.syncInfo?.zoneId)?.name || '作戦海域';
     addStratLog(`【戦術指揮帰還・${zName}】判定: ${o.verdict}（生還${report.syncInfo?.survivingCount || 0}隻 / 戦没${report.syncInfo?.lostCount || 0}隻）`, 'combat');
     $('encounter-modal-title').textContent = `戦術作戦帰還報告（${zName}）`;
-    $('encounter-modal-body').innerHTML = `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);"><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin-bottom:4px;">総合判定: ${o.verdict}</div><div>戦略マップの艦隊・損傷・拠点支配・戦訓ポイントへ戦果を反映しました。</div><div style="margin-top:5px;"><b>枢軸撃沈:</b> ${axisSunk.join('・') || 'なし'}</div><div><b>連合撃沈:</b> ${alliesSunk.join('・') || 'なし'}</div></div>`;
-    $('encounter-modal').classList.add('open');
+    $('encounter-modal-body').innerHTML = `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);"><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin-bottom:4px;">総合判定: ${o.verdict}</div><div>戦略マップの艦隊・損傷・拠点支配・戦訓ポイントへ戦果を反映しました。</div><div style="margin-top:5px;">${renderSunkSummaryHtml(o)}</div></div>`;
+    openModal('encounter-modal');
   }
 
   global.SolomonStrategicUI = {
