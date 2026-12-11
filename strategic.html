@@ -44,6 +44,7 @@
   <div class="header-right">
     <button type="button" class="hdr-btn" id="btn-open-start">タイトルへ</button>
     <button type="button" class="hdr-btn doc-btn" id="btn-open-tech">技術・戦訓ツリー</button>
+    <button type="button" class="hdr-btn" id="btn-open-facility">産業建設・鉱床</button>
     <button type="button" class="hdr-btn dock-btn" id="btn-open-dock">造船・改装・修理</button>
     <button type="button" class="hdr-btn pool-btn" id="btn-open-factory">工場・備蓄プール</button>
     <button type="button" class="hdr-btn convoy-btn" id="btn-open-convoy">定期輸送航路</button>
@@ -85,6 +86,7 @@
 </div>
 
 <div id="tech-modal" class="modal-backdrop"><div class="modal-card tree-modal-wide"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#ffe58f;">技術開発・戦訓ドクトリン体系（5系統・階層＆排他分岐ツリー）</div><button type="button" class="close-btn" data-close-modal="tech-modal">閉じる ✕</button></div><div id="tech-modal-body"></div></div></div>
+<div id="facility-modal" class="modal-backdrop"><div class="modal-card" style="max-width:740px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#fcd34d;">🏭 産業施設の新設・増築 ＆ 大規模鉱床地質試掘</div><button type="button" class="close-btn" data-close-modal="facility-modal">閉じる ✕</button></div><div id="facility-modal-body"></div></div></div>
 <div id="dock-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">造船工廠・泊地兵装改装（Refit）・損傷修理ドック</div><button type="button" class="close-btn" data-close-modal="dock-modal">閉じる ✕</button></div><div id="dock-modal-body"></div></div></div>
 <div id="factory-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">軍需工場生産＆国家備蓄プール（日本本土拠点限定出し入れ）</div><button type="button" class="close-btn" data-close-modal="factory-modal">閉じる ✕</button></div><div id="factory-modal-body"></div></div></div>
 <div id="convoy-modal" class="modal-backdrop"><div class="modal-card" style="max-width:680px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5eead4;">🚢 自動往復輸送航路（定期輸送船団スケジュール設定）</div><button type="button" class="close-btn" data-close-modal="convoy-modal">閉じる ✕</button></div><div id="convoy-modal-body"></div></div></div>
@@ -243,6 +245,7 @@
       if (!Array.isArray(st.triggeredEventIds)) st.triggeredEventIds = [];
       if (!Array.isArray(st.pendingEncounters)) st.pendingEncounters = [];
       if (!Array.isArray(st.autoConvoys)) st.autoConvoys = [];
+      if (!Array.isArray(st.facilityQueue)) st.facilityQueue = [];
       api.migrateStrategicBasesTo12Resources?.(st);
       api.ensureStrategicStockpile?.(st);
       (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
@@ -269,7 +272,7 @@
 
     function addStratLog(text, kind = '') {
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-      const k = kind || (/【歴史イベント/.test(text) ? 'event' : /【自動戦闘|【戦術指揮/.test(text) ? 'combat' : /【技術開発|【戦訓確立|【新造艦|【工場生産|【備蓄配備|【艦載機配備|【艦載機空輸|【基地間空輸|【輸送機材|【定期船団|【陸戦兵器配備|【備蓄回収|【艦載機回収|【装備回収|【機材解体|【同盟国供与|【兵装改装|【修理完了|【艦隊演練|【基地訓練/.test(text) ? 'tech' : '');
+      const k = kind || (/【歴史イベント/.test(text) ? 'event' : /【自動戦闘|【戦術指揮/.test(text) ? 'combat' : /【技術開発|【戦訓確立|【新造艦|【工場生産|【施設竣工|【施設着工|【大鉱床発見|【地質試掘|【備蓄配備|【艦載機配備|【艦載機空輸|【基地間空輸|【輸送機材|【定期船団|【陸戦兵器配備|【備蓄回収|【艦載機回収|【装備回収|【機材解体|【同盟国供与|【兵装改装|【修理完了|【艦隊演練|【基地訓練/.test(text) ? 'tech' : '');
       logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: k });
       if (logs.length > 90) logs.pop();
       $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
@@ -389,8 +392,43 @@
         }
 
         const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {};
+        const indStatus = b.industryStatus || {};
+        const shortageAlerts = [];
+
         const indBadges = Object.entries(b.industry || {}).filter(([, lv]) => lv > 0)
-          .map(([fk, lv]) => `<span class="ind-badge">${facDefs[fk]?.short || fk} Lv.${lv}</span>`).join('') || '<span style="color:#8fb7d9;font-size:9.5px;">重工業施設なし</span>';
+          .map(([fk, lv]) => {
+            const st = indStatus[fk];
+            let styleAttr = '';
+            let suffix = '';
+            if (st && st.shortageKey) {
+              const isStopped = st.ratio <= 0;
+              styleAttr = isStopped
+                ? ' style="background:rgba(127,29,29,0.85);border-color:#ef4444;color:#fecaca;"'
+                : ' style="background:rgba(120,53,15,0.85);border-color:#f59e0b;color:#fde68a;"';
+              suffix = isStopped ? ` ⛔${st.shortageLabel}` : ` ⚠${Math.round(st.ratio * 100)}%`;
+              shortageAlerts.push(`${facDefs[fk]?.short || fk}: ${st.shortageLabel}（${isStopped ? '停止中' : `稼働${Math.round(st.ratio * 100)}%`}）`);
+            } else if (st && st.outputText) {
+              suffix = ` (${st.outputText})`;
+            }
+            return `<span class="ind-badge"${styleAttr}>${facDefs[fk]?.short || fk} Lv.${lv}${suffix}</span>`;
+          }).join('') || '<span style="color:#8fb7d9;font-size:9.5px;">重工業施設なし</span>';
+
+        const shortageBannerHtml = shortageAlerts.length
+          ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(127,29,29,0.72);border:1px solid #ef4444;font-size:9.5px;color:#fecaca;">` +
+            `<b>⚠ 原料不足・精製稼働低下:</b> ${shortageAlerts.join(' ／ ')}</div>`
+          : '';
+
+        const baseFacQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === b.id);
+        const facQueueHtml = baseFacQueue.length
+          ? `<div style="margin-top:3px;font-size:9.5px;color:#fde68a;">🏗 工事中: ${baseFacQueue.map((q) => `${q.label}(残${q.daysLeft}日)`).join('・')}</div>`
+          : '';
+
+        const potentialDep = world.POTENTIAL_MAJOR_DEPOSITS?.[b.id];
+        const hasUndiscoveredDep = potentialDep && !(b.discoveredDepositIds || []).includes(potentialDep.id);
+        const depositHintHtml = hasUndiscoveredDep
+          ? `<div style="margin-top:3px;font-size:9.5px;color:#5eead4;">🛢 未開発鉱床情報あり: <b>${potentialDep.name}</b>（${potentialDep.minYear}年〜試掘可）</div>`
+          : '';
+
         const railPeers = (b.landRoutes || []).map((lr) => (strategicState.bases || []).find((x) => x.id === lr.to)?.short).filter(Boolean);
         const railHtml = railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">🚂 鉄道網直結: ${railPeers.join('・')}（物資自動流通）</div>` : '';
 
@@ -411,10 +449,11 @@
 
         const trainedThisTurn = (b.trainedTurn || 0) >= curTurn, isHomeland = world.isHomelandBase?.(b, playerSide);
         const hasAirPlanes = Object.values(b.airUnits || {}).some((c) => c > 0);
+        const facBuildBtn = `<button type="button" class="chip" id="btn-base-facility">🏭 産業施設建設・増築</button>`;
         const drillBtn = `<button type="button" class="chip drill" id="btn-base-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演習実施済(次T可)' : '🎯 基地・航空訓練（戦訓獲得）'}</button>`;
         const ferryBtn = hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">✈ 基地間空輸（フェリー）</button>' : '';
         const poolBtn = isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">📦 国家備蓄プール・工場生産</button>' : '';
-        const baseActionsHtml = `<div class="chip-row">${drillBtn}${ferryBtn}${poolBtn}</div>`;
+        const baseActionsHtml = `<div class="chip-row">${facBuildBtn}${drillBtn}${ferryBtn}${poolBtn}</div>`;
 
         const dockedFleets = isInland ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
         let dockedHtml = '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
@@ -437,11 +476,12 @@
 
         det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${homelandTag}<br>` +
           `航空Lv: <b>${b.airbaseLv}</b> / ${portInfo}${b.isDockyard ? ' / <b>⚓造船工廠</b>' : ''}<br>` +
-          `<div style="margin-top:3px;">${indBadges}</div>${railHtml}${resTabsHtml}${resGridHtml}` +
+          `<div style="margin-top:3px;">${indBadges}</div>${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}` +
           `<div style="margin-top:4px;">航空隊: ${airSummary}</div><div>駐留: ${groundSummary}</div>${baseActionsHtml}</div>` +
           `<div class="box"><b>${dockHeader}:</b>${dockedHtml}</div>`;
 
         bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
+        if ($('btn-base-facility')) $('btn-base-facility').onclick = () => ui.renderFacilityModal(getUiCtx(), b.id);
         if ($('btn-base-drill')) $('btn-base-drill').onclick = () => {
           const r = api.executeUnitTraining(strategicState, 'base', b.id);
           if (!r.ok) return addStratLog(`訓練不可: ${r.reason}`);
@@ -653,6 +693,7 @@
     };
 
     $('btn-open-tech').onclick = () => { ui.resetTreeNotice(); ui.renderTechModal(getUiCtx()); };
+    $('btn-open-facility').onclick = () => ui.renderFacilityModal(getUiCtx());
     $('btn-open-dock').onclick = () => ui.renderDockModal(getUiCtx());
     $('btn-open-factory').onclick = () => ui.renderFactoryAndPoolModal(getUiCtx());
     $('btn-open-convoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
