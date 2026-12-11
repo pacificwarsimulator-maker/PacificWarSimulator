@@ -626,6 +626,7 @@
 
     const p = Math.max(1, portLv || 1);
     const hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
+    const innateCementProd = Math.max(15, Math.round(pc * 0.25));
 
     const stock = {
       crudeOil: ind.oilField > 0 ? ind.oilField * 900 : (ind.refinery > 0 ? ind.refinery * 650 : 0),
@@ -652,7 +653,7 @@
       iron: 0,
       bauxite: ind.bauxiteMine * 105,
       aluminum: 0,
-      cement: Math.max(15, Math.round(pc * 0.25)) + ind.cementPlant * 75,
+      cement: innateCementProd + ind.cementPlant * 75,
       ammo: 0,
       food: pfo,
       water: pw,
@@ -676,7 +677,7 @@
     };
 
     const resourceCaps = buildInitialResourceCaps(ind);
-    return { industry: ind, resourceCaps, stock, baseProd, maxStock };
+    return { industry: ind, resourceCaps, innateCementProd, stock, baseProd, maxStock };
   }
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -749,7 +750,7 @@
         else if (id === 'singapore') initAirUnits = { pby_5: 4 };
       }
 
-      const { industry, resourceCaps, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
+      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
       const isPort = (portLv || 0) > 0;
 
       const landRoutes = STRATEGIC_RAILWAYS
@@ -774,6 +775,7 @@
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
         industry,
         resourceCaps,
+        innateCementProd,
         discoveredDepositIds: [],
         industryDamage: {},
         industryStatus: {},
