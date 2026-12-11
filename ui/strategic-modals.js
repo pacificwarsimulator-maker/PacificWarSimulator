@@ -237,7 +237,6 @@
       ? `<div class="box" style="border-color:#f59e0b;"><b>🏗 施工中プロジェクト:</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>`
       : '';
 
-    // 大規模鉱床（大慶油田など）試掘カード
     let surveyHtml = '';
     const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[activeBase.id];
     if (dep) {
@@ -255,7 +254,6 @@
         `<div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
     }
 
-    // 各産業施設一覧＆建設・増築カード（横画面2列グリッド）
     const cardsHtml = Object.values(facDefs).map((def) => {
       const fk = def.key;
       const curLv = activeBase.industry?.[fk] || 0;
@@ -452,7 +450,7 @@
       const rawCatalog = isAir ? (world.getAvailableAircraftCatalog?.(strategicState, side) || []) : (world.getAvailableGroundCatalog?.(strategicState, side) || []);
       const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0, milLv = activeBase.industry?.militaryFactory || 0;
 
-      // スマホ横画面の1行に収まるカテゴリー絞り込みタブ
+      // スマホ横画面の1行に収まるカテゴリー絞り込みタブ（最後のタブをその他受け皿にして漏れ防止）
       let filterBarHtml = '';
       let filteredCatalog = rawCatalog;
       if (isAir) {
@@ -462,13 +460,13 @@
           ['dive_bomber', '急降下爆撃'],
           ['torpedo_bomber', '艦攻・雷撃'],
           ['medium_bomber', '陸上攻撃機'],
-          ['recon', '偵察・飛行艇']
+          ['recon', '偵察・飛行艇・他']
         ];
         filterBarHtml = `<div class="chip-row" style="margin-bottom:4px;">${airCats.map(([fk, fl]) => `<button type="button" class="chip ${activeAirFilter === fk ? 'active' : ''}" data-air-filter="${fk}">${fl}</button>`).join('')}</div>`;
         if (activeAirFilter !== 'all') {
           filteredCatalog = rawCatalog.filter((entry) => {
             const role = airApi?.AIRCRAFT_TYPES?.[entry.airKey]?.role || entry.role || 'fighter';
-            if (activeAirFilter === 'recon') return ['recon', 'seaplane_recon', 'flying_boat', 'transport'].includes(role);
+            if (activeAirFilter === 'recon') return !['fighter', 'dive_bomber', 'torpedo_bomber', 'medium_bomber'].includes(role);
             return role === activeAirFilter;
           });
         }
@@ -478,13 +476,13 @@
           ['tank', '戦車・装甲車'],
           ['artillery', '野砲・重砲'],
           ['aa_gun', '高射砲・機関砲'],
-          ['infantry', '歩兵・工兵・舟艇']
+          ['infantry', '歩兵・工兵・他']
         ];
         filterBarHtml = `<div class="chip-row" style="margin-bottom:4px;">${groundCats.map(([fk, fl]) => `<button type="button" class="chip ${activeGroundFilter === fk ? 'active' : ''}" data-ground-filter="${fk}">${fl}</button>`).join('')}</div>`;
         if (activeGroundFilter !== 'all') {
           filteredCatalog = rawCatalog.filter((entry) => {
             const cat = groundApi?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.category || entry.category || 'artillery';
-            if (activeGroundFilter === 'infantry') return ['infantry', 'engineer', 'landing_craft'].includes(cat);
+            if (activeGroundFilter === 'infantry') return !['tank', 'artillery', 'aa_gun'].includes(cat);
             return cat === activeGroundFilter;
           });
         }
@@ -595,14 +593,17 @@
       ['SS', '潜水艦'],
       ['TP', '輸送・補助']
     ];
+    const mainRoles = ['BB', 'BC', 'CV', 'CVL', 'CVE', 'CA', 'CL', 'CLT', 'DD', 'DE', 'PB', 'SS'];
     const filteredShips = activeDockShipFilter === 'all'
       ? rawCatalog
       : rawCatalog.filter((c) => {
           const role = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
+          if (activeDockShipFilter === 'BB') return ['BB', 'BC'].includes(role);
+          if (activeDockShipFilter === 'CV') return ['CV', 'CVL', 'CVE'].includes(role);
           if (activeDockShipFilter === 'CA_CL') return ['CA', 'CL', 'CLT'].includes(role);
           if (activeDockShipFilter === 'DD') return ['DD', 'DE', 'PB'].includes(role);
-          if (activeDockShipFilter === 'TP') return ['TP', 'AO', 'AR', 'AV'].includes(role);
-          return role === activeDockShipFilter;
+          if (activeDockShipFilter === 'SS') return role === 'SS';
+          return !mainRoles.includes(role);
         });
 
     const roleFilterHtml = `<div class="chip-row" style="margin:4px 0;">${shipRoleTabs.map(([rk, rl]) => `<button type="button" class="chip ${activeDockShipFilter === rk ? 'active' : ''}" data-dock-filter="${rk}">${rl}</button>`).join('')}</div>`;
