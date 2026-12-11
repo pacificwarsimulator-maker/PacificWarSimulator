@@ -40,19 +40,133 @@
 
   const RESOURCE_KEY_SET = new Set(RESOURCE_TYPES.map((r) => r.key));
 
-  // === 産業施設マスタ＆精製・加工レシピ ===
+  // === 産業施設マスタ＆建設・増築スペック（1ターン=3日基準の現実的工期） ===
   const INDUSTRIAL_FACILITY_TYPES = {
-    oilField:        { key: 'oilField',        label: '油田・採油施設',       short: '油田',   desc: '毎ターン原油を採掘する（一部良質油田は重油も直接産出）。' },
-    refinery:        { key: 'refinery',        label: '精油所',               short: '精油',   desc: '原油を精製し、重油・軽油・航空機燃料を生成する。' },
-    syntheticFuel:   { key: 'syntheticFuel',   label: '人造石油・炭鉱施設',   short: '人造油', desc: '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。' },
-    ironMine:        { key: 'ironMine',        label: '鉄鉱山',               short: '鉄鉱山', desc: '毎ターン鉄鉱石を採掘する。' },
-    steelWorks:      { key: 'steelWorks',      label: '製鉄所（高炉）',       short: '製鉄所', desc: '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。' },
-    bauxiteMine:     { key: 'bauxiteMine',     label: 'ボーキサイト鉱山',     short: 'ボ鉱山', desc: '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。' },
-    aluminumSmelter: { key: 'aluminumSmelter', label: 'アルミ精錬所',         short: 'アルミ', desc: 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。' },
-    ammoFactory:     { key: 'ammoFactory',     label: '弾薬工場（火薬廠）',   short: '弾薬廠', desc: '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。' },
-    cementPlant:     { key: 'cementPlant',     label: 'セメント工場',         short: 'セメ廠', desc: '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。' },
-    militaryFactory: { key: 'militaryFactory', label: '軍需工場（航空・兵器）', short: '軍需廠', desc: '航空機・戦車・火砲・艦載兵装の生産ライン稼働枠と生産速度を決定する。' },
-    civilianFactory: { key: 'civilianFactory', label: '民需工場',             short: '民需廠', desc: '拠点インフラ建設・空襲被害復旧および戦時軍需転換の母体となる工業基盤。' }
+    oilField: {
+      key: 'oilField', label: '油田・採油施設', short: '油田',
+      category: 'primary', resourceKey: 'crudeOil', canBuildNew: false,
+      buildDays: 150, expandDays: 90, cost: { cement: 240, iron: 180 },
+      desc: '毎ターン原油を採掘する（既存油田の埋蔵上限まで増築可・大鉱床発見で大幅拡張）。'
+    },
+    refinery: {
+      key: 'refinery', label: '精油所', short: '精油',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 210, expandDays: 135, cost: { cement: 320, iron: 260 },
+      desc: '原油を精製し、重油・軽油・航空機燃料を生成する。'
+    },
+    syntheticFuel: {
+      key: 'syntheticFuel', label: '人造石油・炭鉱施設', short: '人造油',
+      category: 'secondary', canBuildNew: true, maxLv: 6,
+      buildDays: 240, expandDays: 150, cost: { cement: 360, iron: 300 },
+      desc: '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。'
+    },
+    ironMine: {
+      key: 'ironMine', label: '鉄鉱山', short: '鉄鉱山',
+      category: 'primary', resourceKey: 'ironOre', canBuildNew: false,
+      buildDays: 135, expandDays: 84, cost: { cement: 200, iron: 150 },
+      desc: '毎ターン鉄鉱石を採掘する（既存鉄鉱山の埋蔵上限まで増築可）。'
+    },
+    steelWorks: {
+      key: 'steelWorks', label: '製鉄所（高炉）', short: '製鉄所',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 225, expandDays: 144, cost: { cement: 350, iron: 280 },
+      desc: '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。'
+    },
+    bauxiteMine: {
+      key: 'bauxiteMine', label: 'ボーキサイト鉱山', short: 'ボ鉱山',
+      category: 'primary', resourceKey: 'bauxite', canBuildNew: false,
+      buildDays: 135, expandDays: 84, cost: { cement: 200, iron: 140 },
+      desc: '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。'
+    },
+    aluminumSmelter: {
+      key: 'aluminumSmelter', label: 'アルミ精錬所', short: 'アルミ',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 195, expandDays: 126, cost: { cement: 300, iron: 240 },
+      desc: 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。'
+    },
+    ammoFactory: {
+      key: 'ammoFactory', label: '弾薬工場（火薬廠）', short: '弾薬廠',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 120, expandDays: 75, cost: { cement: 220, iron: 180 },
+      desc: '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。'
+    },
+    cementPlant: {
+      key: 'cementPlant', label: 'セメント工場', short: 'セメ廠',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 105, expandDays: 66, cost: { cement: 160, iron: 140 },
+      desc: '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。'
+    },
+    militaryFactory: {
+      key: 'militaryFactory', label: '軍需工場（航空・兵器）', short: '軍需廠',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 135, expandDays: 90, cost: { cement: 250, iron: 220 },
+      desc: '航空機・戦車・火砲・艦載兵装の生産ライン稼働枠と生産速度を決定する。'
+    },
+    civilianFactory: {
+      key: 'civilianFactory', label: '民需工場', short: '民需廠',
+      category: 'secondary', canBuildNew: true, maxLv: 8,
+      buildDays: 114, expandDays: 72, cost: { cement: 200, iron: 160 },
+      desc: '拠点の産業施設建設・増築の同時施工枠および空襲被害復旧の基盤となる工業力。'
+    }
+  };
+
+  // === 大規模鉱床・未発見油田（大慶油田・撫順大鉱床等）の潜在埋蔵定義 ===
+  const POTENTIAL_MAJOR_DEPOSITS = {
+    tsitsihar: {
+      id: 'daqing_oil_field',
+      name: '大慶油田（松遼盆地大油田群）',
+      facilityKey: 'oilField',
+      minYear: 1938,
+      unlockLv: 2,
+      newMaxLv: 16,
+      surveyDays: 120,
+      surveyCost: { cement: 180, iron: 160, diesel: 120 },
+      desc: '北満州・松遼盆地深部の巨大背斜構造に眠る世界屈指の大油田。発見・開発により日満経済圏の原油自給を一変させる。'
+    },
+    harbin: {
+      id: 'harbin_oil_basin',
+      name: '北満松花江油田（大慶南翼鉱区）',
+      facilityKey: 'oilField',
+      minYear: 1938,
+      unlockLv: 1,
+      newMaxLv: 12,
+      surveyDays: 105,
+      surveyCost: { cement: 150, iron: 140, diesel: 100 },
+      desc: 'ハルビン西方の松花江流域に広がる大規模油田地帯。鉄道ハブと直結し原油輸送に優れる。'
+    },
+    niigata: {
+      id: 'akita_yabase_deep',
+      name: '八橋・院内深部油田層',
+      facilityKey: 'oilField',
+      minYear: 1937,
+      unlockLv: 3,
+      newMaxLv: 6,
+      surveyDays: 90,
+      surveyCost: { cement: 140, iron: 120, diesel: 80 },
+      desc: '秋田・新潟油田地帯の深部掘削による国産原油増産計画。'
+    },
+    anzan: {
+      id: 'anzan_deep_iron',
+      name: '鞍山・本渓湖大鉄鉱脈',
+      facilityKey: 'ironMine',
+      minYear: 1936,
+      unlockLv: 5,
+      newMaxLv: 12,
+      surveyDays: 90,
+      surveyCost: { cement: 180, iron: 150, diesel: 90 },
+      desc: '満州最大の鉄鉱石埋蔵量を誇る露天掘り・深部鉱脈の全面開発。'
+    },
+    batavia: {
+      id: 'sumatra_minas_oil',
+      name: 'スマトラ・ミナス超大型油田',
+      facilityKey: 'oilField',
+      minYear: 1939,
+      unlockLv: 6,
+      newMaxLv: 16,
+      surveyDays: 105,
+      surveyCost: { cement: 200, iron: 160, diesel: 100 },
+      desc: 'スマトラ島中部の世界最大級油田地帯の本格採掘開発。'
+    }
   };
 
   const REFINING_RECIPES = {
@@ -126,7 +240,7 @@
 
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
   const STRATEGIC_BASE_ROWS = [
-    // === 日本本土（京浜・中京・阪神・呉・北九州・佐世保・舞鶴・新潟・釜石・大湊・室蘭・宇部・沖縄・小笠原） ===
+    // === 日本本土 ===
     ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'],
       { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 3, cementPlant: 2, militaryFactory: 4, civilianFactory: 4 }],
     ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['tokyo', 'kure', 'ominato', 'chichijima', 'saipan', 'truk'],
@@ -158,7 +272,7 @@
     ['chichijima', '父島・小笠原要塞', '父島', 'JP', 27.09, 142.19, 'zone_marianas', 3, 'small_island', 'seaplane', 2, 2, false, [55, 70, 65, 75, 55], ['yokosuka', 'naha', 'saipan'], {}],
     ['iwo_jima', '硫黄島航空基地', '硫黄島', 'JP', 24.78, 141.32, 'zone_marianas', 3, 'small_island', 'airfield', 1, 1, false, [40, 55, 45, 40, 45], ['chichijima', 'saipan'], {}],
 
-    // === 朝鮮半島（釜山・京城/仁川・平壌・興南・清津/茂山） ===
+    // === 朝鮮半島 ===
     ['busan', '釜山・鎮海要港（朝鮮南端）', '釜山', 'JP', 35.10, 129.04, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, false, [115, 145, 220, 180, 140], ['kitakyushu', 'sasebo', 'maizuru', 'keijo', 'dalian'],
       { civilianFactory: 2, cementPlant: 1 }],
     ['keijo', '京城・仁川港（朝鮮中枢）', '京城', 'JP', 37.52, 126.85, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [110, 150, 240, 200, 160], ['busan', 'pyongyang', 'konan', 'dalian'],
@@ -170,7 +284,7 @@
     ['seishin', '清津港・茂山鉄山（北鮮重工業）', '清津', 'JP', 41.79, 129.78, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 4, false, [130, 150, 160, 180, 150], ['konan', 'maizuru'],
       { ironMine: 3, steelWorks: 2, syntheticFuel: 1, civilianFactory: 1 }],
 
-    // === 満州国（大連・鞍山・奉天・撫順・新京・ハルビン・牡丹江・チチハル） ===
+    // === 満州国 ===
     ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'keijo', 'pyongyang', 'qingdao'],
       { refinery: 1, steelWorks: 1, ammoFactory: 1, cementPlant: 2, militaryFactory: 2, civilianFactory: 3 }],
     ['anzan', '鞍山（昭和製鋼所・鞍山鉄山）', '鞍山', 'MAN', 41.11, 122.99, 'zone_manchuria', 2, 'major_island', 'airfield', 1, 0, false, [140, 180, 190, 170, 180], [],
@@ -185,7 +299,7 @@
       { militaryFactory: 1, civilianFactory: 2 }],
     ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [],
       { civilianFactory: 1 }],
-    ['tsitsihar', 'チチハル（西満戦略拠点）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [],
+    ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [],
       { civilianFactory: 1 }],
 
     // === 中国大陸・台湾 ===
@@ -339,6 +453,7 @@
         const [fuel, ammo, cement] = Array.isArray(b.cost) ? b.cost : [b.cost?.fuel || 100, b.cost?.ammo || 80, b.cost?.cement || 120];
         return {
           classKey,
+          role: sc.role || 'DD',
           owner: b.owner || sc.owner || 'JP',
           minYear: b.minYear || 1935,
           buildDays: b.buildDays || 120,
@@ -365,6 +480,7 @@
         const [sf, sa, sc] = Array.isArray(b.scrap) ? b.scrap : [b.scrap?.fuel || 30, b.scrap?.ammo || 30, b.scrap?.cement || 40];
         return resolveOwnersList(sp).map((owner) => ({
           airKey,
+          role: sp.role || 'fighter',
           owner,
           minYear: b.minYear || 1935,
           lotSize: b.lotSize || 6,
@@ -396,6 +512,7 @@
         const [sf, sa, sc] = Array.isArray(b.scrap) ? b.scrap : [b.scrap?.fuel || 25, b.scrap?.ammo || 25, b.scrap?.cement || 35];
         return resolveOwnersList(wp).map((owner) => ({
           weaponKey,
+          category: wp.category || 'artillery',
           owner,
           minYear: b.minYear || 1935,
           lotSize: b.lotSize || 4,
@@ -433,7 +550,6 @@
     return { aircraft: {}, weapons: {} };
   }
 
-  // 未開発の兵器・艦艇は生産/造船リストに非表示とする判定
   function isCatalogEntryUnlocked(entry, factions, eraYear, builderSide = null) {
     if (!entry) return false;
     if ((eraYear || 1935) < entry.minYear) return false;
@@ -490,6 +606,15 @@
     ['ev_1944_marianas_leyte', 1944, 6, 20, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
     ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
   ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
+
+  // 拠点ごとの一次資源埋蔵量上限（初期値の2倍まで増築可能・大鉱床発見で拡張）
+  function buildInitialResourceCaps(ind) {
+    return {
+      oilField: (ind.oilField || 0) > 0 ? Math.max(2, ind.oilField * 2) : 0,
+      ironMine: (ind.ironMine || 0) > 0 ? Math.max(2, ind.ironMine * 2) : 0,
+      bauxiteMine: (ind.bauxiteMine || 0) > 0 ? Math.max(2, ind.bauxiteMine * 2) : 0
+    };
+  }
 
   function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, owner) {
     const ind = {
@@ -550,7 +675,8 @@
       fuel:     p * 1800 + airLv * 600
     };
 
-    return { industry: ind, stock, baseProd, maxStock };
+    const resourceCaps = buildInitialResourceCaps(ind);
+    return { industry: ind, resourceCaps, stock, baseProd, maxStock };
   }
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -623,7 +749,7 @@
         else if (id === 'singapore') initAirUnits = { pby_5: 4 };
       }
 
-      const { industry, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
+      const { industry, resourceCaps, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
       const isPort = (portLv || 0) > 0;
 
       const landRoutes = STRATEGIC_RAILWAYS
@@ -647,7 +773,10 @@
         ...stock,
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
         industry,
+        resourceCaps,
+        discoveredDepositIds: [],
         industryDamage: {},
+        industryStatus: {},
         prodPerTurn: baseProd,
         maxStock,
         runwayDamage: 0,
@@ -803,6 +932,7 @@
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
       stockpile: createInitialStockpile(playerSide, sc.startYear),
       factoryQueue: [],
+      facilityQueue: [],
       autoConvoys: initialAutoConvoys,
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
@@ -811,11 +941,12 @@
 
   global.SolomonStrategicWorld = {
     STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo,
-    RESOURCE_CATEGORIES, RESOURCE_TYPES, RESOURCE_KEY_SET, INDUSTRIAL_FACILITY_TYPES, REFINING_RECIPES,
+    RESOURCE_CATEGORIES, RESOURCE_TYPES, RESOURCE_KEY_SET,
+    INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
     STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, JP_HOMELAND_BASE_IDS, isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
-    STRATEGIC_TIMELINE_EVENTS, buildBaseResourcesAndIndustry, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
+    STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, buildBaseResourcesAndIndustry, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };
 })(window);
