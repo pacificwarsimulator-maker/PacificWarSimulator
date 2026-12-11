@@ -367,37 +367,34 @@
     factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
   }
 
+  // 複数ルート（例: 翔鶴型など）のどれか1つでも研究完了していればアンロック済みと判定する
+  function isItemUnlockedByNodes(reqNodes, factionState, eraYear = 1942) {
+    if (!reqNodes.length) return true;
+    if (factionState && Array.isArray(factionState.unlockedTechs)) {
+      return reqNodes.some((n) => factionState.unlockedTechs.includes(n.key));
+    }
+    return reqNodes.some((n) => eraYear >= n.minYear);
+  }
+
   function isHullUnlocked(factionState, side, hullKey, eraYear = 1942) {
     if (!hullKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey));
-    if (!reqNode) return true;
-    if (factionState && Array.isArray(factionState.unlockedTechs)) {
-      return factionState.unlockedTechs.includes(reqNode.key);
-    }
-    return eraYear >= reqNode.minYear;
+    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey));
+    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
   }
 
   function isUnitUnlocked(factionState, side, unitKey, eraYear = 1942) {
     if (!unitKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey));
-    if (!reqNode) return true;
-    if (factionState && Array.isArray(factionState.unlockedTechs)) {
-      return factionState.unlockedTechs.includes(reqNode.key);
-    }
-    return eraYear >= reqNode.minYear;
+    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey));
+    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
   }
 
   function isAircraftUnlocked(factionState, side, airKey, eraYear = 1942) {
     if (!airKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNode = (TECH_TREE_DEFS[baseSide] || []).find((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey));
-    if (!reqNode) return true;
-    if (factionState && Array.isArray(factionState.unlockedTechs)) {
-      return factionState.unlockedTechs.includes(reqNode.key);
-    }
-    return eraYear >= reqNode.minYear;
+    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey));
+    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
   }
 
   const TECH_STAT_META = {
@@ -524,7 +521,8 @@
         });
       }
 
-      const hullKeys = [...(ef.unlockHulls || []), ...(ef.unlockUnits || [])];
+      const extraReqHulls = buildCatalog.filter((c) => c.reqTech === node.key).map((c) => c.classKey);
+      const hullKeys = Array.from(new Set([...(ef.unlockHulls || []), ...(ef.unlockUnits || []), ...extraReqHulls]));
       hullKeys.forEach((hk) => {
         const sc = shipClasses[hk];
         const catEntry = buildCatalog.find((c) => c.classKey === hk);
@@ -757,6 +755,27 @@
     return { ok: true, activeResearchKeys: factionState.activeResearchKeys };
   }
 
+  // 12物資対応：基地訓練時の燃料減算を内訳（avgas / diesel / heavyOil）へ反映し合算値を同期する
+  function consumeBaseTrainingFuel(base, amount) {
+    if (!base || amount <= 0) return;
+    if (typeof base.avgas === 'number' || typeof base.diesel === 'number' || typeof base.heavyOil === 'number') {
+      const hasAir = Object.values(base.airUnits || {}).some((c) => (c || 0) > 0);
+      let rem = amount;
+      const takeFrom = (key) => {
+        if (rem <= 0 || typeof base[key] !== 'number' || base[key] <= 0) return;
+        const d = Math.min(base[key], rem);
+        base[key] -= d;
+        rem -= d;
+      };
+      if (hasAir) { takeFrom('avgas'); takeFrom('diesel'); takeFrom('heavyOil'); }
+      else { takeFrom('diesel'); takeFrom('heavyOil'); takeFrom('avgas'); }
+      base.fuel = Math.max(0, (base.fuel || 0) - (amount - rem));
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    } else {
+      base.fuel = Math.max(0, (base.fuel || 0) - amount);
+    }
+  }
+
   function executeUnitTraining(strategicState, sourceType, unitId) {
     if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
     const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
@@ -795,7 +814,9 @@
       const fuelCost = Math.max(30, Math.round(totalAir * 2.2 + totalMen * 0.015)), ammoCost = Math.max(25, Math.round(totalAir * 2.5 + totalMen * 0.02));
       if ((base.fuel || 0) < fuelCost || (base.ammo || 0) < ammoCost) return { ok: false, reason: `${base.short}の訓練用備蓄が不足しています（必要: 燃料${fuelCost}・弾薬${ammoCost}）。` };
 
-      base.fuel -= fuelCost; base.ammo -= ammoCost; base.trainedTurn = turn;
+      consumeBaseTrainingFuel(base, fuelCost);
+      base.ammo -= ammoCost;
+      base.trainedTurn = turn;
       const gainedPts = Math.min(4, Math.max(2, Math.round(1.5 + totalAir * 0.06 + totalMen * 0.0006)));
       fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
       const drillLabel = totalAir > 0 && totalMen >= 300 ? '航空隊爆撃演習・地上部隊水際演練' : totalAir > 0 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演練';
