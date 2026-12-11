@@ -360,7 +360,7 @@
     const eraYear = strategicState.eraYear || 1942;
     const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && isFriendly(c.owner, base.owner));
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
-    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear))) {
+    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
       return { ok: false, reason: '年代または対応する技術ツリーの設計研究が未完了のため起工できません。' };
     }
 
@@ -433,7 +433,7 @@
     const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
     const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey) && c.owner === chk.playerSide);
     if (!entry) return { ok: false, reason: '生産対象の設計図が見つかりません。' };
-    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear))) {
+    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, chk.playerSide))) {
       return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
     }
 
