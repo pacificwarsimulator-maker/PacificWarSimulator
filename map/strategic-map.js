@@ -10,6 +10,8 @@
 
   const normalizeLon = (lon) => (lon < -30 ? lon + 360 : lon);
   const getPpd = (w, h) => Math.min(Math.max(120, w - 32) / ((MAX_LON - MIN_LON) * COS_REF), Math.max(120, h - 32) / (MAX_LAT - MIN_LAT));
+  const isBoxOffscreen = (p1, p2, w, h, pad = 20) =>
+    Math.max(p1.x, p2.x) < -pad || Math.min(p1.x, p2.x) > w + pad || Math.max(p1.y, p2.y) < -pad || Math.min(p1.y, p2.y) > h + pad;
 
   function geoToWorld(lat, lon, w, h) {
     const ppd = getPpd(w, h);
@@ -211,11 +213,12 @@
   function isStrategicFleetVisible(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
     const logi = global.SolomonLogistics;
     if (!fleet) return false;
-    if (fleet.owner === playerSide || logi?.isAlliedFaction?.(fleet.owner, playerSide)) return true;
+    const isFriendly = (own) => own === playerSide || Boolean(logi?.isAlliedFaction?.(own, playerSide));
+    if (isFriendly(fleet.owner)) return true;
     const isWar = Boolean(logi?.areFactionsAtWar?.(fleet.owner, playerSide, eraYear, eraMonth));
     const baseBonus = isWar ? 130 : 90, fleetRange = isWar ? 360 : 280;
-    return (bases || []).some((b) => (b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide)) && logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) <= Math.max(260, (b.airbaseLv || 1) * baseBonus))
-      || (fleets || []).some((f) => (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)) && (f.ships || []).some((sh) => !sh.sunk) && logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) <= fleetRange);
+    return (bases || []).some((b) => isFriendly(b.owner) && logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) <= Math.max(260, (b.airbaseLv || 1) * baseBonus))
+      || (fleets || []).some((f) => isFriendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk) && logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) <= fleetRange);
   }
 
   function computeFleetScreenNodes(fleets, w, h) {
@@ -266,6 +269,23 @@
     ctx.closePath();
   }
 
+  function drawBadgeDot(ctx, cx, cy, r, fill, text = '') {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = '#040b12';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (text) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, cx, cy + 2.6);
+      ctx.textAlign = 'left';
+    }
+  }
+
   function drawStrategicMap(ctx, w, h, state) {
     if (!view.initialized) resetView(w, h);
     const logi = global.SolomonLogistics, world = global.SolomonStrategicWorld;
@@ -311,10 +331,7 @@
     // 3. 大陸・島嶼ポリゴン＆内陸水系
     const stride = s >= 2.6 ? 1 : s >= 1.3 ? 2 : 3;
     LANDMASSES.forEach((lm) => {
-      if (lm.bbox) {
-        const p1 = geoToPixel(lm.bbox.maxLat + 1, lm.bbox.minLon - 1, w, h), p2 = geoToPixel(lm.bbox.minLat - 1, lm.bbox.maxLon + 1, w, h);
-        if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
-      }
+      if (lm.bbox && isBoxOffscreen(geoToPixel(lm.bbox.maxLat + 1, lm.bbox.minLon - 1, w, h), geoToPixel(lm.bbox.minLat - 1, lm.bbox.maxLon + 1, w, h), w, h)) return;
       const pts = [];
       for (let i = 0; i < lm.coords.length; i += stride) pts.push(geoToPixel(lm.coords[i][0], lm.coords[i][1], w, h));
       if (pts.length < 3) return;
@@ -352,20 +369,19 @@
     ctx.restore();
 
     const baseMap = new Map(bases.map((b) => [b.id, b]));
+    const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
+      if (!b1 || !b2) return false;
+      const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
+      if (isBoxOffscreen(p1, p2, w, h)) return false;
+      ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      return true;
+    };
 
     // 3.5. 鉄道・主要陸路網（ズーム倍率 x4.0 以上で詳細表示）
     if (s >= 4.0 && railways.length) {
       ctx.save();
-      railways.forEach((rw) => {
-        const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
-        if (!b1 || !b2) return;
-        const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
-        if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
-        ctx.lineWidth = s >= 6.0 ? 2.4 : 1.8;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-      });
+      railways.forEach((rw) => drawGeoLink(baseMap.get(rw.from), baseMap.get(rw.to), 'rgba(245, 158, 11, 0.42)', s >= 6.0 ? 2.4 : 1.8, [4, 3]));
       ctx.setLineDash([]);
       ctx.restore();
     }
@@ -404,23 +420,11 @@
       const dst = baseMap.get(rt.to); if (!dst) return;
       const routeTier = Math.max(b.tier || 2, dst.tier || 2); if (routeTier > maxVisibleTier) return;
       const key = [b.id, dst.id].sort().join('::'); if (drawnLines.has(key)) return; drawnLines.add(key);
-      const p1 = geoToPixel(b.lat, b.lon, w, h), p2 = geoToPixel(dst.lat, dst.lon, w, h);
-      if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
-      ctx.strokeStyle = routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)';
-      ctx.lineWidth = routeTier === 1 ? 1.3 : 0.9; ctx.setLineDash(routeTier === 1 ? [6, 4] : [3, 4]);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      drawGeoLink(b, dst, routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)', routeTier === 1 ? 1.3 : 0.9, routeTier === 1 ? [6, 4] : [3, 4]);
     }));
 
-    // 自動往復輸送船団の航路ハイライト
     autoConvoys.forEach((ac) => {
-      if (!ac.active || ac.owner !== playerSide) return;
-      const b1 = baseMap.get(ac.fromBaseId), b2 = baseMap.get(ac.toBaseId);
-      if (!b1 || !b2) return;
-      const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
-      ctx.strokeStyle = 'rgba(74, 222, 128, 0.52)';
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      if (ac.active && ac.owner === playerSide) drawGeoLink(baseMap.get(ac.fromBaseId), baseMap.get(ac.toBaseId), 'rgba(74, 222, 128, 0.52)', 1.8, [4, 3]);
     });
     ctx.setLineDash([]); ctx.restore();
 
@@ -438,42 +442,20 @@
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth), dockedCnt = dockedCountByBase.get(b.id) || 0;
       const isInland = b.isPort === false || (b.portLv || 0) <= 0;
       const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
-      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st && st.shortageKey) : [];
-      const hasStoppedFac = shortageStates.some((st) => st.ratio <= 0);
+      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st?.shortageKey) : [];
       const hasShortage = shortageStates.length > 0;
 
       ctx.save();
       if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.stroke(); }
       const radius = bTier === 1 ? 5.6 : bTier === 2 ? 4.6 : 3.8;
       ctx.fillStyle = col;
-      if (b.isDockyard) {
-        ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
-      } else if (isInland) {
-        drawHexagon(ctx, pos.x, pos.y, radius + 0.6);
-      } else {
-        ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
-      }
+      if (b.isDockyard) { ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2); }
+      else if (isInland) drawHexagon(ctx, pos.x, pos.y, radius + 0.6);
+      else { ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2); }
       ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
 
-      // 在泊艦隊インジケーター（右上）
-      if (dockedCnt > 0) {
-        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.arc(pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
-
-      // 原料不足・精製停止インジケーター（左上）
-      if (hasShortage) {
-        const wx = pos.x - radius - 2.2, wy = pos.y - radius - 2.2;
-        ctx.fillStyle = hasStoppedFac ? '#ef4444' : '#f59e0b';
-        ctx.strokeStyle = '#040b12';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.arc(wx, wy, 4.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 7.5px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('!', wx, wy + 2.6);
-        ctx.textAlign = 'left';
-      }
+      if (dockedCnt > 0) drawBadgeDot(ctx, pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, '#ffffff');
+      if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
 
       const warnPrefix = hasShortage && s >= 2.6 ? '⚠' : '';
       const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `⚓${dockedCnt}` : isInland && s >= 4.0 ? '🏭' : (b.isDockyard && s >= 1.8 ? '⚓' : '');
