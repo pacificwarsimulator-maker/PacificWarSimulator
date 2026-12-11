@@ -142,6 +142,7 @@
 
   function renderCatalogModal(battleState) {
     const api = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
+    const groundTypes = global.SolomonGround?.GROUND_WEAPON_TYPES || api.GROUND_WEAPON_TYPES || {};
     const body = $('catalog-body'); if (!body || !shipApi || !airApi) return;
     const ps = battleState.playerSide || 'JP';
     const allied = api.getAlliedOwners ? api.getAlliedOwners(ps) : [], enemy = api.getEnemyOwners ? api.getEnemyOwners(ps) : [];
@@ -181,7 +182,7 @@
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>半径:</b> ${sp.rangeNm}nm</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div>` : ''}</div></div>`;
       }).join('');
     } else {
-      listHtml = Object.entries(api.GROUND_WEAPON_TYPES || {}).filter(([, sp]) => matchesOwner(sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
+      listHtml = Object.entries(groundTypes).filter(([, sp]) => matchesOwner(sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 0);
         if (!isFr && lv === 0) return `<div class="cat-entry unknown"><div class="cat-entry-head"><b>未確認陸戦装備</b>${lvBadge(0)}</div></div>`;
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div class="spec-full">${sp.note || ''}</div></div></div>`;
