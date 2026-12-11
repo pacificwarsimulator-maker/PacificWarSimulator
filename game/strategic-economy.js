@@ -17,7 +17,7 @@
     base[key] = Math.min(maxS[key] || 99999, (base[key] || 0) + amount);
   }
 
-  // 施設増築・新設後に拠点の毎ターン産出量と備蓄上限を再計算する
+  // 施設増築・新設後に拠点の毎ターン産出量と備蓄上限を再計算する（固有のセメント基礎産出量を保持）
   function recalculateBaseIndustrialCapacity(base) {
     const world = global.SolomonStrategicWorld;
     if (!base || !world) return;
@@ -32,8 +32,11 @@
     base.prodPerTurn.ironOre = (ind.ironMine || 0) * 120;
     base.prodPerTurn.bauxite = (ind.bauxiteMine || 0) * 105;
 
-    const baseCement = Math.max(15, Math.round((base.prodPerTurn.cement || 60) * 0.15));
-    base.prodPerTurn.cement = baseCement + (ind.cementPlant || 0) * 75;
+    if (typeof base.innateCementProd !== 'number') {
+      const estBase = Math.max(15, (base.prodPerTurn.cement || 15) - (ind.cementPlant || 0) * 75);
+      base.innateCementProd = estBase;
+    }
+    base.prodPerTurn.cement = base.innateCementProd + (ind.cementPlant || 0) * 75;
 
     if (!base.maxStock) base.maxStock = {};
     Object.assign(base.maxStock, {
@@ -85,6 +88,9 @@
           b.tier = ref.tier;
           b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
         }
+      }
+      if (typeof b.innateCementProd !== 'number') {
+        b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
       }
       if (!b.resourceCaps && world.buildInitialResourceCaps) {
         b.resourceCaps = world.buildInitialResourceCaps(b.industry || {});
@@ -1127,6 +1133,12 @@
       doneFacBuilds.forEach((job) => {
         const targetBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
         if (!targetBase) return;
+        if (!isFriendly(targetBase.owner, job.owner)) {
+          if (isFriendly(job.owner, playerSide)) {
+            logs.push(`【工事中断】${targetBase.short}が敵軍に占領されたため「${job.label}」の工事は中止・破棄されました。`);
+          }
+          return;
+        }
         if (job.kind === 'survey') {
           const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[targetBase.id];
           if (dep) {
