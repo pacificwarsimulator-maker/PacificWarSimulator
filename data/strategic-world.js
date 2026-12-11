@@ -24,188 +24,59 @@
   ];
 
   const RESOURCE_TYPES = [
-    { key: 'crudeOil',  label: '原油',         short: '原油',   cat: 'fuel',      refined: false, icon: '🛢' },
-    { key: 'heavyOil',  label: '重油',         short: '重油',   cat: 'fuel',      refined: true,  icon: '⬛' },
-    { key: 'diesel',    label: '軽油',         short: '軽油',   cat: 'fuel',      refined: true,  icon: '🟫' },
-    { key: 'avgas',     label: '航空機燃料',   short: '航燃',   cat: 'fuel',      refined: true,  icon: '⛽' },
-    { key: 'ironOre',   label: '鉄鉱石',       short: '鉄鉱',   cat: 'industry',  refined: false, icon: '🪨' },
-    { key: 'iron',      label: '鉄（鋼材）',   short: '鉄鋼',   cat: 'industry',  refined: true,  icon: '⚙' },
-    { key: 'bauxite',   label: 'ボーキサイト', short: 'ボ鉱',   cat: 'industry',  refined: false, icon: '🧱' },
-    { key: 'aluminum',  label: 'アルミニウム', short: 'アルミ', cat: 'industry',  refined: true,  icon: '🛡' },
-    { key: 'cement',    label: 'セメント',     short: 'セメ',   cat: 'industry',  refined: false, icon: '🏗' },
-    { key: 'ammo',      label: '弾薬',         short: '弾薬',   cat: 'logistics', refined: true,  icon: '▲' },
-    { key: 'food',      label: '糧食',         short: '糧食',   cat: 'logistics', refined: false, icon: '●' },
-    { key: 'water',     label: '真水',         short: '真水',   cat: 'logistics', refined: false, icon: '◆' }
-  ];
+    ['crudeOil', '原油', '原油', 'fuel', false, '🛢'],
+    ['heavyOil', '重油', '重油', 'fuel', true, '⬛'],
+    ['diesel', '軽油', '軽油', 'fuel', true, '🟫'],
+    ['avgas', '航空機燃料', '航燃', 'fuel', true, '⛽'],
+    ['ironOre', '鉄鉱石', '鉄鉱', 'industry', false, '🪨'],
+    ['iron', '鉄（鋼材）', '鉄鋼', 'industry', true, '⚙'],
+    ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '🧱'],
+    ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '🛡'],
+    ['cement', 'セメント', 'セメ', 'industry', false, '🏗'],
+    ['ammo', '弾薬', '弾薬', 'logistics', true, '▲'],
+    ['food', '糧食', '糧食', 'logistics', false, '●'],
+    ['water', '真水', '真水', 'logistics', false, '◆']
+  ].map(([key, label, short, cat, refined, icon]) => ({ key, label, short, cat, refined, icon }));
 
   const RESOURCE_KEY_SET = new Set(RESOURCE_TYPES.map((r) => r.key));
 
-  // === 産業施設マスタ＆建設・増築スペック（1ターン=3日基準の現実的工期） ===
-  const INDUSTRIAL_FACILITY_TYPES = {
-    oilField: {
-      key: 'oilField', label: '油田・採油施設', short: '油田',
-      category: 'primary', resourceKey: 'crudeOil', canBuildNew: false,
-      buildDays: 150, expandDays: 90, cost: { cement: 240, iron: 180 },
-      desc: '毎ターン原油を採掘する（既存油田の埋蔵上限まで増築可・大鉱床発見で大幅拡張）。'
-    },
-    refinery: {
-      key: 'refinery', label: '精油所', short: '精油',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 210, expandDays: 135, cost: { cement: 320, iron: 260 },
-      desc: '原油を精製し、重油・軽油・航空機燃料を生成する。'
-    },
-    syntheticFuel: {
-      key: 'syntheticFuel', label: '人造石油・炭鉱施設', short: '人造油',
-      category: 'secondary', canBuildNew: true, maxLv: 6,
-      buildDays: 240, expandDays: 150, cost: { cement: 360, iron: 300 },
-      desc: '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。'
-    },
-    ironMine: {
-      key: 'ironMine', label: '鉄鉱山', short: '鉄鉱山',
-      category: 'primary', resourceKey: 'ironOre', canBuildNew: false,
-      buildDays: 135, expandDays: 84, cost: { cement: 200, iron: 150 },
-      desc: '毎ターン鉄鉱石を採掘する（既存鉄鉱山の埋蔵上限まで増築可）。'
-    },
-    steelWorks: {
-      key: 'steelWorks', label: '製鉄所（高炉）', short: '製鉄所',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 225, expandDays: 144, cost: { cement: 350, iron: 280 },
-      desc: '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。'
-    },
-    bauxiteMine: {
-      key: 'bauxiteMine', label: 'ボーキサイト鉱山', short: 'ボ鉱山',
-      category: 'primary', resourceKey: 'bauxite', canBuildNew: false,
-      buildDays: 135, expandDays: 84, cost: { cement: 200, iron: 140 },
-      desc: '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。'
-    },
-    aluminumSmelter: {
-      key: 'aluminumSmelter', label: 'アルミ精錬所', short: 'アルミ',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 195, expandDays: 126, cost: { cement: 300, iron: 240 },
-      desc: 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。'
-    },
-    ammoFactory: {
-      key: 'ammoFactory', label: '弾薬工場（火薬廠）', short: '弾薬廠',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 120, expandDays: 75, cost: { cement: 220, iron: 180 },
-      desc: '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。'
-    },
-    cementPlant: {
-      key: 'cementPlant', label: 'セメント工場', short: 'セメ廠',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 105, expandDays: 66, cost: { cement: 160, iron: 140 },
-      desc: '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。'
-    },
-    militaryFactory: {
-      key: 'militaryFactory', label: '軍需工場（航空・兵器）', short: '軍需廠',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 135, expandDays: 90, cost: { cement: 250, iron: 220 },
-      desc: '航空機・戦車・火砲・艦載兵装の生産ライン稼働枠と生産速度を決定する。'
-    },
-    civilianFactory: {
-      key: 'civilianFactory', label: '民需工場', short: '民需廠',
-      category: 'secondary', canBuildNew: true, maxLv: 8,
-      buildDays: 114, expandDays: 72, cost: { cement: 200, iron: 160 },
-      desc: '拠点の産業施設建設・増築の同時施工枠および空襲被害復旧の基盤となる工業力。'
-    }
-  };
+  // === 産業施設マスタ＆建設・増築スペック ===
+  const INDUSTRIAL_FACILITY_TYPES = Object.fromEntries([
+    ['oilField', '油田・採油施設', '油田', 'primary', 'crudeOil', false, 0, 150, 90, 240, 180, '毎ターン原油を採掘する（既存油田の埋蔵上限まで増築可・大鉱床発見で大幅拡張）。'],
+    ['refinery', '精油所', '精油', 'secondary', null, true, 8, 210, 135, 320, 260, '原油を精製し、重油・軽油・航空機燃料を生成する。'],
+    ['syntheticFuel', '人造石油・炭鉱施設', '人造油', 'secondary', null, true, 6, 240, 150, 360, 300, '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。'],
+    ['ironMine', '鉄鉱山', '鉄鉱山', 'primary', 'ironOre', false, 0, 135, 84, 200, 150, '毎ターン鉄鉱石を採掘する（既存鉄鉱山の埋蔵上限まで増築可）。'],
+    ['steelWorks', '製鉄所（高炉）', '製鉄所', 'secondary', null, true, 8, 225, 144, 350, 280, '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。'],
+    ['bauxiteMine', 'ボーキサイト鉱山', 'ボ鉱山', 'primary', 'bauxite', false, 0, 135, 84, 200, 140, '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。'],
+    ['aluminumSmelter', 'アルミ精錬所', 'アルミ', 'secondary', null, true, 8, 195, 126, 300, 240, 'ボーキサイトを電解精錬し、航空機生産に不可欠なアルミニウムを生産する。'],
+    ['ammoFactory', '弾薬工場（火薬廠）', '弾薬廠', 'secondary', null, true, 8, 120, 75, 220, 180, '鉄（鋼材）を加工し、艦隊・航空隊・陸戦部隊が消費する弾薬を製造する。'],
+    ['cementPlant', 'セメント工場', 'セメ廠', 'secondary', null, true, 8, 105, 66, 160, 140, '港湾・飛行場・要塞・産業施設の建設および空襲被害復旧用セメントを生産する。'],
+    ['militaryFactory', '軍需工場（航空・兵器）', '軍需廠', 'secondary', null, true, 8, 135, 90, 250, 220, '航空機・戦車・火砲・艦載兵装の生産ライン稼働枠と生産速度を決定する。'],
+    ['civilianFactory', '民需工場', '民需廠', 'secondary', null, true, 8, 114, 72, 200, 160, '拠点の産業施設建設・増築の同時施工枠および空襲被害復旧の基盤となる工業力。']
+  ].map(([key, label, short, category, resourceKey, canBuildNew, maxLv, buildDays, expandDays, cement, iron, desc]) => [
+    key,
+    { key, label, short, category, resourceKey, canBuildNew, ...(maxLv ? { maxLv } : {}), buildDays, expandDays, cost: { cement, iron }, desc }
+  ]));
 
-  // === 大規模鉱床・未発見油田（大慶油田・撫順大鉱床等）の潜在埋蔵定義 ===
-  const POTENTIAL_MAJOR_DEPOSITS = {
-    tsitsihar: {
-      id: 'daqing_oil_field',
-      name: '大慶油田（松遼盆地大油田群）',
-      facilityKey: 'oilField',
-      minYear: 1938,
-      unlockLv: 2,
-      newMaxLv: 16,
-      surveyDays: 120,
-      surveyCost: { cement: 180, iron: 160, diesel: 120 },
-      desc: '北満州・松遼盆地深部の巨大背斜構造に眠る世界屈指の大油田。発見・開発により日満経済圏の原油自給を一変させる。'
-    },
-    harbin: {
-      id: 'harbin_oil_basin',
-      name: '北満松花江油田（大慶南翼鉱区）',
-      facilityKey: 'oilField',
-      minYear: 1938,
-      unlockLv: 1,
-      newMaxLv: 12,
-      surveyDays: 105,
-      surveyCost: { cement: 150, iron: 140, diesel: 100 },
-      desc: 'ハルビン西方の松花江流域に広がる大規模油田地帯。鉄道ハブと直結し原油輸送に優れる。'
-    },
-    niigata: {
-      id: 'akita_yabase_deep',
-      name: '八橋・院内深部油田層',
-      facilityKey: 'oilField',
-      minYear: 1937,
-      unlockLv: 3,
-      newMaxLv: 6,
-      surveyDays: 90,
-      surveyCost: { cement: 140, iron: 120, diesel: 80 },
-      desc: '秋田・新潟油田地帯の深部掘削による国産原油増産計画。'
-    },
-    anzan: {
-      id: 'anzan_deep_iron',
-      name: '鞍山・本渓湖大鉄鉱脈',
-      facilityKey: 'ironMine',
-      minYear: 1936,
-      unlockLv: 5,
-      newMaxLv: 12,
-      surveyDays: 90,
-      surveyCost: { cement: 180, iron: 150, diesel: 90 },
-      desc: '満州最大の鉄鉱石埋蔵量を誇る露天掘り・深部鉱脈の全面開発。'
-    },
-    batavia: {
-      id: 'sumatra_minas_oil',
-      name: 'スマトラ・ミナス超大型油田',
-      facilityKey: 'oilField',
-      minYear: 1939,
-      unlockLv: 6,
-      newMaxLv: 16,
-      surveyDays: 105,
-      surveyCost: { cement: 200, iron: 160, diesel: 100 },
-      desc: 'スマトラ島中部の世界最大級油田地帯の本格採掘開発。'
-    }
-  };
+  // === 大規模鉱床・未発見油田の潜在埋蔵定義 ===
+  const POTENTIAL_MAJOR_DEPOSITS = Object.fromEntries([
+    ['tsitsihar', 'daqing_oil_field', '大慶油田（松遼盆地大油田群）', 'oilField', 1938, 2, 16, 120, [180, 160, 120], '北満州・松遼盆地深部の巨大背斜構造に眠る世界屈指の大油田。発見・開発により日満経済圏の原油自給を一変させる。'],
+    ['harbin', 'harbin_oil_basin', '北満松花江油田（大慶南翼鉱区）', 'oilField', 1938, 1, 12, 105, [150, 140, 100], 'ハルビン西方の松花江流域に広がる大規模油田地帯。鉄道ハブと直結し原油輸送に優れる。'],
+    ['niigata', 'akita_yabase_deep', '八橋・院内深部油田層', 'oilField', 1937, 3, 6, 90, [140, 120, 80], '秋田・新潟油田地帯の深部掘削による国産原油増産計画。'],
+    ['anzan', 'anzan_deep_iron', '鞍山・本渓湖大鉄鉱脈', 'ironMine', 1936, 5, 12, 90, [180, 150, 90], '満州最大の鉄鉱石埋蔵量を誇る露天掘り・深部鉱脈の全面開発。'],
+    ['batavia', 'sumatra_minas_oil', 'スマトラ・ミナス超大型油田', 'oilField', 1939, 6, 16, 105, [200, 160, 100], 'スマトラ島中部の世界最大級油田地帯の本格採掘開発。']
+  ].map(([baseId, id, name, facilityKey, minYear, unlockLv, newMaxLv, surveyDays, [cement, iron, diesel], desc]) => [
+    baseId,
+    { id, name, facilityKey, minYear, unlockLv, newMaxLv, surveyDays, surveyCost: { cement, iron, diesel }, desc }
+  ]));
 
   const REFINING_RECIPES = {
-    refinery: {
-      facilityKey: 'refinery',
-      inputKey: 'crudeOil',
-      inputPerLv: 90,
-      outputsPerLv: { heavyOil: 48, diesel: 24, avgas: 18 }
-    },
-    syntheticFuel: {
-      facilityKey: 'syntheticFuel',
-      inputKey: null,
-      inputPerLv: 0,
-      outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 }
-    },
-    steelWorks: {
-      facilityKey: 'steelWorks',
-      inputKey: 'ironOre',
-      inputPerLv: 100,
-      outputsPerLv: { iron: 72 }
-    },
-    aluminumSmelter: {
-      facilityKey: 'aluminumSmelter',
-      inputKey: 'bauxite',
-      inputPerLv: 80,
-      outputsPerLv: { aluminum: 52 }
-    },
-    ammoFactory: {
-      facilityKey: 'ammoFactory',
-      inputKey: 'iron',
-      inputPerLv: 55,
-      outputsPerLv: { ammo: 95 }
-    },
-    cementPlant: {
-      facilityKey: 'cementPlant',
-      inputKey: null,
-      inputPerLv: 0,
-      outputsPerLv: { cement: 75 }
-    }
+    refinery:        { facilityKey: 'refinery',        inputKey: 'crudeOil', inputPerLv: 90,  outputsPerLv: { heavyOil: 48, diesel: 24, avgas: 18 } },
+    syntheticFuel:   { facilityKey: 'syntheticFuel',   inputKey: null,       inputPerLv: 0,   outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 } },
+    steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, outputsPerLv: { iron: 72 } },
+    aluminumSmelter: { facilityKey: 'aluminumSmelter', inputKey: 'bauxite',  inputPerLv: 80,  outputsPerLv: { aluminum: 52 } },
+    ammoFactory:     { facilityKey: 'ammoFactory',     inputKey: 'iron',     inputPerLv: 55,  outputsPerLv: { ammo: 95 } },
+    cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   outputsPerLv: { cement: 75 } }
   };
 
   const STRATEGIC_SCENARIOS = [
@@ -240,176 +111,90 @@
 
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
   const STRATEGIC_BASE_ROWS = [
-    // === 日本本土 ===
-    ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'],
-      { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 3, cementPlant: 2, militaryFactory: 4, civilianFactory: 4 }],
-    ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['tokyo', 'kure', 'ominato', 'chichijima', 'saipan', 'truk'],
-      { refinery: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
-    ['nagoya', '中京工業地帯・名古屋港', '中京', 'JP', 35.08, 136.88, 'zone_home_islands', 2, 'major_island', 'airfield', 4, 4, false, [150, 220, 220, 220, 210], ['tokyo', 'osaka'],
-      { refinery: 1, aluminumSmelter: 2, ammoFactory: 2, cementPlant: 1, militaryFactory: 4, civilianFactory: 3 }],
-    ['osaka', '阪神工業地帯・大阪神戸港', '阪神', 'JP', 34.67, 135.25, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [190, 250, 230, 240, 250], ['nagoya', 'kure', 'maizuru'],
-      { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 3, civilianFactory: 4 }],
-    ['kure', '呉軍港・瀬戸内工廠', '呉', 'JP', 34.22, 132.52, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [160, 280, 210, 220, 230], ['osaka', 'yokosuka', 'ube', 'sasebo', 'maizuru', 'shanghai'],
-      { refinery: 1, steelWorks: 1, ammoFactory: 3, militaryFactory: 3, civilianFactory: 2 }],
-    ['ube', '宇部・徳山燃料廠（周防灘）', '宇部', 'JP', 33.95, 131.25, 'zone_home_islands', 3, 'major_island', 'airfield', 2, 3, false, [180, 120, 160, 180, 220], ['kure', 'kitakyushu'],
-      { refinery: 2, syntheticFuel: 2, cementPlant: 3, civilianFactory: 1 }],
-    ['kitakyushu', '北九州工業地帯・八幡製鉄所', '北九州', 'JP', 33.88, 130.82, 'zone_home_islands', 2, 'major_island', 'airfield', 3, 4, true, [170, 240, 210, 210, 240], ['ube', 'sasebo', 'busan'],
-      { syntheticFuel: 1, steelWorks: 4, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 3, civilianFactory: 3 }],
-    ['sasebo', '佐世保軍港・長崎造船所', '佐世保', 'JP', 33.16, 129.72, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [130, 190, 180, 190, 170], ['kitakyushu', 'kure', 'busan', 'shanghai', 'naha', 'takao_tw'],
-      { steelWorks: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
-    ['maizuru', '舞鶴軍港・日本海要港', '舞鶴', 'JP', 35.52, 135.33, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 3, 4, true, [110, 150, 160, 170, 150], ['osaka', 'kure', 'niigata', 'ominato', 'busan', 'seishin'],
-      { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['niigata', '新潟港・秋田八橋油田地帯', '新潟', 'JP', 37.92, 139.04, 'zone_sea_of_japan', 3, 'major_island', 'airfield', 2, 3, false, [160, 100, 220, 210, 130], ['maizuru', 'ominato'],
-      { oilField: 2, refinery: 2, aluminumSmelter: 1, civilianFactory: 1 }],
-    ['kamaishi', '釜石製鉄所・三陸要港', '釜石', 'JP', 39.27, 141.88, 'zone_home_islands', 3, 'major_island', 'seaplane', 2, 3, false, [95, 130, 140, 160, 150], ['tokyo', 'ominato'],
-      { ironMine: 2, steelWorks: 2, cementPlant: 1, civilianFactory: 1 }],
-    ['ominato', '大湊要港・津軽防備隊', '大湊', 'JP', 41.24, 141.12, 'zone_kurils', 2, 'major_island', 'airfield', 3, 3, false, [95, 120, 140, 150, 110], ['yokosuka', 'kamaishi', 'niigata', 'maizuru', 'muroran', 'paramushiro'],
-      { ammoFactory: 1, civilianFactory: 1 }],
-    ['muroran', '室蘭製鉄所・夕張炭鉱（北海道）', '室蘭', 'JP', 42.32, 140.98, 'zone_kurils', 2, 'major_island', 'airfield', 2, 4, false, [150, 160, 210, 200, 180], ['ominato', 'paramushiro'],
-      { syntheticFuel: 2, ironMine: 1, steelWorks: 3, ammoFactory: 1, cementPlant: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'], { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 3, cementPlant: 2, militaryFactory: 4, civilianFactory: 4 }],
+    ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['tokyo', 'kure', 'ominato', 'chichijima', 'saipan', 'truk'], { refinery: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
+    ['nagoya', '中京工業地帯・名古屋港', '中京', 'JP', 35.08, 136.88, 'zone_home_islands', 2, 'major_island', 'airfield', 4, 4, false, [150, 220, 220, 220, 210], ['tokyo', 'osaka'], { refinery: 1, aluminumSmelter: 2, ammoFactory: 2, cementPlant: 1, militaryFactory: 4, civilianFactory: 3 }],
+    ['osaka', '阪神工業地帯・大阪神戸港', '阪神', 'JP', 34.67, 135.25, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [190, 250, 230, 240, 250], ['nagoya', 'kure', 'maizuru'], { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 3, civilianFactory: 4 }],
+    ['kure', '呉軍港・瀬戸内工廠', '呉', 'JP', 34.22, 132.52, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [160, 280, 210, 220, 230], ['osaka', 'yokosuka', 'ube', 'sasebo', 'maizuru', 'shanghai'], { refinery: 1, steelWorks: 1, ammoFactory: 3, militaryFactory: 3, civilianFactory: 2 }],
+    ['ube', '宇部・徳山燃料廠（周防灘）', '宇部', 'JP', 33.95, 131.25, 'zone_home_islands', 3, 'major_island', 'airfield', 2, 3, false, [180, 120, 160, 180, 220], ['kure', 'kitakyushu'], { refinery: 2, syntheticFuel: 2, cementPlant: 3, civilianFactory: 1 }],
+    ['kitakyushu', '北九州工業地帯・八幡製鉄所', '北九州', 'JP', 33.88, 130.82, 'zone_home_islands', 2, 'major_island', 'airfield', 3, 4, true, [170, 240, 210, 210, 240], ['ube', 'sasebo', 'busan'], { syntheticFuel: 1, steelWorks: 4, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 3, civilianFactory: 3 }],
+    ['sasebo', '佐世保軍港・長崎造船所', '佐世保', 'JP', 33.16, 129.72, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [130, 190, 180, 190, 170], ['kitakyushu', 'kure', 'busan', 'shanghai', 'naha', 'takao_tw'], { steelWorks: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['maizuru', '舞鶴軍港・日本海要港', '舞鶴', 'JP', 35.52, 135.33, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 3, 4, true, [110, 150, 160, 170, 150], ['osaka', 'kure', 'niigata', 'ominato', 'busan', 'seishin'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['niigata', '新潟港・秋田八橋油田地帯', '新潟', 'JP', 37.92, 139.04, 'zone_sea_of_japan', 3, 'major_island', 'airfield', 2, 3, false, [160, 100, 220, 210, 130], ['maizuru', 'ominato'], { oilField: 2, refinery: 2, aluminumSmelter: 1, civilianFactory: 1 }],
+    ['kamaishi', '釜石製鉄所・三陸要港', '釜石', 'JP', 39.27, 141.88, 'zone_home_islands', 3, 'major_island', 'seaplane', 2, 3, false, [95, 130, 140, 160, 150], ['tokyo', 'ominato'], { ironMine: 2, steelWorks: 2, cementPlant: 1, civilianFactory: 1 }],
+    ['ominato', '大湊要港・津軽防備隊', '大湊', 'JP', 41.24, 141.12, 'zone_kurils', 2, 'major_island', 'airfield', 3, 3, false, [95, 120, 140, 150, 110], ['yokosuka', 'kamaishi', 'niigata', 'maizuru', 'muroran', 'paramushiro'], { ammoFactory: 1, civilianFactory: 1 }],
+    ['muroran', '室蘭製鉄所・夕張炭鉱（北海道）', '室蘭', 'JP', 42.32, 140.98, 'zone_kurils', 2, 'major_island', 'airfield', 2, 4, false, [150, 160, 210, 200, 180], ['ominato', 'paramushiro'], { syntheticFuel: 2, ironMine: 1, steelWorks: 3, ammoFactory: 1, cementPlant: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['paramushiro', '幌筵島・千島前進基地', '幌筵', 'JP', 50.35, 155.90, 'zone_kurils', 3, 'medium_island', 'airfield', 2, 2, false, [50, 65, 60, 80, 50], ['ominato', 'muroran', 'attu'], {}],
     ['naha', '那覇・中城湾泊地（沖縄）', '那覇', 'JP', 26.21, 127.68, 'zone_east_china_sea', 2, 'medium_island', 'airfield', 3, 3, false, [80, 95, 110, 110, 85], ['sasebo', 'shanghai', 'takao_tw', 'chichijima'], {}],
     ['chichijima', '父島・小笠原要塞', '父島', 'JP', 27.09, 142.19, 'zone_marianas', 3, 'small_island', 'seaplane', 2, 2, false, [55, 70, 65, 75, 55], ['yokosuka', 'naha', 'saipan'], {}],
     ['iwo_jima', '硫黄島航空基地', '硫黄島', 'JP', 24.78, 141.32, 'zone_marianas', 3, 'small_island', 'airfield', 1, 1, false, [40, 55, 45, 40, 45], ['chichijima', 'saipan'], {}],
-
-    // === 朝鮮半島 ===
-    ['busan', '釜山・鎮海要港（朝鮮南端）', '釜山', 'JP', 35.10, 129.04, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, false, [115, 145, 220, 180, 140], ['kitakyushu', 'sasebo', 'maizuru', 'keijo', 'dalian'],
-      { civilianFactory: 2, cementPlant: 1 }],
-    ['keijo', '京城・仁川港（朝鮮中枢）', '京城', 'JP', 37.52, 126.85, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [110, 150, 240, 200, 160], ['busan', 'pyongyang', 'konan', 'dalian'],
-      { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2, cementPlant: 1 }],
-    ['pyongyang', '平壌・鎮南浦（大同江工業圏）', '平壌', 'JP', 38.95, 125.62, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [120, 170, 210, 190, 170], ['keijo', 'dalian', 'anzan'],
-      { syntheticFuel: 1, steelWorks: 1, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
-    ['konan', '興南・咸興（朝鮮窒素・軽金属）', '興南', 'JP', 39.84, 127.54, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 3, false, [140, 160, 170, 190, 160], ['keijo', 'seishin'],
-      { syntheticFuel: 2, aluminumSmelter: 3, ammoFactory: 1, civilianFactory: 1 }],
-    ['seishin', '清津港・茂山鉄山（北鮮重工業）', '清津', 'JP', 41.79, 129.78, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 4, false, [130, 150, 160, 180, 150], ['konan', 'maizuru'],
-      { ironMine: 3, steelWorks: 2, syntheticFuel: 1, civilianFactory: 1 }],
-
-    // === 満州国 ===
-    ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'keijo', 'pyongyang', 'qingdao'],
-      { refinery: 1, steelWorks: 1, ammoFactory: 1, cementPlant: 2, militaryFactory: 2, civilianFactory: 3 }],
-    ['anzan', '鞍山（昭和製鋼所・鞍山鉄山）', '鞍山', 'MAN', 41.11, 122.99, 'zone_manchuria', 2, 'major_island', 'airfield', 1, 0, false, [140, 180, 190, 170, 180], [],
-      { ironMine: 4, steelWorks: 4, cementPlant: 1, civilianFactory: 1 }],
-    ['mukden', '奉天（奉天陸軍造兵廠・満州重工業）', '奉天', 'MAN', 41.80, 123.43, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [150, 230, 240, 190, 200], [],
-      { steelWorks: 1, aluminumSmelter: 1, ammoFactory: 3, militaryFactory: 4, civilianFactory: 2 }],
-    ['fushun', '撫順（撫順炭鉱・人造石油工場）', '撫順', 'MAN', 41.88, 123.92, 'zone_manchuria', 3, 'major_island', 'emergency', 1, 0, false, [220, 110, 160, 160, 150], [],
-      { syntheticFuel: 4, aluminumSmelter: 1, cementPlant: 1 }],
-    ['hsinking', '新京（満州国首都・中枢行政）', '新京', 'MAN', 43.88, 125.32, 'zone_manchuria', 1, 'major_island', 'airfield', 3, 0, false, [130, 160, 260, 190, 210], [],
-      { ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
-    ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [],
-      { militaryFactory: 1, civilianFactory: 2 }],
-    ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [],
-      { civilianFactory: 1 }],
-    ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [],
-      { civilianFactory: 1 }],
-
-    // === 中国大陸・台湾 ===
-    ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'shanghai', 'yanan'],
-      { civilianFactory: 1 }],
-    ['shanghai', '上海・舟山泊地', '上海', 'JP', 31.28, 121.62, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [110, 150, 200, 180, 150], ['sasebo', 'qingdao', 'nanjing', 'naha', 'takao_tw'],
-      { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
-    ['nanjing', '南京・長江要衝', '南京', 'CN', 32.06, 118.79, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [60, 110, 180, 170, 90], ['shanghai', 'wuhan', 'yanan'],
-      { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 1, false, [55, 105, 175, 165, 80], ['nanjing', 'chongqing', 'hong_kong'],
-      { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 0, false, [55, 120, 190, 180, 85], ['wuhan', 'yanan', 'hanoi'],
-      { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
-    ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], ['qingdao', 'nanjing', 'chongqing'],
-      { ammoFactory: 1, civilianFactory: 1 }],
-    ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'wuhan', 'hanoi', 'manila'],
-      { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'hong_kong', 'manila', 'saipan'],
-      { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
-
-    // === 東南アジア・インド洋 ===
-    ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'chongqing', 'saigon'],
-      { ironMine: 1, cementPlant: 1 }],
-    ['saigon', 'サイゴン・カムラン湾泊地', 'カムラン湾', 'TH', 11.88, 109.25, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [105, 115, 180, 150, 100], ['hanoi', 'bangkok', 'singapore', 'manila'],
-      { civilianFactory: 1 }],
-    ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 260, 180, 110], ['saigon', 'singapore', 'rangoon'],
-      { ammoFactory: 1, civilianFactory: 2 }],
-    ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['bangkok', 'saigon', 'batavia', 'rangoon', 'colombo'],
-      { refinery: 2, ironMine: 2, bauxiteMine: 3, militaryFactory: 1, civilianFactory: 2 }],
-    ['rangoon', 'ラングーン・ビルマ要衝', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [95, 110, 210, 160, 100], ['bangkok', 'singapore', 'calcutta'],
-      { oilField: 1, civilianFactory: 1 }],
-    ['calcutta', 'カルカッタ（ベンガル湾拠点）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo'],
-      { ironMine: 2, steelWorks: 2, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
-    ['colombo', 'コロンボ・トリンコマリー軍港', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 4, 5, true, [210, 230, 210, 200, 180], ['singapore', 'calcutta', 'bombay'],
-      { refinery: 1, civilianFactory: 1 }],
-    ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo'],
-      { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
-
-    // === フィリピン・蘭印・豪州 ===
-    ['manila', 'マニラ・カビテ軍港（フィリピン）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [130, 160, 180, 170, 140], ['takao_tw', 'hong_kong', 'saigon', 'davao', 'palau'],
-      { ironMine: 1, refinery: 1, civilianFactory: 2 }],
+    ['busan', '釜山・鎮海要港（朝鮮南端）', '釜山', 'JP', 35.10, 129.04, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, false, [115, 145, 220, 180, 140], ['kitakyushu', 'sasebo', 'maizuru', 'keijo', 'dalian'], { civilianFactory: 2, cementPlant: 1 }],
+    ['keijo', '京城・仁川港（朝鮮中枢）', '京城', 'JP', 37.52, 126.85, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [110, 150, 240, 200, 160], ['busan', 'pyongyang', 'konan', 'dalian'], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2, cementPlant: 1 }],
+    ['pyongyang', '平壌・鎮南浦（大同江工業圏）', '平壌', 'JP', 38.95, 125.62, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [120, 170, 210, 190, 170], ['keijo', 'dalian', 'anzan'], { syntheticFuel: 1, steelWorks: 1, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
+    ['konan', '興南・咸興（朝鮮窒素・軽金属）', '興南', 'JP', 39.84, 127.54, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 3, false, [140, 160, 170, 190, 160], ['keijo', 'seishin'], { syntheticFuel: 2, aluminumSmelter: 3, ammoFactory: 1, civilianFactory: 1 }],
+    ['seishin', '清津港・茂山鉄山（北鮮重工業）', '清津', 'JP', 41.79, 129.78, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 4, false, [130, 150, 160, 180, 150], ['konan', 'maizuru'], { ironMine: 3, steelWorks: 2, syntheticFuel: 1, civilianFactory: 1 }],
+    ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'keijo', 'pyongyang', 'qingdao'], { refinery: 1, steelWorks: 1, ammoFactory: 1, cementPlant: 2, militaryFactory: 2, civilianFactory: 3 }],
+    ['anzan', '鞍山（昭和製鋼所・鞍山鉄山）', '鞍山', 'MAN', 41.11, 122.99, 'zone_manchuria', 2, 'major_island', 'airfield', 1, 0, false, [140, 180, 190, 170, 180], [], { ironMine: 4, steelWorks: 4, cementPlant: 1, civilianFactory: 1 }],
+    ['mukden', '奉天（奉天陸軍造兵廠・満州重工業）', '奉天', 'MAN', 41.80, 123.43, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [150, 230, 240, 190, 200], [], { steelWorks: 1, aluminumSmelter: 1, ammoFactory: 3, militaryFactory: 4, civilianFactory: 2 }],
+    ['fushun', '撫順（撫順炭鉱・人造石油工場）', '撫順', 'MAN', 41.88, 123.92, 'zone_manchuria', 3, 'major_island', 'emergency', 1, 0, false, [220, 110, 160, 160, 150], [], { syntheticFuel: 4, aluminumSmelter: 1, cementPlant: 1 }],
+    ['hsinking', '新京（満州国首都・中枢行政）', '新京', 'MAN', 43.88, 125.32, 'zone_manchuria', 1, 'major_island', 'airfield', 3, 0, false, [130, 160, 260, 190, 210], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
+    ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [], { militaryFactory: 1, civilianFactory: 2 }],
+    ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [], { civilianFactory: 1 }],
+    ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
+    ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'shanghai', 'yanan'], { civilianFactory: 1 }],
+    ['shanghai', '上海・舟山泊地', '上海', 'JP', 31.28, 121.62, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [110, 150, 200, 180, 150], ['sasebo', 'qingdao', 'nanjing', 'naha', 'takao_tw'], { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
+    ['nanjing', '南京・長江要衝', '南京', 'CN', 32.06, 118.79, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [60, 110, 180, 170, 90], ['shanghai', 'wuhan', 'yanan'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 1, false, [55, 105, 175, 165, 80], ['nanjing', 'chongqing', 'hong_kong'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 0, false, [55, 120, 190, 180, 85], ['wuhan', 'yanan', 'hanoi'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], ['qingdao', 'nanjing', 'chongqing'], { ammoFactory: 1, civilianFactory: 1 }],
+    ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'wuhan', 'hanoi', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
+    ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'chongqing', 'saigon'], { ironMine: 1, cementPlant: 1 }],
+    ['saigon', 'サイゴン・カムラン湾泊地', 'カムラン湾', 'TH', 11.88, 109.25, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [105, 115, 180, 150, 100], ['hanoi', 'bangkok', 'singapore', 'manila'], { civilianFactory: 1 }],
+    ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 260, 180, 110], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2 }],
+    ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['bangkok', 'saigon', 'batavia', 'rangoon', 'colombo'], { refinery: 2, ironMine: 2, bauxiteMine: 3, militaryFactory: 1, civilianFactory: 2 }],
+    ['rangoon', 'ラングーン・ビルマ要衝', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [95, 110, 210, 160, 100], ['bangkok', 'singapore', 'calcutta'], { oilField: 1, civilianFactory: 1 }],
+    ['calcutta', 'カルカッタ（ベンガル湾拠点）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo'], { ironMine: 2, steelWorks: 2, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
+    ['colombo', 'コロンボ・トリンコマリー軍港', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 4, 5, true, [210, 230, 210, 200, 180], ['singapore', 'calcutta', 'bombay'], { refinery: 1, civilianFactory: 1 }],
+    ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo'], { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
+    ['manila', 'マニラ・カビテ軍港（フィリピン）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [130, 160, 180, 170, 140], ['takao_tw', 'hong_kong', 'saigon', 'davao', 'palau'], { ironMine: 1, refinery: 1, civilianFactory: 2 }],
     ['davao', 'ダバオ・ミンダナオ基地', 'ダバオ', 'US', 7.07, 125.61, 'zone_philippines', 3, 'medium_island', 'airfield', 2, 3, false, [75, 85, 110, 110, 75], ['manila', 'palau', 'balikpapan'], {}],
-    ['batavia', 'バタビア・パレンバン油田地帯', 'パレンバン', 'NL', -2.85, 104.92, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 3, false, [360, 110, 160, 150, 120], ['singapore', 'soerabaja'],
-      { oilField: 5, refinery: 3, bauxiteMine: 2, civilianFactory: 1 }],
-    ['soerabaja', 'スラバヤ軍港（ジャワ島）', 'スラバヤ', 'NL', -7.25, 112.75, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 4, true, [260, 130, 170, 160, 130], ['batavia', 'balikpapan', 'darwin'],
-      { oilField: 2, refinery: 2, ammoFactory: 1, civilianFactory: 2 }],
-    ['balikpapan', 'バリクパパン・タラカン油田', 'バリクパパン', 'NL', -1.27, 116.83, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [320, 90, 120, 120, 95], ['soerabaja', 'davao', 'darwin'],
-      { oilField: 4, refinery: 2 }],
+    ['batavia', 'バタビア・パレンバン油田地帯', 'パレンバン', 'NL', -2.85, 104.92, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 3, false, [360, 110, 160, 150, 120], ['singapore', 'soerabaja'], { oilField: 5, refinery: 3, bauxiteMine: 2, civilianFactory: 1 }],
+    ['soerabaja', 'スラバヤ軍港（ジャワ島）', 'スラバヤ', 'NL', -7.25, 112.75, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 4, true, [260, 130, 170, 160, 130], ['batavia', 'balikpapan', 'darwin'], { oilField: 2, refinery: 2, ammoFactory: 1, civilianFactory: 2 }],
+    ['balikpapan', 'バリクパパン・タラカン油田', 'バリクパパン', 'NL', -1.27, 116.83, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [320, 90, 120, 120, 95], ['soerabaja', 'davao', 'darwin'], { oilField: 4, refinery: 2 }],
     ['darwin', 'ポートダーウィン基地', 'ダーウィン', 'AU', -12.46, 130.84, 'zone_timor_sea', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 140, 130, 110], ['soerabaja', 'balikpapan', 'port_moresby', 'brisbane'], {}],
     ['port_moresby', 'ポートモレスビー基地', 'モレスビー', 'AU', -9.45, 147.15, 'zone_coral_sea', 2, 'medium_island', 'airfield', 3, 3, false, [95, 120, 140, 130, 100], ['darwin', 'rabaul', 'guadalcanal', 'brisbane'], {}],
-    ['brisbane', 'ブリスベン・シドニー軍港', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 1, 'major_island', 'airfield', 4, 5, true, [190, 220, 260, 230, 200], ['darwin', 'port_moresby', 'espiritu_santo'],
-      { ironMine: 2, steelWorks: 2, bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 3 }],
-
-    // === 中部太平洋・南洋諸島・ハワイ・米西海岸 ===
-    ['palau', 'パラオ・コロール泊地', 'パラオ', 'JP', 7.34, 134.48, 'zone_carolines', 2, 'medium_island', 'seaplane', 3, 3, false, [85, 100, 95, 95, 85], ['manila', 'davao', 'saipan', 'truk'],
-      { bauxiteMine: 2 }],
+    ['brisbane', 'ブリスベン・シドニー軍港', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 1, 'major_island', 'airfield', 4, 5, true, [190, 220, 260, 230, 200], ['darwin', 'port_moresby', 'espiritu_santo'], { ironMine: 2, steelWorks: 2, bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 3 }],
+    ['palau', 'パラオ・コロール泊地', 'パラオ', 'JP', 7.34, 134.48, 'zone_carolines', 2, 'medium_island', 'seaplane', 3, 3, false, [85, 100, 95, 95, 85], ['manila', 'davao', 'saipan', 'truk'], { bauxiteMine: 2 }],
     ['saipan', 'サイパン・テニアン航空基地', 'サイパン', 'JP', 15.18, 145.75, 'zone_marianas', 2, 'medium_island', 'airfield', 4, 3, false, [90, 110, 120, 110, 100], ['yokosuka', 'chichijima', 'iwo_jima', 'takao_tw', 'palau', 'truk', 'wake'], {}],
-    ['truk', 'トラック諸島環礁（連合艦隊泊地）', 'トラック', 'JP', 7.42, 151.85, 'zone_carolines', 1, 'medium_island', 'airfield', 4, 5, true, [150, 180, 140, 130, 130], ['yokosuka', 'saipan', 'palau', 'rabaul', 'kwajalein'],
-      { ammoFactory: 1 }],
+    ['truk', 'トラック諸島環礁（連合艦隊泊地）', 'トラック', 'JP', 7.42, 151.85, 'zone_carolines', 1, 'medium_island', 'airfield', 4, 5, true, [150, 180, 140, 130, 130], ['yokosuka', 'saipan', 'palau', 'rabaul', 'kwajalein'], { ammoFactory: 1 }],
     ['wake', 'ウェーク島航空基地', 'ウェーク', 'US', 19.29, 166.65, 'zone_marshalls', 3, 'atoll', 'airfield', 2, 1, false, [45, 60, 50, 35, 45], ['saipan', 'kwajalein', 'midway'], {}],
     ['kwajalein', 'クェゼリン環礁（マーシャル方面）', 'クェゼリン', 'JP', 8.72, 167.73, 'zone_marshalls', 2, 'atoll', 'airfield', 3, 3, false, [70, 85, 70, 50, 60], ['truk', 'wake', 'pearl_harbor'], {}],
     ['rabaul', 'ラバウル要塞・シンプソン湾', 'ラバウル', 'JP', -4.20, 152.17, 'zone_solomons', 1, 'major_island', 'airfield', 5, 5, false, [130, 160, 150, 150, 120], ['truk', 'guadalcanal', 'port_moresby'], {}],
     ['guadalcanal', 'ガダルカナル・ツラギ泊地', 'ガダルカナル', 'US', -9.44, 160.05, 'zone_solomons', 2, 'medium_island', 'airfield', 2, 3, false, [80, 100, 110, 120, 80], ['rabaul', 'espiritu_santo', 'port_moresby'], {}],
     ['espiritu_santo', 'エスピリトゥサント・ヌメア', 'サント', 'US', -15.52, 167.18, 'zone_coral_sea', 2, 'major_island', 'airfield', 4, 4, false, [160, 190, 180, 170, 150], ['guadalcanal', 'brisbane', 'pearl_harbor'], {}],
     ['midway', 'ミッドウェー環礁基地', 'ミッドウェー', 'US', 28.21, -177.37, 'zone_central_pacific', 2, 'atoll', 'airfield', 3, 2, false, [65, 80, 70, 55, 60], ['wake', 'pearl_harbor', 'attu'], {}],
-    ['pearl_harbor', '真珠湾・オアフ島統合基地', '真珠湾', 'US', 21.35, -157.95, 'zone_central_pacific', 1, 'major_island', 'airfield', 5, 5, true, [420, 450, 420, 380, 380], ['midway', 'kwajalein', 'espiritu_santo', 'san_francisco', 'san_diego'],
-      { refinery: 2, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['pearl_harbor', '真珠湾・オアフ島統合基地', '真珠湾', 'US', 21.35, -157.95, 'zone_central_pacific', 1, 'major_island', 'airfield', 5, 5, true, [420, 450, 420, 380, 380], ['midway', 'kwajalein', 'espiritu_santo', 'san_francisco', 'san_diego'], { refinery: 2, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
     ['attu', 'アッツ島・キスカ島（アリューシャン）', 'アッツ島', 'US', 52.88, 173.15, 'zone_aleutians', 3, 'small_island', 'airfield', 1, 1, false, [40, 50, 50, 65, 40], ['paramushiro', 'midway', 'dutch_harbor'], {}],
     ['dutch_harbor', 'ダッチハーバー海軍基地', 'ダッチハーバー', 'US', 53.88, -166.54, 'zone_aleutians', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 130, 140, 110], ['attu', 'seattle'], {}],
-    ['seattle', 'シアトル・ブレマートン軍港', 'シアトル', 'US', 47.60, -122.33, 'zone_us_west_coast', 2, 'major_island', 'airfield', 4, 5, true, [340, 380, 380, 350, 340], ['dutch_harbor', 'san_francisco'],
-      { ironMine: 2, steelWorks: 3, bauxiteMine: 2, aluminumSmelter: 4, ammoFactory: 3, militaryFactory: 5, civilianFactory: 4 }],
-    ['san_francisco', 'サンフランシスコ・メアアイランド軍港', 'サンフランシスコ', 'US', 37.78, -122.50, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [480, 520, 500, 450, 460], ['seattle', 'san_diego', 'pearl_harbor'],
-      { oilField: 3, refinery: 4, ironMine: 3, steelWorks: 4, bauxiteMine: 3, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 3, militaryFactory: 6, civilianFactory: 6 }],
-    ['san_diego', 'サンディエゴ軍港（米太平洋艦隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor'],
-      { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
+    ['seattle', 'シアトル・ブレマートン軍港', 'シアトル', 'US', 47.60, -122.33, 'zone_us_west_coast', 2, 'major_island', 'airfield', 4, 5, true, [340, 380, 380, 350, 340], ['dutch_harbor', 'san_francisco'], { ironMine: 2, steelWorks: 3, bauxiteMine: 2, aluminumSmelter: 4, ammoFactory: 3, militaryFactory: 5, civilianFactory: 4 }],
+    ['san_francisco', 'サンフランシスコ・メアアイランド軍港', 'サンフランシスコ', 'US', 37.78, -122.50, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [480, 520, 500, 450, 460], ['seattle', 'san_diego', 'pearl_harbor'], { oilField: 3, refinery: 4, ironMine: 3, steelWorks: 4, bauxiteMine: 3, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 3, militaryFactory: 6, civilianFactory: 6 }],
+    ['san_diego', 'サンディエゴ軍港（米太平洋艦隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor'], { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
   ];
 
   // === 鉄道・主要陸路ネットワーク ===
   const STRATEGIC_RAILWAYS = [
-    ['dalian', 'anzan', '満鉄本線（大連—鞍山）'],
-    ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'],
-    ['mukden', 'fushun', '撫順線（奉天—撫順）'],
-    ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'],
-    ['hsinking', 'harbin', '京浜線（新京—ハルビン）'],
-    ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
-    ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'],
-    ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'],
-    ['busan', 'keijo', '京釜線（釜山—京城）'],
-    ['keijo', 'pyongyang', '京義線（京城—平壌）'],
-    ['pyongyang', 'mukden', '安奉線（平壌—安東—奉天）'],
-    ['keijo', 'konan', '京元・咸鏡線（京城—興南）'],
-    ['konan', 'seishin', '咸鏡線（興南—清津）'],
-    ['seishin', 'botanko', '図佳線（清津—牡丹江）'],
-    ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'],
-    ['ube', 'kure', '山陽本線（宇部—呉）'],
-    ['kure', 'osaka', '山陽本線（呉—阪神）'],
-    ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
-    ['nagoya', 'tokyo', '東海道本線（中京—京浜）'],
-    ['osaka', 'maizuru', '福知山・舞鶴線（阪神—舞鶴）'],
-    ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'],
-    ['niigata', 'tokyo', '上越線（新潟—京浜）'],
-    ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'],
-    ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
-    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'],
-    ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'],
-    ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
-    ['nanjing', 'qingdao', '津浦・膠済鉄道（南京—青島）'],
-    ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'],
-    ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'],
-    ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
+    ['dalian', 'anzan', '満鉄本線（大連—鞍山）'], ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'], ['mukden', 'fushun', '撫順線（奉天—撫順）'],
+    ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'], ['hsinking', 'harbin', '京浜線（新京—ハルビン）'], ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
+    ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'], ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'], ['busan', 'keijo', '京釜線（釜山—京城）'],
+    ['keijo', 'pyongyang', '京義線（京城—平壌）'], ['pyongyang', 'mukden', '安奉線（平壌—安東—奉天）'], ['keijo', 'konan', '京元・咸鏡線（京城—興南）'],
+    ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'],
+    ['ube', 'kure', '山陽本線（宇部—呉）'], ['kure', 'osaka', '山陽本線（呉—阪神）'], ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
+    ['nagoya', 'tokyo', '東海道本線（中京—京浜）'], ['osaka', 'maizuru', '福知山・舞鶴線（阪神—舞鶴）'], ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'],
+    ['niigata', 'tokyo', '上越線（新潟—京浜）'], ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'], ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
+    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
+    ['nanjing', 'qingdao', '津浦・膠済鉄道（南京—青島）'], ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'],
+    ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'], ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
   ].map(([from, to, name]) => ({ from, to, name }));
 
   const JP_HOMELAND_BASE_IDS = new Set([
@@ -437,161 +222,63 @@
     ['zone_us_west_coast', 'アメリカ西海岸・東太平洋', 38.0, -124.0, 480, 'us_west_coast']
   ].map(([id, name, lat, lon, radiusNm, tacticalTheaterId]) => ({ id, name, lat, lon, radiusNm, tacticalTheaterId }));
 
-  // === 各マスタ（ships.js / aircraft.js / ground.js）からの建造・生産カタログ自動抽出 ===
-  const resolveOwnersList = (obj) => {
-    if (Array.isArray(obj?.owners) && obj.owners.length) return obj.owners;
-    if (obj?.owner === 'BOTH') return ['JP', 'US'];
-    return obj?.owner ? [obj.owner] : ['JP'];
-  };
+  // === 各マスタからの建造・生産カタログ自動抽出 ===
+  const resolveOwnersList = (obj) => Array.isArray(obj?.owners) && obj.owners.length ? obj.owners : (obj?.owner === 'BOTH' ? ['JP', 'US'] : [obj?.owner || 'JP']);
+  const parseTriple = (v, def) => Array.isArray(v) ? v : [v?.fuel || def[0], v?.ammo || def[1], v?.cement || def[2]];
 
   function buildShipCatalogFromMaster() {
-    const classes = global.SolomonShips?.SHIP_CLASSES || {};
-    return Object.entries(classes)
-      .filter(([, sc]) => Boolean(sc?.build))
-      .map(([classKey, sc]) => {
-        const b = sc.build;
-        const [fuel, ammo, cement] = Array.isArray(b.cost) ? b.cost : [b.cost?.fuel || 100, b.cost?.ammo || 80, b.cost?.cement || 120];
-        return {
-          classKey,
-          role: sc.role || 'DD',
-          owner: b.owner || sc.owner || 'JP',
-          minYear: b.minYear || 1935,
-          buildDays: b.buildDays || 120,
-          reqTech: b.reqTech || null,
-          cost: { fuel, ammo, cement },
-          resourceCost: b.resourceCost ? { ...b.resourceCost } : {
-            iron: Math.round(cement * 0.85),
-            heavyOil: Math.round(fuel * 0.45),
-            ammo: Math.round(ammo * 0.35),
-            cement: Math.round(cement * 0.35)
-          },
-          defaultPrefix: b.prefix || sc.name
-        };
-      });
-  }
-
-  function buildAircraftCatalogFromMaster() {
-    const types = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
-    return Object.entries(types)
-      .filter(([, sp]) => Boolean(sp?.build))
-      .flatMap(([airKey, sp]) => {
-        const b = sp.build;
-        const [fuel, ammo, cement] = Array.isArray(b.cost) ? b.cost : [b.cost?.fuel || 100, b.cost?.ammo || 100, b.cost?.cement || 120];
-        const [sf, sa, sc] = Array.isArray(b.scrap) ? b.scrap : [b.scrap?.fuel || 30, b.scrap?.ammo || 30, b.scrap?.cement || 40];
-        return resolveOwnersList(sp).map((owner) => ({
-          airKey,
-          role: sp.role || 'fighter',
-          owner,
-          minYear: b.minYear || 1935,
-          lotSize: b.lotSize || 6,
-          buildDays: b.buildDays || 24,
-          reqTech: b.reqTech || null,
-          cost: { fuel, ammo, cement },
-          resourceCost: b.resourceCost ? { ...b.resourceCost } : {
-            aluminum: Math.round(cement * 0.65),
-            iron: Math.round(cement * 0.25),
-            avgas: Math.round(fuel * 0.45),
-            ammo: Math.round(ammo * 0.45)
-          },
-          scrapGain: b.scrapGain ? { ...b.scrapGain } : {
-            fuel: sf, ammo: sa, cement: sc,
-            aluminum: Math.round(sc * 0.55),
-            iron: Math.round(sc * 0.2)
-          }
-        }));
-      });
-  }
-
-  function buildGroundCatalogFromMaster() {
-    const types = global.SolomonGround?.GROUND_WEAPON_TYPES || {};
-    return Object.entries(types)
-      .filter(([, wp]) => Boolean(wp?.build))
-      .flatMap(([weaponKey, wp]) => {
-        const b = wp.build;
-        const [fuel, ammo, cement] = Array.isArray(b.cost) ? b.cost : [b.cost?.fuel || 80, b.cost?.ammo || 80, b.cost?.cement || 100];
-        const [sf, sa, sc] = Array.isArray(b.scrap) ? b.scrap : [b.scrap?.fuel || 25, b.scrap?.ammo || 25, b.scrap?.cement || 35];
-        return resolveOwnersList(wp).map((owner) => ({
-          weaponKey,
-          category: wp.category || 'artillery',
-          owner,
-          minYear: b.minYear || 1935,
-          lotSize: b.lotSize || 4,
-          buildDays: b.buildDays || 21,
-          reqTech: b.reqTech || null,
-          cost: { fuel, ammo, cement },
-          resourceCost: b.resourceCost ? { ...b.resourceCost } : {
-            iron: Math.round(cement * 0.75),
-            diesel: Math.round(fuel * 0.45),
-            ammo: Math.round(ammo * 0.45)
-          },
-          scrapGain: b.scrapGain ? { ...b.scrapGain } : {
-            fuel: sf, ammo: sa, cement: sc,
-            iron: Math.round(sc * 0.65)
-          }
-        }));
-      });
-  }
-
-  const SHIP_BUILD_CATALOG = buildShipCatalogFromMaster();
-  const AIRCRAFT_BUILD_CATALOG = buildAircraftCatalogFromMaster();
-  const GROUND_BUILD_CATALOG = buildGroundCatalogFromMaster();
-
-  function createInitialStockpile(side = 'JP', eraYear = 1935) {
-    if (side === 'JP') {
+    return Object.entries(global.SolomonShips?.SHIP_CLASSES || {}).filter(([, sc]) => Boolean(sc?.build)).map(([classKey, sc]) => {
+      const b = sc.build, [fuel, ammo, cement] = parseTriple(b.cost, [100, 80, 120]);
       return {
-        aircraft: eraYear <= 1936
-          ? { a2n_90: 24, d1a1_94: 18, b2m_89: 18, g2h_95: 9, alf_94: 8 }
-          : { zero_21: 24, val_11: 18, kate_12: 18, betty_11: 12, jake_0: 8 },
-        weapons: eraYear <= 1936
-          ? { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, daihatsu_lc: 12, bulldozer: 4 }
-          : { type92_hmg: 30, type96_25mm: 20, type97_chiha: 12, daihatsu_lc: 16, bulldozer: 6 }
+        classKey, role: sc.role || 'DD', owner: b.owner || sc.owner || 'JP', minYear: b.minYear || 1935, buildDays: b.buildDays || 120, reqTech: b.reqTech || null,
+        cost: { fuel, ammo, cement },
+        resourceCost: b.resourceCost ? { ...b.resourceCost } : { iron: Math.round(cement * 0.85), heavyOil: Math.round(fuel * 0.45), ammo: Math.round(ammo * 0.35), cement: Math.round(cement * 0.35) },
+        defaultPrefix: b.prefix || sc.name
       };
-    }
-    return { aircraft: {}, weapons: {} };
-  }
-
-  function isCatalogEntryUnlocked(entry, factions, eraYear, builderSide = null) {
-    if (!entry) return false;
-    if ((eraYear || 1935) < entry.minYear) return false;
-    const treeApi = global.SolomonTechTree;
-    if (!treeApi) return true;
-    const checkSide = builderSide || entry.owner;
-    const fState = factions?.[checkSide] || null;
-    if (entry.classKey) {
-      if (treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, checkSide, entry.classKey, eraYear)) return false;
-      if (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, checkSide, entry.classKey, eraYear)) return false;
-    }
-    if (entry.airKey) {
-      if (treeApi.isAircraftUnlocked && !treeApi.isAircraftUnlocked(fState, checkSide, entry.airKey, eraYear)) return false;
-    }
-    if (entry.reqTech) {
-      if (fState && Array.isArray(fState.unlockedTechs)) return fState.unlockedTechs.includes(entry.reqTech);
-      return false;
-    }
-    return true;
-  }
-
-  function getAvailableBuildCatalog(strategicState, owner = 'JP') {
-    const logi = global.SolomonLogistics;
-    const eraYear = strategicState?.eraYear || 1935;
-    const factions = strategicState?.factions || null;
-    return SHIP_BUILD_CATALOG.filter((c) => {
-      const sameOrAlly = c.owner === owner || Boolean(logi?.isAlliedFaction?.(c.owner, owner));
-      return sameOrAlly && isCatalogEntryUnlocked(c, factions, eraYear, owner);
     });
   }
 
-  function getAvailableAircraftCatalog(strategicState, owner = 'JP') {
-    const eraYear = strategicState?.eraYear || 1935;
-    const factions = strategicState?.factions || null;
-    return AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, factions, eraYear, owner));
+  function buildEquipmentCatalog(typesObj, isAir) {
+    const keyName = isAir ? 'airKey' : 'weaponKey', roleName = isAir ? 'role' : 'category', defRole = isAir ? 'fighter' : 'artillery';
+    return Object.entries(typesObj || {}).filter(([, sp]) => Boolean(sp?.build)).flatMap(([key, sp]) => {
+      const b = sp.build, [fuel, ammo, cement] = parseTriple(b.cost, isAir ? [100, 100, 120] : [80, 80, 100]);
+      const [sf, sa, sc] = parseTriple(b.scrap, isAir ? [30, 30, 40] : [25, 25, 35]);
+      return resolveOwnersList(sp).map((owner) => ({
+        [keyName]: key, [roleName]: sp[roleName] || defRole, owner,
+        minYear: b.minYear || 1935, lotSize: b.lotSize || (isAir ? 6 : 4), buildDays: b.buildDays || (isAir ? 24 : 21), reqTech: b.reqTech || null,
+        cost: { fuel, ammo, cement },
+        resourceCost: b.resourceCost ? { ...b.resourceCost } : (isAir
+          ? { aluminum: Math.round(cement * 0.65), iron: Math.round(cement * 0.25), avgas: Math.round(fuel * 0.45), ammo: Math.round(ammo * 0.45) }
+          : { iron: Math.round(cement * 0.75), diesel: Math.round(fuel * 0.45), ammo: Math.round(ammo * 0.45) }),
+        scrapGain: b.scrapGain ? { ...b.scrapGain } : { fuel: sf, ammo: sa, cement: sc, ...(isAir ? { aluminum: Math.round(sc * 0.55), iron: Math.round(sc * 0.2) } : { iron: Math.round(sc * 0.65) }) }
+      }));
+    });
   }
 
-  function getAvailableGroundCatalog(strategicState, owner = 'JP') {
-    const eraYear = strategicState?.eraYear || 1935;
-    const factions = strategicState?.factions || null;
-    return GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, factions, eraYear, owner));
+  const SHIP_BUILD_CATALOG = buildShipCatalogFromMaster();
+  const AIRCRAFT_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonAircraft?.AIRCRAFT_TYPES, true);
+  const GROUND_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonGround?.GROUND_WEAPON_TYPES, false);
+
+  function createInitialStockpile(side = 'JP', eraYear = 1935) {
+    if (side !== 'JP') return { aircraft: {}, weapons: {} };
+    return eraYear <= 1936
+      ? { aircraft: { a2n_90: 24, d1a1_94: 18, b2m_89: 18, g2h_95: 9, alf_94: 8 }, weapons: { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, daihatsu_lc: 12, bulldozer: 4 } }
+      : { aircraft: { zero_21: 24, val_11: 18, kate_12: 18, betty_11: 12, jake_0: 8 }, weapons: { type92_hmg: 30, type96_25mm: 20, type97_chiha: 12, daihatsu_lc: 16, bulldozer: 6 } };
   }
+
+  function isCatalogEntryUnlocked(entry, factions, eraYear, builderSide = null) {
+    if (!entry || (eraYear || 1935) < entry.minYear) return false;
+    const treeApi = global.SolomonTechTree;
+    if (!treeApi) return true;
+    const checkSide = builderSide || entry.owner, fState = factions?.[checkSide] || null;
+    if (entry.classKey && ((treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, checkSide, entry.classKey, eraYear)) || (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, checkSide, entry.classKey, eraYear)))) return false;
+    if (entry.airKey && treeApi.isAircraftUnlocked && !treeApi.isAircraftUnlocked(fState, checkSide, entry.airKey, eraYear)) return false;
+    return !entry.reqTech || Boolean(Array.isArray(fState?.unlockedTechs) && fState.unlockedTechs.includes(entry.reqTech));
+  }
+
+  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || Boolean(global.SolomonLogistics?.isAlliedFaction?.(c.owner, owner))) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
+  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
+  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
 
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
@@ -607,84 +294,66 @@
     ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
   ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
 
-  // 拠点ごとの一次資源埋蔵量上限（初期値の2倍まで増築可能・大鉱床発見で拡張）
-  function buildInitialResourceCaps(ind) {
-    return {
-      oilField: (ind.oilField || 0) > 0 ? Math.max(2, ind.oilField * 2) : 0,
-      ironMine: (ind.ironMine || 0) > 0 ? Math.max(2, ind.ironMine * 2) : 0,
-      bauxiteMine: (ind.bauxiteMine || 0) > 0 ? Math.max(2, ind.bauxiteMine * 2) : 0
-    };
-  }
+  const buildInitialResourceCaps = (ind) => ({
+    oilField: (ind.oilField || 0) > 0 ? Math.max(2, ind.oilField * 2) : 0,
+    ironMine: (ind.ironMine || 0) > 0 ? Math.max(2, ind.ironMine * 2) : 0,
+    bauxiteMine: (ind.bauxiteMine || 0) > 0 ? Math.max(2, ind.bauxiteMine * 2) : 0
+  });
 
-  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, owner) {
+  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard) {
     const ind = {
-      oilField: 0, refinery: 0, syntheticFuel: 0,
-      ironMine: 0, steelWorks: 0, bauxiteMine: 0, aluminumSmelter: 0,
-      ammoFactory: 0, cementPlant: 0, militaryFactory: 0, civilianFactory: 0,
-      ...(rawIndustry || {})
+      oilField: 0, refinery: 0, syntheticFuel: 0, ironMine: 0, steelWorks: 0, bauxiteMine: 0,
+      aluminumSmelter: 0, ammoFactory: 0, cementPlant: 0, militaryFactory: 0, civilianFactory: 0, ...(rawIndustry || {})
     };
-
-    const p = Math.max(1, portLv || 1);
-    const hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
+    const p = Math.max(1, portLv || 1), hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
     const innateCementProd = Math.max(15, Math.round(pc * 0.25));
 
     const stock = {
       crudeOil: ind.oilField > 0 ? ind.oilField * 900 : (ind.refinery > 0 ? ind.refinery * 650 : 0),
       heavyOil: Math.round(pf * (portLv > 0 ? 7 : 1.5)),
-      diesel:   Math.round(pf * (portLv > 0 ? 3.5 : 2)),
-      avgas:    Math.round(pf * (airLv > 0 ? 3.0 : 1.2)),
-      ironOre:  ind.ironMine > 0 ? ind.ironMine * 850 : (ind.steelWorks > 0 ? ind.steelWorks * 600 : 0),
-      iron:     ind.steelWorks > 0 ? ind.steelWorks * 520 : (isDockyard || hasHeavyInd ? 420 : 120),
-      bauxite:  ind.bauxiteMine > 0 ? ind.bauxiteMine * 700 : (ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 480 : 0),
+      diesel: Math.round(pf * (portLv > 0 ? 3.5 : 2)),
+      avgas: Math.round(pf * (airLv > 0 ? 3.0 : 1.2)),
+      ironOre: ind.ironMine > 0 ? ind.ironMine * 850 : (ind.steelWorks > 0 ? ind.steelWorks * 600 : 0),
+      iron: ind.steelWorks > 0 ? ind.steelWorks * 520 : (isDockyard || hasHeavyInd ? 420 : 120),
+      bauxite: ind.bauxiteMine > 0 ? ind.bauxiteMine * 700 : (ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 480 : 0),
       aluminum: ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 360 : (hasHeavyInd ? 180 : 40),
-      cement:   pc * 10 + ind.cementPlant * 350,
-      ammo:     pa * 12 + ind.ammoFactory * 400,
-      food:     pfo * 12,
-      water:    pw * 12
+      cement: pc * 10 + ind.cementPlant * 350,
+      ammo: pa * 12 + ind.ammoFactory * 400,
+      food: pfo * 12,
+      water: pw * 12
     };
     stock.fuel = stock.heavyOil + stock.diesel + stock.avgas;
 
     const baseProd = {
-      crudeOil: ind.oilField * 130,
-      heavyOil: ind.oilField >= 4 ? 35 : 0,
-      diesel: 0,
-      avgas: 0,
-      ironOre: ind.ironMine * 120,
-      iron: 0,
-      bauxite: ind.bauxiteMine * 105,
-      aluminum: 0,
-      cement: innateCementProd + ind.cementPlant * 75,
-      ammo: 0,
-      food: pfo,
-      water: pw,
-      fuel: pf
+      crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? 35 : 0, diesel: 0, avgas: 0,
+      ironOre: ind.ironMine * 120, iron: 0, bauxite: ind.bauxiteMine * 105, aluminum: 0,
+      cement: innateCementProd + ind.cementPlant * 75, ammo: 0, food: pfo, water: pw, fuel: pf
     };
 
     const maxStock = {
       crudeOil: p * 1200 + ind.oilField * 1500 + ind.refinery * 1200,
       heavyOil: p * 1100 + airLv * 250 + ind.refinery * 900,
-      diesel:   p * 750 + airLv * 180 + ind.refinery * 600,
-      avgas:    p * 650 + airLv * 450 + ind.refinery * 600,
-      ironOre:  p * 1100 + ind.ironMine * 1500 + ind.steelWorks * 1200,
-      iron:     p * 950 + (isDockyard ? 1200 : 0) + ind.steelWorks * 1000 + ind.militaryFactory * 500,
-      bauxite:  p * 950 + ind.bauxiteMine * 1400 + ind.aluminumSmelter * 1100,
+      diesel: p * 750 + airLv * 180 + ind.refinery * 600,
+      avgas: p * 650 + airLv * 450 + ind.refinery * 600,
+      ironOre: p * 1100 + ind.ironMine * 1500 + ind.steelWorks * 1200,
+      iron: p * 950 + (isDockyard ? 1200 : 0) + ind.steelWorks * 1000 + ind.militaryFactory * 500,
+      bauxite: p * 950 + ind.bauxiteMine * 1400 + ind.aluminumSmelter * 1100,
       aluminum: p * 750 + ind.aluminumSmelter * 900 + ind.militaryFactory * 450,
-      cement:   p * 850 + ind.cementPlant * 900,
-      ammo:     p * 1100 + airLv * 450 + ind.ammoFactory * 900,
-      food:     p * 1000 + airLv * 350,
-      water:    p * 900 + airLv * 300,
-      fuel:     p * 1800 + airLv * 600
+      cement: p * 850 + ind.cementPlant * 900,
+      ammo: p * 1100 + airLv * 450 + ind.ammoFactory * 900,
+      food: p * 1000 + airLv * 350,
+      water: p * 900 + airLv * 300,
+      fuel: p * 1800 + airLv * 600
     };
 
-    const resourceCaps = buildInitialResourceCaps(ind);
-    return { industry: ind, resourceCaps, innateCementProd, stock, baseProd, maxStock };
+    return { industry: ind, resourceCaps: buildInitialResourceCaps(ind), innateCementProd, stock, baseProd, maxStock };
   }
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
-    const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r]));
+    const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
-      if (scenarioId === 'long_1935_01_01') {
+      if (is1935) {
         if (id === 'shanghai') { owner = 'CN'; name = '上海（中華民国・国際都市）'; }
         else if (id === 'qingdao') owner = 'CN';
         else if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル島（未開発）'; short = 'ガダルカナル'; airLv = 0; portLv = 1; }
@@ -697,94 +366,40 @@
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
-        const is1935 = scenarioId === 'long_1935_01_01';
         if (owner === 'JP') {
-          if (is1935 && ['dalian', 'busan', 'keijo'].includes(id)) {
-            return [{
-              id: `${id}_garrison`, name: `${short}駐屯師団・戦車隊`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100,
-              equipment: { type92_hmg: 16, type91_10cm: 12, type89_iro: 10, daihatsu_lc: 8 }
-            }];
-          }
-          return [{
-            id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100,
-            equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, daihatsu_lc: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 }
-          }];
+          return is1935 && ['dalian', 'busan', 'keijo'].includes(id)
+            ? [{ id: `${id}_garrison`, name: `${short}駐屯師団・戦車隊`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, type89_iro: 10, daihatsu_lc: 8 } }]
+            : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, daihatsu_lc: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
         }
-        if (owner === 'CN') {
-          return [{
-            id: `${id}_garrison`, name: `国民革命軍 ${short}警備師団`, owner: 'CN', category: 'infantry', manpower: portLv >= 2 || tier === 1 ? 3600 : 2200, orgPct: 95,
-            equipment: { cn_75mm_field: 10, cn_20mm_aa: 6 }
-          }];
-        }
-        if (owner === 'CCP') {
-          return [{
-            id: `${id}_garrison`, name: `紅軍・八路軍 ${short}守備隊`, owner: 'CCP', category: 'infantry', manpower: 1800, orgPct: 95,
-            equipment: { cn_75mm_field: 4 }
-          }];
-        }
-        if (owner === 'MAN') {
-          return [{
-            id: `${id}_garrison`, name: `満州国軍 ${short}警備旅団`, owner: 'MAN', category: 'infantry', manpower: 1600, orgPct: 90,
-            equipment: { type92_hmg: 6, type91_10cm: 4 }
-          }];
-        }
-        return [{
-          id: `${id}_garrison`, name: `${short}守備・警備隊`, owner, category: 'infantry', manpower: portLv >= 4 ? 1800 : 800, orgPct: 100,
-          equipment: is1935 ? { us_5in51_coastal: 2 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }
-        }];
+        const presets = {
+          CN:  [`国民革命軍 ${short}警備師団`, portLv >= 2 || tier === 1 ? 3600 : 2200, 95, { cn_75mm_field: 10, cn_20mm_aa: 6 }],
+          CCP: [`紅軍・八路軍 ${short}守備隊`, 1800, 95, { cn_75mm_field: 4 }],
+          MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }]
+        };
+        const [gName, mp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? { us_5in51_coastal: 2 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
+        return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: org, equipment: eq }];
       };
 
-      let initAirUnits;
-      if (scenarioId === 'long_1935_01_01') {
-        if (id === 'yokosuka') initAirUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
-        else if (id === 'tokyo') initAirUnits = { a2n_90: 12 };
-        else if (id === 'kure') initAirUnits = { a2n_90: 12, b2m_89: 12 };
-        else if (id === 'sasebo') initAirUnits = { a2n_90: 12, g2h_95: 9, h4h_91: 4 };
-        else if (id === 'takao_tw') initAirUnits = { a2n_90: 12, g2h_95: 12 };
-        else if (id === 'dalian') initAirUnits = { a2n_90: 9, g2h_95: 6 };
-        else if (id === 'mukden') initAirUnits = { a2n_90: 9 };
-        else if (id === 'nanjing') initAirUnits = { hawk_3: 18 };
-        else if (id === 'shanghai') initAirUnits = { hawk_3: 15 };
-        else if (id === 'wuhan') initAirUnits = { hawk_3: 12 };
-        else if (id === 'pearl_harbor') initAirUnits = { pby_5: 6 };
-        else if (id === 'singapore') initAirUnits = { pby_5: 4 };
-      }
+      const initAir1935 = {
+        yokosuka: { a2n_90: 18, d1a1_94: 12, h4h_91: 4 }, tokyo: { a2n_90: 12 }, kure: { a2n_90: 12, b2m_89: 12 },
+        sasebo: { a2n_90: 12, g2h_95: 9, h4h_91: 4 }, takao_tw: { a2n_90: 12, g2h_95: 12 }, dalian: { a2n_90: 9, g2h_95: 6 },
+        mukden: { a2n_90: 9 }, nanjing: { hawk_3: 18 }, shanghai: { hawk_3: 15 }, wuhan: { hawk_3: 12 }, pearl_harbor: { pby_5: 6 }, singapore: { pby_5: 4 }
+      };
 
-      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard, owner);
+      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard);
       const isPort = (portLv || 0) > 0;
-
-      const landRoutes = STRATEGIC_RAILWAYS
-        .filter((rw) => rw.from === id || rw.to === id)
-        .map((rw) => {
-          const peerId = rw.from === id ? rw.to : rw.from;
-          const d = rowMap.get(peerId);
-          return {
-            to: peerId,
-            terrain: 'railway',
-            name: rw.name,
-            nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120
-          };
-        });
+      const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
+        const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
+        return { to: peerId, terrain: 'railway', name: rw.name, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
+      });
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: terrainSize === 'atoll' ? 'none' : 'river',
-        isPort,
-        canLand: isPort,
-        ...stock,
+        waterSource: terrainSize === 'atoll' ? 'none' : 'river', isPort, canLand: isPort, ...stock,
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
-        industry,
-        resourceCaps,
-        innateCementProd,
-        discoveredDepositIds: [],
-        industryDamage: {},
-        industryStatus: {},
-        prodPerTurn: baseProd,
-        maxStock,
-        runwayDamage: 0,
-        airUnits: initAirUnits,
-        groundUnits: buildInitialGround(),
-        knownBy: { JP: true, US: true, CN: true },
+        industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
+        prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? initAir1935[id] : undefined,
+        groundUnits: buildInitialGround(), knownBy: { JP: true, US: true, CN: true },
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);
           return { to: toId, waypoints: [], nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
@@ -822,71 +437,45 @@
     if (scenarioId === 'long_1935_01_01') {
       return [
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
-          mkShip('扶桑', 'fuso_bb', { alf_94: 2 }),
-          mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
-          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }),
-          mkShip('比叡', 'kongo_1935_bb', { alf_94: 2 }),
-          mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
-          mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
+          mkShip('扶桑', 'fuso_bb', { alf_94: 2 }), mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
+          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('比叡', 'kongo_1935_bb', { alf_94: 2 }),
+          mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
           mkShip('吹雪', 'fubuki_dd'), mkShip('白雪', 'fubuki_dd'), mkShip('初雪', 'fubuki_dd'), mkShip('叢雲', 'fubuki_dd')
         ]),
         mkFleet('jp_1935_2nd_fleet', '第二艦隊（二航戦・条約型巡洋艦隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2900, [
-          mkShip('加賀', 'kaga_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
-          mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, b2m_89: 12 }),
-          mkShip('妙高', 'myoko_ca', { alf_94: 2 }),
-          mkShip('高雄', 'takao_ca', { alf_94: 2 }),
-          mkShip('最上', 'mogami_cl', { alf_94: 2 }),
-          mkShip('三隈', 'mogami_cl', { alf_94: 2 }),
+          mkShip('加賀', 'kaga_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }), mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, b2m_89: 12 }),
+          mkShip('妙高', 'myoko_ca', { alf_94: 2 }), mkShip('高雄', 'takao_ca', { alf_94: 2 }),
+          mkShip('最上', 'mogami_cl', { alf_94: 2 }), mkShip('三隈', 'mogami_cl', { alf_94: 2 }),
           mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
         ]),
         mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・佐世保警備隊）', '第三艦隊', 'JP', 'CL', 'double_column', 'sasebo', 2100, [
-          mkShip('球磨', 'kuma_cl', { alf_94: 1 }),
-          mkShip('多摩', 'kuma_cl', { alf_94: 1 }),
-          mkShip('夕張', 'yubari_cl'),
-          mkShip('天龍', 'tenryu_cl'),
-          mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
+          mkShip('球磨', 'kuma_cl', { alf_94: 1 }), mkShip('多摩', 'kuma_cl', { alf_94: 1 }),
+          mkShip('夕張', 'yubari_cl'), mkShip('天龍', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
         ]),
-        mkFleet('jp_1935_sub_ron', '第一潜水戦隊（海大型潜水艦隊）', '第一潜戦', 'JP', 'SS', 'double_column', 'kure', 1200, [
-          mkShip('伊53', 'kaidai_ss')
-        ]),
+        mkFleet('jp_1935_sub_ron', '第一潜水戦隊（海大型潜水艦隊）', '第一潜戦', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊53', 'kaidai_ss')]),
         mkFleet('jp_1935_south_seas', '第四艦隊（南洋警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'truk', 1800, [
-          mkShip('神通', 'sendai_cl', { alf_94: 1 }),
-          mkShip('神風', 'kamikaze_dd'),
-          mkShip('特設輸送船1号', 'tp_transport'),
-          mkShip('特設輸送船2号', 'tp_transport')
+          mkShip('神通', 'sendai_cl', { alf_94: 1 }), mkShip('神風', 'kamikaze_dd'), mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
         ]),
         mkFleet('jp_1935_manchu_convoy', '日満連絡輸送船団（大連—北九州航路）', '日満輸送船団', 'JP', 'TP', 'double_column', 'dalian', 1500, [
-          mkShip('特設輸送船3号', 'tp_transport'),
-          mkShip('特設輸送船4号', 'tp_transport'),
-          mkShip('特設輸送船5号', 'tp_transport')
+          mkShip('特設輸送船3号', 'tp_transport'), mkShip('特設輸送船4号', 'tp_transport'), mkShip('特設輸送船5号', 'tp_transport')
         ]),
         mkFleet('cn_1935_1st_fleet', '中華民国海軍第一艦隊（上海・呉淞駐留）', '民国第一艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1400, [
-          mkShip('寧海', 'yubari_cl'),
-          mkShip('平海', 'yubari_cl'),
-          mkShip('海容', 'tenryu_cl'),
-          mkShip('逸仙', 'pb_patrol')
+          mkShip('寧海', 'yubari_cl'), mkShip('平海', 'yubari_cl'), mkShip('海容', 'tenryu_cl'), mkShip('逸仙', 'pb_patrol')
         ]),
         mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [
-          mkShip('応瑞', 'tenryu_cl'),
-          mkShip('肇和', 'tenryu_cl'),
-          mkShip('永健', 'pb_patrol')
+          mkShip('応瑞', 'tenryu_cl'), mkShip('肇和', 'tenryu_cl'), mkShip('永健', 'pb_patrol')
         ]),
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
-          mkShip('海圻', 'kuma_cl'),
-          mkShip('海琛', 'tenryu_cl')
+          mkShip('海圻', 'kuma_cl'), mkShip('海琛', 'tenryu_cl')
         ]),
         mkFleet('us_1935_pacific', '米合衆国艦隊（真珠湾・西岸警備隊）', '米太平洋警備', 'US', 'CV', 'double_column', 'pearl_harbor', 3200, [
-          mkShip('レキシントン', 'lexington_cv', { f4f_4: 12, sbd_3: 12 }),
-          mkShip('ペンサコーラ', 'pensacola_ca'),
-          mkShip('ファラガット', 'farragut_dd')
+          mkShip('レキシントン', 'lexington_cv', { f4f_4: 12, sbd_3: 12 }), mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ファラガット', 'farragut_dd')
         ]),
         mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備隊）', '米アジア警備', 'US', 'CA', 'double_column', 'manila', 1600, [
-          mkShip('ヒューストン', 'neworleans_ca'),
-          mkShip('S-38', 's_boat_ss')
+          mkShip('ヒューストン', 'neworleans_ca'), mkShip('S-38', 's_boat_ss')
         ]),
         mkFleet('uk_1935_china_station', '英支那艦隊（シンガポール警備隊）', '英極東警備', 'UK', 'CA', 'double_column', 'singapore', 1800, [
-          mkShip('ケント', 'neworleans_ca'),
-          mkShip('テネドス', 'farragut_dd')
+          mkShip('ケント', 'neworleans_ca'), mkShip('テネドス', 'farragut_dd')
         ])
       ];
     }
@@ -915,17 +504,10 @@
 
     const initialAutoConvoys = sc.id === 'long_1935_01_01' && playerSide === 'JP'
       ? [{
-          id: 'auto_convoy_dalian_kitakyushu',
-          name: '日満資源還送航路（大連⇔北九州）',
-          owner: 'JP',
-          fleetId: 'jp_1935_manchu_convoy',
-          fromBaseId: 'dalian',
-          toBaseId: 'kitakyushu',
-          outboundResources: ['ironOre', 'iron', 'food'],
-          returnResources: ['ammo', 'cement', 'heavyOil'],
-          phase: 'outbound',
-          departedTurn: -1,
-          active: true
+          id: 'auto_convoy_dalian_kitakyushu', name: '日満資源還送航路（大連⇔北九州）', owner: 'JP',
+          fleetId: 'jp_1935_manchu_convoy', fromBaseId: 'dalian', toBaseId: 'kitakyushu',
+          outboundResources: ['ironOre', 'iron', 'food'], returnResources: ['ammo', 'cement', 'heavyOil'],
+          phase: 'outbound', departedTurn: -1, active: true
         }]
       : [];
 
@@ -933,9 +515,7 @@
       mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
       stockpile: createInitialStockpile(playerSide, sc.startYear),
-      factoryQueue: [],
-      facilityQueue: [],
-      autoConvoys: initialAutoConvoys,
+      factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys,
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
