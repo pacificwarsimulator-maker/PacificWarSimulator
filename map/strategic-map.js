@@ -361,7 +361,6 @@
         if (!b1 || !b2) return;
         const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
         if (Math.max(p1.x, p2.x) < -20 || Math.min(p1.x, p2.x) > w + 20 || Math.max(p1.y, p2.y) < -20 || Math.min(p1.y, p2.y) > h + 20) return;
-        // 枕木風の鉄道ライン表現
         ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
         ctx.lineWidth = s >= 6.0 ? 2.4 : 1.8;
         ctx.setLineDash([4, 3]);
@@ -425,7 +424,7 @@
     });
     ctx.setLineDash([]); ctx.restore();
 
-    // 6. 拠点マーカー（外交関係4色・港湾/工廠/内陸の形状差別化）
+    // 6. 拠点マーカー（外交関係4色・港湾/工廠/内陸の形状差別化・原料不足警告バッジ）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     [...bases].sort((a, b) => {
       const aSel = (selType === 'base' && selId === a.id) || selectedDockedBaseId === a.id ? 0 : 1;
@@ -438,6 +437,10 @@
       if (pos.x < -30 || pos.x > w + 30 || pos.y < -30 || pos.y > h + 30) return;
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth), dockedCnt = dockedCountByBase.get(b.id) || 0;
       const isInland = b.isPort === false || (b.portLv || 0) <= 0;
+      const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
+      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st && st.shortageKey) : [];
+      const hasStoppedFac = shortageStates.some((st) => st.ratio <= 0);
+      const hasShortage = shortageStates.length > 0;
 
       ctx.save();
       if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.stroke(); }
@@ -452,17 +455,33 @@
       }
       ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
 
+      // 在泊艦隊インジケーター（右上）
       if (dockedCnt > 0) {
         ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.arc(pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
+      // 原料不足・精製停止インジケーター（左上）
+      if (hasShortage) {
+        const wx = pos.x - radius - 2.2, wy = pos.y - radius - 2.2;
+        ctx.fillStyle = hasStoppedFac ? '#ef4444' : '#f59e0b';
+        ctx.strokeStyle = '#040b12';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(wx, wy, 4.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 7.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', wx, wy + 2.6);
+        ctx.textAlign = 'left';
+      }
+
+      const warnPrefix = hasShortage && s >= 2.6 ? '⚠' : '';
       const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `⚓${dockedCnt}` : isInland && s >= 4.0 ? '🏭' : (b.isDockyard && s >= 1.8 ? '⚓' : '');
-      const bLabel = `${prefixIcon}${b.short}`;
+      const bLabel = `${warnPrefix}${prefixIcon}${b.short}`;
       const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
       for (const [lx, ly] of [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12]]) {
-        if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : null, w, h, occupied, 12, { type: 'base', item: b })) break;
+        if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b })) break;
       }
       ctx.restore();
     });
