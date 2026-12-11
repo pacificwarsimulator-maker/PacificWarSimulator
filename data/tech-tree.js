@@ -444,8 +444,11 @@
     const roleDefs = global.SolomonShips?.SHIP_ROLE_DEFS || {};
     const formations = global.SolomonShips?.FLEET_FORMATIONS || {};
     const airTypes = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
+    const groundTypes = global.SolomonGround?.GROUND_WEAPON_TYPES || {};
     const torpProfiles = global.SolomonAircraft?.TORPEDO_PROFILES?.[baseSide]?.variants || {};
     const buildCatalog = global.SolomonStrategicWorld?.SHIP_BUILD_CATALOG || [];
+    const airCatalog = global.SolomonStrategicWorld?.AIRCRAFT_BUILD_CATALOG || [];
+    const groundCatalog = global.SolomonStrategicWorld?.GROUND_BUILD_CATALOG || [];
 
     const badges = [];
     const lines = [];
@@ -552,7 +555,9 @@
         });
       });
 
-      (ef.unlockAir || []).forEach((ak) => {
+      const extraReqAir = airCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.airKey);
+      const airKeys = Array.from(new Set([...(ef.unlockAir || []), ...extraReqAir]));
+      airKeys.forEach((ak) => {
         const sp = airTypes[ak];
         if (!sp) {
           badges.push(`✈ 新機種: ${ak}`);
@@ -569,6 +574,19 @@
           cat: `新鋭航空機（${catLabel}）`,
           label: sp.name,
           detail: `速度 ${sp.speedKt}kt / 行動半径 ${sp.rangeNm}nm / ${atkInfo}（${sp.traitLabel}）`,
+          isUpgrade: true
+        });
+      });
+
+      const extraReqGround = Array.from(new Set(groundCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.weaponKey)));
+      extraReqGround.forEach((wk) => {
+        const wp = groundTypes[wk];
+        if (!wp) return;
+        badges.push(`🛡 ${wp.name}`);
+        lines.push({
+          cat: '陸軍工廠生産解禁',
+          label: wp.name,
+          detail: wp.note || '陸軍工廠にて新規量産が可能になります',
           isUpgrade: true
         });
       });
