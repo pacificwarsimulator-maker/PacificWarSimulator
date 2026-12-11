@@ -1,0 +1,356 @@
+(function(global) {
+  const getLogi = () => global.SolomonLogistics || {};
+  const getWorld = () => global.SolomonStrategicWorld || {};
+  const getEcon = () => global.SolomonStrategicEconomy || {};
+
+  // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
+  const AI_FACTION_DOCTRINES = {
+    US: {
+      priorityZones: ['zone_central_pacific', 'zone_solomons', 'zone_coral_sea', 'zone_marshalls', 'zone_marianas', 'zone_philippines'],
+      shipPriority: ['CV', 'CVL', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],
+      desiredFleetCount: 6,
+      mobilizationYear: 1940
+    },
+    UK: {
+      priorityZones: ['zone_malacca', 'zone_indian_ocean', 'zone_south_china_sea', 'zone_java_sea'],
+      shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'TP'],
+      desiredFleetCount: 4,
+      mobilizationYear: 1939
+    },
+    NL: {
+      priorityZones: ['zone_java_sea', 'zone_malacca', 'zone_timor_sea'],
+      shipPriority: ['CL', 'DD', 'SS', 'TP'],
+      desiredFleetCount: 3,
+      mobilizationYear: 1940
+    },
+    AU: {
+      priorityZones: ['zone_coral_sea', 'zone_solomons', 'zone_tasman', 'zone_timor_sea'],
+      shipPriority: ['CA', 'CL', 'DD', 'TP'],
+      desiredFleetCount: 3,
+      mobilizationYear: 1939
+    },
+    CN: {
+      priorityZones: ['zone_east_china_sea', 'zone_yellow_sea', 'zone_china_inland'],
+      shipPriority: ['CL', 'PB', 'DD'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1937
+    },
+    CCP: {
+      priorityZones: ['zone_china_inland'],
+      shipPriority: [],
+      desiredFleetCount: 0,
+      mobilizationYear: 1937
+    },
+    MAN: {
+      priorityZones: ['zone_yellow_sea', 'zone_manchuria'],
+      shipPriority: ['TP', 'PB', 'DD'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1937
+    },
+    TH: {
+      priorityZones: ['zone_gulf_of_thailand', 'zone_south_china_sea', 'zone_malacca'],
+      shipPriority: ['CL', 'DD', 'PB', 'TP'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1940
+    },
+    DE: {
+      priorityZones: ['zone_indian_ocean', 'zone_malacca'],
+      shipPriority: ['SS', 'CA'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1939
+    },
+    IT: {
+      priorityZones: ['zone_indian_ocean'],
+      shipPriority: ['SS', 'CL', 'DD'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1940
+    },
+    JP: {
+      priorityZones: ['zone_east_china_sea', 'zone_south_china_sea', 'zone_marianas', 'zone_carolines', 'zone_solomons'],
+      shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],
+      desiredFleetCount: 6,
+      mobilizationYear: 1937
+    }
+  };
+
+  function isFactionAtWarWithAnyone(side, eraYear, eraMonth) {
+    const logi = getLogi();
+    const all = logi.ALL_FACTIONS || ['JP', 'US'];
+    return all.some((other) => other !== side && logi.areFactionsAtWar?.(side, other, eraYear, eraMonth));
+  }
+
+  // 1. AIの産業施設建設・大鉱床試掘
+  function runAiIndustry(strategicState, side, eraYear, logs) {
+    const econ = getEcon(), world = getWorld();
+    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side);
+    if (!ownBases.length) return;
+
+    // 潜在大規模鉱床（大慶油田・スマトラミナス等）があれば優先試掘
+    for (const b of ownBases) {
+      const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[b.id];
+      if (dep && eraYear >= dep.minYear && !(b.discoveredDepositIds || []).includes(dep.id)) {
+        const res = econ.startDepositSurvey?.(strategicState, b);
+        if (res?.ok && side === 'MAN') {
+          logs.push(`【同盟国報告】${b.short}にて「${dep.name}」の地質試掘計画が開始されました。`);
+        }
+        return;
+      }
+    }
+
+    // 原料不足が起きている拠点、または主要拠点の工業力を増強
+    const targetBase = ownBases
+      .slice()
+      .sort((a, b) => {
+        const aShort = Object.values(a.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
+        const bShort = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
+        if (aShort !== bShort) return bShort - aShort;
+        return (a.tier || 2) - (b.tier || 2);
+      })[0];
+
+    if (!targetBase || (targetBase.cement || 0) < 260 || (targetBase.iron || 0) < 220) return;
+
+    const ind = targetBase.industry || {};
+    const candidates = [];
+    if ((ind.oilField || 0) > 0) candidates.push('oilField');
+    if ((ind.ironMine || 0) > 0) candidates.push('ironMine');
+    if ((ind.bauxiteMine || 0) > 0) candidates.push('bauxiteMine');
+    if ((targetBase.crudeOil || 0) > 400 && (ind.refinery || 0) < 4) candidates.push('refinery');
+    if ((targetBase.ironOre || 0) > 400 && (ind.steelWorks || 0) < 4) candidates.push('steelWorks');
+    if ((ind.militaryFactory || 0) < 4 && (targetBase.tier || 2) <= 2) candidates.push('militaryFactory');
+    if ((ind.civilianFactory || 0) < 3 && (targetBase.tier || 2) <= 2) candidates.push('civilianFactory');
+
+    for (const fk of candidates) {
+      const r = econ.startFacilityConstruction?.(strategicState, targetBase, fk);
+      if (r?.ok) break;
+    }
+  }
+
+  // 2. AIの造船・艦隊補充
+  function runAiShipbuilding(strategicState, side, doctrine, atWar) {
+    const econ = getEcon(), world = getWorld(), shipApi = global.SolomonShips;
+    if (!shipApi) return;
+
+    const dockyards = (strategicState.bases || []).filter((b) => b.owner === side && b.isDockyard && (b.portLv || 0) >= 4);
+    if (!dockyards.length) return;
+
+    const catalog = world.getAvailableBuildCatalog?.(strategicState, side) || [];
+    if (!catalog.length) return;
+
+    const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
+    const totalShips = ownFleets.reduce((acc, f) => acc + (f.ships || []).filter((sh) => !sh.sunk).length, 0);
+    const tpCount = ownFleets.filter((f) => f.type === 'TP').length;
+
+    const roleOrder = tpCount < 2
+      ? ['TP', ...(doctrine.shipPriority || [])]
+      : (doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB']);
+
+    for (const dy of dockyards) {
+      const queuedHere = (strategicState.buildQueue || []).filter((q) => q.baseId === dy.id).length;
+      const maxSlots = atWar ? 3 : 1;
+      if (queuedHere >= maxSlots) continue;
+      if ((dy.iron || 0) < 260 || (dy.heavyOil || 0) < 180 || (dy.cement || 0) < 140) continue;
+
+      let chosen = null;
+      for (const role of roleOrder) {
+        const matches = catalog.filter((c) => {
+          const r = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
+          return r === role && (dy.iron || 0) >= (c.resourceCost?.iron || 150) && (dy.heavyOil || 0) >= (c.resourceCost?.heavyOil || 100);
+        });
+        if (matches.length) {
+          chosen = matches[matches.length - 1];
+          break;
+        }
+      }
+      if (!chosen && totalShips < 18) chosen = catalog[0];
+      if (chosen) econ.startShipConstruction?.(strategicState, dy, chosen.classKey);
+    }
+  }
+
+  // 3. AIの航空機・陸戦兵器生産＆前線配備
+  function runAiMilitaryProduction(strategicState, side, atWar) {
+    const world = getWorld(), airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
+    const prodBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.industry?.militaryFactory || 0) > 0);
+    if (!prodBases.length) return;
+
+    const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
+    const groundCat = world.getAvailableGroundCatalog?.(strategicState, side) || [];
+    const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0;
+
+    // 拠点で直接航空隊・守備隊を補充（AIは自国拠点の資材を直接消費して配備）
+    prodBases.slice(0, 2).forEach((b) => {
+      const totalAir = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+      const airCap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0);
+      if (airCap > totalAir + 6 && airCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
+        const pick = airCat[Math.floor(Math.random() * airCat.length)];
+        const addCnt = Math.min(pick.lotSize || 6, airCap - totalAir);
+        if (addCnt > 0) {
+          b.aluminum = Math.max(0, (b.aluminum || 0) - 65);
+          b.avgas = Math.max(0, (b.avgas || 0) - 40);
+          airApi?.initBaseAirUnits?.(b);
+          b.airUnits[pick.airKey] = (b.airUnits[pick.airKey] || 0) + addCnt;
+          getEcon().syncBaseFuelTotal?.(b);
+        }
+      }
+
+      if (atWar && groundCat.length && (b.iron || 0) >= 70 && (b.ammo || 0) >= 60) {
+        const gPick = groundCat[Math.floor(Math.random() * groundCat.length)];
+        const unit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
+        if (unit) {
+          b.iron = Math.max(0, (b.iron || 0) - 55);
+          b.ammo = Math.max(0, (b.ammo || 0) - 45);
+          if (!unit.equipment) unit.equipment = {};
+          unit.equipment[gPick.weaponKey] = (unit.equipment[gPick.weaponKey] || 0) + Math.max(2, Math.round((gPick.lotSize || 4) * Math.sqrt(prodMul)));
+        }
+      }
+    });
+
+    // 前線航空基地への補充（中国・南洋・ハワイ・シンガポール等）
+    if (atWar && airCat.length) {
+      const frontBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.airbaseLv || 0) >= 2 && (b.runwayDamage || 0) < 70);
+      frontBases.forEach((fb) => {
+        const cur = Object.values(fb.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+        const cap = (fb.airbaseLv || 0) * (fb.airType === 'airfield' ? 24 : 12);
+        if (cur < cap * 0.5 && (fb.avgas || 0) >= 80) {
+          const pick = airCat[airCat.length - 1];
+          airApi?.initBaseAirUnits?.(fb);
+          fb.airUnits[pick.airKey] = (fb.airUnits[pick.airKey] || 0) + 6;
+          fb.avgas = Math.max(0, (fb.avgas || 0) - 45);
+          getEcon().syncBaseFuelTotal?.(fb);
+        }
+      });
+    }
+  }
+
+  // 4. AIの単艦新造艦統合＆艦隊戦略移動
+  function runAiFleetOperations(strategicState, side, doctrine, atWar, eraYear, eraMonth) {
+    const logi = getLogi(), world = getWorld(), shipApi = global.SolomonShips;
+    if (!shipApi) return;
+
+    const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
+    if (!ownFleets.length) return;
+
+    // 同じ港に入港中の小規模艦隊を主力艦隊へ統合（艦数上限まで）
+    const mainFleets = ownFleets.filter((f) => f.type !== 'TP' && f.type !== 'SS');
+    const tinyFleets = ownFleets.filter((f) => f.dockedBaseId && f.type !== 'TP' && f.type !== 'SS' && (f.ships || []).filter((s) => !s.sunk).length <= 2);
+    tinyFleets.forEach((tf) => {
+      const host = mainFleets.find((mf) => mf.id !== tf.id && mf.dockedBaseId === tf.dockedBaseId && (mf.ships || []).filter((s) => !s.sunk).length <= 10);
+      if (host) shipApi.mergeFleets?.(host, tf, strategicState);
+    });
+
+    const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 2);
+    const enemyFleets = (strategicState.fleets || []).filter((f) => !f.dockedBaseId && logi.areFactionsAtWar?.(side, f.owner, eraYear, eraMonth) && (f.ships || []).some((s) => !s.sunk));
+    const priorityZones = (world.STRATEGIC_SEA_ZONES || []).filter((z) => (doctrine.priorityZones || []).includes(z.id));
+
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.owner !== side) return;
+      const alive = (f.ships || []).filter((sh) => !sh.sunk);
+      if (!alive.length) return;
+      if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
+      if (f.waypoints?.length) return;
+
+      // 損傷艦や弾薬・燃料低下時は最寄り味方軍港へ帰投して自動補給
+      const needsResupply = (f.fuel || 0) < (f.maxFuel || 1000) * 0.42 || (f.ammoPct ?? 100) < 55;
+      const hasDamaged = alive.some((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2);
+
+      if ((needsResupply || hasDamaged) && ownPorts.length) {
+        const nearestPort = ownPorts
+          .slice()
+          .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0];
+        if (nearestPort) {
+          const dist = logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon);
+          if (dist <= 30) {
+            f.dockedBaseId = nearestPort.id;
+            f.lat = nearestPort.lat;
+            f.lon = nearestPort.lon;
+          } else {
+            f.dockedBaseId = null;
+            f.waypoints = [[nearestPort.lat, nearestPort.lon]];
+          }
+        }
+        return;
+      }
+
+      // 平時は軍港待機（必要時のみ哨戒移動）
+      if (!atWar) {
+        if (!f.dockedBaseId && ownPorts.length) {
+          const home = ownPorts.slice().sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0];
+          if (home) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) <= 30) {
+              f.dockedBaseId = home.id; f.lat = home.lat; f.lon = home.lon;
+            } else {
+              f.waypoints = [[home.lat, home.lon]];
+            }
+          }
+        }
+        return;
+      }
+
+      // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
+      if (f.type === 'TP') {
+        if (ownPorts.length >= 2 && Math.random() < 0.35) {
+          const dest = ownPorts[Math.floor(Math.random() * ownPorts.length)];
+          if (dest && dest.id !== f.dockedBaseId) {
+            f.dockedBaseId = null;
+            f.waypoints = [[dest.lat, dest.lon]];
+          }
+        }
+        return;
+      }
+
+      // 交戦相手の艦隊が近くにいる場合は迎撃へ
+      const nearbyEnemy = enemyFleets
+        .map((ef) => ({ ef, dist: logi.calcNauticalMiles(f.lat, f.lon, ef.lat, ef.lon) }))
+        .filter((x) => x.dist <= 950)
+        .sort((a, b) => a.dist - b.dist)[0];
+
+      if (nearbyEnemy && Math.random() < 0.55) {
+        f.dockedBaseId = null;
+        f.waypoints = [[nearbyEnemy.ef.lat, nearbyEnemy.ef.lon]];
+        return;
+      }
+
+      if (priorityZones.length && Math.random() < 0.45) {
+        const targetZone = priorityZones[Math.floor(Math.random() * priorityZones.length)];
+        if (targetZone && targetZone.id !== f.strategicZoneId) {
+          f.dockedBaseId = null;
+          f.waypoints = [[targetZone.lat, targetZone.lon]];
+        }
+      }
+    });
+  }
+
+  // 戦略AIメイン実行（輪番評価で軽量動作）
+  function processStrategicAITurn(strategicState, logs = []) {
+    const logi = getLogi();
+    if (!strategicState || strategicState.mode !== 'strategic') return logs;
+
+    const playerSide = strategicState.playerSide || 'JP';
+    const turn = strategicState.currentTurn || 1;
+    const eraYear = strategicState.eraYear || 1935;
+    const eraMonth = strategicState.eraMonth || 1;
+    const aiFactions = (logi.ALL_FACTIONS || []).filter((code) => code !== playerSide);
+
+    aiFactions.forEach((side, idx) => {
+      // 3ターン周期の輪番評価（全陣営の負荷分散）
+      if ((turn + idx) % 3 !== 0) return;
+
+      const doctrine = AI_FACTION_DOCTRINES[side] || AI_FACTION_DOCTRINES.UK;
+      const atWar = isFactionAtWarWithAnyone(side, eraYear, eraMonth);
+      const isMobilizing = atWar || eraYear >= (doctrine.mobilizationYear || 1939);
+
+      if (isMobilizing) {
+        runAiIndustry(strategicState, side, eraYear, logs);
+        runAiShipbuilding(strategicState, side, doctrine, atWar);
+        runAiMilitaryProduction(strategicState, side, atWar);
+      }
+      runAiFleetOperations(strategicState, side, doctrine, atWar, eraYear, eraMonth);
+    });
+
+    return logs;
+  }
+
+  global.SolomonStrategicAI = {
+    AI_FACTION_DOCTRINES,
+    processStrategicAITurn
+  };
+})(window);
