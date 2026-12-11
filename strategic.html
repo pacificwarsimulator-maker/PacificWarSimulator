@@ -94,6 +94,49 @@
 <div id="faction-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・11陣営外交ステータス（1935〜1948）</div><button type="button" class="close-btn" data-close-modal="faction-modal">閉じる ✕</button></div><div id="faction-modal-body"></div></div></div>
 <div id="encounter-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;border-color:#ff4d4f;"><div class="modal-head"><div id="encounter-modal-title" style="font-weight:bold;font-size:13px;color:#ffa39e;">⚔ 海域交戦発生 — 指揮方針の選択</div><button type="button" class="close-btn" data-close-modal="encounter-modal">閉じる</button></div><div id="encounter-modal-body"></div></div></div>
 
+<script>
+(function() {
+  window.__PWS_BOOT_ERRORS__ = [];
+  window.__PWS_RENDER_BOOT_ERROR__ = function(extraMsg) {
+    const box = document.getElementById('scenario-list-container');
+    if (!box) return;
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const checks = [
+      ['data/ships.js', 'SolomonShips'],
+      ['data/aircraft.js', 'SolomonAircraft'],
+      ['data/ground.js', 'SolomonGround'],
+      ['data/tech-tree.js', 'SolomonTechTree'],
+      ['game/logistics.js', 'SolomonLogistics'],
+      ['game/recon-combat.js', 'SolomonReconCombat'],
+      ['game/tactical-ai.js', 'SolomonTacticalAI'],
+      ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
+      ['data/strategic-world.js', 'SolomonStrategicWorld'],
+      ['map/strategic-map.js', 'SolomonStrategicMap'],
+      ['ui/common.js', 'SolomonCommonUI'],
+      ['ui/strategic-modals.js', 'SolomonStrategicUI']
+    ];
+    const statusHtml = checks.map(([file, key]) => {
+      const ok = Boolean(window[key]);
+      return `<div style="color:${ok ? '#86efac' : '#fca5a5'};font-weight:${ok ? 'normal' : 'bold'};">${ok ? '✅' : '❌'} ${file} (${key}: ${ok ? 'OK' : '未読込'})</div>`;
+    }).join('');
+    const errList = [...window.__PWS_BOOT_ERRORS__, ...(extraMsg ? [extraMsg] : [])];
+    const errHtml = errList.length
+      ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #ef4444;color:#fecaca;"><b>検出エラー詳細:</b><br>${errList.map(esc).join('<br>')}</div>`
+      : '';
+    box.innerHTML = `<div style="background:rgba(69,10,10,0.92);border:1px solid #ef4444;border-radius:6px;padding:10px;font-size:10.5px;line-height:1.5;color:#fee2e2;text-align:left;">` +
+      `<div style="font-weight:bold;color:#fca5a5;font-size:11.5px;margin-bottom:4px;">⚠ スクリプト読み込み・初期化エラーを検出しました</div>` +
+      `<div style="font-size:9.5px;color:#fecdd3;margin-bottom:6px;">「❌ 未読込」のファイルで構文エラー（貼り付け時の先頭・末尾欠け等）または読込失敗が起きています。</div>` +
+      `<div style="display:grid;grid-template-columns:1fr;gap:1px;font-family:monospace;font-size:10px;">${statusHtml}</div>` +
+      `${errHtml}</div>`;
+  };
+  window.addEventListener('error', function(e) {
+    const src = e.filename ? e.filename.split('/').pop() : (e.target && e.target.src ? e.target.src.split('/').pop() : '不明');
+    const msg = e.message ? `${src} (${e.lineno || '?'}行目): ${e.message}` : `ファイル読込失敗: ${src}`;
+    window.__PWS_BOOT_ERRORS__.push(msg);
+    window.__PWS_RENDER_BOOT_ERROR__();
+  }, true);
+})();
+</script>
 <script src="./data/ships.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./data/ground.js"></script>
@@ -111,8 +154,12 @@
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround;
   const ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !ui || !cui) return;
+  if (!api || !world || !smap || !ui || !cui || !shipApi || !airApi || !groundApi) {
+    window.__PWS_RENDER_BOOT_ERROR__?.('必須モジュールの初期化が未完了のため起動を停止しました。');
+    return;
+  }
 
+  try {
   const { $, bindAll, isFriendlyOwner } = cui;
   const canvas = $('strat-canvas'), ctx = canvas.getContext('2d');
   let viewW = 400, viewH = 360;
@@ -450,6 +497,9 @@
   window.addEventListener('resize', resize);
   renderScenarioCards(); resize();
   if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog);
+  } catch (err) {
+    window.__PWS_RENDER_BOOT_ERROR__?.(`初期化実行エラー: ${err && err.stack ? err.stack.split('\n').slice(0, 2).join(' / ') : String(err)}`);
+  }
 })();
 </script>
 </body>
