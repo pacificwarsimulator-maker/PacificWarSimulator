@@ -94,6 +94,42 @@
     const rigging = isSub ? '' : `<line x1="106" y1="8" x2="210" y2="12" stroke="rgba(203,213,225,0.28)" stroke-width="0.6"/><line x1="210" y1="12" x2="322" y2="26" stroke="rgba(203,213,225,0.22)" stroke-width="0.6"/>`;
     const boats = isSub ? '' : `<path d="M138,26.5 q7,-2.4 14,0 q-2,2.6 -7,2.6 q-5,0 -7,-2.6 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="0.6"/>`;
     const flag = '';
+    const ARMOR_PROFILES = {
+      yamato_bb: '舷側410mm・甲板200mm・砲塔前盾650mm・バーベット560mm・司令塔500mm',
+      super_yamato_bb: '舷側460mm（想定）・甲板230mm・砲塔前盾700mm',
+      nagato_bb: '舷側305mm・甲板127mm・砲塔前盾356mm・バーベット305mm',
+      fuso_bb: '舷側305mm・甲板51〜114mm・砲塔前盾280mm',
+      ise_bb: '舷側305mm・甲板55〜122mm・砲塔前盾280mm',
+      kongo_bb: '舷側203mm・甲板38〜120mm・砲塔前盾229mm',
+      kongo_1935_bb: '舷側203mm・甲板38〜70mm・砲塔前盾229mm',
+      akagi_cv: '舷側152mm・甲板57mm（巡洋戦艦由来）',
+      akagi_3deck_cv: '舷側152mm・甲板57mm',
+      kaga_cv: '舷側152mm・甲板38mm',
+      kaga_3deck_cv: '舷側152mm・甲板38mm',
+      shokaku_cv: '舷側46〜165mm・甲板65mm',
+      taiho_cv: '飛行甲板75mm（装甲甲板）・舷側55〜152mm',
+      shinano_cv: '舷側160mm・飛行甲板75mm（大和型船体）',
+      hosho_cv: '装甲ほぼなし（船体構造材のみ）',
+      ryujo_cv: '舷側13mm程度・甲板25mm',
+      takao_ca: '舷側102mm・甲板35mm・砲塔25mm',
+      myoko_ca: '舷側102mm・甲板35mm',
+      mogami_ca: '舷側100mm・甲板35〜60mm',
+      mogami_cl: '舷側100mm・甲板35〜60mm',
+      tone_ca: '舷側100mm・甲板31〜65mm',
+      aoba_ca: '舷側76mm・甲板35mm',
+      furutaka_ca: '舷側76mm・甲板35mm',
+      kuma_cl: '舷側64mm・甲板29mm',
+      nagara_cl: '舷側64mm・甲板29mm',
+      sendai_cl: '舷側64mm・甲板29mm',
+      tenryu_cl: '舷側51mm・甲板25mm',
+      yubari_cl: '舷側38mm・甲板25mm（傾斜装甲）',
+      lexington_cv: '舷側178mm・甲板51mm（巡洋戦艦由来）',
+      yorktown_cv: '舷側102mm・甲板38mm',
+      essex_cv: '舷側64〜102mm・甲板38mm',
+      nc_bb: '舷側305mm・甲板140〜184mm・砲塔前盾406mm',
+      iowa_bb: '舷側307mm・甲板152mm・砲塔前盾495mm',
+      midway_cv: '舷側193mm・飛行甲板87mm（装甲甲板）'
+    };
     const CLASS_FEATURES = {
       yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/><text x="196" y="3" font-size="6.5" fill="#fde68a">塔型艦橋・46cm三連装</text>',
       super_yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/><text x="188" y="3" font-size="6.5" fill="#fde68a">51cm連装・長10cm高角砲群</text>',
@@ -104,9 +140,9 @@
       kongo_1935_bb: '<text x="112" y="6" font-size="6.5" fill="#fde68a">第一次改装後・二本煙突</text>',
       shokaku_cv: '<text x="206" y="6" font-size="6.5" fill="#fde68a">右舷小型艦橋（前寄り）</text>',
       akagi_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">左舷艦橋・湾曲煙突</text>',
-      akagi_3deck_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板・中段20cm砲</text>',
+      akagi_3deck_cv: '<rect x="70" y="14" width="190" height="2.6" fill="#94a3b8"/><rect x="120" y="19" width="150" height="2.6" fill="#94a3b8"/><text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板・中段20cm砲</text>',
       kaga_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">右舷艦橋・大搭載機数</text>',
-      kaga_3deck_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板時代</text>',
+      kaga_3deck_cv: '<rect x="70" y="14" width="190" height="2.6" fill="#94a3b8"/><rect x="120" y="19" width="150" height="2.6" fill="#94a3b8"/><text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板時代</text>',
       taiho_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">装甲飛行甲板・密閉格納庫</text>',
       shinano_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">大和型船体・超大型</text>',
       hosho_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">平甲板・小型</text>',
@@ -270,7 +306,7 @@
         return canShowEntry('ships', ck, sc) && (sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf);
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲${p.armor}</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
