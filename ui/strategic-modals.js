@@ -30,12 +30,34 @@
     ].join('・') || '';
   }
 
+  // 拠点詳細に「1ターン（3日）の資源収支」を産出・消費・純増減・備蓄上限つきで表示する
   function formatBaseProductionSummary(base, factions) {
     const api = global.SolomonLogistics;
-    if (!base || !api?.getBaseResourceNetDelta || !api?.getAllResourceTypes) return '';
-    const delta = api.getBaseResourceNetDelta(base, factions);
-    const pos = api.getAllResourceTypes().filter((r) => (delta[r.key] || 0) > 0).map((r) => `${r.short}+${delta[r.key]}`);
-    return pos.length ? `<div style="font-size:9.5px;color:#86efac;margin-top:2px;">[1T産出] ${pos.join('・')}</div>` : '';
+    if (!base || !api?.getAllResourceTypes) return '';
+    const breakdown = api.getBaseResourceBreakdown
+      ? api.getBaseResourceBreakdown(base, factions)
+      : Object.fromEntries(Object.entries(api.getBaseResourceNetDelta?.(base, factions) || {}).map(([k, net]) => [k, { produced: Math.max(0, net), consumed: Math.max(0, -net), net }]));
+    const rows = api.getAllResourceTypes()
+      .map((r) => ({ meta: r, ...(breakdown[r.key] || { produced: 0, consumed: 0, net: 0 }) }))
+      .filter((row) => row.produced > 0 || row.consumed > 0);
+    if (!rows.length) return '<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div><div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>';
+
+    const fmt = (n) => Math.round(n).toLocaleString();
+    const rowHtml = rows.map((row) => {
+      const stock = Math.round(base[row.meta.key] || 0);
+      const cap = Math.round(base.maxStock?.[row.meta.key] || 0);
+      const atCap = cap > 0 && stock >= cap && row.net > 0;
+      const netColor = row.net > 0 ? '#4ade80' : row.net < 0 ? '#f87171' : '#94a3b8';
+      const netText = row.net > 0 ? `+${fmt(row.net)}` : row.net < 0 ? fmt(row.net) : '±0';
+      const daysText = row.net < 0 && stock > 0 ? `<span class="prod-days">約${Math.max(1, Math.floor(stock / -row.net))}T分</span>` : '';
+      return `<div class="prod-row">
+        <span class="prod-name">${row.meta.icon} ${row.meta.short}</span>
+        <span class="prod-flow">${row.produced > 0 ? `<span style="color:#86efac;">産出 +${fmt(row.produced)}</span>` : ''}${row.produced > 0 && row.consumed > 0 ? ' ' : ''}${row.consumed > 0 ? `<span style="color:#fca5a5;">消費 -${fmt(row.consumed)}</span>` : ''}</span>
+        <span class="prod-net" style="color:${netColor};">純 ${netText}/T</span>
+        <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
+      </div>`;
+    }).join('');
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費は含みません</span></div>${rowHtml}</div>`;
   }
 
   function drawHoiTreeConnectors(nodes) {
@@ -240,9 +262,26 @@
         }).join('')
       : '<div style="font-size:10.5px;color:#4ade80;margin-top:4px;">[正常] 現在、原料不足や損傷で稼働停止している工業拠点はありません。</div>';
 
+    const side = strategicState.playerSide || 'JP';
+    const baseProdRows = (strategicState.bases || [])
+      .filter((b) => b.owner === side || api.isAlliedFaction?.(b.owner, side))
+      .map((b) => {
+        const delta = api.getBaseResourceNetDelta(b, strategicState.factions);
+        const items = allRes.filter((r) => (delta[r.key] || 0) !== 0)
+          .map((r) => `<span style="color:${delta[r.key] > 0 ? '#4ade80' : '#f87171'};">${r.short}${delta[r.key] > 0 ? '+' : ''}${delta[r.key]}</span>`)
+          .join('・');
+        const score = allRes.reduce((acc, r) => acc + Math.max(0, delta[r.key] || 0), 0);
+        return { b, items, score };
+      })
+      .filter((row) => row.items)
+      .sort((a, b) => b.score - a.score)
+      .map((row) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;margin-top:3px;border-radius:5px;background:rgba(10,24,40,0.75);"><div style="font-size:10.5px;"><b>${row.b.short}</b> <span style="color:#9bc5e8;">純増減/T:</span> ${row.items}</div><button type="button" class="chip" style="white-space:nowrap;" data-jump-shortage-base="${row.b.id}">拠点へ ▶</button></div>`)
+      .join('');
+    const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（産出量の多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスの資源がその拠点の産出、マイナスは精製・工場の原料消費です。輸送と作戦消費は含みません。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
+
     body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場消費による純増減見込みを表示しています（艦隊・基地の作戦消費は別途差し引かれます）。</div></div>` +
       `<div class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">${catCardsHtml}</div>` +
-      `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};"><b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>`;
+      `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};"><b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>` + baseProdHtml;
 
     bindAll(body, 'data-jump-shortage-base', (baseId) => {
       const b = (strategicState.bases || []).find((x) => x.id === baseId);

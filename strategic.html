@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213">
+<link rel="stylesheet" href="./ui/common.css?v=20261213b">
 </head>
 <body>
 
@@ -135,22 +135,22 @@
   }, true);
 })();
 </script>
-<script src="./data/ships.js?v=20261213"></script>
-<script src="./data/ships-jp.js?v=20261213"></script>
-<script src="./data/ships-allies.js?v=20261213"></script>
-<script src="./data/aircraft.js?v=20261213"></script>
-<script src="./data/ground.js?v=20261213"></script>
-<script src="./data/tech-tree.js?v=20261213"></script>
-<script src="./game/logistics.js?v=20261213"></script>
-<script src="./game/recon-combat.js?v=20261213"></script>
-<script src="./game/tactical-ai.js?v=20261213"></script>
-<script src="./game/strategic-economy.js?v=20261213"></script>
-<script src="./game/strategic-ai.js?v=20261213"></script>
-<script src="./data/strategic-world.js?v=20261213"></script>
-<script src="./map/strategic-map.js?v=20261213"></script>
-<script src="./ui/common.js?v=20261213"></script>
-<script src="./ui/tactical-modals.js?v=20261213"></script>
-<script src="./ui/strategic-modals.js?v=20261213"></script>
+<script src="./data/ships.js?v=20261213b"></script>
+<script src="./data/ships-jp.js?v=20261213b"></script>
+<script src="./data/ships-allies.js?v=20261213b"></script>
+<script src="./data/aircraft.js?v=20261213b"></script>
+<script src="./data/ground.js?v=20261213b"></script>
+<script src="./data/tech-tree.js?v=20261213b"></script>
+<script src="./game/logistics.js?v=20261213b"></script>
+<script src="./game/recon-combat.js?v=20261213b"></script>
+<script src="./game/tactical-ai.js?v=20261213b"></script>
+<script src="./game/strategic-economy.js?v=20261213b"></script>
+<script src="./game/strategic-ai.js?v=20261213b"></script>
+<script src="./data/strategic-world.js?v=20261213b"></script>
+<script src="./map/strategic-map.js?v=20261213b"></script>
+<script src="./ui/common.js?v=20261213b"></script>
+<script src="./ui/tactical-modals.js?v=20261213b"></script>
+<script src="./ui/strategic-modals.js?v=20261213b"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -429,7 +429,7 @@
       const resGridHtml = `<div class="res-grid">${curCat.keys.map((rk) => {
         const m = allRes.find((r) => r.key === rk) || { icon: '■', short: rk };
         const d = baseDelta[rk] || 0;
-        const dTag = d > 0 ? `<span style="color:#4ade80;font-size:8.5px;margin-left:2px;">(+${d})</span>` : d < 0 ? `<span style="color:#f87171;font-size:8.5px;margin-left:2px;">(${d})</span>` : '';
+        const dTag = d > 0 ? `<span style="color:#4ade80;font-size:10px;font-weight:bold;margin-left:3px;">+${d}/T</span>` : d < 0 ? `<span style="color:#f87171;font-size:10px;font-weight:bold;margin-left:3px;">${d}/T</span>` : `<span style="color:#64748b;font-size:10px;margin-left:3px;">±0/T</span>`;
         return `<div class="res-cell"><span>${m.icon}${m.short}</span><span><b>${Math.round(b[rk] || 0)}</b>${dTag}</span></div>`;
       }).join('')}</div>`;
 

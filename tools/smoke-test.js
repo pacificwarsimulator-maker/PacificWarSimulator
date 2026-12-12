@@ -85,6 +85,15 @@ if (batavia) {
     `oilField cap=${backBatavia.resourceCaps?.oilField}`);
   check('savedAt が記録される', typeof back.savedAt === 'string');
 }
+const kure = state.bases.find((b) => b.id === 'kure');
+if (kure && api.getBaseResourceBreakdown) {
+  const bd = api.getBaseResourceBreakdown(kure, state.factions);
+  const delta = api.getBaseResourceNetDelta(kure, state.factions);
+  check('資源収支の分解が純増減と一致する',
+    Object.entries(bd).every(([k, row]) => row.produced - row.consumed === row.net && row.net === delta[k]));
+  check('呉の鉄鋼は産出と消費の両方が見える', bd.iron.produced > 0 && bd.iron.consumed > 0,
+    JSON.stringify(bd.iron));
+}
 try {
   api.importStrategicSaveData('{}');
   check('破損セーブを弾く', false, '例外が出なかった');

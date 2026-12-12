@@ -171,16 +171,19 @@
     return parsed;
   }
 
-  function getBaseResourceNetDelta(base, factions = null) {
+  // 拠点の1ターン資源収支を「産出（採掘・精製出力）／消費（精製・工場の原料）／純増減」に分解する
+  function getBaseResourceBreakdown(base, factions = null) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
     const recipes = world?.REFINING_RECIPES || {};
-    const delta = {};
-    resTypes.forEach((r) => { delta[r.key] = 0; });
-    if (!base || base.owner === 'NEUTRAL') return delta;
+    const breakdown = {};
+    resTypes.forEach((r) => { breakdown[r.key] = { produced: 0, consumed: 0, net: 0 }; });
+    if (!base || base.owner === 'NEUTRAL') return breakdown;
 
     const prodMul = factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
     const ind = base.industry || {}, dmg = base.industryDamage || {};
+    const addProduced = (k, v) => { if (breakdown[k] && v > 0) breakdown[k].produced += Math.round(v); };
+    const addConsumed = (k, v) => { if (breakdown[k] && v > 0) breakdown[k].consumed += Math.round(v); };
 
     if (base.prodPerTurn) {
       const dmgFactor = (fk) => {
@@ -189,11 +192,10 @@
       };
       const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine') };
       ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'food', 'water'].forEach((k) => {
-        const v = (base.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1);
-        if (v > 0) delta[k] += Math.round(v * prodMul);
+        addProduced(k, (base.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1) * prodMul);
       });
       const cementEffLv = Math.max(0, (ind.cementPlant || 0) - (dmg.cementPlant || 0));
-      delta.cement += Math.round(((base.innateCementProd || 0) + cementEffLv * 75) * prodMul);
+      addProduced('cement', ((base.innateCementProd || 0) + cementEffLv * 75) * prodMul);
     }
 
     Object.values(recipes).forEach((rec) => {
@@ -204,12 +206,20 @@
       if (effLv <= 0) return;
       const st = base.industryStatus?.[rec.facilityKey];
       const ratio = st ? st.ratio : 1.0;
-      if (rec.inputKey && rec.inputPerLv > 0) delta[rec.inputKey] -= Math.round(rec.inputPerLv * effLv * ratio);
+      if (rec.inputKey && rec.inputPerLv > 0) addConsumed(rec.inputKey, rec.inputPerLv * effLv * ratio);
       Object.entries(rec.outputsPerLv || {}).forEach(([ok, perLv]) => {
-        delta[ok] += Math.round(perLv * effLv * ratio * prodMul);
+        addProduced(ok, perLv * effLv * ratio * prodMul);
       });
     });
 
+    Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
+    return breakdown;
+  }
+
+  function getBaseResourceNetDelta(base, factions = null) {
+    const breakdown = getBaseResourceBreakdown(base, factions);
+    const delta = {};
+    Object.entries(breakdown).forEach(([k, row]) => { delta[k] = row.net; });
     return delta;
   }
 
@@ -1838,7 +1848,7 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
-    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getNationalLogisticsSummary,
+    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processAidChiangRoutes, processRailwayNetworkDistribution, getBaseFacilityLimit,
     startFacilityConstruction, startDepositSurvey,
