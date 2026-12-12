@@ -103,7 +103,7 @@
     AU:  mkFp('AU',  'オーストラリア連邦軍', '豪軍', 'ALLIES', 1935, 55, 3, 1, [11000, 9000, 14000, 10000, 6500], 'ポートモレスビー・ソロモン方面の防衛と米軍反攻の前進基地を支える。', { warWithGermanyYear: 1939, warWithJapanYear: 1941 }),
     IT:  mkFp('IT',  'イタリア王国海軍', 'イタリア軍', 'AXIS', 1935, 75, 4, 1, [9500, 10000, 11000, 9000, 7000], '遠征技術供与および特務艦隊派遣により枢軸陣営を支援（欧州方面はオフマップ）。', { warWithAlliesYear: 1940, armisticeYear: 1943 }),
     DE:  mkFp('DE',  'ドイツ国防軍海軍', '独軍', 'AXIS', 1935, 150, 5, 2, [11000, 15000, 14000, 12000, 10000], 'インド洋派遣Uボート群（モンスーン戦隊）と技術供与で枢軸を支援。', { warWithAlliesYear: 1939, surrenderYear: 1945 }),
-    CN:  mkFp('CN',  '中華民国国民革命軍', '中華民国軍', 'ALLIES', 1935, 45, 1, 1, [4000, 7500, 12000, 10000, 4000], '広大な大陸戦線で日本軍の陸戦兵力を牽制し、連合軍の支援ルートを維持する。', { warWithJapanYear: 1937 }),
+    CN:  mkFp('CN',  '中華民国国民革命軍', '中華民国軍', 'ALLIES', 1935, 45, 1, 1, [4000, 7500, 12000, 10000, 4000], '広大な大陸戦線で日本軍の陸戦兵力を牽制し、援蒋ルート経由の海外支援を受けて抗戦を継続する。', { warWithJapanYear: 1937 }),
     CCP: mkFp('CCP', '中国共産党軍（八路軍・新四軍）', '中共軍', 'ALLIES', 1935, 25, 0, 1, [2500, 5500, 9500, 9000, 2500], '華北・華中の後方地域で遊撃戦を展開し、日本軍の補給線を攪乱する。', { warWithJapanYear: 1937 }),
     MAN: mkFp('MAN', '満州国軍', '満州国軍', 'AXIS', 1935, 40, 1, 1, [6000, 6000, 11000, 9000, 5500], '鞍山製鉄・撫順炭鉱人造石油・奉天造兵廠など満州の重工業で日満経済ブロックを支える。', { warWithAlliesYear: 1941 }),
     TH:  mkFp('TH',  'タイ王国軍', 'タイ軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 })
@@ -133,7 +133,7 @@
     ['pyongyang', '平壌・鎮南浦（大同江工業圏）', '平壌', 'JP', 38.95, 125.62, 'zone_yellow_sea', 2, 'major_island', 'airfield', 3, 3, false, [120, 170, 210, 190, 170], ['keijo', 'dalian', 'anzan'], { syntheticFuel: 1, steelWorks: 1, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
     ['konan', '興南・咸興（朝鮮窒素・軽金属）', '興南', 'JP', 39.84, 127.54, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 3, false, [140, 160, 170, 190, 160], ['keijo', 'seishin'], { syntheticFuel: 2, aluminumSmelter: 3, ammoFactory: 1, civilianFactory: 1 }],
     ['seishin', '清津港・茂山鉄山（北鮮重工業）', '清津', 'JP', 41.79, 129.78, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 2, 4, false, [130, 150, 160, 180, 150], ['konan', 'maizuru'], { ironMine: 3, steelWorks: 2, syntheticFuel: 1, civilianFactory: 1 }],
-    ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'keijo', 'pyongyang', 'qingdao'], { refinery: 1, steelWorks: 1, ammoFactory: 1, cementPlant: 2, militaryFactory: 2, civilianFactory: 3 }],
+    ['dalian', '大連・旅順要港（関東州）', '大連', 'MAN', 38.92, 121.63, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 4, true, [140, 190, 240, 180, 210], ['busan', 'keijo', 'pyongyang', 'beiping', 'qingdao'], { refinery: 1, steelWorks: 1, ammoFactory: 1, cementPlant: 2, militaryFactory: 2, civilianFactory: 3 }],
     ['anzan', '鞍山（昭和製鋼所・鞍山鉄山）', '鞍山', 'MAN', 41.11, 122.99, 'zone_manchuria', 2, 'major_island', 'airfield', 1, 0, false, [140, 180, 190, 170, 180], [], { ironMine: 4, steelWorks: 4, cementPlant: 1, civilianFactory: 1 }],
     ['mukden', '奉天（奉天陸軍造兵廠・満州重工業）', '奉天', 'MAN', 41.80, 123.43, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [150, 230, 240, 190, 200], [], { steelWorks: 1, aluminumSmelter: 1, ammoFactory: 3, militaryFactory: 4, civilianFactory: 2 }],
     ['fushun', '撫順（撫順炭鉱・人造石油工場）', '撫順', 'MAN', 41.88, 123.92, 'zone_manchuria', 3, 'major_island', 'emergency', 1, 0, false, [220, 110, 160, 160, 150], [], { syntheticFuel: 4, aluminumSmelter: 1, cementPlant: 1 }],
@@ -141,15 +141,31 @@
     ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [], { militaryFactory: 1, civilianFactory: 2 }],
     ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [], { civilianFactory: 1 }],
     ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
-    ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'shanghai', 'yanan'], { civilianFactory: 1 }],
-    ['shanghai', '上海・舟山泊地', '上海', 'JP', 31.28, 121.62, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [110, 150, 200, 180, 150], ['sasebo', 'qingdao', 'nanjing', 'naha', 'takao_tw'], { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
-    ['nanjing', '南京・長江要衝', '南京', 'CN', 32.06, 118.79, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [60, 110, 180, 170, 90], ['shanghai', 'wuhan', 'yanan'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 1, false, [55, 105, 175, 165, 80], ['nanjing', 'chongqing', 'hong_kong'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 0, false, [55, 120, 190, 180, 85], ['wuhan', 'yanan', 'hanoi'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
-    ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], ['qingdao', 'nanjing', 'chongqing'], { ammoFactory: 1, civilianFactory: 1 }],
-    ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'wuhan', 'hanoi', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
-    ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'chongqing', 'saigon'], { ironMine: 1, cementPlant: 1 }],
+
+    // === 中国大陸・ビルマ国境拠点（華北・華中・華南・西北・西南） ===
+    ['beiping', '北平・天津（平津政治・交通中枢）', '北平', 'CN', 39.90, 116.40, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 3, false, [80, 110, 180, 160, 100], ['dalian', 'qingdao'], { ironMine: 1, ammoFactory: 1, civilianFactory: 2 }],
+    ['taiyuan', '太原（山西兵工廠・鉄鉱地帯）', '太原', 'CN', 37.87, 112.55, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [60, 120, 140, 140, 85], [], { ironMine: 2, steelWorks: 2, ammoFactory: 2, militaryFactory: 1, civilianFactory: 1 }],
+    ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'beiping', 'shanghai'], { civilianFactory: 1 }],
+    ['xuzhou', '徐州（隴海・津浦線戦略十字路）', '徐州', 'CN', 34.26, 117.18, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [55, 95, 190, 160, 80], [], { civilianFactory: 1 }],
+    ['shanghai', '上海・舟山泊地', '上海', 'JP', 31.28, 121.62, 'zone_east_china_sea', 1, 'major_island', 'airfield', 4, 4, true, [110, 150, 200, 180, 150], ['sasebo', 'qingdao', 'hangzhou', 'naha', 'takao_tw'], { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
+    ['hangzhou', '杭州・寧波（浙江沿岸要港）', '杭州', 'CN', 30.25, 120.16, 'zone_east_china_sea', 2, 'major_island', 'airfield', 2, 3, false, [65, 90, 170, 160, 85], ['shanghai', 'fuzhou'], { civilianFactory: 1 }],
+    ['nanjing', '南京・長江要衝', '南京', 'CN', 32.06, 118.79, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [60, 110, 180, 170, 90], ['shanghai', 'wuhan'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['nanchang', '南昌・九江（鄱陽湖西岸）', '南昌', 'CN', 28.68, 115.88, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [55, 95, 180, 160, 75], [], { ammoFactory: 1, civilianFactory: 1 }],
+    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 1, false, [55, 105, 175, 165, 80], ['nanjing', 'chongqing'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['changsha', '長沙・衡陽（湖南穀倉・粤漢線）', '長沙', 'CN', 28.22, 112.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [60, 105, 240, 180, 80], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
+    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 0, false, [55, 120, 190, 180, 85], ['wuhan'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], [], { ammoFactory: 1, civilianFactory: 1 }],
+    ['xian', '西安（陝西・西北ルート中継点）', '西安', 'CN', 34.26, 108.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [55, 100, 175, 155, 80], [], { ammoFactory: 1, civilianFactory: 1 }],
+    ['lanzhou', '蘭州（西北ルート終着・玉門油田）', '蘭州', 'CN', 36.06, 103.83, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [75, 105, 140, 140, 75], [], { oilField: 1, refinery: 1, civilianFactory: 1 }],
+    ['fuzhou', '福州・厦門（福建沿岸封鎖対象）', '福州', 'CN', 26.07, 119.30, 'zone_east_china_sea', 3, 'major_island', 'airfield', 2, 3, false, [60, 80, 140, 140, 75], ['hangzhou', 'takao_tw', 'hong_kong'], {}],
+    ['guangzhou', '広州・黄埔（華南中枢・粤漢線起点）', '広州', 'CN', 23.13, 113.26, 'zone_south_china_sea', 1, 'major_island', 'airfield', 3, 4, false, [95, 130, 190, 170, 105], ['hong_kong', 'hanoi'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['nanning', '南寧・鎮南関（広西・仏印国境）', '南寧', 'CN', 22.82, 108.32, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [50, 85, 150, 150, 70], [], { civilianFactory: 1 }],
+    ['kunming', '昆明（雲南・滇緬公路終着拠点）', '昆明', 'CN', 25.04, 102.71, 'zone_china_inland', 1, 'major_island', 'airfield', 4, 0, false, [70, 125, 175, 165, 95], [], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['lashio', 'ラシオ・マンダレー（ビルマ鉄道終点）', 'ラシオ', 'UK', 22.94, 97.75, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 0, false, [75, 95, 150, 140, 80], [], { oilField: 1, civilianFactory: 1 }],
+
+    ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'fuzhou', 'guangzhou', 'hanoi', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'fuzhou', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
+    ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'guangzhou', 'saigon'], { ironMine: 1, cementPlant: 1 }],
     ['saigon', 'サイゴン・カムラン湾泊地', 'カムラン湾', 'TH', 11.88, 109.25, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [105, 115, 180, 150, 100], ['hanoi', 'bangkok', 'singapore', 'manila'], { civilianFactory: 1 }],
     ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 260, 180, 110], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2 }],
     ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['bangkok', 'saigon', 'batavia', 'rangoon', 'colombo'], { refinery: 2, ironMine: 2, bauxiteMine: 3, militaryFactory: 1, civilianFactory: 2 }],
@@ -182,20 +198,132 @@
     ['san_diego', 'サンディエゴ軍港（米太平洋艦隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor'], { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
   ];
 
-  // === 鉄道・主要陸路ネットワーク ===
+  // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
   const STRATEGIC_RAILWAYS = [
     ['dalian', 'anzan', '満鉄本線（大連—鞍山）'], ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'], ['mukden', 'fushun', '撫順線（奉天—撫順）'],
     ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'], ['hsinking', 'harbin', '京浜線（新京—ハルビン）'], ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
     ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'], ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'], ['busan', 'keijo', '京釜線（釜山—京城）'],
     ['keijo', 'pyongyang', '京義線（京城—平壌）'], ['pyongyang', 'mukden', '安奉線（平壌—安東—奉天）'], ['keijo', 'konan', '京元・咸鏡線（京城—興南）'],
-    ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'],
-    ['ube', 'kure', '山陽本線（宇部—呉）'], ['kure', 'osaka', '山陽本線（呉—阪神）'], ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
-    ['nagoya', 'tokyo', '東海道本線（中京—京浜）'], ['osaka', 'maizuru', '福知山・舞鶴線（阪神—舞鶴）'], ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'],
-    ['niigata', 'tokyo', '上越線（新潟—京浜）'], ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'], ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
-    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
-    ['nanjing', 'qingdao', '津浦・膠済鉄道（南京—青島）'], ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'],
+    ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], ['dalian', 'beiping', '北寧線（大連—山海関—北平）'],
+    ['beiping', 'taiyuan', '正太・平漢北線（北平—石家荘—太原）'], ['beiping', 'xuzhou', '津浦線北段（天津—済南—徐州）'],
+    ['xuzhou', 'qingdao', '膠済・津浦連絡線（徐州—済南—青島）'], ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
+    ['xuzhou', 'xian', '隴海線（徐州—鄭州—洛陽—西安）'], ['xian', 'lanzhou', '西蘭公路（西安—蘭州）'],
+    ['xian', 'chongqing', '川陝公路（西安—漢中—重慶）'], ['yanan', 'xian', '陝甘寧連絡路（延安—西安）'],
+    ['yanan', 'taiyuan', '晋陝連絡路（延安—太原）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
+    ['shanghai', 'hangzhou', '滬杭線（上海—杭州）'], ['hangzhou', 'nanchang', '浙贛線（杭州—南昌）'],
+    ['nanchang', 'wuhan', '南潯・長江連絡線（南昌—九江—武漢）'], ['nanchang', 'changsha', '浙贛西線（南昌—株洲—長沙）'],
+    ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'], ['wuhan', 'changsha', '粤漢線北段（武漢—岳陽—長沙）'],
+    ['changsha', 'guangzhou', '粤漢線南段（長沙—衡陽—韶関—広州）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
+    ['changsha', 'nanning', '湘桂鉄道・公路（長沙—桂林—南寧）'], ['nanning', 'hanoi', '鎮南関・滇越連絡路（南寧—ハノイ）'],
+    ['hanoi', 'kunming', '滇越鉄道（ハノイ—老街—昆明）'], ['nanning', 'kunming', '桂滇公路（南寧—百色—昆明）'],
+    ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'lashio', 'ビルマ鉄道（ラングーン—マンダレー—ラシオ）'],
+    ['lashio', 'kunming', '滇緬公路・ビルマルート（ラシオ—保山—昆明）'],
+    ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'], ['ube', 'kure', '山陽本線（宇部—呉）'],
+    ['kure', 'osaka', '山陽本線（呉—阪神）'], ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
+    ['nagoya', 'tokyo', '東海道本線（中京—京浜）'], ['osaka', 'maizuru', '福知山・舞鶴線（阪神—舞鶴）'],
+    ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'], ['niigata', 'tokyo', '上越線（新潟—京浜）'],
+    ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'], ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
+    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'],
     ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'], ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
   ].map(([from, to, name]) => ({ from, to, name }));
+
+  // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
+  const AID_CHIANG_ROUTES = [
+    {
+      id: 'aid_hk_canton',
+      name: '香港・広州ルート（粤漢鉄道線）',
+      short: '香港・広州線',
+      startYear: 1937, startMonth: 7,
+      endYear: 1941, endMonth: 12,
+      initiallyKnown: true,
+      autoRevealYear: 1937, autoRevealMonth: 7,
+      chokepointIds: ['hong_kong', 'guangzhou'],
+      destBaseId: 'chongqing',
+      pathNodeIds: ['hong_kong', 'guangzhou', 'changsha', 'chongqing'],
+      supplyPerTurn: { ammo: 110, heavyOil: 45, iron: 55, food: 65 },
+      airSupportChance: 0.12,
+      airSupportKey: 'hawk_3',
+      desc: '英領香港から広州・粤漢鉄道を経由する開戦初期最大の軍需物資流入路。広州または香港の占領で遮断可能。'
+    },
+    {
+      id: 'aid_indochina',
+      name: '仏印ルート（滇越鉄道・鎮南関線）',
+      short: '仏印ルート',
+      startYear: 1937, startMonth: 10,
+      endYear: 1940, endMonth: 9,
+      initiallyKnown: false,
+      autoRevealYear: 1938, autoRevealMonth: 11,
+      chokepointIds: ['hanoi', 'nanning'],
+      destBaseId: 'kunming',
+      pathNodeIds: ['hanoi', 'nanning', 'kunming', 'chongqing'],
+      supplyPerTurn: { ammo: 95, heavyOil: 40, diesel: 30, iron: 45 },
+      airSupportChance: 0.10,
+      airSupportKey: 'hawk_3',
+      desc: '仏領インドシナ（ハイフォン港・ハノイ）から滇越鉄道・南寧経由で昆明へ流入する補給路。南寧攻略または北部仏印進駐（1940年9月）で遮断。'
+    },
+    {
+      id: 'aid_burma_road',
+      name: 'ビルマ・ルート（滇緬公路）',
+      short: 'ビルマ・ルート',
+      startYear: 1939, startMonth: 1,
+      endYear: 1942, endMonth: 5,
+      initiallyKnown: false,
+      autoRevealYear: 1939, autoRevealMonth: 6,
+      chokepointIds: ['rangoon', 'lashio', 'kunming'],
+      destBaseId: 'kunming',
+      pathNodeIds: ['rangoon', 'lashio', 'kunming', 'chongqing'],
+      supplyPerTurn: { ammo: 135, heavyOil: 65, diesel: 45, avgas: 40, iron: 60 },
+      airSupportChance: 0.16,
+      airSupportKey: 'f2a_buffalo',
+      desc: '英領ビルマのラングーン〜ラシオから険峻な雲南山岳地帯を越えて昆明へ至る大動脈。ラングーン・ラシオ占領で遮断。'
+    },
+    {
+      id: 'aid_northwest',
+      name: '西北ルート（ソ連・新疆〜蘭州線）',
+      short: '西北ルート',
+      startYear: 1937, startMonth: 8,
+      endYear: 1941, endMonth: 7,
+      initiallyKnown: false,
+      autoRevealYear: 1938, autoRevealMonth: 5,
+      chokepointIds: ['lanzhou', 'xian'],
+      destBaseId: 'lanzhou',
+      pathNodeIds: ['lanzhou', 'xian', 'chongqing'],
+      supplyPerTurn: { ammo: 90, avgas: 45, diesel: 35, food: 40 },
+      airSupportChance: 0.18,
+      airSupportKey: 'hawk_3',
+      desc: 'ソ連から新疆・蘭州を経由して西安・重慶へ至る奥地陸上ルート（1941年独ソ戦勃発まで稼働）。沿岸封鎖では遮断不可。'
+    },
+    {
+      id: 'aid_hump_airlift',
+      name: 'ハンプ空輸（ヒマラヤ越え航空補給）',
+      short: 'ハンプ空輸',
+      startYear: 1942, startMonth: 5,
+      endYear: 1945, endMonth: 9,
+      initiallyKnown: false,
+      autoRevealYear: 1942, autoRevealMonth: 8,
+      chokepointIds: ['calcutta', 'kunming'],
+      destBaseId: 'kunming',
+      pathNodeIds: ['calcutta', 'kunming', 'chongqing'],
+      supplyPerTurn: { ammo: 65, avgas: 55, iron: 25 },
+      airSupportChance: 0.14,
+      airSupportKey: 'f4f_4',
+      desc: 'ビルマ・ルート遮断後に米英軍がインド（カルカッタ・アッサム）からヒマラヤ山脈を越えて昆明へ強行する空輸補給線。'
+    }
+  ];
+
+  function createInitialAidRouteStates(eraYear = 1935) {
+    const out = {};
+    AID_CHIANG_ROUTES.forEach((r) => {
+      out[r.id] = {
+        id: r.id,
+        discoveredByJP: Boolean(r.initiallyKnown || eraYear > (r.autoRevealYear || 1940)),
+        blocked: false,
+        active: false,
+        totalDelivered: 0
+      };
+    });
+    return out;
+  }
 
   const JP_HOMELAND_BASE_IDS = new Set([
     'tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran'
@@ -283,10 +411,10 @@
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
     ['ev_1936_london', 1936, 1, 10, '第二次ロンドン海軍軍縮条約脱退・無条約時代突入', '主要海軍国の建艦制限が撤廃され、大型空母・新鋭戦艦・重雷装駆逐艦の建艦競争と近代化大改装が本格化。'],
-    ['ev_1937_marco_polo', 1937, 7, 20, '盧溝橋事件・日中全面戦争勃発', '日本軍と中華民国・中共軍の全面衝突が開始。大陸沿岸封鎖、渡洋爆撃および敵前強襲上陸の実戦戦訓が蓄積される。'],
+    ['ev_1937_marco_polo', 1937, 7, 20, '盧溝橋事件・日中全面戦争勃発', '日本軍と中華民国・中共軍の全面衝突が開始。中国沿岸封鎖・渡洋爆撃に加え、香港・広州ルート経由での援蒋物資流入が開始される。'],
     ['ev_1939_nomonhan', 1939, 5, 18, 'ノモンハン事件（満蒙国境紛争）', 'ソ連機械化部隊との激しい砲兵・機甲・航空戦から、対戦車火力・重砲支援および地上航空協同の戦訓を獲得。'],
     ['ev_1939_ww2_eu', 1939, 9, 10, '第二次世界大戦（欧州戦線）勃発', '独英仏が交戦状態に突入。英東洋艦隊・豪州軍の戦時動員とUボート通商破壊が開始。'],
-    ['ev_1940_tripartite', 1940, 9, 12, '日独伊三国同盟締結・北部仏印進駐', '日独伊の枢軸陣営が連携を強化。欧州からの技術供与および東南アジア資源地帯への圧力が高まる。'],
+    ['ev_1940_tripartite', 1940, 9, 12, '日独伊三国同盟締結・北部仏印進駐', '日独伊の枢軸陣営が連携を強化。北部仏印への進駐により仏印ルート経由の援蒋物資輸送が遮断される。'],
     ['ev_1941_pacific_war', 1941, 12, 25, '太平洋戦争開戦（真珠湾・マレー沖・比島進攻）', '日本軍と米・英・蘭・豪連合軍が全面開戦。南方の油田・ボーキサイト・鉄鉱石資源を巡る大海戦時代へ突入。'],
     ['ev_1942_solomons', 1942, 8, 20, 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。'],
     ['ev_1943_italy_armistice', 1943, 9, 15, 'イタリア休戦・連合軍の反攻本格化', '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。'],
@@ -383,7 +511,8 @@
       const initAir1935 = {
         yokosuka: { a2n_90: 18, d1a1_94: 12, h4h_91: 4 }, tokyo: { a2n_90: 12 }, kure: { a2n_90: 12, b2m_89: 12 },
         sasebo: { a2n_90: 12, g2h_95: 9, h4h_91: 4 }, takao_tw: { a2n_90: 12, g2h_95: 12 }, dalian: { a2n_90: 9, g2h_95: 6 },
-        mukden: { a2n_90: 9 }, nanjing: { hawk_3: 18 }, shanghai: { hawk_3: 15 }, wuhan: { hawk_3: 12 }, pearl_harbor: { pby_5: 6 }, singapore: { pby_5: 4 }
+        mukden: { a2n_90: 9 }, nanjing: { hawk_3: 18 }, shanghai: { hawk_3: 15 }, wuhan: { hawk_3: 12 },
+        beiping: { hawk_3: 12 }, guangzhou: { hawk_3: 12 }, kunming: { hawk_3: 9 }, pearl_harbor: { pby_5: 6 }, singapore: { pby_5: 4 }
       };
 
       const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard);
@@ -515,7 +644,8 @@
       mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
       stockpile: createInitialStockpile(playerSide, sc.startYear),
-      factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys,
+      factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys, landConvoys: [],
+      aidRoutes: createInitialAidRouteStates(sc.startYear),
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
@@ -526,7 +656,8 @@
     RESOURCE_CATEGORIES, RESOURCE_TYPES, RESOURCE_KEY_SET,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
     STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
-    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, JP_HOMELAND_BASE_IDS, isHomelandBase,
+    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, AID_CHIANG_ROUTES, createInitialAidRouteStates,
+    JP_HOMELAND_BASE_IDS, isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, buildBaseResourcesAndIndustry, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
