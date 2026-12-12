@@ -73,10 +73,8 @@
     owner, name, role, layout, ecoKt, cruiseKt, maxKt, aa, asw, cargo, landingCraftCap, buoyancy, torpedoDefense, airCap, surfaceRadarNm, airRadarNm, gunPower, gunPen, torpPower, refitOptions, note, armament, weaponLabels, ...extra
   });
 
-  // 造船工廠建造スペック定義ヘルパー: [minYear, buildDays, [fuel, ammo, cement], defaultPrefix, reqTech?]
   const mkBuild = (minYear, buildDays, cost, prefix, reqTech = null) => ({ minYear, buildDays, cost, prefix, ...(reqTech ? { reqTech } : {}) });
 
-  // 各国データファイル（ships-jp.js / ships-allies.js）から登録される艦級テーブル
   const SHIP_CLASSES = {};
   function registerShipClasses(mapObj) {
     if (mapObj && typeof mapObj === 'object') Object.assign(SHIP_CLASSES, mapObj);
@@ -198,6 +196,10 @@
       [s('S-44', 's_boat_ss')], { subDepth: 'periscope', batteryPct: 90 })
   ];
 
+  const isAxisSide = (owner) => {
+    const ak = global.SolomonLogistics?.getAllianceKey?.(owner);
+    return ak ? ak === 'AXIS' : ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner);
+  };
   const canRoleCounterFlood = (role) => Boolean(SHIP_ROLE_DEFS[role]?.canCounterFlood);
   const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
   const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 35) <= 30 ? 60 : (buoyancy || 35) <= 55 ? 48 : 38;
@@ -239,8 +241,7 @@
 
     const detachedShips = [], keptShips = [];
     alive.forEach((sh, idx) => (idxSet.has(idx) ? detachedShips : keptShips).push(sh));
-    const sunkShips = (sourceFleet.ships || []).filter((sh) => sh.sunk);
-    sourceFleet.ships = [...keptShips, ...sunkShips];
+    sourceFleet.ships = [...keptShips, ...(sourceFleet.ships || []).filter((sh) => sh.sunk)];
 
     const ratio = detachedShips.length / alive.length;
     const detMaxFuel = Math.max(120, Math.round((sourceFleet.maxFuel || 1000) * ratio));
@@ -264,31 +265,18 @@
     let detTroops = null;
     if (Array.isArray(sourceFleet.troopLoad) && sourceFleet.troopLoad.length > 0) {
       const moveCount = Math.max(1, Math.round(sourceFleet.troopLoad.length * ratio));
-      if (moveCount < sourceFleet.troopLoad.length) {
-        detTroops = sourceFleet.troopLoad.splice(0, moveCount);
-      }
+      if (moveCount < sourceFleet.troopLoad.length) detTroops = sourceFleet.troopLoad.splice(0, moveCount);
     }
 
     const safeOff = [[0.03, 0.03], [-0.03, 0.03], [0.03, -0.03], [-0.03, -0.03], [0.05, 0], [0, 0]].find(([dLat, dLon]) => !global.SolomonMap?.isPointOnLand?.(sourceFleet.lat + dLat, sourceFleet.lon + dLon, battleState?.bases)) || [0, 0];
-    const detType = inferFleetTypeFromShips(detachedShips);
-    const detNum = splitSeq++;
-    const detShort = `${sourceFleet.short}分派${detNum}`;
-    const detName = `${sourceFleet.name}（分遣隊#${detNum}）`;
+    const detType = inferFleetTypeFromShips(detachedShips), detNum = splitSeq++;
     const newFleet = fDef(
-      `${sourceFleet.id}_split_${Date.now()}_${detNum}`, detName, detShort, sourceFleet.owner, detType,
+      `${sourceFleet.id}_split_${Date.now()}_${detNum}`, `${sourceFleet.name}（分遣隊#${detNum}）`, `${sourceFleet.short}分派${detNum}`, sourceFleet.owner, detType,
       detType === 'CV' ? 'ring' : 'double_column',
       Number((sourceFleet.lat + safeOff[0]).toFixed(4)), Number((sourceFleet.lon + safeOff[1]).toFixed(4)),
       sourceFleet.speedMode || 'cruise', sourceFleet.radioSilence !== false,
       detFuel, detMaxFuel, detBaseFuelPerHour, sourceFleet.maxFuelMultiplier || 1.8, detachedShips,
-      {
-        maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips,
-        ammoPct: sourceFleet.ammoPct ?? 100,
-        waterPct: sourceFleet.waterPct ?? 100,
-        cargoLoad: detCargo,
-        troopLoad: detTroops,
-        waypoints: [],
-        collisionIsland: null
-      }
+      { maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips, ammoPct: sourceFleet.ammoPct ?? 100, waterPct: sourceFleet.waterPct ?? 100, cargoLoad: detCargo, troopLoad: detTroops, waypoints: [], collisionIsland: null }
     );
     if (detType === 'SS') {
       newFleet.subDepth = sourceFleet.subDepth || 'periscope';
@@ -308,9 +296,7 @@
 
     const targetAlive = getAliveShips(targetFleet), donorAlive = getAliveShips(donorFleet);
     if (!targetAlive.length || !donorAlive.length) return { ok: false, reason: '稼働艦が存在しない艦隊は統合できません。' };
-
-    const isTargetSub = targetFleet.type === 'SS', isDonorSub = donorFleet.type === 'SS';
-    if (isTargetSub !== isDonorSub) return { ok: false, reason: '水上艦隊と潜水艦部隊は統合できません。' };
+    if ((targetFleet.type === 'SS') !== (donorFleet.type === 'SS')) return { ok: false, reason: '水上艦隊と潜水艦部隊は統合できません。' };
 
     const maxShips = targetFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
     if (targetAlive.length + donorAlive.length > maxShips) {
@@ -328,7 +314,7 @@
     targetFleet.baseFuelPerHour = (targetFleet.baseFuelPerHour || 10) + (donorFleet.baseFuelPerHour || 10);
 
     if (donorFleet.cargoLoad) {
-      if (!targetFleet.cargoLoad) targetFleet.cargoLoad = { fuel: 0, ammo: 0, food: 0, water: 0, cement: 0 };
+      if (!targetFleet.cargoLoad) targetFleet.cargoLoad = {};
       Object.entries(donorFleet.cargoLoad).forEach(([k, v]) => { targetFleet.cargoLoad[k] = (targetFleet.cargoLoad[k] || 0) + (v || 0); });
     }
     if (Array.isArray(donorFleet.troopLoad) && donorFleet.troopLoad.length) {
@@ -340,9 +326,7 @@
     targetFleet.type = inferFleetTypeFromShips(targetFleet.ships);
 
     if (Array.isArray(battleState?.airFlights)) {
-      battleState.airFlights.forEach((fl) => {
-        if (fl.originType === 'fleet' && fl.originId === donorFleet.id) fl.originId = targetFleet.id;
-      });
+      battleState.airFlights.forEach((fl) => { if (fl.originType === 'fleet' && fl.originId === donorFleet.id) fl.originId = targetFleet.id; });
     }
     if (Array.isArray(battleState?.fleets)) {
       battleState.fleets = battleState.fleets.filter((fl) => fl.id !== donorFleet.id);
@@ -529,7 +513,7 @@
       }
       if (target.type === 'torpedo' && dmg >= 28 && Math.random() < 0.34) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
-        return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${['JP', 'IT', 'DE', 'MAN', 'TH'].includes(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`];
+        return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`];
       }
       if (target.type === 'magazine' && target.hp <= 48 && Math.random() < 0.54) {
         ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
@@ -702,10 +686,10 @@
     const attFact = factions?.[subFleet.owner] || null, defForm = getFormationSpec(targetFleet.formation, factions?.[targetFleet.owner]?.doctrine);
     const isWolfpack = activeSubs.length >= 2, isLimpet = activeSubs.some((sh) => SHIP_CLASSES[sh.classKey]?.isLimpet);
     logs.push(`【潜水艦奇襲${isWolfpack ? '・群狼一斉雷撃' : ''}】${subFleet.name}が距離${Math.max(1, Math.round(distanceNm))}nmから${targetFleet.name}${targetFleet.zigzag ? '（之字運動中）' : ''}へ${isLimpet ? '水中潜入・吸着爆雷攻撃' : '隠密雷撃'}を実施！`);
-    activeSubs.forEach((sh) => logistics?.recordCatalogIntel?.(intelCatalog, targetFleet.owner, 'ships', sh.classKey, 2, '雷撃襲撃時の雷跡・聴音報告により敵潜艦型を確認'));
+    activeSubs.forEach((sh) => logistics?.recordCatalogIntel?.(intelCatalog, targetFleet.owner, 'aircraft' in sh ? 'ships' : 'ships', sh.classKey, 2, '雷撃襲撃時の雷跡・聴音報告により敵潜艦型を確認'));
 
     const subWeight = (r) => ['TP', 'AO', 'LSV'].includes(r) ? 7 : r === 'CV' ? 6 : r === 'BB' || r === 'CA' ? 4 : r === 'APD' ? 3 : 1;
-    const isUsEarlyMk14 = ['US', 'UK', 'AU', 'NL'].includes(subFleet.owner) && !(attFact?.unlockedTechs || []).includes('us_mk14_torp_fix');
+    const isUsEarlyMk14 = !isAxisSide(subFleet.owner) && !(attFact?.unlockedTechs || []).includes('us_mk14_torp_fix');
     let totalTorpsFired = 0, totalHits = 0, dudCount = 0, auxHits = 0;
 
     activeSubs.forEach((sh) => {
@@ -802,7 +786,7 @@
 
       const ammoMul = ammoPct < 30 ? 0.55 : 1.0, attFact = factions?.[attacker.owner] || null;
       const hasSurfaceRadar = (summarizeFleetShips(attacker, attFact).maxSurfaceRadarNm || 0) >= dist;
-      const isAxis = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(attacker.owner);
+      const isAxis = isAxisSide(attacker.owner);
       const nightSkillMul = isNight ? (isAxis ? 1.25 : (hasSurfaceRadar ? 1.15 : 0.72)) * (attForm.nightHitMul || 1.0) : (isTwilight ? 0.92 : 1.0);
       const distAccFactor = Math.max(0.28, Math.min(1.15, (24 - dist * 0.55) / 14));
       const evasionDiv = Math.max(0.75, (defForm.evasionMul || 1.0) * (defender.zigzag ? 1.12 : 1.0));
@@ -863,7 +847,7 @@
       attacker.ammoPct = Math.max(0, ammoPct - Math.min(ammoPct, Math.max(6, Math.round((8 + attShips.length * 0.8) * (attForm.gunMul || 1.0)))));
     };
 
-    const radarStrikeSide = !['JP', 'IT', 'DE', 'MAN', 'TH'].includes(fleetA.owner) ? fleetA : fleetB;
+    const radarStrikeSide = !isAxisSide(fleetA.owner) ? fleetA : fleetB;
     const rFact = factions?.[radarStrikeSide.owner];
     const aFirst = isNight
       ? ((fleetA.id === radarStrikeSide.id) === (((summarizeFleetShips(radarStrikeSide, rFact).maxSurfaceRadarNm || 0) >= dist) && Math.random() < (rFact?.doctrine?.radarFirstStrikeProb ?? 0.25)))
@@ -994,10 +978,21 @@
     }
 
     const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + Math.random() * 0.25).toFixed(2));
-    const [burnFuel, burnAmmo, burnFood] = [0.55, 0.45, 0.35].map((r, i) => {
-      const k = ['fuel', 'ammo', 'food'][i], v = Math.min(base[k] || 0, Math.round(totalBombardPower * r * bunkerMit * supMul));
-      base[k] = Math.max(0, (base[k] || 0) - v); return v;
-    });
+    let burnFuel = 0;
+    if (typeof base.avgas === 'number') {
+      ['crudeOil', 'heavyOil', 'diesel', 'avgas'].forEach((fk) => {
+        const v = Math.min(base[fk] || 0, Math.round(totalBombardPower * 0.16 * bunkerMit * supMul));
+        if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuel += v; }
+      });
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    } else {
+      burnFuel = Math.min(base.fuel || 0, Math.round(totalBombardPower * 0.55 * bunkerMit * supMul));
+      base.fuel = Math.max(0, (base.fuel || 0) - burnFuel);
+    }
+    const burnAmmo = Math.min(base.ammo || 0, Math.round(totalBombardPower * 0.45 * bunkerMit * supMul));
+    const burnFood = Math.min(base.food || 0, Math.round(totalBombardPower * 0.35 * bunkerMit * supMul));
+    base.ammo = Math.max(0, (base.ammo || 0) - burnAmmo);
+    base.food = Math.max(0, (base.food || 0) - burnFood);
     if (burnFuel + burnAmmo + burnFood > 0) logs.push(`・集積所が炎上し物資焼失（燃料-${burnFuel}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
 
     const isDay = phase === 'day', coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' || mode === 'amphib_prep' ? 0.80 : 1.0);
@@ -1046,33 +1041,44 @@
 
     const logistics = global.SolomonLogistics, fact = factions?.[fleet.owner] || null, prepSpec = fact?.amphibPrep || { nightLandingBonus: 1.0 }, sum = summarizeFleetShips(fleet, fact);
 
+    const unloadBeachSupplies = (capLimit, labelPrefix) => {
+      if (!load) return;
+      let rem = capLimit;
+      const landedSup = [];
+      [['ammo', '弾薬'], ['food', '糧食'], ['water', '真水'], ['fuel', '燃料'], ['cement', 'セメント']].forEach(([k, lbl]) => {
+        if (rem > 0 && load[k] > 0) {
+          const take = Math.min(load[k], rem);
+          const dstKey = (k === 'fuel' && typeof base.heavyOil === 'number') ? 'heavyOil' : k;
+          load[k] -= take; rem -= take;
+          base[dstKey] = (base[dstKey] || 0) + take;
+          landedSup.push(`${lbl}+${take}`);
+        }
+      });
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      if (landedSup.length) logs.push(`${labelPrefix}（${landedSup.join('・')}）。`);
+    };
+
+    const logs = [];
     if (base.owner === 'NEUTRAL') {
-      const logs = [`【無血上陸・拠点占領】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始！`];
+      logs.push(`【無血上陸・拠点占領】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始！`);
       if (!base.groundUnits) base.groundUnits = [];
       troops.forEach((u) => { base.groundUnits.push(u); logs.push(`・${u.name}（${u.manpower}名）が上陸完了。`); });
       fleet.troopLoad = null;
-      if (load) {
-        const landedSup = [];
-        [['fuel', '燃料'], ['ammo', '弾薬'], ['food', '糧食'], ['water', '真水'], ['cement', 'セメント']].forEach(([k, lbl]) => {
-          if ((load[k] || 0) > 0) { base[k] = (base[k] || 0) + load[k]; landedSup.push(`${lbl}+${load[k]}`); load[k] = 0; }
-        });
-        if (landedSup.length) logs.push(`・物資揚陸完了（${landedSup.join('・')}）。`);
-      }
+      unloadBeachSupplies(99999, '・物資揚陸完了');
       logistics?.captureBase?.(base, fleet.owner, battleState, logs);
       fleet.portOpDoneTurn = turn; fleet.waypoints = []; fleet.collisionIsland = null;
       return { ok: true, logs, combatMarker: null };
     }
 
-    const isAxis = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(fleet.owner);
+    const isAxis = isAxisSide(fleet.owner);
     const craftTypeKey = !isAxis ? 'lvt_amtrac' : 'daihatsu_lc', craftLabel = !isAxis ? 'LVT水陸両用車' : '大発動艇（大発）';
     const troopCraftCount = troops.reduce((a, u) => a + (u.equipment?.[craftTypeKey] || 0), 0), totalCraft = troopCraftCount + (sum.totalLandingCraft || 0);
-    // 陸軍特殊船（神州丸・あきつ丸・熊野丸・にぎつ丸）随伴時はウェルドック高速揚陸ボーナスを付与
     const assaultLiftMul = sum.hasAssaultShip ? 1.35 : 1.0;
     const maxLiftMen = Math.max(250, Math.round((totalCraft * 55 + (sum.totalCargo || 4) * 35) * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.35) : 0.70) * assaultLiftMul));
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { coastalDefense: 0, bunkerBonus: 0, mineThreat: 0, isSuppressed: false };
     const isNight = phase === 'night', nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
 
-    const logs = [`【強襲上陸作戦・${base.name}】${fleet.name}（${craftLabel}計${totalCraft}隻稼働／1回揚陸上限${maxLiftMen}名${sum.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`];
+    logs.push(`【強襲上陸作戦・${base.name}】${fleet.name}（${craftLabel}計${totalCraft}隻稼働／1回揚陸上限${maxLiftMen}名${sum.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
     if (defSpec.isSuppressed) logs.push('・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！');
     else if ((defSpec.coastalDefense || 0) > 25) logs.push('・【警戒】敵水際陣地・沿岸砲台が健在のため激しい水際迎撃が予想されます！');
 
@@ -1128,12 +1134,7 @@
     if (landedUnitNames.length > 0) logs.push(`【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の海岸へ強行上陸に成功！`);
 
     if (load && totalSupply > 0) {
-      let supCap = Math.max(40, Math.round((totalCraft - lostCraft) * 28 + (sum.totalCargo || 4) * 14));
-      const landedSup = [];
-      [['ammo', '弾薬'], ['food', '糧食'], ['water', '真水'], ['fuel', '燃料'], ['cement', 'セメント']].forEach(([k, lbl]) => {
-        if (supCap > 0 && load[k] > 0) { const take = Math.min(load[k], supCap); load[k] -= take; supCap -= take; base[k] = (base[k] || 0) + take; landedSup.push(`${lbl}+${take}`); }
-      });
-      if (landedSup.length) logs.push(`・橋頭堡へ初期作戦物資を揚陸（${landedSup.join('・')}）。`);
+      unloadBeachSupplies(Math.max(40, Math.round((totalCraft - lostCraft) * 28 + (sum.totalCargo || 4) * 14)), '・橋頭堡へ初期作戦物資を揚陸');
     }
 
     base.knownBy = { ...(base.knownBy || {}), [fleet.owner]: true };
