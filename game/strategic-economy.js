@@ -475,7 +475,7 @@
     const job = {
       id: `survey_${Date.now()}_${Math.floor(Math.random() * 9999)}`, kind: 'survey',
       baseId: base.id, baseShort: base.short, owner: base.owner, depositId: dep.id, facilityKey: dep.facilityKey,
-      label: `🛢 地質試掘: ${dep.name}`, daysLeft: dep.surveyDays || 105, totalDays: dep.surveyDays || 105
+      label: `[地質試掘] ${dep.name}`, daysLeft: dep.surveyDays || 105, totalDays: dep.surveyDays || 105
     };
     strategicState.facilityQueue.push(job);
     return { ok: true, job, deposit: dep };
@@ -1124,7 +1124,7 @@
     consumePoolItem(fromBase.airUnits, airKey, sendCnt);
     toBase.airUnits[airKey] = (toBase.airUnits[airKey] || 0) + arrivedCnt;
 
-    const lossNote = lostCnt > 0 ? `（⚠ 長距離洋上空輸中の悪天候・航法失宜により${lostCnt}機が未着・喪失）` : '';
+    const lossNote = lostCnt > 0 ? `（[注意] 長距離洋上空輸中の悪天候・航法失宜により${lostCnt}機が未着・喪失）` : '';
     return {
       ok: true, arrivedCnt, lostCnt,
       summary: `【基地間空輸完了】${fromBase.short}から${toBase.short}（${distNm}nm）へ「${sp.name}」${sendCnt}機が空輸発進し、${arrivedCnt}機が到着配備されました（${hasAvgas ? '航燃' : '燃料'}-${fuelCost}）${lossNote}。`
