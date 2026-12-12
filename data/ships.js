@@ -374,11 +374,18 @@
 
     const maxBuoyancy = base.buoyancy || 35;
     const remainingBuoyancy = Math.max(0, Math.round(maxBuoyancy - totalFlood - (ship.counterFloodCount || 0) * (maxBuoyancy * 0.14)));
-    const effectiveList = Math.round(((((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45) / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
+    // 自由表面効果: 部分浸水区画が多いほど復原力が低下し傾斜が増幅
+    const partialFloodCount = parts.filter((p) => p.flood === 1).length;
+    const freeSurfaceMul = 1 + partialFloodCount * 0.12;
+    const effectiveList = Math.round(((((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45 * freeSurfaceMul) / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
+    // トリム: 前部/後部浸水の偏り（艦首・艦尾沈下）
+    let foreFlood = 0, aftFlood = 0;
+    parts.forEach((p) => { if (p.flood > 0) { if (p.pos === 'fore') foreFlood += p.flood * 9; else if (p.pos === 'aft') aftFlood += p.flood * 9; } });
+    const trimDeg = Math.round(((foreFlood - aftFlood) / Math.max(15, maxBuoyancy)) * 18 * 10) / 10;
     ship.listDeg = effectiveList;
     const absList = Math.abs(effectiveList);
 
-    const speedFactor = engineRatio * propFactor * Math.max(0.4, 1 - (totalFlood / Math.max(20, maxBuoyancy)) * 0.65);
+    const speedFactor = engineRatio * propFactor * Math.max(0.4, 1 - (totalFlood / Math.max(20, maxBuoyancy)) * 0.65) * Math.max(0.7, 1 - Math.abs(trimDeg) * 0.03);
     const nominalMax = Math.max(4, (base.maxKt || 24) + dMaxKtMod), nominalCruise = Math.max(4, (base.cruiseKt || 18) + dKtMod), nominalEco = Math.max(3, (base.ecoKt || 14) + dKtMod);
     const curMaxKt = engineRatio <= 0 ? 0 : Math.max(2, Math.round(nominalMax * speedFactor));
     const curCruiseKt = engineRatio <= 0 ? 0 : Math.max(2, Math.min(curMaxKt, Math.round(nominalCruise * speedFactor)));
@@ -422,7 +429,7 @@
       aa: effectiveAa, asw, cargo, landingCraftCap, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
       gunPower: effectiveGunPower, gunPen: (base.gunPen || 5) + dGunPen, torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
       stealthBonus: base.stealthBonus || 1.0, deepDiveBonus: base.deepDiveBonus || 1.0,
-      listDeg: effectiveList, absList, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
+      listDeg: effectiveList, absList, trimDeg, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
       activeMainGuns, totalMainGuns: mainGuns.length, activeSecGuns, totalSecGuns: secGuns.length,
       activeTorps, totalTorps: torps.length, canOperateAircraft, armament, condition, severity, bridgeDamaged
     };
@@ -564,10 +571,20 @@
     });
     if (ship.sunk) return logs;
 
+    // 浸水の区画伝播: 水密隔壁を越えて隣接区画へ漏水（応急指揮所が生きていれば抑制）
+    const dcAlive = parts.some((p) => p.type === 'damageControl' && p.hp > 30);
+    const floodSnapshot = parts.filter((p) => p.flood >= 2 && PART_TYPES[p.type]?.zone === 'lower');
+    floodSnapshot.forEach((src) => {
+      const neighbor = parts.find((p) => p !== src && p.flood === 0 && PART_TYPES[p.type]?.zone === 'lower' && (p.pos === src.pos || isAdjacentPos(p.pos, src.pos)) && (p.side === src.side || p.side === 'center' || src.side === 'center'));
+      if (neighbor && rngRandom() < (dcAlive ? 0.10 : 0.22)) {
+        neighbor.flood = 1;
+        logs.push(`・${ship.name}の${src.label}から${neighbor.label}へ浸水が伝播！${dcAlive ? '' : '（応急指揮機能低下）'}`);
+      }
+    });
     parts.forEach((p) => {
       if (p.flood > 0) {
         p.hp = Math.max(0, p.hp - p.flood * 5);
-        if (rngRandom() < (0.06 + powerRatio * 0.18) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
+        if (rngRandom() < (0.06 + powerRatio * 0.18 + (dcAlive ? 0.08 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
       }
     });
 
