@@ -8,21 +8,24 @@
     });
   }
 
+  const openModal = (id) => $(id)?.classList.add('open');
+  const closeModal = (id) => $(id)?.classList.remove('open');
+
   function bindModal(modalId, closeBtnId, openBtnId, onOpen) {
     const modalEl = $(modalId);
     if (openBtnId && $(openBtnId) && onOpen) $(openBtnId).onclick = onOpen;
     if (closeBtnId && $(closeBtnId) && modalEl) {
-      $(closeBtnId).onclick = () => modalEl.classList.remove('open');
+      $(closeBtnId).onclick = () => closeModal(modalId);
     }
     if (modalEl) {
       modalEl.onclick = (e) => {
-        if (e.target === modalEl) modalEl.classList.remove('open');
+        if (e.target === modalEl) closeModal(modalId);
       };
     }
   }
 
   function initCommonModalClosers() {
-    bindAll(document, 'data-close-modal', (id) => $(id)?.classList.remove('open'));
+    bindAll(document, 'data-close-modal', (id) => closeModal(id));
     document.querySelectorAll('.modal-backdrop').forEach((m) => {
       m.onclick = (e) => {
         if (e.target === m) m.classList.remove('open');
@@ -79,6 +82,12 @@
     if (!owner || owner === 'NEUTRAL') return false;
     return owner === side || Boolean(global.SolomonLogistics?.isAlliedFaction?.(owner, side));
   }
+
+  const mkSelect = (id, optsHtml, extraStyle = '') =>
+    `<select id="${id}" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 6px;font-size:10.5px;${extraStyle}">${optsHtml}</select>`;
+
+  const mkFilterBar = (tabs, activeKey, attr, margin = '4px 0') =>
+    `<div class="chip-row" style="margin:${margin};">${tabs.map(([k, lbl]) => `<button type="button" class="chip ${activeKey === k ? 'active' : ''}" ${attr}="${k}">${lbl}</button>`).join('')}</div>`;
 
   function attachPanZoom(el, mapApi, opts) {
     const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate } = opts;
@@ -193,11 +202,15 @@
   global.SolomonCommonUI = {
     $,
     bindAll,
+    openModal,
+    closeModal,
     bindModal,
     initCommonModalClosers,
     bindPanelToggles,
     bindFullscreenButton,
     isFriendlyOwner,
+    mkSelect,
+    mkFilterBar,
     attachPanZoom,
     createCanvasResizer
   };
