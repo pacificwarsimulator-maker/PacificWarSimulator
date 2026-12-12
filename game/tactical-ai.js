@@ -8,8 +8,7 @@
   };
 
   function getEraDoctrineProfile(aiSide, eraYear = 1942, factionState = null) {
-    const logi = getLogi();
-    const isAllies = logi.getAllianceKey?.(aiSide) === 'ALLIES';
+    const isAllies = getLogi().getAllianceKey?.(aiSide) === 'ALLIES';
     const unlockedTechs = factionState?.unlockedTechs || [];
     const unlockedDocs = factionState?.unlockedDoctrines || [];
 
@@ -49,6 +48,7 @@
 
     const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH'];
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
+    const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
     allFactions.filter((s) => logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => {
       const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
@@ -187,10 +187,11 @@
         const ord = airApi.ensureUnitOrdnance('base', b);
         ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
 
+        const availAvgas = getBaseAvailAvgas(b);
         const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
         const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
-        if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && (b.fuel || 0) >= 65 && (b.ammo || 0) >= 65) {
+        if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && availAvgas >= 65 && (b.ammo || 0) >= 65) {
           const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
@@ -213,7 +214,7 @@
               return;
             }
           }
-        } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && (b.fuel || 0) >= 40 && (b.ammo || 0) >= 30) {
+        } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && availAvgas >= 40 && (b.ammo || 0) >= 30) {
           const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
           if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
             const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
@@ -228,7 +229,7 @@
         }
 
         const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
-        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && (b.fuel || 0) >= 40) {
+        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && availAvgas >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
           const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
           const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
