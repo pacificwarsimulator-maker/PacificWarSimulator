@@ -290,6 +290,7 @@
     if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
     if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
     if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 30 : 0;
+    if (typeof factionState.trainingDoctrinePointsEarned !== 'number') factionState.trainingDoctrinePointsEarned = 0;
     recalculateFactionModifiers(factionState, side);
   }
 
@@ -820,51 +821,114 @@
     }
   }
 
-  function executeUnitTraining(strategicState, sourceType, unitId) {
-    if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
+  const TRAIN_COOLDOWN_TURNS = 5;
+  const MAX_TRAINING_DOC_POINTS = 60;
+
+  function getUnitTrainingStatus(strategicState, sourceType, unitId) {
+    if (!strategicState) return { canTrain: false, reason: '戦略データが初期化されていません。', btnLabel: '訓練不可' };
     const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
     const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions?.[side];
-    if (!fState) return { ok: false, reason: '陣営データが見つかりません。' };
+    if (!fState) return { canTrain: false, reason: '陣営データが見つかりません。', btnLabel: '訓練不可' };
     ensureFactionProgression(fState, side, strategicState.eraYear || 1935);
+
+    const earnedByDrill = fState.trainingDoctrinePointsEarned || 0;
+    if (earnedByDrill >= MAX_TRAINING_DOC_POINTS) {
+      return {
+        canTrain: false,
+        reason: `演習による戦訓獲得上限（累計${MAX_TRAINING_DOC_POINTS}pt）に達しています（以降は実戦・歴史イベントで獲得してください）。`,
+        btnLabel: `演習上限到達(${MAX_TRAINING_DOC_POINTS}pt)`
+      };
+    }
 
     if (sourceType === 'fleet') {
       const fleet = (strategicState.fleets || []).find((f) => f.id === unitId && f.owner === side);
       const alive = (fleet?.ships || []).filter((sh) => !sh.sunk);
-      if (!fleet || !alive.length) return { ok: false, reason: '稼働艦が存在しないため訓練を実施できません。' };
-      if ((fleet.trainedTurn || 0) >= turn) return { ok: false, reason: `${fleet.short}は今ターンすでに演練を実施済みです（次ターン実行可）。` };
-      if (alive.some((sh) => sh.refitJob || sh.repairJob)) return { ok: false, reason: '改装・修理入渠中の艦艇が含まれるため演練に出動できません。' };
+      if (!fleet || !alive.length) return { canTrain: false, reason: '稼働艦が存在しないため訓練を実施できません。', btnLabel: '艦艇不在' };
+      const lastTurn = fleet.trainedTurn || 0;
+      if (lastTurn > 0 && (turn - lastTurn) < TRAIN_COOLDOWN_TURNS) {
+        const remT = TRAIN_COOLDOWN_TURNS - (turn - lastTurn);
+        return { canTrain: false, reason: `${fleet.short}は演習後の整備期間中です（あと${remT}ターン／${remT * 3}日後に再実施可能）。`, btnLabel: `整備中(残${remT}T)` };
+      }
+      if (alive.some((sh) => sh.refitJob || sh.repairJob)) {
+        return { canTrain: false, reason: '改装・修理入渠中の艦艇が含まれるため演練に出動できません。', btnLabel: '入渠中不可' };
+      }
+      if (alive.length < 3) {
+        return { canTrain: false, reason: '艦隊演練には稼働艦3隻以上の編成が必要です。', btnLabel: '艦数不足(3隻〜)' };
+      }
+      return {
+        canTrain: true,
+        btnLabel: `艦隊演練（戦訓獲得・残枠${MAX_TRAINING_DOC_POINTS - earnedByDrill}pt）`
+      };
+    }
 
-      const fuelCost = Math.max(35, alive.length * 18), ammoPctCost = Math.min(12, Math.max(4, Math.round(alive.length * 1.1)));
+    if (sourceType === 'base') {
+      const base = (strategicState.bases || []).find((b) => b.id === unitId && (b.owner === side || isAllied(b.owner, side)));
+      if (!base) return { canTrain: false, reason: '対象拠点が見つかりません。', btnLabel: '拠点不在' };
+      const lastTurn = base.trainedTurn || 0;
+      if (lastTurn > 0 && (turn - lastTurn) < TRAIN_COOLDOWN_TURNS) {
+        const remT = TRAIN_COOLDOWN_TURNS - (turn - lastTurn);
+        return { canTrain: false, reason: `${base.short}は演習後の整備期間中です（あと${remT}ターン／${remT * 3}日後に再実施可能）。`, btnLabel: `整備中(残${remT}T)` };
+      }
+      const totalAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side || isAllied(u.owner, side)).reduce((a, u) => a + (u.manpower || 0), 0);
+      if (totalAir < 12 && totalMen < 1000) {
+        return { canTrain: false, reason: `${base.short}には演習規模を満たす戦力（航空機12機以上または駐留部隊1,000名以上）が配備されていません。`, btnLabel: '兵力不足(12機/千名〜)' };
+      }
+      return {
+        canTrain: true,
+        btnLabel: `基地・航空訓練（戦訓獲得・残枠${MAX_TRAINING_DOC_POINTS - earnedByDrill}pt）`
+      };
+    }
+    return { canTrain: false, reason: '不明な訓練対象種別です。', btnLabel: '訓練不可' };
+  }
+
+  function executeUnitTraining(strategicState, sourceType, unitId) {
+    const status = getUnitTrainingStatus(strategicState, sourceType, unitId);
+    if (!status.canTrain) return { ok: false, reason: status.reason };
+
+    const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
+    const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions[side];
+    const remCap = Math.max(0, MAX_TRAINING_DOC_POINTS - (fState.trainingDoctrinePointsEarned || 0));
+
+    if (sourceType === 'fleet') {
+      const fleet = (strategicState.fleets || []).find((f) => f.id === unitId && f.owner === side);
+      const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
+      const fuelCost = Math.max(45, alive.length * 20), ammoPctCost = Math.min(15, Math.max(5, Math.round(alive.length * 1.2)));
       if ((fleet.fuel || 0) < fuelCost) return { ok: false, reason: `訓練に必要な燃料が不足しています（必要: ${fuelCost} / 現在: ${Math.round(fleet.fuel || 0)}）。` };
       if ((fleet.ammoPct ?? 100) < ammoPctCost + 10) return { ok: false, reason: `演習弾薬が不足しています（現在弾薬: ${fleet.ammoPct ?? 100}%）。` };
 
       fleet.fuel = Math.max(0, Math.round((fleet.fuel || 0) - fuelCost));
       fleet.ammoPct = Math.max(0, (fleet.ammoPct ?? 100) - ammoPctCost);
       fleet.trainedTurn = turn;
-      const gainedPts = Math.min(5, Math.max(2, Math.round(1.5 + alive.length * 0.45)));
+      const rawPts = alive.length >= 8 ? 2 : 1;
+      const gainedPts = Math.min(remCap, rawPts);
       fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
-      return { ok: true, gainedPts, summary: `【艦隊演練実施】${fleet.short}（${alive.length}隻）が砲雷撃・艦隊運動演練を実施（燃料-${fuelCost}・弾薬-${ammoPctCost}%／戦訓ポイント +${gainedPts}pt 獲得）。` };
+      fState.trainingDoctrinePointsEarned = Number(((fState.trainingDoctrinePointsEarned || 0) + gainedPts).toFixed(2));
+      return {
+        ok: true, gainedPts,
+        summary: `【艦隊演練実施】${fleet.short}（${alive.length}隻）が砲雷撃・艦隊運動演練を実施（燃料-${fuelCost}・弾薬-${ammoPctCost}%／戦訓ポイント +${gainedPts}pt 獲得・演習累計 ${fState.trainingDoctrinePointsEarned}/${MAX_TRAINING_DOC_POINTS}pt）。`
+      };
     }
 
     if (sourceType === 'base') {
       const base = (strategicState.bases || []).find((b) => b.id === unitId && (b.owner === side || isAllied(b.owner, side)));
-      if (!base) return { ok: false, reason: '対象拠点が見つかりません。' };
-      if ((base.trainedTurn || 0) >= turn) return { ok: false, reason: `${base.short}は今ターンすでに基地訓練を実施済みです（次ターン実行可）。` };
-
       const totalAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
       const totalMen = (base.groundUnits || []).filter((u) => u.owner === side || isAllied(u.owner, side)).reduce((a, u) => a + (u.manpower || 0), 0);
-      if (totalAir <= 0 && totalMen < 300) return { ok: false, reason: `${base.short}には訓練可能な航空隊または十分な駐留地上部隊がいません。` };
-
-      const fuelCost = Math.max(30, Math.round(totalAir * 2.2 + totalMen * 0.015)), ammoCost = Math.max(25, Math.round(totalAir * 2.5 + totalMen * 0.02));
+      const fuelCost = Math.max(40, Math.round(totalAir * 2.5 + totalMen * 0.018)), ammoCost = Math.max(35, Math.round(totalAir * 2.8 + totalMen * 0.022));
       if ((base.fuel || 0) < fuelCost || (base.ammo || 0) < ammoCost) return { ok: false, reason: `${base.short}の訓練用備蓄が不足しています（必要: 燃料${fuelCost}・弾薬${ammoCost}）。` };
 
       consumeBaseTrainingFuel(base, fuelCost);
       base.ammo -= ammoCost;
       base.trainedTurn = turn;
-      const gainedPts = Math.min(4, Math.max(2, Math.round(1.5 + totalAir * 0.06 + totalMen * 0.0006)));
+      const rawPts = (totalAir >= 24 && totalMen >= 1500) || totalAir >= 36 || totalMen >= 3000 ? 2 : 1;
+      const gainedPts = Math.min(remCap, rawPts);
       fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
-      const drillLabel = totalAir > 0 && totalMen >= 300 ? '航空隊爆撃演習・地上部隊水際演練' : totalAir > 0 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演練';
-      return { ok: true, gainedPts, summary: `【基地訓練実施】${base.short}にて${drillLabel}を実施（燃料-${fuelCost}・弾薬-${ammoCost}／戦訓ポイント +${gainedPts}pt 獲得）。` };
+      fState.trainingDoctrinePointsEarned = Number(((fState.trainingDoctrinePointsEarned || 0) + gainedPts).toFixed(2));
+      const drillLabel = totalAir >= 12 && totalMen >= 1000 ? '航空隊爆撃演習・地上部隊水際演練' : totalAir >= 12 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演練';
+      return {
+        ok: true, gainedPts,
+        summary: `【基地訓練実施】${base.short}にて${drillLabel}を実施（燃料-${fuelCost}・弾薬-${ammoCost}／戦訓ポイント +${gainedPts}pt 獲得・演習累計 ${fState.trainingDoctrinePointsEarned}/${MAX_TRAINING_DOC_POINTS}pt）。`
+      };
     }
     return { ok: false, reason: '不明な訓練対象種別です。' };
   }
@@ -953,6 +1017,6 @@
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
     unlockDoctrineByPlayer, setManualTorpedoType, toggleResearchFocus,
-    executeUnitTraining, advanceFactionResearchAndDoctrine
+    getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine
   };
 })(window);
