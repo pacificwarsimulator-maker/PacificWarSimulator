@@ -535,8 +535,8 @@
         const rNm = b.tier === 1 ? 420 : b.tier === 2 ? 300 : 200;
         const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
         ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
-        ctx.fillStyle = col + '14'; ctx.fill();
-        ctx.strokeStyle = col + '30'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = col + '22'; ctx.fill();
+        ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
       });
       ctx.restore();
     }
