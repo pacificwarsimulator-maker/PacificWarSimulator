@@ -35,6 +35,44 @@
     return unit;
   }
 
+  // 停泊中の工作艦（明石・朝日等 AR）による修理・改装支援判定
+  function getDockedRepairShipBonus(strategicState, base) {
+    const shipApi = global.SolomonShips;
+    if (!strategicState || !base || !shipApi) return { hasRepairShip: false, repairBonus: 1.0, shipNames: [] };
+    let bestBonus = 1.0;
+    const shipNames = [];
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.dockedBaseId !== base.id || !isFriendly(f.owner, base.owner)) return;
+      (f.ships || []).forEach((sh) => {
+        if (sh.sunk) return;
+        const sc = shipApi.SHIP_CLASSES?.[sh.classKey];
+        if (sc?.role === 'AR') {
+          shipNames.push(sh.name);
+          bestBonus = Math.max(bestBonus, sc.repairBonus || 1.2);
+        }
+      });
+    });
+    return { hasRepairShip: shipNames.length > 0, repairBonus: bestBonus, shipNames };
+  }
+
+  // 停泊中の給糧艦（間宮・伊良湖等 AF）による糧食・真水消費軽減判定
+  function getDockedProvisionShipMul(strategicState, base) {
+    const shipApi = global.SolomonShips;
+    if (!strategicState || !base || !shipApi) return 1.0;
+    let bestMul = 1.0;
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.dockedBaseId !== base.id || !isFriendly(f.owner, base.owner)) return;
+      (f.ships || []).forEach((sh) => {
+        if (sh.sunk) return;
+        const sc = shipApi.SHIP_CLASSES?.[sh.classKey];
+        if (sc?.role === 'AF' && sc.supplySaveMul) {
+          bestMul = Math.min(bestMul, sc.supplySaveMul);
+        }
+      });
+    });
+    return bestMul;
+  }
+
   function recalculateBaseIndustrialCapacity(base) {
     if (!base || !global.SolomonStrategicWorld) return;
     const ind = base.industry || {};
@@ -82,6 +120,22 @@
 
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
+      if (ref) {
+        // 正規化セーブからの復元時に静的マスタ項目を補完
+        if (typeof b.lat !== 'number') b.lat = ref.lat;
+        if (typeof b.lon !== 'number') b.lon = ref.lon;
+        if (!b.zoneId) b.zoneId = ref.zoneId;
+        if (!b.terrainSize) b.terrainSize = ref.terrainSize;
+        if (!b.waterSource) b.waterSource = ref.waterSource;
+        if (typeof b.isPort !== 'boolean') b.isPort = ref.isPort;
+        if (typeof b.canLand !== 'boolean') b.canLand = ref.canLand;
+        if (typeof b.tier !== 'number') b.tier = ref.tier;
+        if (!b.maxAirType) b.maxAirType = ref.maxAirType;
+        if (typeof b.maxAirbaseLv !== 'number') b.maxAirbaseLv = ref.maxAirbaseLv;
+        if (!Array.isArray(b.routes) || !b.routes.length) b.routes = ref.routes.map((rt) => ({ ...rt, waypoints: [...(rt.waypoints || [])] }));
+        if (!Array.isArray(b.landRoutes) || !b.landRoutes.length) b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
+      }
+
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
         const oldFuel = b.fuel || 0, oldCement = b.cement || 0;
         b.crudeOil = typeof b.crudeOil === 'number' ? b.crudeOil : (ref?.crudeOil || 0);
@@ -97,26 +151,109 @@
           b.industryDamage = b.industryDamage || {};
           b.prodPerTurn = { ...ref.prodPerTurn };
           b.maxStock = { ...ref.maxStock };
-          b.isPort = ref.isPort;
-          b.canLand = ref.canLand;
-          b.tier = ref.tier;
-          b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
         }
       }
+      if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       if (typeof b.innateCementProd !== 'number') {
         b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
       }
       if (!b.resourceCaps && world.buildInitialResourceCaps) b.resourceCaps = world.buildInitialResourceCaps(b.industry || {});
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
       if (!b.industryStatus) b.industryStatus = {};
-      if (ref && (!Array.isArray(b.landRoutes) || !b.landRoutes.length) && ref.landRoutes?.length) {
-        b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
-      }
+      recalculateBaseIndustrialCapacity(b);
       syncBaseFuelTotal(b);
       logi.ensureBaseIntel?.(b);
     });
 
     freshBases.forEach((fb) => { if (!existingIds.has(fb.id)) st.bases.push(fb); });
+  }
+
+  // セーブデータ軽量化（静的マスタ項目を除外した正規化JSON生成）
+  const STATIC_BASE_KEYS = new Set([
+    'lat', 'lon', 'zoneId', 'terrainSize', 'waterSource', 'isPort', 'canLand',
+    'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
+    'innateCementProd', 'resourceCaps', 'prodPerTurn'
+  ]);
+
+  function exportStrategicSaveData(strategicState) {
+    if (!strategicState) return '{}';
+    const slimBases = (strategicState.bases || []).map((b) => {
+      const out = {};
+      Object.keys(b).forEach((k) => {
+        if (!STATIC_BASE_KEYS.has(k)) out[k] = b[k];
+      });
+      return out;
+    });
+    const slimState = {
+      ...strategicState,
+      saveFormatVersion: 2,
+      bases: slimBases
+    };
+    return JSON.stringify(slimState);
+  }
+
+  function importStrategicSaveData(raw) {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object') return null;
+    migrateStrategicBasesTo12Resources(parsed);
+    return parsed;
+  }
+
+  // 国家兵站サマリー（全拠点の12物資総量・純増減/T・原料不足拠点一覧を算出）
+  function getNationalLogisticsSummary(strategicState) {
+    const world = global.SolomonStrategicWorld, logi = getLogi();
+    const side = strategicState?.playerSide || 'JP';
+    const friendlyBases = (strategicState?.bases || []).filter((b) => isFriendly(b.owner, side));
+    const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
+    const recipes = world?.REFINING_RECIPES || {};
+
+    const totals = {};
+    const netDelta = {};
+    resTypes.forEach((r) => { totals[r.key] = 0; netDelta[r.key] = 0; });
+
+    const shortageBases = [];
+    friendlyBases.forEach((b) => {
+      const prodMul = strategicState.factions?.[b.owner]?.techBonuses?.industryProdMul || 1.0;
+      const ind = b.industry || {}, dmg = b.industryDamage || {};
+      resTypes.forEach((r) => { totals[r.key] += Math.round(b[r.key] || 0); });
+
+      if (b.prodPerTurn) {
+        ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'cement', 'food', 'water'].forEach((k) => {
+          const v = b.prodPerTurn[k] || 0;
+          if (v > 0) netDelta[k] += Math.round(v * prodMul);
+        });
+      }
+
+      Object.values(recipes).forEach((rec) => {
+        if (rec.facilityKey === 'cementPlant') return; // cementPlantはprodPerTurn.cementに含む
+        const totalLv = ind[rec.facilityKey] || 0;
+        if (totalLv <= 0) return;
+        const effLv = Math.max(0, totalLv - (dmg[rec.facilityKey] || 0));
+        if (effLv <= 0) return;
+        const st = b.industryStatus?.[rec.facilityKey];
+        const ratio = st ? st.ratio : 1.0;
+        if (rec.inputKey && rec.inputPerLv > 0) {
+          netDelta[rec.inputKey] -= Math.round(rec.inputPerLv * effLv * ratio);
+        }
+        Object.entries(rec.outputsPerLv || {}).forEach(([ok, perLv]) => {
+          netDelta[ok] += Math.round(perLv * effLv * ratio * prodMul);
+        });
+      });
+
+      const alerts = Object.entries(b.industryStatus || {})
+        .filter(([, st]) => Boolean(st?.shortageKey))
+        .map(([fk, st]) => ({
+          facilityKey: fk,
+          facilityShort: world?.INDUSTRIAL_FACILITY_TYPES?.[fk]?.short || fk,
+          shortageLabel: st.shortageLabel,
+          ratio: st.ratio
+        }));
+      if (alerts.length) {
+        shortageBases.push({ baseId: b.id, baseShort: b.short, baseName: b.name, alerts });
+      }
+    });
+
+    return { baseCount: friendlyBases.length, totals, netDelta, shortageBases };
   }
 
   function processBaseIndustryAndRefining(strategicState) {
@@ -349,7 +486,7 @@
     const playerSide = strategicState.playerSide || 'JP';
     const fleet = (strategicState.fleets || []).find((f) => f.id === params.fleetId && f.owner === playerSide);
     if (!fleet) return { ok: false, reason: '割り当てる輸送船団が見つかりません。' };
-    if (fleet.type !== 'TP') return { ok: false, reason: '自動往復航路には輸送船団（TP）のみ割り当て可能です。' };
+    if (fleet.type !== 'TP') return { ok: false, reason: '自動往復航路には輸送船団・油槽船団（TP）のみ割り当て可能です。' };
 
     const fromBase = (strategicState.bases || []).find((b) => b.id === params.fromBaseId);
     const toBase = (strategicState.bases || []).find((b) => b.id === params.toBaseId);
@@ -471,13 +608,13 @@
         return;
       }
 
-      if (!fleet.waypoints?.length) {
+      if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) {
         fleet.dockedBaseId = null; fleet.waypoints = [[targetBase.lat, targetBase.lon]];
       }
     });
   }
 
-  function startShipRefit(ship, presetKey, base) {
+  function startShipRefit(ship, presetKey, base, strategicState = null) {
     const shipApi = global.SolomonShips;
     if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または泊地データが見つかりません。' };
     if (ship.sunk) return { ok: false, reason: '撃沈された艦艇は改装できません。' };
@@ -489,11 +626,16 @@
     if (!(sc.refitOptions || []).includes(presetKey)) return { ok: false, reason: `${ship.name}（${sc.name}）はこの改装に対応していません。` };
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
 
+    const arBonus = getDockedRepairShipBonus(strategicState, base);
     const isFieldMod = preset.kind === 'fieldMod', reqPortLv = isFieldMod ? 2 : 4;
-    if ((base.portLv || 0) < reqPortLv) return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠'}が必要です。` };
+    const effectivePortLv = Math.max(base.portLv || 0, arBonus.hasRepairShip ? 4 : 0);
+    if (effectivePortLv < reqPortLv) {
+      return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠（または工作艦の随伴停泊）'}が必要です。` };
+    }
     const isMajor = Boolean(preset.convertMap);
     const ironCost = isMajor ? 240 : isFieldMod ? 25 : 100, cementCost = isMajor ? 160 : isFieldMod ? 25 : 80, ammoCost = isMajor ? 150 : isFieldMod ? 25 : 80;
-    const days = isMajor ? 180 : isFieldMod ? 6 : 18, hasIron = typeof base.iron === 'number';
+    const rawDays = isMajor ? 180 : isFieldMod ? 6 : 18;
+    const days = Math.max(3, Math.round(rawDays / arBonus.repairBonus)), hasIron = typeof base.iron === 'number';
     if ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost) {
       return { ok: false, reason: `${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}・弾薬${ammoCost}）。` };
     }
@@ -501,17 +643,21 @@
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost; base.ammo -= ammoCost;
     ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, baseId: base.id };
-    return { ok: true, label: preset.label, days };
+    return { ok: true, label: preset.label, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
-  function startShipRepair(ship, base) {
+  function startShipRepair(ship, base, strategicState = null) {
     const shipApi = global.SolomonShips;
     if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または港湾が見つかりません。' };
     if (ship.sunk) return { ok: false, reason: '撃沈艦は修理できません。' };
     if (ship.repairJob || ship.refitJob) return { ok: false, reason: 'すでに入渠・工事中です。' };
     const st = shipApi.getShipEffectiveStats(ship);
     if (st.severity === 0 && (ship.landingCraftLost || 0) <= 0) return { ok: false, reason: `${ship.name}に修理が必要な損傷箇所はありません。` };
-    if ((base.portLv || 0) < 2) return { ok: false, reason: '損傷修理には港湾Lv2以上の施設が必要です。' };
+
+    const arBonus = getDockedRepairShipBonus(strategicState, base);
+    if ((base.portLv || 0) < 2 && !arBonus.hasRepairShip) {
+      return { ok: false, reason: '損傷修理には港湾Lv2以上の施設、または工作艦（明石・朝日）の泊地随伴が必要です。' };
+    }
 
     const ironCost = Math.max(15, st.severity * 35), cementCost = Math.max(15, st.severity * 30), hasIron = typeof base.iron === 'number';
     if ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost) {
@@ -519,9 +665,9 @@
     }
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost;
-    const days = Math.max(3, st.severity * 6);
+    const days = Math.max(2, Math.round(Math.max(3, st.severity * 6) / arBonus.repairBonus));
     ship.repairJob = { daysLeft: days, baseId: base.id };
-    return { ok: true, days };
+    return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
   function startShipConstruction(strategicState, base, classKey, customName = '') {
@@ -533,7 +679,7 @@
     const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && isFriendly(c.owner, base.owner));
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
-      return { ok: false, reason: '年代または対応する技術ツリーの設計研究が未完了のため起工できません。' };
+      return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
     }
 
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
@@ -995,6 +1141,61 @@
     return [done, active];
   }
 
+  // 外洋移動中の燃料消費および随伴タンカー・油槽船からの自動洋上給油（救済措置なし）
+  function processFleetOpenSeaMovement(f, strategicState, logs, playerSide) {
+    const logi = getLogi();
+    const moveSpec = logi.getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
+    const speedKt = Math.max(0, moveSpec.speedKt || 0);
+    if (speedKt <= 0) return;
+
+    // 1時間あたりの燃料消費（3日=72時間）
+    const fuelPerHour = Math.max(1, (moveSpec.fuelPerHour || 8) * 0.35);
+    const oilerInfo = logi.getFleetAvailableOilerFuel ? logi.getFleetAvailableOilerFuel(f) : { total: 0 };
+    const totalUsableFuel = (f.fuel || 0) + (oilerInfo.total || 0);
+
+    if (totalUsableFuel <= 0) {
+      if (f.owner === playerSide && !f.outOfFuelWarned) {
+        f.outOfFuelWarned = true;
+        logs.push(`【燃料枯渇・航行不能】${f.short}は外洋にて燃料が完全に尽き、機関停止・漂流状態となりました（油槽船団による洋上給油が必要です）。`);
+      }
+      return;
+    }
+    f.outOfFuelWarned = false;
+
+    const maxHours = Math.min(72, totalUsableFuel / fuelPerHour);
+    let remNm = speedKt * maxHours;
+    let movedNm = 0;
+
+    while (remNm > 0.5 && f.waypoints.length) {
+      const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+      if (dist <= remNm) {
+        f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift();
+        remNm -= dist; movedNm += dist;
+      } else {
+        const r = remNm / dist;
+        f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r;
+        movedNm += remNm; remNm = 0;
+      }
+    }
+
+    const usedHours = movedNm / Math.max(1, speedKt);
+    const fuelSpent = Math.max(1, Math.round(usedHours * fuelPerHour));
+    let remSpend = fuelSpent;
+
+    // 随伴油槽船（AO）または積載燃料がある場合は優先的に洋上給油して消費を補う
+    if (oilerInfo.total > 0 && logi.consumeFleetOilerFuel) {
+      const fromOiler = logi.consumeFleetOilerFuel(f, remSpend);
+      remSpend -= fromOiler;
+    }
+    if (remSpend > 0) {
+      f.fuel = Math.max(0, Math.round((f.fuel || 0) - remSpend));
+    }
+    if ((f.fuel || 0) <= 0 && (logi.getFleetAvailableOilerFuel?.(f)?.total || 0) <= 0 && f.owner === playerSide) {
+      f.outOfFuelWarned = true;
+      logs.push(`【燃料枯渇警告】${f.short}は外洋航行中に燃料を使い果たし、航行不能となりました！`);
+    }
+  }
+
   function processStrategicTurn(strategicState) {
     const logi = getLogi(), logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, treeApi = global.SolomonTechTree;
     if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
@@ -1021,6 +1222,21 @@
             shipApi.ensureShipState(victim);
             const hullPart = victim.parts.find((p) => p.type === 'hull');
             if (hullPart) hullPart.hp = Math.max(45, hullPart.hp - 35);
+          }
+        }
+        // 1937年7月盧溝橋事件・日中全面戦争勃発時：旧式戦艦改造の工作艦「朝日」を横須賀へ特別編入
+        if (ev.id === 'ev_1937_marco_polo' && shipApi?.SHIP_CLASSES?.asahi_ar) {
+          const alreadyHasAsahi = (strategicState.fleets || []).some((fl) => (fl.ships || []).some((s) => s.classKey === 'asahi_ar'));
+          const yokosuka = (strategicState.bases || []).find((b) => b.id === 'yokosuka') || (strategicState.bases || []).find((b) => b.owner === 'JP' && (b.portLv || 0) >= 3);
+          if (!alreadyHasAsahi && yokosuka) {
+            const asahiShip = shipApi.ensureShipState({ name: '朝日', classKey: 'asahi_ar', mods: [], airUnits: {} });
+            strategicState.fleets.push(logi.cloneFleetDef({
+              id: `jp_asahi_ar_${Date.now()}`, name: '特務艦 朝日（工作艦隊）', short: '工作艦朝日', owner: 'JP',
+              type: 'TP', formation: 'double_column', lat: yokosuka.lat, lon: yokosuka.lon,
+              strategicZoneId: yokosuka.zoneId || 'zone_home_islands', dockedBaseId: yokosuka.id, speedMode: 'cruise', radioSilence: true,
+              fuel: 1200, maxFuel: 1200, baseFuelPerHour: 8, maxFuelMultiplier: 1.5, ships: [asahiShip]
+            }, logi.getEraMaxShips(dateInfo.year, false, strategicState.factions?.JP)));
+            logs.push(`【特別艦編入】日中戦争勃発に伴い、旧式戦艦を改造した工作艦「朝日」が${yokosuka.short}へ入港・編入されました（前線泊地での修理・改装支援が可能）。`);
           }
         }
         logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : ''}`);
@@ -1125,12 +1341,7 @@
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
       if (f.waypoints?.length && !hasBusyShip) {
         if (f.dockedBaseId) f.dockedBaseId = null;
-        let remNm = logi.getFleetMovementSpec(f, strategicState.factions?.[f.owner]).speedKt * 72;
-        while (remNm > 1 && f.waypoints.length) {
-          const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
-          if (dist <= remNm) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); remNm -= dist; }
-          else { const r = remNm / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; remNm = 0; }
-        }
+        processFleetOpenSeaMovement(f, strategicState, logs, playerSide);
         const nearestZone = (world.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: logi.calcNauticalMiles(f.lat, f.lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z;
         if (nearestZone) f.strategicZoneId = nearestZone.id;
       }
@@ -1262,6 +1473,8 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
+    exportStrategicSaveData, importStrategicSaveData, getNationalLogisticsSummary,
+    getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processRailwayNetworkDistribution, getBaseFacilityLimit,
     startFacilityConstruction, startDepositSurvey, createAutoConvoyRoute, removeAutoConvoyRoute,
     processAutoConvoyRoutes, startShipRefit, startShipRepair, startShipConstruction,
