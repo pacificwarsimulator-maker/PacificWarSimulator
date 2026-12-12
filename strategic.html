@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213z">
+<link rel="stylesheet" href="./ui/common.css?v=20261213z2">
 </head>
 <body>
 
@@ -137,26 +137,26 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213z"></script>
-<script src="./data/ships.js?v=20261213z"></script>
-<script src="./data/ships-jp.js?v=20261213z"></script>
-<script src="./data/ships-allies.js?v=20261213z"></script>
-<script src="./data/aircraft.js?v=20261213z"></script>
-<script src="./data/ground.js?v=20261213z"></script>
-<script src="./data/tech-tree.js?v=20261213z"></script>
-<script src="./game/logistics.js?v=20261213z"></script>
-<script src="./game/recon-combat.js?v=20261213z"></script>
-<script src="./game/tactical-ai.js?v=20261213z"></script>
-<script src="./game/strategic-economy.js?v=20261213z"></script>
-<script src="./game/strategic-trade.js?v=20261213z"></script>
-<script src="./game/strategic-transport.js?v=20261213z"></script>
-<script src="./game/strategic-ai.js?v=20261213z"></script>
-<script src="./data/strategic-world.js?v=20261213z"></script>
-<script src="./map/coastline-data.js?v=20261213z"></script>
-<script src="./map/strategic-map.js?v=20261213z"></script>
-<script src="./ui/common.js?v=20261213z"></script>
-<script src="./ui/tactical-modals.js?v=20261213z"></script>
-<script src="./ui/strategic-modals.js?v=20261213z"></script>
+<script src="./game/rng.js?v=20261213z2"></script>
+<script src="./data/ships.js?v=20261213z2"></script>
+<script src="./data/ships-jp.js?v=20261213z2"></script>
+<script src="./data/ships-allies.js?v=20261213z2"></script>
+<script src="./data/aircraft.js?v=20261213z2"></script>
+<script src="./data/ground.js?v=20261213z2"></script>
+<script src="./data/tech-tree.js?v=20261213z2"></script>
+<script src="./game/logistics.js?v=20261213z2"></script>
+<script src="./game/recon-combat.js?v=20261213z2"></script>
+<script src="./game/tactical-ai.js?v=20261213z2"></script>
+<script src="./game/strategic-economy.js?v=20261213z2"></script>
+<script src="./game/strategic-trade.js?v=20261213z2"></script>
+<script src="./game/strategic-transport.js?v=20261213z2"></script>
+<script src="./game/strategic-ai.js?v=20261213z2"></script>
+<script src="./data/strategic-world.js?v=20261213z2"></script>
+<script src="./map/coastline-data.js?v=20261213z2"></script>
+<script src="./map/strategic-map.js?v=20261213z2"></script>
+<script src="./ui/common.js?v=20261213z2"></script>
+<script src="./ui/tactical-modals.js?v=20261213z2"></script>
+<script src="./ui/strategic-modals.js?v=20261213z2"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -400,6 +400,7 @@
         const done = !enemy.length || !mine.length || hour >= 72;
         modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:640px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
           <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間</span>
+          <canvas id="tb-map" width="600" height="260" style="width:100%;border:1px solid #1e3a5f;border-radius:6px;background:#0a2a44;"></canvas>
           <div style="margin:8px 0;font-size:12px;">自軍: ${mine.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>敵軍: ${enemy.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>
           <div style="background:#020617;border:1px solid #1e3a5f;border-radius:6px;padding:8px;font-size:11px;height:180px;overflow:auto;">${logLines.slice(-40).join('<br>')}</div>
           <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
@@ -409,6 +410,29 @@
             <button id="tb-delegate" class="chip">AIに委任（決着まで自動）</button>
             <button id="tb-close" class="chip">中断して戻る</button>`}
           </div></div>`;
+        // 戦術マップ描画: 実海岸線データを拠点周辺で切り出し
+        const cv = modal.querySelector('#tb-map');
+        if (cv && window.SolomonCoastline && base.lat !== undefined) {
+          const ctx = cv.getContext('2d'), span = 2.6;
+          const px = (lat, lon) => [((lon - (base.lon - span)) / (span * 2)) * cv.width, ((base.lat + span * 0.45 - lat) / (span * 0.9)) * cv.height];
+          ctx.fillStyle = '#0a2a44'; ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.fillStyle = '#2d4a35'; ctx.strokeStyle = '#7fb069'; ctx.lineWidth = 1;
+          window.SolomonCoastline.forEach((ring) => {
+            ctx.beginPath(); let started = false;
+            for (let i = 0; i + 1 < ring.length; i += 2) {
+              const [x, y] = px(ring[i], ring[i + 1]);
+              if (x < -80 || x > cv.width + 80 || y < -80 || y > cv.height + 80) { started = false; continue; }
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            }
+            ctx.fill(); ctx.stroke();
+          });
+          const [bx, by] = px(base.lat, base.lon);
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.fillText(base.short, bx + 9, by + 4);
+          mine.forEach((u, i) => { ctx.fillStyle = '#38bdf8'; ctx.fillRect(bx - 46, by - 24 + i * 16, 34, 12); ctx.fillStyle = '#082f49'; ctx.font = '9px sans-serif'; ctx.fillText(u.name.slice(0, 6), bx - 44, by - 15 + i * 16); });
+          enemy.forEach((u, i) => { ctx.fillStyle = '#f87171'; ctx.fillRect(bx + 16, by - 24 + i * 16, 34, 12); ctx.fillStyle = '#450a0a'; ctx.font = '9px sans-serif'; ctx.fillText(u.name.slice(0, 6), bx + 18, by - 15 + i * 16); });
+          ctx.fillStyle = 'rgba(224,242,254,0.8)'; ctx.font = '10px sans-serif'; ctx.fillText('戦術マップ（実海岸線・拠点周辺約300nm）', 8, 16);
+        }
         const step = (hours) => { const res = window.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
         const atk = modal.querySelector('#tb-attack'); if (atk) atk.onclick = () => step(1);
         const def = modal.querySelector('#tb-defend'); if (def) def.onclick = () => step(1);
