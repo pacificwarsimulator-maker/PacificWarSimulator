@@ -171,7 +171,17 @@
     return parsed;
   }
 
-  // 拠点の1ターン資源収支を「産出（採掘・精製出力）／消費（精製・工場の原料）／純増減」に分解する
+  // 駐留部隊・航空隊の維持消費（1ターン=3日）。糧食・真水は兵員、航燃・弾薬は航空機数に比例
+  function getBaseUpkeepConsumption(base) {
+    const manpower = (base?.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    const aircraft = Object.values(base?.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+    return {
+      food: Math.round(manpower / 500), water: Math.round(manpower / 500),
+      ammo: Math.round(manpower / 2000 + aircraft * 0.4), avgas: Math.round(aircraft * 0.8)
+    };
+  }
+
+  // 拠点の1ターン資源収支を「産出（採掘・精製出力）／消費（精製・工場の原料＋維持消費）／純増減」に分解する
   function getBaseResourceBreakdown(base, factions = null) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
@@ -212,6 +222,7 @@
       });
     });
 
+    Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumed(k, v));
     Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
     return breakdown;
   }
@@ -350,6 +361,33 @@
           b.cement = Math.max(0, b.cement - 30);
         }
       }
+      // 駐留部隊・航空隊の維持消費。糧食不足は組織率低下として表れる
+      const upkeep = getBaseUpkeepConsumption(b);
+      let starved = false;
+      Object.entries(upkeep).forEach(([k, v]) => {
+        if (v <= 0) return;
+        if ((b[k] || 0) < v && k === 'food') starved = true;
+        b[k] = Math.max(0, (b[k] || 0) - v);
+      });
+      (b.groundUnits || []).forEach((u) => {
+        u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (starved ? -3 : 1)));
+      });
+      syncBaseFuelTotal(b);
+    });
+  }
+
+  // 在泊艦隊の維持消費（燃料・糧食・真水）。出港中は航行消費側で扱う
+  function processFleetUpkeep(strategicState) {
+    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    (strategicState.fleets || []).forEach((f) => {
+      if (!f.dockedBaseId) return;
+      const b = baseMap.get(f.dockedBaseId);
+      if (!b || b.owner === 'NEUTRAL') return;
+      const ships = (f.ships || []).filter((sh) => !sh.sunk).length;
+      if (!ships) return;
+      b.heavyOil = Math.max(0, (b.heavyOil || 0) - ships);
+      b.food = Math.max(0, (b.food || 0) - ships * 2);
+      b.water = Math.max(0, (b.water || 0) - ships * 2);
       syncBaseFuelTotal(b);
     });
   }
@@ -1483,6 +1521,7 @@
     });
 
     processBaseIndustryAndRefining(strategicState);
+    processFleetUpkeep(strategicState);
     processAidChiangRoutes(strategicState, dateInfo, logs);
     processLandConvoyRoutes(strategicState, logs);
     processRailwayNetworkDistribution(strategicState);
@@ -1848,7 +1887,7 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
-    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getNationalLogisticsSummary,
+    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processAidChiangRoutes, processRailwayNetworkDistribution, getBaseFacilityLimit,
     startFacilityConstruction, startDepositSurvey,

@@ -652,6 +652,28 @@
     const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
     const stratBases = createStrategicBases(sc.id), factions = {};
+    // 初期備蓄の適正化: 原料系は数ヶ月分を国別テーブルで配分する（平時は輸入で補う前提）
+    if (sc.id === 'long_1935_01_01') {
+      const INITIAL_STOCK_TARGETS = {
+        JP: { crudeOil: 45000, ironOre: 55000, bauxite: 35000 },
+        MAN: { ironOre: 20000 },
+        US: { crudeOil: 30000, ironOre: 25000, bauxite: 20000 },
+        UK: { crudeOil: 20000, ironOre: 15000, bauxite: 12000 },
+        NL: { crudeOil: 25000 },
+        CN: { ironOre: 15000 }
+      };
+      Object.entries(INITIAL_STOCK_TARGETS).forEach(([owner, targets]) => {
+        const owned = stratBases.filter((b) => b.owner === owner);
+        Object.entries(targets).forEach(([key, target]) => {
+          const capTotal = owned.reduce((a, b) => a + (b.maxStock?.[key] || 0), 0);
+          if (!capTotal) return;
+          owned.forEach((b) => {
+            const share = (b.maxStock?.[key] || 0) / capTotal;
+            b[key] = Math.min(b.maxStock?.[key] || 0, Math.round(target * share));
+          });
+        });
+      });
+    }
     (logi?.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
       factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
       logi?.ensureFactionProgression?.(factions[code], code, sc.startYear);

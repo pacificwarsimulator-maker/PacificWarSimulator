@@ -57,7 +57,7 @@
         <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
-    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費は含みません</span></div>${rowHtml}</div>`;
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${rowHtml}</div>`;
   }
 
   function drawHoiTreeConnectors(nodes) {
@@ -277,7 +277,7 @@
       .sort((a, b) => b.score - a.score)
       .map((row) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;margin-top:3px;border-radius:5px;background:rgba(10,24,40,0.75);"><div style="font-size:10.5px;"><b>${row.b.short}</b> <span style="color:#9bc5e8;">純増減/T:</span> ${row.items}</div><button type="button" class="chip" style="white-space:nowrap;" data-jump-shortage-base="${row.b.id}">拠点へ ▶</button></div>`)
       .join('');
-    const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（産出量の多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスの資源がその拠点の産出、マイナスは精製・工場の原料消費です。輸送と作戦消費は含みません。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
+    const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（産出量の多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスの資源がその拠点の産出、マイナスは精製・工場の原料消費です。部隊・航空隊の維持消費を含み、輸送と作戦消費は含みません。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
 
     body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場消費による純増減見込みを表示しています（艦隊・基地の作戦消費は別途差し引かれます）。</div></div>` +
       `<div class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">${catCardsHtml}</div>` +

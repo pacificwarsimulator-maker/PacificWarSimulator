@@ -74,6 +74,17 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const lanzhou = state.bases.find((x) => x.id === 'lanzhou');
   check('蘭州に玉門油田が稼働していない', !(lanzhou.industry?.oilField > 0));
 }
+// 消費システムと初期備蓄（原料は数ヶ月分、維持消費が収支に含まれる）
+{
+  const jpBases = state.bases.filter((b) => b.owner === 'JP');
+  const crude = jpBases.reduce((a, b) => a + (b.crudeOil || 0), 0);
+  check('日本の初期原油備蓄が数ヶ月分ある', crude >= 40000, `crude=${crude}`);
+  const yokosuka2 = state.bases.find((b) => b.id === 'yokosuka');
+  const upkeep = api.getBaseUpkeepConsumption(yokosuka2);
+  check('横須賀の維持消費が正の値', upkeep.food > 0 && upkeep.avgas > 0, JSON.stringify(upkeep));
+  const bd2 = api.getBaseResourceBreakdown(yokosuka2, state.factions);
+  check('収支に維持消費が含まれる', bd2.food.consumed >= upkeep.food && bd2.avgas.consumed >= upkeep.avgas);
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');
