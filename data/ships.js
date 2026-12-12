@@ -489,12 +489,24 @@
         target.hp = Math.max(0, target.hp - Math.round(power * 0.48 * hullScale * partFragility));
         logs.push(`${ship.name}の${target.label}付近に至近弾（破口より浸水・健全度${target.hp}%）！`);
       }
+    } else if (kind === 'shell' && hitSpec?.rangeNm !== undefined && (() => {
+      // 免疫圏モデル: 近距離は舷側貫通力が高く、遠距離は落角で甲板貫通力が増す
+      const rangeNm = hitSpec.rangeNm, zone = PART_TYPES[target.type]?.zone || 'upper';
+      const beltPen = pen * Math.max(0.45, 1.25 - rangeNm * 0.035);
+      const deckPen = pen * Math.max(0.15, (rangeNm - 8) * 0.055);
+      const effPen = zone === 'lower' ? beltPen : Math.max(beltPen * 0.8, deckPen);
+      hitSpec._effPen = effPen; hitSpec._rangeNm = rangeNm;
+      return effPen < target.armor * 0.65;
+    })()) {
+      target.hp = Math.max(0, target.hp - 6);
+      logs.push(`${ship.name}の${target.label}に距離${hitSpec._rangeNm}nmから砲弾命中するも、装甲（約${target.armor * 14}mm）が弾き返した【免疫圏】。`);
     } else if (pen < target.armor * 0.65) {
       target.hp = Math.max(0, target.hp - 6);
       logs.push(`${ship.name}の${target.label}に${kind === 'shell' ? '砲弾命中' : '命中'}するも装甲が弾き返した。`);
     } else {
       const isOverPen = kind === 'shell' && pen >= 25 && target.armor <= 4;
-      const dmg = Math.max(14, Math.round(power * (isOverPen ? 0.65 : (pen >= target.armor ? 1.05 : 0.62)) * hullScale * partFragility));
+      const effPenRatio = hitSpec?._effPen !== undefined ? hitSpec._effPen / Math.max(1, target.armor) : (pen >= target.armor ? 1.05 : 0.62);
+      const dmg = Math.max(14, Math.round(power * (isOverPen ? 0.65 : Math.min(1.2, Math.max(0.5, effPenRatio))) * hullScale * partFragility));
       target.hp = Math.max(0, target.hp - dmg);
       logs.push(`${ship.name}の${target.label}に${isOverPen ? '大口径弾が過貫通' : kind === 'shell' ? '徹甲弾が貫通' : '直撃貫通'}（健全度${target.hp}%）！`);
       spreadBlast(dmg);
@@ -816,7 +828,7 @@
             if (target) {
               gunHits++;
               if (isAuxiliaryShipRole(SHIP_CLASSES[target.classKey]?.role)) auxHits++;
-              applyHitToShip(target, { kind: 'shell', penetration: st.gunPen, power: shellPower, fireBonus: st.role === 'BB' || st.role === 'CA' ? 0.08 : 0.03 }).forEach((m) => logs.push(m));
+              applyHitToShip(target, { kind: 'shell', penetration: st.gunPen, rangeNm: dist, power: shellPower, fireBonus: st.role === 'BB' || st.role === 'CA' ? 0.08 : 0.03 }).forEach((m) => logs.push(m));
               if (target.sunk) logistics?.recordCatalogIntel?.(intelCatalog, attacker.owner, 'ships', target.classKey, 3, '砲撃戦による撃沈戦果を通じ装甲厚・予備浮力を解明');
             }
           }
