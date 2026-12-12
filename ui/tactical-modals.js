@@ -3,7 +3,7 @@
   const $ = cui.$ || ((id) => document.getElementById(id));
   const bindAll = cui.bindAll || ((root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((b) => { b.onclick = (e) => fn(b.getAttribute(attr), b, e); }));
 
-  let catalogState = { sideMode: 'own', category: 'ships', subFilter: 'all' };
+  let catalogState = { sideMode: 'own', category: 'ships', subFilter: 'all', query: '' };
 
   const SILHOUETTE_HINTS = {
     cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）・前部白線標識',
@@ -88,6 +88,27 @@
       ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15) + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0) + l(182, 12, 182, 18, '#e2e8f0', 1.0)
     };
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
+  }
+
+  function buildAircraftSilhouetteSvg(sp) {
+    const cat = sp.category || 'fighter';
+    const twin = ['levelBomber', 'recon'].includes(cat) || sp.isLarge;
+    const wingSpan = twin ? 150 : cat === 'fighter' ? 104 : 122;
+    const bodyLen = twin ? 118 : 92;
+    const cx = 180, noseY = 14, tailY = noseY + bodyLen;
+    const wingY = noseY + bodyLen * 0.42;
+    const engines = twin
+      ? `<ellipse cx="${cx - wingSpan * 0.26}" cy="${wingY + 4}" rx="7" ry="16" fill="#475569" stroke="#cbd5e1"/><ellipse cx="${cx + wingSpan * 0.26}" cy="${wingY + 4}" rx="7" ry="16" fill="#475569" stroke="#cbd5e1"/>`
+      : `<circle cx="${cx}" cy="${noseY + 4}" r="6" fill="#334155" stroke="#e2e8f0"/>`;
+    const float = sp.isSeaplane ? `<ellipse cx="${cx - 16}" cy="${wingY + 22}" rx="4" ry="20" fill="#334155" stroke="#7dd3fc"/><ellipse cx="${cx + 16}" cy="${wingY + 22}" rx="4" ry="20" fill="#334155" stroke="#7dd3fc"/>` : '';
+    const torp = sp.canTorpedo ? `<rect x="${cx - 3}" y="${wingY + 8}" width="6" height="34" rx="3" fill="#7c2d12" stroke="#fdba74"/>` : '';
+    return `<svg class="side-svg" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid meet">` +
+      `<polygon points="${cx - wingSpan / 2},${wingY + 16} ${cx - 8},${wingY - 6} ${cx + 8},${wingY - 6} ${cx + wingSpan / 2},${wingY + 16} ${cx + wingSpan / 2 - 10},${wingY + 22} ${cx},${wingY + 12} ${cx - wingSpan / 2 + 10},${wingY + 22}" fill="#475569" stroke="#cbd5e1"/>` +
+      `<polygon points="${cx - 34},${tailY - 4} ${cx},${tailY - 16} ${cx + 34},${tailY - 4} ${cx + 30},${tailY + 2} ${cx - 30},${tailY + 2}" fill="#475569" stroke="#cbd5e1"/>` +
+      `<path d="M${cx},${noseY} Q${cx + 9},${noseY + 22} ${cx + 7},${tailY - 18} L${cx + 3},${tailY} L${cx - 3},${tailY} L${cx - 7},${tailY - 18} Q${cx - 9},${noseY + 22} ${cx},${noseY} Z" fill="#52657a" stroke="#e2e8f0"/>` +
+      engines + float + torp +
+      `<ellipse cx="${cx}" cy="${noseY + bodyLen * 0.34}" rx="5" ry="11" fill="rgba(56,189,248,0.35)" stroke="#7dd3fc"/>` +
+      `<text x="8" y="14" font-size="8" fill="#94a3b8">上面図</text></svg>`;
   }
 
   function buildShipSilhouetteSvg(layout, st = {}) {
@@ -208,17 +229,18 @@
         return canShowEntry('ships', ck, sc) && (sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf);
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> ${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'} / <b>魚雷:</b> ${arm.torp || 'なし'}</div>` : ''}</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div></div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
         const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 1);
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>半径:</b> ${sp.rangeNm}nm</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div>` : ''}</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildAircraftSilhouetteSvg(sp)}<div class="cat-sil-hint">${sp.traitLabel || ''}</div></div><div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>航続:</b> ${sp.rangeNm}nm（半径${Math.round(sp.rangeNm / 2)}nm）</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div><div><b>索敵:</b> ${sp.reconPower}（幅${sp.reconWidthNm}nm）</div><div><b>対艦命中:</b> ${Math.round((sp.antiShipHit || 0) * 100)}%</div>` : ''}</div></div>`;
       }).join('');
     } else {
       listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid"><div class="spec-full">${sp.note || ''}</div></div></div>`;
+        const specBits = [['火力', sp.firePower], ['貫通', sp.penetration], ['射程', sp.rangeKm ? sp.rangeKm + 'km' : null], ['防御', sp.armor], ['対空', sp.aaPower], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div></div></div>`;
       }).join('');
     }
 
@@ -226,8 +248,15 @@
       ? '該当カテゴリーの開発済み・配備済み兵器はありません（技術・戦訓ツリーでの開発完了後に掲載されます）。'
       : '該当カテゴリーで識別済みの敵兵器はありません（偵察・交戦での識別後に掲載されます）。';
 
-    body.innerHTML = `<div class="cat-sticky-nav"><div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
+    const q = (catalogState.query || '').trim();
+    if (q) {
+      const tmp = document.createElement('div'); tmp.innerHTML = listHtml;
+      listHtml = Array.from(tmp.children).filter((el) => el.textContent.includes(q)).map((el) => el.outerHTML).join('');
+    }
+    body.innerHTML = `<div class="cat-sticky-nav"><div style="padding:4px 2px;"><input id="cat-search" type="search" placeholder="名称で検索（例: 大和、零戦）" value="${q.replace(/"/g, '&quot;')}" style="width:100%;background:#0f263d;border:1px solid #356d9c;color:#e2f2ff;border-radius:4px;padding:6px 8px;font-size:12px;"></div>` + `<div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
       `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上火砲</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
+    const searchEl = $('cat-search');
+    if (searchEl) searchEl.oninput = () => { catalogState.query = searchEl.value; const pos = searchEl.selectionStart; renderCatalogModal(gameState); const el2 = $('cat-search'); if (el2) { el2.focus(); el2.setSelectionRange(pos, pos); } };
     bindAll(body, 'data-cat-side', (v) => { catalogState.sideMode = v; renderCatalogModal(gameState); });
     bindAll(body, 'data-cat-grp', (v) => { catalogState.category = v; catalogState.subFilter = 'all'; renderCatalogModal(gameState); });
     bindAll(body, 'data-cat-sub', (v) => { catalogState.subFilter = v; renderCatalogModal(gameState); });
