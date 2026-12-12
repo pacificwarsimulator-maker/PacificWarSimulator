@@ -5,6 +5,17 @@
   let activeTreeTab = 'naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
   let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
   let activeAirFilter = 'all', activeGroundFilter = 'all', activeDockShipFilter = 'all', facilityBaseId = 'tokyo';
+  let activeConvoyTab = 'sea';
+
+  const SEA_CONVOY_PRESETS = [
+    { key: 'custom', label: '【カスタム選択】下のチェックボックスで往路・復路品目を個別指定', out: null, ret: null },
+    { key: 'raw_to_jp', label: '資源還送（原油・鉄鉱石・ボーキサイト → 帰路: 弾薬・セメント）', out: ['crudeOil', 'ironOre', 'bauxite'], ret: ['ammo', 'cement'] },
+    { key: 'manchu_steel', label: '日満重工業（鉄鉱石・鉄鋼・糧食 → 帰路: 弾薬・セメント・重油）', out: ['ironOre', 'iron', 'food'], ret: ['ammo', 'cement', 'heavyOil'] },
+    { key: 'front_supply', label: '前線兵站補給（重油・軽油・航燃・弾薬・糧食・真水）', out: ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'], ret: [] },
+    { key: 'oil_tanker', label: '南方油槽船団（原油・重油 → 帰路: 弾薬・糧食）', out: ['crudeOil', 'heavyOil'], ret: ['ammo', 'food'] }
+  ];
+
+  const cleanLabel = (s) => String(s || '').replace(/^[^\w\u3040-\u30ff\u4e00-\u9faf\[【]+/g, '').trim();
 
   function resolveActiveBase(bases, sel, presetId, curId, fallback = 'tokyo') {
     if (presetId && bases.some((b) => b.id === presetId)) return presetId;
@@ -19,7 +30,14 @@
     ].join('・') || '';
   }
 
-  // HoI4形式 広域ツリーSVG接続線
+  function formatBaseProductionSummary(base, factions) {
+    const api = global.SolomonLogistics;
+    if (!base || !api?.getBaseResourceNetDelta || !api?.getAllResourceTypes) return '';
+    const delta = api.getBaseResourceNetDelta(base, factions);
+    const pos = api.getAllResourceTypes().filter((r) => (delta[r.key] || 0) > 0).map((r) => `${r.short}+${delta[r.key]}`);
+    return pos.length ? `<div style="font-size:9.5px;color:#86efac;margin-top:2px;">[1T産出] ${pos.join('・')}</div>` : '';
+  }
+
   function drawHoiTreeConnectors(nodes) {
     const stageEl = $('hoi-tree-stage'), gridEl = $('hoi-grid-container'), svgEl = $('hoi-svg-connectors');
     if (!stageEl || !gridEl || !svgEl) return;
@@ -45,8 +63,8 @@
         const src = cardCenters.get(pk);
         if (!src) return;
         const midY = (src.bottom + dst.top) * 0.5;
-        svgHtml += `<path d="M ${src.cx} ${src.bottom} L ${src.cx} ${midY} L ${dst.cx} ${midY} L ${dst.cx} ${dst.top}" fill="none" stroke="#4785b8" stroke-width="2.2" stroke-linecap="round"/>`;
-        svgHtml += `<polygon points="${dst.cx - 4.5},${dst.top - 5.5} ${dst.cx + 4.5},${dst.top - 5.5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
+        svgHtml += `<path d="M ${src.cx} ${src.bottom} L ${src.cx} ${midY} L ${dst.cx} ${midY} L ${dst.cx} ${dst.top}" fill="none" stroke="#4785b8" stroke-width="2.2" stroke-linecap="round"/>` +
+          `<polygon points="${dst.cx - 4.5},${dst.top - 5.5} ${dst.cx + 4.5},${dst.top - 5.5} ${dst.cx},${dst.top}" fill="#7dd3fc"/>`;
       });
       (n.mutuallyExclusive || []).forEach((exKey) => {
         const pairId = [n.key, exKey].sort().join('::');
@@ -54,30 +72,29 @@
         drawnExPairs.add(pairId);
         const peer = cardCenters.get(exKey);
         if (!peer) return;
-        const leftNode = dst.cx <= peer.cx ? dst : peer, rightNode = dst.cx <= peer.cx ? peer : dst;
-        const y = (leftNode.cy + rightNode.cy) * 0.5, mx = (leftNode.right + rightNode.left) * 0.5;
-        svgHtml += `<line x1="${leftNode.right}" y1="${y}" x2="${rightNode.left}" y2="${y}" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4,2"/>`;
-        svgHtml += `<rect x="${mx - 12}" y="${y - 9}" width="24" height="18" rx="4" fill="#451a03" stroke="#f59e0b" stroke-width="1.5"/>`;
-        svgHtml += `<text x="${mx}" y="${y + 3.5}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#fde68a">&gt;&lt;</text>`;
+        const [lNode, rNode] = dst.cx <= peer.cx ? [dst, peer] : [peer, dst];
+        const y = (lNode.cy + rNode.cy) * 0.5, mx = (lNode.right + rNode.left) * 0.5;
+        svgHtml += `<line x1="${lNode.right}" y1="${y}" x2="${rNode.left}" y2="${y}" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4,2"/>` +
+          `<rect x="${mx - 12}" y="${y - 9}" width="24" height="18" rx="4" fill="#451a03" stroke="#f59e0b" stroke-width="1.5"/>` +
+          `<text x="${mx}" y="${y + 3.5}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#fde68a">&gt;&lt;</text>`;
       });
     });
     svgEl.innerHTML = svgHtml;
   }
 
-  function attachTreeDragScroll(viewportEl) {
-    if (!viewportEl) return;
-    let isDown = false, startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
-    viewportEl.addEventListener('mousedown', (e) => {
+  function attachTreeDragScroll(vp) {
+    if (!vp) return;
+    let down = false, sx = 0, sy = 0, sl = 0, st = 0;
+    vp.addEventListener('mousedown', (e) => {
       if (e.target.closest('button')) return;
-      isDown = true; startX = e.pageX - viewportEl.offsetLeft; startY = e.pageY - viewportEl.offsetTop;
-      scrollLeft = viewportEl.scrollLeft; scrollTop = viewportEl.scrollTop;
+      down = true; sx = e.pageX - vp.offsetLeft; sy = e.pageY - vp.offsetTop; sl = vp.scrollLeft; st = vp.scrollTop;
     });
-    ['mouseleave', 'mouseup'].forEach((ev) => viewportEl.addEventListener(ev, () => { isDown = false; }));
-    viewportEl.addEventListener('mousemove', (e) => {
-      if (!isDown) return;
+    ['mouseleave', 'mouseup'].forEach((ev) => vp.addEventListener(ev, () => { down = false; }));
+    vp.addEventListener('mousemove', (e) => {
+      if (!down) return;
       e.preventDefault();
-      viewportEl.scrollLeft = scrollLeft - ((e.pageX - viewportEl.offsetLeft) - startX);
-      viewportEl.scrollTop = scrollTop - ((e.pageY - viewportEl.offsetTop) - startY);
+      vp.scrollLeft = sl - ((e.pageX - vp.offsetLeft) - sx);
+      vp.scrollTop = st - ((e.pageY - vp.offsetTop) - sy);
     });
   }
 
@@ -95,24 +112,18 @@
       { key: 'science', label: '科学・工業力ツリー', cols: 8, desc: '' },
       { key: 'doctrine', label: '戦訓ツリー', cols: 8, desc: '' }
     ];
-    const cleanText = (s) => String(s || '').replace(/^[^\w\u3040-\u30ff\u4e00-\u9faf\[【]+/g, '').trim();
     const curTabMeta = rawTabs.find((t) => t.key === activeTreeTab) || rawTabs[0];
-    const tabBarHtml = `<div class="hoi-tabs">${rawTabs.map((t) => `<button type="button" class="hoi-tab ${activeTreeTab === t.key ? 'active' : ''}" data-hoi-tab="${t.key}">${cleanText(t.label)}</button>`).join('')}</div>`;
+    const tabBarHtml = `<div class="hoi-tabs">${rawTabs.map((t) => `<button type="button" class="hoi-tab ${activeTreeTab === t.key ? 'active' : ''}" data-hoi-tab="${t.key}">${cleanLabel(t.label)}</button>`).join('')}</div>`;
     const activeSummary = treeApi?.getFactionActiveSummary ? treeApi.getFactionActiveSummary(fState, side) : [];
-    const bonusStripHtml = `<div class="hoi-bonus-strip"><span style="color:#7dd3fc;font-weight:bold;white-space:nowrap;">[適用中ボーナス]</span>${activeSummary.map((it) => `<span class="hoi-bonus-pill">${cleanText(it.label)}: <b>${it.value}</b></span>`).join('')}</div>`;
+    const bonusStripHtml = `<div class="hoi-bonus-strip"><span style="color:#7dd3fc;font-weight:bold;white-space:nowrap;">[適用中ボーナス]</span>${activeSummary.map((it) => `<span class="hoi-bonus-pill">${cleanLabel(it.label)}: <b>${it.value}</b></span>`).join('')}</div>`;
 
     let extraCtrlHtml = '';
     if (activeTreeTab === 'naval') {
       const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
       extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
-      const branches = [
-        { key: 'all', label: '全系統ハイライト', scrollCol: 0 },
-        { key: 'naval_doc', label: '海軍砲雷・潜水戦訓', scrollCol: 0 },
-        { key: 'air_doc', label: '航空機動部隊戦訓', scrollCol: 2 },
-        { key: 'amphib_doc', label: '陸軍・水陸両用戦訓', scrollCol: 6 }
-      ];
-      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map((br) => `<button type="button" class="chip ${activeDoctrineBranch === br.key ? 'active' : ''}" data-doc-branch="${br.key}" data-scroll-col="${br.scrollCol}">${br.label}</button>`).join('')}</div></div>`;
+      const branches = [['all', '全系統ハイライト', 0], ['naval_doc', '海軍砲雷・潜水戦訓', 0], ['air_doc', '航空機動部隊戦訓', 2], ['amphib_doc', '陸軍・水陸両用戦訓', 6]];
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map(([br, lbl, col]) => `<button type="button" class="chip ${activeDoctrineBranch === br ? 'active' : ''}" data-doc-branch="${br}" data-scroll-col="${col}">${lbl}</button>`).join('')}</div></div>`;
     } else {
       extraCtrlHtml = `<div class="hoi-subbar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※アンロック後は「工場・備蓄」または「造船・改装」で生産・建造可能になります</span></div>`;
     }
@@ -138,7 +149,7 @@
         const dimCls = (isDoc && activeDoctrineBranch !== 'all' && (n.branch || 'naval_doc') !== activeDoctrineBranch) ? 'dimmed-branch' : '';
         const selCls = n.key === selectedTreeNodeKey ? 'selected-node' : '';
         const efDetails = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(n, side, fState) : { badges: [] };
-        const efBadgesHtml = efDetails.badges.length ? `<div class="hoi-effect-badges">${efDetails.badges.slice(0, 3).map((b) => `<span class="hoi-ef-badge">${cleanText(b)}</span>`).join('')}</div>` : '';
+        const efBadgesHtml = efDetails.badges.length ? `<div class="hoi-effect-badges">${efDetails.badges.slice(0, 3).map((b) => `<span class="hoi-ef-badge">${cleanLabel(b)}</span>`).join('')}</div>` : '';
 
         if (isDoc) {
           const canBuy = !unl && !lockedByEx && prereqOk && yearOk && (fState.doctrinePoints || 0) >= n.costPts;
@@ -168,7 +179,7 @@
       const prereqOk = (selNode.prereq || []).every((pk) => isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk));
       const yearOk = strategicState.eraYear >= selNode.minYear;
       const details = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(selNode, side, fState) : { lines: [], exclusiveNames: [], leadsToNames: [] };
-      const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${cleanText(ln.cat)}]</span> <b>${cleanText(ln.label)}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
+      const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${cleanLabel(ln.cat)}]</span> <b>${cleanLabel(ln.label)}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">[注意] 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
       const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;"><b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
       const isFocused = (fState.activeResearchKeys || []).includes(selNode.key);
@@ -203,7 +214,6 @@
     }
   }
 
-  // === 国家兵站サマリー（12物資総量・純増減・原料不足拠点ジャンプ）モーダル ===
   function renderLogisticsSummaryModal(ctxObj) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap;
     const { strategicState, setSelection, updateAll } = ctxObj;
@@ -211,19 +221,14 @@
     if (!body || !api?.getNationalLogisticsSummary) return;
 
     const summary = api.getNationalLogisticsSummary(strategicState);
-    const resCats = world?.RESOURCE_CATEGORIES || [];
-    const allRes = api.getAllResourceTypes();
+    const resCats = world?.RESOURCE_CATEGORIES || [], allRes = api.getAllResourceTypes();
 
     const catCardsHtml = resCats.map((cat) => {
       const rows = cat.keys.map((rk) => {
-        const meta = allRes.find((r) => r.key === rk) || { icon: '■', short: rk, label: rk };
-        const tot = summary.totals[rk] || 0;
-        const delta = summary.netDelta[rk] || 0;
+        const meta = allRes.find((r) => r.key === rk) || { icon: '■', short: rk };
+        const tot = summary.totals[rk] || 0, delta = summary.netDelta[rk] || 0;
         const deltaColor = delta > 0 ? '#4ade80' : delta < 0 ? '#f87171' : '#94a3b8';
-        const deltaStr = delta > 0 ? `+${delta}/T` : delta < 0 ? `${delta}/T` : '±0/T';
-        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 6px;background:rgba(10,24,40,0.75);border-radius:4px;font-size:10.5px;">` +
-          `<span>${meta.icon} <b>${meta.short}</b></span>` +
-          `<span><b style="color:#f8fafc;">${tot.toLocaleString()}</b> <span style="color:${deltaColor};font-size:9.5px;font-weight:bold;margin-left:4px;">(${deltaStr})</span></span></div>`;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 6px;background:rgba(10,24,40,0.75);border-radius:4px;font-size:10.5px;"><span>${meta.icon} <b>${meta.short}</b></span><span><b style="color:#f8fafc;">${tot.toLocaleString()}</b> <span style="color:${deltaColor};font-size:9.5px;font-weight:bold;margin-left:4px;">(${delta > 0 ? `+${delta}/T` : delta < 0 ? `${delta}/T` : '±0/T'})</span></span></div>`;
       }).join('');
       return `<div class="tree-node"><div style="font-weight:bold;color:#7dd3fc;margin-bottom:4px;font-size:11px;">${cat.label}</div><div style="display:grid;grid-template-columns:1fr;gap:3px;">${rows}</div></div>`;
     }).join('');
@@ -231,18 +236,13 @@
     const shortageHtml = summary.shortageBases.length
       ? summary.shortageBases.map((sb) => {
           const alertText = sb.alerts.map((a) => `${a.facilityShort}:${a.shortageLabel}(${a.ratio <= 0 ? '停止' : `${Math.round(a.ratio * 100)}%`})`).join('・');
-          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 7px;margin-top:4px;border-radius:5px;background:rgba(127,29,29,0.55);border:1px solid #ef4444;">` +
-            `<div style="font-size:10px;color:#fecaca;"><b>[警告] ${sb.baseShort}</b> — ${alertText}</div>` +
-            `<button type="button" class="chip warn" style="white-space:nowrap;" data-jump-shortage-base="${sb.baseId}">拠点へ移動 ▶</button></div>`;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 7px;margin-top:4px;border-radius:5px;background:rgba(127,29,29,0.55);border:1px solid #ef4444;"><div style="font-size:10px;color:#fecaca;"><b>[警告] ${sb.baseShort}</b> — ${alertText}</div><button type="button" class="chip warn" style="white-space:nowrap;" data-jump-shortage-base="${sb.baseId}">拠点へ移動 ▶</button></div>`;
         }).join('')
       : '<div style="font-size:10.5px;color:#4ade80;margin-top:4px;">[正常] 現在、原料不足や損傷で稼働停止している工業拠点はありません。</div>';
 
-    body.innerHTML =
-      `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b>` +
-      `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場消費による純増減見込みを表示しています（艦隊・基地の作戦消費は別途差し引かれます）。</div></div>` +
+    body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場消費による純増減見込みを表示しています（艦隊・基地の作戦消費は別途差し引かれます）。</div></div>` +
       `<div class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">${catCardsHtml}</div>` +
-      `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};">` +
-      `<b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>`;
+      `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};"><b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>`;
 
     bindAll(body, 'data-jump-shortage-base', (baseId) => {
       const b = (strategicState.bases || []).find((x) => x.id === baseId);
@@ -254,11 +254,9 @@
       }
       updateAll();
     });
-
     openModal('logistics-summary-modal');
   }
 
-  // === 産業施設の新設・増築 ＆ 大規模鉱床地質試掘モーダル ===
   function renderFacilityModal(ctxObj, presetBaseId = null) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
@@ -273,11 +271,10 @@
     const civLv = activeBase.industry?.civilianFactory || 0, maxSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
     const prodMul = strategicState.factions?.[activeBase.owner]?.techBonuses?.industryProdMul || 1.0, civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
 
-    const baseSelectorHtml =
-      `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
-        const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
-        return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
-      }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv.${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
+    const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
+      const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
+      return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
+    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv.${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
     const queueHtml = baseQueue.length ? `<div class="box" style="border-color:#f59e0b;"><b>[施工中プロジェクト]</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>` : '';
 
@@ -333,47 +330,147 @@
   function renderAutoConvoyModal(ctxObj) {
     const api = global.SolomonLogistics, { strategicState, addStratLog, updateAll } = ctxObj;
     const side = strategicState.playerSide || 'JP', body = $('convoy-modal-body');
-    const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
-    const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
-    const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side);
+    const allRes = api.getAllResourceTypes ? api.getAllResourceTypes() : [];
 
-    const activeListHtml = activeConvoys.length
-      ? activeConvoys.map((ac) => {
-          const fl = (strategicState.fleets || []).find((f) => f.id === ac.fleetId);
-          const b1 = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId), b2 = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
-          const outLabels = (ac.outboundResources || []).map((k) => api.getResourceLabel(k)).join('・');
-          const retLabels = (ac.returnResources || []).map((k) => api.getResourceLabel(k)).join('・') || 'なし';
-          return `<div class="tree-node unlocked"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[定期航路] ${ac.name}（担当: ${fl?.short || '不明'}）</b><button type="button" class="chip warn" data-del-convoy="${ac.id}">航路解除</button></div><div style="font-size:10px;color:#d1fae5;margin-top:2px;">往路（${b1?.short}→${b2?.short}）: <b>${outLabels}</b> ／ 復路（${b2?.short}→${b1?.short}）: <b>${retLabels}</b></div><div style="font-size:9.5px;color:#9bc5e8;">現在状態: ${ac.phase === 'return' ? `復路運航中（→${b1?.short}）` : `往路運航中（→${b2?.short}）`}</div></div>`;
-        }).join('')
-      : '<div class="box" style="color:#8fb7d9;">現在設定されている自動往復輸送航路はありません。</div>';
+    const topTabsHtml = `<div class="hoi-tabs">` +
+      `<button type="button" class="hoi-tab ${activeConvoyTab === 'sea' ? 'active' : ''}" data-convoy-tab="sea">海上船団航路（港湾⇔港湾）</button>` +
+      `<button type="button" class="hoi-tab ${activeConvoyTab === 'land' ? 'active' : ''}" data-convoy-tab="land">陸路・鉄道定期輸送（鉄道高速長距離）</button>` +
+      `</div>`;
 
-    const presetOptions = [
-      { key: 'raw_to_jp', label: '資源還送（原油・鉄鉱石・ボーキサイト → 帰路: 弾薬・セメント）', out: ['crudeOil', 'ironOre', 'bauxite'], ret: ['ammo', 'cement'] },
-      { key: 'manchu_steel', label: '日満重工業（鉄鉱石・鉄鋼・糧食 → 帰路: 弾薬・セメント・重油）', out: ['ironOre', 'iron', 'food'], ret: ['ammo', 'cement', 'heavyOil'] },
-      { key: 'front_supply', label: '前線兵站補給（重油・軽油・航燃・弾薬・糧食・真水 → 帰路: 空荷）', out: ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'], ret: [] },
-      { key: 'oil_tanker', label: '南方油槽船団（原油・重油 → 帰路: 弾薬・糧食）', out: ['crudeOil', 'heavyOil'], ret: ['ammo', 'food'] }
-    ];
+    let contentHtml = '';
+    if (activeConvoyTab === 'land') {
+      const friendlyBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side));
+      const activeLand = (strategicState.landConvoys || []).filter((lc) => lc.owner === side);
 
-    const formHtml = tpFleets.length && portBases.length >= 2
-      ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き定期輸送航路の設定:</b><div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
-        `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` +
-        `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
-        `<div>輸送品目プリセット: ${mkSelect('ac-preset', presetOptions.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
-        '<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で定期往復輸送を開始する ▶</button></div></div>'
-      : '<div class="box">定期航路に割り当て可能な輸送船団・油槽船団（TP）がありません（造船工廠で「特設輸送船」「油槽船」等を建造するか、艦隊分離で輸送船団を編成してください）。</div>';
+      const landListHtml = activeLand.length
+        ? activeLand.map((lc) => {
+            const resLabels = (lc.resources || []).map((k) => api.getResourceLabel(k)).join('・');
+            const transitInfo = lc.inTransitCargo
+              ? `輸送中（到着まで残${lc.etaTurns}T）`
+              : `1便上限 ${lc.batchCapacity || 450} ／ 所要 ${lc.transitTurns || 1}T (${lc.totalNm || 0}nm)`;
+            return `<div class="tree-node unlocked"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[${lc.allRail ? '鉄道' : '陸路'}] ${lc.name}${lc.oneWay ? ' [片道]' : ''}</b><button type="button" class="chip warn" data-del-landconvoy="${lc.id}">ルート解除</button></div>` +
+              `<div style="font-size:10px;color:#fde68a;margin-top:2px;">経路: <b>${lc.pathSummary || `${lc.fromBaseId}→${lc.toBaseId}`}</b></div>` +
+              `<div style="font-size:10px;color:#d1fae5;margin-top:2px;">輸送資源: <b>${resLabels}</b>（地元残量キープ: <b>${lc.reserveMin || 0}</b>） ／ ${transitInfo}</div></div>`;
+          }).join('')
+        : '<div class="box" style="color:#8fb7d9;">現在設定されている陸路・鉄道の定期輸送ルートはありません（例：鞍山・ハルビンから釜山への鉄鉱石・穀物集約など）。</div>';
 
-    body.innerHTML = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を往復し、積み込みから揚陸まで自動実行します（内陸拠点は鉄道網で最寄り港湾と自動連携します）。</div>${activeListHtml}${formHtml}`;
+      const landFormHtml = friendlyBases.length >= 2
+        ? `<div class="box" style="border-color:#f59e0b;"><b>新規・上書き 陸路・鉄道定期輸送ルートの設定:</b>` +
+          `<div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:6px;">` +
+          `<div style="display:flex;gap:8px;flex-wrap:wrap;"><span>積出拠点: ${mkSelect('lc-from', friendlyBases.map((b) => `<option value="${b.id}" ${b.id === 'anzan' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span>` +
+          `<span>集約先拠点: ${mkSelect('lc-to', friendlyBases.map((b) => `<option value="${b.id}" ${b.id === 'busan' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
+          `<div id="lc-path-preview" style="font-size:10px;color:#7dd3fc;padding:4px 6px;background:rgba(10,24,40,0.8);border-radius:4px;">経路確認中...</div>` +
+          `<div><b>輸送対象資源（複数選択可）:</b><div class="chip-row" id="lc-res-checks">${allRes.map((r, idx) => `<label style="display:inline-flex;align-items:center;gap:3px;font-size:10px;background:#0f263d;padding:2px 6px;border-radius:3px;border:1px solid #2b5b84;"><input type="checkbox" class="lc-res-cb" value="${r.key}" ${idx < 3 ? 'checked' : ''}> ${r.short}</label>`).join('')}</div></div>` +
+          `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:10px;">` +
+          `<span>積出元残量キープ: ${mkSelect('lc-reserve', [0, 100, 200, 300, 500].map((v) => `<option value="${v}">${v} 残す</option>`).join(''))}</span>` +
+          `<label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="lc-oneway"> 輸送完了後に自動解除（片道便）</label></div>` +
+          `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-landconvoy">この陸路・鉄道ルートで定期輸送を開始する ▶</button></div></div>`
+        : '<div class="box">設定可能な拠点がありません。</div>';
 
-    bindAll(body, 'data-del-convoy', (id) => { if (api.removeAutoConvoyRoute?.(strategicState, id)) { addStratLog('定期輸送航路の自動運航を解除しました。'); renderAutoConvoyModal(ctxObj); updateAll(); } });
+      contentHtml = `<div style="font-size:10px;color:#fde68a;margin-bottom:6px;">鉄道敷設区間は1ターン（3日）あたり約900nm相当の長距離・大容量（最大600/T）を輸送でき、満州・朝鮮・本土の資源を港湾や工業拠点へ効率的に集約できます。</div>${landListHtml}${landFormHtml}`;
+    } else {
+      const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
+      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
+      const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side);
+
+      const activeListHtml = activeConvoys.length
+        ? activeConvoys.map((ac) => {
+            const fl = (strategicState.fleets || []).find((f) => f.id === ac.fleetId);
+            const b1 = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId), b2 = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
+            const outLabels = (ac.outboundResources || []).map((k) => api.getResourceLabel(k)).join('・');
+            const retLabels = (ac.returnResources || []).map((k) => api.getResourceLabel(k)).join('・') || 'なし';
+            return `<div class="tree-node unlocked"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[海上${ac.oneWay ? '片道' : '定期'}] ${ac.name}（担当: ${fl?.short || '不明'}）</b><button type="button" class="chip warn" data-del-convoy="${ac.id}">航路解除</button></div><div style="font-size:10px;color:#d1fae5;margin-top:2px;">往路（${b1?.short}→${b2?.short}）: <b>${outLabels}</b>${ac.oneWay ? '' : ` ／ 復路（${b2?.short}→${b1?.short}）: <b>${retLabels}</b>`}</div><div style="font-size:9.5px;color:#9bc5e8;">現在状態: ${ac.phase === 'return' ? `復路運航中（→${b1?.short}）` : `往路運航中（→${b2?.short}）`}</div></div>`;
+          }).join('')
+        : '<div class="box" style="color:#8fb7d9;">現在設定されている海上輸送航路はありません。</div>';
+
+      const formHtml = tpFleets.length && portBases.length >= 2
+        ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き 海上輸送航路の設定:</b><div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
+          `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` +
+          `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
+          `<div>輸送品目プリセット: ${mkSelect('ac-preset', SEA_CONVOY_PRESETS.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
+          `<div id="ac-custom-box" style="padding:4px 6px;background:rgba(10,24,40,0.7);border-radius:4px;font-size:10px;">` +
+          `<div><b>カスタム往路資源:</b><div class="chip-row">${allRes.map((r, i) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-out-cb" value="${r.key}" ${i < 2 ? 'checked' : ''}> ${r.short}</label>`).join('')}</div></div>` +
+          `<div style="margin-top:3px;"><b>カスタム復路資源（往復時）:</b><div class="chip-row">${allRes.map((r) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-ret-cb" value="${r.key}"> ${r.short}</label>`).join('')}</div></div></div>` +
+          `<label style="display:inline-flex;align-items:center;gap:4px;font-size:10px;"><input type="checkbox" id="ac-oneway"> 揚陸完了後に自動解除（片道輸送）</label>` +
+          `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で海上輸送を開始する ▶</button></div></div>`
+        : '<div class="box">定期航路に割り当て可能な輸送船団・油槽船団（TP）がありません（造船工廠で「特設輸送船」「油槽船」等を建造するか、艦隊分離で輸送船団を編成してください）。</div>';
+
+      contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。</div>${activeListHtml}${formHtml}`;
+    }
+
+    body.innerHTML = `${topTabsHtml}${contentHtml}`;
+
+    bindAll(body, 'data-convoy-tab', (tab) => { activeConvoyTab = tab; renderAutoConvoyModal(ctxObj); });
+    bindAll(body, 'data-del-convoy', (id) => {
+      if (api.removeAutoConvoyRoute?.(strategicState, id)) {
+        addStratLog('海上輸送航路を解除しました。');
+        renderAutoConvoyModal(ctxObj); updateAll();
+      }
+    });
+    bindAll(body, 'data-del-landconvoy', (id) => {
+      if (api.removeLandConvoyRoute?.(strategicState, id)) {
+        addStratLog('陸路・鉄道定期輸送ルートを解除しました。');
+        renderAutoConvoyModal(ctxObj); updateAll();
+      }
+    });
+
+    if ($('ac-preset') && $('ac-custom-box')) {
+      const syncCustomBox = () => { $('ac-custom-box').style.display = $('ac-preset').value === 'custom' ? 'block' : 'none'; };
+      $('ac-preset').onchange = syncCustomBox;
+      syncCustomBox();
+    }
+
     if ($('btn-create-autoconvoy')) {
       $('btn-create-autoconvoy').onclick = () => {
-        const preset = presetOptions.find((p) => p.key === $('ac-preset').value) || presetOptions[0];
-        const r = api.createAutoConvoyRoute(strategicState, { fleetId: $('ac-fleet').value, fromBaseId: $('ac-from').value, toBaseId: $('ac-to').value, outboundResources: preset.out, returnResources: preset.ret });
-        if (!r.ok) return addStratLog(`定期航路設定不可: ${r.reason}`);
-        addStratLog(`【定期輸送航路設定】${r.route.name}の自動往復運航を開始しました。`, 'tech');
+        const oneWay = Boolean($('ac-oneway')?.checked);
+        const pKey = $('ac-preset').value;
+        const preset = SEA_CONVOY_PRESETS.find((p) => p.key === pKey) || SEA_CONVOY_PRESETS[0];
+        const outRes = preset.out || Array.from(body.querySelectorAll('.ac-out-cb:checked')).map((el) => el.value);
+        const retRes = oneWay ? [] : (preset.ret || Array.from(body.querySelectorAll('.ac-ret-cb:checked')).map((el) => el.value));
+        const r = api.createAutoConvoyRoute(strategicState, {
+          fleetId: $('ac-fleet').value,
+          fromBaseId: $('ac-from').value,
+          toBaseId: $('ac-to').value,
+          outboundResources: outRes,
+          returnResources: retRes,
+          oneWay
+        });
+        if (!r.ok) return addStratLog(`海上航路設定不可: ${r.reason}`);
+        addStratLog(`【海上輸送設定】${r.route.name}の運航を開始しました。`, 'tech');
         renderAutoConvoyModal(ctxObj); updateAll();
       };
     }
+
+    if ($('lc-from') && $('lc-to')) {
+      const updatePathPreview = () => {
+        const pv = $('lc-path-preview');
+        if (!pv || !api.findLandTransportPath) return;
+        const pInfo = api.findLandTransportPath(strategicState, $('lc-from').value, $('lc-to').value, side);
+        pv.innerHTML = !pInfo
+          ? '<span style="color:#f87171;">[警告] 支配下の陸路・鉄道網で接続されていない区間です。</span>'
+          : `経路: <b>${pInfo.pathSummary}</b> ／ 種別: <b style="color:#fde68a;">${pInfo.allRail ? '全線鉄道（高速・大容量）' : pInfo.hasRail ? '鉄道＋道路併用' : '一般道路'}</b> ／ 距離: <b>${pInfo.totalNm}nm</b>（所要 <b>${pInfo.transitTurns}T</b>・1便上限 <b>${pInfo.batchCapacity}</b>）`;
+      };
+      $('lc-from').onchange = updatePathPreview;
+      $('lc-to').onchange = updatePathPreview;
+      updatePathPreview();
+    }
+
+    if ($('btn-create-landconvoy')) {
+      $('btn-create-landconvoy').onclick = () => {
+        const checkedRes = Array.from(body.querySelectorAll('.lc-res-cb:checked')).map((el) => el.value);
+        const r = api.createLandConvoyRoute(strategicState, {
+          fromBaseId: $('lc-from').value,
+          toBaseId: $('lc-to').value,
+          resources: checkedRes,
+          reserveMin: Number($('lc-reserve')?.value || 0),
+          oneWay: Boolean($('lc-oneway')?.checked)
+        });
+        if (!r.ok) return addStratLog(`陸路輸送設定不可: ${r.reason}`);
+        addStratLog(`【陸路定期輸送設定】${r.route.name}（${r.pathInfo.pathSummary}・所要${r.pathInfo.transitTurns}T）を開始しました。`, 'tech');
+        renderAutoConvoyModal(ctxObj); updateAll();
+      };
+    }
+
     openModal('convoy-modal');
   }
 
@@ -425,8 +522,7 @@
     const isHomeland = Boolean(world.isHomelandBase?.(activeBase, side)), body = $('factory-modal-body');
     if (!activeBase) { body.innerHTML = '<div class="box">自軍拠点が見つかりません。</div>'; return openModal('factory-modal'); }
 
-    const baseSelectorHtml =
-      `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '[本土拠点] 国家備蓄プール出し入れ・工場発注可' : '[外地拠点] 国家備蓄プールからの出し入れ不可・本土拠点を選択してください'}</span>` +
+    const baseSelectorHtml = `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '[本土拠点] 国家備蓄プール出し入れ・工場発注可' : '[外地拠点] 国家備蓄プールからの出し入れ不可・本土拠点を選択してください'}</span>` +
       `<div class="chip-row" style="max-height:54px;overflow-y:auto;">${ownBases.map((b) => `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-fac-base="${b.id}">${world.isHomelandBase?.(b, side) ? '[本土]' : ''}${b.short}</button>`).join('')}</div>` +
       `<div style="margin-top:4px;font-size:10px;color:#9bc5e8;">${activeBase.name} 工業資材: 鉄鋼<b>${activeBase.iron ?? 0}</b> / アルミ<b>${activeBase.aluminum ?? 0}</b> / 航燃<b>${activeBase.avgas ?? 0}</b> / 軽油<b>${activeBase.diesel ?? 0}</b> / 弾薬<b>${activeBase.ammo ?? 0}</b></div></div>`;
 
@@ -536,11 +632,7 @@
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
     const side = strategicState.playerSide;
-    const canOperateDock = (b) => {
-      if (!isFriendlyOwner(b.owner, side) || b.isPort === false || (b.portLv || 0) < 1) return false;
-      if ((b.portLv || 0) >= 2) return true;
-      return Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip);
-    };
+    const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip));
     const dockBases = strategicState.bases.filter(canOperateDock);
     const sel = getSelection();
     const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && canOperateDock(b)) : null) || dockBases[0];
@@ -548,9 +640,7 @@
     if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地（または工作艦随伴泊地）がありません。</div>'; return openModal('dock-modal'); }
 
     const arInfo = api.getDockedRepairShipBonus ? api.getDockedRepairShipBonus(strategicState, targetBase) : { hasRepairShip: false, shipNames: [] };
-    const arBannerHtml = arInfo.hasRepairShip
-      ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 造船工廠と同等の兵装改装および損傷修理・工期短縮支援が利用可能です。</div>`
-      : '';
+    const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 造船工廠と同等の兵装改装および損傷修理・工期短縮支援が利用可能です。</div>` : '';
 
     const baseSelectHtml = `<div class="box"><b>作業拠点切替:</b><div class="chip-row">${dockBases.map((b) => {
       const bAr = api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip;
@@ -704,6 +794,7 @@
 
   global.SolomonStrategicUI = {
     formatEquipmentSummary,
+    formatBaseProductionSummary,
     resetTreeNotice: () => { treeNotice = ''; },
     redrawOpenTechConnectors,
     renderTechModal,
