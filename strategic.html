@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261212-mxl1me5f">
+<link rel="stylesheet" href="./ui/common.css?v=20261212-mxl23a75">
 </head>
 <body>
 
@@ -137,28 +137,28 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261212-mxl1me5f"></script>
-<script src="./data/ships.js?v=20261212-mxl1me5f"></script>
-<script src="./data/ships-jp.js?v=20261212-mxl1me5f"></script>
-<script src="./data/ships-allies.js?v=20261212-mxl1me5f"></script>
-<script src="./data/aircraft.js?v=20261212-mxl1me5f"></script>
-<script src="./data/ground.js?v=20261212-mxl1me5f"></script>
-<script src="./data/tech-tree.js?v=20261212-mxl1me5f"></script>
-<script src="./game/logistics.js?v=20261212-mxl1me5f"></script>
-<script src="./game/recon-combat.js?v=20261212-mxl1me5f"></script>
-<script src="./game/tactical-ai.js?v=20261212-mxl1me5f"></script>
-<script src="./game/strategic-economy.js?v=20261212-mxl1me5f"></script>
-<script src="./game/strategic-stockpile.js?v=20261212-mxl1me5f"></script>
-<script src="./game/strategic-trade.js?v=20261212-mxl1me5f"></script>
-<script src="./game/strategic-transport.js?v=20261212-mxl1me5f"></script>
-<script src="./game/strategic-ai.js?v=20261212-mxl1me5f"></script>
-<script src="./data/strategic-world.js?v=20261212-mxl1me5f"></script>
-<script src="./map/coastline-data.js?v=20261212-mxl1me5f"></script>
-<script src="./map/strategic-map.js?v=20261212-mxl1me5f"></script>
-<script src="./ui/common.js?v=20261212-mxl1me5f"></script>
-<script src="./ui/tactical-battle.js?v=20261212-mxl1me5f"></script>
-<script src="./ui/tactical-modals.js?v=20261212-mxl1me5f"></script>
-<script src="./ui/strategic-modals.js?v=20261212-mxl1me5f"></script>
+<script src="./game/rng.js?v=20261212-mxl23a75"></script>
+<script src="./data/ships.js?v=20261212-mxl23a75"></script>
+<script src="./data/ships-jp.js?v=20261212-mxl23a75"></script>
+<script src="./data/ships-allies.js?v=20261212-mxl23a75"></script>
+<script src="./data/aircraft.js?v=20261212-mxl23a75"></script>
+<script src="./data/ground.js?v=20261212-mxl23a75"></script>
+<script src="./data/tech-tree.js?v=20261212-mxl23a75"></script>
+<script src="./game/logistics.js?v=20261212-mxl23a75"></script>
+<script src="./game/recon-combat.js?v=20261212-mxl23a75"></script>
+<script src="./game/tactical-ai.js?v=20261212-mxl23a75"></script>
+<script src="./game/strategic-economy.js?v=20261212-mxl23a75"></script>
+<script src="./game/strategic-stockpile.js?v=20261212-mxl23a75"></script>
+<script src="./game/strategic-trade.js?v=20261212-mxl23a75"></script>
+<script src="./game/strategic-transport.js?v=20261212-mxl23a75"></script>
+<script src="./game/strategic-ai.js?v=20261212-mxl23a75"></script>
+<script src="./data/strategic-world.js?v=20261212-mxl23a75"></script>
+<script src="./map/coastline-data.js?v=20261212-mxl23a75"></script>
+<script src="./map/strategic-map.js?v=20261212-mxl23a75"></script>
+<script src="./ui/common.js?v=20261212-mxl23a75"></script>
+<script src="./ui/tactical-battle.js?v=20261212-mxl23a75"></script>
+<script src="./ui/tactical-modals.js?v=20261212-mxl23a75"></script>
+<script src="./ui/strategic-modals.js?v=20261212-mxl23a75"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -679,7 +679,14 @@
         if (!autoRes.ok) addStratLog(`【オートセーブ失敗】${autoRes.reason}`, 'combat');
       }
       updateAll();
-      if (strategicState.pendingEncounters.length > 0) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
+      const alerts = strategicState.pendingGroundAlerts || []; strategicState.pendingGroundAlerts = [];
+      if (alerts.length) {
+        const a = alerts[0];
+        if (confirm(`⚔ ${a.unitName}が敵拠点「${a.baseName}」に到達しました。\n陸戦を開始しますか？（キャンセルで後回し）`)) {
+          const dst = strategicState.bases.find((b) => b.id === a.baseId);
+          if (dst) openTacticalBattle(dst);
+        }
+      } else if (strategicState.pendingEncounters.length > 0) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
     };
 
     $('btn-open-tech').onclick = () => { ui.resetTreeNotice(); ui.renderTechModal(getUiCtx()); };

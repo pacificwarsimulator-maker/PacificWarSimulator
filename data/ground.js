@@ -282,6 +282,7 @@
             dst.knownBy = { ...(dst.knownBy || {}), [u.owner]: true };
             dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: dst.owner, attPct: 50, defPct: 50 };
             if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
+            if (u.owner === playerSide && battleState) { (battleState.pendingGroundAlerts = battleState.pendingGroundAlerts || []).push({ baseId: dst.id, baseName: dst.name, unitName: u.name }); }
           }
           return false;
         });
