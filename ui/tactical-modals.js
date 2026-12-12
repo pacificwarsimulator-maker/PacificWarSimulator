@@ -87,7 +87,15 @@
       ss: () => path('M24,33 Q34,29 66,29 L298,29 Q332,29 342,34 Q332,41 298,41 L66,41 Q34,41 24,35 Z', '#334155', '#94a3b8', 1.15) + path('M156,29 L162,17 L204,17 L210,29 Z', '#475569', '#cbd5e1', 1.0) + l(180, 5, 180, 13, '#e2e8f0', 1.1) + singleTurret(126, 25, 13, 4, -1, 10, 1.0),
       ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15) + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0) + l(182, 12, 182, 18, '#e2e8f0', 1.0)
     };
-    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none">${base}${(shapes[layout] || shapes.aux)()}</svg>`;
+    // 細部: 舷窓・甲板線・艤装・波
+    const portholes = isSub ? '' : Array.from({ length: 26 }, (_, i) => `<circle cx="${44 + i * 11}" cy="33.5" r="0.85" fill="rgba(226,232,240,0.55)"/>`).join('');
+    const deckLine = isSub ? '' : `<line x1="30" y1="30.5" x2="336" y2="30.5" stroke="rgba(148,163,184,0.35)" stroke-width="0.7"/>`;
+    const wake = isSub ? '' : `<path d="M348,38 Q356,40 358,44 M20,38 Q10,40 4,44" fill="none" stroke="rgba(125,211,252,0.5)" stroke-width="1.1"/>`;
+    const rigging = isSub ? '' : `<line x1="106" y1="8" x2="210" y2="12" stroke="rgba(203,213,225,0.28)" stroke-width="0.6"/><line x1="210" y1="12" x2="322" y2="26" stroke="rgba(203,213,225,0.22)" stroke-width="0.6"/>`;
+    const boats = isSub ? '' : `<path d="M138,26.5 q7,-2.4 14,0 q-2,2.6 -7,2.6 q-5,0 -7,-2.6 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="0.6"/>`;
+    const flag = isSub ? '' : `<line x1="24" y1="37" x2="20" y2="24" stroke="#cbd5e1" stroke-width="0.9"/><rect x="12" y="24" width="8" height="5" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.5"/><circle cx="16" cy="26.5" r="1.5" fill="#dc2626"/>`;
+    const details = portholes + deckLine + wake + rigging + boats + flag;
+    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${(shapes[layout] || shapes.aux)().replaceAll("fill=\"#475569\"", 'fill="url(#hullGrad)"')}${details}</svg>`;
   }
 
   function buildAircraftSilhouetteSvg(sp) {
