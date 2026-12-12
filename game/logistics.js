@@ -116,15 +116,15 @@
   ];
 
   const getAllResourceTypes = () => global.SolomonStrategicWorld?.RESOURCE_TYPES || [
-    { key: 'crudeOil', label: '原油', short: '原油', icon: '🛢' },
-    { key: 'heavyOil', label: '重油', short: '重油', icon: '⬛' },
-    { key: 'diesel', label: '軽油', short: '軽油', icon: '🟫' },
-    { key: 'avgas', label: '航空機燃料', short: '航燃', icon: '⛽' },
-    { key: 'ironOre', label: '鉄鉱石', short: '鉄鉱', icon: '🪨' },
-    { key: 'iron', label: '鉄（鋼材）', short: '鉄鋼', icon: '⚙' },
-    { key: 'bauxite', label: 'ボーキサイト', short: 'ボ鉱', icon: '🧱' },
-    { key: 'aluminum', label: 'アルミニウム', short: 'アルミ', icon: '🛡' },
-    { key: 'cement', label: 'セメント', short: 'セメ', icon: '🏗' },
+    { key: 'crudeOil', label: '原油', short: '原油', icon: '■' },
+    { key: 'heavyOil', label: '重油', short: '重油', icon: '▪' },
+    { key: 'diesel', label: '軽油', short: '軽油', icon: '▫' },
+    { key: 'avgas', label: '航空機燃料', short: '航燃', icon: '◆' },
+    { key: 'ironOre', label: '鉄鉱石', short: '鉄鉱', icon: '▲' },
+    { key: 'iron', label: '鉄（鋼材）', short: '鉄鋼', icon: '△' },
+    { key: 'bauxite', label: 'ボーキサイト', short: 'ボ鉱', icon: '●' },
+    { key: 'aluminum', label: 'アルミニウム', short: 'アルミ', icon: '○' },
+    { key: 'cement', label: 'セメント', short: 'セメ', icon: '□' },
     { key: 'ammo', label: '弾薬', short: '弾薬', icon: '▲' },
     { key: 'food', label: '糧食', short: '糧食', icon: '●' },
     { key: 'water', label: '真水', short: '真水', icon: '◆' }
