@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261212-mxl278no">
+<link rel="stylesheet" href="./ui/common.css?v=20261212-mxl28ifn">
 </head>
 <body>
 
@@ -137,28 +137,28 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261212-mxl278no"></script>
-<script src="./data/ships.js?v=20261212-mxl278no"></script>
-<script src="./data/ships-jp.js?v=20261212-mxl278no"></script>
-<script src="./data/ships-allies.js?v=20261212-mxl278no"></script>
-<script src="./data/aircraft.js?v=20261212-mxl278no"></script>
-<script src="./data/ground.js?v=20261212-mxl278no"></script>
-<script src="./data/tech-tree.js?v=20261212-mxl278no"></script>
-<script src="./game/logistics.js?v=20261212-mxl278no"></script>
-<script src="./game/recon-combat.js?v=20261212-mxl278no"></script>
-<script src="./game/tactical-ai.js?v=20261212-mxl278no"></script>
-<script src="./game/strategic-economy.js?v=20261212-mxl278no"></script>
-<script src="./game/strategic-stockpile.js?v=20261212-mxl278no"></script>
-<script src="./game/strategic-trade.js?v=20261212-mxl278no"></script>
-<script src="./game/strategic-transport.js?v=20261212-mxl278no"></script>
-<script src="./game/strategic-ai.js?v=20261212-mxl278no"></script>
-<script src="./data/strategic-world.js?v=20261212-mxl278no"></script>
-<script src="./map/coastline-data.js?v=20261212-mxl278no"></script>
-<script src="./map/strategic-map.js?v=20261212-mxl278no"></script>
-<script src="./ui/common.js?v=20261212-mxl278no"></script>
-<script src="./ui/tactical-battle.js?v=20261212-mxl278no"></script>
-<script src="./ui/tactical-modals.js?v=20261212-mxl278no"></script>
-<script src="./ui/strategic-modals.js?v=20261212-mxl278no"></script>
+<script src="./game/rng.js?v=20261212-mxl28ifn"></script>
+<script src="./data/ships.js?v=20261212-mxl28ifn"></script>
+<script src="./data/ships-jp.js?v=20261212-mxl28ifn"></script>
+<script src="./data/ships-allies.js?v=20261212-mxl28ifn"></script>
+<script src="./data/aircraft.js?v=20261212-mxl28ifn"></script>
+<script src="./data/ground.js?v=20261212-mxl28ifn"></script>
+<script src="./data/tech-tree.js?v=20261212-mxl28ifn"></script>
+<script src="./game/logistics.js?v=20261212-mxl28ifn"></script>
+<script src="./game/recon-combat.js?v=20261212-mxl28ifn"></script>
+<script src="./game/tactical-ai.js?v=20261212-mxl28ifn"></script>
+<script src="./game/strategic-economy.js?v=20261212-mxl28ifn"></script>
+<script src="./game/strategic-stockpile.js?v=20261212-mxl28ifn"></script>
+<script src="./game/strategic-trade.js?v=20261212-mxl28ifn"></script>
+<script src="./game/strategic-transport.js?v=20261212-mxl28ifn"></script>
+<script src="./game/strategic-ai.js?v=20261212-mxl28ifn"></script>
+<script src="./data/strategic-world.js?v=20261212-mxl28ifn"></script>
+<script src="./map/coastline-data.js?v=20261212-mxl28ifn"></script>
+<script src="./map/strategic-map.js?v=20261212-mxl28ifn"></script>
+<script src="./ui/common.js?v=20261212-mxl28ifn"></script>
+<script src="./ui/tactical-battle.js?v=20261212-mxl28ifn"></script>
+<script src="./ui/tactical-modals.js?v=20261212-mxl28ifn"></script>
+<script src="./ui/strategic-modals.js?v=20261212-mxl28ifn"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -682,10 +682,12 @@
       const alerts = strategicState.pendingGroundAlerts || []; strategicState.pendingGroundAlerts = [];
       if (alerts.length) {
         const a = alerts[0];
-        if (confirm(`⚔ ${a.unitName}が敵拠点「${a.baseName}」に到達しました。\n陸戦を開始しますか？（キャンセルで後回し）`)) {
-          const dst = strategicState.bases.find((b) => b.id === a.baseId);
-          if (dst) openTacticalBattle(dst);
-        }
+        const m = document.createElement('div');
+        m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:9999;display:flex;align-items:center;justify-content:center;';
+        m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;"><b>⚔ 敵拠点到達</b><div style="margin:10px 0;font-size:13px;">${a.unitName}が敵拠点「${a.baseName}」に到達しました。<br>陸戦を開始しますか？</div><div style="display:flex;gap:8px;"><button class="chip ok" id="ga-yes">陸戦を開始</button><button class="chip" id="ga-no">後回し</button></div></div>`;
+        document.body.appendChild(m);
+        m.querySelector('#ga-yes').onclick = () => { m.remove(); const dst = strategicState.bases.find((b) => b.id === a.baseId); if (dst) openTacticalBattle(dst); };
+        m.querySelector('#ga-no').onclick = () => m.remove();
       } else if (strategicState.pendingEncounters.length > 0) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
     };
 
