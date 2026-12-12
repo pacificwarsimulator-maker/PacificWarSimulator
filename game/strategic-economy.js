@@ -392,6 +392,24 @@
     });
   }
 
+  // === 宣戦布告（年代固定の交戦判定に加え、プレイヤーの意思による開戦を記録する） ===
+  function isAtWar(strategicState, sideA, sideB) {
+    const logi = getLogi();
+    if ((strategicState.declaredWars || []).some((w) => (w.a === sideA && w.b === sideB) || (w.a === sideB && w.b === sideA))) return true;
+    return Boolean(logi.areFactionsAtWar?.(sideA, sideB, strategicState.eraYear || 1935, strategicState.eraMonth || 1));
+  }
+  function declareWar(strategicState, sideA, sideB, logs = []) {
+    if (!Array.isArray(strategicState.declaredWars)) strategicState.declaredWars = [];
+    if (isAtWar(strategicState, sideA, sideB)) return { ok: false, reason: 'すでに交戦状態です。' };
+    strategicState.declaredWars.push({ a: sideA, b: sideB, year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 });
+    if (strategicState.diplomacy?.[sideB]) strategicState.diplomacy[sideB].relation = -100;
+    (strategicState.tradeContracts || []).forEach((c) => {
+      if ((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) c.status = 'suspended';
+    });
+    logs.push(`【宣戦布告】${sideA}は${sideB}に対して宣戦を布告しました。両国間の貿易契約は停止し、関係は決裂しました。`);
+    return { ok: true };
+  }
+
   // === 貿易契約（外交画面で交渉、対価は民需工場の輸出余力） ===
   function getExportCapacity(strategicState, owner = 'JP') {
     const civLv = (strategicState.bases || []).filter((b) => b.owner === owner)
@@ -435,7 +453,7 @@
     const logi = getLogi();
     (strategicState.tradeContracts || []).forEach((c) => {
       if (c.status !== 'active' || c.amountPerTurn <= 0) return;
-      if (logi.areFactionsAtWar?.(c.owner, c.partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) {
+      if (isAtWar(strategicState, c.owner, c.partner)) {
         c.status = 'suspended';
         if (c.owner === (strategicState.playerSide || 'JP')) logs.push(`【貿易遮断】${c.partner}との${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入契約は交戦により停止しました。`);
         return;
@@ -1583,6 +1601,16 @@
     processBaseIndustryAndRefining(strategicState);
     processFleetUpkeep(strategicState);
     processTradeContracts(strategicState, logs);
+    // 地上戦中の拠点を戦略ターン（72時間）スケールで解決する
+    (strategicState.bases || []).forEach((b) => {
+      const units = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
+      if (!units.length) return;
+      const alliances = new Set(units.map((u) => logi.getAllianceKey?.(u.owner)));
+      if (b.owner === 'NEUTRAL' || alliances.size > 1) {
+        const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, 72);
+        if (res?.logs) logs.push(...res.logs);
+      }
+    });
     processAidChiangRoutes(strategicState, dateInfo, logs);
     processLandConvoyRoutes(strategicState, logs);
     processRailwayNetworkDistribution(strategicState);
@@ -1948,7 +1976,7 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
-    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, getNationalLogisticsSummary,
+    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processAidChiangRoutes, processRailwayNetworkDistribution, getBaseFacilityLimit,
     startFacilityConstruction, startDepositSurvey,

@@ -100,6 +100,34 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('輸出余力の範囲内に収まっている', api.getTradeContractCost(state, 'JP') <= api.getExportCapacity(state, 'JP'),
     `cost=${api.getTradeContractCost(state, 'JP')} cap=${api.getExportCapacity(state, 'JP')}`);
 }
+// 占領ループ（宣戦布告・強襲上陸・地上戦解決）
+{
+  const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const palau = st2.bases.find((b) => b.id === 'palau');
+  const fleet = st2.fleets.find((f) => f.owner === 'JP');
+  fleet.troopLoad = [{ id: 'test_unit', name: 'テスト上陸隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: {} }];
+  fleet.dockedBaseId = null; fleet.lat = palau.lat; fleet.lon = palau.lon;
+  const warLogs = [];
+  const wr = api.declareWar(st2, 'JP', 'NL', warLogs);
+  check('宣戦布告できる', wr.ok && api.isAtWar(st2, 'JP', 'NL'));
+  check('宣戦で貿易契約が停止する', st2.tradeContracts.filter((c) => c.partner === 'NL').every((c) => c.status === 'suspended'));
+  const neutral = st2.bases.find((b) => b.owner === 'NEUTRAL' && b.canLand !== false);
+  fleet.lat = neutral.lat; fleet.lon = neutral.lon;
+  const lr = globalThis.SolomonShips.executeAmphibiousLanding(fleet, neutral, 'day', 1, st2.factions, null, st2);
+  check('中立拠点を上陸占領できる', lr.ok && neutral.owner === 'JP', JSON.stringify(lr.reason || neutral.owner));
+  // 地上戦: 優勢な攻撃側が数ターンで占領する
+  const target = st2.bases.find((b) => b.owner === 'CN');
+  target.groundUnits = [
+    { id: 'def1', name: '守備隊', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 90, equipment: {} },
+    { id: 'att1', name: '攻撃隊', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: {} }
+  ];
+  let captured = false;
+  for (let i = 0; i < 12 && !captured; i++) {
+    api.processStrategicTurn(st2);
+    captured = target.owner === 'JP';
+  }
+  check('地上戦で優勢側が占領する', captured, `owner=${target.owner}`);
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');

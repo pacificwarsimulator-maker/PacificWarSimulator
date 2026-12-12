@@ -168,7 +168,7 @@
     const defSide = base.owner !== 'NEUTRAL' ? base.owner : defUnits[0].owner;
     const attSide = attUnits[0].owner;
 
-    const scale = Math.max(0.5, timeSpanHours / 3);
+    const scale = Math.min(8, Math.max(0.5, timeSpanHours / 3)); // 戦略ターン(72h)でも損害が暴走しないよう上限を設ける
     const attStat = calcGroundForceCombatPower(attUnits, base, false, battleState?.factions);
     const defStat = calcGroundForceCombatPower(defUnits, base, true, battleState?.factions);
     const frontPct = Math.max(5, Math.min(95, Math.round((attStat.power / Math.max(1, attStat.power + defStat.power)) * 100)));

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213e">
+<link rel="stylesheet" href="./ui/common.css?v=20261213f">
 </head>
 <body>
 
@@ -135,22 +135,22 @@
   }, true);
 })();
 </script>
-<script src="./data/ships.js?v=20261213e"></script>
-<script src="./data/ships-jp.js?v=20261213e"></script>
-<script src="./data/ships-allies.js?v=20261213e"></script>
-<script src="./data/aircraft.js?v=20261213e"></script>
-<script src="./data/ground.js?v=20261213e"></script>
-<script src="./data/tech-tree.js?v=20261213e"></script>
-<script src="./game/logistics.js?v=20261213e"></script>
-<script src="./game/recon-combat.js?v=20261213e"></script>
-<script src="./game/tactical-ai.js?v=20261213e"></script>
-<script src="./game/strategic-economy.js?v=20261213e"></script>
-<script src="./game/strategic-ai.js?v=20261213e"></script>
-<script src="./data/strategic-world.js?v=20261213e"></script>
-<script src="./map/strategic-map.js?v=20261213e"></script>
-<script src="./ui/common.js?v=20261213e"></script>
-<script src="./ui/tactical-modals.js?v=20261213e"></script>
-<script src="./ui/strategic-modals.js?v=20261213e"></script>
+<script src="./data/ships.js?v=20261213f"></script>
+<script src="./data/ships-jp.js?v=20261213f"></script>
+<script src="./data/ships-allies.js?v=20261213f"></script>
+<script src="./data/aircraft.js?v=20261213f"></script>
+<script src="./data/ground.js?v=20261213f"></script>
+<script src="./data/tech-tree.js?v=20261213f"></script>
+<script src="./game/logistics.js?v=20261213f"></script>
+<script src="./game/recon-combat.js?v=20261213f"></script>
+<script src="./game/tactical-ai.js?v=20261213f"></script>
+<script src="./game/strategic-economy.js?v=20261213f"></script>
+<script src="./game/strategic-ai.js?v=20261213f"></script>
+<script src="./data/strategic-world.js?v=20261213f"></script>
+<script src="./map/strategic-map.js?v=20261213f"></script>
+<script src="./ui/common.js?v=20261213f"></script>
+<script src="./ui/tactical-modals.js?v=20261213f"></script>
+<script src="./ui/strategic-modals.js?v=20261213f"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -472,6 +472,9 @@
       const entryBase = !dockedBase && isOwn ? findNearbyEntryBase(f, strategicState.bases) : null;
       const nearUnloadBase = isOwn ? (dockedBase || entryBase) : null;
       const nearAirBase = isOwn ? findNearbyAirTransferBase(f, strategicState.bases, 85) : null;
+      const landingTarget = isOwn && !dockedBase && (f.troopLoad || []).some((u) => (u.manpower || 0) > 0)
+        ? findNearbyBase(f, strategicState.bases, 45, (b) => b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && b.canLand !== false)
+        : null;
       const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
       const nearbyOilers = isOwn && !dockedBase && api.findNearbyOilerFleets ? api.findNearbyOilerFleets(f, strategicState.fleets, 45) : [];
       const moveSpec = api.getFleetMovementSpec(f, strategicState.factions[f.owner]);
@@ -543,7 +546,8 @@
           alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
           dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
           hasCargoOrTroops && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-cargo">物資・部隊を${nearUnloadBase.short}へ揚陸</button>` : '',
-          eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''
+          eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
+          landingTarget ? `<button type="button" class="chip warn" id="btn-amphib-landing">強襲上陸: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
         ].filter(Boolean);
         actionsHtml = `<div class="chip-row">${btns.join('')}</div>`;
       }
@@ -575,6 +579,19 @@
         updateAll();
       };
       if ($('btn-unload-eq') && nearUnloadBase) $('btn-unload-eq').onclick = () => { const r = api.unloadFleetEquipmentToBase(strategicState, f, nearUnloadBase); if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
+      if ($('btn-amphib-landing') && landingTarget) $('btn-amphib-landing').onclick = () => {
+        const targetOwner = landingTarget.owner;
+        if (targetOwner !== 'NEUTRAL' && !api.isAtWar(strategicState, f.owner, targetOwner)) {
+          if (!window.confirm(`${landingTarget.short}は${api.ownerLabel(targetOwner)}の拠点で、現在は非交戦状態です。\n強襲上陸は宣戦布告となり、両国間の貿易契約は停止し関係は決裂します。実行しますか？`)) return;
+          const warLogs = [];
+          api.declareWar(strategicState, f.owner, targetOwner, warLogs);
+          warLogs.forEach((l) => addStratLog(l, 'diplomacy'));
+        }
+        const r = shipApi.executeAmphibiousLanding(f, landingTarget, 'day', curTurn, strategicState.factions, null, strategicState);
+        if (!r.ok) return addStratLog(`強襲上陸不可: ${r.reason}`);
+        (r.logs || []).forEach((l) => addStratLog(l, 'combat'));
+        updateAll();
+      };
       if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr)); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
       bindAll(det, 'data-strat-merge', (id) => {
         const donor = strategicState.fleets.find((x) => x.id === id), wasConvoy = f.type === 'TP', prevFlag = Boolean(f.tacticalCommand);
