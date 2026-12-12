@@ -212,7 +212,7 @@
     ['jp_doc_sub_attrition', '艦隊決戦漸減・大型艦狙撃ドクトリン', 1942, 55, 'naval_doc', 2, 4, ['jp_doc_sub_recon_39'], ['jp_doc_wolfpack'], { formationKey: 'dispersed', bonus: { evasionMul: 1.08 } }, '排他分岐（><）：空母・戦艦など主力艦への単艦隠密雷撃精度を重視'],
     ['jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（ウルフパック）', 1942, 60, 'naval_doc', 2, 5, ['jp_doc_sub_recon_39'], ['jp_doc_sub_attrition'], { maxSubmarines: 3 }, '排他分岐（><）：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'],
     ['jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, 'amphib_doc', 2, 6, ['jp_doc_china_landing'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.20, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化'],
-    ['jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, 'naval_doc', 3, 2, ['jp_doc_ring_aa'], [], { formationKey: 'dispersed', bonus: { aswMul: 1.28, evasionMul: 1.10 } }, '通商破壊戦の戦訓に基づく船団散開・対潜制圧ドクトリン'],
+    ['jp_doc_asw_convoy', '海上護衛総司令部・対潜掃討戦訓', 1943, 75, 'naval_doc', 3, 2, ['jp_doc_ring_aa'], [], { formationKey: 'dispersed', bonus: { aswMul: 1.28, evasionMul: 1.10 }, unlockHulls: ['ao_tl2', 'tp_2a_standard', 'tp_aa_escort_ship'] }, '海上護衛総司令部の創設により船団散開・対潜制圧ドクトリンを確立し、戦時急造TL2型油槽船・2A型輸送船および防空基幹船の建造を解禁'],
     ['jp_doc_island_fortress', '島嶼縦深陣地・水際撃滅防衛戦訓', 1943, 65, 'amphib_doc', 3, 6, ['jp_doc_amphib_support'], [], { amphibPrep: { efficiencyMul: 1.26, suppressHours: 5 } }, 'ガダルカナル以降の戦訓に基づく洞窟陣地構築と統合火力支援の確立'],
     ['jp_doc_radar_night_1945', '電探連動夜間砲雷撃戦・全天候機動戦訓', 1944, 85, 'naval_doc', 4, 1, ['jp_doc_torpedo_cruiser_41', 'jp_doc_asw_convoy'], [], { formationKey: 'echelon', bonus: { nightHitMul: 1.24, gunMul: 1.18, torpMul: 1.22 }, radarFirstStrikeProb: 0.45 }, '電探測距と伝統の夜間水雷戦術を融合させた新世代夜戦ドクトリン'],
     ['jp_doc_joint_air_sea_45', '基地・機動部隊連動アウトレンジ打撃戦訓', 1945, 85, 'air_doc', 4, 3, ['jp_doc_asw_convoy'], [], { formationKey: 'ring', bonus: { aaMul: 1.22, capMul: 1.20 } }, '前線基地航空隊と空母艦載機の波状攻撃連携ドクトリン'],
@@ -332,13 +332,6 @@
       if (Array.isArray(ef.unlockAir)) ef.unlockAir.forEach((a) => airSet.add(a));
     });
 
-    tb.unlockedHulls = Array.from(hullSet);
-    tb.unlockedUnits = Array.from(unitSet);
-    tb.unlockedAir = Array.from(airSet);
-
-    factionState.torpedoKey = factionState.manualTorpedoKey || torpKey;
-    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey };
-
     const fb = {};
     let radarProb = baseSide === 'US' ? 0.25 : 0.10, maxSubs = 1;
     const amphibPrep = baseSide === 'US'
@@ -360,41 +353,68 @@
       }
       if (typeof node.radarFirstStrikeProb === 'number') radarProb = Math.max(radarProb, node.radarFirstStrikeProb);
       if (typeof node.maxSubmarines === 'number') maxSubs = Math.max(maxSubs, node.maxSubmarines);
+      if (Array.isArray(node.unlockHulls)) node.unlockHulls.forEach((h) => hullSet.add(h));
+      if (Array.isArray(node.unlockUnits)) node.unlockUnits.forEach((u) => unitSet.add(u));
     });
+
+    tb.unlockedHulls = Array.from(hullSet);
+    tb.unlockedUnits = Array.from(unitSet);
+    tb.unlockedAir = Array.from(airSet);
+
+    factionState.torpedoKey = factionState.manualTorpedoKey || torpKey;
+    factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey };
 
     amphibPrep.efficiencyMul = Number((amphibPrep.efficiencyMul * (tb.amphibPrepEffMul || 1)).toFixed(2));
     factionState.amphibPrep = amphibPrep;
     factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
   }
 
-  // 複数ルート（例: 翔鶴型など）のどれか1つでも研究完了していればアンロック済みと判定する
-  function isItemUnlockedByNodes(reqNodes, factionState, eraYear = 1942) {
-    if (!reqNodes.length) return true;
-    if (factionState && Array.isArray(factionState.unlockedTechs)) {
-      return reqNodes.some((n) => factionState.unlockedTechs.includes(n.key));
+  // 技術ツリーおよび戦訓ツリーのいずれか1つでも習得済みであればアンロックと判定
+  function isItemUnlockedByNodes(reqEntries, factionState, eraYear = 1942) {
+    if (!reqEntries.length) return true;
+    if (factionState && (Array.isArray(factionState.unlockedTechs) || Array.isArray(factionState.unlockedDoctrines))) {
+      return reqEntries.some(({ node, isDoctrine }) => isDoctrine
+        ? Boolean(factionState.unlockedDoctrines?.includes(node.key))
+        : Boolean(factionState.unlockedTechs?.includes(node.key)));
     }
-    return reqNodes.some((n) => eraYear >= n.minYear);
+    return reqEntries.some(({ node }) => eraYear >= node.minYear);
   }
 
   function isHullUnlocked(factionState, side, hullKey, eraYear = 1942) {
     if (!hullKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey));
-    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
+    const reqEntries = [
+      ...(TECH_TREE_DEFS[baseSide] || [])
+        .filter((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey))
+        .map((node) => ({ node, isDoctrine: false })),
+      ...(DOCTRINE_TREE_DEFS[baseSide] || [])
+        .filter((n) => Array.isArray(n.unlockHulls) && n.unlockHulls.includes(hullKey))
+        .map((node) => ({ node, isDoctrine: true }))
+    ];
+    return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
   }
 
   function isUnitUnlocked(factionState, side, unitKey, eraYear = 1942) {
     if (!unitKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey));
-    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
+    const reqEntries = [
+      ...(TECH_TREE_DEFS[baseSide] || [])
+        .filter((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey))
+        .map((node) => ({ node, isDoctrine: false })),
+      ...(DOCTRINE_TREE_DEFS[baseSide] || [])
+        .filter((n) => Array.isArray(n.unlockUnits) && n.unlockUnits.includes(unitKey))
+        .map((node) => ({ node, isDoctrine: true }))
+    ];
+    return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
   }
 
   function isAircraftUnlocked(factionState, side, airKey, eraYear = 1942) {
     if (!airKey) return true;
     const baseSide = getTreeBaseSide(side);
-    const reqNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey));
-    return isItemUnlockedByNodes(reqNodes, factionState, eraYear);
+    const reqEntries = (TECH_TREE_DEFS[baseSide] || [])
+      .filter((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey))
+      .map((node) => ({ node, isDoctrine: false }));
+    return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
   }
 
   const TECH_STAT_META = {
@@ -457,6 +477,37 @@
       ? (factionState?.unlockedDoctrines || []).includes(node.key)
       : (factionState?.unlockedTechs || []).includes(node.key);
 
+    const appendHullUnlockDetails = (hullList) => {
+      hullList.forEach((hk) => {
+        const sc = shipClasses[hk];
+        const catEntry = buildCatalog.find((c) => c.classKey === hk);
+        if (!sc) {
+          badges.push(`🚢 新艦型: ${hk}`);
+          return;
+        }
+        const roleLabel = roleDefs[sc.role]?.short || sc.role;
+        badges.push(`🚢 ${sc.name}`);
+        let specText = `最大速力 ${sc.maxKt}kt / 対空 ${sc.aa} / 予備浮力 ${sc.buoyancy}`;
+        if (sc.role === 'CV') specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
+        else if (sc.role === 'SS') specText = `水上${sc.maxKt}kt・潜航${sc.subCruiseKt || 7}kt / 魚雷${sc.torpCount || 0}本${sc.airCap > 0 ? ` / 搭載機${sc.airCap}機` : ''}`;
+        else if (sc.gunPower > 0) specText = `${sc.armament?.main || `砲撃${sc.gunPower}`} / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
+
+        let buildText = '【造船工廠での新規建造解禁】';
+        if (catEntry) {
+          const rc = catEntry.resourceCost;
+          buildText = rc
+            ? `【造船工廠解禁：工期${catEntry.buildDays}日・鉄鋼${rc.iron}/重油${rc.heavyOil}/弾薬${rc.ammo}/セメ${rc.cement}】`
+            : `【造船工廠解禁：工期${catEntry.buildDays}日・燃${catEntry.cost.fuel}/弾${catEntry.cost.ammo}/セ${catEntry.cost.cement}】`;
+        }
+        lines.push({
+          cat: `新造艦設計（${roleLabel}）`,
+          label: sc.name,
+          detail: `${specText} ${buildText}`,
+          isUpgrade: true
+        });
+      });
+    };
+
     if (node.nodeType === 'doctrine') {
       if (node.formationKey && node.bonus) {
         const formName = formations[node.formationKey]?.name || node.formationKey;
@@ -511,6 +562,8 @@
           isUpgrade: node.maxSubmarines > 1
         });
       }
+      const docHulls = Array.from(new Set([...(node.unlockHulls || []), ...(node.unlockUnits || [])]));
+      if (docHulls.length) appendHullUnlockDetails(docHulls);
     } else {
       const ef = node.effect || {};
       if (ef.researchSlotsBonus) {
@@ -526,34 +579,7 @@
 
       const extraReqHulls = buildCatalog.filter((c) => c.reqTech === node.key).map((c) => c.classKey);
       const hullKeys = Array.from(new Set([...(ef.unlockHulls || []), ...(ef.unlockUnits || []), ...extraReqHulls]));
-      hullKeys.forEach((hk) => {
-        const sc = shipClasses[hk];
-        const catEntry = buildCatalog.find((c) => c.classKey === hk);
-        if (!sc) {
-          badges.push(`🚢 新艦型: ${hk}`);
-          return;
-        }
-        const roleLabel = roleDefs[sc.role]?.short || sc.role;
-        badges.push(`🚢 ${sc.name}`);
-        let specText = `最大速力 ${sc.maxKt}kt / 対空 ${sc.aa} / 予備浮力 ${sc.buoyancy}`;
-        if (sc.role === 'CV') specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
-        else if (sc.role === 'SS') specText = `水上${sc.maxKt}kt・潜航${sc.subCruiseKt || 7}kt / 魚雷${sc.torpCount || 0}本${sc.airCap > 0 ? ` / 搭載機${sc.airCap}機` : ''}`;
-        else if (sc.gunPower > 0) specText = `${sc.armament?.main || `砲撃${sc.gunPower}`} / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
-
-        let buildText = '【造船工廠での新規建造解禁】';
-        if (catEntry) {
-          const rc = catEntry.resourceCost;
-          buildText = rc
-            ? `【造船工廠解禁：工期${catEntry.buildDays}日・鉄鋼${rc.iron}/重油${rc.heavyOil}/弾薬${rc.ammo}/セメ${rc.cement}】`
-            : `【造船工廠解禁：工期${catEntry.buildDays}日・燃${catEntry.cost.fuel}/弾${catEntry.cost.ammo}/セ${catEntry.cost.cement}】`;
-        }
-        lines.push({
-          cat: `新造艦設計（${roleLabel}）`,
-          label: sc.name,
-          detail: `${specText} ${buildText}`,
-          isUpgrade: true
-        });
-      });
+      if (hullKeys.length) appendHullUnlockDetails(hullKeys);
 
       const extraReqAir = airCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.airKey);
       const airKeys = Array.from(new Set([...(ef.unlockAir || []), ...extraReqAir]));
