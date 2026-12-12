@@ -24,8 +24,17 @@
     }
   }
 
+  function safeStorageSet(key, value) {
+    try { localStorage.setItem(key, value); return { ok: true }; }
+    catch (err) { return { ok: false, reason: err && err.name === 'QuotaExceededError' ? 'ブラウザの保存容量が不足しています。古いセーブを削除してください。' : 'ブラウザへ保存できませんでした。' }; }
+  }
+
   function initCommonModalClosers() {
     bindAll(document, 'data-close-modal', (id) => closeModal(id));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    });
     document.querySelectorAll('.modal-backdrop').forEach((m) => {
       m.onclick = (e) => {
         if (e.target === m) m.classList.remove('open');
@@ -91,7 +100,7 @@
 
   function attachPanZoom(el, mapApi, opts) {
     const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate } = opts;
-    let drag = false, moved = false, lx = 0, ly = 0;
+    let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0;
     let pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
 
     const zoomAt = (factor, px, py) => {
@@ -105,10 +114,10 @@
       if (onUpdate) onUpdate();
     };
 
-    const startDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; };
+    const startDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; sx = x; sy = y; };
     const moveDrag = (x, y) => {
       if (!drag) return;
-      if (Math.hypot(x - lx, y - ly) > 6) moved = true;
+      if (Math.hypot(x - sx, y - sy) > 8) moved = true;
       if (moved) {
         const { w, h } = getSize();
         const c = mapApi.getView();
@@ -209,6 +218,7 @@
     bindPanelToggles,
     bindFullscreenButton,
     isFriendlyOwner,
+    safeStorageSet,
     mkSelect,
     mkFilterBar,
     attachPanZoom,

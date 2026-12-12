@@ -764,8 +764,14 @@
 
     $('btn-enc-direct').onclick = () => {
       const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc.zoneId);
-      localStorage.setItem('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState)));
-      localStorage.setItem('pacificwar_strategic_backup', api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState));
+      const cui = global.SolomonCommonUI;
+      const handoffRes = cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState))) : { ok: false, reason: '保存機能が初期化されていません。' };
+      const backupRes = handoffRes.ok && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_strategic_backup', api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState)) : handoffRes;
+      if (!handoffRes.ok || !backupRes.ok) {
+        addStratLog(`【戦術移行中止】${backupRes.reason || handoffRes.reason}`, 'combat');
+        window.alert(`戦術マップへ移行できませんでした。${backupRes.reason || handoffRes.reason}`);
+        return;
+      }
       window.location.href = './index.html';
     };
     $('btn-enc-auto').onclick = () => {

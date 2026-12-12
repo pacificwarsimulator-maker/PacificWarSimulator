@@ -527,7 +527,7 @@
         waterSource: terrainSize === 'atoll' ? 'none' : 'river', isPort, canLand: isPort, ...stock,
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
-        prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? initAir1935[id] : undefined,
+        prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: buildInitialGround(), knownBy: { JP: true, US: true, CN: true },
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);

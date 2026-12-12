@@ -859,6 +859,7 @@
 
   function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield', intelCatalog = null) {
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '砲撃可能な敵拠点がありません。' };
+    if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため艦砲射撃できません。` };
     if (base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}は未占領の中立拠点のため艦砲射撃は不要です。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
@@ -1028,6 +1029,7 @@
 
   function executeAmphibiousLanding(fleet, base, phase = 'day', turn = 1, factions = null, intelCatalog = null, battleState = null) {
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
+    if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため強襲上陸できません。` };
     if (base.canLand === false) return { ok: false, reason: `${base.short}は断崖・内陸拠点のため海上から直接上陸できません（タサファロンガまたはタイボ岬から上陸し陸路進撃してください）。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);

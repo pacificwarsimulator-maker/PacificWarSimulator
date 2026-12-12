@@ -1,0 +1,30 @@
+# PacificWarSimulator
+
+太平洋戦争を題材にした戦略・戦術統合シミュレーション（1935〜1948）。
+横画面スマホ向け。GitHub Pages で公開中:
+https://pacificwarsimulator-maker.github.io/PacificWarSimulator/strategic.html
+
+## 遊び方
+
+- `strategic.html` … 戦略画面（1935年ロングシナリオ、1ターン＝3日）
+- `index.html` … 戦術画面（ソロモン海域ショートシナリオ／戦略からの交戦移行）
+
+ローカルでは静的サーバーで開く（例: `python3 -m http.server`）。
+
+## 構成
+
+- `data/` 艦艇・航空機・地上装備・技術ツリー・戦略ワールドのデータと初期配置
+- `game/` 兵站・経済・AI・索敵戦闘・戦術AIのロジック
+- `map/` 戦略マップ・ソロモンマップ描画
+- `ui/` 共通UI・戦略/戦術モーダル
+- `tools/smoke-test.js` 回帰スモークテスト（Node.js）
+- `docs/` 監査・課題メモ
+
+## 開発時の確認
+
+```sh
+node tools/smoke-test.js
+```
+
+全モジュール読み込み、初期状態、240ターン進行、セーブ往復を検証する。
+課題と優先順位は `docs/audit-2026-12-12.md` を参照。

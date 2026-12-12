@@ -93,7 +93,7 @@
         if (res?.ok && side === 'MAN') {
           logs.push(`【同盟国報告】${b.short}にて「${dep.name}」の地質試掘計画が開始されました。`);
         }
-        return;
+        break;
       }
     }
 
@@ -133,12 +133,18 @@
     const dockyards = (strategicState.bases || []).filter((b) => b.owner === side && b.isDockyard && (b.portLv || 0) >= 4);
     if (!dockyards.length) return;
 
+
     const catalog = world.getAvailableBuildCatalog?.(strategicState, side) || [];
     if (!catalog.length) return;
 
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
     const totalShips = ownFleets.reduce((acc, f) => acc + (f.ships || []).filter((sh) => !sh.sunk).length, 0);
     const tpCount = ownFleets.filter((f) => f.type === 'TP').length;
+
+    // 総艦数上限（建造中を含む）。上限がないと単艦艦隊が無限に増殖する
+    const maxTotalShips = Math.max(12, (doctrine.desiredFleetCount || 2) * 8);
+    const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side).length;
+    if (totalShips + queuedShips >= maxTotalShips) return;
 
     const roleOrder = tpCount < 2
       ? ['TP', ...(doctrine.shipPriority || [])]

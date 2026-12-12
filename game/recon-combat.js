@@ -254,14 +254,16 @@
     const logs = [], combatMarkers = [], shipApi = global.SolomonShips;
     if (!shipApi?.resolveSurfaceBattle) return { logs, combatMarkers };
 
-    const axisFleets = (fleets || []).filter((f) => logi.getAllianceKey(f.owner) === 'AXIS' && (f.ships || []).some((sh) => !sh.sunk));
-    const alliesFleets = (fleets || []).filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES' && (f.ships || []).some((sh) => !sh.sunk));
+    const axisFleets = (fleets || []).filter((f) => !f.dockedBaseId && logi.getAllianceKey(f.owner) === 'AXIS' && (f.ships || []).some((sh) => !sh.sunk));
+    const alliesFleets = (fleets || []).filter((f) => !f.dockedBaseId && logi.getAllianceKey(f.owner) === 'ALLIES' && (f.ships || []).some((sh) => !sh.sunk));
+    const engagedFleetIds = new Set();
     const isNight = phase === 'night';
 
     axisFleets.forEach((jf) => {
       if (!(jf.ships || []).some((sh) => !sh.sunk)) return;
       const sensJ = logi.getFleetSensors(jf, phase, factions?.[jf.owner]);
       alliesFleets.forEach((uf) => {
+        if (engagedFleetIds.has(jf.id) || engagedFleetIds.has(uf.id)) return;
         if (!(jf.ships || []).some((sh) => !sh.sunk) || !(uf.ships || []).some((sh) => !sh.sunk) || (jf.type === 'SS' && uf.type === 'SS') || !logi.areFactionsAtWar(jf.owner, uf.owner, eraYear, eraMonth)) return;
         const dist = logi.calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon);
         const sensU = logi.getFleetSensors(uf, phase, factions?.[uf.owner]);
@@ -273,6 +275,7 @@
           const sonarRange = surfF.aswSweepMode ? Math.max(8, surfSens.sonarNm) : surfSens.sonarNm;
           const maxContact = Math.max(subRange, sonarRange);
           if (dist > maxContact) return;
+          engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
 
           let subAttacked = false;
           if (subRange > 0 && dist <= subRange && (subF.subStrikeCooldown || 0) <= 0 && (subF.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0) && shipApi.resolveSubmarineAttack) {
@@ -297,6 +300,7 @@
 
         const engageLimit = isNight ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm))) : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
         if (dist <= engageLimit) {
+          engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
           jf.waypoints = []; jf.collisionIsland = null; uf.waypoints = []; uf.collisionIsland = null;
           registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
           registerFleetSighting(uf.owner, jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);

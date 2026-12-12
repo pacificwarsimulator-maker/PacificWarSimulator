@@ -1,0 +1,125 @@
+// PacificWarSimulator スモークテスト
+// 実行: node tools/smoke-test.js
+// 全モジュール読み込み → 初期状態 → 個別回帰確認 → 240ターン進行 → セーブ往復 を検証する。
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+global.window = globalThis;
+global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+global.document = {
+  getElementById: () => null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+  createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, appendChild() {} }),
+  body: { appendChild() {} }
+};
+global.addEventListener = () => {};
+
+let failures = 0;
+function check(name, cond, detail = '') {
+  if (cond) console.log(`  OK  ${name}`);
+  else { failures++; console.log(`  NG  ${name} ${detail}`); }
+}
+
+const loadOrder = [
+  'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
+  'data/ground.js', 'data/tech-tree.js', 'game/logistics.js', 'game/recon-combat.js',
+  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-ai.js',
+  'data/strategic-world.js', 'map/strategic-map.js', 'map/solomon-map.js',
+  'ui/common.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
+];
+console.log('[1] モジュール読み込み');
+for (const f of loadOrder) {
+  try { vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); }
+  catch (e) { check(`load ${f}`, false, e.message); }
+}
+for (const g of ['SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
+  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonStrategicEconomy',
+  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
+  'SolomonCommonUI', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  check(`global ${g}`, typeof globalThis[g] === 'object');
+}
+
+const api = globalThis.SolomonLogistics;
+const world = globalThis.SolomonStrategicWorld;
+console.log('[2] 初期状態と回帰確認');
+const state = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+check('初期ターン/拠点/艦隊', state.currentTurn === 1 && state.bases.length > 0 && state.fleets.length > 0,
+  `turn=${state.currentTurn} bases=${state.bases.length} fleets=${state.fleets.length}`);
+for (const id of ['rabaul', 'guadalcanal']) {
+  const b = state.bases.find((x) => x.id === id);
+  const air = Object.values(b?.airUnits || {}).reduce((a, c) => a + c, 0);
+  check(`1935年 ${id} に時代錯誤の航空機がいない`, air === 0, `air=${air}`);
+}
+for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
+  'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
+  check(`api.${fn}`, typeof api[fn] === 'function');
+}
+// 同盟拠点への艦砲射撃ガード（日本艦隊 → 満州国拠点）
+const jpFleet = state.fleets.find((f) => f.owner === 'JP');
+const manBase = state.bases.find((b) => b.owner === 'MAN');
+if (jpFleet && manBase) {
+  const r = globalThis.SolomonShips.bombardBase(jpFleet, manBase, 'day', 1, state.factions);
+  check('同盟拠点へ艦砲射撃できない', r.ok === false, JSON.stringify(r));
+}
+// セメント固有生産が実際に加算される
+const yokosuka = state.bases.find((b) => b.id === 'yokosuka');
+if (yokosuka) {
+  yokosuka.cement = 0;
+  const delta = api.getBaseResourceNetDelta(yokosuka, state.factions);
+  api.processBaseIndustryAndRefining(state);
+  check('セメント生産が表示と実績で一致する方向', yokosuka.cement > 0 && delta.cement > 0,
+    `actual=${yokosuka.cement} delta=${delta.cement}`);
+}
+// resourceCaps がセーブ往復で化けない
+const batavia = state.bases.find((b) => b.id === 'batavia');
+if (batavia) {
+  batavia.resourceCaps = { ...(batavia.resourceCaps || {}), oilField: 16 };
+  const back = api.importStrategicSaveData(api.exportStrategicSaveData(state));
+  const backBatavia = back.bases.find((b) => b.id === 'batavia');
+  check('resourceCaps がセーブ往復で保持される', backBatavia.resourceCaps?.oilField === 16,
+    `oilField cap=${backBatavia.resourceCaps?.oilField}`);
+  check('savedAt が記録される', typeof back.savedAt === 'string');
+}
+try {
+  api.importStrategicSaveData('{}');
+  check('破損セーブを弾く', false, '例外が出なかった');
+} catch { check('破損セーブを弾く', true); }
+
+console.log('[3] 240ターン進行');
+let error = null;
+try {
+  for (let i = 0; i < 240; i++) {
+    api.processStrategicTurn(state);
+    const aiLogs = [];
+    globalThis.SolomonStrategicAI.processStrategicAITurn(state, aiLogs);
+  }
+} catch (e) { error = e; }
+check('240ターン例外なし', !error, error ? error.stack : '');
+const byOwner = {};
+for (const f of state.fleets) byOwner[f.owner] = (byOwner[f.owner] || 0) + 1;
+console.log('  艦隊数:', Object.entries(byOwner).map(([k, v]) => `${k}:${v}`).join(' '));
+check('AI艦隊が増殖していない（各陣営30部隊以下）',
+  Object.entries(byOwner).every(([owner, n]) => owner === 'JP' || n <= 30),
+  JSON.stringify(byOwner));
+let neg = 0, nan = 0;
+for (const b of state.bases) {
+  for (const k of ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'ammo', 'food', 'water']) {
+    if (typeof b[k] === 'number') { if (b[k] < 0) neg++; if (!Number.isFinite(b[k])) nan++; }
+  }
+}
+check('資源が負数/NaNになっていない', neg === 0 && nan === 0, `neg=${neg} nan=${nan}`);
+
+console.log('[4] セーブ往復');
+const raw = api.exportStrategicSaveData(state);
+const restored = api.importStrategicSaveData(raw);
+check('セーブ往復でターン/拠点/艦隊が一致',
+  restored.currentTurn === state.currentTurn && restored.bases.length === state.bases.length && restored.fleets.length === state.fleets.length);
+console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${state.currentTurn} (${state.eraYear}/${state.eraMonth})`);
+
+console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
+process.exit(failures ? 1 : 0);

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
@@ -103,7 +103,8 @@
   if (!battleState) battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
 
   function finishTacticalAndReturnToStrategic() {
-    localStorage.setItem('pacificwar_tactical_result', JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() }));
+    const resultRes = cui.safeStorageSet('pacificwar_tactical_result', JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() }));
+    if (!resultRes.ok) window.alert(`戦術結果を保存できませんでした。${resultRes.reason}`);
     localStorage.removeItem('pacificwar_tactical_handoff');
     sessionStorage.removeItem('pacificwar_short_scenario_start');
     window.location.href = './strategic.html';

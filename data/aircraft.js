@@ -607,7 +607,7 @@
 
   function resolveBaseAirStrike(flight, targetBase, originUnit, phase = 'day', factions = null, intelCatalog = null, turn = 1) {
     const logs = [], logistics = global.SolomonLogistics;
-    if (!targetBase || targetBase.owner === flight.owner) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
+    if (!targetBase || targetBase.owner === flight.owner || logistics?.isAlliedFaction?.(flight.owner, targetBase.owner)) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
 
     const isFighterSweep = flight.waveType === 'fighter_only', attFact = factions?.[flight.owner] || null, defFact = factions?.[targetBase.owner] || null;
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(targetBase, defFact) : { aaPower: 20, bunkerBonus: 0, radarRangeNm: 0 };
