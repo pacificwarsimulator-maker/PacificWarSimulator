@@ -46,18 +46,21 @@
     secGun: { label: '副砲・高角', zone: 'upper', fragility: 1.40 }, torpedo: { label: '魚雷発射管', zone: 'upper', fragility: 1.50 },
     hangar: { label: '甲板・格納', zone: 'upper', fragility: 1.35 }, magazine: { label: '弾薬・魚雷庫', zone: 'lower', fragility: 0.95 },
     engine: { label: '機関室', zone: 'lower', fragility: 0.92 }, generator: { label: '発電・蓄電池', zone: 'lower', fragility: 1.15 },
-    hull: { label: '船体・耐圧殻', zone: 'lower', fragility: 1.05 }, propulsion: { label: '推進・潜舵', zone: 'lower', fragility: 1.25 }
+    hull: { label: '船体・耐圧殻', zone: 'lower', fragility: 1.05 }, propulsion: { label: '推進・潜舵', zone: 'lower', fragility: 1.25 },
+    boiler: { label: '缶室', zone: 'lower', fragility: 1.05 }, fuel: { label: '燃料タンク', zone: 'lower', fragility: 1.20 },
+    steering: { label: '舵取機室', zone: 'lower', fragility: 1.10 }, comms: { label: '通信・射撃指揮', zone: 'upper', fragility: 1.45 },
+    damageControl: { label: '応急指揮所', zone: 'upper', fragility: 1.30 }
   };
 
   const RAW_LAYOUTS = {
-    bb: 'mg1:1番主砲:mainGun:fore:center:28|mg2:2番主砲:mainGun:fore:center:28|brg:艦橋:bridge:fore:center:22|sec_p:左舷副砲・高角砲:secGun:mid:port:10|sec_s:右舷副砲・高角砲:secGun:mid:starboard:10|mg3:3番主砲:mainGun:aft:center:28|mg4:4番主砲:mainGun:aft:center:28|mag_f:前部弾薬庫:magazine:fore:center:30|hull_fp:前部左舷船体:hull:fore:port:12|hull_fs:前部右舷船体:hull:fore:starboard:12|eng1:第1機関室:engine:mid:port:30|eng2:第2機関室:engine:mid:starboard:30|gen1:第1発電機:generator:mid:port:25|gen2:第2発電機:generator:mid:starboard:25|mag_a:後部弾薬庫:magazine:aft:center:30|hull_ap:後部左舷船体:hull:aft:port:12|hull_as:後部右舷船体:hull:aft:starboard:12|prop:スクリュー・舵:propulsion:aft:center:14',
-    cv: 'hng_f:前部甲板/格納:hangar:fore:center:6|brg:艦橋:bridge:fore:starboard:6|sec_fp:前部左舷高角砲:secGun:fore:port:4|sec_fs:前部右舷高角砲:secGun:fore:starboard:4|hng_a:後部甲板/格納:hangar:aft:center:6|sec_ap:後部左舷高角砲:secGun:aft:port:4|sec_as:後部右舷高角砲:secGun:aft:starboard:4|mag_f:前部弾薬庫:magazine:fore:center:15|hull_fp:前部左舷船体:hull:fore:port:5|hull_fs:前部右舷船体:hull:fore:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:15|hull_ap:後部左舷船体:hull:aft:port:5|hull_as:後部右舷船体:hull:aft:starboard:5|prop:スクリュー・舵:propulsion:aft:center:6',
+    bb: 'mg1:1番主砲:mainGun:fore:center:28|mg2:2番主砲:mainGun:fore:center:28|brg:艦橋:bridge:fore:center:22|sec_p:左舷副砲・高角砲:secGun:mid:port:10|sec_s:右舷副砲・高角砲:secGun:mid:starboard:10|mg3:3番主砲:mainGun:aft:center:28|mg4:4番主砲:mainGun:aft:center:28|mag_f:前部弾薬庫:magazine:fore:center:30|hull_fp:前部左舷船体:hull:fore:port:12|hull_fs:前部右舷船体:hull:fore:starboard:12|eng1:第1機関室:engine:mid:port:30|eng2:第2機関室:engine:mid:starboard:30|gen1:第1発電機:generator:mid:port:25|gen2:第2発電機:generator:mid:starboard:25|mag_a:後部弾薬庫:magazine:aft:center:30|hull_ap:後部左舷船体:hull:aft:port:12|hull_as:後部右舷船体:hull:aft:starboard:12|prop:スクリュー・舵:propulsion:aft:center:14|blr1:第1缶室:boiler:mid:port:24|blr2:第2缶室:boiler:mid:starboard:24|fuel1:前部燃料タンク:fuel:fore:center:14|fuel2:後部燃料タンク:fuel:aft:center:14|steer:舵取機室:steering:aft:center:16|comms:通信・射撃指揮所:comms:fore:center:18|dc:応急指揮所:damageControl:mid:center:14',
+    cv: 'hng_f:前部甲板/格納:hangar:fore:center:6|brg:艦橋:bridge:fore:starboard:6|sec_fp:前部左舷高角砲:secGun:fore:port:4|sec_fs:前部右舷高角砲:secGun:fore:starboard:4|hng_a:後部甲板/格納:hangar:aft:center:6|sec_ap:後部左舷高角砲:secGun:aft:port:4|sec_as:後部右舷高角砲:secGun:aft:starboard:4|mag_f:前部弾薬庫:magazine:fore:center:15|hull_fp:前部左舷船体:hull:fore:port:5|hull_fs:前部右舷船体:hull:fore:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:15|hull_ap:後部左舷船体:hull:aft:port:5|hull_as:後部右舷船体:hull:aft:starboard:5|prop:スクリュー・舵:propulsion:aft:center:6|blr1:第1缶室:boiler:mid:port:9|blr2:第2缶室:boiler:mid:starboard:9|fuel1:航空燃料タンク:fuel:mid:center:6|fuel2:艦用燃料タンク:fuel:aft:center:7|steer:舵取機室:steering:aft:center:6|comms:通信・発着艦指揮:comms:fore:starboard:5|dc:応急指揮所:damageControl:mid:center:5',
     cvl: 'hng_f:前部甲板/格納:hangar:fore:center:4|brg:艦橋:bridge:fore:starboard:4|sec_p:左舷高角砲群:secGun:mid:port:3|sec_s:右舷高角砲群:secGun:mid:starboard:3|hng_a:後部甲板/格納:hangar:aft:center:4|mag_f:弾薬庫:magazine:fore:center:10|hull_p:左舷船体:hull:mid:port:4|hull_s:右舷船体:hull:mid:starboard:4|eng1:第1機関室:engine:mid:port:8|eng2:第2機関室:engine:mid:starboard:8|gen1:発電機:generator:mid:center:7|prop:スクリュー・舵:propulsion:aft:center:5',
-    ca: 'mg1:1・2番主砲群:mainGun:fore:center:6|mg2:3番主砲塔:mainGun:fore:center:6|brg:艦橋:bridge:fore:center:6|sec_p:左舷高角砲・機銃:secGun:mid:port:4|sec_s:右舷高角砲・機銃:secGun:mid:starboard:4|torp:魚雷発射管:torpedo:mid:center:3|mg3:後部主砲群:mainGun:aft:center:6|mag_f:前部弾薬庫:magazine:fore:center:13|hull_p:左舷船体:hull:mid:port:5|hull_s:右舷船体:hull:mid:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:13|prop:スクリュー・舵:propulsion:aft:center:5',
+    ca: 'mg1:1・2番主砲群:mainGun:fore:center:6|mg2:3番主砲塔:mainGun:fore:center:6|brg:艦橋:bridge:fore:center:6|sec_p:左舷高角砲・機銃:secGun:mid:port:4|sec_s:右舷高角砲・機銃:secGun:mid:starboard:4|torp:魚雷発射管:torpedo:mid:center:3|mg3:後部主砲群:mainGun:aft:center:6|mag_f:前部弾薬庫:magazine:fore:center:13|hull_p:左舷船体:hull:mid:port:5|hull_s:右舷船体:hull:mid:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|mag_a:後部弾薬庫:magazine:aft:center:13|prop:スクリュー・舵:propulsion:aft:center:5|blr1:缶室:boiler:mid:center:10|fuel1:燃料タンク:fuel:mid:center:6|steer:舵取機室:steering:aft:center:6|comms:通信・射撃指揮:comms:fore:center:5|dc:応急指揮所:damageControl:mid:center:5',
     ca_tone: 'mg1:1・2番主砲群:mainGun:fore:center:6|mg2:3・4番主砲群:mainGun:fore:center:6|brg:艦橋:bridge:fore:center:6|sec_p:左舷高角砲・機銃:secGun:mid:port:4|sec_s:右舷高角砲・機銃:secGun:mid:starboard:4|torp:魚雷発射管:torpedo:mid:center:3|hng_a:水上機作業甲板:hangar:aft:center:3|mag_f:前部弾薬庫:magazine:fore:center:13|hull_p:左舷船体:hull:mid:port:5|hull_s:右舷船体:hull:mid:starboard:5|eng1:第1機関室:engine:mid:port:12|eng2:第2機関室:engine:mid:starboard:12|gen1:第1発電機:generator:mid:port:10|gen2:第2発電機:generator:mid:starboard:10|prop:スクリュー・舵:propulsion:aft:center:5',
-    cl: 'mg1:前部主砲:mainGun:fore:center:3|brg:艦橋:bridge:fore:center:3|sec_p:左舷高角砲・機銃:secGun:mid:port:2|sec_s:右舷高角砲・機銃:secGun:mid:starboard:2|torp1:前部魚雷発射管:torpedo:mid:port:2|torp2:後部魚雷発射管:torpedo:mid:starboard:2|mg2:後部主砲:mainGun:aft:center:3|mag_f:弾薬庫:magazine:fore:center:6|eng1:機関室:engine:mid:center:6|gen1:発電機:generator:mid:center:5|hull_p:左舷船体:hull:mid:port:3|hull_s:右舷船体:hull:mid:starboard:3|prop:スクリュー・舵:propulsion:aft:center:3',
+    cl: 'mg1:前部主砲:mainGun:fore:center:3|brg:艦橋:bridge:fore:center:3|sec_p:左舷高角砲・機銃:secGun:mid:port:2|sec_s:右舷高角砲・機銃:secGun:mid:starboard:2|torp1:前部魚雷発射管:torpedo:mid:port:2|torp2:後部魚雷発射管:torpedo:mid:starboard:2|mg2:後部主砲:mainGun:aft:center:3|mag_f:弾薬庫:magazine:fore:center:6|eng1:機関室:engine:mid:center:6|gen1:発電機:generator:mid:center:5|hull_p:左舷船体:hull:mid:port:3|hull_s:右舷船体:hull:mid:starboard:3|prop:スクリュー・舵:propulsion:aft:center:3|blr1:缶室:boiler:mid:center:5|fuel1:燃料タンク:fuel:mid:center:4|steer:舵取機室:steering:aft:center:4|comms:通信・射撃指揮:comms:fore:center:3',
     cl_aa: 'mg1:前部両用砲群:mainGun:fore:center:4|brg:艦橋:bridge:fore:center:4|sec_p:左舷対空機銃群:secGun:mid:port:3|sec_s:右舷対空機銃群:secGun:mid:starboard:3|torp1:左舷魚雷発射管:torpedo:mid:port:2|torp2:右舷魚雷発射管:torpedo:mid:starboard:2|mg2:後部両用砲群:mainGun:aft:center:4|mag_f:弾薬庫:magazine:fore:center:7|eng1:機関室:engine:mid:center:7|gen1:発電機:generator:mid:center:6|hull_p:左舷船体:hull:mid:port:3|hull_s:右舷船体:hull:mid:starboard:3|prop:スクリュー・舵:propulsion:aft:center:3',
-    dd: 'mg1:前部主砲:mainGun:fore:center:1|brg:艦橋:bridge:fore:center:1|sec_f:前部対空機銃:secGun:fore:center:1|sec_a:後部対空機銃:secGun:aft:center:1|torp1:1番魚雷発射管:torpedo:mid:center:1|torp2:2番魚雷発射管:torpedo:mid:center:1|mg2:後部主砲:mainGun:aft:center:1|mag_f:弾薬庫:magazine:fore:center:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:2|hull_p:左舷船体:hull:mid:port:1|hull_s:右舷船体:hull:mid:starboard:1|prop:スクリュー・舵:propulsion:aft:center:1',
+    dd: 'mg1:前部主砲:mainGun:fore:center:1|brg:艦橋:bridge:fore:center:1|sec_f:前部対空機銃:secGun:fore:center:1|sec_a:後部対空機銃:secGun:aft:center:1|torp1:1番魚雷発射管:torpedo:mid:center:1|torp2:2番魚雷発射管:torpedo:mid:center:1|mg2:後部主砲:mainGun:aft:center:1|mag_f:弾薬庫:magazine:fore:center:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:2|hull_p:左舷船体:hull:mid:port:1|hull_s:右舷船体:hull:mid:starboard:1|prop:スクリュー・舵:propulsion:aft:center:1|blr1:缶室:boiler:mid:center:2|fuel1:燃料タンク:fuel:mid:center:2|steer:舵取機室:steering:aft:center:2',
     pb: 'mg1:1番12cm砲:mainGun:fore:center:1|brg:艦橋:bridge:fore:center:1|sec_m:25mm対空機銃:secGun:mid:center:1|mg2:2番12cm砲:mainGun:aft:center:1|mag_f:弾薬・爆雷庫:magazine:fore:center:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:1|hull_p:左舷船体:hull:mid:port:1|hull_s:右舷船体:hull:mid:starboard:1|hull_a:大発・揚陸区画:hull:aft:center:1|prop:スクリュー・舵:propulsion:aft:center:1',
     aux: 'brg:艦橋:bridge:fore:center:1|sec_m:自衛火器:secGun:mid:center:1|hull_p:左舷船倉:hull:mid:port:1|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:1|hull_s:右舷船倉:hull:mid:starboard:1|prop:スクリュー・舵:propulsion:aft:center:1',
     lsv: 'brg:艦橋:bridge:fore:center:2|sec_p:左舷高角・機銃:secGun:mid:port:2|sec_s:右舷高角・機銃:secGun:mid:starboard:2|hng_a:格納甲板・大発庫:hangar:aft:center:2|hull_p:左舷船体:hull:mid:port:2|eng1:機関室:engine:mid:center:2|gen1:発電機:generator:mid:center:1|hull_s:右舷船体:hull:mid:starboard:2|prop:スクリュー・舵:propulsion:aft:center:1',
@@ -354,12 +357,12 @@
     }
 
     const parts = ship.parts, byType = (t) => parts.filter((p) => p.type === t);
-    const engines = byType('engine'), gens = byType('generator'), propPart = byType('propulsion')[0];
+    const engines = [...byType('engine'), ...byType('boiler')], gens = byType('generator'), propPart = byType('propulsion')[0]; const steerPart = byType('steering')[0]; const commsDamaged = byType('comms').some((p) => p.hp <= 40);
     const mainGuns = byType('mainGun'), secGuns = byType('secGun'), torps = byType('torpedo'), hangars = byType('hangar'), bridges = byType('bridge');
 
     const engineRatio = engines.length ? engines.reduce((a, p) => a + (p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0), 0) / engines.length : 1;
     const powerRatio = gens.length ? gens.reduce((a, p) => a + (!p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0), 0) / gens.length : 1;
-    const rudderBroken = Boolean(propPart && propPart.hp <= 0);
+    const rudderBroken = Boolean((propPart && propPart.hp <= 0) || (steerPart && steerPart.hp <= 0));
     const propFactor = rudderBroken ? 0.35 : (propPart && propPart.hp <= 60 ? 0.72 : 1);
 
     let portFlood = 0, stbdFlood = 0, totalFlood = 0, fireCount = 0, destroyedCount = 0;
@@ -394,7 +397,7 @@
     const torpStockOk = base.role !== 'SS' || (ship.torpCount ?? 0) > 0;
     const effectiveTorpPower = (!gunBlockedByList && torps.length && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 45) * (activeTorps / torps.length)) : 0;
 
-    const bridgeDamaged = bridges.some((p) => p.hp <= 40), radarActive = !bridgeDamaged && powerRatio >= 0.5;
+    const bridgeDamaged = bridges.some((p) => p.hp <= 40) || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
     const rawSurfaceRadar = ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm ?? 0;
     const rawAirRadar = ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0;
 
@@ -451,7 +454,7 @@
     const logs = [], kind = hitSpec?.kind || 'bomb', pen = hitSpec?.penetration || 8, power = hitSpec?.power || 35;
     const hullScale = Math.max(0.72, Math.min(1.95, 56 / Math.max(20, base.buoyancy || 38)));
     const isUnderwater = ['torpedo', 'nearMiss', 'depthCharge', 'limpet'].includes(kind);
-    const candidates = ship.parts.filter((p) => !isUnderwater || ['hull', 'engine', 'magazine', 'propulsion', 'generator'].includes(p.type));
+    const candidates = ship.parts.filter((p) => !isUnderwater || ['hull', 'engine', 'boiler', 'fuel', 'steering', 'magazine', 'propulsion', 'generator'].includes(p.type));
     const activeCands = candidates.filter((p) => p.hp > 0);
     const target = pickRandomShip(activeCands.length ? activeCands : candidates) || ship.parts[0];
     if (!target) return logs;
@@ -507,7 +510,7 @@
 
       const isRearming = Boolean(hitSpec?.isRearming);
       const isTankerFire = base.role === 'AO' ? 0.25 : 0;
-      const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.80) : target.type === 'torpedo' ? 0.62 : (kind === 'shell' && pen < 14 ? 0.48 : 0.38);
+      const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.80) : target.type === 'fuel' ? 0.78 : target.type === 'torpedo' ? 0.62 : (kind === 'shell' && pen < 14 ? 0.48 : 0.38);
       if (rngRandom() < Math.min(0.98, baseFireProb + isTankerFire + (hitSpec?.fireBonus || 0))) {
         target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
         logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}の${target.label}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}の${target.label}で火災発生！`);
