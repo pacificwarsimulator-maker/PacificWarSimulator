@@ -174,6 +174,7 @@
     });
 
     const serializeSave = (st) => api.exportStrategicSaveData ? api.exportStrategicSaveData(st) : JSON.stringify(st);
+    const deserializeSave = (raw) => api.importStrategicSaveData ? api.importStrategicSaveData(raw) : JSON.parse(raw);
 
     cui.initCommonModalClosers();
     bindAll($('theater-bar'), 'data-theater', (val) => {
@@ -287,7 +288,7 @@
       const raw = localStorage.getItem('pacificwar_strategic_save');
       if (!raw) { $('load-slot-container').innerHTML = '<div class="box" style="text-align:center;padding:18px;color:#8fb7d9;">保存済みのセーブデータが見つかりません。</div>'; return; }
       try {
-        const parsed = JSON.parse(raw), dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3), side = parsed.playerSide || 'JP';
+        const parsed = deserializeSave(raw), dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3), side = parsed.playerSide || 'JP';
         const titleStr = parsed.scenarioTitle || `開始年 ${parsed.eraYear || 1935}年 キャンペーン`;
         const fleetCnt = (parsed.fleets || []).filter((f) => f.owner === side).length, baseCnt = (parsed.bases || []).filter((b) => b.owner === side).length;
         $('load-slot-container').innerHTML = `<div class="sc-card selected" style="cursor:default;"><div class="sc-badge">ブラウザ保存データ（軽量正規化形式）</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（Turn ${dInfo.turn}）</b><br>保有艦隊・船団: <b>${fleetCnt}部隊</b> ｜ 支配拠点: <b>${baseCnt}拠点</b></div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" id="btn-exec-load-save">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" id="btn-delete-save">削除</button></div></div>`;
@@ -331,7 +332,7 @@
     const rawTacResult = localStorage.getItem('pacificwar_tactical_result'), rawBackup = localStorage.getItem('pacificwar_strategic_backup');
     if (rawTacResult && rawBackup) {
       try {
-        strategicState = JSON.parse(rawBackup);
+        strategicState = deserializeSave(rawBackup);
         hydrateStrategicState(strategicState, true);
         const parsedRes = JSON.parse(rawTacResult);
         returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
@@ -434,11 +435,8 @@
 
       const assignedConvoy = (strategicState.autoConvoys || []).find((ac) => ac.fleetId === f.id && ac.active);
       const convoyRouteBadge = assignedConvoy ? `<br><span style="color:#5eead4;">[定期航路] <b>${assignedConvoy.name}</b></span>` : '';
-      const eqParts = [
-        ...Object.entries(f.equipmentCargo?.aircraft || {}).filter(([, c]) => c > 0).map(([ak, c]) => `${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}×${c}機`),
-        ...Object.entries(f.equipmentCargo?.weapons || {}).filter(([, c]) => c > 0).map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}×${c}`)
-      ];
-      const eqCargoText = eqParts.length ? `<br><span style="color:#7dd3fc;">[輸送機材] ${eqParts.join('・')}</span>` : '';
+      const eqSummaryStr = ui.formatEquipmentSummary ? ui.formatEquipmentSummary(f.equipmentCargo) : '';
+      const eqCargoText = eqSummaryStr ? `<br><span style="color:#7dd3fc;">[輸送機材] ${eqSummaryStr}</span>` : '';
 
       const oilerInfo = api.getFleetAvailableOilerFuel ? api.getFleetAvailableOilerFuel(f) : { total: 0, hasOiler: false };
       const oilerBadge = oilerInfo.total > 0
@@ -492,7 +490,7 @@
           `<button type="button" class="chip drill" id="btn-fleet-drill" ${trainedThisTurn ? 'disabled' : ''}>${trainedThisTurn ? '演練実施済(次T可)' : '艦隊演練（戦訓獲得）'}</button>`,
           alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
           dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
-          eqParts.length && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''
+          eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : ''
         ].filter(Boolean);
         actionsHtml = `<div class="chip-row">${btns.join('')}</div>`;
       }
