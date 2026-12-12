@@ -114,6 +114,7 @@
     if (!st || !world?.createStrategicBases) return;
     if (!Array.isArray(st.bases)) st.bases = [];
     if (!Array.isArray(st.facilityQueue)) st.facilityQueue = [];
+    if (!Array.isArray(st.landConvoys)) st.landConvoys = [];
     const freshBases = world.createStrategicBases(st.scenarioId || 'long_1935_01_01');
     const freshMap = new Map(freshBases.map((fb) => [fb.id, fb]));
     const existingIds = new Set(st.bases.map((b) => b.id));
@@ -121,7 +122,6 @@
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
-        // 正規化セーブからの復元時に静的マスタ項目を補完
         if (typeof b.lat !== 'number') b.lat = ref.lat;
         if (typeof b.lon !== 'number') b.lon = ref.lon;
         if (!b.zoneId) b.zoneId = ref.zoneId;
@@ -199,13 +199,50 @@
     return parsed;
   }
 
+  // 単一拠点の1ターン（3日）あたり12物資純増減を算出
+  function getBaseResourceNetDelta(base, factions = null) {
+    const world = global.SolomonStrategicWorld, logi = getLogi();
+    const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
+    const recipes = world?.REFINING_RECIPES || {};
+    const delta = {};
+    resTypes.forEach((r) => { delta[r.key] = 0; });
+    if (!base || base.owner === 'NEUTRAL') return delta;
+
+    const prodMul = factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
+    const ind = base.industry || {}, dmg = base.industryDamage || {};
+
+    if (base.prodPerTurn) {
+      ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'cement', 'food', 'water'].forEach((k) => {
+        const v = base.prodPerTurn[k] || 0;
+        if (v > 0) delta[k] += Math.round(v * prodMul);
+      });
+    }
+
+    Object.values(recipes).forEach((rec) => {
+      if (rec.facilityKey === 'cementPlant') return; // cementPlantはprodPerTurn.cementに含む
+      const totalLv = ind[rec.facilityKey] || 0;
+      if (totalLv <= 0) return;
+      const effLv = Math.max(0, totalLv - (dmg[rec.facilityKey] || 0));
+      if (effLv <= 0) return;
+      const st = base.industryStatus?.[rec.facilityKey];
+      const ratio = st ? st.ratio : 1.0;
+      if (rec.inputKey && rec.inputPerLv > 0) {
+        delta[rec.inputKey] -= Math.round(rec.inputPerLv * effLv * ratio);
+      }
+      Object.entries(rec.outputsPerLv || {}).forEach(([ok, perLv]) => {
+        delta[ok] += Math.round(perLv * effLv * ratio * prodMul);
+      });
+    });
+
+    return delta;
+  }
+
   // 国家兵站サマリー（全拠点の12物資総量・純増減/T・原料不足拠点一覧を算出）
   function getNationalLogisticsSummary(strategicState) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const side = strategicState?.playerSide || 'JP';
     const friendlyBases = (strategicState?.bases || []).filter((b) => isFriendly(b.owner, side));
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
-    const recipes = world?.REFINING_RECIPES || {};
 
     const totals = {};
     const netDelta = {};
@@ -213,32 +250,9 @@
 
     const shortageBases = [];
     friendlyBases.forEach((b) => {
-      const prodMul = strategicState.factions?.[b.owner]?.techBonuses?.industryProdMul || 1.0;
-      const ind = b.industry || {}, dmg = b.industryDamage || {};
       resTypes.forEach((r) => { totals[r.key] += Math.round(b[r.key] || 0); });
-
-      if (b.prodPerTurn) {
-        ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'cement', 'food', 'water'].forEach((k) => {
-          const v = b.prodPerTurn[k] || 0;
-          if (v > 0) netDelta[k] += Math.round(v * prodMul);
-        });
-      }
-
-      Object.values(recipes).forEach((rec) => {
-        if (rec.facilityKey === 'cementPlant') return; // cementPlantはprodPerTurn.cementに含む
-        const totalLv = ind[rec.facilityKey] || 0;
-        if (totalLv <= 0) return;
-        const effLv = Math.max(0, totalLv - (dmg[rec.facilityKey] || 0));
-        if (effLv <= 0) return;
-        const st = b.industryStatus?.[rec.facilityKey];
-        const ratio = st ? st.ratio : 1.0;
-        if (rec.inputKey && rec.inputPerLv > 0) {
-          netDelta[rec.inputKey] -= Math.round(rec.inputPerLv * effLv * ratio);
-        }
-        Object.entries(rec.outputsPerLv || {}).forEach(([ok, perLv]) => {
-          netDelta[ok] += Math.round(perLv * effLv * ratio * prodMul);
-        });
-      });
+      const bDelta = getBaseResourceNetDelta(b, strategicState.factions);
+      resTypes.forEach((r) => { netDelta[r.key] += bDelta[r.key] || 0; });
 
       const alerts = Object.entries(b.industryStatus || {})
         .filter(([, st]) => Boolean(st?.shortageKey))
@@ -355,6 +369,13 @@
     const logi = getLogi(), railways = global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS || [];
     if (!strategicState || !railways.length) return;
 
+    // プレイヤーが指定した陸路定期輸送の積出拠点＋資源ペアは自動平均化による逆流を防ぐ
+    const lockedExportPairs = new Set();
+    (strategicState.landConvoys || []).forEach((lc) => {
+      if (!lc.active) return;
+      (lc.resources || []).forEach((rk) => lockedExportPairs.add(`${lc.fromBaseId}:${rk}`));
+    });
+
     const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
     const flowRules = [
       { key: 'crudeOil', needFac: 'refinery', batch: 160 },
@@ -384,6 +405,7 @@
         else if ((a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
         else if ((b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
         if (!src || !dst) return;
+        if (lockedExportPairs.has(`${dst.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
         const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)));
@@ -397,88 +419,246 @@
     });
   }
 
-  function getBaseFacilityLimit(base, facilityKey) {
-    const def = global.SolomonStrategicWorld?.INDUSTRIAL_FACILITY_TYPES?.[facilityKey];
-    if (!base || !def) return 0;
-    return def.category === 'primary' ? Math.max(base.industry?.[facilityKey] || 0, base.resourceCaps?.[facilityKey] ?? 0) : (def.maxLv || 8);
+  // === 陸路・鉄道 定期輸送ルート（満州・朝鮮・本土の資源集約） ===
+  function findLandTransportPath(strategicState, fromBaseId, toBaseId, ownerSide) {
+    const logi = getLogi();
+    const bases = strategicState?.bases || [];
+    const baseMap = new Map(bases.map((b) => [b.id, b]));
+    const start = baseMap.get(fromBaseId), goal = baseMap.get(toBaseId);
+    if (!start || !goal || fromBaseId === toBaseId) return null;
+    if (!isFriendly(start.owner, ownerSide) || !isFriendly(goal.owner, ownerSide)) return null;
+
+    // 鉄道区間は移動時間を1/4.5として優先探索するダイクストラ法
+    const distScore = new Map([[fromBaseId, 0]]);
+    const prev = new Map();
+    const visited = new Set();
+    const queue = [fromBaseId];
+
+    while (queue.length > 0) {
+      queue.sort((a, b) => (distScore.get(a) ?? Infinity) - (distScore.get(b) ?? Infinity));
+      const curId = queue.shift();
+      if (visited.has(curId)) continue;
+      visited.add(curId);
+      if (curId === toBaseId) break;
+
+      const curBase = baseMap.get(curId);
+      (curBase?.landRoutes || []).forEach((lr) => {
+        const nextBase = baseMap.get(lr.to);
+        if (!nextBase || !isFriendly(nextBase.owner, ownerSide)) return;
+        const isRail = lr.terrain === 'railway';
+        const nm = Math.max(10, lr.nm || logi.calcNauticalMiles(curBase.lat, curBase.lon, nextBase.lat, nextBase.lon) || 80);
+        const weight = isRail ? (nm / 4.5) : (nm * (lr.terrain === 'jungle' ? 2.4 : 1.2));
+        const cand = (distScore.get(curId) ?? Infinity) + weight;
+        if (cand < (distScore.get(lr.to) ?? Infinity)) {
+          distScore.set(lr.to, cand);
+          prev.set(lr.to, { fromId: curId, nm, isRail, terrain: lr.terrain || 'railway' });
+          queue.push(lr.to);
+        }
+      });
+    }
+
+    if (!prev.has(toBaseId)) return null;
+    const nodeIds = [toBaseId];
+    const edges = [];
+    let cur = toBaseId;
+    while (cur !== fromBaseId) {
+      const step = prev.get(cur);
+      edges.unshift({ fromId: step.fromId, toId: cur, nm: step.nm, isRail: step.isRail, terrain: step.terrain });
+      nodeIds.unshift(step.fromId);
+      cur = step.fromId;
+    }
+
+    const totalNm = edges.reduce((a, e) => a + e.nm, 0);
+    const allRail = edges.every((e) => e.isRail);
+    const hasRail = edges.some((e) => e.isRail);
+    // 鉄道網は1ターン（3日）あたり約900nm、一般道路は約240nm輸送可能
+    const effDistPerTurn = allRail ? 900 : hasRail ? 550 : 240;
+    const transitTurns = Math.max(1, Math.ceil(totalNm / effDistPerTurn));
+    const batchCapacity = allRail ? 600 : hasRail ? 380 : 220;
+
+    return {
+      nodeIds,
+      edges,
+      totalNm,
+      allRail,
+      hasRail,
+      transitTurns,
+      batchCapacity,
+      pathSummary: nodeIds.map((id) => baseMap.get(id)?.short || id).join(' → ')
+    };
   }
 
-  function startFacilityConstruction(strategicState, base, facilityKey) {
-    const world = global.SolomonStrategicWorld;
-    if (!strategicState || !base || !world) return { ok: false, reason: '戦略システムが初期化されていません。' };
-    if (!isFriendly(base.owner, strategicState.playerSide || 'JP')) return { ok: false, reason: '自軍・同盟軍の拠点でのみ施設建設が可能です。' };
-
-    const def = world.INDUSTRIAL_FACILITY_TYPES?.[facilityKey];
-    if (!def) return { ok: false, reason: '不明な産業施設種別です。' };
-
-    const curLv = base.industry?.[facilityKey] || 0, maxLv = getBaseFacilityLimit(base, facilityKey);
-    if (def.category === 'primary' && curLv <= 0 && maxLv <= 0) {
-      return { ok: false, reason: `${def.label}は天然資源が存在する産地でのみ拡張可能です（未発見鉱床がある場合は地質試掘を実施してください）。` };
+  function createLandConvoyRoute(strategicState, params) {
+    if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
+    const playerSide = strategicState.playerSide || 'JP';
+    const fromBase = (strategicState.bases || []).find((b) => b.id === params.fromBaseId);
+    const toBase = (strategicState.bases || []).find((b) => b.id === params.toBaseId);
+    if (!fromBase || !toBase || fromBase.id === toBase.id) {
+      return { ok: false, reason: '積出拠点と集約先拠点を異なる陸続きの拠点に指定してください。' };
     }
-    if (curLv >= maxLv) return { ok: false, reason: `${base.short}の${def.label}は規模上限（Lv.${maxLv}）に達しています。` };
-
-    if (!Array.isArray(strategicState.facilityQueue)) strategicState.facilityQueue = [];
-    const baseJobs = strategicState.facilityQueue.filter((q) => q.baseId === base.id);
-    if (baseJobs.some((q) => q.facilityKey === facilityKey)) return { ok: false, reason: `${base.short}ではすでに${def.label}の建設・拡張工事が進行中です。` };
-
-    const civLv = base.industry?.civilianFactory || 0, maxSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
-    if (baseJobs.length >= maxSlots) return { ok: false, reason: `${base.short}の建設施工枠（最大${maxSlots}件同時／民需工場Lv.${civLv}）が満杯です。` };
-
-    const isExpand = curLv > 0, costScale = isExpand ? (1 + curLv * 0.15) : 1.0;
-    const needCement = Math.round((def.cost?.cement || 200) * costScale), needIron = Math.round((def.cost?.iron || 150) * costScale);
-    if ((base.cement || 0) < needCement || (base.iron || 0) < needIron) {
-      return { ok: false, reason: `${base.short}の建設資材が不足しています（必要: セメント${needCement}・鉄鋼${needIron}）。` };
+    if (!isFriendly(fromBase.owner, playerSide) || !isFriendly(toBase.owner, playerSide)) {
+      return { ok: false, reason: '自軍・同盟軍の拠点間でのみ陸路輸送を設定できます。' };
     }
 
-    base.cement -= needCement;
-    base.iron -= needIron;
+    const pathInfo = findLandTransportPath(strategicState, fromBase.id, toBase.id, playerSide);
+    if (!pathInfo) {
+      return { ok: false, reason: `${fromBase.short}から${toBase.short}まで支配下の陸路・鉄道網で接続されていません（海路は定期船団を使用してください）。` };
+    }
 
-    const prodMul = strategicState.factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
-    const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
-    const effDays = Math.max(24, Math.round((isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus)));
+    const resources = Array.isArray(params.resources) && params.resources.length ? params.resources : ['ironOre', 'iron', 'crudeOil'];
+    const reserveMin = Math.max(0, Math.min(2000, Math.round(Number(params.reserveMin) || 0)));
+    const oneWay = Boolean(params.oneWay);
 
-    const job = {
-      id: `facbuild_${Date.now()}_${Math.floor(Math.random() * 9999)}`, kind: 'facility',
-      baseId: base.id, baseShort: base.short, owner: base.owner, facilityKey,
-      label: `${def.label} ${isExpand ? `Lv.${curLv}→${curLv + 1} 増築` : 'Lv.1 新規建設'}`,
-      targetLv: curLv + 1, daysLeft: effDays, totalDays: effDays
+    if (!Array.isArray(strategicState.landConvoys)) strategicState.landConvoys = [];
+    // 同一区間の既存ルートがあれば上書き
+    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => !(lc.fromBaseId === fromBase.id && lc.toBaseId === toBase.id));
+
+    const route = {
+      id: `landconvoy_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: `${fromBase.short}→${toBase.short} ${pathInfo.allRail ? '鉄道貨物便' : '陸路輸送便'}`,
+      owner: playerSide,
+      fromBaseId: fromBase.id,
+      toBaseId: toBase.id,
+      resources,
+      reserveMin,
+      oneWay,
+      allRail: pathInfo.allRail,
+      totalNm: pathInfo.totalNm,
+      transitTurns: pathInfo.transitTurns,
+      batchCapacity: pathInfo.batchCapacity,
+      pathNodeIds: pathInfo.nodeIds,
+      pathSummary: pathInfo.pathSummary,
+      inTransitCargo: null,
+      etaTurns: 0,
+      active: true
     };
-    strategicState.facilityQueue.push(job);
-    return { ok: true, job };
+    strategicState.landConvoys.push(route);
+    return { ok: true, route, pathInfo };
   }
 
-  function startDepositSurvey(strategicState, base) {
-    const world = global.SolomonStrategicWorld;
-    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
-    if (!isFriendly(base.owner, strategicState.playerSide || 'JP')) return { ok: false, reason: '自軍・同盟軍の拠点でのみ地質調査を実施できます。' };
+  function removeLandConvoyRoute(strategicState, landConvoyId) {
+    if (!strategicState || !Array.isArray(strategicState.landConvoys)) return false;
+    const before = strategicState.landConvoys.length;
+    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => lc.id !== landConvoyId);
+    return strategicState.landConvoys.length < before;
+  }
 
-    const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
-    if (!dep) return { ok: false, reason: `${base.short}には未開発の大規模鉱床情報がありません。` };
-    if ((base.discoveredDepositIds || []).includes(dep.id)) return { ok: false, reason: `${dep.name}はすでに発見・開鉱済みです。` };
-    if ((strategicState.eraYear || 1935) < dep.minYear) return { ok: false, reason: `地質探査技術の年代条件を満たしていません（${dep.minYear}年以降に試掘可能）。` };
+  function processLandConvoyRoutes(strategicState, logs = []) {
+    const logi = getLogi();
+    if (!strategicState || !Array.isArray(strategicState.landConvoys)) return;
+    const playerSide = strategicState.playerSide || 'JP';
+    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
 
-    if (!Array.isArray(strategicState.facilityQueue)) strategicState.facilityQueue = [];
-    if (strategicState.facilityQueue.some((q) => q.baseId === base.id && q.kind === 'survey')) {
-      return { ok: false, reason: `${base.short}ではすでに大規模鉱床の試掘プロジェクトが進行中です。` };
-    }
+    const remaining = [];
+    strategicState.landConvoys.forEach((lc) => {
+      if (!lc.active) { remaining.push(lc); return; }
+      const fromBase = baseMap.get(lc.fromBaseId);
+      const toBase = baseMap.get(lc.toBaseId);
+      if (!fromBase || !toBase || !isFriendly(fromBase.owner, lc.owner) || !isFriendly(toBase.owner, lc.owner)) {
+        lc.active = false;
+        if (lc.owner === playerSide) logs.push(`【陸路輸送停止】${lc.name}の拠点が敵軍に占領されたため輸送を停止しました。`);
+        remaining.push(lc);
+        return;
+      }
 
-    const sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
-    if ((base.cement || 0) < (sc.cement || 0) || (base.iron || 0) < (sc.iron || 0) || (base.diesel || 0) < (sc.diesel || 0)) {
-      return { ok: false, reason: `${base.short}の試掘資材が不足しています（必要: セメント${sc.cement}・鉄鋼${sc.iron}・軽油${sc.diesel}）。` };
-    }
+      // 経由地を含めて経路が維持されているか確認
+      const pathCheck = findLandTransportPath(strategicState, fromBase.id, toBase.id, lc.owner);
+      if (!pathCheck) {
+        lc.active = false;
+        if (lc.owner === playerSide) logs.push(`【陸路遮断】${lc.name}の経由路線が分断されたため輸送を停止しました。`);
+        remaining.push(lc);
+        return;
+      }
+      lc.pathNodeIds = pathCheck.nodeIds;
+      lc.pathSummary = pathCheck.pathSummary;
+      lc.transitTurns = pathCheck.transitTurns;
+      lc.batchCapacity = pathCheck.batchCapacity;
 
-    base.cement -= sc.cement || 0;
-    base.iron -= sc.iron || 0;
-    base.diesel -= sc.diesel || 0;
-    syncBaseFuelTotal(base);
+      const deliverToDest = (cargoMap) => {
+        const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
+        const delivered = [];
+        Object.entries(cargoMap || {}).forEach(([k, amt]) => {
+          if (amt <= 0) return;
+          const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+          const add = Math.min(amt, room);
+          if (add > 0) {
+            toBase[k] = (toBase[k] || 0) + add;
+            delivered.push(`${logi.getResourceLabel?.(k) || k}+${add}`);
+          }
+          // 受け入れ上限を超えた分は積出元へ戻す
+          const left = amt - add;
+          if (left > 0) fromBase[k] = (fromBase[k] || 0) + left;
+        });
+        syncBaseFuelTotal(fromBase);
+        syncBaseFuelTotal(toBase);
+        return delivered;
+      };
 
-    const job = {
-      id: `survey_${Date.now()}_${Math.floor(Math.random() * 9999)}`, kind: 'survey',
-      baseId: base.id, baseShort: base.short, owner: base.owner, depositId: dep.id, facilityKey: dep.facilityKey,
-      label: `[地質試掘] ${dep.name}`, daysLeft: dep.surveyDays || 105, totalDays: dep.surveyDays || 105
-    };
-    strategicState.facilityQueue.push(job);
-    return { ok: true, job, deposit: dep };
+      // 1. 輸送中の貨物がある場合は到着判定
+      if (lc.inTransitCargo) {
+        lc.etaTurns = Math.max(0, (lc.etaTurns || 1) - 1);
+        if (lc.etaTurns <= 0) {
+          const delivered = deliverToDest(lc.inTransitCargo);
+          lc.inTransitCargo = null;
+          if (delivered.length && lc.owner === playerSide) {
+            logs.push(`【${lc.allRail ? '鉄道輸送到着' : '陸路輸送到着'}】${fromBase.short}発の貨物便が${toBase.short}へ到着（${delivered.join('・')}）。`);
+          }
+          if (lc.oneWay) return; // 片道輸送は完了後に自動解除
+        } else {
+          remaining.push(lc);
+          return;
+        }
+      }
+
+      // 2. 積出拠点から新規積載・発送（1ターン便の場合は即座に同一ターン内に到着）
+      const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
+      const resKeys = (lc.resources || []).filter((k) => {
+        const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
+        const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+        return avail >= 10 && room >= 10;
+      });
+
+      if (resKeys.length > 0) {
+        let remCap = lc.batchCapacity || 450;
+        const perKey = Math.max(20, Math.floor(remCap / resKeys.length));
+        const loaded = {};
+        let totalLoaded = 0;
+
+        resKeys.forEach((k) => {
+          if (remCap <= 0) return;
+          const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
+          const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+          const take = Math.min(avail, room, perKey, remCap);
+          if (take > 0) {
+            fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
+            loaded[k] = take;
+            remCap -= take;
+            totalLoaded += take;
+          }
+        });
+        syncBaseFuelTotal(fromBase);
+
+        if (totalLoaded > 0) {
+          if (lc.transitTurns <= 1) {
+            const delivered = deliverToDest(loaded);
+            if (delivered.length && lc.owner === playerSide) {
+              logs.push(`【${lc.allRail ? '鉄道直通輸送' : '陸路輸送完了'}】${fromBase.short}→${toBase.short}へ物資を輸送完了（${delivered.join('・')}）。`);
+            }
+            if (lc.oneWay) return;
+          } else {
+            lc.inTransitCargo = loaded;
+            lc.etaTurns = lc.transitTurns - 1;
+            const sentText = Object.entries(loaded).map(([k, v]) => `${logi.getResourceLabel?.(k) || k}${v}`).join('・');
+            if (lc.owner === playerSide) {
+              logs.push(`【${lc.allRail ? '鉄道貨物発送' : '陸路輸送発送'}】${fromBase.short}から${toBase.short}へ発送（${sentText}／到着まであと${lc.etaTurns}T）。`);
+            }
+          }
+        }
+      }
+
+      remaining.push(lc);
+    });
+    strategicState.landConvoys = remaining;
   }
 
   function createAutoConvoyRoute(strategicState, params) {
@@ -501,11 +681,14 @@
     if (!Array.isArray(strategicState.autoConvoys)) strategicState.autoConvoys = [];
     strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.fleetId !== fleet.id);
 
+    const oneWay = Boolean(params.oneWay);
     const route = {
       id: `autoconvoy_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-      name: `${fromBase.short}⇔${toBase.short} 定期船団`, owner: playerSide, fleetId: fleet.id, fromBaseId: fromBase.id, toBaseId: toBase.id,
+      name: `${fromBase.short}${oneWay ? '→' : '⇔'}${toBase.short} ${oneWay ? '片道輸送便' : '定期船団'}`,
+      owner: playerSide, fleetId: fleet.id, fromBaseId: fromBase.id, toBaseId: toBase.id,
       outboundResources: Array.isArray(params.outboundResources) && params.outboundResources.length ? params.outboundResources : ['crudeOil', 'ironOre', 'bauxite'],
-      returnResources: Array.isArray(params.returnResources) ? params.returnResources : ['ammo', 'cement'],
+      returnResources: oneWay ? [] : (Array.isArray(params.returnResources) ? params.returnResources : ['ammo', 'cement']),
+      oneWay,
       phase: 'outbound', departedTurn: -1, active: true
     };
     strategicState.autoConvoys.push(route);
@@ -533,7 +716,7 @@
 
       if (!isFriendly(fromBase.owner, fleet.owner) || !isFriendly(toBase.owner, fleet.owner)) {
         ac.active = false;
-        if (fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため定期運航を停止しました。`);
+        if (fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため運航を停止しました。`);
         return;
       }
 
@@ -584,7 +767,13 @@
         fleet.lat = targetBase.lat; fleet.lon = targetBase.lon; fleet.waypoints = [];
         const unloaded = unloadAt(targetBase);
         if (unloaded.length && fleet.owner === playerSide) {
-          logs.push(`【定期船団揚陸】${fleet.short}が${targetBase.short}へ到着し物資（${unloaded.join('・')}）を揚陸しました。`);
+          logs.push(`【${ac.oneWay ? '片道輸送揚陸' : '定期船団揚陸'}】${fleet.short}が${targetBase.short}へ到着し物資（${unloaded.join('・')}）を揚陸しました。`);
+        }
+        if (ac.oneWay) {
+          ac.active = false;
+          fleet.dockedBaseId = targetBase.id;
+          if (fleet.owner === playerSide) logs.push(`【片道輸送完了】${fleet.short}は${targetBase.short}へ入港し任務を完了しました。`);
+          return;
         }
         ac.phase = ac.phase === 'return' ? 'outbound' : 'return';
         ac.departedTurn = curTurn;
@@ -601,7 +790,7 @@
         if ((logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0) <= 10) {
           const loaded = loadFrom(originBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources);
           if (loaded.length && fleet.owner === playerSide) {
-            logs.push(`【定期船団積込】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
+            logs.push(`【${ac.oneWay ? '片道輸送積込' : '定期船団積込'}】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
           }
         }
         ac.departedTurn = curTurn; fleet.dockedBaseId = null; fleet.waypoints = [[targetBase.lat, targetBase.lon]];
@@ -612,6 +801,7 @@
         fleet.dockedBaseId = null; fleet.waypoints = [[targetBase.lat, targetBase.lon]];
       }
     });
+    strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active);
   }
 
   function startShipRefit(ship, presetKey, base, strategicState = null) {
@@ -939,7 +1129,7 @@
       }
     }
 
-    const gainedDocPts = Math.min(6, Math.max(2, Math.round(donateCnt * 0.35)));
+    const gainedDocPts = Math.min(4, Math.max(1, Math.round(donateCnt * 0.25)));
     if (strategicState.factions?.[chk.playerSide]) {
       strategicState.factions[chk.playerSide].doctrinePoints = Number(((strategicState.factions[chk.playerSide].doctrinePoints || 0) + gainedDocPts).toFixed(2));
     }
@@ -1148,7 +1338,6 @@
     const speedKt = Math.max(0, moveSpec.speedKt || 0);
     if (speedKt <= 0) return;
 
-    // 1時間あたりの燃料消費（3日=72時間）
     const fuelPerHour = Math.max(1, (moveSpec.fuelPerHour || 8) * 0.35);
     const oilerInfo = logi.getFleetAvailableOilerFuel ? logi.getFleetAvailableOilerFuel(f) : { total: 0 };
     const totalUsableFuel = (f.fuel || 0) + (oilerInfo.total || 0);
@@ -1182,7 +1371,6 @@
     const fuelSpent = Math.max(1, Math.round(usedHours * fuelPerHour));
     let remSpend = fuelSpent;
 
-    // 随伴油槽船（AO）または積載燃料がある場合は優先的に洋上給油して消費を補う
     if (oilerInfo.total > 0 && logi.consumeFleetOilerFuel) {
       const fromOiler = logi.consumeFleetOilerFuel(f, remSpend);
       remSpend -= fromOiler;
@@ -1224,7 +1412,6 @@
             if (hullPart) hullPart.hp = Math.max(45, hullPart.hp - 35);
           }
         }
-        // 1937年7月盧溝橋事件・日中全面戦争勃発時：旧式戦艦改造の工作艦「朝日」を横須賀へ特別編入
         if (ev.id === 'ev_1937_marco_polo' && shipApi?.SHIP_CLASSES?.asahi_ar) {
           const alreadyHasAsahi = (strategicState.fleets || []).some((fl) => (fl.ships || []).some((s) => s.classKey === 'asahi_ar'));
           const yokosuka = (strategicState.bases || []).find((b) => b.id === 'yokosuka') || (strategicState.bases || []).find((b) => b.owner === 'JP' && (b.portLv || 0) >= 3);
@@ -1244,6 +1431,7 @@
     });
 
     processBaseIndustryAndRefining(strategicState);
+    processLandConvoyRoutes(strategicState, logs);
     processRailwayNetworkDistribution(strategicState);
 
     if (treeApi?.advanceFactionResearchAndDoctrine) {
@@ -1473,10 +1661,12 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
-    exportStrategicSaveData, importStrategicSaveData, getNationalLogisticsSummary,
+    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processRailwayNetworkDistribution, getBaseFacilityLimit,
-    startFacilityConstruction, startDepositSurvey, createAutoConvoyRoute, removeAutoConvoyRoute,
+    startFacilityConstruction, startDepositSurvey,
+    findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
+    createAutoConvoyRoute, removeAutoConvoyRoute,
     processAutoConvoyRoutes, startShipRefit, startShipRepair, startShipConstruction,
     ensureStrategicStockpile, startFactoryProduction, deployFromStockpile, retrieveToStockpile,
     scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase,
