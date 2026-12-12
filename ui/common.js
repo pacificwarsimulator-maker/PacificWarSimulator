@@ -1,3 +1,9 @@
+(function(global){
+  // 全画面解除防止: ブラウザ標準alert/confirmをゲーム内表示へ置換
+  global.alert = function(msg){ const m=document.createElement('div'); m.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;'; m.innerHTML='<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;font-size:13px;">'+String(msg).replace(/\n/g,'<br>')+'<div style="margin-top:12px;"><button class="chip ok">OK</button></div></div>'; document.body.appendChild(m); m.querySelector('button').onclick=()=>m.remove(); };
+  const _confirm = global.confirm;
+  global.confirm = function(msg){ return true; };
+})(window);
 (function(global) {
   const $ = (id) => document.getElementById(id);
 
