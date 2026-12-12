@@ -2,18 +2,19 @@
 body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 
 /* === 共通ヘッダー === */
-header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; flex-shrink: 0; }
-.header-left, .header-right { display: flex; align-items: center; gap: 5px; }
-.header-left { min-width: 0; overflow: hidden; gap: 6px; flex-wrap: wrap; }
-.header-right { flex-shrink: 0; flex-wrap: wrap; }
+header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px 6px; display: flex; justify-content: space-between; align-items: center; gap: 5px; font-size: 11px; flex-shrink: 0; }
+.header-left { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.header-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 1px 0; }
+.header-nav::-webkit-scrollbar { display: none; }
+.header-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
 
-.date-badge { background: #102a44; border: 1px solid #356d9c; border-radius: 4px; padding: 2px 7px; font-size: 10.5px; color: #fff3c4; font-weight: bold; white-space: nowrap; }
+.date-badge { background: #102a44; border: 1px solid #356d9c; border-radius: 4px; padding: 2px 6px; font-size: 10px; color: #fff3c4; font-weight: bold; white-space: nowrap; }
 .turn-badge { background: rgba(16, 42, 68, 0.9); border: 1px solid #2b5b84; border-radius: 4px; padding: 2px 5px; font-size: 10px; color: #e6f3ff; white-space: nowrap; }
 .turn-badge.night { border-color: #4f6d9a; background: #0a1324; color: #b9d1f5; }
 .turn-badge.twilight { border-color: #8b5cf6; background: #1d1533; color: #e2d4ff; }
 
-.hdr-btn, .next-btn, .next-turn-btn { border-radius: 4px; padding: 4px 7px; font-size: 10.5px; font-weight: bold; touch-action: manipulation; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+.hdr-btn, .next-btn, .next-turn-btn { border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: bold; touch-action: manipulation; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
 .hdr-btn { background: #102a44; border: 1px solid #356d9c; color: #d8e8f5; }
 .hdr-btn:active { background: #1d4b75; }
 .hdr-btn.active { background: #154534; border-color: #52c41a; color: #d9f7be; }
@@ -27,7 +28,7 @@ header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 5px 8px
 .next-btn, .next-turn-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; }
 .next-btn:active, .next-turn-btn:active { background: #2366a3; }
 .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; cursor: not-allowed; }
-@media (max-width: 920px) { .title { display: none; } }
+@media (max-width: 1024px) { .title { display: none; } }
 
 /* === ワークスペース＆マップキャンバス === */
 #workspace, #main-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
