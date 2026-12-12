@@ -446,7 +446,7 @@
           const targets = (base.groundUnits || []).filter((u) => u.owner !== playerSide && !u.marching && (u.manpower || 0) > 0);
           if (!targets.length) { render(); return; }
           const power = kind === 'naval' ? nearbyFleets.reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk).length * 14, 0) : airCount * 3;
-          const t = targets[0]; const loss = Math.min(t.manpower, Math.round(power * (0.5 + Math.random())));
+          const t = targets[0]; const loss = Math.min(t.manpower, Math.round(power * (0.5 + (window.SolomonRng ? window.SolomonRng.random() : 0.5))));
           t.manpower -= loss; hour += 1;
           logLines.push(kind === 'naval' ? `【艦砲射撃】近傍艦隊が${base.short}の${t.name}を砲撃、約${loss}名の損害。` : `【航空支援】基地航空隊が${t.name}を爆撃、約${loss}名の損害。`);
           if (t.manpower <= 0) { base.groundUnits = base.groundUnits.filter((u) => u !== t); logLines.push(`・${t.name}は壊滅した。`); }
