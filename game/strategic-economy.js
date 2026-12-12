@@ -553,6 +553,8 @@
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
+    // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
+    for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
 
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
