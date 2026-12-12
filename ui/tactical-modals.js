@@ -190,7 +190,9 @@
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
       `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
-      `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>`;
+      `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>` +
+      `<div style="margin-top:6px;"><b>ダメコン優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`;
+    document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
   }
 

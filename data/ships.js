@@ -560,7 +560,7 @@
     parts.forEach((p) => {
       if (p.fire > 0) {
         p.hp = Math.max(0, p.hp - p.fire * 12);
-        if (rngRandom() < 0.18 && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
+        if (rngRandom() < (ship.dcPriority === 'fire' ? 0.38 : ship.dcPriority === 'flood' || ship.dcPriority === 'repair' ? 0.08 : 0.18) && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
       } else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && rngRandom() < 0.13) {
         p.fire = 1; logs.push(`・${ship.name}の${p.label}へ火災が延焼！`);
         if (p.type === 'magazine' && rngRandom() < 0.40) {
@@ -584,7 +584,7 @@
     parts.forEach((p) => {
       if (p.flood > 0) {
         p.hp = Math.max(0, p.hp - p.flood * 5);
-        if (rngRandom() < (0.06 + powerRatio * 0.18 + (dcAlive ? 0.08 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
+        if (rngRandom() < (0.06 + powerRatio * 0.18 + (dcAlive ? 0.08 : 0) + (ship.dcPriority === 'flood' ? 0.20 : ship.dcPriority === 'fire' || ship.dcPriority === 'repair' ? -0.04 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
       }
     });
 
@@ -596,6 +596,10 @@
     if (checkAndApplySinking(ship, base, stats, logs, false)) return logs;
     updateGeneratorsByFlooding(ship, base, logs, true);
 
+    if (ship.dcPriority === 'repair') {
+      const damaged = parts.filter((p) => p.hp > 0 && p.hp < 100 && p.fire === 0 && p.flood === 0).sort((a, b) => a.hp - b.hp)[0];
+      if (damaged && rngRandom() < 0.7) { damaged.hp = Math.min(100, damaged.hp + 12); logs.push(`・${ship.name}の${damaged.label}を応急修理（健全度${damaged.hp}%）。`); }
+    }
     const prop = parts.find((p) => p.type === 'propulsion');
     if (prop && prop.hp === 0 && rngRandom() < 0.18) { prop.hp = 25; logs.push(`・${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`); }
     return logs;
