@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css">
+<link rel="stylesheet" href="./ui/common.css?v=20261213">
 </head>
 <body>
 
@@ -135,22 +135,22 @@
   }, true);
 })();
 </script>
-<script src="./data/ships.js"></script>
-<script src="./data/ships-jp.js"></script>
-<script src="./data/ships-allies.js"></script>
-<script src="./data/aircraft.js"></script>
-<script src="./data/ground.js"></script>
-<script src="./data/tech-tree.js"></script>
-<script src="./game/logistics.js"></script>
-<script src="./game/recon-combat.js"></script>
-<script src="./game/tactical-ai.js"></script>
-<script src="./game/strategic-economy.js"></script>
-<script src="./game/strategic-ai.js"></script>
-<script src="./data/strategic-world.js"></script>
-<script src="./map/strategic-map.js"></script>
-<script src="./ui/common.js"></script>
-<script src="./ui/tactical-modals.js"></script>
-<script src="./ui/strategic-modals.js"></script>
+<script src="./data/ships.js?v=20261213"></script>
+<script src="./data/ships-jp.js?v=20261213"></script>
+<script src="./data/ships-allies.js?v=20261213"></script>
+<script src="./data/aircraft.js?v=20261213"></script>
+<script src="./data/ground.js?v=20261213"></script>
+<script src="./data/tech-tree.js?v=20261213"></script>
+<script src="./game/logistics.js?v=20261213"></script>
+<script src="./game/recon-combat.js?v=20261213"></script>
+<script src="./game/tactical-ai.js?v=20261213"></script>
+<script src="./game/strategic-economy.js?v=20261213"></script>
+<script src="./game/strategic-ai.js?v=20261213"></script>
+<script src="./data/strategic-world.js?v=20261213"></script>
+<script src="./map/strategic-map.js?v=20261213"></script>
+<script src="./ui/common.js?v=20261213"></script>
+<script src="./ui/tactical-modals.js?v=20261213"></script>
+<script src="./ui/strategic-modals.js?v=20261213"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -177,6 +177,7 @@
     });
 
     const serializeSave = (st) => api.exportStrategicSaveData ? api.exportStrategicSaveData(st) : JSON.stringify(st);
+    const safeSet = cui.safeStorageSet || ((k, v) => { try { localStorage.setItem(k, v); return { ok: true }; } catch { return { ok: false, reason: 'ブラウザへ保存できませんでした。' }; } });
     const deserializeSave = (raw) => api.importStrategicSaveData ? api.importStrategicSaveData(raw) : JSON.parse(raw);
 
     cui.initCommonModalClosers();
@@ -374,7 +375,7 @@
         returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
         localStorage.removeItem('pacificwar_tactical_result');
         localStorage.removeItem('pacificwar_strategic_backup');
-        cui.safeStorageSet('pacificwar_strategic_save', serializeSave(strategicState));
+        safeSet('pacificwar_strategic_save', serializeSave(strategicState));
         hasActiveSession = true;
         startScreen.classList.add('hidden');
       } catch {}
@@ -640,7 +641,7 @@
       aiLogs.forEach((m) => addStratLog(m));
       strategicState.pendingEncounters = res.pendingEncounters || [];
       if ((strategicState.currentTurn || 0) % 5 === 0) {
-        const autoRes = cui.safeStorageSet('pacificwar_strategic_autosave', serializeSave(strategicState));
+        const autoRes = safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
         if (!autoRes.ok) addStratLog(`【オートセーブ失敗】${autoRes.reason}`, 'combat');
       }
       updateAll();
@@ -658,13 +659,13 @@
     $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx()) : addStratLog('現在交戦中の海域はありません。');
     $('btn-save-strat').onclick = () => {
       if (localStorage.getItem('pacificwar_strategic_save') && !window.confirm('既存の手動セーブを上書きしますか？')) return;
-      const saveRes = cui.safeStorageSet('pacificwar_strategic_save', serializeSave(strategicState));
+      const saveRes = safeSet('pacificwar_strategic_save', serializeSave(strategicState));
       if (saveRes.ok) addStratLog('戦略セーブデータをブラウザに保存しました。');
       else { addStratLog(`【セーブ失敗】${saveRes.reason}`, 'combat'); window.alert(`セーブに失敗しました。${saveRes.reason}`); }
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && hasActiveSession) {
-        cui.safeStorageSet('pacificwar_strategic_autosave', serializeSave(strategicState));
+        safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
       }
     });
 
