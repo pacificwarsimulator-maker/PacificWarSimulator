@@ -97,10 +97,22 @@
 
   const getShipAppliedMods = (ship) => Array.from(new Set([...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])]));
 
+  // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
+  const CLASS_ARMOR_SCALE = {
+    yamato_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, ise_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
+    akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
+    hosho_cv: 0.45, ryujo_cv: 0.55, unryu_cv: 0.85, chitose_cs: 0.7,
+    takao_ca: 1.05, myoko_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,
+    kuma_cl: 0.9, nagara_cl: 0.9, sendai_cl: 0.9, tenryu_cl: 0.8, yubari_cl: 0.75,
+    lexington_cv: 1.35, yorktown_cv: 1.0, wasp_cv: 0.8, essex_cv: 1.0, midway_cv: 1.5,
+    nc_bb: 1.15, iowa_bb: 1.2, neworleans_ca: 1.05, portland_ca: 1.0, pensacola_ca: 0.9, desmoines_ca: 1.1, atlanta_cl: 0.85
+  };
+
   function createShipParts(classKey, mods = []) {
     const base = SHIP_CLASSES[classKey], tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
     const wLabels = base?.weaponLabels || {}, refitSec = (mods || []).map((mk) => REFIT_PRESETS[mk]?.secGunLabel).find(Boolean);
-    return tpl.map(([id, fallback, type, pos, side, armor]) => ({ id, label: type === 'secGun' && refitSec ? refitSec : (wLabels[id] || fallback), type, pos, side, armor, hp: 100, fire: 0, flood: 0, submerged: false }));
+    const armorScale = CLASS_ARMOR_SCALE[classKey] || 1.0;
+    return tpl.map(([id, fallback, type, pos, side, armor]) => ({ id, label: type === 'secGun' && refitSec ? refitSec : (wLabels[id] || fallback), type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false }));
   }
 
   function ensureShipState(ship) {
