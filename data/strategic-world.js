@@ -24,15 +24,15 @@
   ];
 
   const RESOURCE_TYPES = [
-    ['crudeOil', '原油', '原油', 'fuel', false, '🛢'],
-    ['heavyOil', '重油', '重油', 'fuel', true, '⬛'],
-    ['diesel', '軽油', '軽油', 'fuel', true, '🟫'],
-    ['avgas', '航空機燃料', '航燃', 'fuel', true, '⛽'],
-    ['ironOre', '鉄鉱石', '鉄鉱', 'industry', false, '🪨'],
-    ['iron', '鉄（鋼材）', '鉄鋼', 'industry', true, '⚙'],
-    ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '🧱'],
-    ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '🛡'],
-    ['cement', 'セメント', 'セメ', 'industry', false, '🏗'],
+    ['crudeOil', '原油', '原油', 'fuel', false, '■'],
+    ['heavyOil', '重油', '重油', 'fuel', true, '▪'],
+    ['diesel', '軽油', '軽油', 'fuel', true, '▫'],
+    ['avgas', '航空機燃料', '航燃', 'fuel', true, '◆'],
+    ['ironOre', '鉄鉱石', '鉄鉱', 'industry', false, '▲'],
+    ['iron', '鉄（鋼材）', '鉄鋼', 'industry', true, '△'],
+    ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '●'],
+    ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '○'],
+    ['cement', 'セメント', 'セメ', 'industry', false, '□'],
     ['ammo', '弾薬', '弾薬', 'logistics', true, '▲'],
     ['food', '糧食', '糧食', 'logistics', false, '●'],
     ['water', '真水', '真水', 'logistics', false, '◆']
