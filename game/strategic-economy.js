@@ -176,8 +176,9 @@
   function getBaseUpkeepConsumption(base) {
     const manpower = (base?.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
     const aircraft = Object.values(base?.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+    const cityUse = Math.round((base?.population || 0) * 0.15); // 都市人口（万人）の糧食・真水消費
     return {
-      food: Math.round(manpower / 500), water: Math.round(manpower / 500),
+      food: Math.round(manpower / 500) + cityUse, water: Math.round(manpower / 500) + cityUse,
       ammo: Math.round(manpower / 2000 + aircraft * 0.4), avgas: Math.round(aircraft * 0.8)
     };
   }
@@ -1304,6 +1305,10 @@
 
     const curLv = base.industry?.[facilityKey] || 0;
     const maxLv = getBaseFacilityLimit(base, facilityKey);
+    const unlockYear = { syntheticFuel: 1937, aluminumSmelter: 1938 }[facilityKey];
+    if (unlockYear && (strategicState.eraYear || 1935) < unlockYear && curLv <= 0) {
+      return { ok: false, reason: `${def.label}の新規建設は${unlockYear}年以降の国家事業です（現在${strategicState.eraYear || 1935}年）。` };
+    }
     if (curLv <= 0 && !def.canBuildNew) {
       return { ok: false, reason: `${base.short}には${def.label}を新規建設できる天然資源がありません。` };
     }

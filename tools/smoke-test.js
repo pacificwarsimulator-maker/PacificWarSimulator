@@ -152,6 +152,20 @@ for (const id of ['rabaul', 'guadalcanal']) {
   };
   check('同じシードで同じ結果になる', run() === run());
 }
+// B段階格下げ・都市拠点
+{
+  const truk = state.bases.find((b) => b.id === 'truk');
+  check('トラックは1935年未開発', truk.portLv === 2 && truk.airbaseLv === 0);
+  const synTotal = state.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.syntheticFuel||0),0);
+  const aluTotal = state.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.aluminumSmelter||0),0);
+  check('人造石油は撫順1のみ', synTotal === 1, `syn=${synTotal}`);
+  check('アルミ精錬は中京1のみ', aluTotal === 1, `alu=${aluTotal}`);
+  check('都市拠点が追加されている', ['sapporo','sendai','hiroshima','kagoshima'].every((id)=>state.bases.some((b)=>b.id===id)));
+  const tokyo2 = state.bases.find((b) => b.id === 'tokyo');
+  check('都市人口が糧食を消費する', tokyo2.population > 0 && api.getBaseUpkeepConsumption(tokyo2).food > 50);
+  const r = api.startFacilityConstruction(state, tokyo2, 'syntheticFuel');
+  check('人造石油は1937年まで新規建設不可', !r.ok);
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');

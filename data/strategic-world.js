@@ -140,6 +140,10 @@
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
   const STRATEGIC_BASE_ROWS = [
     ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'], { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 3, cementPlant: 2, militaryFactory: 4, civilianFactory: 4 }],
+    ['sapporo', '札幌（北海道庁・都市）', '札幌', 'JP', 43.06, 141.35, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 1, false, [80, 60, 140, 140, 60], ['muroran', 'ominato'], { civilianFactory: 2, cementPlant: 1 }],
+    ['sendai', '仙台（東北の都市・塩釜港）', '仙台', 'JP', 38.27, 141.02, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 140, 140, 60], ['tokyo', 'kamaishi', 'ominato'], { civilianFactory: 2 }],
+    ['hiroshima', '広島（都市・宇品港）', '広島', 'JP', 34.39, 132.46, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 130, 130, 60], ['kure', 'osaka'], { civilianFactory: 2, militaryFactory: 1 }],
+    ['kagoshima', '鹿児島（南九州の都市）', '鹿児島', 'JP', 31.59, 130.56, 'zone_east_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [70, 50, 120, 120, 50], ['sasebo', 'naha'], { civilianFactory: 1 }],
     ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['tokyo', 'kure', 'ominato', 'chichijima', 'saipan', 'truk'], { refinery: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
     ['nagoya', '中京工業地帯・名古屋港', '中京', 'JP', 35.08, 136.88, 'zone_home_islands', 2, 'major_island', 'airfield', 4, 4, false, [150, 220, 220, 220, 210], ['tokyo', 'osaka'], { refinery: 1, aluminumSmelter: 2, ammoFactory: 2, cementPlant: 1, militaryFactory: 4, civilianFactory: 3 }],
     ['osaka', '阪神工業地帯・大阪神戸港', '阪神', 'JP', 34.67, 135.25, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [190, 250, 230, 240, 250], ['nagoya', 'kure', 'maizuru'], { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 3, civilianFactory: 4 }],
@@ -505,6 +509,19 @@
     return { industry: ind, resourceCaps: buildInitialResourceCaps(ind), innateCementProd, stock, baseProd, maxStock };
   }
 
+  // 都市人口（万人）。糧食・真水の都市消費に使う概数
+  const POPULATION_1935 = {
+    tokyo: 600, osaka: 320, nagoya: 130, yokosuka: 30, kure: 20, kitakyushu: 60, sasebo: 20,
+    sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7,
+    busan: 25, keijo: 45, pyongyang: 25, dalian: 40, takao_tw: 30,
+    mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15,
+    beiping: 150, taiyuan: 25, qingdao: 50, shanghai: 350, hangzhou: 60, nanjing: 100,
+    wuhan: 120, changsha: 50, chongqing: 60, xian: 25, lanzhou: 15, fuzhou: 40, guangzhou: 120, kunming: 15,
+    hanoi: 15, saigon: 50, bangkok: 70, singapore: 55, rangoon: 50, calcutta: 150, bombay: 120, colombo: 35, hong_kong: 85,
+    manila: 60, batavia: 55, soerabaja: 35, balikpapan: 5, brisbane: 35, darwin: 1, port_moresby: 1,
+    pearl_harbor: 15, seattle: 35, san_francisco: 65, san_diego: 15
+  };
+
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
@@ -517,7 +534,26 @@
         singapore: { refinery: 0 },                  // 戦前シンガポールに製油所なし
         hong_kong: { refinery: 0 },
         shanghai: { refinery: 0 },
-        palau: { bauxiteMine: 1 }                    // 主産物は燐鉱石
+        palau: { bauxiteMine: 1 },                   // 主産物は燐鉱石
+        // B2: 人造石油は撫順1のみ、アルミ精錬は中京1のみ（1937年以降の国家事業）
+        ube: { syntheticFuel: 0 }, muroran: { syntheticFuel: 0 }, kitakyushu: { syntheticFuel: 0, aluminumSmelter: 0 },
+        pyongyang: { syntheticFuel: 0, aluminumSmelter: 0, steelWorks: 0, ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 },
+        konan: { syntheticFuel: 0, aluminumSmelter: 0, civilianFactory: 3 },
+        seishin: { syntheticFuel: 0, ironMine: 1, steelWorks: 0 },
+        fushun: { syntheticFuel: 1, aluminumSmelter: 0 },
+        tokyo: { aluminumSmelter: 0 }, osaka: { aluminumSmelter: 0 }, niigata: { aluminumSmelter: 0 },
+        mukden: { aluminumSmelter: 0 }, takao_tw: { aluminumSmelter: 0 }, nagoya: { aluminumSmelter: 1 },
+        // B3: 北鮮・朝鮮
+        keijo: { militaryFactory: 1 },
+        // B4: 中国・シンガポール・真珠湾
+        chongqing: { ammoFactory: 1, militaryFactory: 1 }, kunming: { ammoFactory: 1, militaryFactory: 1 },
+        singapore: { bauxiteMine: 1, ironMine: 1 }, pearl_harbor: { refinery: 0 },
+        taiyuan: { steelWorks: 1, ammoFactory: 3 }, wuhan: { ammoFactory: 2 }, beiping: { ironMine: 0 },
+        // B5: 蘭印・豪州・米国西海岸
+        soerabaja: { oilField: 1, refinery: 1 }, brisbane: { aluminumSmelter: 0, steelWorks: 1 },
+        san_diego: { oilField: 0 },
+        // B1: トラックは未開発
+        truk: { ammoFactory: 0 }
       };
       const effectiveIndustry = is1935 && industryOverride1935[id] ? { ...(rawIndustry || {}), ...industryOverride1935[id] } : rawIndustry;
       if (is1935) {
@@ -531,7 +567,33 @@
         else if (id === 'espiritu_santo') { owner = 'NEUTRAL'; name = 'エスピリトゥサント・ヌメア（英仏共同統治・仏領）'; airLv = 0; portLv = 2; }
         else if (id === 'yanan') { owner = 'CN'; name = '延安（陝北）'; }  // 紅軍到達は1935年10月以降
         else if (id === 'attu') { airLv = 0; }        // アレウト村のみ、守備隊なし
-        else if (['kwajalein', 'saipan', 'iwo_jima', 'palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
+        else if (id === 'truk') { portLv = 2; airLv = 0; name = 'トラック環礁（南洋庁・未開発）'; }
+        else if (id === 'kwajalein') { airLv = 0; }
+        else if (id === 'iwo_jima') { name = '硫黄島（民間集落）'; }
+        else if (id === 'paramushiro') { airLv = 0; }
+        else if (id === 'saipan') { airLv = 1; }
+        else if (id === 'wake') { airLv = 1; }
+        else if (id === 'midway') { airLv = 1; }
+        else if (id === 'dutch_harbor') { portLv = 2; airLv = 0; }
+        else if (id === 'port_moresby') { portLv = 2; airLv = 1; }
+        else if (id === 'darwin') { portLv = 2; airLv = 1; }
+        else if (id === 'naha') { airLv = 1; }
+        else if (id === 'ominato') { airLv = 2; }
+        else if (id === 'takao_tw') { airLv = 2; }
+        else if (id === 'davao') { portLv = 2; airLv = 1; }
+        else if (id === 'seishin') { portLv = 3; }
+        else if (id === 'chongqing') { name = '重慶（四川）'; airLv = 2; }
+        else if (id === 'kunming') { airLv = 2; }
+        else if (id === 'singapore') { portLv = 4; airLv = 3; }
+        else if (id === 'pearl_harbor') { portLv = 4; airLv = 4; }
+        else if (id === 'wuhan') { portLv = 3; }
+        else if (['xian', 'changsha'].includes(id)) { airLv = 2; }
+        else if (id === 'manila') { airLv = 3; }
+        else if (id === 'hong_kong') { airLv = 2; }
+        else if (id === 'rangoon') { airLv = 2; }
+        else if (id === 'bangkok') { name = 'バンコク（ドンムアン）'; }
+        else if (id === 'batavia') { name = 'パレンバン・バタビア油田地帯（スマトラ油田）'; }
+        else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
@@ -539,7 +601,10 @@
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
-        if (is1935 && id === 'attu') return [];
+        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'port_moresby', 'rabaul'].includes(id)) return [];
+        if (is1935 && ['truk', 'saipan', 'dutch_harbor', 'darwin'].includes(id)) {
+          return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
+        }
         if (owner === 'JP') {
           if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }];
           return is1935 && ['busan', 'keijo'].includes(id)
@@ -579,6 +644,7 @@
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: buildInitialGround(), knownBy: { JP: true, US: true, CN: true },
+        population: (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0,
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);
           return { to: toId, waypoints: [], nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
