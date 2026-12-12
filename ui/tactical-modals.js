@@ -33,7 +33,7 @@
     ss_midget: '識別点: 極小の紡錘形耐圧殻・小型司令塔・艦首魚雷発射管/吸着爆雷'
   };
 
-  function buildSideSilhouetteOnly(layout) {
+  function buildSideSilhouetteOnly(layout, classKey = '') {
     const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
     const path = (d, f = '#475569', s = '#94a3b8', sw = 1.1) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
@@ -94,7 +94,38 @@
     const rigging = isSub ? '' : `<line x1="106" y1="8" x2="210" y2="12" stroke="rgba(203,213,225,0.28)" stroke-width="0.6"/><line x1="210" y1="12" x2="322" y2="26" stroke="rgba(203,213,225,0.22)" stroke-width="0.6"/>`;
     const boats = isSub ? '' : `<path d="M138,26.5 q7,-2.4 14,0 q-2,2.6 -7,2.6 q-5,0 -7,-2.6 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="0.6"/>`;
     const flag = isSub ? '' : `<line x1="24" y1="37" x2="20" y2="24" stroke="#cbd5e1" stroke-width="0.9"/><rect x="12" y="24" width="8" height="5" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.5"/><circle cx="16" cy="26.5" r="1.5" fill="#dc2626"/>`;
-    const details = portholes + deckLine + wake + rigging + boats + flag;
+    const CLASS_FEATURES = {
+      yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/><text x="196" y="3" font-size="6.5" fill="#fde68a">塔型艦橋・46cm三連装</text>',
+      super_yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/><text x="188" y="3" font-size="6.5" fill="#fde68a">51cm連装・長10cm高角砲群</text>',
+      fuso_bb: '<text x="120" y="6" font-size="6.5" fill="#fde68a">主砲塔6基・複雑なパゴダ</text>',
+      ise_bb: '<text x="120" y="6" font-size="6.5" fill="#fde68a">主砲塔6基（中央2基は煙突前後）</text>',
+      nagato_bb: '<text x="120" y="6" font-size="6.5" fill="#fde68a">41cm連装4基・一本煙突</text>',
+      kongo_bb: '<text x="120" y="6" font-size="6.5" fill="#fde68a">高速戦艦・パゴダ型艦橋</text>',
+      kongo_1935_bb: '<text x="112" y="6" font-size="6.5" fill="#fde68a">第一次改装後・二本煙突</text>',
+      shokaku_cv: '<text x="206" y="6" font-size="6.5" fill="#fde68a">右舷小型艦橋（前寄り）</text>',
+      akagi_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">左舷艦橋・湾曲煙突</text>',
+      akagi_3deck_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板・中段20cm砲</text>',
+      kaga_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">右舷艦橋・大搭載機数</text>',
+      kaga_3deck_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">三段甲板時代</text>',
+      taiho_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">装甲飛行甲板・密閉格納庫</text>',
+      shinano_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">大和型船体・超大型</text>',
+      hosho_cv: '<text x="196" y="6" font-size="6.5" fill="#fde68a">平甲板・小型</text>',
+      ryujo_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">二段格納庫・平甲板</text>',
+      tone_ca: '<text x="120" y="6" font-size="6.5" fill="#fde68a">全主砲前部集中・後部水上機甲板</text>',
+      mogami_ca: '<text x="128" y="6" font-size="6.5" fill="#fde68a">集合一本煙突</text>',
+      mogami_cl: '<text x="120" y="6" font-size="6.5" fill="#fde68a">15.5cm三連装5基・集合煙突</text>',
+      takao_ca: '<text x="128" y="6" font-size="6.5" fill="#fde68a">大型城郭型艦橋</text>',
+      sendai_cl: '<text x="140" y="8" font-size="6.5" fill="#fde68a">4本煙突</text>',
+      yubari_cl: '<text x="128" y="6" font-size="6.5" fill="#fde68a">大型集合煙突・小型船体</text>',
+      akizuki_dd: '<text x="140" y="8" font-size="6.5" fill="#fde68a">長10cm連装4基・防空駆逐艦</text>',
+      i400_ss: '<text x="140" y="8" font-size="6.5" fill="#fde68a">大型格納筒・晴嵐搭載</text>',
+      kohyoteki_ss: '<text x="150" y="12" font-size="6.5" fill="#fde68a">甲標的・極小</text>',
+      lexington_cv: '<text x="180" y="6" font-size="6.5" fill="#fde68a">大型アイランド・8インチ砲</text>',
+      essex_cv: '<text x="188" y="6" font-size="6.5" fill="#fde68a">大型直立煙突・CXAM</text>',
+      iowa_bb: '<text x="128" y="6" font-size="6.5" fill="#fde68a">高速戦艦・16インチ三連装</text>',
+      atlanta_cl: '<text x="120" y="6" font-size="6.5" fill="#fde68a">5インチ連装6基・防空巡</text>'
+    };
+    const details = portholes + deckLine + wake + rigging + boats + flag + (CLASS_FEATURES[classKey] || '');
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${(shapes[layout] || shapes.aux)().replaceAll("fill=\"#475569\"", 'fill="url(#hullGrad)"')}${details}</svg>`;
   }
 
@@ -237,7 +268,7 @@
         return canShowEntry('ships', ck, sc) && (sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf);
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div><div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? `<div class="zone-grid" style="margin-top:4px;">${['後部区画', '中部区画', '前部区画'].map((zl, zi) => { const labels = Object.entries(sc.weaponLabels || {}).filter(([k]) => zi === 0 ? /mg3|mg4|sec_a|torp2|hng/.test(k) : zi === 2 ? /mg1|sec_f/.test(k) : !/mg1|mg3|mg4|sec_f|sec_a|torp2|hng/.test(k)).map(([, v]) => `<div class="part-badge">${v}</div>`).join(''); return `<div class="zone-col"><div class="zone-col-label">${zl}</div>${labels || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'}</div>`; }).join('')}</div>` : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
