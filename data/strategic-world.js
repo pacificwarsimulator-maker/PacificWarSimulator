@@ -632,6 +632,27 @@
         if (is1935 && ['truk', 'saipan', 'dutch_harbor', 'darwin'].includes(id)) {
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
         }
+        const HIST1935 = {
+          mukden: [{ id: 'kwantung_2div', name: '関東軍 第2師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60, truck: 12 } },
+                   { id: 'kwantung_9div', name: '関東軍 第9師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
+          hsinking: [{ id: 'kwantung_8div', name: '関東軍 第8師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
+          tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 20, type38_75mm: 36, horse: 80, jp_cavalry: 6 } }],
+          botanko: [{ id: 'kwantung_10div', name: '関東軍 第10師団', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 20, type38_75mm: 36, horse: 60 } }],
+          beiping: [{ id: 'china_garrison', name: '支那駐屯軍（北平・天津）', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 20 } },
+                    { id: 'song_29army', name: '宋哲元 第29軍', owner: 'CN', category: 'infantry', manpower: 9000, orgPct: 90, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 24, horse: 40 } }],
+          nanjing: [{ id: 'central_87div', name: '中央軍 第87師（教導総隊基幹）', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_75mm_field: 24, cn_150mm_howitzer: 12, cn_37mm_at: 12, cn_20mm_aa: 12, truck: 20 } }],
+          shanghai: [{ id: 'central_88div', name: '中央軍 第88師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_75mm_field: 24, cn_37mm_at: 12, cn_20mm_aa: 12, truck: 16 } }],
+          jinan: [{ id: 'han_fuju', name: '韓復榘 第3集団軍', owner: 'CN', category: 'infantry', manpower: 12000, orgPct: 85, equipment: { cn_75mm_field: 18, cn_82mm_mortar: 30, horse: 50 } }],
+          taiyuan: [{ id: 'yan_xishan', name: '閻錫山 晋綏軍', owner: 'CN', category: 'infantry', manpower: 11000, orgPct: 88, equipment: { cn_75mm_field: 24, cn_82mm_mortar: 24, horse: 40 } }],
+          guangzhou: [{ id: 'chen_jitang', name: '陳済棠 広東軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_75mm_field: 18, cn_20mm_aa: 8, truck: 10 } }],
+          nanning: [{ id: 'guangxi_army', name: '李宗仁・白崇禧 広西軍', owner: 'CN', category: 'infantry', manpower: 9000, orgPct: 92, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 24, horse: 30 } }],
+          kunming: [{ id: 'long_yun', name: '龍雲 滇軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 88, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 40 } }],
+          chengdu: [{ id: 'liu_xiang', name: '劉湘 川軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 82, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 24, horse: 30 } }],
+          xian: [{ id: 'yang_hucheng', name: '楊虎城 陝西軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 85, equipment: { cn_75mm_field: 10, horse: 40, cn_cavalry: 4 } }],
+          lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 8, horse: 120, cn_cavalry: 12 } }],
+          keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }]
+        };
+        if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
           if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }];
           return is1935 && ['busan', 'keijo'].includes(id)
