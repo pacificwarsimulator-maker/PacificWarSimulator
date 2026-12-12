@@ -13,8 +13,6 @@
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;';
     document.body.appendChild(modal);
-    const nearbyFleets = (strategicState.fleets || []).filter((f) => f.owner === playerSide && (f.ships || []).some((sh) => !sh.sunk) && Math.abs((f.lat ?? 999) - base.lat) < 3 && Math.abs((f.lon ?? 999) - base.lon) < 3);
-    const airCount = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
     const rng = () => global.SolomonRng ? global.SolomonRng.random() : 0.5;
     const render = () => {
       const mine = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
@@ -33,13 +31,11 @@
         <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間</span>
         <div style="font-size:11px;margin:4px 0;">自軍ユニットをタップ→移動先マス、または隣接する敵をタップで攻撃。${selected ? `選択中: ${selected.name}` : ''}</div>
         <div style="display:grid;grid-template-columns:repeat(${W},1fr);gap:1px;">${grid}</div>
-        <div style="margin:8px 0;font-size:12px;">自軍: ${mine.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>敵軍: ${enemy.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>参加戦力: ${[nearbyFleets.length ? `艦隊${nearbyFleets.length}部隊（艦砲射撃可）` : '', airCount ? `基地航空隊${airCount}機（航空支援可）` : ''].filter(Boolean).join('・') || 'なし'}</div>
+        <div style="margin:8px 0;font-size:12px;">自軍: ${mine.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>敵軍: ${enemy.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>
         <div style="background:#020617;border:1px solid #1e3a5f;border-radius:6px;padding:8px;font-size:11px;height:110px;overflow:auto;">${logLines.slice(-30).join('<br>')}</div>
         <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
         ${done ? '<button id="tb-close" class="chip ok">戦闘終了（戦略マップへ）</button>' : `
           <button id="tb-wait" class="chip">1時間待機・砲撃</button>
-          ${nearbyFleets.length ? '<button id="tb-naval" class="chip">艦砲射撃（1時間）</button>' : ''}
-          ${airCount ? '<button id="tb-air" class="chip">航空支援（1時間）</button>' : ''}
           <button id="tb-delegate" class="chip">AIに委任（決着まで自動）</button>
           <button id="tb-close" class="chip">中断して戻る</button>`}
         </div></div>`;
@@ -61,9 +57,6 @@
         if (dist <= 3 && !u) { selected.tx = x; selected.ty = y; hour += 1; logLines.push(`【移動】${selected.name}が前進した。`); render(); }
       }; });
       const wait = modal.querySelector('#tb-wait'); if (wait) wait.onclick = () => step(1);
-      const support = (kind) => { const t = enemy[0]; if (!t) return; const power = kind === 'naval' ? nearbyFleets.reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk).length * 14, 0) : airCount * 3; const loss = Math.min(t.manpower, Math.round(power * (0.5 + rng()))); t.manpower -= loss; hour += 1; logLines.push(kind === 'naval' ? `【艦砲射撃】${t.name}に約${loss}名の損害。` : `【航空支援】${t.name}に約${loss}名の損害。`); if (t.manpower <= 0) base.groundUnits = base.groundUnits.filter((v) => v !== t); render(); };
-      const nav = modal.querySelector('#tb-naval'); if (nav) nav.onclick = () => support('naval');
-      const air = modal.querySelector('#tb-air'); if (air) air.onclick = () => support('air');
       const del = modal.querySelector('#tb-delegate'); if (del) del.onclick = () => { logLines.push('【委任】現地指揮官に戦闘を委任した。'); step(Math.max(1, 72 - hour)); };
       modal.querySelector('#tb-close').onclick = () => { modal.remove(); renderDetailPanel(); };
     };
