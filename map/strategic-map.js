@@ -248,7 +248,16 @@
     ['黄海', 35.8, 123.5, 9.5, 'detail'], ['瀬戸内海', 34.2, 133.5, 9, 'detail'], ['東京湾', 35.42, 139.88, 8.5, 'detail'],
     ['伊勢湾', 34.72, 136.75, 8.5, 'detail'], ['豊後水道', 33.15, 132.15, 8.5, 'detail'], ['津軽海峡', 41.52, 140.65, 8.5, 'detail'],
     ['朝鮮海峡', 34.45, 129.65, 9, 'detail'], ['渤海湾', 38.85, 119.65, 9, 'detail'], ['ジャワ海', -5.4, 111.5, 9.5, 'detail'],
-    ['バンダ海', -5.5, 127.0, 9.5, 'detail'], ['アラフラ海', -10.0, 136.5, 9.5, 'detail'], ['マリアナ海溝', 18.0, 147.8, 9, 'detail'], ['小笠原諸島', 26.8, 143.5, 9, 'detail']
+    ['バンダ海', -5.5, 127.0, 9.5, 'detail'], ['アラフラ海', -10.0, 136.5, 9.5, 'detail'], ['マリアナ海溝', 18.0, 147.8, 9, 'detail'], ['小笠原諸島', 26.8, 143.5, 9, 'detail'],
+    ['満州', 45.5, 126.5, 11, 'region'], ['華北', 37.5, 115.0, 10.5, 'region'], ['華中', 31.5, 113.0, 10.5, 'region'],
+    ['華南', 24.5, 110.0, 10.5, 'region'], ['朝鮮', 38.0, 127.8, 10, 'region'], ['台湾', 23.7, 121.0, 9.5, 'region'],
+    ['仏領インドシナ', 16.5, 104.5, 10, 'region'], ['タイ', 15.0, 101.0, 10, 'region'], ['ビルマ', 21.5, 95.5, 10, 'region'],
+    ['マレー', 4.5, 102.0, 10, 'region'], ['蘭領東インド', -1.0, 113.0, 10.5, 'region'], ['フィリピン', 12.5, 122.0, 10, 'region'],
+    ['ニューギニア', -4.5, 141.0, 10, 'region'], ['オーストラリア', -25.0, 134.0, 11, 'region'], ['シベリア', 52.0, 128.0, 10.5, 'region'],
+    ['モンゴル', 46.5, 105.0, 10.5, 'region'], ['チベット', 32.5, 88.0, 10, 'region'], ['インド', 22.0, 79.0, 11, 'region'],
+    ['北海道', 43.6, 142.8, 9.5, 'region'], ['本州', 37.8, 138.8, 9.5, 'region'], ['九州', 32.8, 130.9, 9.5, 'region'],
+    ['樺太', 50.0, 142.6, 9.5, 'region'], ['カロリン諸島', 7.5, 152.0, 9.5, 'region'], ['マーシャル諸島', 8.5, 167.0, 9.5, 'region'],
+    ['ソロモン諸島', -8.5, 157.5, 9.5, 'region'], ['アリューシャン列島', 52.5, 178.0, 9.5, 'region'], ['ハワイ諸島', 20.5, -157.0, 10, 'region']
   ].map(([label, lat, lon, size, level]) => ({ label, lat, lon, size, level }));
 
   function resolveDiplomaticColor(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
@@ -437,8 +446,10 @@
           if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
         }
         ctx.closePath();
-        ctx.fillStyle = '#0e241d'; ctx.fill();
-        ctx.strokeStyle = 'rgba(82,189,151,0.85)'; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.strokeStyle = 'rgba(45,160,190,0.10)'; ctx.lineWidth = Math.max(4, Math.min(14, 3.2 * Math.sqrt(s))); ctx.stroke();
+        ctx.strokeStyle = 'rgba(45,190,170,0.16)'; ctx.lineWidth = Math.max(2, Math.min(7, 1.6 * Math.sqrt(s))); ctx.stroke();
+        ctx.fillStyle = '#10281f'; ctx.fill();
+        ctx.strokeStyle = 'rgba(94,205,164,0.9)'; ctx.lineWidth = 1.1; ctx.stroke();
       });
       ctx.restore();
     }
@@ -468,7 +479,7 @@
         }
         if (lm.spine && s >= 0.85) {
           const sPts = lm.spine.map(([lat, lon]) => geoToPixel(lat, lon, w, h)), baseW = (lm.tier === 'major' ? 14 : 7.5) * Math.sqrt(s);
-          [[1.55, 'rgba(20,50,39,0.58)'], [0.88, 'rgba(34,72,55,0.52)'], [0.38, 'rgba(54,102,79,0.46)'], [0.14, 'rgba(92,148,118,0.42)']].forEach(([mul, col]) => {
+          [[1.55, 'rgba(20,50,39,0.34)'], [0.88, 'rgba(34,72,55,0.30)'], [0.38, 'rgba(54,102,79,0.26)'], [0.14, 'rgba(92,148,118,0.22)']].forEach(([mul, col]) => {
             tracePath(ctx, sPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, baseW * mul); ctx.stroke();
           });
         }
@@ -476,7 +487,7 @@
           const mW = 9.5 * Math.sqrt(s);
           CHINA_MOUNTAIN_SPINES.forEach((chain) => {
             const cPts = chain.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
-            [[1.35, 'rgba(22,54,42,0.52)'], [0.55, 'rgba(58,108,84,0.42)']].forEach(([mul, col]) => {
+            [[1.35, 'rgba(22,54,42,0.30)'], [0.55, 'rgba(58,108,84,0.24)']].forEach(([mul, col]) => {
               tracePath(ctx, cPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, mW * mul); ctx.stroke();
             });
           });
@@ -705,10 +716,13 @@
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
     ctx.save();
     GEO_LABELS.forEach((gl) => {
-      if ((gl.level === 'wide' && s >= 4.5) || (gl.level === 'medium' && s < 1.15) || (gl.level === 'detail' && s < 6.5)) return;
-      const p = geoToPixel(gl.lat, gl.lon, w, h), font = `bold ${gl.size}px sans-serif`;
+      if ((gl.level === 'wide' && s >= 4.5) || (gl.level === 'medium' && s < 1.15) || (gl.level === 'detail' && s < 6.5) || (gl.level === 'region' && (s < 1.6 || s >= 14))) return;
+      const p = geoToPixel(gl.lat, gl.lon, w, h), font = gl.level === 'region' ? `600 ${gl.size}px serif` : `italic bold ${gl.size}px serif`;
       ctx.font = font; const tx = p.x - ctx.measureText(gl.label).width * 0.5;
-      if (tryPlaceLabel(ctx, gl.label, tx, p.y, font, w, h, occupied, 13, 3, 10)) { ctx.fillStyle = 'rgba(126,194,234,0.44)'; ctx.fillText(gl.label, tx, p.y); }
+      if (tryPlaceLabel(ctx, gl.label, tx, p.y, font, w, h, occupied, 13, 3, 10)) {
+        ctx.fillStyle = gl.level === 'region' ? 'rgba(190,220,190,0.40)' : 'rgba(126,194,234,0.44)';
+        ctx.fillText(gl.label, tx, p.y);
+      }
     });
     ctx.restore();
 
