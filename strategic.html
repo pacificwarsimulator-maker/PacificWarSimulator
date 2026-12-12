@@ -246,6 +246,7 @@
       st.pendingEncounters = Array.isArray(st.pendingEncounters) ? st.pendingEncounters : [];
       st.autoConvoys = Array.isArray(st.autoConvoys) ? st.autoConvoys : [];
       st.landConvoys = Array.isArray(st.landConvoys) ? st.landConvoys : [];
+      if (!st.aidRoutes && world.createInitialAidRouteStates) st.aidRoutes = world.createInitialAidRouteStates(st.eraYear);
       st.facilityQueue = Array.isArray(st.facilityQueue) ? st.facilityQueue : [];
       st.intelCatalog = api.ensureIntelCatalog ? api.ensureIntelCatalog(st.intelCatalog) : (st.intelCatalog || {});
       api.migrateStrategicBasesTo12Resources?.(st);
@@ -272,9 +273,17 @@
       logs.length = 0;
     }
 
+    const EVENT_LOG_TAGS = ['【歴史イベント', '【諜報探知'];
+    const COMBAT_LOG_TAGS = ['【自動戦闘', '【戦術指揮', '【燃料枯渇', '【陸路遮断', '【陸路輸送停止', '【援蒋ルート再開'];
+
     function addStratLog(text, kind = '') {
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-      const k = kind || (/【歴史イベント/.test(text) ? 'event' : /【自動戦闘|【戦術指揮|【燃料枯渇|【陸路遮断|【陸路輸送停止/.test(text) ? 'combat' : /【技術開発|【戦訓確立|【新造艦|【特別艦編入|【工場生産|【施設竣工|【施設着工|【大鉱床発見|【地質試掘|【備蓄配備|【艦載機配備|【艦載機空輸|【基地間空輸|【輸送機材|【定期船団|【片道輸送|【海上輸送|【陸路定期輸送|【鉄道|【陸路輸送|【洋上ランデブー|【陸戦兵器配備|【備蓄回収|【艦載機回収|【装備回収|【機材解体|【同盟国供与|【兵装改装|【修理完了|【艦隊演練|【基地訓練|【揚陸完了/.test(text) ? 'tech' : '');
+      let k = kind;
+      if (!k) {
+        if (EVENT_LOG_TAGS.some((t) => text.includes(t))) k = 'event';
+        else if (COMBAT_LOG_TAGS.some((t) => text.includes(t))) k = 'combat';
+        else if (text.startsWith('【')) k = 'tech';
+      }
       logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: k });
       if (logs.length > 90) logs.pop();
       $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
@@ -585,6 +594,7 @@
       smap.drawStrategicMap(ctx, viewW, viewH, {
         bases: strategicState.bases, fleets: strategicState.fleets, factions: strategicState.factions,
         autoConvoys: strategicState.autoConvoys, landConvoys: strategicState.landConvoys,
+        aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters
       });
