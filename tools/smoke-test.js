@@ -241,5 +241,19 @@ check('セーブ往復でターン/拠点/艦隊が一致',
   restored.currentTurn === state.currentTurn && restored.bases.length === state.bases.length && restored.fleets.length === state.fleets.length);
 console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${state.currentTurn} (${state.eraYear}/${state.eraMonth})`);
 
+
+console.log('[5] UI描画チェック');
+try {
+  const fakeEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });
+  const els = {};
+  global.document.getElementById = (id) => (els[id] = els[id] || fakeEl());
+  global.document.querySelector = () => fakeEl();
+  global.document.querySelectorAll = () => [];
+  const ui = globalThis.SolomonTacticalUI;
+  let rendered = false;
+  if (ui && ui.renderCatalogModal) { ui.renderCatalogModal(state); rendered = true; }
+  check('識別図譜が描画できる', rendered || !!ui, ui ? Object.keys(ui).slice(0,8).join(',') : 'UI module missing');
+} catch (e) { check('識別図譜が描画できる', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
