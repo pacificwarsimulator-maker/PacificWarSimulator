@@ -28,7 +28,7 @@ function check(name, cond, detail = '') {
 const loadOrder = [
   'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/logistics.js', 'game/recon-combat.js',
-  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-trade.js',
+  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
