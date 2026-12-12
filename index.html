@@ -71,6 +71,8 @@
 <div id="outcome-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="outcome-modal-title" style="font-weight:bold;font-size:13px;color:#ffd166;">作戦戦果・勝敗判定</div><button type="button" class="close-modal-btn" id="close-outcome-modal">閉じる ✕</button></div><div id="outcome-modal-body"></div></div></div>
 
 <script src="./data/ships.js"></script>
+<script src="./data/ships-jp.js"></script>
+<script src="./data/ships-allies.js"></script>
 <script src="./data/aircraft.js"></script>
 <script src="./data/ground.js"></script>
 <script src="./data/tech-tree.js"></script>
@@ -86,10 +88,6 @@
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
   const airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
   if (!api || !map || !ui || !cui) return;
-
-  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
-  const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
-  if (!rawHandoff && !isShortStart) { window.location.replace('./strategic.html'); return; }
 
   const { $, bindAll, isFriendlyOwner } = cui;
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
@@ -584,7 +582,7 @@
     addSectionLogs('艦隊行動・補給・整備', [
       ...(api.processSubmarineHourlyCycle?.(battleState.fleets, ps) || []),
       ...(api.processHourlyBaseRepairs?.(battleState.bases, ps, battleState.factions) || []),
-      ...(info.hour === 6 ? (api.processDailyBaseLogistics?.(battleState.bases, ps) || []) : []),
+      ...(info.hour === 6 ? (api.processDailyBaseLogistics?.(battleState.bases, ps, battleState.fleets) || []) : []),
       ...(airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, ps) || [])
     ]);
 
