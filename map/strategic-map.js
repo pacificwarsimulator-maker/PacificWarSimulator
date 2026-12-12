@@ -524,6 +524,38 @@
     ctx.setLineDash([]);
     ctx.restore();
 
+    // 3.5 情報レイヤー（勢力圏・航空行動半径）
+    const layers = state?.mapLayers || {};
+    const pxPerNmLayer = (getPpd(w, h) / 60) * s;
+    if (layers.control) {
+      ctx.save();
+      bases.forEach((b) => {
+        if (!b.owner || b.owner === 'NEUTRAL') return;
+        const p = geoToPixel(b.lat, b.lon, w, h);
+        const rNm = b.tier === 1 ? 420 : b.tier === 2 ? 300 : 200;
+        const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
+        ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
+        ctx.fillStyle = col + '14'; ctx.fill();
+        ctx.strokeStyle = col + '30'; ctx.lineWidth = 1; ctx.stroke();
+      });
+      ctx.restore();
+    }
+    if (layers.airRange) {
+      const airTypes = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
+      ctx.save();
+      bases.forEach((b) => {
+        if (b.owner !== playerSide || !b.airUnits) return;
+        let maxRange = 0;
+        Object.entries(b.airUnits).forEach(([k, n]) => { if (n > 0) maxRange = Math.max(maxRange, airTypes[k]?.rangeNm || 0); });
+        if (!maxRange) return;
+        const p = geoToPixel(b.lat, b.lon, w, h);
+        ctx.beginPath(); ctx.arc(p.x, p.y, (maxRange / 2) * pxPerNmLayer, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(125,211,252,0.05)'; ctx.fill();
+      });
+      ctx.restore();
+    }
+
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
       if (!b1 || !b2) return false;
