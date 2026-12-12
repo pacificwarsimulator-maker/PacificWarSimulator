@@ -367,7 +367,7 @@
     if (!view.initialized) resetView(w, h);
     const logi = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const bases = state?.bases || [], allFleets = state?.fleets || [], zones = world?.STRATEGIC_SEA_ZONES || [];
-    const railways = world?.STRATEGIC_RAILWAYS || [], autoConvoys = state?.autoConvoys || [];
+    const railways = world?.STRATEGIC_RAILWAYS || [], autoConvoys = state?.autoConvoys || [], landConvoys = state?.landConvoys || [];
     const playerSide = state?.playerSide || 'JP', eraYear = state?.eraYear || 1935, eraMonth = state?.eraMonth || 1;
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, s = view.scale;
 
@@ -487,6 +487,24 @@
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
         if (drawGeoLink(b1, b2, 'rgba(245, 158, 11, 0.55)', 1.4, [])) {
           drawGeoLink(b1, b2, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
+        }
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 3.6. 陸路・鉄道 定期輸送ルート（満州〜朝鮮半島俯瞰倍率 x2.0 以上からハイライト表示）
+    if (s >= 2.0 && landConvoys.length) {
+      ctx.save();
+      landConvoys.forEach((lc) => {
+        if (!lc.active || lc.owner !== playerSide) return;
+        const nodes = Array.isArray(lc.pathNodeIds) && lc.pathNodeIds.length >= 2
+          ? lc.pathNodeIds
+          : [lc.fromBaseId, lc.toBaseId];
+        const isMoving = Boolean(lc.inTransitCargo);
+        const col = isMoving ? 'rgba(253, 224, 71, 0.88)' : 'rgba(251, 191, 36, 0.68)';
+        for (let i = 0; i < nodes.length - 1; i++) {
+          drawGeoLink(baseMap.get(nodes[i]), baseMap.get(nodes[i + 1]), col, isMoving ? 2.4 : 1.9, [5, 3]);
         }
       });
       ctx.setLineDash([]);
