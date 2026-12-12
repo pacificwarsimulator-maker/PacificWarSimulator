@@ -38,8 +38,8 @@
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
   // 11陣営・同盟グループ定義
-  const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH'];
-  const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP'] };
+  const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR'];
+  const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL';
   const getAlliedOwners = (side = 'JP') => { const ak = getAllianceKey(side); return ak === 'NEUTRAL' ? [] : (FACTION_ALLIANCES[ak] || []).filter((o) => o !== side); };
@@ -52,7 +52,7 @@
     const pair = [sideA, sideB];
     const hasChina = pair.includes('CN') || pair.includes('CCP');
     const hasAxisAsia = pair.includes('JP') || pair.includes('MAN') || pair.includes('TH');
-    const hasWesternAllies = pair.includes('US') || pair.includes('UK') || pair.includes('NL') || pair.includes('AU');
+    const hasWesternAllies = pair.includes('US') || pair.includes('UK') || pair.includes('NL') || pair.includes('AU') || pair.includes('FR');
     const hasEuropeanAxis = pair.includes('DE') || pair.includes('IT');
 
     if (hasChina && hasAxisAsia) return eraYear > 1937 || (eraYear === 1937 && eraMonth >= 7);
@@ -283,7 +283,7 @@
     JP: ['lexington_cv', 'yorktown_cv', 'wasp_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 'gridley_dd', 'benham_dd', 'benson_dd', 'bagley_dd', 'gato_ss', 's_boat_ss'],
     US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_cv', 'chitose_cs', 'fuso_bb', 'ise_bb', 'kongo_1935_bb', 'kongo_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_cl', 'mogami_ca', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'kagero_dd', 'asashio_dd', 'shiratsuyu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss', 'i_boat_ss', 'i_boat_c_ss', 'ro_boat_ss']
   };
-  const PREWAR_KNOWN_AIR = { JP: ['hawk_3', 'f2a_buffalo', 'tbd_devastator', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['a2n_90', 'a5m_96', 'd1a1_94', 'b2m_89', 'g2h_95', 'g3m_96', 'h4h_91', 'zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
+  const PREWAR_KNOWN_AIR = { JP: ['hawk_2', 'hawk_3', 'p2y_1', 'f4b_4', 'sbu_1', 'f2a_buffalo', 'tbd_devastator', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5'], US: ['a2n_90', 'a5m_96', 'd1a1_94', 'b2m_89', 'g2h_95', 'g3m_96', 'h4h_91', 'zero_21', 'val_11', 'kate_12', 'f1m2_pete', 'alf_94', 'mavis_97'] };
 
   function createDefaultIntelCatalog() {
     const cat = {};

@@ -64,6 +64,7 @@
     ['harbin', 'harbin_oil_basin', '北満松花江油田（大慶南翼鉱区）', 'oilField', 1938, 1, 12, 105, [150, 140, 100], 'ハルビン西方の松花江流域に広がる大規模油田地帯。鉄道ハブと直結し原油輸送に優れる。'],
     ['niigata', 'akita_yabase_deep', '八橋・院内深部油田層', 'oilField', 1937, 3, 6, 90, [140, 120, 80], '秋田・新潟油田地帯の深部掘削による国産原油増産計画。'],
     ['anzan', 'anzan_deep_iron', '鞍山・本渓湖大鉄鉱脈', 'ironMine', 1936, 5, 12, 90, [180, 150, 90], '満州最大の鉄鉱石埋蔵量を誇る露天掘り・深部鉱脈の全面開発。'],
+    ['lanzhou', 'yumen_oil_field', '玉門・老君廟油田', 'oilField', 1938, 2, 6, 105, [160, 140, 100], '甘粛省玉門で1938年に発見される中国初の近代油田。西北ルートの燃料自給を支える。'],
     ['batavia', 'sumatra_minas_oil', 'スマトラ・ミナス超大型油田', 'oilField', 1939, 6, 16, 105, [200, 160, 100], 'スマトラ島中部の世界最大級油田地帯の本格採掘開発。']
   ].map(([baseId, id, name, facilityKey, minYear, unlockLv, newMaxLv, surveyDays, [cement, iron, diesel], desc]) => [
     baseId,
@@ -106,7 +107,8 @@
     CN:  mkFp('CN',  '中華民国国民革命軍', '中華民国軍', 'ALLIES', 1935, 45, 1, 1, [4000, 7500, 12000, 10000, 4000], '広大な大陸戦線で日本軍の陸戦兵力を牽制し、援蒋ルート経由の海外支援を受けて抗戦を継続する。', { warWithJapanYear: 1937 }),
     CCP: mkFp('CCP', '中国共産党軍（八路軍・新四軍）', '中共軍', 'ALLIES', 1935, 25, 0, 1, [2500, 5500, 9500, 9000, 2500], '華北・華中の後方地域で遊撃戦を展開し、日本軍の補給線を攪乱する。', { warWithJapanYear: 1937 }),
     MAN: mkFp('MAN', '満州国軍', '満州国軍', 'AXIS', 1935, 40, 1, 1, [6000, 6000, 11000, 9000, 5500], '鞍山製鉄・撫順炭鉱人造石油・奉天造兵廠など満州の重工業で日満経済ブロックを支える。', { warWithAlliesYear: 1941 }),
-    TH:  mkFp('TH',  'タイ王国軍', 'タイ軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 })
+    TH:  mkFp('TH',  'タイ王国軍', 'タイ軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 }),
+    FR:  mkFp('FR',  'フランス領インドシナ', '仏印軍', 'ALLIES', 1935, 22, 0, 0, [4000, 3500, 7000, 6000, 3000], 'ハノイ総督府とサイゴン・カムラン湾を擁する仏領インドシナ。援蒋ルート（滇越鉄道）の入口を押さえる。', { warWithJapanYear: 1941 })
   };
 
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
@@ -195,7 +197,7 @@
     ['dutch_harbor', 'ダッチハーバー海軍基地', 'ダッチハーバー', 'US', 53.88, -166.54, 'zone_aleutians', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 130, 140, 110], ['attu', 'seattle'], {}],
     ['seattle', 'シアトル・ブレマートン軍港', 'シアトル', 'US', 47.60, -122.33, 'zone_us_west_coast', 2, 'major_island', 'airfield', 4, 5, true, [340, 380, 380, 350, 340], ['dutch_harbor', 'san_francisco'], { ironMine: 2, steelWorks: 3, bauxiteMine: 2, aluminumSmelter: 4, ammoFactory: 3, militaryFactory: 5, civilianFactory: 4 }],
     ['san_francisco', 'サンフランシスコ・メアアイランド軍港', 'サンフランシスコ', 'US', 37.78, -122.50, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [480, 520, 500, 450, 460], ['seattle', 'san_diego', 'pearl_harbor'], { oilField: 3, refinery: 4, ironMine: 3, steelWorks: 4, bauxiteMine: 3, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 3, militaryFactory: 6, civilianFactory: 6 }],
-    ['san_diego', 'サンディエゴ軍港（米太平洋艦隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor'], { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
+    ['san_diego', 'サンペドロ・サンディエゴ軍港（戦闘部隊母港）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [460, 500, 480, 440, 440], ['san_francisco', 'pearl_harbor'], { oilField: 4, refinery: 4, steelWorks: 2, aluminumSmelter: 3, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }]
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
@@ -481,11 +483,28 @@
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
+      // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
+      const industryOverride1935 = {
+        lanzhou: { oilField: 0, refinery: 0 },       // 玉門油田は1938年発見（潜在鉱床へ）
+        lashio: { oilField: 0 },                     // ラシオに油田なし
+        rangoon: { oilField: 0, refinery: 1 },       // シリアム精油所
+        singapore: { refinery: 0 },                  // 戦前シンガポールに製油所なし
+        hong_kong: { refinery: 0 },
+        shanghai: { refinery: 0 },
+        palau: { bauxiteMine: 1 }                    // 主産物は燐鉱石
+      };
+      const effectiveIndustry = is1935 && industryOverride1935[id] ? { ...(rawIndustry || {}), ...industryOverride1935[id] } : rawIndustry;
       if (is1935) {
         if (id === 'shanghai') { owner = 'CN'; name = '上海（中華民国・国際都市）'; }
         else if (id === 'qingdao') owner = 'CN';
         else if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル島（未開発）'; short = 'ガダルカナル'; airLv = 0; portLv = 1; }
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州委任統治領）'; airLv = 1; portLv = 3; }
+        else if (id === 'hanoi') { owner = 'FR'; name = 'ハイフォン・ハノイ（仏領インドシナ総督府）'; }
+        else if (id === 'saigon') { owner = 'FR'; name = 'サイゴン・カムラン湾泊地（仏領インドシナ）'; }
+        else if (id === 'dalian') { owner = 'JP'; }   // 関東州は日本租借地
+        else if (id === 'espiritu_santo') { owner = 'NEUTRAL'; name = 'エスピリトゥサント・ヌメア（英仏共同統治・仏領）'; airLv = 0; portLv = 2; }
+        else if (id === 'yanan') { owner = 'CN'; name = '延安（陝北）'; }  // 紅軍到達は1935年10月以降
+        else if (id === 'attu') { airLv = 0; }        // アレウト村のみ、守備隊なし
         else if (['kwajalein', 'saipan', 'iwo_jima', 'palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
@@ -494,28 +513,33 @@
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
+        if (is1935 && id === 'attu') return [];
         if (owner === 'JP') {
-          return is1935 && ['dalian', 'busan', 'keijo'].includes(id)
-            ? [{ id: `${id}_garrison`, name: `${short}駐屯師団・戦車隊`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, type89_iro: 10, daihatsu_lc: 8 } }]
+          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }];
+          return is1935 && ['busan', 'keijo'].includes(id)
+            ? [{ id: `${id}_garrison`, name: `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }]
             : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, daihatsu_lc: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
         }
         const presets = {
           CN:  [`国民革命軍 ${short}警備師団`, portLv >= 2 || tier === 1 ? 3600 : 2200, 95, { cn_75mm_field: 10, cn_20mm_aa: 6 }],
-          CCP: [`紅軍・八路軍 ${short}守備隊`, 1800, 95, { cn_75mm_field: 4 }],
+          CCP: [`紅軍 ${short}守備隊`, 1800, 95, { cn_75mm_field: 4 }],
+          FR:  [`仏印軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1200, 95, { cn_75mm_field: 8 }],
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }]
         };
         const [gName, mp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? { us_5in51_coastal: 2 } : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: org, equipment: eq }];
       };
 
+      // 1935年1月配備済みの機種のみ（九五陸攻・ホークIII・PBY-5は未登場）
       const initAir1935 = {
-        yokosuka: { a2n_90: 18, d1a1_94: 12, h4h_91: 4 }, tokyo: { a2n_90: 12 }, kure: { a2n_90: 12, b2m_89: 12 },
-        sasebo: { a2n_90: 12, g2h_95: 9, h4h_91: 4 }, takao_tw: { a2n_90: 12, g2h_95: 12 }, dalian: { a2n_90: 9, g2h_95: 6 },
-        mukden: { a2n_90: 9 }, nanjing: { hawk_3: 18 }, shanghai: { hawk_3: 15 }, wuhan: { hawk_3: 12 },
-        beiping: { hawk_3: 12 }, guangzhou: { hawk_3: 12 }, kunming: { hawk_3: 9 }, pearl_harbor: { pby_5: 6 }, singapore: { pby_5: 4 }
+        yokosuka: { a2n_90: 18, d1a1_94: 12, h4h_91: 4 }, kure: { a2n_90: 12, b2m_89: 12 },
+        sasebo: { a2n_90: 12, h4h_91: 4 },
+        nanjing: { hawk_2: 9 }, shanghai: { hawk_2: 9 }, wuhan: { hawk_2: 6 },
+        beiping: { hawk_2: 6 }, guangzhou: { hawk_2: 6 }, kunming: { hawk_2: 6 },
+        pearl_harbor: { p2y_1: 6 }, singapore: { singapore_3: 4 }
       };
 
-      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(rawIndustry, prodArr, portLv, airLv, isDockyard);
+      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, isDockyard);
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
@@ -565,24 +589,26 @@
 
     if (scenarioId === 'long_1935_01_01') {
       return [
+        // 1935年1月編成: 一航戦=龍驤・鳳翔、二航戦=赤城。比叡は練習艦、加賀は大改装中、最上・三隈は艤装中
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
+          mkShip('長門', 'nagato_bb', { alf_94: 2 }), mkShip('陸奥', 'nagato_bb', { alf_94: 2 }),
           mkShip('扶桑', 'fuso_bb', { alf_94: 2 }), mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
-          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('比叡', 'kongo_1935_bb', { alf_94: 2 }),
-          mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
+          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }),
+          mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, b2m_89: 12 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
           mkShip('吹雪', 'fubuki_dd'), mkShip('白雪', 'fubuki_dd'), mkShip('初雪', 'fubuki_dd'), mkShip('叢雲', 'fubuki_dd')
         ]),
         mkFleet('jp_1935_2nd_fleet', '第二艦隊（二航戦・条約型巡洋艦隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2900, [
-          mkShip('加賀', 'kaga_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }), mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, b2m_89: 12 }),
+          mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
           mkShip('妙高', 'myoko_ca', { alf_94: 2 }), mkShip('高雄', 'takao_ca', { alf_94: 2 }),
-          mkShip('最上', 'mogami_cl', { alf_94: 2 }), mkShip('三隈', 'mogami_cl', { alf_94: 2 }),
           mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
         ]),
-        mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・佐世保警備隊）', '第三艦隊', 'JP', 'CL', 'double_column', 'sasebo', 2100, [
+        mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・上海駐留）', '第三艦隊', 'JP', 'CL', 'double_column', 'shanghai', 2100, [
+          mkShip('出雲', 'myoko_ca', { alf_94: 1 }),
           mkShip('球磨', 'kuma_cl', { alf_94: 1 }), mkShip('多摩', 'kuma_cl', { alf_94: 1 }),
           mkShip('夕張', 'yubari_cl'), mkShip('天龍', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
         ]),
         mkFleet('jp_1935_sub_ron', '第一潜水戦隊（海大型潜水艦隊）', '第一潜戦', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊53', 'kaidai_ss')]),
-        mkFleet('jp_1935_south_seas', '第四艦隊（南洋警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'truk', 1800, [
+        mkFleet('jp_1935_south_seas', '南洋警備隊（委任統治領警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'palau', 1800, [
           mkShip('神通', 'sendai_cl', { alf_94: 1 }), mkShip('神風', 'kamikaze_dd'), mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
         ]),
         mkFleet('jp_1935_manchu_convoy', '日満連絡輸送船団（大連—北九州航路）', '日満輸送船団', 'JP', 'TP', 'double_column', 'dalian', 1500, [
@@ -597,13 +623,13 @@
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
           mkShip('海圻', 'kuma_cl'), mkShip('海琛', 'tenryu_cl')
         ]),
-        mkFleet('us_1935_pacific', '米合衆国艦隊（真珠湾・西岸警備隊）', '米太平洋警備', 'US', 'CV', 'double_column', 'pearl_harbor', 3200, [
-          mkShip('レキシントン', 'lexington_cv', { f4f_4: 12, sbd_3: 12 }), mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ファラガット', 'farragut_dd')
+        mkFleet('us_1935_pacific', '米合衆国艦隊・戦闘部隊（サンペドロ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3200, [
+          mkShip('レキシントン', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }), mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ファラガット', 'farragut_dd')
         ]),
         mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備隊）', '米アジア警備', 'US', 'CA', 'double_column', 'manila', 1600, [
           mkShip('ヒューストン', 'neworleans_ca'), mkShip('S-38', 's_boat_ss')
         ]),
-        mkFleet('uk_1935_china_station', '英支那艦隊（シンガポール警備隊）', '英極東警備', 'UK', 'CA', 'double_column', 'singapore', 1800, [
+        mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 1800, [
           mkShip('ケント', 'neworleans_ca'), mkShip('テネドス', 'farragut_dd')
         ])
       ];
@@ -646,7 +672,13 @@
       stockpile: createInitialStockpile(playerSide, sc.startYear),
       factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys, landConvoys: [],
       aidRoutes: createInitialAidRouteStates(sc.startYear),
-      intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {}, buildQueue: [], pendingEncounters: [],
+      intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {},
+      // 1935年1月時点で工事中の艦（加賀=一段甲板化改装1936年6月竣工、最上・三隈=1935年夏竣工）
+      buildQueue: sc.id === 'long_1935_01_01' ? [
+        { id: 'build_init_kaga', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kaga_cv', shipName: '加賀', daysLeft: 540, totalDays: 540 },
+        { id: 'build_init_mogami', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '最上', daysLeft: 210, totalDays: 210 },
+        { id: 'build_init_mikuma', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '三隈', daysLeft: 240, totalDays: 240 }
+      ] : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
   }

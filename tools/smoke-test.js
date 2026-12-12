@@ -55,6 +55,25 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const air = Object.values(b?.airUnits || {}).reduce((a, c) => a + c, 0);
   check(`1935年 ${id} に時代錯誤の航空機がいない`, air === 0, `air=${air}`);
 }
+// 1935年歴史考証A段階（所有者・時代錯誤機・使えない艦）
+{
+  const ownerOf = (id) => state.bases.find((x) => x.id === id)?.owner;
+  check('仏印はFR所有', ownerOf('hanoi') === 'FR' && ownerOf('saigon') === 'FR');
+  check('関東州はJP所有', ownerOf('dalian') === 'JP');
+  check('エスピリトゥサントは中立', ownerOf('espiritu_santo') === 'NEUTRAL');
+  check('延安は1935年1月時点でCN', ownerOf('yanan') === 'CN');
+  const allAir = state.bases.flatMap((b) => Object.keys(b.airUnits || {}));
+  check('1935年に九五陸攻・ホークIII・PBY-5がいない',
+    !allAir.includes('g2h_95') && !allAir.includes('hawk_3') && !allAir.includes('pby_5'), allAir.join(','));
+  const shipNames = state.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
+  check('加賀・比叡・最上・三隈は初期艦隊にいない',
+    !['加賀', '比叡', '最上', '三隈'].some((n) => shipNames.includes(n)), shipNames.join(','));
+  check('長門・陸奥が初期艦隊にいる', shipNames.includes('長門') && shipNames.includes('陸奥'));
+  check('加賀・最上・三隈は建造キューにある',
+    ['加賀', '最上', '三隈'].every((n) => (state.buildQueue || []).some((q) => q.shipName === n)));
+  const lanzhou = state.bases.find((x) => x.id === 'lanzhou');
+  check('蘭州に玉門油田が稼働していない', !(lanzhou.industry?.oilField > 0));
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');
