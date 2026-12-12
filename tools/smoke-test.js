@@ -85,6 +85,21 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const bd2 = api.getBaseResourceBreakdown(yokosuka2, state.factions);
   check('収支に維持消費が含まれる', bd2.food.consumed >= upkeep.food && bd2.avgas.consumed >= upkeep.avgas);
 }
+// 貿易契約（初期契約・交渉上限・輸出余力・毎ターン到着）
+{
+  check('初期貿易契約がある', (state.tradeContracts || []).length >= 5);
+  const capUS = api.getTradeCap(state, 'US', 'crudeOil');
+  check('米国原油の輸入上限が正の値', capUS >= 600, `cap=${capUS}`);
+  const r1 = api.setTradeContract(state, 'US', 'crudeOil', 100000);
+  check('上限を超える交渉は上限で頭打ち', r1.ok && r1.amount === capUS, JSON.stringify(r1));
+  api.setTradeContract(state, 'US', 'crudeOil', 600);
+  const tokyo = state.bases.find((b) => b.id === 'tokyo');
+  const before = tokyo.crudeOil;
+  api.processTradeContracts(state, []);
+  check('輸入原油が主要港へ到着する', tokyo.crudeOil > before, `before=${before} after=${tokyo.crudeOil}`);
+  check('輸出余力の範囲内に収まっている', api.getTradeContractCost(state, 'JP') <= api.getExportCapacity(state, 'JP'),
+    `cost=${api.getTradeContractCost(state, 'JP')} cap=${api.getExportCapacity(state, 'JP')}`);
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');

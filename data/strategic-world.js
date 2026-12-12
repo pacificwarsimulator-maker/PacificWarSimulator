@@ -80,6 +80,32 @@
     cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   outputsPerLv: { cement: 75 } }
   };
 
+  // === 貿易: 各国の輸出可能量（1ターンあたり上限）と価格係数 ===
+  // 史実の供給シェアを基礎にする（1935年日本の原油輸入は米国67%・蘭印・英領など）
+  const TRADE_EXPORT_CAPACITY = {
+    US: { crudeOil: 700, ironOre: 300, iron: 250, bauxite: 100 },
+    NL: { crudeOil: 450, bauxite: 250 },
+    UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150 },
+    AU: { ironOre: 300, bauxite: 150, food: 200 },
+    FR: { bauxite: 200, ironOre: 100, food: 150 },
+    MAN: { ironOre: 450, food: 350, iron: 150 },
+    TH: { food: 250 },
+    CN: { ironOre: 150, food: 200 },
+    DE: { iron: 150 }, IT: { iron: 100 }
+  };
+  const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5 };
+  // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）
+  const INITIAL_TRADE_CONTRACTS = [
+    ['US', 'crudeOil', 600], ['NL', 'crudeOil', 250],
+    ['UK', 'ironOre', 250], ['AU', 'ironOre', 200], ['MAN', 'ironOre', 300],
+    ['NL', 'bauxite', 200], ['FR', 'bauxite', 100], ['MAN', 'food', 150]
+  ].map(([partner, resourceKey, amountPerTurn], i) => ({
+    id: `trade_init_${i}`, owner: 'JP', partner, resourceKey, amountPerTurn, status: 'active'
+  }));
+  const INITIAL_DIPLOMACY = {
+    MAN: 80, TH: 20, DE: 10, IT: 10, US: 0, NL: 0, FR: 0, UK: -10, AU: -10, CN: -30, CCP: -50
+  };
+
   const STRATEGIC_SCENARIOS = [
     { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と12物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
@@ -694,6 +720,8 @@
       stockpile: createInitialStockpile(playerSide, sc.startYear),
       factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys, landConvoys: [],
       aidRoutes: createInitialAidRouteStates(sc.startYear),
+      tradeContracts: sc.id === 'long_1935_01_01' && playerSide === 'JP' ? INITIAL_TRADE_CONTRACTS.map((c) => ({ ...c })) : [],
+      diplomacy: Object.fromEntries(Object.entries(INITIAL_DIPLOMACY).map(([k, v]) => [k, { relation: v }])),
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {},
       // 1935年1月時点で工事中の艦（加賀=一段甲板化改装1936年6月竣工、最上・三隈=1935年夏竣工）
       buildQueue: sc.id === 'long_1935_01_01' ? [
@@ -709,7 +737,7 @@
     STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo,
     RESOURCE_CATEGORIES, RESOURCE_TYPES, RESOURCE_KEY_SET,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
-    STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES,
+    STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_TRADE_CONTRACTS, INITIAL_DIPLOMACY,
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, AID_CHIANG_ROUTES, createInitialAidRouteStates,
     JP_HOMELAND_BASE_IDS, isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,

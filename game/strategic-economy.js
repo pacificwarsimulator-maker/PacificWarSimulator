@@ -392,6 +392,66 @@
     });
   }
 
+  // === 貿易契約（外交画面で交渉、対価は民需工場の輸出余力） ===
+  function getExportCapacity(strategicState, owner = 'JP') {
+    const civLv = (strategicState.bases || []).filter((b) => b.owner === owner)
+      .reduce((a, b) => a + Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0)), 0);
+    return civLv * 60;
+  }
+  function getTradeContractCost(strategicState, owner = 'JP') {
+    const prices = global.SolomonStrategicWorld?.TRADE_PRICES || {};
+    return Math.round((strategicState.tradeContracts || []).filter((c) => c.owner === owner && c.status === 'active')
+      .reduce((a, c) => a + c.amountPerTurn * (prices[c.resourceKey] || 1), 0));
+  }
+  function getTradeCap(strategicState, partner, resourceKey) {
+    const world = global.SolomonStrategicWorld, logi = getLogi();
+    const baseCap = world?.TRADE_EXPORT_CAPACITY?.[partner]?.[resourceKey] || 0;
+    if (!baseCap) return 0;
+    const playerSide = strategicState.playerSide || 'JP';
+    if (logi.areFactionsAtWar?.(playerSide, partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) return 0;
+    const relation = strategicState.diplomacy?.[partner]?.relation ?? 0;
+    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)));
+  }
+  function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
+    const world = global.SolomonStrategicWorld;
+    const owner = strategicState.playerSide || 'JP';
+    if (!Array.isArray(strategicState.tradeContracts)) strategicState.tradeContracts = [];
+    const cap = getTradeCap(strategicState, partner, resourceKey);
+    const amount = Math.max(0, Math.min(cap, Math.round(amountPerTurn / 50) * 50));
+    const existing = strategicState.tradeContracts.find((c) => c.owner === owner && c.partner === partner && c.resourceKey === resourceKey);
+    const prevAmount = existing?.amountPerTurn || 0;
+    if (existing) existing.amountPerTurn = amount;
+    else if (amount > 0) strategicState.tradeContracts.push({ id: `trade_${partner}_${resourceKey}`, owner, partner, resourceKey, amountPerTurn: amount, status: 'active' });
+    const cost = getTradeContractCost(strategicState, owner), capacity = getExportCapacity(strategicState, owner);
+    if (cost > capacity) {
+      if (existing) existing.amountPerTurn = prevAmount;
+      else strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => !(c.partner === partner && c.resourceKey === resourceKey));
+      return { ok: false, reason: `輸出余力不足（必要${cost} / 余力${capacity}）。民需工場を増やすか他の契約を減らしてください。` };
+    }
+    strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => c.amountPerTurn > 0);
+    return { ok: true, amount, cap, cost, capacity };
+  }
+  function processTradeContracts(strategicState, logs = []) {
+    const logi = getLogi();
+    (strategicState.tradeContracts || []).forEach((c) => {
+      if (c.status !== 'active' || c.amountPerTurn <= 0) return;
+      if (logi.areFactionsAtWar?.(c.owner, c.partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) {
+        c.status = 'suspended';
+        if (c.owner === (strategicState.playerSide || 'JP')) logs.push(`【貿易遮断】${c.partner}との${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入契約は交戦により停止しました。`);
+        return;
+      }
+      // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）
+      const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && (b.portLv || 0) >= 3);
+      const capTotal = ports.reduce((a, b) => a + (b.maxStock?.[c.resourceKey] || 0), 0);
+      if (ports.length && capTotal > 0) {
+        ports.forEach((b) => {
+          const share = Math.round(c.amountPerTurn * (b.maxStock?.[c.resourceKey] || 0) / capTotal);
+          if (share > 0) { addToBaseMax(b, c.resourceKey, share); syncBaseFuelTotal(b); }
+        });
+      }
+    });
+  }
+
   // === 援蒋ルート稼働・遮断・諜報探知処理 ===
   function processAidChiangRoutes(strategicState, dateInfo, logs = []) {
     const world = global.SolomonStrategicWorld, logi = getLogi(), airApi = global.SolomonAircraft;
@@ -1522,6 +1582,7 @@
 
     processBaseIndustryAndRefining(strategicState);
     processFleetUpkeep(strategicState);
+    processTradeContracts(strategicState, logs);
     processAidChiangRoutes(strategicState, dateInfo, logs);
     processLandConvoyRoutes(strategicState, logs);
     processRailwayNetworkDistribution(strategicState);
@@ -1887,7 +1948,7 @@
 
   const strategicEconomyExports = {
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
-    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, getNationalLogisticsSummary,
+    exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processAidChiangRoutes, processRailwayNetworkDistribution, getBaseFacilityLimit,
     startFacilityConstruction, startDepositSurvey,

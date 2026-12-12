@@ -773,15 +773,33 @@
     openModal('strat-split-modal');
   }
 
+  let factionNotice = '';
   function renderFactionModal(ctxObj) {
-    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState } = ctxObj;
+    const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState, addStratLog } = ctxObj;
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3), playerSide = strategicState.playerSide || 'JP';
+    const exportCap = api.getExportCapacity ? api.getExportCapacity(strategicState, playerSide) : 0;
+    const tradeCost = api.getTradeContractCost ? api.getTradeContractCost(strategicState, playerSide) : 0;
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
       const isPlayer = fp.code === playerSide, isAlly = !isPlayer && isFriendlyOwner(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
       const rel = isPlayer ? '<span style="color:#60a5fa;">[自国・青]</span>' : isAlly ? '<span style="color:#4ade80;">[同盟・緑]</span>' : atWar ? '<span style="color:#f87171;">[交戦・赤]</span>' : '<span style="color:#facc15;">[非交戦・黄]</span>';
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name} (${fp.code})</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">工業力: <b>${fp.baseIndustry}</b> / 造船枠: <b>${fp.dockyardSlots}</b> / 研究枠: <b>${fp.researchSlots}</b></div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div></div>`;
+      const relation = strategicState.diplomacy?.[fp.code]?.relation;
+      const tradeRows = !isPlayer && world.TRADE_EXPORT_CAPACITY?.[fp.code] ? Object.keys(world.TRADE_EXPORT_CAPACITY[fp.code]).map((rk) => {
+        const cap = api.getTradeCap ? api.getTradeCap(strategicState, fp.code, rk) : 0;
+        const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === fp.code && c.resourceKey === rk)?.amountPerTurn || 0;
+        const label = api.getResourceLabel ? api.getResourceLabel(rk) : rk;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /T</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
+      }).join('') : '';
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name} (${fp.code})</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">工業力: <b>${fp.baseIndustry}</b> / 造船枠: <b>${fp.dockyardSlots}</b> / 研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 関係値: <b>${relation > 0 ? '+' : ''}${relation}</b>` : ''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
     }).join('');
-    $('faction-modal-body').innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）</div><div class="grid-2">${cards}</div>`;
+    $('faction-modal-body').innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出余力 <b>${tradeCost} / ${exportCap}</b>（民需工場の輸出品で支払い。輸入量は各国カードで±50/Tずつ交渉できます）${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div><div class="grid-2">${cards}</div>`;
+    bindAll($('faction-modal-body'), 'data-trade', (v) => {
+      const [partner, rk, delta] = v.split('|');
+      const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === partner && c.resourceKey === rk)?.amountPerTurn || 0;
+      const r = api.setTradeContract(strategicState, partner, rk, cur + Number(delta));
+      factionNotice = r.ok ? '' : r.reason;
+      if (r.ok && addStratLog) addStratLog(`【貿易交渉】${partner}からの${api.getResourceLabel ? api.getResourceLabel(rk) : rk}輸入を${r.amount}/Tに設定しました。`, 'diplomacy');
+      renderFactionModal(ctxObj);
+    });
     openModal('faction-modal');
   }
 
