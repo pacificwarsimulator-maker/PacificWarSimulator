@@ -469,7 +469,7 @@
 
       if (s >= 1.8 || (lm.spine && s >= 0.85)) {
         ctx.save(); ctx.clip();
-        if (s >= 1.8) {
+        if (s >= 1.8 && !coast) {
           tracePath(ctx, pts);
           ctx.strokeStyle = 'rgba(72,168,134,0.18)'; ctx.lineWidth = Math.min(22, 4.8 * Math.sqrt(s)); ctx.stroke();
           if (s >= 8.0) {
