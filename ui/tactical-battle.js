@@ -10,6 +10,21 @@
     mine0.forEach((u, i) => { u.tx = 2; u.ty = Math.min(H - 1, 1 + i * 2); });
     enemy0.forEach((u, i) => { u.tx = W - 3; u.ty = Math.min(H - 1, 1 + i * 2); });
     let selected = null;
+    // 拠点固有マップ: 拠点IDシードで地形生成（同じ拠点は常に同じ地形）
+    let seed = 0; for (const c of String(base.id)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    const srnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const TERRAIN = { plain:{label:'平地',cost:1,def:1,bg:'#166534'}, forest:{label:'森林',cost:2,def:1.3,bg:'#14532d'}, hill:{label:'丘陵',cost:2,def:1.25,bg:'#57534e'}, mountain:{label:'山地',cost:3,def:1.5,bg:'#44403c'}, city:{label:'市街',cost:2,def:1.4,bg:'#713f12'}, river:{label:'河川',cost:3,def:0.8,bg:'#0369a1'}, road:{label:'道路',cost:1,def:1,bg:'#a16207'} };
+    const terrain = [];
+    const riverX = 3 + Math.floor(srnd() * 8);
+    for (let y = 0; y < H; y++) { terrain[y] = []; for (let x = 0; x < W; x++) {
+      let t = 'plain'; const r = srnd();
+      if (x === riverX + (y % 3 === 0 ? 1 : 0)) t = 'river';
+      else if (y === Math.floor(H/2)) t = 'road';
+      else if (Math.abs(x-(W-3)) + Math.abs(y-Math.floor(H/2)) <= 2) t = 'city';
+      else if (r < 0.14) t = 'forest'; else if (r < 0.22) t = 'hill'; else if (r < 0.26) t = 'mountain';
+      terrain[y][x] = t;
+    } }
+    [...mine0, ...enemy0].forEach((u) => { u.ap = 4; });
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;';
     document.body.appendChild(modal);
@@ -22,13 +37,13 @@
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const u = [...mine, ...enemy].find((v) => v.tx === x && v.ty === y);
         const isBase = x === W - 3 && y === Math.floor(H / 2);
-        const bg = u ? (u.owner === playerSide ? '#0369a1' : '#991b1b') : isBase ? '#713f12' : ((x + y) % 2 ? '#14532d' : '#166534');
-        const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}` : isBase ? base.short : '';
+        const bg = u ? (u.owner === playerSide ? '#0369a1' : '#991b1b') : TERRAIN[terrain[y][x]].bg;
+        const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}${u.owner===playerSide?' AP'+(u.ap??4):''}` : isBase ? base.short : TERRAIN[terrain[y][x]].label;
         const sel = selected && u === selected ? 'outline:2px solid #facc15;' : '';
         grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}border:1px solid #052e16;color:#fff;font-size:9px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;min-height:34px;cursor:pointer;">${label}</div>`;
       }
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:12px;max-width:720px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
-        <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間</span>
+        <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間 ${(hour%24)>=18||(hour%24)<6?'🌙夜間（移動・命中低下）':'☀昼間'}</span>
         <div style="font-size:11px;margin:4px 0;">自軍ユニットをタップ→移動先マス、または隣接する敵をタップで攻撃。${selected ? `選択中: ${selected.name}` : ''}</div>
         <div style="display:grid;grid-template-columns:repeat(${W},1fr);gap:1px;">${grid}</div>
         <div style="margin:8px 0;font-size:12px;">自軍: ${mine.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>敵軍: ${enemy.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>
@@ -39,7 +54,7 @@
           <button id="tb-delegate" class="chip">AIに委任（決着まで自動）</button>
           <button id="tb-close" class="chip">中断して戻る</button>`}
         </div></div>`;
-      const step = (hours) => { const res = global.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
+      const step = (hours) => { [...mine, ...enemy].forEach((u) => { u.ap = 4; }); const res = global.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
       modal.querySelectorAll('[data-cell]').forEach((cell) => { cell.onclick = () => {
         if (done) return;
         const [x, y] = cell.dataset.cell.split(',').map(Number);
@@ -49,12 +64,19 @@
         const dist = Math.abs(selected.tx - x) + Math.abs(selected.ty - y);
         if (u && u.owner !== playerSide) {
           if (dist > 2) { logLines.push('敵が遠すぎます（射程2マス）。接近してください。'); render(); return; }
-          const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng())));
+          if ((selected.ap ?? 4) < 2) { logLines.push('行動力不足で攻撃できません（必要2）。'); render(); return; } selected.ap -= 2; const nightMul = ((hour%24)>=18||(hour%24)<6) ? 0.6 : 1; const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng()) * nightMul / TERRAIN[terrain[u.ty][u.tx]].def));
           u.manpower -= loss; logLines.push(`【攻撃】${selected.name}が${u.name}を攻撃、約${loss}名の損害。`);
           if (u.manpower <= 0) { base.groundUnits = base.groundUnits.filter((v) => v !== u); logLines.push(`・${u.name}は壊滅した。`); }
           hour += 1; render(); return;
         }
-        if (dist <= 3 && !u) { selected.tx = x; selected.ty = y; hour += 1; logLines.push(`【移動】${selected.name}が前進した。`); render(); }
+        if (!u) {
+          const cost = TERRAIN[terrain[y][x]].cost + Math.max(0, dist - 1);
+          if ((selected.ap ?? 4) < cost) { logLines.push(`行動力不足（必要${cost}・残${selected.ap ?? 4}）。1時間待機で回復します。`); render(); return; }
+          selected.ap = (selected.ap ?? 4) - cost; selected.tx = x; selected.ty = y;
+          const zoc = enemy.some((e) => Math.abs(e.tx - x) + Math.abs(e.ty - y) <= 1);
+          if (zoc) { selected.ap = 0; logLines.push(`【移動】${selected.name}が前進、敵ZOCに入り停止。`); } else logLines.push(`【移動】${selected.name}が${TERRAIN[terrain[y][x]].label}へ前進（AP残${selected.ap}）。`);
+          render();
+        }
       }; });
       const wait = modal.querySelector('#tb-wait'); if (wait) wait.onclick = () => step(1);
       const del = modal.querySelector('#tb-delegate'); if (del) del.onclick = () => { logLines.push('【委任】現地指揮官に戦闘を委任した。'); step(Math.max(1, 72 - hour)); };
