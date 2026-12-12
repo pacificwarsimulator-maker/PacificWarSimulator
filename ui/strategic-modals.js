@@ -250,7 +250,7 @@
       closeModal('logistics-summary-modal');
       if (b && smap?.focusGeo) {
         const c = $('strat-canvas');
-        smap.focusGeo(b.lat, b.lon, Math.max(4.8, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        smap.focusGeo(b.lat, b.lon, Math.max(9.0, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
       }
       updateAll();
     });
@@ -441,18 +441,19 @@
       const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0, milLv = activeBase.industry?.militaryFactory || 0;
 
       const filterDefs = isAir
-        ? [['all', 'すべて'], ['fighter', '戦闘機'], ['dive_bomber', '急降下爆撃'], ['torpedo_bomber', '艦攻・雷撃'], ['medium_bomber', '陸上攻撃機'], ['recon', '偵察・飛行艇・他']]
-        : [['all', 'すべて'], ['tank', '戦車・装甲車'], ['artillery', '野砲・重砲'], ['aa_gun', '高射砲・機関砲'], ['infantry', '歩兵・工兵・他']];
+        ? [['all', 'すべて'], ['fighter', '戦闘機'], ['diveBomber', '急降下爆撃'], ['torpedoBomber', '艦攻・雷撃'], ['levelBomber', '陸上攻撃機'], ['recon', '偵察・飛行艇・他']]
+        : [['all', 'すべて'], ['armor', '戦車・装甲車'], ['artillery', '野砲・重砲'], ['antiAir', '高射砲・機関砲'], ['infantry', '歩兵・工兵・他']];
       const activeKey = isAir ? activeAirFilter : activeGroundFilter;
       const filterBarHtml = mkFilterBar(filterDefs, activeKey, isAir ? 'data-air-filter' : 'data-ground-filter', '0 0 4px 0');
 
       const filteredCatalog = activeKey === 'all' ? rawCatalog : rawCatalog.filter((entry) => {
         if (isAir) {
-          const role = airApi?.AIRCRAFT_TYPES?.[entry.airKey]?.role || entry.role || 'fighter';
-          return activeKey === 'recon' ? !['fighter', 'dive_bomber', 'torpedo_bomber', 'medium_bomber'].includes(role) : role === activeKey;
+          const cat = airApi?.AIRCRAFT_TYPES?.[entry.airKey]?.category || entry.category || 'fighter';
+          return activeKey === 'recon' ? !['fighter', 'diveBomber', 'torpedoBomber', 'levelBomber'].includes(cat) : cat === activeKey;
         }
         const cat = groundApi?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.category || entry.category || 'artillery';
-        return activeKey === 'infantry' ? !['tank', 'artillery', 'aa_gun'].includes(cat) : cat === activeKey;
+        if (activeKey === 'artillery') return ['artillery', 'coastalArtillery'].includes(cat);
+        return activeKey === 'infantry' ? !['armor', 'artillery', 'coastalArtillery', 'antiAir'].includes(cat) : cat === activeKey;
       });
 
       const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv.${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
