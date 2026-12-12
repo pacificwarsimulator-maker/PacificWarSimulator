@@ -85,13 +85,12 @@
     modal.querySelector('#gm-close').onclick = () => modal.remove();
     modal.querySelectorAll('.gm-dest').forEach((btn) => { btn.onclick = () => {
       const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
-      if (!ids.length) { alert('移動させる部隊を選択してください。'); return; }
+      if (!ids.length) return;
       const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
       const friendly = dst.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
       const enemyThere = (dst.groundUnits || []).some((u) => u.owner !== playerSide && (u.manpower || 0) > 0);
-      if (!confirm(`選択部隊を${dst.short}へ${friendly ? '移動' : '進撃'}させますか？${enemyThere ? '\n※敵部隊がいるため、到着後に通知し陸戦開始を確認します。' : friendly ? '' : '\n※敵部隊がいないため、到着と同時に占領します。'}`)) return;
       const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState);
-      alert(res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。'));
+      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">OK</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); }; return;
       modal.remove(); renderDetailPanel();
     }; });
   }
