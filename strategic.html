@@ -49,6 +49,7 @@
     <button type="button" class="hdr-btn dock-btn" id="btn-open-dock">造船・改装</button>
     <button type="button" class="hdr-btn pool-btn" id="btn-open-factory">工場・備蓄</button>
     <button type="button" class="hdr-btn convoy-btn" id="btn-open-convoy">定期航路</button>
+    <button type="button" class="hdr-btn" id="btn-open-catalog">識別図譜</button>
     <button type="button" class="hdr-btn" id="btn-open-factions">外交</button>
     <button type="button" class="hdr-btn" id="btn-open-tactical">交戦なし</button>
   </nav>
@@ -97,6 +98,7 @@
 <div id="ferry-modal" class="modal-backdrop"><div class="modal-card" style="max-width:620px;"><div class="modal-head"><div id="ferry-modal-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">基地間自力空輸（フェリー移動）</div><button type="button" class="close-btn" data-close-modal="ferry-modal">閉じる ✕</button></div><div id="ferry-modal-body"></div></div></div>
 <div id="load-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">拠点からの地上部隊・12物資・備蓄機材積載（Loading）</div><button type="button" class="close-btn" data-close-modal="load-modal">閉じる ✕</button></div><div id="load-modal-body"></div></div></div>
 <div id="strat-split-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;"><div class="modal-head"><div id="strat-split-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">艦隊分離・分遣隊編制</div><button type="button" class="close-btn" data-close-modal="strat-split-modal">閉じる ✕</button></div><div id="strat-split-body"></div></div></div>
+<div id="catalog-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div style="font-weight:bold;font-size:13px;color:#ffd166;">海軍情報部・識別図譜（開発済・識別済兵器一覧）</div><button type="button" class="close-modal-btn" data-close-modal="catalog-modal">閉じる ✕</button></div><div id="catalog-body"></div></div></div>
 <div id="faction-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・11陣営外交ステータス（1935〜1948）</div><button type="button" class="close-btn" data-close-modal="faction-modal">閉じる ✕</button></div><div id="faction-modal-body"></div></div></div>
 <div id="encounter-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;border-color:#ff4d4f;"><div class="modal-head"><div id="encounter-modal-title" style="font-weight:bold;font-size:13px;color:#ffa39e;">[交戦発生] 海域交戦 — 指揮方針の選択</div><button type="button" class="close-btn" data-close-modal="encounter-modal">閉じる</button></div><div id="encounter-modal-body"></div></div></div>
 
@@ -115,7 +117,8 @@
       ['data/tech-tree.js', 'SolomonTechTree'], ['game/logistics.js', 'SolomonLogistics'], ['game/recon-combat.js', 'SolomonReconCombat'],
       ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
       ['game/strategic-ai.js', 'SolomonStrategicAI'], ['data/strategic-world.js', 'SolomonStrategicWorld'],
-      ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'], ['ui/strategic-modals.js', 'SolomonStrategicUI']
+      ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'],
+      ['ui/tactical-modals.js', 'SolomonTacticalUI'], ['ui/strategic-modals.js', 'SolomonStrategicUI']
     ];
     const statusHtml = checks.map(([file, keyOrFn]) => {
       const ok = typeof keyOrFn === 'function' ? keyOrFn() : Boolean(window[keyOrFn]);
@@ -147,13 +150,14 @@
 <script src="./data/strategic-world.js"></script>
 <script src="./map/strategic-map.js"></script>
 <script src="./ui/common.js"></script>
+<script src="./ui/tactical-modals.js"></script>
 <script src="./ui/strategic-modals.js"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround;
-  const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !stratAi || !ui || !cui || !shipApi || !airApi || !groundApi) {
+  const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, tacUi = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
+  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi) {
     window.__PWS_RENDER_BOOT_ERROR__?.('必須モジュールの初期化が未完了のため起動を停止しました。');
     return;
   }
@@ -243,6 +247,7 @@
       st.pendingEncounters = Array.isArray(st.pendingEncounters) ? st.pendingEncounters : [];
       st.autoConvoys = Array.isArray(st.autoConvoys) ? st.autoConvoys : [];
       st.facilityQueue = Array.isArray(st.facilityQueue) ? st.facilityQueue : [];
+      st.intelCatalog = api.ensureIntelCatalog ? api.ensureIntelCatalog(st.intelCatalog) : (st.intelCatalog || {});
       api.migrateStrategicBasesTo12Resources?.(st);
       api.ensureStrategicStockpile?.(st);
       (api.ALL_FACTIONS || ['JP', 'US']).forEach((code) => {
@@ -593,6 +598,7 @@
     $('btn-open-dock').onclick = () => ui.renderDockModal(getUiCtx());
     $('btn-open-factory').onclick = () => ui.renderFactoryAndPoolModal(getUiCtx());
     $('btn-open-convoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
+    $('btn-open-catalog').onclick = () => tacUi.renderCatalogModal(strategicState);
     $('btn-open-factions').onclick = () => ui.renderFactionModal(getUiCtx());
     $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx()) : addStratLog('現在交戦中の海域はありません。');
     $('btn-save-strat').onclick = () => { localStorage.setItem('pacificwar_strategic_save', serializeSave(strategicState)); addStratLog('戦略セーブデータを軽量正規化形式でブラウザに保存しました。'); };
