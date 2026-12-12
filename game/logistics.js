@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const RAD = Math.PI / 180;
   function calcNauticalMiles(lat1, lon1, lat2, lon2) {
     const dLat = (lat2 - lat1) * RAD, dLon = (lon2 - lon1) * RAD;
@@ -215,7 +216,7 @@
 
     if (!opts.isCombatReport) {
       const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
-      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (1 + (Math.random() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32))));
+      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32))));
       const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
       snap.confirmedAirKeys = lv >= 2 ? keys.slice(0, 3) : [];
       if (lv >= 2) {

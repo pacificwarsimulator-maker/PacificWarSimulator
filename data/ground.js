@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   // 陸軍工廠生産・備蓄プール解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?]
   const mkGroundBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null) => ({
     minYear, lotSize, buildDays, cost, scrap, ...(reqTech ? { reqTech } : {})
@@ -176,14 +177,14 @@
     const applyCasualties = (units, enemyPower, ownPower, isDef) => {
       const totalMen = units.reduce((a, u) => a + (u.manpower || 0), 0);
       if (totalMen <= 0) return { lostMen: 0 };
-      const rawLoss = Math.min(totalMen * 0.24, Math.max(6, Math.round((enemyPower / Math.max(20, ownPower)) * 28 * scale * (0.8 + Math.random() * 0.4))));
+      const rawLoss = Math.min(totalMen * 0.24, Math.max(6, Math.round((enemyPower / Math.max(20, ownPower)) * 28 * scale * (0.8 + rngRandom() * 0.4))));
       const orgLoss = Math.min(18, Math.max(2, Math.round((enemyPower / Math.max(25, ownPower)) * 7 * scale)));
       let lostMen = 0;
       units.forEach((u) => {
         if ((u.manpower || 0) <= 0) return;
         const share = Math.min(u.manpower, Math.max(1, Math.round(rawLoss * (u.manpower / totalMen))));
         u.manpower = Math.max(0, u.manpower - share); u.orgPct = Math.max(5, (u.orgPct ?? 100) - orgLoss); lostMen += share;
-        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && Math.random() < 0.08 * scale) u.equipment[wk] = cnt - 1; });
+        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && rngRandom() < 0.08 * scale) u.equipment[wk] = cnt - 1; });
       });
       if (isDef && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(4, Math.round(totalMen * 0.008 * scale))));
       return { lostMen };
@@ -242,7 +243,7 @@
         const terrain = LAND_TERRAIN_TYPES[u.marching.terrain] || LAND_TERRAIN_TYPES.coastal_track;
         const hasHeavy = Object.entries(u.equipment || {}).some(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
         u.marching.progressNm = Number(((u.marching.progressNm || 0) + 1.45 * (hasHeavy ? terrain.heavySpeedMul : terrain.speedMul)).toFixed(2));
-        if (terrain.armorAttrition > 0 && u.equipment && Math.random() < terrain.armorAttrition) {
+        if (terrain.armorAttrition > 0 && u.equipment && rngRandom() < terrain.armorAttrition) {
           const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
           if (armorKey) {
             u.equipment[armorKey] -= 1;

@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
 
   function evaluateHiddenBaseDiscovery(fleets, airFlights, baseList = null, playerSide = 'JP', phase = 'day') {
@@ -26,11 +27,11 @@
         || fFlights.find((fl) => logi.calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= airWatchRange);
 
       if (observedUnit && sigintBases.length) {
-        const dfHits = sigintBases.filter((sb) => logi.calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && Math.random() < 0.30);
+        const dfHits = sigintBases.filter((sb) => logi.calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && rngRandom() < 0.30);
         if (dfHits.length >= 2) {
           hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
           logs.push(`【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
-        } else if (dfHits.length === 1 && Math.random() < 0.45) {
+        } else if (dfHits.length === 1 && rngRandom() < 0.45) {
           logs.push(`【怪電波傍受】${dfHits[0].short}が${logi.bearingToCompass(logi.calcBearingDeg(dfHits[0].lat, dfHits[0].lon, hb.lat, hb.lon))}方位の島嶼部から発せられる正体不明の短波無線を傍受（発信源未特定）。`);
         }
       }
@@ -95,10 +96,10 @@
     let note = '遠距離視認のため隻数・艦種に誤差を含む可能性あり';
     if (targetFleet.type === 'SS') {
       note = '水中聴音・潜望鏡視認による推定（隻数・艦型に誤差あり）';
-    } else if (Math.random() < 0.45) {
-      if ((est.CA || 0) >= 2 && !est.CV && Math.random() < 0.5) { est.CA--; est.CV = 1; note = '大型巡洋艦の艦影を空母と誤認している可能性あり'; }
-      else if ((est.TP || 0) >= 2 && !est.CV && Math.random() < 0.4) { est.TP--; est.CV = 1; note = '大型輸送船を空母と誤認している可能性あり'; }
-      else if ((est.DD || 0) >= 2) est.DD = Math.max(1, est.DD + (Math.random() < 0.6 ? 1 : -1));
+    } else if (rngRandom() < 0.45) {
+      if ((est.CA || 0) >= 2 && !est.CV && rngRandom() < 0.5) { est.CA--; est.CV = 1; note = '大型巡洋艦の艦影を空母と誤認している可能性あり'; }
+      else if ((est.TP || 0) >= 2 && !est.CV && rngRandom() < 0.4) { est.TP--; est.CV = 1; note = '大型輸送船を空母と誤認している可能性あり'; }
+      else if ((est.DD || 0) >= 2) est.DD = Math.max(1, est.DD + (rngRandom() < 0.6 ? 1 : -1));
     }
     return {
       count: Object.values(est).reduce((a, b) => a + b, 0),
@@ -163,7 +164,7 @@
       const effProb = Math.max(0.15, sigintProb - antiSigint * 0.5);
       const hits = intelBases
         .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
-        .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < effProb)
+        .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < effProb)
         .map((x) => `${x.b.short}より${logi.bearingToCompass(logi.calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
       if (hits.length) {
         reports.push(`【通信傍受】${hits.join('・')}に${ef.type === 'SS' ? `${logi.ownerLabel(ef.owner)}潜水艦` : `${logi.ownerLabel(ef.owner)}艦隊`}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
@@ -204,7 +205,7 @@
             const s = logi.getFleetSensors(fl, phase, factions?.[fl.owner]);
             const effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv));
             const d = logi.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
-            if (d <= effSonar && Math.random() < (prevVis ? 0.85 : 0.65)) {
+            if (d <= effSonar && rngRandom() < (prevVis ? 0.85 : 0.65)) {
               const lv = d <= 3 ? 2 : 1;
               if (!best || lv > best.lv || d < best.dist) best = { name: `${fl.short}(聴音)`, dist: d, rangeNm: effSonar, srcType: 'fleet', lv, isRadar: false, isSilent: fl.radioSilence !== false, isShadowing: false };
             }
@@ -212,7 +213,7 @@
           if (phase !== 'night' && ef.subDepth === 'periscope') {
             fFlights.forEach((af) => {
               const d = logi.calcPointToSegmentNm(ef.lat, ef.lon, af.prevLat, af.prevLon, af.lat, af.lon);
-              if (d <= 12 && Math.random() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false };
+              if (d <= 12 && rngRandom() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false };
             });
           }
         } else {
@@ -223,7 +224,7 @@
             const d = (srcType === 'flight' && typeof prevLat === 'number') ? logi.calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : logi.calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
-            if (Math.random() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
+            if (rngRandom() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
             let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
             if (isSilent && lv > 2) lv = 2;
             if (!best || lv > best.lv || (lv === best.lv && !isSilent && best.isSilent) || (lv === best.lv && d < best.dist)) {
@@ -287,7 +288,7 @@
             if (involvesPlayer) { logs.push(...subLogs); combatMarkers.push({ lat: surfF.lat, lon: surfF.lon, label: `雷撃:${subF.short}→${surfF.short}`, kind: 'submarine' }); }
           }
 
-          if ((surfF.ships || []).some((sh) => !sh.sunk) && (subF.ships || []).some((sh) => !sh.sunk) && (subAttacked || subF.subDepth === 'surface' || (dist <= sonarRange && Math.random() < (surfF.aswSweepMode ? 0.85 : 0.65))) && shipApi.resolveAswCounterAttack) {
+          if ((surfF.ships || []).some((sh) => !sh.sunk) && (subF.ships || []).some((sh) => !sh.sunk) && (subAttacked || subF.subDepth === 'surface' || (dist <= sonarRange && rngRandom() < (surfF.aswSweepMode ? 0.85 : 0.65))) && shipApi.resolveAswCounterAttack) {
             registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog);
             const aswLogs = shipApi.resolveAswCounterAttack(surfF, subF, dist, phase, factions, intelCatalog, Boolean(surfF.aswSweepMode));
             if (aswLogs.length) {

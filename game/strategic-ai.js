@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
   const getWorld = () => global.SolomonStrategicWorld || {};
   const getEcon = () => global.SolomonStrategicEconomy || {};
@@ -187,7 +188,7 @@
       const totalAir = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
       const airCap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0);
       if (airCap > totalAir + 6 && airCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
-        const pick = airCat[Math.floor(Math.random() * airCat.length)];
+        const pick = airCat[Math.floor(rngRandom() * airCat.length)];
         const addCnt = Math.min(pick.lotSize || 6, airCap - totalAir);
         if (addCnt > 0) {
           b.aluminum = Math.max(0, (b.aluminum || 0) - 65);
@@ -199,7 +200,7 @@
       }
 
       if (atWar && groundCat.length && (b.iron || 0) >= 70 && (b.ammo || 0) >= 60) {
-        const gPick = groundCat[Math.floor(Math.random() * groundCat.length)];
+        const gPick = groundCat[Math.floor(rngRandom() * groundCat.length)];
         const unit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
         if (unit) {
           b.iron = Math.max(0, (b.iron || 0) - 55);
@@ -293,8 +294,8 @@
 
       // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
       if (f.type === 'TP') {
-        if (ownPorts.length >= 2 && Math.random() < 0.35) {
-          const dest = ownPorts[Math.floor(Math.random() * ownPorts.length)];
+        if (ownPorts.length >= 2 && rngRandom() < 0.35) {
+          const dest = ownPorts[Math.floor(rngRandom() * ownPorts.length)];
           if (dest && dest.id !== f.dockedBaseId) {
             f.dockedBaseId = null;
             f.waypoints = [[dest.lat, dest.lon]];
@@ -309,14 +310,14 @@
         .filter((x) => x.dist <= 950)
         .sort((a, b) => a.dist - b.dist)[0];
 
-      if (nearbyEnemy && Math.random() < 0.55) {
+      if (nearbyEnemy && rngRandom() < 0.55) {
         f.dockedBaseId = null;
         f.waypoints = [[nearbyEnemy.ef.lat, nearbyEnemy.ef.lon]];
         return;
       }
 
-      if (priorityZones.length && Math.random() < 0.45) {
-        const targetZone = priorityZones[Math.floor(Math.random() * priorityZones.length)];
+      if (priorityZones.length && rngRandom() < 0.45) {
+        const targetZone = priorityZones[Math.floor(rngRandom() * priorityZones.length)];
         if (targetZone && targetZone.id !== f.strategicZoneId) {
           f.dockedBaseId = null;
           f.waypoints = [[targetZone.lat, targetZone.lon]];

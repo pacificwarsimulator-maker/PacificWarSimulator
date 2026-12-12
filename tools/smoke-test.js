@@ -26,9 +26,10 @@ function check(name, cond, detail = '') {
 }
 
 const loadOrder = [
-  'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
+  'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/logistics.js', 'game/recon-combat.js',
-  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-ai.js',
+  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-trade.js',
+  'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
@@ -37,7 +38,7 @@ for (const f of loadOrder) {
   try { vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); }
   catch (e) { check(`load ${f}`, false, e.message); }
 }
-for (const g of ['SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
+for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
   'SolomonCommonUI', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
@@ -140,6 +141,16 @@ for (const id of ['rabaul', 'guadalcanal']) {
     launched = aiLogs.some((l) => l.includes('AI侵攻作戦'));
   }
   check('AIが侵攻作戦を開始する', launched);
+}
+// シード付き乱数の再現性（同じシード・同じ操作で同じ結果）
+{
+  const run = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 123456789;
+    for (let i = 0; i < 30; i++) { api.processStrategicTurn(st); globalThis.SolomonStrategicAI.processStrategicAITurn(st, []); }
+    return JSON.stringify(st.bases.map((b) => [b.owner, Math.round(b.crudeOil || 0), Math.round(b.ammo || 0)]));
+  };
+  check('同じシードで同じ結果になる', run() === run());
 }
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {

@@ -723,6 +723,7 @@
       tradeContracts: sc.id === 'long_1935_01_01' && playerSide === 'JP' ? INITIAL_TRADE_CONTRACTS.map((c) => ({ ...c })) : [],
       diplomacy: Object.fromEntries(Object.entries(INITIAL_DIPLOMACY).map(([k, v]) => [k, { relation: v }])),
       declaredWars: [],
+      rngSeed: (Date.now() ^ 0x85ebca6b) >>> 0,
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {},
       // 1935年1月時点で工事中の艦（加賀=一段甲板化改装1936年6月竣工、最上・三隈=1935年夏竣工）
       buildQueue: sc.id === 'long_1935_01_01' ? [

@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
 
   const SUB_PATROL_ANCHORS = {
@@ -77,10 +78,10 @@
         if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
         const hits = sigintBases
           .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
-          .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && Math.random() < aiSigintProb);
+          .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < aiSigintProb);
         if (hits.length) {
           const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
-          const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (Math.random() - 0.5) * 45)) : 240);
+          const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (rngRandom() - 0.5) * 45)) : 240);
           sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
           Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
         }

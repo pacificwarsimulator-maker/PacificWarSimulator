@@ -1,4 +1,5 @@
 (function(global) {
+  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const FLEET_SIZE_RULES = { defaultMaxShips: 20, absoluteMaxShips: 25, eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 } };
 
   const SHIP_ROLE_DEFS = {
@@ -204,11 +205,11 @@
   const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
   const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 35) <= 30 ? 60 : (buoyancy || 35) <= 55 ? 48 : 38;
   const getAliveShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk);
-  const pickRandomShip = (ships) => { const c = (ships || []).filter((sh) => !sh.sunk); return c.length ? c[Math.floor(Math.random() * c.length)] : null; };
+  const pickRandomShip = (ships) => { const c = (ships || []).filter((sh) => !sh.sunk); return c.length ? c[Math.floor(rngRandom() * c.length)] : null; };
   const pickWeightedShip = (ships, weightFn) => {
     const pool = [];
     (ships || []).forEach((sh) => { if (!sh.sunk) { const w = weightFn(SHIP_CLASSES[sh.classKey]?.role || 'DD'); for (let i = 0; i < w; i++) pool.push(sh); } });
-    return pool[Math.floor(Math.random() * pool.length)] || null;
+    return pool[Math.floor(rngRandom() * pool.length)] || null;
   };
 
   const AUX_SHIP_ROLES = new Set(['TP', 'AO', 'AR', 'AF', 'LSV']);
@@ -439,7 +440,7 @@
     const midFlood = ship.parts.filter((p) => p.pos === 'mid').reduce((a, p) => a + p.flood, 0);
     ship.parts.filter((p) => p.type === 'generator').forEach((g) => {
       if (!g.submerged && midFlood >= floodThreshold) { g.submerged = true; logs.push(`・${ship.name}の${g.label}が浸水により水没停止！`); }
-      else if (allowRecovery && g.submerged && midFlood <= 1 && Math.random() < 0.25) { g.submerged = false; logs.push(`・${ship.name}の${g.label}が排水により復旧。`); }
+      else if (allowRecovery && g.submerged && midFlood <= 1 && rngRandom() < 0.25) { g.submerged = false; logs.push(`・${ship.name}の${g.label}が排水により復旧。`); }
     });
   }
 
@@ -459,7 +460,7 @@
     const spreadBlast = (baseDmg) => {
       const splash = pickRandomShip(ship.parts.filter((p) => p !== target && p.pos === target.pos && p.hp > 0));
       if (!splash) return;
-      splash.hp = Math.max(0, splash.hp - Math.max(6, Math.round(baseDmg * (0.28 + Math.random() * 0.20) * (PART_TYPES[splash.type]?.fragility || 1.0))));
+      splash.hp = Math.max(0, splash.hp - Math.max(6, Math.round(baseDmg * (0.28 + rngRandom() * 0.20) * (PART_TYPES[splash.type]?.fragility || 1.0))));
       if (splash.hp === 0) logs.push(`・爆風・破片により${ship.name}の${splash.label}も破壊！`);
     };
 
@@ -469,7 +470,7 @@
       target.flood = Math.min(2, target.flood + (dmg >= 36 ? 2 : 1));
       logs.push(`${ship.name}の${target.label}に${kind === 'limpet' ? '吸着爆雷が炸裂' : '魚雷命中'}（浸水発生・健全度${target.hp}%）！`);
       spreadBlast(dmg);
-      if (target.type === 'magazine' && dmg >= 44 && Math.random() < 0.48) {
+      if (target.type === 'magazine' && dmg >= 44 && rngRandom() < 0.48) {
         ship.sunk = true; ship.sunkReason = '弾薬庫誘爆（雷撃）';
         return [...logs, `【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`];
       }
@@ -497,8 +498,8 @@
 
       const zone = PART_TYPES[target.type]?.zone || 'upper';
       const canCauseFlood = kind === 'shell'
-        ? (zone === 'lower' && pen >= 12 && (dmg >= 28 || (base.buoyancy || 35) <= 65) && Math.random() < 0.64)
-        : (zone === 'lower' && (dmg >= 26 || (base.buoyancy || 35) <= 85) && Math.random() < 0.76);
+        ? (zone === 'lower' && pen >= 12 && (dmg >= 28 || (base.buoyancy || 35) <= 65) && rngRandom() < 0.64)
+        : (zone === 'lower' && (dmg >= 26 || (base.buoyancy || 35) <= 85) && rngRandom() < 0.76);
       if (canCauseFlood) {
         target.flood = Math.min(2, target.flood + (dmg >= 55 ? 2 : 1));
         logs.push(`・被弾の衝撃で${ship.name}の${target.label}外板に破口が生じ浸水！`);
@@ -507,15 +508,15 @@
       const isRearming = Boolean(hitSpec?.isRearming);
       const isTankerFire = base.role === 'AO' ? 0.25 : 0;
       const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.80) : target.type === 'torpedo' ? 0.62 : (kind === 'shell' && pen < 14 ? 0.48 : 0.38);
-      if (Math.random() < Math.min(0.98, baseFireProb + isTankerFire + (hitSpec?.fireBonus || 0))) {
+      if (rngRandom() < Math.min(0.98, baseFireProb + isTankerFire + (hitSpec?.fireBonus || 0))) {
         target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
         logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}の${target.label}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}の${target.label}で火災発生！`);
       }
-      if (target.type === 'torpedo' && dmg >= 28 && Math.random() < 0.34) {
+      if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.34) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
         return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`];
       }
-      if (target.type === 'magazine' && target.hp <= 48 && Math.random() < 0.54) {
+      if (target.type === 'magazine' && target.hp <= 48 && rngRandom() < 0.54) {
         ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
         return [...logs, `【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`];
       }
@@ -537,10 +538,10 @@
     parts.forEach((p) => {
       if (p.fire > 0) {
         p.hp = Math.max(0, p.hp - p.fire * 12);
-        if (Math.random() < 0.18 && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
-      } else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && Math.random() < 0.13) {
+        if (rngRandom() < 0.18 && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
+      } else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && rngRandom() < 0.13) {
         p.fire = 1; logs.push(`・${ship.name}の${p.label}へ火災が延焼！`);
-        if (p.type === 'magazine' && Math.random() < 0.40) {
+        if (p.type === 'magazine' && rngRandom() < 0.40) {
           ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発';
           logs.push(`【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`);
         }
@@ -551,7 +552,7 @@
     parts.forEach((p) => {
       if (p.flood > 0) {
         p.hp = Math.max(0, p.hp - p.flood * 5);
-        if (Math.random() < (0.06 + powerRatio * 0.18) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
+        if (rngRandom() < (0.06 + powerRatio * 0.18) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
       }
     });
 
@@ -564,7 +565,7 @@
     updateGeneratorsByFlooding(ship, base, logs, true);
 
     const prop = parts.find((p) => p.type === 'propulsion');
-    if (prop && prop.hp === 0 && Math.random() < 0.18) { prop.hp = 25; logs.push(`・${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`); }
+    if (prop && prop.hp === 0 && rngRandom() < 0.18) { prop.hp = 25; logs.push(`・${ship.name}の舵・推進器の応急修理に成功（低速航行可能）。`); }
     return logs;
   }
 
@@ -699,8 +700,8 @@
       sh.torpCount -= salvo; totalTorpsFired += salvo;
       const baseHitProb = Math.min(0.46, (0.20 + (isWolfpack ? 0.06 : 0)) * (['JP', 'IT', 'DE'].includes(subFleet.owner) ? 1.15 : 1.0) * (phase === 'night' && subFleet.subDepth === 'surface' ? 1.12 : 1.0) * (targetFleet.zigzag ? 0.72 : 1.0) / Math.max(0.8, defForm.evasionMul || 1.0));
       for (let i = 0; i < salvo; i++) {
-        if (Math.random() < baseHitProb) {
-          if (isUsEarlyMk14 && Math.random() < 0.48) { dudCount++; continue; }
+        if (rngRandom() < baseHitProb) {
+          if (isUsEarlyMk14 && rngRandom() < 0.48) { dudCount++; continue; }
           totalHits++;
           const victim = pickWeightedShip(targetShips, subWeight);
           if (victim) {
@@ -742,7 +743,7 @@
         let hits = 0;
         gunEscorts.slice(0, 4).forEach((sh) => {
           const st = getShipEffectiveStats(sh, escFact), gunTarget = pickRandomShip(subShips);
-          if (gunTarget && Math.random() < Math.min(0.45, 0.22 / stealthDiv)) { hits++; applyHitToShip(gunTarget, { kind: 'shell', penetration: st.gunPen, power: Math.round(st.gunPower * 0.85) }).forEach((m) => logs.push(m)); }
+          if (gunTarget && rngRandom() < Math.min(0.45, 0.22 / stealthDiv)) { hits++; applyHitToShip(gunTarget, { kind: 'shell', penetration: st.gunPen, power: Math.round(st.gunPower * 0.85) }).forEach((m) => logs.push(m)); }
         });
         if (!hits) logs.push(`・砲弾は水柱を上げるのみで命中せず、${subFleet.short}は急速潜航を開始！`);
         if (getAliveShips(subFleet).length && (subFleet.batteryPct ?? 100) > 10) { subFleet.subDepth = 'periscope'; subFleet.suppressedTurns = Math.max(subFleet.suppressedTurns || 0, 1); logs.push(`・${subFleet.short}は急速潜航で水没退避！`); }
@@ -756,7 +757,7 @@
     logs.push(`【対潜爆雷攻撃${isSweep ? '・掃討' : ''}】${escortFleet.short}（対潜値${aswPower}）が水中聴音で${subFleet.short}を捕捉し爆雷を投下！`);
 
     const subTarget = pickRandomShip(subShips);
-    if (subTarget && Math.random() < Math.min(0.62, ((aswPower / 75) * 0.34 * deepAvoidMul) / stealthDiv)) {
+    if (subTarget && rngRandom() < Math.min(0.62, ((aswPower / 75) * 0.34 * deepAvoidMul) / stealthDiv)) {
       applyHitToShip(subTarget, { kind: 'depthCharge', penetration: 12, power: Math.round((28 + Math.min(34, aswPower * 0.45)) * (hasDeepAswTech ? 1.2 : 1.0)) }).forEach((m) => logs.push(m));
       if (subTarget.sunk) logistics?.recordCatalogIntel?.(intelCatalog, escortFleet.owner, 'ships', subTarget.classKey, 3, '爆雷攻撃による撃沈戦果を通じ敵潜の耐圧深度・構造を解明');
     } else logs.push(`・爆雷は至近で炸裂するも致命傷を与えず（${subFleet.short}を制圧・深々度へ退避強制）。`);
@@ -805,9 +806,9 @@
 
         const salvos = st.role === 'BB' || st.role === 'CA' ? 2 : 1;
         const baseHitProb = Math.min(0.65, 0.24 * distAccFactor * nightSkillMul * (hasSurfaceRadar ? (isNight ? 1.38 : 1.15) : 1.0) * (attForm.gunMul || 1.0) * ammoMul / evasionDiv);
-        const shellPower = Math.round(st.gunPower * (attForm.gunMul || 1.0) * (0.85 + Math.random() * 0.3));
+        const shellPower = Math.round(st.gunPower * (attForm.gunMul || 1.0) * (0.85 + rngRandom() * 0.3));
         for (let i = 0; i < salvos; i++) {
-          if (Math.random() < baseHitProb) {
+          if (rngRandom() < baseHitProb) {
             const target = pickWeightedShip(defShips, targetWeight);
             if (target) {
               gunHits++;
@@ -830,7 +831,7 @@
           torpLaunched += launchCount;
           const torpHitProb = Math.min(0.55, 0.22 * (isAxis ? 1.25 : 0.90) * (attForm.torpMul || 1.0) * (isNight ? 1.20 : 0.85) * ammoMul / evasionDiv);
           for (let t = 0; t < launchCount; t++) {
-            if (Math.random() < torpHitProb) {
+            if (rngRandom() < torpHitProb) {
               const target = pickWeightedShip(defShips, targetWeight);
               if (target) {
                 torpHits++;
@@ -850,8 +851,8 @@
     const radarStrikeSide = !isAxisSide(fleetA.owner) ? fleetA : fleetB;
     const rFact = factions?.[radarStrikeSide.owner];
     const aFirst = isNight
-      ? ((fleetA.id === radarStrikeSide.id) === (((summarizeFleetShips(radarStrikeSide, rFact).maxSurfaceRadarNm || 0) >= dist) && Math.random() < (rFact?.doctrine?.radarFirstStrikeProb ?? 0.25)))
-      : Math.random() < 0.5;
+      ? ((fleetA.id === radarStrikeSide.id) === (((summarizeFleetShips(radarStrikeSide, rFact).maxSurfaceRadarNm || 0) >= dist) && rngRandom() < (rFact?.doctrine?.radarFirstStrikeProb ?? 0.25)))
+      : rngRandom() < 0.5;
     if (aFirst) { executeSalvo(fleetA, fleetB, formA, formB); executeSalvo(fleetB, fleetA, formB, formA); }
     else { executeSalvo(fleetB, fleetA, formB, formA); executeSalvo(fleetA, fleetB, formA, formB); }
     return logs;
@@ -890,28 +891,28 @@
 
     const hasAirFacility = ['airfield', 'seaplane'].includes(base.airType) && (base.airbaseLv || 0) > 0;
     const mode = isPrepMode ? 'amphib_prep' : ((targetMode === 'troops' || !hasAirFacility) ? 'troops' : 'airfield');
-    const afMul = mode === 'airfield' ? 1.0 : mode === 'amphib_prep' ? 0.15 : Number((0.10 + Math.random() * 0.35).toFixed(2));
-    const troopMul = mode === 'amphib_prep' ? Number((1.45 * (prepSpec.efficiencyMul || 1.0)).toFixed(2)) : mode === 'troops' ? Number((1.95 + Math.random() * 0.50).toFixed(2)) : Number((0.15 + Math.random() * 0.40).toFixed(2));
+    const afMul = mode === 'airfield' ? 1.0 : mode === 'amphib_prep' ? 0.15 : Number((0.10 + rngRandom() * 0.35).toFixed(2));
+    const troopMul = mode === 'amphib_prep' ? Number((1.45 * (prepSpec.efficiencyMul || 1.0)).toFixed(2)) : mode === 'troops' ? Number((1.95 + rngRandom() * 0.50).toFixed(2)) : Number((0.15 + rngRandom() * 0.40).toFixed(2));
     const modeTitle = mode === 'amphib_prep' ? '上陸準備砲撃・水際陣地制圧' : mode === 'airfield' ? '飛行場・施設集中' : '駐留兵力・陣地制圧';
     const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${modeTitle}】${fleet.name}（${form.name}）が${base.name}へ接近し艦砲射撃を開始！`];
     if (ineligibleBigGuns > 0) logs.push(`・※現ドクトリン制約により戦艦${ineligibleBigGuns}隻は対地観測射撃に参加せず待機。`);
 
     const fireCounterAttack = (shots, prob, hitSpec, onHitMsg) => {
       for (let i = 0; i < shots; i++) {
-        if (Math.random() < prob) {
+        if (rngRandom() < prob) {
           const target = pickRandomShip(aliveShips);
           if (target) { if (onHitMsg) logs.push(onHitMsg(target)); applyHitToShip(target, hitSpec).forEach((m) => logs.push(m)); }
         }
       }
     };
 
-    if (mode === 'amphib_prep' && sweeperCount > 0 && (base.facilities?.mines?.lv || 0) > 0 && (prepSpec.mineClearProb || 0) > 0 && Math.random() < Math.min(0.75, prepSpec.mineClearProb * (1 + sweeperCount * 0.1))) {
+    if (mode === 'amphib_prep' && sweeperCount > 0 && (base.facilities?.mines?.lv || 0) > 0 && (prepSpec.mineClearProb || 0) > 0 && rngRandom() < Math.min(0.75, prepSpec.mineClearProb * (1 + sweeperCount * 0.1))) {
       base.facilities.mines.lv = Math.max(0, base.facilities.mines.lv - 1);
       logs.push(`・随伴駆逐艦隊の掃海作業により${base.short}沖の機雷原を一部啓開（機雷Lv→${base.facilities.mines.lv}）！`);
     }
     if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
 
-    const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + Math.random() * 0.30);
+    const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + rngRandom() * 0.30);
     const bunkerMit = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.55 : 0.75));
 
     let runwayDelta = 0;
@@ -929,7 +930,7 @@
       const killProb = Math.min(0.45, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul);
       Object.entries(base.airUnits).forEach(([k, cnt]) => {
         let lost = 0;
-        for (let i = 0; i < cnt; i++) if (Math.random() < killProb) lost++;
+        for (let i = 0; i < cnt; i++) if (rngRandom() < killProb) lost++;
         if (lost > 0) {
           base.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost;
           destroyedDetail.push(`${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${lost}機`);
@@ -950,16 +951,16 @@
       base.groundUnits.forEach((u) => {
         if ((u.manpower || 0) <= 0) return;
         if (u.owner === fleet.owner) {
-          if (Math.random() < 0.35) { const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22))); u.manpower = Math.max(0, u.manpower - ffLost); friendlyFireCas += ffLost; }
+          if (rngRandom() < 0.35) { const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22))); u.manpower = Math.max(0, u.manpower - ffLost); friendlyFireCas += ffLost; }
           return;
         }
-        const unitRate = rawCasRate * (0.75 + Math.random() * 0.5), lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
+        const unitRate = rawCasRate * (0.75 + rngRandom() * 0.5), lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
         u.manpower = Math.max(0, u.manpower - lostMen); u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop);
         totalCasualties += lostMen; unitDamages.push(`${u.name}-${lostMen}名`);
         Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
           if (cnt <= 0 || !['coastalArtillery', 'antiAir', 'infantryWeapon', 'artillery'].includes(weaponTypes[wk]?.category)) return;
           let lostW = 0;
-          for (let i = 0; i < cnt; i++) if (Math.random() < unitRate * (mode === 'amphib_prep' ? 1.45 : 1.15)) lostW++;
+          for (let i = 0; i < cnt; i++) if (rngRandom() < unitRate * (mode === 'amphib_prep' ? 1.45 : 1.15)) lostW++;
           if (lostW > 0) { u.equipment[wk] = Math.max(0, cnt - lostW); destroyedWeapons += lostW; }
         });
       });
@@ -978,7 +979,7 @@
       logs.push(`【水際陣地制圧完了】${base.short}の水際防御・沿岸砲火力を向こう${base.prepSuppressTurns}時間、約${Math.min(68, Math.round((supPower / 110) * 100))}%制圧しました（強襲上陸の好機）！`);
     }
 
-    const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + Math.random() * 0.25).toFixed(2));
+    const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + rngRandom() * 0.25).toFixed(2));
     let burnFuel = 0;
     if (typeof base.avgas === 'number') {
       ['crudeOil', 'heavyOil', 'diesel', 'avgas'].forEach((fk) => {
@@ -1092,7 +1093,7 @@
       logs.push('・随伴護衛艦艇が接岸援護射撃を実施（敵水際火点を牽制）。');
     }
 
-    if ((defSpec.mineThreat || 0) > 0 && Math.random() < Math.min(0.60, defSpec.mineThreat)) {
+    if ((defSpec.mineThreat || 0) > 0 && rngRandom() < Math.min(0.60, defSpec.mineThreat)) {
       const victimShip = pickWeightedShip(aliveShips, (r) => ['TP', 'APD', 'PB', 'LSV'].includes(r) ? 5 : 2);
       if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', penetration: 18, power: 44 }).forEach((m) => logs.push(m)); }
     }
@@ -1101,7 +1102,7 @@
     let lostCraft = 0;
     if (effectiveDefense > 8 && totalCraft > 0) {
       const craftLossRate = Math.min(0.45, (effectiveDefense / 280) * (isNight ? 0.72 : 1.15));
-      for (let i = 0; i < totalCraft; i++) if (Math.random() < craftLossRate) lostCraft++;
+      for (let i = 0; i < totalCraft; i++) if (rngRandom() < craftLossRate) lostCraft++;
       if (lostCraft > 0) {
         let remDestroy = lostCraft;
         troops.forEach((u) => { if (remDestroy > 0 && u.equipment?.[craftTypeKey]) { const d = Math.min(u.equipment[craftTypeKey], remDestroy); u.equipment[craftTypeKey] -= d; remDestroy -= d; } });
@@ -1118,7 +1119,7 @@
     troops.forEach((u) => {
       if (remainingLift <= 0 || (u.manpower || 0) <= 0) { if ((u.manpower || 0) > 0) remainingTroops.push(u); return; }
       const boardingMen = Math.min(u.manpower, remainingLift); remainingLift -= boardingMen;
-      const cas = waterCasRate > 0.01 ? Math.min(boardingMen - 1, Math.max(0, Math.round(boardingMen * waterCasRate * (0.75 + Math.random() * 0.5)))) : 0;
+      const cas = waterCasRate > 0.01 ? Math.min(boardingMen - 1, Math.max(0, Math.round(boardingMen * waterCasRate * (0.75 + rngRandom() * 0.5)))) : 0;
       const survivedMen = Math.max(1, boardingMen - cas); totalWaterCas += cas; totalLandedMen += survivedMen;
 
       if (boardingMen >= u.manpower) {
