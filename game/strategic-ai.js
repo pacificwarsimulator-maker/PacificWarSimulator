@@ -248,7 +248,7 @@
     const priorityZones = (world.STRATEGIC_SEA_ZONES || []).filter((z) => (doctrine.priorityZones || []).includes(z.id));
 
     (strategicState.fleets || []).forEach((f) => {
-      if (f.owner !== side) return;
+      if (f.owner !== side || f.aiInvasionTargetId) return; // 侵攻作戦中の艦隊は通常運用で転進させない
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!alive.length) return;
       if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
@@ -325,6 +325,63 @@
     });
   }
 
+  // 5. AI侵攻: 交戦中のAIが揚陸部隊を積んで敵拠点へ上陸する最小ループ
+  function runAiInvasion(strategicState, side, eraYear, eraMonth, logs) {
+    const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips;
+    if (!shipApi?.executeAmphibiousLanding) return;
+    const turn = strategicState.currentTurn || 1;
+    const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
+    const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type !== 'SS' && (f.ships || []).some((sh) => !sh.sunk));
+
+    // 到着判定: 侵攻目標の近傍に着いたら強襲上陸を実行
+    ownFleets.forEach((f) => {
+      if (!f.aiInvasionTargetId) return;
+      const target = (strategicState.bases || []).find((b) => b.id === f.aiInvasionTargetId);
+      if (!target || target.owner === side || logi.isAlliedFaction?.(target.owner, side)) { f.aiInvasionTargetId = null; return; }
+      if (logi.calcNauticalMiles(f.lat, f.lon, target.lat, target.lon) <= 45) {
+        f.dockedBaseId = null; f.waypoints = [];
+        const r = shipApi.executeAmphibiousLanding(f, target, 'day', turn, strategicState.factions, null, strategicState);
+        if (r.ok) logs.push(...(r.logs || []));
+        // 揚陸上限で降り切れなかった部隊は次ターン以降も波状揚陸を続ける
+        const troopsLeft = (f.troopLoad || []).some((u) => (u.manpower || 0) > 0);
+        if (!troopsLeft || target.owner === side) f.aiInvasionTargetId = null;
+      }
+    });
+    if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1作戦まで
+    if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
+    if ((strategicState.aiInvasionCooldown[side] || 0) > turn) return;
+
+    // 出撃可能な艦隊（自軍港に在泊し、積める部隊がある）
+    const candidates = ownFleets.filter((f) => f.dockedBaseId && !f.waypoints?.length);
+    for (const fleet of candidates) {
+      const home = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId && b.owner === side);
+      if (!home) continue;
+      const unit = (home.groundUnits || []).filter((u) => u.owner === side && !u.marching && (u.manpower || 0) >= 1500)
+        .sort((a, b) => (b.manpower || 0) - (a.manpower || 0))[0];
+      if (!unit) continue;
+      const targets = (strategicState.bases || [])
+        .filter((b) => b.owner !== side && b.owner !== 'NEUTRAL' && !logi.isAlliedFaction?.(b.owner, side) && b.canLand !== false && isWar(b.owner))
+        .map((b) => {
+          const defMen = (b.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
+          const dist = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
+          const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2 + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
+          return { b, defMen, dist, score: value * 60 - dist * 0.1 - defMen * 0.15 };
+        })
+        .filter((x) => x.dist <= 2600 && x.defMen < unit.manpower * 0.85)
+        .sort((a, b) => b.score - a.score);
+      const target = targets[0]?.b;
+      if (!target) continue;
+      home.groundUnits = home.groundUnits.filter((u) => u !== unit);
+      fleet.troopLoad = [...(fleet.troopLoad || []), unit];
+      fleet.dockedBaseId = null;
+      fleet.waypoints = [[target.lat, target.lon]];
+      fleet.aiInvasionTargetId = target.id;
+      strategicState.aiInvasionCooldown[side] = turn + 40;
+      logs.push(`【AI侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${unit.name}（${unit.manpower}名）を積載し、${target.short}へ向けて出撃しました。`);
+      return;
+    }
+  }
+
   // 戦略AIメイン実行（輪番評価で軽量動作）
   function processStrategicAITurn(strategicState, logs = []) {
     const logi = getLogi();
@@ -337,6 +394,7 @@
     const aiFactions = (logi.ALL_FACTIONS || []).filter((code) => code !== playerSide);
 
     aiFactions.forEach((side, idx) => {
+      runAiInvasion(strategicState, side, eraYear, eraMonth, logs);
       // 3ターン周期の輪番評価（全陣営の負荷分散）
       if ((turn + idx) % 3 !== 0) return;
 

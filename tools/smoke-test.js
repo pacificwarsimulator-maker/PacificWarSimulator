@@ -128,6 +128,19 @@ for (const id of ['rabaul', 'guadalcanal']) {
   }
   check('地上戦で優勢側が占領する', captured, `owner=${target.owner}`);
 }
+// AI侵攻（交戦中に揚陸部隊を積んで出撃する）
+{
+  const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.declareWar(st3, 'JP', 'US', []);
+  let launched = false;
+  for (let i = 0; i < 10 && !launched; i++) {
+    api.processStrategicTurn(st3);
+    const aiLogs = [];
+    globalThis.SolomonStrategicAI.processStrategicAITurn(st3, aiLogs);
+    launched = aiLogs.some((l) => l.includes('AI侵攻作戦'));
+  }
+  check('AIが侵攻作戦を開始する', launched);
+}
 for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
   'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
   check(`api.${fn}`, typeof api[fn] === 'function');
