@@ -376,15 +376,27 @@
     return { ...cur, lv, maxLv, runwayDamage: rwDmg, rangeNm: lv > 0 ? lv * cur.rangePerLv : 0, isHeavyCapable: base.airType === 'airfield' && lv >= 3 && rwDmg < 50, hasExpansion, expansionLabel: hasExpansion ? `${max.label} Lv${maxLv}まで` : '最大拡張済', statusText: lv > 0 ? `${cur.label} Lv${lv}${rwSuffix}` : `未設営（予定: ${cur.label}）` };
   }
 
-  function processDailyBaseLogistics(baseList = bases, playerSide = 'JP') {
-    const logs = [];
+  function processDailyBaseLogistics(baseList = bases, playerSide = 'JP', fleets = []) {
+    const logs = [], shipApi = global.SolomonShips;
     (baseList || []).forEach((b) => {
       if (!isPlayableFaction(b.owner)) return;
       const airCount = Object.values(b.airUnits || {}).reduce((a, c) => a + c, 0);
       const groundManpower = (b.groundUnits || []).filter((u) => u.owner === b.owner || isAlliedFaction(u.owner, b.owner)).reduce((a, u) => a + (u.manpower || 0), 0);
-      const dailyFood = Math.max(10, (b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + Math.round(airCount * 1.2 + groundManpower * 0.008));
+
+      // 停泊中の給糧艦（間宮・伊良湖等 AF）による糧食・真水消費軽減ボーナス
+      let provisionMul = 1.0;
+      (fleets || []).forEach((f) => {
+        if (f.dockedBaseId !== b.id || !(f.owner === b.owner || isAlliedFaction(f.owner, b.owner))) return;
+        (f.ships || []).forEach((sh) => {
+          if (sh.sunk) return;
+          const sc = shipApi?.SHIP_CLASSES?.[sh.classKey];
+          if (sc?.role === 'AF' && sc.supplySaveMul) provisionMul = Math.min(provisionMul, sc.supplySaveMul);
+        });
+      });
+
+      const dailyFood = Math.max(6, Math.round(((b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + airCount * 1.2 + groundManpower * 0.008) * provisionMul));
       const ws = WATER_SOURCES[b.waterSource] || WATER_SOURCES.river;
-      const dailyWater = ws.dailyWaterUse + (b.waterSource === 'none' ? Math.round(airCount * 0.8 + groundManpower * 0.005) : 0);
+      const dailyWater = Math.round((ws.dailyWaterUse + (b.waterSource === 'none' ? (airCount * 0.8 + groundManpower * 0.005) : 0)) * provisionMul);
 
       b.food = Math.max(0, (b.food || 0) - dailyFood);
       if (dailyWater > 0) b.water = Math.max(0, (b.water || 0) - dailyWater);
@@ -454,16 +466,24 @@
       .sort((a, b) => (a.fleet.id === midgetFleet.parentFleetId ? -1 : b.fleet.id === midgetFleet.parentFleetId ? 1 : a.nm - b.nm))[0] || null;
   }
 
+  // 防空基幹船・特設巡洋艦等の護衛能力付き輸送船も護衛艦として判定
   function hasConvoyEscortShip(fleet) {
     const shipApi = global.SolomonShips;
-    return Boolean(fleet && shipApi && (fleet.ships || []).some((sh) => !sh.sunk && (shipApi.SHIP_CLASSES[sh.classKey]?.role || 'TP') !== 'TP'));
+    if (!fleet || !shipApi) return false;
+    return (fleet.ships || []).some((sh) => {
+      if (sh.sunk) return false;
+      const sc = shipApi.SHIP_CLASSES[sh.classKey];
+      const role = sc?.role || 'TP';
+      if (role !== 'TP') return true;
+      return Boolean(sc?.isConvoyEscortCapable);
+    });
   }
 
   function setConvoyTacticalFlag(fleet, enabled) {
     if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
     if (fleet.type !== 'TP') return { ok: true, tacticalCommand: true };
     if (!enabled) { fleet.tacticalCommand = false; return { ok: true, tacticalCommand: false }; }
-    if (!hasConvoyEscortShip(fleet)) { fleet.tacticalCommand = false; return { ok: false, reason: '戦術指揮フラグを有効化するには、船団内に護衛戦闘艦（駆逐艦・哨戒艇・巡洋艦等）が最低1隻以上必要です。' }; }
+    if (!hasConvoyEscortShip(fleet)) { fleet.tacticalCommand = false; return { ok: false, reason: '戦術指揮フラグを有効化するには、船団内に護衛戦闘艦（駆逐艦・哨戒艇・防空基幹船・特設巡洋艦等）が最低1隻以上必要です。' }; }
     fleet.tacticalCommand = true;
     return { ok: true, tacticalCommand: true };
   }
@@ -480,6 +500,85 @@
     const airWeight = Object.values(fleet?.equipmentCargo?.aircraft || {}).reduce((a, c) => a + (c || 0) * 8, 0);
     const wpWeight = Object.values(fleet?.equipmentCargo?.weapons || {}).reduce((a, c) => a + (c || 0) * 5, 0);
     return supWeight + airWeight + wpWeight;
+  }
+
+  // === タンカー・油槽船（AO）および積載燃料による洋上補給・ランデブー給油 ===
+  function getFleetAvailableOilerFuel(fleet) {
+    if (!fleet) return { total: 0, cargoHeavy: 0, cargoDiesel: 0, cargoFuel: 0, tankFuel: 0, hasOiler: false };
+    const shipApi = global.SolomonShips;
+    const sum = shipApi?.summarizeFleetShips?.(fleet) || {};
+    const cargoHeavy = Math.max(0, fleet.cargoLoad?.heavyOil || 0);
+    const cargoDiesel = Math.max(0, fleet.cargoLoad?.diesel || 0);
+    const cargoFuel = Math.max(0, fleet.cargoLoad?.fuel || 0);
+    const hasOiler = Boolean(sum.hasTanker);
+    // 油槽船が随伴している場合は自艦隊の予備燃料タンク（maxFuelの75%超過分）からも給油可能
+    const tankSurplus = hasOiler ? Math.max(0, Math.round((fleet.fuel || 0) - (fleet.maxFuel || 1000) * 0.25)) : 0;
+    const total = cargoHeavy + cargoDiesel + cargoFuel + tankSurplus;
+    return { total, cargoHeavy, cargoDiesel, cargoFuel, tankFuel: tankSurplus, hasOiler };
+  }
+
+  function consumeFleetOilerFuel(fleet, amount) {
+    if (!fleet || amount <= 0) return 0;
+    let rem = Math.round(amount);
+    const takeCargo = (key) => {
+      if (rem <= 0 || !fleet.cargoLoad || (fleet.cargoLoad[key] || 0) <= 0) return;
+      const d = Math.min(fleet.cargoLoad[key], rem);
+      fleet.cargoLoad[key] -= d;
+      rem -= d;
+    };
+    takeCargo('heavyOil');
+    takeCargo('diesel');
+    takeCargo('fuel');
+    if (rem > 0) {
+      const info = getFleetAvailableOilerFuel(fleet);
+      if (info.tankFuel > 0) {
+        const d = Math.min(info.tankFuel, rem);
+        fleet.fuel = Math.max(0, Math.round((fleet.fuel || 0) - d));
+        rem -= d;
+      }
+    }
+    return Math.round(amount) - rem;
+  }
+
+  function findNearbyOilerFleets(targetFleet, fleets, maxNm = 45) {
+    if (!targetFleet || targetFleet.dockedBaseId) return [];
+    return (fleets || []).filter((f) => {
+      if (f.id === targetFleet.id || f.dockedBaseId) return false;
+      if (f.owner !== targetFleet.owner && !isAlliedFaction(f.owner, targetFleet.owner)) return false;
+      if (!(f.ships || []).some((sh) => !sh.sunk)) return false;
+      const info = getFleetAvailableOilerFuel(f);
+      return info.total > 20 && (info.hasOiler || (info.cargoHeavy + info.cargoDiesel + info.cargoFuel) > 20);
+    })
+      .map((f) => ({ fleet: f, nm: calcNauticalMiles(targetFleet.lat, targetFleet.lon, f.lat, f.lon), avail: getFleetAvailableOilerFuel(f) }))
+      .filter((x) => x.nm <= maxNm)
+      .sort((a, b) => a.nm - b.nm);
+  }
+
+  function refuelFleetAtSea(oilerFleet, targetFleet) {
+    if (!oilerFleet || !targetFleet || oilerFleet.id === targetFleet.id) return { ok: false, reason: '給油対象艦隊が見つかりません。' };
+    if (oilerFleet.owner !== targetFleet.owner && !isAlliedFaction(oilerFleet.owner, targetFleet.owner)) {
+      return { ok: false, reason: '友軍以外の艦隊には洋上給油できません。' };
+    }
+    if (oilerFleet.dockedBaseId || targetFleet.dockedBaseId) {
+      return { ok: false, reason: '入港中の艦隊は港湾から直接補給してください。' };
+    }
+    const dist = calcNauticalMiles(oilerFleet.lat, oilerFleet.lon, targetFleet.lat, targetFleet.lon);
+    if (dist > 45) return { ok: false, reason: `対象艦隊まで距離${Math.round(dist)}nm離れています（45nm以内に接近してください）。` };
+
+    const needFuel = Math.max(0, Math.round((targetFleet.maxFuel || 1000) - (targetFleet.fuel || 0)));
+    if (needFuel <= 0) return { ok: false, reason: `${targetFleet.short}はすでに燃料満タンです。` };
+
+    const avail = getFleetAvailableOilerFuel(oilerFleet);
+    if (avail.total <= 10) return { ok: false, reason: `${oilerFleet.short}に洋上給油可能な積載重油・軽油がありません。` };
+
+    const transferred = consumeFleetOilerFuel(oilerFleet, Math.min(needFuel, avail.total));
+    if (transferred <= 0) return { ok: false, reason: '洋上給油できる燃料が不足しています。' };
+    targetFleet.fuel = Math.min(targetFleet.maxFuel || 1000, Math.round((targetFleet.fuel || 0) + transferred));
+    return {
+      ok: true,
+      transferred,
+      summary: `【洋上ランデブー給油】${oilerFleet.short}が外洋にて${targetFleet.short}へ洋上給油を実施（燃料 +${transferred} → ${Math.round(targetFleet.fuel)}/${targetFleet.maxFuel}）。`
+    };
   }
 
   // 艦隊内の艦種に応じた重油（heavyOil）・軽油（diesel）の比率を計算
@@ -540,18 +639,20 @@
     if (!aliveShips.length) return { ok: false, reason: '艦隊に艦艇が存在しません。' };
 
     const shipApi = global.SolomonShips, isSub = fleet.type === 'SS', isMidget = isSub && aliveShips.every((sh) => shipApi?.SHIP_CLASSES[sh.classKey]?.isMidget);
+    const hasProvisionShip = aliveShips.some((sh) => shipApi?.SHIP_CLASSES[sh.classKey]?.role === 'AF');
+    const provisionMul = hasProvisionShip ? 0.72 : 1.0;
     const needTorps = isSub ? aliveShips.reduce((a, sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 0; return a + Math.max(0, maxT - (sh.torpCount ?? maxT)); }, 0) : 0;
     const lostCraftTotal = !isSub ? aliveShips.reduce((a, sh) => a + (sh.landingCraftLost || 0), 0) : 0;
     const curAmmoPct = fleet.ammoPct ?? 100, curWaterPct = fleet.waterPct ?? 100, curBat = fleet.batteryPct ?? 100;
     const needFuel = Math.max(0, Math.ceil((fleet.maxFuel || 1000) - (fleet.fuel || 0)));
     const needAmmo = (curAmmoPct < 100 || needTorps > 0) ? Math.max(1, Math.ceil(((100 - curAmmoPct) / 100) * aliveShips.length * (isMidget ? 4 : 22) + needTorps * 2)) : 0;
-    const needWater = isMidget ? 0 : (curWaterPct < 100 ? Math.max(1, Math.ceil(((100 - curWaterPct) / 100) * aliveShips.length * 16)) : 0);
-    const needFood = isMidget ? 2 : Math.max(5, Math.round(aliveShips.length * 4));
+    const needWater = isMidget ? 0 : (curWaterPct < 100 ? Math.max(1, Math.ceil(((100 - curWaterPct) / 100) * aliveShips.length * 16 * provisionMul)) : 0);
+    const needFood = isMidget ? 2 : Math.max(3, Math.round(aliveShips.length * 4 * provisionMul));
     if (!needFuel && !needAmmo && !needWater && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) return { ok: false, reason: `${fleet.short}はすでに燃料・弾薬・缶水・舟艇ともに満タンです。` };
 
     let gotFuel = 0;
     if (is12ResourceBase(base)) {
-      const { heavyOilRatio, dieselRatio } = getFleetFuelRatio(fleet);
+      const { heavyOilRatio } = getFleetFuelRatio(fleet);
       const wantHeavy = Math.round(needFuel * heavyOilRatio), wantDiesel = Math.max(0, needFuel - wantHeavy);
       const takeHeavy = Math.min(base.heavyOil || 0, wantHeavy), takeDiesel = Math.min(base.diesel || 0, wantDiesel);
       base.heavyOil = Math.max(0, (base.heavyOil || 0) - takeHeavy);
@@ -592,7 +693,8 @@
     if (totalSupply <= 0 && !troops.length && totalEqAir <= 0 && totalEqWp <= 0) return { ok: false, reason: '積載物資・揚陸部隊・輸送機材がありません。' };
 
     const maxStock = getBaseMaxStock(base), sum = global.SolomonShips?.summarizeFleetShips(fleet);
-    let remCap = fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75)));
+    const assaultLiftMul = sum?.hasAssaultShip ? 1.35 : 1.0;
+    let remCap = fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75) * assaultLiftMul));
     const unloaded = {};
     if (load) resKeys.forEach((key) => {
       if (remCap <= 0 || !(load[key] > 0)) return;
@@ -821,6 +923,7 @@
     ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
+    getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,
     WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES,
     get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },
