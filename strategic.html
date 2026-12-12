@@ -66,13 +66,13 @@
   <div id="map-wrap">
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-left">◀ 情報</button>
     <div class="theater-bar" id="theater-bar">
-      <button type="button" class="map-btn theater-chip" data-theater="36.2,132.5,4.6">本土・鮮満</button>
-      <button type="button" class="map-btn theater-chip" data-theater="41.8,124.2,5.6">満州</button>
-      <button type="button" class="map-btn theater-chip" data-theater="33.5,116.5,2.8">大陸</button>
-      <button type="button" class="map-btn theater-chip" data-theater="6.5,108.0,2.4">東南亜</button>
-      <button type="button" class="map-btn theater-chip" data-theater="-2.0,152.0,2.4">南洋</button>
-      <button type="button" class="map-btn theater-chip" data-theater="22.5,-162.0,2.4">ハワイ</button>
-      <button type="button" class="map-btn theater-chip" data-theater="37.5,-122.0,2.4">米西岸</button>
+      <button type="button" class="map-btn theater-chip" data-theater="38.5,133.5,9.0">本土・鮮満</button>
+      <button type="button" class="map-btn theater-chip" data-theater="42.5,125.0,11.0">満州</button>
+      <button type="button" class="map-btn theater-chip" data-theater="33.5,116.5,5.0">大陸</button>
+      <button type="button" class="map-btn theater-chip" data-theater="6.5,108.0,4.2">東南亜</button>
+      <button type="button" class="map-btn theater-chip" data-theater="-2.0,152.0,4.2">南洋</button>
+      <button type="button" class="map-btn theater-chip" data-theater="22.5,-162.0,4.2">ハワイ</button>
+      <button type="button" class="map-btn theater-chip" data-theater="37.5,-122.0,4.2">米西岸</button>
     </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">報告 ▶</button>
     <canvas id="strat-canvas"></canvas>
@@ -572,7 +572,7 @@
       selectedId = id;
       routeAssignMode = false;
       const obj = t === 'fleet' ? strategicState.fleets.find((f) => f.id === id) : strategicState.bases.find((b) => b.id === id);
-      if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(4.6, smap.getView().scale), viewW, viewH);
+      if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(9.0, smap.getView().scale), viewW, viewH);
       updateAll();
     };
 
@@ -598,7 +598,7 @@
     $('btn-save-strat').onclick = () => { localStorage.setItem('pacificwar_strategic_save', serializeSave(strategicState)); addStratLog('戦略セーブデータを軽量正規化形式でブラウザに保存しました。'); };
 
     const zoomAt = cui.attachPanZoom(canvas, smap, {
-      minS: 0.55, maxS: 18.0, wheelStep: 1.22,
+      minS: 1.0, maxS: 36.0, wheelStep: 1.22,
       getSize: () => ({ w: viewW, h: viewH }),
       onUpdate: updateAll,
       onTap: (sx, sy) => {
