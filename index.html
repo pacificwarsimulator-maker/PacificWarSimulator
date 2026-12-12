@@ -89,6 +89,10 @@
   const airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
   if (!api || !map || !ui || !cui) return;
 
+  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
+  const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
+  if (!rawHandoff && !isShortStart) { window.location.replace('./strategic.html'); return; }
+
   const { $, bindAll, isFriendlyOwner } = cui;
   const canvas = $('solomon-canvas'), ctx = canvas.getContext('2d');
   let viewW = 360, viewH = 360, isStrategicCampaignBattle = false, battleState = null;
