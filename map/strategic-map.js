@@ -61,7 +61,6 @@
   };
   const pixelToGeo = (sx, sy, w, h) => worldToGeo(w * 0.5 + (sx - w * 0.5 - view.offsetX) / view.scale, h * 0.5 + (sy - h * 0.5 - view.offsetY) / view.scale, w, h);
 
-  // 決定論的マルチオクターブ海岸線ディテール生成（高倍率拡大対応）
   function expandCoastPolygon(rawCoords, seed = 1, coastType = 'smooth') {
     const pts = rawCoords.map(([lat, lon]) => [lat, normalizeLon(lon)]), n = pts.length;
     if (n < 3) return { coords: pts, bbox: null };
@@ -187,15 +186,28 @@
     ], [[55.0, -128.0], [47.5, -121.5], [41.0, -122.2], [37.5, -120.0], [34.0, -117.2]]]
   ];
 
-  // 内陸水系（大河・日本国内主要河川・湖沼）
+  // 中国大陸の山脈・高原陰影（秦嶺・太行・南嶺・雲貴高原・横断山脈）
+  const CHINA_MOUNTAIN_SPINES = [
+    [[34.0, 104.5], [33.9, 108.5], [33.8, 111.8]],
+    [[39.8, 114.8], [38.0, 113.8], [36.2, 113.2]],
+    [[25.4, 110.5], [25.2, 113.5], [25.6, 116.2]],
+    [[28.5, 98.5], [26.2, 99.6], [24.2, 100.8], [23.2, 102.5]],
+    [[28.2, 104.2], [26.8, 105.5], [26.2, 107.8]]
+  ];
+
+  // 内陸水系（大河・中国大陸河川・日本国内主要河川・湖沼）
   const INLAND_WATERWAYS = [
-    ['river', 1.4, [[31.4, 121.5], [32.0, 118.8], [30.6, 114.3], [29.6, 112.8], [30.4, 108.5], [29.5, 106.5], [28.8, 104.5]]],
-    ['river', 1.4, [[37.6, 118.6], [36.2, 116.5], [34.8, 113.6], [34.6, 110.3], [36.5, 110.4], [39.5, 110.8], [40.5, 108.5]]],
+    ['river', 1.4, [[31.4, 121.5], [32.0, 118.8], [30.6, 114.3], [29.6, 112.8], [30.4, 108.5], [29.5, 106.5], [28.8, 104.5], [27.5, 102.8]]],
+    ['river', 1.4, [[37.6, 118.6], [36.2, 116.5], [34.8, 113.6], [34.6, 110.3], [36.5, 110.4], [39.5, 110.8], [40.5, 108.5], [36.2, 104.0]]],
+    ['river', 2.4, [[30.6, 114.3], [31.8, 112.2], [32.6, 110.8], [33.1, 107.5]]],
+    ['river', 2.6, [[29.4, 113.0], [28.2, 112.9], [26.9, 112.6], [25.5, 111.8]]],
+    ['river', 2.8, [[29.8, 116.1], [28.7, 115.9], [27.1, 115.0]]],
     ['river', 1.6, [[22.3, 113.6], [23.1, 113.2], [23.5, 111.2], [23.4, 109.2], [23.8, 107.0]]],
+    ['river', 2.4, [[26.5, 98.8], [23.8, 98.8], [20.5, 97.5], [16.5, 97.6]]],
     ['river', 1.6, [[52.8, 140.8], [48.5, 135.0], [47.8, 132.5], [50.2, 127.5], [53.2, 123.5]]],
     ['river', 2.0, [[47.8, 132.5], [45.8, 126.6], [45.2, 124.8], [46.5, 123.8]]],
     ['river', 2.2, [[39.9, 124.3], [40.8, 125.8], [41.5, 127.2], [42.0, 128.1]]],
-    ['river', 1.6, [[10.0, 106.4], [11.6, 104.9], [14.5, 105.8], [18.0, 102.6], [21.5, 100.8]]],
+    ['river', 1.6, [[10.0, 106.4], [11.6, 104.9], [14.5, 105.8], [18.0, 102.6], [21.5, 100.8], [25.2, 99.3]]],
     ['river', 1.8, [[13.5, 100.5], [14.4, 100.5], [15.7, 100.1], [17.5, 99.8]]],
     ['river', 1.8, [[16.5, 96.2], [18.8, 95.2], [21.9, 96.0], [24.2, 97.2]]],
     ['river', 1.6, [[22.0, 88.6], [24.2, 88.2], [25.4, 85.2], [25.4, 81.8], [27.5, 78.5]]],
@@ -207,14 +219,17 @@
     ['lake', 7.5, [[36.12, 140.48], [35.98, 140.54], [35.95, 140.38], [36.08, 140.36]]],
     ['lake', 3.5, [[45.25, 132.55], [44.65, 132.65], [44.55, 132.05], [45.15, 132.00]]],
     ['lake', 2.0, [[29.4, 113.0], [29.0, 113.1], [28.9, 112.5], [29.3, 112.4]]],
+    ['lake', 2.4, [[29.5, 116.3], [28.9, 116.4], [28.8, 115.9], [29.4, 115.9]]],
+    ['lake', 3.2, [[31.4, 120.3], [31.0, 120.4], [30.9, 119.9], [31.3, 119.9]]],
     ['lake', 2.0, [[13.2, 103.8], [12.5, 104.4], [12.3, 104.1], [13.0, 103.5]]]
   ].map(([type, minScale, coords]) => ({ type, minScale, coords }));
 
-  // 1935年時点の主要国境・行政境界線
+  // 1935〜1937年時点の主要国境・国内勢力境界線
   const POLITICAL_BORDERS = [
     [2.5, [[42.4, 130.6], [42.0, 128.1], [41.4, 126.5], [40.5, 124.8], [39.9, 124.2]]],
     [2.5, [[42.4, 130.6], [44.8, 131.2], [45.2, 132.5], [47.8, 134.8], [48.5, 135.0], [47.8, 132.5], [50.2, 127.5], [53.2, 123.5], [49.8, 119.5], [49.5, 117.5]]],
     [3.0, [[40.2, 119.8], [41.2, 118.2], [42.2, 116.2], [43.5, 117.5], [45.0, 118.5], [46.5, 119.5], [47.8, 117.0], [49.5, 117.5]]],
+    [3.2, [[37.8, 110.2], [37.6, 108.2], [36.2, 107.6], [35.2, 108.8], [35.6, 110.3]]],
     [3.2, [[21.5, 108.0], [22.8, 106.5], [22.5, 103.8], [21.5, 100.8], [20.5, 99.5], [18.5, 97.8], [15.5, 98.5], [11.0, 99.2], [6.5, 100.2], [6.0, 102.0]]],
     [3.5, [[28.0, 97.5], [26.5, 95.5], [24.0, 93.8], [21.5, 92.6], [20.2, 92.8]]],
     [3.5, [[1.8, 109.6], [1.2, 112.5], [2.5, 115.2], [4.2, 117.8]]]
@@ -236,7 +251,6 @@
     ['バンダ海', -5.5, 127.0, 9.5, 'detail'], ['アラフラ海', -10.0, 136.5, 9.5, 'detail'], ['マリアナ海溝', 18.0, 147.8, 9, 'detail'], ['小笠原諸島', 26.8, 143.5, 9, 'detail']
   ].map(([label, lat, lon, size, level]) => ({ label, lat, lon, size, level }));
 
-  // 外交関係カラー（自国=青、同盟=緑、交戦国/敵=赤、中立・非交戦=黄）
   function resolveDiplomaticColor(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
     const logi = global.SolomonLogistics;
     if (!owner || owner === 'NEUTRAL') return '#eab308';
@@ -246,7 +260,6 @@
     return '#eab308';
   }
 
-  // 基準倍率(x9.0)では主要拠点(tier 1)のみ表示し、拡大に応じて詳細都市・鉱山・鉄道網を段階表示
   const getMaxVisibleTier = (scale) => (scale < 10.5 ? 1 : scale < 15.0 ? 2 : 3);
   const tracePath = (ctx, pts, close = true) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); if (close) ctx.closePath(); };
 
@@ -368,6 +381,7 @@
     const logi = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const bases = state?.bases || [], allFleets = state?.fleets || [], zones = world?.STRATEGIC_SEA_ZONES || [];
     const railways = world?.STRATEGIC_RAILWAYS || [], autoConvoys = state?.autoConvoys || [], landConvoys = state?.landConvoys || [];
+    const aidRoutes = state?.aidRoutes || {}, aidDefs = world?.AID_CHIANG_ROUTES || [];
     const playerSide = state?.playerSide || 'JP', eraYear = state?.eraYear || 1935, eraMonth = state?.eraMonth || 1;
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, s = view.scale;
 
@@ -380,7 +394,7 @@
     lastHitRects = [];
     ctx.clearRect(0, 0, w, h);
 
-    // 1. 海底地形（大陸棚・深海海溝・等深線）
+    // 1. 海底地形
     ctx.save(); ctx.lineJoin = 'round';
     BATHYMETRY.forEach((f) => {
       const pts = f.coords.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
@@ -392,7 +406,7 @@
     });
     ctx.restore();
 
-    // 2. 経緯度グリッド＆海図外枠目盛り
+    // 2. 経緯度グリッド
     ctx.save(); ctx.strokeStyle = 'rgba(34,84,128,0.22)'; ctx.lineWidth = 1; ctx.fillStyle = 'rgba(130,182,224,0.58)'; ctx.font = '9px monospace';
     const latStep = s >= 16.0 ? 1 : s >= 7.5 ? 2 : s >= 2.1 ? 5 : s >= 1.2 ? 10 : 15;
     for (let lat = -36; lat <= 56; lat += latStep) {
@@ -408,7 +422,7 @@
     }
     ctx.restore();
 
-    // 3. 大陸・島嶼ポリゴン（多層沿岸等深線・山脈陰影）＆内陸水系
+    // 3. 大陸・島嶼ポリゴン＆山脈陰影
     const stride = s >= 6.0 ? 1 : s >= 2.2 ? 2 : 3;
     LANDMASSES.forEach((lm) => {
       if (lm.bbox && isBoxOffscreen(geoToPixel(lm.bbox.maxLat + 1, lm.bbox.minLon - 1, w, h), geoToPixel(lm.bbox.minLat - 1, lm.bbox.maxLon + 1, w, h), w, h)) return;
@@ -438,13 +452,22 @@
             tracePath(ctx, sPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, baseW * mul); ctx.stroke();
           });
         }
+        if (lm.name === 'ユーラシア大陸' && s >= 2.2) {
+          const mW = 9.5 * Math.sqrt(s);
+          CHINA_MOUNTAIN_SPINES.forEach((chain) => {
+            const cPts = chain.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
+            [[1.35, 'rgba(22,54,42,0.52)'], [0.55, 'rgba(58,108,84,0.42)']].forEach(([mul, col]) => {
+              tracePath(ctx, cPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, mW * mul); ctx.stroke();
+            });
+          });
+        }
         ctx.restore();
       }
       tracePath(ctx, pts); ctx.strokeStyle = lm.tier === 'major' ? '#52bd97' : '#3d8c72'; ctx.lineWidth = lm.tier === 'major' ? 1.35 : 1.05; ctx.stroke();
       ctx.restore();
     });
 
-    // 内陸水系（大河・国内河川・湖沼）
+    // 内陸水系
     ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     INLAND_WATERWAYS.forEach((iw) => {
       if (s < iw.minScale) return;
@@ -480,7 +503,7 @@
       return true;
     };
 
-    // 3.5. 鉄道・主要陸路網（詳細階層 x15.0 以上で線路風クロスハッチ描画）
+    // 3.5. 鉄道・主要陸路網
     if (maxVisibleTier >= 3 && railways.length) {
       ctx.save();
       railways.forEach((rw) => {
@@ -493,18 +516,44 @@
       ctx.restore();
     }
 
-    // 3.6. 陸路・鉄道 定期輸送ルート（満州〜朝鮮半島俯瞰倍率 x2.0 以上からハイライト表示）
+    // 3.6. 陸路・鉄道 定期輸送ルート
     if (s >= 2.0 && landConvoys.length) {
       ctx.save();
       landConvoys.forEach((lc) => {
         if (!lc.active || lc.owner !== playerSide) return;
-        const nodes = Array.isArray(lc.pathNodeIds) && lc.pathNodeIds.length >= 2
-          ? lc.pathNodeIds
-          : [lc.fromBaseId, lc.toBaseId];
+        const nodes = Array.isArray(lc.pathNodeIds) && lc.pathNodeIds.length >= 2 ? lc.pathNodeIds : [lc.fromBaseId, lc.toBaseId];
         const isMoving = Boolean(lc.inTransitCargo);
         const col = isMoving ? 'rgba(253, 224, 71, 0.88)' : 'rgba(251, 191, 36, 0.68)';
         for (let i = 0; i < nodes.length - 1; i++) {
           drawGeoLink(baseMap.get(nodes[i]), baseMap.get(nodes[i + 1]), col, isMoving ? 2.4 : 1.9, [5, 3]);
+        }
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 3.7. 援蒋ルート（諜報・偵察により探知済みのルートのみ可視化）
+    if (s >= 2.2 && aidDefs.length) {
+      ctx.save();
+      aidDefs.forEach((def) => {
+        const st = aidRoutes[def.id];
+        if (!st || !st.discoveredByJP || (!st.active && !st.blocked)) return;
+        const nodes = def.pathNodeIds || [];
+        const isBlocked = Boolean(st.blocked);
+        const strokeCol = isBlocked ? 'rgba(148, 163, 184, 0.36)' : 'rgba(244, 63, 94, 0.78)';
+        for (let i = 0; i < nodes.length - 1; i++) {
+          drawGeoLink(baseMap.get(nodes[i]), baseMap.get(nodes[i + 1]), strokeCol, isBlocked ? 1.3 : 2.1, isBlocked ? [2, 4] : [6, 3]);
+        }
+        if (s >= 4.2 && nodes.length >= 2) {
+          const midBase = baseMap.get(nodes[Math.floor(nodes.length * 0.5)]);
+          if (midBase) {
+            const mp = geoToPixel(midBase.lat, midBase.lon, w, h);
+            const tag = `[援蒋:${def.short}${isBlocked ? '・遮断' : ''}]`;
+            drawPillBadge(ctx, tag, mp.x + 6, mp.y - 10, 'bold 8.5px sans-serif',
+              isBlocked ? 'rgba(15, 23, 42, 0.82)' : 'rgba(76, 5, 25, 0.88)',
+              isBlocked ? '#94a3b8' : '#fda4af',
+              isBlocked ? '#475569' : '#f43f5e', w, h, occupied, 11);
+          }
         }
       });
       ctx.setLineDash([]);
@@ -553,7 +602,7 @@
     });
     ctx.setLineDash([]); ctx.restore();
 
-    // 6. 拠点マーカー（外交関係4色・港湾/工廠/内陸の形状差別化・高倍率時の内部ディテール・原料不足警告バッジ）
+    // 6. 拠点マーカー
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     [...bases].sort((a, b) => {
       const aSel = (selType === 'base' && selId === a.id) || selectedDockedBaseId === a.id ? 0 : 1;
@@ -645,7 +694,6 @@
 
     drawCompassRose(ctx, 36, h - 42, 16);
 
-    // 海里(nm)縮尺バー
     const pxPerNm = (getPpd(w, h) / 60) * s;
     const chosenNm = [25, 50, 100, 150, 200, 300, 500, 1000].find((nm) => nm * pxPerNm >= 48 && nm * pxPerNm <= 120) || 200;
     const sbW = Math.max(30, Math.min(w * 0.28, chosenNm * pxPerNm));
