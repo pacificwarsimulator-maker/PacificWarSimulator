@@ -369,7 +369,7 @@
     parts.forEach((p) => {
       if (p.hp <= 0) destroyedCount++;
       if (p.fire > 0) fireCount += p.fire;
-      if (p.flood > 0) { const fVal = p.flood * 9; totalFlood += fVal; if (p.side === 'port') portFlood += fVal; else if (p.side === 'starboard') stbdFlood += fVal; }
+      if (p.flood > 0) { const fVal = p.flood * 13; totalFlood += fVal; if (p.side === 'port') portFlood += fVal; else if (p.side === 'starboard') stbdFlood += fVal; }
     });
 
     const maxBuoyancy = base.buoyancy || 35;
@@ -380,7 +380,7 @@
     const effectiveList = Math.round(((((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45 * freeSurfaceMul) / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
     // トリム: 前部/後部浸水の偏り（艦首・艦尾沈下）
     let foreFlood = 0, aftFlood = 0;
-    parts.forEach((p) => { if (p.flood > 0) { if (p.pos === 'fore') foreFlood += p.flood * 9; else if (p.pos === 'aft') aftFlood += p.flood * 9; } });
+    parts.forEach((p) => { if (p.flood > 0) { if (p.pos === 'fore') foreFlood += p.flood * 13; else if (p.pos === 'aft') aftFlood += p.flood * 13; } });
     const trimDeg = Math.round(((foreFlood - aftFlood) / Math.max(15, maxBuoyancy)) * 18 * 10) / 10;
     ship.listDeg = effectiveList;
     const absList = Math.abs(effectiveList);
@@ -477,7 +477,7 @@
     if (kind === 'torpedo' || kind === 'limpet') {
       const dmg = Math.max(24, Math.round(power * (1 - (base.torpedoDefense || 0) * 0.11) * hullScale * partFragility));
       target.hp = Math.max(0, target.hp - dmg);
-      target.flood = Math.min(2, target.flood + (dmg >= 36 ? 2 : 1));
+      target.flood = Math.min(3, target.flood + (dmg >= 30 ? 2 : 1));
       logs.push(`${ship.name}の${target.label}に${kind === 'limpet' ? '吸着爆雷が炸裂' : '魚雷命中'}（浸水発生・健全度${target.hp}%）！`);
       spreadBlast(dmg);
       if (target.type === 'magazine' && dmg >= 44 && rngRandom() < 0.48) {
@@ -534,7 +534,7 @@
         target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
         logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}の${target.label}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}の${target.label}で火災発生！`);
       }
-      if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.34) {
+      if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.16) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
         return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`];
       }
@@ -584,7 +584,7 @@
     parts.forEach((p) => {
       if (p.flood > 0) {
         p.hp = Math.max(0, p.hp - p.flood * 5);
-        if (rngRandom() < (0.06 + powerRatio * 0.18 + (dcAlive ? 0.08 : 0) + (ship.dcPriority === 'flood' ? 0.20 : ship.dcPriority === 'fire' || ship.dcPriority === 'repair' ? -0.04 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
+        if (rngRandom() < (0.02 + powerRatio * 0.08 + (dcAlive ? 0.04 : 0) + (ship.dcPriority === 'flood' ? 0.20 : ship.dcPriority === 'fire' || ship.dcPriority === 'repair' ? -0.04 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
       }
     });
 
