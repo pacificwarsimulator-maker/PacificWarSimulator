@@ -1,10 +1,10 @@
 (function(global) {
   const TREE_TABS = [
-    { key: 'naval',    label: '⚓ 海軍技術開発ツリー',   cols: 8, desc: '艦型設計・大型艦建造・酸素魚雷・艦載電探・水中聴音機・対潜兵器の開発（1935〜1948）' },
-    { key: 'army',     label: '🛡 陸軍技術開発ツリー',   cols: 8, desc: '戦車・野戦重砲・要塞沿岸砲・高射砲・上陸用舟艇・機械化設営隊の近代化（1935〜1948）' },
-    { key: 'air',      label: '✈ 航空機技術開発ツリー', cols: 8, desc: '艦上戦闘機・艦爆・艦攻・陸上攻撃機・飛行艇・噴進機の世代更新（1935〜1948）' },
-    { key: 'science',  label: '🔬 科学・工業力ツリー',   cols: 8, desc: '基礎工業力(I〜IV)・民需工業力(I〜IV)・電子工学・レーダー・暗号戦・決戦兵器（1935〜1948）' },
-    { key: 'doctrine', label: '📜 戦訓ツリー',           cols: 8, desc: '訓練（演練）・実戦・歴史イベントで得た戦訓ポイントによる独自ドクトリン確立' }
+    { key: 'naval',    label: '[海] 海軍技術開発ツリー',   cols: 8, desc: '艦型設計・大型艦建造・酸素魚雷・艦載電探・水中聴音機・対潜兵器の開発（1935〜1948）' },
+    { key: 'army',     label: '[陸] 陸軍技術開発ツリー',   cols: 8, desc: '戦車・野戦重砲・要塞沿岸砲・高射砲・上陸用舟艇・機械化設営隊の近代化（1935〜1948）' },
+    { key: 'air',      label: '[空] 航空機技術開発ツリー', cols: 8, desc: '艦上戦闘機・艦爆・艦攻・陸上攻撃機・飛行艇・噴進機の世代更新（1935〜1948）' },
+    { key: 'science',  label: '[科] 科学・工業力ツリー',   cols: 8, desc: '基礎工業力(I〜IV)・民需工業力(I〜IV)・電子工学・レーダー・暗号戦・決戦兵器（1935〜1948）' },
+    { key: 'doctrine', label: '[訓] 戦訓ツリー',           cols: 8, desc: '訓練（演練）・実戦・歴史イベントで得た戦訓ポイントによる独自ドクトリン確立' }
   ];
 
   // [key, name, minYear, requiredDays, tier, col, prereq, mutuallyExclusive, effect, desc]
@@ -482,11 +482,11 @@
         const sc = shipClasses[hk];
         const catEntry = buildCatalog.find((c) => c.classKey === hk);
         if (!sc) {
-          badges.push(`🚢 新艦型: ${hk}`);
+          badges.push(`[艦] 新艦型: ${hk}`);
           return;
         }
         const roleLabel = roleDefs[sc.role]?.short || sc.role;
-        badges.push(`🚢 ${sc.name}`);
+        badges.push(`[艦] ${sc.name}`);
         let specText = `最大速力 ${sc.maxKt}kt / 対空 ${sc.aa} / 予備浮力 ${sc.buoyancy}`;
         if (sc.role === 'CV') specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
         else if (sc.role === 'SS') specText = `水上${sc.maxKt}kt・潜航${sc.subCruiseKt || 7}kt / 魚雷${sc.torpCount || 0}本${sc.airCap > 0 ? ` / 搭載機${sc.airCap}機` : ''}`;
@@ -512,7 +512,7 @@
       if (node.formationKey && node.bonus) {
         const formName = formations[node.formationKey]?.name || node.formationKey;
         const bTexts = Object.entries(node.bonus).map(([bk, val]) => `${DOC_BONUS_LABELS[bk] || bk} +${Math.round((val - 1) * 100)}%`);
-        badges.push(`📜 【${formName}】${bTexts.slice(0, 2).join('・')}`);
+        badges.push(`[戦訓] 【${formName}】${bTexts.slice(0, 2).join('・')}`);
         lines.push({
           cat: '陣形戦術補正',
           label: `艦隊陣形「${formName}」選択時の戦闘補正`,
@@ -524,7 +524,7 @@
         const ap = node.amphibPrep;
         if (Array.isArray(ap.allowedRoles) && ap.allowedRoles.length) {
           const roleNames = ap.allowedRoles.map((r) => roleDefs[r]?.short || r).join('・');
-          badges.push(`⚓ 準備砲撃艦種: ${roleNames}`);
+          badges.push(`[上陸] 準備砲撃艦種: ${roleNames}`);
           lines.push({
             cat: '上陸作戦解禁',
             label: '上陸準備砲撃への参加可能艦種拡大',
@@ -538,12 +538,12 @@
         if (ap.suppressHours) apParts.push(`陣地制圧持続 ${ap.suppressHours}時間`);
         if (ap.nightLandingBonus) apParts.push(`夜間強襲上陸の被害軽減 +${Math.round((ap.nightLandingBonus - 1) * 100)}%`);
         if (apParts.length) {
-          if (!ap.allowedRoles) badges.push(`🏖 ${apParts[0]}`);
+          if (!ap.allowedRoles) badges.push(`[揚陸] ${apParts[0]}`);
           lines.push({ cat: '強襲上陸ドクトリン', label: '上陸準備砲撃・強襲揚陸能力', detail: apParts.join(' / '), isUpgrade: true });
         }
       }
       if (typeof node.radarFirstStrikeProb === 'number') {
-        badges.push(`📡 夜間電探先制 ${Math.round(node.radarFirstStrikeProb * 100)}%`);
+        badges.push(`[電探] 夜間電探先制 ${Math.round(node.radarFirstStrikeProb * 100)}%`);
         lines.push({
           cat: '夜間砲雷撃戦',
           label: '電探測距による夜間先制射撃確率',
@@ -552,7 +552,7 @@
         });
       }
       if (typeof node.maxSubmarines === 'number') {
-        badges.push(`🌊 潜水隊編成上限 ${node.maxSubmarines}隻`);
+        badges.push(`[潜] 潜水隊編成上限 ${node.maxSubmarines}隻`);
         lines.push({
           cat: '潜水艦隊編成',
           label: '1潜水艦隊あたりの同時編成上限隻数',
@@ -568,7 +568,7 @@
       const ef = node.effect || {};
       if (ef.researchSlotsBonus) {
         const curSlots = getMaxResearchSlots(factionState, side);
-        badges.push(`📋 同時研究枠 +${ef.researchSlotsBonus}`);
+        badges.push(`[研究] 同時研究枠 +${ef.researchSlotsBonus}`);
         lines.push({
           cat: '研究機関拡張',
           label: `同時並行研究枠 +${ef.researchSlotsBonus}枠`,
@@ -586,10 +586,10 @@
       airKeys.forEach((ak) => {
         const sp = airTypes[ak];
         if (!sp) {
-          badges.push(`✈ 新機種: ${ak}`);
+          badges.push(`[機] 新機種: ${ak}`);
           return;
         }
-        badges.push(`✈ ${sp.short || sp.name}`);
+        badges.push(`[機] ${sp.short || sp.name}`);
         const catLabel = AIR_CAT_LABELS[sp.category] || sp.category;
         const atkInfo = sp.category === 'fighter'
           ? `空戦 ${sp.airCombat} / 防御 ${sp.defense}`
@@ -608,7 +608,7 @@
       extraReqGround.forEach((wk) => {
         const wp = groundTypes[wk];
         if (!wp) return;
-        badges.push(`🛡 ${wp.name}`);
+        badges.push(`[兵] ${wp.name}`);
         lines.push({
           cat: '陸軍工廠生産解禁',
           label: wp.name,
@@ -619,7 +619,7 @@
 
       if (ef.torpedoKey) {
         const tv = torpProfiles[ef.torpedoKey];
-        badges.push(`💣 魚雷: ${tv?.short || ef.torpedoKey}`);
+        badges.push(`[魚雷] 魚雷: ${tv?.short || ef.torpedoKey}`);
         lines.push({
           cat: '航空魚雷開発',
           label: tv?.name || ef.torpedoKey,
@@ -629,7 +629,7 @@
       }
 
       if (ef.subTorpFix) {
-        badges.push('🔧 Mk14魚雷不具合解消');
+        badges.push('[改修] Mk14魚雷不具合解消');
         lines.push({
           cat: '潜水艦兵装改良',
           label: 'Mk14潜水艦魚雷の磁気信管・深度調整完了',
@@ -638,11 +638,11 @@
         });
       }
       if (ef.groundModernized) {
-        badges.push('🎖 陸軍装備近代化基準達成');
+        badges.push('[陸] 陸軍装備近代化基準達成');
         lines.push({ cat: '陸軍編成刷新', label: '野戦師団の機甲・重砲標準装備化', detail: '地上戦および拠点攻防における近代化師団基準を達成', isUpgrade: true });
       }
       if (ef.nukeUnlocked) {
-        badges.push('☢ 原子爆弾実戦配備');
+        badges.push('[核] 原子爆弾実戦配備');
         lines.push({ cat: '戦略決戦兵器', label: '原子爆弾（核兵器）開発完了', detail: '戦略最終段階における決戦兵器能力を解禁', isUpgrade: true });
       }
 
@@ -654,7 +654,7 @@
           const addPct = Math.round((val - 1) * 100);
           const curPct = Math.round((curVal - 1) * 100);
           const isBetter = val > curVal;
-          badges.push(`⚙ ${meta.label} +${addPct}%`);
+          badges.push(`[工] ${meta.label} +${addPct}%`);
           lines.push({
             cat: meta.group,
             label: `${meta.label} +${addPct}%`,
@@ -667,7 +667,7 @@
           });
         } else if (meta.kind === 'nm') {
           const isBetter = val > curVal;
-          badges.push(`📡 ${meta.label} ${val}nm`);
+          badges.push(`[電探] ${meta.label} ${val}nm`);
           lines.push({
             cat: meta.group,
             label: `${meta.label} ${val}nm`,
@@ -682,7 +682,7 @@
           const addPct = Math.round(val * 100);
           const curPct = Math.round(curVal * 100);
           const isBetter = val > curVal;
-          badges.push(`📻 ${meta.label} +${addPct}%`);
+          badges.push(`[通信] ${meta.label} +${addPct}%`);
           lines.push({
             cat: meta.group,
             label: `${meta.label} +${addPct}%`,
@@ -706,7 +706,7 @@
       .map((x) => x.name);
 
     if (!badges.length && leadsToNames.length) {
-      badges.push(`🔗 後続技術 ${leadsToNames.length}件の前提`);
+      badges.push(`[前提] 後続技術 ${leadsToNames.length}件の前提`);
     }
 
     return { badges, lines, exclusiveNames, leadsToNames };
