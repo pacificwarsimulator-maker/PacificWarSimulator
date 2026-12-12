@@ -424,6 +424,24 @@
 
     // 3. 大陸・島嶼ポリゴン＆山脈陰影
     const stride = s >= 6.0 ? 1 : s >= 2.2 ? 2 : 3;
+    // 3.0 実海岸線（Natural Earth 50m簡略化）。ある場合は陸地の塗り・輪郭はこちらを使う
+    const coast = global.SolomonCoastline;
+    if (Array.isArray(coast) && coast.length) {
+      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const cStride = s >= 3.0 ? 1 : s >= 1.6 ? 2 : 3;
+      coast.forEach((ring) => {
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i + 1 < ring.length; i += 2 * cStride) {
+          const p = geoToPixel(ring[i], ring[i + 1] > 180 ? ring[i + 1] - 360 : ring[i + 1], w, h);
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#0e241d'; ctx.fill();
+        ctx.strokeStyle = 'rgba(82,189,151,0.85)'; ctx.lineWidth = 1.1; ctx.stroke();
+      });
+      ctx.restore();
+    }
     LANDMASSES.forEach((lm) => {
       if (lm.bbox && isBoxOffscreen(geoToPixel(lm.bbox.maxLat + 1, lm.bbox.minLon - 1, w, h), geoToPixel(lm.bbox.minLat - 1, lm.bbox.maxLon + 1, w, h), w, h)) return;
       const pts = [];
@@ -431,10 +449,12 @@
       if (pts.length < 3) return;
 
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      tracePath(ctx, pts);
-      ctx.strokeStyle = 'rgba(14,165,233,0.12)'; ctx.lineWidth = Math.max(3.0, Math.min(18, 4.4 * Math.sqrt(s))); ctx.stroke();
-      ctx.strokeStyle = 'rgba(45,212,191,0.26)'; ctx.lineWidth = Math.max(1.3, Math.min(8, 2.0 * Math.sqrt(s))); ctx.stroke();
-      ctx.fillStyle = '#0e241d'; ctx.fill();
+      if (!coast) {
+        tracePath(ctx, pts);
+        ctx.strokeStyle = 'rgba(14,165,233,0.12)'; ctx.lineWidth = Math.max(3.0, Math.min(18, 4.4 * Math.sqrt(s))); ctx.stroke();
+        ctx.strokeStyle = 'rgba(45,212,191,0.26)'; ctx.lineWidth = Math.max(1.3, Math.min(8, 2.0 * Math.sqrt(s))); ctx.stroke();
+        ctx.fillStyle = '#0e241d'; ctx.fill();
+      }
 
       if (s >= 1.8 || (lm.spine && s >= 0.85)) {
         ctx.save(); ctx.clip();
@@ -463,7 +483,7 @@
         }
         ctx.restore();
       }
-      tracePath(ctx, pts); ctx.strokeStyle = lm.tier === 'major' ? '#52bd97' : '#3d8c72'; ctx.lineWidth = lm.tier === 'major' ? 1.35 : 1.05; ctx.stroke();
+      if (!coast) { tracePath(ctx, pts); ctx.strokeStyle = lm.tier === 'major' ? '#52bd97' : '#3d8c72'; ctx.lineWidth = lm.tier === 'major' ? 1.35 : 1.05; ctx.stroke(); }
       ctx.restore();
     });
 
