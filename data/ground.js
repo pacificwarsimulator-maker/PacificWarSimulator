@@ -36,6 +36,17 @@
     ['cn_20mm_aa', 'ゾロターン20mm対空機関砲', 'antiAir', 1, { owner: 'CN', airAttack: 8, softAttack: 5, defense: 5, note: '中華民国軍の主要都市・飛行場防空を担う20mm機関砲' }],
     ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, fuelUsePerDay: 2, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う', build: mkGroundBuild(1935, 6, 21, [95, 105, 130], [30, 35, 45]) }],
     ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, fuelUsePerDay: 3, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効', build: mkGroundBuild(1937, 6, 24, [125, 140, 175], [40, 45, 65], 'jp_army_1937') }],
+    ['truck', '軍用トラック（輜重自動車）', 'logistics', 2, { owner: 'BOTH', speedMul: 1.8, supplyCap: 30, towCap: 2, fuelUsePerDay: 2, note: '後方輸送と砲牽引を担う。道路で高速、保有糧食量が増えるが燃料を消費', build: mkGroundBuild(1935, 12, 15, [70, 40, 90], [20, 10, 30]) }],
+    ['horse', '軍馬・輜重馬', 'logistics', 1, { owner: 'BOTH', speedMul: 1.25, supplyCap: 12, towCap: 1, note: '燃料不要の後方輸送と砲牽引。悪路に強いが速度と積載はトラックに劣る', build: mkGroundBuild(1935, 20, 12, [30, 20, 40], [10, 5, 15]) }],
+    ['type38_75mm', '三八式75mm野砲', 'artillery', 2, { owner: 'JP', softAttack: 10, hardAttack: 4, coastalAttack: 5, towWeight: 1, note: '日本陸軍の標準師団野砲。馬匹牽引が基本', build: mkGroundBuild(1935, 8, 18, [55, 95, 80], [18, 30, 28]) }],
+    ['type94_37mm_at', '九四式37mm速射砲', 'artillery', 1, { owner: 'JP', softAttack: 5, hardAttack: 8, towWeight: 1, note: '歩兵連隊の対戦車砲', build: mkGroundBuild(1936, 10, 15, [50, 85, 70], [15, 28, 22]) }],
+    ['type89_150mm', '八九式15cm加農砲', 'artillery', 4, { owner: 'JP', softAttack: 16, hardAttack: 12, coastalAttack: 12, towWeight: 2, note: '重砲兵連隊の長射程加農砲。トラック牽引が望ましい', build: mkGroundBuild(1935, 3, 27, [105, 165, 150], [35, 55, 50]) }],
+    ['jp_cavalry', '騎兵連隊装備', 'infantryWeapon', 1, { owner: 'JP', softAttack: 7, defense: 5, speedMul: 1.4, note: '機動偵察と追撃を担う騎兵', build: mkGroundBuild(1935, 6, 18, [45, 60, 60], [15, 20, 20]) }],
+    ['cn_82mm_mortar', '82mm迫撃砲', 'artillery', 1, { owner: 'CN', softAttack: 8, defense: 6, towWeight: 0, note: '中華民国軍歩兵の主力迫撃砲' }],
+    ['cn_150mm_howitzer', '150mm榴弾砲（ドイツ製sFH18）', 'artillery', 4, { owner: 'CN', softAttack: 17, hardAttack: 8, coastalAttack: 9, towWeight: 2, note: '中央軍精鋭師団の重榴弾砲' }],
+    ['cn_37mm_at', '37mm対戦車砲（PaK36）', 'artillery', 1, { owner: 'CN', softAttack: 4, hardAttack: 9, towWeight: 1, note: 'ドイツ製対戦車砲' }],
+    ['cn_armored_car', '装甲車（Sd.Kfz.222等）', 'armor', 2, { owner: 'CN', softAttack: 8, hardAttack: 6, armor: 3, fuelUsePerDay: 2, note: '中央軍の偵察装甲車' }],
+    ['cn_cavalry', '騎兵師装備', 'infantryWeapon', 1, { owner: 'CN', softAttack: 6, defense: 4, speedMul: 1.35, note: '華北・西北の騎兵部隊' }],
     ['m4_sherman', 'M4中戦車（シャーマン）', 'armor', 5, { owner: 'US', softAttack: 20, hardAttack: 22, armor: 14, fuelUsePerDay: 4, note: '厚い傾斜装甲と75mm砲を備える連合軍主力中戦車' }]
   ];
 
@@ -242,7 +253,12 @@
         if (!u.marching) return;
         const terrain = LAND_TERRAIN_TYPES[u.marching.terrain] || LAND_TERRAIN_TYPES.coastal_track;
         const hasHeavy = Object.entries(u.equipment || {}).some(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
-        u.marching.progressNm = Number(((u.marching.progressNm || 0) + 1.45 * (hasHeavy ? terrain.heavySpeedMul : terrain.speedMul)).toFixed(2));
+        const eq = Object.entries(u.equipment || {});
+        const towCap = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towCap || 0) * c, 0);
+        const towNeed = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towWeight || 0) * c, 0);
+        const logiMul = Math.max(1, ...eq.filter(([, c]) => c > 0).map(([wk]) => GROUND_WEAPON_TYPES[wk]?.speedMul || 1));
+        const towMul = towNeed > towCap ? 0.55 : 1;
+        u.marching.progressNm = Number(((u.marching.progressNm || 0) + 1.45 * (hasHeavy ? terrain.heavySpeedMul : terrain.speedMul) * logiMul * towMul).toFixed(2));
         if (terrain.armorAttrition > 0 && u.equipment && rngRandom() < terrain.armorAttrition) {
           const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
           if (armorKey) {
