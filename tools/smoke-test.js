@@ -31,7 +31,7 @@ const loadOrder = [
   'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
-  'ui/common.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
+  'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
 for (const f of loadOrder) {
