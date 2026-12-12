@@ -405,7 +405,7 @@
       ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
 
       if (isPending || s >= 4.2) {
-        const zText = isPending ? `⚔交戦発生: ${z.name}` : z.name, zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
+        const zText = isPending ? `[交戦発生] ${z.name}` : z.name, zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
         ctx.font = zFont; const tw = ctx.measureText(zText).width;
         if (isPending) drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13);
         else if (tryPlaceLabel(ctx, zText, pos.x - tw * 0.5, pos.y + r + 10, zFont, w, h, occupied, 11, 2, 8)) { ctx.fillStyle = 'rgba(155,200,238,0.48)'; ctx.fillText(zText, pos.x - tw * 0.5, pos.y + r + 10); }
@@ -457,8 +457,8 @@
       if (dockedCnt > 0) drawBadgeDot(ctx, pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, '#ffffff');
       if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
 
-      const warnPrefix = hasShortage && s >= 2.6 ? '⚠' : '';
-      const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `⚓${dockedCnt}` : isInland && s >= 4.0 ? '🏭' : (b.isDockyard && s >= 1.8 ? '⚓' : '');
+      const warnPrefix = hasShortage && s >= 2.6 ? '[!]' : '';
+      const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `[泊${dockedCnt}]` : isInland && s >= 4.0 ? '[工]' : (b.isDockyard && s >= 1.8 ? '[廠]' : '');
       const bLabel = `${warnPrefix}${prefixIcon}${b.short}`;
       const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
