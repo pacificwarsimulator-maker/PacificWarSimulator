@@ -71,5 +71,31 @@
       };
       render();
     }
-  global.SolomonTacticalBattle = { openTacticalBattle };
+
+  // 陸上部隊編成・移動: 部隊ごとに選択して移動/進撃
+  function openGroundMove(base, strategicState, renderDetailPanel) {
+    const playerSide = strategicState.playerSide || 'JP';
+    const units = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching);
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    document.body.appendChild(modal);
+    const dests = (base.landRoutes || []).map((lr) => { const d = strategicState.bases.find((x) => x.id === lr.to); return d ? { lr, d } : null; }).filter(Boolean);
+    modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:560px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
+      <b style="font-size:15px;">陸上部隊編成・移動（${base.name}）</b>
+      <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u, i) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${u.id}" checked> ${u.name}（${u.manpower}名）</label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map(({ lr, d }) => { const friendly = d.owner === playerSide || window.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide); return `<button class="chip gm-dest" data-to="${d.id}">${friendly ? '移動' : '進撃'}: ${d.short}（${lr.nm}nm）</button>`; }).join('')}<button class="chip" id="gm-close">閉じる</button></div></div>`;
+    modal.querySelector('#gm-close').onclick = () => modal.remove();
+    modal.querySelectorAll('.gm-dest').forEach((btn) => { btn.onclick = () => {
+      const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
+      if (!ids.length) { alert('移動させる部隊を選択してください。'); return; }
+      const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
+      const friendly = dst.owner === playerSide || window.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
+      const enemyThere = (dst.groundUnits || []).some((u) => u.owner !== playerSide && (u.manpower || 0) > 0);
+      if (!confirm(`選択部隊を${dst.short}へ${friendly ? '移動' : '進撃'}させますか？${enemyThere ? '\n※敵部隊がいるため、到着後に戦術戦闘（指揮／委任選択）になります。' : friendly ? '' : '\n※敵部隊がいないため、到着と同時に占領します。'}`)) return;
+      const res = window.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState);
+      alert(res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。'));
+      modal.remove(); renderDetailPanel();
+    }; });
+  }
+  global.SolomonTacticalBattle = { openTacticalBattle, openGroundMove };
 })(window);
