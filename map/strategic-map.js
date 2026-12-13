@@ -573,9 +573,21 @@
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
         if (!b1 || !b2) return;
         const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];const cond=global.SolomonHistorical?.railwayCondition?.(state,rw.id)??100;const usage=global.SolomonHistorical?.railUsageInfo?.(state,rw.id,playerSide);const congested=usage&&usage.ratio>=0.85;
+        const kind=(state.historical?.railways?.[rw.id]?.kind||rw.kind);
+        const dbl=(state.historical?.railways?.[rw.id]?.doubleTrack||rw.doubleTrack);
+        const zoomW = s>=22?1.5:s>=12?1.15:0.85;
         for (let i=0;i<pts.length-1;i++) {
           const a={lat:pts[i][0],lon:pts[i][1]}, b={lat:pts[i+1][0],lon:pts[i+1][1]};
-          if (drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.8)':cond<50?'rgba(239,68,68,0.85)':congested?'rgba(250,204,21,0.95)':(state.historical?.railways?.[rw.id]?.kind||rw.kind)==='road'?'rgba(148,163,184,0.45)':'rgba(245, 158, 11, 0.55)', (state.historical?.railways?.[rw.id]?.doubleTrack||rw.doubleTrack)?2.2:rw.kind==='road'?1.0:1.4, cond<50?[4,3]:(state.historical?.railways?.[rw.id]?.kind||rw.kind)==='road'?[4,4]:[])) drawGeoLink(a, b, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
+          if (kind==='road') {
+            drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.7)':cond<50?'rgba(239,68,68,0.8)':'rgba(148,163,184,0.5)', 1.1*zoomW, [5,4]);
+            continue;
+          }
+          // 鉄道: 暗い縁取り → 本線 → 枕木ティック（複線は太く・ティック密）
+          drawGeoLink(a, b, 'rgba(12,18,28,0.85)', (dbl?4.6:3.4)*zoomW, cond<=0?[3,4]:[]);
+          const mainCol = cond<=0?'rgba(100,116,139,0.9)':cond<50?'rgba(239,68,68,0.95)':congested?'rgba(250,204,21,0.98)':'rgba(245,158,11,0.92)';
+          if (drawGeoLink(a, b, mainCol, (dbl?2.6:1.8)*zoomW, cond<50?[5,3]:[])) {
+            drawGeoLink(a, b, 'rgba(254,243,199,0.9)', (dbl?4.2:3.2)*zoomW, dbl?[1.6,4.2]:[1.6,6.5]);
+          }
         }
       });
       ctx.setLineDash([]);

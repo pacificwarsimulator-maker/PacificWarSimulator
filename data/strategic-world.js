@@ -177,6 +177,12 @@
     ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
 
     // === 中国大陸・ビルマ国境拠点（華北・華中・華南・西北・西南） ===
+    ['jinzhou', '錦州（遼西回廊・満州西端）', '錦州', 'MAN', 41.10, 121.13, 'zone_manchuria', 3, 'major_island', 'airfield', 1, 1, false, [70, 100, 150, 140, 90], ['dalian'], { civilianFactory: 1 }],
+    ['chengde', '承徳（熱河省都・長城北側）', '承徳', 'MAN', 40.95, 117.96, 'zone_manchuria', 3, 'major_island', 'airfield', 1, 0, false, [45, 80, 130, 120, 65], [], { civilianFactory: 1 }],
+    ['shanhaiguan', '山海関・秦皇島（長城東端・関門）', '山海関', 'CN', 40.00, 119.77, 'zone_yellow_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 90, 150, 140, 80], ['dalian', 'qingdao'], { civilianFactory: 1 }],
+    ['zhangjiakou', '張家口（察哈爾・平綏線要衝）', '張家口', 'CN', 40.82, 114.89, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 150, 140, 75], [], { civilianFactory: 1 }],
+    ['baotou', '包頭（綏遠・平綏線終着）', '包頭', 'CN', 40.66, 109.84, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 145, 135, 75], [], { civilianFactory: 1 }],
+    ['kaifeng', '開封（河南・隴海線）', '開封', 'CN', 34.80, 114.31, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 175, 155, 75], [], { civilianFactory: 1 }],
     ['beiping', '北平・天津（平津政治・交通中枢）', '北平', 'CN', 39.90, 116.40, 'zone_yellow_sea', 1, 'major_island', 'airfield', 3, 3, false, [80, 110, 180, 160, 100], ['dalian', 'qingdao'], { ironMine: 1, ammoFactory: 1, civilianFactory: 2 }],
     ['taiyuan', '太原（山西兵工廠・鉄鉱地帯）', '太原', 'CN', 37.87, 112.55, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [60, 120, 140, 140, 85], [], { ironMine: 2, steelWorks: 2, ammoFactory: 2, militaryFactory: 1, civilianFactory: 1 }],
     ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'beiping', 'shanghai'], { civilianFactory: 1 }],
@@ -251,10 +257,15 @@
     ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], 
     
      ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
+    ['mukden', 'jinzhou', '奉山線（奉天—錦州）'], ['jinzhou', 'shanhaiguan', '奉山線（錦州—山海関）'],
+    ['shanhaiguan', 'beiping', '北寧線（山海関—天津—北平）'], ['jinzhou', 'chengde', '錦承線（錦州—承徳）'],
+    ['chengde', 'beiping', '熱河連絡路（承徳—古北口—北平）'], ['beiping', 'zhangjiakou', '平綏線（北平—張家口）'],
+    ['zhangjiakou', 'datong', '平綏線（張家口—大同）'], ['datong', 'baotou', '平綏線（大同—帰綏—包頭）'],
+    ['xuzhou', 'kaifeng', '隴海線（徐州—開封）'], ['kaifeng', 'zhengzhou', '隴海線（開封—鄭州）'],
     ['beiping', 'jinan', '津浦線（北平—済南）'], ['jinan', 'xuzhou', '津浦線（済南—徐州）'], ['jinan', 'qingdao', '膠済線（済南—青島）'],
     ['beiping', 'shijiazhuang', '平漢線北段（北平—石家荘）'], ['shijiazhuang', 'taiyuan', '正太線（石家荘—太原）'], ['shijiazhuang', 'zhengzhou', '平漢線（石家荘—鄭州）'],
-    ['zhengzhou', 'xuzhou', '隴海線東段（鄭州—徐州）'], ['zhengzhou', 'luoyang', '隴海線（鄭州—洛陽）'], ['luoyang', 'xian', '隴海線西段（洛陽—西安）'],
-    ['zhengzhou', 'wuhan', '平漢線南段（鄭州—武漢）'], ['beiping', 'datong', '平綏線（北平—大同）'], ['datong', 'taiyuan', '同蒲線（大同—太原）'],
+    ['zhengzhou', 'luoyang', '隴海線（鄭州—洛陽）'], ['luoyang', 'xian', '隴海線西段（洛陽—西安）'],
+    ['zhengzhou', 'wuhan', '平漢線南段（鄭州—武漢）'], ['datong', 'taiyuan', '同蒲線（大同—太原）'],
     ['chengdu', 'chongqing', '成渝公路（成都—重慶）'], ['chengdu', 'kunming', '川滇公路（成都—昆明）'], ['guiyang', 'chongqing', '川黔公路（貴陽—重慶）'],
     ['guiyang', 'kunming', '滇黔公路（貴陽—昆明）'], ['changsha', 'guilin', '湘桂線北段（長沙—衡陽—桂林、1938年開通）'], ['guilin', 'liuzhou', '湘桂線（桂林—柳州、1939年開通）'],
     ['liuzhou', 'nanning', '桂南公路（柳州—南寧）'], ['liuzhou', 'guiyang', '黔桂公路（柳州—貴陽）'],
@@ -278,6 +289,14 @@
     ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'],  ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
   ];
   const RAIL_VIA = {
+    'mukden|jinzhou':[[41.5,122.6],[41.2,121.9]],
+    'jinzhou|shanhaiguan':[[40.7,120.9],[40.3,120.3]],
+    'shanhaiguan|beiping':[[39.7,119.0],[39.4,118.2],[39.3,117.4],[39.7,116.9]],
+    'jinzhou|chengde':[[41.3,120.2],[41.1,119.2],[40.9,118.6]],
+    'chengde|beiping':[[40.7,117.5],[40.4,117.1],[40.1,116.8]],
+    'beiping|zhangjiakou':[[40.2,115.9],[40.6,115.3]],
+    'zhangjiakou|datong':[[40.6,114.2],[40.3,113.7]],
+    'datong|baotou':[[40.4,112.2],[40.8,111.7],[40.7,110.8]],
     'dalian|beiping':[[39.1,121.9],[40.0,121.6],[40.4,120.6],[39.9,119.6],[39.4,118.2],[39.7,117.4]],
     'pyongyang|mukden':[[39.8,125.4],[40.4,124.8],[40.9,124.4],[41.4,123.8]],
     'keijo|konan':[[37.9,127.7],[38.6,128.2],[39.2,127.5]],
@@ -581,7 +600,7 @@
     sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7,
     busan: 25, keijo: 45, pyongyang: 25, dalian: 40, takao_tw: 30,
     mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15,
-    beiping: 150, taiyuan: 25, qingdao: 50, shanghai: 350, hangzhou: 60, nanjing: 100,
+    beiping: 150, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 50, shanghai: 350, hangzhou: 60, nanjing: 100,
     wuhan: 120, changsha: 50, chongqing: 60, xian: 25, lanzhou: 15, fuzhou: 40, guangzhou: 120, kunming: 15,
     hanoi: 15, saigon: 50, bangkok: 70, singapore: 55, rangoon: 50, calcutta: 150, bombay: 120, colombo: 35, hong_kong: 85,
     manila: 60, batavia: 55, soerabaja: 35, balikpapan: 5, brisbane: 35, darwin: 1, port_moresby: 1,
@@ -690,6 +709,12 @@
           chengdu: [{ id: 'liu_xiang', name: '劉湘 川軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 82, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 24, horse: 30 } }],
           xian: [{ id: 'yang_hucheng', name: '楊虎城 陝西軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 85, equipment: { cn_75mm_field: 10, horse: 40, cn_cavalry: 4 } }],
           lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 8, horse: 120, cn_cavalry: 12 } }],
+          jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 3500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 30 } }],
+          chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 10, type38_75mm: 8, horse: 40, jp_cavalry: 4 } }],
+          shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関守備隊（非武装地帯警備）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 85, equipment: { cn_75mm_field: 8, cn_82mm_mortar: 12, horse: 20 } }],
+          zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元軍 張家口守備隊', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 40 } }],
+          baotou: [{ id: 'fu_zuoyi', name: '傅作義 綏遠軍', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 60, cn_cavalry: 6 } }],
+          kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 12, horse: 20 } }],
           keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
