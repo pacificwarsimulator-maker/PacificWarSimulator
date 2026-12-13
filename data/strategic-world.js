@@ -691,7 +691,7 @@
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(isDockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
-        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
+        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
         population: (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0,
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);

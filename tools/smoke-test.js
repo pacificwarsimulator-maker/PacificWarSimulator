@@ -41,7 +41,7 @@ for (const f of loadOrder) {
 for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
-  'SolomonCommonUI', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 
@@ -372,6 +372,46 @@ check('セーブ往復でターン/拠点/艦隊が一致',
   restored.currentTurn === state.currentTurn && restored.bases.length === state.bases.length && restored.fleets.length === state.fleets.length);
 console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${state.currentTurn} (${state.eraYear}/${state.eraMonth})`);
 
+
+// 監査回帰: HTML内JS・版数・確認ダイアログ・数値異常
+{
+  const htmlFiles = ['strategic.html', 'index.html'];
+  const versions = new Set();
+  let inlineOk = true, inlineDetail = '';
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const m of html.matchAll(/\?v=([A-Za-z0-9-]+)/g)) versions.add(m[1]);
+    for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+      try { new vm.Script(m[1], { filename: file }); }
+      catch (e) { inlineOk = false; inlineDetail = `${file}: ${e.message}`; }
+    }
+  }
+  check('HTML内インラインJSの構文が正しい', inlineOk, inlineDetail);
+  check('アセットのバージョンクエリが統一されている', versions.size === 1, [...versions].join(','));
+  const common = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
+  check('確認ダイアログが自動承認しない', common.includes('confirmDialog') && !common.includes('global.confirm = function(msg){ return true; }'));
+
+  const ground = globalThis.SolomonGround;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const target = st.bases.find((b) => b.id === 'beiping');
+  target.battleTerrain = 'plain'; target.fortLevel = 5; target.fortIntegrity = 0; target.minefields = 0;
+  target.heavyOil = target.diesel = target.avgas = 1000; target.fuel = 3000; target.ammo = -1000;
+  target.groundBattle = { active: true, attackerSide: 'DE', defenderSide: 'CN', breakthrough: NaN };
+  const jpArty = { id: 'audit_arty', name: '監査砲兵隊', owner: 'JP', category: 'artillery', manpower: 1000, orgPct: NaN, equipment: { type38_75mm: 12 } };
+  const cnInf = { id: 'audit_cn', name: '監査歩兵隊', owner: 'CN', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 6 } };
+  ground.setOperationOrder(jpArty, 'bombard');
+  target.groundUnits = [jpArty, cnInf];
+  const res = ground.resolveBaseGroundBattle(target, st, 'JP', 72);
+  check('NaN・負数・攻撃側交代でも戦闘計算が壊れない',
+    Number.isFinite(res.report.breakthroughAfter) && target.fuel === target.heavyOil + target.diesel + target.avgas && target.fortLevel === 5,
+    `bt=${res.report.breakthroughAfter} fuel=${target.fuel}/${target.heavyOil + target.diesel + target.avgas} fort=${target.fortLevel}`);
+
+  const splitBase = { owner: 'JP', groundUnits: [{ id: 'audit_split', name: '監査師団', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, operationOrder: 'defense', reserve: true, equipment: { type92_hmg: 12, type38_75mm: 12, truck: 20 } }] };
+  ground.splitUnitByBranch(splitBase, 'audit_split');
+  check('兵科分割で予備指定が砲兵・輜重へ残らない',
+    splitBase.groundUnits.filter((u) => u.reserve).every((u) => ground.getUnitBranchProfile(u).isScreenBranch && u.operationOrder === 'defense'),
+    splitBase.groundUnits.map((u) => `${u.name}:${u.operationOrder}:${u.reserve}`).join('・'));
+}
 
 console.log('[5] UI描画チェック');
 try {

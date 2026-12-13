@@ -26,5 +26,6 @@ https://pacificwarsimulator-maker.github.io/PacificWarSimulator/strategic.html
 node tools/smoke-test.js
 ```
 
-全モジュール読み込み、初期状態、240ターン進行、セーブ往復を検証する。
-課題と優先順位は `docs/audit-2026-12-12.md` を参照。
+全モジュール読み込み、初期状態、240ターン進行、セーブ往復、HTML内インラインJS構文、版数統一を検証する。
+CSS/JSを変更した場合は `node tools/bump-version.js` で版数を更新する。
+最新の監査と優先順位は `docs/audit-2026-12-13.md`、陸戦設計は `docs/land-battle-redesign.md` と `docs/infantry-battle-enhancements-design.md` を参照。

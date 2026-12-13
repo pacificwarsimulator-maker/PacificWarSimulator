@@ -1197,7 +1197,9 @@
       logistics?.captureBase?.(base, fleet.owner, battleState, logs);
     } else {
       const defMen = defenders.reduce((a, u) => a + u.manpower, 0);
-      base.groundBattle = { active: true, attackerSide: fleet.owner, defenderSide: base.owner, attPct: Math.max(15, Math.min(85, Math.round((totalLandedMen / Math.max(1, totalLandedMen + defMen)) * 100))), defPct: 50 };
+      const prevBattle = base.groundBattle;
+      const sameAttacker = prevBattle?.attackerSide && global.SolomonLogistics?.isAlliedFaction?.(prevBattle.attackerSide, fleet.owner);
+      base.groundBattle = { active: true, attackerSide: fleet.owner, defenderSide: base.owner, attPct: Math.max(15, Math.min(85, Math.round((totalLandedMen / Math.max(1, totalLandedMen + defMen)) * 100))), defPct: 50, breakthrough: sameAttacker ? (prevBattle.breakthrough || 0) : 0, phase: sameAttacker ? prevBattle.phase : 'stalemate', phaseLabel: sameAttacker ? prevBattle.phaseLabel : '膠着', battleTerrain: global.SolomonGround?.getBattleTerrain?.(base)?.key || base.battleTerrain || 'plain' };
       logs.push(`・${base.short}の敵守備隊（約${defMen}名）との間で拠点内地上戦に突入（以後3時間ごとに戦況が進行します）！`);
     }
 

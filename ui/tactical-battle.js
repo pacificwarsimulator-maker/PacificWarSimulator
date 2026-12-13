@@ -42,7 +42,7 @@
       const terrain = ground?.getBattleTerrain?.(base) || { label: '平原', desc: '' };
       const breakthrough = Math.max(0, Math.min(100, base.groundBattle?.breakthrough || 0));
       const phase = ground?.getBreakthroughPhase?.(breakthrough) || { label: '膠着' };
-      const ownMen = mine.reduce((a, u) => a + (u.manpower || 0), 0);
+      const ownMen = (base.groundUnits || []).filter((u) => !u.marching && (u.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(u.owner, playerSide))).reduce((a, u) => a + (u.manpower || 0), 0);
       const enemyMen = enemy.reduce((a, u) => a + (u.manpower || 0), 0);
       const assaultMen = mine.filter((u) => ['attack','encircle'].includes(selectedOrders.get(u.id)) && ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
       const forecast = isDefender
@@ -82,9 +82,8 @@
         ${mine.length ? unitRows : '<div style="margin:12px 0;">命令できる自軍部隊がいません。</div>'}
         ${reportLines.length ? `<div style="margin-top:10px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;font-size:11px;max-height:150px;overflow:auto;"><b>直近の作戦報告</b><br>${reportLines.map(esc).join('<br>')}</div>` : ''}
         <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap;">
-          <button id="op-save" class="chip ok" ${mine.length ? '' : 'disabled'}>命令を保存して閉じる</button>
-          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length ? '' : 'disabled'}>この命令で作戦を実行（3日）</button>
-          <button id="op-close" class="chip">閉じる</button>
+          <button id="op-save" class="chip ok" ${mine.length ? '' : 'disabled'}>閉じる（変更は保存済み）</button>
+          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) ? '' : 'disabled'}>${base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length ? 'この命令で作戦を実行（3日）' : '敵不在のため実行不要'}</button>
         </div>
         <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">即時実行した拠点は、次回戦略ターンで二重に戦闘解決されません。</div>
       </div>`;
@@ -94,19 +93,21 @@
           const unit = mine.find((u) => u.id === sel.dataset.unitId);
           if (unit) ground?.setOperationOrder?.(unit, sel.value);
         });
+        const currentOrders = new Map(Array.from(modal.querySelectorAll('.op-order')).map((sel) => [sel.dataset.unitId, sel.value]));
         modal.querySelectorAll('.op-reserve').forEach((box) => {
           const unit = mine.find((u) => u.id === box.dataset.unitId);
-          if (unit) ground?.setReserve?.(unit, box.checked && selectedOrders.get(unit.id) === 'defense', strategicState.currentTurn || 1);
+          if (unit) ground?.setReserve?.(unit, box.checked && currentOrders.get(unit.id) === 'defense', strategicState.currentTurn || 1);
         });
       };
       modal.querySelectorAll('.op-order').forEach((sel) => { sel.onchange = () => { saveOrders(); render(); }; });
       modal.querySelectorAll('.op-reserve').forEach((box) => { box.onchange = () => { saveOrders(); render(); }; });
-      modal.querySelector('#op-close').onclick = () => { modal.remove(); renderDetailPanel(); };
       const saveBtn = modal.querySelector('#op-save');
       if (saveBtn) saveBtn.onclick = () => { saveOrders(); modal.remove(); renderDetailPanel(); };
       const execBtn = modal.querySelector('#op-execute');
       if (execBtn) execBtn.onclick = () => {
+        if (base.operationExecutedTurn === (strategicState.currentTurn || 1)) return;
         saveOrders();
+        base.operationExecutedTurn = strategicState.currentTurn || 1;
         const res = ground?.resolveBaseGroundBattle?.(base, strategicState, playerSide, 72);
         base.operationResolvedTurn = (strategicState.currentTurn || 1) + 1;
         reportLines = res?.logs?.length ? res.logs : ['作戦を実行しましたが、交戦は発生しませんでした。'];
@@ -120,26 +121,25 @@
   // 陸上部隊編成・移動: 部隊ごとに選択して移動/進撃
   function openGroundMove(base, strategicState, renderDetailPanel) {
     const playerSide = strategicState.playerSide || 'JP';
-    const units = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching);
+    const units = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;';
     document.body.appendChild(modal);
     const dests = (base.landRoutes || []).map((lr) => { const d = strategicState.bases.find((x) => x.id === lr.to); return d ? { lr, d } : null; }).filter(Boolean);
     modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:560px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
-      <b style="font-size:15px;">陸上部隊編成・移動（${base.name}）</b>
-      <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${u.id}" checked> ${u.name}（${u.manpower}名） <button type="button" class="chip gm-split" data-id="${u.id}">兵科ごとに分割</button></label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map(({ lr, d }) => { const friendly = d.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide); return `<button class="chip gm-dest" data-to="${d.id}">${friendly ? '移動' : '進撃'}: ${d.short}（${lr.nm}nm）</button>`; }).join('')}<button class="chip" id="gm-close">閉じる</button></div></div>`;
+      <b style="font-size:15px;">陸上部隊編成・移動（${esc(base.name)}）</b>
+      <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${esc(u.id)}" checked> ${esc(u.name)}（${u.manpower}名） <button type="button" class="chip gm-split" data-id="${esc(u.id)}">兵科ごとに分割</button></label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map(({ lr, d }) => { const friendly = d.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide); return `<button type="button" class="chip gm-dest" data-to="${esc(d.id)}">${friendly ? '移動' : '進撃'}: ${esc(d.short)}（${lr.nm}nm）</button>`; }).join('')}<button type="button" class="chip" id="gm-close">閉じる</button><div id="gm-msg" style="margin-top:8px;color:#fca5a5;font-size:12px;"></div></div></div>`;
     modal.querySelector('#gm-close').onclick = () => modal.remove();
-    modal.querySelectorAll('.gm-split').forEach((btn)=>{ btn.onclick=(ev)=>{ ev.preventDefault(); const res=global.SolomonGround?.splitUnitByBranch?.(base,btn.dataset.id); modal.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok?'兵科ごとに分割しました：'+res.names.join('・'):(res?.reason||'分割できません')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok2">OK</button></div></div>`; modal.querySelector('#gm-ok2').onclick=()=>{modal.remove();renderDetailPanel();}; }; });
+    modal.querySelectorAll('.gm-split').forEach((btn)=>{ btn.onclick=(ev)=>{ ev.preventDefault(); const res=global.SolomonGround?.splitUnitByBranch?.(base,btn.dataset.id); modal.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok?'兵科ごとに分割しました：'+res.names.map(esc).join('・'):esc(res?.reason||'分割できません')}<div style="margin-top:10px;"><button type="button" class="chip ok" id="gm-ok2">編成・移動へ戻る</button></div></div>`; modal.querySelector('#gm-ok2').onclick=()=>{modal.remove();renderDetailPanel();openGroundMove(base,strategicState,renderDetailPanel);}; }; });
     modal.querySelectorAll('.gm-dest').forEach((btn) => { btn.onclick = () => {
       const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
-      if (!ids.length) return;
+      if (!ids.length) { const msg = modal.querySelector('#gm-msg'); if (msg) msg.textContent = '移動する部隊を1つ以上選択してください。'; return; }
       const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
       const friendly = dst.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
-      const enemyThere = (dst.groundUnits || []).some((u) => u.owner !== playerSide && (u.manpower || 0) > 0);
       const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState);
-      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">OK</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); }; return;
-      modal.remove(); renderDetailPanel();
+      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">OK</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
     }; });
   }
   global.SolomonTacticalBattle = { openOperationOrders, openTacticalBattle: openOperationOrders, openGroundMove };

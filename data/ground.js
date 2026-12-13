@@ -194,7 +194,7 @@
     return BATTLE_TERRAINS.plain;
   }
   function getBreakthroughPhase(value) {
-    const v = Math.max(0, Math.min(100, value || 0));
+    const v = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
     if (v >= 100) return { key: 'collapsed', label: '防衛線崩壊' };
     if (v >= 75) return { key: 'critical', label: '崩壊寸前' };
     if (v >= 50) return { key: 'breach', label: '突破口形成' };
@@ -210,7 +210,7 @@
   function setReserve(unit, enabled, currentTurn = 1) {
     if (!unit) return false;
     if (!enabled) { unit.reserve = false; return true; }
-    if (!isReserveEligible(unit) || (unit.reserveCooldownUntilTurn || 0) >= currentTurn) return false;
+    if (!isReserveEligible(unit) || unit.operationOrder !== 'defense' || (unit.reserveCooldownUntilTurn || 0) >= currentTurn) return false;
     unit.reserve = true;
     return true;
   }
@@ -280,22 +280,35 @@
     const logs = [], combatMarkers = [];
     const terrain = getBattleTerrain(base);
     const currentTurn = battleState?.currentTurn || 1;
-    let breakthrough = Math.max(0, Math.min(100, base?.groundBattle?.breakthrough || 0));
+    let breakthrough = Number.isFinite(base?.groundBattle?.breakthrough) ? Math.max(0, Math.min(100, base.groundBattle.breakthrough)) : 0;
     const report = { baseId: base?.id || null, baseName: base?.name || '', captured: false, bombardment: [], counterBattery: [], counterattack: [], reserve: [], direct: null, terrain: terrain.key, breakthroughBefore: breakthrough, breakthroughAfter: breakthrough, breakthroughDelta: 0 };
     if (!base || !Array.isArray(base.groundUnits)) return { logs, combatMarkers, report };
     if (options.skipIfResolvedForTurn != null && (base.operationResolvedTurn || 0) >= options.skipIfResolvedForTurn) {
       return { logs, combatMarkers, report, skipped: true };
     }
 
-    const scale = Math.max(0.12, Math.min(1, (timeSpanHours || 72) / 72));
+    if (!(timeSpanHours > 0)) return { logs, combatMarkers, report };
+    const scale = Math.max(0.02, Math.min(1, timeSpanHours / 72));
     const activeUnits = () => (base.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
+    (base.groundUnits || []).forEach((u) => {
+      if (!Number.isFinite(u.manpower) || u.manpower < 0) u.manpower = 0;
+      if (!Number.isFinite(u.orgPct)) u.orgPct = 100;
+      u.orgPct = Math.max(0, Math.min(100, u.orgPct));
+    });
     let units = activeUnits();
     if (!units.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
 
     if (base.owner === 'NEUTRAL') {
       const winnerSide = units[0].owner;
-      logistics?.captureBase?.(base, winnerSide, battleState, logs);
-      report.captured = base.owner === winnerSide;
+      const occupiers = units.filter((u) => isAllied(u.owner, winnerSide));
+      const occupationMen = occupiers.reduce((a, u) => a + (getUnitBranchProfile(u).isScreenBranch ? Math.max(0, u.manpower || 0) : 0), 0);
+      if (occupationMen >= 250) {
+        logistics?.captureBase?.(base, winnerSide, battleState, logs);
+        report.captured = base.owner === winnerSide;
+      } else {
+        base.groundBattle = { active: true, attackerSide: winnerSide, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, attMen: units.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0), defMen: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
+        if (isAllied(winnerSide, playerSide)) logs.push(`【占領部隊不足】${base.short}は無人だが、砲兵・後方部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
+      }
       return { logs, combatMarkers, report };
     }
 
@@ -304,6 +317,11 @@
     const attUnitsAll = units.filter((u) => getAlliance(u.owner) !== baseAlliance);
     const attSide = attUnitsAll[0]?.owner || null;
     const defSide = base.owner;
+    if (base.groundBattle?.attackerSide && attSide && !isAllied(base.groundBattle.attackerSide, attSide)) {
+      breakthrough = 0;
+      report.breakthroughBefore = 0;
+      report.breakthroughAfter = 0;
+    }
     const showLog = attSide ? (isAllied(attSide, playerSide) || isAllied(defSide, playerSide) || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true)) : isAllied(defSide, playerSide);
 
     const orderOf = new Map();
@@ -327,9 +345,10 @@
       }
       const screen = aiUnits.filter((u) => profileOf(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(orderOf.get(u)));
       const screenMen = screen.reduce((a, u) => a + (u.manpower || 0), 0);
-      const candidates = screen.filter((u) => (u.orgPct ?? 100) >= 55 && (u.reserveCooldownUntilTurn || 0) < currentTurn)
+      const candidates = screen.filter((u) => (u.orgPct ?? 100) >= 55 && (u.reserveCooldownUntilTurn || 0) < currentTurn && (u.manpower || 0) <= screenMen * 0.4)
         .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
-      if (screen.length >= 2 && candidates.length && (candidates[0].manpower || 0) <= screenMen * 0.4) {
+      const mayReserve = isDefenderSide || breakthrough >= 50;
+      if (mayReserve && screen.length >= 2 && candidates.length) {
         const reserveUnit = candidates[0];
         orderOf.set(reserveUnit, 'defense');
         reserveUnit.operationOrder = 'defense';
@@ -380,7 +399,7 @@
         logistics?.captureBase?.(base, attSide, battleState, logs);
         report.captured = base.owner === attSide;
       } else {
-        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen: menOf(attUnitsAll), defMen: 0, awaitingOccupation: true };
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen: menOf(attUnitsAll), defMen: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
         if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊はいないが、砲兵・後方部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
       }
       return { logs, combatMarkers, report };
@@ -406,7 +425,7 @@
         if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、約${lost}名を失った。`);
       }
       retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
-        u.operationOrder = 'wait'; u.operationOrderSource = 'auto';
+        u.operationOrder = 'wait'; u.operationOrderSource = 'auto'; u.reserve = false;
         if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' };
       });
       if (showLog) logs.push(route
@@ -436,8 +455,9 @@
       let remaining = need, paid = 0;
       sources.forEach((src) => {
         if (remaining <= 0) return;
-        const take = Math.min(src.ammo || 0, remaining);
-        src.ammo = Math.max(0, (src.ammo || 0) - take);
+        const available = Number.isFinite(src.ammo) ? Math.max(0, src.ammo) : 0;
+        const take = Math.min(available, remaining);
+        src.ammo = Math.max(0, available - take);
         paid += take; remaining -= take;
       });
       return paid / need;
@@ -445,7 +465,7 @@
 
     const destroyBaseByBombardment = (power) => {
       const destroyed = [];
-      const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水', fuel: '燃料' };
+      const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水' };
       let budget = Math.max(0, power * 1.15 * scale);
       const keys = Object.keys(resourceLabels).filter((k) => (base[k] || 0) > 0)
         .sort((a, b) => (base[b] || 0) - (base[a] || 0));
@@ -457,9 +477,10 @@
         budget -= loss;
         destroyed.push(`${resourceLabels[key]}-${loss}`);
       });
+      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
       let fortText = '';
       if ((base.fortLevel || 0) > 0) {
-        if (base.fortIntegrity == null) base.fortIntegrity = 100;
+        if (!Number.isFinite(base.fortIntegrity) || base.fortIntegrity <= 0) base.fortIntegrity = 100;
         let damage = power * 0.055 * scale;
         const beforeLv = base.fortLevel;
         while (damage > 0 && base.fortLevel > 0) {
@@ -638,7 +659,7 @@
         : (friendlyOrg <= 35 || breakthroughDelta <= -10);
       if (!shouldCommit) return false;
       const targets = enemyList.filter((u) => directOrders.includes(orderOf.get(u)) && profileOf(u).isScreenBranch);
-      const targetList = targets.length ? targets : enemyList.filter((u) => profileOf(u).isScreenBranch && orderOf.get(u) !== 'retreat');
+      const targetList = targets.length ? targets : enemyList.filter((u) => orderOf.get(u) !== 'retreat');
       if (!targetList.length) return false;
       const reserveMen = menOf(reserves), targetMen = Math.max(1, menOf(targetList));
       const reserveOrg = orgOf(reserves) / 100;
@@ -772,7 +793,9 @@
           if (dst.owner === 'NEUTRAL') logistics?.captureBase?.(dst, u.owner, battleState, logs);
           else if (!isAllied(dst.owner, u.owner)) {
             dst.knownBy = { ...(dst.knownBy || {}), [u.owner]: true };
-            dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: dst.owner, attPct: 50, defPct: 50 };
+            const prevBattle = dst.groundBattle;
+            const sameAttacker = prevBattle?.attackerSide && isAllied(prevBattle.attackerSide, u.owner);
+            dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: dst.owner, attPct: prevBattle?.attPct ?? 50, defPct: prevBattle?.defPct ?? 50, breakthrough: sameAttacker ? (prevBattle.breakthrough || 0) : 0, phase: sameAttacker ? prevBattle.phase : 'stalemate', phaseLabel: sameAttacker ? prevBattle.phaseLabel : '膠着', battleTerrain: getBattleTerrain(dst).key };
             if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
             if (u.owner === playerSide && battleState) { (battleState.pendingGroundAlerts = battleState.pendingGroundAlerts || []).push({ baseId: dst.id, baseName: dst.name, unitName: u.name }); }
           }
@@ -837,6 +860,7 @@
       };
       nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner);
       nu.operationOrderSource = 'auto';
+      nu.reserve = !!(u.reserve && nu.operationOrder === 'defense' && getUnitBranchProfile(nu).isScreenBranch);
       return nu;
     });
     // 端数調整で総兵力が増えた場合は最大部隊から差し引く。

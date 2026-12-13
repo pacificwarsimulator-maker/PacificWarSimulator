@@ -598,10 +598,10 @@
     // 作戦命令画面で即時実行した拠点は operationResolvedTurn で二重解決を防ぐ。
     (strategicState.bases || []).forEach((b) => {
       const units = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
-      if (!units.length) return;
+      if (!units.length) { b.groundBattle = null; return; }
       const alliances = new Set(units.map((u) => logi.getAllianceKey?.(u.owner)));
       const foreignOccupier = units.some((u) => !logi.isAlliedFaction?.(u.owner, b.owner));
-      if (b.owner === 'NEUTRAL' || alliances.size > 1 || foreignOccupier) {
+      if (b.owner === 'NEUTRAL' || alliances.size > 1 || foreignOccupier || b.groundBattle?.active) {
         const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, 72, { skipIfResolvedForTurn: nextTurn });
         if (res?.logs) logs.push(...res.logs);
       }

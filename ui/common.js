@@ -1,8 +1,25 @@
 (function(global){
-  // 全画面解除防止: ブラウザ標準alert/confirmをゲーム内表示へ置換
-  global.alert = function(msg){ const m=document.createElement('div'); m.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;'; m.innerHTML='<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;font-size:13px;">'+String(msg).replace(/\n/g,'<br>')+'<div style="margin-top:12px;"><button class="chip ok">OK</button></div></div>'; document.body.appendChild(m); m.querySelector('button').onclick=()=>m.remove(); };
-  const _confirm = global.confirm;
-  global.confirm = function(msg){ return true; };
+  // 全画面解除防止: ブラウザ標準alert/confirmをゲーム内表示へ置換する。
+  // confirmは常にtrueにせず、Promiseを返すゲーム内確認ダイアログを使う。
+  const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const showDialog = (msg, buttons) => new Promise((resolve) => {
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(m);
+    m.querySelectorAll('[data-dialog-index]').forEach((btn) => {
+      btn.onclick = () => { const value = buttons[Number(btn.dataset.dialogIndex)].value; m.remove(); resolve(value); };
+    });
+  });
+  global.alert = function(msg){ return showDialog(msg, [{ label: 'OK', value: true, className: 'ok' }]); };
+  global.confirmDialog = function(msg){
+    return showDialog(msg, [
+      { label: '実行する', value: true, className: 'ok' },
+      { label: 'キャンセル', value: false }
+    ]);
+  };
+  // 旧コードが誤って同期confirmを使っても、破壊的操作を自動承認しない。
+  global.confirm = function(){ return false; };
 })(window);
 (function(global) {
   const $ = (id) => document.getElementById(id);
