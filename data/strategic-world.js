@@ -243,37 +243,37 @@
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
   const STRATEGIC_RAILWAYS_RAW = [
     ['dalian', 'anzan', '満鉄本線（大連—鞍山）'], ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'], ['mukden', 'fushun', '撫順線（奉天—撫順）'],
-    ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'], ['hsinking', 'harbin', '京浜線（新京—ハルビン）'], ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
+    ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'], ['hsinking', 'harbin', '京哈線（新京—ハルビン）'], ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
     ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'], ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'], ['busan', 'keijo', '京釜線（釜山—京城）'],
     ['keijo', 'pyongyang', '京義線（京城—平壌）'], ['pyongyang', 'mukden', '安奉線（平壌—安東—奉天）'], ['keijo', 'konan', '京元・咸鏡線（京城—興南）'],
-    ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], ['dalian', 'beiping', '北寧線（大連—山海関—北平）'],
-    ['beiping', 'taiyuan', '正太・平漢北線（北平—石家荘—太原）'], ['beiping', 'xuzhou', '津浦線北段（天津—済南—徐州）'],
-    ['xuzhou', 'qingdao', '膠済・津浦連絡線（徐州—済南—青島）'], ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
+    ['konan', 'seishin', '咸鏡線（興南—清津）'], ['seishin', 'botanko', '図佳線（清津—牡丹江）'], 
+    
+     ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
     ['beiping', 'jinan', '津浦線（北平—済南）'], ['jinan', 'xuzhou', '津浦線（済南—徐州）'], ['jinan', 'qingdao', '膠済線（済南—青島）'],
     ['beiping', 'shijiazhuang', '平漢線北段（北平—石家荘）'], ['shijiazhuang', 'taiyuan', '正太線（石家荘—太原）'], ['shijiazhuang', 'zhengzhou', '平漢線（石家荘—鄭州）'],
     ['zhengzhou', 'xuzhou', '隴海線東段（鄭州—徐州）'], ['zhengzhou', 'luoyang', '隴海線（鄭州—洛陽）'], ['luoyang', 'xian', '隴海線西段（洛陽—西安）'],
     ['zhengzhou', 'wuhan', '平漢線南段（鄭州—武漢）'], ['beiping', 'datong', '平綏線（北平—大同）'], ['datong', 'taiyuan', '同蒲線（大同—太原）'],
     ['chengdu', 'chongqing', '成渝公路（成都—重慶）'], ['chengdu', 'kunming', '川滇公路（成都—昆明）'], ['guiyang', 'chongqing', '川黔公路（貴陽—重慶）'],
-    ['guiyang', 'kunming', '滇黔公路（貴陽—昆明）'], ['guilin', 'changsha', '湘桂線北段（桂林—長沙）'], ['guilin', 'liuzhou', '湘桂線（桂林—柳州）'],
-    ['liuzhou', 'nanning', '桂南公路（柳州—南寧）'], ['liuzhou', 'guiyang', '黔桂線（柳州—貴陽）'],
-    ['xuzhou', 'xian', '隴海線（徐州—鄭州—洛陽—西安）'], ['xian', 'lanzhou', '西蘭公路（西安—蘭州）'],
+    ['guiyang', 'kunming', '滇黔公路（貴陽—昆明）'], ['changsha', 'guilin', '湘桂線北段（長沙—衡陽—桂林、1938年開通）'], ['guilin', 'liuzhou', '湘桂線（桂林—柳州、1939年開通）'],
+    ['liuzhou', 'nanning', '桂南公路（柳州—南寧）'], ['liuzhou', 'guiyang', '黔桂公路（柳州—貴陽）'],
+     ['xian', 'lanzhou', '西蘭公路（西安—蘭州）'],
     ['xian', 'chongqing', '川陝公路（西安—漢中—重慶）'], ['yanan', 'xian', '陝甘寧連絡路（延安—西安）'],
     ['yanan', 'taiyuan', '晋陝連絡路（延安—太原）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
     ['shanghai', 'hangzhou', '滬杭線（上海—杭州）'], ['hangzhou', 'nanchang', '浙贛線（杭州—南昌）'],
-    ['nanchang', 'wuhan', '南潯・長江連絡線（南昌—九江—武漢）'], ['nanchang', 'changsha', '浙贛西線（南昌—株洲—長沙）'],
-    ['nanjing', 'wuhan', '長江・沿江連絡（南京—武漢）'], ['wuhan', 'changsha', '粤漢線北段（武漢—岳陽—長沙）'],
-    ['changsha', 'guangzhou', '粤漢線南段（長沙—衡陽—韶関—広州）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
-    ['changsha', 'nanning', '湘桂鉄道・公路（長沙—桂林—南寧）'], ['nanning', 'hanoi', '鎮南関・滇越連絡路（南寧—ハノイ）'],
+    ['nanchang', 'wuhan', '南潯鉄道・長江水運連絡（南昌—九江—武漢）'], ['nanchang', 'changsha', '浙贛西線（南昌—株洲—長沙）'],
+    ['nanjing', 'wuhan', '長江水運・沿江公路（南京—武漢）'], ['wuhan', 'changsha', '粤漢線北段（武漢—岳陽—長沙）'],
+    ['changsha', 'guangzhou', '粤漢線南段（長沙—衡陽—韶関—広州、1936年全通）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
+     ['nanning', 'hanoi', '鎮南関公路（南寧—諒山—ハノイ）'],
     ['hanoi', 'kunming', '滇越鉄道（ハノイ—老街—昆明）'], ['nanning', 'kunming', '桂滇公路（南寧—百色—昆明）'],
     ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'lashio', 'ビルマ鉄道（ラングーン—マンダレー—ラシオ）'],
-    ['lashio', 'kunming', '滇緬公路・ビルマルート（ラシオ—保山—昆明）'],
+    ['lashio', 'kunming', '滇緬公路・ビルマルート（ラシオ—保山—昆明、1938年開通）'],
     ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'], ['ube', 'kure', '山陽本線（宇部—呉）'],
     ['kure', 'osaka', '山陽本線（呉—阪神）'], ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
     ['nagoya', 'tokyo', '東海道本線（中京—京浜）'], ['osaka', 'maizuru', '福知山・舞鶴線（阪神—舞鶴）'],
     ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'], ['niigata', 'tokyo', '上越線（新潟—京浜）'],
-    ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'], ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
-    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'],
-    ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'], ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'], ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
+    ['tokyo', 'kamaishi', '東北本線・岩手軽便鉄道連絡（京浜—花巻—遠野—釜石）'], ['kamaishi', 'ominato', '東北本線・大湊線連絡（釜石—盛岡—野辺地—大湊）'],
+    ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡船・室蘭本線（大湊—青森—函館—室蘭）'],
+    ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'],  ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
   ];
   const RAIL_VIA = {
     'dalian|beiping':[[39.1,121.9],[40.0,121.6],[40.4,120.6],[39.9,119.6],[39.4,118.2],[39.7,117.4]],
@@ -304,7 +304,10 @@
     'rangoon|lashio':[[17.8,95.8],[19.5,96.0],[21.0,96.1],[21.9,96.1],[22.6,97.2]],
     'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]]
   };
-  const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name, via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
+  const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name,
+    kind: /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway',
+    openedYear: name.includes('1936年') ? 1936 : name.includes('1938年') ? 1938 : name.includes('1939年') ? 1939 : 0,
+    via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 
   // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
   const AID_CHIANG_ROUTES = [
@@ -702,7 +705,7 @@
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
-        return { to: peerId, terrain: 'railway', name: rw.name, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
       });
 
       const b = {

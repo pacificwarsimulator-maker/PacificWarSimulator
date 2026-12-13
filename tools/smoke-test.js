@@ -140,7 +140,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
     const target = st.bases.find((b) => b.id === 'beiping');
     target.fortLevel = 3; target.fortIntegrity = 100; target.minefields = 3;
     target.ammo = 800; target.food = 800; target.cement = 800; target.iron = 800;
-    const supply = st.bases.find((b) => b.id === 'dalian');
+    const supply = st.bases.find((b) => b.id === 'shijiazhuang');
     supply.owner = 'JP'; supply.ammo = 1000;
     const jpArty = { id: 'jp_arty', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
     ground.setOperationOrder(jpArty, 'bombard');
@@ -205,7 +205,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
     target.battleTerrain = terrain;
     target.fortLevel = 0; target.fortIntegrity = 100; target.minefields = 0;
     target.groundBattle = breakthrough ? { active: true, attackerSide: 'JP', defenderSide: 'CN', breakthrough } : null;
-    const supply = st.bases.find((b) => b.id === 'dalian');
+    const supply = st.bases.find((b) => b.id === 'shijiazhuang');
     supply.owner = 'JP'; supply.ammo = 1000;
     const jpInf = { id: 'jp_inf_bt', name: '日本歩兵隊', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 24 } };
     ground.setOperationOrder(jpInf, 'attack');

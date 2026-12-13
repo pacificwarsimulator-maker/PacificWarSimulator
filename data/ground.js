@@ -65,6 +65,7 @@
     if (!fromBase) return { ok: false, reason: '出発拠点が見つかりません。' };
     const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
     if (!route) return { ok: false, reason: `${fromBase.short}から指定拠点への陸路がありません。` };
+    if ((route.openedYear || 0) > (battleState?.eraYear || 1935)) return { ok: false, reason: `${route.name}は${route.openedYear}年開通のため、まだ利用できません。` };
     const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
     if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。' };
 
