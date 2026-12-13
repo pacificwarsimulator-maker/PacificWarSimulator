@@ -556,6 +556,38 @@
       ctx.restore();
     }
 
+    if (layers.seaControl) {
+      ctx.save();
+      zones.forEach((z) => {
+        const p = geoToPixel(z.lat, z.lon, w, h);
+        const r = Math.max(14, (z.radiusNm / 60) * 3.8 * s);
+        if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+        let friend = 0, enemy = 0;
+        seaFleets.filter((f) => f.strategicZoneId === z.id).forEach((f) => {
+          const power = (f.ships || []).filter((sh) => !sh.sunk).length;
+          if (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)) friend += power;
+          else if (logi?.areFactionsAtWar?.(f.owner, playerSide, eraYear, eraMonth)) enemy += power;
+        });
+        bases.filter((b) => b.zoneId === z.id && (b.airbaseLv || 0) > 0).forEach((b) => {
+          if (b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide)) friend += (b.airbaseLv || 0) * 1.5;
+          else if (logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth)) enemy += (b.airbaseLv || 0) * 1.5;
+        });
+        if (!friend && !enemy) return;
+        const ratio = friend / Math.max(1, friend + enemy);
+        const col = ratio >= 0.65 ? 'rgba(59,130,246,' : ratio <= 0.35 ? 'rgba(239,68,68,' : 'rgba(245,158,11,';
+        const alpha = 0.08 + Math.abs(ratio - 0.5) * 0.35;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = col + alpha.toFixed(2) + ')'; ctx.fill();
+        ctx.strokeStyle = col + '0.55)'; ctx.lineWidth = 1.1; ctx.setLineDash([7, 4]); ctx.stroke(); ctx.setLineDash([]);
+        if (s >= 4) {
+          const label = ratio >= 0.65 ? '制海優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗';
+          ctx.font = 'bold 8.5px sans-serif'; ctx.fillStyle = col + '0.95)';
+          ctx.fillText(label, p.x - ctx.measureText(label).width / 2, p.y - r + 12);
+        }
+      });
+      ctx.restore();
+    }
+
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
       if (!b1 || !b2) return false;
@@ -716,6 +748,17 @@
 
       if (dockedCnt > 0) drawBadgeDot(ctx, pos.x + radius + 1.5, pos.y - radius - 1.5, 2.8, '#ffffff');
       if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
+      if (b.groundBattle?.active) {
+        const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
+        ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, pos.y + radius + 2, 22, 4.5);
+        ctx.fillStyle = bt >= 75 ? '#ef4444' : bt >= 50 ? '#f59e0b' : '#eab308';
+        ctx.fillRect(pos.x - 10, pos.y + radius + 3, 20 * bt / 100, 2.5);
+        drawBadgeDot(ctx, pos.x + radius + 2.2, pos.y + radius + 2.2, 4.3, '#7f1d1d', '⚔');
+      }
+      if (s >= 11 && (b.fortLevel || 0) > 0) {
+        ctx.fillStyle = '#fbbf24';
+        for (let i = 0; i < Math.min(5, b.fortLevel); i++) ctx.fillRect(pos.x - 10 + i * 4.5, pos.y - radius - 7, 3, 3);
+      }
 
       const warnPrefix = hasShortage && s >= 2.6 ? '[!]' : '';
       const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `[泊${dockedCnt}]` : isInland && maxVisibleTier >= 3 ? '[工]' : (b.isDockyard && s >= 1.8 ? '[廠]' : '');
@@ -750,6 +793,18 @@
       if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(ox, oy, 11.5, 0, Math.PI * 2); ctx.stroke(); }
       ctx.fillStyle = col; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4;
       tracePath(ctx, [{ x: ox, y: oy - 6 }, { x: ox + 6, y: oy }, { x: ox, y: oy + 6 }, { x: ox - 6, y: oy }]); ctx.fill(); ctx.stroke();
+      if (f.waypoints?.length) {
+        const wp = geoToPixel(f.waypoints[0][0], f.waypoints[0][1], w, h);
+        const ang = Math.atan2(wp.y - oy, wp.x - ox);
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(ox + Math.cos(ang) * 8, oy + Math.sin(ang) * 8);
+        ctx.lineTo(ox + Math.cos(ang) * 17, oy + Math.sin(ang) * 17); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ox + Math.cos(ang) * 21, oy + Math.sin(ang) * 21);
+        ctx.lineTo(ox + Math.cos(ang + 2.6) * 15, oy + Math.sin(ang + 2.6) * 15);
+        ctx.lineTo(ox + Math.cos(ang - 2.6) * 15, oy + Math.sin(ang - 2.6) * 15);
+        ctx.closePath(); ctx.fill();
+      }
 
       const fLabel = `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${alive.length})`;
       const fFont = isSel ? 'bold 10px sans-serif' : '9.5px sans-serif';
