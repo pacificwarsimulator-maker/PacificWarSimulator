@@ -395,6 +395,13 @@
         });
       });
       base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
+      if (lost > 0 && battleState?.historical) {
+        const owners=[...new Set(targets.map(u=>u.owner))];
+        owners.forEach(owner=>{
+          const medical=global.SolomonHistorical?.supportManpower?.(base,owner,'medical')||0;
+          if(medical>0){const back=Math.round(lost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
+        });
+      }
       return lost;
     };
 
@@ -699,7 +706,7 @@
     ({ att: attNow, def: defNow } = currentSides());
     [...attNow, ...defNow].forEach((u) => {
       const order = orderOf.get(u);
-      const sig=global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1;if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
+      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=500)?1.3:1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
       else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
       else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
     });

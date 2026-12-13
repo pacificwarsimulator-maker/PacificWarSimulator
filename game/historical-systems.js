@@ -284,7 +284,7 @@ h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0
 (state.bases||[]).forEach((base)=>{
 const inChina=['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan'].includes(base.id);
 if (!inChina) return;
-const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0);
+const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
 base.security=clamp((base.security??45)+(garrison>=8000?0.7:garrison>=3000?0.25:-0.55)+(h.china.wangRegime?0.25:0)+(h.railStock?.JP?.priority==='military'?-0.04:h.railStock?.JP?.priority==='civilian'?0.03:0)-h.china.guerrillaPressure/180,5,95);
 base.occupationResistance=clamp(100-base.security,5,95);
@@ -403,7 +403,7 @@ base.landRoutes.forEach(lr=>{const rw=byPair.get(`${base.id}|${lr.to}`);if(rw){c
 return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
 function demolishRailway(state,baseId,railwayId){const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const route=(base.landRoutes||[]).find(lr=>lr.railwayId===railwayId);if(!route?.chokepoint)return{ok:false,reason:'破壊できる要衝区間ではありません。'};const can=(base.groundUnits||[]).some(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||global.SolomonGround?.getUnitBranchProfile?.(u)?.hasArtillery));if(!can)return{ok:false,reason:'橋梁破壊には工兵または砲兵が必要です。'};ensureRailways(state)[railwayId].condition=0;return{ok:true,summary:`${route.name}の要衝を破壊し、不通にしました。`};}
-function processRailways(state,logs){const railways=ensureRailways(state),defs=allRailwayDefs(state);[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);if(lowSec&&rec.condition>0&&rngRandom()<0.08){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
+function processRailways(state,logs){const railways=ensureRailways(state),defs=allRailwayDefs(state);[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
 if(rec.condition<100){const repairBase=ends.find(b=>engineerManpower(b,b.owner)>=500);if(repairBase&&(repairBase.cement||0)>=10&&(repairBase.iron||0)>=5){repairBase.cement-=10;repairBase.iron-=5;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?22:14));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
@@ -490,6 +490,8 @@ processChina(state,logs);
 processRailStock(state,logs);
 processRailways(state,logs);
     processGroundReplenishment(state,logs);
+if(Array.isArray(h.medicalReturns)){const turn=state.currentTurn||1;h.medicalReturns=h.medicalReturns.filter(r=>{if((r.readyTurn||0)<=turn){if(h.mobilization[r.side])h.mobilization[r.side].manpower+=r.men||0;if(r.side===(state.playerSide||'JP'))logs.push(`【衛生後送】負傷兵${r.men}名が回復し人的資源へ復帰しました。`);return false;}return true;});}
+if(((state.currentTurn||1)%20)===0){['US','UK','CN','DE','IT'].forEach(side=>{const majors=(state.bases||[]).filter(b=>b.owner===side&&(b.tier||3)<=2);const base=majors.find(b=>!['engineer','signals','medical'].some(cat=>supportManpower(b,side,cat)>0))||majors[0];if(base){const cat=['engineer','signals','medical'].find(c=>supportManpower(base,side,c)<=0);if(cat)startUnitFormation(state,base.id,cat);}});}
 processObjectives(state,date,logs);
 return h;
 }
