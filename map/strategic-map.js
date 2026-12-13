@@ -958,6 +958,21 @@
 
     drawCompassRose(ctx, 36, h - 42, 16);
 
+    // 出撃中の航空隊（自軍のみ表示。敵航空隊は索敵でしか分からない）
+    (state?.airFlights || []).filter((fl) => fl.owner === playerSide).forEach((fl) => {
+      const pos = geoToPixel(fl.lat, fl.lon, w, h);
+      if (typeof fl.targetLat === 'number') {
+        const tp = geoToPixel(fl.targetLat, fl.targetLon, w, h);
+        ctx.save(); ctx.strokeStyle = fl.mission === 'recon' ? 'rgba(149,222,100,0.55)' : 'rgba(255,120,117,0.6)';
+        ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); ctx.restore();
+      }
+      ctx.save(); ctx.fillStyle = fl.mission === 'recon' ? '#95de64' : '#ff7875'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('✈', pos.x, pos.y + 4);
+      ctx.font = '8.5px sans-serif'; ctx.fillStyle = 'rgba(220,240,255,0.9)';
+      ctx.fillText(fl.shortName || fl.name, pos.x, pos.y + 14); ctx.restore();
+    });
+
     const pxPerNm = (getPpd(w, h) / 60) * s;
     const chosenNm = [25, 50, 100, 150, 200, 300, 500, 1000].find((nm) => nm * pxPerNm >= 48 && nm * pxPerNm <= 120) || 200;
     const sbW = Math.max(30, Math.min(w * 0.28, chosenNm * pxPerNm));

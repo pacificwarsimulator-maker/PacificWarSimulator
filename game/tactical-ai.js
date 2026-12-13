@@ -33,14 +33,15 @@
       : { eraStage: eraYear >= 1944 ? 'late_defensive' : 'solomon_night_attrition', capBaseRatio: hasJpRing ? 0.46 : 0.38, capAlertRatio: hasJpRing ? 0.60 : 0.50, cvStandOffMinNm: 155, cvStandOffMaxNm: 245, nightAggression: true, nightRadarEngage: unlockedTechs.includes('jp_radar_mark21'), seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: false };
   }
 
-  function runEnemyAI(battleState, info = null) {
+  function runEnemyAI(battleState, info = null, options = null) {
+    const airOnly = Boolean(options?.airOnly);
     const logi = getLogi();
     const airApi = global.SolomonAircraft, shipApi = global.SolomonShips, mapApi = global.SolomonMap, treeApi = global.SolomonTechTree;
     const logs = [], combatMarkers = [];
     if (!battleState || !airApi || !shipApi) return { logs, combatMarkers };
 
     const playerSide = battleState.playerSide || 'JP';
-    const turn = battleState.currentTurn || 1;
+    const turn = options?.turnOverride || battleState.currentTurn || 1;
     const eraYear = battleState.eraYear || 1942;
     const eraMonth = battleState.eraMonth || 8;
     const phase = info?.phase || logi.getTurnInfo?.(turn, battleState.maxTurn)?.phase || 'day';
@@ -187,22 +188,13 @@
         if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0 || (b.airType === 'airfield' && (b.runwayDamage || 0) >= 90)) return;
         const ord = airApi.ensureUnitOrdnance('base', b);
         ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
-        if (b.airMission === 'airSuperiority') ord.capRatio = Math.min(0.85, ord.capRatio + 0.3);
-        else if (b.airMission === 'escort') ord.capRatio = Math.min(0.7, ord.capRatio + 0.18);
-        else if (b.airMission === 'antiShip' || b.airMission === 'ground') ord.capRatio = Math.max(0.05, ord.capRatio - 0.12);
 
         const availAvgas = getBaseAvailAvgas(b);
         const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
         const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
         if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && availAvgas >= 65 && (b.ammo || 0) >= 65) {
-          let targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
-          if (b.airMission === 'antiShip' && targetPick?.kind === 'base') targetPick = null;
-          if (b.airMission === 'ground' && targetPick?.kind === 'fleet') {
-            const eb = enemyAirBases.map((x) => ({ base: x, d: logi.calcNauticalMiles(b.lat, b.lon, x.lat, x.lon) })).filter((x) => x.d <= stCap.maxRangeNm).sort((a, c) => a.d - c.d)[0];
-            targetPick = eb ? { kind: 'base', base: eb.base, dist: eb.d } : null;
-          }
-          if (b.airMission === 'escort' || b.airMission === 'airSuperiority' || b.airMission === 'recon') targetPick = null;
+          const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
@@ -239,9 +231,9 @@
         }
 
         const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
-        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= (b.airMission === 'recon' ? 1 : 4) && availAvgas >= 40) {
+        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && availAvgas >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
-          const lines = Math.min(reconCap.maxLines, b.airMission === 'recon' ? 4 : b.airType === 'seaplane' ? 3 : 2);
+          const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
           const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
           if (recRes.ok && recRes.flights?.length) {
             battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); b.aiLastReconTurn = turn;
@@ -261,6 +253,7 @@
         const nearestExit = aiExitZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearBaseInfo = logi.findNearbyFriendlyBase?.(f, 15, battleState.bases);
 
+        if (airOnly && f.type !== 'CV') return;
         if (f.type === 'SS') {
           shipApi.ensureSubmarineState?.(f);
           const hasTorps = (f.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0);
@@ -350,6 +343,7 @@
         }
 
         if (!launchedAirThisTurn && (doctrine.strictRadioSilence || turn % 2 === 1)) f.radioSilence = true;
+        if (airOnly) return;
         const nearestContact = [...visibleContacts, ...recentGhostContacts]
           .filter((c) => !c.perceivesSub)
           .map((c) => ({ c, d: logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon) }))
@@ -456,7 +450,7 @@
       });
     });
 
-    (battleState.fleets || []).slice().forEach((f) => {
+    (airOnly ? [] : (battleState.fleets || [])).slice().forEach((f) => {
       if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
       logi.ensureFleetIntel?.(f);
       Object.assign(f, { speedMode: 'cruise', formation: 'ring', radioSilence: true, zigzag: false, aswSweepMode: false });

@@ -564,6 +564,32 @@
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
     for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
 
+    // 航空作戦はショートシナリオと同じシステムで1時間刻みに解決する。
+    // プレイヤーが発進させた攻撃隊・索敵隊（airFlights）と、敵AIの基地・空母航空隊が同じ経路を通る。
+    if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
+    if (!Array.isArray(strategicState.combatMarkers)) strategicState.combatMarkers = [];
+    strategicState.combatMarkers = [];
+    for (let h = 0; h < 72; h++) {
+      const hour = (6 + h) % 24;
+      const phase = (hour === 5 || hour === 18) ? 'twilight' : (hour >= 19 || hour <= 4) ? 'night' : 'day';
+      const hourTurn = nextTurn * 72 + h;
+      // 敵AIの発進判断は1日3回（06/10/14時）。毎時回すと全陣営分で重すぎるため
+      const anyAirWar = (logi.ALL_FACTIONS || []).some((fc) => fc !== playerSide && logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month));
+      if (anyAirWar && phase !== 'night' && [6, 10, 14].includes(hour)) {
+        const aiRes = logi.runEnemyAI?.(strategicState, { phase }, { airOnly: true, turnOverride: hourTurn });
+        if (aiRes?.logs?.length) logs.push(...aiRes.logs);
+      }
+      if (global.SolomonAircraft?.processAirFlightsTurn && strategicState.airFlights.length) {
+        const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn);
+        strategicState.airFlights = airRes.flights;
+        if (airRes.logs?.length) logs.push(...airRes.logs);
+        if (airRes.combatMarkers?.length) strategicState.combatMarkers.push(...airRes.combatMarkers);
+      }
+      if (h === 0) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
+      const reconEvents = strategicState.airFlights.length ? (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions) || []) : [];
+      reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
+    }
+
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
       if (!strategicState.triggeredEventIds.includes(ev.id) && (dateInfo.year > ev.year || (dateInfo.year === ev.year && dateInfo.month >= ev.month))) {
