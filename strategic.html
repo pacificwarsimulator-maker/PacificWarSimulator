@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm1fste">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm1lnj1">
 </head>
 <body>
 
@@ -141,30 +141,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxm1fste"></script>
-<script src="./data/ships.js?v=20261213-mxm1fste"></script>
-<script src="./data/ships-jp.js?v=20261213-mxm1fste"></script>
-<script src="./data/ships-allies.js?v=20261213-mxm1fste"></script>
-<script src="./data/aircraft.js?v=20261213-mxm1fste"></script>
-<script src="./data/ground.js?v=20261213-mxm1fste"></script>
-<script src="./data/tech-tree.js?v=20261213-mxm1fste"></script>
-<script src="./game/historical-systems.js?v=20261213-mxm1fste"></script>
-<script src="./game/logistics.js?v=20261213-mxm1fste"></script>
-<script src="./game/recon-combat.js?v=20261213-mxm1fste"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxm1fste"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxm1fste"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxm1fste"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxm1fste"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxm1fste"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxm1fste"></script>
-<script src="./data/strategic-world.js?v=20261213-mxm1fste"></script>
-<script src="./map/coastline-data.js?v=20261213-mxm1fste"></script>
-<script src="./map/sea-route.js?v=20261213-mxm1fste"></script>
-<script src="./map/strategic-map.js?v=20261213-mxm1fste"></script>
-<script src="./ui/common.js?v=20261213-mxm1fste"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxm1fste"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxm1fste"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxm1fste"></script>
+<script src="./game/rng.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/ships.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/ships-jp.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/ships-allies.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/aircraft.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/ground.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/tech-tree.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/historical-systems.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/logistics.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/recon-combat.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxm1lnj1"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxm1lnj1"></script>
+<script src="./data/strategic-world.js?v=20261213-mxm1lnj1"></script>
+<script src="./map/coastline-data.js?v=20261213-mxm1lnj1"></script>
+<script src="./map/sea-route.js?v=20261213-mxm1lnj1"></script>
+<script src="./map/strategic-map.js?v=20261213-mxm1lnj1"></script>
+<script src="./ui/common.js?v=20261213-mxm1lnj1"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxm1lnj1"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxm1lnj1"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxm1lnj1"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -479,9 +479,10 @@
             }).join('')
           : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}</b> / 浜辺処理:<b>${b.beachThroughput||0}名</b> / 滑走路:<b>${b.runwayLength||0}m</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div><div>駐留: ${(b.groundUnits || []).map((u) => `${u.name}(${u.manpower}名${u.owner===playerSide?`・${window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u,b.owner===u.owner,playerSide)]?.label||''}${u.reserve&&window.SolomonGround?.getEffectiveOperationOrder?.(u,b.owner===u.owner,playerSide)==='defense'?'・予備':''}`:''})`).join('・') || 'なし'}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}</b> / 浜辺処理:<b>${b.beachThroughput||0}名</b> / 滑走路:<b>${b.runwayLength||0}m</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?`<div style="margin-top:4px;font-size:10px;"><b>航空任務:</b><div class="chip-row">${[['balanced','通常'],['airSuperiority','制空'],['antiShip','対艦'],['ground','対地'],['escort','護衛'],['recon','偵察']].map(([mk,lbl])=>`<button type="button" class="chip ${(b.airMission||'balanced')===mk?'active':''}" data-air-mission="${mk}">${lbl}</button>`).join('')}</div><span style="color:#9bc5e8;">制空=直掩増強／対艦=艦隊優先／対地=拠点優先／護衛=出撃抑制・直掩中／偵察=索敵線増</span></div>`:''}<div>駐留: ${(b.groundUnits || []).map((u) => `${u.name}(${u.manpower}名${u.owner===playerSide?`・${window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u,b.owner===u.owner,playerSide)]?.label||''}${u.reserve&&window.SolomonGround?.getEffectiveOperationOrder?.(u,b.owner===u.owner,playerSide)==='defense'?'・予備':''}`:''})`).join('・') || 'なし'}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
+      bindAll(det, 'data-air-mission', (mk) => { b.airMission = mk; addStratLog(`${b.short}: 航空任務を「${{balanced:'通常',airSuperiority:'制空',antiShip:'対艦',ground:'対地',escort:'護衛',recon:'偵察'}[mk]}」に設定。`); renderDetailPanel(); });
       if ($('btn-ground-move')) $('btn-ground-move').onclick = () => window.SolomonTacticalBattle.openGroundMove(b, strategicState, renderDetailPanel);
       if ($('btn-fortify')) $('btn-fortify').onclick = () => { const fc = fortCost; if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.round(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
       if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.round(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };

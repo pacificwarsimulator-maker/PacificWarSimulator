@@ -187,13 +187,22 @@
         if (!airSpec?.canLaunch || (b.airbaseLv || 0) <= 0 || (b.airType === 'airfield' && (b.runwayDamage || 0) >= 90)) return;
         const ord = airApi.ensureUnitOrdnance('base', b);
         ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
+        if (b.airMission === 'airSuperiority') ord.capRatio = Math.min(0.85, ord.capRatio + 0.3);
+        else if (b.airMission === 'escort') ord.capRatio = Math.min(0.7, ord.capRatio + 0.18);
+        else if (b.airMission === 'antiShip' || b.airMission === 'ground') ord.capRatio = Math.max(0.05, ord.capRatio - 0.12);
 
         const availAvgas = getBaseAvailAvgas(b);
         const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
         const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
         if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && availAvgas >= 65 && (b.ammo || 0) >= 65) {
-          const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
+          let targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
+          if (b.airMission === 'antiShip' && targetPick?.kind === 'base') targetPick = null;
+          if (b.airMission === 'ground' && targetPick?.kind === 'fleet') {
+            const eb = enemyAirBases.map((x) => ({ base: x, d: logi.calcNauticalMiles(b.lat, b.lon, x.lat, x.lon) })).filter((x) => x.d <= stCap.maxRangeNm).sort((a, c) => a.d - c.d)[0];
+            targetPick = eb ? { kind: 'base', base: eb.base, dist: eb.d } : null;
+          }
+          if (b.airMission === 'escort' || b.airMission === 'airSuperiority' || b.airMission === 'recon') targetPick = null;
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
@@ -230,9 +239,9 @@
         }
 
         const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
-        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && availAvgas >= 40) {
+        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= (b.airMission === 'recon' ? 1 : 4) && availAvgas >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
-          const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
+          const lines = Math.min(reconCap.maxLines, b.airMission === 'recon' ? 4 : b.airType === 'seaplane' ? 3 : 2);
           const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
           if (recRes.ok && recRes.flights?.length) {
             battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); b.aiLastReconTurn = turn;
