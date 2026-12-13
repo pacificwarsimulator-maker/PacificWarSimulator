@@ -296,8 +296,8 @@
     return best <= 0.45 ? 3 : best <= 0.75 ? 2 : best <= 1 ? 1 : 0;
   }
 
-  function computeFleetScreenNodes(fleets, w, h) {
-    const nodes = fleets.map((f) => { const p = geoToPixel(f.lat, f.lon, w, h); return { fleet: f, baseX: p.x, baseY: p.y, x: p.x, y: p.y }; });
+  function computeFleetScreenNodes(fleets, w, h, posFn) {
+    const nodes = fleets.map((f) => { const fp = posFn ? posFn(f) : f; const p = geoToPixel(fp.lat, fp.lon, w, h); return { fleet: f, baseX: p.x, baseY: p.y, x: p.x, y: p.y }; });
     const used = new Array(nodes.length).fill(false);
     for (let i = 0; i < nodes.length; i++) {
       if (used[i]) continue;
@@ -419,6 +419,15 @@
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
     const maxVisibleTier = getMaxVisibleTier(s), occupied = [];
+    const anim = state?.anim || null;
+    const animT = anim ? Math.max(0, Math.min(1, (Date.now() - anim.t0) / (anim.duration || 900))) : 1;
+    const animEase = 1 - Math.pow(1 - animT, 3);
+    const animPos = (f) => {
+      const from = anim?.from?.[f.id];
+      if (!from || animT >= 1) return { lat: f.lat, lon: f.lon };
+      let dLon = f.lon - from[1]; if (dLon > 180) dLon -= 360; if (dLon < -180) dLon += 360;
+      return { lat: from[0] + (f.lat - from[0]) * animEase, lon: from[1] + dLon * animEase };
+    };
     lastHitRects = [];
     ctx.clearRect(0, 0, w, h);
 
@@ -876,7 +885,7 @@
       ctx.restore();
     });
 
-    computeFleetScreenNodes(seaFleets, w, h).forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
+    computeFleetScreenNodes(seaFleets, w, h, animPos).forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
       if (ox < -30 || ox > w + 30 || oy < -30 || oy > h + 30) return;
       const alive = (f.ships || []).filter((sh) => !sh.sunk), isSel = selType === 'fleet' && selId === f.id, col = resolveDiplomaticColor(f.owner, playerSide, eraYear, eraMonth);
       ctx.save();
@@ -907,6 +916,32 @@
       }
       ctx.restore();
     });
+
+    // 7.5 戦況アニメーション（航跡・交戦パルス）
+    if (anim && animT < 1) {
+      ctx.save();
+      seaFleets.forEach((f) => {
+        const from = anim.from?.[f.id]; if (!from) return;
+        const a = geoToPixel(from[0], from[1], w, h), cur = animPos(f), b = geoToPixel(cur.lat, cur.lon, w, h);
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 4) return;
+        ctx.strokeStyle = f.owner === playerSide ? 'rgba(96,165,250,0.55)' : 'rgba(248,113,113,0.55)';
+        ctx.lineWidth = 1.6; ctx.setLineDash([2, 4]);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+      });
+      (anim.markers || []).forEach((m) => {
+        const p = geoToPixel(m.lat, m.lon, w, h);
+        [0, 0.35, 0.7].forEach((off) => {
+          const t = (animT + off) % 1;
+          ctx.strokeStyle = `rgba(239,68,68,${(0.85 * (1 - t)).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(p.x, p.y, 6 + t * 34, 0, Math.PI * 2); ctx.stroke();
+        });
+        ctx.fillStyle = '#ef4444'; ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('⚔', p.x - 7, p.y + 5);
+        if (m.label) { ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#fecaca'; ctx.fillText(m.label, p.x + 12, p.y + 3); }
+      });
+      ctx.restore();
+    }
 
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
     ctx.save();
