@@ -34,9 +34,24 @@ const loadOrder = [
   'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
+// 同名上書き検出: 各モジュール読み込み前後で Solomon* グローバルのキーを比較し、
+// 既存キーが別の値へ差し替わったら記録する（Object.assign 統合での静かな上書き防止）。
+const apiOverwrites = [];
+const snapshotApis = () => {
+  const snap = new Map();
+  for (const g of Object.keys(globalThis).filter((k) => k.startsWith('Solomon'))) {
+    const o = globalThis[g];
+    if (o && typeof o === 'object') for (const k of Object.keys(o)) snap.set(`${g}.${k}`, o[k]);
+  }
+  return snap;
+};
 for (const f of loadOrder) {
+  const before = snapshotApis();
   try { vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); }
   catch (e) { check(`load ${f}`, false, e.message); }
+  for (const [id, value] of snapshotApis()) {
+    if (before.has(id) && before.get(id) !== value) apiOverwrites.push(`${id} <- ${f}`);
+  }
 }
 for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonStrategicEconomy',
@@ -493,6 +508,16 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
     if (/(^|[^.\w])(alert|confirm|prompt)\s*\(/.test(src.replace(/\/\/.*$/gm, ''))) offenders.push(`${f}:dialog`);
   }
   check('Math.random・標準ダイアログの直接使用がない', offenders.length === 0, offenders.join(','));
+  check('モジュール読み込みで同名APIが上書きされない', apiOverwrites.length === 0, apiOverwrites.join(','));
+  // 同一ファイル内の同名関数宣言（後勝ちで静かに上書きされる）を検出
+  const dupFns = [];
+  for (const f of loadOrder) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    const names = [...src.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]);
+    const seen = new Set();
+    for (const n of names) { if (seen.has(n)) dupFns.push(`${f}:${n}`); seen.add(n); }
+  }
+  check('同一ファイル内に同名関数宣言がない', dupFns.length === 0, dupFns.join(','));
 }
 
 console.log('[5] UI描画チェック');
