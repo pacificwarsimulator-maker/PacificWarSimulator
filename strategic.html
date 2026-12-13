@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxmgdhwn">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxmh5p5j">
 </head>
 <body>
 
@@ -121,7 +121,7 @@
       ['data/ships-allies.js', () => Boolean(window.SolomonShips?.SHIP_CLASSES?.yorktown_cv)],
       ['data/aircraft.js', 'SolomonAircraft'], ['data/ground.js', 'SolomonGround'],
       ['data/tech-tree.js', 'SolomonTechTree'], ['game/logistics.js', 'SolomonLogistics'], ['game/recon-combat.js', 'SolomonReconCombat'],
-      ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
+      ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/air-standing-orders.js', 'SolomonAirStandingOrders'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
       ['game/strategic-ai.js', 'SolomonStrategicAI'], ['data/strategic-world.js', 'SolomonStrategicWorld'],
       ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'],
       ['ui/tactical-battle.js', 'SolomonTacticalBattle'], ['ui/tactical-modals.js', 'SolomonTacticalUI'], ['ui/strategic-modals.js', 'SolomonStrategicUI']
@@ -141,30 +141,31 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/ships.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/ships-jp.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/ships-allies.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/aircraft.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/ground.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/tech-tree.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/historical-systems.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/logistics.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/recon-combat.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxmgdhwn"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxmgdhwn"></script>
-<script src="./data/strategic-world.js?v=20261213-mxmgdhwn"></script>
-<script src="./map/coastline-data.js?v=20261213-mxmgdhwn"></script>
-<script src="./map/sea-route.js?v=20261213-mxmgdhwn"></script>
-<script src="./map/strategic-map.js?v=20261213-mxmgdhwn"></script>
-<script src="./ui/common.js?v=20261213-mxmgdhwn"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxmgdhwn"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxmgdhwn"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/rng.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/ships.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/ships-jp.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/ships-allies.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/aircraft.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/ground.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/tech-tree.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/historical-systems.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/logistics.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/recon-combat.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/air-standing-orders.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxmh5p5j"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxmh5p5j"></script>
+<script src="./data/strategic-world.js?v=20261213-mxmh5p5j"></script>
+<script src="./map/coastline-data.js?v=20261213-mxmh5p5j"></script>
+<script src="./map/sea-route.js?v=20261213-mxmh5p5j"></script>
+<script src="./map/strategic-map.js?v=20261213-mxmh5p5j"></script>
+<script src="./ui/common.js?v=20261213-mxmh5p5j"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxmh5p5j"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxmh5p5j"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxmh5p5j"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -182,7 +183,7 @@
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
     let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01';
-    let airOrderMode = null; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3 }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
+    let airOrderMode = null; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3 }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
     const logs = [], startScreen = $('start-screen');
 
     const getUiCtx = () => ({
@@ -444,7 +445,39 @@
           + (isFtrOnly ? '' : `<div>爆弾種別:</div><div class="chip-row"><button type="button" class="chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div>`)
           + `<div>敵拠点目標方針:</div><div class="chip-row"><button type="button" class="chip ${strikeOrdnance.baseTargetMode === 'airfield' ? 'active' : ''}" data-base-strike-mode="airfield">飛行場・駐機集中</button><button type="button" class="chip ${strikeOrdnance.baseTargetMode === 'troops' ? 'active' : ''}" data-base-strike-mode="troops">港湾・守備陣地制圧</button></div>`;
       }
+      html += buildStandingOrderHtml(sourceType, unit);
       return html + '</div>';
+    }
+    function buildStandingOrderHtml(sourceType, unit) {
+      const so = window.SolomonAirStandingOrders;
+      if (!so) return '';
+      if (soDraft.unitId !== unit.id) {
+        const cur = unit.airStandingOrder;
+        Object.assign(soDraft, { unitId: unit.id, mission: cur?.mission || 'recon', bearingDeg: cur?.bearingDeg ?? reconParams.bearingDeg, rangeNm: cur?.rangeNm ?? reconParams.rangeNm, spreadDeg: cur?.spreadDeg ?? reconParams.spreadDeg, lineCount: cur?.lineCount ?? reconParams.lineCount, targetBaseId: cur?.targetBaseId || null, baseTargetMode: cur?.baseTargetMode || 'airfield', ordnance: cur?.ordnance || 'torpedo', bombType: cur?.bombType || 'gp', maxLossPct: cur?.maxLossPct ?? 30 });
+      }
+      let h = `<div style="margin-top:5px;border-top:1px dashed rgba(250,204,21,0.45);padding-top:4px;"><b style="color:#fde68a;">常設命令</b>`;
+      if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, strategicState)}</span> <button type="button" class="chip warn" data-so-clear="1">解除</button>`;
+      else h += ` <span style="color:#94a3b8;">未設定（毎日自動で回る反復命令）</span>`;
+      h += `<div class="chip-row">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="chip ${soDraft.mission === k ? 'active' : ''}" data-so-mission="${k}">${m.label}</button>`).join('')}</div>`;
+      h += `<div style="color:#cbd5e1;">${so.MISSIONS[soDraft.mission].desc}</div>`;
+      if (soDraft.mission === 'recon' || soDraft.mission === 'asw') {
+        h += `<div>中心方位: <b>${String(Math.round(soDraft.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(soDraft.bearingDeg)})</b> <button type="button" class="chip" data-so-deg="-15">-15°</button><button type="button" class="chip" data-so-deg="15">+15°</button></div>`
+          + `<div class="chip-row">${[200, 300, 420, 600].map((d) => `<button type="button" class="chip ${soDraft.rangeNm === d ? 'active' : ''}" data-so-dist="${d}">${d}nm</button>`).join('')}</div>`
+          + `<div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${soDraft.spreadDeg === ang ? 'active' : ''}" data-so-ang="${ang}">開き角${ang}°</button>`).join('')}${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip ${soDraft.lineCount === n ? 'active' : ''}" data-so-lines="${n}">${n}線</button>`).join('')}</div>`;
+      }
+      if (soDraft.mission === 'fleetStrike' || soDraft.mission === 'baseStrike') {
+        h += `<div class="chip-row"><button type="button" class="chip ${soDraft.ordnance === 'torpedo' ? 'active' : ''}" data-so-ord="torpedo">雷装</button><button type="button" class="chip ${soDraft.ordnance === 'bomb' ? 'active' : ''}" data-so-ord="bomb">爆装</button><button type="button" class="chip ${soDraft.bombType === 'gp' ? 'active' : ''}" data-so-bomb="gp">通常爆弾</button><button type="button" class="chip ${soDraft.bombType === 'ap' ? 'active' : ''}" data-so-bomb="ap">徹甲爆弾</button></div>`;
+      }
+      if (soDraft.mission === 'baseStrike') {
+        const targets = (strategicState.bases || []).filter((b) => b.owner !== 'NEUTRAL' && b.owner !== unit.owner && !api.isAlliedFaction?.(unit.owner, b.owner))
+          .map((b) => ({ b, d: api.calcNauticalMiles(unit.lat, unit.lon, b.lat, b.lon) })).filter((x) => x.d <= 900).sort((x, y) => x.d - y.d).slice(0, 8);
+        h += `<div>目標基地:</div><div class="chip-row">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="chip ${soDraft.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}">${b.short}(${Math.round(d)}nm)</button>`).join('') : '<span style="color:#ffa39e;">900nm以内に敵基地なし</span>'}</div>`
+          + `<div class="chip-row"><button type="button" class="chip ${soDraft.baseTargetMode === 'airfield' ? 'active' : ''}" data-so-mode="airfield">飛行場・駐機集中</button><button type="button" class="chip ${soDraft.baseTargetMode === 'troops' ? 'active' : ''}" data-so-mode="troops">港湾・守備陣地制圧</button></div>`;
+      }
+      if (soDraft.mission === 'airDefense') h += `<div style="color:#cbd5e1;">護衛配分側の戦闘機が緊急発進します（直掩100%では発進機なし）。探知は防空電探＋見張りで決まります。</div>`;
+      h += `<div class="chip-row">${[0, 20, 30, 50].map((v) => `<button type="button" class="chip ${soDraft.maxLossPct === v ? 'active' : ''}" data-so-loss="${v}">${v === 0 ? '損耗中止なし' : `損耗${v}%で中止`}</button>`).join('')}</div>`;
+      h += `<div class="chip-row"><button type="button" class="chip ok" data-so-set="1">常設命令を設定</button></div></div>`;
+      return h;
     }
     function bindAirPanel(det, sourceType, unit) {
       bindAll(det, 'data-air-silence', () => { unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); renderDetailPanel(); });
@@ -466,6 +499,23 @@
       bindAll(det, 'data-wave-type', (v) => { strikeOrdnance.waveType = v; renderDetailPanel(); });
       bindAll(det, 'data-bomb-type', (v) => { strikeOrdnance.bombType = v; renderDetailPanel(); });
       bindAll(det, 'data-base-strike-mode', (v) => { strikeOrdnance.baseTargetMode = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-mission', (v) => { soDraft.mission = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-deg', (v) => { soDraft.bearingDeg = (soDraft.bearingDeg + Number(v) + 360) % 360; renderDetailPanel(); });
+      bindAll(det, 'data-so-dist', (v) => { soDraft.rangeNm = Number(v); renderDetailPanel(); });
+      bindAll(det, 'data-so-ang', (v) => { soDraft.spreadDeg = Number(v); renderDetailPanel(); });
+      bindAll(det, 'data-so-lines', (v) => { soDraft.lineCount = Number(v); renderDetailPanel(); });
+      bindAll(det, 'data-so-ord', (v) => { soDraft.ordnance = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-bomb', (v) => { soDraft.bombType = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-target', (v) => { soDraft.targetBaseId = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-mode', (v) => { soDraft.baseTargetMode = v; renderDetailPanel(); });
+      bindAll(det, 'data-so-loss', (v) => { soDraft.maxLossPct = Number(v); renderDetailPanel(); });
+      bindAll(det, 'data-so-clear', () => { window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); renderDetailPanel(); });
+      bindAll(det, 'data-so-set', () => {
+        if (soDraft.mission === 'baseStrike' && !soDraft.targetBaseId) return addStratLog('【警告】敵基地空爆の目標基地を選んでください。', 'combat');
+        const o = window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
+        addStratLog(`【常設命令設定】${unit.short}: ${window.SolomonAirStandingOrders.describeOrder(unit, strategicState)}`, 'recon');
+        renderDetailPanel();
+      });
     }
 
     function renderBaseDetail(b, playerSide, dInfo, curTurn, det) {

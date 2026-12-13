@@ -579,11 +579,15 @@
         const aiRes = logi.runEnemyAI?.(strategicState, { phase }, { airOnly: true, turnOverride: hourTurn });
         if (aiRes?.logs?.length) logs.push(...aiRes.logs);
       }
+      const soCtx = { hour, phase, hourTurn, playerSide, year: dateInfo.year, month: dateInfo.month, firstHour: h === 0 };
+      if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(strategicState, soCtx));
       if (global.SolomonAircraft?.processAirFlightsTurn && strategicState.airFlights.length) {
+        const beforeFlights = [...strategicState.airFlights];
         const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn);
         strategicState.airFlights = airRes.flights;
         if (airRes.logs?.length) logs.push(...airRes.logs);
         if (airRes.combatMarkers?.length) strategicState.combatMarkers.push(...airRes.combatMarkers);
+        if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.reconcileStandingFlights(strategicState, beforeFlights, soCtx));
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
       const reconEvents = strategicState.airFlights.length ? (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []) : [];

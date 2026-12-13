@@ -1,0 +1,300 @@
+(function (global) {
+// 航空常設命令: 既存の手動発進エンジン（SolomonAircraft）の上に載る反復命令の層。
+// 設計: docs/air-standing-orders-design.md
+const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): 0.5;
+const MISSIONS = {
+recon: { label: '索敵', desc: '毎朝06時に扇形索敵を自動発進'},
+fleetStrike: { label: '敵艦隊攻撃', desc: '敵艦隊発見で自動発進（待機命令）'},
+baseStrike: { label: '敵基地空爆', desc: '指定敵基地へ毎日1回攻撃'},
+asw: { label: '対潜哨戒', desc: '毎朝06時に扇形哨戒・味方艦隊へ対潜支援'},
+airDefense: { label: '防空戦闘', desc: '敵空襲探知で待機戦闘機が緊急発進迎撃'}
+};
+
+const air = () => global.SolomonAircraft;
+const logi = () => global.SolomonLogistics;
+const sumSq = (sq) => Object.values(sq || {}).reduce((a, b) => a + (b || 0), 0);
+
+function normalizeOrder(order) {
+if (!order ||!MISSIONS[order.mission]) return null;
+order.bearingDeg = ((Number(order.bearingDeg) || 90) % 360 + 360) % 360;
+order.rangeNm = Math.max(60, Math.min(1200, Number(order.rangeNm) || 300));
+order.spreadDeg = Math.max(0, Math.min(180, Number(order.spreadDeg)?? 60));
+order.lineCount = Math.max(1, Math.min(5, Math.floor(Number(order.lineCount) || 3)));
+order.baseTargetMode = order.baseTargetMode === 'troops'? 'troops': 'airfield';
+order.ordnance = order.ordnance === 'bomb'? 'bomb': 'torpedo';
+order.bombType = order.bombType === 'ap'? 'ap': 'gp';
+order.maxLossPct = Math.max(0, Math.min(90, Number(order.maxLossPct) || 0));
+if (!order.stats) order.stats = { sorties: 0, launched: 0, lost: 0};
+return order;
+}
+
+function setStandingOrder(unit, order) {
+if (!unit) return null;
+if (!order) { delete unit.airStandingOrder; return null;}
+unit.airStandingOrder = normalizeOrder({...order, stats: { sorties: 0, launched: 0, lost: 0}});
+return unit.airStandingOrder;
+}
+
+function describeOrder(unit, state) {
+const o = normalizeOrder(unit?.airStandingOrder);
+if (!o) return '';
+const parts = [MISSIONS[o.mission].label];
+if (o.mission === 'recon' || o.mission === 'asw') parts.push(`方位${String(Math.round(o.bearingDeg)).padStart(3, '0')}°・${o.rangeNm}nm・開き角${o.spreadDeg}°・${o.lineCount}線`);
+if (o.mission === 'baseStrike') {
+const t = (state?.bases || []).find((b) => b.id === o.targetBaseId);
+parts.push(`目標${t? t.short: '?'}・${o.baseTargetMode === 'troops'? '港湾/陣地': '飛行場/駐機'}`);
+}
+if (o.mission === 'fleetStrike') parts.push(o.ordnance === 'torpedo'? '雷装待機': '爆装待機');
+if (o.maxLossPct > 0) parts.push(`損耗${o.maxLossPct}%で中止`);
+if (o.stats.launched > 0) parts.push(`出撃${o.stats.sorties}回・喪失${o.stats.lost}/${o.stats.launched}機`);
+return parts.join(' / ');
+}
+
+function collectSources(state) {
+const out = [];
+(state.bases || []).forEach((b) => { if (b.airStandingOrder && b.owner!== 'NEUTRAL' && (b.airbaseLv || 0) > 0) out.push({ type: 'base', unit: b});});
+(state.fleets || []).forEach((f) => { if (f.airStandingOrder && (f.ships || []).some((s) =>!s.sunk)) out.push({ type: 'fleet', unit: f});});
+return out;
+}
+
+const atWar = (a, b, ctx) => Boolean(a && b && a!== b && logi()?.areFactionsAtWar?.(a, b, ctx.year, ctx.month));
+const ownerAtWar = (state, owner, ctx) => (logi()?.ALL_FACTIONS || []).some((fc) => atWar(owner, fc, ctx));
+
+function tagFlights(flights, source, order) {
+flights.forEach((fl) => {
+fl.standingOrder = true;
+fl.standingMission = order.mission;
+fl.launchedCount = sumSq(fl.squadrons);
+});
+order.stats.sorties += 1;
+order.stats.launched += flights.reduce((a, fl) => a + fl.launchedCount, 0);
+}
+
+function hasActiveStandingFlight(state, source, mission) {
+return (state.airFlights || []).some((fl) => fl.standingOrder && fl.originId === source.unit.id && (!mission || fl.standingMission === mission) && sumSq(fl.squadrons) > 0);
+}
+
+// 敵・同盟AIへ防空・対潜の常設命令を自動付与（プレイヤー一方有利の防止）。
+// 索敵・攻撃は既存 airOnly 判断が担うため二重発進させない。
+function ensureAiStandingOrders(state, ctx) {
+const playerSide = state.playerSide || 'JP';
+(state.bases || []).forEach((b) => {
+if (b.owner === playerSide) { if (b.airStandingOrder?.auto) delete b.airStandingOrder; return;}
+if (b.owner === 'NEUTRAL' || (b.airbaseLv || 0) <= 0) return;
+const relevant = atWar(b.owner, playerSide, ctx) || logi()?.isAlliedFaction?.(b.owner, playerSide);
+if (!relevant || b.airStandingOrder) return;
+const ready = air()?.getReadyAirMap('base', b, false) || {};
+const fighters = Object.entries(ready).filter(([k, v]) => v > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter').reduce((a, [, v]) => a + v, 0);
+const recon = Object.entries(ready).filter(([k, v]) => v > 0 && air().isDedicatedRecon(k)).reduce((a, [, v]) => a + v, 0);
+if (fighters >= 8) setStandingOrder(b, { mission: 'airDefense', auto: true});
+else if (recon >= 3 && (b.portLv || 0) > 0) setStandingOrder(b, { mission: 'asw', bearingDeg: 90, rangeNm: 300, spreadDeg: 90, lineCount: 3, auto: true});
+if (b.airStandingOrder) b.airStandingOrder.auto = true;
+});
+}
+
+function launchScheduled(state, source, order, ctx, logs) {
+const { type, unit} = source;
+const isPlayer = unit.owner === ctx.playerSide;
+if (hasActiveStandingFlight(state, source, order.mission)) return; // 帰投待ち
+if (order.mission === 'recon' || order.mission === 'asw') {
+if (order.mission === 'asw' &&!ownerAtWar(state, unit.owner, ctx)) return;
+const res = air().launchReconSector(type, unit, order, 'day', state.factions);
+if (!res.ok) { if (isPlayer) logs.push(`【常設命令・${MISSIONS[order.mission].label}見送り】${unit.short}: ${res.reason}`); return;}
+if (order.mission === 'asw') res.flights.forEach((fl) => { fl.mission = 'asw'; fl.name = `${unit.short}対潜哨戒${fl.lineIndex}番線`; fl.shortName = `${unit.short}哨戒${fl.lineIndex}`;});
+tagFlights(res.flights, source, order);
+state.airFlights.push(...res.flights);
+if (isPlayer) logs.push(`【常設命令・${MISSIONS[order.mission].label}発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°・${res.actualLines}線・進出${res.rangeNm}nmで発進。`);
+return;
+}
+if (order.mission === 'baseStrike') {
+const target = (state.bases || []).find((b) => b.id === order.targetBaseId);
+if (!target) { if (isPlayer) logs.push(`【常設命令解除】${unit.short}: 目標基地が存在しないため敵基地空爆を解除しました。`); delete unit.airStandingOrder; return;}
+if (target.owner === unit.owner || logi()?.isAlliedFaction?.(unit.owner, target.owner)) {
+if (isPlayer) logs.push(`【常設命令解除】${unit.short}: ${target.short}が味方所有となったため敵基地空爆を解除しました。`);
+delete unit.airStandingOrder; return;
+}
+if (!atWar(unit.owner, target.owner, ctx)) { if (isPlayer) logs.push(`【常設命令・敵基地空爆待機】${unit.short}: ${target.short}とは交戦状態にないため発進を見送りました。`); return;}
+const ord = air().ensureUnitOrdnance(type, unit);
+if (ord.mode!== order.ordnance && air().hasTorpedoCapableAircraft(type, unit) && ord.rearmTurnsLeft <= 0) {
+const conv = air().startOrdnanceConversion(type, unit);
+if (conv.ok && isPlayer) logs.push(`【常設命令・兵装転換】${unit.short}の攻撃機を「${conv.label}」へ転換開始（本日の空爆は転換完了後の発進に備えます）。`);
+return; // 転換中は発進しない（翌日06時に発進）
+}
+const res = air().launchAirMission(type, unit, 'strike', target.lat, target.lon, null, 'day', null,
+{ bombType: order.bombType, baseTargetMode: order.baseTargetMode}, state.factions, target.short, target.id);
+if (!res.ok) { if (isPlayer) logs.push(`【常設命令・敵基地空爆見送り】${unit.short}: ${res.reason}`); return;}
+tagFlights(res.flights, source, order);
+state.airFlights.push(...res.flights);
+if (isPlayer) logs.push(`【常設命令・敵基地空爆発進】${unit.short}から${res.summary}が${target.short}へ発進（${order.baseTargetMode === 'troops'? '港湾・守備陣地制圧': '飛行場・駐機集中'}）。`);
+}
+}
+
+function processFleetStrike(state, source, order, ctx, logs) {
+const { type, unit} = source;
+const isPlayer = unit.owner === ctx.playerSide;
+if (ctx.phase === 'night') return;
+if (hasActiveStandingFlight(state, source, 'fleetStrike')) return;
+if ((order.cooldownUntilHour || 0) > ctx.hourTurn) return;
+
+const shadowedIds = new Set((state.airFlights || [])
+.filter((fl) => fl.owner === unit.owner && fl.status === 'shadowing' && fl.targetFleetId)
+.map((fl) => fl.targetFleetId));
+const cap = air().getStrikeCapability(type, unit, { bombType: order.bombType}, state.factions);
+if (!cap.canStrike) { order.pendingTargetFleetId = null; return;}
+const candidates = (state.fleets || [])
+.filter((f) => atWar(unit.owner, f.owner, ctx) &&!(f.type === 'SS' && f.subDepth!== 'surface')
+&& (f.ships || []).some((s) =>!s.sunk)
+&& (f.intel?.[unit.owner]?.visible || shadowedIds.has(f.id)))
+.map((f) => ({ f, d: logi().calcNauticalMiles(unit.lat, unit.lon, f.lat, f.lon)}))
+.filter((x) => x.d <= cap.maxRangeNm)
+.sort((a, b) => a.d - b.d);
+const target = candidates[0]?.f || null;
+
+if (!order.pendingTargetFleetId) {
+if (!target) return;
+const ord = air().ensureUnitOrdnance(type, unit);
+let prepHours = 1;
+if (ord.mode!== order.ordnance && air().hasTorpedoCapableAircraft(type, unit)) {
+if (ord.rearmTurnsLeft <= 0) {
+const conv = air().startOrdnanceConversion(type, unit);
+if (conv.ok && isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: 敵艦隊発見。攻撃機を「${conv.label}」へ転換中（発進まで約2時間）。`);
+}
+prepHours = 2;
+} else if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: 敵艦隊（${target.short}）を発見、攻撃隊発進準備中（約1時間）。`);
+order.pendingTargetFleetId = target.id;
+order.pendingReadyHour = ctx.hourTurn + prepHours;
+return;
+}
+if (ctx.hourTurn < (order.pendingReadyHour || 0)) return;
+const pending = (state.fleets || []).find((f) => f.id === order.pendingTargetFleetId && (f.ships || []).some((s) =>!s.sunk));
+order.pendingTargetFleetId = null;
+if (!pending ||!(pending.intel?.[unit.owner]?.visible || shadowedIds.has(pending.id))) {
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 敵艦隊との接触を失ったため発進を中止しました。`);
+order.cooldownUntilHour = ctx.hourTurn + 2;
+return;
+}
+const res = air().launchAirMission(type, unit, 'strike', pending.lat, pending.lon, pending.id, ctx.phase, null,
+{ bombType: order.bombType, baseTargetMode: 'airfield'}, state.factions, pending.short, null);
+if (!res.ok) {
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃見送り】${unit.short}: ${res.reason}`);
+order.cooldownUntilHour = ctx.hourTurn + 3;
+return;
+}
+tagFlights(res.flights, source, order);
+state.airFlights.push(...res.flights);
+order.cooldownUntilHour = ctx.hourTurn + 6;
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃発進】${unit.short}から${res.summary}が${pending.short}へ発進！`);
+}
+
+function processAirDefense(state, source, order, ctx, logs) {
+const { type, unit} = source;
+if (ctx.phase === 'night') return;
+const isPlayer = unit.owner === ctx.playerSide;
+const radarNm = type === 'base'? (logi()?.summarizeBaseDefense?.(unit, state.factions?.[unit.owner])?.radarRangeNm || 0): 0;
+const detectionNm = radarNm + (ctx.phase === 'twilight'? 40: 60);
+const ready = air().getReadyAirMap(type, unit, false);
+const fighterKeys = Object.keys(ready).filter((k) => ready[k] > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter');
+const totalFighters = fighterKeys.reduce((a, k) => a + ready[k], 0);
+const capRatio = air().ensureUnitOrdnance(type, unit).capRatio?? 0.5;
+const scramblePool = Math.round(totalFighters * (1 - Math.max(0, Math.min(1, capRatio))));
+if (scramblePool <= 0) return;
+
+(state.airFlights || []).forEach((fl) => {
+if (fl.mission!== 'strike' || sumSq(fl.squadrons) <= 0) return;
+if (!atWar(unit.owner, fl.owner, ctx)) return;
+const targeted = (type === 'base' && fl.targetBaseId === unit.id)
+|| (type === 'fleet' && fl.targetFleetId === unit.id)
+|| logi().calcNauticalMiles(fl.targetLat, fl.targetLon, unit.lat, unit.lon) <= 30;
+if (!targeted) return;
+const dist = logi().calcNauticalMiles(fl.lat, fl.lon, unit.lat, unit.lon);
+if (dist > detectionNm || dist <= 5) return;
+fl.scrambledBy = fl.scrambledBy || {};
+if (fl.scrambledBy[unit.id]) return;
+fl.scrambledBy[unit.id] = ctx.hourTurn;
+
+const warningHours = dist / Math.max(60, fl.speedKt || 140);
+const readiness = Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
+const scrambleCount = Math.min(24, Math.max(1, Math.round(scramblePool * readiness)));
+const escortPower = Object.entries(fl.squadrons).reduce((a, [k, c]) => {
+const sp = air().AIRCRAFT_TYPES[k];
+return (!sp || c <= 0)? a: a + (sp.category === 'fighter'? c * sp.airCombat: c * sp.airCombat * 0.45);
+}, 0);
+const scramblePower = scrambleCount * 24;
+const attRate = Math.min(0.35, (scramblePower / Math.max(120, scramblePower + escortPower)) * 0.5);
+let lostTotal = 0;
+Object.keys(fl.squadrons).forEach((k) => {
+const cur = fl.squadrons[k] || 0;
+if (cur <= 0) return;
+const loss = Math.min(cur, Math.round(cur * attRate * (0.7 + rngRandom() * 0.6)));
+fl.squadrons[k] = cur - loss; lostTotal += loss;
+});
+const defLoss = Math.min(scrambleCount, Math.round(scrambleCount * (escortPower / Math.max(120, scramblePower + escortPower)) * 0.35));
+if (defLoss > 0 && air().consumeAirFromSource) {
+const lossMap = {};
+let rem = defLoss;
+fighterKeys.forEach((k) => { const take = Math.min(ready[k] || 0, rem); if (take > 0) { lossMap[k] = take; rem -= take;}});
+air().consumeAirFromSource(type, unit, lossMap);
+}
+order.stats.sorties += 1;
+order.stats.launched += scrambleCount;
+order.stats.lost += defLoss;
+if (isPlayer || fl.owner === ctx.playerSide) {
+logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleCount}機が緊急発進し、接近中の${fl.name}を迎撃（探知${Math.round(dist)}nm・猶予約${warningHours.toFixed(1)}時間）！攻撃隊${lostTotal}機撃墜・迎撃機${defLoss}機喪失。`);
+}
+});
+}
+
+function refreshAswCover(state) {
+(state.fleets || []).forEach((f) => { if (f.aswAirCoverBonus) f.aswAirCoverBonus = 0;});
+(state.airFlights || []).filter((fl) => fl.mission === 'asw' && sumSq(fl.squadrons) > 0).forEach((fl) => {
+(state.fleets || []).forEach((f) => {
+if (f.owner!== fl.owner &&!logi()?.isAlliedFaction?.(f.owner, fl.owner)) return;
+if (logi().calcNauticalMiles(fl.lat, fl.lon, f.lat, f.lon) <= 120) {
+f.aswAirCoverBonus = Math.max(f.aswAirCoverBonus || 0, 15);
+}
+});
+});
+}
+
+// 毎時評価。ctx: { hour, phase, hourTurn, playerSide, year, month, firstHour}
+function processStandingOrdersHour(state, ctx) {
+const logs = [];
+if (!state ||!air() ||!logi()) return logs;
+if (!Array.isArray(state.airFlights)) state.airFlights = [];
+if (ctx.firstHour) ensureAiStandingOrders(state, ctx);
+collectSources(state).forEach((source) => {
+const order = normalizeOrder(source.unit.airStandingOrder);
+if (!order) return;
+if (ctx.hour === 6 && ['recon', 'asw', 'baseStrike'].includes(order.mission)) launchScheduled(state, source, order, ctx, logs);
+else if (order.mission === 'fleetStrike') processFleetStrike(state, source, order, ctx, logs);
+else if (order.mission === 'airDefense') processAirDefense(state, source, order, ctx, logs);
+});
+refreshAswCover(state);
+return logs;
+}
+
+// processAirFlightsTurn の前後で呼び、消えた常設命令フライトの喪失を統計へ反映する
+function reconcileStandingFlights(state, beforeFlights, ctx) {
+const logs = [];
+const remainingIds = new Set((state.airFlights || []).map((fl) => fl.id));
+(beforeFlights || []).forEach((fl) => {
+if (!fl.standingOrder || remainingIds.has(fl.id)) return;
+const sourceUnit = (state.bases || []).find((b) => b.id === fl.originId) || (state.fleets || []).find((f) => f.id === fl.originId);
+const order = sourceUnit?.airStandingOrder;
+if (!order) return;
+const lost = Math.max(0, (fl.launchedCount || 0) - (fl.returnedCount || 0));
+order.stats.lost += lost;
+if (fl.standingMission === 'fleetStrike') order.cooldownUntilHour = Math.max(order.cooldownUntilHour || 0, ctx.hourTurn + 2);
+if (order.maxLossPct > 0 && order.stats.launched > 0
+&& (order.stats.lost / order.stats.launched) * 100 >= order.maxLossPct) {
+if (sourceUnit.owner === ctx.playerSide) {
+logs.push(`【常設命令自動中止】${sourceUnit.short}の${MISSIONS[order.mission].label}は損耗率${Math.round((order.stats.lost / order.stats.launched) * 100)}%（上限${order.maxLossPct}%）に達したため中止しました。`);
+}
+delete sourceUnit.airStandingOrder;
+}
+});
+return logs;
+}
+
+global.SolomonAirStandingOrders = { MISSIONS, normalizeOrder, setStandingOrder, describeOrder, processStandingOrdersHour, reconcileStandingFlights};
+})(window);

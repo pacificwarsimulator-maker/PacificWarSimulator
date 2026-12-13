@@ -28,7 +28,7 @@ function check(name, cond, detail = '') {
 const loadOrder = [
   'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
-  'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
+  'game/tactical-ai.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
@@ -54,7 +54,7 @@ for (const f of loadOrder) {
   }
 }
 for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonStrategicEconomy',
+  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
   'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
@@ -408,6 +408,71 @@ try {
   check('支援兵科を編成開始できる',form.ok&&hs.historical.mobilization.JP.manpower===beforeManpower-300,form.reason||'');
   if(form.ok){hist.completeUnitFormation(hs,form.job,[],'JP');check('編成完了で通信隊が現れる',tokyo.groundUnits.some(u=>u.category==='signals'));}
   check('容量予約はターンごとに保持される',hist.railRemainingCapacity(hs,narrow.railwayId,'JP',1000)<hist.effectiveRailCapacity(hs,narrow.railwayId,'JP'));
+}
+
+
+// 航空常設命令（索敵・基地空爆・艦隊攻撃トリガー・防空・対潜・損耗中止・セーブ）
+{
+  const so = globalThis.SolomonAirStandingOrders;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  const yoko = st.bases.find((b) => b.id === 'yokosuka');
+  check('常設命令モジュールが読み込まれる', Boolean(so?.processStandingOrdersHour && so.MISSIONS.airDefense));
+  // 索敵: 設定→ターン進行→自動発進→帰投
+  so.setStandingOrder(yoko, { mission: 'recon', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  const r1 = api.processStrategicTurn(st);
+  check('常設命令・索敵が自動発進する', r1.logs.some((l) => l.includes('常設命令・索敵発進')), r1.logs.filter((l) => l.includes('常設')).join(' / '));
+  check('常設命令の出撃統計が記録される', yoko.airStandingOrder.stats.sorties >= 1 && yoko.airStandingOrder.stats.launched >= 2,
+    JSON.stringify(yoko.airStandingOrder.stats));
+  // セーブ往復で常設命令が残る
+  const restoredSo = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('セーブ往復で常設命令が保持される',
+    restoredSo.bases.find((b) => b.id === 'yokosuka')?.airStandingOrder?.mission === 'recon');
+  // 敵基地空爆: 近傍の敵基地へ毎日攻撃
+  const enemyBase = st.bases.find((b) => b.id === 'guam') || st.bases.find((b) => b.owner === 'US');
+  enemyBase.owner = 'US'; enemyBase.lat = yoko.lat + 1.5; enemyBase.lon = yoko.lon + 1.5;
+  so.setStandingOrder(yoko, { mission: 'baseStrike', targetBaseId: enemyBase.id, baseTargetMode: 'airfield', ordnance: 'bomb', bombType: 'gp', maxLossPct: 0 });
+  const r2 = api.processStrategicTurn(st);
+  check('常設命令・敵基地空爆が自動発進する', r2.logs.some((l) => l.includes('常設命令・敵基地空爆発進')),
+    r2.logs.filter((l) => l.includes('常設')).join(' / '));
+  // 防空戦闘: 接近中の敵攻撃隊へ緊急発進迎撃
+  so.setStandingOrder(yoko, { mission: 'airDefense', maxLossPct: 0 });
+  globalThis.SolomonAircraft.ensureUnitOrdnance('base', yoko).capRatio = 0.5;
+  const raid = { id: 'test_raid', name: '敵攻撃隊', shortName: '敵攻撃', owner: 'US', mission: 'strike', status: 'outbound',
+    originType: 'base', originId: enemyBase.id, lat: yoko.lat + 0.5, lon: yoko.lon, prevLat: yoko.lat + 0.5, prevLon: yoko.lon,
+    targetLat: yoko.lat, targetLon: yoko.lon, targetBaseId: 'yokosuka', targetFleetId: null, speedKt: 150, maxRangeNm: 400, flownNm: 0,
+    squadrons: { sbd_3: 12, f4f_4: 6 } };
+  st.airFlights = [raid];
+  const defLogs = so.processStandingOrdersHour(st, { hour: 10, phase: 'day', hourTurn: 9999, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+  check('防空戦闘が緊急発進迎撃する', defLogs.some((l) => l.includes('防空戦闘')) && Boolean(raid.scrambledBy?.yokosuka),
+    defLogs.join(' / '));
+  st.airFlights = [];
+  // 対潜哨戒: 自動発進
+  so.setStandingOrder(yoko, { mission: 'asw', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  const r3 = api.processStrategicTurn(st);
+  check('常設命令・対潜哨戒が自動発進する', r3.logs.some((l) => l.includes('常設命令・対潜哨戒発進')),
+    r3.logs.filter((l) => l.includes('常設')).join(' / '));
+  // 敵艦隊攻撃: 接触トリガーで準備→発進
+  const cvFleet = st.fleets.find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'CV'));
+  const usFleet = st.fleets.find((f) => f.owner === 'US' && (f.ships || []).some((sh) => !sh.sunk));
+  if (cvFleet && usFleet) {
+    cvFleet.radioSilence = false;
+    usFleet.lat = cvFleet.lat + 1.2; usFleet.lon = cvFleet.lon + 1.2; usFleet.dockedBaseId = null;
+    usFleet.intel = usFleet.intel || {}; usFleet.intel.JP = { ...(usFleet.intel.JP || {}), visible: true, everSpotted: true };
+    so.setStandingOrder(cvFleet, { mission: 'fleetStrike', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 0 });
+    const r4 = api.processStrategicTurn(st);
+    check('常設命令・敵艦隊攻撃が接触で発進する',
+      r4.logs.some((l) => l.includes('敵艦隊攻撃発進') || l.includes('敵艦隊攻撃準備')),
+      r4.logs.filter((l) => l.includes('常設')).join(' / '));
+  } else check('常設命令・敵艦隊攻撃が接触で発進する', false, '空母艦隊または米艦隊なし');
+  // 損耗率上限で自動中止
+  so.setStandingOrder(yoko, { mission: 'baseStrike', targetBaseId: enemyBase.id, maxLossPct: 30 });
+  yoko.airStandingOrder.stats = { sorties: 1, launched: 10, lost: 3 };
+  const cancelLogs = so.reconcileStandingFlights(st,
+    [{ id: 'gone1', standingOrder: true, standingMission: 'baseStrike', originId: 'yokosuka', launchedCount: 1, returnedCount: 0 }],
+    { hourTurn: 10000, playerSide: 'JP' });
+  check('損耗率上限で常設命令が自動中止される', !yoko.airStandingOrder && cancelLogs.some((l) => l.includes('自動中止')),
+    cancelLogs.join(' / '));
 }
 
 console.log('[3] 240ターン進行');

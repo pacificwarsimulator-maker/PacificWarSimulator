@@ -761,7 +761,7 @@
       return logs;
     }
 
-    const aswPower = (escSum.totalAsw || 0) * (isSweep ? 1.32 : 1.0);
+    const aswPower = ((escSum.totalAsw || 0) + (escortFleet.aswAirCoverBonus || 0)) * (isSweep ? 1.32 : 1.0);
     if (aswPower <= 0) return logs;
     const deepAvoidMul = isDeep ? (hasDeepAswTech ? 0.54 : 0.24) / (subStats.deepDiveBonus || 1.0) : 1.0;
     logs.push(`【対潜爆雷攻撃${isSweep ? '・掃討' : ''}】${escortFleet.short}（対潜値${aswPower}）が水中聴音で${subFleet.short}を捕捉し爆雷を投下！`);

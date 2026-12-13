@@ -822,10 +822,10 @@
       (fleets || []).filter((f) => f.owner !== fl.owner && f.type === 'SS' && (f.ships || []).some((s) => !s.sunk)).forEach((subF) => {
         if (subF.subDepth === 'deep') return;
         const d = logistics.calcPointToSegmentNm(subF.lat, subF.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
-        if (d > 16) return;
+        if (d > (fl.mission === 'asw' ? 28 : 16)) return;
         const aliveSubs = (subF.ships || []).filter((s) => !s.sunk), subSh = aliveSubs[Math.floor(rngRandom() * aliveSubs.length)];
         const stealthDiv = Math.max(0.85, shipApi?.SHIP_CLASSES[subSh?.classKey]?.stealthBonus || 1.0);
-        if (rngRandom() > (subF.subDepth === 'surface' ? 0.78 : 0.42) / stealthDiv) return;
+        if (rngRandom() > Math.min(0.95, ((subF.subDepth === 'surface' ? 0.78 : 0.42) * (fl.mission === 'asw' ? 1.35 : 1.0)) / stealthDiv)) return;
 
         logistics?.registerFleetSighting?.(fl.owner, subF, fl.shortName || fl.name, d, 18, 'flight', turn, phase, false, false, false, intelCatalog);
         if (subSh) logistics?.recordCatalogIntel?.(intelCatalog, fl.owner, 'ships', subSh.classKey, 2, `${fl.shortName || fl.name}による対潜哨戒発見で艦型を確認`);
@@ -887,6 +887,7 @@
         const left = sumSquadrons(fl.squadrons), rb = findRescueBase(fl, 0);
         if (rb) {
           const recovered = rb.airType === 'emergency' ? (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) : returnAirToSource('base', rb, fl.squadrons);
+          if (recovered) fl.returnedCount = left;
           if (isPlayer) logs.push(recovered ? `【不時着回収】${fl.name}（${left}機）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）経由で回収・帰還しました。` : `【燃料枯渇】${fl.name}（${left}機）は${rb.short}へ不時着するも収容先を失い機体放棄となりました。`);
         } else if (isPlayer) logs.push(`【燃料枯渇】${fl.name}（${left}機）は燃料切れにより海上不時着（全損）しました。`);
         return;
@@ -895,7 +896,7 @@
       if (dist <= stepNm) {
         fl.lat = destLat; fl.lon = destLon;
         if (fl.status === 'outbound') {
-          if (fl.mission === 'recon') {
+          if (fl.mission === 'recon' || fl.mission === 'asw') {
             if (typeof fl.crossLat === 'number' && typeof fl.crossLon === 'number') fl.status = 'crossleg';
             else { if (isPlayer) logs.push(`・${fl.name}が折り返し地点に到達し帰投を開始。`); fl.status = 'returning'; }
           } else {
@@ -920,9 +921,10 @@
         } else {
           const left = sumSquadrons(fl.squadrons);
           if (origin && origin.type === 'SS' && origin.subDepth !== 'surface' && (origin.suppressedTurns || 0) <= 0) { origin.subDepth = 'surface'; if (isPlayer) logs.push(`・${origin.short}が帰投機の収容作業のため一時浮上しました。`); }
-          if (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) { if (isPlayer) logs.push(`【帰還】${fl.name}（残存${left}機）が${origin.short}へ無事帰還しました。`); return; }
+          if (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) { fl.returnedCount = left; if (isPlayer) logs.push(`【帰還】${fl.name}（残存${left}機）が${origin.short}へ無事帰還しました。`); return; }
           const rb = findRescueBase(fl, 60);
           const recovered = rb && rb.airType !== 'emergency' ? returnAirToSource('base', rb, fl.squadrons) : false;
+          if (recovered) fl.returnedCount = left;
           if (isPlayer) logs.push(recovered ? `【退避帰還】${fl.name}（${left}機）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。` : `【未帰還】${fl.name}（${left}機）は帰投先発着不能のうえ収容可能な航空基地がなく海上不時着しました。`);
           return;
         }
@@ -945,6 +947,6 @@
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
-    computeReconSectorLines, launchReconSector, launchAirMission, resolveBaseAirStrike, processAirFlightsTurn
+    computeReconSectorLines, launchReconSector, launchAirMission, resolveBaseAirStrike, processAirFlightsTurn, consumeAirFromSource
   };
 })(window);
