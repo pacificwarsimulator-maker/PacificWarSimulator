@@ -467,6 +467,34 @@ console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${
     splitBase.groundUnits.map((u) => `${u.name}:${u.operationOrder}:${u.reserve}`).join('・'));
 }
 
+
+console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・禁止API）');
+{
+  const baseIds = new Set(state.bases.map((b) => b.id));
+  const hist = globalThis.SolomonHistorical;
+  const badRail = hist.allRailwayDefs(state).filter((d) => !baseIds.has(d.from) || !baseIds.has(d.to));
+  check('鉄道路線の両端拠点が実在する', badRail.length === 0, badRail.map((d) => d.id).join(','));
+  const badNew = hist.NEW_LINE_CANDIDATES.filter((d) => !baseIds.has(d.from) || !baseIds.has(d.to));
+  check('新線候補の両端拠点が実在する', badNew.length === 0, badNew.map((d) => d.name).join(','));
+  check('炭鉱拠点が20か所以上ある', state.bases.filter((b) => (b.industry?.coalMine || 0) > 0).length >= 20,
+    String(state.bases.filter((b) => (b.industry?.coalMine || 0) > 0).length));
+  check('支援兵科テンプレートが5種そろう', ['engineer','recon','signals','medical','security'].every((k) => hist.SUPPORT_TEMPLATES[k]));
+  // 読み込みリストの一致: 両HTMLの script src と loadOrder
+  const htmlScripts = (f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1].replace(/^\.\//, '')).filter((x) => x.endsWith('.js'));
+  const a = htmlScripts('strategic.html'), b = htmlScripts('index.html');
+  check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js'), b.filter((x) => !a.includes(x)).join(','));
+  check('スモークテストが戦略画面の全モジュールを読み込む', a.every((x) => loadOrder.includes(x)),
+    loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
+  // 禁止API: シード付き乱数とゲーム内ダイアログを使う
+  const offenders = [];
+  for (const f of loadOrder) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    if (/Math\.random\s*\(/.test(src.split('\n').filter((l) => !l.includes('rngRandom')).join('\n'))) offenders.push(`${f}:Math.random`);
+    if (/(^|[^.\w])(alert|confirm|prompt)\s*\(/.test(src.replace(/\/\/.*$/gm, ''))) offenders.push(`${f}:dialog`);
+  }
+  check('Math.random・標準ダイアログの直接使用がない', offenders.length === 0, offenders.join(','));
+}
+
 console.log('[5] UI描画チェック');
 try {
   const fakeEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => fakeEl(), querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });

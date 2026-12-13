@@ -487,6 +487,31 @@ const seq=base.groundUnits.filter(u=>u.category===job.category).length+1;
 base.groundUnits.push({id:`${job.category}_${base.id}_${Date.now()}_${Math.floor(rngRandom()*999)}`,owner:job.owner,name:`${base.short}${tpl.label}${seq>1?seq:''}`,category:job.category,manpower:job.manpower,orgPct:75,equipment:job.equipment||{},operationOrder:'defense',establishment:job.manpower,experience:45});
 if(job.owner===playerSide)logs.push(`【部隊編成完了】${base.short}に${tpl.label}（${job.manpower}名）が編成されました。`);
 return{ok:true};}
+
+// 衛生後送の復帰処理。期限が来た後送兵を人的資源へ戻す。
+function processMedicalReturns(state,h,logs) {
+  if (!Array.isArray(h.medicalReturns)) return;
+  const turn=state.currentTurn||1;
+  h.medicalReturns=h.medicalReturns.filter((r)=>{
+    if ((r.readyTurn||0)>turn) return true;
+    if (h.mobilization[r.side]) h.mobilization[r.side].manpower+=r.men||0;
+    if (r.side===(state.playerSide||'JP')) logs.push(`【衛生後送】負傷兵${r.men}名が回復し人的資源へ復帰しました。`);
+    return false;
+  });
+}
+// AI主要国の支援兵科編成。20ターンごとに兵科を回し、陣営あたり12部隊まで。
+function processAiSupportFormation(state) {
+  if (((state.currentTurn||1)%20)!==0) return;
+  const order=['engineer','signals','medical','recon','security'];
+  ['US','UK','CN','DE','IT'].forEach((side)=>{
+    const majors=(state.bases||[]).filter((b)=>b.owner===side&&(b.tier||3)<=2);
+    const base=majors.find((b)=>!['engineer','signals','medical'].some((cat)=>supportManpower(b,side,cat)>0))||majors[0];
+    if (!base) return;
+    const cat=order[(((state.currentTurn||1)/20+side.length)%order.length)|0];
+    const existing=(state.bases||[]).reduce((a,b)=>a+(b.groundUnits||[]).filter((u)=>u.owner===side&&['engineer','signals','medical'].includes(u.category)).length,0);
+    if (cat&&existing<12) startUnitFormation(state,base.id,cat);
+  });
+}
 function processHistoricalSystems(state,date,logs=[]) {
 const h=ensureHistoricalSystems(state);
 processTimeline(state,date,logs);
@@ -496,8 +521,8 @@ processChina(state,logs);
 processRailStock(state,logs);
 processRailways(state,logs);
     processGroundReplenishment(state,logs);
-if(Array.isArray(h.medicalReturns)){const turn=state.currentTurn||1;h.medicalReturns=h.medicalReturns.filter(r=>{if((r.readyTurn||0)<=turn){if(h.mobilization[r.side])h.mobilization[r.side].manpower+=r.men||0;if(r.side===(state.playerSide||'JP'))logs.push(`【衛生後送】負傷兵${r.men}名が回復し人的資源へ復帰しました。`);return false;}return true;});}
-if(((state.currentTurn||1)%20)===0){['US','UK','CN','DE','IT'].forEach(side=>{const majors=(state.bases||[]).filter(b=>b.owner===side&&(b.tier||3)<=2);const base=majors.find(b=>!['engineer','signals','medical'].some(cat=>supportManpower(b,side,cat)>0))||majors[0];if(base){const order=['engineer','signals','medical','recon','security'];const cat=order[((state.currentTurn||1)/20+side.length)%order.length|0];const existing=(state.bases||[]).reduce((a,b)=>a+(b.groundUnits||[]).filter(u=>u.owner===side&&['engineer','signals','medical'].includes(u.category)).length,0);if(cat&&existing<12)startUnitFormation(state,base.id,cat);}});}
+processMedicalReturns(state,h,logs);
+processAiSupportFormation(state);
 processObjectives(state,date,logs);
 return h;
 }
