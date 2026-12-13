@@ -572,10 +572,10 @@
       railways.filter((rw)=>(rw.openedYear||0)<=(eraYear||1935)).forEach((rw) => {
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
         if (!b1 || !b2) return;
-        const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];const cond=global.SolomonHistorical?.railwayCondition?.(state,rw.id)??100;
+        const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];const cond=global.SolomonHistorical?.railwayCondition?.(state,rw.id)??100;const usage=global.SolomonHistorical?.railUsageInfo?.(state,rw.id,playerSide);const congested=usage&&usage.ratio>=0.85;
         for (let i=0;i<pts.length-1;i++) {
           const a={lat:pts[i][0],lon:pts[i][1]}, b={lat:pts[i+1][0],lon:pts[i+1][1]};
-          if (drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.8)':cond<50?'rgba(239,68,68,0.85)':rw.kind==='road'?'rgba(148,163,184,0.45)':'rgba(245, 158, 11, 0.55)', rw.kind==='road'?1.0:1.4, cond<50?[4,3]:rw.kind==='road'?[4,4]:[])) drawGeoLink(a, b, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
+          if (drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.8)':cond<50?'rgba(239,68,68,0.85)':congested?'rgba(250,204,21,0.95)':rw.kind==='road'?'rgba(148,163,184,0.45)':'rgba(245, 158, 11, 0.55)', rw.kind==='road'?1.0:1.4, cond<50?[4,3]:rw.kind==='road'?[4,4]:[])) drawGeoLink(a, b, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
         }
       });
       ctx.setLineDash([]);

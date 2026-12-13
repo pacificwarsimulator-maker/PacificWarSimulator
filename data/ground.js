@@ -76,6 +76,7 @@
     const candidates = (fromBase.groundUnits || []).filter((u) => isFriendlyUnit(u) && !u.marching && (!unitIds || unitIds.includes(u.id)));
     if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。' };
 
+    const demand=Math.round(candidates.reduce((a,u)=>a+(u.manpower||0),0)/20);const congestion=global.SolomonHistorical?.railCongestionFactor?.(battleState,route,demand,fromBase.owner)||1;global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,demand,fromBase.owner,(battleState?.currentTurn||1)+1);
     const movedNames = [], blockedWeapons = [];
     candidates.forEach((u) => {
       const heavyKeys = Object.entries(u.equipment || {}).filter(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
@@ -83,7 +84,7 @@
         heavyKeys.forEach(([wk, cnt]) => blockedWeapons.push(`${GROUND_WEAPON_TYPES[wk].name}×${cnt}`));
         return;
       }
-      u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: (route.nm || 15) * (railCond < 50 ? 2 : 1), terrain: terrain.key };
+      u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: (route.nm || 15) * (railCond < 50 ? 2 : 1) * congestion, terrain: terrain.key, railwayId: route.railwayId };
       movedNames.push(u.name);
     });
     if (!movedNames.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。` };
@@ -93,7 +94,7 @@
       destName: destBase.short,
       terrainLabel: terrain.label,
       distNm: route.nm,
-      estHours: Math.max(2, Math.round((route.nm || 15) / Math.max(0.25, 1.45 * terrain.speedMul)))
+      estHours: Math.max(2, Math.round((route.nm || 15) * congestion / Math.max(0.25, 1.45 * terrain.speedMul))), congestion
     };
   }
 
@@ -106,6 +107,7 @@
     const sameSide = destBase && (destBase.owner === fromBase.owner || logistics?.isAlliedFaction?.(destBase.owner, fromBase.owner));
     if (!sameSide) return { ok: false, reason: '陸路物資輸送は自軍・同盟軍の隣接拠点間でのみ実施できます。' };
 
+    if((route.openedYear||0)>(battleState?.eraYear||1935))return{ok:false,reason:`${route.name}は${route.openedYear}年開通のため、まだ利用できません。`};if((global.SolomonHistorical?.railwayCondition?.(battleState,route.railwayId)??100)<=0)return{ok:false,reason:`${route.name}は不通のため輸送できません。`};
     const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track, avail = fromBase[supplyKey] || 0;
     const sendAmt = Math.min(avail, Math.max(10, Math.round(amount || 100)));
     if (sendAmt <= 0) return { ok: false, reason: '輸送可能な物資備蓄がありません。' };
@@ -114,7 +116,7 @@
     const room = Math.max(0, (maxStock[supplyKey] || 99999) - (destBase[supplyKey] || 0));
     if (room <= 0) return { ok: false, reason: `${destBase.short}の保管庫が満杯です。` };
 
-    const actualSend = Math.min(sendAmt, Math.ceil(room / Math.max(0.2, terrain.supplyEff)));
+    const capacityLeft=global.SolomonHistorical?.railRemainingCapacity?.(battleState,route.railwayId,fromBase.owner)??99999;const actualSend = Math.min(sendAmt, Math.ceil(room / Math.max(0.2, terrain.supplyEff)),capacityLeft);if(actualSend<=0)return{ok:false,reason:'路線容量が満杯のため、今ターンは輸送できません。'};global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,actualSend,fromBase.owner);
     const arrivedAmt = Math.min(room, Math.max(1, Math.round(actualSend * terrain.supplyEff)));
     fromBase[supplyKey] = Math.max(0, avail - actualSend);
     destBase[supplyKey] = (destBase[supplyKey] || 0) + arrivedAmt;

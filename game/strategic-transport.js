@@ -138,7 +138,7 @@
 
     railways.forEach((rw) => {
       const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
-      if (!a || !b || a.owner === 'NEUTRAL' || b.owner === 'NEUTRAL' || !isFriendly(a.owner, b.owner)) return;
+      if (!a || !b || a.owner === 'NEUTRAL' || b.owner === 'NEUTRAL' || !isFriendly(a.owner, b.owner) || (rw.openedYear||0)>(strategicState.eraYear||1935)) return;
 
       flowRules.forEach((rule) => {
         const k = rule.key;
@@ -153,8 +153,9 @@
         if (!src || !dst || lockedExportPairs.has(`${dst.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
-        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)));
+        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)), global.SolomonHistorical?.railRemainingCapacity?.(strategicState,rw.id,src.owner)??99999);
         if (send >= 15) {
+          global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw.id,send,src.owner);
           src[k] = Math.max(0, (src[k] || 0) - send);
           dst[k] = (dst[k] || 0) + send;
           syncBaseFuelTotal(src);
@@ -194,7 +195,7 @@
         const cand = (distScore.get(curId) ?? Infinity) + weight;
         if (cand < (distScore.get(lr.to) ?? Infinity)) {
           distScore.set(lr.to, cand);
-          prev.set(lr.to, { fromId: curId, nm, isRail, terrain: lr.terrain || 'railway' });
+          prev.set(lr.to, { fromId: curId, nm, isRail, terrain: lr.terrain || 'railway', railwayId: lr.railwayId, capacity: lr.capacity });
           queue.push(lr.to);
         }
       });
@@ -205,7 +206,7 @@
     let cur = toBaseId;
     while (cur !== fromBaseId) {
       const step = prev.get(cur);
-      edges.unshift({ fromId: step.fromId, toId: cur, nm: step.nm, isRail: step.isRail, terrain: step.terrain });
+      edges.unshift({ fromId: step.fromId, toId: cur, nm: step.nm, isRail: step.isRail, terrain: step.terrain, railwayId: step.railwayId, capacity: step.capacity });
       nodeIds.unshift(step.fromId);
       cur = step.fromId;
     }
@@ -214,7 +215,8 @@
     const allRail = edges.every((e) => e.isRail), hasRail = edges.some((e) => e.isRail);
     const effDistPerTurn = allRail ? 900 : hasRail ? 550 : 240;
     const transitTurns = Math.max(1, Math.ceil(totalNm / effDistPerTurn));
-    const batchCapacity = allRail ? 600 : hasRail ? 380 : 220;
+    const bottleneck = edges.reduce((m,e)=>Math.min(m,global.SolomonHistorical?.effectiveRailCapacity?.(strategicState,e,ownerSide)??99999),99999);
+    const batchCapacity = Math.max(0,Math.min(allRail ? 600 : hasRail ? 380 : 220,bottleneck));
 
     return {
       nodeIds, edges, totalNm, allRail, hasRail, transitTurns, batchCapacity,
@@ -329,7 +331,7 @@
       });
 
       if (resKeys.length > 0) {
-        let remCap = lc.batchCapacity || 450;
+        const bottleneck=(pathCheck.edges||[]).reduce((m,e)=>Math.min(m,global.SolomonHistorical?.railRemainingCapacity?.(strategicState,e.railwayId,lc.owner)??99999),99999);let remCap = Math.min(lc.batchCapacity || 450,bottleneck);const desiredCap=lc.batchCapacity||450;
         const perKey = Math.max(20, Math.floor(remCap / resKeys.length));
         const loaded = {};
         let totalLoaded = 0;
@@ -347,6 +349,9 @@
           }
         });
         syncBaseFuelTotal(fromBase);
+        (pathCheck.edges||[]).forEach(e=>global.SolomonHistorical?.reserveRailCapacity?.(strategicState,e.railwayId,totalLoaded,lc.owner));
+        lc.backlog=Math.max(0,desiredCap-totalLoaded);
+        if(lc.backlog>0&&lc.owner===playerSide)logs.push(`【鉄道輸送隘路】${lc.name}は路線容量不足のため${lc.backlog}分が翌ターンへ繰り越されました。`);
 
         if (totalLoaded > 0) {
           if (lc.transitTurns <= 1) {

@@ -371,6 +371,12 @@ try {
   hist.setRailwayRepairPriority(hs,choke.railwayId);hist.processHistoricalSystems(hs,{year:1935,month:2},[]);check('工兵が鉄道を復旧する',hist.railwayCondition(hs,choke.railwayId)>=22);
   const oldRoute=railBase.landRoutes[0];delete oldRoute.railwayId;delete oldRoute.chokepoint;hist.ensureRailways(hs);check('旧セーブの陸路へ鉄道IDを補完する',Boolean(oldRoute.railwayId));
   const beforeRail=hist.railwayCondition(hs,choke.railwayId);hist.damageRailwaysByBombardment(hs,railBase,300,1);check('砲撃で鉄道状態が悪化する',hist.railwayCondition(hs,choke.railwayId)<beforeRail);
+  hist.ensureRailways(hs);hs.historical.railways[choke.railwayId].condition=100;
+  const capMilitary=hist.effectiveRailCapacity(hs,choke,'JP');hist.setRailPriority(hs,'JP','civilian');const capCivilian=hist.effectiveRailCapacity(hs,choke,'JP');
+  check('鉄道優先で輸送容量が変わる',capMilitary>capCivilian,`${capMilitary}/${capCivilian}`);
+  hist.setRailPriority(hs,'JP','military');const granted1=hist.reserveRailCapacity(hs,choke.railwayId,99999,'JP',999);const granted2=hist.reserveRailCapacity(hs,choke.railwayId,100,'JP',999);
+  check('路線容量を超えて予約できない',granted1===capMilitary&&granted2===0,`${granted1}/${granted2}`);
+  hs.historical.railStock.JP.coal=NaN;hist.ensureHistoricalSystems(hs);check('壊れた石炭備蓄を正規化する',Number.isFinite(hs.historical.railStock.JP.coal));
 }
 
 console.log('[3] 240ターン進行');

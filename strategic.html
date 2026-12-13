@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlru3od">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlrybds">
 </head>
 <body>
 
@@ -138,30 +138,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxlru3od"></script>
-<script src="./data/ships.js?v=20261213-mxlru3od"></script>
-<script src="./data/ships-jp.js?v=20261213-mxlru3od"></script>
-<script src="./data/ships-allies.js?v=20261213-mxlru3od"></script>
-<script src="./data/aircraft.js?v=20261213-mxlru3od"></script>
-<script src="./data/ground.js?v=20261213-mxlru3od"></script>
-<script src="./data/tech-tree.js?v=20261213-mxlru3od"></script>
-<script src="./game/historical-systems.js?v=20261213-mxlru3od"></script>
-<script src="./game/logistics.js?v=20261213-mxlru3od"></script>
-<script src="./game/recon-combat.js?v=20261213-mxlru3od"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxlru3od"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxlru3od"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxlru3od"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxlru3od"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxlru3od"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxlru3od"></script>
-<script src="./data/strategic-world.js?v=20261213-mxlru3od"></script>
-<script src="./map/coastline-data.js?v=20261213-mxlru3od"></script>
-<script src="./map/sea-route.js?v=20261213-mxlru3od"></script>
-<script src="./map/strategic-map.js?v=20261213-mxlru3od"></script>
-<script src="./ui/common.js?v=20261213-mxlru3od"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxlru3od"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxlru3od"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxlru3od"></script>
+<script src="./game/rng.js?v=20261213-mxlrybds"></script>
+<script src="./data/ships.js?v=20261213-mxlrybds"></script>
+<script src="./data/ships-jp.js?v=20261213-mxlrybds"></script>
+<script src="./data/ships-allies.js?v=20261213-mxlrybds"></script>
+<script src="./data/aircraft.js?v=20261213-mxlrybds"></script>
+<script src="./data/ground.js?v=20261213-mxlrybds"></script>
+<script src="./data/tech-tree.js?v=20261213-mxlrybds"></script>
+<script src="./game/historical-systems.js?v=20261213-mxlrybds"></script>
+<script src="./game/logistics.js?v=20261213-mxlrybds"></script>
+<script src="./game/recon-combat.js?v=20261213-mxlrybds"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxlrybds"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxlrybds"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxlrybds"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxlrybds"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxlrybds"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxlrybds"></script>
+<script src="./data/strategic-world.js?v=20261213-mxlrybds"></script>
+<script src="./map/coastline-data.js?v=20261213-mxlrybds"></script>
+<script src="./map/sea-route.js?v=20261213-mxlrybds"></script>
+<script src="./map/strategic-map.js?v=20261213-mxlrybds"></script>
+<script src="./ui/common.js?v=20261213-mxlrybds"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxlrybds"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxlrybds"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxlrybds"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -436,7 +436,7 @@
       const depositHintHtml = dep && !(b.discoveredDepositIds || []).includes(dep.id) ? `<div style="margin-top:3px;font-size:9.5px;color:#5eead4;">[未開発鉱床] <b>${dep.name}</b>（${dep.minYear}年〜試掘可）</div>` : '';
       const railPeers = (b.landRoutes || []).map((lr) => (strategicState.bases || []).find((x) => x.id === lr.to)?.short).filter(Boolean);
       const railStates=(b.landRoutes||[]).map(lr=>({lr,cond:window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100})).filter(x=>x.cond<100);
-      const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '') + railStates.map(({lr,cond})=>`<div style="font-size:9.5px;color:${cond<=0?'#94a3b8':'#f87171'};">${cond<=0?'[不通]':'[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）</div>`).join('');
+      const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '') + railStates.map(({lr,cond})=>`<div style="font-size:9.5px;color:${cond<=0?'#94a3b8':'#f87171'};">${cond<=0?'[不通]':'[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）</div>`).join('') + (b.landRoutes||[]).map(lr=>({lr,info:window.SolomonHistorical?.railUsageInfo?.(strategicState,lr.railwayId,b.owner)})).filter(x=>x.info&&x.info.ratio>=0.85).map(({lr,info})=>`<div style="font-size:9.5px;color:#facc15;">[輸送隘路] ${lr.name} 使用${Math.round(info.used)}/${info.capacity}</div>`).join('');
 
       const resCats = world.RESOURCE_CATEGORIES || [];
       const curCat = resCats.find((c) => c.key === activeResTab) || resCats[0], allRes = api.getAllResourceTypes();
