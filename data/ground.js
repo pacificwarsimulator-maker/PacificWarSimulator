@@ -299,7 +299,20 @@
     return { logs, combatMarkers };
   }
 
-  global.SolomonGround = {
+  // 兵科ごとに分割: 歩兵/砲兵/機甲/対空/後方
+  function splitUnitByBranch(base, unitId) {
+    const idx = (base.groundUnits||[]).findIndex(u=>u.id===unitId); if (idx<0) return {ok:false,reason:'部隊が見つかりません'};
+    const u = base.groundUnits[idx];
+    const branches = { infantryWeapon:'歩兵', artillery:'砲兵', coastalArtillery:'沿岸砲兵', armor:'機甲', antiAir:'対空', logistics:'輜重', heavyMachinery:'工兵', landingCraft:'上陸舟艇' };
+    const groups = {};
+    Object.entries(u.equipment||{}).forEach(([k,c])=>{ const cat = GROUND_WEAPON_TYPES[k]?.category||'infantryWeapon'; (groups[cat]=groups[cat]||{})[k]=c; });
+    const cats = Object.keys(groups); if (cats.length<2) return {ok:false,reason:'分割できる兵科が1つしかありません'};
+    const totalEq = Object.values(u.equipment||{}).reduce((a,c)=>a+c,0)||1;
+    const newUnits = cats.map((cat,i)=>{ const eq = groups[cat]; const share = Object.values(eq).reduce((a,c)=>a+c,0)/totalEq; return { ...u, id: u.id+'_'+cat, name: u.name+' '+(branches[cat]||cat)+'隊', manpower: Math.max(100, Math.round(u.manpower*share)), equipment: eq }; });
+    base.groundUnits.splice(idx,1,...newUnits);
+    return {ok:true, names:newUnits.map(x=>x.name)};
+  }
+  global.SolomonGround = { splitUnitByBranch,
     LAND_TERRAIN_TYPES,
     GROUND_WEAPON_ROWS,
     GROUND_WEAPON_TYPES,

@@ -96,9 +96,10 @@
     const dests = (base.landRoutes || []).map((lr) => { const d = strategicState.bases.find((x) => x.id === lr.to); return d ? { lr, d } : null; }).filter(Boolean);
     modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:560px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
       <b style="font-size:15px;">陸上部隊編成・移動（${base.name}）</b>
-      <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${u.id}" checked> ${u.name}（${u.manpower}名）</label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
+      <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${u.id}" checked> ${u.name}（${u.manpower}名） <button type="button" class="chip gm-split" data-id="${u.id}">兵科ごとに分割</button></label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map(({ lr, d }) => { const friendly = d.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide); return `<button class="chip gm-dest" data-to="${d.id}">${friendly ? '移動' : '進撃'}: ${d.short}（${lr.nm}nm）</button>`; }).join('')}<button class="chip" id="gm-close">閉じる</button></div></div>`;
     modal.querySelector('#gm-close').onclick = () => modal.remove();
+    modal.querySelectorAll('.gm-split').forEach((btn)=>{ btn.onclick=(ev)=>{ ev.preventDefault(); const res=global.SolomonGround?.splitUnitByBranch?.(base,btn.dataset.id); modal.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok?'兵科ごとに分割しました：'+res.names.join('・'):(res?.reason||'分割できません')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok2">OK</button></div></div>`; modal.querySelector('#gm-ok2').onclick=()=>{modal.remove();renderDetailPanel();}; }; });
     modal.querySelectorAll('.gm-dest').forEach((btn) => { btn.onclick = () => {
       const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
       if (!ids.length) return;
