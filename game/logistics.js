@@ -273,6 +273,7 @@
       routes: (routeTargets || []).map(([to, waypoints]) => { const dst = baseCoordMap.get(to); return { to, waypoints, nm: dst ? calcSeaRouteNm(lat, lon, waypoints, dst[0], dst[1]) : 0 }; }),
       landRoutes: (landRouteTargets || []).map(([to, terrain, nm]) => ({ to, terrain: terrain || 'coastal_track', nm: nm || 15 }))
     };
+    b.battleTerrain = global.SolomonGround?.getBattleTerrain?.(b)?.key || 'plain';
     b.facilities = createDefaultFacilities(b); b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b);
     return b;
   });
@@ -332,6 +333,7 @@
       routes: Array.isArray(rawBase.routes) ? rawBase.routes.map((r) => ({ ...r, waypoints: (r.waypoints || []).map((w) => [...w]) })) : [],
       landRoutes: Array.isArray(rawBase.landRoutes) ? rawBase.landRoutes.map((lr) => ({ ...lr })) : []
     };
+    if (!b.battleTerrain) b.battleTerrain = global.SolomonGround?.getBattleTerrain?.(b)?.key || 'plain';
     b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b);
     return b;
   }
@@ -952,6 +954,9 @@
     getUnitBranchProfile: (...a) => getGroundApi().getUnitBranchProfile?.(...a),
     getEffectiveOperationOrder: (...a) => getGroundApi().getEffectiveOperationOrder?.(...a),
     setOperationOrder: (...a) => getGroundApi().setOperationOrder?.(...a),
+    getBattleTerrain: (...a) => getGroundApi().getBattleTerrain?.(...a),
+    getBreakthroughPhase: (...a) => getGroundApi().getBreakthroughPhase?.(...a),
+    setReserve: (...a) => getGroundApi().setReserve?.(...a),
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
     createInitialBases, createInitialFleets, spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,

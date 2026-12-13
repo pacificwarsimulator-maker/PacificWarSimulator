@@ -24,7 +24,7 @@
         const profile = ground?.getUnitBranchProfile?.(u);
         if (!profile?.isScreenBranch) return a;
         const order = selectedOrders.get(u.id);
-        if (['attack','defense','encircle'].includes(order)) return a + (u.manpower || 0);
+        if (['attack','defense','encircle'].includes(order)) return a + (u.manpower || 0) * (u.reserve && order === 'defense' ? 0.75 : 1);
         if (order === 'wait') return a + (u.manpower || 0) * 0.5;
         if (order === 'bombard') return a + (u.manpower || 0) * 0.25;
         return a;
@@ -36,6 +36,21 @@
       if (bombardUnits.length && screenRatio < 0.5) warnings.push(`掩護歩兵が不足しています（掩護比${Math.round(screenRatio*100)}%）。敵歩兵・機甲の逆襲を受ける危険があります。歩兵・機甲を攻撃/防御/包囲に置いてください。`);
       if (bombardUnits.length && enemyArtillery) warnings.push('敵砲兵がいます。砲撃すると対抗射撃を受けます。');
       if (!isDefender && mine.length && mine.every((u) => ['bombard','retreat','wait'].includes(selectedOrders.get(u.id)))) warnings.push('現在の命令では占領できません。占領には歩兵・機甲などの攻撃/防御/包囲が必要です。');
+      const reserveMen = mine.filter((u) => u.reserve && selectedOrders.get(u.id) === 'defense').reduce((a, u) => a + (u.manpower || 0), 0);
+      const ownScreenMen = mine.filter((u) => ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
+      if (reserveMen > 0 && ownScreenMen > 0 && reserveMen / ownScreenMen > 0.4) warnings.push(`予備隊が掩護戦力の${Math.round(reserveMen / ownScreenMen * 100)}%を占めています。前線が薄くなり突破されやすくなります。推奨は25〜40%です。`);
+      const terrain = ground?.getBattleTerrain?.(base) || { label: '平原', desc: '' };
+      const breakthrough = Math.max(0, Math.min(100, base.groundBattle?.breakthrough || 0));
+      const phase = ground?.getBreakthroughPhase?.(breakthrough) || { label: '膠着' };
+      const ownMen = mine.reduce((a, u) => a + (u.manpower || 0), 0);
+      const enemyMen = enemy.reduce((a, u) => a + (u.manpower || 0), 0);
+      const assaultMen = mine.filter((u) => ['attack','encircle'].includes(selectedOrders.get(u.id)) && ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
+      const forecast = isDefender
+        ? (reserveMen > 0 ? '予備隊で突破口を塞ぐ構えです。' : breakthrough >= 50 ? '突破口が開いています。予備隊の指定を検討してください。' : '防衛線を維持する構えです。')
+        : assaultMen <= 0 ? '歩兵・機甲の突入がないため、突破口は開きません。'
+        : ownMen > enemyMen * 1.4 ? '突破が進みそうな戦力比です。'
+        : ownMen < enemyMen * 0.7 ? '押し返されそうな戦力比です。砲撃制圧や増援を検討してください。'
+        : '膠着しそうな戦力比です。砲撃と歩兵攻撃の組み合わせが重要です。';
 
       const unitRows = mine.map((u) => {
         const profile = ground?.getUnitBranchProfile?.(u) || {};
@@ -49,6 +64,7 @@
             ${Object.values(orders).map((o) => `<option value="${o.key}" ${o.key === current ? 'selected' : ''}>${o.label}</option>`).join('')}
           </select></label>
           <span style="font-size:11px;color:#bae6fd;">${esc(orders[current]?.desc || '')}</span>
+          ${profile.isScreenBranch ? `<label style="display:block;font-size:12px;margin-top:5px;color:${current === 'defense' ? '#fde68a' : '#64748b'};"><input type="checkbox" class="op-reserve" data-unit-id="${esc(u.id)}" ${u.reserve && current === 'defense' ? 'checked' : ''} ${current !== 'defense' || (u.reserveCooldownUntilTurn || 0) >= (strategicState.currentTurn || 1) ? 'disabled' : ''}> 予備隊（防御命令のみ・突破時に自動逆襲${(u.reserveCooldownUntilTurn || 0) >= (strategicState.currentTurn || 1) ? '・投入直後のため指定不可' : ''}）</label>` : ''}
         </div>`;
       }).join('');
 
@@ -57,7 +73,10 @@
         <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は保存され、次回戦略ターン（3日）で解決されます。</div>
         <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
           敵軍：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・${u.manpower}名）`).join('・') : '確認できる敵部隊なし'}<br>
-          拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画
+          拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画<br>
+          地形：${esc(terrain.label)}（${esc(terrain.desc)}）<br>
+          戦況：${esc(phase.label)}（突破度${Math.round(breakthrough)}）／${esc(forecast)}
+          <div style="height:9px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:5px;"><div style="height:100%;width:${breakthrough}%;background:${breakthrough >= 75 ? '#ef4444' : breakthrough >= 50 ? '#f59e0b' : breakthrough >= 25 ? '#38bdf8' : '#64748b'};"></div></div>
         </div>
         ${warnings.length ? `<div style="margin:8px 0;padding:8px;border:1px solid #f59e0b;border-radius:7px;background:rgba(120,53,15,.55);font-size:12px;">${warnings.map((w) => `⚠ ${esc(w)}`).join('<br>')}</div>` : ''}
         ${mine.length ? unitRows : '<div style="margin:12px 0;">命令できる自軍部隊がいません。</div>'}
@@ -75,8 +94,13 @@
           const unit = mine.find((u) => u.id === sel.dataset.unitId);
           if (unit) ground?.setOperationOrder?.(unit, sel.value);
         });
+        modal.querySelectorAll('.op-reserve').forEach((box) => {
+          const unit = mine.find((u) => u.id === box.dataset.unitId);
+          if (unit) ground?.setReserve?.(unit, box.checked && selectedOrders.get(unit.id) === 'defense', strategicState.currentTurn || 1);
+        });
       };
       modal.querySelectorAll('.op-order').forEach((sel) => { sel.onchange = () => { saveOrders(); render(); }; });
+      modal.querySelectorAll('.op-reserve').forEach((box) => { box.onchange = () => { saveOrders(); render(); }; });
       modal.querySelector('#op-close').onclick = () => { modal.remove(); renderDetailPanel(); };
       const saveBtn = modal.querySelector('#op-save');
       if (saveBtn) saveBtn.onclick = () => { saveOrders(); modal.remove(); renderDetailPanel(); };

@@ -699,6 +699,7 @@
         }),
         landRoutes
       };
+      b.battleTerrain = global.SolomonGround?.getBattleTerrain?.(b)?.key || 'plain';
       logi?.ensureBaseIntel?.(b);
       global.SolomonAircraft?.initBaseAirUnits?.(b);
       return b;

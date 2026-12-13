@@ -107,7 +107,7 @@
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
-        ['lat', 'lon', 'zoneId', 'terrainSize', 'waterSource', 'isPort', 'canLand', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
+        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
           if (b[k] === undefined) b[k] = ref[k];
         });
         if (!Array.isArray(b.routes) || !b.routes.length) b.routes = ref.routes.map((rt) => ({ ...rt, waypoints: [...(rt.waypoints || [])] }));
@@ -147,7 +147,7 @@
   }
 
   const STATIC_BASE_KEYS = new Set([
-    'lat', 'lon', 'zoneId', 'terrainSize', 'waterSource', 'isPort', 'canLand',
+    'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand',
     'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
     'innateCementProd', 'prodPerTurn'
   ]);

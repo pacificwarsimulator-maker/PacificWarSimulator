@@ -187,6 +187,79 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('守備隊不在でも砲兵だけでは占領できない', empty.target.owner === 'CN' && empty.target.groundBattle?.awaitingOccupation === true);
 }
 
+
+// 地形・突破口・予備隊
+{
+  const ground = globalThis.SolomonGround;
+  check('拠点地形が割り当てられる',
+    ground.getBattleTerrain({ id: 'beiping' }).key === 'urban'
+    && ground.getBattleTerrain({ id: 'xuzhou' }).key === 'plain'
+    && ground.getBattleTerrain({ id: 'nanjing' }).key === 'river'
+    && ground.getBattleTerrain({ id: 'guadalcanal' }).key === 'jungle');
+
+  const mkBattle = ({ terrain = 'plain', withArtillery = true, withEngineer = false, breakthrough = 0, defenderUnits = null, attackerUnits = null } = {}) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 13579;
+    globalThis.SolomonRng.setSeed(st.rngSeed);
+    const target = st.bases.find((b) => b.id === 'beiping');
+    target.battleTerrain = terrain;
+    target.fortLevel = 0; target.fortIntegrity = 100; target.minefields = 0;
+    target.groundBattle = breakthrough ? { active: true, attackerSide: 'JP', defenderSide: 'CN', breakthrough } : null;
+    const supply = st.bases.find((b) => b.id === 'dalian');
+    supply.owner = 'JP'; supply.ammo = 1000;
+    const jpInf = { id: 'jp_inf_bt', name: '日本歩兵隊', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 24 } };
+    ground.setOperationOrder(jpInf, 'attack');
+    const jpUnits = attackerUnits || [jpInf];
+    if (!attackerUnits && withArtillery) {
+      const jpArty = { id: 'jp_arty_bt', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+      ground.setOperationOrder(jpArty, 'bombard');
+      jpUnits.push(jpArty);
+    }
+    if (!attackerUnits && withEngineer) {
+      const jpEng = { id: 'jp_eng_bt', name: '日本工兵隊', owner: 'JP', category: 'engineer', manpower: 800, orgPct: 100, equipment: { bulldozer: 8, grader: 4 } };
+      ground.setOperationOrder(jpEng, 'wait');
+      jpUnits.push(jpEng);
+    }
+    const cnInf = { id: 'cn_inf_bt', name: '中国歩兵隊', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 95, equipment: { type92_hmg: 12 } };
+    const cnArty = { id: 'cn_arty_bt', name: '中国砲兵隊', owner: 'CN', category: 'artillery', manpower: 1000, orgPct: 95, equipment: { cn_75mm_field: 24 } };
+    target.groundUnits = [...(defenderUnits || [cnInf, cnArty]), ...jpUnits];
+    return { st, target };
+  };
+
+  const combined = mkBattle({ terrain: 'plain', withArtillery: true });
+  const combinedRes = ground.resolveBaseGroundBattle(combined.target, combined.st, 'JP', 72);
+  const infantryOnly = mkBattle({ terrain: 'plain', withArtillery: false });
+  const infantryRes = ground.resolveBaseGroundBattle(infantryOnly.target, infantryOnly.st, 'JP', 72);
+  const urban = mkBattle({ terrain: 'urban', withArtillery: true });
+  const urbanRes = ground.resolveBaseGroundBattle(urban.target, urban.st, 'JP', 72);
+  check('砲撃と歩兵攻撃で突破が進む', combinedRes.report.breakthroughAfter > infantryRes.report.breakthroughAfter,
+    `combined=${combinedRes.report.breakthroughAfter} infantry=${infantryRes.report.breakthroughAfter}`);
+  check('市街は平原より突破しにくい', urbanRes.report.breakthroughAfter < combinedRes.report.breakthroughAfter,
+    `urban=${urbanRes.report.breakthroughAfter} plain=${combinedRes.report.breakthroughAfter}`);
+
+  const river = mkBattle({ terrain: 'river', withArtillery: true, withEngineer: false });
+  const riverRes = ground.resolveBaseGroundBattle(river.target, river.st, 'JP', 72);
+  const riverEng = mkBattle({ terrain: 'river', withArtillery: true, withEngineer: true });
+  const riverEngRes = ground.resolveBaseGroundBattle(riverEng.target, riverEng.st, 'JP', 72);
+  check('河川では工兵がいると突破しやすい', riverEngRes.report.breakthroughAfter > riverRes.report.breakthroughAfter,
+    `eng=${riverEngRes.report.breakthroughAfter} noeng=${riverRes.report.breakthroughAfter}`);
+
+  const jpArtyOnly = { id: 'jp_arty_only', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+  ground.setOperationOrder(jpArtyOnly, 'bombard');
+  const bombardOnly = mkBattle({ terrain: 'plain', breakthrough: 45, attackerUnits: [jpArtyOnly] });
+  const bombardOnlyRes = ground.resolveBaseGroundBattle(bombardOnly.target, bombardOnly.st, 'JP', 72);
+  check('砲撃だけでは突破口を開けない', bombardOnlyRes.report.breakthroughAfter <= 49,
+    `breakthrough=${bombardOnlyRes.report.breakthroughAfter}`);
+
+  const cnFront = { id: 'cn_front', name: '中国前線歩兵隊', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 95, equipment: { type92_hmg: 12 } };
+  const cnReserve = { id: 'cn_reserve', name: '中国予備歩兵隊', owner: 'CN', category: 'infantry', manpower: 2000, orgPct: 100, equipment: { type92_hmg: 8 }, operationOrder: 'defense', operationOrderSource: 'player', reserve: true };
+  const reserveBattle = mkBattle({ terrain: 'plain', breakthrough: 55, defenderUnits: [cnFront, cnReserve] });
+  const reserveRes = ground.resolveBaseGroundBattle(reserveBattle.target, reserveBattle.st, 'JP', 72);
+  check('守備側予備隊が突破時に投入される', reserveRes.report.reserve.some((r) => r.isDefender) && reserveRes.logs.some((l) => l.includes('予備隊投入')),
+    JSON.stringify(reserveRes.report.reserve));
+  check('予備隊投入後は次ターン指定できない', cnReserve.reserve === false && cnReserve.reserveCooldownUntilTurn >= reserveBattle.st.currentTurn + 1);
+}
+
 // AI侵攻（交戦中に揚陸部隊を積んで出撃する）
 {
   const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -319,7 +392,7 @@ try {
   globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
   check('初期兵科分割で歩兵が主力になる', (() => { const units = beiping.groundUnits; const jpInf = units.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = units.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); return jpInf?.manpower > 900 && cnInf?.manpower > 4000; })(),
     beiping.groundUnits.map((u) => `${u.name}:${u.manpower}`).join('・'));
-  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃'),
+  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
     createdModal?.innerHTML?.slice(0, 120));
 } catch (e) { check('識別図譜が描画できる', false, e.stack); }
 

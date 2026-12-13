@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxloaaga">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlp6c30">
 </head>
 <body>
 
@@ -138,28 +138,28 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxloaaga"></script>
-<script src="./data/ships.js?v=20261213-mxloaaga"></script>
-<script src="./data/ships-jp.js?v=20261213-mxloaaga"></script>
-<script src="./data/ships-allies.js?v=20261213-mxloaaga"></script>
-<script src="./data/aircraft.js?v=20261213-mxloaaga"></script>
-<script src="./data/ground.js?v=20261213-mxloaaga"></script>
-<script src="./data/tech-tree.js?v=20261213-mxloaaga"></script>
-<script src="./game/logistics.js?v=20261213-mxloaaga"></script>
-<script src="./game/recon-combat.js?v=20261213-mxloaaga"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxloaaga"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxloaaga"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxloaaga"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxloaaga"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxloaaga"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxloaaga"></script>
-<script src="./data/strategic-world.js?v=20261213-mxloaaga"></script>
-<script src="./map/coastline-data.js?v=20261213-mxloaaga"></script>
-<script src="./map/strategic-map.js?v=20261213-mxloaaga"></script>
-<script src="./ui/common.js?v=20261213-mxloaaga"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxloaaga"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxloaaga"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxloaaga"></script>
+<script src="./game/rng.js?v=20261213-mxlp6c30"></script>
+<script src="./data/ships.js?v=20261213-mxlp6c30"></script>
+<script src="./data/ships-jp.js?v=20261213-mxlp6c30"></script>
+<script src="./data/ships-allies.js?v=20261213-mxlp6c30"></script>
+<script src="./data/aircraft.js?v=20261213-mxlp6c30"></script>
+<script src="./data/ground.js?v=20261213-mxlp6c30"></script>
+<script src="./data/tech-tree.js?v=20261213-mxlp6c30"></script>
+<script src="./game/logistics.js?v=20261213-mxlp6c30"></script>
+<script src="./game/recon-combat.js?v=20261213-mxlp6c30"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxlp6c30"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxlp6c30"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxlp6c30"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxlp6c30"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxlp6c30"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxlp6c30"></script>
+<script src="./data/strategic-world.js?v=20261213-mxlp6c30"></script>
+<script src="./map/coastline-data.js?v=20261213-mxlp6c30"></script>
+<script src="./map/strategic-map.js?v=20261213-mxlp6c30"></script>
+<script src="./ui/common.js?v=20261213-mxlp6c30"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxlp6c30"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxlp6c30"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxlp6c30"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -399,7 +399,7 @@
       if (!isFriendlyOwner(b.owner, playerSide)) {
         const relLabel = b.owner === 'NEUTRAL' ? '中立・未確認' : (api.areFactionsAtWar?.(b.owner, playerSide, dInfo.year, dInfo.month) ? '交戦国（敵）' : '非交戦国');
         const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空Lv.${b.airbaseLv} / ${isInland ? '内陸工業都市' : `港湾Lv.${b.portLv}`}${b.isDockyard ? ' / 工廠規模あり' : ''}<br><span style="color:#94a3b8;">12物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
+        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空Lv.${b.airbaseLv} / ${isInland ? '内陸工業都市' : `港湾Lv.${b.portLv}`}${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">12物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
         if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
         return;
       }
@@ -466,7 +466,7 @@
             }).join('')
           : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div><div>駐留: ${(b.groundUnits || []).map((u) => `${u.name}(${u.manpower}名${u.owner===playerSide&&u.operationOrder?`・${window.SolomonGround?.OPERATION_ORDERS?.[u.operationOrder]?.label||''}`:''})`).join('・') || 'なし'}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div><div>駐留: ${(b.groundUnits || []).map((u) => `${u.name}(${u.manpower}名${u.owner===playerSide&&u.operationOrder?`・${window.SolomonGround?.OPERATION_ORDERS?.[u.operationOrder]?.label||''}${u.reserve&&u.operationOrder==='defense'?'・予備':''}`:''})`).join('・') || 'なし'}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if ($('btn-ground-move')) $('btn-ground-move').onclick = () => window.SolomonTacticalBattle.openGroundMove(b, strategicState, renderDetailPanel);
