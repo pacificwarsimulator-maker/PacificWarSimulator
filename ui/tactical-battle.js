@@ -13,7 +13,7 @@
     // 拠点固有マップ: 拠点IDシードで地形生成（同じ拠点は常に同じ地形）
     let seed = 0; for (const c of String(base.id)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     const srnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const TERRAIN = { plain:{label:'平地',cost:1,def:1,bg:'#166534'}, forest:{label:'森林',cost:2,def:1.3,bg:'#14532d'}, hill:{label:'丘陵',cost:2,def:1.25,bg:'#57534e'}, mountain:{label:'山地',cost:3,def:1.5,bg:'#44403c'}, city:{label:'市街',cost:2,def:1.4,bg:'#713f12'}, river:{label:'河川',cost:3,def:0.8,bg:'#0369a1'}, road:{label:'道路',cost:1,def:1,bg:'#a16207'} };
+    const TERRAIN = { plain:{label:'',icon:'·',cost:1,def:1,bg:'linear-gradient(135deg,#3f6212,#365314)'}, forest:{label:'',icon:'🌲',cost:2,def:1.3,bg:'linear-gradient(135deg,#14532d,#052e16)'}, hill:{label:'',icon:'⛰',cost:2,def:1.25,bg:'linear-gradient(135deg,#78716c,#57534e)'}, mountain:{label:'',icon:'🏔',cost:3,def:1.5,bg:'linear-gradient(135deg,#57534e,#292524)'}, city:{label:'',icon:'🏙',cost:2,def:1.4,bg:'linear-gradient(135deg,#92400e,#78350f)'}, river:{label:'',icon:'🌊',cost:3,def:0.8,bg:'linear-gradient(135deg,#0284c7,#075985)'}, road:{label:'',icon:'═',cost:1,def:1,bg:'linear-gradient(135deg,#a16207,#854d0e)'} };
     const terrain = [];
     const riverX = 3 + Math.floor(srnd() * 8);
     for (let y = 0; y < H; y++) { terrain[y] = []; for (let x = 0; x < W; x++) {
@@ -37,10 +37,10 @@
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const u = [...mine, ...enemy].find((v) => v.tx === x && v.ty === y);
         const isBase = x === W - 3 && y === Math.floor(H / 2);
-        const bg = u ? (u.owner === playerSide ? '#0369a1' : '#991b1b') : TERRAIN[terrain[y][x]].bg;
-        const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}${u.owner===playerSide?' AP'+(u.ap??4):''}` : isBase ? base.short : TERRAIN[terrain[y][x]].label;
+        const bg = u ? (u.owner === playerSide ? 'linear-gradient(180deg,#0284c7,#075985)' : 'linear-gradient(180deg,#dc2626,#7f1d1d)') : TERRAIN[terrain[y][x]].bg;
+        const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}${u.owner===playerSide?' AP'+(u.ap??4):''}` : isBase ? base.short : TERRAIN[terrain[y][x]].icon;
         const sel = selected && u === selected ? 'outline:2px solid #facc15;' : '';
-        grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}border:1px solid #052e16;color:#fff;font-size:9px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;min-height:34px;cursor:pointer;">${label}</div>`;
+        grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}border:1px solid rgba(0,0,0,.35);border-radius:4px;color:#fff;font-size:11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15);line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;min-height:34px;cursor:pointer;">${label}</div>`;
       }
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:12px;max-width:720px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
         <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間 ${(hour%24)>=18||(hour%24)<6?'🌙夜間（移動・命中低下）':'☀昼間'}</span>
