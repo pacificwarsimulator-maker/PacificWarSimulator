@@ -2,6 +2,7 @@
   const MIN_SCALE = 1.0, MAX_SCALE = 36.0;
   const view = { scale: 9.0, offsetX: 0, offsetY: 0, initialized: false };
   let lastHitRects = [];
+  const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
 
   // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南38°S 〜 北58°N
   const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -38.0, MAX_LAT = 58.0;
@@ -283,6 +284,18 @@
       || (fleets || []).some((f) => isFriendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk) && logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) <= fleetRange);
   }
 
+  function reconQuality(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
+    const logi = global.SolomonLogistics;
+    const isFriendly = (own) => own === playerSide || Boolean(logi?.isAlliedFaction?.(own, playerSide));
+    if (isFriendly(fleet.owner)) return 3;
+    const isWar = Boolean(logi?.areFactionsAtWar?.(fleet.owner, playerSide, eraYear, eraMonth));
+    const baseBonus = isWar ? 130 : 90, fleetRange = isWar ? 360 : 280;
+    let best = 99;
+    (bases || []).forEach((b) => { if (isFriendly(b.owner)) best = Math.min(best, logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) / Math.max(260, (b.airbaseLv || 1) * baseBonus)); });
+    (fleets || []).forEach((f) => { if (isFriendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk)) best = Math.min(best, logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) / fleetRange); });
+    return best <= 0.45 ? 3 : best <= 0.75 ? 2 : best <= 1 ? 1 : 0;
+  }
+
   function computeFleetScreenNodes(fleets, w, h) {
     const nodes = fleets.map((f) => { const p = geoToPixel(f.lat, f.lon, w, h); return { fleet: f, baseX: p.x, baseY: p.y, x: p.x, y: p.y }; });
     const used = new Array(nodes.length).fill(false);
@@ -396,6 +409,12 @@
 
     const visibleFleets = allFleets.filter((f) => isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
     const seaFleets = visibleFleets.filter((f) => !f.dockedBaseId);
+    const curTurn = state?.currentTurn || 1;
+    visibleFleets.forEach((f) => {
+      if (f.owner !== playerSide && !logi?.isAlliedFaction?.(f.owner, playerSide) && !f.dockedBaseId) {
+        lastContacts.set(f.id, { lat: f.lat, lon: f.lon, turn: curTurn, short: f.short, owner: f.owner });
+      }
+    });
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
@@ -588,6 +607,24 @@
       ctx.restore();
     }
 
+    if (layers.recon) {
+      ctx.save();
+      bases.forEach((b) => {
+        if (!(b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide))) return;
+        const p = geoToPixel(b.lat, b.lon, w, h);
+        const rNm = Math.max(260, (b.airbaseLv || 1) * 130);
+        ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250,204,21,0.045)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(250,204,21,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
+      });
+      seaFleets.filter((f) => f.owner === playerSide).forEach((f) => {
+        const p = geoToPixel(f.lat, f.lon, w, h);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 360 * pxPerNmLayer, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(250,204,21,0.28)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
+      });
+      ctx.restore();
+    }
+
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
       if (!b1 || !b2) return false;
@@ -771,6 +808,25 @@
       ctx.restore();
     });
 
+    // 6.5 最終確認位置（索敵の霧: 接触を失った敵艦隊の残像）
+    ctx.save();
+    lastContacts.forEach((c, fid) => {
+      const age = curTurn - c.turn;
+      if (age <= 0 || age > 5) { if (age > 5) lastContacts.delete(fid); return; }
+      if (visibleFleets.some((f) => f.id === fid)) return;
+      const p = geoToPixel(c.lat, c.lon, w, h);
+      if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;
+      const alpha = Math.max(0.18, 0.75 - age * 0.12);
+      ctx.strokeStyle = `rgba(248,113,113,${alpha})`; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 9 + age * 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(248,113,113,${alpha})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      const label = `最終確認 ${age}T前`;
+      ctx.font = '8.5px sans-serif';
+      if (tryPlaceLabel(ctx, label, p.x + 10, p.y + 3, '8.5px sans-serif', w, h, occupied, 11, 2, 8)) ctx.fillText(label, p.x + 10, p.y + 3);
+    });
+    ctx.restore();
+
     // 7. 外洋艦隊・船団
     seaFleets.forEach((f) => {
       if (!f.waypoints?.length || f.owner !== playerSide) return;
@@ -806,7 +862,9 @@
         ctx.closePath(); ctx.fill();
       }
 
-      const fLabel = `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${alive.length})`;
+      const rq = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
+      const fLabel = rq >= 3 ? `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${alive.length})`
+        : rq === 2 ? `敵艦隊(約${Math.max(1, Math.round(alive.length / 5) * 5)}隻?)` : '未確認艦隊';
       const fFont = isSel ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = fFont; const tw = ctx.measureText(fLabel).width;
       for (const [lx, ly] of [[ox + 9, oy + 3.5], [ox - tw * 0.5, oy + 16], [ox - tw - 9, oy + 3.5], [ox - tw * 0.5, oy - 11]]) {
