@@ -54,7 +54,8 @@
           <button id="tb-delegate" class="chip">AIに委任（決着まで自動）</button>
           <button id="tb-close" class="chip">中断して戻る</button>`}
         </div></div>`;
-      const step = (hours) => { [...mine, ...enemy].forEach((u) => { u.ap = 4; }); const res = global.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
+      const enemyTurn = () => { enemy.forEach((e) => { if (!mine.length) return; const t = mine.reduce((a,b)=> (Math.abs(b.tx-e.tx)+Math.abs(b.ty-e.ty)) < (Math.abs(a.tx-e.tx)+Math.abs(a.ty-e.ty)) ? b : a, mine[0]); const d = Math.abs(t.tx-e.tx)+Math.abs(t.ty-e.ty); if (d <= 2) { const loss = Math.min(t.manpower, Math.round(e.manpower*0.025*(0.6+rng())/TERRAIN[terrain[t.ty][t.tx]].def)); t.manpower -= loss; logLines.push(`【敵反撃】${e.name}が${t.name}を攻撃、約${loss}名の損害。`); if (t.manpower<=0) base.groundUnits = base.groundUnits.filter(v=>v!==t); } else { e.tx += Math.sign(t.tx-e.tx); if (Math.abs(t.ty-e.ty)>0 && rng()<0.5) e.ty += Math.sign(t.ty-e.ty); logLines.push(`【敵移動】${e.name}が接近してきた。`); } }); };
+      const step = (hours) => { [...mine, ...enemy].forEach((u) => { u.ap = 4; }); enemyTurn(); const res = global.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
       modal.querySelectorAll('[data-cell]').forEach((cell) => { cell.onclick = () => {
         if (done) return;
         const [x, y] = cell.dataset.cell.split(',').map(Number);
@@ -64,7 +65,7 @@
         const dist = Math.abs(selected.tx - x) + Math.abs(selected.ty - y);
         if (u && u.owner !== playerSide) {
           if (dist > 2) { logLines.push('敵が遠すぎます（射程2マス）。接近してください。'); render(); return; }
-          if ((selected.ap ?? 4) < 2) { logLines.push('行動力不足で攻撃できません（必要2）。'); render(); return; } selected.ap -= 2; const nightMul = ((hour%24)>=18||(hour%24)<6) ? 0.6 : 1; const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng()) * nightMul / TERRAIN[terrain[u.ty][u.tx]].def));
+          if ((selected.ap ?? 4) < 2) { logLines.push('行動力不足で攻撃できません（必要2）。'); render(); return; } selected.ap -= 2; const nightMul = ((hour%24)>=18||(hour%24)<6) ? 0.6 : 1; const flank = mine.filter(m=>Math.abs(m.tx-u.tx)+Math.abs(m.ty-u.ty)<=2).length; const flankMul = flank>=2 ? 1.5 : 1; if (flank>=2) logLines.push('【側面攻撃】複数方向からの攻撃で損害増大！'); const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng()) * nightMul * flankMul / TERRAIN[terrain[u.ty][u.tx]].def));
           u.manpower -= loss; logLines.push(`【攻撃】${selected.name}が${u.name}を攻撃、約${loss}名の損害。`);
           if (u.manpower <= 0) { base.groundUnits = base.groundUnits.filter((v) => v !== u); logLines.push(`・${u.name}は壊滅した。`); }
           hour += 1; render(); return;
