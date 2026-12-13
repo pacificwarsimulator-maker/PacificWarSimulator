@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm1aur5">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm1fste">
 </head>
 <body>
 
@@ -141,30 +141,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxm1aur5"></script>
-<script src="./data/ships.js?v=20261213-mxm1aur5"></script>
-<script src="./data/ships-jp.js?v=20261213-mxm1aur5"></script>
-<script src="./data/ships-allies.js?v=20261213-mxm1aur5"></script>
-<script src="./data/aircraft.js?v=20261213-mxm1aur5"></script>
-<script src="./data/ground.js?v=20261213-mxm1aur5"></script>
-<script src="./data/tech-tree.js?v=20261213-mxm1aur5"></script>
-<script src="./game/historical-systems.js?v=20261213-mxm1aur5"></script>
-<script src="./game/logistics.js?v=20261213-mxm1aur5"></script>
-<script src="./game/recon-combat.js?v=20261213-mxm1aur5"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxm1aur5"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxm1aur5"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxm1aur5"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxm1aur5"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxm1aur5"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxm1aur5"></script>
-<script src="./data/strategic-world.js?v=20261213-mxm1aur5"></script>
-<script src="./map/coastline-data.js?v=20261213-mxm1aur5"></script>
-<script src="./map/sea-route.js?v=20261213-mxm1aur5"></script>
-<script src="./map/strategic-map.js?v=20261213-mxm1aur5"></script>
-<script src="./ui/common.js?v=20261213-mxm1aur5"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxm1aur5"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxm1aur5"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxm1aur5"></script>
+<script src="./game/rng.js?v=20261213-mxm1fste"></script>
+<script src="./data/ships.js?v=20261213-mxm1fste"></script>
+<script src="./data/ships-jp.js?v=20261213-mxm1fste"></script>
+<script src="./data/ships-allies.js?v=20261213-mxm1fste"></script>
+<script src="./data/aircraft.js?v=20261213-mxm1fste"></script>
+<script src="./data/ground.js?v=20261213-mxm1fste"></script>
+<script src="./data/tech-tree.js?v=20261213-mxm1fste"></script>
+<script src="./game/historical-systems.js?v=20261213-mxm1fste"></script>
+<script src="./game/logistics.js?v=20261213-mxm1fste"></script>
+<script src="./game/recon-combat.js?v=20261213-mxm1fste"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxm1fste"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxm1fste"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxm1fste"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxm1fste"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxm1fste"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxm1fste"></script>
+<script src="./data/strategic-world.js?v=20261213-mxm1fste"></script>
+<script src="./map/coastline-data.js?v=20261213-mxm1fste"></script>
+<script src="./map/sea-route.js?v=20261213-mxm1fste"></script>
+<script src="./map/strategic-map.js?v=20261213-mxm1fste"></script>
+<script src="./ui/common.js?v=20261213-mxm1fste"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxm1fste"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxm1fste"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxm1fste"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -555,6 +555,10 @@
         ? `<div style="margin-top:4px;font-size:10px;"><b>航行速度モード:</b> <span style="color:#9bc5e8;">外洋燃料消費 約${estTurnFuel}/T</span><div class="chip-row">${speedModes.map(([mk, lbl]) => `<button type="button" class="chip ${moveSpec.mode === mk ? 'active' : ''}" data-speed-mode="${mk}">${lbl}</button>`).join('')}</div></div>`
         : '';
 
+      const missions = [['decisive','決戦'],['patrol','哨戒'],['escort','護衛'],['raiding','通商破壊'],['avoid','回避']];
+      const stances = [['aggressive','積極'],['cautious','慎重'],['avoid','回避優先']];
+      const missionHtml = isOwn ? `<div style="margin-top:4px;font-size:10px;"><b>作戦任務:</b><div class="chip-row">${missions.map(([mk,lbl])=>`<button type="button" class="chip ${(f.mission||'patrol')===mk?'active':''}" data-fleet-mission="${mk}">${lbl}</button>`).join('')}</div><b>交戦姿勢:</b><div class="chip-row">${stances.map(([mk,lbl])=>`<button type="button" class="chip ${(f.stance||'cautious')===mk?'active':''}" data-fleet-stance="${mk}">${lbl}</button>`).join('')}</div><span style="color:#9bc5e8;">決戦=交戦距離拡大／哨戒=索敵強化／護衛=対潜強化／通商破壊=雷撃機会増／回避・回避優先=交戦回避率上昇</span></div>` : '';
+
       const rendezvousHtml = isOwn && nearbyOilers.length
         ? `<div class="box" style="border-color:#2dd4bf;"><b>洋上ランデブー給油（45nm以内の友軍油槽船団）:</b><div class="chip-row">${nearbyOilers.map((o) => `<button type="button" class="chip ok" data-rendezvous-refuel="${o.fleet.id}">給油受領: ${o.fleet.short}（供給余力 ${o.avail.total} / ${Math.round(o.nm)}nm）</button>`).join('')}</div></div>`
         : '';
@@ -594,9 +598,11 @@
 
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('')}</div></div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${actionsHtml}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${actionsHtml}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
+      bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
+      bindAll(det, 'data-fleet-stance', (mk) => { f.stance = mk; updateAll(); });
       bindAll(det, 'data-rendezvous-refuel', (oilerId) => {
         const oiler = (strategicState.fleets || []).find((x) => x.id === oilerId);
         const r = api.refuelFleetAtSea(oiler, f);

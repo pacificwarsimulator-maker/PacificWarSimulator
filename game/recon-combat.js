@@ -272,8 +272,8 @@
 
         if (jf.type === 'SS' || uf.type === 'SS') {
           const subF = jf.type === 'SS' ? jf : uf, surfF = jf.type === 'SS' ? uf : jf, surfSens = jf.type === 'SS' ? sensU : sensJ;
-          const subRange = subF.subDepth === 'surface' ? 8 : subF.subDepth === 'periscope' ? 6 : 0;
-          const sonarRange = surfF.aswSweepMode ? Math.max(8, surfSens.sonarNm) : surfSens.sonarNm;
+          const subRange = (subF.subDepth === 'surface' ? 8 : subF.subDepth === 'periscope' ? 6 : 0) * (subF.mission === 'raiding' ? 1.4 : 1);
+          const sonarRange = (surfF.aswSweepMode ? Math.max(8, surfSens.sonarNm) : surfSens.sonarNm) * (surfF.mission === 'escort' ? 1.5 : 1);
           const maxContact = Math.max(subRange, sonarRange);
           if (dist > maxContact) return;
           engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
@@ -299,8 +299,14 @@
           return;
         }
 
-        const engageLimit = isNight ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm))) : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
-        if (dist <= engageLimit) {
+        let engageLimit = isNight ? Math.max(14, Math.min(24, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm))) : Math.max(22, Math.min(26, Math.max(sensJ.surfaceEffNm, sensU.surfaceEffNm)));
+        if (jf.mission === 'decisive' || uf.mission === 'decisive' || jf.stance === 'aggressive' || uf.stance === 'aggressive') engageLimit *= 1.35;
+        if (jf.mission === 'patrol' || uf.mission === 'patrol') engageLimit *= 1.15;
+        const avoidChance = (f) => f.mission === 'avoid' || f.stance === 'avoid' ? 0.6 : f.stance === 'cautious' ? 0.25 : 0;
+        if (dist <= engageLimit && (rngRandom() < avoidChance(jf) || rngRandom() < avoidChance(uf))) {
+          if (involvesPlayer) logs.push(`【交戦回避】${jf.short}と${uf.short}は接触したが、回避姿勢のため砲雷撃戦には至らなかった。`);
+          engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
+        } else if (dist <= engageLimit) {
           engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
           jf.waypoints = []; jf.collisionIsland = null; uf.waypoints = []; uf.collisionIsland = null;
           registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
