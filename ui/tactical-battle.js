@@ -144,5 +144,5 @@
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">OK</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
     }; });
   }
-  global.SolomonTacticalBattle = { openOperationOrders, openTacticalBattle: openOperationOrders, openGroundMove };
+  global.SolomonTacticalBattle = { openOperationOrders, openGroundMove };
 })(window);

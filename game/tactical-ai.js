@@ -52,7 +52,7 @@
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
     const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
-    allFactions.filter((s) => logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => {
+    allFactions.filter((s) => airOnly ? (s !== playerSide && (logi.areFactionsAtWar?.(s, playerSide, eraYear, eraMonth) || logi.isAlliedFaction?.(s, playerSide))) : logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => {
       const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
       const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
       if (!aiBases.length && !aiFleets.length) return;

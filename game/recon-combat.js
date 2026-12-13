@@ -132,7 +132,7 @@
     const sightData = {
       visible: true, everSpotted: true,
       lastLat: targetFleet.lat, lastLon: targetFleet.lon,
-      lastTurn: turn, lastDateText: logi.getTurnInfo?.(turn)?.dateText || `Turn ${turn}`,
+      lastTurn: turn, lastDateText: turn <= 72 ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
       headingDeg, headingText: typeof headingDeg === 'number' ? `${logi.bearingToCompass(headingDeg)}進` : '停泊/針路不明',
       estSpeedKt: logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18,
       detailLevel: finalLv, spotterName, unreportedSilentSighting: Boolean(isSilent)
@@ -173,7 +173,7 @@
     return reports;
   }
 
-  function evaluateReconVisibility(fleets, baseList = null, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null) {
+  function evaluateReconVisibility(fleets, baseList = null, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null, options = null) {
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const events = [], airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
@@ -182,6 +182,9 @@
     const activeObservers = new Set();
     (fleets || []).forEach((f) => { if ((f.ships || []).some((s) => !s.sunk)) activeObservers.add(f.owner); });
     list.forEach((b) => { if (logi.isPlayableFaction?.(b.owner)) activeObservers.add(b.owner); });
+    if (options?.observers) { const keep = new Set(options.observers); [...activeObservers].forEach((o) => { if (!keep.has(o)) activeObservers.delete(o); }); }
+    const sensorCache = new Map();
+    const fleetSensors = (fl) => { if (!sensorCache.has(fl.id)) sensorCache.set(fl.id, logi.getFleetSensors(fl, phase, factions?.[fl.owner])); return sensorCache.get(fl.id); };
 
     activeObservers.forEach((observer) => {
       const fBases = list.filter((b) => b.owner === observer || logi.isAlliedFaction?.(b.owner, observer));
@@ -202,7 +205,7 @@
           const depthScale = ef.subDepth === 'deep' ? 0.38 : 1.0;
           fFleets.forEach((fl) => {
             if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) return;
-            const s = logi.getFleetSensors(fl, phase, factions?.[fl.owner]);
+            const s = fleetSensors(fl);
             const effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv));
             const d = logi.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
             if (d <= effSonar && rngRandom() < (prevVis ? 0.85 : 0.65)) {
@@ -232,7 +235,7 @@
             }
           };
           fBases.forEach((b) => consider(b.short, b.lat, b.lon, logi.getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
-          fFleets.forEach((fl) => { const s = logi.getFleetSensors(fl, phase, factions?.[fl.owner]); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
+          fFleets.forEach((fl) => { const s = fleetSensors(fl); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
           fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24), 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false, af.prevLat, af.prevLon));
         }
 

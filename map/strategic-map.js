@@ -958,6 +958,17 @@
 
     drawCompassRose(ctx, 36, h - 42, 16);
 
+    // 直近ターンの空襲・交戦地点
+    (state?.combatMarkers || []).forEach((mk) => {
+      const pos = geoToPixel(mk.lat, mk.lon, w, h);
+      ctx.save(); ctx.strokeStyle = 'rgba(248,113,113,0.85)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fca5a5'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('⚔', pos.x, pos.y + 3.5);
+      if (mk.label) { ctx.font = '8.5px sans-serif'; ctx.fillStyle = 'rgba(254,202,202,0.92)'; ctx.fillText(mk.label, pos.x, pos.y + 20); }
+      ctx.restore();
+    });
+
     // 出撃中の航空隊（自軍のみ表示。敵航空隊は索敵でしか分からない）
     (state?.airFlights || []).filter((fl) => fl.owner === playerSide).forEach((fl) => {
       const pos = geoToPixel(fl.lat, fl.lon, w, h);

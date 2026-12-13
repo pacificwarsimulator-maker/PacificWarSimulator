@@ -585,8 +585,8 @@
         if (airRes.logs?.length) logs.push(...airRes.logs);
         if (airRes.combatMarkers?.length) strategicState.combatMarkers.push(...airRes.combatMarkers);
       }
-      if (h === 0) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
-      const reconEvents = strategicState.airFlights.length ? (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions) || []) : [];
+      if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
+      const reconEvents = strategicState.airFlights.length ? (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []) : [];
       reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
     }
 

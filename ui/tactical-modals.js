@@ -165,26 +165,6 @@
     return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${(shapes[layout] || shapes.aux)().replaceAll("fill=\"#475569\"", 'fill="url(#hullGrad)"')}${details}</svg>`;
   }
 
-  function buildAircraftSilhouetteSvg(sp) {
-    const cat = sp.category || 'fighter';
-    const twin = ['levelBomber', 'recon'].includes(cat) || sp.isLarge;
-    const wingSpan = twin ? 150 : cat === 'fighter' ? 104 : 122;
-    const bodyLen = twin ? 118 : 92;
-    const cx = 180, noseY = 14, tailY = noseY + bodyLen;
-    const wingY = noseY + bodyLen * 0.42;
-    const engines = twin
-      ? `<ellipse cx="${cx - wingSpan * 0.26}" cy="${wingY + 4}" rx="7" ry="16" fill="#475569" stroke="#cbd5e1"/><ellipse cx="${cx + wingSpan * 0.26}" cy="${wingY + 4}" rx="7" ry="16" fill="#475569" stroke="#cbd5e1"/>`
-      : `<circle cx="${cx}" cy="${noseY + 4}" r="6" fill="#334155" stroke="#e2e8f0"/>`;
-    const float = sp.isSeaplane ? `<ellipse cx="${cx - 16}" cy="${wingY + 22}" rx="4" ry="20" fill="#334155" stroke="#7dd3fc"/><ellipse cx="${cx + 16}" cy="${wingY + 22}" rx="4" ry="20" fill="#334155" stroke="#7dd3fc"/>` : '';
-    const torp = sp.canTorpedo ? `<rect x="${cx - 3}" y="${wingY + 8}" width="6" height="34" rx="3" fill="#7c2d12" stroke="#fdba74"/>` : '';
-    return `<svg class="side-svg" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid meet">` +
-      `<polygon points="${cx - wingSpan / 2},${wingY + 16} ${cx - 8},${wingY - 6} ${cx + 8},${wingY - 6} ${cx + wingSpan / 2},${wingY + 16} ${cx + wingSpan / 2 - 10},${wingY + 22} ${cx},${wingY + 12} ${cx - wingSpan / 2 + 10},${wingY + 22}" fill="#475569" stroke="#cbd5e1"/>` +
-      `<polygon points="${cx - 34},${tailY - 4} ${cx},${tailY - 16} ${cx + 34},${tailY - 4} ${cx + 30},${tailY + 2} ${cx - 30},${tailY + 2}" fill="#475569" stroke="#cbd5e1"/>` +
-      `<path d="M${cx},${noseY} Q${cx + 9},${noseY + 22} ${cx + 7},${tailY - 18} L${cx + 3},${tailY} L${cx - 3},${tailY} L${cx - 7},${tailY - 18} Q${cx - 9},${noseY + 22} ${cx},${noseY} Z" fill="#52657a" stroke="#e2e8f0"/>` +
-      engines + float + torp +
-      `<ellipse cx="${cx}" cy="${noseY + bodyLen * 0.34}" rx="5" ry="11" fill="rgba(56,189,248,0.35)" stroke="#7dd3fc"/>` +
-      `<text x="8" y="14" font-size="8" fill="#94a3b8">上面図</text></svg>`;
-  }
 
   function buildShipSilhouetteSvg(layout, st = {}) {
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);

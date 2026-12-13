@@ -154,12 +154,6 @@
     major_island:  { key: 'major_island', label: '大島・要塞拠点', maxTotalSlots: 32, maxAirfieldLv: 5, maxPortLv: 5, maxBunkerLv: 5, maxCoastalLv: 5 }
   };
 
-  const BASE_FACILITY_TYPES = {
-    airfield: { key: 'airfield', label: '飛行場', cementPerLv: 120 }, seaplane: { key: 'seaplane', label: '水上機基地', cementPerLv: 60 },
-    port: { key: 'port', label: '港湾・泊地', cementPerLv: 100 }, aa: { key: 'aa', label: '対空砲陣地', cementPerLv: 50 },
-    bunker: { key: 'bunker', label: 'トーチカ・掩体壕', cementPerLv: 70 }, coastal: { key: 'coastal', label: '水際防御陣地', cementPerLv: 65 },
-    mines: { key: 'mines', label: '機雷原', cementPerLv: 20 }, radar: { key: 'radar', label: '対空・水上電探網', cementPerLv: 45 }
-  };
 
   const getGroundApi = () => global.SolomonGround || {};
   const getTreeApi = () => global.SolomonTechTree || {};
@@ -201,7 +195,7 @@
     if (!base || !observer || !isEnemyFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
     const prev = base.intel[observer], turn = opts.turn || 1, lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
-    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: getTurnInfo(turn).dateText, spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv) };
+    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv) };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
 
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
@@ -934,7 +928,7 @@
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,
-    WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES, BASE_FACILITY_TYPES,
+    WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES,
     get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },
     get TECH_TREE_DEFS() { return getTreeApi().TECH_TREE_DEFS || {}; },

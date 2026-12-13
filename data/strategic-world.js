@@ -1,5 +1,4 @@
 (function(global) {
-  const STRATEGIC_TIME_CONFIG = { startYear: 1935, startMonth: 1, startDay: 1, endYear: 1948, daysPerTurn: 3 };
   const BASE_MS = Date.UTC(1935, 0, 1);
 
   const dateToStrategicTurn = (year, month, day, daysPerTurn = 3) =>
@@ -39,7 +38,6 @@
     ['water', '真水', '真水', 'logistics', false, '◆']
   ].map(([key, label, short, cat, refined, icon]) => ({ key, label, short, cat, refined, icon }));
 
-  const RESOURCE_KEY_SET = new Set(RESOURCE_TYPES.map((r) => r.key));
 
   // === 産業施設マスタ＆建設・増築スペック ===
   const INDUSTRIAL_FACILITY_TYPES = Object.fromEntries([
@@ -918,8 +916,8 @@
   }
 
   global.SolomonStrategicWorld = {
-    STRATEGIC_TIME_CONFIG, dateToStrategicTurn, getStrategicDateInfo,
-    RESOURCE_CATEGORIES, RESOURCE_TYPES, RESOURCE_KEY_SET,
+    dateToStrategicTurn, getStrategicDateInfo,
+    RESOURCE_CATEGORIES, RESOURCE_TYPES,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
     STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_TRADE_CONTRACTS, INITIAL_DIPLOMACY,
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, AID_CHIANG_ROUTES, createInitialAidRouteStates,

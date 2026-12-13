@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxmf2xyh">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxmgdhwn">
 </head>
 <body>
 
@@ -141,30 +141,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/ships.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/ships-jp.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/ships-allies.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/aircraft.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/ground.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/tech-tree.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/historical-systems.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/logistics.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/recon-combat.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxmf2xyh"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxmf2xyh"></script>
-<script src="./data/strategic-world.js?v=20261213-mxmf2xyh"></script>
-<script src="./map/coastline-data.js?v=20261213-mxmf2xyh"></script>
-<script src="./map/sea-route.js?v=20261213-mxmf2xyh"></script>
-<script src="./map/strategic-map.js?v=20261213-mxmf2xyh"></script>
-<script src="./ui/common.js?v=20261213-mxmf2xyh"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxmf2xyh"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxmf2xyh"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxmf2xyh"></script>
+<script src="./game/rng.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/ships.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/ships-jp.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/ships-allies.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/aircraft.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/ground.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/tech-tree.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/historical-systems.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/logistics.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/recon-combat.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxmgdhwn"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxmgdhwn"></script>
+<script src="./data/strategic-world.js?v=20261213-mxmgdhwn"></script>
+<script src="./map/coastline-data.js?v=20261213-mxmgdhwn"></script>
+<script src="./map/sea-route.js?v=20261213-mxmgdhwn"></script>
+<script src="./map/strategic-map.js?v=20261213-mxmgdhwn"></script>
+<script src="./ui/common.js?v=20261213-mxmgdhwn"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxmgdhwn"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxmgdhwn"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxmgdhwn"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -756,7 +756,7 @@
         autoConvoys: strategicState.autoConvoys, landConvoys: strategicState.landConvoys,
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
-        selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || []
+        selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || []
       });
     }
 

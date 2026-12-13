@@ -662,45 +662,7 @@
   }
 
   let midgetSeq = 1;
-  function launchMidgetFromSub(fleet) {
-    if (!ensureSubmarineState(fleet)) return { ok: false, reason: '潜水艦部隊ではありません。' };
-    if (fleet.subDepth === 'deep') return { ok: false, reason: '深々度潜航中は甲標的を発進できません（潜望鏡深度または浮上が必要）。' };
-    const carrier = getAliveShips(fleet).find((sh) => (sh.midgetCount || 0) > 0);
-    if (!carrier) return { ok: false, reason: '搭載中の特殊潜航艇（甲標的）がありません。' };
 
-    carrier.midgetCount -= 1;
-    const mName = `甲標的(${carrier.name}搭載#${midgetSeq++})`, mShip = ensureShipState(s(mName, 'kohyoteki_ss'));
-    const safeOff = [[0.02, 0.02], [-0.02, 0.02], [0.02, -0.02], [-0.02, -0.02], [0, 0]].find(([dLat, dLon]) => !global.SolomonMap?.isPointOnLand?.(fleet.lat + dLat, fleet.lon + dLon)) || [0, 0];
-    const childFleet = ensureSubmarineState(fDef(
-      `jp_midget_${Date.now()}_${midgetSeq}`, `${mName}隊`, `${carrier.name}甲標的`, fleet.owner, 'SS', 'double_column',
-      Number((fleet.lat + safeOff[0]).toFixed(4)), Number((fleet.lon + safeOff[1]).toFixed(4)), 'cruise', true, 120, 120, 1, 1.4, [mShip],
-      { subDepth: 'periscope', batteryPct: 100, batteryMax: 42, ecoFuelMultiplier: 0.7, parentFleetId: fleet.id, waypoints: [], collisionIsland: null }
-    ), mShip);
-    global.SolomonLogistics?.ensureFleetIntel?.(childFleet);
-    return { ok: true, childFleet, carrierName: carrier.name, midgetName: mName };
-  }
-
-  function recoverMidgetToSub(midgetFleet, carrierFleet) {
-    if (!midgetFleet || !carrierFleet) return { ok: false, reason: '収容対象の母潜が見つかりません。' };
-    const mShip = getAliveShips(midgetFleet).find((sh) => SHIP_CLASSES[sh.classKey]?.isMidget && !SHIP_CLASSES[sh.classKey]?.canRecharge);
-    if (!mShip) return { ok: false, reason: '母潜へ収容可能な甲標的ではありません。' };
-    if (carrierFleet.subDepth !== 'surface') return { ok: false, reason: `母潜（${carrierFleet.short}）が潜航中のため収容できません（母潜を「水上航行」へ浮上させてください）。` };
-    if ((carrierFleet.suppressedTurns || 0) > 0) return { ok: false, reason: `母潜（${carrierFleet.short}）は爆雷制圧中のため収容作業を行えません。` };
-
-    const hostSub = getAliveShips(carrierFleet).find((sh) => {
-      const cap = SHIP_CLASSES[sh.classKey]?.midgetCap || 0;
-      return cap > 0 && (sh.midgetCount || 0) < cap;
-    });
-    if (!hostSub) return { ok: false, reason: `${carrierFleet.short}の甲標的搭載架台に空きがありません。` };
-
-    const dist = global.SolomonLogistics?.calcNauticalMiles?.(midgetFleet.lat, midgetFleet.lon, carrierFleet.lat, carrierFleet.lon) ?? 999;
-    if (dist > 10) return { ok: false, reason: `母潜まで距離${Math.round(dist)}nm離れています（10nm以内に接近してください）。` };
-
-    hostSub.midgetCount = (hostSub.midgetCount || 0) + 1;
-    mShip.sunk = true;
-    mShip.sunkReason = '母潜へ収容完了';
-    return { ok: true, carrierName: carrierFleet.short, hostSubName: hostSub.name, midgetName: mShip.name };
-  }
 
   function applyConvoyCargoLoss(targetFleet, hitRatio, logs) {
     if (!targetFleet) return;
@@ -1216,7 +1178,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole,
-    getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, launchMidgetFromSub, recoverMidgetToSub, applyConvoyCargoLoss,
+    getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
     resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding

@@ -107,11 +107,6 @@
     return g.variants[fState?.torpedoKey || fState?.techBonuses?.torpedoKey || g.defaultKey] || g.variants[g.defaultKey];
   };
 
-  const isAircraftUnlockedForSide = (side, airKey, factions = null, eraYear = 1942) => {
-    const treeApi = global.SolomonTechTree;
-    if (treeApi?.isAircraftUnlocked) return treeApi.isAircraftUnlocked(factions?.[side], side, airKey, eraYear);
-    return true;
-  };
 
   const isStrikeAircraft = (k) => Boolean(AIRCRAFT_TYPES[k]?.isStrike);
   const isTorpedoCapable = (k) => Boolean(AIRCRAFT_TYPES[k]?.canTorpedo);
@@ -944,7 +939,7 @@
 
   global.SolomonAircraft = {
     AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, INITIAL_SHIP_AIR, INITIAL_BASE_AIR,
-    getActiveTorpedoSpec, getOrdnanceFlightModifiers, isLightStrafeTargetRole, isAircraftUnlockedForSide,
+    getActiveTorpedoSpec, getOrdnanceFlightModifiers, isLightStrafeTargetRole,
     isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft, hasFighterAircraft,
     initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
