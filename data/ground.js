@@ -337,6 +337,98 @@
   };
   }
 
+  function createRetreatSide(ctx) {
+    const { base, baseList, battleState, damageUnits, isAllied, logs, menOf, orderOf, ownerLabel, scale, showLog, terrain } = ctx;
+    return (list, side, enemyList) => {
+    const retreating = list.filter((u) => orderOf.get(u) === 'retreat');
+    if (!retreating.length) return;
+    const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side)) })).find((x) => x.dst);
+    const pursuers = enemyList.filter((u) => ['attack', 'encircle'].includes(orderOf.get(u)));
+    if (pursuers.length) {
+      const pursuitLoss = Math.round(menOf(retreating) * 0.035 * terrain.retreatLoss * scale * (0.8 + rngRandom() * 0.4));
+      const lost = damageUnits(retreating, pursuitLoss, 5 * scale, { retreat: 1 });
+      if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、約${lost}名を失った。`);
+    }
+    retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
+      u.operationOrder = 'wait'; u.operationOrderSource = 'auto'; u.reserve = false;
+      if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: (route.lr.nm || 15)*(((global.SolomonHistorical?.railwayCondition?.(battleState,route.lr.railwayId)??100)<50)?2:1), terrain: route.lr.terrain || 'coastal_track' };
+    });
+    if (showLog) logs.push(route
+      ? `【後退】${ownerLabel(side)}部隊は${route.dst.short}へ後退を開始した。`
+      : `【後退不能】${ownerLabel(side)}部隊には同盟拠点への退路がない。`);
+    if (!route) damageUnits(retreating, Math.round(menOf(retreating) * 0.08 * terrain.retreatLoss * scale), 12 * scale, { retreat: 1 });
+  };
+  }
+
+  function createConsumeBombardAmmo(ctx) {
+    const { base, baseList, battleState, isAllied } = ctx;
+    return (side, need) => {
+    if (need <= 0) return 1;
+    const sources = [];
+    if (isAllied(base.owner, side)) sources.push(base);
+    (base.landRoutes || []).forEach((lr) => {
+      const dst = baseList.find((x) => x.id === lr.to);
+      if (dst && isAllied(dst.owner, side) && !sources.includes(dst) && (global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0) sources.push(dst);
+    });
+    let remaining = need, paid = 0;
+    sources.forEach((src) => {
+      if (remaining <= 0) return;
+      const available = Number.isFinite(src.ammo) ? Math.max(0, src.ammo) : 0;
+      const take = Math.min(available, remaining);
+      src.ammo = Math.max(0, available - take);
+      paid += take; remaining -= take;
+    });
+    return paid / need;
+  };
+  }
+
+  function createDestroyBaseByBombardment(ctx) {
+    const { base, scale } = ctx;
+    return (power) => {
+    const destroyed = [];
+    const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水' };
+    let budget = Math.max(0, power * 1.15 * scale);
+    const keys = Object.keys(resourceLabels).filter((k) => (base[k] || 0) > 0)
+      .sort((a, b) => (base[b] || 0) - (base[a] || 0));
+    keys.forEach((key) => {
+      if (budget <= 0) return;
+      const loss = Math.min(base[key] || 0, Math.max(1, Math.round(Math.min(budget, (base[key] || 0) * 0.08 * scale + power * 0.025))));
+      if (loss <= 0) return;
+      base[key] = Math.max(0, (base[key] || 0) - loss);
+      budget -= loss;
+      destroyed.push(`${resourceLabels[key]}-${loss}`);
+    });
+    global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    let fortText = '';
+    if ((base.fortLevel || 0) > 0) {
+      if (!Number.isFinite(base.fortIntegrity) || base.fortIntegrity <= 0) base.fortIntegrity = 100;
+      let damage = power * 0.055 * scale;
+      const beforeLv = base.fortLevel;
+      while (damage > 0 && base.fortLevel > 0) {
+        const applied = Math.min(base.fortIntegrity, damage);
+        base.fortIntegrity -= applied; damage -= applied;
+        if (base.fortIntegrity <= 0) {
+          base.fortLevel -= 1;
+          base.fortIntegrity = base.fortLevel > 0 ? 72 : 0;
+        }
+      }
+      fortText = base.fortLevel < beforeLv
+        ? `要塞Lv${beforeLv}→${base.fortLevel}`
+        : `要塞耐久${Math.round(base.fortIntegrity)}%`;
+    }
+    let mineText = '';
+    if ((base.minefields || 0) > 0 && power > 35 && rngRandom() < Math.min(0.85, power / 260) * scale + 0.15) {
+      const cleared = Math.min(base.minefields, power > 220 ? 2 : 1);
+      base.minefields -= cleared;
+      mineText = `地雷原-${cleared}区画`;
+    }
+    if ((base.airbaseLv || 0) > 0 && power > 45) {
+      base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + Math.max(1, Math.round(power * 0.018 * scale)));
+    }
+    return { destroyed, fortText, mineText };
+  };
+  }
+
   function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 72, options = {}) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
@@ -435,25 +527,7 @@
 
     // 1. 後退と追撃
     const baseList = battleState?.bases || logistics?.bases || [];
-    const retreatSide = (list, side, enemyList) => {
-      const retreating = list.filter((u) => orderOf.get(u) === 'retreat');
-      if (!retreating.length) return;
-      const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side)) })).find((x) => x.dst);
-      const pursuers = enemyList.filter((u) => ['attack', 'encircle'].includes(orderOf.get(u)));
-      if (pursuers.length) {
-        const pursuitLoss = Math.round(menOf(retreating) * 0.035 * terrain.retreatLoss * scale * (0.8 + rngRandom() * 0.4));
-        const lost = damageUnits(retreating, pursuitLoss, 5 * scale, { retreat: 1 });
-        if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、約${lost}名を失った。`);
-      }
-      retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
-        u.operationOrder = 'wait'; u.operationOrderSource = 'auto'; u.reserve = false;
-        if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: (route.lr.nm || 15)*(((global.SolomonHistorical?.railwayCondition?.(battleState,route.lr.railwayId)??100)<50)?2:1), terrain: route.lr.terrain || 'coastal_track' };
-      });
-      if (showLog) logs.push(route
-        ? `【後退】${ownerLabel(side)}部隊は${route.dst.short}へ後退を開始した。`
-        : `【後退不能】${ownerLabel(side)}部隊には同盟拠点への退路がない。`);
-      if (!route) damageUnits(retreating, Math.round(menOf(retreating) * 0.08 * terrain.retreatLoss * scale), 12 * scale, { retreat: 1 });
-    };
+    const retreatSide = createRetreatSide({ base, baseList, battleState, damageUnits, isAllied, logs, menOf, orderOf, ownerLabel, scale, showLog, terrain });
     retreatSide(attUnitsAll, attSide, defUnitsAll);
     retreatSide(defUnitsAll, defSide, attUnitsAll);
 
@@ -465,68 +539,9 @@
       };
     };
 
-    const consumeBombardAmmo = (side, need) => {
-      if (need <= 0) return 1;
-      const sources = [];
-      if (isAllied(base.owner, side)) sources.push(base);
-      (base.landRoutes || []).forEach((lr) => {
-        const dst = baseList.find((x) => x.id === lr.to);
-        if (dst && isAllied(dst.owner, side) && !sources.includes(dst) && (global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0) sources.push(dst);
-      });
-      let remaining = need, paid = 0;
-      sources.forEach((src) => {
-        if (remaining <= 0) return;
-        const available = Number.isFinite(src.ammo) ? Math.max(0, src.ammo) : 0;
-        const take = Math.min(available, remaining);
-        src.ammo = Math.max(0, available - take);
-        paid += take; remaining -= take;
-      });
-      return paid / need;
-    };
+    const consumeBombardAmmo = createConsumeBombardAmmo({ base, baseList, battleState, isAllied });
 
-    const destroyBaseByBombardment = (power) => {
-      const destroyed = [];
-      const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水' };
-      let budget = Math.max(0, power * 1.15 * scale);
-      const keys = Object.keys(resourceLabels).filter((k) => (base[k] || 0) > 0)
-        .sort((a, b) => (base[b] || 0) - (base[a] || 0));
-      keys.forEach((key) => {
-        if (budget <= 0) return;
-        const loss = Math.min(base[key] || 0, Math.max(1, Math.round(Math.min(budget, (base[key] || 0) * 0.08 * scale + power * 0.025))));
-        if (loss <= 0) return;
-        base[key] = Math.max(0, (base[key] || 0) - loss);
-        budget -= loss;
-        destroyed.push(`${resourceLabels[key]}-${loss}`);
-      });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
-      let fortText = '';
-      if ((base.fortLevel || 0) > 0) {
-        if (!Number.isFinite(base.fortIntegrity) || base.fortIntegrity <= 0) base.fortIntegrity = 100;
-        let damage = power * 0.055 * scale;
-        const beforeLv = base.fortLevel;
-        while (damage > 0 && base.fortLevel > 0) {
-          const applied = Math.min(base.fortIntegrity, damage);
-          base.fortIntegrity -= applied; damage -= applied;
-          if (base.fortIntegrity <= 0) {
-            base.fortLevel -= 1;
-            base.fortIntegrity = base.fortLevel > 0 ? 72 : 0;
-          }
-        }
-        fortText = base.fortLevel < beforeLv
-          ? `要塞Lv${beforeLv}→${base.fortLevel}`
-          : `要塞耐久${Math.round(base.fortIntegrity)}%`;
-      }
-      let mineText = '';
-      if ((base.minefields || 0) > 0 && power > 35 && rngRandom() < Math.min(0.85, power / 260) * scale + 0.15) {
-        const cleared = Math.min(base.minefields, power > 220 ? 2 : 1);
-        base.minefields -= cleared;
-        mineText = `地雷原-${cleared}区画`;
-      }
-      if ((base.airbaseLv || 0) > 0 && power > 45) {
-        base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + Math.max(1, Math.round(power * 0.018 * scale)));
-      }
-      return { destroyed, fortText, mineText };
-    };
+    const destroyBaseByBombardment = createDestroyBaseByBombardment({ base, scale });
 
     // 2. 砲撃・対抗射撃・逆襲。両軍の砲撃力は開始時点で固定し、同時解決する。
     let { att: attNow, def: defNow } = currentSides();
