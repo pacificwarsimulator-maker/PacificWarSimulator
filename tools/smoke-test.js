@@ -129,6 +129,64 @@ for (const id of ['rabaul', 'guadalcanal']) {
   }
   check('地上戦で優勢側が占領する', captured, `owner=${target.owner}`);
 }
+
+// 作戦命令型陸戦（砲撃・対抗射撃・逆襲・掩護・占領条件）
+{
+  const ground = globalThis.SolomonGround;
+  const mkBombardState = (withScreen) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 987654321;
+    globalThis.SolomonRng.setSeed(st.rngSeed);
+    const target = st.bases.find((b) => b.id === 'beiping');
+    target.fortLevel = 3; target.fortIntegrity = 100; target.minefields = 3;
+    target.ammo = 800; target.food = 800; target.cement = 800; target.iron = 800;
+    const supply = st.bases.find((b) => b.id === 'dalian');
+    supply.owner = 'JP'; supply.ammo = 1000;
+    const jpArty = { id: 'jp_arty', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+    ground.setOperationOrder(jpArty, 'bombard');
+    target.groundUnits = [
+      { id: 'cn_inf', name: '中国歩兵隊', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 95, equipment: { type92_hmg: 12 } },
+      { id: 'cn_arty', name: '中国砲兵隊', owner: 'CN', category: 'artillery', manpower: 1000, orgPct: 95, equipment: { cn_75mm_field: 24, cn_82mm_mortar: 24 } },
+      jpArty
+    ];
+    if (withScreen) {
+      const screen = { id: 'jp_inf', name: '日本歩兵隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 18 } };
+      ground.setOperationOrder(screen, 'defense');
+      target.groundUnits.push(screen);
+    }
+    return { st, target, jpArty, supply };
+  };
+
+  const unscreened = mkBombardState(false);
+  const before = {
+    cnMen: unscreened.target.groundUnits.filter((u) => u.owner === 'CN').reduce((a, u) => a + u.manpower, 0),
+    jpMen: unscreened.jpArty.manpower,
+    resources: unscreened.target.ammo + unscreened.target.food + unscreened.target.cement + unscreened.target.iron,
+    fort: unscreened.target.fortLevel * 100 + unscreened.target.fortIntegrity,
+    supplyAmmo: unscreened.supply.ammo
+  };
+  const res = ground.resolveBaseGroundBattle(unscreened.target, unscreened.st, 'JP', 72);
+  const afterCnMen = unscreened.target.groundUnits.filter((u) => u.owner === 'CN').reduce((a, u) => a + u.manpower, 0);
+  const afterResources = unscreened.target.ammo + unscreened.target.food + unscreened.target.cement + unscreened.target.iron;
+  const afterFort = unscreened.target.fortLevel * 100 + unscreened.target.fortIntegrity;
+  check('砲撃で敵兵力・要塞・資源を破壊する', afterCnMen < before.cnMen && afterFort < before.fort && afterResources < before.resources,
+    `cn ${before.cnMen}->${afterCnMen}, fort ${before.fort}->${afterFort}, res ${before.resources}->${afterResources}`);
+  check('砲撃は隣接同盟拠点の弾薬を消費する', unscreened.supply.ammo < before.supplyAmmo);
+  check('敵砲兵が対抗射撃する', res.logs.some((l) => l.includes('対抗射撃')) && unscreened.jpArty.manpower < before.jpMen);
+  check('掩護不足の砲兵へ敵歩兵が逆襲する', res.logs.some((l) => l.includes('逆襲')));
+  check('砲撃だけでは直接戦闘にならず占領もできない', res.logs.some((l) => l.includes('直接戦闘回避')) && unscreened.target.owner === 'CN');
+
+  const screened = mkBombardState(true);
+  const screenedRes = ground.resolveBaseGroundBattle(screened.target, screened.st, 'JP', 72);
+  check('掩護歩兵がいれば逆襲されない', !screenedRes.logs.some((l) => l.includes('【逆襲】')));
+  check('掩護歩兵がいても敵砲兵の対抗射撃はある', screenedRes.logs.some((l) => l.includes('対抗射撃')));
+
+  const empty = mkBombardState(false);
+  empty.target.groundUnits = [empty.jpArty];
+  ground.resolveBaseGroundBattle(empty.target, empty.st, 'JP', 72);
+  check('守備隊不在でも砲兵だけでは占領できない', empty.target.owner === 'CN' && empty.target.groundBattle?.awaitingOccupation === true);
+}
+
 // AI侵攻（交戦中に揚陸部隊を積んで出撃する）
 {
   const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -244,7 +302,7 @@ console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${
 
 console.log('[5] UI描画チェック');
 try {
-  const fakeEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });
+  const fakeEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => fakeEl(), querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });
   const els = {};
   global.document.getElementById = (id) => (els[id] = els[id] || fakeEl());
   global.document.querySelector = () => fakeEl();
@@ -253,6 +311,14 @@ try {
   let rendered = false;
   if (ui && ui.renderCatalogModal) { ui.renderCatalogModal(state); rendered = true; }
   check('識別図譜が描画できる', rendered || !!ui, ui ? Object.keys(ui).slice(0,8).join(',') : 'UI module missing');
+  let createdModal = null;
+  global.document.createElement = () => (createdModal = fakeEl());
+  global.document.body = { appendChild: () => {} };
+  const fresh = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const beiping = fresh.bases.find((b) => b.id === 'beiping');
+  globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
+  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃'),
+    createdModal?.innerHTML?.slice(0, 120));
 } catch (e) { check('識別図譜が描画できる', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');

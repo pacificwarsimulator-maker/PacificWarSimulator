@@ -594,13 +594,15 @@
     processBaseIndustryAndRefining(strategicState);
     processFleetUpkeep(strategicState);
     global.SolomonStrategicTrade?.processTradeContracts(strategicState, logs);
-    // 地上戦中の拠点を戦略ターン（72時間）スケールで解決する
+    // 作戦命令は戦略ターン末に拠点ごとに1回だけ解決する。
+    // 作戦命令画面で即時実行した拠点は operationResolvedTurn で二重解決を防ぐ。
     (strategicState.bases || []).forEach((b) => {
       const units = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
       if (!units.length) return;
       const alliances = new Set(units.map((u) => logi.getAllianceKey?.(u.owner)));
-      if (b.owner === 'NEUTRAL' || alliances.size > 1) {
-        const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, 72);
+      const foreignOccupier = units.some((u) => !logi.isAlliedFaction?.(u.owner, b.owner));
+      if (b.owner === 'NEUTRAL' || alliances.size > 1 || foreignOccupier) {
+        const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, 72, { skipIfResolvedForTurn: nextTurn });
         if (res?.logs) logs.push(...res.logs);
       }
     });
@@ -799,7 +801,7 @@
         tacticalState.airFlights = global.SolomonAircraft.processAirFlightsTurn(tacticalState.airFlights, tacticalState.fleets, tacticalState.bases, info.phase, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, h).flights;
       }
       logi.evaluateSurfaceEngagements?.(tacticalState.fleets, info.phase, h, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, tacticalState.eraYear, tacticalState.eraMonth);
-      global.SolomonGround?.processHourlyGroundOperations?.(tacticalState);
+      global.SolomonGround?.processHourlyGroundOperations?.(tacticalState, info);
       if (global.SolomonShips?.processShipTurnDamage) {
         tacticalState.fleets.forEach((f) => { (f.ships || []).forEach((sh) => { if (!sh.sunk) global.SolomonShips.processShipTurnDamage(sh); }); f.ships = (f.ships || []).filter((sh) => !sh.sunk); });
         tacticalState.fleets = tacticalState.fleets.filter((f) => f.ships.length > 0);

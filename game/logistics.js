@@ -361,9 +361,9 @@
 
     return {
       aaPower: Math.round(((fac.aa?.lv || 0) * 28 + groundAa) * ammoFactor * (factionState?.techBonuses?.baseAaMul || 1)),
-      bunkerBonus: Math.min(0.65, ((fac.bunker?.lv || 0) * 0.12 + Math.min(0.15, groundMgDef * 0.001)) * suppressMul),
+      bunkerBonus: Math.min(0.85, ((fac.bunker?.lv || 0) * 0.12 + Math.min(0.15, groundMgDef * 0.001) + (getGroundApi().getEffectiveFortLevel?.(base) || 0) * 0.055) * suppressMul),
       coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + groundCoastal + totalManpower * 0.015) * ammoFactor * suppressMul),
-      mineThreat: (base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0, radarRangeNm: (fac.radar?.lv || 0) * 35,
+      mineThreat: ((base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0) + Math.min(0.35, (base.minefields || 0) * 0.035), radarRangeNm: (fac.radar?.lv || 0) * 35,
       buildPower: Math.max(1, Math.round(groundBuild)), totalManpower, landingCraftCount, isSuppressed
     };
   }
@@ -949,6 +949,9 @@
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
     transferLandSupply: (...a) => getGroundApi().transferLandSupply?.(...a),
     resolveBaseGroundBattle: (...a) => getGroundApi().resolveBaseGroundBattle?.(...a),
+    getUnitBranchProfile: (...a) => getGroundApi().getUnitBranchProfile?.(...a),
+    getEffectiveOperationOrder: (...a) => getGroundApi().getEffectiveOperationOrder?.(...a),
+    setOperationOrder: (...a) => getGroundApi().setOperationOrder?.(...a),
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
     createInitialBases, createInitialFleets, spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,

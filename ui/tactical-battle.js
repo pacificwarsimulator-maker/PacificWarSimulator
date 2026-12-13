@@ -1,87 +1,94 @@
 (function(global){
-  // 戦術戦闘: ショートシナリオ型グリッドマップ。1ターン1時間・最大72時間。
-  // 自軍ユニットをタップ→移動先マス/隣接敵をタップ。委任も可。
-  function openTacticalBattle(base, strategicState, renderDetailPanel) {
+  // 作戦命令型陸戦: 部隊ごとに攻撃/防御/砲撃/包囲/後退/待機を設定する。
+  // 旧ヘックス戦術戦闘は廃止。命令は次回戦略ターン、または即時実行で3日分解決する。
+  function openOperationOrders(base, strategicState, renderDetailPanel) {
     const playerSide = strategicState.playerSide || 'JP';
-    let hour = 0; const logLines = [`【${base.name}攻防戦】戦術戦闘開始（1ターン=1時間、最大72時間）`];
-    const W = 14, H = 9;
-    const mine0 = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching);
-    const enemy0 = (base.groundUnits || []).filter((u) => u.owner !== playerSide && !u.marching && (u.manpower || 0) > 0);
-    mine0.forEach((u, i) => { u.tx = 2; u.ty = Math.min(H - 1, 1 + i * 2); });
-    enemy0.forEach((u, i) => { u.tx = W - 3; u.ty = Math.min(H - 1, 1 + i * 2); });
-    let selected = null;
-    // 拠点固有マップ: 拠点IDシードで地形生成（同じ拠点は常に同じ地形）
-    let seed = 0; for (const c of String(base.id)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-    const srnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const TERRAIN = { plain:{icon:'',cost:1,def:1,bg:'repeating-linear-gradient(45deg,#c2b280 0 6px,#b8a878 6px 12px)'}, forest:{icon:'🌲🌲',cost:2,def:1.3,bg:'radial-gradient(circle at 30% 40%,#4d7c0f,#365314)'}, hill:{icon:'⛰',cost:2,def:1.25,bg:'linear-gradient(135deg,#a8a29e,#78716c)'}, mountain:{icon:'🏔',cost:3,def:1.5,bg:'linear-gradient(135deg,#78716c,#44403c)'}, city:{icon:'🏙',cost:2,def:1.4,bg:'repeating-linear-gradient(0deg,#d6d3d1 0 4px,#a8a29e 4px 8px)'}, river:{icon:'〰',cost:3,def:0.8,bg:'linear-gradient(135deg,#38bdf8,#0369a1)'}, road:{icon:'═',cost:1,def:1,bg:'linear-gradient(180deg,#e7e5e4,#c2b280 40%,#c2b280 60%,#e7e5e4)'}, jungle:{icon:'🌴🌴',cost:3,def:1.4,bg:'radial-gradient(circle at 40% 40%,#15803d,#052e16)'}, beach:{icon:'🏖',cost:2,def:0.9,bg:'linear-gradient(135deg,#fde68a,#38bdf8)'}, paddy:{icon:'🌾',cost:2,def:1.1,bg:'repeating-linear-gradient(0deg,#a3e635 0 5px,#65a30d 5px 10px)'}, village:{icon:'🏠',cost:2,def:1.3,bg:'linear-gradient(135deg,#d6d3d1,#a8a29e)'}, airfield:{icon:'✈',cost:1,def:1,bg:'linear-gradient(180deg,#c2b280,#78716c)'}, fort:{icon:'⬢',cost:2,def:1.6,bg:'linear-gradient(135deg,#57534e,#292524)'}, pillbox:{icon:'◉',cost:2,def:1.8,bg:'linear-gradient(135deg,#44403c,#1c1917)'}, mg:{icon:'≣',cost:2,def:1.5,bg:'linear-gradient(135deg,#713f12,#451a03)'}, mine:{icon:'✹',cost:3,def:1,bg:'repeating-linear-gradient(45deg,#7f1d1d 0 5px,#c2b280 5px 10px)'}, atobstacle:{icon:'✕',cost:4,def:1.2,bg:'repeating-linear-gradient(90deg,#57534e 0 4px,#c2b280 4px 8px)'} };
-    const terrain = [];
-    const riverX = 3 + Math.floor(srnd() * 8);
-    for (let y = 0; y < H; y++) { terrain[y] = []; for (let x = 0; x < W; x++) {
-      let t = 'plain'; const r = srnd();
-      if (x === riverX + (y % 3 === 0 ? 1 : 0)) t = 'river';
-      else if (y === Math.floor(H/2)) t = 'road';
-      else if (Math.abs(x-(W-3)) + Math.abs(y-Math.floor(H/2)) <= 2) t = 'city';
-      else if (r < 0.10) t = Math.abs(base.lat||30) < 23 ? 'jungle' : 'forest'; else if (r < 0.16) t = 'forest'; else if (r < 0.21) t = 'hill'; else if (r < 0.24) t = 'mountain'; else if (r < 0.27) t = 'paddy'; else if (r < 0.29) t = 'village'; else if (r < 0.30 && (base.portLv||0) > 0) t = 'beach'; else if (r < 0.31) t = 'fort'; else if ((base.fortLevel||0) >= 1 && r < 0.31 + (base.fortLevel||0)*0.02) t = ['pillbox','mg','atobstacle','fort'][Math.floor(srnd()*4)]; else if ((base.minefields||0) > 0 && r < 0.31 + (base.fortLevel||0)*0.02 + (base.minefields||0)*0.015) t = 'mine';
-      terrain[y][x] = t;
-    } }
-    [...mine0, ...enemy0].forEach((u) => { u.ap = 4; u.initialManpower = u.manpower; });
+    const ground = global.SolomonGround;
+    const orders = ground?.OPERATION_ORDERS || {};
+    const isDefender = base.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(base.owner, playerSide);
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;';
     document.body.appendChild(modal);
-    const rng = () => global.SolomonRng ? global.SolomonRng.random() : 0.5;
+    let reportLines = (base.lastOperationReport?.logs || []).slice();
+
+    const ownUnits = () => (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
+    const enemyUnits = () => (base.groundUnits || []).filter((u) => u.owner !== playerSide && !global.SolomonLogistics?.isAlliedFaction?.(u.owner, playerSide) && !u.marching && (u.manpower || 0) > 0);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
     const render = () => {
-      const mine = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-      const enemy = (base.groundUnits || []).filter((u) => u.owner !== playerSide && !u.marching && (u.manpower || 0) > 0);
-      const done = !enemy.length || !mine.length || hour >= 72;
-      let grid = '';
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const u = [...mine, ...enemy].find((v) => v.tx === x && v.ty === y);
-        const isBase = x === W - 3 && y === Math.floor(H / 2);
-        const bg = u ? (u.owner === playerSide ? 'linear-gradient(180deg,#0284c7,#075985)' : 'linear-gradient(180deg,#dc2626,#7f1d1d)') : TERRAIN[terrain[y][x]].bg;
-        const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}${u.owner===playerSide?' AP'+(u.ap??4):''}` : isBase ? base.short : TERRAIN[terrain[y][x]].icon;
-        const reach = selected && !u && (Math.abs(selected.tx-x)+Math.abs(selected.ty-y)) <= 3 && TERRAIN[terrain[y][x]].cost <= (selected.ap??4); const sel = selected && u === selected ? 'filter:brightness(1.5);' : reach ? 'filter:brightness(1.35) saturate(1.4);' : '';
-        grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#fff;font-size:11px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;aspect-ratio:1.1547;cursor:pointer;margin-bottom:-24%;${y%2?'transform:translateX(50%);':''}">${label}</div>`;
-      }
-      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:12px;max-width:720px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
-        <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間 ${(hour%24)>=18||(hour%24)<6?'🌙夜間（移動・命中低下）':'☀昼間'}</span>
-        <div style="font-size:11px;margin:4px 0;">自軍ユニットをタップ→移動先マス、または隣接する敵をタップで攻撃。${selected ? `選択中: ${selected.name}` : ''}</div>
-        <div style="display:grid;grid-template-columns:repeat(${W},1fr);gap:0;padding-right:4%;background:#8a7d5a;border-radius:6px;padding:6px 4% 18px 6px;">${grid}</div>
-        <div style="margin:8px 0;font-size:12px;">自軍: ${mine.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}<br>敵軍: ${enemy.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>
-        <div style="background:#020617;border:1px solid #1e3a5f;border-radius:6px;padding:8px;font-size:11px;height:110px;overflow:auto;">${logLines.slice(-30).join('<br>')}</div>
-        <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
-        ${done ? '<button id="tb-close" class="chip ok">戦闘終了（戦略マップへ）</button>' : `
-          <button id="tb-wait" class="chip">1時間待機・砲撃</button>
-          <button id="tb-delegate" class="chip">AIに委任（決着まで自動）</button>
-          <button id="tb-close" class="chip">中断して戻る</button>`}
-        </div></div>`;
-      const enemyTurn = () => { enemy.forEach((e) => { if (!mine.length) return; const t = mine.reduce((a,b)=> (Math.abs(b.tx-e.tx)+Math.abs(b.ty-e.ty)) < (Math.abs(a.tx-e.tx)+Math.abs(a.ty-e.ty)) ? b : a, mine[0]); const d = Math.abs(t.tx-e.tx)+Math.abs(t.ty-e.ty); if (d <= 2) { const loss = Math.min(t.manpower, Math.round(e.manpower*0.025*(0.6+rng())/TERRAIN[terrain[t.ty][t.tx]].def)); t.manpower -= loss; logLines.push(`【敵反撃】${e.name}が${t.name}を攻撃、約${loss}名の損害。`); if (t.manpower<=0) base.groundUnits = base.groundUnits.filter(v=>v!==t); } else { e.tx += Math.sign(t.tx-e.tx); if (Math.abs(t.ty-e.ty)>0 && rng()<0.5) e.ty += Math.sign(t.ty-e.ty); logLines.push(`【敵移動】${e.name}が接近してきた。`); } }); };
-      const step = (hours) => { [...mine, ...enemy].forEach((u) => { u.ap = 4; }); enemyTurn(); const res = global.SolomonGround?.resolveBaseGroundBattle?.(base, strategicState, playerSide, hours); hour += hours; (res?.logs || []).forEach((l) => logLines.push(l)); if (res?.captured) logLines.push(`【占領】${base.name}を確保！`); render(); };
-      modal.querySelectorAll('[data-cell]').forEach((cell) => { cell.onclick = () => {
-        if (done) return;
-        const [x, y] = cell.dataset.cell.split(',').map(Number);
-        const u = [...mine, ...enemy].find((v) => v.tx === x && v.ty === y);
-        if (u && u.owner === playerSide) { selected = u; render(); return; }
-        if (!selected) return;
-        const dist = Math.abs(selected.tx - x) + Math.abs(selected.ty - y);
-        if (u && u.owner !== playerSide) {
-          const hasArty = Object.keys(selected.equipment||{}).some(k=>/75mm|150mm|howitzer|field|mortar/.test(k)); const range = hasArty ? 4 : 2; if (dist > range) { logLines.push(`敵が遠すぎます（射程${range}マス）。接近してください。`); render(); return; } if (dist>2) logLines.push('【砲撃】砲兵の間接射撃！');
-          if ((selected.ap ?? 4) < 2) { logLines.push('行動力不足で攻撃できません（必要2）。'); render(); return; } selected.ap -= 2; const nightMul = ((hour%24)>=18||(hour%24)<6) ? 0.6 : 1; const flank = mine.filter(m=>Math.abs(m.tx-u.tx)+Math.abs(m.ty-u.ty)<=2).length; const flankMul = flank>=2 ? 1.5 : 1; if (flank>=2) logLines.push('【側面攻撃】複数方向からの攻撃で損害増大！'); const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng()) * nightMul * flankMul / TERRAIN[terrain[u.ty][u.tx]].def));
-          u.manpower -= loss; logLines.push(`【攻撃】${selected.name}が${u.name}を攻撃、約${loss}名の損害。`);
-          if (u.manpower <= 0) { base.groundUnits = base.groundUnits.filter((v) => v !== u); logLines.push(`・${u.name}は壊滅した。`); } else if (u.manpower < (u.initialManpower||u.manpower)*0.35 && rng()<0.5) { u.tx = Math.min(W-1,u.tx+2); logLines.push(`【退却】${u.name}は士気が崩れ後退した！`); }
-          hour += 1; render(); return;
-        }
-        if (!u) {
-          const cost = TERRAIN[terrain[y][x]].cost + Math.max(0, dist - 1);
-          if ((selected.ap ?? 4) < cost) { logLines.push(`行動力不足（必要${cost}・残${selected.ap ?? 4}）。1時間待機で回復します。`); render(); return; }
-          selected.ap = (selected.ap ?? 4) - cost; selected.tx = x; selected.ty = y; if (terrain[y][x] === 'mine') { const ml = Math.round(selected.manpower * 0.02); selected.manpower -= ml; logLines.push(`【地雷】${selected.name}が地雷原に進入、約${ml}名の損害！`); }
-          const zoc = enemy.some((e) => Math.abs(e.tx - x) + Math.abs(e.ty - y) <= 1);
-          if (zoc) { selected.ap = 0; logLines.push(`【移動】${selected.name}が前進、敵ZOCに入り停止。`); } else logLines.push(`【移動】${selected.name}が${TERRAIN[terrain[y][x]].label}へ前進（AP残${selected.ap}）。`);
-          render();
-        }
-      }; });
-      const wait = modal.querySelector('#tb-wait'); if (wait) wait.onclick = () => step(1);
-      const del = modal.querySelector('#tb-delegate'); if (del) del.onclick = () => { logLines.push('【委任】現地指揮官に戦闘を委任した。'); step(Math.max(1, 72 - hour)); };
-      modal.querySelector('#tb-close').onclick = () => { modal.remove(); renderDetailPanel(); };
+      const mine = ownUnits(), enemy = enemyUnits();
+      const selectedOrders = new Map(mine.map((u) => [u.id, ground?.getEffectiveOperationOrder?.(u, isDefender, playerSide) || 'wait']));
+      const bombardUnits = mine.filter((u) => selectedOrders.get(u.id) === 'bombard');
+      const bombardMen = bombardUnits.reduce((a, u) => a + (u.manpower || 0), 0);
+      const screenMen = mine.reduce((a, u) => {
+        const profile = ground?.getUnitBranchProfile?.(u);
+        if (!profile?.isScreenBranch) return a;
+        const order = selectedOrders.get(u.id);
+        if (['attack','defense','encircle'].includes(order)) return a + (u.manpower || 0);
+        if (order === 'wait') return a + (u.manpower || 0) * 0.5;
+        if (order === 'bombard') return a + (u.manpower || 0) * 0.25;
+        return a;
+      }, 0);
+      const screenRatio = bombardMen > 0 ? screenMen / bombardMen : 1;
+      const enemyArtillery = enemy.some((u) => ground?.getUnitBranchProfile?.(u)?.hasArtillery);
+      const warnings = [];
+      if (bombardUnits.length && bombardUnits.some((u) => !ground?.getUnitBranchProfile?.(u)?.hasArtillery)) warnings.push('砲兵装備がない部隊に砲撃命令が出ています。その部隊の砲撃は有効になりません。');
+      if (bombardUnits.length && screenRatio < 0.5) warnings.push(`掩護歩兵が不足しています（掩護比${Math.round(screenRatio*100)}%）。敵歩兵・機甲の逆襲を受ける危険があります。歩兵・機甲を攻撃/防御/包囲に置いてください。`);
+      if (bombardUnits.length && enemyArtillery) warnings.push('敵砲兵がいます。砲撃すると対抗射撃を受けます。');
+      if (!isDefender && mine.length && mine.every((u) => ['bombard','retreat','wait'].includes(selectedOrders.get(u.id)))) warnings.push('現在の命令では占領できません。占領には歩兵・機甲などの攻撃/防御/包囲が必要です。');
+
+      const unitRows = mine.map((u) => {
+        const profile = ground?.getUnitBranchProfile?.(u) || {};
+        const current = selectedOrders.get(u.id);
+        const equipment = Object.entries(u.equipment || {}).filter(([,c]) => c > 0)
+          .map(([k,c]) => `${ground?.GROUND_WEAPON_TYPES?.[k]?.name || k}×${c}`).join('・') || '装備なし';
+        return `<div style="border:1px solid #1e3a5f;border-radius:8px;padding:8px;margin:7px 0;background:#07182b;">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(u.name)}</b><span>${esc(profile.branchLabel || '歩兵')}／${u.manpower}名／組織率${Math.round(u.orgPct ?? 100)}%</span></div>
+          <div style="font-size:11px;color:#9bc5e8;margin:3px 0;">${esc(equipment)}${profile.hasArtillery ? `／砲兵火力${Math.round(profile.artilleryPower)}` : ''}</div>
+          <label style="font-size:12px;">作戦命令 <select class="op-order" data-unit-id="${esc(u.id)}" style="background:#0b1e33;color:#e0f2fe;border:1px solid #38bdf8;border-radius:5px;padding:5px;">
+            ${Object.values(orders).map((o) => `<option value="${o.key}" ${o.key === current ? 'selected' : ''}>${o.label}</option>`).join('')}
+          </select></label>
+          <span style="font-size:11px;color:#bae6fd;">${esc(orders[current]?.desc || '')}</span>
+        </div>`;
+      }).join('');
+
+      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:760px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
+        <b style="font-size:16px;">⚔ 作戦命令：${esc(base.name)}</b>
+        <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は保存され、次回戦略ターン（3日）で解決されます。</div>
+        <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
+          敵軍：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・${u.manpower}名）`).join('・') : '確認できる敵部隊なし'}<br>
+          拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画
+        </div>
+        ${warnings.length ? `<div style="margin:8px 0;padding:8px;border:1px solid #f59e0b;border-radius:7px;background:rgba(120,53,15,.55);font-size:12px;">${warnings.map((w) => `⚠ ${esc(w)}`).join('<br>')}</div>` : ''}
+        ${mine.length ? unitRows : '<div style="margin:12px 0;">命令できる自軍部隊がいません。</div>'}
+        ${reportLines.length ? `<div style="margin-top:10px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;font-size:11px;max-height:150px;overflow:auto;"><b>直近の作戦報告</b><br>${reportLines.map(esc).join('<br>')}</div>` : ''}
+        <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap;">
+          <button id="op-save" class="chip ok" ${mine.length ? '' : 'disabled'}>命令を保存して閉じる</button>
+          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length ? '' : 'disabled'}>この命令で作戦を実行（3日）</button>
+          <button id="op-close" class="chip">閉じる</button>
+        </div>
+        <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">即時実行した拠点は、次回戦略ターンで二重に戦闘解決されません。</div>
+      </div>`;
+
+      const saveOrders = () => {
+        modal.querySelectorAll('.op-order').forEach((sel) => {
+          const unit = mine.find((u) => u.id === sel.dataset.unitId);
+          if (unit) ground?.setOperationOrder?.(unit, sel.value);
+        });
+      };
+      modal.querySelectorAll('.op-order').forEach((sel) => { sel.onchange = () => { saveOrders(); render(); }; });
+      modal.querySelector('#op-close').onclick = () => { modal.remove(); renderDetailPanel(); };
+      const saveBtn = modal.querySelector('#op-save');
+      if (saveBtn) saveBtn.onclick = () => { saveOrders(); modal.remove(); renderDetailPanel(); };
+      const execBtn = modal.querySelector('#op-execute');
+      if (execBtn) execBtn.onclick = () => {
+        saveOrders();
+        const res = ground?.resolveBaseGroundBattle?.(base, strategicState, playerSide, 72);
+        base.operationResolvedTurn = (strategicState.currentTurn || 1) + 1;
+        reportLines = res?.logs?.length ? res.logs : ['作戦を実行しましたが、交戦は発生しませんでした。'];
+        render();
+        renderDetailPanel();
+      };
     };
     render();
   }
@@ -111,5 +118,5 @@
       modal.remove(); renderDetailPanel();
     }; });
   }
-  global.SolomonTacticalBattle = { openTacticalBattle, openGroundMove };
+  global.SolomonTacticalBattle = { openOperationOrders, openTacticalBattle: openOperationOrders, openGroundMove };
 })(window);

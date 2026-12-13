@@ -155,91 +155,408 @@
     };
   }
 
-  function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 3) {
+  const OPERATION_ORDERS = {
+    attack: { key: 'attack', label: '攻撃', desc: '直接戦闘して占領を目指す。損害は大きい。' },
+    defense: { key: 'defense', label: '防御', desc: '陣地を保持し損害を抑える。' },
+    bombard: { key: 'bombard', label: '砲撃', desc: '直接戦闘を回避し、敵兵力・要塞・資源を破壊する。占領はできない。' },
+    encircle: { key: 'encircle', label: '包囲', desc: '敵組織率を下げ退路を遮断する。機動戦力で有効。' },
+    retreat: { key: 'retreat', label: '後退', desc: '同盟拠点へ離脱する。' },
+    wait: { key: 'wait', label: '待機', desc: '組織率を回復する。直接攻撃には弱い。' }
+  };
+  const BRANCH_LABELS = { infantryWeapon: '歩兵', artillery: '砲兵', coastalArtillery: '沿岸砲兵', armor: '機甲', antiAir: '対空', logistics: '輜重', heavyMachinery: '工兵', landingCraft: '上陸舟艇' };
+
+  function getUnitBranchProfile(unit) {
+    const counts = {}, powerByBranch = {};
+    let artilleryPower = 0, screenEquipmentPower = 0, mobilityPower = 0, equipmentCount = 0;
+    Object.entries(unit?.equipment || {}).forEach(([wk, cnt]) => {
+      const sp = GROUND_WEAPON_TYPES[wk];
+      if (!sp || cnt <= 0) return;
+      const cat = sp.category || 'infantryWeapon';
+      counts[cat] = (counts[cat] || 0) + cnt;
+      equipmentCount += cnt;
+      const fire = ((sp.softAttack || 0) + (sp.hardAttack || 0) * 0.55 + (sp.defense || 0) * 0.35) * cnt;
+      powerByBranch[cat] = (powerByBranch[cat] || 0) + fire;
+      if (cat === 'artillery' || cat === 'coastalArtillery') {
+        artilleryPower += ((sp.softAttack || 0) + (sp.hardAttack || 0) * 0.5 + (sp.coastalAttack || 0) * 0.3) * cnt;
+      }
+      if (cat === 'infantryWeapon' || cat === 'armor') screenEquipmentPower += fire + cnt * 2;
+      if (cat === 'armor' || (sp.speedMul || 1) > 1.2) mobilityPower += cnt * (cat === 'armor' ? 8 : 3);
+    });
+    const dominantBranch = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
+      || (unit?.category === 'engineer' ? 'heavyMachinery' : unit?.category === 'armor' ? 'armor' : 'infantryWeapon');
+    return {
+      counts, powerByBranch, dominantBranch, branchLabel: BRANCH_LABELS[dominantBranch] || '歩兵',
+      artilleryPower, screenEquipmentPower, mobilityPower, equipmentCount,
+      hasArtillery: artilleryPower > 0,
+      isScreenBranch: dominantBranch === 'infantryWeapon' || dominantBranch === 'armor'
+    };
+  }
+
+  function getDefaultOperationOrder(unit, isDefender) {
+    const profile = getUnitBranchProfile(unit);
+    if ((unit?.orgPct ?? 100) <= 24) return 'retreat';
+    if (profile.dominantBranch === 'artillery' || profile.dominantBranch === 'coastalArtillery') return 'bombard';
+    if (profile.dominantBranch === 'armor') return isDefender ? 'defense' : 'encircle';
+    if (profile.dominantBranch === 'antiAir') return 'defense';
+    if (profile.dominantBranch === 'logistics' || profile.dominantBranch === 'heavyMachinery' || profile.dominantBranch === 'landingCraft') return 'wait';
+    return isDefender ? 'defense' : 'attack';
+  }
+
+  function getEffectiveOperationOrder(unit, isDefender, playerSide = 'JP') {
+    if (unit?.owner === playerSide && unit.operationOrderSource === 'player' && OPERATION_ORDERS[unit.operationOrder]) return unit.operationOrder;
+    return getDefaultOperationOrder(unit, isDefender);
+  }
+
+  function setOperationOrder(unit, order) {
+    if (!unit || !OPERATION_ORDERS[order]) return false;
+    unit.operationOrder = order;
+    unit.operationOrderSource = 'player';
+    return true;
+  }
+
+  function getEffectiveFortLevel(base) {
+    const lv = Math.max(0, base?.fortLevel || 0);
+    if (!lv) return 0;
+    const integrity = base.fortIntegrity == null ? 100 : Math.max(0, Math.min(100, base.fortIntegrity));
+    return lv * integrity / 100;
+  }
+
+  function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 72, options = {}) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
     const getAlliance = logistics?.getAllianceKey || ((s) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(s) ? 'AXIS' : 'ALLIES'));
     const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b || getAlliance(a) === getAlliance(b));
     const logs = [], combatMarkers = [];
-    if (!base || !Array.isArray(base.groundUnits)) return { logs, combatMarkers };
-
-    const activeUnits = base.groundUnits.filter((u) => !u.marching && (u.manpower || 0) > 0);
-    const axisUnits = activeUnits.filter((u) => getAlliance(u.owner) === 'AXIS');
-    const alliesUnits = activeUnits.filter((u) => getAlliance(u.owner) === 'ALLIES');
-
-    if (base.owner === 'NEUTRAL' && (axisUnits.length > 0 || alliesUnits.length > 0)) {
-      const winnerSide = axisUnits.length > 0 ? axisUnits[0].owner : alliesUnits[0].owner;
-      logistics?.captureBase?.(base, winnerSide, battleState, logs);
-      return { logs, combatMarkers };
+    const report = { baseId: base?.id || null, baseName: base?.name || '', captured: false, bombardment: [], counterBattery: [], counterattack: [], direct: null };
+    if (!base || !Array.isArray(base.groundUnits)) return { logs, combatMarkers, report };
+    if (options.skipIfResolvedForTurn != null && (base.operationResolvedTurn || 0) >= options.skipIfResolvedForTurn) {
+      return { logs, combatMarkers, report, skipped: true };
     }
-    if (!axisUnits.length || !alliesUnits.length) { base.groundBattle = null; return { logs, combatMarkers }; }
+
+    const scale = Math.max(0.12, Math.min(1, (timeSpanHours || 72) / 72));
+    const activeUnits = () => (base.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
+    let units = activeUnits();
+    if (!units.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
+
+    if (base.owner === 'NEUTRAL') {
+      const winnerSide = units[0].owner;
+      logistics?.captureBase?.(base, winnerSide, battleState, logs);
+      report.captured = base.owner === winnerSide;
+      return { logs, combatMarkers, report };
+    }
 
     const baseAlliance = getAlliance(base.owner);
-    const defUnits = baseAlliance === 'AXIS' ? axisUnits : alliesUnits;
-    const attUnits = baseAlliance === 'AXIS' ? alliesUnits : axisUnits;
-    const defSide = base.owner !== 'NEUTRAL' ? base.owner : defUnits[0].owner;
-    const attSide = attUnits[0].owner;
+    const defUnitsAll = units.filter((u) => getAlliance(u.owner) === baseAlliance);
+    const attUnitsAll = units.filter((u) => getAlliance(u.owner) !== baseAlliance);
+    const attSide = attUnitsAll[0]?.owner || null;
+    const defSide = base.owner;
+    const showLog = attSide ? (isAllied(attSide, playerSide) || isAllied(defSide, playerSide) || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true)) : isAllied(defSide, playerSide);
 
-    const scale = Math.min(8, Math.max(0.5, timeSpanHours / 3)); // 戦略ターン(72h)でも損害が暴走しないよう上限を設ける
-    const attStat = calcGroundForceCombatPower(attUnits, base, false, battleState?.factions);
-    const defStat = calcGroundForceCombatPower(defUnits, base, true, battleState?.factions);
-    const frontPct = Math.max(5, Math.min(95, Math.round((attStat.power / Math.max(1, attStat.power + defStat.power)) * 100)));
+    const orderOf = new Map();
+    attUnitsAll.forEach((u) => orderOf.set(u, getEffectiveOperationOrder(u, false, playerSide)));
+    defUnitsAll.forEach((u) => orderOf.set(u, getEffectiveOperationOrder(u, true, playerSide)));
+    const menOf = (list) => list.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+    const orgOf = (list) => { const men = menOf(list); return men > 0 ? list.reduce((a, u) => a + (u.orgPct ?? 100) * Math.max(0, u.manpower || 0), 0) / men : 0; };
+    const profileOf = (u) => getUnitBranchProfile(u);
+    const artilleryPowerOf = (list) => list.reduce((a, u) => a + profileOf(u).artilleryPower * ((u.orgPct ?? 100) / 100), 0);
+    const screenMenOf = (list) => list.reduce((a, u) => {
+      const order = orderOf.get(u), profile = profileOf(u);
+      if (!profile.isScreenBranch) return a;
+      if (['attack', 'defense', 'encircle'].includes(order)) return a + (u.manpower || 0);
+      if (order === 'wait') return a + (u.manpower || 0) * 0.5;
+      if (order === 'bombard') return a + (u.manpower || 0) * 0.25;
+      return a;
+    }, 0);
+    const occupationMenOf = (list) => list.reduce((a, u) => {
+      const order = orderOf.get(u);
+      return a + (profileOf(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(order) ? (u.manpower || 0) : 0);
+    }, 0);
 
-    const applyCasualties = (units, enemyPower, ownPower, isDef) => {
-      const totalMen = units.reduce((a, u) => a + (u.manpower || 0), 0);
-      if (totalMen <= 0) return { lostMen: 0 };
-      const rawLoss = Math.min(totalMen * 0.24, Math.max(6, Math.round((enemyPower / Math.max(20, ownPower)) * 28 * scale * (0.8 + rngRandom() * 0.4))));
-      const orgLoss = Math.min(18, Math.max(2, Math.round((enemyPower / Math.max(25, ownPower)) * 7 * scale)));
-      let lostMen = 0;
-      units.forEach((u) => {
-        if ((u.manpower || 0) <= 0) return;
-        const share = Math.min(u.manpower, Math.max(1, Math.round(rawLoss * (u.manpower / totalMen))));
-        u.manpower = Math.max(0, u.manpower - share); u.orgPct = Math.max(5, (u.orgPct ?? 100) - orgLoss); lostMen += share;
-        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && rngRandom() < 0.08 * scale) u.equipment[wk] = cnt - 1; });
+    const damageUnits = (list, totalLoss, orgLoss, exposure = {}) => {
+      const targets = list.filter((u) => (u.manpower || 0) > 0);
+      const weights = targets.map((u) => Math.max(1, (u.manpower || 0) * (exposure[orderOf.get(u)] ?? 1)));
+      const weightTotal = weights.reduce((a, v) => a + v, 0);
+      let lost = 0;
+      targets.forEach((u, i) => {
+        if (totalLoss <= 0 && orgLoss <= 0) return;
+        const share = totalLoss > 0 ? Math.min(u.manpower, Math.max(0, Math.round(totalLoss * weights[i] / Math.max(1, weightTotal)))) : 0;
+        u.manpower = Math.max(0, (u.manpower || 0) - share);
+        u.orgPct = Math.max(0, Math.min(100, (u.orgPct ?? 100) - orgLoss));
+        lost += share;
+        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
+          if (cnt > 0 && share > 0 && rngRandom() < Math.min(0.35, 0.04 * scale + share / Math.max(500, u.manpower + share))) {
+            u.equipment[wk] = cnt - 1;
+          }
+        });
       });
-      if (isDef && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(4, Math.round(totalMen * 0.008 * scale))));
-      return { lostMen };
+      base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
+      return lost;
     };
 
-    const defLoss = applyCasualties(defUnits, attStat.power, defStat.power, true);
-    const attLoss = applyCasualties(attUnits, defStat.power, attStat.power, false);
-    base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
+    // 敵不在の敵拠点は、占領戦力がある場合だけ占領する。砲兵だけでは占領できない。
+    if (attUnitsAll.length && !defUnitsAll.length) {
+      if (occupationMenOf(attUnitsAll) >= 250) {
+        logistics?.captureBase?.(base, attSide, battleState, logs);
+        report.captured = base.owner === attSide;
+      } else {
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen: menOf(attUnitsAll), defMen: 0, awaitingOccupation: true };
+        if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊はいないが、砲兵・後方部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
+      }
+      return { logs, combatMarkers, report };
+    }
+    if (!attUnitsAll.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
 
-    const summarizeGroup = (allianceKey) => {
-      const us = base.groundUnits.filter((u) => !u.marching && getAlliance(u.owner) === allianceKey && (u.manpower || 0) > 0);
-      const men = us.reduce((a, u) => a + u.manpower, 0);
-      return { units: us, men, org: men > 0 ? us.reduce((a, u) => a + (u.orgPct ?? 100) * u.manpower, 0) / men : 0 };
-    };
-    const remDef = summarizeGroup(baseAlliance === 'AXIS' ? 'AXIS' : 'ALLIES');
-    const remAtt = summarizeGroup(baseAlliance === 'AXIS' ? 'ALLIES' : 'AXIS');
-    base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen: remAtt.men, defMen: remDef.men };
-
-    const showLog = isAllied(attSide, playerSide) || isAllied(defSide, playerSide) || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true);
     if (showLog) {
-      logs.push(`【拠点地上戦・${base.short}】${ownerLabel(attSide)}攻勢隊(${remAtt.men}名) vs ${ownerLabel(defSide)}守備隊(${remDef.men}名) が交戦（戦線優勢度 ${ownerLabel(attSide)}${frontPct}% / 損害: ${ownerLabel(attSide)}-${attLoss.lostMen}名・${ownerLabel(defSide)}-${defLoss.lostMen}名）。`);
-      combatMarkers.push({ lat: base.lat, lon: base.lon, label: `地上戦:${base.short}`, kind: 'ground' });
+      const orderSummary = (list) => list.map((u) => `${u.name}:${OPERATION_ORDERS[orderOf.get(u)].label}`).join('・');
+      logs.push(`【作戦命令・${base.short}】${ownerLabel(attSide)}側 ${orderSummary(attUnitsAll)} ／ ${ownerLabel(defSide)}側 ${orderSummary(defUnitsAll)}`);
+      combatMarkers.push({ lat: base.lat, lon: base.lon, label: `陸戦:${base.short}`, kind: 'ground' });
     }
 
-    if (remDef.men <= 0 || (remDef.org <= 14 && remAtt.men > remDef.men * 1.8)) {
-      if (remDef.men > 0 && showLog) logs.push(`・${base.short}の${ownerLabel(defSide)}守備隊は組織的抵抗力を喪失し壊走・投降しました！`);
-      logistics?.captureBase?.(base, attSide, battleState, logs);
-    } else if (remAtt.men <= 0 || (remAtt.org <= 12 && remDef.men > remAtt.men * 2.0)) {
-      const baseList = battleState?.bases || logistics?.bases || [];
-      const retreatRoute = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
-      if (remAtt.men > 0 && retreatRoute) {
-        remAtt.units.forEach((u) => { u.marching = { toBaseId: retreatRoute.dst.id, toBaseName: retreatRoute.dst.short, progressNm: 0, totalNm: retreatRoute.lr.nm || 15, terrain: retreatRoute.lr.terrain || 'coastal_track' }; });
-        base.groundBattle = null;
-        if (showLog) logs.push(`【攻勢頓挫・陸路後退】${base.short}への攻撃部隊は損耗により攻勢を断念し、${retreatRoute.dst.short}へ後退を開始しました。`);
+    // 1. 後退と追撃
+    const baseList = battleState?.bases || logistics?.bases || [];
+    const retreatSide = (list, side, enemyList) => {
+      const retreating = list.filter((u) => orderOf.get(u) === 'retreat');
+      if (!retreating.length) return;
+      const route = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side)) })).find((x) => x.dst);
+      const pursuers = enemyList.filter((u) => ['attack', 'encircle'].includes(orderOf.get(u)));
+      if (pursuers.length) {
+        const pursuitLoss = Math.round(menOf(retreating) * 0.035 * scale * (0.8 + rngRandom() * 0.4));
+        const lost = damageUnits(retreating, pursuitLoss, 5 * scale, { retreat: 1 });
+        if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、約${lost}名を失った。`);
+      }
+      retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
+        u.operationOrder = 'wait'; u.operationOrderSource = 'auto';
+        if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' };
+      });
+      if (showLog) logs.push(route
+        ? `【後退】${ownerLabel(side)}部隊は${route.dst.short}へ後退を開始した。`
+        : `【後退不能】${ownerLabel(side)}部隊には同盟拠点への退路がない。`);
+      if (!route) damageUnits(retreating, Math.round(menOf(retreating) * 0.08 * scale), 12 * scale, { retreat: 1 });
+    };
+    retreatSide(attUnitsAll, attSide, defUnitsAll);
+    retreatSide(defUnitsAll, defSide, attUnitsAll);
+
+    const currentSides = () => {
+      const cur = activeUnits();
+      return {
+        att: cur.filter((u) => getAlliance(u.owner) !== baseAlliance),
+        def: cur.filter((u) => getAlliance(u.owner) === baseAlliance)
+      };
+    };
+
+    const consumeBombardAmmo = (side, need) => {
+      if (need <= 0) return 1;
+      const sources = [];
+      if (isAllied(base.owner, side)) sources.push(base);
+      (base.landRoutes || []).forEach((lr) => {
+        const dst = baseList.find((x) => x.id === lr.to);
+        if (dst && isAllied(dst.owner, side) && !sources.includes(dst)) sources.push(dst);
+      });
+      let remaining = need, paid = 0;
+      sources.forEach((src) => {
+        if (remaining <= 0) return;
+        const take = Math.min(src.ammo || 0, remaining);
+        src.ammo = Math.max(0, (src.ammo || 0) - take);
+        paid += take; remaining -= take;
+      });
+      return paid / need;
+    };
+
+    const destroyBaseByBombardment = (power) => {
+      const destroyed = [];
+      const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水', fuel: '燃料' };
+      let budget = Math.max(0, power * 1.15 * scale);
+      const keys = Object.keys(resourceLabels).filter((k) => (base[k] || 0) > 0)
+        .sort((a, b) => (base[b] || 0) - (base[a] || 0));
+      keys.forEach((key) => {
+        if (budget <= 0) return;
+        const loss = Math.min(base[key] || 0, Math.max(1, Math.round(Math.min(budget, (base[key] || 0) * 0.08 * scale + power * 0.025))));
+        if (loss <= 0) return;
+        base[key] = Math.max(0, (base[key] || 0) - loss);
+        budget -= loss;
+        destroyed.push(`${resourceLabels[key]}-${loss}`);
+      });
+      let fortText = '';
+      if ((base.fortLevel || 0) > 0) {
+        if (base.fortIntegrity == null) base.fortIntegrity = 100;
+        let damage = power * 0.055 * scale;
+        const beforeLv = base.fortLevel;
+        while (damage > 0 && base.fortLevel > 0) {
+          const applied = Math.min(base.fortIntegrity, damage);
+          base.fortIntegrity -= applied; damage -= applied;
+          if (base.fortIntegrity <= 0) {
+            base.fortLevel -= 1;
+            base.fortIntegrity = base.fortLevel > 0 ? 72 : 0;
+          }
+        }
+        fortText = base.fortLevel < beforeLv
+          ? `要塞Lv${beforeLv}→${base.fortLevel}`
+          : `要塞耐久${Math.round(base.fortIntegrity)}%`;
+      }
+      let mineText = '';
+      if ((base.minefields || 0) > 0 && power > 35 && rngRandom() < Math.min(0.85, power / 260) * scale + 0.15) {
+        const cleared = Math.min(base.minefields, power > 220 ? 2 : 1);
+        base.minefields -= cleared;
+        mineText = `地雷原-${cleared}区画`;
+      }
+      if ((base.airbaseLv || 0) > 0 && power > 45) {
+        base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + Math.max(1, Math.round(power * 0.018 * scale)));
+      }
+      return { destroyed, fortText, mineText };
+    };
+
+    // 2. 砲撃・対抗射撃・逆襲。両軍の砲撃力は開始時点で固定し、同時解決する。
+    let { att: attNow, def: defNow } = currentSides();
+    const bombardPlans = [
+      { side: attSide, units: attNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: defNow, isAttacker: true },
+      { side: defSide, units: defNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: attNow, isAttacker: false }
+    ].map((plan) => ({ ...plan, power: artilleryPowerOf(plan.units) })).filter((plan) => plan.units.length);
+    const counterArtillery = {
+      [attSide]: artilleryPowerOf(attNow.filter((u) => orderOf.get(u) !== 'retreat')),
+      [defSide]: artilleryPowerOf(defNow.filter((u) => orderOf.get(u) !== 'retreat'))
+    };
+
+    bombardPlans.forEach((plan) => {
+      const enemySide = plan.isAttacker ? defSide : attSide;
+      if (plan.power <= 0) {
+        if (showLog) logs.push(`【砲撃不可】${ownerLabel(plan.side)}側の砲撃命令部隊には有効な砲兵装備がない。`);
+        return;
+      }
+      const ammoNeed = Math.max(4, Math.round(plan.power * 0.16 * scale));
+      const ammoRatio = consumeBombardAmmo(plan.side, ammoNeed);
+      const ammoFactor = 0.45 + 0.55 * ammoRatio;
+      const enemyCounterPower = counterArtillery[enemySide] || 0;
+      const suppression = enemyCounterPower > 0 ? Math.max(0.55, 1 - Math.min(0.45, enemyCounterPower / Math.max(1, plan.power + enemyCounterPower) * 0.65)) : 1;
+      const effectivePower = plan.power * ammoFactor * suppression;
+      const fortProtection = plan.isAttacker ? 1 + getEffectiveFortLevel(base) * 0.16 + (base.minefields || 0) * 0.015 : 1;
+      const enemyMen = menOf(plan.enemy);
+      const rawLoss = Math.min(enemyMen * 0.14, effectivePower * 0.52 * scale / fortProtection * (0.85 + rngRandom() * 0.3));
+      const orgLoss = Math.min(16, (2.5 + effectivePower / 55) * scale / Math.sqrt(fortProtection));
+      const lost = damageUnits(plan.enemy, Math.round(rawLoss), orgLoss, { attack: 0.9, defense: 0.75, bombard: 1.15, encircle: 0.9, wait: 1, retreat: 0.4 });
+      let baseDamage = { destroyed: [], fortText: '', mineText: '' };
+      if (plan.isAttacker) baseDamage = destroyBaseByBombardment(effectivePower);
+      const detail = {
+        side: plan.side, power: Math.round(plan.power), effectivePower: Math.round(effectivePower),
+        ammoNeed, ammoRatio, enemyLoss: lost, destroyed: baseDamage.destroyed,
+        fortText: baseDamage.fortText, mineText: baseDamage.mineText
+      };
+      report.bombardment.push(detail);
+      if (showLog) {
+        const extras = [...baseDamage.destroyed, baseDamage.fortText, baseDamage.mineText].filter(Boolean);
+        logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃。${ownerLabel(enemySide)}側に約${lost}名の損害と組織率低下${extras.length ? `、${extras.join('・')}` : ''}。弾薬消費${Math.round(ammoNeed * ammoRatio)}/${ammoNeed}${ammoRatio < 1 ? '（不足で効果低下）' : ''}。`);
+      }
+
+      if (enemyCounterPower > 0) {
+        const counterLossRaw = Math.min(menOf(plan.units) * 0.12, enemyCounterPower * 0.30 * scale * (0.85 + rngRandom() * 0.3));
+        const counterLost = damageUnits(plan.units, Math.round(counterLossRaw), Math.min(12, (2 + enemyCounterPower / 70) * scale), { bombard: 1 });
+        report.counterBattery.push({ side: enemySide, targetSide: plan.side, power: Math.round(enemyCounterPower), loss: counterLost });
+        if (showLog) logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃し、約${counterLost}名の損害と砲撃制圧を与えた。`);
+      }
+
+      const friendlyNow = plan.isAttacker ? attNow : defNow;
+      const screenMen = screenMenOf(friendlyNow);
+      const bombardMen = menOf(plan.units);
+      const screenRatio = bombardMen > 0 ? screenMen / bombardMen : 1;
+      const enemyInfantry = plan.enemy.filter((u) => profileOf(u).isScreenBranch && orderOf.get(u) !== 'retreat');
+      if (screenRatio < 0.5 && menOf(enemyInfantry) >= 250) {
+        const vulnerability = Math.max(0.15, 1 - screenRatio / 0.5);
+        const counterattackPower = Math.min(menOf(enemyInfantry), bombardMen * 1.6);
+        const lossRaw = Math.min(bombardMen * 0.20, counterattackPower * 0.045 * vulnerability * scale * (0.85 + rngRandom() * 0.3));
+        const lostCounter = damageUnits(plan.units, Math.round(lossRaw), Math.min(18, (5 + vulnerability * 9) * scale), { bombard: 1 });
+        report.counterattack.push({ side: enemySide, targetSide: plan.side, screenRatio, loss: lostCounter });
+        if (showLog) logs.push(`【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲し、約${lostCounter}名の損害を与えた。砲撃には歩兵などの掩護が必要。`);
+      }
+    });
+
+    // 3. 直接戦闘。砲撃だけの側は直接戦闘を起こさないが、敵の攻撃・包囲では被弾する。
+    ({ att: attNow, def: defNow } = currentSides());
+    const directOrders = ['attack', 'encircle'];
+    const attDirect = attNow.filter((u) => directOrders.includes(orderOf.get(u)));
+    const defDirect = defNow.filter((u) => directOrders.includes(orderOf.get(u)));
+    if ((attDirect.length || defDirect.length) && attNow.length && defNow.length) {
+      const orderPower = (list, isDefender) => list.reduce((sum, u) => {
+        const order = orderOf.get(u);
+        const stat = calcGroundForceCombatPower([u], base, isDefender, battleState?.factions);
+        const mul = order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15;
+        return sum + stat.power * mul;
+      }, 0);
+      let attPower = orderPower(attNow, false);
+      let defPower = orderPower(defNow, true);
+      const fortMul = 1 + getEffectiveFortLevel(base) * 0.13 + Math.min(0.18, (base.minefields || 0) * 0.018);
+      defPower *= fortMul;
+      const encircleUnits = attNow.filter((u) => orderOf.get(u) === 'encircle');
+      const mobility = encircleUnits.reduce((a, u) => a + profileOf(u).mobilityPower + (profileOf(u).isScreenBranch ? (u.manpower || 0) / 350 : 0), 0);
+      const encircleFactor = encircleUnits.length ? Math.min(1, 0.35 + mobility / 90) : 0;
+      if (encircleFactor > 0) defPower *= 1 - encircleFactor * 0.16;
+      const attShare = attPower / Math.max(1, attPower + defPower);
+      const defShare = 1 - attShare;
+      const attLossRate = Math.min(0.17, 0.006 + defShare * 0.088) * scale;
+      const defLossRate = Math.min(0.18, 0.006 + attShare * 0.095) * scale;
+      const mineLoss = attDirect.length ? Math.round(menOf(attDirect) * Math.min(0.035, (base.minefields || 0) * 0.0035) * scale) : 0;
+      const attLost = damageUnits(attNow, Math.round(menOf(attNow) * attLossRate) + mineLoss,
+        Math.min(18, (3 + defShare * 11) * scale), { attack: 1, encircle: 0.82, defense: 0.62, bombard: 1.18, wait: 0.85, retreat: 0.4 });
+      const defLost = damageUnits(defNow, Math.round(menOf(defNow) * defLossRate),
+        Math.min(20, (3 + attShare * 11 + encircleFactor * 7) * scale), { attack: 1, encircle: 0.85, defense: 0.68, bombard: 1.15, wait: 0.9, retreat: 0.4 });
+      report.direct = { attPower: Math.round(attPower), defPower: Math.round(defPower), attLoss: attLost, defLoss: defLost, encircleFactor };
+      if (showLog) logs.push(`【直接戦闘・${base.short}】${ownerLabel(attSide)}側損害約${attLost}名／${ownerLabel(defSide)}側損害約${defLost}名（戦力比 ${Math.round(attShare * 100)}:${Math.round(defShare * 100)}${encircleFactor ? '・包囲圧力あり' : ''}${mineLoss ? `・地雷損害約${mineLoss}名` : ''}）。`);
+      if (defNow.length && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(3, Math.round(menOf(defNow) * 0.006 * scale))));
+    } else if (showLog && bombardPlans.length) {
+      logs.push(`【直接戦闘回避】${base.short}では砲撃戦のみが行われ、歩兵同士の直接戦闘は起きなかった。`);
+    }
+
+    // 4. 回復・崩壊・占領
+    ({ att: attNow, def: defNow } = currentSides());
+    [...attNow, ...defNow].forEach((u) => {
+      const order = orderOf.get(u);
+      if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale);
+      else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 3 * scale);
+      else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
+    });
+
+    const attMen = menOf(attNow), defMen = menOf(defNow);
+    const attOrg = orgOf(attNow), defOrg = orgOf(defNow);
+    const frontPct = attMen + defMen > 0 ? Math.max(0, Math.min(100, Math.round(attMen / (attMen + defMen) * 100))) : 0;
+    base.groundBattle = attNow.length && defNow.length
+      ? { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen }
+      : null;
+
+    const defenderCollapsed = defMen <= 0 || (defOrg <= 14 && attMen > defMen * 1.55) || (defOrg <= 24 && attMen > defMen * 3.5);
+    if (defenderCollapsed && attNow.length) {
+      if (occupationMenOf(attNow) >= 250) {
+        if (defMen > 0 && showLog) logs.push(`・${base.short}の${ownerLabel(defSide)}守備隊は組織的抵抗力を喪失し壊走・投降した。`);
+        logistics?.captureBase?.(base, attSide, battleState, logs);
+        report.captured = base.owner === attSide;
       } else {
-        base.groundUnits = base.groundUnits.filter((u) => !(!u.marching && isAllied(u.owner, attSide)));
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen, defMen, awaitingOccupation: true };
+        if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊は壊滅・崩壊したが、砲撃部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
+      }
+    } else if (attNow.length && ((attOrg <= 12 && defMen > attMen * 1.8) || (attOrg <= 22 && defMen > attMen * 3.5))) {
+      const route = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
+      const encircled = defNow.some((u) => orderOf.get(u) === 'encircle');
+      if (route && !encircled) {
+        attNow.forEach((u) => { u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' }; });
         base.groundBattle = null;
-        if (showLog) logs.push(`【攻勢頓挫】${base.short}へ突入した${ownerLabel(attSide)}上陸・攻撃部隊は損耗により撃退されました。`);
+        if (showLog) logs.push(`【攻勢頓挫・後退】${ownerLabel(attSide)}部隊は組織率低下により${route.dst.short}へ後退した。`);
+      } else {
+        base.groundUnits = (base.groundUnits || []).filter((u) => !attNow.includes(u));
+        base.groundBattle = null;
+        if (showLog) logs.push(encircled
+          ? `【包囲殲滅】${base.short}の${ownerLabel(attSide)}部隊は退路を遮断され投降・壊滅した。`
+          : `【攻勢頓挫】${base.short}の${ownerLabel(attSide)}部隊は撃退された。`);
       }
     }
-    return { logs, combatMarkers };
+
+    base.lastOperationReport = {
+      turn: battleState?.currentTurn || null,
+      logs: logs.slice(-12),
+      attMen: menOf(currentSides().att), defMen: menOf(currentSides().def),
+      fortLevel: base.fortLevel || 0, fortIntegrity: base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity),
+      minefields: base.minefields || 0
+    };
+    return { logs, combatMarkers, report };
   }
 
-  function processHourlyGroundOperations(battleState) {
+  function processHourlyGroundOperations(battleState, info = null) {
     const logistics = global.SolomonLogistics;
     const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b);
     const logs = [], combatMarkers = [];
@@ -289,7 +606,9 @@
       }
     });
 
-    if (turn % 3 === 0) {
+    // 戦略ターンでは行軍だけを72回進め、戦闘はターン末に1回解決する。
+    // ショートシナリオ（infoあり）では3時間ごとに作戦命令を解決する。
+    if (info?.turn && info.turn % 3 === 0) {
       baseList.forEach((b) => {
         const res = resolveBaseGroundBattle(b, battleState, playerSide, 3);
         logs.push(...res.logs);
@@ -308,11 +627,11 @@
     Object.entries(u.equipment||{}).forEach(([k,c])=>{ const cat = GROUND_WEAPON_TYPES[k]?.category||'infantryWeapon'; (groups[cat]=groups[cat]||{})[k]=c; });
     const cats = Object.keys(groups); if (cats.length<2) return {ok:false,reason:'分割できる兵科が1つしかありません'};
     const totalEq = Object.values(u.equipment||{}).reduce((a,c)=>a+c,0)||1;
-    const newUnits = cats.map((cat,i)=>{ const eq = groups[cat]; const share = Object.values(eq).reduce((a,c)=>a+c,0)/totalEq; return { ...u, id: u.id+'_'+cat, name: u.name+' '+(branches[cat]||cat)+'隊', manpower: Math.max(100, Math.round(u.manpower*share)), equipment: eq }; });
+    const newUnits = cats.map((cat,i)=>{ const eq = groups[cat]; const share = Object.values(eq).reduce((a,c)=>a+c,0)/totalEq; const nu = { ...u, id: u.id+'_'+cat, name: u.name+' '+(branches[cat]||cat)+'隊', manpower: Math.max(100, Math.round(u.manpower*share)), equipment: eq }; nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner); nu.operationOrderSource = 'auto'; return nu; });
     base.groundUnits.splice(idx,1,...newUnits);
     return {ok:true, names:newUnits.map(x=>x.name)};
   }
-  global.SolomonGround = { splitUnitByBranch,
+  global.SolomonGround = { splitUnitByBranch, OPERATION_ORDERS, BRANCH_LABELS, getUnitBranchProfile, getDefaultOperationOrder, getEffectiveOperationOrder, setOperationOrder, getEffectiveFortLevel,
     LAND_TERRAIN_TYPES,
     GROUND_WEAPON_ROWS,
     GROUND_WEAPON_TYPES,
