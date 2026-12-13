@@ -187,10 +187,10 @@
       const curBase = baseMap.get(curId);
       (curBase?.landRoutes || []).forEach((lr) => {
         const nextBase = baseMap.get(lr.to);
-        if (!nextBase || !isFriendly(nextBase.owner, ownerSide) || (lr.openedYear||0)>(strategicState.eraYear||1935)) return;
+        const railCond=global.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100;if (!nextBase || !isFriendly(nextBase.owner, ownerSide) || (lr.openedYear||0)>(strategicState.eraYear||1935) || railCond<=0) return;
         const isRail = lr.terrain === 'railway';
         const nm = Math.max(10, lr.nm || logi.calcNauticalMiles(curBase.lat, curBase.lon, nextBase.lat, nextBase.lon) || 80);
-        const weight = isRail ? (nm / 4.5) : (nm * (lr.terrain === 'jungle' ? 2.4 : 1.2));
+        const weight = (isRail ? (nm / 4.5) : (nm * (lr.terrain === 'jungle' ? 2.4 : 1.2))) * (railCond<50?2:1);
         const cand = (distScore.get(curId) ?? Infinity) + weight;
         if (cand < (distScore.get(lr.to) ?? Infinity)) {
           distScore.set(lr.to, cand);

@@ -305,7 +305,10 @@
     'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]]
   };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name,
+    id: `${from}|${to}`,
     kind: /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway',
+    chokepoint: /黄河|長江|青函/.test(name) ? 'bridge' : /正太|滇越|湘桂/.test(name) ? 'pass' : null,
+    capacity: /東海道|満鉄本線/.test(name) ? 900 : /公路|連絡路/.test(name) ? 160 : 550,
     openedYear: name.includes('1936年') ? 1936 : name.includes('1938年') ? 1938 : name.includes('1939年') ? 1939 : 0,
     via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 
@@ -705,7 +708,7 @@
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
-        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
       });
 
       const b = {

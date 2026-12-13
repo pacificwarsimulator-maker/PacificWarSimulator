@@ -371,12 +371,18 @@ function objectiveStatus(state){const h=ensureHistoricalSystems(state);if(!h.obj
 function processObjectives(state,date,logs){const h=ensureHistoricalSystems(state);if(!h.objectives)h.objectives={};OBJECTIVES.forEach(o=>{if(h.objectives[o.id])return;const due=date.year>o.year||(date.year===o.year&&date.month>=o.month);if(!due)return;const held=o.ids.filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;const achieved=held>=o.need;h.objectives[o.id]={achieved,expired:!achieved,bonus:achieved?o.bonus:0,held};logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成しました。戦略スコア+${o.bonus}。`:`【中間目標未達成】${o.title}（${o.desc}）は${held}/${o.need}拠点でした。`);});
  const homeland=['tokyo','osaka','kure','yokosuka','nagoya','sasebo'];const heldHomeland=homeland.filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;
  if(!h.finalJudgment&&!h.continueAfterJudgment&&(date.year>=1949||heldHomeland<=2)){const score=strategicScore(state,state.playerSide||'JP');const southern=['batavia','singapore','manila'].filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;let result='敗北',detail='本土主要拠点の過半を喪失しました。';if(date.year>=1949&&heldHomeland>=5&&southern>=2){result='大勝利';detail='南方資源圏と本土を保持したまま1948年末へ到達し、講和に持ち込みました。';}else if(date.year>=1949&&heldHomeland>=5){result='勝利';detail='本土を保持したまま1948年末へ到達しました。';}else if(date.year>=1949&&heldHomeland>=3){result='引き分け';detail='本土は保持しましたが、本土外の勢力圏を大きく失いました。';}h.finalJudgment={result,detail,score:score.total,year:date.year,month:date.month};logs.push(`【最終判定】${result}（戦略スコア${score.total}）${detail}このままサンドボックスとして続けることもできます。`);}}
+function ensureRailways(state){const h=ensureHistoricalSystems(state);if(!h.railways)h.railways={};(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]).forEach(rw=>{if(!h.railways[rw.id])h.railways[rw.id]={condition:100};h.railways[rw.id].condition=clamp(Number.isFinite(h.railways[rw.id].condition)?h.railways[rw.id].condition:100,0,100);});return h.railways;}
+function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
+function demolishRailway(state,baseId,railwayId){const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const route=(base.landRoutes||[]).find(lr=>lr.railwayId===railwayId);if(!route?.chokepoint)return{ok:false,reason:'破壊できる要衝区間ではありません。'};const can=(base.groundUnits||[]).some(u=>u.owner===base.owner&&!u.marching&&(u.category==='engineer'||Object.keys(u.equipment||{}).some(k=>/arty|gun|cannon|howitzer/.test(k))));if(!can)return{ok:false,reason:'橋梁破壊には工兵または砲兵が必要です。'};ensureRailways(state)[railwayId].condition=0;return{ok:true,summary:`${route.name}の要衝を破壊し、不通にしました。`};}
+function processRailways(state,logs){const railways=ensureRailways(state),defs=global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[];defs.forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);if(lowSec&&rec.condition>0&&Math.random()<0.08){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
+if(rec.condition<100){const repairBase=ends.find(b=>(b.groundUnits||[]).some(u=>u.owner===b.owner&&!u.marching&&u.category==='engineer'&&(u.manpower||0)>=500));if(repairBase&&(repairBase.cement||0)>=10&&(repairBase.steel||0)>=5){repairBase.cement-=10;repairBase.steel-=5;const before=rec.condition;rec.condition=Math.min(100,rec.condition+14);if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
 function processHistoricalSystems(state,date,logs=[]) {
 const h=ensureHistoricalSystems(state);
 processTimeline(state,date,logs);
 processShipping(state,logs);
 processMobilization(state);
 processChina(state,logs);
+processRailways(state,logs);
     processGroundReplenishment(state,logs);
 processObjectives(state,date,logs);
 return h;
@@ -389,5 +395,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
-startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES};
+startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways};
 })(window);

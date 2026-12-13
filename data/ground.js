@@ -66,6 +66,8 @@
     const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
     if (!route) return { ok: false, reason: `${fromBase.short}から指定拠点への陸路がありません。` };
     if ((route.openedYear || 0) > (battleState?.eraYear || 1935)) return { ok: false, reason: `${route.name}は${route.openedYear}年開通のため、まだ利用できません。` };
+    const railCond = global.SolomonHistorical?.railwayCondition?.(battleState, route.railwayId) ?? 100;
+    if (railCond <= 0) return { ok: false, reason: `${route.name}は不通のため行軍できません。工兵で復旧してください。` };
     const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
     if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。' };
 
@@ -81,7 +83,7 @@
         heavyKeys.forEach(([wk, cnt]) => blockedWeapons.push(`${GROUND_WEAPON_TYPES[wk].name}×${cnt}`));
         return;
       }
-      u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: route.nm || 15, terrain: terrain.key };
+      u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: (route.nm || 15) * (railCond < 50 ? 2 : 1), terrain: terrain.key };
       movedNames.push(u.name);
     });
     if (!movedNames.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。` };
