@@ -24,7 +24,7 @@
       else if (r < 0.10) t = Math.abs(base.lat||30) < 23 ? 'jungle' : 'forest'; else if (r < 0.16) t = 'forest'; else if (r < 0.21) t = 'hill'; else if (r < 0.24) t = 'mountain'; else if (r < 0.27) t = 'paddy'; else if (r < 0.29) t = 'village'; else if (r < 0.30 && (base.portLv||0) > 0) t = 'beach'; else if (r < 0.31) t = 'fort'; else if ((base.fortLevel||0) >= 1 && r < 0.31 + (base.fortLevel||0)*0.02) t = ['pillbox','mg','atobstacle','fort'][Math.floor(srnd()*4)]; else if ((base.minefields||0) > 0 && r < 0.31 + (base.fortLevel||0)*0.02 + (base.minefields||0)*0.015) t = 'mine';
       terrain[y][x] = t;
     } }
-    [...mine0, ...enemy0].forEach((u) => { u.ap = 4; });
+    [...mine0, ...enemy0].forEach((u) => { u.ap = 4; u.initialManpower = u.manpower; });
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;';
     document.body.appendChild(modal);
@@ -64,10 +64,10 @@
         if (!selected) return;
         const dist = Math.abs(selected.tx - x) + Math.abs(selected.ty - y);
         if (u && u.owner !== playerSide) {
-          if (dist > 2) { logLines.push('敵が遠すぎます（射程2マス）。接近してください。'); render(); return; }
+          const hasArty = Object.keys(selected.equipment||{}).some(k=>/75mm|150mm|howitzer|field|mortar/.test(k)); const range = hasArty ? 4 : 2; if (dist > range) { logLines.push(`敵が遠すぎます（射程${range}マス）。接近してください。`); render(); return; } if (dist>2) logLines.push('【砲撃】砲兵の間接射撃！');
           if ((selected.ap ?? 4) < 2) { logLines.push('行動力不足で攻撃できません（必要2）。'); render(); return; } selected.ap -= 2; const nightMul = ((hour%24)>=18||(hour%24)<6) ? 0.6 : 1; const flank = mine.filter(m=>Math.abs(m.tx-u.tx)+Math.abs(m.ty-u.ty)<=2).length; const flankMul = flank>=2 ? 1.5 : 1; if (flank>=2) logLines.push('【側面攻撃】複数方向からの攻撃で損害増大！'); const loss = Math.min(u.manpower, Math.round(selected.manpower * 0.03 * (0.6 + rng()) * nightMul * flankMul / TERRAIN[terrain[u.ty][u.tx]].def));
           u.manpower -= loss; logLines.push(`【攻撃】${selected.name}が${u.name}を攻撃、約${loss}名の損害。`);
-          if (u.manpower <= 0) { base.groundUnits = base.groundUnits.filter((v) => v !== u); logLines.push(`・${u.name}は壊滅した。`); }
+          if (u.manpower <= 0) { base.groundUnits = base.groundUnits.filter((v) => v !== u); logLines.push(`・${u.name}は壊滅した。`); } else if (u.manpower < (u.initialManpower||u.manpower)*0.35 && rng()<0.5) { u.tx = Math.min(W-1,u.tx+2); logLines.push(`【退却】${u.name}は士気が崩れ後退した！`); }
           hour += 1; render(); return;
         }
         if (!u) {
