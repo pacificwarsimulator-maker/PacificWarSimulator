@@ -40,7 +40,7 @@
         const bg = u ? (u.owner === playerSide ? 'linear-gradient(180deg,#0284c7,#075985)' : 'linear-gradient(180deg,#dc2626,#7f1d1d)') : TERRAIN[terrain[y][x]].bg;
         const label = u ? `${u.name.slice(0, 4)}<br>${u.manpower}${u.owner===playerSide?' AP'+(u.ap??4):''}` : isBase ? base.short : TERRAIN[terrain[y][x]].icon;
         const reach = selected && !u && (Math.abs(selected.tx-x)+Math.abs(selected.ty-y)) <= 3 && TERRAIN[terrain[y][x]].cost <= (selected.ap??4); const sel = selected && u === selected ? 'filter:brightness(1.5);' : reach ? 'filter:brightness(1.35) saturate(1.4);' : '';
-        grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#fff;font-size:11px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;cursor:pointer;margin-bottom:-16px;${y%2?'transform:translateX(50%);':''}">${label}</div>`;
+        grid += `<div data-cell="${x},${y}" style="background:${bg};${sel}clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#fff;font-size:11px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;aspect-ratio:1.1547;cursor:pointer;margin-bottom:-24%;${y%2?'transform:translateX(50%);':''}">${label}</div>`;
       }
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:12px;max-width:720px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
         <b style="font-size:15px;">⚔ ${base.name} 戦術戦闘</b> <span style="color:#fde68a;">経過 ${hour}時間 / 72時間 ${(hour%24)>=18||(hour%24)<6?'🌙夜間（移動・命中低下）':'☀昼間'}</span>
