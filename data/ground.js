@@ -420,7 +420,7 @@
     const retreatSide = (list, side, enemyList) => {
       const retreating = list.filter((u) => orderOf.get(u) === 'retreat');
       if (!retreating.length) return;
-      const route = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side)) })).find((x) => x.dst);
+      const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side)) })).find((x) => x.dst);
       const pursuers = enemyList.filter((u) => ['attack', 'encircle'].includes(orderOf.get(u)));
       if (pursuers.length) {
         const pursuitLoss = Math.round(menOf(retreating) * 0.035 * terrain.retreatLoss * scale * (0.8 + rngRandom() * 0.4));
@@ -429,7 +429,7 @@
       }
       retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
         u.operationOrder = 'wait'; u.operationOrderSource = 'auto'; u.reserve = false;
-        if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' };
+        if (route) u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: (route.lr.nm || 15)*(((global.SolomonHistorical?.railwayCondition?.(battleState,route.lr.railwayId)??100)<50)?2:1), terrain: route.lr.terrain || 'coastal_track' };
       });
       if (showLog) logs.push(route
         ? `【後退】${ownerLabel(side)}部隊は${route.dst.short}へ後退を開始した。`
@@ -453,7 +453,7 @@
       if (isAllied(base.owner, side)) sources.push(base);
       (base.landRoutes || []).forEach((lr) => {
         const dst = baseList.find((x) => x.id === lr.to);
-        if (dst && isAllied(dst.owner, side) && !sources.includes(dst)) sources.push(dst);
+        if (dst && isAllied(dst.owner, side) && !sources.includes(dst) && (global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0) sources.push(dst);
       });
       let remaining = need, paid = 0;
       sources.forEach((src) => {
@@ -541,7 +541,7 @@
       const orgLoss = Math.min(16, (2.5 + effectivePower / 55) * scale / Math.sqrt(fortProtection));
       const lost = damageUnits(plan.enemy, Math.round(rawLoss), orgLoss, { attack: 0.9, defense: 0.75, bombard: 1.15, encircle: 0.9, wait: 1, retreat: 0.4 });
       let baseDamage = { destroyed: [], fortText: '', mineText: '' };
-      if (plan.isAttacker) baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage);
+      if (plan.isAttacker) { baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage); const railText=global.SolomonHistorical?.damageRailwaysByBombardment?.(battleState,base,effectivePower,scale); if(railText) baseDamage.destroyed.push(railText); }
       const detail = {
         side: plan.side, power: Math.round(plan.power), effectivePower: Math.round(effectivePower),
         ammoNeed, ammoRatio, enemyLoss: lost, destroyed: baseDamage.destroyed,
@@ -729,7 +729,7 @@
         if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊は壊滅・崩壊したが、砲撃部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
       }
     } else if (attNow.length && !attackerReserveCommitted && ((attOrg <= 12 && defMen > attMen * 1.8) || (attOrg <= 22 && defMen > attMen * 3.5))) {
-      const route = (base.landRoutes || []).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
+      const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
       const encircled = defNow.some((u) => orderOf.get(u) === 'encircle');
       if (route && !encircled) {
         attNow.forEach((u) => { u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' }; });

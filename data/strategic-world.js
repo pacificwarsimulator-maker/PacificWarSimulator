@@ -304,11 +304,17 @@
     'rangoon|lashio':[[17.8,95.8],[19.5,96.0],[21.0,96.1],[21.9,96.1],[22.6,97.2]],
     'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]]
   };
+  const RAIL_CHOKEPOINTS = {
+    'beiping|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
+    'nanchang|wuhan':'bridge', 'nanjing|wuhan':'bridge', 'ominato|muroran':'ferry',
+    'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
+    'changsha|guilin':'pass', 'guilin|liuzhou':'pass'
+  };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name,
     id: `${from}|${to}`,
     kind: /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway',
-    chokepoint: /黄河|長江|青函/.test(name) ? 'bridge' : /正太|滇越|湘桂/.test(name) ? 'pass' : null,
-    capacity: /東海道|満鉄本線/.test(name) ? 900 : /公路|連絡路/.test(name) ? 160 : 550,
+    chokepoint: RAIL_CHOKEPOINTS[`${from}|${to}`] || null,
+    capacity: Math.round((/東海道|満鉄本線/.test(name) ? 900 : /公路|連絡路|水運|連絡船/.test(name) ? 160 : 550) * (RAIL_CHOKEPOINTS[`${from}|${to}`] ? 0.6 : 1)),
     openedYear: name.includes('1936年') ? 1936 : name.includes('1938年') ? 1938 : name.includes('1939年') ? 1939 : 0,
     via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 

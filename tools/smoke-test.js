@@ -365,10 +365,12 @@ try {
   const seaPts=[[38.9,121.6],...globalThis.SolomonSeaRoute.buildSeaWaypoints([38.9,121.6],[33.9,130.9])];
   check('海上輸送航路が陸地を横切らない',seaPts.every((pt,i)=>i===0||!globalThis.SolomonSeaRoute.segmentCrossesLand(seaPts[i-1],pt)));
   check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='niigata')?.via.length>=3);
-  const railBase=hs.bases.find(b=>b.id==='nanjing');railBase.owner='JP';railBase.cement=100;railBase.steel=100;railBase.groundUnits=[{id:'eng1',name:'工兵隊',owner:'JP',category:'engineer',manpower:800,orgPct:100,equipment:{}}];
+  const railBase=hs.bases.find(b=>b.id==='nanjing');railBase.owner='JP';railBase.cement=100;railBase.iron=100;railBase.groundUnits=[{id:'eng1',name:'工兵隊',owner:'JP',category:'engineer',manpower:800,orgPct:100,equipment:{}}];
   const choke=railBase.landRoutes.find(lr=>lr.chokepoint);const dem=hist.demolishRailway(hs,'nanjing',choke.railwayId);
   check('要衝区間を破壊して不通にできる',dem.ok&&hist.railwayCondition(hs,choke.railwayId)===0);
-  hist.processHistoricalSystems(hs,{year:1935,month:2},[]);check('工兵が鉄道を復旧する',hist.railwayCondition(hs,choke.railwayId)>0);
+  hist.setRailwayRepairPriority(hs,choke.railwayId);hist.processHistoricalSystems(hs,{year:1935,month:2},[]);check('工兵が鉄道を復旧する',hist.railwayCondition(hs,choke.railwayId)>=22);
+  const oldRoute=railBase.landRoutes[0];delete oldRoute.railwayId;delete oldRoute.chokepoint;hist.ensureRailways(hs);check('旧セーブの陸路へ鉄道IDを補完する',Boolean(oldRoute.railwayId));
+  const beforeRail=hist.railwayCondition(hs,choke.railwayId);hist.damageRailwaysByBombardment(hs,railBase,300,1);check('砲撃で鉄道状態が悪化する',hist.railwayCondition(hs,choke.railwayId)<beforeRail);
 }
 
 console.log('[3] 240ターン進行');

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlrrbwh">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlru3od">
 </head>
 <body>
 
@@ -138,30 +138,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/ships.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/ships-jp.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/ships-allies.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/aircraft.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/ground.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/tech-tree.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/historical-systems.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/logistics.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/recon-combat.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxlrrbwh"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxlrrbwh"></script>
-<script src="./data/strategic-world.js?v=20261213-mxlrrbwh"></script>
-<script src="./map/coastline-data.js?v=20261213-mxlrrbwh"></script>
-<script src="./map/sea-route.js?v=20261213-mxlrrbwh"></script>
-<script src="./map/strategic-map.js?v=20261213-mxlrrbwh"></script>
-<script src="./ui/common.js?v=20261213-mxlrrbwh"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxlrrbwh"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxlrrbwh"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxlrrbwh"></script>
+<script src="./game/rng.js?v=20261213-mxlru3od"></script>
+<script src="./data/ships.js?v=20261213-mxlru3od"></script>
+<script src="./data/ships-jp.js?v=20261213-mxlru3od"></script>
+<script src="./data/ships-allies.js?v=20261213-mxlru3od"></script>
+<script src="./data/aircraft.js?v=20261213-mxlru3od"></script>
+<script src="./data/ground.js?v=20261213-mxlru3od"></script>
+<script src="./data/tech-tree.js?v=20261213-mxlru3od"></script>
+<script src="./game/historical-systems.js?v=20261213-mxlru3od"></script>
+<script src="./game/logistics.js?v=20261213-mxlru3od"></script>
+<script src="./game/recon-combat.js?v=20261213-mxlru3od"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxlru3od"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxlru3od"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxlru3od"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxlru3od"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxlru3od"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxlru3od"></script>
+<script src="./data/strategic-world.js?v=20261213-mxlru3od"></script>
+<script src="./map/coastline-data.js?v=20261213-mxlru3od"></script>
+<script src="./map/sea-route.js?v=20261213-mxlru3od"></script>
+<script src="./map/strategic-map.js?v=20261213-mxlru3od"></script>
+<script src="./ui/common.js?v=20261213-mxlru3od"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxlru3od"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxlru3od"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxlru3od"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -459,9 +459,10 @@
       const marchBtns = ((b.landRoutes || []).length ? '<button type="button" class="chip" id="btn-ground-move">陸上部隊編成・移動／進撃</button>' : '') + (ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '');
       const hasOwnUnits = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
       const battleBtn = hasOwnUnits ? `<button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button>` : '';
+      const repairBtns=ownBase?railStates.map(({lr,cond})=>`<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}" ${strategicState.historical?.railwayRepairPriority===lr.railwayId?'disabled':''}>${strategicState.historical?.railwayRepairPriority===lr.railwayId?'復旧優先中':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
       const demolishBtns=ownBase?(b.landRoutes||[]).filter(lr=>lr.chokepoint&&(window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100)>0).map(lr=>`<button type="button" class="chip warn" data-demolish-rail="${lr.railwayId}">要衝破壊: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
       const expansionBtns=ownBase?`<button type="button" class="chip" id="btn-expand-port">港湾拡張 Lv${b.portLv||0}</button><button type="button" class="chip" id="btn-expand-air">飛行場拡張 Lv${b.airbaseLv||0}</button>`:'';
-      const baseActionsHtml = `<div class="chip-row">${battleBtn}${marchBtns}${expansionBtns}${demolishBtns}<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄プール・工場生産</button>' : ''}</div>`;
+      const baseActionsHtml = `<div class="chip-row">${battleBtn}${marchBtns}${expansionBtns}${repairBtns}${demolishBtns}<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄プール・工場生産</button>' : ''}</div>`;
 
       const dockedFleets = isInland ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
       const dockedHtml = isInland
@@ -480,6 +481,7 @@
       if ($('btn-fortify')) $('btn-fortify').onclick = () => { const fc = 50*((b.fortLevel||0)+1); if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.round(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
       if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.round(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
       if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
+      bindAll(det,'data-repair-rail',(id)=>{window.SolomonHistorical.setRailwayRepairPriority(strategicState,id);addStratLog('【鉄道復旧】優先区間を設定しました。工兵500名以上とセメント・鉄鋼で復旧が進みます。');renderDetailPanel();});
       bindAll(det,'data-demolish-rail',async(id)=>{if(!await window.confirmDialog('この要衝区間を破壊して不通にしますか？自軍の輸送・行軍も止まります。'))return;const r=window.SolomonHistorical.demolishRailway(strategicState,b.id,id);addStratLog(r.ok?r.summary:`破壊不可: ${r.reason}`,'combat');updateAll();});
       if ($('btn-expand-port')) $('btn-expand-port').onclick=()=>{const r=api.startBaseExpansion(strategicState,b,'port');addStratLog(r.ok?`【基地建設】${b.short}港湾拡張を開始（残${r.job.daysLeft}日）。`:`港湾拡張不可: ${r.reason}`);renderDetailPanel();};
       if ($('btn-expand-air')) $('btn-expand-air').onclick=()=>{const r=api.startBaseExpansion(strategicState,b,'airfield');addStratLog(r.ok?`【基地建設】${b.short}飛行場拡張を開始（残${r.job.daysLeft}日）。`:`飛行場拡張不可: ${r.reason}`);renderDetailPanel();};
