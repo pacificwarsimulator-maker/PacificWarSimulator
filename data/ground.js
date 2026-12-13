@@ -277,6 +277,66 @@
     return lv * integrity / 100;
   }
 
+  // AI運用: 守備側は強い歩兵・機甲を予備へ回し、攻撃側は突破口が開いたら歩兵を突入させる。
+  function prepareAiOperationOrders(ctx, list, isDefenderSide) {
+    const { base, breakthrough, currentTurn, orderOf, playerSide } = ctx;
+    const profileOf = (u) => getUnitBranchProfile(u);
+    const aiUnits = list.filter((u) => u.owner !== playerSide);
+    if (!isDefenderSide && breakthrough >= 50) {
+      aiUnits.forEach((u) => {
+        if (profileOf(u).isScreenBranch && orderOf.get(u) === 'bombard') orderOf.set(u, 'attack');
+      });
+    }
+    if (!isDefenderSide && breakthrough < 25 && (base.fortLevel || 0) >= 3 && aiUnits.some((u) => profileOf(u).hasArtillery)) {
+      aiUnits.forEach((u) => {
+        if (profileOf(u).isScreenBranch && orderOf.get(u) === 'attack') orderOf.set(u, 'defense');
+      });
+    }
+    const screen = aiUnits.filter((u) => profileOf(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(orderOf.get(u)));
+    const screenMen = screen.reduce((a, u) => a + (u.manpower || 0), 0);
+    const candidates = screen.filter((u) => (u.orgPct ?? 100) >= 55 && (u.reserveCooldownUntilTurn || 0) < currentTurn && (u.manpower || 0) <= screenMen * 0.4)
+      .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
+    const mayReserve = isDefenderSide || breakthrough >= 50;
+    if (mayReserve && screen.length >= 2 && candidates.length) {
+      const reserveUnit = candidates[0];
+      orderOf.set(reserveUnit, 'defense');
+      reserveUnit.operationOrder = 'defense';
+      reserveUnit.operationOrderSource = 'auto';
+      reserveUnit.reserve = true;
+    }
+  }
+
+  function createDamageUnits(ctx) {
+    const { base, battleState, currentTurn, orderOf, scale } = ctx;
+    return (list, totalLoss, orgLoss, exposure = {}) => {
+    const targets = list.filter((u) => (u.manpower || 0) > 0);
+    const weights = targets.map((u) => Math.max(1, (u.manpower || 0) * (exposure[orderOf.get(u)] ?? 1) * (isReserveActive(u, orderOf.get(u), currentTurn) ? 0.45 : 1)));
+    const weightTotal = weights.reduce((a, v) => a + v, 0);
+    let lost = 0;
+    targets.forEach((u, i) => {
+      if (totalLoss <= 0 && orgLoss <= 0) return;
+      const share = totalLoss > 0 ? Math.min(u.manpower, Math.max(0, Math.round(totalLoss * weights[i] / Math.max(1, weightTotal)))) : 0;
+      u.manpower = Math.max(0, (u.manpower || 0) - share);
+      u.orgPct = Math.max(0, Math.min(100, (u.orgPct ?? 100) - orgLoss));
+      lost += share;
+      Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
+        if (cnt > 0 && share > 0 && rngRandom() < Math.min(0.35, 0.04 * scale + share / Math.max(500, u.manpower + share))) {
+          u.equipment[wk] = cnt - 1;
+        }
+      });
+    });
+    base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
+    if (lost > 0 && battleState?.historical) {
+      const owners=[...new Set(targets.map(u=>u.owner))];
+      owners.forEach(owner=>{
+        const medical=global.SolomonHistorical?.supportManpower?.(base,owner,'medical')||0;
+        if(medical>0){const back=Math.round(lost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
+      });
+    }
+    return lost;
+  };
+  }
+
   function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 72, options = {}) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
@@ -335,34 +395,9 @@
     const menOf = (list) => list.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
     const orgOf = (list) => { const men = menOf(list); return men > 0 ? list.reduce((a, u) => a + (u.orgPct ?? 100) * Math.max(0, u.manpower || 0), 0) / men : 0; };
     const profileOf = (u) => getUnitBranchProfile(u);
-    // AI運用: 守備側は強い歩兵・機甲を予備へ回し、攻撃側は突破口が開いたら歩兵を突入させる。
-    const prepareAI = (list, isDefenderSide) => {
-      const aiUnits = list.filter((u) => u.owner !== playerSide);
-      if (!isDefenderSide && breakthrough >= 50) {
-        aiUnits.forEach((u) => {
-          if (profileOf(u).isScreenBranch && orderOf.get(u) === 'bombard') orderOf.set(u, 'attack');
-        });
-      }
-      if (!isDefenderSide && breakthrough < 25 && (base.fortLevel || 0) >= 3 && aiUnits.some((u) => profileOf(u).hasArtillery)) {
-        aiUnits.forEach((u) => {
-          if (profileOf(u).isScreenBranch && orderOf.get(u) === 'attack') orderOf.set(u, 'defense');
-        });
-      }
-      const screen = aiUnits.filter((u) => profileOf(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(orderOf.get(u)));
-      const screenMen = screen.reduce((a, u) => a + (u.manpower || 0), 0);
-      const candidates = screen.filter((u) => (u.orgPct ?? 100) >= 55 && (u.reserveCooldownUntilTurn || 0) < currentTurn && (u.manpower || 0) <= screenMen * 0.4)
-        .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
-      const mayReserve = isDefenderSide || breakthrough >= 50;
-      if (mayReserve && screen.length >= 2 && candidates.length) {
-        const reserveUnit = candidates[0];
-        orderOf.set(reserveUnit, 'defense');
-        reserveUnit.operationOrder = 'defense';
-        reserveUnit.operationOrderSource = 'auto';
-        reserveUnit.reserve = true;
-      }
-    };
-    prepareAI(attUnitsAll, false);
-    prepareAI(defUnitsAll, true);
+    const aiCtx = { base, breakthrough, currentTurn, orderOf, playerSide };
+    prepareAiOperationOrders(aiCtx, attUnitsAll, false);
+    prepareAiOperationOrders(aiCtx, defUnitsAll, true);
     const artilleryPowerOf = (list) => list.reduce((a, u) => a + profileOf(u).artilleryPower * ((u.orgPct ?? 100) / 100), 0);
     const screenMenOf = (list) => list.reduce((a, u) => {
       const order = orderOf.get(u), profile = profileOf(u);
@@ -377,33 +412,7 @@
       return a + (profileOf(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(order) ? (u.manpower || 0) : 0);
     }, 0);
 
-    const damageUnits = (list, totalLoss, orgLoss, exposure = {}) => {
-      const targets = list.filter((u) => (u.manpower || 0) > 0);
-      const weights = targets.map((u) => Math.max(1, (u.manpower || 0) * (exposure[orderOf.get(u)] ?? 1) * (isReserveActive(u, orderOf.get(u), currentTurn) ? 0.45 : 1)));
-      const weightTotal = weights.reduce((a, v) => a + v, 0);
-      let lost = 0;
-      targets.forEach((u, i) => {
-        if (totalLoss <= 0 && orgLoss <= 0) return;
-        const share = totalLoss > 0 ? Math.min(u.manpower, Math.max(0, Math.round(totalLoss * weights[i] / Math.max(1, weightTotal)))) : 0;
-        u.manpower = Math.max(0, (u.manpower || 0) - share);
-        u.orgPct = Math.max(0, Math.min(100, (u.orgPct ?? 100) - orgLoss));
-        lost += share;
-        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
-          if (cnt > 0 && share > 0 && rngRandom() < Math.min(0.35, 0.04 * scale + share / Math.max(500, u.manpower + share))) {
-            u.equipment[wk] = cnt - 1;
-          }
-        });
-      });
-      base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
-      if (lost > 0 && battleState?.historical) {
-        const owners=[...new Set(targets.map(u=>u.owner))];
-        owners.forEach(owner=>{
-          const medical=global.SolomonHistorical?.supportManpower?.(base,owner,'medical')||0;
-          if(medical>0){const back=Math.round(lost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
-        });
-      }
-      return lost;
-    };
+    const damageUnits = createDamageUnits({ base, battleState, currentTurn, orderOf, scale });
 
     // 敵不在の敵拠点は、占領戦力がある場合だけ占領する。砲兵だけでは占領できない。
     if (attUnitsAll.length && !defUnitsAll.length) {
