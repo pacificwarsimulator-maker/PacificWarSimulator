@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxltvt2p">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxlv2ajl">
 </head>
 <body>
 
@@ -93,13 +93,13 @@
 </div>
 
 <div id="tech-modal" class="modal-backdrop"><div class="modal-card tree-modal-wide"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#ffe58f;">技術開発・戦訓ドクトリン体系（5系統・階層＆排他分岐ツリー）</div><button type="button" class="close-btn" data-close-modal="tech-modal">閉じる ✕</button></div><div id="tech-modal-body"></div></div></div>
-<div id="logistics-summary-modal" class="modal-backdrop"><div class="modal-card" style="max-width:740px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">国家兵站総括サマリー（12物資総量・純増減・原料不足拠点）</div><button type="button" class="close-btn" data-close-modal="logistics-summary-modal">閉じる ✕</button></div><div id="logistics-summary-body"></div></div></div>
+<div id="logistics-summary-modal" class="modal-backdrop"><div class="modal-card" style="max-width:740px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">国家兵站総括サマリー（13物資総量・純増減・原料不足拠点）</div><button type="button" class="close-btn" data-close-modal="logistics-summary-modal">閉じる ✕</button></div><div id="logistics-summary-body"></div></div></div>
 <div id="facility-modal" class="modal-backdrop"><div class="modal-card" style="max-width:740px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#fcd34d;">産業施設の新設・増築 ＆ 大規模鉱床地質試掘</div><button type="button" class="close-btn" data-close-modal="facility-modal">閉じる ✕</button></div><div id="facility-modal-body"></div></div></div>
 <div id="dock-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">造船工廠・泊地兵装改装（Refit）・損傷修理ドック</div><button type="button" class="close-btn" data-close-modal="dock-modal">閉じる ✕</button></div><div id="dock-modal-body"></div></div></div>
 <div id="factory-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">軍需工場生産＆国家備蓄プール（日本本土拠点限定出し入れ）</div><button type="button" class="close-btn" data-close-modal="factory-modal">閉じる ✕</button></div><div id="factory-modal-body"></div></div></div>
 <div id="convoy-modal" class="modal-backdrop"><div class="modal-card" style="max-width:680px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5eead4;">定期輸送網設定（海上船団航路・陸路/鉄道定期輸送）</div><button type="button" class="close-btn" data-close-modal="convoy-modal">閉じる ✕</button></div><div id="convoy-modal-body"></div></div></div>
 <div id="ferry-modal" class="modal-backdrop"><div class="modal-card" style="max-width:620px;"><div class="modal-head"><div id="ferry-modal-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">基地間自力空輸（フェリー移動）</div><button type="button" class="close-btn" data-close-modal="ferry-modal">閉じる ✕</button></div><div id="ferry-modal-body"></div></div></div>
-<div id="load-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">拠点からの地上部隊・12物資・備蓄機材積載（Loading）</div><button type="button" class="close-btn" data-close-modal="load-modal">閉じる ✕</button></div><div id="load-modal-body"></div></div></div>
+<div id="load-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">拠点からの地上部隊・13物資・備蓄機材積載（Loading）</div><button type="button" class="close-btn" data-close-modal="load-modal">閉じる ✕</button></div><div id="load-modal-body"></div></div></div>
 <div id="strat-split-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;"><div class="modal-head"><div id="strat-split-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">艦隊分離・分遣隊編制</div><button type="button" class="close-btn" data-close-modal="strat-split-modal">閉じる ✕</button></div><div id="strat-split-body"></div></div></div>
 <div id="catalog-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div style="font-weight:bold;font-size:13px;color:#ffd166;">海軍情報部・識別図譜（開発済・識別済兵器一覧）</div><button type="button" class="close-modal-btn" data-close-modal="catalog-modal">閉じる ✕</button></div><div id="catalog-body"></div></div></div>
 <div id="faction-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・11陣営外交ステータス（1935〜1948）</div><button type="button" class="close-btn" data-close-modal="faction-modal">閉じる ✕</button></div><div id="faction-modal-body"></div></div></div>
@@ -138,30 +138,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxltvt2p"></script>
-<script src="./data/ships.js?v=20261213-mxltvt2p"></script>
-<script src="./data/ships-jp.js?v=20261213-mxltvt2p"></script>
-<script src="./data/ships-allies.js?v=20261213-mxltvt2p"></script>
-<script src="./data/aircraft.js?v=20261213-mxltvt2p"></script>
-<script src="./data/ground.js?v=20261213-mxltvt2p"></script>
-<script src="./data/tech-tree.js?v=20261213-mxltvt2p"></script>
-<script src="./game/historical-systems.js?v=20261213-mxltvt2p"></script>
-<script src="./game/logistics.js?v=20261213-mxltvt2p"></script>
-<script src="./game/recon-combat.js?v=20261213-mxltvt2p"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxltvt2p"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxltvt2p"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxltvt2p"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxltvt2p"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxltvt2p"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxltvt2p"></script>
-<script src="./data/strategic-world.js?v=20261213-mxltvt2p"></script>
-<script src="./map/coastline-data.js?v=20261213-mxltvt2p"></script>
-<script src="./map/sea-route.js?v=20261213-mxltvt2p"></script>
-<script src="./map/strategic-map.js?v=20261213-mxltvt2p"></script>
-<script src="./ui/common.js?v=20261213-mxltvt2p"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxltvt2p"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxltvt2p"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxltvt2p"></script>
+<script src="./game/rng.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/ships.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/ships-jp.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/ships-allies.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/aircraft.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/ground.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/tech-tree.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/historical-systems.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/logistics.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/recon-combat.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxlv2ajl"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxlv2ajl"></script>
+<script src="./data/strategic-world.js?v=20261213-mxlv2ajl"></script>
+<script src="./map/coastline-data.js?v=20261213-mxlv2ajl"></script>
+<script src="./map/sea-route.js?v=20261213-mxlv2ajl"></script>
+<script src="./map/strategic-map.js?v=20261213-mxlv2ajl"></script>
+<script src="./ui/common.js?v=20261213-mxlv2ajl"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxlv2ajl"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxlv2ajl"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxlv2ajl"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -401,7 +401,7 @@
       if (!isFriendlyOwner(b.owner, playerSide)) {
         const relLabel = b.owner === 'NEUTRAL' ? '中立・未確認' : (api.areFactionsAtWar?.(b.owner, playerSide, dInfo.year, dInfo.month) ? '交戦国（敵）' : '非交戦国');
         const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空Lv.${b.airbaseLv} / ${isInland ? '内陸工業都市' : `港湾Lv.${b.portLv}`}${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">12物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
+        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空Lv.${b.airbaseLv} / ${isInland ? '内陸工業都市' : `港湾Lv.${b.portLv}`}${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">13物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
         if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
         return;
       }

@@ -98,6 +98,7 @@ steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,ci
 });
 if (!h.railStock||typeof h.railStock!=='object') h.railStock={};
 FACTIONS.forEach((side)=>{if(!h.railStock[side]||typeof h.railStock[side]!=='object')h.railStock[side]={...RAIL_STOCK_BASE[side],priority:'military'};});
+if(!Array.isArray(h.medicalReturns))h.medicalReturns=[];h.medicalReturns=h.medicalReturns.filter(r=>r&&Number.isFinite(r.men)&&r.men>0);
 if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,security:{}};
 if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmistice:year>=1943,germanySurrender:year>=1945,sovietEntry:false};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
@@ -184,6 +185,7 @@ return unit;
 function queueDecision(state,id,logs) {
 const h=ensureHistoricalSystems(state);
 if (h.decisionsDone[id] || h.pendingDecisions.includes(id)) return;
+if ((h.decisionRetryAfter?.[id]||0)>(state.currentTurn||1)) return;
 if ((state.playerSide||'JP')==='JP') { h.pendingDecisions.push(id); logs?.push(`${DECISIONS[id].title}について判断が必要です。`);}
 else applyDecision(state,id,true,logs);
 }
@@ -218,7 +220,7 @@ const bangkok=(state.bases||[]).find(b=>b.id==='bangkok'); if(bangkok)bangkok.ac
 logs.push('タイの通行権と基地使用権を獲得しました。マレー方面作戦が容易になりました。');
 } else if (id==='thai_burma_railway') {
 const r=startRailwayConstruction(state,'bangkok','newRail','rangoon',{waiveEngineers:true,daysOverride:420,owner:state.playerSide||'JP'});
-if(!r.ok){delete h.decisionsDone[id];logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。条件が整えば次ターン以降に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
+if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter=h.decisionRetryAfter||{};h.decisionRetryAfter[id]=(state.currentTurn||1)+40;logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。約4か月後に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
 }
 return {ok:true};
 }
@@ -398,7 +400,7 @@ function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRa
 function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(state,railwayId,owner);const turn=state.currentTurn||1;const rec=state.historical?.railUsage?.turns?.[turn]?.routes?.[railwayId];const used=Number.isFinite(rec?.used)?Math.max(0,rec.used):0;return{capacity:cap,used,ratio:cap>0?used/cap:0,turn};}
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
 function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の指定が不正です。'};h.railStock[side].priority=priority;return{ok:true,priority};}
-function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const steel=h.mobilization[side]?.steelAllocation||{};const buildMul=0.6+((steel.army||0.18)+(steel.civilian||0.14))*1.4;const atWar=FACTIONS.some(o=>isWarPair(side,o,state));const wear=atWar?0.003:0.0008;rs.locomotives=clamp(rs.locomotives+Math.round(civilian*0.06*buildMul)-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons+Math.round(civilian*1.2*buildMul)-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*90+Math.min(400,baseCoal*0.01)+base.coal*0.02)*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
+function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const steel=h.mobilization[side]?.steelAllocation||{};const buildMul=0.6+((steel.army||0.18)+(steel.civilian||0.14))*1.4;const atWar=FACTIONS.some(o=>isWarPair(side,o,state));const wear=atWar?0.003:0.0008;rs.locomotives=clamp(rs.locomotives+Math.round(civilian*0.06*buildMul)-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons+Math.round(civilian*1.2*buildMul)-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){const h=ensureHistoricalSystems(state);if(!Array.isArray(h.customRailways))h.customRailways=[];return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...h.customRailways];}
 function ensureRailways(state){const h=ensureHistoricalSystems(state);if(!h.railways||typeof h.railways!=='object')h.railways={};const defs=allRailwayDefs(state);defs.forEach(rw=>{if(!h.railways[rw.id]||typeof h.railways[rw.id]!=='object')h.railways[rw.id]={condition:100};const rec=h.railways[rw.id];rec.condition=clamp(Number.isFinite(rec.condition)?rec.condition:100,0,100);rec.capacityMul=clamp(Number.isFinite(rec.capacityMul)?rec.capacityMul:1,0.5,4);if(rec.capacityOverride!=null)rec.capacityOverride=clamp(Number.isFinite(rec.capacityOverride)?rec.capacityOverride:550,0,3000);if(rec.doubleTrack==null)rec.doubleTrack=Boolean(rw.doubleTrack);if(!rec.gauge)rec.gauge=rw.gauge||'standard';if(!rec.kind)rec.kind=rw.kind||'railway';});
 const byPair=new Map();defs.forEach(rw=>{byPair.set(`${rw.from}|${rw.to}`,rw);byPair.set(`${rw.to}|${rw.from}`,rw);});
@@ -467,13 +469,13 @@ signals:{label:'通信隊',manpower:300,days:60,equipment:{}},
 medical:{label:'衛生隊',manpower:500,days:45,equipment:{truck:2}},
 security:{label:'治安隊',manpower:1000,days:30,equipment:{}}};
 function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0),0);}
-function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+c*40,0),0);return clamp(0.6+0.3*Math.min(1,(recon+cavalry)/400),0.6,0.9);}
+function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+(Number.isFinite(c)?Math.max(0,c):0)*40,0),0);return clamp(0.6+0.3*Math.min(1,(recon+cavalry)/400),0.6,0.9);}
 function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
 function startUnitFormation(state,baseId,category){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=SUPPORT_TEMPLATES[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];if(!mob||mob.manpower<tpl.manpower)return{ok:false,reason:`人的資源不足（必要${tpl.manpower}）。`};
 if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
 if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.baseId===baseId).length>=2)return{ok:false,reason:'この拠点では同時に2部隊までしか編成できません。'};
 mob.manpower-=tpl.manpower;
-const pool=state.stockpile?.weapons||{};const equipment={};Object.entries(tpl.equipment).forEach(([k,n])=>{const take=Math.min(n,pool[k]||0);if(take>0){pool[k]-=take;equipment[k]=take;}});
+const pool=owner===(state.playerSide||'JP')?(state.stockpile?.weapons||{}):{};const equipment={};Object.entries(tpl.equipment).forEach(([k,n])=>{const take=Math.min(n,pool[k]||0);if(take>0){pool[k]-=take;equipment[k]=take;}});
 const skilledMul=(category==='engineer'||category==='signals')&&mob.skilled<200000?1.4:1;
 const days=Math.round(tpl.days*skilledMul);
 const job={id:`form_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'unitFormation',category,baseId,baseShort:base.short,owner,label:`${tpl.label}編成 ${base.short}`,daysLeft:days,totalDays:days,manpower:tpl.manpower,equipment};
@@ -495,7 +497,7 @@ processRailStock(state,logs);
 processRailways(state,logs);
     processGroundReplenishment(state,logs);
 if(Array.isArray(h.medicalReturns)){const turn=state.currentTurn||1;h.medicalReturns=h.medicalReturns.filter(r=>{if((r.readyTurn||0)<=turn){if(h.mobilization[r.side])h.mobilization[r.side].manpower+=r.men||0;if(r.side===(state.playerSide||'JP'))logs.push(`【衛生後送】負傷兵${r.men}名が回復し人的資源へ復帰しました。`);return false;}return true;});}
-if(((state.currentTurn||1)%20)===0){['US','UK','CN','DE','IT'].forEach(side=>{const majors=(state.bases||[]).filter(b=>b.owner===side&&(b.tier||3)<=2);const base=majors.find(b=>!['engineer','signals','medical'].some(cat=>supportManpower(b,side,cat)>0))||majors[0];if(base){const cat=['engineer','signals','medical'].find(c=>supportManpower(base,side,c)<=0);if(cat)startUnitFormation(state,base.id,cat);}});}
+if(((state.currentTurn||1)%20)===0){['US','UK','CN','DE','IT'].forEach(side=>{const majors=(state.bases||[]).filter(b=>b.owner===side&&(b.tier||3)<=2);const base=majors.find(b=>!['engineer','signals','medical'].some(cat=>supportManpower(b,side,cat)>0))||majors[0];if(base){const order=['engineer','signals','medical','recon','security'];const cat=order[((state.currentTurn||1)/20+side.length)%order.length|0];const existing=(state.bases||[]).reduce((a,b)=>a+(b.groundUnits||[]).filter(u=>u.owner===side&&['engineer','signals','medical'].includes(u.category)).length,0);if(cat&&existing<12)startUnitFormation(state,base.id,cat);}});}
 processObjectives(state,date,logs);
 return h;
 }

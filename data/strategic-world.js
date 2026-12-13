@@ -16,7 +16,7 @@
     };
   }
 
-  // === 12物資カテゴリー＆マスタ定義 ===
+  // === 13物資カテゴリー＆マスタ定義 ===
   const RESOURCE_CATEGORIES = [
     { key: 'fuel', label: '燃料・石油', keys: ['crudeOil', 'heavyOil', 'diesel', 'avgas'] },
     { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'coal'] },
@@ -109,7 +109,7 @@
   };
 
   const STRATEGIC_SCENARIOS = [
-    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と12物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
+    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と13物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
@@ -552,7 +552,7 @@
     const baseProd = {
       crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? 35 : 0, diesel: 0, avgas: 0,
       ironOre: ind.ironMine * 120, iron: 0, bauxite: ind.bauxiteMine * 105, aluminum: 0,
-      cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 140, ammo: 0, food: pfo, water: pw, fuel: pf
+      cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 80, ammo: 0, food: pfo, water: pw, fuel: pf
     };
 
     const maxStock = {
@@ -590,7 +590,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
-    const COAL_MINES={muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,heijo:2};
+    const COAL_MINES={muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,pyongyang:2,calcutta:3,bombay:2,brisbane:3,seattle:2};
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）

@@ -104,7 +104,7 @@
     science: [
       // Tier 0 (1935)
       ['jp_ind_basic_1', '基礎工業力強化 I（製鉄拡充・工作機械国産化）', 1935, 145, 0, 0, [], [], { buildSpeedMul: 1.06, machineryMul: 1.08 }, '日本製鉄合同と工作機械国産化により造船・重工業の生産基盤を強化（建艦+6%・重機+8%）'],
-      ['jp_ind_civil_1', '民需工業力強化 I（軽工業輸出・国内資源開発）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.08 }, '紡績・化学工業の振興と国内鉱山開発により全拠点の12物資供給を底上げ（生産+8%）'],
+      ['jp_ind_civil_1', '民需工業力強化 I（軽工業輸出・国内資源開発）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.08 }, '紡績・化学工業の振興と国内鉱山開発により全拠点の13物資供給を底上げ（生産+8%）'],
       ['jp_sci_base_eng', '基礎工学・航空研究所拡充', 1935, 150, 0, 5, [], [], { researchSlotsBonus: 1 }, '官民研究機関の統合により同時並行研究能力を強化（研究枠+1）'],
 
       // Tier 1 (1936〜1938)
@@ -181,7 +181,7 @@
       ['us_ind_civil_1', '民需工業力強化 I（大量生産ライン・石油化学基盤）', 1935, 145, 0, 2, [], [], { industryProdMul: 1.12 }, '自動車・化学・石油精製産業の生産力により全拠点の物資供給を底上げ（生産+12%）'],
       ['us_sci_base_eng', 'MIT・海軍研究所(NRL)産学連携拡張', 1935, 150, 0, 5, [], [], { researchSlotsBonus: 1 }, '大規模研究開発体制の確立（研究枠+1）'],
       ['us_ind_basic_2', '基礎工業力強化 II（海洋委員会商船拡充・カイザー造船網）', 1939, 195, 1, 0, ['us_ind_basic_1'], [], { buildSpeedMul: 1.18, machineryMul: 1.22 }, '大型船台の増設と溶接工法の標準化により建艦速度を強化（建艦+18%・重機+22%）'],
-      ['us_ind_civil_2', '民需工業力強化 II（武器貸与法生産基盤・合成ゴム/石油網）', 1940, 195, 1, 2, ['us_ind_civil_1'], [], { industryProdMul: 1.22 }, '連合国への軍需供給網構築により全拠点の12物資生産を拡大（生産+22%）'],
+      ['us_ind_civil_2', '民需工業力強化 II（武器貸与法生産基盤・合成ゴム/石油網）', 1940, 195, 1, 2, ['us_ind_civil_1'], [], { industryProdMul: 1.22 }, '連合国への軍需供給網構築により全拠点の13物資生産を拡大（生産+22%）'],
       ['us_sci_early_radar', 'CXAMパルス対空レーダー実用化', 1940, 185, 1, 4, ['us_sci_base_eng'], [], { airRadarBonusNm: 35 }, '主力空母・戦艦への早期警戒対空レーダー配備'],
       ['us_sci_magic_crypto', '暗号解読機（マジック・パープル解読網）', 1940, 210, 1, 6, ['us_sci_base_eng'], [], { sigintBonus: 0.24, antiSigintBonus: 0.20 }, '日本軍暗号電文の解読と通信解析局による敵艦隊動静把握'],
       ['us_sci_liberty_prod', '基礎工業力強化 III（リバティ船ブロック工法大量生産）', 1941, 220, 2, 0, ['us_ind_basic_2'], [], { buildSpeedMul: 1.28, machineryMul: 1.32 }, '完全ブロック工法と流れ作業による圧倒的建艦スピード（建艦+28%・重機+32%）'],
@@ -420,7 +420,7 @@
 
   const TECH_STAT_META = {
     buildSpeedMul:       { label: '新造艦建艦速度', kind: 'pctMul', group: '造船・工業' },
-    industryProdMul:     { label: '全拠点12物資・精製生産量', kind: 'pctMul', group: '造船・工業' },
+    industryProdMul:     { label: '全拠点13物資・精製生産量', kind: 'pctMul', group: '造船・工業' },
     machineryMul:        { label: '設営重機・滑走路復旧効率', kind: 'pctMul', group: '造船・工業' },
     shipAaMul:           { label: '全艦艇 対空火力', kind: 'pctMul', group: '海軍戦闘' },
     shipAswMul:          { label: '全艦艇 対潜攻撃力', kind: 'pctMul', group: '海軍戦闘' },
@@ -800,7 +800,7 @@
     return { ok: true, activeResearchKeys: factionState.activeResearchKeys };
   }
 
-  // 12物資対応：基地訓練時の燃料減算を内訳（avgas / diesel / heavyOil）へ反映し合算値を同期する
+  // 13物資対応：基地訓練時の燃料減算を内訳（avgas / diesel / heavyOil）へ反映し合算値を同期する
   function consumeBaseTrainingFuel(base, amount) {
     if (!base || amount <= 0) return;
     if (typeof base.avgas === 'number' || typeof base.diesel === 'number' || typeof base.heavyOil === 'number') {

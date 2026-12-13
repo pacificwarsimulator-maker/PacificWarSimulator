@@ -68,7 +68,7 @@
     base.prodPerTurn.crudeOil = (ind.oilField || 0) * 130;
     base.prodPerTurn.heavyOil = (ind.oilField || 0) >= 4 ? Math.round((ind.oilField || 0) * 9) : 0;
     base.prodPerTurn.ironOre = (ind.ironMine || 0) * 120;
-    base.prodPerTurn.coal = (ind.coalMine || 0) * 140;
+    base.prodPerTurn.coal = (ind.coalMine || 0) * 80;
     base.prodPerTurn.bauxite = (ind.bauxiteMine || 0) * 105;
 
     if (typeof base.innateCementProd !== 'number') {
@@ -134,6 +134,7 @@
         }
       }
       if (typeof b.coal !== 'number') b.coal = ref?.coal || 200;
+      if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.prodPerTurn)b.prodPerTurn.coal=ref.industry.coalMine*140; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       if (typeof b.innateCementProd !== 'number') {
         b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
@@ -228,7 +229,7 @@
       });
     });
 
-    addConsumed('coal', ((ind.steelWorks||0)*40+(ind.syntheticFuel||0)*60)*prodMul);
+    addConsumed('coal', ((ind.steelWorks||0)*70+(ind.syntheticFuel||0)*100)*prodMul);
     Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumed(k, v));
     Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
     return breakdown;
@@ -334,7 +335,7 @@
           b[rec.inputKey] = Math.max(0, availInput - Math.min(availInput, Math.round(needInput * inputRatio)));
         }
 
-        const scale = effLv * inputRatio * prodMul, outParts = [];
+        const coalNeedPerLv=rec.facilityKey==='steelWorks'?70:rec.facilityKey==='syntheticFuel'?100:0;const coalRatio=coalNeedPerLv>0?Math.min(1,(b.coal||0)/Math.max(1,coalNeedPerLv*effLv)):1;const scale = effLv * inputRatio * coalRatio * prodMul, outParts = [];
         Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
           const gain = Math.round(perLv * scale);
           if (gain > 0) {
@@ -358,7 +359,7 @@
         };
       });
 
-      b.coal=Math.max(0,(b.coal||0)-Math.round(((ind.steelWorks||0)*40+(ind.syntheticFuel||0)*60)*prodMul));
+      b.coal=Math.max(0,(b.coal||0)-Math.round(((ind.steelWorks||0)*70+(ind.syntheticFuel||0)*100)*prodMul));
       b.industryStatus = statusMap;
 
       const civLv = Math.max(0, (ind.civilianFactory || 0) - (dmg.civilianFactory || 0));
