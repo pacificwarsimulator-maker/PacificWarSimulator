@@ -377,6 +377,15 @@ try {
   hist.setRailPriority(hs,'JP','military');const granted1=hist.reserveRailCapacity(hs,choke.railwayId,99999,'JP',999);const granted2=hist.reserveRailCapacity(hs,choke.railwayId,100,'JP',999);
   check('路線容量を超えて予約できない',granted1===capMilitary&&granted2===0,`${granted1}/${granted2}`);
   hs.historical.railStock.JP.coal=NaN;hist.ensureHistoricalSystems(hs);check('壊れた石炭備蓄を正規化する',Number.isFinite(hs.historical.railStock.JP.coal));
+  const tokyo=hs.bases.find(b=>b.id==='tokyo'),sendai=hs.bases.find(b=>b.id==='sendai');
+  tokyo.cement=9999;tokyo.iron=9999;tokyo.groundUnits.push({id:'eng_test',owner:'JP',name:'工兵隊',category:'engineer',manpower:1000,orgPct:100,equipment:{}});
+  const newLine=hist.startRailwayConstruction(hs,'tokyo','newRail','sendai');
+  check('新線鉄道工事を開始できる',newLine.ok,newLine.reason||'');
+  if(newLine.ok){hist.completeRailwayConstruction(hs,newLine.job,[],'JP');check('新線完成で陸路が追加される',tokyo.landRoutes.some(lr=>lr.to==='sendai')&&sendai.landRoutes.some(lr=>lr.to==='tokyo'));}
+  hs.facilityQueue=hs.facilityQueue.filter(q=>q.kind!=='railwayConstruction');const narrow=tokyo.landRoutes.find(lr=>lr.gauge==='narrow'&&lr.kind==='railway');
+  const regauge=narrow?hist.startRailwayConstruction(hs,'tokyo','regauge',narrow.railwayId):{ok:false,reason:'対象なし'};
+  check('改軌工事を開始できる',regauge.ok,regauge.reason||'');
+  if(regauge.ok){hist.completeRailwayConstruction(hs,regauge.job,[],'JP');check('改軌で標準軌になる',hs.historical.railways[narrow.railwayId].gauge==='standard');}
 }
 
 console.log('[3] 240ターン進行');

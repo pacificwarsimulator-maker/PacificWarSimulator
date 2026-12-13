@@ -627,7 +627,9 @@
         if (isFriendly(job.owner, playerSide)) logs.push(`【工事中断】${targetBase.short}が敵軍に占領されたため「${job.label}」の工事は中止・破棄されました。`);
         return;
       }
-      if (job.kind === 'baseExpansion') {
+      if (job.kind === 'railwayConstruction') {
+        global.SolomonHistorical?.completeRailwayConstruction?.(strategicState,job,logs,playerSide);
+      } else if (job.kind === 'baseExpansion') {
         global.SolomonHistorical?.completeBaseExpansion?.(strategicState,job,targetBase,logs,playerSide);
       } else if (job.kind === 'survey') {
         const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[targetBase.id];

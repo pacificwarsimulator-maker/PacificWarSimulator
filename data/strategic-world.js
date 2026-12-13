@@ -316,6 +316,8 @@
     chokepoint: RAIL_CHOKEPOINTS[`${from}|${to}`] || null,
     capacity: Math.round((/東海道|満鉄本線/.test(name) ? 900 : /公路|連絡路|水運|連絡船/.test(name) ? 160 : 550) * (RAIL_CHOKEPOINTS[`${from}|${to}`] ? 0.6 : 1)),
     openedYear: name.includes('1936年') ? 1936 : name.includes('1938年') ? 1938 : name.includes('1939年') ? 1939 : 0,
+    gauge: /東海道|山陽|北陸|上越|東北|奥羽|福知山|岩手|大湊|青函|京釜|京義|京元|咸鏡|図佳/.test(name)?'narrow':/マレー|滇越|ビルマ/.test(name)?'metre':'standard',
+    doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
     via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 
   // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
@@ -714,7 +716,7 @@
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
-        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, doubleTrack: rw.doubleTrack, kind: rw.kind, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
       });
 
       const b = {

@@ -113,7 +113,7 @@
   }
 
   function processRailwayNetworkDistribution(strategicState) {
-    const logi = getLogi(), railways = global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS || [];
+    const logi = getLogi(), railways = global.SolomonHistorical?.allRailwayDefs?.(strategicState) || global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS || [];
     if (!strategicState || !railways.length) return;
 
     const lockedExportPairs = new Set();
