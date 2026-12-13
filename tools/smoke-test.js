@@ -27,7 +27,7 @@ function check(name, cond, detail = '') {
 
 const loadOrder = [
   'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
-  'data/ground.js', 'data/tech-tree.js', 'game/logistics.js', 'game/recon-combat.js',
+  'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
@@ -340,6 +340,25 @@ try {
   api.importStrategicSaveData('{}');
   check('破損セーブを弾く', false, '例外が出なかった');
 } catch { check('破損セーブを弾く', true); }
+
+// 歴史考証5案（外交・船腹・動員・中国統治・上陸/基地建設）
+{
+  const hs = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  check('1935年タイ・仏印・独伊は枢軸固定でない', api.getAllianceKey('TH')==='NEUTRAL' && api.getAllianceKey('FR')==='NEUTRAL' && api.getAllianceKey('DE')==='NEUTRAL');
+  check('1935年国共は統一戦線でない', hist.pair(hs,'CN','CCP').alignment==='hostile');
+  check('商船・タンカー船腹がある', hs.historical.shipping.JP.cargo>5000000 && hs.historical.shipping.JP.tanker>500000);
+  check('動員・搭乗員・熟練工がある', hs.historical.mobilization.JP.aircrew>0 && hs.historical.mobilization.JP.skilled>0);
+  check('師団テンプレートが割り当てられる', hs.bases.some(b=>(b.groundUnits||[]).some(u=>u.templateLabel && u.templateQuality>0)));
+  const logs=[]; hist.applyDecision(hs,'southern_indochina',true,logs);
+  check('南部仏印進駐で石油禁輸になる', hs.historical.embargo.US===4 && api.getTradeCap(hs,'US','crudeOil')===0);
+  const kure2=hs.bases.find(b=>b.id==='kure'); kure2.cement=9999;kure2.iron=9999;
+  const exp=api.startBaseExpansion(hs,kure2,'port');
+  check('港湾拡張工事を開始できる', exp.ok===true || /最大/.test(exp.reason||''), exp.reason||'');
+  const fleet=hs.fleets.find(f=>f.owner==='JP'), target=hs.bases.find(b=>b.id==='guam')||hs.bases[0];
+  hist.recordLandingPreparation(fleet,target,3);
+  check('上陸準備で防御倍率が下がる', hist.landingPreparationFactor(fleet,target).defenseMul<1);
+}
 
 console.log('[3] 240ターン進行');
 let error = null;

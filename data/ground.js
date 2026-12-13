@@ -587,7 +587,7 @@
         const order = orderOf.get(u);
         const profile = profileOf(u);
         const stat = calcGroundForceCombatPower([u], base, isDefender, battleState?.factions);
-        let mul = order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15;
+        let mul = (u.templateQuality || global.SolomonHistorical?.assignUnitTemplate?.(u,base)?.templateQuality || 1) * (order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15);
         if (isReserveActive(u, order, currentTurn)) mul *= 0.5;
         if (profile.dominantBranch === 'armor') mul *= terrain.armor;
         if (order === 'encircle') mul *= terrain.encircle;

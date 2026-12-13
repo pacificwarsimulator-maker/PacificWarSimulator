@@ -32,7 +32,11 @@
       });
 
       const started = isPastDate(def.startYear, def.startMonth);
-      const ended = def.endYear && isPastDate(def.endYear, def.endMonth);
+      let ended = def.endYear && isPastDate(def.endYear, def.endMonth);
+      if (def.id==='aid_burma_road' && dateInfo.year===1940 && dateInfo.month>=7 && dateInfo.month<=10) ended=true;
+      if (def.id==='aid_burma_road' && isPastDate(1945,1) && ['lashio','kunming'].every(id=>baseMap.get(id)?.owner==='CN')) ended=false;
+      if (def.id==='aid_indochina' && strategicState.historical?.flags?.northernIndochina) ended=true;
+      if (def.id==='aid_northwest' && strategicState.historical?.europe?.barbarossa) ended=true;
       if (!started || ended) {
         if (ended && st.active && !st.blocked && st.discoveredByJP && playerSide === 'JP') {
           st.blocked = true;
@@ -50,10 +54,7 @@
         }
       }
 
-      const blockedByAxis = (def.chokepointIds || []).some((bid) => {
-        const b = baseMap.get(bid);
-        return b && logi.getAllianceKey?.(b.owner) === 'AXIS';
-      });
+      const blockedByAxis = (def.chokepointIds || []).some((bid) => { const b=baseMap.get(bid); return b && (logi.getAllianceKey?.(b.owner)==='AXIS' || b.accessOwner==='JP'); });
 
       if (blockedByAxis) {
         if (!st.blocked && st.discoveredByJP && playerSide === 'JP') {

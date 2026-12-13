@@ -169,6 +169,7 @@
       throw new Error('セーブデータの形式が正しくありません（拠点・艦隊データがありません）。');
     }
     migrateStrategicBasesTo12Resources(parsed);
+    global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     return parsed;
   }
 
@@ -463,18 +464,19 @@
     }
 
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
-    if (strategicState.buildQueue.filter((q) => q.baseId === base.id).length >= 3) return { ok: false, reason: `${base.short}の建造船台（最大3隻同時）が満杯です。` };
+    const historicalCheck=global.SolomonHistorical?.canStartShipConstruction?.(strategicState,base,classKey); if(historicalCheck&&!historicalCheck.ok)return historicalCheck;
 
     const rc = entry.resourceCost || { iron: entry.cost?.cement || 200, heavyOil: entry.cost?.fuel || 150, ammo: entry.cost?.ammo || 100, cement: 100 };
     if ((base.iron || 0) < (rc.iron || 0) || (base.heavyOil || 0) < (rc.heavyOil || 0) || (base.ammo || 0) < (rc.ammo || 0) || (base.cement || 0) < (rc.cement || 0)) {
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・重油${rc.heavyOil}・弾薬${rc.ammo}・セメント${rc.cement}）。` };
     }
 
+    global.SolomonHistorical?.consumeShipConstruction?.(strategicState,base,classKey);
     base.iron -= rc.iron || 0; base.heavyOil -= rc.heavyOil || 0; base.ammo -= rc.ammo || 0; base.cement -= rc.cement || 0;
     syncBaseFuelTotal(base);
 
     const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
-    const effectiveDays = Math.max(15, Math.round(entry.buildDays / buildSpeedMul));
+    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul*(global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,'naval')||1))));
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
     const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays };
@@ -606,6 +608,7 @@
         if (res?.logs) logs.push(...res.logs);
       }
     });
+    global.SolomonHistorical?.processHistoricalSystems?.(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processAidChiangRoutes(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processLandConvoyRoutes(strategicState, logs);
     global.SolomonStrategicTransport?.processRailwayNetworkDistribution(strategicState);
@@ -624,7 +627,9 @@
         if (isFriendly(job.owner, playerSide)) logs.push(`【工事中断】${targetBase.short}が敵軍に占領されたため「${job.label}」の工事は中止・破棄されました。`);
         return;
       }
-      if (job.kind === 'survey') {
+      if (job.kind === 'baseExpansion') {
+        global.SolomonHistorical?.completeBaseExpansion?.(strategicState,job,targetBase,logs,playerSide);
+      } else if (job.kind === 'survey') {
         const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[targetBase.id];
         if (dep) {
           if (!Array.isArray(targetBase.discoveredDepositIds)) targetBase.discoveredDepositIds = [];
@@ -978,7 +983,7 @@
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, getBaseFacilityLimit,
-    startFacilityConstruction, startDepositSurvey,
+    startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic

@@ -42,13 +42,14 @@
   const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR'];
   const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
-  const getAllianceKey = (side = 'JP') => FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL';
+  const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
   const getAlliedOwners = (side = 'JP') => { const ak = getAllianceKey(side); return ak === 'NEUTRAL' ? [] : (FACTION_ALLIANCES[ak] || []).filter((o) => o !== side); };
   const getEnemyOwners = (side = 'JP') => { const ak = getAllianceKey(side); return ak === 'NEUTRAL' ? [] : [...(FACTION_ALLIANCES[ak === 'AXIS' ? 'ALLIES' : 'AXIS'] || [])]; };
-  const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && getAllianceKey(a) === getAllianceKey(b));
-  const isEnemyFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b));
+  const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (global.SolomonHistorical?.isAlliedPair?.(a,b) || getAllianceKey(a) === getAllianceKey(b) && getAllianceKey(a) !== 'NEUTRAL'));
+  const isEnemyFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && !isAlliedFaction(a,b) && getAllianceKey(a) !== 'NEUTRAL' && getAllianceKey(b) !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b));
 
   function areFactionsAtWar(sideA, sideB, eraYear = 1942, eraMonth = 8) {
+    if (global.SolomonHistorical?.isWarPair?.(sideA, sideB)) return true;
     if (!isEnemyFaction(sideA, sideB)) return false;
     const pair = [sideA, sideB];
     const hasChina = pair.includes('CN') || pair.includes('CCP');

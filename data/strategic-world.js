@@ -829,7 +829,7 @@
         }]
       : [];
 
-    return {
+    const state = {
       mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
       stockpile: createInitialStockpile(playerSide, sc.startYear),
@@ -848,6 +848,8 @@
       ] : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
+    global.SolomonHistorical?.ensureHistoricalSystems?.(state);
+    return state;
   }
 
   global.SolomonStrategicWorld = {

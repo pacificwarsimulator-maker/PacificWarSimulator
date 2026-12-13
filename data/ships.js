@@ -1071,6 +1071,7 @@
     logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1, isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null, combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）' });
 
     const spentAmmo = Math.min(ammoPct, Math.max(18, Math.round(24 * (form.gunMul || 1.0))));
+    if(mode==='amphib_prep') global.SolomonHistorical?.recordLandingPreparation?.(fleet,base,2);
     fleet.ammoPct = Math.max(0, ammoPct - spentAmmo); fleet.portOpDoneTurn = turn; fleet.waypoints = []; fleet.collisionIsland = null;
     logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 5, 25, 'base', turn, phase, false, false, true, intelCatalog);
     return { ok: true, logs, runwayDelta, destroyedPlanes, totalCasualties, destroyedWeapons, spentAmmo, combatMarker: { lat: base.lat, lon: base.lon, label: mode === 'amphib_prep' ? `${base.short}準備砲撃` : `${base.short}砲撃`, kind: 'bombard' } };
@@ -1127,10 +1128,12 @@
     const craftTypeKey = !isAxis ? 'lvt_amtrac' : 'daihatsu_lc', craftLabel = !isAxis ? 'LVT水陸両用車' : '大発動艇（大発）';
     const troopCraftCount = troops.reduce((a, u) => a + (u.equipment?.[craftTypeKey] || 0), 0), totalCraft = troopCraftCount + (sum.totalLandingCraft || 0);
     const assaultLiftMul = sum.hasAssaultShip ? 1.35 : 1.0;
-    const maxLiftMen = Math.max(250, Math.round((totalCraft * 55 + (sum.totalCargo || 4) * 35) * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.35) : 0.70) * assaultLiftMul));
+    const prepFactor=global.SolomonHistorical?.landingPreparationFactor?.(fleet,base)||{points:0,defenseMul:1,liftMul:1,throughput:99999};
+    const maxLiftMen = Math.min(prepFactor.throughput,Math.max(250, Math.round((totalCraft * 55 + (sum.totalCargo || 4) * 35) * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.35) : 0.70) * assaultLiftMul * prepFactor.liftMul)));
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { coastalDefense: 0, bunkerBonus: 0, mineThreat: 0, isSuppressed: false };
     const isNight = phase === 'night', nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
 
+    logs.push(`・上陸準備度${prepFactor.points}/5、浜辺処理上限${prepFactor.throughput}名。準備不足では水際損害と揚陸遅延が増えます。`);
     logs.push(`【強襲上陸作戦・${base.name}】${fleet.name}（${craftLabel}計${totalCraft}隻稼働／1回揚陸上限${maxLiftMen}名${sum.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
     if (defSpec.isSuppressed) logs.push('・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！');
     else if ((defSpec.coastalDefense || 0) > 25) logs.push('・【警戒】敵水際陣地・沿岸砲台が健在のため激しい水際迎撃が予想されます！');
@@ -1146,7 +1149,7 @@
       if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', penetration: 18, power: 44 }).forEach((m) => logs.push(m)); }
     }
 
-    const effectiveDefense = Math.max(0, ((defSpec.coastalDefense || 0) * (1 + (defSpec.bunkerBonus || 0)) - escortSuppress * 0.45) * nightMul * (sum.hasAssaultShip ? 0.85 : 1.0));
+    const effectiveDefense = Math.max(0, ((defSpec.coastalDefense || 0) * (1 + (defSpec.bunkerBonus || 0)) - escortSuppress * 0.45) * nightMul * (sum.hasAssaultShip ? 0.85 : 1.0) * prepFactor.defenseMul);
     let lostCraft = 0;
     if (effectiveDefense > 8 && totalCraft > 0) {
       const craftLossRate = Math.min(0.45, (effectiveDefense / 280) * (isNight ? 0.72 : 1.15));
@@ -1171,7 +1174,7 @@
       const survivedMen = Math.max(1, boardingMen - cas); totalWaterCas += cas; totalLandedMen += survivedMen;
 
       if (boardingMen >= u.manpower) {
-        u.manpower = survivedMen; u.orgPct = Math.max(35, (u.orgPct ?? 100) - Math.min(28, Math.round(waterCasRate * 65)));
+        u.supplyDays=3+prepFactor.points; u.manpower = survivedMen; u.orgPct = Math.max(35, (u.orgPct ?? 100) - Math.min(28, Math.round(waterCasRate * 65)));
         base.groundUnits.push(u); landedUnitNames.push(`${u.name}(${survivedMen}名)`);
       } else {
         u.manpower -= boardingMen; remainingTroops.push(u);

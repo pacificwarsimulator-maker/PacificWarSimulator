@@ -14,6 +14,7 @@
     if (isAtWar(strategicState, sideA, sideB)) return { ok: false, reason: 'すでに交戦状態です。' };
     strategicState.declaredWars.push({ a: sideA, b: sideB, year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 });
     if (strategicState.diplomacy?.[sideB]) strategicState.diplomacy[sideB].relation = -100;
+    const hp=global.SolomonHistorical?.pair?.(strategicState,sideA,sideB); if(hp){hp.war=true;hp.alignment='hostile';hp.access=false;}
     (strategicState.tradeContracts || []).forEach((c) => {
       if ((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) c.status = 'suspended';
     });
@@ -39,7 +40,7 @@
     const playerSide = strategicState.playerSide || 'JP';
     if (logi.areFactionsAtWar?.(playerSide, partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) return 0;
     const relation = strategicState.diplomacy?.[partner]?.relation ?? 0;
-    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)));
+    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
     const world = global.SolomonStrategicWorld;
@@ -74,7 +75,8 @@
       const capTotal = ports.reduce((a, b) => a + (b.maxStock?.[c.resourceKey] || 0), 0);
       if (ports.length && capTotal > 0) {
         ports.forEach((b) => {
-          const share = Math.round(c.amountPerTurn * (b.maxStock?.[c.resourceKey] || 0) / capTotal);
+          const delivered=Math.round(c.amountPerTurn*(global.SolomonHistorical?.shippingMultiplier?.(strategicState,c.owner,c.resourceKey)??1));
+          const share = Math.round(delivered * (b.maxStock?.[c.resourceKey] || 0) / capTotal);
           if (share > 0) { global.SolomonStrategicEconomy.addToBaseMax(b, c.resourceKey, share); global.SolomonStrategicEconomy.syncBaseFuelTotal(b); }
         });
       }
