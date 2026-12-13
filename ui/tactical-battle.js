@@ -12,7 +12,7 @@
     let reportLines = (base.lastOperationReport?.logs || []).slice();
 
     const ownUnits = () => (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-    const enemyUnits = () => (base.groundUnits || []).filter((u) => u.owner !== playerSide && !global.SolomonLogistics?.isAlliedFaction?.(u.owner, playerSide) && !u.marching && (u.manpower || 0) > 0);
+    const enemyUnits = () => (base.groundUnits || []).filter((u) => u.owner !== playerSide && global.SolomonLogistics?.areFactionsAtWar?.(u.owner, playerSide, strategicState.eraYear||1935, strategicState.eraMonth||1) && !u.marching && (u.manpower || 0) > 0);
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
     const render = () => {
@@ -72,7 +72,7 @@
         <b style="font-size:16px;">⚔ 作戦命令：${esc(base.name)}</b>
         <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は保存され、次回戦略ターン（3日）で解決されます。</div>
         <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
-          敵軍：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・${u.manpower}名）`).join('・') : '確認できる敵部隊なし'}<br>
+          敵軍：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・約${Math.max(500,Math.round(u.manpower/1000)*1000)}名）`).join('・') : '確認できる敵部隊なし'}<br>
           拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画<br>
           地形：${esc(terrain.label)}（${esc(terrain.desc)}）<br>
           戦況：${esc(phase.label)}（突破度${Math.round(breakthrough)}）／${esc(forecast)}
@@ -82,7 +82,7 @@
         ${mine.length ? unitRows : '<div style="margin:12px 0;">命令できる自軍部隊がいません。</div>'}
         ${reportLines.length ? `<div style="margin-top:10px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;font-size:11px;max-height:150px;overflow:auto;"><b>直近の作戦報告</b><br>${reportLines.map(esc).join('<br>')}</div>` : ''}
         <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap;">
-          <button id="op-save" class="chip ok" ${mine.length ? '' : 'disabled'}>閉じる（変更は保存済み）</button>
+          <button id="op-save" class="chip ok">閉じる（変更は保存済み）</button>
           <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) ? '' : 'disabled'}>${base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length ? 'この命令で作戦を実行（3日）' : '敵不在のため実行不要'}</button>
         </div>
         <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">即時実行した拠点は、次回戦略ターンで二重に戦闘解決されません。</div>

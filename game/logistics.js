@@ -43,13 +43,13 @@
   const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
-  const getAlliedOwners = (side = 'JP') => { const ak = getAllianceKey(side); return ak === 'NEUTRAL' ? [] : (FACTION_ALLIANCES[ak] || []).filter((o) => o !== side); };
-  const getEnemyOwners = (side = 'JP') => { const ak = getAllianceKey(side); return ak === 'NEUTRAL' ? [] : [...(FACTION_ALLIANCES[ak === 'AXIS' ? 'ALLIES' : 'AXIS'] || [])]; };
-  const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (global.SolomonHistorical?.isAlliedPair?.(a,b) || getAllianceKey(a) === getAllianceKey(b) && getAllianceKey(a) !== 'NEUTRAL'));
+  const getAlliedOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && isAlliedFaction(side,o));
+  const getEnemyOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && areFactionsAtWar(side,o));
+  const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (a===b || global.SolomonHistorical?.isAlliedPair?.(a,b)));
   const isEnemyFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && !isAlliedFaction(a,b) && getAllianceKey(a) !== 'NEUTRAL' && getAllianceKey(b) !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b));
 
   function areFactionsAtWar(sideA, sideB, eraYear = 1942, eraMonth = 8) {
-    if (global.SolomonHistorical?.isWarPair?.(sideA, sideB)) return true;
+    if (global.SolomonHistorical?.hasActiveState?.()) return Boolean(global.SolomonHistorical.isWarPair(sideA, sideB));
     if (!isEnemyFaction(sideA, sideB)) return false;
     const pair = [sideA, sideB];
     const hasChina = pair.includes('CN') || pair.includes('CCP');
@@ -780,6 +780,7 @@
       else if (u.marching) { const dst = baseList.find((x) => x.id === u.marching.toBaseId); if (dst) (dst.groundUnits = dst.groundUnits || []).push(u); }
     });
 
+    base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
     if (battleState?.factions?.[winnerSide]) battleState.factions[winnerSide].doctrinePoints = (battleState.factions[winnerSide].doctrinePoints || 0) + 18;
     logs.push(`【拠点占領】${ownerLabel(winnerSide)}部隊が${base.name}を完全に占領しました！`);

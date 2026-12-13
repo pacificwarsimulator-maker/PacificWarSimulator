@@ -358,6 +358,10 @@ try {
   const fleet=hs.fleets.find(f=>f.owner==='JP'), target=hs.bases.find(b=>b.id==='guam')||hs.bases[0];
   hist.recordLandingPreparation(fleet,target,3);
   check('上陸準備で防御倍率が下がる', hist.landingPreparationFactor(fleet,target).defenseMul<1);
+  check('1935年国共は同盟扱いにならない', api.isAlliedFaction('CN','CCP')===false);
+  const inland=hs.bases.find(b=>b.owner==='JP'&&b.isPort===false); if(inland)check('内陸拠点で港湾拡張できない',api.startBaseExpansion(hs,inland,'port').ok===false);
+  hs.historical.shipping.JP.cargo=NaN; hist.ensureHistoricalSystems(hs); check('壊れた船腹数値を正規化する',Number.isFinite(hs.historical.shipping.JP.cargo));
+  const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は既存契約も配送されない',afterCrude<=beforeCrude+1);
 }
 
 console.log('[3] 240ターン進行');

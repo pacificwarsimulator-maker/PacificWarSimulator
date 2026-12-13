@@ -75,7 +75,7 @@
       const capTotal = ports.reduce((a, b) => a + (b.maxStock?.[c.resourceKey] || 0), 0);
       if (ports.length && capTotal > 0) {
         ports.forEach((b) => {
-          const delivered=Math.round(c.amountPerTurn*(global.SolomonHistorical?.shippingMultiplier?.(strategicState,c.owner,c.resourceKey)??1));
+          const delivered=Math.round(Math.min(c.amountPerTurn,getTradeCap(strategicState,c.partner,c.resourceKey))*(global.SolomonHistorical?.shippingMultiplier?.(strategicState,c.owner,c.resourceKey)??1));
           const share = Math.round(delivered * (b.maxStock?.[c.resourceKey] || 0) / capTotal);
           if (share > 0) { global.SolomonStrategicEconomy.addToBaseMax(b, c.resourceKey, share); global.SolomonStrategicEconomy.syncBaseFuelTotal(b); }
         });

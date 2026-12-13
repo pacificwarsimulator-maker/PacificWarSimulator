@@ -92,6 +92,9 @@ steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,ci
 });
 if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,security:{}};
 if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmistice:year>=1943,germanySurrender:year>=1945,sovietEntry:false};
+const finite=(v,d)=>Number.isFinite(v)?v:d;
+FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);if(!ship.allocation)ship.allocation={military:0.34,economy:0.46,frontline:0.20};['military','economy','frontline'].forEach(k=>ship.allocation[k]=clamp(finite(ship.allocation[k],0.33),0.03,0.9));const mob=h.mobilization[side];Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>mob[k]=Math.max(0,finite(mob[k],v)));mob.level=clamp(finite(mob.level,0),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);if(!mob.steelAllocation)mob.steelAllocation={naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14};Object.keys(mob.steelAllocation).forEach(k=>mob.steelAllocation[k]=clamp(finite(mob.steelAllocation[k],0.1),0.03,0.9));});
+Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
 (state.bases||[]).forEach((base)=>{
 if (base.security==null) base.security=base.owner==='JP'&&['beiping','shanghai','nanjing','wuhan','guangzhou'].includes(base.id)?45:70;
 if (base.occupationResistance==null) base.occupationResistance=base.owner==='JP'?35:0;
@@ -119,7 +122,7 @@ function isAlliedPair(a,b,state=activeState) {
 if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (a===b) return true;
 const p=pair(state,a,b);
-return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment) || p.access===true;
+return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment);
 }
 function isWarPair(a,b,state=activeState) {
 if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
@@ -165,7 +168,7 @@ if (unit.owner==='CN' && /宋哲元|韓復榘|晋綏|広東|広西|川軍|陝西
 if (unit.owner==='CCP') {quality=0.78;supply=0.55;mobility=1.05;}
 unit.templateKey=key; unit.templateLabel=label; unit.templateQuality=quality;
 unit.supplyDemandMul=supply; unit.artilleryFill=artillery; unit.mobilityMul=mobility;
-unit.experience=unit.experience??Math.round(45+quality*25);
+unit.experience=unit.experience??Math.round(45+quality*25); unit.establishment=unit.establishment||Math.max(men,Math.min(key==='type_a_division'?19000:key==='type_b_division'?14000:key==='independent_brigade'?7000:key==='garrison'?3500:10000,men*1.25));
 return unit;
 }
 function queueDecision(state,id,logs) {
@@ -207,9 +210,9 @@ logs.push('タイの通行権と基地使用権を獲得しました。マレー
 return {ok:true};
 }
 function processTimeline(state,date,logs) {
-const h=ensureHistoricalSystems(state), y=date.year,m=date.month;
+const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timelineDone)h.timelineDone={}; const once=(id,fn)=>{if(!h.timelineDone[id]){h.timelineDone[id]=true;fn();}};
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
-if (at(1937,7)) { setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);}
+if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
 if (at(1939,9)) { h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true});}
 if (at(1940,6)) { h.europe.franceFallen=true; setPair(state,'JP','FR',{alignment:'vichy'});}
 if (at(1940,3)) queueDecision(state,'wang_regime',logs);
@@ -217,12 +220,9 @@ if (at(1940,9)) { queueDecision(state,'northern_indochina',logs); queueDecision(
 if (at(1941,4)) queueDecision(state,'soviet_neutrality',logs);
 if (at(1941,6)) h.europe.barbarossa=true;
 if (at(1941,7)) queueDecision(state,'southern_indochina',logs);
-if (at(1941,12)) {
-['US','UK','NL','AU'].forEach(p=>setPair(state,'JP',p,{alignment:'hostile',war:true}));
-queueDecision(state,'thai_access',logs);
-}
-if (at(1943,9)) { h.europe.italyArmistice=true; setPair(state,'JP','IT',{alignment:'neutral'});}
-if (at(1945,5)) { h.europe.germanySurrender=true; setPair(state,'JP','DE',{alignment:'neutral'});}
+if (at(1941,12)) once('pacific1941',()=>{if(h.flags.southernIndochina){['US','UK','NL','AU'].forEach(p=>setPair(state,'JP',p,{alignment:'hostile',war:true}));queueDecision(state,'thai_access',logs);}});
+if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});});
+if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});});
 if (at(1945,8)) h.europe.sovietEntry=true;
 }
 function processShipping(state,logs) {
@@ -241,8 +241,8 @@ ship.cargo=Math.max(0,ship.cargo-cargoLoss); ship.tanker=Math.max(0,ship.tanker-
 ship.losses=(ship.losses||0)+cargoLoss+tankerLoss;
 ship.efficiency=clamp(1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35,0.45,1);
 const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);
-ship.cargo+=Math.round(build*900*(h.mobilization[side]?.steelAllocation?.merchant||0.16));
-ship.tanker+=Math.round(build*180*(h.mobilization[side]?.steelAllocation?.merchant||0.16));
+ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*260*(h.mobilization[side]?.steelAllocation?.merchant||0.16)));
+ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*55*(h.mobilization[side]?.steelAllocation?.merchant||0.16)));
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
 }
@@ -257,10 +257,10 @@ mob.level=year>=1944&&atWar?3:year>=1941&&atWar?2:year>=1937&&atWar?1:0;
 mob.fatigue=clamp((mob.fatigue||0)+(mob.level>=3?0.45:mob.level===2?0.16:-0.08),0,60);
 const trainingBase=side==='JP'?55:side==='US'?220:side==='UK'?150:45;
 const fuelFactor=side==='JP'&&year>=1944?0.45:1;
-mob.aircrew=(mob.aircrew||0)+Math.round(trainingBase*(0.7+mob.level*0.35)*fuelFactor);
+mob.aircrew=Math.min((MOBILIZATION_BASE[side]?.aircrew||5000)*4,(mob.aircrew||0)+Math.round(trainingBase*(0.7+mob.level*0.35)*fuelFactor));
 mob.aircrewQuality=clamp((mob.aircrewQuality||60)+(side==='JP'&&year>=1943?-0.22:0.04),25,95);
-mob.manpower=Math.max(0,(mob.manpower||0)+Math.round((MOBILIZATION_BASE[side]?.manpower||1000000)*0.0012));
-mob.skilled=Math.max(0,(mob.skilled||0)+Math.round((MOBILIZATION_BASE[side]?.skilled||200000)*0.0008));
+mob.manpower=Math.min((MOBILIZATION_BASE[side]?.manpower||1000000)*1.8,Math.max(0,(mob.manpower||0)+Math.round((MOBILIZATION_BASE[side]?.manpower||1000000)*0.00035)));
+mob.skilled=Math.min((MOBILIZATION_BASE[side]?.skilled||200000)*1.6,Math.max(0,(mob.skilled||0)+Math.round((MOBILIZATION_BASE[side]?.skilled||200000)*0.00025)));
 });
 }
 function processChina(state,logs) {
@@ -325,13 +325,13 @@ return check;
 function startBaseExpansion(state,base,kind) {
 const h=ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。'};
-const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
+if(kind==='port'&&(base.isPort===false||base.canLand===false))return{ok:false,reason:'内陸拠点では港湾拡張できません。'}; if(kind==='airfield'&&base.airType&&base.airType!=='airfield')return{ok:false,reason:'水上機基地では滑走路拡張できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const max=kind==='port'?5:(base.maxAirbaseLv||5);
 if (cur>=max) return {ok:false,reason:`${base.short}の${kind==='port'?'港湾':'飛行場'}は最大Lv${max}です。`};
 if (!Array.isArray(state.facilityQueue)) state.facilityQueue=[];
 if (state.facilityQueue.some(q=>q.baseId===base.id&&q.kind==='baseExpansion'&&q.expansionKind===kind)) return {ok:false,reason:'同じ拡張工事が進行中です。'};
-const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&(u.category==='engineer'||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
-const heavy=(base.groundUnits||[]).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
+const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(u.category==='engineer'||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
+const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
 if (cur>=2 && engineers<500) return {ok:false,reason:'大規模拡張には工兵・設営部隊500名以上を現地へ輸送する必要があります。'};
 const needCement=180+cur*140, needIron=120+cur*100;
 if ((base.cement||0)<needCement||(base.iron||0)<needIron) return {ok:false,reason:`建設資材不足（セメント${needCement}・鉄鋼${needIron}）。`};
@@ -359,7 +359,7 @@ fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
 function adjustAllocation(state,side,kind,key,delta){const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
 function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;const crewRatio=aircraftCount>0?clamp(mob.aircrew/Math.max(1,aircraftCount*1.4),0.35,1.15):1;const quality=0.55+(mob.aircrewQuality||60)/130;const maintenance=clamp(0.72+(mob.skilled/Math.max(1,(MOBILIZATION_BASE[owner]?.skilled||500000)))*0.3,0.65,1.05);return clamp(crewRatio*quality*maintenance,0.3,1.12);}
-function processGroundReplenishment(state,logs){const h=ensureHistoricalSystems(state);(state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{assignUnitTemplate(unit,base);if(unit.owner!==base.owner||unit.marching)return;const target=unit.templateKey==='type_a_division'?19000:unit.templateKey==='type_b_division'?14000:unit.templateKey==='independent_brigade'?7000:unit.templateKey==='garrison'?3500:10000;if((unit.manpower||0)>=target*0.92)return;const mob=h.mobilization[unit.owner];if(!mob||mob.manpower<500)return;const add=Math.min(450,Math.round(target*0.035),mob.manpower);unit.manpower+=add;mob.manpower-=add;unit.orgPct=clamp((unit.orgPct??80)-2,20,100);unit.experience=clamp((unit.experience||60)-0.4,20,100);});});}
+function processGroundReplenishment(state,logs){const h=ensureHistoricalSystems(state);(state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{assignUnitTemplate(unit,base);if(unit.owner!==base.owner||unit.marching)return;const target=unit.establishment||unit.manpower||0; if((base.food||0)<=0||base.groundBattle?.active)return;if((unit.manpower||0)>=target*0.92)return;const mob=h.mobilization[unit.owner];if(!mob||mob.manpower<500)return;const add=Math.min(450,Math.round(target*0.035),mob.manpower);unit.manpower+=add;mob.manpower-=add;unit.orgPct=clamp((unit.orgPct??80)-2,20,100);unit.experience=clamp((unit.experience||60)-0.4,20,100);});});}
 const OBJECTIVES=[
 {id:'north_china_1937',year:1937,month:12,title:'華北の確保',desc:'北平・天津を確保する',ids:['beiping'],need:1,bonus:80},
 {id:'southern_resources_1941',year:1941,month:12,title:'南方資源圏の確保',desc:'バタビア・シンガポール・マニラのうち2拠点以上',ids:['batavia','singapore','manila'],need:2,bonus:160},
@@ -387,7 +387,7 @@ return {shipping:ship,mobilization:mob,embargo:{...h.embargo},china:h.china,euro
 alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,side,x).alignment]))};
 }
 
-global.SolomonHistorical={ensureHistoricalSystems,getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
+global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
 startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES};
 })(window);
