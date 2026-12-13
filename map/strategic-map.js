@@ -638,12 +638,12 @@
         const width = 1 + Math.min(5, c.amountPerTurn / 140);
         drawGeoLink(src, homePort, col, width, embargo >= 4 ? [2, 6] : []);
         const sp = geoToPixel(src.lat, src.lon, w, h), hp = geoToPixel(homePort.lat, homePort.lon, w, h);
-        const mx = sp.x + (hp.x - sp.x) * 0.82, my = sp.y + (hp.y - sp.y) * 0.82;
+        const mx = sp.x + (hp.x - sp.x) * 0.6, my = sp.y + (hp.y - sp.y) * 0.6;
         const ang = Math.atan2(hp.y - sp.y, hp.x - sp.x);
         ctx.fillStyle = col; ctx.beginPath();
-        ctx.moveTo(mx + Math.cos(ang) * 9, my + Math.sin(ang) * 9);
-        ctx.lineTo(mx + Math.cos(ang + 2.7) * 7, my + Math.sin(ang + 2.7) * 7);
-        ctx.lineTo(mx + Math.cos(ang - 2.7) * 7, my + Math.sin(ang - 2.7) * 7);
+        ctx.moveTo(mx + Math.cos(ang) * 14, my + Math.sin(ang) * 14);
+        ctx.lineTo(mx + Math.cos(ang + 2.7) * 11, my + Math.sin(ang + 2.7) * 11);
+        ctx.lineTo(mx + Math.cos(ang - 2.7) * 11, my + Math.sin(ang - 2.7) * 11);
         ctx.closePath(); ctx.fill();
       });
       autoConvoys.filter((ac) => ac.active && ac.owner === playerSide).forEach((ac) => {
