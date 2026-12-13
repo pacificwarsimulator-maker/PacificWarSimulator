@@ -386,6 +386,10 @@ try {
   const regauge=narrow?hist.startRailwayConstruction(hs,'tokyo','regauge',narrow.railwayId):{ok:false,reason:'対象なし'};
   check('改軌工事を開始できる',regauge.ok,regauge.reason||'');
   if(regauge.ok){hist.completeRailwayConstruction(hs,regauge.job,[],'JP');check('改軌で標準軌になる',hs.historical.railways[narrow.railwayId].gauge==='standard');}
+  check('新線をID参照しても容量がある',hist.effectiveRailCapacity(hs,'sendai|tokyo','JP')>0||hist.effectiveRailCapacity(hs,'tokyo|sendai','JP')>0);
+  check('初期鉄道工兵が配備されている',tokyo.groundUnits.some(u=>u.category==='engineer'&&u.manpower>=500));
+  hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1000);hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1001);
+  check('容量予約はターンごとに保持される',hist.railRemainingCapacity(hs,narrow.railwayId,'JP',1000)<hist.effectiveRailCapacity(hs,narrow.railwayId,'JP'));
 }
 
 console.log('[3] 240ターン進行');

@@ -316,7 +316,7 @@
           if (delivered.length && lc.owner === playerSide) {
             logs.push(`【${lc.allRail ? '鉄道輸送到着' : '陸路輸送到着'}】${fromBase.short}発の貨物便が${toBase.short}へ到着（${delivered.join('・')}）。`);
           }
-          if (lc.oneWay) return;
+          if (lc.oneWay && !(lc.backlog>0)) return;
         } else {
           remaining.push(lc);
           return;
@@ -350,7 +350,7 @@
         });
         syncBaseFuelTotal(fromBase);
         (pathCheck.edges||[]).forEach(e=>global.SolomonHistorical?.reserveRailCapacity?.(strategicState,e.railwayId,totalLoaded,lc.owner));
-        lc.backlog=Math.max(0,desiredCap-totalLoaded);
+        const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),Math.max(0,(maxS[k]||99999)-(toBase[k]||0))),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
         if(lc.backlog>0&&lc.owner===playerSide)logs.push(`【鉄道輸送隘路】${lc.name}は路線容量不足のため${lc.backlog}分が翌ターンへ繰り越されました。`);
 
         if (totalLoaded > 0) {
@@ -359,7 +359,7 @@
             if (delivered.length && lc.owner === playerSide) {
               logs.push(`【${lc.allRail ? '鉄道直通輸送' : '陸路輸送完了'}】${fromBase.short}→${toBase.short}へ物資を輸送完了（${delivered.join('・')}）。`);
             }
-            if (lc.oneWay) return;
+            if (lc.oneWay && !(lc.backlog>0)) return;
           } else {
             lc.inTransitCargo = loaded;
             lc.etaTurns = lc.transitTurns - 1;
