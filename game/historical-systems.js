@@ -357,12 +357,16 @@ if(!fleet||!base)return;
 if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0};
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
+function adjustAllocation(state,side,kind,key,delta){const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
+function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;const crewRatio=aircraftCount>0?clamp(mob.aircrew/Math.max(1,aircraftCount*1.4),0.35,1.15):1;const quality=0.55+(mob.aircrewQuality||60)/130;const maintenance=clamp(0.72+(mob.skilled/Math.max(1,(MOBILIZATION_BASE[owner]?.skilled||500000)))*0.3,0.65,1.05);return clamp(crewRatio*quality*maintenance,0.3,1.12);}
+function processGroundReplenishment(state,logs){const h=ensureHistoricalSystems(state);(state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{assignUnitTemplate(unit,base);if(unit.owner!==base.owner||unit.marching)return;const target=unit.templateKey==='type_a_division'?19000:unit.templateKey==='type_b_division'?14000:unit.templateKey==='independent_brigade'?7000:unit.templateKey==='garrison'?3500:10000;if((unit.manpower||0)>=target*0.92)return;const mob=h.mobilization[unit.owner];if(!mob||mob.manpower<500)return;const add=Math.min(450,Math.round(target*0.035),mob.manpower);unit.manpower+=add;mob.manpower-=add;unit.orgPct=clamp((unit.orgPct??80)-2,20,100);unit.experience=clamp((unit.experience||60)-0.4,20,100);});});}
 function processHistoricalSystems(state,date,logs=[]) {
 const h=ensureHistoricalSystems(state);
 processTimeline(state,date,logs);
 processShipping(state,logs);
 processMobilization(state);
 processChina(state,logs);
+    processGroundReplenishment(state,logs);
 return h;
 }
 function summary(state,side) {
@@ -373,5 +377,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
-startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary};
+startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness};
 })(window);

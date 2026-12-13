@@ -260,9 +260,13 @@
       }
       Object.entries(unit.airUnits || {}).forEach(([k, v]) => {
         if (v <= 0 || (isRearming && isTorpedoCapable(k))) return;
+        if ((unit.runwayLength||9999)<1350 && AIRCRAFT_TYPES[k]?.isLarge) return;
         if (rwDmg >= 50) { if (!AIRCRAFT_TYPES[k]?.isLarge) out[k] = isEscortFighter(k) ? (foodMul < 1.0 ? Math.max(1, Math.floor(v * foodMul)) : v) : Math.max(1, Math.floor(v * 0.5 * foodMul)); return; }
         out[k] = foodMul < 1.0 ? Math.max(1, Math.floor(v * foodMul)) : v;
       });
+      const totalReady=Object.values(out).reduce((a,v)=>a+v,0);
+      const readiness=global.SolomonHistorical?.airReadiness?.(null,unit.owner,totalReady)??1;
+      Object.keys(out).forEach(k=>{out[k]=Math.max(out[k]>0?1:0,Math.floor(out[k]*readiness));});
       return out;
     }
     const shipApi = global.SolomonShips;
