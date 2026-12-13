@@ -626,6 +626,41 @@
     }
 
     const baseMap = new Map(bases.map((b) => [b.id, b]));
+    if (layers.supply) {
+      ctx.save();
+      const partnerBase = { US:'san_francisco', NL:'batavia', UK:'singapore', AU:'brisbane', MAN:'mukden', FR:'saigon', DE:'singapore', IT:'singapore', TH:'bangkok' };
+      const homePort = bases.find((b) => b.id === 'tokyo') || bases.find((b) => b.owner === playerSide);
+      (state?.tradeContracts || []).filter((c) => c.owner === playerSide && c.status === 'active' && c.amountPerTurn > 0).forEach((c) => {
+        const src = bases.find((b) => b.id === partnerBase[c.partner]);
+        if (!src || !homePort) return;
+        const embargo = state?.historical?.embargo?.[c.partner] || 0;
+        const col = embargo >= 3 ? 'rgba(239,68,68,0.75)' : embargo > 0 ? 'rgba(245,158,11,0.8)' : 'rgba(74,222,128,0.8)';
+        const width = 1 + Math.min(5, c.amountPerTurn / 140);
+        drawGeoLink(src, homePort, col, width, embargo >= 4 ? [2, 6] : []);
+        const sp = geoToPixel(src.lat, src.lon, w, h), hp = geoToPixel(homePort.lat, homePort.lon, w, h);
+        const mx = sp.x + (hp.x - sp.x) * 0.82, my = sp.y + (hp.y - sp.y) * 0.82;
+        const ang = Math.atan2(hp.y - sp.y, hp.x - sp.x);
+        ctx.fillStyle = col; ctx.beginPath();
+        ctx.moveTo(mx + Math.cos(ang) * 9, my + Math.sin(ang) * 9);
+        ctx.lineTo(mx + Math.cos(ang + 2.7) * 7, my + Math.sin(ang + 2.7) * 7);
+        ctx.lineTo(mx + Math.cos(ang - 2.7) * 7, my + Math.sin(ang - 2.7) * 7);
+        ctx.closePath(); ctx.fill();
+      });
+      autoConvoys.filter((ac) => ac.active && ac.owner === playerSide).forEach((ac) => {
+        const fleet = allFleets.find((f) => f.id === ac.fleetId);
+        const ships = fleet ? (fleet.ships || []).filter((sh) => !sh.sunk).length : 3;
+        drawGeoLink(baseMap.get(ac.fromBaseId), baseMap.get(ac.toBaseId), 'rgba(74,222,128,0.9)', 1.2 + Math.min(4, ships * 0.5), [7, 3]);
+      });
+      landConvoys.filter((lc) => lc.active && lc.owner === playerSide).forEach((lc) => {
+        const nodes = Array.isArray(lc.pathNodeIds) && lc.pathNodeIds.length >= 2 ? lc.pathNodeIds : [lc.fromBaseId, lc.toBaseId];
+        const width = 1.2 + Math.min(4, (lc.batchCapacity || 300) / 220);
+        for (let i = 0; i < nodes.length - 1; i++) drawGeoLink(baseMap.get(nodes[i]), baseMap.get(nodes[i + 1]), lc.inTransitCargo ? 'rgba(253,224,71,0.95)' : 'rgba(245,158,11,0.85)', width, []);
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+
     const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
       if (!b1 || !b2) return false;
       const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);

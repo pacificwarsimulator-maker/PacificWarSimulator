@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm0w2y3">
+<link rel="stylesheet" href="./ui/common.css?v=20261213-mxm12uq7">
 </head>
 <body>
 
@@ -86,6 +86,7 @@
       <button type="button" class="map-btn zoom-btn" id="layer-air" style="font-size:10px;" title="航空行動半径レイヤー">航空</button>
       <button type="button" class="map-btn zoom-btn" id="layer-sea" style="font-size:10px;" title="制海権レイヤー">制海</button>
       <button type="button" class="map-btn zoom-btn" id="layer-recon" style="font-size:10px;" title="索敵圏レイヤー">索敵</button>
+      <button type="button" class="map-btn zoom-btn" id="layer-supply" style="font-size:10px;" title="補給線・貿易流量レイヤー">補給</button>
     </div>
   </div>
   <aside id="right-panel" class="side-panel">
@@ -140,30 +141,30 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/ships.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/ships-jp.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/ships-allies.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/aircraft.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/ground.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/tech-tree.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/historical-systems.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/logistics.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/recon-combat.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/tactical-ai.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/strategic-economy.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/strategic-stockpile.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/strategic-trade.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/strategic-transport.js?v=20261213-mxm0w2y3"></script>
-<script src="./game/strategic-ai.js?v=20261213-mxm0w2y3"></script>
-<script src="./data/strategic-world.js?v=20261213-mxm0w2y3"></script>
-<script src="./map/coastline-data.js?v=20261213-mxm0w2y3"></script>
-<script src="./map/sea-route.js?v=20261213-mxm0w2y3"></script>
-<script src="./map/strategic-map.js?v=20261213-mxm0w2y3"></script>
-<script src="./ui/common.js?v=20261213-mxm0w2y3"></script>
-<script src="./ui/tactical-battle.js?v=20261213-mxm0w2y3"></script>
-<script src="./ui/tactical-modals.js?v=20261213-mxm0w2y3"></script>
-<script src="./ui/strategic-modals.js?v=20261213-mxm0w2y3"></script>
+<script src="./game/rng.js?v=20261213-mxm12uq7"></script>
+<script src="./data/ships.js?v=20261213-mxm12uq7"></script>
+<script src="./data/ships-jp.js?v=20261213-mxm12uq7"></script>
+<script src="./data/ships-allies.js?v=20261213-mxm12uq7"></script>
+<script src="./data/aircraft.js?v=20261213-mxm12uq7"></script>
+<script src="./data/ground.js?v=20261213-mxm12uq7"></script>
+<script src="./data/tech-tree.js?v=20261213-mxm12uq7"></script>
+<script src="./game/historical-systems.js?v=20261213-mxm12uq7"></script>
+<script src="./game/logistics.js?v=20261213-mxm12uq7"></script>
+<script src="./game/recon-combat.js?v=20261213-mxm12uq7"></script>
+<script src="./game/tactical-ai.js?v=20261213-mxm12uq7"></script>
+<script src="./game/strategic-economy.js?v=20261213-mxm12uq7"></script>
+<script src="./game/strategic-stockpile.js?v=20261213-mxm12uq7"></script>
+<script src="./game/strategic-trade.js?v=20261213-mxm12uq7"></script>
+<script src="./game/strategic-transport.js?v=20261213-mxm12uq7"></script>
+<script src="./game/strategic-ai.js?v=20261213-mxm12uq7"></script>
+<script src="./data/strategic-world.js?v=20261213-mxm12uq7"></script>
+<script src="./map/coastline-data.js?v=20261213-mxm12uq7"></script>
+<script src="./map/sea-route.js?v=20261213-mxm12uq7"></script>
+<script src="./map/strategic-map.js?v=20261213-mxm12uq7"></script>
+<script src="./ui/common.js?v=20261213-mxm12uq7"></script>
+<script src="./ui/tactical-battle.js?v=20261213-mxm12uq7"></script>
+<script src="./ui/tactical-modals.js?v=20261213-mxm12uq7"></script>
+<script src="./ui/strategic-modals.js?v=20261213-mxm12uq7"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -786,6 +787,7 @@
     $('layer-air').onclick = () => toggleLayer('airRange', 'layer-air');
     $('layer-sea').onclick = () => toggleLayer('seaControl', 'layer-sea');
     $('layer-recon').onclick = () => toggleLayer('recon', 'layer-recon');
+    $('layer-supply').onclick = () => toggleLayer('supply', 'layer-supply');
 
     window.addEventListener('resize', resize);
     renderScenarioCards();
