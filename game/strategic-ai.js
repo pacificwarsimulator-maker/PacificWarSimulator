@@ -271,7 +271,7 @@
             f.lon = nearestPort.lon;
           } else {
             f.dockedBaseId = null;
-            f.waypoints = [[nearestPort.lat, nearestPort.lon]];
+            f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[nearestPort.lat,nearestPort.lon]) || [[nearestPort.lat,nearestPort.lon]];
           }
         }
         return;
@@ -285,7 +285,7 @@
             if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) <= 30) {
               f.dockedBaseId = home.id; f.lat = home.lat; f.lon = home.lon;
             } else {
-              f.waypoints = [[home.lat, home.lon]];
+              f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[home.lat,home.lon]) || [[home.lat,home.lon]];
             }
           }
         }
@@ -298,7 +298,7 @@
           const dest = ownPorts[Math.floor(rngRandom() * ownPorts.length)];
           if (dest && dest.id !== f.dockedBaseId) {
             f.dockedBaseId = null;
-            f.waypoints = [[dest.lat, dest.lon]];
+            f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[dest.lat,dest.lon]) || [[dest.lat,dest.lon]];
           }
         }
         return;
@@ -312,7 +312,7 @@
 
       if (nearbyEnemy && rngRandom() < 0.55) {
         f.dockedBaseId = null;
-        f.waypoints = [[nearbyEnemy.ef.lat, nearbyEnemy.ef.lon]];
+        f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]) || [[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]];
         return;
       }
 
@@ -320,7 +320,7 @@
         const targetZone = priorityZones[Math.floor(rngRandom() * priorityZones.length)];
         if (targetZone && targetZone.id !== f.strategicZoneId) {
           f.dockedBaseId = null;
-          f.waypoints = [[targetZone.lat, targetZone.lon]];
+          f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[targetZone.lat,targetZone.lon]) || [[targetZone.lat,targetZone.lon]];
         }
       }
     });
@@ -375,7 +375,7 @@
       home.groundUnits = home.groundUnits.filter((u) => u !== unit);
       fleet.troopLoad = [...(fleet.troopLoad || []), unit];
       fleet.dockedBaseId = null;
-      fleet.waypoints = [[target.lat, target.lon]];
+      fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[target.lat,target.lon]) || [[target.lat,target.lon]];
       fleet.aiInvasionTargetId = target.id;
       strategicState.aiInvasionCooldown[side] = turn + 40;
       logs.push(`【AI侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${unit.name}（${unit.manpower}名）を積載し、${target.short}へ向けて出撃しました。`);

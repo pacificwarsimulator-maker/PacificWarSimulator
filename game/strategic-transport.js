@@ -491,7 +491,7 @@
         if (nextLoaded.length && fleet.owner === playerSide) {
           logs.push(`【定期船団積込】${fleet.short}が${targetBase.short}にて復路物資（${nextLoaded.join('・')}）を積載し${nextDest.short}へ出港。`);
         }
-        fleet.dockedBaseId = null; fleet.waypoints = [[nextDest.lat, nextDest.lon]];
+        fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[nextDest.lat,nextDest.lon]) || [[nextDest.lat,nextDest.lon]];
         return;
       }
 
@@ -502,12 +502,12 @@
             logs.push(`【${ac.oneWay ? '片道輸送積込' : '定期船団積込'}】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
           }
         }
-        ac.departedTurn = curTurn; fleet.dockedBaseId = null; fleet.waypoints = [[targetBase.lat, targetBase.lon]];
+        ac.departedTurn = curTurn; fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[targetBase.lat,targetBase.lon]) || [[targetBase.lat,targetBase.lon]];
         return;
       }
 
       if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) {
-        fleet.dockedBaseId = null; fleet.waypoints = [[targetBase.lat, targetBase.lon]];
+        fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[targetBase.lat,targetBase.lon]) || [[targetBase.lat,targetBase.lon]];
       }
     });
     strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active);

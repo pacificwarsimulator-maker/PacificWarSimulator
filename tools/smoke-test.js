@@ -30,7 +30,7 @@ const loadOrder = [
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
-  'data/strategic-world.js', 'map/coastline-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
+  'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
@@ -362,6 +362,9 @@ try {
   const inland=hs.bases.find(b=>b.owner==='JP'&&b.isPort===false); if(inland)check('内陸拠点で港湾拡張できない',api.startBaseExpansion(hs,inland,'port').ok===false);
   hs.historical.shipping.JP.cargo=NaN; hist.ensureHistoricalSystems(hs); check('壊れた船腹数値を正規化する',Number.isFinite(hs.historical.shipping.JP.cargo));
   const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は既存契約も配送されない',afterCrude<=beforeCrude+1);
+  const seaPts=[[38.9,121.6],...globalThis.SolomonSeaRoute.buildSeaWaypoints([38.9,121.6],[33.9,130.9])];
+  check('海上輸送航路が陸地を横切らない',seaPts.every((pt,i)=>i===0||!globalThis.SolomonSeaRoute.segmentCrossesLand(seaPts[i-1],pt)));
+  check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='niigata')?.via.length>=3);
 }
 
 console.log('[3] 240ターン進行');

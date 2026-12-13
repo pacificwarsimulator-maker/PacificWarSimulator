@@ -210,7 +210,7 @@
     ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'guangzhou', 'saigon'], { ironMine: 1, cementPlant: 1 }],
     ['saigon', 'サイゴン・カムラン湾泊地', 'カムラン湾', 'TH', 11.88, 109.25, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [105, 115, 180, 150, 100], ['hanoi', 'bangkok', 'singapore', 'manila'], { civilianFactory: 1 }],
     ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 260, 180, 110], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2 }],
-    ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['bangkok', 'saigon', 'batavia', 'rangoon', 'colombo'], { refinery: 2, ironMine: 2, bauxiteMine: 3, militaryFactory: 1, civilianFactory: 2 }],
+    ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'], ['bangkok', 'saigon', 'batavia', 'rangoon', 'colombo'], { refinery: 2, ironMine: 2, bauxiteMine: 3, militaryFactory: 1, civilianFactory: 2 }],
     ['rangoon', 'ラングーン・ビルマ要衝', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [95, 110, 210, 160, 100], ['bangkok', 'singapore', 'calcutta'], { oilField: 1, civilianFactory: 1 }],
     ['calcutta', 'カルカッタ（ベンガル湾拠点）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo'], { ironMine: 2, steelWorks: 2, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
     ['colombo', 'コロンボ・トリンコマリー軍港', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 4, 5, true, [210, 230, 210, 200, 180], ['singapore', 'calcutta', 'bombay'], { refinery: 1, civilianFactory: 1 }],
@@ -241,7 +241,7 @@
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
-  const STRATEGIC_RAILWAYS = [
+  const STRATEGIC_RAILWAYS_RAW = [
     ['dalian', 'anzan', '満鉄本線（大連—鞍山）'], ['anzan', 'mukden', '満鉄本線（鞍山—奉天）'], ['mukden', 'fushun', '撫順線（奉天—撫順）'],
     ['mukden', 'hsinking', '満鉄連京線（奉天—新京）'], ['hsinking', 'harbin', '京浜線（新京—ハルビン）'], ['hsinking', 'botanko', '京図線（新京—牡丹江）'],
     ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'], ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'], ['busan', 'keijo', '京釜線（釜山—京城）'],
@@ -265,16 +265,6 @@
     ['changsha', 'guangzhou', '粤漢線南段（長沙—衡陽—韶関—広州）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
     ['changsha', 'nanning', '湘桂鉄道・公路（長沙—桂林—南寧）'], ['nanning', 'hanoi', '鎮南関・滇越連絡路（南寧—ハノイ）'],
     ['hanoi', 'kunming', '滇越鉄道（ハノイ—老街—昆明）'], ['nanning', 'kunming', '桂滇公路（南寧—百色—昆明）'],
-    ['jinan', '済南（山東省都・津浦膠済線）', '済南', 'CN', 36.65, 116.99, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [60, 95, 190, 160, 80], [], { civilianFactory: 1, ammoFactory: 1 }],
-    ['shijiazhuang', '石家荘（平漢・正太線要衝）', '石家荘', 'CN', 38.04, 114.51, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [55, 90, 170, 150, 75], [], { civilianFactory: 1 }],
-    ['zhengzhou', '鄭州（平漢・隴海線十字路）', '鄭州', 'CN', 34.75, 113.63, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [55, 95, 200, 165, 80], [], { civilianFactory: 1, ammoFactory: 1 }],
-    ['luoyang', '洛陽（隴海線・河南西部）', '洛陽', 'CN', 34.62, 112.45, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 85, 175, 150, 70], [], { civilianFactory: 1 }],
-    ['datong', '大同（山西北部・平綏線）', '大同', 'CN', 40.08, 113.30, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [55, 100, 150, 140, 75], [], { ironMine: 1, civilianFactory: 1 }],
-    ['chengdu', '成都（四川省都・後方基地）', '成都', 'CN', 30.67, 104.06, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [55, 100, 210, 175, 80], [], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['guiyang', '貴陽（貴州省都・滇黔公路）', '貴陽', 'CN', 26.65, 106.63, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [45, 80, 160, 145, 65], [], { civilianFactory: 1 }],
-    ['guilin', '桂林（広西・湘桂線）', '桂林', 'CN', 25.27, 110.29, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [50, 85, 175, 155, 70], [], { civilianFactory: 1 }],
-    ['liuzhou', '柳州（広西・黔桂線）', '柳州', 'CN', 24.33, 109.43, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [50, 85, 170, 150, 70], [], { civilianFactory: 1 }],
-    ['shantou', '汕頭（広東東部沿岸港）', '汕頭', 'CN', 23.35, 116.68, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 85, 160, 145, 75], ['fuzhou', 'guangzhou'], { civilianFactory: 1 }],
     ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'lashio', 'ビルマ鉄道（ラングーン—マンダレー—ラシオ）'],
     ['lashio', 'kunming', '滇緬公路・ビルマルート（ラシオ—保山—昆明）'],
     ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'], ['ube', 'kure', '山陽本線（宇部—呉）'],
@@ -283,8 +273,38 @@
     ['maizuru', 'niigata', '北陸本線（舞鶴—新潟）'], ['niigata', 'tokyo', '上越線（新潟—京浜）'],
     ['tokyo', 'kamaishi', '東北・釜石線（京浜—釜石）'], ['kamaishi', 'ominato', '東北・大湊線（釜石—大湊）'],
     ['niigata', 'ominato', '奥羽本線（新潟—大湊）'], ['ominato', 'muroran', '青函連絡・室蘭本線（大湊—室蘭）'],
-    ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'], ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
-  ].map(([from, to, name]) => ({ from, to, name }));
+    ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'], ['bangkok', 'saigon', 'インドシナ連絡鉄道（バンコク—サイゴン）'], ['bangkok', 'singapore', 'マレー縦貫鉄道（バンコク—シンガポール）']
+  ];
+  const RAIL_VIA = {
+    'dalian|beiping':[[39.1,121.9],[40.0,121.6],[40.4,120.6],[39.9,119.6],[39.4,118.2],[39.7,117.4]],
+    'pyongyang|mukden':[[39.8,125.4],[40.4,124.8],[40.9,124.4],[41.4,123.8]],
+    'keijo|konan':[[37.9,127.7],[38.6,128.2],[39.2,127.5]],
+    'konan|seishin':[[40.2,128.2],[41.0,129.0],[41.6,129.7]],
+    'seishin|botanko':[[42.2,130.0],[42.9,130.4],[43.8,130.2]],
+    'busan|keijo':[[35.6,128.9],[36.3,128.4],[36.8,127.9],[37.3,127.4]],
+    'keijo|pyongyang':[[37.9,126.7],[38.5,126.3]],
+    'kitakyushu|ube':[[33.9,130.9],[34.0,131.1]],
+    'ube|kure':[[34.1,131.7],[34.2,132.2]],
+    'kure|osaka':[[34.4,133.0],[34.6,133.9],[34.7,134.8],[34.7,135.3]],
+    'osaka|nagoya':[[34.9,135.9],[35.0,136.5],[35.1,137.0]],
+    'nagoya|tokyo':[[34.8,137.8],[34.7,138.4],[35.1,139.0],[35.4,139.6]],
+    'osaka|maizuru':[[35.0,135.4],[35.4,135.3]],
+    'maizuru|niigata':[[35.7,136.1],[36.1,136.6],[36.6,137.4],[37.0,138.0],[37.5,138.6]],
+    'niigata|tokyo':[[37.4,138.9],[36.9,139.1],[36.4,139.6],[35.9,139.8]],
+    'tokyo|kamaishi':[[36.2,140.6],[37.0,141.0],[37.9,141.0],[38.7,141.5],[39.3,141.9]],
+    'kamaishi|ominato':[[39.7,141.9],[40.4,141.6],[41.0,141.3]],
+    'niigata|ominato':[[38.4,139.9],[39.2,140.2],[40.0,140.6],[40.7,140.9],[41.2,141.0]],
+    'ominato|muroran':[[41.4,141.2],[41.9,141.3],[42.3,141.0]],
+    'bangkok|singapore':[[12.5,101.0],[11.0,99.8],[9.5,99.2],[7.8,100.4],[6.0,100.4],[4.5,101.0],[3.0,101.4],[1.8,103.4]],
+    'bangkok|saigon':[[14.2,101.5],[13.8,102.8],[12.8,103.8],[11.5,104.9]],
+    'guangzhou|shantou':[[23.4,114.5],[23.2,115.6]],
+    'changsha|guangzhou':[[27.2,112.8],[26.3,113.0],[25.2,113.3],[24.3,113.4]],
+    'nanning|hanoi':[[21.9,107.0],[21.5,106.8]],
+    'hanoi|kunming':[[21.8,105.8],[22.5,104.2],[23.4,103.2],[24.2,102.7]],
+    'rangoon|lashio':[[17.8,95.8],[19.5,96.0],[21.0,96.1],[21.9,96.1],[22.6,97.2]],
+    'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]]
+  };
+  const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name, via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 
   // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
   const AID_CHIANG_ROUTES = [

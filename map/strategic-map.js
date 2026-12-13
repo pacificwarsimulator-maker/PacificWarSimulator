@@ -571,8 +571,11 @@
       ctx.save();
       railways.forEach((rw) => {
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
-        if (drawGeoLink(b1, b2, 'rgba(245, 158, 11, 0.55)', 1.4, [])) {
-          drawGeoLink(b1, b2, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
+        if (!b1 || !b2) return;
+        const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];
+        for (let i=0;i<pts.length-1;i++) {
+          const a={lat:pts[i][0],lon:pts[i][1]}, b={lat:pts[i+1][0],lon:pts[i+1][1]};
+          if (drawGeoLink(a, b, 'rgba(245, 158, 11, 0.55)', 1.4, [])) drawGeoLink(a, b, 'rgba(254, 240, 138, 0.65)', s >= 22.0 ? 3.8 : 3.0, [1.5, 5.5]);
         }
       });
       ctx.setLineDash([]);
