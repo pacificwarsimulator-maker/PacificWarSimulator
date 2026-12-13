@@ -45,6 +45,8 @@
       const ownMen = (base.groundUnits || []).filter((u) => !u.marching && (u.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(u.owner, playerSide))).reduce((a, u) => a + (u.manpower || 0), 0);
       const enemyMen = enemy.reduce((a, u) => a + (u.manpower || 0), 0);
       const assaultMen = mine.filter((u) => ['attack','encircle'].includes(selectedOrders.get(u.id)) && ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
+      const reconAcc=global.SolomonHistorical?.reconAccuracy?.(base,playerSide)||0.6;
+      const estimateMen=(u)=>{let hash=0;const seed=String(u.id||u.name)+(strategicState.currentTurn||1);for(let i=0;i<seed.length;i++)hash=(hash*31+seed.charCodeAt(i))%997;const err=(hash/997-0.5)*2*(1-reconAcc);return Math.max(100,Math.round(u.manpower*(1+err)/100)*100);};
       const forecast = isDefender
         ? (reserveMen > 0 ? '予備隊で突破口を塞ぐ構えです。' : breakthrough >= 50 ? '突破口が開いています。予備隊の指定を検討してください。' : '防衛線を維持する構えです。')
         : assaultMen <= 0 ? '歩兵・機甲の突入がないため、突破口は開きません。'
@@ -72,7 +74,7 @@
         <b style="font-size:16px;">⚔ 作戦命令：${esc(base.name)}</b>
         <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は保存され、次回戦略ターン（3日）で解決されます。</div>
         <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
-          敵軍：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・約${Math.max(500,Math.round(u.manpower/1000)*1000)}名）`).join('・') : '確認できる敵部隊なし'}<br>
+          敵軍（偵察精度${Math.round(reconAcc*100)}%）：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・約${estimateMen(u)}名${reconAcc>=0.85&&u.reserve?'・予備隊':''}）`).join('・') : '確認できる敵部隊なし'}<br>
           拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画<br>
           地形：${esc(terrain.label)}（${esc(terrain.desc)}）<br>
           戦況：${esc(phase.label)}（突破度${Math.round(breakthrough)}）／${esc(forecast)}

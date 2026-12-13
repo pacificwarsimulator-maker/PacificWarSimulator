@@ -634,7 +634,7 @@
       const defScreenMen = Math.max(1, screenMenOf(defNow));
       const assaultRatio = menOf(attAssault) / defScreenMen;
       const assaultBonus = Math.max(-4, Math.min(6, (assaultRatio - 1) * 4));
-      const prepBonus = Math.min(8, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 120);
+      const prepBonus = Math.min(10, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 120 * (global.SolomonHistorical?.signalsFactor?.(base,attSide)||1));
       const orgBonus = Math.max(-5, Math.min(5, (orgBeforeAtt - orgBeforeDef) / 12));
       const resistance = getEffectiveFortLevel(base) * 1.4 + (base.minefields || 0) * 0.35;
       let delta = (directAttShare - 0.5) * 44 + assaultBonus + prepBonus + encircleFactor * 6 + orgBonus - resistance;
@@ -699,8 +699,8 @@
     ({ att: attNow, def: defNow } = currentSides());
     [...attNow, ...defNow].forEach((u) => {
       const order = orderOf.get(u);
-      if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale);
-      else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale);
+      const sig=global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1;if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
+      else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
       else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
     });
 
