@@ -168,7 +168,7 @@
     retreat: { key: 'retreat', label: '後退', desc: '同盟拠点へ離脱する。' },
     wait: { key: 'wait', label: '待機', desc: '組織率を回復する。直接攻撃には弱い。' }
   };
-  const BRANCH_LABELS = { infantryWeapon: '歩兵', artillery: '砲兵', coastalArtillery: '沿岸砲兵', armor: '機甲', antiAir: '対空', logistics: '輜重', heavyMachinery: '工兵', landingCraft: '上陸舟艇' };
+  const BRANCH_LABELS = { infantryWeapon: '歩兵', artillery: '砲兵', coastalArtillery: '沿岸砲兵', armor: '機甲', antiAir: '対空', logistics: '輜重', heavyMachinery: '工兵', landingCraft: '上陸舟艇', recon:'偵察', signals:'通信', medical:'衛生', security:'治安' };
 
   const BATTLE_TERRAINS = {
     plain:  { key: 'plain', label: '平原', desc: '機甲・包囲・突破が有利', defenderPower: 1.0, defenderInfantry: 1.0, armor: 1.15, artillery: 1.0, encircle: 1.15, breakthrough: 1.10, baseDamage: 1.0, retreatLoss: 1.0, orgLoss: 1.0 },
@@ -238,7 +238,7 @@
       if (cat === 'armor' || (sp.speedMul || 1) > 1.2) mobilityPower += cnt * (cat === 'armor' ? 8 : 3);
     });
     const dominantBranch = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
-      || (unit?.category === 'engineer' ? 'heavyMachinery' : unit?.category === 'armor' ? 'armor' : 'infantryWeapon');
+      || ({engineer:'heavyMachinery',recon:'recon',signals:'signals',medical:'medical',security:'security',armor:'armor',artillery:'artillery',logistics:'logistics'}[unit?.category] || 'infantryWeapon');
     return {
       counts, powerByBranch, dominantBranch, branchLabel: BRANCH_LABELS[dominantBranch] || '歩兵',
       artilleryPower, screenEquipmentPower, mobilityPower, equipmentCount,

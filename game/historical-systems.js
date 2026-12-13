@@ -456,6 +456,29 @@ else if(job.constructionKind==='upgrade'){if(rec.kind==='railway'){ensureRailway
 ensureRailways(state);
 if(job.owner===playerSide)logs.push(`【鉄道工事完成】${job.label}が完成しました。`);
 return{ok:true};}
+const SUPPORT_TEMPLATES={
+engineer:{label:'工兵隊',manpower:800,days:45,equipment:{bulldozer:2}},
+recon:{label:'偵察隊',manpower:400,days:30,equipment:{jp_cavalry:4}},
+signals:{label:'通信隊',manpower:300,days:60,equipment:{}},
+medical:{label:'衛生隊',manpower:500,days:45,equipment:{truck:2}},
+security:{label:'治安隊',manpower:1000,days:30,equipment:{}}};
+function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0),0);}
+function startUnitFormation(state,baseId,category){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=SUPPORT_TEMPLATES[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];if(!mob||mob.manpower<tpl.manpower)return{ok:false,reason:`人的資源不足（必要${tpl.manpower}）。`};
+if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
+if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.baseId===baseId).length>=2)return{ok:false,reason:'この拠点では同時に2部隊までしか編成できません。'};
+mob.manpower-=tpl.manpower;
+const pool=state.stockpile?.weapons||{};const equipment={};Object.entries(tpl.equipment).forEach(([k,n])=>{const take=Math.min(n,pool[k]||0);if(take>0){pool[k]-=take;equipment[k]=take;}});
+const skilledMul=(category==='engineer'||category==='signals')&&mob.skilled<200000?1.4:1;
+const days=Math.round(tpl.days*skilledMul);
+const job={id:`form_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'unitFormation',category,baseId,baseShort:base.short,owner,label:`${tpl.label}編成 ${base.short}`,daysLeft:days,totalDays:days,manpower:tpl.manpower,equipment};
+state.facilityQueue.push(job);return{ok:true,job};}
+function completeUnitFormation(state,job,logs=[],playerSide){const base=(state.bases||[]).find(b=>b.id===job.baseId);if(!base||base.owner!==job.owner){const h=ensureHistoricalSystems(state);if(h.mobilization[job.owner])h.mobilization[job.owner].manpower+=Math.round((job.manpower||0)*0.5);logs.push(`【編成中断】${job.label}は拠点喪失のため中止されました（人的資源半分返還）。`);return{ok:false};}
+const tpl=SUPPORT_TEMPLATES[job.category];if(!tpl)return{ok:false};
+if(!Array.isArray(base.groundUnits))base.groundUnits=[];
+const seq=base.groundUnits.filter(u=>u.category===job.category).length+1;
+base.groundUnits.push({id:`${job.category}_${base.id}_${Date.now()}_${Math.floor(rngRandom()*999)}`,owner:job.owner,name:`${base.short}${tpl.label}${seq>1?seq:''}`,category:job.category,manpower:job.manpower,orgPct:75,equipment:job.equipment||{},operationOrder:'defense',establishment:job.manpower,experience:45});
+if(job.owner===playerSide)logs.push(`【部隊編成完了】${base.short}に${tpl.label}（${job.manpower}名）が編成されました。`);
+return{ok:true};}
 function processHistoricalSystems(state,date,logs=[]) {
 const h=ensureHistoricalSystems(state);
 processTimeline(state,date,logs);
@@ -476,5 +499,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
-startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES};
+startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit};
 })(window);

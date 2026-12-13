@@ -389,6 +389,9 @@ try {
   check('新線をID参照しても容量がある',hist.effectiveRailCapacity(hs,'sendai|tokyo','JP')>0||hist.effectiveRailCapacity(hs,'tokyo|sendai','JP')>0);
   check('初期鉄道工兵が配備されている',tokyo.groundUnits.some(u=>u.category==='engineer'&&u.manpower>=500));
   hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1000);hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1001);
+  const beforeManpower=hs.historical.mobilization.JP.manpower;const form=hist.startUnitFormation(hs,'tokyo','signals');
+  check('支援兵科を編成開始できる',form.ok&&hs.historical.mobilization.JP.manpower===beforeManpower-300,form.reason||'');
+  if(form.ok){hist.completeUnitFormation(hs,form.job,[],'JP');check('編成完了で通信隊が現れる',tokyo.groundUnits.some(u=>u.category==='signals'));}
   check('容量予約はターンごとに保持される',hist.railRemainingCapacity(hs,narrow.railwayId,'JP',1000)<hist.effectiveRailCapacity(hs,narrow.railwayId,'JP'));
 }
 
