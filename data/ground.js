@@ -619,17 +619,59 @@
   }
 
   // 兵科ごとに分割: 歩兵/砲兵/機甲/対空/後方
+  // 装備数だけでは小銃歩兵が消えてしまうため、兵科ごとの標準編成比率を基礎に配分する。
   function splitUnitByBranch(base, unitId) {
-    const idx = (base.groundUnits||[]).findIndex(u=>u.id===unitId); if (idx<0) return {ok:false,reason:'部隊が見つかりません'};
+    const idx = (base.groundUnits || []).findIndex((u) => u.id === unitId);
+    if (idx < 0) return { ok: false, reason: '部隊が見つかりません' };
     const u = base.groundUnits[idx];
-    const branches = { infantryWeapon:'歩兵', artillery:'砲兵', coastalArtillery:'沿岸砲兵', armor:'機甲', antiAir:'対空', logistics:'輜重', heavyMachinery:'工兵', landingCraft:'上陸舟艇' };
     const groups = {};
-    Object.entries(u.equipment||{}).forEach(([k,c])=>{ const cat = GROUND_WEAPON_TYPES[k]?.category||'infantryWeapon'; (groups[cat]=groups[cat]||{})[k]=c; });
-    const cats = Object.keys(groups); if (cats.length<2) return {ok:false,reason:'分割できる兵科が1つしかありません'};
-    const totalEq = Object.values(u.equipment||{}).reduce((a,c)=>a+c,0)||1;
-    const newUnits = cats.map((cat,i)=>{ const eq = groups[cat]; const share = Object.values(eq).reduce((a,c)=>a+c,0)/totalEq; const nu = { ...u, id: u.id+'_'+cat, name: u.name+' '+(branches[cat]||cat)+'隊', manpower: Math.max(100, Math.round(u.manpower*share)), equipment: eq }; nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner); nu.operationOrderSource = 'auto'; return nu; });
-    base.groundUnits.splice(idx,1,...newUnits);
-    return {ok:true, names:newUnits.map(x=>x.name)};
+    Object.entries(u.equipment || {}).forEach(([k, c]) => {
+      if (c <= 0) return;
+      const cat = GROUND_WEAPON_TYPES[k]?.category || 'infantryWeapon';
+      (groups[cat] = groups[cat] || {})[k] = c;
+    });
+    // 歩兵師団・軍級部隊は、重機関銃などの装備がなくても小銃歩兵が主力。
+    if ((u.category === 'infantry' || !u.category) && !groups.infantryWeapon) groups.infantryWeapon = {};
+    const cats = Object.keys(groups);
+    if (cats.length < 2) return { ok: false, reason: '分割できる兵科が1つしかありません' };
+
+    const branchPrior = {
+      infantryWeapon: 0.62, artillery: 0.17, coastalArtillery: 0.08, armor: 0.09,
+      antiAir: 0.05, logistics: 0.07, heavyMachinery: 0.04, landingCraft: 0.03
+    };
+    const scores = cats.map((cat) => {
+      const eqCount = Object.values(groups[cat]).reduce((a, c) => a + c, 0);
+      const equipmentFactor = 0.65 + 0.35 * Math.min(2, eqCount / 24);
+      return (branchPrior[cat] || 0.05) * equipmentFactor;
+    });
+    const scoreTotal = scores.reduce((a, v) => a + v, 0) || 1;
+    let assigned = 0;
+    const newUnits = cats.map((cat, i) => {
+      const isLast = i === cats.length - 1;
+      const manpower = isLast
+        ? Math.max(50, (u.manpower || 0) - assigned)
+        : Math.max(50, Math.round((u.manpower || 0) * scores[i] / scoreTotal));
+      assigned += manpower;
+      const nu = {
+        ...u,
+        id: `${u.id}_${cat}`,
+        name: `${u.name} ${BRANCH_LABELS[cat] || cat}隊`,
+        category: cat === 'infantryWeapon' ? 'infantry' : cat,
+        manpower,
+        equipment: groups[cat]
+      };
+      nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner);
+      nu.operationOrderSource = 'auto';
+      return nu;
+    });
+    // 端数調整で総兵力が増えた場合は最大部隊から差し引く。
+    const excess = newUnits.reduce((a, x) => a + x.manpower, 0) - (u.manpower || 0);
+    if (excess > 0) {
+      const largest = newUnits.reduce((a, b) => b.manpower > a.manpower ? b : a, newUnits[0]);
+      largest.manpower = Math.max(50, largest.manpower - excess);
+    }
+    base.groundUnits.splice(idx, 1, ...newUnits);
+    return { ok: true, names: newUnits.map((x) => x.name) };
   }
   global.SolomonGround = { splitUnitByBranch, OPERATION_ORDERS, BRANCH_LABELS, getUnitBranchProfile, getDefaultOperationOrder, getEffectiveOperationOrder, setOperationOrder, getEffectiveFortLevel,
     LAND_TERRAIN_TYPES,
