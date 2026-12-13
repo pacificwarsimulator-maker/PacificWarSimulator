@@ -68,6 +68,7 @@
     base.prodPerTurn.crudeOil = (ind.oilField || 0) * 130;
     base.prodPerTurn.heavyOil = (ind.oilField || 0) >= 4 ? Math.round((ind.oilField || 0) * 9) : 0;
     base.prodPerTurn.ironOre = (ind.ironMine || 0) * 120;
+    base.prodPerTurn.coal = (ind.coalMine || 0) * 140;
     base.prodPerTurn.bauxite = (ind.bauxiteMine || 0) * 105;
 
     if (typeof base.innateCementProd !== 'number') {
@@ -86,6 +87,7 @@
       bauxite:  p * 950 + (ind.bauxiteMine || 0) * 1400 + (ind.aluminumSmelter || 0) * 1100,
       aluminum: p * 750 + (ind.aluminumSmelter || 0) * 900 + (ind.militaryFactory || 0) * 450,
       cement:   p * 850 + (ind.cementPlant || 0) * 900,
+      coal:     p * 1000 + (ind.coalMine || 0) * 1600 + (ind.steelWorks || 0) * 800,
       ammo:     p * 1100 + airLv * 450 + (ind.ammoFactory || 0) * 900,
       food:     base.maxStock.food || (p * 1000 + airLv * 350),
       water:    base.maxStock.water || (p * 900 + airLv * 300),
@@ -131,6 +133,7 @@
           b.maxStock = { ...ref.maxStock };
         }
       }
+      if (typeof b.coal !== 'number') b.coal = ref?.coal || 200;
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       if (typeof b.innateCementProd !== 'number') {
         b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
@@ -203,8 +206,8 @@
         const lv = ind[fk] || 0;
         return lv > 0 ? Math.max(0, lv - (dmg[fk] || 0)) / lv : 0;
       };
-      const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine') };
-      ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'food', 'water'].forEach((k) => {
+      const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine'), coal: dmgFactor('coalMine') };
+      ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water'].forEach((k) => {
         addProduced(k, (base.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1) * prodMul);
       });
       const cementEffLv = Math.max(0, (ind.cementPlant || 0) - (dmg.cementPlant || 0));
@@ -225,6 +228,7 @@
       });
     });
 
+    addConsumed('coal', ((ind.steelWorks||0)*40+(ind.syntheticFuel||0)*60)*prodMul);
     Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumed(k, v));
     Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
     return breakdown;
@@ -281,8 +285,8 @@
           const lv = ind[fk] || 0;
           return lv > 0 ? Math.max(0, lv - (dmg[fk] || 0)) / lv : 0;
         };
-        const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine') };
-        ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'food', 'water'].forEach((k) => {
+        const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine'), coal: dmgFactor('coalMine') };
+        ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water'].forEach((k) => {
           const baseAdd = (b.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1);
           if (baseAdd > 0) addToBaseMax(b, k, Math.round(baseAdd * prodMul));
         });
@@ -290,7 +294,7 @@
         if (innateCement > 0) addToBaseMax(b, 'cement', Math.round(innateCement * prodMul));
       }
 
-      ['oilField', 'ironMine', 'bauxiteMine'].forEach((fk) => {
+      ['oilField', 'ironMine', 'bauxiteMine', 'coalMine'].forEach((fk) => {
         const lv = ind[fk] || 0;
         if (lv <= 0) return;
         const effLv = Math.max(0, lv - (dmg[fk] || 0));
@@ -354,6 +358,7 @@
         };
       });
 
+      b.coal=Math.max(0,(b.coal||0)-Math.round(((ind.steelWorks||0)*40+(ind.syntheticFuel||0)*60)*prodMul));
       b.industryStatus = statusMap;
 
       const civLv = Math.max(0, (ind.civilianFactory || 0) - (dmg.civilianFactory || 0));

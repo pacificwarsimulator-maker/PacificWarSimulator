@@ -590,13 +590,16 @@
     const shipApi = global.SolomonShips;
     const alive = (fleet?.ships || []).filter((s) => !s.sunk);
     if (!alive.length) return { heavyOilRatio: 1.0, dieselRatio: 0.0 };
-    let dieselShips = 0;
+    let dieselShips = 0, coalShare = 0;
+    const COAL_MIX={fuso_bb:0.5,ise_bb:0.5,kongo_1935_bb:0.4,nagato_bb:0.3,tenryu_cl:0.5,kuma_cl:0.4,ninghai_cl:1,yixian_cl:1,yingrui_cl:1};
     alive.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
       if (['SS', 'PB', 'APD'].includes(role)) dieselShips++;
+      coalShare += COAL_MIX[sh.classKey] || 0;
     });
     const dieselRatio = Number((dieselShips / alive.length).toFixed(2));
-    return { heavyOilRatio: Number((1 - dieselRatio).toFixed(2)), dieselRatio };
+    const coalRatio = Number(Math.min(1, coalShare / alive.length).toFixed(2));
+    return { heavyOilRatio: Number(Math.max(0, 1 - dieselRatio - coalRatio).toFixed(2)), dieselRatio, coalRatio };
   }
 
   function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
@@ -656,12 +659,14 @@
 
     let gotFuel = 0;
     if (is12ResourceBase(base)) {
-      const { heavyOilRatio } = getFleetFuelRatio(fleet);
-      const wantHeavy = Math.round(needFuel * heavyOilRatio), wantDiesel = Math.max(0, needFuel - wantHeavy);
-      const takeHeavy = Math.min(base.heavyOil || 0, wantHeavy), takeDiesel = Math.min(base.diesel || 0, wantDiesel);
+      const { heavyOilRatio, coalRatio } = getFleetFuelRatio(fleet);
+      const wantCoal = Math.round(needFuel * (coalRatio || 0));
+      const wantHeavy = Math.round(needFuel * heavyOilRatio), wantDiesel = Math.max(0, needFuel - wantHeavy - wantCoal);
+      const takeHeavy = Math.min(base.heavyOil || 0, wantHeavy), takeDiesel = Math.min(base.diesel || 0, wantDiesel), takeCoal = Math.min(base.coal || 0, wantCoal);
       base.heavyOil = Math.max(0, (base.heavyOil || 0) - takeHeavy);
       base.diesel = Math.max(0, (base.diesel || 0) - takeDiesel);
-      gotFuel = takeHeavy + takeDiesel;
+      base.coal = Math.max(0, (base.coal || 0) - takeCoal);
+      gotFuel = takeHeavy + takeDiesel + takeCoal;
       global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
     } else {
       gotFuel = Math.min(base.fuel || 0, needFuel);

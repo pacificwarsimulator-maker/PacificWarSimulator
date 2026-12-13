@@ -19,7 +19,7 @@
   // === 12物資カテゴリー＆マスタ定義 ===
   const RESOURCE_CATEGORIES = [
     { key: 'fuel', label: '燃料・石油', keys: ['crudeOil', 'heavyOil', 'diesel', 'avgas'] },
-    { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'iron', 'bauxite', 'aluminum', 'cement'] },
+    { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'coal'] },
     { key: 'logistics', label: '兵站・作戦物資', keys: ['ammo', 'food', 'water'] }
   ];
 
@@ -33,6 +33,7 @@
     ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '●'],
     ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '○'],
     ['cement', 'セメント', 'セメ', 'industry', false, '□'],
+    ['coal', '石炭', '石炭', 'industry', false, '◆'],
     ['ammo', '弾薬', '弾薬', 'logistics', true, '▲'],
     ['food', '糧食', '糧食', 'logistics', false, '●'],
     ['water', '真水', '真水', 'logistics', false, '◆']
@@ -45,6 +46,7 @@
     ['oilField', '油田・採油施設', '油田', 'primary', 'crudeOil', false, 0, 150, 90, 240, 180, '毎ターン原油を採掘する（既存油田の埋蔵上限まで増築可・大鉱床発見で大幅拡張）。'],
     ['refinery', '精油所', '精油', 'secondary', null, true, 8, 210, 135, 320, 260, '原油を精製し、重油・軽油・航空機燃料を生成する。'],
     ['syntheticFuel', '人造石油・炭鉱施設', '人造油', 'secondary', null, true, 6, 240, 150, 360, 300, '石炭液化により原油なしで重油・軽油・航空機燃料を直接合成する。'],
+    ['coalMine', '炭鉱', '炭鉱', 'primary', 'coal', false, 0, 120, 75, 180, 130, '毎ターン石炭を採掘する。製鉄・人造石油・鉄道・石炭艦艇の燃料になる。'],
     ['ironMine', '鉄鉱山', '鉄鉱山', 'primary', 'ironOre', false, 0, 135, 84, 200, 150, '毎ターン鉄鉱石を採掘する（既存鉄鉱山の埋蔵上限まで増築可）。'],
     ['steelWorks', '製鉄所（高炉）', '製鉄所', 'secondary', null, true, 8, 225, 144, 350, 280, '鉄鉱石を製錬し、艦船・兵器・弾薬の原料となる鉄（鋼材）を生産する。'],
     ['bauxiteMine', 'ボーキサイト鉱山', 'ボ鉱山', 'primary', 'bauxite', false, 0, 135, 84, 200, 140, '毎ターン航空機用アルミニウムの原料となるボーキサイトを採掘する。'],
@@ -518,12 +520,13 @@
   const buildInitialResourceCaps = (ind) => ({
     oilField: (ind.oilField || 0) > 0 ? Math.max(2, ind.oilField * 2) : 0,
     ironMine: (ind.ironMine || 0) > 0 ? Math.max(2, ind.ironMine * 2) : 0,
+    coalMine: (ind.coalMine || 0) > 0 ? Math.max(2, ind.coalMine * 2) : 0,
     bauxiteMine: (ind.bauxiteMine || 0) > 0 ? Math.max(2, ind.bauxiteMine * 2) : 0
   });
 
   function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard) {
     const ind = {
-      oilField: 0, refinery: 0, syntheticFuel: 0, ironMine: 0, steelWorks: 0, bauxiteMine: 0,
+      oilField: 0, refinery: 0, syntheticFuel: 0, ironMine: 0, coalMine: 0, steelWorks: 0, bauxiteMine: 0,
       aluminumSmelter: 0, ammoFactory: 0, cementPlant: 0, militaryFactory: 0, civilianFactory: 0, ...(rawIndustry || {})
     };
     const p = Math.max(1, portLv || 1), hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
@@ -539,6 +542,7 @@
       bauxite: ind.bauxiteMine > 0 ? ind.bauxiteMine * 700 : (ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 480 : 0),
       aluminum: ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 360 : (hasHeavyInd ? 180 : 40),
       cement: pc * 10 + ind.cementPlant * 350,
+      coal: ind.coalMine > 0 ? ind.coalMine * 1000 : (ind.steelWorks > 0 ? ind.steelWorks * 500 : 200),
       ammo: pa * 12 + ind.ammoFactory * 400,
       food: pfo * 12,
       water: pw * 12
@@ -548,7 +552,7 @@
     const baseProd = {
       crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? 35 : 0, diesel: 0, avgas: 0,
       ironOre: ind.ironMine * 120, iron: 0, bauxite: ind.bauxiteMine * 105, aluminum: 0,
-      cement: innateCementProd + ind.cementPlant * 75, ammo: 0, food: pfo, water: pw, fuel: pf
+      cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 140, ammo: 0, food: pfo, water: pw, fuel: pf
     };
 
     const maxStock = {
@@ -561,6 +565,7 @@
       bauxite: p * 950 + ind.bauxiteMine * 1400 + ind.aluminumSmelter * 1100,
       aluminum: p * 750 + ind.aluminumSmelter * 900 + ind.militaryFactory * 450,
       cement: p * 850 + ind.cementPlant * 900,
+      coal: p * 1000 + ind.coalMine * 1600 + ind.steelWorks * 800,
       ammo: p * 1100 + airLv * 450 + ind.ammoFactory * 900,
       food: p * 1000 + airLv * 350,
       water: p * 900 + airLv * 300,
@@ -585,6 +590,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
+    const COAL_MINES={muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,heijo:2};
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
@@ -616,7 +622,7 @@
         // B1: トラックは未開発
         truk: { ammoFactory: 0 }
       };
-      const effectiveIndustry = is1935 && industryOverride1935[id] ? { ...(rawIndustry || {}), ...industryOverride1935[id] } : rawIndustry;
+      const effectiveIndustry = { ...(is1935 && industryOverride1935[id] ? { ...(rawIndustry || {}), ...industryOverride1935[id] } : (rawIndustry || {})), ...(COAL_MINES[id] ? { coalMine: COAL_MINES[id] } : {}) };
       if (is1935) {
         if (id === 'shanghai') { owner = 'CN'; name = '上海（中華民国・国際都市）'; }
         else if (id === 'qingdao') owner = 'CN';
