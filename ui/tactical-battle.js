@@ -13,7 +13,7 @@
     // 拠点固有マップ: 拠点IDシードで地形生成（同じ拠点は常に同じ地形）
     let seed = 0; for (const c of String(base.id)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     const srnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const TERRAIN = { plain:{icon:'',cost:1,def:1,bg:'repeating-linear-gradient(45deg,#c2b280 0 6px,#b8a878 6px 12px)'}, forest:{icon:'🌲🌲',cost:2,def:1.3,bg:'radial-gradient(circle at 30% 40%,#4d7c0f,#365314)'}, hill:{icon:'⛰',cost:2,def:1.25,bg:'linear-gradient(135deg,#a8a29e,#78716c)'}, mountain:{icon:'🏔',cost:3,def:1.5,bg:'linear-gradient(135deg,#78716c,#44403c)'}, city:{icon:'🏙',cost:2,def:1.4,bg:'repeating-linear-gradient(0deg,#d6d3d1 0 4px,#a8a29e 4px 8px)'}, river:{icon:'〰',cost:3,def:0.8,bg:'linear-gradient(135deg,#38bdf8,#0369a1)'}, road:{icon:'═',cost:1,def:1,bg:'linear-gradient(180deg,#e7e5e4,#c2b280 40%,#c2b280 60%,#e7e5e4)'}, jungle:{icon:'🌴🌴',cost:3,def:1.4,bg:'radial-gradient(circle at 40% 40%,#15803d,#052e16)'}, beach:{icon:'🏖',cost:2,def:0.9,bg:'linear-gradient(135deg,#fde68a,#38bdf8)'}, paddy:{icon:'🌾',cost:2,def:1.1,bg:'repeating-linear-gradient(0deg,#a3e635 0 5px,#65a30d 5px 10px)'}, village:{icon:'🏠',cost:2,def:1.3,bg:'linear-gradient(135deg,#d6d3d1,#a8a29e)'}, airfield:{icon:'✈',cost:1,def:1,bg:'linear-gradient(180deg,#c2b280,#78716c)'}, fort:{icon:'⬢',cost:2,def:1.6,bg:'linear-gradient(135deg,#57534e,#292524)'} };
+    const TERRAIN = { plain:{icon:'',cost:1,def:1,bg:'repeating-linear-gradient(45deg,#c2b280 0 6px,#b8a878 6px 12px)'}, forest:{icon:'🌲🌲',cost:2,def:1.3,bg:'radial-gradient(circle at 30% 40%,#4d7c0f,#365314)'}, hill:{icon:'⛰',cost:2,def:1.25,bg:'linear-gradient(135deg,#a8a29e,#78716c)'}, mountain:{icon:'🏔',cost:3,def:1.5,bg:'linear-gradient(135deg,#78716c,#44403c)'}, city:{icon:'🏙',cost:2,def:1.4,bg:'repeating-linear-gradient(0deg,#d6d3d1 0 4px,#a8a29e 4px 8px)'}, river:{icon:'〰',cost:3,def:0.8,bg:'linear-gradient(135deg,#38bdf8,#0369a1)'}, road:{icon:'═',cost:1,def:1,bg:'linear-gradient(180deg,#e7e5e4,#c2b280 40%,#c2b280 60%,#e7e5e4)'}, jungle:{icon:'🌴🌴',cost:3,def:1.4,bg:'radial-gradient(circle at 40% 40%,#15803d,#052e16)'}, beach:{icon:'🏖',cost:2,def:0.9,bg:'linear-gradient(135deg,#fde68a,#38bdf8)'}, paddy:{icon:'🌾',cost:2,def:1.1,bg:'repeating-linear-gradient(0deg,#a3e635 0 5px,#65a30d 5px 10px)'}, village:{icon:'🏠',cost:2,def:1.3,bg:'linear-gradient(135deg,#d6d3d1,#a8a29e)'}, airfield:{icon:'✈',cost:1,def:1,bg:'linear-gradient(180deg,#c2b280,#78716c)'}, fort:{icon:'⬢',cost:2,def:1.6,bg:'linear-gradient(135deg,#57534e,#292524)'}, pillbox:{icon:'◉',cost:2,def:1.8,bg:'linear-gradient(135deg,#44403c,#1c1917)'}, mg:{icon:'≣',cost:2,def:1.5,bg:'linear-gradient(135deg,#713f12,#451a03)'}, mine:{icon:'✹',cost:3,def:1,bg:'repeating-linear-gradient(45deg,#7f1d1d 0 5px,#c2b280 5px 10px)'}, atobstacle:{icon:'✕',cost:4,def:1.2,bg:'repeating-linear-gradient(90deg,#57534e 0 4px,#c2b280 4px 8px)'} };
     const terrain = [];
     const riverX = 3 + Math.floor(srnd() * 8);
     for (let y = 0; y < H; y++) { terrain[y] = []; for (let x = 0; x < W; x++) {
@@ -21,7 +21,7 @@
       if (x === riverX + (y % 3 === 0 ? 1 : 0)) t = 'river';
       else if (y === Math.floor(H/2)) t = 'road';
       else if (Math.abs(x-(W-3)) + Math.abs(y-Math.floor(H/2)) <= 2) t = 'city';
-      else if (r < 0.10) t = Math.abs(base.lat||30) < 23 ? 'jungle' : 'forest'; else if (r < 0.16) t = 'forest'; else if (r < 0.21) t = 'hill'; else if (r < 0.24) t = 'mountain'; else if (r < 0.27) t = 'paddy'; else if (r < 0.29) t = 'village'; else if (r < 0.30 && (base.portLv||0) > 0) t = 'beach'; else if (r < 0.31) t = 'fort';
+      else if (r < 0.10) t = Math.abs(base.lat||30) < 23 ? 'jungle' : 'forest'; else if (r < 0.16) t = 'forest'; else if (r < 0.21) t = 'hill'; else if (r < 0.24) t = 'mountain'; else if (r < 0.27) t = 'paddy'; else if (r < 0.29) t = 'village'; else if (r < 0.30 && (base.portLv||0) > 0) t = 'beach'; else if (r < 0.31) t = 'fort'; else if ((base.fortLevel||0) >= 1 && r < 0.31 + (base.fortLevel||0)*0.02) t = ['pillbox','mg','atobstacle','fort'][Math.floor(srnd()*4)]; else if ((base.minefields||0) > 0 && r < 0.31 + (base.fortLevel||0)*0.02 + (base.minefields||0)*0.015) t = 'mine';
       terrain[y][x] = t;
     } }
     [...mine0, ...enemy0].forEach((u) => { u.ap = 4; });
@@ -72,7 +72,7 @@
         if (!u) {
           const cost = TERRAIN[terrain[y][x]].cost + Math.max(0, dist - 1);
           if ((selected.ap ?? 4) < cost) { logLines.push(`行動力不足（必要${cost}・残${selected.ap ?? 4}）。1時間待機で回復します。`); render(); return; }
-          selected.ap = (selected.ap ?? 4) - cost; selected.tx = x; selected.ty = y;
+          selected.ap = (selected.ap ?? 4) - cost; selected.tx = x; selected.ty = y; if (terrain[y][x] === 'mine') { const ml = Math.round(selected.manpower * 0.02); selected.manpower -= ml; logLines.push(`【地雷】${selected.name}が地雷原に進入、約${ml}名の損害！`); }
           const zoc = enemy.some((e) => Math.abs(e.tx - x) + Math.abs(e.ty - y) <= 1);
           if (zoc) { selected.ap = 0; logLines.push(`【移動】${selected.name}が前進、敵ZOCに入り停止。`); } else logLines.push(`【移動】${selected.name}が${TERRAIN[terrain[y][x]].label}へ前進（AP残${selected.ap}）。`);
           render();
