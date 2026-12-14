@@ -1087,6 +1087,21 @@ try {
   const nodeKeys = new Set([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key));
   const missing = [...reqKeys].filter((k) => !nodeKeys.has(k));
   check('全兵器の reqTech に対応ノードがある（未配線なし）', missing.length === 0, missing.join(','));
+  // 兵器ノード生成（build.dev）: 生成漏れ・重複・seq重複がないこと
+  {
+    const devItems = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.entries(air)]
+      .filter(([, x]) => x.build?.dev);
+    const seqs = devItems.map(([, x]) => x.build.dev[0]);
+    const genKeys = devItems.map(([, x]) => x.build.dev[6]?.key || x.build.reqTech);
+    const weaponNodeKeys = [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US]
+      .filter((n) => String(n.tab).startsWith('weapon_')).map((n) => n.key);
+    check('兵器ノードはカタログ build.dev から生成され漏れ・重複がない',
+      devItems.length === weaponNodeKeys.length
+      && new Set(seqs).size === seqs.length
+      && new Set(genKeys).size === genKeys.length
+      && genKeys.every((k) => weaponNodeKeys.includes(k)),
+      `dev=${devItems.length} nodes=${weaponNodeKeys.length}`);
+  }
 } catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
