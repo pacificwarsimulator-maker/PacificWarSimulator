@@ -38,7 +38,7 @@
 
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
-  // 11陣営・同盟グループ定義
+  // 12陣営・同盟グループ定義
   const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR'];
   const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
@@ -853,7 +853,7 @@
       getTreeApi().ensureFactionProgression?.(factions[side], side, eraYear);
     });
 
-    return {
+    const battleState = {
       version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08', sourceZoneId: options.sourceZoneId || null,
       eraYear, eraMonth, playerSide, strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || 72, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
@@ -872,8 +872,15 @@
       // 戦略時刻⇔戦術時刻の換算基準（戦略 currentTurn*72）と増援艦隊ID（作戦報告の除外用）
       timeBaseHour: typeof options.timeBaseHour === 'number' ? options.timeBaseHour : null,
       reinforcementFleetIds: Array.isArray(options.reinforcementFleetIds) ? [...options.reinforcementFleetIds] : [],
-      sunkShipRecords: Array.isArray(options.sunkShipRecords) ? JSON.parse(JSON.stringify(options.sunkShipRecords)) : []
+      sunkShipRecords: Array.isArray(options.sunkShipRecords) ? JSON.parse(JSON.stringify(options.sunkShipRecords)) : [],
+      // 戦略側の外交・宣戦状態を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
+      historical: options.historical ? JSON.parse(JSON.stringify(options.historical)) : undefined,
+      declaredWars: Array.isArray(options.declaredWars) ? JSON.parse(JSON.stringify(options.declaredWars)) : [],
+      diplomacy: options.diplomacy ? JSON.parse(JSON.stringify(options.diplomacy)) : undefined,
+      rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined
     };
+    if (battleState.historical || battleState.declaredWars.length) global.SolomonHistorical?.ensureHistoricalSystems?.(battleState);
+    return battleState;
   }
 
   const exportBattleState = (state) => JSON.parse(JSON.stringify(state));
@@ -929,7 +936,7 @@
   const FACTION_META = {
     JP: ['日本軍', '#ff6b6b'], US: ['米軍', '#5ca8ff'], IT: ['イタリア軍', '#4ade80'], UK: ['英軍', '#38bdf8'],
     NL: ['蘭軍', '#fb923c'], DE: ['独軍', '#a3a3a3'], AU: ['豪軍', '#34d399'], CN: ['中華民国軍', '#60a5fa'],
-    CCP: ['中共軍', '#f87171'], MAN: ['満州国軍', '#facc15'], TH: ['タイ軍', '#c084fc']
+    CCP: ['中共軍', '#f87171'], MAN: ['満州国軍', '#facc15'], TH: ['タイ軍', '#c084fc'], FR: ['仏印軍', '#e879f9']
   };
   const ownerLabel = (o) => FACTION_META[o]?.[0] || '未占領／中立';
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';

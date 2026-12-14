@@ -225,6 +225,7 @@ eraYear: state.eraYear || 1942, eraMonth: state.eraMonth || 8,
 playerSide: state.playerSide || 'JP', currentTurn: 1, maxTurn: TACTICAL_MAX_TURN,
 factions: state.factions, intelCatalog: state.intelCatalog, bases, fleets,
 withdrawalZones: buildWithdrawalZones(state, enc),
+historical: state.historical, declaredWars: state.declaredWars, diplomacy: state.diplomacy, rngSeed: state.rngSeed,
 timeBaseHour,
 reinforcementFleetIds: pendingReinforcements.map((r) => r.fleet.id)
 });

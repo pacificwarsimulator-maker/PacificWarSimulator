@@ -6,15 +6,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn8i1ga">
+<title>PacificWarSimulator - 戦術海戦マップ</title>
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn8zk11">
 </head>
 <body>
 
 <header>
   <div class="header-left">
     <div class="title">PacificWarSimulator</div>
-    <div class="turn-badge" id="turn-badge">T1/72 | 8/24 06:00 [昼]昼間</div>
+    <div class="turn-badge" id="turn-badge">―</div>
   </div>
   <div class="header-right">
     <button type="button" class="hdr-btn return-strat" id="return-strategic-btn" style="display:none;">戦略マップへ帰還</button>
@@ -71,24 +71,24 @@
 <div id="split-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="split-modal-title" style="font-weight:bold;font-size:13px;color:#7cc4f8;">艦隊分離（分遣隊編制）</div><button type="button" class="close-modal-btn" id="close-split-modal">閉じる ✕</button></div><div id="split-modal-body"></div></div></div>
 <div id="outcome-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="outcome-modal-title" style="font-weight:bold;font-size:13px;color:#ffd166;">作戦戦果・勝敗判定</div><button type="button" class="close-modal-btn" id="close-outcome-modal">閉じる ✕</button></div><div id="outcome-modal-body"></div></div></div>
 
-<script src="./game/rng.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/ships.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/ships-jp.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/ships-allies.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/aircraft.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/ground.js?v=20261214-mxn8i1ga"></script>
-<script src="./data/tech-tree.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/historical-systems.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/logistics.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/recon-combat.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxn8i1ga"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxn8i1ga"></script>
-<script src="./map/sea-route.js?v=20261214-mxn8i1ga"></script>
-<script src="./map/coastline-data.js?v=20261214-mxn8i1ga"></script>
-<script src="./map/solomon-map.js?v=20261214-mxn8i1ga"></script>
-<script src="./ui/common.js?v=20261214-mxn8i1ga"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/rng.js?v=20261214-mxn8zk11"></script>
+<script src="./data/ships.js?v=20261214-mxn8zk11"></script>
+<script src="./data/ships-jp.js?v=20261214-mxn8zk11"></script>
+<script src="./data/ships-allies.js?v=20261214-mxn8zk11"></script>
+<script src="./data/aircraft.js?v=20261214-mxn8zk11"></script>
+<script src="./data/ground.js?v=20261214-mxn8zk11"></script>
+<script src="./data/tech-tree.js?v=20261214-mxn8zk11"></script>
+<script src="./game/historical-systems.js?v=20261214-mxn8zk11"></script>
+<script src="./game/logistics.js?v=20261214-mxn8zk11"></script>
+<script src="./game/recon-combat.js?v=20261214-mxn8zk11"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxn8zk11"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxn8zk11"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxn8zk11"></script>
+<script src="./map/sea-route.js?v=20261214-mxn8zk11"></script>
+<script src="./map/coastline-data.js?v=20261214-mxn8zk11"></script>
+<script src="./map/solomon-map.js?v=20261214-mxn8zk11"></script>
+<script src="./ui/common.js?v=20261214-mxn8zk11"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxn8zk11"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
@@ -274,7 +274,7 @@
         `${hasB && hasF ? `<div class="recon-row" style="margin-top:3px;"><span>出撃編隊区分:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${!isFtrOnly ? 'active' : ''}" data-wave-type="standard">標準攻撃隊</button><button type="button" class="route-chip ${isFtrOnly ? 'active' : ''}" data-wave-type="fighter_only">戦闘機隊のみ(低空銃撃)</button></div>` : ''}` +
         `${stCap?.canStrike ? `<div style="margin-top:3px;font-size:10px;color:#fff3c4;">出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>）</div>` : `<div style="margin-top:3px;font-size:10px;color:#ffa39e;">※直掩配分が100%のため護衛・銃撃機なし</div>`}` +
         (isFtrOnly ? `<div style="margin-top:4px;font-size:9.5px;color:#ffd599;">※ 戦闘機のみで超低空突入し、敵駐留機・小型艦艇へ機銃掃射を実施（行動半径85%）。</div>`
-          : `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpTxt}</b></span>${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button>` : ''}</div>` +
+          : `<div class="recon-row"><span>艦攻・陸攻兵装: <b>${torpTxt}</b></span>${hasTorp ? `<button type="button" class="route-chip ${ord.rearmTurnsLeft > 0 ? 'rearm-busy' : ''}" id="st-rearm-btn" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換（1時間）' : '雷装へ転換（1時間）'}</button>` : ''}</div>` +
             `<div class="recon-row"><span>爆弾種別:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="route-chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div><div style="margin-top:4px;font-size:9.5px;color:#ffccc7;">※ ${curBomb.detail}</div>`) +
         `<div class="recon-row" style="margin-top:5px;border-top:1px dashed rgba(255,120,117,0.35);padding-top:4px;"><span>敵拠点目標方針:</span></div><div class="route-chip-list"><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'airfield' ? 'active' : ''}" data-base-strike-mode="airfield">飛行場・駐機集中</button><button type="button" class="route-chip ${strikeOrdnance.baseTargetMode === 'troops' ? 'active' : ''}" data-base-strike-mode="troops">港湾・守備陣地制圧</button></div>${buildCapSliderHtml(src.type, src.unit, 'data-st-cap')}</div>`;
 
@@ -363,7 +363,7 @@
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, battleState.factions);
     const isNightNoRecon = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase === 'night' && !reconCap.nightRecon;
     return `<div class="ship-list-box"><b>稼働機（${bd.readyTotal}機${bd.cap > 0 ? ` / 定数${bd.cap}機` : ''}）:</b> ${airApi.formatAirSummary(bd.readyMap)}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}` +
-      `${hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>兵装: ${isRearm ? `<span class="warn-text">転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装'}</b>`}</span><button type="button" class="route-chip ${isRearm ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearm ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : ''}` +
+      `${hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>兵装: ${isRearm ? `<span class="warn-text">転換中（残${ord.rearmTurnsLeft}時間）</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装'}</b>`}</span><button type="button" class="route-chip ${isRearm ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearm ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換（1時間）' : '雷装へ転換（1時間）'}</button></div>` : ''}` +
       `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent || isNightNoRecon ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''}</div></div>`;
   }
 

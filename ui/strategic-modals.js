@@ -49,11 +49,11 @@
       const atCap = cap > 0 && stock >= cap && row.net > 0;
       const netColor = row.net > 0 ? '#4ade80' : row.net < 0 ? '#f87171' : '#94a3b8';
       const netText = row.net > 0 ? `+${fmt(row.net)}` : row.net < 0 ? fmt(row.net) : '±0';
-      const daysText = row.net < 0 && stock > 0 ? `<span class="prod-days">約${Math.max(1, Math.floor(stock / -row.net))}T分</span>` : '';
+      const daysText = row.net < 0 && stock > 0 ? `<span class="prod-days">約${Math.max(1, Math.floor(stock / -row.net))}ターン分</span>` : '';
       return `<div class="prod-row">
         <span class="prod-name">${row.meta.icon} ${row.meta.short}</span>
         <span class="prod-flow">${row.produced > 0 ? `<span style="color:#86efac;">産出 +${fmt(row.produced)}</span>` : ''}${row.produced > 0 && row.consumed > 0 ? ' ' : ''}${row.consumed > 0 ? `<span style="color:#fca5a5;">消費 -${fmt(row.consumed)}</span>` : ''}</span>
-        <span class="prod-net" style="color:${netColor};">純 ${netText}/T</span>
+        <span class="prod-net" style="color:${netColor};">純 ${netText}/ターン</span>
         <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
@@ -313,7 +313,7 @@
     const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
       const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
       return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
-    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv.${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
+    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
     const queueHtml = baseQueue.length ? `<div class="box" style="border-color:#f59e0b;"><b>[施工中プロジェクト]</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>` : '';
 
@@ -323,7 +323,7 @@
       const discovered = (activeBase.discoveredDepositIds || []).includes(dep.id), surveying = baseQueue.some((q) => q.kind === 'survey');
       const yearOk = (strategicState.eraYear || 1935) >= dep.minYear, sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
       const btnText = discovered ? '[完了] 発見・開鉱済み' : surveying ? '[進行中] 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `地質試掘プロジェクト開始（${dep.surveyDays}日 / セメ${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
-      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">[潜在大規模鉱床] ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv.${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
+      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">[潜在大規模鉱床] ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
     }
 
     const cardsHtml = Object.values(facDefs).map((def) => {
@@ -340,11 +340,11 @@
       const effDays = Math.max(24, Math.round((isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus)));
 
       const btnHtml = isPrimaryUnavailable ? '<span style="font-size:9.5px;color:#64748b;">天然資源なし（新規建設不可）</span>'
-        : curLv >= maxLv ? `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv.${maxLv}）</span>`
+        : curLv >= maxLv ? `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv${maxLv}）</span>`
         : inProgress ? '<span style="font-size:9.5px;color:#fde68a;">[建設・拡張工事中]</span>'
-        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv.${curLv + 1}へ増築` : 'Lv.1 新規建設'}（${effDays}日 / セメ${needCement}・鉄${needIron}）</button>`;
+        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${effDays}日 / セメ${needCement}・鉄${needIron}）</button>`;
 
-      return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv.${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}</div></div>`;
+      return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}</div></div>`;
     }).join('');
 
     body.innerHTML = `${baseSelectorHtml}${queueHtml}${surveyHtml}<div class="grid-2">${cardsHtml}</div>`;
@@ -591,7 +591,7 @@
         return activeKey === 'infantry' ? !['armor', 'artillery', 'coastalArtillery', 'antiAir'].includes(cat) : cat === activeKey;
       });
 
-      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv.${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
       const cardsHtml = milLv <= 0
         ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・阪神・呉・北九州・佐世保・舞鶴・室蘭を選択してください）。</div>'
         : `<div class="grid-2">${filteredCatalog.map((entry) => {
@@ -805,7 +805,7 @@
       const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === partner && c.resourceKey === rk)?.amountPerTurn || 0;
       const r = api.setTradeContract(strategicState, partner, rk, cur + Number(delta));
       factionNotice = r.ok ? '' : r.reason;
-      if (r.ok && addStratLog) addStratLog(`【貿易交渉】${partner}からの${api.getResourceLabel ? api.getResourceLabel(rk) : rk}輸入を${r.amount}/Tに設定しました。`, 'diplomacy');
+      if (r.ok && addStratLog) addStratLog(`【貿易交渉】${api.ownerLabel ? api.ownerLabel(partner) : partner}からの${api.getResourceLabel ? api.getResourceLabel(rk) : rk}輸入を${r.amount}/ターンに設定しました。`, 'diplomacy');
       renderFactionModal(ctxObj);
     });
     openModal('faction-modal');
@@ -852,7 +852,7 @@
     const fmtNames = (ids) => ids.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・') || 'なし';
     const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
     $('encounter-modal-body').innerHTML =
-      `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}（${enc.lat}, ${enc.lon}）</div>` +
+      `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
       `<div style="margin-top:4px;"><b>枢軸軍:</b> ${fmtNames(enc.axisFleets)}</div><div><b>連合軍:</b> ${fmtNames(enc.alliesFleets)}</div>` +
       (baseNames ? `<div style="margin-top:2px;"><b>参加基地航空:</b> ${baseNames}</div>` : '') +
       '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +

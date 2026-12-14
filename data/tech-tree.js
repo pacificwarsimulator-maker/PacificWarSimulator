@@ -4,7 +4,7 @@
     { key: 'army',     label: '[陸] 陸軍技術開発ツリー',   cols: 8, desc: '戦車・野戦重砲・要塞沿岸砲・高射砲・上陸用舟艇・機械化設営隊の近代化（1935〜1948）' },
     { key: 'air',      label: '[空] 航空機技術開発ツリー', cols: 8, desc: '艦上戦闘機・艦爆・艦攻・陸上攻撃機・飛行艇・噴進機の世代更新（1935〜1948）' },
     { key: 'science',  label: '[科] 科学・工業力ツリー',   cols: 8, desc: '基礎工業力(I〜IV)・民需工業力(I〜IV)・電子工学・レーダー・暗号戦・決戦兵器（1935〜1948）' },
-    { key: 'doctrine', label: '[訓] 戦訓ツリー',           cols: 8, desc: '訓練（演練）・実戦・歴史イベントで得た戦訓ポイントによる独自ドクトリン確立' }
+    { key: 'doctrine', label: '[訓] 戦訓ツリー',           cols: 8, desc: '訓練（演習）・実戦・歴史イベントで得た戦訓ポイントによる独自ドクトリン確立' }
   ];
 
   // [key, name, minYear, requiredDays, tier, col, prereq, mutuallyExclusive, effect, desc]
@@ -900,14 +900,14 @@
         return { canTrain: false, reason: `${fleet.short}は演習後の整備期間中です（あと${remT}ターン／${remT * 3}日後に再実施可能）。`, btnLabel: `整備中(残${remT}T)` };
       }
       if (alive.some((sh) => sh.refitJob || sh.repairJob)) {
-        return { canTrain: false, reason: '改装・修理入渠中の艦艇が含まれるため演練に出動できません。', btnLabel: '入渠中不可' };
+        return { canTrain: false, reason: '改装・修理入渠中の艦艇が含まれるため演習に出動できません。', btnLabel: '入渠中不可' };
       }
       if (alive.length < 3) {
-        return { canTrain: false, reason: '艦隊演練には稼働艦3隻以上の編成が必要です。', btnLabel: '艦数不足(3隻〜)' };
+        return { canTrain: false, reason: '艦隊演習には稼働艦3隻以上の編成が必要です。', btnLabel: '艦数不足(3隻〜)' };
       }
       return {
         canTrain: true,
-        btnLabel: `艦隊演練（戦訓獲得・残枠${MAX_TRAINING_DOC_POINTS - earnedByDrill}pt）`
+        btnLabel: `艦隊演習（戦訓獲得・残枠${MAX_TRAINING_DOC_POINTS - earnedByDrill}pt）`
       };
     }
 
@@ -956,7 +956,7 @@
       fState.trainingDoctrinePointsEarned = Number(((fState.trainingDoctrinePointsEarned || 0) + gainedPts).toFixed(2));
       return {
         ok: true, gainedPts,
-        summary: `【艦隊演練実施】${fleet.short}（${alive.length}隻）が砲雷撃・艦隊運動演練を実施（燃料-${fuelCost}・弾薬-${ammoPctCost}%／戦訓ポイント +${gainedPts}pt 獲得・演習累計 ${fState.trainingDoctrinePointsEarned}/${MAX_TRAINING_DOC_POINTS}pt）。`
+        summary: `【艦隊演習実施】${fleet.short}（${alive.length}隻）が砲雷撃・艦隊運動演習を実施（燃料-${fuelCost}・弾薬-${ammoPctCost}%／戦訓ポイント +${gainedPts}pt 獲得・演習累計 ${fState.trainingDoctrinePointsEarned}/${MAX_TRAINING_DOC_POINTS}pt）。`
       };
     }
 
@@ -974,7 +974,7 @@
       const gainedPts = Math.min(remCap, rawPts);
       fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + gainedPts).toFixed(2));
       fState.trainingDoctrinePointsEarned = Number(((fState.trainingDoctrinePointsEarned || 0) + gainedPts).toFixed(2));
-      const drillLabel = totalAir >= 12 && totalMen >= 1000 ? '航空隊爆撃演習・地上部隊水際演練' : totalAir >= 12 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演練';
+      const drillLabel = totalAir >= 12 && totalMen >= 1000 ? '航空隊爆撃演習・地上部隊水際演習' : totalAir >= 12 ? '基地航空隊 雷爆撃・編隊訓練' : '駐留部隊 陣地防御・上陸演習';
       return {
         ok: true, gainedPts,
         summary: `【基地訓練実施】${base.short}にて${drillLabel}を実施（燃料-${fuelCost}・弾薬-${ammoCost}／戦訓ポイント +${gainedPts}pt 獲得・演習累計 ${fState.trainingDoctrinePointsEarned}/${MAX_TRAINING_DOC_POINTS}pt）。`

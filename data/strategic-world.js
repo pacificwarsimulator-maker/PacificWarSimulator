@@ -568,7 +568,7 @@
     stock.fuel = stock.heavyOil + stock.diesel + stock.avgas;
 
     const baseProd = {
-      crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? 35 : 0, diesel: 0, avgas: 0,
+      crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? ind.oilField * 9 : 0, diesel: 0, avgas: 0,
       ironOre: ind.ironMine * 120, iron: 0, bauxite: ind.bauxiteMine * 105, aluminum: 0,
       cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 80, ammo: 0, food: pfo, water: pw, fuel: pf
     };

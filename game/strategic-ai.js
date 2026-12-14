@@ -378,7 +378,7 @@
       fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[target.lat,target.lon]) || [[target.lat,target.lon]];
       fleet.aiInvasionTargetId = target.id;
       strategicState.aiInvasionCooldown[side] = turn + 40;
-      logs.push(`【AI侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${unit.name}（${unit.manpower}名）を積載し、${target.short}へ向けて出撃しました。`);
+      if (side === (strategicState.playerSide || 'JP') || logi.isAlliedFaction?.(side, strategicState.playerSide || 'JP')) logs.push(`【侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${unit.name}（${unit.manpower}名）を積載し、${target.short}へ向けて出撃しました。`);
       return;
     }
   }

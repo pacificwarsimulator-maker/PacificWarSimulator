@@ -18,7 +18,7 @@
     (strategicState.tradeContracts || []).forEach((c) => {
       if ((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) c.status = 'suspended';
     });
-    logs.push(`【宣戦布告】${sideA}は${sideB}に対して宣戦を布告しました。両国間の貿易契約は停止し、関係は決裂しました。`);
+    logs.push(`【宣戦布告】${getLogi().ownerLabel?.(sideA) || sideA}は${getLogi().ownerLabel?.(sideB) || sideB}に対して宣戦を布告しました。両国間の貿易契約は停止し、関係は決裂しました。`);
     return { ok: true };
   }
 
@@ -67,7 +67,7 @@
       if (c.status !== 'active' || c.amountPerTurn <= 0) return;
       if (isAtWar(strategicState, c.owner, c.partner)) {
         c.status = 'suspended';
-        if (c.owner === (strategicState.playerSide || 'JP')) logs.push(`【貿易遮断】${c.partner}との${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入契約は交戦により停止しました。`);
+        if (c.owner === (strategicState.playerSide || 'JP')) logs.push(`【貿易遮断】${logi.ownerLabel?.(c.partner) || c.partner}との${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入契約は交戦により停止しました。`);
         return;
       }
       // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）

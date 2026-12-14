@@ -18,7 +18,7 @@ function normalizeOrder(order) {
 if (!order ||!MISSIONS[order.mission]) return null;
 order.bearingDeg = ((Number(order.bearingDeg) || 90) % 360 + 360) % 360;
 order.rangeNm = Math.max(60, Math.min(1200, Number(order.rangeNm) || 300));
-order.spreadDeg = Math.max(0, Math.min(180, Number(order.spreadDeg)?? 60));
+order.spreadDeg = Math.max(0, Math.min(180, Number.isFinite(Number(order.spreadDeg)) && order.spreadDeg != null ? Number(order.spreadDeg) : 60));
 order.lineCount = Math.max(1, Math.min(8, Math.floor(Number(order.lineCount) || 3)));
 order.twoStage = Boolean(order.twoStage);
 order.baseTargetMode = order.baseTargetMode === 'troops'? 'troops': 'airfield';

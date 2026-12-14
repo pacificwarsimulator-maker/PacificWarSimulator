@@ -284,7 +284,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
     api.processStrategicTurn(st3);
     const aiLogs = [];
     globalThis.SolomonStrategicAI.processStrategicAITurn(st3, aiLogs);
-    launched = aiLogs.some((l) => l.includes('AI侵攻作戦'));
+    launched = st3.fleets.some((f) => f.aiInvasionTargetId) || aiLogs.some((l) => l.includes('侵攻作戦'));
   }
   check('AIが侵攻作戦を開始する', launched);
 }
@@ -622,6 +622,13 @@ try {
   const restoredBt = api.importStrategicSaveData(api.exportStrategicSaveData(st));
   check('海戦テストのセーブ往復でシナリオと選択待ちが保持される',
     restoredBt.scenarioId === 'long_1935_battle_test' && (restoredBt.pendingEncounters || []).length >= 1);
+  const tacHandoff = tt.extractEncounter(st, enc0[0]);
+  check('指揮経路へ宣戦・外交状態が引き継がれる',
+    (tacHandoff.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US') && Boolean(tacHandoff.historical)
+    && api.areFactionsAtWar('JP', 'US', tacHandoff.eraYear, tacHandoff.eraMonth));
+  check('仏印の陣営名が表示される', api.ownerLabel('FR') === '仏印軍', api.ownerLabel('FR'));
+  const soNorm = globalThis.SolomonAirStandingOrders.normalizeOrder({ mission: 'airDefense' });
+  check('常設命令の開き角がNaNにならない', Number.isFinite(soNorm.spreadDeg), String(soNorm.spreadDeg));
   const normal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   check('通常1935年開始は平時で海戦検出なし',
     (normal.declaredWars || []).length === 0 && tt.detectEncounters(normal).length === 0);
@@ -833,7 +840,7 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
     loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
   // 禁止API: シード付き乱数とゲーム内ダイアログを使う
   const offenders = [];
-  for (const f of loadOrder) {
+  for (const f of [...loadOrder, 'strategic.html', 'index.html']) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     if (/Math\.random\s*\(/.test(src.split('\n').filter((l) => !l.includes('rngRandom')).join('\n'))) offenders.push(`${f}:Math.random`);
     if (/(^|[^.\w])(alert|confirm|prompt)\s*\(/.test(src.replace(/\/\/.*$/gm, ''))) offenders.push(`${f}:dialog`);
