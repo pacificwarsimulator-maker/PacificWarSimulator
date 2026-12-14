@@ -475,6 +475,42 @@ try {
     cancelLogs.join(' / '));
 }
 
+// 偵察ドクトリン進化（技術×戦訓・二段索敵・夜間索敵・陣営差）
+{
+  const tt2 = globalThis.SolomonTechTree, air2 = globalThis.SolomonAircraft;
+  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  const jpF = st.factions.JP, usF = st.factions.US;
+  tt2.ensureFactionProgression(jpF, 'JP', 1935); tt2.ensureFactionProgression(usF, 'US', 1935);
+  check('偵察ドクトリン初期段階と陣営差', jpF.reconDoctrine.stage === 1 && jpF.reconDoctrine.floatplaneSearch
+    && usF.reconDoctrine.maxLinesBonus >= 1 && !jpF.reconDoctrine.twoStageSearch,
+    JSON.stringify({ jp: jpF.reconDoctrine, us: usF.reconDoctrine }));
+  // 戦訓ポイントで二段索敵まで解放（実戦ポイント消費経路）
+  jpF.doctrinePoints = 200;
+  const u1 = tt2.unlockDoctrineByPlayer(jpF, 'JP', 'jp_doc_floatplane_search', 1935);
+  const u2 = tt2.unlockDoctrineByPlayer(jpF, 'JP', 'jp_doc_two_stage_search', 1938);
+  check('戦訓で二段索敵が解放される', u1.ok && u2.ok && jpF.reconDoctrine.twoStageSearch && jpF.reconDoctrine.stage >= 2,
+    `${u1.reason || ''} ${u2.reason || ''}`);
+  // 二段索敵発進: 第二波が遅延付きで出る
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  const capR = air2.getReconCapability('base', saipan, 3, st.factions);
+  const resR = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, twoStage: true }, 'day', st.factions);
+  check('二段索敵の第二波が発進する', resR.ok && resR.secondWaveLines >= 1 && resR.flights.some((fl) => fl.delayTurns === 2),
+    resR.ok ? `flights=${resR.flights.length} second=${resR.secondWaveLines}` : resR.reason);
+  // 技術で夜間索敵・情報集約
+  jpF.unlockedTechs.push('jp_sci_airborne_radar', 'jp_sci_recon_info_center');
+  tt2.recalculateFactionModifiers(jpF, 'JP');
+  check('電探・情報集約で偵察段階が進む', jpF.reconDoctrine.nightRecon && jpF.reconDoctrine.contactDetailBonus >= 1
+    && jpF.reconDoctrine.stage >= 3 && jpF.reconDoctrine.lastContactTurns >= 8,
+    JSON.stringify(jpF.reconDoctrine));
+  const nightRes = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 150, spreadDeg: 30, lineCount: 1 }, 'night', st.factions);
+  check('夜間索敵が発進できる', nightRes.ok, nightRes.reason || '');
+  // セーブ往復で解放状態が保持される
+  const restoredRd = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  tt2.ensureFactionProgression(restoredRd.factions.JP, 'JP', 1935);
+  check('セーブ往復で偵察ドクトリンが保持される',
+    restoredRd.factions.JP.reconDoctrine.twoStageSearch && restoredRd.factions.JP.reconDoctrine.nightRecon);
+}
+
 // 戦術マップ移行（距離クラスタ検出・複数艦隊同一戦闘・委任解決・作戦報告・書き戻し・順次選択）
 {
   const tt = globalThis.SolomonTacticalTransition;

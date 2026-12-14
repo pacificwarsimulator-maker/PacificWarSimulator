@@ -939,9 +939,10 @@
 
     // 6.5 最終確認位置（索敵の霧: 接触を失った敵艦隊の残像）
     ctx.save();
+    const lastContactMaxAge = state?.factions?.[playerSide]?.reconDoctrine?.lastContactTurns || 5;
     lastContacts.forEach((c, fid) => {
       const age = curTurn - c.turn;
-      if (age <= 0 || age > 5) { if (age > 5) lastContacts.delete(fid); return; }
+      if (age <= 0 || age > lastContactMaxAge) { if (age > lastContactMaxAge) lastContacts.delete(fid); return; }
       if (visibleFleets.some((f) => f.id === fid)) return;
       const p = geoToPixel(c.lat, c.lon, w, h);
       if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;

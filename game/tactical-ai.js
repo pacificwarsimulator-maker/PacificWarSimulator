@@ -234,7 +234,7 @@
         if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && availAvgas >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
           const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
-          const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines }, phase, battleState.factions);
+          const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines, twoStage: Boolean(reconCap.twoStageSearch) }, phase, battleState.factions);
           if (recRes.ok && recRes.flights?.length) {
             battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); b.aiLastReconTurn = turn;
           }
@@ -333,7 +333,7 @@
             const prevSilence = f.radioSilence; f.radioSilence = false;
             const bearing = chooseSearchBearing(f.lat, f.lon, keyBase && logi.calcNauticalMiles(f.lat, f.lon, keyBase.lat, keyBase.lon) > 30 ? logi.calcBearingDeg(f.lat, f.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
             const lines = Math.min(reconCap.maxLines, 3);
-            const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines }, phase, battleState.factions);
+            const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines, twoStage: Boolean(reconCap.twoStageSearch) }, phase, battleState.factions);
             if (recRes.ok && recRes.flights?.length) {
               battleState.airFlights.push(...recRes.flights); activeAiFlights.push(...recRes.flights); f.aiLastReconTurn = turn; launchedAirThisTurn = true;
             } else {

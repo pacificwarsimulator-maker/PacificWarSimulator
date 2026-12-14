@@ -227,8 +227,11 @@
             const d = (srcType === 'flight' && typeof prevLat === 'number') ? logi.calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : logi.calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
-            if (rngRandom() > (prevVis ? 0.92 : calcDetectionChance(d, effRange, srcType, phase, rp, isRadar))) return;
+            const rdObs = factions?.[observer]?.reconDoctrine || null;
+            const detP = prevVis ? 0.92 : Math.min(0.98, calcDetectionChance(d, effRange, srcType, phase, rp, isRadar) * (rdObs?.detectionMul || 1));
+            if (rngRandom() > detP) return;
             let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
+            if (!isRadar && rdObs?.contactDetailBonus) lv = Math.min(3, lv + rdObs.contactDetailBonus);
             if (isSilent && lv > 2) lv = 2;
             if (!best || lv > best.lv || (lv === best.lv && !isSilent && best.isSilent) || (lv === best.lv && d < best.dist)) {
               best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };

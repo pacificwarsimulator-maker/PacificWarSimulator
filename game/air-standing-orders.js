@@ -19,7 +19,8 @@ if (!order ||!MISSIONS[order.mission]) return null;
 order.bearingDeg = ((Number(order.bearingDeg) || 90) % 360 + 360) % 360;
 order.rangeNm = Math.max(60, Math.min(1200, Number(order.rangeNm) || 300));
 order.spreadDeg = Math.max(0, Math.min(180, Number(order.spreadDeg)?? 60));
-order.lineCount = Math.max(1, Math.min(5, Math.floor(Number(order.lineCount) || 3)));
+order.lineCount = Math.max(1, Math.min(8, Math.floor(Number(order.lineCount) || 3)));
+order.twoStage = Boolean(order.twoStage);
 order.baseTargetMode = order.baseTargetMode === 'troops'? 'troops': 'airfield';
 order.ordnance = order.ordnance === 'bomb'? 'bomb': 'torpedo';
 order.bombType = order.bombType === 'ap'? 'ap': 'gp';
@@ -39,7 +40,7 @@ function describeOrder(unit, state) {
 const o = normalizeOrder(unit?.airStandingOrder);
 if (!o) return '';
 const parts = [MISSIONS[o.mission].label];
-if (o.mission === 'recon' || o.mission === 'asw') parts.push(`方位${String(Math.round(o.bearingDeg)).padStart(3, '0')}°・${o.rangeNm}nm・開き角${o.spreadDeg}°・${o.lineCount}線`);
+if (o.mission === 'recon' || o.mission === 'asw') parts.push(`方位${String(Math.round(o.bearingDeg)).padStart(3, '0')}°・${o.rangeNm}nm・開き角${o.spreadDeg}°・${o.lineCount}線${o.twoStage && o.mission === 'recon' ? '・二段索敵' : ''}`);
 if (o.mission === 'baseStrike') {
 const t = (state?.bases || []).find((b) => b.id === o.targetBaseId);
 parts.push(`目標${t? t.short: '?'}・${o.baseTargetMode === 'troops'? '港湾/陣地': '飛行場/駐機'}`);
@@ -188,10 +189,11 @@ if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃発進】${unit.short}
 
 function processAirDefense(state, source, order, ctx, logs) {
 const { type, unit} = source;
-if (ctx.phase === 'night') return;
+const rdDef = state.factions?.[unit.owner]?.reconDoctrine || null;
+if (ctx.phase === 'night' && !rdDef?.nightRecon) return;
 const isPlayer = unit.owner === ctx.playerSide;
 const radarNm = type === 'base'? (logi()?.summarizeBaseDefense?.(unit, state.factions?.[unit.owner])?.radarRangeNm || 0): 0;
-const detectionNm = radarNm + (ctx.phase === 'twilight'? 40: 60);
+const detectionNm = radarNm + (ctx.phase === 'twilight'? 40: ctx.phase === 'night' ? 35 : 60) + (rdDef?.airDefenseDetectBonusNm || 0);
 const ready = air().getReadyAirMap(type, unit, false);
 const fighterKeys = Object.keys(ready).filter((k) => ready[k] > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter');
 const totalFighters = fighterKeys.reduce((a, k) => a + ready[k], 0);
@@ -219,7 +221,7 @@ const escortPower = Object.entries(fl.squadrons).reduce((a, [k, c]) => {
 const sp = air().AIRCRAFT_TYPES[k];
 return (!sp || c <= 0)? a: a + (sp.category === 'fighter'? c * sp.airCombat: c * sp.airCombat * 0.45);
 }, 0);
-const scramblePower = scrambleCount * 24;
+const scramblePower = scrambleCount * 24 * (rdDef?.scrambleMul || 1);
 const attRate = Math.min(0.35, (scramblePower / Math.max(120, scramblePower + escortPower)) * 0.5);
 let lostTotal = 0;
 Object.keys(fl.squadrons).forEach((k) => {

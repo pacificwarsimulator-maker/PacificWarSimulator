@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn482px">
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn68ii6">
 </head>
 <body>
 
@@ -141,32 +141,32 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261214-mxn482px"></script>
-<script src="./data/ships.js?v=20261214-mxn482px"></script>
-<script src="./data/ships-jp.js?v=20261214-mxn482px"></script>
-<script src="./data/ships-allies.js?v=20261214-mxn482px"></script>
-<script src="./data/aircraft.js?v=20261214-mxn482px"></script>
-<script src="./data/ground.js?v=20261214-mxn482px"></script>
-<script src="./data/tech-tree.js?v=20261214-mxn482px"></script>
-<script src="./game/historical-systems.js?v=20261214-mxn482px"></script>
-<script src="./game/logistics.js?v=20261214-mxn482px"></script>
-<script src="./game/recon-combat.js?v=20261214-mxn482px"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxn482px"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxn482px"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxn482px"></script>
-<script src="./game/strategic-economy.js?v=20261214-mxn482px"></script>
-<script src="./game/strategic-stockpile.js?v=20261214-mxn482px"></script>
-<script src="./game/strategic-trade.js?v=20261214-mxn482px"></script>
-<script src="./game/strategic-transport.js?v=20261214-mxn482px"></script>
-<script src="./game/strategic-ai.js?v=20261214-mxn482px"></script>
-<script src="./data/strategic-world.js?v=20261214-mxn482px"></script>
-<script src="./map/coastline-data.js?v=20261214-mxn482px"></script>
-<script src="./map/sea-route.js?v=20261214-mxn482px"></script>
-<script src="./map/strategic-map.js?v=20261214-mxn482px"></script>
-<script src="./ui/common.js?v=20261214-mxn482px"></script>
-<script src="./ui/tactical-battle.js?v=20261214-mxn482px"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxn482px"></script>
-<script src="./ui/strategic-modals.js?v=20261214-mxn482px"></script>
+<script src="./game/rng.js?v=20261214-mxn68ii6"></script>
+<script src="./data/ships.js?v=20261214-mxn68ii6"></script>
+<script src="./data/ships-jp.js?v=20261214-mxn68ii6"></script>
+<script src="./data/ships-allies.js?v=20261214-mxn68ii6"></script>
+<script src="./data/aircraft.js?v=20261214-mxn68ii6"></script>
+<script src="./data/ground.js?v=20261214-mxn68ii6"></script>
+<script src="./data/tech-tree.js?v=20261214-mxn68ii6"></script>
+<script src="./game/historical-systems.js?v=20261214-mxn68ii6"></script>
+<script src="./game/logistics.js?v=20261214-mxn68ii6"></script>
+<script src="./game/recon-combat.js?v=20261214-mxn68ii6"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxn68ii6"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxn68ii6"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxn68ii6"></script>
+<script src="./game/strategic-economy.js?v=20261214-mxn68ii6"></script>
+<script src="./game/strategic-stockpile.js?v=20261214-mxn68ii6"></script>
+<script src="./game/strategic-trade.js?v=20261214-mxn68ii6"></script>
+<script src="./game/strategic-transport.js?v=20261214-mxn68ii6"></script>
+<script src="./game/strategic-ai.js?v=20261214-mxn68ii6"></script>
+<script src="./data/strategic-world.js?v=20261214-mxn68ii6"></script>
+<script src="./map/coastline-data.js?v=20261214-mxn68ii6"></script>
+<script src="./map/sea-route.js?v=20261214-mxn68ii6"></script>
+<script src="./map/strategic-map.js?v=20261214-mxn68ii6"></script>
+<script src="./ui/common.js?v=20261214-mxn68ii6"></script>
+<script src="./ui/tactical-battle.js?v=20261214-mxn68ii6"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxn68ii6"></script>
+<script src="./ui/strategic-modals.js?v=20261214-mxn68ii6"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -184,7 +184,7 @@
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
     let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01';
-    let airOrderMode = null; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3 }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
+    let airOrderMode = null; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
     const logs = [], startScreen = $('start-screen');
 
     const getUiCtx = () => ({
@@ -431,8 +431,9 @@
           + `<div>中心方位: <b>${String(Math.round(reconParams.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(reconParams.bearingDeg)})</b> <button type="button" class="chip" data-rc-deg="-15">-15°</button><button type="button" class="chip" data-rc-deg="15">+15°</button></div>`
           + `<div>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</div><div class="chip-row">${distPresets.map((d) => `<button type="button" class="chip ${reconParams.rangeNm === d ? 'active' : ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm ? `最大(${d})` : `${d}nm`}</button>`).join('')}</div>`
           + `<div>扇の開き角: <b>${reconParams.lineCount === 1 ? '0°(単線)' : `${reconParams.spreadDeg}°`}</b></div><div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1 ? 'active' : ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>`
-          + `<div>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</div><div class="chip-row">${[1, 2, 3, 4, 5].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
-          + `<div class="chip-row"><button type="button" class="chip ok" data-rc-launch="1">索敵隊発進（${reconParams.lineCount}機）</button></div>`;
+          + `<div>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</div><div class="chip-row">${[1, 2, 3, 4, 5, 6, 7, 8].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
+          + (capAl.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`)
+          + `<div class="chip-row"><button type="button" class="chip ok" data-rc-launch="1">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '＋第二波' : ''}）</button></div>`;
       }
       if (airOrderMode === 'strike' && canStrike) {
         const hasB = Boolean(airApi.hasStrikeAircraft?.(readyMap)), hasF = Boolean(airApi.hasFighterAircraft?.(readyMap));
@@ -454,7 +455,7 @@
       if (!so) return '';
       if (soDraft.unitId !== unit.id) {
         const cur = unit.airStandingOrder;
-        Object.assign(soDraft, { unitId: unit.id, mission: cur?.mission || 'recon', bearingDeg: cur?.bearingDeg ?? reconParams.bearingDeg, rangeNm: cur?.rangeNm ?? reconParams.rangeNm, spreadDeg: cur?.spreadDeg ?? reconParams.spreadDeg, lineCount: cur?.lineCount ?? reconParams.lineCount, targetBaseId: cur?.targetBaseId || null, baseTargetMode: cur?.baseTargetMode || 'airfield', ordnance: cur?.ordnance || 'torpedo', bombType: cur?.bombType || 'gp', maxLossPct: cur?.maxLossPct ?? 30 });
+        Object.assign(soDraft, { unitId: unit.id, mission: cur?.mission || 'recon', bearingDeg: cur?.bearingDeg ?? reconParams.bearingDeg, rangeNm: cur?.rangeNm ?? reconParams.rangeNm, spreadDeg: cur?.spreadDeg ?? reconParams.spreadDeg, lineCount: cur?.lineCount ?? reconParams.lineCount, twoStage: cur?.twoStage ?? false, targetBaseId: cur?.targetBaseId || null, baseTargetMode: cur?.baseTargetMode || 'airfield', ordnance: cur?.ordnance || 'torpedo', bombType: cur?.bombType || 'gp', maxLossPct: cur?.maxLossPct ?? 30 });
       }
       let h = `<div style="margin-top:5px;border-top:1px dashed rgba(250,204,21,0.45);padding-top:4px;"><b style="color:#fde68a;">常設命令</b>`;
       if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, strategicState)}</span> <button type="button" class="chip warn" data-so-clear="1">解除</button>`;
@@ -464,7 +465,11 @@
       if (soDraft.mission === 'recon' || soDraft.mission === 'asw') {
         h += `<div>中心方位: <b>${String(Math.round(soDraft.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(soDraft.bearingDeg)})</b> <button type="button" class="chip" data-so-deg="-15">-15°</button><button type="button" class="chip" data-so-deg="15">+15°</button></div>`
           + `<div class="chip-row">${[200, 300, 420, 600].map((d) => `<button type="button" class="chip ${soDraft.rangeNm === d ? 'active' : ''}" data-so-dist="${d}">${d}nm</button>`).join('')}</div>`
-          + `<div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${soDraft.spreadDeg === ang ? 'active' : ''}" data-so-ang="${ang}">開き角${ang}°</button>`).join('')}${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip ${soDraft.lineCount === n ? 'active' : ''}" data-so-lines="${n}">${n}線</button>`).join('')}</div>`;
+          + `<div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${soDraft.spreadDeg === ang ? 'active' : ''}" data-so-ang="${ang}">開き角${ang}°</button>`).join('')}${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button type="button" class="chip ${soDraft.lineCount === n ? 'active' : ''}" data-so-lines="${n}">${n}線</button>`).join('')}</div>`;
+      }
+      if (soDraft.mission === 'recon') {
+        const capSo = airApi.getReconCapability(sourceType, unit, soDraft.lineCount, strategicState.factions);
+        h += capSo.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${soDraft.twoStage ? 'active' : ''}" data-so-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`;
       }
       if (soDraft.mission === 'fleetStrike' || soDraft.mission === 'baseStrike') {
         h += `<div class="chip-row"><button type="button" class="chip ${soDraft.ordnance === 'torpedo' ? 'active' : ''}" data-so-ord="torpedo">雷装</button><button type="button" class="chip ${soDraft.ordnance === 'bomb' ? 'active' : ''}" data-so-ord="bomb">爆装</button><button type="button" class="chip ${soDraft.bombType === 'gp' ? 'active' : ''}" data-so-bomb="gp">通常爆弾</button><button type="button" class="chip ${soDraft.bombType === 'ap' ? 'active' : ''}" data-so-bomb="ap">徹甲爆弾</button></div>`;
@@ -489,6 +494,7 @@
       bindAll(det, 'data-rc-dist', (v) => { reconParams.rangeNm = Number(v); renderDetailPanel(); });
       bindAll(det, 'data-rc-ang', (v) => { reconParams.spreadDeg = Number(v); renderDetailPanel(); });
       bindAll(det, 'data-rc-lines', (v) => { reconParams.lineCount = Number(v); if (reconParams.lineCount > 1 && reconParams.spreadDeg === 0) reconParams.spreadDeg = 60; renderDetailPanel(); });
+      bindAll(det, 'data-rc-twostage', () => { reconParams.twoStage = !reconParams.twoStage; renderDetailPanel(); });
       bindAll(det, 'data-rc-launch', () => {
         if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
         const res = airApi.launchReconSector(sourceType, unit, reconParams, 'day', strategicState.factions);
@@ -505,6 +511,7 @@
       bindAll(det, 'data-so-dist', (v) => { soDraft.rangeNm = Number(v); renderDetailPanel(); });
       bindAll(det, 'data-so-ang', (v) => { soDraft.spreadDeg = Number(v); renderDetailPanel(); });
       bindAll(det, 'data-so-lines', (v) => { soDraft.lineCount = Number(v); renderDetailPanel(); });
+      bindAll(det, 'data-so-twostage', () => { soDraft.twoStage = !soDraft.twoStage; renderDetailPanel(); });
       bindAll(det, 'data-so-ord', (v) => { soDraft.ordnance = v; renderDetailPanel(); });
       bindAll(det, 'data-so-bomb', (v) => { soDraft.bombType = v; renderDetailPanel(); });
       bindAll(det, 'data-so-target', (v) => { soDraft.targetBaseId = v; renderDetailPanel(); });

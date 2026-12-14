@@ -318,11 +318,19 @@
   function getReconCapability(sourceType, unit, desiredLines = 3, factions = null) {
     const ready = getReadyAirMap(sourceType, unit, false), dedKeys = getReconKeys(true), fbKeys = getReconKeys(false);
     const dedicatedPlanes = dedKeys.reduce((a, k) => a + (ready[k] || 0), 0), fallbackPlanes = fbKeys.reduce((a, k) => a + (ready[k] || 0), 0);
-    const useDedicated = dedicatedPlanes > 0, availablePlanes = useDedicated ? dedicatedPlanes : fallbackPlanes, maxLines = Math.min(5, availablePlanes);
+    const useDedicated = dedicatedPlanes > 0, availablePlanes = useDedicated ? dedicatedPlanes : fallbackPlanes;
+    // 偵察ドクトリン: 基礎5線＋陣営/解放ボーナス（米艦上機中心・戦訓・哨戒拡充）。
+    // 日本の水上偵察機艦隊索敵は、水偵搭載艦を含む艦隊で上限+1。
+    const rd = factions?.[unit?.owner]?.reconDoctrine || null;
+    const seaplanePlanes = dedKeys.filter((k) => AIRCRAFT_TYPES[k]?.isSeaplane).reduce((a, k) => a + (ready[k] || 0), 0);
+    const floatBonus = (sourceType === 'fleet' && rd?.floatplaneSearch && seaplanePlanes > 0) ? 1 : 0;
+    const lineCap = Math.min(8, 5 + (rd?.maxLinesBonus || 0) + floatBonus);
+    const maxLines = Math.min(lineCap, availablePlanes);
     const picked = pickPlanesFromPool(ready, useDedicated ? dedKeys : fbKeys, Math.max(1, Math.min(maxLines, desiredLines || 1)));
     const techRangeMul = factions?.[unit?.owner]?.techBonuses?.airRangeMul || 1.0;
     return {
-      maxLines, dedicatedPlanes, fallbackPlanes, useDedicated, availablePlanes,
+      maxLines, lineCap, reconDoctrine: rd, twoStageSearch: Boolean(rd?.twoStageSearch), nightRecon: Boolean(rd?.nightRecon),
+      dedicatedPlanes, fallbackPlanes, useDedicated, availablePlanes,
       primaryKey: picked[0] || null, primarySpec: picked[0] ? AIRCRAFT_TYPES[picked[0]] : null,
       maxRangeNm: Math.round((picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) : 380) * techRangeMul),
       reconWidthNm: picked.length ? Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.reconWidthNm || 18)) : 18
@@ -431,7 +439,7 @@
   function computeReconSectorLines(originLat, originLon, bearingDeg, rangeNm, spreadDeg, lineCount) {
     const logistics = global.SolomonLogistics;
     if (!logistics?.calcDestinationPoint) return [];
-    const n = Math.max(1, Math.min(5, Math.floor(lineCount || 1))), spread = Math.max(0, Math.min(180, Number(spreadDeg) || 0));
+    const n = Math.max(1, Math.min(8, Math.floor(lineCount || 1))), spread = Math.max(0, Math.min(180, Number(spreadDeg) || 0));
     const center = ((Number(bearingDeg) % 360) + 360) % 360, dist = Math.max(40, Number(rangeNm) || 250), stepDeg = n > 1 ? spread / (n - 1) : 0;
     return Array.from({ length: n }, (_, i) => {
       const deg = (center + (n === 1 ? 0 : (-spread * 0.5 + stepDeg * i)) + 360) % 360;
@@ -441,9 +449,9 @@
     });
   }
 
-  function validateLaunchSource(sourceType, sourceUnit, phase) {
+  function validateLaunchSource(sourceType, sourceUnit, phase, allowNightRecon = false) {
     if (!sourceUnit) return '発進元ユニットが見つかりません。';
-    if (phase === 'night') return '夜間のため航空機を発進できません。';
+    if (phase === 'night' && !allowNightRecon) return '夜間のため航空機を発進できません。';
     if (sourceType === 'fleet' && sourceUnit.type === 'SS' && sourceUnit.subDepth !== 'surface') return `${sourceUnit.short}は潜航中のため搭載機を発進できません（先に「水上航行」へ浮上してください）。`;
     if (sourceType === 'fleet' && sourceUnit.radioSilence !== false) return `${sourceUnit.short}は「無線封止中」のため発進できません（先に無線封止を解除してください）。`;
     if (sourceType === 'base') {
@@ -455,7 +463,8 @@
   }
 
   function launchReconSector(sourceType, sourceUnit, params, phase = 'day', factions = null) {
-    const err = validateLaunchSource(sourceType, sourceUnit, phase);
+    const rd0 = factions?.[sourceUnit?.owner]?.reconDoctrine || null;
+    const err = validateLaunchSource(sourceType, sourceUnit, phase, Boolean(rd0?.nightRecon));
     if (err) return { ok: false, reason: err };
     const cap = getReconCapability(sourceType, sourceUnit, params?.lineCount || 3, factions);
     if (cap.maxLines <= 0) return { ok: false, reason: '発進可能な偵察機がありません。' };
@@ -466,6 +475,14 @@
     }
     const picked = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
     if (!picked.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
+    // 二段索敵: 同じ扇形へ2時間遅れの第二波を出す（機数が足りなければ可能な線数まで、約1.5倍の機数）
+    const wantTwoStage = Boolean(params?.twoStage && cap.twoStageSearch);
+    let secondPicked = [];
+    if (wantTwoStage) {
+      const readyAfter = getReadyAirMap(sourceType, sourceUnit, false);
+      picked.forEach((k) => { readyAfter[k] = Math.max(0, (readyAfter[k] || 0) - 1); });
+      secondPicked = pickPlanesFromPool(readyAfter, getReconKeys(cap.useDedicated), Math.ceil(reqLines / 2) + (reqLines > 2 ? 1 : 0));
+    }
 
     const techRangeMul = factions?.[sourceUnit.owner]?.techBonuses?.airRangeMul || 1.0;
     const actualLines = picked.length, minRange = Math.round(Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) * techRangeMul);
@@ -473,15 +490,22 @@
     const bearingDeg = ((Number(params?.bearingDeg) % 360) + 360) % 360, spreadDeg = actualLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
     const sectorLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, actualLines);
     const totalConsume = {};
-    picked.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
+    [...picked, ...secondPicked].forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
     consumeAirFromSource(sourceType, sourceUnit, totalConsume);
-    if (sourceType === 'base') consumeBaseAvgas(sourceUnit, actualLines * 6);
+    if (sourceType === 'base') consumeBaseAvgas(sourceUnit, (actualLines + secondPicked.length) * 6);
 
     const flights = sectorLines.map((ln, idx) => {
       const k = picked[idx], sp = AIRCRAFT_TYPES[k];
       return { id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } };
     });
-    return { ok: true, flights, actualLines, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
+    if (secondPicked.length) {
+      const secondLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, secondPicked.length);
+      secondLines.forEach((ln, idx) => {
+        const k = secondPicked[idx], sp = AIRCRAFT_TYPES[k];
+        flights.push({ id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線(二段)`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}二段`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, delayTurns: 2, twoStageWave: 2, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } });
+      });
+    }
+    return { ok: true, flights, actualLines, secondWaveLines: secondPicked.length, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
   }
 
   function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null, factions = null, targetShort = '', targetBaseId = null) {
@@ -847,6 +871,7 @@
 
     (airFlights || []).forEach((fl) => {
       if (sumSquadrons(fl.squadrons) <= 0) { if (fl.owner === playerSide) logs.push(`【未帰還】${fl.name}は全機未帰還となりました。`); return; }
+      if ((fl.delayTurns || 0) > 0) { fl.delayTurns -= 1; remaining.push(fl); return; } // 二段索敵第二波の発進待ち
       fl.prevLat = fl.lat; fl.prevLon = fl.lon;
       const isPlayer = fl.owner === playerSide;
       const origin = fl.originType === 'fleet' ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk)) : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
@@ -855,12 +880,12 @@
         const target = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));
         fl.shadowTurns = (fl.shadowTurns || 0) + 1; fl.flownNm = (fl.flownNm || 0) + Math.round(fl.speedKt * 0.65);
         const fuelLow = fl.flownNm + (origin ? logistics.calcNauticalMiles(fl.lat, fl.lon, origin.lat, origin.lon) : 120) > (fl.maxRangeNm || 400) * 2.10;
-        if (!target || phase === 'night' || fuelLow || fl.shadowTurns > 2) { fl.status = 'returning'; if (isPlayer) logs.push(`・${fl.name}は${fuelLow ? '燃料限界のため' : '日没/予定時間到達により'}触接を終了し帰投を開始。`); }
+        if (!target || (phase === 'night' && !factions?.[fl.owner]?.reconDoctrine?.nightRecon) || fuelLow || fl.shadowTurns > 2 + (factions?.[fl.owner]?.reconDoctrine?.shadowTurnsBonus || 0)) { fl.status = 'returning'; if (isPlayer) logs.push(`・${fl.name}は${fuelLow ? '燃料限界のため' : '日没/予定時間到達により'}触接を終了し帰投を開始。`); }
         else {
           fl.lat = target.lat; fl.lon = target.lon;
           const capReady = getReadyAirMap('fleet', target, false), airRadarNm = shipApi ? (shipApi.summarizeFleetShips(target).maxAirRadarNm || 0) : 0;
           const k0 = activeAirKeys(fl)[0], tr0 = k0 ? (AIRCRAFT_TYPES[k0]?.traits || {}) : {};
-          const escapeMul = (tr0.shadowEscapeBonus || 1.0) * (tr0.heavyGunner ? 0.72 : 1.0) * (tr0.rugged ? 0.80 : 1.0);
+          const escapeMul = (tr0.shadowEscapeBonus || 1.0) * (tr0.heavyGunner ? 0.72 : 1.0) * (tr0.rugged ? 0.80 : 1.0) * (factions?.[fl.owner]?.reconDoctrine?.shadowEscapeMul || 1);
           if (Object.entries(capReady).some(([k, v]) => v > 0 && isCapFighter(k)) && rngRandom() < (airRadarNm >= 50 ? 0.46 : airRadarNm > 0 ? 0.34 : 0.18) * escapeMul) {
             if (k0) { fl.squadrons[k0] -= 1; logistics?.recordCatalogIntel?.(intelCatalog, target.owner, 'aircraft', k0, 3, '触接機の撃墜により長距離偵察機の性能を解明'); }
             if (sumSquadrons(fl.squadrons) <= 0) { if (isPlayer) logs.push(`【未帰還】触接中の${fl.name}は敵直掩戦闘機に撃墜され消息を絶ちました！`); return; }

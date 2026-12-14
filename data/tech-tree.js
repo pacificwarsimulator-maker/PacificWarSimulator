@@ -91,6 +91,7 @@
       ['jp_air_armor_heavy', '防弾鋼板・自動防漏タンク標準装備路線', 1942, 240, 3, 3, ['jp_air_1940'], ['jp_air_range_agile'], { airSurvivabilityMul: 1.22, bombHitMul: 1.08 }, '排他分岐（><）：被弾生残性と急降下耐性を重視する重防御航空設計（生残+22%・爆撃命中+8%）'],
       ['jp_air_emily', '二式大型飛行艇実用化', 1942, 225, 3, 6, ['jp_air_seaplane_1939'], [], { unlockAir: ['emily_2'] }, '重武装・防弾タンクを備えた世界最高峰の超長距離偵察飛行艇'],
       ['jp_air_seiran_tech', '特殊攻撃機「晴嵐」開発', 1943, 250, 3, 7, ['jp_air_emily'], [], { unlockAir: ['seiran_m6a'] }, '潜水艦格納筒収容・800kg爆弾/魚雷搭載の奇襲水上攻撃機'],
+      ['jp_air_carrier_recon', '艦上偵察機運用・索敵線増強', 1942, 230, 3, 5, ['jp_air_1940'], [], { recon: { detectionMul: 1.08, shadowTurnsBonus: 1 } }, 'ミッドウェーの戦訓を踏まえ二式艦上偵察機・彩雲系の艦隊索敵運用を体系化（発見率+8%・触接持続+1時間）'],
 
       // Tier 4 (1944)
       ['jp_air_reppu_ryusei', '次期主力艦上機（烈風・流星・彩雲）', 1944, 280, 4, 2, ['jp_air_1940'], [], { unlockAir: ['a7m_reppu', 'b7a_ryusei', 'c6n_saiun'] }, '2000馬力級「誉」エンジン搭載の次世代艦上機群'],
@@ -123,6 +124,8 @@
       // Tier 3 (1942〜1944)
       ['jp_radar_mark21', '二一号対空電探・二二号水上電探実用化', 1942, 255, 3, 4, ['jp_sci_vhf_magnetron'], [], { shipAaMul: 1.16, shipAswMul: 1.08, surfaceRadarBonusNm: 14, airRadarBonusNm: 35 }, '艦載レーダーの戦列配備（全戦闘艦へ電探測距能力を付与）'],
       ['jp_sci_igo_guided', 'イ号無線誘導爆弾（一型甲・乙）実用化', 1944, 275, 3, 6, ['jp_sci_crypto_2'], [], { guidedMunitionMul: 1.22, bombHitMul: 1.15 }, '母機から無線誘導される対艦誘導爆弾により大型艦命中率を向上'],
+      ['jp_sci_airborne_radar', '航空機用電探・夜間索敵', 1944, 285, 3, 5, ['jp_radar_mark21'], [], { recon: { nightRecon: true, detectionMul: 1.10, airDefenseDetectBonusNm: 25 } }, '三式空六号電探等の航空機搭載により夜間・悪天候索敵と防空探知を可能化（夜間索敵可・発見率+10%・防空探知+25nm）'],
+      ['jp_sci_recon_info_center', '情報集約・電探哨戒網', 1944, 290, 3, 7, ['jp_radar_mark21', 'jp_sci_crypto_2'], [], { recon: { contactDetailBonus: 1, lastContactTurns: 8, scrambleMul: 1.15 } }, '電探・見張り・通信傍受の情報を司令部で集約し接触精度と迎撃指揮を向上（接触精度+1・残像8ターン・迎撃+15%）'],
 
       // Tier 4 (1944〜1945)
       ['jp_ind_basic_4', '基礎工業力強化 IV（地下軍需工場網・疎開造船体制）', 1944, 275, 4, 0, ['jp_ind_basic_3'], [], { buildSpeedMul: 1.28, machineryMul: 1.34 }, '空襲下でも建艦・滑走路復旧・軍需生産を維持する地下疎開工業網（建艦+28%・重機+34%）'],
@@ -169,6 +172,7 @@
       ['us_air_monoplane_37', '単葉艦載機世代（F2A・TBD・SBD・PBYカタリナ）', 1937, 165, 0, 3, [], [], { unlockAir: ['f2a_buffalo', 'tbd_devastator', 'sbd_3', 'pby_5'] }, '全金属単葉艦上機と長距離哨戒飛行艇PBYカタリナの実用化'],
       ['us_air_grumman_iron', 'グラマン防弾設計（F4Fワイルドキャット・TBF・OS2U）', 1940, 215, 1, 2, ['us_air_monoplane_37'], [], { unlockAir: ['f4f_4', 'tbf_1', 'os2u_3'], airSurvivabilityMul: 1.15 }, '防弾鋼板・自動防漏タンクを備えた頑強な艦上戦闘機・雷撃機'],
       ['us_air_b17_fortress', 'B-17Eフライングフォートレス四発重爆撃機', 1941, 220, 1, 5, ['us_air_monoplane_37'], [], { unlockAir: ['b17_e'] }, '高高度精密爆撃と重防御尾銃座を備えた戦略四発重爆'],
+      ['us_air_patrol_recon', '哨戒偵察飛行隊拡充（VS・PBY哨戒線）', 1942, 215, 1, 7, ['us_air_grumman_iron'], [], { recon: { maxLinesBonus: 1, detectionMul: 1.08, shadowTurnsBonus: 1 } }, '偵察爆撃飛行隊とPBY哨戒飛行隊の索敵線を増強（索敵線上限+1・発見率+8%・触接持続+1時間）'],
       ['us_air_navy_priority', '海軍機動部隊・艦上機最優先路線（F6F・F4U・SB2C）', 1943, 250, 2, 1, ['us_air_grumman_iron'], ['us_air_usaaf_priority'], { unlockAir: ['f6f_hellcat', 'f4u_corsair', 'sb2c_helldiver'], airSurvivabilityMul: 1.24, bombHitMul: 1.12 }, '排他分岐（><）：2000馬力級新型艦載機（ヘルキャット・コルセア・ヘルダイバー）を最優先配備'],
       ['us_air_usaaf_priority', '陸軍航空軍・超重爆戦略爆撃路線（B-29・P-51）', 1943, 250, 2, 4, ['us_air_b17_fortress'], ['us_air_navy_priority'], { unlockAir: ['b29_superfortress', 'p51_mustang'], airRangeMul: 1.22, bombHitMul: 1.14 }, '排他分岐（><）：超長距離重爆B-29と護衛戦闘機P-51による戦略爆撃・制空を最優先'],
       ['us_air_std_44', '全軍新型機標準化（未選択系統の補完配備）', 1944, 260, 3, 3, ['us_air_grumman_iron'], [], { unlockAir: ['f6f_hellcat', 'sb2c_helldiver', 'b29_superfortress'] }, '巨大工業力により陸海軍双方の新型主力機を戦列へ供給'],
@@ -187,7 +191,9 @@
       ['us_sci_liberty_prod', '基礎工業力強化 III（リバティ船ブロック工法大量生産）', 1941, 220, 2, 0, ['us_ind_basic_2'], [], { buildSpeedMul: 1.28, machineryMul: 1.32 }, '完全ブロック工法と流れ作業による圧倒的建艦スピード（建艦+28%・重機+32%）'],
       ['us_sci_war_mobilization', '民需工業力転換 III（戦時生産局WPB・軍事研究庁OSRD）', 1942, 245, 2, 2, ['us_ind_civil_2'], [], { industryProdMul: 1.35, researchSlotsBonus: 1 }, '全米自動車・民需工場の戦時転換と国家科学動員（生産+35%・研究枠+1）'],
       ['us_cxam_sg_radar', 'SGマイクロ波水上電探＆Mk4射撃レーダー', 1942, 245, 2, 4, ['us_sci_early_radar'], [], { shipAaMul: 1.22, shipAswMul: 1.12, surfaceRadarBonusNm: 20, airRadarBonusNm: 55 }, '夜間・悪天候下での精密水上測距と盲目射撃を実現'],
-      ['us_sci_cic_system', 'CIC（戦闘情報センター）艦隊統合管制', 1942, 230, 2, 6, ['us_sci_magic_crypto', 'us_sci_early_radar'], [], { shipAaMul: 1.26, shipAswMul: 1.18 }, '電探・聴音・味方機情報を艦内CICで一元化し防空・対潜指揮を高速化'],
+      ['us_sci_cic_system', 'CIC（戦闘情報センター）艦隊統合管制', 1942, 230, 2, 6, ['us_sci_magic_crypto', 'us_sci_early_radar'], [], { shipAaMul: 1.26, shipAswMul: 1.18, recon: { contactDetailBonus: 1, lastContactTurns: 8, detectionMul: 1.08 } }, '電探・聴音・味方機情報を艦内CICで一元化し防空・対潜指揮を高速化（接触精度+1・残像8ターン・発見率+8%）'],
+      ['us_sci_fighter_direction', '戦闘機管制（FDO）・レーダー誘導迎撃', 1941, 205, 2, 5, ['us_sci_early_radar'], [], { recon: { airDefenseDetectBonusNm: 30, scrambleMul: 1.20 } }, 'FDOによるレーダー誘導迎撃の教義・教育体系を確立（防空探知+30nm・迎撃+20%）'],
+      ['us_sci_airborne_radar', '航空機用電探・夜間哨戒', 1943, 240, 3, 5, ['us_cxam_sg_radar'], [], { recon: { nightRecon: true, detectionMul: 1.12, airDefenseDetectBonusNm: 35 } }, '哨戒機へのマイクロ波電探搭載により夜間・悪天候哨戒を実用化（夜間索敵可・発見率+12%・防空探知+35nm）'],
       ['us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 285, 3, 4, ['us_cxam_sg_radar'], [], { shipAaMul: 1.52, baseAaMul: 1.38 }, '対空砲弾の自動近接起爆により迎撃効率が劇的向上'],
       ['us_sci_bat_guided', 'ASM-N-2バット自動レーダー誘導滑空爆弾', 1944, 275, 3, 6, ['us_sci_cic_system'], [], { guidedMunitionMul: 1.28, bombHitMul: 1.18 }, '世界初の自律型レーダー誘導対艦滑空爆弾を実戦投入'],
       ['us_ind_basic_4', '基礎工業力強化 IV（自動化生産ライン・超大型ドック網）', 1944, 275, 4, 0, ['us_sci_liberty_prod'], [], { buildSpeedMul: 1.36, machineryMul: 1.42 }, '戦時標準造船所の完全自動化により超大艦隊の連続建造を実現（建艦+36%）'],
@@ -216,7 +222,11 @@
     ['jp_doc_island_fortress', '島嶼縦深陣地・水際撃滅防衛戦訓', 1943, 65, 'amphib_doc', 3, 6, ['jp_doc_amphib_support'], [], { amphibPrep: { efficiencyMul: 1.26, suppressHours: 5 } }, 'ガダルカナル以降の戦訓に基づく洞窟陣地構築と統合火力支援の確立'],
     ['jp_doc_radar_night_1945', '電探連動夜間砲雷撃戦・全天候機動戦訓', 1944, 85, 'naval_doc', 4, 1, ['jp_doc_torpedo_cruiser_41', 'jp_doc_asw_convoy'], [], { formationKey: 'echelon', bonus: { nightHitMul: 1.24, gunMul: 1.18, torpMul: 1.22 }, radarFirstStrikeProb: 0.45 }, '電探測距と伝統の夜間水雷戦術を融合させた新世代夜戦ドクトリン'],
     ['jp_doc_joint_air_sea_45', '基地・機動部隊連動アウトレンジ打撃戦訓', 1945, 85, 'air_doc', 4, 3, ['jp_doc_asw_convoy'], [], { formationKey: 'ring', bonus: { aaMul: 1.22, capMul: 1.20 } }, '前線基地航空隊と空母艦載機の波状攻撃連携ドクトリン'],
-    ['jp_doc_decisive_homeland', '立体防空・海空特攻統合邀撃ドクトリン', 1946, 95, 'air_doc', 5, 3, ['jp_doc_radar_night_1945', 'jp_doc_island_fortress'], [], { formationKey: 'ring', bonus: { aaMul: 1.30, capMul: 1.24, aswMul: 1.36 } }, '基地航空隊・要塞防空網・潜水艦隊を一体化した最終防衛戦訓']
+    ['jp_doc_decisive_homeland', '立体防空・海空特攻統合邀撃ドクトリン', 1946, 95, 'air_doc', 5, 3, ['jp_doc_radar_night_1945', 'jp_doc_island_fortress'], [], { formationKey: 'ring', bonus: { aaMul: 1.30, capMul: 1.24, aswMul: 1.36 } }, '基地航空隊・要塞防空網・潜水艦隊を一体化した最終防衛戦訓'],
+    ['jp_doc_floatplane_search', '水上偵察機艦隊索敵', 1935, 25, 'recon_doc', 0, 1, [], [], { recon: { floatplaneSearch: true, detectionMul: 1.05 } }, '巡洋艦・戦艦の水上偵察機を艦隊索敵の主軸とする運用を体系化（水偵艦隊の索敵線上限+1・発見率+5%）'],
+    ['jp_doc_two_stage_search', '二段索敵', 1938, 40, 'recon_doc', 1, 1, ['jp_doc_floatplane_search'], [], { recon: { twoStageSearch: true } }, '黎明前と黎明時に時間差で同じ扇形を重複索敵し見逃しを減らす（機数約1.5倍）'],
+    ['jp_doc_shadow_contact', '触接交代・強硬偵察', 1942, 55, 'recon_doc', 2, 1, ['jp_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, shadowEscapeMul: 0.80, maxLinesBonus: 1 } }, '触接機の交代と低空強硬偵察により追尾監視を持続（触接+2時間・被撃墜-20%・索敵線上限+1）'],
+    ['jp_doc_air_defense_warning', '防空見張り・電探警戒', 1943, 65, 'recon_doc', 3, 1, ['jp_doc_shadow_contact'], [], { recon: { airDefenseDetectBonusNm: 25, scrambleMul: 1.15 } }, '見張り・電探・通信の警戒網整備で空襲探知と迎撃発進を高速化（防空探知+25nm・迎撃+15%）']
   ];
 
   const US_DOCTRINE_ROWS = [
@@ -233,7 +243,11 @@
     ['us_doc_night_dd_torp', '駆逐戦隊レーダー雷撃戦術（アーレイ・バーク戦訓）', 1943, 65, 'naval_doc', 3, 0, ['us_doc_radar_gunnery'], [], { formationKey: 'echelon', bonus: { torpMul: 1.20, nightHitMul: 1.28 } }, '電探誘導による駆逐戦隊の夜間先制魚雷斉射と高速離脱戦法'],
     ['us_doc_hunter_killer', 'ハンターキラー対潜掃討ドクトリン', 1943, 65, 'naval_doc', 3, 4, ['us_doc_wolfpack'], [], { formationKey: 'double_column', bonus: { aswMul: 1.32 } }, '護衛空母・護衛駆逐艦と哨戒機の連携による潜水艦包囲撃滅戦術'],
     ['us_doc_joint_amphib_45', '海空陸統合上陸作戦（ダウンフォール型作戦計画）', 1945, 85, 'amphib_doc', 4, 6, ['us_doc_sfcp_assault'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD', 'CV'], efficiencyMul: 1.65, mineClearProb: 0.65, suppressHours: 8 } }, '艦上機近接航空支援と大規模艦砲射撃を完全同期させた最終強襲上陸体系'],
-    ['us_doc_strategic_deterrence', '戦略爆撃・統合核抑止ドクトリン', 1946, 95, 'air_doc', 5, 3, ['us_doc_hunter_killer', 'us_doc_joint_amphib_45'], [], { formationKey: 'ring', bonus: { aaMul: 1.36, capMul: 1.32, gunMul: 1.20 } }, '制海権・制空権・戦略爆撃・核抑止力を統合した戦後米国統合参謀本部ドクトリン']
+    ['us_doc_strategic_deterrence', '戦略爆撃・統合核抑止ドクトリン', 1946, 95, 'air_doc', 5, 3, ['us_doc_hunter_killer', 'us_doc_joint_amphib_45'], [], { formationKey: 'ring', bonus: { aaMul: 1.36, capMul: 1.32, gunMul: 1.20 } }, '制海権・制空権・戦略爆撃・核抑止力を統合した戦後米国統合参謀本部ドクトリン'],
+    ['us_doc_scout_bombing', '偵察爆撃飛行隊索敵', 1936, 25, 'recon_doc', 0, 1, [], [], { recon: { maxLinesBonus: 1, detectionMul: 1.05 } }, '空母偵察爆撃飛行隊（VS）による扇形索敵を標準化（索敵線上限+1・発見率+5%）'],
+    ['us_doc_two_stage_search', '二段索敵・哨戒線', 1941, 40, 'recon_doc', 1, 1, ['us_doc_scout_bombing'], [], { recon: { twoStageSearch: true } }, '時間差の重複索敵と哨戒飛行隊の哨戒線で見逃しを減らす（機数約1.5倍）'],
+    ['us_doc_shadow_contact', '触接・報告統制', 1942, 50, 'recon_doc', 2, 7, ['us_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, detectionMul: 1.06 } }, '触接報告の標準化と交代運用で追尾監視を持続（触接+2時間・発見率+6%）'],
+    ['us_doc_radar_picket', 'レーダーピケット早期警戒', 1944, 70, 'recon_doc', 3, 1, ['us_doc_shadow_contact'], [], { recon: { airDefenseDetectBonusNm: 45, scrambleMul: 1.20, lastContactTurns: 9 } }, '前方哨戒艦とレーダー網による早期警戒（防空探知+45nm・迎撃+20%・残像9ターン）']
   ];
 
   const expandTechTable = (table) => Object.entries(table).flatMap(([tab, rows]) =>
@@ -334,6 +348,33 @@
     });
 
     const fb = {};
+    // 偵察ドクトリン集約値: 初期差（日本=水偵艦隊索敵、米=艦上機中心で索敵線上限+1）を基礎に
+    // 技術効果 effect.recon と戦訓効果 node.recon を合成する。基礎発見率は現行通り（弱体化しない）。
+    const recon = {
+      detectionMul: 1, shadowTurnsBonus: 0, shadowEscapeMul: 1,
+      maxLinesBonus: baseSide === 'US' ? 1 : 0,
+      twoStageSearch: false, nightRecon: false,
+      floatplaneSearch: baseSide === 'JP',
+      contactDetailBonus: 0, lastContactTurns: 5,
+      airDefenseDetectBonusNm: 0, scrambleMul: 1
+    };
+    const applyRecon = (r) => {
+      if (!r) return;
+      if (r.detectionMul) recon.detectionMul = Math.max(recon.detectionMul, r.detectionMul);
+      if (r.shadowTurnsBonus) recon.shadowTurnsBonus = Math.max(recon.shadowTurnsBonus, r.shadowTurnsBonus);
+      if (r.shadowEscapeMul) recon.shadowEscapeMul = Math.min(recon.shadowEscapeMul, r.shadowEscapeMul);
+      if (r.maxLinesBonus) recon.maxLinesBonus += r.maxLinesBonus;
+      if (r.twoStageSearch) recon.twoStageSearch = true;
+      if (r.nightRecon) recon.nightRecon = true;
+      if (r.floatplaneSearch) recon.floatplaneSearch = true;
+      if (r.contactDetailBonus) recon.contactDetailBonus = Math.max(recon.contactDetailBonus, r.contactDetailBonus);
+      if (r.lastContactTurns) recon.lastContactTurns = Math.max(recon.lastContactTurns, r.lastContactTurns);
+      if (r.airDefenseDetectBonusNm) recon.airDefenseDetectBonusNm = Math.max(recon.airDefenseDetectBonusNm, r.airDefenseDetectBonusNm);
+      if (r.scrambleMul) recon.scrambleMul = Math.max(recon.scrambleMul, r.scrambleMul);
+    };
+    (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
+      if ((factionState.unlockedTechs || []).includes(node.key)) applyRecon(node.effect?.recon);
+    });
     let radarProb = baseSide === 'US' ? 0.25 : 0.10, maxSubs = 1;
     const amphibPrep = baseSide === 'US'
       ? { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.15, mineClearProb: 0.20, suppressHours: 4, nightLandingBonus: 1.0 }
@@ -352,6 +393,7 @@
           if (typeof node.amphibPrep[k] === 'number') amphibPrep[k] = Math.max(amphibPrep[k], node.amphibPrep[k]);
         });
       }
+      applyRecon(node.recon);
       if (typeof node.radarFirstStrikeProb === 'number') radarProb = Math.max(radarProb, node.radarFirstStrikeProb);
       if (typeof node.maxSubmarines === 'number') maxSubs = Math.max(maxSubs, node.maxSubmarines);
       if (Array.isArray(node.unlockHulls)) node.unlockHulls.forEach((h) => hullSet.add(h));
@@ -367,7 +409,13 @@
 
     amphibPrep.efficiencyMul = Number((amphibPrep.efficiencyMul * (tb.amphibPrepEffMul || 1)).toFixed(2));
     factionState.amphibPrep = amphibPrep;
-    factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep };
+    recon.stage = Math.min(4, 1
+      + ((recon.twoStageSearch || recon.shadowTurnsBonus > 0) ? 1 : 0)
+      + (recon.nightRecon ? 1 : 0)
+      + (recon.contactDetailBonus > 0 ? 1 : 0));
+    recon.stageLabel = ['初期索敵', '戦訓索敵', '電探索敵', '情報集約索敵'][recon.stage - 1] || '初期索敵';
+    factionState.reconDoctrine = recon;
+    factionState.doctrine = { ...(factionState.doctrine || {}), formationBonuses: fb, radarFirstStrikeProb: radarProb, maxSubmarines: maxSubs, amphibPrep, recon };
   }
 
   // 技術ツリーおよび戦訓ツリーのいずれか1つでも習得済みであればアンロックと判定
@@ -743,6 +791,8 @@
       items.push({ label: '陸戦攻/防', value: `${fmtPct(tb.groundAttackMul)} / ${fmtPct(tb.groundDefenseMul)}` });
     }
     if ((doc.maxSubmarines || 1) > 1) items.push({ label: '潜水隊編成上限', value: `${doc.maxSubmarines}隻` });
+    const rd = factionState.reconDoctrine || doc.recon;
+    if (rd) items.push({ label: '偵察ドクトリン', value: `第${rd.stage || 1}段階 ${rd.stageLabel || '初期索敵'}（索敵線最大${5 + (rd.maxLinesBonus || 0)}線${rd.twoStageSearch ? '・二段索敵可' : ''}${rd.nightRecon ? '・夜間索敵可' : ''}）` });
     if (tb.nukeUnlocked) items.push({ label: '決戦兵器', value: '原子爆弾配備済' });
 
     return items;
@@ -939,6 +989,7 @@
     if (ef.researchSlotsBonus) score += 45;
     if (ef.industryProdMul || ef.buildSpeedMul) score += 30;
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
+    if (ef.recon) score += 30;
     if (ef.subTorpFix || ef.torpedoKey) score += 32;
     if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 28;
     if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 25;
