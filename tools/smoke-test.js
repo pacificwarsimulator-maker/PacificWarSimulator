@@ -1441,6 +1441,16 @@ try {
   check('表示: 横画面スマホ対策CSS（zoom2列化・safe-area・題名省略）がある',
     css.includes('@media (max-height: 500px)') && css.includes('env(safe-area-inset-right)')
     && css.includes('.modal-head > div:first-child'));
+  check('表示: 技術ツリー低高さでツリー領域優先（魚雷バー1行スクロール・詳細小型化・viewport最低高さ）',
+    css.includes('.hoi-extra-bar .chip-row') && css.includes('flex-wrap: nowrap')
+    && css.includes('.hoi-tree-viewport { flex: 1 1 auto; min-height: 110px;}')
+    && css.includes('.hoi-inspector { max-height: 17dvh;')
+    && uiSrc.includes('hoi-subbar hoi-extra-bar') && uiSrc.includes('hoi-subbar hoi-head-bar'));
+  const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('表示: 索敵設定中プレビューが戦略マップへ受け渡され即時描画される',
+    uiSrc.includes('reconPreview: getReconPreview()') && uiSrc.includes('function refreshAirPanel()')
+    && uiSrc.includes('soEditing = true') && mapSrc.includes('state?.reconPreview')
+    && mapSrc.includes('設定中 ${pv.mission'));
 } catch (e) { check('表示監査回帰', false, e.stack); }
 
 

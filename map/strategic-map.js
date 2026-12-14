@@ -686,6 +686,25 @@
         const rgb = group[0].mission === 'recon' ? '149,222,100' : '45,212,191';
         drawSectorFan(originUnit.lat, originUnit.lon, center, spread, rangeNm, rgb, 0.85, null);
       });
+      // 設定中プレビュー（手動扇形索敵／常設命令ドラフト）: 設定変更のたびに即時表示
+      const pv = state?.reconPreview;
+      if (pv && typeof pv.lat === 'number' && pv.rangeNm > 0) {
+        const rgb = pv.mission === 'asw' ? '45,212,191' : '149,222,100';
+        const label = `設定中 ${pv.mission === 'asw' ? '対潜' : '索敵'} ${String(Math.round(((pv.bearingDeg % 360) + 360) % 360)).padStart(3, '0')}°/${Math.round(pv.rangeNm)}nm・${pv.lineCount || 1}線`;
+        if (pv.twoStage) drawSectorFan(pv.lat, pv.lon, pv.bearingDeg, pv.spreadDeg, Math.max(60, pv.rangeNm / 2), rgb, 0.55, null);
+        drawSectorFan(pv.lat, pv.lon, pv.bearingDeg, pv.spreadDeg, pv.rangeNm, rgb, 1.15, label);
+        // 索敵線そのもの（戦術画面プレビューと整合）
+        const lines = Math.max(1, Math.min(8, pv.lineCount || 1));
+        const origin = geoToPixel(pv.lat, pv.lon, w, h);
+        ctx.save();
+        ctx.strokeStyle = `rgba(${rgb},0.75)`; ctx.lineWidth = 1.1; ctx.setLineDash([3, 3]);
+        for (let i = 0; i < lines; i++) {
+          const b = lines === 1 ? pv.bearingDeg : pv.bearingDeg - (pv.spreadDeg || 0) / 2 + (pv.spreadDeg || 0) * i / (lines - 1);
+          const d = destPoint(pv.lat, pv.lon, b, pv.rangeNm), ep = geoToPixel(d.lat, d.lon, w, h);
+          ctx.beginPath(); ctx.moveTo(origin.x, origin.y); ctx.lineTo(ep.x, ep.y); ctx.stroke();
+        }
+        ctx.setLineDash([]); ctx.restore();
+      }
     }
 
     const baseMap = new Map(bases.map((b) => [b.id, b]));

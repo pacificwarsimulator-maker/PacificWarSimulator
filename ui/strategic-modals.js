@@ -143,12 +143,12 @@
     let extraCtrlHtml = '';
     if (activeTreeTab === 'weapon_naval') {
       const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
-      extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => { const dev = treeApi?.isTorpedoUnlocked ? treeApi.isTorpedoUnlocked(fState, side, tv.key) : true; return `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}" ${dev ? '' : 'disabled title="未開発"'}>${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）${dev ? '' : '・未開発'}</button>`; }).join('')}</div></div>`;
+      extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => { const dev = treeApi?.isTorpedoUnlocked ? treeApi.isTorpedoUnlocked(fState, side, tv.key) : true; return `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}" ${dev ? '' : 'disabled title="未開発"'}>${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）${dev ? '' : '・未開発'}</button>`; }).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
       const branches = [['all', '全系統ハイライト', 0], ['naval_doc', '海軍砲雷・潜水戦訓', 0], ['air_doc', '航空機動部隊戦訓', 2], ['amphib_doc', '陸軍・水陸両用戦訓', 6]];
-      extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map(([br, lbl, col]) => `<button type="button" class="chip ${activeDoctrineBranch === br ? 'active' : ''}" data-doc-branch="${br}" data-scroll-col="${col}">${lbl}</button>`).join('')}</div></div>`;
+      extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map(([br, lbl, col]) => `<button type="button" class="chip ${activeDoctrineBranch === br ? 'active' : ''}" data-doc-branch="${br}" data-scroll-col="${col}">${lbl}</button>`).join('')}</div></div>`;
     } else {
-      extraCtrlHtml = `<div class="hoi-subbar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※アンロック後は「工場・備蓄」または「造船・改装」で生産・建造可能になります</span></div>`;
+      extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※アンロック後は「工場・備蓄」または「造船・改装」で生産・建造可能になります</span></div>`;
     }
 
     const nodes = api.getTreeNodesByTab(side, activeTreeTab);
@@ -224,7 +224,7 @@
 
     const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">[警告] ${treeNotice}</div>` : '';
     const body = $('tech-modal-body');
-    body.innerHTML = `<div class="hoi-subbar"><span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span><span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b></span>${noticeHtml}</div>${bonusStripHtml}${tabBarHtml}${extraCtrlHtml}<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 192px);">${gridCells.join('')}</div></div></div>${inspectorHtml}`;
+    body.innerHTML = `<div class="hoi-subbar hoi-head-bar"><span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span><span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b></span>${noticeHtml}</div>${bonusStripHtml}${tabBarHtml}${extraCtrlHtml}<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 192px);">${gridCells.join('')}</div></div></div>${inspectorHtml}`;
 
     bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; treeNotice = ''; renderTechModal(ctxObj); });
     bindAll(body, 'data-select-node', (k, _el, e) => { if (!e?.target?.closest('button')) { selectedTreeNodeKey = k; renderTechModal(ctxObj); } });

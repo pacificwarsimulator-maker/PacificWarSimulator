@@ -321,8 +321,26 @@ canvas:active { cursor: grabbing; }
 @media (max-height: 500px) {
 .zoom-controls { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px;}
 .zoom-btn { width: 34px; height: 34px;}
+/* 技術ツリー: 横画面（低高さ）ではツリー領域を最優先に確保する */
+.modal-card.tree-modal-wide { height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); padding: 5px 7px;}
+.modal-card.tree-modal-wide .modal-head { padding: 1px 0 3px; margin-bottom: 3px;}
 .hoi-bonus-strip { display: none;}
-.hoi-inspector { max-height: 22dvh;}
-.hoi-node { min-height: 88px;}
+.hoi-subbar { padding: 2px 6px; margin-bottom: 3px; font-size: 9.5px;}
+.hoi-subbar .chip { min-height: 24px; padding: 2px 6px; font-size: 10px;}
+.hoi-head-bar { flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none;}
+.hoi-head-bar::-webkit-scrollbar { display: none;}
+.hoi-extra-bar { flex-wrap: nowrap;}
+.hoi-extra-bar > span { white-space: nowrap; flex-shrink: 0;}
+.hoi-extra-bar .chip-row { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px;}
+.hoi-extra-bar .chip-row::-webkit-scrollbar { display: none;}
+.hoi-extra-bar .chip { white-space: nowrap; flex-shrink: 0;}
+.hoi-tabs { margin-bottom: 3px;}
+.hoi-tab { padding: 3px 7px; font-size: 10px;}
+.hoi-tree-viewport { flex: 1 1 auto; min-height: 110px;}
+.hoi-tree-stage { padding: 8px 12px 14px;}
+.hoi-grid { column-gap: 16px; row-gap: 18px;}
+.hoi-inspector { max-height: 17dvh; min-height: 42px; flex-shrink: 1; margin-top: 3px; padding: 4px 7px;}
+.hoi-insp-head { padding-bottom: 2px; margin-bottom: 3px;}
+.hoi-node { min-height: 76px; padding: 5px 7px;}
 .hoi-node-desc { -webkit-line-clamp: 1;}
 }

@@ -15,13 +15,13 @@
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
     let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01';
-    let airOrderMode = null; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb: false };
+    let airOrderMode = null, soEditing = false; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb: false };
     const logs = [], startScreen = $('start-screen');
 
     const getUiCtx = () => ({
       strategicState, addStratLog, updateAll,
       getSelection: () => ({ selectedType, selectedId }),
-      setSelection: (t, id) => { selectedType = t; selectedId = id; routeAssignMode = false; }
+      setSelection: (t, id) => { selectedType = t; selectedId = id; routeAssignMode = false; airOrderMode = null; soEditing = false; }
     });
 
     const serializeSave = (st) => api.exportStrategicSaveData ? api.exportStrategicSaveData(st) : JSON.stringify(st);
@@ -39,7 +39,7 @@
       updateAll();
       ui.redrawOpenTechConnectors(strategicState.playerSide);
     }, true);
-    cui.bindPanelToggles([['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']], resize);
+    cui.bindPanelToggles([['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']], () => { airOrderMode = null; soEditing = false; resize(); });
     cui.bindFullscreenButton('fullscreen-btn', resize, addStratLog);
 
     function findNearbyBase(fleet, bases, maxRangeNm, predicate) {
@@ -316,11 +316,11 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       return h;
     }
     function bindAirPanel(det, sourceType, unit) {
-      bindAll(det, 'data-air-silence', () => { unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); renderDetailPanel(); });
-      bindAll(det, 'data-air-cap', (v) => { addStratLog(window.SolomonAirPanel.applyCapRatio(airApi, sourceType, unit, v, 'に変更。')); renderDetailPanel(); });
-      bindAll(det, 'data-air-rearm', () => { const r = window.SolomonAirPanel.startRearm(airApi, sourceType, unit); if (!r.ok) return addStratLog(r.log, 'combat'); addStratLog(r.log); renderDetailPanel(); });
-      bindAll(det, 'data-air-mode', (m) => { airOrderMode = airOrderMode === m ? null : m; routeAssignMode = false; renderDetailPanel(); });
-      window.SolomonAirPanel.bindReconControls({ root: det, bindAll, reconParams, refresh: renderDetailPanel, variant: 'strategic', capAl: airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions) });
+      bindAll(det, 'data-air-silence', () => { unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); refreshAirPanel(); });
+      bindAll(det, 'data-air-cap', (v) => { addStratLog(window.SolomonAirPanel.applyCapRatio(airApi, sourceType, unit, v, 'に変更。')); refreshAirPanel(); });
+      bindAll(det, 'data-air-rearm', () => { const r = window.SolomonAirPanel.startRearm(airApi, sourceType, unit); if (!r.ok) return addStratLog(r.log, 'combat'); addStratLog(r.log); refreshAirPanel(); });
+      bindAll(det, 'data-air-mode', (m) => { airOrderMode = airOrderMode === m ? null : m; routeAssignMode = false; refreshAirPanel(); });
+      window.SolomonAirPanel.bindReconControls({ root: det, bindAll, reconParams, refresh: refreshAirPanel, variant: 'strategic', capAl: airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions) });
       bindAll(det, 'data-rc-launch', () => {
         if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
         const res = airApi.launchReconSector(sourceType, unit, reconParams, 'day', strategicState.factions);
@@ -332,25 +332,25 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       window.SolomonAirPanel.bindStrikeControls({ root: det, bindAll, strikeOrdnance, onWaveType: renderDetailPanel, onBombType: renderDetailPanel, onBaseStrikeMode: renderDetailPanel });
       bindAll(det, 'data-atomic-toggle', async () => {
         if (!strikeOrdnance.useAtomicBomb && !await window.confirmDialog('原子爆弾の使用命令を出しますか？戦略爆撃機で敵拠点を攻撃した場合にのみ投下され、同盟単位で1回だけ使用できます。')) return;
-        strikeOrdnance.useAtomicBomb = !strikeOrdnance.useAtomicBomb; renderDetailPanel();
+        strikeOrdnance.useAtomicBomb = !strikeOrdnance.useAtomicBomb; refreshAirPanel();
       });
-      bindAll(det, 'data-so-mission', (v) => { soDraft.mission = v; renderDetailPanel(); });
-      bindAll(det, 'data-so-deg', (v) => { soDraft.bearingDeg = (soDraft.bearingDeg + Number(v) + 360) % 360; renderDetailPanel(); });
-      bindAll(det, 'data-so-dist', (v) => { soDraft.rangeNm = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-so-ang', (v) => { soDraft.spreadDeg = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-so-lines', (v) => { soDraft.lineCount = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-so-twostage', () => { soDraft.twoStage = !soDraft.twoStage; renderDetailPanel(); });
-      bindAll(det, 'data-so-ord', (v) => { soDraft.ordnance = v; renderDetailPanel(); });
-      bindAll(det, 'data-so-bomb', (v) => { soDraft.bombType = v; renderDetailPanel(); });
-      bindAll(det, 'data-so-target', (v) => { soDraft.targetBaseId = v; renderDetailPanel(); });
-      bindAll(det, 'data-so-mode', (v) => { soDraft.baseTargetMode = v; renderDetailPanel(); });
-      bindAll(det, 'data-so-loss', (v) => { soDraft.maxLossPct = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-so-clear', () => { window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); renderDetailPanel(); });
+      bindAll(det, 'data-so-mission', (v) => { soEditing = true; soDraft.mission = v; refreshAirPanel(); });
+      bindAll(det, 'data-so-deg', (v) => { soEditing = true; soDraft.bearingDeg = (soDraft.bearingDeg + Number(v) + 360) % 360; refreshAirPanel(); });
+      bindAll(det, 'data-so-dist', (v) => { soEditing = true; soDraft.rangeNm = Number(v); refreshAirPanel(); });
+      bindAll(det, 'data-so-ang', (v) => { soEditing = true; soDraft.spreadDeg = Number(v); refreshAirPanel(); });
+      bindAll(det, 'data-so-lines', (v) => { soEditing = true; soDraft.lineCount = Number(v); refreshAirPanel(); });
+      bindAll(det, 'data-so-twostage', () => { soEditing = true; soDraft.twoStage = !soDraft.twoStage; refreshAirPanel(); });
+      bindAll(det, 'data-so-ord', (v) => { soDraft.ordnance = v; refreshAirPanel(); });
+      bindAll(det, 'data-so-bomb', (v) => { soDraft.bombType = v; refreshAirPanel(); });
+      bindAll(det, 'data-so-target', (v) => { soDraft.targetBaseId = v; refreshAirPanel(); });
+      bindAll(det, 'data-so-mode', (v) => { soDraft.baseTargetMode = v; refreshAirPanel(); });
+      bindAll(det, 'data-so-loss', (v) => { soDraft.maxLossPct = Number(v); refreshAirPanel(); });
+      bindAll(det, 'data-so-clear', () => { soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); refreshAirPanel(); });
       bindAll(det, 'data-so-set', () => {
         if (soDraft.mission === 'baseStrike' && !soDraft.targetBaseId) return addStratLog('【警告】敵基地空爆の目標基地を選んでください。', 'combat');
-        const o = window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
+        soEditing = false; const o = window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
         addStratLog(`【常設命令設定】${unit.short}: ${window.SolomonAirStandingOrders.describeOrder(unit, strategicState)}`, 'recon');
-        renderDetailPanel();
+        refreshAirPanel();
       });
     }
 
@@ -455,7 +455,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if ($('btn-base-drill')) $('btn-base-drill').onclick = () => { const r = api.executeUnitTraining(strategicState, 'base', b.id); if (!r.ok) return addStratLog(`訓練不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-base-ferry')) $('btn-base-ferry').onclick = () => ui.openFerryModal(b, getUiCtx());
       if ($('btn-base-pool')) $('btn-base-pool').onclick = () => ui.renderFactoryAndPoolModal(getUiCtx(), b.id, 'pool');
-      bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; routeAssignMode = false; updateAll(); });
+      bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
     }
 
     function renderFleetDetail(f, playerSide, dInfo, curTurn, det) {
@@ -581,7 +581,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if ($('btn-fleet-drill')) $('btn-fleet-drill').onclick = () => { const r = api.executeUnitTraining(strategicState, 'fleet', f.id); if (!r.ok) return addStratLog(`演習不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-fleet-autoconvoy')) $('btn-fleet-autoconvoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
       if ($('btn-strat-undock')) $('btn-strat-undock').onclick = () => { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}から出港し、外洋へ展開しました。`); updateAll(); };
-      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(`【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; updateAll(); };
+      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(`【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
       if ($('btn-toggle-convoy-flag')) $('btn-toggle-convoy-flag').onclick = () => { const r = api.setConvoyTacticalFlag(f, !f.tacticalCommand); if (!r.ok) return addStratLog(r.reason); addStratLog(`${f.short}: 戦術指揮フラグを${r.tacticalCommand ? 'ON' : 'OFF'}に変更。`); updateAll(); };
       if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { if (!routeAssignMode && f.dockedBaseId) { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}を出港しました。海図上で目標地点をタップしてください。`); } routeAssignMode = !routeAssignMode; updateAll(); };
       if ($('btn-strat-clear-route')) $('btn-strat-clear-route').onclick = () => { f.waypoints = []; routeAssignMode = false; updateAll(); };
@@ -652,20 +652,41 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
 
       [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
       renderDetailPanel();
+      drawMapOnly();
+    }
+
+    // 設定中の索敵扇形プレビュー（手動扇形索敵／常設命令ドラフト）。
+    // 設定確定・解除・選択変更・パネル折りたたみで null に戻り通常表示になる。
+    function getReconPreview() {
+      const src = getAirSource();
+      if (!src || typeof src.unit.lat !== 'number') return null;
+      const base = { unitId: src.unit.id, lat: src.unit.lat, lon: src.unit.lon };
+      if (airOrderMode === 'recon') return { ...base, mission: 'recon', bearingDeg: reconParams.bearingDeg, rangeNm: reconParams.rangeNm, spreadDeg: reconParams.lineCount > 1 ? reconParams.spreadDeg : 0, lineCount: reconParams.lineCount, twoStage: Boolean(reconParams.twoStage) };
+      if (soEditing && soDraft.unitId === src.unit.id && (soDraft.mission === 'recon' || soDraft.mission === 'asw')) {
+        return { ...base, mission: soDraft.mission, bearingDeg: soDraft.bearingDeg, rangeNm: soDraft.rangeNm, spreadDeg: soDraft.lineCount > 1 ? soDraft.spreadDeg : 0, lineCount: soDraft.lineCount, twoStage: soDraft.mission === 'recon' && Boolean(soDraft.twoStage) };
+      }
+      return null;
+    }
+    function drawMapOnly() {
+      const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
       smap.drawStrategicMap(ctx, viewW, viewH, {
         bases: strategicState.bases, fleets: strategicState.fleets, factions: strategicState.factions,
         autoConvoys: strategicState.autoConvoys, landConvoys: strategicState.landConvoys,
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
-        selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || []
+        selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
+        reconPreview: getReconPreview()
       });
     }
+    // 航空パネルの設定変更は詳細と地図（扇形プレビュー）を即時更新する
+    function refreshAirPanel() { renderDetailPanel(); drawMapOnly(); }
 
     $('strat-jump').onchange = () => {
       const [t, id] = $('strat-jump').value.split(':');
       selectedType = t;
       selectedId = id;
       routeAssignMode = false;
+      airOrderMode = null; soEditing = false;
       const obj = t === 'fleet' ? strategicState.fleets.find((f) => f.id === id) : strategicState.bases.find((b) => b.id === id);
       if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(9.0, smap.getView().scale), viewW, viewH);
       updateAll();
@@ -750,7 +771,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
             if (airOrderMode === 'recon') {
               reconParams.bearingDeg = Math.round(api.calcBearingDeg(src.unit.lat, src.unit.lon, g.lat, g.lon));
               reconParams.rangeNm = Math.max(60, Math.round(api.calcNauticalMiles(src.unit.lat, src.unit.lon, g.lat, g.lon)));
-              renderDetailPanel(); return;
+              refreshAirPanel(); return;
             }
             const dInfo2 = world.getStrategicDateInfo(strategicState.currentTurn, 3);
             const hit2 = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo2.year, dInfo2.month);
@@ -779,7 +800,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
         }
         const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
         const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month);
-        if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; updateAll(); }
+        if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); }
       }
     });
 
