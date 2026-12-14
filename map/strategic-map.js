@@ -645,7 +645,7 @@
       };
       const drawSectorFan = (lat, lon, bearingDeg, spreadDeg, rangeNm, rgb, strength, label) => {
         if (!Number.isFinite(bearingDeg) || !(rangeNm > 0)) return;
-        const spread = Math.max(6, Math.min(180, spreadDeg || 60));
+        const spread = Math.max(0, Math.min(180, Number.isFinite(spreadDeg) ? spreadDeg : 60)); // 0°は単線として描く
         const origin = geoToPixel(lat, lon, w, h);
         const steps = 24, pts = [origin];
         for (let i = 0; i <= steps; i++) {
@@ -711,8 +711,12 @@
         if (!originUnit || typeof originUnit.lat !== 'number') return;
         const bearings = group.map((fl) => fl.sectorBearingDeg).filter((v) => Number.isFinite(v));
         if (!bearings.length) return;
-        const center = bearings.reduce((a, b) => a + b, 0) / bearings.length;
-        const spread = Math.max(12, Math.max(...bearings) - Math.min(...bearings) + 12);
+        // 方位は円平均（350°と10°の中心は0°）。開き角は中心からの最大偏差で求める
+        const sinSum = bearings.reduce((a, b) => a + Math.sin(b * Math.PI / 180), 0);
+        const cosSum = bearings.reduce((a, b) => a + Math.cos(b * Math.PI / 180), 0);
+        const center = ((Math.atan2(sinSum, cosSum) * 180 / Math.PI) + 360) % 360;
+        const maxDev = Math.max(...bearings.map((b) => Math.abs(((b - center + 540) % 360) - 180)));
+        const spread = Math.min(180, Math.max(12, maxDev * 2 + 12));
         const rangeNm = Math.max(...group.map((fl) => logi?.calcNauticalMiles?.(originUnit.lat, originUnit.lon, fl.targetLat, fl.targetLon) || 0));
         const rgb = group[0].mission === 'recon' ? '149,222,100' : '45,212,191';
         drawSectorFan(originUnit.lat, originUnit.lon, center, spread, rangeNm, rgb, 0.85, null);

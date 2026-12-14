@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn68ii6">
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn7rjvd">
 </head>
 <body>
 
@@ -71,28 +71,24 @@
 <div id="split-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="split-modal-title" style="font-weight:bold;font-size:13px;color:#7cc4f8;">艦隊分離（分遣隊編制）</div><button type="button" class="close-modal-btn" id="close-split-modal">閉じる ✕</button></div><div id="split-modal-body"></div></div></div>
 <div id="outcome-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="outcome-modal-title" style="font-weight:bold;font-size:13px;color:#ffd166;">作戦戦果・勝敗判定</div><button type="button" class="close-modal-btn" id="close-outcome-modal">閉じる ✕</button></div><div id="outcome-modal-body"></div></div></div>
 
-<script src="./game/rng.js?v=20261214-mxn68ii6"></script>
-<script src="./data/ships.js?v=20261214-mxn68ii6"></script>
-<script src="./data/ships-jp.js?v=20261214-mxn68ii6"></script>
-<script src="./data/ships-allies.js?v=20261214-mxn68ii6"></script>
-<script src="./data/aircraft.js?v=20261214-mxn68ii6"></script>
-<script src="./data/ground.js?v=20261214-mxn68ii6"></script>
-<script src="./data/tech-tree.js?v=20261214-mxn68ii6"></script>
-<script src="./game/historical-systems.js?v=20261214-mxn68ii6"></script>
-<script src="./game/logistics.js?v=20261214-mxn68ii6"></script>
-<script src="./game/recon-combat.js?v=20261214-mxn68ii6"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxn68ii6"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxn68ii6"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxn68ii6"></script>
-<script src="./game/strategic-economy.js?v=20261214-mxn68ii6"></script>
-<script src="./game/strategic-stockpile.js?v=20261214-mxn68ii6"></script>
-<script src="./game/strategic-trade.js?v=20261214-mxn68ii6"></script>
-<script src="./game/strategic-transport.js?v=20261214-mxn68ii6"></script>
-<script src="./map/sea-route.js?v=20261214-mxn68ii6"></script>
-<script src="./map/coastline-data.js?v=20261214-mxn68ii6"></script>
-<script src="./map/solomon-map.js?v=20261214-mxn68ii6"></script>
-<script src="./ui/common.js?v=20261214-mxn68ii6"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxn68ii6"></script>
+<script src="./game/rng.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/ships.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/ships-jp.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/ships-allies.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/aircraft.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/ground.js?v=20261214-mxn7rjvd"></script>
+<script src="./data/tech-tree.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/historical-systems.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/logistics.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/recon-combat.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxn7rjvd"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxn7rjvd"></script>
+<script src="./map/sea-route.js?v=20261214-mxn7rjvd"></script>
+<script src="./map/coastline-data.js?v=20261214-mxn7rjvd"></script>
+<script src="./map/solomon-map.js?v=20261214-mxn7rjvd"></script>
+<script src="./ui/common.js?v=20261214-mxn7rjvd"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxn7rjvd"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
@@ -137,7 +133,7 @@
 
   const firstOwnFleet = battleState.fleets.find((f) => f.owner === getPlayerSide());
   let selectedType = firstOwnFleet ? 'fleet' : 'base', selectedId = firstOwnFleet ? firstOwnFleet.id : (battleState.bases.find((b) => b.owner === getPlayerSide())?.id || 'rabaul');
-  let activeMode = 'inspect', reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3 };
+  let activeMode = 'inspect', reconParams = { bearingDeg: 135, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false };
   let strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
 
   const getSelectedFleet = () => selectedType === 'fleet' ? battleState.fleets.find((f) => f.id === selectedId) : null;
@@ -305,15 +301,17 @@
       `<div class="recon-row"><span>中心方位: <b>${String(Math.round(reconParams.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(reconParams.bearingDeg)})</b></span><div><button type="button" class="route-chip" data-rc-deg="-15">-15°</button> <button type="button" class="route-chip" data-rc-deg="15">+15°</button></div></div>` +
       `<div class="recon-row"><span>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</span></div><div class="route-chip-list">${distPresets.map((d) => `<button type="button" class="route-chip ${reconParams.rangeNm === d ? 'active' : ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm ? `最大(${d})` : `${d}nm`}</button>`).join('')}</div>` +
       `<div class="recon-row"><span>扇の開き角: <b>${reconParams.lineCount === 1 ? '0°(単線)' : `${reconParams.spreadDeg}°`}</b></span></div><div class="route-chip-list">${[30, 60, 90, 120].map((ang) => `<button type="button" class="route-chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1 ? 'active' : ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>` +
-      `<div class="recon-row"><span>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</span></div><div class="route-chip-list">${[1, 2, 3, 4, 5].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="route-chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>` +
+      `<div class="recon-row"><span>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</span></div><div class="route-chip-list">${[1, 2, 3, 4, 5, 6, 7, 8].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="route-chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>` +
       `<div style="margin-top:4px;font-size:9.5px;color:${gapAtTipNm > 15 ? '#ffd599' : '#95de64'};">${reconParams.lineCount > 1 ? `線間隔:${stepDeg}° / 先端死角幅:約${gapAtTipNm}nm` : `単線索敵（視認幅:${capAl.reconWidthNm}nm）`}</div>` +
-      `<div class="recon-row" style="margin-top:5px;"><button type="button" class="recon-launch-btn" id="rc-exec-launch">索敵隊発進（${reconParams.lineCount}機）</button></div></div>`;
+      (capAl.twoStageSearch ? `<div class="route-chip-list"><button type="button" class="route-chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="margin-top:4px;font-size:9.5px;color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`) +
+      `<div class="recon-row" style="margin-top:5px;"><button type="button" class="recon-launch-btn" id="rc-exec-launch">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '＋第二波' : ''}）</button></div></div>`;
 
     const refresh = () => { renderAirActionConfigPanel(); updateUI(); };
     bindAll(box, 'data-rc-deg', (v) => { reconParams.bearingDeg = (reconParams.bearingDeg + Number(v) + 360) % 360; refresh(); });
     bindAll(box, 'data-rc-dist', (v) => { reconParams.rangeNm = Number(v); refresh(); });
     bindAll(box, 'data-rc-ang', (v) => { reconParams.spreadDeg = Number(v); if (reconParams.lineCount === 1 && capAl.maxLines >= 2) reconParams.lineCount = Math.min(3, capAl.maxLines); refresh(); });
     bindAll(box, 'data-rc-lines', (v) => { reconParams.lineCount = Number(v); if (reconParams.lineCount > 1 && reconParams.spreadDeg === 0) reconParams.spreadDeg = 60; refresh(); });
+    bindAll(box, 'data-rc-twostage', () => { reconParams.twoStage = !reconParams.twoStage; refresh(); });
     $('rc-exec-launch').onclick = executeReconLaunch;
   }
 
@@ -340,7 +338,7 @@
     const strikeCap = airSrc && airApi?.getStrikeCapability?.(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions);
 
     $('btn-mode-waypoint').disabled = !ctrlF || done;
-    $('btn-mode-recon').disabled = !airSrc || !reconCap || reconCap.maxLines <= 0 || isSilent || isSub || info.phase === 'night' || done;
+    $('btn-mode-recon').disabled = !airSrc || !reconCap || reconCap.maxLines <= 0 || isSilent || isSub || (info.phase === 'night' && !reconCap.nightRecon) || done;
     $('btn-mode-strike').disabled = !airSrc || (!airApi?.hasStrikeAircraft?.(readyMap) && !airApi?.hasFighterAircraft?.(readyMap)) || isSilent || isSub || info.phase === 'night' || done;
     if ((activeMode === 'waypoint' && $('btn-mode-waypoint').disabled) || (activeMode === 'air_recon' && $('btn-mode-recon').disabled) || (activeMode === 'air_strike' && $('btn-mode-strike').disabled)) setMode('inspect');
 
@@ -363,9 +361,10 @@
     const isSub = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface', isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearm = ord.rearmTurnsLeft > 0;
     const torpSide = api.getAllianceKey?.(unit.owner) === 'AXIS' ? 'JP' : 'US', curTorp = airApi.getActiveTorpedoSpec?.(torpSide, getFactionOf(unit.owner)) || { short: '魚雷' };
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, battleState.factions);
+    const isNightNoRecon = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase === 'night' && !reconCap.nightRecon;
     return `<div class="ship-list-box"><b>稼働機（${bd.readyTotal}機${bd.cap > 0 ? ` / 定数${bd.cap}機` : ''}）:</b> ${airApi.formatAirSummary(bd.readyMap)}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}` +
       `${hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>兵装: ${isRearm ? `<span class="warn-text">転換中(残${ord.rearmTurnsLeft}h)</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装'}</b>`}</span><button type="button" class="route-chip ${isRearm ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearm ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換(1h)' : '雷装へ転換(1h)'}</button></div>` : ''}` +
-      `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''}</div></div>`;
+      `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent || isNightNoRecon ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''}</div></div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -605,10 +604,16 @@
       ...(airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, ps) || [])
     ]);
 
+    // 航空常設命令（戦略側・委任側と同じ形。hourTurn は戦術時刻 1〜72）
+    const soCtx = { hour: info.hour, phase: info.phase, hourTurn: nextTurn, playerSide: ps, year: battleState.eraYear, month: battleState.eraMonth, firstHour: nextTurn <= 2 };
+    if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.processStandingOrdersHour(battleState, soCtx));
+
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
+      const beforeFlights = [...battleState.airFlights];
       const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn);
       battleState.airFlights = airRes.flights; battleState.combatMarkers.push(...(airRes.combatMarkers || []));
       addSectionLogs('航空作戦・空襲・哨戒', airRes.logs);
+      if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.reconcileStandingFlights(battleState, beforeFlights, soCtx));
     }
 
     const surfRes = api.evaluateSurfaceEngagements?.(battleState.fleets, info.phase, nextTurn, ps, battleState.factions, battleState.intelCatalog, battleState.eraYear, battleState.eraMonth);

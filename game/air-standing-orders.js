@@ -1,7 +1,7 @@
 (function (global) {
 // 航空常設命令: 既存の手動発進エンジン（SolomonAircraft）の上に載る反復命令の層。
 // 設計: docs/air-standing-orders-design.md
-const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): 0.5;
+const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): Math.random();
 const MISSIONS = {
 recon: { label: '索敵', desc: '毎朝06時に扇形索敵を自動発進'},
 fleetStrike: { label: '敵艦隊攻撃', desc: '敵艦隊発見で自動発進（待機命令）'},
@@ -164,17 +164,33 @@ prepHours = 2;
 } else if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: 敵艦隊（${target.short}）を発見、攻撃隊発進準備中（約1時間）。`);
 order.pendingTargetFleetId = target.id;
 order.pendingReadyHour = ctx.hourTurn + prepHours;
+// 準備中に接触を失っても最終確認位置へ発進できるよう接触情報を保持する
+order.pendingLat = target.lat; order.pendingLon = target.lon;
+order.pendingContactHour = ctx.hourTurn;
 return;
 }
-if (ctx.hourTurn < (order.pendingReadyHour || 0)) return;
+if (ctx.hourTurn < (order.pendingReadyHour || 0)) {
+// 準備中も接触が続いていれば最終確認位置を更新する
+const cur = (state.fleets || []).find((f) => f.id === order.pendingTargetFleetId);
+if (cur && (cur.intel?.[unit.owner]?.visible || shadowedIds.has(cur.id))) {
+order.pendingLat = cur.lat; order.pendingLon = cur.lon; order.pendingContactHour = ctx.hourTurn;
+}
+return;
+}
 const pending = (state.fleets || []).find((f) => f.id === order.pendingTargetFleetId && (f.ships || []).some((s) =>!s.sunk));
-order.pendingTargetFleetId = null;
-if (!pending ||!(pending.intel?.[unit.owner]?.visible || shadowedIds.has(pending.id))) {
+const pendingLat = order.pendingLat, pendingLon = order.pendingLon, contactAge = ctx.hourTurn - (order.pendingContactHour ?? ctx.hourTurn);
+order.pendingTargetFleetId = null; order.pendingLat = null; order.pendingLon = null; order.pendingContactHour = null;
+const contactVisible = Boolean(pending && (pending.intel?.[unit.owner]?.visible || shadowedIds.has(pending.id)));
+// 接触喪失直後（準備期間＋猶予3時間以内）は最終確認位置への発進を中止しない。
+// 従来は索敵判定で visible が落ちた瞬間に中止となり、1機も発進しなかった。
+const useLastKnown = Boolean(pending && !contactVisible && typeof pendingLat === 'number' && contactAge <= 4
+&& logi().calcNauticalMiles(unit.lat, unit.lon, pendingLat, pendingLon) <= cap.maxRangeNm);
+if (!pending || (!contactVisible && !useLastKnown)) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 敵艦隊との接触を失ったため発進を中止しました。`);
 order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
-const res = air().launchAirMission(type, unit, 'strike', pending.lat, pending.lon, pending.id, ctx.phase, null,
+const res = air().launchAirMission(type, unit, 'strike', contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon, pending.id, ctx.phase, null,
 { bombType: order.bombType, baseTargetMode: 'airfield'}, state.factions, pending.short, null);
 if (!res.ok) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃見送り】${unit.short}: ${res.reason}`);

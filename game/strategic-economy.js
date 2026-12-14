@@ -3,12 +3,12 @@
   const getLogi = () => global.SolomonLogistics || {};
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
 
-  function syncBaseFuelTotal(base) {
-    if (!base) return;
-    if (typeof base.heavyOil === 'number' || typeof base.diesel === 'number' || typeof base.avgas === 'number') {
+  // 正本は logistics.js（戦術画面でも使うため）。同一関数を再公開し上書きを避ける
+  const syncBaseFuelTotal = getLogi().syncBaseFuelTotal || ((base) => {
+    if (base && (typeof base.heavyOil === 'number' || typeof base.diesel === 'number' || typeof base.avgas === 'number')) {
       base.fuel = Math.max(0, Math.round((base.heavyOil || 0) + (base.diesel || 0) + (base.avgas || 0)));
     }
-  }
+  });
 
   function addToBaseMax(base, key, amount) {
     if (!base || amount <= 0) return;
@@ -784,10 +784,41 @@
 
     // 海戦検出は距離クラスタ方式（docs/tactical-battle-transition-design.md）。
     // プレイヤー関与の海戦は指揮/委任の選択待ち（pendingEncounters）、AI同士は自動解決。
+    // 未解決の海戦はターン進行で消さない: 再検出分とマージし、接触が続く限り保持する。
     const pendingEncounters = [];
     const transition = global.SolomonTacticalTransition;
     if (transition?.detectEncounters) {
-      transition.detectEncounters(strategicState).forEach((enc) => {
+      const detected = transition.detectEncounters(strategicState);
+      const unresolved = (strategicState.pendingEncounters || []).filter((e) => e.involvesPlayer);
+      const claimed = new Set();
+      unresolved.forEach((old) => {
+        const fresh = detected.find((e) => e.involvesPlayer && !claimed.has(e.id)
+          && e.fleetIds.some((id) => (old.fleetIds || []).includes(id)));
+        if (fresh) {
+          claimed.add(fresh.id);
+          pendingEncounters.push({ ...fresh, id: old.id, detectedTurn: old.detectedTurn || fresh.detectedTurn });
+          return;
+        }
+        // 再検出されなくても、両軍艦隊が健在で接触圏（600nm）内にいれば保持する
+        const members = (strategicState.fleets || []).filter((f) => (old.fleetIds || []).includes(f.id)
+          && !f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk));
+        const axis = members.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS');
+        const allies = members.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
+        const stillInContact = axis.some((a) => allies.some((b) => logi.areFactionsAtWar(a.owner, b.owner, dateInfo.year, dateInfo.month)
+          && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= 600));
+        if (stillInContact) {
+          const lat = members.reduce((sum, f) => sum + f.lat, 0) / members.length;
+          const lon = members.reduce((sum, f) => sum + f.lon, 0) / members.length;
+          pendingEncounters.push({ ...old, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)),
+            fleetIds: members.map((f) => f.id),
+            axisFleets: axis.map((f) => f.id), alliesFleets: allies.map((f) => f.id) });
+          logs.push(`【未解決海戦】${old.battleName}は指揮/委任の判断待ちのまま継続しています。`);
+        } else {
+          logs.push(`【接触喪失】${old.battleName}は両軍が離れたため海戦には至りませんでした。`);
+        }
+      });
+      detected.forEach((enc) => {
+        if (claimed.has(enc.id)) return;
         if (enc.involvesPlayer) pendingEncounters.push(enc);
         else {
           const res = transition.resolveDelegated(strategicState, enc);
@@ -812,23 +843,8 @@
   function extractTacticalScenarioFromStrategic(strategicState, zoneIdOrEnc) {
     const transition = global.SolomonTacticalTransition;
     const enc = findEncounter(strategicState, zoneIdOrEnc);
-    if (transition?.extractEncounter && enc) return transition.extractEncounter(strategicState, enc);
-    // 旧形式（海域IDのみ・遭遇情報なし）へのフォールバック: その海域の艦隊で遭遇を組み立てる
-    const zoneId = typeof zoneIdOrEnc === 'string' ? zoneIdOrEnc : 'zone_solomons';
-    const logi = getLogi();
-    const members = (strategicState?.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zoneId && (f.ships || []).some((sh) => !sh.sunk));
-    if (!transition?.extractEncounter || !members.length) return null;
-    const lat = members.reduce((sum, f) => sum + f.lat, 0) / members.length;
-    const lon = members.reduce((sum, f) => sum + f.lon, 0) / members.length;
-    const zone = (global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId);
-    return transition.extractEncounter(strategicState, {
-      id: `enc_legacy_${zoneId}`, zoneId, zoneName: zone?.name || zoneId, battleName: `${zone?.name || zoneId}沖海戦`,
-      lat, lon, axisFleets: members.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS').map((f) => f.id),
-      alliesFleets: members.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES').map((f) => f.id),
-      fleetIds: members.map((f) => f.id),
-      baseIds: (strategicState.bases || []).filter((b) => (b.airLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= 600).map((b) => b.id),
-      involvesPlayer: true
-    });
+    if (!transition?.extractEncounter || !enc) return null;
+    return transition.extractEncounter(strategicState, enc);
   }
 
   function resolveDelegatedBattle(strategicState, zoneIdOrEnc) {

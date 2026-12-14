@@ -456,14 +456,6 @@
       .map((f) => ({ fleet: f, nm: calcNauticalMiles(fleet.lat, fleet.lon, f.lat, f.lon) })).filter((x) => x.nm <= maxNm).sort((a, b) => a.nm - b.nm);
   }
 
-  function findNearbyCarrierSub(midgetFleet, fleets, maxNm = 10) {
-    const shipApi = global.SolomonShips;
-    if (!midgetFleet || !shipApi || !(midgetFleet.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.isMidget && !shipApi.SHIP_CLASSES[sh.classKey]?.canRecharge)) return null;
-    return (fleets || []).filter((f) => f.id !== midgetFleet.id && f.owner === midgetFleet.owner && f.type === 'SS' && (f.ships || []).some((sh) => !sh.sunk && (shipApi.SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > (sh.midgetCount || 0)))
-      .map((f) => ({ fleet: f, nm: calcNauticalMiles(midgetFleet.lat, midgetFleet.lon, f.lat, f.lon) })).filter((x) => x.nm <= maxNm)
-      .sort((a, b) => (a.fleet.id === midgetFleet.parentFleetId ? -1 : b.fleet.id === midgetFleet.parentFleetId ? 1 : a.nm - b.nm))[0] || null;
-  }
-
   // 防空基幹船・特設巡洋艦等の護衛能力付き輸送船も護衛艦として判定
   function hasConvoyEscortShip(fleet) {
     const shipApi = global.SolomonShips;
@@ -620,7 +612,7 @@
           loadedSummary.push(`${label}+${take}`);
         }
       });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      syncBaseFuelTotal(base);
     }
     if (Array.isArray(troopIds) && troopIds.length && Array.isArray(base.groundUnits)) {
       let curMen = fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0);
@@ -631,6 +623,15 @@
       });
     }
     return loadedSummary.length ? { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply } : { ok: false, reason: '積載容量上限または拠点備蓄不足のため積み込みできませんでした。' };
+  }
+
+  // 12物資拠点の燃料合計（重油+軽油+航燃）。戦略経済モジュールを読まない
+  // 戦術画面（index.html）でも使えるよう、ここを正本とする
+  function syncBaseFuelTotal(base) {
+    if (!base) return;
+    if (typeof base.heavyOil === 'number' || typeof base.diesel === 'number' || typeof base.avgas === 'number') {
+      base.fuel = Math.max(0, Math.round((base.heavyOil || 0) + (base.diesel || 0) + (base.avgas || 0)));
+    }
   }
 
   function resupplyFleetAtBase(fleet, base, turn = 1) {
@@ -661,7 +662,7 @@
       base.diesel = Math.max(0, (base.diesel || 0) - takeDiesel);
       base.coal = Math.max(0, (base.coal || 0) - takeCoal);
       gotFuel = takeHeavy + takeDiesel + takeCoal;
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      syncBaseFuelTotal(base);
     } else {
       gotFuel = Math.min(base.fuel || 0, needFuel);
       base.fuel -= gotFuel;
@@ -705,7 +706,7 @@
       const take = Math.min(load[key], remCap, Math.max(0, (maxStock[dstKey] || 99999) - (base[dstKey] || 0)));
       if (take > 0) { load[key] -= take; base[dstKey] = (base[dstKey] || 0) + take; unloaded[dstKey] = (unloaded[dstKey] || 0) + take; remCap -= take; }
     });
-    global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    syncBaseFuelTotal(base);
 
     const landedUnitNames = [];
     if (troops.length) {
@@ -767,7 +768,7 @@
       const capturedItems = [];
       const resKeys = is12ResourceBase(base) ? getAllResourceTypes().map((r) => r.key) : SUPPLY_TYPES.map((s) => s.key);
       resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * 0.55); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${kept}`); } });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      syncBaseFuelTotal(base);
       if (capturedItems.length) logs.push(`・拠点内の集積物資を接収（${capturedItems.join('・')}）。`);
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
@@ -867,7 +868,10 @@
       tacticalCenter: options.tacticalCenter ? { ...options.tacticalCenter } : null,
       pendingReinforcements: Array.isArray(options.pendingReinforcements) ? JSON.parse(JSON.stringify(options.pendingReinforcements)) : [],
       battleLog: Array.isArray(options.battleLog) ? [...options.battleLog] : [],
-      beforeSnapshot: options.beforeSnapshot ? JSON.parse(JSON.stringify(options.beforeSnapshot)) : null
+      beforeSnapshot: options.beforeSnapshot ? JSON.parse(JSON.stringify(options.beforeSnapshot)) : null,
+      // 戦略時刻⇔戦術時刻の換算基準（戦略 currentTurn*72）と増援艦隊ID（作戦報告の除外用）
+      timeBaseHour: typeof options.timeBaseHour === 'number' ? options.timeBaseHour : null,
+      reinforcementFleetIds: Array.isArray(options.reinforcementFleetIds) ? [...options.reinforcementFleetIds] : []
     };
   }
 
@@ -951,8 +955,8 @@
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
-    processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle,
-    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets, findNearbyCarrierSub,
+    processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
+    findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),

@@ -398,7 +398,7 @@
       budget -= loss;
       destroyed.push(`${resourceLabels[key]}-${loss}`);
     });
-    global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+    global.SolomonLogistics?.syncBaseFuelTotal?.(base);
     let fortText = '';
     if ((base.fortLevel || 0) > 0) {
       if (!Number.isFinite(base.fortIntegrity) || base.fortIntegrity <= 0) base.fortIntegrity = 100;

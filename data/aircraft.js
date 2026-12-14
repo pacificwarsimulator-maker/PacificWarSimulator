@@ -124,7 +124,7 @@
     if (!base || amount <= 0) return;
     if (hasAvgasField(base)) {
       base.avgas = Math.max(0, base.avgas - amount);
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      global.SolomonLogistics?.syncBaseFuelTotal?.(base);
     } else {
       base.fuel = Math.max(0, (base.fuel || 0) - amount);
     }
@@ -615,7 +615,7 @@
         const v = Math.min(base[fk] || 0, Math.round(totalPower * 0.12 * bunkerMit * supScale));
         if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuelTotal += v; }
       });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      global.SolomonLogistics?.syncBaseFuelTotal?.(base);
       const burnAmmo = Math.min(base.ammo || 0, Math.round(totalPower * 0.26 * bunkerMit * supScale));
       const burnFood = Math.min(base.food || 0, Math.round(totalPower * 0.20 * bunkerMit * supScale));
       base.ammo = Math.max(0, (base.ammo || 0) - burnAmmo);
@@ -823,9 +823,19 @@
       return true;
     };
 
+    // 拠点航空偵察の対象は飛行経路の近傍のみ。緯度経度差で先に弾き、
+    // 全拠点×全飛行隊×毎時の線分距離計算を避ける
+    const enemyBasesByOwner = new Map();
     const checkAirBaseRecon = (fl) => {
       if (phase === 'night') return;
-      (bases || []).filter((b) => b.owner !== fl.owner && b.owner !== 'NEUTRAL' && (!logistics?.isBaseKnownTo || logistics.isBaseKnownTo(b, fl.owner))).forEach((eb) => {
+      if (!enemyBasesByOwner.has(fl.owner)) {
+        enemyBasesByOwner.set(fl.owner, (bases || []).filter((b) => b.owner !== fl.owner && b.owner !== 'NEUTRAL' && (!logistics?.isBaseKnownTo || logistics.isBaseKnownTo(b, fl.owner))));
+      }
+      const segLatPad = 25 / 59 + Math.abs(fl.lat - (fl.prevLat ?? fl.lat));
+      const segLonPad = 25 / 20 + Math.abs(((fl.lon - (fl.prevLon ?? fl.lon) + 540) % 360) - 180);
+      enemyBasesByOwner.get(fl.owner).forEach((eb) => {
+        if (Math.abs(eb.lat - fl.lat) > segLatPad) return;
+        if (Math.abs(((eb.lon - fl.lon + 540) % 360) - 180) > segLonPad) return;
         const d = logistics.calcPointToSegmentNm(eb.lat, eb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
         if (d > 25) return;
         const isCloseRecon = phase === 'day' && d <= 10, lv = isCloseRecon ? 2 : 1;
@@ -845,6 +855,8 @@
       if (phase === 'night' || !activeAirKeys(fl).some((k) => ['recon', 'diveBomber', 'torpedoBomber'].includes(AIRCRAFT_TYPES[k]?.category))) return;
       (fleets || []).filter((f) => f.owner !== fl.owner && f.type === 'SS' && (f.ships || []).some((s) => !s.sunk)).forEach((subF) => {
         if (subF.subDepth === 'deep') return;
+        const aswRange = fl.mission === 'asw' ? 28 : 16;
+        if (Math.abs(subF.lat - fl.lat) > aswRange / 59 + Math.abs(fl.lat - (fl.prevLat ?? fl.lat))) return;
         const d = logistics.calcPointToSegmentNm(subF.lat, subF.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
         if (d > (fl.mission === 'asw' ? 28 : 16)) return;
         const aliveSubs = (subF.ships || []).filter((s) => !s.sunk), subSh = aliveSubs[Math.floor(rngRandom() * aliveSubs.length)];
@@ -869,12 +881,16 @@
       });
     };
 
+    const fleetById = new Map((fleets || []).map((f) => [f.id, f]));
+    const baseById = new Map((bases || []).map((b) => [b.id, b]));
     (airFlights || []).forEach((fl) => {
       if (sumSquadrons(fl.squadrons) <= 0) { if (fl.owner === playerSide) logs.push(`【未帰還】${fl.name}は全機未帰還となりました。`); return; }
       if ((fl.delayTurns || 0) > 0) { fl.delayTurns -= 1; remaining.push(fl); return; } // 二段索敵第二波の発進待ち
       fl.prevLat = fl.lat; fl.prevLon = fl.lon;
       const isPlayer = fl.owner === playerSide;
-      const origin = fl.originType === 'fleet' ? (fleets || []).find((f) => f.id === fl.originId && (f.ships || []).some((s) => !s.sunk)) : (bases || []).find((b) => b.id === fl.originId && b.owner === fl.owner);
+      const origin = fl.originType === 'fleet'
+        ? (() => { const f = fleetById.get(fl.originId); return f && (f.ships || []).some((s) => !s.sunk) ? f : undefined; })()
+        : (() => { const b = baseById.get(fl.originId); return b && b.owner === fl.owner ? b : undefined; })();
 
       if (fl.status === 'shadowing') {
         const target = (fleets || []).find((f) => f.id === fl.targetFleetId && (f.ships || []).some((s) => !s.sunk));

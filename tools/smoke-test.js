@@ -461,8 +461,8 @@ try {
     usFleet.intel = usFleet.intel || {}; usFleet.intel.JP = { ...(usFleet.intel.JP || {}), visible: true, everSpotted: true };
     so.setStandingOrder(cvFleet, { mission: 'fleetStrike', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 0 });
     const r4 = api.processStrategicTurn(st);
-    check('常設命令・敵艦隊攻撃が接触で発進する',
-      r4.logs.some((l) => l.includes('敵艦隊攻撃発進') || l.includes('敵艦隊攻撃準備')),
+    check('常設命令・敵艦隊攻撃が接触で実際に発進する（準備だけでは不合格）',
+      r4.logs.some((l) => l.includes('敵艦隊攻撃発進')),
       r4.logs.filter((l) => l.includes('常設')).join(' / '));
   } else check('常設命令・敵艦隊攻撃が接触で発進する', false, '空母艦隊または米艦隊なし');
   // 損耗率上限で自動中止
@@ -611,6 +611,120 @@ try {
   check('通常1935年開始は平時で海戦検出なし',
     (normal.declaredWars || []).length === 0 && tt.detectEncounters(normal).length === 0);
 }
+
+// 監査修正の回帰（負経度・委任/指揮ループ・時刻換算・書き戻し・報告・未解決海戦）
+{
+  const tt = globalThis.SolomonTacticalTransition, so = globalThis.SolomonAirStandingOrders;
+  const smap = globalThis.SolomonMap;
+  // 1. 負経度（真珠湾）と日付変更線跨ぎの陸地判定
+  smap.setTacticalArea(21.35, -157.95);
+  check('真珠湾中心で陸地判定できる', Boolean(smap.isPointOnLand(21.5, -158.0, [])) && !smap.isPointOnLand(20.5, -157.0, []),
+    `land=${smap.isPointOnLand(21.5, -158.0, [])} sea=${smap.isPointOnLand(20.5, -157.0, [])}`);
+  check('真珠湾で進路の陸地接触を検出できる',
+    smap.checkRouteLandCollision([[21.5, -158.4], [21.5, -157.6]], []).hasCollision);
+  smap.setTacticalArea(65, -179);
+  check('日付変更線跨ぎで両岸の陸地判定ができる',
+    Boolean(smap.isPointOnLand(66, 179.5, [])) && Boolean(smap.isPointOnLand(64.8, -162, [])) && !smap.isPointOnLand(62, -175, []));
+  check('経度ラベルが西経表示になる', fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8').includes("'W'"));
+
+  // 8. 未解決海戦はターン進行で消えない
+  const stPending = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  api.processStrategicTurn(stPending);
+  const pendingId = stPending.pendingEncounters[0]?.id;
+  api.processStrategicTurn(stPending);
+  check('未解決海戦がターン進行後も保持される',
+    stPending.pendingEncounters.length >= 1 && stPending.pendingEncounters.some((e) => e.id === pendingId),
+    `pending=${stPending.pendingEncounters.length}`);
+
+  // 2/3/4. 委任ループの常設命令・兵装転換・索敵と時刻換算
+  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  api.processStrategicTurn(st);
+  const enc = st.pendingEncounters[0];
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  so.setStandingOrder(saipan, { mission: 'recon', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  saipan.airStandingOrder.cooldownUntilHour = st.currentTurn * 72 + 10;
+  saipan.aiLastReconTurn = st.currentTurn * 72 + 3;
+  const jpFleet = st.fleets.find((f) => enc.fleetIds.includes(f.id) && f.owner === 'JP');
+  jpFleet.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 2, capRatio: 0.5 };
+  jpFleet.intel = jpFleet.intel || {};
+  jpFleet.intel.US = { ...(jpFleet.intel.US || {}), lastTurn: st.currentTurn * 72 + 5 };
+  const tac = tt.extractEncounter(st, enc);
+  const tacSaipan = tac.bases.find((b) => b.id === 'saipan');
+  check('抽出時に常設命令・AI時刻が戦術時刻へ換算される',
+    tacSaipan.airStandingOrder.cooldownUntilHour === 10 && tacSaipan.aiLastReconTurn === 3
+    && tac.fleets.find((f) => f.id === jpFleet.id).intel.US.lastTurn === 5,
+    `cooldown=${tacSaipan.airStandingOrder.cooldownUntilHour} ai=${tacSaipan.aiLastReconTurn}`);
+  const del = tt.resolveDelegated(st, enc);
+  const saipanAfter = st.bases.find((b) => b.id === 'saipan');
+  check('委任解決で常設命令が実行される', (saipanAfter.airStandingOrder?.stats?.sorties || 0) >= 1,
+    JSON.stringify(saipanAfter.airStandingOrder?.stats));
+  check('委任解決で兵装転換が進む', (st.fleets.find((f) => f.id === jpFleet.id)?.ordnanceState?.rearmTurnsLeft || 0) === 0);
+  check('書き戻し時に常設命令時刻が戦略時刻へ逆換算される',
+    saipanAfter.airStandingOrder.cooldownUntilHour === st.currentTurn * 72 + 10,
+    `cooldown=${saipanAfter.airStandingOrder.cooldownUntilHour} turn=${st.currentTurn}`);
+  check('委任解決で作戦報告と艦隊状態が壊れていない',
+    del.ok && st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon)));
+
+  // 3/7. 指揮画面の配線（静的確認）
+  const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  check('指揮画面ターン進行に常設命令が配線されている',
+    indexHtml.includes('processStandingOrdersHour') && indexHtml.includes('reconcileStandingFlights'));
+  check('指揮画面索敵UIが8線・二段索敵・夜間索敵ドクトリンに追随する',
+    indexHtml.includes('[1, 2, 3, 4, 5, 6, 7, 8]') && indexHtml.includes('data-rc-twostage')
+    && indexHtml.includes('reconCap.nightRecon'));
+  check('指揮画面が戦略系モジュールを読み込まない',
+    !['strategic-economy', 'strategic-stockpile', 'strategic-trade', 'strategic-transport']
+      .some((f) => indexHtml.includes(`game/${f}.js`)));
+
+  // 5/6. 書き戻し拡張と作戦報告の突き合わせ
+  const st2 = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  api.processStrategicTurn(st2);
+  const enc2 = st2.pendingEncounters[0];
+  const tac2 = tt.extractEncounter(st2, enc2);
+  const tacJp = tac2.fleets.find((f) => f.owner === 'JP');
+  tacJp.radioSilence = false; tacJp.formation = 'ring'; tacJp.stance = 'aggressive';
+  tacJp.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.25 };
+  // 艦隊分離を模す: 1隻を新艦隊へ移しても沈没誤判定にならない
+  const movedShip = tacJp.ships.pop();
+  tac2.fleets.push({ ...JSON.parse(JSON.stringify(tacJp)), id: 'split_test_fleet', short: '分遣隊', ships: [movedShip] });
+  // 離脱艦隊は目標基地へ入港する
+  const tacUs = tac2.fleets.find((f) => f.owner === 'US');
+  tac2.fleets = tac2.fleets.filter((f) => f.id !== tacUs.id);
+  tac2.withdrawnFleets = [{ ...tacUs, withdrawnTargetBaseId: 'wake', withdrawnZoneId: 'dyn_exit_us' }];
+  const tacSaipan2 = tac2.bases.find((b) => b.id === 'saipan');
+  tacSaipan2.ammo = 123; tacSaipan2.avgas = 45;
+  tacSaipan2.groundUnits = [{ id: 'g1', name: '守備隊', owner: 'JP', category: 'infantry', manpower: 777, orgPct: 90, equipment: {} }];
+  const airBefore = Object.values(tacSaipan2.airUnits || {}).reduce((a, c) => a + c, 0);
+  const anyAirKey = Object.keys(tacSaipan2.airUnits || {})[0] || 'a6m2_zero';
+  tac2.airFlights = [{ id: 'fl_test', owner: 'JP', mission: 'recon', status: 'returning', originType: 'base', originId: 'saipan',
+    lat: tacSaipan2.lat, lon: tacSaipan2.lon, squadrons: { [anyAirKey]: 3 } }];
+  const report2 = tt.buildBattleReport(enc2, tac2.beforeSnapshot, tac2, [], null);
+  check('艦隊分離で沈没誤判定にならない',
+    !report2.shipRows.some((r) => r.name === movedShip.name && r.verdict === '沈没'),
+    JSON.stringify(report2.shipRows.filter((r) => r.verdict === '沈没').map((r) => r.name)));
+  tt.applyOutcome(st2, tac2);
+  const usAfter = st2.fleets.find((f) => f.id === tacUs.id);
+  const jpAfter = st2.fleets.find((f) => f.id === tacJp.id);
+  const saipanAfter2 = st2.bases.find((b) => b.id === 'saipan');
+  const guamAfter = st2.bases.find((b) => b.id === 'wake');
+  check('離脱艦隊が目標基地へ入港する', usAfter?.dockedBaseId === 'wake'
+    && Math.abs(usAfter.lat - guamAfter.lat) < 0.001, JSON.stringify(usAfter?.dockedBaseId));
+  check('艦隊の兵装・無線・陣形が書き戻される',
+    jpAfter.radioSilence === false && jpAfter.formation === 'ring' && jpAfter.stance === 'aggressive'
+    && jpAfter.ordnanceState?.mode === 'bomb' && jpAfter.ordnanceState?.capRatio === 0.25);
+  check('基地の弾薬・航燃・地上部隊が書き戻される',
+    saipanAfter2.ammo === 123 && saipanAfter2.avgas === 45
+    && saipanAfter2.groundUnits.some((u) => u.manpower === 777));
+  check('飛行中の機体が母基地へ帰還する',
+    Object.values(saipanAfter2.airUnits || {}).reduce((a, c) => a + c, 0) === airBefore + 3);
+  check('分離艦隊が戦略側へ引き継がれる', st2.fleets.some((f) => f.id === 'split_test_fleet'));
+
+  // 11. デッドコード削除の確認
+  const allSrc = loadOrder.map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  check('デッドコードが削除されている',
+    !allSrc.includes('findNearbyCarrierSub') && !allSrc.includes('isDynamicArea') && !allSrc.includes('enc_legacy'));
+}
+
 
 console.log('[3] 240ターン進行');
 let error = null;

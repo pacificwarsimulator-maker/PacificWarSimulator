@@ -7,21 +7,23 @@
   let dynamicArea = false;
   function setTacticalArea(centerLat, centerLon) {
     if (typeof centerLat !== 'number' || typeof centerLon !== 'number') return;
-    CENTER_LAT = centerLat; CENTER_LON = centerLon;
+    CENTER_LAT = centerLat; CENTER_LON = ((centerLon + 540) % 360) - 180;
     COS_CENTER_LAT = Math.max(0.35, Math.cos((CENTER_LAT * Math.PI) / 180));
     SPAN_LAT = 1100 / 60; SPAN_LON = 1600 / 60 / COS_CENTER_LAT;
     BOUNDS = { minLat: CENTER_LAT - SPAN_LAT * 0.85, maxLat: CENTER_LAT + SPAN_LAT * 0.85, minLon: CENTER_LON - SPAN_LON * 0.85, maxLon: CENTER_LON + SPAN_LON * 0.85 };
     dynamicArea = true; resetView();
   }
-  const isDynamicArea = () => dynamicArea;
   const getTacticalSpanNm = () => dynamicArea ? { widthNm: 1600, heightNm: 1100 } : { widthNm: Math.round(SPAN_LON * COS_CENTER_LAT * 60), heightNm: Math.round(SPAN_LAT * 60) };
   const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
   let fogCanvas = null, fogCtx = null;
 
   const getPpd = (w, h) => Math.min(Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT), Math.max(120, h - 36) / SPAN_LAT);
   const toPairs = (arr) => { const out = []; for (let i = 0; i < arr.length; i += 2) out.push([arr[i], arr[i + 1]]); return out; };
-  const geoToWorld = (lat, lon, w, h) => { const ppd = getPpd(w, h); return { x: w * 0.5 + (lon - CENTER_LON) * COS_CENTER_LAT * ppd, y: h * 0.5 + (CENTER_LAT - lat) * ppd }; };
-  const worldToGeo = (wx, wy, w, h) => { const ppd = getPpd(w, h); return { lat: CENTER_LAT - (wy - h * 0.5) / ppd, lon: CENTER_LON + (wx - w * 0.5) / (COS_CENTER_LAT * ppd) }; };
+  // 経度は -180〜180 表現に正規化し、中心経度に近い表現へ寄せて日付変更線跨ぎでも連続に扱う
+  const normalizeLon = (lon) => ((lon + 540) % 360) - 180;
+  const lonNear = (lon, ref) => lon + 360 * Math.round((ref - lon) / 360);
+  const geoToWorld = (lat, lon, w, h) => { const ppd = getPpd(w, h); return { x: w * 0.5 + (lonNear(lon, CENTER_LON) - CENTER_LON) * COS_CENTER_LAT * ppd, y: h * 0.5 + (CENTER_LAT - lat) * ppd }; };
+  const worldToGeo = (wx, wy, w, h) => { const ppd = getPpd(w, h); return { lat: CENTER_LAT - (wy - h * 0.5) / ppd, lon: normalizeLon(CENTER_LON + (wx - w * 0.5) / (COS_CENTER_LAT * ppd)) }; };
 
   function clampView(w, h) {
     const nw = geoToWorld(BOUNDS.maxLat, BOUNDS.minLon, w, h), se = geoToWorld(BOUNDS.minLat, BOUNDS.maxLon, w, h);
@@ -152,7 +154,7 @@
     ['エスペランス岬', -9.24, 159.58, 8.5, 'detail', true], ['ルンガ岬', -9.39, 160.05, 8.5, 'detail', true]
   ].map(([ja, lat, lon, size, level, landmark]) => ({ ja, lat, lon, size, level, landmark }));
 
-  const isNearAnchorage = (lat, lon, baseList) => (baseList || global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, lon - b.lon) <= 0.06);
+  const isNearAnchorage = (lat, lon, baseList) => (baseList || global.SolomonLogistics?.bases || []).some((b) => Math.hypot(lat - b.lat, ((lon - b.lon + 540) % 360) - 180) <= 0.06);
   const inBbox = (b, minLat, maxLat, minLon, maxLon) => !b || !(maxLat < b.minLat || minLat > b.maxLat || maxLon < b.minLon || minLon > b.maxLon);
 
   function isPointInPolygon(lat, lon, poly) {
@@ -171,25 +173,47 @@
     return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? [aLat + t * rLat, aLon + t * rLon] : null;
   }
 
-  let coastRings = null;
+  let coastRings = null, shiftedCache = { centerLon: null, rings: null };
   function getCoastRings() {
     if (coastRings) return coastRings;
+    // 海岸線データは東経202〜330等の表現を含む。リング内連続性を保って展開し、
+    // リング全体を -180〜180 近傍へ寄せる（日付変更線を跨ぐリングは 180 超の座標を保持する）
     coastRings = (global.SolomonCoastline || []).map((flat) => {
-      const coords = toPairs(flat);
-      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+      const raw = toPairs(flat), coords = [];
+      raw.forEach(([la, lo], i) => { coords.push([la, i === 0 ? lo : lonNear(lo, coords[i - 1][1])]); });
+      let minLon = Math.min(...coords.map((c) => c[1])), maxLon = Math.max(...coords.map((c) => c[1]));
+      const shift = 360 * Math.round((0 - (minLon + maxLon) / 2) / 360);
+      if (shift) coords.forEach((c) => { c[1] += shift; });
+      let minLat = Infinity, maxLat = -Infinity; minLon = Infinity; maxLon = -Infinity;
       coords.forEach(([la, lo]) => { minLat = Math.min(minLat, la); maxLat = Math.max(maxLat, la); minLon = Math.min(minLon, lo); maxLon = Math.max(maxLon, lo); });
       return { name: '陸地', coords, bbox: { minLat, maxLat, minLon, maxLon } };
     });
     return coastRings;
   }
-  const landPolygons = () => (dynamicArea && global.SolomonCoastline ? getCoastRings() : ISLANDS);
+  // 動的マップでは各リングを中心経度に近い表現（±360）へ寄せ、bbox と整合させる
+  function landPolygons() {
+    if (!dynamicArea || !global.SolomonCoastline) return ISLANDS;
+    if (shiftedCache.centerLon === CENTER_LON && shiftedCache.rings) return shiftedCache.rings;
+    const rings = getCoastRings().map((ring) => {
+      const center = (ring.bbox.minLon + ring.bbox.maxLon) / 2;
+      const shift = 360 * Math.round((CENTER_LON - center) / 360);
+      if (!shift) return ring;
+      return { name: ring.name, coords: ring.coords.map(([la, lo]) => [la, lo + shift]),
+        bbox: { ...ring.bbox, minLon: ring.bbox.minLon + shift, maxLon: ring.bbox.maxLon + shift } };
+    });
+    shiftedCache = { centerLon: CENTER_LON, rings };
+    return rings;
+  }
+  const pointNearCenter = (lat, lon) => dynamicArea ? [lat, lonNear(lon, CENTER_LON)] : [lat, lon];
 
   function isPointOnLand(lat, lon, baseList = null) {
     if (isNearAnchorage(lat, lon, baseList)) return null;
-    return landPolygons().find((isl) => inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords))?.name || null;
+    const [pLat, pLon] = pointNearCenter(lat, lon);
+    return landPolygons().find((isl) => inBbox(isl.bbox, pLat, pLat, pLon, pLon) && isPointInPolygon(pLat, pLon, isl.coords))?.name || null;
   }
 
-  function findSegmentHitIsland(p1, p2, baseList = null) {
+  function findSegmentHitIsland(p1raw, p2raw, baseList = null) {
+    const p1 = pointNearCenter(p1raw[0], p1raw[1]), p2 = pointNearCenter(p2raw[0], p2raw[1]);
     const minLat = Math.min(p1[0], p2[0]), maxLat = Math.max(p1[0], p2[0]), minLon = Math.min(p1[1], p2[1]), maxLon = Math.max(p1[1], p2[1]);
     for (const isl of landPolygons()) {
       if (!inBbox(isl.bbox, minLat, maxLat, minLon, maxLon)) continue;
@@ -227,9 +251,10 @@
           const prev = poly[(i - 1 + n) % n], curr = poly[i], next = poly[(i + 1) % n];
           const tLat = next[0] - prev[0], tLon = next[1] - prev[1], tLen = Math.hypot(tLat, tLon) || 0.01;
           for (const norm of [[-tLon / tLen, tLat / tLen], [tLon / tLen, -tLat / tLen]]) {
-            const cLat = Number((curr[0] + norm[0] * 0.085).toFixed(3)), cLon = Number((curr[1] + norm[1] * 0.085).toFixed(3));
-            if (isPointOnLand(cLat, cLon, baseList) || Math.hypot(cLat - p1[0], cLon - p1[1]) < 0.03 || Math.hypot(cLat - p2[0], cLon - p2[1]) < 0.03) continue;
-            const cost = Math.hypot(cLat - p1[0], cLon - p1[1]) + Math.hypot(p2[0] - cLat, p2[1] - cLon);
+            const cLat = Number((curr[0] + norm[0] * 0.085).toFixed(3)), cLon = Number(normalizeLon(curr[1] + norm[1] * 0.085).toFixed(3));
+            const lonDiff = (a, b) => ((a - b + 540) % 360) - 180;
+            if (isPointOnLand(cLat, cLon, baseList) || Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) < 0.03 || Math.hypot(cLat - p2[0], lonDiff(cLon, p2[1])) < 0.03) continue;
+            const cost = Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) + Math.hypot(p2[0] - cLat, lonDiff(p2[1], cLon));
             if (cost < bestCost) { bestCost = cost; bestWp = [cLat, cLon]; }
           }
         }
@@ -273,7 +298,7 @@
     for (let lon = Math.ceil(BOUNDS.minLon / lonStep) * lonStep; lon <= BOUNDS.maxLon; lon += lonStep) {
       const pT = geoToPixel(BOUNDS.maxLat, lon, w, h), pB = geoToPixel(BOUNDS.minLat, lon, w, h);
       ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
-      if (pB.x >= 26 && pB.x <= w - 56) ctx.fillText(`${Math.round(lon)}°E`, pB.x - 14, h - 10);
+      if (pB.x >= 26 && pB.x <= w - 56) { const nl = Math.round(normalizeLon(lon)); ctx.fillText(nl === 0 ? '0°' : `${Math.abs(nl)}°${nl > 0 ? 'E' : 'W'}`, pB.x - 14, h - 10); }
     }
     const pxPerNm = (getPpd(w, h) / 60) * view.scale;
     const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
@@ -284,7 +309,7 @@
     ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
     const stride = view.scale >= 1.5 ? 1 : 2;
-    for (const ring of getCoastRings()) {
+    for (const ring of landPolygons()) {
       if (!inBbox(ring.bbox, BOUNDS.minLat, BOUNDS.maxLat, BOUNDS.minLon, BOUNDS.maxLon)) continue;
       const pts = [];
       for (let i = 0; i < ring.coords.length; i += stride) pts.push(geoToPixel(ring.coords[i][0], ring.coords[i][1], w, h));
@@ -775,5 +800,5 @@
     return best;
   }
 
-  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, isDynamicArea, getTacticalSpanNm };
+  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, getTacticalSpanNm };
 })(window);

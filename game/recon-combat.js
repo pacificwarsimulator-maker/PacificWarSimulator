@@ -185,13 +185,39 @@
     if (options?.observers) { const keep = new Set(options.observers); [...activeObservers].forEach((o) => { if (!keep.has(o)) activeObservers.delete(o); }); }
     const sensorCache = new Map();
     const fleetSensors = (fl) => { if (!sensorCache.has(fl.id)) sensorCache.set(fl.id, logi.getFleetSensors(fl, phase, factions?.[fl.owner])); return sensorCache.get(fl.id); };
+    // 同盟・敵対判定と基地警戒範囲は呼び出し内で不変。陣営ペア単位でキャッシュし、
+    // 拠点102件×観測者×毎時の再判定（歴史システムの全走査）を避ける
+    const alliedCache = new Map(), enemyCache = new Map();
+    const isAllied = (owner, observer) => {
+      const k = `${owner}|${observer}`;
+      if (!alliedCache.has(k)) alliedCache.set(k, owner === observer || Boolean(logi.isAlliedFaction?.(owner, observer)));
+      return alliedCache.get(k);
+    };
+    const isEnemy = (owner, observer) => {
+      const k = `${owner}|${observer}`;
+      if (!enemyCache.has(k)) enemyCache.set(k, Boolean(logi.isEnemyFaction?.(owner, observer)));
+      return enemyCache.get(k);
+    };
+    const baseGuard = new Map(list.map((b) => [b.id, logi.getBaseAutoGuardRange(b, phase)]));
+    const flightSensor = new Map((airFlights || []).map((af) => [af.id, {
+      width: airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24),
+      power: airApi?.getFlightReconPower?.(af) || 12
+    }]));
+    // 距離プリフィルタ: 緯度経度差だけで確実に圏外と言える候補を三角関数なしで弾く
+    const beyondRange = (lat1, lon1, lat2, lon2, rangeNm) => {
+      const dLatDeg = rangeNm / 59;
+      if (Math.abs(lat2 - lat1) > dLatDeg) return true;
+      const cosLat = Math.max(0.15, Math.cos(Math.min(89, Math.abs(lat1) + dLatDeg) * Math.PI / 180));
+      const dLon = Math.abs(((lon2 - lon1 + 540) % 360) - 180);
+      return dLon > rangeNm / (59 * cosLat);
+    };
 
     activeObservers.forEach((observer) => {
-      const fBases = list.filter((b) => b.owner === observer || logi.isAlliedFaction?.(b.owner, observer));
-      const fFleets = (fleets || []).filter((f) => f.owner === observer || logi.isAlliedFaction?.(f.owner, observer));
-      const fFlights = (airFlights || []).filter((fl) => fl.owner === observer || logi.isAlliedFaction?.(fl.owner, observer));
+      const fBases = list.filter((b) => isAllied(b.owner, observer) && baseGuard.get(b.id) > 0);
+      const fFleets = (fleets || []).filter((f) => isAllied(f.owner, observer));
+      const fFlights = (airFlights || []).filter((fl) => isAllied(fl.owner, observer));
 
-      (fleets || []).filter((f) => logi.isEnemyFaction?.(f.owner, observer)).forEach((ef) => {
+      (fleets || []).filter((f) => isEnemy(f.owner, observer)).forEach((ef) => {
         const intel = ef.intel[observer], prevVis = Boolean(intel.visible);
         let best = null;
         const isSubmerged = ef.type === 'SS' && ef.subDepth !== 'surface';
@@ -207,6 +233,7 @@
             if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) return;
             const s = fleetSensors(fl);
             const effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv));
+            if (beyondRange(fl.lat, fl.lon, ef.lat, ef.lon, effSonar)) return;
             const d = logi.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
             if (d <= effSonar && rngRandom() < (prevVis ? 0.85 : 0.65)) {
               const lv = d <= 3 ? 2 : 1;
@@ -215,6 +242,7 @@
           });
           if (phase !== 'night' && ef.subDepth === 'periscope') {
             fFlights.forEach((af) => {
+              if (beyondRange(af.lat, af.lon, ef.lat, ef.lon, 12 + Math.abs(af.lat - (af.prevLat ?? af.lat)) * 60 + Math.abs(((af.lon - (af.prevLon ?? af.lon) + 540) % 360) - 180) * 60)) return;
               const d = logi.calcPointToSegmentNm(ef.lat, ef.lon, af.prevLat, af.prevLon, af.lat, af.lon);
               if (d <= 12 && rngRandom() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false };
             });
@@ -224,6 +252,10 @@
           const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false, prevLat = null, prevLon = null) => {
             const effRange = Math.max(Math.round(visualNm * subSizeMul), Math.round(surfaceRadarNm * (ef.type === 'SS' ? 0.72 : 1.0)));
             if (effRange <= 0) return;
+            // 飛行隊は線分判定のため、線分長ぶん範囲を広げてから弾く（中点接近の取りこぼし防止）
+            const segLenNm = (srcType === 'flight' && typeof prevLat === 'number')
+              ? Math.hypot((lat - prevLat) * 60, (((lon - prevLon + 540) % 360) - 180) * 60) : 0;
+            if (beyondRange(lat, lon, ef.lat, ef.lon, effRange + segLenNm)) return;
             const d = (srcType === 'flight' && typeof prevLat === 'number') ? logi.calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : logi.calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
@@ -237,9 +269,9 @@
               best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };
             }
           };
-          fBases.forEach((b) => consider(b.short, b.lat, b.lon, logi.getBaseAutoGuardRange(b, phase), 'base', 14, 0, false));
+          fBases.forEach((b) => consider(b.short, b.lat, b.lon, baseGuard.get(b.id), 'base', 14, 0, false));
           fFleets.forEach((fl) => { const s = fleetSensors(fl); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
-          fFlights.forEach((af) => consider(af.shortName || af.name, af.lat, af.lon, airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24), 'flight', airApi?.getFlightReconPower?.(af) || 12, 0, false, af.prevLat, af.prevLon));
+          fFlights.forEach((af) => { const fs = flightSensor.get(af.id); consider(af.shortName || af.name, af.lat, af.lon, fs.width, 'flight', fs.power, 0, false, af.prevLat, af.prevLon); });
         }
 
         if (best) {

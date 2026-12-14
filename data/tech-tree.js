@@ -865,7 +865,7 @@
       if (hasAir) { takeFrom('avgas'); takeFrom('diesel'); takeFrom('heavyOil'); }
       else { takeFrom('diesel'); takeFrom('heavyOil'); takeFrom('avgas'); }
       base.fuel = Math.max(0, (base.fuel || 0) - (amount - rem));
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      global.SolomonLogistics?.syncBaseFuelTotal?.(base);
     } else {
       base.fuel = Math.max(0, (base.fuel || 0) - amount);
     }

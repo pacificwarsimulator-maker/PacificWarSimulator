@@ -996,7 +996,7 @@
         const v = Math.min(base[fk] || 0, Math.round(totalBombardPower * 0.16 * bunkerMit * supMul));
         if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuel += v; }
       });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      global.SolomonLogistics?.syncBaseFuelTotal?.(base);
     } else {
       burnFuel = Math.min(base.fuel || 0, Math.round(totalBombardPower * 0.55 * bunkerMit * supMul));
       base.fuel = Math.max(0, (base.fuel || 0) - burnFuel);
@@ -1070,7 +1070,7 @@
           landedSup.push(`${logistics?.getResourceLabel?.(dstKey) || dstKey}+${take}`);
         }
       });
-      global.SolomonStrategicEconomy?.syncBaseFuelTotal?.(base);
+      global.SolomonLogistics?.syncBaseFuelTotal?.(base);
       if (landedSup.length) logs.push(`${labelPrefix}（${landedSup.join('・')}）。`);
     };
 

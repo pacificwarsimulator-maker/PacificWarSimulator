@@ -8,6 +8,15 @@ const REINFORCE_RADIUS_NM = 1000; // 増援合流の対象半径
 const TACTICAL_MAX_TURN = 72; // 1時間刻み72ターン＝戦略1ターン分
 const getLogi = () => global.SolomonLogistics || {};
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const normalizeLon = (lon) => ((lon + 540) % 360) - 180;
+// 日付変更線を跨いでも重心が壊れないよう経度は円平均で求める
+function centroidOf(fleets, fallback) {
+if (!fleets.length) return fallback;
+const lat = fleets.reduce((sum, f) => sum + f.lat, 0) / fleets.length;
+const sin = fleets.reduce((sum, f) => sum + Math.sin(f.lon * Math.PI / 180), 0);
+const cos = fleets.reduce((sum, f) => sum + Math.cos(f.lon * Math.PI / 180), 0);
+return { lat, lon: normalizeLon(Math.atan2(sin, cos) * 180 / Math.PI) };
+}
 
 function fleetAlive(f) { return (f?.ships || []).some((sh) =>!sh.sunk);}
 function isActionable(f) {
@@ -41,14 +50,13 @@ if (!axis.length ||!allies.length) return;
 const atWarPair = axis.some((a) => allies.some((b) => logi.areFactionsAtWar(a.owner, b.owner, year, month)
 && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= CONTACT_RADIUS_NM));
 if (!atWarPair) return;
-const lat = members.reduce((s, f) => s + f.lat, 0) / members.length;
-const lon = members.reduce((s, f) => s + f.lon, 0) / members.length;
+const { lat, lon } = centroidOf(members, { lat: 0, lon: 0 });
 const zone = (world?.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon)}))
 .sort((a, b) => a.d - b.d)[0]?.z || { id: 'zone_open_sea', name: '外洋'};
 const playerSide = state.playerSide || 'JP';
 const involvesPlayer = members.some((f) => f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide));
 const baseIds = (state.bases || [])
-.filter((b) => ((b.airbaseLv ?? b.airLv) || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
+.filter((b) => (b.airbaseLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
 .map((b) => b.id);
 encounters.push({
 id: `enc_${state.currentTurn || 1}_${encounters.length}_${zone.id}`,
@@ -70,15 +78,29 @@ return Math.round(100 - avg);
 }
 function airCount(units) { return Object.values(units || {}).reduce((s, c) => s + (c || 0), 0);}
 
+// 艦の突き合わせキー。艦隊IDを含めないため分離・統合でも沈没誤判定にならず、
+// 同名同艦級は出現順の連番で区別する
+function shipKey(owner, sh, occurrence) { return `${owner}|${sh.name}|${sh.classKey || ''}|${occurrence}`; }
+function keyedShips(fleets) {
+const counts = {}, out = [];
+(fleets || []).forEach((f) => (f.ships || []).forEach((sh) => {
+const baseKey = `${f.owner}|${sh.name}|${sh.classKey || ''}`;
+const occ = counts[baseKey] || 0; counts[baseKey] = occ + 1;
+out.push({ key: shipKey(f.owner, sh, occ), fleet: f, sh });
+}));
+return out;
+}
+
 // 戦闘前スナップショット（作戦報告の差分用）
 function snapshotEncounter(state, enc) {
 const ships = {}, air = {};
-(state.fleets || []).filter((f) => enc.fleetIds.includes(f.id)).forEach((f) => {
-air[`fleet:${f.id}`] = (f.ships || []).reduce((s, sh) => s + airCount(sh.airUnits), 0);
-(f.ships || []).forEach((sh) => { ships[`${f.id}:${sh.name}`] = { fleetShort: f.short, owner: f.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk)};});
+const fleets = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id));
+fleets.forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
+keyedShips(fleets).forEach(({ key, fleet, sh }) => {
+ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk) };
 });
-(state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits);});
-return { ships, air};
+(state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits); });
+return { ships, air, fleetIds: [...enc.fleetIds], baseIds: [...(enc.baseIds || [])] };
 }
 
 
@@ -90,7 +112,7 @@ function destPointNm(lat, lon, bearingDeg, distNm) {
 const rad = bearingDeg * Math.PI / 180;
 return {
 lat: Number((lat + distNm / 60 * Math.cos(rad)).toFixed(3)),
-lon: Number((lon + distNm / 60 * Math.sin(rad) / Math.max(0.35, Math.cos(lat * Math.PI / 180))).toFixed(3))
+lon: Number(normalizeLon(lon + distNm / 60 * Math.sin(rad) / Math.max(0.35, Math.cos(lat * Math.PI / 180))).toFixed(3))
 };
 }
 function buildWithdrawalZones(state, enc) {
@@ -106,11 +128,9 @@ const home = (state.bases || [])
 // ある場合だけ根拠地方向を採用する（接触点直近の基地へ向かうと敵側へ抜けるため）
 const own = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id) && (f.owner === owner || logi.isAlliedFaction?.(f.owner, owner)));
 const foes = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id) && f.owner !== owner && !logi.isAlliedFaction?.(f.owner, owner));
-const centroid = (arr) => arr.length
-? { lat: arr.reduce((s, f) => s + f.lat, 0) / arr.length, lon: arr.reduce((s, f) => s + f.lon, 0) / arr.length }
-: { lat: enc.lat, lon: enc.lon };
+const centroid = (arr) => centroidOf(arr, { lat: enc.lat, lon: enc.lon });
 const oc = centroid(own), fc = centroid(foes);
-const axisBearing = ((Math.atan2((oc.lon - fc.lon) * Math.cos(enc.lat * Math.PI / 180), oc.lat - fc.lat) * 180 / Math.PI) + 360) % 360;
+const axisBearing = ((Math.atan2(normalizeLon(oc.lon - fc.lon) * Math.cos(enc.lat * Math.PI / 180), oc.lat - fc.lat) * 180 / Math.PI) + 360) % 360;
 let bearing = axisBearing, short = '後方方面', targetBaseId = null;
 if (home) {
 const homeBearing = logi.calcBearingDeg(enc.lat, enc.lon, home.lat, home.lon);
@@ -129,13 +149,66 @@ radiusNm: WITHDRAWAL_ZONE_RADIUS_NM, targetBaseId
 });
 }
 
+
+// ---- 時刻スケール換算 ----
+// 戦略側の絶対時刻は hourTurn = currentTurn*72 + h（h=0..71）、戦術側は 1〜72。
+// 抽出時に timeBaseHour = 戦略 currentTurn*72 を基準として差し引き、
+// 書き戻し時に足し戻す。対象フィールド（grep棚卸し済み）:
+//   airStandingOrder.cooldownUntilHour / pendingReadyHour / pendingContactHour
+//   fleet・base の aiLastReconTurn / aiLastBaseStrikeTurn / aiLastStrikeTurn（AI発進判断の絶対時刻）
+//   fleet.intel[observer].lastTurn / base.intel[observer].lastTurn
+//   groundUnit.reserveCooldownUntilTurn（戦略ターン単位のため別換算）
+//   fleet.portOpDoneTurn（戦略ターン単位のため別換算）
+// 相対カウンタ（suppressedTurns / subStrikeCooldown / prepSuppressTurns /
+// ordnanceState.rearmTurnsLeft / delayTurns）は換算不要。
+function shiftHourFields(unit, delta) {
+if (!unit) return;
+const order = unit.airStandingOrder;
+if (order) ['cooldownUntilHour', 'pendingReadyHour', 'pendingContactHour'].forEach((k) => {
+if (typeof order[k] === 'number') order[k] += delta;
+});
+['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => {
+if (typeof unit[k] === 'number') unit[k] += delta;
+});
+Object.values(unit.intel || {}).forEach((intel) => {
+if (intel && typeof intel.lastTurn === 'number' && intel.lastTurn > 0) intel.lastTurn += delta;
+});
+}
+// 戦略→戦術: 戦略ターン単位のフィールドを戦術72時間へ写す
+function convertUnitTimesToTactical(unit, state, timeBaseHour) {
+shiftHourFields(unit, -timeBaseHour);
+(unit.groundUnits || []).forEach((u) => {
+if (typeof u.reserveCooldownUntilTurn === 'number') {
+u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > (state.currentTurn || 1) ? TACTICAL_MAX_TURN + 1 : 0;
+}
+});
+if (typeof unit.portOpDoneTurn === 'number') unit.portOpDoneTurn = 0;
+if (typeof unit.operationResolvedTurn === 'number') unit.operationResolvedTurn = 0;
+if (typeof unit.operationExecutedTurn === 'number') unit.operationExecutedTurn = 0;
+}
+// 戦術→戦略: 逆換算。tacEndTurn は戦術終了時点のターン
+function convertUnitTimesToStrategic(unit, state, timeBaseHour, tacEndTurn) {
+shiftHourFields(unit, timeBaseHour);
+(unit.groundUnits || []).forEach((u) => {
+if (typeof u.reserveCooldownUntilTurn === 'number') {
+u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > tacEndTurn ? (state.currentTurn || 1) + 1 : 0;
+}
+});
+if (typeof unit.portOpDoneTurn === 'number' && unit.portOpDoneTurn > 0) unit.portOpDoneTurn = state.currentTurn || 1;
+}
+
 // 戦略状態から戦術状態を抽出する（実位置配置・基地航空参加・増援予定）
 function extractEncounter(state, enc) {
 const logi = getLogi();
+const timeBaseHour = (state.currentTurn || 1) * TACTICAL_MAX_TURN;
 const fleets = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id)).map((f) => {
-const c = clone(f); c.waypoints = []; c.collisionIsland = null; return c;
+const c = clone(f); c.waypoints = []; c.collisionIsland = null;
+convertUnitTimesToTactical(c, state, timeBaseHour);
+return c;
 });
-const bases = (state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).map((b) => clone(b));
+const bases = (state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).map((b) => {
+const c = clone(b); convertUnitTimesToTactical(c, state, timeBaseHour); return c;
+});
 const pendingReinforcements = (state.fleets || [])
 .filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id))
 .map((f) => ({ f, d: logi.calcNauticalMiles(enc.lat, enc.lon, f.lat, f.lon)}))
@@ -143,6 +216,7 @@ const pendingReinforcements = (state.fleets || [])
 .map(({ f, d}) => {
 const speed = Math.max(8, logi.getFleetMovementSpec?.(f, state.factions?.[f.owner])?.speedKt || 16);
 const c = clone(f); c.waypoints = [[enc.lat, enc.lon]]; c.collisionIsland = null;
+convertUnitTimesToTactical(c, state, timeBaseHour);
 return { etaTurn: Math.max(2, Math.min(TACTICAL_MAX_TURN, Math.round((d - CONTACT_RADIUS_NM) / speed))), fleet: c};
 });
 const tac = logi.createBattleState({
@@ -150,7 +224,9 @@ mode: 'tactical', scenarioId: `encounter_${enc.zoneId}`, sourceZoneId: enc.zoneI
 eraYear: state.eraYear || 1942, eraMonth: state.eraMonth || 8,
 playerSide: state.playerSide || 'JP', currentTurn: 1, maxTurn: TACTICAL_MAX_TURN,
 factions: state.factions, intelCatalog: state.intelCatalog, bases, fleets,
-withdrawalZones: buildWithdrawalZones(state, enc)
+withdrawalZones: buildWithdrawalZones(state, enc),
+timeBaseHour,
+reinforcementFleetIds: pendingReinforcements.map((r) => r.fleet.id)
 });
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
@@ -188,19 +264,20 @@ const phases = { recon: [], air: [], surface: [], pursuit: []};
 (logs || []).forEach((line) => { const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(String(line));});
 const allLogsText = (logs || []).join('\n');
 const rows = [];
-const afterShips = new Map();
-[...(tac.fleets || []),...(tac.withdrawnFleets || [])].forEach((f) => {
-(f.ships || []).forEach((sh) => afterShips.set(`${f.id}:${sh.name}`, { fleet: f, sh}));
-});
+// 増援艦隊は戦闘前スナップショットにいないため、沈没・航空機喪失の集計から除外する
+const reinforcementIds = new Set(tac.reinforcementFleetIds || []);
+const afterFleets = [...(tac.fleets || []), ...(tac.withdrawnFleets || [])].filter((f) => !reinforcementIds.has(f.id));
+const afterShips = new Map(keyedShips(afterFleets).map(({ key, fleet, sh }) => [key, { fleet, sh }]));
 Object.entries(before?.ships || {}).forEach(([key, b]) => {
-const a = afterShips.get(key);
-const sunk =!a || Boolean(a.sh.sunk);
-const dmgAfter = sunk? 100: shipDamagePct(a.sh);
+// 旧形式スナップショット（fleetId:艦名）でも艦名＋艦級で突き合わせる
+const a = afterShips.get(key) || afterShips.get(shipKey(b.owner, b, 0));
+const sunk = !a || Boolean(a.sh.sunk);
+const dmgAfter = sunk ? 100 : shipDamagePct(a.sh);
 if (!sunk && dmgAfter <= b.dmg) return;
 const nameLogs = allLogsText.split('\n').filter((l) => l.includes(b.name));
 const count = (re) => nameLogs.filter((l) => re.test(l)).length;
 const parts = a?.sh?.parts || [];
-const worst = parts.filter((p) => (p.hp?? 100) < 70).sort((x, y) => (x.hp?? 100) - (y.hp?? 100)).slice(0, 2)
+const worst = parts.filter((p) => (p.hp ?? 100) < 70).sort((x, y) => (x.hp ?? 100) - (y.hp ?? 100)).slice(0, 2)
 .map((p) => shipApi?.PART_TYPES?.[p.type]?.label || p.type);
 rows.push({
 name: b.name, fleetShort: b.fleetShort, owner: b.owner,
@@ -208,14 +285,23 @@ dmgBefore: b.dmg, dmgAfter,
 hits: { gun: count(/砲撃|主砲|砲弾|命中/), torp: count(/魚雷|雷撃/), bomb: count(/爆弾|爆撃|急降下/)},
 flood: parts.some((p) => (p.flood || 0) > 0), fire: parts.some((p) => (p.fire || 0) > 0),
 worstParts: worst,
-verdict: sunk? '沈没': dmgAfter >= 55? '大破': dmgAfter >= 30? '中破': '小破'
+verdict: sunk ? '沈没' : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
 });
 });
 rows.sort((x, y) => y.dmgAfter - x.dmgAfter);
+// 航空機喪失: 離脱艦隊の搭載機と飛行中の機体は喪失に数えず、増援分で相殺もしない
 let airBefore = 0, airAfter = 0;
-Object.values(before?.air || {}).forEach((v) => { airBefore += v;});
-(tac.fleets || []).forEach((f) => { airAfter += (f.ships || []).filter((sh) =>!sh.sunk).reduce((s, sh) => s + airCount(sh.airUnits), 0);});
-(tac.bases || []).forEach((b) => { airAfter += airCount(b.airUnits);});
+Object.values(before?.air || {}).forEach((v) => { airBefore += v; });
+const beforeFleetIds = new Set(before?.fleetIds || enc.fleetIds || []);
+const beforeBaseIds = new Set(before?.baseIds || enc.baseIds || []);
+afterFleets.forEach((f) => { airAfter += (f.ships || []).filter((sh) => !sh.sunk).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
+(tac.bases || []).filter((b) => beforeBaseIds.has(b.id)).forEach((b) => { airAfter += airCount(b.airUnits); });
+const afterFleetIds = new Set(afterFleets.map((f) => f.id));
+(tac.airFlights || []).forEach((fl) => {
+if (beforeFleetIds.has(fl.originId) || beforeBaseIds.has(fl.originId) || afterFleetIds.has(fl.originId)) {
+airAfter += airCount(fl.squadrons);
+}
+});
 const sunkBy = (alliance) => rows.filter((r) => r.verdict === '沈没' && logi.getAllianceKey(r.owner) === alliance).length;
 const heavyBy = (alliance) => rows.filter((r) => r.verdict === '大破' && logi.getAllianceKey(r.owner) === alliance).length;
 return {
@@ -229,54 +315,157 @@ axisHeavy: heavyBy('AXIS'), alliesHeavy: heavyBy('ALLIES')
 };
 }
 
+// 終了時に飛行中の機体を母艦・基地へ帰還させる。収容先がなければ戦略側 airFlights へ引き継ぐ
+function recoverAirFlights(state, tac) {
+const flights = tac.airFlights || [];
+if (!flights.length) return;
+const tacFleets = [...(tac.fleets || []), ...(tac.withdrawnFleets || [])];
+const addToBase = (base, squadrons) => {
+if (!base || (base.airbaseLv || 0) <= 0) return false;
+if (!base.airUnits) base.airUnits = {};
+Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) base.airUnits[k] = (base.airUnits[k] || 0) + cnt; });
+return true;
+};
+const addToFleet = (fleet, squadrons) => {
+const shipApi = global.SolomonShips;
+const carriers = (fleet?.ships || []).filter((sh) => !sh.sunk && (shipApi?.SHIP_CLASSES?.[sh.classKey]?.airCap || 0) > 0);
+const host = carriers.sort((a, b) => (shipApi.SHIP_CLASSES[b.classKey].airCap || 0) - (shipApi.SHIP_CLASSES[a.classKey].airCap || 0))[0]
+|| (fleet?.ships || []).find((sh) => !sh.sunk && sh.airUnits && Object.keys(sh.airUnits).length);
+if (!host) return false;
+if (!host.airUnits) host.airUnits = {};
+Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) host.airUnits[k] = (host.airUnits[k] || 0) + cnt; });
+return true;
+};
+flights.forEach((fl) => {
+if (airCount(fl.squadrons) <= 0) return;
+const originFleet = fl.originType === 'fleet' ? tacFleets.find((f) => f.id === fl.originId) : null;
+const originBase = fl.originType === 'base' ? (tac.bases || []).find((b) => b.id === fl.originId) : null;
+if (originFleet && addToFleet(originFleet, fl.squadrons)) return;
+if (originBase && originBase.owner === fl.owner && addToBase(originBase, fl.squadrons)) return;
+// 母艦喪失・基地陥落時は最寄りの味方航空基地へ退避帰還
+const logi = getLogi();
+const rescue = (tac.bases || [])
+.filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (b.airbaseLv || 0) > 0)
+.sort((a, b) => logi.calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - logi.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
+if (rescue && addToBase(rescue, fl.squadrons)) return;
+// 収容先が戦域内にない場合は戦略側の飛行中リストへ引き継ぐ（消滅させない）
+if (!Array.isArray(state.airFlights)) state.airFlights = [];
+const carried = clone(fl);
+carried.status = 'returning';
+state.airFlights.push(carried);
+});
+tac.airFlights = [];
+}
+
 // 戦術結果を戦略側へ書き戻す
 function applyOutcome(state, tac) {
 const logi = getLogi();
-if (!state ||!tac) return { survivingCount: 0, lostCount: 0};
+if (!state || !tac) return { survivingCount: 0, lostCount: 0 };
 const enc = tac.encounter || {};
-const tacMap = new Map([...(tac.fleets || []),...(tac.withdrawnFleets || [])].map((f) => [f.id, f]));
-const participated = new Set([...(enc.fleetIds || []),...tacMap.keys()]);
+const timeBaseHour = typeof tac.timeBaseHour === 'number' ? tac.timeBaseHour : (state.currentTurn || 1) * TACTICAL_MAX_TURN;
+const tacEndTurn = tac.currentTurn || TACTICAL_MAX_TURN;
+recoverAirFlights(state, tac);
+const withdrawnIds = new Set((tac.withdrawnFleets || []).map((f) => f.id));
+const tacMap = new Map([...(tac.fleets || []), ...(tac.withdrawnFleets || [])].map((f) => [f.id, f]));
+const participated = new Set([...(enc.fleetIds || []), ...tacMap.keys()]);
+const stateBaseById = new Map((state.bases || []).map((b) => [b.id, b]));
+const nearestZoneId = (lat, lon) => (global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || [])
+.map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z.id || null;
+// 戦術艦隊の状態を戦略艦隊へ写す（時刻は戦略スケールへ逆換算）
+const writeFleet = (sf, tf, alive) => {
+const c = clone(tf);
+convertUnitTimesToStrategic(c, state, timeBaseHour, tacEndTurn);
+Object.assign(sf, {
+name: c.name, short: c.short, type: c.type, ships: alive,
+lat: c.lat, lon: normalizeLon(c.lon), fuel: c.fuel, maxFuel: c.maxFuel,
+ammoPct: c.ammoPct, waterPct: c.waterPct, batteryPct: c.batteryPct,
+cargoLoad: c.cargoLoad, troopLoad: c.troopLoad, equipmentCargo: c.equipmentCargo,
+ordnanceState: c.ordnanceState, radioSilence: c.radioSilence, formation: c.formation,
+stance: c.stance, mission: c.mission, strategicMission: c.strategicMission,
+speedMode: c.speedMode, zigzag: c.zigzag, aswSweepMode: c.aswSweepMode,
+subDepth: c.subDepth, suppressedTurns: c.suppressedTurns, subStrikeCooldown: c.subStrikeCooldown,
+intel: c.intel, knownBy: c.knownBy, amphibPrep: c.amphibPrep,
+aiLastReconTurn: c.aiLastReconTurn, aiLastBaseStrikeTurn: c.aiLastBaseStrikeTurn, aiLastStrikeTurn: c.aiLastStrikeTurn,
+portOpDoneTurn: c.portOpDoneTurn, tacticalCommand: c.tacticalCommand,
+dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
+});
+if (c.airStandingOrder) sf.airStandingOrder = c.airStandingOrder; else delete sf.airStandingOrder;
+delete sf.withdrawnTurn; delete sf.withdrawnZoneId; delete sf.withdrawnDestName;
+delete sf.withdrawnTargetBaseId; delete sf.withdrawReason;
+// 離脱艦隊は離脱海域に残さず、目標基地へ入港させる
+const targetBase = withdrawnIds.has(tf.id) && tf.withdrawnTargetBaseId ? stateBaseById.get(tf.withdrawnTargetBaseId) : null;
+if (targetBase && (targetBase.owner === sf.owner || logi.isAlliedFaction?.(targetBase.owner, sf.owner)) && (targetBase.portLv || 0) > 0) {
+sf.lat = targetBase.lat; sf.lon = targetBase.lon;
+sf.dockedBaseId = targetBase.id;
+sf.strategicZoneId = targetBase.zoneId || c.strategicZoneId || sf.strategicZoneId;
+} else {
+sf.strategicZoneId = nearestZoneId(sf.lat, sf.lon) || c.strategicZoneId || sf.strategicZoneId;
+}
+logi.ensureFleetIntel?.(sf);
+return sf;
+};
 let surviving = 0, lost = 0;
 const updated = [];
 (state.fleets || []).forEach((sf) => {
-if (!participated.has(sf.id)) { updated.push(sf); return;}
+if (!participated.has(sf.id)) { updated.push(sf); return; }
 const tf = tacMap.get(sf.id);
-const prevAlive = (sf.ships || []).filter((sh) =>!sh.sunk).length;
-if (!tf) { lost += prevAlive; return;}
-const alive = (tf.ships || []).filter((sh) =>!sh.sunk);
+const prevAlive = (sf.ships || []).filter((sh) => !sh.sunk).length;
+if (!tf) { lost += prevAlive; return; }
+const alive = (tf.ships || []).filter((sh) => !sh.sunk);
 lost += Math.max(0, prevAlive - alive.length); surviving += alive.length;
 if (!alive.length) return;
-Object.assign(sf, {
-ships: alive, lat: tf.lat, lon: tf.lon, fuel: tf.fuel,
-ammoPct: tf.ammoPct, waterPct: tf.waterPct, cargoLoad: tf.cargoLoad, troopLoad: tf.troopLoad,
-dockedBaseId: null, waypoints: [], airStandingOrder: tf.airStandingOrder || sf.airStandingOrder
-});
-logi.ensureFleetIntel?.(sf); updated.push(sf);
+updated.push(writeFleet(sf, tf, alive));
 });
 tacMap.forEach((tf, id) => {
 if (updated.some((sf) => sf.id === id)) return;
-const alive = (tf.ships || []).filter((sh) =>!sh.sunk);
+const alive = (tf.ships || []).filter((sh) => !sh.sunk);
 if (!alive.length) return;
-const c = Object.assign(clone(tf), { ships: alive, dockedBaseId: null, waypoints: [], withdrawDest: null});
-logi.ensureFleetIntel?.(c); updated.push(c); surviving += alive.length;
+// 分離・増援で生まれた艦隊は戦術側の複製をそのまま戦略側へ加える
+const c = writeFleet(clone(tf), tf, alive);
+updated.push(c); surviving += alive.length;
 });
 state.fleets = updated;
 if (Array.isArray(tac.bases) && tac.bases.length) {
 const baseMap = new Map(tac.bases.map((b) => [b.id, b]));
 (state.bases || []).forEach((sb) => {
 const tb = baseMap.get(sb.id); if (!tb) return;
-sb.owner = tb.owner; sb.runwayDamage = tb.runwayDamage || 0;
-if (tb.airUnits) sb.airUnits = {...tb.airUnits};
-if (tb.airStandingOrder) sb.airStandingOrder = tb.airStandingOrder;
+const c = clone(tb);
+convertUnitTimesToStrategic(c, state, timeBaseHour, tacEndTurn);
+const ownerChanged = sb.owner !== c.owner;
+sb.owner = c.owner; sb.knownBy = c.knownBy || sb.knownBy;
+sb.runwayDamage = c.runwayDamage || 0;
+if (c.airUnits) sb.airUnits = { ...c.airUnits };
+if (c.airStandingOrder) sb.airStandingOrder = c.airStandingOrder; else delete sb.airStandingOrder;
+sb.groundUnits = c.groundUnits || [];
+sb.groundBattle = c.groundBattle || null;
+if (c.facilities) sb.facilities = c.facilities;
+if (c.ordnanceState) sb.ordnanceState = c.ordnanceState;
+sb.prepSuppressTurns = c.prepSuppressTurns || 0;
+sb.prepSuppressPower = c.prepSuppressPower || 0;
+if (c.intel) sb.intel = c.intel;
+['fortLevel', 'fortIntegrity', 'minefields', 'security', 'occupationResistance',
+'airbaseLv', 'portLv', 'airType', 'lastOperationReport',
+'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
+// 弾薬・航燃等の消費と集積所炎上を反映（燃料合計は再計算）
+['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement'].forEach((k) => {
+if (typeof c[k] === 'number') sb[k] = Math.max(0, c[k]);
+});
+if (typeof sb.heavyOil === 'number' || typeof sb.diesel === 'number' || typeof sb.avgas === 'number') {
+sb.fuel = Math.max(0, Math.round((sb.heavyOil || 0) + (sb.diesel || 0) + (sb.avgas || 0)));
+} else if (typeof c.fuel === 'number') sb.fuel = Math.max(0, c.fuel);
+if (ownerChanged) { sb.operationResolvedTurn = 0; sb.operationExecutedTurn = 0; }
 });
 }
 if (tac.factions) state.factions = clone(tac.factions);
 if (tac.intelCatalog) state.intelCatalog = clone(tac.intelCatalog);
-state.pendingEncounters = (state.pendingEncounters || []).filter((e) => e.id!== enc.id);
-return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.sourceZoneId};
+state.pendingEncounters = (state.pendingEncounters || []).filter((e) => e.id !== enc.id);
+return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.sourceZoneId };
 }
 
-// 委任解決: 72時間を両軍AI＋常設命令で解決する
+// 委任解決: 72時間を両軍AI＋常設命令で解決する。
+// 毎時の処理は指揮経路（index.html）と戦略側の航空ループに揃える:
+// AI判断→移動→潜水艦周期・基地修理・日次補給・兵装転換→常設命令→航空隊→
+// 水上戦→地上戦→艦損傷経過→増援→秘密拠点探知→索敵判定
 function resolveDelegated(state, enc) {
 const logi = getLogi();
 const tac = extractEncounter(state, enc);
@@ -284,59 +473,78 @@ const logs = [`${enc.battleName}（枢軸${enc.axisFleets.length}部隊×連合$
 for (let h = 1; h <= TACTICAL_MAX_TURN; h++) {
 tac.currentTurn = h;
 const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN);
-logs.push(...spawnDueReinforcements(tac));
 const aiRes = logi.runEnemyAI?.(tac, info);
 if (aiRes?.logs?.length) logs.push(...aiRes.logs);
 // 自軍側もAIに委任する（playerSideを一時的に反転して敵AI経路を流用）
 const savedSide = tac.playerSide;
-const enemyRep = (tac.fleets || []).find((f) => logi.getAllianceKey(f.owner)!== logi.getAllianceKey(savedSide))?.owner;
+const enemyRep = (tac.fleets || []).find((f) => logi.getAllianceKey(f.owner) !== logi.getAllianceKey(savedSide))?.owner;
 if (enemyRep) {
 tac.playerSide = enemyRep;
 const ownRes = logi.runEnemyAI?.(tac, info);
 if (ownRes?.logs?.length) logs.push(...ownRes.logs);
 tac.playerSide = savedSide;
 }
-const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 1};
+// 艦隊移動（委任時はAIが付けた針路を進める）
+(tac.fleets || []).forEach((f) => {
+if (!f.waypoints?.length || (f.fuel || 0) <= 0) return;
+const spec = logi.getFleetMovementSpec?.(f, tac.factions?.[f.owner]) || { speedKt: 16, fuelPerHour: 10 };
+let rem = spec.speedKt;
+while (rem > 0.01 && f.waypoints.length) {
+const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; }
+else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; rem = 0; }
+}
+f.fuel = Math.max(0, (f.fuel || 0) - spec.fuelPerHour);
+});
+logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || []));
+logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions) || []));
+if (info.hour === 6) logs.push(...(logi.processDailyBaseLogistics?.(tac.bases, tac.playerSide, tac.fleets) || []));
+logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide) || []));
+const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 1 };
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];
 const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h);
 tac.airFlights = airRes.flights;
 if (airRes.logs?.length) logs.push(...airRes.logs);
+if (airRes.combatMarkers?.length) tac.combatMarkers.push(...airRes.combatMarkers);
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.reconcileStandingFlights(tac, beforeFlights, soCtx));
 }
-// 艦隊移動（委任時はAIが付けた針路を進める）
-(tac.fleets || []).forEach((f) => {
-if (!f.waypoints?.length || (f.fuel || 0) <= 0) return;
-const spec = logi.getFleetMovementSpec?.(f, tac.factions?.[f.owner]) || { speedKt: 16, fuelPerHour: 10};
-let rem = spec.speedKt;
-while (rem > 0.01 && f.waypoints.length) {
-const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
-if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist;}
-else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; rem = 0;}
-}
-f.fuel = Math.max(0, (f.fuel || 0) - spec.fuelPerHour);
-});
 const surf = logi.evaluateSurfaceEngagements?.(tac.fleets, info.phase, h, tac.playerSide, tac.factions, tac.intelCatalog, tac.eraYear, tac.eraMonth);
 if (surf?.logs?.length) logs.push(...surf.logs);
+const groundRes = logi.processHourlyGroundOperations?.(tac, info);
+if (groundRes?.logs?.length) logs.push(...groundRes.logs);
 if (global.SolomonShips?.processShipTurnDamage) {
 tac.fleets.forEach((f) => {
-(f.ships || []).forEach((sh) => { if (!sh.sunk) global.SolomonShips.processShipTurnDamage(sh);});
-f.ships = (f.ships || []).filter((sh) =>!sh.sunk);
+(f.ships || []).forEach((sh) => { if (!sh.sunk) { const dmgLogs = global.SolomonShips.processShipTurnDamage(sh); if (f.owner === tac.playerSide || logi.isAlliedFaction?.(f.owner, tac.playerSide)) logs.push(...dmgLogs); } });
+f.ships = (f.ships || []).filter((sh) => !sh.sunk);
 });
 tac.fleets = tac.fleets.filter((f) => f.ships.length > 0);
 }
-const axisAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'AXIS');
-const alliesAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
-if (!axisAlive ||!alliesAlive) { logs.push('一方の艦隊が戦域から消滅しました。'); break;}
+logs.push(...spawnDueReinforcements(tac));
+logs.push(...(logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac.bases, tac.playerSide, info.phase) || []));
+const reconEvents = logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions) || [];
+reconEvents.forEach((ev) => {
+if (ev.observer !== tac.playerSide) return;
+const lbl = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵反応';
+if (ev.type === 'discovered') logs.push(`【索敵発見】${ev.spotterName}が「${lbl}」を探知（${ev.distanceNm}nm）！`);
+else if (ev.type === 'lost') logs.push(`【接触喪失】「${lbl}」を見失いました。`);
+});
+const axisAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'AXIS')
+|| (tac.withdrawnFleets || []).some((f) => logi.getAllianceKey(f.owner) === 'AXIS');
+const alliesAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'ALLIES')
+|| (tac.withdrawnFleets || []).some((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
+const axisPresent = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'AXIS');
+const alliesPresent = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
+if (!axisAlive || !alliesAlive || !axisPresent || !alliesPresent) { logs.push('一方の艦隊が戦域から消滅または離脱しました。'); break; }
 }
-const outcome = logi.evaluateScenarioOutcome? logi.evaluateScenarioOutcome(tac): null;
+const outcome = logi.evaluateScenarioOutcome ? logi.evaluateScenarioOutcome(tac) : null;
 const report = buildBattleReport(enc, tac.beforeSnapshot, tac, logs, outcome);
 const sync = applyOutcome(state, tac);
 if (!Array.isArray(state.battleReports)) state.battleReports = [];
 state.battleReports.push(report);
 if (state.battleReports.length > 12) state.battleReports = state.battleReports.slice(-12);
-return { ok: true, outcome, report, logs, sync};
+return { ok: true, outcome, report, logs, sync };
 }
 
 const exportsObj = {

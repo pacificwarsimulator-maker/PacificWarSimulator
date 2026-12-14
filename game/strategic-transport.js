@@ -3,7 +3,7 @@
   const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
-  const syncBaseFuelTotal = (base) => global.SolomonStrategicEconomy?.syncBaseFuelTotal(base);
+  const syncBaseFuelTotal = (base) => global.SolomonLogistics?.syncBaseFuelTotal?.(base);
   const addToBaseMax = (base, key, amount) => global.SolomonStrategicEconomy?.addToBaseMax(base, key, amount);
 
   // === 援蒋ルート稼働・遮断・諜報探知処理 ===
@@ -153,9 +153,9 @@
         if (!src || !dst || lockedExportPairs.has(`${dst.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
-        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)), global.SolomonHistorical?.railRemainingCapacity?.(strategicState,rw.id,src.owner)??99999);
+        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)), global.SolomonHistorical?.railRemainingCapacity?.(strategicState,rw,src.owner)??99999);
         if (send >= 15) {
-          global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw.id,send,src.owner);
+          global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw,send,src.owner);
           src[k] = Math.max(0, (src[k] || 0) - send);
           dst[k] = (dst[k] || 0) + send;
           syncBaseFuelTotal(src);
