@@ -33,6 +33,51 @@
       : { eraStage: eraYear >= 1944 ? 'late_defensive' : 'solomon_night_attrition', capBaseRatio: hasJpRing ? 0.46 : 0.38, capAlertRatio: hasJpRing ? 0.60 : 0.50, cvStandOffMinNm: 155, cvStandOffMaxNm: 245, nightAggression: true, nightRadarEngage: unlockedTechs.includes('jp_radar_mark21'), seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: false };
   }
 
+  // runEnemyAI の通信傍受（SIGINT）判定。乱数消費順序は従来通り。
+  function collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn) {
+  const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1);
+  const sigintFixes = [];
+  const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
+  allEnemyFleets.forEach((ef) => {
+    if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
+    const hits = sigintBases
+      .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
+      .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < aiSigintProb);
+    if (hits.length) {
+      const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
+      const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (rngRandom() - 0.5) * 45)) : 240);
+      sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
+      Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
+    }
+  });
+    return sigintFixes;
+  }
+
+  // runEnemyAI の敵艦隊認識（索敵情報からの推定接触）生成。
+  function buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn) {
+    return allEnemyFleets.map((ef) => {
+    const intel = ef.intel?.[aiSide];
+    if (!intel || (!intel.visible && !intel.everSpotted)) return null;
+    const lv = intel.detailLevel || 1, rolesStr = intel.estimatedRoles || '', ageTurns = Math.max(0, turn - (intel.lastTurn || turn));
+    let estLat = intel.lastLat, estLon = intel.lastLon;
+    if (!intel.visible && ageTurns > 0 && typeof intel.headingDeg === 'number') {
+      [estLat, estLon] = logi.calcDestinationPoint(intel.lastLat, intel.lastLon, intel.headingDeg, Math.min(180, ageTurns * (intel.estSpeedKt || 18)));
+    }
+    const perceivesCv = lv >= 2 && rolesStr.includes('空母');
+    const perceivesBb = lv >= 2 && rolesStr.includes('戦艦');
+    const perceivesCa = lv >= 2 && rolesStr.includes('重巡');
+    const perceivesTp = lv >= 2 && (rolesStr.includes('輸送') || rolesStr.includes('高速輸送'));
+    const estCount = lv >= 2 ? (intel.estimatedCount || 3) : 3;
+    return {
+      fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon, headingDeg: intel.headingDeg,
+      perceivesCv, perceivesBb, perceivesCa, perceivesTp,
+      perceivesSub: ef.type === 'SS' || (lv >= 2 && rolesStr.includes('潜水')),
+      hasHeavyArmor: perceivesBb || perceivesCa, estCount,
+      threatScore: (perceivesCv ? 130 : 0) + (perceivesBb ? 80 : 0) + (perceivesTp ? 65 : 0) + (perceivesCa ? 50 : 0) + estCount * 7
+    };
+  }).filter(Boolean);
+  }
+
   function runEnemyAI(battleState, info = null, options = null) {
     const airOnly = Boolean(options?.airOnly);
     const logi = getLogi();
@@ -72,21 +117,7 @@
       const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
       const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
 
-      const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1);
-      const sigintFixes = [];
-      const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
-      allEnemyFleets.forEach((ef) => {
-        if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
-        const hits = sigintBases
-          .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
-          .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < aiSigintProb);
-        if (hits.length) {
-          const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
-          const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (rngRandom() - 0.5) * 45)) : 240);
-          sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
-          Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
-        }
-      });
+      const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
 
       const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase) || []).filter((rep) => rep.reporterOwner === aiSide);
       const detectedIncomingAir = (battleState.airFlights || []).some((fl) =>
@@ -96,27 +127,7 @@
       );
       mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.length > 0) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
 
-      const perceivedContacts = allEnemyFleets.map((ef) => {
-        const intel = ef.intel?.[aiSide];
-        if (!intel || (!intel.visible && !intel.everSpotted)) return null;
-        const lv = intel.detailLevel || 1, rolesStr = intel.estimatedRoles || '', ageTurns = Math.max(0, turn - (intel.lastTurn || turn));
-        let estLat = intel.lastLat, estLon = intel.lastLon;
-        if (!intel.visible && ageTurns > 0 && typeof intel.headingDeg === 'number') {
-          [estLat, estLon] = logi.calcDestinationPoint(intel.lastLat, intel.lastLon, intel.headingDeg, Math.min(180, ageTurns * (intel.estSpeedKt || 18)));
-        }
-        const perceivesCv = lv >= 2 && rolesStr.includes('空母');
-        const perceivesBb = lv >= 2 && rolesStr.includes('戦艦');
-        const perceivesCa = lv >= 2 && rolesStr.includes('重巡');
-        const perceivesTp = lv >= 2 && (rolesStr.includes('輸送') || rolesStr.includes('高速輸送'));
-        const estCount = lv >= 2 ? (intel.estimatedCount || 3) : 3;
-        return {
-          fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon, headingDeg: intel.headingDeg,
-          perceivesCv, perceivesBb, perceivesCa, perceivesTp,
-          perceivesSub: ef.type === 'SS' || (lv >= 2 && rolesStr.includes('潜水')),
-          hasHeavyArmor: perceivesBb || perceivesCa, estCount,
-          threatScore: (perceivesCv ? 130 : 0) + (perceivesBb ? 80 : 0) + (perceivesTp ? 65 : 0) + (perceivesCa ? 50 : 0) + estCount * 7
-        };
-      }).filter(Boolean);
+      const perceivedContacts = buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn);
 
       const visibleContacts = perceivedContacts.filter((c) => c.visible);
       const recentGhostContacts = perceivedContacts.filter((c) => !c.visible && c.ageTurns <= 5);

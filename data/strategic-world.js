@@ -512,9 +512,11 @@
     const treeApi = global.SolomonTechTree;
     if (!treeApi) return true;
     const checkSide = builderSide || entry.owner, fState = factions?.[checkSide] || null;
-    if (entry.classKey && ((treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, checkSide, entry.classKey, eraYear)) || (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, checkSide, entry.classKey, eraYear)))) return false;
-    if (entry.airKey && treeApi.isAircraftUnlocked && !treeApi.isAircraftUnlocked(fState, checkSide, entry.airKey, eraYear)) return false;
-    return !entry.reqTech || Boolean(Array.isArray(fState?.unlockedTechs) && fState.unlockedTechs.includes(entry.reqTech));
+    // 解禁判定は SolomonTechTree.isItemUnlocked に一本化（reqTech と unlock* の合成）。
+    if (entry.classKey) return treeApi.isItemUnlocked(fState, checkSide, 'ship', entry.classKey, eraYear);
+    if (entry.airKey) return treeApi.isItemUnlocked(fState, checkSide, 'air', entry.airKey, eraYear);
+    if (entry.weaponKey) return treeApi.isItemUnlocked(fState, checkSide, 'ground', entry.weaponKey, eraYear);
+    return true;
   }
 
   const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || Boolean(global.SolomonLogistics?.isAlliedFaction?.(c.owner, owner))) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
@@ -616,7 +618,7 @@
         lanzhou: { oilField: 0, refinery: 0 },       // 玉門油田は1938年発見（潜在鉱床へ）
         lashio: { oilField: 0 },                     // ラシオに油田なし
         rangoon: { oilField: 0, refinery: 1 },       // シリアム精油所
-        singapore: { refinery: 0 },                  // 戦前シンガポールに製油所なし
+        singapore: { refinery: 0, bauxiteMine: 1, ironMine: 1 }, // 戦前シンガポールに製油所なし
         hong_kong: { refinery: 0 },
         shanghai: { refinery: 0 },
         palau: { bauxiteMine: 1 },                   // 主産物は燐鉱石
@@ -632,7 +634,7 @@
         keijo: { militaryFactory: 1 },
         // B4: 中国・シンガポール・真珠湾
         chongqing: { ammoFactory: 1, militaryFactory: 1 }, kunming: { ammoFactory: 1, militaryFactory: 1 },
-        singapore: { bauxiteMine: 1, ironMine: 1 }, pearl_harbor: { refinery: 0 },
+        pearl_harbor: { refinery: 0 },
         taiyuan: { steelWorks: 1, ammoFactory: 3 }, wuhan: { ammoFactory: 2 }, beiping: { ironMine: 0 },
         // B5: 蘭印・豪州・米国西海岸
         soerabaja: { oilField: 1, refinery: 1 }, brisbane: { aluminumSmelter: 0, steelWorks: 1 },

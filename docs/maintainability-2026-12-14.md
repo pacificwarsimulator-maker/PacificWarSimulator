@@ -16,9 +16,13 @@
 1. ~~兵器ノード144件を各兵器の build から生成~~ 実施済み（2026-12-14）。`build.dev`（seq付き）から生成し、生成前後のノード定義は順序含め完全一致を確認。詳細は docs/weapon-catalog-design.md の生成方式の節。
 2. ~~航空パネル二重実装（戦略/ショート）の ui/air-panel.js への共通化~~ 実施済み（2026-12-14）。扇形索敵・攻撃発進・直掩配分・兵装転換・発進ログを SolomonAirPanel へ一本化し、画面差異は variant とコールバック／extraHtml で吸収。常設命令欄と原子爆弾命令は戦略画面固有のため strategic.html に残置。
 3. 地図ヘルパー重複15関数。~~まず tryPlaceLabel/drawPillBadge/expandCoastPolygon の3つ~~ 実施済み（2026-12-14、map/map-helpers.js の SolomonMapHelpers。ラベル余白は bounds、海岸線は profile で注入し描画結果は従来同一）。残り12関数は投影定数・状態依存が強いため段階共通化の次段とする。
-4. 解禁判定の一本化: カタログ側 build.reqTech とノード側 effect.unlock* の二重ゲート（AND）。どちらを正とするか決めて寄せる。
-5. 未接続フィールドの判断: groundModernized（表示のみ）、fuelUsePerDay（36種）、landingBonus（9種）、lineage/variantOf（WEAPON_LINEAGES と二重化）。接続するか消すか仕様判断。
-6. インラインJSを ui/strategic-app.js 等へ切り出し → ESLint（正確性ルールのみ: no-undef/no-dupe-keys/no-unreachable 等、整形ルールなし）導入。CI は package.json + npm ci + lint 追加。
-7. 巨大関数分割の優先順: getNodeEffectDetails（最安全）→ drawStrategicMap レイヤー分割（Canvasスタブ/スクリーンショット確認とセット）→ processStrategicTurn フェーズ抽出（乱数列＝処理順に注意）。runEnemyAI は特性化テスト追加後。
+4. ~~解禁判定の一本化~~ 実施済み（2026-12-14）。`SolomonTechTree.isItemUnlocked` に reqTech（単一必須）と unlock*（OR・戦訓含む）の合成を集約し、生産カタログと識別図譜はこれだけを呼ぶ。変更前後で全カタログ×状態シナリオ4,730ケースの判定一致を確認。
+5. ~~未接続フィールドの判断~~ 実施済み（2026-12-14）。いずれも削除した。
+   - groundModernized: groundAttackMul と重複する表示専用フラグのため削除（表示バッジも削除）。
+   - fuelUsePerDay（36種）: 燃料消費システムが無く、接続は経済バランス変更になるため削除。再導入時は消費処理とセットで。
+   - landingBonus（9種）/ landingCap（7種）: 上陸は艦艇 landingCraftCap と beachThroughput で解決済みのため削除（二重管理回避）。
+   - lineage/variantOf（カタログ側51+39件）: WEAPON_LINEAGES が正本で、カタログ側は欠落・不一致があったため削除。
+6. ~~インラインJS切り出し＋ESLint導入~~ 実施済み（2026-12-14）。戦略画面本体を ui/strategic-app.js、戦術画面本体を ui/tactical-app.js へ切り出し（HTML内はブートエラー表示用インラインのみ）。eslint.config.js（正確性ルールのみ）と package.json（npm run lint）を追加し、lint はクリーン。導入時に実バグ3件を検出・修正: シンガポール産業上書きの重複キー、備蓄プール配備の ensureGarrisonUnit 未定義参照（配備が例外になる状態だった）。CI への lint 追加は .github/workflows/ の権限のため手動作業。
+7. 巨大関数分割: getNodeEffectDetails は実施済み（2026-12-14、戦訓/技術/能力値の3ヘルパーへ分割、全ノード614件の出力一致を確認）。runEnemyAI は特性化テスト（固定シード再現）をスモークへ追加し、通信傍受判定と敵艦隊認識生成を抽出済み。残り: drawStrategicMap レイヤー分割（Canvasスタブ/スクリーンショット確認とセット）、processStrategicTurn フェーズ抽出（乱数列＝処理順に注意）、resolveBaseGroundBattle 分割。
 8. smoke 盲点: UI描画ほぼ未実行（識別図譜の表示件数未検証）、DOMスタブがID誤記を吸収、index部分読込コンテキスト未検証、グローバル存在チェック19/25件。識別図譜の表示件数照合と index コンテキスト照合の追加を推奨。
 9. export表面の整理: 外部参照ゼロの export メンバー51件（関数自体は内部使用あり）。

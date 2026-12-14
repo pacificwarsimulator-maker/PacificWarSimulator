@@ -1,0 +1,13 @@
+{
+  "name": "pacific-war-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PacificWarSimulator（静的サイト。ビルド不要）",
+  "scripts": {
+    "test": "node tools/smoke-test.js",
+    "lint": "eslint data game map ui tools"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0"
+  }
+}

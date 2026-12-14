@@ -53,7 +53,7 @@
       ['jp_arm_inf_1936', '歩兵装備刷新・九二式重機関銃増備', 1935, 135, 0, 3, [], [], { amphibPrepEffMul: 1.05, groundAttackMul: 1.05 }, '歩兵連隊の九二式重機関銃・歩兵砲配備を標準化'],
 
       // Tier 1 (1937〜1938)
-      ['jp_army_1937', '九七式中戦車（チハ）＆九六式15cm榴弾砲', 1937, 180, 1, 1, ['jp_arm_inf_1936'], [], { groundModernized: true, groundAttackMul: 1.12 }, '大陸戦線および陣地突破に向けた機甲・重砲火力刷新'],
+      ['jp_army_1937', '九七式中戦車（チハ）＆九六式15cm榴弾砲', 1937, 180, 1, 1, ['jp_arm_inf_1936'], [], { groundAttackMul: 1.12 }, '大陸戦線および陣地突破に向けた機甲・重砲火力刷新'],
       ['jp_arm_landing_1937', '大発動艇量産・特種船（神州丸）運用', 1937, 175, 1, 3, ['jp_arm_inf_1936'], [], { amphibPrepEffMul: 1.12 }, '敵前強襲上陸と泊地揚陸能力を強化'],
       ['jp_arm_aa_1938', '八八式7.5cm野戦高射砲・陣地防空網', 1938, 170, 1, 5, ['jp_arm_inf_1936'], [], { baseAaMul: 1.10 }, '野戦および重要拠点の初期防空火力を底上げ'],
       ['jp_arm_eng_corps_38', '海軍設営隊編成・土木重機導入', 1938, 165, 1, 7, ['jp_arm_inf_1936'], [], { machineryMul: 1.12 }, '前線飛行場・泊地の急速設営を担う設営隊の標準化'],
@@ -164,7 +164,7 @@
       ['us_amphib_doctrine_dev', '海兵隊水陸両用戦研究（ヒギンズボート・LVT）', 1936, 150, 0, 3, [], [], { amphibPrepEffMul: 1.10 }, '上陸用舟艇（LCVP）と水陸両用装軌車（LVT）の基礎開発'],
       ['us_m1_garand_inf', 'M1ガーランド半自動小銃・海兵隊編成拡充', 1939, 175, 1, 1, ['us_amphib_doctrine_dev'], [], { groundAttackMul: 1.12 }, '全兵士への半自動小銃標準配備による歩兵火力の圧倒的優位'],
       ['us_seabees_heavy', '海軍建設大隊（シービーズ）重機工兵', 1941, 180, 1, 4, ['us_amphib_doctrine_dev'], [], { machineryMul: 1.38, amphibPrepEffMul: 1.18 }, 'ブルドーザー・グレーダーによる滑走路急速設営・復旧'],
-      ['us_m4_sherman_tank', 'M4シャーマン中戦車・M7自走榴弾砲量産', 1942, 220, 2, 1, ['us_m1_garand_inf'], [], { groundModernized: true, groundAttackMul: 1.24 }, '高い機械的信頼性と大量生産性を誇る機甲・自走砲戦力'],
+      ['us_m4_sherman_tank', 'M4シャーマン中戦車・M7自走榴弾砲量産', 1942, 220, 2, 1, ['us_m1_garand_inf'], [], { groundAttackMul: 1.24 }, '高い機械的信頼性と大量生産性を誇る機甲・自走砲戦力'],
       ['us_bofors_oerlikon', 'ボフォース40mm＆エリコン20mm大量配備', 1942, 220, 2, 5, ['us_seabees_heavy'], [], { shipAaMul: 1.32, baseAaMul: 1.26 }, '艦隊・基地の近接防空火網の飛躍的強化'],
       ['us_lvta_lst_mass', '水陸両用戦車(LVT-A)・強襲揚陸艦(LST)量産', 1943, 240, 3, 2, ['us_m4_sherman_tank', 'us_seabees_heavy'], [], { amphibPrepEffMul: 1.32, groundAttackMul: 1.30 }, '戦車・重砲を直接海岸へ揚陸する大規模強襲上陸能力'],
       ['us_m26_pershing', 'M26パーシング重戦車・無反動砲部隊', 1945, 280, 4, 1, ['us_lvta_lst_mass'], [], { groundAttackMul: 1.42, groundDefenseMul: 1.30 }, '90mm高初速砲搭載の重戦車と歩兵携行無反動砲の投入'],
@@ -625,6 +625,32 @@
   const isUnitUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockUnits', eraYear, true);
   const isAircraftUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockAir', eraYear, false);
 
+  // 解禁判定の一本化（提案3）: カタログ側 build.reqTech（単一ノード必須）と
+  // ノード側 effect.unlock*（複数ノードのOR。排他分岐の代替経路・戦訓解禁を含む）を
+  // ここで合成する。呼び出し側は reqTech と unlock* を個別に判定しないこと。
+  // kind: 'ship'（unlockHulls と unlockUnits の両方）/ 'air' / 'ground'（reqTech のみ。
+  // 陸上装備は従来 unlockUnits 判定対象外だったため現行挙動を維持）。
+  // options.strictReqTech=false の場合、陣営状態が無いときは reqTech 未達とみなさない
+  // （識別図譜の従来挙動）。既定は生産カタログの従来挙動（状態なし＝未解禁）。
+  const ITEM_GATE_DEFS = {
+    ship: { effectKeys: [['unlockHulls', true], ['unlockUnits', true]], catalog: () => global.SolomonShips?.SHIP_CLASSES },
+    air: { effectKeys: [['unlockAir', false]], catalog: () => global.SolomonAircraft?.AIRCRAFT_TYPES },
+    ground: { effectKeys: [], catalog: () => global.SolomonGround?.GROUND_WEAPON_TYPES }
+  };
+  function isItemUnlocked(factionState, side, kind, itemKey, eraYear = 1942, options = null) {
+    if (!itemKey) return true;
+    const def = ITEM_GATE_DEFS[kind];
+    if (!def) return true;
+    for (const [effectKey, includeDoctrine] of def.effectKeys) {
+      if (!isUnlockedByEffect(factionState, side, itemKey, effectKey, eraYear, includeDoctrine)) return false;
+    }
+    const reqTech = def.catalog()?.[itemKey]?.build?.reqTech || null;
+    if (!reqTech) return true;
+    const hasTechList = Array.isArray(factionState?.unlockedTechs);
+    if (!hasTechList) return options?.strictReqTech === false;
+    return factionState.unlockedTechs.includes(reqTech);
+  }
+
   const TECH_STAT_META = {
     buildSpeedMul:       { label: '新造艦建艦速度', kind: 'pctMul', group: '造船・工業' },
     industryProdMul:     { label: '全拠点13物資・精製生産量', kind: 'pctMul', group: '造船・工業' },
@@ -663,6 +689,200 @@
     levelBomber: '陸上攻撃機/重爆',
     recon: '偵察機/飛行艇'
   };
+
+  // getNodeEffectDetails の内訳生成（戦訓／技術／能力値）を分割したもの。ctx は呼び出し側で組み立てる。
+  function appendDoctrineEffectDetails(ctx) {
+    const { node, badges, lines, formations, roleDefs, appendHullUnlockDetails } = ctx;
+    if (node.formationKey && node.bonus) {
+      const formName = formations[node.formationKey]?.name || node.formationKey;
+      const bTexts = Object.entries(node.bonus).map(([bk, val]) => `${DOC_BONUS_LABELS[bk] || bk} +${Math.round((val - 1) * 100)}%`);
+      badges.push(`[戦訓] 【${formName}】${bTexts.slice(0, 2).join('・')}`);
+      lines.push({
+        cat: '陣形戦術補正',
+        label: `艦隊陣形「${formName}」選択時の戦闘補正`,
+        detail: `${bTexts.join(' / ')}（戦闘時の基準値から上書き強化）`,
+        isUpgrade: true
+      });
+    }
+    if (node.amphibPrep) {
+      const ap = node.amphibPrep;
+      if (Array.isArray(ap.allowedRoles) && ap.allowedRoles.length) {
+        const roleNames = ap.allowedRoles.map((r) => roleDefs[r]?.short || r).join('・');
+        badges.push(`[上陸] 準備砲撃艦種: ${roleNames}`);
+        lines.push({
+          cat: '上陸作戦解禁',
+          label: '上陸準備砲撃への参加可能艦種拡大',
+          detail: `対応艦種: ${roleNames}（従来は戦艦・空母の支援砲撃に制限あり）`,
+          isUpgrade: true
+        });
+      }
+      const apParts = [];
+      if (ap.efficiencyMul) apParts.push(`水際制圧効率 ×${ap.efficiencyMul.toFixed(2)}`);
+      if (ap.mineClearProb) apParts.push(`随伴駆逐艦の機雷掃海率 ${Math.round(ap.mineClearProb * 100)}%`);
+      if (ap.suppressHours) apParts.push(`陣地制圧持続 ${ap.suppressHours}時間`);
+      if (ap.nightLandingBonus) apParts.push(`夜間強襲上陸の被害軽減 +${Math.round((ap.nightLandingBonus - 1) * 100)}%`);
+      if (apParts.length) {
+        if (!ap.allowedRoles) badges.push(`[揚陸] ${apParts[0]}`);
+        lines.push({ cat: '強襲上陸ドクトリン', label: '上陸準備砲撃・強襲揚陸能力', detail: apParts.join(' / '), isUpgrade: true });
+      }
+    }
+    if (typeof node.radarFirstStrikeProb === 'number') {
+      badges.push(`[電探] 夜間電探先制 ${Math.round(node.radarFirstStrikeProb * 100)}%`);
+      lines.push({
+        cat: '夜間砲雷撃戦',
+        label: '電探測距による夜間先制射撃確率',
+        detail: `水上電探搭載艦隊の夜間遭遇戦における先制攻撃発動率が ${Math.round(node.radarFirstStrikeProb * 100)}% に向上`,
+        isUpgrade: true
+      });
+    }
+    if (typeof node.maxSubmarines === 'number') {
+      badges.push(`[潜] 潜水隊編成上限 ${node.maxSubmarines}隻`);
+      lines.push({
+        cat: '潜水艦隊編成',
+        label: '1潜水艦隊あたりの同時編成上限隻数',
+        detail: node.maxSubmarines > 1
+          ? `単艦行動制限を解除し、最大 ${node.maxSubmarines}隻 までの潜水隊（群狼同時雷撃）を編成可能`
+          : '単艦広域散開哨戒ドクトリンを確立（上限1隻）',
+        isUpgrade: node.maxSubmarines > 1
+      });
+    }
+    const docHulls = Array.from(new Set([...(node.unlockHulls || []), ...(node.unlockUnits || [])]));
+    if (docHulls.length) appendHullUnlockDetails(docHulls);
+  }
+
+  function appendTechEffectDetails(ctx) {
+    const { node, side, factionState, isUnlocked, badges, lines, appendHullUnlockDetails, buildCatalog, airCatalog, groundCatalog, airTypes, groundTypes, torpProfiles } = ctx;
+    const ef = node.effect || {};
+    if (ef.researchSlotsBonus) {
+      const curSlots = getMaxResearchSlots(factionState, side);
+      badges.push(`[研究] 同時研究枠 +${ef.researchSlotsBonus}`);
+      lines.push({
+        cat: '研究機関拡張',
+        label: `同時並行研究枠 +${ef.researchSlotsBonus}枠`,
+        detail: isUnlocked ? `適用済（現在 ${curSlots}/4枠）` : `現在 ${curSlots}枠 → 習得後 ${Math.min(4, curSlots + ef.researchSlotsBonus)}枠（最大4枠）`,
+        isUpgrade: true
+      });
+    }
+
+    const extraReqHulls = buildCatalog.filter((c) => c.reqTech === node.key).map((c) => c.classKey);
+    const hullKeys = Array.from(new Set([...(ef.unlockHulls || []), ...(ef.unlockUnits || []), ...extraReqHulls]));
+    if (hullKeys.length) appendHullUnlockDetails(hullKeys);
+
+    const extraReqAir = airCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.airKey);
+    const airKeys = Array.from(new Set([...(ef.unlockAir || []), ...extraReqAir]));
+    airKeys.forEach((ak) => {
+      const sp = airTypes[ak];
+      if (!sp) {
+        badges.push(`[機] 新機種: ${ak}`);
+        return;
+      }
+      badges.push(`[機] ${sp.short || sp.name}`);
+      const catLabel = AIR_CAT_LABELS[sp.category] || sp.category;
+      const atkInfo = sp.category === 'fighter'
+        ? `空戦 ${sp.airCombat} / 防御 ${sp.defense}`
+        : sp.category === 'recon'
+          ? `索敵力 ${sp.reconPower} / 索敵幅 ${sp.reconWidthNm}nm / 防御 ${sp.defense}`
+          : `攻撃 ${sp.bombPower} / 貫通 ${sp.penetration}${sp.canTorpedo ? '（雷撃可）' : ''} / 防御 ${sp.defense}`;
+      lines.push({
+        cat: `新鋭航空機（${catLabel}）`,
+        label: sp.name,
+        detail: `速度 ${sp.speedKt}kt / 行動半径 ${sp.rangeNm}nm / ${atkInfo}（${sp.traitLabel}）`,
+        isUpgrade: true
+      });
+    });
+
+    const extraReqGround = Array.from(new Set(groundCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.weaponKey)));
+    extraReqGround.forEach((wk) => {
+      const wp = groundTypes[wk];
+      if (!wp) return;
+      badges.push(`[兵] ${wp.name}`);
+      lines.push({
+        cat: '陸軍工廠生産解禁',
+        label: wp.name,
+        detail: wp.note || '陸軍工廠にて新規量産が可能になります',
+        isUpgrade: true
+      });
+    });
+
+    if (ef.torpedoKey) {
+      const tv = torpProfiles[ef.torpedoKey];
+      badges.push(`[魚雷] 魚雷: ${tv?.short || ef.torpedoKey}`);
+      lines.push({
+        cat: '航空魚雷開発',
+        label: tv?.name || ef.torpedoKey,
+        detail: tv ? `威力 ×${tv.powerMul.toFixed(2)} / 貫通 ×${tv.penMul.toFixed(2)} / 命中 ×${tv.hitMul.toFixed(2)}（${tv.detail}）` : '新型航空魚雷を標準配備に解禁',
+        isUpgrade: true
+      });
+    }
+
+    if (ef.subTorpFix) {
+      badges.push('[改修] Mk14魚雷不具合解消');
+      lines.push({
+        cat: '潜水艦兵装改良',
+        label: 'Mk14潜水艦魚雷の磁気信管・深度調整完了',
+        detail: '米潜水艦の魚雷命中時に発生していた48%の不発・早期爆発不具合を完全に解消',
+        isUpgrade: true
+      });
+    }
+    if (ef.nukeUnlocked) {
+      badges.push('[核] 原子爆弾実戦配備');
+      lines.push({ cat: '戦略決戦兵器', label: '原子爆弾（核兵器）開発完了', detail: '戦略最終段階における決戦兵器能力を解禁', isUpgrade: true });
+    }
+    appendStatEffectDetails({ ...ctx, ef: node.effect || {} });
+  }
+
+  function appendStatEffectDetails(ctx) {
+    const { badges, lines, curTb, isUnlocked, ef } = ctx;
+    Object.entries(TECH_STAT_META).forEach(([statKey, meta]) => {
+      const val = ef[statKey];
+      if (!val) return;
+      const curVal = curTb[statKey] || (meta.kind === 'pctMul' ? 1 : 0);
+      if (meta.kind === 'pctMul') {
+        const addPct = Math.round((val - 1) * 100);
+        const curPct = Math.round((curVal - 1) * 100);
+        const isBetter = val > curVal;
+        badges.push(`[工] ${meta.label} +${addPct}%`);
+        lines.push({
+          cat: meta.group,
+          label: `${meta.label} +${addPct}%`,
+          detail: isUnlocked
+            ? `適用中（現在 +${curPct}%）`
+            : isBetter
+              ? `現在 +${curPct}% → 習得後 +${addPct}% に上昇`
+              : `現在すでに上位技術（+${curPct}%）適用中のため現行値を維持`,
+          isUpgrade: isBetter || isUnlocked
+        });
+      } else if (meta.kind === 'nm') {
+        const isBetter = val > curVal;
+        badges.push(`[電探] ${meta.label} ${val}nm`);
+        lines.push({
+          cat: meta.group,
+          label: `${meta.label} ${val}nm`,
+          detail: isUnlocked
+            ? `適用中（全戦闘艦の最小測距保証 ${curVal}nm）`
+            : isBetter
+              ? `電探未搭載の旧式艦を含む全戦闘艦に最低 ${val}nm の探知能力を付与（現在 ${curVal}nm）`
+              : `現在すでに ${curVal}nm 適用中のため現行値を維持`,
+          isUpgrade: isBetter || isUnlocked
+        });
+      } else if (meta.kind === 'pctAdd') {
+        const addPct = Math.round(val * 100);
+        const curPct = Math.round(curVal * 100);
+        const isBetter = val > curVal;
+        badges.push(`[通信] ${meta.label} +${addPct}%`);
+        lines.push({
+          cat: meta.group,
+          label: `${meta.label} +${addPct}%`,
+          detail: isUnlocked
+            ? `適用中（現在 +${curPct}%）`
+            : isBetter
+              ? `現在 +${curPct}% → 習得後 +${addPct}% に向上`
+              : `現在すでに +${curPct}% 適用中のため現行値を維持`,
+          isUpgrade: isBetter || isUnlocked
+        });
+      }
+    });
+  }
 
   function getNodeEffectDetails(node, side = 'JP', factionState = null) {
     if (!node) return { badges: [], lines: [], exclusiveNames: [], leadsToNames: [] };
@@ -716,194 +936,9 @@
       });
     };
 
-    if (node.nodeType === 'doctrine') {
-      if (node.formationKey && node.bonus) {
-        const formName = formations[node.formationKey]?.name || node.formationKey;
-        const bTexts = Object.entries(node.bonus).map(([bk, val]) => `${DOC_BONUS_LABELS[bk] || bk} +${Math.round((val - 1) * 100)}%`);
-        badges.push(`[戦訓] 【${formName}】${bTexts.slice(0, 2).join('・')}`);
-        lines.push({
-          cat: '陣形戦術補正',
-          label: `艦隊陣形「${formName}」選択時の戦闘補正`,
-          detail: `${bTexts.join(' / ')}（戦闘時の基準値から上書き強化）`,
-          isUpgrade: true
-        });
-      }
-      if (node.amphibPrep) {
-        const ap = node.amphibPrep;
-        if (Array.isArray(ap.allowedRoles) && ap.allowedRoles.length) {
-          const roleNames = ap.allowedRoles.map((r) => roleDefs[r]?.short || r).join('・');
-          badges.push(`[上陸] 準備砲撃艦種: ${roleNames}`);
-          lines.push({
-            cat: '上陸作戦解禁',
-            label: '上陸準備砲撃への参加可能艦種拡大',
-            detail: `対応艦種: ${roleNames}（従来は戦艦・空母の支援砲撃に制限あり）`,
-            isUpgrade: true
-          });
-        }
-        const apParts = [];
-        if (ap.efficiencyMul) apParts.push(`水際制圧効率 ×${ap.efficiencyMul.toFixed(2)}`);
-        if (ap.mineClearProb) apParts.push(`随伴駆逐艦の機雷掃海率 ${Math.round(ap.mineClearProb * 100)}%`);
-        if (ap.suppressHours) apParts.push(`陣地制圧持続 ${ap.suppressHours}時間`);
-        if (ap.nightLandingBonus) apParts.push(`夜間強襲上陸の被害軽減 +${Math.round((ap.nightLandingBonus - 1) * 100)}%`);
-        if (apParts.length) {
-          if (!ap.allowedRoles) badges.push(`[揚陸] ${apParts[0]}`);
-          lines.push({ cat: '強襲上陸ドクトリン', label: '上陸準備砲撃・強襲揚陸能力', detail: apParts.join(' / '), isUpgrade: true });
-        }
-      }
-      if (typeof node.radarFirstStrikeProb === 'number') {
-        badges.push(`[電探] 夜間電探先制 ${Math.round(node.radarFirstStrikeProb * 100)}%`);
-        lines.push({
-          cat: '夜間砲雷撃戦',
-          label: '電探測距による夜間先制射撃確率',
-          detail: `水上電探搭載艦隊の夜間遭遇戦における先制攻撃発動率が ${Math.round(node.radarFirstStrikeProb * 100)}% に向上`,
-          isUpgrade: true
-        });
-      }
-      if (typeof node.maxSubmarines === 'number') {
-        badges.push(`[潜] 潜水隊編成上限 ${node.maxSubmarines}隻`);
-        lines.push({
-          cat: '潜水艦隊編成',
-          label: '1潜水艦隊あたりの同時編成上限隻数',
-          detail: node.maxSubmarines > 1
-            ? `単艦行動制限を解除し、最大 ${node.maxSubmarines}隻 までの潜水隊（群狼同時雷撃）を編成可能`
-            : '単艦広域散開哨戒ドクトリンを確立（上限1隻）',
-          isUpgrade: node.maxSubmarines > 1
-        });
-      }
-      const docHulls = Array.from(new Set([...(node.unlockHulls || []), ...(node.unlockUnits || [])]));
-      if (docHulls.length) appendHullUnlockDetails(docHulls);
-    } else {
-      const ef = node.effect || {};
-      if (ef.researchSlotsBonus) {
-        const curSlots = getMaxResearchSlots(factionState, side);
-        badges.push(`[研究] 同時研究枠 +${ef.researchSlotsBonus}`);
-        lines.push({
-          cat: '研究機関拡張',
-          label: `同時並行研究枠 +${ef.researchSlotsBonus}枠`,
-          detail: isUnlocked ? `適用済（現在 ${curSlots}/4枠）` : `現在 ${curSlots}枠 → 習得後 ${Math.min(4, curSlots + ef.researchSlotsBonus)}枠（最大4枠）`,
-          isUpgrade: true
-        });
-      }
-
-      const extraReqHulls = buildCatalog.filter((c) => c.reqTech === node.key).map((c) => c.classKey);
-      const hullKeys = Array.from(new Set([...(ef.unlockHulls || []), ...(ef.unlockUnits || []), ...extraReqHulls]));
-      if (hullKeys.length) appendHullUnlockDetails(hullKeys);
-
-      const extraReqAir = airCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.airKey);
-      const airKeys = Array.from(new Set([...(ef.unlockAir || []), ...extraReqAir]));
-      airKeys.forEach((ak) => {
-        const sp = airTypes[ak];
-        if (!sp) {
-          badges.push(`[機] 新機種: ${ak}`);
-          return;
-        }
-        badges.push(`[機] ${sp.short || sp.name}`);
-        const catLabel = AIR_CAT_LABELS[sp.category] || sp.category;
-        const atkInfo = sp.category === 'fighter'
-          ? `空戦 ${sp.airCombat} / 防御 ${sp.defense}`
-          : sp.category === 'recon'
-            ? `索敵力 ${sp.reconPower} / 索敵幅 ${sp.reconWidthNm}nm / 防御 ${sp.defense}`
-            : `攻撃 ${sp.bombPower} / 貫通 ${sp.penetration}${sp.canTorpedo ? '（雷撃可）' : ''} / 防御 ${sp.defense}`;
-        lines.push({
-          cat: `新鋭航空機（${catLabel}）`,
-          label: sp.name,
-          detail: `速度 ${sp.speedKt}kt / 行動半径 ${sp.rangeNm}nm / ${atkInfo}（${sp.traitLabel}）`,
-          isUpgrade: true
-        });
-      });
-
-      const extraReqGround = Array.from(new Set(groundCatalog.filter((c) => c.owner === side && c.reqTech === node.key).map((c) => c.weaponKey)));
-      extraReqGround.forEach((wk) => {
-        const wp = groundTypes[wk];
-        if (!wp) return;
-        badges.push(`[兵] ${wp.name}`);
-        lines.push({
-          cat: '陸軍工廠生産解禁',
-          label: wp.name,
-          detail: wp.note || '陸軍工廠にて新規量産が可能になります',
-          isUpgrade: true
-        });
-      });
-
-      if (ef.torpedoKey) {
-        const tv = torpProfiles[ef.torpedoKey];
-        badges.push(`[魚雷] 魚雷: ${tv?.short || ef.torpedoKey}`);
-        lines.push({
-          cat: '航空魚雷開発',
-          label: tv?.name || ef.torpedoKey,
-          detail: tv ? `威力 ×${tv.powerMul.toFixed(2)} / 貫通 ×${tv.penMul.toFixed(2)} / 命中 ×${tv.hitMul.toFixed(2)}（${tv.detail}）` : '新型航空魚雷を標準配備に解禁',
-          isUpgrade: true
-        });
-      }
-
-      if (ef.subTorpFix) {
-        badges.push('[改修] Mk14魚雷不具合解消');
-        lines.push({
-          cat: '潜水艦兵装改良',
-          label: 'Mk14潜水艦魚雷の磁気信管・深度調整完了',
-          detail: '米潜水艦の魚雷命中時に発生していた48%の不発・早期爆発不具合を完全に解消',
-          isUpgrade: true
-        });
-      }
-      if (ef.groundModernized) {
-        badges.push('[陸] 陸軍装備近代化基準達成');
-        lines.push({ cat: '陸軍編成刷新', label: '野戦師団の機甲・重砲標準装備化', detail: '地上戦および拠点攻防における近代化師団基準を達成', isUpgrade: true });
-      }
-      if (ef.nukeUnlocked) {
-        badges.push('[核] 原子爆弾実戦配備');
-        lines.push({ cat: '戦略決戦兵器', label: '原子爆弾（核兵器）開発完了', detail: '戦略最終段階における決戦兵器能力を解禁', isUpgrade: true });
-      }
-
-      Object.entries(TECH_STAT_META).forEach(([statKey, meta]) => {
-        const val = ef[statKey];
-        if (!val) return;
-        const curVal = curTb[statKey] || (meta.kind === 'pctMul' ? 1 : 0);
-        if (meta.kind === 'pctMul') {
-          const addPct = Math.round((val - 1) * 100);
-          const curPct = Math.round((curVal - 1) * 100);
-          const isBetter = val > curVal;
-          badges.push(`[工] ${meta.label} +${addPct}%`);
-          lines.push({
-            cat: meta.group,
-            label: `${meta.label} +${addPct}%`,
-            detail: isUnlocked
-              ? `適用中（現在 +${curPct}%）`
-              : isBetter
-                ? `現在 +${curPct}% → 習得後 +${addPct}% に上昇`
-                : `現在すでに上位技術（+${curPct}%）適用中のため現行値を維持`,
-            isUpgrade: isBetter || isUnlocked
-          });
-        } else if (meta.kind === 'nm') {
-          const isBetter = val > curVal;
-          badges.push(`[電探] ${meta.label} ${val}nm`);
-          lines.push({
-            cat: meta.group,
-            label: `${meta.label} ${val}nm`,
-            detail: isUnlocked
-              ? `適用中（全戦闘艦の最小測距保証 ${curVal}nm）`
-              : isBetter
-                ? `電探未搭載の旧式艦を含む全戦闘艦に最低 ${val}nm の探知能力を付与（現在 ${curVal}nm）`
-                : `現在すでに ${curVal}nm 適用中のため現行値を維持`,
-            isUpgrade: isBetter || isUnlocked
-          });
-        } else if (meta.kind === 'pctAdd') {
-          const addPct = Math.round(val * 100);
-          const curPct = Math.round(curVal * 100);
-          const isBetter = val > curVal;
-          badges.push(`[通信] ${meta.label} +${addPct}%`);
-          lines.push({
-            cat: meta.group,
-            label: `${meta.label} +${addPct}%`,
-            detail: isUnlocked
-              ? `適用中（現在 +${curPct}%）`
-              : isBetter
-                ? `現在 +${curPct}% → 習得後 +${addPct}% に向上`
-                : `現在すでに +${curPct}% 適用中のため現行値を維持`,
-            isUpgrade: isBetter || isUnlocked
-          });
-        }
-      });
-    }
+    const detailsCtx = { node, side, factionState, badges, lines, curTb, isUnlocked, formations, roleDefs, appendHullUnlockDetails, buildCatalog, airCatalog, groundCatalog, airTypes, groundTypes, torpProfiles };
+    if (node.nodeType === 'doctrine') appendDoctrineEffectDetails(detailsCtx);
+    else appendTechEffectDetails(detailsCtx);
 
     const exclusiveNames = (node.mutuallyExclusive || [])
       .map((ek) => allNodes.find((x) => x.key === ek)?.name)
@@ -1282,7 +1317,7 @@
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
     getTreeBaseSide, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
-    isHullUnlocked, isUnitUnlocked, isAircraftUnlocked,
+    isHullUnlocked, isUnitUnlocked, isAircraftUnlocked, isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
     unlockDoctrineByPlayer, setManualTorpedoType, isTorpedoUnlocked, toggleResearchFocus,

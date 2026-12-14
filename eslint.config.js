@@ -1,0 +1,52 @@
+// ESLint 設定（正確性ルールのみ。整形ルールは入れない）
+// 実行: npm install && npm run lint   （または npx eslint .）
+// CI への組み込みは .github/workflows/smoke-test.yml へ lint ステップ追加が必要（手動）。
+'use strict';
+const browserGlobals = {
+  window: 'readonly', document: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly',
+  console: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly',
+  clearInterval: 'readonly', requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly',
+  alert: 'readonly', confirm: 'readonly', prompt: 'readonly', navigator: 'readonly', location: 'readonly',
+  history: 'readonly', fetch: 'readonly', URL: 'readonly', Blob: 'readonly', FileReader: 'readonly',
+  Image: 'readonly', Audio: 'readonly', performance: 'readonly', devicePixelRatio: 'readonly',
+  innerWidth: 'readonly', innerHeight: 'readonly', addEventListener: 'readonly', removeEventListener: 'readonly',
+  CustomEvent: 'readonly', Event: 'readonly', getComputedStyle: 'readonly', matchMedia: 'readonly'
+};
+// Solomon* はモジュール間共有グローバル（各モジュールが window へ公開する）。
+const solomonGlobals = Object.fromEntries([
+  'SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
+  'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI',
+  'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
+  'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
+  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers',
+  'SolomonStrategicMap', 'SolomonMap', 'SolomonCommonUI', 'SolomonAirPanel',
+  'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonCoastline'
+].map((k) => [k, 'readonly']));
+module.exports = [
+  {
+    files: ['data/**/*.js', 'game/**/*.js', 'map/**/*.js', 'ui/**/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...browserGlobals, ...solomonGlobals } },
+    rules: {
+      'no-undef': 'error',
+      'no-dupe-keys': 'error',
+      'no-dupe-args': 'error',
+      'no-duplicate-case': 'error',
+      'no-unreachable': 'error',
+      'no-const-assign': 'error',
+      'no-func-assign': 'error',
+      'no-obj-calls': 'error',
+      'no-self-assign': 'error',
+      'no-unsafe-negation': 'error',
+      'use-isnan': 'error',
+      'valid-typeof': 'error',
+      'no-empty-pattern': 'error',
+      'no-ex-assign': 'error',
+      'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }]
+    }
+  },
+  {
+    files: ['tools/**/*.js', 'eslint.config.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', addEventListener: 'readonly' } },
+    rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error' }
+  }
+];

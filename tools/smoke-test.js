@@ -689,12 +689,13 @@ try {
 
   // 3/7. 指揮画面の配線（静的確認）
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const tacticalAppSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
   check('指揮画面ターン進行に常設命令が配線されている',
-    indexHtml.includes('processStandingOrdersHour') && indexHtml.includes('reconcileStandingFlights'));
+    tacticalAppSrc.includes('processStandingOrdersHour') && tacticalAppSrc.includes('reconcileStandingFlights'));
   const airPanelSrc = fs.readFileSync(path.join(root, 'ui/air-panel.js'), 'utf8');
   check('指揮画面索敵UIが8線・二段索敵・夜間索敵ドクトリンに追随する',
     airPanelSrc.includes('[1, 2, 3, 4, 5, 6, 7, 8]') && airPanelSrc.includes('data-rc-twostage')
-    && indexHtml.includes('reconCap.nightRecon') && indexHtml.includes('SolomonAirPanel'));
+    && tacticalAppSrc.includes('reconCap.nightRecon') && tacticalAppSrc.includes('SolomonAirPanel'));
   check('指揮画面が戦略系モジュールを読み込まない',
     !['strategic-economy', 'strategic-stockpile', 'strategic-trade', 'strategic-transport']
       .some((f) => indexHtml.includes(`game/${f}.js`)));
@@ -836,8 +837,8 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
   // 読み込みリストの一致: 両HTMLの script src と loadOrder
   const htmlScripts = (f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1].replace(/^\.\//, '')).filter((x) => x.endsWith('.js'));
   const a = htmlScripts('strategic.html'), b = htmlScripts('index.html');
-  check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js'), b.filter((x) => !a.includes(x)).join(','));
-  check('スモークテストが戦略画面の全モジュールを読み込む', a.every((x) => loadOrder.includes(x)),
+  check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js' || x === 'ui/tactical-app.js'), b.filter((x) => !a.includes(x)).join(','));
+  check('スモークテストが戦略画面の全モジュールを読み込む（app本体は構文確認のみ）', a.filter((x) => x !== 'ui/strategic-app.js').every((x) => loadOrder.includes(x)),
     loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
   // 禁止API: シード付き乱数とゲーム内ダイアログを使う
   const offenders = [];
@@ -1133,6 +1134,82 @@ try {
       `dev=${devItems.length} nodes=${weaponNodeKeys.length}`);
   }
 } catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
+
+// 保守性提案3〜6 回帰: 解禁判定一本化・未接続フィールド・インライン切り出し・AI特性化
+try {
+  const tree = globalThis.SolomonTechTree;
+  // 提案3: isItemUnlocked が reqTech(AND) と unlock*(OR) の合成になっている
+  {
+    const empty = { unlockedTechs: [], unlockedDoctrines: [] };
+    const all = { unlockedTechs: [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key),
+      unlockedDoctrines: [...tree.DOCTRINE_TREE_DEFS.JP, ...tree.DOCTRINE_TREE_DEFS.US].map((n) => n.key) };
+    check('解禁判定: 排他分岐の代替経路（翔鶴型）はどちらかで解禁',
+      tree.isItemUnlocked({ unlockedTechs: ['jp_nav_cv_mass_plan'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
+      && tree.isItemUnlocked({ unlockedTechs: ['jp_nav_shokaku_std'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
+      && !tree.isItemUnlocked(empty, 'JP', 'ship', 'shokaku_cv', 1940));
+    check('解禁判定: reqTech と unlock の両方が必要な兵器（蒼龍型）は片方では解禁しない',
+      !tree.isItemUnlocked({ unlockedTechs: ['jp_nav_treaty_exit'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940)
+      && !tree.isItemUnlocked({ unlockedTechs: ['jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940)
+      && tree.isItemUnlocked({ unlockedTechs: ['jp_nav_treaty_exit', 'jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940));
+    check('解禁判定: 状態なしは生産カタログでは未解禁・識別図譜では reqTech を問わない',
+      !tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948)
+      && tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948, { strictReqTech: false })
+      && tree.isItemUnlocked(all, 'JP', 'air', 'zero_21', 1948));
+    check('解禁判定: 戦訓解禁（TL2型油槽船）は戦訓習得で解禁',
+      !tree.isItemUnlocked(empty, 'JP', 'ship', 'ao_tl2', 1948)
+      && tree.isItemUnlocked({ unlockedTechs: [], unlockedDoctrines: ['jp_doc_asw_convoy'] }, 'JP', 'ship', 'ao_tl2', 1948));
+  }
+  // 提案4: 未接続フィールドが残っていない
+  {
+    const catalogs = [globalThis.SolomonShips.SHIP_CLASSES, globalThis.SolomonAircraft.AIRCRAFT_TYPES, globalThis.SolomonGround.GROUND_WEAPON_TYPES];
+    const dead = ['fuelUsePerDay', 'landingBonus', 'landingCap', 'lineage', 'variantOf']
+      .filter((f) => catalogs.some((c) => Object.values(c).some((x) => x[f] !== undefined)));
+    const modernized = [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].some((n) => n.effect?.groundModernized);
+    check('未接続フィールド（fuelUsePerDay等・groundModernized）が削除されている', dead.length === 0 && !modernized, dead.join(','));
+  }
+  // 提案5: app本体が切り出され、HTML内インラインはブート用のみ
+  {
+    let appOk = true, appDetail = '';
+    for (const f of ['ui/strategic-app.js', 'ui/tactical-app.js']) {
+      try { new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); }
+      catch (e) { appOk = false; appDetail = `${f}: ${e.message}`; }
+    }
+    const inlineLines = ['strategic.html', 'index.html'].map((f) => {
+      const html = fs.readFileSync(path.join(root, f), 'utf8');
+      return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+        .reduce((a, m) => a + m[1].split('\n').length, 0);
+    });
+    check('app本体が切り出され構文が正しく、HTML内インラインはブート用のみ',
+      appOk && inlineLines[0] < 60 && inlineLines[1] === 0, `${appDetail} inline=${inlineLines.join('/')}`);
+    check('ESLint設定とpackage.jsonが存在する',
+      fs.existsSync(path.join(root, 'eslint.config.js')) && fs.existsSync(path.join(root, 'package.json')));
+  }
+  // 提案6: runEnemyAI 特性化（固定シードで艦隊位置・飛行隊が再現する）
+  {
+    globalThis.SolomonRng.setSeed(424242);
+    const bs = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+    const res = globalThis.SolomonTacticalAI.runEnemyAI(bs, null, null);
+    const after = bs.fleets.map((f) => [f.id, Math.round(f.lat * 1e4) / 1e4, Math.round(f.lon * 1e4) / 1e4]);
+    globalThis.SolomonRng.setSeed(424242);
+    const bs2 = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+    globalThis.SolomonTacticalAI.runEnemyAI(bs2, null, null);
+    const after2 = bs2.fleets.map((f) => [f.id, Math.round(f.lat * 1e4) / 1e4, Math.round(f.lon * 1e4) / 1e4]);
+    check('runEnemyAI特性化: 固定シードで結果が再現し例外がない',
+      Array.isArray(res.logs) && JSON.stringify(after) === JSON.stringify(after2)
+      && after.every(([, lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon)));
+  }
+  // ESLint検出バグ回帰: 備蓄プールから陸戦兵器を配備できる（ensureGarrisonUnit配線）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const base = st.bases.find((b) => world.isHomelandBase?.(b, 'JP'));
+    st.stockpile = { aircraft: {}, weapons: { type92_hmg: 8 } };
+    const r = globalThis.SolomonStrategicStockpile?.deployFromStockpile
+      ? globalThis.SolomonStrategicStockpile.deployFromStockpile(st, base, 'weapon', 'type92_hmg', 'base', 4)
+      : null;
+    check('備蓄プール陸戦兵器配備が例外なく動く（ensureGarrisonUnit配線）', Boolean(r?.ok), r?.reason || 'no api');
+  }
+} catch (e) { check('保守性提案3〜6回帰', false, e.stack); }
+
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

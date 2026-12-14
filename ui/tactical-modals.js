@@ -225,20 +225,12 @@
     const treeApi = global.SolomonTechTree;
     const build = spec?.build;
 
-    if (build) {
-      if ((build.minYear || 1935) > eraYear) return false;
-      if (build.reqTech && fState && Array.isArray(fState.unlockedTechs) && !fState.unlockedTechs.includes(build.reqTech)) {
-        return false;
-      }
-    }
-
-    if (treeApi) {
-      if (catKind === 'ships') {
-        if (treeApi.isHullUnlocked && !treeApi.isHullUnlocked(fState, ownerSide, key, eraYear)) return false;
-        if (treeApi.isUnitUnlocked && !treeApi.isUnitUnlocked(fState, ownerSide, key, eraYear)) return false;
-      } else if (catKind === 'aircraft') {
-        if (treeApi.isAircraftUnlocked && !treeApi.isAircraftUnlocked(fState, ownerSide, key, eraYear)) return false;
-      }
+    if (build && (build.minYear || 1935) > eraYear) return false;
+    // 解禁判定は SolomonTechTree.isItemUnlocked に一本化。識別図譜は従来どおり
+    // 陣営状態が無い場合は reqTech 未達とみなさない（strictReqTech: false）。
+    if (treeApi?.isItemUnlocked) {
+      const kind = catKind === 'ships' ? 'ship' : catKind === 'aircraft' ? 'air' : 'ground';
+      if (!treeApi.isItemUnlocked(fState, ownerSide, kind, key, eraYear, { strictReqTech: false })) return false;
     }
     return true;
   }

@@ -4,6 +4,7 @@
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
   const syncBaseFuelTotal = (b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b);
   const addToBaseMax = (b,k,a) => global.SolomonStrategicEconomy?.addToBaseMax?.(b,k,a);
+  const ensureGarrisonUnit = (base, owner, name, mp) => global.SolomonStrategicEconomy.ensureGarrisonUnit(base, owner, name, mp);
   function ensureStrategicStockpile(strategicState) {
     if (!strategicState) return { aircraft: {}, weapons: {} };
     if (!strategicState.stockpile || typeof strategicState.stockpile !== 'object') {
