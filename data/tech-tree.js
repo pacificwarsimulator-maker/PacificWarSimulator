@@ -15,7 +15,7 @@
     naval: [
       // Tier 0 (1935)
       ['jp_nav_treaty_exit', '条約脱退建艦研究・艦政本部拡張', 1935, 140, 0, 2, [], [], { researchSlotsBonus: 1, buildSpeedMul: 1.05 }, 'ワシントン・ロンドン軍縮条約失効に備えた大型艦艇設計基盤の拡充（研究枠+1・建艦速度+5%）'],
-      ['jp_nav_oxygen_torp', '九三式酸素魚雷（艦載61cm）制式化', 1935, 145, 0, 6, [], [], {}, '無航跡・長射程の重雷装水雷戦隊戦力を確立（航空魚雷改二・特殊潜航艇の開発基盤）'],
+      ['jp_nav_oxygen_torp', '九三式酸素魚雷（艦載61cm）制式化', 1933, 145, 0, 6, [], [], {}, '無航跡・長射程の重雷装水雷戦隊戦力を確立（航空魚雷改二・特殊潜航艇の開発基盤）'],
 
       // Tier 1 (1936〜1937)
       ['jp_nav_hull_strength', '艦体強度・復原性改善（第四艦隊教訓）', 1936, 155, 1, 0, ['jp_nav_treaty_exit'], [], { buildSpeedMul: 1.08 }, '電気溶接見直しと船体補強による荒天耐性・造船効率向上'],
@@ -143,7 +143,7 @@
 
   const US_TECH_ROWS = {
     naval: [
-      ['us_vinson_trammell', 'ヴィンソン＝トランメル法・条約型艦艇整備', 1935, 140, 0, 2, [], [], { buildSpeedMul: 1.08 }, '軍縮条約上限までの艦艇更新と造船所設備近代化を開始'],
+      ['us_vinson_trammell', 'ヴィンソン＝トランメル法・条約型艦艇整備', 1934, 140, 0, 2, [], [], { buildSpeedMul: 1.08 }, '軍縮条約上限までの艦艇更新と造船所設備近代化を開始'],
       ['us_nc_bb_design', 'ノースカロライナ級新戦艦設計（条約エスカレーター条項）', 1937, 195, 1, 1, ['us_vinson_trammell'], [], { buildSpeedMul: 1.12 }, '16インチ三連装砲9門と27ノット速力を備えた新世代高速戦艦の建造体制確立'],
       ['us_5in38_fcs', '5インチ38口径両用砲＆Mk37射撃盤', 1938, 200, 1, 3, ['us_vinson_trammell'], [], { shipAaMul: 1.15, baseAaMul: 1.10, amphibPrepEffMul: 1.12 }, '高精度対空・対地レーダー連動射撃指揮装置の配備'],
       ['us_mk13_early_dev', 'Mk13航空魚雷・大型潜水艦（ガトー級）設計', 1939, 190, 1, 6, ['us_vinson_trammell'], [], { unlockUnits: ['gato_ss'] }, '長距離航洋型潜水艦と航空魚雷の標準配備'],
@@ -438,7 +438,8 @@
     if (!factionState.doctrine) factionState.doctrine = { formationBonuses: {} };
     if (!factionState.doctrine.formationBonuses) factionState.doctrine.formationBonuses = {};
 
-    if (!Array.isArray(factionState.unlockedTechs)) {
+    const hadUnlockedTechs = Array.isArray(factionState.unlockedTechs);
+    if (!hadUnlockedTechs) {
       factionState.unlockedTechs = (TECH_TREE_DEFS[baseSide] || [])
         .filter((t) => t.minYear < eraYear && !t.mutuallyExclusive?.length)
         .map((t) => t.key);
@@ -470,7 +471,7 @@
     while (grew) {
       grew = false;
       [...unlockedSet].forEach((k) => (defByKey.get(k)?.prereq || []).forEach((pk) => {
-        if (defByKey.has(pk) && !unlockedSet.has(pk)) { unlockedSet.add(pk); grew = true; }
+        if (defByKey.has(pk) && !unlockedSet.has(pk) && (hadUnlockedTechs || (defByKey.get(pk).minYear || 0) < eraYear)) { unlockedSet.add(pk); grew = true; }
       }));
     }
     // 排他分岐を両方取得した旧セーブは、定義順で先の路線を残して是正する。

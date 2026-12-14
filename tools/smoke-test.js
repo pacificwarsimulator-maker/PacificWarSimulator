@@ -115,9 +115,28 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const shipNames = state.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
   check('加賀・比叡・最上・三隈は初期艦隊にいない',
     !['加賀', '比叡', '最上', '三隈'].some((n) => shipNames.includes(n)), shipNames.join(','));
-  check('長門・陸奥が初期艦隊にいる', shipNames.includes('長門') && shipNames.includes('陸奥'));
+  check('大改装中の長門・陸奥・霧島・日向は初期艦隊にいず、扶桑・山城・伊勢・金剛・榛名がいる', !['長門','陸奥','霧島','日向'].some((n)=>shipNames.includes(n)) && ['扶桑','山城','伊勢','金剛','榛名'].every((n)=>shipNames.includes(n)));
   check('加賀・最上・三隈は建造キューにある',
     ['加賀', '最上', '三隈'].every((n) => (state.buildQueue || []).some((q) => q.shipName === n)));
+  const freshA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const sg = freshA.bases.find((x) => x.id === 'singapore');
+  check('1935監査: シンガポール航路・工場が破損していない', sg.routes.some((r) => r.to === 'bangkok') && (sg.industry.militaryFactory || 0) === 1 && !(sg.industry.refinery > 0));
+  check('1935監査: 加賀キューは1935年6月完成・平海はキュー・オーガスタ在籍',
+    freshA.buildQueue.find((q) => q.shipName === '加賀')?.daysLeft === 175
+    && freshA.buildQueue.some((q) => q.shipName === '平海')
+    && freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('オーガスタ')
+    && !freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('平海'));
+  check('1935監査: 宋哲元第29軍は張家口・山海関は保安隊',
+    !freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN')
+    && freshA.bases.find((x) => x.id === 'zhangjiakou').groundUnits.some((u) => u.name.includes('第29軍'))
+    && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
+  check('1935監査: 錦承線・仏印縦貫鉄道は1936年開通で初期使用不可',
+    freshA.bases.find((x) => x.id === 'jinzhou').landRoutes.find((r) => r.to === 'chengde')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'sapporo').landRoutes.some((r) => r.to === 'muroran'));
+  check('1935監査: 外交ペア関係値が初期値と同期し独伊中立',
+    globalThis.SolomonHistorical.pair(freshA, 'JP', 'MAN').relation === 80
+    && globalThis.SolomonHistorical.pair(freshA, 'JP', 'DE').relation === 0);
   const lanzhou = state.bases.find((x) => x.id === 'lanzhou');
   check('蘭州に玉門油田が稼働していない', !(lanzhou.industry?.oilField > 0));
 }
@@ -331,10 +350,11 @@ for (const id of ['rabaul', 'guadalcanal']) {
 }
 // B段階格下げ・都市拠点
 {
-  const truk = state.bases.find((b) => b.id === 'truk');
-  check('トラックは1935年未開発', truk.portLv === 2 && truk.airbaseLv === 0);
-  const synTotal = state.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.syntheticFuel||0),0);
-  const aluTotal = state.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.aluminumSmelter||0),0);
+  const fresh1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const truk = fresh1935.bases.find((b) => b.id === 'truk');
+  check('トラックは1935年未開発', truk.portLv === 2 && truk.airbaseLv === 0 && !truk.isDockyard);
+  const synTotal = fresh1935.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.syntheticFuel||0),0);
+  const aluTotal = fresh1935.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.aluminumSmelter||0),0);
   check('人造石油は撫順1のみ', synTotal === 1, `syn=${synTotal}`);
   check('アルミ精錬は中京1のみ', aluTotal === 1, `alu=${aluTotal}`);
   check('都市拠点が追加されている', ['sapporo','sendai','hiroshima','kagoshima'].every((id)=>state.bases.some((b)=>b.id===id)));
@@ -393,7 +413,7 @@ try {
   const hist = globalThis.SolomonHistorical;
   check('1935年タイ・仏印・独伊は枢軸固定でない', api.getAllianceKey('TH')==='NEUTRAL' && api.getAllianceKey('FR')==='NEUTRAL' && api.getAllianceKey('DE')==='NEUTRAL');
   check('1935年国共は統一戦線でない', hist.pair(hs,'CN','CCP').alignment==='hostile');
-  check('商船・タンカー船腹がある', hs.historical.shipping.JP.cargo>5000000 && hs.historical.shipping.JP.tanker>500000);
+  check('商船・タンカー船腹が1935年水準（貨物約390万・タンカー約20万トン）', hs.historical.shipping.JP.cargo>3000000 && hs.historical.shipping.JP.cargo<4500000 && hs.historical.shipping.JP.tanker>100000 && hs.historical.shipping.JP.tanker<350000);
   check('動員・搭乗員・熟練工がある', hs.historical.mobilization.JP.aircrew>0 && hs.historical.mobilization.JP.skilled>0);
   check('師団テンプレートが割り当てられる', hs.bases.some(b=>(b.groundUnits||[]).some(u=>u.templateLabel && u.templateQuality>0)));
   const logs=[]; hist.applyDecision(hs,'southern_indochina',true,logs);
@@ -424,15 +444,16 @@ try {
   check('路線容量を超えて予約できない',granted1===capMilitary&&granted2===0,`${granted1}/${granted2}`);
   hs.historical.railStock.JP.coal=NaN;hist.ensureHistoricalSystems(hs);check('壊れた石炭備蓄を正規化する',Number.isFinite(hs.historical.railStock.JP.coal));
   const tokyo=hs.bases.find(b=>b.id==='tokyo'),sendai=hs.bases.find(b=>b.id==='sendai');
-  tokyo.cement=9999;tokyo.iron=9999;tokyo.groundUnits.push({id:'eng_test',owner:'JP',name:'工兵隊',category:'engineer',manpower:1000,orgPct:100,equipment:{}});
-  const newLine=hist.startRailwayConstruction(hs,'tokyo','newRail','sendai');
+  const sapporo=hs.bases.find(b=>b.id==='sapporo'),ominato=hs.bases.find(b=>b.id==='ominato');
+  sapporo.cement=9999;sapporo.iron=9999;sapporo.groundUnits.push({id:'eng_test',owner:'JP',name:'工兵隊',category:'engineer',manpower:1000,orgPct:100,equipment:{}});
+  const newLine=hist.startRailwayConstruction(hs,'sapporo','newRail','ominato');
   check('新線鉄道工事を開始できる',newLine.ok,newLine.reason||'');
-  if(newLine.ok){hist.completeRailwayConstruction(hs,newLine.job,[],'JP');check('新線完成で陸路が追加される',tokyo.landRoutes.some(lr=>lr.to==='sendai')&&sendai.landRoutes.some(lr=>lr.to==='tokyo'));}
+  if(newLine.ok){hist.completeRailwayConstruction(hs,newLine.job,[],'JP');check('新線完成で陸路が追加される',sapporo.landRoutes.some(lr=>lr.to==='ominato')&&ominato.landRoutes.some(lr=>lr.to==='sapporo'));}
   hs.facilityQueue=hs.facilityQueue.filter(q=>q.kind!=='railwayConstruction');const narrow=tokyo.landRoutes.find(lr=>lr.gauge==='narrow'&&lr.kind==='railway');
   const regauge=narrow?hist.startRailwayConstruction(hs,'tokyo','regauge',narrow.railwayId):{ok:false,reason:'対象なし'};
   check('改軌工事を開始できる',regauge.ok,regauge.reason||'');
   if(regauge.ok){hist.completeRailwayConstruction(hs,regauge.job,[],'JP');check('改軌で標準軌になる',hs.historical.railways[narrow.railwayId].gauge==='standard');}
-  check('新線をID参照しても容量がある',hist.effectiveRailCapacity(hs,'sendai|tokyo','JP')>0||hist.effectiveRailCapacity(hs,'tokyo|sendai','JP')>0);
+  check('新線をID参照しても容量がある',hist.effectiveRailCapacity(hs,'sapporo|ominato','JP')>0||hist.effectiveRailCapacity(hs,'ominato|sapporo','JP')>0);
   check('初期鉄道工兵が配備されている',tokyo.groundUnits.some(u=>u.category==='engineer'&&u.manpower>=500));
   hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1000);hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1001);
   const beforeManpower=hs.historical.mobilization.JP.manpower;const form=hist.startUnitFormation(hs,'tokyo','signals');
@@ -941,9 +962,10 @@ try {
   global.document.body = { appendChild: () => {} };
   const fresh = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const beiping = fresh.bases.find((b) => b.id === 'beiping');
+  const zhangjiakou = fresh.bases.find((b) => b.id === 'zhangjiakou');
   globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
-  check('初期兵科分割で歩兵が主力になる', (() => { const units = beiping.groundUnits; const jpInf = units.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = units.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); return jpInf?.manpower > 900 && cnInf?.manpower > 4000; })(),
-    beiping.groundUnits.map((u) => `${u.name}:${u.manpower}`).join('・'));
+  check('初期兵科分割で歩兵が主力になる', (() => { const jpInf = beiping.groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = zhangjiakou.groundUnits.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); return jpInf?.manpower > 900 && cnInf?.manpower > 4000; })(),
+    beiping.groundUnits.concat(zhangjiakou.groundUnits).map((u) => `${u.name}:${u.manpower}`).join('・'));
   check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
     createdModal?.innerHTML?.slice(0, 120));
 } catch (e) { check('識別図譜が描画できる', false, e.stack); }
@@ -1183,10 +1205,9 @@ try {
       tree.isItemUnlocked({ unlockedTechs: ['jp_nav_cv_mass_plan'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
       && tree.isItemUnlocked({ unlockedTechs: ['jp_nav_shokaku_std'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
       && !tree.isItemUnlocked(empty, 'JP', 'ship', 'shokaku_cv', 1940));
-    check('解禁判定: reqTech と unlock の両方が必要な兵器（蒼龍型）は片方では解禁しない',
+    check('解禁判定: 蒼龍型は自ノードで解禁し条約脱退研究を前提にしない',
       !tree.isItemUnlocked({ unlockedTechs: ['jp_nav_treaty_exit'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940)
-      && !tree.isItemUnlocked({ unlockedTechs: ['jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940)
-      && tree.isItemUnlocked({ unlockedTechs: ['jp_nav_treaty_exit', 'jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940));
+      && tree.isItemUnlocked({ unlockedTechs: ['jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940));
     check('解禁判定: 状態なしは生産カタログでは未解禁・識別図譜では reqTech を問わない',
       !tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948)
       && tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948, { strictReqTech: false })

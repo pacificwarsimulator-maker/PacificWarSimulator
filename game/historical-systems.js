@@ -7,7 +7,7 @@ const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min)
 let activeState = null;
 
 const SHIPPING_BASE = {
-JP:{cargo:5600000,tanker:700000}, US:{cargo:9000000,tanker:2500000}, UK:{cargo:14000000,tanker:3000000},
+JP:{cargo:3900000,tanker:200000}, US:{cargo:9000000,tanker:2500000}, UK:{cargo:14000000,tanker:3000000},
 NL:{cargo:2500000,tanker:700000}, AU:{cargo:900000,tanker:100000}, IT:{cargo:3000000,tanker:400000},
 DE:{cargo:4000000,tanker:500000}, CN:{cargo:600000,tanker:50000}, CCP:{cargo:20000,tanker:0},
 MAN:{cargo:300000,tanker:30000}, TH:{cargo:250000,tanker:30000}, FR:{cargo:2500000,tanker:400000}
@@ -27,7 +27,7 @@ TH:{manpower:900000,skilled:180000,aircrew:700,aircrewQuality:55,navalCrew:12000
 FR:{manpower:3500000,skilled:1100000,aircrew:7000,aircrewQuality:68,navalCrew:90000,seamen:60000}
 };
 const RAIL_STOCK_BASE={
-JP:{locomotives:4200,wagons:68000,coal:9000},US:{locomotives:50000,wagons:1800000,coal:120000},UK:{locomotives:20000,wagons:650000,coal:60000},
+JP:{locomotives:4200,wagons:75000,coal:9000},US:{locomotives:50000,wagons:1800000,coal:120000},UK:{locomotives:20000,wagons:650000,coal:60000},
 NL:{locomotives:900,wagons:22000,coal:5000},AU:{locomotives:2200,wagons:45000,coal:9000},IT:{locomotives:5500,wagons:110000,coal:9000},
 DE:{locomotives:22000,wagons:600000,coal:70000},CN:{locomotives:1200,wagons:12000,coal:3500},CCP:{locomotives:80,wagons:800,coal:300},
 MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coal:900},FR:{locomotives:16000,wagons:450000,coal:45000}};
@@ -80,7 +80,7 @@ if (!h.diplomacyPairs) h.diplomacyPairs={};
 FACTIONS.forEach((a)=>FACTIONS.forEach((b)=>{
 if (a>=b) return;
 const k=pairKey(a,b);
-if (!h.diplomacyPairs[k]) h.diplomacyPairs[k]={relation:0,alignment:defaultAlignment(a,b,year,month),war:historicalWar(a,b,year,month),access:false};
+if (!h.diplomacyPairs[k]) { const initRel=(a==='JP'||b==='JP')?(global.SolomonStrategicWorld?.INITIAL_DIPLOMACY?.[a==='JP'?b:a]||0):0; h.diplomacyPairs[k]={relation:initRel,alignment:defaultAlignment(a,b,year,month),war:historicalWar(a,b,year,month),access:false}; }
 }));
 if (!h.embargo) h.embargo={};
 ['US','UK','NL','AU','FR'].forEach((p)=>{ if(h.embargo[p]==null)h.embargo[p]=0;});
@@ -155,6 +155,7 @@ const p=pair(state,state.playerSide||'JP',partner); p.relation=state.diplomacy[p
 }
 function embargoMultiplier(state,partner,resourceKey) {
 const h=ensureHistoricalSystems(state), level=h.embargo[partner]||0;
+if (partner==='AU'&&resourceKey==='ironOre'&&h.flags?.auIronEmbargo) return 0;
 if (level<=0) return 1;
 if (level===1) return ['avgas','iron','ironOre'].includes(resourceKey)?0.5:0.85;
 if (level===2) return ['iron','ironOre','bauxite','aluminum'].includes(resourceKey)?0.25:resourceKey==='crudeOil'?0.7:0.6;
@@ -233,6 +234,7 @@ return {ok:true};
 function processTimeline(state,date,logs) {
 const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timelineDone)h.timelineDone={}; const once=(id,fn)=>{if(!h.timelineDone[id]){h.timelineDone[id]=true;fn();}};
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
+if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
 if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
 if (at(1939,9)) { h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true});}
 if (at(1940,6)) { h.europe.franceFallen=true; setPair(state,'JP','FR',{alignment:'vichy'});}
@@ -446,8 +448,7 @@ const NEW_LINE_CANDIDATES=[
 {from:'chongqing',to:'kunming',name:'川滇鉄道（重慶—昆明）',via:[[28.5,105.5],[27.0,104.5],[25.8,103.5]]},
 {from:'xian',to:'zhengzhou',name:'隴海線短絡（西安—鄭州）',via:[[34.8,110.5],[34.7,112.0]]},
 {from:'mukden',to:'beiping',name:'京奉線（奉天—山海関—北平）',via:[[40.8,121.8],[40.0,119.8],[39.8,118.0]]},
-{from:'sapporo',to:'muroran',name:'函館・室蘭本線連絡（札幌—室蘭）',via:[[42.8,141.2],[42.5,141.0]]},
-{from:'sendai',to:'tokyo',name:'東北本線短絡（仙台—京浜）',via:[[37.8,140.8],[36.8,140.5]]}];
+{from:'sapporo',to:'ominato',name:'函館本線・青函連絡（札幌—大湊）',via:[[42.8,141.2],[41.9,141.3]]}];
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];
 (base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)out.push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
 if(rec.kind==='railway'&&rec.gauge&&rec.gauge!=='standard')out.push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});

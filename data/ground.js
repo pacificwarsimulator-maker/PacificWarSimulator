@@ -36,7 +36,7 @@
     ['cn_75mm_field', 'ボフォース／クルップ75mm野砲', 'artillery', 2, { owner: 'CN', softAttack: 11, hardAttack: 5, coastalAttack: 6, towWeight: 1, speedMul: 0.85, note: '中華民国国民革命軍の主力師団野砲・陣地防衛に広く配備' }],
     ['cn_20mm_aa', 'ゾロターン20mm対空機関砲', 'antiAir', 1, { owner: 'CN', airAttack: 8, softAttack: 5, defense: 5, towWeight: 1, speedMul: 0.85, note: '中華民国軍の主要都市・飛行場防空を担う20mm機関砲' }],
     ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, speedMul: 0.95, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う', build: mkGroundBuild(1935, 6, 21, [95, 105, 130], [30, 35, 45]) }],
-    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, speedMul: 0.95, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効', build: mkGroundBuild(1937, 6, 24, [125, 140, 175], [40, 45, 65], 'jp_wpn_chiha', [27,1936,540,1,0,'jp_army_1937',{'desc':'九七式中戦車の設計・量産体制を確立（チハ系譜の起点）'}]) }],
+    ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, speedMul: 0.95, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効', build: mkGroundBuild(1937, 6, 24, [125, 140, 175], [40, 45, 65], 'jp_wpn_chiha', [27,1936,540,1,0,'jp_arm_inf_1936',{'desc':'九七式中戦車の設計・量産体制を確立（チハ系譜の起点）'}]) }],
     ['truck', '軍用トラック（輜重自動車）', 'logistics', 2, { owner: 'BOTH', speedMul: 1.8, supplyCap: 30, towCap: 2, note: '後方輸送と砲牽引を担う。道路で高速、保有糧食量が増えるが燃料を消費', build: mkGroundBuild(1935, 12, 15, [70, 40, 90], [20, 10, 30]) }],
     ['horse', '軍馬・輜重馬', 'logistics', 1, { owner: 'BOTH', speedMul: 1.25, supplyCap: 12, towCap: 1, note: '燃料不要の後方輸送と砲牽引。悪路に強いが速度と積載はトラックに劣る', build: mkGroundBuild(1935, 20, 12, [30, 20, 40], [10, 5, 15]) }],
     ['type38_75mm', '三八式75mm野砲', 'artillery', 2, { owner: 'JP', softAttack: 10, hardAttack: 4, coastalAttack: 5, towWeight: 1, speedMul: 0.85, note: '日本陸軍の標準師団野砲。馬匹牽引が基本', build: mkGroundBuild(1935, 8, 18, [55, 95, 80], [18, 30, 28]) }],
@@ -412,7 +412,7 @@
     if (isAllied(base.owner, side)) sources.push(base);
     (base.landRoutes || []).forEach((lr) => {
       const dst = baseList.find((x) => x.id === lr.to);
-      if (dst && isAllied(dst.owner, side) && !sources.includes(dst) && (global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0) sources.push(dst);
+      if (dst && isAllied(dst.owner, side) && !sources.includes(dst) && (lr.openedYear||0)<=(battleState?.eraYear||1935) && (global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0) sources.push(dst);
     });
     let remaining = need, paid = 0;
     sources.forEach((src) => {
