@@ -93,7 +93,7 @@
     const isDayOrTwilight = phase !== 'night';
     if (battleState.mode === 'strategic') treeApi?.advanceFactionResearchAndDoctrine?.(battleState, 1 / 24, true);
 
-    const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH'];
+    const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
     const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
@@ -489,25 +489,26 @@
     const rolePoints = { CV: 120, BB: 110, CA: 55, CS: 45, AV: 40, CL: 32, DD: 18, APD: 16, TP: 24, PB: 12, SS: 22 };
     const mkStat = () => ({ sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 });
     const stats = { AXIS: mkStat(), ALLIES: mkStat() };
-    (logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH']).forEach((code) => { stats[code] = mkStat(); });
+    (logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']).forEach((code) => { stats[code] = mkStat(); });
 
     const inspectFleetList = (list, isWithdrawn) => (list || []).forEach((f) => {
       const side = f.owner, ak = logi.getAllianceKey?.(side);
-      if (!stats[side] || !stats[ak]) return;
+      if (!stats[side]) stats[side] = mkStat();
+      const bucket = stats[ak] && ak !== side ? stats[ak] : null;
       (f.ships || []).forEach((sh) => {
         const sc = shipApi?.SHIP_CLASSES?.[sh.classKey] || { role: 'DD' }, pts = rolePoints[sc.role] || 15;
         if (sh.sunk) {
           if (sh.sunkReason === '母潜へ収容完了') return;
           const entry = `${sh.name}(${shipApi?.SHIP_ROLE_DEFS?.[sc.role]?.short || sc.role})`;
           stats[side].sunk.push(entry); stats[side].lossPts += pts;
-          stats[ak].sunk.push(entry); stats[ak].lossPts += pts;
+          if (bucket) { bucket.sunk.push(entry); bucket.lossPts += pts; }
         } else if (isWithdrawn) {
-          stats[side].withdrawn.push(sh.name); stats[ak].withdrawn.push(sh.name);
+          stats[side].withdrawn.push(sh.name); if (bucket) bucket.withdrawn.push(sh.name);
         } else if ((shipApi?.getShipEffectiveStats ? shipApi.getShipEffectiveStats(sh) : { severity: 0 }).severity >= 3) {
           stats[side].heavyDamaged.push(sh.name); stats[side].lossPts += Math.round(pts * 0.45);
-          stats[ak].heavyDamaged.push(sh.name); stats[ak].lossPts += Math.round(pts * 0.45);
+          if (bucket) { bucket.heavyDamaged.push(sh.name); bucket.lossPts += Math.round(pts * 0.45); }
         } else {
-          stats[side].active.push(sh.name); stats[ak].active.push(sh.name);
+          stats[side].active.push(sh.name); if (bucket) bucket.active.push(sh.name);
         }
       });
     });
@@ -529,7 +530,10 @@
     const axisNet = stats.AXIS.basePts + stats.ALLIES.lossPts - stats.AXIS.lossPts;
     const alliesNet = stats.ALLIES.basePts + stats.AXIS.lossPts - stats.ALLIES.lossPts;
     const playerSide = battleState?.playerSide || 'JP';
-    const playerDiff = (logi.getAllianceKey?.(playerSide) === 'AXIS' ? 1 : -1) * (axisNet - alliesNet);
+    const playerAlliance = logi.getAllianceKey?.(playerSide);
+    const playerDiff = playerAlliance === 'AXIS' ? (axisNet - alliesNet)
+      : playerAlliance === 'ALLIES' ? -(axisNet - alliesNet)
+      : (Object.entries(stats).filter(([code]) => !['AXIS', 'ALLIES', playerSide].includes(code) && logi.isEnemyFaction?.(code, playerSide)).reduce((a, [, s]) => a + s.lossPts, 0) - (stats[playerSide]?.lossPts || 0));
     const verdict = playerDiff >= 140
       ? `${logi.ownerLabel(playerSide)} 決定的大勝利`
       : playerDiff >= 55

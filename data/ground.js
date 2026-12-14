@@ -519,9 +519,10 @@
       return { logs, combatMarkers, report };
     }
 
-    const baseAlliance = getAlliance(base.owner);
-    const defUnitsAll = units.filter((u) => getAlliance(u.owner) === baseAlliance);
-    const attUnitsAll = units.filter((u) => getAlliance(u.owner) !== baseAlliance);
+    // 攻守は外交ペア基準: 守備=拠点所有者と同盟、攻撃=所有者と敵対・交戦（中立第三者は不参加）
+    const isEnemy = logistics?.isEnemyFaction || ((a, b) => a !== b && getAlliance(a) !== getAlliance(b));
+    const defUnitsAll = units.filter((u) => isAllied(u.owner, base.owner));
+    const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner));
     const attSide = attUnitsAll[0]?.owner || null;
     const defSide = base.owner;
     if (base.groundBattle?.attackerSide && attSide && !isAllied(base.groundBattle.attackerSide, attSide)) {
@@ -584,8 +585,8 @@
     const currentSides = () => {
       const cur = activeUnits();
       return {
-        att: cur.filter((u) => getAlliance(u.owner) !== baseAlliance),
-        def: cur.filter((u) => getAlliance(u.owner) === baseAlliance)
+        att: cur.filter((u) => isEnemy(u.owner, base.owner)),
+        def: cur.filter((u) => isAllied(u.owner, base.owner))
       };
     };
 
