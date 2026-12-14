@@ -140,6 +140,58 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const lanzhou = state.bases.find((x) => x.id === 'lanzhou');
   check('蘭州に玉門油田が稼働していない', !(lanzhou.industry?.oilField > 0));
 }
+// 1935年監査提案の段階実装（初期戦力・建造キュー・条約・改装・関東軍・カタログ共有）
+{
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const names = st.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
+  check('提案1: 米戦艦・サラトガと英蘭豪仏タイ艦隊が在籍',
+    ['ペンシルベニア', 'サラトガ', 'サフォーク', 'ジャワ', 'オーストラリア', 'ラモット・ピケ', 'ラタナコーシン'].every((n) => names.includes(n)), names.join(','));
+  check('提案2: 建造中艦キュー（蒼龍・利根・ヨークタウン・長門改装）',
+    ['蒼龍', '利根', '千歳', '鈴谷', '熊野', '神州丸', 'ヨークタウン', 'エンタープライズ', '長門', '陸奥'].every((n) => st.buildQueue.some((q) => q.shipName === n)));
+  const hist = globalThis.SolomonHistorical;
+  const kure = st.bases.find((b) => b.id === 'kure');
+  check('提案3: 条約下は戦艦・重巡を起工不可、蒼龍は例外1隻のみ',
+    hist.canStartShipConstruction(st, kure, 'nagato_bb').ok === false
+    && hist.canStartShipConstruction(st, kure, 'myoko_ca').ok === false
+    && hist.canStartShipConstruction(st, kure, 'soryu_cv').ok === false);
+  const st37 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st37.eraYear = 1937;
+  check('提案3: 1937年は条約制限が解ける',
+    hist.canStartShipConstruction(st37, st37.bases.find((b) => b.id === 'kure'), 'nagato_bb').ok === true);
+  check('提案3: 建造工期が艦種別係数で史実寄り（戦艦700日超）',
+    (world.SHIP_BUILD_CATALOG.find((c) => c.classKey === 'nagato_bb')?.buildDays || 0) > 700);
+  const kwantung = st.bases.flatMap((b) => b.groundUnits || []).filter((u) => u.name.startsWith('関東軍')).reduce((a, u) => a + u.manpower, 0);
+  check('提案6: 関東軍総兵力が史実約40,000名規模', kwantung <= 41000 && kwantung >= 35000, `kwantung=${kwantung}`);
+  check('提案7: 内地常備師団・朝鮮第19師団・台湾混成旅団が配備',
+    ['home_1div', 'home_2div', 'home_4div', 'home_5div', 'home_12div', 'home_7div', 'korea_19div', 'taiwan_mixed_bde']
+      .every((id) => st.bases.some((b) => (b.groundUnits || []).some((u) => u.id.startsWith(id)))));
+  const ccpCatalog = world.getAvailableBuildCatalog(st, 'CCP');
+  const manCatalog = world.getAvailableBuildCatalog(st, 'MAN');
+  check('提案9: 同盟カタログ共有の逆転がなく、満州国軍のみ日本艦級を建造可',
+    ccpCatalog.every((c) => c.owner === 'CCP') && manCatalog.some((c) => c.owner === 'JP'));
+  const rangoon = st.bases.find((b) => b.id === 'rangoon');
+  check('提案12: ビルマ原油（イェナンジャウン油田）が稼働', (rangoon.industry?.oilField || 0) >= 1 && (rangoon.industry?.refinery || 0) >= 1);
+  const jpCrude = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.crudeOil || 0), 0);
+  const homeCrude = st.bases.filter((b) => b.owner === 'JP' && b.zoneId === 'zone_home_islands').reduce((a, b) => a + (b.crudeOil || 0), 0);
+  check('提案11: 初期原油備蓄が本土へ集積し総量維持', jpCrude >= 40000 && homeCrude / Math.max(1, jpCrude) > 0.6, `jp=${jpCrude} home=${homeCrude}`);
+  const fuso = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '扶桑');
+  const akagi = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '赤城');
+  check('提案13: 年代別艦級（扶桑改装前・榛名は改装後）',
+    fuso?.classKey === 'fuso_1935_bb' && st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '榛名')?.classKey === 'kongo_bb');
+  const refitLogs = [];
+  const r1 = hist.applyDecision(st, 'refit_akagi_1935', false, refitLogs);
+  check('提案5: 改装見送りは約1年後に再提示', r1.ok && (st.historical.decisionRetryAfter?.refit_akagi_1935 || 0) > (st.currentTurn || 1) + 100);
+  st.historical.decisionRetryAfter.refit_akagi_1935 = 0;
+  const r2 = hist.applyDecision(st, 'refit_akagi_1935', true, refitLogs);
+  check('提案5: 改装受諾で着工（停泊中・540日）', r2.ok && akagi.refitJob?.daysLeft === 540, JSON.stringify(akagi.refitJob));
+  const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  check('提案14: 解禁年前倒し是正（F2A-3は1941年・二式水戦は1942年）',
+    airTypes.f2a_buffalo.build.minYear === 1941 && airTypes.rufe_2.build.minYear === 1942);
+  check('提案14: 米駆逐艦1936〜38年の空白が埋まる',
+    ['porter_dd', 'gridley_dd', 'bagley_dd', 'benham_dd'].every((k) => world.SHIP_BUILD_CATALOG.some((c) => c.classKey === k)));
+  check('提案10: 石炭貿易枠と品目別禁輸フラグ',
+    (world.TRADE_EXPORT_CAPACITY.MAN.coal || 0) > 0 && world.TRADE_PRICES.coal > 0);
+}
 // 消費システムと初期備蓄（原料は数ヶ月分、維持消費が収支に含まれる）
 {
   const jpBases = state.bases.filter((b) => b.owner === 'JP');

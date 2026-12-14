@@ -83,20 +83,20 @@
   // === 貿易: 各国の輸出可能量（1ターンあたり上限）と価格係数 ===
   // 史実の供給シェアを基礎にする（1935年日本の原油輸入は米国67%・蘭印・英領など）
   const TRADE_EXPORT_CAPACITY = {
-    US: { crudeOil: 700, ironOre: 300, iron: 250, bauxite: 100 },
+    US: { crudeOil: 850, ironOre: 300, iron: 250, bauxite: 100, coal: 200 },
     NL: { crudeOil: 450, bauxite: 250 },
     UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150 },
     AU: { ironOre: 300, bauxite: 150, food: 200 },
     FR: { ironOre: 150, food: 200 },
-    MAN: { ironOre: 450, food: 350, iron: 150 },
+    MAN: { ironOre: 450, food: 350, iron: 150, coal: 300 },
     TH: { food: 250 },
-    CN: { ironOre: 150, food: 200 },
+    CN: { ironOre: 150, food: 200, coal: 150 },
     DE: { iron: 150 }, IT: { iron: 100 }
   };
-  const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5 };
+  const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5, coal: 0.4 };
   // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）
   const INITIAL_TRADE_CONTRACTS = [
-    ['US', 'crudeOil', 600], ['NL', 'crudeOil', 200], ['UK', 'crudeOil', 80],
+    ['US', 'crudeOil', 730], ['NL', 'crudeOil', 200], ['UK', 'crudeOil', 80],
     ['UK', 'ironOre', 300], ['AU', 'ironOre', 50], ['MAN', 'ironOre', 150],
     ['NL', 'bauxite', 200], ['UK', 'bauxite', 100], ['MAN', 'food', 150]
   ].map(([partner, resourceKey, amountPerTurn], i) => ({
@@ -469,11 +469,15 @@
   const resolveOwnersList = (obj) => Array.isArray(obj?.owners) && obj.owners.length ? obj.owners : (obj?.owner === 'BOTH' ? ['JP', 'US'] : [obj?.owner || 'JP']);
   const parseTriple = (v, def) => Array.isArray(v) ? v : [v?.fuel || def[0], v?.ammo || def[1], v?.cement || def[2]];
 
+  // 艦種別建造期間係数: 名目工期を史実の約55〜65%水準へ（戦時標準船は対象外）
+  const ROLE_BUILD_DAY_FACTOR = { BB: 2.6, CV: 2.6, CA: 2.6, CL: 3.0, DD: 2.2, DE: 1.8, PB: 1.8, SS: 2.6, CS: 2.2, CVL: 2.2, CVE: 2.2, AV: 2.2, AR: 2.2, AO: 1.6, TP: 1.6, LSV: 2.2 };
+  const BUILD_DAY_FACTOR_EXEMPT = new Set(['liberty_tp', 't2_tanker_ao', 'tp_2a_standard', 'ao_tl2']);
   function buildShipCatalogFromMaster() {
     return Object.entries(global.SolomonShips?.SHIP_CLASSES || {}).filter(([, sc]) => Boolean(sc?.build)).map(([classKey, sc]) => {
       const b = sc.build, [fuel, ammo, cement] = parseTriple(b.cost, [100, 80, 120]);
       return {
-        classKey, role: sc.role || 'DD', owner: b.owner || sc.owner || 'JP', minYear: b.minYear || 1935, buildDays: b.buildDays || 120, reqTech: b.reqTech || null,
+        classKey, role: sc.role || 'DD', owner: b.owner || sc.owner || 'JP', minYear: b.minYear || 1935,
+        buildDays: Math.round((b.buildDays || 120) * (BUILD_DAY_FACTOR_EXEMPT.has(classKey) ? 1 : (ROLE_BUILD_DAY_FACTOR[sc.role] || 1.4))), reqTech: b.reqTech || null,
         cost: { fuel, ammo, cement },
         resourceCost: b.resourceCost ? { ...b.resourceCost } : { iron: Math.round(cement * 0.85), heavyOil: Math.round(fuel * 0.45), ammo: Math.round(ammo * 0.35), cement: Math.round(cement * 0.35) },
         defaultPrefix: b.prefix || sc.name
@@ -521,7 +525,7 @@
     return true;
   }
 
-  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || Boolean(global.SolomonLogistics?.isAlliedFaction?.(c.owner, owner))) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
+  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
   const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
   const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
 
@@ -619,7 +623,7 @@
       const industryOverride1935 = {
         lanzhou: { oilField: 0, refinery: 0 },       // 玉門油田は1938年発見（潜在鉱床へ）
         lashio: { oilField: 0 },                     // ラシオに油田なし
-        rangoon: { oilField: 0, refinery: 1 },       // シリアム精油所
+        rangoon: { oilField: 1, refinery: 1 },       // イェナンジャウン油田→シリアム精油所（ビルマ原油）
         singapore: { refinery: 0, bauxiteMine: 1, ironMine: 1 }, // 戦前シンガポールに製油所なし
         hong_kong: { refinery: 0 },
         shanghai: { refinery: 0 },
@@ -630,7 +634,7 @@
         konan: { syntheticFuel: 0, aluminumSmelter: 0, civilianFactory: 3 },
         seishin: { syntheticFuel: 0, ironMine: 0, steelWorks: 0 }, // 茂山鉄山開発・清津製鉄所は後年
         fushun: { syntheticFuel: 1, aluminumSmelter: 0 },
-        tokyo: { aluminumSmelter: 0 }, osaka: { aluminumSmelter: 0 }, niigata: { aluminumSmelter: 0 },
+        tokyo: { aluminumSmelter: 0 }, osaka: { aluminumSmelter: 0 }, niigata: { aluminumSmelter: 0, oilField: 1 }, // 国産原油は小規模（輸入依存を史実寄りに）
         mukden: { aluminumSmelter: 0 }, takao_tw: { aluminumSmelter: 0, refinery: 0 }, nagoya: { aluminumSmelter: 1 },
         // B3: 北鮮・朝鮮
         keijo: { militaryFactory: 1 },
@@ -681,7 +685,7 @@
         else if (['xian', 'changsha'].includes(id)) { airLv = 2; }
         else if (id === 'manila') { airLv = 3; }
         else if (id === 'hong_kong') { airLv = 2; }
-        else if (id === 'rangoon') { airLv = 2; }
+        else if (id === 'rangoon') { airLv = 2; name = 'ラングーン・シリアム精油所（イェナンジャウン油田）'; }
         else if (id === 'bangkok') { name = 'バンコク（ドンムアン）'; }
         else if (id === 'batavia') { name = 'パレンバン・バタビア油田地帯（スマトラ油田）'; }
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
@@ -697,11 +701,12 @@
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
         }
         const HIST1935 = {
-          mukden: [{ id: 'kwantung_3div', name: '関東軍 第3師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60, truck: 12 } },
-                   { id: 'kwantung_indep_guard', name: '関東軍 独立守備隊（南満鉄道沿線）', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
-          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
-          tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 20, type38_75mm: 36, horse: 80, jp_cavalry: 6 } }],
-          botanko: [{ id: 'kwantung_north_guard', name: '関東軍 北満警備隊', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 20, type38_75mm: 36, horse: 60 } }],
+          // 関東軍総兵力は史実約40,000名規模（平時編制の師団・独立守備隊・騎兵集団）
+          mukden: [{ id: 'kwantung_3div', name: '関東軍 第3師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42, truck: 8 } },
+                   { id: 'kwantung_indep_guard', name: '関東軍 独立守備隊（南満鉄道沿線）', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: { type92_hmg: 17, type38_75mm: 25, horse: 42 } }],
+          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42 } }],
+          tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 14, type38_75mm: 25, horse: 56, jp_cavalry: 4 } }],
+          botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } }],
           beiping: [{ id: 'china_garrison', name: '支那駐屯軍（天津・北平分遣）', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 20 } }],
           nanjing: [{ id: 'central_87div', name: '中央軍 第87師（教導総隊基幹）', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_75mm_field: 12, cn_37mm_at: 4, cn_20mm_aa: 6, truck: 20 } }],
           shanghai: [{ id: 'central_88div', name: '中央軍 第88師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_75mm_field: 12, cn_37mm_at: 4, cn_20mm_aa: 6, truck: 16 } }],
@@ -713,17 +718,26 @@
           chengdu: [{ id: 'liu_xiang', name: '劉湘 川軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 82, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 24, horse: 30 } }],
           xian: [{ id: 'yang_hucheng', name: '楊虎城 陝西軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 85, equipment: { cn_75mm_field: 10, horse: 40, cn_cavalry: 4 } }],
           lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 8, horse: 120, cn_cavalry: 12 } }],
-          jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 3500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 30 } }],
-          chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 10, type38_75mm: 8, horse: 40, jp_cavalry: 4 } }],
+          jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 20 } }],
+          chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } }],
           shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関保安隊（塘沽協定・非武装地帯）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }],
           zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元 第29軍（張家口・察哈爾）', owner: 'CN', category: 'infantry', manpower: 15000, orgPct: 88, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 40 } }],
           baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（帰綏・包頭）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 60, cn_cavalry: 6 } }],
           kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 12, horse: 20 } }],
-          keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }]
+          keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
+          konan: [{ id: 'korea_19div', name: '朝鮮軍 第19師団（羅南）', owner: 'JP', category: 'infantry', manpower: 9000, orgPct: 100, equipment: { type92_hmg: 18, type91_10cm: 18, type38_75mm: 27, horse: 50 } }],
+          takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
+          // 内地常備師団（平時編制約7,000名、抜粋6個師団）
+          tokyo: [{ id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }],
+          sendai: [{ id: 'home_2div', name: '第2師団（仙台）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          osaka: [{ id: 'home_4div', name: '第4師団（大阪）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }],
+          hiroshima: [{ id: 'home_5div', name: '第5師団（広島）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          kitakyushu: [{ id: 'home_12div', name: '第12師団（久留米）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          sapporo: [{ id: 'home_7div', name: '第7師団（旭川）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 50, jp_cavalry: 4 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
-          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, truck: 8 } }];
+          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 12, type91_10cm: 8, truck: 6 } }];
           return is1935 && ['busan', 'keijo'].includes(id)
             ? [{ id: `${id}_garrison`, name: id === 'busan' ? '釜山・鎮海要塞警備隊' : `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, truck: 8 } }]
             : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, truck: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
@@ -742,9 +756,14 @@
       const initAir1935 = {
         yokosuka: { a2n_90: 18, d1a1_94: 12, h4h_91: 4 }, kure: { a2n_90: 12, b2m_89: 12 },
         sasebo: { a2n_90: 12, h4h_91: 4 },
+        // 海軍水上偵察機の要港配備（九四式水偵）
+        takao_tw: { alf_94: 6 }, ominato: { alf_94: 6 }, maizuru: { alf_94: 4 },
+        palau: { alf_94: 4 }, chichijima: { alf_94: 4 },
         nanjing: { hawk_2: 9 }, shanghai: { hawk_2: 9 }, wuhan: { hawk_2: 6 },
         beiping: { hawk_2: 6 }, guangzhou: { hawk_2: 6 }, kunming: { hawk_2: 6 },
-        pearl_harbor: { p2y_1: 6 }, singapore: { singapore_3: 4 }
+        // 米海軍: サンディエゴ艦上機・哨戒機、マニラ哨戒分遣隊
+        pearl_harbor: { p2y_1: 6 }, san_diego: { f4b_4: 12, sbu_1: 12 }, manila: { p2y_1: 6 },
+        singapore: { singapore_3: 6 }
       };
 
       const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard);
@@ -799,24 +818,33 @@
 
     if (scenarioId === 'long_1935_01_01') {
       const fleets1935 = [
-        // 1935年1月編成: 一航戦=龍驤・鳳翔、二航戦=赤城。比叡は練習艦、加賀・長門・陸奥・霧島・日向は大改装中、最上・三隈は艤装中
+        // 1935年1月編成: 一航戦=龍驤・鳳翔、二航戦=赤城。比叡は練習艦、加賀・長門・陸奥・霧島・日向は大改装中（建造キュー）、最上・三隈は艤装中。
+        // 抜粋率は劇場内戦力に対しBB/CV約40〜60%・CA/CL約1/3・DD/SS約1/10、蘭豪仏タイは地域配備をほぼ全隻。英蘭豪仏タイは代理艦級。
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
-          mkShip('扶桑', 'fuso_bb', { alf_94: 2 }), mkShip('山城', 'fuso_bb', { alf_94: 2 }),
-          mkShip('伊勢', 'ise_bb', { alf_94: 2 }),
-          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('榛名', 'kongo_1935_bb', { alf_94: 2 }),
-          mkShip('龍驤', 'ryujo_cv', { a2n_90: 18, d1a1_94: 9, b2m_89: 9 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
+          mkShip('扶桑', 'fuso_1935_bb', { alf_94: 1 }), mkShip('山城', 'fuso_1935_bb', { alf_94: 1 }),
+          mkShip('伊勢', 'ise_1935_bb', { alf_94: 1 }),
+          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('榛名', 'kongo_bb', { alf_94: 2 }),
+          mkShip('龍驤', 'ryujo_1935_cv', { a2n_90: 12, d1a1_94: 9, b2m_89: 9 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
           mkShip('吹雪', 'fubuki_dd'), mkShip('白雪', 'fubuki_dd'), mkShip('初雪', 'fubuki_dd'), mkShip('叢雲', 'fubuki_dd')
         ]),
-        mkFleet('jp_1935_2nd_fleet', '第二艦隊（二航戦・条約型巡洋艦隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 2900, [
+        mkFleet('jp_1935_2nd_fleet', '第二艦隊（二航戦・条約型巡洋艦隊）', '第二艦隊', 'JP', 'CV', 'double_column', 'yokosuka', 3400, [
           mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
-          mkShip('妙高', 'myoko_ca', { alf_94: 2 }), mkShip('高雄', 'takao_ca', { alf_94: 2 }), mkShip('神通', 'sendai_cl', { alf_94: 1 }),
+          mkShip('妙高', 'myoko_1935_ca', { alf_94: 2 }), mkShip('那智', 'myoko_1935_ca', { alf_94: 2 }),
+          mkShip('高雄', 'takao_early_ca', { alf_94: 2 }), mkShip('愛宕', 'takao_early_ca', { alf_94: 2 }),
+          mkShip('青葉', 'aoba_ca', { alf_94: 2 }), mkShip('加古', 'furutaka_ca', { alf_94: 2 }),
+          mkShip('球磨', 'kuma_cl'), mkShip('長良', 'nagara_cl'), mkShip('神通', 'sendai_cl', { alf_94: 1 }),
           mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
+        ]),
+        mkFleet('jp_1935_yokosuka_guard', '横須賀鎮守府警備隊', '横須賀警備隊', 'JP', 'CL', 'double_column', 'yokosuka', 1800, [
+          mkShip('那珂', 'sendai_cl'), mkShip('暁', 'fubuki_dd'), mkShip('若葉', 'hatsuharu_dd'), mkShip('神川丸', 'av_kamikawa')
         ]),
         mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・上海駐留）', '第三艦隊', 'JP', 'CL', 'double_column', 'shanghai', 2100, [
           mkShip('出雲', 'yingswei_cl'),
           mkShip('天龍', 'tenryu_cl'), mkShip('龍田', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
         ]),
         mkFleet('jp_1935_sub_ron', '呉鎮守府潜水隊（海大型潜水艦）', '呉潜水隊', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊53', 'kaidai_ss')]),
+        mkFleet('jp_1935_sub_i56', '呉鎮守府潜水隊（伊56）', '伊56潜水隊', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊56', 'kaidai_ss')]),
+        mkFleet('jp_1935_sub_ro33', '佐世保鎮守府潜水隊（呂33）', '呂33潜水隊', 'JP', 'SS', 'double_column', 'sasebo', 1000, [mkShip('呂33', 'ro_boat_ss')]),
         mkFleet('jp_1935_south_seas', '南洋警備隊（委任統治領警備・輸送船団）', '南洋警備隊', 'JP', 'TP', 'double_column', 'palau', 1800, [
           mkShip('神風', 'kamikaze_dd'), mkShip('特設輸送船1号', 'tp_transport'), mkShip('特設輸送船2号', 'tp_transport')
         ]),
@@ -832,14 +860,51 @@
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
           mkShip('海圻', 'yingswei_cl'), mkShip('海琛', 'yingswei_cl')
         ]),
-        mkFleet('us_1935_pacific', '米合衆国艦隊・戦闘部隊（サンペドロ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3200, [
-          mkShip('レキシントン', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }), mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ファラガット', 'farragut_dd')
+        // 米合衆国艦隊（サンペドロ母港。レンジャーは1935年1月時点で大西洋側のため除外）
+        mkFleet('us_1935_battle_force', '米合衆国艦隊・戦艦部隊（サンペドロ母港）', '米戦艦部隊', 'US', 'BB', 'line_ahead', 'san_diego', 3800, [
+          mkShip('ペンシルベニア', 'pennsylvania_bb'), mkShip('アリゾナ', 'pennsylvania_bb'),
+          mkShip('ニューメキシコ', 'newmexico_bb'), mkShip('カリフォルニア', 'newmexico_bb'),
+          mkShip('コロラド', 'colorado_bb'), mkShip('ウェストバージニア', 'colorado_bb'),
+          mkShip('オマハ', 'omaha_cl'), mkShip('リッチモンド', 'omaha_cl'),
+          mkShip('クレムソン', 'clemson_dd'), mkShip('ウィップル', 'clemson_dd')
+        ]),
+        mkFleet('us_1935_pacific', '米合衆国艦隊・空母部隊（サンペドロ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
+          mkShip('レキシントン', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
+          mkShip('サラトガ', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
+          mkShip('ラングレー', 'hosho_cv', { f4b_4: 9, sbu_1: 9 }),
+          mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ソルトレイクシティ', 'pensacola_ca'),
+          mkShip('ルイビル', 'northampton_ca'), mkShip('アストリア', 'neworleans_ca'), mkShip('ポートランド', 'portland_ca'),
+          mkShip('ファラガット', 'farragut_dd'), mkShip('デューイ', 'farragut_dd')
         ]),
         mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備隊）', '米アジア警備', 'US', 'CA', 'double_column', 'manila', 1600, [
-          mkShip('オーガスタ', 'northampton_ca'), mkShip('S-38', 's_boat_ss')
+          mkShip('オーガスタ', 'northampton_ca'), mkShip('ピルズベリー', 'clemson_dd'), mkShip('ポープ', 'clemson_dd')
         ]),
-        mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 1800, [
-          mkShip('ケント', 'pensacola_ca'), mkShip('テネドス', 'kamikaze_dd')
+        mkFleet('us_1935_asiatic_sub', '米アジア艦隊潜水隊（S-38）', 'S-38潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-38', 's_boat_ss')]),
+        mkFleet('us_1935_asiatic_sub2', '米アジア艦隊潜水隊（S-40）', 'S-40潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-40', 's_boat_ss')]),
+        // 英支那艦隊・第5巡洋戦隊（香港駐留、カウンティ級・C級・D級は代理艦級）
+        mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 2400, [
+          mkShip('ケント', 'pensacola_ca'), mkShip('サフォーク', 'pensacola_ca'), mkShip('バーウィック', 'pensacola_ca'),
+          mkShip('カラドック', 'kuma_cl'), mkShip('ダンカン', 'kamikaze_dd'), mkShip('ダイアモンド', 'kamikaze_dd'), mkShip('テネドス', 'kamikaze_dd')
+        ]),
+        mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'kaidai_ss')]),
+        // 蘭印艦隊（スラバヤ、ジャワ級・アドミラーレン級は代理艦級。スマトラは予備艦のため除外）
+        mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
+          mkShip('ジャワ', 'omaha_cl'), mkShip('ファン・ガレン', 'kamikaze_dd'),
+          mkShip('ヴィッテ・デ・ヴィット', 'kamikaze_dd'), mkShip('バンケルト', 'kamikaze_dd')
+        ]),
+        mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 's_boat_ss')]),
+        // 豪州艦隊（ブリスベン、カウンティ級・V/W級は代理艦級）
+        mkFleet('au_1935_fleet', '豪州艦隊（ブリスベン駐留）', '豪州艦隊', 'AU', 'CA', 'double_column', 'brisbane', 2000, [
+          mkShip('オーストラリア', 'pensacola_ca'), mkShip('キャンベラ', 'pensacola_ca'),
+          mkShip('スチュアート', 'kamikaze_dd'), mkShip('ヴァンパイア', 'kamikaze_dd'), mkShip('アルバトロス', 'av_kamikawa')
+        ]),
+        // 仏印艦隊（サイゴン、デュゲイ・トルーアン級は代理艦級）
+        mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, [
+          mkShip('ラモット・ピケ', 'kuma_cl'), mkShip('アミラル・シャルネ', 'aux_gunboat')
+        ]),
+        // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
+        mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [
+          mkShip('ラタナコーシン', 'aux_gunboat'), mkShip('スコータイ', 'aux_gunboat'), mkShip('プラ・ルアン', 'kamikaze_dd')
         ])
       ];
       return fleets1935;
@@ -872,15 +937,31 @@
         NL: { crudeOil: 25000 },
         CN: { ironOre: 15000 }
       };
+      // 地理配分: 備蓄は精製・製鉄・精錬拠点と大港湾へ集積させる（総量は不変）
+      const STOCK_WEIGHT = {
+        crudeOil: (b) => (b.industry?.refinery || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
+        ironOre: (b) => (b.industry?.steelWorks || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
+        bauxite: (b) => (b.industry?.aluminumSmelter || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0)
+      };
       Object.entries(INITIAL_STOCK_TARGETS).forEach(([owner, targets]) => {
         const owned = stratBases.filter((b) => b.owner === owner);
         Object.entries(targets).forEach(([key, target]) => {
-          const capTotal = owned.reduce((a, b) => a + (b.maxStock?.[key] || 0), 0);
-          if (!capTotal) return;
-          owned.forEach((b) => {
-            const share = (b.maxStock?.[key] || 0) / capTotal;
-            b[key] = Math.min(b.maxStock?.[key] || 0, Math.round(target * share));
-          });
+          owned.forEach((b) => { b[key] = 0; }); // 汎用初期在庫を置き換え、総量を目標値に一致させる
+          const weightOf = STOCK_WEIGHT[key] || ((b) => b.maxStock?.[key] || 0);
+          let remaining = target;
+          for (let pass = 0; pass < 4 && remaining > 0; pass++) {
+            const open = owned.filter((b) => (b[key] || 0) < (b.maxStock?.[key] || 0) && weightOf(b) > 0);
+            const wTotal = open.reduce((a, b) => a + weightOf(b), 0);
+            if (!open.length || !wTotal) break;
+            let placed = 0;
+            open.forEach((b) => {
+              const want = Math.round(remaining * weightOf(b) / wTotal);
+              const add = Math.min((b.maxStock?.[key] || 0) - (b[key] || 0), want);
+              b[key] = (b[key] || 0) + add; placed += add;
+            });
+            if (!placed) break;
+            remaining -= placed;
+          }
         });
       });
     }
@@ -910,12 +991,40 @@
       rngSeed: (Date.now() ^ 0x85ebca6b) >>> 0,
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {},
       // 1935年1月時点で工事中の艦（加賀=一段甲板化改装1935年6月竣工、最上・三隈=1935年夏竣工、平海=1936年6月完成）
+      // 1935年1月時点で起工済み・改装中の艦（残日数は竣工日までの実日数。改装艦は改装後艦級で竣工）
       buildQueue: (sc.id === 'long_1935_01_01') ? [
         { id: 'build_init_kaga', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kaga_cv', shipName: '加賀', daysLeft: 175, totalDays: 175 },
         { id: 'build_init_mogami', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '最上', daysLeft: 210, totalDays: 210 },
         { id: 'build_init_mikuma', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'mogami_cl', shipName: '三隈', daysLeft: 240, totalDays: 240 },
-        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 535, totalDays: 535 }
-      ] : [], pendingEncounters: [],
+        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 535, totalDays: 535 },
+        { id: 'build_init_shinshumaru', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'lsv_shinshumaru', shipName: '神州丸', daysLeft: 56, totalDays: 56 },
+        { id: 'build_init_ariake', baseId: 'osaka', baseShort: '阪神', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '有明', daysLeft: 83, totalDays: 83 },
+        { id: 'build_init_yugure', baseId: 'maizuru', baseShort: '舞鶴', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '夕暮', daysLeft: 88, totalDays: 88 },
+        { id: 'build_init_i6', baseId: 'osaka', baseShort: '阪神', owner: 'JP', classKey: 'kaidai_ss', shipName: '伊6', daysLeft: 134, totalDays: 134 },
+        { id: 'build_init_ro34', baseId: 'osaka', baseShort: '阪神', owner: 'JP', classKey: 'ro_boat_ss', shipName: '呂34', daysLeft: 150, totalDays: 150 },
+        { id: 'build_init_shiratsuyu', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'shiratsuyu_dd', shipName: '白露', daysLeft: 597, totalDays: 597 },
+        { id: 'build_init_shigure', baseId: 'yokosuka', baseShort: '横須賀', owner: 'JP', classKey: 'shiratsuyu_dd', shipName: '時雨', daysLeft: 615, totalDays: 615 },
+        { id: 'build_init_murasame', baseId: 'osaka', baseShort: '阪神', owner: 'JP', classKey: 'shiratsuyu_dd', shipName: '村雨', daysLeft: 737, totalDays: 737 },
+        { id: 'build_init_yudachi', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'shiratsuyu_dd', shipName: '夕立', daysLeft: 737, totalDays: 737 },
+        { id: 'build_init_suzuya', baseId: 'yokosuka', baseShort: '横須賀', owner: 'JP', classKey: 'mogami_cl', shipName: '鈴谷', daysLeft: 1034, totalDays: 1034 },
+        { id: 'build_init_kumano', baseId: 'osaka', baseShort: '阪神', owner: 'JP', classKey: 'mogami_cl', shipName: '熊野', daysLeft: 1034, totalDays: 1034 },
+        { id: 'build_init_soryu', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'soryu_cv', shipName: '蒼龍', daysLeft: 1093, totalDays: 1093 },
+        { id: 'build_init_chitose', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'chitose_cs', shipName: '千歳', daysLeft: 1301, totalDays: 1301 },
+        { id: 'build_init_tone', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'tone_ca', shipName: '利根', daysLeft: 1419, totalDays: 1419 },
+        { id: 'build_init_nagato', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'nagato_bb', shipName: '長門', daysLeft: 395, totalDays: 395 },
+        { id: 'build_init_kirishima', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kongo_bb', shipName: '霧島', daysLeft: 524, totalDays: 524 },
+        { id: 'build_init_mutsu', baseId: 'yokosuka', baseShort: '横須賀', owner: 'JP', classKey: 'nagato_bb', shipName: '陸奥', daysLeft: 638, totalDays: 638 },
+        { id: 'build_init_hyuga', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'ise_bb', shipName: '日向', daysLeft: 699, totalDays: 699 },
+        // 米国（東海岸建造のためサンフランシスコを竣工地として代理）
+        { id: 'build_init_phelps', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'porter_dd', shipName: 'フェルプス', daysLeft: 421, totalDays: 421 },
+        { id: 'build_init_quincy', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'neworleans_ca', shipName: 'クインシー', daysLeft: 525, totalDays: 525 },
+        { id: 'build_init_porter', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'porter_dd', shipName: 'ポーター', daysLeft: 604, totalDays: 604 },
+        { id: 'build_init_vincennes', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'neworleans_ca', shipName: 'ヴィンセンス', daysLeft: 785, totalDays: 785 },
+        { id: 'build_init_yorktown', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'ヨークタウン', daysLeft: 1003, totalDays: 1003 },
+        { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
+        { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'omaha_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
+        { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'kuma_cl', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
+      ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
     global.SolomonHistorical?.ensureHistoricalSystems?.(state);

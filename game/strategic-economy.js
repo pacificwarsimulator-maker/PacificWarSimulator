@@ -407,7 +407,7 @@
     });
   }
 
-  function startShipRefit(ship, presetKey, base, strategicState = null) {
+  function startShipRefit(ship, presetKey, base, strategicState = null, options = {}) {
     const shipApi = global.SolomonShips;
     if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または泊地データが見つかりません。' };
     if (ship.sunk) return { ok: false, reason: '撃沈された艦艇は改装できません。' };
@@ -436,14 +436,16 @@
     }
     const isMajor = Boolean(preset.convertMap);
     const ironCost = isMajor ? 240 : isFieldMod ? 25 : 100, cementCost = isMajor ? 160 : isFieldMod ? 25 : 80, ammoCost = isMajor ? 150 : isFieldMod ? 25 : 80;
-    const rawDays = isMajor ? 180 : isFieldMod ? 6 : 18;
+    const rawDays = preset.days || (isMajor ? 180 : isFieldMod ? 6 : 18);
     const days = Math.max(3, Math.round(rawDays / arBonus.repairBonus)), hasIron = typeof base.iron === 'number';
-    if ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost) {
+    if (!options.waiveCost && ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost)) {
       return { ok: false, reason: `${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}・弾薬${ammoCost}）。` };
     }
 
-    if (hasIron) base.iron -= ironCost;
-    base.cement -= cementCost; base.ammo -= ammoCost;
+    if (!options.waiveCost) {
+      if (hasIron) base.iron -= ironCost;
+      base.cement -= cementCost; base.ammo -= ammoCost;
+    }
     ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, baseId: base.id };
     return { ok: true, label: preset.label, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
@@ -478,7 +480,8 @@
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
 
     const eraYear = strategicState.eraYear || 1942;
-    const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && isFriendly(c.owner, base.owner));
+    // 艦艇カタログ共有は傀儡関係（満州国軍が日本艦級を建造）のみに限定し、同盟国の主力艦建造逆転を防ぐ
+    const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && (c.owner === base.owner || (c.owner === 'JP' && base.owner === 'MAN')));
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
       return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };

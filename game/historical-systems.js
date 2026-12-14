@@ -38,8 +38,20 @@ tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟�
 soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（現行仕様では援助量への直接効果はありません）'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
-thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'バンコクとラングーンを結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。バンコクのセメント・鉄鋼を消費し、工期は約420日です。条件未達なら次ターン以降に再提示されます。'}
+thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'バンコクとラングーンを結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。バンコクのセメント・鉄鋼を消費し、工期は約420日です。条件未達なら次ターン以降に再提示されます。'},
+// 改装判断（史実の近代化改装時期。見送りは約1年後に再提示、改装前仕様のままでは対空等が劣る）
+refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_ise_1935:{year:1935,month:12,category:'改装判断',shipName:'伊勢',fromClass:'ise_1935_bb',presetKey:'ise_modernize',title:'伊勢 近代化大改装',body:'伊勢を近代化大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強・格納庫増設改装',body:'龍驤を船体補強・格納庫増設改装（約180日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_myoko_1937:{year:1937,month:4,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第二次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_nachi_1937:{year:1937,month:10,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第二次改装',body:'那智を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'}
 };
+const REFIT_DECISION_IDS = Object.keys(DECISIONS).filter((id) => DECISIONS[id].category === '改装判断');
 
 function defaultAlignment(a,b,year=1935,month=1) {
 const k=pairKey(a,b);
@@ -156,6 +168,8 @@ const p=pair(state,state.playerSide||'JP',partner); p.relation=state.diplomacy[p
 function embargoMultiplier(state,partner,resourceKey) {
 const h=ensureHistoricalSystems(state), level=h.embargo[partner]||0;
 if (partner==='AU'&&resourceKey==='ironOre'&&h.flags?.auIronEmbargo) return 0;
+if (partner==='US'&&h.flags?.usMoralEmbargo1938&&['avgas'].includes(resourceKey)) return Math.min(level>0?1:1,0.3);
+if (partner==='US'&&h.flags?.usScrapEmbargo1940&&['iron','ironOre'].includes(resourceKey)) return 0.1;
 if (level<=0) return 1;
 if (level===1) return ['avgas','iron','ironOre'].includes(resourceKey)?0.5:0.85;
 if (level===2) return ['iron','ironOre','bauxite','aluminum'].includes(resourceKey)?0.25:resourceKey==='crudeOil'?0.7:0.6;
@@ -196,9 +210,31 @@ if ((h.decisionRetryAfter?.[id]||0)>(state.currentTurn||1)) return;
 if ((state.playerSide||'JP')==='JP') { h.pendingDecisions.push(id); logs?.push(`${DECISIONS[id].title}について判断が必要です。`);}
 else applyDecision(state,id,true,logs);
 }
+function findRefitTarget(state,def) {
+for (const f of (state.fleets||[])) { const sh=(f.ships||[]).find(x=>!x.sunk&&x.name===def.shipName&&x.classKey===def.fromClass); if (sh) return {fleet:f,ship:sh}; }
+return null;
+}
+function tryStartRefitDecision(state,id,logs) {
+const h=ensureHistoricalSystems(state), def=DECISIONS[id];
+const found=findRefitTarget(state,def);
+if (!found) { h.decisionsDone[id]='accepted'; return {ok:true,skipped:true}; }
+const base=(state.bases||[]).find(b=>b.id===found.fleet.dockedBaseId);
+const retry=(reason)=>{ delete h.decisionsDone[id]; h.decisionRetryAfter=h.decisionRetryAfter||{}; h.decisionRetryAfter[id]=(state.currentTurn||1)+40; logs.push(`${def.title}は現時点では着工できません（${reason}）。約4か月後に再提示されます。`); return {ok:false,reason}; };
+if (!base || (base.portLv||0)<4) return retry('港湾Lv4以上の軍港への停泊が必要');
+if (found.ship.refitJob || found.ship.repairJob) return retry('工事・修理中');
+const r=global.SolomonStrategicEconomy?.startShipRefit?.(found.ship,def.presetKey,base,state,{waiveCost:true});
+if (!r?.ok) return retry(r?.reason||'改装システム未初期化');
+h.decisionsDone[id]='accepted';
+logs.push(`【改装着工】${def.shipName}は${base.short}で「${r.label}」工事に入りました（約${r.days}日）。`);
+return {ok:true};
+}
 function applyDecision(state,id,accept,logs=[]) {
 const h=ensureHistoricalSystems(state);
 h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);
+if (DECISIONS[id]?.category==='改装判断') {
+if (!accept) { h.decisionRetryAfter=h.decisionRetryAfter||{}; h.decisionRetryAfter[id]=(state.currentTurn||1)+120; logs.push(`${DECISIONS[id].title}を見送りました。約1年後に再検討します。`); return {ok:true}; }
+return tryStartRefitDecision(state,id,logs);
+}
 h.decisionsDone[id]=accept?'accepted':'declined';
 if (!accept) { logs.push(`${DECISIONS[id]?.title||id}を見送りました。`); return {ok:true};}
 if (id==='wang_regime') {
@@ -245,6 +281,9 @@ if (at(1941,6)) h.europe.barbarossa=true;
 if (at(1941,7)) queueDecision(state,'southern_indochina',logs);
 if (at(1942,6)) queueDecision(state,'thai_burma_railway',logs);
 if (at(1941,12)) once('pacific1941',()=>{if(h.flags.southernIndochina){['US','UK','NL','AU'].forEach(p=>setPair(state,'JP',p,{alignment:'hostile',war:true}));queueDecision(state,'thai_access',logs);}});
+REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
+if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空機・航空燃料の対日輸出を制限しました。'); });
+if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。鉄鋼・鉄鉱石の米国からの輸入がほぼ停止します。'); });
 if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});});
 if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});});
 if (at(1945,8)) h.europe.sovietEntry=true;
@@ -334,8 +373,16 @@ return 4;
 function canStartShipConstruction(state,base,classKey) {
 ensureHistoricalSystems(state);
 const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role||'DD';
+// ワシントン・ロンドン条約下（1936年末まで）: 日米英の主力艦新規起工禁止、日本重巡は保有枠充足。
+// 蒼龍・ヨークタウンは1934年起工済みの条約内建造として各1隻まで例外（初期キュー分）。
+if ((state.eraYear||1935)<=1936 && ['JP','US','UK'].includes(base.owner) && ['BB','CV','CA'].includes(role)) {
+const allow={soryu_cv:1,yorktown_cv:1}[classKey]||0;
+const existing=(state.fleets||[]).filter(f=>f.owner===base.owner).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk&&sh.classKey===classKey).length,0)
++(state.buildQueue||[]).filter(q=>q.owner===base.owner&&q.classKey===classKey).length;
+if (existing>=allow) return {ok:false,reason:`軍縮条約下（1936年末まで）は${role==='CA'?'8インチ砲巡洋艦の保有枠超過':'主力艦の新規起工が禁止'}のため起工できません。無条約時代（1937年〜）に解禁されます。`};
+}
 const slots=shipyardSlots(base,role);
-const used=(state.buildQueue||[]).filter(q=>q.baseId===base.id).filter(q=>{
+const used=(state.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit).filter(q=>{
 const r=global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD';
 return (['BB','CV'].includes(role)&&['BB','CV'].includes(r))||(!['BB','CV'].includes(role)&&!['BB','CV'].includes(r));
 }).length;

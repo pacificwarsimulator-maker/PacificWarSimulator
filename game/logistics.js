@@ -278,7 +278,7 @@
 
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 's_boat_ss'],
-    US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_cv', 'chitose_cs', 'fuso_bb', 'ise_bb', 'kongo_1935_bb', 'nagato_bb', 'takao_ca', 'takao_early_ca', 'myoko_ca', 'mogami_cl', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss']
+    US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_1935_cv', 'chitose_cs', 'fuso_1935_bb', 'ise_1935_bb', 'kongo_1935_bb', 'nagato_bb', 'takao_early_ca', 'myoko_1935_ca', 'mogami_cl', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss']
   };
   const PREWAR_KNOWN_AIR = { JP: ['hawk_2', 'p2y_1', 'f4b_4', 'sbu_1'], US: ['a2n_90', 'd1a1_94', 'b2m_89', 'h4h_91', 'alf_94'] };
 

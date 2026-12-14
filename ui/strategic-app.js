@@ -684,7 +684,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
         if(index>=decisions.length)return done();
         const id=decisions[index], def=window.SolomonHistorical?.DECISIONS?.[id]; if(!def)return showDecision(index+1,done);
         const m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        m.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:92%;color:#e0f2fe;"><b>外交判断：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="display:flex;gap:8px;"><button type="button" class="chip ok" id="hist-yes">実行する</button><button type="button" class="chip" id="hist-no">見送る</button></div></div>`;
+        m.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:92%;color:#e0f2fe;"><b>${def.category||'外交判断'}：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="display:flex;gap:8px;"><button type="button" class="chip ok" id="hist-yes">実行する</button><button type="button" class="chip" id="hist-no">見送る</button></div></div>`;
         document.body.appendChild(m);
         const choose=(accept)=>{const logs=[];window.SolomonHistorical.applyDecision(strategicState,id,accept,logs);logs.forEach(x=>addStratLog(x,'diplomacy'));m.remove();updateAll();showDecision(index+1,done);};
         m.querySelector('#hist-yes').onclick=()=>choose(true);m.querySelector('#hist-no').onclick=()=>choose(false);
