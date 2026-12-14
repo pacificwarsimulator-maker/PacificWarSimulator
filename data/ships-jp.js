@@ -1,7 +1,7 @@
 (function(global) {
   const shipApi = global.SolomonShips;
   if (!shipApi) return;
-  const { mkClass, mkBuild, registerShipClasses } = shipApi;
+  const { mkClass, mkBuild, registerShipClasses, AUX_LABELS } = shipApi;
 
   const BASE_JP_CA = mkClass('JP', '', 'CA', 'ca', [16, 22, 31], [14, 2, 0, 0], [84, 2, 3], [0, 0], [44, 16, 62], ['aa_1944'], '',
     { main: '20.3cm連装砲×5基(10門)', aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm連装機銃×4基(8挺)', torp: '61cm四連装魚雷×4基(16門)', depthCharge: 'なし' },
@@ -13,7 +13,6 @@
     { main: '12.7cm連装砲×3基(6門)', aaGun: 'なし(主砲両用限定的)', mg: '25mm連装機銃×2基(4挺)', torp: '61cm四連装魚雷×2基(8門)', depthCharge: '投射機×2・爆雷36個' },
     { mg1: '前部12.7cm連装砲', mg2: '後部12.7cm連装砲', sec_f: '前部25mm連装機銃', sec_a: '後部25mm連装機銃', torp1: '1番61cm四連装魚雷', torp2: '2番61cm四連装魚雷' });
 
-  const AUX_LABELS = { brg: '艦橋', sec_m: '自衛・防空火器', hull_p: '左舷船倉/タンク', hull_s: '右舷船倉/タンク', eng1: '機関室' };
   const LSV_LABELS = { brg: '艦橋・指揮所', sec_p: '左舷高角・機銃', sec_s: '右舷高角・機銃', hng_a: '格納甲板・大発ウェルドック', hull_p: '左舷船体', hull_s: '右舷船体', eng1: '機関室' };
 
   const JP_SHIP_CLASSES = {

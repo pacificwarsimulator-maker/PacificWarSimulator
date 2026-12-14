@@ -92,6 +92,7 @@
     owner, name, role, layout, ecoKt, cruiseKt, maxKt, aa, asw, cargo, landingCraftCap, buoyancy, torpedoDefense, airCap, surfaceRadarNm, airRadarNm, gunPower, gunPen, torpPower, refitOptions, note, armament, weaponLabels, ...extra
   });
 
+  const AUX_LABELS = { brg: '艦橋', sec_m: '自衛・防空火器', hull_p: '左舷船倉/タンク', hull_s: '右舷船倉/タンク', eng1: '機関室' };
   const mkBuild = (minYear, buildDays, cost, prefix, reqTech = null) => ({ minYear, buildDays, cost, prefix, ...(reqTech ? { reqTech } : {}) });
 
   const SHIP_CLASSES = {};
@@ -679,7 +680,6 @@
     };
   }
 
-  let midgetSeq = 1;
 
 
   function applyConvoyCargoLoss(targetFleet, hitRatio, logs) {
@@ -1253,7 +1253,7 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole,
+    mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole, AUX_LABELS,
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, DAMAGE_CATEGORIES,

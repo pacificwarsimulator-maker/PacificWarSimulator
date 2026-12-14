@@ -1,7 +1,7 @@
 (function(global) {
   const shipApi = global.SolomonShips;
   if (!shipApi) return;
-  const { mkClass, mkBuild, registerShipClasses } = shipApi;
+  const { mkClass, mkBuild, registerShipClasses, AUX_LABELS } = shipApi;
 
   const BASE_US_CV = mkClass('US', '', 'CV', 'cv_us', [16, 22, 30], [22, 2, 0, 0], [106, 2, 80], [0, 65], [12, 4, 0], ['aa_1944'], '',
     { main: 'なし', aaGun: '12.7cm単装高角砲×8基(8門)', mg: '28mm四連装×4・20mm×24', torp: 'なし', depthCharge: 'なし' },
@@ -13,7 +13,6 @@
     { main: '12.7cm単装両用砲×4基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '20mm単装機銃×4挺', torp: '53cm四連装魚雷×2基(8門)', depthCharge: 'K砲×4・爆雷軌条2(約28個)' },
     { mg1: '前部12.7cm単装両用砲', mg2: '後部12.7cm単装両用砲', sec_f: '前部20mm対空機銃', sec_a: '後部20mm対空機銃', torp1: '1番53cm四連装魚雷', torp2: '2番53cm四連装魚雷' });
 
-  const AUX_LABELS = { brg: '艦橋', sec_m: '自衛・防空火器', hull_p: '左舷船倉/タンク', hull_s: '右舷船倉/タンク', eng1: '機関室' };
 
   const ALLIED_SHIP_CLASSES = {
     // === 米軍空母 ===

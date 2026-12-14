@@ -908,6 +908,29 @@ try {
     const uiSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
     check('全タブ表示セル数=ノード数（縦積み描画）', allDisplayed && uiSrc.includes('cellNodes') && !uiSrc.includes('nodes.find((item)'), detail);
   }
+  // 定義→表示の全経路照合: 全タブ合計=定義総数、系譜キーは全て実在、実HTMLのノード集合一致
+  {
+    const tabs = tree.TREE_TABS.map((t) => t.key);
+    let totalsOk = true, detail = '';
+    for (const side of ['JP', 'US']) {
+      const shown = tabs.reduce((a, tab) => a + tree.getTreeNodesByTab(side, tab).length, 0);
+      const defined = (tree.TECH_TREE_DEFS[side] || []).length + (tree.DOCTRINE_TREE_DEFS[side] || []).length;
+      if (shown !== defined) { totalsOk = false; detail += `${side}:${shown}/${defined} `; }
+    }
+    check('全タブ合計ノード数=定義総数（フィルタ落ち検出）', totalsOk, detail);
+    const catalogKeys = new Set([...Object.keys(globalThis.SolomonShips.SHIP_CLASSES), ...Object.keys(air), ...Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES || {})]);
+    const orphanLineage = Object.entries(tree.WEAPON_LINEAGES).flatMap(([ln, keys]) => keys.filter((k) => !catalogKeys.has(k)).map((k) => `${ln}:${k}`));
+    check('系譜キーが全てカタログに実在', orphanLineage.length === 0, orphanLineage.join(','));
+    global.requestAnimationFrame = () => {};
+    const fresh2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    globalThis.SolomonStrategicUI.renderTechModal({ strategicState: fresh2, addStratLog: () => {} });
+    const html = document.getElementById('tech-modal-body').innerHTML;
+    const htmlKeys = new Set([...html.matchAll(/data-node-key="([^"]+)"/g)].map((m) => m[1]));
+    const expectKeys = new Set(tree.getTreeNodesByTab('JP', 'weapon_naval').map((n) => n.key));
+    check('技術モーダル実HTMLのノード集合=定義（表示漏れ検出）',
+      htmlKeys.size === expectKeys.size && [...expectKeys].every((k) => htmlKeys.has(k)),
+      `html=${htmlKeys.size} expect=${expectKeys.size}`);
+  }
   // 魚雷ゲートと旧セーブ是正
   {
     const f1935 = { unlockedTechs: [], techProgress: {}, activeResearchKeys: [], manualTorpedoKey: 'type91_mod7' };

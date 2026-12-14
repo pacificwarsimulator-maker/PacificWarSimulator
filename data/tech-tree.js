@@ -474,7 +474,7 @@
     wildcat: ['f4b_4', 'f4f_3', 'f4f_4', 'fm2'], hellcat: ['f6f_3', 'f6f_hellcat', 'f8f_1'], corsair: ['f4u_1', 'f4u_corsair', 'f4u_4'],
     sbd: ['sbu_1', 'sbd_3', 'sbd_5', 'sb2c_helldiver'], tbf: ['tbd_devastator', 'tbf_1', 'tbm_3', 'ad1'], pby: ['p2y_1', 'pby_5', 'pbm_3'],
     b17: ['b17_e', 'b17_g'], b24: ['b24_d', 'b24_j'], mustang: ['p51_b', 'p51_mustang'], p40: ['p40_e', 'p40_n'], ki46: ['ki46_2', 'ki46_3'],
-    chiha: ['type89_i_go', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
+    chiha: ['type89_iro', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
     sherman: ['m3_lee', 'm4_sherman', 'm4a3_76'], stuart: ['m3_stuart', 'm5_stuart', 'm24_chaffee'],
     tankDestroyer: ['m10_wolverine', 'm36_jackson']
   };
@@ -622,14 +622,9 @@
       surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
       groundAttackMul: 1, groundDefenseMul: 1,
       airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1,
-      groundModernized: false, subTorpFix: false, nukeUnlocked: false,
-      unlockedHulls: [], unlockedUnits: [], unlockedAir: []
+      nukeUnlocked: false
     };
     let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
-
-    const hullSet = new Set();
-    const unitSet = new Set();
-    const airSet = new Set();
 
     (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
       if (!(factionState.unlockedTechs || []).includes(node.key)) return;
@@ -643,13 +638,8 @@
         if (ef[k]) tb[k] = Math.max(tb[k], ef[k]);
       });
       if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
-      if (ef.groundModernized) tb.groundModernized = true;
-      if (ef.subTorpFix) tb.subTorpFix = true;
       if (ef.nukeUnlocked) tb.nukeUnlocked = true;
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
-      if (Array.isArray(ef.unlockHulls)) ef.unlockHulls.forEach((h) => hullSet.add(h));
-      if (Array.isArray(ef.unlockUnits)) ef.unlockUnits.forEach((u) => unitSet.add(u));
-      if (Array.isArray(ef.unlockAir)) ef.unlockAir.forEach((a) => airSet.add(a));
     });
 
     const fb = {};
@@ -701,13 +691,8 @@
       applyRecon(node.recon);
       if (typeof node.radarFirstStrikeProb === 'number') radarProb = Math.max(radarProb, node.radarFirstStrikeProb);
       if (typeof node.maxSubmarines === 'number') maxSubs = Math.max(maxSubs, node.maxSubmarines);
-      if (Array.isArray(node.unlockHulls)) node.unlockHulls.forEach((h) => hullSet.add(h));
-      if (Array.isArray(node.unlockUnits)) node.unlockUnits.forEach((u) => unitSet.add(u));
     });
 
-    tb.unlockedHulls = Array.from(hullSet);
-    tb.unlockedUnits = Array.from(unitSet);
-    tb.unlockedAir = Array.from(airSet);
 
     const defaultTorpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
     const developedTorpKeys = new Set([defaultTorpKey, ...(TECH_TREE_DEFS[baseSide] || [])
@@ -741,42 +726,22 @@
     return reqEntries.some(({ node }) => eraYear >= node.minYear);
   }
 
-  function isHullUnlocked(factionState, side, hullKey, eraYear = 1942) {
-    if (!hullKey) return true;
+  function isUnlockedByEffect(factionState, side, itemKey, effectKey, eraYear, includeDoctrine) {
+    if (!itemKey) return true;
     const baseSide = getTreeBaseSide(side);
     const reqEntries = [
       ...(TECH_TREE_DEFS[baseSide] || [])
-        .filter((n) => Array.isArray(n.effect?.unlockHulls) && n.effect.unlockHulls.includes(hullKey))
+        .filter((n) => Array.isArray(n.effect?.[effectKey]) && n.effect[effectKey].includes(itemKey))
         .map((node) => ({ node, isDoctrine: false })),
-      ...(DOCTRINE_TREE_DEFS[baseSide] || [])
-        .filter((n) => Array.isArray(n.unlockHulls) && n.unlockHulls.includes(hullKey))
-        .map((node) => ({ node, isDoctrine: true }))
+      ...(includeDoctrine ? (DOCTRINE_TREE_DEFS[baseSide] || [])
+        .filter((n) => Array.isArray(n[effectKey]) && n[effectKey].includes(itemKey))
+        .map((node) => ({ node, isDoctrine: true })) : [])
     ];
     return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
   }
-
-  function isUnitUnlocked(factionState, side, unitKey, eraYear = 1942) {
-    if (!unitKey) return true;
-    const baseSide = getTreeBaseSide(side);
-    const reqEntries = [
-      ...(TECH_TREE_DEFS[baseSide] || [])
-        .filter((n) => Array.isArray(n.effect?.unlockUnits) && n.effect.unlockUnits.includes(unitKey))
-        .map((node) => ({ node, isDoctrine: false })),
-      ...(DOCTRINE_TREE_DEFS[baseSide] || [])
-        .filter((n) => Array.isArray(n.unlockUnits) && n.unlockUnits.includes(unitKey))
-        .map((node) => ({ node, isDoctrine: true }))
-    ];
-    return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
-  }
-
-  function isAircraftUnlocked(factionState, side, airKey, eraYear = 1942) {
-    if (!airKey) return true;
-    const baseSide = getTreeBaseSide(side);
-    const reqEntries = (TECH_TREE_DEFS[baseSide] || [])
-      .filter((n) => Array.isArray(n.effect?.unlockAir) && n.effect.unlockAir.includes(airKey))
-      .map((node) => ({ node, isDoctrine: false }));
-    return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
-  }
+  const isHullUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockHulls', eraYear, true);
+  const isUnitUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockUnits', eraYear, true);
+  const isAircraftUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockAir', eraYear, false);
 
   const TECH_STAT_META = {
     buildSpeedMul:       { label: '新造艦建艦速度', kind: 'pctMul', group: '造船・工業' },
