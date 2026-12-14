@@ -240,15 +240,16 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const stPool = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   api.ensureTradePools(stPool);
   stPool.tradePools.US.scrapIron.stock = 0;
-  stPool.tradeContracts.find((c) => c.partner === 'US' && c.resourceKey === 'scrapIron').amountPerTurn = 400;
-  stPool.tradeContracts.filter((c) => c.resourceKey === 'scrapIron' && c.partner !== 'US').forEach((c) => { c.amountPerTurn = 0; });
+  const usScrapContract = stPool.tradeContracts.find((c) => c.partner === 'US' && c.resourceKey === 'scrapIron');
+  usScrapContract.amountPerTurn = 550;
+  stPool.tradeContracts = [usScrapContract]; // プール制限だけを分離して見る（輸出枠制限は別回帰）
   const jpScrapBefore = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
   const usScrapBefore = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
   api.processTradeContracts(stPool, []);
   const jpScrapAfter = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
   const usScrapAfter = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
   check('輸出プール残量で配送が制限される（無限に買えない）',
-    stPool.tradePools.US.scrapIron.lastDelivered < 400 && stPool.tradePools.US.scrapIron.lastDelivered <= api.getTradeSupplyPerTurn(stPool, 'US', 'scrapIron')
+    stPool.tradePools.US.scrapIron.lastDelivered < 550 && stPool.tradePools.US.scrapIron.lastDelivered <= api.getTradeSupplyPerTurn(stPool, 'US', 'scrapIron')
     && jpScrapAfter - jpScrapBefore <= stPool.tradePools.US.scrapIron.lastDelivered + 1,
     `delivered=${stPool.tradePools.US.scrapIron.lastDelivered} jpDelta=${jpScrapAfter - jpScrapBefore}`);
   check('配送分が相手国在庫からも消費される', usScrapAfter < usScrapBefore,
@@ -292,7 +293,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
     moralMachine < 1 && moralMachine > 0.35
     && hist.embargoMultiplier(stEmb, 'US', 'scrapIron') <= 0.02
     && hist.embargoMultiplier(stEmb, 'US', 'machineTools') <= 0.35
-    && api.getTradeCap(stEmb, 'US', 'scrapIron') <= 10,
+    && api.getTradeCap(stEmb, 'US', 'scrapIron') <= 11,
     `moral=${moralMachine} scrapCap=${api.getTradeCap(stEmb, 'US', 'scrapIron')}`);
   // 石炭貿易の実到着（プール消費・鉄道備蓄・商船燃料）
   const stCoal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -1665,8 +1666,9 @@ try {
   {
     const st41 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(st41);
+    st41.historical.flags.southernIndochina = true;
     hist.processHistoricalSystems(st41, { year: 1941, month: 12 }, []);
-    check('ステップ2-2: 1941年12月に米英蘭豪中が共同交戦関係になる',
+    check('ステップ2-2: 南部仏印進駐後の1941年12月に米英蘭豪中が共同交戦関係になる',
       hist.relationOf('US', 'UK', st41) === 'friendly' && hist.relationOf('NL', 'AU', st41) === 'friendly'
       && hist.relationOf('CN', 'US', st41) === 'friendly');
     // 旧セーブの一括同盟が年代既定へ移行する
@@ -1674,8 +1676,9 @@ try {
     const hOld = hist.ensureHistoricalSystems(stOld);
     hOld.diplomacyPairs['UK-US'].alignment = 'ally';
     hOld.diplomacyPairs['JP-US'].alignment = 'hostile';
+    delete hOld.diplomacyMigrationDone; // 移行フラグのない旧セーブを再現
     hist.ensureHistoricalSystems(stOld);
-    check('ステップ2-2: 旧セーブの一括同盟・敵対が年代既定へ移行する',
+    check('ステップ2-2: 旧セーブの一括同盟・敵対が年代既定へ移行する（初回のみ）',
       hOld.diplomacyPairs['UK-US'].alignment === 'neutral' && hOld.diplomacyPairs['JP-US'].alignment === 'neutral');
     // 貿易優遇は外交ペア基準
     const capNeutral = globalThis.SolomonStrategicTrade.getTradeCap(stOld, 'DE', 'machineTools');
@@ -1684,6 +1687,288 @@ try {
     check('ステップ2-2: 同盟国との貿易上限に優遇が付く', capAlly > capNeutral, `${capNeutral} -> ${capAlly}`);
   }
 } catch (e) { check('ステップ2第2段階回帰', false, e.stack); }
+
+
+// ステップ2監査回帰: 禁輸min・石炭二重計上・外交移行/1941年12月・補充停止・表示/輸出枠・中項目
+try {
+  const hist = globalThis.SolomonHistorical;
+  const trade = globalThis.SolomonStrategicTrade;
+  const transport = globalThis.SolomonStrategicTransport;
+  const ai = globalThis.SolomonStrategicAI;
+  const fresh = () => { const st = world.createStrategicScenarioState('long_1935_01_01', 'JP'); hist.ensureHistoricalSystems(st); return st; };
+
+  // 高1: 全面禁輸Lv4/Lv3が個別フラグに上書きされて緩まない（小さい方）
+  {
+    const st = fresh();
+    st.historical.flags.usScrapEmbargo1940 = true;
+    st.historical.flags.usMoralEmbargo1938 = true;
+    st.historical.embargo.US = 4;
+    check('監査高1: 禁輸Lv4は屑鉄・工作機械・鉄鋼・鉄鉱石すべて0',
+      ['scrapIron', 'machineTools', 'iron', 'ironOre'].every((k) => hist.embargoMultiplier(st, 'US', k) === 0));
+    st.historical.embargo.US = 3;
+    check('監査高1: 禁輸Lv3と屑鉄フラグは小さい方（屑鉄0.02・工作機械0.12・鉄鋼0.1）',
+      hist.embargoMultiplier(st, 'US', 'scrapIron') === 0.02
+      && hist.embargoMultiplier(st, 'US', 'machineTools') === 0.12
+      && hist.embargoMultiplier(st, 'US', 'iron') === 0.1
+      && hist.embargoMultiplier(st, 'US', 'ironOre') === 0.1);
+  }
+  // 中: 独仏工作機械の経路遮断
+  {
+    const st = fresh();
+    const at = (y, m, partner, key) => { st.eraYear = y; st.eraMonth = m; return hist.embargoMultiplier(st, partner, key); };
+    check('監査中: 独工作機械は1939年9月に細り1941年6月に途絶、仏は1940年6月停止、独は1945年5月全停止',
+      at(1939, 8, 'DE', 'machineTools') === 1 && at(1939, 9, 'DE', 'machineTools') === 0.35
+      && at(1941, 6, 'DE', 'machineTools') === 0
+      && at(1940, 5, 'FR', 'machineTools') === 1 && at(1940, 6, 'FR', 'machineTools') === 0
+      && at(1945, 4, 'DE', 'iron') === 1 && at(1945, 5, 'DE', 'iron') === 0);
+  }
+  // 高2: 石炭は港65%+鉄道35%の分割で総量が到着量を超えず、鉄道処理で再加算しない
+  {
+    const st = fresh();
+    api.ensureTradePools(st);
+    const contract = st.tradeContracts.find((c) => c.partner === 'MAN' && c.resourceKey === 'coal');
+    contract.amountPerTurn = 200;
+    st.tradeContracts = [contract];
+    st.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.coal = 0; });
+    st.historical.railStock.JP.coal = 0;
+    trade.processTradeContracts(st, []);
+    const delivered = st.tradePools.MAN.coal.lastDelivered;
+    const portCoal = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.coal || 0), 0);
+    const railCoal = st.historical.railStock.JP.coal;
+    check('監査高2: 石炭到着分は港+鉄道の合計が配送量と一致する（二重計上なし）',
+      delivered > 0 && portCoal + railCoal === delivered && railCoal === Math.round(delivered * 0.35)
+      && st.historical.shipping.JP.lastCoalImport === delivered,
+      `delivered=${delivered} port=${portCoal} rail=${railCoal}`);
+    const railAfter = (lastImport) => {
+      const stR = fresh();
+      stR.historical.railStock.JP.coal = 1000;
+      stR.historical.shipping.JP.lastCoalImport = lastImport;
+      hist.processHistoricalSystems(stR, { year: 1935, month: 2 }, []);
+      return stR.historical.railStock.JP.coal;
+    };
+    check('監査高2: 鉄道石炭処理で輸入分を再加算しない', railAfter(0) === railAfter(10000),
+      `${railAfter(0)} vs ${railAfter(10000)}`);
+  }
+  // 高3: 外交移行は一回限り（成立した同盟が ensure で巻き戻らない）
+  {
+    const st = fresh();
+    st.historical.diplomacyPairs['UK-US'].alignment = 'ally';
+    st.historical.diplomacyPairs['JP-TH'].alignment = 'ally';
+    hist.ensureHistoricalSystems(st);
+    hist.ensureHistoricalSystems(st);
+    check('監査高3: 移行済みセーブでは同盟が ensure のたびに年代既定へ戻らない',
+      st.historical.diplomacyPairs['UK-US'].alignment === 'ally'
+      && st.historical.diplomacyPairs['JP-TH'].alignment === 'ally');
+  }
+  // 高4: 1941年12月遷移（見送り時は共同交戦なし／開戦時は満州・中共含む、タイは判断経由）
+  {
+    const stDeclined = fresh();
+    hist.processHistoricalSystems(stDeclined, { year: 1941, month: 12 }, []);
+    check('監査高4: 南部仏印見送りでは1941年12月に共同交戦・交戦へ移行しない',
+      hist.relationOf('US', 'UK', stDeclined) === 'neutral'
+      && hist.relationOf('CN', 'US', stDeclined) === 'neutral'
+      && !hist.isWarPair('JP', 'US', stDeclined) && !hist.isWarPair('MAN', 'US', stDeclined));
+    const stWar = fresh();
+    stWar.historical.flags.southernIndochina = true;
+    hist.processHistoricalSystems(stWar, { year: 1941, month: 12 }, []);
+    check('監査高4: 開戦時は満州も米英蘭豪と交戦し中共も共同交戦側、タイは判断イベント経由',
+      ['US', 'UK', 'NL', 'AU'].every((x) => hist.isWarPair('MAN', x, stWar) && hist.isWarPair('JP', x, stWar))
+      && hist.relationOf('CCP', 'US', stWar) === 'friendly'
+      && hist.relationOf('CCP', 'UK', stWar) === 'friendly'
+      && !hist.isWarPair('TH', 'US', stWar) && hist.relationOf('JP', 'TH', stWar) === 'neutral'
+      && stWar.historical.pendingDecisions.includes('thai_access'));
+  }
+  // 高5: 蘭豪仏タイ補充の停止条件・装備上限・仏印ゲート・タイの日本原資・ボフォース年代
+  {
+    const prepImport = (side) => {
+      const st = fresh();
+      api.ensureTradePools(st);
+      st.bases.filter((b) => b.owner === side).forEach((b) => { b.airUnits = {}; b.iron = 2000; b.ammo = 2000; });
+      st.importReplenishment = { [side]: { credit: 1, totalAircraft: 0, totalEquipment: 0, lastSupplier: null } };
+      return st;
+    };
+    const stPool0 = prepImport('NL');
+    stPool0.tradePools.US.machineTools.stock = 0;
+    stPool0.tradePools.UK.machineTools.stock = 0;
+    check('監査高5: 供給国プール枯渇で輸入補充が止まる',
+      (ai.runImportedReplenishment(stPool0, 'NL')?.delivered || 0) === 0);
+    const stShip0 = prepImport('AU');
+    stShip0.historical.shipping.AU.cargo = 0;
+    check('監査高5: 船腹0で輸入補充が止まる',
+      (ai.runImportedReplenishment(stShip0, 'AU')?.delivered || 0) === 0);
+    const stMat0 = prepImport('FR');
+    stMat0.bases.filter((b) => b.owner === 'FR').forEach((b) => { b.iron = 0; b.ammo = 0; });
+    check('監査高5: 到着拠点の資材0で輸入補充が止まる',
+      (ai.runImportedReplenishment(stMat0, 'FR')?.delivered || 0) === 0);
+    const stFR = prepImport('FR');
+    stFR.eraYear = 1940; stFR.eraMonth = 6;
+    check('監査高5: 仏印は1940年6月以降英米供与が止まる',
+      ai.importSupplyFactor(stFR, 'FR', 'UK') === 0 && ai.importSupplyFactor(stFR, 'FR', 'US') === 0
+      && (ai.runImportedReplenishment(stFR, 'FR')?.delivered || 0) === 0);
+    const stTH = prepImport('TH');
+    stTH.declaredWars = [{ a: 'TH', b: 'US' }];
+    stTH.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = 0; });
+    const tokyoTH = stTH.bases.find((b) => b.id === 'tokyo');
+    tokyoTH.machineTools = 1000;
+    const thUnit = stTH.bases.filter((b) => b.owner === 'TH').flatMap((b) => b.groundUnits || [])[0];
+    if (thUnit) { thUnit.equipment = {}; thUnit.manpower = 5000; }
+    const thRes = ai.runImportedReplenishment(stTH, 'TH');
+    check('監査高5: タイ供与は日本の工作機械備蓄を実際に消費し、1935年にボフォースを出さない',
+      thRes?.supplier === 'JP' && thRes.delivered > 0 && tokyoTH.machineTools === 970
+      && !(thUnit?.equipment?.bofors_40mm > 0),
+      JSON.stringify(thRes));
+    const stCap = prepImport('NL');
+    const nlUnit = stCap.bases.filter((b) => b.owner === 'NL').flatMap((b) => b.groundUnits || [])[0];
+    if (nlUnit) { nlUnit.manpower = 1000; nlUnit.equipment = { cn_20mm_aa: 12 }; }
+    stCap.bases.filter((b) => b.owner === 'NL').forEach((b) => (b.groundUnits || []).forEach((u) => {
+      if (u !== nlUnit) { u.manpower = 1000; u.equipment = { cn_20mm_aa: 12 }; }
+    }));
+    const capRes = ai.runImportedReplenishment(stCap, 'NL');
+    check('監査高5: 装備供与は部隊規模の上限を超えない',
+      (capRes?.equipmentDelivered || 0) === 0, JSON.stringify(capRes));
+  }
+  // 高6: 輸出枠超過で配送制限、配分表示・護衛艦日数が実係数
+  {
+    const st = fresh();
+    api.ensureTradePools(st);
+    st.bases.filter((b) => b.owner === 'JP').forEach((b) => {
+      b.industryDamage = { ...(b.industryDamage || {}), civilianFactory: b.industry?.civilianFactory || 0 };
+      b.crudeOil = 0;
+    });
+    const contract = st.tradeContracts.find((c) => c.partner === 'US' && c.resourceKey === 'crudeOil');
+    contract.amountPerTurn = 500;
+    st.tradeContracts = [contract];
+    trade.processTradeContracts(st, []);
+    check('監査高6: 輸出枠0では契約配送も止まる',
+      api.getExportCapacity(st, 'JP') === 0 && st.tradePools.US.crudeOil.lastDelivered === 0);
+    const modalsSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('監査高6: 配分表示は艦艇・護衛艦に実生産係数、建造日数は護衛艦係数を使う',
+      modalsSrc.includes("['naval','escort'].includes(key)?global.SolomonHistorical?.productionMultiplier")
+      && modalsSrc.includes("const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval'"));
+  }
+  // 中: 旧セーブ配分補完・合計正規化
+  {
+    const st = fresh();
+    const steel = st.historical.mobilization.JP.steelAllocation;
+    delete steel.escort; delete steel.civilian;
+    steel.naval = 0.5;
+    delete st.historical.shipping.JP.allocation.frontline;
+    hist.ensureHistoricalSystems(st);
+    const steelTotal = Object.values(st.historical.mobilization.JP.steelAllocation).reduce((a, v) => a + v, 0);
+    const shipTotal = Object.values(st.historical.shipping.JP.allocation).reduce((a, v) => a + v, 0);
+    check('監査中: 旧セーブ配分の escort/civilian 補完と合計正規化',
+      st.historical.mobilization.JP.steelAllocation.escort > 0
+      && st.historical.mobilization.JP.steelAllocation.civilian > 0
+      && Math.abs(steelTotal - 1) < 1e-9 && Math.abs(shipTotal - 1) < 1e-9,
+      `steel=${steelTotal} ship=${shipTotal}`);
+  }
+  // 中: 定期船団の空船出港・持戻し防止、陸路 backlog 残留防止
+  {
+    const st = fresh();
+    const from = st.bases.find((b) => b.id === 'tokyo');
+    const to = st.bases.find((b) => b.id === 'osaka');
+    from.crudeOil = 0;
+    const fleet = st.fleets.find((f) => f.owner === 'JP');
+    Object.assign(fleet, { type: 'TP', lat: from.lat, lon: from.lon, dockedBaseId: from.id, waypoints: [], cargoLoad: {}, fuel: 1000 });
+    st.autoConvoys = [{
+      id: 'ac_test', name: 'テスト定期船団', owner: 'JP', fleetId: fleet.id,
+      fromBaseId: from.id, toBaseId: to.id, outboundResources: ['crudeOil'], returnResources: ['ammo'],
+      oneWay: false, phase: 'outbound', departedTurn: -1, active: true
+    }];
+    st.currentTurn = 5;
+    transport.processAutoConvoyRoutes(st, []);
+    check('監査中: 定期船団は空船出港せず積出港で待つ',
+      fleet.dockedBaseId === from.id && !(fleet.waypoints || []).length);
+    // 持戻し: 揚陸先満杯なら貨物を積んだまま停泊し、phase を反転しない
+    to.crudeOil = to.maxStock?.crudeOil || 99999;
+    Object.assign(fleet, { lat: to.lat, lon: to.lon, dockedBaseId: null, waypoints: [], cargoLoad: { crudeOil: 300 } });
+    st.autoConvoys[0].departedTurn = 4;
+    transport.processAutoConvoyRoutes(st, []);
+    check('監査中: 定期船団は揚陸できない貨物を持ち戻さず停泊する',
+      fleet.dockedBaseId === to.id && st.autoConvoys[0].phase === 'outbound'
+      && (fleet.cargoLoad.crudeOil || 0) === 300);
+    const stLand = fresh();
+    stLand.landConvoys = [{
+      id: 'lc_test', name: 'テスト陸路', owner: 'JP', fromBaseId: 'tokyo', toBaseId: 'sendai',
+      resources: ['crudeOil'], reserveMin: 0, oneWay: false, active: true, backlog: 999,
+      inTransitCargo: null, etaTurns: 0, transitTurns: 1, batchCapacity: 450
+    }];
+    stLand.bases.find((b) => b.id === 'tokyo').crudeOil = 0;
+    transport.processLandConvoyRoutes(stLand, []);
+    check('監査中: 陸路 backlog は解消後に残留しない', stLand.landConvoys[0].backlog === 0,
+      `backlog=${stLand.landConvoys[0].backlog}`);
+  }
+  // 中: 隘路報告は鉄道容量優先・拠点集約
+  {
+    const st = fresh();
+    st.currentTurn = 10;
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    tokyo.industryStatus = { steelWorks: { ratio: 0.4, shortageLabel: '屑鉄不足' } };
+    tokyo.food = 10; tokyo.ammo = 10;
+    const rw = hist.allRailwayDefs(st).find((r) => {
+      const a = st.bases.find((b) => b.id === r.from), b = st.bases.find((x) => x.id === r.to);
+      return a?.owner === 'JP' || b?.owner === 'JP';
+    });
+    const cap = hist.effectiveRailCapacity(st, rw, 'JP');
+    st.historical.railUsage = { turns: { 10: { routes: { [rw.id]: { used: cap, capacity: cap } } } } };
+    const items = transport.collectLogisticsBottlenecks(st);
+    const tokyoItems = items.filter((i) => i.baseId === 'tokyo');
+    check('監査中: 隘路報告は鉄道容量を先頭にし拠点不足を1件へ集約する',
+      items[0]?.kind === 'railCapacity' && tokyoItems.length === 1
+      && tokyoItems[0].text.includes('屑鉄不足') && tokyoItems[0].text.includes('糧食不足')
+      && tokyoItems[0].text.includes('弾薬不足'),
+      JSON.stringify(items.slice(0, 3)));
+  }
+  // 中: 施設損傷が屑鉄・工作機械の産出/維持に効く、収支表示が実消費と一致する
+  {
+    const st = fresh();
+    const base = st.bases.find((b) => b.id === 'kitakyushu');
+    base.industry = { ...base.industry, civilianFactory: 2, militaryFactory: 2, steelWorks: 2 };
+    base.industryDamage = { civilianFactory: 2, militaryFactory: 2, steelWorks: 2 };
+    base.prodPerTurn = { ...base.prodPerTurn, scrapIron: 18, machineTools: 6 };
+    base.isDockyard = false;
+    check('監査中: 施設全損で屑鉄回収・工作機械生産と維持消費が止まる',
+      api.getEffectivePrimaryProd(base, 'scrapIron') === 0
+      && api.getEffectivePrimaryProd(base, 'machineTools') === 0
+      && api.getMachineToolNeed(base) === 0);
+    const st2 = fresh();
+    const b2 = st2.bases.find((b) => b.id === 'kitakyushu');
+    b2.industryDamage = {};
+    Object.assign(b2, { coal: 10, ironOre: 10, scrapIron: 0, machineTools: 2, crudeOil: 0, bauxite: 0, food: 5, ammo: 5 });
+    const before = {};
+    world.RESOURCE_TYPES.forEach((r) => { before[r.key] = b2[r.key] || 0; });
+    const bd = api.getBaseResourceBreakdown(b2, st2.factions);
+    api.processBaseIndustryAndRefining(st2);
+    const mismatches = world.RESOURCE_TYPES
+      .filter((r) => Math.abs(((b2[r.key] || 0) - before[r.key]) - (bd[r.key]?.net || 0)) > 1)
+      .map((r) => `${r.key}: delta=${(b2[r.key] || 0) - before[r.key]} net=${bd[r.key]?.net}`);
+    check('監査中: 収支表示の純増減が実処理の増減と一致する（実消費基準）',
+      mismatches.length === 0, mismatches.join(' / '));
+  }
+  // 中: 旧セーブ負数補完、歴史小修正の供給シェア
+  {
+    const legacy = JSON.parse(api.exportStrategicSaveData(fresh()));
+    const lb = legacy.bases.find((b) => b.id === 'tokyo');
+    lb.coal = -500; lb.industryDamage = { steelWorks: 99 };
+    legacy.tradeContracts[0].amountPerTurn = -100;
+    legacy.diplomacy.US.relation = -999;
+    legacy.stockpile = { aircraft: {}, weapons: { test_weapon: -5 } };
+    const restored = api.importStrategicSaveData(JSON.stringify(legacy));
+    const rb = restored.bases.find((b) => b.id === 'tokyo');
+    check('監査中: 旧セーブの負数が補完される',
+      rb.coal >= 0 && rb.industryDamage.steelWorks <= (rb.industry.steelWorks || 0)
+      && restored.tradeContracts[0].amountPerTurn >= 0
+      && restored.diplomacy.US.relation >= -100
+      && restored.stockpile.weapons.test_weapon >= 0);
+    const cap = world.TRADE_EXPORT_CAPACITY;
+    const scrapOthers = Object.entries(cap).filter(([k]) => k !== 'US')
+      .reduce((a, [, v]) => a + (v.scrapIron || 0), 0);
+    check('監査歴史: 屑鉄上限は米国中心で蘭印枠があり、工作機械も米国最大',
+      cap.US.scrapIron > scrapOthers && cap.NL.scrapIron > 0
+      && cap.US.machineTools > cap.DE.machineTools,
+      `US scrap=${cap.US.scrapIron} others=${scrapOthers}`);
+  }
+} catch (e) { check('ステップ2監査回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

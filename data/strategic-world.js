@@ -85,17 +85,19 @@
   // === 貿易: 各国の輸出可能量（1ターンあたり上限）と価格係数 ===
   // 史実の供給シェアを基礎にする（1935年日本の原油輸入は米国67%・蘭印・英領など）
   // 1935年供給シェア: 屑鉄・工作機械は米国中心（日本の屑鉄輸入は大半が米国、工作機械も米国が最大で独が次ぐ）
+  // 屑鉄は米国が日本の輸入の大半を占めた史実に合わせ米国中心とし、蘭印にも小枠を置く。
+  // 工作機械も米国最大・独が次ぐ（独仏枠は経路遮断で1939年以降細り途絶する）。
   const TRADE_EXPORT_CAPACITY = {
-    US: { crudeOil: 850, ironOre: 300, iron: 250, bauxite: 100, coal: 200, scrapIron: 400, machineTools: 120 },
-    NL: { crudeOil: 450, bauxite: 250, machineTools: 30 },
-    UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150, scrapIron: 100, machineTools: 60, coal: 100 },
-    AU: { ironOre: 300, bauxite: 150, food: 200, scrapIron: 50 },
+    US: { crudeOil: 850, ironOre: 300, iron: 250, bauxite: 100, coal: 200, scrapIron: 550, machineTools: 180 },
+    NL: { crudeOil: 450, bauxite: 250, scrapIron: 30, machineTools: 30 },
+    UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150, scrapIron: 80, machineTools: 50, coal: 100 },
+    AU: { ironOre: 300, bauxite: 150, food: 200, scrapIron: 25 },
     FR: { ironOre: 150, food: 200, machineTools: 50 },
     MAN: { ironOre: 450, food: 350, iron: 150, coal: 300, scrapIron: 50, machineTools: 20 },
     TH: { food: 250 },
     CN: { ironOre: 150, food: 200, coal: 150, scrapIron: 50 },
-    DE: { iron: 150, scrapIron: 80, machineTools: 100 }, IT: { iron: 100, machineTools: 40 },
-    SU: { ironOre: 200, iron: 120, coal: 250, food: 200, scrapIron: 100, machineTools: 50 }
+    DE: { iron: 150, scrapIron: 40, machineTools: 80 }, IT: { iron: 100, machineTools: 40 },
+    SU: { ironOre: 200, iron: 120, coal: 250, food: 200, scrapIron: 50, machineTools: 30 }
   };
   const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5, coal: 0.4, scrapIron: 0.7, machineTools: 2.2 };
   // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）

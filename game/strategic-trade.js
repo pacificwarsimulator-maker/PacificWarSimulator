@@ -41,7 +41,8 @@
   function partnerOutputEstimate(strategicState, partner, resourceKey) {
     const recipes = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
     return (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
-      let out = b.prodPerTurn?.[resourceKey] || 0;
+      const econ = global.SolomonStrategicEconomy;
+      let out = econ?.getEffectivePrimaryProd ? econ.getEffectivePrimaryProd(b, resourceKey) : (b.prodPerTurn?.[resourceKey] || 0);
       Object.values(recipes).forEach((rec) => {
         const perLv = rec.outputsPerLv?.[resourceKey];
         if (perLv) out += perLv * Math.max(0, (b.industry?.[rec.facilityKey] || 0) - (b.industryDamage?.[rec.facilityKey] || 0));
@@ -74,7 +75,7 @@
         } else {
           rec.cap = cap;
           rec.stock = Math.max(0, Math.min(cap, Number.isFinite(rec.stock) ? rec.stock : Math.round(cap * 0.75)));
-          if (!Number.isFinite(rec.lastDelivered)) rec.lastDelivered = 0;
+          rec.lastDelivered = Number.isFinite(rec.lastDelivered) ? Math.max(0, rec.lastDelivered) : 0;
         }
       });
     });
@@ -162,16 +163,37 @@
     replenishTradePools(strategicState);
     const pools = ensureTradePools(strategicState);
     const coalImported = {};
+    const prices = global.SolomonStrategicWorld?.TRADE_PRICES || {};
+    // 第1パス: 契約ごとの希望配送量（契約量・交渉上限・船腹）を確定する
+    const plans = [];
     (strategicState.tradeContracts || []).forEach((c) => {
-      if (c.status !== 'active' || c.amountPerTurn <= 0) return;
+      if (c.status !== 'active' || !(c.amountPerTurn > 0)) return;
       if (isAtWar(strategicState, c.owner, c.partner)) {
         c.status = 'suspended';
         if (c.owner === (strategicState.playerSide || 'JP')) logs.push(`【貿易遮断】${logi.ownerLabel?.(c.partner) || c.partner}との${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入契約は交戦により停止しました。`);
         return;
       }
-      // 配送量 = 契約量・交渉上限（関係値・禁輸）・船腹・相手国輸出プール残量の最小値
       const shipMul = Math.min(1, global.SolomonHistorical?.shippingMultiplier?.(strategicState, c.owner, c.resourceKey) ?? 1);
       const desired = Math.round(Math.min(c.amountPerTurn, getTradeCap(strategicState, c.partner, c.resourceKey)) * shipMul);
+      plans.push({ c, desired });
+    });
+    // 輸出枠（民需工場の輸出余力）を超える場合は希望量を比例配分で制限する。
+    // 枠超過のまま契約配送を継続しない（施設損傷・配分変更で枠が細った場合も同様）。
+    const owners = [...new Set(plans.map((pl) => pl.c.owner))];
+    owners.forEach((owner) => {
+      const own = plans.filter((pl) => pl.c.owner === owner);
+      const desiredCost = own.reduce((a, pl) => a + pl.desired * (prices[pl.c.resourceKey] || 1), 0);
+      const capacity = getExportCapacity(strategicState, owner);
+      if (desiredCost > capacity && desiredCost > 0) {
+        const ratio = Math.max(0, capacity) / desiredCost;
+        own.forEach((pl) => { pl.desired = Math.floor(pl.desired * ratio); });
+        if (owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
+          logs.push(`【輸出枠不足】輸出余力${capacity}に対し契約配送の対価が${Math.round(desiredCost)}必要なため、輸入量を比例配分で制限しています。民需配分・民需工場の増強をご検討ください。`);
+        }
+      }
+    });
+    // 第2パス: 輸出プール残量で制限して配送する
+    plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
       const delivered = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
       if (pool) { pool.stock = Math.max(0, pool.stock - delivered); pool.lastDelivered = delivered; }
@@ -182,7 +204,6 @@
         return;
       }
       consumePartnerStock(strategicState, c.partner, c.resourceKey, delivered);
-      if (c.resourceKey === 'coal') coalImported[c.owner] = (coalImported[c.owner] || 0) + delivered;
       // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）
       const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && (b.portLv || 0) >= 3);
       // 屑鉄・石炭は製鉄所、工作機械は工場のある港へ寄せて配分する
@@ -193,24 +214,48 @@
         if (c.resourceKey === 'machineTools') return (ind.militaryFactory || 0) * 2000 + (ind.civilianFactory || 0) * 800 + port * 100;
         return b.maxStock?.[c.resourceKey] || 0;
       };
+      // 石炭は到着分を港（65%）と鉄道石炭備蓄（35%）へ分割する。
+      // 全量を港へ入れた上に鉄道へ上乗せする二重計上はしない。
+      const railShare = c.resourceKey === 'coal' ? Math.round(delivered * 0.35) : 0;
+      const portShare = delivered - railShare;
+      let portStored = 0;
       const capTotal = ports.reduce((a, b) => a + weightOf(b), 0);
-      if (ports.length && capTotal > 0) {
-        let assigned = 0;
-        ports.forEach((b, idx) => {
-          const share = idx === ports.length - 1 ? delivered - assigned
-            : Math.round(delivered * weightOf(b) / capTotal);
-          assigned += share;
-          if (share > 0) { global.SolomonStrategicEconomy.addToBaseMax(b, c.resourceKey, share); global.SolomonStrategicEconomy.syncBaseFuelTotal(b); }
+      if (ports.length && capTotal > 0 && portShare > 0) {
+        // 切り捨て＋端数配分で、配分合計が配送量を超えないようにする
+        const shares = ports.map((port) => {
+          const raw = portShare * weightOf(port) / capTotal;
+          return { base: port, share: Math.floor(raw), frac: raw - Math.floor(raw) };
+        });
+        let remainder = portShare - shares.reduce((acc, x) => acc + x.share, 0);
+        shares.slice().sort((x, y) => y.frac - x.frac).forEach((x) => {
+          if (remainder > 0 && weightOf(x.base) > 0) { x.share += 1; remainder -= 1; }
+        });
+        shares.forEach(({ base: b, share }) => {
+          if (share > 0) {
+            const before = b[c.resourceKey] || 0;
+            global.SolomonStrategicEconomy.addToBaseMax(b, c.resourceKey, share);
+            global.SolomonStrategicEconomy.syncBaseFuelTotal(b);
+            portStored += Math.max(0, (b[c.resourceKey] || 0) - before);
+          }
         });
       }
+      if (c.resourceKey === 'coal') {
+        // 港へ入り切らなかった分は鉄道備蓄へ回し、実到着（実際に格納できた量）だけを記録する
+        const hist = global.SolomonHistorical?.ensureHistoricalSystems?.(strategicState);
+        const rs = hist?.railStock?.[c.owner], railBase = global.SolomonHistorical?.RAIL_STOCK_BASE?.[c.owner];
+        let railStored = 0;
+        if (rs && railBase) {
+          const want = railShare + Math.max(0, portShare - portStored);
+          railStored = Math.max(0, Math.min(want, Math.round(railBase.coal * 1.6) - (rs.coal || 0)));
+          rs.coal = (rs.coal || 0) + railStored;
+        }
+        coalImported[c.owner] = (coalImported[c.owner] || 0) + portStored + railStored;
+      }
     });
-    // 石炭輸入の実到着を鉄道石炭備蓄と商船燃料へ接続する
+    // 石炭輸入の実到着量を商船燃料のカバー率へ接続する（鉄道備蓄への加算は配送時の分割のみ）
     Object.entries(coalImported).forEach(([owner, amount]) => {
       const hist = global.SolomonHistorical?.ensureHistoricalSystems?.(strategicState);
-      if (!hist) return;
-      const rs = hist.railStock?.[owner], railBase = global.SolomonHistorical.RAIL_STOCK_BASE?.[owner];
-      if (rs && railBase) rs.coal = Math.min(railBase.coal * 1.6, (rs.coal || 0) + Math.round(amount * 0.35));
-      if (hist.shipping?.[owner]) hist.shipping[owner].lastCoalImport = amount;
+      if (hist?.shipping?.[owner]) hist.shipping[owner].lastCoalImport = amount;
     });
     // 輸入が止まった国は前ターンの石炭輸入量を残さない
     const histAll = strategicState.historical;

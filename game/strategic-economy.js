@@ -19,9 +19,35 @@
 
   // 工作機械: 軍需・民需工場と造船の維持消費（摩耗・更新）と効率係数。
   // 備蓄が20ターン分以上あれば効率100%、枯渇すると55%まで低下する（即停止はしない）。
+  function effectiveIndustryLv(base, facilityKey) {
+    const lv = base?.industry?.[facilityKey] || 0;
+    return Math.max(0, lv - (base?.industryDamage?.[facilityKey] || 0));
+  }
   function getMachineToolNeed(base) {
-    const ind = base?.industry || {};
-    return (ind.militaryFactory || 0) * 3 + (ind.civilianFactory || 0) * 2 + (base?.isDockyard ? 4 : 0);
+    // 損傷して止まっている工場は工作機械の維持消費も発生しない
+    return effectiveIndustryLv(base, 'militaryFactory') * 3 + effectiveIndustryLv(base, 'civilianFactory') * 2 + (base?.isDockyard ? 4 : 0);
+  }
+  // 一次産出（採掘・屑鉄回収・工作機械生産）の実効値。施設損傷を反映する。
+  function getEffectivePrimaryProd(base, resourceKey) {
+    const prod = base?.prodPerTurn?.[resourceKey] || 0;
+    if (!prod) return 0;
+    const ind = base.industry || {};
+    const ratioOf = (fk) => ((ind[fk] || 0) > 0 ? effectiveIndustryLv(base, fk) / ind[fk] : 1);
+    if (resourceKey === 'crudeOil' || resourceKey === 'heavyOil') return prod * ratioOf('oilField');
+    if (resourceKey === 'ironOre') return prod * ratioOf('ironMine');
+    if (resourceKey === 'bauxite') return prod * ratioOf('bauxiteMine');
+    if (resourceKey === 'coal') return prod * ratioOf('coalMine');
+    if (resourceKey === 'scrapIron') {
+      const total = (ind.civilianFactory || 0) * 4 + (ind.militaryFactory || 0) * 3 + (ind.steelWorks || 0) * 2;
+      const eff = effectiveIndustryLv(base, 'civilianFactory') * 4 + effectiveIndustryLv(base, 'militaryFactory') * 3 + effectiveIndustryLv(base, 'steelWorks') * 2;
+      return total > 0 ? prod * eff / total : prod;
+    }
+    if (resourceKey === 'machineTools') {
+      const total = (ind.civilianFactory || 0) * 2 + (ind.militaryFactory || 0) * 1;
+      const eff = effectiveIndustryLv(base, 'civilianFactory') * 2 + effectiveIndustryLv(base, 'militaryFactory') * 1;
+      return total > 0 ? prod * eff / total : prod;
+    }
+    return prod;
   }
   function getMachineToolFactor(base) {
     const need = getMachineToolNeed(base);
@@ -167,6 +193,20 @@
       if (!b.resourceCaps && world.buildInitialResourceCaps) b.resourceCaps = world.buildInitialResourceCaps(b.industry || {});
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
       if (!b.industryStatus) b.industryStatus = {};
+      // 旧セーブ補完: 負数・非数の資源・施設・部隊数値を0以上へ正規化する
+      ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+        b[k] = Number.isFinite(b[k]) ? Math.max(0, b[k]) : 0;
+      });
+      if (b.industry) Object.keys(b.industry).forEach((k) => { b.industry[k] = Number.isFinite(b.industry[k]) ? Math.max(0, b.industry[k]) : 0; });
+      if (!b.industryDamage || typeof b.industryDamage !== 'object') b.industryDamage = {};
+      Object.keys(b.industryDamage).forEach((k) => {
+        b.industryDamage[k] = Math.min(b.industry?.[k] || 0, Number.isFinite(b.industryDamage[k]) ? Math.max(0, b.industryDamage[k]) : 0);
+      });
+      if (b.airUnits) Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.max(0, b.airUnits[k]) : 0; });
+      (b.groundUnits || []).forEach((u) => {
+        u.manpower = Number.isFinite(u.manpower) ? Math.max(0, u.manpower) : 0;
+        if (u.equipment) Object.keys(u.equipment).forEach((k) => { u.equipment[k] = Number.isFinite(u.equipment[k]) ? Math.max(0, u.equipment[k]) : 0; });
+      });
       recalculateBaseIndustrialCapacity(b);
       syncBaseFuelTotal(b);
       logi.ensureBaseIntel?.(b);
@@ -216,6 +256,18 @@
     Object.entries(global.SolomonStrategicWorld?.INITIAL_DIPLOMACY || {}).forEach(([k, v]) => {
       if (!parsed.diplomacy[k]) parsed.diplomacy[k] = { relation: v };
     });
+    Object.values(parsed.diplomacy).forEach((d) => { if (d) d.relation = Number.isFinite(d.relation) ? Math.max(-100, Math.min(100, d.relation)) : 0; });
+    if (Array.isArray(parsed.tradeContracts)) parsed.tradeContracts.forEach((c) => {
+      c.amountPerTurn = Number.isFinite(c.amountPerTurn) ? Math.max(0, c.amountPerTurn) : 0;
+    });
+    if (parsed.stockpile) ['aircraft', 'weapons'].forEach((bucket) => {
+      if (parsed.stockpile[bucket]) Object.keys(parsed.stockpile[bucket]).forEach((k) => {
+        parsed.stockpile[bucket][k] = Number.isFinite(parsed.stockpile[bucket][k]) ? Math.max(0, parsed.stockpile[bucket][k]) : 0;
+      });
+    });
+    if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
+      lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
+    });
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出プールを補完（saveFormatVersion=2維持）
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
@@ -253,52 +305,71 @@
     if (!base || base.owner === 'NEUTRAL') return breakdown;
 
     const prodMul = factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
-    const ind = base.industry || {}, dmg = base.industryDamage || {};
-    const addProduced = (k, v) => { if (breakdown[k] && v > 0) breakdown[k].produced += Math.round(v); };
-    const addConsumed = (k, v) => { if (breakdown[k] && v > 0) breakdown[k].consumed += Math.round(v); };
+    const ind = base.industry || {};
+    const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
+    // processBaseIndustryAndRefining と同じ順序・同じ上限で「実際に格納/消費される量」を模擬する。
+    // 収支表示が理論消費（在庫不足でも全量消費・損傷二重計上等）にならないようにする。
+    const projected = {};
+    resTypes.forEach((r) => { projected[r.key] = Math.max(0, base[r.key] || 0); });
+    const addProducedStored = (k, amount) => {
+      if (!breakdown[k] || amount <= 0) return 0;
+      const stored = Math.max(0, Math.min(Math.round(amount), (maxS[k] || 99999) - (projected[k] || 0)));
+      projected[k] = (projected[k] || 0) + stored;
+      breakdown[k].produced += stored;
+      return stored;
+    };
+    const addConsumedActual = (k, amount) => {
+      if (!breakdown[k] || amount <= 0) return 0;
+      const used = Math.max(0, Math.min(Math.round(amount), projected[k] || 0));
+      projected[k] = (projected[k] || 0) - used;
+      breakdown[k].consumed += used;
+      return used;
+    };
 
     if (base.prodPerTurn) {
-      const dmgFactor = (fk) => {
-        const lv = ind[fk] || 0;
-        return lv > 0 ? Math.max(0, lv - (dmg[fk] || 0)) / lv : 0;
-      };
-      const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine'), coal: dmgFactor('coalMine') };
       ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
-        addProduced(k, (base.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1) * prodMul);
+        addProducedStored(k, getEffectivePrimaryProd(base, k) * prodMul);
       });
-      const cementEffLv = Math.max(0, (ind.cementPlant || 0) - (dmg.cementPlant || 0));
-      addProduced('cement', ((base.innateCementProd || 0) + cementEffLv * 75 * getMachineToolFactor(base)) * prodMul);
+      const innateCement = base.innateCementProd || Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+      if (innateCement > 0) addProducedStored('cement', innateCement * prodMul);
     }
+    const machineNeed = getMachineToolNeed(base);
+    const machineFactor = machineNeed <= 0 ? 1
+      : Math.max(0.55, Math.min(1, 0.55 + 0.45 * Math.min(1, ((projected.machineTools || 0) / machineNeed) / 20)));
 
+    let coalBurn = 0;
     Object.values(recipes).forEach((rec) => {
-      if (rec.facilityKey === 'cementPlant') return;
       const totalLv = ind[rec.facilityKey] || 0;
       if (totalLv <= 0) return;
-      const effLv = Math.max(0, totalLv - (dmg[rec.facilityKey] || 0));
+      const effLv = effectiveIndustryLv(base, rec.facilityKey);
       if (effLv <= 0) return;
-      const st = base.industryStatus?.[rec.facilityKey];
-      const ratio = st ? st.ratio : 1.0;
-      if (rec.facilityKey === 'steelWorks') {
-        const scrapRatio = getSteelScrapRatio(base, effLv);
-        const orePerLv = rec.inputPerLv - 40 * scrapRatio;
-        const inputRatio = Math.min(1, Math.max(0, base.ironOre || 0) / Math.max(1, orePerLv * effLv));
-        const coalRatio = Math.min(1, Math.max(0, base.coal || 0) / Math.max(1, 70 * effLv));
-        addConsumed('ironOre', orePerLv * effLv * inputRatio * coalRatio);
-        addConsumed('scrapIron', SCRAP_PER_STEEL_LV * effLv * scrapRatio * inputRatio * coalRatio);
-        addConsumed('coal', 70 * effLv * inputRatio * (0.55 + 0.45 * scrapRatio) * coalRatio * prodMul);
-        addProduced('iron', 72 * effLv * inputRatio * (0.55 + 0.45 * scrapRatio) * coalRatio * prodMul);
-        return;
+      const isSteel = rec.facilityKey === 'steelWorks';
+      const scrapRatio = isSteel
+        ? Math.min(1, Math.max(0, projected.scrapIron || 0) / (SCRAP_PER_STEEL_LV * effLv)) : 1;
+      const scrapEff = isSteel ? 0.55 + 0.45 * scrapRatio : 1;
+      const coalNeedPerLv = isSteel ? 70 : rec.facilityKey === 'syntheticFuel' ? 100 : 0;
+      const coalRatio = coalNeedPerLv > 0
+        ? Math.min(1, (projected.coal || 0) / Math.max(1, coalNeedPerLv * effLv)) : 1;
+      let inputRatio = 1.0;
+      if (rec.inputKey && rec.inputPerLv > 0) {
+        const perLvNeed = isSteel ? rec.inputPerLv - 40 * scrapRatio : rec.inputPerLv;
+        const needInput = Math.round(perLvNeed * effLv), availInput = projected[rec.inputKey] || 0;
+        if (availInput <= 0) return; // 原料切れ停止: 消費も生産もなし
+        inputRatio = Math.min(1.0, availInput / Math.max(1, needInput));
+        addConsumedActual(rec.inputKey, Math.min(availInput, Math.round(needInput * inputRatio * coalRatio)));
+        if (isSteel) addConsumedActual('scrapIron', Math.round(SCRAP_PER_STEEL_LV * effLv * scrapRatio * inputRatio * coalRatio));
       }
-      if (rec.inputKey && rec.inputPerLv > 0) addConsumed(rec.inputKey, rec.inputPerLv * effLv * ratio);
-      const machineMul = rec.facilityKey === 'ammoFactory' && !st ? getMachineToolFactor(base) : 1; // status.ratio に工作機械効率を含むため二重計上しない
-      Object.entries(rec.outputsPerLv || {}).forEach(([ok, perLv]) => {
-        addProduced(ok, perLv * effLv * ratio * prodMul * machineMul);
+      const machineMul = ['ammoFactory', 'cementPlant'].includes(rec.facilityKey) ? machineFactor : 1;
+      if (coalNeedPerLv > 0) coalBurn += coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
+      const scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul;
+      Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
+        addProducedStored(outKey, perLv * scale);
       });
     });
 
-    addConsumed('coal', (ind.syntheticFuel||0)*100*Math.min(1, Math.max(0, base.coal || 0) / Math.max(1, (ind.syntheticFuel||0)*100))*prodMul); // 製鉄の石炭消費は上記レシピ側で計上
-    addConsumed('machineTools', getMachineToolNeed(base));
-    Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumed(k, v));
+    addConsumedActual('coal', coalBurn * prodMul);
+    addConsumedActual('machineTools', machineNeed);
+    Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumedActual(k, v));
     Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
     return breakdown;
   }
@@ -350,13 +421,8 @@
       const ind = b.industry || {}, dmg = b.industryDamage || {}, statusMap = {};
 
       if (b.prodPerTurn) {
-        const dmgFactor = (fk) => {
-          const lv = ind[fk] || 0;
-          return lv > 0 ? Math.max(0, lv - (dmg[fk] || 0)) / lv : 0;
-        };
-        const primaryFactor = { crudeOil: dmgFactor('oilField'), heavyOil: dmgFactor('oilField'), ironOre: dmgFactor('ironMine'), bauxite: dmgFactor('bauxiteMine'), coal: dmgFactor('coalMine') };
         ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
-          const baseAdd = (b.prodPerTurn[k] || 0) * (primaryFactor[k] ?? 1);
+          const baseAdd = getEffectivePrimaryProd(b, k);
           if (baseAdd > 0) addToBaseMax(b, k, Math.round(baseAdd * prodMul));
         });
         const innateCement = b.innateCementProd || Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
@@ -368,7 +434,7 @@
         if (lv <= 0) return;
         const effLv = Math.max(0, lv - (dmg[fk] || 0));
         const resKey = world.INDUSTRIAL_FACILITY_TYPES?.[fk]?.resourceKey;
-        const perTurnGain = resKey ? Math.round((b.prodPerTurn?.[resKey] || 0) * prodMul) : 0;
+        const perTurnGain = resKey ? Math.round(getEffectivePrimaryProd(b, resKey) * prodMul) : 0;
         statusMap[fk] = {
           activeLv: effLv, totalLv: lv, ratio: lv > 0 ? effLv / lv : 0,
           shortageKey: null, shortageLabel: null,
@@ -1093,7 +1159,7 @@
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getSteelScrapRatio,
+    processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getSteelScrapRatio, getEffectivePrimaryProd, effectiveIndustryLv,
     startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction,
     processStrategicTurn, resolveDelegatedBattle,

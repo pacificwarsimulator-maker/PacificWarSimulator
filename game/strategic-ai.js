@@ -249,6 +249,9 @@
   const IMPORT_BASE_RATE = { NL: 0.12, AU: 0.08, FR: 0.11, TH: 0.09 };
   function importSupplyFactor(strategicState, side, supplier) {
     const hist = global.SolomonHistorical;
+    const year = strategicState.eraYear || 1935, month = strategicState.eraMonth || 1;
+    // 仏印は1940年6月の仏陥落以降、英米からの供与・輸入が止まる（ヴィシー化・日本進駐）
+    if (side === 'FR' && (year > 1940 || (year === 1940 && month >= 6))) return 0;
     if (!hist?.isWarPair) return 0.75;
     if (hist.isWarPair(side, supplier, strategicState)) return 0;
     const others = (getLogi().ALL_FACTIONS || []).filter((o) => o !== side && o !== supplier);
@@ -260,6 +263,29 @@
     if (supplierAtWar) return 0.55; // 供給国自身の戦時需要
     return 0.75; // 平時輸入
   }
+  // 供給国の供与原資: 工作機械輸出プール。プールを持たない供給国（タイへの日本等）は
+  // 自国拠点の工作機械備蓄を原資とし、実際に差し引く（無原資で供与しない）。
+  function supplierMachineToolStock(strategicState, supplier) {
+    const pool = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[supplier]?.machineTools;
+    if (pool) return { pool, stock: Math.max(0, pool.stock || 0) };
+    const stock = (strategicState.bases || []).filter((b) => b.owner === supplier)
+      .reduce((a, b) => a + Math.max(0, b.machineTools || 0), 0);
+    return { pool: null, stock };
+  }
+  function consumeSupplierMachineTools(strategicState, supplier, amount) {
+    const { pool } = supplierMachineToolStock(strategicState, supplier);
+    if (pool) { pool.stock = Math.max(0, pool.stock - amount); return; }
+    let left = amount;
+    (strategicState.bases || []).filter((b) => b.owner === supplier && (b.machineTools || 0) > 0)
+      .sort((a, b) => (b.machineTools || 0) - (a.machineTools || 0))
+      .forEach((b) => {
+        if (left <= 0) return;
+        const take = Math.min(left, b.machineTools || 0);
+        b.machineTools -= take;
+        left -= take;
+      });
+  }
+  const IMPORT_POOL_COST = 30; // 1回（航空機最大4機＋装備）の供与に要する工作機械原資
   function runImportedReplenishment(strategicState, side) {
     const suppliers = IMPORT_SUPPLIERS[side];
     if (!suppliers || side === (strategicState.playerSide || 'JP')) return null;
@@ -270,16 +296,28 @@
     if (!strategicState.importReplenishment || typeof strategicState.importReplenishment !== 'object') strategicState.importReplenishment = {};
     const rec = strategicState.importReplenishment[side]
       || (strategicState.importReplenishment[side] = { credit: 0, totalAircraft: 0, totalEquipment: 0, lastSupplier: null });
-    rec.credit = Number.isFinite(rec.credit) ? Math.max(0, rec.credit) : 0;
+    rec.credit = Number.isFinite(rec.credit) ? Math.max(0, Math.min(1.5, rec.credit)) : 0;
+    rec.totalAircraft = Number.isFinite(rec.totalAircraft) ? Math.max(0, rec.totalAircraft) : 0;
+    rec.totalEquipment = Number.isFinite(rec.totalEquipment) ? Math.max(0, rec.totalEquipment) : 0;
 
-    const scored = suppliers.map((supplier) => ({ supplier, factor: importSupplyFactor(strategicState, side, supplier) }))
-      .filter((x) => x.factor > 0).sort((a, b) => b.factor - a.factor);
-    if (!scored.length) return { side, factor: 0, delivered: 0 };
+    // 船腹が尽きれば輸送できない（下限で誤魔化さず停止）。低下時は比例して減衰する。
+    const ship = strategicState.historical?.shipping?.[side];
+    const cargoTonnage = ship ? Math.max(0, ship.cargo || 0) : null;
+    const shippingMul = cargoTonnage === 0 ? 0
+      : Math.max(0, Math.min(1, global.SolomonHistorical?.shippingMultiplier?.(strategicState, side, 'iron') ?? 1));
+    if (shippingMul <= 0) return { side, factor: 0, delivered: 0, reason: 'noShipping' };
+
+    // 供給国は原資（プール/備蓄）が実在する候補から選ぶ。枯渇した供給国では継続しない。
+    const scored = suppliers.map((supplier) => ({
+      supplier,
+      factor: importSupplyFactor(strategicState, side, supplier),
+      stock: supplierMachineToolStock(strategicState, supplier).stock
+    })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST)
+      .sort((a, b) => b.factor - a.factor);
+    if (!scored.length) return { side, factor: 0, delivered: 0, reason: 'noSupplierStock' };
     const { supplier, factor } = scored[0];
-    const shippingMul = Math.max(0.2, Math.min(1, global.SolomonHistorical?.shippingMultiplier?.(strategicState, side, 'iron') ?? 1));
-    // 供給国の工作機械輸出プールが枯れていれば供与・輸出余力も細る
-    const pool = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[supplier]?.machineTools;
-    const poolMul = pool ? (pool.stock >= 30 ? 1 : 0.4) : 1;
+    // 原資が薄いほど減衰（30で0.5倍、60以上で等倍）
+    const poolMul = Math.min(1, 0.5 + scored[0].stock / 120);
     rec.credit = Math.min(1.5, rec.credit + (IMPORT_BASE_RATE[side] || 0.25) * factor * shippingMul * poolMul);
     if (rec.credit < 1) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
 
@@ -287,16 +325,19 @@
     if (!airCat.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
     const capOf = (b) => (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12);
     const totalCap = ownBases.reduce((a, b) => a + capOf(b), 0);
-    const totalAir = ownBases.reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + (v || 0), 0), 0);
+    const totalAir = ownBases.reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0), 0);
     const sideAtWar = (getLogi().ALL_FACTIONS || []).some((o) => o !== side && global.SolomonHistorical?.isWarPair?.(side, o, strategicState));
     if (totalAir >= totalCap * (sideAtWar ? 0.85 : 0.65)) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
     const target = ownBases.slice().sort((a, b) => {
-      const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + (v || 0), 0) / Math.max(1, capOf(a));
-      const rb = Object.values(b.airUnits || {}).reduce((x, v) => x + (v || 0), 0) / Math.max(1, capOf(b));
+      const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(a));
+      const rb = Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(b));
       return ra - rb;
     })[0];
-    const room = capOf(target) - Object.values(target.airUnits || {}).reduce((x, v) => x + (v || 0), 0);
+    const room = capOf(target) - Object.values(target.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0);
     if (room <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    // 到着拠点の資材（鉄鋼・弾薬）が無ければ受け入れ整備ができず停止、不足時は比例減衰
+    const materialMul = Math.min(1, Math.max(0, target.iron || 0) / 40, Math.max(0, target.ammo || 0) / 30);
+    if (materialMul <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0, reason: 'noMaterial' };
     const compatible = airCat.filter((c) => {
       const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey];
       return target.airType !== 'seaplane' || sp?.isSeaplane;
@@ -305,29 +346,38 @@
     // 既存配備機種を優先（整備・補給の共通化）、なければカタログ先頭
     const existing = compatible.find((c) => (target.airUnits?.[c.airKey] || 0) > 0);
     const pick = existing || compatible[0];
-    const delivered = Math.min(4, room);
+    const delivered = Math.max(1, Math.min(4, room, Math.round(4 * materialMul)));
     rec.credit -= 1;
-    rec.totalAircraft = (rec.totalAircraft || 0) + delivered;
+    rec.totalAircraft += delivered;
     rec.lastSupplier = supplier;
-    if (pool) pool.stock = Math.max(0, pool.stock - 30);
+    consumeSupplierMachineTools(strategicState, supplier, IMPORT_POOL_COST);
     target.iron = Math.max(0, (target.iron || 0) - Math.min(target.iron || 0, 40));
     target.ammo = Math.max(0, (target.ammo || 0) - Math.min(target.ammo || 0, 30));
     airApi?.initBaseAirUnits?.(target);
     target.airUnits[pick.airKey] = (target.airUnits[pick.airKey] || 0) + delivered;
-    // 装備も少量供与（既存装備の補充として、部隊の装備構成を崩さない）
-    const unit = (target.groundUnits || []).find((u) => u.owner === side && !u.marching)
-      || (strategicState.bases || []).filter((b) => b.owner === side)
-        .flatMap((b) => b.groundUnits || []).find((u) => u.owner === side && !u.marching);
+    // 装備も少量供与。部隊規模に応じた上限を超えて積み増さない。
+    const equipmentCapOf = (u) => Math.max(12, Math.min(80, Math.round((u.manpower || 0) / 200)));
+    const equipmentTotalOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+    const unitCandidates = [
+      ...(target.groundUnits || []).filter((u) => u.owner === side && !u.marching),
+      ...(strategicState.bases || []).filter((b) => b.owner === side)
+        .flatMap((b) => (b.groundUnits || []).filter((u) => u.owner === side && !u.marching))
+    ];
+    const unit = unitCandidates.find((u) => equipmentTotalOf(u) < equipmentCapOf(u));
     let equipmentDelivered = 0;
     if (unit) {
       if (!unit.equipment) unit.equipment = {};
-      // 既存装備がなければ輸出実績の多いボフォース40mm機関砲を供与装備とする
-      const key = Object.keys(unit.equipment).length
-        ? Object.entries(unit.equipment).sort((a, b) => (b[1] || 0) - (a[1] || 0))[0][0]
-        : 'bofors_40mm';
-      unit.equipment[key] = (unit.equipment[key] || 0) + 3;
-      equipmentDelivered = 3;
-      rec.totalEquipment = (rec.totalEquipment || 0) + 3;
+      const existingKeys = Object.entries(unit.equipment).filter(([, v]) => (v || 0) > 0);
+      // 既存装備がなければ供与装備。ボフォース40mmは1942年以降のみ（それ以前は輸出実績のある20mm機関砲）
+      const year = strategicState.eraYear || 1935;
+      const key = existingKeys.length
+        ? existingKeys.sort((a, b) => (b[1] || 0) - (a[1] || 0))[0][0]
+        : (year >= 1942 ? 'bofors_40mm' : 'cn_20mm_aa');
+      equipmentDelivered = Math.min(3, equipmentCapOf(unit) - equipmentTotalOf(unit));
+      if (equipmentDelivered > 0) {
+        unit.equipment[key] = (unit.equipment[key] || 0) + equipmentDelivered;
+        rec.totalEquipment += equipmentDelivered;
+      }
     }
     getEcon().syncBaseFuelTotal?.(target);
     return { side, supplier, factor, credit: rec.credit, delivered, equipmentDelivered, baseId: target.id, airKey: pick.airKey };

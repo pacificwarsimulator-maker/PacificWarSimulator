@@ -283,6 +283,7 @@
       const fromBase = baseMap.get(lc.fromBaseId), toBase = baseMap.get(lc.toBaseId);
       if (!fromBase || !toBase || !isFriendly(fromBase.owner, lc.owner) || !isFriendly(toBase.owner, lc.owner)) {
         lc.active = false;
+        lc.backlog = 0;
         if (lc.owner === playerSide) logs.push(`【陸路輸送停止】${lc.name}の拠点が敵軍に占領されたため輸送を停止しました。`);
         remaining.push(lc);
         return;
@@ -291,6 +292,7 @@
       const pathCheck = findLandTransportPath(strategicState, fromBase.id, toBase.id, lc.owner);
       if (!pathCheck) {
         lc.active = false;
+        lc.backlog = 0;
         if (lc.owner === playerSide) logs.push(`【陸路遮断】${lc.name}の経由路線が分断されたため輸送を停止しました。`);
         remaining.push(lc);
         return;
@@ -334,6 +336,8 @@
         }
       }
 
+      // backlog は今回の積載判定で再計算する。前ターンの繰越が解消済みでも残らないよう先に消す
+      lc.backlog = 0;
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
       const resKeys = (lc.resources || []).filter((k) => {
         const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
@@ -530,6 +534,13 @@
         if (unloaded.length && fleet.owner === playerSide) {
           logs.push(`【${ac.oneWay ? '片道輸送揚陸' : '定期船団揚陸'}】${fleet.short}が${targetBase.short}へ到着し物資（${unloaded.join('・')}）を揚陸しました。`);
         }
+        // 揚陸先が満杯で貨物が残る場合は持ち戻さず停泊して翌ターン再揚陸する
+        const leftover = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+        if (leftover > 0) {
+          fleet.dockedBaseId = targetBase.id;
+          ac.departedTurn = curTurn;
+          return;
+        }
         if (ac.oneWay) {
           ac.active = false;
           fleet.dockedBaseId = targetBase.id;
@@ -539,19 +550,34 @@
         ac.phase = ac.phase === 'return' ? 'outbound' : 'return';
         ac.departedTurn = curTurn;
         const nextDest = ac.phase === 'return' ? fromBase : toBase;
-        const nextLoaded = loadFrom(targetBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources, nextDest);
+        const nextResources = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
+        const nextLoaded = loadFrom(targetBase, nextResources, nextDest);
         if (nextLoaded.length && fleet.owner === playerSide) {
           logs.push(`【定期船団積込】${fleet.short}が${targetBase.short}にて復路物資（${nextLoaded.join('・')}）を積載し${nextDest.short}へ出港。`);
+        }
+        // 積む物資があるはずの航路で空船のまま出港しない（復路物資なしの回航のみ例外）
+        if (!nextLoaded.length && nextResources?.length) {
+          fleet.dockedBaseId = targetBase.id;
+          fleet.waypoints = [];
+          return;
         }
         fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[nextDest.lat,nextDest.lon]) || [[nextDest.lat,nextDest.lon]];
         return;
       }
 
       if (distToOrigin <= 28 && !fleet.waypoints?.length) {
+        const legResources = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
         if ((logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0) <= 10) {
-          const loaded = loadFrom(originBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources, targetBase);
+          const loaded = loadFrom(originBase, legResources, targetBase);
           if (loaded.length && fleet.owner === playerSide) {
             logs.push(`【${ac.oneWay ? '片道輸送積込' : '定期船団積込'}】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
+          }
+          // 空船出港しない: 積出拠点に物資が貯まるまで停泊して待つ
+          if (!loaded.length && legResources?.length
+            && (logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0) <= 10) {
+            fleet.dockedBaseId = originBase.id;
+            ac.departedTurn = curTurn;
+            return;
           }
         }
         ac.departedTurn = curTurn; fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[targetBase.lat,targetBase.lon]) || [[targetBase.lat,targetBase.lon]];
@@ -568,32 +594,36 @@
   // === 隘路通知の集約: 原料不足拠点・鉄道容量逼迫・陸路繰越を参謀報告へまとめる ===
   function collectLogisticsBottlenecks(strategicState) {
     const playerSide = strategicState?.playerSide || 'JP';
-    const items = [];
-    (strategicState?.bases || []).filter((b) => b.owner === playerSide).forEach((b) => {
-      const shortages = Object.values(b.industryStatus || {})
-        .filter((st) => st?.shortageLabel && (st.ratio ?? 1) < 0.99)
-        .map((st) => st.shortageLabel);
-      if (shortages.length) items.push({ kind: 'shortage', baseId: b.id, text: `${b.short}: ${[...new Set(shortages)].join('・')}` });
-      const garrison = (b.groundUnits || []).filter((u) => u.owner === playerSide).reduce((a, u) => a + (u.manpower || 0), 0);
-      if (garrison >= 1000 && (b.food || 0) < 60) items.push({ kind: 'food', baseId: b.id, text: `${b.short}: 糧食不足（残${Math.round(b.food || 0)}）` });
-      if (garrison >= 1000 && (b.ammo || 0) < 40) items.push({ kind: 'ammo', baseId: b.id, text: `${b.short}: 弾薬不足（残${Math.round(b.ammo || 0)}）` });
-    });
-    (strategicState?.landConvoys || []).filter((lc) => lc.active && lc.owner === playerSide && (lc.backlog || 0) > 0)
-      .forEach((lc) => items.push({ kind: 'railBacklog', text: `${lc.name}: 路線容量不足で${lc.backlog}繰越` }));
+    const railItems = [];
+    const baseItems = [];
+    // 鉄道容量・繰越を最優先で報告する（原料不足の羅列に埋もれさせない）
     const hist = global.SolomonHistorical;
     if (hist?.railUsageInfo) {
+      const baseMap = new Map((strategicState?.bases || []).map((b) => [b.id, b]));
       (hist.allRailwayDefs?.(strategicState) || []).forEach((rw) => {
         const info = hist.railUsageInfo(strategicState, rw.id, playerSide);
         if (info.capacity > 0 && info.ratio >= 0.9) {
-          const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
           const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
           if (a?.owner === playerSide || b?.owner === playerSide) {
-            items.push({ kind: 'railCapacity', text: `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.ratio * 100)}%使用` });
+            railItems.push({ kind: 'railCapacity', priority: 0, ratio: info.ratio, text: `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.ratio * 100)}%使用` });
           }
         }
       });
+      railItems.sort((x, y) => y.ratio - x.ratio);
     }
-    return items;
+    (strategicState?.landConvoys || []).filter((lc) => lc.active && lc.owner === playerSide && (lc.backlog || 0) > 0)
+      .forEach((lc) => railItems.push({ kind: 'railBacklog', priority: 1, text: `${lc.name}: 路線容量不足で${lc.backlog}繰越` }));
+    // 拠点ごとに原料不足・糧食・弾薬を1件へ集約する
+    (strategicState?.bases || []).filter((b) => b.owner === playerSide).forEach((b) => {
+      const labels = [...new Set(Object.values(b.industryStatus || {})
+        .filter((st) => st?.shortageLabel && (st.ratio ?? 1) < 0.99)
+        .map((st) => st.shortageLabel))];
+      const garrison = (b.groundUnits || []).filter((u) => u.owner === playerSide).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      if (garrison >= 1000 && (b.food || 0) < 60) labels.push(`糧食不足（残${Math.round(b.food || 0)}）`);
+      if (garrison >= 1000 && (b.ammo || 0) < 40) labels.push(`弾薬不足（残${Math.round(b.ammo || 0)}）`);
+      if (labels.length) baseItems.push({ kind: 'shortage', priority: 2, baseId: b.id, text: `${b.short}: ${labels.join('・')}` });
+    });
+    return [...railItems, ...baseItems];
   }
   function processLogisticsReport(strategicState, logs = []) {
     if (!strategicState || (strategicState.currentTurn || 1) % 10 !== 0) return [];
