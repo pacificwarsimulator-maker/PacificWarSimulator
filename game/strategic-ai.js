@@ -201,7 +201,8 @@
       const airCap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0);
       if (airCap > totalAir + 6 && airCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
         const pick = airCat[Math.floor(rngRandom() * airCat.length)];
-        const addCnt = Math.min(pick.lotSize || 6, airCap - totalAir);
+        const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'aircraft') ?? 1;
+        const addCnt = Math.min(Math.max(1, Math.round((pick.lotSize || 6) * allocMul)), airCap - totalAir);
         if (addCnt > 0) {
           b.aluminum = Math.max(0, (b.aluminum || 0) - 65);
           b.avgas = Math.max(0, (b.avgas || 0) - 40);
@@ -218,7 +219,8 @@
           b.iron = Math.max(0, (b.iron || 0) - 55);
           b.ammo = Math.max(0, (b.ammo || 0) - 45);
           if (!unit.equipment) unit.equipment = {};
-          unit.equipment[gPick.weaponKey] = (unit.equipment[gPick.weaponKey] || 0) + Math.max(2, Math.round((gPick.lotSize || 4) * Math.sqrt(prodMul)));
+          const armyAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'army') ?? 1;
+          unit.equipment[gPick.weaponKey] = (unit.equipment[gPick.weaponKey] || 0) + Math.max(2, Math.round((gPick.lotSize || 4) * Math.sqrt(prodMul) * armyAllocMul));
         }
       }
     });
@@ -238,6 +240,97 @@
         }
       });
     }
+  }
+
+  // 3b. 輸入・供与による補充（軍需工場のない蘭印・仏印・タイと、生産基盤の小さい豪州）
+  // 平時は輸入購入、共通の敵と交戦中は供与（レンドリース型）で厚くなり、
+  // 供給国と交戦・供給国の輸出プール枯渇・船腹低下で細る。減耗のみにならないための経路。
+  const IMPORT_SUPPLIERS = { NL: ['US', 'UK'], AU: ['UK', 'US'], FR: ['UK', 'US'], TH: ['US', 'JP'] };
+  const IMPORT_BASE_RATE = { NL: 0.12, AU: 0.08, FR: 0.11, TH: 0.09 };
+  function importSupplyFactor(strategicState, side, supplier) {
+    const hist = global.SolomonHistorical;
+    if (!hist?.isWarPair) return 0.75;
+    if (hist.isWarPair(side, supplier, strategicState)) return 0;
+    const others = (getLogi().ALL_FACTIONS || []).filter((o) => o !== side && o !== supplier);
+    const commonEnemy = others.some((o) => hist.isWarPair(side, o, strategicState) && hist.isWarPair(supplier, o, strategicState));
+    if (commonEnemy) return 1.15;
+    const sideAtWar = others.some((o) => hist.isWarPair(side, o, strategicState));
+    const supplierAtWar = others.some((o) => hist.isWarPair(supplier, o, strategicState));
+    if (sideAtWar && !supplierAtWar) return 0.45; // 中立国の輸出制限
+    if (supplierAtWar) return 0.55; // 供給国自身の戦時需要
+    return 0.75; // 平時輸入
+  }
+  function runImportedReplenishment(strategicState, side) {
+    const suppliers = IMPORT_SUPPLIERS[side];
+    if (!suppliers || side === (strategicState.playerSide || 'JP')) return null;
+    const world = getWorld(), airApi = global.SolomonAircraft;
+    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.airbaseLv || 0) > 0
+      && ['airfield', 'seaplane'].includes(b.airType));
+    if (!ownBases.length) return null;
+    if (!strategicState.importReplenishment || typeof strategicState.importReplenishment !== 'object') strategicState.importReplenishment = {};
+    const rec = strategicState.importReplenishment[side]
+      || (strategicState.importReplenishment[side] = { credit: 0, totalAircraft: 0, totalEquipment: 0, lastSupplier: null });
+    rec.credit = Number.isFinite(rec.credit) ? Math.max(0, rec.credit) : 0;
+
+    const scored = suppliers.map((supplier) => ({ supplier, factor: importSupplyFactor(strategicState, side, supplier) }))
+      .filter((x) => x.factor > 0).sort((a, b) => b.factor - a.factor);
+    if (!scored.length) return { side, factor: 0, delivered: 0 };
+    const { supplier, factor } = scored[0];
+    const shippingMul = Math.max(0.2, Math.min(1, global.SolomonHistorical?.shippingMultiplier?.(strategicState, side, 'iron') ?? 1));
+    // 供給国の工作機械輸出プールが枯れていれば供与・輸出余力も細る
+    const pool = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[supplier]?.machineTools;
+    const poolMul = pool ? (pool.stock >= 30 ? 1 : 0.4) : 1;
+    rec.credit = Math.min(1.5, rec.credit + (IMPORT_BASE_RATE[side] || 0.25) * factor * shippingMul * poolMul);
+    if (rec.credit < 1) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+
+    const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
+    if (!airCat.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    const capOf = (b) => (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12);
+    const totalCap = ownBases.reduce((a, b) => a + capOf(b), 0);
+    const totalAir = ownBases.reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + (v || 0), 0), 0);
+    const sideAtWar = (getLogi().ALL_FACTIONS || []).some((o) => o !== side && global.SolomonHistorical?.isWarPair?.(side, o, strategicState));
+    if (totalAir >= totalCap * (sideAtWar ? 0.85 : 0.65)) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    const target = ownBases.slice().sort((a, b) => {
+      const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + (v || 0), 0) / Math.max(1, capOf(a));
+      const rb = Object.values(b.airUnits || {}).reduce((x, v) => x + (v || 0), 0) / Math.max(1, capOf(b));
+      return ra - rb;
+    })[0];
+    const room = capOf(target) - Object.values(target.airUnits || {}).reduce((x, v) => x + (v || 0), 0);
+    if (room <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    const compatible = airCat.filter((c) => {
+      const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey];
+      return target.airType !== 'seaplane' || sp?.isSeaplane;
+    });
+    if (!compatible.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    // 既存配備機種を優先（整備・補給の共通化）、なければカタログ先頭
+    const existing = compatible.find((c) => (target.airUnits?.[c.airKey] || 0) > 0);
+    const pick = existing || compatible[0];
+    const delivered = Math.min(4, room);
+    rec.credit -= 1;
+    rec.totalAircraft = (rec.totalAircraft || 0) + delivered;
+    rec.lastSupplier = supplier;
+    if (pool) pool.stock = Math.max(0, pool.stock - 30);
+    target.iron = Math.max(0, (target.iron || 0) - Math.min(target.iron || 0, 40));
+    target.ammo = Math.max(0, (target.ammo || 0) - Math.min(target.ammo || 0, 30));
+    airApi?.initBaseAirUnits?.(target);
+    target.airUnits[pick.airKey] = (target.airUnits[pick.airKey] || 0) + delivered;
+    // 装備も少量供与（既存装備の補充として、部隊の装備構成を崩さない）
+    const unit = (target.groundUnits || []).find((u) => u.owner === side && !u.marching)
+      || (strategicState.bases || []).filter((b) => b.owner === side)
+        .flatMap((b) => b.groundUnits || []).find((u) => u.owner === side && !u.marching);
+    let equipmentDelivered = 0;
+    if (unit) {
+      if (!unit.equipment) unit.equipment = {};
+      // 既存装備がなければ輸出実績の多いボフォース40mm機関砲を供与装備とする
+      const key = Object.keys(unit.equipment).length
+        ? Object.entries(unit.equipment).sort((a, b) => (b[1] || 0) - (a[1] || 0))[0][0]
+        : 'bofors_40mm';
+      unit.equipment[key] = (unit.equipment[key] || 0) + 3;
+      equipmentDelivered = 3;
+      rec.totalEquipment = (rec.totalEquipment || 0) + 3;
+    }
+    getEcon().syncBaseFuelTotal?.(target);
+    return { side, supplier, factor, credit: rec.credit, delivered, equipmentDelivered, baseId: target.id, airKey: pick.airKey };
   }
 
   // 4. AIの単艦新造艦統合＆艦隊戦略移動
@@ -419,6 +512,8 @@
       const atWar = isFactionAtWarWithAnyone(side, eraYear, eraMonth);
       const isMobilizing = atWar || eraYear >= (doctrine.mobilizationYear || 1939);
 
+      // 輸入・供与補充は平時から細く続く（動員前でも減耗のみにしない）
+      runImportedReplenishment(strategicState, side);
       if (isMobilizing) {
         runAiIndustry(strategicState, side, eraYear, logs);
         runAiShipbuilding(strategicState, side, doctrine, atWar);
@@ -432,6 +527,8 @@
 
   global.SolomonStrategicAI = {
     AI_FACTION_DOCTRINES,
-    processStrategicAITurn
+    processStrategicAITurn,
+    runImportedReplenishment,
+    importSupplyFactor
   };
 })(window);

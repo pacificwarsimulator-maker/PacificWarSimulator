@@ -1545,5 +1545,145 @@ try {
     && hist.isWarPair('SU', 'DE', st41));
 } catch (e) { check('ステップ1回帰', false, e.stack); }
 
+// ステップ2第2段階回帰: 配分完全配線・輸送自動最適化/隘路・蘭豪仏タイ補充・外交分離（経済範囲）
+try {
+  const hist = globalThis.SolomonHistorical;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(st);
+  // 4. 鉄鋼配分6項目すべてが係数を動かす
+  const kinds = ['naval', 'merchant', 'escort', 'aircraft', 'army', 'civilian'];
+  const before = Object.fromEntries(kinds.map((k) => [k, hist.allocationFactor(st, 'JP', k)]));
+  kinds.forEach((k) => {
+    const stK = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stK);
+    hist.adjustAllocation(stK, 'JP', 'steel', k, 0.15);
+    check(`ステップ2-2: 鉄鋼配分 ${k} を上げると生産係数が上がる`,
+      hist.allocationFactor(stK, 'JP', k) > before[k] + 0.05,
+      `${before[k]} -> ${hist.allocationFactor(stK, 'JP', k)}`);
+  });
+  // 工場生産（航空機・陸軍）と輸出余力（民需）への配線
+  const facDays = (alloc) => {
+    const stF = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stF);
+    if (alloc) hist.adjustAllocation(stF, 'JP', 'steel', alloc[0], alloc[1]);
+    const base = stF.bases.find((b) => b.id === 'tokyo');
+    ['aluminum', 'iron', 'avgas', 'ammo', 'diesel', 'machineTools'].forEach((k) => { base[k] = 5000; });
+    const air = globalThis.SolomonStrategicStockpile.startFactoryProduction(stF, base, 'aircraft', world.getAvailableAircraftCatalog(stF, 'JP')[0].airKey);
+    return air.job?.totalDays;
+  };
+  check('ステップ2-2: 航空機配分を上げると工場生産日数が短くなる', facDays(['aircraft', 0.2]) < facDays(null));
+  const exportCapOf = (delta) => {
+    const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stE);
+    if (delta) hist.adjustAllocation(stE, 'JP', 'steel', 'civilian', delta);
+    return globalThis.SolomonStrategicTrade.getExportCapacity(stE, 'JP');
+  };
+  check('ステップ2-2: 民需配分を上げると輸出余力が増える', exportCapOf(0.15) > exportCapOf(0));
+  // 商船建造（merchant）と護衛艦建造（escort）
+  const cargoGrowth = (delta) => {
+    const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const h = hist.ensureHistoricalSystems(stS);
+    if (delta) hist.adjustAllocation(stS, 'JP', 'steel', 'merchant', delta);
+    h.shipping.JP.cargo = 1000000;
+    hist.processHistoricalSystems(stS, { year: 1935, month: 2 }, []);
+    return h.shipping.JP.cargo;
+  };
+  check('ステップ2-2: 商船配分を上げると船腹の伸びが増える', cargoGrowth(0.2) > cargoGrowth(0));
+  const escortDays = (delta) => {
+    const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stD);
+    if (delta) hist.adjustAllocation(stD, 'JP', 'steel', 'escort', delta);
+    const base = stD.bases.find((b) => b.owner === 'JP' && b.isDockyard && (b.portLv || 0) >= 4);
+    ['iron', 'heavyOil', 'ammo', 'cement', 'machineTools'].forEach((k) => { base[k] = 9000; });
+    const dd = world.getAvailableBuildCatalog(stD, 'JP').find((c) => globalThis.SolomonShips.SHIP_CLASSES[c.classKey]?.role === 'DD');
+    const r = api.startShipConstruction(stD, base, dd.classKey);
+    return r.job?.totalDays;
+  };
+  check('ステップ2-2: 護衛艦配分を上げると駆逐艦建造日数が短くなる', escortDays(0.2) < escortDays(0));
+  // 外交モーダルのスクロール保持
+  const modalsSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  check('ステップ2-2: 外交モーダル再描画でスクロール位置を保持する',
+    modalsSrc.includes('keepScroll') && modalsSrc.includes("closest?.('.modal-card')"));
+  // 5. 鉄道自動配分が逆流・振動しない（需要拠点同士では追い越さない）
+  {
+    const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stR);
+    const rw = hist.allRailwayDefs(stR).find((r) => {
+      const a = stR.bases.find((b) => b.id === r.from), b = stR.bases.find((x) => x.id === r.to);
+      return a?.owner === 'JP' && b?.owner === 'JP' && (a.industry?.steelWorks || 0) > 0 && (b.industry?.steelWorks || 0) > 0;
+    });
+    const a = stR.bases.find((b) => b.id === rw.from), b = stR.bases.find((x) => x.id === rw.to);
+    stR.bases.forEach((x) => { x.ironOre = 0; });
+    a.ironOre = 1000; b.ironOre = 100;
+    globalThis.SolomonStrategicTransport.processRailwayNetworkDistribution(stR);
+    check('ステップ2-2: 鉄道自動配分は需要拠点から逆流・追い越しをしない',
+      a.ironOre >= b.ironOre && a.ironOre + b.ironOre === 1100 && b.ironOre > 100,
+      `${a.id}=${a.ironOre} ${b.id}=${b.ironOre}`);
+  }
+  // 隘路通知の集約
+  {
+    const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stB.currentTurn = 10;
+    const tokyo = stB.bases.find((b) => b.id === 'tokyo');
+    tokyo.industryStatus = { steelWorks: { ratio: 0.4, shortageLabel: '屑鉄不足' } };
+    tokyo.food = 10;
+    const items = globalThis.SolomonStrategicTransport.collectLogisticsBottlenecks(stB);
+    const logs = [];
+    globalThis.SolomonStrategicTransport.processLogisticsReport(stB, logs);
+    check('ステップ2-2: 原料不足・糧食不足が兵站隘路報告へ集約される',
+      items.some((i) => i.text.includes('屑鉄不足')) && logs.some((l) => l.includes('兵站隘路報告')));
+  }
+  // 6. 蘭豪仏タイの輸入・供与補充
+  ['NL', 'AU', 'FR', 'TH'].forEach((side) => {
+    const stI = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stI);
+    stI.bases.filter((b) => b.owner === side).forEach((b) => { b.airUnits = {}; b.iron = 2000; b.ammo = 2000; });
+    let delivered = 0;
+    for (let i = 0; i < 30; i++) delivered += globalThis.SolomonStrategicAI.runImportedReplenishment(stI, side)?.delivered || 0;
+    const airNow = stI.bases.filter((b) => b.owner === side)
+      .reduce((acc, b) => acc + Object.values(b.airUnits || {}).reduce((x, v) => x + v, 0), 0);
+    check(`ステップ2-2: ${side}は平時輸入で航空機を補充できる（減耗のみでない）`, delivered > 0 && airNow > 0);
+  });
+  {
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stW);
+    stW.declaredWars = [{ a: 'NL', b: 'US' }, { a: 'NL', b: 'UK' }];
+    check('ステップ2-2: 供給国と交戦すると輸入補充は止まる',
+      globalThis.SolomonStrategicAI.importSupplyFactor(stW, 'NL', 'US') === 0
+      && (globalThis.SolomonStrategicAI.runImportedReplenishment(stW, 'NL')?.delivered || 0) === 0);
+    const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stC);
+    stC.declaredWars = [{ a: 'NL', b: 'JP' }, { a: 'US', b: 'JP' }];
+    check('ステップ2-2: 共通の敵との交戦では供与が厚くなる',
+      globalThis.SolomonStrategicAI.importSupplyFactor(stC, 'NL', 'US') > 1);
+  }
+  // 7. 外交分離（経済・補給共有範囲）: 1935年は米英蘭豪が一括同盟でない
+  check('ステップ2-2: 1935年の米英・蘭豪・日米は中立で補給共有の同盟扱いにならない',
+    hist.relationOf('US', 'UK', st) === 'neutral' && hist.relationOf('NL', 'AU', st) === 'neutral'
+    && hist.relationOf('JP', 'US', st) === 'neutral' && !hist.isAlliedPair('US', 'NL', st)
+    && hist.relationOf('UK', 'AU', st) === 'friendly');
+  {
+    const st41 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st41);
+    hist.processHistoricalSystems(st41, { year: 1941, month: 12 }, []);
+    check('ステップ2-2: 1941年12月に米英蘭豪中が共同交戦関係になる',
+      hist.relationOf('US', 'UK', st41) === 'friendly' && hist.relationOf('NL', 'AU', st41) === 'friendly'
+      && hist.relationOf('CN', 'US', st41) === 'friendly');
+    // 旧セーブの一括同盟が年代既定へ移行する
+    const stOld = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const hOld = hist.ensureHistoricalSystems(stOld);
+    hOld.diplomacyPairs['UK-US'].alignment = 'ally';
+    hOld.diplomacyPairs['JP-US'].alignment = 'hostile';
+    hist.ensureHistoricalSystems(stOld);
+    check('ステップ2-2: 旧セーブの一括同盟・敵対が年代既定へ移行する',
+      hOld.diplomacyPairs['UK-US'].alignment === 'neutral' && hOld.diplomacyPairs['JP-US'].alignment === 'neutral');
+    // 貿易優遇は外交ペア基準
+    const capNeutral = globalThis.SolomonStrategicTrade.getTradeCap(stOld, 'DE', 'machineTools');
+    hOld.diplomacyPairs['DE-JP'].alignment = 'ally';
+    const capAlly = globalThis.SolomonStrategicTrade.getTradeCap(stOld, 'DE', 'machineTools');
+    check('ステップ2-2: 同盟国との貿易上限に優遇が付く', capAlly > capNeutral, `${capNeutral} -> ${capAlly}`);
+  }
+} catch (e) { check('ステップ2第2段階回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

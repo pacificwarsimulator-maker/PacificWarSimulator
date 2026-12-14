@@ -128,9 +128,10 @@
       { key: 'ironOre',  needFac: 'steelWorks', batch: 180 },
       { key: 'scrapIron', needFac: 'steelWorks', batch: 160 },
       { key: 'coal',     needFac: 'steelWorks', batch: 180 },
-      { key: 'machineTools', needFac: 'militaryFactory', batch: 60 },
+      { key: 'machineTools', needFacs: ['militaryFactory', 'civilianFactory'], batch: 60 },
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
-      { key: 'iron',     needFac: 'ammoFactory', batch: 110 },
+      { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], batch: 110 },
+      { key: 'aluminum', needFac: 'militaryFactory', batch: 100 },
       { key: 'heavyOil', needPort: true, batch: 120 },
       { key: 'diesel',   needPort: true, batch: 80 },
       { key: 'avgas',    needAir: true, batch: 80 },
@@ -145,8 +146,9 @@
 
       flowRules.forEach((rule) => {
         const k = rule.key;
-        const aWant = (rule.needFac && (a.industry?.[rule.needFac] || 0) > 0) || (rule.needPort && a.isPort) || (rule.needAir && (a.airbaseLv || 0) >= 3);
-        const bWant = (rule.needFac && (b.industry?.[rule.needFac] || 0) > 0) || (rule.needPort && b.isPort) || (rule.needAir && (b.airbaseLv || 0) >= 3);
+        const wants = (base) => ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
+          || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3);
+        const aWant = wants(a), bWant = wants(b);
 
         let src = null, dst = null;
         if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
@@ -156,7 +158,13 @@
         if (!src || !dst || lockedExportPairs.has(`${dst.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
-        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, maxDst - (dst[k] || 0)), global.SolomonHistorical?.railRemainingCapacity?.(strategicState,rw,src.owner)??99999);
+        // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
+        // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
+        const srcWant = src === a ? aWant : bWant;
+        const diffCap = srcWant ? Math.floor(Math.max(0, (src[k] || 0) - (dst[k] || 0)) / 2) : Infinity;
+        const reserve = Math.min(300, Math.round(((logi.getBaseMaxStock ? logi.getBaseMaxStock(src) : src.maxStock)?.[k] || 0) * 0.15));
+        const send = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, (src[k] || 0) - reserve),
+          diffCap, Math.max(0, maxDst - (dst[k] || 0)), global.SolomonHistorical?.railRemainingCapacity?.(strategicState,rw,src.owner)??99999);
         if (send >= 15) {
           global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw,send,src.owner);
           src[k] = Math.max(0, (src[k] || 0) - send);
@@ -335,15 +343,20 @@
 
       if (resKeys.length > 0) {
         const bottleneck=(pathCheck.edges||[]).reduce((m,e)=>Math.min(m,global.SolomonHistorical?.railRemainingCapacity?.(strategicState,e.railwayId,lc.owner)??99999),99999);let remCap = Math.min(lc.batchCapacity || 450,bottleneck);const desiredCap=lc.batchCapacity||450;
-        const perKey = Math.max(20, Math.floor(remCap / resKeys.length));
+        // 自動最適化: 容量を均等割りではなく到着先の不足量（上限までの空き）に比例配分し、満杯品目へ枠を浪費しない
+        const deficits = resKeys.map((k) => Math.min(
+          Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0)),
+          Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0))));
+        const deficitTotal = deficits.reduce((a, v) => a + v, 0) || 1;
         const loaded = {};
         let totalLoaded = 0;
 
-        resKeys.forEach((k) => {
+        resKeys.forEach((k, idx) => {
           if (remCap <= 0) return;
           const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
           const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
-          const take = Math.min(avail, room, perKey, remCap);
+          const share = Math.max(20, Math.floor((lc.batchCapacity || 450) * deficits[idx] / deficitTotal));
+          const take = Math.min(avail, room, share, remCap);
           if (take > 0) {
             fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
             loaded[k] = take;
@@ -351,6 +364,20 @@
             totalLoaded += take;
           }
         });
+        if (remCap > 0) {
+          resKeys.slice().sort((x, y) => deficits[resKeys.indexOf(y)] - deficits[resKeys.indexOf(x)]).forEach((k) => {
+            if (remCap <= 0) return;
+            const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
+            const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0) - (loaded[k] || 0));
+            const take = Math.min(avail, room, remCap);
+            if (take > 0) {
+              fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
+              loaded[k] = (loaded[k] || 0) + take;
+              remCap -= take;
+              totalLoaded += take;
+            }
+          });
+        }
         syncBaseFuelTotal(fromBase);
         (pathCheck.edges||[]).forEach(e=>global.SolomonHistorical?.reserveRailCapacity?.(strategicState,e.railwayId,totalLoaded,lc.owner));
         const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),Math.max(0,(maxS[k]||99999)-(toBase[k]||0))),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
@@ -457,20 +484,37 @@
         return unloadedList;
       };
 
-      const loadFrom = (base, resKeys) => {
+      const loadFrom = (base, resKeys, destBase = null) => {
         let used = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0;
         const roomCap = Math.max(0, cap.maxSupply - used);
         if (roomCap <= 0 || !resKeys?.length) return [];
-        const perKey = Math.max(20, Math.floor(roomCap / resKeys.length)), loadedList = [];
-        resKeys.forEach((k) => {
-          const avail = base[k] || 0, take = Math.min(avail, perKey, Math.max(0, cap.maxSupply - used));
+        // 自動最適化: 到着先の不足量（上限までの空き−積載中）に比例して積み分け、
+        // 積出拠点の備蓄下限（上限の12%・最大250）は残して積出側を空にしない。
+        const destMax = destBase ? (logi.getBaseMaxStock ? logi.getBaseMaxStock(destBase) : (destBase.maxStock || {})) : {};
+        const srcMax = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
+        const plans = resKeys.map((k) => {
+          const reserve = Math.min(250, Math.round((srcMax[k] || 0) * 0.12));
+          const avail = Math.max(0, (base[k] || 0) - reserve);
+          const destRoom = destBase
+            ? Math.max(0, (destMax[k] || 99999) - (destBase[k] || 0) - (fleet.cargoLoad[k] || 0))
+            : avail;
+          return { k, avail, want: Math.min(avail, destRoom) };
+        }).filter((pl) => pl.want > 0);
+        const wantTotal = plans.reduce((a, pl) => a + pl.want, 0) || 1;
+        const loadedList = [];
+        const loadOne = (pl, limit) => {
+          const take = Math.min(pl.want - (pl.loaded || 0), limit, Math.max(0, cap.maxSupply - used));
           if (take > 0) {
-            base[k] = Math.max(0, avail - take);
-            fleet.cargoLoad[k] = (fleet.cargoLoad[k] || 0) + take;
+            base[pl.k] = Math.max(0, (base[pl.k] || 0) - take);
+            fleet.cargoLoad[pl.k] = (fleet.cargoLoad[pl.k] || 0) + take;
+            pl.loaded = (pl.loaded || 0) + take;
             used += take;
-            loadedList.push(`${logi.getResourceLabel?.(k) || k}${take}`);
           }
-        });
+          return take;
+        };
+        plans.forEach((pl) => loadOne(pl, Math.max(20, Math.floor(roomCap * pl.want / wantTotal))));
+        plans.slice().sort((x, y) => y.want - x.want).forEach((pl) => loadOne(pl, Infinity));
+        plans.forEach((pl) => { if (pl.loaded > 0) loadedList.push(`${logi.getResourceLabel?.(pl.k) || pl.k}${pl.loaded}`); });
         syncBaseFuelTotal(base);
         return loadedList;
       };
@@ -495,7 +539,7 @@
         ac.phase = ac.phase === 'return' ? 'outbound' : 'return';
         ac.departedTurn = curTurn;
         const nextDest = ac.phase === 'return' ? fromBase : toBase;
-        const nextLoaded = loadFrom(targetBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources);
+        const nextLoaded = loadFrom(targetBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources, nextDest);
         if (nextLoaded.length && fleet.owner === playerSide) {
           logs.push(`【定期船団積込】${fleet.short}が${targetBase.short}にて復路物資（${nextLoaded.join('・')}）を積載し${nextDest.short}へ出港。`);
         }
@@ -505,7 +549,7 @@
 
       if (distToOrigin <= 28 && !fleet.waypoints?.length) {
         if ((logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0) <= 10) {
-          const loaded = loadFrom(originBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources);
+          const loaded = loadFrom(originBase, ac.phase === 'return' ? ac.returnResources : ac.outboundResources, targetBase);
           if (loaded.length && fleet.owner === playerSide) {
             logs.push(`【${ac.oneWay ? '片道輸送積込' : '定期船団積込'}】${fleet.short}が${originBase.short}にて物資（${loaded.join('・')}）を積載し${targetBase.short}へ出港。`);
           }
@@ -521,10 +565,50 @@
     strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active);
   }
 
+  // === 隘路通知の集約: 原料不足拠点・鉄道容量逼迫・陸路繰越を参謀報告へまとめる ===
+  function collectLogisticsBottlenecks(strategicState) {
+    const playerSide = strategicState?.playerSide || 'JP';
+    const items = [];
+    (strategicState?.bases || []).filter((b) => b.owner === playerSide).forEach((b) => {
+      const shortages = Object.values(b.industryStatus || {})
+        .filter((st) => st?.shortageLabel && (st.ratio ?? 1) < 0.99)
+        .map((st) => st.shortageLabel);
+      if (shortages.length) items.push({ kind: 'shortage', baseId: b.id, text: `${b.short}: ${[...new Set(shortages)].join('・')}` });
+      const garrison = (b.groundUnits || []).filter((u) => u.owner === playerSide).reduce((a, u) => a + (u.manpower || 0), 0);
+      if (garrison >= 1000 && (b.food || 0) < 60) items.push({ kind: 'food', baseId: b.id, text: `${b.short}: 糧食不足（残${Math.round(b.food || 0)}）` });
+      if (garrison >= 1000 && (b.ammo || 0) < 40) items.push({ kind: 'ammo', baseId: b.id, text: `${b.short}: 弾薬不足（残${Math.round(b.ammo || 0)}）` });
+    });
+    (strategicState?.landConvoys || []).filter((lc) => lc.active && lc.owner === playerSide && (lc.backlog || 0) > 0)
+      .forEach((lc) => items.push({ kind: 'railBacklog', text: `${lc.name}: 路線容量不足で${lc.backlog}繰越` }));
+    const hist = global.SolomonHistorical;
+    if (hist?.railUsageInfo) {
+      (hist.allRailwayDefs?.(strategicState) || []).forEach((rw) => {
+        const info = hist.railUsageInfo(strategicState, rw.id, playerSide);
+        if (info.capacity > 0 && info.ratio >= 0.9) {
+          const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+          const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
+          if (a?.owner === playerSide || b?.owner === playerSide) {
+            items.push({ kind: 'railCapacity', text: `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.ratio * 100)}%使用` });
+          }
+        }
+      });
+    }
+    return items;
+  }
+  function processLogisticsReport(strategicState, logs = []) {
+    if (!strategicState || (strategicState.currentTurn || 1) % 10 !== 0) return [];
+    const items = collectLogisticsBottlenecks(strategicState);
+    if (!items.length) return items;
+    const shown = items.slice(0, 6).map((i) => i.text).join('／');
+    logs.push(`【兵站隘路報告】${shown}${items.length > 6 ? `（ほか${items.length - 6}件）` : ''}。定期船団・陸路輸送・鉄道自動配分で緩和を図っていますが、不足が続く拠点は航路追加や施設増強をご検討ください。`);
+    return items;
+  }
+
   const transportExports = {
     processAidChiangRoutes, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
-    createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes
+    createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
+    collectLogisticsBottlenecks, processLogisticsReport
   };
   global.SolomonStrategicTransport = transportExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, transportExports);

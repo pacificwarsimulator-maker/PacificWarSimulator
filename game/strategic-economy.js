@@ -580,7 +580,9 @@
     const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
     const machineNeed = Math.round((rc.iron || 200) / 25);
     base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
-    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,'naval')||1))));
+    const shipRole = global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;
+    const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
+    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))));
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
     const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays };
@@ -835,6 +837,7 @@
     });
 
     global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
+    global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);
 
     (strategicState.fleets || []).forEach((f) => {
       (f.ships || []).forEach((sh) => {
@@ -1024,8 +1027,9 @@
     const civLv = base.industry?.civilianFactory || 0;
     const prodMul = strategicState.factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
     const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
+    const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, base.owner, 'civilian') ?? 1;
     const effectiveDays = Math.max(24, Math.round(
-      (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base))
+      (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base) * civilianAllocMul)
     ));
     const job = {
       id: `facility_${Date.now()}_${Math.floor(rngRandom() * 9999)}`,

@@ -88,7 +88,8 @@
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const machineNeed = kind === 'aircraft' ? 8 : 5;
     base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
-    const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor)));
+    const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, chk.playerSide, kind === 'aircraft' ? 'aircraft' : 'army') ?? 1;
+    const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor * allocMul)));
     const job = {
       id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: chk.playerSide,
       kind, itemKey, itemName: getItemDisplayName(kind, itemKey), lotSize: entry.lotSize,

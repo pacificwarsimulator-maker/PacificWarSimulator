@@ -29,7 +29,8 @@
     const weighted = (strategicState.bases || []).filter((b) => b.owner === owner)
       .reduce((a, b) => a + Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0))
         * (econ?.getMachineToolFactor ? econ.getMachineToolFactor(b) : 1), 0);
-    return Math.round(weighted * 60);
+    const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
+    return Math.round(weighted * 60 * civilianAllocMul);
   }
 
   // === 輸出プール（相手国×品目）: 相手国の産出・在庫・輸出枠で制限され無限に買えない ===
@@ -132,7 +133,10 @@
     const playerSide = strategicState.playerSide || 'JP';
     if (logi.areFactionsAtWar?.(playerSide, partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) return 0;
     const relation = strategicState.diplomacy?.[partner]?.relation ?? 0;
-    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
+    // 外交ペア基準の貿易優遇: 同盟・共同交戦は上限+15%、敵対は-30%（1935年の米英蘭豪は中立=等倍）
+    const alignment = global.SolomonHistorical?.pair?.(strategicState, playerSide, partner)?.alignment;
+    const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : 1;
+    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
     const world = global.SolomonStrategicWorld;

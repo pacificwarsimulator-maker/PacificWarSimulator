@@ -78,13 +78,32 @@ if (other==='CN') return (year>1937||(year===1937&&month>=8))?'co_belligerent':'
 if (other==='CCP') return (year>1937||(year===1937&&month>=7))?'co_belligerent':'neutral';
 return 'neutral';
 }
-const axis=['JP','MAN'], allies=['US','UK','NL','AU','CN','CCP'];
-if (axis.includes(a)&&axis.includes(b)) return 'ally';
-if (allies.includes(a)&&allies.includes(b)) return k==='CCP-CN'?defaultAlignment(a,b,year,month):'ally';
-if ((axis.includes(a)&&allies.includes(b))||(allies.includes(a)&&axis.includes(b))) return 'hostile';
+// 外交モデル分離第二段階（経済・補給共有に関わる範囲）:
+// 1935年時点で米英蘭豪中は一括同盟ではない。補給共有・貿易優遇（isAlliedPair経由）が
+// 平時から過剰に効かないよう、共同交戦は実際に戦争が始まる時期から付与する。
+// 英豪は英連邦として同盟、英仏は1939年9月〜1940年6月のみ同盟（仏陥落後は中立/ヴィシー）。
+// 日満と米英蘭豪も開戦（1941年12月）までは中立（関係値・禁輸で緊張を表す）で、敵対扱いにしない。
+const atLeast=(yy,mm)=>year>yy||(year===yy&&month>=mm);
+if (k==='AU-UK') return 'ally';
+if (k==='FR-UK') return atLeast(1939,9)&&!atLeast(1940,7)?'ally':'neutral';
+const western=['US','UK','NL','AU'];
+if (western.includes(a)&&western.includes(b)) return atLeast(1941,12)?'co_belligerent':'neutral';
+if ((['CN','CCP'].includes(a)&&western.includes(b))||(western.includes(a)&&['CN','CCP'].includes(b))) return atLeast(1941,12)?'co_belligerent':'neutral';
+if (['FR'].includes(a)||['FR'].includes(b)) {
+const other=a==='FR'?b:a;
+if (['US','NL','AU','CN','CCP'].includes(other)) return 'neutral';
+}
+const axisAsia=['JP','MAN'];
+if ((axisAsia.includes(a)&&western.includes(b))||(western.includes(a)&&axisAsia.includes(b))) return atLeast(1941,12)?'hostile':'neutral';
+// 日中は満州事変・華北分離工作の経緯で1935年時点でも敵対（1937年7月に交戦へ移行）
+if ((axisAsia.includes(a)&&['CN','CCP'].includes(b))||(['CN','CCP'].includes(a)&&axisAsia.includes(b))) return 'hostile';
 if (['DE','IT'].includes(a)||['DE','IT'].includes(b)) {
 const other=['DE','IT'].includes(a)?b:a;
-if (allies.includes(other)) return year>=1939?'hostile':'neutral';
+if (['US','UK','NL','AU','FR','CN','CCP'].includes(other)) {
+if (other==='US') return atLeast(1941,12)?'hostile':'neutral';
+if (['DE','IT'].includes(a)&&['DE','IT'].includes(b)) return 'neutral';
+return atLeast(a==='IT'||b==='IT'?1940:1939,a==='IT'||b==='IT'?6:9)?'hostile':'neutral';
+}
 return 'neutral';
 }
 return 'neutral';
@@ -136,6 +155,19 @@ if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmi
 const finite=(v,d)=>Number.isFinite(v)?v:d;
 FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);if(!ship.allocation)ship.allocation={military:0.34,economy:0.46,frontline:0.20};['military','economy','frontline'].forEach(k=>ship.allocation[k]=clamp(finite(ship.allocation[k],0.33),0.03,0.9));const mob=h.mobilization[side];Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>mob[k]=Math.max(0,finite(mob[k],v)));mob.level=clamp(finite(mob.level,0),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);if(!mob.steelAllocation)mob.steelAllocation={naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14};Object.keys(mob.steelAllocation).forEach(k=>mob.steelAllocation[k]=clamp(finite(mob.steelAllocation[k],0.1),0.03,0.9));const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>rs[k]=clamp(finite(rs[k],v),0,v*1.6));if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
 Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
+// 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
+// 旧仕様の一括 ally/hostile が残っていれば年代既定へ寄せる。交戦中ペアと、判断イベントで
+// 決まる関係（日泰・日独伊・仏印ヴィシー・国共統一戦線）は対象外。
+const MIGRATE_PAIRS=new Set();
+['US','UK','NL','AU','CN','CCP','FR'].forEach((x,i,arr)=>arr.slice(i+1).forEach((y)=>MIGRATE_PAIRS.add(pairKey(x,y))));
+['JP','MAN'].forEach((x)=>['US','UK','NL','AU'].forEach((y)=>MIGRATE_PAIRS.add(pairKey(x,y))));
+MIGRATE_PAIRS.delete('CCP-CN');
+Object.entries(h.diplomacyPairs).forEach(([k,p])=>{
+if (!MIGRATE_PAIRS.has(k)||p.war) return;
+if (!['ally','hostile'].includes(p.alignment)) return;
+const [a,b]=k.split('-');
+p.alignment=defaultAlignment(a,b,year,month);
+});
 (state.bases||[]).forEach((base)=>{
 if (base.security==null) base.security=base.owner==='JP'&&['beiping','shanghai','nanjing','wuhan','guangzhou'].includes(base.id)?45:70;
 if (base.occupationResistance==null) base.occupationResistance=base.owner==='JP'?35:0;
@@ -322,7 +354,13 @@ const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timeline
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
 if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
-if (at(1939,9)) { h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true});}
+if (at(1939,9)) once('ww2_1939',()=>{ h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); });
+if (at(1940,5)) once('de_nl_1940',()=>{ setPair(state,'DE','NL',{alignment:'hostile',war:true}); });
+if (at(1940,6)) once('it_war_1940',()=>{ ['UK','FR','AU'].forEach((x)=>setPair(state,'IT',x,{alignment:'hostile',war:true})); setPair(state,'FR','UK',{alignment:'neutral'}); });
+if (at(1941,12)) once('allied_cobelligerent1941',()=>{
+// 太平洋戦争勃発で米英蘭豪中が共同交戦関係に入り、補給共有・供与が本格化する
+[['US','UK'],['US','NL'],['US','AU'],['UK','NL'],['NL','AU'],['CN','US'],['CN','UK'],['CN','NL'],['CN','AU']].forEach(([x,y])=>{ if(!isWarPair(x,y,state)) setPair(state,x,y,{alignment:'co_belligerent'}); });
+});
 if (at(1940,6)) { h.europe.franceFallen=true; setPair(state,'JP','FR',{alignment:'vichy'});}
 if (at(1940,3)) queueDecision(state,'wang_regime',logs);
 if (at(1940,9)) { queueDecision(state,'northern_indochina',logs); queueDecision(state,'tripartite',logs);}
@@ -352,7 +390,8 @@ const enemies=FACTIONS.filter(other=>isWarPair(side,other,state));
 const escortShips=(state.fleets||[]).filter(f=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk&&['DD','PB','DE','APD'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length,0);
 const majorWar=enemies.some(x=>['US','UK','NL','AU','DE','IT'].includes(x));
       const threat=majorWar?(side==='JP'?0.0018:0.0009):enemies.length?0.00035:0.00008;
-const escortFactor=clamp(1-escortShips/180,0.45,1);
+const escortAllocMul=0.6+((h.mobilization[side]?.steelAllocation?.escort)??0.08)*5.0;
+const escortFactor=clamp(1-(escortShips/180)*escortAllocMul,0.4,1);
 const militaryExposure=0.65+(ship.allocation?.military||0.34);
 const lossRate=threat*escortFactor*militaryExposure;
 const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*1.15);
@@ -366,8 +405,9 @@ const coalShortage=coalNeed>0?coalLeft/coalNeed:0;
 const coalImportCover=coalNeed>0?clamp((ship.lastCoalImport||0)/coalNeed,0,1):0;ship.coalImportCover=coalImportCover;
 ship.efficiency=clamp(1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03,0.4,1);
 const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);
-ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*260*(h.mobilization[side]?.steelAllocation?.merchant||0.16)));
-ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*55*(h.mobilization[side]?.steelAllocation?.merchant||0.16)));
+const merchantMul=allocationFactor(state,side,'merchant');
+ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*42*merchantMul));
+ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*9*merchantMul));
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
 }
@@ -412,13 +452,28 @@ base.security=clamp((base.security??70)+0.15,20,95); base.occupationResistance=0
 }
 });
 }
+// 鉄鋼配分そのものの係数（初期配分で≒1）。動員Lv・疲弊を含まないため、
+// 工場生産・輸出余力・商船建造など従来配分未配線だった経路の基準を崩さずに配分効果だけを入れる。
+function allocationFactor(state,owner,kind='industry') {
+const steel=(state?.historical?.mobilization?.[owner]?.steelAllocation)||ensureHistoricalSystems(state)?.mobilization?.[owner]?.steelAllocation||{};
+return kind==='naval'?0.65+(steel.naval??0.28)*1.4
+:kind==='escort'?0.6+(steel.escort??0.08)*5.0
+:kind==='merchant'?0.55+(steel.merchant??0.16)*2.8
+:kind==='aircraft'?0.7+(steel.aircraft??0.16)*1.8
+:kind==='army'?0.7+(steel.army??0.18)*1.6
+:kind==='civilian'?0.6+(steel.civilian??0.14)*2.85
+:0.75+((steel.civilian??0.14)+(steel.army??0.18))*0.8;
+}
 function productionMultiplier(state,owner,kind='industry') {
 const h=ensureHistoricalSystems(state), mob=h.mobilization[owner];
 if(!mob)return 1;
 const levelMul=[0.72,0.9,1.08,1.16][mob.level||0];
 const fatigueMul=1-(mob.fatigue||0)/220;
 const steel=mob.steelAllocation||{};
-const kindMul=kind==='naval'?0.65+(steel.naval||0.28)*1.4:kind==='aircraft'?0.7+(steel.aircraft||0.16)*1.8:kind==='army'?0.7+(steel.army||0.18)*1.6:1;
+// 鉄鋼配分6項目すべてを生産へ配線する（初期配分で係数≒1になるよう正規化）。
+// naval=艦艇建造、escort=護衛艦建造・商船護衛、merchant=商船建造、
+// aircraft=航空機工場、army=陸軍兵器工場、civilian=民需/輸出余力・施設建設・鉄道車両。
+const kindMul=allocationFactor(state,owner,kind);
 const railPriority=h.railStock?.[owner]?.priority;const railMul=railPriority==='civilian'?1.08:railPriority==='military'?0.94:0.98;return clamp(levelMul*fatigueMul*kindMul*railMul,0.35,1.45);
 }
 function shipyardSlots(base,role) {
@@ -513,7 +568,7 @@ function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRa
 function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(state,railwayId,owner);const turn=state.currentTurn||1;const rec=state.historical?.railUsage?.turns?.[turn]?.routes?.[railwayId];const used=Number.isFinite(rec?.used)?Math.max(0,rec.used):0;return{capacity:cap,used,ratio:cap>0?used/cap:0,turn};}
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
 function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の指定が不正です。'};h.railStock[side].priority=priority;return{ok:true,priority};}
-function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const steel=h.mobilization[side]?.steelAllocation||{};const buildMul=0.6+((steel.army||0.18)+(steel.civilian||0.14))*1.4;const atWar=FACTIONS.some(o=>isWarPair(side,o,state));const wear=atWar?0.003:0.0008;rs.locomotives=clamp(rs.locomotives+Math.round(civilian*0.06*buildMul)-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons+Math.round(civilian*1.2*buildMul)-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalImport=h.shipping[side]?.lastCoalImport||0;const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02+Math.min(120,coalImport*0.3))*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
+function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const steel=h.mobilization[side]?.steelAllocation||{};const buildMul=allocationFactor(state,side,'civilian')*(0.8+((steel.army??0.18))*1.1);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));const wear=atWar?0.003:0.0008;rs.locomotives=clamp(rs.locomotives+Math.round(civilian*0.06*buildMul)-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons+Math.round(civilian*1.2*buildMul)-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalImport=h.shipping[side]?.lastCoalImport||0;const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02+Math.min(120,coalImport*0.3))*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){
 const existing=state?.historical?.customRailways;
 if (Array.isArray(existing)) return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...existing];
@@ -665,6 +720,6 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 }
 
 global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isFriendlyPair,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
-assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
+assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,
 startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
 })(window);
