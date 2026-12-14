@@ -68,6 +68,11 @@
       return { ok: false, reason: `${base.short}の軍需工場ライン（最大${maxLines}ライン同時）が満杯です。` };
     }
 
+    // 工場生産は熟練工・労働力を配属する（プール消費）。不足時は発注不可
+    const lot = entry.lotSize || 6;
+    const laborCost = kind === 'aircraft'
+      ? { skilled: Math.round(lot * 55), manpower: Math.round(lot * 90) }
+      : { skilled: Math.round(lot * 35), manpower: Math.round(lot * 70) };
     const rc = entry.resourceCost || {};
     if (kind === 'aircraft') {
       const needAl = rc.aluminum || 60, needFe = rc.iron || 25, needAv = rc.avgas || 35, needAm = rc.ammo || 40;
@@ -81,6 +86,14 @@
         return { ok: false, reason: `${base.short}の資材不足（必要: 鉄鋼${needFe}・軽油${needDi}・弾薬${needAm}）。` };
       }
       base.iron -= needFe; base.diesel -= needDi; base.ammo -= needAm;
+    }
+    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, chk.playerSide, laborCost);
+    if (labor && !labor.ok) {
+      // 資材を差し引いた後なので返却してから不可を返す
+      if (kind === 'aircraft') { base.aluminum += rc.aluminum || 60; base.iron += rc.iron || 25; base.avgas += rc.avgas || 35; base.ammo += rc.ammo || 40; }
+      else { base.iron += rc.iron || 60; base.diesel += rc.diesel || 30; base.ammo += rc.ammo || 45; }
+      syncBaseFuelTotal(base);
+      return { ok: false, reason: `工場労働力不足（${labor.reason}）` };
     }
     syncBaseFuelTotal(base);
 
@@ -97,6 +110,15 @@
     };
     strategicState.factoryQueue.push(job);
     return { ok: true, job };
+  }
+
+  // 搭乗員総数で支えられる追加配備機数（1機あたり平均2名・充足率100%基準）
+  function aircrewSupportedDeploy(strategicState, side) {
+    const hist = global.SolomonHistorical;
+    if (!hist?.countAircraft) return Infinity;
+    hist.ensureHistoricalSystems?.(strategicState);
+    const aircrew = strategicState.historical?.mobilization?.[side]?.aircrew || 0;
+    return Math.max(0, Math.floor(aircrew / 2.0) - hist.countAircraft(strategicState, side));
   }
 
   function deployFromStockpile(strategicState, base, kind, itemKey, targetSpec = 'base', countOverride = null) {
@@ -119,10 +141,12 @@
         const room = Math.max(0, cap - Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
         if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${cap}機）に達しています。` };
 
-        const moveCnt = Math.min(reqCount, room);
+        const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);
+        if (crewCap <= 0) return { ok: false, reason: '搭乗員が不足し、これ以上航空機を配備できません（訓練済み搭乗員の養成が必要です）。' };
+        const moveCnt = Math.min(reqCount, room, crewCap);
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         base.airUnits[itemKey] = (base.airUnits[itemKey] || 0) + moveCnt;
-        return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました。` };
+        return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました${moveCnt < reqCount ? '（搭乗員不足のため配備数を制限）' : ''}。` };
       }
 
       if (String(targetSpec).startsWith('ship:')) {
@@ -139,10 +163,12 @@
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
         if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機をプールへ回収してください）。` };
 
-        const moveCnt = Math.min(reqCount, room);
+        const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);
+        if (crewCap <= 0) return { ok: false, reason: '搭乗員が不足し、これ以上航空機を搭載できません（訓練済み搭乗員の養成が必要です）。' };
+        const moveCnt = Math.min(reqCount, room, crewCap);
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         ship.airUnits[itemKey] = (ship.airUnits[itemKey] || 0) + moveCnt;
-        return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました。` };
+        return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました${moveCnt < reqCount ? '（搭乗員不足のため搭載数を制限）' : ''}。` };
       }
       return { ok: false, reason: '配備先が正しく指定されていません。' };
     }
@@ -170,6 +196,7 @@
         if (cur <= 0) return { ok: false, reason: `${base.short}に該当機体が配備されていません。` };
         const take = Math.min(cur, Math.max(1, countOverride || cur));
         consumePoolItem(base.airUnits, itemKey, take);
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -take);
         chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
         return { ok: true, moved: take, summary: `【備蓄回収】${base.short}基地航空隊から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
       }
@@ -181,6 +208,7 @@
         if (cur <= 0) return { ok: false, reason: `${ship.name}に該当機体が搭載されていません。` };
         const take = Math.min(cur, Math.max(1, countOverride || cur));
         consumePoolItem(ship.airUnits, itemKey, take);
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -take);
         chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
         return { ok: true, moved: take, summary: `【艦載機回収】${ship.name}から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
       }
@@ -240,6 +268,8 @@
       if (kind === 'aircraft') {
         airApi?.initBaseAirUnits?.(dstBase);
         dstBase.airUnits[itemKey] = (dstBase.airUnits[itemKey] || 0) + donateCnt;
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -donateCnt);
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, targetSide, donateCnt);
       } else {
         const u = ensureGarrisonUnit(dstBase, targetSide, `${logi.ownerLabel(targetSide)} 供与装備隊`, 900);
         u.equipment[itemKey] = (u.equipment[itemKey] || 0) + donateCnt;

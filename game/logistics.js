@@ -723,8 +723,35 @@
     const landedUnitNames = [];
     if (troops.length) {
       if (!base.groundUnits) base.groundUnits = [];
-      troops.splice(0, troops.length).forEach((u) => { base.groundUnits.push(u); landedUnitNames.push(u.name); });
-      fleet.troopLoad = null;
+      // 港湾設備の乏しい拠点（港湾Lv1以下）では友軍揚陸でも浜辺処理能力が上限になる。
+      // 大港湾では接岸揚陸として全軍を降ろせる。
+      let liftCap = Infinity;
+      if ((base.portLv || 0) <= 1 && global.SolomonShips?.computeLandingLift) {
+        liftCap = global.SolomonShips.computeLandingLift(fleet, base, null, turn).maxLiftMen;
+      }
+      const remainingTroops = [];
+      troops.splice(0, troops.length).forEach((u) => {
+        if (liftCap <= 0) { remainingTroops.push(u); return; }
+        if ((u.manpower || 0) <= liftCap) {
+          liftCap -= (u.manpower || 0);
+          base.groundUnits.push(u); landedUnitNames.push(u.name);
+        } else {
+          const boardingMen = liftCap; liftCap = 0;
+          const totalBefore = u.manpower;
+          u.manpower -= boardingMen; remainingTroops.push(u);
+          const splitEq = {};
+          Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
+            const mc = Math.floor(cnt * (boardingMen / Math.max(1, totalBefore)));
+            if (mc > 0) { splitEq[wk] = mc; u.equipment[wk] -= mc; }
+          });
+          base.groundUnits.push({
+            id: `${u.id}_ech_${turn}_port`, name: `${u.name}(先遣波)`, owner: u.owner, category: u.category,
+            manpower: boardingMen, orgPct: u.orgPct ?? 100, equipment: splitEq
+          });
+          landedUnitNames.push(`${u.name}先遣波(${boardingMen}名)`);
+        }
+      });
+      fleet.troopLoad = remainingTroops.length ? remainingTroops : null;
     }
 
     const eqSummary = [];
@@ -744,7 +771,7 @@
     if (totalEqWp > 0) {
       if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
       let gUnit = base.groundUnits.find((u) => (u.owner === fleet.owner || isAlliedFaction(u.owner, fleet.owner)) && !u.marching);
-      if (!gUnit) { gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: 600, orgPct: 100, equipment: {} }; base.groundUnits.push(gUnit); }
+      if (!gUnit) { const drawn = global.SolomonHistorical?.drawManpower ? global.SolomonHistorical.drawManpower(null, base.owner, 600) : 600; gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {} }; base.groundUnits.push(gUnit); }
       if (!gUnit.equipment) gUnit.equipment = {};
       Object.entries(eqWp).forEach(([wk, cnt]) => { if (cnt > 0) { gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + cnt; delete eqWp[wk]; eqSummary.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}+${cnt}`); } });
     }

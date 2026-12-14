@@ -1970,5 +1970,224 @@ try {
   }
 } catch (e) { check('ステップ2監査回帰', false, e.stack); }
 
+
+// ステップ3: 上陸バランス・AI侵攻調整（揚陸上限/浜辺処理/準備共有・期限/中立上陸/AI目標選定/ソ連攻勢）
+try {
+  const shipApi3 = globalThis.SolomonShips;
+  const ai3 = globalThis.SolomonStrategicAI;
+  const mkFleet3 = (owner, classKeys) => ({
+    id: `test3_${owner}_${classKeys.join('_')}`, name: 'テスト艦隊', short: 'テスト艦隊', owner, type: 'TP',
+    lat: 0, lon: 0, ammoPct: 100, fuel: 9999, maxFuel: 9999, waypoints: [],
+    ships: classKeys.map((k, i) => ({ name: `${k}_${i}`, classKey: k }))
+  });
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const manila = st.bases.find((b) => b.id === 'manila');
+    const tpFleet = mkFleet3('JP', ['tp_transport', 'tp_transport', 'tp_transport', 'akizuki_dd', 'akizuki_dd']);
+    const troops = [{ id: 'att3', name: '上陸師団', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { daihatsu_lc: 12, type92_hmg: 36 } }];
+    const liftNoPrep = shipApi3.computeLandingLift(tpFleet, manila, st.factions, 1, troops, 0);
+    const liftPrep = shipApi3.computeLandingLift(tpFleet, manila, st.factions, 1, troops, 4);
+    check('ステップ3: 輸送船団の揚陸上限が即席上陸より大幅に大きい',
+      liftNoPrep.transportShips === 3 && liftNoPrep.maxLiftMen >= 1500, `lift=${liftNoPrep.maxLiftMen}`);
+    check('ステップ3: 上陸準備で揚陸上限と浜辺処理能力が上がり水際防御倍率が下がる',
+      liftPrep.maxLiftMen > liftNoPrep.maxLiftMen && liftPrep.beachCap > liftNoPrep.beachCap && liftPrep.defenseMul < liftNoPrep.defenseMul,
+      `noPrep=${liftNoPrep.maxLiftMen}/${liftNoPrep.beachCap} prep=${liftPrep.maxLiftMen}/${liftPrep.beachCap}`);
+    const improvised = mkFleet3('US', ['omaha_cl', 'clemson_dd', 'clemson_dd']);
+    const liftImp = shipApi3.computeLandingLift(improvised, manila, st.factions, 1,
+      [{ id: 'att3x', name: '即席上陸隊', owner: 'US', category: 'infantry', manpower: 7000, orgPct: 100, equipment: {} }], 0);
+    check('ステップ3: 輸送船なし即席上陸は小規模奇襲に留まる',
+      liftImp.transportShips === 0 && liftImp.maxLiftMen <= 400, `lift=${liftImp.maxLiftMen}`);
+    // 全舟艇種別が揚陸能力に数えられ、舟艇保有で兵科判定が壊れない
+    const craftTroops = [{ id: 'att3b', name: '舟艇部隊', owner: 'US', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { lcvp: 10, lcm: 5, lvt4: 5 } }];
+    const liftCraft = shipApi3.computeLandingLift(improvised, manila, st.factions, 1, craftTroops, 0);
+    check('ステップ3: LCVP/LCM/LVT等の全上陸用舟艇が揚陸能力に反映される',
+      liftCraft.totalCraft >= 20 && liftCraft.maxLiftMen > liftImp.maxLiftMen, `craft=${liftCraft.totalCraft} lift=${liftCraft.maxLiftMen}`);
+    check('ステップ3: 舟艇装備が多くても歩兵部隊の兵科判定が上陸舟艇にならない',
+      globalThis.SolomonGround.getUnitBranchProfile({ category: 'infantry', equipment: { daihatsu_lc: 30, type92_hmg: 10 } }).isScreenBranch === true);
+    // 準備度の共有・期限・敵への非共有
+    const f1 = mkFleet3('JP', ['akizuki_dd']);
+    const f2 = mkFleet3('JP', ['tp_transport']);
+    shipApi3.recordSharedLandingPrep(f1, manila, 4, 10);
+    check('ステップ3: 上陸準備度が別艦隊へ共有される', shipApi3.getLandingPrepPoints(f2, manila, 12) === 4);
+    check('ステップ3: 上陸準備度は期限後に低下しやがて消える',
+      shipApi3.getLandingPrepPoints(f2, manila, 20) === 2 && shipApi3.getLandingPrepPoints(f2, manila, 24) === 0);
+    check('ステップ3: 上陸準備度は敵陣営へ共有されない',
+      shipApi3.getLandingPrepPoints(mkFleet3('US', ['clemson_dd']), manila, 12) === 0);
+    // 旧セーブ互換: 期限なし準備記録
+    const legacyFleet = mkFleet3('JP', ['tp_transport']);
+    legacyFleet.amphibPrep = { baseId: 'singapore', points: 3 };
+    const singapore = st.bases.find((b) => b.id === 'singapore');
+    check('ステップ3: 期限なし旧セーブの上陸準備記録でも動作する',
+      shipApi3.getLandingPrepPoints(legacyFleet, singapore, 50) === 3);
+  }
+  {
+    // 中立上陸も浜辺処理・揚陸上限に従う（全軍・全物資の即時揚陸をしない）
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const neutral = st.bases.find((b) => b.id === 'guadalcanal');
+    const fleet = mkFleet3('JP', ['akizuki_dd', 'akizuki_dd']);
+    fleet.lat = neutral.lat; fleet.lon = neutral.lon;
+    fleet.troopLoad = [{ id: 'att3c', name: '占領隊', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: {} }];
+    fleet.cargoLoad = { ammo: 5000, food: 5000 };
+    const r = shipApi3.executeAmphibiousLanding(fleet, neutral, 'day', 1, st.factions, null, st);
+    check('ステップ3: 中立上陸でも揚陸上限で部分揚陸になり残存部隊・物資が船上に残る',
+      r.ok && r.totalLandedMen <= r.maxLiftMen && r.remainingMen > 0 && (fleet.cargoLoad.ammo + fleet.cargoLoad.food) > 0,
+      `landed=${r.totalLandedMen} lift=${r.maxLiftMen} remain=${r.remainingMen}`);
+  }
+  {
+    // AI侵攻: 守備の薄い目標を選び、本拠地守備を残す
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    api.declareWar(st, 'JP', 'US', []);
+    const logs = [];
+    ai3.runAiInvasion(st, 'US', 1935, 1, logs);
+    const inv = st.fleets.find((f) => f.aiInvasionTargetId);
+    const target = inv && st.bases.find((b) => b.id === inv.aiInvasionTargetId);
+    const targetDef = target ? (target.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0) : Infinity;
+    const manila = st.bases.find((b) => b.id === 'manila');
+    const manilaDef = (manila.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
+    check('ステップ3: AI侵攻は輸送能力に見合う弱い目標を選ぶ',
+      Boolean(inv) && targetDef <= 700, `target=${inv?.aiInvasionTargetId} def=${targetDef}`);
+    check('ステップ3: AI侵攻で本拠地守備を引き抜きすぎない', manilaDef >= 600, `manilaDef=${manilaDef}`);
+    // 旧セーブ互換: aiInvasionTargetId のみの作戦でも落ちない
+    if (inv) { delete inv.aiInvasion; inv.lat = target.lat; inv.lon = target.lon; inv.waypoints = []; }
+    let legacyOk = true;
+    try { ai3.runAiInvasion(st, 'US', 1935, 1, []); } catch { legacyOk = false; }
+    check('ステップ3: 旧セーブ形式のAI侵攻作戦でも動作する', legacyOk);
+  }
+  {
+    // 本土ゲート: 1943年に大輸送船団があっても東京・大阪へ直行しない
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1943; st.eraMonth = 6;
+    api.declareWar(st, 'JP', 'US', []);
+    const saipan = st.bases.find((b) => b.id === 'saipan');
+    saipan.owner = 'US';
+    saipan.groundUnits = [{ id: 'usdiv3', name: '米海兵師団', owner: 'US', category: 'infantry', manpower: 16000, orgPct: 100, equipment: { lcvp: 24 } }];
+    const fleet = mkFleet3('US', ['lst_2', 'lst_2', 'lst_2', 'liberty_tp', 'liberty_tp', 'liberty_tp', 'clemson_dd', 'clemson_dd']);
+    fleet.lat = saipan.lat; fleet.lon = saipan.lon; fleet.dockedBaseId = saipan.id;
+    st.fleets.push(fleet);
+    ai3.runAiInvasion(st, 'US', 1943, 6, []);
+    check('ステップ3: AIは前進基地と条件が揃う前に本土拠点へ直行しない',
+      !['tokyo', 'osaka', 'yokosuka', 'nagoya', 'kure'].includes(fleet.aiInvasionTargetId),
+      `target=${fleet.aiInvasionTargetId}`);
+  }
+  {
+    // ソ連陸上攻勢: 1945年参戦で満州方面へ行軍を開始し、国境守備を残す
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1945; st.eraMonth = 8;
+    api.declareWar(st, 'SU', 'JP', []);
+    api.declareWar(st, 'SU', 'MAN', []);
+    const logs = [];
+    ai3.runAiLandOffensive(st, 'SU', 1945, 8, logs);
+    const marching = st.bases.filter((b) => b.owner === 'SU')
+      .flatMap((b) => (b.groundUnits || []).filter((u) => u.marching));
+    const vlad = st.bases.find((b) => b.id === 'vladivostok');
+    const vladReserve = (vlad.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
+    check('ステップ3: ソ連が1945年に満州・朝鮮方面へ陸上攻勢を開始する',
+      marching.length >= 1 && marching.every((u) => ['botanko', 'seishin', 'tsitsihar'].includes(u.marching.toBaseId)),
+      `marching=${marching.map((u) => u.marching.toBaseId).join(',')}`);
+    check('ステップ3: ソ連攻勢でも国境拠点に守備が残る', vladReserve >= 4000, `reserve=${vladReserve}`);
+  }
+} catch (e) { check('ステップ3上陸・AI侵攻回帰', false, e.stack); }
+
+
+// ステップ3: 無操作勝利解消・人的資源制約・外交判断保留/再表示の回帰
+try {
+  const hist3 = globalThis.SolomonHistorical;
+  const fresh3 = () => { const st = world.createStrategicScenarioState('long_1935_01_01', 'JP'); hist3.ensureHistoricalSystems(st); return st; };
+  {
+    const st = fresh3();
+    const score = hist3.strategicScore(st, 'JP');
+    check('ステップ3: 開始時スコアは勝利目安に遠く届かない', score.total < score.victoryScore - 300, `total=${score.total}`);
+    check('ステップ3: 中間目標は6件', hist3.OBJECTIVES.length === 6);
+    // 開戦見送りのまま1949年到達しても勝利にならない
+    const j = hist3.finalJudgmentFor(st, { year: 1949, month: 1 });
+    check('ステップ3: 南部仏印見送りの存続は勝利にならない', j.result !== '勝利' && j.result !== '大勝利' && !j.pacificWar, j.result);
+    // 外交スコアは承認で増え、見送りでは増えない（逆転防止）
+    const dip0 = hist3.strategicScore(st, 'JP').parts.diplomacy;
+    hist3.applyDecision(st, 'wang_regime', false, []);
+    const dipDeclined = hist3.strategicScore(st, 'JP').parts.diplomacy;
+    hist3.reopenDecision(st, 'wang_regime', []);
+    hist3.applyDecision(st, 'wang_regime', true, []);
+    const dipAccepted = hist3.strategicScore(st, 'JP').parts.diplomacy;
+    check('ステップ3: 外交判断の承認がスコアで見送りを下回らない', dipDeclined === dip0 && dipAccepted > dipDeclined,
+      `${dip0}->${dipDeclined}->${dipAccepted}`);
+  }
+  {
+    // 積極策（南方確保＋目標達成＋本土保持）では勝利可能
+    const st = fresh3();
+    st.historical.flags.southernIndochina = true;
+    ['batavia', 'singapore'].forEach((id) => { st.bases.find((b) => b.id === id).owner = 'JP'; });
+    st.historical.objectives = { a: { achieved: true, bonus: 150 }, b: { achieved: true, bonus: 110 }, c: { achieved: true, bonus: 120 }, d: { achieved: true, bonus: 130 } };
+    const j = hist3.finalJudgmentFor(st, { year: 1949, month: 1 });
+    check('ステップ3: 史実に沿った積極策では勝利できる', ['勝利', '大勝利'].includes(j.result), `${j.result} score=${j.score}`);
+    // 判定モーダル配線: acknowledgeJudgment で continueAfterJudgment が立つ
+    st.historical.finalJudgment = j; st.historical.judgmentPendingModal = true;
+    const ack = hist3.acknowledgeJudgment(st, true);
+    check('ステップ3: 判定後継続が配線されている', ack.ok && st.historical.continueAfterJudgment === true && st.historical.judgmentPendingModal === false);
+  }
+  {
+    // 判断の保留・再表示・見送り再提示間隔
+    const st = fresh3(); st.currentTurn = 100;
+    st.historical.pendingDecisions = ['tripartite'];
+    hist3.holdDecision(st, 'tripartite', []);
+    check('ステップ3: 判断を保留できる', st.historical.heldDecisions.includes('tripartite') && !st.historical.pendingDecisions.includes('tripartite'));
+    check('ステップ3: 保留中は自動再提示されない', (() => { hist3.processHistoricalSystems(st, { year: 1940, month: 10 }, []); return !st.historical.pendingDecisions.includes('tripartite'); })());
+    const reopened = hist3.reopenDecision(st, 'tripartite', []);
+    check('ステップ3: 保留判断を再表示できる', reopened.ok && st.historical.pendingDecisions.includes('tripartite'));
+    hist3.applyDecision(st, 'tripartite', false, []);
+    check('ステップ3: 見送りは約1年後に再提示される', st.historical.decisionRetryAfter.tripartite === 100 + 120);
+    const st2 = fresh3(); st2.currentTurn = 900;
+    hist3.applyDecision(st2, 'thai_burma_railway', false, []);
+    check('ステップ3: 泰緬鉄道の見送り再提示は約4か月後', st2.historical.decisionRetryAfter.thai_burma_railway === 900 + 40);
+    const st3 = fresh3(); st3.currentTurn = 900;
+    hist3.applyDecision(st3, 'thai_burma_railway', true, []); // 条件未達
+    check('ステップ3: 泰緬鉄道の条件未達再提示も約4か月後で整合', st3.historical.decisionRetryAfter.thai_burma_railway === 900 + 40);
+    check('ステップ3: 判断状態一覧に保留・見送りが出る',
+      hist3.decisionStatus(st).some((d) => d.id === 'tripartite' && d.status === 'declined' && d.canReconsider));
+  }
+  {
+    // 人的資源: 初期プールは総枠の一部で上限がある
+    const st = fresh3(); const mob = st.historical.mobilization.JP;
+    check('ステップ3: 人的資源プールが総枠より小さく上限内',
+      mob.manpower > 0 && mob.manpower <= hist3.mobilizationCap('JP', 'manpower', mob.level) && mob.manpower < 1000000,
+      `manpower=${mob.manpower}`);
+    // 支援兵科編成は人的資源と熟練工の両方を消費する
+    const man0 = mob.manpower, sk0 = mob.skilled;
+    const form = hist3.startUnitFormation(st, 'tokyo', 'signals');
+    check('ステップ3: 支援兵科編成が人的資源・熟練工を消費する',
+      form.ok && mob.manpower === man0 - 300 && mob.skilled < sk0, form.reason || '');
+    // 熟練工不足では編成できない
+    mob.skilled = 0;
+    check('ステップ3: 熟練工不足では支援兵科を編成できない', !hist3.startUnitFormation(st, 'osaka', 'engineer').ok);
+    // 補充は陣営あたり上限で制限される
+    const st4 = fresh3(); st4.historical.mobilization.JP.manpower = 500000;
+    st4.bases.forEach((b) => { if (b.owner === 'JP') { (b.groundUnits || []).forEach((u) => { u.establishment = 10000; u.manpower = 1000; }); b.food = 9999; } });
+    const before4 = st4.historical.mobilization.JP.manpower;
+    hist3.processHistoricalSystems(st4, { year: 1935, month: 2 }, []);
+    const spent = before4 - st4.historical.mobilization.JP.manpower;
+    check('ステップ3: 部隊補充に陣営あたり上限がある', spent > 0 && spent <= 2000, `spent=${spent}`);
+    // 航空機損失で搭乗員が減る（照合）
+    const st5 = fresh3();
+    hist3.processHistoricalSystems(st5, { year: 1935, month: 2 }, []);
+    let toLose5 = 30;
+    st5.bases.forEach((b) => { if (b.owner !== 'JP' || toLose5 <= 0) return;
+      Object.keys(b.airUnits || {}).forEach((k) => { const take = Math.min(b.airUnits[k] || 0, toLose5); b.airUnits[k] -= take; toLose5 -= take; }); });
+    const acBefore = st5.historical.mobilization.JP.aircrew;
+    hist3.processHistoricalSystems(st5, { year: 1935, month: 2 }, []);
+    check('ステップ3: 航空機損失で搭乗員が減る', st5.historical.mobilization.JP.aircrew < acBefore + 16,
+      `${acBefore}->${st5.historical.mobilization.JP.aircrew}`);
+    // 艦艇建造は乗員需要と熟練工で制限される
+    const st6 = fresh3(); st6.eraYear = 1938;
+    st6.historical.mobilization.JP.navalCrew = 1000;
+    check('ステップ3: 乗員不足では起工できない', !hist3.canStartShipConstruction(st6, st6.bases.find((b) => b.id === 'tokyo'), 'kagero_dd').ok);
+    // 旧セーブ（新フィールド欠落・巨大プール）でも動作し上限へ移行する
+    const st7 = fresh3();
+    delete st7.historical.heldDecisions; delete st7.historical.decisionRetryAfter; delete st7.historical.objectives;
+    delete st7.historical.manpowerModelV2; st7.historical.mobilization.JP.manpower = 99999999;
+    hist3.ensureHistoricalSystems(st7);
+    check('ステップ3: 旧セーブの新フィールド欠落と巨大プールが補完される',
+      Array.isArray(st7.historical.heldDecisions) && st7.historical.mobilization.JP.manpower <= hist3.mobilizationCap('JP', 'manpower', st7.historical.mobilization.JP.level));
+  }
+} catch (e) { check('ステップ3勝利・人的資源・判断回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

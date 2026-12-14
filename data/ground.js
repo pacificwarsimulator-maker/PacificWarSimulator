@@ -296,7 +296,9 @@
       if (cat === 'infantryWeapon' || cat === 'armor') screenEquipmentPower += fire + cnt * 2;
       if (cat === 'armor' || (sp.speedMul || 1) > 1.2) mobilityPower += cnt * (cat === 'armor' ? 8 : 3);
     });
-    const dominantBranch = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
+    // 上陸用舟艇は輸送手段であり戦闘兵科ではない。舟艇数が多くても
+    // 歩兵部隊が「上陸舟艇」扱いになって待機命令・占領不可にならないよう除外する。
+    const dominantBranch = Object.entries(counts).filter(([cat]) => cat !== 'landingCraft').sort((a, b) => b[1] - a[1])[0]?.[0]
       || ({engineer:'heavyMachinery',recon:'recon',signals:'signals',medical:'medical',security:'security',armor:'armor',artillery:'artillery',logistics:'logistics'}[unit?.category] || 'infantryWeapon');
     return {
       counts, powerByBranch, dominantBranch, branchLabel: BRANCH_LABELS[dominantBranch] || '歩兵',
@@ -372,12 +374,14 @@
     const weights = targets.map((u) => Math.max(1, (u.manpower || 0) * (exposure[orderOf.get(u)] ?? 1) * (isReserveActive(u, orderOf.get(u), currentTurn) ? 0.45 : 1)));
     const weightTotal = weights.reduce((a, v) => a + v, 0);
     let lost = 0;
+    const lostByOwner = {};
     targets.forEach((u, i) => {
       if (totalLoss <= 0 && orgLoss <= 0) return;
       const share = totalLoss > 0 ? Math.min(u.manpower, Math.max(0, Math.round(totalLoss * weights[i] / Math.max(1, weightTotal)))) : 0;
       u.manpower = Math.max(0, (u.manpower || 0) - share);
       u.orgPct = Math.max(0, Math.min(100, (u.orgPct ?? 100) - orgLoss));
       lost += share;
+      lostByOwner[u.owner] = (lostByOwner[u.owner] || 0) + share;
       Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
         if (cnt > 0 && share > 0 && rngRandom() < Math.min(0.35, 0.04 * scale + share / Math.max(500, u.manpower + share))) {
           u.equipment[wk] = cnt - 1;
@@ -386,10 +390,10 @@
     });
     base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
     if (lost > 0 && battleState?.historical) {
-      const owners=[...new Set(targets.map(u=>u.owner))];
-      owners.forEach(owner=>{
+      // 衛生後送は陣営ごとの実損耗に対してのみ計上する（全損耗を各陣営へ計上する二重計上防止）
+      Object.entries(lostByOwner).forEach(([owner,ownerLost])=>{
         const medical=global.SolomonHistorical?.supportManpower?.(base,owner,'medical')||0;
-        if(medical>0){const back=Math.round(lost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
+        if(medical>0&&ownerLost>0){const back=Math.round(ownerLost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
       });
     }
     return lost;
@@ -887,7 +891,17 @@
           if (!dst) return true;
           (dst.groundUnits = dst.groundUnits || []).push(u);
           if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
-          if (dst.owner === 'NEUTRAL') logistics?.captureBase?.(dst, u.owner, battleState, logs);
+          if (dst.owner === 'NEUTRAL') {
+            // 中立拠点の占領には歩兵・機甲の占領戦力250名以上が必要（上陸占領と同条件）
+            const occupationMen = (dst.groundUnits || [])
+              .filter((x) => !x.marching && (x.owner === u.owner || isAllied(x.owner, u.owner)))
+              .reduce((a, x) => a + (getUnitBranchProfile(x).isScreenBranch ? Math.max(0, x.manpower || 0) : 0), 0);
+            if (occupationMen >= 250) logistics?.captureBase?.(dst, u.owner, battleState, logs);
+            else {
+              dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: 0, phase: 'stalemate', phaseLabel: '占領部隊不足', battleTerrain: getBattleTerrain(dst).key };
+              if (isAllied(u.owner, playerSide)) logs.push(`【占領部隊不足】${dst.short}へ到達したが占領戦力（歩兵・機甲）が250名未満のため、拠点占領は完了していません。`);
+            }
+          }
           else if (!isAllied(dst.owner, u.owner)) {
             dst.knownBy = { ...(dst.knownBy || {}), [u.owner]: true };
             const prevBattle = dst.groundBattle;

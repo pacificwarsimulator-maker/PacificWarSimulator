@@ -66,7 +66,11 @@
     if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
     let unit = base.groundUnits.find((u) => isFriendly(u.owner, owner) && !u.marching);
     if (!unit) {
-      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: defaultMp, orgPct: 100, equipment: {} };
+      // 新規守備隊は予備兵力プールから編成する（人的資源の無償生成を防ぐ）。
+      // プール不足時は確保できた人数だけの小規模編成になる（最低50名の基幹要員）。
+      const drawn = global.SolomonHistorical?.drawManpower
+        ? global.SolomonHistorical.drawManpower(null, owner, defaultMp) : defaultMp;
+      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {} };
       base.groundUnits.push(unit);
     }
     if (!unit.equipment) unit.equipment = {};
@@ -586,6 +590,11 @@
       return { ok: false, reason: `${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}・弾薬${ammoCost}）。` };
     }
 
+    if (!options.waiveCost && strategicState) {
+      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
+        { skilled: isMajor ? 900 : isFieldMod ? 60 : 350 });
+      if (labor && !labor.ok) return { ok: false, reason: `改装熟練工不足（${labor.reason}）` };
+    }
     if (!options.waiveCost) {
       if (hasIron) base.iron -= ironCost;
       base.cement -= cementCost; base.ammo -= ammoCost;
@@ -610,6 +619,11 @@
     const ironCost = Math.max(15, st.severity * 35), cementCost = Math.max(15, st.severity * 30), hasIron = typeof base.iron === 'number';
     if ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost) {
       return { ok: false, reason: `修理資材が不足しています（${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}）。` };
+    }
+    if (strategicState) {
+      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
+        { skilled: Math.max(40, Math.round(st.severity * 90)) });
+      if (labor && !labor.ok) return { ok: false, reason: `修理熟練工不足（${labor.reason}）` };
     }
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost;
@@ -1086,6 +1100,9 @@
     if ((base.cement || 0) < needCement || (base.iron || 0) < needIron) {
       return { ok: false, reason: `${base.short}の建設資材が不足しています（必要: セメント${needCement}・鉄鋼${needIron}）。` };
     }
+    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
+      { manpower: Math.round(700 * costScale), skilled: Math.round(180 * costScale) });
+    if (labor && !labor.ok) return { ok: false, reason: `施設建設の労働力不足（${labor.reason}）` };
 
     base.cement -= needCement;
     base.iron -= needIron;

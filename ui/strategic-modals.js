@@ -786,6 +786,49 @@
     openModal('strat-split-modal');
   }
 
+  // 判断モーダル（外交・改装共通）: 実行／保留／見送り。保留・見送りは外交画面から再検討できる。
+  function showDecisionModal(ctxObj, id, onDone) {
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    const def = global.SolomonHistorical?.DECISIONS?.[id];
+    if (!def) { if (onDone) onDone(); return; }
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:92%;color:#e0f2fe;"><b>${def.category || '外交判断'}：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="font-size:10.5px;color:#9bc5e8;margin-bottom:10px;">保留した判断は外交画面の「判断事項」からいつでも再検討できます。見送った場合も一定期間後に再提示されます。</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="chip ok" id="hist-yes">実行する</button><button type="button" class="chip" id="hist-hold">保留する</button><button type="button" class="chip" id="hist-no">見送る</button></div></div>`;
+    document.body.appendChild(m);
+    const finish = (fn) => {
+      const logs = [];
+      fn(logs);
+      logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
+      m.remove();
+      if (updateAll) updateAll();
+      if (onDone) onDone();
+    };
+    m.querySelector('#hist-yes').onclick = () => finish((logs) => global.SolomonHistorical.applyDecision(strategicState, id, true, logs));
+    m.querySelector('#hist-hold').onclick = () => finish((logs) => global.SolomonHistorical.holdDecision(strategicState, id, logs));
+    m.querySelector('#hist-no').onclick = () => finish((logs) => global.SolomonHistorical.applyDecision(strategicState, id, false, logs));
+  }
+
+  // 最終判定モーダル: 判定表示と「サンドボックスとして続ける」配線（continueAfterJudgment）。
+  function showJudgmentModal(ctxObj, onDone) {
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    const judgment = strategicState.historical?.finalJudgment;
+    if (!judgment) { if (onDone) onDone(); return; }
+    const parts = judgment.parts || {};
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:10001;display:flex;align-items:center;justify-content:center;padding:8px;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:18px;max-width:500px;width:94%;color:#e0f2fe;"><div style="font-size:12px;color:#fde68a;">最終判定（${judgment.year}年${judgment.month}月）</div><div style="font-size:26px;font-weight:bold;margin:6px 0;">${judgment.result}</div><div style="font-size:13px;line-height:1.7;">${judgment.detail}</div><div style="font-size:11.5px;color:#9bc5e8;margin:10px 0;line-height:1.7;">戦略スコア <b>${judgment.score}</b>（拠点${parts.bases ?? '-'}／軍事${parts.military ?? '-'}／備蓄${parts.reserves ?? '-'}／外交${parts.diplomacy ?? '-'}／船腹${parts.shipping ?? '-'}／目標${parts.objectives ?? '-'}／疲弊等${parts.penalties ?? '-'}）<br>中間目標達成 ${judgment.objectivesAchieved ?? '-'}／6　本土保持 ${judgment.heldHomeland ?? '-'}/6　南方資源圏 ${judgment.southern ?? '-'}/3</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="chip ok" id="judge-continue">サンドボックスとして続ける</button><button type="button" class="chip" id="judge-close">判定を受け入れて閉じる</button></div></div>`;
+    document.body.appendChild(m);
+    const finish = (cont) => {
+      global.SolomonHistorical?.acknowledgeJudgment?.(strategicState, cont);
+      if (addStratLog) addStratLog(cont ? '【最終判定】判定後もサンドボックスとして継続します。' : '【最終判定】判定を受け入れました（このまま操作を続けることもできます）。', 'diplomacy');
+      m.remove();
+      if (updateAll) updateAll();
+      if (onDone) onDone();
+    };
+    m.querySelector('#judge-continue').onclick = () => finish(true);
+    m.querySelector('#judge-close').onclick = () => finish(false);
+  }
+
   let factionNotice = '';
   function renderFactionModal(ctxObj) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState, addStratLog } = ctxObj;
@@ -795,7 +838,7 @@
     const hist=global.SolomonHistorical?.summary?.(strategicState,playerSide);
     const allocRow=(kind,key,label,value)=>{const effFactor=['naval','escort'].includes(key)?global.SolomonHistorical?.productionMultiplier?.(strategicState,playerSide,key):global.SolomonHistorical?.allocationFactor?.(strategicState,playerSide,key);const eff=kind==='steel'?` <span style="color:#9bc5e8;">実効係数${Math.round((effFactor||1)*100)}%</span>`:'';return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} <b>${Math.round(value*100)}%</b>${eff}</span><span><button type="button" class="chip" data-alloc="${kind}|${key}|-0.05">−5%</button> <button type="button" class="chip" data-alloc="${kind}|${key}|0.05">＋5%</button></span></div>`;};
     const score=global.SolomonHistorical?.strategicScore?.(strategicState,playerSide), objectives=global.SolomonHistorical?.objectiveStatus?.(strategicState)||[], judgment=strategicState.historical?.finalJudgment;
-    const objectiveHtml=score?`<div class="box"><b>戦略スコア ${score.total}</b>（拠点${score.parts.bases}／軍事${score.parts.military}／備蓄${score.parts.reserves}／外交${score.parts.diplomacy}／船腹${score.parts.shipping}／目標${score.parts.objectives}）${judgment?`<br><b>最終判定：${judgment.result}</b> ${judgment.detail}`:''}<br>${objectives.map(o=>`${o.achieved?'✅':o.expired?'❌':'🎯'} ${o.year}年 ${o.title}（${o.held}/${o.need}）`).join('<br>')}</div>`:'';
+    const objectiveHtml=score?`<div class="box"><b>戦略スコア ${score.total}</b>（拠点${score.parts.bases}／軍事${score.parts.military}／備蓄${score.parts.reserves}／外交${score.parts.diplomacy}／船腹${score.parts.shipping}／目標${score.parts.objectives}／疲弊等${score.parts.penalties||0}）<br><span style="font-size:10px;color:#9bc5e8;">勝利目安 ${score.victoryScore}・大勝利目安 ${score.greatVictoryScore}（本土保持・南方資源圏・中間目標の条件も必要。開戦を見送った存続は勝利になりません）</span>${judgment?`<br><b>最終判定：${judgment.result}</b> ${judgment.detail}`:''}<br>${objectives.map(o=>`${o.achieved?'✅':o.expired?'❌':'🎯'} ${o.year}年 ${o.title}（${o.held}/${o.need}${o.gateOk?'':'・前提未達'}）`).join('<br>')}</div>`:'';
     const allocationHtml=hist?`<div class="box"><b>国家配分</b><div style="font-size:10px;color:#9bc5e8;">船腹は軍事輸送・経済輸送・前線補給、鉄鋼は艦艇・商船・航空機・陸軍・護衛艦・民需で競合します（合計100%）。</div>${allocRow('shipping','military','船腹・軍事輸送',hist.shipping.allocation.military)}${allocRow('shipping','economy','船腹・経済輸送',hist.shipping.allocation.economy)}${allocRow('shipping','frontline','船腹・前線補給',hist.shipping.allocation.frontline)}${allocRow('steel','naval','鉄鋼・艦艇',hist.mobilization.steelAllocation.naval)}${allocRow('steel','merchant','鉄鋼・商船',hist.mobilization.steelAllocation.merchant)}${allocRow('steel','aircraft','鉄鋼・航空機',hist.mobilization.steelAllocation.aircraft)}${allocRow('steel','army','鉄鋼・陸軍',hist.mobilization.steelAllocation.army)}${allocRow('steel','escort','鉄鋼・護衛艦',hist.mobilization.steelAllocation.escort||0)}${allocRow('steel','civilian','鉄鋼・民需',hist.mobilization.steelAllocation.civilian||0)}<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:5px;font-size:10px;">鉄道車両: 機関車<b>${Math.round(hist.railStock?.locomotives||0)}</b>／貨車<b>${Math.round(hist.railStock?.wagons||0)}</b>／石炭備蓄<b>${Math.round(hist.railStock?.coal||0)}</b>・容量係数<b>${Math.round((hist.railCapacityFactor||1)*100)}%</b><br>石炭輸入<b>${Math.round(hist.shipping?.lastCoalImport||0)}/T</b>・石炭船比率<b>${Math.round((hist.shipping?.coalShipShare||0)*100)}%</b>（輸入石炭は鉄道備蓄と商船燃料へ）<br>鉄道優先: ${[['military','軍需'],['civilian','民需'],['coal','石炭']].map(([k,label])=>`<button type="button" class="chip ${hist.railStock?.priority===k?'ok':''}" data-rail-priority="${k}" ${hist.railStock?.priority===k?'disabled':''}>${label}</button>`).join(' ')}<br><span style="color:#9bc5e8;">軍需は輸送・行軍が速い代わりに工場効率と治安が低下、民需は工場効率が上がる代わりに輸送容量が低下、石炭は備蓄を安定させます。</span></div></div>`:'';
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
       const isPlayer = fp.code === playerSide, isAlly = !isPlayer && isFriendlyOwner(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
@@ -818,7 +861,20 @@
     const factionCard=factionBody?.closest?.('.modal-card');
     const factionBackdrop=$('faction-modal');
     const keepScroll=factionBackdrop?.classList?.contains('open')?factionCard?.scrollTop:null;
-    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${hist.mobilization.aircrew}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${allocationHtml}<div class="grid-2">${cards}</div>`;
+    const decisionList=global.SolomonHistorical?.decisionStatus?.(strategicState)||[];
+    const decisionHtml=decisionList.length?`<div class="box"><b>判断事項</b><div style="font-size:10px;color:#9bc5e8;">保留・見送りした判断はここから再検討できます。</div>${decisionList.map(d=>{
+      const label={pending:'判断待ち',held:'保留中',declined:d.retryInTurns>0?`見送り（再提示まで約${Math.ceil(d.retryInTurns/10)}か月）`:'見送り',accepted:'実行済み',expired:'時機逸失'}[d.status]||d.status;
+      const btn=d.canReconsider?` <button type="button" class="chip ok" data-decision-reopen="${d.id}">${d.status==='pending'?'判断する':'再検討する'}</button>`:'';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:11px;"><span>${d.category}：${d.title} <span style="color:#9bc5e8;">${label}</span></span><span>${btn}</span></div>`;
+    }).join('')}</div>`:'';
+    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${decisionHtml}${allocationHtml}<div class="grid-2">${cards}</div>`;
+    bindAll($('faction-modal-body'), 'data-decision-reopen', (id) => {
+      const logs=[]; const r=global.SolomonHistorical.reopenDecision(strategicState,id,logs);
+      logs.forEach((x)=>addStratLog&&addStratLog(x,'diplomacy'));
+      if(!r.ok){factionNotice=r.reason;renderFactionModal(ctxObj);return;}
+      closeModal('faction-modal');
+      showDecisionModal(ctxObj,id,()=>renderFactionModal(ctxObj));
+    });
     bindAll($('faction-modal-body'), 'data-rail-priority', (v) => { const r=global.SolomonHistorical.setRailPriority(strategicState,playerSide,v); factionNotice=r.ok?'':r.reason; if(r.ok&&addStratLog)addStratLog(`【鉄道優先】${{military:'軍需',civilian:'民需',coal:'石炭'}[v]}優先へ切り替えました。`,'diplomacy'); renderFactionModal(ctxObj); });
     bindAll($('faction-modal-body'), 'data-alloc', (v) => { const [kind,key,delta]=v.split('|'); const r=global.SolomonHistorical.adjustAllocation(strategicState,playerSide,kind,key,Number(delta)); factionNotice=r.ok?'':r.reason; renderFactionModal(ctxObj); });
     bindAll($('faction-modal-body'), 'data-trade', (v) => {
@@ -943,6 +999,8 @@ function renderBattleReportHtml(report) {
     openLoadingModal,
     openStratSplitModal,
     renderFactionModal,
+    showDecisionModal,
+    showJudgmentModal,
     openEncounterModal,
     showReturnedBattleSummary
   };

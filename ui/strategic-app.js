@@ -142,6 +142,17 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
     }
 
+    // 読込直後・帰還直後に判断待ち／最終判定モーダルを表示する
+    function showPendingDecisionOrJudgment() {
+      if (!hasActiveSession) return;
+      if (strategicState.historical?.judgmentPendingModal && ui.showJudgmentModal) return ui.showJudgmentModal(getUiCtx());
+      const queue = [...(strategicState.historical?.pendingDecisions || [])];
+      if (queue.length && ui.showDecisionModal) {
+        const nextDecision = (i) => { if (i < queue.length) ui.showDecisionModal(getUiCtx(), queue[i], () => nextDecision(i + 1)); };
+        nextDecision(0);
+      }
+    }
+
     function renderScenarioCards() {
       $('scenario-list-container').innerHTML = (world.STRATEGIC_SCENARIOS || []).map((sc) => {
         const dis = Boolean(sc.disabled), sel = !dis && sc.id === chosenScenarioId;
@@ -178,6 +189,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
           startScreen.classList.add('hidden');
           addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
           resize();
+          showPendingDecisionOrJudgment();
         } catch { window.alert('セーブデータを読み込めませんでした。'); }
       });
       bindAll($('load-slot-container'), 'data-delete-slot', async (idx) => {
@@ -424,7 +436,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
             }).join('')
           : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${b.beachThroughput||0}名</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2)}名/日</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
@@ -547,7 +559,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
           eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
           midgetReplenishBase ? `<button type="button" class="chip ok" id="btn-midget-replenish">甲標的再搭載（${midgetReplenishBase.short}・資材消費）</button>` : '',
-          landingTarget ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>上陸準備砲撃: ${landingTarget.short}（準備度${f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0}/5）</button><button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>強襲上陸: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
+          landingTarget ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>上陸準備砲撃: ${landingTarget.short}（準備度${window.SolomonShips?.getLandingPrepPoints?window.SolomonShips.getLandingPrepPoints(f,landingTarget,curTurn):(f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0)}/5・同盟共有）</button><button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>強襲上陸: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
         ].filter(Boolean);
         actionsHtml = `<div class="chip-row">${btns.join('')}</div>`;
       }
@@ -681,13 +693,12 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       const alerts = strategicState.pendingGroundAlerts || []; strategicState.pendingGroundAlerts = [];
       const decisions=[...(strategicState.historical?.pendingDecisions||[])];
       const showDecision=(index,done)=>{
-        if(index>=decisions.length)return done();
-        const id=decisions[index], def=window.SolomonHistorical?.DECISIONS?.[id]; if(!def)return showDecision(index+1,done);
-        const m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        m.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:92%;color:#e0f2fe;"><b>${def.category||'外交判断'}：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="display:flex;gap:8px;"><button type="button" class="chip ok" id="hist-yes">実行する</button><button type="button" class="chip" id="hist-no">見送る</button></div></div>`;
-        document.body.appendChild(m);
-        const choose=(accept)=>{const logs=[];window.SolomonHistorical.applyDecision(strategicState,id,accept,logs);logs.forEach(x=>addStratLog(x,'diplomacy'));m.remove();updateAll();showDecision(index+1,done);};
-        m.querySelector('#hist-yes').onclick=()=>choose(true);m.querySelector('#hist-no').onclick=()=>choose(false);
+        if(index>=decisions.length){
+          // 最終判定が出ていれば判定モーダルを表示（判定後継続の選択を含む）
+          if(strategicState.historical?.judgmentPendingModal&&ui.showJudgmentModal)return ui.showJudgmentModal(getUiCtx(),done);
+          return done();
+        }
+        ui.showDecisionModal(getUiCtx(),decisions[index],()=>showDecision(index+1,done));
       };
       const showGroundAlert = (index) => {
         if (index >= alerts.length) {
@@ -792,6 +803,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
     resize();
     if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
     else if ((strategicState.pendingEncounters || []).length > 0 && hasActiveSession) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
+    else showPendingDecisionOrJudgment();
   } catch (err) {
     window.__PWS_RENDER_BOOT_ERROR__?.(`初期化実行エラー: ${err && err.stack ? err.stack.split('\n').slice(0, 2).join(' / ') : String(err)}`);
   }

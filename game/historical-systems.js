@@ -32,6 +32,29 @@ JP:{locomotives:4200,wagons:75000,coal:9000},US:{locomotives:50000,wagons:180000
 NL:{locomotives:900,wagons:22000,coal:5000},AU:{locomotives:2200,wagons:45000,coal:9000},IT:{locomotives:5500,wagons:110000,coal:9000},
 DE:{locomotives:22000,wagons:600000,coal:70000},CN:{locomotives:1200,wagons:12000,coal:3500},CCP:{locomotives:80,wagons:800,coal:300},
 MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coal:900},FR:{locomotives:16000,wagons:450000,coal:45000},SU:{locomotives:25000,wagons:600000,coal:80000}};
+// 人的資源モデル（ステップ3）: MOBILIZATION_BASE は「動員可能な総枠」であり、
+// プール初期値はその一部だけ。manpower=未配属の予備兵力、skilled=未配属の熟練工、
+// aircrew/navalCrew/seamen=訓練済み総数（搭乗中・乗艦中を含む）。
+// 動員Lvで上限と流入が決まり、消耗（編成・補充・建造・損失）が実際に効く。
+const MOB_INIT_FRAC={manpower:0.10,skilled:0.28,aircrew:0.38,navalCrew:0.28,seamen:0.85};
+const MOB_CAP_FRAC={
+manpower:[0.14,0.22,0.30,0.38],skilled:[0.38,0.48,0.58,0.68],
+aircrew:[0.55,0.85,1.15,1.45],navalCrew:[0.38,0.52,0.68,0.85],seamen:[1.00,1.10,1.20,1.30]};
+function mobilizationCap(side,key,level){
+const base=MOBILIZATION_BASE[side]?.[key]||0, frac=MOB_CAP_FRAC[key]?.[clamp(Math.round(level||0),0,3)]??1;
+return Math.round(base*frac);
+}
+function initialMobilization(side,year){
+const b=MOBILIZATION_BASE[side]||{};
+return {manpower:Math.round((b.manpower||0)*MOB_INIT_FRAC.manpower),
+skilled:Math.round((b.skilled||0)*MOB_INIT_FRAC.skilled),
+aircrew:Math.round((b.aircrew||0)*MOB_INIT_FRAC.aircrew),
+aircrewQuality:b.aircrewQuality||60,
+navalCrew:Math.round((b.navalCrew||0)*MOB_INIT_FRAC.navalCrew),
+seamen:Math.round((b.seamen||0)*MOB_INIT_FRAC.seamen),
+level:year>=1941?2:year>=1937?1:0,fatigue:0,
+steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14}};
+}
 const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
 northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英の部分禁輸を招きます。'},
@@ -39,7 +62,7 @@ tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟�
 soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（現行仕様では援助量への直接効果はありません）'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
-thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'バンコクとラングーンを結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。バンコクのセメント・鉄鋼を消費し、工期は約420日です。条件未達なら次ターン以降に再提示されます。'},
+thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'バンコクとラングーンを結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。バンコクのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
 // 改装判断（史実の近代化改装時期。見送りは約1年後に再提示、改装前仕様のままでは対空等が劣る）
 refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
@@ -151,15 +174,19 @@ if (!h.embargo) h.embargo={};
 ['US','UK','NL','AU','FR'].forEach((p)=>{ if(h.embargo[p]==null)h.embargo[p]=0;});
 if (!h.flags) h.flags={};
 if (!Array.isArray(h.pendingDecisions)) h.pendingDecisions=[];
-if (!h.decisionsDone) h.decisionsDone={};
+// 判断の保留・再検討（旧セーブに無くても補完する。saveFormatVersion=2維持）
+if (!Array.isArray(h.heldDecisions)) h.heldDecisions=[];
+h.heldDecisions=h.heldDecisions.filter((id)=>DECISIONS[id]&&!h.pendingDecisions.includes(id));
+if (!h.decisionsDone||typeof h.decisionsDone!=='object') h.decisionsDone={};
+if (!h.decisionRetryAfter||typeof h.decisionRetryAfter!=='object') h.decisionRetryAfter={};
+if (!h.objectives||typeof h.objectives!=='object') h.objectives={};
 if (!h.shipping) h.shipping={};
 FACTIONS.forEach((side)=>{
 if (!h.shipping[side]) h.shipping[side]={...SHIPPING_BASE[side],repair:0,allocation:{military:0.34,economy:0.46,frontline:0.20},losses:0,efficiency:1};
 });
 if (!h.mobilization) h.mobilization={};
 FACTIONS.forEach((side)=>{
-if (!h.mobilization[side]) h.mobilization[side]={...MOBILIZATION_BASE[side],level:year>=1941?2:year>=1937?1:0,fatigue:0,
-steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14}};
+if (!h.mobilization[side]||typeof h.mobilization[side]!=='object') h.mobilization[side]=initialMobilization(side,year);
 });
 if (!h.railStock||typeof h.railStock!=='object') h.railStock={};
 FACTIONS.forEach((side)=>{if(!h.railStock[side]||typeof h.railStock[side]!=='object')h.railStock[side]={...RAIL_STOCK_BASE[side],priority:'military'};});
@@ -168,7 +195,9 @@ if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,securi
 if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmistice:year>=1943,germanySurrender:year>=1945,sovietEntry:false};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
 const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});const total=Object.values(alloc).reduce((a,v)=>a+v,0);if(total>0)Object.keys(alloc).forEach(k=>alloc[k]/=total);};
-FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>mob[k]=Math.max(0,finite(mob[k],v)));mob.level=clamp(finite(mob.level,0),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>rs[k]=clamp(finite(rs[k],v),0,v*1.6));if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
+FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v)));mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>rs[k]=clamp(finite(rs[k],v),0,v*1.6));if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
+// 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
+if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
 Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
 // 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
@@ -317,13 +346,63 @@ unit.supplyDemandMul=supply; unit.artilleryFill=artillery; unit.mobilityMul=mobi
 unit.experience=unit.experience??Math.round(45+quality*25); unit.establishment=unit.establishment||Math.max(men,Math.min(key==='type_a_division'?19000:key==='type_b_division'?14000:key==='independent_brigade'?7000:key==='garrison'?3500:10000,men*1.25));
 return unit;
 }
+// 判断の再提示間隔（ターン。1ターン=3日）: 外交・改装の見送りは約1年、
+// 泰緬鉄道は見送り・条件未達とも約4か月で統一する。
+function decisionRetryTurns(id){return id==='thai_burma_railway'?40:120;}
+function decisionExpired(state,id){
+const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
+if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
+if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
+if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally';
+if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon')
+||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon');
+return false;
+}
 function queueDecision(state,id,logs) {
 const h=ensureHistoricalSystems(state);
-if (id==='soviet_neutrality' && isWarPair('JP','SU',state)) { h.decisionsDone[id]='declined'; return; }
-if (h.decisionsDone[id] || h.pendingDecisions.includes(id)) return;
-if ((h.decisionRetryAfter?.[id]||0)>(state.currentTurn||1)) return;
-if ((state.playerSide||'JP')==='JP') { h.pendingDecisions.push(id); logs?.push(`${DECISIONS[id].title}について判断が必要です。`);}
+if(!DECISIONS[id])return;
+if(decisionExpired(state,id)){if(h.decisionsDone[id]!=='accepted')h.decisionsDone[id]='expired';
+h.pendingDecisions=h.pendingDecisions.filter((x)=>x!==id);h.heldDecisions=h.heldDecisions.filter((x)=>x!==id);return;}
+if(h.decisionsDone[id]==='accepted'||h.decisionsDone[id]==='expired')return;
+if(h.pendingDecisions.includes(id)||h.heldDecisions.includes(id))return; // 保留中は自動再提示しない
+if((h.decisionRetryAfter?.[id]||0)>(state.currentTurn||1))return; // 見送り後は間隔を置いて再提示
+if((state.playerSide||'JP')==='JP'){h.pendingDecisions.push(id);logs?.push(`${DECISIONS[id].title}について判断が必要です（保留・見送り後の再検討も可能です）。`);}
 else applyDecision(state,id,true,logs);
+}
+// 判断を保留する。pending から外れて held へ移り、外交画面の「判断事項」からいつでも再表示できる。
+function holdDecision(state,id,logs=[]){
+const h=ensureHistoricalSystems(state);
+if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(h.decisionsDone[id]==='accepted')return{ok:false,reason:'すでに実行済みの判断です。'};
+h.pendingDecisions=h.pendingDecisions.filter((x)=>x!==id);
+if(!h.heldDecisions.includes(id))h.heldDecisions.push(id);
+logs.push(`${DECISIONS[id].title}を保留しました。外交画面の判断事項からいつでも再検討できます。`);
+return{ok:true};
+}
+// 保留・見送り済みの判断を再表示（pendingへ戻す）。見送り直後でも手動再検討は可能。
+function reopenDecision(state,id,logs=[]){
+const h=ensureHistoricalSystems(state);
+if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(h.decisionsDone[id]==='accepted')return{ok:false,reason:'すでに実行済みの判断です。'};
+if(decisionExpired(state,id)){h.decisionsDone[id]='expired';h.heldDecisions=h.heldDecisions.filter((x)=>x!==id);return{ok:false,reason:'この判断はすでに時機を逸しています。'};}
+h.heldDecisions=h.heldDecisions.filter((x)=>x!==id);
+delete h.decisionRetryAfter[id];
+if(h.decisionsDone[id]==='declined')delete h.decisionsDone[id];
+if(!h.pendingDecisions.includes(id))h.pendingDecisions.push(id);
+logs.push(`${DECISIONS[id].title}の再検討を開始しました。`);
+return{ok:true};
+}
+function decisionStatus(state){
+const h=ensureHistoricalSystems(state),turn=state.currentTurn||1;
+return Object.keys(DECISIONS).map((id)=>{
+const def=DECISIONS[id];
+const status=h.decisionsDone[id]==='accepted'?'accepted':h.decisionsDone[id]==='expired'?'expired'
+:h.pendingDecisions.includes(id)?'pending':h.heldDecisions.includes(id)?'held'
+:h.decisionsDone[id]==='declined'?'declined':'future';
+return{id,title:def.title,category:def.category||'外交判断',year:def.year,month:def.month,status,
+retryAfterTurn:h.decisionRetryAfter?.[id]||0,retryInTurns:Math.max(0,(h.decisionRetryAfter?.[id]||0)-turn),
+canReconsider:['held','declined','pending'].includes(status)};
+}).filter((d)=>d.status!=='future');
 }
 function findRefitTarget(state,def) {
 for (const f of (state.fleets||[])) { const sh=(f.ships||[]).find(x=>!x.sunk&&x.name===def.shipName&&x.classKey===def.fromClass); if (sh) return {fleet:f,ship:sh}; }
@@ -334,7 +413,7 @@ const h=ensureHistoricalSystems(state), def=DECISIONS[id];
 const found=findRefitTarget(state,def);
 if (!found) { h.decisionsDone[id]='accepted'; return {ok:true,skipped:true}; }
 const base=(state.bases||[]).find(b=>b.id===found.fleet.dockedBaseId);
-const retry=(reason)=>{ delete h.decisionsDone[id]; h.decisionRetryAfter=h.decisionRetryAfter||{}; h.decisionRetryAfter[id]=(state.currentTurn||1)+40; logs.push(`${def.title}は現時点では着工できません（${reason}）。約4か月後に再提示されます。`); return {ok:false,reason}; };
+const retry=(reason)=>{ delete h.decisionsDone[id]; h.decisionRetryAfter[id]=(state.currentTurn||1)+40; logs.push(`${def.title}は現時点では着工できません（${reason}）。約4か月後に再提示されます。`); return {ok:false,reason}; };
 if (!base || (base.portLv||0)<4) return retry('港湾Lv4以上の軍港への停泊が必要');
 if (found.ship.refitJob || found.ship.repairJob) return retry('工事・修理中');
 const r=global.SolomonStrategicEconomy?.startShipRefit?.(found.ship,def.presetKey,base,state,{waiveCost:true});
@@ -345,13 +424,20 @@ return {ok:true};
 }
 function applyDecision(state,id,accept,logs=[]) {
 const h=ensureHistoricalSystems(state);
+if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(h.decisionsDone[id]==='accepted')return{ok:true,already:true};
 h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);
-if (DECISIONS[id]?.category==='改装判断') {
-if (!accept) { h.decisionRetryAfter=h.decisionRetryAfter||{}; h.decisionRetryAfter[id]=(state.currentTurn||1)+120; logs.push(`${DECISIONS[id].title}を見送りました。約1年後に再検討します。`); return {ok:true}; }
-return tryStartRefitDecision(state,id,logs);
+h.heldDecisions=h.heldDecisions.filter(x=>x!==id);
+if (!accept) {
+h.decisionsDone[id]='declined';
+h.decisionRetryAfter[id]=(state.currentTurn||1)+decisionRetryTurns(id);
+const when=id==='thai_burma_railway'?'約4か月後':'約1年後';
+logs.push(`${DECISIONS[id].title}を見送りました。${when}に再提示されます（外交画面から手動で再検討も可能です）。`);
+return {ok:true};
 }
-h.decisionsDone[id]=accept?'accepted':'declined';
-if (!accept) { logs.push(`${DECISIONS[id]?.title||id}を見送りました。`); return {ok:true};}
+if (DECISIONS[id]?.category==='改装判断') return tryStartRefitDecision(state,id,logs);
+h.decisionsDone[id]='accepted';
+delete h.decisionRetryAfter[id];
 if (id==='wang_regime') {
 h.china.wangRegime=true; h.china.guerrillaPressure=Math.max(5,h.china.guerrillaPressure-12);
 ['US','UK'].forEach(p=>changeRelation(state,p,-12));
@@ -366,7 +452,7 @@ setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:
 ['US','UK'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,1);changeRelation(state,p,-18);});
 logs.push('日独伊三国同盟を締結しました。独伊との連携は強まりましたが、米英関係が悪化しました。');
 } else if (id==='soviet_neutrality') {
-if (isWarPair('JP','SU',state)) { logs.push('日ソ交戦中のため中立条約は効力を持ちません。'); }
+if (isWarPair('JP','SU',state)) { h.decisionsDone[id]='expired'; logs.push('日ソ交戦中のため中立条約は効力を持ちません。'); }
 else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutral'}); changeRelation(state,'SU',20); logs.push('日ソ中立条約が締結され、北方の安全が高まりました。'); }
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
@@ -379,7 +465,7 @@ const bangkok=(state.bases||[]).find(b=>b.id==='bangkok'); if(bangkok)bangkok.ac
 logs.push('タイの通行権と基地使用権を獲得しました。マレー方面作戦が容易になりました。');
 } else if (id==='thai_burma_railway') {
 const r=startRailwayConstruction(state,'bangkok','newRail','rangoon',{waiveEngineers:true,daysOverride:420,owner:state.playerSide||'JP'});
-if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter=h.decisionRetryAfter||{};h.decisionRetryAfter[id]=(state.currentTurn||1)+40;logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。約4か月後に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
+if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter[id]=(state.currentTurn||1)+decisionRetryTurns(id);logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。約4か月後に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
 }
 return {ok:true};
 }
@@ -415,10 +501,11 @@ const cur=pair(state,x,y).alignment;
 if(['ally','united_front','puppet'].includes(cur))return;
 setPair(state,x,y,{alignment:'co_belligerent'});
 }));
-h.pacificWarTransitionDone=true;
+h.pacificWarTransitionDone=true;h.flags.pacificWar=true;
 queueDecision(state,'thai_access',logs);
 logs.push('【太平洋戦争勃発】日満は米英蘭豪と交戦状態に入り、米英蘭豪・国共は共同交戦関係となりました。');
 })(); }
+if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送り後の再提示
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。屑鉄輸入はほぼ停止し、工作機械も制限されます。製鉄は国内回収と鉄鉱石への依存が高まります。'); });
@@ -447,15 +534,21 @@ const lossRate=threat*escortFactor*militaryExposure;
 const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*1.15);
 ship.cargo=Math.max(0,ship.cargo-cargoLoss); ship.tanker=Math.max(0,ship.tanker-tankerLoss);
 ship.losses=(ship.losses||0)+cargoLoss+tankerLoss;
+// 船員: 商船損失で船員も失われ、船員不足は輸送効率と新造船の就航を制限する
+const mobS=h.mobilization[side];
+if(mobS){const seamenLoss=Math.round((cargoLoss+tankerLoss)/60*0.55);mobS.seamen=Math.max(0,(mobS.seamen||0)-seamenLoss);}
 const year=state.eraYear||1935;const coalShipShare=clamp(0.42-(year-1935)*0.025,0.12,0.42);ship.coalShipShare=coalShipShare;
 const ownedBases=(state.bases||[]).filter(b=>b.owner===side);const coalNeed=Math.round(ship.cargo/100000*coalShipShare*18);let coalLeft=coalNeed;
 ownedBases.filter(b=>(b.coal||0)>0).sort((a,b)=>(b.coal||0)-(a.coal||0)).forEach(b=>{if(coalLeft<=0)return;const take=Math.min(b.coal,coalLeft);b.coal-=take;coalLeft-=take;});
 const coalShortage=coalNeed>0?coalLeft/coalNeed:0;
 // 輸入石炭の到着量が石炭船の燃料需要を賄うほど商船効率が安定する
 const coalImportCover=coalNeed>0?clamp((ship.lastCoalImport||0)/coalNeed,0,1):0;ship.coalImportCover=coalImportCover;
-ship.efficiency=clamp(1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03,0.4,1);
+const seamenDemand=Math.max(1,(ship.cargo+ship.tanker)/55);
+const seamenRatio=mobS?clamp((mobS.seamen||0)/seamenDemand,0,1.15):1;
+ship.seamenRatio=seamenRatio;
+ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03)*clamp(0.55+0.45*seamenRatio,0.55,1.05),0.35,1);
 const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);
-const merchantMul=allocationFactor(state,side,'merchant');
+const merchantMul=allocationFactor(state,side,'merchant')*clamp(seamenRatio,0.25,1);
 ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*42*merchantMul));
 ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*9*merchantMul));
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
@@ -463,19 +556,105 @@ logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タン�
 }
 });
 }
-function processMobilization(state) {
+// 航空機・艦艇の総数照合: 戦闘損失・AI増強・配備など経路を問わず、
+// 総数の増減から搭乗員・乗員の消耗を計上する（備蓄回収等の非損失移動は
+// noteAircraftTransfer で基準値を調整して二重計上を避ける）。
+function countAircraft(state,side){
+let n=0;
+(state.bases||[]).forEach((b)=>{if(b.owner===side)n+=Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
+(state.fleets||[]).forEach((f)=>{if(f.owner===side)(f.ships||[]).forEach((sh)=>{if(!sh.sunk)n+=Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});});
+return Math.round(n);
+}
+const SHIP_CREW_BY_ROLE={BB:1500,CV:1600,CVL:900,CVE:700,CA:800,CL:550,CS:600,DD:240,DE:180,PB:160,APD:220,SS:80,TP:160,AO:220,AR:500,AV:450};
+function shipCrewNeed(classKey){const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;return SHIP_CREW_BY_ROLE[role]||380;}
+function embarkedCrewDemand(state,side){
+return (state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).reduce((x,sh)=>x+shipCrewNeed(sh.classKey),0),0);
+}
+function noteAircraftTransfer(state,side,delta){
+const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
+if(mob&&Number.isFinite(mob.lastAircraft))mob.lastAircraft=Math.max(0,mob.lastAircraft+delta);
+}
+// 人的資源の直接消費（他モジュール用）。不足時は消費せず ok:false。
+function consumeManpower(state,side,costs){
+const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
+if(!mob)return{ok:false,reason:'動員システムが初期化されていません。'};
+const labels={manpower:'人的資源',skilled:'熟練工',aircrew:'搭乗員',navalCrew:'艦艇乗員',seamen:'船員'};
+for(const [k,v] of Object.entries(costs||{})){
+if(v>0&&(mob[k]||0)<v)return{ok:false,reason:`${labels[k]||k}が不足しています（必要${Math.round(v)}・現在${Math.round(mob[k]||0)}）。`};
+}
+Object.entries(costs||{}).forEach(([k,v])=>{if(v>0)mob[k]=Math.max(0,(mob[k]||0)-v);});
+return{ok:true};
+}
+function refundManpower(state,side,costs){
+const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];if(!mob)return;
+Object.entries(costs||{}).forEach(([k,v])=>{if(v>0)mob[k]=Math.min(mobilizationCap(side,k,mob.level),(mob[k]||0)+v);});
+}
+// 守備隊等の新規編成用に予備兵力を引き出す（不足分だけ小規模編成になる）
+function drawManpower(state,side,amount){
+const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[side];
+if(!mob)return amount;
+const take=Math.min(amount,Math.max(0,mob.manpower||0));
+mob.manpower-=take;return take;
+}
+function processMobilization(state,logs=[]) {
 const h=ensureHistoricalSystems(state), year=state.eraYear||1935;
+// 航空機総数・乗員需要は全陣営分を1パスで集計する（長期進行の速度維持）
+const aircraftBySide={},crewBySide={};
+(state.bases||[]).forEach((b)=>{aircraftBySide[b.owner]=(aircraftBySide[b.owner]||0)+Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
+(state.fleets||[]).forEach((f)=>{(f.ships||[]).forEach((sh)=>{if(sh.sunk)return;
+aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);
+crewBySide[f.owner]=(crewBySide[f.owner]||0)+shipCrewNeed(sh.classKey);});});
 FACTIONS.forEach((side)=>{
 const mob=h.mobilization[side]; if(!mob)return;
+const base=MOBILIZATION_BASE[side]||{};
 const atWar=FACTIONS.some(other=>isWarPair(side,other,state));
 mob.level=year>=1944&&atWar?3:year>=1941&&atWar?2:year>=1937&&atWar?1:0;
 mob.fatigue=clamp((mob.fatigue||0)+(mob.level>=3?0.45:mob.level===2?0.16:-0.08),0,60);
-const trainingBase=side==='JP'?55:side==='US'?220:side==='UK'?150:45;
-const fuelFactor=side==='JP'&&year>=1944?0.45:1;
-mob.aircrew=Math.min((MOBILIZATION_BASE[side]?.aircrew||5000)*4,(mob.aircrew||0)+Math.round(trainingBase*(0.7+mob.level*0.35)*fuelFactor));
-mob.aircrewQuality=clamp((mob.aircrewQuality||60)+(side==='JP'&&year>=1943?-0.22:0.04),25,95);
-mob.manpower=Math.min((MOBILIZATION_BASE[side]?.manpower||1000000)*1.8,Math.max(0,(mob.manpower||0)+Math.round((MOBILIZATION_BASE[side]?.manpower||1000000)*0.00035)));
-mob.skilled=Math.min((MOBILIZATION_BASE[side]?.skilled||200000)*1.6,Math.max(0,(mob.skilled||0)+Math.round((MOBILIZATION_BASE[side]?.skilled||200000)*0.00025)));
+const fatigueMul=1-(mob.fatigue||0)/160;
+const scale=(base.manpower||1000000)/4200000; // JP=1 基準の陣営規模
+// --- 航空機総数の照合（損失で搭乗員が減る。増強自体は総数を減らさないが充足率が下がる）
+const aircraftNow=Math.round(aircraftBySide[side]||0);
+if(Number.isFinite(mob.lastAircraft)){
+const lost=mob.lastAircraft-aircraftNow;
+if(lost>0){
+const crewLost=Math.round(lost*2.0*0.55);
+mob.aircrew=Math.max(0,(mob.aircrew||0)-crewLost);
+mob.aircrewQuality=clamp((mob.aircrewQuality||60)-Math.min(1.2,lost*0.012),20,98);
+if(side===(state.playerSide||'JP')&&crewLost>=40)logs.push(`【搭乗員損失】航空機${lost}機の喪失に伴い搭乗員約${crewLost}名を失いました（残り${Math.round(mob.aircrew)}名・練度${Math.round(mob.aircrewQuality)}）。`);
+}
+}
+mob.lastAircraft=aircraftNow;
+// --- 艦艇乗員需要の照合（撃沈で乗員が失われる）
+const crewDemand=crewBySide[side]||0;
+if(Number.isFinite(mob.lastShipCrewDemand)){
+const demandDrop=mob.lastShipCrewDemand-crewDemand;
+if(demandDrop>400){
+const crewLost=Math.round(demandDrop*0.45);
+mob.navalCrew=Math.max(0,(mob.navalCrew||0)-crewLost);
+if(side===(state.playerSide||'JP'))logs.push(`【乗員損失】艦艇喪失に伴い乗員約${crewLost}名を失いました（訓練済み乗員${Math.round(mob.navalCrew)}名／必要${crewDemand}名）。`);
+}
+}
+mob.lastShipCrewDemand=crewDemand;
+// --- 流入（徴兵・訓練）。上限は動員Lvで決まる。
+const manInflow=Math.round([800,2200,3600,4400][mob.level]*scale*fatigueMul);
+mob.manpower=Math.min(mobilizationCap(side,'manpower',mob.level),(mob.manpower||0)+manInflow);
+// 熟練工は養成に時間がかかり、総動員（Lv3）では徴兵で逆に減る
+const skilledInflow=Math.round(([130,170,200,70][mob.level])*((base.skilled||200000)/900000)*fatigueMul);
+mob.skilled=Math.min(mobilizationCap(side,'skilled',mob.level),Math.max(0,(mob.skilled||0)+skilledInflow));
+// 搭乗員訓練: 戦時拡大は練度を薄める。日本は1943年以降燃料不足で養成が鈍る
+const fuelFactor=side==='JP'&&year>=1944?0.45:side==='JP'&&year>=1943?0.7:1;
+const airInflow=Math.round([14,22,34,42][mob.level]*((base.aircrew||5000)/6000)*fuelFactor*fatigueMul);
+const beforeAir=mob.aircrew||0;
+mob.aircrew=Math.min(mobilizationCap(side,'aircrew',mob.level),beforeAir+airInflow);
+const addedAir=mob.aircrew-beforeAir;
+if(addedAir>0){ // 新規搭乗員（練度45〜55）の混入で平均練度が薄まる
+const traineeQuality=mob.level>=2?46:55;
+mob.aircrewQuality=clamp(((mob.aircrewQuality||60)*beforeAir+traineeQuality*addedAir)/Math.max(1,mob.aircrew),20,98);
+}
+if(mob.level===0)mob.aircrewQuality=clamp((mob.aircrewQuality||60)+0.03,20,98); // 平時訓練で練度回復
+// 艦艇乗員・船員の養成
+mob.navalCrew=Math.min(mobilizationCap(side,'navalCrew',mob.level),(mob.navalCrew||0)+Math.round([140,220,340,420][mob.level]*((base.navalCrew||100000)/180000)*fatigueMul));
+mob.seamen=Math.min(mobilizationCap(side,'seamen',mob.level),(mob.seamen||0)+Math.round([90,120,160,180][mob.level]*((base.seamen||50000)/90000)*fatigueMul));
 });
 }
 function processChina(state,logs) {
@@ -524,7 +703,11 @@ const steel=mob.steelAllocation||{};
 // naval=艦艇建造、escort=護衛艦建造・商船護衛、merchant=商船建造、
 // aircraft=航空機工場、army=陸軍兵器工場、civilian=民需/輸出余力・施設建設・鉄道車両。
 const kindMul=allocationFactor(state,owner,kind);
-const railPriority=h.railStock?.[owner]?.priority;const railMul=railPriority==='civilian'?1.08:railPriority==='military'?0.94:0.98;return clamp(levelMul*fatigueMul*kindMul*railMul,0.35,1.45);
+const railPriority=h.railStock?.[owner]?.priority;const railMul=railPriority==='civilian'?1.08:railPriority==='military'?0.94:0.98;
+// 熟練工の充足: 初期水準で係数1。建造・生産への配属で減ると工場効率が落ちる
+const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||200000)*MOB_INIT_FRAC.skilled;
+const skilledMul=clamp(0.68+0.32*((mob.skilled||0)/Math.max(1,skilledRef)),0.62,1.06);
+return clamp(levelMul*fatigueMul*kindMul*railMul*skilledMul,0.32,1.45);
 }
 function shipyardSlots(base,role) {
 const port=base?.portLv||0;
@@ -551,13 +734,21 @@ return (['BB','CV'].includes(role)&&['BB','CV'].includes(r))||(!['BB','CV'].incl
 }).length;
 if (used>=slots) return {ok:false,reason:`${base.short}の${['BB','CV'].includes(role)?'大型':'中小型'}船台（最大${slots}隻同時）が満杯です。商船・護衛艦建造との競合を避けるため起工できません。`};
 const mob=state.historical.mobilization[base.owner];
-const crewNeed=['BB','CV'].includes(role)?1800:['CA','CL'].includes(role)?800:350;
-if ((mob?.navalCrew||0)<crewNeed) return {ok:false,reason:`艦艇乗員が不足しています（必要${crewNeed}名）。`};
-return {ok:true,crewNeed,slots,used};
+const crewNeed=shipCrewNeed(classKey);
+// 乗員は訓練済み総数で管理する。既存艦の需要＋建造中艦の需要＋新規需要が総数を上回る起工は不可
+const queuedCrew=(state.buildQueue||[]).filter(q=>q.owner===base.owner).reduce((a,q)=>a+shipCrewNeed(q.classKey),0);
+const crewDemand=embarkedCrewDemand(state,base.owner)+queuedCrew;
+if ((mob?.navalCrew||0)<(crewDemand+crewNeed)*0.92) return {ok:false,reason:`艦艇乗員が不足しています（訓練済み${Math.round(mob?.navalCrew||0)}名／既存・建造中需要${crewDemand}名＋新規${crewNeed}名）。乗員養成が進むまで起工できません。`};
+const skilledNeed=Math.round(crewNeed*1.6);
+if ((mob?.skilled||0)<skilledNeed) return {ok:false,reason:`造船熟練工が不足しています（必要${skilledNeed}名・現在${Math.round(mob?.skilled||0)}名）。`};
+return {ok:true,crewNeed,skilledNeed,slots,used};
 }
 function consumeShipConstruction(state,base,classKey) {
 const check=canStartShipConstruction(state,base,classKey);
-if(check.ok) state.historical.mobilization[base.owner].navalCrew-=check.crewNeed;
+if(check.ok){ // 熟練工を造船へ配属（プールから消費）。乗員は総数管理のため起工では減らない
+const mob=state.historical.mobilization[base.owner];
+mob.skilled=Math.max(0,(mob.skilled||0)-(check.skilledNeed||0));
+}
 return check;
 }
 function startBaseExpansion(state,base,kind) {
@@ -573,6 +764,8 @@ const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).
 if (cur>=2 && engineers<500) return {ok:false,reason:'大規模拡張には工兵・設営部隊500名以上を現地へ輸送する必要があります。'};
 const needCement=180+cur*140, needIron=120+cur*100;
 if ((base.cement||0)<needCement||(base.iron||0)<needIron) return {ok:false,reason:`建設資材不足（セメント${needCement}・鉄鋼${needIron}）。`};
+const labor=consumeManpower(state,base.owner,{manpower:500+cur*350,skilled:100+cur*70});
+if(!labor.ok)return{ok:false,reason:`建設労働力不足（${labor.reason}）`};
 base.cement-=needCement; base.iron-=needIron;
 const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?1.45:1;
 const days=Math.max(45,Math.round((150+cur*90)/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
@@ -596,20 +789,190 @@ if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0}
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
 function adjustAllocation(state,side,kind,key,delta){const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
-function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;const crewRatio=aircraftCount>0?clamp(mob.aircrew/Math.max(1,aircraftCount*1.4),0.35,1.15):1;const quality=0.55+(mob.aircrewQuality||60)/130;const maintenance=clamp(0.72+(mob.skilled/Math.max(1,(MOBILIZATION_BASE[owner]?.skilled||500000)))*0.3,0.65,1.05);return clamp(crewRatio*quality*maintenance,0.3,1.12);}
-function processGroundReplenishment(state,logs){const h=ensureHistoricalSystems(state);(state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{assignUnitTemplate(unit,base);if(unit.owner!==base.owner||unit.marching)return;const target=unit.establishment||unit.manpower||0; if((base.food||0)<=0||base.groundBattle?.active)return;if((unit.manpower||0)>=target*0.92)return;const mob=h.mobilization[unit.owner];if(!mob||mob.manpower<500)return;const add=Math.min(450,Math.round(target*0.035),mob.manpower);unit.manpower+=add;mob.manpower-=add;unit.orgPct=clamp((unit.orgPct??80)-2,20,100);unit.experience=clamp((unit.experience||60)-0.4,20,100);});});}
+function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;
+// 搭乗員は訓練済み総数。総航空機数（照合値）に対する充足率で効く
+const totalAircraft=Number.isFinite(mob.lastAircraft)?mob.lastAircraft:aircraftCount;
+const crewRatio=totalAircraft>0?clamp((mob.aircrew||0)/Math.max(1,totalAircraft*2.0),0.35,1.12):1;
+const quality=0.55+(mob.aircrewQuality||60)/130;
+const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||500000)*MOB_INIT_FRAC.skilled;
+const maintenance=clamp(0.72+((mob.skilled||0)/Math.max(1,skilledRef))*0.3,0.62,1.05);
+return clamp(crewRatio*quality*maintenance,0.28,1.12);}
+function processGroundReplenishment(state,logs){
+// 補充は予備兵力プールと訓練・輸送の処理能力（陣営あたり上限）の両方に制限される。
+// 欠員率の高い部隊から優先して補充し、新兵混入で組織率・経験が薄まる。
+const h=ensureHistoricalSystems(state);
+const byOwner={};
+(state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{
+assignUnitTemplate(unit,base);
+if(unit.owner!==base.owner||unit.marching)return;
+const target=unit.establishment||unit.manpower||0;
+if((base.food||0)<=0||base.groundBattle?.active)return;
+if((unit.manpower||0)>=target*0.92)return;
+(byOwner[unit.owner]=byOwner[unit.owner]||[]).push({unit,target,fill:target>0?(unit.manpower||0)/target:1});
+});});
+Object.entries(byOwner).forEach(([owner,list])=>{
+const mob=h.mobilization[owner];if(!mob)return;
+const scale=(MOBILIZATION_BASE[owner]?.manpower||1000000)/4200000;
+let throughput=Math.round(([1800,3200,5200,6500][mob.level||0])*scale*(1-(mob.fatigue||0)/200));
+list.sort((a,b)=>a.fill-b.fill);
+let totalAdded=0;
+for(const {unit,target} of list){
+if(throughput<=0||(mob.manpower||0)<=0)break;
+const deficit=Math.max(0,Math.round(target*0.92)-(unit.manpower||0));
+const add=Math.min(300,Math.round(target*0.03),deficit,throughput,Math.floor(mob.manpower||0));
+if(add<=0)continue;
+const before=unit.manpower||0;
+unit.manpower=before+add;mob.manpower-=add;throughput-=add;totalAdded+=add;
+const dilution=add/Math.max(1,unit.manpower);
+unit.orgPct=clamp((unit.orgPct??80)*(1-dilution*0.5)-dilution*8,20,100);
+unit.experience=clamp(((unit.experience||60)*before+35*add)/Math.max(1,unit.manpower),20,100);
+}
+if(owner===(state.playerSide||'JP')&&totalAdded>0&&(mob.manpower||0)<30000&&(state.currentTurn%10===0)){
+logs.push(`【人的資源逼迫】予備兵力が${Math.round(mob.manpower)}名まで低下し、部隊補充が制限されています（今ターン補充${totalAdded}名）。`);
+}
+});
+}
+// 中間目標6件（ステップ3見直し）:
+// - capture型は期間内に一度でも条件を満たせば達成（早期達成可）。hold型は期限時点の保持で判定。
+// - 太平洋戦争を開戦していない場合、南方・防衛圏・内南洋・本土防衛は達成にならない
+//   （南部仏印見送りで無傷のまま目標ボーナスと勝利を得る逆転を防ぐ）。
 const OBJECTIVES=[
-{id:'north_china_1937',year:1937,month:12,title:'華北の確保',desc:'北平・天津を確保する',ids:['beiping'],need:1,bonus:80},
-{id:'southern_resources_1941',year:1941,month:12,title:'南方資源圏の確保',desc:'バタビア・シンガポール・マニラのうち2拠点以上',ids:['batavia','singapore','manila'],need:2,bonus:160},
-{id:'defense_perimeter_1942',year:1942,month:12,title:'防衛圏の形成',desc:'ラバウル・ポートモレスビー・ミッドウェーのうち2拠点以上',ids:['rabaul','port_moresby','midway'],need:2,bonus:140},
-{id:'continental_link_1944',year:1944,month:12,title:'大陸打通',desc:'武漢・長沙・広州・柳州をすべて確保する',ids:['wuhan','changsha','guangzhou','liuzhou'],need:4,bonus:160},
-{id:'inner_pacific_1944',year:1944,month:12,title:'内南洋の保持',desc:'サイパン・硫黄島・那覇のうち2拠点以上を保持',ids:['saipan','iwo_jima','naha'],need:2,bonus:140},
-{id:'homeland_1945',year:1945,month:12,title:'本土防衛',desc:'京浜・大阪・呉・横須賀をすべて保持',ids:['tokyo','osaka','kure','yokosuka'],need:4,bonus:180}];
-function strategicScore(state,side='JP'){const h=ensureHistoricalSystems(state);const owned=(state.bases||[]).filter(b=>b.owner===side);const baseScore=owned.reduce((a,b)=>a+({1:10,2:4,3:1}[b.tier]||1)+Object.values(b.industry||{}).reduce((x,v)=>x+(v||0),0)*2,0);const ships=(state.fleets||[]).filter(f=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk).length,0);const aircraft=owned.reduce((a,b)=>a+Object.values(b.airUnits||{}).reduce((x,v)=>x+(v||0),0),0);const ground=owned.reduce((a,b)=>a+(b.groundUnits||[]).filter(u=>u.owner===side).reduce((x,u)=>x+(u.manpower||0),0),0);const reserves=['crudeOil','ironOre','bauxite','scrapIron','machineTools','coal'].reduce((a,k)=>a+owned.reduce((x,b)=>x+(b[k]||0),0),0);const diplomacy=Object.values(state.diplomacy||{}).reduce((a,d)=>a+Math.max(0,d.relation||0),0);const shipping=h.shipping[side];const objectiveBonus=Object.values(h.objectives||{}).filter(o=>o.achieved).reduce((a,o)=>a+(o.bonus||0),0);const parts={bases:Math.round(baseScore),military:Math.round(ships*8+aircraft*0.35+ground/2500),reserves:Math.round(Math.min(220,reserves/900)),diplomacy:Math.round(diplomacy*0.6),shipping:Math.round(((shipping?.cargo||0)+(shipping?.tanker||0))/90000),objectives:objectiveBonus};return{total:Object.values(parts).reduce((a,v)=>a+v,0),parts,owned:owned.length,ships,aircraft,ground};}
-function objectiveStatus(state){const h=ensureHistoricalSystems(state);if(!h.objectives)h.objectives={};return OBJECTIVES.map(o=>{const held=o.ids.filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;const rec=h.objectives[o.id]||{};return{...o,held,achieved:Boolean(rec.achieved),expired:Boolean(rec.expired)};});}
-function processObjectives(state,date,logs){const h=ensureHistoricalSystems(state);if(!h.objectives)h.objectives={};OBJECTIVES.forEach(o=>{if(h.objectives[o.id])return;const due=date.year>o.year||(date.year===o.year&&date.month>=o.month);if(!due)return;const held=o.ids.filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;const achieved=held>=o.need;h.objectives[o.id]={achieved,expired:!achieved,bonus:achieved?o.bonus:0,held};logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成しました。戦略スコア+${o.bonus}。`:`【中間目標未達成】${o.title}（${o.desc}）は${held}/${o.need}拠点でした。`);});
- const homeland=['tokyo','osaka','kure','yokosuka','nagoya','sasebo'];const heldHomeland=homeland.filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;
- if(!h.finalJudgment&&!h.continueAfterJudgment&&(date.year>=1949||heldHomeland<=2)){const score=strategicScore(state,state.playerSide||'JP');const southern=['batavia','singapore','manila'].filter(id=>(state.bases||[]).find(b=>b.id===id)?.owner===(state.playerSide||'JP')).length;let result='敗北',detail='本土主要拠点の過半を喪失しました。';if(date.year>=1949&&heldHomeland>=5&&southern>=2){result='大勝利';detail='南方資源圏と本土を保持したまま1948年末へ到達し、講和に持ち込みました。';}else if(date.year>=1949&&heldHomeland>=5){result='勝利';detail='本土を保持したまま1948年末へ到達しました。';}else if(date.year>=1949&&heldHomeland>=3){result='引き分け';detail='本土は保持しましたが、本土外の勢力圏を大きく失いました。';}h.finalJudgment={result,detail,score:score.total,year:date.year,month:date.month};logs.push(`【最終判定】${result}（戦略スコア${score.total}）${detail}このままサンドボックスとして続けることもできます。`);}}
+{id:'north_china_1937',year:1938,month:6,fromYear:1937,fromMonth:7,mode:'capture',gate:'chinaWar',title:'華北の確保',desc:'北平・石家荘・済南のうち2拠点以上を確保する',ids:['beiping','shijiazhuang','jinan'],need:2,bonus:70},
+{id:'southern_resources_1941',year:1943,month:6,fromYear:1941,fromMonth:12,mode:'capture',gate:'pacificWar',title:'南方資源圏の確保',desc:'バタビア・シンガポール・マニラのうち2拠点以上を確保する',ids:['batavia','singapore','manila'],need:2,bonus:150},
+{id:'defense_perimeter_1942',year:1943,month:12,fromYear:1942,fromMonth:1,mode:'capture',gate:'pacificWar',title:'防衛圏の形成',desc:'ラバウル・ポートモレスビー・ミッドウェー・ウェークのうち2拠点以上を確保する',ids:['rabaul','port_moresby','midway','wake'],need:2,bonus:110},
+{id:'continental_link_1944',year:1944,month:12,fromYear:1944,fromMonth:4,mode:'capture',gate:'chinaWar',title:'大陸打通',desc:'武漢・長沙・広州・柳州のうち3拠点以上を確保する',ids:['wuhan','changsha','guangzhou','liuzhou'],need:3,bonus:120},
+{id:'inner_pacific_1944',year:1944,month:12,fromYear:1944,fromMonth:1,mode:'hold',gate:'pacificWarAndSouthern',title:'内南洋の保持',desc:'サイパン・硫黄島・那覇のうち2拠点以上を1944年末まで保持する',ids:['saipan','iwo_jima','naha'],need:2,bonus:110},
+{id:'homeland_1945',year:1945,month:12,fromYear:1945,fromMonth:1,mode:'hold',gate:'pacificWarAndSouthern',title:'本土防衛',desc:'京浜・大阪・呉・横須賀をすべて1945年末まで保持する',ids:['tokyo','osaka','kure','yokosuka'],need:4,bonus:130}];
+// 最終判定のスコア閾値。無操作（承認・見送りとも）は届かず、
+// 史実に沿った積極策（南方確保＋防衛圏＋戦力保持）で届く水準に置く。
+const VICTORY_SCORE=1000, GREAT_VICTORY_SCORE=1180;
+function pacificWarStarted(state){
+const h=state.historical||{};
+if(h.flags?.pacificWar||h.flags?.southernIndochina||h.pacificWarTransitionDone)return true;
+if(isWarPair('JP','US',state)||isWarPair('JP','UK',state))return true;
+return (state.declaredWars||[]).some((w)=>((['JP','MAN'].includes(w.a)&&['US','UK','NL','AU'].includes(w.b))||(['US','UK','NL','AU'].includes(w.a)&&['JP','MAN'].includes(w.b))));
+}
+function objectiveGateOk(state,gate){
+if(gate==='pacificWar')return pacificWarStarted(state);
+// 防衛系目標は南方進出の実績が前提（開戦だけして何もしない場合の無料ボーナス防止）
+if(gate==='pacificWarAndSouthern')return pacificWarStarted(state)
+&&(Boolean(state.historical?.objectives?.southern_resources_1941?.achieved)
+||heldCount(state,['batavia','singapore','manila'],state.playerSide||'JP')>=1);
+if(gate==='chinaWar')return isWarPair('JP','CN',state)||(state.eraYear||1935)>1937||((state.eraYear||1935)===1937&&(state.eraMonth||1)>=7);
+return true;
+}
+function heldCount(state,ids,side){return ids.filter((id)=>(state.bases||[]).find((b)=>b.id===id)?.owner===side).length;}
+function strategicScore(state,side='JP'){
+const h=ensureHistoricalSystems(state);
+const owned=(state.bases||[]).filter((b)=>b.owner===side);
+const baseScore=owned.reduce((a,b)=>{
+const ind=Object.entries(b.industry||{}).reduce((x,[k,v])=>x+Math.max(0,(v||0)-((b.industryDamage||{})[k]||0)),0);
+return a+({1:6,2:2.5,3:1}[b.tier]||1)+ind*1.2;
+},0);
+const shipWeight={BB:7,CV:7,CVL:4.5,CVE:3.5,CA:3.2,CL:2.6,CS:2.6,DD:1,DE:0.8,PB:0.7,APD:0.9,SS:1.6,TP:0.7,AO:1,AR:1.2,AV:1.2};
+const shipScore=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk)
+.reduce((x,sh)=>x+(shipWeight[global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role]||0.8),0),0);
+const ships=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).length,0);
+const aircraft=countAircraft(state,side);
+const ground=owned.reduce((a,b)=>a+(b.groundUnits||[]).filter((u)=>u.owner===side).reduce((x,u)=>x+(u.manpower||0),0),0)
++(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.troopLoad||[]).reduce((x,u)=>x+(u.manpower||0),0),0);
+// 備蓄は上限つき逓減（平時の備蓄積み上げだけでは稼げない）
+const reserveWeights={crudeOil:1.5,ironOre:1,bauxite:1.2,scrapIron:0.8,machineTools:2,coal:0.4};
+const reserves=Object.entries(reserveWeights).reduce((a,[k,w])=>a+owned.reduce((x,b)=>x+(b[k]||0),0)*w,0);
+// 外交は「関係値」ではなく同盟・傀儡・使用権の実績で数える。
+// 見送りで米英関係を保つ方が承認より高得点になる逆転を防ぐ。
+let diplomacy=0;
+if(side==='JP'){
+const align=(x)=>pair(state,'JP',x).alignment;
+if(align('MAN')==='puppet')diplomacy+=20;
+if(align('TH')==='ally')diplomacy+=20;
+if(align('DE')==='ally')diplomacy+=15;
+if(align('IT')==='ally')diplomacy+=10;
+if(pair(state,'JP','FR').access||align('FR')==='vichy')diplomacy+=12;
+if(h.flags?.sovietNeutrality)diplomacy+=10;
+if(h.china?.wangRegime)diplomacy+=8;
+}
+diplomacy=Math.min(75,diplomacy);
+const shipping=h.shipping[side];
+const objectiveBonus=Object.values(h.objectives||{}).filter((o)=>o.achieved).reduce((a,o)=>a+(o.bonus||0),0);
+const mob=h.mobilization[side]||{};
+// 疲弊・練度低下・予備兵力枯渇のペナルティ
+const penalties=-Math.round((mob.fatigue||0)*1.2+Math.max(0,70-(mob.aircrewQuality||70))*1.5
++Math.max(0,100000-(mob.manpower||0))/4000);
+const parts={bases:Math.round(baseScore),
+military:Math.round(shipScore+Math.min(90,aircraft*0.12)+Math.min(70,ground/3500)),
+reserves:Math.round(Math.min(70,reserves/3200)),
+diplomacy,shipping:Math.round(Math.min(42,((shipping?.cargo||0)+(shipping?.tanker||0))/160000)),
+objectives:objectiveBonus,penalties};
+return{total:Object.values(parts).reduce((a,v)=>a+v,0),parts,owned:owned.length,ships,aircraft,ground,
+victoryScore:VICTORY_SCORE,greatVictoryScore:GREAT_VICTORY_SCORE};
+}
+function objectiveStatus(state){
+const h=ensureHistoricalSystems(state);
+return OBJECTIVES.map((o)=>{
+const held=heldCount(state,o.ids,state.playerSide||'JP'),rec=h.objectives[o.id]||{};
+return{...o,held,achieved:Boolean(rec.achieved),expired:Boolean(rec.expired),gateOk:objectiveGateOk(state,o.gate)};
+});
+}
+function processObjectives(state,date,logs){
+const h=ensureHistoricalSystems(state),side=state.playerSide||'JP';
+const atLeast=(y,m)=>date.year>y||(date.year===y&&date.month>=m);
+OBJECTIVES.forEach((o)=>{
+if(h.objectives[o.id])return;
+const held=heldCount(state,o.ids,side),gateOk=objectiveGateOk(state,o.gate);
+const inWindow=atLeast(o.fromYear,o.fromMonth),deadline=atLeast(o.year,o.month);
+if(o.mode==='capture'&&inWindow&&gateOk&&held>=o.need){
+h.objectives[o.id]={achieved:true,expired:false,bonus:o.bonus,held,year:date.year,month:date.month};
+logs.push(`【中間目標達成】${o.title}（${o.desc}）を達成しました。戦略スコア+${o.bonus}。`);
+return;
+}
+if(!deadline)return;
+const achieved=gateOk&&held>=o.need;
+h.objectives[o.id]={achieved,expired:!achieved,bonus:achieved?o.bonus:0,held,year:date.year,month:date.month};
+logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成しました。戦略スコア+${o.bonus}。`
+:`【中間目標未達成】${o.title}（${o.desc}）は${held}/${o.need}拠点${gateOk?'':'（前提となる開戦・進出がありません）'}でした。`);
+});
+const judgment=finalJudgmentFor(state,date);
+if(judgment&&!h.finalJudgment&&!h.continueAfterJudgment){
+h.finalJudgment=judgment;h.judgmentPendingModal=true;
+logs.push(`【最終判定】${judgment.result}（戦略スコア${judgment.score}）${judgment.detail}判定後もサンドボックスとして続けることができます。`);
+}
+}
+function finalJudgmentFor(state,date){
+const side=state.playerSide||'JP';
+const homeland=['tokyo','osaka','kure','yokosuka','nagoya','sasebo'];
+const heldHomeland=heldCount(state,homeland,side);
+const tokyoHeld=(state.bases||[]).find((b)=>b.id==='tokyo')?.owner===side;
+const earlyDefeat=heldHomeland<=2||(!tokyoHeld&&heldHomeland<=3);
+if(date.year<1949&&!earlyDefeat)return null;
+const score=strategicScore(state,side);
+const southern=heldCount(state,['batavia','singapore','manila'],side);
+const achieved=Object.values(state.historical?.objectives||{}).filter((o)=>o.achieved).length;
+const pacific=pacificWarStarted(state);
+let result,detail;
+if(earlyDefeat&&date.year<1949){result='敗北';detail='本土主要拠点の過半を喪失し、継戦能力を失いました。';}
+else if(!pacific){result=heldHomeland>=4?'引き分け':'敗北';
+detail='南方進出と対米英開戦を見送り本土は保ちましたが、資源圏確保と講和という戦争目的は未達成です。無傷の存続は勝利には数えません。';}
+else if(heldHomeland>=5&&southern>=2&&achieved>=4&&score.total>=GREAT_VICTORY_SCORE){result='大勝利';
+detail='南方資源圏と本土・防衛圏を保持したまま1948年末へ到達し、有利な講和に持ち込みました。';}
+else if(heldHomeland>=5&&southern>=1&&achieved>=3&&score.total>=VICTORY_SCORE){result='勝利';
+detail='本土と南方資源圏の一部を保持し、中間目標の過半を達成して講和に持ち込みました。';}
+else if(heldHomeland>=4&&score.total>=VICTORY_SCORE-220){result='引き分け';
+detail='本土は保持しましたが、資源圏・防衛圏の保持と戦力温存が講和条件に届きませんでした。';}
+else if(heldHomeland>=3){result='敗北';
+detail='本土の一部は残りましたが、勢力圏と戦力を大きく失い、不利な講和を強いられました。';}
+else{result='敗北';detail='本土主要拠点の過半を喪失しました。';}
+return{result,detail,score:score.total,parts:score.parts,objectivesAchieved:achieved,
+heldHomeland,southern,pacificWar:pacific,year:date.year,month:date.month,acknowledged:false};
+}
+// 判定モーダルの「続ける／閉じる」配線先。continueAfterJudgment を立てて再判定を止める。
+function acknowledgeJudgment(state,continueSandbox){
+const h=ensureHistoricalSystems(state);
+h.judgmentPendingModal=false;
+if(h.finalJudgment)h.finalJudgment.acknowledged=true;
+if(continueSandbox)h.continueAfterJudgment=true;
+return{ok:true,continueAfterJudgment:Boolean(h.continueAfterJudgment)};
+}
 function railCapacityFactor(state,side){const h=ensureHistoricalSystems(state),rs=h.railStock?.[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return 1;const vehicle=Math.sqrt(clamp(rs.locomotives/base.locomotives,0,1.6)*clamp(rs.wagons/base.wagons,0,1.6));const coalFactor=clamp(0.55+0.45*(rs.coal/base.coal),0.45,1.05);const priorityMul=rs.priority==='military'?1.18:rs.priority==='civilian'?0.82:1.0;return clamp(clamp(vehicle*coalFactor,0.4,1.08)*priorityMul,0.35,1.3);}
 function effectiveRailCapacity(state,route,owner){if(!route)return 0;const def=typeof route==='string'?allRailwayDefs(state).find(r=>r.id===route):route;if(!def)return 0;const rec=ensureRailways(state)[def.id||def.railwayId]||{};const cond=rec.condition??100;if(cond<=0)return 0;const condMul=cond<50?0.5:0.65+0.35*(cond/100);return Math.max(0,Math.round((rec.capacityOverride||def.capacity||550)*(rec.capacityMul||1)*condMul*railCapacityFactor(state,owner||state?.playerSide||'JP')));}
 function railUsageForTurn(state,turn){const h=ensureHistoricalSystems(state);if(!h.railUsage||typeof h.railUsage!=='object')h.railUsage={turns:{}};if(!h.railUsage.turns||typeof h.railUsage.turns!=='object'){h.railUsage.turns={};if(h.railUsage.turn!=null&&h.railUsage.routes)h.railUsage.turns[h.railUsage.turn]={routes:h.railUsage.routes};delete h.railUsage.turn;delete h.railUsage.routes;}Object.keys(h.railUsage.turns).forEach(k=>{if(Number(k)<(state.currentTurn||1)-1)delete h.railUsage.turns[k];});if(!h.railUsage.turns[turn]||typeof h.railUsage.turns[turn]!=='object')h.railUsage.turns[turn]={routes:{}};if(!h.railUsage.turns[turn].routes)h.railUsage.turns[turn].routes={};return h.railUsage.turns[turn];}
@@ -682,6 +1045,7 @@ const nm=Math.max(60,Math.round(Math.hypot((base.lat-targetBase.lat)*60,(base.lo
 const costMul={double:1,regauge:0.75,upgrade:1.15,newRoad:0.7,newRail:1.5}[kind]||1;
 const needCement=Math.round(nm*1.1*costMul),needIron=Math.round(nm*1.5*costMul);
 if((base.cement||0)<needCement||(base.iron||0)<needIron)return{ok:false,reason:`建設資材不足（セメント${needCement}・鉄鋼${needIron}）。`};
+if(!opts.waiveEngineers){const labor=consumeManpower(state,owner,{manpower:Math.round(nm*1.8*costMul),skilled:Math.round(nm*0.35*costMul)});if(!labor.ok)return{ok:false,reason:`鉄道工事の労働力不足（${labor.reason}）`};}
 base.cement-=needCement;base.iron-=needIron;
 const days=opts.daysOverride||Math.max(60,Math.round(nm*(kind==='newRail'?1.5:kind==='double'?0.9:0.75)/(1+Math.min(0.6,localEngineers/5000))));
 const label={double:'複線化',regauge:'改軌',upgrade:'鉄道化',newRoad:'新線公路建設',newRail:'新線鉄道建設'}[kind]+` ${base.short}—${targetBase.short}`;
@@ -708,16 +1072,23 @@ security:{label:'治安隊',manpower:1000,days:30,equipment:{}}};
 function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0),0);}
 function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+(Number.isFinite(c)?Math.max(0,c):0)*40,0),0);return clamp(0.6+0.3*Math.min(1,(recon+cavalry)/400),0.6,0.9);}
 function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75,SU:0.9}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
-function startUnitFormation(state,baseId,category){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=SUPPORT_TEMPLATES[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];if(!mob||mob.manpower<tpl.manpower)return{ok:false,reason:`人的資源不足（必要${tpl.manpower}）。`};
+const SUPPORT_SKILLED_FRAC={engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05};
+function startUnitFormation(state,baseId,category){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=SUPPORT_TEMPLATES[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];
+const skilledNeed=Math.round(tpl.manpower*(SUPPORT_SKILLED_FRAC[category]||0.1));
+if(!mob||mob.manpower<tpl.manpower)return{ok:false,reason:`人的資源不足（必要${tpl.manpower}名・現在${Math.round(mob?.manpower||0)}名）。`};
+if((mob.skilled||0)<skilledNeed)return{ok:false,reason:`熟練工不足（${tpl.label}編成には熟練工${skilledNeed}名が必要・現在${Math.round(mob.skilled||0)}名）。`};
 if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
 if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.baseId===baseId).length>=2)return{ok:false,reason:'この拠点では同時に2部隊までしか編成できません。'};
-mob.manpower-=tpl.manpower;
+const maxConcurrent=Math.max(3,Math.round(6*((MOBILIZATION_BASE[owner]?.manpower||1000000)/4200000))+(mob.level||0)*2);
+if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.owner===owner).length>=maxConcurrent)return{ok:false,reason:`同時編成の上限（${maxConcurrent}部隊）に達しています。訓練施設と人的資源の制約です。`};
+mob.manpower-=tpl.manpower;mob.skilled-=skilledNeed;
 const pool=owner===(state.playerSide||'JP')?(state.stockpile?.weapons||{}):{};const equipment={};Object.entries(tpl.equipment).forEach(([k,n])=>{const take=Math.min(n,pool[k]||0);if(take>0){pool[k]-=take;equipment[k]=take;}});
-const skilledMul=(category==='engineer'||category==='signals')&&mob.skilled<200000?1.4:1;
+const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||200000)*MOB_INIT_FRAC.skilled;
+const skilledMul=clamp(1.35-0.35*((mob.skilled||0)/Math.max(1,skilledRef)),0.9,1.5);
 const days=Math.round(tpl.days*skilledMul);
-const job={id:`form_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'unitFormation',category,baseId,baseShort:base.short,owner,label:`${tpl.label}編成 ${base.short}`,daysLeft:days,totalDays:days,manpower:tpl.manpower,equipment};
+const job={id:`form_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'unitFormation',category,baseId,baseShort:base.short,owner,label:`${tpl.label}編成 ${base.short}`,daysLeft:days,totalDays:days,manpower:tpl.manpower,skilledNeed,equipment};
 state.facilityQueue.push(job);return{ok:true,job};}
-function completeUnitFormation(state,job,logs=[],playerSide){const base=(state.bases||[]).find(b=>b.id===job.baseId);if(!base||base.owner!==job.owner){const h=ensureHistoricalSystems(state);if(h.mobilization[job.owner])h.mobilization[job.owner].manpower+=Math.round((job.manpower||0)*0.5);logs.push(`【編成中断】${job.label}は拠点喪失のため中止されました（人的資源半分返還）。`);return{ok:false};}
+function completeUnitFormation(state,job,logs=[],playerSide){const base=(state.bases||[]).find(b=>b.id===job.baseId);if(!base||base.owner!==job.owner){refundManpower(state,job.owner,{manpower:Math.round((job.manpower||0)*0.5),skilled:Math.round((job.skilledNeed||0)*0.5)});logs.push(`【編成中断】${job.label}は拠点喪失のため中止されました（人的資源・熟練工の半分を返還）。`);return{ok:false};}
 const tpl=SUPPORT_TEMPLATES[job.category];if(!tpl)return{ok:false};
 if(!Array.isArray(base.groundUnits))base.groundUnits=[];
 const seq=base.groundUnits.filter(u=>u.category===job.category).length+1;
@@ -729,11 +1100,18 @@ return{ok:true};}
 function processMedicalReturns(state,h,logs) {
   if (!Array.isArray(h.medicalReturns)) return;
   const turn=state.currentTurn||1;
+  // 同一陣営・同一復帰ターンの後送は合算して一度だけ計上する（二重計上・ログ重複防止）
+  const dueBySide={};
   h.medicalReturns=h.medicalReturns.filter((r)=>{
     if ((r.readyTurn||0)>turn) return true;
-    if (h.mobilization[r.side]) h.mobilization[r.side].manpower+=r.men||0;
-    if (r.side===(state.playerSide||'JP')) logs.push(`【衛生後送】負傷兵${r.men}名が回復し人的資源へ復帰しました。`);
+    dueBySide[r.side]=(dueBySide[r.side]||0)+(r.men||0);
     return false;
+  });
+  Object.entries(dueBySide).forEach(([side,men])=>{
+    if(men<=0)return;
+    const mob=h.mobilization[side];
+    if(mob)mob.manpower=Math.min(mobilizationCap(side,'manpower',mob.level),(mob.manpower||0)+men);
+    if(side===(state.playerSide||'JP'))logs.push(`【衛生後送】負傷兵${men}名が回復し人的資源へ復帰しました。`);
   });
 }
 // AI主要国の支援兵科編成。20ターンごとに兵科を回し、陣営あたり12部隊まで。
@@ -753,7 +1131,7 @@ function processHistoricalSystems(state,date,logs=[]) {
 const h=ensureHistoricalSystems(state);
 processTimeline(state,date,logs);
 processShipping(state,logs);
-processMobilization(state);
+processMobilization(state,logs);
 processChina(state,logs);
 processRailStock(state,logs);
 processRailways(state,logs);
@@ -770,6 +1148,6 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 }
 
 global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isFriendlyPair,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
-assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,
-startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
+assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,embarkedCrewDemand,shipCrewNeed,mobilizationCap,
+startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,VICTORY_SCORE,GREAT_VICTORY_SCORE,finalJudgmentFor,acknowledgeJudgment,pacificWarStarted,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
 })(window);

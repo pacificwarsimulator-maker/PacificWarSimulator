@@ -152,15 +152,24 @@
 
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
     const totalShips = ownFleets.reduce((acc, f) => acc + (f.ships || []).filter((sh) => !sh.sunk).length, 0);
-    const tpCount = ownFleets.filter((f) => f.type === 'TP').length;
+    // 輸送・揚陸艦艇の保有数（艦隊数ではなく隻数＋建造中）。侵攻には輸送船団が要るため、
+    // 戦時には一定数を確保するまで特殊船・高速輸送艦・輸送船を優先建造する。
+    const transportRoles = ['LSV', 'APD', 'TP'];
+    const transportShips = ownFleets.reduce((acc, f) => acc + (f.ships || [])
+      .filter((sh) => !sh.sunk && transportRoles.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role)).length, 0)
+      + (strategicState.buildQueue || []).filter((q) => q.owner === side
+        && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length;
+    const desiredTransportShips = atWar
+      ? (['US', 'UK', 'JP', 'SU'].includes(side) ? 5 : 3)
+      : 2;
 
     // 総艦数上限（建造中を含む）。上限がないと単艦艦隊が無限に増殖する
     const maxTotalShips = Math.max(12, (doctrine.desiredFleetCount || 2) * 8);
     const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side).length;
     if (totalShips + queuedShips >= maxTotalShips) return;
 
-    const roleOrder = tpCount < 2
-      ? ['TP', ...(doctrine.shipPriority || [])]
+    const roleOrder = transportShips < desiredTransportShips
+      ? [...transportRoles, ...(doctrine.shipPriority || [])]
       : (doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB']);
 
     for (const dy of dockyards) {
@@ -176,7 +185,13 @@
           return r === role && (dy.iron || 0) >= (c.resourceCost?.iron || 150) && (dy.heavyOil || 0) >= (c.resourceCost?.heavyOil || 100);
         });
         if (matches.length) {
-          chosen = matches[matches.length - 1];
+          // 輸送系は揚陸能力（舟艇搭載数・貨物量）の高い艦級を優先する
+          chosen = transportRoles.includes(role)
+            ? matches.slice().sort((a, b) => {
+                const sa = shipApi.SHIP_CLASSES[a.classKey] || {}, sb = shipApi.SHIP_CLASSES[b.classKey] || {};
+                return ((sb.landingCraftCap || 0) * 3 + (sb.cargo || 0)) - ((sa.landingCraftCap || 0) * 3 + (sa.cargo || 0));
+              })[0]
+            : matches[matches.length - 1];
           break;
         }
       }
@@ -213,7 +228,15 @@
       }
 
       if (atWar && groundCat.length && (b.iron || 0) >= 70 && (b.ammo || 0) >= 60) {
-        const gPick = groundCat[Math.floor(rngRandom() * groundCat.length)];
+        // 戦時は上陸用舟艇を優先生産する（揚陸能力の底上げ）。
+        // 既に舟艇が潤沢な部隊では通常のランダム生産に戻す。
+        const craftCat = groundCat.filter((c) => groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category === 'landingCraft');
+        const hostUnit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
+        const craftHeld = hostUnit ? Object.entries(hostUnit.equipment || {})
+          .reduce((a, [wk, cnt]) => a + (groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category === 'landingCraft' ? (cnt || 0) : 0), 0) : 0;
+        const gPick = (craftCat.length && craftHeld < 16 && rngRandom() < 0.55)
+          ? craftCat[craftCat.length - 1]
+          : groundCat[Math.floor(rngRandom() * groundCat.length)];
         const unit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
         if (unit) {
           b.iron = Math.max(0, (b.iron || 0) - 55);
@@ -485,61 +508,350 @@
     });
   }
 
-  // 5. AI侵攻: 交戦中のAIが揚陸部隊を積んで敵拠点へ上陸する最小ループ
+  // 5. AI侵攻: 揚陸能力・守備規模・準備砲撃・航空支援を見積もってから出撃する。
+  // 輸送船なしの即席上陸は守備の薄い拠点への奇襲に限り、守備の固い拠点へは
+  // 輸送船団と準備が整うまで出撃しない（各個撃破の防止）。本土拠点へは
+  // 前進基地と圧倒的兵力が揃うまで進まない（本土素通りの防止）。
+  const INVASION_COOLDOWN_TURNS = { success: 24, raid: 18, failure: 40 };
+  const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo']);
+  function defenderMenOf(base) {
+    const logi = getLogi();
+    return (base.groundUnits || [])
+      .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === base.owner || logi.isAlliedFaction?.(u.owner, base.owner)))
+      .reduce((a, u) => a + (u.manpower || 0), 0);
+  }
+  function friendlyMenAt(base, side) {
+    const logi = getLogi();
+    return (base.groundUnits || [])
+      .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === side || logi.isAlliedFaction?.(u.owner, side)))
+      .reduce((a, u) => a + (u.manpower || 0), 0);
+  }
+  function isHomelandTarget(base) {
+    if (base.owner === 'JP' && JP_HOMELAND_IDS.has(base.id)) return true;
+    return Boolean(getWorld().isHomelandBase?.(base, base.owner));
+  }
+  // 目標近傍の友軍基地航空（攻撃機）の支援可能数。艦載機は艦隊側で別途評価する。
+  function airSupportNear(strategicState, side, target) {
+    const logi = getLogi(), airApi = global.SolomonAircraft;
+    let strike = 0;
+    (strategicState.bases || []).forEach((b) => {
+      if (!(b.owner === side || logi.isAlliedFaction?.(b.owner, side))) return;
+      if ((b.airbaseLv || 0) <= 0 || (b.runwayDamage || 0) >= 80) return;
+      if (logi.calcNauticalMiles(b.lat, b.lon, target.lat, target.lon) > 650) return;
+      Object.entries(b.airUnits || {}).forEach(([k, cnt]) => {
+        if (cnt > 0 && airApi?.AIRCRAFT_TYPES?.[k]?.isStrike) strike += cnt;
+      });
+    });
+    return strike;
+  }
+  function splitDetachment(unit, men, turn, suffix) {
+    const take = Math.max(0, Math.min(unit.manpower || 0, Math.round(men)));
+    if (take <= 0) return null;
+    if (take >= (unit.manpower || 0) - 50) return { unit, whole: true };
+    const ratio = take / Math.max(1, unit.manpower);
+    const eq = {};
+    Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
+      const mc = Math.floor((cnt || 0) * ratio);
+      if (mc > 0) { eq[wk] = mc; unit.equipment[wk] = cnt - mc; }
+    });
+    unit.manpower -= take;
+    return {
+      whole: false,
+      unit: {
+        id: `${unit.id}_${suffix}_${turn}`, name: `${unit.name}（派遣隊）`, owner: unit.owner,
+        category: unit.category, manpower: take, orgPct: unit.orgPct ?? 100, equipment: eq
+      }
+    };
+  }
+  function invasionRelevant(strategicState, side, target) {
+    const logi = getLogi(), playerSide = strategicState.playerSide || 'JP';
+    return side === playerSide || logi.isAlliedFaction?.(side, playerSide)
+      || target?.owner === playerSide || logi.isAlliedFaction?.(target?.owner, playerSide);
+  }
+  function finishInvasion(strategicState, side, fleet, outcome, logs, target, reason) {
+    const turn = strategicState.currentTurn || 1;
+    if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
+    strategicState.aiInvasionCooldown[side] = turn + (INVASION_COOLDOWN_TURNS[outcome] || 30);
+    if (reason && invasionRelevant(strategicState, side, target)) {
+      logs.push(`【侵攻作戦】${getLogi().ownerLabel?.(side) || side}の${fleet.short}は${target?.short || '目標'}への作戦を${reason}（次作戦まで再準備期間）。`);
+    }
+    fleet.aiInvasion = null;
+    fleet.aiInvasionTargetId = null;
+  }
+  function abortInvasion(strategicState, side, fleet, target, logs, reason) {
+    const logi = getLogi();
+    const home = (strategicState.bases || [])
+      .filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 1)
+      .sort((a, b) => logi.calcNauticalMiles(fleet.lat, fleet.lon, a.lat, a.lon) - logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon))[0];
+    if (home) {
+      fleet.dockedBaseId = null;
+      fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat, fleet.lon], [home.lat, home.lon]) || [[home.lat, home.lon]];
+    }
+    finishInvasion(strategicState, side, fleet, 'failure', logs, target, reason);
+  }
+
   function runAiInvasion(strategicState, side, eraYear, eraMonth, logs) {
-    const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips;
-    if (!shipApi?.executeAmphibiousLanding) return;
+    const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips, world = getWorld();
+    if (!shipApi?.executeAmphibiousLanding || !shipApi.computeLandingLift) return;
     const turn = strategicState.currentTurn || 1;
     const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type !== 'SS' && (f.ships || []).some((sh) => !sh.sunk));
 
-    // 到着判定: 侵攻目標の近傍に着いたら強襲上陸を実行
+    // --- 進行中の作戦: 準備砲撃 → 波状揚陸 → 完了/中止判定 ---
     ownFleets.forEach((f) => {
       if (!f.aiInvasionTargetId) return;
+      if (!f.aiInvasion || typeof f.aiInvasion !== 'object') {
+        // 旧セーブ互換: 目標IDだけの作戦を現在の形へ補完する
+        f.aiInvasion = { targetId: f.aiInvasionTargetId, phase: 'sail', prepTurnsLeft: 0, launchedTurn: turn, landedOnce: false };
+      }
+      const op = f.aiInvasion;
       const target = (strategicState.bases || []).find((b) => b.id === f.aiInvasionTargetId);
-      if (!target || target.owner === side || logi.isAlliedFaction?.(target.owner, side)) { f.aiInvasionTargetId = null; return; }
-      if (logi.calcNauticalMiles(f.lat, f.lon, target.lat, target.lon) <= 45) {
-        f.dockedBaseId = null; f.waypoints = [];
-        const r = shipApi.executeAmphibiousLanding(f, target, 'day', turn, strategicState.factions, null, strategicState);
-        if (r.ok) logs.push(...(r.logs || []));
-        // 揚陸上限で降り切れなかった部隊は次ターン以降も波状揚陸を続ける
-        const troopsLeft = (f.troopLoad || []).some((u) => (u.manpower || 0) > 0);
-        if (!troopsLeft || target.owner === side) f.aiInvasionTargetId = null;
+      if (!target || target.owner === side || logi.isAlliedFaction?.(target.owner, side)) {
+        finishInvasion(strategicState, side, f, target ? 'success' : 'raid', logs, target,
+          target ? '完了しました' : '中止しました（目標喪失）');
+        return;
+      }
+      if (!isWar(target.owner)) { abortInvasion(strategicState, side, f, target, logs, '中止しました（停戦）'); return; }
+      const troopsLeft = (f.troopLoad || []).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      const beachheadMen = friendlyMenAt(target, side);
+      // 橋頭堡が全滅したら残存部隊を各個に投入せず撤退する
+      if (op.landedOnce && beachheadMen <= 0 && troopsLeft > 0) {
+        abortInvasion(strategicState, side, f, target, logs, '中止し撤退しました（橋頭堡喪失）');
+        return;
+      }
+      if (troopsLeft <= 0) {
+        finishInvasion(strategicState, side, f, beachheadMen > 0 ? 'raid' : 'failure', logs, target,
+          beachheadMen > 0 ? '完了しました（揚陸完了）' : '終了しました（揚陸部隊なし）');
+        return;
+      }
+      const dist = logi.calcNauticalMiles(f.lat, f.lon, target.lat, target.lon);
+      if (dist > 45) {
+        if (!f.waypoints?.length) {
+          f.dockedBaseId = null;
+          f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat, f.lon], [target.lat, target.lon]) || [[target.lat, target.lon]];
+        }
+        return;
+      }
+      f.dockedBaseId = null; f.waypoints = [];
+      const defMen = defenderMenOf(target);
+      // 守備が固ければ先に準備砲撃で水際陣地を制圧してから上陸する
+      if ((op.prepTurnsLeft || 0) > 0 && defMen > 0 && (f.ammoPct ?? 100) >= 30 && f.portOpDoneTurn !== turn) {
+        const r = shipApi.bombardBase?.(f, target, 'day', turn, strategicState.factions, 'amphib_prep', null);
+        if (r?.ok) {
+          op.prepTurnsLeft -= 1;
+          op.phase = 'prep';
+          if (invasionRelevant(strategicState, side, target)) logs.push(...(r.logs || []));
+          return;
+        }
+        op.prepTurnsLeft = 0; // 砲撃できない艦隊はそのまま上陸判断へ
+      }
+      if (f.portOpDoneTurn === turn) return;
+      const r = shipApi.executeAmphibiousLanding(f, target, 'day', turn, strategicState.factions, null, strategicState);
+      if (!r.ok) {
+        abortInvasion(strategicState, side, f, target, logs, `中止しました（${r.reason || '上陸不可'}）`);
+        return;
+      }
+      op.landedOnce = true;
+      op.phase = 'land';
+      if (invasionRelevant(strategicState, side, target)) logs.push(...(r.logs || []));
+      const troopsAfter = (f.troopLoad || []).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      if (target.owner === side || logi.isAlliedFaction?.(target.owner, side)) {
+        finishInvasion(strategicState, side, f, 'success', logs, target, '完了しました（拠点占領）');
+        return;
+      }
+      if (troopsAfter <= 0) {
+        finishInvasion(strategicState, side, f, 'raid', logs, target, '完了しました（全軍揚陸）');
+        return;
+      }
+      // 艦隊損傷・弾薬枯渇時は波状揚陸を打ち切って帰投する
+      const alive = (f.ships || []).filter((sh) => !sh.sunk);
+      const damaged = alive.filter((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2).length;
+      if (damaged >= Math.max(1, Math.ceil(alive.length / 2)) || (f.ammoPct ?? 100) < 12) {
+        abortInvasion(strategicState, side, f, target, logs, '打ち切り帰投しました（艦隊損傷・弾薬不足）');
       }
     });
-    if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1作戦まで
+    if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1陣営1作戦まで
     if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
     if ((strategicState.aiInvasionCooldown[side] || 0) > turn) return;
 
-    // 出撃可能な艦隊（自軍港に在泊し、積める部隊がある）
-    const candidates = ownFleets.filter((f) => f.dockedBaseId && !f.waypoints?.length);
-    for (const fleet of candidates) {
-      const home = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId && b.owner === side);
-      if (!home) continue;
-      const unit = (home.groundUnits || []).filter((u) => u.owner === side && !u.marching && (u.manpower || 0) >= 1500)
-        .sort((a, b) => (b.manpower || 0) - (a.manpower || 0))[0];
-      if (!unit) continue;
+    // 同一防衛国への同時侵攻は最大2陣営まで（多国籍の本土集中を防ぐ）
+    const activeVsOwner = {};
+    (strategicState.fleets || []).forEach((f) => {
+      if (!f.aiInvasionTargetId) return;
+      const t = (strategicState.bases || []).find((b) => b.id === f.aiInvasionTargetId);
+      if (t) activeVsOwner[t.owner] = (activeVsOwner[t.owner] || 0) + 1;
+    });
+
+    // --- 出撃計画: 輸送能力のある艦隊を優先し、勝てる目標だけを選ぶ ---
+    const candidates = ownFleets
+      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35)
+      .map((f) => {
+        const home = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && b.owner === side);
+        if (!home) return null;
+        const lift0 = shipApi.computeLandingLift(f, home, strategicState.factions, turn, []);
+        return { f, home, transportShips: lift0.transportShips, escort: lift0.escortGunPower };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.transportShips - a.transportShips) || (b.escort - a.escort));
+
+    for (const { f: fleet, home } of candidates) {
+      const homeUnits = (home.groundUnits || []).filter((u) => u.owner === side && !u.marching && (u.manpower || 0) >= 800);
+      if (!homeUnits.length) continue;
+      const groundApi = global.SolomonGround;
+      const unit = homeUnits.slice().sort((a, b) => {
+        const sa = groundApi?.getUnitBranchProfile?.(a)?.isScreenBranch ? 1 : 0;
+        const sb = groundApi?.getUnitBranchProfile?.(b)?.isScreenBranch ? 1 : 0;
+        return (sb - sa) || ((b.manpower || 0) - (a.manpower || 0));
+      })[0];
+      // 本拠地の守備を引き抜きすぎない（残留守備を確保して派遣隊を編成）
+      const homeDefTotal = friendlyMenAt(home, side);
+      const reserveMen = Math.max(600, Math.round(homeDefTotal * 0.35));
+      const otherMen = homeDefTotal - (unit.manpower || 0);
+      const leaveInUnit = Math.max(0, Math.min((unit.manpower || 0) - 800, reserveMen - otherMen));
+      const maxEmbark = Math.min(6500, (unit.manpower || 0) - leaveInUnit);
+      if (maxEmbark < 800) continue;
+      const embarkEq = {};
+      Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
+        embarkEq[wk] = Math.floor((cnt || 0) * Math.min(1, maxEmbark / Math.max(1, unit.manpower)));
+      });
+
+      const ownBases = (strategicState.bases || []).filter((b) => b.owner === side || logi.isAlliedFaction?.(b.owner, side));
       const targets = (strategicState.bases || [])
-        .filter((b) => b.owner !== side && b.owner !== 'NEUTRAL' && !logi.isAlliedFaction?.(b.owner, side) && b.canLand !== false && isWar(b.owner))
+        .filter((b) => b.owner !== side && b.owner !== 'NEUTRAL' && !logi.isAlliedFaction?.(b.owner, side)
+          && b.canLand !== false && isWar(b.owner) && (activeVsOwner[b.owner] || 0) < 2)
         .map((b) => {
-          const defMen = (b.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
-          const dist = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
-          const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2 + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-          return { b, defMen, dist, score: value * 60 - dist * 0.35 - defMen * 0.15 };
+          const defMen = defenderMenOf(b);
+          const distHome = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
+          const distStaging = ownBases.reduce((m, ob) => Math.min(m, logi.calcNauticalMiles(ob.lat, ob.lon, b.lat, b.lon)), Infinity);
+          const defSpec = logi.summarizeBaseDefense?.(b, strategicState.factions?.[b.owner]) || { coastalDefense: 0 };
+          const coastal = defSpec.coastalDefense || 0;
+          const airSupport = airSupportNear(strategicState, side, b);
+          const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
+          // 守備規模に応じた準備砲撃計画（航空支援があれば1回分を代替）
+          let prepTurns = (defMen >= 700 || coastal >= 45) ? 2 : (defMen >= 350 || coastal >= 25) ? 1 : 0;
+          if (airSupport >= 12 || carrierSupport) prepTurns = Math.max(0, prepTurns - 1);
+          const lift = shipApi.computeLandingLift(fleet, b, strategicState.factions, turn,
+            [{ manpower: maxEmbark, equipment: embarkEq }], prepTurns * 2);
+          const fortified = coastal >= 70 || (b.facilities?.bunker?.lv || 0) >= 2 || defMen >= 3500;
+          const requiredRatio = fortified ? 1.55 : defMen >= 1200 ? 1.35 : 1.15;
+          const firstWaveNeed = defMen <= 250 ? 240 : Math.max(320, Math.round(defMen * 0.42));
+          const homeland = isHomelandTarget(b);
+          let feasible = distHome <= 1800
+            && maxEmbark >= defMen * requiredRatio
+            && lift.maxLiftMen >= firstWaveNeed;
+          // 輸送船団なし・護衛なしでは守備の固い拠点へ行かない
+          if (lift.transportShips === 0 && (defMen > 700 || coastal > 40)) feasible = false;
+          if (lift.transportShips > 0 && lift.escortGunPower < 8 && defMen > 800 && airSupport < 12 && !carrierSupport) feasible = false;
+          // 前進基地から遠い深部目標は守備が薄い場合のみ
+          if (distStaging > 1300 && defMen > 600) feasible = false;
+          // 本土決戦は前進基地・圧倒的兵力・1944年以降が揃うまで行わない
+          if (homeland) {
+            feasible = feasible && eraYear >= 1944 && distStaging <= 1000
+              && maxEmbark >= defMen * 1.7 && lift.maxLiftMen >= defMen * 0.55;
+          }
+          const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
+            + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
+          const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
+            - defMen * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
+            - (homeland ? 500 : 0);
+          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score };
         })
-        .filter((x) => x.dist <= 1800 && x.defMen < unit.manpower * 0.85)
+        .filter((x) => x.feasible)
         .sort((a, b) => b.score - a.score);
-      const target = targets[0]?.b;
-      if (!target) continue;
-      home.groundUnits = home.groundUnits.filter((u) => u !== unit);
-      fleet.troopLoad = [...(fleet.troopLoad || []), unit];
+      const chosen = targets[0];
+      if (!chosen) continue;
+      const target = chosen.b;
+      // 目標に見合う兵力だけを積む（本拠地守備の過剰な引き抜き防止）
+      const embarkMen = Math.round(Math.min(maxEmbark,
+        Math.max(900, chosen.defMen * chosen.requiredRatio * 1.15, chosen.lift.maxLiftMen * 2.2)));
+      const detachment = splitDetachment(unit, embarkMen, turn, 'exp');
+      if (!detachment) continue;
+      if (detachment.whole) home.groundUnits = home.groundUnits.filter((u) => u !== unit);
+      fleet.troopLoad = [...(fleet.troopLoad || []), detachment.unit];
+      // 橋頭堡用の初期物資を本拠地備蓄から積載する
+      const supplyEach = Math.round(embarkMen * 0.22);
+      fleet.cargoLoad = fleet.cargoLoad || {};
+      ['ammo', 'food'].forEach((k) => {
+        const take = Math.min(Math.max(0, (home[k] || 0) - 200), supplyEach);
+        if (take > 0) { home[k] -= take; fleet.cargoLoad[k] = (fleet.cargoLoad[k] || 0) + take; }
+      });
       fleet.dockedBaseId = null;
-      fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[target.lat,target.lon]) || [[target.lat,target.lon]];
+      fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat, fleet.lon], [target.lat, target.lon]) || [[target.lat, target.lon]];
       fleet.aiInvasionTargetId = target.id;
-      strategicState.aiInvasionCooldown[side] = turn + 40;
-      if (side === (strategicState.playerSide || 'JP') || logi.isAlliedFaction?.(side, strategicState.playerSide || 'JP')) logs.push(`【侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${unit.name}（${unit.manpower}名）を積載し、${target.short}へ向けて出撃しました。`);
+      fleet.aiInvasion = {
+        targetId: target.id, homeId: home.id, phase: 'sail',
+        prepTurnsLeft: chosen.prepTurns, launchedTurn: turn,
+        embarkedMen: detachment.unit.manpower, airSupport: chosen.airSupport, landedOnce: false
+      };
+      if (invasionRelevant(strategicState, side, target)) {
+        logs.push(`【侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${detachment.unit.name}（${detachment.unit.manpower}名・輸送/特殊船${chosen.lift.transportShips}隻・1回揚陸上限約${chosen.lift.maxLiftMen}名）を積載し、${target.short}へ向けて出撃しました${chosen.prepTurns ? `（到着後に準備砲撃${chosen.prepTurns}回を予定）` : ''}${chosen.airSupport >= 12 ? '。近傍基地航空隊の支援も予定されています' : ''}。`);
+      }
       return;
     }
+  }
+
+  // 5b. ソ連の陸上攻勢（1945年満州進攻の圧力）。
+  // 交戦中のソ連が国境拠点から陸路で満州・朝鮮へ進撃する。守備を残し、
+  // 目標守備を上回る兵力がある場合のみ、数ターン間隔で最大2軸まで。
+  function runAiLandOffensive(strategicState, side, eraYear, eraMonth, logs) {
+    if (side !== 'SU') return;
+    const logi = getLogi(), econ = getEcon(), groundApi = global.SolomonGround;
+    if (!groundApi?.startLandMarch) return;
+    const turn = strategicState.currentTurn || 1;
+    const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
+    if (!['JP', 'MAN'].some((o) => isWar(o))) return;
+    if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
+    if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
+    let launched = 0;
+    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side);
+    for (const base of ownBases) {
+      if (launched >= 2) break;
+      const routes = (base.landRoutes || []).filter((lr) => {
+        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
+        return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side) && isWar(dst.owner);
+      });
+      for (const lr of routes) {
+        if (launched >= 2) break;
+        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
+        const defMen = defenderMenOf(dst);
+        const ownMen = friendlyMenAt(base, side);
+        const reserveMen = Math.max(4000, Math.round(ownMen * 0.30));
+        const available = ownMen - reserveMen;
+        const needMen = Math.max(3000, Math.round(defMen * 1.45));
+        if (available < needMen) continue;
+        const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
+        const units = (base.groundUnits || [])
+          .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0)
+          .sort((a, b) => {
+            const rank = (u) => {
+              const prof = groundApi.getUnitBranchProfile?.(u);
+              return prof?.isScreenBranch ? 0 : prof?.dominantBranch === 'armor' ? 0 : prof?.dominantBranch === 'artillery' ? 1 : 2;
+            };
+            return (rank(a) - rank(b)) || ((b.manpower || 0) - (a.manpower || 0));
+          });
+        const marchIds = [];
+        let marchMen = 0;
+        for (const u of units) {
+          if (marchMen >= needMen) break;
+          const take = Math.min(u.manpower || 0, capMen - marchMen);
+          if (take < 800) continue;
+          const detachment = splitDetachment(u, take, turn, 'off');
+          if (!detachment) continue;
+          if (!detachment.whole) base.groundUnits.push(detachment.unit);
+          marchIds.push(detachment.unit.id);
+          marchMen += detachment.unit.manpower || 0;
+        }
+        if (marchMen < needMen || !marchIds.length) continue;
+        const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState);
+        if (r?.ok) {
+          launched++;
+          if (invasionRelevant(strategicState, side, dst)) {
+            logs.push(`【陸上攻勢】ソ連軍が${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
+          }
+        }
+      }
+    }
+    if (launched > 0) strategicState.aiLandOffensiveCooldown[side] = turn + 5;
   }
 
   // 戦略AIメイン実行（輪番評価で軽量動作）
@@ -555,6 +867,7 @@
 
     aiFactions.forEach((side, idx) => {
       runAiInvasion(strategicState, side, eraYear, eraMonth, logs);
+      runAiLandOffensive(strategicState, side, eraYear, eraMonth, logs);
       // 3ターン周期の輪番評価（全陣営の負荷分散）
       if ((turn + idx) % 3 !== 0) return;
 
@@ -579,6 +892,8 @@
     AI_FACTION_DOCTRINES,
     processStrategicAITurn,
     runImportedReplenishment,
-    importSupplyFactor
+    importSupplyFactor,
+    runAiInvasion,
+    runAiLandOffensive
   };
 })(window);
