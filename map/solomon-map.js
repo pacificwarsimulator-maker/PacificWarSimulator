@@ -1,5 +1,5 @@
 (function(global) {
-  // 既定はソロモン固定表示。setTacticalArea で接触点中心の動的生成マップ（約1,200×800nm）へ切り替える。
+  // 既定はソロモン固定表示。setTacticalArea で接触点中心の動的生成マップ（約1,600×1,100nm）へ切り替える。
   let CENTER_LAT = -8.55, CENTER_LON = 158.45, COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
   let SPAN_LON = 11.4, SPAN_LAT = 7.8;
   const MIN_SCALE = 0.42, MAX_SCALE = 12.0;
@@ -9,11 +9,12 @@
     if (typeof centerLat !== 'number' || typeof centerLon !== 'number') return;
     CENTER_LAT = centerLat; CENTER_LON = centerLon;
     COS_CENTER_LAT = Math.max(0.35, Math.cos((CENTER_LAT * Math.PI) / 180));
-    SPAN_LAT = 800 / 60; SPAN_LON = 1200 / 60 / COS_CENTER_LAT;
+    SPAN_LAT = 1100 / 60; SPAN_LON = 1600 / 60 / COS_CENTER_LAT;
     BOUNDS = { minLat: CENTER_LAT - SPAN_LAT * 0.85, maxLat: CENTER_LAT + SPAN_LAT * 0.85, minLon: CENTER_LON - SPAN_LON * 0.85, maxLon: CENTER_LON + SPAN_LON * 0.85 };
     dynamicArea = true; resetView();
   }
   const isDynamicArea = () => dynamicArea;
+  const getTacticalSpanNm = () => dynamicArea ? { widthNm: 1600, heightNm: 1100 } : { widthNm: Math.round(SPAN_LON * COS_CENTER_LAT * 60), heightNm: Math.round(SPAN_LAT * 60) };
   const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
   let fogCanvas = null, fogCtx = null;
 
@@ -774,5 +775,5 @@
     return best;
   }
 
-  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, isDynamicArea };
+  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, isDynamicArea, getTacticalSpanNm };
 })(window);

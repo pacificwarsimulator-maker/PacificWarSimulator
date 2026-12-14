@@ -534,9 +534,19 @@ try {
   // セーブ往復（pendingEncounters / battleReports）
   const restored = api.importStrategicSaveData(api.exportStrategicSaveData(st));
   check('セーブ往復で作戦報告が保持される', Array.isArray(restored.battleReports) && restored.battleReports.length >= 1);
+  // 動的戦闘の離脱海域（ソロモン固定でなく接触点近傍・半径110nmで陣営別生成）
+  check('動的戦闘の離脱海域が接触点近傍に陣営別生成される',
+    Array.isArray(tac.withdrawalZones) && tac.withdrawalZones.length >= 2
+    && tac.withdrawalZones.every((z) => z.radiusNm >= 100
+      && api.calcNauticalMiles(main.lat, main.lon, z.lat, z.lon) <= 750)
+    && tac.withdrawalZones.some((z) => z.owner === 'JP') && tac.withdrawalZones.some((z) => z.owner === 'US'),
+    JSON.stringify(tac.withdrawalZones));
   // 動的マップの陸地判定
   const smap = globalThis.SolomonMap;
   smap.setTacticalArea(35.5, 139.8);
+  check('戦術マップ表示範囲が拡大されている（1600x1100nm）',
+    smap.getTacticalSpanNm?.().widthNm >= 1600 && smap.getTacticalSpanNm?.().heightNm >= 1100,
+    JSON.stringify(smap.getTacticalSpanNm?.()));
   check('動的マップで陸地判定できる', Boolean(smap.isPointOnLand(35.7, 139.7, [])) && !smap.isPointOnLand(34.0, 140.5, []),
     `land=${smap.isPointOnLand(35.7, 139.7, [])} sea=${smap.isPointOnLand(34.0, 140.5, [])}`);
 }

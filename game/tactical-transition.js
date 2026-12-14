@@ -81,6 +81,54 @@ air[`fleet:${f.id}`] = (f.ships || []).reduce((s, sh) => s + airCount(sh.airUnit
 return { ships, air};
 }
 
+
+// 動的戦闘用の離脱海域を生成する（ソロモン固定の離脱海域をそのまま使うと
+// マリアナ沖等では到達不能になるため、接触点から自軍根拠地方向へ配置する）
+const WITHDRAWAL_ZONE_RADIUS_NM = 110; // 固定マップの32〜35nmより広く、入りやすい
+const WITHDRAWAL_ZONE_DIST_NM = 620; // 接触点からの距離（拡大後のマップ内）
+function destPointNm(lat, lon, bearingDeg, distNm) {
+const rad = bearingDeg * Math.PI / 180;
+return {
+lat: Number((lat + distNm / 60 * Math.cos(rad)).toFixed(3)),
+lon: Number((lon + distNm / 60 * Math.sin(rad) / Math.max(0.35, Math.cos(lat * Math.PI / 180))).toFixed(3))
+};
+}
+function buildWithdrawalZones(state, enc) {
+const logi = getLogi();
+const owners = [...new Set((state.fleets || []).filter((f) => enc.fleetIds.includes(f.id)).map((f) => f.owner))];
+return owners.map((owner) => {
+// 自軍・同盟の港湾拠点のうち接触点に最も近いものを後方根拠地とする
+const home = (state.bases || [])
+.filter((b) => (b.owner === owner || logi.isAlliedFaction?.(b.owner, owner)) && (b.portLv || 0) > 0)
+.map((b) => ({ b, d: logi.calcNauticalMiles(enc.lat, enc.lon, b.lat, b.lon)}))
+.sort((x, y) => x.d - y.d)[0]?.b;
+// 撤退軸: 敵艦隊重心→自軍艦隊重心の方向。最寄り根拠地がその方向（±90°）に
+// ある場合だけ根拠地方向を採用する（接触点直近の基地へ向かうと敵側へ抜けるため）
+const own = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id) && (f.owner === owner || logi.isAlliedFaction?.(f.owner, owner)));
+const foes = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id) && f.owner !== owner && !logi.isAlliedFaction?.(f.owner, owner));
+const centroid = (arr) => arr.length
+? { lat: arr.reduce((s, f) => s + f.lat, 0) / arr.length, lon: arr.reduce((s, f) => s + f.lon, 0) / arr.length }
+: { lat: enc.lat, lon: enc.lon };
+const oc = centroid(own), fc = centroid(foes);
+const axisBearing = ((Math.atan2((oc.lon - fc.lon) * Math.cos(enc.lat * Math.PI / 180), oc.lat - fc.lat) * 180 / Math.PI) + 360) % 360;
+let bearing = axisBearing, short = '後方方面', targetBaseId = null;
+if (home) {
+const homeBearing = logi.calcBearingDeg(enc.lat, enc.lon, home.lat, home.lon);
+const diff = 180 - Math.abs(Math.abs(homeBearing - axisBearing) % 360 - 180);
+const homeDist = logi.calcNauticalMiles(enc.lat, enc.lon, home.lat, home.lon);
+if (diff <= 90 && homeDist > 120) { bearing = homeBearing; short = `${home.short}方面`; targetBaseId = home.id; }
+else if (homeDist <= 400) { short = `${home.short}方面`; targetBaseId = home.id; }
+}
+const pos = destPointNm(enc.lat, enc.lon, bearing, WITHDRAWAL_ZONE_DIST_NM);
+return {
+id: `dyn_exit_${owner.toLowerCase()}`, owner,
+name: `${short}離脱海域`, short,
+lat: pos.lat, lon: pos.lon,
+radiusNm: WITHDRAWAL_ZONE_RADIUS_NM, targetBaseId
+};
+});
+}
+
 // 戦略状態から戦術状態を抽出する（実位置配置・基地航空参加・増援予定）
 function extractEncounter(state, enc) {
 const logi = getLogi();
@@ -101,7 +149,8 @@ const tac = logi.createBattleState({
 mode: 'tactical', scenarioId: `encounter_${enc.zoneId}`, sourceZoneId: enc.zoneId,
 eraYear: state.eraYear || 1942, eraMonth: state.eraMonth || 8,
 playerSide: state.playerSide || 'JP', currentTurn: 1, maxTurn: TACTICAL_MAX_TURN,
-factions: state.factions, intelCatalog: state.intelCatalog, bases, fleets
+factions: state.factions, intelCatalog: state.intelCatalog, bases, fleets,
+withdrawalZones: buildWithdrawalZones(state, enc)
 });
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
@@ -292,6 +341,7 @@ return { ok: true, outcome, report, logs, sync};
 
 const exportsObj = {
 CONTACT_RADIUS_NM, BASE_AIR_RADIUS_NM, REINFORCE_RADIUS_NM, TACTICAL_MAX_TURN,
+WITHDRAWAL_ZONE_RADIUS_NM, WITHDRAWAL_ZONE_DIST_NM, buildWithdrawalZones,
 detectEncounters, snapshotEncounter, extractEncounter, spawnDueReinforcements,
 buildBattleReport, applyOutcome, resolveDelegated, shipDamagePct
 };

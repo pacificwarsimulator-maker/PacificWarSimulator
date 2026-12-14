@@ -634,6 +634,91 @@
       ctx.restore();
     }
 
+
+    // 3.5b 索敵・対潜哨戒の扇形表示（常設命令の設定扇形＋出撃中索敵隊の扇形）
+    // 常時は薄く、索敵/航空レイヤーON時と選択中は濃く表示する
+    {
+      const destPoint = (lat, lon, bearingDeg, rangeNm) => {
+        const rad = bearingDeg * Math.PI / 180, dLat = rangeNm / 60 * Math.cos(rad);
+        const dLon = rangeNm / 60 * Math.sin(rad) / Math.max(0.35, Math.cos(lat * Math.PI / 180));
+        return { lat: lat + dLat, lon: lon + dLon };
+      };
+      const drawSectorFan = (lat, lon, bearingDeg, spreadDeg, rangeNm, rgb, strength, label) => {
+        if (!Number.isFinite(bearingDeg) || !(rangeNm > 0)) return;
+        const spread = Math.max(6, Math.min(180, spreadDeg || 60));
+        const origin = geoToPixel(lat, lon, w, h);
+        const steps = 24, pts = [origin];
+        for (let i = 0; i <= steps; i++) {
+          const b = bearingDeg - spread / 2 + spread * i / steps;
+          const d = destPoint(lat, lon, b, rangeNm);
+          pts.push(geoToPixel(d.lat, d.lon, w, h));
+        }
+        if (pts.every((p) => p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40)) return;
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        pts.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${rgb},${(0.05 + 0.10 * strength).toFixed(3)})`; ctx.fill();
+        ctx.strokeStyle = `rgba(${rgb},${(0.28 + 0.45 * strength).toFixed(3)})`;
+        ctx.lineWidth = 1 + strength; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+        // 中心線矢印
+        const cd = destPoint(lat, lon, bearingDeg, rangeNm), cp = geoToPixel(cd.lat, cd.lon, w, h);
+        ctx.strokeStyle = `rgba(${rgb},${(0.45 + 0.45 * strength).toFixed(3)})`; ctx.lineWidth = 1.4 + strength;
+        ctx.beginPath(); ctx.moveTo(origin.x, origin.y); ctx.lineTo(cp.x, cp.y); ctx.stroke();
+        const ang = Math.atan2(cp.y - origin.y, cp.x - origin.x);
+        ctx.fillStyle = `rgba(${rgb},${(0.6 + 0.4 * strength).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(cp.x, cp.y);
+        ctx.lineTo(cp.x - Math.cos(ang - 0.42) * 10, cp.y - Math.sin(ang - 0.42) * 10);
+        ctx.lineTo(cp.x - Math.cos(ang + 0.42) * 10, cp.y - Math.sin(ang + 0.42) * 10);
+        ctx.closePath(); ctx.fill();
+        if (label && strength > 0) {
+          ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
+          const mx = origin.x + (cp.x - origin.x) * 0.62, my = origin.y + (cp.y - origin.y) * 0.62;
+          ctx.fillStyle = `rgba(${rgb},0.95)`; ctx.fillText(label, mx, my - 4);
+        }
+        ctx.restore();
+      };
+      const layerBoost = (layers.recon || layers.airRange) ? 1 : 0;
+      // 常設命令（自軍のみ。敵の索敵方向は見えないのが正しい）
+      [...bases, ...allFleets].forEach((u) => {
+        const o = u.airStandingOrder;
+        if (!o || u.owner !== playerSide || typeof u.lat !== 'number') return;
+        const isSel = u.id === selId;
+        const strength = isSel ? 1 : layerBoost ? 0.65 : 0;
+        if (o.mission === 'recon' || o.mission === 'asw') {
+          const rgb = o.mission === 'recon' ? '149,222,100' : '45,212,191';
+          drawSectorFan(u.lat, u.lon, o.bearingDeg, o.spreadDeg, o.rangeNm, rgb, strength,
+            `${o.mission === 'recon' ? '索敵' : '対潜'} ${String(Math.round(o.bearingDeg)).padStart(3, '0')}°/${o.rangeNm}nm`);
+        } else if (o.mission === 'baseStrike' && (isSel || layerBoost)) {
+          const t = bases.find((b) => b.id === o.targetBaseId);
+          if (t) {
+            const a = geoToPixel(u.lat, u.lon, w, h), b = geoToPixel(t.lat, t.lon, w, h);
+            ctx.save(); ctx.strokeStyle = 'rgba(255,120,117,0.65)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+          }
+        }
+      });
+      // 出撃中の索敵・対潜隊: 発進元から各線の目標点で扇形を復元して表示
+      const flightGroups = new Map();
+      (state?.airFlights || []).filter((fl) => fl.owner === playerSide && (fl.mission === 'recon' || fl.mission === 'asw')).forEach((fl) => {
+        const key = `${fl.originType}:${fl.originId}:${fl.mission}`;
+        if (!flightGroups.has(key)) flightGroups.set(key, []);
+        flightGroups.get(key).push(fl);
+      });
+      flightGroups.forEach((group) => {
+        const originUnit = [...bases, ...allFleets].find((u) => u.id === group[0].originId);
+        if (!originUnit || typeof originUnit.lat !== 'number') return;
+        const bearings = group.map((fl) => fl.sectorBearingDeg).filter((v) => Number.isFinite(v));
+        if (!bearings.length) return;
+        const center = bearings.reduce((a, b) => a + b, 0) / bearings.length;
+        const spread = Math.max(12, Math.max(...bearings) - Math.min(...bearings) + 12);
+        const rangeNm = Math.max(...group.map((fl) => logi?.calcNauticalMiles?.(originUnit.lat, originUnit.lon, fl.targetLat, fl.targetLon) || 0));
+        const rgb = group[0].mission === 'recon' ? '149,222,100' : '45,212,191';
+        drawSectorFan(originUnit.lat, originUnit.lon, center, spread, rangeNm, rgb, 0.85, null);
+      });
+    }
+
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     if (layers.supply) {
       ctx.save();
@@ -974,11 +1059,11 @@
       const pos = geoToPixel(fl.lat, fl.lon, w, h);
       if (typeof fl.targetLat === 'number') {
         const tp = geoToPixel(fl.targetLat, fl.targetLon, w, h);
-        ctx.save(); ctx.strokeStyle = fl.mission === 'recon' ? 'rgba(149,222,100,0.55)' : 'rgba(255,120,117,0.6)';
+        ctx.save(); ctx.strokeStyle = fl.mission === 'recon' ? 'rgba(149,222,100,0.55)' : fl.mission === 'asw' ? 'rgba(45,212,191,0.6)' : 'rgba(255,120,117,0.6)';
         ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); ctx.restore();
       }
-      ctx.save(); ctx.fillStyle = fl.mission === 'recon' ? '#95de64' : '#ff7875'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+      ctx.save(); ctx.fillStyle = fl.mission === 'recon' ? '#95de64' : fl.mission === 'asw' ? '#2dd4bf' : '#ff7875'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('✈', pos.x, pos.y + 4);
       ctx.font = '8.5px sans-serif'; ctx.fillStyle = 'rgba(220,240,255,0.9)';
       ctx.fillText(fl.shortName || fl.name, pos.x, pos.y + 14); ctx.restore();
