@@ -179,6 +179,18 @@
       parsed.scenarioTitle = knownScenarios.find((sc) => sc.id === 'long_1935_01_01')?.title || parsed.scenarioTitle;
     }
     migrateStrategicBasesTo12Resources(parsed);
+    // 旧セーブ補完: 新陣営（ソ連等）の faction 状態と外交関係値を補う（saveFormatVersion は2のまま）
+    if (!parsed.factions || typeof parsed.factions !== 'object') parsed.factions = {};
+    (getLogi().ALL_FACTIONS || []).forEach((code) => {
+      if (!parsed.factions[code]) {
+        parsed.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
+        getLogi().ensureFactionProgression?.(parsed.factions[code], code, parsed.eraYear || 1935);
+      }
+    });
+    if (!parsed.diplomacy || typeof parsed.diplomacy !== 'object') parsed.diplomacy = {};
+    Object.entries(global.SolomonStrategicWorld?.INITIAL_DIPLOMACY || {}).forEach(([k, v]) => {
+      if (!parsed.diplomacy[k]) parsed.diplomacy[k] = { relation: v };
+    });
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     return parsed;
   }
@@ -820,8 +832,8 @@
         // 再検出されなくても、両軍艦隊が健在で接触圏（600nm）内にいれば保持する
         const members = (strategicState.fleets || []).filter((f) => (old.fleetIds || []).includes(f.id)
           && !f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk));
-        const axis = members.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS');
-        const allies = members.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
+        const axis = members.filter((f) => (old.sideAOwners?.length ? old.sideAOwners.includes(f.owner) : logi.getAllianceKey(f.owner) === 'AXIS'));
+        const allies = members.filter((f) => (old.sideBOwners?.length ? old.sideBOwners.includes(f.owner) : logi.getAllianceKey(f.owner) === 'ALLIES'));
         const stillInContact = axis.some((a) => allies.some((b) => logi.areFactionsAtWar(a.owner, b.owner, dateInfo.year, dateInfo.month)
           && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= 600));
         if (stillInContact) {

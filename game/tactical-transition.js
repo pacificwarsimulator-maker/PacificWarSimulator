@@ -44,12 +44,18 @@ fleets.forEach((f) => { const r = find(f.id); if (!clusters.has(r)) clusters.set
 
 const encounters = [];
 clusters.forEach((members) => {
-const axis = members.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS');
-const allies = members.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
-if (!axis.length ||!allies.length) return;
-const atWarPair = axis.some((a) => allies.some((b) => logi.areFactionsAtWar(a.owner, b.owner, year, month)
-&& logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= CONTACT_RADIUS_NM));
-if (!atWarPair) return;
+// 交戦ペア（isWarPair）を起点に両陣営を外交関係で二分する。中立陣営（ソ連等）も交戦中なら参加する
+let seedPair = null;
+for (let i = 0; i < members.length && !seedPair; i++) for (let j = i + 1; j < members.length; j++) {
+const a = members[i], b = members[j];
+if (logi.areFactionsAtWar(a.owner, b.owner, year, month) && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= CONTACT_RADIUS_NM) { seedPair = [a, b]; break; }
+}
+if (!seedPair) return;
+const sideAOwners = [...new Set(members.filter((f) => f.owner === seedPair[0].owner || logi.isAlliedFaction?.(f.owner, seedPair[0].owner)).map((f) => f.owner))];
+const sideBOwners = [...new Set(members.filter((f) => !sideAOwners.includes(f.owner) && (f.owner === seedPair[1].owner || logi.isAlliedFaction?.(f.owner, seedPair[1].owner) || logi.areFactionsAtWar(f.owner, seedPair[0].owner, year, month))).map((f) => f.owner))];
+const axis = members.filter((f) => sideAOwners.includes(f.owner));
+const allies = members.filter((f) => sideBOwners.includes(f.owner));
+if (!axis.length || !allies.length) return;
 const { lat, lon } = centroidOf(members, { lat: 0, lon: 0 });
 const zone = (world?.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon)}))
 .sort((a, b) => a.d - b.d)[0]?.z || { id: 'zone_open_sea', name: '外洋'};
@@ -62,7 +68,7 @@ encounters.push({
 id: `enc_${state.currentTurn || 1}_${encounters.length}_${zone.id}`,
 zoneId: zone.id, zoneName: zone.name, battleName: `${zone.name}沖海戦`,
 lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)),
-axisFleets: axis.map((f) => f.id), alliesFleets: allies.map((f) => f.id),
+axisFleets: axis.map((f) => f.id), alliesFleets: allies.map((f) => f.id), sideAOwners, sideBOwners,
 fleetIds: members.map((f) => f.id), baseIds, involvesPlayer,
 detectedTurn: state.currentTurn || 1
 });
@@ -332,15 +338,18 @@ if (beforeFleetIds.has(fl.originId) || beforeBaseIds.has(fl.originId) || afterFl
 airAfter += airCount(fl.squadrons);
 }
 });
-const sunkBy = (alliance) => rows.filter((r) => r.verdict === '沈没' && logi.getAllianceKey(r.owner) === alliance).length;
-const heavyBy = (alliance) => rows.filter((r) => r.verdict === '大破' && logi.getAllianceKey(r.owner) === alliance).length;
+const sideA = enc.sideAOwners?.length ? enc.sideAOwners : null, sideB = enc.sideBOwners?.length ? enc.sideBOwners : null;
+const inSide = (r, owners, alliance) => owners ? owners.includes(r.owner) : logi.getAllianceKey(r.owner) === alliance;
+const sunkBy = (owners, alliance) => rows.filter((r) => r.verdict === '沈没' && inSide(r, owners, alliance)).length;
+const heavyBy = (owners, alliance) => rows.filter((r) => r.verdict === '大破' && inSide(r, owners, alliance)).length;
 return {
 battleName: enc.battleName || `${enc.zoneName}沖海戦`, zoneName: enc.zoneName,
 verdict: outcome?.verdict || '戦闘終了', phases, shipRows: rows,
 airLoss: Math.max(0, airBefore - airAfter),
 summary: {
-axisSunk: sunkBy('AXIS'), alliesSunk: sunkBy('ALLIES'),
-axisHeavy: heavyBy('AXIS'), alliesHeavy: heavyBy('ALLIES')
+axisSunk: sunkBy(sideA, 'AXIS'), alliesSunk: sunkBy(sideB, 'ALLIES'),
+axisHeavy: heavyBy(sideA, 'AXIS'), alliesHeavy: heavyBy(sideB, 'ALLIES'),
+sideAOwners: sideA || [], sideBOwners: sideB || []
 }
 };
 }
@@ -561,12 +570,12 @@ const lbl = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵反�
 if (ev.type === 'discovered') logs.push(`【索敵発見】${ev.spotterName}が「${lbl}」を探知（${ev.distanceNm}nm）！`);
 else if (ev.type === 'lost') logs.push(`【接触喪失】「${lbl}」を見失いました。`);
 });
-const axisAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'AXIS')
-|| (tac.withdrawnFleets || []).some((f) => logi.getAllianceKey(f.owner) === 'AXIS');
-const alliesAlive = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'ALLIES')
-|| (tac.withdrawnFleets || []).some((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
-const axisPresent = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'AXIS');
-const alliesPresent = tac.fleets.some((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
+const sideOwnersOf = (owners, alliance) => owners?.length ? owners : [...new Set([...tac.fleets, ...(tac.withdrawnFleets || [])].filter((f) => logi.getAllianceKey(f.owner) === alliance).map((f) => f.owner))];
+const ownersA = sideOwnersOf(enc.sideAOwners, 'AXIS'), ownersB = sideOwnersOf(enc.sideBOwners, 'ALLIES');
+const axisAlive = [...tac.fleets, ...(tac.withdrawnFleets || [])].some((f) => ownersA.includes(f.owner));
+const alliesAlive = [...tac.fleets, ...(tac.withdrawnFleets || [])].some((f) => ownersB.includes(f.owner));
+const axisPresent = tac.fleets.some((f) => ownersA.includes(f.owner));
+const alliesPresent = tac.fleets.some((f) => ownersB.includes(f.owner));
 if (!axisAlive || !alliesAlive || !axisPresent || !alliesPresent) { logs.push('一方の艦隊が戦域から消滅または離脱しました。'); break; }
 }
 const outcome = logi.evaluateScenarioOutcome ? logi.evaluateScenarioOutcome(tac) : null;

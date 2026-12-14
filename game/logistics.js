@@ -38,15 +38,21 @@
 
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
-  // 12陣営・同盟グループ定義
-  const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR'];
+  // 13陣営（ソ連SU含む）。FACTION_ALLIANCES は陣営色（技術ツリー・魚雷等）用途のみで、敵味方判定には使わない
+  const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
   const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
   const getAlliedOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && isAlliedFaction(side,o));
   const getEnemyOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && areFactionsAtWar(side,o));
   const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (a===b || global.SolomonHistorical?.isAlliedPair?.(a,b)));
-  const isEnemyFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && !isAlliedFaction(a,b) && getAllianceKey(a) !== 'NEUTRAL' && getAllianceKey(b) !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b));
+  // 敵判定は外交ペア基準（外交モデル分離第一段階）。歴史システム未初期化時のみ二分法へフォールバック
+  const isEnemyFaction = (a, b) => {
+    if (!a || !b || a === b || a === 'NEUTRAL' || b === 'NEUTRAL' || isAlliedFaction(a, b)) return false;
+    if (global.SolomonHistorical?.hasActiveState?.()) return global.SolomonHistorical.isHostilePair(a, b);
+    return getAllianceKey(a) !== 'NEUTRAL' && getAllianceKey(b) !== 'NEUTRAL' && getAllianceKey(a) !== getAllianceKey(b);
+  };
+  const relationOf = (a, b) => global.SolomonHistorical?.relationOf ? global.SolomonHistorical.relationOf(a, b) : (isAlliedFaction(a, b) ? 'friendly' : isEnemyFaction(a, b) ? 'hostile' : 'neutral');
 
   function areFactionsAtWar(sideA, sideB, eraYear = 1942, eraMonth = 8) {
     if (global.SolomonHistorical?.hasActiveState?.()) return Boolean(global.SolomonHistorical.isWarPair(sideA, sideB));
@@ -64,7 +70,9 @@
       return eraYear > 1939 || (eraYear === 1939 && eraMonth >= 9);
     }
     if (hasAxisAsia && hasWesternAllies) return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 12);
-    return eraYear >= 1941;
+    if (pair.includes('SU') && (pair.includes('JP') || pair.includes('MAN'))) return eraYear > 1945 || (eraYear === 1945 && eraMonth >= 8);
+    if (pair.includes('SU') && hasEuropeanAxis) return eraYear > 1941 || (eraYear === 1941 && eraMonth >= 6);
+    return false;
   }
 
   const DEFAULT_WITHDRAWAL_ZONES = [
@@ -936,13 +944,13 @@
   const FACTION_META = {
     JP: ['日本軍', '#ff6b6b'], US: ['米軍', '#5ca8ff'], IT: ['イタリア軍', '#4ade80'], UK: ['英軍', '#38bdf8'],
     NL: ['蘭軍', '#fb923c'], DE: ['独軍', '#a3a3a3'], AU: ['豪軍', '#34d399'], CN: ['中華民国軍', '#60a5fa'],
-    CCP: ['中共軍', '#f87171'], MAN: ['満州国軍', '#facc15'], TH: ['タイ軍', '#c084fc'], FR: ['仏印軍', '#e879f9']
+    CCP: ['中共軍', '#f87171'], MAN: ['満州国軍', '#facc15'], TH: ['タイ軍', '#c084fc'], FR: ['仏印軍', '#e879f9'], SU: ['ソ連軍', '#dc2626']
   };
   const ownerLabel = (o) => FACTION_META[o]?.[0] || '未占領／中立';
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';
 
   global.SolomonLogistics = {
-    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar,
+    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,

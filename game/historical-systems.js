@@ -1,7 +1,7 @@
 // 歴史考証システム: 外交・禁輸・船腹・動員・中国統治・上陸/基地建設
 (function(global) {
 const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): Math.random();
-const FACTIONS = ['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR'];
+const FACTIONS = ['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU'];
 const pairKey = (a,b) => [a,b].sort().join('-');
 const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
 let activeState = null;
@@ -10,7 +10,7 @@ const SHIPPING_BASE = {
 JP:{cargo:3900000,tanker:200000}, US:{cargo:9000000,tanker:2500000}, UK:{cargo:14000000,tanker:3000000},
 NL:{cargo:2500000,tanker:700000}, AU:{cargo:900000,tanker:100000}, IT:{cargo:3000000,tanker:400000},
 DE:{cargo:4000000,tanker:500000}, CN:{cargo:600000,tanker:50000}, CCP:{cargo:20000,tanker:0},
-MAN:{cargo:300000,tanker:30000}, TH:{cargo:250000,tanker:30000}, FR:{cargo:2500000,tanker:400000}
+MAN:{cargo:300000,tanker:30000}, TH:{cargo:250000,tanker:30000}, FR:{cargo:2500000,tanker:400000}, SU:{cargo:1500000,tanker:300000}
 };
 const MOBILIZATION_BASE = {
 JP:{manpower:4200000,skilled:900000,aircrew:6000,aircrewQuality:82,navalCrew:180000,seamen:90000},
@@ -24,13 +24,14 @@ CN:{manpower:9000000,skilled:500000,aircrew:1800,aircrewQuality:55,navalCrew:250
 CCP:{manpower:2500000,skilled:120000,aircrew:100,aircrewQuality:40,navalCrew:1000,seamen:2000},
 MAN:{manpower:1200000,skilled:250000,aircrew:900,aircrewQuality:58,navalCrew:8000,seamen:12000},
 TH:{manpower:900000,skilled:180000,aircrew:700,aircrewQuality:55,navalCrew:12000,seamen:10000},
-FR:{manpower:3500000,skilled:1100000,aircrew:7000,aircrewQuality:68,navalCrew:90000,seamen:60000}
+FR:{manpower:3500000,skilled:1100000,aircrew:7000,aircrewQuality:68,navalCrew:90000,seamen:60000},
+SU:{manpower:9000000,skilled:1800000,aircrew:9000,aircrewQuality:60,navalCrew:120000,seamen:60000}
 };
 const RAIL_STOCK_BASE={
 JP:{locomotives:4200,wagons:75000,coal:9000},US:{locomotives:50000,wagons:1800000,coal:120000},UK:{locomotives:20000,wagons:650000,coal:60000},
 NL:{locomotives:900,wagons:22000,coal:5000},AU:{locomotives:2200,wagons:45000,coal:9000},IT:{locomotives:5500,wagons:110000,coal:9000},
 DE:{locomotives:22000,wagons:600000,coal:70000},CN:{locomotives:1200,wagons:12000,coal:3500},CCP:{locomotives:80,wagons:800,coal:300},
-MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coal:900},FR:{locomotives:16000,wagons:450000,coal:45000}};
+MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coal:900},FR:{locomotives:16000,wagons:450000,coal:45000},SU:{locomotives:25000,wagons:600000,coal:80000}};
 const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
 northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英の部分禁輸を招きます。'},
@@ -61,6 +62,20 @@ if (k==='CCP-CN') return (year>1937||(year===1937&&month>=7))?'united_front':'ho
 if (k==='JP-TH') return (year>1941||(year===1941&&month>=12))?'ally':'neutral';
 if (k==='FR-JP') return year>=1940?'vichy':'neutral';
 if (['DE-JP','IT-JP','DE-IT'].includes(k)) return (year>1940||(year===1940&&month>=9))?'ally':'neutral';
+// ソ連: 1935年は中立寄り。日ソは国境紛争期(1938-39)敵対、中立条約期(1941-04〜1945-08)は中立、1945-08参戦で敵対。対独は1941-06以降連合側と共同交戦、対中は1937年以降援助関係(共同交戦扱い)
+if (a==='SU'||b==='SU') {
+const other=a==='SU'?b:a;
+if (['JP','MAN'].includes(other)) {
+if (year>1945||(year===1945&&month>=8)) return 'hostile';
+if ((year===1938&&month>=7)||(year===1939&&month<=9)) return 'hostile';
+return 'neutral';
+}
+if (['DE','IT'].includes(other)) return (year>1941||(year===1941&&month>=6))?'hostile':'neutral';
+if (['US','UK','AU','NL','FR'].includes(other)) return (year>1941||(year===1941&&month>=6))?'co_belligerent':'neutral';
+if (other==='CN') return (year>1937||(year===1937&&month>=8))?'co_belligerent':'neutral';
+if (other==='CCP') return 'co_belligerent';
+return 'neutral';
+}
 const axis=['JP','MAN'], allies=['US','UK','NL','AU','CN','CCP'];
 if (axis.includes(a)&&axis.includes(b)) return 'ally';
 if (allies.includes(a)&&allies.includes(b)) return k==='CCP-CN'?defaultAlignment(a,b,year,month):'ally';
@@ -79,6 +94,9 @@ if (has('JP','MAN','TH')&&has('US','UK','NL','AU')) return year>1941||(year===19
 if (has('DE')&&has('UK','FR','AU','NL')) return year>1939||(year===1939&&month>=9);
 if (has('IT')&&has('UK','FR','AU','NL')) return year>1940||(year===1940&&month>=6);
 if (has('DE','IT')&&has('US')) return year>1941||(year===1941&&month>=12);
+// ソ連参戦: 1945年8月に対日・対満開戦。ノモンハンは限定紛争として全面戦争にしない（敵対+戦訓イベントで表現）
+if (has('SU')&&has('JP','MAN')) return year>1945||(year===1945&&month>=8);
+if (has('SU')&&has('DE','IT')) return year>1941||(year===1941&&month>=6);
 return false;
 }
 function ensureHistoricalSystems(state) {
@@ -158,6 +176,21 @@ if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (state && (state.declaredWars||[]).some(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a))) return true;
 return Boolean(pair(state,a,b).war);
 }
+// 外交モデル分離 第一段階: ペア状態を正本とし、関係区分をここへ集約する。
+// AXIS/ALLIES 二分法は技術ツリー選択・魚雷プロファイル等の「陣営色」用途に限定し、
+// 敵味方・交戦・使用権の判定は relationOf / isFriendlyPair / isHostilePair / isWarPair を使う。
+function relationOf(a,b,state=activeState) {
+if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return 'neutral';
+if (a===b) return 'friendly';
+if (isWarPair(a,b,state)) return 'war';
+const p=pair(state,a,b);
+if (['ally','co_belligerent','puppet','united_front'].includes(p.alignment)) return 'friendly';
+if (p.access||p.alignment==='vichy') return 'access';
+if (p.alignment==='hostile') return 'hostile';
+return 'neutral';
+}
+const isFriendlyPair=(a,b,state=activeState)=>relationOf(a,b,state)==='friendly';
+const isHostilePair=(a,b,state=activeState)=>['hostile','war'].includes(relationOf(a,b,state));
 function setPair(state,a,b,patch) { Object.assign(pair(state,a,b),patch);}
 function changeRelation(state,partner,delta) {
 if (!state.diplomacy) state.diplomacy={};
@@ -286,7 +319,11 @@ if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=tru
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。鉄鋼・鉄鉱石の米国からの輸入がほぼ停止します。'); });
 if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});});
 if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});});
-if (at(1945,8)) h.europe.sovietEntry=true;
+// ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
+if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
+if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!pair(state,'JP','SU').war){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
+if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); ['US','UK','AU','NL','FR'].forEach(p=>setPair(state,'SU',p,{alignment:'co_belligerent'})); });
+if (at(1945,8)) once('soviet_entry1945',()=>{ h.europe.sovietEntry=true; setPair(state,'JP','SU',{alignment:'hostile',war:true}); setPair(state,'MAN','SU',{alignment:'hostile',war:true}); changeRelation(state,'SU',-100); logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面へ進攻を開始します。'); });
 }
 function processShipping(state,logs) {
 const h=ensureHistoricalSystems(state);
@@ -606,7 +643,7 @@ return {shipping:ship,mobilization:mob,railStock:h.railStock?.[side],railCapacit
 alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,side,x).alignment]))};
 }
 
-global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,pair,embargoMultiplier,shippingMultiplier,
+global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isFriendlyPair,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,DECISIONS,processHistoricalSystems,productionMultiplier,canStartShipConstruction,consumeShipConstruction,
 startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
 })(window);

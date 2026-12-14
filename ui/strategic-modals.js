@@ -825,7 +825,8 @@
   }
 
   const PHASE_LABELS = { recon: '索敵', air: '航空戦', surface: '砲雷撃戦', pursuit: '追撃・離脱' };
-  function renderBattleReportHtml(report) {
+    const sideLabel = (owners, fallback) => owners?.length ? owners.map((o) => global.SolomonLogistics?.ownerLabel?.(o) || o).join('・') : fallback;
+function renderBattleReportHtml(report) {
     if (!report) return '';
     const phaseHtml = Object.entries(PHASE_LABELS).map(([key, label]) => {
       const lines = report.phases?.[key] || [];
@@ -846,7 +847,7 @@
     return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
       `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${report.battleName}</div>` +
       `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
-      `<div style="font-size:11px;">戦果集計: 枢軸喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ 連合喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 ${report.airLoss || 0}機</div>` +
+      `<div style="font-size:11px;">戦果集計: ${sideLabel(sum.sideAOwners, '枢軸')}喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ ${sideLabel(sum.sideBOwners, '連合')}喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 ${report.airLoss || 0}機</div>` +
       phaseHtml +
       (rows ? `<div class="report-table-wrap"><table class="report-table" style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table></div>${(report.shipRows || []).length > 24 ? `<div style="font-size:10px;color:#9bc5e8;">他${report.shipRows.length - 24}隻は省略（表示は24隻まで）</div>` : ''}` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
       `</div>`;
@@ -861,7 +862,7 @@
     const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
     $('encounter-modal-body').innerHTML =
       `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
-      `<div style="margin-top:4px;"><b>枢軸軍:</b> ${fmtNames(enc.axisFleets)}</div><div><b>連合軍:</b> ${fmtNames(enc.alliesFleets)}</div>` +
+      `<div style="margin-top:4px;"><b>${sideLabel(enc.sideAOwners, '枢軸軍')}:</b> ${fmtNames(enc.axisFleets)}</div><div><b>${sideLabel(enc.sideBOwners, '連合軍')}:</b> ${fmtNames(enc.alliesFleets)}</div>` +
       (baseNames ? `<div style="margin-top:2px;"><b>参加基地航空:</b> ${baseNames}</div>` : '') +
       '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">自ら指揮する（戦術マップへ）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">司令官に委任する</button></div>';

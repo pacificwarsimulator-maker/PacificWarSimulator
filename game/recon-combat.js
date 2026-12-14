@@ -293,19 +293,21 @@
     const logs = [], combatMarkers = [], shipApi = global.SolomonShips;
     if (!shipApi?.resolveSurfaceBattle) return { logs, combatMarkers };
 
-    const axisFleets = (fleets || []).filter((f) => !f.dockedBaseId && logi.getAllianceKey(f.owner) === 'AXIS' && (f.ships || []).some((sh) => !sh.sunk));
-    const alliesFleets = (fleets || []).filter((f) => !f.dockedBaseId && logi.getAllianceKey(f.owner) === 'ALLIES' && (f.ships || []).some((sh) => !sh.sunk));
+    // 交戦ペアは外交状態（isWarPair）で判定する。AXIS/ALLIES二分法では中立陣営（ソ連・仏印等）が除外されていた
+    const activeFleets = (fleets || []).filter((f) => !f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk));
     const engagedFleetIds = new Set();
     const isNight = phase === 'night';
+    const sensorCache = new Map();
+    const sensorsOf = (f) => { if (!sensorCache.has(f.id)) sensorCache.set(f.id, logi.getFleetSensors(f, phase, factions?.[f.owner])); return sensorCache.get(f.id); };
 
-    axisFleets.forEach((jf) => {
+    activeFleets.forEach((jf, ji) => {
       if (!(jf.ships || []).some((sh) => !sh.sunk)) return;
-      const sensJ = logi.getFleetSensors(jf, phase, factions?.[jf.owner]);
-      alliesFleets.forEach((uf) => {
+      const sensJ = sensorsOf(jf);
+      activeFleets.slice(ji + 1).forEach((uf) => {
         if (engagedFleetIds.has(jf.id) || engagedFleetIds.has(uf.id)) return;
         if (!(jf.ships || []).some((sh) => !sh.sunk) || !(uf.ships || []).some((sh) => !sh.sunk) || (jf.type === 'SS' && uf.type === 'SS') || !logi.areFactionsAtWar(jf.owner, uf.owner, eraYear, eraMonth)) return;
         const dist = logi.calcNauticalMiles(jf.lat, jf.lon, uf.lat, uf.lon);
-        const sensU = logi.getFleetSensors(uf, phase, factions?.[uf.owner]);
+        const sensU = sensorsOf(uf);
         const involvesPlayer = jf.owner === playerSide || uf.owner === playerSide || logi.isAlliedFaction(jf.owner, playerSide) || logi.isAlliedFaction(uf.owner, playerSide);
 
         if (jf.type === 'SS' || uf.type === 'SS') {

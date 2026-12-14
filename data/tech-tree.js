@@ -351,7 +351,7 @@
   }
   const WEAPON_LINEAGES = {
     zero: ['zero_11', 'zero_21', 'zero_22', 'zero_32', 'zero_52', 'zero_52c', 'zero_62'],
-    ki43: ['ki27_97', 'ki43_1', 'ki43_2'], ki84: ['ki44_2', 'ki84_1'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai'],
+    ki43: ['type91_fighter', 'ki10_95', 'ki27_97', 'ki43_1', 'ki43_2'], ki84: ['ki44_2', 'ki84_1'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai'],
     val: ['d1a1_94', 'd3a_96', 'val_11', 'd4y_1'], kate: ['b2m_89', 'kate_12', 'b6n_2', 'b7a_ryusei'], betty: ['g3m_96', 'betty_11', 'betty_22'],
     wildcat: ['f4b_4', 'f4f_3', 'f4f_4', 'fm2'], hellcat: ['f6f_3', 'f6f_hellcat', 'f8f_1'], corsair: ['f4u_1', 'f4u_corsair', 'f4u_4'],
     sbd: ['sbu_1', 'sbd_3', 'sbd_5', 'sb2c_helldiver'], tbf: ['tbd_devastator', 'tbf_1', 'tbm_3', 'ad1'], pby: ['p2y_1', 'pby_5', 'pbm_3'],

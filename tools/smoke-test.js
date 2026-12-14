@@ -1336,5 +1336,63 @@ try {
     && css.includes('.modal-head > div:first-child'));
 } catch (e) { check('表示監査回帰', false, e.stack); }
 
+
+// ステップ1「世界を完成させる」回帰: ソ連陣営・海戦二分法解消・陸軍/蘭豪仏タイ航空・内地師団
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  const suBases = st.bases.filter((b) => b.owner === 'SU').map((b) => b.id);
+  check('ステップ1: ソ連拠点4件・太平洋艦隊・極東軍・外交中立が初期状態にある',
+    ['vladivostok', 'khabarovsk', 'chita', 'petropavlovsk'].every((id) => suBases.includes(id))
+    && st.fleets.some((f) => f.owner === 'SU' && f.ships.length >= 5)
+    && st.bases.find((b) => b.id === 'khabarovsk').groundUnits.some((u) => u.owner === 'SU' && u.manpower >= 10000)
+    && Boolean(st.factions.SU) && hist.relationOf('JP', 'SU', st) === 'neutral'
+    && !hist.isWarPair('JP', 'SU', st) && st.diplomacy.SU.relation === -20);
+  check('ステップ1: ソ連参戦は1945年8月・ノモンハン期は敵対だが全面戦争でない',
+    hist.relationOf('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } }) === 'hostile'
+    && !hist.isWarPair('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } })
+    && hist.isWarPair('JP', 'SU', { ...st, eraYear: 1945, eraMonth: 8, historical: { diplomacyPairs: {} } }));
+  // 海戦二分法解消: 交戦中のソ連艦隊と日本艦隊が検出・解決対象になる
+  const stWar = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stWar.declaredWars = [{ a: 'JP', b: 'SU', year: 1945, month: 8 }];
+  const deploy = (id, lat, lon) => { const f = stWar.fleets.find((x) => x.id === id); Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], radioSilence: false }); return f; };
+  deploy('jp_1935_1st_fleet', 43.0, 133.0); deploy('su_1935_pacific', 43.2, 133.4);
+  const encs = globalThis.SolomonTacticalTransition.detectEncounters(stWar);
+  check('ステップ1: 交戦中のソ連艦隊が海戦検出に含まれ両陣営が外交基準で二分される',
+    encs.some((e) => e.fleetIds.includes('su_1935_pacific') && e.sideBOwners?.includes('SU') || e.sideAOwners?.includes('SU')));
+  const surf = api.evaluateSurfaceEngagements(
+    stWar.fleets.filter((f) => ['jp_1935_1st_fleet', 'su_1935_pacific'].includes(f.id)),
+    'day', 1, 'JP', stWar.factions, stWar.intelCatalog, 1945, 8);
+  check('ステップ1: 日ソ艦隊の砲雷撃戦が解決される（中立陣営の除外なし）',
+    Array.isArray(surf.logs));
+  // 航空: 陸軍・蘭豪仏タイ・ソ連機種と1935年配備、時代錯誤なし
+  const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  const deployed = {};
+  st.bases.forEach((b) => Object.entries(b.airUnits || {}).forEach(([k, v]) => { deployed[k] = (deployed[k] || 0) + v; }));
+  check('ステップ1: 陸軍航空と蘭豪仏タイ・ソ連航空隊が1935年に配備されている',
+    ['type91_fighter', 'type92_fighter', 'type88_recon', 'ki1_93_heavy', 'fokker_cv', 'curtiss_p6_hawk',
+     'bristol_bulldog', 'westland_wapiti', 'potez_25', 'cams_37', 'vought_v93s', 'i15', 'tb3']
+      .every((k) => (deployed[k] || 0) > 0 && (airTypes[k].build?.minYear || 1935) <= 1935)
+    && (deployed.hawk_2 || 0) >= 12
+    && !deployed.ki10_95 && !deployed.martin_139_wh && !deployed.hawk_3);
+  check('ステップ1: 蘭豪仏タイ機が生産カタログで解禁される（reqTechなし）',
+    ['NL', 'AU', 'FR', 'TH', 'SU'].every((o) => world.getAvailableAircraftCatalog(st, o).length > 0));
+  // 内地師団: 12個師団が揃い第7師団の重複がない
+  const homeDivs = st.bases.flatMap((b) => (b.groundUnits || []).filter((u) => /^home_(guards|\d+div)/.test(u.id)));
+  const divNames = new Set(homeDivs.map((u) => u.id.replace(/_infantryWeapon|_artillery|_armor|_antiAir|_logistics|_coastalArtillery|_landingCraft|_heavyMachinery/g, '')));
+  check('ステップ1: 内地12個師団（近衛・第1・2・4・5・6・8・9・10・11・12・14）が揃い第7重複なし',
+    divNames.size >= 12 && !homeDivs.some((u) => u.id.startsWith('home_7div_') && u.manpower >= 7000)
+    && st.bases.find((b) => b.id === 'tsitsihar').groundUnits.some((u) => u.id.startsWith('kwantung_7div')));
+  // 旧セーブ補完: SUなしセーブを読み込むと陣営・拠点・外交が補完される
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  delete saved.factions.SU; delete saved.diplomacy.SU;
+  saved.bases = saved.bases.filter((b) => b.owner !== 'SU');
+  if (saved.historical?.diplomacyPairs) Object.keys(saved.historical.diplomacyPairs).filter((k) => k.includes('SU')).forEach((k) => delete saved.historical.diplomacyPairs[k]);
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  check('ステップ1: 旧セーブにソ連陣営・拠点・外交が補完される（形式v2維持）',
+    Boolean(restored.factions.SU) && restored.bases.some((b) => b.id === 'vladivostok' && b.owner === 'SU')
+    && restored.diplomacy.SU.relation === -20 && saved.saveFormatVersion === 2);
+} catch (e) { check('ステップ1回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

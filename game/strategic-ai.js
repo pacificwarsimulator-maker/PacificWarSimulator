@@ -66,6 +66,18 @@
       desiredFleetCount: 2,
       mobilizationYear: 1940
     },
+    SU: {
+      priorityZones: ['zone_sea_of_japan', 'zone_kurils', 'zone_manchuria'],
+      shipPriority: ['CL', 'DD', 'SS', 'CA', 'TP'],
+      desiredFleetCount: 3,
+      mobilizationYear: 1941
+    },
+    FR: {
+      priorityZones: ['zone_south_china_sea', 'zone_gulf_of_thailand'],
+      shipPriority: ['CL', 'DD', 'PB'],
+      desiredFleetCount: 2,
+      mobilizationYear: 1939
+    },
     JP: {
       priorityZones: ['zone_east_china_sea', 'zone_south_china_sea', 'zone_marianas', 'zone_carolines', 'zone_solomons'],
       shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],

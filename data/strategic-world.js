@@ -91,7 +91,7 @@
     MAN: { ironOre: 450, food: 350, iron: 150, coal: 300 },
     TH: { food: 250 },
     CN: { ironOre: 150, food: 200, coal: 150 },
-    DE: { iron: 150 }, IT: { iron: 100 }
+    DE: { iron: 150 }, IT: { iron: 100 }, SU: { ironOre: 200, iron: 120, coal: 250, food: 200 }
   };
   const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5, coal: 0.4 };
   // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）
@@ -103,7 +103,7 @@
     id: `trade_init_${i}`, owner: 'JP', partner, resourceKey, amountPerTurn, status: 'active'
   }));
   const INITIAL_DIPLOMACY = {
-    MAN: 80, TH: 5, DE: 0, IT: 0, US: 0, NL: 0, FR: 0, UK: -10, AU: -10, CN: -30, CCP: -50
+    MAN: 80, TH: 5, DE: 0, IT: 0, US: 0, NL: 0, FR: 0, UK: -10, AU: -10, CN: -30, CCP: -50, SU: -20
   };
 
   const STRATEGIC_SCENARIOS = [
@@ -134,7 +134,8 @@
     CCP: mkFp('CCP', '中国共産党紅軍', '紅軍', 'ALLIES', 1935, 25, 0, 1, [2500, 5500, 9500, 9000, 2500], '華北・華中の後方地域で遊撃戦を展開し、日本軍の補給線を攪乱する。', { warWithJapanYear: 1937 }),
     MAN: mkFp('MAN', '満州国軍', '満州国軍', 'AXIS', 1935, 40, 1, 1, [6000, 6000, 11000, 9000, 5500], '鞍山製鉄・撫順炭鉱人造石油・奉天造兵廠など満州の重工業で日満経済ブロックを支える。', { warWithAlliesYear: 1941 }),
     TH:  mkFp('TH',  'シャム王国軍（タイ）', 'シャム軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 }),
-    FR:  mkFp('FR',  'フランス領インドシナ', '仏印軍', 'ALLIES', 1935, 22, 0, 0, [4000, 3500, 7000, 6000, 3000], 'ハノイ総督府とサイゴン・カムラン湾を擁する仏領インドシナ。援蒋ルート（滇越鉄道）の入口を押さえる。', { warWithJapanYear: 1941 })
+    FR:  mkFp('FR',  'フランス領インドシナ', '仏印軍', 'ALLIES', 1935, 22, 0, 0, [4000, 3500, 7000, 6000, 3000], 'ハノイ総督府とサイゴン・カムラン湾を擁する仏領インドシナ。援蒋ルート（滇越鉄道）の入口を押さえる。', { warWithJapanYear: 1941 }),
+    SU:  mkFp('SU',  'ソビエト連邦（極東軍・太平洋艦隊）', 'ソ連軍', 'NEUTRAL', 1935, 120, 3, 1, [12000, 11000, 16000, 14000, 9000], 'ウラジオストク・ハバロフスクを拠点とする極東軍と太平洋艦隊。1935年は中立だが、国境紛争と1945年8月の対日参戦が北方の脅威となる。', { warWithJapanYear: 1945 })
   };
 
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
@@ -172,6 +173,10 @@
     ['hsinking', '新京（満州国首都・中枢行政）', '新京', 'MAN', 43.88, 125.32, 'zone_manchuria', 1, 'major_island', 'airfield', 3, 0, false, [130, 160, 260, 190, 210], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
     ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [], { militaryFactory: 1, civilianFactory: 2 }],
     ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [], { civilianFactory: 1 }],
+    ['vladivostok', 'ウラジオストク（太平洋艦隊司令部・要塞）', 'ウラジオストク', 'SU', 43.12, 131.89, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, true, [150, 190, 230, 210, 170], ['seishin', 'maizuru', 'petropavlovsk'], { steelWorks: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2, cementPlant: 1 }],
+    ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [130, 180, 240, 220, 180], [], { steelWorks: 1, ammoFactory: 2, militaryFactory: 3, civilianFactory: 2 }],
+    ['chita', 'チタ（ザバイカル軍管区・シベリア鉄道）', 'チタ', 'SU', 52.03, 113.50, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [110, 150, 220, 210, 160], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 1 }],
+    ['petropavlovsk', 'ペトロパブロフスク（カムチャツカ軍港）', 'ペトロパブロフスク', 'SU', 53.02, 158.65, 'zone_kurils', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 180, 180, 110], ['vladivostok', 'paramushiro'], { civilianFactory: 1 }],
     ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
 
     // === 中国大陸・ビルマ国境拠点（華北・華中・華南・西北・西南） ===
@@ -289,7 +294,10 @@
     ['sapporo', 'muroran', '室蘭本線（札幌—室蘭）'], ['sendai', 'tokyo', '東北本線（仙台—京浜）'],
     ['hiroshima', 'kure', '山陽本線（広島—呉）'], ['hiroshima', 'osaka', '山陽本線（広島—阪神）'],
     ['kagoshima', 'sasebo', '鹿児島本線（鹿児島—佐世保）'], ['sasebo', 'kitakyushu', '長崎・佐世保線（佐世保—北九州）'],
-    ['yokosuka', 'tokyo', '横須賀線（横須賀—京浜）']
+    ['yokosuka', 'tokyo', '横須賀線（横須賀—京浜）'],
+    ['vladivostok', 'khabarovsk', 'ウスリー線（ウラジオストク—ハバロフスク）'], ['khabarovsk', 'chita', 'シベリア鉄道アムール線（ハバロフスク—チタ）'],
+    ['chita', 'tsitsihar', '外満州線（チタ—満洲里—チチハル）'], ['vladivostok', 'botanko', '沿海州連絡路（ウラジオストク—綏芬河—牡丹江）'],
+    ['vladivostok', 'seishin', '沿岸連絡路（ウラジオストク—ハサン—清津）']
   ];
   const RAIL_VIA = {
     'mukden|jinzhou':[[41.5,122.6],[41.2,121.9]],
@@ -324,7 +332,12 @@
     'nanning|hanoi':[[21.9,107.0],[21.5,106.8]],
     'hanoi|kunming':[[21.8,105.8],[22.5,104.2],[23.4,103.2],[24.2,102.7]],
     'rangoon|lashio':[[17.8,95.8],[19.5,96.0],[21.0,96.1],[21.9,96.1],[22.6,97.2]],
-    'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]]
+    'lashio|kunming':[[23.2,98.2],[23.9,99.2],[24.6,100.5],[25.1,101.8]],
+    'vladivostok|khabarovsk':[[44.5,133.0],[45.8,134.0],[47.2,134.6]],
+    'khabarovsk|chita':[[49.5,132.0],[50.5,127.5],[51.5,122.5],[52.0,118.0]],
+    'chita|tsitsihar':[[50.8,117.3],[49.6,119.8],[48.5,121.5],[47.4,123.0]],
+    'vladivostok|botanko':[[43.7,131.9],[44.1,131.0],[44.4,130.2]],
+    'vladivostok|seishin':[[42.7,130.9],[42.3,130.6]]
   };
   const RAIL_CHOKEPOINTS = {
     'beiping|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
@@ -509,7 +522,7 @@
   function createInitialStockpile(side = 'JP', eraYear = 1935) {
     if (side !== 'JP') return { aircraft: {}, weapons: {} };
     return eraYear <= 1936
-      ? { aircraft: { a2n_90: 24, d1a1_94: 18, b2m_89: 18, alf_94: 8, ...(eraYear >= 1936 ? { g2h_95: 9 } : {}) }, weapons: { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, truck: 12, bulldozer: 4 } }
+      ? { aircraft: { a2n_90: 24, d1a1_94: 18, b2m_89: 18, alf_94: 8, type91_fighter: 18, type88_recon: 12, ki3_93_light: 9, ...(eraYear >= 1936 ? { g2h_95: 9 } : {}) }, weapons: { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, truck: 12, bulldozer: 4 } }
       : { aircraft: { zero_21: 24, val_11: 18, kate_12: 18, betty_11: 12, jake_0: 8 }, weapons: { type92_hmg: 30, type96_25mm: 20, type97_chiha: 12, daihatsu_lc: 16, bulldozer: 6 } };
   }
 
@@ -540,6 +553,7 @@
     ['ev_1942_solomons', 1942, 8, 20, 'ソロモン諸島攻防戦（ガダルカナル・第二次ソロモン海戦）', '南東太平洋の制空権を巡り日米機動部隊と水雷戦隊が激突する消耗戦が展開。'],
     ['ev_1943_italy_armistice', 1943, 9, 15, 'イタリア休戦・連合軍の反攻本格化', '欧州戦線の転換に伴い、太平洋戦線でも米軍の新鋭空母機動部隊・VT信管・群狼作戦が猛威を振るう。'],
     ['ev_1944_marianas_leyte', 1944, 6, 20, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
+    ['ev_1945_soviet_entry', 1945, 8, 18, 'ソ連対日参戦（満州進攻）', '日ソ中立条約を破棄したソ連が満州・朝鮮・南樺太へ進攻。北方戦線が開かれ、関東軍は崩壊の危機に直面する。'],
     ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
   ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
 
@@ -606,7 +620,7 @@
     tokyo: 600, osaka: 320, nagoya: 110, yokosuka: 20, kure: 20, kitakyushu: 60, sasebo: 20,
     sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
     busan: 20, keijo: 45, pyongyang: 15, dalian: 40, takao_tw: 20, konan: 10, seishin: 8,
-    mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15,
+    mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15, vladivostok: 20, khabarovsk: 18, chita: 10, petropavlovsk: 3,
     beiping: 150, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
     wuhan: 120, changsha: 40, chongqing: 60, xian: 25, lanzhou: 15, fuzhou: 30, guangzhou: 120, kunming: 15, nanning: 25, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 60, guiyang: 20, guilin: 15, liuzhou: 15, shantou: 20,
     hanoi: 15, saigon: 50, bangkok: 60, singapore: 55, rangoon: 40, calcutta: 150, bombay: 120, colombo: 30, hong_kong: 85, lashio: 5,
@@ -616,7 +630,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
-    const COAL_MINES={ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,pyongyang:2,calcutta:3,brisbane:3,seattle:2};
+    const COAL_MINES={vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,pyongyang:2,calcutta:3,brisbane:3,seattle:2};
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv, dockyard = isDockyard;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
@@ -726,14 +740,21 @@
           kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 12, horse: 20 } }],
           keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
           konan: [{ id: 'korea_19div', name: '朝鮮軍 第19師団（羅南）', owner: 'JP', category: 'infantry', manpower: 9000, orgPct: 100, equipment: { type92_hmg: 18, type91_10cm: 18, type38_75mm: 27, horse: 50 } }],
+          vladivostok: [{ id: 'su_primorsky_group', name: '沿海軍集団（ウラジオストク要塞）', owner: 'SU', category: 'infantry', manpower: 18000, orgPct: 95, equipment: { su_maxim_hmg: 36, su_76mm_field: 36, su_122mm_howitzer: 18, su_t26: 24, truck: 30, horse: 40 } }],
+          khabarovsk: [{ id: 'su_far_east_army', name: '極東軍 主力（ハバロフスク）', owner: 'SU', category: 'infantry', manpower: 22000, orgPct: 95, equipment: { su_maxim_hmg: 44, su_76mm_field: 44, su_122mm_howitzer: 22, su_t26: 36, su_bt5: 24, truck: 40, horse: 50 } }],
+          chita: [{ id: 'su_transbaikal', name: 'ザバイカル軍集団（チタ）', owner: 'SU', category: 'infantry', manpower: 14000, orgPct: 95, equipment: { su_maxim_hmg: 28, su_76mm_field: 28, su_122mm_howitzer: 14, su_bt5: 24, truck: 24, horse: 60 } }],
+          petropavlovsk: [{ id: 'su_kamchatka_garrison', name: 'カムチャツカ警備隊', owner: 'SU', category: 'infantry', manpower: 2500, orgPct: 90, equipment: { su_maxim_hmg: 8, su_76mm_field: 6 } }],
           takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
-          // 内地常備師団（平時編制約7,000名、抜粋6個師団）
-          tokyo: [{ id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }],
-          sendai: [{ id: 'home_2div', name: '第2師団（仙台）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          // 内地常備師団: 常備17個師団のうち1935年1月に内地在駐の12個（近衛・第1・2・4・5・6・8・9・10・11・12・14）。第3・7・16は関東軍、第19・20は朝鮮軍として派遣中
+          tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          sendai: [{ id: 'home_8div', name: '第8師団（弘前）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }, { id: 'home_2div', name: '第2師団（仙台）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           osaka: [{ id: 'home_4div', name: '第4師団（大阪）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }],
           hiroshima: [{ id: 'home_5div', name: '第5師団（広島）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kitakyushu: [{ id: 'home_12div', name: '第12師団（久留米）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
-          sapporo: [{ id: 'home_7div', name: '第7師団（旭川）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 50, jp_cavalry: 4 } }]
+          kure: [{ id: 'home_11div', name: '第11師団（善通寺）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          kagoshima: [{ id: 'home_6div', name: '第6師団（熊本）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          niigata: [{ id: 'home_9div', name: '第9師団（金沢）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          sapporo: [{ id: 'home_7div_depot', name: '留守第7師団（旭川・本隊は満州派遣中）', owner: 'JP', category: 'infantry', manpower: 1500, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 50, jp_cavalry: 4 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
@@ -746,7 +767,8 @@
           CN:  [`国民革命軍 ${short}警備師団`, portLv >= 2 || tier === 1 ? 3600 : 2200, 95, { cn_75mm_field: 10, cn_20mm_aa: 6 }],
           CCP: [`紅軍 ${short}守備隊`, 1800, 95, { cn_75mm_field: 4 }],
           FR:  [`仏印軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1200, 95, {}],
-          MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }]
+          MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
+          SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
         const [gName, mp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? (owner === 'US' && portLv > 0 ? { us_5in51_coastal: 2 } : {}) : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: org, equipment: eq }];
@@ -763,7 +785,28 @@
         beiping: { hawk_2: 6 }, guangzhou: { hawk_2: 6 }, kunming: { hawk_2: 6 },
         // 米海軍: サンディエゴ艦上機・哨戒機、マニラ哨戒分遣隊
         pearl_harbor: { p2y_1: 6 }, san_diego: { f4b_4: 12, sbu_1: 12 }, manila: { p2y_1: 6 },
-        singapore: { singapore_3: 6 }
+        singapore: { singapore_3: 6 },
+        // 日本陸軍航空（飛行連隊抜粋）: 立川・所沢=tokyo、各務原・明野=nagoya、大刀洗=kitakyushu
+        tokyo: { type91_fighter: 18, type88_recon: 12, ki1_93_heavy: 6 },
+        nagoya: { type91_fighter: 12, type92_recon: 9, ki2_93_twinlight: 9 },
+        kitakyushu: { type92_fighter: 12, ki3_93_light: 9 },
+        mukden: { type88_recon: 9, ki3_93_light: 6 },
+        keijo: { type92_recon: 6 },
+        pyongyang: { type92_fighter: 9 },
+        // 蘭印（陸軍アンディール=batavia、海軍モロクレンバンガン=soerabaja）
+        batavia: { fokker_cv: 12, curtiss_p6_hawk: 6 },
+        soerabaja: { fokker_t4: 6, dornier_wal: 6 },
+        balikpapan: { dornier_wal: 3 },
+        // 豪州（リッチモンド・ポイントクック=brisbane）
+        brisbane: { bristol_bulldog: 9, westland_wapiti: 12, hawker_demon: 6, seagull_v: 6 },
+        // 仏印（バクマイ=hanoi、ビエンホア・カットライ=saigon）
+        hanoi: { potez_25: 9 },
+        saigon: { potez_25: 9, cams_37: 4 },
+        // タイ（ドンムアン=bangkok）
+        bangkok: { hawk_2: 12, vought_v93s: 12 },
+        // ソ連極東（ウラジオストク・ハバロフスク）
+        vladivostok: { i15: 18, i16: 12, r5_recon: 9, mbr2: 6 },
+        khabarovsk: { i15: 12, tb3: 6, r5_recon: 9 }
       };
 
       const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard);
@@ -905,7 +948,14 @@
         // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [
           mkShip('ラタナコーシン', 'aux_gunboat'), mkShip('スコータイ', 'aux_gunboat'), mkShip('プラ・ルアン', 'kamikaze_dd')
-        ])
+        ]),
+        // ソ連太平洋艦隊（1932年創設。1935年は旧式巡洋艦・駆逐艦と潜水艦が中心、キーロフ級は1936年就役のため除外）
+        mkFleet('su_1935_pacific', 'ソ連太平洋艦隊（ウラジオストク駐留）', '太平洋艦隊', 'SU', 'CL', 'double_column', 'vladivostok', 2000, [
+          mkShip('チェルヴォーナ・ウクライナ', 'svetlana_cl', { mbr2: 1 }), mkShip('クラスヌイ・クリム', 'svetlana_cl'),
+          mkShip('ヴォイコフ', 'novik_dd'), mkShip('スターリン', 'novik_dd'), mkShip('レーニン', 'novik_dd')
+        ]),
+        mkFleet('su_1935_sub', 'ソ連太平洋艦隊潜水隊（シチュカ級）', 'ソ連潜水隊', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [mkShip('シチュカ', 'shchuka_ss')]),
+        mkFleet('su_1935_sub2', 'ソ連太平洋艦隊潜水隊（レーニネツ級）', 'ソ連潜水隊2', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [mkShip('レーニネツ', 'leninets_ss')])
       ];
       return fleets1935;
     }
