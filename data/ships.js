@@ -142,7 +142,7 @@
     const sc = SHIP_CLASSES[ship.classKey];
     if (sc?.role === 'SS') {
       if (typeof ship.torpCount !== 'number') ship.torpCount = sc.torpCount ?? 12;
-      if (typeof ship.midgetCount !== 'number') ship.midgetCount = ship.hasMidget ? 1 : 0;
+      if (typeof ship.midgetCount !== 'number') ship.midgetCount = ship.hasMidget ? 1 : (sc.midgetCap || 0);
     }
     ship.landingCraftLost = typeof ship.landingCraftLost === 'number' ? ship.landingCraftLost : 0;
     ship.listDeg = typeof ship.listDeg === 'number' ? ship.listDeg : 0;
@@ -1193,12 +1193,29 @@
     return { ok: true, logs, totalLandedMen, totalWaterCas, lostCraft, combatMarker: { lat: base.lat, lon: base.lon, label: `強襲上陸:${base.short}`, kind: 'amphib' } };
   }
 
+
+  // 甲標的発進: 母潜（midgetCap>0）の搭載艇で敵泊地を奇襲（1隻につき搭載数まで消費）
+  function launchMidgetStrike(fleet, targetBase) {
+    if (!fleet || !targetBase) return { ok: false, reason: '対象がありません。' };
+    const mother = (fleet.ships || []).find((sh) => !sh.sunk && (SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > 0 && (ensureShipState(sh).midgetCount || 0) > 0);
+    if (!mother) return { ok: false, reason: '甲標的を搭載した母潜がいません（搭載艇は消費済みか未搭載）。' };
+    mother.midgetCount -= 1;
+    const hit = rngRandom() < 0.55;
+    const logs = [`【甲標的発進】${mother.name}から特殊潜航艇が${targetBase.name}泊地へ隠密侵入。`];
+    if (hit) {
+      targetBase.ammo = Math.max(0, (targetBase.ammo || 0) - 60);
+      targetBase.fuel = Math.max(0, (targetBase.fuel || 0) - 60);
+      logs.push(`・甲標的の魚雷が泊地施設・係留船舶に命中し、${targetBase.short}の弾薬・燃料備蓄に被害。`);
+    } else logs.push('・甲標的は防潜網・哨戒艇に阻まれ、戦果なく自沈。');
+    return { ok: true, hit, logs };
+  }
+
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole,
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, DAMAGE_CATEGORIES,
-    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding
+    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, launchMidgetStrike
   };
 })(window);

@@ -2,7 +2,7 @@
   const cui = global.SolomonCommonUI || {};
   const { $, bindAll, openModal, closeModal, isFriendlyOwner, mkSelect, mkFilterBar } = cui;
 
-  let activeTreeTab = 'naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
+  let activeTreeTab = 'weapon_naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
   let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
   let activeAirFilter = 'all', activeGroundFilter = 'all', activeDockShipFilter = 'all', facilityBaseId = 'tokyo';
   let activeConvoyTab = 'sea';
@@ -140,7 +140,7 @@
     const bonusStripHtml = `<div class="hoi-bonus-strip"><span style="color:#7dd3fc;font-weight:bold;white-space:nowrap;">[適用中ボーナス]</span>${activeSummary.map((it) => `<span class="hoi-bonus-pill">${cleanLabel(it.label)}: <b>${it.value}</b></span>`).join('')}</div>`;
 
     let extraCtrlHtml = '';
-    if (activeTreeTab === 'naval') {
+    if (activeTreeTab === 'weapon_naval') {
       const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
       extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
@@ -185,7 +185,8 @@
           const foc = (fState.activeResearchKeys || []).includes(n.key);
           const avail = !unl && !lockedByEx && prereqOk && yearOk;
           const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : foc ? 'active-research' : avail ? 'available' : ''} ${dimCls} ${selCls}`;
-          const statusTag = unl ? '[実用化]' : lockedByEx ? '[排他ロック]' : `${Math.round(prog)}/${n.requiredDays}日`;
+          const stage = treeApi?.getWeaponStage ? treeApi.getWeaponStage(fState, n) : null;
+          const statusTag = unl ? '[量産]' : lockedByEx ? '[排他ロック]' : `${stage ? stage.label + ' ' : ''}${Math.round(prog)}/${n.requiredDays}日`;
           const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>` : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
           gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
         }
@@ -203,6 +204,8 @@
       const details = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(selNode, side, fState) : { lines: [], exclusiveNames: [], leadsToNames: [] };
       const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${cleanLabel(ln.cat)}]</span> <b>${cleanLabel(ln.label)}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">[注意] 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
+      const kit = treeApi?.WEAPON_MOD_KITS?.[selNode.key];
+      const kitHtml = kit ? `<div style="font-size:9.5px;color:#fde68a;margin-top:4px;"><b>if改修:</b> ${kit.label}（${kit.tradeoff}）生産組み込み可 ${unl ? `<button type="button" class="chip ok" style="padding:2px 8px;" data-refit-kit="${selNode.key}">現地改修（最大24）</button>` : '（開発完了で現地改修可）'}</div>` : '';
       const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;"><b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
       const isFocused = (fState.activeResearchKeys || []).includes(selNode.key);
       const inspActionHtml = unl ? '<span style="color:#4ade80;font-weight:bold;">[習得・適用済み]</span>'
@@ -211,7 +214,7 @@
         : (prereqOk && yearOk) ? `<button type="button" class="chip ${isFocused ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${isFocused ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
         : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
 
-      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}</div>`;
+      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}${kitHtml}</div>`;
     }
 
     const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">[警告] ${treeNotice}</div>` : '';
@@ -223,6 +226,7 @@
     bindAll(body, 'data-doc-branch', (br, el) => { activeDoctrineBranch = br; const colIdx = Number(el?.dataset?.scrollCol || 0); renderTechModal(ctxObj); const vp = $('hoi-tree-viewport'); if (vp) vp.scrollLeft = Math.max(0, colIdx * 216 - 20); });
     bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(ctxObj); } });
     bindAll(body, 'data-doc-key', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) { treeNotice = r.reason; renderTechModal(ctxObj); return; } addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(ctxObj); });
+    bindAll(body, 'data-refit-kit', (k) => { treeNotice = ''; const r = treeApi.applyFieldRefit(strategicState, side, k); if (!r.ok) treeNotice = r.reason; else addStratLog(r.summary, 'tech'); renderTechModal(ctxObj); });
     bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); });
 
     attachTreeDragScroll($('hoi-tree-viewport'));

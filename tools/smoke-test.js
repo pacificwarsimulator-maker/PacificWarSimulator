@@ -881,5 +881,33 @@ try {
     createdModal?.innerHTML?.slice(0, 120));
 } catch (e) { check('識別図譜が描画できる', false, e.stack); }
 
+
+console.log('[6] 兵器カタログ・兵器開発ツリー');
+try {
+  const tree = globalThis.SolomonTechTree;
+  const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  const zeroLine = tree.WEAPON_LINEAGES.zero;
+  check('零戦系譜が一一型から六二型まで揃う', zeroLine.every((k) => air[k]) && zeroLine[0] === 'zero_11' && zeroLine.at(-1) === 'zero_62', zeroLine.join('>'));
+  const wAir = tree.getTreeNodesByTab('JP', 'weapon_air'), baseAir = tree.getTreeNodesByTab('JP', 'air');
+  check('兵器タブに零戦派生型ノードがあり基礎タブに兵器が混ざらない', wAir.some((n) => n.key === 'jp_wpn_zero_52c') && baseAir.every((n) => !tree.isWeaponNode(n)), `weapon_air=${wAir.length} air=${baseAir.length}`);
+  check('陸海空兵器タブが日米とも存在', ['weapon_naval','weapon_army','weapon_air'].every((t) => tree.getTreeNodesByTab('JP', t).length > 5 && tree.getTreeNodesByTab('US', t).length > 5));
+  const f = { unlockedTechs: [], techProgress: { jp_wpn_zero_11: 60 } };
+  const node = wAir.find((n) => n.key === 'jp_wpn_zero_11');
+  check('設計→試作→量産の段階表示', ['設計','試作','量産準備'].includes(tree.getWeaponStage(f, node).label) && tree.getWeaponStage({ unlockedTechs: ['jp_wpn_zero_11'] }, node).label === '量産');
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_mod_zero_armor'];
+  st.stockpile.aircraft.zero_52 = 10;
+  const refit = tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor');
+  check('if改修の現地改修で旧型が改修型へ変換', refit.ok && refit.converted === 10 && st.stockpile.aircraft.zero_armor === 10 && st.stockpile.aircraft.zero_52 === 0, JSON.stringify(refit));
+  const ships = globalThis.SolomonShips;
+  const mother = { name: '伊号母潜', classKey: 'i_boat_c_ss', sunk: false };
+  const midget = ships.launchMidgetStrike({ ships: [mother] }, { name: '敵泊地', short: '敵泊地', ammo: 100, fuel: 100 });
+  check('甲標的が母潜から発進し搭載艇を消費', midget.ok && mother.midgetCount === 0, JSON.stringify(midget));
+  const reqKeys = new Set([...Object.values(air), ...Object.values(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.values(ships.SHIP_CLASSES)].map((x) => x.build?.reqTech).filter(Boolean));
+  const nodeKeys = new Set([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key));
+  const missing = [...reqKeys].filter((k) => !nodeKeys.has(k));
+  check('全兵器の reqTech に対応ノードがある（未配線なし）', missing.length === 0, missing.join(','));
+} catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
