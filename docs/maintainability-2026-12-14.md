@@ -14,8 +14,8 @@
 
 ## 提案（未実施・要判断）
 1. ~~兵器ノード144件を各兵器の build から生成~~ 実施済み（2026-12-14）。`build.dev`（seq付き）から生成し、生成前後のノード定義は順序含め完全一致を確認。詳細は docs/weapon-catalog-design.md の生成方式の節。
-2. 航空パネル二重実装（戦略/ショート）の ui/air-panel.js への共通化（−50〜70行、同種欠陥防止効果大）。
-3. 地図ヘルパー重複15関数。まず tryPlaceLabel/drawPillBadge/expandCoastPolygon の3つ（約−40行）から。投影定数が違うためパラメータ注入が必要。
+2. ~~航空パネル二重実装（戦略/ショート）の ui/air-panel.js への共通化~~ 実施済み（2026-12-14）。扇形索敵・攻撃発進・直掩配分・兵装転換・発進ログを SolomonAirPanel へ一本化し、画面差異は variant とコールバック／extraHtml で吸収。常設命令欄と原子爆弾命令は戦略画面固有のため strategic.html に残置。
+3. 地図ヘルパー重複15関数。~~まず tryPlaceLabel/drawPillBadge/expandCoastPolygon の3つ~~ 実施済み（2026-12-14、map/map-helpers.js の SolomonMapHelpers。ラベル余白は bounds、海岸線は profile で注入し描画結果は従来同一）。残り12関数は投影定数・状態依存が強いため段階共通化の次段とする。
 4. 解禁判定の一本化: カタログ側 build.reqTech とノード側 effect.unlock* の二重ゲート（AND）。どちらを正とするか決めて寄せる。
 5. 未接続フィールドの判断: groundModernized（表示のみ）、fuelUsePerDay（36種）、landingBonus（9種）、lineage/variantOf（WEAPON_LINEAGES と二重化）。接続するか消すか仕様判断。
 6. インラインJSを ui/strategic-app.js 等へ切り出し → ESLint（正確性ルールのみ: no-undef/no-dupe-keys/no-unreachable 等、整形ルールなし）導入。CI は package.json + npm ci + lint 追加。

@@ -30,8 +30,8 @@ const loadOrder = [
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
-  'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/strategic-map.js', 'map/solomon-map.js',
-  'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
+  'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/strategic-map.js', 'map/solomon-map.js',
+  'ui/common.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
 // 同名上書き検出: 各モジュール読み込み前後で Solomon* グローバルのキーを比較し、
@@ -56,7 +56,7 @@ for (const f of loadOrder) {
 for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
-  'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  'SolomonMapHelpers', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 
@@ -691,9 +691,10 @@ try {
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   check('指揮画面ターン進行に常設命令が配線されている',
     indexHtml.includes('processStandingOrdersHour') && indexHtml.includes('reconcileStandingFlights'));
+  const airPanelSrc = fs.readFileSync(path.join(root, 'ui/air-panel.js'), 'utf8');
   check('指揮画面索敵UIが8線・二段索敵・夜間索敵ドクトリンに追随する',
-    indexHtml.includes('[1, 2, 3, 4, 5, 6, 7, 8]') && indexHtml.includes('data-rc-twostage')
-    && indexHtml.includes('reconCap.nightRecon'));
+    airPanelSrc.includes('[1, 2, 3, 4, 5, 6, 7, 8]') && airPanelSrc.includes('data-rc-twostage')
+    && indexHtml.includes('reconCap.nightRecon') && indexHtml.includes('SolomonAirPanel'));
   check('指揮画面が戦略系モジュールを読み込まない',
     !['strategic-economy', 'strategic-stockpile', 'strategic-trade', 'strategic-transport']
       .some((f) => indexHtml.includes(`game/${f}.js`)));
@@ -856,6 +857,35 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
     for (const n of names) { if (seen.has(n)) dupFns.push(`${f}:${n}`); seen.add(n); }
   }
   check('同一ファイル内に同名関数宣言がない', dupFns.length === 0, dupFns.join(','));
+  // 航空パネル共通化（戦略/戦術）: 両variantで索敵・攻撃・直掩の操作要素が描画される
+  {
+    const airPanel = globalThis.SolomonAirPanel, airApi = globalThis.SolomonAircraft;
+    const base = state.bases.find((b) => b.owner === 'JP' && (b.airbaseLv || 0) > 0 && Object.values(b.airUnits || {}).some((c) => c > 0));
+    for (const variant of ['strategic', 'tactical']) {
+      const rp = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false };
+      const recon = airPanel.buildReconHtml({ api, airApi, sourceType: 'base', unit: base, reconParams: rp, factions: state.factions, variant });
+      check(`航空パネル(${variant})扇形索敵が描画される`, recon.html.includes('扇形索敵指令') && recon.html.includes('data-rc-lines') && recon.html.includes('索敵隊発進'));
+      const so = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
+      const strike = airPanel.buildStrikeHtml({ api, airApi, sourceType: 'base', unit: base, strikeOrdnance: so, factions: state.factions, variant, getFactionOf: (o) => state.factions[o] });
+      check(`航空パネル(${variant})攻撃発進が描画される`, strike.html.includes('data-base-strike-mode') && (strike.html.includes('攻撃発進指令') || strike.html.includes('戦闘機銃撃指令')));
+      const capHtml = airPanel.buildCapHtml({ airApi, sourceType: 'base', unit: base, attrName: 'data-x-cap', variant });
+      check(`航空パネル(${variant})直掩配分が描画される`, capHtml === '' || capHtml.includes('data-x-cap'));
+    }
+    // 地図ヘルパー共通化: 両profileで海岸線展開が決定的に一致し、ラベル配置が余白で弾かれる
+    const mh = globalThis.SolomonMapHelpers;
+    const poly = [[0, 140], [1, 141], [2, 140], [1, 139]];
+    for (const profile of ['solomon', 'strategic']) {
+      const e1 = mh.expandCoastPolygon(poly, 7, 'rias', profile, (lon) => lon);
+      const e2 = mh.expandCoastPolygon(poly, 7, 'rias', profile, (lon) => lon);
+      check(`地図ヘルパー(${profile})海岸線展開が決定的`, e1.coords.length > poly.length && JSON.stringify(e1.coords) === JSON.stringify(e2.coords) && !!e1.bbox);
+    }
+    const ctxStub = { font: '', measureText: (t) => ({ width: t.length * 6 }), fillRect() {}, strokeRect() {}, fillText() {} };
+    const bounds = { left: 28, right: 10, top: 36, bottom: 22, cornerRight: 54, cornerBottom: 128 };
+    const occ = [];
+    check('地図ヘルパーラベル配置と余白判定', !!mh.tryPlaceLabel(ctxStub, 'テスト', 100, 100, '9px sans-serif', 400, 400, occ, 12, 2, 9, bounds)
+      && mh.tryPlaceLabel(ctxStub, 'テスト', 100, 100, '9px sans-serif', 400, 400, occ, 12, 2, 9, bounds) === null
+      && mh.tryPlaceLabel(ctxStub, 'テスト', 5, 100, '9px sans-serif', 400, 400, [], 12, 2, 9, bounds) === null);
+  }
 }
 
 console.log('[5] UI描画チェック');

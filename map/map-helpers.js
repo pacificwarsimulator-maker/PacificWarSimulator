@@ -1,0 +1,74 @@
+// 地図描画ヘルパー共通部品（戦略マップ map/strategic-map.js / 戦術マップ map/solomon-map.js 共用）
+// ラベル配置・ピルバッジ・海岸線ポリゴン展開を一本化する。
+// 画面ごとの差異（ラベル余白、ヒット矩形記録、海岸線の分割数・振幅・ハッシュ）は
+// bounds / onPlaced / profile パラメータで吸収し、描画結果は従来と同一に保つ。
+(function (global) {
+  'use strict';
+
+  // ラベル矩形を占有リストへ登録できれば rect を、できなければ null を返す。
+  // bounds: { left, right, top, bottom, cornerRight, cornerBottom }（画面端からの余白px）
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds) {
+    ctx.font = font;
+    const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
+    if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
+    if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
+    if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    occupied.push(rect);
+    return rect;
+  }
+
+  // 背景付きラベル。配置できたら true。onPlaced(rect) でヒット矩形等を記録できる。
+  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, bounds, onPlaced = null) {
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds);
+    if (!rect) return false;
+    ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
+    ctx.fillStyle = textColor; ctx.fillText(text, x, y);
+    if (onPlaced) onPlaced(rect);
+    return true;
+  }
+
+  // 海岸線ポリゴンの平滑展開（Catmull-Rom系＋決定論的ゆらぎ）。
+  // profile 'solomon': ソロモン海域用（分割7/10、振幅は緯度経度スケール）
+  // profile 'strategic': 戦略マップ用（分割8/10/14、環礁対応、経度正規化は呼び出し側指定）
+  function expandCoastPolygon(coords, seed, coastType = 'smooth', profile = 'solomon', normalizeLon = null) {
+    const pts = normalizeLon ? coords.map(([lat, lon]) => [lat, normalizeLon(lon)]) : coords;
+    const n = pts.length;
+    if (n < 3) return { coords: pts, bbox: null };
+    const isRias = coastType === 'rias', isAtoll = coastType === 'atoll';
+    let sub, tension, ampAt;
+    if (profile === 'strategic') {
+      sub = isRias ? 14 : isAtoll ? 8 : 10;
+      tension = isRias ? 0.32 : isAtoll ? 0.46 : 0.40;
+      const ampMax = isRias ? 0.16 : isAtoll ? 0.018 : 0.065;
+      const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453123; return (v - Math.floor(v)) * 2 - 1; };
+      ampAt = (idx, segLen, t) => Math.min(ampMax, segLen * 0.12) * Math.sin(Math.PI * t) * (hash(idx, 1.3) * 0.54 + hash(idx * 2.1, 4.7) * 0.28 + hash(idx * 4.3, 9.1) * 0.18);
+    } else {
+      sub = isRias ? 10 : 7;
+      tension = isRias ? 0.34 : 0.42;
+      const ampScale = isRias ? 0.0038 : 0.0012;
+      ampAt = (idx, segLen, t) => {
+        const h1 = Math.sin(idx * 73.1 + seed * 197.3) * 43758.5453, h2 = Math.sin(idx * 191.7 + seed * 419.1) * 29183.1234;
+        return Math.min(ampScale, segLen * 0.09) * Math.sin(Math.PI * t) * (((h1 - Math.floor(h1)) * 2 - 1) * 0.72 + ((h2 - Math.floor(h2)) * 2 - 1) * 0.28);
+      };
+    }
+    const dense = [];
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1], len = Math.hypot(dLat, dLon) || 0.01, segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const nLat = -dLon / len, nLon = dLat / len, m1Lat = tension * dLat, m1Lon = tension * dLon, m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
+      for (let s = 0; s < sub; s++) {
+        const t = s / sub, t2 = t * t, t3 = t2 * t, idx = i * sub + s;
+        const amp = ampAt(idx, segLen, t);
+        const lat = (2 * t3 - 3 * t2 + 1) * p1[0] + (t3 - 2 * t2 + t) * m1Lat + (-2 * t3 + 3 * t2) * p2[0] + (t3 - t2) * m2Lat + nLat * amp;
+        const lon = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1Lon + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2Lon + nLon * amp;
+        dense.push([lat, lon]);
+        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat); minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
+      }
+    }
+    return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
+  }
+
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, expandCoastPolygon };
+})(window);

@@ -66,29 +66,7 @@
     return null;
   }
 
-  function expandCoastPolygon(baseCoords, seed, coastType = 'smooth') {
-    const n = baseCoords.length;
-    if (n < 3) return { coords: baseCoords, bbox: null };
-    const isRias = coastType === 'rias', sub = isRias ? 10 : 7, tension = isRias ? 0.34 : 0.42, ampScale = isRias ? 0.0038 : 0.0012, dense = [];
-    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-
-    for (let i = 0; i < n; i++) {
-      const p0 = baseCoords[(i - 1 + n) % n], p1 = baseCoords[i], p2 = baseCoords[(i + 1) % n], p3 = baseCoords[(i + 2) % n];
-      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1], len = Math.hypot(dLat, dLon) || 0.01, segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-      const nLat = -dLon / len, nLon = dLat / len, m1Lat = tension * dLat, m1Lon = tension * dLon, m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
-
-      for (let s = 0; s < sub; s++) {
-        const t = s / sub, t2 = t * t, t3 = t2 * t, idx = i * sub + s;
-        const h1 = Math.sin(idx * 73.1 + seed * 197.3) * 43758.5453, h2 = Math.sin(idx * 191.7 + seed * 419.1) * 29183.1234;
-        const amp = Math.min(ampScale, segLen * 0.09) * Math.sin(Math.PI * t) * (((h1 - Math.floor(h1)) * 2 - 1) * 0.72 + ((h2 - Math.floor(h2)) * 2 - 1) * 0.28);
-        const lat = (2 * t3 - 3 * t2 + 1) * p1[0] + (t3 - 2 * t2 + t) * m1Lat + (-2 * t3 + 3 * t2) * p2[0] + (t3 - t2) * m2Lat + nLat * amp;
-        const lon = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1Lon + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2Lon + nLon * amp;
-        dense.push([lat, lon]);
-        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat); minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
-      }
-    }
-    return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
-  }
+  const expandCoastPolygon = (baseCoords, seed, coastType = 'smooth') => window.SolomonMapHelpers.expandCoastPolygon(baseCoords, seed, coastType, 'solomon');
 
   const BATHYMETRY = [
     ['trench', [-6.45,148.40,-6.65,150.20,-6.40,152.10,-5.60,153.50,-6.35,154.35,-7.35,155.30,-8.55,156.55,-9.65,158.40,-10.65,160.35,-11.45,162.40,-12.10,162.10,-11.20,160.05,-10.15,158.10,-8.95,156.10,-7.65,154.75,-6.65,153.75,-6.05,153.20,-6.85,151.90,-7.10,150.00,-6.85,148.20]],
@@ -267,23 +245,11 @@
 
   const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };
 
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) {
-    ctx.font = font;
-    const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
-    if (rect.x < 28 || rect.x + rect.w > w - 10 || rect.y < 36 || rect.y + rect.h > h - 22) return null;
-    if (rect.x + rect.w > w - 54 && rect.y + rect.h > h - 128) return null;
-    if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
-    occupied.push(rect);
-    return rect;
-  }
-
-  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) {
-    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9);
-    if (!rect) return;
-    ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
-    ctx.fillStyle = textColor; ctx.fillText(text, x, y);
-  }
+  const LABEL_BOUNDS = { left: 28, right: 10, top: 36, bottom: 22, cornerRight: 54, cornerBottom: 128 };
+  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) =>
+    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS);
+  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) =>
+    window.SolomonMapHelpers.drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH, LABEL_BOUNDS);
 
   function drawDynamicTerrain(ctx, w, h) {
     // 実海岸線（Natural Earth 50m）を接触点中心で切り出して描く

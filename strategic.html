@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxnbn1ki">
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxnbs7zd">
 </head>
 <body>
 
@@ -141,38 +141,40 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/ships.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/ships-jp.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/ships-allies.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/aircraft.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/ground.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/tech-tree.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/historical-systems.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/logistics.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/recon-combat.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/strategic-economy.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/strategic-stockpile.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/strategic-trade.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/strategic-transport.js?v=20261214-mxnbn1ki"></script>
-<script src="./game/strategic-ai.js?v=20261214-mxnbn1ki"></script>
-<script src="./data/strategic-world.js?v=20261214-mxnbn1ki"></script>
-<script src="./map/coastline-data.js?v=20261214-mxnbn1ki"></script>
-<script src="./map/sea-route.js?v=20261214-mxnbn1ki"></script>
-<script src="./map/strategic-map.js?v=20261214-mxnbn1ki"></script>
-<script src="./ui/common.js?v=20261214-mxnbn1ki"></script>
-<script src="./ui/tactical-battle.js?v=20261214-mxnbn1ki"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxnbn1ki"></script>
-<script src="./ui/strategic-modals.js?v=20261214-mxnbn1ki"></script>
+<script src="./game/rng.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/ships.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/ships-jp.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/ships-allies.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/aircraft.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/ground.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/tech-tree.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/historical-systems.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/logistics.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/recon-combat.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/strategic-economy.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/strategic-stockpile.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/strategic-trade.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/strategic-transport.js?v=20261214-mxnbs7zd"></script>
+<script src="./game/strategic-ai.js?v=20261214-mxnbs7zd"></script>
+<script src="./data/strategic-world.js?v=20261214-mxnbs7zd"></script>
+<script src="./map/coastline-data.js?v=20261214-mxnbs7zd"></script>
+<script src="./map/sea-route.js?v=20261214-mxnbs7zd"></script>
+<script src="./map/map-helpers.js?v=20261214-mxnbs7zd"></script>
+<script src="./map/strategic-map.js?v=20261214-mxnbs7zd"></script>
+<script src="./ui/common.js?v=20261214-mxnbs7zd"></script>
+<script src="./ui/air-panel.js?v=20261214-mxnbs7zd"></script>
+<script src="./ui/tactical-battle.js?v=20261214-mxnbs7zd"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxnbs7zd"></script>
+<script src="./ui/strategic-modals.js?v=20261214-mxnbs7zd"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround, treeApi = window.SolomonTechTree;
   const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, tacUi = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle) {
+  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers) {
     window.__PWS_RENDER_BOOT_ERROR__?.('必須モジュールの初期化が未完了のため起動を停止しました。');
     return;
   }
@@ -411,7 +413,6 @@
       const bd = airApi.getAirStatusBreakdown ? airApi.getAirStatusBreakdown(sourceType, unit) : { readyMap: {}, readyTotal: 0, cap: 0 };
       if (bd.readyTotal <= 0 && sourceType === 'fleet') return '';
       const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
-      const al = airApi.getCapAndEscortAllocation?.(sourceType, unit);
       const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions);
       const readyMap = airApi.getReadyAirMap(sourceType, unit, false);
       const canStrike = Boolean(airApi.hasStrikeAircraft?.(readyMap) || airApi.hasFighterAircraft?.(readyMap));
@@ -419,35 +420,17 @@
       let html = `<div style="margin-top:5px;border-top:1px dashed rgba(125,211,252,0.4);padding-top:4px;font-size:10px;"><b>航空作戦</b>（稼働${bd.readyTotal}機${bd.cap ? `/${bd.cap}機` : ''}: ${airApi.formatAirSummary(bd.readyMap)}）`;
       if (activeFlights.length) html += `<br><span style="color:#7dd3fc;">出撃中: ${activeFlights.map((fl) => fl.name).join('・')}（ターン進行で解決）</span>`;
       if (sourceType === 'fleet') html += `<div class="chip-row"><button type="button" class="chip ${unit.radioSilence === false ? 'active' : ''}" data-air-silence="1">${unit.radioSilence === false ? '無線封止解除中' : '無線封止中（発進不可）'}</button></div>`;
-      if (al && al.totalFighters > 0) html += `<div>直掩/護衛配分: <b>直掩${al.capReserved}機(${al.capPct}%) / 護衛${al.escortAvail}機(${al.escortPct}%)</b></div><div class="chip-row">${[0, 0.25, 0.5, 0.75, 1].map((r) => `<button type="button" class="chip ${Math.abs(al.capRatio - r) < 0.05 ? 'active' : ''}" data-air-cap="${r}">直掩${Math.round(r * 100)}%</button>`).join('')}</div>`;
+      html += window.SolomonAirPanel.buildCapHtml({ airApi, sourceType, unit, attrName: 'data-air-cap', variant: 'strategic' });
       if (hasTorp) html += `<div>兵装: <b>${ord.rearmTurnsLeft > 0 ? `転換中（残${ord.rearmTurnsLeft}時間）` : ord.mode === 'torpedo' ? '雷装（航空魚雷）' : '爆装（大型爆弾）'}</b> <button type="button" class="chip" data-air-rearm="1" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換（1時間）' : '雷装へ転換（1時間）'}</button></div>`;
       html += `<div class="chip-row">${reconCap.maxLines > 0 ? `<button type="button" class="chip ${airOrderMode === 'recon' ? 'active' : ''}" data-air-mode="recon">扇形索敵</button>` : ''}${canStrike ? `<button type="button" class="chip warn ${airOrderMode === 'strike' ? 'active' : ''}" data-air-mode="strike">攻撃発進</button>` : ''}</div>`;
+      const airPanel = window.SolomonAirPanel;
       if (airOrderMode === 'recon' && reconCap.maxLines > 0) {
-        reconParams.lineCount = Math.max(1, Math.min(reconCap.maxLines, reconParams.lineCount || 3));
-        const capAl = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions);
-        reconParams.rangeNm = Math.max(60, Math.min(capAl.maxRangeNm, reconParams.rangeNm || 300));
-        const distPresets = [200, 300, 420, capAl.maxRangeNm].filter((v, i, arr) => v <= capAl.maxRangeNm && arr.indexOf(v) === i);
-        html += `<div style="color:#b7eb8f;"><b>扇形索敵指令</b>（海図タップで方角・距離指定）</div>`
-          + `<div>中心方位: <b>${String(Math.round(reconParams.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(reconParams.bearingDeg)})</b> <button type="button" class="chip" data-rc-deg="-15">-15°</button><button type="button" class="chip" data-rc-deg="15">+15°</button></div>`
-          + `<div>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</div><div class="chip-row">${distPresets.map((d) => `<button type="button" class="chip ${reconParams.rangeNm === d ? 'active' : ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm ? `最大(${d})` : `${d}nm`}</button>`).join('')}</div>`
-          + `<div>扇の開き角: <b>${reconParams.lineCount === 1 ? '0°(単線)' : `${reconParams.spreadDeg}°`}</b></div><div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1 ? 'active' : ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>`
-          + `<div>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</div><div class="chip-row">${[1, 2, 3, 4, 5, 6, 7, 8].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
-          + (capAl.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（第二波は近距離・少数）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`)
-          + `<div class="chip-row"><button type="button" class="chip ok" data-rc-launch="1">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '・二段' : ''}）</button></div>`;
+        html += airPanel.buildReconHtml({ api, airApi, sourceType, unit, reconParams, factions: strategicState.factions, variant: 'strategic' }).html;
       }
       if (airOrderMode === 'strike' && canStrike) {
-        const hasB = Boolean(airApi.hasStrikeAircraft?.(readyMap)), hasF = Boolean(airApi.hasFighterAircraft?.(readyMap));
-        if (!hasB && hasF) strikeOrdnance.waveType = 'fighter_only'; else if (hasB && !hasF) strikeOrdnance.waveType = 'standard';
-        const isFtrOnly = strikeOrdnance.waveType === 'fighter_only';
-        const bombSide = api.getAllianceKey?.(unit.owner) === 'AXIS' ? 'JP' : 'US', bombProfiles = airApi.BOMB_PROFILES?.[unit.owner] || airApi.BOMB_PROFILES[bombSide];
-        const stCap = airApi.getStrikeCapability?.(sourceType, unit, strikeOrdnance, strategicState.factions);
-        html += `<div style="color:#ffa39e;"><b>${isFtrOnly ? '戦闘機銃撃指令' : '攻撃発進指令'}（敵艦隊・敵拠点・目標海域を海図でタップ）</b></div>`
-          + (hasB && hasF ? `<div class="chip-row"><button type="button" class="chip ${!isFtrOnly ? 'active' : ''}" data-wave-type="standard">標準攻撃隊</button><button type="button" class="chip ${isFtrOnly ? 'active' : ''}" data-wave-type="fighter_only">戦闘機隊のみ(低空銃撃)</button></div>` : '')
-          + (stCap?.canStrike ? `<div style="color:#fff3c4;">出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>）</div>` : `<div style="color:#ffa39e;">※直掩配分が100%のため護衛・銃撃機なし</div>`)
-          + (isFtrOnly ? '' : `<div>爆弾種別:</div><div class="chip-row"><button type="button" class="chip ${strikeOrdnance.bombType === 'ap' ? 'active' : ''}" data-bomb-type="ap">${bombProfiles.ap.label}</button><button type="button" class="chip ${strikeOrdnance.bombType === 'gp' ? 'active' : ''}" data-bomb-type="gp">${bombProfiles.gp.label}</button></div>`)
-          + `<div>敵拠点目標方針:</div><div class="chip-row"><button type="button" class="chip ${strikeOrdnance.baseTargetMode === 'airfield' ? 'active' : ''}" data-base-strike-mode="airfield">飛行場・駐機集中</button><button type="button" class="chip ${strikeOrdnance.baseTargetMode === 'troops' ? 'active' : ''}" data-base-strike-mode="troops">港湾・守備陣地制圧</button></div>`
-          + ((sourceType === 'base' && airApi.isAtomicStrikeAvailable?.(strategicState.factions, unit.owner) && Object.entries(readyMap).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k)))
-            ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：ON（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '');
+        const atomicHtml = (sourceType === 'base' && airApi.isAtomicStrikeAvailable?.(strategicState.factions, unit.owner) && Object.entries(readyMap).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k)))
+          ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：ON（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '';
+        html += airPanel.buildStrikeHtml({ api, airApi, sourceType, unit, strikeOrdnance, factions: strategicState.factions, variant: 'strategic', extraHtml: atomicHtml }).html;
       }
       html += buildStandingOrderHtml(sourceType, unit);
       return html + '</div>';
@@ -489,25 +472,19 @@
     }
     function bindAirPanel(det, sourceType, unit) {
       bindAll(det, 'data-air-silence', () => { unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); renderDetailPanel(); });
-      bindAll(det, 'data-air-cap', (v) => { airApi.ensureUnitOrdnance(sourceType, unit).capRatio = Number(v); addStratLog(`${unit.short}: 戦闘機配分を「直掩${Math.round(Number(v) * 100)}% / 護衛${Math.round((1 - Number(v)) * 100)}%」に変更。`); renderDetailPanel(); });
-      bindAll(det, 'data-air-rearm', () => { const r = airApi.startOrdnanceConversion(sourceType, unit); if (!r.ok) return addStratLog(`【警告】${r.reason}`, 'combat'); addStratLog(`【兵装転換開始】${unit.short}の攻撃機を「${r.label}」へ転換開始（完了まで1時間）。`); renderDetailPanel(); });
+      bindAll(det, 'data-air-cap', (v) => { addStratLog(window.SolomonAirPanel.applyCapRatio(airApi, sourceType, unit, v, 'に変更。')); renderDetailPanel(); });
+      bindAll(det, 'data-air-rearm', () => { const r = window.SolomonAirPanel.startRearm(airApi, sourceType, unit); if (!r.ok) return addStratLog(r.log, 'combat'); addStratLog(r.log); renderDetailPanel(); });
       bindAll(det, 'data-air-mode', (m) => { airOrderMode = airOrderMode === m ? null : m; routeAssignMode = false; renderDetailPanel(); });
-      bindAll(det, 'data-rc-deg', (v) => { reconParams.bearingDeg = (reconParams.bearingDeg + Number(v) + 360) % 360; renderDetailPanel(); });
-      bindAll(det, 'data-rc-dist', (v) => { reconParams.rangeNm = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-rc-ang', (v) => { reconParams.spreadDeg = Number(v); renderDetailPanel(); });
-      bindAll(det, 'data-rc-lines', (v) => { reconParams.lineCount = Number(v); if (reconParams.lineCount > 1 && reconParams.spreadDeg === 0) reconParams.spreadDeg = 60; renderDetailPanel(); });
-      bindAll(det, 'data-rc-twostage', () => { reconParams.twoStage = !reconParams.twoStage; renderDetailPanel(); });
+      window.SolomonAirPanel.bindReconControls({ root: det, bindAll, reconParams, refresh: renderDetailPanel, variant: 'strategic', capAl: airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions) });
       bindAll(det, 'data-rc-launch', () => {
         if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
         const res = airApi.launchReconSector(sourceType, unit, reconParams, 'day', strategicState.factions);
         if (!res.ok) return addStratLog(`【警告】偵察発進不可: ${res.reason}`, 'combat');
         strategicState.airFlights.push(...res.flights);
-        addStratLog(`【扇形索敵発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！${res.secondWaveLines ? `（二段索敵: 第一波${res.actualLines}機＋第二波${res.secondWaveLines}機・近距離${res.secondRangeNm}nmを2時間遅れで発進）` : ''}`, 'recon');
+        addStratLog(window.SolomonAirPanel.reconLaunchLog(api, unit, res), 'recon');
         airOrderMode = null; updateAll();
       });
-      bindAll(det, 'data-wave-type', (v) => { strikeOrdnance.waveType = v; renderDetailPanel(); });
-      bindAll(det, 'data-bomb-type', (v) => { strikeOrdnance.bombType = v; renderDetailPanel(); });
-      bindAll(det, 'data-base-strike-mode', (v) => { strikeOrdnance.baseTargetMode = v; renderDetailPanel(); });
+      window.SolomonAirPanel.bindStrikeControls({ root: det, bindAll, strikeOrdnance, onWaveType: renderDetailPanel, onBombType: renderDetailPanel, onBaseStrikeMode: renderDetailPanel });
       bindAll(det, 'data-atomic-toggle', async () => {
         if (!strikeOrdnance.useAtomicBomb && !await window.confirmDialog('原子爆弾の使用命令を出しますか？戦略爆撃機で敵拠点を攻撃した場合にのみ投下され、同盟単位で1回だけ使用できます。')) return;
         strikeOrdnance.useAtomicBomb = !strikeOrdnance.useAtomicBomb; renderDetailPanel();

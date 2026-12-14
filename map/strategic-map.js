@@ -62,30 +62,7 @@
   };
   const pixelToGeo = (sx, sy, w, h) => worldToGeo(w * 0.5 + (sx - w * 0.5 - view.offsetX) / view.scale, h * 0.5 + (sy - h * 0.5 - view.offsetY) / view.scale, w, h);
 
-  function expandCoastPolygon(rawCoords, seed = 1, coastType = 'smooth') {
-    const pts = rawCoords.map(([lat, lon]) => [lat, normalizeLon(lon)]), n = pts.length;
-    if (n < 3) return { coords: pts, bbox: null };
-    const isRias = coastType === 'rias', isAtoll = coastType === 'atoll';
-    const sub = isRias ? 14 : isAtoll ? 8 : 10, tension = isRias ? 0.32 : isAtoll ? 0.46 : 0.40, ampMax = isRias ? 0.16 : isAtoll ? 0.018 : 0.065;
-    const dense = [];
-    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-    const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453123; return (v - Math.floor(v)) * 2 - 1; };
-
-    for (let i = 0; i < n; i++) {
-      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-      const dLat = p2[0] - p0[0], dLon = p2[1] - p0[1], len = Math.hypot(dLat, dLon) || 0.01, segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-      const nLat = -dLon / len, nLon = dLat / len, m1Lat = tension * dLat, m1Lon = tension * dLon, m2Lat = tension * (p3[0] - p1[0]), m2Lon = tension * (p3[1] - p1[1]);
-      for (let s = 0; s < sub; s++) {
-        const t = s / sub, t2 = t * t, t3 = t2 * t, idx = i * sub + s;
-        const amp = Math.min(ampMax, segLen * 0.12) * Math.sin(Math.PI * t) * (hash(idx, 1.3) * 0.54 + hash(idx * 2.1, 4.7) * 0.28 + hash(idx * 4.3, 9.1) * 0.18);
-        const lat = (2 * t3 - 3 * t2 + 1) * p1[0] + (t3 - 2 * t2 + t) * m1Lat + (-2 * t3 + 3 * t2) * p2[0] + (t3 - t2) * m2Lat + nLat * amp;
-        const lon = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1Lon + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2Lon + nLon * amp;
-        dense.push([lat, lon]);
-        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat); minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
-      }
-    }
-    return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
-  }
+  const expandCoastPolygon = (rawCoords, seed = 1, coastType = 'smooth') => window.SolomonMapHelpers.expandCoastPolygon(rawCoords, seed, coastType, 'strategic', normalizeLon);
 
   const BATHYMETRY = [
     ['trench', [[49.5, 157.5], [43.0, 147.5], [35.5, 142.4], [26.5, 143.3], [14.0, 147.4], [11.0, 142.2], [12.5, 140.8], [25.0, 141.5], [34.5, 140.8], [41.5, 145.0], [48.5, 155.5]]],
@@ -315,24 +292,12 @@
     return nodes;
   }
 
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) {
-    ctx.font = font;
-    const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
-    if (rect.x < 18 || rect.x + rect.w > w - 12 || rect.y < 14 || rect.y + rect.h > h - 18 || (rect.x + rect.w > w - 52 && rect.y + rect.h > h - 135)) return null;
-    if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
-    occupied.push(rect);
-    return rect;
-  }
-
-  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null) {
-    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9);
-    if (!rect) return false;
-    ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
-    ctx.fillStyle = textColor; ctx.fillText(text, x, y);
-    if (hitTarget) lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item });
-    return true;
-  }
+  const LABEL_BOUNDS = { left: 18, right: 12, top: 14, bottom: 18, cornerRight: 52, cornerBottom: 135 };
+  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) =>
+    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS);
+  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null) =>
+    window.SolomonMapHelpers.drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH, LABEL_BOUNDS,
+      hitTarget ? (rect) => lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item }) : null);
 
   function drawHexagon(ctx, cx, cy, r) {
     ctx.beginPath();
