@@ -46,7 +46,7 @@
       if (!fleet) return null;
       let best = null, bestNm = maxRangeNm;
       (bases || []).forEach((b) => {
-        if (!isFriendlyOwner(b.owner, fleet.owner) || !predicate(b)) return;
+        if ((!isFriendlyOwner(b.owner, fleet.owner) && b.accessOwner !== fleet.owner) || !predicate(b)) return;
         const nm = api.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
         if (nm <= bestNm) { bestNm = nm; best = b; }
       });
@@ -59,7 +59,7 @@
     function findNearbyAirTransferBase(fleet, bases, maxRangeNm = 85.0) {
       const isAirCapable = (b) => ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0;
       if (fleet?.dockedBaseId) {
-        const db = (bases || []).find((b) => b.id === fleet.dockedBaseId && isFriendlyOwner(b.owner, fleet.owner));
+        const db = (bases || []).find((b) => b.id === fleet.dockedBaseId && (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner));
         if (db && isAirCapable(db)) return db;
       }
       return findNearbyBase(fleet, bases, maxRangeNm, isAirCapable);
@@ -108,7 +108,7 @@
         api.ensureFleetIntel(f);
         if (f.dockedBaseId === undefined) {
           const home = !isReturnedFromTactical && (st.currentTurn || 1) <= 1 && !(f.waypoints?.length)
-            ? (st.bases || []).find((b) => isFriendlyOwner(b.owner, f.owner) && b.isPort !== false && (b.portLv || 0) > 0 && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
+            ? (st.bases || []).find((b) => (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner) && b.isPort !== false && (b.portLv || 0) > 0 && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
             : null;
           f.dockedBaseId = home ? home.id : null;
           if (home) { f.lat = home.lat; f.lon = home.lon; }
@@ -436,7 +436,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
             }).join('')
           : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2)}名/日</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b> / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2*0.7)}〜${Math.round((b.beachThroughput||0)*2*1.2)}名/ターン（準備度で変動）</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
@@ -463,7 +463,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       const isOwn = f.owner === playerSide, alive = (f.ships || []).filter((sh) => !sh.sunk);
       const col = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);
       let dockedBase = f.dockedBaseId ? strategicState.bases.find((b) => b.id === f.dockedBaseId) : null;
-      if (dockedBase && (!isFriendlyOwner(dockedBase.owner, f.owner) || dockedBase.isPort === false || (dockedBase.portLv || 0) <= 0)) {
+      if (dockedBase && ((!isFriendlyOwner(dockedBase.owner, f.owner) && dockedBase.accessOwner !== f.owner) || dockedBase.isPort === false || (dockedBase.portLv || 0) <= 0)) {
         f.dockedBaseId = null;
         dockedBase = null;
       }
@@ -588,7 +588,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if ($('btn-strat-split')) $('btn-strat-split').onclick = () => ui.openStratSplitModal(f, getUiCtx());
       if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => ui.openLoadingModal(f, dockedBase, getUiCtx());
       if ($('btn-unload-cargo') && nearUnloadBase) $('btn-unload-cargo').onclick = () => {
-        const r = api.unloadFleetCargoToBase(f, nearUnloadBase, -1);
+        const r = api.unloadFleetCargoToBase(f, nearUnloadBase, curTurn);
         if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`);
         addStratLog(`【揚陸完了】${f.short}から${nearUnloadBase.short}へ揚陸（${r.summaryText}）。`, 'tech');
         updateAll();

@@ -533,7 +533,7 @@
     if (!airEntries.length) { body.innerHTML = `<div class="box">${fromBase.short}には空輸可能な航空機が配備されていません。</div>`; return openModal('ferry-modal'); }
 
     const techRangeMul = strategicState.factions?.[side]?.techBonuses?.airRangeMul || 1.0;
-    const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && isFriendlyOwner(b.owner, side) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
+    const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && (isFriendlyOwner(b.owner, side) || b.accessOwner === side) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
 
     const rowsHtml = airEntries.map(([ak, cnt]) => {
       const sp = airApi.AIRCRAFT_TYPES?.[ak], maxFerryNm = Math.round((sp?.rangeNm || 350) * 2.0 * techRangeMul);

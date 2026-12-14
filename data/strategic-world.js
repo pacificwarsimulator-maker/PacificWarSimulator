@@ -468,7 +468,11 @@
     if (!base || base.owner !== side) return false;
     if (side === 'JP') return JP_HOMELAND_BASE_IDS.has(base.id) || base.zoneId === 'zone_home_islands';
     if (side === 'US') return base.zoneId === 'zone_us_west_coast' || base.id === 'pearl_harbor';
-    return base.tier === 1;
+    // 本土は地域で明示する（tier流用だとシンガポール等の海外要衝まで本土扱いになる）
+    const HOMELAND_ZONES = { UK: [], SU: [], CN: ['zone_china_inland'], CCP: ['zone_china_inland'], NL: [], AU: ['zone_tasman'], FR: [], TH: ['zone_gulf_of_thailand'], MAN: ['zone_manchuria'], DE: [], IT: [] };
+    const zones = HOMELAND_ZONES[side];
+    if (zones) return zones.includes(base.zoneId);
+    return false;
   }
 
   const STRATEGIC_SEA_ZONES = [

@@ -708,8 +708,12 @@
       const reserveMen = Math.max(600, Math.round(homeDefTotal * 0.35));
       const otherMen = homeDefTotal - (unit.manpower || 0);
       const leaveInUnit = Math.max(0, Math.min((unit.manpower || 0) - 800, reserveMen - otherMen));
-      const maxEmbark = Math.min(6500, (unit.manpower || 0) - leaveInUnit);
-      if (maxEmbark < 800) continue;
+      // 残留守備と艦隊収容能力（既存積載を差し引く）を厳守する
+      const capMen = logi.getFleetCargoCapacity?.(fleet)?.maxTroops ?? Infinity;
+      const loadedMen = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+      const reserveCap = Math.max(0, homeDefTotal - reserveMen);
+      const maxEmbark = Math.min(6500, (unit.manpower || 0) - leaveInUnit, reserveCap, Math.max(0, capMen - loadedMen));
+      if (maxEmbark < 240) continue; // 即席上陸（収容360名）でも弱い目標には出撃できる
       const embarkEq = {};
       Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
         embarkEq[wk] = Math.floor((cnt || 0) * Math.min(1, maxEmbark / Math.max(1, unit.manpower)));
@@ -763,7 +767,7 @@
       const target = chosen.b;
       // 目標に見合う兵力だけを積む（本拠地守備の過剰な引き抜き防止）
       const embarkMen = Math.round(Math.min(maxEmbark,
-        Math.max(900, chosen.defMen * chosen.requiredRatio * 1.15, chosen.lift.maxLiftMen * 2.2)));
+        Math.max(240, chosen.defMen * chosen.requiredRatio * 1.15, chosen.lift.maxLiftMen * 2.2)));
       const detachment = splitDetachment(unit, embarkMen, turn, 'exp');
       if (!detachment) continue;
       if (detachment.whole) home.groundUnits = home.groundUnits.filter((u) => u !== unit);

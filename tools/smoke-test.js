@@ -2007,7 +2007,7 @@ try {
     // 準備度の共有・期限・敵への非共有
     const f1 = mkFleet3('JP', ['akizuki_dd']);
     const f2 = mkFleet3('JP', ['tp_transport']);
-    shipApi3.recordSharedLandingPrep(f1, manila, 4, 10);
+    shipApi3.recordSharedLandingPrep(f1, manila, 2, 9); shipApi3.recordSharedLandingPrep(f1, manila, 2, 10);
     check('ステップ3: 上陸準備度が別艦隊へ共有される', shipApi3.getLandingPrepPoints(f2, manila, 12) === 4);
     check('ステップ3: 上陸準備度は期限後に低下しやがて消える',
       shipApi3.getLandingPrepPoints(f2, manila, 20) === 2 && shipApi3.getLandingPrepPoints(f2, manila, 24) === 0);
@@ -2188,6 +2188,83 @@ try {
       Array.isArray(st7.historical.heldDecisions) && st7.historical.mobilization.JP.manpower <= hist3.mobilizationCap('JP', 'manpower', st7.historical.mobilization.JP.level));
   }
 } catch (e) { check('ステップ3勝利・人的資源・判断回帰', false, e.stack); }
+
+// ステップ3監査回帰: 浜辺共有・非交戦ゲート・本土判定・判断保留の防御・照合基準
+try {
+  const shipApiA = globalThis.SolomonShips;
+  const histA = globalThis.SolomonHistorical;
+  const mkFleetA = (owner, classKeys) => ({
+    id: `audit_${owner}_${Math.random()}`, name: '監査艦隊', short: '監査艦隊', owner, type: 'TP',
+    lat: 0, lon: 0, ammoPct: 100, fuel: 9999, maxFuel: 9999, waypoints: [],
+    ships: classKeys.map((k, i) => ({ name: `${k}_a${i}`, classKey: k }))
+  });
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const neutral = st.bases.find((b) => b.id === 'guadalcanal');
+    let landedTotal = 0;
+    for (let i = 0; i < 3; i++) {
+      const f = mkFleetA('JP', ['tp_transport', 'tp_transport', 'tp_transport']);
+      f.lat = neutral.lat; f.lon = neutral.lon;
+      f.troopLoad = [{ id: `audit_t${i}`, name: '上陸隊', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: {} }];
+      const r = shipApiA.executeAmphibiousLanding(f, neutral, 'day', 5, st.factions, null, st);
+      if (r.ok) landedTotal += r.totalLandedMen;
+    }
+    const capTotal = shipApiA.computeLandingLift(mkFleetA('JP', ['tp_transport']), neutral, st.factions, 5, [], 0).beachCapTotal;
+    check('ステップ3監査: 浜辺処理上限は艦隊分割で突破できない', landedTotal <= capTotal, `landed=${landedTotal} cap=${capTotal}`);
+    // 非交戦国への上陸は実行関数側で止まる
+    const manila = st.bases.find((b) => b.id === 'manila');
+    const f2 = mkFleetA('JP', ['tp_transport']);
+    f2.troopLoad = [{ id: 'audit_t9', name: '上陸隊', owner: 'JP', category: 'infantry', manpower: 2000, orgPct: 100, equipment: {} }];
+    const r2 = shipApiA.executeAmphibiousLanding(f2, manila, 'day', 5, st.factions, null, st);
+    check('ステップ3監査: 非交戦国への強襲上陸は実行できない', !r2.ok && manila.owner === 'US', r2.reason || '');
+    // 輸送系不在は駆逐艦多数でも360名まで
+    const ddFleet = mkFleetA('JP', Array(10).fill('akizuki_dd'));
+    const liftDd = shipApiA.computeLandingLift(ddFleet, manila, st.factions, 6,
+      [{ id: 'audit_t10', name: '即席隊', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: {} }], 4);
+    check('ステップ3監査: 輸送系不在の即席上陸は総量360名まで', liftDd.maxLiftMen <= 360, `lift=${liftDd.maxLiftMen}`);
+    // 海外要衝は本土扱いしない
+    const singapore = st.bases.find((b) => b.id === 'singapore');
+    check('ステップ3監査: シンガポール等の海外要衝は本土判定にならない',
+      world.isHomelandBase(singapore, 'UK') === false && world.isHomelandBase(st.bases.find((b) => b.id === 'tokyo'), 'JP') === true);
+    // 準備度増加は1ターン+2まで、消費は交互艦隊でも共有される
+    const fA = mkFleetA('JP', ['akizuki_dd']); const fB = mkFleetA('JP', ['akizuki_dd']);
+    const target = st.bases.find((b) => b.id === 'rabaul');
+    shipApiA.recordSharedLandingPrep(fA, target, 2, 20);
+    shipApiA.recordSharedLandingPrep(fB, target, 2, 20);
+    check('ステップ3監査: 準備度増加は1ターン合計+2まで', shipApiA.getLandingPrepPoints(fA, target, 20) === 2);
+  }
+  {
+    // 判断: 泰緬鉄道は起点友好必須・公路で時機逸失にならない・retry可視化・期限ガード
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1942; st.eraMonth = 6; st.currentTurn = 900;
+    const rangoon = st.bases.find((b) => b.id === 'rangoon'); rangoon.owner = 'JP';
+    const r = histA.startRailwayConstruction(st, 'bangkok', 'newRail', 'rangoon', { waiveEngineers: true, owner: 'JP' });
+    check('ステップ3監査: 泰緬鉄道は起点バンコク友好でなければ着工できない', !r.ok, r.reason || '');
+    st.facilityQueue = [{ kind: 'railwayConstruction', constructionKind: 'newRoad', railwayId: 'bangkok|rangoon' }];
+    histA.processHistoricalSystems(st, { year: 1942, month: 6 }, []);
+    check('ステップ3監査: 公路工事で泰緬鉄道判断は時機逸失にならない',
+      st.historical.decisionsDone.thai_burma_railway !== 'expired');
+    const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st2.eraYear = 1945; st2.eraMonth = 6;
+    const r2 = histA.applyDecision(st2, 'tripartite', true, []);
+    check('ステップ3監査: 期限切れ判断は実行できない', !r2.ok && st2.historical.decisionsDone.tripartite === 'expired');
+    // 状態正規化: pendingに実行済み・重複・未知IDが残らない
+    const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st3.historical.decisionsDone = { tripartite: 'accepted' };
+    st3.historical.pendingDecisions = ['tripartite', 'tripartite', 'unknown_id', 'wang_regime'];
+    st3.historical.heldDecisions = ['wang_regime', 'unknown_id'];
+    histA.ensureHistoricalSystems(st3);
+    check('ステップ3監査: 判断状態が正規化される',
+      JSON.stringify(st3.historical.pendingDecisions) === JSON.stringify(['wang_regime']) && st3.historical.heldDecisions.length === 0);
+    // ヴィシー化だけでは外交スコアが増えない
+    const st4 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const before = histA.strategicScore(st4, 'JP').diplomacy;
+    histA.processHistoricalSystems(st4, { year: 1940, month: 6 }, []);
+    check('ステップ3監査: 仏印進駐なしでは外交スコアが増えない',
+      histA.strategicScore(st4, 'JP').diplomacy === before,
+      `${before}->${histA.strategicScore(st4, 'JP').diplomacy}`);
+  }
+} catch (e) { check('ステップ3監査回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

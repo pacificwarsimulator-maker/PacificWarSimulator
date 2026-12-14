@@ -58,7 +58,7 @@ steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,ci
 const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
 northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英の部分禁輸を招きます。'},
-tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟を締結しますか？独伊との連携と技術供与は強まりますが、米英関係が悪化し禁輸が進みます。'},
+tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟を締結しますか？独伊との連携（同盟化による貿易優遇）は強まりますが、米英関係が悪化し禁輸が進みます。'},
 soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（現行仕様では援助量への直接効果はありません）'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
@@ -179,6 +179,10 @@ if (!Array.isArray(h.heldDecisions)) h.heldDecisions=[];
 h.heldDecisions=h.heldDecisions.filter((id)=>DECISIONS[id]&&!h.pendingDecisions.includes(id));
 if (!h.decisionsDone||typeof h.decisionsDone!=='object') h.decisionsDone={};
 if (!h.decisionRetryAfter||typeof h.decisionRetryAfter!=='object') h.decisionRetryAfter={};
+// 判断状態の正規化（重複・未知ID・実行済みのpending/held残留でモーダルが詰まないように）
+const normDecisions=(list)=>[...new Set(list.filter((id)=>DECISIONS[id]&&h.decisionsDone[id]!=='accepted'&&h.decisionsDone[id]!=='expired'))];
+h.pendingDecisions=normDecisions(h.pendingDecisions);
+h.heldDecisions=normDecisions(h.heldDecisions).filter((id)=>!h.pendingDecisions.includes(id));
 if (!h.objectives||typeof h.objectives!=='object') h.objectives={};
 if (!h.shipping) h.shipping={};
 FACTIONS.forEach((side)=>{
@@ -354,8 +358,8 @@ const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm
 if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
 if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
 if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally';
-if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon')
-||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon');
+if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon'&&q.constructionKind==='newRail')
+||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon'&&r.kind==='railway');
 return false;
 }
 function queueDecision(state,id,logs) {
@@ -398,10 +402,10 @@ return Object.keys(DECISIONS).map((id)=>{
 const def=DECISIONS[id];
 const status=h.decisionsDone[id]==='accepted'?'accepted':h.decisionsDone[id]==='expired'?'expired'
 :h.pendingDecisions.includes(id)?'pending':h.heldDecisions.includes(id)?'held'
-:h.decisionsDone[id]==='declined'?'declined':'future';
+:h.decisionsDone[id]==='declined'?'declined':(h.decisionRetryAfter?.[id]||0)>turn?'retry':'future';
 return{id,title:def.title,category:def.category||'外交判断',year:def.year,month:def.month,status,
 retryAfterTurn:h.decisionRetryAfter?.[id]||0,retryInTurns:Math.max(0,(h.decisionRetryAfter?.[id]||0)-turn),
-canReconsider:['held','declined','pending'].includes(status)};
+canReconsider:['held','declined','pending','retry'].includes(status)};
 }).filter((d)=>d.status!=='future');
 }
 function findRefitTarget(state,def) {
@@ -426,6 +430,7 @@ function applyDecision(state,id,accept,logs=[]) {
 const h=ensureHistoricalSystems(state);
 if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
 if(h.decisionsDone[id]==='accepted')return{ok:true,already:true};
+if(accept&&decisionExpired(state,id)){h.decisionsDone[id]='expired';h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);h.heldDecisions=h.heldDecisions.filter(x=>x!==id);logs.push(`${DECISIONS[id].title}は時機を逸したため実行できません。`);return{ok:false,reason:'時機を逸しています。'};}
 h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);
 h.heldDecisions=h.heldDecisions.filter(x=>x!==id);
 if (!accept) {
@@ -502,6 +507,7 @@ if(['ally','united_front','puppet'].includes(cur))return;
 setPair(state,x,y,{alignment:'co_belligerent'});
 }));
 h.pacificWarTransitionDone=true;h.flags.pacificWar=true;
+setPair(state,'US','DE',{alignment:'hostile',war:true}); setPair(state,'US','IT',{alignment:'hostile',war:true}); // 独伊の対米宣戦（1941年12月）
 queueDecision(state,'thai_access',logs);
 logs.push('【太平洋戦争勃発】日満は米英蘭豪と交戦状態に入り、米英蘭豪・国共は共同交戦関係となりました。');
 })(); }
@@ -509,8 +515,8 @@ if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。屑鉄輸入はほぼ停止し、工作機械も制限されます。製鉄は国内回収と鉄鉱石への依存が高まります。'); });
-if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});});
-if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});});
+if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));});
+if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));});
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
 if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
 if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
@@ -609,7 +615,7 @@ const mob=h.mobilization[side]; if(!mob)return;
 const base=MOBILIZATION_BASE[side]||{};
 const atWar=FACTIONS.some(other=>isWarPair(side,other,state));
 mob.level=year>=1944&&atWar?3:year>=1941&&atWar?2:year>=1937&&atWar?1:0;
-mob.fatigue=clamp((mob.fatigue||0)+(mob.level>=3?0.45:mob.level===2?0.16:-0.08),0,60);
+mob.fatigue=clamp((mob.fatigue||0)+(mob.level>=3?0.30:mob.level===2?0.10:-0.08),0,60);
 const fatigueMul=1-(mob.fatigue||0)/160;
 const scale=(base.manpower||1000000)/4200000; // JP=1 基準の陣営規模
 // --- 航空機総数の照合（損失で搭乗員が減る。増強自体は総数を減らさないが充足率が下がる）
@@ -804,7 +810,7 @@ const h=ensureHistoricalSystems(state);
 const byOwner={};
 (state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{
 assignUnitTemplate(unit,base);
-if(unit.owner!==base.owner||unit.marching)return;
+if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.accessOwner!==unit.owner)||unit.marching)return;
 const target=unit.establishment||unit.manpower||0;
 if((base.food||0)<=0||base.groundBattle?.active)return;
 if((unit.manpower||0)>=target*0.92)return;
@@ -888,7 +894,7 @@ if(align('MAN')==='puppet')diplomacy+=20;
 if(align('TH')==='ally')diplomacy+=20;
 if(align('DE')==='ally')diplomacy+=15;
 if(align('IT')==='ally')diplomacy+=10;
-if(pair(state,'JP','FR').access||align('FR')==='vichy')diplomacy+=12;
+if(pair(state,'JP','FR').access)diplomacy+=12; // ヴィシー化だけでは加点しない（進駐実績のみ）
 if(h.flags?.sovietNeutrality)diplomacy+=10;
 if(h.china?.wangRegime)diplomacy+=8;
 }
@@ -1033,6 +1039,7 @@ const friendly=(b)=>b&&(b.owner===owner||b.accessOwner===owner||isAlliedPair(own
 if(!['double','regauge','upgrade','newRoad','newRail'].includes(kind))return{ok:false,reason:'工事種別が不正です。'};let railwayId=null,targetBase=null,def=null;
 if(['double','regauge','upgrade'].includes(kind)){railwayId=target;def=allRailwayDefs(state).find(r=>r.id===railwayId);if(!def)return{ok:false,reason:'対象路線がありません。'};if(def.from!==baseId&&def.to!==baseId)return{ok:false,reason:'対象路線がこの拠点に接続していません。'};if((def.openedYear||0)>(state.eraYear||1935))return{ok:false,reason:'未開通路線は工事できません。'};targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId];if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return{ok:false,reason:'複線化できる単線鉄道ではありません。'};if(kind==='regauge'&&(rec.kind!=='railway'||rec.gauge==='standard'))return{ok:false,reason:'改軌対象ではありません。'};if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return{ok:false,reason:'鉄道化できる公路・連絡路ではありません。'};}
 else{targetBase=(state.bases||[]).find(b=>b.id===target);def=NEW_LINE_CANDIDATES.find(c=>(c.from===baseId&&c.to===target)||(c.to===baseId&&c.from===target));if(!targetBase||!def)return{ok:false,reason:'新線候補ではありません。'};if((base.landRoutes||[]).some(lr=>lr.to===target))return{ok:false,reason:'すでに接続されています。'};railwayId=`${def.from}|${def.to}`;}
+if(!friendly(base))return{ok:false,reason:'起点拠点が自軍・同盟・使用権下にありません。'};
 if(!friendly(targetBase))return{ok:false,reason:'相手拠点が自軍・同盟・使用権下にありません。'};
 if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
 if(state.facilityQueue.some(q=>q.kind==='railwayConstruction'&&q.railwayId===railwayId))return{ok:false,reason:'同じ路線の工事が進行中です。'};
@@ -1122,8 +1129,8 @@ function processAiSupportFormation(state) {
     const majors=(state.bases||[]).filter((b)=>b.owner===side&&(b.tier||3)<=2);
     const base=majors.find((b)=>!['engineer','signals','medical'].some((cat)=>supportManpower(b,side,cat)>0))||majors[0];
     if (!base) return;
-    const cat=order[(((state.currentTurn||1)/20+side.length)%order.length)|0];
-    const existing=(state.bases||[]).reduce((a,b)=>a+(b.groundUnits||[]).filter((u)=>u.owner===side&&['engineer','signals','medical'].includes(u.category)).length,0);
+    const cat=order[(((state.currentTurn||1)/20+['US','UK','CN','DE','IT','SU'].indexOf(side))%order.length)|0];
+    const existing=(state.bases||[]).reduce((a,b)=>a+(b.groundUnits||[]).filter((u)=>u.owner===side&&order.includes(u.category)).length,0);
     if (cat&&existing<12) startUnitFormation(state,base.id,cat);
   });
 }

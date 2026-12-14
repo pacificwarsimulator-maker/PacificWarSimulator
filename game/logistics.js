@@ -494,7 +494,7 @@
     const sum = global.SolomonShips?.summarizeFleetShips(fleet);
     if (!sum) return { maxSupply: 0, maxTroops: 0 };
     return fleet.type === 'SS' ? { maxSupply: Math.max(0, (sum.totalCargo || 0) * 15), maxTroops: 0 }
-      : { maxSupply: Math.max(0, (sum.totalCargo || 0) * 45), maxTroops: Math.max(0, (sum.totalCargo || 0) * 120 + (sum.totalLandingCraft || 0) * 60) };
+      : { maxSupply: Math.max(0, (sum.totalCargo || 0) * 45), maxTroops: Math.max(0, (sum.totalCargo || 0) * 120 + (sum.totalLandingCraft || 0) * 60 + (sum.count || 0) * 90) }; // 戦闘艦も即席輸送（1隻90名）として数える
   }
 
   function getFleetUsedCargoWeight(fleet) {

@@ -915,12 +915,12 @@
   }
   function getLandingPrepPoints(fleet, base, turn = 1) {
     if (!fleet || !base) return 0;
-    let pts = 0;
-    if (fleet.amphibPrep?.baseId === base.id) pts = Math.max(pts, freshPrepPoints(fleet.amphibPrep, turn));
+    // 拠点記録が正本（波ごと消費を交互艦隊で迂回できないよう艦隊記録は補助のみ）
     if (base.amphibPrepState && prepSideMatches(base.amphibPrepState.owner, fleet.owner)) {
-      pts = Math.max(pts, freshPrepPoints(base.amphibPrepState, turn));
+      return clampPrep(freshPrepPoints(base.amphibPrepState, turn));
     }
-    return clampPrep(pts);
+    if (fleet.amphibPrep?.baseId === base.id) return clampPrep(freshPrepPoints(fleet.amphibPrep, turn));
+    return 0;
   }
   function recordSharedLandingPrep(fleet, base, points = 2, turn = 1) {
     global.SolomonHistorical?.recordLandingPreparation?.(fleet, base, points);
@@ -929,12 +929,18 @@
       fleet.amphibPrep.expiresTurn = turn + LANDING_PREP_TTL_TURNS;
     }
     const cur = base.amphibPrepState;
-    const basePts = (cur && prepSideMatches(cur.owner, fleet.owner)) ? freshPrepPoints(cur, turn) : 0;
+    const sameSide = cur && prepSideMatches(cur.owner, fleet.owner);
+    const basePts = sameSide ? freshPrepPoints(cur, turn) : 0;
+    // 準備度の増加は1ターン合計+2まで（複数艦隊の同ターン準備完了を防止）
+    const gainedThisTurn = (sameSide && cur.gainTurn === turn) ? (cur.gainThisTurn || 0) : 0;
+    const gain = Math.max(0, Math.min(points, 2 - gainedThisTurn));
     base.amphibPrepState = {
       owner: fleet.owner,
-      points: clampPrep(basePts + points),
+      points: clampPrep(basePts + gain),
       updatedTurn: turn,
-      expiresTurn: turn + LANDING_PREP_TTL_TURNS
+      expiresTurn: turn + LANDING_PREP_TTL_TURNS,
+      gainTurn: turn,
+      gainThisTurn: gainedThisTurn + gain
     };
     return base.amphibPrepState.points;
   }
@@ -993,14 +999,19 @@
     const portLv = base?.portLv || 0;
     const portMul = portLv > 0 ? 0.78 + portLv * 0.09 : 0.62;
     const beachBase = Number.isFinite(base?.beachThroughput) ? base.beachThroughput : Math.round(650 + portLv * 260);
-    const beachCap = Math.max(120, Math.round(beachBase * 2.0 * throughputMul));
+    const beachCapTotal = Math.max(120, Math.round(beachBase * 2.0 * throughputMul));
+    // 浜辺処理は拠点・ターン単位で共有（艦隊分割で上限を突破できない）
+    const usedMen = (base?.landingThroughputUsedTurn === turn) ? Math.max(0, base.landingThroughputUsedMen || 0) : 0;
+    const beachCap = Math.max(0, beachCapTotal - usedMen);
     const assaultMul = sum.hasAssaultShip ? 1.18 : 1.0;
     const improvisedFloor = Math.min(360, 90 * aliveShips.length);
-    const maxLiftMen = aliveShips.length
-      ? Math.min(beachCap, Math.max(improvisedFloor, Math.round(rawLift * portMul * liftMul * assaultMul)))
+    let maxLiftMen = aliveShips.length
+      ? Math.min(beachCap, Math.max(Math.min(improvisedFloor, beachCap), Math.round(rawLift * portMul * liftMul * assaultMul)))
       : 0;
+    // 輸送系不在の即席上陸は総量360名まで（戦闘艦・舟艇のみの大規模揚陸を防止）
+    if (transportShips === 0) maxLiftMen = Math.min(360, maxLiftMen);
     return {
-      maxLiftMen, beachCap, prepPoints, liftMul, defenseMul, throughputMul,
+      maxLiftMen, beachCap, beachCapTotal, beachUsedMen: usedMen, prepPoints, liftMul, defenseMul, throughputMul,
       totalCraft, troopCraftByKey: troopCraft.byKey, shipCraft: sum.totalLandingCraft || 0,
       transportShips, hasAssaultShip: Boolean(sum.hasAssaultShip), escortGunPower,
       totalCargo: sum.totalCargo || 0, aliveShips: aliveShips.length
@@ -1184,6 +1195,7 @@
   function executeAmphibiousLanding(fleet, base, phase = 'day', turn = 1, factions = null, intelCatalog = null, battleState = null) {
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため強襲上陸できません。` };
+    if (base.owner !== 'NEUTRAL' && global.SolomonHistorical?.isWarPair && !global.SolomonHistorical.isWarPair(fleet.owner, base.owner, battleState)) return { ok: false, reason: `${base.short}は非交戦国の拠点です。強襲上陸には先に宣戦布告が必要です。` };
     if (base.canLand === false) return { ok: false, reason: `${base.short}は断崖・内陸拠点のため海上から直接上陸できません（タサファロンガまたはタイボ岬から上陸し陸路進撃してください）。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
@@ -1221,7 +1233,8 @@
       return moved;
     };
     // 物資の浜辺処理も揚陸能力に比例する（無制限揚陸の防止）
-    const supplyCap = Math.round(maxLiftMen * 0.30) + 60;
+    const supplyUsed = (base.landingThroughputUsedTurn === turn) ? Math.max(0, base.landingThroughputUsedSupply || 0) : 0;
+    const supplyCap = Math.max(0, Math.round(lift.beachCapTotal * 0.30) + 60 - supplyUsed);
 
     const defSpec = (!isNeutral && logistics?.summarizeBaseDefense)
       ? logistics.summarizeBaseDefense(base, factions?.[base.owner])
@@ -1311,6 +1324,10 @@
       }
     });
     fleet.troopLoad = remainingTroops.length ? remainingTroops : null;
+    // 浜辺処理の使用量を拠点へ記録（同ターンの他艦隊と共有）
+    const boardedMen = maxLiftMen - remainingLift;
+    if (base.landingThroughputUsedTurn !== turn) { base.landingThroughputUsedTurn = turn; base.landingThroughputUsedMen = 0; base.landingThroughputUsedSupply = 0; }
+    base.landingThroughputUsedMen = (base.landingThroughputUsedMen || 0) + boardedMen;
     const remainingMen = remainingTroops.reduce((a, u) => a + (u.manpower || 0), 0);
     if (remainingMen > 0) logs.push(`・揚陸上限のため${remainingMen}名が船上に残留（次ターン以降に波状揚陸可能）。`);
 
@@ -1320,7 +1337,8 @@
       : `【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の海岸へ強行上陸に成功！`);
 
     if (load && totalSupply > 0) {
-      unloadBeachSupplies(supplyCap, isNeutral ? '・物資揚陸' : '・橋頭堡へ初期作戦物資を揚陸');
+      const movedSup = unloadBeachSupplies(supplyCap, isNeutral ? '・物資揚陸' : '・橋頭堡へ初期作戦物資を揚陸');
+      base.landingThroughputUsedSupply = (base.landingThroughputUsedSupply || 0) + movedSup;
     }
 
     // 占領には歩兵・機甲などの占領戦力が一定数必要（砲兵・後方部隊のみでは不可）

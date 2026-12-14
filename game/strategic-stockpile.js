@@ -146,6 +146,7 @@
         const moveCnt = Math.min(reqCount, room, crewCap);
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         base.airUnits[itemKey] = (base.airUnits[itemKey] || 0) + moveCnt;
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, moveCnt);
         return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました${moveCnt < reqCount ? '（搭乗員不足のため配備数を制限）' : ''}。` };
       }
 
@@ -168,6 +169,7 @@
         const moveCnt = Math.min(reqCount, room, crewCap);
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         ship.airUnits[itemKey] = (ship.airUnits[itemKey] || 0) + moveCnt;
+        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, moveCnt);
         return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました${moveCnt < reqCount ? '（搭乗員不足のため搭載数を制限）' : ''}。` };
       }
       return { ok: false, reason: '配備先が正しく指定されていません。' };
@@ -268,7 +270,6 @@
       if (kind === 'aircraft') {
         airApi?.initBaseAirUnits?.(dstBase);
         dstBase.airUnits[itemKey] = (dstBase.airUnits[itemKey] || 0) + donateCnt;
-        global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -donateCnt);
         global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, targetSide, donateCnt);
       } else {
         const u = ensureGarrisonUnit(dstBase, targetSide, `${logi.ownerLabel(targetSide)} 供与装備隊`, 900);

@@ -737,6 +737,8 @@
     // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
     if (global.SolomonRng && strategicState.rngSeed) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
     strategicState.currentTurn = nextTurn;
+    // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
+    (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
@@ -839,6 +841,10 @@
     doneFacBuilds.forEach((job) => {
       const targetBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
       if (!targetBase) return;
+      if (job.kind === 'unitFormation') { // 拠点喪失時の返還処理は completeUnitFormation 側で行う
+        global.SolomonHistorical?.completeUnitFormation?.(strategicState,job,logs,playerSide);
+        return;
+      }
       if (!isFriendly(targetBase.owner, job.owner)) {
         if (isFriendly(job.owner, playerSide)) logs.push(`【工事中断】${targetBase.short}が敵軍に占領されたため「${job.label}」の工事は中止・破棄されました。`);
         return;
