@@ -142,7 +142,7 @@
     let extraCtrlHtml = '';
     if (activeTreeTab === 'weapon_naval') {
       const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
-      extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}">${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）</button>`).join('')}</div></div>`;
+      extraCtrlHtml = `<div class="hoi-subbar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => { const dev = treeApi?.isTorpedoUnlocked ? treeApi.isTorpedoUnlocked(fState, side, tv.key) : true; return `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}" ${dev ? '' : 'disabled title="未開発"'}>${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）${dev ? '' : '・未開発'}</button>`; }).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
       const branches = [['all', '全系統ハイライト', 0], ['naval_doc', '海軍砲雷・潜水戦訓', 0], ['air_doc', '航空機動部隊戦訓', 2], ['amphib_doc', '陸軍・水陸両用戦訓', 6]];
       extraCtrlHtml = `<div class="hoi-subbar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map(([br, lbl, col]) => `<button type="button" class="chip ${activeDoctrineBranch === br ? 'active' : ''}" data-doc-branch="${br}" data-scroll-col="${col}">${lbl}</button>`).join('')}</div></div>`;
@@ -161,8 +161,9 @@
 
     for (let t = 0; t <= maxTier; t++) {
       for (let c = 0; c < numCols; c++) {
-        const n = nodes.find((item) => (item.tier || 0) === t && (item.col || 0) === c);
-        if (!n) { gridCells.push('<div style="width:192px;min-height:1px;"></div>'); continue; }
+        const cellNodes = nodes.filter((item) => (item.tier || 0) === t && (item.col || 0) === c);
+        if (!cellNodes.length) { gridCells.push('<div style="width:192px;min-height:1px;"></div>'); continue; }
+        const cellCards = cellNodes.map((n) => {
         const isDoc = n.nodeType === 'doctrine';
         const unl = isDoc ? fState.unlockedDoctrines.includes(n.key) : fState.unlockedTechs.includes(n.key);
         const lockedByEx = !unl && api.isNodeLockedByExclusion(fState, n);
@@ -178,7 +179,7 @@
           const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : ''} ${dimCls} ${selCls}`;
           const statusTag = unl ? '[確立済]' : lockedByEx ? '[排他ロック]' : `${n.costPts}pt (${n.minYear}〜)`;
           const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
-          gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
+          return `<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`;
         } else {
           const prog = fState.techProgress[n.key] || 0;
           const pct = unl ? 100 : Math.min(100, Math.round((prog / n.requiredDays) * 100));
@@ -188,8 +189,10 @@
           const stage = treeApi?.getWeaponStage ? treeApi.getWeaponStage(fState, n) : null;
           const statusTag = unl ? '[量産]' : lockedByEx ? '[排他ロック]' : `${stage ? stage.label + ' ' : ''}${Math.round(prog)}/${n.requiredDays}日`;
           const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : avail ? `<button type="button" class="chip ${foc ? 'active' : ''}" style="width:100%;padding:4px;" data-tech-focus="${n.key}">${foc ? '★ 研究中（解除）' : '研究枠に指定'}</button>` : `<span style="font-size:9px;color:#64748b;">${n.minYear}年〜 / 前提未達</span>`;
-          gridCells.push(`<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`);
+          return `<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`;
         }
+        }).join('');
+        gridCells.push(`<div style="display:flex;flex-direction:column;gap:8px;width:192px;">${cellCards}</div>`);
       }
     }
 
@@ -205,8 +208,9 @@
       const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${cleanLabel(ln.cat)}]</span> <b>${cleanLabel(ln.label)}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">[注意] 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
       const kit = treeApi?.WEAPON_MOD_KITS?.[selNode.key];
-      const kitHtml = kit ? `<div style="font-size:9.5px;color:#fde68a;margin-top:4px;"><b>if改修:</b> ${kit.label}（${kit.tradeoff}）生産組み込み可 ${unl ? `<button type="button" class="chip ok" style="padding:2px 8px;" data-refit-kit="${selNode.key}">現地改修（最大24）</button>` : '（開発完了で現地改修可）'}</div>` : '';
+      const kitHtml = kit ? `<div style="font-size:9.5px;color:#fde68a;margin-top:4px;"><b>if改修:</b> ${kit.label}（${kit.tradeoff}）生産組み込み可 ${unl ? `<button type="button" class="chip ok" style="padding:2px 8px;" data-refit-kit="${selNode.key}">現地改修（最大24・鉄鋼/アルミ消費・5T間隔）</button>` : '（開発完了で現地改修可）'}</div>` : '';
       const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;"><b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
+      const lineageHtml = details.lineageNames?.length ? `<div style="font-size:9.5px;color:#a5b4fc;margin-top:4px;"><b>系譜:</b> ${details.lineageNames.join(' ／ ')}</div>` : '';
       const isFocused = (fState.activeResearchKeys || []).includes(selNode.key);
       const inspActionHtml = unl ? '<span style="color:#4ade80;font-weight:bold;">[習得・適用済み]</span>'
         : lockedByEx ? '<span style="color:#f87171;font-weight:bold;">[排他ルート選択済みのためロック]</span>'
@@ -214,7 +218,7 @@
         : (prereqOk && yearOk) ? `<button type="button" class="chip ${isFocused ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${isFocused ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
         : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
 
-      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}${kitHtml}</div>`;
+      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}${lineageHtml}${kitHtml}</div>`;
     }
 
     const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">[警告] ${treeNotice}</div>` : '';
@@ -695,7 +699,7 @@
       const sc = shipApi.SHIP_CLASSES[sh.classKey], st = shipApi.getShipEffectiveStats(sh, strategicState.factions[side]);
       const availRefits = (sc?.refitOptions || []).filter((rk) => !shipApi.getShipAppliedMods(sh).includes(rk));
       const busy = sh.refitJob ? `[改装中] ${sh.refitJob.label}（残${sh.refitJob.daysLeft}日）` : sh.repairJob ? `[修理入渠中]（残${sh.repairJob.daysLeft}日）` : '';
-      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy}</div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}">${p.label}（${d}日）</button>`; }).join('')}</div>`}</div>`;
+      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy}</div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18; const reqs = p.reqTech ? (Array.isArray(p.reqTech) ? p.reqTech : [p.reqTech]) : []; const yearOk = !p.minYear || strategicState.eraYear >= p.minYear; const techOk = !reqs.length || reqs.some((tk) => (strategicState.factions[side]?.unlockedTechs || []).includes(tk)); const locked = !yearOk || !techOk; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''}>${p.label}（${d}日${locked ? `・${p.minYear || ''}年/技術未達` : ''}）</button>`; }).join('')}</div>`}</div>`;
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません。</div>';
 
     const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;

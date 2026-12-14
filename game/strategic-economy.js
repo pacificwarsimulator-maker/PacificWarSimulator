@@ -412,6 +412,15 @@
     if (!sc || !preset) return { ok: false, reason: '指定された改装プリセットが見つかりません。' };
     if (!(sc.refitOptions || []).includes(presetKey)) return { ok: false, reason: `${ship.name}（${sc.name}）はこの改装に対応していません。` };
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
+    const eraYear = strategicState?.eraYear || 1935;
+    if (preset.minYear && eraYear < preset.minYear) return { ok: false, reason: `「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。` };
+    if (preset.reqTech) {
+      const reqs = Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech];
+      const ownerState = strategicState?.factions?.[base.owner];
+      if (!reqs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
+        return { ok: false, reason: `「${preset.label}」に必要な技術が未開発です。` };
+      }
+    }
 
     const arBonus = getDockedRepairShipBonus(strategicState, base);
     const isFieldMod = preset.kind === 'fieldMod', reqPortLv = isFieldMod ? 2 : 4;

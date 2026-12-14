@@ -210,7 +210,10 @@
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
               airApi.startOrdnanceConversion('base', b); return;
             }
-            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
+            const useAtomicBomb = Boolean(airApi.isAtomicStrikeAvailable?.(battleState.factions, b.owner)
+              && Object.entries(airApi.getReadyAirMap('base', b, false)).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k))
+              && ((targetPick.base.portLv || 0) >= 4 || (targetPick.base.airbaseLv || 0) >= 4));
+            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) {
               battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
               return;

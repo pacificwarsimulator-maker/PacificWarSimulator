@@ -894,15 +894,172 @@ try {
   const f = { unlockedTechs: [], techProgress: { jp_wpn_zero_11: 60 } };
   const node = wAir.find((n) => n.key === 'jp_wpn_zero_11');
   check('設計→試作→量産の段階表示', ['設計','試作','量産準備'].includes(tree.getWeaponStage(f, node).label) && tree.getWeaponStage({ unlockedTechs: ['jp_wpn_zero_11'] }, node).label === '量産');
+  // 全タブで同一セル縦積みにより全ノードが表示対象になる（44件消失の回帰）
+  {
+    const tabs = ['weapon_naval', 'weapon_army', 'weapon_air', 'naval', 'army', 'air', 'science', 'doctrine'];
+    let allDisplayed = true, detail = '';
+    for (const side of ['JP', 'US']) for (const tab of tabs) {
+      const nodes = tree.getTreeNodesByTab(side, tab);
+      const cells = {};
+      nodes.forEach((n) => { const k = `${n.tier}:${n.col}`; (cells[k] = cells[k] || []).push(n); });
+      const displayed = Object.values(cells).reduce((a, arr) => a + arr.length, 0);
+      if (displayed !== nodes.length || new Set(nodes.map((n) => n.key)).size !== nodes.length) { allDisplayed = false; detail += `${side}/${tab}:${displayed}/${nodes.length} `; }
+    }
+    const uiSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('全タブ表示セル数=ノード数（縦積み描画）', allDisplayed && uiSrc.includes('cellNodes') && !uiSrc.includes('nodes.find((item)'), detail);
+  }
+  // 魚雷ゲートと旧セーブ是正
+  {
+    const f1935 = { unlockedTechs: [], techProgress: {}, activeResearchKeys: [], manualTorpedoKey: 'type91_mod7' };
+    tree.ensureFactionProgression(f1935, 'JP', 1935);
+    check('未開発魚雷は手動切替できず旧セーブ指定は初期型へ戻る',
+      tree.setManualTorpedoType(f1935, 'JP', 'type91_mod7').ok === false && f1935.manualTorpedoKey === 'type91_mod1' && f1935.torpedoKey === 'type91_mod1',
+      JSON.stringify(f1935));
+  }
+  // 排他分岐: 同時研究禁止・同ターン両完了禁止・到達不能前提の是正
+  {
+    const fEx = { unlockedTechs: ['jp_nav_treaty_exit'], techProgress: {}, activeResearchKeys: [] };
+    tree.ensureFactionProgression(fEx, 'JP', 1937);
+    const first = tree.toggleResearchFocus(fEx, 'JP', 'jp_yamato_design', 1937);
+    const second = tree.toggleResearchFocus(fEx, 'JP', 'jp_nav_cv_mass_plan', 1937);
+    check('排他分岐は同時研究指定できない', first.ok && !second.ok, JSON.stringify({ first, second }));
+    const stEx = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stEx.eraYear = 1937;
+    stEx.factions.JP.unlockedTechs = ['jp_nav_treaty_exit'];
+    stEx.factions.JP.activeResearchKeys = ['jp_yamato_design', 'jp_nav_cv_mass_plan'];
+    stEx.factions.JP.techProgress = { jp_yamato_design: 9999, jp_nav_cv_mass_plan: 9999 };
+    tree.advanceFactionResearchAndDoctrine(stEx, 10, false);
+    const both = stEx.factions.JP.unlockedTechs.includes('jp_yamato_design') && stEx.factions.JP.unlockedTechs.includes('jp_nav_cv_mass_plan');
+    check('排他分岐は同ターンに両完了せず凍結枠も解消', !both && stEx.factions.JP.activeResearchKeys.length === 0,
+      JSON.stringify(stEx.factions.JP.unlockedTechs));
+    const unryu = tree.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_nav_unryu_plan');
+    const civil4 = tree.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_ind_civil_4');
+    check('雲龍型・民需IVの前提が排他両側でない',
+      !(unryu.prereq.includes('jp_nav_shokaku_std') && unryu.prereq.includes('jp_nav_taiho_armored'))
+      && !(civil4.prereq.includes('jp_ind_civil_3_preserve') && civil4.prereq.includes('jp_ind_civil_3_mobilize')),
+      JSON.stringify({ unryu: unryu.prereq, civil4: civil4.prereq }));
+  }
+  // 系譜前提の要所
+  {
+    const byKey = new Map([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => [n.key, n]));
+    const pre = (k) => byKey.get(k)?.prereq || [];
+    check('系譜前提が史実順に接続（零戦22/疾風/P-51D/F6F-5/F4U-1D/FM-2/F8F/SBD-5/B-17G/M4A3）',
+      pre('jp_wpn_zero_21').includes('jp_wpn_zero_11') && pre('jp_wpn_zero_22').includes('jp_wpn_zero_21') && !pre('jp_wpn_zero_22').includes('jp_wpn_zero_32')
+      && !pre('jp_wpn_ki84').includes('jp_wpn_ki43_2')
+      && pre('us_wpn_p51d').includes('us_wpn_p51b') && pre('us_wpn_f6f5').includes('us_wpn_f6f3') && pre('us_wpn_f4u1d').includes('us_wpn_f4u1')
+      && pre('us_wpn_fm2').includes('us_wpn_f4f4') && pre('us_wpn_f8f').includes('us_wpn_f6f5') && pre('us_wpn_sbd5').includes('us_wpn_sbd3')
+      && pre('us_wpn_b17g').includes('us_wpn_b17e') && pre('us_wpn_m4a3_76').includes('us_wpn_sherman'));
+    check('if改修キット前提に旧型ノードがある',
+      pre('jp_mod_chiha_long').includes('jp_wpn_chiha') && pre('us_mod_f4u_rocket').includes('us_wpn_f4u1d')
+      && pre('us_mod_b29_inc').includes('us_wpn_b29') && pre('us_mod_m4_jumbo').includes('us_wpn_sherman'));
+    const costSum = (x) => (x?.build?.cost || []).reduce((a, b) => a + b, 0);
+    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('改修型の生産コストが旧型以上',
+      costSum(ground.type97_longgun) >= costSum(ground.type97_chiha)
+      && costSum(air.f4u_rocket) >= costSum(air.f4u_corsair)
+      && costSum(air.b29_incendiary) >= costSum(air.b29_superfortress)
+      && costSum(ground.m4_jumbo) >= costSum(ground.m4_sherman));
+  }
+  // 現地改修: 資源消費・対象拡大・所有者・クールダウン
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_mod_zero_armor'];
+  st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_wpn_zero_52', 'jp_mod_zero_armor'];
   st.stockpile.aircraft.zero_52 = 10;
+  const ownBase = st.bases.find((b) => b.owner === 'JP');
+  ownBase.iron = 1000; ownBase.aluminum = 1000;
+  const ironBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
+  const aluBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
+  const carrierShip = st.fleets.find((fl) => fl.owner === 'JP')?.ships?.[0];
+  if (carrierShip) carrierShip.airUnits = { zero_52: 5 };
   const refit = tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor');
-  check('if改修の現地改修で旧型が改修型へ変換', refit.ok && refit.converted === 10 && st.stockpile.aircraft.zero_armor === 10 && st.stockpile.aircraft.zero_52 === 0, JSON.stringify(refit));
+  const ironAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
+  const aluAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
+  check('現地改修が備蓄+艦載機を変換し鉄鋼・アルミを消費',
+    refit.ok && refit.converted === 15 && st.stockpile.aircraft.zero_armor === 10 && carrierShip?.airUnits?.zero_armor === 5
+    && ironBefore - ironAfter === refit.cost.iron && aluBefore - aluAfter === refit.cost.aluminum && refit.cost.iron > 0,
+    JSON.stringify(refit));
+  check('現地改修は連打できず他陣営指定も不可',
+    tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor').ok === false && tree.applyFieldRefit(st, 'US', 'jp_mod_zero_armor').ok === false);
+  // 甲標的: 技術・距離・敵対・再搭載
   const ships = globalThis.SolomonShips;
-  const mother = { name: '伊号母潜', classKey: 'i_boat_c_ss', sunk: false };
-  const midget = ships.launchMidgetStrike({ ships: [mother] }, { name: '敵泊地', short: '敵泊地', ammo: 100, fuel: 100 });
-  check('甲標的が母潜から発進し搭載艇を消費', midget.ok && mother.midgetCount === 0, JSON.stringify(midget));
+  {
+    const mother = { name: '伊号母潜', classKey: 'i_boat_c_ss', sunk: false, midgetCount: 1 };
+    const fleet = { owner: 'JP', lat: 35, lon: 140, ships: [mother] };
+    const target = { name: '敵泊地', short: '敵泊地', owner: 'US', lat: 35.2, lon: 140.2, ammo: 100, fuel: 100 };
+    const noTech = ships.launchMidgetStrike(fleet, target, { factions: { JP: { unlockedTechs: [] } }, declaredWars: [{ a: 'JP', b: 'US' }] });
+    const okState = { factions: { JP: { unlockedTechs: ['jp_midget_sub'] } }, declaredWars: [{ a: 'JP', b: 'US' }] };
+    const far = ships.launchMidgetStrike(fleet, { ...target, lat: 20, lon: 120 }, okState);
+    const midget = ships.launchMidgetStrike(fleet, target, okState);
+    check('甲標的は技術・距離チェックを通った母潜単独で発進し搭載艇を消費',
+      !noTech.ok && !far.ok && midget.ok && mother.midgetCount === 0, JSON.stringify({ noTech, far, midget }));
+    const port = { short: '横須賀', owner: 'JP', portLv: 5, iron: 500, aluminum: 500, ammo: 500 };
+    const rep = ships.replenishMidgets(fleet, port, okState);
+    check('甲標的再搭載は友軍港湾で資材消費', rep.ok && mother.midgetCount > 0 && port.iron < 500, JSON.stringify(rep));
+  }
+  // 原爆: 専用命令・戦略爆撃機・同盟1回
+  {
+    const airApi = globalThis.SolomonAircraft;
+    const factions = { JP: { techBonuses: { nukeUnlocked: true } }, IT: {}, US: { techBonuses: { nukeUnlocked: true } } };
+    check('原爆は同盟単位で使用済み判定', airApi.isAtomicStrikeAvailable(factions, 'JP') && !airApi.isStrategicBomber('pby_5') && airApi.isStrategicBomber('b29_superfortress'));
+    factions.IT.nukeUsed = true;
+    check('同盟国の原爆使用で自国も使用不可', !airApi.isAtomicStrikeAvailable(factions, 'JP'));
+  }
+  // 艦艇改装ゲート
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const ship = { name: 'テスト駆逐艦', classKey: 'fubuki_dd', sunk: false };
+    const base = { short: '横須賀', owner: 'JP', portLv: 5, iron: 1000, cement: 1000, ammo: 1000 };
+    const r1935 = econ.startShipRefit(ship, 'aa_1944', base, { eraYear: 1935, factions: { JP: { unlockedTechs: [] } }, fleets: [] });
+    check('1935年に1944年型改装は不可', !r1935.ok, JSON.stringify(r1935));
+  }
+  // 1935年将来兵器混入なし
+  {
+    const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const stockKeys = [...Object.keys(st1935.stockpile.aircraft || {}), ...Object.keys(st1935.stockpile.weapons || {})];
+    const groundKeys = st1935.bases.flatMap((b) => (b.groundUnits || []).flatMap((u) => Object.keys(u.equipment || {})));
+    const shipAirKeys = st1935.fleets.flatMap((fl) => (fl.ships || []).flatMap((sh) => Object.keys(sh.airUnits || {})));
+    const intel = st1935.intelCatalog || {};
+    const intelAir = Object.values(intel).flatMap((c) => Object.keys(c.aircraft || {}));
+    check('1935年備蓄・部隊・艦載機・識別情報に将来兵器なし',
+      !stockKeys.includes('g2h_95') && !stockKeys.includes('daihatsu_lc') && !groundKeys.includes('daihatsu_lc')
+      && !shipAirKeys.includes('os2u_3') && !shipAirKeys.includes('zero_21')
+      && !['zero_21', 'val_11', 'kate_12', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5', 'g2h_95'].some((k) => intelAir.includes(k)),
+      JSON.stringify({ stockKeys, shipAirKeys: [...new Set(shipAirKeys)], intelAir: [...new Set(intelAir)] }));
+    check('蒼龍型は搭載60・対空14・技術ゲートあり、ベンソン級改名済み',
+      ships.SHIP_CLASSES.soryu_cv.airCap === 60 && ships.SHIP_CLASSES.soryu_cv.aa === 14
+      && Boolean(ships.SHIP_CLASSES.soryu_cv.build.reqTech) && ships.SHIP_CLASSES.benson_dd.name === 'ベンソン級駆逐艦'
+      && ships.SHIP_CLASSES.gleaves_dd.name.includes('グリーブス'));
+  }
+  // 追加兵器と歴史諸元の要所
+  {
+    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('優先度A追加兵器が生産配線付きで存在',
+      ['c47', 'l2d', 'ki56', 'p40_e', 'b24_d', 'ki51', 'ki46_2'].every((k) => air[k]?.build?.reqTech)
+      && ['type3_75at', 'type3_12cm_aa', 'm36_jackson'].every((k) => ground[k]?.build?.reqTech)
+      && ['lst_2', 'bogue_cve', 'cannon_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.reqTech));
+    check('性能逆転が是正されている',
+      air.f4u_corsair.speedKt === 238 && air.f4u_4.speedKt === 248 && air.f6f_3.speedKt === 218
+      && air.sbd_5.defense >= air.sbd_3.defense && air.sbd_5.bombPower >= air.sbd_3.bombPower
+      && ground.type97_20at.hardAttack >= 6 && ground.type97_20at.hardAttack <= 7
+      && ships.SHIP_CLASSES.zuiho_cvl.airCap === 32 && ships.SHIP_CLASSES.oyodo_cl.gunPower === 30
+      && ships.SHIP_CLASSES.sargo_ss.torpPower < ships.SHIP_CLASSES.gato_ss.torpPower
+      && air.b26_b.speedKt === 205 && air.zero_armor.defense === 19 && air.f4u_rocket.speedKt === 230);
+  }
+  // AI兵器開発進捗（1935→1948、15日刻み）
+  {
+    const stAi = world.createStrategicScenarioState('long_1935_01_01', 'CN');
+    for (let y = 1935; y <= 1948; y++) {
+      stAi.eraYear = y;
+      for (let d = 0; d < 365; d += 15) tree.advanceFactionResearchAndDoctrine(stAi, 15, true);
+    }
+    const jpW = tree.TECH_TREE_DEFS.JP.filter((n) => tree.isWeaponNode(n));
+    const usW = tree.TECH_TREE_DEFS.US.filter((n) => tree.isWeaponNode(n));
+    const jpDone = jpW.filter((n) => stAi.factions.JP.unlockedTechs.includes(n.key)).length;
+    const usDone = usW.filter((n) => stAi.factions.US.unlockedTechs.includes(n.key)).length;
+    check('AI兵器開発が1948年までに過半へ進み原爆へ到達',
+      jpDone > jpW.length / 2 && usDone > usW.length / 2
+      && stAi.factions.JP.techBonuses?.nukeUnlocked && stAi.factions.US.techBonuses?.nukeUnlocked,
+      `JP ${jpDone}/${jpW.length} US ${usDone}/${usW.length}`);
+  }
   const reqKeys = new Set([...Object.values(air), ...Object.values(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.values(ships.SHIP_CLASSES)].map((x) => x.build?.reqTech).filter(Boolean));
   const nodeKeys = new Set([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key));
   const missing = [...reqKeys].filter((k) => !nodeKeys.has(k));

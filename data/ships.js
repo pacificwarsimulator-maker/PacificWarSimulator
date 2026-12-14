@@ -100,14 +100,14 @@
   }
 
   const REFIT_PRESETS = {
-    cv_flush_deck: { label: '一段全通甲板大改装（正規空母化）', kind: 'refit', deltaCruiseKt: 2, deltaMaxKt: 2, deltaAa: 6, deltaAsw: 1, deltaCargo: 0, deltaAirCap: 12, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { akagi_3deck_cv: 'akagi_cv', kaga_3deck_cv: 'kaga_cv' } },
-    bb_fast_refit: { label: '第二次近代化改装（機関換装・高速戦艦化）', kind: 'refit', deltaCruiseKt: 2, deltaMaxKt: 3, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, convertMap: { kongo_1935_bb: 'kongo_bb' } },
-    ca_20cm_refit: { label: '20.3cm主砲換装（重巡洋艦化）', kind: 'refit', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 0, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 8, deltaGunPen: 5, convertMap: { mogami_cl: 'mogami_ca' } },
-    apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
-    aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
-    aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
-    asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 8, deltaCargo: 0 },
-    aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' }
+    cv_flush_deck: { label: '一段全通甲板大改装（正規空母化）', kind: 'refit', minYear: 1935, deltaCruiseKt: 2, deltaMaxKt: 2, deltaAa: 6, deltaAsw: 1, deltaCargo: 0, deltaAirCap: 12, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { akagi_3deck_cv: 'akagi_cv', kaga_3deck_cv: 'kaga_cv' } },
+    bb_fast_refit: { label: '第二次近代化改装（機関換装・高速戦艦化）', kind: 'refit', minYear: 1936, reqTech: 'jp_nav_hull_strength', deltaCruiseKt: 2, deltaMaxKt: 3, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, convertMap: { kongo_1935_bb: 'kongo_bb' } },
+    ca_20cm_refit: { label: '20.3cm主砲換装（重巡洋艦化）', kind: 'refit', minYear: 1938, reqTech: 'jp_nav_treaty_exit', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 0, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 8, deltaGunPen: 5, convertMap: { mogami_cl: 'mogami_ca' } },
+    apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', minYear: 1940, reqTech: ['jp_arm_landing_1937', 'us_amphib_doctrine_dev'], deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
+    aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
+    aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
+    asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 8, deltaCargo: 0 },
+    aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', minYear: 1938, deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' }
   };
 
   const getShipAppliedMods = (ship) => Array.from(new Set([...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])]));
@@ -1195,10 +1195,35 @@
 
 
   // 甲標的発進: 母潜（midgetCap>0）の搭載艇で敵泊地を奇襲（1隻につき搭載数まで消費）
-  function launchMidgetStrike(fleet, targetBase) {
+  // 再搭載は友軍港湾Lv3以上で replenishMidgets により資材を消費して行う（無償補充なし）。
+  const midgetDistanceNm = (a, b) => {
+    const logi = global.SolomonLogistics;
+    if (logi?.calcNauticalMiles) return logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
+    const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 3440.065 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+  };
+  function launchMidgetStrike(fleet, targetBase, state = null) {
     if (!fleet || !targetBase) return { ok: false, reason: '対象がありません。' };
+    if (!fleet.owner) return { ok: false, reason: '母潜艦隊の所属が不明です。' };
+    if (targetBase.owner && (targetBase.owner === fleet.owner || global.SolomonLogistics?.isAlliedFaction?.(targetBase.owner, fleet.owner))) {
+      return { ok: false, reason: '自軍・同盟軍の拠点へは甲標的を発進できません。' };
+    }
+    if (state?.factions) {
+      const fState = state.factions[fleet.owner];
+      if (!(fState?.unlockedTechs || []).includes('jp_midget_sub')) return { ok: false, reason: '特殊潜航艇（甲標的）が未開発です。' };
+      const atWar = global.SolomonLogistics?.isAtWar ? global.SolomonLogistics.isAtWar(state, fleet.owner, targetBase.owner)
+        : (state.declaredWars || []).some((w) => (w.a === fleet.owner && w.b === targetBase.owner) || (w.b === fleet.owner && w.a === targetBase.owner));
+      if (targetBase.owner && targetBase.owner !== 'NEUTRAL' && !atWar) return { ok: false, reason: '非交戦国の拠点へは発進できません（先に宣戦布告が必要です）。' };
+    } else if (!state?.hostileConfirmed) {
+      return { ok: false, reason: '交戦状態・技術開発の確認情報がないため発進できません。' };
+    }
+    if (typeof fleet.lat === 'number' && typeof targetBase.lat === 'number') {
+      const dist = midgetDistanceNm(fleet, targetBase);
+      if (dist > 60) return { ok: false, reason: `目標泊地まで${Math.round(dist)}nmあり、甲標的の発進可能距離（60nm以内）を超えています。` };
+    }
     const mother = (fleet.ships || []).find((sh) => !sh.sunk && (SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > 0 && (ensureShipState(sh).midgetCount || 0) > 0);
-    if (!mother) return { ok: false, reason: '甲標的を搭載した母潜がいません（搭載艇は消費済みか未搭載）。' };
+    if (!mother) return { ok: false, reason: '甲標的を搭載した母潜がいません（搭載艇は消費済みか未搭載。再搭載は友軍港湾Lv3以上で資材消費）。' };
     mother.midgetCount -= 1;
     const hit = rngRandom() < 0.55;
     const logs = [`【甲標的発進】${mother.name}から特殊潜航艇が${targetBase.name}泊地へ隠密侵入。`];
@@ -1209,6 +1234,22 @@
     } else logs.push('・甲標的は防潜網・哨戒艇に阻まれ、戦果なく自沈。');
     return { ok: true, hit, logs };
   }
+  function replenishMidgets(fleet, base, state = null) {
+    if (!fleet || !base) return { ok: false, reason: '艦隊または港湾がありません。' };
+    if (base.owner !== fleet.owner && !global.SolomonLogistics?.isAlliedFaction?.(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の港湾でのみ再搭載できます。' };
+    if ((base.portLv || 0) < 3) return { ok: false, reason: '甲標的の再搭載には港湾Lv3以上が必要です。' };
+    if (state?.factions && !(state.factions[fleet.owner]?.unlockedTechs || []).includes('jp_midget_sub')) return { ok: false, reason: '特殊潜航艇（甲標的）が未開発です。' };
+    const mothers = (fleet.ships || []).filter((sh) => !sh.sunk && (SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > 0);
+    const need = mothers.reduce((a, sh) => a + Math.max(0, (SHIP_CLASSES[sh.classKey].midgetCap || 0) - (ensureShipState(sh).midgetCount || 0)), 0);
+    if (!need) return { ok: false, reason: '再搭載が必要な母潜がいません。' };
+    const cost = { iron: need * 45, aluminum: need * 25, ammo: need * 30 };
+    if ((base.iron || 0) < cost.iron || (base.aluminum || 0) < cost.aluminum || (base.ammo || 0) < cost.ammo) {
+      return { ok: false, reason: `${base.short}の資材が不足しています（必要: 鉄鋼${cost.iron}・アルミ${cost.aluminum}・弾薬${cost.ammo}）。` };
+    }
+    base.iron -= cost.iron; base.aluminum -= cost.aluminum; base.ammo -= cost.ammo;
+    mothers.forEach((sh) => { sh.midgetCount = SHIP_CLASSES[sh.classKey].midgetCap || 0; });
+    return { ok: true, replenished: need, cost, summary: `【甲標的再搭載】${base.short}で特殊潜航艇${need}隻を再搭載（鉄鋼-${cost.iron}・アルミ-${cost.aluminum}・弾薬-${cost.ammo}）。` };
+  }
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
@@ -1216,6 +1257,6 @@
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, DAMAGE_CATEGORIES,
-    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, launchMidgetStrike
+    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, launchMidgetStrike, replenishMidgets
   };
 })(window);

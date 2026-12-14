@@ -32,7 +32,7 @@
 
       // Tier 3 (1940〜1942)
       ['jp_nav_akizuki_plan', '乙型（秋月型）防空駆逐艦設計', 1940, 210, 3, 1, ['jp_asw_sonar93'], [], { unlockHulls: ['akizuki_dd'], shipAaMul: 1.12 }, '長10cm連装高角砲搭載の艦隊防空駆逐艦を実用化'],
-      ['jp_nav_unryu_plan', '雲龍型戦時標準空母（改⑤計画）', 1942, 215, 3, 3, ['jp_nav_shokaku_std', 'jp_nav_taiho_armored'], [], { unlockHulls: ['unryu_cv'], buildSpeedMul: 1.18 }, 'ミッドウェー海戦後の急造計画に基づく量産型正規空母'],
+      ['jp_nav_unryu_plan', '雲龍型戦時標準空母（改⑤計画）', 1942, 540, 3, 3, ['jp_nav_hull_strength'], [], { unlockHulls: ['unryu_cv'], buildSpeedMul: 1.18 }, '翔鶴型の船体設計を簡略化した量産型正規空母（排他分岐のどちらを選んでも到達可能）'],
       ['jp_nav_type3_dc', '三式爆雷・二式爆雷投射機整備', 1942, 220, 3, 0, ['jp_asw_sonar93'], [], { shipAswMul: 1.34 }, '深深度潜航する米新鋭潜水艦への爆雷攻撃力を強化'],
       ['jp_torp_mod3', '九一式航空魚雷 改三（炸薬増量）', 1941, 235, 3, 7, ['jp_torp_mod2'], [], { torpedoKey: 'type91_mod3' }, '大型艦の装甲帯突破力を強化'],
 
@@ -82,12 +82,12 @@
       ['jp_air_1936', '全金属単葉機実用化（九六艦戦・九六陸攻）', 1936, 150, 0, 3, [], [], { unlockAir: ['a5m_96', 'g3m_96'] }, '複葉機時代を終わらせる単葉艦上戦闘機と渡洋爆撃陸攻の制式採用'],
 
       // Tier 1 (1937〜1939)
-      ['jp_air_kate_mavis', '九七式艦上攻撃機＆九七式大型飛行艇', 1937, 195, 1, 2, ['jp_air_1936'], [], { unlockAir: ['kate_12', 'mavis_97'] }, '低翼単葉・引込脚の近代的艦攻と超長距離洋上哨戒飛行艇を実用化'],
+      ['jp_air_kate_mavis', '九七式艦上攻撃機＆九七式大型飛行艇', 1937, 195, 1, 2, ['jp_air_1936'], [], { unlockAir: ['mavis_97'] }, '低翼単葉・引込脚の近代的艦攻と超長距離洋上哨戒飛行艇を実用化'],
       ['jp_air_seaplane_1939', '水上観測機・三座水偵（零式水観・零式水偵）', 1939, 185, 1, 6, ['jp_air_1936'], [], { unlockAir: ['jake_0', 'f1m2_pete', 'rufe_2'] }, '艦隊索敵と前線水上機基地防空を担う高性能水上機群'],
 
       // Tier 2 (1939〜1941)
-      ['jp_air_val_1939', '九九式艦上爆撃機（一一型）制式採用', 1939, 190, 2, 1, ['jp_air_kate_mavis'], [], { unlockAir: ['val_11'] }, '急降下制動板を備えた全金属単葉急降下爆撃機の実用化'],
-      ['jp_air_1940', '零戦二一型＆一式陸攻一一型実用化', 1940, 235, 2, 3, ['jp_air_kate_mavis'], [], { unlockAir: ['zero_21', 'betty_11'] }, '超長距離制空戦闘機と高速陸上攻撃機の戦列配備'],
+      ['jp_air_val_1939', '九九式艦上爆撃機（一一型）制式採用', 1939, 190, 2, 1, ['jp_air_kate_mavis'], [], {}, '急降下制動板を備えた全金属単葉急降下爆撃機の実用化'],
+      ['jp_air_1940', '零戦二一型＆一式陸攻一一型実用化', 1940, 235, 2, 3, ['jp_air_kate_mavis'], [], {}, '超長距離制空戦闘機と高速陸上攻撃機の戦列配備'],
 
       // Tier 3 (1942〜1943)
       ['jp_air_range_agile', '軽量高機動・超長距離翼内タンク路線', 1942, 240, 3, 1, ['jp_air_1940'], ['jp_air_armor_heavy'], { airRangeMul: 1.15, airEvasionMul: 1.12 }, '排他分岐（><）：格闘戦性能と航続距離を極限まで追求する伝統的航空設計（航続+15%・回避+12%）'],
@@ -97,8 +97,8 @@
       ['jp_air_carrier_recon', '艦上偵察機運用・索敵線増強', 1942, 230, 3, 5, ['jp_air_1940'], [], { recon: { detectionMul: 1.08, shadowTurnsBonus: 1 } }, 'ミッドウェーの戦訓を踏まえ二式艦上偵察機・彩雲系の艦隊索敵運用を体系化（発見率+8%・触接持続+1時間）'],
 
       // Tier 4 (1944)
-      ['jp_air_reppu_ryusei', '次期主力艦上機（烈風・流星・彩雲）', 1944, 280, 4, 2, ['jp_air_1940'], [], { unlockAir: ['a7m_reppu', 'b7a_ryusei', 'c6n_saiun'] }, '2000馬力級「誉」エンジン搭載の次世代艦上機群'],
-      ['jp_air_ginga', '双発高速爆撃機「銀河」実用化', 1944, 250, 4, 4, ['jp_air_1940'], [], { unlockAir: ['p1y_ginga'] }, '急降下爆撃と雷撃をこなす高速双発陸上爆撃機'],
+      ['jp_air_reppu_ryusei', '次期主力艦上機（烈風・流星・彩雲）', 1944, 280, 4, 2, ['jp_air_1940'], [], {}, '2000馬力級「誉」エンジン搭載の次世代艦上機群'],
+      ['jp_air_ginga', '双発高速爆撃機「銀河」実用化', 1944, 250, 4, 4, ['jp_air_1940'], [], {}, '急降下爆撃と雷撃をこなす高速双発陸上爆撃機'],
 
       // Tier 5 (1945〜1946)
       ['jp_air_kikka_shusui', '噴進・ロケット航空機（橘花・秋水）', 1945, 310, 5, 1, ['jp_air_reppu_ryusei'], [], { unlockAir: ['kikka_jet', 'j8m_shusui'], airEvasionMul: 1.18 }, 'ジェット攻撃機「橘花」とロケット局地戦闘機「秋水」の実戦投入'],
@@ -132,7 +132,7 @@
 
       // Tier 4 (1944〜1945)
       ['jp_ind_basic_4', '基礎工業力強化 IV（地下軍需工場網・疎開造船体制）', 1944, 275, 4, 0, ['jp_ind_basic_3'], [], { buildSpeedMul: 1.28, machineryMul: 1.34 }, '空襲下でも建艦・滑走路復旧・軍需生産を維持する地下疎開工業網（建艦+28%・重機+34%）'],
-      ['jp_ind_civil_4', '民需工業力強化 IV（決戦非常生産・松根油/代替資源網）', 1944, 275, 4, 2, ['jp_ind_civil_3_preserve', 'jp_ind_civil_3_mobilize'], [], { industryProdMul: 1.36 }, '国内全土の資源回収と代替燃料・食糧増産体制による総力戦生産網（生産+36%）'],
+      ['jp_ind_civil_4', '民需工業力強化 IV（決戦非常生産・松根油/代替資源網）', 1944, 275, 4, 2, ['jp_ind_civil_2'], [], { industryProdMul: 1.36 }, '国内全土の資源回収と代替燃料・食糧増産体制による総力戦生産網（生産+36%）'],
       ['jp_12cm_rocket_aa', '12cm噴進砲・三式焼霰弾対空網', 1944, 265, 4, 4, ['jp_radar_mark21'], [], { shipAaMul: 1.28, baseAaMul: 1.24, amphibPrepEffMul: 1.15 }, '艦隊防空火力および対地ロケット弾幕の濃密化'],
       ['jp_sci_centimeter_radar', 'センチ波精密射撃電探・電探連動高射砲', 1945, 300, 4, 5, ['jp_radar_mark21'], [], { shipAaMul: 1.40, baseAaMul: 1.34, surfaceRadarBonusNm: 20, airRadarBonusNm: 50 }, 'センチ波電探による夜間・悪天候精密射撃管制'],
 
@@ -172,13 +172,13 @@
     ],
 
     air: [
-      ['us_air_monoplane_37', '単葉艦載機世代（F2A・TBD・SBD・PBYカタリナ）', 1937, 165, 0, 3, [], [], { unlockAir: ['f2a_buffalo', 'tbd_devastator', 'sbd_3', 'pby_5'] }, '全金属単葉艦上機と長距離哨戒飛行艇PBYカタリナの実用化'],
-      ['us_air_grumman_iron', 'グラマン防弾設計（F4Fワイルドキャット・TBF・OS2U）', 1940, 215, 1, 2, ['us_air_monoplane_37'], [], { unlockAir: ['f4f_4', 'tbf_1', 'os2u_3'], airSurvivabilityMul: 1.15 }, '防弾鋼板・自動防漏タンクを備えた頑強な艦上戦闘機・雷撃機'],
-      ['us_air_b17_fortress', 'B-17Eフライングフォートレス四発重爆撃機', 1941, 220, 1, 5, ['us_air_monoplane_37'], [], { unlockAir: ['b17_e'] }, '高高度精密爆撃と重防御尾銃座を備えた戦略四発重爆'],
+      ['us_air_monoplane_37', '単葉艦載機世代（F2A・TBD・SBD・PBYカタリナ）', 1937, 165, 0, 3, [], [], { unlockAir: ['f2a_buffalo', 'tbd_devastator'] }, '全金属単葉艦上機と長距離哨戒飛行艇PBYカタリナの実用化'],
+      ['us_air_grumman_iron', 'グラマン防弾設計（F4Fワイルドキャット・TBF・OS2U）', 1940, 215, 1, 2, ['us_air_monoplane_37'], [], { unlockAir: ['os2u_3'], airSurvivabilityMul: 1.15 }, '防弾鋼板・自動防漏タンクを備えた頑強な艦上戦闘機・雷撃機'],
+      ['us_air_b17_fortress', 'B-17Eフライングフォートレス四発重爆撃機', 1941, 220, 1, 5, ['us_air_monoplane_37'], [], {}, '高高度精密爆撃と重防御尾銃座を備えた戦略四発重爆'],
       ['us_air_patrol_recon', '哨戒偵察飛行隊拡充（VS・PBY哨戒線）', 1942, 215, 1, 7, ['us_air_grumman_iron'], [], { recon: { maxLinesBonus: 1, detectionMul: 1.08, shadowTurnsBonus: 1 } }, '偵察爆撃飛行隊とPBY哨戒飛行隊の索敵線を増強（索敵線上限+1・発見率+8%・触接持続+1時間）'],
-      ['us_air_navy_priority', '海軍機動部隊・艦上機最優先路線（F6F・F4U・SB2C）', 1943, 250, 2, 1, ['us_air_grumman_iron'], ['us_air_usaaf_priority'], { unlockAir: ['f6f_hellcat', 'f4u_corsair', 'sb2c_helldiver'], airSurvivabilityMul: 1.24, bombHitMul: 1.12 }, '排他分岐（><）：2000馬力級新型艦載機（ヘルキャット・コルセア・ヘルダイバー）を最優先配備'],
-      ['us_air_usaaf_priority', '陸軍航空軍・超重爆戦略爆撃路線（B-29・P-51）', 1943, 250, 2, 4, ['us_air_b17_fortress'], ['us_air_navy_priority'], { unlockAir: ['b29_superfortress', 'p51_mustang'], airRangeMul: 1.22, bombHitMul: 1.14 }, '排他分岐（><）：超長距離重爆B-29と護衛戦闘機P-51による戦略爆撃・制空を最優先'],
-      ['us_air_std_44', '全軍新型機標準化（未選択系統の補完配備）', 1944, 260, 3, 3, ['us_air_grumman_iron'], [], { unlockAir: ['f6f_hellcat', 'sb2c_helldiver', 'b29_superfortress'] }, '巨大工業力により陸海軍双方の新型主力機を戦列へ供給'],
+      ['us_air_navy_priority', '海軍機動部隊・艦上機最優先路線（F6F・F4U・SB2C）', 1943, 250, 2, 1, ['us_air_grumman_iron'], ['us_air_usaaf_priority'], { airSurvivabilityMul: 1.24, bombHitMul: 1.12 }, '排他分岐（><）：2000馬力級新型艦載機（ヘルキャット・コルセア・ヘルダイバー）を最優先配備'],
+      ['us_air_usaaf_priority', '陸軍航空軍・超重爆戦略爆撃路線（B-29・P-51）', 1943, 250, 2, 4, ['us_air_b17_fortress'], ['us_air_navy_priority'], { airRangeMul: 1.22, bombHitMul: 1.14 }, '排他分岐（><）：超長距離重爆B-29と護衛戦闘機P-51による戦略爆撃・制空を最優先'],
+      ['us_air_std_44', '全軍新型機標準化（未選択系統の補完配備）', 1944, 260, 3, 3, ['us_air_grumman_iron'], [], { airSurvivabilityMul: 1.10, bombHitMul: 1.06 }, '巨大工業力により陸海軍双方の新型主力機を戦列へ供給'],
       ['us_air_p80_jet', 'ジェット戦闘機P-80シューティングスター', 1945, 290, 4, 2, ['us_air_std_44'], [], { unlockAir: ['p80_shootingstar'], airEvasionMul: 1.20 }, '時速900km級の実用ジェット戦闘機部隊を編成'],
       ['us_air_fh1_phantom', '艦上ジェット戦闘機（FHファントム・F9Fパンサー）', 1947, 330, 5, 3, ['us_air_p80_jet'], [], { unlockAir: ['f9f_panther'], airEvasionMul: 1.26, airSurvivabilityMul: 1.30 }, '空母から発艦・着艦可能な全天候艦上ジェット戦闘機隊']
     ],
@@ -209,129 +209,162 @@
   // 兵器開発ツリー（陸海空独立）: カタログの reqTech に対応する兵器ノード
   const JP_WEAPON_ROWS = {
     weapon_naval: [
-      ['jp_wpn_agano', '阿賀野型軽巡洋艦 開発', 1941, 270, 6, 1, ['jp_sci_base_eng'], [], {'unlockHulls': ['agano_cl']}, '阿賀野型軽巡洋艦の設計・試作・量産体制を確立'],
-      ['jp_wpn_kaibokan', '海防艦（丙・丁型） 開発', 1943, 295, 7, 2, ['jp_sci_base_eng'], [], {'unlockHulls': ['kaibokan_de']}, '海防艦（丙・丁型）の設計・試作・量産体制を確立'],
-      ['jp_wpn_matsu', '松型駆逐艦 開発', 1943, 295, 7, 3, ['jp_sci_base_eng'], [], {'unlockHulls': ['matsu_dd']}, '松型駆逐艦の設計・試作・量産体制を確立'],
-      ['jp_wpn_oyodo', '大淀型軽巡洋艦 開発', 1942, 295, 7, 4, ['jp_sci_base_eng'], [], {'unlockHulls': ['oyodo_cl']}, '大淀型軽巡洋艦の設計・試作・量産体制を確立'],
-      ['jp_wpn_ro35', '呂三五型潜水艦 開発', 1942, 295, 7, 5, ['jp_sci_base_eng'], [], {'unlockHulls': ['ro35_ss']}, '呂三五型潜水艦の設計・試作・量産体制を確立'],
-      ['jp_wpn_shimakaze', '島風型駆逐艦 開発', 1942, 295, 7, 6, ['jp_sci_base_eng'], [], {'unlockHulls': ['shimakaze_dd']}, '島風型駆逐艦の設計・試作・量産体制を確立'],
-      ['jp_wpn_taiyo', '大鷹型護衛空母 開発', 1941, 270, 6, 7, ['jp_sci_base_eng'], [], {'unlockHulls': ['taiyo_cve']}, '大鷹型護衛空母の設計・試作・量産体制を確立'],
-      ['jp_wpn_zuiho', '瑞鳳型軽空母 開発', 1939, 220, 4, 0, ['jp_sci_base_eng'], [], {'unlockHulls': ['zuiho_cvl']}, '瑞鳳型軽空母の設計・試作・量産体制を確立'],
+      ['jp_wpn_agano', '阿賀野型軽巡洋艦 開発', 1939, 720, 6, 1, ['jp_nav_hull_strength'], [], {'unlockHulls': ['agano_cl']}, '阿賀野型軽巡洋艦の設計・試作・量産体制を確立'],
+      ['jp_wpn_kaibokan', '海防艦（丙・丁型） 開発', 1943, 360, 7, 2, ['jp_nav_escort_kaibokan'], [], {'unlockHulls': ['kaibokan_de']}, '海防艦（丙・丁型）の設計・試作・量産体制を確立'],
+      ['jp_wpn_matsu', '松型駆逐艦 開発', 1942, 540, 7, 3, ['jp_nav_type3_dc'], [], {'unlockHulls': ['matsu_dd']}, '松型駆逐艦の設計・試作・量産体制を確立'],
+      ['jp_wpn_oyodo', '大淀型軽巡洋艦 開発', 1940, 720, 7, 4, ['jp_nav_hull_strength'], [], {'unlockHulls': ['oyodo_cl']}, '大淀型軽巡洋艦の設計・試作・量産体制を確立'],
+      ['jp_wpn_ro35', '呂三五型潜水艦 開発', 1941, 540, 7, 5, ['jp_nav_oxygen_torp'], [], {'unlockHulls': ['ro35_ss']}, '呂三五型潜水艦の設計・試作・量産体制を確立'],
+      ['jp_wpn_shimakaze', '島風型駆逐艦 開発', 1940, 630, 7, 6, ['jp_nav_torp_reload'], [], {'unlockHulls': ['shimakaze_dd']}, '島風型駆逐艦の設計・試作・量産体制を確立'],
+      ['jp_wpn_taiyo', '大鷹型護衛空母 開発', 1940, 360, 6, 7, ['jp_nav_hull_strength'], [], {'unlockHulls': ['taiyo_cve']}, '大鷹型護衛空母の設計・試作・量産体制を確立'],
+      ['jp_wpn_zuiho', '瑞鳳型軽空母 開発', 1938, 540, 4, 0, ['jp_nav_hull_strength'], [], {'unlockHulls': ['zuiho_cvl']}, '瑞鳳型軽空母の設計・試作・量産体制を確立'],
+      ['jp_wpn_soryu', '蒼龍型空母 開発', 1934, 540, 0, 0, ['jp_nav_treaty_exit'], [], {'unlockHulls': ['soryu_cv']}, '蒼龍型空母の設計・建造体制を確立（起工可能年は1935年）'],
     ],
     weapon_army: [
-      ['jp_mod_chiha_long', '九七式中戦車 長砲身換装型（if改修） 開発', 1943, 295, 7, 1, ['jp_sci_base_eng'], [], {'unlockUnits': ['type97_longgun'], 'modKit': 'jp_mod_chiha_long'}, '九七式中戦車 長砲身換装型（if改修）の設計・試作・量産体制を確立'],
-      ['jp_wpn_20at', '九七式20mm対戦車銃 開発', 1938, 195, 3, 2, ['jp_sci_base_eng'], [], {'unlockUnits': ['type97_20at']}, '九七式20mm対戦車銃の設計・試作・量産体制を確立'],
-      ['jp_wpn_2_20aa', '二式20mm高射機関砲 開発', 1942, 295, 7, 3, ['jp_sci_base_eng'], [], {'unlockUnits': ['type2_20mm_aa']}, '二式20mm高射機関砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_47at', '一式機動47mm速射砲 開発', 1941, 270, 6, 4, ['jp_sci_base_eng'], [], {'unlockUnits': ['type1_47at']}, '一式機動47mm速射砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_5_15aa', '五式15cm高射砲 開発', 1944, 295, 7, 5, ['jp_sci_base_eng'], [], {'unlockUnits': ['type5_15cm_aa']}, '五式15cm高射砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_92_105', '九二式105mm加農砲 開発', 1936, 145, 1, 6, ['jp_sci_base_eng'], [], {'unlockUnits': ['type92_105']}, '九二式105mm加農砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_98_20aa', '九八式20mm高射機関砲 開発', 1938, 195, 3, 7, ['jp_sci_base_eng'], [], {'unlockUnits': ['type98_20mm_aa']}, '九八式20mm高射機関砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_99_105', '九九式105mm榴弾砲 開発', 1940, 245, 5, 0, ['jp_sci_base_eng'], [], {'unlockUnits': ['type99_105']}, '九九式105mm榴弾砲の設計・試作・量産体制を確立'],
-      ['jp_wpn_chiha_kai', '九七式中戦車 新砲塔（チハ改） 開発', 1942, 295, 7, 1, ['jp_sci_base_eng'], [], {'unlockUnits': ['type97_shinhoto']}, '九七式中戦車 新砲塔（チハ改）の設計・試作・量産体制を確立'],
-      ['jp_wpn_chihe', '一式中戦車（チヘ） 開発', 1943, 295, 7, 2, ['jp_wpn_chiha_kai'], [], {'unlockUnits': ['type1_chihe']}, '一式中戦車（チヘ）の設計・試作・量産体制を確立'],
-      ['jp_wpn_chinu', '三式中戦車（チヌ） 開発', 1944, 295, 7, 3, ['jp_wpn_chihe'], [], {'unlockUnits': ['type3_chinu']}, '三式中戦車（チヌ）の設計・試作・量産体制を確立'],
-      ['jp_wpn_chito', '四式中戦車（チト） 開発', 1945, 295, 7, 4, ['jp_wpn_chinu'], [], {'unlockUnits': ['type4_chito']}, '四式中戦車（チト）の設計・試作・量産体制を確立'],
-      ['jp_wpn_honi', '一式砲戦車（ホニ） 開発', 1942, 295, 7, 5, ['jp_sci_base_eng'], [], {'unlockUnits': ['type1_honi']}, '一式砲戦車（ホニ）の設計・試作・量産体制を確立'],
-      ['jp_wpn_honi3', '三式砲戦車（ホニIII） 開発', 1944, 295, 7, 6, ['jp_sci_base_eng'], [], {'unlockUnits': ['type3_honi']}, '三式砲戦車（ホニIII）の設計・試作・量産体制を確立'],
-      ['jp_wpn_kami', '特二式内火艇（カミ） 開発', 1942, 295, 7, 7, ['jp_sci_base_eng'], [], {'unlockUnits': ['ka_mi']}, '特二式内火艇（カミ）の設計・試作・量産体制を確立'],
-      ['jp_wpn_katsu', '特四式内火艇（カツ） 開発', 1944, 295, 7, 0, ['jp_sci_base_eng'], [], {'unlockUnits': ['ka_tsu']}, '特四式内火艇（カツ）の設計・試作・量産体制を確立'],
-      ['jp_wpn_toku_daihatsu', '特大発動艇（特大発） 開発', 1941, 270, 6, 1, ['jp_sci_base_eng'], [], {'unlockUnits': ['toku_daihatsu']}, '特大発動艇（特大発）の設計・試作・量産体制を確立'],
-      ['jp_wpn_type98', '九八式軽戦車（ケニ） 開発', 1940, 245, 5, 2, ['jp_sci_base_eng'], [], {'unlockUnits': ['type98_ke_ni']}, '九八式軽戦車（ケニ）の設計・試作・量産体制を確立'],
+      ['jp_mod_chiha_long', '九七式中戦車 長砲身換装型（if改修） 開発', 1943, 120, 7, 1, ['jp_wpn_chiha'], [], {'unlockUnits': ['type97_longgun'], 'modKit': 'jp_mod_chiha_long'}, '九七式中戦車 長砲身換装型（if改修）の設計・試作・量産体制を確立'],
+      ['jp_wpn_20at', '九七式20mm対戦車銃 開発', 1936, 540, 3, 2, ['jp_sci_base_eng'], [], {'unlockUnits': ['type97_20at']}, '九七式20mm対戦車銃の設計・試作・量産体制を確立'],
+      ['jp_wpn_2_20aa', '二式20mm高射機関砲 開発', 1941, 360, 7, 3, ['jp_wpn_98_20aa'], [], {'unlockUnits': ['type2_20mm_aa']}, '二式20mm高射機関砲の設計・試作・量産体制を確立'],
+      ['jp_wpn_47at', '一式機動47mm速射砲 開発', 1940, 540, 6, 4, ['jp_wpn_chiha'], [], {'unlockUnits': ['type1_47at']}, '一式機動47mm速射砲の設計・試作・量産体制を確立'],
+      ['jp_wpn_5_15aa', '五式15cm高射砲 開発', 1943, 720, 7, 5, ['jp_wpn_3_12aa'], [], {'unlockUnits': ['type5_15cm_aa']}, '五式15cm高射砲の設計・試作・量産体制を確立'],
+      ['jp_wpn_98_20aa', '九八式20mm高射機関砲 開発', 1937, 360, 3, 7, ['jp_sci_base_eng'], [], {'unlockUnits': ['type98_20mm_aa']}, '九八式20mm高射機関砲の設計・試作・量産体制を確立'],
+      ['jp_wpn_99_105', '九九式105mm榴弾砲 開発', 1939, 540, 5, 0, ['jp_sci_base_eng'], [], {'unlockUnits': ['type99_105']}, '九九式105mm榴弾砲の設計・試作・量産体制を確立'],
+      ['jp_wpn_chiha_kai', '九七式中戦車 新砲塔（チハ改） 開発', 1941, 150, 7, 1, ['jp_wpn_chiha'], [], {'unlockUnits': ['type97_shinhoto']}, '九七式中戦車 新砲塔（チハ改）の設計・試作・量産体制を確立'],
+      ['jp_wpn_chihe', '一式中戦車（チヘ） 開発', 1941, 540, 7, 2, ['jp_wpn_chiha_kai'], [], {'unlockUnits': ['type1_chihe']}, '一式中戦車（チヘ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_chinu', '三式中戦車（チヌ） 開発', 1943, 360, 7, 3, ['jp_wpn_chihe'], [], {'unlockUnits': ['type3_chinu']}, '三式中戦車（チヌ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_chito', '四式中戦車（チト） 開発', 1944, 540, 7, 4, ['jp_wpn_chinu'], [], {'unlockUnits': ['type4_chito']}, '四式中戦車（チト）の設計・試作・量産体制を確立'],
+      ['jp_wpn_honi', '一式砲戦車（ホニ） 開発', 1941, 360, 7, 5, ['jp_wpn_chiha'], [], {'unlockUnits': ['type1_honi']}, '一式砲戦車（ホニ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_honi3', '三式砲戦車（ホニIII） 開発', 1943, 180, 7, 6, ['jp_wpn_honi'], [], {'unlockUnits': ['type3_honi']}, '三式砲戦車（ホニIII）の設計・試作・量産体制を確立'],
+      ['jp_wpn_kami', '特二式内火艇（カミ） 開発', 1941, 540, 7, 7, ['jp_arm_landing_1937'], [], {'unlockUnits': ['ka_mi']}, '特二式内火艇（カミ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_katsu', '特四式内火艇（カツ） 開発', 1943, 360, 7, 0, ['jp_wpn_kami'], [], {'unlockUnits': ['ka_tsu']}, '特四式内火艇（カツ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_toku_daihatsu', '特大発動艇（特大発） 開発', 1940, 360, 6, 1, ['jp_arm_landing_1937'], [], {'unlockUnits': ['toku_daihatsu']}, '特大発動艇（特大発）の設計・試作・量産体制を確立'],
+      ['jp_wpn_type98', '九八式軽戦車（ケニ） 開発', 1938, 720, 5, 2, ['jp_sci_base_eng'], [], {'unlockUnits': ['type98_ke_ni']}, '九八式軽戦車（ケニ）の設計・試作・量産体制を確立'],
+      ['jp_wpn_chiha', '九七式中戦車（チハ） 開発', 1936, 540, 1, 0, ['jp_army_1937'], [], {'unlockUnits': ['type97_chiha']}, '九七式中戦車の設計・量産体制を確立（チハ系譜の起点）'],
+      ['jp_wpn_3_75at', '三式75mm対戦車砲 開発', 1943, 540, 7, 0, ['jp_wpn_47at'], [], {'unlockUnits': ['type3_75at']}, '三式75mm対戦車砲の設計・量産体制を確立'],
+      ['jp_wpn_3_12aa', '三式12cm高射砲 開発', 1942, 540, 7, 0, ['jp_wpn_98_20aa'], [], {'unlockUnits': ['type3_12cm_aa']}, '三式12cm高射砲の設計・量産体制を確立（五式15cm高射砲の前提）'],
     ],
     weapon_air: [
-      ['jp_mod_zero_armor', '零戦 防弾・機銃増強型（if改修） 開発', 1943, 295, 7, 1, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_armor'], 'modKit': 'jp_mod_zero_armor'}, '零戦 防弾・機銃増強型（if改修）の設計・試作・量産体制を確立'],
-      ['jp_mod_zero_engine', '零戦 エンジン換装型（if改修） 開発', 1944, 295, 7, 2, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_engine'], 'modKit': 'jp_mod_zero_engine'}, '零戦 エンジン換装型（if改修）の設計・試作・量産体制を確立'],
-      ['jp_wpn_b6n', '天山一二型（B6N2） 開発', 1943, 295, 7, 3, ['jp_sci_base_eng'], [], {'unlockAir': ['b6n_2']}, '天山一二型（B6N2）の設計・試作・量産体制を確立'],
-      ['jp_wpn_betty22', '一式陸攻二二型 開発', 1943, 295, 7, 4, ['jp_sci_base_eng'], [], {'unlockAir': ['betty_22']}, '一式陸攻二二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_d3a96', '九六式艦上爆撃機 開発', 1937, 170, 2, 5, ['jp_sci_base_eng'], [], {'unlockAir': ['d3a_96']}, '九六式艦上爆撃機の設計・試作・量産体制を確立'],
-      ['jp_wpn_d4y', '彗星一一型（D4Y1） 開発', 1943, 295, 7, 6, ['jp_sci_base_eng'], [], {'unlockAir': ['d4y_1']}, '彗星一一型（D4Y1）の設計・試作・量産体制を確立'],
-      ['jp_wpn_d4y2c', '二式艦上偵察機（D4Y2-C） 開発', 1943, 295, 7, 7, ['jp_sci_base_eng'], [], {'unlockAir': ['d4y2_saiun2']}, '二式艦上偵察機（D4Y2-C）の設計・試作・量産体制を確立'],
-      ['jp_wpn_e7k', '九五式水上偵察機 開発', 1936, 145, 1, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['e7k_95']}, '九五式水上偵察機の設計・試作・量産体制を確立'],
-      ['jp_wpn_j2m', '雷電二一型（J2M3） 開発', 1944, 295, 7, 1, ['jp_sci_base_eng'], [], {'unlockAir': ['j2m_raiden']}, '雷電二一型（J2M3）の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki100', '五式戦闘機 開発', 1945, 295, 7, 2, ['jp_sci_base_eng'], [], {'unlockAir': ['ki100_5']}, '五式戦闘機の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki102', '五式双発襲撃機 開発', 1945, 295, 7, 3, ['jp_sci_base_eng'], [], {'unlockAir': ['ki102']}, '五式双発襲撃機の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki21', '九七式重爆撃機二型 開発', 1938, 195, 3, 4, ['jp_sci_base_eng'], [], {'unlockAir': ['ki21_2']}, '九七式重爆撃機二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki27', '九七式戦闘機 開発', 1937, 170, 2, 5, ['jp_sci_base_eng'], [], {'unlockAir': ['ki27_97']}, '九七式戦闘機の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki43', '一式戦闘機 隼一型 開発', 1941, 270, 6, 6, ['jp_wpn_ki27'], [], {'unlockAir': ['ki43_1']}, '一式戦闘機 隼一型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki43_2', '一式戦闘機 隼二型 開発', 1943, 295, 7, 7, ['jp_wpn_ki43'], [], {'unlockAir': ['ki43_2']}, '一式戦闘機 隼二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki44', '二式単座戦闘機 鍾馗二型 開発', 1942, 295, 7, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['ki44_2']}, '二式単座戦闘機 鍾馗二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki45', '二式複座戦闘機 屠龍 開発', 1942, 295, 7, 1, ['jp_sci_base_eng'], [], {'unlockAir': ['ki45']}, '二式複座戦闘機 屠龍の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki46', '一〇〇式司令部偵察機三型 開発', 1943, 295, 7, 2, ['jp_sci_base_eng'], [], {'unlockAir': ['ki46_3']}, '一〇〇式司令部偵察機三型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki48', '九九式双発軽爆撃機 開発', 1940, 245, 5, 3, ['jp_sci_base_eng'], [], {'unlockAir': ['ki48']}, '九九式双発軽爆撃機の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki49', '一〇〇式重爆撃機 呑龍 開発', 1941, 270, 6, 4, ['jp_wpn_ki21'], [], {'unlockAir': ['ki49']}, '一〇〇式重爆撃機 呑龍の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki61', '三式戦闘機 飛燕一型 開発', 1943, 295, 7, 5, ['jp_sci_base_eng'], [], {'unlockAir': ['ki61_1']}, '三式戦闘機 飛燕一型の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki67', '四式重爆撃機 飛龍 開発', 1944, 295, 7, 6, ['jp_wpn_ki49'], [], {'unlockAir': ['ki67']}, '四式重爆撃機 飛龍の設計・試作・量産体制を確立'],
-      ['jp_wpn_ki84', '四式戦闘機 疾風一型 開発', 1944, 295, 7, 7, ['jp_wpn_ki43_2'], [], {'unlockAir': ['ki84_1']}, '四式戦闘機 疾風一型の設計・試作・量産体制を確立'],
-      ['jp_wpn_n1k1', '強風一一型（N1K1） 開発', 1943, 295, 7, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['n1k1_kyofu']}, '強風一一型（N1K1）の設計・試作・量産体制を確立'],
-      ['jp_wpn_n1k2', '紫電一一型（N1K1-J） 開発', 1944, 295, 7, 1, ['jp_wpn_n1k1'], [], {'unlockAir': ['n1k2_shiden']}, '紫電一一型（N1K1-J）の設計・試作・量産体制を確立'],
-      ['jp_wpn_shidenkai', '紫電改（N1K2-J） 開発', 1945, 295, 7, 2, ['jp_wpn_n1k2'], [], {'unlockAir': ['n1k2_shidenkai']}, '紫電改（N1K2-J）の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_11', '零式艦上戦闘機一一型 開発', 1940, 245, 5, 3, ['jp_sci_base_eng'], [], {'unlockAir': ['zero_11']}, '零式艦上戦闘機一一型の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_22', '零式艦上戦闘機二二型 開発', 1942, 295, 7, 4, ['jp_wpn_zero_32'], [], {'unlockAir': ['zero_22']}, '零式艦上戦闘機二二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_32', '零式艦上戦闘機三二型 開発', 1942, 295, 7, 5, ['jp_wpn_zero_11'], [], {'unlockAir': ['zero_32']}, '零式艦上戦闘機三二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_52', '零式艦上戦闘機五二型 開発', 1943, 295, 7, 6, ['jp_wpn_zero_22'], [], {'unlockAir': ['zero_52']}, '零式艦上戦闘機五二型の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_52c', '零式艦上戦闘機五二丙型 開発', 1944, 295, 7, 7, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_52c']}, '零式艦上戦闘機五二丙型の設計・試作・量産体制を確立'],
-      ['jp_wpn_zero_62', '零式艦上戦闘機六二型 開発', 1945, 295, 7, 0, ['jp_wpn_zero_52c'], [], {'unlockAir': ['zero_62']}, '零式艦上戦闘機六二型の設計・試作・量産体制を確立'],
+      ['jp_mod_zero_armor', '零戦 防弾・機銃増強型（if改修） 開発', 1943, 120, 7, 1, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_armor'], 'modKit': 'jp_mod_zero_armor'}, '零戦 防弾・機銃増強型（if改修）の設計・試作・量産体制を確立'],
+      ['jp_mod_zero_engine', '零戦 エンジン換装型（if改修） 開発', 1944, 150, 7, 2, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_engine'], 'modKit': 'jp_mod_zero_engine'}, '零戦 エンジン換装型（if改修）の設計・試作・量産体制を確立'],
+      ['jp_wpn_b6n', '天山一二型（B6N2） 開発', 1941, 720, 7, 3, ['jp_wpn_kate'], [], {'unlockAir': ['b6n_2']}, '天山一二型（B6N2）の設計・試作・量産体制を確立'],
+      ['jp_wpn_betty22', '一式陸攻二二型 開発', 1942, 180, 7, 4, ['jp_wpn_betty'], [], {'unlockAir': ['betty_22']}, '一式陸攻二二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_d3a96', '九六式艦上爆撃機（D1A2） 開発', 1935, 540, 2, 5, ['jp_sci_base_eng'], [], {'unlockAir': ['d3a_96']}, '九六式艦上爆撃機（D1A2）の設計・試作・量産体制を確立'],
+      ['jp_wpn_d4y', '彗星一一型（D4Y1） 開発', 1940, 900, 7, 6, ['jp_wpn_val'], [], {'unlockAir': ['d4y_1']}, '彗星一一型（D4Y1）の設計・試作・量産体制を確立'],
+      ['jp_wpn_d4y2c', '二式艦上偵察機一一型（D4Y1-C） 開発', 1942, 180, 7, 7, ['jp_wpn_d4y'], [], {'unlockAir': ['d4y2_saiun2']}, '二式艦上偵察機一一型（D4Y1-C）の設計・試作・量産体制を確立'],
+      ['jp_wpn_j2m', '雷電二一型（J2M3） 開発', 1940, 900, 7, 1, ['jp_air_1936'], [], {'unlockAir': ['j2m_raiden']}, '雷電二一型（J2M3）の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki100', '五式戦闘機 開発', 1944, 180, 7, 2, ['jp_wpn_ki61'], [], {'unlockAir': ['ki100_5']}, '五式戦闘機の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki102', '五式双発襲撃機 開発', 1943, 720, 7, 3, ['jp_wpn_ki45'], [], {'unlockAir': ['ki102']}, '五式双発襲撃機の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki21', '九七式重爆撃機二型 開発', 1937, 540, 3, 4, ['jp_sci_base_eng'], [], {'unlockAir': ['ki21_2']}, '九七式重爆撃機二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki27', '九七式戦闘機 開発', 1935, 720, 2, 5, ['jp_sci_base_eng'], [], {'unlockAir': ['ki27_97']}, '九七式戦闘機の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki43', '一式戦闘機 隼一型 開発', 1938, 900, 6, 6, ['jp_wpn_ki27'], [], {'unlockAir': ['ki43_1']}, '一式戦闘機 隼一型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki43_2', '一式戦闘機 隼二型 開発', 1942, 180, 7, 7, ['jp_wpn_ki43'], [], {'unlockAir': ['ki43_2']}, '一式戦闘機 隼二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki44', '二式単座戦闘機 鍾馗二型 開発', 1940, 720, 7, 0, ['jp_wpn_ki43'], [], {'unlockAir': ['ki44_2']}, '二式単座戦闘機 鍾馗二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki45', '二式複座戦闘機 屠龍 開発', 1939, 900, 7, 1, ['jp_sci_base_eng'], [], {'unlockAir': ['ki45']}, '二式複座戦闘機 屠龍の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki46', '一〇〇式司令部偵察機三型 開発', 1942, 180, 7, 2, ['jp_wpn_ki46_2'], [], {'unlockAir': ['ki46_3']}, '一〇〇式司令部偵察機三型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki48', '九九式双発軽爆撃機 開発', 1938, 720, 5, 3, ['jp_sci_base_eng'], [], {'unlockAir': ['ki48']}, '九九式双発軽爆撃機の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki49', '一〇〇式重爆撃機 呑龍 開発', 1939, 720, 6, 4, ['jp_wpn_ki21'], [], {'unlockAir': ['ki49']}, '一〇〇式重爆撃機 呑龍の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki61', '三式戦闘機 飛燕一型 開発', 1940, 900, 7, 5, ['jp_wpn_ki44'], [], {'unlockAir': ['ki61_1']}, '三式戦闘機 飛燕一型の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki67', '四式重爆撃機 飛龍 開発', 1942, 720, 7, 6, ['jp_wpn_ki49'], [], {'unlockAir': ['ki67']}, '四式重爆撃機 飛龍の設計・試作・量産体制を確立'],
+      ['jp_wpn_ki84', '四式戦闘機 疾風一型 開発', 1942, 720, 7, 7, ['jp_wpn_ki44'], [], {'unlockAir': ['ki84_1']}, '四式戦闘機 疾風一型の設計・試作・量産体制を確立'],
+      ['jp_wpn_n1k1', '強風一一型（N1K1） 開発', 1941, 720, 7, 0, ['jp_air_1936'], [], {'unlockAir': ['n1k1_kyofu']}, '強風一一型（N1K1）の設計・試作・量産体制を確立'],
+      ['jp_wpn_n1k2', '紫電一一型（N1K1-J） 開発', 1943, 180, 7, 1, ['jp_wpn_n1k1'], [], {'unlockAir': ['n1k2_shiden']}, '紫電一一型（N1K1-J）の設計・試作・量産体制を確立'],
+      ['jp_wpn_shidenkai', '紫電改（N1K2-J） 開発', 1944, 180, 7, 2, ['jp_wpn_n1k2'], [], {'unlockAir': ['n1k2_shidenkai']}, '紫電改（N1K2-J）の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_11', '零式艦上戦闘機一一型 開発', 1937, 900, 5, 3, ['jp_air_1936'], [], {'unlockAir': ['zero_11']}, '零式艦上戦闘機一一型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_22', '零式艦上戦闘機二二型 開発', 1942, 120, 7, 4, ['jp_wpn_zero_21'], [], {'unlockAir': ['zero_22']}, '零式艦上戦闘機二二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_32', '零式艦上戦闘機三二型 開発', 1941, 150, 7, 5, ['jp_wpn_zero_21'], [], {'unlockAir': ['zero_32']}, '零式艦上戦闘機三二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_52', '零式艦上戦闘機五二型 開発', 1943, 150, 7, 6, ['jp_wpn_zero_22'], [], {'unlockAir': ['zero_52']}, '零式艦上戦闘機五二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_52c', '零式艦上戦闘機五二丙型 開発', 1944, 120, 7, 7, ['jp_wpn_zero_52'], [], {'unlockAir': ['zero_52c']}, '零式艦上戦闘機五二丙型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_62', '零式艦上戦闘機六二型 開発', 1944, 180, 7, 0, ['jp_wpn_zero_52c'], [], {'unlockAir': ['zero_62']}, '零式艦上戦闘機六二型の設計・試作・量産体制を確立'],
+      ['jp_wpn_zero_21', '零式艦上戦闘機二一型 開発', 1940, 120, 5, 0, ['jp_wpn_zero_11'], [], {'unlockAir': ['zero_21']}, '零戦一一型の航続延伸型（二一型）の量産体制を確立'],
+      ['jp_wpn_val', '九九式艦上爆撃機一一型 開発', 1938, 540, 3, 0, ['jp_wpn_d3a96'], [], {'unlockAir': ['val_11']}, '九九艦爆一一型の設計・量産体制を確立'],
+      ['jp_wpn_kate', '九七式艦上攻撃機一二型 開発', 1936, 540, 1, 0, ['jp_air_1936'], [], {'unlockAir': ['kate_12']}, '九七艦攻一二型の設計・量産体制を確立'],
+      ['jp_wpn_betty', '一式陸上攻撃機一一型 開発', 1938, 720, 3, 0, ['jp_air_1936'], [], {'unlockAir': ['betty_11']}, '一式陸攻一一型の設計・量産体制を確立'],
+      ['jp_wpn_ki51', '九九式軍偵察機（Ki-51） 開発', 1938, 720, 3, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['ki51']}, '九九式軍偵察機の設計・量産体制を確立'],
+      ['jp_wpn_ki46_2', '一〇〇式司令部偵察機二型 開発', 1940, 720, 5, 0, ['jp_wpn_ki48'], [], {'unlockAir': ['ki46_2']}, '一〇〇式司偵二型の設計・量産体制を確立'],
+      ['jp_wpn_l2d', '零式輸送機（L2D） 開発', 1938, 540, 3, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['l2d']}, '零式輸送機のライセンス生産体制を確立'],
+      ['jp_wpn_ki56', '一〇〇式輸送機（Ki-56） 開発', 1939, 720, 4, 0, ['jp_sci_base_eng'], [], {'unlockAir': ['ki56']}, '一〇〇式輸送機の設計・量産体制を確立'],
+      ['jp_wpn_a7m', '烈風一一型（A7M2） 開発', 1942, 720, 7, 0, ['jp_wpn_zero_52'], [], {'unlockAir': ['a7m_reppu']}, '烈風の設計・量産体制を確立'],
+      ['jp_wpn_b7a', '流星改（B7A2） 開発', 1942, 720, 7, 0, ['jp_wpn_b6n'], [], {'unlockAir': ['b7a_ryusei']}, '流星の設計・量産体制を確立'],
+      ['jp_wpn_c6n', '彩雲一一型（C6N1） 開発', 1943, 540, 7, 0, ['jp_wpn_d4y2c'], [], {'unlockAir': ['c6n_saiun']}, '彩雲の設計・量産体制を確立'],
+      ['jp_wpn_p1y', '陸上爆撃機 銀河（P1Y1） 開発', 1942, 720, 7, 0, ['jp_wpn_ki49'], [], {'unlockAir': ['p1y_ginga']}, '銀河の設計・量産体制を確立'],
     ],
   };
   const US_WEAPON_ROWS = {
     weapon_naval: [
-      ['us_wpn_baltimore', 'ボルチモア級重巡洋艦 開発', 1941, 270, 6, 1, ['us_sci_base_eng'], [], {'unlockHulls': ['baltimore_ca']}, 'ボルチモア級重巡洋艦の設計・試作・量産体制を確立'],
-      ['us_wpn_brooklyn', 'ブルックリン級軽巡洋艦 開発', 1936, 145, 1, 2, ['us_sci_base_eng'], [], {'unlockHulls': ['brooklyn_cl']}, 'ブルックリン級軽巡洋艦の設計・試作・量産体制を確立'],
-      ['us_wpn_casablanca', 'カサブランカ級護衛空母 開発', 1942, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockHulls': ['casablanca_cve']}, 'カサブランカ級護衛空母の設計・試作・量産体制を確立'],
-      ['us_wpn_cleveland', 'クリーブランド級軽巡洋艦 開発', 1940, 245, 5, 4, ['us_sci_base_eng'], [], {'unlockHulls': ['cleveland_cl']}, 'クリーブランド級軽巡洋艦の設計・試作・量産体制を確立'],
-      ['us_wpn_gearing', 'ギアリング級駆逐艦 開発', 1944, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockHulls': ['gearing_dd']}, 'ギアリング級駆逐艦の設計・試作・量産体制を確立'],
-      ['us_wpn_gleaves', 'グリーブス級駆逐艦 開発', 1939, 220, 4, 6, ['us_sci_base_eng'], [], {'unlockHulls': ['gleaves_dd']}, 'グリーブス級駆逐艦の設計・試作・量産体制を確立'],
-      ['us_wpn_indep', 'インディペンデンス級軽空母 開発', 1942, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockHulls': ['independence_cvl']}, 'インディペンデンス級軽空母の設計・試作・量産体制を確立'],
-      ['us_wpn_montana', 'モンタナ級戦艦（if） 開発', 1944, 295, 7, 0, ['us_sci_base_eng'], [], {'unlockHulls': ['montana_bb']}, 'モンタナ級戦艦（if）の設計・試作・量産体制を確立'],
-      ['us_wpn_sargo', 'サルゴ級潜水艦 開発', 1937, 170, 2, 1, ['us_sci_base_eng'], [], {'unlockHulls': ['sargo_ss']}, 'サルゴ級潜水艦の設計・試作・量産体制を確立'],
-      ['us_wpn_sims', 'シムス級駆逐艦 開発', 1938, 195, 3, 2, ['us_sci_base_eng'], [], {'unlockHulls': ['sims_dd']}, 'シムス級駆逐艦の設計・試作・量産体制を確立'],
-      ['us_wpn_sodak', 'サウスダコタ級戦艦 開発', 1939, 220, 4, 3, ['us_sci_base_eng'], [], {'unlockHulls': ['southdakota_bb']}, 'サウスダコタ級戦艦の設計・試作・量産体制を確立'],
-      ['us_wpn_sumner', 'アレン・M・サムナー級駆逐艦 開発', 1943, 295, 7, 4, ['us_sci_base_eng'], [], {'unlockHulls': ['allen_sumner_dd']}, 'アレン・M・サムナー級駆逐艦の設計・試作・量産体制を確立'],
-      ['us_wpn_tench', 'テンチ級潜水艦 開発', 1944, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockHulls': ['tench_ss']}, 'テンチ級潜水艦の設計・試作・量産体制を確立'],
-      ['us_wpn_wichita', 'ウィチタ重巡洋艦 開発', 1937, 170, 2, 6, ['us_sci_base_eng'], [], {'unlockHulls': ['wichita_ca']}, 'ウィチタ重巡洋艦の設計・試作・量産体制を確立'],
+      ['us_wpn_baltimore', 'ボルチモア級重巡洋艦 開発', 1940, 720, 6, 1, ['us_nc_bb_design'], [], {'unlockHulls': ['baltimore_ca']}, 'ボルチモア級重巡洋艦の設計・試作・量産体制を確立'],
+      ['us_wpn_brooklyn', 'ブルックリン級軽巡洋艦 開発', 1935, 540, 1, 2, ['us_sci_base_eng'], [], {'unlockHulls': ['brooklyn_cl']}, 'ブルックリン級軽巡洋艦の設計・試作・量産体制を確立'],
+      ['us_wpn_casablanca', 'カサブランカ級護衛空母 開発', 1942, 360, 7, 3, ['us_two_ocean_act'], [], {'unlockHulls': ['casablanca_cve']}, 'カサブランカ級護衛空母の設計・試作・量産体制を確立'],
+      ['us_wpn_cleveland', 'クリーブランド級軽巡洋艦 開発', 1939, 720, 5, 4, ['us_wpn_brooklyn'], [], {'unlockHulls': ['cleveland_cl']}, 'クリーブランド級軽巡洋艦の設計・試作・量産体制を確立'],
+      ['us_wpn_gearing', 'ギアリング級駆逐艦 開発', 1943, 360, 7, 5, ['us_wpn_sumner'], [], {'unlockHulls': ['gearing_dd']}, 'ギアリング級駆逐艦の設計・試作・量産体制を確立'],
+      ['us_wpn_gleaves', 'グリーブス級駆逐艦 開発', 1938, 540, 4, 6, ['us_wpn_benson'], [], {'unlockHulls': ['gleaves_dd']}, 'グリーブス級駆逐艦の設計・試作・量産体制を確立'],
+      ['us_wpn_indep', 'インディペンデンス級軽空母 開発', 1941, 540, 7, 7, ['us_two_ocean_act'], [], {'unlockHulls': ['independence_cvl']}, 'インディペンデンス級軽空母の設計・試作・量産体制を確立'],
+      ['us_wpn_montana', 'モンタナ級戦艦（if） 開発', 1942, 900, 7, 0, ['us_iowa_bb_plan'], [], {'unlockHulls': ['montana_bb']}, 'モンタナ級戦艦（if）の設計・試作・量産体制を確立'],
+      ['us_wpn_sargo', 'サルゴ級潜水艦 開発', 1936, 720, 2, 1, ['us_sci_base_eng'], [], {'unlockHulls': ['sargo_ss']}, 'サルゴ級潜水艦の設計・試作・量産体制を確立'],
+      ['us_wpn_sims', 'シムス級駆逐艦 開発', 1937, 540, 3, 2, ['us_5in38_fcs'], [], {'unlockHulls': ['sims_dd']}, 'シムス級駆逐艦の設計・試作・量産体制を確立'],
+      ['us_wpn_sodak', 'サウスダコタ級戦艦 開発', 1938, 720, 4, 3, ['us_nc_bb_design'], [], {'unlockHulls': ['southdakota_bb']}, 'サウスダコタ級戦艦の設計・試作・量産体制を確立'],
+      ['us_wpn_sumner', 'アレン・M・サムナー級駆逐艦 開発', 1942, 540, 7, 4, ['us_wpn_gleaves'], [], {'unlockHulls': ['allen_sumner_dd']}, 'アレン・M・サムナー級駆逐艦の設計・試作・量産体制を確立'],
+      ['us_wpn_tench', 'テンチ級潜水艦 開発', 1943, 360, 7, 5, ['us_balao_fleet_sub'], [], {'unlockHulls': ['tench_ss']}, 'テンチ級潜水艦の設計・試作・量産体制を確立'],
+      ['us_wpn_wichita', 'ウィチタ重巡洋艦 開発', 1935, 720, 2, 6, ['us_sci_base_eng'], [], {'unlockHulls': ['wichita_ca']}, 'ウィチタ重巡洋艦の設計・試作・量産体制を確立'],
+      ['us_wpn_benson', 'ベンソン級駆逐艦 開発', 1938, 540, 3, 0, ['us_5in38_fcs'], [], {'unlockHulls': ['benson_dd']}, 'ベンソン級駆逐艦の設計・量産体制を確立'],
+      ['us_wpn_bogue', 'ボーグ級護衛空母 開発', 1941, 540, 6, 0, ['us_two_ocean_act'], [], {'unlockHulls': ['bogue_cve']}, 'ボーグ級護衛空母の設計・量産体制を確立'],
+      ['us_wpn_cannon', 'キャノン級護衛駆逐艦(DE) 開発', 1942, 540, 7, 0, ['us_hedgehog_asw'], [], {'unlockHulls': ['cannon_de']}, 'キャノン級護衛駆逐艦の設計・量産体制を確立'],
+      ['us_wpn_lst', 'LST戦車揚陸艦 開発', 1942, 540, 7, 0, ['us_amphib_doctrine_dev'], [], {'unlockHulls': ['lst_2']}, 'LST戦車揚陸艦の設計・量産体制を確立'],
     ],
     weapon_army: [
-      ['us_mod_m4_jumbo', 'M4シャーマン 装甲増強型（if改修） 開発', 1944, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockUnits': ['m4_jumbo'], 'modKit': 'us_mod_m4_jumbo'}, 'M4シャーマン 装甲増強型（if改修）の設計・試作・量産体制を確立'],
-      ['us_wpn_105how', '105mm榴弾砲 M2 開発', 1940, 245, 5, 4, ['us_sci_base_eng'], [], {'unlockUnits': ['us_105_how']}, '105mm榴弾砲 M2の設計・試作・量産体制を確立'],
-      ['us_wpn_155how', '155mm榴弾砲 M1 開発', 1942, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockUnits': ['us_155_how']}, '155mm榴弾砲 M1の設計・試作・量産体制を確立'],
-      ['us_wpn_57at', '57mm対戦車砲 M1 開発', 1943, 295, 7, 6, ['us_sci_base_eng'], [], {'unlockUnits': ['us_57at']}, '57mm対戦車砲 M1の設計・試作・量産体制を確立'],
-      ['us_wpn_76at', '76mm対戦車砲 M5 開発', 1944, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockUnits': ['us_76at']}, '76mm対戦車砲 M5の設計・試作・量産体制を確立'],
-      ['us_wpn_m10', 'M10駆逐戦車（ウルヴァリン） 開発', 1942, 295, 7, 0, ['us_sci_base_eng'], [], {'unlockUnits': ['m10_wolverine']}, 'M10駆逐戦車（ウルヴァリン）の設計・試作・量産体制を確立'],
-      ['us_wpn_m18', 'M18駆逐戦車（ヘルキャット） 開発', 1944, 295, 7, 1, ['us_sci_base_eng'], [], {'unlockUnits': ['m18_hellcat']}, 'M18駆逐戦車（ヘルキャット）の設計・試作・量産体制を確立'],
-      ['us_wpn_m24', 'M24軽戦車（チャーフィー） 開発', 1944, 295, 7, 2, ['us_wpn_m5_stuart'], [], {'unlockUnits': ['m24_chaffee']}, 'M24軽戦車（チャーフィー）の設計・試作・量産体制を確立'],
-      ['us_wpn_m29', 'M29ウィーゼル水陸両用車 開発', 1943, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockUnits': ['m29_weasel']}, 'M29ウィーゼル水陸両用車の設計・試作・量産体制を確立'],
-      ['us_wpn_m3_half', 'M3ハーフトラック 開発', 1941, 270, 6, 4, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_halftrack']}, 'M3ハーフトラックの設計・試作・量産体制を確立'],
-      ['us_wpn_m3_lee', 'M3中戦車（リー） 開発', 1941, 270, 6, 5, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_lee']}, 'M3中戦車（リー）の設計・試作・量産体制を確立'],
-      ['us_wpn_m3_stuart', 'M3軽戦車（スチュアート） 開発', 1941, 270, 6, 6, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_stuart']}, 'M3軽戦車（スチュアート）の設計・試作・量産体制を確立'],
-      ['us_wpn_m4a3_76', 'M4A3(76)W シャーマン 開発', 1944, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockUnits': ['m4a3_76']}, 'M4A3(76)W シャーマンの設計・試作・量産体制を確立'],
-      ['us_wpn_m5_stuart', 'M5軽戦車（スチュアート） 開発', 1942, 295, 7, 0, ['us_wpn_m3_stuart'], [], {'unlockUnits': ['m5_stuart']}, 'M5軽戦車（スチュアート）の設計・試作・量産体制を確立'],
-      ['us_wpn_m8', 'M8装甲車（グレイハウンド） 開発', 1943, 295, 7, 1, ['us_sci_base_eng'], [], {'unlockUnits': ['m8_greyhound']}, 'M8装甲車（グレイハウンド）の設計・試作・量産体制を確立'],
+      ['us_mod_m4_jumbo', 'M4シャーマン 装甲増強型（if改修） 開発', 1944, 120, 7, 3, ['us_wpn_sherman'], [], {'unlockUnits': ['m4_jumbo'], 'modKit': 'us_mod_m4_jumbo'}, 'M4シャーマン 装甲増強型（if改修）の設計・試作・量産体制を確立'],
+      ['us_wpn_105how', '105mm榴弾砲 M2 開発', 1939, 540, 5, 4, ['us_sci_base_eng'], [], {'unlockUnits': ['us_105_how']}, '105mm榴弾砲 M2の設計・試作・量産体制を確立'],
+      ['us_wpn_155how', '155mm榴弾砲 M1 開発', 1940, 720, 7, 5, ['us_wpn_105how'], [], {'unlockUnits': ['us_155_how']}, '155mm榴弾砲 M1の設計・試作・量産体制を確立'],
+      ['us_wpn_57at', '57mm対戦車砲 M1 開発', 1942, 360, 7, 6, ['us_sci_base_eng'], [], {'unlockUnits': ['us_57at']}, '57mm対戦車砲 M1の設計・試作・量産体制を確立'],
+      ['us_wpn_76at', '76mm対戦車砲 M5 開発', 1943, 360, 7, 7, ['us_wpn_57at'], [], {'unlockUnits': ['us_76at']}, '76mm対戦車砲 M5の設計・試作・量産体制を確立'],
+      ['us_wpn_m10', 'M10駆逐戦車（ウルヴァリン） 開発', 1941, 540, 7, 0, ['us_wpn_m3_lee'], [], {'unlockUnits': ['m10_wolverine']}, 'M10駆逐戦車（ウルヴァリン）の設計・試作・量産体制を確立'],
+      ['us_wpn_m18', 'M18駆逐戦車（ヘルキャット） 開発', 1943, 540, 7, 1, ['us_wpn_m10'], [], {'unlockUnits': ['m18_hellcat']}, 'M18駆逐戦車（ヘルキャット）の設計・試作・量産体制を確立'],
+      ['us_wpn_m24', 'M24軽戦車（チャーフィー） 開発', 1943, 540, 7, 2, ['us_wpn_m5_stuart'], [], {'unlockUnits': ['m24_chaffee']}, 'M24軽戦車（チャーフィー）の設計・試作・量産体制を確立'],
+      ['us_wpn_m29', 'M29ウィーゼル水陸両用車 開発', 1942, 540, 7, 3, ['us_sci_base_eng'], [], {'unlockUnits': ['m29_weasel']}, 'M29ウィーゼル水陸両用車の設計・試作・量産体制を確立'],
+      ['us_wpn_m3_half', 'M3ハーフトラック 開発', 1940, 540, 6, 4, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_halftrack']}, 'M3ハーフトラックの設計・試作・量産体制を確立'],
+      ['us_wpn_m3_lee', 'M3中戦車（リー） 開発', 1940, 540, 6, 5, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_lee']}, 'M3中戦車（リー）の設計・試作・量産体制を確立'],
+      ['us_wpn_m3_stuart', 'M3軽戦車（スチュアート） 開発', 1940, 540, 6, 6, ['us_sci_base_eng'], [], {'unlockUnits': ['m3_stuart']}, 'M3軽戦車（スチュアート）の設計・試作・量産体制を確立'],
+      ['us_wpn_m4a3_76', 'M4A3(76)W シャーマン 開発', 1943, 180, 7, 7, ['us_wpn_sherman'], [], {'unlockUnits': ['m4a3_76']}, 'M4A3(76)W シャーマンの設計・試作・量産体制を確立'],
+      ['us_wpn_m5_stuart', 'M5軽戦車（スチュアート） 開発', 1941, 180, 7, 0, ['us_wpn_m3_stuart'], [], {'unlockUnits': ['m5_stuart']}, 'M5軽戦車（スチュアート）の設計・試作・量産体制を確立'],
+      ['us_wpn_m8', 'M8装甲車（グレイハウンド） 開発', 1942, 540, 7, 1, ['us_sci_base_eng'], [], {'unlockUnits': ['m8_greyhound']}, 'M8装甲車（グレイハウンド）の設計・試作・量産体制を確立'],
+      ['us_wpn_sherman', 'M4シャーマン中戦車 開発', 1941, 540, 6, 0, ['us_wpn_m3_lee'], [], {'unlockUnits': ['m4_sherman']}, 'M4シャーマンの設計・量産体制を確立（シャーマン系譜の起点）'],
+      ['us_wpn_m36', 'M36駆逐戦車（ジャクソン） 開発', 1944, 180, 7, 0, ['us_wpn_m10'], [], {'unlockUnits': ['m36_jackson']}, 'M36駆逐戦車の設計・量産体制を確立'],
     ],
     weapon_air: [
-      ['us_mod_b29_inc', 'B-29 焼夷特化型（if改修） 開発', 1945, 295, 7, 1, ['us_sci_base_eng'], [], {'unlockAir': ['b29_incendiary'], 'modKit': 'us_mod_b29_inc'}, 'B-29 焼夷特化型（if改修）の設計・試作・量産体制を確立'],
-      ['us_mod_f4u_rocket', 'F4U ロケット・爆装強化型（if改修） 開発', 1944, 295, 7, 2, ['us_sci_base_eng'], [], {'unlockAir': ['f4u_rocket'], 'modKit': 'us_mod_f4u_rocket'}, 'F4U ロケット・爆装強化型（if改修）の設計・試作・量産体制を確立'],
-      ['us_wpn_a20', 'A-20 ハボック 開発', 1942, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockAir': ['a20']}, 'A-20 ハボックの設計・試作・量産体制を確立'],
-      ['us_wpn_ad1', 'AD-1 スカイレイダー 開発', 1946, 295, 7, 4, ['us_wpn_tbm3'], [], {'unlockAir': ['ad1']}, 'AD-1 スカイレイダーの設計・試作・量産体制を確立'],
-      ['us_wpn_b17g', 'B-17G フライングフォートレス 開発', 1943, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockAir': ['b17_g']}, 'B-17G フライングフォートレスの設計・試作・量産体制を確立'],
-      ['us_wpn_b24', 'B-24J リベレーター 開発', 1943, 295, 7, 6, ['us_sci_base_eng'], [], {'unlockAir': ['b24_j']}, 'B-24J リベレーターの設計・試作・量産体制を確立'],
-      ['us_wpn_b25', 'B-25J ミッチェル 開発', 1943, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockAir': ['b25_j']}, 'B-25J ミッチェルの設計・試作・量産体制を確立'],
-      ['us_wpn_b26', 'B-26B マローダー 開発', 1942, 295, 7, 0, ['us_sci_base_eng'], [], {'unlockAir': ['b26_b']}, 'B-26B マローダーの設計・試作・量産体制を確立'],
-      ['us_wpn_f4f3', 'F4F-3 ワイルドキャット 開発', 1940, 245, 5, 1, ['us_sci_base_eng'], [], {'unlockAir': ['f4f_3']}, 'F4F-3 ワイルドキャットの設計・試作・量産体制を確立'],
-      ['us_wpn_f4u1', 'F4U-1 コルセア 開発', 1943, 295, 7, 2, ['us_sci_base_eng'], [], {'unlockAir': ['f4u_1']}, 'F4U-1 コルセアの設計・試作・量産体制を確立'],
-      ['us_wpn_f4u4', 'F4U-4 コルセア 開発', 1945, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockAir': ['f4u_4']}, 'F4U-4 コルセアの設計・試作・量産体制を確立'],
-      ['us_wpn_f6f3', 'F6F-3 ヘルキャット 開発', 1943, 295, 7, 4, ['us_sci_base_eng'], [], {'unlockAir': ['f6f_3']}, 'F6F-3 ヘルキャットの設計・試作・量産体制を確立'],
-      ['us_wpn_f7f', 'F7F-1 タイガーキャット 開発', 1944, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockAir': ['f7f_1']}, 'F7F-1 タイガーキャットの設計・試作・量産体制を確立'],
-      ['us_wpn_f8f', 'F8F-1 ベアキャット 開発', 1945, 295, 7, 6, ['us_sci_base_eng'], [], {'unlockAir': ['f8f_1']}, 'F8F-1 ベアキャットの設計・試作・量産体制を確立'],
-      ['us_wpn_fm2', 'FM-2 ワイルドキャット 開発', 1943, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockAir': ['fm2']}, 'FM-2 ワイルドキャットの設計・試作・量産体制を確立'],
-      ['us_wpn_p38', 'P-38J ライトニング 開発', 1943, 295, 7, 0, ['us_sci_base_eng'], [], {'unlockAir': ['p38_j']}, 'P-38J ライトニングの設計・試作・量産体制を確立'],
-      ['us_wpn_p40', 'P-40N ウォーホーク 開発', 1943, 295, 7, 1, ['us_sci_base_eng'], [], {'unlockAir': ['p40_n']}, 'P-40N ウォーホークの設計・試作・量産体制を確立'],
-      ['us_wpn_p47', 'P-47D サンダーボルト 開発', 1943, 295, 7, 2, ['us_sci_base_eng'], [], {'unlockAir': ['p47_d']}, 'P-47D サンダーボルトの設計・試作・量産体制を確立'],
-      ['us_wpn_p51b', 'P-51B マスタング 開発', 1943, 295, 7, 3, ['us_sci_base_eng'], [], {'unlockAir': ['p51_b']}, 'P-51B マスタングの設計・試作・量産体制を確立'],
-      ['us_wpn_p61', 'P-61 ブラックウィドウ 開発', 1944, 295, 7, 4, ['us_sci_base_eng'], [], {'unlockAir': ['p61']}, 'P-61 ブラックウィドウの設計・試作・量産体制を確立'],
-      ['us_wpn_pb4y', 'PB4Y-2 プライバティア 開発', 1944, 295, 7, 5, ['us_sci_base_eng'], [], {'unlockAir': ['pb4y_2']}, 'PB4Y-2 プライバティアの設計・試作・量産体制を確立'],
-      ['us_wpn_pbm', 'PBM-3 マリナー 開発', 1942, 295, 7, 6, ['us_sci_base_eng'], [], {'unlockAir': ['pbm_3']}, 'PBM-3 マリナーの設計・試作・量産体制を確立'],
-      ['us_wpn_sbd5', 'SBD-5 ドーントレス 開発', 1943, 295, 7, 7, ['us_sci_base_eng'], [], {'unlockAir': ['sbd_5']}, 'SBD-5 ドーントレスの設計・試作・量産体制を確立'],
-      ['us_wpn_tbm3', 'TBM-3 アベンジャー 開発', 1944, 295, 7, 0, ['us_sci_base_eng'], [], {'unlockAir': ['tbm_3']}, 'TBM-3 アベンジャーの設計・試作・量産体制を確立'],
+      ['us_mod_b29_inc', 'B-29 焼夷特化型（if改修） 開発', 1945, 90, 7, 1, ['us_wpn_b29'], [], {'unlockAir': ['b29_incendiary'], 'modKit': 'us_mod_b29_inc'}, 'B-29 焼夷特化型（if改修）の設計・試作・量産体制を確立'],
+      ['us_mod_f4u_rocket', 'F4U ロケット・爆装強化型（if改修） 開発', 1944, 120, 7, 2, ['us_wpn_f4u1d'], [], {'unlockAir': ['f4u_rocket'], 'modKit': 'us_mod_f4u_rocket'}, 'F4U ロケット・爆装強化型（if改修）の設計・試作・量産体制を確立'],
+      ['us_wpn_a20', 'A-20 ハボック 開発', 1939, 720, 7, 3, ['us_sci_base_eng'], [], {'unlockAir': ['a20']}, 'A-20 ハボックの設計・試作・量産体制を確立'],
+      ['us_wpn_ad1', 'AD-1 スカイレイダー 開発', 1944, 720, 7, 4, ['us_wpn_tbm3'], [], {'unlockAir': ['ad1']}, 'AD-1 スカイレイダーの設計・試作・量産体制を確立'],
+      ['us_wpn_b17g', 'B-17G フライングフォートレス 開発', 1943, 150, 7, 5, ['us_wpn_b17e'], [], {'unlockAir': ['b17_g']}, 'B-17G フライングフォートレスの設計・試作・量産体制を確立'],
+      ['us_wpn_b24', 'B-24J リベレーター 開発', 1943, 150, 7, 6, ['us_wpn_b24d'], [], {'unlockAir': ['b24_j']}, 'B-24J リベレーターの設計・試作・量産体制を確立'],
+      ['us_wpn_b25', 'B-25J ミッチェル 開発', 1943, 180, 7, 7, ['us_sci_base_eng'], [], {'unlockAir': ['b25_j']}, 'B-25J ミッチェルの設計・試作・量産体制を確立'],
+      ['us_wpn_b26', 'B-26B マローダー 開発', 1939, 720, 7, 0, ['us_sci_base_eng'], [], {'unlockAir': ['b26_b']}, 'B-26B マローダーの設計・試作・量産体制を確立'],
+      ['us_wpn_f4f3', 'F4F-3 ワイルドキャット 開発', 1939, 540, 5, 1, ['us_air_monoplane_37'], [], {'unlockAir': ['f4f_3']}, 'F4F-3 ワイルドキャットの設計・試作・量産体制を確立'],
+      ['us_wpn_f4u1', 'F4U-1 コルセア 開発', 1940, 720, 7, 2, ['us_air_monoplane_37'], [], {'unlockAir': ['f4u_1']}, 'F4U-1 コルセアの設計・試作・量産体制を確立'],
+      ['us_wpn_f4u4', 'F4U-4 コルセア 開発', 1944, 360, 7, 3, ['us_wpn_f4u1d'], [], {'unlockAir': ['f4u_4']}, 'F4U-4 コルセアの設計・試作・量産体制を確立'],
+      ['us_wpn_f6f3', 'F6F-3 ヘルキャット 開発', 1941, 720, 7, 4, ['us_wpn_f4f4'], [], {'unlockAir': ['f6f_3']}, 'F6F-3 ヘルキャットの設計・試作・量産体制を確立'],
+      ['us_wpn_f7f', 'F7F-1 タイガーキャット 開発', 1943, 720, 7, 5, ['us_wpn_f6f3'], [], {'unlockAir': ['f7f_1']}, 'F7F-1 タイガーキャットの設計・試作・量産体制を確立'],
+      ['us_wpn_f8f', 'F8F-1 ベアキャット 開発', 1944, 720, 7, 6, ['us_wpn_f6f5'], [], {'unlockAir': ['f8f_1']}, 'F8F-1 ベアキャットの設計・試作・量産体制を確立'],
+      ['us_wpn_fm2', 'FM-2 ワイルドキャット 開発', 1943, 180, 7, 7, ['us_wpn_f4f4'], [], {'unlockAir': ['fm2']}, 'FM-2 ワイルドキャットの設計・試作・量産体制を確立'],
+      ['us_wpn_p38', 'P-38J ライトニング 開発', 1943, 180, 7, 0, ['us_sci_base_eng'], [], {'unlockAir': ['p38_j']}, 'P-38J ライトニングの設計・試作・量産体制を確立'],
+      ['us_wpn_p40', 'P-40N ウォーホーク 開発', 1943, 180, 7, 1, ['us_wpn_p40e'], [], {'unlockAir': ['p40_n']}, 'P-40N ウォーホークの設計・試作・量産体制を確立'],
+      ['us_wpn_p47', 'P-47D サンダーボルト 開発', 1940, 720, 7, 2, ['us_sci_base_eng'], [], {'unlockAir': ['p47_d']}, 'P-47D サンダーボルトの設計・試作・量産体制を確立'],
+      ['us_wpn_p51b', 'P-51B マスタング 開発', 1942, 720, 7, 3, ['us_sci_base_eng'], [], {'unlockAir': ['p51_b']}, 'P-51B マスタングの設計・試作・量産体制を確立'],
+      ['us_wpn_p61', 'P-61 ブラックウィドウ 開発', 1942, 720, 7, 4, ['us_sci_base_eng'], [], {'unlockAir': ['p61']}, 'P-61 ブラックウィドウの設計・試作・量産体制を確立'],
+      ['us_wpn_pb4y', 'PB4Y-2 プライバティア 開発', 1943, 360, 7, 5, ['us_wpn_b24d'], [], {'unlockAir': ['pb4y_2']}, 'PB4Y-2 プライバティアの設計・試作・量産体制を確立'],
+      ['us_wpn_pbm', 'PBM-3 マリナー 開発', 1940, 720, 7, 6, ['us_wpn_pby'], [], {'unlockAir': ['pbm_3']}, 'PBM-3 マリナーの設計・試作・量産体制を確立'],
+      ['us_wpn_sbd5', 'SBD-5 ドーントレス 開発', 1943, 150, 7, 7, ['us_wpn_sbd3'], [], {'unlockAir': ['sbd_5']}, 'SBD-5 ドーントレスの設計・試作・量産体制を確立'],
+      ['us_wpn_tbm3', 'TBM-3 アベンジャー 開発', 1943, 180, 7, 0, ['us_wpn_tbf'], [], {'unlockAir': ['tbm_3']}, 'TBM-3 アベンジャーの設計・試作・量産体制を確立'],
+      ['us_wpn_f4f4', 'F4F-4 ワイルドキャット 開発', 1941, 150, 6, 0, ['us_wpn_f4f3'], [], {'unlockAir': ['f4f_4']}, 'F4F-4の量産体制を確立'],
+      ['us_wpn_f6f5', 'F6F-5 ヘルキャット 開発', 1944, 150, 7, 0, ['us_wpn_f6f3'], [], {'unlockAir': ['f6f_hellcat']}, 'F6F-5の量産体制を確立'],
+      ['us_wpn_f4u1d', 'F4U-1D コルセア 開発', 1943, 180, 7, 0, ['us_wpn_f4u1'], [], {'unlockAir': ['f4u_corsair']}, 'F4U-1Dの量産体制を確立'],
+      ['us_wpn_sbd3', 'SBD-3 ドーントレス 開発', 1940, 540, 5, 0, ['us_air_monoplane_37'], [], {'unlockAir': ['sbd_3']}, 'SBD-3の設計・量産体制を確立'],
+      ['us_wpn_sb2c', 'SB2C ヘルダイバー 開発', 1941, 720, 6, 0, ['us_wpn_sbd3'], [], {'unlockAir': ['sb2c_helldiver']}, 'SB2Cヘルダイバーの設計・量産体制を確立'],
+      ['us_wpn_tbf', 'TBF アベンジャー 開発', 1940, 720, 5, 0, ['us_air_monoplane_37'], [], {'unlockAir': ['tbf_1']}, 'TBFアベンジャーの設計・量産体制を確立'],
+      ['us_wpn_pby', 'PBY-5 カタリナ 開発', 1939, 540, 4, 0, ['us_air_monoplane_37'], [], {'unlockAir': ['pby_5']}, 'PBY-5カタリナの量産体制を確立'],
+      ['us_wpn_b17e', 'B-17E フライングフォートレス 開発', 1940, 540, 5, 0, ['us_sci_base_eng'], [], {'unlockAir': ['b17_e']}, 'B-17Eの量産体制を確立'],
+      ['us_wpn_b29', 'B-29 スーパーフォートレス 開発', 1940, 900, 5, 0, ['us_wpn_b17e'], [], {'unlockAir': ['b29_superfortress']}, 'B-29の設計・量産体制を確立'],
+      ['us_wpn_p51d', 'P-51D マスタング 開発', 1944, 150, 7, 0, ['us_wpn_p51b'], [], {'unlockAir': ['p51_mustang']}, 'P-51Dの量産体制を確立'],
+      ['us_wpn_c47', 'C-47 スカイトレイン輸送機 開発', 1941, 360, 6, 0, ['us_sci_base_eng'], [], {'unlockAir': ['c47']}, 'C-47輸送機の量産体制を確立'],
+      ['us_wpn_p40e', 'P-40E ウォーホーク 開発', 1941, 540, 6, 0, ['us_sci_base_eng'], [], {'unlockAir': ['p40_e']}, 'P-40Eの量産体制を確立'],
+      ['us_wpn_b24d', 'B-24D リベレーター 開発', 1940, 720, 5, 0, ['us_wpn_b17e'], [], {'unlockAir': ['b24_d']}, 'B-24Dの設計・量産体制を確立'],
     ],
   };
   Object.assign(JP_TECH_ROWS, JP_WEAPON_ROWS); Object.assign(US_TECH_ROWS, US_WEAPON_ROWS);
@@ -412,7 +445,18 @@
     if (tabKey === 'doctrine') list = (DOCTRINE_TREE_DEFS[baseSide] || []).map((n) => ({ ...n, nodeType: 'doctrine' }));
     else if (String(tabKey).startsWith('weapon_')) list = (TECH_TREE_DEFS[baseSide] || []).filter((n) => isWeaponNode(n) && (n.tab === tabKey || WEAPON_TAB_OF[n.tab] === tabKey)).map((n) => ({ ...n, nodeType: 'tech', weapon: true }));
     else list = (TECH_TREE_DEFS[baseSide] || []).filter((n) => n.tab === tabKey && !isWeaponNode(n)).map((n) => ({ ...n, nodeType: 'tech' }));
-    return list.sort((a, b) => (a.tier - b.tier) || (a.col - b.col));
+    if (String(tabKey).startsWith('weapon_')) {
+      // 兵器ノードは設計開始年で段を決め、同段内を列へ順送りする。
+      // 同一セルに複数入る場合は stackIndex で縦積み表示し、表示漏れを防ぐ。
+      list.sort((a, b) => (a.minYear - b.minYear) || a.key.localeCompare(b.key));
+      const perTier = {};
+      list.forEach((n) => {
+        n.tier = Math.max(0, Math.min(7, Math.floor(((n.minYear || 1935) - 1935) / 2)));
+        const idx = perTier[n.tier] || 0; perTier[n.tier] = idx + 1;
+        n.col = idx % 8; n.stackIndex = Math.floor(idx / 8);
+      });
+    }
+    return list.sort((a, b) => (a.tier - b.tier) || (a.col - b.col) || ((a.stackIndex || 0) - (b.stackIndex || 0)));
   }
   function getWeaponStage(factionState, node) {
     if (!node) return { key: 'none', label: '―', pct: 0 };
@@ -424,40 +468,80 @@
     return { key: 'preproduction', label: '量産準備', pct };
   }
   const WEAPON_LINEAGES = {
-    zero: ['zero_11', 'zero_21', 'zero_32', 'zero_22', 'zero_52', 'zero_52c', 'zero_62'],
-    ki43: ['ki27_97', 'ki43_1', 'ki43_2', 'ki84_1'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai'],
-    val: ['d3a_96', 'val_11', 'd4y_1'], kate: ['kate_12', 'b6n_2', 'b7a_ryusei'], betty: ['betty_11', 'betty_22'],
-    wildcat: ['f4f_3', 'f4f_4', 'fm2'], hellcat: ['f6f_3', 'f6f_hellcat', 'f8f_1'], corsair: ['f4u_1', 'f4u_corsair', 'f4u_4'],
-    sbd: ['sbd_3', 'sbd_5', 'sb2c_helldiver'], tbf: ['tbf_1', 'tbm_3', 'ad1'], pby: ['pby_5', 'pbm_3'],
-    b17: ['b17_e', 'b17_g'], mustang: ['p51_b', 'p51_mustang'],
-    chiha: ['type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
-    sherman: ['m4_sherman', 'm4a3_76'], stuart: ['m3_stuart', 'm5_stuart', 'm24_chaffee']
+    zero: ['zero_11', 'zero_21', 'zero_22', 'zero_32', 'zero_52', 'zero_52c', 'zero_62'],
+    ki43: ['ki27_97', 'ki43_1', 'ki43_2'], ki84: ['ki44_2', 'ki84_1'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai'],
+    val: ['d1a1_94', 'd3a_96', 'val_11', 'd4y_1'], kate: ['b2m_89', 'kate_12', 'b6n_2', 'b7a_ryusei'], betty: ['g3m_96', 'betty_11', 'betty_22'],
+    wildcat: ['f4b_4', 'f4f_3', 'f4f_4', 'fm2'], hellcat: ['f6f_3', 'f6f_hellcat', 'f8f_1'], corsair: ['f4u_1', 'f4u_corsair', 'f4u_4'],
+    sbd: ['sbu_1', 'sbd_3', 'sbd_5', 'sb2c_helldiver'], tbf: ['tbd_devastator', 'tbf_1', 'tbm_3', 'ad1'], pby: ['p2y_1', 'pby_5', 'pbm_3'],
+    b17: ['b17_e', 'b17_g'], b24: ['b24_d', 'b24_j'], mustang: ['p51_b', 'p51_mustang'], p40: ['p40_e', 'p40_n'], ki46: ['ki46_2', 'ki46_3'],
+    chiha: ['type89_i_go', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
+    sherman: ['m3_lee', 'm4_sherman', 'm4a3_76'], stuart: ['m3_stuart', 'm5_stuart', 'm24_chaffee'],
+    tankDestroyer: ['m10_wolverine', 'm36_jackson']
   };
   const WEAPON_MOD_KITS = {
-    jp_mod_zero_armor: { from: 'zero_52', to: 'zero_armor', kind: 'air', label: '零戦 防弾・機銃増強', tradeoff: '防御増／速度・航続減' },
-    jp_mod_zero_engine: { from: 'zero_52', to: 'zero_engine', kind: 'air', label: '零戦 エンジン換装', tradeoff: '速度・空戦増／航続減' },
-    jp_mod_chiha_long: { from: 'type97_chiha', to: 'type97_longgun', kind: 'ground', label: '九七式中戦車 長砲身換装', tradeoff: '対装甲増／機動性減' },
-    us_mod_f4u_rocket: { from: 'f4u_corsair', to: 'f4u_rocket', kind: 'air', label: 'F4U ロケット・爆装強化', tradeoff: '対地・対艦増／速度減' },
-    us_mod_b29_inc: { from: 'b29_superfortress', to: 'b29_incendiary', kind: 'air', label: 'B-29 焼夷特化', tradeoff: '爆装増／防御減' },
-    us_mod_m4_jumbo: { from: 'm4_sherman', to: 'm4_jumbo', kind: 'ground', label: 'M4 装甲増強', tradeoff: '装甲増／機動性減' }
+    jp_mod_zero_armor: { reqTech: 'jp_wpn_zero_52', ironPerUnit: 6, aluminumPerUnit: 14, from: 'zero_52', to: 'zero_armor', kind: 'air', label: '零戦 防弾・機銃増強', tradeoff: '防御増／速度・航続減' },
+    jp_mod_zero_engine: { reqTech: 'jp_wpn_zero_52', ironPerUnit: 6, aluminumPerUnit: 16, from: 'zero_52', to: 'zero_engine', kind: 'air', label: '零戦 エンジン換装', tradeoff: '速度・空戦増／航続減' },
+    jp_mod_chiha_long: { reqTech: 'jp_wpn_chiha', ironPerUnit: 18, aluminumPerUnit: 2, from: 'type97_chiha', to: 'type97_longgun', kind: 'ground', label: '九七式中戦車 長砲身換装', tradeoff: '対装甲増／機動性減' },
+    us_mod_f4u_rocket: { reqTech: 'us_wpn_f4u1d', ironPerUnit: 8, aluminumPerUnit: 16, from: 'f4u_corsair', to: 'f4u_rocket', kind: 'air', label: 'F4U ロケット・爆装強化', tradeoff: '対地・対艦増／速度減' },
+    us_mod_b29_inc: { reqTech: 'us_wpn_b29', ironPerUnit: 12, aluminumPerUnit: 28, from: 'b29_superfortress', to: 'b29_incendiary', kind: 'air', label: 'B-29 焼夷特化', tradeoff: '爆装増／防御減' },
+    us_mod_m4_jumbo: { reqTech: 'us_wpn_sherman', ironPerUnit: 26, aluminumPerUnit: 2, from: 'm4_sherman', to: 'm4_jumbo', kind: 'ground', label: 'M4 装甲増強', tradeoff: '装甲増／機動性減' }
   };
-  // 現地改修: 備蓄・拠点配備の旧型を改修型へ変換（鉄鋼・アルミ消費、1回最大24）
+  // 現地改修: 旧型を改修型へ変換。鉄鋼・アルミを自軍拠点備蓄から消費し、
+  // 1回最大24・同一キットは5ターンに1回まで。対象は備蓄/拠点/部隊装備/艦載機/積載装備。
+  const FIELD_REFIT_COOLDOWN_TURNS = 5;
   function applyFieldRefit(state, side, kitKey, maxCount = 24) {
     const kit = WEAPON_MOD_KITS[kitKey];
     if (!state || !kit) return { ok: false, reason: '改修キットが見つかりません。' };
+    if (state.playerSide && side !== state.playerSide) return { ok: false, reason: '現地改修は自軍（プレイヤー陣営）の装備にのみ実施できます。' };
     const f = state.factions?.[side];
     if (!(f?.unlockedTechs || []).includes(kitKey)) return { ok: false, reason: '改修キットが未開発です。' };
-    let budget = Math.max(0, Math.min(24, maxCount | 0)), done = 0;
-    const pool = state.stockpile;
-    const convertBag = (bag) => {
-      if (!bag || budget <= 0) return;
-      const n = Math.min(budget, bag[kit.from] || 0);
-      if (n > 0) { bag[kit.from] -= n; bag[kit.to] = (bag[kit.to] || 0) + n; budget -= n; done += n; }
-    };
-    if (pool && typeof pool === 'object') { convertBag(kit.kind === 'air' ? pool.aircraft : pool.weapons); }
-    (state.bases || []).filter((b) => b.owner === side).forEach((b) => convertBag(kit.kind === 'air' ? b.airUnits : null));
-    if (!done) return { ok: false, reason: '改修対象の旧型が備蓄・拠点にありません。' };
-    return { ok: true, converted: done, summary: `【現地改修】${kit.label}: ${done}を改修型へ変換（${kit.tradeoff}）` };
+    if (kit.reqTech && !(f?.unlockedTechs || []).includes(kit.reqTech)) return { ok: false, reason: '改修元となる旧型兵器が未開発です。' };
+    const turn = Math.floor(state.currentTurn || 1);
+    state.fieldRefitCooldowns = state.fieldRefitCooldowns || {};
+    const cdKey = `${side}:${kitKey}`;
+    const lastTurn = state.fieldRefitCooldowns[cdKey] || 0;
+    if (lastTurn > 0 && turn - lastTurn < FIELD_REFIT_COOLDOWN_TURNS) {
+      return { ok: false, reason: `現地改修の工廠整備期間中です（あと${FIELD_REFIT_COOLDOWN_TURNS - (turn - lastTurn)}ターン後に再実施可能）。` };
+    }
+    const bags = [];
+    const addBag = (bag) => { if (bag && typeof bag === 'object') bags.push(bag); };
+    if (state.stockpile) addBag(kit.kind === 'air' ? state.stockpile.aircraft : state.stockpile.weapons);
+    (state.bases || []).filter((b) => b.owner === side).forEach((b) => {
+      addBag(kit.kind === 'air' ? b.airUnits : null);
+      (b.groundUnits || []).filter((u) => u.owner === side).forEach((u) => addBag(u.equipment));
+    });
+    (state.fleets || []).filter((fl) => fl.owner === side).forEach((fl) => {
+      (fl.ships || []).filter((sh) => !sh.sunk).forEach((sh) => { if (kit.kind === 'air') addBag(sh.airUnits); });
+      if (kit.kind === 'ground') {
+        addBag(fl.equipmentCargo);
+        (fl.troopLoad?.units || []).filter((u) => !u.owner || u.owner === side).forEach((u) => addBag(u.equipment));
+      }
+    });
+    const available = bags.reduce((a, bag) => a + Math.max(0, Math.floor(bag[kit.from] || 0)), 0);
+    if (!available) return { ok: false, reason: '改修対象の旧型が備蓄・拠点・部隊・艦載機にありません。' };
+    const ownBases = (state.bases || []).filter((b) => b.owner === side);
+    const ironTotal = ownBases.reduce((a, b) => a + Math.max(0, Math.floor(b.iron || 0)), 0);
+    const aluTotal = ownBases.reduce((a, b) => a + Math.max(0, Math.floor(b.aluminum || 0)), 0);
+    const affordable = Math.min(
+      kit.ironPerUnit ? Math.floor(ironTotal / kit.ironPerUnit) : Infinity,
+      kit.aluminumPerUnit ? Math.floor(aluTotal / kit.aluminumPerUnit) : Infinity
+    );
+    let budget = Math.max(0, Math.min(24, Math.floor(maxCount) || 0, available, affordable));
+    if (!budget) return { ok: false, reason: `現地改修に必要な資材が不足しています（1単位あたり鉄鋼${kit.ironPerUnit}・アルミ${kit.aluminumPerUnit}、自軍拠点合計 鉄鋼${ironTotal}・アルミ${aluTotal}）。` };
+    const cost = { iron: budget * (kit.ironPerUnit || 0), aluminum: budget * (kit.aluminumPerUnit || 0) };
+    let remIron = cost.iron, remAlu = cost.aluminum;
+    ownBases.forEach((b) => {
+      const di = Math.min(Math.max(0, Math.floor(b.iron || 0)), remIron); b.iron = (b.iron || 0) - di; remIron -= di;
+      const da = Math.min(Math.max(0, Math.floor(b.aluminum || 0)), remAlu); b.aluminum = (b.aluminum || 0) - da; remAlu -= da;
+    });
+    let done = 0;
+    bags.forEach((bag) => {
+      if (budget <= 0) return;
+      const n = Math.min(budget, Math.max(0, Math.floor(bag[kit.from] || 0)));
+      if (n > 0) { bag[kit.from] = Math.floor(bag[kit.from]) - n; bag[kit.to] = Math.floor(bag[kit.to] || 0) + n; budget -= n; done += n; }
+    });
+    state.fieldRefitCooldowns[cdKey] = turn;
+    return { ok: true, converted: done, cost, summary: `【現地改修】${kit.label}: ${done}を改修型へ変換（鉄鋼-${cost.iron}・アルミ-${cost.aluminum}／${kit.tradeoff}）` };
   }
 
   function getMaxResearchSlots(factionState, side = 'JP') {
@@ -486,7 +570,47 @@
     if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
     if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 30 : 0;
     if (typeof factionState.trainingDoctrinePointsEarned !== 'number') factionState.trainingDoctrinePointsEarned = 0;
+    // 旧セーブ移行: 基礎ノードで解禁されていた系譜兵器は新設の兵器ノードへ引き継ぐ。
+    const LEGACY_GRANTS = {
+      jp_air_kate_mavis: ['jp_wpn_kate'], jp_air_val_1939: ['jp_wpn_val'], jp_air_1940: ['jp_wpn_zero_21', 'jp_wpn_betty'],
+      jp_air_reppu_ryusei: ['jp_wpn_a7m', 'jp_wpn_b7a', 'jp_wpn_c6n'], jp_air_ginga: ['jp_wpn_p1y'], jp_army_1937: ['jp_wpn_chiha'],
+      us_air_monoplane_37: ['us_wpn_sbd3', 'us_wpn_pby'], us_air_grumman_iron: ['us_wpn_f4f4', 'us_wpn_tbf'],
+      us_air_b17_fortress: ['us_wpn_b17e'], us_air_navy_priority: ['us_wpn_f6f5', 'us_wpn_f4u1d', 'us_wpn_sb2c'],
+      us_air_usaaf_priority: ['us_wpn_b29', 'us_wpn_p51d'], us_air_std_44: ['us_wpn_f6f5', 'us_wpn_sb2c', 'us_wpn_b29'],
+      us_m4_sherman_tank: ['us_wpn_sherman']
+    };
+    const defs = TECH_TREE_DEFS[baseSide] || [];
+    const defByKey = new Map(defs.map((n) => [n.key, n]));
+    const unlockedSet = new Set(factionState.unlockedTechs);
+    [...unlockedSet].forEach((k) => (LEGACY_GRANTS[k] || []).forEach((g) => { if (defByKey.has(g)) unlockedSet.add(g); }));
+    // 研究済みノードの前提は失わない（系譜接続の追加で旧セーブを壊さない）。
+    let grew = true;
+    while (grew) {
+      grew = false;
+      [...unlockedSet].forEach((k) => (defByKey.get(k)?.prereq || []).forEach((pk) => {
+        if (defByKey.has(pk) && !unlockedSet.has(pk)) { unlockedSet.add(pk); grew = true; }
+      }));
+    }
+    // 排他分岐を両方取得した旧セーブは、定義順で先の路線を残して是正する。
+    const keptExclusive = new Set();
+    factionState.unlockedTechs = defs.filter((n) => unlockedSet.has(n.key)).map((n) => n.key).filter((k) => {
+      const node = defByKey.get(k);
+      if ((node.mutuallyExclusive || []).some((ex) => keptExclusive.has(ex))) return false;
+      keptExclusive.add(k); return true;
+    });
     recalculateFactionModifiers(factionState, side);
+    // 凍結・無効な研究指定は枠を占有しないよう除去する。
+    const maxSlots = getMaxResearchSlots(factionState, side);
+    const activeKept = [];
+    (factionState.activeResearchKeys || []).forEach((k) => {
+      const node = defByKey.get(k);
+      if (!node || factionState.unlockedTechs.includes(k) || activeKept.length >= maxSlots) return;
+      if (isNodeLockedByExclusion(factionState, node)) return;
+      if ((node.prereq || []).some((pk) => !factionState.unlockedTechs.includes(pk))) return;
+      if ((node.mutuallyExclusive || []).some((ex) => activeKept.includes(ex))) return;
+      if (!activeKept.includes(k)) activeKept.push(k);
+    });
+    factionState.activeResearchKeys = activeKept;
   }
 
   function recalculateFactionModifiers(factionState, side = 'JP') {
@@ -585,6 +709,13 @@
     tb.unlockedUnits = Array.from(unitSet);
     tb.unlockedAir = Array.from(airSet);
 
+    const defaultTorpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
+    const developedTorpKeys = new Set([defaultTorpKey, ...(TECH_TREE_DEFS[baseSide] || [])
+      .filter((n) => (factionState.unlockedTechs || []).includes(n.key) && n.effect?.torpedoKey)
+      .map((n) => n.effect.torpedoKey)]);
+    if (factionState.manualTorpedoKey && !developedTorpKeys.has(factionState.manualTorpedoKey)) {
+      factionState.manualTorpedoKey = defaultTorpKey; // 旧セーブの未開発指定は初期型へ戻す
+    }
     factionState.torpedoKey = factionState.manualTorpedoKey || torpKey;
     factionState.techBonuses = { ...factionState.techBonuses, ...tb, torpedoKey: factionState.torpedoKey };
 
@@ -939,7 +1070,11 @@
       badges.push(`[前提] 後続技術 ${leadsToNames.length}件の前提`);
     }
 
-    return { badges, lines, exclusiveNames, leadsToNames };
+    const unlockedItems = [...(node.effect?.unlockAir || []), ...(node.effect?.unlockUnits || []), ...(node.effect?.unlockHulls || [])];
+    const lineageNames = Object.entries(WEAPON_LINEAGES)
+      .filter(([, items]) => items.some((it) => unlockedItems.includes(it)))
+      .map(([name, items]) => `${name}: ${items.join(' → ')}`);
+    return { badges, lines, exclusiveNames, leadsToNames, lineageNames };
   }
 
   function getFactionActiveSummary(factionState, side = 'JP') {
@@ -999,10 +1134,18 @@
     return { ok: true, node };
   }
 
+  function isTorpedoUnlocked(factionState, side, torpKey) {
+    const baseSide = getTreeBaseSide(side);
+    const defaultTorpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
+    if (torpKey === defaultTorpKey) return true;
+    return (TECH_TREE_DEFS[baseSide] || []).some((n) => n.effect?.torpedoKey === torpKey && (factionState?.unlockedTechs || []).includes(n.key));
+  }
+
   function setManualTorpedoType(factionState, side, torpKey) {
     if (!factionState) return { ok: false, reason: '陣営データが見つかりません。' };
     const profiles = global.SolomonAircraft?.TORPEDO_PROFILES?.[getTreeBaseSide(side)];
     if (!profiles?.variants?.[torpKey]) return { ok: false, reason: '指定された魚雷種別が見つかりません。' };
+    if (!isTorpedoUnlocked(factionState, side, torpKey)) return { ok: false, reason: '未開発の航空魚雷は配備できません。先に兵器開発で実用化してください。' };
     factionState.manualTorpedoKey = torpKey;
     recalculateFactionModifiers(factionState, side);
     return { ok: true, spec: profiles.variants[torpKey] };
@@ -1025,6 +1168,11 @@
     const n = (TECH_TREE_DEFS[baseSide] || []).find((t) => t.key === techKey);
     if (!n || factionState.unlockedTechs.includes(techKey) || isNodeLockedByExclusion(factionState, n) || eraYear < n.minYear || (n.prereq || []).some((pk) => !factionState.unlockedTechs.includes(pk))) {
       return { ok: false, reason: '年代または前提条件を満たしていないため研究開始できません。' };
+    }
+    const activeExclusive = (n.mutuallyExclusive || []).find((ex) => cur.has(ex));
+    if (activeExclusive) {
+      const exName = (TECH_TREE_DEFS[baseSide] || []).find((t) => t.key === activeExclusive)?.name || activeExclusive;
+      return { ok: false, reason: `排他分岐の反対側「${exName}」を研究中のため、同時に研究開始できません。` };
     }
     cur.add(techKey);
     factionState.activeResearchKeys = Array.from(cur);
@@ -1164,17 +1312,43 @@
     return { ok: false, reason: '不明な訓練対象種別です。' };
   }
 
-  function scoreAiTechNode(node, baseSide) {
-    let score = 100 - (node.tier || 0) * 10;
+  const LEADS_TO_COUNT = {};
+  ['JP', 'US'].forEach((bs) => {
+    LEADS_TO_COUNT[bs] = {};
+    (TECH_TREE_DEFS[bs] || []).forEach((n) => (n.prereq || []).forEach((pk) => {
+      LEADS_TO_COUNT[bs][pk] = (LEADS_TO_COUNT[bs][pk] || 0) + 1;
+    }));
+  });
+  const NUKE_ANCESTORS = {};
+  ['JP', 'US'].forEach((bs) => {
+    const byKey = new Map((TECH_TREE_DEFS[bs] || []).map((n) => [n.key, n]));
+    const set = new Set();
+    const visit = (k) => { (byKey.get(k)?.prereq || []).forEach((pk) => { if (!set.has(pk)) { set.add(pk); visit(pk); } }); };
+    (TECH_TREE_DEFS[bs] || []).filter((n) => n.effect?.nukeUnlocked).forEach((n) => visit(n.key));
+    NUKE_ANCESTORS[bs] = set;
+  });
+  function scoreAiTechNode(node, baseSide, fState = null, eraYear = 1942) {
+    const isWeapon = String(node.tab || '').startsWith('weapon_') || isWeaponNode(node);
+    let score = 100 - (node.tier || 0) * (isWeapon ? 2 : 6);
     const ef = node.effect || {};
     if (ef.researchSlotsBonus) score += 45;
     if (ef.industryProdMul || ef.buildSpeedMul) score += 30;
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
     if (ef.recon) score += 30;
     if (ef.subTorpFix || ef.torpedoKey) score += 32;
-    if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 28;
-    if (ef.modKit) score += 18; if (String(node.tab || '').startsWith('weapon_')) score += 12;
-    if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 25;
+    if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 38;
+    if (Array.isArray(ef.unlockUnits) && ef.unlockUnits.length) score += 38;
+    if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 38;
+    if (ef.nukeUnlocked) score += 500;
+    if (NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
+    if (ef.modKit) score += 20;
+    if (isWeapon) score += 16;
+    score += Math.min(24, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 6);
+    score += Math.min(40, Math.max(0, eraYear - (node.minYear || eraYear)) * 8); // 遅れている史実兵器を優先
+    score += Math.max(0, 30 - (node.requiredDays || 300) / 30); // 派生型など短期開発を拾う
+    const progress = fState?.techProgress?.[node.key] || 0;
+    if (progress > 0) score += 25 + Math.min(35, (progress / Math.max(1, node.requiredDays || 1)) * 45); // 継続ボーナス
+    if ((fState?.activeResearchKeys || []).includes(node.key)) score += 30;
     if (baseSide === 'US' && node.key === 'us_air_usaaf_priority') score -= 18;
     if (baseSide === 'JP' && node.key === 'jp_doc_wolfpack') score -= 15;
     return score;
@@ -1194,7 +1368,7 @@
       ensureFactionProgression(fState, side, eraYear);
 
       const maxSlots = getMaxResearchSlots(fState, side);
-      const effMul = baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05);
+      const effMul = (baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05)) * (isAI ? 1.25 : 1);
       const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
         !(fState.unlockedTechs || []).includes(n.key) &&
         !isNodeLockedByExclusion(fState, n) &&
@@ -1203,21 +1377,36 @@
       );
 
       let targetNodes = [];
+      const pickWithoutExclusiveConflict = (sorted) => {
+        const picked = [];
+        sorted.forEach((n) => {
+          if (picked.length >= maxSlots) return;
+          if ((n.mutuallyExclusive || []).some((ex) => picked.some((p) => p.key === ex))) return;
+          picked.push(n);
+        });
+        return picked;
+      };
       if (isAI) {
-        targetNodes = availNodes
+        targetNodes = pickWithoutExclusiveConflict(availNodes
           .slice()
-          .sort((a, b) => scoreAiTechNode(b, baseSide) - scoreAiTechNode(a, baseSide))
-          .slice(0, maxSlots);
+          .sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear) - scoreAiTechNode(a, baseSide, fState, eraYear)));
+        fState.activeResearchKeys = targetNodes.map((n) => n.key);
       } else if (Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
-        targetNodes = availNodes.filter((n) => fState.activeResearchKeys.includes(n.key)).slice(0, maxSlots);
+        const ordered = fState.activeResearchKeys.map((k) => availNodes.find((n) => n.key === k)).filter(Boolean);
+        targetNodes = pickWithoutExclusiveConflict(ordered);
       }
 
+      // 1件ずつ排他を再判定する（同ターンに排他両分岐が完了しない）。
       targetNodes.forEach((node) => {
+        if (fState.unlockedTechs.includes(node.key) || isNodeLockedByExclusion(fState, node)) {
+          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
+          return;
+        }
         const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul;
         fState.techProgress[node.key] = Number(curDays.toFixed(1));
         if (curDays >= node.requiredDays) {
           fState.unlockedTechs.push(node.key);
-          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
+          fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key && !(node.mutuallyExclusive || []).includes(k));
           recalculateFactionModifiers(fState, side);
           if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
         }
@@ -1249,7 +1438,7 @@
     isHullUnlocked, isUnitUnlocked, isAircraftUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
-    unlockDoctrineByPlayer, setManualTorpedoType, toggleResearchFocus,
+    unlockDoctrineByPlayer, setManualTorpedoType, isTorpedoUnlocked, toggleResearchFocus,
     getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine
   };
 })(window);

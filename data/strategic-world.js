@@ -503,7 +503,7 @@
   function createInitialStockpile(side = 'JP', eraYear = 1935) {
     if (side !== 'JP') return { aircraft: {}, weapons: {} };
     return eraYear <= 1936
-      ? { aircraft: { a2n_90: 24, d1a1_94: 18, b2m_89: 18, g2h_95: 9, alf_94: 8 }, weapons: { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, daihatsu_lc: 12, bulldozer: 4 } }
+      ? { aircraft: { a2n_90: 24, d1a1_94: 18, b2m_89: 18, alf_94: 8, ...(eraYear >= 1936 ? { g2h_95: 9 } : {}) }, weapons: { type92_hmg: 24, type91_10cm: 12, type89_iro: 12, truck: 12, bulldozer: 4 } }
       : { aircraft: { zero_21: 24, val_11: 18, kate_12: 18, betty_11: 12, jake_0: 8 }, weapons: { type92_hmg: 30, type96_25mm: 20, type97_chiha: 12, daihatsu_lc: 16, bulldozer: 6 } };
   }
 
@@ -718,10 +718,10 @@
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
-          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }];
+          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, truck: 8 } }];
           return is1935 && ['busan', 'keijo'].includes(id)
-            ? [{ id: `${id}_garrison`, name: `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, daihatsu_lc: 8 } }]
-            : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, daihatsu_lc: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
+            ? [{ id: `${id}_garrison`, name: `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, truck: 8 } }]
+            : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, truck: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
         }
         const presets = {
           CN:  [`国民革命軍 ${short}警備師団`, portLv >= 2 || tier === 1 ? 3600 : 2200, 95, { cn_75mm_field: 10, cn_20mm_aa: 6 }],
