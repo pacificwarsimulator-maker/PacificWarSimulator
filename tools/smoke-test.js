@@ -552,6 +552,16 @@ try {
   check('委任解決で作戦報告が生成される', res.ok && Boolean(res.report?.battleName) && Boolean(res.report?.phases)
     && Array.isArray(res.report?.shipRows) && Boolean(res.report?.summary),
     res.report ? `${res.report.battleName} ${res.report.verdict} rows=${res.report.shipRows.length}` : 'no report');
+  // 被弾内訳は damageLedger の厳密記録から出る（ログ推定ではない）
+  const ledgerRows = res.report?.shipRows || [];
+  check('作戦報告の被弾内訳が厳密記録から出る',
+    ledgerRows.length > 0 && ledgerRows.every((r) => r.hits && r.damageBy
+      && Object.values(r.hits).some((v) => v > 0) || Object.values(r.damageBy || {}).some((v) => v > 0)),
+    JSON.stringify(ledgerRows.slice(0, 3).map((r) => ({ name: r.name, hits: r.hits, verdict: r.verdict }))));
+  check('沈没艦の被弾内訳が全0にならない',
+    ledgerRows.filter((r) => r.verdict === '沈没').every((r) =>
+      Object.values(r.hits).some((v) => v > 0) || Object.values(r.damageBy).some((v) => v > 0)),
+    JSON.stringify(ledgerRows.filter((r) => r.verdict === '沈没').map((r) => ({ name: r.name, hits: r.hits }))));
   check('委任後に当該海戦だけ選択待ちから消える（順次選択）',
     !st.pendingEncounters.some((e) => e.id === main.id) && st.pendingEncounters.length === encs.length - 1,
     `pending=${st.pendingEncounters.length}`);

@@ -97,7 +97,7 @@ const ships = {}, air = {};
 const fleets = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id));
 fleets.forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
 keyedShips(fleets).forEach(({ key, fleet, sh }) => {
-ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk) };
+ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk), ledger: clone(sh.damageLedger || {}) };
 });
 (state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits); });
 return { ships, air, fleetIds: [...enc.fleetIds], baseIds: [...(enc.baseIds || [])] };
@@ -250,6 +250,17 @@ logs.push(`${r.fleet.short}が戦域に到着しました。`);
 return logs;
 }
 
+// 沈没艦は艦隊から除去されるため、除去前に台帳を含む記録を戦術状態へ残す
+// （作戦報告の被弾内訳が沈没艦で消えないようにする）
+function recordSunkShips(tac, fleet) {
+if (!tac || !fleet) return;
+if (!Array.isArray(tac.sunkShipRecords)) tac.sunkShipRecords = [];
+(fleet.ships || []).filter((sh) => sh.sunk).forEach((sh) => {
+if (tac.sunkShipRecords.some((r) => r.owner === fleet.owner && r.ship.name === sh.name && r.ship.classKey === sh.classKey && r.fleetId === fleet.id)) return;
+tac.sunkShipRecords.push({ owner: fleet.owner, fleetId: fleet.id, fleetShort: fleet.short, ship: clone(sh) });
+});
+}
+
 function classifyPhase(text) {
 if (/索敵|発見|探知|触接|接触喪失/.test(text)) return 'recon';
 if (/空襲|発進|迎撃|直掩|爆撃|雷撃隊|航空/.test(text)) return 'air';
@@ -262,27 +273,45 @@ function buildBattleReport(enc, before, tac, logs, outcome) {
 const logi = getLogi(), shipApi = global.SolomonShips;
 const phases = { recon: [], air: [], surface: [], pursuit: []};
 (logs || []).forEach((line) => { const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(String(line));});
-const allLogsText = (logs || []).join('\n');
 const rows = [];
 // 増援艦隊は戦闘前スナップショットにいないため、沈没・航空機喪失の集計から除外する
 const reinforcementIds = new Set(tac.reinforcementFleetIds || []);
 const afterFleets = [...(tac.fleets || []), ...(tac.withdrawnFleets || [])].filter((f) => !reinforcementIds.has(f.id));
 const afterShips = new Map(keyedShips(afterFleets).map(({ key, fleet, sh }) => [key, { fleet, sh }]));
+// 除去済みの沈没艦を記録から補う（同名同艦級の連番は艦隊内出現順で近似）
+(tac.sunkShipRecords || []).filter((r) => !reinforcementIds.has(r.fleetId)).forEach((r) => {
+const baseKey = `${r.owner}|${r.ship.name}|${r.ship.classKey || ''}`;
+let occ = 0; while (afterShips.has(`${baseKey}|${occ}`) && !afterShips.get(`${baseKey}|${occ}`).sh.sunk) occ++;
+if (!afterShips.has(`${baseKey}|${occ}`)) afterShips.set(`${baseKey}|${occ}`, { fleet: { short: r.fleetShort, owner: r.owner }, sh: r.ship });
+});
 Object.entries(before?.ships || {}).forEach(([key, b]) => {
 // 旧形式スナップショット（fleetId:艦名）でも艦名＋艦級で突き合わせる
 const a = afterShips.get(key) || afterShips.get(shipKey(b.owner, b, 0));
 const sunk = !a || Boolean(a.sh.sunk);
 const dmgAfter = sunk ? 100 : shipDamagePct(a.sh);
+if (b.sunk) return; // 戦闘前から沈没していた艦は報告対象外
 if (!sunk && dmgAfter <= b.dmg) return;
-const nameLogs = allLogsText.split('\n').filter((l) => l.includes(b.name));
-const count = (re) => nameLogs.filter((l) => re.test(l)).length;
+// 被弾内訳は艦の damageLedger の戦闘前後差分（厳密記録）
+const CATS = ['gun','torp','bomb','strafe','depth','mine','fire','flood','explosion','other'];
+const hits = {}, damageBy = {};
+CATS.forEach((cat) => {
+const beforeRec = b.ledger?.[cat] || {}, afterRec = a?.sh?.damageLedger?.[cat] || {};
+hits[cat] = Math.max(0, (afterRec.hits || 0) - (beforeRec.hits || 0));
+damageBy[cat] = Math.round(Math.max(0, (afterRec.dmg || 0) - (beforeRec.dmg || 0)) / Math.max(1, a?.sh?.parts?.length || 20)); // 区画hp合計→艦損傷%換算
+});
+// 台帳が無い旧セーブ等で沈没した場合は沈没理由のカテゴリで説明する（全0にしない）
+if (sunk && CATS.every((cat) => hits[cat] === 0 && damageBy[cat] === 0)) {
+const reason = a?.sh?.sunkReason || '';
+const cat = /誘爆|大爆発/.test(reason) ? 'explosion' : /火災/.test(reason) ? 'fire' : /浸水|浮力|転覆|傾斜/.test(reason) ? 'flood' : 'other';
+hits[cat] = 1; damageBy[cat] = Math.max(1, dmgAfter - b.dmg);
+}
 const parts = a?.sh?.parts || [];
 const worst = parts.filter((p) => (p.hp ?? 100) < 70).sort((x, y) => (x.hp ?? 100) - (y.hp ?? 100)).slice(0, 2)
 .map((p) => shipApi?.PART_TYPES?.[p.type]?.label || p.type);
 rows.push({
 name: b.name, fleetShort: b.fleetShort, owner: b.owner,
 dmgBefore: b.dmg, dmgAfter,
-hits: { gun: count(/砲撃|主砲|砲弾|命中/), torp: count(/魚雷|雷撃/), bomb: count(/爆弾|爆撃|急降下/)},
+hits, damageBy, sunkReason: sunk ? (a?.sh?.sunkReason || null) : null,
 flood: parts.some((p) => (p.flood || 0) > 0), fire: parts.some((p) => (p.fire || 0) > 0),
 worstParts: worst,
 verdict: sunk ? '沈没' : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
@@ -517,6 +546,7 @@ if (groundRes?.logs?.length) logs.push(...groundRes.logs);
 if (global.SolomonShips?.processShipTurnDamage) {
 tac.fleets.forEach((f) => {
 (f.ships || []).forEach((sh) => { if (!sh.sunk) { const dmgLogs = global.SolomonShips.processShipTurnDamage(sh); if (f.owner === tac.playerSide || logi.isAlliedFaction?.(f.owner, tac.playerSide)) logs.push(...dmgLogs); } });
+recordSunkShips(tac, f);
 f.ships = (f.ships || []).filter((sh) => !sh.sunk);
 });
 tac.fleets = tac.fleets.filter((f) => f.ships.length > 0);
@@ -551,7 +581,7 @@ const exportsObj = {
 CONTACT_RADIUS_NM, BASE_AIR_RADIUS_NM, REINFORCE_RADIUS_NM, TACTICAL_MAX_TURN,
 WITHDRAWAL_ZONE_RADIUS_NM, WITHDRAWAL_ZONE_DIST_NM, buildWithdrawalZones,
 detectEncounters, snapshotEncounter, extractEncounter, spawnDueReinforcements,
-buildBattleReport, applyOutcome, resolveDelegated, shipDamagePct
+buildBattleReport, applyOutcome, resolveDelegated, shipDamagePct, recordSunkShips
 };
 global.SolomonTacticalTransition = exportsObj;
 if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);

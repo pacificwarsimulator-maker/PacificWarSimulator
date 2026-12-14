@@ -1,5 +1,20 @@
 (function(global) {
   const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  // 被弾内訳の厳密記録: 艦ごとの累積台帳 damageLedger[category]={hits,dmg}。
+  // 作戦報告は戦闘前スナップショットとの差分で内訳を出す（ログ推定は使わない）。
+  // カテゴリ: gun砲撃 torp魚雷 bomb爆弾 strafe機銃掃射 depth爆雷 mine機雷
+  //           fire火災 flood浸水 explosion誘爆・爆発 otherその他
+  const DAMAGE_CATEGORIES = ['gun','torp','bomb','strafe','depth','mine','fire','flood','explosion','other'];
+  const HIT_KIND_CATEGORY = { shell:'gun', torpedo:'torp', limpet:'torp', bomb:'bomb', nearMiss:'bomb', depthCharge:'depth', strafe:'strafe', mine:'mine' };
+  function recordShipDamage(ship, category, hits, dmg) {
+    if (!ship) return;
+    const cat = DAMAGE_CATEGORIES.includes(category) ? category : 'other';
+    if (!ship.damageLedger || typeof ship.damageLedger !== 'object') ship.damageLedger = {};
+    const rec = ship.damageLedger[cat] || (ship.damageLedger[cat] = { hits: 0, dmg: 0 });
+    rec.hits += Math.max(0, Math.round(hits || 0));
+    rec.dmg += Math.max(0, Math.round(dmg || 0));
+  }
+  const partsHpTotal = (ship) => (ship.parts || []).reduce((a, x) => a + Math.max(0, x.hp || 0), 0);
   const FLEET_SIZE_RULES = { defaultMaxShips: 20, absoluteMaxShips: 25, eraLimits: { 1935: 12, 1939: 16, 1942: 20, 1945: 25 } };
 
   const SHIP_ROLE_DEFS = {
@@ -471,6 +486,9 @@
     if (ship.sunk) return [];
     const base = SHIP_CLASSES[ship.classKey] || { role: 'DD', torpedoDefense: 0, buoyancy: 28 };
     const logs = [], kind = hitSpec?.kind || 'bomb', pen = hitSpec?.penetration || 8, power = hitSpec?.power || 35;
+    const hpBefore = partsHpTotal(ship);
+    const hitCategory = hitSpec?.category || HIT_KIND_CATEGORY[kind] || 'other';
+    const finalizeHit = (out) => { recordShipDamage(ship, hitCategory, 1, Math.max(0, hpBefore - partsHpTotal(ship))); if (ship.sunk && /誘爆|大爆発/.test(ship.sunkReason || '')) recordShipDamage(ship, 'explosion', 1, partsHpTotal(ship)); return out; };
     const hullScale = Math.max(0.72, Math.min(1.95, 56 / Math.max(20, base.buoyancy || 38)));
     const isUnderwater = ['torpedo', 'nearMiss', 'depthCharge', 'limpet'].includes(kind);
     const candidates = ship.parts.filter((p) => !isUnderwater || ['hull', 'engine', 'boiler', 'fuel', 'steering', 'magazine', 'propulsion', 'generator'].includes(p.type));
@@ -494,7 +512,7 @@
       spreadBlast(dmg);
       if (target.type === 'magazine' && dmg >= 44 && rngRandom() < 0.48) {
         ship.sunk = true; ship.sunkReason = '弾薬庫誘爆（雷撃）';
-        return [...logs, `【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`];
+        return finalizeHit([...logs, `【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`]);
       }
     } else if (kind === 'depthCharge') {
       const dmg = Math.max(20, Math.round(power * hullScale * partFragility));
@@ -548,17 +566,17 @@
       }
       if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.16) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
-        return [...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`];
+        return finalizeHit([...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`]);
       }
       if (target.type === 'magazine' && target.hp <= 48 && rngRandom() < 0.54) {
         ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
-        return [...logs, `【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`];
+        return finalizeHit([...logs, `【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`]);
       }
     }
 
-    if (checkAndApplySinking(ship, base, getShipEffectiveStats(ship), logs, true)) return logs;
+    if (checkAndApplySinking(ship, base, getShipEffectiveStats(ship), logs, true)) return finalizeHit(logs);
     updateGeneratorsByFlooding(ship, base, logs, false);
-    return logs;
+    return finalizeHit(logs);
   }
 
   function processShipTurnDamage(ship) {
@@ -571,12 +589,12 @@
 
     parts.forEach((p) => {
       if (p.fire > 0) {
-        p.hp = Math.max(0, p.hp - p.fire * 12);
+        { const beforeHp = p.hp; p.hp = Math.max(0, p.hp - p.fire * 12); if (beforeHp > p.hp) recordShipDamage(ship, 'fire', 0, beforeHp - p.hp); }
         if (rngRandom() < (ship.dcPriority === 'fire' ? 0.38 : ship.dcPriority === 'flood' || ship.dcPriority === 'repair' ? 0.08 : 0.18) && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
       } else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && rngRandom() < 0.13) {
         p.fire = 1; logs.push(`・${ship.name}の${p.label}へ火災が延焼！`);
         if (p.type === 'magazine' && rngRandom() < 0.40) {
-          ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発';
+          ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発'; recordShipDamage(ship, 'explosion', 1, partsHpTotal(ship));
           logs.push(`【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`);
         }
       }
@@ -595,7 +613,7 @@
     });
     parts.forEach((p) => {
       if (p.flood > 0) {
-        p.hp = Math.max(0, p.hp - p.flood * 5);
+        { const beforeHp = p.hp; p.hp = Math.max(0, p.hp - p.flood * 5); if (beforeHp > p.hp) recordShipDamage(ship, 'flood', 0, beforeHp - p.hp); }
         if (rngRandom() < (0.02 + powerRatio * 0.08 + (dcAlive ? 0.04 : 0) + (ship.dcPriority === 'flood' ? 0.20 : ship.dcPriority === 'fire' || ship.dcPriority === 'repair' ? -0.04 : 0)) && --p.flood === 0) logs.push(`・${ship.name}の${p.label}の応急止水・排水完了。`);
       }
     });
@@ -920,7 +938,7 @@
       base.facilities.mines.lv = Math.max(0, base.facilities.mines.lv - 1);
       logs.push(`・随伴駆逐艦隊の掃海作業により${base.short}沖の機雷原を一部啓開（機雷Lv→${base.facilities.mines.lv}）！`);
     }
-    if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
+    if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', category: 'mine', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
 
     const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + rngRandom() * 0.30);
     const bunkerMit = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.55 : 0.75));
@@ -1108,7 +1126,7 @@
 
     if ((defSpec.mineThreat || 0) > 0 && rngRandom() < Math.min(0.60, defSpec.mineThreat)) {
       const victimShip = pickWeightedShip(aliveShips, (r) => ['TP', 'APD', 'PB', 'LSV'].includes(r) ? 5 : 2);
-      if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', penetration: 18, power: 44 }).forEach((m) => logs.push(m)); }
+      if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', category: 'mine', penetration: 18, power: 44 }).forEach((m) => logs.push(m)); }
     }
 
     const effectiveDefense = Math.max(0, ((defSpec.coastalDefense || 0) * (1 + (defSpec.bunkerBonus || 0)) - escortSuppress * 0.45) * nightMul * (sum.hasAssaultShip ? 0.85 : 1.0) * prepFactor.defenseMul);
@@ -1180,7 +1198,7 @@
     mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole,
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips,
+    getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, DAMAGE_CATEGORIES,
     resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding
   };
 })(window);

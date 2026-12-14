@@ -827,7 +827,7 @@
 
   const cloneFleetDef = (def, maxShips) => {
     const ships = (def.ships || []).map((sh) => {
-      const c = { ...sh, mods: [...(sh.mods || [])], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
+      const c = { ...sh, mods: [...(sh.mods || [])], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
       global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c);
       return c;
     });
@@ -871,7 +871,8 @@
       beforeSnapshot: options.beforeSnapshot ? JSON.parse(JSON.stringify(options.beforeSnapshot)) : null,
       // 戦略時刻⇔戦術時刻の換算基準（戦略 currentTurn*72）と増援艦隊ID（作戦報告の除外用）
       timeBaseHour: typeof options.timeBaseHour === 'number' ? options.timeBaseHour : null,
-      reinforcementFleetIds: Array.isArray(options.reinforcementFleetIds) ? [...options.reinforcementFleetIds] : []
+      reinforcementFleetIds: Array.isArray(options.reinforcementFleetIds) ? [...options.reinforcementFleetIds] : [],
+      sunkShipRecords: Array.isArray(options.sunkShipRecords) ? JSON.parse(JSON.stringify(options.sunkShipRecords)) : []
     };
   }
 

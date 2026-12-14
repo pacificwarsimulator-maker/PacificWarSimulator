@@ -600,12 +600,12 @@
       const upperParts = (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === 'upper' && p.hp > 0);
       const target = upperParts[Math.floor(rngRandom() * upperParts.length)];
       if (!target) return;
-      target.hp = Math.max(0, target.hp - Math.min(18, Math.max(4, Math.round(strafePow * (0.45 + rngRandom() * 0.35)))));
+      { const beforeHp = target.hp; target.hp = Math.max(0, target.hp - Math.min(18, Math.max(4, Math.round(strafePow * (0.45 + rngRandom() * 0.35))))); shipApi.recordShipDamage?.(ship, 'strafe', 1, beforeHp - target.hp); }
       logs.push(`${ship.name}の${target.label}に機銃掃射が命中（上部構造損傷・健全度${target.hp}%）！`);
       if (rngRandom() < (target.type === 'torpedo' ? 0.14 : 0.12)) { target.fire = Math.min(2, target.fire + 1); logs.push(target.type === 'torpedo' ? `・掃射弾が${ship.name}の魚雷発射管付近へ被弾し火災発生！` : `・掃射により${ship.name}の${target.label}で小火災発生！`); }
       return;
     }
-    shipApi.applyHitToShip(ship, { kind: 'shell', penetration: pen, power: Math.min(16, strafePow), fireBonus: 0.06 }).forEach((m) => logs.push(m));
+    shipApi.applyHitToShip(ship, { kind: 'shell', category: 'strafe', penetration: pen, power: Math.min(16, strafePow), fireBonus: 0.06 }).forEach((m) => logs.push(m));
   }
 
   function burnBaseSupplies(base, totalPower, bunkerMit, supScale, logs) {

@@ -824,16 +824,21 @@
       if (!lines.length) return '';
       return `<div style="margin-top:6px;"><b>【${label}】</b>${lines.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}</div>`;
     }).join('');
+    const HIT_LABELS = { gun: '砲', torp: '雷', bomb: '爆', strafe: '掃射', depth: '爆雷', mine: '機雷', fire: '火災', flood: '浸水', explosion: '誘爆', other: '他' };
+    const hitText = (r) => Object.entries(HIT_LABELS)
+      .filter(([cat]) => (r.hits?.[cat] || 0) > 0 || (r.damageBy?.[cat] || 0) > 0)
+      .map(([cat, label]) => (r.hits?.[cat] || 0) > 0 ? `${label}${r.hits[cat]}` : `${label}損傷${r.damageBy[cat]}`)
+      .join(' ') || '―';
     const rows = (report.shipRows || []).slice(0, 24).map((r) =>
       `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.dmgBefore}%→${r.dmgAfter}%</td>` +
-      `<td>砲${r.hits.gun} 雷${r.hits.torp} 爆${r.hits.bomb}</td>` +
+      `<td>${hitText(r)}</td>` +
       `<td>${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―'}</td>` +
       `<td><b>${r.verdict}</b></td></tr>`).join('');
     const sum = report.summary || {};
     return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
       `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${report.battleName}</div>` +
       `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
-      `<div style="font-size:11px;">戦果集計: 枢軸喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ 連合喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 約${report.airLoss || 0}機</div>` +
+      `<div style="font-size:11px;">戦果集計: 枢軸喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ 連合喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 ${report.airLoss || 0}機</div>` +
       phaseHtml +
       (rows ? `<table style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table>` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
       `</div>`;

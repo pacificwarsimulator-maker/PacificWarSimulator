@@ -608,7 +608,7 @@
           if (victim) {
             shipApi.ensureShipState(victim);
             const hullPart = victim.parts.find((p) => p.type === 'hull');
-            if (hullPart) hullPart.hp = Math.max(45, hullPart.hp - 35);
+            if (hullPart) { const beforeHp = hullPart.hp; hullPart.hp = Math.max(45, hullPart.hp - 35); shipApi.recordShipDamage?.(victim, 'other', 1, beforeHp - hullPart.hp); }
           }
         }
         if (ev.id === 'ev_1937_marco_polo' && shipApi?.SHIP_CLASSES?.asahi_ar) {
