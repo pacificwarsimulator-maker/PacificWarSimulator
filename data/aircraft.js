@@ -473,39 +473,39 @@
     if (sourceType === 'base' && getBaseAvgas(sourceUnit) < reqLines * 6) {
       return { ok: false, reason: `${sourceUnit.short}の${hasAvgasField(sourceUnit) ? '航空機燃料' : '燃料'}が不足しています（必要${reqLines * 6}）。` };
     }
-    const picked = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
-    if (!picked.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
-    // 二段索敵: 同じ扇形へ2時間遅れの第二波を出す（機数が足りなければ可能な線数まで、約1.5倍の機数）
-    const wantTwoStage = Boolean(params?.twoStage && cap.twoStageSearch);
-    let secondPicked = [];
-    if (wantTwoStage) {
-      const readyAfter = getReadyAirMap(sourceType, sourceUnit, false);
-      picked.forEach((k) => { readyAfter[k] = Math.max(0, (readyAfter[k] || 0) - 1); });
-      secondPicked = pickPlanesFromPool(readyAfter, getReconKeys(cap.useDedicated), Math.ceil(reqLines / 2) + (reqLines > 2 ? 1 : 0));
-    }
+    const pickedAll = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
+    if (!pickedAll.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
+    // 二段索敵: 総機数は設定線数の中で配分する。第一波（約2/3）は設定扇形で遠距離索敵、
+    // 第二波（約1/3・最低1機、2時間遅れ）は進出距離を約半分に短縮した近距離索敵で、
+    // 近距離の見落としを埋める。1機しか出せない場合は分割せず通常索敵になる。
+    const wantTwoStage = Boolean(params?.twoStage && cap.twoStageSearch && pickedAll.length >= 2);
+    const secondCount = wantTwoStage ? Math.max(1, Math.floor(pickedAll.length / 3)) : 0;
+    const picked = pickedAll.slice(0, pickedAll.length - secondCount);
+    const secondPicked = pickedAll.slice(pickedAll.length - secondCount);
 
     const techRangeMul = factions?.[sourceUnit.owner]?.techBonuses?.airRangeMul || 1.0;
-    const actualLines = picked.length, minRange = Math.round(Math.min(...picked.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) * techRangeMul);
+    const actualLines = picked.length, totalLines = pickedAll.length, minRange = Math.round(Math.min(...pickedAll.map((k) => AIRCRAFT_TYPES[k]?.rangeNm || 380)) * techRangeMul);
     const rangeNm = Math.max(40, Math.min(minRange, Math.round(params?.rangeNm || 250)));
-    const bearingDeg = ((Number(params?.bearingDeg) % 360) + 360) % 360, spreadDeg = actualLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
+    const secondRangeNm = secondPicked.length ? Math.max(60, Math.round(rangeNm * 0.5)) : 0;
+    const bearingDeg = ((Number(params?.bearingDeg) % 360) + 360) % 360, spreadDeg = totalLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
     const sectorLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, actualLines);
     const totalConsume = {};
-    [...picked, ...secondPicked].forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
+    pickedAll.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
     consumeAirFromSource(sourceType, sourceUnit, totalConsume);
-    if (sourceType === 'base') consumeBaseAvgas(sourceUnit, (actualLines + secondPicked.length) * 6);
+    if (sourceType === 'base') consumeBaseAvgas(sourceUnit, totalLines * 6);
 
     const flights = sectorLines.map((ln, idx) => {
       const k = picked[idx], sp = AIRCRAFT_TYPES[k];
       return { id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } };
     });
     if (secondPicked.length) {
-      const secondLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, secondPicked.length);
+      const secondLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, secondRangeNm, secondPicked.length === 1 ? 0 : spreadDeg, secondPicked.length);
       secondLines.forEach((ln, idx) => {
         const k = secondPicked[idx], sp = AIRCRAFT_TYPES[k];
-        flights.push({ id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線(二段)`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}二段`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, delayTurns: 2, twoStageWave: 2, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } });
+        flights.push({ id: `air_${flightSeq++}`, name: `${sourceUnit.short}索敵${ln.lineIndex}番線(二段)`, shortName: `${sourceUnit.short}索敵${ln.lineIndex}二段`, owner: sourceUnit.owner, mission: 'recon', status: 'outbound', shadowTurns: 0, lineIndex: ln.lineIndex, totalLines: actualLines, sectorBearingDeg: ln.bearingDeg, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat: ln.turnLat, targetLon: ln.turnLon, crossLat: ln.crossLat, crossLon: ln.crossLon, targetFleetId: null, targetBaseId: null, targetShort: '', speedKt: sp?.speedKt || 130, maxRangeNm: Math.round((sp?.rangeNm || 450) * techRangeMul), flownNm: 0, squadrons: { [k]: 1 }, delayTurns: 2, twoStageWave: 2, sectorRangeNm: secondRangeNm, knownBy: { JP: sourceUnit.owner === 'JP', US: sourceUnit.owner === 'US' } });
       });
     }
-    return { ok: true, flights, actualLines, secondWaveLines: secondPicked.length, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
+    return { ok: true, flights, actualLines, totalLines, secondWaveLines: secondPicked.length, secondRangeNm, bearingDeg: Math.round(bearingDeg), spreadDeg: Math.round(spreadDeg), rangeNm, summary: formatAirSummary(totalConsume) };
   }
 
   function launchAirMission(sourceType, sourceUnit, mission, targetLat, targetLon, targetFleetId = null, phase = 'day', sectorParams = null, strikeOrdnance = null, factions = null, targetShort = '', targetBaseId = null) {

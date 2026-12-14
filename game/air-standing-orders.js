@@ -104,7 +104,7 @@ if (!res.ok) { if (isPlayer) logs.push(`【常設命令・${MISSIONS[order.missi
 if (order.mission === 'asw') res.flights.forEach((fl) => { fl.mission = 'asw'; fl.name = `${unit.short}対潜哨戒${fl.lineIndex}番線`; fl.shortName = `${unit.short}哨戒${fl.lineIndex}`;});
 tagFlights(res.flights, source, order);
 state.airFlights.push(...res.flights);
-if (isPlayer) logs.push(`【常設命令・${MISSIONS[order.mission].label}発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°・${res.actualLines}線・進出${res.rangeNm}nmで発進。`);
+if (isPlayer) logs.push(`【常設命令・${MISSIONS[order.mission].label}発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°・${res.actualLines}線・進出${res.rangeNm}nmで発進。${res.secondWaveLines ? `（二段索敵: 第一波${res.actualLines}機＋第二波${res.secondWaveLines}機・近距離${res.secondRangeNm}nm）` : ''}`);
 return;
 }
 if (order.mission === 'baseStrike') {

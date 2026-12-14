@@ -224,7 +224,7 @@
     ['jp_doc_joint_air_sea_45', '基地・機動部隊連動アウトレンジ打撃戦訓', 1945, 85, 'air_doc', 4, 3, ['jp_doc_asw_convoy'], [], { formationKey: 'ring', bonus: { aaMul: 1.22, capMul: 1.20 } }, '前線基地航空隊と空母艦載機の波状攻撃連携ドクトリン'],
     ['jp_doc_decisive_homeland', '立体防空・海空特攻統合邀撃ドクトリン', 1946, 95, 'air_doc', 5, 3, ['jp_doc_radar_night_1945', 'jp_doc_island_fortress'], [], { formationKey: 'ring', bonus: { aaMul: 1.30, capMul: 1.24, aswMul: 1.36 } }, '基地航空隊・要塞防空網・潜水艦隊を一体化した最終防衛戦訓'],
     ['jp_doc_floatplane_search', '水上偵察機艦隊索敵', 1935, 25, 'recon_doc', 0, 1, [], [], { recon: { floatplaneSearch: true, detectionMul: 1.05 } }, '巡洋艦・戦艦の水上偵察機を艦隊索敵の主軸とする運用を体系化（水偵艦隊の索敵線上限+1・発見率+5%）'],
-    ['jp_doc_two_stage_search', '二段索敵', 1938, 40, 'recon_doc', 1, 1, ['jp_doc_floatplane_search'], [], { recon: { twoStageSearch: true } }, '黎明前と黎明時に時間差で同じ扇形を重複索敵し見逃しを減らす（機数約1.5倍）'],
+    ['jp_doc_two_stage_search', '二段索敵', 1938, 40, 'recon_doc', 1, 1, ['jp_doc_floatplane_search'], [], { recon: { twoStageSearch: true } }, '総機数を配分し、第一波は遠距離、第二波（約1/3・2時間遅れ）は近距離を索敵して見逃しを減らす'],
     ['jp_doc_shadow_contact', '触接交代・強硬偵察', 1942, 55, 'recon_doc', 2, 1, ['jp_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, shadowEscapeMul: 0.80, maxLinesBonus: 1 } }, '触接機の交代と低空強硬偵察により追尾監視を持続（触接+2時間・被撃墜-20%・索敵線上限+1）'],
     ['jp_doc_air_defense_warning', '防空見張り・電探警戒', 1943, 65, 'recon_doc', 3, 1, ['jp_doc_shadow_contact'], [], { recon: { airDefenseDetectBonusNm: 25, scrambleMul: 1.15 } }, '見張り・電探・通信の警戒網整備で空襲探知と迎撃発進を高速化（防空探知+25nm・迎撃+15%）']
   ];
@@ -245,7 +245,7 @@
     ['us_doc_joint_amphib_45', '海空陸統合上陸作戦（ダウンフォール型作戦計画）', 1945, 85, 'amphib_doc', 4, 6, ['us_doc_sfcp_assault'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB', 'APD', 'CV'], efficiencyMul: 1.65, mineClearProb: 0.65, suppressHours: 8 } }, '艦上機近接航空支援と大規模艦砲射撃を完全同期させた最終強襲上陸体系'],
     ['us_doc_strategic_deterrence', '戦略爆撃・統合核抑止ドクトリン', 1946, 95, 'air_doc', 5, 3, ['us_doc_hunter_killer', 'us_doc_joint_amphib_45'], [], { formationKey: 'ring', bonus: { aaMul: 1.36, capMul: 1.32, gunMul: 1.20 } }, '制海権・制空権・戦略爆撃・核抑止力を統合した戦後米国統合参謀本部ドクトリン'],
     ['us_doc_scout_bombing', '偵察爆撃飛行隊索敵', 1936, 25, 'recon_doc', 0, 1, [], [], { recon: { maxLinesBonus: 1, detectionMul: 1.05 } }, '空母偵察爆撃飛行隊（VS）による扇形索敵を標準化（索敵線上限+1・発見率+5%）'],
-    ['us_doc_two_stage_search', '二段索敵・哨戒線', 1941, 40, 'recon_doc', 1, 1, ['us_doc_scout_bombing'], [], { recon: { twoStageSearch: true } }, '時間差の重複索敵と哨戒飛行隊の哨戒線で見逃しを減らす（機数約1.5倍）'],
+    ['us_doc_two_stage_search', '二段索敵・哨戒線', 1941, 40, 'recon_doc', 1, 1, ['us_doc_scout_bombing'], [], { recon: { twoStageSearch: true } }, '総機数を配分し、第一波は遠距離、第二波（約1/3・2時間遅れ）は近距離を索敵する哨戒線で見逃しを減らす'],
     ['us_doc_shadow_contact', '触接・報告統制', 1942, 50, 'recon_doc', 2, 7, ['us_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, detectionMul: 1.06 } }, '触接報告の標準化と交代運用で追尾監視を持続（触接+2時間・発見率+6%）'],
     ['us_doc_radar_picket', 'レーダーピケット早期警戒', 1944, 70, 'recon_doc', 3, 1, ['us_doc_shadow_contact'], [], { recon: { airDefenseDetectBonusNm: 45, scrambleMul: 1.20, lastContactTurns: 9 } }, '前方哨戒艦とレーダー網による早期警戒（防空探知+45nm・迎撃+20%・残像9ターン）']
   ];

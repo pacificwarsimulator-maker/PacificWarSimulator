@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn82jre">
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn8i1ga">
 </head>
 <body>
 
@@ -141,32 +141,32 @@
   }, true);
 })();
 </script>
-<script src="./game/rng.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships-jp.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships-allies.js?v=20261214-mxn82jre"></script>
-<script src="./data/aircraft.js?v=20261214-mxn82jre"></script>
-<script src="./data/ground.js?v=20261214-mxn82jre"></script>
-<script src="./data/tech-tree.js?v=20261214-mxn82jre"></script>
-<script src="./game/historical-systems.js?v=20261214-mxn82jre"></script>
-<script src="./game/logistics.js?v=20261214-mxn82jre"></script>
-<script src="./game/recon-combat.js?v=20261214-mxn82jre"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxn82jre"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxn82jre"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxn82jre"></script>
-<script src="./game/strategic-economy.js?v=20261214-mxn82jre"></script>
-<script src="./game/strategic-stockpile.js?v=20261214-mxn82jre"></script>
-<script src="./game/strategic-trade.js?v=20261214-mxn82jre"></script>
-<script src="./game/strategic-transport.js?v=20261214-mxn82jre"></script>
-<script src="./game/strategic-ai.js?v=20261214-mxn82jre"></script>
-<script src="./data/strategic-world.js?v=20261214-mxn82jre"></script>
-<script src="./map/coastline-data.js?v=20261214-mxn82jre"></script>
-<script src="./map/sea-route.js?v=20261214-mxn82jre"></script>
-<script src="./map/strategic-map.js?v=20261214-mxn82jre"></script>
-<script src="./ui/common.js?v=20261214-mxn82jre"></script>
-<script src="./ui/tactical-battle.js?v=20261214-mxn82jre"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxn82jre"></script>
-<script src="./ui/strategic-modals.js?v=20261214-mxn82jre"></script>
+<script src="./game/rng.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships-jp.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships-allies.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/aircraft.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ground.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/tech-tree.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/historical-systems.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/logistics.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/recon-combat.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/strategic-economy.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/strategic-stockpile.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/strategic-trade.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/strategic-transport.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/strategic-ai.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/strategic-world.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/coastline-data.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/sea-route.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/strategic-map.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/common.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/tactical-battle.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/strategic-modals.js?v=20261214-mxn8i1ga"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
@@ -432,8 +432,8 @@
           + `<div>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</div><div class="chip-row">${distPresets.map((d) => `<button type="button" class="chip ${reconParams.rangeNm === d ? 'active' : ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm ? `最大(${d})` : `${d}nm`}</button>`).join('')}</div>`
           + `<div>扇の開き角: <b>${reconParams.lineCount === 1 ? '0°(単線)' : `${reconParams.spreadDeg}°`}</b></div><div class="chip-row">${[30, 60, 90, 120].map((ang) => `<button type="button" class="chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1 ? 'active' : ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>`
           + `<div>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</div><div class="chip-row">${[1, 2, 3, 4, 5, 6, 7, 8].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
-          + (capAl.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`)
-          + `<div class="chip-row"><button type="button" class="chip ok" data-rc-launch="1">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '＋第二波' : ''}）</button></div>`;
+          + (capAl.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（第二波は近距離・少数）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`)
+          + `<div class="chip-row"><button type="button" class="chip ok" data-rc-launch="1">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '・二段' : ''}）</button></div>`;
       }
       if (airOrderMode === 'strike' && canStrike) {
         const hasB = Boolean(airApi.hasStrikeAircraft?.(readyMap)), hasF = Boolean(airApi.hasFighterAircraft?.(readyMap));
@@ -469,7 +469,7 @@
       }
       if (soDraft.mission === 'recon') {
         const capSo = airApi.getReconCapability(sourceType, unit, soDraft.lineCount, strategicState.factions);
-        h += capSo.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${soDraft.twoStage ? 'active' : ''}" data-so-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`;
+        h += capSo.twoStageSearch ? `<div class="chip-row"><button type="button" class="chip ${soDraft.twoStage ? 'active' : ''}" data-so-twostage="1">二段索敵（第二波は近距離・少数）</button></div>` : `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`;
       }
       if (soDraft.mission === 'fleetStrike' || soDraft.mission === 'baseStrike') {
         h += `<div class="chip-row"><button type="button" class="chip ${soDraft.ordnance === 'torpedo' ? 'active' : ''}" data-so-ord="torpedo">雷装</button><button type="button" class="chip ${soDraft.ordnance === 'bomb' ? 'active' : ''}" data-so-ord="bomb">爆装</button><button type="button" class="chip ${soDraft.bombType === 'gp' ? 'active' : ''}" data-so-bomb="gp">通常爆弾</button><button type="button" class="chip ${soDraft.bombType === 'ap' ? 'active' : ''}" data-so-bomb="ap">徹甲爆弾</button></div>`;
@@ -500,7 +500,7 @@
         const res = airApi.launchReconSector(sourceType, unit, reconParams, 'day', strategicState.factions);
         if (!res.ok) return addStratLog(`【警告】偵察発進不可: ${res.reason}`, 'combat');
         strategicState.airFlights.push(...res.flights);
-        addStratLog(`【扇形索敵発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！`, 'recon');
+        addStratLog(`【扇形索敵発進】${unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！${res.secondWaveLines ? `（二段索敵: 第一波${res.actualLines}機＋第二波${res.secondWaveLines}機・近距離${res.secondRangeNm}nmを2時間遅れで発進）` : ''}`, 'recon');
         airOrderMode = null; updateAll();
       });
       bindAll(det, 'data-wave-type', (v) => { strikeOrdnance.waveType = v; renderDetailPanel(); });

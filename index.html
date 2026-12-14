@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - ソロモン海域戦闘マップ</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn82jre">
+<link rel="stylesheet" href="./ui/common.css?v=20261214-mxn8i1ga">
 </head>
 <body>
 
@@ -71,24 +71,24 @@
 <div id="split-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="split-modal-title" style="font-weight:bold;font-size:13px;color:#7cc4f8;">艦隊分離（分遣隊編制）</div><button type="button" class="close-modal-btn" id="close-split-modal">閉じる ✕</button></div><div id="split-modal-body"></div></div></div>
 <div id="outcome-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div id="outcome-modal-title" style="font-weight:bold;font-size:13px;color:#ffd166;">作戦戦果・勝敗判定</div><button type="button" class="close-modal-btn" id="close-outcome-modal">閉じる ✕</button></div><div id="outcome-modal-body"></div></div></div>
 
-<script src="./game/rng.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships-jp.js?v=20261214-mxn82jre"></script>
-<script src="./data/ships-allies.js?v=20261214-mxn82jre"></script>
-<script src="./data/aircraft.js?v=20261214-mxn82jre"></script>
-<script src="./data/ground.js?v=20261214-mxn82jre"></script>
-<script src="./data/tech-tree.js?v=20261214-mxn82jre"></script>
-<script src="./game/historical-systems.js?v=20261214-mxn82jre"></script>
-<script src="./game/logistics.js?v=20261214-mxn82jre"></script>
-<script src="./game/recon-combat.js?v=20261214-mxn82jre"></script>
-<script src="./game/tactical-ai.js?v=20261214-mxn82jre"></script>
-<script src="./game/tactical-transition.js?v=20261214-mxn82jre"></script>
-<script src="./game/air-standing-orders.js?v=20261214-mxn82jre"></script>
-<script src="./map/sea-route.js?v=20261214-mxn82jre"></script>
-<script src="./map/coastline-data.js?v=20261214-mxn82jre"></script>
-<script src="./map/solomon-map.js?v=20261214-mxn82jre"></script>
-<script src="./ui/common.js?v=20261214-mxn82jre"></script>
-<script src="./ui/tactical-modals.js?v=20261214-mxn82jre"></script>
+<script src="./game/rng.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships-jp.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ships-allies.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/aircraft.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/ground.js?v=20261214-mxn8i1ga"></script>
+<script src="./data/tech-tree.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/historical-systems.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/logistics.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/recon-combat.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/tactical-ai.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/tactical-transition.js?v=20261214-mxn8i1ga"></script>
+<script src="./game/air-standing-orders.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/sea-route.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/coastline-data.js?v=20261214-mxn8i1ga"></script>
+<script src="./map/solomon-map.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/common.js?v=20261214-mxn8i1ga"></script>
+<script src="./ui/tactical-modals.js?v=20261214-mxn8i1ga"></script>
 <script>
 (function() {
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
@@ -253,7 +253,7 @@
     const res = airApi.launchReconSector(src.type, src.unit, reconParams, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.factions);
     if (!res.ok) return addLog(`【警告】偵察発進不可: ${res.reason}`);
     battleState.airFlights.push(...res.flights);
-    addLog(`【扇形索敵発進】${src.unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！`);
+    addLog(`【扇形索敵発進】${src.unit.short}から${res.summary}が方位${String(res.bearingDeg).padStart(3, '0')}°(${api.bearingToCompass(res.bearingDeg)})・開き角${res.spreadDeg}°・${res.actualLines}索敵線・進出${res.rangeNm}nmで発進！${res.secondWaveLines ? `（二段索敵: 第一波${res.actualLines}機＋第二波${res.secondWaveLines}機・近距離${res.secondRangeNm}nmを2時間遅れで発進）` : ''}`);
     setMode('inspect'); refreshUnitPanel(src.type, src.unit);
   }
 
@@ -303,8 +303,8 @@
       `<div class="recon-row"><span>扇の開き角: <b>${reconParams.lineCount === 1 ? '0°(単線)' : `${reconParams.spreadDeg}°`}</b></span></div><div class="route-chip-list">${[30, 60, 90, 120].map((ang) => `<button type="button" class="route-chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1 ? 'active' : ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>` +
       `<div class="recon-row"><span>索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated ? `偵察機${capAl.dedicatedPlanes}機` : `代替機${capAl.fallbackPlanes}機`})</span></div><div class="route-chip-list">${[1, 2, 3, 4, 5, 6, 7, 8].filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="route-chip ${reconParams.lineCount === n ? 'active' : ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>` +
       `<div style="margin-top:4px;font-size:9.5px;color:${gapAtTipNm > 15 ? '#ffd599' : '#95de64'};">${reconParams.lineCount > 1 ? `線間隔:${stepDeg}° / 先端死角幅:約${gapAtTipNm}nm` : `単線索敵（視認幅:${capAl.reconWidthNm}nm）`}</div>` +
-      (capAl.twoStageSearch ? `<div class="route-chip-list"><button type="button" class="route-chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（2時間遅れ第二波）</button></div>` : `<div style="margin-top:4px;font-size:9.5px;color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`) +
-      `<div class="recon-row" style="margin-top:5px;"><button type="button" class="recon-launch-btn" id="rc-exec-launch">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '＋第二波' : ''}）</button></div></div>`;
+      (capAl.twoStageSearch ? `<div class="route-chip-list"><button type="button" class="route-chip ${reconParams.twoStage ? 'active' : ''}" data-rc-twostage="1">二段索敵（第二波は近距離・少数）</button></div>` : `<div style="margin-top:4px;font-size:9.5px;color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`) +
+      `<div class="recon-row" style="margin-top:5px;"><button type="button" class="recon-launch-btn" id="rc-exec-launch">索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch ? '・二段' : ''}）</button></div></div>`;
 
     const refresh = () => { renderAirActionConfigPanel(); updateUI(); };
     bindAll(box, 'data-rc-deg', (v) => { reconParams.bearingDeg = (reconParams.bearingDeg + Number(v) + 360) % 360; refresh(); });

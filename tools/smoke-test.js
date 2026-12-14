@@ -490,12 +490,17 @@ try {
   const u2 = tt2.unlockDoctrineByPlayer(jpF, 'JP', 'jp_doc_two_stage_search', 1938);
   check('戦訓で二段索敵が解放される', u1.ok && u2.ok && jpF.reconDoctrine.twoStageSearch && jpF.reconDoctrine.stage >= 2,
     `${u1.reason || ''} ${u2.reason || ''}`);
-  // 二段索敵発進: 第二波が遅延付きで出る
+  // 二段索敵発進: 総機数は設定線数の中で配分し、第二波は近距離・少数で2時間遅れ
   const saipan = st.bases.find((b) => b.id === 'saipan');
   const capR = air2.getReconCapability('base', saipan, 3, st.factions);
-  const resR = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, twoStage: true }, 'day', st.factions);
-  check('二段索敵の第二波が発進する', resR.ok && resR.secondWaveLines >= 1 && resR.flights.some((fl) => fl.delayTurns === 2),
-    resR.ok ? `flights=${resR.flights.length} second=${resR.secondWaveLines}` : resR.reason);
+  const resR = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 3, twoStage: true }, 'day', st.factions);
+  check('二段索敵は総機数を配分し第二波が近距離・少数', resR.ok && resR.flights.length === 3 && resR.totalLines === 3
+    && resR.actualLines === 2 && resR.secondWaveLines === 1 && resR.secondRangeNm === 100
+    && resR.flights.filter((fl) => fl.twoStageWave === 2).every((fl) => fl.delayTurns === 2 && fl.sectorRangeNm === 100),
+    resR.ok ? `flights=${resR.flights.length} first=${resR.actualLines} second=${resR.secondWaveLines} secondRange=${resR.secondRangeNm}` : resR.reason);
+  const resR1 = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 1, twoStage: true }, 'day', st.factions);
+  check('二段索敵は1機では分割しない', resR1.ok && resR1.flights.length === 1 && resR1.secondWaveLines === 0,
+    resR1.ok ? `flights=${resR1.flights.length}` : resR1.reason);
   // 技術で夜間索敵・情報集約
   jpF.unlockedTechs.push('jp_sci_airborne_radar', 'jp_sci_recon_info_center');
   tt2.recalculateFactionModifiers(jpF, 'JP');
