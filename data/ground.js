@@ -120,6 +120,15 @@
     if (railCond <= 0) return { ok: false, reason: `${route.name}は不通のため行軍できません。工兵で復旧してください。` };
     const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
     if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。' };
+    // 非友好・非交戦の拠点への陸路進撃は禁止（宣戦なしの同居・事前配置防止）。
+    // 交戦中、または自軍・同盟・使用権下の拠点への移動のみ許可する
+    const destFriendly = destBase.owner === fromBase.owner || destBase.owner === 'NEUTRAL'
+      || destBase.accessOwner === fromBase.owner
+      || logistics?.isAlliedFaction?.(destBase.owner, fromBase.owner);
+    const destAtWar = logistics?.areFactionsAtWar?.(fromBase.owner, destBase.owner, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
+    if (!destFriendly && !destAtWar) {
+      return { ok: false, reason: `${destBase.short}は${logistics?.ownerLabel?.(destBase.owner) || destBase.owner}領で、交戦状態にありません。陸路進撃には宣戦が必要です。` };
+    }
 
     const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track;
     const isFriendlyUnit = (u) => u.owner === fromBase.owner || logistics?.isAlliedFaction?.(u.owner, fromBase.owner);
@@ -519,7 +528,8 @@
       return { logs, combatMarkers, report };
     }
 
-    // 攻守は外交ペア基準: 守備=拠点所有者と同盟、攻撃=所有者と敵対・交戦（中立第三者は不参加）
+    // 攻守は外交ペア基準: 守備=拠点所有者と同盟、攻撃=所有者と敵対・交戦（中立第三者は不参加）。
+    // ただし占領は交戦中のみ（captureBase側でゲート。ノモンハン限定紛争では戦闘のみで占領不可）
     const isEnemy = logistics?.isEnemyFaction || ((a, b) => a !== b && getAlliance(a) !== getAlliance(b));
     const defUnitsAll = units.filter((u) => isAllied(u.owner, base.owner));
     const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner));

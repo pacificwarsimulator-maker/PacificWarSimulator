@@ -240,7 +240,10 @@
     const groundTypes = global.SolomonGround?.GROUND_WEAPON_TYPES || api.GROUND_WEAPON_TYPES || {};
     const body = $('catalog-body'); if (!body || !shipApi || !airApi) return;
     const ps = gameState?.playerSide || 'JP';
-    const allied = api.getAlliedOwners ? api.getAlliedOwners(ps) : [], enemy = api.getEnemyOwners ? api.getEnemyOwners(ps) : [];
+    const allied = api.getAlliedOwners ? api.getAlliedOwners(ps) : [];
+    // 敵タブは交戦中だけでなく敵対・中立の外国も含む（識別済みのみ表示されるため、
+    // 開戦前に識別したソ連・蘭豪仏タイ装備も図譜で確認できる）
+    const enemy = (api.ALL_FACTIONS || []).filter((o) => o !== ps && !allied.includes(o));
     const mode = ['own', 'ally', 'enemy'].includes(catalogState.sideMode) ? catalogState.sideMode : 'own';
     const isOwn = mode === 'own', isAlly = mode === 'ally', isFr = isOwn || isAlly;
     const cat = gameState?.intelCatalog?.[ps] || { ships: {}, aircraft: {}, weapons: {} }, roleDefs = shipApi.SHIP_ROLE_DEFS || {};
@@ -315,14 +318,23 @@
   function openOutcomeModal(battleState, isFinal, isStrategicCampaignBattle, onReturnStrategic) {
     const api = global.SolomonLogistics;
     if (!$('outcome-modal') || !api.evaluateScenarioOutcome) return;
-    const res = api.evaluateScenarioOutcome(battleState), axis = res.stats.AXIS || res.stats.JP, allies = res.stats.ALLIES || res.stats.US;
+    const res = api.evaluateScenarioOutcome(battleState);
+    const mergeStats = (owners, fallback) => {
+      if (!owners?.length) return fallback;
+      const out = { sunk: [], heavyDamaged: [], withdrawn: [], active: [] };
+      owners.forEach((o) => { const st = res.stats[o]; if (!st) return; ['sunk', 'heavyDamaged', 'withdrawn', 'active'].forEach((k) => out[k].push(...(st[k] || []))); });
+      return out;
+    };
+    const axis = mergeStats(res.sideAOwners, res.stats.AXIS || res.stats.JP), allies = mergeStats(res.sideBOwners, res.stats.ALLIES || res.stats.US);
+    const sideName = (owners, fb) => owners?.length ? owners.map((o) => api.ownerLabel?.(o) || o).join('・') : fb;
+    const netA = res.sideAOwners?.length ? res.sideANet : res.axisNet, netB = res.sideBOwners?.length ? res.sideBNet : res.alliesNet;
     const fmt = (arr) => arr.length ? arr.join('・') : 'なし';
     $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
     $('outcome-modal-body').innerHTML =
       `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${res.verdict}</div>` +
-      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">枢軸陣営 ${res.axisNet}pt</b> ／ <b class="owner-us">連合陣営 ${res.alliesNet}pt</b>${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
+      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">${sideName(res.sideAOwners, '枢軸陣営')} ${netA}pt</b> ／ <b class="owner-us">${sideName(res.sideBOwners, '連合陣営')} ${netB}pt</b>${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
       `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
-      [['枢軸陣営（日・伊・独・満・タイ）', 'owner-jp', res.axisNet, axis], ['連合陣営（米・英・蘭・豪・仏・中・中共）', 'owner-us', res.alliesNet, allies]].map(([lbl, cls, net, st]) =>
+      [[sideName(res.sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis], [sideName(res.sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies]].map(([lbl, cls, net, st]) =>
         `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>戦果指数 ${net}pt</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`
       ).join('');
     if ($('btn-outcome-return-strat') && onReturnStrategic) $('btn-outcome-return-strat').onclick = onReturnStrategic;

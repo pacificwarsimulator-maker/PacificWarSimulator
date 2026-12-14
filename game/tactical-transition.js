@@ -51,25 +51,29 @@ const a = members[i], b = members[j];
 if (logi.areFactionsAtWar(a.owner, b.owner, year, month) && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= CONTACT_RADIUS_NM) { seedPair = [a, b]; break; }
 }
 if (!seedPair) return;
-const sideAOwners = [...new Set(members.filter((f) => f.owner === seedPair[0].owner || logi.isAlliedFaction?.(f.owner, seedPair[0].owner)).map((f) => f.owner))];
-const sideBOwners = [...new Set(members.filter((f) => !sideAOwners.includes(f.owner) && (f.owner === seedPair[1].owner || logi.isAlliedFaction?.(f.owner, seedPair[1].owner) || logi.areFactionsAtWar(f.owner, seedPair[0].owner, year, month))).map((f) => f.owner))];
+// 陣営所属は「相手側の種陣営と交戦中」を必須とする。非交戦の同盟・中立第三者は
+// 海戦に参加させない（モーダル表示・委任終了判定・書き戻しの混入防止）
+const atWar = (a, b) => logi.areFactionsAtWar(a, b, year, month);
+const sideAOwners = [...new Set(members.filter((f) => f.owner === seedPair[0].owner || (atWar(f.owner, seedPair[1].owner) && !atWar(f.owner, seedPair[0].owner))).map((f) => f.owner))];
+const sideBOwners = [...new Set(members.filter((f) => !sideAOwners.includes(f.owner) && (f.owner === seedPair[1].owner || (atWar(f.owner, seedPair[0].owner) && !atWar(f.owner, seedPair[1].owner)))).map((f) => f.owner))];
 const axis = members.filter((f) => sideAOwners.includes(f.owner));
 const allies = members.filter((f) => sideBOwners.includes(f.owner));
 if (!axis.length || !allies.length) return;
-const { lat, lon } = centroidOf(members, { lat: 0, lon: 0 });
+const participants = [...axis, ...allies];
+const { lat, lon } = centroidOf(participants, { lat: 0, lon: 0 });
 const zone = (world?.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon)}))
 .sort((a, b) => a.d - b.d)[0]?.z || { id: 'zone_open_sea', name: '外洋'};
 const playerSide = state.playerSide || 'JP';
-const involvesPlayer = members.some((f) => f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide));
+const involvesPlayer = participants.some((f) => f.owner === playerSide);
 const baseIds = (state.bases || [])
-.filter((b) => (b.airbaseLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
+.filter((b) => (sideAOwners.includes(b.owner) || sideBOwners.includes(b.owner)) && (b.airbaseLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
 .map((b) => b.id);
 encounters.push({
 id: `enc_${state.currentTurn || 1}_${encounters.length}_${zone.id}`,
 zoneId: zone.id, zoneName: zone.name, battleName: `${zone.name}沖海戦`,
 lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)),
 axisFleets: axis.map((f) => f.id), alliesFleets: allies.map((f) => f.id), sideAOwners, sideBOwners,
-fleetIds: members.map((f) => f.id), baseIds, involvesPlayer,
+fleetIds: participants.map((f) => f.id), baseIds, involvesPlayer,
 detectedTurn: state.currentTurn || 1
 });
 });
@@ -215,8 +219,9 @@ return c;
 const bases = (state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).map((b) => {
 const c = clone(b); convertUnitTimesToTactical(c, state, timeBaseHour); return c;
 });
+const sideOwnersAll = [...(enc.sideAOwners || []), ...(enc.sideBOwners || [])];
 const pendingReinforcements = (state.fleets || [])
-.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id))
+.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id) && (!sideOwnersAll.length || sideOwnersAll.includes(f.owner)))
 .map((f) => ({ f, d: logi.calcNauticalMiles(enc.lat, enc.lon, f.lat, f.lon)}))
 .filter(({ d}) => d > CONTACT_RADIUS_NM && d <= REINFORCE_RADIUS_NM)
 .map(({ f, d}) => {
@@ -508,7 +513,8 @@ return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.s
 function resolveDelegated(state, enc) {
 const logi = getLogi();
 const tac = extractEncounter(state, enc);
-const logs = [`${enc.battleName}（枢軸${enc.axisFleets.length}部隊×連合${enc.alliesFleets.length}部隊）— 司令官に委任`];
+const sideLbl = (owners, fb) => owners?.length ? owners.map((o) => logi.ownerLabel?.(o) || o).join('・') : fb;
+const logs = [`${enc.battleName}（${sideLbl(enc.sideAOwners, '枢軸')}${enc.axisFleets.length}部隊×${sideLbl(enc.sideBOwners, '連合')}${enc.alliesFleets.length}部隊）— 司令官に委任`];
 for (let h = 1; h <= TACTICAL_MAX_TURN; h++) {
 tac.currentTurn = h;
 const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN);
@@ -516,7 +522,10 @@ const aiRes = logi.runEnemyAI?.(tac, info);
 if (aiRes?.logs?.length) logs.push(...aiRes.logs);
 // 自軍側もAIに委任する（playerSideを一時的に反転して敵AI経路を流用）
 const savedSide = tac.playerSide;
-const enemyRep = (tac.fleets || []).find((f) => logi.getAllianceKey(f.owner) !== logi.getAllianceKey(savedSide))?.owner;
+const ownSideOwners = (enc.sideAOwners || []).includes(savedSide) ? enc.sideAOwners : (enc.sideBOwners || []).includes(savedSide) ? enc.sideBOwners : null;
+const enemyOwners = ownSideOwners === enc.sideAOwners ? enc.sideBOwners : ownSideOwners === enc.sideBOwners ? enc.sideAOwners : null;
+const enemyRep = (enemyOwners?.length ? enemyOwners.find((o) => (tac.fleets || []).some((f) => f.owner === o)) : null)
+  || (tac.fleets || []).find((f) => f.owner !== savedSide && logi.areFactionsAtWar?.(f.owner, savedSide, tac.eraYear, tac.eraMonth))?.owner;
 if (enemyRep) {
 tac.playerSide = enemyRep;
 const ownRes = logi.runEnemyAI?.(tac, info);

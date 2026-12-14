@@ -56,7 +56,7 @@
 
   function areFactionsAtWar(sideA, sideB, eraYear = 1942, eraMonth = 8) {
     if (global.SolomonHistorical?.hasActiveState?.()) return Boolean(global.SolomonHistorical.isWarPair(sideA, sideB));
-    if (!isEnemyFaction(sideA, sideB)) return false;
+    if (!sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return false;
     const pair = [sideA, sideB];
     const hasChina = pair.includes('CN') || pair.includes('CCP');
     const hasAxisAsia = pair.includes('JP') || pair.includes('MAN') || pair.includes('TH');
@@ -757,6 +757,9 @@
 
   function captureBase(base, winnerSide, battleState = null, logs = []) {
     const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
+    // 占領は交戦中（または無主拠点）のみ。敵対・平時進駐では所有権は移らない
+    if (prevOwner !== 'NEUTRAL' && prevOwner !== winnerSide
+      && !areFactionsAtWar(winnerSide, prevOwner, battleState?.eraYear || 1935, battleState?.eraMonth || 1)) return;
     if (prevOwner !== 'NEUTRAL' && base.airUnits && Object.values(base.airUnits).some((v) => v > 0)) {
       const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
       const rescueBase = rwDmg < 85 ? baseList.filter((b) => b.id !== base.id && (b.owner === prevOwner || isAlliedFaction(b.owner, prevOwner)) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85)

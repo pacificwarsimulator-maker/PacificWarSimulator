@@ -530,10 +530,23 @@
     const axisNet = stats.AXIS.basePts + stats.ALLIES.lossPts - stats.AXIS.lossPts;
     const alliesNet = stats.ALLIES.basePts + stats.AXIS.lossPts - stats.ALLIES.lossPts;
     const playerSide = battleState?.playerSide || 'JP';
-    const playerAlliance = logi.getAllianceKey?.(playerSide);
-    const playerDiff = playerAlliance === 'AXIS' ? (axisNet - alliesNet)
-      : playerAlliance === 'ALLIES' ? -(axisNet - alliesNet)
-      : (Object.entries(stats).filter(([code]) => !['AXIS', 'ALLIES', playerSide].includes(code) && logi.isEnemyFaction?.(code, playerSide)).reduce((a, [, s]) => a + s.lossPts, 0) - (stats[playerSide]?.lossPts || 0));
+    // 海戦の両陣営（encounter）が分かる場合は外交ペア基準で集計する。
+    // AXIS/ALLIES二分法だと中立陣営（ソ連等）の損失が無得点になるため
+    const enc = battleState?.encounter;
+    const sumSide = (owners, key) => (owners || []).reduce((a, o) => a + (stats[o]?.[key] || 0), 0);
+    let sideANet = axisNet, sideBNet = alliesNet, playerDiff;
+    if (enc?.sideAOwners?.length && enc?.sideBOwners?.length) {
+      sideANet = sumSide(enc.sideAOwners, 'basePts') + sumSide(enc.sideBOwners, 'lossPts') - sumSide(enc.sideAOwners, 'lossPts');
+      sideBNet = sumSide(enc.sideBOwners, 'basePts') + sumSide(enc.sideAOwners, 'lossPts') - sumSide(enc.sideBOwners, 'lossPts');
+      playerDiff = enc.sideAOwners.includes(playerSide) ? sideANet - sideBNet
+        : enc.sideBOwners.includes(playerSide) ? sideBNet - sideANet
+        : (Object.entries(stats).filter(([code]) => !['AXIS', 'ALLIES', playerSide].includes(code) && logi.isEnemyFaction?.(code, playerSide)).reduce((a, [, s]) => a + s.lossPts, 0) - (stats[playerSide]?.lossPts || 0));
+    } else {
+      const playerAlliance = logi.getAllianceKey?.(playerSide);
+      playerDiff = playerAlliance === 'AXIS' ? (axisNet - alliesNet)
+        : playerAlliance === 'ALLIES' ? -(axisNet - alliesNet)
+        : (Object.entries(stats).filter(([code]) => !['AXIS', 'ALLIES', playerSide].includes(code) && logi.isEnemyFaction?.(code, playerSide)).reduce((a, [, s]) => a + s.lossPts, 0) - (stats[playerSide]?.lossPts || 0));
+    }
     const verdict = playerDiff >= 140
       ? `${logi.ownerLabel(playerSide)} 決定的大勝利`
       : playerDiff >= 55
@@ -546,7 +559,8 @@
 
     return {
       playerSide, verdict,
-      jpNet: axisNet, usNet: alliesNet, axisNet, alliesNet,
+      jpNet: axisNet, usNet: alliesNet, axisNet, alliesNet, sideANet, sideBNet,
+      sideAOwners: enc?.sideAOwners || null, sideBOwners: enc?.sideBOwners || null,
       stats, hasTheaterBases,
       hendersonOwner: (hasTheaterBases && battleState.bases.find((b) => b.id === 'guadalcanal')?.owner) || 'US'
     };

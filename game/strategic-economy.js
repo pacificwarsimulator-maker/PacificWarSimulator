@@ -192,6 +192,17 @@
       if (!parsed.diplomacy[k]) parsed.diplomacy[k] = { relation: v };
     });
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
+    // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
+    if (!(parsed.fleets || []).some((f) => f.owner === 'SU')) {
+      const world = global.SolomonStrategicWorld;
+      const init = world?.createScenarioInitialFleets?.('long_1935_01_01', parsed.bases) || [];
+      const existingIds = new Set((parsed.fleets || []).map((f) => f.id));
+      init.filter((f) => f.owner === 'SU' && !existingIds.has(f.id)).forEach((f) => parsed.fleets.push(f));
+    }
+    // 関係値は外交ペア状態に合わせて推定する（交戦中なら-100等）
+    if (parsed.diplomacy.SU && global.SolomonHistorical?.isWarPair?.('JP', 'SU', parsed)) {
+      parsed.diplomacy.SU.relation = -100;
+    }
     return parsed;
   }
 

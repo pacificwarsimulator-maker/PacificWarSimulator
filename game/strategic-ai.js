@@ -67,7 +67,7 @@
       mobilizationYear: 1940
     },
     SU: {
-      priorityZones: ['zone_sea_of_japan', 'zone_kurils', 'zone_manchuria'],
+      priorityZones: ['zone_sea_of_japan', 'zone_kurils'],
       shipPriority: ['CL', 'DD', 'SS', 'CA', 'TP'],
       desiredFleetCount: 3,
       mobilizationYear: 1941
@@ -289,8 +289,12 @@
         return;
       }
 
-      // 平時は軍港待機（必要時のみ哨戒移動）
-      if (!atWar) {
+      // 平時は軍港待機（必要時のみ哨戒移動）。交戦相手がこの戦域にいない場合
+      // （例: 1941年ソ連の対独交戦のみ）も平時運用とし、燃料枯渇出撃を防ぐ
+      const theaterWar = atWar && (enemyFleets.length > 0
+        || (strategicState.bases || []).some((b) => logi.areFactionsAtWar?.(side, b.owner, eraYear, eraMonth)
+          && ownPorts.some((p) => logi.calcNauticalMiles(p.lat, p.lon, b.lat, b.lon) <= 1500)));
+      if (!theaterWar) {
         if (!f.dockedBaseId && ownPorts.length) {
           const home = ownPorts.slice().sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0];
           if (home) {
@@ -378,9 +382,9 @@
           const defMen = (b.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
           const dist = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2 + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-          return { b, defMen, dist, score: value * 60 - dist * 0.1 - defMen * 0.15 };
+          return { b, defMen, dist, score: value * 60 - dist * 0.35 - defMen * 0.15 };
         })
-        .filter((x) => x.dist <= 2600 && x.defMen < unit.manpower * 0.85)
+        .filter((x) => x.dist <= 1800 && x.defMen < unit.manpower * 0.85)
         .sort((a, b) => b.score - a.score);
       const target = targets[0]?.b;
       if (!target) continue;

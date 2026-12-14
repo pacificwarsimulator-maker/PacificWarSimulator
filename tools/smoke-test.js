@@ -233,7 +233,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
   fleet.lat = neutral.lat; fleet.lon = neutral.lon;
   const lr = globalThis.SolomonShips.executeAmphibiousLanding(fleet, neutral, 'day', 1, st2.factions, null, st2);
   check('中立拠点を上陸占領できる', lr.ok && neutral.owner === 'JP', JSON.stringify(lr.reason || neutral.owner));
-  // 地上戦: 優勢な攻撃側が数ターンで占領する
+  // 地上戦: 優勢な攻撃側が数ターンで占領する（占領は交戦中のみのため宣戦しておく）
+  api.declareWar(st2, 'JP', 'CN', []);
   const target = st2.bases.find((b) => b.owner === 'CN');
   target.groundUnits = [
     { id: 'def1', name: '守備隊', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 90, equipment: {} },
@@ -1344,7 +1345,7 @@ try {
   const suBases = st.bases.filter((b) => b.owner === 'SU').map((b) => b.id);
   check('ステップ1: ソ連拠点4件・太平洋艦隊・極東軍・外交中立が初期状態にある',
     ['vladivostok', 'khabarovsk', 'chita', 'petropavlovsk'].every((id) => suBases.includes(id))
-    && st.fleets.some((f) => f.owner === 'SU' && f.ships.length >= 5)
+    && st.fleets.filter((f) => f.owner === 'SU').reduce((a, f) => a + f.ships.length, 0) >= 10
     && st.bases.find((b) => b.id === 'khabarovsk').groundUnits.some((u) => u.owner === 'SU' && u.manpower >= 10000)
     && Boolean(st.factions.SU) && hist.relationOf('JP', 'SU', st) === 'neutral'
     && !hist.isWarPair('JP', 'SU', st) && st.diplomacy.SU.relation === -20);
@@ -1391,7 +1392,52 @@ try {
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   check('ステップ1: 旧セーブにソ連陣営・拠点・外交が補完される（形式v2維持）',
     Boolean(restored.factions.SU) && restored.bases.some((b) => b.id === 'vladivostok' && b.owner === 'SU')
-    && restored.diplomacy.SU.relation === -20 && saved.saveFormatVersion === 2);
+    && restored.diplomacy.SU.relation === -20 && saved.saveFormatVersion === 2
+    && restored.fleets.some((f) => f.owner === 'SU'));
+  // ステップ1監査回帰: 太平洋艦隊に巡洋艦・駆逐艦なし、I-16初期配備なし、第10師団あり
+  const suShips = st.fleets.filter((f) => f.owner === 'SU').flatMap((f) => f.ships);
+  check('ステップ1監査: 1935年太平洋艦隊は哨戒艦・潜水艦のみでI-16初期配備なし',
+    !suShips.some((sh) => ['svetlana_cl', 'novik_dd', 'kirov_ca'].includes(sh.classKey))
+    && suShips.filter((sh) => sh.classKey === 'shchuka_ss').length >= 3
+    && !deployed.i16 && !deployed.hawker_demon && !deployed.seagull_v
+    && (deployed.bristol_bulldog || 0) === 8);
+  check('ステップ1監査: 第10師団が配置されウラジオストク—清津は1941年開通',
+    st.bases.some((b) => (b.groundUnits || []).some((u) => u.id.startsWith('home_10div')))
+    && st.bases.find((b) => b.id === 'vladivostok').landRoutes.find((r) => r.to === 'seishin').openedYear === 1941);
+  // 海戦検出: 非交戦の同盟・中立第三者は参加しない
+  const stMix = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stMix.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  const dep2 = (id, lat, lon) => { const f = stMix.fleets.find((x) => x.id === id); if (f) Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], radioSilence: false }); return f; };
+  dep2('jp_1935_1st_fleet', 20, 140); dep2('su_1935_pacific', 20.2, 140.3);
+  const usFleet = stMix.fleets.find((f) => f.owner === 'US' && f.ships.length > 2);
+  Object.assign(usFleet, { lat: 20.1, lon: 140.6, dockedBaseId: null, waypoints: [], radioSilence: false });
+  const encMix = globalThis.SolomonTacticalTransition.detectEncounters(stMix)
+    .find((e) => e.fleetIds.includes('jp_1935_1st_fleet'));
+  check('ステップ1監査: 非交戦のソ連艦隊は日米海戦に参加しない',
+    Boolean(encMix) && !encMix.fleetIds.includes('su_1935_pacific')
+    && !encMix.sideAOwners.includes('SU') && !encMix.sideBOwners.includes('SU'));
+  // 勝敗判定: 日ソ戦でソ連艦沈没が戦果に数えられる
+  const tacOutcome = api.evaluateScenarioOutcome({
+    playerSide: 'JP', eraYear: 1945, eraMonth: 8,
+    encounter: { sideAOwners: ['JP'], sideBOwners: ['SU'] },
+    fleets: [
+      { id: 'a', owner: 'JP', ships: [{ name: '長門', classKey: 'nagato_bb', sunk: false, parts: [] }] },
+      { id: 'b', owner: 'SU', ships: [{ name: '哨戒艦', classKey: 'aux_gunboat', sunk: true, parts: [] }] }
+    ],
+    withdrawnFleets: [], bases: []
+  });
+  check('ステップ1監査: 日ソ海戦の勝敗判定でソ連損失が数えられる',
+    tacOutcome.sideBNet < 0 && tacOutcome.sideANet > 0);
+  // 陸路進撃ゲート: 平時にソ連拠点へ進撃できない
+  const seishin = st.bases.find((b) => b.id === 'seishin');
+  const marchRes = globalThis.SolomonGround.startLandMarch(seishin, 'vladivostok', null, st);
+  check('ステップ1監査: 平時の非友好拠点への陸路進撃は禁止される', marchRes.ok === false);
+  // 外交: 独ソ戦で米国は1941年6月に共同交戦にならない
+  const st41 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.processHistoricalSystems(st41, { year: 1941, month: 6 }, []);
+  check('ステップ1監査: 1941年6月にソ連と米国は共同交戦でなく英国のみ',
+    hist.relationOf('SU', 'US', st41) !== 'friendly' && hist.relationOf('SU', 'UK', st41) === 'friendly'
+    && hist.isWarPair('SU', 'DE', st41));
 } catch (e) { check('ステップ1回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');

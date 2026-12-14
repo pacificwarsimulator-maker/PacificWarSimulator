@@ -174,6 +174,7 @@ canvas:active { cursor: grabbing; }
 .owner-jp { color: #ff7b7b; } .owner-us { color: #6eb5ff; } .owner-it { color: #4ade80; } .owner-uk { color: #38bdf8; }
 .owner-nl { color: #fb923c; } .owner-de { color: #cbd5e1; } .owner-au { color: #34d399; } .owner-cn { color: #60a5fa; }
 .owner-ccp { color: #f87171; } .owner-man { color: #facc15; } .owner-th { color: #c084fc; } .owner-neutral { color: #a7b8c9; }
+.owner-su { color: #f87171; } .owner-fr { color: #93c5fd; }
 .unit-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #b7d2eb; font-size: 10.5px; }
 .facility-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: bold; background: rgba(20, 52, 82, 0.85); border: 1px solid #356d9c; color: #e2f2ff; }
 .ship-list-box { width: 100%; background: rgba(6, 16, 28, 0.78); border: 1px solid rgba(43, 91, 132, 0.45); border-radius: 4px; padding: 4px 6px; font-size: 10px; color: #a8c7e4; line-height: 1.35; }

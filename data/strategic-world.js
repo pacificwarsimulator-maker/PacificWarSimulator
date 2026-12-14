@@ -173,9 +173,9 @@
     ['hsinking', '新京（満州国首都・中枢行政）', '新京', 'MAN', 43.88, 125.32, 'zone_manchuria', 1, 'major_island', 'airfield', 3, 0, false, [130, 160, 260, 190, 210], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 3, cementPlant: 1 }],
     ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [], { militaryFactory: 1, civilianFactory: 2 }],
     ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [], { civilianFactory: 1 }],
-    ['vladivostok', 'ウラジオストク（太平洋艦隊司令部・要塞）', 'ウラジオストク', 'SU', 43.12, 131.89, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, true, [150, 190, 230, 210, 170], ['seishin', 'maizuru', 'petropavlovsk'], { steelWorks: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2, cementPlant: 1 }],
-    ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [130, 180, 240, 220, 180], [], { steelWorks: 1, ammoFactory: 2, militaryFactory: 3, civilianFactory: 2 }],
-    ['chita', 'チタ（ザバイカル軍管区・シベリア鉄道）', 'チタ', 'SU', 52.03, 113.50, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [110, 150, 220, 210, 160], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 1 }],
+    ['vladivostok', 'ウラジオストク（太平洋艦隊司令部・要塞）', 'ウラジオストク', 'SU', 43.12, 131.89, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, true, [150, 190, 230, 210, 170], ['seishin', 'maizuru', 'petropavlovsk'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2, cementPlant: 1 }],
+    ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [130, 180, 240, 220, 180], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
+    ['chita', 'チタ（ザバイカル軍管区・シベリア鉄道）', 'チタ', 'SU', 52.03, 113.50, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [110, 150, 220, 210, 160], [], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['petropavlovsk', 'ペトロパブロフスク（カムチャツカ軍港）', 'ペトロパブロフスク', 'SU', 53.02, 158.65, 'zone_kurils', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 180, 180, 110], ['vladivostok', 'paramushiro'], { civilianFactory: 1 }],
     ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
 
@@ -297,7 +297,7 @@
     ['yokosuka', 'tokyo', '横須賀線（横須賀—京浜）'],
     ['vladivostok', 'khabarovsk', 'ウスリー線（ウラジオストク—ハバロフスク）'], ['khabarovsk', 'chita', 'シベリア鉄道アムール線（ハバロフスク—チタ）'],
     ['chita', 'tsitsihar', '外満州線（チタ—満洲里—チチハル）'], ['vladivostok', 'botanko', '沿海州連絡路（ウラジオストク—綏芬河—牡丹江）'],
-    ['vladivostok', 'seishin', '沿岸連絡路（ウラジオストク—ハサン—清津）']
+    ['vladivostok', 'seishin', '沿岸連絡路（ウラジオストク—ハサン—清津、1941年開通）']
   ];
   const RAIL_VIA = {
     'mukden|jinzhou':[[41.5,122.6],[41.2,121.9]],
@@ -350,7 +350,7 @@
     kind: /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway',
     chokepoint: RAIL_CHOKEPOINTS[`${from}|${to}`] || null,
     capacity: Math.round((/東海道|満鉄本線|山陽本線/.test(name) ? 900 : /公路|連絡路|水運|連絡船/.test(name) ? 160 : 550) * (RAIL_CHOKEPOINTS[`${from}|${to}`] ? 0.6 : 1)),
-    openedYear: name.includes('1935年') ? 1935 : name.includes('1936年') ? 1936 : name.includes('1937年') ? 1937 : name.includes('1938年') ? 1938 : name.includes('1939年') ? 1939 : 0,
+    openedYear: Number((name.match(/(\d{4})年開通/) || [])[1] || 0),
     gauge: /東海道|山陽|北陸|上越|東北|奥羽|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲/.test(name)?'narrow':/マレー|滇越|ビルマ|仏印縦貫|正太/.test(name)?'metre':'standard',
     doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
     via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
@@ -740,21 +740,21 @@
           kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 12, horse: 20 } }],
           keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団', owner: 'JP', category: 'infantry', manpower: 12000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
           konan: [{ id: 'korea_19div', name: '朝鮮軍 第19師団（羅南）', owner: 'JP', category: 'infantry', manpower: 9000, orgPct: 100, equipment: { type92_hmg: 18, type91_10cm: 18, type38_75mm: 27, horse: 50 } }],
-          vladivostok: [{ id: 'su_primorsky_group', name: '沿海軍集団（ウラジオストク要塞）', owner: 'SU', category: 'infantry', manpower: 18000, orgPct: 95, equipment: { su_maxim_hmg: 36, su_76mm_field: 36, su_122mm_howitzer: 18, su_t26: 24, truck: 30, horse: 40 } }],
-          khabarovsk: [{ id: 'su_far_east_army', name: '極東軍 主力（ハバロフスク）', owner: 'SU', category: 'infantry', manpower: 22000, orgPct: 95, equipment: { su_maxim_hmg: 44, su_76mm_field: 44, su_122mm_howitzer: 22, su_t26: 36, su_bt5: 24, truck: 40, horse: 50 } }],
-          chita: [{ id: 'su_transbaikal', name: 'ザバイカル軍集団（チタ）', owner: 'SU', category: 'infantry', manpower: 14000, orgPct: 95, equipment: { su_maxim_hmg: 28, su_76mm_field: 28, su_122mm_howitzer: 14, su_bt5: 24, truck: 24, horse: 60 } }],
-          petropavlovsk: [{ id: 'su_kamchatka_garrison', name: 'カムチャツカ警備隊', owner: 'SU', category: 'infantry', manpower: 2500, orgPct: 90, equipment: { su_maxim_hmg: 8, su_76mm_field: 6 } }],
+          vladivostok: [{ id: 'su_primorsky_group', name: '沿海軍集団（ウラジオストク要塞）', owner: 'SU', category: 'infantry', manpower: 32000, orgPct: 95, equipment: { su_maxim_hmg: 36, su_76mm_field: 36, su_122mm_howitzer: 18, su_t26: 60, truck: 30, horse: 40 } }],
+          khabarovsk: [{ id: 'su_far_east_army', name: '特別赤旗極東軍 主力（ハバロフスク）', owner: 'SU', category: 'infantry', manpower: 38000, orgPct: 95, equipment: { su_maxim_hmg: 44, su_76mm_field: 44, su_122mm_howitzer: 22, su_t26: 80, su_bt5: 60, truck: 40, horse: 50 } }],
+          chita: [{ id: 'su_transbaikal', name: 'ザバイカル軍集団（チタ）', owner: 'SU', category: 'infantry', manpower: 20000, orgPct: 95, equipment: { su_maxim_hmg: 28, su_76mm_field: 28, su_122mm_howitzer: 14, su_bt5: 50, truck: 24, horse: 60 } }],
+          petropavlovsk: [{ id: 'su_kamchatka_garrison', name: 'カムチャツカ警備隊', owner: 'SU', category: 'infantry', manpower: 2000, orgPct: 90, equipment: { su_maxim_hmg: 8, su_76mm_field: 6 } }],
           takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
           // 内地常備師団: 常備17個師団のうち1935年1月に内地在駐の12個（近衛・第1・2・4・5・6・8・9・10・11・12・14）。第3・7・16は関東軍、第19・20は朝鮮軍として派遣中
           tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           sendai: [{ id: 'home_8div', name: '第8師団（弘前）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }, { id: 'home_2div', name: '第2師団（仙台）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
-          osaka: [{ id: 'home_4div', name: '第4師団（大阪）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }],
+          osaka: [{ id: 'home_4div', name: '第4師団（大阪）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_10div', name: '第10師団（姫路）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           hiroshima: [{ id: 'home_5div', name: '第5師団（広島）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kitakyushu: [{ id: 'home_12div', name: '第12師団（久留米）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kure: [{ id: 'home_11div', name: '第11師団（善通寺）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kagoshima: [{ id: 'home_6div', name: '第6師団（熊本）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           niigata: [{ id: 'home_9div', name: '第9師団（金沢）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
-          sapporo: [{ id: 'home_7div_depot', name: '留守第7師団（旭川・本隊は満州派遣中）', owner: 'JP', category: 'infantry', manpower: 1500, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 50, jp_cavalry: 4 } }]
+          sapporo: [{ id: 'home_7div_depot', name: '留守第7師団（旭川・本隊は満州派遣中）', owner: 'JP', category: 'infantry', manpower: 1500, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 6, horse: 20, jp_cavalry: 2 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
@@ -798,15 +798,16 @@
         soerabaja: { fokker_t4: 6, dornier_wal: 6 },
         balikpapan: { dornier_wal: 3 },
         // 豪州（リッチモンド・ポイントクック=brisbane）
-        brisbane: { bristol_bulldog: 9, westland_wapiti: 12, hawker_demon: 6, seagull_v: 6 },
+        brisbane: { bristol_bulldog: 8, westland_wapiti: 12 },
         // 仏印（バクマイ=hanoi、ビエンホア・カットライ=saigon）
         hanoi: { potez_25: 9 },
         saigon: { potez_25: 9, cams_37: 4 },
         // タイ（ドンムアン=bangkok）
         bangkok: { hawk_2: 12, vought_v93s: 12 },
         // ソ連極東（ウラジオストク・ハバロフスク）
-        vladivostok: { i15: 18, i16: 12, r5_recon: 9, mbr2: 6 },
-        khabarovsk: { i15: 12, tb3: 6, r5_recon: 9 }
+        vladivostok: { i15: 24, r5_recon: 9, mbr2: 6 },
+        khabarovsk: { i15: 12, tb3: 6, r5_recon: 9 },
+        chita: { i15: 9, r5_recon: 6 }
       };
 
       const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard);
@@ -949,13 +950,18 @@
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [
           mkShip('ラタナコーシン', 'aux_gunboat'), mkShip('スコータイ', 'aux_gunboat'), mkShip('プラ・ルアン', 'kamikaze_dd')
         ]),
-        // ソ連太平洋艦隊（1932年創設。1935年は旧式巡洋艦・駆逐艦と潜水艦が中心、キーロフ級は1936年就役のため除外）
-        mkFleet('su_1935_pacific', 'ソ連太平洋艦隊（ウラジオストク駐留）', '太平洋艦隊', 'SU', 'CL', 'double_column', 'vladivostok', 2000, [
-          mkShip('チェルヴォーナ・ウクライナ', 'svetlana_cl', { mbr2: 1 }), mkShip('クラスヌイ・クリム', 'svetlana_cl'),
-          mkShip('ヴォイコフ', 'novik_dd'), mkShip('スターリン', 'novik_dd'), mkShip('レーニン', 'novik_dd')
+        // ソ連太平洋艦隊（1932年創設）。1935年1月時点は巡洋艦・駆逐艦不在で、
+        // 鉄道輸送で組み立てた哨戒艦と魚雷艇・潜水艦が中心（ヴォイコフ・スターリンの回航は1936年）
+        mkFleet('su_1935_pacific', 'ソ連太平洋艦隊（ウラジオストク駐留）', '太平洋艦隊', 'SU', 'PB', 'double_column', 'vladivostok', 1200, [
+          mkShip('ヴォロフスキー', 'aux_gunboat', { mbr2: 1 }), mkShip('クラスヌイ・ヴィンペル', 'aux_gunboat'),
+          mkShip('ジェルジンスキー', 'aux_gunboat'), mkShip('キーロフ', 'aux_gunboat')
         ]),
-        mkFleet('su_1935_sub', 'ソ連太平洋艦隊潜水隊（シチュカ級）', 'ソ連潜水隊', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [mkShip('シチュカ', 'shchuka_ss')]),
-        mkFleet('su_1935_sub2', 'ソ連太平洋艦隊潜水隊（レーニネツ級）', 'ソ連潜水隊2', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [mkShip('レーニネツ', 'leninets_ss')])
+        mkFleet('su_1935_sub', 'ソ連太平洋艦隊潜水隊（シチュカ級）', 'ソ連潜水隊', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [
+          mkShip('シチュカ', 'shchuka_ss'), mkShip('オークニ', 'shchuka_ss'), mkShip('パルトゥス', 'shchuka_ss'), mkShip('デルフィン', 'shchuka_ss')
+        ]),
+        mkFleet('su_1935_sub2', 'ソ連太平洋艦隊潜水隊（レーニネツ級）', 'ソ連潜水隊2', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [
+          mkShip('レーニネツ', 'leninets_ss'), mkShip('スタリネット', 'leninets_ss'), mkShip('カラシ', 'leninets_ss')
+        ])
       ];
       return fleets1935;
     }

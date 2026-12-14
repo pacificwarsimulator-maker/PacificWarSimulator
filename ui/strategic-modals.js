@@ -820,8 +820,11 @@
   }
 
   function renderSunkSummaryHtml(outcome) {
-    const axisSunk = outcome.stats.AXIS?.sunk || outcome.stats.JP.sunk, alliesSunk = outcome.stats.ALLIES?.sunk || outcome.stats.US.sunk;
-    return `<div>枢軸撃沈: ${axisSunk.join('・') || 'なし'}</div><div>連合撃沈: ${alliesSunk.join('・') || 'なし'}</div>`;
+    const sunkOf = (owners, fb) => owners?.length ? owners.flatMap((o) => outcome.stats[o]?.sunk || []) : fb;
+    const axisSunk = sunkOf(outcome.sideAOwners, outcome.stats.AXIS?.sunk || outcome.stats.JP.sunk);
+    const alliesSunk = sunkOf(outcome.sideBOwners, outcome.stats.ALLIES?.sunk || outcome.stats.US.sunk);
+    const lbl = (owners, fb) => owners?.length ? owners.map((o) => global.SolomonLogistics?.ownerLabel?.(o) || o).join('・') : fb;
+    return `<div>${lbl(outcome.sideAOwners, '枢軸')}撃沈: ${axisSunk.join('・') || 'なし'}</div><div>${lbl(outcome.sideBOwners, '連合')}撃沈: ${alliesSunk.join('・') || 'なし'}</div>`;
   }
 
   const PHASE_LABELS = { recon: '索敵', air: '航空戦', surface: '砲雷撃戦', pursuit: '追撃・離脱' };
@@ -882,7 +885,7 @@ function renderBattleReportHtml(report) {
     $('btn-enc-auto').onclick = () => {
       const res = api.resolveDelegatedBattle(strategicState, enc);
       if (res.ok && res.report) {
-        addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（枢軸喪失${res.report.summary.axisSunk}隻 / 連合喪失${res.report.summary.alliesSunk}隻）`, 'combat');
+        addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（${sideLabel(res.report.summary.sideAOwners, '枢軸')}喪失${res.report.summary.axisSunk}隻 / ${sideLabel(res.report.summary.sideBOwners, '連合')}喪失${res.report.summary.alliesSunk}隻）`, 'combat');
         (res.logs || []).slice(0, 40).forEach((l) => addStratLog(l, 'combat'));
         $('encounter-modal-title').textContent = `作戦報告 — ${res.report.battleName}`;
         const next = (strategicState.pendingEncounters || [])[0];

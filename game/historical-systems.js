@@ -71,9 +71,11 @@ if ((year===1938&&month>=7)||(year===1939&&month<=9)) return 'hostile';
 return 'neutral';
 }
 if (['DE','IT'].includes(other)) return (year>1941||(year===1941&&month>=6))?'hostile':'neutral';
-if (['US','UK','AU','NL','FR'].includes(other)) return (year>1941||(year===1941&&month>=6))?'co_belligerent':'neutral';
+if (other==='UK') return (year>1941||(year===1941&&month>=6))?'co_belligerent':'neutral';
+if (other==='US') return (year>1941||(year===1941&&month>=12))?'co_belligerent':'neutral';
+if (['AU','NL','FR'].includes(other)) return 'neutral';
 if (other==='CN') return (year>1937||(year===1937&&month>=8))?'co_belligerent':'neutral';
-if (other==='CCP') return 'co_belligerent';
+if (other==='CCP') return (year>1937||(year===1937&&month>=7))?'co_belligerent':'neutral';
 return 'neutral';
 }
 const axis=['JP','MAN'], allies=['US','UK','NL','AU','CN','CCP'];
@@ -169,6 +171,7 @@ function isAlliedPair(a,b,state=activeState) {
 if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (a===b) return true;
 const p=pair(state,a,b);
+if (p.war) return false; // 交戦中は同盟扱いにしない（遷移で同盟+交戦が重なった場合の防御）
 return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment);
 }
 function isWarPair(a,b,state=activeState) {
@@ -191,7 +194,14 @@ return 'neutral';
 }
 const isFriendlyPair=(a,b,state=activeState)=>relationOf(a,b,state)==='friendly';
 const isHostilePair=(a,b,state=activeState)=>['hostile','war'].includes(relationOf(a,b,state));
-function setPair(state,a,b,patch) { Object.assign(pair(state,a,b),patch);}
+function setPair(state,a,b,patch) {
+const p=pair(state,a,b);
+// 交戦中のペアへ同盟系alignmentを上書きしない（海戦検出が消えるため）。停戦はwar:falseを明示すること
+if (p.war && patch.alignment && ['ally','co_belligerent','puppet','united_front','vichy'].includes(patch.alignment) && patch.war!==false) {
+const {alignment,...rest}=patch; Object.assign(p,rest); return;
+}
+Object.assign(p,patch);
+}
 function changeRelation(state,partner,delta) {
 if (!state.diplomacy) state.diplomacy={};
 if (!state.diplomacy[partner]) state.diplomacy[partner]={relation:0};
@@ -238,6 +248,7 @@ return unit;
 }
 function queueDecision(state,id,logs) {
 const h=ensureHistoricalSystems(state);
+if (id==='soviet_neutrality' && isWarPair('JP','SU',state)) { h.decisionsDone[id]='declined'; return; }
 if (h.decisionsDone[id] || h.pendingDecisions.includes(id)) return;
 if ((h.decisionRetryAfter?.[id]||0)>(state.currentTurn||1)) return;
 if ((state.playerSide||'JP')==='JP') { h.pendingDecisions.push(id); logs?.push(`${DECISIONS[id].title}について判断が必要です。`);}
@@ -284,7 +295,8 @@ setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:
 ['US','UK'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,1);changeRelation(state,p,-18);});
 logs.push('日独伊三国同盟を締結しました。独伊との連携は強まりましたが、米英関係が悪化しました。');
 } else if (id==='soviet_neutrality') {
-h.flags.sovietNeutrality=true; logs.push('北方の安全が高まり、南進しやすくなりました。');
+if (isWarPair('JP','SU',state)) { logs.push('日ソ交戦中のため中立条約は効力を持ちません。'); }
+else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutral'}); changeRelation(state,'SU',20); logs.push('日ソ中立条約が締結され、北方の安全が高まりました。'); }
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
@@ -321,8 +333,10 @@ if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state
 if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});});
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
 if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
-if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!pair(state,'JP','SU').war){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
-if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); ['US','UK','AU','NL','FR'].forEach(p=>setPair(state,'SU',p,{alignment:'co_belligerent'})); });
+if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
+if (at(1937,8)) once('su_china_aid1937',()=>{ setPair(state,'SU','CN',{alignment:'co_belligerent'}); });
+if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); });
+if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{alignment:'co_belligerent'}); });
 if (at(1945,8)) once('soviet_entry1945',()=>{ h.europe.sovietEntry=true; setPair(state,'JP','SU',{alignment:'hostile',war:true}); setPair(state,'MAN','SU',{alignment:'hostile',war:true}); changeRelation(state,'SU',-100); logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面へ進攻を開始します。'); });
 }
 function processShipping(state,logs) {
@@ -581,7 +595,7 @@ medical:{label:'衛生隊',manpower:500,days:45,equipment:{truck:2}},
 security:{label:'治安隊',manpower:1000,days:30,equipment:{}}};
 function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0),0);}
 function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+(Number.isFinite(c)?Math.max(0,c):0)*40,0),0);return clamp(0.6+0.3*Math.min(1,(recon+cavalry)/400),0.6,0.9);}
-function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
+function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75,SU:0.9}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
 function startUnitFormation(state,baseId,category){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=SUPPORT_TEMPLATES[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];if(!mob||mob.manpower<tpl.manpower)return{ok:false,reason:`人的資源不足（必要${tpl.manpower}）。`};
 if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
 if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.baseId===baseId).length>=2)return{ok:false,reason:'この拠点では同時に2部隊までしか編成できません。'};
@@ -614,7 +628,7 @@ function processMedicalReturns(state,h,logs) {
 function processAiSupportFormation(state) {
   if (((state.currentTurn||1)%20)!==0) return;
   const order=['engineer','signals','medical','recon','security'];
-  ['US','UK','CN','DE','IT'].forEach((side)=>{
+  ['US','UK','CN','DE','IT','SU'].forEach((side)=>{
     const majors=(state.bases||[]).filter((b)=>b.owner===side&&(b.tier||3)<=2);
     const base=majors.find((b)=>!['engineer','signals','medical'].some((cat)=>supportManpower(b,side,cat)>0))||majors[0];
     if (!base) return;
