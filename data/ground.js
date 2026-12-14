@@ -445,7 +445,7 @@
     const { base, scale } = ctx;
     return (power) => {
     const destroyed = [];
-    const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', ammo: '弾薬', food: '糧食', water: '真水' };
+    const resourceLabels = { crudeOil: '原油', heavyOil: '重油', diesel: '軽油', avgas: '航燃', ironOre: '鉄鉱', iron: '鉄鋼', bauxite: 'ボーキサイト', aluminum: 'アルミ', cement: 'セメント', coal: '石炭', scrapIron: '屑鉄', machineTools: '工作機械', ammo: '弾薬', food: '糧食', water: '真水' };
     let budget = Math.max(0, power * 1.15 * scale);
     const keys = Object.keys(resourceLabels).filter((k) => (base[k] || 0) > 0)
       .sort((a, b) => (base[b] || 0) - (base[a] || 0));

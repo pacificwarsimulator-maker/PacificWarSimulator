@@ -85,7 +85,10 @@
     syncBaseFuelTotal(base);
 
     const prodMul = strategicState.factions?.[chk.playerSide]?.techBonuses?.industryProdMul || 1.0;
-    const effectiveDays = Math.max(6, Math.round(entry.buildDays / Math.sqrt(prodMul)));
+    const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
+    const machineNeed = kind === 'aircraft' ? 8 : 5;
+    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
+    const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor)));
     const job = {
       id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: chk.playerSide,
       kind, itemKey, itemName: getItemDisplayName(kind, itemKey), lotSize: entry.lotSize,

@@ -15,10 +15,10 @@
     };
   }
 
-  // === 13物資カテゴリー＆マスタ定義 ===
+  // === 15物資カテゴリー＆マスタ定義（屑鉄・工作機械を含む） ===
   const RESOURCE_CATEGORIES = [
     { key: 'fuel', label: '燃料・石油', keys: ['crudeOil', 'heavyOil', 'diesel', 'avgas'] },
-    { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'coal'] },
+    { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'scrapIron', 'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'machineTools'] },
     { key: 'logistics', label: '兵站・作戦物資', keys: ['ammo', 'food', 'water'] }
   ];
 
@@ -28,11 +28,13 @@
     ['diesel', '軽油', '軽油', 'fuel', true, '▫'],
     ['avgas', '航空機燃料', '航燃', 'fuel', true, '◆'],
     ['ironOre', '鉄鉱石', '鉄鉱', 'industry', false, '▲'],
+    ['scrapIron', '屑鉄', '屑鉄', 'industry', false, '◇'],
     ['iron', '鉄（鋼材）', '鉄鋼', 'industry', true, '△'],
     ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '●'],
     ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '○'],
     ['cement', 'セメント', 'セメ', 'industry', false, '□'],
     ['coal', '石炭', '石炭', 'industry', false, '◆'],
+    ['machineTools', '工作機械', '工作機械', 'industry', true, '⚙'],
     ['ammo', '弾薬', '弾薬', 'logistics', true, '▲'],
     ['food', '糧食', '糧食', 'logistics', false, '●'],
     ['water', '真水', '真水', 'logistics', false, '◆']
@@ -74,7 +76,7 @@
   const REFINING_RECIPES = {
     refinery:        { facilityKey: 'refinery',        inputKey: 'crudeOil', inputPerLv: 90,  outputsPerLv: { heavyOil: 48, diesel: 24, avgas: 18 } },
     syntheticFuel:   { facilityKey: 'syntheticFuel',   inputKey: null,       inputPerLv: 0,   outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 } },
-    steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, outputsPerLv: { iron: 72 } },
+    steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, scrapPerLv: 50, outputsPerLv: { iron: 72 } }, // 屑鉄50/Lvで鉄鉱石消費を最大40/Lv代替し、屑鉄不足時は製鉄効率が最大45%低下
     aluminumSmelter: { facilityKey: 'aluminumSmelter', inputKey: 'bauxite',  inputPerLv: 80,  outputsPerLv: { aluminum: 52 } },
     ammoFactory:     { facilityKey: 'ammoFactory',     inputKey: 'iron',     inputPerLv: 55,  outputsPerLv: { ammo: 95 } },
     cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   outputsPerLv: { cement: 75 } }
@@ -82,23 +84,27 @@
 
   // === 貿易: 各国の輸出可能量（1ターンあたり上限）と価格係数 ===
   // 史実の供給シェアを基礎にする（1935年日本の原油輸入は米国67%・蘭印・英領など）
+  // 1935年供給シェア: 屑鉄・工作機械は米国中心（日本の屑鉄輸入は大半が米国、工作機械も米国が最大で独が次ぐ）
   const TRADE_EXPORT_CAPACITY = {
-    US: { crudeOil: 850, ironOre: 300, iron: 250, bauxite: 100, coal: 200 },
-    NL: { crudeOil: 450, bauxite: 250 },
-    UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150 },
-    AU: { ironOre: 300, bauxite: 150, food: 200 },
-    FR: { ironOre: 150, food: 200 },
-    MAN: { ironOre: 450, food: 350, iron: 150, coal: 300 },
+    US: { crudeOil: 850, ironOre: 300, iron: 250, bauxite: 100, coal: 200, scrapIron: 400, machineTools: 120 },
+    NL: { crudeOil: 450, bauxite: 250, machineTools: 30 },
+    UK: { crudeOil: 150, ironOre: 350, bauxite: 100, food: 150, scrapIron: 100, machineTools: 60, coal: 100 },
+    AU: { ironOre: 300, bauxite: 150, food: 200, scrapIron: 50 },
+    FR: { ironOre: 150, food: 200, machineTools: 50 },
+    MAN: { ironOre: 450, food: 350, iron: 150, coal: 300, scrapIron: 50, machineTools: 20 },
     TH: { food: 250 },
-    CN: { ironOre: 150, food: 200, coal: 150 },
-    DE: { iron: 150 }, IT: { iron: 100 }, SU: { ironOre: 200, iron: 120, coal: 250, food: 200 }
+    CN: { ironOre: 150, food: 200, coal: 150, scrapIron: 50 },
+    DE: { iron: 150, scrapIron: 80, machineTools: 100 }, IT: { iron: 100, machineTools: 40 },
+    SU: { ironOre: 200, iron: 120, coal: 250, food: 200, scrapIron: 100, machineTools: 50 }
   };
-  const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5, coal: 0.4 };
+  const TRADE_PRICES = { crudeOil: 1.0, ironOre: 0.6, bauxite: 0.8, iron: 1.2, food: 0.5, coal: 0.4, scrapIron: 0.7, machineTools: 2.2 };
   // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）
   const INITIAL_TRADE_CONTRACTS = [
     ['US', 'crudeOil', 730], ['NL', 'crudeOil', 200], ['UK', 'crudeOil', 80],
     ['UK', 'ironOre', 300], ['AU', 'ironOre', 50], ['MAN', 'ironOre', 150],
-    ['NL', 'bauxite', 200], ['UK', 'bauxite', 100], ['MAN', 'food', 150]
+    ['NL', 'bauxite', 200], ['UK', 'bauxite', 100], ['MAN', 'food', 150],
+    ['US', 'scrapIron', 200], ['UK', 'scrapIron', 50], ['US', 'machineTools', 50], ['DE', 'machineTools', 50],
+    ['MAN', 'coal', 250], ['CN', 'coal', 100]
   ].map(([partner, resourceKey, amountPerTurn], i) => ({
     id: `trade_init_${i}`, owner: 'JP', partner, resourceKey, amountPerTurn, status: 'active'
   }));
@@ -107,7 +113,7 @@
   };
 
   const STRATEGIC_SCENARIOS = [
-    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と13物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
+    { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と15物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
@@ -117,7 +123,7 @@
     initialStock: {
       crudeOil: Math.round(fuel * 0.5), heavyOil: Math.round(fuel * 0.55), diesel: Math.round(fuel * 0.25), avgas: Math.round(fuel * 0.2),
       ironOre: Math.round(cement * 0.7), iron: Math.round(cement * 0.6), bauxite: Math.round(cement * 0.35), aluminum: Math.round(cement * 0.25), cement,
-      ammo, food, water, fuel
+      ammo, food, water, fuel, coal: Math.round(cement * 0.8), scrapIron: Math.round(cement * 0.45), machineTools: Math.round(cement * 0.3)
     },
     note, ...extra
   });
@@ -583,6 +589,8 @@
       aluminum: ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 360 : (hasHeavyInd ? 180 : 40),
       cement: pc * 10 + ind.cementPlant * 350,
       coal: ind.coalMine > 0 ? ind.coalMine * 1000 : (ind.steelWorks > 0 ? ind.steelWorks * 500 : 200),
+      scrapIron: ind.steelWorks * 400 + ind.militaryFactory * 60 + (isDockyard ? 150 : 30),
+      machineTools: ind.militaryFactory * 120 + ind.civilianFactory * 50 + (isDockyard ? 150 : 20),
       ammo: pa * 12 + ind.ammoFactory * 400,
       food: pfo * 12,
       water: pw * 12
@@ -592,7 +600,10 @@
     const baseProd = {
       crudeOil: ind.oilField * 130, heavyOil: ind.oilField >= 4 ? ind.oilField * 9 : 0, diesel: 0, avgas: 0,
       ironOre: ind.ironMine * 120, iron: 0, bauxite: ind.bauxiteMine * 105, aluminum: 0,
-      cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 80, ammo: 0, food: pfo, water: pw, fuel: pf
+      cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 80,
+      scrapIron: ind.civilianFactory * 4 + ind.militaryFactory * 3 + ind.steelWorks * 2, // 国内屑鉄回収（小規模）
+      machineTools: ind.civilianFactory * 2 + ind.militaryFactory * 1, // 国内工作機械生産（小規模）
+      ammo: 0, food: pfo, water: pw, fuel: pf
     };
 
     const maxStock = {
@@ -606,6 +617,8 @@
       aluminum: p * 750 + ind.aluminumSmelter * 900 + ind.militaryFactory * 450,
       cement: p * 850 + ind.cementPlant * 900,
       coal: p * 1000 + ind.coalMine * 1600 + ind.steelWorks * 800,
+      scrapIron: p * 800 + ind.steelWorks * 900 + ind.militaryFactory * 200,
+      machineTools: p * 500 + ind.militaryFactory * 600 + ind.civilianFactory * 300 + (isDockyard ? 600 : 0),
       ammo: p * 1100 + airLv * 450 + ind.ammoFactory * 900,
       food: p * 1000 + airLv * 350,
       water: p * 900 + airLv * 300,
@@ -986,9 +999,9 @@
     // 初期備蓄の適正化: 原料系は数ヶ月分を国別テーブルで配分する（平時は輸入で補う前提）
     if (sc.id === 'long_1935_01_01') {
       const INITIAL_STOCK_TARGETS = {
-        JP: { crudeOil: 45000, ironOre: 55000, bauxite: 5000 },
+        JP: { crudeOil: 45000, ironOre: 55000, bauxite: 5000, scrapIron: 12000, machineTools: 7000 },
         MAN: { ironOre: 20000 },
-        US: { crudeOil: 60000, ironOre: 25000, bauxite: 20000 },
+        US: { crudeOil: 60000, ironOre: 25000, bauxite: 20000, scrapIron: 20000, machineTools: 12000 },
         UK: { crudeOil: 20000, ironOre: 15000, bauxite: 12000 },
         NL: { crudeOil: 25000 },
         CN: { ironOre: 15000 }
@@ -997,7 +1010,9 @@
       const STOCK_WEIGHT = {
         crudeOil: (b) => (b.industry?.refinery || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
         ironOre: (b) => (b.industry?.steelWorks || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
-        bauxite: (b) => (b.industry?.aluminumSmelter || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0)
+        bauxite: (b) => (b.industry?.aluminumSmelter || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
+        scrapIron: (b) => (b.industry?.steelWorks || 0) * 6 + ((b.portLv || 0) >= 4 ? 2 : 0),
+        machineTools: (b) => (b.industry?.militaryFactory || 0) * 4 + (b.industry?.civilianFactory || 0) * 2 + ((b.portLv || 0) >= 4 ? 2 : 0)
       };
       Object.entries(INITIAL_STOCK_TARGETS).forEach(([owner, targets]) => {
         const owned = stratBases.filter((b) => b.owner === owner);
@@ -1030,7 +1045,7 @@
       ? [{
           id: 'auto_convoy_dalian_kitakyushu', name: '日満資源還送航路（大連⇔北九州）', owner: 'JP',
           fleetId: 'jp_1935_manchu_convoy', fromBaseId: 'dalian', toBaseId: 'kitakyushu',
-          outboundResources: ['ironOre', 'iron', 'food'], returnResources: ['ammo', 'cement', 'heavyOil'],
+          outboundResources: ['ironOre', 'iron', 'food', 'coal', 'scrapIron'], returnResources: ['ammo', 'cement', 'heavyOil', 'machineTools'],
           phase: 'outbound', departedTurn: -1, active: true
         }]
       : [];

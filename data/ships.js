@@ -1073,7 +1073,7 @@
     if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
 
     const logistics = global.SolomonLogistics;
-    const resKeys = ['ammo', 'food', 'water', 'heavyOil', 'diesel', 'avgas', 'crudeOil', 'iron', 'ironOre', 'aluminum', 'bauxite', 'cement', 'fuel'];
+    const resKeys = ['ammo', 'food', 'water', 'heavyOil', 'diesel', 'avgas', 'crudeOil', 'iron', 'ironOre', 'scrapIron', 'machineTools', 'coal', 'aluminum', 'bauxite', 'cement', 'fuel'];
     const troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad.filter((u) => (u.manpower || 0) > 0) : [];
     const load = fleet.cargoLoad || null, totalSupply = load ? resKeys.reduce((a, k) => a + (load[k] || 0), 0) : 0;
     const hasFriendlyBeachhead = (base.groundUnits || []).some((u) => u.owner === fleet.owner && !u.marching && (u.manpower || 0) > 0);

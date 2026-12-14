@@ -491,7 +491,7 @@ if (c.intel) sb.intel = c.intel;
 'airbaseLv', 'portLv', 'airType', 'lastOperationReport',
 'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
 // 弾薬・航燃等の消費と集積所炎上を反映（燃料合計は再計算）
-['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement'].forEach((k) => {
+['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement', 'scrapIron', 'machineTools'].forEach((k) => {
 if (typeof c[k] === 'number') sb[k] = Math.max(0, c[k]);
 });
 if (typeof sb.heavyOil === 'number' || typeof sb.diesel === 'number' || typeof sb.avgas === 'number') {

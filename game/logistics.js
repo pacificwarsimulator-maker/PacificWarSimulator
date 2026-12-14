@@ -118,7 +118,7 @@
     return { ok: true, destLabel, shipCount: aliveShips.length, shipNames: aliveShips.map((sh) => sh.name), redirectedAir };
   }
 
-  // 旧5物資＆新12物資定義（後方互換維持）
+  // 旧5物資＆新15物資定義（後方互換維持）
   const SUPPLY_TYPES = [
     { key: 'fuel', label: '燃料', icon: '■' }, { key: 'ammo', label: '弾薬', icon: '▲' },
     { key: 'food', label: '糧食', icon: '●' }, { key: 'water', label: '真水', icon: '◆' },
@@ -131,10 +131,13 @@
     { key: 'diesel', label: '軽油', short: '軽油', icon: '▫' },
     { key: 'avgas', label: '航空機燃料', short: '航燃', icon: '◆' },
     { key: 'ironOre', label: '鉄鉱石', short: '鉄鉱', icon: '▲' },
+    { key: 'scrapIron', label: '屑鉄', short: '屑鉄', icon: '◇' },
     { key: 'iron', label: '鉄（鋼材）', short: '鉄鋼', icon: '△' },
     { key: 'bauxite', label: 'ボーキサイト', short: 'ボ鉱', icon: '●' },
     { key: 'aluminum', label: 'アルミニウム', short: 'アルミ', icon: '○' },
     { key: 'cement', label: 'セメント', short: 'セメ', icon: '□' },
+    { key: 'coal', label: '石炭', short: '石炭', icon: '◆' },
+    { key: 'machineTools', label: '工作機械', short: '工作機械', icon: '⚙' },
     { key: 'ammo', label: '弾薬', short: '弾薬', icon: '▲' },
     { key: 'food', label: '糧食', short: '糧食', icon: '●' },
     { key: 'water', label: '真水', short: '真水', icon: '◆' }
@@ -172,7 +175,8 @@
     const p = Math.max(1, base?.portLv || 1), a = Math.max(0, base?.airbaseLv || 0);
     return {
       crudeOil: p * 1200, heavyOil: p * 1100 + a * 250, diesel: p * 750 + a * 180, avgas: p * 650 + a * 450,
-      ironOre: p * 1100, iron: p * 950, bauxite: p * 950, aluminum: p * 750, cement: p * 850 + a * 200,
+      ironOre: p * 1100, scrapIron: p * 800, iron: p * 950, bauxite: p * 950, aluminum: p * 750, cement: p * 850 + a * 200,
+      coal: p * 1000, machineTools: p * 500,
       ammo: p * 1100 + a * 450, food: p * 1000 + a * 350, water: p * 900 + a * 300,
       fuel: p * 1800 + a * 600
     };
@@ -633,7 +637,7 @@
     return loadedSummary.length ? { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply } : { ok: false, reason: '積載容量上限または拠点備蓄不足のため積み込みできませんでした。' };
   }
 
-  // 12物資拠点の燃料合計（重油+軽油+航燃）。戦略経済モジュールを読まない
+  // 15物資拠点の燃料合計（重油+軽油+航燃）。戦略経済モジュールを読まない
   // 戦術画面（index.html）でも使えるよう、ここを正本とする
   function syncBaseFuelTotal(base) {
     if (!base) return;

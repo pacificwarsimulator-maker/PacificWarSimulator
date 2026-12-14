@@ -126,6 +126,9 @@
     const flowRules = [
       { key: 'crudeOil', needFac: 'refinery', batch: 160 },
       { key: 'ironOre',  needFac: 'steelWorks', batch: 180 },
+      { key: 'scrapIron', needFac: 'steelWorks', batch: 160 },
+      { key: 'coal',     needFac: 'steelWorks', batch: 180 },
+      { key: 'machineTools', needFac: 'militaryFactory', batch: 60 },
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
       { key: 'iron',     needFac: 'ammoFactory', batch: 110 },
       { key: 'heavyOil', needPort: true, batch: 120 },
@@ -146,10 +149,10 @@
         const bWant = (rule.needFac && (b.industry?.[rule.needFac] || 0) > 0) || (rule.needPort && b.isPort) || (rule.needAir && (b.airbaseLv || 0) >= 3);
 
         let src = null, dst = null;
-        if (bWant && !aWant && (a[k] || 0) > 80) { src = a; dst = b; }
-        else if (aWant && !bWant && (b[k] || 0) > 80) { src = b; dst = a; }
-        else if ((a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
-        else if ((b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
+        if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
+        else if (aWant && !bWant && (b[k] || 0) > 40) { src = b; dst = a; }
+        else if (aWant === bWant && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
+        else if (aWant === bWant && (b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
         if (!src || !dst || lockedExportPairs.has(`${dst.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;

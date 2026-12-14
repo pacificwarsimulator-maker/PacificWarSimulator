@@ -218,6 +218,111 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('輸出余力の範囲内に収まっている', api.getTradeContractCost(state, 'JP') <= api.getExportCapacity(state, 'JP'),
     `cost=${api.getTradeContractCost(state, 'JP')} cap=${api.getExportCapacity(state, 'JP')}`);
 }
+// ステップ2第1段階: 輸出プール・屑鉄/工作機械15物資・石炭貿易本格化
+{
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('15物資化（屑鉄・工作機械を含む）',
+    world.RESOURCE_TYPES.length === 15
+    && world.RESOURCE_CATEGORIES.flatMap((c) => c.keys).includes('scrapIron')
+    && world.RESOURCE_CATEGORIES.flatMap((c) => c.keys).includes('machineTools')
+    && st.bases.every((b) => Number.isFinite(b.scrapIron) && Number.isFinite(b.machineTools)
+      && Number.isFinite(b.maxStock?.scrapIron) && Number.isFinite(b.maxStock?.machineTools)
+      && Number.isFinite(b.prodPerTurn?.scrapIron) && Number.isFinite(b.prodPerTurn?.machineTools)));
+  check('初期契約に屑鉄・工作機械・石炭があり輸出枠内',
+    ['scrapIron', 'machineTools', 'coal'].every((k) => st.tradeContracts.some((c) => c.resourceKey === k && c.amountPerTurn > 0))
+    && api.getTradeContractCost(st, 'JP') <= api.getExportCapacity(st, 'JP'),
+    `cost=${api.getTradeContractCost(st, 'JP')} cap=${api.getExportCapacity(st, 'JP')}`);
+  const poolUS = api.getTradePoolInfo(st, 'US', 'scrapIron');
+  check('輸出プール残量・供給率・価格が取得できる',
+    poolUS && poolUS.stock > 0 && poolUS.supplyPerTurn > 0 && poolUS.supplyRate > 0.5 && poolUS.price > 0,
+    JSON.stringify(poolUS));
+  // プール枯渇で配送が制限され、相手国在庫も消費される
+  const stPool = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.ensureTradePools(stPool);
+  stPool.tradePools.US.scrapIron.stock = 0;
+  stPool.tradeContracts.find((c) => c.partner === 'US' && c.resourceKey === 'scrapIron').amountPerTurn = 400;
+  stPool.tradeContracts.filter((c) => c.resourceKey === 'scrapIron' && c.partner !== 'US').forEach((c) => { c.amountPerTurn = 0; });
+  const jpScrapBefore = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  const usScrapBefore = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  api.processTradeContracts(stPool, []);
+  const jpScrapAfter = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  const usScrapAfter = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  check('輸出プール残量で配送が制限される（無限に買えない）',
+    stPool.tradePools.US.scrapIron.lastDelivered < 400 && stPool.tradePools.US.scrapIron.lastDelivered <= api.getTradeSupplyPerTurn(stPool, 'US', 'scrapIron')
+    && jpScrapAfter - jpScrapBefore <= stPool.tradePools.US.scrapIron.lastDelivered + 1,
+    `delivered=${stPool.tradePools.US.scrapIron.lastDelivered} jpDelta=${jpScrapAfter - jpScrapBefore}`);
+  check('配送分が相手国在庫からも消費される', usScrapAfter < usScrapBefore,
+    `before=${usScrapBefore} after=${usScrapAfter}`);
+  // 相手国拠点の占領で供給が細る
+  const supplyBefore = api.getTradeSupplyPerTurn(st, 'NL', 'crudeOil');
+  const stOcc = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stOcc.bases.filter((b) => b.owner === 'NL').forEach((b) => { b.owner = 'JP'; });
+  check('相手国拠点の占領で輸出供給が細る',
+    api.getTradeSupplyPerTurn(stOcc, 'NL', 'crudeOil') < supplyBefore,
+    `before=${supplyBefore} after=${api.getTradeSupplyPerTurn(stOcc, 'NL', 'crudeOil')}`);
+  // 屑鉄は製鉄原料（不足で効率低下）
+  const kita = st.bases.find((b) => b.id === 'kitakyushu');
+  const bdFull = api.getBaseResourceBreakdown(kita, st.factions);
+  const scrapSaved = kita.scrapIron; kita.scrapIron = 0;
+  const bdNone = api.getBaseResourceBreakdown(kita, st.factions);
+  kita.scrapIron = scrapSaved;
+  check('屑鉄が製鉄で消費され、不足で鉄鋼生産が低下する',
+    bdFull.scrapIron.consumed > 0 && bdNone.iron.produced < bdFull.iron.produced,
+    `full=${JSON.stringify(bdFull.iron)} none=${JSON.stringify(bdNone.iron)}`);
+  // 工作機械は工場効率・輸出余力に効く
+  const machSaved = kita.machineTools;
+  kita.machineTools = 100000;
+  const factorFull = api.getMachineToolFactor(kita);
+  kita.machineTools = 0;
+  const factorNone = api.getMachineToolFactor(kita);
+  kita.machineTools = machSaved;
+  const exportBefore = api.getExportCapacity(st, 'JP');
+  st.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = 0; });
+  check('工作機械不足で工場効率と輸出余力が低下する',
+    factorFull === 1 && factorNone < 0.7 && api.getExportCapacity(st, 'JP') < exportBefore,
+    `full=${factorFull} none=${factorNone} export=${exportBefore}->${api.getExportCapacity(st, 'JP')}`);
+  // 禁輸フラグの新品目接続
+  const stEmb = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  hist.ensureHistoricalSystems(stEmb);
+  stEmb.historical.flags.usMoralEmbargo1938 = true;
+  const moralMachine = hist.embargoMultiplier(stEmb, 'US', 'machineTools');
+  stEmb.historical.flags.usScrapEmbargo1940 = true;
+  check('1938道徳禁輸・1940屑鉄禁輸が新品目へ接続',
+    moralMachine < 1 && moralMachine > 0.35
+    && hist.embargoMultiplier(stEmb, 'US', 'scrapIron') <= 0.02
+    && hist.embargoMultiplier(stEmb, 'US', 'machineTools') <= 0.35
+    && api.getTradeCap(stEmb, 'US', 'scrapIron') <= 10,
+    `moral=${moralMachine} scrapCap=${api.getTradeCap(stEmb, 'US', 'scrapIron')}`);
+  // 石炭貿易の実到着（プール消費・鉄道備蓄・商船燃料）
+  const stCoal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.ensureTradePools(stCoal);
+  const manPoolBefore = stCoal.tradePools.MAN.coal.stock;
+  const railBefore = stCoal.historical.railStock.JP.coal;
+  api.processTradeContracts(stCoal, []);
+  check('石炭輸入が到着しプール・鉄道備蓄・商船へ接続',
+    stCoal.tradePools.MAN.coal.stock < manPoolBefore + api.getTradeSupplyPerTurn(stCoal, 'MAN', 'coal')
+    && (stCoal.historical.shipping.JP.lastCoalImport || 0) > 0
+    && stCoal.historical.railStock.JP.coal > railBefore,
+    `import=${stCoal.historical.shipping.JP.lastCoalImport} rail=${railBefore}->${stCoal.historical.railStock.JP.coal}`);
+  // 鉄道自動配分が屑鉄を製鉄拠点へ運ぶ
+  const stRail = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tokyoR = stRail.bases.find((b) => b.id === 'tokyo');
+  const sendaiR = stRail.bases.find((b) => b.id === 'sendai');
+  tokyoR.scrapIron = 0; sendaiR.scrapIron = 2000;
+  globalThis.SolomonStrategicTransport.processRailwayNetworkDistribution(stRail);
+  check('鉄道自動配分で屑鉄が製鉄拠点へ流れる', (tokyoR.scrapIron || 0) > 0,
+    `tokyo=${tokyoR.scrapIron} sendai=${sendaiR.scrapIron}`);
+  // 旧セーブ補完（新品目・プール欠落、saveFormatVersion=2維持）
+  const legacy = JSON.parse(api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  legacy.bases.forEach((b) => { delete b.scrapIron; delete b.machineTools; });
+  delete legacy.tradePools;
+  const restoredLegacy2 = api.importStrategicSaveData(JSON.stringify(legacy));
+  check('旧セーブへ屑鉄・工作機械・輸出プールが補完される',
+    restoredLegacy2.saveFormatVersion === 2
+    && restoredLegacy2.bases.every((b) => Number.isFinite(b.scrapIron) && Number.isFinite(b.machineTools))
+    && api.getTradePoolInfo(restoredLegacy2, 'US', 'scrapIron')?.stock > 0);
+}
 // 占領ループ（宣戦布告・強襲上陸・地上戦解決）
 {
   const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
