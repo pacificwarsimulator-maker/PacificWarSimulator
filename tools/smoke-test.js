@@ -63,6 +63,37 @@ for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround
 const api = globalThis.SolomonLogistics;
 const world = globalThis.SolomonStrategicWorld;
 console.log('[2] 初期状態と回帰確認');
+
+// 海戦移行の回帰用: 通常ロング状態から日米交戦・マリアナ沖近接配置を直接構築する
+// （旧「海戦テスト開始」シナリオは破棄済み。本機能の回帰はこの構築で維持する）
+function makeNavalEncounterState() {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
+  if (st.diplomacy.US) st.diplomacy.US.relation = -100;
+  const extra = JSON.parse(JSON.stringify(st.fleets.find((f) => f.id === 'us_1935_pacific')));
+  extra.id = 'us_encounter_battleships'; extra.name = '米戦艦部隊'; extra.short = '米戦艦部隊';
+  st.fleets.push(extra);
+  const deploy = (id, lat, lon, mission, stance) => {
+    const f = st.fleets.find((x) => x.id === id);
+    if (f) Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], strategicZoneId: 'zone_marianas', radioSilence: false, mission, stance, ammoPct: 100, waterPct: 100, fuel: f.maxFuel });
+  };
+  deploy('jp_1935_1st_fleet', 16.5, 144.0, 'decisive', 'aggressive');
+  deploy('jp_1935_2nd_fleet', 14.0, 144.2, 'decisive', 'aggressive');
+  deploy('jp_1935_3rd_fleet', 15.2, 143.6, 'patrol', 'cautious');
+  deploy('us_1935_pacific', 16.0, 147.5, 'patrol', 'cautious');
+  deploy('us_encounter_battleships', 14.5, 147.8, 'decisive', 'aggressive');
+  deploy('us_1935_asiatic', 15.0, 146.8, 'patrol', 'cautious');
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  if (saipan) {
+    saipan.airbaseLv = Math.max(saipan.airbaseLv || 0, 3);
+    saipan.airUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
+    globalThis.SolomonAircraft?.initBaseAirUnits?.(saipan);
+    saipan.airStandingOrder = { mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, maxLossPct: 30, stats: { sorties: 0, launched: 0, lost: 0 } };
+    ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'].forEach((k) => { if (typeof saipan[k] === 'number') saipan[k] = Math.max(saipan[k], 1500); });
+  }
+  globalThis.SolomonHistorical?.ensureHistoricalSystems?.(st);
+  return st;
+}
 const state = world.createStrategicScenarioState('long_1935_01_01', 'JP');
 check('初期ターン/拠点/艦隊', state.currentTurn === 1 && state.bases.length > 0 && state.fleets.length > 0,
   `turn=${state.currentTurn} bases=${state.bases.length} fleets=${state.fleets.length}`);
@@ -478,7 +509,7 @@ try {
 // 偵察ドクトリン進化（技術×戦訓・二段索敵・夜間索敵・陣営差）
 {
   const tt2 = globalThis.SolomonTechTree, air2 = globalThis.SolomonAircraft;
-  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  const st = makeNavalEncounterState();
   const jpF = st.factions.JP, usF = st.factions.US;
   tt2.ensureFactionProgression(jpF, 'JP', 1935); tt2.ensureFactionProgression(usF, 'US', 1935);
   check('偵察ドクトリン初期段階と陣営差', jpF.reconDoctrine.stage === 1 && jpF.reconDoctrine.floatplaneSearch
@@ -602,26 +633,31 @@ try {
     `land=${smap.isPointOnLand(35.7, 139.7, [])} sea=${smap.isPointOnLand(34.0, 140.5, [])}`);
 }
 
-// 海戦テスト開始（1935年ロング派生・対米交戦・マリアナ沖配置・1ターンで海戦検出）
+// 海戦移行の開始条件（通常ロングから構築した対米交戦・マリアナ沖配置・1ターンで海戦検出）
 {
   const tt = globalThis.SolomonTacticalTransition;
-  check('海戦テストシナリオが選択肢にある', world.STRATEGIC_SCENARIOS.some((sc) => sc.id === 'long_1935_battle_test' && !sc.disabled));
-  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
-  check('海戦テストは対米交戦状態で開始', api.areFactionsAtWar('JP', 'US', st.eraYear, st.eraMonth)
+  check('破棄済み海戦テストシナリオが選択肢にない', !world.STRATEGIC_SCENARIOS.some((sc) => sc.id === 'long_1935_battle_test'));
+  const st = makeNavalEncounterState();
+  check('構築状態は対米交戦状態', api.areFactionsAtWar('JP', 'US', st.eraYear, st.eraMonth)
     && (st.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US'));
   const enc0 = tt.detectEncounters(st);
-  check('海戦テスト開始直後に日米複数部隊が1戦闘にまとまる',
+  check('開始直後に日米複数部隊が1戦闘にまとまる',
     enc0.length === 1 && enc0[0].fleetIds.length >= 6 && enc0[0].baseIds.includes('saipan'),
     enc0.map((e) => `${e.battleName}:${e.fleetIds.length} bases=${e.baseIds.join(',')}`).join(' / '));
   const res = api.processStrategicTurn(st);
   globalThis.SolomonStrategicAI.processStrategicAITurn(st, []);
-  check('海戦テストで3日進めると指揮/委任選択待ちになる',
+  check('3日進めると指揮/委任選択待ちになる',
     (res.pendingEncounters || []).length >= 1 && res.pendingEncounters[0].involvesPlayer
     && st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon)),
     `pending=${(res.pendingEncounters || []).length}`);
   const restoredBt = api.importStrategicSaveData(api.exportStrategicSaveData(st));
-  check('海戦テストのセーブ往復でシナリオと選択待ちが保持される',
-    restoredBt.scenarioId === 'long_1935_battle_test' && (restoredBt.pendingEncounters || []).length >= 1);
+  check('セーブ往復でシナリオと選択待ちが保持される',
+    restoredBt.scenarioId === 'long_1935_01_01' && (restoredBt.pendingEncounters || []).length >= 1);
+  const legacySave = JSON.parse(api.exportStrategicSaveData(st));
+  legacySave.scenarioId = 'long_1935_battle_test';
+  const restoredLegacy = api.importStrategicSaveData(JSON.stringify(legacySave));
+  check('破棄済みシナリオの旧セーブは通常ロングとして読み込める',
+    restoredLegacy.scenarioId === 'long_1935_01_01' && restoredLegacy.bases.length > 0 && restoredLegacy.fleets.length > 0);
   const tacHandoff = tt.extractEncounter(st, enc0[0]);
   check('指揮経路へ宣戦・外交状態が引き継がれる',
     (tacHandoff.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US') && Boolean(tacHandoff.historical)
@@ -650,7 +686,7 @@ try {
   check('経度ラベルが西経表示になる', fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8').includes("'W'"));
 
   // 8. 未解決海戦はターン進行で消えない
-  const stPending = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  const stPending = makeNavalEncounterState();
   api.processStrategicTurn(stPending);
   const pendingId = stPending.pendingEncounters[0]?.id;
   api.processStrategicTurn(stPending);
@@ -659,7 +695,7 @@ try {
     `pending=${stPending.pendingEncounters.length}`);
 
   // 2/3/4. 委任ループの常設命令・兵装転換・索敵と時刻換算
-  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  const st = makeNavalEncounterState();
   api.processStrategicTurn(st);
   const enc = st.pendingEncounters[0];
   const saipan = st.bases.find((b) => b.id === 'saipan');
@@ -701,7 +737,7 @@ try {
       .some((f) => indexHtml.includes(`game/${f}.js`)));
 
   // 5/6. 書き戻し拡張と作戦報告の突き合わせ
-  const st2 = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  const st2 = makeNavalEncounterState();
   api.processStrategicTurn(st2);
   const enc2 = st2.pendingEncounters[0];
   const tac2 = tt.extractEncounter(st2, enc2);

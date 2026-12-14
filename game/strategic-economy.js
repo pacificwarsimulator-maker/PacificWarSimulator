@@ -172,6 +172,12 @@
     if (!Array.isArray(parsed.bases) || !Array.isArray(parsed.fleets) || !parsed.bases.length) {
       throw new Error('セーブデータの形式が正しくありません（拠点・艦隊データがありません）。');
     }
+    // 破棄済みシナリオ（海戦テスト開始等）で始めた旧セーブは通常ロングとして扱う
+    const knownScenarios = global.SolomonStrategicWorld?.STRATEGIC_SCENARIOS || [];
+    if (parsed.scenarioId && knownScenarios.length && !knownScenarios.some((sc) => sc.id === parsed.scenarioId)) {
+      parsed.scenarioId = 'long_1935_01_01';
+      parsed.scenarioTitle = knownScenarios.find((sc) => sc.id === 'long_1935_01_01')?.title || parsed.scenarioTitle;
+    }
     migrateStrategicBasesTo12Resources(parsed);
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     return parsed;
