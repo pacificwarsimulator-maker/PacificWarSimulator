@@ -108,6 +108,7 @@
 
   const STRATEGIC_SCENARIOS = [
     { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と13物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
+    { id: 'long_1935_battle_test', kind: 'long', disabled: false, badge: '海戦テスト（ロング派生・すぐ海戦）', title: '海戦テスト — マリアナ沖・対米開戦直後', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: '1935年ロングの状態から、日米交戦状態で日本艦隊3部隊と米艦隊3部隊をサイパン近海に配置して開始します。「3日進める」を押すと海戦の指揮／委任選択が出るので、戦術マップ移行と作戦報告をすぐ試せます。そのままロングシナリオとして継続もできます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオです（1935年キャンペーンの基盤整備完了後に開放予定）。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
@@ -606,7 +607,7 @@
   };
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
-    const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
+    const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01' || scenarioId === 'long_1935_battle_test';
     const COAL_MINES={muroran:3,sapporo:2,kitakyushu:3,fushun:4,anzan:2,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,seishin:1,pyongyang:2,calcutta:3,bombay:2,brisbane:3,seattle:2};
     return STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv;
@@ -791,8 +792,8 @@
       return f;
     };
 
-    if (scenarioId === 'long_1935_01_01') {
-      return [
+    if (scenarioId === 'long_1935_01_01' || scenarioId === 'long_1935_battle_test') {
+      const fleets1935 = [
         // 1935年1月編成: 一航戦=龍驤・鳳翔、二航戦=赤城。比叡は練習艦、加賀は大改装中、最上・三隈は艤装中
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
           mkShip('長門', 'nagato_bb', { alf_94: 2 }), mkShip('陸奥', 'nagato_bb', { alf_94: 2 }),
@@ -837,6 +838,26 @@
           mkShip('ケント', 'neworleans_ca'), mkShip('テネドス', 'farragut_dd')
         ])
       ];
+      if (scenarioId === 'long_1935_battle_test') {
+        // 海戦テスト: 日米艦隊をサイパン近海の接触半径420nm以内へ配置し、開始直後のターンで海戦検出させる
+        fleets1935.push(mkFleet('us_battle_test_battleships', '米戦艦部隊（マリアナ沖進出）', '米戦艦部隊', 'US', 'BB', 'line_ahead', 'wake', 3600, [
+          mkShip('ペンシルベニア', 'pennsylvania_bb'), mkShip('コロラド', 'colorado_bb'),
+          mkShip('オマハ', 'omaha_cl'), mkShip('クレムソン', 'clemson_dd'), mkShip('ジョン・D・フォード', 'clemson_dd')
+        ]));
+        const deploy = (id, lat, lon, mission, stance) => {
+          const f = fleets1935.find((x) => x.id === id);
+          if (!f) return;
+          Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], strategicZoneId: 'zone_marianas', radioSilence: false, mission, stance, ammoPct: 100, waterPct: 100 });
+          f.fuel = f.maxFuel;
+        };
+        deploy('jp_1935_1st_fleet', 16.5, 144.0, 'decisive', 'aggressive');
+        deploy('jp_1935_2nd_fleet', 14.0, 144.2, 'decisive', 'aggressive');
+        deploy('jp_1935_3rd_fleet', 15.2, 143.6, 'patrol', 'cautious');
+        deploy('us_1935_pacific', 16.0, 147.5, 'patrol', 'cautious');
+        deploy('us_battle_test_battleships', 14.5, 147.8, 'decisive', 'aggressive');
+        deploy('us_1935_asiatic', 15.0, 146.8, 'patrol', 'cautious');
+      }
+      return fleets1935;
     }
 
     return [
@@ -857,7 +878,7 @@
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
     const stratBases = createStrategicBases(sc.id), factions = {};
     // 初期備蓄の適正化: 原料系は数ヶ月分を国別テーブルで配分する（平時は輸入で補う前提）
-    if (sc.id === 'long_1935_01_01') {
+    if (sc.id === 'long_1935_01_01' || sc.id === 'long_1935_battle_test') {
       const INITIAL_STOCK_TARGETS = {
         JP: { crudeOil: 45000, ironOre: 55000, bauxite: 35000 },
         MAN: { ironOre: 20000 },
@@ -883,7 +904,7 @@
       logi?.ensureFactionProgression?.(factions[code], code, sc.startYear);
     });
 
-    const initialAutoConvoys = sc.id === 'long_1935_01_01' && playerSide === 'JP'
+    const initialAutoConvoys = (sc.id === 'long_1935_01_01' || sc.id === 'long_1935_battle_test') && playerSide === 'JP'
       ? [{
           id: 'auto_convoy_dalian_kitakyushu', name: '日満資源還送航路（大連⇔北九州）', owner: 'JP',
           fleetId: 'jp_1935_manchu_convoy', fromBaseId: 'dalian', toBaseId: 'kitakyushu',
@@ -898,19 +919,32 @@
       stockpile: createInitialStockpile(playerSide, sc.startYear),
       factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys, landConvoys: [],
       aidRoutes: createInitialAidRouteStates(sc.startYear),
-      tradeContracts: sc.id === 'long_1935_01_01' && playerSide === 'JP' ? INITIAL_TRADE_CONTRACTS.map((c) => ({ ...c })) : [],
+      tradeContracts: (sc.id === 'long_1935_01_01' || sc.id === 'long_1935_battle_test') && playerSide === 'JP' ? INITIAL_TRADE_CONTRACTS.map((c) => ({ ...c })) : [],
       diplomacy: Object.fromEntries(Object.entries(INITIAL_DIPLOMACY).map(([k, v]) => [k, { relation: v }])),
       declaredWars: [],
       rngSeed: (Date.now() ^ 0x85ebca6b) >>> 0,
       intelCatalog: logi?.createDefaultIntelCatalog ? logi.createDefaultIntelCatalog() : {},
       // 1935年1月時点で工事中の艦（加賀=一段甲板化改装1936年6月竣工、最上・三隈=1935年夏竣工）
-      buildQueue: sc.id === 'long_1935_01_01' ? [
+      buildQueue: (sc.id === 'long_1935_01_01' || sc.id === 'long_1935_battle_test') ? [
         { id: 'build_init_kaga', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kaga_cv', shipName: '加賀', daysLeft: 540, totalDays: 540 },
         { id: 'build_init_mogami', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '最上', daysLeft: 210, totalDays: 210 },
         { id: 'build_init_mikuma', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '三隈', daysLeft: 240, totalDays: 240 }
       ] : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
+    if (sc.id === 'long_1935_battle_test') {
+      // 海戦テスト開始状態: 対米交戦状態にし、サイパン基地航空と索敵常設命令を用意する
+      state.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
+      if (state.diplomacy.US) state.diplomacy.US.relation = -100;
+      const saipan = state.bases.find((b) => b.id === 'saipan');
+      if (saipan) {
+        saipan.airbaseLv = Math.max(saipan.airbaseLv || 0, 3);
+        saipan.airUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
+        global.SolomonAircraft?.initBaseAirUnits?.(saipan);
+        saipan.airStandingOrder = { mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, maxLossPct: 30, stats: { sorties: 0, launched: 0, lost: 0 } };
+        ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'].forEach((k) => { if (typeof saipan[k] === 'number') saipan[k] = Math.max(saipan[k], 1500); });
+      }
+    }
     global.SolomonHistorical?.ensureHistoricalSystems?.(state);
     return state;
   }

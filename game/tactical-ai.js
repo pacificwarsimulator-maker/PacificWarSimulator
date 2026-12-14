@@ -288,7 +288,7 @@
         }
 
         const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
-        if ((fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
+        if (!airOnly && (fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
           f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
           const preferExit = nearestExit && (cvInoperable || damagedShips.length >= 2 || isLatePhaseRetreat || !nearestPort || logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) < logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon));
           if (preferExit) {

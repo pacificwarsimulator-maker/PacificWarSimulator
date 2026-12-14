@@ -541,6 +541,31 @@ try {
     `land=${smap.isPointOnLand(35.7, 139.7, [])} sea=${smap.isPointOnLand(34.0, 140.5, [])}`);
 }
 
+// 海戦テスト開始（1935年ロング派生・対米交戦・マリアナ沖配置・1ターンで海戦検出）
+{
+  const tt = globalThis.SolomonTacticalTransition;
+  check('海戦テストシナリオが選択肢にある', world.STRATEGIC_SCENARIOS.some((sc) => sc.id === 'long_1935_battle_test' && !sc.disabled));
+  const st = world.createStrategicScenarioState('long_1935_battle_test', 'JP');
+  check('海戦テストは対米交戦状態で開始', api.areFactionsAtWar('JP', 'US', st.eraYear, st.eraMonth)
+    && (st.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US'));
+  const enc0 = tt.detectEncounters(st);
+  check('海戦テスト開始直後に日米複数部隊が1戦闘にまとまる',
+    enc0.length === 1 && enc0[0].fleetIds.length >= 6 && enc0[0].baseIds.includes('saipan'),
+    enc0.map((e) => `${e.battleName}:${e.fleetIds.length} bases=${e.baseIds.join(',')}`).join(' / '));
+  const res = api.processStrategicTurn(st);
+  globalThis.SolomonStrategicAI.processStrategicAITurn(st, []);
+  check('海戦テストで3日進めると指揮/委任選択待ちになる',
+    (res.pendingEncounters || []).length >= 1 && res.pendingEncounters[0].involvesPlayer
+    && st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon)),
+    `pending=${(res.pendingEncounters || []).length}`);
+  const restoredBt = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('海戦テストのセーブ往復でシナリオと選択待ちが保持される',
+    restoredBt.scenarioId === 'long_1935_battle_test' && (restoredBt.pendingEncounters || []).length >= 1);
+  const normal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('通常1935年開始は平時で海戦検出なし',
+    (normal.declaredWars || []).length === 0 && tt.detectEncounters(normal).length === 0);
+}
+
 console.log('[3] 240ターン進行');
 let error = null;
 try {

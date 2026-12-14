@@ -48,7 +48,7 @@ const zone = (world?.STRATEGIC_SEA_ZONES || []).map((z) => ({ z, d: logi.calcNau
 const playerSide = state.playerSide || 'JP';
 const involvesPlayer = members.some((f) => f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide));
 const baseIds = (state.bases || [])
-.filter((b) => (b.airLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
+.filter((b) => ((b.airbaseLv ?? b.airLv) || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= BASE_AIR_RADIUS_NM)
 .map((b) => b.id);
 encounters.push({
 id: `enc_${state.currentTurn || 1}_${encounters.length}_${zone.id}`,
