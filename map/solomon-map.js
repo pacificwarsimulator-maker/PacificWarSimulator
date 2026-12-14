@@ -1,11 +1,23 @@
 (function(global) {
-  const CENTER_LAT = -8.55, CENTER_LON = 158.45, COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
-  const SPAN_LON = 11.4, MIN_SCALE = 0.42, MAX_SCALE = 12.0;
-  const BOUNDS = { minLat: -16.8, maxLat: -2.2, minLon: 147.8, maxLon: 168.8 };
+  // 既定はソロモン固定表示。setTacticalArea で接触点中心の動的生成マップ（約1,200×800nm）へ切り替える。
+  let CENTER_LAT = -8.55, CENTER_LON = 158.45, COS_CENTER_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
+  let SPAN_LON = 11.4, SPAN_LAT = 7.8;
+  const MIN_SCALE = 0.42, MAX_SCALE = 12.0;
+  let BOUNDS = { minLat: -16.8, maxLat: -2.2, minLon: 147.8, maxLon: 168.8 };
+  let dynamicArea = false;
+  function setTacticalArea(centerLat, centerLon) {
+    if (typeof centerLat !== 'number' || typeof centerLon !== 'number') return;
+    CENTER_LAT = centerLat; CENTER_LON = centerLon;
+    COS_CENTER_LAT = Math.max(0.35, Math.cos((CENTER_LAT * Math.PI) / 180));
+    SPAN_LAT = 800 / 60; SPAN_LON = 1200 / 60 / COS_CENTER_LAT;
+    BOUNDS = { minLat: CENTER_LAT - SPAN_LAT * 0.85, maxLat: CENTER_LAT + SPAN_LAT * 0.85, minLon: CENTER_LON - SPAN_LON * 0.85, maxLon: CENTER_LON + SPAN_LON * 0.85 };
+    dynamicArea = true; resetView();
+  }
+  const isDynamicArea = () => dynamicArea;
   const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
   let fogCanvas = null, fogCtx = null;
 
-  const getPpd = (w, h) => Math.min(Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT), Math.max(120, h - 36) / 7.8);
+  const getPpd = (w, h) => Math.min(Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT), Math.max(120, h - 36) / SPAN_LAT);
   const toPairs = (arr) => { const out = []; for (let i = 0; i < arr.length; i += 2) out.push([arr[i], arr[i + 1]]); return out; };
   const geoToWorld = (lat, lon, w, h) => { const ppd = getPpd(w, h); return { x: w * 0.5 + (lon - CENTER_LON) * COS_CENTER_LAT * ppd, y: h * 0.5 + (CENTER_LAT - lat) * ppd }; };
   const worldToGeo = (wx, wy, w, h) => { const ppd = getPpd(w, h); return { lat: CENTER_LAT - (wy - h * 0.5) / ppd, lon: CENTER_LON + (wx - w * 0.5) / (COS_CENTER_LAT * ppd) }; };
@@ -158,14 +170,27 @@
     return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? [aLat + t * rLat, aLon + t * rLon] : null;
   }
 
+  let coastRings = null;
+  function getCoastRings() {
+    if (coastRings) return coastRings;
+    coastRings = (global.SolomonCoastline || []).map((flat) => {
+      const coords = toPairs(flat);
+      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+      coords.forEach(([la, lo]) => { minLat = Math.min(minLat, la); maxLat = Math.max(maxLat, la); minLon = Math.min(minLon, lo); maxLon = Math.max(maxLon, lo); });
+      return { name: '陸地', coords, bbox: { minLat, maxLat, minLon, maxLon } };
+    });
+    return coastRings;
+  }
+  const landPolygons = () => (dynamicArea && global.SolomonCoastline ? getCoastRings() : ISLANDS);
+
   function isPointOnLand(lat, lon, baseList = null) {
     if (isNearAnchorage(lat, lon, baseList)) return null;
-    return ISLANDS.find((isl) => inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords))?.name || null;
+    return landPolygons().find((isl) => inBbox(isl.bbox, lat, lat, lon, lon) && isPointInPolygon(lat, lon, isl.coords))?.name || null;
   }
 
   function findSegmentHitIsland(p1, p2, baseList = null) {
     const minLat = Math.min(p1[0], p2[0]), maxLat = Math.max(p1[0], p2[0]), minLon = Math.min(p1[1], p2[1]), maxLon = Math.max(p1[1], p2[1]);
-    for (const isl of ISLANDS) {
+    for (const isl of landPolygons()) {
       if (!inBbox(isl.bbox, minLat, maxLat, minLon, maxLon)) continue;
       const poly = isl.coords;
       for (let i = 0; i < poly.length; i++) {
@@ -234,7 +259,46 @@
     ctx.fillStyle = textColor; ctx.fillText(text, x, y);
   }
 
+  function drawDynamicTerrain(ctx, w, h) {
+    // 実海岸線（Natural Earth 50m）を接触点中心で切り出して描く
+    ctx.save(); ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(34, 84, 128, 0.24)'; ctx.lineWidth = 1; ctx.fillStyle = 'rgba(130, 182, 224, 0.62)'; ctx.font = '9px monospace';
+    const latStep = view.scale >= 2.2 ? 1 : 2, lonStep = view.scale >= 2.2 ? 2 : 4;
+    for (let lat = Math.ceil(BOUNDS.minLat / latStep) * latStep; lat <= BOUNDS.maxLat; lat += latStep) {
+      const pL = geoToPixel(lat, BOUNDS.minLon, w, h), pR = geoToPixel(lat, BOUNDS.maxLon, w, h);
+      ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
+      if (pL.y >= 38 && pL.y <= h - 20) ctx.fillText(lat === 0 ? '0°' : `${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`, 5, pL.y + 3);
+    }
+    for (let lon = Math.ceil(BOUNDS.minLon / lonStep) * lonStep; lon <= BOUNDS.maxLon; lon += lonStep) {
+      const pT = geoToPixel(BOUNDS.maxLat, lon, w, h), pB = geoToPixel(BOUNDS.minLat, lon, w, h);
+      ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+      if (pB.x >= 26 && pB.x <= w - 56) ctx.fillText(`${Math.round(lon)}°E`, pB.x - 14, h - 10);
+    }
+    const pxPerNm = (getPpd(w, h) / 60) * view.scale;
+    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
+    const sx = 24, sy = h - 34, sw = Math.max(28, Math.min(w * 0.35, chosenNm * pxPerNm));
+    ctx.strokeStyle = 'rgba(155, 214, 255, 0.78)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx, sy + 2); ctx.moveTo(sx + sw, sy - 4); ctx.lineTo(sx + sw, sy + 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.85)';
+    ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
+    ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
+    const stride = view.scale >= 1.5 ? 1 : 2;
+    for (const ring of getCoastRings()) {
+      if (!inBbox(ring.bbox, BOUNDS.minLat, BOUNDS.maxLat, BOUNDS.minLon, BOUNDS.maxLon)) continue;
+      const pts = [];
+      for (let i = 0; i < ring.coords.length; i += stride) pts.push(geoToPixel(ring.coords[i][0], ring.coords[i][1], w, h));
+      if (pts.length < 3) continue;
+      tracePoly(ctx, pts);
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
+      ctx.fillStyle = '#0f251e'; ctx.fill();
+      tracePoly(ctx, pts);
+      ctx.strokeStyle = '#4fb28f'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawBackgroundAndTerrain(ctx, w, h) {
+    if (dynamicArea) { drawDynamicTerrain(ctx, w, h); return; }
     ctx.save(); ctx.lineJoin = 'round';
     BATHYMETRY.forEach((f) => {
       tracePoly(ctx, f.coords.map((c) => geoToPixel(c[0], c[1], w, h)));
@@ -710,5 +774,5 @@
     return best;
   }
 
-  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints };
+  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, isDynamicArea };
 })(window);

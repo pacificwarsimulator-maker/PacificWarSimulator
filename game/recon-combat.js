@@ -333,7 +333,8 @@
     const shipApi = global.SolomonShips, logs = [], reports = [];
     (seaZones || []).forEach((zone) => {
       const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
-      const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
+      const encounterFleetIds = new Set((battleState.pendingEncounters || []).flatMap((e) => e.fleetIds || []));
+      const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && !encounterFleetIds.has(f.id) && (f.ships || []).some((sh) => !sh.sunk));
       raiders.forEach((raider) => {
         const targetConvoy = convoys.find((c) => logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
         if (!targetConvoy) return;

@@ -782,120 +782,73 @@
       }
     });
 
+    // 海戦検出は距離クラスタ方式（docs/tactical-battle-transition-design.md）。
+    // プレイヤー関与の海戦は指揮/委任の選択待ち（pendingEncounters）、AI同士は自動解決。
     const pendingEncounters = [];
+    const transition = global.SolomonTacticalTransition;
+    if (transition?.detectEncounters) {
+      transition.detectEncounters(strategicState).forEach((enc) => {
+        if (enc.involvesPlayer) pendingEncounters.push(enc);
+        else {
+          const res = transition.resolveDelegated(strategicState, enc);
+          logs.push(`【海戦自動解決・${enc.battleName}】判定: ${res.report?.verdict || '戦闘終了'}（枢軸喪失${res.report?.summary.axisSunk || 0}隻 / 連合喪失${res.report?.summary.alliesSunk || 0}隻）`);
+        }
+      });
+    }
+    strategicState.pendingEncounters = pendingEncounters;
+    // 輸送船団への通商破壊は従来通り海域単位で自動解決する
     (world.STRATEGIC_SEA_ZONES || []).forEach((zone) => {
-      const zoneFleets = (strategicState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
-      const axisFleets = zoneFleets.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS'), alliesFleets = zoneFleets.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES');
-      if (!axisFleets.length || !alliesFleets.length || !axisFleets.some((af) => alliesFleets.some((bf) => logi.areFactionsAtWar(af.owner, bf.owner, dateInfo.year, dateInfo.month)))) return;
-
-      const isActionable = (f) => { if (f.type !== 'TP') return true; logi.ensureFleetIntel(f); return Boolean(f.tacticalCommand && logi.hasConvoyEscortShip(f)); };
-      if (axisFleets.some(isActionable) && alliesFleets.some(isActionable)) {
-        pendingEncounters.push({ zoneId: zone.id, zoneName: zone.name, tacticalTheaterId: zone.tacticalTheaterId, axisFleets: axisFleets.map((f) => f.id), alliesFleets: alliesFleets.map((f) => f.id) });
-      } else {
-        logs.push(...(logi.resolveStrategicCommerceRaiding?.(strategicState, [zone], dateInfo.year, dateInfo.month)?.logs || []));
-      }
+      logs.push(...(logi.resolveStrategicCommerceRaiding?.(strategicState, [zone], dateInfo.year, dateInfo.month)?.logs || []));
     });
 
     return { logs, dateInfo, pendingEncounters, triggeredEvents };
   }
 
-  function findOpenSeaCoord(lat, lon, baseList = []) {
-    const mapApi = global.SolomonMap;
-    if (!mapApi?.isPointOnLand || !mapApi.isPointOnLand(lat, lon, baseList)) return [Number(lat.toFixed(3)), Number(lon.toFixed(3))];
-    for (let step = 1; step <= 18; step++) {
-      const d = step * 0.08;
-      for (const [dLat, dLon] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]]) {
-        const cLat = lat + dLat, cLon = lon + dLon;
-        if (!mapApi.isPointOnLand(cLat, cLon, baseList)) return [Number(cLat.toFixed(3)), Number(cLon.toFixed(3))];
-      }
-    }
-    return [Number(lat.toFixed(3)), Number(lon.toFixed(3))];
+  function findEncounter(strategicState, zoneIdOrEnc) {
+    if (zoneIdOrEnc && typeof zoneIdOrEnc === 'object') return zoneIdOrEnc;
+    return (strategicState?.pendingEncounters || []).find((e) => e.zoneId === zoneIdOrEnc || e.id === zoneIdOrEnc) || null;
   }
 
-  function extractTacticalScenarioFromStrategic(strategicState, zoneId) {
-    const logi = getLogi(), world = global.SolomonStrategicWorld;
-    const zone = (world?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId) || { id: zoneId, lat: -8.55, lon: 158.45, tacticalTheaterId: 'solomon_1942_08' };
-    const isSolomons = zone.tacticalTheaterId === 'solomon_1942_08';
-    if (isSolomons && !strategicState?.fleets?.length) {
-      return logi.createBattleState({ eraYear: strategicState?.eraYear || 1942, eraMonth: strategicState?.eraMonth || 8, playerSide: strategicState?.playerSide || 'JP', mode: 'tactical', sourceZoneId: zone.id });
-    }
-
-    const theaterBases = isSolomons ? undefined : [];
-    const localFleets = (strategicState?.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk)).map((f, idx) => {
-      const c = JSON.parse(JSON.stringify(f)), isAxis = logi.getAllianceKey(c.owner) === 'AXIS';
-      const [safeLat, safeLon] = findOpenSeaCoord((isAxis ? -8.65 : -9.15) + (idx % 4) * 0.06, (isAxis ? 159.45 : 159.95) + Math.floor(idx / 4) * 0.08, theaterBases || logi.bases);
-      return Object.assign(c, { lat: safeLat, lon: safeLon, waypoints: [], collisionIsland: null });
-    });
-
-    return logi.createBattleState({
-      mode: 'tactical', scenarioId: zone.tacticalTheaterId || zone.id, sourceZoneId: zone.id,
-      eraYear: strategicState?.eraYear || 1942, eraMonth: strategicState?.eraMonth || 8,
-      playerSide: strategicState?.playerSide || 'JP', currentTurn: 1, maxTurn: 72,
-      factions: strategicState?.factions, intelCatalog: strategicState?.intelCatalog, bases: theaterBases, fleets: localFleets
+  function extractTacticalScenarioFromStrategic(strategicState, zoneIdOrEnc) {
+    const transition = global.SolomonTacticalTransition;
+    const enc = findEncounter(strategicState, zoneIdOrEnc);
+    if (transition?.extractEncounter && enc) return transition.extractEncounter(strategicState, enc);
+    // 旧形式（海域IDのみ・遭遇情報なし）へのフォールバック: その海域の艦隊で遭遇を組み立てる
+    const zoneId = typeof zoneIdOrEnc === 'string' ? zoneIdOrEnc : 'zone_solomons';
+    const logi = getLogi();
+    const members = (strategicState?.fleets || []).filter((f) => !f.dockedBaseId && f.strategicZoneId === zoneId && (f.ships || []).some((sh) => !sh.sunk));
+    if (!transition?.extractEncounter || !members.length) return null;
+    const lat = members.reduce((sum, f) => sum + f.lat, 0) / members.length;
+    const lon = members.reduce((sum, f) => sum + f.lon, 0) / members.length;
+    const zone = (global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || []).find((z) => z.id === zoneId);
+    return transition.extractEncounter(strategicState, {
+      id: `enc_legacy_${zoneId}`, zoneId, zoneName: zone?.name || zoneId, battleName: `${zone?.name || zoneId}沖海戦`,
+      lat, lon, axisFleets: members.filter((f) => logi.getAllianceKey(f.owner) === 'AXIS').map((f) => f.id),
+      alliesFleets: members.filter((f) => logi.getAllianceKey(f.owner) === 'ALLIES').map((f) => f.id),
+      fleetIds: members.map((f) => f.id),
+      baseIds: (strategicState.bases || []).filter((b) => (b.airLv || 0) > 0 && logi.calcNauticalMiles(lat, lon, b.lat, b.lon) <= 600).map((b) => b.id),
+      involvesPlayer: true
     });
   }
 
-  function resolveDelegatedBattle(strategicState, zoneId) {
-    const logi = getLogi(), tacticalState = extractTacticalScenarioFromStrategic(strategicState, zoneId);
-    if (!tacticalState) return { ok: false, reason: '対象海域の戦術データ生成に失敗しました。' };
-
-    for (let h = 1; h <= 24; h++) {
-      const info = logi.getTurnInfo(h, 24);
-      logi.runEnemyAI?.(tacticalState, info);
-      if (global.SolomonAircraft?.processAirFlightsTurn && tacticalState.airFlights.length) {
-        tacticalState.airFlights = global.SolomonAircraft.processAirFlightsTurn(tacticalState.airFlights, tacticalState.fleets, tacticalState.bases, info.phase, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, h).flights;
-      }
-      logi.evaluateSurfaceEngagements?.(tacticalState.fleets, info.phase, h, tacticalState.playerSide, tacticalState.factions, tacticalState.intelCatalog, tacticalState.eraYear, tacticalState.eraMonth);
-      global.SolomonGround?.processHourlyGroundOperations?.(tacticalState, info);
-      if (global.SolomonShips?.processShipTurnDamage) {
-        tacticalState.fleets.forEach((f) => { (f.ships || []).forEach((sh) => { if (!sh.sunk) global.SolomonShips.processShipTurnDamage(sh); }); f.ships = (f.ships || []).filter((sh) => !sh.sunk); });
-        tacticalState.fleets = tacticalState.fleets.filter((f) => f.ships.length > 0);
-      }
-    }
-
-    const outcome = logi.evaluateScenarioOutcome ? logi.evaluateScenarioOutcome(tacticalState) : null;
-    applyTacticalOutcomeToStrategic(strategicState, tacticalState);
-    return { ok: true, outcome };
+  function resolveDelegatedBattle(strategicState, zoneIdOrEnc) {
+    const transition = global.SolomonTacticalTransition;
+    const enc = findEncounter(strategicState, zoneIdOrEnc);
+    if (!transition?.resolveDelegated || !enc) return { ok: false, reason: '対象海域の戦術データ生成に失敗しました。' };
+    return transition.resolveDelegated(strategicState, enc);
   }
 
   function applyTacticalOutcomeToStrategic(strategicState, tacticalState) {
-    const logi = getLogi();
-    if (!strategicState || !tacticalState) return { zoneId: null, survivingCount: 0, lostCount: 0 };
-    const sourceZoneId = tacticalState.sourceZoneId || 'zone_solomons';
-    const allTacFleets = [...(tacticalState.fleets || []), ...(tacticalState.withdrawnFleets || [])], tacMap = new Map(allTacFleets.map((f) => [f.id, f]));
-    const participatedIds = new Set((strategicState.fleets || []).filter((sf) => (!sf.dockedBaseId && sf.strategicZoneId === sourceZoneId) || tacMap.has(sf.id)).map((sf) => sf.id));
-
-    let survivingCount = 0, lostCount = 0;
-    const updatedFleets = [];
-    (strategicState.fleets || []).forEach((sf) => {
-      if (!participatedIds.has(sf.id)) { updatedFleets.push(sf); return; }
-      const tf = tacMap.get(sf.id);
-      if (!tf) { lostCount += (sf.ships || []).filter((sh) => !sh.sunk).length; return; }
-      const prevAlive = (sf.ships || []).filter((sh) => !sh.sunk).length, alive = (tf.ships || []).filter((sh) => !sh.sunk);
-      lostCount += Math.max(0, prevAlive - alive.length); survivingCount += alive.length;
-      if (!alive.length) return;
-      Object.assign(sf, { ships: alive, fuel: tf.fuel, ammoPct: tf.ammoPct, waterPct: tf.waterPct, cargoLoad: tf.cargoLoad, troopLoad: tf.troopLoad, dockedBaseId: null });
-      if (tf.type === 'TP') sf.tacticalCommand = Boolean(tf.tacticalCommand) && logi.hasConvoyEscortShip(sf);
-      logi.ensureFleetIntel(sf); updatedFleets.push(sf);
-    });
-
-    allTacFleets.forEach((tf) => {
-      if (updatedFleets.some((sf) => sf.id === tf.id)) return;
-      const alive = (tf.ships || []).filter((sh) => !sh.sunk);
-      if (!alive.length) return;
-      const c = Object.assign(JSON.parse(JSON.stringify(tf)), { ships: alive, strategicZoneId: sourceZoneId, dockedBaseId: null, waypoints: [], withdrawDest: null });
-      logi.ensureFleetIntel(c); updatedFleets.push(c); survivingCount += alive.length;
-    });
-    strategicState.fleets = updatedFleets;
-
-    if (Array.isArray(tacticalState.bases) && tacticalState.bases.length && Array.isArray(strategicState.bases)) {
-      const tacBaseMap = new Map(tacticalState.bases.map((b) => [b.id, b]));
-      strategicState.bases.forEach((sb) => { const tb = tacBaseMap.get(sb.id); if (tb) { sb.owner = tb.owner; sb.runwayDamage = tb.runwayDamage || 0; if (tb.airUnits) sb.airUnits = { ...tb.airUnits }; } });
-    }
-    if (tacticalState.factions) strategicState.factions = JSON.parse(JSON.stringify(tacticalState.factions));
-    if (tacticalState.intelCatalog) strategicState.intelCatalog = JSON.parse(JSON.stringify(tacticalState.intelCatalog));
-    strategicState.pendingEncounters = (strategicState.pendingEncounters || []).filter((e) => e.zoneId !== sourceZoneId);
-    return { zoneId: sourceZoneId, survivingCount, lostCount };
+    const transition = global.SolomonTacticalTransition;
+    if (!transition?.applyOutcome) return { zoneId: null, survivingCount: 0, lostCount: 0 };
+    const enc = tacticalState.encounter || { zoneId: tacticalState.sourceZoneId, zoneName: tacticalState.sourceZoneId, battleName: '作戦海域沖海戦', fleetIds: [] };
+    const outcome = getLogi().evaluateScenarioOutcome ? getLogi().evaluateScenarioOutcome(tacticalState) : null;
+    const report = transition.buildBattleReport(enc, tacticalState.beforeSnapshot || { ships: {}, air: {} }, tacticalState, tacticalState.battleLog || [], outcome);
+    const sync = transition.applyOutcome(strategicState, tacticalState);
+    if (!Array.isArray(strategicState.battleReports)) strategicState.battleReports = [];
+    strategicState.battleReports.push(report);
+    if (strategicState.battleReports.length > 12) strategicState.battleReports = strategicState.battleReports.slice(-12);
+    return { ...sync, report, outcome };
   }
 
   function getBaseFacilityLimit(base, facilityKey) {

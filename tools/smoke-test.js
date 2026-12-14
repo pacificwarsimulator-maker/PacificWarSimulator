@@ -28,7 +28,7 @@ function check(name, cond, detail = '') {
 const loadOrder = [
   'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
-  'game/tactical-ai.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
+  'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
@@ -54,7 +54,7 @@ for (const f of loadOrder) {
   }
 }
 for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
+  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
   'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
@@ -473,6 +473,72 @@ try {
     { hourTurn: 10000, playerSide: 'JP' });
   check('損耗率上限で常設命令が自動中止される', !yoko.airStandingOrder && cancelLogs.some((l) => l.includes('自動中止')),
     cancelLogs.join(' / '));
+}
+
+// 戦術マップ移行（距離クラスタ検出・複数艦隊同一戦闘・委任解決・作戦報告・書き戻し・順次選択）
+{
+  const tt = globalThis.SolomonTacticalTransition;
+  check('戦術移行モジュールが読み込まれる', Boolean(tt?.detectEncounters && tt.resolveDelegated && tt.extractEncounter));
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  st.eraYear = 1942; st.eraMonth = 8;
+  const jpFleets = st.fleets.filter((f) => f.owner === 'JP' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 3);
+  const usFleets = st.fleets.filter((f) => f.owner === 'US' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 2);
+  // 日本3部隊・米2部隊を近接配置 → ひとつの戦闘になる
+  jpFleets.forEach((f, i) => { f.dockedBaseId = null; f.lat = 20 + i * 0.4; f.lon = 144 + i * 0.4; f.waypoints = []; });
+  usFleets.forEach((f, i) => { f.dockedBaseId = null; f.lat = 21 + i * 0.4; f.lon = 145 + i * 0.4; f.waypoints = []; });
+  // 遠方にもう1件（順次選択の対象）
+  const jpFar = st.fleets.find((f) => f.owner === 'JP' && f.type !== 'TP' && !jpFleets.includes(f) && (f.ships || []).some((sh) => !sh.sunk));
+  const usFar = JSON.parse(JSON.stringify(usFleets[0])); usFar.id = 'us_far_test'; usFar.short = '米遠方部隊'; st.fleets.push(usFar);
+  if (jpFar && usFar) {
+    jpFar.dockedBaseId = null; jpFar.lat = -8; jpFar.lon = 158; jpFar.waypoints = [];
+    usFar.dockedBaseId = null; usFar.lat = -7; usFar.lon = 159; usFar.waypoints = [];
+  }
+  const encs = tt.detectEncounters(st);
+  const main = encs.find((e) => jpFleets.every((f) => e.fleetIds.includes(f.id)));
+  check('複数艦隊がひとつの戦闘にまとまる', Boolean(main) && usFleets.every((f) => main.fleetIds.includes(f.id)),
+    encs.map((e) => `${e.battleName}:${e.fleetIds.length}`).join(' / '));
+  check('複数海戦が順次選択用に複数検出される', encs.length >= 2 && encs.every((e) => e.involvesPlayer),
+    `encs=${encs.length}`);
+  // 戦術抽出: 実位置・72ターン・基地航空・増援予定
+  const tac = tt.extractEncounter(st, main);
+  check('戦術状態が72ターン・実位置で抽出される',
+    tac.maxTurn === 72 && tac.tacticalCenter && tac.fleets.length === main.fleetIds.length
+    && Math.abs(tac.fleets[0].lat - jpFleets[0].lat) < 0.01,
+    `fleets=${tac.fleets.length} bases=${tac.bases.length} reinf=${tac.pendingReinforcements.length}`);
+  // 増援合流
+  tac.currentTurn = 72;
+  const reinfLogs = tt.spawnDueReinforcements(tac);
+  check('増援が到着時刻に合流する', tac.pendingReinforcements.length === 0, reinfLogs.join(' / '));
+  // 委任解決→作戦報告→書き戻し
+  st.pendingEncounters = encs;
+  const res = tt.resolveDelegated(st, main);
+  check('委任解決で作戦報告が生成される', res.ok && Boolean(res.report?.battleName) && Boolean(res.report?.phases)
+    && Array.isArray(res.report?.shipRows) && Boolean(res.report?.summary),
+    res.report ? `${res.report.battleName} ${res.report.verdict} rows=${res.report.shipRows.length}` : 'no report');
+  check('委任後に当該海戦だけ選択待ちから消える（順次選択）',
+    !st.pendingEncounters.some((e) => e.id === main.id) && st.pendingEncounters.length === encs.length - 1,
+    `pending=${st.pendingEncounters.length}`);
+  check('書き戻し後も艦隊状態が壊れていない',
+    st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon) && (f.ships || []).every((sh) => !sh.sunk)),
+    `fleets=${st.fleets.length}`);
+  // 指揮経路: 抽出→数ターン→書き戻し
+  const next = st.pendingEncounters[0];
+  if (next) {
+    const tac2 = tt.extractEncounter(st, next);
+    tac2.currentTurn = 5;
+    const sync = tt.applyOutcome(st, tac2);
+    check('指揮経路の書き戻しで残り海戦が消える', sync.survivingCount > 0 && st.pendingEncounters.length === 0,
+      JSON.stringify(sync));
+  } else check('指揮経路の書き戻しで残り海戦が消える', false, '次の海戦なし');
+  // セーブ往復（pendingEncounters / battleReports）
+  const restored = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('セーブ往復で作戦報告が保持される', Array.isArray(restored.battleReports) && restored.battleReports.length >= 1);
+  // 動的マップの陸地判定
+  const smap = globalThis.SolomonMap;
+  smap.setTacticalArea(35.5, 139.8);
+  check('動的マップで陸地判定できる', Boolean(smap.isPointOnLand(35.7, 139.7, [])) && !smap.isPointOnLand(34.0, 140.5, []),
+    `land=${smap.isPointOnLand(35.7, 139.7, [])} sea=${smap.isPointOnLand(34.0, 140.5, [])}`);
 }
 
 console.log('[3] 240ターン進行');

@@ -816,21 +816,47 @@
     return `<div>枢軸撃沈: ${axisSunk.join('・') || 'なし'}</div><div>連合撃沈: ${alliesSunk.join('・') || 'なし'}</div>`;
   }
 
+  const PHASE_LABELS = { recon: '索敵', air: '航空戦', surface: '砲雷撃戦', pursuit: '追撃・離脱' };
+  function renderBattleReportHtml(report) {
+    if (!report) return '';
+    const phaseHtml = Object.entries(PHASE_LABELS).map(([key, label]) => {
+      const lines = report.phases?.[key] || [];
+      if (!lines.length) return '';
+      return `<div style="margin-top:6px;"><b>【${label}】</b>${lines.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}</div>`;
+    }).join('');
+    const rows = (report.shipRows || []).slice(0, 24).map((r) =>
+      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.dmgBefore}%→${r.dmgAfter}%</td>` +
+      `<td>砲${r.hits.gun} 雷${r.hits.torp} 爆${r.hits.bomb}</td>` +
+      `<td>${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―'}</td>` +
+      `<td><b>${r.verdict}</b></td></tr>`).join('');
+    const sum = report.summary || {};
+    return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
+      `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${report.battleName}</div>` +
+      `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
+      `<div style="font-size:11px;">戦果集計: 枢軸喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ 連合喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 約${report.airLoss || 0}機</div>` +
+      phaseHtml +
+      (rows ? `<table style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table>` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
+      `</div>`;
+  }
+
   function openEncounterModal(enc, ctxObj) {
     const api = global.SolomonLogistics, { strategicState, addStratLog, updateAll } = ctxObj;
     if (!enc) return;
-    $('encounter-modal-title').textContent = '[交戦発生] 海域交戦 — 指揮方針の選択';
+    const remaining = (strategicState.pendingEncounters || []).length;
+    $('encounter-modal-title').textContent = `[海戦発生] ${enc.battleName || enc.zoneName} — 指揮方針の選択${remaining > 1 ? `（残り${remaining}件）` : ''}`;
     const fmtNames = (ids) => ids.map((id) => strategicState.fleets.find((f) => f.id === id)?.short).filter(Boolean).join('・') || 'なし';
+    const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
     $('encounter-modal-body').innerHTML =
-      `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
+      `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}（${enc.lat}, ${enc.lon}）</div>` +
       `<div style="margin-top:4px;"><b>枢軸軍:</b> ${fmtNames(enc.axisFleets)}</div><div><b>連合軍:</b> ${fmtNames(enc.alliesFleets)}</div>` +
-      '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「直接指揮」は1時間刻みの戦術マップへ移行、「自動戦闘」はAIが即時解決します。</div></div>' +
-      '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">直接指揮（戦術マップへ移行）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">自動戦闘（結果のみ表示）</button></div>';
+      (baseNames ? `<div style="margin-top:2px;"><b>参加基地航空:</b> ${baseNames}</div>` : '') +
+      '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +
+      '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">自ら指揮する（戦術マップへ）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">司令官に委任する</button></div>';
 
     $('btn-enc-direct').onclick = () => {
-      const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc.zoneId);
+      const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc);
       const cui = global.SolomonCommonUI;
-      const handoffRes = cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState))) : { ok: false, reason: '保存機能が初期化されていません。' };
+      const handoffRes = tacState && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState))) : { ok: false, reason: '戦術データ生成に失敗しました。' };
       const backupRes = handoffRes.ok && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_strategic_backup', api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState)) : handoffRes;
       if (!handoffRes.ok || !backupRes.ok) {
         addStratLog(`【戦術移行中止】${backupRes.reason || handoffRes.reason}`, 'combat');
@@ -840,26 +866,34 @@
       window.location.href = './index.html';
     };
     $('btn-enc-auto').onclick = () => {
-      const res = api.resolveDelegatedBattle(strategicState, enc.zoneId);
-      strategicState.pendingEncounters = (strategicState.pendingEncounters || []).filter((e) => e.zoneId !== enc.zoneId);
-      if (res.ok && res.outcome) {
-        const o = res.outcome, axisSunk = o.stats.AXIS?.sunk || o.stats.JP.sunk, alliesSunk = o.stats.ALLIES?.sunk || o.stats.US.sunk;
-        addStratLog(`【自動戦闘決着・${enc.zoneName}】判定: ${o.verdict}（枢軸喪失${axisSunk.length}隻 / 連合喪失${alliesSunk.length}隻）`, 'combat');
-        $('encounter-modal-title').textContent = '自動戦闘 戦果報告';
-        $('encounter-modal-body').innerHTML = `<div class="box"><b>自動戦闘結果（${enc.zoneName}）</b><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin:4px 0;">${o.verdict}</div>${renderSunkSummaryHtml(o)}</div>`;
+      const res = api.resolveDelegatedBattle(strategicState, enc);
+      if (res.ok && res.report) {
+        addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（枢軸喪失${res.report.summary.axisSunk}隻 / 連合喪失${res.report.summary.alliesSunk}隻）`, 'combat');
+        (res.logs || []).slice(0, 40).forEach((l) => addStratLog(l, 'combat'));
+        $('encounter-modal-title').textContent = `作戦報告 — ${res.report.battleName}`;
+        const next = (strategicState.pendingEncounters || [])[0];
+        $('encounter-modal-body').innerHTML = renderBattleReportHtml(res.report) +
+          (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${strategicState.pendingEncounters.length}件）</button></div>` : '');
+        if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
+      } else {
+        addStratLog(`【委任戦闘失敗】${res.reason || '不明なエラー'}`, 'combat');
       }
       updateAll();
     };
     openModal('encounter-modal');
   }
 
-  function showReturnedBattleSummary(report, addStratLog) {
+  function showReturnedBattleSummary(report, addStratLog, ctxObj) {
     const world = global.SolomonStrategicWorld;
     if (!report?.outcome) return;
     const o = report.outcome, zName = (world.STRATEGIC_SEA_ZONES || []).find((z) => z.id === report.syncInfo?.zoneId)?.name || '作戦海域';
     addStratLog(`【戦術指揮帰還・${zName}】判定: ${o.verdict}（生還${report.syncInfo?.survivingCount || 0}隻 / 戦没${report.syncInfo?.lostCount || 0}隻）`, 'combat');
-    $('encounter-modal-title').textContent = `戦術作戦帰還報告（${zName}）`;
-    $('encounter-modal-body').innerHTML = `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);"><div style="font-size:13px;font-weight:bold;color:#fff3c4;margin-bottom:4px;">総合判定: ${o.verdict}</div><div>戦略マップの艦隊・損傷・拠点支配・戦訓ポイントへ戦果を反映しました。</div><div style="margin-top:5px;">${renderSunkSummaryHtml(o)}</div></div>`;
+    $('encounter-modal-title').textContent = `作戦報告 — ${report.syncInfo?.report?.battleName || `${zName}沖海戦`}`;
+    const next = ctxObj?.strategicState?.pendingEncounters?.[0];
+    $('encounter-modal-body').innerHTML = (report.syncInfo?.report ? renderBattleReportHtml(report.syncInfo.report)
+      : `<div class="box"><b>総合判定: ${o.verdict}</b>${renderSunkSummaryHtml(o)}</div>`) +
+      (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${ctxObj.strategicState.pendingEncounters.length}件）</button></div>` : '');
+    if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
     openModal('encounter-modal');
   }
 

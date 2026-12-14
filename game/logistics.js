@@ -861,7 +861,13 @@
       withdrawnFleets: Array.isArray(options.withdrawnFleets) ? JSON.parse(JSON.stringify(options.withdrawnFleets)) : [],
       airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : [],
       combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : [],
-      aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {}
+      aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {},
+      // 戦術マップ移行（docs/tactical-battle-transition-design.md）用。欠落しても動作する
+      encounter: options.encounter ? JSON.parse(JSON.stringify(options.encounter)) : null,
+      tacticalCenter: options.tacticalCenter ? { ...options.tacticalCenter } : null,
+      pendingReinforcements: Array.isArray(options.pendingReinforcements) ? JSON.parse(JSON.stringify(options.pendingReinforcements)) : [],
+      battleLog: Array.isArray(options.battleLog) ? [...options.battleLog] : [],
+      beforeSnapshot: options.beforeSnapshot ? JSON.parse(JSON.stringify(options.beforeSnapshot)) : null
     };
   }
 
