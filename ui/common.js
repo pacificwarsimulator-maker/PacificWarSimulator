@@ -4,14 +4,14 @@
   const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const showDialog = (msg, buttons) => new Promise((resolve) => {
     const m = document.createElement('div');
-    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;';
-    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:min(92vw,460px);max-height:92dvh;overflow-y:auto;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
     document.body.appendChild(m);
     m.querySelectorAll('[data-dialog-index]').forEach((btn) => {
       btn.onclick = () => { const value = buttons[Number(btn.dataset.dialogIndex)].value; m.remove(); resolve(value); };
     });
   });
-  global.alert = function(msg){ return showDialog(msg, [{ label: 'OK', value: true, className: 'ok' }]); };
+  global.alert = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
   global.confirmDialog = function(msg){
     return showDialog(msg, [
       { label: '実行する', value: true, className: 'ok' },
@@ -91,7 +91,7 @@
         if (!getFsEl()) {
           if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
           else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
-          else if (onError) return onError('お使いのブラウザは全画面API未対応です。');
+          else if (onError) return onError('お使いのブラウザは全画面表示に対応していません。');
         } else if (document.exitFullscreen) {
           await document.exitFullscreen();
         } else if (document.webkitExitFullscreen) {
@@ -116,7 +116,7 @@
   }
 
   const mkSelect = (id, optsHtml, extraStyle = '') =>
-    `<select id="${id}" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 6px;font-size:10.5px;${extraStyle}">${optsHtml}</select>`;
+    `<select id="${id}" style="background:#0f263d;border:1px solid #356d9c;color:#fff;border-radius:4px;padding:2px 6px;font-size:10.5px;max-width:100%;${extraStyle}">${optsHtml}</select>`;
 
   const mkFilterBar = (tabs, activeKey, attr, margin = '4px 0') =>
     `<div class="chip-row" style="margin:${margin};">${tabs.map(([k, lbl]) => `<button type="button" class="chip ${activeKey === k ? 'active' : ''}" ${attr}="${k}">${lbl}</button>`).join('')}</div>`;

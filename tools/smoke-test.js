@@ -1211,5 +1211,21 @@ try {
 } catch (e) { check('保守性提案3〜6回帰', false, e.stack); }
 
 
+
+// 表示監査 2026-12-14 回帰: 誤解を招く旧表記・到達不能レイアウトの再発防止
+try {
+  const uiSrc = ['ui/strategic-app.js','ui/strategic-modals.js','ui/tactical-modals.js','ui/tactical-app.js','ui/air-panel.js','strategic.html','index.html']
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  const css = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+  check('表示: 旧表記（輸出余力/陸上火砲/浜辺処理/陣営コード併記）が残っていない',
+    !/輸出余力 <b>|陸上火砲|浜辺処理:|<b>浜辺|\[JP\] 大日本|\[US\] アメリカ/.test(uiSrc));
+  check('表示: 鉄鋼配分6項目・作戦報告の省略表示・モーダル内失敗トーストがある',
+    uiSrc.includes("鉄鋼・護衛艦") && uiSrc.includes("鉄鋼・民需")
+    && uiSrc.includes('隻は省略') && uiSrc.includes('toast-notice'));
+  check('表示: 横画面スマホ対策CSS（zoom2列化・safe-area・題名省略）がある',
+    css.includes('@media (max-height: 500px)') && css.includes('env(safe-area-inset-right)')
+    && css.includes('.modal-head > div:first-child'));
+} catch (e) { check('表示監査回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

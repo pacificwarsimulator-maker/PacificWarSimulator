@@ -72,7 +72,7 @@
 
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:760px;width:96%;max-height:94vh;overflow:auto;color:#e0f2fe;">
         <b style="font-size:16px;">⚔ 作戦命令：${esc(base.name)}</b>
-        <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は保存され、次回戦略ターン（3日）で解決されます。</div>
+        <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は変更した時点で保存されます。「閉じる」だけでも次回戦略ターン（3日）で自動解決されます。</div>
         <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
           敵軍（偵察精度${Math.round(reconAcc*100)}%）：${enemy.length ? enemy.map((u) => `${esc(u.name)}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・約${estimateMen(u)}名${reconAcc>=0.85&&u.reserve?'・予備隊':''}）`).join('・') : '確認できる敵部隊なし'}<br>
           拠点防御：要塞Lv${base.fortLevel || 0}（耐久${base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity)}%）／地雷原${base.minefields || 0}区画<br>
@@ -85,9 +85,9 @@
         ${reportLines.length ? `<div style="margin-top:10px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;font-size:11px;max-height:150px;overflow:auto;"><b>直近の作戦報告</b><br>${reportLines.map(esc).join('<br>')}</div>` : ''}
         <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap;">
           <button id="op-save" class="chip ok">閉じる（変更は保存済み）</button>
-          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) ? '' : 'disabled'}>${base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length ? 'この命令で作戦を実行（3日）' : '敵不在のため実行不要'}</button>
+          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) ? '' : 'disabled'}>${base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length? '今すぐ実行（3日分を前倒し）' : '敵不在のため実行不要'}</button>
         </div>
-        <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">即時実行した拠点は、次回戦略ターンで二重に戦闘解決されません。</div>
+        <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">「今すぐ実行」はこの場で3日分を前倒し解決します（弾薬消費・損害は取消不可）。即時実行した拠点は次回戦略ターンで二重に解決されません。</div>
       </div>`;
 
       const saveOrders = () => {
@@ -126,7 +126,7 @@
     const units = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const modal = document.createElement('div');
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:8px;';
     document.body.appendChild(modal);
     const dests = (base.landRoutes || []).map((lr) => { const d = strategicState.bases.find((x) => x.id === lr.to); return d ? { lr, d } : null; }).filter(Boolean);
     modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:560px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
@@ -141,7 +141,7 @@
       const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
       const friendly = dst.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
       const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState);
-      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">OK</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
+      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">了解</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
     }; });
   }
   global.SolomonTacticalBattle = { openOperationOrders, openGroundMove };

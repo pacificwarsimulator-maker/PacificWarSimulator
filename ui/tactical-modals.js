@@ -192,22 +192,22 @@
     const renderPart = (p) => {
       const [cls, tag] = p.hp <= 0 ? [' dead', '破壊'] : p.fire > 0 ? [' fire', `火災Lv${p.fire}`] : p.submerged ? [' flood', '水没'] : p.flood > 0 ? [' flood', `浸水Lv${p.flood}`] : p.hp < 100 ? [' warn', `${p.hp}%`] : ['', `${p.hp}%`];
       const sb = p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : '';
-      return `<div class="part-badge${cls}" title="装甲:${p.armor}">${sb}${p.label} [${tag}]</div>`;
+      return `<div class="part-badge${cls}" title="装甲係数:${p.armor}（識別図譜のmm表記と対応）">${sb}${p.label} [${tag}]</div>`;
     };
     const byZP = (z, pos) => (ship.parts || []).filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map(renderPart).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>';
-    const arm = st.armament, fmtGun = (tot, act, lbl, msg = '大傾斜射撃不能') => tot > 0 ? (st.gunBlockedByList ? `<span class="warn-text">${msg}</span>` : `${lbl}（${act}/${tot}群稼働）`) : lbl;
+    const arm = st.armament, fmtGun = (tot, act, lbl, msg = '大傾斜射撃不能') => (!lbl || lbl === 'なし')? 'なし': tot > 0? (st.gunBlockedByList ? `<span class="warn-text">${msg}</span>` : `${lbl}（${act}/${tot}群稼働）`) : lbl;
     const airBd = airApi?.getAirStatusBreakdown ? airApi.getAirStatusBreakdown('ship', ship, fleet) : { cap: 0, loadedTotal: 0, readyTotal: 0 };
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st)}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b></div>` +
+      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st)}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
       `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
       `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>` +
-      `<div style="margin-top:6px;"><b>ダメコン優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`;
+      `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`;
     document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
   }
@@ -303,7 +303,7 @@
       listHtml = Array.from(tmp.children).filter((el) => el.textContent.includes(q)).map((el) => el.outerHTML).join('');
     }
     body.innerHTML = `<div class="cat-sticky-nav"><div style="padding:4px 2px;"><input id="cat-search" type="search" placeholder="名称で検索（例: 大和、零戦）" value="${q.replace(/"/g, '&quot;')}" style="width:100%;background:#0f263d;border:1px solid #356d9c;color:#e2f2ff;border-radius:4px;padding:6px 8px;font-size:12px;"></div>` + `<div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
-      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上火砲</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
+      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上兵器</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
     const searchEl = $('cat-search');
     if (searchEl) searchEl.oninput = () => { catalogState.query = searchEl.value; const pos = searchEl.selectionStart; renderCatalogModal(gameState); const el2 = $('cat-search'); if (el2) { el2.focus(); el2.setSelectionRange(pos, pos); } };
     bindAll(body, 'data-cat-side', (v) => { catalogState.sideMode = v; renderCatalogModal(gameState); });

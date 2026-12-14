@@ -56,7 +56,7 @@
     if (cost > capacity) {
       if (existing) existing.amountPerTurn = prevAmount;
       else strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => !(c.partner === partner && c.resourceKey === resourceKey));
-      return { ok: false, reason: `輸出余力不足（必要${cost} / 余力${capacity}）。民需工場を増やすか他の契約を減らしてください。` };
+      return { ok: false, reason: `輸出枠不足（必要${cost} / 上限${capacity}）。民需工場を増やすか他の契約を減らしてください。` };
     }
     strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => c.amountPerTurn > 0);
     return { ok: true, amount, cap, cost, capacity };

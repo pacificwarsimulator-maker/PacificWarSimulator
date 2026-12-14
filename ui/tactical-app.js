@@ -268,7 +268,7 @@
     meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span>` +
       `<div class="supply-grid">${api.SUPPLY_TYPES.map((t) => `<div>${t.icon}${t.label}: <b>${b[t.key]}</b>/${maxStock[t.key]}</div>`).join('')}<div>泊地Lv: <b>${b.portLv}</b></div></div>` +
       `<div class="ship-list-box"><b>駐留部隊:</b> ${ownUnits.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>` +
-      (isFr && landRoutes.length ? `<div class="ship-list-box"><b>陸路作戦:</b>${landRoutes.map((lr, i) => `<div class="route-chip-list"><button type="button" class="route-chip land-op" data-land-march="${i}">陸路進撃(${lr.nm}nm)</button></div>`).join('')}</div>` : '') +
+      (isFr && landRoutes.length ? `<div class="ship-list-box"><b>陸路作戦:</b>${landRoutes.map((lr, i) => `<div class="route-chip-list"><button type="button" class="route-chip land-op" data-land-march="${i}">進撃: ${api.getBaseById(lr.to, battleState.bases)?.short || lr.to}(${lr.nm}nm)</button></div>`).join('')}</div>` : '') +
       `${b.owner === ps ? buildOrdnanceBoxHtml('base', b, canAttack) : ''}<div class="route-chip-list" id="chips"></div>`;
 
     if (isFr) {

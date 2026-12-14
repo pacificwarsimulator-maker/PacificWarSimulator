@@ -1114,7 +1114,7 @@
     const defSpec = logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : { coastalDefense: 0, bunkerBonus: 0, mineThreat: 0, isSuppressed: false };
     const isNight = phase === 'night', nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
 
-    logs.push(`・上陸準備度${prepFactor.points}/5、浜辺処理上限${prepFactor.throughput}名。準備不足では水際損害と揚陸遅延が増えます。`);
+    logs.push(`・上陸準備度${prepFactor.points}/5、上陸受入能力 約${prepFactor.throughput}名。準備不足では水際損害と揚陸遅延が増えます。`);
     logs.push(`【強襲上陸作戦・${base.name}】${fleet.name}（${craftLabel}計${totalCraft}隻稼働／1回揚陸上限${maxLiftMen}名${sum.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
     if (defSpec.isSuppressed) logs.push('・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！');
     else if ((defSpec.coastalDefense || 0) > 25) logs.push('・【警戒】敵水際陣地・沿岸砲台が健在のため激しい水際迎撃が予想されます！');

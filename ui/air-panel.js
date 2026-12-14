@@ -39,13 +39,13 @@ reconParams.spreadDeg = reconParams.lineCount === 1? 0: (reconParams.spreadDeg <
 const distPresets = [...DIST_PRESETS, capAl.maxRangeNm].filter((v, i, arr) => v <= capAl.maxRangeNm && arr.indexOf(v) === i);
 const bearing = `${String(Math.round(reconParams.bearingDeg)).padStart(3, '0')}°(${api.bearingToCompass(reconParams.bearingDeg)})`;
 const spreadLabel = reconParams.lineCount === 1? '0°(単線)': `${reconParams.spreadDeg}°`;
-const linesLabel = `索敵線数: <b>${reconParams.lineCount}本</b> (${capAl.useDedicated? `偵察機${capAl.dedicatedPlanes}機`: `代替機${capAl.fallbackPlanes}機`})`;
+const linesLabel = `索敵線数: <b>${reconParams.lineCount}本</b>（${capAl.useDedicated ? '偵察機' : '代替機'}を保有${capAl.useDedicated ? capAl.dedicatedPlanes : capAl.fallbackPlanes}機中${reconParams.lineCount}機発進）`;
 const launchLabel = `索敵隊発進（${reconParams.lineCount}機${reconParams.twoStage && capAl.twoStageSearch? '・二段': ''}）`;
 
 if (variant === 'strategic') {
 const html = `<div style="color:#b7eb8f;"><b>扇形索敵指令</b>（海図タップで方角・距離指定）</div>`
 + `<div>中心方位: <b>${bearing}</b> <button type="button" class="chip" data-rc-deg="-15">-15°</button><button type="button" class="chip" data-rc-deg="15">+15°</button></div>`
-+ `<div>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</div><div class="chip-row">${distPresets.map((d) => `<button type="button" class="chip ${reconParams.rangeNm === d? 'active': ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm? `最大(${d})`: `${d}nm`}</button>`).join('')}</div>`
++ `<div>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</div><div class="chip-row">${distPresets.map((d) => `<button type="button" class="chip ${reconParams.rangeNm === d? 'active': ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm? `最大(${d}nm)`: `${d}nm`}</button>`).join('')}</div>`
 + `<div>扇の開き角: <b>${spreadLabel}</b></div><div class="chip-row">${SPREAD_PRESETS.map((ang) => `<button type="button" class="chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1? 'active': ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>`
 + `<div>${linesLabel}</div><div class="chip-row">${LINE_PRESETS.filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="chip ${reconParams.lineCount === n? 'active': ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
 + (capAl.twoStageSearch? `<div class="chip-row"><button type="button" class="chip ${reconParams.twoStage? 'active': ''}" data-rc-twostage="1">二段索敵（第二波は近距離・少数）</button></div>`: `<div style="color:#94a3b8;">二段索敵は戦訓ツリーで解放</div>`)
@@ -57,7 +57,7 @@ const stepDeg = reconParams.lineCount > 1? Math.round(reconParams.spreadDeg / (r
 const gapAtTipNm = reconParams.lineCount > 1? Math.max(0, Math.round(reconParams.rangeNm * ((stepDeg * Math.PI) / 180) - capAl.reconWidthNm * 2)): 0;
 const html = `<div class="recon-panel-box"><div style="font-weight:bold;color:#b7eb8f;">扇形索敵指令（海図タップで方角・距離指定）</div>`
 + `<div class="recon-row"><span>中心方位: <b>${bearing}</b></span><div><button type="button" class="route-chip" data-rc-deg="-15">-15°</button> <button type="button" class="route-chip" data-rc-deg="15">+15°</button></div></div>`
-+ `<div class="recon-row"><span>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</span></div><div class="route-chip-list">${distPresets.map((d) => `<button type="button" class="route-chip ${reconParams.rangeNm === d? 'active': ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm? `最大(${d})`: `${d}nm`}</button>`).join('')}</div>`
++ `<div class="recon-row"><span>進出距離: <b>${reconParams.rangeNm}nm</b> (上限${capAl.maxRangeNm}nm)</span></div><div class="route-chip-list">${distPresets.map((d) => `<button type="button" class="route-chip ${reconParams.rangeNm === d? 'active': ''}" data-rc-dist="${d}">${d === capAl.maxRangeNm? `最大(${d}nm)`: `${d}nm`}</button>`).join('')}</div>`
 + `<div class="recon-row"><span>扇の開き角: <b>${spreadLabel}</b></span></div><div class="route-chip-list">${SPREAD_PRESETS.map((ang) => `<button type="button" class="route-chip ${reconParams.spreadDeg === ang && reconParams.lineCount > 1? 'active': ''}" data-rc-ang="${ang}">${ang}°</button>`).join('')}</div>`
 + `<div class="recon-row"><span>${linesLabel}</span></div><div class="route-chip-list">${LINE_PRESETS.filter((n) => n <= capAl.maxLines).map((n) => `<button type="button" class="route-chip ${reconParams.lineCount === n? 'active': ''}" data-rc-lines="${n}">${n}線</button>`).join('')}</div>`
 + `<div style="margin-top:4px;font-size:9.5px;color:${gapAtTipNm > 15? '#ffd599': '#95de64'};">${reconParams.lineCount > 1? `線間隔:${stepDeg}° / 先端死角幅:約${gapAtTipNm}nm`: `単線索敵（視認幅:${capAl.reconWidthNm}nm）`}</div>`

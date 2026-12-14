@@ -725,7 +725,7 @@
     if (!attAssault.length && breakthrough > 49 && report.breakthroughBefore <= 49) breakthrough = 49;
     if (showLog && (directAttShare != null || breakthroughDelta !== 0)) {
       const phase = getBreakthroughPhase(breakthrough);
-      logs.push(`【戦況・${base.short}】${phase.label}（突破度${Math.round(breakthrough)}、${breakthroughDelta >= 0 ? '+' : ''}${breakthroughDelta.toFixed(1)}）。`);
+      logs.push(`【戦況・${base.short}】${phase.label}（突破度${Math.round(breakthrough)}/100、前回比${Math.round(breakthroughDelta) >= 0 ? '+' : ''}${Math.round(breakthroughDelta)}）。`);
     }
 
     // 5. 予備隊の自動投入と逆襲。崩壊判定より前に処理する。
