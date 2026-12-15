@@ -994,7 +994,7 @@
           // 関東軍総兵力は史実約40,000名規模（平時編制の師団・独立守備隊・騎兵集団）
           mukden: [{ id: 'kwantung_3div', name: '関東軍 第3師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42, truck: 8 } },
                    { id: 'kwantung_indep_guard', name: '関東軍 独立守備隊（南満鉄道沿線）', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: { type92_hmg: 17, type38_75mm: 25, horse: 42 } }],
-          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42 } }],
+          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42 } }, { id: 'tank_4reg', name: '戦車第4連隊（公主嶺・新京集約）', owner: 'JP', category: 'armor', manpower: 850, orgPct: 100, equipment: { type89_iro: 22, type95_hago: 4, truck: 10 } }],
           tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 14, type38_75mm: 25, horse: 56, jp_cavalry: 4 } }],
           botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } }],
           beiping: [{ id: 'china_garrison', name: '支那駐屯軍（天津・北平分遣）', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 20 } }],
@@ -1059,11 +1059,11 @@
           hat_yai: [{ id: 'th_south_guard', name: 'タイ王国陸軍 南部警備隊（ハジャイ、1935年は薄手）', owner: 'TH', category: 'infantry', manpower: 700, orgPct: 88, equipment: {} }],
           takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
           // 内地常備師団: 常備17個師団のうち1935年1月に内地在駐の12個（近衛・第1・2・4・5・6・8・9・10・11・12・14）。第3・7・16は関東軍、第19・20は朝鮮軍として派遣中
-          tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }, { id: 'tank_2reg', name: '戦車第2連隊（習志野・東京集約）', owner: 'JP', category: 'armor', manpower: 900, orgPct: 100, equipment: { type89_iro: 24, type95_hago: 4, truck: 12 } }],
           sendai: [{ id: 'home_2div', name: '第2師団（仙台）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           osaka: [{ id: 'home_4div', name: '第4師団（大阪）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_10div', name: '第10師団（姫路）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           hiroshima: [{ id: 'home_5div', name: '第5師団（広島）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
-          kitakyushu: [{ id: 'home_12div', name: '第12師団（久留米）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
+          kitakyushu: [{ id: 'home_12div', name: '第12師団（久留米）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }, { id: 'tank_1reg', name: '戦車第1連隊（久留米）', owner: 'JP', category: 'armor', manpower: 900, orgPct: 100, equipment: { type89_iro: 24, type95_hago: 4, truck: 12 } }],
           takamatsu: [{ id: 'home_11div', name: '第11師団（善通寺）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kumamoto: [{ id: 'home_6div', name: '第6師団（熊本）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
           kanazawa: [{ id: 'home_9div', name: '第9師団（金沢）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
@@ -1228,6 +1228,7 @@
         speedMode: 'cruise', radioSilence: true, fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100,
         baseFuelPerHour: Math.max(4, ships.length * 2), ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
       };
+      ships.forEach((sh) => airApi?.initShipAirUnits?.(sh, owner)); // 代理艦級の日本機を所有者基準で置換・除去
       logi.ensureFleetIntel(f);
       return f;
     };

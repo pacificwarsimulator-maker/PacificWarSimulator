@@ -38,7 +38,7 @@
 
       // Tier 4 (1943〜1944)
       ['jp_nav_escort_kaibokan', '海防艦量産・船団護衛電探装備標準化', 1943, 230, 4, 0, ['jp_nav_type3_dc'], [], { shipAswMul: 1.44, shipAaMul: 1.18 }, '海上護衛総司令部向けの対潜・対空護衛強化'],
-      ['jp_nav_shinano_conv', '改大鳳型・超大型装甲空母群整備', 1943, 270, 4, 3, ['jp_nav_taiho_armored'], [], { unlockHulls: ['shinano_cv'], buildSpeedMul: 1.22 }, '大型船体を転用した超大型航空母艦の建造能力を獲得'],
+      ['jp_nav_shinano_conv', '大和型改装・超大型装甲空母群整備', 1943, 270, 4, 3, ['jp_nav_taiho_armored'], [], { unlockHulls: ['shinano_cv'], buildSpeedMul: 1.22 }, '大型船体を転用した超大型航空母艦の建造能力を獲得'],
       ['jp_i400_seiran', '伊400型潜特型（水中空母）建造計画', 1943, 285, 4, 5, ['jp_midget_sub'], [], { unlockUnits: ['i400_ss'] }, '特殊攻撃機「晴嵐」3機搭載の超大型潜水艦'],
       ['jp_torp_mod7', '九一式航空魚雷 改七（高高度投下）', 1944, 280, 4, 7, ['jp_torp_mod3'], [], { torpedoKey: 'type91_mod7' }, '420kg大型炸薬・高速高高度雷撃対応型'],
 
@@ -430,8 +430,11 @@
   }
 
   function getMaxResearchSlots(factionState, side = 'JP') {
-    const baseSlots = getTreeBaseSide(side) === 'US' ? 3 : 2;
-    return Math.min(4, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0));
+    // 基礎枠は陣営プロファイル（JP2/US3/UK・DE2/小国1）＋研究ボーナス、最大4枠。
+    // プロファイル0の仏印も永久凍結しないよう最低1枠を保証する。
+    const profileSlots = global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[side]?.researchSlots;
+    const baseSlots = Number.isFinite(profileSlots) ? profileSlots : (getTreeBaseSide(side) === 'US' ? 3 : 2);
+    return Math.max(1, Math.min(4, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0)));
   }
 
   function ensureFactionProgression(factionState, side = 'JP', eraYear = 1942) {
@@ -484,6 +487,18 @@
       if ((node.mutuallyExclusive || []).some((ex) => keptExclusive.has(ex))) return false;
       keptExclusive.add(k); return true;
     });
+    // 前提が欠けた解禁ノードを反復除去する（初期付与で前提未達の九五式戦闘機が
+    // 解禁され九七式研究が枠を先取りする問題、排他分岐の子孫だけ残る問題の是正）。
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      const have = new Set(factionState.unlockedTechs);
+      factionState.unlockedTechs = factionState.unlockedTechs.filter((k) => {
+        const missing = (defByKey.get(k)?.prereq || []).some((pk) => defByKey.has(pk) && !have.has(pk));
+        if (missing) pruned = true;
+        return !missing;
+      });
+    }
     recalculateFactionModifiers(factionState, side);
     // 凍結・無効な研究指定は枠を占有しないよう除去する。
     const maxSlots = getMaxResearchSlots(factionState, side);
@@ -1224,6 +1239,12 @@
     (TECH_TREE_DEFS[bs] || []).filter((n) => n.effect?.nukeUnlocked).forEach((n) => visit(n.key));
     NUKE_ANCESTORS[bs] = set;
   });
+  const CORE_WEAPON_NODES = new Set([
+    'jp_wpn_zero_11', 'jp_wpn_zero_21', 'jp_wpn_val', 'jp_wpn_kate', 'jp_wpn_betty',
+    'jp_wpn_ki27', 'jp_wpn_ki43', 'jp_wpn_ki84', 'jp_wpn_chiha', 'jp_wpn_soryu', 'jp_wpn_shimakaze',
+    'us_wpn_f4f3', 'us_wpn_f4f4', 'us_wpn_f6f3', 'us_wpn_f4u1', 'us_wpn_sbd3', 'us_wpn_tbf',
+    'us_wpn_b17e', 'us_wpn_b29', 'us_wpn_p51b', 'us_wpn_sherman', 'us_wpn_cleveland', 'us_wpn_baltimore'
+  ]);
   function scoreAiTechNode(node, baseSide, fState = null, eraYear = 1942, side = baseSide) {
     const isWeapon = String(node.tab || '').startsWith('weapon_') || isWeaponNode(node);
     let score = 100 - (node.tier || 0) * (isWeapon ? 2 : 6);
@@ -1238,7 +1259,9 @@
     if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 38;
     if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side)) score += 500;
     if (NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
-    if (ef.modKit) score += 20;
+    if (ef.modKit) score += 8; // if改修キットは史実基幹兵器より優先しない
+    // 史実基幹兵器（零戦・九九艦爆・九七艦攻・隼・F6F・SBD・B-29・シャーマン等）を優先
+    if (CORE_WEAPON_NODES.has(node.key)) score += 30;
     if (isWeapon) score += 16;
     score += Math.min(24, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 6);
     score += Math.min(40, Math.max(0, eraYear - (node.minYear || eraYear)) * 8); // 遅れている史実兵器を優先
@@ -1337,6 +1360,6 @@
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
     unlockDoctrineByPlayer, setManualTorpedoType, isTorpedoUnlocked, toggleResearchFocus,
-    getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine
+    getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine, scoreAiTechNode
   };
 })(window);

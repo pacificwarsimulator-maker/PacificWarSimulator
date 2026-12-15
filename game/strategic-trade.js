@@ -161,9 +161,17 @@
     const owner = strategicState.playerSide || 'JP';
     if (!Array.isArray(strategicState.tradeContracts)) strategicState.tradeContracts = [];
     if (!Number.isFinite(amountPerTurn)) return { ok: false, reason: '契約量が不正です。' };
-    const cap = getTradeCap(strategicState, partner, resourceKey);
-    const amount = Math.max(0, Math.min(cap, Math.round(amountPerTurn / 50) * 50));
     const existing = strategicState.tradeContracts.find((c) => c.owner === owner && c.partner === partner && c.resourceKey === resourceKey);
+    // 停止中（交戦・禁輸で遮断）の契約は数量変更を受け付けない。無言で書き換えると
+    // 停戦再開時に意図しない量で再開してしまうため、理由付きで拒否する。
+    if (existing && existing.status === 'suspended') {
+      return { ok: false, reason: `${getLogi().ownerLabel?.(partner) || partner}との契約は交戦等により停止中のため変更できません。停戦後に再交渉してください。` };
+    }
+    const cap = getTradeCap(strategicState, partner, resourceKey);
+    if (amountPerTurn > 0 && cap <= 0) {
+      return { ok: false, reason: `${getLogi().ownerLabel?.(partner) || partner}からは現在輸入できません（交戦・禁輸・輸出枠なし）。` };
+    }
+    const amount = Math.max(0, Math.min(cap, Math.round(amountPerTurn / 50) * 50));
     const prevAmount = existing?.amountPerTurn || 0;
     if (existing) existing.amountPerTurn = amount;
     else if (amount > 0) strategicState.tradeContracts.push({ id: `trade_${partner}_${resourceKey}`, owner, partner, resourceKey, amountPerTurn: amount, status: 'active' });
@@ -236,17 +244,35 @@
       const railShare = c.resourceKey === 'coal' ? Math.round(delivered * 0.35) : 0;
       const portShare = delivered - railShare;
       let portStored = 0;
-      const capTotal = ports.reduce((a, b) => a + weightOf(b), 0);
-      if (ports.length && capTotal > 0 && portShare > 0) {
-        // 切り捨て＋端数配分で、配分合計が配送量を超えないようにする
-        const shares = ports.map((port) => {
-          const raw = portShare * weightOf(port) / capTotal;
-          return { base: port, share: Math.floor(raw), frac: raw - Math.floor(raw) };
-        });
-        let remainder = portShare - shares.reduce((acc, x) => acc + x.share, 0);
-        shares.slice().sort((x, y) => y.frac - x.frac).forEach((x) => {
-          if (remainder > 0 && weightOf(x.base) > 0) { x.share += 1; remainder -= 1; }
-        });
+      if (ports.length && portShare > 0) {
+        // 港ごとの空き容量（maxStock-現在量）を上限に、施設重みで比例配分する。
+        // 満杯港の取り分は空きのある他港へ反復再配分し、入り切らない分だけプールへ戻す。
+        const freeOf = (b) => Math.max(0, (b.maxStock?.[c.resourceKey] || 0) - (b[c.resourceKey] || 0));
+        const shares = ports.map((port) => ({ base: port, share: 0, frac: 0 }));
+        let remaining = portShare;
+        for (let iter = 0; iter < 8 && remaining > 0; iter++) {
+          const active = shares.filter((x) => weightOf(x.base) > 0 && x.share < freeOf(x.base));
+          if (!active.length) break;
+          const wTotal = active.reduce((a, x) => a + weightOf(x.base), 0);
+          let assigned = 0;
+          active.forEach((x) => {
+            const raw = remaining * weightOf(x.base) / wTotal;
+            x.frac = raw - Math.floor(raw);
+            const give = Math.min(freeOf(x.base) - x.share, Math.floor(raw));
+            x.share += give; assigned += give;
+          });
+          remaining -= assigned;
+          if (assigned === 0) {
+            // 端数だけが残った場合は空きのある港へ1ずつ配る
+            const sorted = active.slice().sort((x, y) => y.frac - x.frac);
+            let progressed = false;
+            for (const x of sorted) {
+              if (remaining <= 0) break;
+              if (x.share < freeOf(x.base)) { x.share += 1; remaining -= 1; progressed = true; }
+            }
+            if (!progressed) break;
+          }
+        }
         shares.forEach(({ base: b, share }) => {
           if (share > 0) {
             const before = b[c.resourceKey] || 0;

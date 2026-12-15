@@ -1123,11 +1123,17 @@
       const weaponTypes = logistics?.GROUND_WEAPON_TYPES || {};
 
       base.groundUnits.forEach((u) => {
-        if ((u.manpower || 0) <= 0) return;
-        if (u.owner === fleet.owner) {
+        if ((u.manpower || 0) <= 0 || u.marching) return; // 行軍中部隊は拠点砲撃の対象外
+        if (u.owner === fleet.owner || logistics?.isAlliedFaction?.(fleet.owner, u.owner)) {
+          // 自軍・同盟軍は敵損害にせず、流れ弾の誤射損害のみ
           if (rngRandom() < 0.35) { const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22))); u.manpower = Math.max(0, u.manpower - ffLost); friendlyFireCas += ffLost; }
           return;
         }
+        // 非交戦の第三国部隊は敵損害にしない
+        const unitAtWar = battleState && global.SolomonHistorical?.isWarPair
+          ? global.SolomonHistorical.isWarPair(fleet.owner, u.owner, battleState)
+          : u.owner === base.owner;
+        if (!unitAtWar) return;
         const unitRate = rawCasRate * (0.75 + rngRandom() * 0.5), lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
         u.manpower = Math.max(0, u.manpower - lostMen); u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop);
         totalCasualties += lostMen; unitDamages.push(`${u.name}-${lostMen}名`);
@@ -1138,7 +1144,7 @@
           if (lostW > 0) { u.equipment[wk] = Math.max(0, cnt - lostW); destroyedWeapons += lostW; }
         });
       });
-      base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0);
+      base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0 || u.marching);
     }
     if (totalCasualties > 0) {
       const eqNote = destroyedWeapons > 0 ? `・沿岸砲/機関銃${destroyedWeapons}門破壊` : '';
@@ -1226,6 +1232,11 @@
     const fact = factions?.[fleet.owner] || null, prepSpec = fact?.amphibPrep || { nightLandingBonus: 1.0 };
     const lift = computeLandingLift(fleet, base, factions, turn);
     const maxLiftMen = lift.maxLiftMen;
+    // 揚陸上限0（浜辺処理能力の枯渇等）で部隊を揚陸できない場合は成功扱いにしない。
+    // 物資だけが敵拠点備蓄へ入る事故も防ぐ（副作用の前に理由付きで失敗させる）。
+    if (troops.length && maxLiftMen <= 0) {
+      return { ok: false, reason: `${base.short}の浜辺処理能力が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。` };
+    }
     const isNeutral = base.owner === 'NEUTRAL';
     const logs = [];
 
@@ -1350,7 +1361,8 @@
       ? `・${landedUnitNames.join('・')}が${base.short}へ上陸完了。`
       : `【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の海岸へ強行上陸に成功！`);
 
-    if (load && totalSupply > 0) {
+    // 物資揚陸は実際に上陸した部隊か既存の友軍橋頭堡がある場合のみ（失敗時に敵備蓄へ入れない）
+    if (load && totalSupply > 0 && (landedUnits.length > 0 || hasFriendlyBeachhead)) {
       const movedSup = unloadBeachSupplies(supplyCap, isNeutral ? '・物資揚陸' : '・橋頭堡へ初期作戦物資を揚陸');
       base.landingThroughputUsedSupply = (base.landingThroughputUsedSupply || 0) + movedSup;
     }

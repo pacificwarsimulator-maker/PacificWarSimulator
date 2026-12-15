@@ -533,13 +533,17 @@
     items.sort((a, b) => b.priority - a.priority);
     const used = new Array(items.length).fill(false), nodes = [];
     const groupRadius = s < 3.2 ? 44 : 21;
+    // 鎖状連結の肥大化防止: 最大構成員数と種拠点からの半径に上限を置く
+    const maxGroupMembers = 12;
+    const maxSeedDist = s < 3.2 ? 70 : 34;
     for (let i = 0; i < items.length; i++) {
       if (used[i]) continue;
-      // 連結成分でグルーピング（種拠点からの星型だと散らし後に隣接拠点と再び重なる）
       const group = [items[i]]; used[i] = true;
-      for (let qi = 0; qi < group.length; qi++) {
-        for (let j = 0; j < items.length; j++) {
-          if (!used[j] && Math.hypot(items[j].baseX - group[qi].baseX, items[j].baseY - group[qi].baseY) < groupRadius) {
+      for (let qi = 0; qi < group.length && group.length < maxGroupMembers; qi++) {
+        for (let j = 0; j < items.length && group.length < maxGroupMembers; j++) {
+          if (!used[j]
+            && Math.hypot(items[j].baseX - group[qi].baseX, items[j].baseY - group[qi].baseY) < groupRadius
+            && Math.hypot(items[j].baseX - items[i].baseX, items[j].baseY - items[i].baseY) <= maxSeedDist) {
             group.push(items[j]); used[j] = true;
           }
         }
@@ -1560,9 +1564,7 @@
       });
       ctx.restore();
     }
-    const pxPerNm = (getPpd(w, h) / 60) * s;
-    const chosenNm = [25, 50, 100, 150, 200, 300, 500, 1000].find((nm) => nm * pxPerNm >= 48 && nm * pxPerNm <= 120) || 200;
-    const sbW = Math.max(30, Math.min(w * 0.28, chosenNm * pxPerNm));
+    const { nm: chosenNm, widthPx: sbW } = scaleBarSpec(w, h);
     const sbX = w - sbW - 56, sbY = h - 30;
     ctx.save();
     ctx.strokeStyle = 'rgba(155, 214, 255, 0.72)'; ctx.lineWidth = 1.4;
@@ -1612,5 +1614,16 @@
     return best;
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS };
+  // スケールバーは画面中心緯度での東西方向実距離に合わせる（投影のCOS_REFと緯度補正）。
+  // ラベル距離と実幅がずれるクランプはしない。
+  function scaleBarSpec(w, h) {
+    const centerLat = pixelToGeo(w / 2, h / 2, w, h).lat;
+    const cosLat = Math.max(0.2, Math.cos(centerLat * Math.PI / 180));
+    const pxPerNm = getPpd(w, h) * view.scale * COS_REF / (60 * cosLat);
+    const candidates = [10, 15, 25, 50, 100, 150, 200, 300, 500, 1000, 1500];
+    const nm = candidates.slice().sort((a, b) => Math.abs(a * pxPerNm - 80) - Math.abs(b * pxPerNm - 80))[0];
+    return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
+  }
+
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, scaleBarSpec };
 })(window);

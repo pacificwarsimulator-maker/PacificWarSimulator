@@ -607,8 +607,10 @@ try {
   const tokyo=hs.bases.find(b=>b.id==='tokyo'),sendai=hs.bases.find(b=>b.id==='sendai');
   const sapporo=hs.bases.find(b=>b.id==='sapporo'),ominato=hs.bases.find(b=>b.id==='ominato');
   sapporo.cement=9999;sapporo.iron=9999;sapporo.groundUnits.push({id:'eng_test',owner:'JP',name:'工兵隊',category:'engineer',manpower:1000,orgPct:100,equipment:{}});
-  const newLine=hist.startRailwayConstruction(hs,'sapporo','newRail','ominato');
-  check('新線鉄道工事を開始できる',newLine.ok,newLine.reason||'');
+  const seaLine=hist.startRailwayConstruction(hs,'sapporo','newRail','ominato');
+  check('青函海峡の新線鉄道は理由付きで拒否される',!seaLine.ok&&/海峡/.test(seaLine.reason||''),seaLine.reason||'');
+  const newLine=hist.startRailwayConstruction(hs,'sapporo','newRoad','ominato');
+  check('青函連絡船・港湾整備（公路扱い）は開始できる',newLine.ok,newLine.reason||'');
   if(newLine.ok){hist.completeRailwayConstruction(hs,newLine.job,[],'JP');check('新線完成で陸路が追加される',sapporo.landRoutes.some(lr=>lr.to==='ominato')&&ominato.landRoutes.some(lr=>lr.to==='sapporo'));}
   hs.facilityQueue=hs.facilityQueue.filter(q=>q.kind!=='railwayConstruction');const narrow=tokyo.landRoutes.find(lr=>lr.gauge==='narrow'&&lr.kind==='railway');
   const regauge=narrow?hist.startRailwayConstruction(hs,'tokyo','regauge',narrow.railwayId):{ok:false,reason:'対象なし'};
@@ -1438,7 +1440,7 @@ try {
 
 // 表示監査 2026-12-14 回帰: 誤解を招く旧表記・到達不能レイアウトの再発防止
 try {
-  const uiSrc = ['ui/strategic-app.js','ui/strategic-modals.js','ui/tactical-modals.js','ui/tactical-app.js','ui/air-panel.js','strategic.html','index.html']
+  const uiSrc = ['ui/strategic-app.js','ui/strategic-modals.js','ui/tactical-modals.js','ui/tactical-app.js','ui/air-panel.js','ui/common.js','strategic.html','index.html']
     .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
   const css = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
   check('表示: 旧表記（輸出余力/陸上火砲/浜辺処理/陣営コード併記）が残っていない',
@@ -1662,7 +1664,8 @@ try {
   check('ステップ1: ソ連参戦は1945年8月・ノモンハン期は敵対だが全面戦争でない',
     hist.relationOf('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } }) === 'hostile'
     && !hist.isWarPair('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } })
-    && hist.isWarPair('JP', 'SU', { ...st, eraYear: 1945, eraMonth: 8, historical: { diplomacyPairs: {} } }));
+    && hist.isWarPair('JP', 'SU', { ...st, eraYear: 1945, eraMonth: 8, historical: { diplomacyPairs: {}, flags: { pacificWar: true } } })
+    && !hist.isWarPair('JP', 'SU', { ...st, eraYear: 1945, eraMonth: 8, historical: { diplomacyPairs: {}, flags: { pacificWar: false } } }));
   // 海戦二分法解消: 交戦中のソ連艦隊と日本艦隊が検出・解決対象になる
   const stWar = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   stWar.declaredWars = [{ a: 'JP', b: 'SU', year: 1945, month: 8 }];
@@ -3083,6 +3086,129 @@ try {
     && !restoredOldIA.historical.railways['townsville|brisbane']
     && restoredOldIA.historical.railwayRepairPriority === 'townsville|rockhampton');
 } catch (e) { check('インド豪州拠点拡充回帰', false, e.stack); }
+
+
+// 全体総点検 2026-12-15 回帰: 5系統監査の修正が再発しないことを確認する
+try {
+  const hist = globalThis.SolomonHistorical, ai = globalThis.SolomonStrategicAI;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+
+  // 【長期歴史】外国艦に日本水偵が載らない・代替水偵・日本戦車連隊
+  const foreignShips = st.fleets.filter((f) => f.owner !== 'JP').flatMap((f) => f.ships.map((sh) => ({ owner: f.owner, sh })));
+  check('総点検: 外国艦に日本機（九四式水偵等）が搭載されていない',
+    foreignShips.every(({ owner, sh }) => Object.keys(sh.airUnits || {}).every((k) => {
+      const spec = globalThis.SolomonAircraft.AIRCRAFT_TYPES[k];
+      return spec && (spec.owners || [spec.owner]).includes(owner);
+    })));
+  const ukCl = st.fleets.find((f) => f.owner === 'UK')?.ships.find((sh) => sh.name === 'カラドック');
+  const auAv = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === 'アルバトロス');
+  check('総点検: 英豪代理艦の水偵はシーガルVへ置換される',
+    (ukCl?.airUnits?.seagull_v || 0) >= 1 && !(auAv?.airUnits?.alf_94 > 0));
+  const tankRegs = st.bases.flatMap((b) => (b.groundUnits || []).filter((u) => /^tank_\dreg/.test(u.id || '')).map((u) => ({ base: b.id, u })));
+  check('総点検: 日本戦車第1・2・4連隊が1935年配置にあり九七式中戦車を含まない',
+    new Set(tankRegs.map(({ u }) => u.id.split('_').slice(0, 2).join('_'))).size >= 3
+    && tankRegs.some(({ u }) => (u.equipment?.type89_iro || 0) > 0)
+    && tankRegs.every(({ u }) => !u.equipment?.type97_chiha),
+    JSON.stringify(tankRegs.map((t) => t.base)));
+
+  // 【陸海空】信濃名称・P-400 build・支援兵科既定命令
+  check('総点検: 信濃は大和型改装表記で改大鳳型表記が残っていない',
+    !/改大鳳型/.test(src('data/ships-jp.js') + src('data/tech-tree.js'))
+    && /大和型改装/.test(globalThis.SolomonShips.SHIP_CLASSES.shinano_cv.name));
+  check('総点検: P-400に生産buildがある', Boolean(globalThis.SolomonAircraft.AIRCRAFT_TYPES.p400.build));
+  const ground = globalThis.SolomonGround;
+  const mkSupport = (category) => ({ id: 'x', owner: 'JP', category, manpower: 300, orgPct: 100, equipment: {} });
+  check('総点検: 支援兵科の既定命令（偵察・通信・衛生=待機、治安=防御）',
+    ['recon', 'signals', 'medical'].every((c) => ground.getDefaultOperationOrder(mkSupport(c), false) === 'wait')
+    && ground.getDefaultOperationOrder(mkSupport('security'), false) === 'defense');
+
+  // 【技術UIセーブ】研究枠・ki10前提・セーブ正規化
+  const tree = globalThis.SolomonTechTree;
+  check('総点検: 研究枠はプロファイル基準（JP2・US3・FR最低1）',
+    tree.getMaxResearchSlots(st.factions.JP, 'JP') === 2
+    && tree.getMaxResearchSlots(st.factions.US, 'US') === 3
+    && tree.getMaxResearchSlots(st.factions.FR, 'FR') >= 1);
+  check('総点検: 九五式戦闘機が前提未達のまま初期解禁されていない',
+    !(st.factions.JP.unlockedTechs || []).includes('jp_wpn_ki10')
+    || (st.factions.JP.unlockedTechs || []).includes('jp_sci_base_eng'));
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  saved.tradeContracts = null; saved.landConvoys = [null, 3]; saved.eraYear = '9999'; saved.eraMonth = 99; saved.currentTurn = -5;
+  if (saved.fleets[0]) { saved.fleets[0].lat = 'x'; saved.fleets[0].fuel = '120'; }
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  check('総点検: セーブ正規化（配列null・年月・ターン・艦隊数値、形式v2維持）',
+    Array.isArray(restored.tradeContracts) && Array.isArray(restored.landConvoys)
+    && restored.eraYear >= 1935 && restored.eraYear <= 1949 && restored.eraMonth >= 1 && restored.eraMonth <= 12
+    && restored.currentTurn >= 1 && Number.isFinite(restored.fleets[0].lat) && restored.fleets[0].fuel === 120
+    && restored.saveFormatVersion === 2);
+
+  // 【経済外交AI】停止中契約拒否・判断見送り逓増・供与遮断・守備判定
+  const stTrade = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stTrade.tradeContracts = [{ id: 't1', owner: 'JP', partner: 'US', resourceKey: 'crudeOil', amountPerTurn: 100, status: 'suspended' }];
+  const rej = api.setTradeContract(stTrade, 'US', 'crudeOil', 0);
+  check('総点検: 停止中契約の変更は理由付きで拒否される', !rej.ok && /停止中/.test(rej.reason || ''));
+  check('総点検: 判断見送りの再提示間隔が逓増する',
+    hist.decisionRetryTurns('x', 0) === 120 && hist.decisionRetryTurns('x', 1) === 240 && hist.decisionRetryTurns('x', 5) === 480
+    && hist.decisionRetryTurns('thai_burma_railway', 0) === 40);
+  const stAid = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.declareWar(stAid, 'JP', 'US', []);
+  // タイが日本と同盟している状態を外交ペアで再現する
+  const hAid = hist.ensureHistoricalSystems(stAid);
+  hAid.diplomacyPairs = hAid.diplomacyPairs || {};
+  const allyKey = Object.keys(hAid.diplomacyPairs).find((k) => k.includes('JP') && k.includes('TH'));
+  if (allyKey) hAid.diplomacyPairs[allyKey] = { ...hAid.diplomacyPairs[allyKey], alignment: 'ally', relation: 100 };
+  check('総点検: 日本同盟タイへの米供与が遮断される（同盟ペアがある場合）',
+    !allyKey || ai.importSupplyFactor(stAid, 'TH', 'US') === 0, `allyKey=${allyKey}`);
+  const stDef = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.declareWar(stDef, 'JP', 'UK', []);
+  const defBase = stDef.bases.find((b) => b.id === 'singapore') || stDef.bases.find((b) => b.owner === 'UK');
+  const beforeMen = ai.defenderMenOf(defBase, 'JP', stDef);
+  defBase.groundUnits.push({ id: 'uk_extra', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 100, equipment: {} });
+  check('総点検: AI侵攻守備判定に交戦中外国駐留軍が含まれる',
+    ai.defenderMenOf(defBase, 'JP', stDef) === beforeMen + 5000);
+
+  // 【マップ輸送】スケールバー・クラスタ上限・支援装備充足・新線候補
+  const smap = globalThis.SolomonStrategicMap;
+  const bar = smap.scaleBarSpec(900, 400);
+  check('総点検: スケールバーが実距離整合の幅とラベルを持つ',
+    bar && bar.widthPx > 20 && bar.widthPx < 400 && bar.nm > 0);
+  const nodes = smap.computeBaseScreenNodes(st.bases, 900, 400, {});
+  check('総点検: 広域クラスタ構成員が上限12件以内',
+    nodes.every((n) => (n.members?.length || 1) <= 12));
+  const supBase = { groundUnits: [
+    { owner: 'JP', category: 'engineer', manpower: 1000, equipmentFill: 0 },
+    { owner: 'JP', category: 'signals', manpower: 1000, equipmentFill: 1 }
+  ] };
+  check('総点検: 支援兵科は装備不足で効果が逓減する',
+    hist.supportManpower(supBase, 'JP', 'engineer') === 500
+    && hist.supportManpower(supBase, 'JP', 'signals') === 1000);
+  const candSapporo = hist.railwayConstructionCandidates(st, 'sapporo');
+  check('総点検: 青函候補は連絡船整備としてのみ出て軌間が明示される',
+    candSapporo.every((c) => c.kind !== 'newRail' || c.targetBaseId !== 'ominato')
+    && hist.NEW_LINE_CANDIDATES.every((c) => Boolean(c.gauge)));
+
+  // 配線の回帰（ソース確認: 実経路で再現しにくい分岐）
+  const wiring = [
+    ['貿易配送の港空き容量再配分', 'game/strategic-trade.js', /free/],
+    ['中間目標の期限後遡及防止', 'game/historical-systems.js', /pastDeadline/],
+    ['declaredWars同期', 'game/historical-systems.js', /declaredWars/],
+    ['仏印使用権の所有者確認', 'game/historical-systems.js', /owner === 'FR'|owner==='FR'/],
+    ['AI前線補充の陣営上限とコスト', 'game/strategic-ai.js', /factionAirRoom/],
+    ['対抗射撃の二重発砲防止', 'data/ground.js', /counterArtillery/],
+    ['車両損耗の保有数比例', 'data/ground.js', /armorAttrition/],
+    ['二段索敵twoStage転送', 'data/aircraft.js', /twoStage/],
+    ['遅延フライトのセンサー除外', 'game/recon-combat.js', /delayTurns/],
+    ['海戦クラスタ直径上限', 'game/tactical-transition.js', /900/],
+    ['戦略ターン火災浸水処理', 'game/strategic-economy.js', /processShipTurnDamage/],
+    ['石炭二重消費防止', 'game/strategic-economy.js', /coalBudget|coalRatio/],
+    ['鉄道ロック送出元基準と真水配分', 'game/strategic-transport.js', /fromBaseId/],
+    ['輸送停止と奪還後再開', 'game/strategic-transport.js', /suspended/],
+    ['モーダル失敗トースト共通化', 'ui/common.js', /showFailureToast/],
+    ['南方表示/4', 'ui/strategic-modals.js', /\/4/]
+  ];
+  wiring.forEach(([name, file, re]) => check(`総点検配線: ${name}`, re.test(src(file))));
+} catch (e) { check('全体総点検回帰', false, e.stack); }
+
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

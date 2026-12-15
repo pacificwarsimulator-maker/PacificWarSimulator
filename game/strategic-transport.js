@@ -118,7 +118,7 @@
 
     const lockedExportPairs = new Set();
     (strategicState.landConvoys || []).forEach((lc) => {
-      if (!lc.active) return;
+      if (!lc.active || lc.suspended) return; // 停止中航路は自動配分をロックしない
       (lc.resources || []).forEach((rk) => lockedExportPairs.add(`${lc.fromBaseId}:${rk}`));
     });
 
@@ -127,7 +127,7 @@
       { key: 'crudeOil', needFac: 'refinery', batch: 160 },
       { key: 'ironOre',  needFac: 'steelWorks', batch: 180 },
       { key: 'scrapIron', needFac: 'steelWorks', batch: 160 },
-      { key: 'coal',     needFac: 'steelWorks', batch: 180 },
+      { key: 'coal',     needFacs: ['steelWorks', 'syntheticFuel'], batch: 180 },
       { key: 'machineTools', needFacs: ['militaryFactory', 'civilianFactory'], batch: 60 },
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
       { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], batch: 110 },
@@ -137,7 +137,8 @@
       { key: 'avgas',    needAir: true, batch: 80 },
       { key: 'ammo',     needPort: true, batch: 120 },
       { key: 'cement',   needPort: true, batch: 100 },
-      { key: 'food',     needPort: true, batch: 120 }
+      { key: 'food',     needPort: true, batch: 120 },
+      { key: 'water',    needPort: true, batch: 100 }
     ];
 
     railways.forEach((rw) => {
@@ -155,7 +156,8 @@
         else if (aWant && !bWant && (b[k] || 0) > 40) { src = b; dst = a; }
         else if (aWant === bWant && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
         else if (aWant === bWant && (b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
-        if (!src || !dst || lockedExportPairs.has(`${dst.id}:${k}`)) return;
+        // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
+        if (!src || !dst || lockedExportPairs.has(`${src.id}:${k}`)) return;
 
         const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
         // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
@@ -279,24 +281,25 @@
 
     const remaining = [];
     strategicState.landConvoys.forEach((lc) => {
-      if (!lc.active) { remaining.push(lc); return; }
       const fromBase = baseMap.get(lc.fromBaseId), toBase = baseMap.get(lc.toBaseId);
-      if (!fromBase || !toBase || !isFriendly(fromBase.owner, lc.owner) || !isFriendly(toBase.owner, lc.owner)) {
-        lc.active = false;
+      const routeUsable = fromBase && toBase && isFriendly(fromBase.owner, lc.owner) && isFriendly(toBase.owner, lc.owner)
+        ? findLandTransportPath(strategicState, fromBase.id, toBase.id, lc.owner) : null;
+      if (!lc.active || lc.suspended) {
+        // 占領・分断で停止した航路は奪還・経路復旧で再開する（旧セーブの active=false も含む）。
+        // 輸送中貨物は敵へ渡さず保持したまま再開後に配送する。
+        if (routeUsable && (!lc.oneWay || lc.inTransitCargo)) {
+          lc.active = true; lc.suspended = false;
+          if (lc.owner === playerSide) logs.push(`【陸路輸送再開】${lc.name}は拠点・経路の回復により輸送を再開しました${lc.inTransitCargo ? '（保持していた輸送中貨物も配送します）' : ''}。`);
+        } else { remaining.push(lc); return; }
+      }
+      if (!routeUsable) {
+        lc.suspended = true;
         lc.backlog = 0;
-        if (lc.owner === playerSide) logs.push(`【陸路輸送停止】${lc.name}の拠点が敵軍に占領されたため輸送を停止しました。`);
+        if (lc.owner === playerSide) logs.push(`【陸路輸送停止】${lc.name}は拠点占領・経路分断のため一時停止しました（輸送中貨物は保持し、奪還・復旧後に再開します）。`);
         remaining.push(lc);
         return;
       }
-
-      const pathCheck = findLandTransportPath(strategicState, fromBase.id, toBase.id, lc.owner);
-      if (!pathCheck) {
-        lc.active = false;
-        lc.backlog = 0;
-        if (lc.owner === playerSide) logs.push(`【陸路遮断】${lc.name}の経由路線が分断されたため輸送を停止しました。`);
-        remaining.push(lc);
-        return;
-      }
+      const pathCheck = routeUsable;
       lc.pathNodeIds = pathCheck.nodeIds;
       lc.pathSummary = pathCheck.pathSummary;
       lc.transitTurns = pathCheck.transitTurns;
@@ -463,16 +466,21 @@
     const playerSide = strategicState.playerSide || 'JP', curTurn = strategicState.currentTurn || 1;
 
     strategicState.autoConvoys.forEach((ac) => {
-      if (!ac.active) return;
+      if (!ac.active && !ac.suspended) return;
       const fleet = (strategicState.fleets || []).find((f) => f.id === ac.fleetId && (f.ships || []).some((sh) => !sh.sunk));
       const fromBase = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId);
       const toBase = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
-      if (!fleet || !fromBase || !toBase) { ac.active = false; return; }
+      if (!fleet || !fromBase || !toBase) { ac.active = false; ac.suspended = false; return; }
 
       if (!isFriendly(fromBase.owner, fleet.owner) || !isFriendly(toBase.owner, fleet.owner)) {
-        ac.active = false;
-        if (fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため運航を停止しました。`);
+        // 寄港地占領では航路を消さず一時停止し、奪還後に再開する（貨物は艦隊に保持）
+        if (!ac.suspended && fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため一時停止しました（奪還後に再開します）。`);
+        ac.suspended = true;
         return;
+      }
+      if (ac.suspended) {
+        ac.suspended = false; ac.active = true;
+        if (fleet.owner === playerSide) logs.push(`【自動航路再開】${ac.name}は寄港地の回復により運航を再開しました。`);
       }
 
       const cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 400 };
@@ -572,7 +580,8 @@
         return;
       }
 
-      if (distToOrigin <= 28 && !fleet.waypoints?.length) {
+      if (distToOrigin <= 28 && (ac.departedTurn ?? -1) < curTurn) {
+        fleet.waypoints = []; // 積出港にいる場合は旧waypointで空船出港しない
         const legResources = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
         if ((logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0) <= 10) {
           const loaded = loadFrom(originBase, legResources, targetBase);
@@ -592,10 +601,14 @@
       }
 
       if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) {
-        fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[targetBase.lat,targetBase.lon]) || [[targetBase.lat,targetBase.lon]];
+        // 空船で積出港にも揚陸港にもいない場合は、揚陸港ではなく積出港へ向かう
+        const cargoTotal = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+        const legResources = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
+        const dest = (cargoTotal <= 10 && legResources?.length) ? originBase : targetBase;
+        fleet.dockedBaseId = null; fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat,fleet.lon],[dest.lat,dest.lon]) || [[dest.lat,dest.lon]];
       }
     });
-    strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active);
+    strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active || ac.suspended);
   }
 
   // === 隘路通知の集約: 原料不足拠点・鉄道容量逼迫・陸路繰越を参謀報告へまとめる ===

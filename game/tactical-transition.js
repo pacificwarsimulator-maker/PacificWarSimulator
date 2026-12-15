@@ -34,11 +34,33 @@ const year = state.eraYear || 1935, month = state.eraMonth || 1;
 const fleets = state.fleets.filter((f) =>!f.dockedBaseId && fleetAlive(f) && isActionable(f));
 const parent = new Map(fleets.map((f) => [f.id, f.id]));
 const find = (id) => { let r = id; while (parent.get(r)!== r) r = parent.get(r); return r;};
-const union = (a, b) => { const ra = find(a), rb = find(b); if (ra!== rb) parent.set(ra, rb);};
+const membersOf = new Map(fleets.map((f) => [f.id, [f]]));
+// 鎖状連結でクラスタ直径が無制限に肥大化しないよう、連結後の最大艦隊間距離に上限を置く。
+// また中立第三艦隊を鎖の橋にしない（同一・同盟・交戦ペアのみ連結する）。
+const MAX_CLUSTER_DIAMETER_NM = 900;
+const pairs = [];
 for (let i = 0; i < fleets.length; i++) for (let j = i + 1; j < fleets.length; j++) {
 const a = fleets[i], b = fleets[j];
-if (logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= CONTACT_RADIUS_NM) union(a.id, b.id);
+const d = logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
+if (d > CONTACT_RADIUS_NM) continue;
+const meaningful = a.owner === b.owner || logi.isAlliedFaction?.(a.owner, b.owner)
+|| logi.areFactionsAtWar(a.owner, b.owner, year, month);
+if (meaningful) pairs.push({ a, b, d });
 }
+pairs.sort((x, y) => x.d - y.d);
+pairs.forEach(({ a, b }) => {
+const ra = find(a.id), rb = find(b.id);
+if (ra === rb) return;
+const merged = [...membersOf.get(ra), ...membersOf.get(rb)];
+let diameter = 0;
+for (let i = 0; i < merged.length && diameter <= MAX_CLUSTER_DIAMETER_NM; i++)
+for (let j = i + 1; j < merged.length; j++)
+diameter = Math.max(diameter, logi.calcNauticalMiles(merged[i].lat, merged[i].lon, merged[j].lat, merged[j].lon));
+if (diameter > MAX_CLUSTER_DIAMETER_NM) return;
+parent.set(ra, rb);
+membersOf.set(rb, merged);
+membersOf.delete(ra);
+});
 const clusters = new Map();
 fleets.forEach((f) => { const r = find(f.id); if (!clusters.has(r)) clusters.set(r, []); clusters.get(r).push(f);});
 
@@ -337,8 +359,8 @@ const a = afterShips.get(key) || afterShips.get(shipKey(b.owner, b, 0));
 const sunk = !a || Boolean(a.sh.sunk);
 const dmgAfter = sunk ? 100 : shipDamagePct(a.sh);
 if (b.sunk) return; // 戦闘前から沈没していた艦は報告対象外
-if (!sunk && dmgAfter <= b.dmg) return;
-// 被弾内訳は艦の damageLedger の戦闘前後差分（厳密記録）
+// 被弾内訳は艦の damageLedger の戦闘前後差分（厳密記録）。
+// 修理・丸めで損傷率が増えていなくても、台帳差分がある艦は報告に載せる。
 const CATS = ['gun','torp','bomb','strafe','depth','mine','fire','flood','explosion','other'];
 const hits = {}, damageBy = {};
 CATS.forEach((cat) => {
@@ -346,6 +368,8 @@ const beforeRec = b.ledger?.[cat] || {}, afterRec = a?.sh?.damageLedger?.[cat] |
 hits[cat] = Math.max(0, (afterRec.hits || 0) - (beforeRec.hits || 0));
 damageBy[cat] = Math.round(Math.max(0, (afterRec.dmg || 0) - (beforeRec.dmg || 0)) / Math.max(1, a?.sh?.parts?.length || 20)); // 区画hp合計→艦損傷%換算
 });
+const ledgerDiff = CATS.some((cat) => hits[cat] > 0 || damageBy[cat] > 0);
+if (!sunk && dmgAfter <= b.dmg && !ledgerDiff) return;
 // 台帳が無い旧セーブ等で沈没した場合は沈没理由のカテゴリで説明する（全0にしない）
 if (sunk && CATS.every((cat) => hits[cat] === 0 && damageBy[cat] === 0)) {
 const reason = a?.sh?.sunkReason || '';

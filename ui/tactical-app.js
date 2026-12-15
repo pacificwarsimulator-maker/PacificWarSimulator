@@ -109,6 +109,7 @@
   cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
 
   function addLog(text) {
+    window.SolomonCommonUI?.maybeShowFailureToast?.(text); // モーダル背後の失敗を上部トーストで見せる
     if (isStrategicCampaignBattle && Array.isArray(battleState.battleLog) && battleState.battleLog.length < 600) battleState.battleLog.push(text);
     if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
     const blk = turnLogs[0], { cat, cls } = classifyLogEntry(text);

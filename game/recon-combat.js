@@ -10,7 +10,7 @@
     if (!hiddenBases.length) return logs;
 
     const fFleets = (fleets || []).filter((f) => (f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide)) && (f.ships || []).some((s) => !s.sunk));
-    const fFlights = (airFlights || []).filter((fl) => fl.owner === playerSide || logi.isAlliedFaction?.(fl.owner, playerSide));
+    const fFlights = (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0 && (fl.owner === playerSide || logi.isAlliedFaction?.(fl.owner, playerSide))); // 発進待ち（二段索敵第二波）はセンサーにしない
     const sigintBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
     const pScale = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
@@ -46,7 +46,7 @@
     const watchtowers = list.filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && logi.isPlayableFaction?.(b.owner));
     const mul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
-    (airFlights || []).forEach((fl) => watchtowers.forEach((wt) => {
+    (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0).forEach((fl) => watchtowers.forEach((wt) => {
       if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
       const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
       if (dist <= Math.round((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul)) {
@@ -227,7 +227,7 @@
     activeObservers.forEach((observer) => {
       const fBases = list.filter((b) => isAllied(b.owner, observer) && baseGuard.get(b.id) > 0);
       const fFleets = (fleets || []).filter((f) => isAllied(f.owner, observer));
-      const fFlights = (airFlights || []).filter((fl) => isAllied(fl.owner, observer));
+      const fFlights = (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0 && isAllied(fl.owner, observer));
 
       (fleets || []).filter((f) => isEnemy(f.owner, observer)).forEach((ef) => {
         const intel = ef.intel[observer], prevVis = Boolean(intel.visible);

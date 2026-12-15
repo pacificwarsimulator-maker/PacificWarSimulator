@@ -135,11 +135,7 @@
         else if (COMBAT_LOG_TAGS.some((t) => text.includes(t))) k = 'combat';
         else if (text.startsWith('【')) k = 'tech';
       } logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: k});
-if (document.querySelector('.modal-backdrop.open') && (opts?.failure || /(不可|不足|できません|失敗|上限|満杯|選んでください|ありません|未開発|対象外|無効|足りません|到達しています)/.test(text))) {
-document.querySelector('.toast-notice')?.remove();
-const toast = document.createElement('div'); toast.className = 'toast-notice'; toast.textContent = text;
-document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
-}
+window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       if (logs.length > 90) logs.pop();
       $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
     }

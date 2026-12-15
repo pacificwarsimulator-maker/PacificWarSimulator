@@ -316,7 +316,7 @@ canvas:active { cursor: grabbing; }
 .report-table { min-width: 560px;}
 .report-table th,.report-table td { padding: 2px 4px; white-space: nowrap;}
 .report-table td.state-cell { white-space: normal;}
-.toast-notice { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20000; max-width: min(92vw, 520px); background: rgba(69,10,10,0.96); border: 1px solid #f87171; color: #fee2e2; border-radius: 6px; padding: 8px 12px; font-size: 12px; font-weight: bold; box-shadow: 0 6px 20px rgba(0,0,0,0.6); pointer-events: none;}
+.toast-notice { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20000; max-width: min(92vw, 520px); background: rgba(69,10,10,0.96); border: 1px solid #f87171; color: #fee2e2; border-radius: 6px; padding: 8px 12px; font-size: 12px; font-weight: bold; box-shadow: 0 6px 20px rgba(0,0,0,0.6); pointer-events: none;}
 @media (max-height: 500px) {
 .zoom-controls { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px;}
 .zoom-btn { width: 34px; height: 34px;}

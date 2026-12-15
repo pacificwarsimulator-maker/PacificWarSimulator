@@ -232,7 +232,27 @@
     };
   }
 
+  // モーダル表示中の失敗通知を画面上部（操作ボタンを覆わない位置）に表示する共通トースト
+  function showFailureToast(text) {
+    document.querySelector('.toast-notice')?.remove();
+    const toast = document.createElement('div');
+    toast.className = 'toast-notice';
+    toast.textContent = text;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 4200);
+  }
+  const FAILURE_TEXT_RE = /(不可|不足|できません|失敗|上限|満杯|選んでください|ありません|未開発|対象外|無効|足りません|到達しています)/;
+  function maybeShowFailureToast(text, force = false) {
+    if (document.querySelector('.modal-backdrop.open') && (force || FAILURE_TEXT_RE.test(String(text)))) {
+      showFailureToast(text);
+      return true;
+    }
+    return false;
+  }
+
   global.SolomonCommonUI = {
+    showFailureToast,
+    maybeShowFailureToast,
     $,
     bindAll,
     openModal,

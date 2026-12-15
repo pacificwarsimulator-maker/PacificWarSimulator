@@ -341,6 +341,10 @@
             flipDist.set(fb.id, chainDist);
             fb.owner = majority[0];
             fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
+            // 旧所有者の航空機・常設命令・使用権を敵拠点に残さない
+            fb.airUnits = {};
+            delete fb.airStandingOrder;
+            if (fb.accessOwner && fb.accessOwner !== fb.owner) delete fb.accessOwner;
             pending.delete(fb.id); pool.set(fb.id, fb); st.bases.push(fb); progressed = true;
           }
         }
@@ -414,6 +418,47 @@
       const seenBaseIds = new Set();
       parsed.bases = parsed.bases.filter((b) => b && knownBaseIds.has(b.id) && !seenBaseIds.has(b.id) && seenBaseIds.add(b.id));
     }
+    // セーブ正規化: 配列null・年月/ターン異常値・艦隊数値を有限・範囲内へ寄せる（v2維持）
+    const numOr = (v, d) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return Number.isFinite(n) ? n : d; };
+    ['tradeContracts', 'landConvoys', 'autoConvoys', 'airFlights', 'combatMarkers',
+     'declaredWars', 'pendingEncounters', 'triggeredEventIds', 'buildQueue',
+     'facilityQueue', 'factoryQueue'].forEach((k) => {
+      if (!Array.isArray(parsed[k])) parsed[k] = [];
+      parsed[k] = parsed[k].filter((x) => x && typeof x === 'object');
+    });
+    parsed.eraYear = Math.max(1935, Math.min(1949, Math.round(numOr(parsed.eraYear, 1935))));
+    parsed.eraMonth = Math.max(1, Math.min(12, Math.round(numOr(parsed.eraMonth, 1))));
+    parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
+    (parsed.fleets || []).forEach((f) => {
+      if (!f || typeof f !== 'object') return;
+      f.lat = Math.max(-90, Math.min(90, numOr(f.lat, 0)));
+      f.lon = Math.max(-180, Math.min(180, numOr(f.lon, 0)));
+      f.fuel = Math.max(0, numOr(f.fuel, 0));
+      f.maxFuel = Math.max(0, numOr(f.maxFuel, f.fuel));
+      f.ammoPct = Math.max(0, Math.min(100, numOr(f.ammoPct, 100)));
+      f.waterPct = Math.max(0, Math.min(100, numOr(f.waterPct, 100)));
+      if (!Array.isArray(f.ships)) f.ships = [];
+      if (!Array.isArray(f.waypoints)) f.waypoints = [];
+      if (f.cargoLoad && typeof f.cargoLoad === 'object') {
+        Object.keys(f.cargoLoad).forEach((k) => { f.cargoLoad[k] = Math.max(0, numOr(f.cargoLoad[k], 0)); });
+      }
+      f.ships.forEach((sh) => {
+        if (!sh || typeof sh !== 'object') return;
+        ['torpCount', 'midgetCount', 'landingCraftLost', 'counterFloodCount'].forEach((k) => {
+          if (sh[k] !== undefined) sh[k] = Math.max(0, Math.round(numOr(sh[k], 0)));
+        });
+        if (sh.listDeg !== undefined) sh.listDeg = Math.max(-45, Math.min(45, numOr(sh.listDeg, 0)));
+        if (sh.airUnits && typeof sh.airUnits === 'object') {
+          Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
+        }
+        if (Array.isArray(sh.parts)) sh.parts.forEach((p) => {
+          if (!p || typeof p !== 'object') return;
+          p.hp = Math.max(0, Math.min(100, numOr(p.hp, 100)));
+          p.fire = Math.max(0, Math.min(2, Math.round(numOr(p.fire, 0))));
+          p.flood = Math.max(0, Math.min(2, Math.round(numOr(p.flood, 0))));
+        });
+      });
+    });
     migrateStrategicBasesTo12Resources(parsed);
     // 各種キューの工期を有限・非負へ正規化（NaNで永久に完了しない事故防止）
     ['buildQueue', 'facilityQueue', 'factoryQueue'].forEach((qk) => {
@@ -526,6 +571,8 @@
       : Math.max(0.55, Math.min(1, 0.55 + 0.45 * Math.min(1, ((projected.machineTools || 0) / machineNeed) / 20)));
 
     let coalBurn = 0;
+    // 石炭予算: 製鉄と人造石油で同じ在庫を二重に数えない（残量に対して順に配分）
+    let coalBudget = (projected.coal || 0) / Math.max(0.01, prodMul);
     Object.values(recipes).forEach((rec) => {
       const totalLv = ind[rec.facilityKey] || 0;
       if (totalLv <= 0) return;
@@ -537,7 +584,7 @@
       const scrapEff = isSteel ? 0.55 + 0.45 * scrapRatio : 1;
       const coalNeedPerLv = isSteel ? 70 : rec.facilityKey === 'syntheticFuel' ? 100 : 0;
       const coalRatio = coalNeedPerLv > 0
-        ? Math.min(1, (projected.coal || 0) / Math.max(1, coalNeedPerLv * effLv)) : 1;
+        ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
       let inputRatio = 1.0;
       if (rec.inputKey && rec.inputPerLv > 0) {
         const perLvNeed = isSteel ? rec.inputPerLv - 40 * scrapRatio : rec.inputPerLv;
@@ -548,7 +595,10 @@
         if (isSteel) addConsumedActual('scrapIron', Math.round(SCRAP_PER_STEEL_LV * effLv * scrapRatio * inputRatio * coalRatio));
       }
       const machineMul = ['ammoFactory', 'cementPlant'].includes(rec.facilityKey) ? machineFactor : 1;
-      if (coalNeedPerLv > 0) coalBurn += coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
+      if (coalNeedPerLv > 0) {
+        const burn = coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
+        coalBurn += burn; coalBudget -= burn;
+      }
       const scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul;
       Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
         addProducedStored(outKey, perLv * scale);
@@ -631,6 +681,7 @@
       });
 
       let coalBurn = 0;
+      let coalBudget = (b.coal || 0) / Math.max(0.01, prodMul); // 製鉄・人造石油で石炭在庫を二重消費しない
       Object.values(recipes).forEach((rec) => {
         const totalLv = ind[rec.facilityKey] || 0;
         if (totalLv <= 0) return;
@@ -642,7 +693,7 @@
 
         let inputRatio = 1.0, shortageKey = null, shortageLabel = null, scrapEff = 1;
         const coalNeedPerLv = rec.facilityKey === 'steelWorks' ? 70 : rec.facilityKey === 'syntheticFuel' ? 100 : 0;
-        const coalRatio = coalNeedPerLv > 0 ? Math.min(1, (b.coal || 0) / Math.max(1, coalNeedPerLv * effLv)) : 1;
+        const coalRatio = coalNeedPerLv > 0 ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
         const isSteel = rec.facilityKey === 'steelWorks';
         const scrapRatio = isSteel ? getSteelScrapRatio(b, effLv) : 1;
         if (isSteel) {
@@ -669,7 +720,10 @@
         }
 
         const machineMul = ['ammoFactory', 'cementPlant'].includes(rec.facilityKey) ? getMachineToolFactor(b) : 1;
-        if (coalNeedPerLv > 0) coalBurn += coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
+        if (coalNeedPerLv > 0) {
+          const burn = coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
+          coalBurn += burn; coalBudget -= burn;
+        }
         const scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul, outParts = [];
         Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
           const gain = Math.round(perLv * scale);
@@ -961,6 +1015,25 @@
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
       const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []);
       reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
+    }
+
+    // 火災・浸水艦の応急処置を戦略ターンでも進める（従来は永続した）。
+    // 72時間分をそのまま回すと鎮火/沈没が確定しすぎるため、1日分相当の24刻みに圧縮する。
+    if (shipApi?.processShipTurnDamage) {
+      (strategicState.fleets || []).forEach((f) => {
+        (f.ships || []).forEach((sh) => {
+          if (sh.sunk || !(sh.parts || []).some((p) => (p.fire || 0) > 0 || (p.flood || 0) > 0)) return;
+          const shipLogs = [];
+          for (let step = 0; step < 24 && !sh.sunk
+            && (sh.parts || []).some((p) => (p.fire || 0) > 0 || (p.flood || 0) > 0); step++) {
+            shipLogs.push(...shipApi.processShipTurnDamage(sh));
+          }
+          if (f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide)) {
+            logs.push(...shipLogs.slice(0, 6));
+            if (sh.sunk) logs.push(`【沈没】${sh.name}は火災・浸水の進行により沈没しました。`);
+          }
+        });
+      });
     }
 
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];

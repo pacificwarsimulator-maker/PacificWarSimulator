@@ -353,6 +353,9 @@
     if (profile.dominantBranch === 'armor') return isDefender ? 'defense' : 'encircle';
     if (profile.dominantBranch === 'antiAir') return 'defense';
     if (profile.dominantBranch === 'logistics' || profile.dominantBranch === 'heavyMachinery' || profile.dominantBranch === 'landingCraft') return 'wait';
+    // 支援兵科を歩兵として突撃させない（偵察・通信・衛生は待機、治安は守備）
+    if (['recon', 'signals', 'medical'].includes(profile.dominantBranch)) return 'wait';
+    if (profile.dominantBranch === 'security') return 'defense';
     return isDefender ? 'defense' : 'attack';
   }
 
@@ -679,9 +682,11 @@
       { side: defSide, units: defNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: attNow, isAttacker: false }
     ].map((plan) => ({ ...plan, power: artilleryPowerOf(plan.units) })).filter((plan) => plan.units.length);
     let attackerBombardEffectivePower = 0;
+    // 対抗射撃は砲撃命令で既に発砲している砲兵を除く（同一砲兵の二重発砲防止）。
+    // 防御・待機等の砲兵は従来通り対抗射撃できる。
     const counterArtillery = {
-      [attSide]: artilleryPowerOf(attNow.filter((u) => orderOf.get(u) !== 'retreat')),
-      [defSide]: artilleryPowerOf(defNow.filter((u) => orderOf.get(u) !== 'retreat'))
+      [attSide]: artilleryPowerOf(attNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u)))),
+      [defSide]: artilleryPowerOf(defNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u))))
     };
 
     bombardPlans.forEach((plan) => {
@@ -715,6 +720,10 @@
         logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃。${ownerLabel(enemySide)}側に約${lost}名の損害と組織率低下${extras.length ? `、${extras.join('・')}` : ''}。弾薬消費${Math.round(ammoNeed * ammoRatio)}/${ammoNeed}${ammoRatio < 1 ? '（不足で効果低下）' : ''}。`);
       }
 
+      if (enemyCounterPower <= 0 && bombardPlans.some((p) => p.side === enemySide) && showLog) {
+        // 敵砲兵自身が砲撃命令で応射している場合、その火力は敵側の砲撃計画で解決済み（二重発砲させない）
+        logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵は砲撃命令で応射中（損害は${ownerLabel(enemySide)}側の砲撃として解決）。`);
+      }
       if (enemyCounterPower > 0) {
         const counterLossRaw = Math.min(menOf(plan.units) * 0.12, enemyCounterPower * 0.30 * scale * (0.85 + rngRandom() * 0.3));
         const counterLost = damageUnits(plan.units, Math.round(counterLossRaw), Math.min(12, (2 + enemyCounterPower / 70) * scale), { bombard: 1 });
@@ -936,11 +945,27 @@
           if (isAllied(u.owner, playerSide)) logs.push(`・${u.name}の重要塞砲は${terrain.label}を牽引できず、分解搬送で最低限の速度で前進しています。`);
         }
         u.marching.progressNm = Number(((u.marching.progressNm || 0) + marchSpeedPerHour(u, terrain)).toFixed(2));
-        if (terrain.armorAttrition > 0 && u.equipment && rngRandom() < terrain.armorAttrition) {
-          const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
-          if (armorKey) {
-            u.equipment[armorKey] -= 1;
-            if (isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${GROUND_WEAPON_TYPES[armorKey].name}1両が故障・落伍しました。`);
+        if (terrain.armorAttrition > 0 && u.equipment) {
+          // 車両損耗は保有数に比例させる（従来は保有数によらず最大1両）。
+          // 期待値=保有数×損耗率/10（毎時判定のため）、整数部＋端数確率で決め保有キーへ比例配分する。
+          const vehicleKeys = Object.keys(u.equipment).filter((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
+          const totalVehicles = vehicleKeys.reduce((a, wk) => a + u.equipment[wk], 0);
+          if (totalVehicles > 0) {
+            const expected = totalVehicles * terrain.armorAttrition / 10;
+            let losses = Math.floor(expected) + (rngRandom() < (expected - Math.floor(expected)) ? 1 : 0);
+            losses = Math.min(totalVehicles, losses);
+            if (losses > 0) {
+              let left = losses;
+              const detail = [];
+              vehicleKeys.forEach((wk, idx) => {
+                if (left <= 0) return;
+                const share = idx === vehicleKeys.length - 1 ? left
+                  : Math.min(u.equipment[wk], Math.round(losses * u.equipment[wk] / totalVehicles));
+                const take = Math.min(u.equipment[wk], share, left);
+                if (take > 0) { u.equipment[wk] -= take; left -= take; detail.push(`${GROUND_WEAPON_TYPES[wk].name}${take}両`); }
+              });
+              if (detail.length && isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${detail.join('・')}が故障・落伍しました。`);
+            }
           }
         }
         if (u.marching.progressNm >= (u.marching.totalNm || 15)) arrivingUnits.add(u);

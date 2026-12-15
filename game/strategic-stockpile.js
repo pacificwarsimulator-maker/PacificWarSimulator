@@ -163,7 +163,7 @@
         if (['CV', 'CVL', 'CVE'].includes(sc?.role) && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
         if (!['CV', 'CVL', 'CVE'].includes(sc?.role) && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
 
-        airApi?.initShipAirUnits?.(ship);
+        airApi?.initShipAirUnits?.(ship, chk.playerSide);
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
         if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機をプールへ回収してください）。` };
 

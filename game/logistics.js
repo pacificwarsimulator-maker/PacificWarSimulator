@@ -870,7 +870,7 @@
   const cloneFleetDef = (def, maxShips) => {
     const ships = (def.ships || []).map((sh) => {
       const c = { ...sh, mods: [...(sh.mods || [])], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
-      global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c);
+      global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c, def.owner);
       return c;
     });
     const rawTroops = def.troopLoad !== undefined ? def.troopLoad : DEFAULT_TROOP_LOADS[def.id];

@@ -209,6 +209,17 @@
     const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
     const groundCat = world.getAvailableGroundCatalog?.(strategicState, side) || [];
     const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0;
+    // 陣営全体の航空機上限: 自軍基地容量の85%と搭乗員充足（1機あたり2名・10%余裕）の
+    // 小さい方まで。生産拠点補充と前線補充で同じ枠を共有し、無制限増殖を防ぐ。
+    const factionAirCap = (strategicState.bases || []).filter((b) => b.owner === side)
+      .reduce((a, b) => a + (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0), 0);
+    const factionAirTotal = global.SolomonHistorical?.countAircraft
+      ? global.SolomonHistorical.countAircraft(strategicState, side)
+      : (strategicState.bases || []).filter((b) => b.owner === side)
+        .reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0), 0);
+    const aircrewPool = strategicState.historical?.mobilization?.[side]?.aircrew;
+    const crewCap = Number.isFinite(aircrewPool) && aircrewPool > 0 ? Math.floor(aircrewPool * 1.1 / 2) : Infinity;
+    let factionAirRoom = Math.max(0, Math.min(Math.floor(factionAirCap * 0.85), crewCap) - factionAirTotal);
 
     // 拠点で直接航空隊・守備隊を補充（AIは自国拠点の資材を直接消費して配備）
     prodBases.slice().sort((a, b) => ((b.industry?.militaryFactory || 0) - (a.industry?.militaryFactory || 0)) || ((b.portLv || 0) - (a.portLv || 0))).slice(0, 3).forEach((b) => {
@@ -218,8 +229,9 @@
       if (airCap > totalAir + 6 && compatCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
         const pick = compatCat[Math.floor(rngRandom() * compatCat.length)];
         const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'aircraft') ?? 1;
-        const addCnt = Math.min(Math.max(1, Math.round((pick.lotSize || 6) * allocMul)), airCap - totalAir);
+        const addCnt = Math.min(Math.max(1, Math.round((pick.lotSize || 6) * allocMul)), airCap - totalAir, factionAirRoom);
         if (addCnt > 0) {
+          factionAirRoom -= addCnt;
           b.aluminum = Math.max(0, (b.aluminum || 0) - 65);
           b.avgas = Math.max(0, (b.avgas || 0) - 40);
           airApi?.initBaseAirUnits?.(b);
@@ -253,16 +265,22 @@
     if (atWar && airCat.length) {
       const frontBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.airbaseLv || 0) >= 2 && (b.runwayDamage || 0) < 70);
       frontBases.forEach((fb) => {
+        if (factionAirRoom <= 0) return;
         const cur = Object.values(fb.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
         const cap = (fb.airbaseLv || 0) * (fb.airType === 'airfield' ? 24 : 12);
         const compat = airCat.filter((c) => fb.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane);
-        if (cur < cap * 0.5 && compat.length && (fb.avgas || 0) >= 80) {
-          const pick = compat[compat.length - 1];
-          airApi?.initBaseAirUnits?.(fb);
-          fb.airUnits[pick.airKey] = (fb.airUnits[pick.airKey] || 0) + 6;
-          fb.avgas = Math.max(0, (fb.avgas || 0) - 45);
-          getEcon().syncBaseFuelTotal?.(fb);
-        }
+        if (cur >= cap * 0.5 || !compat.length) return;
+        // 1機あたりアルミ10・航燃8を消費し、資材・陣営上限・基地容量の範囲で補充する
+        const add = Math.min(6, cap - cur, factionAirRoom,
+          Math.floor((fb.aluminum || 0) / 10), Math.floor((fb.avgas || 0) / 8));
+        if (add <= 0) return;
+        const pick = compat[compat.length - 1];
+        airApi?.initBaseAirUnits?.(fb);
+        fb.airUnits[pick.airKey] = (fb.airUnits[pick.airKey] || 0) + add;
+        fb.aluminum = Math.max(0, (fb.aluminum || 0) - add * 10);
+        fb.avgas = Math.max(0, (fb.avgas || 0) - add * 8);
+        factionAirRoom -= add;
+        getEcon().syncBaseFuelTotal?.(fb);
       });
     }
   }
@@ -280,6 +298,12 @@
     if (!hist?.isWarPair) return 0.75;
     if (hist.isWarPair(side, supplier, strategicState)) return 0;
     const others = (getLogi().ALL_FACTIONS || []).filter((o) => o !== side && o !== supplier);
+    // 受入国が供給国の敵と同盟・共同交戦している場合（日本同盟タイへの米供与等）は遮断する。
+    // 逆に供給国が受入国の敵と同盟している場合も同様。
+    const alliedWithEnemy = others.some((o) =>
+      (hist.isWarPair(supplier, o, strategicState) && hist.isAlliedPair?.(side, o, strategicState))
+      || (hist.isWarPair(side, o, strategicState) && hist.isAlliedPair?.(supplier, o, strategicState)));
+    if (alliedWithEnemy) return 0;
     const commonEnemy = others.some((o) => hist.isWarPair(side, o, strategicState) && hist.isWarPair(supplier, o, strategicState));
     if (commonEnemy) return 1.15;
     const sideAtWar = others.some((o) => hist.isWarPair(side, o, strategicState));
@@ -518,10 +542,17 @@
   // 前進基地と圧倒的兵力が揃うまで進まない（本土素通りの防止）。
   const INVASION_COOLDOWN_TURNS = { success: 24, raid: 18, failure: 40 };
   const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara']);
-  function defenderMenOf(base) {
-    const logi = getLogi();
+  function defenderMenOf(base, attackerSide = null, state = null) {
+    const logi = getLogi(), hist = global.SolomonHistorical;
     return (base.groundUnits || [])
-      .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === base.owner || logi.isAlliedFaction?.(u.owner, base.owner)))
+      .filter((u) => {
+        if (u.marching || (u.manpower || 0) <= 0) return false;
+        if (u.owner === base.owner || logi.isAlliedFaction?.(u.owner, base.owner)) return true;
+        // 攻撃側と交戦中の外国駐留軍も守備に数える（同盟でなくても上陸時に抵抗するため）
+        return Boolean(attackerSide && u.owner !== attackerSide
+          && !logi.isAlliedFaction?.(u.owner, attackerSide)
+          && hist?.isWarPair?.(u.owner, attackerSide, state));
+      })
       .reduce((a, u) => a + (u.manpower || 0), 0);
   }
   function friendlyMenAt(base, side) {
@@ -645,7 +676,7 @@
         return;
       }
       f.dockedBaseId = null; f.waypoints = [];
-      const defMen = defenderMenOf(target);
+      const defMen = defenderMenOf(target, side, strategicState);
       // 守備が固ければ先に準備砲撃で水際陣地を制圧してから上陸する
       if ((op.prepTurnsLeft || 0) > 0 && defMen > 0 && (f.ammoPct ?? 100) >= 30 && f.portOpDoneTurn !== turn) {
         const r = shipApi.bombardBase?.(f, target, 'day', turn, strategicState.factions, 'amphib_prep', null, strategicState);
@@ -736,7 +767,7 @@
         .filter((b) => b.owner !== side && b.owner !== 'NEUTRAL' && !logi.isAlliedFaction?.(b.owner, side)
           && b.canLand !== false && isWar(b.owner) && (activeVsOwner[b.owner] || 0) < 2)
         .map((b) => {
-          const defMen = defenderMenOf(b);
+          const defMen = defenderMenOf(b, side, strategicState);
           const distHome = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
           const distStaging = ownBases.reduce((m, ob) => Math.min(m, logi.calcNauticalMiles(ob.lat, ob.lon, b.lat, b.lon)), Infinity);
           const defSpec = logi.summarizeBaseDefense?.(b, strategicState.factions?.[b.owner]) || { coastalDefense: 0 };
@@ -850,7 +881,7 @@
       for (const lr of routes) {
         if (launched >= 3 || usedFronts.has(frontOf(base))) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
-        const defMen = defenderMenOf(dst);
+        const defMen = defenderMenOf(dst, side, strategicState);
         const ownMen = friendlyMenAt(base, side);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.30));
         const available = ownMen - reserveMen;
@@ -944,6 +975,7 @@
     runImportedReplenishment,
     importSupplyFactor,
     runAiInvasion,
-    runAiLandOffensive
+    runAiLandOffensive,
+    defenderMenOf
   };
 })(window);
