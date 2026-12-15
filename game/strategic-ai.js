@@ -200,21 +200,21 @@
     }
   }
 
-  // 3. AIの航空機・陸戦兵器生産＆前線配備
+  // 3. AIの航空機・陸戦兵器生産＆配備（生産統一: 工場キュー→陣営別備蓄→配備）
+  // 即時生成は廃止。需要と資源・熟練工予算で発注し、完成品をプールから配る。
+  // 輸入・供与・鹵獲（蘭豪仏タイ／中国）は史実調達経路として別途残す。
   function runAiMilitaryProduction(strategicState, side, atWar) {
     const world = getWorld(), airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
+    const stockApi = global.SolomonStrategicStockpile;
+    if (!stockApi?.startFactoryProduction || !stockApi?.getFactionStockpile) return;
     const prodBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.industry?.militaryFactory || 0) > 0);
-    if (!prodBases.length) return;
-
-    // 組立品（ホーク系）は調達対象陣営（CN）のみ国内生産可。タイ等は輸入補充経路のみ（二重補充防止）
+    const pool = stockApi.getFactionStockpile(strategicState, side);
     const domesticOk = (c) => !(c.procurement?.assemblyOnly && c.procurement.owner && c.procurement.owner !== side);
     const airCat = (world.getAvailableAircraftCatalog?.(strategicState, side) || []).filter(domesticOk);
     const groundCat = (world.getAvailableGroundCatalog?.(strategicState, side) || []).filter(domesticOk);
-    // 組立・国内コピーの生産実績を deliveredByKey へ記録し総数上限・until と照合する
     const recordDomesticProduction = (entry, key, count) => {
       const pr = entry?.procurement;
       if (!pr || count <= 0 || (pr.mode !== 'domestic' && !pr.domesticCopy)) return;
-      // 調達対象陣営の生産のみ記録する（軍馬など全陣営生産品で中国調達記録を汚さない）
       if (pr.owner ? pr.owner !== side : !['CN', 'CCP'].includes(side)) return;
       const cp = global.SolomonStrategicTransport?.ensureChinaProcurement?.(strategicState);
       if (!cp) return;
@@ -229,9 +229,6 @@
       const done = strategicState.chinaProcurement?.deliveredByKey?.[pr.domesticCopy ? `${key}_domestic` : key] || 0;
       return Math.max(0, cap - done);
     };
-    const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0;
-    // 陣営全体の航空機上限: 自軍基地容量の85%と搭乗員充足（1機あたり2名・10%余裕）の
-    // 小さい方まで。生産拠点補充と前線補充で同じ枠を共有し、無制限増殖を防ぐ。
     const factionAirCap = (strategicState.bases || []).filter((b) => b.owner === side)
       .reduce((a, b) => a + (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0), 0);
     const factionAirTotal = global.SolomonHistorical?.countAircraft
@@ -242,78 +239,113 @@
     const crewCap = Number.isFinite(aircrewPool) && aircrewPool > 0 ? Math.floor(aircrewPool * 1.1 / 2) : Infinity;
     let factionAirRoom = Math.max(0, Math.min(Math.floor(factionAirCap * 0.85), crewCap) - factionAirTotal);
 
-    // 拠点で直接航空隊・守備隊を補充（AIは自国拠点の資材を直接消費して配備）
-    prodBases.slice().sort((a, b) => ((b.industry?.militaryFactory || 0) - (a.industry?.militaryFactory || 0)) || ((b.portLv || 0) - (a.portLv || 0))).slice(0, 3).forEach((b) => {
-      const totalAir = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-      const airCap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0);
-      const compatCat = airCat.filter((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane);
-      if (airCap > totalAir + 6 && compatCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
-        const pick = compatCat[Math.floor(rngRandom() * compatCat.length)];
-        const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'aircraft') ?? 1;
-        const addCnt = Math.min(Math.max(1, Math.round((pick.lotSize || 6) * allocMul)), airCap - totalAir, factionAirRoom, productionCapLeft(pick, pick.airKey));
-        if (addCnt > 0) {
-          factionAirRoom -= addCnt;
-          b.aluminum = Math.max(0, (b.aluminum || 0) - 65);
-          b.avgas = Math.max(0, (b.avgas || 0) - 40);
-          airApi?.initBaseAirUnits?.(b);
-          b.airUnits[pick.airKey] = (b.airUnits[pick.airKey] || 0) + addCnt;
-          recordDomesticProduction(pick, pick.airKey, addCnt);
-          getEcon().syncBaseFuelTotal?.(b);
+    // --- 配備: プール完成品を基地航空隊・空母・部隊装備へ ---
+    const deployAircraftFromPool = () => {
+      Object.entries(pool.aircraft || {}).forEach(([airKey, cnt]) => {
+        let left = Math.floor(cnt || 0);
+        if (left <= 0 || factionAirRoom <= 0) return;
+        const sp = airApi?.AIRCRAFT_TYPES?.[airKey];
+        if (!sp) return;
+        // 空母艦載機を優先（新造空母が空のままにならないよう）
+        if (!sp.isSeaplane && !sp.isLarge) {
+          (strategicState.fleets || []).filter((f) => f.owner === side).forEach((f) => {
+            (f.ships || []).filter((sh) => !sh.sunk).forEach((sh) => {
+              if (left <= 0 || factionAirRoom <= 0) return;
+              const sc = global.SolomonShips?.SHIP_CLASSES?.[sh.classKey];
+              if (!['CV', 'CVL', 'CVE'].includes(sc?.role)) return;
+              const cap = global.SolomonShips?.getShipEffectiveStats?.(sh)?.airCap || sc?.airCap || 0;
+              const cur = Object.values(sh.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+              const move = Math.min(left, Math.max(0, cap - cur), factionAirRoom);
+              if (move > 0) {
+                if (!sh.airUnits) sh.airUnits = {};
+                sh.airUnits[airKey] = (sh.airUnits[airKey] || 0) + move;
+                left -= move; factionAirRoom -= move;
+              }
+            });
+          });
+        }
+        const bases = (strategicState.bases || []).filter((b) => b.owner === side && (b.airbaseLv || 0) > 0
+          && (b.airType !== 'seaplane' || sp.isSeaplane) && (b.runwayDamage || 0) < 70)
+          .sort((a, b) => ((b.airbaseLv || 0) - (a.airbaseLv || 0)));
+        bases.forEach((b) => {
+          if (left <= 0 || factionAirRoom <= 0) return;
+          const cap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12);
+          const cur = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+          const fillTarget = atWar ? cap : Math.floor(cap * 0.65);
+          const move = Math.min(left, Math.max(0, fillTarget - cur), factionAirRoom);
+          if (move > 0) {
+            airApi?.initBaseAirUnits?.(b);
+            b.airUnits[airKey] = (b.airUnits[airKey] || 0) + move;
+            left -= move; factionAirRoom -= move;
+          }
+        });
+        if (left <= 0) delete pool.aircraft[airKey]; else pool.aircraft[airKey] = left;
+      });
+    };
+    const deployWeaponsFromPool = () => {
+      Object.entries(pool.weapons || {}).forEach(([weaponKey, cnt]) => {
+        let left = Math.floor(cnt || 0);
+        if (left <= 0) return;
+        const cat = groundApi?.GROUND_WEAPON_TYPES?.[weaponKey]?.category;
+        (strategicState.bases || []).filter((b) => b.owner === side).forEach((b) => {
+          (b.groundUnits || []).filter((u) => u.owner === side && !u.marching).forEach((u) => {
+            if (left <= 0) return;
+            const held = Object.entries(u.equipment || {})
+              .reduce((a, [wk, c]) => a + (groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category === cat ? (c || 0) : 0), 0);
+            const cap = Math.max(8, Math.round((u.manpower || 0) / 60));
+            const move = Math.min(left, Math.max(0, cap - held));
+            if (move > 0) {
+              if (!u.equipment) u.equipment = {};
+              u.equipment[weaponKey] = (u.equipment[weaponKey] || 0) + move;
+              left -= move;
+            }
+          });
+        });
+        if (left <= 0) delete pool.weapons[weaponKey]; else pool.weapons[weaponKey] = left;
+      });
+    };
+    deployAircraftFromPool();
+    deployWeaponsFromPool();
+    if (!prodBases.length) return;
+
+    // --- 発注: 需要と予算で工場キューへ（上位3拠点・各1ライン上限） ---
+    const queued = (strategicState.factoryQueue || []).filter((q) => q.owner === side);
+    const queuedAir = queued.filter((q) => q.kind === 'aircraft').reduce((a, q) => a + (q.lotSize || 0), 0);
+    const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
+    const airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir);
+    const craftHeld = (strategicState.bases || []).filter((b) => b.owner === side)
+      .reduce((a, b) => a + (b.groundUnits || []).filter((u) => u.owner === side)
+        .reduce((x, u) => x + Object.entries(u.equipment || {})
+          .reduce((y, [wk, c]) => y + (groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category === 'landingCraft' ? (c || 0) : 0), 0), 0), 0);
+    const topBases = prodBases.slice()
+      .sort((a, b) => ((b.industry?.militaryFactory || 0) - (a.industry?.militaryFactory || 0)) || ((b.portLv || 0) - (a.portLv || 0)))
+      .slice(0, 3);
+    topBases.forEach((b, idx) => {
+      if ((strategicState.factoryQueue || []).filter((q) => q.baseId === b.id && q.owner === side).length >= 1) return;
+      // 資源予算: 在庫下限を割る発注はしない（存続不能回避）
+      const wantAir = airDemand > 6 && airCat.length && (idx < 2 || !atWar);
+      if (wantAir) {
+        const compat = airCat.filter((c) => (b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane)
+          && productionCapLeft(c, c.airKey) > 0);
+        if (compat.length) {
+          const pick = compat[compat.length - 1];
+          const res = stockApi.startFactoryProduction(strategicState, b, 'aircraft', pick.airKey, side);
+          if (res?.ok) recordDomesticProduction(pick, pick.airKey, pick.lotSize || 6);
+          return;
         }
       }
-
-      if (atWar && groundCat.length && (b.iron || 0) >= 70 && (b.ammo || 0) >= 60) {
-        // 戦時は上陸用舟艇を優先生産する（揚陸能力の底上げ）。
-        // 既に舟艇が潤沢な部隊では通常のランダム生産に戻す。
-        const craftCat = groundCat.filter((c) => groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category === 'landingCraft');
-        const hostUnit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
-        const craftHeld = hostUnit ? Object.entries(hostUnit.equipment || {})
-          .reduce((a, [wk, cnt]) => a + (groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category === 'landingCraft' ? (cnt || 0) : 0), 0) : 0;
-        const gPick = (craftCat.length && craftHeld < 16 && rngRandom() < 0.55)
+      if (atWar && groundCat.length) {
+        const craftCat = groundCat.filter((c) => groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category === 'landingCraft'
+          && productionCapLeft(c, c.weaponKey) > 0);
+        const usable = groundCat.filter((c) => productionCapLeft(c, c.weaponKey) > 0 && !(c.weaponKey === 'horse' && (pool.weapons.horse || 0) > 100));
+        if (!usable.length) return;
+        const pick = (craftCat.length && craftHeld < 48 && rngRandom() < 0.55)
           ? craftCat[craftCat.length - 1]
-          : groundCat[Math.floor(rngRandom() * groundCat.length)];
-        const unit = (b.groundUnits || []).find((u) => u.owner === side && !u.marching);
-        if (unit) {
-          b.iron = Math.max(0, (b.iron || 0) - 55);
-          b.ammo = Math.max(0, (b.ammo || 0) - 45);
-          if (!unit.equipment) unit.equipment = {};
-          const armyAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'army') ?? 1;
-          const gAdd = Math.min(productionCapLeft(gPick, gPick.weaponKey),
-            Math.max(2, Math.round((gPick.lotSize || 4) * Math.sqrt(prodMul) * armyAllocMul)));
-          if (gAdd > 0) {
-            unit.equipment[gPick.weaponKey] = (unit.equipment[gPick.weaponKey] || 0) + gAdd;
-            recordDomesticProduction(gPick, gPick.weaponKey, gAdd);
-          }
-        }
+          : usable[Math.floor(rngRandom() * usable.length)];
+        const res = stockApi.startFactoryProduction(strategicState, b, 'ground', pick.weaponKey, side);
+        if (res?.ok) recordDomesticProduction(pick, pick.weaponKey, pick.lotSize || 4);
       }
     });
-
-    // 前線航空基地への補充（中国・南洋・ハワイ・シンガポール等）
-    if (atWar && airCat.length) {
-      const frontBases = (strategicState.bases || []).filter((b) => b.owner === side && (b.airbaseLv || 0) >= 2 && (b.runwayDamage || 0) < 70);
-      frontBases.forEach((fb) => {
-        if (factionAirRoom <= 0) return;
-        const cur = Object.values(fb.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-        const cap = (fb.airbaseLv || 0) * (fb.airType === 'airfield' ? 24 : 12);
-        const compat = airCat.filter((c) => (fb.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane)
-          && productionCapLeft(c, c.airKey) > 0);
-        if (cur >= cap * 0.5 || !compat.length) return;
-        // 1機あたりアルミ10・航燃8を消費し、資材・陣営上限・基地容量の範囲で補充する
-        const add = Math.min(6, cap - cur, factionAirRoom,
-          Math.floor((fb.aluminum || 0) / 10), Math.floor((fb.avgas || 0) / 8));
-        if (add <= 0) return;
-        const pick = compat[compat.length - 1];
-        const cappedAdd = Math.min(add, productionCapLeft(pick, pick.airKey));
-        if (cappedAdd <= 0) return;
-        airApi?.initBaseAirUnits?.(fb);
-        fb.airUnits[pick.airKey] = (fb.airUnits[pick.airKey] || 0) + cappedAdd;
-        recordDomesticProduction(pick, pick.airKey, cappedAdd);
-        fb.aluminum = Math.max(0, (fb.aluminum || 0) - cappedAdd * 10);
-        fb.avgas = Math.max(0, (fb.avgas || 0) - cappedAdd * 8);
-        factionAirRoom -= cappedAdd;
-        getEcon().syncBaseFuelTotal?.(fb);
-      });
-    }
   }
 
   // 3b. 輸入・供与による補充（軍需工場のない蘭印・仏印・タイと、生産基盤の小さい豪州）
@@ -788,7 +820,8 @@
       const capMen = logi.getFleetCargoCapacity?.(fleet)?.maxTroops ?? Infinity;
       const loadedMen = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
       const reserveCap = Math.max(0, homeDefTotal - reserveMen);
-      const maxEmbark = Math.min(6500, (unit.manpower || 0) - leaveInUnit, reserveCap, Math.max(0, capMen - loadedMen));
+      // 守備成長に合わせ派遣上限も年代で拡大する
+      const maxEmbark = Math.min(eraYear >= 1942 ? 12000 : eraYear >= 1940 ? 9000 : 6500, (unit.manpower || 0) - leaveInUnit, reserveCap, Math.max(0, capMen - loadedMen));
       if (maxEmbark < 240) continue; // 即席上陸（収容360名）でも弱い目標には出撃できる
       const embarkEq = {};
       Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
@@ -841,7 +874,7 @@
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
             + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
-            - defMen * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
+            - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland ? 500 : 0);
           return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score };
         })

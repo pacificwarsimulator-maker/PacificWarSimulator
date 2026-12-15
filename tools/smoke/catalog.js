@@ -2000,8 +2000,8 @@ try {
 
   // 【技術UIセーブ】研究枠・ki10前提・セーブ正規化
   const tree = globalThis.SolomonTechTree;
-  check('総点検: 研究枠はプロファイル基準（JP2・US3・FR最低1）',
-    tree.getMaxResearchSlots(st.factions.JP, 'JP') === 2
+  check('総点検: 研究枠はプロファイル基準（JP3・US3・FR最低1）',
+    tree.getMaxResearchSlots(st.factions.JP, 'JP') === 3
     && tree.getMaxResearchSlots(st.factions.US, 'US') === 3
     && tree.getMaxResearchSlots(st.factions.FR, 'FR') >= 1);
   check('総点検: 九五式戦闘機が前提未達のまま初期解禁されていない',
@@ -2636,8 +2636,8 @@ try {
   const ukRecon = histR.startUnitFormation(stR3, ukBaseR.id, 'recon');
   const cnBaseR = stR3.bases.find((b) => b.owner === 'CN' && (b.tier || 3) <= 2);
   const cnForm = histR.startUnitFormation(stR3, cnBaseR.id, 'infantry_regiment');
-  check('監査修正: AI候補なしカテゴリは抽象充足で低充足にならない',
-    ukForm.ok && ukForm.job.equipmentFill >= 0.99);
+  check('監査修正: AI編成装備はプール引き当て＋充足率下限0.7で崩れない',
+    ukForm.ok && ukForm.job.equipmentFill >= 0.7);
   check('監査修正: AI支援装備が全陣営jp_cavalryにならない',
     ukRecon.ok && !ukRecon.job.equipment.jp_cavalry);
   check('監査修正: CN歩兵連隊に騎兵装備が混ざらない',

@@ -723,10 +723,13 @@ return (base?.groundUnits||[]).some(u=>u.owner!==owner&&isWarPair(owner,u.owner,
 // 装備を備蓄プールへ返納する（プレイヤー所有分のみ。率で逓減）
 function returnEquipmentToPool(state,owner,equipment,rate){
 const back={};
-if(owner!==(state.playerSide||'JP')||!equipment)return back;
-if(!state.stockpile)state.stockpile={aircraft:{},weapons:{}};if(!state.stockpile.weapons)state.stockpile.weapons={};
+if(!equipment)return back;
+const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,owner)
+||(owner===(state.playerSide||'JP')?(state.stockpile=state.stockpile||{aircraft:{},weapons:{}}):null);
+if(!pool)return back;
+if(!pool.weapons)pool.weapons={};
 Object.entries(equipment).forEach(([k,n])=>{const v=Math.floor(Math.max(0,n||0)*rate);
-if(v>0){state.stockpile.weapons[k]=(state.stockpile.weapons[k]||0)+v;back[k]=(back[k]||0)+v;}});
+if(v>0){pool.weapons[k]=(pool.weapons[k]||0)+v;back[k]=(back[k]||0)+v;}});
 return back;}
 // 守備隊等の新規編成用に予備兵力を引き出す（不足分だけ小規模編成になる）
 function drawManpower(state,side,amount){
@@ -944,6 +947,55 @@ const quality=0.55+(mob.aircrewQuality||60)/130;
 const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||500000)*MOB_INIT_FRAC.skilled;
 const maintenance=clamp(0.72+((mob.skilled||0)/Math.max(1,skilledRef))*0.3,0.62,1.05);
 return clamp(crewRatio*quality*maintenance,0.28,1.12);}
+// 守備定数の年代成長: 定員（establishment）を年代・動員段階で引き上げ、
+// 補充経路（予備プール消費・組織率希釈）で埋める。無償生成にしない。
+// 倍率は史実動員比をゲーム尺度へ圧縮したもの（KNIL約2.4倍・仏印約2倍・タイ約3.5倍等）。
+const GARRISON_GROWTH={
+NL:[[1939,9,1.2],[1940,5,1.35],[1941,12,1.5]],
+FR:[[1939,9,1.25],[1940,6,1.45]], // 本国陥落後は補給途絶で成長停止
+TH:[[1940,1,1.35],[1941,1,1.65],[1941,12,1.85]],
+UK:[[1939,9,1.25],[1941,6,1.45],[1941,12,1.6],[1943,1,1.8]],
+AU:[[1939,9,1.4],[1941,12,1.8],[1942,8,2.1]],
+US:[[1940,9,1.5],[1941,12,2.2],[1943,1,3.0]],
+SU:[[1941,6,1.3],[1943,1,1.6]]};
+// 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
+// [年,月,陣営,拠点ID,テンプレート]
+const FORWARD_DISPATCH=[
+[1940,6,'UK','singapore','infantry_regiment'],[1941,3,'UK','kuala_lumpur','infantry_regiment'],
+[1941,3,'UK','ipoh','infantry_battalion'],[1941,6,'UK','rangoon','infantry_regiment'],
+[1941,6,'UK','penang','infantry_battalion'],
+[1941,7,'US','manila','infantry_regiment'],[1941,7,'US','pearl_harbor','infantry_regiment'],
+[1941,10,'US','manila','infantry_regiment'],
+[1941,3,'AU','port_moresby','infantry_battalion'],[1941,3,'AU','rabaul','infantry_battalion'],
+[1941,10,'AU','darwin','infantry_battalion']];
+function processGarrisonGrowth(state,_logs=[]){
+const h=ensureHistoricalSystems(state);
+const y=state.eraYear||1935,m=state.eraMonth||1;
+const reached=(yy,mm)=>y>yy||(y===yy&&m>=mm);
+(state.bases||[]).forEach(base=>{
+const stages=GARRISON_GROWTH[base.owner];
+if(!stages||base.groundBattle?.active)return;
+let factor=1;
+stages.forEach(([yy,mm,f])=>{if(reached(yy,mm))factor=Math.max(factor,f);});
+if(factor<=1)return;
+(base.groundUnits||[]).forEach(unit=>{
+if(unit.owner!==base.owner||unit.marching||unit.formedViaFormation)return;
+assignUnitTemplate(unit,base);
+if(!Number.isFinite(unit.garrisonBaseEst))unit.garrisonBaseEst=unit.establishment||unit.manpower||0;
+const target=Math.min(15000,Math.round(unit.garrisonBaseEst*factor)); // 単一拠点の過大化防止
+if(target>(unit.establishment||0)){unit.establishment=target;unit.garrisonGrowth=true;}
+});});
+// 前進派遣（所有者が変わった拠点・交戦中は延期し、成功するまで毎ターン再試行）
+if(!h.garrisonDispatchDone||typeof h.garrisonDispatchDone!=='object')h.garrisonDispatchDone={};
+FORWARD_DISPATCH.forEach(([yy,mm,side,baseId,tpl],idx)=>{
+const key=`${side}:${baseId}:${yy}-${mm}:${idx}`;
+if(h.garrisonDispatchDone[key]||!reached(yy,mm))return;
+const base=(state.bases||[]).find(b=>b.id===baseId);
+if(!base||base.owner!==side||base.groundBattle?.active)return;
+const r=startUnitFormation(state,baseId,tpl);
+if(r.ok)h.garrisonDispatchDone[key]=true;
+});
+}
 function processGroundReplenishment(state,logs){
 // 補充は予備兵力プールと訓練・輸送の処理能力（陣営あたり上限）の両方に制限される。
 // 欠員率の高い部隊から優先して補充し、新兵混入で組織率・経験が薄まる。
@@ -954,8 +1006,9 @@ assignUnitTemplate(unit,base);
 if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.accessOwner!==unit.owner)||unit.marching)return;
 const target=unit.establishment||unit.manpower||0;
 if((base.food||0)<=0||base.groundBattle?.active)return;
-if((unit.manpower||0)>=target*0.92)return;
-(byOwner[unit.owner]=byOwner[unit.owner]||[]).push({unit,target,fill:target>0?(unit.manpower||0)/target:1});
+const fillGoal=unit.garrisonGrowth?1:0.92;
+if((unit.manpower||0)>=target*fillGoal)return;
+(byOwner[unit.owner]=byOwner[unit.owner]||[]).push({unit,target,fillGoal,fill:target>0?(unit.manpower||0)/target:1});
 });});
 Object.entries(byOwner).forEach(([owner,list])=>{
 const mob=h.mobilization[owner];if(!mob)return;
@@ -963,10 +1016,10 @@ const scale=(MOBILIZATION_BASE[owner]?.manpower||1000000)/4200000;
 let throughput=Math.round(([1800,3200,5200,6500][mob.level||0])*scale*(1-(mob.fatigue||0)/200));
 list.sort((a,b)=>a.fill-b.fill);
 let totalAdded=0;
-for(const {unit,target} of list){
+for(const {unit,target,fillGoal} of list){
 if(throughput<=0||(mob.manpower||0)<=0)break;
-const deficit=Math.max(0,Math.round(target*0.92)-(unit.manpower||0));
-const add=Math.min(300,Math.round(target*0.03),deficit,throughput,Math.floor(mob.manpower||0));
+const deficit=Math.max(0,Math.round(target*(fillGoal||0.92))-(unit.manpower||0));
+const add=Math.min(unit.garrisonGrowth?Math.max(300,Math.round(target*0.06)):300,Math.max(1,Math.round(target*(unit.garrisonGrowth?0.06:0.03))),deficit,throughput,Math.floor(mob.manpower||0));
 if(add<=0)continue;
 const before=unit.manpower||0;
 unit.manpower=before+add;mob.manpower-=add;throughput-=add;totalAdded+=add;
@@ -1274,8 +1327,11 @@ if(need.key){ // 支援兵科の固定装備（他陣営専用装備はそのま
   if(spec&&!ownerOk(spec)){ // 例: jp_cavalry を全陣営へ配らない。AIは抽象充足、プレイヤーは未充足
     if(!isPlayerOwner)takenTotal+=left;
     return;}
-  if(isPlayerOwner){const pool=state.stockpile?.weapons||{};const take=Math.min(left,pool[need.key]||0);if(take>0){pool[need.key]-=take;equipment[need.key]=(equipment[need.key]||0)+take;takenTotal+=take;}}
-  else{equipment[need.key]=(equipment[need.key]||0)+left;takenTotal+=left;}
+  {const pool=isPlayerOwner?(state.stockpile?.weapons||{}):(global.SolomonStrategicStockpile?.getFactionStockpile?.(state,owner)?.weapons||{});
+   const take=Math.min(left,pool[need.key]||0);
+   if(take>0){pool[need.key]-=take;if(pool[need.key]<=0)delete pool[need.key];equipment[need.key]=(equipment[need.key]||0)+take;takenTotal+=take;left-=take;}
+   if(!isPlayerOwner&&left>0){const give=Math.min(left,Math.max(0,Math.ceil(need.count*0.7)-(need.count-left)));
+     if(give>0){equipment[need.key]=(equipment[need.key]||0)+give;takenTotal+=give;}}}
   return;}
 const candidates=Object.entries(types).filter(([k,sp])=>sp.category===need.cat&&ownerOk(sp)&&!sp.needsEmplacement
   &&(sp.build?.minYear||1935)<=year
@@ -1298,13 +1354,21 @@ if(isPlayerOwner){
     const pool=state.stockpile?.weapons||{};const take=Math.min(left,pool[k]||0);
     if(take>0){pool[k]-=take;equipment[k]=(equipment[k]||0)+take;takenTotal+=take;left-=take;}}
 }else{
-  // AI抽象割当は候補へ分散する（単一兵器で全量を埋める偏った構成を避ける）。
-  // prefer指定（騎兵等）がある需要は該当候補のみへ配る。
-  const preferred=need.prefer?candidates.filter(([k])=>k.includes(need.prefer)):[];
-  const targets=preferred.length?preferred:candidates;
-  const share=Math.floor(left/targets.length);let rest=left-share*targets.length;
-  targets.forEach(([k])=>{const give=share+(rest>0?1:0);if(rest>0)rest--;
-    if(give>0){equipment[k]=(equipment[k]||0)+give;takenTotal+=give;}});
+  // AIも陣営別備蓄プールから実装備を引き当てる（生産統一）。不足分は充足率下限0.7まで
+  // 抽象割当を残す（カタログ欠落国が崩れない明示フォールバック）。
+  const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,owner)?.weapons||{};
+  for(const [k] of candidates){if(left<=0)break;
+    const take=Math.min(left,pool[k]||0);
+    if(take>0){pool[k]-=take;if(pool[k]<=0)delete pool[k];equipment[k]=(equipment[k]||0)+take;takenTotal+=take;left-=take;}}
+  const floorGive=Math.max(0,Math.ceil(need.count*0.7)-(need.count-left));
+  const giveTotal=Math.min(left,floorGive);
+  if(giveTotal>0){
+    const preferred=need.prefer?candidates.filter(([k])=>k.includes(need.prefer)):[];
+    const targets=preferred.length?preferred:candidates;
+    const share=Math.floor(giveTotal/targets.length);let rest=giveTotal-share*targets.length;
+    targets.forEach(([k])=>{const give=share+(rest>0?1:0);if(rest>0)rest--;
+      if(give>0){equipment[k]=(equipment[k]||0)+give;takenTotal+=give;}});
+  }
 }
 });
 return {equipment,equipmentFill:needTotal>0?takenTotal/needTotal:1,needTotal,takenTotal};}
@@ -1585,7 +1649,10 @@ const queued=load.queued,cap=load.cap;
 if(total+queued>=cap)return;
 const majors=(state.bases||[]).filter(b=>b.owner===side&&(b.tier||3)<=2&&!b.groundBattle?.active)
  .sort((a,b)=>((b.population||0)-(a.population||0)));
-const base=majors.find(b=>(state.facilityQueue||[]).filter(q=>q.kind==='unitFormation'&&q.baseId===b.id).length<2)||majors[0];
+// 後方1拠点への集中を避ける: 守備12,000名未満の拠点を優先し、なければ最少拠点へ
+const menAt=(b)=>(b.groundUnits||[]).filter(u=>u.owner===side).reduce((a,u)=>a+(u.manpower||0),0);
+const free=majors.filter(b=>(state.facilityQueue||[]).filter(q=>q.kind==='unitFormation'&&q.baseId===b.id).length<2);
+const base=free.find(b=>menAt(b)<12000)||free.slice().sort((a,b)=>menAt(a)-menAt(b))[0]||majors[0];
 if(!base)return;
 const major=(MOBILIZATION_BASE[side]?.manpower||0)>=3000000;
 const supportCats=['engineer','recon','signals','medical','security'];
@@ -1630,6 +1697,7 @@ processMobilization(state,logs);
 processChina(state,logs);
 processRailStock(state,logs);
 processRailways(state,logs);
+processGarrisonGrowth(state,logs);
     processGroundReplenishment(state,logs);
 processMedicalReturns(state,h,logs);
 processAiSupportFormation(state);
@@ -1645,5 +1713,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
+startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
 })(window);

@@ -91,7 +91,7 @@
     const eraMonth = battleState.eraMonth || 8;
     const phase = info?.phase || logi.getTurnInfo?.(turn, battleState.maxTurn)?.phase || 'day';
     const isDayOrTwilight = phase !== 'night';
-    if (battleState.mode === 'strategic') treeApi?.advanceFactionResearchAndDoctrine?.(battleState, 1 / 24, true);
+    // 研究進行は戦略ターン本体のみ（航空時間刻みでの二重進行を廃止）
 
     const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];

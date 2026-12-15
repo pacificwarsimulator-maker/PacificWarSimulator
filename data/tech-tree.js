@@ -234,7 +234,7 @@
         rows[tab].push({ seq, row: [
           key,
           overrides.name || `${item.name} 開発`,
-          minYear, requiredDays, tier, col,
+          minYear, requiredDays > 450 ? Math.round(450 + (requiredDays - 450) * 0.5) : requiredDays, tier, col, // 新規型の長期開発を圧縮し需要過大を是正
           prereqKey ? [prereqKey] : [],
           overrides.exclusive || [],
           effect,
@@ -312,7 +312,10 @@
   const DOCTRINE_TREE_DEFS = { JP: expandDocRows(JP_DOCTRINE_ROWS), US: expandDocRows(US_DOCTRINE_ROWS) };
 
   // 陣営別研究速度（大国1.0前後・小国0.3〜0.5）と原爆開発可能な大国の限定
-  const RESEARCH_SPEED = { JP: 1.0, US: 1.1, UK: 0.85, DE: 0.9, SU: 0.8, IT: 0.65, FR: 0.55, AU: 0.45, NL: 0.4, CN: 0.35, CCP: 0.3, MAN: 0.3, TH: 0.3 };
+  const RESEARCH_SPEED = { JP: 1.0, US: 1.05, UK: 0.95, DE: 0.95, SU: 0.9, IT: 0.7, FR: 0.65, AU: 0.55, NL: 0.5, CN: 0.4, CCP: 0.35, MAN: 0.35, TH: 0.35 };
+  // 年代係数は陣営別（ツリー基礎で決めるとSU上昇・TH低下等の副作用が出るため）
+  const RESEARCH_ERA_MUL = { JP: [1.15, 1943, 1.0], US: [1.02, 1942, 1.18], UK: [1.0, 1940, 1.08], DE: [1.05, 1943, 0.95], SU: [0.9, 1942, 1.08], IT: [1.0, 1943, 0.9], FR: [1.0, 1940, 0.85] };
+  const researchEraMul = (side, eraYear) => { const r = RESEARCH_ERA_MUL[side]; return r ? (eraYear >= r[1] ? r[2] : r[0]) : 1.0; };
   const NUKE_ALLOWED_SIDES = ['JP', 'US', 'UK', 'DE', 'IT'];
   const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(side) ? 'JP' : 'US');
 
@@ -434,7 +437,7 @@
     // プロファイル0の仏印も永久凍結しないよう最低1枠を保証する。
     const profileSlots = global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[side]?.researchSlots;
     const baseSlots = Number.isFinite(profileSlots) ? profileSlots : (getTreeBaseSide(side) === 'US' ? 3 : 2);
-    return Math.max(1, Math.min(4, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0)));
+    return Math.max(1, Math.min(5, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0)));
   }
 
   function ensureFactionProgression(factionState, side = 'JP', eraYear = 1942) {
@@ -471,7 +474,7 @@
     const defs = TECH_TREE_DEFS[baseSide] || [];
     const defByKey = new Map(defs.map((n) => [n.key, n]));
     const unlockedSet = new Set(factionState.unlockedTechs);
-    [...unlockedSet].forEach((k) => (LEGACY_GRANTS[k] || []).forEach((g) => { if (defByKey.has(g)) unlockedSet.add(g); }));
+    [...unlockedSet].forEach((k) => (LEGACY_GRANTS[k] || []).forEach((g) => { const gn = defByKey.get(g); if (gn && eraYear >= (gn.minYear || 0)) unlockedSet.add(g); })); // 移行付与は設計開始年到達後のみ（早解禁防止）
     // 研究済みノードの前提は失わない（系譜接続の追加で旧セーブを壊さない）。
     let grew = true;
     while (grew) {
@@ -775,7 +778,7 @@
       lines.push({
         cat: '研究機関拡張',
         label: `同時並行研究枠 +${ef.researchSlotsBonus}枠`,
-        detail: isUnlocked ? `適用済（現在 ${curSlots}/4枠）` : `現在 ${curSlots}枠 → 習得後 ${Math.min(4, curSlots + ef.researchSlotsBonus)}枠（最大4枠）`,
+        detail: isUnlocked ? `適用済（現在 ${curSlots}/5枠）` : `現在 ${curSlots}枠 → 習得後 ${Math.min(5, curSlots + ef.researchSlotsBonus)}枠（最大5枠）`,
         isUpgrade: true
       });
     }
@@ -1250,6 +1253,11 @@
     if (ef.industryProdMul || ef.buildSpeedMul) score += 30;
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
     if (ef.recon) score += 30;
+    if (ef.groundAttackMul || ef.groundDefenseMul) score += 34; // 陸軍基礎の飢餓解消
+    if (ef.baseAaMul || ef.shipAaMul) score += 34; // 防空基礎
+    if (ef.shipAswMul || ef.aswMul) score += 36; // 対潜基礎
+    if (ef.airAttackMul || ef.airDefenseMul || ef.navalAttackMul || ef.navalDefenseMul) score += 28;
+    if (ef.supplyMul || ef.logisticsMul || ef.moraleMul || ef.trainingMul) score += 24;
     if (ef.subTorpFix || ef.torpedoKey) score += 32;
     if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 38;
     if (Array.isArray(ef.unlockUnits) && ef.unlockUnits.length) score += 38;
@@ -1258,10 +1266,10 @@
     if (NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
     if (ef.modKit) score += 8; // if改修キットは史実基幹兵器より優先しない
     // 史実基幹兵器（零戦・九九艦爆・九七艦攻・隼・F6F・SBD・B-29・シャーマン等）を優先
-    if (CORE_WEAPON_NODES.has(node.key)) score += 30;
-    if (isWeapon) score += 16;
-    score += Math.min(24, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 6);
-    score += Math.min(40, Math.max(0, eraYear - (node.minYear || eraYear)) * 8); // 遅れている史実兵器を優先
+    if (CORE_WEAPON_NODES.has(node.key)) score += 55;
+    if (isWeapon) score += 42;
+    score += Math.min(48, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 10); // 後続の将来価値を伝播
+    score += Math.min(80, Math.max(0, eraYear - (node.minYear || eraYear)) * 10); // 遅れている史実兵器を優先
     score += Math.max(0, 30 - (node.requiredDays || 300) / 30); // 派生型など短期開発を拾う
     const progress = fState?.techProgress?.[node.key] || 0;
     if (progress > 0) score += 25 + Math.min(35, (progress / Math.max(1, node.requiredDays || 1)) * 45); // 継続ボーナス
@@ -1285,7 +1293,7 @@
       ensureFactionProgression(fState, side, eraYear);
 
       const maxSlots = getMaxResearchSlots(fState, side);
-      const effMul = (baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05)) * (isAI ? 1.25 : 1) * (RESEARCH_SPEED[side] ?? 0.4);
+      const effMul = researchEraMul(side, eraYear) * (RESEARCH_SPEED[side] ?? 0.4); // AI隠れ加速は廃止し容量は枠・日数で調整
       const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
         !(n.effect?.nukeUnlocked && !NUKE_ALLOWED_SIDES.includes(side)) &&
         !(fState.unlockedTechs || []).includes(n.key) &&
@@ -1305,9 +1313,13 @@
         return picked;
       };
       if (isAI) {
-        targetNodes = pickWithoutExclusiveConflict(availNodes
-          .slice()
-          .sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear, side) - scoreAiTechNode(a, baseSide, fState, eraYear, side)));
+        const sorted = availNodes.slice().sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear, side) - scoreAiTechNode(a, baseSide, fState, eraYear, side));
+        targetNodes = pickWithoutExclusiveConflict(sorted);
+        // カテゴリ枠（ソフト）: 3枠以上では基礎技術を最低1枠確保し基礎枝の飢餓を防ぐ
+        if (maxSlots >= 3 && targetNodes.length && targetNodes.every((n) => isWeaponNode(n))) {
+          const baseNode = sorted.find((n) => !isWeaponNode(n) && !(n.mutuallyExclusive || []).some((ex) => targetNodes.some((p) => p.key === ex)));
+          if (baseNode) targetNodes[targetNodes.length - 1] = baseNode;
+        }
         fState.activeResearchKeys = targetNodes.map((n) => n.key);
       } else if (Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
         const ordered = fState.activeResearchKeys.map((k) => availNodes.find((n) => n.key === k)).filter(Boolean);
@@ -1320,9 +1332,12 @@
           fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
           return;
         }
-        const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul;
+        const carry = Math.min(30, Math.max(0, fState.researchOverflowDays || 0));
+        if (carry > 0) fState.researchOverflowDays = 0;
+        const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul + carry;
         fState.techProgress[node.key] = Number(curDays.toFixed(1));
         if (curDays >= node.requiredDays) {
+          fState.researchOverflowDays = Math.min(30, curDays - node.requiredDays); // 超過進捗を次研究へ繰越
           fState.unlockedTechs.push(node.key);
           fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key && !(node.mutuallyExclusive || []).includes(k));
           recalculateFactionModifiers(fState, side);
@@ -1330,8 +1345,9 @@
         }
       });
 
+      if (!isAI) fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.04).toFixed(2)); // プレイヤーにも定常取得
       if (isAI) {
-        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.28 * (RESEARCH_SPEED[side] ?? 0.4)).toFixed(2));
+        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.12 * (RESEARCH_SPEED[side] ?? 0.4)).toFixed(2));
         const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || []).find((n) =>
           !(fState.unlockedDoctrines || []).includes(n.key) &&
           !isNodeLockedByExclusion(fState, n) &&

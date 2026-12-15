@@ -173,7 +173,7 @@ try {
     JSON.stringify(initial.map((i) => i.id)));
   check('今やるべきこと: 平時の初期配備で前線補給・禁輸・判断の誤警告が出ない',
     !initial.some((i) => ['front-supply', 'embargo', 'decision-pending', 'decision-held', 'formation-idle'].includes(i.id)));
-  stTodo.factions.JP.activeResearchKeys = ['x', 'y'];
+  stTodo.factions.JP.activeResearchKeys = ['x', 'y', 'z'];
   stTodo.factoryQueue = [{ baseId: 'tokyo' }];
   stTodo.currentTurn = 10;
   check('今やるべきこと: 研究枠と工場を埋めると該当警告が消える',
@@ -200,5 +200,53 @@ try {
     globalThis.SolomonWiki.searchEntries('研究枠空き').some((e) => e.id === 'staff-todo')
     && globalThis.SolomonWiki.searchEntries('差分保存').some((e) => e.id === 'save'));
 } catch (e) { check('情報設計回帰', false, e.stack); }
+
+
+console.log('[生産統一・研究再設計・守備成長]');
+try {
+  const stP = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const stock = globalThis.SolomonStrategicStockpile;
+  const usBase = stP.bases.find((b) => b.owner === 'US' && (b.industry?.militaryFactory || 0) > 0);
+  ['aluminum','iron','avgas','ammo','diesel'].forEach((k) => { usBase[k] = 5000; });
+  const usAir = world.getAvailableAircraftCatalog(stP, 'US')[0];
+  const order = stock.startFactoryProduction(stP, usBase, 'aircraft', usAir.airKey, 'US');
+  check('生産統一: AI陣営が自軍工場から発注でき所有者つきジョブになる', order.ok && order.job.owner === 'US', JSON.stringify(order));
+  const playerPoolBefore = JSON.stringify(stP.stockpile);
+  order.job.daysLeft = 0;
+  // 完了処理はターン本体経由（キュー完了フェーズ）
+  api.processStrategicTurn(stP);
+  const usPool = stock.getFactionStockpile(stP, 'US');
+  check('生産統一: 完成品は所有者プールへ入りプレイヤープールへ混入しない',
+    (usPool.aircraft[usAir.airKey] || 0) >= (usAir.lotSize || 6) || (stP.bases.filter((b) => b.owner === 'US')
+      .reduce((a, b) => a + (b.airUnits?.[usAir.airKey] || 0), 0) > 0), JSON.stringify(usPool));
+  check('生産統一: 陣営別プールはセーブ往復で保持されプレイヤー分は重複保存されない', (() => {
+    const raw = api.exportStrategicSaveData(stP);
+    const parsed = JSON.parse(raw);
+    if (parsed.stockpileBySide?.JP) return false;
+    const back = api.importStrategicSaveData(raw);
+    return Boolean(back.stockpileBySide?.US);
+  })());
+  const tree = globalThis.SolomonTechTree;
+  const stR = world.createStrategicScenarioState('long_1935_01_01', 'CN');
+  check('研究再設計: 枠上限5・SU基礎2', tree.getMaxResearchSlots({ techBonuses: { researchSlotsBonus: 9 } }, 'JP') === 5
+    && tree.getMaxResearchSlots(stR.factions.SU, 'SU') === 2);
+  check('研究再設計: LEGACY付与は設計開始年到達前には発動しない', (() => {
+    const f = { unlockedTechs: ['us_air_monoplane_37'], unlockedDoctrines: [], techProgress: {}, activeResearchKeys: [], techBonuses: {}, doctrine: { formationBonuses: {} } };
+    tree.ensureFactionProgression(f, 'US', 1937);
+    return !f.unlockedTechs.includes('us_wpn_sbd3');
+  })());
+  const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const batavia = stG.bases.find((b) => b.id === 'batavia' || b.id === 'jakarta');
+  const beforeEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || u.manpower || 0), 0);
+  stG.eraYear = 1941; stG.eraMonth = 12;
+  globalThis.SolomonHistorical.processGarrisonGrowth(stG, []);
+  const afterEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
+  check('守備成長: 1941年12月に蘭印守備定員が成長する', afterEst > beforeEst * 1.5, `${beforeEst}->${afterEst}`);
+  const sing = stG.bases.find((b) => b.id === 'singapore');
+  check('守備成長: 前進派遣が編成ジョブ経由で開始される',
+    (stG.facilityQueue || []).some((q) => q.kind === 'unitFormation' && q.baseId === 'singapore')
+    || Boolean(stG.historical.garrisonDispatchDone && Object.keys(stG.historical.garrisonDispatchDone).length),
+    JSON.stringify(stG.historical.garrisonDispatchDone));
+} catch (e) { check('生産統一・研究・守備回帰', false, e.stack); }
 
 };

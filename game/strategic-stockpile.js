@@ -16,6 +16,9 @@
     if (!strategicState.stockpile.aircraft) strategicState.stockpile.aircraft = {};
     if (!strategicState.stockpile.weapons) strategicState.stockpile.weapons = {};
     if (!Array.isArray(strategicState.factoryQueue)) strategicState.factoryQueue = [];
+    // 陣営別備蓄: 既存 stockpile はプレイヤー分の参照として維持し、AI分は stockpileBySide へ分離する
+    if (!strategicState.stockpileBySide || typeof strategicState.stockpileBySide !== 'object') strategicState.stockpileBySide = {};
+    strategicState.stockpileBySide[strategicState.playerSide || 'JP'] = strategicState.stockpile;
     return strategicState.stockpile;
   }
 
@@ -47,9 +50,22 @@
     return fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName) || null;
   }
 
-  function startFactoryProduction(strategicState, base, kind, itemKey) {
+  function getFactionStockpile(strategicState, side) {
+    ensureStrategicStockpile(strategicState);
+    if (!strategicState.stockpileBySide[side]) strategicState.stockpileBySide[side] = { aircraft: {}, weapons: {} };
+    const pool = strategicState.stockpileBySide[side];
+    if (!pool.aircraft) pool.aircraft = {};
+    if (!pool.weapons) pool.weapons = {};
+    return pool;
+  }
+
+  function startFactoryProduction(strategicState, base, kind, itemKey, ownerSide = null) {
     const world = global.SolomonStrategicWorld;
-    const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, false, '航空機工場・陸軍工廠の生産発注は日本本土の工業拠点でのみ実施できます。');
+    const owner = ownerSide || strategicState.playerSide || 'JP';
+    // プレイヤーは従来通り本土制限、AIは自軍軍需工場拠点から発注できる（生産統一）
+    const chk = owner === (strategicState.playerSide || 'JP')
+      ? validateHomelandPoolOp(strategicState, base, kind, itemKey, false, '航空機工場・陸軍工廠の生産発注は日本本土の工業拠点でのみ実施できます。')
+      : (base && base.owner === owner ? { ok: true, playerSide: owner } : { ok: false, reason: '自軍拠点ではありません。' });
     if (!chk.ok) return chk;
     if ((base.industry?.militaryFactory || 0) <= 0) {
       return { ok: false, reason: `${base.short}には軍需工場施設がありません（京浜・横須賀・中京・大阪・神戸・呉・北九州・佐世保・長崎・舞鶴・室蘭を選択してください）。` };
@@ -57,9 +73,9 @@
 
     const eraYear = strategicState.eraYear || 1935;
     const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
-    const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey) && c.owner === chk.playerSide);
+    const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey) && c.owner === owner);
     if (!entry) return { ok: false, reason: '生産対象の設計図が見つかりません。' };
-    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, chk.playerSide))) {
+    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, owner))) {
       return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
     }
 
@@ -77,37 +93,44 @@
       ? { skilled: Math.round(lot * 55), manpower: Math.round(lot * 90) }
       : { skilled: Math.round(lot * 35), manpower: Math.round(lot * 70) };
     const rc = entry.resourceCost || {};
-    if (kind === 'aircraft') {
-      const needAl = rc.aluminum || 60, needFe = rc.iron || 25, needAv = rc.avgas || 35, needAm = rc.ammo || 40;
-      if ((base.aluminum || 0) < needAl || (base.iron || 0) < needFe || (base.avgas || 0) < needAv || (base.ammo || 0) < needAm) {
-        return { ok: false, reason: `${base.short}の資材不足（必要: アルミ${needAl}・鉄鋼${needFe}・航空燃料${needAv}・弾薬${needAm}）。` };
-      }
-      base.aluminum -= needAl; base.iron -= needFe; base.avgas -= needAv; base.ammo -= needAm;
-    } else {
-      const needFe = rc.iron || 60, needDi = rc.diesel || 30, needAm = rc.ammo || 45;
-      if ((base.iron || 0) < needFe || (base.diesel || 0) < needDi || (base.ammo || 0) < needAm) {
-        return { ok: false, reason: `${base.short}の資材不足（必要: 鉄鋼${needFe}・軽油${needDi}・弾薬${needAm}）。` };
-      }
-      base.iron -= needFe; base.diesel -= needDi; base.ammo -= needAm;
+    const needs = kind === 'aircraft'
+      ? { aluminum: rc.aluminum || 60, iron: rc.iron || 25, avgas: rc.avgas || 35, ammo: rc.ammo || 40 }
+      : { iron: rc.iron || 60, diesel: rc.diesel || 30, ammo: rc.ammo || 45 };
+    const isPlayer = owner === (strategicState.playerSide || 'JP');
+    // AIは国内輸送を抽象化し自軍拠点全体から資材を引く（工場拠点に鉄鋼が無いだけで止まらない）。
+    // プレイヤーは従来通り発注拠点の在庫のみ。
+    const sourceBases = isPlayer ? [base]
+      : [base, ...(strategicState.bases || []).filter((b) => b.owner === owner && b !== base)
+        .sort((a, b) => ((b.iron || 0) + (b.aluminum || 0)) - ((a.iron || 0) + (a.aluminum || 0)))];
+    for (const [k, need] of Object.entries(needs)) {
+      const total = sourceBases.reduce((a, b) => a + Math.max(0, b[k] || 0), 0);
+      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${k} 必要${need}・在庫${Math.round(total)}）。` };
     }
-    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, chk.playerSide, laborCost);
+    const deducted = [];
+    for (const [k, need] of Object.entries(needs)) {
+      let left = need;
+      for (const b of sourceBases) {
+        if (left <= 0) break;
+        const take = Math.min(left, Math.max(0, b[k] || 0));
+        if (take > 0) { b[k] -= take; left -= take; deducted.push([b, k, take]); }
+      }
+    }
+    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, owner, laborCost);
     if (labor && !labor.ok) {
-      // 資材を差し引いた後なので返却してから不可を返す
-      if (kind === 'aircraft') { base.aluminum += rc.aluminum || 60; base.iron += rc.iron || 25; base.avgas += rc.avgas || 35; base.ammo += rc.ammo || 40; }
-      else { base.iron += rc.iron || 60; base.diesel += rc.diesel || 30; base.ammo += rc.ammo || 45; }
+      deducted.forEach(([b, k, take]) => { b[k] = (b[k] || 0) + take; });
       syncBaseFuelTotal(base);
       return { ok: false, reason: `工場労働力不足（${labor.reason}）` };
     }
     syncBaseFuelTotal(base);
 
-    const prodMul = strategicState.factions?.[chk.playerSide]?.techBonuses?.industryProdMul || 1.0;
+    const prodMul = strategicState.factions?.[owner]?.techBonuses?.industryProdMul || 1.0;
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const machineNeed = kind === 'aircraft' ? 8 : 5;
     base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
-    const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, chk.playerSide, kind === 'aircraft' ? 'aircraft' : 'army') ?? 1;
+    const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, owner, kind === 'aircraft' ? 'aircraft' : 'army') ?? 1;
     const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor * allocMul)));
     const job = {
-      id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: chk.playerSide,
+      id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: owner,
       kind, itemKey, itemName: getItemDisplayName(kind, itemKey), lotSize: entry.lotSize,
       unitLabel: kind === 'aircraft' ? '機' : '門/両', daysLeft: effectiveDays, totalDays: effectiveDays
     };
@@ -483,7 +506,7 @@
     };
   }
 
-  const exportsObj = { ensureStrategicStockpile, startFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
+  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, startFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
   global.SolomonStrategicStockpile = exportsObj;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, exportsObj);

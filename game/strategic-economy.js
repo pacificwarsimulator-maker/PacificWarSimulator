@@ -434,8 +434,10 @@
         });
       });
     }
+    const slimBySide = { ...(strategicState.stockpileBySide || {}) };
+    delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
-      ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
+      stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
   }
 
   function importStrategicSaveData(raw) {
@@ -1229,7 +1231,7 @@
         if (job.owner === playerSide) logs.push(`【生産中断】${job.baseShort}が敵軍に占領されたため「${job.itemName}」の生産は中止されました。`);
         return;
       }
-      const pool = global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
+      const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
       if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
