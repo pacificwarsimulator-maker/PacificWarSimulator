@@ -517,7 +517,7 @@
   // 輸送船団と準備が整うまで出撃しない（各個撃破の防止）。本土拠点へは
   // 前進基地と圧倒的兵力が揃うまで進まない（本土素通りの防止）。
   const INVASION_COOLDOWN_TURNS = { success: 24, raid: 18, failure: 40 };
-  const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo']);
+  const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara']);
   function defenderMenOf(base) {
     const logi = getLogi();
     return (base.groundUnits || [])

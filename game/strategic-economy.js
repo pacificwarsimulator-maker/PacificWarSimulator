@@ -237,7 +237,14 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'] };
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
+      'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
+      'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
+      'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
+      'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
+      'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
+      'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
+      'vladivostok|botanko': ['vladivostok|suifenhe','suifenhe|botanko'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
@@ -255,7 +262,10 @@
     }
     // 太平洋分割（サイパン/テニアン・エスピリトゥサント/ヌメア・ブリスベン/シドニー）前のセーブでは
     // 集約側の名称・人口・工業を現行定義へ再同期し、新拠点補完で総量が膨らまないようにする
-    [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane']].forEach(([newId, aggId]) => {
+    [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'],
+      ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
+      ['kanazawa', 'niigata'], ['akita', 'niigata'], ['incheon', 'keijo'], ['hamhung', 'konan'], ['sinuiju', 'andong'],
+      ['benxi', 'anzan'], ['fuxin', 'fushun'], ['jixi', 'seishin'], ['liaoyang', 'mukden'], ['siping', 'hsinking'], ['manzhouli', 'hailar']].forEach(([newId, aggId]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;

@@ -591,7 +591,7 @@ try {
   const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は既存契約も配送されない',afterCrude<=beforeCrude+1);
   const seaPts=[[38.9,121.6],...globalThis.SolomonSeaRoute.buildSeaWaypoints([38.9,121.6],[33.9,130.9])];
   check('海上輸送航路が陸地を横切らない',seaPts.every((pt,i)=>i===0||!globalThis.SolomonSeaRoute.segmentCrossesLand(seaPts[i-1],pt)));
-  check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='niigata')?.via.length>=3);
+  check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='kanazawa')?.via.length>=3);
   const railBase=hs.bases.find(b=>b.id==='nanjing');railBase.owner='JP';railBase.cement=100;railBase.iron=100;railBase.groundUnits=[{id:'eng1',name:'工兵隊',owner:'JP',category:'engineer',manpower:800,orgPct:100,equipment:{}}];
   const choke=railBase.landRoutes.find(lr=>lr.chokepoint);const dem=hist.demolishRailway(hs,'nanjing',choke.railwayId);
   check('要衝区間を破壊して不通にできる',dem.ok&&hist.railwayCondition(hs,choke.railwayId)===0);
@@ -2186,7 +2186,7 @@ try {
     const vlad = st.bases.find((b) => b.id === 'vladivostok');
     const vladReserve = (vlad.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
     check('ステップ3: ソ連が1945年に満州・朝鮮方面へ陸上攻勢を開始する',
-      marching.length >= 1 && marching.every((u) => ['botanko', 'seishin', 'tsitsihar', 'hailar', 'chifeng', 'jiamusi', 'yanji'].includes(u.marching.toBaseId)),
+      marching.length >= 1 && marching.every((u) => ['botanko', 'seishin', 'tsitsihar', 'hailar', 'chifeng', 'jiamusi', 'yanji', 'suifenhe', 'manzhouli', 'heihe', 'rajin'].includes(u.marching.toBaseId)),
       `marching=${marching.map((u) => u.marching.toBaseId).join(',')}`);
     check('ステップ3: ソ連攻勢でも国境拠点に守備が残る', vladReserve >= 4000, `reserve=${vladReserve}`);
   }
@@ -2499,7 +2499,7 @@ try {
   check('南方拠点拡充: 蘭印9・英領10・仏印3・タイ4・フィリピン6が実在し所有者が正しい',
     NEW_NL.every((id) => byId.get(id)?.owner === 'NL') && NEW_UK.every((id) => byId.get(id)?.owner === 'UK')
     && NEW_FR.every((id) => byId.get(id)?.owner === 'FR') && NEW_TH.every((id) => byId.get(id)?.owner === 'TH')
-    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 204,
+    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 234,
     `bases=${st.bases.length}`);
   check('南方拠点拡充: 新拠点に地形・守備隊と陸路または海路接続がある',
     NEW_SOUTH.every((id) => { const b = byId.get(id);
@@ -2637,7 +2637,7 @@ try {
     && byId.get('bougainville').owner === 'AU' && byId.get('tulagi').owner === 'UK'
     && byId.get('noumea').owner === 'FR' && byId.get('hollandia').owner === 'NL'
     && byId.get('guam').owner === 'US' && byId.get('canton').owner === 'UK'
-    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 204,
+    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 234,
     `bases=${st.bases.length}`);
   check('太平洋拠点拡充: 新拠点に地形・海路接続があり海路が双方向',
     NEW_PAC.every((id) => { const b = byId.get(id);
@@ -2669,7 +2669,7 @@ try {
   check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（形式v2維持）',
     NEW_PAC.every((id) => rById.has(id)) && rById.get('saipan').routes.some((r) => r.to === 'tinian')
     && rById.get('pearl_harbor').routes.some((r) => r.to === 'johnston')
-    && restored.saveFormatVersion === 2 && restored.bases.length === 204,
+    && restored.saveFormatVersion === 2 && restored.bases.length === 234,
     `bases=${restored.bases.length}`);
   // 進行年セーブ: 周辺が日本支配なら新拠点も追随し敵拠点が湧かない
   const saved43 = JSON.parse(api.exportStrategicSaveData(st));
@@ -2734,6 +2734,57 @@ try {
     && byId.get('saipan').population === 2 && !byId.get('saipan').name.includes('本庁')
     && byId.get('rabaul').groundUnits.reduce((a, u) => a + u.manpower, 0) === 150);
 } catch (e) { check('太平洋拠点拡充回帰', false, e.stack); }
+
+
+// 拠点拡充（本土12・朝鮮9・満州9）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW_HOME = ['hakodate','asahikawa','aomori','akita','kanazawa','kyoto','kobe','okayama','takamatsu','moji','nagasaki','kumamoto'];
+  const NEW_KOR = ['incheon','daejeon','daegu','jeonju','gwangju','wonsan','hamhung','rajin','sinuiju'];
+  const NEW_MAN = ['benxi','fuxin','jixi','heihe','manzhouli','ulanhot','siping','liaoyang','suifenhe'];
+  const NEW_HKM = [...NEW_HOME, ...NEW_KOR, ...NEW_MAN];
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
+  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（234拠点）',
+    NEW_HOME.every((id) => byId.get(id)?.owner === 'JP') && NEW_KOR.every((id) => byId.get(id)?.owner === 'JP')
+    && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === 234,
+    `bases=${st.bases.length}`);
+  check('本土朝鮮満州拡充: 全新拠点に地形・人口・陸路接続があり鉄道両端が実在',
+    NEW_HKM.every((id) => { const b = byId.get(id);
+      return b && b.battleTerrain && b.population > 0 && (b.landRoutes || []).length > 0
+        && b.landRoutes.every((r) => byId.has(r.to)); }));
+  check('本土朝鮮満州拡充: 海路が双方向で内陸拠点に海路なし',
+    NEW_HKM.every((id) => { const b = byId.get(id);
+      return (b.portLv > 0 || (b.routes || []).length === 0)
+        && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); })
+    && byId.get('kyoto').portLv === 0 && byId.get('heihe').riverPort === true && byId.get('heihe').canLand === false);
+  check('本土朝鮮満州拡充: 工業・資源は分割で総量を抑える（神戸/大阪・本渓湖/鞍山・阜新/撫順・秋田/新潟）',
+    byId.get('kobe').industry.steelWorks === 1 && byId.get('osaka').industry.steelWorks === 1
+    && byId.get('benxi').industry.ironMine === 2 && byId.get('anzan').industry.ironMine === 2
+    && byId.get('fuxin').industry.coalMine === 2 && byId.get('fushun').industry.coalMine === 2
+    && byId.get('jixi').industry.coalMine === 1 && !(byId.get('seishin').industry.coalMine > 0)
+    && byId.get('akita').industry.oilField === 1 && !(byId.get('niigata').industry.oilField > 0));
+  check('本土朝鮮満州拡充: 内地師団が衛戍地へ移り本土判定に新拠点が含まれる',
+    mp('aomori') >= 7000 && mp('takamatsu') >= 7000 && mp('kumamoto') >= 7000 && mp('kanazawa') >= 7000 && mp('asahikawa') === 1500
+    && NEW_HOME.every((id) => world.isHomelandBase(byId.get(id), 'JP'))
+    && byId.get('keijo').groundUnits.some((u) => u.id.startsWith('korea_20div')));
+  check('本土朝鮮満州拡充: 鉄道幹線が新拠点経由でつながる（東海道・京釜・満鉄）',
+    byId.get('osaka').landRoutes.some((r) => r.to === 'kyoto') && byId.get('kyoto').landRoutes.some((r) => r.to === 'nagoya')
+    && byId.get('busan').landRoutes.some((r) => r.to === 'daegu') && byId.get('daejeon').landRoutes.some((r) => r.to === 'keijo')
+    && byId.get('anzan').landRoutes.some((r) => r.to === 'liaoyang') && byId.get('siping').landRoutes.some((r) => r.to === 'hsinking')
+    && byId.get('aomori').landRoutes.some((r) => r.to === 'hakodate' && r.chokepoint === 'ferry'));
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  saved.bases = saved.bases.filter((b) => !NEW_HKM.includes(b.id));
+  const agg = saved.bases.find((b) => b.id === 'osaka');
+  agg.industry.steelWorks = 2; agg.population = 320; // 拡充前の集約値
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  check('本土朝鮮満州拡充: 旧セーブへ新拠点が補完され集約側が再同期される（形式v2維持）',
+    NEW_HKM.every((id) => rById.has(id)) && rById.get('osaka').industry.steelWorks === 1
+    && rById.get('kyoto').landRoutes.some((r) => r.to === 'osaka')
+    && restored.saveFormatVersion === 2 && restored.bases.length === 234,
+    `bases=${restored.bases.length}`);
+} catch (e) { check('本土朝鮮満州拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
