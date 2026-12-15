@@ -604,7 +604,7 @@
 
       const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv}${api.effectiveIndustryLv && api.effectiveIndustryLv(activeBase, 'militaryFactory') !== milLv ? `（実効${api.effectiveIndustryLv(activeBase, 'militaryFactory')}）` : ''} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
       const cardsHtml = milLv <= 0
-        ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・阪神・呉・北九州・佐世保・舞鶴・室蘭を選択してください）。</div>'
+        ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・大阪・神戸・呉・北九州・佐世保・長崎・舞鶴・室蘭を選択してください）。</div>'
         : `<div class="grid-2">${filteredCatalog.map((entry) => {
             const key = isAir ? entry.airKey : entry.weaponKey, spec = isAir ? airApi?.AIRCRAFT_TYPES?.[key] : groundApi?.GROUND_WEAPON_TYPES?.[key];
             const effDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * (api.getMachineToolFactor ? api.getMachineToolFactor(activeBase) : 1) * (window.SolomonHistorical?.allocationFactor?.(strategicState, side, isAir ? 'aircraft' : 'army') ?? 1)))), inPool = (isAir ? pool.aircraft[key] : pool.weapons[key]) || 0, rc = entry.resourceCost || {};

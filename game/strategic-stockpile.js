@@ -52,7 +52,7 @@
     const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, false, '航空機工場・陸軍工廠の生産発注は日本本土の工業拠点でのみ実施できます。');
     if (!chk.ok) return chk;
     if ((base.industry?.militaryFactory || 0) <= 0) {
-      return { ok: false, reason: `${base.short}には軍需工場施設がありません（京浜・横須賀・中京・阪神・呉・北九州・佐世保・舞鶴・室蘭を選択してください）。` };
+      return { ok: false, reason: `${base.short}には軍需工場施設がありません（京浜・横須賀・中京・大阪・神戸・呉・北九州・佐世保・長崎・舞鶴・室蘭を選択してください）。` };
     }
 
     const eraYear = strategicState.eraYear || 1935;

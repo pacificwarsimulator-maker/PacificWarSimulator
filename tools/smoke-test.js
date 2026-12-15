@@ -2452,7 +2452,7 @@ try {
     railDefs.filter((rw) => !byId.has(rw.from) || !byId.has(rw.to)).map((rw) => rw.id).join(','));
   check('拠点拡充: 分割路線（粤漢・安奉・滇緬・シベリア鉄道）が新拠点を経由する',
     byId.get('hengyang').landRoutes.some((r) => r.to === 'shaoguan')
-    && byId.get('andong').landRoutes.some((r) => r.to === 'mukden')
+    && byId.get('andong').landRoutes.some((r) => r.to === 'benxi') && byId.get('benxi').landRoutes.some((r) => r.to === 'mukden') && !byId.get('andong').landRoutes.some((r) => r.to === 'mukden')
     && byId.get('dali').landRoutes.some((r) => r.to === 'kunming')
     && byId.get('irkutsk').landRoutes.some((r) => r.to === 'ulan_ude')
     && !byId.get('changsha').landRoutes.some((r) => r.to === 'guangzhou'));
@@ -2760,8 +2760,9 @@ try {
     && byId.get('kyoto').portLv === 0 && byId.get('heihe').riverPort === true && byId.get('heihe').canLand === false);
   check('本土朝鮮満州拡充: 工業・資源は分割で総量を抑える（神戸/大阪・本渓湖/鞍山・阜新/撫順・秋田/新潟）',
     byId.get('kobe').industry.steelWorks === 1 && byId.get('osaka').industry.steelWorks === 1
-    && byId.get('benxi').industry.ironMine === 2 && byId.get('anzan').industry.ironMine === 2
-    && byId.get('fuxin').industry.coalMine === 2 && byId.get('fushun').industry.coalMine === 2
+    && byId.get('benxi').industry.ironMine === 1 && byId.get('anzan').industry.ironMine === 2
+    && byId.get('fuxin').industry.coalMine === 1 && byId.get('fushun').industry.coalMine === 3
+    && byId.get('benxi').industry.coalMine === 1 && byId.get('anzan').industry.coalMine === 1
     && byId.get('jixi').industry.coalMine === 1 && !(byId.get('seishin').industry.coalMine > 0)
     && byId.get('akita').industry.oilField === 1 && !(byId.get('niigata').industry.oilField > 0));
   check('本土朝鮮満州拡充: 内地師団が衛戍地へ移り本土判定に新拠点が含まれる',
@@ -2785,6 +2786,115 @@ try {
     && restored.saveFormatVersion === 2 && restored.bases.length === 234,
     `bases=${restored.bases.length}`);
 } catch (e) { check('本土朝鮮満州拠点拡充回帰', false, e.stack); }
+
+// 本土・朝鮮・満州監査回帰（バイパス・開通年・旧セーブ・ソ連攻勢・セーブ容量）
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
+  const railDefs = world.STRATEGIC_RAILWAYS;
+  const railById = new Map(railDefs.map((r) => [r.id, r]));
+  const pairSet = new Set(railDefs.flatMap((r) => [`${r.from}|${r.to}`, `${r.to}|${r.from}`]));
+  check('本土朝鮮満州監査: 旧直通バイパスが残っていない',
+    ['kure|osaka', 'asahikawa|hakodate', 'kitakyushu|ube', 'vladivostok|suifenhe', 'anzan|benxi', 'jixi|jiamusi', 'rajin|yanji']
+      .every((id) => !pairSet.has(id))
+    && pairSet.has('sapporo|hakodate') && pairSet.has('andong|benxi') && pairSet.has('benxi|mukden'));
+  check('本土朝鮮満州監査: 鉄道開通年・種別・容量・軌間が史実寄り',
+    railById.get('pyongyang|wonsan')?.openedYear === 1941
+    && railById.get('konan|seishin')?.openedYear === 1941
+    && railById.get('jinzhou|fuxin')?.openedYear === 1938
+    && railById.get('siping|tonghua')?.openedYear === 1938
+    && railById.get('botanko|jixi')?.openedYear === 1937
+    && railById.get('andong|benxi')?.kind === 'railway' && railById.get('benxi|mukden')?.kind === 'railway'
+    && railById.get('ube|moji')?.capacity === 96 && railById.get('ube|moji')?.chokepoint === 'ferry'
+    && railById.get('blagoveshchensk|heihe')?.kind === 'road'
+    && railById.get('ussuriysk|suifenhe')?.kind === 'railway' && railById.get('ussuriysk|suifenhe')?.gauge === 'broad'
+    && railById.get('takamatsu|hiroshima')?.chokepoint === 'ferry');
+  check('本土朝鮮満州監査: 内陸都市に港・海路・上陸可がなく羅津港と人口・地形が是正済み',
+    ['keijo', 'sapporo', 'gwangju'].every((id) => byId.get(id).portLv === 0 && byId.get(id).routes.length === 0 && byId.get(id).canLand === false)
+    && byId.get('rajin').portLv === 2 && byId.get('kobe').population === 91
+    && byId.get('kyoto').battleTerrain === 'urban' && byId.get('benxi').battleTerrain === 'mountain'
+    && byId.get('suifenhe').battleTerrain === 'mountain' && byId.get('okayama').battleTerrain === 'plain'
+    && byId.get('hakodate').zoneId === 'zone_home_islands');
+  check('本土朝鮮満州監査: 朝鮮軍配置が衛戍地へ再配分され総量が膨らまない',
+    mp('hamhung') === 1800 && mp('daegu') === 1500 && mp('pyongyang') === 2500
+    && mp('busan') === 1200 && mp('rajin') === 400 && mp('incheon') === 300 && mp('keijo') <= 11800);
+  {
+    const ids = st.bases.flatMap((b) => (b.groundUnits || []).map((u) => u.id));
+    check('本土朝鮮満州監査: 初期部隊IDが一意', new Set(ids).size === ids.length,
+      `units=${ids.length} unique=${new Set(ids).size}`);
+  }
+  {
+    // 並行路線（綏佳線鉄道と松花江水運）が互いを上書きしない
+    globalThis.SolomonHistorical.ensureRailways(st);
+    const harbinRoutes = byId.get('harbin').landRoutes.filter((r) => r.to === 'jiamusi');
+    check('本土朝鮮満州監査: 並行路線が共存し綏佳線が鉄道として使える',
+      harbinRoutes.some((r) => r.railwayId === 'harbin|jiamusi' && r.kind === 'railway' && r.openedYear === 1940)
+      && harbinRoutes.some((r) => r.railwayId === 'jiamusi|harbin' && r.kind === 'road'),
+      JSON.stringify(harbinRoutes.map((r) => [r.railwayId, r.kind, r.openedYear])));
+  }
+  {
+    // 本土・朝鮮・満州の再占領拠点で治安が回復する
+    const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const osaka = stS.bases.find((b) => b.id === 'osaka');
+    osaka.security = 38;
+    globalThis.SolomonHistorical.processHistoricalSystems(stS, { year: 1935, month: 1 }, []);
+    check('本土朝鮮満州監査: 本土拠点の治安が回復する', osaka.security > 38, `security=${osaka.security}`);
+  }
+  {
+    // ソ連1945年攻勢がザバイカル・アムール・沿海州の複数軸で始まる
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stW.eraYear = 1945; stW.eraMonth = 8;
+    api.declareWar(stW, 'SU', 'JP', []);
+    api.declareWar(stW, 'SU', 'MAN', []);
+    globalThis.SolomonStrategicAI.runAiLandOffensive(stW, 'SU', 1945, 8, []);
+    const targets = stW.bases.filter((b) => b.owner === 'SU')
+      .flatMap((b) => (b.groundUnits || []).filter((u) => u.marching).map((u) => u.marching.toBaseId));
+    check('本土朝鮮満州監査: ソ連攻勢が国境駅経由の複数軸で始まる',
+      targets.includes('manzhouli') && targets.includes('heihe') && targets.includes('suifenhe'),
+      `targets=${targets.join(',')}`);
+  }
+  {
+    // 旧セーブ: 投資超過分を保持し、飛び地湧き・綏芬河無血反転を起こさない
+    const NEW_HKM = ['hakodate','asahikawa','aomori','akita','kanazawa','kyoto','kobe','okayama','takamatsu','moji','nagasaki','kumamoto',
+      'incheon','daejeon','daegu','jeonju','gwangju','wonsan','hamhung','rajin','sinuiju',
+      'benxi','fuxin','jixi','heihe','manzhouli','ulanhot','siping','liaoyang','suifenhe'];
+    const saved = JSON.parse(api.exportStrategicSaveData(st));
+    saved.eraYear = 1944; saved.eraMonth = 6;
+    saved.bases = saved.bases.filter((b) => !NEW_HKM.includes(b.id));
+    const agg = saved.bases.find((b) => b.id === 'osaka');
+    agg.industry.steelWorks = 4; // プレイヤー投資済みの集約値
+    saved.declaredWars = [...(saved.declaredWars || []), { a: 'US', b: 'JP', year: 1941, month: 12 }];
+    ['keijo', 'busan', 'pyongyang', 'konan', 'seishin'].forEach((id) => {
+      const b = saved.bases.find((x) => x.id === id); if (b) b.owner = 'US';
+    });
+    const restored = api.importStrategicSaveData(JSON.stringify(saved));
+    const rById = new Map(restored.bases.map((b) => [b.id, b]));
+    check('本土朝鮮満州監査: 旧セーブ再同期で投資超過分が保持される',
+      rById.get('osaka').industry.steelWorks === 3 && rById.get('kobe').industry.steelWorks === 1,
+      `osaka=${rById.get('osaka').industry.steelWorks}`);
+    check('本土朝鮮満州監査: 朝鮮占領下の旧セーブで新拠点が飛び地化しない',
+      ['incheon', 'daejeon', 'daegu', 'jeonju', 'gwangju', 'wonsan', 'hamhung', 'rajin'].every((id) => rById.get(id).owner === 'US'),
+      ['incheon','daejeon','daegu','jeonju','gwangju','wonsan','hamhung','rajin'].map((id) => `${id}:${rById.get(id).owner}`).join(','));
+    const saved2 = JSON.parse(api.exportStrategicSaveData(st));
+    saved2.eraYear = 1945; saved2.eraMonth = 9;
+    saved2.bases = saved2.bases.filter((b) => !NEW_HKM.includes(b.id));
+    saved2.declaredWars = [...(saved2.declaredWars || []), { a: 'SU', b: 'JP', year: 1945, month: 8 }, { a: 'SU', b: 'MAN', year: 1945, month: 8 }];
+    const restored2 = api.importStrategicSaveData(JSON.stringify(saved2));
+    const suifenhe = restored2.bases.find((b) => b.id === 'suifenhe');
+    check('本土朝鮮満州監査: 対ソ交戦中旧セーブでも綏芬河が無血反転しない',
+      suifenhe.owner === 'MAN', `owner=${suifenhe.owner}`);
+  }
+  {
+    const raw = api.exportStrategicSaveData(st);
+    const restored = api.importStrategicSaveData(raw);
+    check('本土朝鮮満州監査: セーブ容量が削減され往復で拠点・艦隊intelが再生成される',
+      raw.length < 1100000 && restored.bases.length === 234
+      && restored.bases.every((b) => b.intel && typeof b.intel === 'object')
+      && restored.fleets.every((f) => f.intel && typeof f.intel === 'object'),
+      `bytes=${raw.length}`);
+  }
+} catch (e) { check('本土朝鮮満州監査回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

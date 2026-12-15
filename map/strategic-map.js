@@ -477,11 +477,14 @@
         const cx = group.reduce((a, n) => a + n.baseX, 0) / group.length;
         const cy = group.reduce((a, n) => a + n.baseY, 0) / group.length;
         const scatterR = Math.min(30, 11 + group.length * 2.2); // 個数が多いほど円を広げてマーカー重なりを防ぐ
-        group.forEach((n, k) => {
-          const a = -Math.PI / 2 + (k * Math.PI * 2) / group.length;
+        // 真位置の方位順に並べて等間隔配置し、地理関係（神戸は大阪の西・京都は北東等）を逆転させない
+        const byAzimuth = [...group].sort((a, b) => Math.atan2(a.baseY - cy, a.baseX - cx) - Math.atan2(b.baseY - cy, b.baseX - cx));
+        const startAngle = Math.atan2(byAzimuth[0].baseY - cy, byAzimuth[0].baseX - cx);
+        byAzimuth.forEach((n, k) => {
+          const a = startAngle + (k * Math.PI * 2) / group.length;
           n.x = cx + Math.cos(a) * scatterR; n.y = cy + Math.sin(a) * scatterR * 0.86;
-          nodes.push(n);
         });
+        group.forEach((n) => nodes.push(n));
       } else nodes.push(group[0]);
     }
     return nodes.sort((a, b) => b.priority - a.priority);
@@ -1189,7 +1192,7 @@
         const bLabel = `${warnPrefix}${terrainGlyph ? `[${terrainGlyph}]` : ''}${prefixIcon}${b.short}`;
         const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
         ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
-        for (const [lx, ly] of [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12]]) {
+        for (const [lx, ly] of [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12]]) {
           if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b })) break;
         }
       }

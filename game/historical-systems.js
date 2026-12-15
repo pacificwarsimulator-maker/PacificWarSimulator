@@ -688,6 +688,15 @@ mob.seamen=Math.min(mobilizationCap(side,'seamen',mob.level),(mob.seamen||0)+Mat
 }
 function processChina(state,logs) {
 const h=ensureHistoricalSystems(state);
+// 本土・朝鮮・満州の再占領拠点は治安が回復する（中国・南方限定だと奪還後も鉄道破壊工作が永久化する）
+(state.bases||[]).forEach((base)=>{
+if (!['JP','MAN'].includes(base.owner)) return;
+if (!['zone_home_islands','zone_sea_of_japan','zone_yellow_sea','zone_kurils','zone_manchuria','zone_east_china_sea'].includes(base.zoneId)) return;
+if ((base.security??70)>=70) return;
+const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0);
+base.security=clamp((base.security??38)+(garrison>=3000?0.6:garrison>=1000?0.35:0.15),5,85);
+base.occupationResistance=clamp(100-base.security,5,95);
+});
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
@@ -1023,17 +1032,18 @@ if (h0?.railways && Array.isArray(h0.customRailways)) {
 const defs0=allRailwayDefs(state);
 let routeCount=0,routeIdCount=0;
 (state.bases||[]).forEach(b=>{(b.landRoutes||[]).forEach(lr=>{routeCount++;if(lr.railwayId)routeIdCount++;});});
-const sig=[h0.customRailways.length,(state.bases||[]).length,routeCount,routeIdCount,
-defs0.map(rw=>{const r=h0.railways[rw.id];return r?[r.condition,r.capacityMul,r.capacityOverride,r.gauge,r.kind,r.doubleTrack,r.nameOverride].join(':'):'-';}).join('|')].join('#');
+let sigHash=(h0.customRailways.length*1000003+(state.bases||[]).length*1009+routeCount*37+routeIdCount)>>>0;
+defs0.forEach(rw=>{const r=h0.railways[rw.id];sigHash=((sigHash*31)+((r?Math.round((r.condition||0)*10+(r.capacityMul||1)*100+(r.capacityOverride||0)+(r.doubleTrack?7:0)):0))+(rw.id.length))>>>0;});
+const sig=sigHash;
 if (railSyncCache.get(state)===sig) return h0.railways;
 railSyncCache.set(state,sig);
 }
 const h=ensureHistoricalSystems(state);if(!h.railways||typeof h.railways!=='object')h.railways={};const defs=allRailwayDefs(state);defs.forEach(rw=>{if(!h.railways[rw.id]||typeof h.railways[rw.id]!=='object')h.railways[rw.id]={condition:100};const rec=h.railways[rw.id];rec.condition=clamp(Number.isFinite(rec.condition)?rec.condition:100,0,100);rec.capacityMul=clamp(Number.isFinite(rec.capacityMul)?rec.capacityMul:1,0.5,4);if(rec.capacityOverride!=null)rec.capacityOverride=clamp(Number.isFinite(rec.capacityOverride)?rec.capacityOverride:550,0,3000);if(rec.doubleTrack==null)rec.doubleTrack=Boolean(rw.doubleTrack);if(!rec.gauge)rec.gauge=rw.gauge||'standard';if(!rec.kind)rec.kind=rw.kind||'railway';});
-const byPair=new Map(),defsByBase=new Map(),baseById=new Map((state.bases||[]).map(b=>[b.id,b]));
-defs.forEach(rw=>{byPair.set(`${rw.from}|${rw.to}`,rw);byPair.set(`${rw.to}|${rw.from}`,rw);
+const byPair=new Map(),defsById=new Map(),defsByBase=new Map(),baseById=new Map((state.bases||[]).map(b=>[b.id,b]));
+defs.forEach(rw=>{defsById.set(rw.id,rw);if(!byPair.has(`${rw.from}|${rw.to}`)){byPair.set(`${rw.from}|${rw.to}`,rw);byPair.set(`${rw.to}|${rw.from}`,rw);}
 [rw.from,rw.to].forEach(id=>{if(!defsByBase.has(id))defsByBase.set(id,[]);defsByBase.get(id).push(rw);});});
-(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.to===peer)){const dst=baseById.get(peer);const nm=dst?Math.round(Math.hypot((base.lat-dst.lat)*60,(base.lon-dst.lon)*48)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
-base.landRoutes.forEach(lr=>{const rw=byPair.get(`${base.id}|${lr.to}`);if(rw){const rec=h.railways[rw.id];lr.railwayId=rw.id;lr.chokepoint=rw.chokepoint;lr.capacity=rec.capacityOverride||rw.capacity;lr.gauge=rec.gauge;lr.doubleTrack=rec.doubleTrack;lr.kind=rec.kind;lr.terrain=rec.kind==='road'?'coastal_track':'railway';lr.name=rec.nameOverride||rw.name;lr.openedYear=rw.openedYear||0;}});});
+(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.railwayId===rw.id||(!lr.railwayId&&lr.to===peer))){const dst=baseById.get(peer);const nm=dst?Math.round(Math.hypot((base.lat-dst.lat)*60,(base.lon-dst.lon)*48)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
+base.landRoutes.forEach(lr=>{const rw=defsById.get(lr.railwayId)||byPair.get(`${base.id}|${lr.to}`);if(rw){const rec=h.railways[rw.id];lr.railwayId=rw.id;lr.chokepoint=rw.chokepoint;lr.capacity=rec.capacityOverride||rw.capacity;lr.gauge=rec.gauge;lr.doubleTrack=rec.doubleTrack;lr.kind=rec.kind;lr.terrain=rec.kind==='road'?'coastal_track':'railway';lr.name=rec.nameOverride||rw.name;lr.openedYear=rw.openedYear||0;}});});
 return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
 function demolishRailway(state,baseId,railwayId){const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const route=(base.landRoutes||[]).find(lr=>lr.railwayId===railwayId);if(!route?.chokepoint)return{ok:false,reason:'破壊できる要衝区間ではありません。'};const can=(base.groundUnits||[]).some(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||global.SolomonGround?.getUnitBranchProfile?.(u)?.hasArtillery));if(!can)return{ok:false,reason:'橋梁破壊には工兵または砲兵が必要です。'};ensureRailways(state)[railwayId].condition=0;return{ok:true,summary:`${route.name}の要衝を破壊し、不通にしました。`};}

@@ -174,18 +174,20 @@
       const ref = freshMap.get(b.id);
       if (ref) {
         ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
-          if (b[k] === undefined) b[k] = ref[k];
+          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort'].includes(k)) b[k] = ref[k];
         });
+        b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
         // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
         const customPairs = new Set(((st.historical?.customRailways) || []).flatMap((rw) => [`${rw.from}|${rw.to}`, `${rw.to}|${rw.from}`]));
-        const freshLand = new Map(ref.landRoutes.map((lr) => [lr.to, lr]));
-        b.landRoutes = (Array.isArray(b.landRoutes) ? b.landRoutes : []).filter((lr) => freshLand.has(lr.to) || customPairs.has(`${b.id}|${lr.to}`));
-        ref.landRoutes.forEach((lr) => { if (!b.landRoutes.some((x) => x.to === lr.to)) b.landRoutes.push({ ...lr }); });
+        const freshLandIds = new Set(ref.landRoutes.map((lr) => lr.railwayId));
+        const freshLandPeers = new Set(ref.landRoutes.map((lr) => lr.to));
+        b.landRoutes = (Array.isArray(b.landRoutes) ? b.landRoutes : []).filter((lr) => (lr.railwayId ? freshLandIds.has(lr.railwayId) : freshLandPeers.has(lr.to)) || customPairs.has(`${b.id}|${lr.to}`));
+        ref.landRoutes.forEach((lr) => { if (!b.landRoutes.some((x) => x.railwayId === lr.railwayId)) b.landRoutes.push({ ...lr }); });
         if (!Array.isArray(b.routes)) b.routes = [];
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
-        if (b.id === 'kuala_lumpur') b.portLv = 0; // 内陸都市（外港ポート・スウェッテナムはシンガポール経由で表現）
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -237,14 +239,14 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
       'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
       'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
-      'vladivostok|botanko': ['vladivostok|suifenhe','suifenhe|botanko'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'] };
+      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
@@ -262,7 +264,8 @@
     }
     // 太平洋分割（サイパン/テニアン・エスピリトゥサント/ヌメア・ブリスベン/シドニー）前のセーブでは
     // 集約側の名称・人口・工業を現行定義へ再同期し、新拠点補完で総量が膨らまないようにする
-    [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'],
+    const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
+    [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
       ['kanazawa', 'niigata'], ['akita', 'niigata'], ['incheon', 'keijo'], ['hamhung', 'konan'], ['sinuiju', 'andong'],
       ['benxi', 'anzan'], ['fuxin', 'fushun'], ['jixi', 'seishin'], ['liaoyang', 'mukden'], ['siping', 'hsinking'], ['manzhouli', 'hailar']].forEach(([newId, aggId]) => {
@@ -270,30 +273,66 @@
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
       agg.name = ref.name; agg.short = ref.short; agg.population = ref.population;
-      agg.industry = { ...ref.industry }; agg.prodPerTurn = { ...ref.prodPerTurn }; agg.maxStock = { ...ref.maxStock };
-      agg.tier = ref.tier; agg.airbaseLv = Math.min(agg.airbaseLv || 0, ref.airbaseLv || 0); agg.portLv = Math.min(agg.portLv || 0, ref.portLv || 0);
+      if (!resyncedAggIds.has(aggId)) {
+        resyncedAggIds.add(aggId);
+        // 非破壊再同期: 分割分だけ差し引き、プレイヤー投資の超過分は保持する
+        const mergedIndustry = {};
+        new Set([...Object.keys(ref.industry || {}), ...Object.keys(agg.industry || {})]).forEach((k) => {
+          mergedIndustry[k] = Math.max(ref.industry?.[k] || 0, (agg.industry?.[k] || 0) - (ref.industry?.[k] || 0));
+        });
+        agg.industry = mergedIndustry;
+      }
+      agg.prodPerTurn = { ...ref.prodPerTurn }; agg.maxStock = { ...ref.maxStock };
+      agg.tier = ref.tier; agg.airbaseLv = Math.max(agg.airbaseLv || 0, ref.airbaseLv || 0);
+      agg.portLv = (ref.portLv || 0) === 0 ? 0 : Math.max(agg.portLv || 0, ref.portLv || 0);
       recalculateBaseIndustrialCapacity(agg);
     });
-    const preExistingBases = st.bases.slice(); // 連鎖反転防止: 隣接判定は旧セーブ実在拠点のみ
-    freshBases.forEach((fb) => {
-      if (existingIds.has(fb.id)) return;
-      // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする。
-      // ただし平時・非交戦の敵飛び地（グアム・タラワ等）や同盟国間の所有は反転させない。
-      if ((st.eraYear || 1935) > 1935) {
-        const neighborOwners = [...(fb.landRoutes || []), ...(fb.routes || [])].map((lr) => preExistingBases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
-        const counts = {}; neighborOwners.forEach((o) => { counts[o] = (counts[o] || 0) + 1; });
-        const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-        const histApi = global.SolomonHistorical;
-        const atWarWithMajority = majority ? (histApi?.isWarPair ? histApi.isWarPair(fb.owner, majority[0], st) : false) : false;
-        const alliedWithMajority = majority ? Boolean(getLogi().isAlliedFaction?.(fb.owner, majority[0])) : false;
-        if (majority && atWarWithMajority && !alliedWithMajority && majority[1] >= Math.ceil(neighborOwners.length * 0.6) && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
-          fb.owner = majority[0];
-          fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
-          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
+    const preExistingBases = st.bases.slice(); // 連鎖反転防止の基礎（旧セーブ実在拠点）
+    const missingBases = freshBases.filter((fb) => !existingIds.has(fb.id));
+    if ((st.eraYear || 1935) > 1935) {
+      // 進行年セーブ: 周辺所有へ追随する拠点を依存順に判定し、追随結果を次の判定へ反映する
+      // （全州のように隣接が全て新拠点の飛び地湧きを防ぐ）。陸海の重複カウントは除去し、
+      // 自国側の隣接が残る国境拠点（綏芬河等）は過半程度では反転させない。
+      const pool = new Map(preExistingBases.map((b) => [b.id, b]));
+      const pending = new Set(missingBases.map((fb) => fb.id));
+      let progressed = true;
+      while (progressed) {
+        progressed = false;
+        for (const fb of missingBases) {
+          if (!pending.has(fb.id)) continue;
+          const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
+          (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));
+          (fb.landRoutes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 2)));
+          const neighborOwners = [...neighborWeights.entries()].filter(([id]) => pool.has(id));
+          if (!neighborOwners.length) continue;
+          const counts = {}; neighborOwners.forEach(([id, w]) => { const o = pool.get(id).owner; counts[o] = (counts[o] || 0) + w; });
+          const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+          const histApi = global.SolomonHistorical;
+          const atWarWithMajority = majority ? (histApi?.isWarPair ? histApi.isWarPair(fb.owner, majority[0], st) : false) : false;
+          const alliedWithMajority = majority ? Boolean(getLogi().isAlliedFaction?.(fb.owner, majority[0])) : false;
+          const ownSideNeighbors = counts[fb.owner] || 0;
+          const totalWeight = Object.values(counts).reduce((a, v) => a + v, 0);
+          const share = majority ? majority[1] / totalWeight : 0;
+          const threshold = ownSideNeighbors >= 2 ? 0.75 : 0.5; // 自国側の陸路隣接が残る国境拠点だけ厳しく見る
+          if (majority && atWarWithMajority && !alliedWithMajority && share >= threshold && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
+            fb.owner = majority[0];
+            fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
+            pending.delete(fb.id); pool.set(fb.id, fb); st.bases.push(fb); progressed = true;
+          }
         }
       }
-      st.bases.push(fb);
-    });
+      // 追随しなかった新拠点も、進行年セーブでは初期在庫・守備を圧縮して湧かせる（総兵力・在庫の純増抑制）。
+      // 1936年程度の平時セーブでは初期配備をそのまま補完する。
+      missingBases.forEach((fb) => {
+        if ((st.eraYear || 1935) >= 1937) {
+          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
+          (fb.groundUnits || []).forEach((u) => { u.manpower = Math.round((u.manpower || 0) * 0.5); });
+        }
+        if (pending.has(fb.id)) st.bases.push(fb);
+      });
+    } else {
+      missingBases.forEach((fb) => st.bases.push(fb));
+    }
     global.SolomonHistorical?.ensureRailways?.(st);
   }
 
@@ -305,12 +344,28 @@
 
   function exportStrategicSaveData(strategicState) {
     if (!strategicState) return '{}';
+    // 未確認intel（拠点・艦隊とも全体の約半分）は保存せず、読込時に再生成する（localStorage上限対策）
+    const slimIntel = (intel, keep) => {
+      if (!intel || typeof intel !== 'object') return intel;
+      const out = {};
+      Object.entries(intel).forEach(([side, v]) => { if (v && keep(v)) out[side] = v; });
+      return Object.keys(out).length ? out : undefined;
+    };
     const slimBases = (strategicState.bases || []).map((b) => {
       const out = {};
       Object.keys(b).forEach((k) => { if (!STATIC_BASE_KEYS.has(k)) out[k] = b[k]; });
+      out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0);
+      if (!out.intel) delete out.intel;
       return out;
     });
-    return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases });
+    const slimFleets = (strategicState.fleets || []).map((f) => {
+      const intel = slimIntel(f.intel, (v) => v.visible || v.everSpotted || (v.detailLevel || 0) > 0);
+      if (intel === f.intel) return f;
+      const out = { ...f };
+      if (intel) out.intel = intel; else delete out.intel;
+      return out;
+    });
+    return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets });
   }
 
   function importStrategicSaveData(raw) {
@@ -376,6 +431,7 @@
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
       lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
     });
+    (parsed.fleets || []).forEach((f) => getLogi().ensureFleetIntel?.(f)); // 保存時に落とした未確認intelを再生成
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出プールを補完（saveFormatVersion=2維持）
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）

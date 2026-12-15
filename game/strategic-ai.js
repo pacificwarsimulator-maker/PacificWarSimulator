@@ -833,25 +833,28 @@
     if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
     if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
     let launched = 0;
-    const frontOf = (b) => ['chita','ulan_ude','irkutsk','hailar'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk'].includes(b.id) ? 'amur' : 'primorye';
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk'].includes(b.id) ? 'amur' : 'primorye';
     const usedFronts = new Set();
+    const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe']);
+    const borderScore = (b) => (b.landRoutes || []).some((lr) => borderTargets.has(lr.to)) ? 1 : 0;
     const ownBases = (strategicState.bases || []).filter((b) => b.owner === side)
-      .sort((a,b)=>{const order={zabaikal:0,amur:1,primorye:2};return (order[frontOf(a)]-order[frontOf(b)])||((friendlyMenAt(b,side))-(friendlyMenAt(a,side)));});
+      .sort((a,b)=>{const order={zabaikal:0,amur:1,primorye:2};return (order[frontOf(a)]-order[frontOf(b)])||(borderScore(b)-borderScore(a))||((friendlyMenAt(b,side))-(friendlyMenAt(a,side)));}); // 国境駅へ接する拠点を正面の先鋒にする
     for (const base of ownBases) {
       if (launched >= 3) break;
       if (usedFronts.has(frontOf(base))) continue;
+      const borderPriority = { suifenhe: 0, manzhouli: 0, heihe: 0, hailar: 1, botanko: 1, tsitsihar: 1 };
       const routes = (base.landRoutes || []).filter((lr) => {
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side) && isWar(dst.owner);
-      });
+      }).sort((a, b) => (borderPriority[a.to] ?? 2) - (borderPriority[b.to] ?? 2)); // 国境駅（綏芬河・満洲里・黒河）経由を優先
       for (const lr of routes) {
         if (launched >= 3 || usedFronts.has(frontOf(base))) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         const defMen = defenderMenOf(dst);
         const ownMen = friendlyMenAt(base, side);
-        const reserveMen = Math.max(1200, Math.round(ownMen * 0.30));
+        const reserveMen = Math.max(800, Math.round(ownMen * 0.30));
         const available = ownMen - reserveMen;
-        const needMen = Math.max(1500, Math.round(defMen * 1.45));
+        const needMen = Math.max(1200, Math.round(defMen * 1.45));
         if (available < needMen) continue;
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
         const units = (base.groundUnits || [])
