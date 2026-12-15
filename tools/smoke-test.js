@@ -3467,5 +3467,66 @@ try {
     `${beforeC} -> ${globalThis.SolomonHistorical.countAircraft(stC, 'JP')}`);
 } catch (e) { check('機数保存則回帰', false, e.stack); }
 
+// 河川・湖描写と陸海整合回帰（2026-12-15）
+try {
+  const iw = globalThis.SolomonStrategicMap.INLAND_WATERWAYS;
+  check('内陸水系: 河川135・湖35件で座標が全て有限',
+    iw.filter((w) => w.type === 'river').length >= 130 && iw.filter((w) => w.type === 'lake').length >= 30
+    && iw.every((w) => w.coords.length >= 2 && w.coords.every(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo))),
+    `river=${iw.filter((w) => w.type === 'river').length} lake=${iw.filter((w) => w.type === 'lake').length}`);
+  // 鉄道・公路が海を横切らない（連絡船・渡船・水運は例外、最大海上区間0.35度以下）
+  const world2 = globalThis.SolomonStrategicWorld;
+  const rows2 = new Map(world2.STRATEGIC_BASE_ROWS.map((r) => [r[0], r]));
+  const sr = globalThis.SolomonSeaRoute;
+  const maxSeaRun = (pts) => {
+    let run = 0, mx = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05));
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps;
+        if (!sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) { run += Math.hypot(b[0] - a[0], b[1] - a[1]) / steps; mx = Math.max(mx, run); }
+        else run = 0;
+      }
+    }
+    return mx;
+  };
+  const railViol = world2.STRATEGIC_RAILWAYS.filter((rw) => rw.chokepoint !== 'ferry' && !/連絡船|渡船|水運/.test(rw.name))
+    .filter((rw) => {
+      const f = rows2.get(rw.from), t = rows2.get(rw.to);
+      return f && t && maxSeaRun([[f[4], f[5]], ...(rw.via || []), [t[4], t[5]]]) > 0.35;
+    });
+  check('陸海整合: 鉄道・公路が海を横切らない（例外除く全路線）', railViol.length === 0,
+    railViol.map((r) => r.name).join(','));
+  // 海路が陸地を横切らない（代表港ペア、端点0.4度以内除外、陸上区間0.3度以下）
+  const maxLandRun = (pts) => {
+    let run = 0, mx = 0, travelled = 0;
+    const dLonW = (x, y) => { let d = y - x; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
+    const total = pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], dLonW(pts[i - 1][1], p[1])) : s, 0);
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const seg = Math.hypot(b[0] - a[0], dLonW(a[1], b[1]));
+      const steps = Math.max(2, Math.ceil(seg / 0.05));
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps, d = travelled + seg * t;
+        if (d > 0.4 && d < total - 0.4 && sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + dLonW(a[1], b[1]) * t)) { run += seg / steps; mx = Math.max(mx, run); }
+        else run = 0;
+      }
+      travelled += seg;
+    }
+    return mx;
+  };
+  const seaPairs = [['tokyo', 'singapore'], ['kure', 'manila'], ['sasebo', 'shanghai'], ['hong_kong', 'saigon'],
+    ['singapore', 'jakarta'], ['fremantle', 'sydney'], ['tokyo', 'pearl_harbor'], ['calcutta', 'singapore'],
+    ['bangkok', 'hong_kong'], ['vladivostok', 'tokyo'], ['sydney', 'auckland'], ['manila', 'guam']];
+  const seaViol = seaPairs.filter(([x, y]) => {
+    const a = rows2.get(x), b = rows2.get(y);
+    if (!a || !b) return true;
+    const pts = [[a[4], a[5]], ...sr.buildSeaWaypoints([a[4], a[5]], [b[4], b[5]])];
+    return maxLandRun(pts) > 0.3;
+  });
+  check('陸海整合: 代表海路が陸地を横切らない', seaViol.length === 0, seaViol.map((p) => p.join('-')).join(','));
+} catch (e) { check('河川・湖/陸海整合回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

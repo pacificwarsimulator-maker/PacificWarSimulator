@@ -1,93 +1,424 @@
 // 海上航路探索: Natural Earth海岸線ポリゴン上で陸地を避けるウェイポイントを生成する
+// 構成: 海峡ゲート経路（Dijkstra、ゲート間辺はキャッシュ）＋沿岸グリッドA*（フォールバック）
+// 港湾拠点の座標は市街地＝陸上判定になることが多いため、端点から最寄り海面までの距離分は
+// 陸上区間として数えない（河川港は河口ゲートまでの直線を河川航行として許容する）。
 (function(global){
-  const STEP=0.75, MIN_LAT=-46, MAX_LAT=58, MIN_LON=66, MAX_LON=246; // 豪州南岸・タスマニア・NZ南島回り航路のため南緯46度まで
-  const normLon=(lon)=>lon<-30?lon+360:lon;
-  let rings=null, landGrid=null; const routeCache=new Map();
-  function ensureRings(){
-    if(rings)return rings;
-    rings=(global.SolomonCoastline||[]).map(flat=>{
-      const pts=[];let minLat=90,maxLat=-90,minLon=999,maxLon=-999;
-      for(let i=0;i<flat.length;i+=2){const lat=flat[i],lon=normLon(flat[i+1]);pts.push([lat,lon]);minLat=Math.min(minLat,lat);maxLat=Math.max(maxLat,lat);minLon=Math.min(minLon,lon);maxLon=Math.max(maxLon,lon);}
-      return {pts,minLat,maxLat,minLon,maxLon};
+  const STEP=0.5, MIN_LAT=-46, MAX_LAT=58, MIN_LON=66, MAX_LON=246; // 豪州南岸・タスマニア・NZ南島回り航路のため南緯46度まで
+  const normLon=(lon)=>{let x=(lon+30)%360;if(x<0)x+=360;return x-30;}; // [-30,330) に正規化（米西海岸・ハワイは180超）
+  const dLonOf=(a,b)=>{let d=normLon(b)-normLon(a);if(d>180)d-=360;if(d<-180)d+=360;return d;};
+  const distOf=(a,b)=>Math.hypot(b[0]-a[0],dLonOf(a[1],b[1]));
+  const routeCache=new Map();
+
+  // --- 陸地判定: 全リング走査は重い（ユーラシア大陸リングだけで約4,000辺）ため、
+  // 辺を緯度帯（0.25度）へ登録し、判定点の帯にある辺だけ偶奇判定する ---
+  const BAND=0.25, NBAND=Math.ceil(180/BAND);
+  let bands=null, parity=null, stamp=null, curStamp=0;
+  function ensureBands(){
+    if(bands)return bands;
+    bands=Array.from({length:NBAND},()=>[]);
+    (global.SolomonCoastline||[]).forEach((flat,ring)=>{
+      const n=flat.length/2;if(n<3)return;
+      for(let i=0;i<n;i++){
+        const j=(i+1)%n;
+        const y1=flat[2*i],x1=normLon(flat[2*i+1]),y2=flat[2*j],x2=normLon(flat[2*j+1]);
+        if(y1===y2)continue; // 水平辺はレイキャスティングで数えられない
+        const lo=Math.max(0,Math.floor((Math.min(y1,y2)+90)/BAND));
+        const hi=Math.min(NBAND-1,Math.floor((Math.max(y1,y2)+90)/BAND));
+        const e=[x1,y1,x2,y2,ring];
+        for(let b=lo;b<=hi;b++)bands[b].push(e);
+      }
     });
-    return rings;
+    const nr=(global.SolomonCoastline||[]).length;
+    parity=new Uint8Array(nr);stamp=new Int32Array(nr);
+    return bands;
   }
   function isLand(lat,lon){
+    if(lat<-90||lat>90)return false;
     lon=normLon(lon);
-    for(const r of ensureRings()){
-      if(lat<r.minLat||lat>r.maxLat||lon<r.minLon||lon>r.maxLon)continue;
-      let inside=false;const p=r.pts;
-      for(let i=0,j=p.length-1;i<p.length;j=i++){
-        const [yi,xi]=p[i],[yj,xj]=p[j];
-        if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/((yj-yi)||1e-9)+xi))inside=!inside;
+    const edges=ensureBands()[Math.min(NBAND-1,Math.max(0,Math.floor((lat+90)/BAND)))];
+    curStamp++;const touched=[];
+    for(let k=0;k<edges.length;k++){
+      const e=edges[k];
+      if(((e[1]>lat)!==(e[3]>lat))&&(lon<(e[2]-e[0])*(lat-e[1])/(e[3]-e[1])+e[0])){
+        const ring=e[4];
+        if(stamp[ring]!==curStamp){stamp[ring]=curStamp;parity[ring]=0;touched.push(ring);}
+        parity[ring]^=1;
       }
-      if(inside)return true;
     }
+    for(const r of touched)if(parity[r])return true;
     return false;
   }
-  function segmentCrossesLand(a,b){
-    const dLat=b[0]-a[0];let dLon=normLon(b[1])-normLon(a[1]);if(dLon>180)dLon-=360;if(dLon<-180)dLon+=360;
-    const steps=Math.max(2,Math.ceil(Math.hypot(dLat,dLon)/0.22));
-    for(let i=1;i<steps;i++){const t=i/steps;if(isLand(a[0]+dLat*t,normLon(a[1])+dLon*t))return true;}
-    return false;
+
+  // 線分上の陸地区間を測る。exclA/exclB は両端から除外する距離（度、港の陸上分）
+  function segmentLand(a,b,exclA=0,exclB=0,step=0.08){
+    const dLat=b[0]-a[0],dl=dLonOf(a[1],b[1]),len=Math.hypot(dLat,dl);
+    const res={crosses:false,maxRun:0,landLen:0,worst:null,len};
+    if(len<1e-9)return res;
+    const steps=Math.max(2,Math.ceil(len/step)),lon0=normLon(a[1]);
+    let run=0;
+    for(let i=1;i<steps;i++){
+      const t=i/steps,fromA=len*t;
+      if(fromA<=exclA||len-fromA<=exclB){run=0;continue;}
+      const lat=a[0]+dLat*t,lon=lon0+dl*t;
+      if(isLand(lat,lon)){
+        run+=len/steps;res.landLen+=len/steps;res.crosses=true;
+        if(run>res.maxRun){res.maxRun=run;res.worst=[lat,normLon(lon)];}
+      }else run=0;
+    }
+    return res;
   }
+  function segmentCrossesLand(a,b){return segmentLand(a,b,0,0,0.08).crosses;}
+
+  // 端点（港）が陸上なら最寄り海面までの距離を除外量とする（河川港は最大10度まで）
+  const exclCache=new Map();
+  function endpointExcl(p){
+    const key=p[0].toFixed(2)+','+normLon(p[1]).toFixed(2);
+    if(exclCache.has(key))return exclCache.get(key);
+    let excl=0;
+    if(isLand(p[0],p[1])){
+      excl=10;
+      outer:
+      for(let rad=0.1;rad<=10;rad+=rad<1?0.05:0.25){
+        for(let k=0;k<36;k++){
+          const t=k/36*2*Math.PI;
+          if(!isLand(p[0]+rad*Math.sin(t),normLon(p[1])+rad*Math.cos(t))){excl=rad+0.05;break outer;}
+        }
+      }
+    }
+    if(exclCache.size>4000)exclCache.clear();
+    exclCache.set(key,excl);
+    return excl;
+  }
+
+  // --- 海峡・沖合ゲート（全て海面上。陸上判定の点は実行時に除外される） ---
+  const GATES=[
+    // 日本・朝鮮・黄海・東シナ海
+    [34.8,139.9],[35.0,139.8],[34.9,139.3],[34.3,138.3],[34.0,138.8],[33.8,135.0],[34.4,135.2],
+    [33.7,134.9],[34.25,135.0],[33.95,132.2],[33.2,132.1],[33.95,130.95],[33.3,129.2],[32.9,129.3],[34.3,129.7],
+    [34.0,128.9],[35.2,129.4],[34.6,127.8],[34.3,126.3],[35.5,124.8],[37.0,124.0],[38.8,124.3],
+    [38.5,121.8],[38.3,120.8],[39.0,118.2],[37.5,122.5],[35.8,120.8],[33.5,121.5],[31.0,122.8],
+    [29.0,122.3],[26.0,120.0],[23.5,119.0],[21.9,120.8],[18.5,121.8],[26.5,127.0],[24.5,124.5],
+    [27.5,129.5],[30.5,131.0],[32.0,132.5],[34.6,136.9],[35.8,135.3],[38.5,133.5],[40.5,135.5],
+    [43.0,137.5],[42.8,132.0],[39.3,128.0],[38.0,142.5],[40.0,142.2],[42.0,144.5],[44.5,143.5],
+    [41.4,140.3],[41.6,141.6],[43.8,140.8],[45.0,141.3],[45.7,142.0],[49.0,143.5],[52.0,141.5],
+    [53.5,141.8],[46.5,151.5],[44.5,147.5],[50.6,156.8],[52.8,159.0],
+    // 華南・東南アジア・インド洋
+    [22.2,114.5],[21.0,111.5],[19.5,111.3],[20.3,109.9],[19.0,107.5],[16.0,112.0],[12.5,109.8],
+    [8.0,109.5],[8.5,107.0],[5.8,105.8],[3.0,104.5],[1.3,104.0],[1.25,104.2],[1.15,103.6],[1.0,103.2],[1.8,102.8],[2.8,101.2],[5.5,99.5],[6.0,97.5],
+    [10.0,92.5],[16.0,96.0],[21.0,88.0],[13.0,80.8],[5.8,80.5],[15.0,72.5],[10.0,75.5],[8.0,77.5],[24.5,66.8],
+    [12.8,100.9],[12.0,101.0],[11.0,101.2],[10.5,101.5],[8.0,103.5],[6.5,102.5],
+    // フィリピン・インドネシア
+    [16.5,119.5],[14.3,120.3],[13.2,120.2],[13.6,121.3],[12.7,124.3],[9.8,125.6],[10.8,125.8],
+    [12.0,126.0],[7.5,127.0],[6.5,125.8],[4.5,123.5],[8.5,121.5],[10.5,118.5],[7.8,117.0],
+    [11.5,123.5],[10.5,122.8],[6.8,115.8],[5.0,119.0],[3.5,108.0],[0.8,108.5],[0.5,104.5],[0.5,118.5],
+    [-2.0,118.0],[-5.5,110.5],[-6.0,105.8],[-6.8,105.2],[-5.8,106.2],[-8.5,110.5],[-8.7,116.0],[-9.2,116.2],[-7.8,116.3],[-8.0,119.5],
+    [-5.0,129.5],[-3.8,128.2],[-2.5,131.0],[2.0,96.5],[-2.0,100.5],[-5.5,103.5],
+    // ニューギニア・ソロモン・南太平洋
+    [-1.0,140.0],[-0.5,147.0],[-3.5,150.0],[-5.5,147.0],[-6.0,152.5],[-9.0,159.0],[-10.5,162.5],
+    [-15.0,167.5],[-20.8,165.5],[-22.8,166.8],[-22.5,167.5],[-17.5,178.5],[-18.5,180.5],[-16.0,183.0],[-14.0,188.0],[-2.8,188.3],
+    // 中部・北部太平洋〜米西海岸
+    [13.5,145.0],[16.0,146.5],[20.0,147.0],[24.5,141.8],[27.5,142.5],[7.5,148.5],[7.0,155.0],
+    [8.0,162.0],[9.5,170.5],[19.5,166.8],[28.3,182.7],[53.0,173.5],[52.5,180.0],[54.2,193.0],
+    [16.8,190.5],[6.0,198.0],[21.0,198.0],[20.0,157.0],[21.0,206.0],[37.5,233.5],[32.5,240.5],
+    [48.4,234.8],[48.3,237.0],[47.5,235.5],[26.0,214.0],[32.0,222.0],[30.0,235.0],[25.0,210.0],[35.0,150.0],
+    // 豪州・NZ
+    [-10.0,142.0],[-14.5,145.8],[-18.5,147.5],[-27.0,154.0],[-34.0,151.8],[-35.0,151.2],
+    [-37.0,150.0],[-38.8,146.5],[-39.5,148.5],[-43.2,147.8],[-44.5,150.5],[-38.0,160.0],
+    [-36.8,176.2],[-35.5,174.8],[-40.0,177.5],[-42.0,175.5],[-44.0,173.8],[-41.3,174.8],[-43.5,173.2],[-40.5,172.5],[-42.0,171.0],[-45.0,167.0],[-47.0,167.5],[-36.2,136.8],[-35.5,138.2],[-38.0,128.0],
+    [-35.5,129.5],[-35.2,118.0],[-35.5,115.0],[-32.5,115.0],[-33.8,114.8],[-34.8,115.2],[-21.5,113.8],[-17.5,121.5],
+    [-11.0,130.8],[-11.8,129.8],[-10.5,125.5],
+    // 河口・湾口の近接ゲート（港から沖合ゲートへ直行できない湾・デルタ用）
+    [31.2,122.0],[16.4,96.3],[48.35,236.5],[-41.35,174.85],[22.6,113.8],[-6.0,106.9],
+    [-7.2,112.8],[-2.3,105.0],[-27.3,153.3],[-33.85,151.35],[-38.3,144.7],[-35.1,138.4],
+    [37.3,126.3],[38.7,125.0],[10.3,107.0],[20.7,107.0],[42.9,131.9],[36.0,120.6],
+    [30.3,121.8],[24.4,118.2],[34.5,136.8],[33.9,131.0],[32.6,129.9],
+    [7.0,76.5],[-38.1,144.65],[34.55,134.6],[34.4,133.9],[34.2,133.3],[34.15,132.7],
+    [33.9,131.2],[33.85,131.7],[21.5,88.0],[20.5,87.5],[7.2,100.6],[6.6,99.9],[29.5,122.0],[28.5,121.8],[34.6,140.3],[38.3,141.6],[37.5,141.4],[36.5,141.2],[35.8,140.9],[39.5,142.2]
+  ];
+  let gatePts=null;
+  const gateEdgeCache=new Map(), endpointGateCache=new Map();
+  function gates(){
+    if(!gatePts)gatePts=GATES.filter(g=>!isLand(g[0],g[1]));
+    return gatePts;
+  }
+  // ゲート同士の辺（陸地を横切らず24度以内）。一度調べたらキャッシュする
+  function gateEdgeLen(i,j){
+    const key=i<j?i*1000+j:j*1000+i;
+    if(gateEdgeCache.has(key))return gateEdgeCache.get(key);
+    const gs=gates(),d=distOf(gs[i],gs[j]);
+    const ok=d<=24&&!segmentLand(gs[i],gs[j]).crosses;
+    gateEdgeCache.set(key,ok?d:-1);
+    return ok?d:-1;
+  }
+  // 端点から各ゲートへ直行できるか（端点の陸上分は除外）
+  function endpointGateLens(p,excl){
+    const key=p[0].toFixed(2)+','+normLon(p[1]).toFixed(2)+'|'+excl.toFixed(2);
+    if(endpointGateCache.has(key))return endpointGateCache.get(key);
+    const gs=gates(),lens=new Float64Array(gs.length).fill(-1);
+    for(let i=0;i<gs.length;i++){
+      const d=distOf(p,gs[i]);
+      if(d>24)continue;
+      const info=segmentLand(p,gs[i],excl,0);
+      if(!info.crosses)lens[i]=d;
+      else if(info.maxRun<=0.4)lens[i]=d+8*info.landLen+2*info.maxRun; // デルタ・湾口の小さい陸上区間はペナルティ付きで許容
+    }
+    if(excl>1){ // 河川港: 最寄りゲート3件までは河川航行として許容（陸上区間に重いペナルティ）
+      const near=gs.map((g,i)=>[distOf(p,g),i]).sort((x,y)=>x[0]-y[0]).slice(0,3);
+      for(const [d,i] of near)if(lens[i]<0)lens[i]=d+3*segmentLand(p,gs[i]).landLen;
+    }
+    if(endpointGateCache.size>2000)endpointGateCache.clear();
+    endpointGateCache.set(key,lens);
+    return lens;
+  }
+  function gatePath(a,b,exclA,exclB){
+    const gs=gates(),G=gs.length,N=G+2,START=0,GOAL=G+1;
+    const fromA=endpointGateLens(a,exclA),toB=endpointGateLens(b,exclB);
+    const dist=new Float64Array(N).fill(Infinity),prev=new Int32Array(N).fill(-1),done=new Uint8Array(N);
+    dist[START]=0;
+    for(let iter=0;iter<N;iter++){
+      let cur=-1,best=Infinity;
+      for(let i=0;i<N;i++)if(!done[i]&&dist[i]<best){best=dist[i];cur=i;}
+      if(cur<0||cur===GOAL)break;
+      done[cur]=1;
+      const relax=(n,d)=>{if(d>=0&&dist[cur]+d<dist[n]){dist[n]=dist[cur]+d;prev[n]=cur;}};
+      if(cur===START){
+        for(let i=0;i<G;i++)relax(i+1,fromA[i]);
+      }else{
+        const ci=cur-1;
+        for(let i=0;i<G;i++)if(i!==ci&&!done[i+1])relax(i+1,gateEdgeLen(ci,i));
+        relax(GOAL,toB[ci]);
+      }
+    }
+    if(!isFinite(dist[GOAL]))return null;
+    const path=[b];let k=prev[GOAL];
+    while(k>0){path.push(gs[k-1]);k=prev[k];}
+    path.push(a);
+    return path.reverse();
+  }
+
+  // --- 沿岸グリッドA*（ゲートで届かない場所のフォールバック） ---
+  let landGrid=null;
   function ensureGrid(){
     if(landGrid)return landGrid;
-    const rows=Math.floor((MAX_LAT-MIN_LAT)/STEP)+1, cols=Math.floor((MAX_LON-MIN_LON)/STEP)+1;
+    const rows=Math.floor((MAX_LAT-MIN_LAT)/STEP)+1,cols=Math.floor((MAX_LON-MIN_LON)/STEP)+1;
     landGrid={rows,cols,cells:new Uint8Array(rows*cols)};
-    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)landGrid.cells[r*cols+c]=isLand(MIN_LAT+r*STEP,MIN_LON+c*STEP)?1:0;
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)
+      landGrid.cells[r*cols+c]=isLand(MIN_LAT+r*STEP,MIN_LON+c*STEP)?1:0;
+    // 海セルの連結成分（最大成分＝外洋）。湾・ラグーン内に閉じたセルからA*が脱出できない問題への対策
+    const comp=new Int32Array(rows*cols).fill(-1);let compId=0,mainComp=-1,mainSize=0;
+    for(let i=0;i<rows*cols;i++){
+      if(landGrid.cells[i]||comp[i]>=0)continue;
+      let size=0;const stack=[i];comp[i]=compId;
+      while(stack.length){const k=stack.pop();size++;const r=Math.floor(k/cols),c=k%cols;
+        for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const nr=r+dr,nc=c+dc;
+          if(nr<0||nc<0||nr>=rows||nc>=cols)continue;const nk=nr*cols+nc;
+          if(!landGrid.cells[nk]&&comp[nk]<0){comp[nk]=compId;stack.push(nk);}}}
+      if(size>mainSize){mainSize=size;mainComp=compId;}
+      compId++;
+    }
+    landGrid.comp=comp;landGrid.mainComp=mainComp;
     return landGrid;
   }
-  const cellOf=(lat,lon)=>({r:Math.max(0,Math.min(ensureGrid().rows-1,Math.round((lat-MIN_LAT)/STEP))),c:Math.max(0,Math.min(ensureGrid().cols-1,Math.round((normLon(lon)-MIN_LON)/STEP)))});
-  function nearestSea(cell){
-    const g=ensureGrid();if(!g.cells[cell.r*g.cols+cell.c])return cell;
-    for(let rad=1;rad<24;rad++)for(let dr=-rad;dr<=rad;dr++)for(let dc=-rad;dc<=rad;dc++){
-      if(Math.max(Math.abs(dr),Math.abs(dc))!==rad)continue;
-      const r=cell.r+dr,c=cell.c+dc;
-      if(r>=0&&c>=0&&r<g.rows&&c<g.cols&&!g.cells[r*g.cols+c])return{r,c};
+  const cellCenter=(r,c)=>[MIN_LAT+r*STEP,MIN_LON+c*STEP];
+  function nearestSeaCell(p,excl,mainOnly=false){
+    const g=ensureGrid();
+    const r0=Math.max(0,Math.min(g.rows-1,Math.round((p[0]-MIN_LAT)/STEP)));
+    const c0=Math.max(0,Math.min(g.cols-1,Math.round((normLon(p[1])-MIN_LON)/STEP)));
+    let best=null,bestScore=Infinity,firstRad=-1;
+    for(let rad=0;rad<(mainOnly?40:24);rad++){
+      if(firstRad>=0&&rad>firstRad+3)break;
+      for(let dr=-rad;dr<=rad;dr++)for(let dc=-rad;dc<=rad;dc++){
+        if(Math.max(Math.abs(dr),Math.abs(dc))!==rad)continue;
+        const r=r0+dr,c=c0+dc;
+        if(r<0||c<0||r>=g.rows||c>=g.cols||g.cells[r*g.cols+c])continue;
+        if(mainOnly&&g.comp[r*g.cols+c]!==g.mainComp)continue;
+        if(firstRad<0)firstRad=rad;
+        const center=cellCenter(r,c);
+        const score=distOf(p,center)+3*segmentLand(p,center,excl,0).landLen;
+        if(score<bestScore){bestScore=score;best={r,c};}
+      }
     }
-    return cell;
+    return best||{r:r0,c:c0};
   }
-  const GATES=[[34.2,129.2],[33.95,130.95],[33.2,132.1],[34.6,135.0],[35.0,139.8],[41.3,141.3],[43.5,142.0],[45.7,142.0],[39.5,121.8],[37.5,122.5],[31.0,122.8],[26.0,120.0],[22.2,114.5],[20.0,110.2],[16.0,112.0],[8.0,109.5],[5.8,105.8],[1.3,104.0],[6.0,97.5],[10.0,92.5],[13.5,100.8],[18.5,121.8],[21.9,120.8],[24.5,124.5],[27.5,129.5],[30.5,131.0],[34.0,138.8],[38.0,142.5],[42.0,144.5],[-8.5,115.5],[-6.0,105.8],[0.5,104.5],[3.5,108.0],[-2.5,131.0],[-5.5,147.0],[-9.5,160.0],[-15.0,167.5],[20.0,157.0],[13.5,145.0],[35.0,150.0],[-35.0,150.0],[-1.0,140.0],[-0.5,147.0],[-3.5,150.0],[-6.0,152.5],[-35.5,115.0],[-38.0,128.0],[-38.5,142.0],[-37.0,150.0],[-10.0,142.0]]; // ビスマルク海・ニューギニア北岸・豪州南岸ゲート
-  function gatePath(a,b){
-    const nodes=[a,...GATES,b],dist=new Map([[0,0]]),prev=new Map(),open=[0],seen=new Set();
-    while(open.length){let bi=0;for(let i=1;i<open.length;i++)if((dist.get(open[i])||1e9)<(dist.get(open[bi])||1e9))bi=i;const cur=open.splice(bi,1)[0];if(seen.has(cur))continue;seen.add(cur);if(cur===nodes.length-1){const path=[];let k=cur;while(k!=null){path.push(nodes[k]);k=prev.get(k);}return path.reverse().slice(1);}
-      for(let n=0;n<nodes.length;n++){if(n===cur||seen.has(n))continue;const d=Math.hypot(nodes[cur][0]-nodes[n][0],nodes[cur][1]-nodes[n][1]);if(d>20||segmentCrossesLand(nodes[cur],nodes[n]))continue;const nd=(dist.get(cur)||0)+d;if(nd<(dist.get(n)??1e9)){dist.set(n,nd);prev.set(n,cur);open.push(n);}}}
+  function gridPath(a,b,exclA,exclB,mainOnly=false){
+    const g=ensureGrid(),s=nearestSeaCell(a,exclA,mainOnly),t=nearestSeaCell(b,exclB,mainOnly);
+    const cols=g.cols,N=g.rows*cols;
+    const score=new Float64Array(N).fill(Infinity),came=new Int32Array(N).fill(-1),closed=new Uint8Array(N);
+    const h=(r,c)=>Math.hypot(r-t.r,c-t.c);
+    // 二分ヒープ（f値, セル番号）
+    const heapF=[],heapK=[];
+    const push=(f,k)=>{heapF.push(f);heapK.push(k);let i=heapF.length-1;
+      while(i>0){const p=(i-1)>>1;if(heapF[p]<=heapF[i])break;
+        [heapF[p],heapF[i]]=[heapF[i],heapF[p]];[heapK[p],heapK[i]]=[heapK[i],heapK[p]];i=p;}};
+    const pop=()=>{const top=heapK[0],lf=heapF.pop(),lk=heapK.pop();
+      if(heapF.length){heapF[0]=lf;heapK[0]=lk;let i=0;
+        for(;;){let m=i;const l=2*i+1,r=l+1;
+          if(l<heapF.length&&heapF[l]<heapF[m])m=l;
+          if(r<heapF.length&&heapF[r]<heapF[m])m=r;
+          if(m===i)break;
+          [heapF[m],heapF[i]]=[heapF[i],heapF[m]];[heapK[m],heapK[i]]=[heapK[i],heapK[m]];i=m;}}
+      return top;};
+    const sk=s.r*cols+s.c,tk=t.r*cols+t.c;
+    score[sk]=0;push(h(s.r,s.c),sk);
+    while(heapF.length){
+      const cur=pop();if(closed[cur])continue;closed[cur]=1;
+      if(cur===tk){
+        const path=[];let k=cur;
+        while(k>=0){path.push(cellCenter(Math.floor(k/cols),k%cols));k=came[k];}
+        path.reverse();
+        return [a,...path,b];
+      }
+      const r=Math.floor(cur/cols),c=cur%cols;
+      for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+        if(!dr&&!dc)continue;
+        const nr=r+dr,nc=c+dc;
+        if(nr<0||nc<0||nr>=g.rows||nc>=cols||g.cells[nr*cols+nc])continue;
+        // 斜め移動は両隣が海のときだけ（陸地の角をかすめる横切り防止）
+        if(dr&&dc&&(g.cells[(r+dr)*cols+c]||g.cells[r*cols+c+dc]))continue;
+        const nk=nr*cols+nc,ns=score[cur]+Math.hypot(dr,dc);
+        if(ns<score[nk]){score[nk]=ns;came[nk]=cur;push(ns+h(nr,nc),nk);}
+      }
+    }
     return null;
   }
-  function buildSeaWaypoints(start,end){
-    const a=[start[0],normLon(start[1])],b=[end[0],normLon(end[1])];const cacheKey=a.map(v=>v.toFixed(2)).join(',')+'|'+b.map(v=>v.toFixed(2)).join(',');if(routeCache.has(cacheKey))return routeCache.get(cacheKey).map(p=>p.slice());const finish=(pts)=>{if(routeCache.size>4000)routeCache.clear();routeCache.set(cacheKey,pts.map(p=>p.slice()));return pts;};
-    if(!segmentCrossesLand(a,b))return finish([end]);
-    const gp=gatePath(a,b);
-    const pathLen=(pts)=>{let d=0,prev=a;for(const q of pts){d+=Math.hypot(q[0]-prev[0],normLon(q[1])-prev[1]);prev=[q[0],normLon(q[1])];}return d;};
-    // ゲート経路が直線距離の1.6倍を超える大迂回なら、沿岸グリッド経路と比較して短い方を採る
-    if(gp&&pathLen(gp)<=Math.hypot(b[0]-a[0],b[1]-a[1])*1.6)return finish(gp.map(([lat,lon])=>[lat,lon>180?lon-360:lon]));
-    const g=ensureGrid(),s=nearestSea(cellOf(a[0],a[1])),t=nearestSea(cellOf(b[0],b[1]));
-    const key=(r,c)=>r*g.cols+c, open=[key(s.r,s.c)], came=new Map(), score=new Map([[key(s.r,s.c),0]]), seen=new Set();
-    const h=(r,c)=>Math.hypot(r-t.r,c-t.c);
-    while(open.length){
-      let bi=0;for(let i=1;i<open.length;i++)if((score.get(open[i])||1e9)+h(Math.floor(open[i]/g.cols),open[i]%g.cols)<(score.get(open[bi])||1e9)+h(Math.floor(open[bi]/g.cols),open[bi]%g.cols))bi=i;
-      const cur=open.splice(bi,1)[0];if(seen.has(cur))continue;seen.add(cur);
-      const r=Math.floor(cur/g.cols),c=cur%g.cols;
-      if(r===t.r&&c===t.c){
-        const path=[];let k=cur;
-        while(k!=null){path.push([MIN_LAT+Math.floor(k/g.cols)*STEP,MIN_LON+(k%g.cols)*STEP]);k=came.get(k);}
-        path.reverse();
-        const pts=[a,...path,b],simple=[pts[0]];let i=0;
-        while(i<pts.length-1){let j=pts.length-1;while(j>i+1&&segmentCrossesLand(pts[i],pts[j]))j--;simple.push(pts[j]);i=j;}
-        const gridPts=simple.slice(1).map(([lat,lon])=>[Number(lat.toFixed(3)),Number((lon>180?lon-360:lon).toFixed(3))]);
-        const gridCrosses=gridPts.some((q,i)=>segmentCrossesLand(i===0?a:gridPts[i-1],q));
-        if(gp&&(gridCrosses||pathLen(gp)<=pathLen(gridPts)))return finish(gp.map(([lat,lon])=>[lat,lon>180?lon-360:lon]));
-        return finish(gridPts);
+
+  // 見通し線で中間点を間引く。点数が少なければDPで最短の間引き、グリッド経路は貪欲法＋長さ保証
+  function simplify(pts,exclA,exclB){
+    if(pts.length<=2)return pts;
+    const los=(i,j)=>!segmentLand(pts[i],pts[j],i===0?exclA:0,j===pts.length-1?exclB:0).crosses;
+    if(pts.length<=25){
+      const n=pts.length,best=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1);
+      best[0]=0;
+      for(let j=1;j<n;j++)for(let i=0;i<j;i++){
+        if(!isFinite(best[i]))continue;
+        if(j>i+1&&!los(i,j))continue; // 隣接点同士は無条件に接続（修復・評価に回す）
+        const c=best[i]+distOf(pts[i],pts[j]);
+        if(c<best[j]){best[j]=c;prev[j]=i;}
       }
-      for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
-        const nr=r+dr,nc=c+dc;if(nr<0||nc<0||nr>=g.rows||nc>=g.cols||g.cells[nr*g.cols+nc])continue;
-        const nk=key(nr,nc),ns=(score.get(cur)||0)+Math.hypot(dr,dc);
-        if(ns<(score.get(nk)??1e9)){score.set(nk,ns);came.set(nk,cur);open.push(nk);}
+      const out=[];let k=n-1;
+      while(k>0){out.push(pts[k]);k=prev[k];}
+      out.push(pts[0]);
+      return out.reverse();
+    }
+    const out=[pts[0]];let i=0;
+    while(i<pts.length-1){
+      const eA=i===0?exclA:0;
+      let j=Math.min(pts.length-1,i+12);
+      const eB=()=>j===pts.length-1?exclB:0;
+      while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.18).crosses)j--;
+      while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.08).crosses)j--;
+      out.push(pts[j]);i=j;
+    }
+    const lenOf=(ps)=>ps.reduce((sum,p,k)=>k?sum+distOf(ps[k-1],p):0,0);
+    return lenOf(out)<=lenOf(pts)*1.02?out:pts;
+  }
+  function evalPath(pts,exclA,exclB){
+    let len=0,maxRun=0,landLen=0,strictLandLen=0;
+    for(let i=1;i<pts.length;i++){
+      // 河川港（excl>1）の最初/最後の区間は河川航行として陸上判定から外す
+      const eA=i===1?(exclA>1?Infinity:exclA):0, eB=i===pts.length-1?(exclB>1?Infinity:exclB):0;
+      const info=segmentLand(pts[i-1],pts[i],eA,eB);
+      len+=info.len;landLen+=info.landLen;maxRun=Math.max(maxRun,info.maxRun);
+      // 端点許容分（+0.3度）の中の陸地もスコアでは軽く数える（海上の端点への陸地かすめ防止）
+      const sA=i===1?(exclA>1?Infinity:Math.max(0,exclA-0.3)):0, sB=i===pts.length-1?(exclB>1?Infinity:Math.max(0,exclB-0.3)):0;
+      strictLandLen+=segmentLand(pts[i-1],pts[i],sA,sB).landLen;
+    }
+    return {pts,len,maxRun,landLen,strictLandLen,valid:maxRun<=0.08};
+  }
+  const pathScore=(ev)=>ev.len+Math.max(0,ev.maxRun-0.1)*120+ev.landLen*40+(ev.strictLandLen||0)*20;
+  // 陸地を横切る区間へ迂回点を挿入して修復する（候補は陸上区間の垂線方向＋局所グリッド経路）
+  let repairCalls=0;
+  function repairSegment(p,q,exclP,exclQ,depth){
+    const info=segmentLand(p,q,exclP,exclQ);
+    if(!info.crosses||depth>=3||repairCalls>300)return [p,q];
+    repairCalls++;
+    const mid=info.worst||[(p[0]+q[0])/2,normLon(p[1])+dLonOf(p[1],q[1])/2];
+    const dLat=q[0]-p[0],dl=dLonOf(p[1],q[1]),len=Math.hypot(dLat,dl)||1;
+    const perp=[-dl/len,dLat/len],cands=[];
+    for(const off of [0.4,0.8,1.2,1.8,2.6,3.6,5.0])for(const side of [1,-1]){
+      const cand=[mid[0]+perp[0]*off*side,normLon(mid[1]+perp[1]*off*side)];
+      if(isLand(cand[0],cand[1]))continue;
+      const l=segmentLand(p,cand,exclP,0),r=segmentLand(cand,q,0,exclQ);
+      cands.push({cand,score:Math.max(l.maxRun,r.maxRun)*100+(l.landLen+r.landLen)*10+(l.len+r.len)*0.05});
+    }
+    cands.sort((x,y)=>x.score-y.score);
+    let best={path:[p,q],score:pathScore(evalPath([p,q],exclP,exclQ))};
+    for(const {cand} of cands.slice(0,3)){
+      const path=[...repairSegment(p,cand,exclP,0,depth+1),...repairSegment(cand,q,0,exclQ,depth+1).slice(1)];
+      const ev=evalPath(path,exclP,exclQ),score=pathScore(ev);
+      if(score<best.score)best={path,score,ev};
+      if(ev.valid)break;
+    }
+    // 半島を回るような迂回は垂線候補では作れないため、局所グリッド経路も候補にする
+    if(depth<=1&&(!best.ev||!best.ev.valid)){
+      const local=gridPath(p,q,exclP,exclQ,true);
+      if(local){
+        const path=simplify(local,exclP,exclQ),ev=evalPath(path,exclP,exclQ),score=pathScore(ev);
+        if(score<best.score)best={path,score,ev};
       }
     }
-    if(gp)return finish(gp.map(([lat,lon])=>[lat,lon>180?lon-360:lon]));
-    return finish([end]);
+    return best.path;
+  }
+  function repairPath(pts,exclA,exclB){
+    repairCalls=0;
+    const out=[pts[0]];
+    for(let i=1;i<pts.length;i++){
+      const eA=i===1?(exclA>1?Infinity:exclA):0, eB=i===pts.length-1?(exclB>1?Infinity:exclB):0;
+      const seg=repairSegment(pts[i-1],pts[i],eA,eB,0);
+      out.push(...seg.slice(1));
+    }
+    return out;
+  }
+
+  function buildSeaWaypoints(start,end){
+    const a=[start[0],normLon(start[1])],b=[end[0],normLon(end[1])];
+    const cacheKey=a.map(v=>v.toFixed(2)).join(',')+'|'+b.map(v=>v.toFixed(2)).join(',');
+    if(routeCache.has(cacheKey))return routeCache.get(cacheKey).map(p=>p.slice());
+    const finish=(pts)=>{
+      const out=pts.slice(1).map(([lat,lon])=>[Number(lat.toFixed(4)),Number((lon>180?lon-360:lon).toFixed(4))]);
+      out[out.length-1]=[end[0],end[1]]; // 到着点は入力座標そのまま
+      if(routeCache.size>4000)routeCache.clear();
+      routeCache.set(cacheKey,out.map(p=>p.slice()));
+      return out;
+    };
+    if(distOf(a,b)<0.01)return finish([a,b]);
+    const exclA0=endpointExcl(a),exclB0=endpointExcl(b);
+    const exclA=exclA0>1?exclA0:exclA0+0.3,exclB=exclB0>1?exclB0:exclB0+0.3;
+    if(!segmentLand(a,b,exclA,exclB).crosses)return finish([a,b]);
+
+    const candidates=[];
+    const gp=gatePath(a,b,exclA0,exclB0);
+    if(gp)candidates.push(evalPath(simplify(gp,exclA,exclB),exclA,exclB));
+    const straight=distOf(a,b);
+    // ゲート経路が無い・陸地を横切る・迂回が大きい・短距離（沿岸グリッドが勝ちやすい）なら比較する
+    if(!candidates.length||!candidates[0].valid||candidates[0].len>straight*1.25+1.5||straight<15){
+      const grid=gridPath(a,b,exclA,exclB);
+      if(grid)candidates.push(evalPath(simplify(grid,exclA,exclB),exclA,exclB));
+      // 湾内セルに閉じ込められて届かない／ゲートも無く陸地を横切る場合は外洋成分のセルから再試行
+      if(!grid||(!gp&&candidates.length&&!candidates[candidates.length-1].valid)){
+        const grid2=gridPath(a,b,exclA,exclB,true);
+        if(grid2)candidates.push(evalPath(simplify(grid2,exclA,exclB),exclA,exclB));
+      }
+    }
+    if(!candidates.length)return finish(repairPath([a,b],exclA,exclB));
+    // 陸地を横切る候補は修復してから、長さ＋陸上ペナルティで選ぶ
+    // （有効だが大迂回の経路より、修復で直る短い経路を優先するため）
+    for(let i=0;i<candidates.length;i++){
+      if(!candidates[i].valid){
+        const repaired=evalPath(repairPath(candidates[i].pts,exclA,exclB),exclA,exclB);
+        if(pathScore(repaired)<pathScore(candidates[i]))candidates[i]=repaired;
+      }
+      candidates[i].score=pathScore(candidates[i]);
+    }
+    candidates.sort((x,y)=>x.score-y.score);
+    let chosen=candidates[0];
+    // 端点許容分の中に陸地が残る場合は、厳密な除外量で修復を試みる（海上の端点へのかすめ対策）
+    if(chosen.strictLandLen>0.08){
+      const sA=exclA>1?exclA:Math.max(0,exclA-0.3),sB=exclB>1?exclB:Math.max(0,exclB-0.3);
+      const repaired=evalPath(repairPath(chosen.pts,sA,sB),exclA,exclB);
+      if(repaired.strictLandLen<chosen.strictLandLen&&pathScore(repaired)<=pathScore(chosen)+2)chosen=repaired;
+    }
+    return finish(chosen.pts);
   }
   global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints};
 })(typeof window!=='undefined'?window:globalThis);
