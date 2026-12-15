@@ -473,7 +473,8 @@
   const getFlightReconWidthNm = (fl, phase = 'day') => {
     const ks = activeAirKeys(fl), baseW = ks.length ? Math.max(...ks.map((k) => AIRCRAFT_TYPES[k]?.reconWidthNm || 18)) : 18;
     const traitMul = ks.length ? Math.max(...ks.map((k) => { const tr = AIRCRAFT_TYPES[k]?.traits || {}; return phase === 'night' ? (tr.nightReconBonus || 1.0) : phase === 'twilight' ? (tr.twilightReconBonus || tr.nightReconBonus || 1.0) : 1.0; })) : 1.0;
-    return Math.max(8, Math.round(baseW * (phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0) * traitMul));
+    const wxMul = global.SolomonWeather?.getWeatherAt?.(fl?.lat, fl?.lon)?.airMul ?? 1; // 台風・モンスーン下では索敵幅が狭まる
+    return Math.max(8, Math.round(baseW * (phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0) * traitMul * wxMul));
   };
 
   function formatStrikeOrdnanceLabel(squadrons, owner, torpedoMode, bombType, fState = null, waveType = 'standard') {

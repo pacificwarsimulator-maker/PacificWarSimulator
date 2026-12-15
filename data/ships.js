@@ -999,7 +999,8 @@
     const portLv = base?.portLv || 0;
     const portMul = portLv > 0 ? 0.78 + portLv * 0.09 : 0.62;
     const beachBase = Number.isFinite(base?.beachThroughput) ? base.beachThroughput : Math.round(650 + portLv * 260);
-    const beachCapTotal = Math.max(120, Math.round(beachBase * 2.0 * throughputMul));
+    const weather = global.SolomonWeather?.getWeatherAt?.(base?.lat, base?.lon) || { landingMul: 1, label: '好天', intensity: 0 };
+    const beachCapTotal = Math.max(120, Math.round(beachBase * 2.0 * throughputMul * (weather.landingMul ?? 1)));
     // 浜辺処理は拠点・ターン単位で共有（艦隊分割で上限を突破できない）
     const usedMen = (base?.landingThroughputUsedTurn === turn) ? Math.max(0, base.landingThroughputUsedMen || 0) : 0;
     const beachCap = Math.max(0, beachCapTotal - usedMen);
@@ -1013,7 +1014,7 @@
     return {
       maxLiftMen, beachCap, beachCapTotal, beachUsedMen: usedMen, prepPoints, liftMul, defenseMul, throughputMul,
       totalCraft, troopCraftByKey: troopCraft.byKey, shipCraft: sum.totalLandingCraft || 0,
-      transportShips, hasAssaultShip: Boolean(sum.hasAssaultShip), escortGunPower,
+      transportShips, hasAssaultShip: Boolean(sum.hasAssaultShip), escortGunPower, weatherLabel: weather.intensity > 0 ? weather.label : null, weatherLandingMul: weather.landingMul ?? 1,
       totalCargo: sum.totalCargo || 0, aliveShips: aliveShips.length
     };
   }

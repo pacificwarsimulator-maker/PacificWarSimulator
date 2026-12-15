@@ -741,6 +741,7 @@
     (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
+    global.SolomonWeather?.setMonth?.(dateInfo.month); // 季節天候の月を同期
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める

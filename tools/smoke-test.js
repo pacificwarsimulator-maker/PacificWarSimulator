@@ -26,7 +26,7 @@ function check(name, cond, detail = '') {
 }
 
 const loadOrder = [
-  'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
+  'game/weather.js', 'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/logistics.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
@@ -53,7 +53,7 @@ for (const f of loadOrder) {
     if (before.has(id) && before.get(id) !== value) apiOverwrites.push(`${id} <- ${f}`);
   }
 }
-for (const g of ['SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
+for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
   'SolomonMapHelpers', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
@@ -1452,6 +1452,52 @@ try {
     && uiSrc.includes('soEditing = true') && mapSrc.includes('state?.reconPreview')
     && mapSrc.includes('設定中 ${pv.mission'));
 } catch (e) { check('表示監査回帰', false, e.stack); }
+
+// 戦略マップ・ブラッシュアップ回帰: ズーム情報密度/地形質感/ラベル拡充/艦隊描き分け/季節天候
+try {
+  const smap = globalThis.SolomonStrategicMap, wx = globalThis.SolomonWeather;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const texts = [];
+  const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+    clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
+    fillText: (t) => texts.push(String(t)) };
+  const drawAt = (scale, month, lat, lon) => {
+    texts.length = 0;
+    smap.focusGeo(lat, lon, scale, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: month, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+    return [...texts];
+  };
+  check('マップ: 広域ズームで拠点クラスタ表示になる', drawAt(1.6, 1, 30, 135).some((t) => /他\d+$/.test(t)));
+  const homeTexts = drawAt(9, 1, 35.5, 138);
+  check('マップ: 京浜・横須賀のラベルが両方出る', homeTexts.some((t) => t.includes('京浜')) && homeTexts.some((t) => t.includes('横須賀')));
+  smap.focusGeo(35.5, 138, 9, 900, 400);
+  const nodes = smap.computeBaseScreenNodes(st.bases.filter((b) => (b.tier || 2) <= 1), 900, 400, { playerSide: 'JP' });
+  const tk = nodes.find((n) => n.base.id === 'tokyo'), yk = nodes.find((n) => n.base.id === 'yokosuka');
+  check('マップ: 京浜・横須賀マーカーが分離し当たり判定も一致する',
+    tk && yk && Math.hypot(tk.x - yk.x, tk.y - yk.y) >= 18
+    && smap.findHitUnit(yk.x, yk.y, 900, 400, st.bases, st.fleets, 'JP', 1935, 1)?.item?.id === 'yokosuka');
+  check('マップ: 地形質感リージョンと地理ラベルが拡充されている',
+    smap.TERRAIN_REGIONS.length >= 35 && smap.GEO_LABELS.length >= 75
+    && smap.GEO_LABELS.some((g) => g.label === 'マラッカ海峡') && smap.GEO_LABELS.some((g) => g.label === 'レイテ湾'));
+  check('マップ: 詳細ズームで施設・守備・兵科が出る',
+    (() => { const t = drawAt(20, 1, 35.62, 139.78); return t.some((x) => /港5/.test(x)) && t.some((x) => /守備/.test(x)) && t.some((x) => ['歩', '砲', '機', '工'].includes(x)); })());
+  check('天候: 8月マリアナは台風で索敵・上陸が低下し1月は好天',
+    wx.getWeatherAt(16, 144, 8).kind === 'typhoon' && wx.getWeatherAt(16, 144, 8).landingMul < 1
+    && wx.getWeatherAt(16, 144, 8).reconMul >= 0.75 && wx.getWeatherAt(16, 144, 1).intensity === 0
+    && wx.getWeatherAt(15, 89, 7).kind === 'monsoon');
+  check('天候: 台風シーズンがマップに表示される', drawAt(4, 8, 20, 137).includes('台風シーズン'));
+  wx.setMonth(8);
+  const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
+  wx.setMonth(1);
+  const liftJan = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
+  check('天候: 上陸受入能力に天候低下と理由ラベルが接続されている',
+    liftAug.beachCapTotal < liftJan.beachCapTotal && Boolean(liftAug.weatherLabel) && !liftJan.weatherLabel);
+} catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
 
 
 // ステップ1「世界を完成させる」回帰: ソ連陣営・海戦二分法解消・陸軍/蘭豪仏タイ航空・内地師団
