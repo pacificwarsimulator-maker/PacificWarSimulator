@@ -182,7 +182,10 @@
         b.landRoutes = (Array.isArray(b.landRoutes) ? b.landRoutes : []).filter((lr) => freshLand.has(lr.to) || customPairs.has(`${b.id}|${lr.to}`));
         ref.landRoutes.forEach((lr) => { if (!b.landRoutes.some((x) => x.to === lr.to)) b.landRoutes.push({ ...lr }); });
         if (!Array.isArray(b.routes)) b.routes = [];
+        const freshSea = new Set(ref.routes.map((rt) => rt.to));
+        b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
+        if (b.id === 'kuala_lumpur') b.portLv = 0; // 内陸都市（外港ポート・スウェッテナムはシンガポール経由で表現）
       }
 
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
@@ -241,6 +244,14 @@
       if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
       (st.facilityQueue || []).forEach((q) => { if (q.railwayId === oldId) q.railwayId = newIds[0]; });
     });
+    // 南方拡充前のセーブでは集約拠点の資源を分割分だけ減らし、新拠点補完で総量が膨らまないようにする
+    if (!existingIds.has('tarakan') && !existingIds.has('medan')) {
+      const splitAdjust = [['balikpapan', 'oilField', 2], ['batavia', 'bauxiteMine', 1]];
+      splitAdjust.forEach(([bid, key, amt]) => {
+        const b = st.bases.find((x) => x.id === bid);
+        if (b?.industry && (b.industry[key] || 0) > amt) { b.industry[key] -= amt; recalculateBaseIndustrialCapacity(b); }
+      });
+    }
     freshBases.forEach((fb) => {
       if (existingIds.has(fb.id)) return;
       // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする

@@ -62,7 +62,7 @@ tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟�
 soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（現行仕様では援助量への直接効果はありません）'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
-thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'バンコクとラングーンを結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。バンコクのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
+thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'カンチャナブリとモールメイン（タンビュザヤ接続）を結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。カンチャナブリのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
 // 改装判断（史実の近代化改装時期。見送りは約1年後に再提示、改装前仕様のままでは対空等が劣る）
 refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
@@ -362,8 +362,8 @@ const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm
 if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
 if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
 if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally';
-if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon'&&q.constructionKind!=='newRoad')
-||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon'); // 公路完成済みは鉄道化工事（通常経路）に委ね判断は失効（公路工事中は失効させない）
+if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&['kanchanaburi|moulmein','bangkok|rangoon'].includes(q.railwayId)&&q.constructionKind!=='newRoad')
+||(state.historical?.customRailways||[]).some((r)=>['kanchanaburi|moulmein','bangkok|rangoon'].includes(r.id)); // 公路完成済みは鉄道化工事（通常経路）に委ね判断は失効（公路工事中は失効させない）
 return false;
 }
 function queueDecision(state,id,logs) {
@@ -458,7 +458,7 @@ logs.push('南京政権が樹立され、占領地統治と資源徴収が改善
 } else if (id==='northern_indochina') {
 h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,2);changeRelation(state,p,-25);});
-['hanoi','zhanjiang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
+['hanoi','zhanjiang','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
 setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:'ally'});
@@ -470,14 +470,14 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','zhanjiang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
+['saigon','zhanjiang','da_nang','hanoi','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
-const bangkok=(state.bases||[]).find(b=>b.id==='bangkok'); if(bangkok)bangkok.accessOwner='JP';
+(state.bases||[]).filter(b=>b.owner==='TH').forEach(b=>{b.accessOwner='JP';});
 logs.push('タイの通行権と基地使用権を獲得しました。マレー方面作戦が容易になりました。');
 } else if (id==='thai_burma_railway') {
-const r=startRailwayConstruction(state,'bangkok','newRail','rangoon',{waiveEngineers:true,daysOverride:420,owner:state.playerSide||'JP'});
+const r=startRailwayConstruction(state,'kanchanaburi','newRail','moulmein',{waiveEngineers:true,daysOverride:420,owner:state.playerSide||'JP'});
 if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter[id]=(state.currentTurn||1)+decisionRetryTurns(id);logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。約4か月後に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
 }
 return {ok:true};
@@ -691,7 +691,7 @@ const h=ensureHistoricalSystems(state);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
@@ -1041,7 +1041,8 @@ if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&enginee
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
 const NEW_LINE_CANDIDATES=[
-{from:'bangkok',to:'rangoon',name:'泰緬鉄道（バンコク—ラングーン）',via:[[15.5,99.5],[16.5,98.5],[17.5,97.5]]},
+{from:'kanchanaburi',to:'moulmein',name:'泰緬鉄道（カンチャナブリ—三塔峠—タンビュザヤ）',via:[[14.6,99.2],[15.3,98.4],[15.9,97.9]]},
+{from:'bangkok',to:'rangoon',name:'泰緬鉄道（バンコク—ラングーン、旧候補）',via:[[15.5,99.5],[16.5,98.5],[17.5,97.5]],legacyOnly:true},
 {from:'bangkok',to:'saigon',name:'泰越連絡鉄道（バンコク—サイゴン）',via:[[13.8,102.8],[12.8,103.8],[11.5,104.9]]},
 {from:'guangzhou',to:'nanning',name:'粤桂鉄道（広州—南寧）',via:[[23.2,112.5],[22.8,110.5],[22.8,109.0]]},
 {from:'chongqing',to:'kunming',name:'川滇鉄道（重慶—昆明）',via:[[28.5,105.5],[27.0,104.5],[25.8,103.5]]},
@@ -1052,7 +1053,7 @@ function railwayConstructionCandidates(state,baseId){ensureRailways(state);const
 (base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)out.push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
 if(rec.kind==='railway'&&rec.gauge&&rec.gauge!=='standard')out.push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
 if(rec.kind==='road'&&!/連絡船|水運/.test(lr.name||''))out.push({kind:'upgrade',railwayId:lr.railwayId,targetBaseId:lr.to,label:`鉄道化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});});
-NEW_LINE_CANDIDATES.filter(c=>c.from===baseId||c.to===baseId).forEach(c=>{const peer=c.from===baseId?c.to:c.from;if(!(base.landRoutes||[]).some(lr=>lr.to===peer)){out.push({kind:'newRoad',targetBaseId:peer,label:`新線公路: ${(state.bases||[]).find(b=>b.id===peer)?.short||peer}`});out.push({kind:'newRail',targetBaseId:peer,label:`新線鉄道: ${(state.bases||[]).find(b=>b.id===peer)?.short||peer}`});}});
+NEW_LINE_CANDIDATES.filter(c=>!c.legacyOnly&&(c.from===baseId||c.to===baseId)).forEach(c=>{const peer=c.from===baseId?c.to:c.from;if(!(base.landRoutes||[]).some(lr=>lr.to===peer)){out.push({kind:'newRoad',targetBaseId:peer,label:`新線公路: ${(state.bases||[]).find(b=>b.id===peer)?.short||peer}`});out.push({kind:'newRail',targetBaseId:peer,label:`新線鉄道: ${(state.bases||[]).find(b=>b.id===peer)?.short||peer}`});}});
 return out;}
 function startRailwayConstruction(state,baseId,kind,target,opts={}){const h=ensureHistoricalSystems(state);ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const owner=opts.owner||base.owner;
 const friendly=(b)=>b&&(b.owner===owner||b.accessOwner===owner||isAlliedPair(owner,b.owner,state));
@@ -1082,7 +1083,7 @@ function completeRailwayConstruction(state,job,logs=[],playerSide){const h=ensur
 const friendly=(b)=>b&&(b.owner===job.owner||b.accessOwner===job.owner||isAlliedPair(job.owner,b.owner,state));
 if(!friendly(base)||!friendly(target)){logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
 let rec=h.railways[job.railwayId];
-if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:null,capacity:job.constructionKind==='newRail'?550:160,openedYear:state.eraYear||1935,gauge:(job.railwayId.startsWith('bangkok|')?'metre':'standard'),doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
+if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:null,capacity:job.constructionKind==='newRail'?550:160,openedYear:state.eraYear||1935,gauge:((job.railwayId.startsWith('bangkok|')||job.railwayId.startsWith('kanchanaburi|'))?'metre':'standard'),doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
 else if(!rec)return{ok:false};
 else if(job.constructionKind==='double'){if(!rec.doubleTrack){rec.doubleTrack=true;rec.capacityMul=clamp((rec.capacityMul||1)*1.8,0.5,4);}}
 else if(job.constructionKind==='regauge'){if(rec.gauge!=='standard'){rec.gauge='standard';rec.capacityMul=clamp((rec.capacityMul||1)*1.4,0.5,4);}}

@@ -2342,10 +2342,10 @@ try {
     // 判断: 泰緬鉄道は起点友好必須・公路で時機逸失にならない・retry可視化・期限ガード
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     st.eraYear = 1942; st.eraMonth = 6; st.currentTurn = 900;
-    const rangoon = st.bases.find((b) => b.id === 'rangoon'); rangoon.owner = 'JP';
-    const r = histA.startRailwayConstruction(st, 'bangkok', 'newRail', 'rangoon', { waiveEngineers: true, owner: 'JP' });
-    check('ステップ3監査: 泰緬鉄道は起点バンコク友好でなければ着工できない', !r.ok, r.reason || '');
-    st.facilityQueue = [{ kind: 'railwayConstruction', constructionKind: 'newRoad', railwayId: 'bangkok|rangoon' }];
+    const moulmein = st.bases.find((b) => b.id === 'moulmein'); moulmein.owner = 'JP';
+    const r = histA.startRailwayConstruction(st, 'kanchanaburi', 'newRail', 'moulmein', { waiveEngineers: true, owner: 'JP' });
+    check('ステップ3監査: 泰緬鉄道は起点カンチャナブリ友好でなければ着工できない', !r.ok, r.reason || '');
+    st.facilityQueue = [{ kind: 'railwayConstruction', constructionKind: 'newRoad', railwayId: 'kanchanaburi|moulmein' }];
     histA.processHistoricalSystems(st, { year: 1942, month: 6 }, []);
     check('ステップ3監査: 公路工事で泰緬鉄道判断は時機逸失にならない',
       st.historical.decisionsDone.thai_burma_railway !== 'expired');
@@ -2509,7 +2509,8 @@ try {
     (() => { const sum = (owner, key) => st.bases.filter((b) => b.owner === owner)
         .reduce((a, b) => a + (b.industry?.[key] || 0), 0);
       return sum('NL', 'oilField') === 10 && sum('NL', 'bauxiteMine') === 1
-        && byId.get('batavia').industry.oilField === 3 && byId.get('tarakan').industry.oilField === 2
+        && byId.get('batavia').industry.oilField === 5 && byId.get('tarakan').industry.oilField === 1
+        && byId.get('balikpapan').industry.oilField === 2 && byId.get('medan').industry.refinery === 1
         && byId.get('singapore').industry.ironMine === 0 && byId.get('kuala_lumpur').industry.ironMine === 1
         && byId.get('sorong').industry.oilField === 0; })(),
     `NL oil=${st.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0)}`);
@@ -2539,6 +2540,33 @@ try {
     NEW_SOUTH.every((id) => rById.has(id)) && rById.get('bangkok').landRoutes.some((r) => r.to === 'hat_yai')
     && !rById.get('bangkok').landRoutes.some((r) => r.to === 'singapore') && restored.saveFormatVersion === 2,
     `bases=${restored.bases.length}`);
+  // 監査回帰: 軌間・内陸港・泰緬端点・使用権・旧セーブ資源二重計上
+  check('南方監査: シャム東北線はメーター軌（東北本線と誤判定しない）',
+    railDefs.find((r) => r.id === 'bangkok|khorat')?.gauge === 'metre');
+  check('南方監査: クアラルンプールは内陸拠点で海路・港湾を持たない',
+    byId.get('kuala_lumpur').portLv === 0 && byId.get('kuala_lumpur').routes.length === 0
+    && !byId.get('singapore').routes.some((r) => r.to === 'kuala_lumpur'));
+  check('南方監査: 泰緬鉄道候補はカンチャナブリ—モールメインで国境陸路は完成前なし',
+    globalThis.SolomonHistorical.NEW_LINE_CANDIDATES.some((c) => c.from === 'kanchanaburi' && c.to === 'moulmein' && !c.legacyOnly)
+    && !byId.get('kanchanaburi').landRoutes.some((r) => r.to === 'moulmein'));
+  {
+    const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stA.eraYear = 1941; stA.eraMonth = 12; stA.currentTurn = 850;
+    globalThis.SolomonHistorical.applyDecision(stA, 'thai_access', true, []);
+    globalThis.SolomonHistorical.applyDecision(stA, 'southern_indochina', true, []);
+    const aById = new Map(stA.bases.map((b) => [b.id, b]));
+    check('南方監査: タイ通行・南部仏印の使用権が新拠点へ及ぶ',
+      ['chiang_mai','khorat','hat_yai','kanchanaburi','da_nang','vientiane'].every((id) => aById.get(id).accessOwner === 'JP'));
+  }
+  {
+    const savedOld = JSON.parse(api.exportStrategicSaveData(st));
+    savedOld.bases = savedOld.bases.filter((b) => !NEW_SOUTH.includes(b.id));
+    const ob = savedOld.bases.find((b) => b.id === 'batavia'); ob.industry.oilField = 5; ob.industry.bauxiteMine = 2;
+    const ok2 = savedOld.bases.find((b) => b.id === 'balikpapan'); ok2.industry.oilField = 4;
+    const restoredOld = api.importStrategicSaveData(JSON.stringify(savedOld));
+    const nlOil = restoredOld.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0);
+    check('南方監査: 拡充前セーブでも蘭印油田総量が膨らまない', nlOil === 10, `NL oil=${nlOil}`);
+  }
 } catch (e) { check('南方拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
