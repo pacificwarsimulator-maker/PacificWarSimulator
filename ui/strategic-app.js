@@ -127,7 +127,7 @@
     const EVENT_LOG_TAGS = ['【歴史イベント', '【諜報探知'];
     const COMBAT_LOG_TAGS = ['【自動戦闘', '【戦術指揮', '【燃料枯渇', '【陸路遮断', '【陸路輸送停止', '【援蒋ルート再開'];
 
-    function addStratLog(text, kind = '') {
+    function addStratLog(text, kind = '', opts = null) {
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
       let k = kind;
       if (!k) {
@@ -135,7 +135,7 @@
         else if (COMBAT_LOG_TAGS.some((t) => text.includes(t))) k = 'combat';
         else if (text.startsWith('【')) k = 'tech';
       } logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: k});
-if (document.querySelector('.modal-backdrop.open') && /(不可|不足|できません|失敗|上限|満杯|選んでください)/.test(text)) {
+if (document.querySelector('.modal-backdrop.open') && (opts?.failure || /(不可|不足|できません|失敗|上限|満杯|選んでください|ありません|未開発|対象外|無効|足りません|到達しています)/.test(text))) {
 document.querySelector('.toast-notice')?.remove();
 const toast = document.createElement('div'); toast.className = 'toast-notice'; toast.textContent = text;
 document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
@@ -192,7 +192,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
           addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
           resize();
           showPendingDecisionOrJudgment();
-        } catch { window.alert('セーブデータを読み込めませんでした。'); }
+        } catch { window.noticeDialog?.('セーブデータを読み込めませんでした。'); }
       });
       bindAll($('load-slot-container'), 'data-delete-slot', async (idx) => {
         const slot = slots[Number(idx)];
@@ -363,7 +363,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if (!isFriendlyOwner(b.owner, playerSide)) {
         const relLabel = b.owner === 'NEUTRAL' ? '中立・未確認' : (api.areFactionsAtWar?.(b.owner, playerSide, dInfo.year, dInfo.month) ? '交戦国（敵）' : '非交戦国');
         const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空Lv${b.airbaseLv} / ${isInland ? '内陸工業都市' : `港湾Lv${b.portLv}`}${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
+        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')} / ${isInland ? '内陸工業都市' : `港湾${(b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模'}`}${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere ? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>' : ''}</div>`;
         if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
         return;
       }
@@ -598,7 +598,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if ($('btn-unload-eq') && nearUnloadBase) $('btn-unload-eq').onclick = () => { const r = api.unloadFleetEquipmentToBase(strategicState, f, nearUnloadBase); if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-midget-strike') && midgetTarget) $('btn-midget-strike').onclick=()=>{const r=shipApi.launchMidgetStrike(f,midgetTarget,strategicState);if(!r.ok)return addStratLog(`甲標的発進不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
       if ($('btn-midget-replenish') && midgetReplenishBase) $('btn-midget-replenish').onclick=()=>{const r=shipApi.replenishMidgets(f,midgetReplenishBase,strategicState);if(!r.ok)return addStratLog(`甲標的再搭載不可: ${r.reason}`);addStratLog(r.summary,'tech');updateAll();};
-      if ($('btn-amphib-prep') && landingTarget) $('btn-amphib-prep').onclick=async()=>{const targetOwner=landingTarget.owner;if(targetOwner!=='NEUTRAL'&&!api.isAtWar(strategicState,f.owner,targetOwner)){if(!await window.confirmDialog(`${landingTarget.short}への準備砲撃は宣戦布告となります。実行しますか？`))return;const warLogs=[];api.declareWar(strategicState,f.owner,targetOwner,warLogs);warLogs.forEach(l=>addStratLog(l,'diplomacy'));}const r=shipApi.bombardBase(f,landingTarget,'day',curTurn,strategicState.factions,'amphib_prep',null);if(!r.ok)return addStratLog(`上陸準備砲撃不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
+      if ($('btn-amphib-prep') && landingTarget) $('btn-amphib-prep').onclick=async()=>{const targetOwner=landingTarget.owner;if(targetOwner!=='NEUTRAL'&&!api.isAtWar(strategicState,f.owner,targetOwner)){if(!await window.confirmDialog(`${landingTarget.short}への準備砲撃は宣戦布告となります。実行しますか？`))return;const warLogs=[];api.declareWar(strategicState,f.owner,targetOwner,warLogs);warLogs.forEach(l=>addStratLog(l,'diplomacy'));}const r=shipApi.bombardBase(f,landingTarget,'day',curTurn,strategicState.factions,'amphib_prep',null,strategicState);if(!r.ok)return addStratLog(`上陸準備砲撃不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
       if ($('btn-amphib-landing') && landingTarget) $('btn-amphib-landing').onclick = async () => {
         const targetOwner = landingTarget.owner;
         if (targetOwner !== 'NEUTRAL' && !api.isAtWar(strategicState, f.owner, targetOwner)) {
@@ -612,7 +612,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
         (r.logs || []).forEach((l) => addStratLog(l, 'combat'));
         updateAll();
       };
-      if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr)); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
+      if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr), strategicState); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
       bindAll(det, 'data-strat-merge', (id) => {
         const donor = strategicState.fleets.find((x) => x.id === id), wasConvoy = f.type === 'TP', prevFlag = Boolean(f.tacticalCommand);
         const r = shipApi.mergeFleets(f, donor, strategicState);
@@ -755,7 +755,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       if (localStorage.getItem('pacificwar_strategic_save') && !await window.confirmDialog('既存の手動セーブを上書きしますか？')) return;
       const saveRes = safeSet('pacificwar_strategic_save', serializeSave(strategicState));
       if (saveRes.ok) addStratLog('戦略セーブデータをブラウザに保存しました。');
-      else { addStratLog(`【セーブ失敗】${saveRes.reason}`, 'combat'); window.alert(`セーブに失敗しました。${saveRes.reason}`); }
+      else { addStratLog(`【セーブ失敗】${saveRes.reason}`, 'combat'); window.noticeDialog?.(`セーブに失敗しました。${saveRes.reason}`); }
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && hasActiveSession) {

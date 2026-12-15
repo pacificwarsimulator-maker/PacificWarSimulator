@@ -54,8 +54,9 @@ for (const f of loadOrder) {
   }
 }
 for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
-  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap',
+  'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
+  'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
+  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
   'SolomonMapHelpers', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
@@ -178,7 +179,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const akagi = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '赤城');
   check('提案13: 年代別艦級（扶桑改装前・榛名は改装後）',
     fuso?.classKey === 'fuso_1935_bb' && st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '榛名')?.classKey === 'kongo_bb');
-  const refitLogs = [];
+  st.eraYear = 1935; st.eraMonth = 11; const refitLogs = [];
   const r1 = hist.applyDecision(st, 'refit_akagi_1935', false, refitLogs);
   check('提案5: 改装見送りは約1年後に再提示', r1.ok && (st.historical.decisionRetryAfter?.refit_akagi_1935 || 0) > (st.currentTurn || 1) + 100);
   st.historical.decisionRetryAfter.refit_akagi_1935 = 0;
@@ -575,14 +576,14 @@ try {
   check('商船・タンカー船腹が1935年水準（貨物約390万・タンカー約20万トン）', hs.historical.shipping.JP.cargo>3000000 && hs.historical.shipping.JP.cargo<4500000 && hs.historical.shipping.JP.tanker>100000 && hs.historical.shipping.JP.tanker<350000);
   check('動員・搭乗員・熟練工がある', hs.historical.mobilization.JP.aircrew>0 && hs.historical.mobilization.JP.skilled>0);
   check('師団テンプレートが割り当てられる', hs.bases.some(b=>(b.groundUnits||[]).some(u=>u.templateLabel && u.templateQuality>0)));
-  const logs=[]; hist.applyDecision(hs,'southern_indochina',true,logs);
+  hs.eraYear=1941; hs.eraMonth=7; const logs=[]; hist.applyDecision(hs,'southern_indochina',true,logs);
   check('南部仏印進駐で石油禁輸になる', hs.historical.embargo.US===4 && api.getTradeCap(hs,'US','crudeOil')===0);
   const kure2=hs.bases.find(b=>b.id==='kure'); kure2.cement=9999;kure2.iron=9999;
   const exp=api.startBaseExpansion(hs,kure2,'port');
   check('港湾拡張工事を開始できる', exp.ok===true || /最大/.test(exp.reason||''), exp.reason||'');
   const fleet=hs.fleets.find(f=>f.owner==='JP'), target=hs.bases.find(b=>b.id==='guam')||hs.bases[0];
-  hist.recordLandingPreparation(fleet,target,3);
-  check('上陸準備で防御倍率が下がる', hist.landingPreparationFactor(fleet,target).defenseMul<1);
+  globalThis.SolomonShips.recordSharedLandingPrep(fleet,target,2,hs.currentTurn||1);
+  check('上陸準備度が記録され参照できる', globalThis.SolomonShips.getLandingPrepPoints(fleet,target,hs.currentTurn||1)>=1);
   check('1935年国共は同盟扱いにならない', api.isAlliedFaction('CN','CCP')===false);
   const inland=hs.bases.find(b=>b.owner==='JP'&&b.isPort===false); if(inland)check('内陸拠点で港湾拡張できない',api.startBaseExpansion(hs,inland,'port').ok===false);
   hs.historical.shipping.JP.cargo=NaN; hist.ensureHistoricalSystems(hs); check('壊れた船腹数値を正規化する',Number.isFinite(hs.historical.shipping.JP.cargo));
@@ -1056,12 +1057,17 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
   check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js' || x === 'ui/tactical-app.js'), b.filter((x) => !a.includes(x)).join(','));
   check('スモークテストが戦略画面の全モジュールを読み込む（app本体は構文確認のみ）', a.filter((x) => x !== 'ui/strategic-app.js').every((x) => loadOrder.includes(x)),
     loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
+  check('読み込みリストに重複がなく順序も一致する',
+    new Set(a).size === a.length && new Set(b).size === b.length && new Set(loadOrder).size === loadOrder.length
+    && JSON.stringify(a.filter((x) => x !== 'ui/strategic-app.js')) === JSON.stringify(loadOrder.filter((x) => x !== 'map/solomon-map.js'))
+    && JSON.stringify(b.filter((x) => x !== 'ui/tactical-app.js')) === JSON.stringify(loadOrder.filter((x) => b.includes(x))));
   // 禁止API: シード付き乱数とゲーム内ダイアログを使う
   const offenders = [];
-  for (const f of [...loadOrder, 'strategic.html', 'index.html']) {
+  for (const f of [...loadOrder, 'ui/strategic-app.js', 'ui/tactical-app.js', 'strategic.html', 'index.html']) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     if (/Math\.random\s*\(/.test(src.split('\n').filter((l) => !l.includes('rngRandom')).join('\n'))) offenders.push(`${f}:Math.random`);
     if (/(^|[^.\w])(alert|confirm|prompt)\s*\(/.test(src.replace(/\/\/.*$/gm, ''))) offenders.push(`${f}:dialog`);
+    if (/window\.(alert|confirm|prompt)\s*\(/.test(src)) offenders.push(`${f}:window-dialog`);
   }
   check('Math.random・標準ダイアログの直接使用がない', offenders.length === 0, offenders.join(','));
   check('モジュール読み込みで同名APIが上書きされない', apiOverwrites.length === 0, apiOverwrites.join(','));
@@ -1113,9 +1119,10 @@ try {
   global.document.querySelector = () => fakeEl();
   global.document.querySelectorAll = () => [];
   const ui = globalThis.SolomonTacticalUI;
-  let rendered = false;
-  if (ui && ui.renderCatalogModal) { ui.renderCatalogModal(state); rendered = true; }
-  check('識別図譜が描画できる', rendered || !!ui, ui ? Object.keys(ui).slice(0,8).join(',') : 'UI module missing');
+  if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
+  check('識別図譜が描画できる', (els['catalog-body']?.innerHTML || '').length > 200
+    && (els['catalog-body']?.innerHTML || '').includes('data-cat-side'),
+    (els['catalog-body']?.innerHTML || '').slice(0, 120));
   let createdModal = null;
   global.document.createElement = () => (createdModal = fakeEl());
   global.document.body = { appendChild: () => {} };
@@ -1508,7 +1515,7 @@ try {
     return [...texts];
   };
   check('マップ回帰: 情報レイヤー5種個別＋全ONで描画例外なし（補給TDZ）',
-    ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length >= 0)
+    ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length > 0)
     && drawLayers({ control: true, airRange: true, seaControl: true, recon: true, supply: true }).length > 0);
   // 選択中 tier超過拠点も描画位置でタップできる
   const sapporo = st.bases.find((b) => b.id === 'sapporo');
@@ -1909,8 +1916,8 @@ try {
     const thUnit = stTH.bases.filter((b) => b.owner === 'TH').flatMap((b) => b.groundUnits || [])[0];
     if (thUnit) { thUnit.equipment = {}; thUnit.manpower = 5000; }
     const thRes = ai.runImportedReplenishment(stTH, 'TH');
-    check('監査高5: タイ供与は日本の工作機械備蓄を実際に消費し、1935年にボフォースを出さない',
-      thRes?.supplier === 'JP' && thRes.delivered > 0 && tokyoTH.machineTools === 970
+    check('監査: タイ供与はプレイヤー日本の工作機械を無言消費しない',
+      thRes?.supplier !== 'JP' && tokyoTH.machineTools === 1000
       && !(thUnit?.equipment?.bofors_40mm > 0),
       JSON.stringify(thRes));
     const stCap = prepImport('NL');
@@ -2198,6 +2205,7 @@ try {
     const j = hist3.finalJudgmentFor(st, { year: 1949, month: 1 });
     check('ステップ3: 南部仏印見送りの存続は勝利にならない', j.result !== '勝利' && j.result !== '大勝利' && !j.pacificWar, j.result);
     // 外交スコアは承認で増え、見送りでは増えない（逆転防止）
+    st.eraYear = 1940; st.eraMonth = 3;
     const dip0 = hist3.strategicScore(st, 'JP').parts.diplomacy;
     hist3.applyDecision(st, 'wang_regime', false, []);
     const dipDeclined = hist3.strategicScore(st, 'JP').parts.diplomacy;
@@ -2222,7 +2230,7 @@ try {
   }
   {
     // 判断の保留・再表示・見送り再提示間隔
-    const st = fresh3(); st.currentTurn = 100;
+    const st = fresh3(); st.currentTurn = 100; st.eraYear = 1940; st.eraMonth = 10;
     st.historical.pendingDecisions = ['tripartite'];
     hist3.holdDecision(st, 'tripartite', []);
     check('ステップ3: 判断を保留できる', st.historical.heldDecisions.includes('tripartite') && !st.historical.pendingDecisions.includes('tripartite'));
@@ -2231,10 +2239,10 @@ try {
     check('ステップ3: 保留判断を再表示できる', reopened.ok && st.historical.pendingDecisions.includes('tripartite'));
     hist3.applyDecision(st, 'tripartite', false, []);
     check('ステップ3: 見送りは約1年後に再提示される', st.historical.decisionRetryAfter.tripartite === 100 + 120);
-    const st2 = fresh3(); st2.currentTurn = 900;
+    const st2 = fresh3(); st2.currentTurn = 900; st2.eraYear = 1942; st2.eraMonth = 6;
     hist3.applyDecision(st2, 'thai_burma_railway', false, []);
     check('ステップ3: 泰緬鉄道の見送り再提示は約4か月後', st2.historical.decisionRetryAfter.thai_burma_railway === 900 + 40);
-    const st3 = fresh3(); st3.currentTurn = 900;
+    const st3 = fresh3(); st3.currentTurn = 900; st3.eraYear = 1942; st3.eraMonth = 6;
     hist3.applyDecision(st3, 'thai_burma_railway', true, []); // 条件未達
     check('ステップ3: 泰緬鉄道の条件未達再提示も約4か月後で整合', st3.historical.decisionRetryAfter.thai_burma_railway === 900 + 40);
     check('ステップ3: 判断状態一覧に保留・見送りが出る',
@@ -2361,6 +2369,66 @@ try {
       `${before}->${histA.strategicScore(st4, 'JP').diplomacy}`);
   }
 } catch (e) { check('ステップ3監査回帰', false, e.stack); }
+
+
+// 総点検監査（2026-12-15）回帰: 主要修正の実内容チェック
+try {
+  const econ = globalThis.SolomonStrategicEconomy, trade = globalThis.SolomonStrategicTrade;
+  const hist = globalThis.SolomonHistorical, ground = globalThis.SolomonGround;
+  const ships = globalThis.SolomonShips, recon = globalThis.SolomonReconCombat;
+  const tech = globalThis.SolomonTechTree, so = globalThis.SolomonAirStandingOrders;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const base = st.bases.find((b) => b.owner === 'JP');
+  base.ammo = 999999;
+  const stored = econ.addToBaseMax(base, 'ammo', 100);
+  check('監査: 上限超過在庫への加算で在庫が減らない', base.ammo === 999999 && stored === 0);
+  check('監査: addToBaseMax は NaN を格納しない', econ.addToBaseMax(base, 'ammo', NaN) === 0 && Number.isFinite(base.ammo));
+  check('監査: 常設命令の方位000°が保持される', so.normalizeOrder({ mission: 'recon', bearingDeg: 0 }).bearingDeg === 0);
+  check('監査: CVL/CVE/DE 役割定義と空母判定', Boolean(ships.SHIP_ROLE_DEFS.CVL && ships.SHIP_ROLE_DEFS.CVE && ships.SHIP_ROLE_DEFS.DE)
+    && ships.isCarrierRole('CVL') && ships.isCarrierRole('CVE') && !ships.isCarrierRole('DD'));
+  check('監査: railway 地形がある', ground.LAND_TERRAIN_TYPES.railway.speedMul > 1);
+  const splitBase = { owner: 'JP', groundUnits: [{ id: 'u1', name: '小部隊', owner: 'JP', category: 'infantry', manpower: 60, establishment: 60, orgPct: 100,
+    equipment: { type38_rifle: 10, type92_howitzer: 2, type89_tank: 1, type88_aa: 1, truck: 1 } }] };
+  const splitRes = ground.splitUnitByBranch(splitBase, 'u1');
+  check('監査: 兵科分割で兵力が増殖しない', splitRes.ok
+    && splitBase.groundUnits.reduce((a, u) => a + u.manpower, 0) === 60
+    && new Set(splitBase.groundUnits.map((u) => u.id)).size === splitBase.groundUnits.length,
+    JSON.stringify(splitBase.groundUnits.map((u) => [u.id, u.manpower])));
+  const neutral = st.bases.find((b) => b.id === 'guam') || st.bases[0];
+  neutral.owner = 'NEUTRAL'; neutral.groundBattle = null;
+  neutral.groundUnits = [
+    { id: 'n1', name: '日本歩兵', owner: 'JP', category: 'infantry', manpower: 1000, orgPct: 100, equipment: {}, operationOrder: 'attack' },
+    { id: 'n2', name: '米歩兵', owner: 'US', category: 'infantry', manpower: 1000, orgPct: 100, equipment: {}, operationOrder: 'attack' }
+  ];
+  st.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  ground.resolveBaseGroundBattle(neutral, st, 'JP', 72);
+  check('監査: 中立拠点で敵対同居時は即占領しない', neutral.owner === 'NEUTRAL' && neutral.groundBattle?.contested === true);
+  check('監査: 同一陣営・中立への宣戦を拒否する', trade.declareWar(st, 'JP', 'JP', []).ok === false
+    && trade.declareWar(st, 'JP', 'NEUTRAL', []).ok === false);
+  trade.makePeace(st, 'JP', 'US', []);
+  check('監査: 停戦で declaredWars が除去される', !(st.declaredWars || []).some((w) => [w.a, w.b].includes('JP') && [w.a, w.b].includes('US')));
+  check('監査: NaN 契約・配分を拒否する', trade.setTradeContract(st, 'JP', 'US', 'crudeOil', NaN).ok === false
+    && hist.adjustAllocation(st, 'JP', 'shipping', 'frontline', NaN).ok === false);
+  check('監査: 陣営別研究速度と原爆限定', tech.RESEARCH_SPEED.TH < tech.RESEARCH_SPEED.JP
+    && tech.NUKE_ALLOWED_SIDES.includes('JP') && !tech.NUKE_ALLOWED_SIDES.includes('TH'));
+  const firstNode = tech.TECH_TREE_DEFS.JP[0];
+  check('監査: 基礎ノード詳細が空でない', tech.getNodeEffectDetails(firstNode, 'JP', st.factions.JP).lines.length > 0);
+  const est1 = recon.generateEstimatedReport({ type: 'CV', ships: [] }, 1);
+  check('監査: 接触lv1推定は艦種不明の粗い表示', typeof est1.roles === 'string');
+  check('監査: 発見ログ整形でlv1は艦隊名を伏せる',
+    recon.formatReconEventText({ type: 'discovered', detailLevel: 1, spotterName: '索敵隊', distanceNm: 100, targetFleet: { name: '秘密艦隊' } }).includes('正体不明'));
+  const outcome = globalThis.SolomonTacticalAI.evaluateScenarioOutcome({
+    fleets: [], withdrawnFleets: [], bases: [], playerSide: 'JP',
+    sunkShipRecords: [{ owner: 'US', fleetId: 'fx', ship: { name: '記録艦', classKey: Object.keys(ships.SHIP_CLASSES).find((k) => ships.SHIP_CLASSES[k].role === 'CV') } }]
+  });
+  check('監査: 作戦報告が沈没記録を数える', JSON.stringify(outcome).includes('記録艦'), JSON.stringify(outcome).slice(0, 200));
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  saved.buildQueue = [{ kind: 'ship', daysLeft: null, totalDays: 30 }];
+  saved.bases.push({ ...saved.bases[0] });
+  const imported = api.importStrategicSaveData(JSON.stringify(saved));
+  check('監査: 読込で重複拠点除去とキュー正規化', new Set(imported.bases.map((b) => b.id)).size === imported.bases.length
+    && imported.buildQueue[0].daysLeft === 30 && imported.saveFormatVersion === 2);
+} catch (e) { check('総点検監査回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

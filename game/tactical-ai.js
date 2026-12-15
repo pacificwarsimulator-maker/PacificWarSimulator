@@ -135,8 +135,12 @@
       const enemySubPerceived = perceivedContacts.some((c) => c.perceivesSub && (c.visible || c.ageTurns <= 3));
 
       const trySetRouteTo = (fleet, lat, lon) => {
-        const cLat = Math.max(-16.65, Math.min(-2.80, Number(lat.toFixed(3))));
-        const cLon = Math.max(149.0, Math.min(168.5, Number(lon.toFixed(3))));
+        const center = battleState.tacticalCenter;
+        const bounds = center
+          ? { latMin: center.lat - 11, latMax: center.lat + 11, lonMin: center.lon - 13, lonMax: center.lon + 13 }
+          : { latMin: -16.65, latMax: -2.80, lonMin: 149.0, lonMax: 168.5 };
+        const cLat = Math.max(bounds.latMin, Math.min(bounds.latMax, Number(lat.toFixed(3))));
+        const cLon = Math.max(bounds.lonMin, Math.min(bounds.lonMax, Number(lon.toFixed(3))));
         if (logi.calcNauticalMiles(fleet.lat, fleet.lon, cLat, cLon) < 8) { fleet.waypoints = []; fleet.collisionIsland = null; return true; }
         if (mapApi?.buildAvoidanceWaypoints) {
           const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [cLat, cLon], battleState.bases);
@@ -295,7 +299,7 @@
           return;
         }
 
-        const cvShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
+        const cvShips = (f.ships || []).filter((sh) => !sh.sunk && ['CV', 'CVL', 'CVE'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
         const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
         if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
           logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
@@ -486,7 +490,7 @@
   function evaluateScenarioOutcome(battleState) {
     const logi = getLogi();
     const shipApi = global.SolomonShips;
-    const rolePoints = { CV: 120, BB: 110, CA: 55, CS: 45, AV: 40, CL: 32, DD: 18, APD: 16, TP: 24, PB: 12, SS: 22 };
+    const rolePoints = { CV: 120, CVL: 85, CVE: 60, BB: 110, BC: 95, CA: 55, CS: 45, AV: 40, CL: 32, CLT: 36, DD: 18, DE: 12, APD: 16, TP: 24, PB: 12, SS: 22 };
     const mkStat = () => ({ sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 });
     const stats = { AXIS: mkStat(), ALLIES: mkStat() };
     (logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']).forEach((code) => { stats[code] = mkStat(); });
@@ -515,6 +519,23 @@
 
     inspectFleetList(battleState?.fleets, false);
     inspectFleetList(battleState?.withdrawnFleets, true);
+    // 戦術遷移では沈没艦が艦隊から除去され sunkShipRecords に残るため加算する（艦隊内残存分は重複排除）
+    const countedSunk = new Set();
+    [...(battleState?.fleets || []), ...(battleState?.withdrawnFleets || [])].forEach((f) => (f.ships || []).forEach((sh) => {
+      if (sh.sunk) countedSunk.add(`${f.owner}|${f.id}|${sh.name}|${sh.classKey}`);
+    }));
+    (battleState?.sunkShipRecords || []).forEach((rec) => {
+      const sh = rec.ship || {};
+      if (sh.sunkReason === '母潜へ収容完了') return;
+      if (countedSunk.has(`${rec.owner}|${rec.fleetId}|${sh.name}|${sh.classKey}`)) return;
+      const side = rec.owner, ak = logi.getAllianceKey?.(side);
+      if (!stats[side]) stats[side] = mkStat();
+      const bucket = stats[ak] && ak !== side ? stats[ak] : null;
+      const sc = shipApi?.SHIP_CLASSES?.[sh.classKey] || { role: 'DD' }, pts = rolePoints[sc.role] || 15;
+      const entry = `${sh.name}(${shipApi?.SHIP_ROLE_DEFS?.[sc.role]?.short || sc.role})`;
+      stats[side].sunk.push(entry); stats[side].lossPts += pts;
+      if (bucket) { bucket.sunk.push(entry); bucket.lossPts += pts; }
+    });
     const hasTheaterBases = Array.isArray(battleState?.bases) && battleState.bases.length > 0;
     const keyBaseWeights = { guadalcanal: 140, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
     if (hasTheaterBases) {

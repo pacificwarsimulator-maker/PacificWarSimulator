@@ -91,6 +91,10 @@
     const roleDefs = global.SolomonShips?.SHIP_ROLE_DEFS || {};
     if (!sum) return { count: 0, roles: '不明', note: '' };
     if (detailLevel >= 3) return { count: sum.count, roles: sum.roleSummary, note: '' };
+    if (detailLevel <= 1) {
+      const rough = sum.count <= 2 ? '少数' : sum.count <= 6 ? '数隻' : sum.count <= 15 ? '十数隻' : '大部隊';
+      return { count: Math.max(1, Math.round(sum.count / 3) * 3), roles: `艦影のみ（艦種不明・${rough}）`, note: '遠距離の艦影／電探反応のため艦種・隻数は不明' };
+    }
 
     const est = { ...(sum.roleCounts || {}) };
     let note = '遠距離視認のため隻数・艦種に誤差を含む可能性あり';
@@ -108,7 +112,7 @@
     };
   }
 
-  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null) {
+  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null, lvOverride = null) {
     const logi = getLogi();
     logi.ensureFleetIntel?.(targetFleet);
     const intel = targetFleet.intel[observer], wasVis = intel.visible, prevLv = intel.detailLevel;
@@ -119,11 +123,12 @@
       headingDeg = logi.calcBearingDeg(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon);
     }
 
-    let newLv = isShadowing ? 3 : computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly);
+    let newLv = isShadowing ? 3 : (Number.isFinite(lvOverride) ? lvOverride : computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly));
+    if (isRadarOnly) newLv = Math.min(newLv, 1);
     if (isSilent && newLv > 2) newLv = 2;
-    const finalLv = Math.max(wasVis ? prevLv : 1, newLv);
+    const finalLv = Math.max(1, Math.min(3, newLv));
 
-    if (!wasVis || finalLv > prevLv || intel.estimatedCount === 0) {
+    if (!wasVis || finalLv !== prevLv || intel.estimatedCount === 0) {
       const est = generateEstimatedReport(targetFleet, finalLv);
       intel.estimatedCount = est.count;
       intel.estimatedRoles = est.roles;
@@ -171,6 +176,13 @@
       }
     });
     return reports;
+  }
+
+  function formatReconEventText(ev) {
+    const name = (ev.detailLevel || 1) >= 2 ? (ev.targetFleet?.name || ev.targetFleet?.short || '敵艦隊') : '正体不明の敵反応';
+    if (ev.type === 'lost') return `【接触喪失】${name}を見失いました（最終確認位置・${ev.headingText || '針路不明'}）。`;
+    if (ev.type === 'upgraded') return `【識別精度向上】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで確認（${getDetailLevelLabel(ev.detailLevel)}）。`;
+    return `【敵発見】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで発見（${getDetailLevelLabel(ev.detailLevel)}）。`;
   }
 
   function evaluateReconVisibility(fleets, baseList = null, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null, options = null) {
@@ -276,12 +288,14 @@
         }
 
         if (best) {
-          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog);
+          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog, best.lv);
           if (res.isNewDiscovery || res.isUpgraded) {
-            events.push({ type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent });
+            const ev = { type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent };
+            ev.text = formatReconEventText(ev);
+            events.push(ev);
           }
         } else {
-          if (prevVis) events.push({ type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText });
+          if (prevVis) { const ev = { type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText, detailLevel: intel.detailLevel || 1 }; ev.text = formatReconEventText(ev); events.push(ev); }
           intel.visible = false; intel.unreportedSilentSighting = false; ef.knownBy[observer] = false;
         }
       });
@@ -373,13 +387,17 @@
       const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const encounterFleetIds = new Set((battleState.pendingEncounters || []).flatMap((e) => e.fleetIds || []));
       const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && !encounterFleetIds.has(f.id) && (f.ships || []).some((sh) => !sh.sunk));
+      const usedConvoyIds = new Set();
       raiders.forEach((raider) => {
-        const targetConvoy = convoys.find((c) => logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
+        const targetConvoy = convoys.find((c) => !usedConvoyIds.has(c.id) && logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
         if (!targetConvoy) return;
+        usedConvoyIds.add(targetConvoy.id);
         const combined = raider.type === 'SS'
           ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false) || [])]
           : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog) || []);
-        logs.push(...combined);
+        const playerSide = battleState.playerSide || 'JP';
+        const involved = [raider.owner, targetConvoy.owner].some((o) => o === playerSide || logi.isAlliedFaction?.(o, playerSide));
+        if (involved) logs.push(...combined);
         reports.push({
           zoneId: zone.id, zoneName: zone.name || zone.id,
           raiderName: raider.name, convoyName: targetConvoy.name,
@@ -398,6 +416,8 @@
     registerFleetSighting,
     evaluateSigintInterceptions,
     evaluateReconVisibility,
+    formatReconEventText,
+    generateEstimatedReport,
     evaluateSurfaceEngagements,
     resolveStrategicCommerceRaiding
   };

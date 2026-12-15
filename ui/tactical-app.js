@@ -23,7 +23,7 @@
 
   async function finishTacticalAndReturnToStrategic() {
     const resultRes = cui.safeStorageSet('pacificwar_tactical_result', JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() }));
-    if (!resultRes.ok) { await window.alert(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
+    if (!resultRes.ok) { await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
     localStorage.removeItem('pacificwar_tactical_handoff');
     sessionStorage.removeItem('pacificwar_short_scenario_start');
     window.location.href = './strategic.html';

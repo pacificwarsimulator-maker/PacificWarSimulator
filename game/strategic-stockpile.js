@@ -63,9 +63,12 @@
       return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
     }
 
-    const maxLines = Math.min(6, Math.max(2, base.industry?.militaryFactory || 2));
+    const maxLines = global.SolomonStrategicEconomy?.getFactoryMaxLines?.(base) ?? 0;
+    if (maxLines <= 0) {
+      return { ok: false, reason: `${base.short}の軍需工場は損傷により全ライン停止しています（修理完了まで発注不可）。` };
+    }
     if (strategicState.factoryQueue.filter((q) => q.baseId === base.id).length >= maxLines) {
-      return { ok: false, reason: `${base.short}の軍需工場ライン（最大${maxLines}ライン同時）が満杯です。` };
+      return { ok: false, reason: `${base.short}の軍需工場ライン（最大${maxLines}ライン同時・損傷反映）が満杯です。` };
     }
 
     // 工場生産は熟練工・労働力を配属する（プール消費）。不足時は発注不可
@@ -157,8 +160,8 @@
         const airCap = shipApi.getShipEffectiveStats(ship).airCap || sc?.airCap || 0;
         if (airCap <= 0) return { ok: false, reason: `${ship.name}は航空機を搭載できません。` };
         if (sp.isLarge) return { ok: false, reason: `大型機（${sp.name}）は艦艇に搭載できません。` };
-        if (sc?.role === 'CV' && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
-        if (sc?.role !== 'CV' && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
+        if (['CV', 'CVL', 'CVE'].includes(sc?.role) && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
+        if (!['CV', 'CVL', 'CVE'].includes(sc?.role) && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
 
         airApi?.initShipAirUnits?.(ship);
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
@@ -341,6 +344,8 @@
           const take = Math.min(cnt, Math.max(0, airCap - curAir));
           if (take > 0) {
             base.airUnits[ak] = (base.airUnits[ak] || 0) + take;
+            // 梱包機材の現地配備は新規配備として搭乗員基準値を調整（損失計上しない）
+            global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, base.owner, take);
             eqAir[ak] -= take;
             unloadedNotes.push(`${sp?.short || ak} ${take}機（現地組立・配備）`);
           }
@@ -375,7 +380,7 @@
     return { ok: true, summary: `【輸送機材揚陸】${fleet.short}から${base.short}へ揚陸完了（${unloadedNotes.join('・')}）。` };
   }
 
-  function transferCarrierAirToBase(fleet, base, airKey, count = 6) {
+  function transferCarrierAirToBase(fleet, base, airKey, count = 6, strategicState = null) {
     const logi = getLogi(), airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
     if (!fleet || !base || !airApi || !shipApi) return { ok: false, reason: '艦隊または拠点が見つかりません。' };
     if (!isFriendly(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の拠点にのみ補充できます。' };
@@ -406,6 +411,10 @@
       rem -= take;
     });
     base.airUnits[airKey] = (base.airUnits[airKey] || 0) + moveCnt;
+    if (strategicState && fleet.owner !== base.owner) {
+      global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, fleet.owner, -moveCnt);
+      global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, base.owner, moveCnt);
+    }
     return {
       ok: true, moved: moveCnt,
       summary: `【艦載機空輸補充】${fleet.short}から「${sp.name}」${moveCnt}機が発艦し、${base.short}基地航空隊へ着陸・編入しました。`
@@ -461,6 +470,11 @@
 
     consumePoolItem(fromBase.airUnits, airKey, sendCnt);
     toBase.airUnits[airKey] = (toBase.airUnits[airKey] || 0) + arrivedCnt;
+    if (fromBase.owner !== toBase.owner) {
+      // 到着分は移送として両側基準値を調整（空輸中喪失分は真の損失として残す）
+      global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, fromBase.owner, -arrivedCnt);
+      global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, toBase.owner, arrivedCnt);
+    }
 
     const lossNote = lostCnt > 0 ? `（[注意] 長距離洋上空輸中の悪天候・航法失宜により${lostCnt}機が未着・喪失）` : '';
     return {

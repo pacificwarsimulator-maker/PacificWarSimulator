@@ -280,7 +280,6 @@ canvas:active { cursor: grabbing; }
 .cat-entry { background: rgba(6, 16, 28, 0.88); border: 1px solid #1e4366; border-radius: 6px; padding: 7px 8px; margin-bottom: 7px; }
 .cat-entry-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-bottom: 1px dashed rgba(64,126,178,0.35); padding-bottom: 4px; margin-bottom: 5px; }
 .intel-pill { font-size: 9.5px; padding: 1px 6px; border-radius: 3px; font-weight: bold; background: #102a44; border: 1px solid #356d9c; color: #91d5ff; white-space: nowrap; }
-.intel-pill.lv0 { background: #141c24; border-color: #435568; color: #8c9fb3; }
 .intel-pill.lv2 { background: #2b2109; border-color: #d48806; color: #ffe58f; }
 .intel-pill.lv3 { background: #13361c; border-color: #52c41a; color: #b7eb8f; }
 .cat-sil-box { background: linear-gradient(180deg, #07192b 0%, #09243d 68%, #04101c 68%, #030b14 100%); border: 1px solid #193854; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }

@@ -16,7 +16,7 @@ const sumSq = (sq) => Object.values(sq || {}).reduce((a, b) => a + (b || 0), 0);
 
 function normalizeOrder(order) {
 if (!order ||!MISSIONS[order.mission]) return null;
-order.bearingDeg = ((Number(order.bearingDeg) || 90) % 360 + 360) % 360;
+order.bearingDeg = ((Number.isFinite(Number(order.bearingDeg)) && order.bearingDeg != null ? Number(order.bearingDeg) : 90) % 360 + 360) % 360;
 order.rangeNm = Math.max(60, Math.min(1200, Number(order.rangeNm) || 300));
 order.spreadDeg = Math.max(0, Math.min(180, Number.isFinite(Number(order.spreadDeg)) && order.spreadDeg != null ? Number(order.spreadDeg) : 60));
 order.lineCount = Math.max(1, Math.min(8, Math.floor(Number(order.lineCount) || 3)));
@@ -161,7 +161,7 @@ const conv = air().startOrdnanceConversion(type, unit);
 if (conv.ok && isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: 敵艦隊発見。攻撃機を「${conv.label}」へ転換中（発進まで約2時間）。`);
 }
 prepHours = 2;
-} else if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: 敵艦隊（${target.short}）を発見、攻撃隊発進準備中（約1時間）。`);
+} else if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃準備】${unit.short}: ${((target.intel?.[unit.owner]?.detailLevel || 1) >= 2 || shadowedIds.has(target.id)) ? `敵艦隊（${target.short}）` : '正体不明の敵艦隊'}を発見、攻撃隊発進準備中（約1時間）。`);
 order.pendingTargetFleetId = target.id;
 order.pendingReadyHour = ctx.hourTurn + prepHours;
 // 準備中に接触を失っても最終確認位置へ発進できるよう接触情報を保持する
@@ -200,7 +200,7 @@ return;
 tagFlights(res.flights, source, order);
 state.airFlights.push(...res.flights);
 order.cooldownUntilHour = ctx.hourTurn + 6;
-if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃発進】${unit.short}から${res.summary}が${pending.short}へ発進！`);
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃発進】${unit.short}から${res.summary}が${((pending.intel?.[unit.owner]?.detailLevel || 1) >= 2 || shadowedIds.has(pending.id)) ? pending.short : '正体不明の敵艦隊'}へ発進！`);
 }
 
 function processAirDefense(state, source, order, ctx, logs) {
@@ -216,6 +216,7 @@ const totalFighters = fighterKeys.reduce((a, k) => a + ready[k], 0);
 const capRatio = air().ensureUnitOrdnance(type, unit).capRatio?? 0.5;
 const scramblePool = Math.round(totalFighters * (1 - Math.max(0, Math.min(1, capRatio))));
 if (scramblePool <= 0) return;
+let committedThisHour = 0;
 
 (state.airFlights || []).forEach((fl) => {
 if (fl.mission!== 'strike' || sumSq(fl.squadrons) <= 0) return;
@@ -232,7 +233,9 @@ fl.scrambledBy[unit.id] = ctx.hourTurn;
 
 const warningHours = dist / Math.max(60, fl.speedKt || 140);
 const readiness = Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
-const scrambleCount = Math.min(24, Math.max(1, Math.round(scramblePool * readiness)));
+const scrambleCount = Math.min(24, scramblePool - committedThisHour, Math.max(1, Math.round(scramblePool * readiness)));
+if (scrambleCount <= 0) return;
+committedThisHour += scrambleCount;
 const escortPower = Object.entries(fl.squadrons).reduce((a, [k, c]) => {
 const sp = air().AIRCRAFT_TYPES[k];
 return (!sp || c <= 0)? a: a + (sp.category === 'fighter'? c * sp.airCombat: c * sp.airCombat * 0.45);
@@ -250,7 +253,7 @@ const defLoss = Math.min(scrambleCount, Math.round(scrambleCount * (escortPower 
 if (defLoss > 0 && air().consumeAirFromSource) {
 const lossMap = {};
 let rem = defLoss;
-fighterKeys.forEach((k) => { const take = Math.min(ready[k] || 0, rem); if (take > 0) { lossMap[k] = take; rem -= take;}});
+fighterKeys.forEach((k) => { const take = Math.min(ready[k] || 0, rem); if (take > 0) { lossMap[k] = take; ready[k] -= take; rem -= take;}});
 air().consumeAirFromSource(type, unit, lossMap);
 }
 order.stats.sorties += 1;
@@ -260,6 +263,10 @@ if (isPlayer || fl.owner === ctx.playerSide) {
 logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleCount}機が緊急発進し、接近中の${fl.name}を迎撃（探知${Math.round(dist)}nm・猶予約${warningHours.toFixed(1)}時間）！攻撃隊${lostTotal}機撃墜・迎撃機${defLoss}機喪失。`);
 }
 });
+if (order.maxLossPct > 0 && order.stats.launched > 0 && (order.stats.lost / order.stats.launched) * 100 >= order.maxLossPct) {
+if (isPlayer) logs.push(`【常設命令自動中止】${unit.short}の防空戦闘は損耗率${Math.round((order.stats.lost / order.stats.launched) * 100)}%（上限${order.maxLossPct}%）に達したため中止しました。`);
+delete unit.airStandingOrder;
+}
 }
 
 function refreshAswCover(state) {

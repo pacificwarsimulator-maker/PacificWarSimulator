@@ -303,10 +303,12 @@
       lc.batchCapacity = pathCheck.batchCapacity;
 
       const deliverToDest = (cargoMap) => {
+        // 入り切らなかった分は送出元へ瞬間移動させず、輸送中貨物として保持する
         const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
         const delivered = [];
+        const leftover = {};
         Object.entries(cargoMap || {}).forEach(([k, amt]) => {
-          if (amt <= 0) return;
+          if (!Number.isFinite(amt) || amt <= 0) return;
           const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
           const add = Math.min(amt, room);
           if (add > 0) {
@@ -314,21 +316,25 @@
             delivered.push(`${logi.getResourceLabel?.(k) || k}+${add}`);
           }
           const left = amt - add;
-          if (left > 0) fromBase[k] = (fromBase[k] || 0) + left;
+          if (left > 0) leftover[k] = left;
         });
-        syncBaseFuelTotal(fromBase);
         syncBaseFuelTotal(toBase);
-        return delivered;
+        return { delivered, leftover };
       };
 
       if (lc.inTransitCargo) {
         lc.etaTurns = Math.max(0, (lc.etaTurns || 1) - 1);
         if (lc.etaTurns <= 0) {
-          const delivered = deliverToDest(lc.inTransitCargo);
-          lc.inTransitCargo = null;
+          const { delivered, leftover } = deliverToDest(lc.inTransitCargo);
+          const hasLeftover = Object.keys(leftover).length > 0;
+          lc.inTransitCargo = hasLeftover ? leftover : null;
+          lc.etaTurns = hasLeftover ? 1 : 0;
           if (delivered.length && lc.owner === playerSide) {
-            logs.push(`【${lc.allRail ? '鉄道輸送到着' : '陸路輸送到着'}】${fromBase.short}発の貨物便が${toBase.short}へ到着（${delivered.join('・')}）。`);
+            logs.push(`【${lc.allRail ? '鉄道輸送到着' : '陸路輸送到着'}】${fromBase.short}発の貨物便が${toBase.short}へ到着（${delivered.join('・')}）${hasLeftover ? '。到着先満杯のため一部は翌ターン再配達します' : ''}。`);
+          } else if (hasLeftover && lc.owner === playerSide) {
+            logs.push(`【陸路輸送待機】${toBase.short}が満杯のため貨物は輸送中に保持され、翌ターン再配達します。`);
           }
+          if (hasLeftover) { remaining.push(lc); return; }
           if (lc.oneWay && !(lc.backlog>0)) return;
         } else {
           remaining.push(lc);
@@ -389,11 +395,12 @@
 
         if (totalLoaded > 0) {
           if (lc.transitTurns <= 1) {
-            const delivered = deliverToDest(loaded);
+            const { delivered, leftover } = deliverToDest(loaded);
+            if (Object.keys(leftover).length) { lc.inTransitCargo = leftover; lc.etaTurns = 1; }
             if (delivered.length && lc.owner === playerSide) {
-              logs.push(`【${lc.allRail ? '鉄道直通輸送' : '陸路輸送完了'}】${fromBase.short}→${toBase.short}へ物資を輸送完了（${delivered.join('・')}）。`);
+              logs.push(`【${lc.allRail ? '鉄道直通輸送' : '陸路輸送完了'}】${fromBase.short}→${toBase.short}へ物資を輸送完了（${delivered.join('・')}）${lc.inTransitCargo ? '。到着先満杯のため一部は翌ターン再配達します' : ''}。`);
             }
-            if (lc.oneWay && !(lc.backlog>0)) return;
+            if (lc.oneWay && !(lc.backlog>0) && !lc.inTransitCargo) return;
           } else {
             lc.inTransitCargo = loaded;
             lc.etaTurns = lc.transitTurns - 1;

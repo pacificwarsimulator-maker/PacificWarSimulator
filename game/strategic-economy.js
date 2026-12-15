@@ -11,10 +11,21 @@
   });
 
   function addToBaseMax(base, key, amount) {
-    if (!base || amount <= 0) return;
+    // 加算で在庫を減らさない（上限超過在庫はそのまま）。実際に格納できた量を返す
+    if (!base || !Number.isFinite(amount) || amount <= 0) return 0;
     const logi = getLogi();
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
-    base[key] = Math.min(maxS[key] || 99999, (base[key] || 0) + amount);
+    const cap = Number.isFinite(maxS[key]) ? maxS[key] : 99999;
+    const cur = Number.isFinite(base[key]) ? base[key] : 0;
+    const next = Math.max(cur, Math.min(cap, cur + amount));
+    base[key] = next;
+    return Math.max(0, next - cur);
+  }
+  // 軍需工場の稼働ライン数（損傷を差し引いた実効Lv基準。実処理と表示で共通）
+  function getFactoryMaxLines(base) {
+    const eff = effectiveIndustryLv(base, 'militaryFactory');
+    if (eff <= 0) return 0;
+    return Math.min(6, Math.max(2, eff));
   }
 
   // 工作機械: 軍需・民需工場と造船の維持消費（摩耗・更新）と効率係数。
@@ -247,14 +258,40 @@
       parsed.scenarioId = 'long_1935_01_01';
       parsed.scenarioTitle = knownScenarios.find((sc) => sc.id === 'long_1935_01_01')?.title || parsed.scenarioTitle;
     }
+    if (Number.isFinite(parsed.saveFormatVersion) && parsed.saveFormatVersion > 2) {
+      parsed.saveLoadWarning = `セーブ形式 v${parsed.saveFormatVersion} は現行 v2 より新しいため、一部データが正しく読み込めない可能性があります。`;
+      console.warn(parsed.saveLoadWarning);
+    }
+    // 重複・未知の拠点IDを除去してから補完する
+    const knownBaseIds = new Set((global.SolomonStrategicWorld?.createStrategicBases?.(parsed.scenarioId || 'long_1935_01_01') || []).map((b) => b.id));
+    if (knownBaseIds.size) {
+      const seenBaseIds = new Set();
+      parsed.bases = parsed.bases.filter((b) => b && knownBaseIds.has(b.id) && !seenBaseIds.has(b.id) && seenBaseIds.add(b.id));
+    }
     migrateStrategicBasesTo12Resources(parsed);
+    // 各種キューの工期を有限・非負へ正規化（NaNで永久に完了しない事故防止）
+    ['buildQueue', 'facilityQueue', 'factoryQueue'].forEach((qk) => {
+      if (!Array.isArray(parsed[qk])) { parsed[qk] = []; return; }
+      parsed[qk].forEach((job) => {
+        if (!job || typeof job !== 'object') return;
+        job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : (Number.isFinite(job.totalDays) ? Math.max(0, job.totalDays) : 0);
+        if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
+      });
+      parsed[qk] = parsed[qk].filter((job) => job && typeof job === 'object');
+    });
     // 旧セーブ補完: 新陣営（ソ連等）の faction 状態と外交関係値を補う（saveFormatVersion は2のまま）
     if (!parsed.factions || typeof parsed.factions !== 'object') parsed.factions = {};
     (getLogi().ALL_FACTIONS || []).forEach((code) => {
-      if (!parsed.factions[code]) {
+      if (!parsed.factions[code] || typeof parsed.factions[code] !== 'object') {
         parsed.factions[code] = { techBonuses: {}, doctrine: { formationBonuses: {} } };
-        getLogi().ensureFactionProgression?.(parsed.factions[code], code, parsed.eraYear || 1935);
       }
+      // 既存陣営も冪等に補完・正規化する
+      getLogi().ensureFactionProgression?.(parsed.factions[code], code, parsed.eraYear || 1935);
+      const f = parsed.factions[code];
+      if (f.techProgress) Object.keys(f.techProgress).forEach((k) => {
+        f.techProgress[k] = Number.isFinite(f.techProgress[k]) ? Math.max(0, f.techProgress[k]) : 0;
+      });
+      f.doctrinePoints = Number.isFinite(f.doctrinePoints) ? Math.max(0, f.doctrinePoints) : 0;
     });
     if (!parsed.diplomacy || typeof parsed.diplomacy !== 'object') parsed.diplomacy = {};
     Object.entries(global.SolomonStrategicWorld?.INITIAL_DIPLOMACY || {}).forEach(([k, v]) => {
@@ -673,8 +710,10 @@
   function advanceQueueItems(queue, days) {
     if (!Array.isArray(queue) || !queue.length) return [[], []];
     const done = [], active = [];
+    const safeDays = Number.isFinite(days) ? Math.max(0, days) : 0;
     queue.forEach((job) => {
-      job.daysLeft = Math.max(0, job.daysLeft - days);
+      if (!Number.isFinite(job.daysLeft)) job.daysLeft = Number.isFinite(job.totalDays) ? Math.max(0, job.totalDays) : 0;
+      job.daysLeft = Math.max(0, job.daysLeft - safeDays);
       (job.daysLeft === 0 ? done : active).push(job);
     });
     return [done, active];
@@ -773,7 +812,7 @@
         if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.reconcileStandingFlights(strategicState, beforeFlights, soCtx));
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
-      const reconEvents = strategicState.airFlights.length ? (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []) : [];
+      const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []);
       reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
     }
 
@@ -1069,7 +1108,7 @@
   }
 
   function getFacilityConstructionSlots(base) {
-    const civLv = base?.industry?.civilianFactory || 0;
+    const civLv = effectiveIndustryLv(base, 'civilianFactory');
     return Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
   }
 
@@ -1114,7 +1153,7 @@
     base.cement -= needCement;
     base.iron -= needIron;
 
-    const civLv = base.industry?.civilianFactory || 0;
+    const civLv = effectiveIndustryLv(base, 'civilianFactory');
     const prodMul = strategicState.factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
     const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
     const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, base.owner, 'civilian') ?? 1;
@@ -1183,7 +1222,7 @@
     syncBaseFuelTotal, recalculateBaseIndustrialCapacity, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getSteelScrapRatio, getEffectivePrimaryProd, effectiveIndustryLv,
+    processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getSteelScrapRatio, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
     startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction,
     processStrategicTurn, resolveDelegatedBattle,

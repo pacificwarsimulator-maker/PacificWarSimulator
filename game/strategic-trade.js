@@ -11,6 +11,12 @@
   }
   function declareWar(strategicState, sideA, sideB, logs = []) {
     if (!Array.isArray(strategicState.declaredWars)) strategicState.declaredWars = [];
+    if (!sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return { ok: false, reason: '宣戦布告の相手が不正です。' };
+    const hp0 = global.SolomonHistorical?.pair?.(strategicState, sideA, sideB);
+    if (hp0 && ['ally', 'co_belligerent', 'puppet', 'united_front'].includes(hp0.alignment)) {
+      return { ok: false, reason: '同盟・共同交戦・傀儡・統一戦線の相手には宣戦布告できません。' };
+    }
+    if (getLogi().isAlliedFaction?.(sideA, sideB)) return { ok: false, reason: '同盟国には宣戦布告できません。' };
     if (isAtWar(strategicState, sideA, sideB)) return { ok: false, reason: 'すでに交戦状態です。' };
     strategicState.declaredWars.push({ a: sideA, b: sideB, year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 });
     if (strategicState.diplomacy?.[sideB]) strategicState.diplomacy[sideB].relation = -100;
@@ -19,6 +25,19 @@
       if ((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) c.status = 'suspended';
     });
     logs.push(`【宣戦布告】${getLogi().ownerLabel?.(sideA) || sideA}は${getLogi().ownerLabel?.(sideB) || sideB}に対して宣戦を布告しました。両国間の貿易契約は停止し、関係は決裂しました。`);
+    return { ok: true };
+  }
+
+  // 停戦: declaredWars を除去し、停止中の貿易契約を再有効化する
+  function makePeace(strategicState, sideA, sideB, logs = []) {
+    if (!strategicState || !sideA || !sideB) return { ok: false, reason: '停戦の相手が不正です。' };
+    strategicState.declaredWars = (strategicState.declaredWars || []).filter((w) => !((w.a === sideA && w.b === sideB) || (w.a === sideB && w.b === sideA)));
+    const hp = global.SolomonHistorical?.pair?.(strategicState, sideA, sideB);
+    if (hp) { hp.war = false; if (hp.alignment === 'hostile') hp.alignment = 'neutral'; }
+    (strategicState.tradeContracts || []).forEach((c) => {
+      if (((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) && c.status === 'suspended' && c.amountPerTurn > 0) c.status = 'active';
+    });
+    logs.push(`【停戦】${getLogi().ownerLabel?.(sideA) || sideA}と${getLogi().ownerLabel?.(sideB) || sideB}は停戦し、貿易契約が再開可能になりました。`);
     return { ok: true };
   }
 
@@ -143,6 +162,7 @@
     const world = global.SolomonStrategicWorld;
     const owner = strategicState.playerSide || 'JP';
     if (!Array.isArray(strategicState.tradeContracts)) strategicState.tradeContracts = [];
+    if (!Number.isFinite(amountPerTurn)) return { ok: false, reason: '契約量が不正です。' };
     const cap = getTradeCap(strategicState, partner, resourceKey);
     const amount = Math.max(0, Math.min(cap, Math.round(amountPerTurn / 50) * 50));
     const existing = strategicState.tradeContracts.find((c) => c.owner === owner && c.partner === partner && c.resourceKey === resourceKey);
@@ -196,14 +216,13 @@
     plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
       const delivered = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
-      if (pool) { pool.stock = Math.max(0, pool.stock - delivered); pool.lastDelivered = delivered; }
+      if (pool) { pool.stock = Math.max(0, pool.stock - delivered); }
       if (delivered <= 0) {
         if (desired > 0 && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
           logs.push(`【輸出プール枯渇】${logi.ownerLabel?.(c.partner) || c.partner}の${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸出余力が尽き、輸入が止まっています。`);
         }
         return;
       }
-      consumePartnerStock(strategicState, c.partner, c.resourceKey, delivered);
       // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）
       const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && (b.portLv || 0) >= 3);
       // 屑鉄・石炭は製鉄所、工作機械は工場のある港へ寄せて配分する
@@ -250,6 +269,18 @@
           rs.coal = (rs.coal || 0) + railStored;
         }
         coalImported[c.owner] = (coalImported[c.owner] || 0) + portStored + railStored;
+        finishDelivery(portStored + railStored);
+      } else {
+        finishDelivery(portStored);
+      }
+      function finishDelivery(stored) {
+        // 格納できた実績分だけ消費・記録し、満杯で入らなかった分は輸出プールへ戻す
+        const unstored = Math.max(0, delivered - stored);
+        if (pool) {
+          pool.stock = Math.min(pool.cap || Infinity, pool.stock + unstored);
+          pool.lastDelivered = stored;
+        }
+        if (stored > 0) consumePartnerStock(strategicState, c.partner, c.resourceKey, stored);
       }
     });
     // 石炭輸入の実到着量を商船燃料のカバー率へ接続する（鉄道備蓄への加算は配送時の分割のみ）
@@ -264,7 +295,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

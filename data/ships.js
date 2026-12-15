@@ -19,6 +19,9 @@
 
   const SHIP_ROLE_DEFS = {
     CV:  { name: '航空母艦', short: '空母', catalogGroup: 'CV', canOperateSeaplanes: false, canCounterFlood: true },
+    CVL: { name: '軽空母', short: '軽空母', catalogGroup: 'CV', canOperateSeaplanes: false, canCounterFlood: true },
+    CVE: { name: '護衛空母', short: '護衛空母', catalogGroup: 'CV', canOperateSeaplanes: false, canCounterFlood: false },
+    DE:  { name: '護衛駆逐艦', short: '護衛駆逐', catalogGroup: 'DD', canOperateSeaplanes: false, canCounterFlood: false },
     BB:  { name: '戦艦', short: '戦艦', catalogGroup: 'BB', canOperateSeaplanes: true, canCounterFlood: true },
     CA:  { name: '重巡洋艦', short: '重巡', catalogGroup: 'CA', canOperateSeaplanes: true, canCounterFlood: true },
     CL:  { name: '軽巡洋艦', short: '軽巡', catalogGroup: 'CL', canOperateSeaplanes: true, canCounterFlood: true },
@@ -240,6 +243,8 @@
     return ak ? ak === 'AXIS' : ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner);
   };
   const canRoleCounterFlood = (role) => Boolean(SHIP_ROLE_DEFS[role]?.canCounterFlood);
+  const CARRIER_ROLES = ['CV', 'CVL', 'CVE'];
+  const isCarrierRole = (role) => CARRIER_ROLES.includes(role);
   const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
   const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 35) <= 30 ? 60 : (buoyancy || 35) <= 55 ? 48 : 38;
   const getAliveShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk);
@@ -257,11 +262,12 @@
     const roles = (ships || []).filter((sh) => !sh.sunk).map((sh) => SHIP_CLASSES[sh.classKey]?.role || 'DD');
     if (!roles.length) return 'DD';
     if (roles.every((r) => r === 'SS')) return 'SS';
-    for (const r of ['CV', 'TP', 'LSV', 'AO', 'BB', 'CA', 'CL', 'AMC', 'CS', 'AV', 'AR', 'AF', 'APD', 'PB', 'DD']) {
+    for (const r of ['CV', 'CVL', 'CVE', 'TP', 'LSV', 'AO', 'BB', 'CA', 'CL', 'AMC', 'CS', 'AV', 'AR', 'AF', 'APD', 'PB', 'DE', 'DD']) {
       if (roles.includes(r)) {
         if (['LSV', 'AO', 'AR', 'AF'].includes(r)) return 'TP';
         if (['AMC', 'CS', 'AV'].includes(r)) return 'CA';
-        if (['APD', 'PB'].includes(r)) return 'DD';
+        if (isCarrierRole(r)) return 'CV';
+        if (['APD', 'PB', 'DE'].includes(r)) return 'DD';
         return r;
       }
     }
@@ -724,7 +730,7 @@
     logs.push(`【潜水艦奇襲${isWolfpack ? '・群狼一斉雷撃' : ''}】${subFleet.name}が距離${Math.max(1, Math.round(distanceNm))}nmから${targetFleet.name}${targetFleet.zigzag ? '（之字運動中）' : ''}へ${isLimpet ? '水中潜入・吸着爆雷攻撃' : '隠密雷撃'}を実施！`);
     activeSubs.forEach((sh) => logistics?.recordCatalogIntel?.(intelCatalog, targetFleet.owner, 'ships', sh.classKey, 2, '雷撃襲撃時の雷跡・聴音報告により敵潜艦型を確認'));
 
-    const subWeight = (r) => ['TP', 'AO', 'LSV'].includes(r) ? 7 : r === 'CV' ? 6 : r === 'BB' || r === 'CA' ? 4 : r === 'APD' ? 3 : 1;
+    const subWeight = (r) => ['TP', 'AO', 'LSV'].includes(r) ? 7 : isCarrierRole(r) ? 6 : r === 'BB' || r === 'CA' ? 4 : r === 'APD' ? 3 : 1;
     const isUsEarlyMk14 = !isAxisSide(subFleet.owner) && !(attFact?.unlockedTechs || []).includes('us_mk14_torp_fix');
     let totalTorpsFired = 0, totalHits = 0, dudCount = 0, auxHits = 0;
 
@@ -812,7 +818,7 @@
     const formA = getFormationSpec(fleetA.formation, factions?.[fleetA.owner]?.doctrine), formB = getFormationSpec(fleetB.formation, factions?.[fleetB.owner]?.doctrine);
     logs.push(`${isNight ? '【夜間砲雷撃戦】' : '【水上砲雷撃戦】'}${fleetA.name}（${formA.name}）と${fleetB.name}（${formB.name}）が距離${dist}nmで交戦！`);
 
-    const targetWeight = (r) => dist <= 8 ? (r === 'BB' || r === 'CA' ? 5 : ['CV', 'TP', 'AO', 'LSV'].includes(r) ? 4 : 3) : (r === 'BB' || r === 'CA' ? 6 : r === 'CL' || r === 'DD' ? 3 : 1);
+    const targetWeight = (r) => dist <= 8 ? (r === 'BB' || r === 'CA' ? 5 : [...CARRIER_ROLES, 'TP', 'AO', 'LSV'].includes(r) ? 4 : 3) : (r === 'BB' || r === 'CA' ? 6 : r === 'CL' || r === 'DD' ? 3 : 1);
 
     const executeSalvo = (attacker, defender, attForm, defForm) => {
       const attShips = getAliveShips(attacker), defShips = getAliveShips(defender);
@@ -932,7 +938,7 @@
     const sameSide = cur && prepSideMatches(cur.owner, fleet.owner);
     const basePts = sameSide ? freshPrepPoints(cur, turn) : 0;
     // 準備度の増加は1ターン合計+2まで（複数艦隊の同ターン準備完了を防止）
-    const gainedThisTurn = (sameSide && cur.gainTurn === turn) ? (cur.gainThisTurn || 0) : 0;
+    const gainedThisTurn = (sameSide && (cur.gainTurn === turn || (cur.gainWindowEndTurn && turn <= cur.gainWindowEndTurn))) ? (cur.gainThisTurn || 0) : 0;
     const gain = Math.max(0, Math.min(points, 2 - gainedThisTurn));
     base.amphibPrepState = {
       owner: fleet.owner,
@@ -940,7 +946,8 @@
       updatedTurn: turn,
       expiresTurn: turn + LANDING_PREP_TTL_TURNS,
       gainTurn: turn,
-      gainThisTurn: gainedThisTurn + gain
+      gainThisTurn: gainedThisTurn + gain,
+      gainWindowEndTurn: sameSide ? (cur.gainWindowEndTurn || null) : null
     };
     return base.amphibPrepState.points;
   }
@@ -974,6 +981,8 @@
   // 戦闘艦だけの即席上陸は小規模な奇襲（下限枠）に留まる。
   // 浜辺処理能力（beachThroughput）は1日あたりの受入量として扱い、
   // 準備度で受入効率が上がる。無準備では揚陸量・水際損害とも不利。
+  const throughputActive = (base, turn) => Boolean(base) && (base.landingThroughputUsedTurn === turn
+    || (base.landingThroughputWindowEndTurn && turn <= base.landingThroughputWindowEndTurn && (base.landingThroughputUsedTurn || 0) <= turn));
   function computeLandingLift(fleet, base, factions = null, turn = 1, extraTroops = null, prepOverride = null) {
     const aliveShips = getAliveShips(fleet || {});
     const fact = factions?.[fleet?.owner] || null;
@@ -1002,7 +1011,7 @@
     const weather = global.SolomonWeather?.getWeatherAt?.(base?.lat, base?.lon) || { landingMul: 1, label: '好天', intensity: 0 };
     const beachCapTotal = Math.max(120, Math.round(beachBase * 2.0 * throughputMul * (weather.landingMul ?? 1)));
     // 浜辺処理は拠点・ターン単位で共有（艦隊分割で上限を突破できない）
-    const usedMen = (base?.landingThroughputUsedTurn === turn) ? Math.max(0, base.landingThroughputUsedMen || 0) : 0;
+    const usedMen = throughputActive(base, turn) ? Math.max(0, base.landingThroughputUsedMen || 0) : 0;
     const beachCap = Math.max(0, beachCapTotal - usedMen);
     const assaultMul = sum.hasAssaultShip ? 1.18 : 1.0;
     const improvisedFloor = Math.min(360, 90 * aliveShips.length);
@@ -1019,10 +1028,14 @@
     };
   }
 
-  function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield', intelCatalog = null) {
+  function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield', intelCatalog = null, battleState = null) {
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '砲撃可能な敵拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため艦砲射撃できません。` };
     if (base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}は未占領の中立拠点のため艦砲射撃は不要です。` };
+    const atWar = battleState && global.SolomonHistorical?.isWarPair
+      ? global.SolomonHistorical.isWarPair(fleet.owner, base.owner, battleState)
+      : global.SolomonLogistics?.areFactionsAtWar?.(fleet.owner, base.owner, battleState?.eraYear || 1942, battleState?.eraMonth || 8);
+    if (atWar === false) return { ok: false, reason: `${base.short}は非交戦国の拠点です。艦砲射撃には先に宣戦布告が必要です。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
     if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
@@ -1234,7 +1247,7 @@
       return moved;
     };
     // 物資の浜辺処理も揚陸能力に比例する（無制限揚陸の防止）
-    const supplyUsed = (base.landingThroughputUsedTurn === turn) ? Math.max(0, base.landingThroughputUsedSupply || 0) : 0;
+    const supplyUsed = throughputActive(base, turn) ? Math.max(0, base.landingThroughputUsedSupply || 0) : 0;
     const supplyCap = Math.max(0, Math.round(lift.beachCapTotal * 0.30) + 60 - supplyUsed);
 
     const defSpec = (!isNeutral && logistics?.summarizeBaseDefense)
@@ -1327,7 +1340,7 @@
     fleet.troopLoad = remainingTroops.length ? remainingTroops : null;
     // 浜辺処理の使用量を拠点へ記録（同ターンの他艦隊と共有）
     const boardedMen = maxLiftMen - remainingLift;
-    if (base.landingThroughputUsedTurn !== turn) { base.landingThroughputUsedTurn = turn; base.landingThroughputUsedMen = 0; base.landingThroughputUsedSupply = 0; }
+    if (!throughputActive(base, turn)) { base.landingThroughputUsedTurn = turn; base.landingThroughputUsedMen = 0; base.landingThroughputUsedSupply = 0; delete base.landingThroughputWindowEndTurn; } else base.landingThroughputUsedTurn = turn;
     base.landingThroughputUsedMen = (base.landingThroughputUsedMen || 0) + boardedMen;
     const remainingMen = remainingTroops.reduce((a, u) => a + (u.manpower || 0), 0);
     if (remainingMen > 0) logs.push(`・揚陸上限のため${remainingMen}名が船上に残留（次ターン以降に波状揚陸可能）。`);
@@ -1374,10 +1387,11 @@
       const attMen = friendlyAtBase.reduce((a, u) => a + (u.manpower || 0), 0);
       const prevBattle = base.groundBattle;
       const sameAttacker = prevBattle?.attackerSide && prepSideMatches(prevBattle.attackerSide, fleet.owner);
+      const attPct0 = Math.max(10, Math.min(90, Math.round((attMen / Math.max(1, attMen + defMen)) * 100)));
       base.groundBattle = {
         active: true, attackerSide: fleet.owner, defenderSide: base.owner,
-        attPct: Math.max(10, Math.min(90, Math.round((attMen / Math.max(1, attMen + defMen)) * 100))),
-        defPct: 50, attMen, defMen,
+        attPct: attPct0,
+        defPct: 100 - attPct0, attMen, defMen,
         breakthrough: sameAttacker ? (prevBattle.breakthrough || 0) : 0,
         phase: sameAttacker ? prevBattle.phase : 'stalemate',
         phaseLabel: sameAttacker ? prevBattle.phaseLabel : '膠着',
@@ -1460,7 +1474,7 @@
   }
 
   global.SolomonShips = {
-    FLEET_SIZE_RULES, SHIP_ROLE_DEFS, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
+    FLEET_SIZE_RULES, SHIP_ROLE_DEFS, CARRIER_ROLES, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole, AUX_LABELS,
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,

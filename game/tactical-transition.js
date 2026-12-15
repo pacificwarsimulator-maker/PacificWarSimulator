@@ -184,6 +184,28 @@ Object.values(unit.intel || {}).forEach((intel) => {
 if (intel && typeof intel.lastTurn === 'number' && intel.lastTurn > 0) intel.lastTurn += delta;
 });
 }
+// 上陸準備度・浜辺処理は戦略ターン単位のため、戦術72時間の間は
+// ウィンドウとして保持し、書き戻しで戦略ターンへ戻す（尺度違いのリセット防止）
+function prepToTactical(rec, state) {
+if (!rec) return;
+const cur = state.currentTurn || 1;
+if (typeof rec.expiresTurn === 'number') rec.expiresTurn = TACTICAL_MAX_TURN + Math.max(0, rec.expiresTurn - cur) * TACTICAL_MAX_TURN;
+if (rec.gainTurn === cur) { rec.gainTurn = 1; rec.gainWindowEndTurn = TACTICAL_MAX_TURN; }
+else { rec.gainTurn = 0; rec.gainWindowEndTurn = null; rec.gainThisTurn = 0; }
+rec.updatedTurn = 0;
+}
+function prepToStrategic(rec, state) {
+if (!rec) return;
+const cur = state.currentTurn || 1;
+if ((rec.updatedTurn || 0) >= 1) {
+rec.expiresTurn = cur + 8; rec.updatedTurn = cur;
+if ((rec.gainThisTurn || 0) > 0) rec.gainTurn = cur;
+} else if (typeof rec.expiresTurn === 'number') {
+rec.expiresTurn = cur + Math.max(0, Math.round((rec.expiresTurn - TACTICAL_MAX_TURN) / TACTICAL_MAX_TURN));
+rec.gainTurn = 0; rec.gainThisTurn = 0;
+}
+rec.gainWindowEndTurn = null;
+}
 // 戦略→戦術: 戦略ターン単位のフィールドを戦術72時間へ写す
 function convertUnitTimesToTactical(unit, state, timeBaseHour) {
 shiftHourFields(unit, -timeBaseHour);
@@ -195,6 +217,15 @@ u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > (state.currentTurn || 
 if (typeof unit.portOpDoneTurn === 'number') unit.portOpDoneTurn = 0;
 if (typeof unit.operationResolvedTurn === 'number') unit.operationResolvedTurn = 0;
 if (typeof unit.operationExecutedTurn === 'number') unit.operationExecutedTurn = 0;
+if (unit.landingThroughputUsedTurn === (state.currentTurn || 1)) {
+unit.landingThroughputUsedTurn = 1;
+unit.landingThroughputWindowEndTurn = TACTICAL_MAX_TURN;
+} else if (typeof unit.landingThroughputUsedTurn === 'number') {
+unit.landingThroughputUsedTurn = 0;
+delete unit.landingThroughputWindowEndTurn;
+}
+prepToTactical(unit.amphibPrepState, state);
+prepToTactical(unit.amphibPrep, state);
 }
 // 戦術→戦略: 逆換算。tacEndTurn は戦術終了時点のターン
 function convertUnitTimesToStrategic(unit, state, timeBaseHour, tacEndTurn) {
@@ -205,6 +236,10 @@ u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > tacEndTurn ? (state.cu
 }
 });
 if (typeof unit.portOpDoneTurn === 'number' && unit.portOpDoneTurn > 0) unit.portOpDoneTurn = state.currentTurn || 1;
+if ((unit.landingThroughputUsedTurn || 0) >= 1) unit.landingThroughputUsedTurn = state.currentTurn || 1;
+delete unit.landingThroughputWindowEndTurn;
+prepToStrategic(unit.amphibPrepState, state);
+prepToStrategic(unit.amphibPrep, state);
 }
 
 // 戦略状態から戦術状態を抽出する（実位置配置・基地航空参加・増援予定）
@@ -488,10 +523,12 @@ sb.prepSuppressTurns = c.prepSuppressTurns || 0;
 sb.prepSuppressPower = c.prepSuppressPower || 0;
 if (c.intel) sb.intel = c.intel;
 ['fortLevel', 'fortIntegrity', 'minefields', 'security', 'occupationResistance',
-'airbaseLv', 'portLv', 'airType', 'lastOperationReport',
+'airbaseLv', 'portLv', 'airType', 'lastOperationReport', 'industryDamage',
+'amphibPrepState', 'landingThroughputUsedTurn', 'landingThroughputUsedMen', 'landingThroughputUsedSupply',
 'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
+delete sb.landingThroughputWindowEndTurn;
 // 弾薬・航燃等の消費と集積所炎上を反映（燃料合計は再計算）
-['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement', 'scrapIron', 'machineTools'].forEach((k) => {
+['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement', 'scrapIron', 'machineTools', 'crudeOil', 'ironOre', 'bauxite', 'aluminum', 'iron'].forEach((k) => {
 if (typeof c[k] === 'number') sb[k] = Math.max(0, c[k]);
 });
 if (typeof sb.heavyOil === 'number' || typeof sb.diesel === 'number' || typeof sb.avgas === 'number') {
@@ -576,9 +613,7 @@ logs.push(...(logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac
 const reconEvents = logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions) || [];
 reconEvents.forEach((ev) => {
 if (ev.observer !== tac.playerSide) return;
-const lbl = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵反応';
-if (ev.type === 'discovered') logs.push(`【索敵発見】${ev.spotterName}が「${lbl}」を探知（${ev.distanceNm}nm）！`);
-else if (ev.type === 'lost') logs.push(`【接触喪失】「${lbl}」を見失いました。`);
+if (ev.text) logs.push(ev.text);
 });
 const sideOwnersOf = (owners, alliance) => owners?.length ? owners : [...new Set([...tac.fleets, ...(tac.withdrawnFleets || [])].filter((f) => logi.getAllianceKey(f.owner) === alliance).map((f) => f.owner))];
 const ownersA = sideOwnersOf(enc.sideAOwners, 'AXIS'), ownersB = sideOwnersOf(enc.sideBOwners, 'ALLIES');

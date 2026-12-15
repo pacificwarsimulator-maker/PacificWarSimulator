@@ -316,13 +316,13 @@
 
     const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
     const baseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
-    const civLv = activeBase.industry?.civilianFactory || 0, maxSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
+    const civLv = api.effectiveIndustryLv ? api.effectiveIndustryLv(activeBase, 'civilianFactory') : (activeBase.industry?.civilianFactory || 0), civLvRaw = activeBase.industry?.civilianFactory || 0, maxSlots = api.getFacilityConstructionSlots ? api.getFacilityConstructionSlots(activeBase) : Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
     const prodMul = strategicState.factions?.[activeBase.owner]?.techBonuses?.industryProdMul || 1.0, civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
 
     const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
       const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
       return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
-    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv${civLv}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
+    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv${civLvRaw}${civLv !== civLvRaw ? `・実効${civLv}` : ''}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
     const queueHtml = baseQueue.length ? `<div class="box" style="border-color:#f59e0b;"><b>[施工中プロジェクト]</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）`).join(' ／ ')}</div>` : '';
 
@@ -578,7 +578,7 @@
 
     const tabHtml = `<div class="hoi-tabs">${[['pool', '国家備蓄プール（配備・回収・解体・供与）'], ['aircraft', '航空機工場（アルミ・航燃消費）'], ['ground', '陸軍工廠（鉄鋼・軽油消費）']].map(([k, lbl]) => `<button type="button" class="hoi-tab ${activeFactoryTab === k ? 'active' : ''}" data-fac-tab="${k}">${lbl}</button>`).join('')}</div>`;
     const allQueue = strategicState.factoryQueue || [], baseQueue = allQueue.filter((q) => q.baseId === activeBase.id);
-    const maxLines = Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
+    const maxLines = api.getFactoryMaxLines ? api.getFactoryMaxLines(activeBase) : Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
 
     let contentHtml = '';
     if (activeFactoryTab === 'aircraft' || activeFactoryTab === 'ground') {
@@ -602,7 +602,7 @@
         return activeKey === 'infantry' ? !['armor', 'artillery', 'coastalArtillery', 'antiAir'].includes(cat) : cat === activeKey;
       });
 
-      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv}${api.effectiveIndustryLv && api.effectiveIndustryLv(activeBase, 'militaryFactory') !== milLv ? `（実効${api.effectiveIndustryLv(activeBase, 'militaryFactory')}）` : ''} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
       const cardsHtml = milLv <= 0
         ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・阪神・呉・北九州・佐世保・舞鶴・室蘭を選択してください）。</div>'
         : `<div class="grid-2">${filteredCatalog.map((entry) => {
@@ -621,7 +621,7 @@
       ];
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';
 
-      const allyOptions = ['MAN', 'TH', 'DE', 'IT'].filter((c) => c !== side).map((c) => `<option value="${c}" ${poolDonateSide === c ? 'selected' : ''}>${api.ownerLabel(c)}（${c}）</option>`).join('');
+      const allyCands = (api.ALL_FACTIONS || []).filter((c) => c !== side && isFriendlyOwner(c, side)); if (!allyCands.includes(poolDonateSide)) poolDonateSide = allyCands[0] || ''; const allyOptions = allyCands.map((c) => `<option value="${c}" ${poolDonateSide === c ? 'selected' : ''}>${api.ownerLabel(c)}</option>`).join('') || '<option value="">供与先なし</option>';
       const activeQueueBanner = allQueue.length ? `<div class="box" style="border-color:#d48806;"><b>[本土工場生産中]（完了後プール入庫）:</b> ${allQueue.map((q) => `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ')}</div>` : '';
       const targetBarHtml = `<div class="box" style="border-color:#38bdf8;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span><b>航空機配備先:</b> ${mkSelect('sel-pool-target', targetOptions.join(''))}</span><span><b>供与先同盟国:</b> ${mkSelect('sel-pool-donate', allyOptions)}</span></div></div>`;
 
@@ -660,7 +660,7 @@
       contentHtml = `${activeQueueBanner}${targetBarHtml}<div style="font-weight:bold;color:#7dd3fc;margin:4px 0;">未配備航空機プール</div>${airPoolHtml}${retrieveAirHtml}<div style="font-weight:bold;color:#7dd3fc;margin:6px 0 4px;">未配備陸戦兵器プール</div>${wpPoolHtml}${retrieveWpHtml}`;
     }
 
-    const runPoolAction = (res) => { if (!res.ok) return addStratLog(res.reason); addStratLog(res.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); };
+    const runPoolAction = (res) => { if (!res.ok) return addStratLog(res.reason, 'combat', { failure: true }); addStratLog(res.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); };
 
     body.innerHTML = `${baseSelectorHtml}${tabHtml}${contentHtml}`;
     bindAll(body, 'data-fac-base', (id) => { factoryBaseId = id; setSelection('base', id); renderFactoryAndPoolModal(ctxObj, id); });
@@ -839,7 +839,7 @@
     const allocRow=(kind,key,label,value)=>{const effFactor=['naval','escort'].includes(key)?global.SolomonHistorical?.productionMultiplier?.(strategicState,playerSide,key):global.SolomonHistorical?.allocationFactor?.(strategicState,playerSide,key);const eff=kind==='steel'?` <span style="color:#9bc5e8;">実効係数${Math.round((effFactor||1)*100)}%</span>`:'';return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} <b>${Math.round(value*100)}%</b>${eff}</span><span><button type="button" class="chip" data-alloc="${kind}|${key}|-0.05">−5%</button> <button type="button" class="chip" data-alloc="${kind}|${key}|0.05">＋5%</button></span></div>`;};
     const score=global.SolomonHistorical?.strategicScore?.(strategicState,playerSide), objectives=global.SolomonHistorical?.objectiveStatus?.(strategicState)||[], judgment=strategicState.historical?.finalJudgment;
     const objectiveHtml=score?`<div class="box"><b>戦略スコア ${score.total}</b>（拠点${score.parts.bases}／軍事${score.parts.military}／備蓄${score.parts.reserves}／外交${score.parts.diplomacy}／船腹${score.parts.shipping}／目標${score.parts.objectives}／疲弊等${score.parts.penalties||0}）<br><span style="font-size:10px;color:#9bc5e8;">勝利目安 ${score.victoryScore}・大勝利目安 ${score.greatVictoryScore}（本土保持・南方資源圏・中間目標の条件も必要。開戦を見送った存続は勝利になりません）</span>${judgment?`<br><b>最終判定：${judgment.result}</b> ${judgment.detail}`:''}<br>${objectives.map(o=>`${o.achieved?'✅':o.expired?'❌':'🎯'} ${o.year}年 ${o.title}（${o.held}/${o.need}${o.gateOk?'':'・前提未達'}）`).join('<br>')}</div>`:'';
-    const allocationHtml=hist?`<div class="box"><b>国家配分</b><div style="font-size:10px;color:#9bc5e8;">船腹は軍事輸送・経済輸送・前線補給、鉄鋼は艦艇・商船・航空機・陸軍・護衛艦・民需で競合します（合計100%）。</div>${allocRow('shipping','military','船腹・軍事輸送',hist.shipping.allocation.military)}${allocRow('shipping','economy','船腹・経済輸送',hist.shipping.allocation.economy)}${allocRow('shipping','frontline','船腹・前線補給',hist.shipping.allocation.frontline)}${allocRow('steel','naval','鉄鋼・艦艇',hist.mobilization.steelAllocation.naval)}${allocRow('steel','merchant','鉄鋼・商船',hist.mobilization.steelAllocation.merchant)}${allocRow('steel','aircraft','鉄鋼・航空機',hist.mobilization.steelAllocation.aircraft)}${allocRow('steel','army','鉄鋼・陸軍',hist.mobilization.steelAllocation.army)}${allocRow('steel','escort','鉄鋼・護衛艦',hist.mobilization.steelAllocation.escort||0)}${allocRow('steel','civilian','鉄鋼・民需',hist.mobilization.steelAllocation.civilian||0)}<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:5px;font-size:10px;">鉄道車両: 機関車<b>${Math.round(hist.railStock?.locomotives||0)}</b>／貨車<b>${Math.round(hist.railStock?.wagons||0)}</b>／石炭備蓄<b>${Math.round(hist.railStock?.coal||0)}</b>・容量係数<b>${Math.round((hist.railCapacityFactor||1)*100)}%</b><br>石炭輸入<b>${Math.round(hist.shipping?.lastCoalImport||0)}/T</b>・石炭船比率<b>${Math.round((hist.shipping?.coalShipShare||0)*100)}%</b>（輸入石炭は鉄道備蓄と商船燃料へ）<br>鉄道優先: ${[['military','軍需'],['civilian','民需'],['coal','石炭']].map(([k,label])=>`<button type="button" class="chip ${hist.railStock?.priority===k?'ok':''}" data-rail-priority="${k}" ${hist.railStock?.priority===k?'disabled':''}>${label}</button>`).join(' ')}<br><span style="color:#9bc5e8;">軍需は輸送・行軍が速い代わりに工場効率と治安が低下、民需は工場効率が上がる代わりに輸送容量が低下、石炭は備蓄を安定させます。</span></div></div>`:'';
+    const allocationHtml=hist?`<div class="box"><b>国家配分</b><div style="font-size:10px;color:#9bc5e8;">船腹は軍事輸送・経済輸送・前線補給（交戦中の前線拠点へ弾薬・糧食を少量配送）、鉄鋼は艦艇・商船・航空機・陸軍・護衛艦・民需で競合します（合計100%）。</div>${allocRow('shipping','military','船腹・軍事輸送',hist.shipping.allocation.military)}${allocRow('shipping','economy','船腹・経済輸送',hist.shipping.allocation.economy)}${allocRow('shipping','frontline','船腹・前線補給',hist.shipping.allocation.frontline)}${allocRow('steel','naval','鉄鋼・艦艇',hist.mobilization.steelAllocation.naval)}${allocRow('steel','merchant','鉄鋼・商船',hist.mobilization.steelAllocation.merchant)}${allocRow('steel','aircraft','鉄鋼・航空機',hist.mobilization.steelAllocation.aircraft)}${allocRow('steel','army','鉄鋼・陸軍',hist.mobilization.steelAllocation.army)}${allocRow('steel','escort','鉄鋼・護衛艦',hist.mobilization.steelAllocation.escort||0)}${allocRow('steel','civilian','鉄鋼・民需',hist.mobilization.steelAllocation.civilian||0)}<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:5px;font-size:10px;">鉄道車両: 機関車<b>${Math.round(hist.railStock?.locomotives||0)}</b>／貨車<b>${Math.round(hist.railStock?.wagons||0)}</b>／石炭備蓄<b>${Math.round(hist.railStock?.coal||0)}</b>・容量係数<b>${Math.round((hist.railCapacityFactor||1)*100)}%</b><br>石炭輸入<b>${Math.round(hist.shipping?.lastCoalImport||0)}/T</b>・石炭船比率<b>${Math.round((hist.shipping?.coalShipShare||0)*100)}%</b>（輸入石炭は鉄道備蓄と商船燃料へ）<br>鉄道優先: ${[['military','軍需'],['civilian','民需'],['coal','石炭']].map(([k,label])=>`<button type="button" class="chip ${hist.railStock?.priority===k?'ok':''}" data-rail-priority="${k}" ${hist.railStock?.priority===k?'disabled':''}>${label}</button>`).join(' ')}<br><span style="color:#9bc5e8;">軍需は輸送・行軍が速い代わりに工場効率と治安が低下、民需は工場効率が上がる代わりに輸送容量が低下、石炭は備蓄を安定させます。</span></div></div>`:'';
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
       const isPlayer = fp.code === playerSide, isAlly = !isPlayer && isFriendlyOwner(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
       const rel = isPlayer ? '<span style="color:#60a5fa;">[自国・青]</span>' : isAlly ? '<span style="color:#4ade80;">[同盟・緑]</span>' : atWar ? '<span style="color:#f87171;">[交戦・赤]</span>' : '<span style="color:#facc15;">[非交戦・黄]</span>';
@@ -931,7 +931,7 @@ function renderBattleReportHtml(report) {
     if (!enc) return;
     const remaining = (strategicState.pendingEncounters || []).length;
     $('encounter-modal-title').textContent = `[海戦発生] ${enc.battleName || enc.zoneName} — 指揮方針の選択${remaining > 1 ? `（残り${remaining}件）` : ''}`;
-    const fmtNames = (ids) => ids.map((id) => { const f = strategicState.fleets.find((x) => x.id === id); if (!f) return null; const alive = (f.ships || []).filter((sh) =>!sh.sunk); const cv = alive.filter((sh) => ['CV','CVL','CVE'].includes(sh.role || sh.type)).length; return `${f.short}（${alive.length}隻${cv? `・空母${cv}`: ''}）`;}).filter(Boolean).join('・') || 'なし';
+    const fmtNames = (ids) => ids.map((id) => { const f = strategicState.fleets.find((x) => x.id === id); if (!f) return null; const playerSide = strategicState.playerSide || 'JP'; const friendly = f.owner === playerSide || api.isAlliedFaction?.(f.owner, playerSide); const lv = f.intel?.[playerSide]?.detailLevel || 1; if (!friendly && lv < 2) return '正体不明の敵艦隊'; const alive = (f.ships || []).filter((sh) => !sh.sunk); const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length; return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`; }).filter(Boolean).join('・') || 'なし';
     const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
     $('encounter-modal-body').innerHTML =
       `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
@@ -947,7 +947,7 @@ function renderBattleReportHtml(report) {
       const backupRes = handoffRes.ok && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_strategic_backup', api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState)) : handoffRes;
       if (!handoffRes.ok || !backupRes.ok) {
         addStratLog(`【戦術移行中止】${backupRes.reason || handoffRes.reason}`, 'combat');
-        window.alert(`戦術マップへ移行できませんでした。${backupRes.reason || handoffRes.reason}`);
+        window.noticeDialog?.(`戦術マップへ移行できませんでした。${backupRes.reason || handoffRes.reason}`);
         return;
       }
       window.location.href = './index.html';

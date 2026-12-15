@@ -331,7 +331,7 @@
     if (shippingMul <= 0) return { side, factor: 0, delivered: 0, reason: 'noShipping' };
 
     // 供給国は原資（プール/備蓄）が実在する候補から選ぶ。枯渇した供給国では継続しない。
-    const scored = suppliers.map((supplier) => ({
+    const scored = suppliers.filter((supplier) => supplier !== (strategicState.playerSide || 'JP')).map((supplier) => ({ // プレイヤー国の備蓄を無言消費しない
       supplier,
       factor: importSupplyFactor(strategicState, side, supplier),
       stock: supplierMachineToolStock(strategicState, supplier).stock
@@ -544,10 +544,11 @@
     });
     return strike;
   }
+  let detachmentSeq = 0;
   function splitDetachment(unit, men, turn, suffix) {
     const take = Math.max(0, Math.min(unit.manpower || 0, Math.round(men)));
     if (take <= 0) return null;
-    if (take >= (unit.manpower || 0) - 50) return { unit, whole: true };
+    if (take >= (unit.manpower || 0)) return { unit, whole: true }; // 上限突破防止: 全体扱いは全兵力時のみ
     const ratio = take / Math.max(1, unit.manpower);
     const eq = {};
     Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
@@ -558,7 +559,7 @@
     return {
       whole: false,
       unit: {
-        id: `${unit.id}_${suffix}_${turn}`, name: `${unit.name}（派遣隊）`, owner: unit.owner,
+        id: `${unit.id}_${suffix}_${turn}_${++detachmentSeq}`, name: `${unit.name}（派遣隊）`, owner: unit.owner,
         category: unit.category, manpower: take, orgPct: unit.orgPct ?? 100, equipment: eq
       }
     };
@@ -572,8 +573,15 @@
     const turn = strategicState.currentTurn || 1;
     if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
     strategicState.aiInvasionCooldown[side] = turn + (INVASION_COOLDOWN_TURNS[outcome] || 30);
+    const playerSide = strategicState.playerSide || 'JP';
+    const ownSide = side === playerSide || getLogi().isAlliedFaction?.(side, playerSide);
+    const contacted = /占領|揚陸|橋頭堡/.test(reason || '');
     if (reason && invasionRelevant(strategicState, side, target)) {
-      logs.push(`【侵攻作戦】${getLogi().ownerLabel?.(side) || side}の${fleet.short}は${target?.short || '目標'}への作戦を${reason}（次作戦まで再準備期間）。`);
+      if (ownSide || contacted) {
+        logs.push(`【侵攻作戦】${getLogi().ownerLabel?.(side) || side}の${fleet.short}は${target?.short || '目標'}への作戦を${reason}（次作戦まで再準備期間）。`);
+      } else {
+        logs.push(`【諜報】${getLogi().ownerLabel?.(side) || side}の輸送船団の動きが途絶えた模様です（目標不明）。`);
+      }
     }
     fleet.aiInvasion = null;
     fleet.aiInvasionTargetId = null;
@@ -636,7 +644,7 @@
       const defMen = defenderMenOf(target);
       // 守備が固ければ先に準備砲撃で水際陣地を制圧してから上陸する
       if ((op.prepTurnsLeft || 0) > 0 && defMen > 0 && (f.ammoPct ?? 100) >= 30 && f.portOpDoneTurn !== turn) {
-        const r = shipApi.bombardBase?.(f, target, 'day', turn, strategicState.factions, 'amphib_prep', null);
+        const r = shipApi.bombardBase?.(f, target, 'day', turn, strategicState.factions, 'amphib_prep', null, strategicState);
         if (r?.ok) {
           op.prepTurnsLeft -= 1;
           op.phase = 'prep';
@@ -730,7 +738,7 @@
           const defSpec = logi.summarizeBaseDefense?.(b, strategicState.factions?.[b.owner]) || { coastalDefense: 0 };
           const coastal = defSpec.coastalDefense || 0;
           const airSupport = airSupportNear(strategicState, side, b);
-          const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV');
+          const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && ['CV', 'CVL', 'CVE'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
           // 守備規模に応じた準備砲撃計画（航空支援があれば1回分を代替）
           let prepTurns = (defMen >= 700 || coastal >= 45) ? 2 : (defMen >= 350 || coastal >= 25) ? 1 : 0;
           if (airSupport >= 12 || carrierSupport) prepTurns = Math.max(0, prepTurns - 1);
@@ -788,7 +796,12 @@
         embarkedMen: detachment.unit.manpower, airSupport: chosen.airSupport, landedOnce: false
       };
       if (invasionRelevant(strategicState, side, target)) {
-        logs.push(`【侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${detachment.unit.name}（${detachment.unit.manpower}名・輸送/特殊船${chosen.lift.transportShips}隻・1回揚陸上限約${chosen.lift.maxLiftMen}名）を積載し、${target.short}へ向けて出撃しました${chosen.prepTurns ? `（到着後に準備砲撃${chosen.prepTurns}回を予定）` : ''}${chosen.airSupport >= 12 ? '。近傍基地航空隊の支援も予定されています' : ''}。`);
+        const playerSide = strategicState.playerSide || 'JP';
+        if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {
+          logs.push(`【侵攻作戦】${logi.ownerLabel?.(side) || side}の${fleet.short}が${detachment.unit.name}（${detachment.unit.manpower}名・輸送/特殊船${chosen.lift.transportShips}隻・1回揚陸上限約${chosen.lift.maxLiftMen}名）を積載し、${target.short}へ向けて出撃しました${chosen.prepTurns ? `（到着後に準備砲撃${chosen.prepTurns}回を予定）` : ''}${chosen.airSupport >= 12 ? '。近傍基地航空隊の支援も予定されています' : ''}。`);
+        } else {
+          logs.push(`【諜報】${logi.ownerLabel?.(side) || side}の輸送船団が出撃した模様です（目標・規模不明）。`);
+        }
       }
       return;
     }
@@ -834,6 +847,7 @@
             return (rank(a) - rank(b)) || ((b.manpower || 0) - (a.manpower || 0));
           });
         const marchIds = [];
+        const splits = [];
         let marchMen = 0;
         for (const u of units) {
           if (marchMen >= needMen) break;
@@ -841,17 +855,29 @@
           if (take < 800) continue;
           const detachment = splitDetachment(u, take, turn, 'off');
           if (!detachment) continue;
-          if (!detachment.whole) base.groundUnits.push(detachment.unit);
+          if (!detachment.whole) { base.groundUnits.push(detachment.unit); splits.push({ from: u, det: detachment.unit }); }
           marchIds.push(detachment.unit.id);
           marchMen += detachment.unit.manpower || 0;
         }
-        if (marchMen < needMen || !marchIds.length) continue;
+        const rollback = () => splits.forEach(({ from, det }) => {
+          from.manpower = (from.manpower || 0) + (det.manpower || 0);
+          Object.entries(det.equipment || {}).forEach(([wk, cnt]) => { from.equipment[wk] = (from.equipment[wk] || 0) + cnt; });
+          base.groundUnits = base.groundUnits.filter((x) => x !== det);
+        });
+        if (marchMen < needMen || !marchIds.length) { rollback(); continue; }
         const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState);
         if (r?.ok) {
           launched++;
           if (invasionRelevant(strategicState, side, dst)) {
-            logs.push(`【陸上攻勢】ソ連軍が${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
+            const playerSide = strategicState.playerSide || 'JP';
+            if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {
+              logs.push(`【陸上攻勢】ソ連軍が${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
+            } else {
+              logs.push('【諜報】国境方面でソ連軍の大規模な動きが確認されています（進撃先・規模不明）。');
+            }
           }
+        } else {
+          rollback();
         }
       }
     }

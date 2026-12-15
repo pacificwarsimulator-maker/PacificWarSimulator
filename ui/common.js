@@ -12,6 +12,7 @@
     });
   });
   global.alert = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
+  global.noticeDialog = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
   global.confirmDialog = function(msg){
     return showDialog(msg, [
       { label: '実行する', value: true, className: 'ok' },

@@ -9,7 +9,8 @@
   const LAND_TERRAIN_TYPES = {
     road:          { key: 'road', label: '整備道路', speedMul: 1.0, heavySpeedMul: 0.90, supplyEff: 1.0, heavyWeaponAllowed: true, armorAttrition: 0, note: '車両・重砲の通行が容易で補給効率100%' },
     coastal_track: { key: 'coastal_track', label: '沿岸道・軽易路', speedMul: 0.65, heavySpeedMul: 0.45, supplyEff: 0.75, heavyWeaponAllowed: true, armorAttrition: 0.03, note: '移動速度65%・補給効率75%・重砲は半速' },
-    jungle:        { key: 'jungle', label: '密林・山岳路', speedMul: 0.35, heavySpeedMul: 0.0, supplyEff: 0.40, heavyWeaponAllowed: false, armorAttrition: 0.08, note: '悪路（速度35%・補給効率40%・重要塞砲通行不可・車両損耗大）' }
+    jungle:        { key: 'jungle', label: '密林・山岳路', speedMul: 0.35, heavySpeedMul: 0.0, supplyEff: 0.40, heavyWeaponAllowed: false, armorAttrition: 0.08, note: '悪路（速度35%・補給効率40%・重要塞砲通行不可・車両損耗大）' },
+    railway:       { key: 'railway', label: '鉄道沿線', speedMul: 1.35, heavySpeedMul: 1.20, supplyEff: 1.0, heavyWeaponAllowed: true, armorAttrition: 0, note: '鉄道輸送・沿線行軍（速度135%・補給効率100%）' }
   };
 
   // [key, name, category, cargoWeight, extra]
@@ -23,14 +24,14 @@
     ['type96_25mm', '九六式25mm連装機銃', 'antiAir', 1, { owner: 'JP', airAttack: 10, softAttack: 6, coastalAttack: 4, defense: 6, towWeight: 1, speedMul: 0.85, note: '海軍陸戦隊・基地防空の主力機関砲（上陸舟艇への水平射撃も可）', build: mkGroundBuild(1936, 10, 18, [60, 110, 95], [20, 35, 35], 'jp_25mm_aa_net') }],
     ['type91_10cm', '九一式十糎榴弾砲', 'artillery', 2, { owner: 'JP', softAttack: 13, hardAttack: 5, coastalAttack: 6, towWeight: 1, speedMul: 0.85, note: '1935年時点の日本陸軍師団砲兵の主力軽榴弾砲', build: mkGroundBuild(1935, 6, 18, [65, 110, 95], [20, 35, 35]) }],
     ['type96_15cm', '九六式十五糎榴弾砲', 'artillery', 3, { owner: 'JP', softAttack: 18, hardAttack: 8, coastalAttack: 10, towWeight: 2, speedMul: 0.85, note: '日本陸軍の主力重榴弾砲・地上陣地制圧に絶大な威力', build: mkGroundBuild(1937, 4, 24, [95, 150, 135], [30, 50, 50], 'jp_army_1937') }],
-    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', rangeClass: 'light', softAttack: 12, hardAttack: 12, coastalAttack: 18, towWeight: 2, speedMul: 0.85, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）', build: mkGroundBuild(1938, 4, 24, [90, 145, 140], [30, 45, 50], 'jp_arm_landing_1937') }],
-    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', rangeClass: 'light', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, towWeight: 2, speedMul: 0.85, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲', build: mkGroundBuild(1940, 4, 27, [110, 175, 165], [35, 55, 60], 'jp_arm_aa_1940') }],
-    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, towWeight: 4, speedMul: 0.85, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）', build: mkGroundBuild(1943, 2, 30, [120, 190, 210], [40, 60, 75], 'jp_arm_fortress_1943') }],
-    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, towWeight: 6, speedMul: 0.85, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）', build: mkGroundBuild(1943, 2, 36, [150, 230, 260], [50, 75, 95], 'jp_arm_fortress_1943') }],
+    ['jp_14cm_coastal', '三年式14cm単装沿岸砲', 'coastalArtillery', 3, { owner: 'JP', softAttack: 12, hardAttack: 12, coastalAttack: 18, towWeight: 2, speedMul: 0.85, note: '軽巡洋艦の主砲を転用した海軍陸戦隊の主力沿岸砲（輸送・据付容易）', build: mkGroundBuild(1938, 4, 24, [90, 145, 140], [30, 45, 50], 'jp_arm_landing_1937') }],
+    ['jp_127mm_aa', '八九式12.7cm連装高角砲', 'antiAir', 3, { owner: 'JP', airAttack: 18, softAttack: 10, hardAttack: 10, coastalAttack: 14, towWeight: 2, speedMul: 0.85, note: '主要要塞・航空基地に配備される高射・対艦両用の重高角砲', build: mkGroundBuild(1940, 4, 27, [110, 175, 165], [35, 55, 60], 'jp_arm_aa_1940') }],
+    ['jp_15cm_coastal', '四五式15cm加農砲（要塞砲）', 'coastalArtillery', 5, { owner: 'JP', needsEmplacement: true, softAttack: 15, hardAttack: 18, coastalAttack: 25, towWeight: 4, speedMul: 0.85, note: '重巡・軽巡にも有効打を与える重沿岸砲（要塞陣地・セメント据付必須）', build: mkGroundBuild(1943, 2, 30, [120, 190, 210], [40, 60, 75], 'jp_arm_fortress_1943') }],
+    ['jp_20cm_coastal', '三年式20cm単装沿岸砲', 'coastalArtillery', 7, { owner: 'JP', needsEmplacement: true, softAttack: 18, hardAttack: 26, coastalAttack: 34, towWeight: 6, speedMul: 0.85, note: '旧式装甲巡洋艦の主砲を転用した最大級の要塞巨砲（大重量・要塞化必須）', build: mkGroundBuild(1943, 2, 36, [150, 230, 260], [50, 75, 95], 'jp_arm_fortress_1943') }],
     ['type88_75mm_aa', '八八式七糎野戦高射砲', 'antiAir', 2, { owner: 'JP', airAttack: 12, hardAttack: 7, coastalAttack: 5, towWeight: 1, speedMul: 0.85, note: '陸海軍共通の標準高射砲・移動と展開が比較的容易', build: mkGroundBuild(1938, 6, 21, [80, 130, 115], [25, 45, 40], 'jp_arm_aa_1938') }],
-    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { owner: 'US', rangeClass: 'light', softAttack: 13, hardAttack: 14, coastalAttack: 20, towWeight: 2, speedMul: 0.85, note: '米海兵防御大隊の主力平射沿岸砲・高い発射速度で駆逐艦・輸送船を阻止' , build: mkGroundBuild(1935, 4, 24, [95, 150, 145], [30, 50, 50]) }],
-    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { owner: 'US', rangeClass: 'light', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19, towWeight: 3, speedMul: 0.85, note: '対空・対艦の双方に極めて高い性能を発揮する米軍最優秀両用砲' , build: mkGroundBuild(1938, 4, 27, [115, 180, 170], [38, 60, 62], 'us_5in38_fcs') }],
-    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', rangeClass: 'heavy', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, towWeight: 4, speedMul: 0.85, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' , build: mkGroundBuild(1935, 2, 30, [125, 195, 215], [42, 65, 78]) }],
+    ['us_5in51_coastal', '5インチ51口径単装沿岸砲', 'coastalArtillery', 3, { owner: 'US', softAttack: 13, hardAttack: 14, coastalAttack: 20, towWeight: 2, speedMul: 0.85, note: '米海兵防御大隊の主力平射沿岸砲・高い発射速度で駆逐艦・輸送船を阻止' , build: mkGroundBuild(1935, 4, 24, [95, 150, 145], [30, 50, 50]) }],
+    ['us_5in38_dp', '5インチ38口径単装両用砲', 'coastalArtillery', 4, { owner: 'US', airAttack: 18, softAttack: 12, hardAttack: 13, coastalAttack: 19, towWeight: 3, speedMul: 0.85, note: '対空・対艦の双方に極めて高い性能を発揮する米軍最優秀両用砲' , build: mkGroundBuild(1938, 4, 27, [115, 180, 170], [38, 60, 62], 'us_5in38_fcs') }],
+    ['us_155mm_gpf', '155mmカノン砲 M1918(GPF)', 'coastalArtillery', 5, { owner: 'US', needsEmplacement: true, softAttack: 18, hardAttack: 18, coastalAttack: 24, towWeight: 4, speedMul: 0.85, note: '長射程・大威力の重カノン砲・大型艦の艦砲射撃にも対抗可能' , build: mkGroundBuild(1935, 2, 30, [125, 195, 215], [42, 65, 78]) }],
     ['us_90mm_aa', '90mm高射砲 M1', 'antiAir', 3, { owner: 'US', airAttack: 16, softAttack: 10, hardAttack: 14, coastalAttack: 10, towWeight: 2, speedMul: 0.85, note: 'B-17級の高高度爆撃機にも届く強力高射砲（対艦・対戦車水平射撃も可）' , build: mkGroundBuild(1940, 4, 24, [100, 160, 150], [33, 53, 55]) }],
     ['bofors_40mm', 'ボフォース40mm機関砲', 'antiAir', 2, { owner: 'US', airAttack: 16, softAttack: 7, coastalAttack: 5, defense: 6, towWeight: 1, speedMul: 0.85, note: '低空襲撃機に対して絶大な弾幕を張る高性能対空機関砲' , build: mkGroundBuild(1942, 8, 18, [75, 130, 110], [25, 43, 40], 'us_bofors_oerlikon') }],
     ['su_maxim_hmg', 'マキシム重機関銃', 'infantryWeapon', 1, { owner: 'SU', softAttack: 6, defense: 8, speedMul: 1.0, note: 'ソ連軍の標準重機関銃', build: mkGroundBuild(1935, 12, 15, [45, 80, 70], [15, 25, 25]) }],
@@ -43,8 +44,8 @@
     ['cn_20mm_aa', 'ゾロターン20mm対空機関砲', 'antiAir', 1, { owner: 'CN', airAttack: 8, softAttack: 5, defense: 5, towWeight: 1, speedMul: 0.85, note: '中華民国軍の主要都市・飛行場防空を担う20mm機関砲' }],
     ['type89_iro', '八九式中戦車（イ号）', 'armor', 3, { owner: 'JP', softAttack: 10, hardAttack: 6, armor: 4, speedMul: 0.95, note: '1935年時点の日本陸軍主力戦車・歩兵直協と陣地突破を担う', build: mkGroundBuild(1935, 6, 21, [95, 105, 130], [30, 35, 45]) }],
     ['type97_chiha', '九七式中戦車（チハ）', 'armor', 4, { owner: 'JP', softAttack: 14, hardAttack: 10, armor: 6, speedMul: 0.95, note: '日本軍の主力中戦車・歩兵支援と陣地突破に有効', build: mkGroundBuild(1937, 6, 24, [125, 140, 175], [40, 45, 65], 'jp_wpn_chiha', [27,1936,540,1,0,'jp_arm_inf_1936',{'desc':'九七式中戦車の設計・量産体制を確立（チハ系譜の起点）'}]) }],
-    ['truck', '軍用トラック（輜重自動車）', 'logistics', 2, { owner: 'BOTH', speedMul: 1.8, supplyCap: 30, towCap: 2, note: '後方輸送と砲牽引を担う。道路で高速、保有糧食量が増えるが燃料を消費', build: mkGroundBuild(1935, 12, 15, [70, 40, 90], [20, 10, 30]) }],
-    ['horse', '軍馬・輜重馬', 'logistics', 1, { owner: 'BOTH', speedMul: 1.25, supplyCap: 12, towCap: 1, note: '燃料不要の後方輸送と砲牽引。悪路に強いが速度と積載はトラックに劣る', build: mkGroundBuild(1935, 20, 12, [30, 20, 40], [10, 5, 15]) }],
+    ['truck', '軍用トラック（輜重自動車）', 'logistics', 2, { owner: 'BOTH', speedMul: 1.8, towCap: 2, note: '後方輸送と砲牽引を担う。道路で高速、保有糧食量が増えるが燃料を消費', build: mkGroundBuild(1935, 12, 15, [70, 40, 90], [20, 10, 30]) }],
+    ['horse', '軍馬・輜重馬', 'logistics', 1, { owner: 'BOTH', speedMul: 1.25, towCap: 1, note: '燃料不要の後方輸送と砲牽引。悪路に強いが速度と積載はトラックに劣る', build: mkGroundBuild(1935, 20, 12, [30, 20, 40], [10, 5, 15]) }],
     ['type38_75mm', '三八式75mm野砲', 'artillery', 2, { owner: 'JP', softAttack: 10, hardAttack: 4, coastalAttack: 5, towWeight: 1, speedMul: 0.85, note: '日本陸軍の標準師団野砲。馬匹牽引が基本', build: mkGroundBuild(1935, 8, 18, [55, 95, 80], [18, 30, 28]) }],
     ['type94_37mm_at', '九四式37mm速射砲', 'artillery', 1, { owner: 'JP', softAttack: 5, hardAttack: 8, towWeight: 1, speedMul: 0.85, note: '歩兵連隊の対戦車砲', build: mkGroundBuild(1936, 10, 15, [50, 85, 70], [15, 28, 22]) }],
     ['type89_150mm', '八九式15cm加農砲', 'artillery', 4, { owner: 'JP', softAttack: 16, hardAttack: 12, coastalAttack: 12, towWeight: 2, speedMul: 0.85, note: '重砲兵連隊の長射程加農砲。トラック牽引が望ましい', build: mkGroundBuild(1935, 3, 27, [105, 165, 150], [35, 55, 50]) }],
@@ -85,7 +86,7 @@
     ['m18_hellcat', 'M18駆逐戦車（ヘルキャット）', 'armor', 3, { owner: 'US', softAttack: 13, hardAttack: 28, airAttack: 0, coastalAttack: 0, armor: 6, speedMul: 0.95, note: '高速駆逐戦車', build: mkGroundBuild(1944, 6, 24, [150, 175, 215], [40, 45, 60], 'us_wpn_m18', [97,1943,540,7,1,'us_wpn_m10']) }],
     ['m7_priest', 'M7自走榴弾砲（プリースト）', 'armor', 4, { owner: 'US', softAttack: 20, hardAttack: 9, airAttack: 0, coastalAttack: 8, armor: 7, speedMul: 0.95, note: '105mm自走榴弾砲', build: mkGroundBuild(1942, 6, 24, [135, 160, 195], [40, 45, 60], 'us_m4_sherman_tank') }],
     ['m8_greyhound', 'M8装甲車（グレイハウンド）', 'armor', 2, { owner: 'US', softAttack: 11, hardAttack: 9, airAttack: 0, coastalAttack: 0, armor: 4, speedMul: 0.95, note: '偵察装甲車', build: mkGroundBuild(1943, 6, 24, [145, 170, 205], [40, 45, 60], 'us_wpn_m8', [105,1942,540,7,1,'us_sci_base_eng']) }],
-    ['m3_halftrack', 'M3ハーフトラック', 'logistics', 3, { owner: 'US', softAttack: 8, hardAttack: 4, airAttack: 4, coastalAttack: 0, armor: 3, speedMul: 1.6, supplyCap: 24, towCap: 2, note: '兵員輸送・牽引', build: mkGroundBuild(1941, 6, 24, [130, 150, 185], [40, 45, 60], 'us_wpn_m3_half', [100,1940,540,6,4,'us_sci_base_eng']) }],
+    ['m3_halftrack', 'M3ハーフトラック', 'logistics', 3, { owner: 'US', softAttack: 8, hardAttack: 4, airAttack: 4, coastalAttack: 0, armor: 3, speedMul: 1.6, towCap: 2, note: '兵員輸送・牽引', build: mkGroundBuild(1941, 6, 24, [130, 150, 185], [40, 45, 60], 'us_wpn_m3_half', [100,1940,540,6,4,'us_sci_base_eng']) }],
     ['us_105_how', '105mm榴弾砲 M2', 'artillery', 3, { owner: 'US', softAttack: 18, hardAttack: 8, airAttack: 0, coastalAttack: 10, armor: 0, towWeight: 2, speedMul: 0.85, note: '師団主力榴弾砲', build: mkGroundBuild(1940, 6, 24, [120, 145, 175], [40, 45, 60], 'us_wpn_105how', [92,1939,540,5,4,'us_sci_base_eng']) }],
     ['us_155_how', '155mm榴弾砲 M1', 'artillery', 4, { owner: 'US', softAttack: 22, hardAttack: 10, airAttack: 0, coastalAttack: 13, armor: 0, towWeight: 3, speedMul: 0.85, note: '重榴弾砲', build: mkGroundBuild(1942, 6, 24, [135, 160, 195], [40, 45, 60], 'us_wpn_155how', [93,1940,720,7,5,'us_wpn_105how']) }],
     ['us_57at', '57mm対戦車砲 M1', 'artillery', 2, { owner: 'US', softAttack: 8, hardAttack: 17, airAttack: 0, coastalAttack: 4, armor: 0, towWeight: 1, speedMul: 0.85, note: '対戦車砲', build: mkGroundBuild(1943, 6, 24, [145, 170, 205], [40, 45, 60], 'us_wpn_57at', [94,1942,360,7,6,'us_sci_base_eng']) }],
@@ -97,7 +98,7 @@
     ['type3_75at', '三式75mm対戦車砲', 'artillery', 3, { owner: 'JP', softAttack: 9, hardAttack: 24, airAttack: 0, coastalAttack: 6, armor: 0, towWeight: 2, speedMul: 0.85, note: 'M4戦車に対抗する長砲身対戦車砲', build: mkGroundBuild(1944, 4, 27, [110, 165, 160], [35, 55, 55], 'jp_wpn_3_75at', [28,1943,540,7,0,'jp_wpn_47at',{'desc':'三式75mm対戦車砲の設計・量産体制を確立'}]) }],
     ['type3_12cm_aa', '三式12cm高射砲', 'antiAir', 4, { owner: 'JP', softAttack: 11, hardAttack: 12, airAttack: 20, coastalAttack: 11, armor: 0, towWeight: 3, speedMul: 0.80, note: '高高度爆撃機迎撃用の重高射砲（五式15cmの前提）', build: mkGroundBuild(1943, 4, 30, [125, 190, 190], [40, 65, 65], 'jp_wpn_3_12aa', [29,1942,540,7,0,'jp_wpn_98_20aa',{'desc':'三式12cm高射砲の設計・量産体制を確立（五式15cm高射砲の前提）'}]) }],
     ['m36_jackson', 'M36駆逐戦車（ジャクソン）', 'armor', 5, { owner: 'US', softAttack: 16, hardAttack: 34, airAttack: 0, coastalAttack: 0, armor: 10, speedMul: 0.95, note: '90mm砲搭載駆逐戦車', build: mkGroundBuild(1944, 6, 27, [170, 185, 235], [55, 60, 80], 'us_wpn_m36', [107,1944,180,7,0,'us_wpn_m10',{'desc':'M36駆逐戦車の設計・量産体制を確立'}]) }],
-    ['m29_weasel', 'M29ウィーゼル水陸両用車', 'logistics', 2, { owner: 'US', softAttack: 4, hardAttack: 2, airAttack: 0, coastalAttack: 0, armor: 2, speedMul: 1.3, supplyCap: 14, note: '小型水陸両用輸送車', build: mkGroundBuild(1943, 6, 24, [145, 170, 205], [40, 45, 60], 'us_wpn_m29', [99,1942,540,7,3,'us_sci_base_eng']) }]
+    ['m29_weasel', 'M29ウィーゼル水陸両用車', 'logistics', 2, { owner: 'US', softAttack: 4, hardAttack: 2, airAttack: 0, coastalAttack: 0, armor: 2, speedMul: 1.3, note: '小型水陸両用輸送車', build: mkGroundBuild(1943, 6, 24, [145, 170, 205], [40, 45, 60], 'us_wpn_m29', [99,1942,540,7,3,'us_sci_base_eng']) }]
   ];
 
   const GROUND_WEAPON_TYPES = Object.fromEntries(
@@ -109,6 +110,22 @@
     equipment: u.equipment ? { ...u.equipment } : {},
     marching: u.marching ? { ...u.marching } : null
   }));
+
+  // 行軍速度（nm/h）: 輸送車両の高速化は輸送能力が部隊規模を賄う分だけ効く。
+  // 重装備が通行不能地形でも最低限の前進を保証し永久停止させない。
+  function marchSpeedPerHour(u, terrain) {
+    const eq = Object.entries(u.equipment || {}).filter(([, c]) => c > 0);
+    const towCap = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towCap || 0) * c, 0);
+    const towNeed = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towWeight || 0) * c, 0);
+    const fast = eq.filter(([wk]) => (GROUND_WEAPON_TYPES[wk]?.speedMul || 1) > 1);
+    const maxFast = fast.length ? Math.max(...fast.map(([wk]) => GROUND_WEAPON_TYPES[wk].speedMul)) : 1;
+    const transportCount = fast.reduce((a, [, c]) => a + c, 0);
+    const coverage = Math.min(1, transportCount * 25 / Math.max(1, u.manpower || 1));
+    const logiMul = 1 + (maxFast - 1) * coverage;
+    const hasHeavy = eq.some(([wk]) => GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
+    const terrainMul = hasHeavy ? Math.max(terrain.heavySpeedMul, 0.08) : terrain.speedMul;
+    return 1.45 * terrainMul * logiMul * (towNeed > towCap ? 0.55 : 1);
+  }
 
   function startLandMarch(fromBase, toBaseId, unitIds = null, battleState = null) {
     const logistics = global.SolomonLogistics;
@@ -135,8 +152,8 @@
     const candidates = (fromBase.groundUnits || []).filter((u) => isFriendlyUnit(u) && !u.marching && (!unitIds || unitIds.includes(u.id)));
     if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。' };
 
-    const demand=Math.round(candidates.reduce((a,u)=>a+(u.manpower||0),0)/20);const congestion=global.SolomonHistorical?.railCongestionFactor?.(battleState,route,demand,fromBase.owner)||1;global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,demand,fromBase.owner,(battleState?.currentTurn||1)+1);
-    const movedNames = [], blockedWeapons = [];
+    const demand=Math.round(candidates.reduce((a,u)=>a+(u.manpower||0),0)/20);const congestion=global.SolomonHistorical?.railCongestionFactor?.(battleState,route,demand,fromBase.owner)||1;
+    const movedNames = [], blockedWeapons = [], movedUnits = [];
     candidates.forEach((u) => {
       const heavyKeys = Object.entries(u.equipment || {}).filter(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
       if (heavyKeys.length && !terrain.heavyWeaponAllowed) {
@@ -144,16 +161,20 @@
         return;
       }
       u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: (route.nm || 15) * (railCond < 50 ? 2 : 1) * congestion, terrain: terrain.key, railwayId: route.railwayId };
-      movedNames.push(u.name);
+      movedNames.push(u.name); movedUnits.push(u);
     });
     if (!movedNames.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。` };
+    // 鉄道容量の予約は移動確定後に実移動兵力分だけ行う
+    const movedDemand = Math.round(movedUnits.reduce((a, u) => a + (u.manpower || 0), 0) / 20);
+    global.SolomonHistorical?.reserveRailCapacity?.(battleState, route.railwayId, movedDemand, fromBase.owner, (battleState?.currentTurn || 1) + 1);
+    const slowest = Math.min(...movedUnits.map((u) => marchSpeedPerHour(u, terrain)));
     return {
       ok: true,
       movedNames,
       destName: destBase.short,
       terrainLabel: terrain.label,
       distNm: route.nm,
-      estHours: Math.max(2, Math.round((route.nm || 15) * congestion / Math.max(0.25, 1.45 * terrain.speedMul))), congestion
+      estHours: Math.max(2, Math.round(((route.nm || 15) * (railCond < 50 ? 2 : 1) * congestion) / Math.max(0.05, slowest))), congestion
     };
   }
 
@@ -521,7 +542,33 @@
     if (base.owner === 'NEUTRAL') {
       const winnerSide = units[0].owner;
       const occupiers = units.filter((u) => isAllied(u.owner, winnerSide));
-      const occupationMen = occupiers.reduce((a, u) => a + (getUnitBranchProfile(u).isScreenBranch ? Math.max(0, u.manpower || 0) : 0), 0);
+      const others = units.filter((u) => !isAllied(u.owner, winnerSide));
+      if (others.length) {
+        // 敵対部隊同居中は先頭陣営が即占領しない。交戦中なら双方に損害を与え contested とする
+        const otherSide = others[0].owner;
+        const atWar = logistics?.areFactionsAtWar?.(winnerSide, otherSide, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
+        if (atWar) {
+          const lossRate = 0.03 * scale;
+          [[occupiers, others], [others, occupiers]].forEach(([mine, enemy]) => {
+            const enemyMen = enemy.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+            const myMen = mine.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+            const lost = Math.min(myMen, Math.round(enemyMen * lossRate));
+            mine.forEach((u) => {
+              const share = myMen > 0 ? Math.round(lost * Math.max(0, u.manpower || 0) / myMen) : 0;
+              u.manpower = Math.max(0, (u.manpower || 0) - share);
+              u.orgPct = Math.max(10, (u.orgPct ?? 100) - 4 * scale);
+            });
+          });
+          base.groundUnits = (base.groundUnits || []).filter((u) => u.marching || (u.manpower || 0) > 0);
+        }
+        const attMen = occupiers.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+        const defMen = others.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+        const frontPct = attMen + defMen > 0 ? Math.round(attMen / (attMen + defMen) * 100) : 50;
+        base.groundBattle = { active: true, contested: true, attackerSide: winnerSide, defenderSide: otherSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: terrain.key };
+        if (isAllied(winnerSide, playerSide) || isAllied(otherSide, playerSide)) logs.push(`【中立拠点対峙】${base.short}では敵対部隊が同居しているため占領できず、${atWar ? '交戦が続いています' : '対峙状態です'}。`);
+        return { logs, combatMarkers, report };
+      }
+      const occupationMen = occupiers.reduce((a, u) => a + (getUnitBranchProfile(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(getEffectiveOperationOrder(u, false, playerSide)) ? Math.max(0, u.manpower || 0) : 0), 0);
       if (occupationMen >= 250) {
         logistics?.captureBase?.(base, winnerSide, battleState, logs);
         report.captured = base.owner === winnerSide;
@@ -862,17 +909,16 @@
 
     baseList.forEach((b) => {
       if (!Array.isArray(b.groundUnits)) return;
-      const arrivingIds = [];
+      const arrivingUnits = new Set();
       b.groundUnits.forEach((u) => {
         if (!u.marching) return;
         const terrain = LAND_TERRAIN_TYPES[u.marching.terrain] || LAND_TERRAIN_TYPES.coastal_track;
         const hasHeavy = Object.entries(u.equipment || {}).some(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
-        const eq = Object.entries(u.equipment || {});
-        const towCap = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towCap || 0) * c, 0);
-        const towNeed = eq.reduce((a, [wk, c]) => a + (GROUND_WEAPON_TYPES[wk]?.towWeight || 0) * c, 0);
-        const logiMul = Math.max(1, ...eq.filter(([, c]) => c > 0).map(([wk]) => GROUND_WEAPON_TYPES[wk]?.speedMul || 1));
-        const towMul = towNeed > towCap ? 0.55 : 1;
-        u.marching.progressNm = Number(((u.marching.progressNm || 0) + 1.45 * (hasHeavy ? terrain.heavySpeedMul : terrain.speedMul) * logiMul * towMul).toFixed(2));
+        if (hasHeavy && terrain.heavySpeedMul <= 0 && !u.marching.heavyWarned) {
+          u.marching.heavyWarned = true;
+          if (isAllied(u.owner, playerSide)) logs.push(`・${u.name}の重要塞砲は${terrain.label}を牽引できず、分解搬送で最低限の速度で前進しています。`);
+        }
+        u.marching.progressNm = Number(((u.marching.progressNm || 0) + marchSpeedPerHour(u, terrain)).toFixed(2));
         if (terrain.armorAttrition > 0 && u.equipment && rngRandom() < terrain.armorAttrition) {
           const armorKey = Object.keys(u.equipment).find((wk) => (u.equipment[wk] || 0) > 0 && ['armor', 'heavyMachinery'].includes(GROUND_WEAPON_TYPES[wk]?.category));
           if (armorKey) {
@@ -880,23 +926,28 @@
             if (isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${GROUND_WEAPON_TYPES[armorKey].name}1両が故障・落伍しました。`);
           }
         }
-        if (u.marching.progressNm >= (u.marching.totalNm || 15)) arrivingIds.push(u.id);
+        if (u.marching.progressNm >= (u.marching.totalNm || 15)) arrivingUnits.add(u);
       });
 
-      if (arrivingIds.length) {
+      if (arrivingUnits.size) {
         b.groundUnits = b.groundUnits.filter((u) => {
-          if (!arrivingIds.includes(u.id)) return true;
+          if (!arrivingUnits.has(u)) return true;
           const dst = baseList.find((x) => x.id === u.marching.toBaseId);
           u.marching = null;
           if (!dst) return true;
           (dst.groundUnits = dst.groundUnits || []).push(u);
           if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
           if (dst.owner === 'NEUTRAL') {
+            const hostileHere = (dst.groundUnits || []).some((x) => !x.marching && (x.manpower || 0) > 0 && !isAllied(x.owner, u.owner));
             // 中立拠点の占領には歩兵・機甲の占領戦力250名以上が必要（上陸占領と同条件）
             const occupationMen = (dst.groundUnits || [])
               .filter((x) => !x.marching && (x.owner === u.owner || isAllied(x.owner, u.owner)))
-              .reduce((a, x) => a + (getUnitBranchProfile(x).isScreenBranch ? Math.max(0, x.manpower || 0) : 0), 0);
-            if (occupationMen >= 250) logistics?.captureBase?.(dst, u.owner, battleState, logs);
+              .reduce((a, x) => a + (getUnitBranchProfile(x).isScreenBranch && ['attack', 'defense', 'encircle'].includes(getEffectiveOperationOrder(x, false, playerSide)) ? Math.max(0, x.manpower || 0) : 0), 0);
+            if (hostileHere) {
+              dst.groundBattle = { active: true, contested: true, attackerSide: u.owner, defenderSide: (dst.groundUnits || []).find((x) => !isAllied(x.owner, u.owner))?.owner || 'NEUTRAL', attPct: 50, defPct: 50, breakthrough: 0, phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: getBattleTerrain(dst).key };
+              if (isAllied(u.owner, playerSide)) logs.push(`【中立拠点対峙】${dst.short}には敵対部隊がいるため占領できません。`);
+            }
+            else if (occupationMen >= 250) logistics?.captureBase?.(dst, u.owner, battleState, logs);
             else {
               dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: 0, phase: 'stalemate', phaseLabel: '占領部隊不足', battleTerrain: getBattleTerrain(dst).key };
               if (isAllied(u.owner, playerSide)) logs.push(`【占領部隊不足】${dst.short}へ到達したが占領戦力（歩兵・機甲）が250名未満のため、拠点占領は完了していません。`);
@@ -944,6 +995,7 @@
     const cats = Object.keys(groups);
     if (cats.length < 2) return { ok: false, reason: '分割できる兵科が1つしかありません' };
 
+    if (u.marching) return { ok: false, reason: '行軍中の部隊は分割できません' };
     const branchPrior = {
       infantryWeapon: 0.62, artillery: 0.17, coastalArtillery: 0.08, armor: 0.09,
       antiAir: 0.05, logistics: 0.07, heavyMachinery: 0.04, landingCraft: 0.03
@@ -954,31 +1006,47 @@
       return (branchPrior[cat] || 0.05) * equipmentFactor;
     });
     const scoreTotal = scores.reduce((a, v) => a + v, 0) || 1;
-    let assigned = 0;
-    const newUnits = cats.map((cat, i) => {
-      const isLast = i === cats.length - 1;
-      const manpower = isLast
-        ? Math.max(50, (u.manpower || 0) - assigned)
-        : Math.max(50, Math.round((u.manpower || 0) * scores[i] / scoreTotal));
-      assigned += manpower;
+    const totalMen = Math.max(0, Math.round(u.manpower || 0));
+    const totalEst = Math.max(0, Math.round(u.establishment || totalMen));
+    // 最大剰余法で比例配分し、合計が元兵力・定員と一致させる（最低保証による増殖なし）
+    const allocate = (total) => {
+      const raw = scores.map((sc) => total * sc / scoreTotal);
+      const out = raw.map((v) => Math.floor(v));
+      let rest = total - out.reduce((a, v) => a + v, 0);
+      raw.map((v, i) => ({ i, frac: v - Math.floor(v) })).sort((a, b) => b.frac - a.frac)
+        .forEach(({ i }) => { if (rest > 0) { out[i] += 1; rest -= 1; } });
+      return out;
+    };
+    const menAlloc = allocate(totalMen);
+    const estAlloc = allocate(totalEst);
+    const existingIds = new Set((base.groundUnits || []).map((x) => x.id));
+    const newUnits = [];
+    const orphanEquipment = {};
+    cats.forEach((cat, i) => {
+      if (menAlloc[i] <= 0) { Object.assign(orphanEquipment, groups[cat]); return; }
+      let id = `${u.id}_${cat}`;
+      let seq = 2;
+      while (existingIds.has(id)) id = `${u.id}_${cat}_${seq++}`;
+      existingIds.add(id);
       const nu = {
         ...u,
-        id: `${u.id}_${cat}`,
+        id,
         name: `${u.name} ${BRANCH_LABELS[cat] || cat}隊`,
         category: cat === 'infantryWeapon' ? 'infantry' : cat,
-        manpower,
-        equipment: groups[cat]
+        manpower: menAlloc[i],
+        establishment: Math.max(menAlloc[i], estAlloc[i]),
+        equipment: groups[cat],
+        marching: null
       };
       nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner);
       nu.operationOrderSource = 'auto';
       nu.reserve = !!(u.reserve && nu.operationOrder === 'defense' && getUnitBranchProfile(nu).isScreenBranch);
-      return nu;
+      newUnits.push(nu);
     });
-    // 端数調整で総兵力が増えた場合は最大部隊から差し引く。
-    const excess = newUnits.reduce((a, x) => a + x.manpower, 0) - (u.manpower || 0);
-    if (excess > 0) {
+    if (!newUnits.length) return { ok: false, reason: '兵力が不足し分割できません' };
+    if (Object.keys(orphanEquipment).length) {
       const largest = newUnits.reduce((a, b) => b.manpower > a.manpower ? b : a, newUnits[0]);
-      largest.manpower = Math.max(50, largest.manpower - excess);
+      Object.entries(orphanEquipment).forEach(([k, c]) => { largest.equipment[k] = (largest.equipment[k] || 0) + c; });
     }
     base.groundUnits.splice(idx, 1, ...newUnits);
     return { ok: true, names: newUnits.map((x) => x.name) };

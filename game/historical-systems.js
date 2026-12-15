@@ -186,7 +186,7 @@ h.heldDecisions=normDecisions(h.heldDecisions).filter((id)=>!h.pendingDecisions.
 if (!h.objectives||typeof h.objectives!=='object') h.objectives={};
 if (!h.shipping) h.shipping={};
 FACTIONS.forEach((side)=>{
-if (!h.shipping[side]) h.shipping[side]={...SHIPPING_BASE[side],repair:0,allocation:{military:0.34,economy:0.46,frontline:0.20},losses:0,efficiency:1};
+if (!h.shipping[side]) h.shipping[side]={...SHIPPING_BASE[side],allocation:{military:0.34,economy:0.46,frontline:0.20},losses:0,efficiency:1};
 });
 if (!h.mobilization) h.mobilization={};
 FACTIONS.forEach((side)=>{
@@ -288,6 +288,10 @@ if (p.war && patch.alignment && ['ally','co_belligerent','puppet','united_front'
 const {alignment,...rest}=patch; Object.assign(p,rest); return;
 }
 Object.assign(p,patch);
+if(patch.war===false&&state){
+state.declaredWars=(state.declaredWars||[]).filter(w=>!((w.a===a&&w.b===b)||(w.a===b&&w.b===a)));
+(state.tradeContracts||[]).forEach(c=>{if(((c.owner===a&&c.partner===b)||(c.owner===b&&c.partner===a))&&c.status==='suspended'&&c.amountPerTurn>0)c.status='active';});
+}
 }
 function changeRelation(state,partner,delta) {
 if (!state.diplomacy) state.diplomacy={};
@@ -358,8 +362,8 @@ const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm
 if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
 if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
 if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally';
-if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon'&&q.constructionKind==='newRail')
-||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon'&&r.kind==='railway');
+if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&q.railwayId==='bangkok|rangoon'&&q.constructionKind!=='newRoad')
+||(state.historical?.customRailways||[]).some((r)=>r.id==='bangkok|rangoon'); // 公路完成済みは鉄道化工事（通常経路）に委ね判断は失効（公路工事中は失効させない）
 return false;
 }
 function queueDecision(state,id,logs) {
@@ -374,9 +378,11 @@ if((state.playerSide||'JP')==='JP'){h.pendingDecisions.push(id);logs?.push(`${DE
 else applyDecision(state,id,true,logs);
 }
 // 判断を保留する。pending から外れて held へ移り、外交画面の「判断事項」からいつでも再表示できる。
+function decisionTooEarly(state,id){const d=DECISIONS[id];if(!d)return false;const y=state.eraYear||1935,m=state.eraMonth||1;return y<d.year||(y===d.year&&m<d.month);}
 function holdDecision(state,id,logs=[]){
 const h=ensureHistoricalSystems(state);
 if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(decisionTooEarly(state,id)&&!h.pendingDecisions.includes(id))return{ok:false,reason:'この判断はまだ時期ではありません。'};
 if(h.decisionsDone[id]==='accepted')return{ok:false,reason:'すでに実行済みの判断です。'};
 h.pendingDecisions=h.pendingDecisions.filter((x)=>x!==id);
 if(!h.heldDecisions.includes(id))h.heldDecisions.push(id);
@@ -387,6 +393,7 @@ return{ok:true};
 function reopenDecision(state,id,logs=[]){
 const h=ensureHistoricalSystems(state);
 if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(decisionTooEarly(state,id))return{ok:false,reason:'この判断はまだ時期ではありません。'};
 if(h.decisionsDone[id]==='accepted')return{ok:false,reason:'すでに実行済みの判断です。'};
 if(decisionExpired(state,id)){h.decisionsDone[id]='expired';h.heldDecisions=h.heldDecisions.filter((x)=>x!==id);return{ok:false,reason:'この判断はすでに時機を逸しています。'};}
 h.heldDecisions=h.heldDecisions.filter((x)=>x!==id);
@@ -429,6 +436,7 @@ return {ok:true};
 function applyDecision(state,id,accept,logs=[]) {
 const h=ensureHistoricalSystems(state);
 if(!DECISIONS[id])return{ok:false,reason:'判断事項がありません。'};
+if(decisionTooEarly(state,id)&&!h.pendingDecisions.includes(id)&&!h.heldDecisions.includes(id))return{ok:false,reason:'この判断はまだ時期ではありません。'};
 if(h.decisionsDone[id]==='accepted')return{ok:true,already:true};
 if(accept&&decisionExpired(state,id)){h.decisionsDone[id]='expired';h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);h.heldDecisions=h.heldDecisions.filter(x=>x!==id);logs.push(`${DECISIONS[id].title}は時機を逸したため実行できません。`);return{ok:false,reason:'時機を逸しています。'};}
 h.pendingDecisions=h.pendingDecisions.filter(x=>x!==id);
@@ -557,6 +565,19 @@ const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.indus
 const merchantMul=allocationFactor(state,side,'merchant')*clamp(seamenRatio,0.25,1);
 ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*42*merchantMul));
 ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*9*merchantMul));
+// 前線補給配分: 交戦中のみ、前線拠点へ弾薬・糧食を少量の定期船団で届ける（保守的）
+if(enemies.length){
+const frontAlloc=ship.allocation?.frontline??0.20;
+const frontBases=ownedBases.filter(b=>(b.portLv||0)>0&&(b.groundBattle?.active||(b.tier||3)>=2)).sort((a,b)=>((b.groundBattle?.active?1:0)-(a.groundBattle?.active?1:0))||((a.ammo||0)-(b.ammo||0))).slice(0,6);
+const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
+if(frontBases.length&&totalSupply>0){
+const per=Math.max(1,Math.round(totalSupply/frontBases.length));
+frontBases.forEach(b=>{
+const add=global.SolomonStrategicEconomy?.addToBaseMax;
+if(add){add(b,'ammo',per);add(b,'food',per);}else{b.ammo=(b.ammo||0)+per;b.food=(b.food||0)+per;}
+});
+}
+}
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
 }
@@ -633,10 +654,12 @@ mob.lastAircraft=aircraftNow;
 // --- 艦艇乗員需要の照合（撃沈で乗員が失われる）
 const crewDemand=crewBySide[side]||0;
 if(Number.isFinite(mob.lastShipCrewDemand)){
-const demandDrop=mob.lastShipCrewDemand-crewDemand;
-if(demandDrop>400){
-const crewLost=Math.round(demandDrop*0.45);
+// 閾値以下の漸減も繰り越して累積で計上する（需要増で相殺）
+mob.crewLossCarry=Math.max(0,(Number.isFinite(mob.crewLossCarry)?mob.crewLossCarry:0)+(mob.lastShipCrewDemand-crewDemand));
+if(mob.crewLossCarry>400){
+const crewLost=Math.round(mob.crewLossCarry*0.45);
 mob.navalCrew=Math.max(0,(mob.navalCrew||0)-crewLost);
+mob.crewLossCarry=0;
 if(side===(state.playerSide||'JP'))logs.push(`【乗員損失】艦艇喪失に伴い乗員約${crewLost}名を失いました（訓練済み乗員${Math.round(mob.navalCrew)}名／必要${crewDemand}名）。`);
 }
 }
@@ -785,16 +808,12 @@ if (job.expansionKind==='port') { base.portLv=Math.min(5,(base.portLv||0)+1); ba
 else { base.airbaseLv=Math.min(base.maxAirbaseLv||5,(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }
-function landingPreparationFactor(fleet,base) {
-const prep=fleet?.amphibPrep?.baseId===base?.id?(fleet.amphibPrep.points||0):0;
-return {points:prep,defenseMul:clamp(1-prep*0.09,0.45,1),liftMul:clamp(0.78+prep*0.07,0.78,1.25),throughput:Math.round((base?.beachThroughput||900)*(0.75+prep*0.08))};
-}
 function recordLandingPreparation(fleet,base,points=1) {
 if(!fleet||!base)return;
 if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0};
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
-function adjustAllocation(state,side,kind,key,delta){const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
+function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分変更量が不正です。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
 function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;
 // 搭乗員は訓練済み総数。総航空機数（照合値）に対する充足率で効く
 const totalAircraft=Number.isFinite(mob.lastAircraft)?mob.lastAircraft:aircraftCount;
@@ -933,7 +952,8 @@ logs.push(`【中間目標達成】${o.title}（${o.desc}）を達成しまし�
 return;
 }
 if(!deadline)return;
-const achieved=gateOk&&held>=o.need;
+if(!gateOk)return; // 前提未達の間は期限判定を保留（永久失効させない）
+const achieved=held>=o.need;
 h.objectives[o.id]={achieved,expired:!achieved,bonus:achieved?o.bonus:0,held,year:date.year,month:date.month};
 logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成しました。戦略スコア+${o.bonus}。`
 :`【中間目標未達成】${o.title}（${o.desc}）は${held}/${o.need}拠点${gateOk?'':'（前提となる開戦・進出がありません）'}でした。`);
@@ -1017,7 +1037,7 @@ return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
 function demolishRailway(state,baseId,railwayId){const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const route=(base.landRoutes||[]).find(lr=>lr.railwayId===railwayId);if(!route?.chokepoint)return{ok:false,reason:'破壊できる要衝区間ではありません。'};const can=(base.groundUnits||[]).some(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||global.SolomonGround?.getUnitBranchProfile?.(u)?.hasArtillery));if(!can)return{ok:false,reason:'橋梁破壊には工兵または砲兵が必要です。'};ensureRailways(state)[railwayId].condition=0;return{ok:true,summary:`${route.name}の要衝を破壊し、不通にしました。`};}
 function processRailways(state,logs){const railways=ensureRailways(state),defs=allRailwayDefs(state);[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
-if(rec.condition<100){const repairBase=ends.find(b=>engineerManpower(b,b.owner)>=500);if(repairBase&&(repairBase.cement||0)>=10&&(repairBase.iron||0)>=5){repairBase.cement-=10;repairBase.iron-=5;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?22:14));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
+if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&engineerManpower(b,b.owner)>=500);if(repairBase&&(repairBase.cement||0)>=10&&(repairBase.iron||0)>=5){repairBase.cement-=10;repairBase.iron-=5;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?22:14));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
 const NEW_LINE_CANDIDATES=[
@@ -1095,7 +1115,7 @@ const skilledMul=clamp(1.35-0.35*((mob.skilled||0)/Math.max(1,skilledRef)),0.9,1
 const days=Math.round(tpl.days*skilledMul);
 const job={id:`form_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'unitFormation',category,baseId,baseShort:base.short,owner,label:`${tpl.label}編成 ${base.short}`,daysLeft:days,totalDays:days,manpower:tpl.manpower,skilledNeed,equipment};
 state.facilityQueue.push(job);return{ok:true,job};}
-function completeUnitFormation(state,job,logs=[],playerSide){const base=(state.bases||[]).find(b=>b.id===job.baseId);if(!base||base.owner!==job.owner){refundManpower(state,job.owner,{manpower:Math.round((job.manpower||0)*0.5),skilled:Math.round((job.skilledNeed||0)*0.5)});logs.push(`【編成中断】${job.label}は拠点喪失のため中止されました（人的資源・熟練工の半分を返還）。`);return{ok:false};}
+function completeUnitFormation(state,job,logs=[],playerSide){const base=(state.bases||[]).find(b=>b.id===job.baseId);if(!base||base.owner!==job.owner){refundManpower(state,job.owner,{manpower:Math.round((job.manpower||0)*0.5),skilled:Math.round((job.skilledNeed||0)*0.5)});if(job.owner===(state.playerSide||'JP')&&job.equipment){if(!state.stockpile)state.stockpile={aircraft:{},weapons:{}};if(!state.stockpile.weapons)state.stockpile.weapons={};Object.entries(job.equipment).forEach(([k,n])=>{if(n>0)state.stockpile.weapons[k]=(state.stockpile.weapons[k]||0)+n;});}logs.push(`【編成中断】${job.label}は拠点喪失のため中止されました（人的資源・熟練工の半分と装備を返還）。`);return{ok:false};}
 const tpl=SUPPORT_TEMPLATES[job.category];if(!tpl)return{ok:false};
 if(!Array.isArray(base.groundUnits))base.groundUnits=[];
 const seq=base.groundUnits.filter(u=>u.category===job.category).length+1;
@@ -1156,5 +1176,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isFriendlyPair,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,embarkedCrewDemand,shipCrewNeed,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,landingPreparationFactor,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,VICTORY_SCORE,GREAT_VICTORY_SCORE,finalJudgmentFor,acknowledgeJudgment,pacificWarStarted,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
+startBaseExpansion,completeBaseExpansion,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,VICTORY_SCORE,GREAT_VICTORY_SCORE,finalJudgmentFor,acknowledgeJudgment,pacificWarStarted,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,supportManpower,startUnitFormation,completeUnitFormation,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
 })(window);

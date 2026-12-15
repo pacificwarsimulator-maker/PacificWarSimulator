@@ -311,6 +311,9 @@
   const TECH_TREE_DEFS = { JP: expandTechTable(JP_TECH_ROWS), US: expandTechTable(US_TECH_ROWS) };
   const DOCTRINE_TREE_DEFS = { JP: expandDocRows(JP_DOCTRINE_ROWS), US: expandDocRows(US_DOCTRINE_ROWS) };
 
+  // 陣営別研究速度（大国1.0前後・小国0.3〜0.5）と原爆開発可能な大国の限定
+  const RESEARCH_SPEED = { JP: 1.0, US: 1.1, UK: 0.85, DE: 0.9, SU: 0.8, IT: 0.65, FR: 0.55, AU: 0.45, NL: 0.4, CN: 0.35, CCP: 0.3, MAN: 0.3, TH: 0.3 };
+  const NUKE_ALLOWED_SIDES = ['JP', 'US', 'UK', 'DE', 'IT'];
   const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(side) ? 'JP' : 'US');
 
   function isNodeLockedByExclusion(factionState, node) {
@@ -423,7 +426,7 @@
       if (n > 0) { bag[kit.from] = Math.floor(bag[kit.from]) - n; bag[kit.to] = Math.floor(bag[kit.to] || 0) + n; budget -= n; done += n; }
     });
     state.fieldRefitCooldowns[cdKey] = turn;
-    return { ok: true, converted: done, cost, summary: `【現地改修】${kit.label}: ${done}を改修型へ変換（鉄鋼-${cost.iron}・アルミ-${cost.aluminum}／${kit.tradeoff}）` };
+    return { ok: true, converted: done, cost, summary: `【現地改修】${kit.label}: ${done}${kit.kind === 'air' ? '機' : '門・両'}を改修型へ変換（鉄鋼-${cost.iron}・アルミ-${cost.aluminum}／${kit.tradeoff}）` };
   }
 
   function getMaxResearchSlots(factionState, side = 'JP') {
@@ -521,7 +524,7 @@
         if (ef[k]) tb[k] = Math.max(tb[k], ef[k]);
       });
       if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
-      if (ef.nukeUnlocked) tb.nukeUnlocked = true;
+      if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side)) tb.nukeUnlocked = true;
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
     });
 
@@ -917,7 +920,7 @@
         const roleLabel = roleDefs[sc.role]?.short || sc.role;
         badges.push(`[艦] ${sc.name}`);
         let specText = `最大速力 ${sc.maxKt}kt / 対空 ${sc.aa} / 予備浮力 ${sc.buoyancy}`;
-        if (sc.role === 'CV') specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
+        if (['CV', 'CVL', 'CVE'].includes(sc.role)) specText = `搭載機 ${sc.airCap}機 / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
         else if (sc.role === 'SS') specText = `水上${sc.maxKt}kt・潜航${sc.subCruiseKt || 7}kt / 魚雷${sc.torpCount || 0}本${sc.airCap > 0 ? ` / 搭載機${sc.airCap}機` : ''}`;
         else if (sc.gunPower > 0) specText = `${sc.armament?.main || `砲撃${sc.gunPower}`} / 最大速力 ${sc.maxKt}kt / 対空 ${sc.aa}`;
 
@@ -951,6 +954,17 @@
 
     if (!badges.length && leadsToNames.length) {
       badges.push(`[前提] 後続技術 ${leadsToNames.length}件の前提`);
+    }
+    if (!lines.length) {
+      const tabLabel = TREE_TABS.find((t) => t.key === node.tab)?.label || '兵器開発';
+      lines.push({
+        cat: '前提技術',
+        label: node.name,
+        detail: leadsToNames.length
+          ? `後続技術「${leadsToNames.slice(0, 3).join('・')}」${leadsToNames.length > 3 ? `ほか${leadsToNames.length - 3}件` : ''}の前提です。兵器の解禁は兵器開発タブ（${tabLabel}）の後続ノードを確認してください。`
+          : `基礎研究です。兵器の解禁は兵器開発タブ（${tabLabel}）を確認してください。`,
+        isUpgrade: false
+      });
     }
 
     const unlockedItems = [...(node.effect?.unlockAir || []), ...(node.effect?.unlockUnits || []), ...(node.effect?.unlockHulls || [])];
@@ -1210,7 +1224,7 @@
     (TECH_TREE_DEFS[bs] || []).filter((n) => n.effect?.nukeUnlocked).forEach((n) => visit(n.key));
     NUKE_ANCESTORS[bs] = set;
   });
-  function scoreAiTechNode(node, baseSide, fState = null, eraYear = 1942) {
+  function scoreAiTechNode(node, baseSide, fState = null, eraYear = 1942, side = baseSide) {
     const isWeapon = String(node.tab || '').startsWith('weapon_') || isWeaponNode(node);
     let score = 100 - (node.tier || 0) * (isWeapon ? 2 : 6);
     const ef = node.effect || {};
@@ -1222,8 +1236,8 @@
     if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 38;
     if (Array.isArray(ef.unlockUnits) && ef.unlockUnits.length) score += 38;
     if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 38;
-    if (ef.nukeUnlocked) score += 500;
-    if (NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
+    if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side)) score += 500;
+    if (NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
     if (ef.modKit) score += 20;
     if (isWeapon) score += 16;
     score += Math.min(24, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 6);
@@ -1251,8 +1265,9 @@
       ensureFactionProgression(fState, side, eraYear);
 
       const maxSlots = getMaxResearchSlots(fState, side);
-      const effMul = (baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05)) * (isAI ? 1.25 : 1);
+      const effMul = (baseSide === 'US' ? (eraYear >= 1942 ? 1.18 : 1.02) : (eraYear >= 1943 ? 0.92 : 1.05)) * (isAI ? 1.25 : 1) * (RESEARCH_SPEED[side] ?? 0.4);
       const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
+        !(n.effect?.nukeUnlocked && !NUKE_ALLOWED_SIDES.includes(side)) &&
         !(fState.unlockedTechs || []).includes(n.key) &&
         !isNodeLockedByExclusion(fState, n) &&
         eraYear >= n.minYear &&
@@ -1272,7 +1287,7 @@
       if (isAI) {
         targetNodes = pickWithoutExclusiveConflict(availNodes
           .slice()
-          .sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear) - scoreAiTechNode(a, baseSide, fState, eraYear)));
+          .sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear, side) - scoreAiTechNode(a, baseSide, fState, eraYear, side)));
         fState.activeResearchKeys = targetNodes.map((n) => n.key);
       } else if (Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
         const ordered = fState.activeResearchKeys.map((k) => availNodes.find((n) => n.key === k)).filter(Boolean);
@@ -1296,7 +1311,7 @@
       });
 
       if (isAI) {
-        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.28).toFixed(2));
+        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.28 * (RESEARCH_SPEED[side] ?? 0.4)).toFixed(2));
         const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || []).find((n) =>
           !(fState.unlockedDoctrines || []).includes(n.key) &&
           !isNodeLockedByExclusion(fState, n) &&
@@ -1317,7 +1332,7 @@
 
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
-    getTreeBaseSide, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
+    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
     isHullUnlocked, isUnitUnlocked, isAircraftUnlocked, isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
