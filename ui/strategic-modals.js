@@ -61,6 +61,197 @@
     return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${rowHtml}</div>`;
   }
 
+  // === 情報設計「今やるべきこと」 ===
+  // 参謀報告欄の上部に常設する優先度つきTODO。ターンごとにログへ流さないため
+  // 警告の連発にならず、解消すれば自動で消える。平時に任意性の高い項目
+  // （編成・建設）は出さず、放置すると損をする項目だけを拾う。
+  // 項目: {id, priority(1=至急/2=重要/3=推奨), title, reason, action, actionLabel, baseId?}
+  function buildStaffTodoItems(state) {
+    const api = global.SolomonLogistics, hist = global.SolomonHistorical;
+    if (!state || !api) return [];
+    const side = state.playerSide || 'JP', turn = state.currentTurn || 1;
+    const items = [];
+    const push = (id, priority, title, reason, action, actionLabel, baseId) =>
+      items.push({ id, priority, title, reason, action, actionLabel, ...(baseId ? { baseId } : {}) });
+
+    // 海戦・判断事項（未判断は至急、保留は再検討待ちとして重要）
+    const encounters = (state.pendingEncounters || []).length;
+    if (encounters > 0) push('encounter', 1, `海戦が発生しています（${encounters}件）`,
+      '指揮／委任を選ぶまで戦況が確定しません。', 'tactical', '海戦へ');
+    const decTitle = (id) => hist?.DECISIONS?.[id]?.title || id;
+    const pending = state.historical?.pendingDecisions || [];
+    if (pending.length) push('decision-pending', 1, `未判断の外交判断が${pending.length}件あります`,
+      `${pending.map(decTitle).join('・')}。期限を過ぎると時機を逸します。`, 'factions', '外交画面へ');
+    const held = state.historical?.heldDecisions || [];
+    if (held.length) push('decision-held', 2, `保留中の判断が${held.length}件あります`,
+      `${held.map(decTitle).join('・')}。外交画面「判断事項」から再検討でき、期限切れで時機逸失になります。`, 'factions', '外交画面へ');
+
+    // 研究枠の空き（放置したターンの進捗は取り戻せないため至急）
+    const fState = state.factions?.[side];
+    if (fState && api.getMaxResearchSlots) {
+      const maxSlots = api.getMaxResearchSlots(fState, side);
+      const active = (fState.activeResearchKeys || []).length;
+      if (active < maxSlots) push('research-free', 1, `研究枠が${maxSlots - active}枠空いています（使用中${active}/${maxSlots}枠）`,
+        '空き枠は研究進捗を生みません。技術・戦訓画面で研究を指定してください。', 'tech', '技術・戦訓へ');
+    }
+
+    // 禁輸・貿易契約停止（契約のある相手のみ。無関係な国の禁輸で騒がない）
+    const contracts = (state.tradeContracts || []).filter((c) => c.owner === side);
+    const embargo = state.historical?.embargo || {};
+    const embargoed = [...new Set(contracts.map((c) => c.partner))]
+      .map((p) => ({ p, lv: embargo[p] || 0 })).filter((x) => x.lv > 0)
+      .sort((a, b) => b.lv - a.lv);
+    if (embargoed.length) {
+      const worst = embargoed[0].lv;
+      push('embargo', worst >= 3 ? 1 : 2,
+        `禁輸を受けています（${embargoed.map((x) => `${global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[x.p]?.name || api.ownerLabel?.(x.p) || x.p} Lv${x.lv}`).join('・')}）`,
+        worst >= 4 ? '全面禁輸で輸入が停止しています。備蓄の切り崩しと南方資源圏の確保が急務です。'
+          : '輸入量が制限されています。代替供給先と備蓄の持ちを確認してください。',
+        'factions', '外交画面へ');
+    }
+    const suspended = contracts.filter((c) => c.status === 'suspended' && (c.amountPerTurn || 0) > 0);
+    if (suspended.length) push('trade-suspended', 2, `貿易契約が${suspended.length}件停止中です`,
+      '開戦などで止まった輸入です。収支への影響を外交画面で確認してください。', 'factions', '外交画面へ');
+
+    // 貿易収支: 全国純増減＋有効な輸入契約量（船腹・禁輸の目減り前）の概算で
+    // 在庫が尽きるまでのターン数が短い品目だけ警告する（平時の誤警告回避）。
+    if (api.getNationalLogisticsSummary) {
+      const summary = api.getNationalLogisticsSummary(state);
+      const importByKey = {};
+      contracts.filter((c) => c.status === 'active').forEach((c) => {
+        importByKey[c.resourceKey] = (importByKey[c.resourceKey] || 0) + (c.amountPerTurn || 0);
+      });
+      const tight = ['crudeOil', 'ironOre', 'bauxite', 'scrapIron', 'coal', 'machineTools']
+        .map((k) => {
+          const net = (summary.netDelta[k] || 0) + (importByKey[k] || 0);
+          const stock = summary.totals[k] || 0;
+          return { k, net, runway: net < 0 ? stock / -net : Infinity };
+        })
+        .filter((x) => x.runway < 40)
+        .sort((a, b) => a.runway - b.runway);
+      if (tight.length) {
+        const worst = tight[0];
+        push('trade-balance', worst.runway < 15 ? 1 : 2,
+          `輸入込みでも不足する物資があります（${tight.map((x) => `${api.getResourceLabel?.(x.k) || x.k} 約${Math.max(0, Math.floor(x.runway))}ターン分`).join('・')}）`,
+          '現在の消費と輸入契約のままでは在庫が尽きます（全国収支の概算）。輸入増量・消費抑制・代替供給先を検討してください（船腹や禁輸で実到着はさらに細ります）。',
+          'factions', '外交画面へ');
+      }
+      // 原料不足で止まっている工業拠点（国家兵站の既存警告への導線）
+      const stopped = summary.shortageBases.filter((sb) => sb.alerts.some((a) => a.ratio <= 0));
+      const degraded = summary.shortageBases.filter((sb) => !stopped.includes(sb));
+      if (stopped.length) push('industry-stopped', 2, `原料不足で停止中の工業拠点が${stopped.length}件あります`,
+        `${stopped.slice(0, 3).map((sb) => sb.baseShort).join('・')}${stopped.length > 3 ? '他' : ''}。国家兵站で不足原料を確認してください。`,
+        'logistics', '国家兵站へ');
+      else if (degraded.length >= 3) push('industry-degraded', 3, `原料不足で稼働低下中の工業拠点が${degraded.length}件あります`,
+        '国家兵站で不足原料と輸送配分を確認してください。', 'logistics', '国家兵站へ');
+    }
+
+    // 前線拠点の補給不足: 交戦中・敵部隊同居の拠点は閾値を緩く、平時の後方は
+    // 在庫ゼロのときだけ拾う（初期配備の小拠点を警告だらけにしない）。
+    const supplyAlerts = (state.bases || [])
+      .filter((b) => b.owner === side)
+      .map((b) => {
+        const men = (b.groundUnits || []).filter((u) => u.owner === side && !u.marching)
+          .reduce((a, u) => a + (u.manpower || 0), 0);
+        if (men < 500) return null;
+        const front = Boolean(b.groundBattle?.active)
+          || (b.groundUnits || []).some((u) => u.owner !== side && (u.manpower || 0) > 0);
+        const ammo = b.ammo || 0, food = b.food || 0;
+        const lack = [];
+        if (ammo <= 0 || (front && ammo < 500)) lack.push(`弾薬${Math.round(ammo)}`);
+        if (food <= 0 || (front && food < 500)) lack.push(`糧食${Math.round(food)}`);
+        if (!lack.length) return null;
+        return { b, front, lack, critical: ammo <= 0 || food <= 0 || (front && (ammo < 200 || food < 200)) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.critical - a.critical) || (b.front - a.front));
+    if (supplyAlerts.length) {
+      const top = supplyAlerts[0];
+      push('front-supply', top.critical ? 1 : 2,
+        `${top.front ? '前線' : '駐留'}拠点の補給が不足しています（${supplyAlerts.length}拠点）`,
+        `${supplyAlerts.slice(0, 3).map((x) => `${x.b.short}: ${x.lack.join('・')}`).join(' ／ ')}。定期輸送か船団で弾薬・糧食を送ってください。`,
+        'base', `${top.b.short}へ`, top.b.id);
+    }
+
+    // 生産キューの空き: 工場は完全停止のときだけ重要、造船は推奨。
+    // 編成は平時に任意性が高いため、交戦中のみ推奨として出す。
+    const ownBases = (state.bases || []).filter((b) => b.owner === side);
+    const factoryBases = ownBases.filter((b) => (b.industry?.militaryFactory || 0) > 0);
+    if (factoryBases.length && !(state.factoryQueue || []).length) {
+      push('factory-idle', 2, '工場の生産予定が空いています',
+        '航空機・陸軍兵器の生産が止まっています。工場・備蓄で発注してください。', 'factory', '工場・備蓄へ');
+    }
+    if (ownBases.some((b) => b.isDockyard) && !(state.buildQueue || []).some((q) => (q.owner || side) === side)) {
+      push('dock-idle', 3, '造船の建造予定が空いています',
+        '工廠の船台が遊んでいます。起工するか、改装・修理に回してください。', 'dock', '造船・改装へ');
+    }
+    const atWar = (hist?.FACTIONS || []).some((o) => o !== side && hist.isWarPair?.(side, o, state));
+    if (atWar && !(state.facilityQueue || []).some((q) => q.kind === 'unitFormation' && (q.owner || side) === side)) {
+      push('formation-idle', 3, '部隊編成が行われていません',
+        '交戦中です。損耗補充と前線増強のため、自軍拠点から編成を検討してください。', 'logistics', '国家兵站へ');
+    }
+
+    // 開始直後の案内（数ターンで消える）
+    if (turn <= 2) push('start-guide', 3, '開始直後の確認順序',
+      '外交（貿易・目標）→技術・戦訓（研究枠）→国家兵站（不足物資）の順に確認すると迷いません。詳しくはwikiのチュートリアル1へ。',
+      'wiki', 'wikiへ');
+
+    return items.sort((a, b) => a.priority - b.priority);
+  }
+
+  const TODO_PRIORITY_LABEL = { 1: '[至急]', 2: '[重要]', 3: '[推奨]' };
+  const TODO_PRIORITY_COLOR = { 1: '#f87171', 2: '#fbbf24', 3: '#7dd3fc' };
+  function renderStaffTodo(ctxObj) {
+    const box = $('strat-todo');
+    if (!box) return [];
+    const { strategicState, updateAll, setSelection } = ctxObj;
+    const items = buildStaffTodoItems(strategicState);
+    // ヘッダーバッジ: 研究枠空きと未判断は画面を切り替えなくても気付けるようにする
+    const techBtn = $('btn-open-tech'), facBtn = $('btn-open-factions');
+    const researchFree = items.some((i) => i.id === 'research-free');
+    if (techBtn) {
+      techBtn.textContent = researchFree ? '技術・戦訓 ⚠研究枠空き' : '技術・戦訓';
+      techBtn.classList.toggle('combat-alert', researchFree);
+    }
+    const pendingCount = (strategicState.historical?.pendingDecisions || []).length;
+    if (facBtn) {
+      facBtn.textContent = pendingCount ? `外交 ⚠未判断${pendingCount}` : '外交';
+      facBtn.classList.toggle('combat-alert', pendingCount > 0);
+    }
+    if (!items.length) {
+      box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし（参謀報告を確認してください）</div>';
+      return items;
+    }
+    const shown = items.slice(0, 8);
+    box.innerHTML = `<div style="padding:4px 6px;border-bottom:1px solid #1d4263;">`
+      + `<div style="font-size:10.5px;font-weight:bold;color:#ffe58f;">今やるべきこと（${items.length}件）</div>`
+      + shown.map((i) => `<div style="margin-top:3px;font-size:10px;line-height:1.45;">`
+        + `<span style="color:${TODO_PRIORITY_COLOR[i.priority]};font-weight:bold;">${TODO_PRIORITY_LABEL[i.priority]}</span> `
+        + `<b>${i.title}</b><br><span style="color:#9bc5e8;">${i.reason}</span> `
+        + `<button type="button" class="chip" style="padding:1px 6px;font-size:9.5px;" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
+      + (items.length > shown.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">他${items.length - shown.length}件（優先度の高い順に表示）</div>` : '')
+      + '</div>';
+    bindAll(box, 'data-todo-action', (action, el) => {
+      if (action === 'tech') { treeNotice = ''; renderTechModal(ctxObj); }
+      else if (action === 'factions') renderFactionModal(ctxObj);
+      else if (action === 'factory') renderFactoryAndPoolModal(ctxObj);
+      else if (action === 'dock') renderDockModal(ctxObj);
+      else if (action === 'logistics') renderLogisticsSummaryModal(ctxObj);
+      else if (action === 'wiki') global.SolomonWiki?.openWiki('tutorial');
+      else if (action === 'tactical') {
+        const enc = (strategicState.pendingEncounters || [])[0];
+        if (enc) openEncounterModal(enc, ctxObj);
+      } else if (action === 'base' && el?.dataset?.todoBase) {
+        setSelection?.('base', el.dataset.todoBase);
+        const b = (strategicState.bases || []).find((x) => x.id === el.dataset.todoBase);
+        const smap = global.SolomonStrategicMap, c = $('strat-canvas');
+        if (b && smap?.focusGeo) smap.focusGeo(b.lat, b.lon, Math.max(9.0, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        updateAll?.();
+      }
+    });
+    return items;
+  }
+
   function drawHoiTreeConnectors(nodes) {
     const stageEl = $('hoi-tree-stage'), gridEl = $('hoi-grid-container'), svgEl = $('hoi-svg-connectors');
     if (!stageEl || !gridEl || !svgEl) return;
@@ -232,7 +423,7 @@
     bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(ctxObj); } });
     bindAll(body, 'data-doc-key', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) { treeNotice = r.reason; renderTechModal(ctxObj); return; } addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(ctxObj); });
     bindAll(body, 'data-refit-kit', (k) => { treeNotice = ''; const r = treeApi.applyFieldRefit(strategicState, side, k); if (!r.ok) treeNotice = r.reason; else addStratLog(r.summary, 'tech'); renderTechModal(ctxObj); });
-    bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); });
+    bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); ctxObj.updateAll?.(); });
 
     attachTreeDragScroll($('hoi-tree-viewport'));
     openModal('tech-modal');
@@ -331,7 +522,7 @@
     if (dep) {
       const discovered = (activeBase.discoveredDepositIds || []).includes(dep.id), surveying = baseQueue.some((q) => q.kind === 'survey');
       const yearOk = (strategicState.eraYear || 1935) >= dep.minYear, sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
-      const btnText = discovered ? '[完了] 発見・開鉱済み' : surveying ? '[進行中] 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `地質試掘プロジェクト開始（${dep.surveyDays}日 / セメ${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
+      const btnText = discovered ? '[完了] 発見・開鉱済み' : surveying ? '[進行中] 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `地質試掘プロジェクト開始（${dep.surveyDays}日 / セメント${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
       surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">[潜在大規模鉱床] ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
     }
 
@@ -353,7 +544,7 @@
       const btnHtml = isPrimaryUnavailable ? '<span style="font-size:9.5px;color:#64748b;">天然資源なし（新規建設不可）</span>'
         : curLv >= maxLv ? `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv${maxLv}）</span>`
         : inProgress ? '<span style="font-size:9.5px;color:#fde68a;">[建設・拡張工事中]</span>'
-        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${effDays}日 / セメ${needCement}・鉄${needIron}）</button>`;
+        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${effDays}日 / セメント${needCement}・鉄${needIron}）</button>`;
 
       return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}</div></div>`;
     }).join('');
@@ -725,7 +916,7 @@
         }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
 
-    body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装（Refit）・修理</div>${shipsHtml}`;
+    body.innerHTML = `${baseSelectHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
     bindAll(body, 'data-dock-base', (id) => { setSelection('base', id); renderDockModal(ctxObj); });
     bindAll(body, 'data-dock-filter', (rk) => { activeDockShipFilter = rk; renderDockModal(ctxObj); });
     bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
@@ -989,6 +1180,8 @@ function renderBattleReportHtml(report) {
   global.SolomonStrategicUI = {
     formatEquipmentSummary,
     formatBaseProductionSummary,
+    buildStaffTodoItems,
+    renderStaffTodo,
     resetTreeNotice: () => { treeNotice = ''; },
     redrawOpenTechConnectors,
     renderTechModal,

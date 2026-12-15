@@ -154,4 +154,51 @@ try {
   }
 } catch (e) { check('保守性2回帰', false, e.stack); }
 
+console.log('[情報設計] 今やるべきこと・研究枠警告');
+try {
+  const uiTodo = globalThis.SolomonStrategicUI;
+  const mkTodoState = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1935; st.eraMonth = 1;
+    api.ensureFactionProgression(st.factions.JP, 'JP', 1935);
+    return st;
+  };
+  const stTodo = mkTodoState();
+  const initial = uiTodo.buildStaffTodoItems(stTodo);
+  check('今やるべきこと: 開始直後は研究枠空き(至急)と工場空きが出て優先度順',
+    initial[0]?.id === 'research-free' && initial[0].priority === 1
+    && initial.some((i) => i.id === 'factory-idle')
+    && initial.every((i, idx) => idx === 0 || initial[idx - 1].priority <= i.priority)
+    && initial.every((i) => i.title && i.reason && i.action && i.actionLabel),
+    JSON.stringify(initial.map((i) => i.id)));
+  check('今やるべきこと: 平時の初期配備で前線補給・禁輸・判断の誤警告が出ない',
+    !initial.some((i) => ['front-supply', 'embargo', 'decision-pending', 'decision-held', 'formation-idle'].includes(i.id)));
+  stTodo.factions.JP.activeResearchKeys = ['x', 'y'];
+  stTodo.factoryQueue = [{ baseId: 'tokyo' }];
+  stTodo.currentTurn = 10;
+  check('今やるべきこと: 研究枠と工場を埋めると該当警告が消える',
+    !uiTodo.buildStaffTodoItems(stTodo).some((i) => ['research-free', 'factory-idle', 'start-guide'].includes(i.id)));
+  const decIds = Object.keys(globalThis.SolomonHistorical.DECISIONS);
+  stTodo.historical.pendingDecisions = [decIds[0]];
+  stTodo.historical.heldDecisions = [decIds[1]];
+  stTodo.historical.embargo.US = 4;
+  const frontBase = stTodo.bases.find((b) => b.owner === 'JP'
+    && (b.groundUnits || []).some((u) => u.owner === 'JP' && u.manpower >= 500));
+  frontBase.groundBattle = { active: true }; frontBase.ammo = 100; frontBase.food = 0;
+  const crisis = uiTodo.buildStaffTodoItems(stTodo);
+  check('今やるべきこと: 未判断・全面禁輸・前線補給不足が至急、保留が重要で出る',
+    ['decision-pending', 'embargo', 'front-supply'].every((id) => crisis.some((i) => i.id === id && i.priority === 1))
+    && crisis.some((i) => i.id === 'decision-held' && i.priority === 2)
+    && crisis.find((i) => i.id === 'front-supply')?.baseId === frontBase.id,
+    JSON.stringify(crisis.map((i) => `${i.priority}:${i.id}`)));
+  const sparse = mkTodoState();
+  delete sparse.historical; delete sparse.factoryQueue; delete sparse.buildQueue; delete sparse.tradeContracts;
+  sparse.factions = {};
+  check('今やるべきこと: 旧セーブ相当の欠落フィールドでも例外なく判定できる',
+    Array.isArray(uiTodo.buildStaffTodoItems(sparse)) && uiTodo.buildStaffTodoItems(null).length === 0);
+  check('wiki: 今やるべきこととセーブ差分の項目が検索できる',
+    globalThis.SolomonWiki.searchEntries('研究枠空き').some((e) => e.id === 'staff-todo')
+    && globalThis.SolomonWiki.searchEntries('差分保存').some((e) => e.id === 'save'));
+} catch (e) { check('情報設計回帰', false, e.stack); }
+
 };

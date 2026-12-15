@@ -665,6 +665,7 @@ return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防�
 
       [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
       renderDetailPanel();
+      ui.renderStaffTodo?.(getUiCtx());
       drawMapOnly();
     }
 

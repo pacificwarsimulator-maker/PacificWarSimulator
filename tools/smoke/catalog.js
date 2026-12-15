@@ -1079,6 +1079,13 @@ try {
       liftCraft.totalCraft >= 20 && liftCraft.maxLiftMen > liftImp.maxLiftMen, `craft=${liftCraft.totalCraft} lift=${liftCraft.maxLiftMen}`);
     check('ステップ3: 舟艇装備が多くても歩兵部隊の兵科判定が上陸舟艇にならない',
       globalThis.SolomonGround.getUnitBranchProfile({ category: 'infantry', equipment: { daihatsu_lc: 30, type92_hmg: 10 } }).isScreenBranch === true);
+    // 未分割師団は軍馬・トラックが多くても輜重扱いにならず攻撃命令・占領戦力になる
+    const undividedDiv = { category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 24, type38_75mm: 36, horse: 60, truck: 40, daihatsu_lc: 12 } };
+    check('仕上げ: 未分割師団の兵科判定が輸送装備に支配されない',
+      globalThis.SolomonGround.getUnitBranchProfile(undividedDiv).isScreenBranch === true
+      && globalThis.SolomonGround.getDefaultOperationOrder(undividedDiv, false) === 'attack');
+    check('仕上げ: 輸送装備のみの部隊は輜重として待機する',
+      globalThis.SolomonGround.getDefaultOperationOrder({ category: 'logistics', manpower: 600, orgPct: 100, equipment: { truck: 40 } }, false) === 'wait');
     // 準備度の共有・期限・敵への非共有
     const f1 = mkFleet3('JP', ['akizuki_dd']);
     const f2 = mkFleet3('JP', ['tp_transport']);

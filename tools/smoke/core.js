@@ -1067,6 +1067,16 @@ try {
   check('識別図譜が描画できる', (els['catalog-body']?.innerHTML || '').length > 200
     && (els['catalog-body']?.innerHTML || '').includes('data-cat-side'),
     (els['catalog-body']?.innerHTML || '').slice(0, 120));
+  // 艦影: 全艦級が例外なく描画でき、艦級ごとに形状が異なる（未知艦級はフォールバック）
+  const silUi = globalThis.SolomonTacticalUI, silClasses = globalThis.SolomonShips.SHIP_CLASSES;
+  const silSvgs = Object.entries(silClasses).map(([ck, sc]) => silUi.buildSideSilhouetteOnly(sc.role === 'CS' ? 'cs' : sc.layout, ck));
+  check('艦影が全艦級で描画でき艦級ごとに描き分けられる',
+    silSvgs.every((svg) => svg.startsWith('<svg') && !svg.includes('NaN'))
+    && new Set(silSvgs).size === silSvgs.length
+    && silUi.buildSideSilhouetteOnly('unknown_layout', 'unknown_class').startsWith('<svg')
+    && silUi.silhouetteLayoutFor('aux', 't2_tanker_ao') === 'tanker'
+    && silUi.silhouetteLayoutFor('aux', 'tp_transport') === 'transport',
+    `艦級${silSvgs.length}件・一意${new Set(silSvgs).size}件`);
   let createdModal = null;
   global.document.createElement = () => (createdModal = fakeEl());
   global.document.body = { appendChild: () => {} };

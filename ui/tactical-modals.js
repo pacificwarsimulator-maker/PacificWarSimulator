@@ -66,10 +66,125 @@
     pb: '識別点: 旧式駆逐艦改造の2本煙突・艦尾に大発動艇搭載用の傾斜スロープ',
     aux: '識別点: 船首楼・中央機関室・船尾楼の三島型船体と前後の荷役デリックポスト',
     ss: '識別点: 細長い葉巻型耐圧船体・中央司令塔と潜望鏡・前後潜舵・甲板砲',
-    ss_midget: '識別点: 極小の紡錘形耐圧殻・小型司令塔・艦首魚雷発射管/吸着爆雷'
+    ss_midget: '識別点: 極小の紡錘形耐圧殻・小型司令塔・艦首魚雷発射管/吸着爆雷',
+    tanker: '識別点: 低い乾舷と長い船体・船体中央の艦橋・船尾寄りの機関室煙突・甲板上の配管と歩廊',
+    transport: '識別点: 三島型船体・前後の荷役デリックと船倉ハッチ・中央の艦橋と煙突',
+    lsv: '識別点: 後部飛行甲板／艦尾スロープ・中央煙突・艦首側の艦橋と高角砲',
+    gunboat: '識別点: 小型船体・単装砲前後各1基・細い煙突1本と小型艦橋',
+    de: '識別点: 駆逐艦より小型・単装両用砲・煙突1本・艦尾の爆雷投射機',
+    cve: '識別点: 商船型船体に短い飛行甲板・右舷の小型アイランドと煙突'
   };
 
+  // 艦級ごとの艦影プロファイル（識別図譜・艦艇詳細で共通）。
+  // sx: 船体長の相対スケール / layout: 形状の差し替え /
+  // add: 追加・消去する艤装 [種別, ...座標]。cover は背景色で既存艤装を消す。
+  // 未登録艦級は layout の標準形状（フォールバック）で描く。
+  const CLASS_SILHOUETTE_PROFILES = {
+    // 戦艦（日本）: 大和型=前2後1・煙突1本、扶桑/伊勢=連装6基、金剛=4基
+    yamato_bb: { add: [['cover', 72, 16, 30, 12], ['cover', 118, 11, 28, 17], ['funnel', 148, 10, 28, 32], ['rect', 194, 1, 24, 8], ['single', 84, 22, 14, 4, -1, 10]] },
+    super_yamato_bb: { add: [['cover', 72, 16, 30, 12], ['cover', 118, 11, 28, 17], ['funnel', 146, 9, 28, 36], ['rect', 192, 0, 28, 9], ['single', 84, 22, 14, 4, -1, 10]] },
+    nagato_bb: { sx: 0.95 },
+    fuso_bb: { sx: 0.94, add: [['turret', 100, 21, 18, 5, -1, 13], ['turret', 220, 21, 18, 5, 1, 13]] },
+    fuso_1935_bb: { sx: 0.94, add: [['turret', 100, 21, 18, 5, -1, 13], ['turret', 220, 21, 18, 5, 1, 13], ['mast', 206, 2, 10, 4]] },
+    ise_bb: { sx: 0.945, add: [['turret', 100, 21, 18, 5, -1, 13], ['turret', 220, 21, 18, 5, 1, 13]] },
+    ise_1935_bb: { sx: 0.935, add: [['turret', 100, 21, 18, 5, -1, 13], ['turret', 220, 21, 18, 5, 1, 13]] },
+    kongo_bb: { sx: 0.97, add: [['cover', 196, 2, 18, 7], ['rect', 198, 5, 14, 5]] },
+    kongo_1935_bb: { sx: 0.96, add: [['funnel', 98, 15, 28, 17], ['cover', 196, 2, 18, 7], ['rect', 198, 5, 14, 5]] },
+    // 戦艦（米国）: 標準型=前2後2・煙突1本、新世代=前2後1
+    pennsylvania_bb: { sx: 0.9, add: [['cover', 156, 9, 26, 19], ['turret', 80, 19, 24, 6, -1, 18]] },
+    newmexico_bb: { sx: 0.9, add: [['cover', 156, 9, 26, 19], ['turret', 80, 19, 24, 6, -1, 18], ['mast', 206, 1, 8, 4]] },
+    colorado_bb: { sx: 0.905, add: [['cover', 156, 9, 26, 19], ['turret', 80, 19, 24, 6, -1, 18]] },
+    nc_bb: { sx: 0.96 },
+    southdakota_bb: { sx: 0.92, add: [['cover', 124, 10, 28, 18]] },
+    iowa_bb: { add: [['line', 300, 25, 348, 34]] },
+    montana_bb: { add: [['turret', 80, 19, 24, 6, -1, 18]] },
+    // 空母
+    akagi_cv: { sx: 0.98 }, kaga_cv: { sx: 0.97, add: [['line', 248, 16, 262, 24]] },
+    akagi_3deck_cv: { sx: 0.98, add: [['deck', 52, 12, 190, 3], ['deck', 70, 16, 210, 3]] },
+    kaga_3deck_cv: { sx: 0.97, add: [['deck', 52, 12, 190, 3], ['deck', 70, 16, 210, 3]] },
+    shokaku_cv: { sx: 0.97 },
+    taiho_cv: { sx: 0.97, add: [['deck', 20, 17.5, 322, 2.6], ['rect', 224, 8, 22, 12]] },
+    shinano_cv: { add: [['deck', 20, 17.5, 322, 2.6], ['rect', 222, 7, 26, 13]] },
+    soryu_cv: { sx: 0.9 }, unryu_cv: { sx: 0.93 },
+    zuiho_cvl: { sx: 0.88, add: [['rect', 228, 13, 14, 7]] },
+    taiyo_cve: { layout: 'cve', sx: 0.92 },
+    hosho_cv: { sx: 0.78 }, ryujo_cv: { sx: 0.85 },
+    ryujo_1935_cv: { sx: 0.83, add: [['rect', 292, 15, 18, 5]] },
+    lexington_cv: { add: [['rect', 206, 5, 30, 15]] },
+    yorktown_cv: { sx: 0.95 }, wasp_cv: { sx: 0.88 }, essex_cv: { sx: 0.97 },
+    midway_cv: { add: [['deck', 18, 17.5, 326, 2.6]] },
+    ranger_cv: { sx: 0.92, add: [['cover', 204, 4, 36, 8], ['rect', 214, 10, 16, 10]] },
+    independence_cvl: { sx: 0.885 }, casablanca_cve: { layout: 'cve', sx: 0.85 }, bogue_cve: { layout: 'cve', sx: 0.8 },
+    // 重巡・軽巡
+    takao_ca: { sx: 0.97 }, takao_early_ca: { sx: 0.96, add: [['mast', 198, 2, 9, 4]] },
+    myoko_ca: { sx: 0.96 }, myoko_1935_ca: { sx: 0.95, add: [['mast', 198, 2, 9, 4]] },
+    mogami_ca: { sx: 0.97, add: [['turret', 224, 21, 17, 4.8, -1, 12]] },
+    mogami_cl: { sx: 0.965, add: [['turret', 226, 21.5, 14, 4.2, -1, 11]] },
+    tone_ca: { sx: 0.97, add: [['turret', 226, 21, 16, 4.5, 1, 12]] },
+    aoba_ca: { sx: 0.9 }, furutaka_ca: { sx: 0.88 }, kirov_ca: { sx: 0.92 },
+    neworleans_ca: { sx: 0.945 }, portland_ca: { sx: 0.94 }, northampton_ca: { sx: 0.935 },
+    wichita_ca: { sx: 0.93, add: [['cover', 152, 11, 24, 18]] },
+    baltimore_ca: { sx: 0.97 }, desmoines_ca: { sx: 0.98 }, pensacola_ca: { sx: 0.93 },
+    kuma_cl: { sx: 0.88 }, nagara_cl: { sx: 0.87 }, sendai_cl: { sx: 0.88 }, yubari_cl: { sx: 0.8 },
+    agano_cl: { sx: 0.92, add: [['cover', 114, 15, 20, 15], ['turret', 252, 22, 14, 4.5, 1, 12]] },
+    oyodo_cl: { sx: 0.93, add: [['cover', 48, 22, 24, 8], ['rect', 44, 23, 52, 5], ['turret', 252, 22, 14, 4.5, 1, 12]] },
+    tenryu_cl: { sx: 0.84, add: [['single', 238, 22.5, 13, 4, 1, 11]] },
+    omaha_cl: { sx: 0.9, add: [['funnel', 96, 18, 30, 12]] },
+    brooklyn_cl: { sx: 0.95, add: [['cover', 136, 14, 22, 16], ['turret', 76, 22, 15, 4.5, -1, 12], ['turret', 252, 22, 15, 4.5, 1, 12]] },
+    cleveland_cl: { sx: 0.96, add: [['cover', 136, 14, 22, 16], ['turret', 252, 22, 15, 4.5, 1, 12]] },
+    atlanta_cl: { sx: 0.9 }, svetlana_cl: { sx: 0.85 }, ninghai_cl: { sx: 0.8 },
+    yatsen_cl: { sx: 0.72 }, yingswei_cl: { sx: 0.7 }, haiyung_cl: { sx: 0.685 }, haichi_cl: { sx: 0.68 },
+    chitose_cs: { sx: 0.95 },
+    av_kamikawa: { sx: 0.92, add: [['cover', 222, 15, 96, 14], ['deck', 36, 23, 110, 3]] },
+    // 駆逐艦・護衛艦・哨戒艇
+    akizuki_dd: { sx: 0.95, add: [['turret', 84, 22, 15, 4.5, -1, 11], ['turret', 240, 19.5, 15, 4.5, 1, 11]] },
+    shimakaze_dd: { sx: 0.97, add: [['torp', 96, 30, 15]] },
+    yugumo_dd: { sx: 0.935 }, kagero_dd: { sx: 0.93 }, asashio_dd: { sx: 0.92 },
+    shiratsuyu_dd: { sx: 0.9 }, hatsuharu_dd: { sx: 0.88 }, fubuki_dd: { sx: 0.91 },
+    mutsuki_dd: { sx: 0.85 }, kamikaze_dd: { sx: 0.82 },
+    matsu_dd: { sx: 0.8, add: [['cover', 120, 24, 24, 7]] },
+    fletcher_dd: { sx: 0.93 }, benson_dd: { sx: 0.905 }, gleaves_dd: { sx: 0.9 },
+    porter_dd: { sx: 0.92 }, mahan_dd: { sx: 0.885 }, sims_dd: { sx: 0.88 },
+    clemson_dd: { sx: 0.84, add: [['sfunnel', 104, 17, 30, 11], ['sfunnel', 122, 17, 30, 11]] },
+    novik_dd: { sx: 0.8 }, leningrad_dd: { sx: 0.925 },
+    allen_sumner_dd: { sx: 0.95 }, gearing_dd: { sx: 0.96 },
+    farragut_dd: { sx: 0.87 }, gridley_dd: { sx: 0.885 }, benham_dd: { sx: 0.88 }, bagley_dd: { sx: 0.89 },
+    kaibokan_de: { layout: 'de', sx: 0.78 }, buckley_de: { layout: 'de', sx: 0.855 }, cannon_de: { layout: 'de', sx: 0.85 },
+    pb_patrol: { sx: 0.85 }, apd_us: { sx: 0.88, add: [['line', 60, 31, 44, 26], ['line', 84, 31, 68, 26]] },
+    // 潜水艦
+    kaidai_ss: { sx: 0.95 }, i_boat_ss: { sx: 0.97 }, i_boat_c_ss: { sx: 0.98, add: [['rect', 214, 22, 34, 6]] },
+    ro_boat_ss: { sx: 0.85 }, ro35_ss: { sx: 0.8 },
+    i400_ss: { add: [['rect', 196, 19, 84, 9], ['rect', 158, 12, 48, 6]] },
+    i201_ss: { sx: 0.82, add: [['cover', 118, 22, 30, 8]] },
+    gato_ss: { sx: 0.93 }, balao_ss: { sx: 0.94 }, sargo_ss: { sx: 0.9 }, tench_ss: { sx: 0.955 },
+    s_boat_ss: { sx: 0.795 }, shchuka_ss: { sx: 0.845 }, leninets_ss: { sx: 0.88, add: [['rect', 84, 25, 44, 4]] },
+    nautilus_ssn: { add: [['cover', 118, 22, 30, 8], ['rect', 164, 12, 34, 7]] },
+    kohyoteki_ss: { sx: 0.95 }, koryu_ss: { sx: 0.9 }, maiale_ss: { sx: 0.7 },
+    maruyu_ss: { sx: 0.85, add: [['rect', 96, 23, 52, 5]] },
+    // 補助艦艇・輸送船・タンカー
+    ao_high_speed: { layout: 'tanker', sx: 0.97 }, ao_tl1: { layout: 'tanker', sx: 0.92 },
+    ao_tl2: { layout: 'tanker', sx: 0.88 }, t2_tanker_ao: { layout: 'tanker' },
+    tp_transport: { layout: 'transport' }, tp_high_speed_cargo: { layout: 'transport', sx: 0.95 },
+    tp_1a_standard: { layout: 'transport', sx: 0.9 }, tp_2a_standard: { layout: 'transport', sx: 0.85 },
+    tp_aa_escort_ship: { layout: 'transport', sx: 0.92, add: [['single', 56, 21, 13, 4, -1, 11], ['single', 292, 21, 13, 4, 1, 11]] },
+    liberty_tp: { layout: 'transport', sx: 0.93 },
+    lst_2: { layout: 'transport', sx: 0.82, add: [['line', 322, 27, 344, 37]] },
+    mamiya_af: { sx: 0.9 }, irako_af: { sx: 0.85 },
+    akashi_ar: { sx: 0.95, add: [['line', 120, 26, 96, 10], ['line', 96, 10, 96, 20]] },
+    asahi_ar: { sx: 0.905 },
+    aux_cruiser: { sx: 0.95, add: [['single', 52, 20, 14, 4.5, -1, 12], ['single', 296, 20, 14, 4.5, 1, 12]] },
+    lsv_shinshumaru: { layout: 'lsv', sx: 0.92 }, lsv_akitsumaru: { layout: 'lsv', sx: 0.95 },
+    lsv_nigitsumaru: { layout: 'lsv', sx: 0.9 }, lsv_kumanomaru: { layout: 'lsv', sx: 0.94 },
+    aux_gunboat: { layout: 'gunboat', sx: 0.9 }, chuyou_pb: { layout: 'gunboat', sx: 0.8 },
+    jiangyuan_pb: { layout: 'gunboat', sx: 0.75 }, yongjian_pb: { layout: 'gunboat', sx: 0.78 },
+    zhongshan_pb: { layout: 'gunboat', sx: 0.72 }, hupeng_tb: { layout: 'gunboat', sx: 0.7 }
+  };
+  const silhouetteLayoutFor = (layout, classKey = '') =>
+    CLASS_SILHOUETTE_PROFILES[classKey]?.layout || layout || 'aux';
+
   function buildSideSilhouetteOnly(layout, classKey = '') {
+    const profile = CLASS_SILHOUETTE_PROFILES[classKey] || {};
+    layout = silhouetteLayoutFor(layout, classKey);
     const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
     const p = (pts, f = '#475569', s = '#94a3b8', sw = 1) => `<polygon points="${pts}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
     const path = (d, f = '#475569', s = '#94a3b8', sw = 1.1) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`;
@@ -83,8 +198,8 @@
     const radar = (x, y, w = 6, h = 4) => r(x - w * 0.5, y - h, w, h, 'rgba(56,189,248,0.22)', '#7dd3fc', 0.2) + l(x - w * 0.5, y - h * 0.5, x + w * 0.5, y - h * 0.5, '#7dd3fc', 0.5) + l(x, y - h, x, y + 1, '#e2e8f0', 0.8);
     const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + l(x + w * 0.5 - 4.5, topY - 1.5, x + w * 0.5 + 4.5, topY - 1.5, '#f8fafc', 1.2) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
     const towerBridge = (x, topY, baseY, w) => path(`M${x},${baseY} L${x + 3},${topY + 5} L${x + w - 3},${topY + 5} L${x + w},${baseY} Z`, '#475569', '#cbd5e1', 1.0) + r(x + 2, topY + 2, w - 4, 3.5, '#64748b', '#e2e8f0', 0.4) + r(x + 5, topY - 1, w - 10, 3, '#94a3b8', '#f8fafc', 0.4) + l(x + w * 0.5, topY - 6, x + w * 0.5, topY - 1, '#e2e8f0', 1.0) + radar(x + w * 0.5, topY - 6, 7, 4);
-    const parkedPlane = (x, y) => path(`M${x},${y} L${x + 8},${y} L${x + 10},${y - 2} L${x + 11},${y} L${x + 13},${y} L${x + 13},${y - 2.5} L${x + 12},${y} L${x + 3},${y} L${x + 1},${y - 3} Z`, '#cbd5e1', '#f8fafc', 0.6);
-    const catapultPlane = (x, y) => l(x - 6, y, x + 8, y, '#94a3b8', 1.1) + l(x, y, x, y + 3, '#64748b', 1.0) + parkedPlane(x - 4, y - 0.6);
+    // 航空機シルエットは描かない方針のため、カタパルトは軌条のみ描く
+    const catapult = (x, y) => l(x - 8, y, x + 10, y, '#94a3b8', 1.1) + l(x, y, x, y + 3, '#64748b', 1.0) + l(x + 8, y, x + 8, y + 2.5, '#64748b', 0.8);
     const torpTube = (x, y, w = 13) => r(x, y - 3.5, w, 3.5, '#334155', '#94a3b8', 0.5) + l(x - 3, y - 2.2, x + w + 2, y - 2.2, '#e2e8f0', 1.1);
     const hull = (sx, dy, stX, stY, bdx, btx, spoonBow = false) => {
       const bowCurve = spoonBow ? `Q${bdx + 3},${stY + 4.5} ${btx},37` : `Q${bdx + 7},${stY + 3} ${btx},37`;
@@ -97,20 +212,20 @@
       : `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>` + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`;
 
     const shapes = {
-      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + mast(236, 2, 11, 3.5) + parkedPlane(46, 19.6) + parkedPlane(66, 19.6),
-      cv_us: () => path('M24,37 L32,24 L330,24 Q339,30 347,37 Z', '#334155', '#94a3b8', 1.1) + r(18, 20, 326, 3.8, '#64748b', '#e2e8f0', 0.5) + path('M178,20 L182,7 L204,7 L207,20 Z', '#475569', '#94a3b8', 1) + path('M207,20 L210,10 L234,10 L238,20 Z', '#475569', '#cbd5e1', 1) + mast(222, 2, 10, 3.5) + radar(222, 2, 7, 4) + parkedPlane(44, 19.6) + parkedPlane(64, 19.6),
-      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + r(304, 23.8, 16, 4.8, '#475569', '#cbd5e1', 0.5) + parkedPlane(56, 19.6) + parkedPlane(78, 19.6),
-      cs: () => hull(24, 28, 224, 25, 334, 348) + r(36, 23.5, 114, 4.5, '#1e3a5f', '#38bdf8', 0.5) + parkedPlane(44, 23) + catapultPlane(104, 22.2) + funnel(166, 13, 28, 22) + towerBridge(202, 12, 28, 28) + turret(254, 18.5, 16, 4.5, 1, 12, 1.1, 2) + turret(282, 20.5, 16, 4.5, 1, 12, 1.1),
-      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + catapultPlane(108, 21.5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5),
+      cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + mast(236, 2, 11, 3.5),
+      cv_us: () => path('M24,37 L32,24 L330,24 Q339,30 347,37 Z', '#334155', '#94a3b8', 1.1) + r(18, 20, 326, 3.8, '#64748b', '#e2e8f0', 0.5) + path('M178,20 L182,7 L204,7 L207,20 Z', '#475569', '#94a3b8', 1) + path('M207,20 L210,10 L234,10 L238,20 Z', '#475569', '#cbd5e1', 1) + mast(222, 2, 10, 3.5) + radar(222, 2, 7, 4),
+      cvl: () => path('M30,37 L38,24 L322,24 Q332,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(32, 20, 296, 3.8, '#64748b', '#e2e8f0', 0.5) + r(304, 23.8, 16, 4.8, '#475569', '#cbd5e1', 0.5),
+      cs: () => hull(24, 28, 224, 25, 334, 348) + r(36, 23.5, 114, 4.5, '#1e3a5f', '#38bdf8', 0.5) + catapult(104, 22.2) + funnel(166, 13, 28, 22) + towerBridge(202, 12, 28, 28) + turret(254, 18.5, 16, 4.5, 1, 12, 1.1, 2) + turret(282, 20.5, 16, 4.5, 1, 12, 1.1),
+      bb: () => hull(21, 28, 225, 25, 334, 349) + mast(106, 6, 28, 6) + catapult(108, 21.5) + turret(46, 22, 23, 5.5, -1, 18, 1.5) + turret(76, 19, 22, 6, -1, 18, 1.5, 3) + funnel(122, 14, 28, 22) + funnel(154, 12, 28, 24) + pagoda(188, 6, 28, 32) + turret(238, 17, 22, 6, 1, 18, 1.5, 3) + turret(270, 20, 23, 5.5, 1, 18, 1.5),
       bb_us: () => hull(21, 28, 226, 25, 336, 349) + mast(112, 7, 28, 5) + radar(112, 7, 6, 3.5) + turret(52, 21.5, 25, 6, -1, 20, 1.6) + funnel(128, 13, 28, 20) + funnel(160, 12, 28, 20) + towerBridge(192, 5, 28, 28) + turret(242, 17, 24, 6, 1, 20, 1.6, 3) + turret(276, 20, 25, 6, 1, 20, 1.6),
       bb_uk: () => hull(22, 28, 222, 26, 336, 349) + mast(106, 7, 28, 5) + turret(52, 22, 24, 5.8, -1, 19, 1.5) + straightFunnel(128, 13, 28, 16) + straightFunnel(158, 13, 28, 16) + r(184, 9, 34, 19, '#475569', '#cbd5e1', 0.6) + radar(218, 3, 7, 4) + turret(240, 18, 24, 5.8, 1, 19, 1.5, 3) + turret(274, 20.5, 25, 5.8, 1, 19, 1.5),
       bb_de: () => hull(22, 28, 226, 25, 338, 352) + mast(110, 7, 28, 5) + turret(46, 22, 22, 5.5, -1, 18, 1.5) + turret(76, 19.5, 22, 5.5, -1, 18, 1.5, 2.5) + funnel(142, 11, 28, 28) + towerBridge(186, 6, 28, 32) + turret(238, 17.5, 22, 5.5, 1, 18, 1.5, 2.5) + turret(270, 20, 22, 5.5, 1, 18, 1.5),
-      ca: () => hull(23, 29, 214, 26, 336, 349) + mast(102, 8, 29, 5) + catapultPlane(100, 22.5) + turret(44, 23, 18, 4.8, -1, 15, 1.3) + turret(70, 20.5, 18, 4.8, -1, 15, 1.3, 2.5) + torpTube(118, 29, 13) + curvedFunnel(128, 15, 29, 21) + funnel(158, 15, 29, 17) + pagoda(184, 9, 29, 28) + turret(226, 21.2, 18, 4.8, -1, 12, 1.2) + turret(254, 18.5, 18, 4.8, 1, 15, 1.3, 2.5) + turret(284, 21.2, 18, 4.8, 1, 15, 1.3),
+      ca: () => hull(23, 29, 214, 26, 336, 349) + mast(102, 8, 29, 5) + catapult(100, 22.5) + turret(44, 23, 18, 4.8, -1, 15, 1.3) + turret(70, 20.5, 18, 4.8, -1, 15, 1.3, 2.5) + torpTube(118, 29, 13) + curvedFunnel(128, 15, 29, 21) + funnel(158, 15, 29, 17) + pagoda(184, 9, 29, 28) + turret(226, 21.2, 18, 4.8, -1, 12, 1.2) + turret(254, 18.5, 18, 4.8, 1, 15, 1.3, 2.5) + turret(284, 21.2, 18, 4.8, 1, 15, 1.3),
       ca_mogami: () => hull(23, 29, 214, 26, 336, 349) + mast(102, 8, 29, 5) + turret(44, 23, 18, 4.8, -1, 15, 1.3) + turret(70, 20.5, 18, 4.8, -1, 15, 1.3, 2.5) + curvedFunnel(136, 14, 29, 32) + pagoda(184, 9, 29, 28) + turret(254, 18.5, 18, 4.8, 1, 15, 1.3, 2.5) + turret(284, 21.2, 18, 4.8, 1, 15, 1.3),
       ca_furutaka: () => hull(23, 29, 228, 26, 335, 349) + turret(54, 23, 20, 5, -1, 16, 1.3) + curvedFunnel(130, 15, 29, 22) + funnel(160, 15, 29, 18) + pagoda(188, 9, 29, 28) + turret(242, 19, 20, 5, 1, 16, 1.3, 2.5) + turret(272, 21, 20, 5, 1, 16, 1.3),
       ca_us: () => hull(23, 29, 232, 26, 336, 349) + mast(106, 8, 29, 5) + turret(56, 23, 22, 5.2, -1, 17, 1.4) + funnel(126, 14, 29, 17) + funnel(156, 14, 29, 17) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
       ca_us_4t: () => hull(23, 29, 232, 26, 336, 349) + turret(46, 23, 20, 5, -1, 16, 1.3) + turret(74, 20, 20, 5, -1, 16, 1.3, 3) + funnel(128, 14, 29, 17) + funnel(156, 14, 29, 17) + towerBridge(200, 8, 29, 26) + turret(246, 19, 21, 5.2, 1, 17, 1.4, 2.5) + turret(278, 21, 22, 5.2, 1, 17, 1.4),
-      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + catapultPlane(52, 24.2) + catapultPlane(86, 24.2) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(190, 9, 29, 28) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
+      ca_tone: () => hull(23, 29, 210, 26, 335, 349) + catapult(52, 24.2) + catapult(86, 24.2) + curvedFunnel(134, 15, 29, 22) + funnel(164, 15, 29, 18) + pagoda(190, 9, 29, 28) + turret(250, 21, 17, 4.5, 1, 14, 1.2) + turret(272, 18.5, 17, 5, 1, 15, 1.2, 2.5) + turret(294, 21, 17, 4.5, 1, 15, 1.2),
       cl: () => hull(25, 30, 245, 27, 336, 349, true) + turret(54, 25, 14, 4.5, -1, 13, 1.1) + funnel(118, 18, 30, 14) + funnel(140, 17, 30, 14) + funnel(162, 17, 30, 14) + towerBridge(196, 12, 30, 26) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
       cl_sendai: () => hull(25, 30, 245, 27, 336, 349, true) + turret(52, 25, 14, 4.5, -1, 13, 1.1) + funnel(110, 18, 30, 11) + funnel(128, 17, 30, 12) + funnel(147, 17, 30, 12) + funnel(166, 18, 30, 11) + towerBridge(198, 12, 30, 26) + turret(284, 22, 14, 4.5, 1, 13, 1.1),
       cl_yubari: () => hull(34, 30, 248, 27, 332, 345) + turret(58, 25, 15, 4.5, -1, 13, 1.1) + curvedFunnel(146, 15, 30, 28) + towerBridge(192, 13, 30, 26) + turret(276, 22.5, 15, 4.5, 1, 13, 1.1),
@@ -121,7 +236,13 @@
       pb: () => hull(27, 31, 224, 27, 336, 347) + turret(92, 26, 13, 4.5, -1, 11, 1.1) + funnel(144, 20, 31, 15) + funnel(176, 19, 31, 15) + towerBridge(232, 14, 27, 24) + turret(282, 22, 13, 4.5, 1, 13, 1.1),
       aux: () => hull(28, 27, null, null, 330, 344) + r(74, 22, 52, 5, '#334155', '#64748b', 0.3) + towerBridge(164, 14, 27, 34) + mast(148, 8, 27, 4) + mast(222, 8, 27, 4) + r(240, 22, 52, 5, '#334155', '#64748b', 0.3),
       ss: () => path('M24,33 Q34,29 66,29 L298,29 Q332,29 342,34 Q332,41 298,41 L66,41 Q34,41 24,35 Z', '#334155', '#94a3b8', 1.15) + path('M156,29 L162,17 L204,17 L210,29 Z', '#475569', '#cbd5e1', 1.0) + l(180, 5, 180, 13, '#e2e8f0', 1.1) + singleTurret(126, 25, 13, 4, -1, 10, 1.0),
-      ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15) + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0) + l(182, 12, 182, 18, '#e2e8f0', 1.0)
+      ss_midget: () => path('M72,34 Q92,26 180,26 Q268,26 292,34 Q268,42 180,42 Q92,42 72,34 Z', '#334155', '#94a3b8', 1.15) + path('M166,26 L170,18 L194,18 L198,26 Z', '#475569', '#cbd5e1', 1.0) + l(182, 12, 182, 18, '#e2e8f0', 1.0),
+      tanker: () => hull(24, 29, null, null, 332, 346) + r(92, 25.5, 228, 2.5, '#334155', '#64748b', 0.3) + l(92, 23.5, 320, 23.5, '#94a3b8', 0.8) + funnel(50, 16, 29, 16) + towerBridge(150, 16, 29, 28) + mast(108, 10, 26, 4) + mast(262, 10, 26, 4) + l(262, 12, 292, 25, '#94a3b8', 0.8),
+      transport: () => hull(28, 27, null, null, 330, 344) + r(66, 22.5, 46, 4.5, '#334155', '#64748b', 0.3) + r(240, 22.5, 46, 4.5, '#334155', '#64748b', 0.3) + mast(126, 9, 27, 4) + l(126, 11, 100, 22, '#94a3b8', 0.9) + mast(228, 9, 27, 4) + l(228, 11, 254, 22, '#94a3b8', 0.9) + funnel(146, 14, 27, 16) + towerBridge(168, 15, 27, 30),
+      lsv: () => hull(26, 29, 238, 26, 334, 347) + r(30, 21, 112, 3.2, '#64748b', '#e2e8f0', 0.5) + l(30, 24.2, 44, 29, '#94a3b8', 0.9) + funnel(160, 15, 29, 18) + towerBridge(196, 13, 29, 26) + singleTurret(282, 22, 14, 4.5, 1, 12, 1.1),
+      gunboat: () => hull(42, 30, 248, 27, 330, 343) + singleTurret(76, 25.5, 13, 4.5, -1, 11, 1.1) + funnel(150, 19, 30, 15) + towerBridge(188, 16, 30, 24) + mast(176, 8, 24, 3.5) + singleTurret(278, 22.5, 13, 4.5, 1, 11, 1.1),
+      de: () => hull(34, 30, 248, 27, 332, 345) + singleTurret(64, 25.5, 13, 4.5, -1, 11, 1.1) + torpTube(122, 30, 12) + straightFunnel(158, 18, 30, 17) + towerBridge(200, 15, 30, 24) + singleTurret(276, 22.5, 13, 4.5, 1, 11, 1.1),
+      cve: () => path('M30,37 L38,25 L324,25 Q334,30 344,37 Z', '#334155', '#94a3b8', 1.1) + r(34, 20.5, 290, 3.6, '#64748b', '#e2e8f0', 0.5) + r(236, 13, 16, 7.5, '#475569', '#cbd5e1', 0.5) + straightFunnel(256, 14, 20.5, 12) + mast(244, 5, 13, 3)
     };
     // 細部: 舷窓・甲板線・艤装・波
     const portholes = isSub ? '' : Array.from({ length: 26 }, (_, i) => `<circle cx="${44 + i * 11}" cy="33.5" r="0.85" fill="rgba(226,232,240,0.55)"/>`).join('');
@@ -129,48 +250,41 @@
     const wake = isSub ? '' : `<path d="M348,38 Q356,40 358,44 M20,38 Q10,40 4,44" fill="none" stroke="rgba(125,211,252,0.5)" stroke-width="1.1"/>`;
     const rigging = isSub ? '' : `<line x1="106" y1="8" x2="210" y2="12" stroke="rgba(203,213,225,0.28)" stroke-width="0.6"/><line x1="210" y1="12" x2="322" y2="26" stroke="rgba(203,213,225,0.22)" stroke-width="0.6"/>`;
     const boats = isSub ? '' : `<path d="M138,26.5 q7,-2.4 14,0 q-2,2.6 -7,2.6 q-5,0 -7,-2.6 Z" fill="#64748b" stroke="#cbd5e1" stroke-width="0.6"/>`;
-    const flag = '';
-    const CLASS_FEATURES = {
-      yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/>',
-      super_yamato_bb: '<rect x="196" y="4" width="26" height="7" fill="#64748b" stroke="#f8fafc"/>',
-      fuso_bb: '',
-      ise_bb: '',
-      nagato_bb: '',
-      kongo_bb: '',
-      kongo_1935_bb: '',
-      shokaku_cv: '',
-      akagi_cv: '',
-      akagi_3deck_cv: '<path d="M60,13 L250,13 L250,16 L60,16 Z" fill="#64748b"/><path d="M250,16 L300,19 L300,22 L250,22 Z" fill="#64748b"/><path d="M300,22 L335,25 L335,28 L300,28 Z" fill="#64748b"/>',
-      kaga_cv: '',
-      kaga_3deck_cv: '<path d="M60,13 L250,13 L250,16 L60,16 Z" fill="#64748b"/><path d="M250,16 L300,19 L300,22 L250,22 Z" fill="#64748b"/><path d="M300,22 L335,25 L335,28 L300,28 Z" fill="#64748b"/>',
-      taiho_cv: '',
-      shinano_cv: '',
-      hosho_cv: '',
-      ryujo_cv: '',
-      tone_ca: '',
-      mogami_ca: '',
-      mogami_cl: '',
-      takao_ca: '',
-      sendai_cl: '',
-      yubari_cl: '',
-      akizuki_dd: '',
-      i400_ss: '',
-      kohyoteki_ss: '',
-      lexington_cv: '',
-      essex_cv: '',
-      iowa_bb: '',
-      atlanta_cl: ''
+    // 艦級プロファイルの艤装追加・消去（cover は背景色で消す）
+    const featureSvg = (f) => {
+      const [kind, a, b, c, d, e, g] = f;
+      switch (kind) {
+        case 'cover': return r(a, b, c, d, '#081c30', 'none', 0);
+        case 'rect': return r(a, b, c, d, '#52657a', '#cbd5e1', 0.5);
+        case 'deck': return r(a, b, c, d, '#64748b', '#e2e8f0', 0.4);
+        case 'turret': return turret(a, b, c, d, e, g || 14, 1.2);
+        case 'single': return singleTurret(a, b, c, d, e, g || 11, 1.1);
+        case 'funnel': return funnel(a, b, c, d);
+        case 'sfunnel': return straightFunnel(a, b, c, d);
+        case 'cfunnel': return curvedFunnel(a, b, c, d);
+        case 'mast': return mast(a, b, c, d || 4);
+        case 'radar': return radar(a, b, c || 6, d || 4);
+        case 'torp': return torpTube(a, b, c || 13);
+        case 'line': return l(a, b, c, d, '#94a3b8', 0.9);
+        default: return '';
+      }
     };
-    const details = portholes + deckLine + wake + rigging + boats + flag + (CLASS_FEATURES[classKey] || '');
-    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${(shapes[layout] || shapes.aux)().replaceAll("fill=\"#475569\"", 'fill="url(#hullGrad)"')}${details}</svg>`;
+    const details = portholes + deckLine + wake + rigging + boats;
+    const profileSvg = (profile.add || []).map(featureSvg).join('');
+    const sx = Math.min(1, Math.max(0.6, Number(profile.sx) || 1));
+    const hullSvg = (shapes[layout] || shapes.aux)().replaceAll('fill="#475569"', 'fill="url(#hullGrad)"');
+    const scaled = sx === 1 ? hullSvg + details + profileSvg
+      : `<g transform="translate(180 0) scale(${sx} 1) translate(-180 0)">${hullSvg}${details}${profileSvg}</g>`;
+    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${scaled}</svg>`;
   }
 
 
-  function buildShipSilhouetteSvg(layout, st = {}) {
+  function buildShipSilhouetteSvg(layout, st = {}, classKey = '') {
+    layout = silhouetteLayoutFor(layout, classKey);
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
     const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
-    const isCv = ['cv', 'cv_us', 'cvl'].includes(layout);
-    const isHeavy = ['bb', 'bb_us', 'bb_uk', 'bb_de', 'ca', 'ca_mogami', 'ca_furutaka', 'ca_us', 'ca_us_4t', 'ca_tone', 'cs'].includes(layout);
+    const isCv = ['cv', 'cv_us', 'cvl', 'cve'].includes(layout);
+    const isHeavy = ['bb', 'bb_us', 'bb_uk', 'bb_de', 'ca', 'ca_mogami', 'ca_furutaka', 'ca_us', 'ca_us_4t', 'ca_tone', 'cs', 'tanker', 'transport', 'lsv'].includes(layout);
     const isSub = ['ss', 'ss_midget'].includes(layout);
     const hullColor = absList >= 20 ? '#ff4d4f' : absList >= 12 ? '#faad14' : '#38bdf8';
     const crossHull = isSub
@@ -181,7 +295,7 @@
           ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
           : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`;
     const listSvg = `<svg class="list-svg" viewBox="0 0 76 50"><line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/><g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossHull}</g><rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/><line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/><text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text></svg>`;
-    return `${buildSideSilhouetteOnly(layout)}${listSvg}`;
+    return `${buildSideSilhouetteOnly(layout, classKey)}${listSvg}`;
   }
 
   function openShipDetailModal(fleet, ship, battleState) {
@@ -200,7 +314,7 @@
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st)}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
@@ -300,7 +414,7 @@
         return sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf;
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[lay] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[lay]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
@@ -381,6 +495,9 @@
   }
 
   global.SolomonTacticalUI = {
+    buildSideSilhouetteOnly,
+    silhouetteLayoutFor,
+    CLASS_SILHOUETTE_PROFILES,
     openShipDetailModal,
     renderCatalogModal,
     openOutcomeModal,

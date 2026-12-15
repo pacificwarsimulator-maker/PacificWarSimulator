@@ -368,10 +368,14 @@
       if (cat === 'infantryWeapon' || cat === 'armor') screenEquipmentPower += fire + cnt * 2;
       if (cat === 'armor' || (sp.speedMul || 1) > 1.2) mobilityPower += cnt * (cat === 'armor' ? 8 : 3);
     });
-    // 上陸用舟艇は輸送手段であり戦闘兵科ではない。舟艇数が多くても
-    // 歩兵部隊が「上陸舟艇」扱いになって待機命令・占領不可にならないよう除外する。
-    const dominantBranch = Object.entries(counts).filter(([cat]) => cat !== 'landingCraft').sort((a, b) => b[1] - a[1])[0]?.[0]
-      || ({engineer:'heavyMachinery',recon:'recon',signals:'signals',medical:'medical',security:'security',armor:'armor',artillery:'artillery',logistics:'logistics'}[unit?.category] || 'infantryWeapon');
+    // 上陸用舟艇・軍馬・トラック等の輸送手段は戦闘兵科ではない。数が多くても
+    // 未分割の師団が「輜重」扱いになって待機命令・占領不可にならないよう、
+    // 明示された部隊カテゴリを優先し、輸送・支援装備は支配兵科の判定から外す。
+    const explicitBranch = ({infantry:'infantryWeapon',engineer:'heavyMachinery',recon:'recon',signals:'signals',medical:'medical',security:'security',armor:'armor',artillery:'artillery',logistics:'logistics',antiAir:'antiAir'}[unit?.category] || null);
+    const nonCombatCats = new Set(['landingCraft', 'logistics', 'heavyMachinery', 'recon', 'signals', 'medical', 'security']);
+    const combatDominant = Object.entries(counts).filter(([cat]) => !nonCombatCats.has(cat)).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const dominantBranch = explicitBranch || combatDominant
+      || Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'infantryWeapon';
     return {
       counts, powerByBranch, dominantBranch, branchLabel: BRANCH_LABELS[dominantBranch] || '歩兵',
       artilleryPower, screenEquipmentPower, mobilityPower, equipmentCount,
