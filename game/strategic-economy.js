@@ -477,6 +477,42 @@
       });
       parsed[qk] = parsed[qk].filter((job) => job && typeof job === 'object');
     });
+    // 編成ジョブの異常値正規化: 人的資源・熟練工・装備を有限非負へ
+    // （負数のまま取消・中断すると返還表示やプールが壊れるため。v2維持）
+    const nonNeg = (v) => Math.max(0, numOr(v, 0));
+    (parsed.facilityQueue || []).forEach((job) => {
+      if (!job || job.kind !== 'unitFormation') return;
+      ['manpower', 'supportManpower', 'skilledNeed', 'mainSkilledNeed', 'supportSkilledNeed']
+        .forEach((k) => { if (job[k] !== undefined) job[k] = nonNeg(job[k]); });
+      ['equipmentFill', 'mainEquipmentFill'].forEach((k) => {
+        if (job[k] !== undefined) job[k] = Math.max(0, Math.min(1, numOr(job[k], 1)));
+      });
+      const normEq = (eq) => {
+        if (!eq || typeof eq !== 'object') return {};
+        Object.keys(eq).forEach((k) => { eq[k] = nonNeg(eq[k]); if (!eq[k]) delete eq[k]; });
+        return eq;
+      };
+      job.equipment = normEq(job.equipment);
+      if (job.supportEquipment && typeof job.supportEquipment === 'object') {
+        Object.keys(job.supportEquipment).forEach((k) => { job.supportEquipment[k] = normEq(job.supportEquipment[k]); });
+      }
+      if (job.supportEquipmentFills && typeof job.supportEquipmentFills === 'object') {
+        Object.keys(job.supportEquipmentFills).forEach((k) => {
+          job.supportEquipmentFills[k] = Math.max(0, Math.min(1, numOr(job.supportEquipmentFills[k], 1)));
+        });
+      }
+    });
+    // 駐留部隊の組織率・兵力を範囲内へ（orgPct未正規化だと返還率・戦力が異常値になる）
+    (parsed.bases || []).forEach((b) => {
+      (b?.groundUnits || []).forEach((u) => {
+        if (!u || typeof u !== 'object') return;
+        u.orgPct = Math.max(0, Math.min(100, numOr(u.orgPct, 100)));
+        u.manpower = nonNeg(u.manpower);
+        if (u.establishment !== undefined) u.establishment = nonNeg(u.establishment);
+        if (u.skilledInvested !== undefined) u.skilledInvested = nonNeg(u.skilledInvested);
+        if (u.equipmentFill !== undefined) u.equipmentFill = Math.max(0, Math.min(1, numOr(u.equipmentFill, 1)));
+      });
+    });
     // 旧セーブ補完: 新陣営（ソ連等）の faction 状態と外交関係値を補う（saveFormatVersion は2のまま）
     if (!parsed.factions || typeof parsed.factions !== 'object') parsed.factions = {};
     (getLogi().ALL_FACTIONS || []).forEach((code) => {

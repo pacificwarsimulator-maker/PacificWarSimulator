@@ -3699,6 +3699,91 @@ try {
 } catch (e) { check('編成取消/合併/支援付属/AI兵科/解散返還率回帰', false, e.stack); }
 
 
+// 編成・解散監査修正の回帰（2026-12-16）
+try {
+  const histR = globalThis.SolomonHistorical;
+  // 師団支援付属: 熟練工二重計上なし・付属装備配分
+  const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histR.ensureHistoricalSystems(stR);
+  stR.stockpile.weapons = { type92_hmg: 500, type38_75mm: 200, truck: 200, bulldozer: 10, jp_cavalry: 10 };
+  const tokyoR = stR.bases.find((b) => b.id === 'tokyo');
+  const beforeR = tokyoR.groundUnits.length;
+  const formR = histR.startUnitFormation(stR, 'tokyo', 'infantry_division', { withSupport: true });
+  histR.completeUnitFormation(stR, formR.job, [], 'JP');
+  const addedR = tokyoR.groundUnits.slice(beforeR);
+  check('監査修正: 師団付属の熟練工計上は消費873と一致（1186でない）',
+    addedR.reduce((a, u) => a + (u.skilledInvested || 0), 0) === 873
+    && addedR.find((u) => u.category === 'infantry').skilledInvested === 560);
+  check('監査修正: 付属装備は各付属部隊へ配分される',
+    addedR.find((u) => u.category === 'engineer').equipment.bulldozer === 1
+    && addedR.find((u) => u.category === 'recon').equipment.jp_cavalry === 2
+    && !addedR.find((u) => u.category === 'infantry').equipment.bulldozer);
+  // 拠点喪失後の取消拒否
+  const formR2 = histR.startUnitFormation(stR, 'osaka', 'infantry_battalion');
+  stR.bases.find((b) => b.id === 'osaka').owner = 'US';
+  check('監査修正: 拠点喪失後の編成取消は拒否される',
+    formR2.ok && !histR.cancelUnitFormation(stR, formR2.job.id).ok);
+  // 合併: 無関係0名部隊を消さない・定員保存
+  const stR2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histR.ensureHistoricalSystems(stR2);
+  const tokyoR2 = stR2.bases.find((b) => b.id === 'tokyo');
+  tokyoR2.groundUnits = [
+    { id: 'ra', owner: 'JP', name: '甲', category: 'infantry', manpower: 11000, orgPct: 80, experience: 50, equipment: {}, establishment: 12000, skilledInvested: 100 },
+    { id: 'rb', owner: 'JP', name: '乙', category: 'infantry', manpower: 3000, orgPct: 80, experience: 50, equipment: {}, establishment: 3000, skilledInvested: 90 },
+    { id: 'rc', owner: 'JP', name: '丙砲', category: 'artillery', manpower: 0, orgPct: 80, experience: 50, equipment: { type38_75mm: 5 }, establishment: 600 },
+  ];
+  histR.mergeGroundUnits(stR2, 'tokyo', 'rb');
+  check('監査修正: 合併で無関係な0名部隊が消えず定員・熟練工合計が保存される',
+    tokyoR2.groundUnits.some((u) => u.id === 'rc')
+    && tokyoR2.groundUnits.filter((u) => ['ra', 'rb'].includes(u.id)).reduce((a, u) => a + u.establishment, 0) === 15000
+    && tokyoR2.groundUnits.filter((u) => ['ra', 'rb'].includes(u.id)).reduce((a, u) => a + u.skilledInvested, 0) === 190);
+  // 敵同拠点（groundBattle非active）では解散・合併不可、can判定と一致
+  stR2.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
+  const pairR = histR.pair(stR2, 'JP', 'US'); if (pairR) pairR.war = true;
+  tokyoR2.groundBattle = null;
+  tokyoR2.groundUnits.push({ id: 're', owner: 'US', name: '敵', category: 'infantry', manpower: 2000, orgPct: 80, experience: 50, equipment: {}, establishment: 2000 });
+  check('監査修正: 敵同拠点では解散・合併不可（can判定共通）',
+    !histR.canDisbandGroundUnit(stR2, 'tokyo', 'ra').ok
+    && !histR.canMergeGroundUnits(stR2, 'tokyo', 'ra').ok
+    && !histR.disbandGroundUnit(stR2, 'tokyo', 'ra').ok);
+  // 返還実額・上限超過プール切り下げなし
+  const mobR = stR2.historical.mobilization.JP;
+  const capR = histR.mobilizationCap('JP', 'manpower', mobR.level);
+  mobR.manpower = capR + 5000;
+  const addedRefund = histR.refundManpower(stR2, 'JP', { manpower: 1000 });
+  check('監査修正: 返還で上限超過プールが切り下げられず実加算額が返る',
+    mobR.manpower === capR + 5000 && addedRefund.manpower === 0);
+  // AI装備: 候補なし陣営の抽象充足・CN歩兵に騎兵なし・UK偵察にjp_cavalryなし
+  const stR3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histR.ensureHistoricalSystems(stR3);
+  const ukBaseR = stR3.bases.find((b) => b.owner === 'UK' && (b.tier || 3) <= 2);
+  const ukForm = histR.startUnitFormation(stR3, ukBaseR.id, 'infantry_regiment');
+  const ukRecon = histR.startUnitFormation(stR3, ukBaseR.id, 'recon');
+  const cnBaseR = stR3.bases.find((b) => b.owner === 'CN' && (b.tier || 3) <= 2);
+  const cnForm = histR.startUnitFormation(stR3, cnBaseR.id, 'infantry_regiment');
+  check('監査修正: AI候補なしカテゴリは抽象充足で低充足にならない',
+    ukForm.ok && ukForm.job.equipmentFill >= 0.99);
+  check('監査修正: AI支援装備が全陣営jp_cavalryにならない',
+    ukRecon.ok && !ukRecon.job.equipment.jp_cavalry);
+  check('監査修正: CN歩兵連隊に騎兵装備が混ざらない',
+    cnForm.ok && !cnForm.job.equipment.cn_cavalry);
+  // category欠落ジョブは半分返還＋ログ
+  const logsR = [];
+  histR.completeUnitFormation(stR3,
+    { id: 'badR', kind: 'unitFormation', category: 'unknown_cat', baseId: 'tokyo', owner: 'JP', label: '不明編成', manpower: 1000, supportManpower: 0, skilledNeed: 100, equipment: {} },
+    logsR, 'JP');
+  check('監査修正: category欠落ジョブは無言消滅せず中断ログが出る',
+    logsR.some((l) => l.includes('編成中断')));
+  // 解散返還率の実範囲
+  const loR = histR.disbandRefundRates({ orgPct: 0, experience: 0 });
+  const hiR = histR.disbandRefundRates({ orgPct: 100, experience: 100 });
+  check('監査修正: 解散返還率実範囲（人的32.5〜72.5%・装備42.5〜87.5%）',
+    Math.abs(loR.manpowerRate - 0.325) < 1e-9 && Math.abs(hiR.manpowerRate - 0.725) < 1e-9
+    && Math.abs(loR.equipmentRate - 0.425) < 1e-9 && Math.abs(hiR.equipmentRate - 0.875) < 1e-9);
+} catch (e) { check('編成・解散監査修正回帰', false, e.stack); }
+
+
+
 console.log('[wiki] ゲーム内wiki回帰');
 try {
   const wiki = globalThis.SolomonWiki;
@@ -3713,6 +3798,14 @@ try {
     wiki.searchEntries('禁輸').some((e) => e.id === 'embargo')
     && wiki.searchEntries('存在しない用語xyz').length === 0
     && wiki.searchEntries('', 'tutorial').every((e) => e.cat === 'tutorial'));
+  check('wiki: 複数キーワードAND検索（半角・全角空白）',
+    wiki.searchEntries('禁輸 石油').some((e) => e.id === 'embargo')
+    && wiki.searchEntries('禁輸　石油').some((e) => e.id === 'embargo')
+    && wiki.searchEntries('禁輸 存在しない用語xyz').length === 0);
+  const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('wiki: 検索欄を再描画せず部分更新する（IME変換保護）',
+    wikiSrc.includes('updateWikiResults') && wikiSrc.includes('id="wiki-count"')
+    && !wikiSrc.includes('scrollIntoView'));
   const wikiHtml = wiki.renderWikiHtml({ query: '', cat: 'all' });
   check('wiki: 目次・検索欄・全項目が描画される',
     wikiHtml.includes('id="wiki-search"') && wikiHtml.includes('data-wiki-jump="purpose"')

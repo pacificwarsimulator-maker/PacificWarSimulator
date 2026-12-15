@@ -17,7 +17,8 @@
     ]),
     E('intro', 'victory', '勝敗・中間目標・最終判定', 'スコア 中間目標 最終判定 勝利 大勝利', [
       '外交画面に戦略スコアと中間目標6件（華北の確保、南方資源圏、防衛圏の形成、大陸打通、内南洋の保持、本土防衛）が表示されます。',
-      '最終判定は1949年（または本土過半喪失時）です。勝利は本土5/6保持＋南方1拠点以上＋中間目標3件以上＋スコア1000以上、大勝利は南方2拠点以上＋目標4件以上＋1180以上が目安です。',
+      '最終判定は1949年です。勝利は本土主要6拠点（京浜・大阪・呉・横須賀・中京・佐世保）の5/6保持＋南方1拠点以上＋中間目標3件以上＋スコア1000以上、大勝利も本土5/6保持が前提で南方2拠点以上＋目標4件以上＋1180以上です。南方の対象はパレンバン・バタビア・シンガポール・マニラの4拠点です。',
+      '・早期敗北もあります。本土保持が2/6以下、または京浜を失って本土3/6以下になると、その時点で敗北判定になります。',
       '・対米英開戦を見送り続けた場合は最大で引き分けです。無操作では勝てないよう調整されています。',
       '・判定後もサンドボックスとして継続できます。'
     ]),
@@ -31,7 +32,7 @@
       '・敵情報は接触精度で制限されます。精度が低い敵艦隊は艦種構成まで分かりません。'
     ]),
     E('basic', 'layers', '情報レイヤー（勢力・航空・制海・索敵・補給）', 'レイヤー 勢力 航空 制海 索敵 補給', [
-      '地図右のボタンで5つのレイヤーを切り替えます。勢力＝勢力圏、航空＝航空行動半径、制海＝海域の制海状況、索敵＝索敵圏、補給＝補給線と貿易流量です。',
+      '地図右のボタンで5つのレイヤーを個別にオン／オフできます（独立トグルなので同時表示も可能です）。勢力＝勢力圏、航空＝航空行動半径、制海＝海域の制海状況、索敵＝索敵圏、補給＝補給線と貿易流量です。',
       '補給レイヤーでは貿易航路が禁輸レベルで色変化し、定期船団・陸路輸送の流れが見えます。詰まっている航路の確認に使ってください。'
     ]),
     E('basic', 'select', '拠点・艦隊・部隊の選択', '選択 詳細パネル 拠点 艦隊 部隊', [
@@ -44,11 +45,11 @@
       '・都市人口も糧食・真水を消費します。占領地が増えるほど補給負担も増えます。'
     ]),
     E('economy', 'trade', '貿易・輸入交渉', '貿易 輸入 外交画面 契約 プール', [
-      '外交画面で各国との資源輸入量を交渉できます。配送量は契約量・交渉上限・船腹・相手国輸出プール残量の最小値で決まります。',
+      '外交画面で各国との資源輸入量を交渉できます。配送量は、まず「契約量と交渉上限の小さい方」に船腹・輸送効率の係数を掛けた希望量を求め、輸出枠（民需の輸出余力）を超える分は比例配分で削られ、最後に相手国輸出プール残量で頭打ちになります。単純な最小値ではありません。',
       '輸入は港に届きます。港が満杯だと入り切らない分は戻るため、受け入れ港の空きと定期輸送の配分も見てください。'
     ]),
     E('economy', 'embargo', '禁輸ラダー', '禁輸 許可制 部分禁輸 資産凍結 石油禁輸', [
-      '対日禁輸は段階制です：Lv1許可制、Lv2部分禁輸、Lv3資産凍結、Lv4石油禁輸。外交判断（仏印進駐など）が段階を進めることがあります。',
+      '対日禁輸は段階制です。Lv1許可制（三国同盟で米英が発動。戦略物資は50%、その他は85%に制限）、Lv2部分禁輸（北部仏印進駐で米英蘭が発動。鉄鋼・鉄鉱・ボーキサイト・アルミ・屑鉄・工作機械は25%、原油70%、その他60%）。Lv3資産凍結は現行の外交判断では到達せず、南部仏印進駐で一気にLv4全面禁輸となり、米英蘭豪からの全品目の輸入が停止します。',
       '禁輸で輸入が細る前に備蓄と代替供給先（南方資源圏）を用意するのが、1935年開始の大きな流れです。'
     ]),
     E('economy', 'allocation', '国家配分', '国家配分 鉄鋼配分 船腹配分', [
@@ -65,7 +66,7 @@
     ]),
     E('diplomacy', 'relations', '外交状態', '外交 関係 同盟 傀儡 中立 交戦', [
       '国同士の関係は同盟・共同交戦・中立・傀儡・統一戦線・敵対などで表されます。通行・基地使用権（access）だけでは同盟扱いになりません。',
-      '年代で自動的に開戦するのではなく、外交判断の積み重ねで情勢が動きます。南部仏印進駐を見送れば1941年12月に自動開戦はしません。'
+      '対米英については年代で自動開戦しません。南部仏印進駐を見送れば1941年12月に自動開戦はせず、外交判断の積み重ねで情勢が動きます。ただし日中戦争（1937年7月）や欧州戦争（1939年9月の独英仏開戦、1941年6月の独ソ戦など）は歴史イベントで年代どおり始まります。'
     ]),
     E('diplomacy', 'decisions', '判断イベント（実行／見送り／保留）', '判断イベント 仏印 三国同盟 泰緬鉄道 保留', [
       '汪兆銘政権、北部・南部仏印進駐、三国同盟、日ソ中立条約、タイ通行要求、泰緬鉄道、艦艇改装などの判断がモーダルで提示されます。',
@@ -88,12 +89,12 @@
     E('land', 'formation', '部隊編成・解散・合併', '編成 解散 合併 歩兵師団 支援付属', [
       '自軍拠点詳細から通常兵科（歩兵・砲兵・機甲・騎兵・対空・輜重）と支援兵科を新規編成できます。人的資源・熟練工・装備を消費し、訓練期間があります。',
       '装備が不足すると充足率が下がり品質・戦力が逓減します。編成中ジョブは取消でき、進捗に応じて返還されます。',
-      '・解散は人的資源・装備の一部返還。返還率は組織率・経験で変わります。交戦中・行軍中・前線では解散できません。',
+      '・解散は自軍拠点に駐留する部隊のみ可能です。人的資源・熟練工・装備の一部が返還され、返還率は組織率・経験で変わります（人的資源32.5〜72.5%・装備42.5〜87.5%）。交戦相手が同拠点にいる場合・行軍中・乗船中・自軍拠点以外（前線・占領地）では解散できません。合併も同じ条件です。',
       '・同拠点・同兵科の部隊は合併できます。「歩兵師団（支援付属）」は工兵・偵察・通信・衛生が付属します。'
     ]),
     E('land', 'support', '支援兵科', '工兵 偵察 通信 衛生 治安', [
       '工兵・偵察・通信・衛生・治安の5兵科です。現地にいること自体で効果が働き、命令は増えません。',
-      '・工兵：要塞化割引、地雷除去、鉄道復旧・工事、港湾/飛行場拡張の前提。',
+      '・工兵：要塞化割引、地雷除去、鉄道復旧・工事。港湾/飛行場拡張はLv2以上への大規模拡張でのみ工兵500名以上が前提で、Lv1への拡張には不要です。鉄道工事・復旧にも工兵500名以上が必要です。',
       '・偵察：作戦命令画面の敵推定精度が上がります。通信：組織率回復と砲撃連携。衛生：損害の一部が後送され復帰。治安：占領地治安と鉄道破壊工作の抑制。'
     ]),
     E('land', 'railway', '鉄道・陸路輸送', '鉄道 公路 連絡船 軌間 複線 改軌 隘路', [
@@ -110,12 +111,14 @@
       '同一海域の複数艦隊は一つの戦闘として扱われ、複数海戦は順番に選択します。終了後は作戦報告でフェーズ時系列・艦別戦果・被ダメージ発生源別内訳を確認できます。'
     ]),
     E('naval', 'landing', '強襲上陸・浜辺処理', '上陸 強襲上陸 浜辺処理 輸送船 上陸用舟艇', [
-      '揚陸部隊を搭載した艦隊が非同盟拠点の45nm以内に来ると強襲上陸と上陸準備砲撃のボタンが出ます。',
-      '揚陸上限は輸送船・特殊船・上陸用舟艇が主役で、戦闘艦のみでは奇襲規模（最大360名）です。浜辺処理は1日受入量で制限され、準備砲撃で突破が進みます。'
+      '強襲上陸と上陸準備砲撃のボタンは、揚陸部隊を搭載し、入港しておらず、上陸可能な非同盟拠点の45nm以内にいる艦隊にだけ出ます。入港中や部隊を積んでいない艦隊には出ません。',
+      '揚陸上限は輸送船・特殊船・上陸用舟艇が主役で、戦闘艦のみでは奇襲規模（最大360名）です。浜辺処理は1日量ではなく、1ターン（3日）あたりの共有受入上限で制限されます（同じ拠点へ複数艦隊で揚陸しても上限は合算で効きます）。準備砲撃で受入効率と突破が進みます。'
     ]),
     E('naval', 'catalog', '識別図譜', '識別図譜 艦影 装甲 兵器', [
-      '識別図譜では艦艇・航空機・陸上兵器の諸元、装甲（mm表記）、シルエット、区画、調達区分を確認できます。',
-      '1935年時点で存在しない兵器は開戦前情報に含まれません。開発が進むと識別情報も増えます。'
+      '識別図譜は艦艇・潜水艦／航空機／陸上兵器の3分類で、自軍・同盟軍・敵軍（識別済）のタブで切り替えます。',
+      '・艦艇：艦影シルエット、速力・兵装・装甲（mm表記）、区画表示（上部／下部×前部／中部／後部）を確認できます。',
+      '・航空機：性能諸元と派生型の系譜を確認できます。陸上兵器：諸元と調達区分（国内生産／輸入購入／外国供与／鹵獲）を確認できます。',
+      '・敵軍タブでは調達区分は出ても供給元は伏せられます（「供給元不明」表示）。1935年時点で存在しない兵器は開戦前情報に含まれません。開発が進むと識別情報も増えます。'
     ]),
     E('air', 'recon', '扇形索敵・二段索敵', '索敵 扇形 二段索敵 方位 距離', [
       '基地・空母の航空作戦パネルから、中心方位・進出距離・扇の開き角・索敵線数（最大8線、1線1機）を設定して発進します。設定中はマップにプレビュー扇形が出ます。',
@@ -126,16 +129,16 @@
       '直掩/護衛配分は0/25/50/75/100%の5段階。爆装⇔雷装転換は1時間かかります。空母は無線封止中は発進できません。'
     ]),
     E('air', 'standing', '常設命令5任務', '常設命令 索敵 敵艦隊攻撃 敵基地空爆 対潜哨戒 防空', [
-      '基地・空母ごとに常設命令を1つ設定でき、3日間毎日自動で回ります。任務は索敵、敵艦隊攻撃、敵基地空爆、対潜哨戒、防空戦闘の5種です。',
+      '基地・空母ごとに常設命令を1つ設定でき、解除するか損耗率上限に達するまで毎日自動で回り続けます（3日で終わるわけではありません）。任務は索敵、敵艦隊攻撃、敵基地空爆、対潜哨戒、防空戦闘の5種です。',
       '手動発進と併用できます。損耗率上限で自動中止します。防空戦闘は直掩100%だと迎撃機が出ない点に注意してください。'
     ]),
     E('air', 'doctrine', '偵察ドクトリン', '偵察ドクトリン 電探 CIC 水上偵察機', [
       '偵察は未熟な思想から始まり、技術ツリーと戦訓ツリーで進化します。日本は水上偵察機、米は艦上機と電探/CICが先行します。',
-      '索敵線上限、発見率・接触精度、触接持続、夜間索敵、防空探知などに効きます。戦訓ポイントは実戦で得るため、平時研究だけでは戦訓段階は進みません。'
+      '索敵線上限、発見率・接触精度、触接持続、夜間索敵、防空探知などに効きます。戦訓ポイントは実戦のほか、基地・艦隊演習や歴史イベント、同盟国への供与などでも得られます。平時研究だけでは戦訓段階は進みませんが、演習を回せば平時でも少しずつ貯まります。'
     ]),
     E('tech', 'trees', '技術ツリー・戦訓ツリー', '技術 戦訓 研究枠', [
       '技術・戦訓画面で研究を指定します。研究枠には上限があり、空き枠を放置すると遅れます。',
-      '戦訓ツリーは実戦で得る戦訓ポイントで進みます。偵察ドクトリンなど、技術と戦訓の両方に項目があります。'
+      '戦訓ツリーは戦訓ポイントで進みます。ポイントは実戦・演習・歴史イベント・同盟国供与などで得られます。偵察ドクトリンなど、技術と戦訓の両方に項目があります。'
     ]),
     E('tech', 'weapons', '陸海空兵器開発ツリー', '兵器開発 陸軍 海軍 航空 派生型', [
       '兵器開発は陸軍・海軍・航空で独立したツリーです。零戦一一型から各派生型へ、という系譜で開発が進みます。',
@@ -147,12 +150,13 @@
     ]),
     E('china', 'procurement', '中国軍の調達区分', '中国 調達 国内生産 輸入 供与 鹵獲', [
       '中華民国軍の兵器は国内生産／輸入購入／外国供与／鹵獲に区分されます。戦車・高射砲・対戦車砲などは国内生産できず、輸入・供与で届きます。',
-      '外交画面「中国軍の兵器調達」欄で納入状況と累計を確認できます。識別図譜にも調達区分と供給元が出ます。'
+      '外交画面「中国軍の兵器調達」欄で納入状況と累計を確認できます。識別図譜にも調達区分が出ますが、敵軍タブでは供給元は伏せられます。鹵獲は共産党軍だけの調達経路で、国民党軍にはありません。'
     ]),
     E('china', 'aid-routes', '援蒋ルート', '援蒋ルート ビルマ ハンプ 西北 香港 仏印', [
       'ソ連供与は西北ルート、米英供与は香港・仏印・ビルマ・ハンプ空輸の開閉に連動します。ルートを遮断すると納入が止まります。',
       '輸入購入は上海・広州などの港湾支配に依存し、開戦後は沿岸封鎖で細ります。港を全て失えば輸入は停止します。',
-      '・共産党軍は鹵獲主体です。日本軍拠点を奪取すると敵装備の一部が鹵獲装備へ転換されます。'
+      '・共産党軍は鹵獲主体です。日本軍拠点を奪取すると敵装備の一部が鹵獲装備へ転換されます（統一戦線期には国民党からの限定的供与もあります）。',
+      '・重慶を失うと、援蒋ルートが開いていてもソ連・米英からの供与は止まります。輸入購入は港湾支配のみで判定され、重慶喪失では止まりません。'
     ]),
     E('glossary', 'terms1', '用語集：戦略・経済', '用語 備蓄プール 船腹 動員 禁輸', [
       '・備蓄プール：生産した装備の在庫。編成・補充・現地改修で消費します。',
@@ -164,7 +168,7 @@
       '・組織率：部隊の戦闘継続能力。戦闘・行軍で下がり、休養・通信・補給で回復します。',
       '・突破度：陸戦で防衛線が崩れる度合い。0〜24膠着、50〜74突破口形成、100崩壊。',
       '・接触精度：敵艦隊情報の確度。低いと艦種構成や規模が分かりません。',
-      '・浜辺処理：上陸部隊を1日に受け入れられる量。輸送船と上陸用舟艇が要ります。',
+      '・浜辺処理：上陸部隊を1ターン（3日）に受け入れられる共有上限。輸送船と上陸用舟艇が要ります。',
       '・直掩：味方艦隊・基地上空の防空戦闘機。護衛は攻撃隊に随伴する戦闘機です。'
     ]),
     E('tutorial', 'first-steps', 'チュートリアル1：開始直後にやること', 'チュートリアル 開始 研究 貿易', [
@@ -190,43 +194,73 @@
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const catLabel = (id) => (CATEGORIES.find((c) => c[0] === id) || [id, id])[1];
   function searchEntries(query, cat) {
-    const q = String(query || '').trim().toLowerCase();
+    // 半角・全角空白で分割した複数キーワードのAND検索
+    const terms = String(query || '').toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
     return ENTRIES.filter((e) => (!cat || cat === 'all' || e.cat === cat)
-      && (!q || `${e.title} ${e.keywords} ${e.body.join(' ')} ${catLabel(e.cat)}`.toLowerCase().includes(q)));
+      && terms.every((t) => `${e.title} ${e.keywords} ${e.body.join(' ')} ${catLabel(e.cat)}`.toLowerCase().includes(t)));
+  }
+  function chipsHtml(st) {
+    return [['all', 'すべて']].concat(CATEGORIES).map(([id, label]) =>
+      `<button type="button" class="wiki-chip ${(!st.cat || st.cat === 'all' ? id === 'all' : st.cat === id) ? 'active' : ''}" data-wiki-cat="${esc(id)}">${esc(label)}</button>`).join('');
+  }
+  function tocHtml(list) {
+    return list.map((e) => `<button type="button" class="wiki-toc-item" data-wiki-jump="${esc(e.id)}">${esc(catLabel(e.cat))}：${esc(e.title)}</button>`).join('')
+      || '<div class="wiki-empty">目次なし</div>';
+  }
+  function articlesHtml(list) {
+    return list.length ? list.map((e) =>
+      `<article class="wiki-entry" id="wiki-entry-${esc(e.id)}"><h3>${esc(e.title)}<span class="wiki-entry-cat">${esc(catLabel(e.cat))}</span></h3>${e.body.map((para) => `<p>${esc(para)}</p>`).join('')}</article>`).join('')
+      : '<div class="wiki-empty">該当する項目がありません。キーワードを変えてください。</div>';
   }
   function renderWikiHtml(state) {
     const st = state || {};
     const list = searchEntries(st.query, st.cat);
-    const chips = [['all', 'すべて']].concat(CATEGORIES).map(([id, label]) =>
-      `<button type="button" class="wiki-chip ${(!st.cat || st.cat === 'all' ? id === 'all' : st.cat === id) ? 'active' : ''}" data-wiki-cat="${id}">${esc(label)}</button>`).join('');
-    const toc = list.map((e) => `<button type="button" class="wiki-toc-item" data-wiki-jump="${e.id}">${esc(catLabel(e.cat))}：${esc(e.title)}</button>`).join('');
-    const articles = list.length ? list.map((e) =>
-      `<article class="wiki-entry" id="wiki-entry-${e.id}"><h3>${esc(e.title)}<span class="wiki-entry-cat">${esc(catLabel(e.cat))}</span></h3>${e.body.map((p) => `<p>${esc(p)}</p>`).join('')}</article>`).join('')
-      : '<div class="wiki-empty">該当する項目がありません。キーワードを変えてください。</div>';
-    return `<div class="wiki-tools"><input type="search" id="wiki-search" placeholder="キーワード検索（例：禁輸、上陸、索敵）" value="${esc(st.query || '')}" aria-label="wiki検索"><div class="wiki-count">${list.length}項目</div></div>`
-      + `<div class="wiki-chips">${chips}</div>`
-      + `<div class="wiki-layout"><nav class="wiki-toc" aria-label="目次">${toc || '<div class="wiki-empty">目次なし</div>'}</nav><div class="wiki-body" id="wiki-body">${articles}</div></div>`;
+    return `<div class="wiki-tools"><input type="search" id="wiki-search" placeholder="キーワード検索（例：禁輸 上陸 索敵）" value="${esc(st.query || '')}" aria-label="wiki検索"><div class="wiki-count" id="wiki-count">${list.length}項目</div></div>`
+      + `<div class="wiki-chips" id="wiki-chips">${chipsHtml(st)}</div>`
+      + `<div class="wiki-layout"><nav class="wiki-toc" id="wiki-toc" aria-label="目次">${tocHtml(list)}</nav><div class="wiki-body" id="wiki-body">${articlesHtml(list)}</div></div>`;
   }
   let wikiState = { query: '', cat: 'all' };
+  // 検索欄は再描画対象から外し、目次・本文・件数・チップだけを更新する。
+  // （日本語IME変換中に検索欄を作り直すと変換が壊れカーソルが飛ぶため）
+  function updateWikiResults() {
+    const list = searchEntries(wikiState.query, wikiState.cat);
+    const count = document.getElementById('wiki-count');
+    if (count) count.textContent = `${list.length}項目`;
+    const chips = document.getElementById('wiki-chips');
+    if (chips) {
+      chips.innerHTML = chipsHtml(wikiState);
+      chips.querySelectorAll('[data-wiki-cat]').forEach((el) => el.addEventListener('click', () => { wikiState.cat = el.dataset.wikiCat; updateWikiResults(); }));
+    }
+    const toc = document.getElementById('wiki-toc');
+    if (toc) {
+      toc.innerHTML = tocHtml(list);
+      toc.querySelectorAll('[data-wiki-jump]').forEach((el) => el.addEventListener('click', () => {
+        const bodyEl = document.getElementById('wiki-body');
+        const target = document.getElementById(`wiki-entry-${el.dataset.wikiJump}`);
+        // 祖先スクロールを動かさず、本文コンテナ内だけをスクロールする
+        if (bodyEl && target) bodyEl.scrollTo({ top: Math.max(0, target.offsetTop - 4) });
+      }));
+    }
+    const bodyEl = document.getElementById('wiki-body');
+    if (bodyEl) bodyEl.innerHTML = articlesHtml(list);
+  }
   function paintWiki() {
     const body = document.getElementById('wiki-modal-body');
     if (!body) return;
-    const prevSearch = document.getElementById('wiki-search');
-    const hadFocus = prevSearch && document.activeElement === prevSearch;
-    body.innerHTML = renderWikiHtml(wikiState);
-    const search = document.getElementById('wiki-search');
-    if (search) {
-      search.addEventListener('input', () => { wikiState.query = search.value; paintWiki(); });
-      if (hadFocus) { search.focus(); const v = search.value; search.setSelectionRange(v.length, v.length); }
+    let search = document.getElementById('wiki-search');
+    if (!search || !body.contains(search)) {
+      body.innerHTML = renderWikiHtml(wikiState);
+      search = document.getElementById('wiki-search');
+      if (search) search.addEventListener('input', () => { wikiState.query = search.value; updateWikiResults(); });
+    } else if (search.value !== wikiState.query) {
+      search.value = wikiState.query;
     }
-    body.querySelectorAll('[data-wiki-cat]').forEach((el) => el.addEventListener('click', () => { wikiState.cat = el.dataset.wikiCat; paintWiki(); }));
-    body.querySelectorAll('[data-wiki-jump]').forEach((el) => el.addEventListener('click', () => {
-      const target = document.getElementById(`wiki-entry-${el.dataset.wikiJump}`);
-      if (target) target.scrollIntoView({ block: 'start' });
-    }));
+    updateWikiResults();
   }
   function openWiki(cat) {
-    if (cat) wikiState = { query: '', cat };
+    // 開くたび検索状態を初期化する（前回の絞り込みが残ると「項目が消えた」と
+    // 誤解しやすく、参照用wikiでは再開位置を保持する価値が低いため）
+    wikiState = { query: '', cat: cat || 'all' };
     paintWiki();
     const modal = document.getElementById('wiki-modal');
     if (modal) modal.classList.add('open');

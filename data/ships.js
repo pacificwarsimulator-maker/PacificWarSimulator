@@ -979,8 +979,8 @@
   }
   // 1回の揚陸上限。輸送船・特殊船・高速輸送艦と上陸用舟艇が主役で、
   // 戦闘艦だけの即席上陸は小規模な奇襲（下限枠）に留まる。
-  // 浜辺処理能力（beachThroughput）は1日あたりの受入量として扱い、
-  // 準備度で受入効率が上がる。無準備では揚陸量・水際損害とも不利。
+  // 浜辺処理能力（beachThroughput）は1ターン（3日）の共有受入上限の基礎値で、
+  // beachBase×2×準備度係数が上限になる。準備度で受入効率が上がる。
   const throughputActive = (base, turn) => Boolean(base) && (base.landingThroughputUsedTurn === turn
     || (base.landingThroughputWindowEndTurn && turn <= base.landingThroughputWindowEndTurn && (base.landingThroughputUsedTurn || 0) <= turn));
   function computeLandingLift(fleet, base, factions = null, turn = 1, extraTroops = null, prepOverride = null) {
