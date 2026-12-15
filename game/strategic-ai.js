@@ -1003,7 +1003,6 @@
   }
 
   global.SolomonStrategicAI = {
-    AI_FACTION_DOCTRINES,
     processStrategicAITurn,
     runImportedReplenishment,
     importSupplyFactor,

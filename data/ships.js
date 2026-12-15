@@ -1446,7 +1446,8 @@
     if (state?.factions) {
       const fState = state.factions[fleet.owner];
       if (!(fState?.unlockedTechs || []).includes('jp_midget_sub')) return { ok: false, reason: '特殊潜航艇（甲標的）が未開発です。' };
-      const atWar = global.SolomonLogistics?.isAtWar ? global.SolomonLogistics.isAtWar(state, fleet.owner, targetBase.owner)
+      const atWar = global.SolomonHistorical?.isWarPair
+        ? global.SolomonHistorical.isWarPair(fleet.owner, targetBase.owner, state)
         : (state.declaredWars || []).some((w) => (w.a === fleet.owner && w.b === targetBase.owner) || (w.b === fleet.owner && w.a === targetBase.owner));
       if (targetBase.owner && targetBase.owner !== 'NEUTRAL' && !atWar) return { ok: false, reason: '非交戦国の拠点へは発進できません（先に宣戦布告が必要です）。' };
     } else if (!state?.hostileConfirmed) {
@@ -1486,11 +1487,10 @@
   }
 
   global.SolomonShips = {
-    FLEET_SIZE_RULES, SHIP_ROLE_DEFS, CARRIER_ROLES, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    mkClass, mkBuild, registerShipClasses, isAuxiliaryShipRole, AUX_LABELS,
+    FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
+    mkClass, mkBuild, registerShipClasses, AUX_LABELS,
     getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, DAMAGE_CATEGORIES,
-    resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
+    getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };
 })(window);

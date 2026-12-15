@@ -1357,6 +1357,5 @@
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
     unlockDoctrineByPlayer, setManualTorpedoType, isTorpedoUnlocked, toggleResearchFocus,
-    getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine, scoreAiTechNode
-  };
+    getUnitTrainingStatus, executeUnitTraining, advanceFactionResearchAndDoctrine, };
 })(window);

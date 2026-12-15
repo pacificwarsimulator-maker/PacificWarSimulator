@@ -90,3 +90,51 @@ lockをコミットすれば `npm ci`＋キャッシュで高速・再現可能�
 
 - スモークテスト全項目合格（保守性回帰4件追加）、ESLintクリーン、変更ファイル `node --check` 合格。
 - セーブ往復：損傷艦の区画復元、無傷艦の区画再生成、拠点257件・名称・燃料の復元を確認。
+
+## 提案部分の実装（2026-12-16、ゲームマスター承認）
+
+基準 `e5cfd754` から提案9項目を実施した。乱数消費順序を変える変更はない
+（抽出・分割は逐語移動で実行順序を維持）。`saveFormatVersion: 2` 維持。
+
+1. **drawStrategicMap レイヤー分割**: 1,147行→本体43行＋層8関数＋リンクヘルパー。
+   時刻固定（海路漸進生成の10ms予算がタイミング依存のため）した記録型ctxで
+   7ビューの描画コール列SHA-256ゴールデンを作成し、分割前後で完全一致。
+   本土標準ビュー分はスモーク回帰へ組み込み済み。
+2. **投影ファクトリ**: `map/map-helpers.js` に `createProjection(cfg)` を追加し
+   戦略・戦術の投影を共通化（戦術の動的中心はgetter、丸め・pad・経度正規化はcfg）。
+   描画ゴールデン不変。
+3. **逐語抽出**: `processStrategicTurn` 本体46行＋フェーズ7関数、
+   `resolveBaseGroundBattle` 本体132行＋フェーズ4関数。抽出時に露出した
+   フェーズ間変数（breakthroughDelta・attackerReserveCommitted・baseList・
+   リンクヘルパーの baseMap）は明示受け渡しへ修正（ESLint no-undef で検出）。
+4. **地理データ表分離**: `map/geo-data.js`（445行、`SolomonGeoData`）を新設。
+   戦術画面は戦略マップを使わないため index.html へは追加していない（意図的差分）。
+5. **テスト分割**: `tools/smoke/` へ harness＋core/catalog/extra に分割し、
+   `tools/smoke-test.js` が子プロセス並行実行して集約する（CIは従来コマンドのまま
+   全項目実行）。実測 約55秒→約47秒。セクション単体実行も可能。
+6. **未使用export・未接続フィールド**: 参照ゼロexport 44件を削除
+   （スモークのみ参照の約19件はテストAPIとして残置）。
+   `supplyDemandMul/artilleryFill/mobilityMul` は接続すると二重計上・経済変更に
+   なるため削除。`historical.europe.*` は barbarossa（唯一の読取あり）以外を削除。
+   `intel.misidentifiedNote` は戦術詳細表示へ接続し同盟共有にも含めた。
+   `intel.unreportedSilentSighting` は削除。
+7. **外交モデル一本化（第1段階）**: `diplomacyPairs` を正本とし、
+   `syncDiplomacyMirrors` が旧セーブの declaredWars のみ立つ戦争・
+   diplomacy のみ立つ関係値をペアへ取り込む（交戦はOR・関係値は実効値が勝つ
+   ため挙動不変）。宣戦・停戦は `setPair` 経由で `warSince` とミラーを同期。
+   関係値アクセサ `relationValue/setRelationValue` を導入し貿易・外交画面を移行。
+   甲標的の交戦判定は存在しない `SolomonLogistics.isAtWar` 参照を
+   `isWarPair` へ修正（ペアのみ立つ戦争でも発進可能になるバグ修正）。
+   SU→JP宣戦で関係値-100が付くようになった（従来は付かなかった差分）。
+   旧ビルド互換のため diplomacy/declaredWars ミラーは当面維持し、
+   書込停止は次リリース以降の最終段階とする。
+8. **セーブ第2弾**: `industryStatus`（表示キャッシュ）を保存対象から除外し、
+   `intelCatalog` は開戦前既定分を保存せず差分のみ保存、読込時に既定へ重ねる。
+   圧縮保存（gzip等）は非同期化と旧形式互換の設計が要るため未実施。
+9. **圧縮行の局所整形**: 新規・変更箇所は可読な形で書き、層・フェーズの
+   分割代入は使用分のみへ絞った。855行の一括整形は差分ノイズが大きいため
+   実施せず、触れた箇所の局所整形に留める方針を維持する。
+
+検証: スモーク全項目合格（回帰5件追加。戦術移行チェック1件は既存の
+乱数依存フレークで再実行合格）、ESLintクリーン、描画ゴールデン7ビュー一致、
+800ターン進行（例外・負数・NaNなし、セーブ往復257拠点復元）。

@@ -18,7 +18,7 @@ const solomonGlobals = Object.fromEntries([
   'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI',
   'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
-  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers',
+  'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',
   'SolomonStrategicMap', 'SolomonMap', 'SolomonCommonUI', 'SolomonAirPanel',
   'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonCoastline', 'SolomonWiki'
 ].map((k) => [k, 'readonly']));

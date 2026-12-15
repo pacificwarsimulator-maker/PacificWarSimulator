@@ -140,12 +140,12 @@
       lastTurn: turn, lastDateText: turn <= 72 ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
       headingDeg, headingText: typeof headingDeg === 'number' ? `${logi.bearingToCompass(headingDeg)}進` : '停泊/針路不明',
       estSpeedKt: logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18,
-      detailLevel: finalLv, spotterName, unreportedSilentSighting: Boolean(isSilent)
+      detailLevel: finalLv, spotterName
     };
     Object.assign(intel, sightData);
     targetFleet.knownBy[observer] = true;
     (logi.getAlliedOwners?.(observer) || []).forEach((ally) => {
-      if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData);
+      if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData, { estimatedCount: intel.estimatedCount, estimatedRoles: intel.estimatedRoles, misidentifiedNote: intel.misidentifiedNote });
       targetFleet.knownBy[ally] = true;
     });
     if (intelCatalog && !isRadarOnly && finalLv >= 2) {
@@ -296,7 +296,7 @@
           }
         } else {
           if (prevVis) { const ev = { type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText, detailLevel: intel.detailLevel || 1 }; ev.text = formatReconEventText(ev); events.push(ev); }
-          intel.visible = false; intel.unreportedSilentSighting = false; ef.knownBy[observer] = false;
+          intel.visible = false; ef.knownBy[observer] = false;
         }
       });
     });

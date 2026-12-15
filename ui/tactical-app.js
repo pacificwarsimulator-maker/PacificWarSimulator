@@ -311,7 +311,7 @@
 
     if (!isFr) {
       meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${api.getDetailLevelLabel(lv)}</span></span>` +
-        (lv >= 2 ? `<span>推定規模: <b>${disp.intel?.estimatedCount || sum?.count || '?'}隻</b>（${disp.intel?.estimatedRoles || ''}）</span>` : '') +
+        (lv >= 2 ? `<span>推定規模: <b>${disp.intel?.estimatedCount || sum?.count || '?'}隻</b>（${disp.intel?.estimatedRoles || ''}）${disp.intel?.misidentifiedNote ? ` ※${disp.intel.misidentifiedNote}` : ''}</span>` : '') +
         (lv >= 3 ? `<div class="ship-list-box"><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : '');
       if (lv >= 3) renderShipChips($('fleet-ship-chips'), f, false);
       return updateUI();

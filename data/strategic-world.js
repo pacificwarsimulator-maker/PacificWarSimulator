@@ -1499,14 +1499,14 @@
   }
 
   global.SolomonStrategicWorld = {
-    dateToStrategicTurn, getStrategicDateInfo,
+    getStrategicDateInfo,
     RESOURCE_CATEGORIES, RESOURCE_TYPES,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
-    STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_TRADE_CONTRACTS, INITIAL_DIPLOMACY,
+    STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_DIPLOMACY,
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, AID_CHIANG_ROUTES, createInitialAidRouteStates,
-    JP_HOMELAND_BASE_IDS, isHomelandBase,
+    isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
-    STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, buildBaseResourcesAndIndustry, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
+    STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };
 })(window);

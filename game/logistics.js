@@ -911,7 +911,7 @@
   }
 
   const getEraMaxShips = (eraYear = 1942, isSubFleet = false, factionState = null) => isSubFleet ? (factionState?.doctrine?.maxSubmarines || 1) : (global.SolomonShips?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || 20);
-  const createEmptyIntel = () => ({ visible: false, everSpotted: false, lastLat: null, lastLon: null, lastTurn: 0, lastDateText: '', headingDeg: null, headingText: '針路不明', estSpeedKt: null, detailLevel: 0, spotterName: '', estimatedCount: 0, estimatedRoles: '', misidentifiedNote: '', unreportedSilentSighting: false });
+  const createEmptyIntel = () => ({ visible: false, everSpotted: false, lastLat: null, lastLon: null, lastTurn: 0, lastDateText: '', headingDeg: null, headingText: '針路不明', estSpeedKt: null, detailLevel: 0, spotterName: '', estimatedCount: 0, estimatedRoles: '', misidentifiedNote: '' });
 
   function ensureFleetIntel(fleet) {
     if (!fleet) return;
@@ -1055,12 +1055,11 @@
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';
 
   global.SolomonLogistics = {
-    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
+    ALL_FACTIONS, isPlayableFaction, getAllianceKey, getAlliedOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,
-    WATER_SOURCES, AIRBASE_TYPES, TERRAIN_SIZES,
-    get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
+    AIRBASE_TYPES, get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },
     get TECH_TREE_DEFS() { return getTreeApi().TECH_TREE_DEFS || {}; },
     get DOCTRINE_TREE_DEFS() { return getTreeApi().DOCTRINE_TREE_DEFS || {}; },
@@ -1090,12 +1089,12 @@
     getBreakthroughPhase: (...a) => getGroundApi().getBreakthroughPhase?.(...a),
     setReserve: (...a) => getGroundApi().setReserve?.(...a),
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
-    createInitialBases, createInitialFleets, spawnReinforcementFleets, cloneFleetDef,
+    spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
     createBattleState, exportBattleState, importBattleState,
     ensureFleetIntel, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, calcFleetRouteStats,
     ownerLabel, ownerColor,
-    calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcSeaRouteNm, calcBearingDeg, bearingToCompass
+    calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcBearingDeg, bearingToCompass
   };
 
   // 分割モジュールが先に読み込まれていた場合も統合

@@ -67,5 +67,5 @@
     return currentMonth;
   }
 
-  global.SolomonWeather = { WEATHER_ZONES, getWeatherAt, getSeasonalZones, setMonth };
+  global.SolomonWeather = { getWeatherAt, getSeasonalZones, setMonth };
 })(window);

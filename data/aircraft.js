@@ -1189,13 +1189,11 @@
   }
 
   global.SolomonAircraft = {
-    AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, INITIAL_SHIP_AIR, INITIAL_BASE_AIR,
-    getActiveTorpedoSpec, getOrdnanceFlightModifiers, isLightStrafeTargetRole,
-    isStrikeAircraft, isTorpedoCapable, isDedicatedRecon, isCapFighter, hasStrikeAircraft, hasFighterAircraft,
-    initShipAirUnits, normalizeShipAirForOwner, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
+    AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, getActiveTorpedoSpec, isDedicatedRecon, hasStrikeAircraft, hasFighterAircraft,
+    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
-    computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, resolveBaseAirStrike, processAirFlightsTurn, consumeAirFromSource
+    computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, processAirFlightsTurn, consumeAirFromSource
   };
 })(window);

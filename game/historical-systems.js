@@ -197,7 +197,7 @@ if (!h.railStock||typeof h.railStock!=='object') h.railStock={};
 FACTIONS.forEach((side)=>{if(!h.railStock[side]||typeof h.railStock[side]!=='object')h.railStock[side]={...RAIL_STOCK_BASE[side],priority:'military'};});
 if(!Array.isArray(h.medicalReturns))h.medicalReturns=[];h.medicalReturns=h.medicalReturns.filter(r=>r&&Number.isFinite(r.men)&&r.men>0);
 if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,security:{}};
-if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmistice:year>=1943,germanySurrender:year>=1945,sovietEntry:false};
+if (!h.europe) h.europe={barbarossa:year>=1941};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
 const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});const total=Object.values(alloc).reduce((a,v)=>a+v,0);if(total>0)Object.keys(alloc).forEach(k=>{alloc[k]/=total;});};
 FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{rs[k]=clamp(finite(rs[k],v),0,v*1.6);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
@@ -205,6 +205,7 @@ FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,fini
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
 Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
+syncDiplomacyMirrors(state,h);
 // 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
 // 旧仕様の一括 ally/hostile が残っていれば年代既定へ寄せる。交戦中ペアと、判断イベントで
 // 決まる関係（日泰・日独伊・仏印ヴィシー・国共統一戦線）は対象外。
@@ -281,7 +282,6 @@ if (p.access||p.alignment==='vichy') return 'access';
 if (p.alignment==='hostile') return 'hostile';
 return 'neutral';
 }
-const isFriendlyPair=(a,b,state=activeState)=>relationOf(a,b,state)==='friendly';
 const isHostilePair=(a,b,state=activeState)=>['hostile','war'].includes(relationOf(a,b,state));
 function setPair(state,a,b,patch) {
 const p=pair(state,a,b);
@@ -293,19 +293,47 @@ Object.assign(p,patch);
 if(patch.war===true&&state){
 // pair.war と declaredWars を同期する（片方だけ立つと貿易・AI・上陸判定が食い違う）
 if(!Array.isArray(state.declaredWars))state.declaredWars=[];
+if(!p.warSince) p.warSince={year:state.eraYear||1935,month:state.eraMonth||1};
 if(!state.declaredWars.some(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a)))
-state.declaredWars.push({a,b,year:state.eraYear||1935,month:state.eraMonth||1});
+state.declaredWars.push({a,b,year:p.warSince.year,month:p.warSince.month});
 }
-if(patch.war===false&&state){
+if(patch.war===false&&state){ delete p.warSince;
 state.declaredWars=(state.declaredWars||[]).filter(w=>!((w.a===a&&w.b===b)||(w.a===b&&w.b===a)));
 (state.tradeContracts||[]).forEach(c=>{if(((c.owner===a&&c.partner===b)||(c.owner===b&&c.partner===a))&&c.status==='suspended'&&c.amountPerTurn>0)c.status='active';});
 }
 }
-function changeRelation(state,partner,delta) {
+// 外交モデル一本化: diplomacyPairs が正本。state.diplomacy（プレイヤー視点関係値）と
+// declaredWars は旧セーブ・旧ビルド互換のための派生ミラーとして同期を保つ。
+function syncDiplomacyMirrors(state,h=state?.historical) {
+if (!state||!h?.diplomacyPairs) return;
+// declaredWars のみ立つ旧セーブの戦争をペアへ取り込む（交戦は OR が実効値だったため挙動不変）
+(state.declaredWars||[]).forEach(w=>{const p=h.diplomacyPairs[pairKey(w.a,w.b)]; if(p&&!p.war){p.war=true; p.warSince=p.warSince||{year:w.year||state.eraYear||1935,month:w.month||state.eraMonth||1};}});
+// 関係値は実効値だった diplomacy 側を正としてペアへ寄せ、欠落時はペアからミラーを再生する
+const player=state.playerSide||'JP';
+if (!state.diplomacy||typeof state.diplomacy!=='object') state.diplomacy={};
+FACTIONS.forEach((partner)=>{ if(partner===player) return;
+const p=h.diplomacyPairs[pairKey(player,partner)]; if(!p) return;
+const mirror=state.diplomacy[partner]?.relation;
+if (Number.isFinite(mirror)) p.relation=clamp(mirror,-100,100);
+else state.diplomacy[partner]={relation:p.relation||0};
+});
+}
+function relationValue(state,partner) {
+const player=state?.playerSide||'JP';
+const p=state?.historical?.diplomacyPairs?.[pairKey(player,partner)];
+if (p&&Number.isFinite(p.relation)) return p.relation;
+return state?.diplomacy?.[partner]?.relation ?? 0;
+}
+function setRelationValue(state,partner,value) {
+const player=state?.playerSide||'JP', v=clamp(Number(value)||0,-100,100);
+const p=pair(state,player,partner); p.relation=v;
 if (!state.diplomacy) state.diplomacy={};
 if (!state.diplomacy[partner]) state.diplomacy[partner]={relation:0};
-state.diplomacy[partner].relation=clamp((state.diplomacy[partner].relation||0)+delta,-100,100);
-const p=pair(state,state.playerSide||'JP',partner); p.relation=state.diplomacy[partner].relation;
+state.diplomacy[partner].relation=v;
+return v;
+}
+function changeRelation(state,partner,delta) {
+return setRelationValue(state,partner,relationValue(state,partner)+delta);
 }
 function embargoMultiplier(state,partner,resourceKey) {
 const h=ensureHistoricalSystems(state), level=h.embargo[partner]||0;
@@ -348,18 +376,17 @@ return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0.05,1.25);
 function assignUnitTemplate(unit,_base=null) {
 if (!unit || unit.templateKey) return unit;
 const name=unit.name||'', men=unit.manpower||0;
-let key='infantry_division', label='歩兵師団', quality=1, supply=1, artillery=0.75, mobility=0.8;
-if (/海兵|陸戦隊/.test(name)) {key='marine';label='海軍陸戦隊';quality=1.08;supply=1.15;artillery=0.65;mobility=0.9;}
-else if (/治安|警備|守備/.test(name)||men<3500) {key='garrison';label='治安・守備部隊';quality=0.72;supply=0.65;artillery=0.4;mobility=0.55;}
-else if (/独立混成|旅団/.test(name)) {key='independent_brigade';label='独立混成旅団';quality=0.86;supply=0.8;artillery=0.6;mobility=0.75;}
-else if (men>=16000) {key='type_a_division';label='甲師団';quality=1.18;supply=1.35;artillery=1.15;mobility=0.9;}
-else if (men>=9000) {key='type_b_division';label='乙師団';quality=1.02;supply=1.05;artillery=0.9;mobility=0.82;}
+let key='infantry_division', label='歩兵師団', quality=1;
+if (/海兵|陸戦隊/.test(name)) {key='marine';label='海軍陸戦隊';quality=1.08;}
+else if (/治安|警備|守備/.test(name)||men<3500) {key='garrison';label='治安・守備部隊';quality=0.72;}
+else if (/独立混成|旅団/.test(name)) {key='independent_brigade';label='独立混成旅団';quality=0.86;}
+else if (men>=16000) {key='type_a_division';label='甲師団';quality=1.18;}
+else if (men>=9000) {key='type_b_division';label='乙師団';quality=1.02;}
 if (unit.owner==='CN' && /第87師|第88師|教導|中央軍|装甲部隊/.test(name)) quality=Math.max(quality,1.12);
 if (unit.owner==='CN' && /東北軍|張学良|広西/.test(name)) quality*=0.90; // 東北軍・広西軍は装備/訓練が比較的良好
 else if (unit.owner==='CN' && /宋哲元|韓復榘|晋綏|広東|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍/.test(name)) quality*=0.82;
-if (unit.owner==='CCP') {quality=0.78;supply=0.55;mobility=1.05;}
+if (unit.owner==='CCP') {quality=0.78;}
 unit.templateKey=key; unit.templateLabel=label; unit.templateQuality=quality;
-unit.supplyDemandMul=supply; unit.artilleryFill=artillery; unit.mobilityMul=mobility;
 unit.experience=unit.experience??Math.round(45+quality*25); unit.establishment=unit.establishment||Math.max(men,Math.min(key==='type_a_division'?19000:key==='type_b_division'?14000:key==='independent_brigade'?7000:key==='garrison'?3500:10000,men*1.25));
 return unit;
 }
@@ -538,12 +565,12 @@ logs.push('紅軍主力が延安へ集結しました。');
 }
 }
 if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); setPair(state,'MAN','CN',{alignment:'hostile',war:true}); setPair(state,'MAN','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
-if (at(1939,9)) once('ww2_1939',()=>{ h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); });
+if (at(1939,9)) once('ww2_1939',()=>{ setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); });
 if (at(1940,5)) once('de_nl_1940',()=>{ setPair(state,'DE','NL',{alignment:'hostile',war:true}); });
 if (at(1940,6)) once('it_war_1940',()=>{ ['UK','FR','AU'].forEach((x)=>setPair(state,'IT',x,{alignment:'hostile',war:true})); setPair(state,'FR','UK',{alignment:'neutral'}); });
 // 1941年12月の共同交戦移行は太平洋戦争の開戦時のみ（下の pacific1941 で処理）。
 // 南部仏印進駐を見送った場合は米英蘭豪中を共同交戦にしない。
-if (at(1940,6)) { h.europe.franceFallen=true; setPair(state,'JP','FR',{alignment:'vichy'});}
+if (at(1940,6)) { setPair(state,'JP','FR',{alignment:'vichy'});}
 if (at(1940,3)) queueDecision(state,'wang_regime',logs);
 if (at(1940,9)) { queueDecision(state,'northern_indochina',logs); queueDecision(state,'tripartite',logs);}
 if (at(1941,4)) queueDecision(state,'soviet_neutrality',logs);
@@ -574,8 +601,8 @@ if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。屑鉄輸入はほぼ停止し、工作機械も制限されます。製鉄は国内回収と鉄鉱石への依存が高まります。'); });
-if (at(1943,9)) once('italy1943',()=>{h.europe.italyArmistice=true;setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));});
-if (at(1945,5)) once('germany1945',()=>{h.europe.germanySurrender=true;setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));});
+if (at(1943,9)) once('italy1943',()=>{setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));});
+if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));});
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
 if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
 if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
@@ -589,7 +616,7 @@ const western=['US','UK','NL','AU'];
 const pacificOpen=h.flags?.pacificWar||h.flags?.southernIndochina||h.pacificWarTransitionDone
 ||western.some(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
 if(pacificOpen&&!isWarPair('JP','SU',state)){
-h.timelineDone.soviet_entry1945=true; h.europe.sovietEntry=true;
+h.timelineDone.soviet_entry1945=true;
 setPair(state,'JP','SU',{alignment:'hostile',war:true}); setPair(state,'MAN','SU',{alignment:'hostile',war:true});
 changeRelation(state,'SU',-100);
 logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面へ進攻を開始します。');
@@ -1476,13 +1503,13 @@ const supportSkilledTotal=job.withSupport
 ?DIVISION_SUPPORT_PACKAGE.reduce((a,sp)=>a+Math.round(sp.manpower*sp.skilledFrac),0):0;
 const mainSkilled=Number.isFinite(job.mainSkilledNeed)?Math.max(0,job.mainSkilledNeed)
 :Math.max(0,(job.skilledNeed||0)-supportSkilledTotal);
-base.groundUnits.push({id:nextFormationId(job.category+'_'+base.id),owner:job.owner,name:`${base.short}${tpl.label}${seq>1?seq:''}`,category:unitCategory,manpower:job.manpower,orgPct:75,equipment:job.equipment||{},equipmentFill:fill,operationOrder:tpl.order||({recon:'wait',signals:'wait',medical:'wait'}[job.category]||'defense'),establishment:job.manpower,experience:45,formedViaFormation:true,skilledInvested:mainSkilled,templateKey:'new_formation',templateLabel:tpl.label,templateQuality:0.7+0.3*fill,supplyDemandMul:1,artilleryFill:fill,mobilityMul:0.8});
+base.groundUnits.push({id:nextFormationId(job.category+'_'+base.id),owner:job.owner,name:`${base.short}${tpl.label}${seq>1?seq:''}`,category:unitCategory,manpower:job.manpower,orgPct:75,equipment:job.equipment||{},equipmentFill:fill,operationOrder:tpl.order||({recon:'wait',signals:'wait',medical:'wait'}[job.category]||'defense'),establishment:job.manpower,experience:45,formedViaFormation:true,skilledInvested:mainSkilled,templateKey:'new_formation',templateLabel:tpl.label,templateQuality:0.7+0.3*fill});
 if(job.withSupport){DIVISION_SUPPORT_PACKAGE.forEach((sp)=>{
 const spSkilled=Math.round(sp.manpower*sp.skilledFrac);
 const spFill=clamp(Number.isFinite(job.supportEquipmentFills?.[sp.category])
 ?job.supportEquipmentFills[sp.category]
 :(Number.isFinite(job.equipmentFill)?job.equipmentFill:1),0,1);
-base.groundUnits.push({id:nextFormationId(sp.category+'_'+base.id),owner:job.owner,name:`${base.short}${tpl.label}付属${sp.label}`,category:sp.category,manpower:sp.manpower,orgPct:75,equipment:job.supportEquipment?.[sp.category]||{},equipmentFill:spFill,operationOrder:({recon:'wait',signals:'wait',medical:'wait'}[sp.category]||'defense'),establishment:sp.manpower,experience:45,formedViaFormation:true,skilledInvested:spSkilled,templateKey:'division_support',templateLabel:`師団付属${sp.label}`,templateQuality:0.7+0.3*spFill,supplyDemandMul:1,artilleryFill:spFill,mobilityMul:0.8});});}
+base.groundUnits.push({id:nextFormationId(sp.category+'_'+base.id),owner:job.owner,name:`${base.short}${tpl.label}付属${sp.label}`,category:sp.category,manpower:sp.manpower,orgPct:75,equipment:job.supportEquipment?.[sp.category]||{},equipmentFill:spFill,operationOrder:({recon:'wait',signals:'wait',medical:'wait'}[sp.category]||'defense'),establishment:sp.manpower,experience:45,formedViaFormation:true,skilledInvested:spSkilled,templateKey:'division_support',templateLabel:`師団付属${sp.label}`,templateQuality:0.7+0.3*spFill});});}
 if(job.owner===playerSide)logs.push(`【部隊編成完了】${base.short}に${tpl.label}（${job.manpower}名）${job.withSupport?'と付属支援部隊（工兵・偵察・通信・衛生 計1000名）':''}が編成されました。`);
 return{ok:true};}
 
@@ -1616,7 +1643,7 @@ return {shipping:ship,mobilization:mob,railStock:h.railStock?.[side],railCapacit
 alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,side,x).alignment]))};
 }
 
-global.SolomonHistorical={ensureHistoricalSystems,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isFriendlyPair,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
-assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,embarkedCrewDemand,shipCrewNeed,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,VICTORY_SCORE,GREAT_VICTORY_SCORE,finalJudgmentFor,acknowledgeJudgment,pacificWarStarted,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,aiFormationLoad,aiFormationCap,hostilePresentAt,divisionSupportCost,MERGE_CAPS,engineerManpower,isEngineerUnit,reconAccuracy,signalsFactor};
+global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
+assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
+startBaseExpansion,completeBaseExpansion,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
 })(window);

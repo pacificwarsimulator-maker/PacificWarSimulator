@@ -1,0 +1,1084 @@
+'use strict';
+// スモークテスト分割: core セクション（tools/smoke-test.js が子プロセスで並行実行する）
+module.exports = function run(ctx) {
+  const { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites } = ctx;
+console.log('[2] 初期状態と回帰確認');
+
+// 海戦移行の回帰用: 通常ロング状態から日米交戦・マリアナ沖近接配置を直接構築する
+// （旧「海戦テスト開始」シナリオは破棄済み。本機能の回帰はこの構築で維持する）
+function makeNavalEncounterState() {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
+  if (st.diplomacy.US) st.diplomacy.US.relation = -100;
+  const extra = JSON.parse(JSON.stringify(st.fleets.find((f) => f.id === 'us_1935_pacific')));
+  extra.id = 'us_encounter_battleships'; extra.name = '米戦艦部隊'; extra.short = '米戦艦部隊';
+  st.fleets.push(extra);
+  const deploy = (id, lat, lon, mission, stance) => {
+    const f = st.fleets.find((x) => x.id === id);
+    if (f) Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], strategicZoneId: 'zone_marianas', radioSilence: false, mission, stance, ammoPct: 100, waterPct: 100, fuel: f.maxFuel });
+  };
+  deploy('jp_1935_1st_fleet', 16.5, 144.0, 'decisive', 'aggressive');
+  deploy('jp_1935_2nd_fleet', 14.0, 144.2, 'decisive', 'aggressive');
+  deploy('jp_1935_3rd_fleet', 15.2, 143.6, 'patrol', 'cautious');
+  deploy('us_1935_pacific', 16.0, 147.5, 'patrol', 'cautious');
+  deploy('us_encounter_battleships', 14.5, 147.8, 'decisive', 'aggressive');
+  deploy('us_1935_asiatic', 15.0, 146.8, 'patrol', 'cautious');
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  if (saipan) {
+    saipan.airbaseLv = Math.max(saipan.airbaseLv || 0, 3);
+    saipan.airUnits = { a2n_90: 18, d1a1_94: 12, h4h_91: 4 };
+    globalThis.SolomonAircraft?.initBaseAirUnits?.(saipan);
+    saipan.airStandingOrder = { mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, maxLossPct: 30, stats: { sorties: 0, launched: 0, lost: 0 } };
+    ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'].forEach((k) => { if (typeof saipan[k] === 'number') saipan[k] = Math.max(saipan[k], 1500); });
+  }
+  globalThis.SolomonHistorical?.ensureHistoricalSystems?.(st);
+  return st;
+}
+const state = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+check('初期ターン/拠点/艦隊', state.currentTurn === 1 && state.bases.length > 0 && state.fleets.length > 0,
+  `turn=${state.currentTurn} bases=${state.bases.length} fleets=${state.fleets.length}`);
+for (const id of ['rabaul', 'guadalcanal']) {
+  const b = state.bases.find((x) => x.id === id);
+  const air = Object.values(b?.airUnits || {}).reduce((a, c) => a + c, 0);
+  check(`1935年 ${id} に時代錯誤の航空機がいない`, air === 0, `air=${air}`);
+}
+// 1935年歴史考証A段階（所有者・時代錯誤機・使えない艦）
+{
+  const ownerOf = (id) => state.bases.find((x) => x.id === id)?.owner;
+  check('仏印はFR所有', ownerOf('hanoi') === 'FR' && ownerOf('saigon') === 'FR');
+  check('関東州はJP所有', ownerOf('dalian') === 'JP');
+  check('エスピリトゥサントは中立', ownerOf('espiritu_santo') === 'NEUTRAL');
+  check('延安は1935年1月時点でCN', ownerOf('yanan') === 'CN');
+  const allAir = state.bases.flatMap((b) => Object.keys(b.airUnits || {}));
+  check('1935年に九五陸攻・ホークIII・PBY-5がいない',
+    !allAir.includes('g2h_95') && !allAir.includes('hawk_3') && !allAir.includes('pby_5'), allAir.join(','));
+  const shipNames = state.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
+  check('加賀・比叡・最上・三隈は初期艦隊にいない',
+    !['加賀', '比叡', '最上', '三隈'].some((n) => shipNames.includes(n)), shipNames.join(','));
+  check('大改装中の長門・陸奥・霧島・日向は初期艦隊にいず、扶桑・山城・伊勢・金剛・榛名がいる', !['長門','陸奥','霧島','日向'].some((n)=>shipNames.includes(n)) && ['扶桑','山城','伊勢','金剛','榛名'].every((n)=>shipNames.includes(n)));
+  check('加賀・最上・三隈は建造キューにある',
+    ['加賀', '最上', '三隈'].every((n) => (state.buildQueue || []).some((q) => q.shipName === n)));
+  const freshA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const sg = freshA.bases.find((x) => x.id === 'singapore');
+  check('1935監査: シンガポール航路・工場が破損していない', sg.routes.some((r) => r.to === 'bangkok') && (sg.industry.militaryFactory || 0) === 1 && !(sg.industry.refinery > 0));
+  check('1935監査: 加賀キューは1935年6月完成・平海はキュー・オーガスタ在籍',
+    freshA.buildQueue.find((q) => q.shipName === '加賀')?.daysLeft === 175
+    && freshA.buildQueue.some((q) => q.shipName === '平海')
+    && freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('オーガスタ')
+    && !freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('平海'));
+  check('1935監査: 宋哲元第29軍は張家口・山海関は保安隊',
+    !freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN')
+    && freshA.bases.find((x) => x.id === 'zhangjiakou').groundUnits.some((u) => u.name.includes('第29軍'))
+    && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
+  check('1935監査: 錦承線は1936年開通、仏印縦貫は北半分既開通・南半分1936年全通',
+    freshA.bases.find((x) => x.id === 'jinzhou').landRoutes.find((r) => r.to === 'chengde')?.openedYear === 1936
+    && (freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'da_nang')?.openedYear || 0) <= 1935
+    && freshA.bases.find((x) => x.id === 'da_nang').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'sapporo').landRoutes.some((r) => r.to === 'muroran'));
+  check('1935監査: 外交ペア関係値が初期値と同期し独伊中立',
+    globalThis.SolomonHistorical.pair(freshA, 'JP', 'MAN').relation === 80
+    && globalThis.SolomonHistorical.pair(freshA, 'JP', 'DE').relation === 0);
+  const lanzhou = state.bases.find((x) => x.id === 'lanzhou');
+  check('蘭州に玉門油田が稼働していない', !(lanzhou.industry?.oilField > 0));
+}
+// 1935年監査提案の段階実装（初期戦力・建造キュー・条約・改装・関東軍・カタログ共有）
+{
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const names = st.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
+  check('提案1: 米戦艦・サラトガと英蘭豪仏タイ艦隊が在籍',
+    ['ペンシルベニア', 'サラトガ', 'サフォーク', 'ジャワ', 'オーストラリア', 'ラモット・ピケ', 'ラタナコーシン'].every((n) => names.includes(n)), names.join(','));
+  check('提案2: 建造中艦キュー（蒼龍・利根・ヨークタウン・長門改装）',
+    ['蒼龍', '利根', '千歳', '鈴谷', '熊野', '神州丸', 'ヨークタウン', 'エンタープライズ', '長門', '陸奥'].every((n) => st.buildQueue.some((q) => q.shipName === n)));
+  const hist = globalThis.SolomonHistorical;
+  const kure = st.bases.find((b) => b.id === 'kure');
+  check('提案3: 条約下は戦艦・重巡を起工不可、蒼龍は例外1隻のみ',
+    hist.canStartShipConstruction(st, kure, 'nagato_bb').ok === false
+    && hist.canStartShipConstruction(st, kure, 'myoko_ca').ok === false
+    && hist.canStartShipConstruction(st, kure, 'soryu_cv').ok === false);
+  const st37 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st37.eraYear = 1937;
+  check('提案3: 1937年は条約制限が解ける',
+    hist.canStartShipConstruction(st37, st37.bases.find((b) => b.id === 'kure'), 'nagato_bb').ok === true);
+  check('提案3: 建造工期が艦種別係数で史実寄り（戦艦700日超）',
+    (world.SHIP_BUILD_CATALOG.find((c) => c.classKey === 'nagato_bb')?.buildDays || 0) > 700);
+  const kwantung = st.bases.flatMap((b) => b.groundUnits || []).filter((u) => u.name.startsWith('関東軍')).reduce((a, u) => a + u.manpower, 0);
+  check('提案6: 関東軍総兵力が史実約40,000名規模', kwantung <= 41000 && kwantung >= 35000, `kwantung=${kwantung}`);
+  check('提案7: 内地常備師団・朝鮮第19師団・台湾混成旅団が配備',
+    ['home_1div', 'home_2div', 'home_4div', 'home_5div', 'home_12div', 'home_7div', 'korea_19div', 'taiwan_mixed_bde']
+      .every((id) => st.bases.some((b) => (b.groundUnits || []).some((u) => u.id.startsWith(id)))));
+  const ccpCatalog = world.getAvailableBuildCatalog(st, 'CCP');
+  const manCatalog = world.getAvailableBuildCatalog(st, 'MAN');
+  check('提案9: 同盟カタログ共有の逆転がなく、満州国軍のみ日本艦級を建造可',
+    ccpCatalog.every((c) => c.owner === 'CCP') && manCatalog.some((c) => c.owner === 'JP'));
+  const rangoon = st.bases.find((b) => b.id === 'rangoon');
+  check('提案12: ビルマ原油（イェナンジャウン油田）が稼働', (rangoon.industry?.oilField || 0) >= 1 && (rangoon.industry?.refinery || 0) >= 1);
+  const jpCrude = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.crudeOil || 0), 0);
+  const homeCrude = st.bases.filter((b) => b.owner === 'JP' && b.zoneId === 'zone_home_islands').reduce((a, b) => a + (b.crudeOil || 0), 0);
+  check('提案11: 初期原油備蓄が本土へ集積し総量維持', jpCrude >= 40000 && homeCrude / Math.max(1, jpCrude) > 0.6, `jp=${jpCrude} home=${homeCrude}`);
+  const fuso = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '扶桑');
+  const akagi = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '赤城');
+  check('提案13: 年代別艦級（扶桑改装前・榛名は改装後）',
+    fuso?.classKey === 'fuso_1935_bb' && st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '榛名')?.classKey === 'kongo_bb');
+  st.eraYear = 1935; st.eraMonth = 11; const refitLogs = [];
+  const r1 = hist.applyDecision(st, 'refit_akagi_1935', false, refitLogs);
+  check('提案5: 改装見送りは約1年後に再提示', r1.ok && (st.historical.decisionRetryAfter?.refit_akagi_1935 || 0) > (st.currentTurn || 1) + 100);
+  st.historical.decisionRetryAfter.refit_akagi_1935 = 0;
+  const r2 = hist.applyDecision(st, 'refit_akagi_1935', true, refitLogs);
+  check('提案5: 改装受諾で着工（停泊中・540日）', r2.ok && akagi.refitJob?.daysLeft === 540, JSON.stringify(akagi.refitJob));
+  const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  check('提案14: 解禁年前倒し是正（F2A-3は1941年・二式水戦は1942年）',
+    airTypes.f2a_buffalo.build.minYear === 1941 && airTypes.rufe_2.build.minYear === 1942);
+  check('提案14: 米駆逐艦1936〜38年の空白が埋まる',
+    ['porter_dd', 'gridley_dd', 'bagley_dd', 'benham_dd'].every((k) => world.SHIP_BUILD_CATALOG.some((c) => c.classKey === k)));
+  check('提案10: 石炭貿易枠と品目別禁輸フラグ',
+    (world.TRADE_EXPORT_CAPACITY.MAN.coal || 0) > 0 && world.TRADE_PRICES.coal > 0);
+}
+// 消費システムと初期備蓄（原料は数ヶ月分、維持消費が収支に含まれる）
+{
+  const jpBases = state.bases.filter((b) => b.owner === 'JP');
+  const crude = jpBases.reduce((a, b) => a + (b.crudeOil || 0), 0);
+  check('日本の初期原油備蓄が数ヶ月分ある', crude >= 40000, `crude=${crude}`);
+  const yokosuka2 = state.bases.find((b) => b.id === 'yokosuka');
+  const upkeep = api.getBaseUpkeepConsumption(yokosuka2);
+  check('横須賀の維持消費が正の値', upkeep.food > 0 && upkeep.avgas > 0, JSON.stringify(upkeep));
+  const bd2 = api.getBaseResourceBreakdown(yokosuka2, state.factions);
+  check('収支に維持消費が含まれる', bd2.food.consumed >= upkeep.food && bd2.avgas.consumed >= upkeep.avgas);
+}
+// 貿易契約（初期契約・交渉上限・輸出余力・毎ターン到着）
+{
+  check('初期貿易契約がある', (state.tradeContracts || []).length >= 5);
+  const capUS = api.getTradeCap(state, 'US', 'crudeOil');
+  check('米国原油の輸入上限が正の値', capUS >= 600, `cap=${capUS}`);
+  const r1 = api.setTradeContract(state, 'US', 'crudeOil', 100000);
+  check('上限を超える交渉は上限で頭打ち', r1.ok && r1.amount === capUS, JSON.stringify(r1));
+  api.setTradeContract(state, 'US', 'crudeOil', 600);
+  const tokyo = state.bases.find((b) => b.id === 'tokyo');
+  const before = tokyo.crudeOil;
+  api.processTradeContracts(state, []);
+  check('輸入原油が主要港へ到着する', tokyo.crudeOil > before, `before=${before} after=${tokyo.crudeOil}`);
+  check('輸出余力の範囲内に収まっている', api.getTradeContractCost(state, 'JP') <= api.getExportCapacity(state, 'JP'),
+    `cost=${api.getTradeContractCost(state, 'JP')} cap=${api.getExportCapacity(state, 'JP')}`);
+}
+// ステップ2第1段階: 輸出プール・屑鉄/工作機械15物資・石炭貿易本格化
+{
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('15物資化（屑鉄・工作機械を含む）',
+    world.RESOURCE_TYPES.length === 15
+    && world.RESOURCE_CATEGORIES.flatMap((c) => c.keys).includes('scrapIron')
+    && world.RESOURCE_CATEGORIES.flatMap((c) => c.keys).includes('machineTools')
+    && st.bases.every((b) => Number.isFinite(b.scrapIron) && Number.isFinite(b.machineTools)
+      && Number.isFinite(b.maxStock?.scrapIron) && Number.isFinite(b.maxStock?.machineTools)
+      && Number.isFinite(b.prodPerTurn?.scrapIron) && Number.isFinite(b.prodPerTurn?.machineTools)));
+  check('初期契約に屑鉄・工作機械・石炭があり輸出枠内',
+    ['scrapIron', 'machineTools', 'coal'].every((k) => st.tradeContracts.some((c) => c.resourceKey === k && c.amountPerTurn > 0))
+    && api.getTradeContractCost(st, 'JP') <= api.getExportCapacity(st, 'JP'),
+    `cost=${api.getTradeContractCost(st, 'JP')} cap=${api.getExportCapacity(st, 'JP')}`);
+  const poolUS = api.getTradePoolInfo(st, 'US', 'scrapIron');
+  check('輸出プール残量・供給率・価格が取得できる',
+    poolUS && poolUS.stock > 0 && poolUS.supplyPerTurn > 0 && poolUS.supplyRate > 0.5 && poolUS.price > 0,
+    JSON.stringify(poolUS));
+  // プール枯渇で配送が制限され、相手国在庫も消費される
+  const stPool = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.ensureTradePools(stPool);
+  stPool.tradePools.US.scrapIron.stock = 0;
+  const usScrapContract = stPool.tradeContracts.find((c) => c.partner === 'US' && c.resourceKey === 'scrapIron');
+  usScrapContract.amountPerTurn = 550;
+  stPool.tradeContracts = [usScrapContract]; // プール制限だけを分離して見る（輸出枠制限は別回帰）
+  const jpScrapBefore = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  const usScrapBefore = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  api.processTradeContracts(stPool, []);
+  const jpScrapAfter = stPool.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  const usScrapAfter = stPool.bases.filter((b) => b.owner === 'US').reduce((a, b) => a + (b.scrapIron || 0), 0);
+  check('輸出プール残量で配送が制限される（無限に買えない）',
+    stPool.tradePools.US.scrapIron.lastDelivered < 550 && stPool.tradePools.US.scrapIron.lastDelivered <= api.getTradeSupplyPerTurn(stPool, 'US', 'scrapIron')
+    && jpScrapAfter - jpScrapBefore <= stPool.tradePools.US.scrapIron.lastDelivered + 1,
+    `delivered=${stPool.tradePools.US.scrapIron.lastDelivered} jpDelta=${jpScrapAfter - jpScrapBefore}`);
+  check('配送分が相手国在庫からも消費される', usScrapAfter < usScrapBefore,
+    `before=${usScrapBefore} after=${usScrapAfter}`);
+  // 相手国拠点の占領で供給が細る
+  const supplyBefore = api.getTradeSupplyPerTurn(st, 'NL', 'crudeOil');
+  const stOcc = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stOcc.bases.filter((b) => b.owner === 'NL').forEach((b) => { b.owner = 'JP'; });
+  check('相手国拠点の占領で輸出供給が細る',
+    api.getTradeSupplyPerTurn(stOcc, 'NL', 'crudeOil') < supplyBefore,
+    `before=${supplyBefore} after=${api.getTradeSupplyPerTurn(stOcc, 'NL', 'crudeOil')}`);
+  // 屑鉄は製鉄原料（不足で効率低下）
+  const kita = st.bases.find((b) => b.id === 'kitakyushu');
+  const bdFull = api.getBaseResourceBreakdown(kita, st.factions);
+  const scrapSaved = kita.scrapIron; kita.scrapIron = 0;
+  const bdNone = api.getBaseResourceBreakdown(kita, st.factions);
+  kita.scrapIron = scrapSaved;
+  check('屑鉄が製鉄で消費され、不足で鉄鋼生産が低下する',
+    bdFull.scrapIron.consumed > 0 && bdNone.iron.produced < bdFull.iron.produced,
+    `full=${JSON.stringify(bdFull.iron)} none=${JSON.stringify(bdNone.iron)}`);
+  // 工作機械は工場効率・輸出余力に効く
+  const machSaved = kita.machineTools;
+  kita.machineTools = 100000;
+  const factorFull = api.getMachineToolFactor(kita);
+  kita.machineTools = 0;
+  const factorNone = api.getMachineToolFactor(kita);
+  kita.machineTools = machSaved;
+  const exportBefore = api.getExportCapacity(st, 'JP');
+  st.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = 0; });
+  check('工作機械不足で工場効率と輸出余力が低下する',
+    factorFull === 1 && factorNone < 0.7 && api.getExportCapacity(st, 'JP') < exportBefore,
+    `full=${factorFull} none=${factorNone} export=${exportBefore}->${api.getExportCapacity(st, 'JP')}`);
+  // 禁輸フラグの新品目接続
+  const stEmb = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  hist.ensureHistoricalSystems(stEmb);
+  stEmb.historical.flags.usMoralEmbargo1938 = true;
+  const moralMachine = hist.embargoMultiplier(stEmb, 'US', 'machineTools');
+  stEmb.historical.flags.usScrapEmbargo1940 = true;
+  check('1938道徳禁輸・1940屑鉄禁輸が新品目へ接続',
+    moralMachine < 1 && moralMachine > 0.35
+    && hist.embargoMultiplier(stEmb, 'US', 'scrapIron') <= 0.02
+    && hist.embargoMultiplier(stEmb, 'US', 'machineTools') <= 0.35
+    && api.getTradeCap(stEmb, 'US', 'scrapIron') <= 11,
+    `moral=${moralMachine} scrapCap=${api.getTradeCap(stEmb, 'US', 'scrapIron')}`);
+  // 石炭貿易の実到着（プール消費・鉄道備蓄・商船燃料）
+  const stCoal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.ensureTradePools(stCoal);
+  const manPoolBefore = stCoal.tradePools.MAN.coal.stock;
+  const railBefore = stCoal.historical.railStock.JP.coal;
+  api.processTradeContracts(stCoal, []);
+  check('石炭輸入が到着しプール・鉄道備蓄・商船へ接続',
+    stCoal.tradePools.MAN.coal.stock < manPoolBefore + api.getTradeSupplyPerTurn(stCoal, 'MAN', 'coal')
+    && (stCoal.historical.shipping.JP.lastCoalImport || 0) > 0
+    && stCoal.historical.railStock.JP.coal > railBefore,
+    `import=${stCoal.historical.shipping.JP.lastCoalImport} rail=${railBefore}->${stCoal.historical.railStock.JP.coal}`);
+  // 鉄道自動配分が屑鉄を製鉄拠点へ運ぶ
+  const stRail = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tokyoR = stRail.bases.find((b) => b.id === 'tokyo');
+  const sendaiR = stRail.bases.find((b) => b.id === 'sendai');
+  tokyoR.scrapIron = 0; sendaiR.scrapIron = 2000;
+  globalThis.SolomonStrategicTransport.processRailwayNetworkDistribution(stRail);
+  check('鉄道自動配分で屑鉄が製鉄拠点へ流れる', (tokyoR.scrapIron || 0) > 0,
+    `tokyo=${tokyoR.scrapIron} sendai=${sendaiR.scrapIron}`);
+  // 旧セーブ補完（新品目・プール欠落、saveFormatVersion=2維持）
+  const legacy = JSON.parse(api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  legacy.bases.forEach((b) => { delete b.scrapIron; delete b.machineTools; });
+  delete legacy.tradePools;
+  const restoredLegacy2 = api.importStrategicSaveData(JSON.stringify(legacy));
+  check('旧セーブへ屑鉄・工作機械・輸出プールが補完される',
+    restoredLegacy2.saveFormatVersion === 2
+    && restoredLegacy2.bases.every((b) => Number.isFinite(b.scrapIron) && Number.isFinite(b.machineTools))
+    && api.getTradePoolInfo(restoredLegacy2, 'US', 'scrapIron')?.stock > 0);
+}
+// 占領ループ（宣戦布告・強襲上陸・地上戦解決）
+{
+  const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const palau = st2.bases.find((b) => b.id === 'palau');
+  const fleet = st2.fleets.find((f) => f.owner === 'JP');
+  fleet.troopLoad = [{ id: 'test_unit', name: 'テスト上陸隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: {} }];
+  fleet.dockedBaseId = null; fleet.lat = palau.lat; fleet.lon = palau.lon;
+  const warLogs = [];
+  const wr = api.declareWar(st2, 'JP', 'NL', warLogs);
+  check('宣戦布告できる', wr.ok && api.isAtWar(st2, 'JP', 'NL'));
+  check('宣戦で貿易契約が停止する', st2.tradeContracts.filter((c) => c.partner === 'NL').length > 0 && st2.tradeContracts.filter((c) => c.partner === 'NL').every((c) => c.status === 'suspended'));
+  const neutral = st2.bases.find((b) => b.owner === 'NEUTRAL' && b.canLand !== false);
+  fleet.lat = neutral.lat; fleet.lon = neutral.lon;
+  const lr = globalThis.SolomonShips.executeAmphibiousLanding(fleet, neutral, 'day', 1, st2.factions, null, st2);
+  check('中立拠点を上陸占領できる', lr.ok && neutral.owner === 'JP', JSON.stringify(lr.reason || neutral.owner));
+  // 地上戦: 優勢な攻撃側が数ターンで占領する（占領は交戦中のみのため宣戦しておく）
+  api.declareWar(st2, 'JP', 'CN', []);
+  const target = st2.bases.find((b) => b.owner === 'CN');
+  target.groundUnits = [
+    { id: 'def1', name: '守備隊', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 90, equipment: {} },
+    { id: 'att1', name: '攻撃隊', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: {} }
+  ];
+  let captured = false;
+  for (let i = 0; i < 12 && !captured; i++) {
+    api.processStrategicTurn(st2);
+    captured = target.owner === 'JP';
+  }
+  check('地上戦で優勢側が占領する', captured, `owner=${target.owner}`);
+}
+
+// 作戦命令型陸戦（砲撃・対抗射撃・逆襲・掩護・占領条件）
+{
+  const ground = globalThis.SolomonGround;
+  const mkBombardState = (withScreen) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 987654321;
+    globalThis.SolomonRng.setSeed(st.rngSeed);
+    const target = st.bases.find((b) => b.id === 'beiping');
+    target.fortLevel = 3; target.fortIntegrity = 100; target.minefields = 3;
+    target.ammo = 800; target.food = 800; target.cement = 800; target.iron = 800;
+    const supply = st.bases.find((b) => b.id === 'chengde');
+    supply.owner = 'JP'; supply.ammo = 1000;
+    const jpArty = { id: 'jp_arty', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+    ground.setOperationOrder(jpArty, 'bombard');
+    target.groundUnits = [
+      { id: 'cn_inf', name: '中国歩兵隊', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 95, equipment: { type92_hmg: 12 } },
+      { id: 'cn_arty', name: '中国砲兵隊', owner: 'CN', category: 'artillery', manpower: 1000, orgPct: 95, equipment: { cn_75mm_field: 24, cn_82mm_mortar: 24 } },
+      jpArty
+    ];
+    if (withScreen) {
+      const screen = { id: 'jp_inf', name: '日本歩兵隊', owner: 'JP', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 18 } };
+      ground.setOperationOrder(screen, 'defense');
+      target.groundUnits.push(screen);
+    }
+    return { st, target, jpArty, supply };
+  };
+
+  const unscreened = mkBombardState(false);
+  const before = {
+    cnMen: unscreened.target.groundUnits.filter((u) => u.owner === 'CN').reduce((a, u) => a + u.manpower, 0),
+    jpMen: unscreened.jpArty.manpower,
+    resources: unscreened.target.ammo + unscreened.target.food + unscreened.target.cement + unscreened.target.iron,
+    fort: unscreened.target.fortLevel * 100 + unscreened.target.fortIntegrity,
+    supplyAmmo: unscreened.supply.ammo
+  };
+  const res = ground.resolveBaseGroundBattle(unscreened.target, unscreened.st, 'JP', 72);
+  const afterCnMen = unscreened.target.groundUnits.filter((u) => u.owner === 'CN').reduce((a, u) => a + u.manpower, 0);
+  const afterResources = unscreened.target.ammo + unscreened.target.food + unscreened.target.cement + unscreened.target.iron;
+  const afterFort = unscreened.target.fortLevel * 100 + unscreened.target.fortIntegrity;
+  check('砲撃で敵兵力・要塞・資源を破壊する', afterCnMen < before.cnMen && afterFort < before.fort && afterResources < before.resources,
+    `cn ${before.cnMen}->${afterCnMen}, fort ${before.fort}->${afterFort}, res ${before.resources}->${afterResources}`);
+  check('砲撃は隣接同盟拠点の弾薬を消費する', unscreened.supply.ammo < before.supplyAmmo);
+  check('敵砲兵が対抗射撃する', res.logs.some((l) => l.includes('対抗射撃')) && unscreened.jpArty.manpower < before.jpMen);
+  check('掩護不足の砲兵へ敵歩兵が逆襲する', res.logs.some((l) => l.includes('逆襲')));
+  check('砲撃だけでは直接戦闘にならず占領もできない', res.logs.some((l) => l.includes('直接戦闘回避')) && unscreened.target.owner === 'CN');
+
+  const screened = mkBombardState(true);
+  const screenedRes = ground.resolveBaseGroundBattle(screened.target, screened.st, 'JP', 72);
+  check('掩護歩兵がいれば逆襲されない', !screenedRes.logs.some((l) => l.includes('【逆襲】')));
+  check('掩護歩兵がいても敵砲兵の対抗射撃はある', screenedRes.logs.some((l) => l.includes('対抗射撃')));
+
+  const empty = mkBombardState(false);
+  empty.target.groundUnits = [empty.jpArty];
+  ground.resolveBaseGroundBattle(empty.target, empty.st, 'JP', 72);
+  check('守備隊不在でも砲兵だけでは占領できない', empty.target.owner === 'CN' && empty.target.groundBattle?.awaitingOccupation === true);
+}
+
+
+// 地形・突破口・予備隊
+{
+  const ground = globalThis.SolomonGround;
+  check('拠点地形が割り当てられる',
+    ground.getBattleTerrain({ id: 'beiping' }).key === 'urban'
+    && ground.getBattleTerrain({ id: 'xuzhou' }).key === 'plain'
+    && ground.getBattleTerrain({ id: 'nanjing' }).key === 'river'
+    && ground.getBattleTerrain({ id: 'guadalcanal' }).key === 'jungle');
+
+  const mkBattle = ({ terrain = 'plain', withArtillery = true, withEngineer = false, breakthrough = 0, defenderUnits = null, attackerUnits = null } = {}) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 13579;
+    globalThis.SolomonRng.setSeed(st.rngSeed);
+    const target = st.bases.find((b) => b.id === 'beiping');
+    target.battleTerrain = terrain;
+    target.fortLevel = 0; target.fortIntegrity = 100; target.minefields = 0;
+    target.groundBattle = breakthrough ? { active: true, attackerSide: 'JP', defenderSide: 'CN', breakthrough } : null;
+    const supply = st.bases.find((b) => b.id === 'chengde');
+    supply.owner = 'JP'; supply.ammo = 1000;
+    const jpInf = { id: 'jp_inf_bt', name: '日本歩兵隊', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 24 } };
+    ground.setOperationOrder(jpInf, 'attack');
+    const jpUnits = attackerUnits || [jpInf];
+    if (!attackerUnits && withArtillery) {
+      const jpArty = { id: 'jp_arty_bt', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+      ground.setOperationOrder(jpArty, 'bombard');
+      jpUnits.push(jpArty);
+    }
+    if (!attackerUnits && withEngineer) {
+      const jpEng = { id: 'jp_eng_bt', name: '日本工兵隊', owner: 'JP', category: 'engineer', manpower: 800, orgPct: 100, equipment: { bulldozer: 8, grader: 4 } };
+      ground.setOperationOrder(jpEng, 'wait');
+      jpUnits.push(jpEng);
+    }
+    const cnInf = { id: 'cn_inf_bt', name: '中国歩兵隊', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 95, equipment: { type92_hmg: 12 } };
+    const cnArty = { id: 'cn_arty_bt', name: '中国砲兵隊', owner: 'CN', category: 'artillery', manpower: 1000, orgPct: 95, equipment: { cn_75mm_field: 24 } };
+    target.groundUnits = [...(defenderUnits || [cnInf, cnArty]), ...jpUnits];
+    return { st, target };
+  };
+
+  const combined = mkBattle({ terrain: 'plain', withArtillery: true });
+  const combinedRes = ground.resolveBaseGroundBattle(combined.target, combined.st, 'JP', 72);
+  const infantryOnly = mkBattle({ terrain: 'plain', withArtillery: false });
+  const infantryRes = ground.resolveBaseGroundBattle(infantryOnly.target, infantryOnly.st, 'JP', 72);
+  const urban = mkBattle({ terrain: 'urban', withArtillery: true });
+  const urbanRes = ground.resolveBaseGroundBattle(urban.target, urban.st, 'JP', 72);
+  check('砲撃と歩兵攻撃で突破が進む', combinedRes.report.breakthroughAfter > infantryRes.report.breakthroughAfter,
+    `combined=${combinedRes.report.breakthroughAfter} infantry=${infantryRes.report.breakthroughAfter}`);
+  check('市街は平原より突破しにくい', urbanRes.report.breakthroughAfter < combinedRes.report.breakthroughAfter,
+    `urban=${urbanRes.report.breakthroughAfter} plain=${combinedRes.report.breakthroughAfter}`);
+
+  const river = mkBattle({ terrain: 'river', withArtillery: true, withEngineer: false });
+  const riverRes = ground.resolveBaseGroundBattle(river.target, river.st, 'JP', 72);
+  const riverEng = mkBattle({ terrain: 'river', withArtillery: true, withEngineer: true });
+  const riverEngRes = ground.resolveBaseGroundBattle(riverEng.target, riverEng.st, 'JP', 72);
+  check('河川では工兵がいると突破しやすい', riverEngRes.report.breakthroughAfter > riverRes.report.breakthroughAfter,
+    `eng=${riverEngRes.report.breakthroughAfter} noeng=${riverRes.report.breakthroughAfter}`);
+
+  const jpArtyOnly = { id: 'jp_arty_only', name: '日本砲兵隊', owner: 'JP', category: 'artillery', manpower: 1200, orgPct: 100, equipment: { type38_75mm: 36, type91_10cm: 24 } };
+  ground.setOperationOrder(jpArtyOnly, 'bombard');
+  const bombardOnly = mkBattle({ terrain: 'plain', breakthrough: 45, attackerUnits: [jpArtyOnly] });
+  const bombardOnlyRes = ground.resolveBaseGroundBattle(bombardOnly.target, bombardOnly.st, 'JP', 72);
+  check('砲撃だけでは突破口を開けない', bombardOnlyRes.report.breakthroughAfter <= 49,
+    `breakthrough=${bombardOnlyRes.report.breakthroughAfter}`);
+
+  const cnFront = { id: 'cn_front', name: '中国前線歩兵隊', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 95, equipment: { type92_hmg: 12 } };
+  const cnReserve = { id: 'cn_reserve', name: '中国予備歩兵隊', owner: 'CN', category: 'infantry', manpower: 2000, orgPct: 100, equipment: { type92_hmg: 8 }, operationOrder: 'defense', operationOrderSource: 'player', reserve: true };
+  const reserveBattle = mkBattle({ terrain: 'plain', breakthrough: 55, defenderUnits: [cnFront, cnReserve] });
+  const reserveRes = ground.resolveBaseGroundBattle(reserveBattle.target, reserveBattle.st, 'JP', 72);
+  check('守備側予備隊が突破時に投入される', reserveRes.report.reserve.some((r) => r.isDefender) && reserveRes.logs.some((l) => l.includes('予備隊投入')),
+    JSON.stringify(reserveRes.report.reserve));
+  check('予備隊投入後は次ターン指定できない', cnReserve.reserve === false && cnReserve.reserveCooldownUntilTurn >= reserveBattle.st.currentTurn + 1);
+}
+
+// AI侵攻（交戦中に揚陸部隊を積んで出撃する）
+{
+  const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.declareWar(st3, 'JP', 'US', []);
+  let launched = false;
+  for (let i = 0; i < 10 && !launched; i++) {
+    api.processStrategicTurn(st3);
+    const aiLogs = [];
+    globalThis.SolomonStrategicAI.processStrategicAITurn(st3, aiLogs);
+    launched = st3.fleets.some((f) => f.aiInvasionTargetId) || aiLogs.some((l) => l.includes('侵攻作戦'));
+  }
+  check('AIが侵攻作戦を開始する', launched);
+}
+// シード付き乱数の再現性（同じシード・同じ操作で同じ結果）
+{
+  const run = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.rngSeed = 125756789;
+    for (let i = 0; i < 30; i++) { api.processStrategicTurn(st); globalThis.SolomonStrategicAI.processStrategicAITurn(st, []); }
+    return JSON.stringify(st.bases.map((b) => [b.owner, Math.round(b.crudeOil || 0), Math.round(b.ammo || 0)]));
+  };
+  check('同じシードで同じ結果になる', run() === run());
+}
+// B段階格下げ・都市拠点
+{
+  const fresh1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const truk = fresh1935.bases.find((b) => b.id === 'truk');
+  check('トラックは1935年未開発', truk.portLv === 2 && truk.airbaseLv === 0 && !truk.isDockyard);
+  const synTotal = fresh1935.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.syntheticFuel||0),0);
+  const aluTotal = fresh1935.bases.filter((b) => ['JP','MAN'].includes(b.owner)).reduce((a,b)=>a+(b.industry.aluminumSmelter||0),0);
+  check('人造石油は撫順1のみ', synTotal === 1, `syn=${synTotal}`);
+  check('アルミ精錬は中京1のみ', aluTotal === 1, `alu=${aluTotal}`);
+  check('都市拠点が追加されている', ['sapporo','sendai','hiroshima','kagoshima'].every((id)=>state.bases.some((b)=>b.id===id)));
+  const tokyo2 = state.bases.find((b) => b.id === 'tokyo');
+  check('都市人口が糧食を消費する', tokyo2.population > 0 && api.getBaseUpkeepConsumption(tokyo2).food > 50);
+  const r = api.startFacilityConstruction(state, tokyo2, 'syntheticFuel');
+  check('人造石油は1937年まで新規建設不可', !r.ok);
+}
+for (const fn of ['processStrategicTurn', 'getNationalLogisticsSummary', 'ensureStrategicStockpile',
+  'getBaseFacilityLimit', 'startFacilityConstruction', 'startDepositSurvey']) {
+  check(`api.${fn}`, typeof api[fn] === 'function');
+}
+// 同盟拠点への艦砲射撃ガード（日本艦隊 → 満州国拠点）
+const jpFleet = state.fleets.find((f) => f.owner === 'JP');
+const manBase = state.bases.find((b) => b.owner === 'MAN');
+if (jpFleet && manBase) {
+  const r = globalThis.SolomonShips.bombardBase(jpFleet, manBase, 'day', 1, state.factions);
+  check('同盟拠点へ艦砲射撃できない', r.ok === false, JSON.stringify(r));
+}
+// セメント固有生産が実際に加算される
+const yokosuka = state.bases.find((b) => b.id === 'yokosuka');
+if (yokosuka) {
+  yokosuka.cement = 0;
+  const delta = api.getBaseResourceNetDelta(yokosuka, state.factions);
+  api.processBaseIndustryAndRefining(state);
+  check('セメント生産が表示と実績で一致する方向', yokosuka.cement > 0 && delta.cement > 0,
+    `actual=${yokosuka.cement} delta=${delta.cement}`);
+}
+// resourceCaps がセーブ往復で化けない
+const batavia = state.bases.find((b) => b.id === 'batavia');
+if (batavia) {
+  batavia.resourceCaps = { ...(batavia.resourceCaps || {}), oilField: 16 };
+  const back = api.importStrategicSaveData(api.exportStrategicSaveData(state));
+  const backBatavia = back.bases.find((b) => b.id === 'batavia');
+  check('resourceCaps がセーブ往復で保持される', backBatavia.resourceCaps?.oilField === 16,
+    `oilField cap=${backBatavia.resourceCaps?.oilField}`);
+  check('savedAt が記録される', typeof back.savedAt === 'string');
+}
+const kure = state.bases.find((b) => b.id === 'kure');
+if (kure && api.getBaseResourceBreakdown) {
+  const bd = api.getBaseResourceBreakdown(kure, state.factions);
+  const delta = api.getBaseResourceNetDelta(kure, state.factions);
+  check('資源収支の分解が純増減と一致する',
+    Object.entries(bd).every(([k, row]) => row.produced - row.consumed === row.net && row.net === delta[k]));
+  check('呉の鉄鋼は産出と消費の両方が見える', bd.iron.produced > 0 && bd.iron.consumed > 0,
+    JSON.stringify(bd.iron));
+}
+try {
+  api.importStrategicSaveData('{}');
+  check('破損セーブを弾く', false, '例外が出なかった');
+} catch { check('破損セーブを弾く', true); }
+
+// 歴史考証5案（外交・船腹・動員・中国統治・上陸/基地建設）
+{
+  const hs = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  check('1935年タイ・仏印・独伊は枢軸固定でない', api.getAllianceKey('TH')==='NEUTRAL' && api.getAllianceKey('FR')==='NEUTRAL' && api.getAllianceKey('DE')==='NEUTRAL');
+  check('1935年国共は統一戦線でない', hist.pair(hs,'CN','CCP').alignment==='hostile');
+  check('商船・タンカー船腹が1935年水準（貨物約390万・タンカー約20万トン）', hs.historical.shipping.JP.cargo>3000000 && hs.historical.shipping.JP.cargo<4500000 && hs.historical.shipping.JP.tanker>100000 && hs.historical.shipping.JP.tanker<350000);
+  check('動員・搭乗員・熟練工がある', hs.historical.mobilization.JP.aircrew>0 && hs.historical.mobilization.JP.skilled>0);
+  check('師団テンプレートが割り当てられる', hs.bases.some(b=>(b.groundUnits||[]).some(u=>u.templateLabel && u.templateQuality>0)));
+  hs.eraYear=1941; hs.eraMonth=7; const logs=[]; hist.applyDecision(hs,'southern_indochina',true,logs);
+  check('南部仏印進駐で石油禁輸になる', hs.historical.embargo.US===4 && api.getTradeCap(hs,'US','crudeOil')===0);
+  const kure2=hs.bases.find(b=>b.id==='kure'); kure2.cement=9999;kure2.iron=9999;
+  const exp=api.startBaseExpansion(hs,kure2,'port');
+  check('港湾拡張工事を開始できる', exp.ok===true || /最大/.test(exp.reason||''), exp.reason||'');
+  const fleet=hs.fleets.find(f=>f.owner==='JP'), target=hs.bases.find(b=>b.id==='guam')||hs.bases[0];
+  globalThis.SolomonShips.recordSharedLandingPrep(fleet,target,2,hs.currentTurn||1);
+  check('上陸準備度が記録され参照できる', globalThis.SolomonShips.getLandingPrepPoints(fleet,target,hs.currentTurn||1)>=1);
+  check('1935年国共は同盟扱いにならない', api.isAlliedFaction('CN','CCP')===false);
+  const inland=hs.bases.find(b=>b.owner==='JP'&&b.isPort===false); if(inland)check('内陸拠点で港湾拡張できない',api.startBaseExpansion(hs,inland,'port').ok===false);
+  hs.historical.shipping.JP.cargo=NaN; hist.ensureHistoricalSystems(hs); check('壊れた船腹数値を正規化する',Number.isFinite(hs.historical.shipping.JP.cargo));
+  const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は既存契約も配送されない',afterCrude<=beforeCrude+1);
+  const seaPts=[[38.9,121.6],...globalThis.SolomonSeaRoute.buildSeaWaypoints([38.9,121.6],[33.9,130.9])];
+  check('海上輸送航路が陸地を横切らない',seaPts.every((pt,i)=>i===0||!globalThis.SolomonSeaRoute.segmentCrossesLand(seaPts[i-1],pt)));
+  check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='kanazawa')?.via.length>=3);
+  const railBase=hs.bases.find(b=>b.id==='nanjing');railBase.owner='JP';railBase.cement=100;railBase.iron=100;railBase.groundUnits=[{id:'eng1',name:'工兵隊',owner:'JP',category:'engineer',manpower:800,orgPct:100,equipment:{}}];
+  const choke=railBase.landRoutes.find(lr=>lr.chokepoint);const dem=hist.demolishRailway(hs,'nanjing',choke.railwayId);
+  check('要衝区間を破壊して不通にできる',dem.ok&&hist.railwayCondition(hs,choke.railwayId)===0);
+  hist.setRailwayRepairPriority(hs,choke.railwayId);hist.processHistoricalSystems(hs,{year:1935,month:2},[]);check('工兵が鉄道を復旧する',hist.railwayCondition(hs,choke.railwayId)>=22);
+  const oldRoute=railBase.landRoutes[0];delete oldRoute.railwayId;delete oldRoute.chokepoint;hist.ensureRailways(hs);check('旧セーブの陸路へ鉄道IDを補完する',Boolean(oldRoute.railwayId));
+  const beforeRail=hist.railwayCondition(hs,choke.railwayId);hist.damageRailwaysByBombardment(hs,railBase,300,1);check('砲撃で鉄道状態が悪化する',hist.railwayCondition(hs,choke.railwayId)<beforeRail);
+  hist.ensureRailways(hs);hs.historical.railways[choke.railwayId].condition=100;
+  const capMilitary=hist.effectiveRailCapacity(hs,choke,'JP');hist.setRailPriority(hs,'JP','civilian');const capCivilian=hist.effectiveRailCapacity(hs,choke,'JP');
+  check('鉄道優先で輸送容量が変わる',capMilitary>capCivilian,`${capMilitary}/${capCivilian}`);
+  hist.setRailPriority(hs,'JP','military');const granted1=hist.reserveRailCapacity(hs,choke.railwayId,99999,'JP',999);const granted2=hist.reserveRailCapacity(hs,choke.railwayId,100,'JP',999);
+  check('路線容量を超えて予約できない',granted1===capMilitary&&granted2===0,`${granted1}/${granted2}`);
+  hs.historical.railStock.JP.coal=NaN;hist.ensureHistoricalSystems(hs);check('壊れた石炭備蓄を正規化する',Number.isFinite(hs.historical.railStock.JP.coal));
+  const tokyo=hs.bases.find(b=>b.id==='tokyo'),sendai=hs.bases.find(b=>b.id==='sendai');
+  const sapporo=hs.bases.find(b=>b.id==='sapporo'),ominato=hs.bases.find(b=>b.id==='ominato');
+  sapporo.cement=9999;sapporo.iron=9999;sapporo.groundUnits.push({id:'eng_test',owner:'JP',name:'工兵隊',category:'engineer',manpower:1000,orgPct:100,equipment:{}});
+  const seaLine=hist.startRailwayConstruction(hs,'sapporo','newRail','ominato');
+  check('青函海峡の新線鉄道は理由付きで拒否される',!seaLine.ok&&/海峡/.test(seaLine.reason||''),seaLine.reason||'');
+  const newLine=hist.startRailwayConstruction(hs,'sapporo','newRoad','ominato');
+  check('青函連絡船・港湾整備（公路扱い）は開始できる',newLine.ok,newLine.reason||'');
+  if(newLine.ok){hist.completeRailwayConstruction(hs,newLine.job,[],'JP');check('新線完成で陸路が追加される',sapporo.landRoutes.some(lr=>lr.to==='ominato')&&ominato.landRoutes.some(lr=>lr.to==='sapporo'));}
+  hs.facilityQueue=hs.facilityQueue.filter(q=>q.kind!=='railwayConstruction');const narrow=tokyo.landRoutes.find(lr=>lr.gauge==='narrow'&&lr.kind==='railway');
+  const regauge=narrow?hist.startRailwayConstruction(hs,'tokyo','regauge',narrow.railwayId):{ok:false,reason:'対象なし'};
+  check('改軌工事を開始できる',regauge.ok,regauge.reason||'');
+  if(regauge.ok){hist.completeRailwayConstruction(hs,regauge.job,[],'JP');check('改軌で標準軌になる',hs.historical.railways[narrow.railwayId].gauge==='standard');}
+  check('新線をID参照しても容量がある',hist.effectiveRailCapacity(hs,'sapporo|ominato','JP')>0||hist.effectiveRailCapacity(hs,'ominato|sapporo','JP')>0);
+  check('初期鉄道工兵が配備されている',tokyo.groundUnits.some(u=>u.category==='engineer'&&u.manpower>=500));
+  hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1000);hist.reserveRailCapacity(hs,narrow.railwayId,10,'JP',1001);
+  const beforeManpower=hs.historical.mobilization.JP.manpower;const form=hist.startUnitFormation(hs,'tokyo','signals');
+  check('支援兵科を編成開始できる',form.ok&&hs.historical.mobilization.JP.manpower===beforeManpower-300,form.reason||'');
+  if(form.ok){hist.completeUnitFormation(hs,form.job,[],'JP');check('編成完了で通信隊が現れる',tokyo.groundUnits.some(u=>u.category==='signals'));}
+  check('容量予約はターンごとに保持される',hist.railRemainingCapacity(hs,narrow.railwayId,'JP',1000)<hist.effectiveRailCapacity(hs,narrow.railwayId,'JP'));
+}
+
+
+// 航空常設命令（索敵・基地空爆・艦隊攻撃トリガー・防空・対潜・損耗中止・セーブ）
+{
+  const so = globalThis.SolomonAirStandingOrders;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  const yoko = st.bases.find((b) => b.id === 'yokosuka');
+  check('常設命令モジュールが読み込まれる', Boolean(so?.processStandingOrdersHour && so.MISSIONS.airDefense));
+  // 索敵: 設定→ターン進行→自動発進→帰投
+  so.setStandingOrder(yoko, { mission: 'recon', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  const r1 = api.processStrategicTurn(st);
+  check('常設命令・索敵が自動発進する', r1.logs.some((l) => l.includes('常設命令・索敵発進')), r1.logs.filter((l) => l.includes('常設')).join(' / '));
+  check('常設命令の出撃統計が記録される', yoko.airStandingOrder.stats.sorties >= 1 && yoko.airStandingOrder.stats.launched >= 2,
+    JSON.stringify(yoko.airStandingOrder.stats));
+  // セーブ往復で常設命令が残る
+  const restoredSo = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('セーブ往復で常設命令が保持される',
+    restoredSo.bases.find((b) => b.id === 'yokosuka')?.airStandingOrder?.mission === 'recon');
+  // 敵基地空爆: 近傍の敵基地へ毎日攻撃
+  const enemyBase = st.bases.find((b) => b.id === 'guam') || st.bases.find((b) => b.owner === 'US');
+  enemyBase.owner = 'US'; enemyBase.lat = yoko.lat + 1.5; enemyBase.lon = yoko.lon + 1.5;
+  so.setStandingOrder(yoko, { mission: 'baseStrike', targetBaseId: enemyBase.id, baseTargetMode: 'airfield', ordnance: 'bomb', bombType: 'gp', maxLossPct: 0 });
+  const r2 = api.processStrategicTurn(st);
+  check('常設命令・敵基地空爆が自動発進する', r2.logs.some((l) => l.includes('常設命令・敵基地空爆発進')),
+    r2.logs.filter((l) => l.includes('常設')).join(' / '));
+  // 防空戦闘: 接近中の敵攻撃隊へ緊急発進迎撃
+  so.setStandingOrder(yoko, { mission: 'airDefense', maxLossPct: 0 });
+  globalThis.SolomonAircraft.ensureUnitOrdnance('base', yoko).capRatio = 0.5;
+  const raid = { id: 'test_raid', name: '敵攻撃隊', shortName: '敵攻撃', owner: 'US', mission: 'strike', status: 'outbound',
+    originType: 'base', originId: enemyBase.id, lat: yoko.lat + 0.5, lon: yoko.lon, prevLat: yoko.lat + 0.5, prevLon: yoko.lon,
+    targetLat: yoko.lat, targetLon: yoko.lon, targetBaseId: 'yokosuka', targetFleetId: null, speedKt: 150, maxRangeNm: 400, flownNm: 0,
+    squadrons: { sbd_3: 12, f4f_4: 6 } };
+  st.airFlights = [raid];
+  const defLogs = so.processStandingOrdersHour(st, { hour: 10, phase: 'day', hourTurn: 9999, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+  check('防空戦闘が緊急発進迎撃する', defLogs.some((l) => l.includes('防空戦闘')) && Boolean(raid.scrambledBy?.yokosuka),
+    defLogs.join(' / '));
+  st.airFlights = [];
+  // 対潜哨戒: 自動発進
+  so.setStandingOrder(yoko, { mission: 'asw', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  const r3 = api.processStrategicTurn(st);
+  check('常設命令・対潜哨戒が自動発進する', r3.logs.some((l) => l.includes('常設命令・対潜哨戒発進')),
+    r3.logs.filter((l) => l.includes('常設')).join(' / '));
+  // 敵艦隊攻撃: 接触トリガーで準備→発進
+  const cvFleet = st.fleets.find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'CV'));
+  const usFleet = st.fleets.find((f) => f.owner === 'US' && (f.ships || []).some((sh) => !sh.sunk));
+  if (cvFleet && usFleet) {
+    cvFleet.radioSilence = false;
+    usFleet.lat = cvFleet.lat + 1.2; usFleet.lon = cvFleet.lon + 1.2; usFleet.dockedBaseId = null;
+    usFleet.intel = usFleet.intel || {}; usFleet.intel.JP = { ...(usFleet.intel.JP || {}), visible: true, everSpotted: true };
+    so.setStandingOrder(cvFleet, { mission: 'fleetStrike', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 0 });
+    const r4 = api.processStrategicTurn(st);
+    check('常設命令・敵艦隊攻撃が接触で実際に発進する（準備だけでは不合格）',
+      r4.logs.some((l) => l.includes('敵艦隊攻撃発進')),
+      r4.logs.filter((l) => l.includes('常設')).join(' / '));
+  } else check('常設命令・敵艦隊攻撃が接触で発進する', false, '空母艦隊または米艦隊なし');
+  // 損耗率上限で自動中止
+  so.setStandingOrder(yoko, { mission: 'baseStrike', targetBaseId: enemyBase.id, maxLossPct: 30 });
+  yoko.airStandingOrder.stats = { sorties: 1, launched: 10, lost: 3 };
+  const cancelLogs = so.reconcileStandingFlights(st,
+    [{ id: 'gone1', standingOrder: true, standingMission: 'baseStrike', originId: 'yokosuka', launchedCount: 1, returnedCount: 0 }],
+    { hourTurn: 10000, playerSide: 'JP' });
+  check('損耗率上限で常設命令が自動中止される', !yoko.airStandingOrder && cancelLogs.some((l) => l.includes('自動中止')),
+    cancelLogs.join(' / '));
+}
+
+// 偵察ドクトリン進化（技術×戦訓・二段索敵・夜間索敵・陣営差）
+{
+  const tt2 = globalThis.SolomonTechTree, air2 = globalThis.SolomonAircraft;
+  const st = makeNavalEncounterState();
+  const jpF = st.factions.JP, usF = st.factions.US;
+  tt2.ensureFactionProgression(jpF, 'JP', 1935); tt2.ensureFactionProgression(usF, 'US', 1935);
+  check('偵察ドクトリン初期段階と陣営差', jpF.reconDoctrine.stage === 1 && jpF.reconDoctrine.floatplaneSearch
+    && usF.reconDoctrine.maxLinesBonus >= 1 && !jpF.reconDoctrine.twoStageSearch,
+    JSON.stringify({ jp: jpF.reconDoctrine, us: usF.reconDoctrine }));
+  // 戦訓ポイントで二段索敵まで解放（実戦ポイント消費経路）
+  jpF.doctrinePoints = 200;
+  const u1 = tt2.unlockDoctrineByPlayer(jpF, 'JP', 'jp_doc_floatplane_search', 1935);
+  const u2 = tt2.unlockDoctrineByPlayer(jpF, 'JP', 'jp_doc_two_stage_search', 1938);
+  check('戦訓で二段索敵が解放される', u1.ok && u2.ok && jpF.reconDoctrine.twoStageSearch && jpF.reconDoctrine.stage >= 2,
+    `${u1.reason || ''} ${u2.reason || ''}`);
+  // 二段索敵発進: 総機数は設定線数の中で配分し、第二波は近距離・少数で2時間遅れ
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  const capR = air2.getReconCapability('base', saipan, 3, st.factions);
+  const resR = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 3, twoStage: true }, 'day', st.factions);
+  check('二段索敵は総機数を配分し第二波が近距離・少数', resR.ok && resR.flights.length === 3 && resR.totalLines === 3
+    && resR.actualLines === 2 && resR.secondWaveLines === 1 && resR.secondRangeNm === 100
+    && resR.flights.filter((fl) => fl.twoStageWave === 2).every((fl) => fl.delayTurns === 2 && fl.sectorRangeNm === 100),
+    resR.ok ? `flights=${resR.flights.length} first=${resR.actualLines} second=${resR.secondWaveLines} secondRange=${resR.secondRangeNm}` : resR.reason);
+  const resR1 = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 1, twoStage: true }, 'day', st.factions);
+  check('二段索敵は1機では分割しない', resR1.ok && resR1.flights.length === 1 && resR1.secondWaveLines === 0,
+    resR1.ok ? `flights=${resR1.flights.length}` : resR1.reason);
+  // 技術で夜間索敵・情報集約
+  jpF.unlockedTechs.push('jp_sci_airborne_radar', 'jp_sci_recon_info_center');
+  tt2.recalculateFactionModifiers(jpF, 'JP');
+  check('電探・情報集約で偵察段階が進む', jpF.reconDoctrine.nightRecon && jpF.reconDoctrine.contactDetailBonus >= 1
+    && jpF.reconDoctrine.stage >= 3 && jpF.reconDoctrine.lastContactTurns >= 8,
+    JSON.stringify(jpF.reconDoctrine));
+  const nightRes = air2.launchReconSector('base', saipan, { bearingDeg: 90, rangeNm: 150, spreadDeg: 30, lineCount: 1 }, 'night', st.factions);
+  check('夜間索敵が発進できる', nightRes.ok, nightRes.reason || '');
+  // セーブ往復で解放状態が保持される
+  const restoredRd = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  tt2.ensureFactionProgression(restoredRd.factions.JP, 'JP', 1935);
+  check('セーブ往復で偵察ドクトリンが保持される',
+    restoredRd.factions.JP.reconDoctrine.twoStageSearch && restoredRd.factions.JP.reconDoctrine.nightRecon);
+}
+
+// 戦術マップ移行（距離クラスタ検出・複数艦隊同一戦闘・委任解決・作戦報告・書き戻し・順次選択）
+{
+  const tt = globalThis.SolomonTacticalTransition;
+  check('戦術移行モジュールが読み込まれる', Boolean(tt?.detectEncounters && tt.resolveDelegated && tt.extractEncounter));
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  st.eraYear = 1942; st.eraMonth = 8;
+  const jpFleets = st.fleets.filter((f) => f.owner === 'JP' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 3);
+  const usFleets = st.fleets.filter((f) => f.owner === 'US' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 2);
+  // 日本3部隊・米2部隊を近接配置 → ひとつの戦闘になる
+  jpFleets.forEach((f, i) => { f.dockedBaseId = null; f.lat = 20 + i * 0.4; f.lon = 144 + i * 0.4; f.waypoints = []; });
+  usFleets.forEach((f, i) => { f.dockedBaseId = null; f.lat = 21 + i * 0.4; f.lon = 145 + i * 0.4; f.waypoints = []; });
+  // 遠方にもう1件（順次選択の対象）
+  const jpFar = st.fleets.find((f) => f.owner === 'JP' && f.type !== 'TP' && !jpFleets.includes(f) && (f.ships || []).some((sh) => !sh.sunk));
+  const usFar = JSON.parse(JSON.stringify(usFleets[0])); usFar.id = 'us_far_test'; usFar.short = '米遠方部隊'; st.fleets.push(usFar);
+  if (jpFar && usFar) {
+    jpFar.dockedBaseId = null; jpFar.lat = -8; jpFar.lon = 158; jpFar.waypoints = [];
+    usFar.dockedBaseId = null; usFar.lat = -7; usFar.lon = 159; usFar.waypoints = [];
+  }
+  const encs = tt.detectEncounters(st);
+  const main = encs.find((e) => jpFleets.every((f) => e.fleetIds.includes(f.id)));
+  check('複数艦隊がひとつの戦闘にまとまる', Boolean(main) && usFleets.every((f) => main.fleetIds.includes(f.id)),
+    encs.map((e) => `${e.battleName}:${e.fleetIds.length}`).join(' / '));
+  check('複数海戦が順次選択用に複数検出される', encs.length >= 2 && encs.every((e) => e.involvesPlayer),
+    `encs=${encs.length}`);
+  // 戦術抽出: 実位置・72ターン・基地航空・増援予定
+  const tac = tt.extractEncounter(st, main);
+  check('戦術状態が72ターン・実位置で抽出される',
+    tac.maxTurn === 72 && tac.tacticalCenter && tac.fleets.length === main.fleetIds.length
+    && Math.abs(tac.fleets[0].lat - jpFleets[0].lat) < 0.01,
+    `fleets=${tac.fleets.length} bases=${tac.bases.length} reinf=${tac.pendingReinforcements.length}`);
+  // 増援合流
+  tac.currentTurn = 72;
+  const reinfLogs = tt.spawnDueReinforcements(tac);
+  check('増援が到着時刻に合流する', tac.pendingReinforcements.length === 0, reinfLogs.join(' / '));
+  // 委任解決→作戦報告→書き戻し
+  st.pendingEncounters = encs;
+  const res = tt.resolveDelegated(st, main);
+  check('委任解決で作戦報告が生成される', res.ok && Boolean(res.report?.battleName) && Boolean(res.report?.phases)
+    && Array.isArray(res.report?.shipRows) && Boolean(res.report?.summary),
+    res.report ? `${res.report.battleName} ${res.report.verdict} rows=${res.report.shipRows.length}` : 'no report');
+  // 被弾内訳は damageLedger の厳密記録から出る（ログ推定ではない）
+  const ledgerRows = res.report?.shipRows || [];
+  check('作戦報告の被弾内訳が厳密記録から出る',
+    ledgerRows.length > 0 && ledgerRows.every((r) => r.hits && r.damageBy
+      && Object.values(r.hits).some((v) => v > 0) || Object.values(r.damageBy || {}).some((v) => v > 0)),
+    JSON.stringify(ledgerRows.slice(0, 3).map((r) => ({ name: r.name, hits: r.hits, verdict: r.verdict }))));
+  check('沈没艦の被弾内訳が全0にならない',
+    ledgerRows.filter((r) => r.verdict === '沈没').every((r) =>
+      Object.values(r.hits).some((v) => v > 0) || Object.values(r.damageBy).some((v) => v > 0)),
+    JSON.stringify(ledgerRows.filter((r) => r.verdict === '沈没').map((r) => ({ name: r.name, hits: r.hits }))));
+  check('委任後に当該海戦だけ選択待ちから消える（順次選択）',
+    !st.pendingEncounters.some((e) => e.id === main.id) && st.pendingEncounters.length === encs.length - 1,
+    `pending=${st.pendingEncounters.length}`);
+  check('書き戻し後も艦隊状態が壊れていない',
+    st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon) && (f.ships || []).every((sh) => !sh.sunk)),
+    `fleets=${st.fleets.length}`);
+  // 指揮経路: 抽出→数ターン→書き戻し
+  const next = st.pendingEncounters[0];
+  if (next) {
+    const tac2 = tt.extractEncounter(st, next);
+    tac2.currentTurn = 5;
+    const sync = tt.applyOutcome(st, tac2);
+    check('指揮経路の書き戻しで残り海戦が消える', sync.survivingCount > 0 && st.pendingEncounters.length === 0,
+      JSON.stringify(sync));
+  } else check('指揮経路の書き戻しで残り海戦が消える', false, '次の海戦なし');
+  // セーブ往復（pendingEncounters / battleReports）
+  const restored = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('セーブ往復で作戦報告が保持される', Array.isArray(restored.battleReports) && restored.battleReports.length >= 1);
+  // 動的戦闘の離脱海域（ソロモン固定でなく接触点近傍・半径110nmで陣営別生成）
+  check('動的戦闘の離脱海域が接触点近傍に陣営別生成される',
+    Array.isArray(tac.withdrawalZones) && tac.withdrawalZones.length >= 2
+    && tac.withdrawalZones.every((z) => z.radiusNm >= 100
+      && api.calcNauticalMiles(main.lat, main.lon, z.lat, z.lon) <= 750)
+    && tac.withdrawalZones.some((z) => z.owner === 'JP') && tac.withdrawalZones.some((z) => z.owner === 'US'),
+    JSON.stringify(tac.withdrawalZones));
+  // 動的マップの陸地判定
+  const smap = globalThis.SolomonMap;
+  smap.setTacticalArea(35.5, 139.8);
+  check('戦術マップ表示範囲が拡大されている（1600x1100nm）',
+    smap.getTacticalSpanNm?.().widthNm >= 1600 && smap.getTacticalSpanNm?.().heightNm >= 1100,
+    JSON.stringify(smap.getTacticalSpanNm?.()));
+  check('動的マップで陸地判定できる', Boolean(smap.isPointOnLand(35.7, 139.7, [])) && !smap.isPointOnLand(34.0, 140.5, []),
+    `land=${smap.isPointOnLand(35.7, 139.7, [])} sea=${smap.isPointOnLand(34.0, 140.5, [])}`);
+}
+
+// 海戦移行の開始条件（通常ロングから構築した対米交戦・マリアナ沖配置・1ターンで海戦検出）
+{
+  const tt = globalThis.SolomonTacticalTransition;
+  check('破棄済み海戦テストシナリオが選択肢にない', !world.STRATEGIC_SCENARIOS.some((sc) => sc.id === 'long_1935_battle_test'));
+  const st = makeNavalEncounterState();
+  check('構築状態は対米交戦状態', api.areFactionsAtWar('JP', 'US', st.eraYear, st.eraMonth)
+    && (st.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US'));
+  const enc0 = tt.detectEncounters(st);
+  check('開始直後に日米複数部隊が1戦闘にまとまる',
+    enc0.length === 1 && enc0[0].fleetIds.length >= 6 && enc0[0].baseIds.includes('saipan'),
+    enc0.map((e) => `${e.battleName}:${e.fleetIds.length} bases=${e.baseIds.join(',')}`).join(' / '));
+  const res = api.processStrategicTurn(st);
+  globalThis.SolomonStrategicAI.processStrategicAITurn(st, []);
+  check('3日進めると指揮/委任選択待ちになる',
+    (res.pendingEncounters || []).length >= 1 && res.pendingEncounters[0].involvesPlayer
+    && st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon)),
+    `pending=${(res.pendingEncounters || []).length}`);
+  const restoredBt = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('セーブ往復でシナリオと選択待ちが保持される',
+    restoredBt.scenarioId === 'long_1935_01_01' && (restoredBt.pendingEncounters || []).length >= 1);
+  const legacySave = JSON.parse(api.exportStrategicSaveData(st));
+  legacySave.scenarioId = 'long_1935_battle_test';
+  const restoredLegacy = api.importStrategicSaveData(JSON.stringify(legacySave));
+  check('破棄済みシナリオの旧セーブは通常ロングとして読み込める',
+    restoredLegacy.scenarioId === 'long_1935_01_01' && restoredLegacy.bases.length > 0 && restoredLegacy.fleets.length > 0);
+  const tacHandoff = tt.extractEncounter(st, enc0[0]);
+  check('指揮経路へ宣戦・外交状態が引き継がれる',
+    (tacHandoff.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US') && Boolean(tacHandoff.historical)
+    && api.areFactionsAtWar('JP', 'US', tacHandoff.eraYear, tacHandoff.eraMonth));
+  check('仏印の陣営名が表示される', api.ownerLabel('FR') === '仏印軍', api.ownerLabel('FR'));
+  const soNorm = globalThis.SolomonAirStandingOrders.normalizeOrder({ mission: 'airDefense' });
+  check('常設命令の開き角がNaNにならない', Number.isFinite(soNorm.spreadDeg), String(soNorm.spreadDeg));
+  const normal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('通常1935年開始は平時で海戦検出なし',
+    (normal.declaredWars || []).length === 0 && tt.detectEncounters(normal).length === 0);
+}
+
+// 監査修正の回帰（負経度・委任/指揮ループ・時刻換算・書き戻し・報告・未解決海戦）
+{
+  const tt = globalThis.SolomonTacticalTransition, so = globalThis.SolomonAirStandingOrders;
+  const smap = globalThis.SolomonMap;
+  // 1. 負経度（真珠湾）と日付変更線跨ぎの陸地判定
+  smap.setTacticalArea(21.35, -157.95);
+  check('真珠湾中心で陸地判定できる', Boolean(smap.isPointOnLand(21.5, -158.0, [])) && !smap.isPointOnLand(20.5, -157.0, []),
+    `land=${smap.isPointOnLand(21.5, -158.0, [])} sea=${smap.isPointOnLand(20.5, -157.0, [])}`);
+  check('真珠湾で進路の陸地接触を検出できる',
+    smap.checkRouteLandCollision([[21.5, -158.4], [21.5, -157.6]], []).hasCollision);
+  smap.setTacticalArea(65, -179);
+  check('日付変更線跨ぎで両岸の陸地判定ができる',
+    Boolean(smap.isPointOnLand(66, 179.5, [])) && Boolean(smap.isPointOnLand(64.8, -162, [])) && !smap.isPointOnLand(62, -175, []));
+  check('経度ラベルが西経表示になる', fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8').includes("'W'"));
+
+  // 8. 未解決海戦はターン進行で消えない
+  const stPending = makeNavalEncounterState();
+  api.processStrategicTurn(stPending);
+  const pendingId = stPending.pendingEncounters[0]?.id;
+  api.processStrategicTurn(stPending);
+  check('未解決海戦がターン進行後も保持される',
+    stPending.pendingEncounters.length >= 1 && stPending.pendingEncounters.some((e) => e.id === pendingId),
+    `pending=${stPending.pendingEncounters.length}`);
+
+  // 2/3/4. 委任ループの常設命令・兵装転換・索敵と時刻換算
+  const st = makeNavalEncounterState();
+  api.processStrategicTurn(st);
+  const enc = st.pendingEncounters[0];
+  const saipan = st.bases.find((b) => b.id === 'saipan');
+  so.setStandingOrder(saipan, { mission: 'recon', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
+  saipan.airStandingOrder.cooldownUntilHour = st.currentTurn * 72 + 10;
+  saipan.aiLastReconTurn = st.currentTurn * 72 + 3;
+  const jpFleet = st.fleets.find((f) => enc.fleetIds.includes(f.id) && f.owner === 'JP');
+  jpFleet.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 2, capRatio: 0.5 };
+  jpFleet.intel = jpFleet.intel || {};
+  jpFleet.intel.US = { ...(jpFleet.intel.US || {}), lastTurn: st.currentTurn * 72 + 5 };
+  const tac = tt.extractEncounter(st, enc);
+  const tacSaipan = tac.bases.find((b) => b.id === 'saipan');
+  check('抽出時に常設命令・AI時刻が戦術時刻へ換算される',
+    tacSaipan.airStandingOrder.cooldownUntilHour === 10 && tacSaipan.aiLastReconTurn === 3
+    && tac.fleets.find((f) => f.id === jpFleet.id).intel.US.lastTurn === 5,
+    `cooldown=${tacSaipan.airStandingOrder.cooldownUntilHour} ai=${tacSaipan.aiLastReconTurn}`);
+  const del = tt.resolveDelegated(st, enc);
+  const saipanAfter = st.bases.find((b) => b.id === 'saipan');
+  check('委任解決で常設命令が実行される', (saipanAfter.airStandingOrder?.stats?.sorties || 0) >= 1,
+    JSON.stringify(saipanAfter.airStandingOrder?.stats));
+  check('委任解決で兵装転換が進む', (st.fleets.find((f) => f.id === jpFleet.id)?.ordnanceState?.rearmTurnsLeft || 0) === 0);
+  check('書き戻し時に常設命令時刻が戦略時刻へ逆換算される',
+    saipanAfter.airStandingOrder.cooldownUntilHour === st.currentTurn * 72 + 10,
+    `cooldown=${saipanAfter.airStandingOrder.cooldownUntilHour} turn=${st.currentTurn}`);
+  check('委任解決で作戦報告と艦隊状態が壊れていない',
+    del.ok && st.fleets.every((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon)));
+
+  // 3/7. 指揮画面の配線（静的確認）
+  const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const tacticalAppSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+  check('指揮画面ターン進行に常設命令が配線されている',
+    tacticalAppSrc.includes('processStandingOrdersHour') && tacticalAppSrc.includes('reconcileStandingFlights'));
+  const airPanelSrc = fs.readFileSync(path.join(root, 'ui/air-panel.js'), 'utf8');
+  check('指揮画面索敵UIが8線・二段索敵・夜間索敵ドクトリンに追随する',
+    airPanelSrc.includes('[1, 2, 3, 4, 5, 6, 7, 8]') && airPanelSrc.includes('data-rc-twostage')
+    && tacticalAppSrc.includes('reconCap.nightRecon') && tacticalAppSrc.includes('SolomonAirPanel'));
+  check('指揮画面が戦略系モジュールを読み込まない',
+    !['strategic-economy', 'strategic-stockpile', 'strategic-trade', 'strategic-transport']
+      .some((f) => indexHtml.includes(`game/${f}.js`)));
+
+  // 5/6. 書き戻し拡張と作戦報告の突き合わせ
+  const st2 = makeNavalEncounterState();
+  api.processStrategicTurn(st2);
+  const enc2 = st2.pendingEncounters[0];
+  const tac2 = tt.extractEncounter(st2, enc2);
+  const tacJp = tac2.fleets.find((f) => f.owner === 'JP');
+  tacJp.radioSilence = false; tacJp.formation = 'ring'; tacJp.stance = 'aggressive';
+  tacJp.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.25 };
+  // 艦隊分離を模す: 1隻を新艦隊へ移しても沈没誤判定にならない
+  // 沈没艦だけの分遣隊は戦略側へ引き継がれない（正しい挙動）ため、無傷艦を選ぶ
+  const movedIdx = tacJp.ships.findIndex((sh) => !sh.sunk);
+  const movedShip = tacJp.ships.splice(movedIdx, 1)[0];
+  tac2.fleets.push({ ...JSON.parse(JSON.stringify(tacJp)), id: 'split_test_fleet', short: '分遣隊', ships: [movedShip] });
+  // 離脱艦隊は目標基地へ入港する
+  const tacUs = tac2.fleets.find((f) => f.owner === 'US');
+  tac2.fleets = tac2.fleets.filter((f) => f.id !== tacUs.id);
+  tac2.withdrawnFleets = [{ ...tacUs, withdrawnTargetBaseId: 'wake', withdrawnZoneId: 'dyn_exit_us' }];
+  const tacSaipan2 = tac2.bases.find((b) => b.id === 'saipan');
+  tacSaipan2.ammo = 123; tacSaipan2.avgas = 45;
+  tacSaipan2.groundUnits = [{ id: 'g1', name: '守備隊', owner: 'JP', category: 'infantry', manpower: 777, orgPct: 90, equipment: {} }];
+  const airBefore = Object.values(tacSaipan2.airUnits || {}).reduce((a, c) => a + c, 0);
+  const anyAirKey = Object.keys(tacSaipan2.airUnits || {})[0] || 'a6m2_zero';
+  tac2.airFlights = [{ id: 'fl_test', owner: 'JP', mission: 'recon', status: 'returning', originType: 'base', originId: 'saipan',
+    lat: tacSaipan2.lat, lon: tacSaipan2.lon, squadrons: { [anyAirKey]: 3 } }];
+  const report2 = tt.buildBattleReport(enc2, tac2.beforeSnapshot, tac2, [], null);
+  check('艦隊分離で沈没誤判定にならない',
+    !report2.shipRows.some((r) => r.name === movedShip.name && r.verdict === '沈没'),
+    JSON.stringify(report2.shipRows.filter((r) => r.verdict === '沈没').map((r) => r.name)));
+  tt.applyOutcome(st2, tac2);
+  const usAfter = st2.fleets.find((f) => f.id === tacUs.id);
+  const jpAfter = st2.fleets.find((f) => f.id === tacJp.id);
+  const saipanAfter2 = st2.bases.find((b) => b.id === 'saipan');
+  const guamAfter = st2.bases.find((b) => b.id === 'wake');
+  check('離脱艦隊が目標基地へ入港する', usAfter?.dockedBaseId === 'wake'
+    && Math.abs(usAfter.lat - guamAfter.lat) < 0.001, JSON.stringify(usAfter?.dockedBaseId));
+  check('艦隊の兵装・無線・陣形が書き戻される',
+    jpAfter.radioSilence === false && jpAfter.formation === 'ring' && jpAfter.stance === 'aggressive'
+    && jpAfter.ordnanceState?.mode === 'bomb' && jpAfter.ordnanceState?.capRatio === 0.25);
+  check('基地の弾薬・航燃・地上部隊が書き戻される',
+    saipanAfter2.ammo === 123 && saipanAfter2.avgas === 45
+    && saipanAfter2.groundUnits.some((u) => u.manpower === 777));
+  check('飛行中の機体が母基地へ帰還する',
+    Object.values(saipanAfter2.airUnits || {}).reduce((a, c) => a + c, 0) === airBefore + 3);
+  check('分離艦隊が戦略側へ引き継がれる', st2.fleets.some((f) => f.id === 'split_test_fleet'));
+
+  // 11. デッドコード削除の確認
+  const allSrc = loadOrder.map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  check('デッドコードが削除されている',
+    !allSrc.includes('findNearbyCarrierSub') && !allSrc.includes('isDynamicArea') && !allSrc.includes('enc_legacy'));
+}
+
+
+console.log('[3] 240ターン進行');
+let error = null;
+try {
+  for (let i = 0; i < 240; i++) {
+    api.processStrategicTurn(state);
+    const aiLogs = [];
+    globalThis.SolomonStrategicAI.processStrategicAITurn(state, aiLogs);
+  }
+} catch (e) { error = e; }
+check('240ターン例外なし', !error, error ? error.stack : '');
+const byOwner = {};
+for (const f of state.fleets) byOwner[f.owner] = (byOwner[f.owner] || 0) + 1;
+console.log('  艦隊数:', Object.entries(byOwner).map(([k, v]) => `${k}:${v}`).join(' '));
+check('AI艦隊が増殖していない（各陣営30部隊以下）',
+  Object.entries(byOwner).every(([owner, n]) => owner === 'JP' || n <= 30),
+  JSON.stringify(byOwner));
+let neg = 0, nan = 0;
+for (const b of state.bases) {
+  for (const k of ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'ammo', 'food', 'water']) {
+    if (typeof b[k] === 'number') { if (b[k] < 0) neg++; if (!Number.isFinite(b[k])) nan++; }
+  }
+}
+check('資源が負数/NaNになっていない', neg === 0 && nan === 0, `neg=${neg} nan=${nan}`);
+
+console.log('[4] セーブ往復');
+const raw = api.exportStrategicSaveData(state);
+const restored = api.importStrategicSaveData(raw);
+check('セーブ往復でターン/拠点/艦隊が一致',
+  restored.currentTurn === state.currentTurn && restored.bases.length === state.bases.length && restored.fleets.length === state.fleets.length);
+console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${state.currentTurn} (${state.eraYear}/${state.eraMonth})`);
+
+
+// 監査回帰: HTML内JS・版数・確認ダイアログ・数値異常
+{
+  const htmlFiles = ['strategic.html', 'index.html'];
+  const versions = new Set();
+  let inlineOk = true, inlineDetail = '';
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const m of html.matchAll(/\?v=([A-Za-z0-9-]+)/g)) versions.add(m[1]);
+    for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+      try { new vm.Script(m[1], { filename: file }); }
+      catch (e) { inlineOk = false; inlineDetail = `${file}: ${e.message}`; }
+    }
+  }
+  check('HTML内インラインJSの構文が正しい', inlineOk, inlineDetail);
+  check('アセットのバージョンクエリが統一されている', versions.size === 1, [...versions].join(','));
+  const common = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
+  check('確認ダイアログが自動承認しない', common.includes('confirmDialog') && !common.includes('global.confirm = function(msg){ return true; }'));
+
+  const ground = globalThis.SolomonGround;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const target = st.bases.find((b) => b.id === 'beiping');
+  target.battleTerrain = 'plain'; target.fortLevel = 5; target.fortIntegrity = 0; target.minefields = 0;
+  target.heavyOil = target.diesel = target.avgas = 1000; target.fuel = 3000; target.ammo = -1000;
+  target.groundBattle = { active: true, attackerSide: 'DE', defenderSide: 'CN', breakthrough: NaN };
+  const jpArty = { id: 'audit_arty', name: '監査砲兵隊', owner: 'JP', category: 'artillery', manpower: 1000, orgPct: NaN, equipment: { type38_75mm: 12 } };
+  const cnInf = { id: 'audit_cn', name: '監査歩兵隊', owner: 'CN', category: 'infantry', manpower: 3000, orgPct: 100, equipment: { type92_hmg: 6 } };
+  ground.setOperationOrder(jpArty, 'bombard');
+  target.groundUnits = [jpArty, cnInf];
+  const res = ground.resolveBaseGroundBattle(target, st, 'JP', 72);
+  check('NaN・負数・攻撃側交代でも戦闘計算が壊れない',
+    Number.isFinite(res.report.breakthroughAfter) && target.fuel === target.heavyOil + target.diesel + target.avgas && target.fortLevel === 5,
+    `bt=${res.report.breakthroughAfter} fuel=${target.fuel}/${target.heavyOil + target.diesel + target.avgas} fort=${target.fortLevel}`);
+
+  const splitBase = { owner: 'JP', groundUnits: [{ id: 'audit_split', name: '監査師団', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, operationOrder: 'defense', reserve: true, equipment: { type92_hmg: 12, type38_75mm: 12, truck: 20 } }] };
+  ground.splitUnitByBranch(splitBase, 'audit_split');
+  check('兵科分割で予備指定が砲兵・輜重へ残らない',
+    splitBase.groundUnits.filter((u) => u.reserve).every((u) => ground.getUnitBranchProfile(u).isScreenBranch && u.operationOrder === 'defense'),
+    splitBase.groundUnits.map((u) => `${u.name}:${u.operationOrder}:${u.reserve}`).join('・'));
+}
+
+
+console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・禁止API）');
+{
+  const baseIds = new Set(state.bases.map((b) => b.id));
+  const hist = globalThis.SolomonHistorical;
+  const badRail = hist.allRailwayDefs(state).filter((d) => !baseIds.has(d.from) || !baseIds.has(d.to));
+  check('鉄道路線の両端拠点が実在する', badRail.length === 0, badRail.map((d) => d.id).join(','));
+  const badNew = hist.NEW_LINE_CANDIDATES.filter((d) => !baseIds.has(d.from) || !baseIds.has(d.to));
+  check('新線候補の両端拠点が実在する', badNew.length === 0, badNew.map((d) => d.name).join(','));
+  check('炭鉱拠点が20か所以上ある', state.bases.filter((b) => (b.industry?.coalMine || 0) > 0).length >= 20,
+    String(state.bases.filter((b) => (b.industry?.coalMine || 0) > 0).length));
+  check('支援兵科テンプレートが5種そろう', ['engineer','recon','signals','medical','security'].every((k) => hist.SUPPORT_TEMPLATES[k]));
+  // 読み込みリストの一致: 両HTMLの script src と loadOrder
+  const htmlScripts = (f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1].replace(/^\.\//, '')).filter((x) => x.endsWith('.js'));
+  const a = htmlScripts('strategic.html'), b = htmlScripts('index.html');
+  check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js' || x === 'ui/tactical-app.js'), b.filter((x) => !a.includes(x)).join(','));
+  check('スモークテストが戦略画面の全モジュールを読み込む（app本体は構文確認のみ）', a.filter((x) => x !== 'ui/strategic-app.js').every((x) => loadOrder.includes(x)),
+    loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
+  check('読み込みリストに重複がなく順序も一致する',
+    new Set(a).size === a.length && new Set(b).size === b.length && new Set(loadOrder).size === loadOrder.length
+    && JSON.stringify(a.filter((x) => x !== 'ui/strategic-app.js')) === JSON.stringify(loadOrder.filter((x) => x !== 'map/solomon-map.js'))
+    && JSON.stringify(b.filter((x) => x !== 'ui/tactical-app.js')) === JSON.stringify(loadOrder.filter((x) => b.includes(x))));
+  // 禁止API: シード付き乱数とゲーム内ダイアログを使う
+  const offenders = [];
+  for (const f of [...loadOrder, 'ui/strategic-app.js', 'ui/tactical-app.js', 'strategic.html', 'index.html']) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    if (/Math\.random\s*\(/.test(src.split('\n').filter((l) => !l.includes('rngRandom')).join('\n'))) offenders.push(`${f}:Math.random`);
+    if (/(^|[^.\w])(alert|confirm|prompt)\s*\(/.test(src.replace(/\/\/.*$/gm, ''))) offenders.push(`${f}:dialog`);
+    if (/window\.(alert|confirm|prompt)\s*\(/.test(src)) offenders.push(`${f}:window-dialog`);
+  }
+  check('Math.random・標準ダイアログの直接使用がない', offenders.length === 0, offenders.join(','));
+  check('モジュール読み込みで同名APIが上書きされない', apiOverwrites.length === 0, apiOverwrites.join(','));
+  // 同一ファイル内の同名関数宣言（後勝ちで静かに上書きされる）を検出
+  const dupFns = [];
+  for (const f of loadOrder) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    const names = [...src.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]);
+    const seen = new Set();
+    for (const n of names) { if (seen.has(n)) dupFns.push(`${f}:${n}`); seen.add(n); }
+  }
+  check('同一ファイル内に同名関数宣言がない', dupFns.length === 0, dupFns.join(','));
+  // 航空パネル共通化（戦略/戦術）: 両variantで索敵・攻撃・直掩の操作要素が描画される
+  {
+    const airPanel = globalThis.SolomonAirPanel, airApi = globalThis.SolomonAircraft;
+    const base = state.bases.find((b) => b.owner === 'JP' && (b.airbaseLv || 0) > 0 && Object.values(b.airUnits || {}).some((c) => c > 0));
+    for (const variant of ['strategic', 'tactical']) {
+      const rp = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false };
+      const recon = airPanel.buildReconHtml({ api, airApi, sourceType: 'base', unit: base, reconParams: rp, factions: state.factions, variant });
+      check(`航空パネル(${variant})扇形索敵が描画される`, recon.html.includes('扇形索敵指令') && recon.html.includes('data-rc-lines') && recon.html.includes('索敵隊発進'));
+      const so = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield' };
+      const strike = airPanel.buildStrikeHtml({ api, airApi, sourceType: 'base', unit: base, strikeOrdnance: so, factions: state.factions, variant, getFactionOf: (o) => state.factions[o] });
+      check(`航空パネル(${variant})攻撃発進が描画される`, strike.html.includes('data-base-strike-mode') && (strike.html.includes('攻撃発進指令') || strike.html.includes('戦闘機銃撃指令')));
+      const capHtml = airPanel.buildCapHtml({ airApi, sourceType: 'base', unit: base, attrName: 'data-x-cap', variant });
+      check(`航空パネル(${variant})直掩配分が描画される`, capHtml.includes('data-x-cap'), capHtml.slice(0, 80));
+    }
+    // 地図ヘルパー共通化: 両profileで海岸線展開が決定的に一致し、ラベル配置が余白で弾かれる
+    const mh = globalThis.SolomonMapHelpers;
+    const poly = [[0, 140], [1, 141], [2, 140], [1, 139]];
+    for (const profile of ['solomon', 'strategic']) {
+      const e1 = mh.expandCoastPolygon(poly, 7, 'rias', profile, (lon) => lon);
+      const e2 = mh.expandCoastPolygon(poly, 7, 'rias', profile, (lon) => lon);
+      check(`地図ヘルパー(${profile})海岸線展開が決定的`, e1.coords.length > poly.length && JSON.stringify(e1.coords) === JSON.stringify(e2.coords) && !!e1.bbox);
+    }
+    const ctxStub = { font: '', measureText: (t) => ({ width: t.length * 6 }), fillRect() {}, strokeRect() {}, fillText() {} };
+    const bounds = { left: 28, right: 10, top: 36, bottom: 22, cornerRight: 54, cornerBottom: 128 };
+    const occ = [];
+    check('地図ヘルパーラベル配置と余白判定', !!mh.tryPlaceLabel(ctxStub, 'テスト', 100, 100, '9px sans-serif', 400, 400, occ, 12, 2, 9, bounds)
+      && mh.tryPlaceLabel(ctxStub, 'テスト', 100, 100, '9px sans-serif', 400, 400, occ, 12, 2, 9, bounds) === null
+      && mh.tryPlaceLabel(ctxStub, 'テスト', 5, 100, '9px sans-serif', 400, 400, [], 12, 2, 9, bounds) === null);
+  }
+}
+
+console.log('[5] UI描画チェック');
+try {
+  const fakeEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => fakeEl(), querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });
+  const els = {};
+  global.document.getElementById = (id) => (els[id] = els[id] || fakeEl());
+  global.document.querySelector = () => fakeEl();
+  global.document.querySelectorAll = () => [];
+  const ui = globalThis.SolomonTacticalUI;
+  if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
+  check('識別図譜が描画できる', (els['catalog-body']?.innerHTML || '').length > 200
+    && (els['catalog-body']?.innerHTML || '').includes('data-cat-side'),
+    (els['catalog-body']?.innerHTML || '').slice(0, 120));
+  let createdModal = null;
+  global.document.createElement = () => (createdModal = fakeEl());
+  global.document.body = { appendChild: () => {} };
+  const fresh = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const beiping = fresh.bases.find((b) => b.id === 'beiping');
+  const zhangjiakou = fresh.bases.find((b) => b.id === 'zhangjiakou');
+  globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
+  check('初期兵科分割で歩兵が主力になる', (() => { const jpInf = beiping.groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = zhangjiakou.groundUnits.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); return jpInf?.manpower > 900 && cnInf?.manpower > 4000; })(),
+    beiping.groundUnits.concat(zhangjiakou.groundUnits).map((u) => `${u.name}:${u.manpower}`).join('・'));
+  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
+    createdModal?.innerHTML?.slice(0, 120));
+} catch (e) { check('識別図譜が描画できる', false, e.stack); }
+
+
+};

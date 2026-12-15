@@ -567,6 +567,302 @@
   };
   }
 
+  // resolveBaseGroundBattle のフェーズ分割: 逐語抽出し、解決順序・乱数消費順序は従来と同一に保つ。
+  function battlePhaseRetreatAndBombard(ctx, _st) {
+    const { base, battleState, logistics, ownerLabel, isAllied, isEnemy, logs, terrain, report, scale, activeUnits, attUnitsAll, defUnitsAll, attSide, defSide, showLog, orderOf, menOf, profileOf, artilleryPowerOf, screenMenOf, damageUnits } = ctx;
+    // 1. 後退と追撃
+    const baseList = battleState?.bases || logistics?.bases || [];
+    const retreatSide = createRetreatSide({ base, baseList, battleState, damageUnits, isAllied, logs, menOf, orderOf, ownerLabel, scale, showLog, terrain });
+    retreatSide(attUnitsAll, attSide, defUnitsAll);
+    retreatSide(defUnitsAll, defSide, attUnitsAll);
+
+    const currentSides = () => {
+      const cur = activeUnits();
+      return {
+        att: cur.filter((u) => isEnemy(u.owner, base.owner)),
+        def: cur.filter((u) => isAllied(u.owner, base.owner))
+      };
+    };
+
+    const consumeBombardAmmo = createConsumeBombardAmmo({ base, baseList, battleState, isAllied });
+
+    const destroyBaseByBombardment = createDestroyBaseByBombardment({ base, scale });
+
+    // 2. 砲撃・対抗射撃・逆襲。両軍の砲撃力は開始時点で固定し、同時解決する。
+    let { att: attNow, def: defNow } = currentSides();
+    const bombardPlans = [
+      { side: attSide, units: attNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: defNow, isAttacker: true },
+      { side: defSide, units: defNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: attNow, isAttacker: false }
+    ].map((plan) => ({ ...plan, power: artilleryPowerOf(plan.units) })).filter((plan) => plan.units.length);
+    let attackerBombardEffectivePower = 0;
+    // 対抗射撃は砲撃命令で既に発砲している砲兵を除く（同一砲兵の二重発砲防止）。
+    // 防御・待機等の砲兵は従来通り対抗射撃できる。
+    const counterArtillery = {
+      [attSide]: artilleryPowerOf(attNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u)))),
+      [defSide]: artilleryPowerOf(defNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u))))
+    };
+
+    bombardPlans.forEach((plan) => {
+      const enemySide = plan.isAttacker ? defSide : attSide;
+      if (plan.power <= 0) {
+        if (showLog) logs.push(`【砲撃不可】${ownerLabel(plan.side)}側の砲撃命令部隊には有効な砲兵装備がない。`);
+        return;
+      }
+      const ammoNeed = Math.max(4, Math.round(plan.power * 0.16 * scale));
+      const ammoRatio = consumeBombardAmmo(plan.side, ammoNeed);
+      const ammoFactor = 0.45 + 0.55 * ammoRatio;
+      const enemyCounterPower = counterArtillery[enemySide] || 0;
+      const suppression = enemyCounterPower > 0 ? Math.max(0.55, 1 - Math.min(0.45, enemyCounterPower / Math.max(1, plan.power + enemyCounterPower) * 0.65)) : 1;
+      const effectivePower = plan.power * ammoFactor * suppression * terrain.artillery;
+      if (plan.isAttacker) attackerBombardEffectivePower += effectivePower;
+      const fortProtection = plan.isAttacker ? 1 + getEffectiveFortLevel(base) * 0.16 + (base.minefields || 0) * 0.015 : 1;
+      const enemyMen = menOf(plan.enemy);
+      const rawLoss = Math.min(enemyMen * 0.14, effectivePower * 0.52 * scale / fortProtection * (0.85 + rngRandom() * 0.3));
+      const orgLoss = Math.min(16, (2.5 + effectivePower / 55) * scale / Math.sqrt(fortProtection));
+      const lost = damageUnits(plan.enemy, Math.round(rawLoss), orgLoss, { attack: 0.9, defense: 0.75, bombard: 1.15, encircle: 0.9, wait: 1, retreat: 0.4 });
+      let baseDamage = { destroyed: [], fortText: '', mineText: '' };
+      if (plan.isAttacker) { baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage); const railText=global.SolomonHistorical?.damageRailwaysByBombardment?.(battleState,base,effectivePower,scale); if(railText) baseDamage.destroyed.push(railText); }
+      const detail = {
+        side: plan.side, power: Math.round(plan.power), effectivePower: Math.round(effectivePower),
+        ammoNeed, ammoRatio, enemyLoss: lost, destroyed: baseDamage.destroyed,
+        fortText: baseDamage.fortText, mineText: baseDamage.mineText
+      };
+      report.bombardment.push(detail);
+      if (showLog) {
+        const extras = [...baseDamage.destroyed, baseDamage.fortText, baseDamage.mineText].filter(Boolean);
+        logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃。${ownerLabel(enemySide)}側に約${lost}名の損害と組織率低下${extras.length ? `、${extras.join('・')}` : ''}。弾薬消費${Math.round(ammoNeed * ammoRatio)}/${ammoNeed}${ammoRatio < 1 ? '（不足で効果低下）' : ''}。`);
+      }
+
+      if (enemyCounterPower <= 0 && bombardPlans.some((p) => p.side === enemySide) && showLog) {
+        // 敵砲兵自身が砲撃命令で応射している場合、その火力は敵側の砲撃計画で解決済み（二重発砲させない）
+        logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵は砲撃命令で応射中（損害は${ownerLabel(enemySide)}側の砲撃として解決）。`);
+      }
+      if (enemyCounterPower > 0) {
+        const counterLossRaw = Math.min(menOf(plan.units) * 0.12, enemyCounterPower * 0.30 * scale * (0.85 + rngRandom() * 0.3));
+        const counterLost = damageUnits(plan.units, Math.round(counterLossRaw), Math.min(12, (2 + enemyCounterPower / 70) * scale), { bombard: 1 });
+        report.counterBattery.push({ side: enemySide, targetSide: plan.side, power: Math.round(enemyCounterPower), loss: counterLost });
+        if (showLog) logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃し、約${counterLost}名の損害と砲撃制圧を与えた。`);
+      }
+
+      const friendlyNow = plan.isAttacker ? attNow : defNow;
+      const screenMen = screenMenOf(friendlyNow);
+      const bombardMen = menOf(plan.units);
+      const screenRatio = bombardMen > 0 ? screenMen / bombardMen : 1;
+      const enemyInfantry = plan.enemy.filter((u) => profileOf(u).isScreenBranch && orderOf.get(u) !== 'retreat');
+      if (screenRatio < 0.5 && menOf(enemyInfantry) >= 250) {
+        const vulnerability = Math.max(0.15, 1 - screenRatio / 0.5);
+        const counterattackPower = Math.min(menOf(enemyInfantry), bombardMen * 1.6);
+        const lossRaw = Math.min(bombardMen * 0.20, counterattackPower * 0.045 * vulnerability * scale * (0.85 + rngRandom() * 0.3));
+        const lostCounter = damageUnits(plan.units, Math.round(lossRaw), Math.min(18, (5 + vulnerability * 9) * scale), { bombard: 1 });
+        report.counterattack.push({ side: enemySide, targetSide: plan.side, screenRatio, loss: lostCounter });
+        if (showLog) logs.push(`【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲し、約${lostCounter}名の損害を与えた。砲撃には歩兵などの掩護が必要。`);
+      }
+    });
+
+    return { attNow, defNow, attackerBombardEffectivePower, bombardPlans, currentSides };
+  }
+
+  function battlePhaseDirectAndBreakthrough(ctx, st) {
+    const { base, battleState, ownerLabel, logs, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, profileOf, screenMenOf, damageUnits } = ctx;
+    let { attNow, defNow, attackerBombardEffectivePower, bombardPlans, currentSides } = st;
+    let breakthrough = st.breakthrough;
+    // 3. 直接戦闘。砲撃だけの側は直接戦闘を起こさないが、敵の攻撃・包囲では被弾する。
+    ({ att: attNow, def: defNow } = currentSides());
+    const directOrders = ['attack', 'encircle'];
+    const attDirect = attNow.filter((u) => directOrders.includes(orderOf.get(u)));
+    const defDirect = defNow.filter((u) => directOrders.includes(orderOf.get(u)));
+    const attAssault = attDirect.filter((u) => profileOf(u).isScreenBranch);
+    let breakthroughDelta = 0;
+    let directAttShare = null;
+    let encircleFactor = 0;
+    const orgBeforeAtt = orgOf(attNow), orgBeforeDef = orgOf(defNow);
+    if ((attDirect.length || defDirect.length) && attNow.length && defNow.length) {
+      const orderPower = (list, isDefender) => list.reduce((sum, u) => {
+        const order = orderOf.get(u);
+        const profile = profileOf(u);
+        const stat = calcGroundForceCombatPower([u], base, isDefender, battleState?.factions);
+        let mul = (u.templateQuality || global.SolomonHistorical?.assignUnitTemplate?.(u,base)?.templateQuality || 1) * (order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15);
+        if (isReserveActive(u, order, currentTurn)) mul *= 0.5;
+        if (profile.dominantBranch === 'armor') mul *= terrain.armor;
+        if (order === 'encircle') mul *= terrain.encircle;
+        if (isDefender && profile.dominantBranch === 'infantryWeapon') mul *= terrain.defenderInfantry;
+        return sum + stat.power * mul;
+      }, 0);
+      let attPower = orderPower(attNow, false);
+      let defPower = orderPower(defNow, true);
+      const fortMul = 1 + getEffectiveFortLevel(base) * 0.13 + Math.min(0.18, (base.minefields || 0) * 0.018);
+      const phaseMul = breakthrough >= 75 ? 0.75 : breakthrough >= 50 ? 0.88 : 1;
+      defPower *= Math.min(1.75, fortMul * terrain.defenderPower) * phaseMul;
+      const encircleUnits = attNow.filter((u) => orderOf.get(u) === 'encircle');
+      const mobility = encircleUnits.reduce((a, u) => a + profileOf(u).mobilityPower + (profileOf(u).isScreenBranch ? (u.manpower || 0) / 350 : 0), 0);
+      encircleFactor = encircleUnits.length ? Math.min(1, (0.35 + mobility / 90) * terrain.encircle) : 0;
+      if (encircleFactor > 0) defPower *= 1 - encircleFactor * 0.16;
+      const attShare = attPower / Math.max(1, attPower + defPower);
+      directAttShare = attShare;
+      const defShare = 1 - attShare;
+      const attLossRate = Math.min(0.17, 0.006 + defShare * 0.088) * scale;
+      const defLossRate = Math.min(0.18, 0.006 + attShare * 0.095) * scale;
+      const mineLoss = attDirect.length ? Math.round(menOf(attDirect) * Math.min(0.035, (base.minefields || 0) * 0.0035) * scale) : 0;
+      const phaseOrgMul = breakthrough >= 75 ? 1.25 : breakthrough >= 25 ? 1.10 : 1;
+      const attLost = damageUnits(attNow, Math.round(menOf(attNow) * attLossRate) + mineLoss,
+        Math.min(18, (3 + defShare * 11) * terrain.orgLoss * scale), { attack: 1, encircle: 0.82, defense: 0.62, bombard: 1.18, wait: 0.85, retreat: 0.4 });
+      const defLost = damageUnits(defNow, Math.round(menOf(defNow) * defLossRate),
+        Math.min(20, (3 + attShare * 11 + encircleFactor * 7) * phaseOrgMul * terrain.orgLoss * scale), { attack: 1, encircle: 0.85, defense: 0.68, bombard: 1.15, wait: 0.9, retreat: 0.4 });
+      report.direct = { attPower: Math.round(attPower), defPower: Math.round(defPower), attLoss: attLost, defLoss: defLost, encircleFactor, attShare };
+      if (showLog) logs.push(`【直接戦闘・${base.short}】${ownerLabel(attSide)}側損害約${attLost}名／${ownerLabel(defSide)}側損害約${defLost}名（戦力比 ${Math.round(attShare * 100)}:${Math.round(defShare * 100)}・地形:${terrain.label}${encircleFactor ? '・包囲圧力あり' : ''}${mineLoss ? `・地雷損害約${mineLoss}名` : ''}）。`);
+      if (defNow.length && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(3, Math.round(menOf(defNow) * 0.006 * scale))));
+    } else if (showLog && bombardPlans.length) {
+      logs.push(`【直接戦闘回避】${base.short}では砲撃戦のみが行われ、歩兵同士の直接戦闘は起きなかった。`);
+    }
+
+    // 4. 突破度の増減。砲撃だけでは突破口（50以上）を開けない。
+    ({ att: attNow, def: defNow } = currentSides());
+    const hasEngineer = attNow.some((u) => profileOf(u).dominantBranch === 'heavyMachinery' && orderOf.get(u) !== 'retreat');
+    const terrainBreakthroughMul = terrain.key === 'river' && hasEngineer ? 0.85 : terrain.breakthrough;
+    if (directAttShare != null && attAssault.length) {
+      const defScreenMen = Math.max(1, screenMenOf(defNow));
+      const assaultRatio = menOf(attAssault) / defScreenMen;
+      const assaultBonus = Math.max(-4, Math.min(6, (assaultRatio - 1) * 4));
+      const prepBonus = Math.min(10, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 120 * (global.SolomonHistorical?.signalsFactor?.(base,attSide)||1));
+      const orgBonus = Math.max(-5, Math.min(5, (orgBeforeAtt - orgBeforeDef) / 12));
+      const resistance = getEffectiveFortLevel(base) * 1.4 + (base.minefields || 0) * 0.35;
+      let delta = (directAttShare - 0.5) * 44 + assaultBonus + prepBonus + encircleFactor * 6 + orgBonus - resistance;
+      if (delta > 0) delta *= terrainBreakthroughMul;
+      breakthroughDelta = Math.max(-18, Math.min(22, delta * scale));
+    } else if (attackerBombardEffectivePower > 0) {
+      const prep = Math.min(4, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 72);
+      breakthroughDelta = (breakthrough >= 49 ? -3 : prep - 1) * scale;
+    } else {
+      breakthroughDelta = -8 * scale;
+    }
+    breakthrough = Math.max(0, Math.min(100, breakthrough + breakthroughDelta));
+    if (!attAssault.length && breakthrough > 49 && report.breakthroughBefore <= 49) breakthrough = 49;
+    if (showLog && (directAttShare != null || breakthroughDelta !== 0)) {
+      const phase = getBreakthroughPhase(breakthrough);
+      logs.push(`【戦況・${base.short}】${phase.label}（突破度${Math.round(breakthrough)}/100、前回比${Math.round(breakthroughDelta) >= 0 ? '+' : ''}${Math.round(breakthroughDelta)}）。`);
+    }
+
+    return { breakthrough, breakthroughDelta, directOrders };
+  }
+
+  function battlePhaseReserve(ctx, st) {
+    const { ownerLabel, logs, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, profileOf, damageUnits } = ctx;
+    let breakthrough = st.breakthrough;
+    const { currentSides, directOrders, breakthroughDelta } = st;
+    let attNow, defNow;
+    // 5. 予備隊の自動投入と逆襲。崩壊判定より前に処理する。
+    let attackerReserveCommitted = false;
+    const commitReserve = (list, enemyList, side, isDefenderSide) => {
+      const reserves = list.filter((u) => isReserveActive(u, orderOf.get(u), currentTurn));
+      if (!reserves.length || !enemyList.length) return false;
+      const friendlyOrg = orgOf(list);
+      const shouldCommit = isDefenderSide
+        ? (breakthrough >= 50 || friendlyOrg <= 35 || breakthroughDelta >= 12)
+        : (friendlyOrg <= 35 || breakthroughDelta <= -10);
+      if (!shouldCommit) return false;
+      const targets = enemyList.filter((u) => directOrders.includes(orderOf.get(u)) && profileOf(u).isScreenBranch);
+      const targetList = targets.length ? targets : enemyList.filter((u) => orderOf.get(u) !== 'retreat');
+      if (!targetList.length) return false;
+      const reserveMen = menOf(reserves), targetMen = Math.max(1, menOf(targetList));
+      const reserveOrg = orgOf(reserves) / 100;
+      const terrainReserveMul = isDefenderSide ? Math.max(terrain.defenderInfantry, terrain.defenderPower) : (terrain.key === 'plain' ? 1.1 : 1);
+      const ratio = reserveMen * reserveOrg * terrainReserveMul / targetMen;
+      const lossRate = Math.min(0.12, 0.025 + ratio * 0.055) * scale;
+      const lost = damageUnits(targetList, Math.round(targetMen * lossRate), Math.min(16, (5 + ratio * 8) * scale), { attack: 1, encircle: 0.9, defense: 0.7, bombard: 1.1, wait: 0.9, retreat: 0.4 });
+      let breakthroughChange = 0;
+      if (isDefenderSide) {
+        breakthroughChange = -Math.max(8, Math.min(20, 8 + ratio * 14)) * scale;
+        breakthrough = Math.max(0, breakthrough + breakthroughChange);
+      } else {
+        breakthroughChange = Math.min(Math.max(0, -breakthroughDelta), (5 + ratio * 5) * scale);
+        breakthrough = Math.min(100, breakthrough + breakthroughChange);
+        attackerReserveCommitted = true;
+      }
+      reserves.forEach((u) => {
+        u.reserve = false;
+        u.reserveCooldownUntilTurn = currentTurn + 1;
+        u.orgPct = Math.max(0, (u.orgPct ?? 100) - 8 * scale);
+      });
+      report.reserve.push({ side, isDefender: isDefenderSide, men: reserveMen, enemyLoss: lost, breakthroughChange });
+      if (showLog) logs.push(`【予備隊投入】${ownerLabel(side)}予備隊${reserveMen}名が逆襲し、敵に約${lost}名の損害を与えた。戦況は${getBreakthroughPhase(breakthrough).label}（突破度${Math.round(breakthrough)}）。`);
+      return true;
+    };
+    ({ att: attNow, def: defNow } = currentSides());
+    commitReserve(defNow, attNow, defSide, true);
+    ({ att: attNow, def: defNow } = currentSides());
+    commitReserve(attNow, defNow, attSide, false);
+
+    return { breakthrough, attackerReserveCommitted };
+  }
+
+  function battlePhaseRecoveryAndCapture(ctx, st) {
+    const { base, battleState, logistics, ownerLabel, isAllied, logs, combatMarkers, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, occupationMenOf } = ctx;
+    let breakthrough = st.breakthrough;
+    const { currentSides, breakthroughDelta, attackerReserveCommitted } = st;
+    const baseList = battleState?.bases || logistics?.bases || [];
+    let attNow, defNow;
+    // 6. 回復・崩壊・占領
+    ({ att: attNow, def: defNow } = currentSides());
+    [...attNow, ...defNow].forEach((u) => {
+      const order = orderOf.get(u);
+      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=500)?1.3:1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
+      else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
+      else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
+    });
+
+    const attMen = menOf(attNow), defMen = menOf(defNow);
+    const attOrg = orgOf(attNow), defOrg = orgOf(defNow);
+    const frontPct = attMen + defMen > 0 ? Math.max(0, Math.min(100, Math.round(attMen / (attMen + defMen) * 100))) : 0;
+    const phase = getBreakthroughPhase(breakthrough);
+    base.groundBattle = attNow.length && defNow.length
+      ? { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: phase.key, phaseLabel: phase.label, battleTerrain: terrain.key }
+      : null;
+    report.breakthroughAfter = Math.round(breakthrough);
+    report.breakthroughDelta = Number(breakthroughDelta.toFixed(1));
+    report.phase = phase.key;
+
+    const defenderCollapsed = defMen <= 0 || breakthrough >= 100 || (breakthrough >= 75 && defOrg <= 35)
+      || (defOrg <= 14 && attMen > defMen * 1.55) || (defOrg <= 24 && attMen > defMen * 3.5);
+    if (defenderCollapsed && attNow.length) {
+      if (occupationMenOf(attNow) >= 250) {
+        if (defMen > 0 && showLog) logs.push(breakthrough >= 100
+          ? `【防衛線崩壊】${base.short}の${ownerLabel(defSide)}防衛線は突破され、守備隊は後退・壊走・投降した。`
+          : `・${base.short}の${ownerLabel(defSide)}守備隊は組織的抵抗力を喪失し壊走・投降した。`);
+        logistics?.captureBase?.(base, attSide, battleState, logs);
+        report.captured = base.owner === attSide;
+      } else {
+        breakthrough = Math.min(breakthrough, 85);
+        report.breakthroughAfter = Math.round(breakthrough);
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen, defMen, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
+        if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊は壊滅・崩壊したが、砲撃部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
+      }
+    } else if (attNow.length && !attackerReserveCommitted && ((attOrg <= 12 && defMen > attMen * 1.8) || (attOrg <= 22 && defMen > attMen * 3.5))) {
+      const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
+      const encircled = defNow.some((u) => orderOf.get(u) === 'encircle');
+      if (route && !encircled) {
+        attNow.forEach((u) => { u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' }; });
+        base.groundBattle = null;
+        if (showLog) logs.push(`【攻勢頓挫・後退】${ownerLabel(attSide)}部隊は組織率低下により${route.dst.short}へ後退した。`);
+      } else {
+        base.groundUnits = (base.groundUnits || []).filter((u) => !attNow.includes(u));
+        base.groundBattle = null;
+        if (showLog) logs.push(encircled
+          ? `【包囲殲滅】${base.short}の${ownerLabel(attSide)}部隊は退路を遮断され投降・壊滅した。`
+          : `【攻勢頓挫】${base.short}の${ownerLabel(attSide)}部隊は撃退された。`);
+      }
+    }
+
+    base.lastOperationReport = {
+      turn: battleState?.currentTurn || null,
+      logs: logs.slice(-12),
+      attMen: menOf(currentSides().att), defMen: menOf(currentSides().def),
+      fortLevel: base.fortLevel || 0, fortIntegrity: base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity),
+      minefields: base.minefields || 0,
+      battleTerrain: terrain.key, breakthrough: Math.round(breakthrough), phaseLabel: getBreakthroughPhase(breakthrough).label
+    };
+    return { logs, combatMarkers, report };
+  }
+
   function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 72, options = {}) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
@@ -691,273 +987,14 @@
       combatMarkers.push({ lat: base.lat, lon: base.lon, label: `陸戦:${base.short}`, kind: 'ground' });
     }
 
-    // 1. 後退と追撃
-    const baseList = battleState?.bases || logistics?.bases || [];
-    const retreatSide = createRetreatSide({ base, baseList, battleState, damageUnits, isAllied, logs, menOf, orderOf, ownerLabel, scale, showLog, terrain });
-    retreatSide(attUnitsAll, attSide, defUnitsAll);
-    retreatSide(defUnitsAll, defSide, attUnitsAll);
-
-    const currentSides = () => {
-      const cur = activeUnits();
-      return {
-        att: cur.filter((u) => isEnemy(u.owner, base.owner)),
-        def: cur.filter((u) => isAllied(u.owner, base.owner))
-      };
-    };
-
-    const consumeBombardAmmo = createConsumeBombardAmmo({ base, baseList, battleState, isAllied });
-
-    const destroyBaseByBombardment = createDestroyBaseByBombardment({ base, scale });
-
-    // 2. 砲撃・対抗射撃・逆襲。両軍の砲撃力は開始時点で固定し、同時解決する。
-    let { att: attNow, def: defNow } = currentSides();
-    const bombardPlans = [
-      { side: attSide, units: attNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: defNow, isAttacker: true },
-      { side: defSide, units: defNow.filter((u) => orderOf.get(u) === 'bombard'), enemy: attNow, isAttacker: false }
-    ].map((plan) => ({ ...plan, power: artilleryPowerOf(plan.units) })).filter((plan) => plan.units.length);
-    let attackerBombardEffectivePower = 0;
-    // 対抗射撃は砲撃命令で既に発砲している砲兵を除く（同一砲兵の二重発砲防止）。
-    // 防御・待機等の砲兵は従来通り対抗射撃できる。
-    const counterArtillery = {
-      [attSide]: artilleryPowerOf(attNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u)))),
-      [defSide]: artilleryPowerOf(defNow.filter((u) => !['retreat', 'bombard'].includes(orderOf.get(u))))
-    };
-
-    bombardPlans.forEach((plan) => {
-      const enemySide = plan.isAttacker ? defSide : attSide;
-      if (plan.power <= 0) {
-        if (showLog) logs.push(`【砲撃不可】${ownerLabel(plan.side)}側の砲撃命令部隊には有効な砲兵装備がない。`);
-        return;
-      }
-      const ammoNeed = Math.max(4, Math.round(plan.power * 0.16 * scale));
-      const ammoRatio = consumeBombardAmmo(plan.side, ammoNeed);
-      const ammoFactor = 0.45 + 0.55 * ammoRatio;
-      const enemyCounterPower = counterArtillery[enemySide] || 0;
-      const suppression = enemyCounterPower > 0 ? Math.max(0.55, 1 - Math.min(0.45, enemyCounterPower / Math.max(1, plan.power + enemyCounterPower) * 0.65)) : 1;
-      const effectivePower = plan.power * ammoFactor * suppression * terrain.artillery;
-      if (plan.isAttacker) attackerBombardEffectivePower += effectivePower;
-      const fortProtection = plan.isAttacker ? 1 + getEffectiveFortLevel(base) * 0.16 + (base.minefields || 0) * 0.015 : 1;
-      const enemyMen = menOf(plan.enemy);
-      const rawLoss = Math.min(enemyMen * 0.14, effectivePower * 0.52 * scale / fortProtection * (0.85 + rngRandom() * 0.3));
-      const orgLoss = Math.min(16, (2.5 + effectivePower / 55) * scale / Math.sqrt(fortProtection));
-      const lost = damageUnits(plan.enemy, Math.round(rawLoss), orgLoss, { attack: 0.9, defense: 0.75, bombard: 1.15, encircle: 0.9, wait: 1, retreat: 0.4 });
-      let baseDamage = { destroyed: [], fortText: '', mineText: '' };
-      if (plan.isAttacker) { baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage); const railText=global.SolomonHistorical?.damageRailwaysByBombardment?.(battleState,base,effectivePower,scale); if(railText) baseDamage.destroyed.push(railText); }
-      const detail = {
-        side: plan.side, power: Math.round(plan.power), effectivePower: Math.round(effectivePower),
-        ammoNeed, ammoRatio, enemyLoss: lost, destroyed: baseDamage.destroyed,
-        fortText: baseDamage.fortText, mineText: baseDamage.mineText
-      };
-      report.bombardment.push(detail);
-      if (showLog) {
-        const extras = [...baseDamage.destroyed, baseDamage.fortText, baseDamage.mineText].filter(Boolean);
-        logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃。${ownerLabel(enemySide)}側に約${lost}名の損害と組織率低下${extras.length ? `、${extras.join('・')}` : ''}。弾薬消費${Math.round(ammoNeed * ammoRatio)}/${ammoNeed}${ammoRatio < 1 ? '（不足で効果低下）' : ''}。`);
-      }
-
-      if (enemyCounterPower <= 0 && bombardPlans.some((p) => p.side === enemySide) && showLog) {
-        // 敵砲兵自身が砲撃命令で応射している場合、その火力は敵側の砲撃計画で解決済み（二重発砲させない）
-        logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵は砲撃命令で応射中（損害は${ownerLabel(enemySide)}側の砲撃として解決）。`);
-      }
-      if (enemyCounterPower > 0) {
-        const counterLossRaw = Math.min(menOf(plan.units) * 0.12, enemyCounterPower * 0.30 * scale * (0.85 + rngRandom() * 0.3));
-        const counterLost = damageUnits(plan.units, Math.round(counterLossRaw), Math.min(12, (2 + enemyCounterPower / 70) * scale), { bombard: 1 });
-        report.counterBattery.push({ side: enemySide, targetSide: plan.side, power: Math.round(enemyCounterPower), loss: counterLost });
-        if (showLog) logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃し、約${counterLost}名の損害と砲撃制圧を与えた。`);
-      }
-
-      const friendlyNow = plan.isAttacker ? attNow : defNow;
-      const screenMen = screenMenOf(friendlyNow);
-      const bombardMen = menOf(plan.units);
-      const screenRatio = bombardMen > 0 ? screenMen / bombardMen : 1;
-      const enemyInfantry = plan.enemy.filter((u) => profileOf(u).isScreenBranch && orderOf.get(u) !== 'retreat');
-      if (screenRatio < 0.5 && menOf(enemyInfantry) >= 250) {
-        const vulnerability = Math.max(0.15, 1 - screenRatio / 0.5);
-        const counterattackPower = Math.min(menOf(enemyInfantry), bombardMen * 1.6);
-        const lossRaw = Math.min(bombardMen * 0.20, counterattackPower * 0.045 * vulnerability * scale * (0.85 + rngRandom() * 0.3));
-        const lostCounter = damageUnits(plan.units, Math.round(lossRaw), Math.min(18, (5 + vulnerability * 9) * scale), { bombard: 1 });
-        report.counterattack.push({ side: enemySide, targetSide: plan.side, screenRatio, loss: lostCounter });
-        if (showLog) logs.push(`【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲し、約${lostCounter}名の損害を与えた。砲撃には歩兵などの掩護が必要。`);
-      }
-    });
-
-    // 3. 直接戦闘。砲撃だけの側は直接戦闘を起こさないが、敵の攻撃・包囲では被弾する。
-    ({ att: attNow, def: defNow } = currentSides());
-    const directOrders = ['attack', 'encircle'];
-    const attDirect = attNow.filter((u) => directOrders.includes(orderOf.get(u)));
-    const defDirect = defNow.filter((u) => directOrders.includes(orderOf.get(u)));
-    const attAssault = attDirect.filter((u) => profileOf(u).isScreenBranch);
-    let breakthroughDelta = 0;
-    let directAttShare = null;
-    let encircleFactor = 0;
-    const orgBeforeAtt = orgOf(attNow), orgBeforeDef = orgOf(defNow);
-    if ((attDirect.length || defDirect.length) && attNow.length && defNow.length) {
-      const orderPower = (list, isDefender) => list.reduce((sum, u) => {
-        const order = orderOf.get(u);
-        const profile = profileOf(u);
-        const stat = calcGroundForceCombatPower([u], base, isDefender, battleState?.factions);
-        let mul = (u.templateQuality || global.SolomonHistorical?.assignUnitTemplate?.(u,base)?.templateQuality || 1) * (order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15);
-        if (isReserveActive(u, order, currentTurn)) mul *= 0.5;
-        if (profile.dominantBranch === 'armor') mul *= terrain.armor;
-        if (order === 'encircle') mul *= terrain.encircle;
-        if (isDefender && profile.dominantBranch === 'infantryWeapon') mul *= terrain.defenderInfantry;
-        return sum + stat.power * mul;
-      }, 0);
-      let attPower = orderPower(attNow, false);
-      let defPower = orderPower(defNow, true);
-      const fortMul = 1 + getEffectiveFortLevel(base) * 0.13 + Math.min(0.18, (base.minefields || 0) * 0.018);
-      const phaseMul = breakthrough >= 75 ? 0.75 : breakthrough >= 50 ? 0.88 : 1;
-      defPower *= Math.min(1.75, fortMul * terrain.defenderPower) * phaseMul;
-      const encircleUnits = attNow.filter((u) => orderOf.get(u) === 'encircle');
-      const mobility = encircleUnits.reduce((a, u) => a + profileOf(u).mobilityPower + (profileOf(u).isScreenBranch ? (u.manpower || 0) / 350 : 0), 0);
-      encircleFactor = encircleUnits.length ? Math.min(1, (0.35 + mobility / 90) * terrain.encircle) : 0;
-      if (encircleFactor > 0) defPower *= 1 - encircleFactor * 0.16;
-      const attShare = attPower / Math.max(1, attPower + defPower);
-      directAttShare = attShare;
-      const defShare = 1 - attShare;
-      const attLossRate = Math.min(0.17, 0.006 + defShare * 0.088) * scale;
-      const defLossRate = Math.min(0.18, 0.006 + attShare * 0.095) * scale;
-      const mineLoss = attDirect.length ? Math.round(menOf(attDirect) * Math.min(0.035, (base.minefields || 0) * 0.0035) * scale) : 0;
-      const phaseOrgMul = breakthrough >= 75 ? 1.25 : breakthrough >= 25 ? 1.10 : 1;
-      const attLost = damageUnits(attNow, Math.round(menOf(attNow) * attLossRate) + mineLoss,
-        Math.min(18, (3 + defShare * 11) * terrain.orgLoss * scale), { attack: 1, encircle: 0.82, defense: 0.62, bombard: 1.18, wait: 0.85, retreat: 0.4 });
-      const defLost = damageUnits(defNow, Math.round(menOf(defNow) * defLossRate),
-        Math.min(20, (3 + attShare * 11 + encircleFactor * 7) * phaseOrgMul * terrain.orgLoss * scale), { attack: 1, encircle: 0.85, defense: 0.68, bombard: 1.15, wait: 0.9, retreat: 0.4 });
-      report.direct = { attPower: Math.round(attPower), defPower: Math.round(defPower), attLoss: attLost, defLoss: defLost, encircleFactor, attShare };
-      if (showLog) logs.push(`【直接戦闘・${base.short}】${ownerLabel(attSide)}側損害約${attLost}名／${ownerLabel(defSide)}側損害約${defLost}名（戦力比 ${Math.round(attShare * 100)}:${Math.round(defShare * 100)}・地形:${terrain.label}${encircleFactor ? '・包囲圧力あり' : ''}${mineLoss ? `・地雷損害約${mineLoss}名` : ''}）。`);
-      if (defNow.length && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(3, Math.round(menOf(defNow) * 0.006 * scale))));
-    } else if (showLog && bombardPlans.length) {
-      logs.push(`【直接戦闘回避】${base.short}では砲撃戦のみが行われ、歩兵同士の直接戦闘は起きなかった。`);
-    }
-
-    // 4. 突破度の増減。砲撃だけでは突破口（50以上）を開けない。
-    ({ att: attNow, def: defNow } = currentSides());
-    const hasEngineer = attNow.some((u) => profileOf(u).dominantBranch === 'heavyMachinery' && orderOf.get(u) !== 'retreat');
-    const terrainBreakthroughMul = terrain.key === 'river' && hasEngineer ? 0.85 : terrain.breakthrough;
-    if (directAttShare != null && attAssault.length) {
-      const defScreenMen = Math.max(1, screenMenOf(defNow));
-      const assaultRatio = menOf(attAssault) / defScreenMen;
-      const assaultBonus = Math.max(-4, Math.min(6, (assaultRatio - 1) * 4));
-      const prepBonus = Math.min(10, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 120 * (global.SolomonHistorical?.signalsFactor?.(base,attSide)||1));
-      const orgBonus = Math.max(-5, Math.min(5, (orgBeforeAtt - orgBeforeDef) / 12));
-      const resistance = getEffectiveFortLevel(base) * 1.4 + (base.minefields || 0) * 0.35;
-      let delta = (directAttShare - 0.5) * 44 + assaultBonus + prepBonus + encircleFactor * 6 + orgBonus - resistance;
-      if (delta > 0) delta *= terrainBreakthroughMul;
-      breakthroughDelta = Math.max(-18, Math.min(22, delta * scale));
-    } else if (attackerBombardEffectivePower > 0) {
-      const prep = Math.min(4, attackerBombardEffectivePower / Math.max(300, menOf(defNow)) * 72);
-      breakthroughDelta = (breakthrough >= 49 ? -3 : prep - 1) * scale;
-    } else {
-      breakthroughDelta = -8 * scale;
-    }
-    breakthrough = Math.max(0, Math.min(100, breakthrough + breakthroughDelta));
-    if (!attAssault.length && breakthrough > 49 && report.breakthroughBefore <= 49) breakthrough = 49;
-    if (showLog && (directAttShare != null || breakthroughDelta !== 0)) {
-      const phase = getBreakthroughPhase(breakthrough);
-      logs.push(`【戦況・${base.short}】${phase.label}（突破度${Math.round(breakthrough)}/100、前回比${Math.round(breakthroughDelta) >= 0 ? '+' : ''}${Math.round(breakthroughDelta)}）。`);
-    }
-
-    // 5. 予備隊の自動投入と逆襲。崩壊判定より前に処理する。
-    let attackerReserveCommitted = false;
-    const commitReserve = (list, enemyList, side, isDefenderSide) => {
-      const reserves = list.filter((u) => isReserveActive(u, orderOf.get(u), currentTurn));
-      if (!reserves.length || !enemyList.length) return false;
-      const friendlyOrg = orgOf(list);
-      const shouldCommit = isDefenderSide
-        ? (breakthrough >= 50 || friendlyOrg <= 35 || breakthroughDelta >= 12)
-        : (friendlyOrg <= 35 || breakthroughDelta <= -10);
-      if (!shouldCommit) return false;
-      const targets = enemyList.filter((u) => directOrders.includes(orderOf.get(u)) && profileOf(u).isScreenBranch);
-      const targetList = targets.length ? targets : enemyList.filter((u) => orderOf.get(u) !== 'retreat');
-      if (!targetList.length) return false;
-      const reserveMen = menOf(reserves), targetMen = Math.max(1, menOf(targetList));
-      const reserveOrg = orgOf(reserves) / 100;
-      const terrainReserveMul = isDefenderSide ? Math.max(terrain.defenderInfantry, terrain.defenderPower) : (terrain.key === 'plain' ? 1.1 : 1);
-      const ratio = reserveMen * reserveOrg * terrainReserveMul / targetMen;
-      const lossRate = Math.min(0.12, 0.025 + ratio * 0.055) * scale;
-      const lost = damageUnits(targetList, Math.round(targetMen * lossRate), Math.min(16, (5 + ratio * 8) * scale), { attack: 1, encircle: 0.9, defense: 0.7, bombard: 1.1, wait: 0.9, retreat: 0.4 });
-      let breakthroughChange = 0;
-      if (isDefenderSide) {
-        breakthroughChange = -Math.max(8, Math.min(20, 8 + ratio * 14)) * scale;
-        breakthrough = Math.max(0, breakthrough + breakthroughChange);
-      } else {
-        breakthroughChange = Math.min(Math.max(0, -breakthroughDelta), (5 + ratio * 5) * scale);
-        breakthrough = Math.min(100, breakthrough + breakthroughChange);
-        attackerReserveCommitted = true;
-      }
-      reserves.forEach((u) => {
-        u.reserve = false;
-        u.reserveCooldownUntilTurn = currentTurn + 1;
-        u.orgPct = Math.max(0, (u.orgPct ?? 100) - 8 * scale);
-      });
-      report.reserve.push({ side, isDefender: isDefenderSide, men: reserveMen, enemyLoss: lost, breakthroughChange });
-      if (showLog) logs.push(`【予備隊投入】${ownerLabel(side)}予備隊${reserveMen}名が逆襲し、敵に約${lost}名の損害を与えた。戦況は${getBreakthroughPhase(breakthrough).label}（突破度${Math.round(breakthrough)}）。`);
-      return true;
-    };
-    ({ att: attNow, def: defNow } = currentSides());
-    commitReserve(defNow, attNow, defSide, true);
-    ({ att: attNow, def: defNow } = currentSides());
-    commitReserve(attNow, defNow, attSide, false);
-
-    // 6. 回復・崩壊・占領
-    ({ att: attNow, def: defNow } = currentSides());
-    [...attNow, ...defNow].forEach((u) => {
-      const order = orderOf.get(u);
-      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=500)?1.3:1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
-      else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
-      else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
-    });
-
-    const attMen = menOf(attNow), defMen = menOf(defNow);
-    const attOrg = orgOf(attNow), defOrg = orgOf(defNow);
-    const frontPct = attMen + defMen > 0 ? Math.max(0, Math.min(100, Math.round(attMen / (attMen + defMen) * 100))) : 0;
-    const phase = getBreakthroughPhase(breakthrough);
-    base.groundBattle = attNow.length && defNow.length
-      ? { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: phase.key, phaseLabel: phase.label, battleTerrain: terrain.key }
-      : null;
-    report.breakthroughAfter = Math.round(breakthrough);
-    report.breakthroughDelta = Number(breakthroughDelta.toFixed(1));
-    report.phase = phase.key;
-
-    const defenderCollapsed = defMen <= 0 || breakthrough >= 100 || (breakthrough >= 75 && defOrg <= 35)
-      || (defOrg <= 14 && attMen > defMen * 1.55) || (defOrg <= 24 && attMen > defMen * 3.5);
-    if (defenderCollapsed && attNow.length) {
-      if (occupationMenOf(attNow) >= 250) {
-        if (defMen > 0 && showLog) logs.push(breakthrough >= 100
-          ? `【防衛線崩壊】${base.short}の${ownerLabel(defSide)}防衛線は突破され、守備隊は後退・壊走・投降した。`
-          : `・${base.short}の${ownerLabel(defSide)}守備隊は組織的抵抗力を喪失し壊走・投降した。`);
-        logistics?.captureBase?.(base, attSide, battleState, logs);
-        report.captured = base.owner === attSide;
-      } else {
-        breakthrough = Math.min(breakthrough, 85);
-        report.breakthroughAfter = Math.round(breakthrough);
-        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen, defMen, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
-        if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊は壊滅・崩壊したが、砲撃部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
-      }
-    } else if (attNow.length && !attackerReserveCommitted && ((attOrg <= 12 && defMen > attMen * 1.8) || (attOrg <= 22 && defMen > attMen * 3.5))) {
-      const route = (base.landRoutes || []).filter((lr)=>(lr.openedYear||0)<=(battleState?.eraYear||1935)&&(global.SolomonHistorical?.railwayCondition?.(battleState,lr.railwayId)??100)>0).map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, attSide)) })).find((x) => x.dst);
-      const encircled = defNow.some((u) => orderOf.get(u) === 'encircle');
-      if (route && !encircled) {
-        attNow.forEach((u) => { u.marching = { toBaseId: route.dst.id, toBaseName: route.dst.short, progressNm: 0, totalNm: route.lr.nm || 15, terrain: route.lr.terrain || 'coastal_track' }; });
-        base.groundBattle = null;
-        if (showLog) logs.push(`【攻勢頓挫・後退】${ownerLabel(attSide)}部隊は組織率低下により${route.dst.short}へ後退した。`);
-      } else {
-        base.groundUnits = (base.groundUnits || []).filter((u) => !attNow.includes(u));
-        base.groundBattle = null;
-        if (showLog) logs.push(encircled
-          ? `【包囲殲滅】${base.short}の${ownerLabel(attSide)}部隊は退路を遮断され投降・壊滅した。`
-          : `【攻勢頓挫】${base.short}の${ownerLabel(attSide)}部隊は撃退された。`);
-      }
-    }
-
-    base.lastOperationReport = {
-      turn: battleState?.currentTurn || null,
-      logs: logs.slice(-12),
-      attMen: menOf(currentSides().att), defMen: menOf(currentSides().def),
-      fortLevel: base.fortLevel || 0, fortIntegrity: base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity),
-      minefields: base.minefields || 0,
-      battleTerrain: terrain.key, breakthrough: Math.round(breakthrough), phaseLabel: getBreakthroughPhase(breakthrough).label
-    };
-    return { logs, combatMarkers, report };
+    const ctx = { base, battleState, playerSide, logistics, ownerLabel, isAllied, isEnemy, logs, combatMarkers,
+      terrain, currentTurn, report, scale, activeUnits, attUnitsAll, defUnitsAll, attSide, defSide, showLog,
+      orderOf, menOf, orgOf, profileOf, artilleryPowerOf, screenMenOf, occupationMenOf, damageUnits };
+    const st1 = battlePhaseRetreatAndBombard(ctx);
+    const st2 = battlePhaseDirectAndBreakthrough(ctx, { ...st1, breakthrough });
+    const st3 = battlePhaseReserve(ctx, { ...st1, ...st2 });
+    breakthrough = st3.breakthrough;
+    return battlePhaseRecoveryAndCapture(ctx, { ...st1, ...st2, ...st3, breakthrough });
   }
 
   function processHourlyGroundOperations(battleState, info = null) {
@@ -1127,14 +1164,12 @@
     base.groundUnits.splice(idx, 1, ...newUnits);
     return { ok: true, names: newUnits.map((x) => x.name) };
   }
-  global.SolomonGround = { splitUnitByBranch, OPERATION_ORDERS, BRANCH_LABELS, BATTLE_TERRAINS, getBattleTerrain, getBreakthroughPhase, isReserveEligible, isReserveActive, setReserve, getUnitBranchProfile, getDefaultOperationOrder, getEffectiveOperationOrder, setOperationOrder, getEffectiveFortLevel,
+  global.SolomonGround = { splitUnitByBranch, OPERATION_ORDERS, getBattleTerrain, getBreakthroughPhase, setReserve, getUnitBranchProfile, getDefaultOperationOrder, getEffectiveOperationOrder, setOperationOrder, getEffectiveFortLevel,
     LAND_TERRAIN_TYPES,
-    GROUND_WEAPON_ROWS,
     GROUND_WEAPON_TYPES,
     cloneGroundUnits,
     startLandMarch,
     transferLandSupply,
-    calcGroundForceCombatPower,
     resolveBaseGroundBattle,
     processHourlyGroundOperations
   };

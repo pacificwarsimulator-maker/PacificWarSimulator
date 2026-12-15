@@ -70,5 +70,56 @@
     return { coords: dense, bbox: { minLat, maxLat, minLon, maxLon } };
   }
 
-  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, expandCoastPolygon };
+
+  // 投影ファクトリ: 戦略マップ（固定範囲）と戦術マップ（動的中心）で同型だった
+  // 投影12関数を共通化する。画面ごとの差異は cfg で吸収し、計算式・丸め・clamp は従来と同一。
+  // cfg: { view, minScale, maxScale, margin, spanLon(), spanLat(), centerLat(), centerLon(),
+  //        cosRef(), bounds(), pad(view,w,h)->[padX,padY], adjustInputLon(lon,centerLon),
+  //        adjustOutputLon(lon), roundGeo, onViewChange() }
+  function createProjection(cfg) {
+    const view = cfg.view;
+    const getPpd = (w, h) => Math.min(Math.max(120, w - cfg.margin) / (cfg.spanLon() * cfg.cosRef()),
+      Math.max(120, h - cfg.margin) / cfg.spanLat());
+    function geoToWorld(lat, lon, w, h) {
+      const ppd = getPpd(w, h), centerLon = cfg.centerLon();
+      return { x: w * 0.5 + (cfg.adjustInputLon(lon, centerLon) - centerLon) * cfg.cosRef() * ppd,
+        y: h * 0.5 + (cfg.centerLat() - lat) * ppd };
+    }
+    function worldToGeo(wx, wy, w, h) {
+      const ppd = getPpd(w, h);
+      const lat = cfg.centerLat() - (wy - h * 0.5) / ppd;
+      const lon = cfg.adjustOutputLon(cfg.centerLon() + (wx - w * 0.5) / (cfg.cosRef() * ppd));
+      return cfg.roundGeo ? { lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)) } : { lat, lon };
+    }
+    function clampView(w, h) {
+      const b = cfg.bounds();
+      const nw = geoToWorld(b.maxLat, b.minLon, w, h), se = geoToWorld(b.minLat, b.maxLon, w, h);
+      const cx = w * 0.5, cy = h * 0.5, [padX, padY] = cfg.pad(view, w, h);
+      view.offsetX = Math.max(Math.min(0, -(se.x - cx) * view.scale + padX), Math.min(Math.max(0, -(nw.x - cx) * view.scale - padX), view.offsetX));
+      view.offsetY = Math.max(Math.min(0, -(se.y - cy) * view.scale + padY), Math.min(Math.max(0, -(nw.y - cy) * view.scale - padY), view.offsetY));
+    }
+    function setView(scale, ox, oy, w, h) {
+      view.scale = Math.max(cfg.minScale, Math.min(cfg.maxScale, Number(scale) || 1.0));
+      if (typeof ox === 'number') view.offsetX = ox;
+      if (typeof oy === 'number') view.offsetY = oy;
+      if (cfg.onViewChange) cfg.onViewChange();
+      if (w && h) clampView(w, h);
+    }
+    function focusGeo(lat, lon, targetScale, w, h) {
+      view.scale = Math.max(cfg.minScale, Math.min(cfg.maxScale, targetScale || view.scale));
+      const wp = geoToWorld(lat, lon, w, h);
+      view.offsetX = -(wp.x - w * 0.5) * view.scale;
+      view.offsetY = -(wp.y - h * 0.5) * view.scale;
+      if (cfg.onViewChange) cfg.onViewChange();
+      clampView(w, h);
+    }
+    const getView = () => ({ ...view });
+    const worldToScreen = (wx, wy, w, h) => ({ x: w * 0.5 + (wx - w * 0.5) * view.scale + view.offsetX, y: h * 0.5 + (wy - h * 0.5) * view.scale + view.offsetY });
+    const screenToWorld = (sx, sy, w, h) => ({ x: w * 0.5 + (sx - w * 0.5 - view.offsetX) / view.scale, y: h * 0.5 + (sy - h * 0.5 - view.offsetY) / view.scale });
+    const geoToPixel = (lat, lon, w, h) => { const wp = geoToWorld(lat, lon, w, h); return worldToScreen(wp.x, wp.y, w, h); };
+    const pixelToGeo = (sx, sy, w, h) => { const wp = screenToWorld(sx, sy, w, h); return worldToGeo(wp.x, wp.y, w, h); };
+    return { getPpd, geoToWorld, worldToGeo, clampView, setView, focusGeo, getView, worldToScreen, screenToWorld, geoToPixel, pixelToGeo };
+  }
+
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, expandCoastPolygon, createProjection };
 })(window);

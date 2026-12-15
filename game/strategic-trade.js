@@ -4,9 +4,9 @@
 
   // === 宣戦布告（年代固定の交戦判定に加え、プレイヤーの意思による開戦を記録する） ===
   function isAtWar(strategicState, sideA, sideB) {
-    const logi = getLogi();
-    if ((strategicState.declaredWars || []).some((w) => (w.a === sideA && w.b === sideB) || (w.a === sideB && w.b === sideA))) return true;
-    return Boolean(logi.areFactionsAtWar?.(sideA, sideB, strategicState.eraYear || 1935, strategicState.eraMonth || 1));
+    // ペア正本（declaredWars ミラー含む）を優先し、年代固定判定はフォールバック
+    if (global.SolomonHistorical?.isWarPair?.(sideA, sideB, strategicState)) return true;
+    return Boolean(getLogi().areFactionsAtWar?.(sideA, sideB, strategicState.eraYear || 1935, strategicState.eraMonth || 1));
   }
   function declareWar(strategicState, sideA, sideB, logs = []) {
     if (!Array.isArray(strategicState.declaredWars)) strategicState.declaredWars = [];
@@ -17,9 +17,14 @@
     }
     if (getLogi().isAlliedFaction?.(sideA, sideB)) return { ok: false, reason: '同盟国には宣戦布告できません。' };
     if (isAtWar(strategicState, sideA, sideB)) return { ok: false, reason: 'すでに交戦状態です。' };
-    strategicState.declaredWars.push({ a: sideA, b: sideB, year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 });
-    if (strategicState.diplomacy?.[sideB]) strategicState.diplomacy[sideB].relation = -100;
-    const hp=global.SolomonHistorical?.pair?.(strategicState,sideA,sideB); if(hp){hp.war=true;hp.alignment='hostile';hp.access=false;}
+    // ペア正本へ書く（declaredWars ミラーと warSince は setPair が同期する）
+    const hist = global.SolomonHistorical;
+    if (hist?.setPair) hist.setPair(strategicState, sideA, sideB, { war: true, alignment: 'hostile', access: false, relation: -100 });
+    else strategicState.declaredWars.push({ a: sideA, b: sideB, year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 });
+    const playerSide = strategicState.playerSide || 'JP';
+    if (hist?.setRelationValue && (sideA === playerSide || sideB === playerSide)) {
+      hist.setRelationValue(strategicState, sideA === playerSide ? sideB : sideA, -100);
+    } else if (strategicState.diplomacy?.[sideB]) strategicState.diplomacy[sideB].relation = -100;
     (strategicState.tradeContracts || []).forEach((c) => {
       if ((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) c.status = 'suspended';
     });
@@ -30,9 +35,10 @@
   // 停戦: declaredWars を除去し、停止中の貿易契約を再有効化する
   function makePeace(strategicState, sideA, sideB, logs = []) {
     if (!strategicState || !sideA || !sideB) return { ok: false, reason: '停戦の相手が不正です。' };
-    strategicState.declaredWars = (strategicState.declaredWars || []).filter((w) => !((w.a === sideA && w.b === sideB) || (w.a === sideB && w.b === sideA)));
-    const hp = global.SolomonHistorical?.pair?.(strategicState, sideA, sideB);
-    if (hp) { hp.war = false; if (hp.alignment === 'hostile') hp.alignment = 'neutral'; }
+    const hist = global.SolomonHistorical;
+    const hp = hist?.pair?.(strategicState, sideA, sideB);
+    if (hist?.setPair) hist.setPair(strategicState, sideA, sideB, { war: false, alignment: hp?.alignment === 'hostile' ? 'neutral' : hp?.alignment });
+    else strategicState.declaredWars = (strategicState.declaredWars || []).filter((w) => !((w.a === sideA && w.b === sideB) || (w.a === sideB && w.b === sideA)));
     (strategicState.tradeContracts || []).forEach((c) => {
       if (((c.owner === sideA && c.partner === sideB) || (c.owner === sideB && c.partner === sideA)) && c.status === 'suspended' && c.amountPerTurn > 0) c.status = 'active';
     });
@@ -151,7 +157,7 @@
     if (!baseCap) return 0;
     const playerSide = strategicState.playerSide || 'JP';
     if (logi.areFactionsAtWar?.(playerSide, partner, strategicState.eraYear || 1935, strategicState.eraMonth || 1)) return 0;
-    const relation = strategicState.diplomacy?.[partner]?.relation ?? 0;
+    const relation = global.SolomonHistorical?.relationValue?.(strategicState, partner) ?? strategicState.diplomacy?.[partner]?.relation ?? 0;
     // 外交ペア基準の貿易優遇: 同盟・共同交戦は上限+15%、敵対は-30%（1935年の米英蘭豪は中立=等倍）
     const alignment = global.SolomonHistorical?.pair?.(strategicState, playerSide, partner)?.alignment;
     const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : alignment === 'vichy' ? 0.45 : 1;

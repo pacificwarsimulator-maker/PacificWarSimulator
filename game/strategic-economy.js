@@ -394,7 +394,8 @@
         Object.keys(out.resourceCaps).forEach((k) => { if (out.resourceCaps[k] === def[k]) delete out.resourceCaps[k]; });
         if (!Object.keys(out.resourceCaps).length) delete out.resourceCaps;
       }
-      ['industryDamage', 'industryStatus'].forEach((k) => { if (out[k] && !Object.keys(out[k]).length) delete out[k]; });
+      if (out.industryDamage && !Object.keys(out.industryDamage).length) delete out.industryDamage;
+      delete out.industryStatus; // 表示キャッシュ（毎ターン再計算）。読込直後は空で、次ターンで再生成される
       if (Array.isArray(out.discoveredDepositIds) && !out.discoveredDepositIds.length) delete out.discoveredDepositIds;
       out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0);
       if (!out.intel) delete out.intel;
@@ -415,7 +416,26 @@
       });
       return out;
     });
-    return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets });
+    // intelCatalog は開戦前既定分を保存せず、既定から進んだ分だけ差分保存する（読込時に既定へ重ねる）
+    let slimCatalog;
+    if (strategicState.intelCatalog && global.SolomonLogistics?.createDefaultIntelCatalog) {
+      const def = global.SolomonLogistics.createDefaultIntelCatalog();
+      slimCatalog = {};
+      Object.entries(strategicState.intelCatalog).forEach(([obs, groups]) => {
+        ['ships', 'aircraft', 'weapons'].forEach((grp) => {
+          Object.entries(groups?.[grp] || {}).forEach(([k, v]) => {
+            const d = def[obs]?.[grp]?.[k];
+            const extraNotes = (v?.notes || []).filter((n) => !(d?.notes || []).includes(n));
+            if ((v?.lv || 0) > (d?.lv || 0) || extraNotes.length) {
+              if (!slimCatalog[obs]) slimCatalog[obs] = { ships: {}, aircraft: {}, weapons: {} };
+              slimCatalog[obs][grp][k] = { lv: v.lv || 0, notes: extraNotes };
+            }
+          });
+        });
+      });
+    }
+    return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
+      ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
   }
 
   function importStrategicSaveData(raw) {
@@ -577,6 +597,7 @@
     global.SolomonStrategicTransport?.ensureChinaProcurement?.(parsed);
     global.SolomonStrategicTransport?.ensureAidRoutes?.(parsed, parsed.eraYear || 1935);
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
+    if (getLogi().ensureIntelCatalog) parsed.intelCatalog = getLogi().ensureIntelCatalog(parsed.intelCatalog); // 差分保存した図譜へ開戦前既定を重ねる
     global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出プールを補完（saveFormatVersion=2維持）
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
     if (!(parsed.fleets || []).some((f) => f.owner === 'SU')) {
@@ -1044,24 +1065,9 @@
     }
   }
 
-  function processStrategicTurn(strategicState) {
-    const logi = getLogi(), logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, treeApi = global.SolomonTechTree;
-    if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
-
-    const days = strategicState.strategicTurnDays || 3, nextTurn = (strategicState.currentTurn || 1) + 1;
-    // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
-    if (global.SolomonRng && strategicState.rngSeed) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
-    strategicState.currentTurn = nextTurn;
-    // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
-    (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
-    const dateInfo = world.getStrategicDateInfo(nextTurn, days);
-    strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
-    global.SolomonWeather?.setMonth?.(dateInfo.month); // 季節天候の月を同期
-    const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
-    global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
-    // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
-    for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
-
+  // processStrategicTurn のフェーズ分割: 逐語抽出し、実行順序・乱数消費順序は従来と同一に保つ。
+  function turnPhaseAirHourly(ctx) {
+    const { strategicState, logi, logs, nextTurn, dateInfo, playerSide } = ctx;
     // 航空作戦はショートシナリオと同じシステムで1時間刻みに解決する。
     // プレイヤーが発進させた攻撃隊・索敵隊（airFlights）と、敵AIの基地・空母航空隊が同じ経路を通る。
     if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
@@ -1092,6 +1098,10 @@
       reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
     }
 
+  }
+
+  function turnPhaseShipDamage(ctx) {
+    const { strategicState, logi, shipApi, logs, playerSide } = ctx;
     // 火災・浸水艦の応急処置を戦略ターンでも進める（従来は永続した）。
     // 72時間分をそのまま回すと鎮火/沈没が確定しすぎるため、1日分相当の24刻みに圧縮する。
     if (shipApi?.processShipTurnDamage) {
@@ -1111,6 +1121,10 @@
       });
     }
 
+  }
+
+  function turnPhaseTimelineEvents(ctx) {
+    const { strategicState, logi, world, shipApi, logs, dateInfo, playerSide, triggeredEvents } = ctx;
     if (!Array.isArray(strategicState.triggeredEventIds)) strategicState.triggeredEventIds = [];
     (world.STRATEGIC_TIMELINE_EVENTS || []).forEach((ev) => {
       if (!strategicState.triggeredEventIds.includes(ev.id) && (dateInfo.year > ev.year || (dateInfo.year === ev.year && dateInfo.month >= ev.month))) {
@@ -1146,9 +1160,10 @@
       }
     });
 
-    processBaseIndustryAndRefining(strategicState);
-    processFleetUpkeep(strategicState);
-    global.SolomonStrategicTrade?.processTradeContracts(strategicState, logs);
+  }
+
+  function turnPhaseGroundBattles(ctx) {
+    const { strategicState, logi, logs, nextTurn, playerSide } = ctx;
     // 作戦命令は戦略ターン末に拠点ごとに1回だけ解決する。
     // 作戦命令画面で即時実行した拠点は operationResolvedTurn で二重解決を防ぐ。
     (strategicState.bases || []).forEach((b) => {
@@ -1161,17 +1176,10 @@
         if (res?.logs) logs.push(...res.logs);
       }
     });
-    global.SolomonHistorical?.processHistoricalSystems?.(strategicState, dateInfo, logs);
-    global.SolomonStrategicTransport?.processAidChiangRoutes(strategicState, dateInfo, logs);
-    global.SolomonStrategicTransport?.processChinaProcurement?.(strategicState, dateInfo, logs);
-    global.SolomonStrategicTransport?.processLandConvoyRoutes(strategicState, logs);
-    global.SolomonStrategicTransport?.processRailwayNetworkDistribution(strategicState);
+  }
 
-    if (treeApi?.advanceFactionResearchAndDoctrine) {
-      logs.push(...treeApi.advanceFactionResearchAndDoctrine(strategicState, days, false));
-      treeApi.advanceFactionResearchAndDoctrine(strategicState, days, true);
-    }
-
+  function turnPhaseQueues(ctx) {
+    const { strategicState, logi, world, shipApi, logs, days, dateInfo, playerSide } = ctx;
     const [doneFacBuilds, remFacBuilds] = advanceQueueItems(strategicState.facilityQueue, days);
     strategicState.facilityQueue = remFacBuilds;
     doneFacBuilds.forEach((job) => {
@@ -1257,10 +1265,10 @@
         logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄プールから配備可）' : ''}！`);
       }
     });
+  }
 
-    global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
-    global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);
-
+  function turnPhaseFleetMovement(ctx) {
+    const { strategicState, logi, world, shipApi, logs, days, nextTurn, playerSide } = ctx;
     (strategicState.fleets || []).forEach((f) => {
       (f.ships || []).forEach((sh) => {
         if (sh.sunk) return;
@@ -1304,7 +1312,10 @@
         } else f.dockedBaseId = null;
       }
     });
+  }
 
+  function turnPhaseEncounters(ctx) {
+    const { strategicState, logi, world, logs, dateInfo } = ctx;
     // 海戦検出は距離クラスタ方式（docs/tactical-battle-transition-design.md）。
     // プレイヤー関与の海戦は指揮/委任の選択待ち（pendingEncounters）、AI同士は自動解決。
     // 未解決の海戦はターン進行で消さない: 再検出分とマージし、接触が続く限り保持する。
@@ -1355,6 +1366,53 @@
       logs.push(...(logi.resolveStrategicCommerceRaiding?.(strategicState, [zone], dateInfo.year, dateInfo.month)?.logs || []));
     });
 
+    return pendingEncounters;
+  }
+
+  function processStrategicTurn(strategicState) {
+    const logi = getLogi(), logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, treeApi = global.SolomonTechTree;
+    if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
+
+    const days = strategicState.strategicTurnDays || 3, nextTurn = (strategicState.currentTurn || 1) + 1;
+    // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
+    if (global.SolomonRng && strategicState.rngSeed) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
+    strategicState.currentTurn = nextTurn;
+    // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
+    (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
+    const dateInfo = world.getStrategicDateInfo(nextTurn, days);
+    strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
+    global.SolomonWeather?.setMonth?.(dateInfo.month); // 季節天候の月を同期
+    const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
+    global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
+    // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
+    for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
+
+    const ctx = { strategicState, logi, world, shipApi, treeApi, logs, days, nextTurn, dateInfo, playerSide, triggeredEvents };
+    turnPhaseAirHourly(ctx);
+    turnPhaseShipDamage(ctx);
+    turnPhaseTimelineEvents(ctx);
+    processBaseIndustryAndRefining(strategicState);
+    processFleetUpkeep(strategicState);
+    global.SolomonStrategicTrade?.processTradeContracts(strategicState, logs);
+    turnPhaseGroundBattles(ctx);
+    global.SolomonHistorical?.processHistoricalSystems?.(strategicState, dateInfo, logs);
+    global.SolomonStrategicTransport?.processAidChiangRoutes(strategicState, dateInfo, logs);
+    global.SolomonStrategicTransport?.processChinaProcurement?.(strategicState, dateInfo, logs);
+    global.SolomonStrategicTransport?.processLandConvoyRoutes(strategicState, logs);
+    global.SolomonStrategicTransport?.processRailwayNetworkDistribution(strategicState);
+
+    if (treeApi?.advanceFactionResearchAndDoctrine) {
+      logs.push(...treeApi.advanceFactionResearchAndDoctrine(strategicState, days, false));
+      treeApi.advanceFactionResearchAndDoctrine(strategicState, days, true);
+    }
+
+    turnPhaseQueues(ctx);
+
+    global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
+    global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);
+
+    turnPhaseFleetMovement(ctx);
+    const pendingEncounters = turnPhaseEncounters(ctx);
     return { logs, dateInfo, pendingEncounters, triggeredEvents };
   }
 

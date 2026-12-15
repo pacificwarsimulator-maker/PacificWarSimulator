@@ -17,41 +17,24 @@
   const view = { scale: 1.0, offsetX: 0, offsetY: 0 };
   let fogCanvas = null, fogCtx = null;
 
-  const getPpd = (w, h) => Math.min(Math.max(120, w - 36) / (SPAN_LON * COS_CENTER_LAT), Math.max(120, h - 36) / SPAN_LAT);
   const toPairs = (arr) => { const out = []; for (let i = 0; i < arr.length; i += 2) out.push([arr[i], arr[i + 1]]); return out; };
   // 経度は -180〜180 表現に正規化し、中心経度に近い表現へ寄せて日付変更線跨ぎでも連続に扱う
   const normalizeLon = (lon) => ((lon + 540) % 360) - 180;
   const lonNear = (lon, ref) => lon + 360 * Math.round((ref - lon) / 360);
-  const geoToWorld = (lat, lon, w, h) => { const ppd = getPpd(w, h); return { x: w * 0.5 + (lonNear(lon, CENTER_LON) - CENTER_LON) * COS_CENTER_LAT * ppd, y: h * 0.5 + (CENTER_LAT - lat) * ppd }; };
-  const worldToGeo = (wx, wy, w, h) => { const ppd = getPpd(w, h); return { lat: CENTER_LAT - (wy - h * 0.5) / ppd, lon: normalizeLon(CENTER_LON + (wx - w * 0.5) / (COS_CENTER_LAT * ppd)) }; };
-
-  function clampView(w, h) {
-    const nw = geoToWorld(BOUNDS.maxLat, BOUNDS.minLon, w, h), se = geoToWorld(BOUNDS.minLat, BOUNDS.maxLon, w, h);
-    const cx = w * 0.5, cy = h * 0.5, padX = view.scale < 0.75 ? cx * 0.35 : 0, padY = view.scale < 0.75 ? cy * 0.35 : 0;
-    view.offsetX = Math.max(Math.min(0, -(se.x - cx) * view.scale + padX), Math.min(Math.max(0, -(nw.x - cx) * view.scale - padX), view.offsetX));
-    view.offsetY = Math.max(Math.min(0, -(se.y - cy) * view.scale + padY), Math.min(Math.max(0, -(nw.y - cy) * view.scale - padY), view.offsetY));
-  }
-
-  function setView(scale, ox, oy, w, h) {
-    view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(scale) || 1.0));
-    if (typeof ox === 'number') view.offsetX = ox;
-    if (typeof oy === 'number') view.offsetY = oy;
-    if (w && h) clampView(w, h);
-  }
-
+  // 投影は map-helpers のファクトリへ一本化（動的中心は getter で追随、計算式は従来と同一）
+  const { getPpd, setView, focusGeo, getView,
+    worldToScreen, screenToWorld, geoToPixel, pixelToGeo } =
+    global.SolomonMapHelpers.createProjection({
+      view, minScale: MIN_SCALE, maxScale: MAX_SCALE, margin: 36,
+      spanLon: () => SPAN_LON, spanLat: () => SPAN_LAT,
+      centerLat: () => CENTER_LAT, centerLon: () => CENTER_LON, cosRef: () => COS_CENTER_LAT,
+      bounds: () => BOUNDS,
+      pad: (v, w, h) => (v.scale < 0.75 ? [w * 0.5 * 0.35, h * 0.5 * 0.35] : [0, 0]),
+      adjustInputLon: (lon, centerLon) => lonNear(lon, centerLon),
+      adjustOutputLon: (lon) => normalizeLon(lon),
+      roundGeo: false
+    });
   const resetView = () => { view.scale = 1.0; view.offsetX = 0; view.offsetY = 0; };
-  const getView = () => ({ ...view });
-  const worldToScreen = (wx, wy, w, h) => ({ x: w * 0.5 + (wx - w * 0.5) * view.scale + view.offsetX, y: h * 0.5 + (wy - h * 0.5) * view.scale + view.offsetY });
-  const screenToWorld = (sx, sy, w, h) => ({ x: w * 0.5 + (sx - w * 0.5 - view.offsetX) / view.scale, y: h * 0.5 + (sy - h * 0.5 - view.offsetY) / view.scale });
-  const geoToPixel = (lat, lon, w, h) => { const wp = geoToWorld(lat, lon, w, h); return worldToScreen(wp.x, wp.y, w, h); };
-  const pixelToGeo = (sx, sy, w, h) => { const wp = screenToWorld(sx, sy, w, h); return worldToGeo(wp.x, wp.y, w, h); };
-
-  function focusGeo(lat, lon, targetScale, w, h) {
-    view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale || view.scale));
-    const wp = geoToWorld(lat, lon, w, h);
-    view.offsetX = -(wp.x - w * 0.5) * view.scale; view.offsetY = -(wp.y - h * 0.5) * view.scale;
-    clampView(w, h);
-  }
 
   const isInsideView = (x, y, w, h, m = 32) => x >= -m && x <= w + m && y >= -m && y <= h + m;
   const resolveOwnerColor = (o) => global.SolomonLogistics?.ownerColor(o) || (o === 'JP' ? '#ff6b6b' : o === 'US' ? '#5ca8ff' : o === 'IT' ? '#4ade80' : '#93a8bd');
