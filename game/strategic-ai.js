@@ -7,7 +7,7 @@
   // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
   const AI_FACTION_DOCTRINES = {
     US: {
-      priorityZones: ['zone_central_pacific', 'zone_solomons', 'zone_coral_sea', 'zone_marshalls', 'zone_marianas', 'zone_philippines'],
+      priorityZones: ['zone_central_pacific', 'zone_solomons', 'zone_coral_sea', 'zone_marshalls', 'zone_marianas', 'zone_philippines', 'zone_south_pacific'],
       shipPriority: ['CV', 'CVL', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],
       desiredFleetCount: 6,
       mobilizationYear: 1940
@@ -25,7 +25,7 @@
       mobilizationYear: 1940
     },
     AU: {
-      priorityZones: ['zone_coral_sea', 'zone_solomons', 'zone_tasman', 'zone_timor_sea'],
+      priorityZones: ['zone_coral_sea', 'zone_solomons', 'zone_tasman', 'zone_timor_sea', 'zone_south_pacific'],
       shipPriority: ['CA', 'CL', 'DD', 'TP'],
       desiredFleetCount: 3,
       mobilizationYear: 1939
@@ -351,7 +351,9 @@
     const totalAir = ownBases.reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0), 0);
     const sideAtWar = (getLogi().ALL_FACTIONS || []).some((o) => o !== side && global.SolomonHistorical?.isWarPair?.(side, o, strategicState));
     if (totalAir >= totalCap * (sideAtWar ? 0.85 : 0.65)) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
-    const target = ownBases.slice().sort((a, b) => {
+    const compatibleBases = ownBases.filter((b) => airCat.some((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane));
+    if (!compatibleBases.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    const target = compatibleBases.slice().sort((a, b) => {
       const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(a));
       const rb = Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(b));
       return ra - rb;

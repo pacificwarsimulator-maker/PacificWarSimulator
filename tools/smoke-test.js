@@ -2499,7 +2499,7 @@ try {
   check('南方拠点拡充: 蘭印9・英領10・仏印3・タイ4・フィリピン6が実在し所有者が正しい',
     NEW_NL.every((id) => byId.get(id)?.owner === 'NL') && NEW_UK.every((id) => byId.get(id)?.owner === 'UK')
     && NEW_FR.every((id) => byId.get(id)?.owner === 'FR') && NEW_TH.every((id) => byId.get(id)?.owner === 'TH')
-    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 166,
+    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 204,
     `bases=${st.bases.length}`);
   check('南方拠点拡充: 新拠点に地形・守備隊と陸路または海路接続がある',
     NEW_SOUTH.every((id) => { const b = byId.get(id);
@@ -2573,7 +2573,7 @@ try {
     const totalMp = (owner) => st.bases.filter((b) => b.owner === owner)
       .reduce((a, b) => a + (b.groundUnits || []).filter((u) => u.owner === owner).reduce((x, u) => x + (u.manpower || 0), 0), 0);
     check('南方提案: 蘭印・仏印・タイ守備隊が1935年平時規模へ増強（動員総数は入れない）',
-      totalMp('NL') === 26550 && totalMp('FR') === 25000 && totalMp('TH') === 17200
+      totalMp('NL') === 26700 && totalMp('FR') === 25600 && totalMp('TH') === 17200
       && byId.get('jakarta').groundUnits.reduce((a, u) => a + u.manpower, 0) === 10000
       && byId.get('hanoi').groundUnits.reduce((a, u) => a + u.manpower, 0) === 11000
       && byId.get('bangkok').groundUnits.reduce((a, u) => a + u.manpower, 0) === 9000
@@ -2619,6 +2619,68 @@ try {
         return me.portLv === 3 && me.beachThroughput === 0 && me.canLand === false; })());
   }
 } catch (e) { check('南方拠点拡充回帰', false, e.stack); }
+
+
+// 拠点拡充（太平洋島嶼38）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW_JP = ['tinian','rota','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili'];
+  const NEW_SOL = ['bougainville','tulagi','new_georgia','admiralty','kavieng','santa_cruz'];
+  const NEW_SP = ['tarawa','makin','funafuti','suva','apia','tongatapu','noumea'];
+  const NEW_NG = ['lae','wewak','hollandia','madang','milne_bay','buna'];
+  const NEW_USP = ['guam','johnston','palmyra','canton'];
+  const NEW_AU = ['townsville','sydney','perth','auckland'];
+  const NEW_PAC = [...NEW_JP, ...NEW_SOL, ...NEW_SP, ...NEW_NG, ...NEW_USP, ...NEW_AU];
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  check('太平洋拠点拡充: 内南洋11・ソロモン/ビスマルク6・ギルバート/南太平洋7・ニューギニア6・米領4・豪州NZ4が実在し所有者が正しい',
+    NEW_JP.every((id) => byId.get(id)?.owner === 'JP')
+    && byId.get('bougainville').owner === 'AU' && byId.get('tulagi').owner === 'UK'
+    && byId.get('noumea').owner === 'FR' && byId.get('hollandia').owner === 'NL'
+    && byId.get('guam').owner === 'US' && byId.get('canton').owner === 'UK'
+    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 204,
+    `bases=${st.bases.length}`);
+  check('太平洋拠点拡充: 新拠点に地形・海路接続があり海路が双方向',
+    NEW_PAC.every((id) => { const b = byId.get(id);
+      return b && b.battleTerrain && (b.routes || []).length > 0
+        && b.routes.every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); }));
+  check('太平洋拠点拡充: 1935年は小規模守備・未開発環礁は無守備・飛行場なし',
+    ['ulithi','eniwetok','wotje','maloelap','mili','makin','funafuti','palmyra','canton']
+      .every((id) => (byId.get(id).groundUnits || []).length === 0 && byId.get(id).airbaseLv === 0)
+    && (byId.get('johnston').groundUnits || []).length === 0
+    && NEW_JP.every((id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0) <= 250)
+    && byId.get('guam').groundUnits.reduce((a, u) => a + u.manpower, 0) === 600
+    && byId.get('tinian').airbaseLv === 0 && byId.get('tarawa').airbaseLv === 0);
+  check('太平洋拠点拡充: サイパン/テニアン・ブリスベン/シドニー分割と南太平洋海域',
+    byId.get('saipan').name.includes('サイパン島') && byId.get('tinian').routes.some((r) => r.to === 'saipan')
+    && byId.get('brisbane').name.includes('ブリスベン軍港') && byId.get('sydney').isDockyard === true
+    && world.STRATEGIC_SEA_ZONES.some((z) => z.id === 'zone_south_pacific')
+    && byId.get('suva').zoneId === 'zone_south_pacific' && byId.get('auckland').zoneId === 'zone_south_pacific');
+  check('太平洋拠点拡充: 米豪連絡線が海路でつながる（真珠湾—カントン—アピア—スバ—オークランド）',
+    byId.get('palmyra').routes.some((r) => r.to === 'canton')
+    && byId.get('canton').routes.some((r) => r.to === 'apia')
+    && byId.get('apia').routes.some((r) => r.to === 'suva')
+    && byId.get('suva').routes.some((r) => r.to === 'auckland')
+    && byId.get('guam').routes.some((r) => r.to === 'rota'));
+  // 旧セーブ補完: 新拠点を除去したセーブを読み込む
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  saved.bases = saved.bases.filter((b) => !NEW_PAC.includes(b.id));
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（形式v2維持）',
+    NEW_PAC.every((id) => rById.has(id)) && rById.get('saipan').routes.some((r) => r.to === 'tinian')
+    && rById.get('pearl_harbor').routes.some((r) => r.to === 'johnston')
+    && restored.saveFormatVersion === 2 && restored.bases.length === 204,
+    `bases=${restored.bases.length}`);
+  // 進行年セーブ: 周辺が日本支配なら新拠点も追随し敵拠点が湧かない
+  const saved43 = JSON.parse(api.exportStrategicSaveData(st));
+  saved43.eraYear = 1943; saved43.eraMonth = 6;
+  saved43.bases = saved43.bases.filter((b) => !NEW_PAC.includes(b.id));
+  saved43.bases.forEach((b) => { if (['rabaul','guadalcanal','truk','kwajalein'].includes(b.id)) b.owner = 'JP'; });
+  const restored43 = api.importStrategicSaveData(JSON.stringify(saved43));
+  check('太平洋拠点拡充: 進行年セーブでは周辺所有へ追随する',
+    restored43.bases.find((b) => b.id === 'bougainville').owner === 'JP'
+    && restored43.bases.find((b) => b.id === 'new_georgia').owner === 'JP');
+} catch (e) { check('太平洋拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

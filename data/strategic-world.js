@@ -289,6 +289,46 @@
     ['iloilo', 'イロイロ（パナイ島・砂糖積出港）', 'イロイロ', 'US', 10.72, 122.56, 'zone_philippines', 3, 'medium_island', 'airfield', 1, 2, false, [80, 95, 200, 160, 90], ['manila', 'cebu', 'zamboanga'], { civilianFactory: 1 }],
     ['zamboanga', 'サンボアンガ（ミンダナオ西端）', 'サンボアンガ', 'US', 6.92, 122.08, 'zone_philippines', 3, 'major_island', 'airfield', 2, 2, false, [75, 95, 160, 150, 80], ['iloilo', 'davao', 'sandakan'], {}],
     ['puerto_princesa', 'プエルト・プリンセサ（パラワン島）', 'プエルト・プリンセサ', 'US', 9.74, 118.74, 'zone_south_china_sea', 3, 'medium_island', 'airfield', 1, 1, false, [60, 80, 130, 135, 65], ['manila', 'sandakan'], {}],
+    // === 拠点拡充（太平洋島嶼38: 内南洋11・ソロモン/ビスマルク6・ギルバート/南太平洋7・ニューギニア6・米領4・豪州/NZ4） ===
+    // 1935年時点は小規模守備・警備隊規模を基本とし、大規模要塞化・飛行場整備は後年（プレイヤー/AIの建設で表現）
+    ['tinian', 'テニアン島（南洋庁サイパン支庁・製糖集落）', 'テニアン', 'JP', 15.00, 145.63, 'zone_marianas', 3, 'small_island', 'emergency', 0, 1, false, [45, 55, 80, 70, 45], ['saipan', 'rota', 'guam'], {}],
+    ['rota', 'ロタ島（南洋庁サイパン支庁）', 'ロタ', 'JP', 14.15, 145.20, 'zone_marianas', 3, 'small_island', 'emergency', 0, 1, false, [40, 50, 70, 65, 40], ['tinian', 'guam'], {}],
+    ['yap', 'ヤップ島（南洋庁ヤップ支庁・海底電線中継）', 'ヤップ', 'JP', 9.51, 138.13, 'zone_carolines', 3, 'small_island', 'seaplane', 1, 2, false, [55, 65, 80, 80, 50], ['palau', 'ulithi', 'truk'], {}],
+    ['ulithi', 'ウルシー環礁（カロリン西部・未開発泊地）', 'ウルシー', 'JP', 10.02, 139.68, 'zone_carolines', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['yap', 'palau', 'guam'], {}],
+    ['ponape', 'ポナペ島（南洋庁ポナペ支庁）', 'ポナペ', 'JP', 6.96, 158.21, 'zone_carolines', 3, 'small_island', 'seaplane', 1, 2, false, [55, 65, 90, 90, 50], ['truk', 'kusaie', 'eniwetok'], {}],
+    ['kusaie', 'クサイ島（カロリン東端）', 'クサイ', 'JP', 5.32, 162.98, 'zone_carolines', 3, 'small_island', 'emergency', 0, 1, false, [40, 50, 70, 70, 40], ['ponape', 'jaluit', 'tarawa'], {}],
+    ['eniwetok', 'エニウェトク環礁（マーシャル北西端・未開発）', 'エニウェトク', 'JP', 11.50, 162.35, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['ponape', 'kwajalein', 'wake'], {}],
+    ['jaluit', 'ヤルート環礁（南洋庁ヤルート支庁）', 'ヤルート', 'JP', 5.92, 169.64, 'zone_marshalls', 3, 'atoll', 'seaplane', 1, 2, false, [50, 60, 70, 50, 45], ['kusaie', 'kwajalein', 'mili', 'tarawa'], {}],
+    ['wotje', 'ウォッジェ環礁（マーシャル北部・未開発）', 'ウォッジェ', 'JP', 9.45, 170.24, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['kwajalein', 'maloelap', 'wake'], {}],
+    ['maloelap', 'マロエラップ環礁（マーシャル中部・未開発）', 'マロエラップ', 'JP', 8.68, 171.22, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['wotje', 'mili', 'kwajalein'], {}],
+    ['mili', 'ミリ環礁（マーシャル南東端・未開発）', 'ミリ', 'JP', 6.14, 171.92, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['maloelap', 'jaluit', 'tarawa'], {}],
+    ['bougainville', 'ブーゲンビル島・キエタ（豪州委任統治領）', 'ブーゲンビル', 'AU', -6.22, 155.63, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 2, false, [55, 65, 95, 95, 50], ['rabaul', 'new_georgia', 'tulagi'], {}],
+    ['tulagi', 'ツラギ島（英領ソロモン諸島保護領都）', 'ツラギ', 'UK', -9.10, 160.15, 'zone_solomons', 3, 'small_island', 'seaplane', 1, 2, false, [55, 65, 90, 90, 50], ['guadalcanal', 'new_georgia', 'santa_cruz'], {}],
+    ['new_georgia', 'ニュージョージア島・ムンダ（英領ソロモン）', 'ニュージョージア', 'UK', -8.33, 157.27, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 1, false, [45, 55, 85, 85, 45], ['bougainville', 'tulagi', 'guadalcanal'], {}],
+    ['admiralty', 'アドミラルティ諸島・マヌス島（豪州委任統治領）', 'アドミラルティ', 'AU', -2.02, 147.27, 'zone_solomons', 3, 'medium_island', 'seaplane', 1, 2, false, [55, 65, 90, 90, 50], ['rabaul', 'kavieng', 'wewak', 'madang'], {}],
+    ['kavieng', 'カビエン（ニューアイルランド島・豪州委任統治領）', 'カビエン', 'AU', -2.57, 150.80, 'zone_solomons', 3, 'medium_island', 'airfield', 1, 2, false, [55, 65, 90, 90, 50], ['rabaul', 'admiralty', 'bougainville'], {}],
+    ['santa_cruz', 'サンタクルーズ諸島（英領ソロモン南東端）', 'サンタクルーズ', 'UK', -10.72, 165.80, 'zone_solomons', 3, 'small_island', 'emergency', 0, 1, false, [40, 50, 70, 70, 40], ['tulagi', 'espiritu_santo', 'funafuti'], {}],
+    ['tarawa', 'タラワ環礁（英領ギルバート諸島）', 'タラワ', 'UK', 1.43, 173.00, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 60, 45, 40], ['mili', 'jaluit', 'makin', 'funafuti'], {}],
+    ['makin', 'マキン環礁（英領ギルバート北部）', 'マキン', 'UK', 3.07, 172.99, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 60, 45, 40], ['tarawa', 'jaluit'], {}],
+    ['funafuti', 'フナフティ環礁（英領エリス諸島）', 'フナフティ', 'UK', -8.52, 179.20, 'zone_south_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 60, 45, 40], ['tarawa', 'santa_cruz', 'suva'], {}],
+    ['suva', 'スバ（英領フィジー植民地都）', 'スバ', 'UK', -18.14, 178.44, 'zone_south_pacific', 2, 'medium_island', 'seaplane', 1, 3, false, [70, 80, 130, 120, 70], ['funafuti', 'espiritu_santo', 'noumea', 'tongatapu', 'auckland'], { civilianFactory: 1 }],
+    ['apia', 'アピア（西サモア・NZ委任統治領）', 'アピア', 'AU', -13.83, -171.77, 'zone_south_pacific', 3, 'medium_island', 'seaplane', 1, 2, false, [55, 65, 110, 100, 55], ['tongatapu', 'suva', 'canton'], {}],
+    ['tongatapu', 'トンガタプ島・ヌクアロファ（英保護領トンガ）', 'トンガタプ', 'UK', -21.14, -175.20, 'zone_south_pacific', 3, 'small_island', 'seaplane', 0, 2, false, [50, 60, 110, 90, 50], ['suva', 'apia', 'auckland'], {}],
+    ['noumea', 'ヌメア（仏領ニューカレドニア都）', 'ヌメア', 'FR', -22.27, 166.45, 'zone_south_pacific', 2, 'medium_island', 'seaplane', 1, 3, false, [70, 80, 120, 110, 70], ['espiritu_santo', 'suva', 'brisbane', 'auckland'], { ironMine: 1, civilianFactory: 1 }],
+    ['lae', 'ラエ・サラモア（豪州委任統治領ニューギニア）', 'ラエ', 'AU', -6.72, 147.00, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 70, 100, 100, 55], ['madang', 'buna', 'port_moresby', 'rabaul'], {}],
+    ['wewak', 'ウェワク（ニューギニア北岸・豪州委任統治領）', 'ウェワク', 'AU', -3.55, 143.63, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [50, 60, 95, 95, 50], ['hollandia', 'madang', 'admiralty'], {}],
+    ['hollandia', 'ホーランジア（蘭領ニューギニア北岸）', 'ホーランジア', 'NL', -2.55, 140.70, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [50, 60, 95, 95, 50], ['sorong', 'wewak', 'palau'], {}],
+    ['madang', 'マダン（ニューギニア北岸・豪州委任統治領）', 'マダン', 'AU', -5.22, 145.79, 'zone_coral_sea', 3, 'major_island', 'seaplane', 1, 2, false, [55, 65, 100, 100, 55], ['wewak', 'lae', 'admiralty'], {}],
+    ['milne_bay', 'ミルン湾（パプア南東端・豪州領）', 'ミルン湾', 'AU', -10.32, 150.42, 'zone_coral_sea', 3, 'major_island', 'seaplane', 0, 1, false, [50, 60, 95, 95, 50], ['port_moresby', 'buna', 'townsville'], {}],
+    ['buna', 'ブナ（パプア北岸・豪州領）', 'ブナ', 'AU', -8.67, 148.40, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [45, 55, 90, 90, 45], ['lae', 'milne_bay', 'port_moresby'], {}],
+    ['guam', 'グアム島・アプラ港（米領マリアナ）', 'グアム', 'US', 13.44, 144.79, 'zone_marianas', 2, 'small_island', 'seaplane', 1, 2, false, [65, 75, 110, 90, 60], ['rota', 'ulithi', 'saipan', 'wake'], {}],
+    ['johnston', 'ジョンストン環礁（米領・水上機中継地）', 'ジョンストン', 'US', 16.73, -169.53, 'zone_central_pacific', 3, 'atoll', 'seaplane', 1, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'palmyra', 'wake'], {}],
+    ['palmyra', 'パルミラ環礁（米領・未開発）', 'パルミラ', 'US', 5.88, -162.08, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'johnston', 'canton'], {}],
+    ['canton', 'カントン島（英領フェニックス諸島・未開発）', 'カントン', 'UK', -2.81, -171.67, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['palmyra', 'apia', 'funafuti'], {}],
+    ['townsville', 'タウンズビル（クイーンズランド北部港）', 'タウンズビル', 'AU', -19.26, 146.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 150, 140, 80], ['brisbane', 'port_moresby', 'milne_bay'], { civilianFactory: 1 }],
+    ['sydney', 'シドニー軍港（ニューサウスウェールズ州都）', 'シドニー', 'AU', -33.87, 151.21, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [150, 170, 260, 220, 150], ['brisbane', 'auckland', 'perth'], { steelWorks: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3 }],
+    ['perth', 'パース・フリーマントル港（西オーストラリア州都）', 'パース', 'AU', -31.95, 115.86, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, false, [100, 110, 200, 170, 100], ['sydney', 'darwin', 'colombo'], { civilianFactory: 2 }],
+    ['auckland', 'オークランド（ニュージーランド最大都市・英連邦）', 'オークランド', 'AU', -36.85, 174.76, 'zone_south_pacific', 2, 'major_island', 'seaplane', 2, 4, false, [100, 110, 220, 190, 110], ['sydney', 'suva', 'tongatapu', 'noumea'], { militaryFactory: 1, civilianFactory: 2 }],
     ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'fuzhou', 'guangzhou', 'hanoi', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'fuzhou', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
     ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'guangzhou', 'saigon'], { ironMine: 1, cementPlant: 1 }],
@@ -306,15 +346,15 @@
     ['balikpapan', 'バリクパパン油田・精油所（東ボルネオ）', 'バリクパパン', 'NL', -1.27, 116.83, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [280, 90, 120, 120, 95], ['soerabaja', 'davao', 'tarakan', 'banjarmasin', 'makassar'], { oilField: 2, refinery: 1 }],
     ['darwin', 'ポートダーウィン基地', 'ダーウィン', 'AU', -12.46, 130.84, 'zone_timor_sea', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 140, 130, 110], ['soerabaja', 'balikpapan', 'port_moresby', 'brisbane'], {}],
     ['port_moresby', 'ポートモレスビー基地', 'モレスビー', 'AU', -9.45, 147.15, 'zone_coral_sea', 2, 'medium_island', 'airfield', 3, 3, false, [95, 120, 140, 130, 100], ['darwin', 'rabaul', 'guadalcanal', 'brisbane'], {}],
-    ['brisbane', 'ブリスベン・シドニー軍港', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 1, 'major_island', 'airfield', 4, 5, true, [190, 220, 260, 230, 200], ['darwin', 'port_moresby', 'espiritu_santo'], { ironMine: 2, steelWorks: 2, bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 3 }],
+    ['brisbane', 'ブリスベン軍港（クイーンズランド州都）', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 1, 'major_island', 'airfield', 4, 5, true, [190, 220, 260, 230, 200], ['darwin', 'port_moresby', 'espiritu_santo'], { ironMine: 1, steelWorks: 1, bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['palau', 'パラオ・コロール泊地', 'パラオ', 'JP', 7.34, 134.48, 'zone_carolines', 2, 'medium_island', 'seaplane', 3, 3, false, [85, 100, 95, 95, 85], ['manila', 'davao', 'saipan', 'truk'], { bauxiteMine: 2 }],
-    ['saipan', 'サイパン・テニアン航空基地', 'サイパン', 'JP', 15.18, 145.75, 'zone_marianas', 2, 'medium_island', 'airfield', 4, 3, false, [90, 110, 120, 110, 100], ['yokosuka', 'chichijima', 'iwo_jima', 'takao_tw', 'palau', 'truk', 'wake'], {}],
+    ['saipan', 'サイパン島・ガラパン（南洋庁本庁）', 'サイパン', 'JP', 15.18, 145.75, 'zone_marianas', 2, 'medium_island', 'airfield', 4, 3, false, [90, 110, 120, 110, 100], ['yokosuka', 'chichijima', 'iwo_jima', 'takao_tw', 'palau', 'truk', 'wake'], {}],
     ['truk', 'トラック諸島環礁（連合艦隊泊地）', 'トラック', 'JP', 7.42, 151.85, 'zone_carolines', 1, 'medium_island', 'airfield', 4, 5, true, [150, 180, 140, 130, 130], ['yokosuka', 'saipan', 'palau', 'rabaul', 'kwajalein'], { ammoFactory: 1 }],
     ['wake', 'ウェーク島航空基地', 'ウェーク', 'US', 19.29, 166.65, 'zone_marshalls', 3, 'atoll', 'airfield', 2, 1, false, [45, 60, 50, 35, 45], ['saipan', 'kwajalein', 'midway'], {}],
     ['kwajalein', 'クェゼリン環礁（マーシャル方面）', 'クェゼリン', 'JP', 8.72, 167.73, 'zone_marshalls', 2, 'atoll', 'airfield', 3, 3, false, [70, 85, 70, 50, 60], ['truk', 'wake', 'pearl_harbor'], {}],
     ['rabaul', 'ラバウル要塞・シンプソン湾', 'ラバウル', 'JP', -4.20, 152.17, 'zone_solomons', 1, 'major_island', 'airfield', 5, 5, false, [130, 160, 150, 150, 120], ['truk', 'guadalcanal', 'port_moresby'], {}],
     ['guadalcanal', 'ガダルカナル・ツラギ泊地', 'ガダルカナル', 'US', -9.44, 160.05, 'zone_solomons', 2, 'medium_island', 'airfield', 2, 3, false, [80, 100, 110, 120, 80], ['rabaul', 'espiritu_santo', 'port_moresby'], {}],
-    ['espiritu_santo', 'エスピリトゥサント・ヌメア', 'サント', 'US', -15.52, 167.18, 'zone_coral_sea', 2, 'major_island', 'airfield', 4, 4, false, [160, 190, 180, 170, 150], ['guadalcanal', 'brisbane', 'pearl_harbor'], {}],
+    ['espiritu_santo', 'エスピリトゥサント島（英仏共同統治ニューヘブリディーズ）', 'サント', 'US', -15.52, 167.18, 'zone_coral_sea', 2, 'major_island', 'airfield', 4, 4, false, [160, 190, 180, 170, 150], ['guadalcanal', 'brisbane', 'pearl_harbor'], {}],
     ['midway', 'ミッドウェー環礁基地', 'ミッドウェー', 'US', 28.21, -177.37, 'zone_central_pacific', 2, 'atoll', 'airfield', 3, 2, false, [65, 80, 70, 55, 60], ['wake', 'pearl_harbor', 'attu'], {}],
     ['pearl_harbor', '真珠湾・オアフ島統合基地', '真珠湾', 'US', 21.35, -157.95, 'zone_central_pacific', 1, 'major_island', 'airfield', 5, 5, true, [420, 450, 420, 380, 380], ['midway', 'kwajalein', 'espiritu_santo', 'san_francisco', 'san_diego'], { refinery: 2, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
     ['attu', 'アッツ島・キスカ島（アリューシャン）', 'アッツ島', 'US', 52.88, 173.15, 'zone_aleutians', 3, 'small_island', 'airfield', 1, 1, false, [40, 50, 50, 65, 40], ['paramushiro', 'midway', 'dutch_harbor'], {}],
@@ -586,7 +626,7 @@
     ['zone_tasman', '豪州東岸・タスマン海', -27.0, 154.0, 380, 'tasman'], ['zone_timor_sea', 'チモール海・アラフラ海', -11.5, 131.0, 340, 'timor'],
     ['zone_java_sea', 'ジャワ海・蘭印油田海域', -5.5, 111.5, 380, 'java_sea'], ['zone_malacca', 'マラッカ海峡・マレー沖', 2.0, 103.5, 320, 'malaya'],
     ['zone_gulf_of_thailand', 'タイ湾・インドシナ沖', 13.5, 103.0, 280, 'siam_gulf'], ['zone_indian_ocean', 'ベンガル湾・インド洋', 11.0, 84.0, 520, 'indian_ocean'],
-    ['zone_central_pacific', '中部太平洋・ハワイ海域', 23.5, -165.0, 520, 'midway_hawaii'], ['zone_aleutians', 'アリューシャン・北太平洋', 52.5, 179.0, 440, 'aleutians'],
+    ['zone_central_pacific', '中部太平洋・ハワイ海域', 23.5, -165.0, 520, 'midway_hawaii'], ['zone_south_pacific', '南太平洋・フィジー・サモア海域', -17.0, 178.0, 460, 'south_pacific'], ['zone_aleutians', 'アリューシャン・北太平洋', 52.5, 179.0, 440, 'aleutians'],
     ['zone_us_west_coast', 'アメリカ西海岸・東太平洋', 38.0, -124.0, 480, 'us_west_coast']
   ].map(([id, name, lat, lon, radiusNm, tacticalTheaterId]) => ({ id, name, lat, lon, radiusNm, tacticalTheaterId }));
 
@@ -752,7 +792,13 @@
     hefei: 15, xiangyang: 10, yichang: 10, hengyang: 15, shaoguan: 6, ganzhou: 10, wenzhou: 15, baoji: 6, yinchuan: 5, urumqi: 8, dali: 5, zhanjiang: 12,
     jilin: 20, jiamusi: 4, yanji: 6, tonghua: 8, chifeng: 8, hailar: 6, andong: 15, yingkou: 15,
     ussuriysk: 7, blagoveshchensk: 6, svobodny: 4, ulan_ude: 8, irkutsk: 20, komsomolsk: 4, nikolaevsk: 2, toyohara: 6,
-    pearl_harbor: 15, seattle: 35, san_francisco: 65, san_diego: 15
+    pearl_harbor: 15, seattle: 35, san_francisco: 65, san_diego: 15,
+    tinian: 1, rota: 0, yap: 0, ulithi: 0, ponape: 0, kusaie: 0, eniwetok: 0, jaluit: 0, wotje: 0, maloelap: 0, mili: 0,
+    bougainville: 0, tulagi: 0, new_georgia: 0, admiralty: 0, kavieng: 0, santa_cruz: 0,
+    tarawa: 0, makin: 0, funafuti: 0, suva: 2, apia: 0, tongatapu: 0, noumea: 1,
+    lae: 0, wewak: 0, hollandia: 0, madang: 0, milne_bay: 0, buna: 0,
+    guam: 2, johnston: 0, palmyra: 0, canton: 0,
+    townsville: 3, sydney: 125, perth: 20, auckland: 21
   };
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -802,7 +848,7 @@
         else if (id === 'hanoi') { owner = 'FR'; name = 'ハイフォン・ハノイ（仏領インドシナ総督府）'; }
         else if (id === 'saigon') { owner = 'FR'; name = 'サイゴン・カムラン湾泊地（仏領インドシナ）'; }
         else if (id === 'dalian') { owner = 'JP'; }   // 関東州は日本租借地
-        else if (id === 'espiritu_santo') { owner = 'NEUTRAL'; name = 'エスピリトゥサント・ヌメア（英仏共同統治・仏領）'; airLv = 0; portLv = 2; }
+        else if (id === 'espiritu_santo') { owner = 'NEUTRAL'; name = 'エスピリトゥサント島（英仏共同統治ニューヘブリディーズ）'; airLv = 0; portLv = 2; }
         else if (id === 'yanan') { owner = 'CN'; name = '延安（陝北）'; airLv = 0; }  // 紅軍到達は1935年10月以降
         else if (id === 'attu') { airLv = 0; }        // アレウト村のみ、守備隊なし
         else if (id === 'truk') { portLv = 2; airLv = 0; dockyard = false; name = 'トラック環礁（南洋庁・未開発）'; }
@@ -833,6 +879,9 @@
         else if (id === 'batavia') { name = 'パレンバン油田・プラジュ精油所（南スマトラ／ビンタン島ボーキサイト集約）'; }
         else if (id === 'jakarta') { name = 'バタビア（蘭印総督府・タンジュンプリオク港）'; }
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
+        // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
+        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton'].includes(id)) { airLv = 0; }
+        else if (['yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','lae','madang','guam','johnston'].includes(id)) { airLv = Math.min(airLv, 1); }
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
@@ -840,7 +889,7 @@
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
-        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'port_moresby', 'rabaul'].includes(id)) return [];
+        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'port_moresby', 'rabaul', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton'].includes(id)) return [];
         if (is1935 && ['truk', 'saipan', 'dutch_harbor', 'darwin'].includes(id)) {
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
         }
@@ -925,6 +974,10 @@
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
+          if (is1935 && ['tinian','rota','yap','ponape','kusaie','jaluit'].includes(id)) {
+            const mp = { tinian: 200, rota: 150, yap: 200, ponape: 250, kusaie: 150, jaluit: 250 }[id];
+            return [{ id: `${id}_garrison`, name: `${short}警備隊（南洋庁・海軍警備）`, owner: 'JP', category: 'infantry', manpower: mp, orgPct: 100, equipment: {} }];
+          }
           if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 12, type91_10cm: 8, truck: 6 } }];
           return is1935 && ['busan', 'keijo'].includes(id)
             ? [{ id: `${id}_garrison`, name: id === 'busan' ? '釜山・鎮海要塞警備隊' : `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, truck: 8 } }]
@@ -937,7 +990,7 @@
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
-        const SMALL_GARRISON_1935 = { sorong: 200, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 300, sandakan: 300, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 400 };
+        const SMALL_GARRISON_1935 = { sorong: 200, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 300, sandakan: 300, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 400, tinian: 200, rota: 150, yap: 200, ponape: 250, kusaie: 150, jaluit: 250, bougainville: 200, tulagi: 200, admiralty: 200, kavieng: 200, tarawa: 150, suva: 500, apia: 200, tongatapu: 200, noumea: 600, lae: 200, wewak: 150, hollandia: 150, madang: 200, guam: 600, townsville: 800 };
         const [gName, presetMp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? (owner === 'US' && portLv > 0 ? { us_5in51_coastal: 2 } : {}) : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         const mp = is1935 && SMALL_GARRISON_1935[id] ? SMALL_GARRISON_1935[id] : presetMp;
         return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: org, equipment: eq }];

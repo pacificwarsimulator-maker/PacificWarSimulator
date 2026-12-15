@@ -260,7 +260,7 @@
         const neighborOwners = [...(fb.landRoutes || []), ...(fb.routes || [])].map((lr) => st.bases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
         const counts = {}; neighborOwners.forEach((o) => { counts[o] = (counts[o] || 0) + 1; });
         const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-        if (majority && majority[1] >= Math.max(2, Math.ceil(neighborOwners.length * 0.6)) && majority[0] !== fb.owner) {
+        if (majority && majority[1] >= Math.ceil(neighborOwners.length * 0.6) && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
           fb.owner = majority[0];
           fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
           ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
