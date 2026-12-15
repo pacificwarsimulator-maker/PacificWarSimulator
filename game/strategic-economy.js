@@ -228,7 +228,9 @@
       Object.keys(b.industryDamage).forEach((k) => {
         b.industryDamage[k] = Math.min(b.industry?.[k] || 0, Number.isFinite(b.industryDamage[k]) ? Math.max(0, b.industryDamage[k]) : 0);
       });
-      if (b.airUnits) Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.max(0, b.airUnits[k]) : 0; });
+      // airUnits 欠落は空として補完する（参照時の初期配備シードで機体が湧くのを防ぐ）
+      if (!b.airUnits || typeof b.airUnits !== 'object') b.airUnits = {};
+      Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.max(0, Math.round(b.airUnits[k])) : 0; });
       (b.groundUnits || []).forEach((u) => {
         u.manpower = Number.isFinite(u.manpower) ? Math.max(0, u.manpower) : 0;
         if (u.equipment) Object.keys(u.equipment).forEach((k) => { u.equipment[k] = Number.isFinite(u.equipment[k]) ? Math.max(0, u.equipment[k]) : 0; });
@@ -355,6 +357,7 @@
         if ((st.eraYear || 1935) >= 1937) {
           ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
           (fb.groundUnits || []).forEach((u) => { u.manpower = Math.round((u.manpower || 0) * 0.5); });
+          Object.keys(fb.airUnits || {}).forEach((k) => { fb.airUnits[k] = Math.round((fb.airUnits[k] || 0) * 0.4); });
         }
         if (pending.has(fb.id)) st.bases.push(fb);
       });
@@ -426,6 +429,11 @@
       if (!Array.isArray(parsed[k])) parsed[k] = [];
       parsed[k] = parsed[k].filter((x) => x && typeof x === 'object');
     });
+    // 飛行中編隊の機数も有限非負へ（異常値のまま帰還加算で在庫が膨らむのを防ぐ）
+    (parsed.airFlights || []).forEach((fl) => {
+      if (!fl.squadrons || typeof fl.squadrons !== 'object') fl.squadrons = {};
+      Object.keys(fl.squadrons).forEach((k) => { fl.squadrons[k] = Math.max(0, Math.round(numOr(fl.squadrons[k], 0))); if (!fl.squadrons[k]) delete fl.squadrons[k]; });
+    });
     parsed.eraYear = Math.max(1935, Math.min(1949, Math.round(numOr(parsed.eraYear, 1935))));
     parsed.eraMonth = Math.max(1, Math.min(12, Math.round(numOr(parsed.eraMonth, 1))));
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
@@ -448,9 +456,8 @@
           if (sh[k] !== undefined) sh[k] = Math.max(0, Math.round(numOr(sh[k], 0)));
         });
         if (sh.listDeg !== undefined) sh.listDeg = Math.max(-45, Math.min(45, numOr(sh.listDeg, 0)));
-        if (sh.airUnits && typeof sh.airUnits === 'object') {
-          Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
-        }
+        if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
+        Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
         if (Array.isArray(sh.parts)) sh.parts.forEach((p) => {
           if (!p || typeof p !== 'object') return;
           p.hp = Math.max(0, Math.min(100, numOr(p.hp, 100)));

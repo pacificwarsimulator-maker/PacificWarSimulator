@@ -3416,5 +3416,56 @@ try {
     !world.getAvailableAircraftCatalog(st39, 'CN').some((c) => c.airKey === 'hawk_3'));
 } catch (e) { check('中国軍回帰', false, e.stack); }
 
+
+// 航空機数保存則: 攻撃/護衛二重割当・稼働率水増し・参照シードで機体が増殖しないこと
+try {
+  const airApi = globalThis.SolomonAircraft;
+  const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const sumMap = (m) => Object.values(m || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+  const mkBase = (units) => {
+    const b = stA.bases.find((x) => x.id === 'nanjing') || stA.bases[0];
+    const c = JSON.parse(JSON.stringify(b));
+    c.owner = 'CN'; c.airType = 'airfield'; c.airbaseLv = 3; c.runwayDamage = 0; c.runwayLength = 1500;
+    c.food = 100; c.ammo = 500; c.avgas = 500; c.fuel = 500; c.airUnits = units;
+    c.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.5 };
+    return c;
+  };
+  // 戦闘爆撃機（攻撃・護衛両該当）6機のみ: 発進+在庫が6を超えない
+  const b6 = mkBase({ hawk_3: 6 });
+  const r6 = airApi.launchAirMission('base', b6, 'strike', b6.lat + 0.5, b6.lon + 0.5, null, 'day', null, {}, stA.factions, '目標', null);
+  check('機数保存: ホークIII6機の攻撃発進で増殖しない',
+    r6.ok && sumMap(b6.airUnits) + sumMap(r6.flight.squadrons) === 6,
+    `base=${sumMap(b6.airUnits)} flight=${r6.ok ? sumMap(r6.flight.squadrons) : r6.reason}`);
+  // 稼働率>1でも ready は在庫を超えない
+  const b20 = mkBase({ hawk_3: 20 });
+  const ready20 = airApi.getReadyAirMap('base', b20, false);
+  check('機数保存: 稼働率補正後もreadyが在庫を超えない', (ready20.hawk_3 || 0) <= 20, JSON.stringify(ready20));
+  const r20 = airApi.launchAirMission('base', b20, 'strike', b20.lat + 0.5, b20.lon + 0.5, null, 'day', null, {}, stA.factions, '目標', null);
+  check('機数保存: ホークIII20機の攻撃発進で増殖しない',
+    r20.ok && sumMap(b20.airUnits) + sumMap(r20.flight.squadrons) === 20,
+    `base=${sumMap(b20.airUnits)} flight=${r20.ok ? sumMap(r20.flight.squadrons) : r20.reason}`);
+  // 戦闘機隊のみ・索敵でも保存
+  const bf = mkBase({ hawk_3: 9 });
+  const rf = airApi.launchAirMission('base', bf, 'strike', bf.lat + 0.5, bf.lon + 0.5, null, 'day', null, { waveType: 'fighter_only' }, stA.factions, '目標', null);
+  check('機数保存: 戦闘機隊発進で増殖しない', rf.ok && sumMap(bf.airUnits) + sumMap(rf.flight.squadrons) === 9,
+    `base=${sumMap(bf.airUnits)} flight=${rf.ok ? sumMap(rf.flight.squadrons) : rf.reason}`);
+  const br = mkBase({ hawk_3: 9 });
+  const rr = airApi.launchReconSector('base', br, { bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 8 }, 'day', stA.factions);
+  const reconFlight = rr.ok ? rr.flights.reduce((a, f) => a + sumMap(f.squadrons), 0) : -1;
+  check('機数保存: 索敵発進で増殖しない', rr.ok && sumMap(br.airUnits) + reconFlight === 9,
+    `base=${sumMap(br.airUnits)} flight=${reconFlight}`);
+  // airUnits 欠落拠点を参照しても初期配備が湧かない
+  const bMiss = mkBase(null); delete bMiss.airUnits; bMiss.id = 'tulagi';
+  const readyMiss = airApi.getReadyAirMap('base', bMiss, false);
+  check('機数保存: airUnits欠落拠点の参照で初期配備が湧かない', sumMap(readyMiss) === 0 && sumMap(bMiss.airUnits) === 0,
+    JSON.stringify(bMiss.airUnits));
+  // 飛行中機は総数照合に数える（出撃中の搭乗員誤計上・補充枠空き防止）
+  const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const beforeC = globalThis.SolomonHistorical.countAircraft(stC, 'JP');
+  stC.airFlights = [{ id: 't1', owner: 'JP', squadrons: { zero_21: 7 } }];
+  check('機数保存: countAircraftが飛行中機を含む', globalThis.SolomonHistorical.countAircraft(stC, 'JP') === beforeC + 7,
+    `${beforeC} -> ${globalThis.SolomonHistorical.countAircraft(stC, 'JP')}`);
+} catch (e) { check('機数保存則回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

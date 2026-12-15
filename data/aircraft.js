@@ -301,9 +301,11 @@
     return base / survMul;
   };
 
-  function initAirMap(obj, table, key) {
+  function initAirMap(obj, table, key, seed = true) {
     if (!obj) return;
-    if (!obj.airUnits) { obj.airUnits = {}; Object.entries(table[key] || {}).forEach(([k, cnt]) => { if (cnt > 0) obj.airUnits[k] = cnt; }); }
+    // seed=false は参照経路用: airUnits 欠落時に初期配備を湧かせない（旧セーブ・参照での機数増殖防止）。
+    // 初期配備の付与はシナリオ生成・クローン生成の経路（seed=true）だけに限定する。
+    if (!obj.airUnits || typeof obj.airUnits !== 'object') { obj.airUnits = {}; if (seed) Object.entries(table[key] || {}).forEach(([k, cnt]) => { if (cnt > 0) obj.airUnits[k] = cnt; }); }
     if (!obj.ordnanceState) obj.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
   }
   // 外国艦が日本艦級を代理使用する場合に日本機（九四式水偵等）が載らないよう所有者で正規化する。
@@ -323,12 +325,12 @@
     });
     return sh;
   }
-  const initShipAirUnits = (sh, owner = null) => { initAirMap(sh, INITIAL_SHIP_AIR, sh?.classKey); return normalizeShipAirForOwner(sh, owner || sh?.owner); };
-  const initBaseAirUnits = (b) => initAirMap(b, INITIAL_BASE_AIR, b?.id);
+  const initShipAirUnits = (sh, owner = null, seed = true) => { initAirMap(sh, INITIAL_SHIP_AIR, sh?.classKey, seed); return normalizeShipAirForOwner(sh, owner || sh?.owner); };
+  const initBaseAirUnits = (b, seed = true) => initAirMap(b, INITIAL_BASE_AIR, b?.id, seed);
 
   function ensureUnitOrdnance(sourceType, unit) {
     if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: 0.5 };
-    if (sourceType === 'base') initBaseAirUnits(unit);
+    if (sourceType === 'base') initBaseAirUnits(unit, false);
     else if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
     if (typeof unit.ordnanceState.capRatio !== 'number') unit.ordnanceState.capRatio = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(unit.owner) ? 0.5 : 0.6;
     return unit.ordnanceState;
@@ -370,7 +372,7 @@
     if (!unit) return out;
     const isRearming = !includeRearming && ensureUnitOrdnance(sourceType, unit).rearmTurnsLeft > 0;
     if (sourceType === 'base') {
-      initBaseAirUnits(unit);
+      initBaseAirUnits(unit, false);
       const rwDmg = unit.airType === 'airfield' ? (unit.runwayDamage || 0) : 0;
       if (rwDmg >= 90) return out;
       const foodMul = (unit.food ?? 100) <= 0 ? 0.5 : 1.0;
@@ -389,13 +391,14 @@
       });
       const totalReady=Object.values(out).reduce((a,v)=>a+v,0);
       const readiness=global.SolomonHistorical?.airReadiness?.(null,unit.owner,totalReady)??1;
-      Object.keys(out).forEach(k=>{out[k]=Math.max(out[k]>0?1:0,Math.floor(out[k]*readiness));});
+      // 稼働率>1でも在庫を超える稼働機は生まれない（質の補正であり機数の水増しではない）
+      Object.keys(out).forEach(k=>{out[k]=Math.min(out[k],Math.max(out[k]>0?1:0,Math.floor(out[k]*readiness)));});
       return out;
     }
     const shipApi = global.SolomonShips;
     (unit.ships || []).forEach((sh) => {
       if (sh.sunk) return;
-      initShipAirUnits(sh, unit.owner);
+      initShipAirUnits(sh, unit.owner, false);
       if (shipApi && !shipApi.getShipEffectiveStats(sh).canOperateAircraft) return;
       Object.entries(sh.airUnits || {}).forEach(([k, v]) => { if (v > 0 && !(isRearming && isTorpedoCapable(k))) out[k] = (out[k] || 0) + v; });
     });
@@ -410,11 +413,11 @@
     if (!unit) return { cap: 0, loadedMap, loadedTotal: 0, readyMap, readyTotal: 0 };
 
     if (sourceType === 'base') {
-      initBaseAirUnits(unit);
+      initBaseAirUnits(unit, false);
       Object.entries(unit.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
       cap = (unit.airbaseLv || 0) * (unit.airType === 'airfield' ? 24 : unit.airType === 'seaplane' ? 12 : 0);
     } else if (sourceType === 'ship') {
-      initShipAirUnits(unit, parentFleet?.owner || unit.owner);
+      initShipAirUnits(unit, parentFleet?.owner || unit.owner, false);
       Object.entries(unit.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
       const st = shipApi ? shipApi.getShipEffectiveStats(unit) : null;
       cap = st ? (st.airCap || 0) : (shipApi?.SHIP_CLASSES[unit.classKey]?.airCap || 0);
@@ -427,7 +430,7 @@
     } else {
       (unit.ships || []).forEach((sh) => {
         if (sh.sunk) return;
-        initShipAirUnits(sh, unit.owner);
+        initShipAirUnits(sh, unit.owner, false);
         const st = shipApi ? shipApi.getShipEffectiveStats(sh) : null;
         cap += st ? (st.airCap || 0) : (shipApi?.SHIP_CLASSES[sh.classKey]?.airCap || 0);
         Object.entries(sh.airUnits || {}).forEach(([k, v]) => { if (v > 0) loadedMap[k] = (loadedMap[k] || 0) + v; });
@@ -469,10 +472,13 @@
     const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false), sq = {};
     const shipApi = global.SolomonShips, isFighterOnly = strikeOrdnance?.waveType === 'fighter_only';
 
+    // 攻撃枠と護衛枠で同じ残量プールを共有する。戦闘爆撃機（攻撃・護衛の両該当機種）を
+    // 両枠へ二重割当すると発進機数が在庫を超え、帰還のたびに機体が増殖するため。
+    const remaining = { ...ready };
     const allocateGroup = (pred, capLimit) => {
       let total = 0;
-      const keys = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && pred(k)).sort((a, b) => ready[a] - ready[b]);
-      keys.forEach((k, idx) => { const t = Math.min(ready[k], Math.ceil((capLimit - total) / (keys.length - idx))); if (t > 0) { sq[k] = (sq[k] || 0) + t; total += t; } });
+      const keys = Object.keys(remaining).filter((k) => (remaining[k] || 0) > 0 && pred(k)).sort((a, b) => remaining[a] - remaining[b]);
+      keys.forEach((k, idx) => { const t = Math.min(remaining[k], Math.ceil((capLimit - total) / (keys.length - idx))); if (t > 0) { sq[k] = (sq[k] || 0) + t; remaining[k] -= t; total += t; } });
       return total;
     };
 
@@ -520,18 +526,32 @@
     return bombSpec.label;
   }
 
+  // 実際に差し引けた機数を返す。発進側はこの実数で編隊を切り詰め、
+  // 在庫不足分が無から生まれる（保存則破れ）経路を塞ぐ。
   function consumeAirFromSource(sourceType, unit, reqMap) {
-    if (sourceType === 'base') { initBaseAirUnits(unit); Object.entries(reqMap).forEach(([k, need]) => { unit.airUnits[k] = Math.max(0, (unit.airUnits[k] || 0) - need); }); return; }
+    const taken = {};
+    if (sourceType === 'base') {
+      initBaseAirUnits(unit, false);
+      Object.entries(reqMap).forEach(([k, need]) => {
+        const take = Math.min(Math.max(0, need || 0), Math.max(0, unit.airUnits[k] || 0));
+        unit.airUnits[k] = Math.max(0, (unit.airUnits[k] || 0) - take);
+        if (take > 0) taken[k] = take;
+      });
+      return taken;
+    }
     const shipApi = global.SolomonShips;
     Object.entries(reqMap).forEach(([k, need]) => {
-      let rem = need;
+      let rem = Math.max(0, need || 0);
       (unit.ships || []).forEach((sh) => {
         if (rem <= 0 || sh.sunk || (shipApi && !shipApi.getShipEffectiveStats(sh).canOperateAircraft)) return;
-        initShipAirUnits(sh, unit.owner);
+        initShipAirUnits(sh, unit.owner, false);
         const take = Math.min(sh.airUnits[k] || 0, rem);
         if (take > 0) { sh.airUnits[k] -= take; rem -= take; }
       });
+      const got = Math.max(0, need || 0) - rem;
+      if (got > 0) taken[k] = got;
     });
+    return taken;
   }
 
   function returnAirToSource(sourceType, unit, squadrons) {
@@ -540,7 +560,7 @@
       if ((unit.airbaseLv || 0) <= 0) return false;
       const rwDmg = unit.airType === 'airfield' ? (unit.runwayDamage || 0) : 0;
       if (rwDmg >= 90 || (rwDmg >= 80 && !activeAirKeys({ squadrons }).every(isEscortFighter))) return false;
-      initBaseAirUnits(unit);
+      initBaseAirUnits(unit, false);
       let room = Math.max(0, (unit.airbaseLv || 0) * (unit.airType === 'airfield' ? 24 : 12)
         - Object.values(unit.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
       let allLanded = true;
@@ -570,7 +590,7 @@
       let rem = cnt;
       destList.forEach((sh) => {
         if (rem <= 0) return;
-        initShipAirUnits(sh, unit.owner);
+        initShipAirUnits(sh, unit.owner, false);
         const cap = shipApi?.SHIP_CLASSES[sh.classKey]?.airCap || 0;
         const room = cap > 0 ? Math.max(0, cap - Object.values(sh.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0)) : rem;
         const take = Math.min(rem, room);
@@ -621,6 +641,15 @@
     }
     const pickedAll = pickPlanesFromPool(getReadyAirMap(sourceType, sourceUnit, false), getReconKeys(cap.useDedicated), reqLines);
     if (!pickedAll.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
+    // 在庫から実差し引きし、不足分は発進させない（保存則）。二段分割は実発進分で行う。
+    const totalConsume = {};
+    pickedAll.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
+    const takenRecon = consumeAirFromSource(sourceType, sourceUnit, totalConsume);
+    const takenLeft = { ...takenRecon };
+    const pickedActual = pickedAll.filter((k) => (takenLeft[k] || 0) > 0 && (takenLeft[k]--, true));
+    if (!pickedActual.length) return { ok: false, reason: '発進可能な偵察機がありません。' };
+    pickedAll.length = 0; pickedAll.push(...pickedActual);
+    Object.keys(totalConsume).forEach((k) => { totalConsume[k] = takenRecon[k] || 0; if (!totalConsume[k]) delete totalConsume[k]; });
     // 二段索敵: 総機数は設定線数の中で配分する。第一波（約2/3）は設定扇形で遠距離索敵、
     // 第二波（約1/3・最低1機、2時間遅れ）は進出距離を約半分に短縮した近距離索敵で、
     // 近距離の見落としを埋める。1機しか出せない場合は分割せず通常索敵になる。
@@ -635,9 +664,6 @@
     const secondRangeNm = secondPicked.length ? Math.max(60, Math.round(rangeNm * 0.5)) : 0;
     const bearingDeg = (((Number.isFinite(Number(params?.bearingDeg)) && params?.bearingDeg != null ? Number(params.bearingDeg) : 90) % 360) + 360) % 360, spreadDeg = totalLines === 1 ? 0 : Math.max(10, Math.min(180, Number(params?.spreadDeg) || 60));
     const sectorLines = computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, bearingDeg, rangeNm, spreadDeg, actualLines);
-    const totalConsume = {};
-    pickedAll.forEach((k) => { totalConsume[k] = (totalConsume[k] || 0) + 1; });
-    consumeAirFromSource(sourceType, sourceUnit, totalConsume);
     if (sourceType === 'base') consumeBaseAvgas(sourceUnit, totalLines * 6);
 
     const flights = sectorLines.map((ln, idx) => {
@@ -696,7 +722,9 @@
     } else if ((sourceUnit.ammoPct ?? 100) < (waveType === 'fighter_only' ? 8 : 15)) return { ok: false, reason: `${sourceUnit.short}の航空弾薬が欠乏しています（泊地補給が必要）。` };
     else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(18, Math.max(2, Math.round(strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6)))));
 
-    consumeAirFromSource(sourceType, sourceUnit, sq);
+    const takenStrike = consumeAirFromSource(sourceType, sourceUnit, sq);
+    Object.keys(sq).forEach((k) => { sq[k] = takenStrike[k] || 0; if (!sq[k]) delete sq[k]; });
+    if (!sumSquadrons(sq)) return { ok: false, reason: '発進可能な航空機がありません。' };
     const flight = { id: nextFlightId(sourceUnit.id), name: waveType === 'fighter_only' ? `${sourceUnit.short}戦闘機隊` : `${sourceUnit.short}攻撃隊`, shortName: waveType === 'fighter_only' ? `${sourceUnit.short}戦隊` : `${sourceUnit.short}攻撃`, owner: sourceUnit.owner, mission: 'strike', waveType, status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat, targetLon, targetFleetId, targetBaseId, baseStrikeMode: strikeOrdnance?.baseTargetMode === 'troops' ? 'troops' : 'airfield', targetShort: targetShort || '', atomicStrike: useAtomicBomb, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq, torpedoMode, bombType, knownBy: { [sourceUnit.owner]: true } };
     return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType, fState, waveType)}]` };
   }

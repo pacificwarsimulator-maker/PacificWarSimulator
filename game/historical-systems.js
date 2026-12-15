@@ -653,6 +653,8 @@ function countAircraft(state,side){
 let n=0;
 (state.bases||[]).forEach((b)=>{if(b.owner===side)n+=Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
 (state.fleets||[]).forEach((f)=>{if(f.owner===side)(f.ships||[]).forEach((sh)=>{if(!sh.sunk)n+=Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});});
+// 飛行中の機体も保有機数に数える（出撃中に「損失」と誤計上して搭乗員を減らさない・補充枠を空けない）
+(state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner===side)n+=Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
 return Math.round(n);
 }
 const SHIP_CREW_BY_ROLE={BB:1500,CV:1600,CVL:900,CVE:700,CA:800,CL:550,CS:600,DD:240,DE:180,PB:160,APD:220,SS:80,TP:160,AO:220,AR:500,AV:450};
@@ -694,6 +696,7 @@ const aircraftBySide={},crewBySide={};
 (state.fleets||[]).forEach((f)=>{(f.ships||[]).forEach((sh)=>{if(sh.sunk)return;
 aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);
 crewBySide[f.owner]=(crewBySide[f.owner]||0)+shipCrewNeed(sh.classKey);});});
+(state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner)aircraftBySide[fl.owner]=(aircraftBySide[fl.owner]||0)+Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
 FACTIONS.forEach((side)=>{
 const mob=h.mobilization[side]; if(!mob)return;
 const base=MOBILIZATION_BASE[side]||{};

@@ -422,6 +422,8 @@
     if (materialMul <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0, reason: 'noMaterial' };
     const compatible = airCat.filter((c) => {
       const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey];
+      // 他国専用の国内組立機（ホークII/III等）は輸入補充の対象にしない（総数上限の迂回防止）
+      if (sp?.procurement?.assemblyOnly && sp.procurement.owner && sp.procurement.owner !== side) return false;
       return target.airType !== 'seaplane' || sp?.isSeaplane;
     });
     if (!compatible.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
