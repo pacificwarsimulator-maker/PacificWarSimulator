@@ -176,8 +176,13 @@
         ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
           if (b[k] === undefined) b[k] = ref[k];
         });
-        if (!Array.isArray(b.routes) || !b.routes.length) b.routes = ref.routes.map((rt) => ({ ...rt, waypoints: [...(rt.waypoints || [])] }));
-        if (!Array.isArray(b.landRoutes) || !b.landRoutes.length) b.landRoutes = ref.landRoutes.map((lr) => ({ ...lr }));
+        // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
+        const customPairs = new Set(((st.historical?.customRailways) || []).flatMap((rw) => [`${rw.from}|${rw.to}`, `${rw.to}|${rw.from}`]));
+        const freshLand = new Map(ref.landRoutes.map((lr) => [lr.to, lr]));
+        b.landRoutes = (Array.isArray(b.landRoutes) ? b.landRoutes : []).filter((lr) => freshLand.has(lr.to) || customPairs.has(`${b.id}|${lr.to}`));
+        ref.landRoutes.forEach((lr) => { if (!b.landRoutes.some((x) => x.to === lr.to)) b.landRoutes.push({ ...lr }); });
+        if (!Array.isArray(b.routes)) b.routes = [];
+        ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
       }
 
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {

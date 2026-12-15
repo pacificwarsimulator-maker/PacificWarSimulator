@@ -264,6 +264,9 @@
     jinan: 'plain', shijiazhuang: 'plain', zhengzhou: 'plain', luoyang: 'plain', datong: 'mountain', chengdu: 'plain', guiyang: 'mountain', guilin: 'mountain', liuzhou: 'mountain', shantou: 'plain', kunming: 'mountain', lashio: 'jungle',
     hong_kong: 'urban', hanoi: 'river', saigon: 'jungle', bangkok: 'river', singapore: 'urban', rangoon: 'jungle', calcutta: 'urban', colombo: 'plain', bombay: 'plain', manila: 'urban', davao: 'jungle', batavia: 'jungle', soerabaja: 'plain', balikpapan: 'jungle',
     darwin: 'plain', port_moresby: 'jungle', brisbane: 'plain', rabaul: 'jungle', guadalcanal: 'jungle', espiritu_santo: 'jungle', pearl_harbor: 'island', midway: 'island', wake: 'island', kwajalein: 'island', truk: 'island', saipan: 'island', palau: 'island', iwo_jima: 'island', chichijima: 'island', paramushiro: 'island', attu: 'island', dutch_harbor: 'island',
+    hefei: 'plain', xiangyang: 'river', yichang: 'mountain', hengyang: 'plain', shaoguan: 'mountain', ganzhou: 'mountain', wenzhou: 'mountain', baoji: 'plain', yinchuan: 'plain', urumqi: 'mountain', dali: 'mountain', zhanjiang: 'plain',
+    jilin: 'plain', jiamusi: 'plain', yanji: 'mountain', tonghua: 'mountain', chifeng: 'plain', hailar: 'plain', andong: 'river', yingkou: 'plain',
+    ussuriysk: 'plain', blagoveshchensk: 'river', svobodny: 'plain', ulan_ude: 'mountain', irkutsk: 'mountain', komsomolsk: 'plain', nikolaevsk: 'river', toyohara: 'mountain',
     botanko: 'mountain', tsitsihar: 'plain', fushun: 'mountain', anzan: 'plain', konan: 'mountain', seishin: 'mountain', pyongyang: 'river', busan: 'plain', dalian: 'plain', takao_tw: 'plain', naha: 'island'
   };
   function getBattleTerrain(base) {

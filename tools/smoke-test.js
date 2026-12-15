@@ -2430,5 +2430,48 @@ try {
     && imported.buildQueue[0].daysLeft === 30 && imported.saveFormatVersion === 2);
 } catch (e) { check('総点検監査回帰', false, e.stack); }
 
+
+// 拠点拡充（中国・満州・ソ連）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW_CN = ['hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali'];
+  const NEW_MAN = ['jilin','jiamusi','yanji','tonghua','chifeng','hailar','andong','yingkou'];
+  const NEW_SU = ['ussuriysk','blagoveshchensk','svobodny','ulan_ude','irkutsk','komsomolsk','nikolaevsk'];
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  check('拠点拡充: 中国11・満州8・ソ連7・広州湾・豊原が実在し所有者が正しい',
+    NEW_CN.every((id) => byId.get(id)?.owner === 'CN') && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN')
+    && NEW_SU.every((id) => byId.get(id)?.owner === 'SU') && byId.get('zhanjiang')?.owner === 'FR' && byId.get('toyohara')?.owner === 'JP',
+    `bases=${st.bases.length}`);
+  check('拠点拡充: 新拠点に人口・地形・守備隊・陸路接続がある',
+    [...NEW_CN, ...NEW_MAN, ...NEW_SU, 'zhanjiang', 'toyohara'].every((id) => { const b = byId.get(id);
+      return b && b.population > 0 && b.battleTerrain && (b.groundUnits || []).length > 0 && (b.landRoutes || []).length > 0; }));
+  const railDefs = world.STRATEGIC_RAILWAYS;
+  check('拠点拡充: 全鉄道路線の両端拠点が実在する',
+    railDefs.every((rw) => byId.has(rw.from) && byId.has(rw.to)),
+    railDefs.filter((rw) => !byId.has(rw.from) || !byId.has(rw.to)).map((rw) => rw.id).join(','));
+  check('拠点拡充: 分割路線（粤漢・安奉・滇緬・シベリア鉄道）が新拠点を経由する',
+    byId.get('hengyang').landRoutes.some((r) => r.to === 'shaoguan')
+    && byId.get('andong').landRoutes.some((r) => r.to === 'mukden')
+    && byId.get('dali').landRoutes.some((r) => r.to === 'kunming')
+    && byId.get('irkutsk').landRoutes.some((r) => r.to === 'ulan_ude')
+    && !byId.get('changsha').landRoutes.some((r) => r.to === 'guangzhou'));
+  check('拠点拡充: 援蒋ルートが新拠点を経由する',
+    world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_northwest').pathNodeIds.includes('urumqi')
+    && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_burma_road').pathNodeIds.includes('dali')
+    && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_hk_canton').pathNodeIds.includes('hengyang'));
+  // 旧セーブ補完: 新拠点を除去し、旧直通路線を残したセーブを読み込む
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  const drop = new Set([...NEW_CN, ...NEW_MAN, ...NEW_SU, 'zhanjiang', 'toyohara']);
+  saved.bases = saved.bases.filter((b) => !drop.has(b.id));
+  const cs = saved.bases.find((b) => b.id === 'changsha');
+  cs.landRoutes = [...(cs.landRoutes || []), { to: 'guangzhou', terrain: 'railway', name: '粤漢線南段（旧）', railwayId: 'changsha|guangzhou', kind: 'railway', nm: 300 }];
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  check('拠点拡充: 旧セーブへ新拠点と新路線が補完され旧直通が除去される（形式v2維持）',
+    [...drop].every((id) => rById.has(id)) && rById.get('changsha').landRoutes.some((r) => r.to === 'hengyang')
+    && !rById.get('changsha').landRoutes.some((r) => r.to === 'guangzhou') && restored.saveFormatVersion === 2,
+    `bases=${restored.bases.length}`);
+} catch (e) { check('拠点拡充回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
