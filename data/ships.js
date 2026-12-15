@@ -763,7 +763,7 @@
     return logs;
   }
 
-  function resolveAswCounterAttack(escortFleet, subFleet, distanceNm, phase = 'day', factions = null, intelCatalog = null, isSweep = false) {
+  function resolveAswCounterAttack(escortFleet, subFleet, distanceNm, _phase = 'day', factions = null, intelCatalog = null, isSweep = false) {
     const logs = [], logistics = global.SolomonLogistics;
     ensureSubmarineState(subFleet);
     const subShips = getAliveShips(subFleet), escorts = getAliveShips(escortFleet);

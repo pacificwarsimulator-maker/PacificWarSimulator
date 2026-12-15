@@ -922,7 +922,7 @@
     const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b);
     const logs = [], combatMarkers = [];
     if (!battleState) return { logs, combatMarkers };
-    const playerSide = battleState.playerSide || 'JP', turn = battleState.currentTurn || 1, baseList = battleState.bases || logistics?.bases || [];
+    const playerSide = battleState.playerSide || 'JP', baseList = battleState.bases || logistics?.bases || [];
 
     baseList.forEach((b) => {
       if (!Array.isArray(b.groundUnits)) return;

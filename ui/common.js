@@ -123,11 +123,11 @@
     `<div class="chip-row" style="margin:${margin};">${tabs.map(([k, lbl]) => `<button type="button" class="chip ${activeKey === k ? 'active' : ''}" ${attr}="${k}">${lbl}</button>`).join('')}</div>`;
 
   function attachPanZoom(el, mapApi, opts) {
-    const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate } = opts;
+    const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate, onMoveUpdate } = opts; // onMoveUpdate: パン/ピンチ中の軽量更新（省略時はonUpdate）
     let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0;
     let pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
 
-    const zoomAt = (factor, px, py) => {
+    const zoomAt = (factor, px, py, light = false) => {
       const { w, h } = getSize();
       const targetX = typeof px === 'number' ? px : w * 0.5;
       const targetY = typeof py === 'number' ? py : h * 0.5;
@@ -135,7 +135,7 @@
       const n = Math.max(minS, Math.min(maxS, c.scale * factor));
       const r = n / c.scale, cx = w * 0.5, cy = h * 0.5;
       mapApi.setView(n, (targetX - cx) - ((targetX - cx) - c.offsetX) * r, (targetY - cy) - ((targetY - cy) - c.offsetY) * r, w, h);
-      if (onUpdate) onUpdate();
+      if (light && onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
     };
 
     const startDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; sx = x; sy = y; };
@@ -146,7 +146,7 @@
         const { w, h } = getSize();
         const c = mapApi.getView();
         mapApi.setView(c.scale, c.offsetX + (x - lx), c.offsetY + (y - ly), w, h);
-        if (onUpdate) onUpdate();
+        if (onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
       }
       lx = x; ly = y;
     };
@@ -184,7 +184,7 @@
         if (d > 0) {
           const r = el.getBoundingClientRect();
           const nextScale = Math.max(minS, Math.min(maxS, pScale * (d / pDist)));
-          zoomAt(nextScale / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top);
+          zoomAt(nextScale / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top, true);
         }
       }
     }, { passive: true });

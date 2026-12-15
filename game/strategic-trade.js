@@ -1,6 +1,5 @@
 // 貿易契約・外交関係・宣戦布告（strategic-economy.js から分離）
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
 
   // === 宣戦布告（年代固定の交戦判定に加え、プレイヤーの意思による開戦を記録する） ===
@@ -159,7 +158,6 @@
     return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
-    const world = global.SolomonStrategicWorld;
     const owner = strategicState.playerSide || 'JP';
     if (!Array.isArray(strategicState.tradeContracts)) strategicState.tradeContracts = [];
     if (!Number.isFinite(amountPerTurn)) return { ok: false, reason: '契約量が不正です。' };

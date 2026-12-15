@@ -337,7 +337,7 @@ const tonnage=tanker?ship.tanker:ship.cargo;
 const allocation=ship.allocation?.economy??0.46;
 return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0.05,1.25);
 }
-function assignUnitTemplate(unit,base=null) {
+function assignUnitTemplate(unit,_base=null) {
 if (!unit || unit.templateKey) return unit;
 const name=unit.name||'', men=unit.manpower||0;
 let key='infantry_division', label='歩兵師団', quality=1, supply=1, artillery=0.75, mobility=0.8;
@@ -736,7 +736,6 @@ const h=state?.historical?.mobilization ? state.historical : ensureHistoricalSys
 if(!mob)return 1;
 const levelMul=[0.72,0.9,1.08,1.16][mob.level||0];
 const fatigueMul=1-(mob.fatigue||0)/220;
-const steel=mob.steelAllocation||{};
 // 鉄鋼配分6項目すべてを生産へ配線する（初期配分で係数≒1になるよう正規化）。
 // naval=艦艇建造、escort=護衛艦建造・商船護衛、merchant=商船建造、
 // aircraft=航空機工場、army=陸軍兵器工場、civilian=民需/輸出余力・施設建設・鉄道車両。
@@ -790,7 +789,7 @@ mob.skilled=Math.max(0,(mob.skilled||0)-(check.skilledNeed||0));
 return check;
 }
 function startBaseExpansion(state,base,kind) {
-const h=ensureHistoricalSystems(state);
+ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。'};
 if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))return{ok:false,reason:'内陸拠点では港湾拡張できません（河川港は拡張可）。'}; if(kind==='airfield'&&base.maxAirType&&base.maxAirType!=='airfield')return{ok:false,reason:'この拠点は水上機専用泊地で、滑走路は建設できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;

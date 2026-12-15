@@ -350,7 +350,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       bindAll(det, 'data-so-clear', () => { soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); refreshAirPanel(); });
       bindAll(det, 'data-so-set', () => {
         if (soDraft.mission === 'baseStrike' && !soDraft.targetBaseId) return addStratLog('【警告】敵基地空爆の目標基地を選んでください。', 'combat');
-        soEditing = false; const o = window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
+        soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
         addStratLog(`【常設命令設定】${unit.short}: ${window.SolomonAirStandingOrders.describeOrder(unit, strategicState)}`, 'recon');
         refreshAirPanel();
       });
@@ -422,7 +422,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       const marchBtns = ((b.landRoutes || []).length ? '<button type="button" class="chip" id="btn-ground-move">陸上部隊編成・移動／進撃</button>' : '') + (ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '');
       const hasOwnUnits = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
       const battleBtn = hasOwnUnits ? `<button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button>` : '';
-      const repairBtns=ownBase?railStates.map(({lr,cond})=>`<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}" ${strategicState.historical?.railwayRepairPriority===lr.railwayId?'disabled':''}>${strategicState.historical?.railwayRepairPriority===lr.railwayId?'復旧優先中':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
+      const repairBtns=ownBase?railStates.map(({lr})=>`<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}" ${strategicState.historical?.railwayRepairPriority===lr.railwayId?'disabled':''}>${strategicState.historical?.railwayRepairPriority===lr.railwayId?'復旧優先中':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
       const demolishBtns=ownBase?(b.landRoutes||[]).filter(lr=>lr.chokepoint&&(window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100)>0).map(lr=>`<button type="button" class="chip warn" data-demolish-rail="${lr.railwayId}">要衝破壊: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
       const railBuildBtns=ownBase?(window.SolomonHistorical?.railwayConstructionCandidates?.(strategicState,b.id)||[]).map(c=>`<button type="button" class="chip" data-rail-build="${c.kind}:${c.railwayId||c.targetBaseId}">${c.label}</button>`).join(''):'';
       const formationBtns=ownBase?Object.entries(window.SolomonHistorical?.SUPPORT_TEMPLATES||{}).map(([cat,t])=>`<button type="button" class="chip" data-form-unit="${cat}">編成: ${t.label}（${t.manpower}名・${t.days}日・${{engineer:'工事/復旧',recon:'敵推定精度向上',signals:'組織回復/砲撃連携',medical:'損害後送',security:'占領地治安'}[cat]||''}）</button>`).join('')+((b.minefields||0)>0&&engineerMen>=500?'<button type="button" class="chip ok" id="btn-clear-mine">地雷除去（工兵）</button>':''):'';
@@ -770,6 +770,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       minS: 1.0, maxS: 36.0, wheelStep: 1.22,
       getSize: () => ({ w: viewW, h: viewH }),
       onUpdate: updateAll,
+      onMoveUpdate: drawMapOnly, // パン/ピンチ中は詳細パネル・拠点セレクト再構築を省く
       onTap: (sx, sy) => {
         if (airOrderMode) {
           const src = getAirSource();

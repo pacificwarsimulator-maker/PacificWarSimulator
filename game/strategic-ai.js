@@ -603,7 +603,7 @@
   }
 
   function runAiInvasion(strategicState, side, eraYear, eraMonth, logs) {
-    const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips, world = getWorld();
+    const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips;
     if (!shipApi?.executeAmphibiousLanding || !shipApi.computeLandingLift) return;
     const turn = strategicState.currentTurn || 1;
     const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);

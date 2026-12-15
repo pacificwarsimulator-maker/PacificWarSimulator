@@ -40,6 +40,10 @@ module.exports = [
       'use-isnan': 'error',
       'valid-typeof': 'error',
       'no-empty-pattern': 'error',
+      'no-sequences': 'error', // 配列要素のカンマ欠落（添字アクセス化）を検出
+      'no-constant-condition': 'error',
+      'no-redeclare': 'error',
+      'no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'no-ex-assign': 'error',
       'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }]
     }
@@ -47,6 +51,6 @@ module.exports = [
   {
     files: ['tools/**/*.js', 'eslint.config.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', addEventListener: 'readonly' } },
-    rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error' }
+    rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-sequences': 'error', 'no-constant-condition': 'error', 'no-redeclare': 'error' }
   }
 ];

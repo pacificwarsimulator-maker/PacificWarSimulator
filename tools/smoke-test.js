@@ -1563,6 +1563,91 @@ try {
 } catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
 
 
+
+// マップ改善監査回帰（2026-12-15）: 記録用モックでNaN・引数なしclip・情報漏れ・クラスタ警告を検出
+try {
+  const smap = globalThis.SolomonStrategicMap;
+  check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
+    smap.TERRAIN_REGIONS.length === 60
+    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain'].includes(r.kind)
+      && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 34.5)
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && r.lon === 102.0));
+  // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
+  const prevPath2D = globalThis.Path2D;
+  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
+  const calls = [];
+  const recCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
+    save() { calls.push(['save']); }, restore() { calls.push(['restore']); },
+    beginPath() {}, closePath() {}, moveTo(x, y) { calls.push(['moveTo', x, y]); }, lineTo(x, y) { calls.push(['lineTo', x, y]); },
+    stroke() { calls.push(['stroke', this.strokeStyle]); }, fill() { calls.push(['fill', this.fillStyle]); },
+    clearRect() {}, fillRect(x, y, w2, h2) { calls.push(['fillRect', x, y, w2, h2]); }, strokeRect() {},
+    setLineDash() {}, clip(path) { calls.push(['clip', path ? 'path' : 'NOARG']); }, translate() {},
+    arc(x, y, r) { calls.push(['arc', x, y, r]); }, ellipse(x, y, rx, ry) { calls.push(['ellipse', x, y, rx, ry]); },
+    rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
+    fillText(t, x, y) { calls.push(['fillText', String(t), x, y, this.fillStyle]); } };
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const drawRec = (scale, lat, lon, layers, extra = {}) => {
+    calls.length = 0;
+    smap.focusGeo(lat, lon, scale, 900, 400);
+    smap.drawStrategicMap(recCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+      selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: layers || {},
+      currentTurn: 1, tradeContracts: [], historical: st.historical, airFlights: [], combatMarkers: [], ...extra });
+    return [...calls];
+  };
+  const allOn = drawRec(9, 35.5, 138, { control: true, airRange: true, seaControl: true, recon: true, supply: true });
+  const allOff = drawRec(9, 35.5, 138, {});
+  check('マップ監査: 描画コールにNaNがなく引数なしclipもない（山脈陰影クリップ）',
+    allOn.every((c) => c.slice(1).every((v) => typeof v !== 'number' || Number.isFinite(v)))
+    && !allOn.some((c) => c[0] === 'clip' && c[1] === 'NOARG')
+    && allOn.some((c) => c[0] === 'clip' && c[1] === 'path'));
+  check('マップ監査: 情報レイヤーON/OFFで描画コール列が実際に変わる',
+    allOn.length > allOff.length + 20);
+  check('マップ監査: save/restoreが釣り合う',
+    allOn.filter((c) => c[0] === 'save').length === allOn.filter((c) => c[0] === 'restore').length);
+  // 敵tier1拠点の施設・要塞の正確値が地図に出ない（概算のみ）。陽性対照として自軍詳細は出る
+  const manila = st.bases.find((b) => b.id === 'manila');
+  manila.fortLevel = 3;
+  const enemyTexts = drawRec(20, manila.lat, manila.lon, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
+  const homeTexts2 = drawRec(20, 35.62, 139.78, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
+  check('マップ監査: 敵拠点の港/空/要塞の正確値が漏れず概算のみ（自軍は詳細表示）',
+    !enemyTexts.some((t) => /港\d|空\d|要塞\d/.test(t)) && enemyTexts.some((t) => /施設[大中小]規模/.test(t))
+    && homeTexts2.some((t) => /港5/.test(t)));
+  manila.fortLevel = 0;
+  // クラスタ警告バッジとクラスタラベルの当たり判定（拡大）
+  const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tokyo = stC.bases.find((b) => b.id === 'tokyo');
+  tokyo.groundBattle = { active: true, breakthrough: 40 };
+  calls.length = 0;
+  smap.focusGeo(35.5, 138, 1.6, 900, 400);
+  smap.drawStrategicMap(recCtx, 900, 400, { bases: stC.bases, fleets: [], factions: stC.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'osaka', pendingEncounters: [], mapLayers: {},
+    currentTurn: 1, tradeContracts: [], historical: stC.historical, airFlights: [], combatMarkers: [] });
+  const clusterLabel = calls.find((c) => c[0] === 'fillText' && /他\d+$/.test(c[1]));
+  const clusterHit = clusterLabel
+    ? smap.findHitUnit(clusterLabel[2] + 4, clusterLabel[3] - 4, 900, 400, stC.bases, [], 'JP', 1935, 1, { selectedType: 'base', selectedId: 'osaka' })
+    : null;
+  check('マップ監査: クラスタに交戦バッジが出てラベルタップでもクラスタ拡大判定になる',
+    calls.some((c) => c[0] === 'fillText' && c[1] === '⚔')
+    && Boolean(clusterHit?.cluster?.length > 1));
+  // 停泊バッジ数字が白地に白文字でない
+  const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const jpFleet = stD.fleets.find((f) => f.owner === 'JP');
+  const tokyoD = stD.bases.find((b) => b.id === 'tokyo');
+  jpFleet.dockedBaseId = 'tokyo'; jpFleet.lat = tokyoD.lat; jpFleet.lon = tokyoD.lon;
+  calls.length = 0;
+  smap.focusGeo(tokyoD.lat, tokyoD.lon, 20, 900, 400);
+  smap.drawStrategicMap(recCtx, 900, 400, { bases: stD.bases, fleets: stD.fleets, factions: stD.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'osaka', pendingEncounters: [], mapLayers: {},
+    currentTurn: 1, tradeContracts: [], historical: stD.historical, airFlights: [], combatMarkers: [] });
+  check('マップ監査: 停泊バッジの数字が濃色文字で読める',
+    calls.some((c) => c[0] === 'fillText' && c[1] === '1' && c[4] === '#0b2239'));
+  if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+} catch (e) { check('マップ改善監査回帰', false, e.stack); }
+
 // ステップ1「世界を完成させる」回帰: ソ連陣営・海戦二分法解消・陸軍/蘭豪仏タイ航空・内地師団
 try {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
