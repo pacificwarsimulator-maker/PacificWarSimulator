@@ -3592,8 +3592,8 @@ try {
     newUnit.category === 'infantry' && newUnit.manpower === 3000 && newUnit.formedViaFormation === true, newUnit.name);
   const mobF1 = stF.historical.mobilization.JP.manpower;
   const disF = histF.disbandGroundUnit(stF, 'tokyo', newUnit.id);
-  check('解散: 人的資源60%と装備80%が返還される',
-    disF.ok && disF.manpowerBack === 1800 && stF.historical.mobilization.JP.manpower === mobF1 + 1800
+  check('解散: 組織率75%では人的資源約61%が返還される',
+    disF.ok && disF.manpowerBack === 1830 && stF.historical.mobilization.JP.manpower === mobF1 + 1830
     && (stF.stockpile.weapons.type92_hmg || 0) > 0
     && !stF.bases.find((b) => b.id === 'tokyo').groundUnits.some((u) => u.id === newUnit.id));
   const marchUnit = stF.bases.find((b) => b.id === 'tokyo').groundUnits[0];
@@ -3610,6 +3610,93 @@ try {
   check('通常編成UI: 編成・解散ボタンと確認ダイアログがある',
     uiSrc.includes('REGULAR_TEMPLATES') && uiSrc.includes('data-disband-unit') && uiSrc.includes('disbandGroundUnit'));
 } catch (e) { check('河川省略/通常編成・解散回帰', false, e.stack); }
+
+
+
+// 編成取消・合併・師団支援付属・AI兵科別編成・解散返還率回帰（2026-12-15）
+try {
+  const histM = globalThis.SolomonHistorical;
+  const stM = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histM.ensureHistoricalSystems(stM);
+  const tokyoM = stM.bases.find((b) => b.id === 'tokyo');
+  // 取消: 進捗0では人的資源90%返還、二重取消は拒否
+  const mobM0 = stM.historical.mobilization.JP.manpower;
+  const formM = histM.startUnitFormation(stM, 'tokyo', 'infantry_battalion');
+  const cancelM = histM.cancelUnitFormation(stM, formM.job.id);
+  check('編成取消: 開始直後は人的資源90%が返還されジョブが消える',
+    formM.ok && cancelM.ok && cancelM.manpowerBack === 900
+    && stM.historical.mobilization.JP.manpower === mobM0 - 100
+    && !stM.facilityQueue.some((q) => q.id === formM.job.id), cancelM.summary);
+  check('編成取消: 二重取消は拒否される', !histM.cancelUnitFormation(stM, formM.job.id).ok);
+  // 取消: 進捗が進むほど返還率が下がる
+  const formM2 = histM.startUnitFormation(stM, 'tokyo', 'infantry_battalion');
+  formM2.job.daysLeft = Math.round(formM2.job.totalDays * 0.1);
+  const cancelM2 = histM.cancelUnitFormation(stM, formM2.job.id);
+  check('編成取消: 完了直前は返還率が約54%まで下がる',
+    cancelM2.ok && cancelM2.manpowerBack >= 500 && cancelM2.manpowerBack < 600, `${cancelM2.manpowerBack}`);
+  // 合併: 同兵科を最大部隊へ、加重平均と上限
+  tokyoM.groundUnits = [
+    { id: 'm1', owner: 'JP', name: '甲歩兵隊', category: 'infantry', manpower: 3000, orgPct: 90, experience: 60, equipment: { type38_rifle: 30 }, equipmentFill: 1, establishment: 3000 },
+    { id: 'm2', owner: 'JP', name: '乙歩兵隊', category: 'infantry', manpower: 1000, orgPct: 50, experience: 40, equipment: { type38_rifle: 10 }, equipmentFill: 0.5, establishment: 1000 },
+    { id: 'm3', owner: 'JP', name: '丙砲兵隊', category: 'artillery', manpower: 600, orgPct: 80, experience: 50, equipment: {}, establishment: 600 },
+  ];
+  const mergeM = histM.mergeGroundUnits(stM, 'tokyo', 'm2');
+  const mergedM = tokyoM.groundUnits.find((u) => u.id === 'm1');
+  check('合併: 同兵科が合計され組織率・経験が加重平均になる',
+    mergeM.ok && mergedM.manpower === 4000 && mergedM.orgPct === 80 && mergedM.experience === 55
+    && mergedM.equipment.type38_rifle === 40 && !tokyoM.groundUnits.some((u) => u.id === 'm2')
+    && tokyoM.groundUnits.some((u) => u.id === 'm3'), mergeM.summary);
+  check('合併: 合併相手がいなければ拒否される', !histM.mergeGroundUnits(stM, 'tokyo', 'm3').ok);
+  // 合併上限: 超過分は供出側に残る
+  tokyoM.groundUnits = [
+    { id: 'm4', owner: 'JP', name: '大歩兵隊', category: 'infantry', manpower: 11000, orgPct: 80, experience: 50, equipment: {}, establishment: 11000 },
+    { id: 'm5', owner: 'JP', name: '小歩兵隊', category: 'infantry', manpower: 3000, orgPct: 80, experience: 50, equipment: {}, establishment: 3000 },
+  ];
+  const mergeCap = histM.mergeGroundUnits(stM, 'tokyo', 'm5');
+  check('合併: 上限12000名を超えず超過分が残る',
+    mergeCap.ok && tokyoM.groundUnits.find((u) => u.id === 'm4').manpower === 12000
+    && tokyoM.groundUnits.find((u) => u.id === 'm5').manpower === 2000);
+  // 師団支援付属
+  const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histM.ensureHistoricalSystems(stS);
+  const mobS0 = stS.historical.mobilization.JP.manpower;
+  const formS = histM.startUnitFormation(stS, 'tokyo', 'infantry_division', { withSupport: true });
+  check('師団支援付属: 人的資源8000名を消費し訓練が延びる',
+    formS.ok && formS.job.withSupport && formS.job.supportManpower === 1000
+    && stS.historical.mobilization.JP.manpower === mobS0 - 8000
+    && formS.job.totalDays > 120, formS.job?.label);
+  histM.completeUnitFormation(stS, formS.job, [], 'JP');
+  const tokyoS = stS.bases.find((b) => b.id === 'tokyo');
+  check('師団支援付属: 完成時に工兵・偵察・通信・衛生が配備される',
+    ['engineer', 'recon', 'signals', 'medical'].every((c) =>
+      tokyoS.groundUnits.some((u) => u.category === c && u.templateKey === 'division_support')));
+  // 解散返還率: 低組織率は大幅に低い
+  const hiRates = histM.disbandRefundRates({ orgPct: 100, experience: 60 });
+  const loRates = histM.disbandRefundRates({ orgPct: 10, experience: 40 });
+  check('解散返還率: 低組織率部隊の返還率は高組織率より大幅に低い',
+    loRates.manpowerRate < hiRates.manpowerRate - 0.25
+    && loRates.equipmentRate < hiRates.equipmentRate - 0.25
+    && hiRates.manpowerRate <= 0.75 && loRates.manpowerRate >= 0.30,
+    `hi=${hiRates.manpowerRate.toFixed(2)} lo=${loRates.manpowerRate.toFixed(2)}`);
+  // AI兵科別編成: 砲兵不足の陣営は砲兵を選ぶ（30ターン目・交戦状態を直接構築）
+  const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histM.ensureHistoricalSystems(stA);
+  stA.currentTurn = 30;
+  // USを交戦状態にし、歩兵だけ厚くして砲兵不足を作る
+  if (histM.pair) { const pr = histM.pair(stA, 'US', 'JP'); if (pr) { pr.war = true; pr.relation = -100; } }
+  stA.declaredWars = [...(stA.declaredWars || []), { a: 'JP', b: 'US', year: 1935, month: 4 }];
+  stA.bases.filter((b) => b.owner === 'US').forEach((b) => { b.groundUnits = (b.groundUnits || []).filter((u) => u.category === 'infantry'); });
+  const jobsBefore = (stA.facilityQueue || []).filter((q) => q.kind === 'unitFormation' && q.owner === 'US').length;
+  // processHistoricalSystems経由でAI編成を回す
+  histM.processHistoricalSystems(stA, { year: 1935, month: 4 }, []);
+  const usJobs = (stA.facilityQueue || []).filter((q) => q.kind === 'unitFormation' && q.owner === 'US');
+  check('AI兵科別編成: 不足兵科（歩兵以外も含む）を編成する',
+    usJobs.length > jobsBefore, usJobs.map((q) => q.category).join(','));
+  const uiSrcM = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  check('UI: 編成取消・合併・支援付属ボタンがある',
+    uiSrcM.includes('data-cancel-formation') && uiSrcM.includes('data-merge-unit')
+    && uiSrcM.includes('infantry_division_support') && uiSrcM.includes('disbandRefundRates'));
+} catch (e) { check('編成取消/合併/支援付属/AI兵科/解散返還率回帰', false, e.stack); }
 
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
