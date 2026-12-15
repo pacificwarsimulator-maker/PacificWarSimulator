@@ -420,7 +420,7 @@
       contentHtml = `<div style="font-size:10px;color:#fde68a;margin-bottom:6px;">鉄道敷設区間は1ターン（3日）あたり約900nm相当の長距離・大容量（最大600/T）を輸送でき、満州・朝鮮・本土の資源を港湾や工業拠点へ効率的に集約できます。</div>${landListHtml}${landFormHtml}`;
     } else {
       const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
-      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
+      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
       const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side);
 
       const activeListHtml = activeConvoys.length
@@ -682,7 +682,7 @@
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
     const side = strategicState.playerSide;
-    const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip));
+    const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip));
     const dockBases = strategicState.bases.filter(canOperateDock);
     const sel = getSelection();
     const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && canOperateDock(b)) : null) || dockBases[0];

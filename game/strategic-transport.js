@@ -427,7 +427,7 @@
     const fromBase = (strategicState.bases || []).find((b) => b.id === params.fromBaseId);
     const toBase = (strategicState.bases || []).find((b) => b.id === params.toBaseId);
     if (!fromBase || !toBase || fromBase.id === toBase.id) return { ok: false, reason: '積出拠点と揚陸拠点を異なる港湾に指定してください。' };
-    if (fromBase.isPort === false || (fromBase.portLv || 0) <= 0 || toBase.isPort === false || (toBase.portLv || 0) <= 0) {
+    if (fromBase.isPort === false || fromBase.riverPort || (fromBase.portLv || 0) <= 0 || toBase.isPort === false || toBase.riverPort || (toBase.portLv || 0) <= 0) { // 海上船団は河川港へ入らない（河川水運は陸路輸送で扱う）
       return { ok: false, reason: '自動海上輸送の両端には港湾施設（港Lv1以上）を持つ拠点を指定してください。' };
     }
     if (!isFriendly(fromBase.owner, playerSide) || !isFriendly(toBase.owner, playerSide)) {

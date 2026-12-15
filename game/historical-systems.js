@@ -226,7 +226,7 @@ h.diplomacyMigrationDone=true;
 (state.bases||[]).forEach((base)=>{
 if (base.security==null) base.security=base.owner==='JP'&&['beiping','shanghai','nanjing','wuhan','guangzhou'].includes(base.id)?45:70;
 if (base.occupationResistance==null) base.occupationResistance=base.owner==='JP'?35:0;
-if (base.beachThroughput==null) base.beachThroughput=Math.round(650+(base.portLv||0)*260);
+if (base.riverPort) base.beachThroughput=0; else if (base.beachThroughput==null) base.beachThroughput=Math.round(650+(base.portLv||0)*260);
 if (base.runwayLength==null) base.runwayLength=(base.airbaseLv||0)*450;
 (base.groundUnits||[]).forEach((u)=>assignUnitTemplate(u,base));
 });
@@ -568,7 +568,7 @@ ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.
 // 前線補給配分: 交戦中のみ、前線拠点へ弾薬・糧食を少量の定期船団で届ける（保守的）
 if(enemies.length){
 const frontAlloc=ship.allocation?.frontline??0.20;
-const frontBases=ownedBases.filter(b=>(b.portLv||0)>0&&(b.groundBattle?.active||(b.tier||3)>=2)).sort((a,b)=>((b.groundBattle?.active?1:0)-(a.groundBattle?.active?1:0))||((a.ammo||0)-(b.ammo||0))).slice(0,6);
+const frontBases=ownedBases.filter(b=>(b.portLv||0)>0&&!b.riverPort&&(b.groundBattle?.active||(b.tier||3)>=2)).sort((a,b)=>((b.groundBattle?.active?1:0)-(a.groundBattle?.active?1:0))||((a.ammo||0)-(b.ammo||0))).slice(0,6);
 const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
 if(frontBases.length&&totalSupply>0){
 const per=Math.max(1,Math.round(totalSupply/frontBases.length));
@@ -783,8 +783,8 @@ return check;
 function startBaseExpansion(state,base,kind) {
 const h=ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。'};
-if(kind==='port'&&(base.isPort===false||base.canLand===false))return{ok:false,reason:'内陸拠点では港湾拡張できません。'}; if(kind==='airfield'&&base.airType&&base.airType!=='airfield')return{ok:false,reason:'水上機基地では滑走路拡張できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
-const max=kind==='port'?5:(base.maxAirbaseLv||5);
+if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))return{ok:false,reason:'内陸拠点では港湾拡張できません（河川港は拡張可）。'}; if(kind==='airfield'&&base.airType&&base.airType!=='airfield')return{ok:false,reason:'水上機基地では滑走路拡張できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
+const max=kind==='port'?(base.riverPort?3:5):(base.maxAirbaseLv||5);
 if (cur>=max) return {ok:false,reason:`${base.short}の${kind==='port'?'港湾':'飛行場'}は最大Lv${max}です。`};
 if (!Array.isArray(state.facilityQueue)) state.facilityQueue=[];
 if (state.facilityQueue.some(q=>q.baseId===base.id&&q.kind==='baseExpansion'&&q.expansionKind===kind)) return {ok:false,reason:'同じ拡張工事が進行中です。'};
@@ -799,12 +799,12 @@ base.cement-=needCement; base.iron-=needIron;
 const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?1.45:1;
 const days=Math.max(45,Math.round((150+cur*90)/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
 const job={id:`baseexp_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'baseExpansion',expansionKind:kind,baseId:base.id,baseShort:base.short,owner:base.owner,
-label:`${kind==='port'?'港湾':'飛行場'} Lv.${cur+1}`,targetLv:cur+1,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
+label:`${kind==='port'?(base.riverPort?'河川港':'港湾'):'飛行場'} Lv.${cur+1}`,targetLv:cur+1,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
 state.facilityQueue.push(job);
 return {ok:true,job};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
-if (job.expansionKind==='port') { base.portLv=Math.min(5,(base.portLv||0)+1); base.beachThroughput=Math.round(650+base.portLv*260);}
+if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?3:5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
 else { base.airbaseLv=Math.min(base.maxAirbaseLv||5,(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }

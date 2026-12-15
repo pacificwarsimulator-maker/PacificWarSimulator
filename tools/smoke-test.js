@@ -131,9 +131,9 @@ for (const id of ['rabaul', 'guadalcanal']) {
     !freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN')
     && freshA.bases.find((x) => x.id === 'zhangjiakou').groundUnits.some((u) => u.name.includes('第29軍'))
     && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
-  check('1935監査: 錦承線・仏印縦貫鉄道は1936年開通で初期使用不可',
+  check('1935監査: 錦承線は1936年開通、仏印縦貫は北半分既開通・南半分1936年全通',
     freshA.bases.find((x) => x.id === 'jinzhou').landRoutes.find((r) => r.to === 'chengde')?.openedYear === 1936
-    && freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'da_nang')?.openedYear === 1936
+    && (freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'da_nang')?.openedYear || 0) <= 1935
     && freshA.bases.find((x) => x.id === 'da_nang').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
     && freshA.bases.find((x) => x.id === 'sapporo').landRoutes.some((r) => r.to === 'muroran'));
   check('1935監査: 外交ペア関係値が初期値と同期し独伊中立',
@@ -2566,6 +2566,51 @@ try {
     const restoredOld = api.importStrategicSaveData(JSON.stringify(savedOld));
     const nlOil = restoredOld.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0);
     check('南方監査: 拡充前セーブでも蘭印油田総量が膨らまない', nlOil === 10, `NL oil=${nlOil}`);
+  }
+
+  // 南方監査提案の実装: 守備隊史実規模化・マンダレー河川港・仏印縦貫段階開通
+  {
+    const totalMp = (owner) => st.bases.filter((b) => b.owner === owner)
+      .reduce((a, b) => a + (b.groundUnits || []).filter((u) => u.owner === owner).reduce((x, u) => x + (u.manpower || 0), 0), 0);
+    check('南方提案: 蘭印・仏印・タイ守備隊が1935年平時規模へ増強（動員総数は入れない）',
+      totalMp('NL') === 26550 && totalMp('FR') === 25000 && totalMp('TH') === 17200
+      && byId.get('jakarta').groundUnits.reduce((a, u) => a + u.manpower, 0) === 10000
+      && byId.get('hanoi').groundUnits.reduce((a, u) => a + u.manpower, 0) === 11000
+      && byId.get('bangkok').groundUnits.reduce((a, u) => a + u.manpower, 0) === 9000
+      && byId.get('hat_yai').groundUnits.reduce((a, u) => a + u.manpower, 0) === 700,
+      `NL=${totalMp('NL')} FR=${totalMp('FR')} TH=${totalMp('TH')}`);
+    const mand = byId.get('mandalay');
+    check('南方提案: マンダレーは河川港Lv2・海上上陸不可・イラワジ川水運で接続',
+      mand.portLv === 2 && mand.riverPort === true && mand.canLand === false && mand.routes.length === 0
+      && mand.landRoutes.some((r) => r.to === 'rangoon' && r.name.includes('イラワジ川水運'))
+      && byId.get('rangoon').landRoutes.some((r) => r.to === 'mandalay'));
+    check('南方提案: 仏印縦貫は北半分既開通・南半分1936年開通（段階開通）',
+      (railDefs.find((r) => r.id === 'hanoi|da_nang')?.openedYear || 0) <= 1935
+      && railDefs.find((r) => r.id === 'da_nang|saigon')?.openedYear === 1936
+      && railDefs.find((r) => r.id === 'hanoi|da_nang')?.gauge === 'metre');
+    // 旧セーブ: マンダレー港Lv0・守備隊小規模のまま読み込み、港だけ引き上げ・部隊は上書きしない
+    const savedM = JSON.parse(api.exportStrategicSaveData(st));
+    const sm = savedM.bases.find((b) => b.id === 'mandalay'); sm.portLv = 0;
+    sm.groundUnits = [{ id: 'mandalay_garrison', name: '旧守備隊', owner: 'UK', category: 'infantry', manpower: 800, orgPct: 100, equipment: {} }];
+    const sj = savedM.bases.find((b) => b.id === 'jakarta');
+    sj.groundUnits = [{ id: 'jakarta_garrison', name: '旧バタビア守備隊', owner: 'NL', category: 'infantry', manpower: 1800, orgPct: 100, equipment: {} }];
+    const restoredM = api.importStrategicSaveData(JSON.stringify(savedM));
+    const rm = restoredM.bases.find((b) => b.id === 'mandalay');
+    const rj = restoredM.bases.find((b) => b.id === 'jakarta');
+    check('南方提案: 旧セーブでマンダレー河川港が補完され既存守備隊は上書きされない',
+      rm.portLv === 2 && rm.riverPort === true && rm.canLand === false
+      && rm.groundUnits.reduce((a, u) => a + u.manpower, 0) === 800
+      && rj.groundUnits.reduce((a, u) => a + u.manpower, 0) === 1800
+      && restoredM.saveFormatVersion === 2);
+    // 河川港拡張はLv3まで可・浜辺処理は0のまま
+    const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const me = stE.bases.find((b) => b.id === 'mandalay');
+    me.owner = 'JP'; me.cement = 9999; me.iron = 9999; me.groundUnits.forEach((u) => { u.owner = 'JP'; });
+    const exp = globalThis.SolomonHistorical.startBaseExpansion(stE, me, 'port');
+    check('南方提案: 河川港は拡張でき上限Lv3・上陸受入は生じない',
+      exp.ok === true && exp.job.label.includes('河川港')
+      && (() => { globalThis.SolomonHistorical.completeBaseExpansion(stE, exp.job, me, [], 'JP');
+        return me.portLv === 3 && me.beachThroughput === 0 && me.canLand === false; })());
   }
 } catch (e) { check('南方拠点拡充回帰', false, e.stack); }
 

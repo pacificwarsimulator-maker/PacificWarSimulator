@@ -272,7 +272,7 @@
     ['kuching', 'クチン（サラワク王国都）', 'クチン', 'UK', 1.55, 110.36, 'zone_java_sea', 3, 'major_island', 'airfield', 1, 2, false, [80, 85, 150, 150, 80], ['singapore', 'miri'], { civilianFactory: 1 }],
     ['miri', 'ミリ油田（サラワク・ルートン精油所）', 'ミリ', 'UK', 4.40, 113.99, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [160, 70, 110, 120, 75], ['kuching', 'sandakan', 'singapore'], { oilField: 1, refinery: 1 }],
     ['sandakan', 'サンダカン（英領北ボルネオ都）', 'サンダカン', 'UK', 5.84, 118.12, 'zone_philippines', 3, 'major_island', 'airfield', 1, 2, false, [80, 85, 140, 140, 80], ['miri', 'tarakan', 'davao', 'zamboanga'], { civilianFactory: 1 }],
-    ['mandalay', 'マンダレー（上ビルマ・イラワジ川中流）', 'マンダレー', 'UK', 21.96, 96.08, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 0, false, [70, 100, 200, 160, 85], [], { civilianFactory: 1 }],
+    ['mandalay', 'マンダレー（上ビルマ・イラワジ川河川港）', 'マンダレー', 'UK', 21.96, 96.08, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 2, false, [70, 100, 200, 160, 85], [], { civilianFactory: 1 }],
     ['myitkyina', 'ミートキーナ（ビルマ北部・カチン州）', 'ミートキーナ', 'UK', 25.38, 97.40, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [50, 85, 140, 140, 65], [], {}],
     ['toungoo', 'タウングー（中部ビルマ・シッタン川）', 'タウングー', 'UK', 18.93, 96.43, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [60, 90, 180, 155, 75], [], { civilianFactory: 1 }],
     ['moulmein', 'モールメイン（テナセリム・サルウィン川口）', 'モールメイン', 'UK', 16.49, 97.63, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 180, 155, 85], ['rangoon', 'penang'], { civilianFactory: 1 }],
@@ -354,7 +354,7 @@
     ['changsha', 'hengyang', '粤漢線（長沙—衡陽、1936年開通）'], ['hengyang', 'shaoguan', '粤漢線南段（衡陽—韶関、1936年開通）'], ['shaoguan', 'guangzhou', '粤漢線（韶関—広州）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
      ['nanning', 'hanoi', '鎮南関公路（南寧—諒山—ハノイ）'],
     ['hanoi', 'kunming', '滇越鉄道（ハノイ—老街—昆明）'], ['nanning', 'kunming', '桂滇公路（南寧—百色—昆明）'],
-    ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'toungoo', 'ビルマ鉄道（ラングーン—タウングー）'], ['toungoo', 'mandalay', 'ビルマ鉄道（タウングー—マンダレー）'], ['mandalay', 'lashio', 'ビルマ鉄道（マンダレー—ラシオ）'], ['mandalay', 'myitkyina', 'ビルマ鉄道北線（マンダレー—ミートキーナ）'], ['rangoon', 'moulmein', 'ビルマ鉄道テナセリム線（ラングーン—モールメイン）'], ['myitkyina', 'lashio', 'ビルマ北部連絡路（ミートキーナ—ラシオ）'],
+    ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'toungoo', 'ビルマ鉄道（ラングーン—タウングー）'], ['toungoo', 'mandalay', 'ビルマ鉄道（タウングー—マンダレー）'], ['mandalay', 'lashio', 'ビルマ鉄道（マンダレー—ラシオ）'], ['mandalay', 'myitkyina', 'ビルマ鉄道北線（マンダレー—ミートキーナ）'], ['rangoon', 'moulmein', 'ビルマ鉄道テナセリム線（ラングーン—モールメイン）'], ['rangoon', 'mandalay', 'イラワジ川水運（ラングーン—プローム—マンダレー）'], ['myitkyina', 'lashio', 'ビルマ北部連絡路（ミートキーナ—ラシオ）'],
     ['lashio', 'dali', '滇緬公路・ビルマルート（ラシオ—保山—大理、1938年開通）'], ['dali', 'kunming', '滇緬公路（大理—昆明、1938年開通）'],
     ['kitakyushu', 'ube', '山陽本線（北九州—宇部）'], ['ube', 'kure', '山陽本線（宇部—呉）'],
     ['kure', 'osaka', '山陽本線（呉—阪神）'], ['osaka', 'nagoya', '東海道本線（阪神—中京）'],
@@ -365,7 +365,7 @@
     ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'],
     ['bangkok', 'hat_yai', 'シャム南線鉄道（バンコク—ハジャイ）'], ['hat_yai', 'ipoh', 'マレー縦貫鉄道（ハジャイ—パダンブサール—イポー）'], ['ipoh', 'kuala_lumpur', 'マレー縦貫鉄道（イポー—クアラルンプール）'], ['kuala_lumpur', 'singapore', 'マレー縦貫鉄道（クアラルンプール—シンガポール）'], ['ipoh', 'penang', 'マレー鉄道ペナン渡船連絡船（イポー—バターワース—ペナン）'],
     ['bangkok', 'chiang_mai', 'シャム北線鉄道（バンコク—チェンマイ）'], ['bangkok', 'khorat', 'シャム東北線鉄道（バンコク—コラート）'], ['bangkok', 'kanchanaburi', '泰緬国境連絡路（バンコク—カンチャナブリ）'], ['khorat', 'vientiane', 'メコン連絡路（コラート—ノンカーイ—ヴィエンチャン）'],
-    ['hanoi', 'da_nang', '仏印縦貫鉄道（ハノイ—トゥーラン、1936年開通）'], ['da_nang', 'saigon', '仏印縦貫鉄道（トゥーラン—サイゴン、1936年開通）'],
+    ['hanoi', 'da_nang', '仏印縦貫鉄道北半分（ハノイ—ヴィン—ドンハ—フエ—トゥーラン、1927年開通）'], ['da_nang', 'saigon', '仏印縦貫鉄道南半分（トゥーラン—ニャチャン—サイゴン、1936年開通）'],
     ['hanoi', 'vientiane', 'ラオス連絡路（ハノイ—ヴィエンチャン）'], ['vientiane', 'luang_prabang', 'メコン上流連絡路（ヴィエンチャン—ルアンプラバン）'],
     ['jakarta', 'soerabaja', 'ジャワ縦貫鉄道（バタビア—スマラン—スラバヤ）'], ['jakarta', 'batavia', 'スンダ海峡連絡船（バタビア—パレンバン）'], ['medan', 'batavia', 'スマトラ縦貫連絡路（メダン—パレンバン）'],
     ['balikpapan', 'banjarmasin', 'ボルネオ東岸連絡路（バリクパパン—バンジャルマシン）'], ['kuching', 'miri', 'サラワク沿岸連絡路（クチン—ミリ）'], ['miri', 'sandakan', '北ボルネオ連絡路（ミリ—サンダカン）'],
@@ -445,7 +445,7 @@
     'khorat|vientiane':[[16.4,102.8],[17.8,102.7]], 'hanoi|vientiane':[[19.8,105.0],[18.7,103.8]],
     'vientiane|luang_prabang':[[18.9,102.0],[19.4,101.9]], 'bangkok|kanchanaburi':[[13.8,100.0]],
     'manila|baguio':[[15.5,120.6],[16.0,120.5]], 'myitkyina|lashio':[[24.2,97.8],[23.4,97.9]],
-    'rangoon|moulmein':[[16.9,97.2]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]]
+    'rangoon|moulmein':[[16.9,97.2]], 'rangoon|mandalay':[[17.9,95.6],[18.8,95.2],[20.2,94.9],[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]]
   };
   const RAIL_CHOKEPOINTS = {
     'beiping|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
@@ -884,6 +884,33 @@
           baoji: [{ id: 'yang_hucheng', name: '楊虎城 陝西軍（宝鶏）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 85, equipment: { cn_75mm_field: 8, horse: 40 } }],
           irkutsk: [{ id: 'su_siberian', name: 'シベリア軍管区（イルクーツク）', owner: 'SU', category: 'infantry', manpower: 12000, orgPct: 92, equipment: { su_maxim_hmg: 20, su_76mm_field: 20, su_bt5: 30, truck: 20, horse: 40 } }],
           ussuriysk: [{ id: 'su_ussuri', name: '沿海軍集団 ヴォロシーロフ分遣隊', owner: 'SU', category: 'infantry', manpower: 8000, orgPct: 95, equipment: { su_maxim_hmg: 16, su_76mm_field: 16, su_t26: 40, truck: 16 } }],
+          // 南方守備隊の史実規模化（1935年平時正規軍ベース。1940〜41年動員総数は初期値に入れない）
+          // KNIL正規約35,000のうち地図拠点へ約26,550を集約（残りは小哨所・内陸分散）。ジャワ集中・外島薄手の勾配を再現
+          jakarta: [{ id: 'knil_west_java', name: 'KNIL 西ジャワ軍管区主力（バタビア・バンドン集約）', owner: 'NL', category: 'infantry', manpower: 10000, orgPct: 92, equipment: { horse: 40, truck: 20 } }],
+          soerabaja: [{ id: 'knil_east_java', name: 'KNIL 東ジャワ軍管区（スラバヤ海軍基地守備含む）', owner: 'NL', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { horse: 30, truck: 16 } }],
+          batavia: [{ id: 'knil_palembang', name: 'KNIL パレンバン石油・飛行場守備隊', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 90, equipment: { truck: 8 } }],
+          medan: [{ id: 'knil_north_sumatra', name: 'KNIL 北スマトラ管区（メダン）', owner: 'NL', category: 'infantry', manpower: 1500, orgPct: 88, equipment: { horse: 20 } }],
+          balikpapan: [{ id: 'knil_balikpapan', name: 'KNIL バリクパパン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: {} }],
+          tarakan: [{ id: 'knil_tarakan', name: 'KNIL タラカン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: {} }],
+          banjarmasin: [{ id: 'knil_banjarmasin', name: 'KNIL バンジャルマシン管区守備隊', owner: 'NL', category: 'infantry', manpower: 400, orgPct: 85, equipment: {} }],
+          makassar: [{ id: 'knil_makassar', name: 'KNIL マカッサル守備隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 88, equipment: {} }],
+          menado: [{ id: 'knil_menado', name: 'KNIL メナド守備隊（郷土防衛含む）', owner: 'NL', category: 'infantry', manpower: 1000, orgPct: 82, equipment: {} }],
+          kupang: [{ id: 'knil_kupang', name: 'KNIL クパン守備隊（民兵中心）', owner: 'NL', category: 'infantry', manpower: 400, orgPct: 80, equipment: {} }],
+          ambon: [{ id: 'knil_ambon', name: 'KNIL アンボン守備隊（モルッカ）', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 88, equipment: {} }],
+          sorong: [{ id: 'knil_sorong', name: 'KNIL ソロン小守備隊', owner: 'NL', category: 'infantry', manpower: 150, orgPct: 85, equipment: {} }],
+          // 仏印軍は1939年初頭約30,000（歩兵29個大隊）。地図拠点へ25,000を集約し、トンキン・コーチシナへ重心を置く
+          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハイフォン・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 11000, orgPct: 92, equipment: { horse: 40, truck: 16 } }],
+          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ・カンボジア師団（サイゴン集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { horse: 30, truck: 16 } }],
+          da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3500, orgPct: 90, equipment: { horse: 20 } }],
+          vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { horse: 20 } }],
+          luang_prabang: [{ id: 'fr_laos_north', name: '仏印軍 北ラオス小守備隊', owner: 'FR', category: 'infantry', manpower: 700, orgPct: 82, equipment: {} }],
+          zhanjiang: [{ id: 'fr_guangzhouwan', name: '仏印軍 広州湾租借地守備隊', owner: 'FR', category: 'infantry', manpower: 300, orgPct: 88, equipment: {} }],
+          // タイ陸軍は1935年平時推定25,000〜30,000（再建・増強中）。地図拠点へ18,200を集約。南部ハジャイは1939〜40年まで薄手
+          bangkok: [{ id: 'th_bangkok_cmd', name: 'タイ王国陸軍 バンコク司令部主力（近衛・砲兵・装甲集約）', owner: 'TH', category: 'infantry', manpower: 9000, orgPct: 94, equipment: { horse: 30, truck: 24 } }],
+          khorat: [{ id: 'th_khorat_cmd', name: 'タイ王国陸軍 東北方面（コラート）', owner: 'TH', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { horse: 30, truck: 10 } }],
+          chiang_mai: [{ id: 'th_north_cmd', name: 'タイ王国陸軍 北部方面（チェンマイ集約）', owner: 'TH', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { horse: 30 } }],
+          kanchanaburi: [{ id: 'th_west_cmd', name: 'タイ王国陸軍 西部方面（カンチャナブリ集約）', owner: 'TH', category: 'infantry', manpower: 1500, orgPct: 90, equipment: { horse: 20 } }],
+          hat_yai: [{ id: 'th_south_guard', name: 'タイ王国陸軍 南部警備隊（ハジャイ、1935年は薄手）', owner: 'TH', category: 'infantry', manpower: 700, orgPct: 88, equipment: {} }],
           takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
           // 内地常備師団: 常備17個師団のうち1935年1月に内地在駐の12個（近衛・第1・2・4・5・6・8・9・10・11・12・14）。第3・7・16は関東軍、第19・20は朝鮮軍として派遣中
           tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }],
@@ -964,7 +991,7 @@
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: terrainSize === 'atoll' ? 'none' : 'river', isPort, canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','kuala_lumpur'].includes(id), ...stock,
+        waterSource: terrainSize === 'atoll' ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','mandalay'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','mandalay','kuala_lumpur'].includes(id), ...stock,
         airType, airbaseLv: airLv, maxAirType: airType, maxAirbaseLv: 5, portLv, isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,

@@ -422,7 +422,7 @@
       if (host) shipApi.mergeFleets?.(host, tf, strategicState);
     });
 
-    const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 2);
+    const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2);
     const enemyFleets = (strategicState.fleets || []).filter((f) => !f.dockedBaseId && logi.areFactionsAtWar?.(side, f.owner, eraYear, eraMonth) && (f.ships || []).some((s) => !s.sunk));
     const priorityZones = (world.STRATEGIC_SEA_ZONES || []).filter((z) => (doctrine.priorityZones || []).includes(z.id));
 
@@ -589,7 +589,7 @@
   function abortInvasion(strategicState, side, fleet, target, logs, reason) {
     const logi = getLogi();
     const home = (strategicState.bases || [])
-      .filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 1)
+      .filter((b) => b.owner === side && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 1)
       .sort((a, b) => logi.calcNauticalMiles(fleet.lat, fleet.lon, a.lat, a.lon) - logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon))[0];
     if (home) {
       fleet.dockedBaseId = null;

@@ -1121,7 +1121,7 @@
       const b = node.base, pos = { x: node.x, y: node.y };
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
-      const isInland = b.isPort === false || (b.portLv || 0) <= 0;
+      const isInland = b.isPort === false || (b.portLv || 0) <= 0 || Boolean(b.riverPort); // 河川港は内陸拠点の六角形で描く
       const isFriendlyBase = b.owner === playerSide || b.accessOwner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
       const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
       const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st?.shortageKey) : [];
@@ -1184,7 +1184,7 @@
       if (showLabel) {
         const warnPrefix = hasShortage && s >= 2.6 ? '[!]' : '';
         const terrainGlyph = s >= 11 ? (TERRAIN_GLYPH[b.battleTerrain] || '') : '';
-        const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `[泊${dockedCnt}]` : isInland && maxVisibleTier >= 3 ? '[工]' : (b.isDockyard && s >= 1.8 ? '[廠]' : '');
+        const prefixIcon = dockedCnt > 0 && s >= 1.5 ? `[泊${dockedCnt}]` : b.riverPort && maxVisibleTier >= 3 ? '[河]' : isInland && maxVisibleTier >= 3 ? '[工]' : (b.isDockyard && s >= 1.8 ? '[廠]' : '');
         const bLabel = `${warnPrefix}${terrainGlyph ? `[${terrainGlyph}]` : ''}${prefixIcon}${b.short}`;
         const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
         ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
@@ -1195,7 +1195,7 @@
       // 詳細ズーム: 施設ピップ・守備兵力（自軍/同盟のみ正確値）・兵科アイコン
       if (s >= 14) {
         const parts = [];
-        if ((b.portLv || 0) > 0) parts.push(`港${b.portLv}`);
+        if ((b.portLv || 0) > 0) parts.push(b.riverPort ? `河港${b.portLv}` : `港${b.portLv}`);
         if ((b.airbaseLv || 0) > 0) parts.push(`空${b.airbaseLv}`);
         if ((b.fortLevel || 0) > 0) parts.push(`要塞${b.fortLevel}`);
         const friendlyUnits = (b.groundUnits || []).filter((u) => u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide));

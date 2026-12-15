@@ -173,7 +173,7 @@
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
-        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
+        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
           if (b[k] === undefined) b[k] = ref[k];
         });
         // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
@@ -186,6 +186,7 @@
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
         if (b.id === 'kuala_lumpur') b.portLv = 0; // 内陸都市（外港ポート・スウェッテナムはシンガポール経由で表現）
+        if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
@@ -271,7 +272,7 @@
   }
 
   const STATIC_BASE_KEYS = new Set([
-    'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand',
+    'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort',
     'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
     'innateCementProd', 'prodPerTurn'
   ]);
@@ -1042,7 +1043,7 @@
 
       if (f.dockedBaseId) {
         const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && isFriendly(b.owner, f.owner));
-        if (dockBase && (dockBase.portLv || 0) >= 1) {
+        if (dockBase && !dockBase.riverPort && (dockBase.portLv || 0) >= 1) {
           f.lat = dockBase.lat; f.lon = dockBase.lon;
           logi.resupplyFleetAtBase(f, dockBase, nextTurn);
         } else f.dockedBaseId = null;

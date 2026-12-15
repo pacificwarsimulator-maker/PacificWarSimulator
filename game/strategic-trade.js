@@ -224,7 +224,7 @@
         return;
       }
       // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）
-      const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && (b.portLv || 0) >= 3);
+      const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && !b.riverPort && (b.portLv || 0) >= 3);
       // 屑鉄・石炭は製鉄所、工作機械は工場のある港へ寄せて配分する
       const weightOf = (b) => {
         const ind = b.industry || {}, port = b.portLv || 0;
