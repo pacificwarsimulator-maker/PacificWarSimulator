@@ -2,7 +2,7 @@
 (function(global) {
 const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): Math.random();
 const FACTIONS = ['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU'];
-const pairKey = (a,b) => [a,b].sort().join('-');
+const pairKey = (a,b) => (a < b ? a + '-' + b : b + '-' + a); // 出力は sort 版と同一（高速化）
 const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
 let activeState = null;
 
@@ -328,7 +328,7 @@ if (partner==='DE'&&atLeast(1945,5)) flagMul=0;
 return Math.min(levelMul,flagMul);
 }
 function shippingMultiplier(state,owner,resourceKey) {
-const h=ensureHistoricalSystems(state), ship=h.shipping[owner];
+const h=state?.historical?.shipping ? state.historical : ensureHistoricalSystems(state), ship=h.shipping[owner];
 if (!ship) return 1;
 const tanker=['crudeOil','heavyOil','diesel','avgas'].includes(resourceKey);
 const base=tanker?SHIPPING_BASE[owner]?.tanker:SHIPPING_BASE[owner]?.cargo;
@@ -691,7 +691,7 @@ const h=ensureHistoricalSystems(state);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
@@ -723,7 +723,7 @@ return kind==='naval'?0.65+(steel.naval??0.28)*1.4
 :0.75+((steel.civilian??0.14)+(steel.army??0.18))*0.8;
 }
 function productionMultiplier(state,owner,kind='industry') {
-const h=ensureHistoricalSystems(state), mob=h.mobilization[owner];
+const h=state?.historical?.mobilization ? state.historical : ensureHistoricalSystems(state), mob=h.mobilization[owner];
 if(!mob)return 1;
 const levelMul=[0.72,0.9,1.08,1.16][mob.level||0];
 const fatigueMul=1-(mob.fatigue||0)/220;
@@ -783,8 +783,9 @@ return check;
 function startBaseExpansion(state,base,kind) {
 const h=ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。'};
-if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))return{ok:false,reason:'内陸拠点では港湾拡張できません（河川港は拡張可）。'}; if(kind==='airfield'&&base.airType&&base.airType!=='airfield')return{ok:false,reason:'水上機基地では滑走路拡張できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
-const max=kind==='port'?(base.riverPort?3:5):(base.maxAirbaseLv||5);
+if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))return{ok:false,reason:'内陸拠点では港湾拡張できません（河川港は拡張可）。'}; if(kind==='airfield'&&base.maxAirType&&base.maxAirType!=='airfield')return{ok:false,reason:'この拠点は水上機専用泊地で、滑走路は建設できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
+const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;
+const max=kind==='port'?(base.riverPort?3:Math.max(cur,terrainCap)):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
 if (cur>=max) return {ok:false,reason:`${base.short}の${kind==='port'?'港湾':'飛行場'}は最大Lv${max}です。`};
 if (!Array.isArray(state.facilityQueue)) state.facilityQueue=[];
 if (state.facilityQueue.some(q=>q.baseId===base.id&&q.kind==='baseExpansion'&&q.expansionKind===kind)) return {ok:false,reason:'同じ拡張工事が進行中です。'};
@@ -799,13 +800,13 @@ base.cement-=needCement; base.iron-=needIron;
 const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?1.45:1;
 const days=Math.max(45,Math.round((150+cur*90)/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
 const job={id:`baseexp_${Date.now()}_${Math.floor(rngRandom()*9999)}`,kind:'baseExpansion',expansionKind:kind,baseId:base.id,baseShort:base.short,owner:base.owner,
-label:`${kind==='port'?(base.riverPort?'河川港':'港湾'):'飛行場'} Lv.${cur+1}`,targetLv:cur+1,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
+label:`${kind==='port'?(base.riverPort?'河川港':'港湾'):(base.airType!=='airfield'?'飛行場新設（水上機・不時着場からの転換）':'飛行場')} Lv.${kind==='airfield'&&base.airType!=='airfield'?Math.max(1,cur):cur+1}`,targetLv:kind==='airfield'&&base.airType!=='airfield'?Math.max(1,cur):cur+1,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
 state.facilityQueue.push(job);
 return {ok:true,job};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
 if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?3:5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
-else { base.airbaseLv=Math.min(base.maxAirbaseLv||5,(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
+else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }
 function recordLandingPreparation(fleet,base,points=1) {
@@ -814,7 +815,7 @@ if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0}
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
 function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分変更量が不正です。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
-function airReadiness(state,owner,aircraftCount=0){const h=ensureHistoricalSystems(state||activeState),mob=h?.mobilization?.[owner];if(!mob)return 1;
+function airReadiness(state,owner,aircraftCount=0){const st=state||activeState;const h=st?.historical?.mobilization ? st.historical : ensureHistoricalSystems(st),mob=h?.mobilization?.[owner];if(!mob)return 1;
 // 搭乗員は訓練済み総数。総航空機数（照合値）に対する充足率で効く
 const totalAircraft=Number.isFinite(mob.lastAircraft)?mob.lastAircraft:aircraftCount;
 const crewRatio=totalAircraft>0?clamp((mob.aircrew||0)/Math.max(1,totalAircraft*2.0),0.35,1.12):1;
@@ -999,7 +1000,7 @@ if(h.finalJudgment)h.finalJudgment.acknowledged=true;
 if(continueSandbox)h.continueAfterJudgment=true;
 return{ok:true,continueAfterJudgment:Boolean(h.continueAfterJudgment)};
 }
-function railCapacityFactor(state,side){const h=ensureHistoricalSystems(state),rs=h.railStock?.[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return 1;const vehicle=Math.sqrt(clamp(rs.locomotives/base.locomotives,0,1.6)*clamp(rs.wagons/base.wagons,0,1.6));const coalFactor=clamp(0.55+0.45*(rs.coal/base.coal),0.45,1.05);const priorityMul=rs.priority==='military'?1.18:rs.priority==='civilian'?0.82:1.0;return clamp(clamp(vehicle*coalFactor,0.4,1.08)*priorityMul,0.35,1.3);}
+function railCapacityFactor(state,side){const h=state?.historical?.railStock ? state.historical : ensureHistoricalSystems(state),rs=h.railStock?.[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return 1;const vehicle=Math.sqrt(clamp(rs.locomotives/base.locomotives,0,1.6)*clamp(rs.wagons/base.wagons,0,1.6));const coalFactor=clamp(0.55+0.45*(rs.coal/base.coal),0.45,1.05);const priorityMul=rs.priority==='military'?1.18:rs.priority==='civilian'?0.82:1.0;return clamp(clamp(vehicle*coalFactor,0.4,1.08)*priorityMul,0.35,1.3);}
 function effectiveRailCapacity(state,route,owner){if(!route)return 0;const def=typeof route==='string'?allRailwayDefs(state).find(r=>r.id===route):route;if(!def)return 0;const rec=ensureRailways(state)[def.id||def.railwayId]||{};const cond=rec.condition??100;if(cond<=0)return 0;const condMul=cond<50?0.5:0.65+0.35*(cond/100);return Math.max(0,Math.round((rec.capacityOverride||def.capacity||550)*(rec.capacityMul||1)*condMul*railCapacityFactor(state,owner||state?.playerSide||'JP')));}
 function railUsageForTurn(state,turn){const h=ensureHistoricalSystems(state);if(!h.railUsage||typeof h.railUsage!=='object')h.railUsage={turns:{}};if(!h.railUsage.turns||typeof h.railUsage.turns!=='object'){h.railUsage.turns={};if(h.railUsage.turn!=null&&h.railUsage.routes)h.railUsage.turns[h.railUsage.turn]={routes:h.railUsage.routes};delete h.railUsage.turn;delete h.railUsage.routes;}Object.keys(h.railUsage.turns).forEach(k=>{if(Number(k)<(state.currentTurn||1)-1)delete h.railUsage.turns[k];});if(!h.railUsage.turns[turn]||typeof h.railUsage.turns[turn]!=='object')h.railUsage.turns[turn]={routes:{}};if(!h.railUsage.turns[turn].routes)h.railUsage.turns[turn].routes={};return h.railUsage.turns[turn];}
 function reserveRailCapacity(state,railwayId,amount,owner,turn){if(!railwayId||amount<=0)return Math.max(0,amount||0);const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const useTurn=turn??(state.currentTurn||1);const usage=railUsageForTurn(state,useTurn);const cap=effectiveRailCapacity(state,railwayId,owner);const rec=usage.routes[routeKey]||(usage.routes[routeKey]={used:0,capacity:cap});rec.capacity=cap;rec.used=Number.isFinite(rec.used)?Math.max(0,rec.used):0;const granted=Math.max(0,Math.min(Number.isFinite(amount)?amount:0,cap-rec.used));rec.used+=granted;return granted;}

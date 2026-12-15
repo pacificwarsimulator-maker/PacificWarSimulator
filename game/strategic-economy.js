@@ -253,14 +253,30 @@
         if (b?.industry && (b.industry[key] || 0) > amt) { b.industry[key] -= amt; recalculateBaseIndustrialCapacity(b); }
       });
     }
+    // 太平洋分割（サイパン/テニアン・エスピリトゥサント/ヌメア・ブリスベン/シドニー）前のセーブでは
+    // 集約側の名称・人口・工業を現行定義へ再同期し、新拠点補完で総量が膨らまないようにする
+    [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane']].forEach(([newId, aggId]) => {
+      if (existingIds.has(newId)) return;
+      const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
+      if (!agg || !ref) return;
+      agg.name = ref.name; agg.short = ref.short; agg.population = ref.population;
+      agg.industry = { ...ref.industry }; agg.prodPerTurn = { ...ref.prodPerTurn }; agg.maxStock = { ...ref.maxStock };
+      agg.tier = ref.tier; agg.airbaseLv = Math.min(agg.airbaseLv || 0, ref.airbaseLv || 0); agg.portLv = Math.min(agg.portLv || 0, ref.portLv || 0);
+      recalculateBaseIndustrialCapacity(agg);
+    });
+    const preExistingBases = st.bases.slice(); // 連鎖反転防止: 隣接判定は旧セーブ実在拠点のみ
     freshBases.forEach((fb) => {
       if (existingIds.has(fb.id)) return;
-      // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする
+      // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする。
+      // ただし平時・非交戦の敵飛び地（グアム・タラワ等）や同盟国間の所有は反転させない。
       if ((st.eraYear || 1935) > 1935) {
-        const neighborOwners = [...(fb.landRoutes || []), ...(fb.routes || [])].map((lr) => st.bases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
+        const neighborOwners = [...(fb.landRoutes || []), ...(fb.routes || [])].map((lr) => preExistingBases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
         const counts = {}; neighborOwners.forEach((o) => { counts[o] = (counts[o] || 0) + 1; });
         const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-        if (majority && majority[1] >= Math.ceil(neighborOwners.length * 0.6) && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
+        const histApi = global.SolomonHistorical;
+        const atWarWithMajority = majority ? (histApi?.isWarPair ? histApi.isWarPair(fb.owner, majority[0], st) : false) : false;
+        const alliedWithMajority = majority ? Boolean(getLogi().isAlliedFaction?.(fb.owner, majority[0])) : false;
+        if (majority && atWarWithMajority && !alliedWithMajority && majority[1] >= Math.ceil(neighborOwners.length * 0.6) && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
           fb.owner = majority[0];
           fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
           ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });

@@ -211,11 +211,12 @@
     const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0;
 
     // 拠点で直接航空隊・守備隊を補充（AIは自国拠点の資材を直接消費して配備）
-    prodBases.slice(0, 2).forEach((b) => {
+    prodBases.slice().sort((a, b) => ((b.industry?.militaryFactory || 0) - (a.industry?.militaryFactory || 0)) || ((b.portLv || 0) - (a.portLv || 0))).slice(0, 3).forEach((b) => {
       const totalAir = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
       const airCap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : b.airType === 'seaplane' ? 12 : 0);
-      if (airCap > totalAir + 6 && airCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
-        const pick = airCat[Math.floor(rngRandom() * airCat.length)];
+      const compatCat = airCat.filter((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane);
+      if (airCap > totalAir + 6 && compatCat.length && (b.aluminum || 0) >= 80 && (b.avgas || 0) >= 50) {
+        const pick = compatCat[Math.floor(rngRandom() * compatCat.length)];
         const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, side, 'aircraft') ?? 1;
         const addCnt = Math.min(Math.max(1, Math.round((pick.lotSize || 6) * allocMul)), airCap - totalAir);
         if (addCnt > 0) {
@@ -254,8 +255,9 @@
       frontBases.forEach((fb) => {
         const cur = Object.values(fb.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
         const cap = (fb.airbaseLv || 0) * (fb.airType === 'airfield' ? 24 : 12);
-        if (cur < cap * 0.5 && (fb.avgas || 0) >= 80) {
-          const pick = airCat[airCat.length - 1];
+        const compat = airCat.filter((c) => fb.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane);
+        if (cur < cap * 0.5 && compat.length && (fb.avgas || 0) >= 80) {
+          const pick = compat[compat.length - 1];
           airApi?.initBaseAirUnits?.(fb);
           fb.airUnits[pick.airKey] = (fb.airUnits[pick.airKey] || 0) + 6;
           fb.avgas = Math.max(0, (fb.avgas || 0) - 45);
@@ -351,7 +353,7 @@
     const totalAir = ownBases.reduce((a, b) => a + Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0), 0);
     const sideAtWar = (getLogi().ALL_FACTIONS || []).some((o) => o !== side && global.SolomonHistorical?.isWarPair?.(side, o, strategicState));
     if (totalAir >= totalCap * (sideAtWar ? 0.85 : 0.65)) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
-    const compatibleBases = ownBases.filter((b) => airCat.some((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane));
+    const compatibleBases = ownBases.filter((b) => (b.iron || 0) > 0 && (b.ammo || 0) > 0 && airCat.some((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane));
     if (!compatibleBases.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
     const target = compatibleBases.slice().sort((a, b) => {
       const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(a));
@@ -750,9 +752,18 @@
           const requiredRatio = fortified ? 1.55 : defMen >= 1200 ? 1.35 : 1.15;
           const firstWaveNeed = defMen <= 250 ? 240 : Math.max(320, Math.round(defMen * 0.42));
           const homeland = isHomelandTarget(b);
-          let feasible = distHome <= 1800
+          // 非海軍国（中国・タイ・共産党・満州）は遠距離外征を行わない。制海権のない海域への侵攻も行わない
+          const expeditionary = ['JP', 'US', 'UK', 'NL', 'AU', 'FR', 'IT', 'DE', 'SU'].includes(side);
+          const enemyNavalNear = (strategicState.fleets || []).filter((ef) => ef.owner === b.owner && !ef.dockedBaseId
+            && logi.calcNauticalMiles(ef.lat, ef.lon, b.lat, b.lon) <= 420)
+            .reduce((a, ef) => a + (ef.ships || []).filter((sh) => !sh.sunk).length, 0);
+          const ownNavalNear = (strategicState.fleets || []).filter((ef) => ef.owner === side
+            && logi.calcNauticalMiles(ef.lat, ef.lon, b.lat, b.lon) <= 600)
+            .reduce((a, ef) => a + (ef.ships || []).filter((sh) => !sh.sunk).length, 0);
+          let feasible = distHome <= (expeditionary ? 1800 : 650)
             && maxEmbark >= defMen * requiredRatio
-            && lift.maxLiftMen >= firstWaveNeed;
+            && lift.maxLiftMen >= firstWaveNeed
+            && !(enemyNavalNear >= 6 && ownNavalNear < enemyNavalNear);
           // 輸送船団なし・護衛なしでは守備の固い拠点へ行かない
           if (lift.transportShips === 0 && (defMen > 700 || coastal > 40)) feasible = false;
           if (lift.transportShips > 0 && lift.escortGunPower < 8 && defMen > 800 && airSupport < 12 && !carrierSupport) feasible = false;

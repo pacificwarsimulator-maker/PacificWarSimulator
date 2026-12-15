@@ -211,7 +211,8 @@
   const isEscortFighter = (k) => AIRCRAFT_TYPES[k]?.category === 'fighter';
   const hasStrikeAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isStrikeAircraft(k));
   const hasFighterAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isEscortFighter(k));
-  const getReconKeys = (ded) => Object.keys(AIRCRAFT_TYPES).filter((k) => ded ? isDedicatedRecon(k) : !isDedicatedRecon(k)).sort((a, b) => (AIRCRAFT_TYPES[a][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99) - (AIRCRAFT_TYPES[b][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99));
+  const RECON_KEYS_CACHE = {};
+  const getReconKeys = (ded) => RECON_KEYS_CACHE[ded ? 'ded' : 'fb'] || (RECON_KEYS_CACHE[ded ? 'ded' : 'fb'] = Object.keys(AIRCRAFT_TYPES).filter((k) => ded ? isDedicatedRecon(k) : !isDedicatedRecon(k)).sort((a, b) => (AIRCRAFT_TYPES[a][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99) - (AIRCRAFT_TYPES[b][ded ? 'reconPriority' : 'reconFallbackOrder'] || 99)));
 
   // 12物資対応：拠点の航空機燃料（avgas）参照・消費ヘルパー（未定義の戦術マップでは従来の fuel を使用）
   const hasAvgasField = (base) => typeof base?.avgas === 'number';

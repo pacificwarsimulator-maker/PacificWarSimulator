@@ -2648,7 +2648,7 @@ try {
       .every((id) => (byId.get(id).groundUnits || []).length === 0 && byId.get(id).airbaseLv === 0)
     && (byId.get('johnston').groundUnits || []).length === 0
     && NEW_JP.every((id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0) <= 250)
-    && byId.get('guam').groundUnits.reduce((a, u) => a + u.manpower, 0) === 600
+    && byId.get('guam').groundUnits.reduce((a, u) => a + u.manpower, 0) === 450 && !byId.get('guam').groundUnits.some((u) => (u.equipment?.us_5in51_coastal || 0) > 0)
     && byId.get('tinian').airbaseLv === 0 && byId.get('tarawa').airbaseLv === 0);
   check('太平洋拠点拡充: サイパン/テニアン・ブリスベン/シドニー分割と南太平洋海域',
     byId.get('saipan').name.includes('サイパン島') && byId.get('tinian').routes.some((r) => r.to === 'saipan')
@@ -2675,11 +2675,64 @@ try {
   const saved43 = JSON.parse(api.exportStrategicSaveData(st));
   saved43.eraYear = 1943; saved43.eraMonth = 6;
   saved43.bases = saved43.bases.filter((b) => !NEW_PAC.includes(b.id));
-  saved43.bases.forEach((b) => { if (['rabaul','guadalcanal','truk','kwajalein'].includes(b.id)) b.owner = 'JP'; });
+  saved43.declaredWars = [{ a: 'JP', b: 'AU', year: 1941, month: 12 }, { a: 'JP', b: 'UK', year: 1941, month: 12 }];
+  saved43.bases.forEach((b) => { if (['rabaul','guadalcanal','truk','kwajalein','tulagi'].includes(b.id)) b.owner = 'JP'; });
   const restored43 = api.importStrategicSaveData(JSON.stringify(saved43));
   check('太平洋拠点拡充: 進行年セーブでは周辺所有へ追随する',
     restored43.bases.find((b) => b.id === 'bougainville').owner === 'JP'
     && restored43.bases.find((b) => b.id === 'new_georgia').owner === 'JP');
+  // 太平洋監査回帰: 平時進行年旧セーブで敵飛び地・同盟国所有が反転しない
+  const saved36 = JSON.parse(api.exportStrategicSaveData(st));
+  saved36.eraYear = 1936;
+  saved36.bases = saved36.bases.filter((b) => !NEW_PAC.includes(b.id));
+  const restored36 = api.importStrategicSaveData(JSON.stringify(saved36));
+  const r36 = new Map(restored36.bases.map((b) => [b.id, b]));
+  check('太平洋監査: 平時進行年旧セーブでグアム・タラワ・アピアの所有と守備が不変',
+    r36.get('guam').owner === 'US' && r36.get('tarawa').owner === 'UK' && r36.get('apia').owner === 'AU'
+    && r36.get('guam').groundUnits.reduce((a, u) => a + u.manpower, 0) === 450);
+  // 太平洋監査回帰: 水上機・不時着場から飛行場へ転換建設でき、地形上限を超えない
+  const stExp = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tinian = stExp.bases.find((b) => b.id === 'tinian');
+  tinian.cement = 5000; tinian.iron = 5000;
+  const expRes = globalThis.SolomonHistorical.startBaseExpansion(stExp, tinian, 'airfield');
+  check('太平洋監査: テニアン（不時着場）に飛行場を新設できる', expRes.ok === true, JSON.stringify(expRes));
+  if (expRes.ok) {
+    globalThis.SolomonHistorical.completeBaseExpansion(stExp, expRes.job, tinian, [], 'JP');
+    check('太平洋監査: 飛行場転換完了でairfield Lv1になる', tinian.airType === 'airfield' && tinian.airbaseLv === 1);
+  }
+  const ulithi = stExp.bases.find((b) => b.id === 'ulithi');
+  ulithi.cement = 5000; ulithi.iron = 5000;
+  check('太平洋監査: ウルシー（水上機専用泊地）は滑走路建設不可',
+    globalThis.SolomonHistorical.startBaseExpansion(stExp, ulithi, 'airfield').ok === false);
+  const tarawa = stExp.bases.find((b) => b.id === 'tarawa');
+  tarawa.owner = 'JP'; tarawa.airType = 'airfield'; tarawa.airbaseLv = 1; tarawa.cement = 5000; tarawa.iron = 5000;
+  check('太平洋監査: 環礁は飛行場Lv1が上限（地形上限）',
+    globalThis.SolomonHistorical.startBaseExpansion(stExp, tarawa, 'airfield').ok === false);
+  // 太平洋監査回帰: 豪州鉄道接続と本土判定
+  check('太平洋監査: 豪州鉄道（タウンズビル—ブリスベン—シドニー—パース）と本土判定',
+    byId.get('townsville').landRoutes.some((r) => r.to === 'brisbane')
+    && byId.get('brisbane').landRoutes.some((r) => r.to === 'sydney')
+    && byId.get('sydney').landRoutes.some((r) => r.to === 'perth')
+    && world.isHomelandBase(byId.get('townsville'), 'AU') && world.isHomelandBase(byId.get('auckland'), 'AU')
+    && world.isHomelandBase(byId.get('perth'), 'AU') && byId.get('perth').zoneId === 'zone_indian_ocean');
+  // 太平洋監査回帰: 海路ウェイポイントがニューギニア北岸で大迂回しない
+  const wpDist = (a, b) => {
+    const pts = [[a.lat, a.lon], ...globalThis.SolomonSeaRoute.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];
+    let d = 0; for (let i = 1; i < pts.length; i++) d += api.calcNauticalMiles(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    return d;
+  };
+  check('太平洋監査: アドミラルティ—カビエン海路がグアム経由の大迂回にならない',
+    wpDist(byId.get('admiralty'), byId.get('kavieng')) < 700,
+    `dist=${Math.round(wpDist(byId.get('admiralty'), byId.get('kavieng')))}nm`);
+  check('太平洋監査: パース—シドニー海路が豪州北回りにならない',
+    wpDist(byId.get('perth'), byId.get('sydney')) < 3000,
+    `dist=${Math.round(wpDist(byId.get('perth'), byId.get('sydney')))}nm`);
+  // 太平洋監査回帰: 1935年施設・守備の年代是正
+  check('太平洋監査: 1935年はヤップ・ツラギ・スバ等に水上機施設なし、内南洋は南洋庁警察',
+    ['yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea'].every((id) => byId.get(id).airbaseLv === 0)
+    && byId.get('yap').groundUnits[0].name.includes('南洋庁警察')
+    && byId.get('saipan').population === 2 && !byId.get('saipan').name.includes('本庁')
+    && byId.get('rabaul').groundUnits.reduce((a, u) => a + u.manpower, 0) === 150);
 } catch (e) { check('太平洋拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
