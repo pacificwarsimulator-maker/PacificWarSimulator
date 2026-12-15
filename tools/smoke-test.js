@@ -3561,5 +3561,56 @@ try {
     mapSrc2.includes("/連絡船|渡船|水運/.test(rw.name"));
 } catch (e) { check('河川・湖/陸海整合回帰', false, e.stack); }
 
+
+// 河川縮小時省略＋陸軍部隊新規編成・解散回帰（2026-12-15）
+try {
+  const iw2 = globalThis.SolomonStrategicMap.INLAND_WATERWAYS;
+  const eff = globalThis.SolomonStrategicMap.effectiveWaterwayMinScale;
+  const visRivers = (sc) => iw2.filter((w) => w.type === 'river' && sc >= eff(w) * 0.8).length;
+  check('河川省略: 広域(s=1)では河川を描かない', visRivers(1) === 0, `n=${visRivers(1)}`);
+  check('河川省略: s=2.8では大河・主要河川のみ', visRivers(2.8) > 0 && visRivers(2.8) < 40, `n=${visRivers(2.8)}`);
+  check('河川省略: 詳細(s=9)では全河川を表示', visRivers(9) === iw2.filter((w) => w.type === 'river').length);
+  check('河川省略: 大河は小河川より早く表示される',
+    eff(iw2.find((w) => w.name === '長江')) < eff(iw2.find((w) => w.name === '利根川')));
+  const histF = globalThis.SolomonHistorical;
+  check('通常編成: 6兵科13テンプレートがそろう',
+    Object.keys(histF.REGULAR_TEMPLATES).length === 13
+    && ['infantry_division', 'artillery_regiment', 'armor_battalion', 'cavalry_regiment', 'antiAir_battalion', 'logistics_regiment'].every((k) => histF.REGULAR_TEMPLATES[k]));
+  const stF = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histF.ensureHistoricalSystems(stF);
+  const mobF0 = stF.historical.mobilization.JP.manpower;
+  const poolF0 = { ...stF.stockpile.weapons };
+  const formF = histF.startUnitFormation(stF, 'tokyo', 'infantry_regiment');
+  check('通常編成: 人的資源と備蓄プール装備を消費して開始できる',
+    formF.ok && stF.historical.mobilization.JP.manpower === mobF0 - 3000
+    && (stF.stockpile.weapons.type92_hmg || 0) < (poolF0.type92_hmg || 0)
+    && formF.job.equipmentFill > 0 && formF.job.equipmentFill < 1,
+    JSON.stringify(formF.job?.equipment));
+  const logsF = []; histF.completeUnitFormation(stF, formF.job, logsF, 'JP');
+  const newUnit = stF.bases.find((b) => b.id === 'tokyo').groundUnits.at(-1);
+  check('通常編成: 完了で歩兵部隊が配備される',
+    newUnit.category === 'infantry' && newUnit.manpower === 3000 && newUnit.formedViaFormation === true, newUnit.name);
+  const mobF1 = stF.historical.mobilization.JP.manpower;
+  const disF = histF.disbandGroundUnit(stF, 'tokyo', newUnit.id);
+  check('解散: 人的資源60%と装備80%が返還される',
+    disF.ok && disF.manpowerBack === 1800 && stF.historical.mobilization.JP.manpower === mobF1 + 1800
+    && (stF.stockpile.weapons.type92_hmg || 0) > 0
+    && !stF.bases.find((b) => b.id === 'tokyo').groundUnits.some((u) => u.id === newUnit.id));
+  const marchUnit = stF.bases.find((b) => b.id === 'tokyo').groundUnits[0];
+  marchUnit.marching = { toBaseId: 'osaka' };
+  check('解散: 行軍中は解散できない', !histF.disbandGroundUnit(stF, 'tokyo', marchUnit.id).ok);
+  marchUnit.marching = null;
+  const formG = histF.startUnitFormation(stF, 'osaka', 'armor_battalion');
+  stF.bases.find((b) => b.id === 'osaka').owner = 'US';
+  const poolG0 = stF.stockpile.weapons.type89_iro || 0;
+  const logsG = []; histF.completeUnitFormation(stF, formG.job, logsG, 'JP');
+  check('通常編成: 拠点喪失で中断し装備が返還される',
+    formG.ok && logsG.some((l) => l.includes('編成中断')) && (stF.stockpile.weapons.type89_iro || 0) > poolG0);
+  const uiSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  check('通常編成UI: 編成・解散ボタンと確認ダイアログがある',
+    uiSrc.includes('REGULAR_TEMPLATES') && uiSrc.includes('data-disband-unit') && uiSrc.includes('disbandGroundUnit'));
+} catch (e) { check('河川省略/通常編成・解散回帰', false, e.stack); }
+
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

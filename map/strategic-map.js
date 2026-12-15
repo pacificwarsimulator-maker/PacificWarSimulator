@@ -452,6 +452,19 @@
     iw.smooth = out;
   });
 
+  // 河川・湖の実効表示開始スケール（縮小時省略の閾値。描画とテストで共有）
+  function effectiveWaterwayMinScale(iw) {
+    if (!iw) return 99;
+    if (iw.type === 'river') {
+      const w = iw.weight || 1;
+      const floor = w >= 2.4 ? 2.0 : w >= 1.8 ? 2.8 : w >= 1.3 ? 3.6 : 4.8;
+      return Math.max(iw.minScale || 1, floor);
+    }
+    const span = iw.bbox ? Math.max(iw.bbox.maxLat - iw.bbox.minLat, iw.bbox.maxLon - iw.bbox.minLon) : 0;
+    const floor = span >= 4 ? 1.6 : span >= 2 ? 2.4 : 3.4;
+    return Math.max(iw.minScale || 1, floor);
+  }
+
   // 1935〜1937年時点の主要国境・国内勢力境界線
   const POLITICAL_BORDERS = [
     [2.5, [[42.4, 130.6], [42.0, 128.1], [41.4, 126.5], [40.5, 124.8], [39.9, 124.2]]],
@@ -953,8 +966,10 @@
     // 河川は事前平滑化した流路を弧長10区間に分け、上流細く下流太く描く。
     {
       const zoomW = Math.min(1.6, 0.45 + 0.28 * Math.sqrt(s));
-      // 表示開始スケールの少し手前からフェードインし、出現時のポップを避ける
-      const fadeOf = (iw) => Math.max(0, Math.min(1, (s - iw.minScale * 0.8) / (0.45 * iw.minScale + 0.2)));
+      // 縮小時は河川を段階的に省略する（広域クラスタ表示 s<3.2 と整合）。
+      // 大河は s>=2.0、主要河川は s>=2.8、支流は s>=3.6、小河川は s>=4.8 から表示。
+      // 湖は大きな湖だけ広域でも残し、小さな湖は縮小時に省略する。
+      const fadeOf = (iw) => { const ms = effectiveWaterwayMinScale(iw); return Math.max(0, Math.min(1, (s - ms * 0.8) / (0.45 * ms + 0.2))); };
       const drawLake = (iw, fade) => {
         const pts = iw.smooth.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
         tracePath(ctx, pts, true);
@@ -997,7 +1012,7 @@
         }
       };
       const visible = INLAND_WATERWAYS.filter((iw) => {
-        if (s < iw.minScale * 0.8) return false;
+        if (s < effectiveWaterwayMinScale(iw) * 0.8) return false;
         // 事前計算bbox（緯度経度）→画面bboxで投影前にカリングする
         const nw = geoToPixel(iw.bbox.maxLat, iw.bbox.minLon, w, h);
         const se = geoToPixel(iw.bbox.minLat, iw.bbox.maxLon, w, h);
@@ -1948,5 +1963,5 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, scaleBarSpec };
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec };
 })(window);
