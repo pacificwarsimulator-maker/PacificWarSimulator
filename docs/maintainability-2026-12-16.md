@@ -112,8 +112,8 @@ lockをコミットすれば `npm ci`＋キャッシュで高速・再現可能�
 5. **テスト分割**: `tools/smoke/` へ harness＋core/catalog/extra に分割し、
    `tools/smoke-test.js` が子プロセス並行実行して集約する（CIは従来コマンドのまま
    全項目実行）。実測 約55秒→約47秒。セクション単体実行も可能。
-6. **未使用export・未接続フィールド**: 参照ゼロexport 44件を削除
-   （スモークのみ参照の約19件はテストAPIとして残置）。
+6. **未使用export・未接続フィールド**: 参照ゼロexport 60件を削除
+   （スモークのみ参照の約41件はテストAPIとして残置）。
    `supplyDemandMul/artilleryFill/mobilityMul` は接続すると二重計上・経済変更に
    なるため削除。`historical.europe.*` は barbarossa（唯一の読取あり）以外を削除。
    `intel.misidentifiedNote` は戦術詳細表示へ接続し同盟共有にも含めた。

@@ -929,8 +929,8 @@
   }
 
   const transportExports = {
-    processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, PROCUREMENT_MODE_LABEL,
-    ensureChinaProcurement, ensureAidRoutes, deliverGroundEquipment, deliverAircraft, procurementCandidates, processRailwayNetworkDistribution,
+    processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, 
+    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
     collectLogisticsBottlenecks, processLogisticsReport

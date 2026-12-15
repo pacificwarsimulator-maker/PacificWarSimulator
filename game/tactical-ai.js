@@ -588,8 +588,8 @@
   }
 
   const tacticalAiExports = {
-    SUB_PATROL_ANCHORS,
-    getEraDoctrineProfile,
+
+
     runEnemyAI,
     evaluateScenarioOutcome
   };

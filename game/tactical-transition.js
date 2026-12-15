@@ -657,10 +657,8 @@ return { ok: true, outcome, report, logs, sync };
 }
 
 const exportsObj = {
-CONTACT_RADIUS_NM, BASE_AIR_RADIUS_NM, REINFORCE_RADIUS_NM, TACTICAL_MAX_TURN,
-WITHDRAWAL_ZONE_RADIUS_NM, WITHDRAWAL_ZONE_DIST_NM, buildWithdrawalZones,
-detectEncounters, snapshotEncounter, extractEncounter, spawnDueReinforcements,
-buildBattleReport, applyOutcome, resolveDelegated, shipDamagePct, recordSunkShips
+detectEncounters, extractEncounter, spawnDueReinforcements,
+buildBattleReport, applyOutcome, resolveDelegated, recordSunkShips
 };
 global.SolomonTacticalTransition = exportsObj;
 if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
