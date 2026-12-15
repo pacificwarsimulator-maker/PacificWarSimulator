@@ -3,7 +3,7 @@
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround, treeApi = window.SolomonTechTree;
   const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, tacUi = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers) {
+  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng || !window.SolomonHistorical || !window.SolomonStrategicStockpile || !window.SolomonStrategicTrade || !window.SolomonStrategicTransport || !window.SolomonCoastline || !window.SolomonSeaRoute || !window.SolomonWiki || !window.SolomonWeather) {
     window.__PWS_RENDER_BOOT_ERROR__?.('必須モジュールの初期化が未完了のため起動を停止しました。');
     return;
   }

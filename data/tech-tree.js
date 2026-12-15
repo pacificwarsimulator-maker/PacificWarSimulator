@@ -640,9 +640,6 @@
     ];
     return isItemUnlockedByNodes(reqEntries, factionState, eraYear);
   }
-  const isHullUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockHulls', eraYear, true);
-  const isUnitUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockUnits', eraYear, true);
-  const isAircraftUnlocked = (fs, side, key, eraYear = 1942) => isUnlockedByEffect(fs, side, key, 'unlockAir', eraYear, false);
 
   // 解禁判定の一本化（提案3）: カタログ側 build.reqTech（単一ノード必須）と
   // ノード側 effect.unlock*（複数ノードのOR。排他分岐の代替経路・戦訓解禁を含む）を
@@ -1356,7 +1353,7 @@
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
     getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
-    isHullUnlocked, isUnitUnlocked, isAircraftUnlocked, isItemUnlocked,
+    isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,
     unlockDoctrineByPlayer, setManualTorpedoType, isTorpedoUnlocked, toggleResearchFocus,

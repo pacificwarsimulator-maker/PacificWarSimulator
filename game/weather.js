@@ -66,7 +66,6 @@
     if (m >= 1 && m <= 12) currentMonth = m;
     return currentMonth;
   }
-  const getMonth = () => currentMonth;
 
-  global.SolomonWeather = { WEATHER_ZONES, getWeatherAt, getSeasonalZones, setMonth, getMonth };
+  global.SolomonWeather = { WEATHER_ZONES, getWeatherAt, getSeasonalZones, setMonth };
 })(window);

@@ -20,7 +20,7 @@ const solomonGlobals = Object.fromEntries([
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers',
   'SolomonStrategicMap', 'SolomonMap', 'SolomonCommonUI', 'SolomonAirPanel',
-  'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonCoastline'
+  'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonCoastline', 'SolomonWiki'
 ].map((k) => [k, 'readonly']));
 module.exports = [
   {
@@ -45,6 +45,14 @@ module.exports = [
       'no-redeclare': 'error',
       'no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'no-ex-assign': 'error',
+      'no-var': 'error', 'no-eval': 'error', 'no-implied-eval': 'error', 'no-debugger': 'error',
+      'no-alert': 'error', 'no-prototype-builtins': 'error', 'radix': 'error',
+      'no-throw-literal': 'error', 'no-new-wrappers': 'error', 'no-return-assign': 'error',
+      'no-self-compare': 'error', 'no-unneeded-ternary': 'error', 'no-extra-boolean-cast': 'error',
+      'no-cond-assign': 'error', 'no-dupe-else-if': 'error', 'no-loss-of-precision': 'error',
+      'no-useless-catch': 'error', 'no-unsafe-optional-chaining': 'error', 'getter-return': 'error',
+      'no-unsafe-finally': 'error', 'no-setter-return': 'error',
+      'eqeqeq': ['error', 'always', { null: 'ignore' }],
       'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }]
     }
   },

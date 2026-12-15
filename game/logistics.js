@@ -44,7 +44,6 @@
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
   const getAlliedOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && isAlliedFaction(side,o));
-  const getEnemyOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && areFactionsAtWar(side,o));
   const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (a===b || global.SolomonHistorical?.isAlliedPair?.(a,b)));
   // 敵判定は外交ペア基準（外交モデル分離第一段階）。歴史システム未初期化時のみ二分法へフォールバック
   const isEnemyFaction = (a, b) => {
@@ -1056,7 +1055,7 @@
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';
 
   global.SolomonLogistics = {
-    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, getEnemyOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
+    ALL_FACTIONS, FACTION_ALLIANCES, isPlayableFaction, getAllianceKey, getAlliedOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,

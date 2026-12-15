@@ -576,26 +576,24 @@
   const getMaxVisibleTier = (scale) => (scale < 3.2 ? 3 : scale < 10.5 ? 2 : 3);
   const tracePath = (ctx, pts, close = true) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); if (close) ctx.closePath(); };
 
-  function isStrategicFleetVisible(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
-    const logi = global.SolomonLogistics;
-    if (!fleet) return false;
-    const isFriendly = (own) => own === playerSide || Boolean(logi?.isAlliedFaction?.(own, playerSide));
-    if (isFriendly(fleet.owner)) return true;
-    const isWar = Boolean(logi?.areFactionsAtWar?.(fleet.owner, playerSide, eraYear, eraMonth));
-    const baseBonus = isWar ? 130 : 90, fleetRange = isWar ? 360 : 280;
-    return (bases || []).some((b) => isFriendly(b.owner) && logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) <= Math.max(260, (b.airbaseLv || 1) * baseBonus))
-      || (fleets || []).some((f) => isFriendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk) && logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) <= fleetRange);
-  }
-
-  function reconQuality(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
+  // 索敵距離比の一本化: 1以下で可視、閾値で接触精度。定数は情報レイヤー描画と共有する。
+  const RECON_RANGE = { baseMin: 260, baseBonusWar: 130, baseBonusPeace: 90, fleetWar: 360, fleetPeace: 280 };
+  function strategicReconRatio(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
     const logi = global.SolomonLogistics;
     const isFriendly = (own) => own === playerSide || Boolean(logi?.isAlliedFaction?.(own, playerSide));
-    if (isFriendly(fleet.owner)) return 3;
+    if (!fleet || isFriendly(fleet.owner)) return 0;
     const isWar = Boolean(logi?.areFactionsAtWar?.(fleet.owner, playerSide, eraYear, eraMonth));
-    const baseBonus = isWar ? 130 : 90, fleetRange = isWar ? 360 : 280;
+    const baseBonus = isWar ? RECON_RANGE.baseBonusWar : RECON_RANGE.baseBonusPeace;
+    const fleetRange = isWar ? RECON_RANGE.fleetWar : RECON_RANGE.fleetPeace;
     let best = 99;
-    (bases || []).forEach((b) => { if (isFriendly(b.owner)) best = Math.min(best, logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) / Math.max(260, (b.airbaseLv || 1) * baseBonus)); });
+    (bases || []).forEach((b) => { if (isFriendly(b.owner)) best = Math.min(best, logi.calcNauticalMiles(b.lat, b.lon, fleet.lat, fleet.lon) / Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * baseBonus)); });
     (fleets || []).forEach((f) => { if (isFriendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk)) best = Math.min(best, logi.calcNauticalMiles(f.lat, f.lon, fleet.lat, fleet.lon) / fleetRange); });
+    return best;
+  }
+  const isStrategicFleetVisible = (fleet, bases, fleets, playerSide, eraYear, eraMonth) =>
+    Boolean(fleet) && strategicReconRatio(fleet, bases, fleets, playerSide, eraYear, eraMonth) <= 1;
+  function reconQuality(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
+    const best = strategicReconRatio(fleet, bases, fleets, playerSide, eraYear, eraMonth);
     return best <= 0.45 ? 3 : best <= 0.75 ? 2 : best <= 1 ? 1 : 0;
   }
 
@@ -1178,13 +1176,13 @@
       bases.forEach((b) => {
         if (!(b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide))) return;
         const p = geoToPixel(b.lat, b.lon, w, h);
-        if (anyWar) drawReconCircle(p, Math.max(260, (b.airbaseLv || 1) * 130), 0.16); // 交戦相手のみ届く外輪
-        drawReconCircle(p, Math.max(260, (b.airbaseLv || 1) * 90), 0.35);
+        if (anyWar) drawReconCircle(p, Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * RECON_RANGE.baseBonusWar), 0.16); // 交戦相手のみ届く外輪
+        drawReconCircle(p, Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * RECON_RANGE.baseBonusPeace), 0.35);
       });
       seaFleets.filter((f) => f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)).forEach((f) => {
         const p = geoToPixel(f.lat, f.lon, w, h);
-        if (anyWar) drawReconCircle(p, 360, 0.13);
-        drawReconCircle(p, 280, 0.28);
+        if (anyWar) drawReconCircle(p, RECON_RANGE.fleetWar, 0.13);
+        drawReconCircle(p, RECON_RANGE.fleetPeace, 0.28);
       });
       ctx.restore();
     }
@@ -1963,5 +1961,5 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec };
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, RECON_RANGE };
 })(window);

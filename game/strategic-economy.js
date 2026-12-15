@@ -216,7 +216,7 @@
       if (typeof b.innateCementProd !== 'number') {
         b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
       }
-      if (!b.resourceCaps && world.buildInitialResourceCaps) b.resourceCaps = world.buildInitialResourceCaps(b.industry || {});
+      if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...(b.resourceCaps || {}) };
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
       if (!b.industryStatus) b.industryStatus = {};
       // 旧セーブ補完: 負数・非数の資源・施設・部隊数値を0以上へ正規化する
@@ -370,7 +370,7 @@
   const STATIC_BASE_KEYS = new Set([
     'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort',
     'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
-    'innateCementProd', 'prodPerTurn'
+    'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel'
   ]);
 
   function exportStrategicSaveData(strategicState) {
@@ -382,18 +382,37 @@
       Object.entries(intel).forEach(([side, v]) => { if (v && keep(v)) out[side] = v; });
       return Object.keys(out).length ? out : undefined;
     };
+    const world = global.SolomonStrategicWorld;
     const slimBases = (strategicState.bases || []).map((b) => {
       const out = {};
       Object.keys(b).forEach((k) => { if (!STATIC_BASE_KEYS.has(k)) out[k] = b[k]; });
+      // 0値・空コンテナ・既定値一致分は保存しない（読込時に補完・再導出。元状態は変更しない）
+      if (out.industry) { out.industry = { ...out.industry }; Object.keys(out.industry).forEach((k) => { if (!out.industry[k]) delete out.industry[k]; }); }
+      if (out.resourceCaps && world?.buildInitialResourceCaps) {
+        const def = world.buildInitialResourceCaps(b.industry || {});
+        out.resourceCaps = { ...out.resourceCaps };
+        Object.keys(out.resourceCaps).forEach((k) => { if (out.resourceCaps[k] === def[k]) delete out.resourceCaps[k]; });
+        if (!Object.keys(out.resourceCaps).length) delete out.resourceCaps;
+      }
+      ['industryDamage', 'industryStatus'].forEach((k) => { if (out[k] && !Object.keys(out[k]).length) delete out[k]; });
+      if (Array.isArray(out.discoveredDepositIds) && !out.discoveredDepositIds.length) delete out.discoveredDepositIds;
       out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0);
       if (!out.intel) delete out.intel;
       return out;
     });
     const slimFleets = (strategicState.fleets || []).map((f) => {
-      const intel = slimIntel(f.intel, (v) => v.visible || v.everSpotted || (v.detailLevel || 0) > 0);
-      if (intel === f.intel) return f;
       const out = { ...f };
+      const intel = slimIntel(f.intel, (v) => v.visible || v.everSpotted || (v.detailLevel || 0) > 0);
       if (intel) out.intel = intel; else delete out.intel;
+      // 艦区画は差分保存: 無傷艦は省略、損傷区画のみ可変値(hp/fire/flood/submerged)を保存し読込時に再生成する
+      if (Array.isArray(f.ships)) out.ships = f.ships.map((sh) => {
+        if (!sh || !Array.isArray(sh.parts)) return sh;
+        const damaged = sh.parts.filter((p) => p && ((p.hp ?? 100) < 100 || (p.fire || 0) > 0 || (p.flood || 0) > 0 || p.submerged));
+        const shipOut = { ...sh };
+        if (!damaged.length) delete shipOut.parts;
+        else shipOut.parts = damaged.map((p) => ({ id: p.id, hp: p.hp, fire: p.fire || 0, flood: p.flood || 0, submerged: Boolean(p.submerged) }));
+        return shipOut;
+      });
       return out;
     });
     return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets });
@@ -458,12 +477,22 @@
         if (sh.listDeg !== undefined) sh.listDeg = Math.max(-45, Math.min(45, numOr(sh.listDeg, 0)));
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
         Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
-        if (Array.isArray(sh.parts)) sh.parts.forEach((p) => {
-          if (!p || typeof p !== 'object') return;
-          p.hp = Math.max(0, Math.min(100, numOr(p.hp, 100)));
-          p.fire = Math.max(0, Math.min(2, Math.round(numOr(p.fire, 0))));
-          p.flood = Math.max(0, Math.min(2, Math.round(numOr(p.flood, 0))));
-        });
+        {
+          const shipApi = global.SolomonShips;
+          const savedParts = Array.isArray(sh.parts) ? sh.parts.filter((p) => p && typeof p === 'object') : [];
+          const isDiff = savedParts.length && savedParts.every((p) => p.label === undefined && p.type === undefined);
+          if (shipApi?.createShipParts && (!savedParts.length || isDiff)) {
+            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            const byId = new Map(sh.parts.map((p) => [p.id, p]));
+            savedParts.forEach((sp) => { const p = byId.get(sp.id); if (p) { p.hp = sp.hp; p.fire = sp.fire; p.flood = sp.flood; p.submerged = Boolean(sp.submerged); } });
+          } else sh.parts = savedParts;
+          sh.parts.forEach((p) => {
+            p.hp = Math.max(0, Math.min(100, numOr(p.hp, 100)));
+            p.fire = Math.max(0, Math.min(2, Math.round(numOr(p.fire, 0))));
+            p.flood = Math.max(0, Math.min(2, Math.round(numOr(p.flood, 0))));
+            p.submerged = Boolean(p.submerged);
+          });
+        }
       });
     });
     migrateStrategicBasesTo12Resources(parsed);

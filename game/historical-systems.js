@@ -199,8 +199,8 @@ if(!Array.isArray(h.medicalReturns))h.medicalReturns=[];h.medicalReturns=h.medic
 if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,security:{}};
 if (!h.europe) h.europe={franceFallen:year>=1940,barbarossa:year>=1941,italyArmistice:year>=1943,germanySurrender:year>=1945,sovietEntry:false};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
-const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});const total=Object.values(alloc).reduce((a,v)=>a+v,0);if(total>0)Object.keys(alloc).forEach(k=>alloc[k]/=total);};
-FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v)));mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>rs[k]=clamp(finite(rs[k],v),0,v*1.6));if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
+const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});const total=Object.values(alloc).reduce((a,v)=>a+v,0);if(total>0)Object.keys(alloc).forEach(k=>{alloc[k]/=total;});};
+FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{rs[k]=clamp(finite(rs[k],v),0,v*1.6);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
@@ -619,10 +619,10 @@ const ownedBases=(state.bases||[]).filter(b=>b.owner===side);const coalNeed=Math
 ownedBases.filter(b=>(b.coal||0)>0).sort((a,b)=>(b.coal||0)-(a.coal||0)).forEach(b=>{if(coalLeft<=0)return;const take=Math.min(b.coal,coalLeft);b.coal-=take;coalLeft-=take;});
 const coalShortage=coalNeed>0?coalLeft/coalNeed:0;
 // 輸入石炭の到着量が石炭船の燃料需要を賄うほど商船効率が安定する
-const coalImportCover=coalNeed>0?clamp((ship.lastCoalImport||0)/coalNeed,0,1):0;ship.coalImportCover=coalImportCover;
+const coalImportCover=coalNeed>0?clamp((ship.lastCoalImport||0)/coalNeed,0,1):0;
 const seamenDemand=Math.max(1,(ship.cargo+ship.tanker)/55);
 const seamenRatio=mobS?clamp((mobS.seamen||0)/seamenDemand,0,1.15):1;
-ship.seamenRatio=seamenRatio;
+
 ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03)*clamp(0.55+0.45*seamenRatio,0.55,1.05),0.35,1);
 const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);
 const merchantMul=allocationFactor(state,side,'merchant')*clamp(seamenRatio,0.25,1);
@@ -908,7 +908,7 @@ if(!fleet||!base)return;
 if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0};
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
-function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分変更量が不正です。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>target[k]/=total);return{ok:true,allocation:{...target}};}
+function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分変更量が不正です。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>{target[k]/=total;});return{ok:true,allocation:{...target}};}
 function airReadiness(state,owner,aircraftCount=0){const st=state||activeState;const h=st?.historical?.mobilization ? st.historical : ensureHistoricalSystems(st),mob=h?.mobilization?.[owner];if(!mob)return 1;
 // 搭乗員は訓練済み総数。総航空機数（照合値）に対する充足率で効く
 const totalAircraft=Number.isFinite(mob.lastAircraft)?mob.lastAircraft:aircraftCount;
@@ -1295,15 +1295,16 @@ equipmentRate:clamp(0.45+0.40*org+0.05*(exp-0.5),0.40,0.90),
 skilledRate:clamp(0.25+0.35*org,0.25,0.60),org,exp};}
 // 部隊解散: 返還率は組織率・経験で変動（上記）。交戦中・行軍中・乗船中・
 // 敵拠点駐留中は解散できない。
-function canDisbandGroundUnit(state,baseId,unitId){
+function validateStationedUnit(state,baseId,unitId,verb){
 const base=(state.bases||[]).find(b=>b.id===baseId);
 const unit=(base?.groundUnits||[]).find(u=>u.id===unitId);
 if(!base||!unit)return{ok:false,reason:'部隊が見つかりません。'};
-if(unit.marching)return{ok:false,reason:'行軍中の部隊は解散できません。',base,unit};
-if(unit.embarked||unit.aboardFleetId)return{ok:false,reason:'乗船中の部隊は解散できません。',base,unit};
-if(base.owner!==unit.owner)return{ok:false,reason:'自軍拠点に駐留していない部隊は解散できません（前線・占領地での解散不可）。',base,unit};
-if(hostilePresentAt(state,base,unit.owner))return{ok:false,reason:'交戦中の部隊は解散できません。',base,unit};
+if(unit.marching)return{ok:false,reason:`行軍中の部隊は${verb}できません。`,base,unit};
+if(unit.embarked||unit.aboardFleetId)return{ok:false,reason:`乗船中の部隊は${verb}できません。`,base,unit};
+if(base.owner!==unit.owner)return{ok:false,reason:`自軍拠点に駐留していない部隊は${verb}できません${verb==='解散'?'（前線・占領地での解散不可）':''}。`,base,unit};
+if(hostilePresentAt(state,base,unit.owner))return{ok:false,reason:`交戦中の部隊は${verb}できません。`,base,unit};
 return{ok:true,base,unit};}
+function canDisbandGroundUnit(state,baseId,unitId){return validateStationedUnit(state,baseId,unitId,'解散');}
 function disbandGroundUnit(state,baseId,unitId){
 ensureHistoricalSystems(state);
 const chk=canDisbandGroundUnit(state,baseId,unitId);
@@ -1332,13 +1333,9 @@ function mergePeersOf(base,unit){
 const category=unit.category||'infantry';
 return (base.groundUnits||[]).filter(u=>u.owner===unit.owner&&(u.category||'infantry')===category&&!u.marching&&!u.embarked&&!u.aboardFleetId&&(u.manpower||0)>0);}
 function canMergeGroundUnits(state,baseId,unitId){
-const base=(state.bases||[]).find(b=>b.id===baseId);
-const unit=(base?.groundUnits||[]).find(u=>u.id===unitId);
-if(!base||!unit)return{ok:false,reason:'部隊が見つかりません。'};
-if(unit.marching)return{ok:false,reason:'行軍中の部隊は合併できません。',base,unit};
-if(unit.embarked||unit.aboardFleetId)return{ok:false,reason:'乗船中の部隊は合併できません。',base,unit};
-if(base.owner!==unit.owner)return{ok:false,reason:'自軍拠点に駐留していない部隊は合併できません。',base,unit};
-if(hostilePresentAt(state,base,unit.owner))return{ok:false,reason:'交戦中の部隊は合併できません。',base,unit};
+const chk=validateStationedUnit(state,baseId,unitId,'合併');
+if(!chk.ok)return chk;
+const {base,unit}=chk;
 const peers=mergePeersOf(base,unit);
 if(peers.length<2)return{ok:false,reason:'同じ兵科の合併相手がこの拠点にいません。',base,unit};
 const cap=MERGE_CAPS[unit.category||'infantry']||7000;

@@ -336,7 +336,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const warLogs = [];
   const wr = api.declareWar(st2, 'JP', 'NL', warLogs);
   check('宣戦布告できる', wr.ok && api.isAtWar(st2, 'JP', 'NL'));
-  check('宣戦で貿易契約が停止する', st2.tradeContracts.filter((c) => c.partner === 'NL').every((c) => c.status === 'suspended'));
+  check('宣戦で貿易契約が停止する', st2.tradeContracts.filter((c) => c.partner === 'NL').length > 0 && st2.tradeContracts.filter((c) => c.partner === 'NL').every((c) => c.status === 'suspended'));
   const neutral = st2.bases.find((b) => b.owner === 'NEUTRAL' && b.canLand !== false);
   fleet.lat = neutral.lat; fleet.lon = neutral.lon;
   const lr = globalThis.SolomonShips.executeAmphibiousLanding(fleet, neutral, 'day', 1, st2.factions, null, st2);
@@ -1095,7 +1095,7 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
       const strike = airPanel.buildStrikeHtml({ api, airApi, sourceType: 'base', unit: base, strikeOrdnance: so, factions: state.factions, variant, getFactionOf: (o) => state.factions[o] });
       check(`航空パネル(${variant})攻撃発進が描画される`, strike.html.includes('data-base-strike-mode') && (strike.html.includes('攻撃発進指令') || strike.html.includes('戦闘機銃撃指令')));
       const capHtml = airPanel.buildCapHtml({ airApi, sourceType: 'base', unit: base, attrName: 'data-x-cap', variant });
-      check(`航空パネル(${variant})直掩配分が描画される`, capHtml === '' || capHtml.includes('data-x-cap'));
+      check(`航空パネル(${variant})直掩配分が描画される`, capHtml.includes('data-x-cap'), capHtml.slice(0, 80));
     }
     // 地図ヘルパー共通化: 両profileで海岸線展開が決定的に一致し、ラベル配置が余白で弾かれる
     const mh = globalThis.SolomonMapHelpers;
@@ -3817,6 +3817,53 @@ try {
     && stratHtml.includes('data-close-modal="wiki-modal"') && idxHtml.includes('id="wiki-btn"')
     && idxHtml.includes('id="wiki-modal"'));
 } catch (e) { check('wiki回帰', false, e.stack); }
+
+
+console.log('[保守性] セーブ差分保存・索敵一本化・戦術マップ描画回帰');
+try {
+  const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const fleetS = stS.fleets.find((f) => (f.ships || []).length);
+  const shipS = fleetS.ships[0];
+  shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
+  if (shipS.parts[1]) shipS.parts[1].flood = 2;
+  const rawS = api.exportStrategicSaveData(stS);
+  check('セーブ差分保存: 初期セーブが600KB未満で元状態を変更しない',
+    rawS.length < 600000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+    && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
+  const backS = api.importStrategicSaveData(rawS);
+  const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];
+  check('セーブ差分保存: 損傷区画が再生成・復元され無傷艦も区画を持つ',
+    shipB.parts.length === shipS.parts.length && shipB.parts[0].hp === 42 && shipB.parts[0].fire === 1
+    && (!shipS.parts[1] || shipB.parts[1].flood === 2) && !!shipB.parts[0].label
+    && backS.fleets.flatMap((f) => f.ships || []).every((sh) => Array.isArray(sh.parts) && sh.parts.length > 0)
+    && backS.bases.length === 257 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
+  const smapS = globalThis.SolomonStrategicMap;
+  const jpFleet = stS.fleets.find((f) => f.owner === 'JP');
+  const farFleet = { owner: 'US', lat: 0, lon: -150, ships: [{ sunk: false }] };
+  check('索敵一本化: 自軍は可視・精度3、遠方敵は不可視・精度0',
+    smapS.isStrategicFleetVisible(jpFleet, stS.bases, stS.fleets, 'JP', 1935, 1)
+    && smapS.reconQuality(jpFleet, stS.bases, stS.fleets, 'JP', 1935, 1) === 3
+    && !smapS.isStrategicFleetVisible(farFleet, stS.bases, stS.fleets, 'JP', 1935, 1)
+    && smapS.reconQuality(farFleet, stS.bases, stS.fleets, 'JP', 1935, 1) === 0
+    && smapS.strategicReconRatio(farFleet, stS.bases, stS.fleets, 'JP', 1935, 1) > 1);
+  // 戦術マップ描画（従来スモーク未実行）を記録型ctxで回す
+  const prevPath2D2 = globalThis.Path2D;
+  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
+  const tCalls = [];
+  const tCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo(x, y) { tCalls.push([x, y]); }, lineTo(x, y) { tCalls.push([x, y]); },
+    stroke() {}, fill() {}, clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {}, rotate() {},
+    arc(x, y, r) { tCalls.push([x, y, r]); }, ellipse(x, y, rx, ry) { tCalls.push([x, y, rx, ry]); }, rect() {},
+    quadraticCurveTo() {}, bezierCurveTo() {}, drawImage() {},
+    measureText: (t) => ({ width: String(t).length * 8 }), fillText(t, x, y) { tCalls.push([x, y]); } };
+  const bsT = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+  const prevCreateElement = document.createElement;
+  document.createElement = () => ({ width: 0, height: 0, style: {}, getContext: () => tCtx });
+  try { globalThis.SolomonMap.drawMap(tCtx, 900, 400, bsT); } finally { document.createElement = prevCreateElement; }
+  check('戦術マップ描画: 例外なく有限座標で描画される',
+    tCalls.length > 100 && tCalls.every((c) => c.every(Number.isFinite)), `calls=${tCalls.length}`);
+  if (prevPath2D2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D2;
+} catch (e) { check('保守性回帰', false, e.stack); }
 
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
