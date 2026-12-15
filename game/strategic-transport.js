@@ -6,121 +6,257 @@
   const syncBaseFuelTotal = (base) => global.SolomonLogistics?.syncBaseFuelTotal?.(base);
   const addToBaseMax = (base, key, amount) => global.SolomonStrategicEconomy?.addToBaseMax(base, key, amount);
 
+  // === 中国調達の共通基盤（援蒋ルート供与機と輸入・供与・鹵獲で共有） ===
+  // 供与機種リストは procurement 定義（mode/routes/from/until/totalCap）から自動生成し一本化する。
+  // 旧 airSupportKeys との食い違い（DB-3/P-51B/B-25J/C-47到達不能、ホークIII無料二重）はこれで解消。
+  const PROCUREMENT_MODE_LABEL = { domestic: '国内生産', import: '輸入購入', aid: '外国供与', capture: '鹵獲'};
+  // 輸入港（港Lv加重）。北平（天津）を追加し、杭州は小港として格下げ（I）。
+  const CN_IMPORT_PORTS = { shanghai: 4, guangzhou: 4, beiping: 3, qingdao: 3, fuzhou: 2, shantou: 2, hangzhou: 1};
+  const finiteNonNeg = (v) => (Number.isFinite(v)? Math.max(0, v): 0);
+  function ensureChinaProcurement(strategicState) {
+  if (!strategicState.chinaProcurement || typeof strategicState.chinaProcurement!== 'object') strategicState.chinaProcurement = {};
+  const cp = strategicState.chinaProcurement;
+  if (!cp.credit || typeof cp.credit!== 'object') cp.credit = {};
+  ['import', 'aidSU', 'aidUS', 'ccpAid'].forEach((k) => { cp.credit[k] = Number.isFinite(cp.credit[k])? Math.max(0, Math.min(2, cp.credit[k])): 0;});
+  // 旧セーブ正規化: 文字列・負数・NaN を有限非負へ（文字列連結で累計が壊れる事故防止）
+  ['totals', 'deliveredByKey'].forEach((bucket) => {
+  if (!cp[bucket] || typeof cp[bucket]!== 'object') cp[bucket] = {};
+  Object.keys(cp[bucket]).forEach((k) => { cp[bucket][k] = finiteNonNeg(cp[bucket][k]);});
+  });
+  if (!cp.status || typeof cp.status!== 'object') cp.status = {};
+  return cp;
+  }
+  function ensureAidRoutes(strategicState, year) {
+  const world = global.SolomonStrategicWorld;
+  if (!strategicState.aidRoutes || typeof strategicState.aidRoutes!== 'object') {
+  strategicState.aidRoutes = world?.createInitialAidRouteStates? world.createInitialAidRouteStates(year || strategicState.eraYear || 1935): {};
+  }
+  (world?.AID_CHIANG_ROUTES || []).forEach((def) => {
+  const st = strategicState.aidRoutes[def.id];
+  if (!st || typeof st!== 'object') {
+  strategicState.aidRoutes[def.id] = { id: def.id, discoveredByJP: Boolean(def.initiallyKnown), blocked: false, active: false, totalDelivered: 0};
+  } else {
+  st.totalDelivered = finiteNonNeg(st.totalDelivered);
+  st.active = Boolean(st.active); st.blocked = Boolean(st.blocked); st.discoveredByJP = Boolean(st.discoveredByJP);
+  }
+  });
+  return strategicState.aidRoutes;
+  }
+  const dateAtLeast = (d, ym) =>!ym || d.year > ym[0] || (d.year === ym[0] && d.month >= ym[1]);
+  const dateAtMost = (d, ym) =>!ym || d.year < ym[0] || (d.year === ym[0] && d.month <= ym[1]);
+  function procurementCandidates(strategicState, kind, owner, mode, dateInfo, routeIds = null) {
+  const types = kind === 'air'? (global.SolomonAircraft?.AIRCRAFT_TYPES || {}): (global.SolomonGround?.GROUND_WEAPON_TYPES || {});
+  const delivered = strategicState?.chinaProcurement?.deliveredByKey || {};
+  return Object.entries(types).filter(([key, sp]) => {
+  const pr = sp.procurement;
+  if (!pr || pr.mode!== mode) return false;
+  if (pr.owner && pr.owner!== owner) return false;
+  const owners = Array.isArray(sp.owners) && sp.owners.length? sp.owners: [sp.owner];
+  if (!owners.includes(owner) && sp.owner!== 'BOTH') return false;
+  if (!dateAtLeast(dateInfo, pr.from) ||!dateAtMost(dateInfo, pr.until)) return false;
+  if ((sp.build?.minYear || 1935) > dateInfo.year) return false;
+  if (routeIds && pr.routes &&!pr.routes.some((r) => routeIds.includes(r))) return false;
+  // 総数上限（史実総数×スケール）。到達した機種は候補から外れる
+  if (pr.totalCap && finiteNonNeg(delivered[key]) >= pr.totalCap) return false;
+  return true;
+  }).map(([key, sp]) => ({ key, sp, weight: sp.procurement.weight || 1}));
+  }
+  function pickWeighted(cands) {
+  if (!cands.length) return null;
+  const total = cands.reduce((a, c) => a + c.weight, 0);
+  let roll = rngRandom() * total;
+  for (const c of cands) { roll -= c.weight; if (roll <= 0) return c;}
+  return cands[cands.length - 1];
+  }
+  // 装備カテゴリと部隊カテゴリの一致。戦車は機甲/歩兵、砲は砲兵/歩兵、沿岸砲は砲兵系のみ等。
+  const EQUIP_UNIT_CATEGORIES = {
+  armor: ['armor', 'infantry'], artillery: ['artillery', 'infantry'], antiAir: ['antiAir', 'artillery', 'infantry'],
+  coastalArtillery: ['artillery', 'coastalArtillery'], infantryWeapon: ['infantry', 'artillery', 'armor'],
+  logistics: ['infantry', 'artillery', 'armor', 'logistics'], heavyMachinery: ['engineer', 'infantry'],
+  landingCraft: ['infantry', 'engineer']
+  };
+  const equipCapOf = (u) => Math.max(24, Math.min(160, Math.round((u.manpower || 0) / 120)));
+  const equipHeldOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
+  // 陸上装備の納入。満杯なら空き枠のある他拠点へ振替、それでも無ければ備蓄プールへ。
+  // 部隊を無料で湧かせない（旧: 800名部隊が無制限増殖）。戻り値は実際に受け取れた数。
+  function deliverGroundEquipment(strategicState, owner, destBaseIds, key, count, opts = {}) {
+  const sp = global.SolomonGround?.GROUND_WEAPON_TYPES?.[key];
+  const allowedCats = EQUIP_UNIT_CATEGORIES[sp?.category] || null;
+  const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+  const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter((b) => b && b.owner === owner),
+  ...(opts.strictDests ? [] : (strategicState.bases || []).filter((b) => b.owner === owner && !destBaseIds.includes(b.id))
+  .sort((a, b) => (b.population || 0) - (a.population || 0)))];
+  let left = count;
+  for (const dest of ordered) {
+  if (left <= 0) break;
+  const units = (dest.groundUnits || []).filter((u) => u.owner === owner &&!u.marching && (u.manpower || 0) > 0
+  && (!allowedCats || allowedCats.includes(u.category || 'infantry')) && equipHeldOf(u) < equipCapOf(u))
+  .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
+  for (const unit of units) {
+  if (left <= 0) break;
+  if (!unit.equipment) unit.equipment = {};
+  const add = Math.min(left, equipCapOf(unit) - equipHeldOf(unit));
+  if (add > 0) { unit.equipment[key] = finiteNonNeg(unit.equipment[key]) + add; left -= add;}
+  }
+  }
+  if (left > 0 && owner === (strategicState.playerSide || 'JP')) {
+  // プレイヤー陣営のみ国家備蓄プールへ（AI陣営のプールは使われないためクレジット保持に回す）
+  if (!strategicState.stockpile) strategicState.stockpile = { aircraft: {}, weapons: {}};
+  if (!strategicState.stockpile.weapons) strategicState.stockpile.weapons = {};
+  strategicState.stockpile.weapons[key] = finiteNonNeg(strategicState.stockpile.weapons[key]) + left;
+  left = 0;
+  }
+  return count - left;
+  }
+  // 航空機の納入。指定拠点が満杯なら空きのある自軍飛行場へ振替、部分納入も可。
+  function deliverAircraft(strategicState, owner, destBaseIds, key, count) {
+  const airApi = global.SolomonAircraft;
+  const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+  const usable = (b) => b && b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield';
+  const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter(usable),
+  ...(strategicState.bases || []).filter((b) => usable(b) &&!destBaseIds.includes(b.id))
+  .sort((a, b) => (b.airbaseLv || 0) - (a.airbaseLv || 0))];
+  let left = count;
+  for (const dest of ordered) {
+  if (left <= 0) break;
+  airApi?.initBaseAirUnits?.(dest);
+  const cap = (dest.airbaseLv || 1) * 24;
+  const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
+  const add = Math.max(0, Math.min(left, cap - cur));
+  if (add > 0) { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; left -= add;}
+  }
+  const delivered = count - left;
+  if (delivered > 0) global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, delivered);
+  return delivered;
+  }
+  function recordDelivery(cp, channel, kind, pick, delivered) {
+  if (!pick || delivered <= 0) return;
+  cp.totals[channel] = finiteNonNeg(cp.totals[channel]) + delivered;
+  cp.totals[`${channel}${kind === 'air'? 'Air': 'Ground'}`] = finiteNonNeg(cp.totals[`${channel}${kind === 'air'? 'Air': 'Ground'}`]) + delivered;
+  cp.deliveredByKey[pick.key] = finiteNonNeg(cp.deliveredByKey[pick.key]) + delivered;
+  }
+  // クレジット処理の統一: 候補なし・納入先満杯ではクレジットを保持（上限0.99で張り付かせ即納入にしない）。
+  // 候補が将来現れる可能性があるためリセットもしない。全チャネル共通。
+  function runCreditChannel(cp, channel, rate, attempt) {
+  cp.credit[channel] = Math.min(2, finiteNonNeg(cp.credit[channel]) + rate);
+  while (cp.credit[channel] >= 1) {
+  const result = attempt();
+  if (!result || result.delivered <= 0) { cp.credit[channel] = Math.min(cp.credit[channel], 0.99); break;}
+  cp.credit[channel] -= 1;
+  recordDelivery(cp, channel, result.kind, result.pick, result.delivered);
+  }
+  }
+
   // === 援蒋ルート稼働・遮断・諜報探知処理 ===
   function processAidChiangRoutes(strategicState, dateInfo, logs = []) {
-    const world = global.SolomonStrategicWorld, logi = getLogi(), airApi = global.SolomonAircraft;
-    if (!strategicState || !world?.AID_CHIANG_ROUTES) return;
+  const world = global.SolomonStrategicWorld, logi = getLogi();
+  if (!strategicState ||!world?.AID_CHIANG_ROUTES) return;
+  ensureAidRoutes(strategicState, dateInfo.year);
+  const cp = ensureChinaProcurement(strategicState);
 
-    if (!strategicState.aidRoutes) {
-      strategicState.aidRoutes = world.createInitialAidRouteStates(dateInfo.year);
-    }
+  const bases = strategicState.bases || [];
+  const baseMap = new Map(bases.map((b) => [b.id, b]));
+  const chongqing = baseMap.get('chongqing');
+  // 重慶陥落時は全ルートを停止する（active残留で供与・輸入が続く事故防止）。
+  // 首都移転時の届け先振替は提案事項として未実装。
+  if (!chongqing || chongqing.owner!== 'CN') {
+  world.AID_CHIANG_ROUTES.forEach((def) => { const st = strategicState.aidRoutes[def.id]; if (st) st.active = false;});
+  return;
+  }
 
-    const bases = strategicState.bases || [];
-    const baseMap = new Map(bases.map((b) => [b.id, b]));
-    const chongqing = baseMap.get('chongqing');
-    if (!chongqing || chongqing.owner !== 'CN') return;
+  const playerSide = strategicState.playerSide || 'JP';
+  const isPastDate = (y, m) => dateInfo.year > y || (dateInfo.year === y && dateInfo.month >= m);
+  const sigintBonus = strategicState.factions?.JP?.techBonuses?.sigintBonus || 0;
+  const jpFleets = (strategicState.fleets || []).filter((f) => isFriendly(f.owner, 'JP') && (f.ships || []).some((s) =>!s.sunk));
+  const jpAirBases = bases.filter((b) => isFriendly(b.owner, 'JP') && (b.airbaseLv || 0) >= 1);
 
-    const playerSide = strategicState.playerSide || 'JP';
-    const isPastDate = (y, m) => dateInfo.year > y || (dateInfo.year === y && dateInfo.month >= m);
-    const sigintBonus = strategicState.factions?.JP?.techBonuses?.sigintBonus || 0;
-    const jpFleets = (strategicState.fleets || []).filter((f) => isFriendly(f.owner, 'JP') && (f.ships || []).some((s) => !s.sunk));
-    const jpAirBases = bases.filter((b) => isFriendly(b.owner, 'JP') && (b.airbaseLv || 0) >= 1);
+  world.AID_CHIANG_ROUTES.forEach((def) => {
+  const st = strategicState.aidRoutes[def.id];
 
-    world.AID_CHIANG_ROUTES.forEach((def) => {
-      const st = strategicState.aidRoutes[def.id] || (strategicState.aidRoutes[def.id] = {
-        id: def.id, discoveredByJP: Boolean(def.initiallyKnown), blocked: false, active: false, totalDelivered: 0
-      });
+  const started = isPastDate(def.startYear, def.startMonth);
+  let ended = def.endYear && isPastDate(def.endYear, def.endMonth);
+  if (def.id==='aid_burma_road' && dateInfo.year===1940 && dateInfo.month>=7 && dateInfo.month<=10) ended=true;
+  if (def.id==='aid_burma_road' && isPastDate(1945,1) && ['lashio','kunming'].every(id=>baseMap.get(id)?.owner==='CN')) ended=false;
+  if (def.id==='aid_indochina' && strategicState.historical?.flags?.northernIndochina) ended=true;
+  if (def.id==='aid_northwest' && strategicState.historical?.europe?.barbarossa) ended=true;
+  if (!started || ended) {
+  if (ended && st.active &&!st.blocked && st.discoveredByJP && playerSide === 'JP') {
+  st.blocked = true;
+  logs.push(`戦局の推移により「${def.name}」の物資輸送が停止しました。`);
+  }
+  st.active = false;
+  return;
+  }
 
-      const started = isPastDate(def.startYear, def.startMonth);
-      let ended = def.endYear && isPastDate(def.endYear, def.endMonth);
-      if (def.id==='aid_burma_road' && dateInfo.year===1940 && dateInfo.month>=7 && dateInfo.month<=10) ended=true;
-      if (def.id==='aid_burma_road' && isPastDate(1945,1) && ['lashio','kunming'].every(id=>baseMap.get(id)?.owner==='CN')) ended=false;
-      if (def.id==='aid_indochina' && strategicState.historical?.flags?.northernIndochina) ended=true;
-      if (def.id==='aid_northwest' && strategicState.historical?.europe?.barbarossa) ended=true;
-      if (!started || ended) {
-        if (ended && st.active && !st.blocked && st.discoveredByJP && playerSide === 'JP') {
-          st.blocked = true;
-          logs.push(`【援蒋ルート遮断】戦局の推移により「${def.name}」の物資輸送が停止しました。`);
-        }
-        st.active = false;
-        return;
-      }
+  if (def.id === 'aid_hump_airlift') {
+  const burmaSt = strategicState.aidRoutes.aid_burma_road;
+  if (burmaSt && burmaSt.active &&!burmaSt.blocked) {
+  st.active = false;
+  return;
+  }
+  }
 
-      if (def.id === 'aid_hump_airlift') {
-        const burmaSt = strategicState.aidRoutes.aid_burma_road;
-        if (burmaSt && burmaSt.active && !burmaSt.blocked) {
-          st.active = false;
-          return;
-        }
-      }
+  const blockedByAxis = (def.chokepointIds || []).some((bid) => { const b=baseMap.get(bid); return b && (logi.getAllianceKey?.(b.owner)==='AXIS' || b.accessOwner==='JP');});
 
-      const blockedByAxis = (def.chokepointIds || []).some((bid) => { const b=baseMap.get(bid); return b && (logi.getAllianceKey?.(b.owner)==='AXIS' || b.accessOwner==='JP'); });
+  if (blockedByAxis) {
+  if (!st.blocked && st.discoveredByJP && playerSide === 'JP') {
+  logs.push(`要衝の制圧により「${def.name}」の物資輸送路を遮断しました！`);
+  }
+  st.blocked = true;
+  st.active = false;
+  return;
+  }
 
-      if (blockedByAxis) {
-        if (!st.blocked && st.discoveredByJP && playerSide === 'JP') {
-          logs.push(`【援蒋ルート遮断】要衝の制圧により「${def.name}」の物資輸送路を遮断しました！`);
-        }
-        st.blocked = true;
-        st.active = false;
-        return;
-      }
+  if (st.blocked &&!blockedByAxis) {
+  st.blocked = false;
+  if (st.discoveredByJP && playerSide === 'JP') {
+  logs.push(`連合軍・中国軍が「${def.name}」の補給輸送を再開しました。`);
+  }
+  }
+  st.active = true;
 
-      if (st.blocked && !blockedByAxis) {
-        st.blocked = false;
-        if (st.discoveredByJP && playerSide === 'JP') {
-          logs.push(`【援蒋ルート再開】連合軍・中国軍が「${def.name}」の補給輸送を再開しました。`);
-        }
-      }
-      st.active = true;
+  if (!st.discoveredByJP) {
+  const timeReveal = isPastDate(def.autoRevealYear, def.autoRevealMonth);
+  const checkIds = Array.from(new Set([...(def.chokepointIds || []),...(def.pathNodeIds || [])]));
+  const scoutNear = checkIds.some((bid) => {
+  const tb = baseMap.get(bid);
+  if (!tb) return false;
+  return jpFleets.some((f) => logi.calcNauticalMiles(f.lat, f.lon, tb.lat, tb.lon) <= 220)
+  || jpAirBases.some((ab) => logi.calcNauticalMiles(ab.lat, ab.lon, tb.lat, tb.lon) <= 160 + (ab.airbaseLv || 1) * 80);
+  });
+  const sigintRoll = rngRandom() < (0.04 + sigintBonus * 0.25);
 
-      if (!st.discoveredByJP) {
-        const timeReveal = isPastDate(def.autoRevealYear, def.autoRevealMonth);
-        const checkIds = Array.from(new Set([...(def.chokepointIds || []), ...(def.pathNodeIds || [])]));
-        const scoutNear = checkIds.some((bid) => {
-          const tb = baseMap.get(bid);
-          if (!tb) return false;
-          return jpFleets.some((f) => logi.calcNauticalMiles(f.lat, f.lon, tb.lat, tb.lon) <= 220)
-            || jpAirBases.some((ab) => logi.calcNauticalMiles(ab.lat, ab.lon, tb.lat, tb.lon) <= 160 + (ab.airbaseLv || 1) * 80);
-        });
-        const sigintRoll = rngRandom() < (0.04 + sigintBonus * 0.25);
+  if (timeReveal || scoutNear || sigintRoll) {
+  st.discoveredByJP = true;
+  if (playerSide === 'JP') {
+  const reason = scoutNear? '前線部隊・航空偵察の報告': sigintRoll? '大本営通信傍受・暗号解析': '現地特務機関・領事館の諜報報告';
+  logs.push(`${reason}により、新たに「${def.name}」（${def.desc}）を通じた対重慶軍需物資流入の実態を把握しました！`);
+  }
+  }
+  }
 
-        if (timeReveal || scoutNear || sigintRoll) {
-          st.discoveredByJP = true;
-          if (playerSide === 'JP') {
-            const reason = scoutNear ? '前線部隊・航空偵察の報告' : sigintRoll ? '大本営通信傍受・暗号解析' : '現地特務機関・領事館の諜報報告';
-            logs.push(`【諜報探知・援蒋ルート判明】${reason}により、新たに「${def.name}」（${def.desc}）を通じた対重慶軍需物資流入の実態を把握しました！`);
-          }
-        }
-      }
+  const dstBase = baseMap.get(def.destBaseId) || chongqing;
+  const targetBase = isFriendly(dstBase.owner, 'CN')? dstBase: chongqing;
+  Object.entries(def.supplyPerTurn || {}).forEach(([rk, amt]) => {
+  addToBaseMax(targetBase, rk, amt);
+  st.totalDelivered = finiteNonNeg(st.totalDelivered) + amt;
+  });
+  syncBaseFuelTotal(targetBase);
 
-      const dstBase = baseMap.get(def.destBaseId) || chongqing;
-      const targetBase = isFriendly(dstBase.owner, 'CN') ? dstBase : chongqing;
-      Object.entries(def.supplyPerTurn || {}).forEach(([rk, amt]) => {
-        addToBaseMax(targetBase, rk, amt);
-        st.totalDelivered = (st.totalDelivered || 0) + amt;
-      });
-      syncBaseFuelTotal(targetBase);
-
-      if ((def.airSupportKey || def.airSupportKeys) && rngRandom() < (def.airSupportChance || 0.1) && airApi?.initBaseAirUnits) {
-        // 供与機種は重み付き抽選。supplyFrom（供与開始年月）前の機種は候補から外す
-        const cand = (def.airSupportKeys || [[def.airSupportKey, 1]]).filter(([k]) => {
-          const spec = airApi.AIRCRAFT_TYPES?.[k]; if (!spec) return false;
-          const sf = spec.supplyFrom; if (!sf) return true;
-          return dateInfo.year > sf[0] || (dateInfo.year === sf[0] && dateInfo.month >= sf[1]);
-        });
-        if (cand.length) {
-          const totalW = cand.reduce((a, [, w]) => a + (w || 1), 0);
-          let roll = rngRandom() * totalW, pickKey = cand[0][0];
-          for (const [k, w] of cand) { roll -= (w || 1); if (roll <= 0) { pickKey = k; break; } }
-          airApi.initBaseAirUnits(targetBase);
-          const curAir = Object.values(targetBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-          const cap = (targetBase.airbaseLv || 1) * 24;
-          if (curAir + 3 <= cap) {
-            targetBase.airUnits[pickKey] = (targetBase.airUnits[pickKey] || 0) + 3;
-          }
-        }
-      }
-    });
+  // 供与機: procurement定義から候補を自動生成（routes/from/until/totalCapで絞る）。
+  // 納入先満杯でも消滅させず、空き基地へ振替・部分納入する。累計・搭乗員照合へ接続。
+  if (def.airSupportChance && rngRandom() < def.airSupportChance) {
+  const cand = procurementCandidates(strategicState, 'air', 'CN', 'aid', dateInfo, [def.id]);
+  const pick = pickWeighted(cand);
+  if (pick) {
+  const delivered = deliverAircraft(strategicState, 'CN', [targetBase.id, 'kunming', 'chongqing', 'lanzhou', 'guangzhou'], pick.key, 3);
+  if (delivered > 0) {
+  const channel = def.id === 'aid_northwest'? 'aidSU': 'aidUS';
+  recordDelivery(cp, channel, 'air', pick, delivered);
+  }
+  }
+  }
+  });
   }
 
   function processRailwayNetworkDistribution(strategicState) {
@@ -669,90 +805,27 @@
   // === 中国軍の調達（輸入・供与・鹵獲） ===
   // 国内生産品は従来通り工場生産。輸入品は港湾支配、供与品は援蒋ルート開閉、
   // 共産党軍の鹵獲品は拠点占領（logistics.captureBase）と限定的な国民党供与で届く。
-  const PROCUREMENT_MODE_LABEL = { domestic: '国内生産', import: '輸入購入', aid: '外国供与', capture: '鹵獲' };
-  const CN_IMPORT_PORTS = ['shanghai', 'guangzhou', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'];
-  function ensureChinaProcurement(strategicState) {
-    if (!strategicState.chinaProcurement || typeof strategicState.chinaProcurement !== 'object') strategicState.chinaProcurement = {};
-    const cp = strategicState.chinaProcurement;
-    if (!cp.credit || typeof cp.credit !== 'object') cp.credit = {};
-    ['import', 'aidSU', 'aidUS', 'ccpAid'].forEach((k) => { cp.credit[k] = Number.isFinite(cp.credit[k]) ? Math.max(0, Math.min(2, cp.credit[k])) : 0; });
-    if (!cp.totals || typeof cp.totals !== 'object') cp.totals = {};
-    if (!cp.deliveredByKey || typeof cp.deliveredByKey !== 'object') cp.deliveredByKey = {};
-    if (!cp.status || typeof cp.status !== 'object') cp.status = {};
-    return cp;
-  }
-  const dateAtLeast = (d, ym) => !ym || d.year > ym[0] || (d.year === ym[0] && d.month >= ym[1]);
-  const dateAtMost = (d, ym) => !ym || d.year < ym[0] || (d.year === ym[0] && d.month <= ym[1]);
-  function procurementCandidates(kind, owner, mode, dateInfo, routeIds = null) {
-    const types = kind === 'air' ? (global.SolomonAircraft?.AIRCRAFT_TYPES || {}) : (global.SolomonGround?.GROUND_WEAPON_TYPES || {});
-    return Object.entries(types).filter(([, sp]) => {
-      const pr = sp.procurement;
-      if (!pr || pr.mode !== mode) return false;
-      const owners = Array.isArray(sp.owners) && sp.owners.length ? sp.owners : [sp.owner];
-      if (!owners.includes(owner)) return false;
-      if (!dateAtLeast(dateInfo, pr.from) || !dateAtMost(dateInfo, pr.until)) return false;
-      if ((sp.build?.minYear || 1935) > dateInfo.year) return false;
-      if (routeIds && pr.routes && !pr.routes.some((r) => routeIds.includes(r))) return false;
-      return true;
-    }).map(([key, sp]) => ({ key, sp, weight: sp.procurement.weight || 1 }));
-  }
-  function pickWeighted(cands) {
-    if (!cands.length) return null;
-    const total = cands.reduce((a, c) => a + c.weight, 0);
-    let roll = rngRandom() * total;
-    for (const c of cands) { roll -= c.weight; if (roll <= 0) return c; }
-    return cands[cands.length - 1];
-  }
-  function deliverGroundEquipment(strategicState, owner, destBaseIds, key, count) {
-    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
-    const dest = destBaseIds.map((id) => baseMap.get(id)).find((b) => b && b.owner === owner)
-      || (strategicState.bases || []).filter((b) => b.owner === owner && (b.groundUnits || []).some((u) => u.owner === owner && !u.marching))
-        .sort((a, b) => (b.population || 0) - (a.population || 0))[0];
-    if (!dest) return 0;
-    const capOf = (u) => Math.max(24, Math.min(120, Math.round((u.manpower || 0) / 120)));
-    const heldOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
-    let unit = (dest.groundUnits || []).filter((u) => u.owner === owner && !u.marching && heldOf(u) < capOf(u))
-      .sort((a, b) => (b.manpower || 0) - (a.manpower || 0))[0];
-    if (!unit) {
-      unit = { id: `procure_${owner}_${dest.id}_${(dest.groundUnits || []).length}`, name: owner === 'CCP' ? '鹵獲装備隊' : '輸入・供与装備隊', owner, manpower: 800, organization: 80, equipment: {}, marching: null };
-      dest.groundUnits = dest.groundUnits || []; dest.groundUnits.push(unit);
-    }
-    if (!unit.equipment) unit.equipment = {};
-    const cap = capOf(unit);
-    const held = heldOf(unit);
-    const add = Math.max(0, Math.min(count, cap - held));
-    if (add > 0) unit.equipment[key] = (unit.equipment[key] || 0) + add;
-    return add;
-  }
-  function deliverAircraft(strategicState, owner, destBaseIds, key, count) {
-    const airApi = global.SolomonAircraft;
-    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
-    const dest = destBaseIds.map((id) => baseMap.get(id)).find((b) => b && b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield')
-      || (strategicState.bases || []).filter((b) => b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield')
-        .sort((a, b) => (b.airbaseLv || 0) - (a.airbaseLv || 0))[0];
-    if (!dest) return 0;
-    airApi?.initBaseAirUnits?.(dest);
-    const cap = (dest.airbaseLv || 1) * 24;
-    const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
-    const add = Math.max(0, Math.min(count, cap - cur));
-    if (add > 0) { dest.airUnits[key] = (dest.airUnits[key] || 0) + add; global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, add); }
-    return add;
-  }
   function chinaProcurementStatus(strategicState, dateInfo) {
+    ensureAidRoutes(strategicState, dateInfo?.year);
     const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
     const d = dateInfo || { year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 };
-    const cnPorts = CN_IMPORT_PORTS.filter((id) => baseMap.get(id)?.owner === 'CN');
+    const cnPorts = Object.keys(CN_IMPORT_PORTS).filter((id) => baseMap.get(id)?.owner === 'CN');
+    const portWeight = cnPorts.reduce((a, id) => a + CN_IMPORT_PORTS[id], 0);
+    const maxPortWeight = Object.values(CN_IMPORT_PORTS).reduce((a, v) => a + v, 0);
+    // 香港経由は独立経路: 香港（英領）と広州の両方が必要だが、輸入港を全て失っても
+    // この経路だけで輸入が細々と続く（旧: 広州が輸入港でもあるため死に条件だった）。
     const hkOpen = baseMap.get('hong_kong')?.owner === 'UK' && baseMap.get('guangzhou')?.owner === 'CN';
-    const atWarJP = global.SolomonHistorical?.isWarPair?.('CN', 'JP', strategicState)
-      || (d.year > 1937 || (d.year === 1937 && d.month >= 7));
-    // 平時は港湾数比例、開戦後は沿岸封鎖で大きく細り、港を全て失えば停止。香港経由は広州保持が条件。
-    const importFactor = cnPorts.length === 0 && !hkOpen ? 0
-      : atWarJP ? Math.min(0.4, 0.12 * cnPorts.length + (hkOpen ? 0.15 : 0))
-      : Math.min(1, 0.35 + 0.18 * cnPorts.length + (hkOpen ? 0.1 : 0));
+    // 戦争判定は外交状態のみ（日付フォールバックで開戦見送りでも封鎖される事故防止）
+    const atWarJP = Boolean(global.SolomonHistorical?.isWarPair?.('CN', 'JP', strategicState));
+    // 封鎖係数: 港Lv加重に比例し、開戦後は沿岸封鎖で細る。年次減衰で封鎖が年々強まる（I）。
+    const blockadeDecay = atWarJP ? Math.max(0.55, 1 - Math.max(0, d.year - 1937) * 0.06) : 1;
+    const importFactor = portWeight === 0 && !hkOpen ? 0
+      : atWarJP ? Math.min(0.45, (0.05 * portWeight + (hkOpen ? 0.18 : 0)) * blockadeDecay)
+      : Math.min(1, 0.3 + 0.7 * (portWeight / maxPortWeight) + (hkOpen ? 0.08 : 0));
     const routeActive = (id) => Boolean(strategicState.aidRoutes?.[id]?.active && !strategicState.aidRoutes?.[id]?.blocked);
     const suRoutes = routeActive('aid_northwest') ? ['aid_northwest'] : [];
     const usRoutes = ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift'].filter(routeActive);
-    return { cnPorts, hkOpen, atWarJP, importFactor, suRoutes, usRoutes,
+    return { cnPorts, portWeight, hkOpen, atWarJP, importFactor, suRoutes, usRoutes,
       chongqingCN: baseMap.get('chongqing')?.owner === 'CN', yananCCP: baseMap.get('yanan')?.owner === 'CCP' };
   }
   function processChinaProcurement(strategicState, dateInfo, _logs = []) {
@@ -760,83 +833,104 @@
     const cp = ensureChinaProcurement(strategicState);
     const st = chinaProcurementStatus(strategicState, dateInfo);
     cp.status = { importFactor: st.importFactor, cnPorts: st.cnPorts, hkOpen: st.hkOpen, suRoutes: st.suRoutes, usRoutes: st.usRoutes, year: dateInfo.year, month: dateInfo.month };
-    if (!st.chongqingCN && !(strategicState.bases || []).some((b) => b.owner === 'CN')) return cp;
-    const record = (channel, kind, pick, delivered) => {
-      if (!pick || delivered <= 0) return;
-      cp.totals[channel] = (cp.totals[channel] || 0) + delivered;
-      cp.deliveredByKey[pick.key] = (cp.deliveredByKey[pick.key] || 0) + delivered;
-    };
-    // 輸入購入（陸上＋航空）。契約の定期納入としてクレジットが貯まったら1ロット届く。
-    if (st.importFactor > 0) {
-      cp.credit.import = Math.min(2, cp.credit.import + 0.055 * st.importFactor);
-      while (cp.credit.import >= 1) {
-        const ground = procurementCandidates('ground', 'CN', 'import', dateInfo);
-        const air = procurementCandidates('air', 'CN', 'import', dateInfo);
+    if (!(strategicState.bases || []).some((b) => b.owner === 'CN' || b.owner === 'CCP')) return cp;
+    // 重慶喪失時は供与（援蒋ルート経由）を止める。輸入は港湾支配のみで判定する。
+    const aidOpen = st.chongqingCN;
+    // 輸入購入（陸上＋航空）。クレジット率は史実ペースに合わせ従来の約2.5倍（総数上限で歯止め）。
+    // グラジエーター等 routes 指定の輸入品は該当ルート開通時のみ候補になる。
+    if (st.importFactor > 0 && (strategicState.bases || []).some((b) => b.owner === 'CN')) {
+      const openRoutes = [...st.usRoutes, ...st.suRoutes];
+      runCreditChannel(cp, 'import', 0.14 * st.importFactor, () => {
+        const ground = procurementCandidates(strategicState, 'ground', 'CN', 'import', dateInfo)
+          .filter((c) => !c.sp.procurement.routes || c.sp.procurement.routes.some((r) => openRoutes.includes(r)));
+        const air = procurementCandidates(strategicState, 'air', 'CN', 'import', dateInfo)
+          .filter((c) => !c.sp.procurement.routes || c.sp.procurement.routes.some((r) => openRoutes.includes(r)));
         const useAir = air.length && (!ground.length || rngRandom() < 0.3);
         const pick = pickWeighted(useAir ? air : ground);
-        if (!pick) { cp.credit.import = 0; break; }
-        const lot = Math.max(1, Math.round((pick.sp.build?.lotSize || 4) * 0.75));
+        if (!pick) return null;
+        const capLeft = pick.sp.procurement.totalCap
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+        const lot = Math.min(capLeft, Math.max(1, Math.round((pick.sp.build?.lotSize || 4) * 0.75)));
         const delivered = useAir
           ? deliverAircraft(strategicState, 'CN', ['nanjing', 'guangzhou', 'wuhan', 'chongqing'], pick.key, Math.min(6, lot))
           : deliverGroundEquipment(strategicState, 'CN', ['nanjing', 'guangzhou', 'wuhan', 'chongqing'], pick.key, lot);
-        if (delivered <= 0) { cp.credit.import = Math.min(cp.credit.import, 0.99); break; }
-        cp.credit.import -= 1; record('import', useAir ? 'air' : 'ground', pick, delivered);
-      }
+        return { kind: useAir ? 'air' : 'ground', pick, delivered };
+      });
     }
-    // ソ連供与（西北ルート）。航空機は既存の援蒋ルート処理が届けるため、ここでは陸上装備を届ける。
-    if (st.suRoutes.length && dateAtLeast(dateInfo, [1937, 11])) {
-      cp.credit.aidSU = Math.min(2, cp.credit.aidSU + 0.07);
-      while (cp.credit.aidSU >= 1) {
-        const pick = pickWeighted(procurementCandidates('ground', 'CN', 'aid', dateInfo, st.suRoutes));
-        if (!pick) { cp.credit.aidSU = 0; break; }
-        const delivered = deliverGroundEquipment(strategicState, 'CN', ['lanzhou', 'xian', 'chongqing'], pick.key, pick.sp.build?.lotSize || 4);
-        if (delivered <= 0) { cp.credit.aidSU = Math.min(cp.credit.aidSU, 0.99); break; }
-        cp.credit.aidSU -= 1; record('aidSU', 'ground', pick, delivered);
-      }
+    // ソ連供与（西北ルート）。航空機は援蒋ルート処理、陸上装備はここで届ける。
+    if (aidOpen && st.suRoutes.length && dateAtLeast(dateInfo, [1937, 11])) {
+      runCreditChannel(cp, 'aidSU', 0.16, () => {
+        const pick = pickWeighted(procurementCandidates(strategicState, 'ground', 'CN', 'aid', dateInfo, st.suRoutes));
+        if (!pick) return null;
+        const capLeft = pick.sp.procurement.totalCap
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+        const delivered = deliverGroundEquipment(strategicState, 'CN', ['lanzhou', 'xian', 'chongqing'], pick.key,
+          Math.min(capLeft, pick.sp.build?.lotSize || 4));
+        return { kind: 'ground', pick, delivered };
+      });
     }
-    // 米英供与（香港・仏印・ビルマ・ハンプ）。航空機は既存処理、陸上装備はここで届ける。
-    if (st.usRoutes.length) {
+    // 米英供与（香港・仏印・ビルマ・ハンプ）。戦車等の重装備はハンプ空輸不可でビルマ経由のみ（H）。
+    // ビルマ/インド限定装備は昆明・重慶側の部隊へ（届け先を内地深部へ広げない）。
+    if (aidOpen && st.usRoutes.length) {
       const humpOnly = st.usRoutes.length === 1 && st.usRoutes[0] === 'aid_hump_airlift';
-      cp.credit.aidUS = Math.min(2, cp.credit.aidUS + (humpOnly ? 0.04 : 0.065));
-      while (cp.credit.aidUS >= 1) {
-        const pick = pickWeighted(procurementCandidates('ground', 'CN', 'aid', dateInfo, st.usRoutes));
-        if (!pick) { cp.credit.aidUS = Math.min(cp.credit.aidUS, 0.99); break; }
-        const delivered = deliverGroundEquipment(strategicState, 'CN', ['kunming', 'chongqing', 'guangzhou'], pick.key, pick.sp.build?.lotSize || 4);
-        if (delivered <= 0) { cp.credit.aidUS = Math.min(cp.credit.aidUS, 0.99); break; }
-        cp.credit.aidUS -= 1; record('aidUS', 'ground', pick, delivered);
-      }
+      runCreditChannel(cp, 'aidUS', humpOnly ? 0.09 : 0.15, () => {
+        const cands = procurementCandidates(strategicState, 'ground', 'CN', 'aid', dateInfo, st.usRoutes)
+          .filter((c) => !(humpOnly && c.sp.procurement.heavy));
+        const pick = pickWeighted(cands);
+        if (!pick) return null;
+        const capLeft = pick.sp.procurement.totalCap
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+        const dests = pick.sp.procurement.burmaIndiaOnly ? ['kunming', 'chongqing'] : ['kunming', 'chongqing', 'guangzhou'];
+        const delivered = deliverGroundEquipment(strategicState, 'CN', dests, pick.key,
+          Math.min(capLeft, pick.sp.build?.lotSize || 4), { strictDests: Boolean(pick.sp.procurement.burmaIndiaOnly) });
+        return { kind: 'ground', pick, delivered };
+      });
     }
-    // 国民党から共産党への限定的供与（統一戦線期）。鹵獲が主で、これは補助。
+    // 国民党から共産党への限定的供与（統一戦線期 1937/9〜1941/1、クレジットは従来の3倍）。
     const cnCcpWar = global.SolomonHistorical?.isWarPair?.('CN', 'CCP', strategicState);
-    if (st.yananCCP && !cnCcpWar && dateAtLeast(dateInfo, [1937, 9]) && dateAtMost(dateInfo, [1940, 12])) {
-      cp.credit.ccpAid = Math.min(2, cp.credit.ccpAid + 0.015);
-      while (cp.credit.ccpAid >= 1) {
-        const pick = pickWeighted(procurementCandidates('ground', 'CCP', 'capture', dateInfo));
-        if (!pick) { cp.credit.ccpAid = 0; break; }
+    if (st.yananCCP && !cnCcpWar && dateAtLeast(dateInfo, [1937, 9]) && dateAtMost(dateInfo, [1941, 1])) {
+      runCreditChannel(cp, 'ccpAid', 0.045, () => {
+        const pick = pickWeighted(procurementCandidates(strategicState, 'ground', 'CCP', 'capture', dateInfo));
+        if (!pick) return null;
         const delivered = deliverGroundEquipment(strategicState, 'CCP', ['yanan'], pick.key, Math.min(4, pick.sp.build?.lotSize || 4));
-        if (delivered <= 0) { cp.credit.ccpAid = Math.min(cp.credit.ccpAid, 0.99); break; }
-        cp.credit.ccpAid -= 1; record('ccpAid', 'ground', pick, delivered);
-      }
+        return { kind: 'ground', pick, delivered };
+      });
     }
     return cp;
   }
   function chinaProcurementSummary(strategicState) {
     const cp = ensureChinaProcurement(strategicState);
-    const st = chinaProcurementStatus(strategicState);
+    const d = { year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 };
+    const st = chinaProcurementStatus(strategicState, d);
     const portNames = st.cnPorts.map((id) => (strategicState.bases || []).find((b) => b.id === id)?.short || id);
     const routeName = (id) => global.SolomonStrategicWorld?.AID_CHIANG_ROUTES?.find((r) => r.id === id)?.short || id;
+    // 候補なし（契約終了・総数上限到達）は「納入中」と表示しない
+    const hasImport = procurementCandidates(strategicState, 'ground', 'CN', 'import', d).length
+      + procurementCandidates(strategicState, 'air', 'CN', 'import', d).length > 0;
+    const hasSU = procurementCandidates(strategicState, 'ground', 'CN', 'aid', d, ['aid_northwest']).length
+      + procurementCandidates(strategicState, 'air', 'CN', 'aid', d, ['aid_northwest']).length > 0;
+    const hasUS = procurementCandidates(strategicState, 'ground', 'CN', 'aid', d, ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift']).length
+      + procurementCandidates(strategicState, 'air', 'CN', 'aid', d, ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift']).length > 0;
     return {
       importText: st.importFactor <= 0 ? '停止（輸入港を喪失）'
+        : !hasImport ? '契約終了（対象兵器なし）'
         : `納入中（係数${Math.round(st.importFactor * 100)}%・港湾: ${portNames.join('・') || 'なし'}${st.hkOpen ? '・香港経由可' : ''}${st.atWarJP ? '・沿岸封鎖で細り' : ''}）`,
-      suText: st.suRoutes.length ? `納入中（${st.suRoutes.map(routeName).join('・')}）` : '停止（西北ルート遮断／未開始）',
-      usText: st.usRoutes.length ? `納入中（${st.usRoutes.map(routeName).join('・')}）` : '停止（援蒋ルート遮断／未開始）',
+      suText: !st.chongqingCN ? '停止（重慶喪失）'
+        : !st.suRoutes.length ? '停止（西北ルート遮断／未開始）'
+        : !hasSU ? '契約終了（対象兵器なし）'
+        : `納入中（${st.suRoutes.map(routeName).join('・')}）`,
+      usText: !st.chongqingCN ? '停止（重慶喪失）'
+        : !st.usRoutes.length ? '停止（援蒋ルート遮断／未開始）'
+        : !hasUS ? '契約終了（対象兵器なし）'
+        : `納入中（${st.usRoutes.map(routeName).join('・')}）`,
       totals: cp.totals, deliveredByKey: cp.deliveredByKey,
       modeLabel: PROCUREMENT_MODE_LABEL
     };
   }
 
   const transportExports = {
-    processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, PROCUREMENT_MODE_LABEL, processRailwayNetworkDistribution,
+    processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, PROCUREMENT_MODE_LABEL,
+    ensureChinaProcurement, ensureAidRoutes, deliverGroundEquipment, deliverAircraft, procurementCandidates, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
     collectLogisticsBottlenecks, processLogisticsReport

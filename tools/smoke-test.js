@@ -3230,7 +3230,7 @@ try {
   const cnGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CN');
   const ccpGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CCP');
   check('中国軍: CN陸上生産カタログは国内生産品のみ', cnGroundCat.length >= 5
-    && cnGroundCat.every((e) => !e.procurement || e.procurement.mode === 'domestic')
+    && cnGroundCat.every((e) => !e.procurement || e.procurement.mode === 'domestic' || e.procurement.domesticCopy)
     && !cnGroundCat.some((e) => /t26|panzer|vickers|cv35|lefh18|import_truck/.test(e.weaponKey)), `CN=${cnGroundCat.map((e) => e.weaponKey).join(',')}`);
   check('共産党軍: CCP陸上生産カタログが軽装備のみで存在する', ccpGroundCat.length >= 5
     && ccpGroundCat.every((e) => !/t26|panzer|vickers|cv35|_aa|_at/.test(e.weaponKey)), `CCP=${ccpGroundCat.length}`);
@@ -3240,9 +3240,12 @@ try {
     !cnAirCat.includes('i16_cn') && !cnAirCat.includes('p40b_avg') && !cnAirCat.includes('p40_e')
     && cnAirCat.includes('hawk_2') && cnAirCat.includes('hawk_3'), cnAirCat.join(','));
   // 援蒋ルート供与機種が実在し、史実外機種（F2A/F4F）が残っていない
-  const aidKeys = world.AID_CHIANG_ROUTES.flatMap((r) => (r.airSupportKeys || [[r.airSupportKey, 1]]).map(([k]) => k));
-  check('援蒋ルート: 供与機種が全て実在しF2A/F4Fを含まない',
-    aidKeys.every((k) => airTypes[k]) && !aidKeys.includes('f2a_buffalo') && !aidKeys.includes('f4f_4'), aidKeys.join(','));
+  const aidKeys = Object.entries(airTypes).filter(([, sp]) => sp.procurement?.mode === 'aid').map(([k]) => k);
+  check('援蒋ルート: 供与機種はprocurement定義から自動生成されF2A/F4F/ホークIIIを含まない',
+    aidKeys.length >= 10 && aidKeys.every((k) => airTypes[k].procurement.routes?.length)
+    && !aidKeys.includes('f2a_buffalo') && !aidKeys.includes('f4f_4') && !aidKeys.includes('hawk_3')
+    && ['db3_cn', 'p51_b', 'b25_j', 'c47', 'i153_cn'].every((k) => aidKeys.includes(k))
+    && world.AID_CHIANG_ROUTES.every((r) => !r.airSupportKeys && !r.airSupportKey), aidKeys.join(','));
   // 中央軍の厚みと張学良・装甲部隊の存在
   const cnMen = stCN.bases.flatMap((b) => b.groundUnits || []).filter((u) => u.owner === 'CN')
     .reduce((a, u) => a + (u.manpower || 0), 0);
@@ -3271,7 +3274,7 @@ try {
   check('中国調達: 平時に輸入港経由で輸入兵器が納入される',
     (stProc.chinaProcurement.totals.import || 0) > 0, JSON.stringify(stProc.chinaProcurement.totals));
   const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'].includes(b.id)) b.owner = 'JP'; });
+  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'beiping', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'].includes(b.id)) b.owner = 'JP'; });
   for (let i = 0; i < 240; i++) transport.processChinaProcurement(stBlock, { year: 1938, month: 6 }, []);
   check('中国調達: 輸入港を全て失うと輸入納入が止まる',
     !(stBlock.chinaProcurement.totals.import > 0) && transport.chinaProcurementStatus(stBlock, { year: 1938, month: 6 }).importFactor === 0,
@@ -3309,6 +3312,108 @@ try {
   const shipCat = world.SHIP_BUILD_CATALOG.filter((e) => e.owner === 'CN').map((e) => e.classKey);
   check('中国海軍: 建造可は寧海級のみで旧式艦は初期配備専用',
     shipCat.length === 1 && shipCat[0] === 'ninghai_cl', shipCat.join(','));
+  // --- 中国軍監査 回帰 ---
+  // 砲兵配分: 中央軍に野砲・150mm×24、地方野砲は大幅削減
+  const cnEq = {};
+  stCN.bases.forEach((b) => (b.groundUnits || []).filter((u) => u.owner === 'CN').forEach((u) => {
+    Object.entries(u.equipment || {}).forEach(([k, v]) => { cnEq[k] = (cnEq[k] || 0) + v; });
+  }));
+  const centralArtEq = {};
+  stCN.bases.flatMap((b) => b.groundUnits || []).filter((u) => (u.id || '').startsWith('central_artillery_nanjing'))
+    .forEach((u) => Object.entries(u.equipment || {}).forEach(([k, v]) => { centralArtEq[k] = (centralArtEq[k] || 0) + v; }));
+  check('中国監査: 中央直轄砲兵150mm×24・野砲配備、地方野砲は削減済み',
+    centralArtEq.cn_150mm_howitzer === 24 && (centralArtEq.cn_75mm_field || 0) >= 12
+    && (cnEq.cn_75mm_field || 0) <= 72, JSON.stringify(cnEq));
+  // 重慶陥落で全ルート停止・供与停止
+  const stCQ = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  Object.values(stCQ.aidRoutes).forEach((r) => { r.active = true; r.blocked = false; });
+  stCQ.bases.find((b) => b.id === 'chongqing').owner = 'JP';
+  transport.processAidChiangRoutes(stCQ, { year: 1943, month: 6 }, []);
+  for (let i = 0; i < 200; i++) transport.processChinaProcurement(stCQ, { year: 1943, month: 6 }, []);
+  check('中国監査: 重慶陥落で援蒋ルート全停止・供与が止まる',
+    Object.values(stCQ.aidRoutes).every((r) => !r.active)
+    && !(stCQ.chinaProcurement.totals.aidUS > 0) && !(stCQ.chinaProcurement.totals.aidSU > 0),
+    JSON.stringify(stCQ.chinaProcurement.totals));
+  // 満杯でも部隊が湧かない・クレジット保持
+  const stFull = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const unitCountBefore = stFull.bases.flatMap((b) => b.groundUnits || []).length;
+  stFull.bases.forEach((b) => { (b.groundUnits || []).forEach((u) => { u.equipment = { cn_zb26_lmg: 999 }; });
+    if ((b.airbaseLv || 0) > 0) b.airUnits = { hawk_2: (b.airbaseLv || 1) * 24 }; });
+  for (let i = 0; i < 300; i++) transport.processChinaProcurement(stFull, { year: 1936, month: 6 }, []);
+  check('中国監査: 納入先満杯でも800名部隊が湧かずクレジット保持',
+    stFull.bases.flatMap((b) => b.groundUnits || []).length === unitCountBefore
+    && !(stFull.chinaProcurement.totals.import > 0)
+    && stFull.chinaProcurement.credit.import <= 0.99 + 1e-9,
+    `units=${unitCountBefore} credit=${stFull.chinaProcurement.credit.import}`);
+  // 総数上限: CV-35等は上限で止まる
+  const stCapTotal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stCapTotal.chinaProcurement = { credit: {}, totals: {}, deliveredByKey: { cn_cv35: 20 }, status: {} };
+  const cvCands = transport.procurementCandidates(stCapTotal, 'ground', 'CN', 'import', { year: 1937, month: 6 });
+  check('中国監査: 総数上限到達機種は候補から外れる', !cvCands.some((c) => c.key === 'cn_cv35'));
+  // グラジエーターは輸入・香港経由のみ、P-40Bはビルマのみ、重装備はハンプ不可
+  check('中国監査: グラジエーター輸入化・P-40Bビルマ限定・M3/M4ハンプ不可',
+    airTypes.gladiator_cn.procurement.mode === 'import'
+    && airTypes.gladiator_cn.procurement.routes.join() === 'aid_hk_canton'
+    && airTypes.p40b_avg.procurement.routes.join() === 'aid_burma_road'
+    && groundTypes.cn_m3_stuart.procurement.routes.join() === 'aid_burma_road'
+    && groundTypes.cn_m4_sherman.procurement.heavy === true);
+  // 旧セーブ正規化: 文字列・負数・aidRoutes欠落
+  const stOld = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stOld.chinaProcurement = { credit: { import: 'x' }, totals: { import: '52', aidUS: -3 }, deliveredByKey: { cn_cv35: '20' }, status: null };
+  delete stOld.aidRoutes;
+  transport.ensureChinaProcurement(stOld); transport.ensureAidRoutes(stOld, 1938);
+  const sumOld = transport.chinaProcurementSummary(stOld);
+  check('中国監査: 旧セーブ正規化で累計が有限非負・表示が止まらない',
+    stOld.chinaProcurement.totals.import === 0 && stOld.chinaProcurement.totals.aidUS === 0
+    && stOld.chinaProcurement.deliveredByKey.cn_cv35 === 0
+    && Object.keys(stOld.aidRoutes).length === world.AID_CHIANG_ROUTES.length && Boolean(sumOld.importText));
+  // 延安: 1935年10月にCCP化・守備隊後退、1937年1月増強、条件外では保留
+  const stY = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.processHistoricalSystems(stY, { year: 1935, month: 10 }, []);
+  const yb35 = stY.bases.find((b) => b.id === 'yanan');
+  const xian35 = stY.bases.find((b) => b.id === 'xian');
+  check('中国監査: 1935年10月に延安CCP化・紅軍配置・守備隊は西安へ後退',
+    yb35.owner === 'CCP' && (yb35.groundUnits || []).some((u) => u.id === 'ccp_red_army_core' && u.manpower >= 3000)
+    && (xian35.groundUnits || []).some((u) => (u.id || '').startsWith('yanan_garrison')),
+    `owner=${yb35.owner}`);
+  hist.processHistoricalSystems(stY, { year: 1937, month: 1 }, []);
+  check('中国監査: 1937年1月は紅軍増強（6000名）',
+    (yb35.groundUnits || []).find((u) => u.id === 'ccp_red_army_core')?.manpower >= 6000);
+  const stY2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stY2.bases.find((b) => b.id === 'yanan').owner = 'JP';
+  hist.processHistoricalSystems(stY2, { year: 1935, month: 10 }, []);
+  stY2.bases.find((b) => b.id === 'yanan').owner = 'CN';
+  hist.processHistoricalSystems(stY2, { year: 1936, month: 3 }, []);
+  check('中国監査: 延安イベントは条件を満たすまで保留される',
+    stY2.bases.find((b) => b.id === 'yanan').owner === 'CCP');
+  // 鹵獲: 重砲・高射砲・騎兵・行軍中は対象外、合計35%
+  const stCap2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.processHistoricalSystems(stCap2, { year: 1937, month: 7 }, []); stCap2.eraYear = 1937; stCap2.eraMonth = 7;
+  const capBase2 = stCap2.bases.find((b) => b.id === 'taiyuan');
+  capBase2.owner = 'JP';
+  capBase2.groundUnits = [
+    { id: 'ccp_cap2', name: '八路軍部隊', owner: 'CCP', manpower: 10000, organization: 85, equipment: {}, marching: null },
+    { id: 'jp_cap2', name: '日本軍部隊', owner: 'JP', manpower: 100, organization: 50, marching: null,
+      equipment: { type92_hmg: 20, type96_15cm: 12, type88_75mm_aa: 10, jp_cavalry: 10, type38_75mm: 12 } },
+    { id: 'jp_cap2m', name: '日本軍行軍部隊', owner: 'JP', manpower: 100, organization: 50,
+      marching: { toBaseId: 'xian' }, equipment: { type92_hmg: 40 } }
+  ];
+  globalThis.SolomonLogistics.captureBase(capBase2, 'CCP', stCap2, []);
+  const capEq2 = (capBase2.groundUnits || []).find((u) => u.owner === 'CCP')?.equipment || {};
+  check('中国監査: 鹵獲は重砲・高射・騎兵・行軍中を除外し合計35%',
+    (capEq2.ccp_hmg || 0) === 7 && (capEq2.ccp_mountain_gun || 0) === 4
+    && Object.values(capEq2).reduce((a, v) => a + v, 0) === 11, JSON.stringify(capEq2));
+  // 艦艇諸元: buoyancy排水量順・湖鵬速力
+  const shipClasses = globalThis.SolomonShips.SHIP_CLASSES;
+  check('中国監査: 艦艇buoyancyが排水量順・湖鵬は高速',
+    shipClasses.haichi_cl.buoyancy > shipClasses.haiyung_cl.buoyancy
+    && shipClasses.haiyung_cl.buoyancy > shipClasses.yingswei_cl.buoyancy
+    && shipClasses.yatsen_cl.buoyancy > shipClasses.yongjian_pb.buoyancy
+    && shipClasses.hupeng_tb.maxKt >= 20 && shipClasses.hupeng_tb.buoyancy <= 8);
+  // ホーク組立: until後はカタログから外れ、タイ国内生産に入らない
+  const st39 = world.createStrategicScenarioState('long_1935_01_01', 'JP'); st39.eraYear = 1939; st39.eraMonth = 6;
+  check('中国監査: ホーク組立は1938年で終了する',
+    !world.getAvailableAircraftCatalog(st39, 'CN').some((c) => c.airKey === 'hawk_3'));
 } catch (e) { check('中国軍回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');

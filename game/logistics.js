@@ -815,38 +815,75 @@
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
 
-    // 共産党軍の鹵獲: 拠点占領時に敵部隊の装備の一部を鹵獲装備へ転換して接収する。
-    // 戦車・重砲は運用基盤がないため鹵獲対象にせず、機関銃・迫撃砲・山砲級のみ。
+    // 共産党軍の鹵獲: 拠点占領時に敵装備の一部（合計35%）を鹵獲装備へ転換して接収する。
+    // 転換表はキー単位で明示し、重砲・高射砲・騎兵・戦車・車両は運用基盤がないため対象外。
+    // 行軍中部隊は二重取りしない（後段で目的地へ移るため）。年代ゲートと一意IDも守る。
     if (winnerSide === 'CCP' && prevOwner !== 'NEUTRAL' && prevOwner !== 'CCP') {
-      const captureMap = { infantryWeapon: 'ccp_lmg', artillery: 'ccp_82mm_mortar', antiAir: 'ccp_hmg' };
+      const CAPTURE_MAP = {
+        type92_hmg: 'ccp_hmg', cn_type24_hmg: 'ccp_hmg', su_maxim_hmg: 'ccp_hmg', cn_maxim_hmg: 'ccp_hmg',
+        cn_zb26_lmg: 'ccp_lmg', type97_20at: 'ccp_lmg',
+        cn_82mm_mortar: 'ccp_82mm_mortar', cn_60mm_mortar: 'ccp_82mm_mortar',
+        cn_75mm_mountain: 'ccp_mountain_gun', cn_75mm_pack_howitzer: 'ccp_mountain_gun',
+        type38_75mm: 'ccp_mountain_gun', type91_10cm: 'ccp_mountain_gun',
+        cn_75mm_field: 'ccp_mountain_gun', cn_76mm_field: 'ccp_mountain_gun', su_76mm_field: 'ccp_mountain_gun',
+        type94_37mm_at: 'ccp_mountain_gun', cn_37mm_at: 'ccp_mountain_gun', cn_45mm_at: 'ccp_mountain_gun',
+        horse: 'ccp_pack_horse'
+      };
       const groundTypes = global.SolomonGround?.GROUND_WEAPON_TYPES || {};
-      const capturedEq = {};
-      (base.groundUnits || []).filter((u) => u.owner !== 'CCP' && !isAlliedFaction(u.owner, 'CCP')).forEach((u) => {
+      const year = battleState?.eraYear || 1935, month = battleState?.eraMonth || 1;
+      const rawByTarget = {};
+      (base.groundUnits || []).filter((u) => u.owner !== 'CCP' && !u.marching && !isAlliedFaction(u.owner, 'CCP')).forEach((u) => {
         Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
-          const cat = groundTypes[wk]?.category;
-          const target = wk.includes('mountain') || wk.includes('75mm') ? 'ccp_mountain_gun' : captureMap[cat];
+          const target = CAPTURE_MAP[wk];
           if (!target || !(cnt > 0)) return;
-          const take = Math.floor(cnt * 0.35);
-          if (take > 0) capturedEq[target] = (capturedEq[target] || 0) + take;
+          const pr = groundTypes[target]?.procurement;
+          if (pr?.from && (year < pr.from[0] || (year === pr.from[0] && month < pr.from[1]))) return; // 年代ゲート（山砲は1937〜）
+          rawByTarget[target] = (rawByTarget[target] || 0) + cnt;
         });
+      });
+      // 合計35%を一括で切り捨て配分（キーごとの切り捨てで目減りさせない）
+      const rawTotal = Object.values(rawByTarget).reduce((a, v) => a + v, 0);
+      const capturedEq = {};
+      let budget = Math.floor(rawTotal * 0.35);
+      Object.entries(rawByTarget).sort((x, y) => y[1] - x[1]).forEach(([target, cnt], i, arr) => {
+        const share = i === arr.length - 1 ? budget : Math.min(budget, Math.round(cnt * 0.35));
+        if (share > 0) { capturedEq[target] = share; budget -= share; }
       });
       const totalCaptured = Object.values(capturedEq).reduce((a, v) => a + v, 0);
       if (totalCaptured > 0) {
-        let host = (base.groundUnits || []).find((u) => u.owner === 'CCP' && !u.marching && (u.manpower || 0) > 0);
-        if (!host) {
-          host = { id: `ccp_capture_${base.id}`, name: '鹵獲装備隊', owner: 'CCP', manpower: 600, organization: 80, equipment: {}, marching: null };
-          base.groundUnits = base.groundUnits || []; base.groundUnits.push(host);
+        // 受け皿は既存CCP部隊の空き枠まで。満杯なら備蓄プール（プレイヤー時）か接収見送り。
+        // 600名部隊を無料で湧かせない。
+        const capOf = (u) => Math.max(24, Math.min(160, Math.round((u.manpower || 0) / 120)));
+        const heldOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+        let received = 0;
+        const receivedEq = {};
+        Object.entries(capturedEq).forEach(([k, v]) => {
+          let left = v;
+          (base.groundUnits || []).filter((u) => u.owner === 'CCP' && !u.marching && (u.manpower || 0) > 0)
+            .sort((x, y) => (y.manpower || 0) - (x.manpower || 0)).forEach((host) => {
+              if (left <= 0) return;
+              if (!host.equipment) host.equipment = {};
+              const add = Math.min(left, Math.max(0, capOf(host) - heldOf(host)));
+              if (add > 0) { host.equipment[k] = (host.equipment[k] || 0) + add; left -= add; }
+            });
+          if (left > 0 && battleState && (battleState.playerSide || 'JP') === 'CCP') {
+            if (!battleState.stockpile) battleState.stockpile = { aircraft: {}, weapons: {} };
+            if (!battleState.stockpile.weapons) battleState.stockpile.weapons = {};
+            battleState.stockpile.weapons[k] = Math.max(0, battleState.stockpile.weapons[k] || 0) + left;
+            left = 0;
+          }
+          const got = v - left;
+          if (got > 0) { receivedEq[k] = got; received += got; }
+        });
+        if (received > 0 && battleState) {
+          const cp = global.SolomonStrategicTransport?.ensureChinaProcurement
+            ? global.SolomonStrategicTransport.ensureChinaProcurement(battleState)
+            : (battleState.chinaProcurement = battleState.chinaProcurement || { totals: {}, deliveredByKey: {} });
+          cp.totals.capture = Math.max(0, cp.totals.capture || 0) + received;
+          cp.totals.captureGround = Math.max(0, cp.totals.captureGround || 0) + received;
+          Object.entries(receivedEq).forEach(([k, v]) => { cp.deliveredByKey[k] = Math.max(0, cp.deliveredByKey[k] || 0) + v; });
         }
-        if (!host.equipment) host.equipment = {};
-        Object.entries(capturedEq).forEach(([k, v]) => { host.equipment[k] = (host.equipment[k] || 0) + v; });
-        if (battleState) {
-          if (!battleState.chinaProcurement || typeof battleState.chinaProcurement !== 'object') battleState.chinaProcurement = {};
-          if (!battleState.chinaProcurement.totals) battleState.chinaProcurement.totals = {};
-          if (!battleState.chinaProcurement.deliveredByKey) battleState.chinaProcurement.deliveredByKey = {};
-          battleState.chinaProcurement.totals.capture = (battleState.chinaProcurement.totals.capture || 0) + totalCaptured;
-          Object.entries(capturedEq).forEach(([k, v]) => { battleState.chinaProcurement.deliveredByKey[k] = (battleState.chinaProcurement.deliveredByKey[k] || 0) + v; });
-        }
-        logs.push(`・共産党軍が鹵獲装備${totalCaptured}門/両（${Object.entries(capturedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${v}`).join('・')}）を接収しました。`);
+        if (received > 0) logs.push(`・共産党軍が鹵獲装備${received}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${v}`).join('・')}）を接収しました。`);
       }
     }
 

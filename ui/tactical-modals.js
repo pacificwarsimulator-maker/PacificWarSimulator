@@ -263,7 +263,16 @@
       return (cat[catKind]?.[key]?.lv || 0) >= 1;
     };
 
-    const procLabel = (sp) => sp?.procurement ? `<div class="spec-full" style="color:#fde68a;">調達: ${{domestic:'国内生産',import:'輸入購入',aid:'外国供与',capture:'鹵獲'}[sp.procurement.mode]||sp.procurement.mode}（${sp.procurement.supplier||''}）</div>` : '';
+    // 調達ラベルは陣営文脈で出し分ける: 自軍タブで他国の供与表示を出さず、敵タブでは供給元を伏せる
+    const procLabel = (sp) => {
+      const pr = sp?.procurement; if (!pr) return '';
+      const owners = getMatchingOwners(sp);
+      const procOwner = pr.owner || (owners.includes('CN') ? 'CN' : owners.includes('CCP') ? 'CCP' : null);
+      if (!procOwner || !owners.includes(procOwner)) return '';
+      const modeLabel = {domestic:'国内生産',import:'輸入購入',aid:'外国供与',capture:'鹵獲'}[pr.mode] || pr.mode;
+      const supplier = isOwn || isAlly ? `（${pr.supplier || ''}）` : '（供給元不明）';
+      return `<div class="spec-full" style="color:#fde68a;">調達: ${modeLabel}${supplier}</div>`;
+    };
     const lvBadge = (lv) => isOwn
       ? `<span class="intel-pill lv3">自軍公式諸元</span>`
       : isAlly

@@ -609,8 +609,7 @@
       destBaseId: 'chongqing',
       pathNodeIds: ['hong_kong', 'guangzhou', 'shaoguan', 'hengyang', 'changsha', 'chongqing'],
       supplyPerTurn: { ammo: 110, heavyOil: 45, iron: 55, food: 65 },
-      airSupportChance: 0.12,
-      airSupportKey: 'hawk_3',
+      airSupportChance: 0.12, // 供与機種は procurement 定義（routes）から自動生成
       desc: '英領香港から広州・粤漢鉄道を経由する開戦初期最大の軍需物資流入路。広州または香港の占領で遮断可能。'
     },
     {
@@ -625,8 +624,7 @@
       destBaseId: 'kunming',
       pathNodeIds: ['hanoi', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 95, heavyOil: 40, diesel: 30, iron: 45 },
-      airSupportChance: 0.10,
-      airSupportKey: 'hawk_3',
+      airSupportChance: 0.10, // 供与機種は procurement 定義（routes）から自動生成
       desc: '仏領インドシナ（ハイフォン港・ハノイ）から滇越鉄道で昆明へ流入する補給路。北部仏印進駐（1940年9月）で遮断。'
     },
     {
@@ -641,9 +639,7 @@
       destBaseId: 'kunming',
       pathNodeIds: ['rangoon', 'toungoo', 'mandalay', 'lashio', 'dali', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 135, heavyOil: 65, diesel: 45, avgas: 40, iron: 60 },
-      airSupportChance: 0.16,
-      airSupportKey: 'hawk_3',
-      airSupportKeys: [['hawk_3', 3], ['gladiator_cn', 1], ['p40b_avg', 3], ['p40_e', 2]],
+      airSupportChance: 0.16, // 供与機種は procurement 定義（routes）から自動生成
       desc: '英領ビルマのラングーン〜ラシオから険峻な雲南山岳地帯を越えて昆明へ至る大動脈。ラングーン・ラシオ占領で遮断。'
     },
     {
@@ -658,9 +654,7 @@
       destBaseId: 'lanzhou',
       pathNodeIds: ['urumqi', 'lanzhou', 'xian', 'chongqing'],
       supplyPerTurn: { ammo: 90, avgas: 45, diesel: 35, food: 40 },
-      airSupportChance: 0.18,
-      airSupportKey: 'i16_cn',
-      airSupportKeys: [['i15bis_cn', 3], ['i16_cn', 3], ['sb2_cn', 1]],
+      airSupportChance: 0.18, // 供与機種は procurement 定義（routes）から自動生成
       desc: 'ソ連から新疆・蘭州を経由して西安・重慶へ至る奥地陸上ルート（1941年独ソ戦勃発まで稼働）。沿岸封鎖では遮断不可。'
     },
     {
@@ -675,9 +669,7 @@
       destBaseId: 'kunming',
       pathNodeIds: ['calcutta', 'dibrugarh', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 65, avgas: 55, iron: 25 },
-      airSupportChance: 0.14,
-      airSupportKey: 'p40_e',
-      airSupportKeys: [['p40_e', 3], ['p40_n', 1]],
+      airSupportChance: 0.14, // 供与機種は procurement 定義（routes）から自動生成
       desc: 'ビルマ・ルート遮断後に米英軍がアッサム（ディブルガル）からヒマラヤ山脈を越えて昆明へ強行する空輸補給線。カルカッタ・ディブルガル占領で遮断。'
     }
   ];
@@ -755,7 +747,7 @@
       // 調達区分: 輸入・供与・鹵獲品は国内生産カタログに入れない（納入は strategic-transport の中国調達処理）。
       // procurement.owner が指定された場合はその陣営のみ、未指定は所有陣営（CN/CCP）で国内生産不可。
       return resolveOwnersList(sp).filter((owner) => !(sp.supplyOnlyOwners || []).includes(owner)
-        && !(sp.procurement && sp.procurement.mode !== 'domestic' && (sp.procurement.owner ? sp.procurement.owner === owner : ['CN', 'CCP'].includes(owner)))).map((owner) => ({
+        && !(sp.procurement && sp.procurement.mode !== 'domestic' && !sp.procurement.domesticCopy && (sp.procurement.owner ? sp.procurement.owner === owner : ['CN', 'CCP'].includes(owner)))).map((owner) => ({
         [keyName]: key, [roleName]: sp[roleName] || defRole, owner, procurement: sp.procurement || null,
         minYear: b.minYear || 1935, lotSize: b.lotSize || (isAir ? 6 : 4), buildDays: b.buildDays || (isAir ? 24 : 21), reqTech: b.reqTech || null,
         cost: { fuel, ammo, cement },
@@ -791,8 +783,28 @@
   }
 
   const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
-  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
-  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
+  // 調達区分の国内生産枠: 組立（ホーク系）・国内コピー（ボフォース山砲）は until/domesticFrom と
+  // 総数上限（deliveredByKey）で絞る。AIが太原等でホークを無制限量産しないための歯止め。
+  const procurementProductionOpen = (entry, st) => {
+    const pr = entry.procurement;
+    if (!pr || (pr.mode !== 'domestic' && !pr.domesticCopy)) return true;
+    const y = st?.eraYear || 1935, m = st?.eraMonth || 1;
+    const before = (ym) => ym && (y < ym[0] || (y === ym[0] && m < ym[1]));
+    const after = (ym) => ym && (y > ym[0] || (y === ym[0] && m > ym[1]));
+    if (pr.domesticCopy) {
+      if (before(pr.domesticFrom)) return false;
+      const done = st?.chinaProcurement?.deliveredByKey?.[`${entry.weaponKey || entry.airKey}_domestic`] || 0;
+      return !pr.domesticCap || done < pr.domesticCap;
+    }
+    if (after(pr.until)) return false;
+    if (pr.totalCap) {
+      const done = st?.chinaProcurement?.deliveredByKey?.[entry.weaponKey || entry.airKey] || 0;
+      if (done >= pr.totalCap) return false;
+    }
+    return true;
+  };
+  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st));
+  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st));
 
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
@@ -1004,9 +1016,9 @@
           tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 14, type38_75mm: 25, horse: 56, jp_cavalry: 4 } }],
           botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } }],
           beiping: [{ id: 'china_garrison', name: '支那駐屯軍（天津・北平分遣）', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 20 } }],
-          nanjing: [{ id: 'central_87div', name: '中央軍 第87師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_type24_hmg: 24, cn_zb26_lmg: 36, cn_82mm_mortar: 24, cn_75mm_mountain: 12, cn_20mm_aa: 6, cn_import_truck: 20 } },
-                   { id: 'central_artillery_nanjing', name: '中央軍直轄砲兵（教導総隊・砲兵連隊）', owner: 'CN', category: 'artillery', manpower: 3500, orgPct: 100, equipment: { cn_150mm_howitzer: 12, cn_75mm_mountain: 24, cn_152mm_coastal: 4, cn_203mm_coastal: 2, cn_import_truck: 12 } }],
-          shanghai: [{ id: 'central_88div', name: '中央軍 第88師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_type24_hmg: 24, cn_zb26_lmg: 36, cn_82mm_mortar: 24, cn_75mm_mountain: 12, cn_20mm_aa: 6, cn_152mm_coastal: 4, cn_import_truck: 16 } },
+          nanjing: [{ id: 'central_87div', name: '中央軍 第87師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_type24_hmg: 24, cn_zb26_lmg: 36, cn_82mm_mortar: 24, cn_75mm_field: 12, cn_75mm_mountain: 6, cn_20mm_aa: 6, cn_import_truck: 20 } },
+                   { id: 'central_artillery_nanjing', name: '中央軍直轄砲兵（教導総隊・砲兵連隊）', owner: 'CN', category: 'artillery', manpower: 3500, orgPct: 100, equipment: { cn_150mm_howitzer: 24, cn_75mm_field: 24, cn_75mm_mountain: 24, cn_152mm_coastal: 4, cn_203mm_coastal: 2, cn_import_truck: 12 } }],
+          shanghai: [{ id: 'central_88div', name: '中央軍 第88師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_type24_hmg: 24, cn_zb26_lmg: 36, cn_82mm_mortar: 24, cn_75mm_field: 12, cn_75mm_mountain: 6, cn_20mm_aa: 6, cn_152mm_coastal: 4, cn_import_truck: 16 } },
                    { id: 'cn_armor_shanghai', name: '装甲部隊（第1戦車大隊・税警総団戦車隊）', owner: 'CN', category: 'armor', manpower: 1200, orgPct: 95, equipment: { cn_vickers_amphibious: 16, cn_vickers_6ton: 8, cn_carden_loyd: 8 } }],
           wuhan: [{ id: 'central_wuhan_reserve', name: '中央軍 武漢警備・戦略予備（第2師集約）', owner: 'CN', category: 'infantry', manpower: 9000, orgPct: 95, equipment: { cn_type24_hmg: 18, cn_zb26_lmg: 24, cn_82mm_mortar: 18, cn_75mm_mountain: 12, horse: 30 } },
                    { id: 'cn_yangtze_gunboats_wuhan', name: '長江砲艦群 陸上警備隊（武漢）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 90, equipment: { cn_type24_hmg: 6 } }],
@@ -1018,21 +1030,21 @@
           chongqing: [{ id: 'liu_xiang_chongqing', name: '劉湘 川軍（重慶）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 82, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
           guilin: [{ id: 'guangxi_guilin', name: '広西軍（桂林）', owner: 'CN', category: 'infantry', manpower: 5500, orgPct: 92, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 10, cn_75mm_mountain: 6, horse: 20 } }],
           liuzhou: [{ id: 'guangxi_liuzhou', name: '広西軍（柳州）', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 90, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 8, horse: 20 } }],
-          jinan: [{ id: 'han_fuju', name: '韓復榘 第3集団軍', owner: 'CN', category: 'infantry', manpower: 12000, orgPct: 85, equipment: { cn_75mm_field: 18, cn_82mm_mortar: 30, horse: 50 } }],
-          taiyuan: [{ id: 'yan_xishan', name: '閻錫山 晋綏軍', owner: 'CN', category: 'infantry', manpower: 11000, orgPct: 88, equipment: { cn_75mm_field: 24, cn_82mm_mortar: 24, horse: 40 } }],
-          guangzhou: [{ id: 'chen_jitang', name: '陳済棠 広東軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_75mm_field: 18, cn_20mm_aa: 8, truck: 10 } }],
-          nanning: [{ id: 'guangxi_army', name: '李宗仁・白崇禧 広西軍', owner: 'CN', category: 'infantry', manpower: 9000, orgPct: 92, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 24, horse: 30 } }],
-          kunming: [{ id: 'long_yun', name: '龍雲 滇軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 88, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 40 } }],
-          chengdu: [{ id: 'liu_xiang', name: '劉湘 川軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 82, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 24, horse: 30 } }],
+          jinan: [{ id: 'han_fuju', name: '韓復榘 第3集団軍', owner: 'CN', category: 'infantry', manpower: 12000, orgPct: 85, equipment: { cn_82mm_mortar: 36, cn_type24_hmg: 12, cn_zb26_lmg: 18, horse: 50 } }],
+          taiyuan: [{ id: 'yan_xishan', name: '閻錫山 晋綏軍', owner: 'CN', category: 'infantry', manpower: 11000, orgPct: 88, equipment: { cn_75mm_mountain: 12, cn_82mm_mortar: 30, cn_type24_hmg: 12, horse: 40 } }],
+          guangzhou: [{ id: 'chen_jitang', name: '陳済棠 広東軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_82mm_mortar: 24, cn_type24_hmg: 12, cn_20mm_aa: 8, cn_152mm_coastal: 4, cn_import_truck: 10 } }],
+          nanning: [{ id: 'guangxi_army', name: '李宗仁・白崇禧 広西軍', owner: 'CN', category: 'infantry', manpower: 9000, orgPct: 92, equipment: { cn_75mm_field: 6, cn_82mm_mortar: 30, cn_type24_hmg: 12, cn_zb26_lmg: 18, horse: 30 } }],
+          kunming: [{ id: 'long_yun', name: '龍雲 滇軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 88, equipment: { cn_82mm_mortar: 24, cn_type24_hmg: 8, horse: 40 } }],
+          chengdu: [{ id: 'liu_xiang', name: '劉湘 川軍', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 82, equipment: { cn_82mm_mortar: 30, cn_type24_hmg: 8, horse: 30 } }],
           xian: [{ id: 'yang_hucheng', name: '楊虎城 陝西軍', owner: 'CN', category: 'infantry', manpower: 8000, orgPct: 85, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 8, horse: 40, cn_cavalry: 4 } },
-                 { id: 'zhang_xueliang_ne', name: '張学良 東北軍（西安集約）', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_type24_hmg: 16, cn_zb26_lmg: 24, cn_82mm_mortar: 18, cn_75mm_field: 12, horse: 40, cn_cavalry: 4 } }],
-          lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 8, horse: 120, cn_cavalry: 12 } }],
+                 { id: 'zhang_xueliang_ne', name: '張学良 東北軍（西安集約）', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_type24_hmg: 16, cn_zb26_lmg: 24, cn_82mm_mortar: 24, cn_75mm_field: 6, horse: 40, cn_cavalry: 4 } }],
+          lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_82mm_mortar: 12, horse: 120, cn_cavalry: 12 } }],
           jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 20 } }],
           chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } }],
           shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関保安隊（塘沽協定・非武装地帯）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }],
-          zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元 第29軍（張家口・察哈爾）', owner: 'CN', category: 'infantry', manpower: 15000, orgPct: 88, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 40 } }],
-          baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（帰綏・包頭）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_field: 12, cn_82mm_mortar: 18, horse: 60, cn_cavalry: 6 } }],
-          kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 12, horse: 20 } }],
+          zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元 第29軍（張家口・察哈爾）', owner: 'CN', category: 'infantry', manpower: 15000, orgPct: 88, equipment: { cn_82mm_mortar: 30, cn_type24_hmg: 12, horse: 40 } }],
+          baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（帰綏・包頭）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_mountain: 6, cn_82mm_mortar: 24, horse: 60, cn_cavalry: 6 } }],
+          kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
           keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団（龍山）', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
           konan: [{ id: 'korea_19div', name: '朝鮮軍 第19師団（羅南・興南集約）', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 18, type91_10cm: 18, type38_75mm: 27, horse: 50 } }],
           vladivostok: [{ id: 'su_primorsky_group', name: '沿海軍集団（ウラジオストク要塞）', owner: 'SU', category: 'infantry', manpower: 32000, orgPct: 95, equipment: { su_maxim_hmg: 36, su_76mm_field: 36, su_122mm_howitzer: 18, su_t26: 60, truck: 30, horse: 40 } }],
@@ -1041,12 +1053,12 @@
           petropavlovsk: [{ id: 'su_kamchatka_garrison', name: 'カムチャツカ警備隊', owner: 'SU', category: 'infantry', manpower: 2000, orgPct: 90, equipment: { su_maxim_hmg: 8, su_76mm_field: 6 } }],
           hailar: [{ id: 'kwantung_hailar', name: '関東軍 ハイラル警備隊', owner: 'JP', category: 'infantry', manpower: 800, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 60, jp_cavalry: 6 } }],
           andong: [{ id: 'kwantung_andong', name: '関東軍 安東警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 20 } }],
-          urumqi: [{ id: 'sheng_shicai', name: '盛世才 新疆軍', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { cn_75mm_field: 8, horse: 80, cn_cavalry: 8 } }],
-          hengyang: [{ id: 'he_jian', name: '何鍵 湖南軍（長沙・衡陽）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 85, equipment: { cn_75mm_field: 10, cn_82mm_mortar: 18, horse: 30 } }],
-          yinchuan: [{ id: 'ma_hongkui', name: '馬鴻逵 寧夏軍', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_75mm_field: 6, horse: 120, cn_cavalry: 10 } }],
-          shaoguan: [{ id: 'chen_jitang_shaoguan', name: '陳済棠 広東軍（粤北）', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 86, equipment: { cn_75mm_field: 8, cn_82mm_mortar: 12, horse: 20 } }],
-          dali: [{ id: 'long_yun_dali', name: '龍雲 雲南軍（大理）', owner: 'CN', category: 'infantry', manpower: 3500, orgPct: 84, equipment: { cn_75mm_field: 6, horse: 60 } }],
-          baoji: [{ id: 'yang_hucheng_baoji', name: '楊虎城 陝西軍（宝鶏）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 85, equipment: { cn_75mm_field: 8, horse: 40 } }],
+          urumqi: [{ id: 'sheng_shicai', name: '盛世才 新疆軍', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { cn_82mm_mortar: 12, horse: 80, cn_cavalry: 8 } }],
+          hengyang: [{ id: 'he_jian', name: '何鍵 湖南軍（長沙・衡陽）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 85, equipment: { cn_82mm_mortar: 24, cn_type24_hmg: 8, horse: 30 } }],
+          yinchuan: [{ id: 'ma_hongkui', name: '馬鴻逵 寧夏軍', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_82mm_mortar: 12, horse: 120, cn_cavalry: 10 } }],
+          shaoguan: [{ id: 'chen_jitang_shaoguan', name: '陳済棠 広東軍（粤北）', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 86, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
+          dali: [{ id: 'long_yun_dali', name: '龍雲 雲南軍（大理）', owner: 'CN', category: 'infantry', manpower: 3500, orgPct: 84, equipment: { cn_82mm_mortar: 12, horse: 60 } }],
+          baoji: [{ id: 'yang_hucheng_baoji', name: '楊虎城 陝西軍（宝鶏）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 85, equipment: { cn_82mm_mortar: 12, horse: 40 } }],
           irkutsk: [{ id: 'su_siberian', name: 'シベリア軍管区（イルクーツク）', owner: 'SU', category: 'infantry', manpower: 12000, orgPct: 92, equipment: { su_maxim_hmg: 20, su_76mm_field: 20, su_bt5: 30, truck: 20, horse: 40 } }],
           ussuriysk: [{ id: 'su_ussuri', name: '沿海軍集団 ヴォロシーロフ分遣隊', owner: 'SU', category: 'infantry', manpower: 8000, orgPct: 95, equipment: { su_maxim_hmg: 16, su_76mm_field: 16, su_t26: 40, truck: 16 } }],
           // 南方守備隊の史実規模化（1935年平時正規軍ベース。1940〜41年動員総数は初期値に入れない）
@@ -1449,7 +1461,7 @@
         { id: 'build_init_kaga', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kaga_cv', shipName: '加賀', daysLeft: 175, totalDays: 175 },
         { id: 'build_init_mogami', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '最上', daysLeft: 210, totalDays: 210 },
         { id: 'build_init_mikuma', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'mogami_cl', shipName: '三隈', daysLeft: 240, totalDays: 240 },
-        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 535, totalDays: 535 },
+        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 700, totalDays: 900 },
         { id: 'build_init_shinshumaru', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'lsv_shinshumaru', shipName: '神州丸', daysLeft: 56, totalDays: 56 },
         { id: 'build_init_ariake', baseId: 'kobe', baseShort: '神戸', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '有明', daysLeft: 83, totalDays: 83 },
         { id: 'build_init_yugure', baseId: 'maizuru', baseShort: '舞鶴', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '夕暮', daysLeft: 88, totalDays: 88 },

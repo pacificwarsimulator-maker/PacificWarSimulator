@@ -501,6 +501,9 @@
       lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
     });
     (parsed.fleets || []).forEach((f) => getLogi().ensureFleetIntel?.(f)); // 保存時に落とした未確認intelを再生成
+    // 旧セーブ正規化: 中国調達・援蒋ルートの欠落/文字列/負数を有限非負へ（表示停止・累計破壊防止）
+    global.SolomonStrategicTransport?.ensureChinaProcurement?.(parsed);
+    global.SolomonStrategicTransport?.ensureAidRoutes?.(parsed, parsed.eraYear || 1935);
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出プールを補完（saveFormatVersion=2維持）
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
