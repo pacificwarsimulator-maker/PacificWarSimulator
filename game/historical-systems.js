@@ -1135,7 +1135,7 @@ const NEW_LINE_CANDIDATES=[
 {from:'guangzhou',to:'nanning',name:'粤桂鉄道（広州—南寧）',gauge:'standard',via:[[23.2,112.5],[22.8,110.5],[22.8,109.0]]},
 {from:'chongqing',to:'kunming',name:'川滇鉄道（重慶—昆明）',gauge:'standard',via:[[28.5,105.5],[27.0,104.5],[25.8,103.5]]},
 {from:'xian',to:'zhengzhou',name:'隴海線短絡（西安—鄭州）',gauge:'standard',via:[[34.8,110.5],[34.7,112.0]]},
-{from:'mukden',to:'beiping',name:'京奉線（奉天—山海関—北平）',gauge:'standard',via:[[40.8,121.8],[40.0,119.8],[39.8,118.0]]},
+{from:'mukden',to:'beiping',name:'京奉線（奉天—山海関—北平）',gauge:'standard',via:[[41.5,122.6],[41.2,121.9],[41.10,121.13],[40.7,120.9],[40.3,120.3],[40.00,119.77],[39.7,119.0],[39.4,118.2],[39.3,117.4],[39.7,116.9]]},
 {from:'sapporo',to:'ominato',name:'函館本線・青函連絡（札幌—大湊）',gauge:'standard',seaCrossing:true,via:[[42.8,141.2],[41.9,141.3]]}];
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];
 (base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)out.push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
@@ -1176,7 +1176,7 @@ function completeRailwayConstruction(state,job,logs=[],playerSide){const h=ensur
 const friendly=(b)=>b&&(b.owner===job.owner||b.accessOwner===job.owner||isAlliedPair(job.owner,b.owner,state));
 if(!friendly(base)||!friendly(target)){logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
 let rec=h.railways[job.railwayId];
-if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:null,capacity:job.constructionKind==='newRail'?550:160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
+if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:cand.seaCrossing?'ferry':null,capacity:job.constructionKind==='newRail'?550:160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
 else if(!rec)return{ok:false};
 else if(job.constructionKind==='double'){if(!rec.doubleTrack){rec.doubleTrack=true;rec.capacityMul=clamp((rec.capacityMul||1)*1.8,0.5,4);}}
 else if(job.constructionKind==='regauge'){if(rec.gauge!=='standard'){rec.gauge='standard';rec.capacityMul=clamp((rec.capacityMul||1)*1.4,0.5,4);}}

@@ -678,7 +678,9 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
-        reconPreview: getReconPreview()
+        reconPreview: getReconPreview(),
+        // シーレーン折れ線の漸進生成（1フレーム10ms予算）の続きを次フレームで描く
+        onNeedRedraw: (done) => requestAnimationFrame(() => { done(); drawMapOnly(); })
       });
     }
     // 航空パネルの設定変更は詳細と地図（扇形プレビュー）を即時更新する
@@ -796,8 +798,15 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           if (f) {
             if (f.dockedBaseId) setFleetDockState(f, null);
             const g = smap.pixelToGeo(sx, sy, viewW, viewH);
-            const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);(f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,[g.lat,g.lon])||[[g.lat,g.lon]]));
-            addStratLog(`${f.short}: 戦略目標地点を追加設定しました。`);
+            // 陸上タップは艦隊が陸上を航行しないよう最寄り海面へスナップする
+            let dest = [g.lat, g.lon], snapped = false;
+            if (window.SolomonSeaRoute?.isLand?.(g.lat, g.lon)) {
+              const seaPt = window.SolomonSeaRoute.nearestSeaPoint?.(g.lat, g.lon, 3);
+              if (!seaPt) { addStratLog(`${f.short}: 陸上深くのため目標地点を設定できません（海面をタップしてください）。`, 'combat'); return; }
+              dest = seaPt; snapped = true;
+            }
+            const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);(f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,dest)||[dest]));
+            addStratLog(`${f.short}: 戦略目標地点を追加設定しました${snapped ? '（陸上タップのため最寄り海面へ調整）' : ''}。`);
             updateAll();
             return;
           }

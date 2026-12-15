@@ -133,6 +133,11 @@
     [37.3,126.3],[38.7,125.0],[10.3,107.0],[20.7,107.0],[42.9,131.9],[36.0,120.6],
     [30.3,121.8],[24.4,118.2],[34.5,136.8],[33.9,131.0],[32.6,129.9],
     [7.0,76.5],[-38.1,144.65],[34.55,134.6],[34.4,133.9],[34.2,133.3],[34.15,132.7],
+    // 監査追加: バシー・カリマタ・アラフラ・大隅・フォーボー海峡、伊勢湾・紀伊水道・有明海・タイ湾〜マレー東岸の近接ゲート
+    [21.4,121.9],[20.0,122.0],[-2.5,109.0],[-10.8,136.0],[-12.5,141.5],[30.9,130.9],[-46.6,168.3],
+    [34.7,136.85],[34.45,136.9],[33.95,134.95],[34.55,135.35],[34.6,135.25],[32.95,130.35],[31.35,130.65],
+    [13.2,100.85],[9.3,100.0],[7.5,100.8],[5.9,103.2],[4.5,103.6],[2.5,104.3],[34.3,132.35],[33.75,131.6],
+    [32.6,130.45],[32.75,130.5],[31.2,130.65],[30.95,130.7],[31.0,130.2],[31.4,130.0],[31.8,129.9],[32.2,129.85],[32.4,129.75],[33.85,132.1],[33.92,131.05],[33.88,131.35],[33.95,131.75],[34.1,132.45],[13.55,120.95],[13.3,121.6],[12.9,122.6],[12.55,123.9],
     [33.9,131.2],[33.85,131.7],[21.5,88.0],[20.5,87.5],[7.2,100.6],[6.6,99.9],[29.5,122.0],[28.5,121.8],[34.6,140.3],[38.3,141.6],[37.5,141.4],[36.5,141.2],[35.8,140.9],[39.5,142.2]
   ];
   let gatePts=null;
@@ -370,8 +375,32 @@
     return out;
   }
 
+  // 内陸に座標がある海洋港の沖合アプローチ点。北平・天津拠点は座標が北平（内陸）で港湾は天津のため、
+  // そのままでは河川港扱い（初区間陸上無制限）になり艦隊が陸上を斜行する。天津沖を経由させる。
+  const PORT_APPROACH={'39.90,116.40':[38.95,117.75]};
+  const approachOf=(p)=>PORT_APPROACH[p[0].toFixed(2)+','+normLon(p[1]).toFixed(2)]||null;
+  // 最寄り海面点（手動航路で陸上をタップしたときのスナップ用）。見つからなければnull
+  function nearestSeaPoint(lat,lon,maxDeg=3){
+    if(!isLand(lat,lon))return [lat,lon];
+    for(let rad=0.1;rad<=maxDeg;rad+=rad<1?0.05:0.1){
+      for(let k=0;k<48;k++){
+        const t=k/48*2*Math.PI,la=lat+rad*Math.sin(t),lo=normLon(lon)+rad*Math.cos(t);
+        if(!isLand(la,lo))return [Number(la.toFixed(4)),Number((lo>180?lo-360:lo).toFixed(4))];
+      }
+    }
+    return null;
+  }
   function buildSeaWaypoints(start,end){
     const a=[start[0],normLon(start[1])],b=[end[0],normLon(end[1])];
+    const apA=approachOf(a),apB=approachOf(b);
+    if(apA||apB){
+      const inner=buildSeaWaypoints(apA||a,apB||b);
+      const out=[];
+      if(apA)out.push(apA.slice());
+      out.push(...inner);
+      if(apB)out.push([end[0],end[1]]);
+      return out;
+    }
     const cacheKey=a.map(v=>v.toFixed(2)).join(',')+'|'+b.map(v=>v.toFixed(2)).join(',');
     if(routeCache.has(cacheKey))return routeCache.get(cacheKey).map(p=>p.slice());
     const finish=(pts)=>{
@@ -420,5 +449,5 @@
     }
     return finish(chosen.pts);
   }
-  global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints};
+  global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints,nearestSeaPoint};
 })(typeof window!=='undefined'?window:globalThis);

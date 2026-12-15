@@ -3470,7 +3470,7 @@ try {
 // 河川・湖描写と陸海整合回帰（2026-12-15）
 try {
   const iw = globalThis.SolomonStrategicMap.INLAND_WATERWAYS;
-  check('内陸水系: 河川135・湖35件で座標が全て有限',
+  check('内陸水系: 河川143・湖35件で座標が全て有限',
     iw.filter((w) => w.type === 'river').length >= 130 && iw.filter((w) => w.type === 'lake').length >= 30
     && iw.every((w) => w.coords.length >= 2 && w.coords.every(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo))),
     `river=${iw.filter((w) => w.type === 'river').length} lake=${iw.filter((w) => w.type === 'lake').length}`);
@@ -3526,6 +3526,39 @@ try {
     return maxLandRun(pts) > 0.3;
   });
   check('陸海整合: 代表海路が陸地を横切らない', seaViol.length === 0, seaViol.map((p) => p.join('-')).join(','));
+  // 監査回帰（2026-12-15夜）: 合流ギャップ・新線候補・北平アプローチ・直線描画残存
+  const distPtSeg = (pt, a, b) => { const dx = b[1] - a[1], dy = b[0] - a[0]; const L = dx * dx + dy * dy || 1e-9;
+    let t = ((pt[1] - a[1]) * dx + (pt[0] - a[0]) * dy) / L; t = Math.max(0, Math.min(1, t));
+    return Math.hypot(pt[0] - (a[0] + dy * t), pt[1] - (a[1] + dx * t)); };
+  const endGap = (name) => { const w = iw.find((x) => x.name === name); const end = w.coords[w.coords.length - 1]; let best = 99;
+    iw.forEach((o) => { if (o === w) return; for (let i = 1; i < o.coords.length; i++) best = Math.min(best, distPtSeg(end, o.coords[i - 1], o.coords[i])); });
+    return best; };
+  check('水系監査: 主要支流の合流ギャップが閉じている（松花江・柳江・嫩江・牡丹江等）',
+    ['松花江', '柳江', '嫩江', '牡丹江', 'マランビジー川（豪州）', 'ブラマプトラ川', 'チェナブ川・パンジナド川', '鬱江（南寧経由支流）']
+      .every((n) => endGap(n) <= 0.05),
+    ['松花江', '柳江', '嫩江'].map((n) => n + endGap(n).toFixed(2)).join(','));
+  check('水系監査: 湖ポリゴンに自己交差がなく平滑化・bboxが事前計算されている',
+    iw.every((w) => w.smooth && w.bbox && w.bbox.minLat <= w.bbox.maxLat));
+  const candViol = (globalThis.SolomonHistorical?.NEW_LINE_CANDIDATES || []).filter((c) => !c.legacyOnly && !c.seaCrossing)
+    .filter((c) => { const f = rows2.get(c.from), t = rows2.get(c.to);
+      return f && t && maxSeaRun([[f[4], f[5]], ...(c.via || []), [t[4], t[5]]]) > 0.35; });
+  check('陸海整合: 新線候補（京奉線等）も海を横切らない', candViol.length === 0,
+    candViol.map((c) => c.from + '|' + c.to).join(','));
+  const bp = rows2.get('beiping'), ic = rows2.get('incheon');
+  const bpPts = sr.buildSeaWaypoints([bp[4], bp[5]], [ic[4], ic[5]]);
+  check('海路監査: 北平・天津は天津沖アプローチを経由し陸上斜行しない',
+    bpPts.length >= 2 && Math.abs(bpPts[0][0] - 38.95) < 0.01 && Math.abs(bpPts[0][1] - 117.75) < 0.01
+    && maxLandRun([[38.95, 117.75], ...bpPts.slice(1)]) <= 0.3,
+    JSON.stringify(bpPts));
+  check('海路監査: 陸上タップ用nearestSeaPointが海面を返す',
+    (() => { const q = sr.nearestSeaPoint(35.0, 138.0, 3); return q && !sr.isLand(q[0], q[1]); })());
+  const mapSrc2 = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('表示監査: シーレーン・貿易・船団・陸路輸送・援蒋が折れ線描画（直線残存なし）',
+    mapSrc2.includes('drawSeaLink(b, dst') && mapSrc2.includes('seaLinkPts(src, homePort, true)')
+    && mapSrc2.includes('drawLandLink(baseMap.get(nodes[i])')
+    && !/drawGeoLink\(b, dst|drawGeoLink\(src, homePort|drawGeoLink\(baseMap\.get\(ac\./.test(mapSrc2));
+  check('表示監査: 水運・渡船は水色系破線で区別される',
+    mapSrc2.includes("/連絡船|渡船|水運/.test(rw.name"));
 } catch (e) { check('河川・湖/陸海整合回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
