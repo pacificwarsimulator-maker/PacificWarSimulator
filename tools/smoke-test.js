@@ -2607,6 +2607,12 @@ try {
     const me = stE.bases.find((b) => b.id === 'mandalay');
     me.owner = 'JP'; me.cement = 9999; me.iron = 9999; me.groundUnits.forEach((u) => { u.owner = 'JP'; });
     const exp = globalThis.SolomonHistorical.startBaseExpansion(stE, me, 'port');
+    const stOld = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const hn = stOld.bases.find((b) => b.id === 'hanoi');
+    hn.landRoutes.find((r) => r.to === 'da_nang').openedYear = 1936; // 旧形式セーブの残存値
+    globalThis.SolomonHistorical.ensureRailways(stOld);
+    check('南方提案: 旧形式セーブの仏印縦貫開通年が路線定義へ再同期される',
+      hn.landRoutes.find((r) => r.to === 'da_nang').openedYear === 1927);
     check('南方提案: 河川港は拡張でき上限Lv3・上陸受入は生じない',
       exp.ok === true && exp.job.label.includes('河川港')
       && (() => { globalThis.SolomonHistorical.completeBaseExpansion(stE, exp.job, me, [], 'JP');
