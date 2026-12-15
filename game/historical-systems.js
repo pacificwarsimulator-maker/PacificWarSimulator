@@ -691,7 +691,7 @@ const h=ensureHistoricalSystems(state);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
@@ -863,7 +863,7 @@ logs.push(`【人的資源逼迫】予備兵力が${Math.round(mob.manpower)}名
 //   （南部仏印見送りで無傷のまま目標ボーナスと勝利を得る逆転を防ぐ）。
 const OBJECTIVES=[
 {id:'north_china_1937',year:1938,month:6,fromYear:1937,fromMonth:7,mode:'capture',gate:'chinaWar',title:'華北の確保',desc:'北平・石家荘・済南のうち2拠点以上を確保する',ids:['beiping','shijiazhuang','jinan'],need:2,bonus:70},
-{id:'southern_resources_1941',year:1943,month:6,fromYear:1941,fromMonth:12,mode:'capture',gate:'pacificWar',title:'南方資源圏の確保',desc:'バタビア・シンガポール・マニラのうち2拠点以上を確保する',ids:['batavia','singapore','manila'],need:2,bonus:150},
+{id:'southern_resources_1941',year:1943,month:6,fromYear:1941,fromMonth:12,mode:'capture',gate:'pacificWar',title:'南方資源圏の確保',desc:'パレンバン・バタビア・シンガポール・マニラのうち2拠点以上を確保する',ids:['batavia','jakarta','singapore','manila'],need:2,bonus:150},
 {id:'defense_perimeter_1942',year:1943,month:12,fromYear:1942,fromMonth:1,mode:'capture',gate:'pacificWar',title:'防衛圏の形成',desc:'ラバウル・ポートモレスビー・ミッドウェー・ウェークのうち2拠点以上を確保する',ids:['rabaul','port_moresby','midway','wake'],need:2,bonus:110},
 {id:'continental_link_1944',year:1944,month:12,fromYear:1944,fromMonth:4,mode:'capture',gate:'chinaWar',title:'大陸打通',desc:'武漢・長沙・広州・柳州のうち3拠点以上を確保する',ids:['wuhan','changsha','guangzhou','liuzhou'],need:3,bonus:120},
 {id:'inner_pacific_1944',year:1944,month:12,fromYear:1944,fromMonth:1,mode:'hold',gate:'pacificWarAndSouthern',title:'内南洋の保持',desc:'サイパン・硫黄島・那覇のうち2拠点以上を1944年末まで保持する',ids:['saipan','iwo_jima','naha'],need:2,bonus:110},
@@ -882,7 +882,7 @@ if(gate==='pacificWar')return pacificWarStarted(state);
 // 防衛系目標は南方進出の実績が前提（開戦だけして何もしない場合の無料ボーナス防止）
 if(gate==='pacificWarAndSouthern')return pacificWarStarted(state)
 &&(Boolean(state.historical?.objectives?.southern_resources_1941?.achieved)
-||heldCount(state,['batavia','singapore','manila'],state.playerSide||'JP')>=1);
+||heldCount(state,['batavia','jakarta','singapore','manila'],state.playerSide||'JP')>=1);
 if(gate==='chinaWar')return isWarPair('JP','CN',state)||(state.eraYear||1935)>1937||((state.eraYear||1935)===1937&&(state.eraMonth||1)>=7);
 return true;
 }
@@ -972,7 +972,7 @@ const tokyoHeld=(state.bases||[]).find((b)=>b.id==='tokyo')?.owner===side;
 const earlyDefeat=heldHomeland<=2||(!tokyoHeld&&heldHomeland<=3);
 if(date.year<1949&&!earlyDefeat)return null;
 const score=strategicScore(state,side);
-const southern=heldCount(state,['batavia','singapore','manila'],side);
+const southern=heldCount(state,['batavia','jakarta','singapore','manila'],side);
 const achieved=Object.values(state.historical?.objectives||{}).filter((o)=>o.achieved).length;
 const pacific=pacificWarStarted(state);
 let result,detail;

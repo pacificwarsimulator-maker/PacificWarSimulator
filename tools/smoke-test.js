@@ -133,7 +133,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
     && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
   check('1935監査: 錦承線・仏印縦貫鉄道は1936年開通で初期使用不可',
     freshA.bases.find((x) => x.id === 'jinzhou').landRoutes.find((r) => r.to === 'chengde')?.openedYear === 1936
-    && freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'da_nang')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'da_nang').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
     && freshA.bases.find((x) => x.id === 'sapporo').landRoutes.some((r) => r.to === 'muroran'));
   check('1935監査: 外交ペア関係値が初期値と同期し独伊中立',
     globalThis.SolomonHistorical.pair(freshA, 'JP', 'MAN').relation === 80
@@ -2484,6 +2485,61 @@ try {
     && !rById.get('changsha').landRoutes.some((r) => r.to === 'guangzhou') && restored.saveFormatVersion === 2,
     `bases=${restored.bases.length}`);
 } catch (e) { check('拠点拡充回帰', false, e.stack); }
+
+// 拠点拡充（南方資源圏32）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW_NL = ['jakarta','medan','tarakan','banjarmasin','makassar','menado','kupang','ambon','sorong'];
+  const NEW_UK = ['kuala_lumpur','ipoh','penang','kuching','miri','sandakan','mandalay','myitkyina','toungoo','moulmein'];
+  const NEW_FR = ['vientiane','luang_prabang','da_nang'];
+  const NEW_TH = ['chiang_mai','khorat','hat_yai','kanchanaburi'];
+  const NEW_US = ['baguio','legazpi','cebu','iloilo','zamboanga','puerto_princesa'];
+  const NEW_SOUTH = [...NEW_NL, ...NEW_UK, ...NEW_FR, ...NEW_TH, ...NEW_US];
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  check('南方拠点拡充: 蘭印9・英領10・仏印3・タイ4・フィリピン6が実在し所有者が正しい',
+    NEW_NL.every((id) => byId.get(id)?.owner === 'NL') && NEW_UK.every((id) => byId.get(id)?.owner === 'UK')
+    && NEW_FR.every((id) => byId.get(id)?.owner === 'FR') && NEW_TH.every((id) => byId.get(id)?.owner === 'TH')
+    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 166,
+    `bases=${st.bases.length}`);
+  check('南方拠点拡充: 新拠点に地形・守備隊と陸路または海路接続がある',
+    NEW_SOUTH.every((id) => { const b = byId.get(id);
+      return b && b.battleTerrain && (b.groundUnits || []).length > 0
+        && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0); }));
+  check('南方拠点拡充: 資源は集約拠点から分割され総量が膨らんでいない',
+    (() => { const sum = (owner, key) => st.bases.filter((b) => b.owner === owner)
+        .reduce((a, b) => a + (b.industry?.[key] || 0), 0);
+      return sum('NL', 'oilField') === 10 && sum('NL', 'bauxiteMine') === 1
+        && byId.get('batavia').industry.oilField === 3 && byId.get('tarakan').industry.oilField === 2
+        && byId.get('singapore').industry.ironMine === 0 && byId.get('kuala_lumpur').industry.ironMine === 1
+        && byId.get('sorong').industry.oilField === 0; })(),
+    `NL oil=${st.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0)}`);
+  const railDefs = world.STRATEGIC_RAILWAYS;
+  check('南方拠点拡充: マレー縦貫・ビルマ鉄道・仏印縦貫が新拠点を経由し直通が残っていない',
+    byId.get('hat_yai').landRoutes.some((r) => r.to === 'ipoh')
+    && byId.get('mandalay').landRoutes.some((r) => r.to === 'lashio')
+    && byId.get('da_nang').landRoutes.some((r) => r.to === 'saigon')
+    && !railDefs.some((r) => r.id === 'bangkok|singapore' || r.id === 'rangoon|lashio' || r.id === 'hanoi|saigon')
+    && railDefs.find((r) => r.id === 'kuala_lumpur|singapore')?.gauge === 'metre'
+    && railDefs.find((r) => r.id === 'mandalay|myitkyina')?.gauge === 'metre'
+    && railDefs.find((r) => r.id === 'manila|legazpi')?.openedYear === 1938);
+  check('南方拠点拡充: ビルマ・ルートがタウングー・マンダレーを経由し遮断要衝に含む',
+    world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_burma_road').pathNodeIds.includes('mandalay')
+    && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_burma_road').chokepointIds.includes('toungoo'));
+  check('南方拠点拡充: 海路が双方向で内陸港へ入らない',
+    st.bases.every((b) => (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === b.id) && (byId.get(r.to)?.portLv || 0) > 0)));
+  // 旧セーブ補完: 新拠点を除去し、旧直通路線を残したセーブを読み込む
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  const drop = new Set(NEW_SOUTH);
+  saved.bases = saved.bases.filter((b) => !drop.has(b.id));
+  const bk = saved.bases.find((b) => b.id === 'bangkok');
+  bk.landRoutes = [...(bk.landRoutes || []), { to: 'singapore', terrain: 'railway', name: 'マレー縦貫鉄道（旧）', railwayId: 'bangkok|singapore', kind: 'railway', nm: 800 }];
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  check('南方拠点拡充: 旧セーブへ新拠点と分割路線が補完され旧直通が除去される（形式v2維持）',
+    NEW_SOUTH.every((id) => rById.has(id)) && rById.get('bangkok').landRoutes.some((r) => r.to === 'hat_yai')
+    && !rById.get('bangkok').landRoutes.some((r) => r.to === 'singapore') && restored.saveFormatVersion === 2,
+    `bases=${restored.bases.length}`);
+} catch (e) { check('南方拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);

@@ -233,7 +233,7 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'] };
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
@@ -245,7 +245,7 @@
       if (existingIds.has(fb.id)) return;
       // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする
       if ((st.eraYear || 1935) > 1935) {
-        const neighborOwners = (fb.landRoutes || []).map((lr) => st.bases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
+        const neighborOwners = [...(fb.landRoutes || []), ...(fb.routes || [])].map((lr) => st.bases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
         const counts = {}; neighborOwners.forEach((o) => { counts[o] = (counts[o] || 0) + 1; });
         const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
         if (majority && majority[1] >= Math.max(2, Math.ceil(neighborOwners.length * 0.6)) && majority[0] !== fb.owner) {

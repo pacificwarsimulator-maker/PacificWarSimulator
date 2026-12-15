@@ -958,7 +958,7 @@
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     if (layers.supply) {
       ctx.save();
-      const partnerBase = { US:'san_francisco', NL:'batavia', UK:'singapore', AU:'brisbane', MAN:'mukden', FR:'saigon', DE:'singapore', IT:'singapore', TH:'bangkok', SU:'vladivostok', CN:'nanjing', CCP:'yanan' };
+      const partnerBase = { US:'san_francisco', NL:'jakarta', UK:'singapore', AU:'brisbane', MAN:'mukden', FR:'saigon', DE:'singapore', IT:'singapore', TH:'bangkok', SU:'vladivostok', CN:'nanjing', CCP:'yanan' };
       const homePort = bases.find((b) => b.id === 'tokyo') || bases.find((b) => b.owner === playerSide);
       (state?.tradeContracts || []).filter((c) => c.owner === playerSide && c.status === 'active' && c.amountPerTurn > 0).forEach((c) => {
         const src = bases.find((b) => b.id === partnerBase[c.partner]);
