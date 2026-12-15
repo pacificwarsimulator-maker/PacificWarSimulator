@@ -104,6 +104,7 @@
   bindAll(document, 'data-log-filter', (val) => { logFilter = val; document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter)); renderBattleLogs(); });
   cui.bindModal('log-modal', 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
   cui.bindModal('catalog-modal', 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
+    if ($('wiki-btn')) $('wiki-btn').onclick = () => window.SolomonWiki?.openWiki();
   cui.bindModal('ship-modal', 'close-ship-modal');
   cui.bindModal('split-modal', 'close-split-modal');
   cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));

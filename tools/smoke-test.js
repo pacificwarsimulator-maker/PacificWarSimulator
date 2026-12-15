@@ -31,7 +31,7 @@ const loadOrder = [
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/strategic-map.js', 'map/solomon-map.js',
-  'ui/common.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
+  'ui/common.js', 'ui/wiki.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
 // 同名上書き検出: 各モジュール読み込み前後で Solomon* グローバルのキーを比較し、
@@ -57,7 +57,7 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraf
   'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
-  'SolomonMapHelpers', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  'SolomonMapHelpers', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 
@@ -3697,6 +3697,33 @@ try {
     uiSrcM.includes('data-cancel-formation') && uiSrcM.includes('data-merge-unit')
     && uiSrcM.includes('infantry_division_support') && uiSrcM.includes('disbandRefundRates'));
 } catch (e) { check('編成取消/合併/支援付属/AI兵科/解散返還率回帰', false, e.stack); }
+
+
+console.log('[wiki] ゲーム内wiki回帰');
+try {
+  const wiki = globalThis.SolomonWiki;
+  const catIds = new Set(wiki.CATEGORIES.map((c) => c[0]));
+  check('wiki: 11カテゴリ・30項目以上でID重複なし',
+    wiki.CATEGORIES.length === 11 && wiki.ENTRIES.length >= 30
+    && new Set(wiki.ENTRIES.map((e) => e.id)).size === wiki.ENTRIES.length
+    && wiki.ENTRIES.every((e) => catIds.has(e.cat) && e.title && e.body.length));
+  check('wiki: 全カテゴリに項目がある',
+    wiki.CATEGORIES.every(([id]) => wiki.ENTRIES.some((e) => e.cat === id)));
+  check('wiki: キーワード検索で絞り込める',
+    wiki.searchEntries('禁輸').some((e) => e.id === 'embargo')
+    && wiki.searchEntries('存在しない用語xyz').length === 0
+    && wiki.searchEntries('', 'tutorial').every((e) => e.cat === 'tutorial'));
+  const wikiHtml = wiki.renderWikiHtml({ query: '', cat: 'all' });
+  check('wiki: 目次・検索欄・全項目が描画される',
+    wikiHtml.includes('id="wiki-search"') && wikiHtml.includes('data-wiki-jump="purpose"')
+    && wikiHtml.includes('id="wiki-entry-first-steps"') && wikiHtml.includes('読むだけの手順解説'));
+  const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  check('wiki: スタート画面と両画面に入口・モーダル・閉じるボタンがある',
+    stratHtml.includes('id="tab-menu-wiki"') && stratHtml.includes('id="wiki-modal"')
+    && stratHtml.includes('data-close-modal="wiki-modal"') && idxHtml.includes('id="wiki-btn"')
+    && idxHtml.includes('id="wiki-modal"'));
+} catch (e) { check('wiki回帰', false, e.stack); }
 
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');

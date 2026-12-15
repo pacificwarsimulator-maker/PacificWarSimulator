@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261215-mxot9qr1">
+<link rel="stylesheet" href="./ui/common.css?v=20261215-mxotrpnb">
 </head>
 <body>
 
@@ -20,6 +20,7 @@
     <div class="menu-tabs">
       <button type="button" class="menu-tab active" id="tab-menu-scenario">シナリオ選択（新規開始）</button>
       <button type="button" class="menu-tab" id="tab-menu-load">ロード（セーブデータから再開）</button>
+      <button type="button" class="menu-tab" id="tab-menu-wiki">チュートリアル／wiki</button>
     </div>
     <div id="pane-scenario">
       <div id="scenario-list-container"></div>
@@ -44,6 +45,7 @@
   </div>
   <nav class="header-nav">
     <button type="button" class="hdr-btn" id="btn-open-start">タイトル</button>
+    <button type="button" class="hdr-btn" id="btn-open-wiki">wiki</button>
     <button type="button" class="hdr-btn doc-btn" id="btn-open-tech">技術・戦訓</button>
     <button type="button" class="hdr-btn" id="btn-open-logistics-sum">国家兵站</button>
     <button type="button" class="hdr-btn" id="btn-open-facility">産業・鉱床</button>
@@ -108,6 +110,7 @@
 <div id="faction-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5cc8ff;">世界情勢・外交（12陣営）</div><button type="button" class="close-btn" data-close-modal="faction-modal">閉じる ✕</button></div><div id="faction-modal-body"></div></div></div>
 <div id="encounter-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;border-color:#ff4d4f;"><div class="modal-head"><div id="encounter-modal-title" style="font-weight:bold;font-size:13px;color:#ffa39e;">[交戦発生] 海域交戦 — 指揮方針の選択</div><button type="button" class="close-btn" data-close-modal="encounter-modal">閉じる</button></div><div id="encounter-modal-body"></div></div></div>
 
+<div id="wiki-modal" class="modal-backdrop"><div class="modal-card wiki-modal-wide"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#ffe58f;">チュートリアル／ゲーム内wiki（読むだけの説明）</div><button type="button" class="close-btn" data-close-modal="wiki-modal">閉じる ✕</button></div><div id="wiki-modal-body"></div></div></div>
 <script>
 (function() {
   window.__PWS_BOOT_ERRORS__ = [];
@@ -123,7 +126,7 @@
       ['data/tech-tree.js', 'SolomonTechTree'], ['game/logistics.js', 'SolomonLogistics'], ['game/recon-combat.js', 'SolomonReconCombat'],
       ['game/tactical-ai.js', 'SolomonTacticalAI'], ['game/tactical-transition.js', 'SolomonTacticalTransition'], ['game/air-standing-orders.js', 'SolomonAirStandingOrders'], ['game/strategic-economy.js', 'SolomonStrategicEconomy'],
       ['game/strategic-ai.js', 'SolomonStrategicAI'], ['data/strategic-world.js', 'SolomonStrategicWorld'],
-      ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'],
+      ['map/strategic-map.js', 'SolomonStrategicMap'], ['ui/common.js', 'SolomonCommonUI'], ['ui/wiki.js', 'SolomonWiki'],
       ['ui/tactical-battle.js', 'SolomonTacticalBattle'], ['ui/tactical-modals.js', 'SolomonTacticalUI'], ['ui/strategic-modals.js', 'SolomonStrategicUI']
     ];
     const statusHtml = checks.map(([file, keyOrFn]) => {
@@ -141,35 +144,36 @@
   }, true);
 })();
 </script>
-<script src="./game/weather.js?v=20261215-mxot9qr1"></script>
-<script src="./game/rng.js?v=20261215-mxot9qr1"></script>
-<script src="./data/ships.js?v=20261215-mxot9qr1"></script>
-<script src="./data/ships-jp.js?v=20261215-mxot9qr1"></script>
-<script src="./data/ships-allies.js?v=20261215-mxot9qr1"></script>
-<script src="./data/aircraft.js?v=20261215-mxot9qr1"></script>
-<script src="./data/ground.js?v=20261215-mxot9qr1"></script>
-<script src="./data/tech-tree.js?v=20261215-mxot9qr1"></script>
-<script src="./game/historical-systems.js?v=20261215-mxot9qr1"></script>
-<script src="./game/logistics.js?v=20261215-mxot9qr1"></script>
-<script src="./game/recon-combat.js?v=20261215-mxot9qr1"></script>
-<script src="./game/tactical-ai.js?v=20261215-mxot9qr1"></script>
-<script src="./game/tactical-transition.js?v=20261215-mxot9qr1"></script>
-<script src="./game/air-standing-orders.js?v=20261215-mxot9qr1"></script>
-<script src="./game/strategic-economy.js?v=20261215-mxot9qr1"></script>
-<script src="./game/strategic-stockpile.js?v=20261215-mxot9qr1"></script>
-<script src="./game/strategic-trade.js?v=20261215-mxot9qr1"></script>
-<script src="./game/strategic-transport.js?v=20261215-mxot9qr1"></script>
-<script src="./game/strategic-ai.js?v=20261215-mxot9qr1"></script>
-<script src="./data/strategic-world.js?v=20261215-mxot9qr1"></script>
-<script src="./map/coastline-data.js?v=20261215-mxot9qr1"></script>
-<script src="./map/sea-route.js?v=20261215-mxot9qr1"></script>
-<script src="./map/map-helpers.js?v=20261215-mxot9qr1"></script>
-<script src="./map/strategic-map.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/common.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/air-panel.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/tactical-battle.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/tactical-modals.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/strategic-modals.js?v=20261215-mxot9qr1"></script>
-<script src="./ui/strategic-app.js?v=20261215-mxot9qr1"></script>
+<script src="./game/weather.js?v=20261215-mxotrpnb"></script>
+<script src="./game/rng.js?v=20261215-mxotrpnb"></script>
+<script src="./data/ships.js?v=20261215-mxotrpnb"></script>
+<script src="./data/ships-jp.js?v=20261215-mxotrpnb"></script>
+<script src="./data/ships-allies.js?v=20261215-mxotrpnb"></script>
+<script src="./data/aircraft.js?v=20261215-mxotrpnb"></script>
+<script src="./data/ground.js?v=20261215-mxotrpnb"></script>
+<script src="./data/tech-tree.js?v=20261215-mxotrpnb"></script>
+<script src="./game/historical-systems.js?v=20261215-mxotrpnb"></script>
+<script src="./game/logistics.js?v=20261215-mxotrpnb"></script>
+<script src="./game/recon-combat.js?v=20261215-mxotrpnb"></script>
+<script src="./game/tactical-ai.js?v=20261215-mxotrpnb"></script>
+<script src="./game/tactical-transition.js?v=20261215-mxotrpnb"></script>
+<script src="./game/air-standing-orders.js?v=20261215-mxotrpnb"></script>
+<script src="./game/strategic-economy.js?v=20261215-mxotrpnb"></script>
+<script src="./game/strategic-stockpile.js?v=20261215-mxotrpnb"></script>
+<script src="./game/strategic-trade.js?v=20261215-mxotrpnb"></script>
+<script src="./game/strategic-transport.js?v=20261215-mxotrpnb"></script>
+<script src="./game/strategic-ai.js?v=20261215-mxotrpnb"></script>
+<script src="./data/strategic-world.js?v=20261215-mxotrpnb"></script>
+<script src="./map/coastline-data.js?v=20261215-mxotrpnb"></script>
+<script src="./map/sea-route.js?v=20261215-mxotrpnb"></script>
+<script src="./map/map-helpers.js?v=20261215-mxotrpnb"></script>
+<script src="./map/strategic-map.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/common.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/wiki.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/air-panel.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/tactical-battle.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/tactical-modals.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/strategic-modals.js?v=20261215-mxotrpnb"></script>
+<script src="./ui/strategic-app.js?v=20261215-mxotrpnb"></script>
 </body>
 </html>

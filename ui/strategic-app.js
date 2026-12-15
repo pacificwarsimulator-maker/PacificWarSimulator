@@ -207,6 +207,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     };
     $('tab-menu-scenario').onclick = () => switchMenuTab(true);
     $('tab-menu-load').onclick = () => switchMenuTab(false);
+    if ($('tab-menu-wiki')) $('tab-menu-wiki').onclick = () => window.SolomonWiki?.openWiki();
+    if ($('btn-open-wiki')) $('btn-open-wiki').onclick = () => window.SolomonWiki?.openWiki();
 
     $('btn-start-new-game').onclick = () => {
       if (chosenScenarioId === 'short_1942_08_24') {
