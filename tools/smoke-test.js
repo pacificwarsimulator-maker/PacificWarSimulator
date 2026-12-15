@@ -2185,7 +2185,7 @@ try {
     const vlad = st.bases.find((b) => b.id === 'vladivostok');
     const vladReserve = (vlad.groundUnits || []).filter((u) => !u.marching).reduce((a, u) => a + (u.manpower || 0), 0);
     check('ステップ3: ソ連が1945年に満州・朝鮮方面へ陸上攻勢を開始する',
-      marching.length >= 1 && marching.every((u) => ['botanko', 'seishin', 'tsitsihar'].includes(u.marching.toBaseId)),
+      marching.length >= 1 && marching.every((u) => ['botanko', 'seishin', 'tsitsihar', 'hailar', 'chifeng', 'jiamusi', 'yanji'].includes(u.marching.toBaseId)),
       `marching=${marching.map((u) => u.marching.toBaseId).join(',')}`);
     check('ステップ3: ソ連攻勢でも国境拠点に守備が残る', vladReserve >= 4000, `reserve=${vladReserve}`);
   }
@@ -2459,6 +2459,18 @@ try {
     world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_northwest').pathNodeIds.includes('urumqi')
     && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_burma_road').pathNodeIds.includes('dali')
     && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_hk_canton').pathNodeIds.includes('hengyang'));
+  check('拠点拡充監査: 佳木斯鉄道は図佳1937・綏佳1940、吉林-牡丹江直通なし、ソ連線は広軌',
+    railDefs.find((r) => r.id === 'jiamusi|botanko')?.openedYear === 1937
+    && railDefs.find((r) => r.id === 'harbin|jiamusi')?.openedYear === 1940
+    && !railDefs.some((r) => r.id === 'jilin|botanko' || r.id === 'hsinking|botanko')
+    && railDefs.find((r) => r.id === 'vladivostok|ussuriysk')?.gauge === 'broad'
+    && byId.get('ussuriysk').short === 'ヴォロシーロフ');
+  check('拠点拡充監査: 援蒋遮断要衝が新経由地を含む',
+    world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_hk_canton').chokepointIds.includes('hengyang')
+    && world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_burma_road').chokepointIds.includes('dali')
+    && !world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_indochina').chokepointIds.includes('nanning'));
+  check('拠点拡充監査: 海路が双方向で内陸港へ入らない',
+    st.bases.every((b) => (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === b.id) && (byId.get(r.to)?.portLv || 0) > 0)));
   // 旧セーブ補完: 新拠点を除去し、旧直通路線を残したセーブを読み込む
   const saved = JSON.parse(api.exportStrategicSaveData(st));
   const drop = new Set([...NEW_CN, ...NEW_MAN, ...NEW_SU, 'zhanjiang', 'toyohara']);

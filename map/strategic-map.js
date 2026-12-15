@@ -320,7 +320,7 @@
     return '#eab308';
   }
 
-  const getMaxVisibleTier = (scale) => (scale < 10.5 ? 1 : scale < 15.0 ? 2 : 3);
+  const getMaxVisibleTier = (scale) => (scale < 3.2 ? 3 : scale < 10.5 ? 2 : 3);
   const tracePath = (ctx, pts, close = true) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); if (close) ctx.closePath(); };
 
   function isStrategicFleetVisible(fleet, bases, fleets, playerSide, eraYear, eraMonth) {

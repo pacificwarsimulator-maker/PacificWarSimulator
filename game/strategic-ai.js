@@ -820,21 +820,25 @@
     if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
     if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
     let launched = 0;
-    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side);
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','hailar'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk'].includes(b.id) ? 'amur' : 'primorye';
+    const usedFronts = new Set();
+    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side)
+      .sort((a,b)=>{const order={zabaikal:0,amur:1,primorye:2};return (order[frontOf(a)]-order[frontOf(b)])||((friendlyMenAt(b,side))-(friendlyMenAt(a,side)));});
     for (const base of ownBases) {
-      if (launched >= 2) break;
+      if (launched >= 3) break;
+      if (usedFronts.has(frontOf(base))) continue;
       const routes = (base.landRoutes || []).filter((lr) => {
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side) && isWar(dst.owner);
       });
       for (const lr of routes) {
-        if (launched >= 2) break;
+        if (launched >= 3 || usedFronts.has(frontOf(base))) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         const defMen = defenderMenOf(dst);
         const ownMen = friendlyMenAt(base, side);
-        const reserveMen = Math.max(4000, Math.round(ownMen * 0.30));
+        const reserveMen = Math.max(1200, Math.round(ownMen * 0.30));
         const available = ownMen - reserveMen;
-        const needMen = Math.max(3000, Math.round(defMen * 1.45));
+        const needMen = Math.max(1500, Math.round(defMen * 1.45));
         if (available < needMen) continue;
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
         const units = (base.groundUnits || [])
@@ -867,7 +871,7 @@
         if (marchMen < needMen || !marchIds.length) { rollback(); continue; }
         const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState);
         if (r?.ok) {
-          launched++;
+          launched++; usedFronts.add(frontOf(base));
           if (invasionRelevant(strategicState, side, dst)) {
             const playerSide = strategicState.playerSide || 'JP';
             if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {

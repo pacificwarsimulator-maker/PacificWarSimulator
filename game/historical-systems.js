@@ -458,7 +458,7 @@ logs.push('南京政権が樹立され、占領地統治と資源徴収が改善
 } else if (id==='northern_indochina') {
 h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,2);changeRelation(state,p,-25);});
-const hanoi=(state.bases||[]).find(b=>b.id==='hanoi'); if(hanoi)hanoi.accessOwner='JP';
+['hanoi','zhanjiang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
 setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:'ally'});
@@ -470,7 +470,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-const saigon=(state.bases||[]).find(b=>b.id==='saigon'); if(saigon)saigon.accessOwner='JP';
+['saigon','zhanjiang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b)b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
@@ -691,7 +691,7 @@ const h=ensureHistoricalSystems(state);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {

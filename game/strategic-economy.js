@@ -232,7 +232,31 @@
       logi.ensureBaseIntel?.(b);
     });
 
-    freshBases.forEach((fb) => { if (!existingIds.has(fb.id)) st.bases.push(fb); });
+    // 旧直通路線の状態を分割区間へ引き継ぐ
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|andong','andong|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'] };
+    if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
+      const rec = st.historical.railways[oldId]; if (!rec) return;
+      newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
+      delete st.historical.railways[oldId];
+      if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
+      (st.facilityQueue || []).forEach((q) => { if (q.railwayId === oldId) q.railwayId = newIds[0]; });
+    });
+    freshBases.forEach((fb) => {
+      if (existingIds.has(fb.id)) return;
+      // 進行年セーブでは周辺所有に合わせ、敵拠点が支配圏内に湧かないようにする
+      if ((st.eraYear || 1935) > 1935) {
+        const neighborOwners = (fb.landRoutes || []).map((lr) => st.bases.find((b) => b.id === lr.to)?.owner).filter(Boolean);
+        const counts = {}; neighborOwners.forEach((o) => { counts[o] = (counts[o] || 0) + 1; });
+        const majority = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+        if (majority && majority[1] >= Math.max(2, Math.ceil(neighborOwners.length * 0.6)) && majority[0] !== fb.owner) {
+          fb.owner = majority[0];
+          fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
+          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
+        }
+      }
+      st.bases.push(fb);
+    });
+    global.SolomonHistorical?.ensureRailways?.(st);
   }
 
   const STATIC_BASE_KEYS = new Set([

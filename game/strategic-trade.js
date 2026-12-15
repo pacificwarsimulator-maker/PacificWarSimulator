@@ -13,7 +13,7 @@
     if (!Array.isArray(strategicState.declaredWars)) strategicState.declaredWars = [];
     if (!sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return { ok: false, reason: '宣戦布告の相手が不正です。' };
     const hp0 = global.SolomonHistorical?.pair?.(strategicState, sideA, sideB);
-    if (hp0 && ['ally', 'co_belligerent', 'puppet', 'united_front'].includes(hp0.alignment)) {
+    if (hp0 && ['ally', 'co_belligerent', 'puppet', 'united_front', 'vichy'].includes(hp0.alignment)) {
       return { ok: false, reason: '同盟・共同交戦・傀儡・統一戦線の相手には宣戦布告できません。' };
     }
     if (getLogi().isAlliedFaction?.(sideA, sideB)) return { ok: false, reason: '同盟国には宣戦布告できません。' };
@@ -155,7 +155,7 @@
     const relation = strategicState.diplomacy?.[partner]?.relation ?? 0;
     // 外交ペア基準の貿易優遇: 同盟・共同交戦は上限+15%、敵対は-30%（1935年の米英蘭豪は中立=等倍）
     const alignment = global.SolomonHistorical?.pair?.(strategicState, playerSide, partner)?.alignment;
-    const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : 1;
+    const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : alignment === 'vichy' ? 0.45 : 1;
     return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
