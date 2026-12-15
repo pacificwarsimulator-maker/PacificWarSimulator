@@ -1545,6 +1545,21 @@ try {
   check('天候回帰: 戦術画面・委任解決で月が同期される',
     tacSrc.includes('SolomonWeather?.setMonth?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setMonth?.(tac.eraMonth'));
   check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
+  // マップ改善6項目回帰（2026-12-15）: ラベル過密・鉄道主張・海域形状・地形密度・守備段階・勢力色
+  const kansai = drawAt(27, 1, 34.7, 135.5);
+  check('マップ改善: 関西圏詳細ズームで拠点名が接頭辞なしで読める',
+    ['京都', '神戸', '大阪'].every((n) => kansai.includes(n))
+    && !kansai.some((t) => /^\[(市|工|廠|河|山|林|川|島|泊)/.test(t)));
+  check('マップ改善: 兵科アイコンは選択中・交戦中のみ（関西圏で氾濫しない）',
+    kansai.filter((t) => ['歩', '砲', '輜', '機', '偵', '通', '衛', '治', '沿', '空'].includes(t)).length <= 5); // 選択中（京浜）の最大5件のみ
+  check('マップ改善: 守備表示は主要・選択・交戦のみで全拠点に出ない',
+    kansai.filter((t) => /守備/.test(t)).length <= 3);
+  check('マップ改善: 海域・勢力圏は海岸線クリップ、鉄道は詳細ズームで細線化',
+    (() => { const src = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+      return src.includes('clipToSea(ctx, w, h)') && src.includes('clipToLand(ctx, w, h)')
+        && src.includes('s>=22?0.72') && src.includes('rgba(217,164,65,0.78)'); })());
+  check('マップ改善: 地形質感に平野が加わり密度が上がっている',
+    smap.TERRAIN_REGIONS.some((r) => r.kind === 'plain') && smap.TERRAIN_REGIONS.length >= 55);
 } catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
 
 
