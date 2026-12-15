@@ -513,6 +513,7 @@ return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.s
 function resolveDelegated(state, enc) {
 const logi = getLogi();
 const tac = extractEncounter(state, enc);
+global.SolomonWeather?.setMonth?.(tac.eraMonth || 8); // 委任解決でも季節天候の月を同期
 const sideLbl = (owners, fb) => owners?.length ? owners.map((o) => logi.ownerLabel?.(o) || o).join('・') : fb;
 const logs = [`${enc.battleName}（${sideLbl(enc.sideAOwners, '枢軸')}${enc.axisFleets.length}部隊×${sideLbl(enc.sideBOwners, '連合')}${enc.alliesFleets.length}部隊）— 司令官に委任`];
 for (let h = 1; h <= TACTICAL_MAX_TURN; h++) {

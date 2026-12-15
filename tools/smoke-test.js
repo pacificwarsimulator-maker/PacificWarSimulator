@@ -1497,6 +1497,46 @@ try {
   const liftJan = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
   check('天候: 上陸受入能力に天候低下と理由ラベルが接続されている',
     liftAug.beachCapTotal < liftJan.beachCapTotal && Boolean(liftAug.weatherLabel) && !liftJan.weatherLabel);
+  // バグチェック回帰（2026-12-15）: 補給レイヤーTDZ・当たり判定統一・情報漏れ・天候表示
+  const drawLayers = (layers) => {
+    texts.length = 0;
+    smap.focusGeo(35.5, 138, 9, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: layers, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+    return [...texts];
+  };
+  check('マップ回帰: 情報レイヤー5種個別＋全ONで描画例外なし（補給TDZ）',
+    ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length >= 0)
+    && drawLayers({ control: true, airRange: true, seaControl: true, recon: true, supply: true }).length > 0);
+  // 選択中 tier超過拠点も描画位置でタップできる
+  const sapporo = st.bases.find((b) => b.id === 'sapporo');
+  smap.focusGeo(sapporo.lat, sapporo.lon, 2, 900, 400);
+  const sp = smap.geoToPixel(sapporo.lat, sapporo.lon, 900, 400);
+  check('マップ回帰: 選択中tier超過拠点が当たり判定に一致する',
+    smap.findHitUnit(sp.x, sp.y, 900, 400, st.bases, [], 'JP', 1935, 1, { selectedType: 'base', selectedId: 'sapporo' })?.item?.id === 'sapporo');
+  // 敵の停泊艦隊数がラベルに漏れない
+  const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const manila = st2.bases.find((b) => b.id === 'manila');
+  const usFleet = st2.fleets.find((f) => f.owner === 'US');
+  usFleet.dockedBaseId = 'manila'; usFleet.lat = manila.lat; usFleet.lon = manila.lon;
+  texts.length = 0;
+  smap.focusGeo(manila.lat, manila.lon, 9, 900, 400);
+  smap.drawStrategicMap(mockCtx, 900, 400, { bases: st2.bases, fleets: st2.fleets, factions: st2.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: {}, currentTurn: 1,
+    tradeContracts: [], historical: st2.historical, airFlights: [], combatMarkers: [] });
+  check('マップ回帰: 敵拠点ラベルに停泊艦隊数が漏れない', !texts.some((x) => x.includes('[泊')));
+  check('天候回帰: 肩月の梅雨・冬季季節風も表示海域に入る',
+    wx.getSeasonalZones(5).some((z) => z.id === 'mei_yu') && wx.getSeasonalZones(11).some((z) => z.id === 'winter_monsoon_home'));
+  check('マップ回帰: 投影外の死にラベル（ベーリング海峡）がない',
+    !smap.GEO_LABELS.some((g) => g.label === 'ベーリング海峡') && smap.GEO_LABELS.length >= 98);
+  const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+  const transSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+  check('天候回帰: 戦術画面・委任解決で月が同期される',
+    tacSrc.includes('SolomonWeather?.setMonth?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setMonth?.(tac.eraMonth'));
+  check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
 } catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
 
 

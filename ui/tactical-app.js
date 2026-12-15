@@ -16,7 +16,8 @@
   if (rawHandoff) {
     try { battleState = api.importBattleState(rawHandoff); isStrategicCampaignBattle = Boolean(localStorage.getItem('pacificwar_strategic_backup')); } catch { battleState = null; }
   }
-  if (!battleState) battleState = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  if (!battleState) battleState = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  window.SolomonWeather?.setMonth?.(battleState.eraMonth || 8); // 戦術画面でも季節天候の月を同期（既定8月固定にしない）
   // 戦術マップ移行時は接触点中心の動的生成マップ（実海岸線・約1,200×800nm）で描く
   if (battleState.tacticalCenter && map.setTacticalArea) map.setTacticalArea(battleState.tacticalCenter.lat, battleState.tacticalCenter.lon);
 

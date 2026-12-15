@@ -1,8 +1,9 @@
 (function(global) {
   const MIN_SCALE = 1.0, MAX_SCALE = 36.0;
   const view = { scale: 9.0, offsetX: 0, offsetY: 0, initialized: false };
-  let lastHitRects = [];
+  let lastHitRects = [], landClipCache = { sig: null, path: null };
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
+  const clearLastContacts = () => lastContacts.clear(); // 新規開始・ロード時に前ゲームの残像を持ち越さない
 
   // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南38°S 〜 北58°N
   const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -38.0, MAX_LAT = 58.0;
@@ -305,7 +306,7 @@
     ['紀伊水道', 33.9, 134.9, 8.5, 'strait'], ['相模湾', 35.1, 139.4, 8.5, 'strait'],
     ['駿河湾', 34.7, 138.6, 8.5, 'strait'], ['鹿島灘', 36.2, 141.1, 8.5, 'strait'],
     ['三陸沖', 39.5, 142.6, 9, 'strait'], ['玄界灘', 33.9, 130.3, 8.5, 'strait'],
-    ['ベーリング海峡', 65.5, -169.0, 9, 'strait'], ['バス海峡', -39.5, 146.5, 8.5, 'strait'],
+    ['千島列島', 50.0, 156.5, 9, 'region'], ['バス海峡', -39.5, 146.5, 8.5, 'strait'],
     ['グレートバリアリーフ', -18.5, 148.0, 8.5, 'strait'], ['カリフォルニア湾', 27.5, -111.5, 9, 'strait'],
     ['アラスカ湾', 57.5, -148.0, 9.5, 'medium'], ['本土近海（太平洋岸）', 33.0, 141.5, 9, 'strait']
   ].map(([label, lat, lon, size, level]) => ({ label, lat, lon, size, level }));
@@ -474,9 +475,10 @@
       } else if (group.length > 1) {
         const cx = group.reduce((a, n) => a + n.baseX, 0) / group.length;
         const cy = group.reduce((a, n) => a + n.baseY, 0) / group.length;
+        const scatterR = Math.min(30, 11 + group.length * 2.2); // 個数が多いほど円を広げてマーカー重なりを防ぐ
         group.forEach((n, k) => {
           const a = -Math.PI / 2 + (k * Math.PI * 2) / group.length;
-          n.x = cx + Math.cos(a) * 14; n.y = cy + Math.sin(a) * 12;
+          n.x = cx + Math.cos(a) * scatterR; n.y = cy + Math.sin(a) * scatterR * 0.86;
           nodes.push(n);
         });
       } else nodes.push(group[0]);
@@ -507,7 +509,7 @@
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
-    const maxVisibleTier = getMaxVisibleTier(s), occupied = [];
+    const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
     const anim = state?.anim || null;
     const animT = anim ? Math.max(0, Math.min(1, (Date.now() - anim.t0) / (anim.duration || 900))) : 1;
     const animEase = 1 - Math.pow(1 - animT, 3);
@@ -616,14 +618,32 @@
     });
 
     // 3.1 地形質感（山地=三角記号、密林=濃緑斑点、砂漠=砂色。陸戦地形の読み取り用）
+    // 実海岸線でクリップし、海上に山・密林記号が出ないようにする（Path2Dはビュー単位でキャッシュ）
     if (s >= 1.5) {
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      if (Array.isArray(coast) && coast.length && typeof global.Path2D !== 'undefined') {
+        const sig = [w, h, s, view.offsetX, view.offsetY].join('|');
+        if (landClipCache.sig !== sig) {
+          const path = new global.Path2D(), cStride2 = s >= 3.0 ? 1 : s >= 1.6 ? 2 : 3;
+          coast.forEach((ring) => {
+            let started = false;
+            for (let i = 0; i + 1 < ring.length; i += 2 * cStride2) {
+              const p = geoToPixel(ring[i], ring[i + 1] > 180 ? ring[i + 1] - 360 : ring[i + 1], w, h);
+              if (!started) { path.moveTo(p.x, p.y); started = true; } else path.lineTo(p.x, p.y);
+            }
+            path.closePath();
+          });
+          landClipCache = { sig, path };
+        }
+        ctx.clip(landClipCache.path);
+      }
       const ppdT = getPpd(w, h) * s;
       TERRAIN_REGIONS.forEach((tr) => {
         const c = geoToPixel(tr.lat, tr.lon, w, h);
         const rx = tr.rLon * COS_REF * ppdT, ry = tr.rLat * ppdT;
-        if (c.x + rx < -20 || c.x - rx > w + 20 || c.y + ry < -20 || c.y - ry > h + 20) return;
         const rot = (tr.rot || 0) * Math.PI / 180, cosR = Math.cos(rot), sinR = Math.sin(rot);
+        const extX = Math.hypot(rx * cosR, ry * sinR), extY = Math.hypot(rx * sinR, ry * cosR); // 回転後の実extentでカリング
+        if (c.x + extX < -20 || c.x - extX > w + 20 || c.y + extY < -20 || c.y - extY > h + 20) return;
         const pt = (u, v) => ({ x: c.x + (u * rx) * cosR - (v * ry) * sinR, y: c.y + (u * rx) * sinR + (v * ry) * cosR });
         if (tr.kind === 'desert') {
           ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, rot, 0, Math.PI * 2);
@@ -699,7 +719,9 @@
         const ppdW = getPpd(w, h) * s;
         wxZones.forEach((z) => {
           const c = geoToPixel(z.lat, z.lon, w, h);
-          const rx = z.rLon * COS_REF * ppdW, ry = z.rLat * ppdW;
+          // 実影響は強度0.08未満で好天扱いになるため、表示楕円も影響範囲まで縮める
+          const shrink = Math.sqrt(Math.max(0.2, 1 - 0.08 / Math.max(0.09, z.intensity)));
+          const rx = z.rLon * COS_REF * ppdW * shrink, ry = z.rLat * ppdW * shrink;
           if (c.x + rx < -20 || c.x - rx > w + 20 || c.y + ry < -20 || c.y - ry > h + 20) return;
           const a = 0.05 + 0.10 * z.intensity;
           const col = z.kind === 'typhoon' ? '168,130,255' : z.kind === 'monsoon' ? '56,189,248' : z.kind === 'storm' ? '148,180,220' : '110,200,160';
@@ -719,11 +741,13 @@
           }
           if (s >= 2.2 && s < 17) {
             const label = z.kind === 'typhoon' ? '台風シーズン' : z.label.split('（')[0];
-            ctx.font = 'bold 8.5px sans-serif';
-            const tw = ctx.measureText(label).width;
-            if (tryPlaceLabel(ctx, label, c.x - tw / 2, c.y + ry * 0.55, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
-              ctx.fillStyle = `rgba(${col},0.92)`; ctx.fillText(label, c.x - tw / 2, c.y + ry * 0.55);
-            }
+            deferredLabels.push(() => {
+              ctx.font = 'bold 8.5px sans-serif';
+              const tw = ctx.measureText(label).width;
+              if (tryPlaceLabel(ctx, label, c.x - tw / 2, c.y + ry * 0.55, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+                ctx.fillStyle = `rgba(${col},0.92)`; ctx.fillText(label, c.x - tw / 2, c.y + ry * 0.55);
+              }
+            });
           }
         });
         ctx.restore();
@@ -766,7 +790,7 @@
       ctx.save();
       zones.forEach((z) => {
         const p = geoToPixel(z.lat, z.lon, w, h);
-        const r = Math.max(14, (z.radiusNm / 60) * 3.8 * s);
+        const r = Math.max(14, z.radiusNm * pxPerNmLayer);
         if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
         let friend = 0, enemy = 0;
         seaFleets.filter((f) => f.strategicZoneId === z.id).forEach((f) => {
@@ -796,17 +820,19 @@
 
     if (layers.recon) {
       ctx.save();
+      const anyWar = bases.some((b) => logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth));
+      const baseBonus = anyWar ? 130 : 90, fleetRange = anyWar ? 360 : 280; // 可視判定（isStrategicFleetVisible）と同半径で描く
       bases.forEach((b) => {
         if (!(b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide))) return;
         const p = geoToPixel(b.lat, b.lon, w, h);
-        const rNm = Math.max(260, (b.airbaseLv || 1) * 130);
+        const rNm = Math.max(260, (b.airbaseLv || 1) * baseBonus);
         ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(250,204,21,0.045)'; ctx.fill();
         ctx.strokeStyle = 'rgba(250,204,21,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
       });
-      seaFleets.filter((f) => f.owner === playerSide).forEach((f) => {
+      seaFleets.filter((f) => f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)).forEach((f) => {
         const p = geoToPixel(f.lat, f.lon, w, h);
-        ctx.beginPath(); ctx.arc(p.x, p.y, 360 * pxPerNmLayer, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(p.x, p.y, fleetRange * pxPerNmLayer, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(250,204,21,0.28)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
       });
       ctx.restore();
@@ -920,6 +946,15 @@
       }
     }
 
+    const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
+      if (!b1 || !b2) return false;
+      const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
+      if (isBoxOffscreen(p1, p2, w, h)) return false;
+      ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      return true;
+    };
+
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     if (layers.supply) {
       ctx.save();
@@ -956,34 +991,32 @@
     }
 
 
-    const drawGeoLink = (b1, b2, strokeStyle, lineWidth, dash) => {
-      if (!b1 || !b2) return false;
-      const p1 = geoToPixel(b1.lat, b1.lon, w, h), p2 = geoToPixel(b2.lat, b2.lon, w, h);
-      if (isBoxOffscreen(p1, p2, w, h)) return false;
-      ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.setLineDash(dash);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-      return true;
-    };
-
     // 3.5. 鉄道・主要陸路網
     if (maxVisibleTier >= 3 && railways.length) {
       ctx.save();
       railways.filter((rw)=>(rw.openedYear||0)<=(eraYear||1935)).forEach((rw) => {
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
         if (!b1 || !b2) return;
-        const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];const cond=global.SolomonHistorical?.railwayCondition?.(state,rw.id)??100;const usage=global.SolomonHistorical?.railUsageInfo?.(state,rw.id,playerSide);const congested=usage&&usage.ratio>=0.85;
+        const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];
+        // 画面外路線は状態照会（railwayCondition/railUsageInfoは全路線走査を伴う）より先に弾く
+        const pxPts = pts.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
+        if (pxPts.every((q) => q.x < -30 || q.x > w + 30 || q.y < -30 || q.y > h + 30)
+          && isBoxOffscreen({ x: Math.min(...pxPts.map((q) => q.x)), y: Math.min(...pxPts.map((q) => q.y)) },
+            { x: Math.max(...pxPts.map((q) => q.x)), y: Math.max(...pxPts.map((q) => q.y)) }, w, h, 30)) return;
+        const cond = state.historical?.railways?.[rw.id]?.condition ?? global.SolomonHistorical?.railwayCondition?.(state, rw.id) ?? 100;
+        const usage = global.SolomonHistorical?.railUsageInfo?.(state, rw, playerSide); const congested = usage && usage.ratio >= 0.85;
         const kind=(state.historical?.railways?.[rw.id]?.kind||rw.kind);
         const dbl=(state.historical?.railways?.[rw.id]?.doubleTrack||rw.doubleTrack);
         const zoomW = s>=22?1.5:s>=12?1.15:0.85;
         for (let i=0;i<pts.length-1;i++) {
           const a={lat:pts[i][0],lon:pts[i][1]}, b={lat:pts[i+1][0],lon:pts[i+1][1]};
           if (kind==='road') {
-            drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.7)':cond<50?'rgba(239,68,68,0.8)':'rgba(148,163,184,0.5)', 1.1*zoomW, [5,4]);
+            drawGeoLink(a, b, cond<=0?'rgba(100,116,139,0.7)':cond<50?'rgba(239,68,68,0.8)':cond<100?'rgba(251,146,60,0.75)':'rgba(148,163,184,0.5)', 1.1*zoomW, [5,4]);
             continue;
           }
           // 鉄道: 暗い縁取り → 本線 → 枕木ティック（複線は太く・ティック密）
           drawGeoLink(a, b, 'rgba(12,18,28,0.85)', (dbl?4.6:3.4)*zoomW, cond<=0?[3,4]:[]);
-          const mainCol = cond<=0?'rgba(100,116,139,0.9)':cond<50?'rgba(239,68,68,0.95)':congested?'rgba(250,204,21,0.98)':'rgba(245,158,11,0.92)';
+          const mainCol = cond<=0?'rgba(100,116,139,0.9)':cond<50?'rgba(239,68,68,0.95)':congested?'rgba(250,204,21,0.98)':cond<100?'rgba(251,146,60,0.95)':'rgba(245,158,11,0.92)';
           if (drawGeoLink(a, b, mainCol, (dbl?2.6:1.8)*zoomW, cond<50?[5,3]:[])) {
             drawGeoLink(a, b, 'rgba(254,243,199,0.9)', (dbl?4.2:3.2)*zoomW, dbl?[1.6,4.2]:[1.6,6.5]);
           }
@@ -1026,10 +1059,10 @@
           if (midBase) {
             const mp = geoToPixel(midBase.lat, midBase.lon, w, h);
             const tag = `[援蒋:${def.short}${isBlocked ? '・遮断' : ''}]`;
-            drawPillBadge(ctx, tag, mp.x + 6, mp.y - 10, 'bold 8.5px sans-serif',
+            deferredLabels.push(() => drawPillBadge(ctx, tag, mp.x + 6, mp.y - 10, 'bold 8.5px sans-serif',
               isBlocked ? 'rgba(15, 23, 42, 0.82)' : 'rgba(76, 5, 25, 0.88)',
               isBlocked ? '#94a3b8' : '#fda4af',
-              isBlocked ? '#475569' : '#f43f5e', w, h, occupied, 11);
+              isBlocked ? '#475569' : '#f43f5e', w, h, occupied, 11));
           }
         }
       });
@@ -1043,7 +1076,7 @@
     zones.forEach((z) => {
       const pos = geoToPixel(z.lat, z.lon, w, h), isPending = pendingSet.has(z.id);
       if (!isPending && s < 2.2) return;
-      const r = Math.max(14, (z.radiusNm / 60) * 3.8 * s);
+      const r = Math.max(14, z.radiusNm * pxPerNmLayer);
       if (pos.x + r < -30 || pos.x - r > w + 30 || pos.y + r < -30 || pos.y - r > h + 30) return;
 
       const zFleets = seaFleets.filter((f) => f.strategicZoneId === z.id);
@@ -1057,9 +1090,11 @@
 
       if (isPending || s >= 12.0) {
         const zText = isPending ? `[交戦発生] ${z.name}` : z.name, zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
-        ctx.font = zFont; const tw = ctx.measureText(zText).width;
-        if (isPending) drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13);
-        else if (tryPlaceLabel(ctx, zText, pos.x - tw * 0.5, pos.y + r + 10, zFont, w, h, occupied, 11, 2, 8)) { ctx.fillStyle = 'rgba(155,200,238,0.48)'; ctx.fillText(zText, pos.x - tw * 0.5, pos.y + r + 10); }
+        deferredLabels.push(() => {
+          ctx.font = zFont; const tw = ctx.measureText(zText).width;
+          if (isPending) drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13);
+          else if (tryPlaceLabel(ctx, zText, pos.x - tw * 0.5, pos.y + r + 10, zFont, w, h, occupied, 11, 2, 8)) { ctx.fillStyle = 'rgba(155,200,238,0.48)'; ctx.fillText(zText, pos.x - tw * 0.5, pos.y + r + 10); }
+        });
       }
     });
     ctx.restore();
@@ -1081,13 +1116,14 @@
 
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
-    const visibleBases = bases.filter((b) => (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id || (b.tier || 2) <= maxVisibleTier);
+    const visibleBases = bases.filter((b) => (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id || b.groundBattle?.active || (b.tier || 2) <= maxVisibleTier);
     computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId }).forEach((node) => {
       const b = node.base, pos = { x: node.x, y: node.y };
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
-      const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth), dockedCnt = dockedCountByBase.get(b.id) || 0;
+      const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
       const isInland = b.isPort === false || (b.portLv || 0) <= 0;
-      const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
+      const isFriendlyBase = b.owner === playerSide || b.accessOwner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
+      const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
       const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st?.shortageKey) : [];
       const hasShortage = shortageStates.length > 0;
 
@@ -1180,6 +1216,7 @@
           const glyphs = Object.entries(byBranch).sort((a, b2) => b2[1] - a[1]).slice(0, 5).map(([g]) => g);
           glyphs.forEach((g, i) => {
             const gx = pos.x + (i - (glyphs.length - 1) / 2) * 13, gy = pos.y - radius - 15;
+            occupied.push({ x: gx - 6, y: gy - 6, w: 12, h: 12 });
             ctx.fillStyle = 'rgba(10,32,54,0.92)'; ctx.strokeStyle = col; ctx.lineWidth = 0.9;
             ctx.beginPath(); ctx.arc(gx, gy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
@@ -1195,6 +1232,8 @@
     const lastContactMaxAge = state?.factions?.[playerSide]?.reconDoctrine?.lastContactTurns || 5;
     lastContacts.forEach((c, fid) => {
       const age = curTurn - c.turn;
+      const srcFleet = allFleets.find((f) => f.id === fid);
+      if (!srcFleet || srcFleet.dockedBaseId || !(srcFleet.ships || []).some((sh) => !sh.sunk) || age < 0) { lastContacts.delete(fid); return; }
       if (age <= 0 || age > lastContactMaxAge) { if (age > lastContactMaxAge) lastContacts.delete(fid); return; }
       if (visibleFleets.some((f) => f.id === fid)) return;
       const p = geoToPixel(c.lat, c.lon, w, h);
@@ -1234,7 +1273,8 @@
       const hasBB = roles.includes('BB');
       const isSubFleet = rq0 >= 3 && (f.type === 'SS' || (roles.length && roles.every((r) => r === 'SS')));
       const isConvoy = rq0 >= 3 && (f.type === 'TP' || (roles.length && roles.filter((r) => r === 'TP').length >= Math.max(1, roles.length / 2)));
-      const sizeCount = rq0 >= 3 ? alive.length : rq0 === 2 ? Math.max(1, Math.round(alive.length / 5) * 5) : 4;
+      const approxCount = alive.length <= 2 ? 3 : Math.max(5, Math.round(alive.length / 5) * 5);
+      const sizeCount = rq0 >= 3 ? alive.length : rq0 === 2 ? approxCount : 4;
       const mR = 5 + Math.min(4.5, Math.sqrt(sizeCount) * 1.15) + (hasBB ? 1 : 0);
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(ox, oy); ctx.stroke();
@@ -1259,7 +1299,7 @@
           ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ox, oy, 2.1, 0, Math.PI * 2); ctx.fill();
         }
       }
-      if (f.waypoints?.length) {
+      if (f.waypoints?.length && (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide) || rq0 >= 3)) { // 進路矢印は精度3未満の敵には出さない
         const wp = geoToPixel(f.waypoints[0][0], f.waypoints[0][1], w, h);
         const ang = Math.atan2(wp.y - oy, wp.x - ox);
         ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.8;
@@ -1273,8 +1313,9 @@
       }
 
       const rq = rq0;
+      const isWarFleet = Boolean(logi?.areFactionsAtWar?.(f.owner, playerSide, eraYear, eraMonth));
       const fLabel = rq >= 3 ? `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${alive.length})`
-        : rq === 2 ? `敵艦隊(約${Math.max(1, Math.round(alive.length / 5) * 5)}隻?)` : '未確認艦隊';
+        : rq === 2 ? `${isWarFleet ? '敵艦隊' : '艦隊'}(${alive.length <= 2 ? '数隻?' : `約${approxCount}隻?`})` : '未確認艦隊';
       const fFont = isSel ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = fFont; const tw = ctx.measureText(fLabel).width;
       for (const [lx, ly] of [[ox + 9, oy + 3.5], [ox - tw * 0.5, oy + 16], [ox - tw - 9, oy + 3.5], [ox - tw * 0.5, oy - 11]]) {
@@ -1282,7 +1323,9 @@
       }
       if (f.owner === playerSide && f.waypoints?.length && s >= 7 && logi?.calcFleetRouteStats) {
         const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner]);
-        const etaT = rs.hours > 0 ? Math.max(1, Math.ceil(rs.hours / 72)) : 1;
+        if (!(rs.hours > 0) || !(rs.nm > 0)) { /* 到着済み相当はETAを出さない */ }
+        else {
+        const etaT = Math.max(1, Math.ceil(rs.hours / 72));
         const endWp = f.waypoints[f.waypoints.length - 1];
         const destBase = bases.map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, endWp[0], endWp[1]) }))
           .filter((x) => x.d <= 70).sort((a, b2) => a.d - b2.d)[0]?.b;
@@ -1290,6 +1333,7 @@
         ctx.font = '8.5px sans-serif'; const etw = ctx.measureText(etaText).width;
         if (tryPlaceLabel(ctx, etaText, ox - etw / 2, oy + mR + 24, '8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
           ctx.fillStyle = 'rgba(147,197,253,0.95)'; ctx.fillText(etaText, ox - etw / 2, oy + mR + 24);
+        }
         }
       }
       ctx.restore();
@@ -1321,9 +1365,13 @@
       ctx.restore();
     }
 
+    // 7.6 天候・援蒋・海域名ラベル（拠点/艦隊ラベルの後に配置）
+    ctx.save(); deferredLabels.forEach((fn) => fn()); ctx.restore();
+
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
     ctx.save();
-    GEO_LABELS.forEach((gl) => {
+    const GEO_PRIORITY = { strait: 0, detail: 1, region: 2, medium: 3, wide: 4 };
+    [...GEO_LABELS].sort((a, b) => GEO_PRIORITY[a.level] - GEO_PRIORITY[b.level]).forEach((gl) => {
       if ((gl.level === 'wide' && s >= 4.5) || (gl.level === 'medium' && (s < 1.15 || s >= 17)) || (gl.level === 'detail' && s < 6.5) || (gl.level === 'strait' && s < 8.5) || (gl.level === 'region' && (s < 1.6 || s >= 14))) return;
       const p = geoToPixel(gl.lat, gl.lon, w, h), font = gl.level === 'region' ? `600 ${gl.size}px serif` : `italic bold ${gl.size}px serif`;
       ctx.font = font; const tx = p.x - ctx.measureText(gl.label).width * 0.5;
@@ -1384,29 +1432,43 @@
     ctx.fillStyle = 'rgba(155,214,255,0.88)'; ctx.fillText(zoomTag, w - ztw - 51, h - 11);
   }
 
-  function findHitUnit(cx, cy, w, h, bases, allFleets, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
+  function findHitUnit(cx, cy, w, h, bases, allFleets, playerSide = 'JP', eraYear = 1935, eraMonth = 1, opts = {}) {
+    // 描画と同じ可視集合・優先度・散らし配置・アニメーション位置で判定し、距離で統一比較する
     const s = view.scale, maxVisibleTier = getMaxVisibleTier(s);
+    const selType = opts.selectedType || 'base', selId = opts.selectedId || null;
+    const selectedDockedBaseId = selType === 'fleet' ? ((allFleets || []).find((x) => x.id === selId)?.dockedBaseId || null) : null;
+    const anim = opts.anim || null;
+    const animT = anim ? Math.max(0, Math.min(1, (Date.now() - anim.t0) / (anim.duration || 900))) : 1;
+    const animEase = 1 - Math.pow(1 - animT, 3);
+    const animPos = (f) => {
+      const from = anim?.from?.[f.id];
+      if (!from || animT >= 1) return { lat: f.lat, lon: f.lon };
+      let dLon = f.lon - from[1]; if (dLon > 180) dLon -= 360; if (dLon < -180) dLon += 360;
+      return { lat: from[0] + (f.lat - from[0]) * animEase, lon: from[1] + dLon * animEase };
+    };
     const seaFleets = (allFleets || []).filter((f) => !f.dockedBaseId && isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
-    let best = null, minD = 24;
-
-    computeFleetScreenNodes(seaFleets, w, h).forEach(({ fleet, x, y }) => {
-      const d = Math.hypot(x - cx, y - cy); if (d < minD) { minD = d; best = { type: 'fleet', item: fleet }; }
+    let best = null, bestScore = Infinity;
+    const consider = (score, hit) => { if (score < bestScore) { bestScore = score; best = hit; } };
+    computeFleetScreenNodes(seaFleets, w, h, animPos).forEach(({ fleet, x, y }) => {
+      const d = Math.hypot(x - cx, y - cy); if (d < 24) consider(d, { type: 'fleet', item: fleet });
     });
-    if (best) return best;
-
-    const hitByLabel = (t) => lastHitRects.find((hr) => hr.type === t && cx >= hr.rect.x - 2 && cx <= hr.rect.x + hr.rect.w + 2 && cy >= hr.rect.y - 2 && cy <= hr.rect.y + hr.rect.h + 2);
-    const hitF = hitByLabel('fleet'); if (hitF) return { type: 'fleet', item: hitF.item };
-
-    computeBaseScreenNodes((bases || []).filter((b) => (b.tier || 2) <= maxVisibleTier), w, h, { playerSide }).forEach((node) => {
+    const visibleBases = (bases || []).filter((b) => (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id || b.groundBattle?.active || (b.tier || 2) <= maxVisibleTier);
+    computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId }).forEach((node) => {
       const d = Math.hypot(node.x - cx, node.y - cy);
-      const limit = node.cluster ? 30 : minD;
-      if (d < limit && d < 30) { minD = d; best = { type: 'base', item: node.base }; }
+      if (d < (node.cluster ? 30 : 24)) {
+        consider(d, node.cluster
+          ? { type: 'base', item: node.base, cluster: node.cluster, lat: node.cluster.reduce((a, b) => a + b.lat, 0) / node.cluster.length, lon: node.cluster.reduce((a, b) => a + b.lon, 0) / node.cluster.length }
+          : { type: 'base', item: node.base });
+      }
     });
-    if (best) return best;
-
-    const hitB = hitByLabel('base');
-    return hitB ? { type: 'base', item: hitB.item } : null;
+    // ラベル矩形内タップは、そのラベルの対象を選ぶ（マーカー中心に十分近い場合はマーカー優先）
+    lastHitRects.forEach((hr) => {
+      if (cx >= hr.rect.x - 2 && cx <= hr.rect.x + hr.rect.w + 2 && cy >= hr.rect.y - 2 && cy <= hr.rect.y + hr.rect.h + 2) {
+        consider(8, { type: hr.type, item: hr.item });
+      }
+    });
+    return best;
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, baseLabelPriority, GEO_LABELS, TERRAIN_REGIONS };
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, baseLabelPriority, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS };
 })(window);

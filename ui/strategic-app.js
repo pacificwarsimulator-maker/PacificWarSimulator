@@ -90,6 +90,8 @@
       const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
       st.eraYear = dInfo.year;
       st.eraMonth = dInfo.month;
+      window.SolomonWeather?.setMonth?.(dInfo.month); // 詳細パネルの天候表示を初回から正しい月にする
+      if (!isReturnedFromTactical) smap.clearLastContacts?.(); // 新規開始・ロードで前ゲームの残像を持ち越さない
       if (!st.scenarioTitle) st.scenarioTitle = `開始年 ${st.eraYear}年 キャンペーン`;
       st.triggeredEventIds = Array.isArray(st.triggeredEventIds) ? st.triggeredEventIds : [];
       st.pendingEncounters = Array.isArray(st.pendingEncounters) ? st.pendingEncounters : [];
@@ -436,7 +438,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
             }).join('')
           : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b>${(()=>{const wx=window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon);return wx&&wx.intensity>0?` / 天候:<b style="color:#7dd3fc;">${wx.label}（索敵・上陸受入低下）</b>`:'';})()} / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2*0.7)}〜${Math.round((b.beachThroughput||0)*2*1.2)}名/ターン（準備度で変動）</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[日本本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `港湾Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b>${(()=>{const wx=window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon);return wx&&wx.intensity>0?` / 天候:<b style="color:#7dd3fc;">${wx.label}（索敵・上陸受入低下）</b>`:'';})()} / 治安:<b>${Math.round(b.security??70)}/100</b> / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2*0.7*(window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon)?.landingMul??1))}〜${Math.round((b.beachThroughput||0)*2*1.2*(window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon)?.landingMul??1))}名/ターン（準備度・天候で変動）</b> / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}<div>駐留: ${(b.groundUnits || []).filter((u) => u.owner === playerSide).map((u) => { const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label; return `${u.name}(${u.manpower}名${lbl? `・${lbl}${u.reserve && lbl === '防御'? '・予備': ''}`: ''})`;}).join('・') || 'なし'}${(b.groundUnits || []).some((u) => u.owner!== playerSide)? ` ／ <span style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</span>`: ''}</div>${baseActionsHtml}</div><div class="box"><b>${isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
@@ -638,6 +640,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
       strategicState.eraYear = dInfo.year;
       strategicState.eraMonth = dInfo.month;
+      window.SolomonWeather?.setMonth?.(dInfo.month);
       $('strat-date-badge').textContent = `T${dInfo.turn} | ${dInfo.shortDate} (3日)`;
 
       const tacBtn = $('btn-open-tactical'), pendingCount = (strategicState.pendingEncounters || []).length;
@@ -710,7 +713,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
       strategicState.bases.filter((b) => b.groundBattle?.active).forEach((b) => markers.push({ lat: b.lat, lon: b.lon, label: b.short }));
       window.__stratAnim = { t0: Date.now(), duration: 1000, from: prevPos, markers };
       updateAll();
-      const animStep = () => { if (Date.now() - window.__stratAnim.t0 < 1050) { updateAll(); requestAnimationFrame(animStep); } else { window.__stratAnim = null; updateAll(); } };
+      const animStep = () => { if (Date.now() - window.__stratAnim.t0 < 1050) { drawMapOnly(); requestAnimationFrame(animStep); } else { window.__stratAnim = null; updateAll(); } };
       requestAnimationFrame(animStep);
       const alerts = strategicState.pendingGroundAlerts || []; strategicState.pendingGroundAlerts = [];
       const decisions=[...(strategicState.historical?.pendingDecisions||[])];
@@ -775,7 +778,7 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
               refreshAirPanel(); return;
             }
             const dInfo2 = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-            const hit2 = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo2.year, dInfo2.month);
+            const hit2 = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo2.year, dInfo2.month, { selectedType, selectedId, anim: window.__stratAnim || null });
             let tLat = g.lat, tLon = g.lon, tfId = null, tbId = null, tShort = '';
             if (hit2?.type === 'fleet' && hit2.item.owner !== strategicState.playerSide) { tLat = hit2.item.lat; tLon = hit2.item.lon; tfId = hit2.item.id; tShort = hit2.item.short; }
             else if (hit2?.type === 'base' && hit2.item.owner !== strategicState.playerSide && hit2.item.owner !== 'NEUTRAL') { tLat = hit2.item.lat; tLon = hit2.item.lon; tbId = hit2.item.id; tShort = hit2.item.short; }
@@ -800,8 +803,12 @@ document.body.appendChild(toast); setTimeout(() => toast.remove(), 4200);
           }
         }
         const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-        const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month);
-        if (hit) { selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); }
+        const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month, { selectedType, selectedId, anim: window.__stratAnim || null });
+        if (hit) {
+          selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; soEditing = false;
+          if (hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, 6.5, viewW, viewH); // クラスタタップで拡大して構成拠点を選べるようにする
+          updateAll();
+        }
       }
     });
 

@@ -21,7 +21,7 @@
     ({ id, label, kind, lat, lon, rLat, rLon, peak, shoulder, maxIntensity: maxI }));
 
   function seasonalFactor(zone, month) {
-    const m = ((Math.floor(month || currentMonth) - 1) % 12 + 12) % 12 + 1;
+    const m = ((Math.floor(month == null ? currentMonth : month) - 1) % 12 + 12) % 12 + 1;
     if (zone.peak.includes(m)) return 1;
     if (zone.shoulder.includes(m)) return 0.45;
     return 0;
@@ -57,7 +57,7 @@
   // その月に表示すべき天候海域（強度つき）
   function getSeasonalZones(month) {
     return WEATHER_ZONES.map((z) => ({ ...z, intensity: z.maxIntensity * seasonalFactor(z, month) }))
-      .filter((z) => z.intensity >= 0.25);
+      .filter((z) => z.intensity >= 0.2); // 肩月の梅雨・冬季季節風も影響があるため表示する
   }
 
   function setMonth(month) {
