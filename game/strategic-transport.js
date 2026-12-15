@@ -101,12 +101,23 @@
       });
       syncBaseFuelTotal(targetBase);
 
-      if (def.airSupportKey && rngRandom() < (def.airSupportChance || 0.1) && airApi?.initBaseAirUnits) {
-        airApi.initBaseAirUnits(targetBase);
-        const curAir = Object.values(targetBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-        const cap = (targetBase.airbaseLv || 1) * 24;
-        if (curAir + 3 <= cap) {
-          targetBase.airUnits[def.airSupportKey] = (targetBase.airUnits[def.airSupportKey] || 0) + 3;
+      if ((def.airSupportKey || def.airSupportKeys) && rngRandom() < (def.airSupportChance || 0.1) && airApi?.initBaseAirUnits) {
+        // 供与機種は重み付き抽選。supplyFrom（供与開始年月）前の機種は候補から外す
+        const cand = (def.airSupportKeys || [[def.airSupportKey, 1]]).filter(([k]) => {
+          const spec = airApi.AIRCRAFT_TYPES?.[k]; if (!spec) return false;
+          const sf = spec.supplyFrom; if (!sf) return true;
+          return dateInfo.year > sf[0] || (dateInfo.year === sf[0] && dateInfo.month >= sf[1]);
+        });
+        if (cand.length) {
+          const totalW = cand.reduce((a, [, w]) => a + (w || 1), 0);
+          let roll = rngRandom() * totalW, pickKey = cand[0][0];
+          for (const [k, w] of cand) { roll -= (w || 1); if (roll <= 0) { pickKey = k; break; } }
+          airApi.initBaseAirUnits(targetBase);
+          const curAir = Object.values(targetBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+          const cap = (targetBase.airbaseLv || 1) * 24;
+          if (curAir + 3 <= cap) {
+            targetBase.airUnits[pickKey] = (targetBase.airUnits[pickKey] || 0) + 3;
+          }
         }
       }
     });

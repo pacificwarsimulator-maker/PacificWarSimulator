@@ -589,7 +589,7 @@
     const alive = (fleet?.ships || []).filter((s) => !s.sunk);
     if (!alive.length) return { heavyOilRatio: 1.0, dieselRatio: 0.0 };
     let dieselShips = 0, coalShare = 0;
-    const COAL_MIX={fuso_bb:0.5,ise_bb:0.5,kongo_1935_bb:0.4,nagato_bb:0.3,tenryu_cl:0.5,kuma_cl:0.4,ninghai_cl:1,yixian_cl:1,yingrui_cl:1};
+    const COAL_MIX={fuso_bb:0.5,ise_bb:0.5,kongo_1935_bb:0.4,nagato_bb:0.3,tenryu_cl:0.5,kuma_cl:0.4,ninghai_cl:1,yatsen_cl:1,yingswei_cl:1,haiyung_cl:1,haichi_cl:1};
     alive.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
       if (['SS', 'PB', 'APD'].includes(role)) dieselShips++;

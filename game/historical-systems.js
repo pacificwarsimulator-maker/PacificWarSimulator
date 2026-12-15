@@ -354,8 +354,8 @@ else if (/治安|警備|守備/.test(name)||men<3500) {key='garrison';label='治
 else if (/独立混成|旅団/.test(name)) {key='independent_brigade';label='独立混成旅団';quality=0.86;supply=0.8;artillery=0.6;mobility=0.75;}
 else if (men>=16000) {key='type_a_division';label='甲師団';quality=1.18;supply=1.35;artillery=1.15;mobility=0.9;}
 else if (men>=9000) {key='type_b_division';label='乙師団';quality=1.02;supply=1.05;artillery=0.9;mobility=0.82;}
-if (unit.owner==='CN' && /第87師|第88師|教導/.test(name)) quality=1.12;
-if (unit.owner==='CN' && /宋哲元|韓復榘|晋綏|広東|広西|川軍|陝西|馬家|滇軍/.test(name)) quality*=0.82;
+if (unit.owner==='CN' && /第87師|第88師|教導|中央軍|装甲部隊/.test(name)) quality=Math.max(quality,1.12);
+if (unit.owner==='CN' && /宋哲元|韓復榘|晋綏|広東|広西|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍|東北軍|張学良/.test(name)) quality*=0.82;
 if (unit.owner==='CCP') {quality=0.78;supply=0.55;mobility=1.05;}
 unit.templateKey=key; unit.templateLabel=label; unit.templateQuality=quality;
 unit.supplyDemandMul=supply; unit.artilleryFill=artillery; unit.mobilityMul=mobility;
@@ -499,7 +499,10 @@ function processTimeline(state,date,logs) {
 const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timelineDone)h.timelineDone={}; const once=(id,fn)=>{if(!h.timelineDone[id]){h.timelineDone[id]=true;fn();}};
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
-if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
+if (at(1935,10)) once('red_army_shaanbei1935',()=>{ h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,12); logs.push('紅軍が長征を終え陝北へ到達しました。陝甘寧辺区が共産党の根拠地となりつつあります。'); });
+if (at(1936,12)) once('xian_incident1936',()=>{ setPair(state,'CN','CCP',{alignment:'neutral'}); logs.push('西安事件: 張学良・楊虎城が蒋介石を拘束し、内戦停止と抗日統一戦線への転機となりました。'); });
+if (at(1937,1)) once('ccp_yanan1937',()=>{ const yb=(state.bases||[]).find(b=>b.id==='yanan'); if(yb&&yb.owner==='CN'&&!(yb.groundUnits||[]).some(u=>u.owner==='CCP')){ yb.owner='CCP'; yb.name='延安（陝甘寧辺区）'; yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN'); yb.airUnits={}; yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（八路軍基幹）',owner:'CCP',category:'infantry',manpower:6000,orgPct:92,equipment:{ccp_rifle_set:36,ccp_lmg:12,ccp_hmg:4,ccp_82mm_mortar:8,ccp_pack_horse:30,ccp_cavalry:4}}); assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb); logs.push('延安が共産党の根拠地となりました。紅軍主力が陝甘寧辺区へ集結しています。'); } });
+if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); setPair(state,'MAN','CN',{alignment:'hostile',war:true}); setPair(state,'MAN','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
 if (at(1939,9)) once('ww2_1939',()=>{ h.europe.ww2=true; setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); });
 if (at(1940,5)) once('de_nl_1940',()=>{ setPair(state,'DE','NL',{alignment:'hostile',war:true}); });
 if (at(1940,6)) once('it_war_1940',()=>{ ['UK','FR','AU'].forEach((x)=>setPair(state,'IT',x,{alignment:'hostile',war:true})); setPair(state,'FR','UK',{alignment:'neutral'}); });

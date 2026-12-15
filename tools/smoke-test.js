@@ -3210,5 +3210,59 @@ try {
 } catch (e) { check('全体総点検回帰', false, e.stack); }
 
 
+// === 中華民国軍・共産党軍 歴史考証と兵器実装 回帰 ===
+try {
+  const stCN = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const groundTypes = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+  const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  // 1935年初期配備に minYear>1935 の装備・機種が混入していない
+  const badGround = [];
+  stCN.bases.forEach((b) => (b.groundUnits || []).forEach((u) => Object.keys(u.equipment || {}).forEach((k) => {
+    const y = groundTypes[k]?.build?.minYear; if (y && y > 1935) badGround.push(`${b.id}:${k}(${y})`);
+  })));
+  check('中国軍: 1935年初期配備に1936年以降の陸上装備が混入しない', badGround.length === 0, badGround.join(','));
+  const badAir = [];
+  stCN.bases.forEach((b) => Object.keys(b.airUnits || {}).forEach((k) => {
+    const y = airTypes[k]?.build?.minYear; if (y && y > 1935) badAir.push(`${b.id}:${k}(${y})`);
+  }));
+  check('中国軍: 1935年初期配備に1936年以降の機種が混入しない', badAir.length === 0, badAir.join(','));
+  // CN/CCP 陸上生産カタログが空でない
+  const cnGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CN');
+  const ccpGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CCP');
+  check('中国軍: CN陸上生産カタログが存在する', cnGroundCat.length >= 15, `CN=${cnGroundCat.length}`);
+  check('共産党軍: CCP陸上生産カタログが軽装備のみで存在する', ccpGroundCat.length >= 5
+    && ccpGroundCat.every((e) => !/t26|panzer|vickers|cv35|_aa|_at/.test(e.weaponKey)), `CCP=${ccpGroundCat.length}`);
+  // 供与機はCN国内量産不可、ホーク系は生産可
+  const cnAirCat = world.AIRCRAFT_BUILD_CATALOG.filter((e) => e.owner === 'CN').map((e) => e.airKey);
+  check('中国空軍: 供与機は国内量産カタログに入らない',
+    !cnAirCat.includes('i16_cn') && !cnAirCat.includes('p40b_avg') && !cnAirCat.includes('p40_e')
+    && cnAirCat.includes('hawk_2') && cnAirCat.includes('hawk_3'), cnAirCat.join(','));
+  // 援蒋ルート供与機種が実在し、史実外機種（F2A/F4F）が残っていない
+  const aidKeys = world.AID_CHIANG_ROUTES.flatMap((r) => (r.airSupportKeys || [[r.airSupportKey, 1]]).map(([k]) => k));
+  check('援蒋ルート: 供与機種が全て実在しF2A/F4Fを含まない',
+    aidKeys.every((k) => airTypes[k]) && !aidKeys.includes('f2a_buffalo') && !aidKeys.includes('f4f_4'), aidKeys.join(','));
+  // 中央軍の厚みと張学良・装甲部隊の存在
+  const cnMen = stCN.bases.flatMap((b) => b.groundUnits || []).filter((u) => u.owner === 'CN')
+    .reduce((a, u) => a + (u.manpower || 0), 0);
+  const allNames = stCN.bases.flatMap((b) => b.groundUnits || []).map((u) => u.name).join(' ');
+  check('中国軍: 1935年CN総兵力が集約規模を維持し中央軍・東北軍が実在する',
+    cnMen > 200000 && /中央軍/.test(allNames) && /張学良/.test(allNames) && /装甲部隊/.test(allNames), `CN=${cnMen}`);
+  // CCP出現イベント（1937年1月に延安がCCP化し紅軍が配置される）
+  const stCCP = world.createStrategicScenarioState('long_1935_01_01', 'JP'); const hist = globalThis.SolomonHistorical;
+  hist.processHistoricalSystems(stCCP, { year: 1937, month: 1 }, []);
+  const yanan = stCCP.bases.find((b) => b.id === 'yanan');
+  check('共産党軍: 1937年に延安がCCP根拠地化し紅軍が配置される',
+    yanan.owner === 'CCP' && (yanan.groundUnits || []).some((u) => u.owner === 'CCP' && u.manpower >= 3000),
+    `owner=${yanan.owner} units=${(yanan.groundUnits || []).length}`);
+  // 1937年開戦でMANも交戦状態
+  hist.processHistoricalSystems(stCCP, { year: 1937, month: 7 }, []);
+  check('中国戦線: 1937年開戦で満州国軍もCN/CCPと交戦状態になる',
+    hist.isWarPair('MAN', 'CN', stCCP) && hist.isWarPair('MAN', 'CCP', stCCP));
+  // 旧式中国艦は建造不可、寧海級のみ建造可
+  const shipCat = world.SHIP_BUILD_CATALOG.filter((e) => e.owner === 'CN').map((e) => e.classKey);
+  check('中国海軍: 建造可は寧海級のみで旧式艦は初期配備専用',
+    shipCat.length === 1 && shipCat[0] === 'ninghai_cl', shipCat.join(','));
+} catch (e) { check('中国軍回帰', false, e.stack); }
+
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
