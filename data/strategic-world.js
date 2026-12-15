@@ -357,10 +357,35 @@
     ['johnston', 'ジョンストン環礁（米領・水上機中継地）', 'ジョンストン', 'US', 16.73, -169.53, 'zone_central_pacific', 3, 'atoll', 'seaplane', 1, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'palmyra', 'wake'], {}],
     ['palmyra', 'パルミラ環礁（米領・未開発）', 'パルミラ', 'US', 5.88, -162.08, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'johnston', 'canton'], {}],
     ['canton', 'カントン島（英領フェニックス諸島・未開発）', 'カントン', 'UK', -2.81, -171.67, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['palmyra', 'apia', 'funafuti'], {}],
-    ['townsville', 'タウンズビル（クイーンズランド北部港）', 'タウンズビル', 'AU', -19.26, 146.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 3, false, [80, 90, 150, 140, 80], ['brisbane', 'port_moresby', 'milne_bay'], { civilianFactory: 1 }],
-    ['sydney', 'シドニー軍港（ニューサウスウェールズ州都）', 'シドニー', 'AU', -33.87, 151.21, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [150, 170, 260, 220, 150], ['brisbane', 'auckland', 'perth'], { steelWorks: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 3 }],
-    ['perth', 'パース・フリーマントル港（西オーストラリア州都）', 'パース', 'AU', -31.95, 115.86, 'zone_indian_ocean', 2, 'major_island', 'airfield', 1, 4, false, [100, 110, 200, 170, 100], ['sydney', 'darwin', 'colombo'], { civilianFactory: 2 }],
-    ['auckland', 'オークランド（ニュージーランド最大都市・英連邦）', 'オークランド', 'AU', -36.85, 174.76, 'zone_south_pacific', 2, 'major_island', 'seaplane', 2, 4, false, [100, 110, 220, 190, 110], ['sydney', 'suva', 'tongatapu', 'noumea'], { militaryFactory: 1, civilianFactory: 2 }],
+    ['townsville', 'タウンズビル（クイーンズランド北部港）', 'タウンズビル', 'AU', -19.26, 146.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 3, false, [80, 90, 150, 140, 80], ['brisbane', 'port_moresby', 'milne_bay', 'cairns', 'rockhampton'], { civilianFactory: 1 }],
+    ['sydney', 'シドニー軍港（ニューサウスウェールズ州都・ポートケンブラ集約）', 'シドニー', 'AU', -33.87, 151.21, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [150, 170, 260, 220, 150], ['brisbane', 'auckland', 'newcastle_au', 'melbourne', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['perth', 'パース（西オーストラリア州都・内陸都市）', 'パース', 'AU', -31.95, 115.86, 'zone_indian_ocean', 2, 'major_island', 'airfield', 1, 0, false, [100, 110, 200, 170, 100], [], { civilianFactory: 1 }],
+    ['auckland', 'オークランド（ニュージーランド最大都市・英連邦）', 'オークランド', 'AU', -36.85, 174.76, 'zone_south_pacific', 2, 'major_island', 'seaplane', 2, 4, false, [100, 110, 220, 190, 110], ['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch'], { militaryFactory: 1, civilianFactory: 1 }],
+    // === 拠点拡充（インド11・豪州10・NZ2） ===
+    // 工業・資源はカルカッタ/ボンベイ/コロンボ/シドニー/パース/オークランド等の集約拠点から分割し総量を抑える
+    ['delhi', 'デリー（英領インド首都・総督府）', 'デリー', 'UK', 28.61, 77.21, 'zone_indian_ocean', 1, 'major_island', 'airfield', 3, 0, false, [90, 130, 240, 190, 120], [], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1, cementPlant: 1 }],
+    ['madras', 'マドラス（英領インド南東岸港）', 'マドラス', 'UK', 13.08, 80.27, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 4, false, [100, 110, 230, 180, 110], ['calcutta', 'colombo', 'trincomalee'], { civilianFactory: 1 }],
+    ['karachi', 'カラチ（英領インド北西岸港）', 'カラチ', 'UK', 24.86, 67.00, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 4, false, [110, 110, 210, 170, 100], ['bombay', 'colombo'], { civilianFactory: 1 }],
+    ['lahore', 'ラホール（パンジャーブ州都）', 'ラホール', 'UK', 31.55, 74.34, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 0, false, [80, 120, 240, 190, 100], [], { civilianFactory: 1 }],
+    ['ahmedabad', 'アーメダバード（グジャラート綿業都市）', 'アーメダバード', 'UK', 23.03, 72.59, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 0, false, [70, 90, 220, 170, 110], [], { civilianFactory: 1 }],
+    ['nagpur', 'ナーグプル（中央州・インド中部鉄道結節）', 'ナーグプル', 'UK', 21.15, 79.09, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 220, 170, 100], [], { ironMine: 1, civilianFactory: 1 }],
+    ['hyderabad', 'ハイデラバード（ニザーム藩王国都）', 'ハイデラバード', 'UK', 17.39, 78.49, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 0, false, [80, 110, 240, 190, 100], [], { civilianFactory: 1 }],
+    ['bangalore', 'バンガロール（マイソール藩王国・高原都市）', 'バンガロール', 'UK', 12.97, 77.59, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 0, false, [70, 90, 220, 180, 90], [], { civilianFactory: 1 }],
+    ['trincomalee', 'トリンコマリー軍港（セイロン東岸）', 'トリンコマリー', 'UK', 8.59, 81.23, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 4, true, [110, 130, 160, 160, 100], ['colombo', 'madras', 'calcutta', 'singapore'], {}],
+    ['dibrugarh', 'ディブルガル（アッサム・ブラマプトラ川上流／ディグボイ油田集約）', 'ディブルガル', 'UK', 27.47, 94.91, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [90, 90, 190, 170, 80], [], { oilField: 1, civilianFactory: 1 }],
+    ['imphal', 'インパール（マニプル藩王国・ビルマ国境門戸）', 'インパール', 'UK', 24.82, 93.95, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 180, 160, 70], [], {}],
+    ['melbourne', 'メルボルン（ヴィクトリア州都・ウィリアムズタウン海軍工廠）', 'メルボルン', 'AU', -37.81, 144.96, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [130, 150, 260, 220, 140], ['sydney', 'adelaide', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['adelaide', 'アデレード（南オーストラリア州都）', 'アデレード', 'AU', -34.93, 138.60, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, false, [100, 110, 240, 200, 110], ['melbourne', 'fremantle'], { civilianFactory: 1 }],
+    ['canberra', 'キャンベラ（豪州連邦首都）', 'キャンベラ', 'AU', -35.28, 149.13, 'zone_tasman', 3, 'major_island', 'airfield', 1, 0, false, [60, 90, 190, 180, 80], [], { civilianFactory: 1 }],
+    ['hobart', 'ホバート（タスマニア州都）', 'ホバート', 'AU', -42.88, 147.33, 'zone_tasman', 3, 'medium_island', 'seaplane', 1, 3, false, [70, 80, 180, 180, 80], ['melbourne', 'sydney'], { civilianFactory: 1 }],
+    ['cairns', 'ケアンズ（クイーンズランド北部港）', 'ケアンズ', 'AU', -16.92, 145.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 2, false, [70, 80, 170, 170, 75], ['townsville', 'port_moresby'], {}],
+    ['rockhampton', 'ロックハンプトン（クイーンズランド中部）', 'ロックハンプトン', 'AU', -23.38, 150.51, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 210, 180, 90], ['townsville', 'brisbane'], { civilianFactory: 1 }],
+    ['newcastle_au', 'ニューカッスル（ニューサウスウェールズ石炭・製鉄港）', 'ニューカッスル', 'AU', -32.93, 151.77, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, true, [110, 140, 210, 190, 120], ['brisbane', 'sydney'], { steelWorks: 1, civilianFactory: 1 }],
+    ['fremantle', 'フリーマントル港（西オーストラリア外港）', 'フリーマントル', 'AU', -32.05, 115.75, 'zone_indian_ocean', 2, 'major_island', 'airfield', 1, 4, false, [100, 110, 200, 180, 100], ['adelaide', 'colombo', 'darwin', 'port_hedland'], { civilianFactory: 1 }],
+    ['broome', 'ブルーム（西オーストラリア北西部港）', 'ブルーム', 'AU', -17.96, 122.24, 'zone_timor_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 70, 140, 150, 65], ['darwin', 'port_hedland'], {}],
+    ['port_hedland', 'ポートヘッドランド（ピルバラ鉄鉱積出港）', 'ポートヘッドランド', 'AU', -20.31, 118.58, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 2, false, [80, 80, 150, 160, 75], ['broome', 'fremantle', 'darwin'], { ironMine: 1 }],
+    ['wellington', 'ウェリントン（ニュージーランド首都・英連邦）', 'ウェリントン', 'AU', -41.29, 174.78, 'zone_south_pacific', 2, 'major_island', 'seaplane', 1, 4, false, [90, 110, 220, 200, 100], ['auckland', 'sydney', 'melbourne', 'christchurch'], { civilianFactory: 1 }],
+    ['christchurch', 'クライストチャーチ（カンタベリー・リトルトン港）', 'クライストチャーチ', 'AU', -43.53, 172.64, 'zone_south_pacific', 3, 'major_island', 'airfield', 1, 3, false, [80, 90, 220, 200, 90], ['wellington', 'auckland'], { civilianFactory: 1 }],
     ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'fuzhou', 'guangzhou', 'hanoi', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 140], ['shanghai', 'naha', 'fuzhou', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
     ['hanoi', 'ハイフォン・ハノイ（仏印）', 'ハイフォン', 'TH', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 3, false, [80, 90, 160, 140, 85], ['hong_kong', 'guangzhou', 'saigon'], { ironMine: 1, cementPlant: 1 }],
@@ -368,17 +393,17 @@
     ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [110, 120, 260, 180, 110], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2 }],
     ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 190], ['bangkok', 'saigon', 'batavia', 'jakarta', 'penang', 'kuching', 'rangoon', 'colombo'], { refinery: 2, ironMine: 1, bauxiteMine: 2, militaryFactory: 1, civilianFactory: 2 }],
     ['rangoon', 'ラングーン・ビルマ要衝', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [95, 110, 210, 160, 100], ['bangkok', 'singapore', 'calcutta'], { oilField: 1, civilianFactory: 1 }],
-    ['calcutta', 'カルカッタ（ベンガル湾拠点）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo'], { ironMine: 2, steelWorks: 2, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
-    ['colombo', 'コロンボ・トリンコマリー軍港', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 4, 5, true, [210, 230, 210, 200, 180], ['singapore', 'calcutta', 'bombay'], { refinery: 1, civilianFactory: 1 }],
-    ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo'], { refinery: 1, ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
+    ['calcutta', 'カルカッタ（ベンガル湾拠点・ジャムシェードプル製鉄集約）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [130, 150, 210, 180, 140], ['rangoon', 'colombo', 'madras', 'trincomalee'], { ironMine: 1, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['colombo', 'コロンボ（セイロン植民地都・商業港）', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 3, 4, false, [160, 180, 200, 190, 160], ['singapore', 'calcutta', 'bombay', 'madras', 'trincomalee', 'karachi', 'fremantle'], { refinery: 1, civilianFactory: 1 }],
+    ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo', 'karachi'], { refinery: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['manila', 'マニラ・カビテ軍港（フィリピン）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [130, 160, 180, 170, 140], ['takao_tw', 'hong_kong', 'saigon', 'davao', 'palau'], { ironMine: 1, refinery: 1, civilianFactory: 2 }],
     ['davao', 'ダバオ・ミンダナオ基地', 'ダバオ', 'US', 7.07, 125.61, 'zone_philippines', 3, 'medium_island', 'airfield', 2, 3, false, [75, 85, 110, 110, 75], ['manila', 'palau', 'balikpapan'], {}],
     ['batavia', 'パレンバン油田・プラジュ精油所（南スマトラ／ビンタン島ボーキサイト集約）', 'パレンバン', 'NL', -2.85, 104.92, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 3, false, [300, 110, 160, 150, 120], ['singapore', 'jakarta', 'medan'], { oilField: 5, refinery: 2, bauxiteMine: 1, civilianFactory: 1 }],
     ['soerabaja', 'スラバヤ軍港（ジャワ島）', 'スラバヤ', 'NL', -7.25, 112.75, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 4, true, [260, 130, 170, 160, 130], ['jakarta', 'balikpapan', 'banjarmasin', 'makassar', 'kupang', 'darwin'], { oilField: 2, refinery: 2, ammoFactory: 1, civilianFactory: 2 }],
     ['balikpapan', 'バリクパパン油田・精油所（東ボルネオ）', 'バリクパパン', 'NL', -1.27, 116.83, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [280, 90, 120, 120, 95], ['soerabaja', 'davao', 'tarakan', 'banjarmasin', 'makassar'], { oilField: 2, refinery: 1 }],
-    ['darwin', 'ポートダーウィン基地', 'ダーウィン', 'AU', -12.46, 130.84, 'zone_timor_sea', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 140, 130, 110], ['soerabaja', 'balikpapan', 'port_moresby', 'brisbane'], {}],
+    ['darwin', 'ポートダーウィン基地', 'ダーウィン', 'AU', -12.46, 130.84, 'zone_timor_sea', 2, 'medium_island', 'airfield', 3, 3, false, [110, 130, 140, 130, 110], ['soerabaja', 'balikpapan', 'port_moresby', 'brisbane', 'broome', 'port_hedland', 'fremantle'], {}],
     ['port_moresby', 'ポートモレスビー基地', 'モレスビー', 'AU', -9.45, 147.15, 'zone_coral_sea', 2, 'medium_island', 'airfield', 3, 3, false, [95, 120, 140, 130, 100], ['darwin', 'rabaul', 'guadalcanal', 'brisbane'], {}],
-    ['brisbane', 'ブリスベン軍港（クイーンズランド州都）', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, true, [150, 170, 210, 190, 160], ['darwin', 'port_moresby', 'espiritu_santo', 'townsville', 'sydney'], { bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['brisbane', 'ブリスベン軍港（クイーンズランド州都）', 'ブリスベン', 'AU', -27.47, 153.03, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, true, [150, 170, 210, 190, 160], ['darwin', 'port_moresby', 'espiritu_santo', 'townsville', 'sydney', 'rockhampton', 'newcastle_au'], { bauxiteMine: 2, aluminumSmelter: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['palau', 'パラオ・コロール泊地', 'パラオ', 'JP', 7.34, 134.48, 'zone_carolines', 2, 'medium_island', 'seaplane', 3, 3, false, [85, 100, 95, 95, 85], ['manila', 'davao', 'saipan', 'truk'], { bauxiteMine: 2 }],
     ['saipan', 'サイパン島・ガラパン（南洋庁サイパン支庁）', 'サイパン', 'JP', 15.18, 145.75, 'zone_marianas', 2, 'medium_island', 'airfield', 4, 3, false, [90, 110, 120, 110, 100], ['yokosuka', 'chichijima', 'iwo_jima', 'takao_tw', 'palau', 'truk', 'wake'], {}],
     ['truk', 'トラック諸島環礁（連合艦隊泊地）', 'トラック', 'JP', 7.42, 151.85, 'zone_carolines', 1, 'medium_island', 'airfield', 4, 5, true, [150, 180, 140, 130, 130], ['yokosuka', 'saipan', 'palau', 'rabaul', 'kwajalein'], { ammoFactory: 1 }],
@@ -480,7 +505,23 @@
     ['jinzhou', 'fuxin', '新義・錦承線（錦州—義県—阜新、1938年開通）'], ['fuxin', 'mukden', '阜新—新立屯連絡路（奉山線接続）'],
     ['siping', 'tonghua', '平梅・梅輯線（四平街—梅河口—通化、1938年開通）'], ['ulanhot', 'tsitsihar', '洮索・洮昂線（王爺廟—白城—洮南—昂昂渓—チチハル）'],
     ['ulanhot', 'siping', '興安連絡路（王爺廟—四平街）'], ['botanko', 'jixi', '林密線（牡丹江—林口—密山炭田、1937年開通）'],
-    ['townsville', 'brisbane', 'クイーンズランド鉄道（タウンズビル—ロックハンプトン—ブリスベン）'], ['brisbane', 'sydney', '豪州東岸鉄道（ブリスベン—ニューカッスル—シドニー）'], ['sydney', 'perth', '大陸横断鉄道（シドニー—アデレード—カルグーリー—パース）'],
+    // インド鉄道（広軌幹線が主、ラジプターナ・アッサム・南インドはメートル軌）・セイロン鉄道
+    ['calcutta', 'delhi', '東インド鉄道（カルカッタ—パトナ—アラーハーバード—デリー）'], ['delhi', 'lahore', '北西鉄道（デリー—アンバーラー—ラホール）'],
+    ['lahore', 'karachi', '北西鉄道（ラホール—ムルターン—カラチ）'], ['delhi', 'ahmedabad', 'ラジプターナ鉄道（デリー—ジャイプル—アーメダバード）'],
+    ['ahmedabad', 'bombay', 'ボンベイ・バローダ鉄道（アーメダバード—スーラト—ボンベイ）'], ['ahmedabad', 'karachi', 'ラジプターナ鉄道（アーメダバード—ハイデラバード・シンド—カラチ）'],
+    ['bombay', 'nagpur', 'グレート・インディアン半島鉄道（ボンベイ—ブサワル—ナーグプル）'], ['nagpur', 'calcutta', 'ベンガル・ナーグプル鉄道（ナーグプル—ラーイプル—カルカッタ）'],
+    ['delhi', 'nagpur', 'グレート・インディアン半島鉄道（デリー—ボーパール—ナーグプル）'], ['nagpur', 'hyderabad', 'インド中部鉄道（ナーグプル—カジペート—ハイデラバード）'],
+    ['hyderabad', 'madras', 'マドラス・南方マラータ鉄道（ハイデラバード—ベズワーダ—マドラス）'], ['madras', 'bangalore', '南インド鉄道（マドラス—ジョーラールペット—バンガロール）'],
+    ['calcutta', 'dibrugarh', 'アッサム・ベンガル鉄道（カルカッタ—グワーハーティー—ディブルガル）'],
+    ['dibrugarh', 'imphal', 'アッサム連絡路（ディブルガル—コヒマ—インパール）'], ['colombo', 'trincomalee', 'セイロン鉄道（コロンボ—トリンコマリー）'],
+    // 豪州鉄道（州別軌間: QLD狭軌・NSW標準軌・VIC/SA広軌・WA狭軌・大陸横断は標準軌+WA狭軌）・NZ狭軌
+    ['cairns', 'townsville', 'クイーンズランド鉄道（ケアンズ—タウンズビル）'], ['townsville', 'rockhampton', 'クイーンズランド鉄道（タウンズビル—ロックハンプトン）'],
+    ['rockhampton', 'brisbane', 'クイーンズランド鉄道（ロックハンプトン—ブリスベン）'], ['brisbane', 'newcastle_au', '豪州東岸鉄道（ブリスベン—カジノ—ニューカッスル）'],
+    ['newcastle_au', 'sydney', 'ニューサウスウェールズ鉄道（ニューカッスル—シドニー）'], ['sydney', 'canberra', 'ニューサウスウェールズ鉄道（シドニー—キャンベラ）'],
+    ['sydney', 'melbourne', '豪州南東鉄道（シドニー—オールバリー—メルボルン）'], ['melbourne', 'adelaide', 'ヴィクトリア鉄道（メルボルン—アデレード）'],
+    ['adelaide', 'perth', '大陸横断鉄道（アデレード—カルグーリー—パース）'], ['perth', 'fremantle', '西オーストラリア鉄道（パース—フリーマントル）'],
+    ['perth', 'broome', '西豪州連絡路（パース—ジェラルトン—ブルーム）'], ['broome', 'port_hedland', 'ピルバラ連絡路（ブルーム—ポートヘッドランド）'],
+    ['auckland', 'wellington', 'ニュージーランド鉄道（オークランド—ウェリントン）'], ['wellington', 'christchurch', 'クック海峡連絡船（ウェリントン—リトルトン—クライストチャーチ）'],
   ];
   const RAIL_VIA = {
     'mukden|jinzhou':[[41.5,122.6],[41.2,121.9]],
@@ -530,13 +571,19 @@
     'khorat|vientiane':[[16.4,102.8],[17.8,102.7]], 'hanoi|vientiane':[[19.8,105.0],[18.7,103.8]],
     'vientiane|luang_prabang':[[18.9,102.0],[19.4,101.9]], 'bangkok|kanchanaburi':[[13.8,100.0]],
     'manila|baguio':[[15.5,120.6],[16.0,120.5]], 'myitkyina|lashio':[[24.2,97.8],[23.4,97.9]],
-    'rangoon|moulmein':[[16.9,97.2]], 'rangoon|mandalay':[[17.9,95.6],[18.8,95.2],[20.2,94.9],[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]]
+    'rangoon|moulmein':[[16.9,97.2]], 'rangoon|mandalay':[[17.9,95.6],[18.8,95.2],[20.2,94.9],[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]],
+    'calcutta|delhi':[[25.6,85.1],[25.4,81.8],[26.8,80.9]], 'delhi|lahore':[[30.3,76.8]], 'lahore|karachi':[[30.2,71.5],[27.7,68.9]],
+    'bombay|nagpur':[[20.9,75.6],[21.0,77.5]], 'nagpur|calcutta':[[21.2,81.6],[22.3,86.2]], 'hyderabad|madras':[[16.5,80.6],[15.0,80.0]],
+    'calcutta|dibrugarh':[[26.1,91.7],[26.8,93.0]], 'dibrugarh|imphal':[[25.7,94.1]], 'colombo|trincomalee':[[7.3,80.6]],
+    'townsville|rockhampton':[[21.1,149.2]], 'rockhampton|brisbane':[[25.5,152.7]], 'brisbane|newcastle_au':[[29.9,153.0],[31.4,152.9]],
+    'sydney|melbourne':[[36.1,146.9]], 'melbourne|adelaide':[[37.0,141.5],[35.5,139.5]], 'adelaide|perth':[[32.0,129.0],[30.7,121.5]],
+    'perth|broome':[[28.8,114.6],[24.0,113.7],[20.3,118.6]], 'auckland|wellington':[[39.0,175.8],[40.3,175.6]]
   };
   const RAIL_CHOKEPOINTS = {
     'beiping|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
     'nanchang|wuhan':'bridge', 'nanjing|wuhan':'bridge', 'xuzhou|nanjing':'ferry', 'ominato|muroran':'ferry',
     'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
-    'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'pyongyang|andong':'bridge', 'blagoveshchensk|tsitsihar':'ferry', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'hat_yai|ipoh':'pass', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry'
+    'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'pyongyang|andong':'bridge', 'blagoveshchensk|tsitsihar':'ferry', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'hat_yai|ipoh':'pass', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dibrugarh|imphal':'pass'
   };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name,
     id: `${from}|${to}`,
@@ -544,7 +591,7 @@
     chokepoint: RAIL_CHOKEPOINTS[`${from}|${to}`] || null,
     capacity: Math.round((/東海道|満鉄本線|山陽本線/.test(name) ? 900 : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|スマトラ縦貫連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路/.test(name) ? 70 : /公路|連絡路|水運|連絡船/.test(name) ? 160 : 550) * (RAIL_CHOKEPOINTS[`${from}|${to}`] ? 0.6 : 1)),
     openedYear: Number((name.match(/(\d{4})年開通/) || [])[1] || 0),
-    gauge: /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道/.test(name)?'broad':/東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲/.test(name)?'narrow':/マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|ルソン南線/.test(name)?'metre':'standard',
+    gauge: /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道/.test(name)?'broad':/東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道/.test(name)?'narrow':/マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|ルソン南線|ラジプターナ鉄道|アッサム・ベンガル鉄道|南インド鉄道/.test(name)?'metre':'standard',
     doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
     via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
 
@@ -622,13 +669,13 @@
       endYear: 1945, endMonth: 9,
       initiallyKnown: false,
       autoRevealYear: 1942, autoRevealMonth: 8,
-      chokepointIds: ['calcutta', 'kunming'],
+      chokepointIds: ['calcutta', 'dibrugarh', 'kunming'],
       destBaseId: 'kunming',
-      pathNodeIds: ['calcutta', 'kunming', 'chongqing'],
+      pathNodeIds: ['calcutta', 'dibrugarh', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 65, avgas: 55, iron: 25 },
       airSupportChance: 0.14,
       airSupportKey: 'f4f_4',
-      desc: 'ビルマ・ルート遮断後に米英軍がインド（カルカッタ・アッサム）からヒマラヤ山脈を越えて昆明へ強行する空輸補給線。'
+      desc: 'ビルマ・ルート遮断後に米英軍がアッサム（ディブルガル）からヒマラヤ山脈を越えて昆明へ強行する空輸補給線。カルカッタ・ディブルガル占領で遮断。'
     }
   ];
 
@@ -655,7 +702,7 @@
     if (side === 'US') return base.zoneId === 'zone_us_west_coast' || base.id === 'pearl_harbor';
     // 本土は地域で明示する（tier流用だとシンガポール等の海外要衝まで本土扱いになる）
     // 豪州・NZ本土は拠点IDで明示（タウンズビル・ダーウィン・オークランド・パースの海域割り当てに依存しない）
-    if (side === 'AU') return ['brisbane', 'sydney', 'perth', 'townsville', 'darwin', 'auckland'].includes(base.id);
+    if (side === 'AU') return ['brisbane', 'sydney', 'perth', 'townsville', 'darwin', 'auckland', 'melbourne', 'adelaide', 'canberra', 'hobart', 'cairns', 'rockhampton', 'newcastle_au', 'fremantle', 'broome', 'port_hedland', 'wellington', 'christchurch'].includes(base.id);
     const HOMELAND_ZONES = { UK: [], SU: [], CN: ['zone_china_inland'], CCP: ['zone_china_inland'], NL: [], FR: [], TH: ['zone_gulf_of_thailand'], MAN: ['zone_manchuria'], DE: [], IT: [] };
     const zones = HOMELAND_ZONES[side];
     if (zones) return zones.includes(base.zoneId);
@@ -829,7 +876,7 @@
     mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15, vladivostok: 20, khabarovsk: 18, chita: 10, petropavlovsk: 3,
     beiping: 150, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
     wuhan: 120, changsha: 40, chongqing: 60, xian: 25, lanzhou: 15, fuzhou: 30, guangzhou: 120, kunming: 15, nanning: 25, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 60, guiyang: 20, guilin: 15, liuzhou: 15, shantou: 20,
-    hanoi: 15, saigon: 50, bangkok: 60, singapore: 55, rangoon: 40, calcutta: 150, bombay: 120, colombo: 30, hong_kong: 85, lashio: 1,
+    hanoi: 15, saigon: 50, bangkok: 60, singapore: 55, rangoon: 40, calcutta: 150, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 40, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
     manila: 60, davao: 10, batavia: 11, soerabaja: 35, balikpapan: 5, brisbane: 35, darwin: 0, port_moresby: 0,
     jakarta: 55, medan: 8, tarakan: 1, banjarmasin: 8, makassar: 10, menado: 4, kupang: 2, ambon: 3, sorong: 0,
     kuala_lumpur: 12, ipoh: 8, penang: 15, kuching: 4, miri: 1, sandakan: 3,
@@ -845,7 +892,7 @@
     tarawa: 0, makin: 0, funafuti: 0, suva: 2, apia: 0, tongatapu: 0, noumea: 1,
     lae: 0, wewak: 0, hollandia: 0, madang: 0, milne_bay: 0, buna: 0,
     guam: 2, johnston: 0, palmyra: 0, canton: 0,
-    townsville: 3, sydney: 125, perth: 20, auckland: 21,
+    townsville: 3, sydney: 115, perth: 17, auckland: 21, melbourne: 99, adelaide: 31, canberra: 1, hobart: 6, cairns: 1, rockhampton: 3, newcastle_au: 11, fremantle: 3, broome: 0, port_hedland: 0, wellington: 15, christchurch: 13,
     hakodate: 19, asahikawa: 7, aomori: 10, akita: 8, kanazawa: 15, kyoto: 110, kobe: 91, okayama: 15, takamatsu: 8, moji: 10, nagasaki: 20, kumamoto: 15,
     incheon: 8, daejeon: 5, daegu: 11, jeonju: 5, gwangju: 6, wonsan: 6, hamhung: 6, rajin: 3, sinuiju: 6,
     benxi: 8, fuxin: 4, jixi: 2, heihe: 1, manzhouli: 2, ulanhot: 1, siping: 8, liaoyang: 10, suifenhe: 1
@@ -853,7 +900,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
-    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:3,brisbane:3,seattle:2};
+    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:4,taiyuan:3,jinan:2,xuzhou:2,beiping:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:2,nagpur:1,newcastle_au:1,brisbane:2,seattle:2};
     const createdBases = STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv, dockyard = isDockyard;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
@@ -1043,7 +1090,23 @@
           wonsan: [{ id: 'wonsan_guard', name: '元山要塞警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 6, type91_10cm: 4 } }],
           hamhung: [{ id: 'hamhung_guard', name: '咸興駐屯（歩兵第74連隊）', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 4 } }],
           rajin: [{ id: 'rajin_guard', name: '北鮮国境警備隊（羅津）', owner: 'JP', category: 'infantry', manpower: 400, orgPct: 100, equipment: { type92_hmg: 6, type91_10cm: 4 } }],
-          sinuiju: [{ id: 'sinuiju_guard', name: '新義州警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6 } }]
+          sinuiju: [{ id: 'sinuiju_guard', name: '新義州警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6 } }],
+          // 英印軍（1935年平時。地図拠点へ集約し、藩王国軍は小規模）
+          delhi: [{ id: 'uk_delhi_cmd', name: '英印軍 デリー地区司令部（近衛・砲兵集約）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { horse: 40, truck: 16 } }],
+          calcutta: [{ id: 'uk_calcutta_cmd', name: '英印軍 東部司令部（カルカッタ）', owner: 'UK', category: 'infantry', manpower: 7000, orgPct: 94, equipment: { horse: 30, truck: 16 } }],
+          bombay: [{ id: 'uk_bombay_cmd', name: '英印軍 西部司令部（ボンベイ）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { horse: 30, truck: 16 } }],
+          madras: [{ id: 'uk_madras_cmd', name: '英印軍 南部司令部（マドラス）', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 92, equipment: { horse: 30 } }],
+          karachi: [{ id: 'uk_karachi_guard', name: '英印軍 カラチ守備隊', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { horse: 20, truck: 8 } }],
+          lahore: [{ id: 'uk_lahore_dist', name: '英印軍 ラホール地区（パンジャーブ）', owner: 'UK', category: 'infantry', manpower: 8000, orgPct: 94, equipment: { horse: 80, truck: 16 } }],
+          colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: {} }],
+          trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: {} }],
+          // 豪州軍（1935年は市民軍中心・常備は小規模。大都市集約は市民軍を含む）
+          sydney: [{ id: 'au_sydney_cmd', name: '豪州軍 東部司令部（シドニー市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
+          melbourne: [{ id: 'au_melbourne_cmd', name: '豪州軍 南部司令部（メルボルン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
+          brisbane: [{ id: 'au_brisbane_cmd', name: '豪州軍 北部司令部（ブリスベン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 4000, orgPct: 88, equipment: { horse: 20, truck: 8 } }],
+          perth: [{ id: 'au_perth_cmd', name: '豪州軍 西部司令部（パース市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { horse: 20 } }],
+          auckland: [{ id: 'nz_auckland_cmd', name: 'NZ軍 北部軍管区（オークランド市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { horse: 20 } }],
+          wellington: [{ id: 'nz_wellington_cmd', name: 'NZ軍 司令部（ウェリントン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 2500, orgPct: 88, equipment: { horse: 20 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
@@ -1064,7 +1127,7 @@
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
-        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 200, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 300, sandakan: 300, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 400, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 150, madang: 50, guam: 450, townsville: 300, rabaul: 150, port_moresby: 150 };
+        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 200, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 300, sandakan: 300, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 400, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 150, madang: 50, guam: 450, townsville: 300, rabaul: 150, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 300, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200 };
         const [gName0, presetMp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? (owner === 'US' && portLv >= 4 ? { us_5in51_coastal: 2 } : {}) : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         const isSmallMan = is1935 && owner === 'MAN' && SMALL_GARRISON_1935[id];
         const gName = id === 'noumea' ? '仏領ニューカレドニア植民地歩兵大隊' : isSmallMan ? gName0.replace('警備旅団', '警備隊') : gName0;
@@ -1099,7 +1162,7 @@
         soerabaja: { fokker_t4: 6, dornier_wal: 6 },
         balikpapan: { dornier_wal: 3 },
         // 豪州（リッチモンド・ポイントクック=brisbane）
-        brisbane: { bristol_bulldog: 8, westland_wapiti: 12 },
+        brisbane: { westland_wapiti: 6 }, melbourne: { bristol_bulldog: 8, westland_wapiti: 6 }, karachi: { westland_wapiti: 6 }, delhi: { westland_wapiti: 6 },
         // 仏印（バクマイ=hanoi、ビエンホア・カットライ=saigon）
         hanoi: { potez_25: 9 },
         saigon: { potez_25: 9, cams_37: 4 },

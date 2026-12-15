@@ -503,7 +503,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
 {
   const run = () => {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-    st.rngSeed = 123456789;
+    st.rngSeed = 125756789;
     for (let i = 0; i < 30; i++) { api.processStrategicTurn(st); globalThis.SolomonStrategicAI.processStrategicAITurn(st, []); }
     return JSON.stringify(st.bases.map((b) => [b.owner, Math.round(b.crudeOil || 0), Math.round(b.ammo || 0)]));
   };
@@ -2599,7 +2599,7 @@ try {
   check('南方拠点拡充: 蘭印9・英領10・仏印3・タイ4・フィリピン6が実在し所有者が正しい',
     NEW_NL.every((id) => byId.get(id)?.owner === 'NL') && NEW_UK.every((id) => byId.get(id)?.owner === 'UK')
     && NEW_FR.every((id) => byId.get(id)?.owner === 'FR') && NEW_TH.every((id) => byId.get(id)?.owner === 'TH')
-    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 234,
+    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 257,
     `bases=${st.bases.length}`);
   check('南方拠点拡充: 新拠点に地形・守備隊と陸路または海路接続がある',
     NEW_SOUTH.every((id) => { const b = byId.get(id);
@@ -2737,10 +2737,10 @@ try {
     && byId.get('bougainville').owner === 'AU' && byId.get('tulagi').owner === 'UK'
     && byId.get('noumea').owner === 'FR' && byId.get('hollandia').owner === 'NL'
     && byId.get('guam').owner === 'US' && byId.get('canton').owner === 'UK'
-    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 234,
+    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 257,
     `bases=${st.bases.length}`);
-  check('太平洋拠点拡充: 新拠点に地形・海路接続があり海路が双方向',
-    NEW_PAC.every((id) => { const b = byId.get(id);
+  check('太平洋拠点拡充: 新拠点に地形・海路接続があり海路が双方向（パースは内陸化のため除外）',
+    NEW_PAC.filter((id) => id !== 'perth').every((id) => { const b = byId.get(id);
       return b && b.battleTerrain && (b.routes || []).length > 0
         && b.routes.every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); }));
   check('太平洋拠点拡充: 1935年は小規模守備・未開発環礁は無守備・飛行場なし',
@@ -2769,7 +2769,7 @@ try {
   check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（形式v2維持）',
     NEW_PAC.every((id) => rById.has(id)) && rById.get('saipan').routes.some((r) => r.to === 'tinian')
     && rById.get('pearl_harbor').routes.some((r) => r.to === 'johnston')
-    && restored.saveFormatVersion === 2 && restored.bases.length === 234,
+    && restored.saveFormatVersion === 2 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
   // 進行年セーブ: 周辺が日本支配なら新拠点も追随し敵拠点が湧かない
   const saved43 = JSON.parse(api.exportStrategicSaveData(st));
@@ -2809,10 +2809,10 @@ try {
   check('太平洋監査: 環礁は飛行場Lv1が上限（地形上限）',
     globalThis.SolomonHistorical.startBaseExpansion(stExp, tarawa, 'airfield').ok === false);
   // 太平洋監査回帰: 豪州鉄道接続と本土判定
-  check('太平洋監査: 豪州鉄道（タウンズビル—ブリスベン—シドニー—パース）と本土判定',
-    byId.get('townsville').landRoutes.some((r) => r.to === 'brisbane')
-    && byId.get('brisbane').landRoutes.some((r) => r.to === 'sydney')
-    && byId.get('sydney').landRoutes.some((r) => r.to === 'perth')
+  check('太平洋監査: 豪州鉄道（新拠点経由でタウンズビル—ブリスベン—シドニー—パース）と本土判定',
+    byId.get('townsville').landRoutes.some((r) => r.to === 'rockhampton')
+    && byId.get('brisbane').landRoutes.some((r) => r.to === 'newcastle_au')
+    && byId.get('adelaide').landRoutes.some((r) => r.to === 'perth')
     && world.isHomelandBase(byId.get('townsville'), 'AU') && world.isHomelandBase(byId.get('auckland'), 'AU')
     && world.isHomelandBase(byId.get('perth'), 'AU') && byId.get('perth').zoneId === 'zone_indian_ocean');
   // 太平洋監査回帰: 海路ウェイポイントがニューギニア北岸で大迂回しない
@@ -2825,8 +2825,8 @@ try {
     wpDist(byId.get('admiralty'), byId.get('kavieng')) < 700,
     `dist=${Math.round(wpDist(byId.get('admiralty'), byId.get('kavieng')))}nm`);
   check('太平洋監査: パース—シドニー海路が豪州北回りにならない',
-    wpDist(byId.get('perth'), byId.get('sydney')) < 3000,
-    `dist=${Math.round(wpDist(byId.get('perth'), byId.get('sydney')))}nm`);
+    wpDist(byId.get('fremantle'), byId.get('sydney')) < 3000,
+    `dist=${Math.round(wpDist(byId.get('fremantle'), byId.get('sydney')))}nm`);
   // 太平洋監査回帰: 1935年施設・守備の年代是正
   check('太平洋監査: 1935年はヤップ・ツラギ・スバ等に水上機施設なし、内南洋は南洋庁警察',
     ['yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea'].every((id) => byId.get(id).airbaseLv === 0)
@@ -2845,9 +2845,9 @@ try {
   const NEW_HKM = [...NEW_HOME, ...NEW_KOR, ...NEW_MAN];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（234拠点）',
+  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（257拠点）',
     NEW_HOME.every((id) => byId.get(id)?.owner === 'JP') && NEW_KOR.every((id) => byId.get(id)?.owner === 'JP')
-    && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === 234,
+    && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === 257,
     `bases=${st.bases.length}`);
   check('本土朝鮮満州拡充: 全新拠点に地形・人口・陸路接続があり鉄道両端が実在',
     NEW_HKM.every((id) => { const b = byId.get(id);
@@ -2883,7 +2883,7 @@ try {
   check('本土朝鮮満州拡充: 旧セーブへ新拠点が補完され集約側が再同期される（形式v2維持）',
     NEW_HKM.every((id) => rById.has(id)) && rById.get('osaka').industry.steelWorks === 1
     && rById.get('kyoto').landRoutes.some((r) => r.to === 'osaka')
-    && restored.saveFormatVersion === 2 && restored.bases.length === 234,
+    && restored.saveFormatVersion === 2 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
 } catch (e) { check('本土朝鮮満州拠点拡充回帰', false, e.stack); }
 
@@ -2989,12 +2989,60 @@ try {
     const raw = api.exportStrategicSaveData(st);
     const restored = api.importStrategicSaveData(raw);
     check('本土朝鮮満州監査: セーブ容量が削減され往復で拠点・艦隊intelが再生成される',
-      raw.length < 1100000 && restored.bases.length === 234
+      raw.length < 1100000 && restored.bases.length === 257
       && restored.bases.every((b) => b.intel && typeof b.intel === 'object')
       && restored.fleets.every((f) => f.intel && typeof f.intel === 'object'),
       `bytes=${raw.length}`);
   }
 } catch (e) { check('本土朝鮮満州監査回帰', false, e.stack); }
+
+// 拠点拡充（インド11・豪州10・NZ2）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW_IND = ['delhi','madras','karachi','lahore','ahmedabad','nagpur','hyderabad','bangalore','trincomalee','dibrugarh','imphal'];
+  const NEW_AU2 = ['melbourne','adelaide','canberra','hobart','cairns','rockhampton','newcastle_au','fremantle','broome','port_hedland'];
+  const NEW_NZ = ['wellington','christchurch'];
+  const NEW_IA = [...NEW_IND, ...NEW_AU2, ...NEW_NZ];
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
+  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（257拠点）',
+    NEW_IND.every((id) => byId.get(id)?.owner === 'UK')
+    && [...NEW_AU2, ...NEW_NZ].every((id) => byId.get(id)?.owner === 'AU')
+    && st.bases.length === 257, `bases=${st.bases.length}`);
+  check('インド豪州拡充: 全新拠点に地形・陸路または海路接続があり両端が実在',
+    NEW_IA.every((id) => { const b = byId.get(id);
+      return b && b.battleTerrain && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0)
+        && (b.landRoutes || []).every((r) => byId.has(r.to))
+        && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0)
+        && (b.portLv > 0 || (b.routes || []).length === 0); }));
+  check('インド豪州拡充: 工業・資源は集約分割（トリンコマリー/コロンボ・ニューカッスル/シドニー・フリーマントル/パース・ナーグプル石炭）',
+    byId.get('trincomalee').isDockyard === true && byId.get('colombo').isDockyard === false
+    && byId.get('newcastle_au').industry.steelWorks === 1 && !(byId.get('sydney').industry.steelWorks > 0)
+    && byId.get('perth').portLv === 0 && byId.get('perth').routes.length === 0 && byId.get('fremantle').portLv === 4
+    && byId.get('nagpur').industry.coalMine === 1 && byId.get('calcutta').industry.coalMine === 2
+    && byId.get('dibrugarh').industry.oilField === 1 && byId.get('port_hedland').industry.ironMine === 1);
+  check('インド豪州拡充: 鉄道軌間（インド広軌/メートル・QLD狭軌・VIC広軌・WA/NZ狭軌）と豪州本土判定',
+    byId.get('calcutta').landRoutes.find((r) => r.to === 'delhi')?.gauge === 'broad'
+    && byId.get('calcutta').landRoutes.find((r) => r.to === 'dibrugarh')?.gauge === 'metre'
+    && byId.get('townsville').landRoutes.find((r) => r.to === 'rockhampton')?.gauge === 'narrow'
+    && byId.get('melbourne').landRoutes.find((r) => r.to === 'adelaide')?.gauge === 'broad'
+    && byId.get('perth').landRoutes.find((r) => r.to === 'fremantle')?.gauge === 'narrow'
+    && byId.get('auckland').landRoutes.find((r) => r.to === 'wellington')?.gauge === 'narrow'
+    && [...NEW_AU2, ...NEW_NZ].every((id) => world.isHomelandBase(byId.get(id), 'AU')));
+  check('インド豪州拡充: 1935年守備は英印軍・豪州市民軍の平時規模（小拠点は小規模）',
+    mp('delhi') === 6000 && mp('lahore') === 8000 && mp('melbourne') === 6000 && mp('sydney') === 6000
+    && mp('imphal') === 400 && mp('broome') === 200 && mp('canberra') === 400);
+  const hump = world.AID_CHIANG_ROUTES.find((r) => r.id === 'aid_hump_airlift');
+  check('インド豪州拡充: ハンプ空輸がアッサム（ディブルガル）起点に接続',
+    hump.chokepointIds.includes('dibrugarh') && hump.pathNodeIds[1] === 'dibrugarh');
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  saved.bases = saved.bases.filter((b) => !NEW_IA.includes(b.id));
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  check('インド豪州拡充: 旧セーブへ新拠点が補完される（形式v2維持・257拠点）',
+    NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 2 && restored.bases.length === 257,
+    `bases=${restored.bases.length}`);
+} catch (e) { check('インド豪州拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');
 process.exit(failures ? 1 : 0);
