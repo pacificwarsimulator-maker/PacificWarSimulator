@@ -3229,7 +3229,9 @@ try {
   // CN/CCP 陸上生産カタログが空でない
   const cnGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CN');
   const ccpGroundCat = world.GROUND_BUILD_CATALOG.filter((e) => e.owner === 'CCP');
-  check('中国軍: CN陸上生産カタログが存在する', cnGroundCat.length >= 15, `CN=${cnGroundCat.length}`);
+  check('中国軍: CN陸上生産カタログは国内生産品のみ', cnGroundCat.length >= 5
+    && cnGroundCat.every((e) => !e.procurement || e.procurement.mode === 'domestic')
+    && !cnGroundCat.some((e) => /t26|panzer|vickers|cv35|lefh18|import_truck/.test(e.weaponKey)), `CN=${cnGroundCat.map((e) => e.weaponKey).join(',')}`);
   check('共産党軍: CCP陸上生産カタログが軽装備のみで存在する', ccpGroundCat.length >= 5
     && ccpGroundCat.every((e) => !/t26|panzer|vickers|cv35|_aa|_at/.test(e.weaponKey)), `CCP=${ccpGroundCat.length}`);
   // 供与機はCN国内量産不可、ホーク系は生産可
@@ -3258,6 +3260,51 @@ try {
   hist.processHistoricalSystems(stCCP, { year: 1937, month: 7 }, []);
   check('中国戦線: 1937年開戦で満州国軍もCN/CCPと交戦状態になる',
     hist.isWarPair('MAN', 'CN', stCCP) && hist.isWarPair('MAN', 'CCP', stCCP));
+  // 調達区分: 輸入・供与・鹵獲品は国内生産に入らず、納入は港湾・援蒋ルートに連動する
+  const transport = globalThis.SolomonStrategicTransport;
+  const cnImportKeys = Object.entries(groundTypes).filter(([, sp]) => sp.procurement?.mode === 'import').map(([k]) => k);
+  const cnAidKeys = Object.entries(groundTypes).filter(([, sp]) => sp.procurement?.mode === 'aid').map(([k]) => k);
+  check('中国調達: 輸入・供与の陸上装備に調達区分が付く', cnImportKeys.length >= 10 && cnAidKeys.length >= 5,
+    `import=${cnImportKeys.join(',')} aid=${cnAidKeys.join(',')}`);
+  const stProc = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  for (let i = 0; i < 240; i++) transport.processChinaProcurement(stProc, { year: 1936, month: 6 }, []);
+  check('中国調達: 平時に輸入港経由で輸入兵器が納入される',
+    (stProc.chinaProcurement.totals.import || 0) > 0, JSON.stringify(stProc.chinaProcurement.totals));
+  const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'].includes(b.id)) b.owner = 'JP'; });
+  for (let i = 0; i < 240; i++) transport.processChinaProcurement(stBlock, { year: 1938, month: 6 }, []);
+  check('中国調達: 輸入港を全て失うと輸入納入が止まる',
+    !(stBlock.chinaProcurement.totals.import > 0) && transport.chinaProcurementStatus(stBlock, { year: 1938, month: 6 }).importFactor === 0,
+    JSON.stringify(stBlock.chinaProcurement.totals));
+  const stAid = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stAid.aidRoutes.aid_northwest.active = true; stAid.aidRoutes.aid_northwest.blocked = false;
+  for (let i = 0; i < 240; i++) transport.processChinaProcurement(stAid, { year: 1938, month: 6 }, []);
+  const aidDelivered = stAid.chinaProcurement.totals.aidSU || 0;
+  stAid.aidRoutes.aid_northwest.active = false; stAid.aidRoutes.aid_northwest.blocked = true;
+  for (let i = 0; i < 240; i++) transport.processChinaProcurement(stAid, { year: 1938, month: 7 }, []);
+  check('中国調達: ソ連供与は西北ルート開通で届き遮断で止まる',
+    aidDelivered > 0 && (stAid.chinaProcurement.totals.aidSU || 0) === aidDelivered,
+    `aidSU=${aidDelivered}->${stAid.chinaProcurement.totals.aidSU}`);
+  const stBurma = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stBurma.aidRoutes.aid_burma_road.active = true; stBurma.aidRoutes.aid_burma_road.blocked = false;
+  for (let i = 0; i < 300; i++) transport.processChinaProcurement(stBurma, { year: 1943, month: 6 }, []);
+  check('中国調達: 米供与陸上装備はビルマ・ルート経由で届く',
+    (stBurma.chinaProcurement.totals.aidUS || 0) > 0, JSON.stringify(stBurma.chinaProcurement.totals));
+  // CCP鹵獲: 敵装備のある拠点を占領すると鹵獲装備が接収される
+  const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.processHistoricalSystems(stCap, { year: 1937, month: 7 }, []); stCap.eraYear = 1937; stCap.eraMonth = 7;
+  const capBase = stCap.bases.find((b) => b.id === 'taiyuan') || stCap.bases.find((b) => b.owner === 'CN');
+  capBase.owner = 'JP'; // 鹵獲は日本軍占領拠点の奪取で発生する
+  capBase.groundUnits = [
+    { id: 'ccp_cap_test', name: '八路軍部隊', owner: 'CCP', manpower: 3000, organization: 85, equipment: {}, marching: null },
+    { id: 'jp_cap_test', name: '日本軍部隊', owner: 'JP', manpower: 100, organization: 50, equipment: { type92_hmg: 20, type91_10cm: 12 }, marching: null }
+  ];
+  globalThis.SolomonLogistics.captureBase(capBase, 'CCP', stCap, []);
+  const capUnit = (capBase.groundUnits || []).find((u) => u.owner === 'CCP');
+  check('共産党軍: 拠点占領で鹵獲装備が接収される',
+    capBase.owner === 'CCP' && Object.values(capUnit?.equipment || {}).reduce((a, v) => a + v, 0) > 0
+    && (stCap.chinaProcurement?.totals?.capture || 0) > 0,
+    JSON.stringify(capUnit?.equipment || {}));
   // 旧式中国艦は建造不可、寧海級のみ建造可
   const shipCat = world.SHIP_BUILD_CATALOG.filter((e) => e.owner === 'CN').map((e) => e.classKey);
   check('中国海軍: 建造可は寧海級のみで旧式艦は初期配備専用',

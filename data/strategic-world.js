@@ -752,8 +752,11 @@
     return Object.entries(typesObj || {}).filter(([, sp]) => Boolean(sp?.build)).flatMap(([key, sp]) => {
       const b = sp.build, [fuel, ammo, cement] = parseTriple(b.cost, isAir ? [100, 100, 120] : [80, 80, 100]);
       const [sf, sa, sc] = parseTriple(b.scrap, isAir ? [30, 30, 40] : [25, 25, 35]);
-      return resolveOwnersList(sp).filter((owner) => !(sp.supplyOnlyOwners || []).includes(owner)).map((owner) => ({
-        [keyName]: key, [roleName]: sp[roleName] || defRole, owner,
+      // 調達区分: 輸入・供与・鹵獲品は国内生産カタログに入れない（納入は strategic-transport の中国調達処理）。
+      // procurement.owner が指定された場合はその陣営のみ、未指定は所有陣営（CN/CCP）で国内生産不可。
+      return resolveOwnersList(sp).filter((owner) => !(sp.supplyOnlyOwners || []).includes(owner)
+        && !(sp.procurement && sp.procurement.mode !== 'domestic' && (sp.procurement.owner ? sp.procurement.owner === owner : ['CN', 'CCP'].includes(owner)))).map((owner) => ({
+        [keyName]: key, [roleName]: sp[roleName] || defRole, owner, procurement: sp.procurement || null,
         minYear: b.minYear || 1935, lotSize: b.lotSize || (isAir ? 6 : 4), buildDays: b.buildDays || (isAir ? 24 : 21), reqTech: b.reqTech || null,
         cost: { fuel, ammo, cement },
         resourceCost: b.resourceCost ? { ...b.resourceCost } : (isAir

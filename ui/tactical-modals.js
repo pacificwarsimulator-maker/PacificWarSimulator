@@ -263,6 +263,7 @@
       return (cat[catKind]?.[key]?.lv || 0) >= 1;
     };
 
+    const procLabel = (sp) => sp?.procurement ? `<div class="spec-full" style="color:#fde68a;">調達: ${{domestic:'国内生産',import:'輸入購入',aid:'外国供与',capture:'鹵獲'}[sp.procurement.mode]||sp.procurement.mode}（${sp.procurement.supplier||''}）</div>` : '';
     const lvBadge = (lv) => isOwn
       ? `<span class="intel-pill lv3">自軍公式諸元</span>`
       : isAlly
@@ -295,13 +296,13 @@
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
         const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 1);
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-hint">${sp.traitLabel || ''}</div><div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>航続:</b> ${sp.rangeNm}nm（半径${Math.round(sp.rangeNm / 2)}nm）</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div><div><b>索敵:</b> ${sp.reconPower}（幅${sp.reconWidthNm}nm）</div><div><b>対艦命中:</b> ${Math.round((sp.antiShipHit || 0) * 100)}%</div>` : ''}</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-hint">${sp.traitLabel || ''}</div>${procLabel(sp)}<div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>航続:</b> ${sp.rangeNm}nm（半径${Math.round(sp.rangeNm / 2)}nm）</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div><div><b>索敵:</b> ${sp.reconPower}（幅${sp.reconWidthNm}nm）</div><div><b>対艦命中:</b> ${Math.round((sp.antiShipHit || 0) * 100)}%</div>` : ''}</div></div>`;
       }).join('');
     } else {
       listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
         const specBits = [['火力', sp.firePower], ['貫通', sp.penetration], ['射程', sp.rangeKm ? sp.rangeKm + 'km' : null], ['防御', sp.armor], ['対空', sp.aaPower], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div></div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}${procLabel(sp)}<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div></div></div>`;
       }).join('');
     }
 

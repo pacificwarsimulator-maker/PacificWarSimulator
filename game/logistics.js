@@ -815,6 +815,41 @@
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
 
+    // 共産党軍の鹵獲: 拠点占領時に敵部隊の装備の一部を鹵獲装備へ転換して接収する。
+    // 戦車・重砲は運用基盤がないため鹵獲対象にせず、機関銃・迫撃砲・山砲級のみ。
+    if (winnerSide === 'CCP' && prevOwner !== 'NEUTRAL' && prevOwner !== 'CCP') {
+      const captureMap = { infantryWeapon: 'ccp_lmg', artillery: 'ccp_82mm_mortar', antiAir: 'ccp_hmg' };
+      const groundTypes = global.SolomonGround?.GROUND_WEAPON_TYPES || {};
+      const capturedEq = {};
+      (base.groundUnits || []).filter((u) => u.owner !== 'CCP' && !isAlliedFaction(u.owner, 'CCP')).forEach((u) => {
+        Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
+          const cat = groundTypes[wk]?.category;
+          const target = wk.includes('mountain') || wk.includes('75mm') ? 'ccp_mountain_gun' : captureMap[cat];
+          if (!target || !(cnt > 0)) return;
+          const take = Math.floor(cnt * 0.35);
+          if (take > 0) capturedEq[target] = (capturedEq[target] || 0) + take;
+        });
+      });
+      const totalCaptured = Object.values(capturedEq).reduce((a, v) => a + v, 0);
+      if (totalCaptured > 0) {
+        let host = (base.groundUnits || []).find((u) => u.owner === 'CCP' && !u.marching && (u.manpower || 0) > 0);
+        if (!host) {
+          host = { id: `ccp_capture_${base.id}`, name: '鹵獲装備隊', owner: 'CCP', manpower: 600, organization: 80, equipment: {}, marching: null };
+          base.groundUnits = base.groundUnits || []; base.groundUnits.push(host);
+        }
+        if (!host.equipment) host.equipment = {};
+        Object.entries(capturedEq).forEach(([k, v]) => { host.equipment[k] = (host.equipment[k] || 0) + v; });
+        if (battleState) {
+          if (!battleState.chinaProcurement || typeof battleState.chinaProcurement !== 'object') battleState.chinaProcurement = {};
+          if (!battleState.chinaProcurement.totals) battleState.chinaProcurement.totals = {};
+          if (!battleState.chinaProcurement.deliveredByKey) battleState.chinaProcurement.deliveredByKey = {};
+          battleState.chinaProcurement.totals.capture = (battleState.chinaProcurement.totals.capture || 0) + totalCaptured;
+          Object.entries(capturedEq).forEach(([k, v]) => { battleState.chinaProcurement.deliveredByKey[k] = (battleState.chinaProcurement.deliveredByKey[k] || 0) + v; });
+        }
+        logs.push(`・共産党軍が鹵獲装備${totalCaptured}門/両（${Object.entries(capturedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${v}`).join('・')}）を接収しました。`);
+      }
+    }
+
     const keptUnits = [];
     (base.groundUnits || []).forEach((u) => {
       if ((u.manpower || 0) <= 0) return;
