@@ -1,6 +1,6 @@
 // 海上航路探索: Natural Earth海岸線ポリゴン上で陸地を避けるウェイポイントを生成する
 (function(global){
-  const STEP=0.75, MIN_LAT=-42, MAX_LAT=58, MIN_LON=66, MAX_LON=246; // 豪州南岸回り航路のため南緯42度まで
+  const STEP=0.75, MIN_LAT=-46, MAX_LAT=58, MIN_LON=66, MAX_LON=246; // 豪州南岸・タスマニア・NZ南島回り航路のため南緯46度まで
   const normLon=(lon)=>lon<-30?lon+360:lon;
   let rings=null, landGrid=null; const routeCache=new Map();
   function ensureRings(){

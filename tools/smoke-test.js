@@ -3020,7 +3020,8 @@ try {
     && byId.get('newcastle_au').industry.steelWorks === 1 && !(byId.get('sydney').industry.steelWorks > 0)
     && byId.get('perth').portLv === 0 && byId.get('perth').routes.length === 0 && byId.get('fremantle').portLv === 4
     && byId.get('nagpur').industry.coalMine === 1 && byId.get('calcutta').industry.coalMine === 2
-    && byId.get('dibrugarh').industry.oilField === 1 && byId.get('port_hedland').industry.ironMine === 1);
+    && byId.get('dibrugarh').industry.oilField === 1 && byId.get('dibrugarh').industry.refinery === 1 && !(byId.get('port_hedland').industry.ironMine > 0) && !(byId.get('nagpur').industry.ironMine > 0)
+    && byId.get('newcastle_au').industry.coalMine === 2 && byId.get('brisbane').industry.coalMine === 1);
   check('インド豪州拡充: 鉄道軌間（インド広軌/メートル・QLD狭軌・VIC広軌・WA/NZ狭軌）と豪州本土判定',
     byId.get('calcutta').landRoutes.find((r) => r.to === 'delhi')?.gauge === 'broad'
     && byId.get('calcutta').landRoutes.find((r) => r.to === 'dibrugarh')?.gauge === 'metre'
@@ -3042,6 +3043,45 @@ try {
   check('インド豪州拡充: 旧セーブへ新拠点が補完される（形式v2維持・257拠点）',
     NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 2 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
+  // 監査回帰: via符号・投影範囲・軌間・陸路順序・旧セーブ再同期/路線引き継ぎ
+  const railDefsIA = world.STRATEGIC_RAILWAYS;
+  check('インド豪州監査: 豪NZ鉄道viaが南半球にあり全拠点が投影範囲内',
+    railDefsIA.filter((r) => ['townsville','rockhampton','brisbane','sydney','melbourne','adelaide','perth','auckland'].includes(r.from) || ['rockhampton','brisbane','newcastle_au','melbourne','adelaide','perth','port_hedland','wellington'].includes(r.to))
+      .every((r) => (r.via || []).every(([lat]) => lat < 0))
+    && st.bases.every((b) => b.lat >= -46 && b.lat <= 58));
+  check('インド豪州監査: マドラス—バンガロール広軌・大陸横断は要衝で容量減・パース—ポートヘッドランド—ブルーム順',
+    byId.get('madras').landRoutes.find((r) => r.to === 'bangalore')?.gauge === 'broad'
+    && railDefsIA.find((r) => r.id === 'adelaide|perth')?.chokepoint === 'pass'
+    && railDefsIA.find((r) => r.id === 'adelaide|perth')?.capacity < 550
+    && byId.get('perth').landRoutes.some((r) => r.to === 'port_hedland')
+    && !byId.get('perth').landRoutes.some((r) => r.to === 'broome')
+    && byId.get('port_hedland').landRoutes.some((r) => r.to === 'broome'));
+  const savedOldIA = JSON.parse(api.exportStrategicSaveData(st));
+  savedOldIA.bases = savedOldIA.bases.filter((b) => !NEW_IA.includes(b.id));
+  const aggOld = (id) => savedOldIA.bases.find((b) => b.id === id);
+  aggOld('colombo').isDockyard = true; aggOld('perth').portLv = 4;
+  aggOld('sydney').industry = { ...aggOld('sydney').industry, steelWorks: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 3 };
+  aggOld('calcutta').industry.coalMine = 3; aggOld('brisbane').industry.coalMine = 3; aggOld('auckland').industry.civilianFactory = 2;
+  savedOldIA.historical = savedOldIA.historical || {};
+  savedOldIA.historical.railways = { ...(savedOldIA.historical.railways || {}),
+    'townsville|brisbane': { condition: 37, capacityMul: 1, doubleTrack: false, gauge: 'narrow', kind: 'railway' },
+    'brisbane|sydney': { condition: 44, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'railway' },
+    'sydney|perth': { condition: 51, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'railway' } };
+  savedOldIA.historical.railwayRepairPriority = 'townsville|brisbane';
+  const restoredOldIA = api.importStrategicSaveData(JSON.stringify(savedOldIA));
+  const roById = new Map(restoredOldIA.bases.map((b) => [b.id, b]));
+  check('インド豪州監査: 旧セーブ集約分割再同期（造船廠・港Lv・製鉄・石炭の二重化なし）',
+    roById.get('colombo').isDockyard === false && roById.get('trincomalee').isDockyard === true
+    && roById.get('perth').portLv === 0
+    && !(roById.get('sydney').industry.steelWorks > 0) && roById.get('newcastle_au').industry.steelWorks === 1
+    && roById.get('calcutta').industry.coalMine === 2 && roById.get('brisbane').industry.coalMine === 1
+    && roById.get('auckland').industry.civilianFactory === 1);
+  check('インド豪州監査: 旧直通鉄道の損傷状態が分割区間へ引き継がれ孤児が残らない',
+    restoredOldIA.historical.railways['townsville|rockhampton']?.condition === 37
+    && restoredOldIA.historical.railways['brisbane|newcastle_au']?.condition === 44
+    && restoredOldIA.historical.railways['adelaide|perth']?.condition === 51
+    && !restoredOldIA.historical.railways['townsville|brisbane']
+    && restoredOldIA.historical.railwayRepairPriority === 'townsville|rockhampton');
 } catch (e) { check('インド豪州拠点拡充回帰', false, e.stack); }
 
 console.log(failures ? `\n失敗: ${failures}件` : '\n全て合格');

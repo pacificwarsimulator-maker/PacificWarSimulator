@@ -5,8 +5,8 @@
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
   const clearLastContacts = () => lastContacts.clear(); // 新規開始・ロード時に前ゲームの残像を持ち越さない
 
-  // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南38°S 〜 北58°N
-  const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -38.0, MAX_LAT = 58.0;
+  // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南46°S(タスマニア・NZ南島) 〜 北58°N
+  const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -46.0, MAX_LAT = 58.0;
   const CENTER_LAT = 22.0, CENTER_LON = 156.0, COS_REF = Math.cos((28 * Math.PI) / 180);
   const HOME_FOCUS = { lat: 38.5, lon: 133.5, scale: 9.0 };
 

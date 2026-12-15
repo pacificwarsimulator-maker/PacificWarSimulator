@@ -187,7 +187,7 @@
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
-        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -246,7 +246,7 @@
       'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
       'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
-      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'] };
+      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
@@ -262,13 +262,34 @@
         if (b?.industry && (b.industry[key] || 0) > amt) { b.industry[key] -= amt; recalculateBaseIndustrialCapacity(b); }
       });
     }
+    // インド・豪州分割前のセーブ: 集約側から分割分を差し引き（投資超過分は保持）、造船可否・港Lvも現行定義へ寄せる
+    {
+      const iaAdjust = [
+        ['trincomalee', 'colombo', {}], ['melbourne', 'sydney', { steelWorks: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 4 }],
+        ['fremantle', 'perth', {}], ['nagpur', 'calcutta', { coalMine: 1 }], ['ahmedabad', 'bombay', { civilianFactory: 1 }],
+        ['wellington', 'auckland', { civilianFactory: 1 }], ['newcastle_au', 'brisbane', { coalMine: 2 }]
+      ];
+      iaAdjust.forEach(([newId, aggId, amounts]) => {
+        if (existingIds.has(newId)) return;
+        const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
+        if (!agg || !ref) return;
+        agg.isDockyard = Boolean(ref.isDockyard);
+        if ((ref.portLv || 0) === 0) agg.portLv = 0;
+        Object.entries(amounts).forEach(([k, amt]) => {
+          const floor = ref.industry?.[k] || 0;
+          agg.industry[k] = Math.max(floor, (agg.industry?.[k] || 0) - Math.min(amt, Math.max(0, (agg.industry?.[k] || 0) - floor)));
+        });
+        recalculateBaseIndustrialCapacity(agg);
+      });
+    }
     // 太平洋分割（サイパン/テニアン・エスピリトゥサント/ヌメア・ブリスベン/シドニー）前のセーブでは
     // 集約側の名称・人口・工業を現行定義へ再同期し、新拠点補完で総量が膨らまないようにする
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
       ['kanazawa', 'niigata'], ['akita', 'niigata'], ['incheon', 'keijo'], ['hamhung', 'konan'], ['sinuiju', 'andong'],
-      ['benxi', 'anzan'], ['fuxin', 'fushun'], ['jixi', 'seishin'], ['liaoyang', 'mukden'], ['siping', 'hsinking'], ['manzhouli', 'hailar']].forEach(([newId, aggId]) => {
+      ['benxi', 'anzan'], ['fuxin', 'fushun'], ['jixi', 'seishin'], ['liaoyang', 'mukden'], ['siping', 'hsinking'], ['manzhouli', 'hailar'],
+      ['trincomalee', 'colombo'], ['melbourne', 'sydney'], ['fremantle', 'perth'], ['nagpur', 'calcutta'], ['ahmedabad', 'bombay'], ['wellington', 'auckland'], ['newcastle_au', 'brisbane']].forEach(([newId, aggId]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -294,6 +315,7 @@
       // （全州のように隣接が全て新拠点の飛び地湧きを防ぐ）。陸海の重複カウントは除去し、
       // 自国側の隣接が残る国境拠点（綏芬河等）は過半程度では反転させない。
       const pool = new Map(preExistingBases.map((b) => [b.id, b]));
+      const flipDist = new Map(); // 追随の連鎖距離上限（単独占領拠点から内陸全域へ無血反転するのを防ぐ）
       const pending = new Set(missingBases.map((fb) => fb.id));
       let progressed = true;
       while (progressed) {
@@ -314,7 +336,9 @@
           const totalWeight = Object.values(counts).reduce((a, v) => a + v, 0);
           const share = majority ? majority[1] / totalWeight : 0;
           const threshold = ownSideNeighbors >= 2 ? 0.75 : 0.5; // 自国側の陸路隣接が残る国境拠点だけ厳しく見る
-          if (majority && atWarWithMajority && !alliedWithMajority && share >= threshold && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner) {
+          const chainDist = majority ? Math.min(...neighborOwners.filter(([id]) => pool.get(id).owner === majority[0]).map(([id]) => (flipDist.get(id) || 0) + Math.hypot((fb.lat - pool.get(id).lat) * 60, (fb.lon - pool.get(id).lon) * 48))) : Infinity;
+          if (majority && atWarWithMajority && !alliedWithMajority && share >= threshold && (neighborOwners.length === 1 || majority[1] >= 2) && majority[0] !== fb.owner && chainDist <= 650) {
+            flipDist.set(fb.id, chainDist);
             fb.owner = majority[0];
             fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
             pending.delete(fb.id); pool.set(fb.id, fb); st.bases.push(fb); progressed = true;
