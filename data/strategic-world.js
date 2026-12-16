@@ -515,6 +515,7 @@
     ['calcutta', 'dibrugarh', 'アッサム・ベンガル鉄道（カルカッタ—グワーハーティー—ディブルガル）'],
     ['calcutta', 'madras', '東海岸鉄道（ベンガル・ナーグプル鉄道／マドラス・南方マラータ鉄道、カルカッタ—カタック—ヴィシャーカパトナム—ベズワーダ—マドラス）'], ['bombay', 'madras', 'グレート・インディアン半島鉄道（ボンベイ—プーナ—ソーラープル—ライチュール—グンタカル—マドラス）'],
     ['dibrugarh', 'imphal', 'アッサム連絡路（ディブルガル—コヒマ—インパール）'], ['colombo', 'trincomalee', 'セイロン鉄道（コロンボ—トリンコマリー）'],
+    ['madras', 'colombo', 'マドラス—コロンボ連絡船（ボート・メール、ダヌシュコディ—タライマンナール）'],
     // 豪州鉄道（州別軌間: QLD狭軌・NSW標準軌・VIC/SA広軌・WA狭軌・大陸横断は標準軌+WA狭軌）・NZ狭軌
     ['cairns', 'townsville', 'クイーンズランド鉄道（ケアンズ—タウンズビル）'], ['townsville', 'rockhampton', 'クイーンズランド鉄道（タウンズビル—ロックハンプトン）'],
     ['rockhampton', 'brisbane', 'クイーンズランド鉄道（ロックハンプトン—ブリスベン）'], ['brisbane', 'newcastle_au', '豪州東岸鉄道（ブリスベン—カジノ—ニューカッスル）'],
@@ -566,7 +567,7 @@
     'rangoon|moulmein':[[16.9,97.2]], 'rangoon|mandalay':[[17.9,95.6],[18.8,95.2],[20.2,94.9],[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]],
     'calcutta|delhi':[[25.6,85.1],[25.4,81.8],[26.8,80.9]], 'delhi|lahore':[[30.3,76.8]], 'lahore|karachi':[[30.2,71.5],[27.7,68.9]],
     'bombay|nagpur':[[20.9,75.6],[21.0,77.5]], 'nagpur|calcutta':[[21.2,81.6],[22.3,86.2]], 'hyderabad|madras':[[16.5,80.6],[15.0,80.0]],
-    'calcutta|dibrugarh':[[26.1,91.7],[26.8,93.0]], 'dibrugarh|imphal':[[25.7,94.1]], 'colombo|trincomalee':[[7.3,80.6]],
+    'calcutta|dibrugarh':[[26.1,91.7],[26.8,93.0]], 'dibrugarh|imphal':[[25.7,94.1]], 'colombo|trincomalee':[[7.3,80.6]], 'madras|colombo':[[11.5,79.9],[9.3,79.3],[8.0,79.8]],
     'calcutta|madras':[[22.34,87.32],[20.46,85.88],[20.27,85.82],[19.31,84.79],[18.11,83.40],[17.00,81.78],[16.51,80.65],[15.51,80.05],[14.44,79.85],[14.15,79.85]],
     'bombay|madras':[[18.52,73.86],[17.68,75.91],[16.21,77.36],[15.16,77.38],[13.64,79.51],[13.08,79.67]],
     'ahmedabad|karachi':[[24.17,72.43],[26.24,73.02],[25.75,71.40],[25.78,70.27],[25.38,68.37]],
@@ -592,17 +593,30 @@
     'beiping|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
     'nanchang|wuhan':'bridge', 'nanjing|wuhan':'bridge', 'xuzhou|nanjing':'ferry',
     'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
-    'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'hat_yai|ipoh':'pass', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dibrugarh|imphal':'pass', 'adelaide|perth':'pass'
+    'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'hat_yai|ipoh':'pass', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dibrugarh|imphal':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
-  const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => ({ from, to, name,
-    id: `${from}|${to}`,
-    kind: /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway',
-    chokepoint: RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null,
-    capacity: Math.round((/東海道|満鉄本線|山陽本線/.test(name) ? 900 : /大陸横断鉄道/.test(name) ? 330 : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|スマトラ縦貫連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路/.test(name) ? 70 : /公路|連絡路|水運|連絡船/.test(name) ? 160 : 550) * ((RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`]) ? 0.6 : 1)),
-    openedYear: Number((name.match(/(\d{4})年開通/) || [])[1] || 0),
-    gauge: /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道/.test(name)?'broad':/東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道/.test(name)?'narrow':/マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|ルソン南線|ラジプターナ鉄道|アッサム・ベンガル鉄道/.test(name)?'metre':'standard',
-    doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
-    via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] }));
+  // 軌間係数: 広軌が大容量、メートル軌・狭軌は小容量（改軌で標準軌容量へ寄る）
+  const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7 };
+  const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => {
+    const gauge = /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
+      : /東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道/.test(name) ? 'narrow'
+      : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|ルソン南線|ラジプターナ鉄道|アッサム・ベンガル鉄道/.test(name) ? 'metre' : 'standard';
+    const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
+    const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
+    const baseCapacity = /東海道|満鉄本線|山陽本線/.test(name) ? 900
+      : /大陸横断鉄道/.test(name) ? 330
+      : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|スマトラ縦貫連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路/.test(name) ? 70
+      : kind === 'road' ? 160 : 550;
+    return { from, to, name,
+      id: `${from}|${to}`,
+      kind,
+      chokepoint,
+      capacity: Math.round(baseCapacity * (kind === 'railway' ? (RAIL_GAUGE_CAPACITY_MUL[gauge] || 0.9) : 1) * (chokepoint ? 0.6 : 1)),
+      openedYear: Number((name.match(/(\d{4})年開通/) || [])[1] || 0),
+      gauge,
+      doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
+      via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] };
+  });
 
   // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
   const AID_CHIANG_ROUTES = [
@@ -784,62 +798,145 @@
       curtiss_p6_hawk:{total:12,mode:'lifetime'}, g5n:{total:6,mode:'lifetime'},
       e15k:{total:15,mode:'lifetime'}, p59:{total:66,mode:'lifetime'}, b32:{total:118,mode:'lifetime'},
       ohka:{total:120,mode:'holding'}, ki44_3:{total:12,mode:'holding'},
-      a7m1:{total:12,mode:'holding'}, n1k3_j:{total:12,mode:'holding'}, zero_53:{total:24,mode:'holding'}
+      a7m1:{total:12,mode:'holding'}, n1k3_j:{total:12,mode:'holding'}, zero_53:{total:24,mode:'holding'},
+      // 監査追加（2026-12-16）: 試作・少数生産機。holdingはif少数生産の天井、lifetimeは史実総数。
+      kikka_jet:{total:6,mode:'holding'}, j8m_shusui:{total:12,mode:'holding'},
+      g8n_renzan:{total:12,mode:'holding'}, ki74:{total:6,mode:'holding'},
+      c6n2:{total:6,mode:'holding'}, seiran_m6a:{total:28,mode:'lifetime'}
     },
-    ground: {},
-    ship: Object.fromEntries(['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
+    ground: {
+      // 少数生産の陸上装備（保有上限。損失で枠が空く）
+      type4_ho_ro:{total:24,mode:'holding'}, type3_ka_chi:{total:24,mode:'holding'},
+      type93_armored_car:{total:48,mode:'holding'}
+    },
+    ship: Object.fromEntries([...['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
       'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',
       'arromanches_cv','francis_garnier_gunboat','au_albatross_av','hosho_cv','ryujo_cv',
       'taiho_cv','shinano_cv','ryuho_cvl','kaiyo_cve','shinyo_cve','akitsushima_av','mizuho_cs',
       'nisshin_cs','yubari_cl','lsv_shinshumaru','lsv_kumanomaru','mamiya_af','irako_af',
-      'wasp_cv','ranger_cv','langley_cvl','long_island_cve','wichita_ca']
-      .map((k) => [k, { total: 1, mode: 'lifetime' }]))
+      'wasp_cv','ranger_cv','langley_cvl','long_island_cve','wichita_ca',
+      // 監査追加: 陸軍特殊船・護衛空母・潜水母艦・運送艦・敷設艦の単艦級（神州丸/熊野丸と同格）
+      'lsv_akitsumaru','lsv_nigitsumaru','shimane_maru_cve','yamashio_maru_cve',
+      'jingei_as','taigei_as','chogei_as','kashino_af','minelayer_okijima','minelayer_tsugaru',
+      'taiyo_cve','unyo_cve','chuyo_cve']
+      .map((k) => [k, { total: 1, mode: 'lifetime' }]),
+      // 少数級（史実隻数）
+      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3]]
+        .map(([k,total]) => [k, { total, mode: 'lifetime' }])])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
-  function countLimitedHoldings(st, side, kind, key) {
-    if (!st || !side || !key) return 0;
+  // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
+  // 別名で数えないと新造＋改装で同一艦が2隻並立する。
+  const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'] };
+  const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
+  const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+  // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で
+  // 枠が空かないよう全体で数える）。includeQueues=false は納入済みのみ
+  // （台帳種付け用。キュー分は納入時commitで台帳へ入るため二重計上しない）。
+  function countLimitedHoldings(st, side, kind, key, includeQueues = true) {
+    if (!st || !key) return 0;
+    const keys = limitedKeysOf(kind, key);
+    const mine = (owner) => side === null || owner === side;
     let n = 0;
     if (kind === 'aircraft') {
-      (st.bases || []).forEach((b) => { if (b.owner === side) n += Math.max(0, b.airUnits?.[key] || 0); });
-      (st.fleets || []).forEach((f) => { if (f.owner === side) (f.ships || []).forEach((sh) => { if (!sh.sunk) n += Math.max(0, sh.airUnits?.[key] || 0); }); });
-      (st.airFlights || []).forEach((fl) => { if (fl.owner === side) (fl.squadrons || []).forEach((sq) => { if (sq.airKey === key) n += Math.max(0, sq.count || 0); }); });
+      (st.bases || []).forEach((b) => { if (mine(b.owner)) keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); });
+      (st.fleets || []).forEach((f) => {
+        if (!mine(f.owner)) return;
+        (f.ships || []).forEach((sh) => { if (!sh.sunk) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); });
+        keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.aircraft?.[k]); });
+      });
+      // squadrons は {機種キー: 機数} オブジェクト（配列ではない）
+      (st.airFlights || []).forEach((fl) => { if (mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]); }); });
     } else if (kind === 'ship') {
-      (st.fleets || []).forEach((f) => { if (f.owner === side) n += (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === key).length; });
+      (st.fleets || []).forEach((f) => { if (mine(f.owner)) n += (f.ships || []).filter((sh) => !sh.sunk && keys.includes(sh.classKey)).length; });
     } else {
-      (st.bases || []).forEach((b) => (b.groundUnits || []).forEach((u) => { if (u.owner === side) n += Math.max(0, u.equipment?.[key] || 0); }));
+      (st.bases || []).forEach((b) => (b.groundUnits || []).forEach((u) => { if (mine(u.owner)) keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }); }));
+      (st.fleets || []).forEach((f) => {
+        if (!mine(f.owner)) return;
+        keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.weapons?.[k]); });
+        (f.troopLoad || []).forEach((u) => keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }));
+      });
+      // 編成中ジョブへ引き当て済みの装備も保有に数える
+      (st.facilityQueue || []).forEach((q) => {
+        if (q.kind === 'unitFormation' && mine(q.owner)) keys.forEach((k) => { n += finiteCount(q.equipment?.[k]); });
+      });
     }
-    const pool = st.stockpileBySide?.[side] || (side === (st.playerSide || 'JP') ? st.stockpile : null);
-    if (pool) n += Math.max(0, (kind === 'aircraft' ? pool.aircraft : pool.weapons)?.[key] || 0);
-    (st.factoryQueue || []).forEach((q) => { if (q.owner === side && q.kind === kind && q.itemKey === key) n += Math.max(0, q.lotSize || 0); });
-    (st.buildQueue || []).forEach((q) => { if (q.owner === side && kind === 'ship' && q.classKey === key) n += 1; });
-    const ukq = st.ukOffmap?.queue || [];
-    ukq.forEach((q) => { if (side === 'UK' && ((kind === 'aircraft' && q.airKey === key) || (kind === 'ship' && q.classKey === key) || (kind === 'ground' && q.weaponKey === key))) n += Math.max(0, q.lotSize || 1); });
+    const pools = side === null
+      ? [st.stockpile, ...Object.values(st.stockpileBySide || {})]
+      : [st.stockpileBySide?.[side] || (side === (st.playerSide || 'JP') ? st.stockpile : null)];
+    // stockpile 本体と stockpileBySide[プレイヤー] は同一参照のことがあるため重複排除
+    [...new Set(pools.filter(Boolean))].forEach((pool) => {
+      keys.forEach((k) => { n += finiteCount((kind === 'aircraft' ? pool.aircraft : pool.weapons)?.[k]); });
+    });
+    if (!includeQueues) return n;
+    (st.factoryQueue || []).forEach((q) => { if (mine(q.owner) && q.kind === kind && keys.includes(q.itemKey)) n += finiteCount(q.lotSize); });
+    (st.buildQueue || []).forEach((q) => { if (mine(q.owner) && kind === 'ship' && keys.includes(q.classKey)) n += 1; });
+    (st.ukOffmap?.queue || []).forEach((q) => {
+      if ((side === null || side === 'UK') && ((kind === 'aircraft' && keys.includes(q.airKey))
+        || (kind === 'ship' && keys.includes(q.classKey)) || (kind === 'ground' && keys.includes(q.weaponKey)))) {
+        n += Math.max(1, finiteCount(q.lotSize) || 1);
+      }
+    });
     return n;
   }
   function ensureLimitedLedger(st, side, kind, key) {
-    if (!st.limitedUnitLedger || typeof st.limitedUnitLedger !== 'object') st.limitedUnitLedger = {};
-    if (!st.limitedUnitLedger[side]) st.limitedUnitLedger[side] = {};
+    if (!st.limitedUnitLedger || typeof st.limitedUnitLedger !== 'object' || Array.isArray(st.limitedUnitLedger)) st.limitedUnitLedger = {};
+    if (!st.limitedUnitLedger[side] || typeof st.limitedUnitLedger[side] !== 'object' || Array.isArray(st.limitedUnitLedger[side])) st.limitedUnitLedger[side] = {};
     const lk = `${kind}:${key}`;
-    if (!Number.isFinite(st.limitedUnitLedger[side][lk])) {
-      // 旧セーブ移行・初期配備の種付け: 現在保有＋キューを累計の初期値とする。
+    const cur = st.limitedUnitLedger[side][lk];
+    if (!Number.isFinite(cur) || cur < 0) {
+      // 旧セーブ移行・初期配備の種付け: 納入済み保有（キュー除く）を累計の初期値とする。
+      // キュー分は納入時commitで加算されるため、ここで数えると二重計上になる。
       // 過去の損失分は復元できないため過小になるが、超過分は消さず新規だけ止める。
-      st.limitedUnitLedger[side][lk] = countLimitedHoldings(st, side, kind, key);
+      st.limitedUnitLedger[side][lk] = countLimitedHoldings(st, side, kind, key, false);
+    } else {
+      st.limitedUnitLedger[side][lk] = Math.floor(cur);
     }
     return st.limitedUnitLedger[side][lk];
+  }
+  // 全上限キー×全陣営の台帳を一括種付けする（シナリオ生成時・旧セーブ移行時）。
+  // 初回参照時の遅延種付けだけだと、初期配備の損失が先に起きた場合に
+  // lifetime枠が復活してしまう（沈んだ唯一艦の再建造等）。
+  function seedLimitedUnitLedger(st) {
+    if (!st) return st;
+    const sides = new Set([st.playerSide || 'JP']);
+    (st.bases || []).forEach((b) => { if (b.owner) sides.add(b.owner); });
+    (st.fleets || []).forEach((f) => { if (f.owner) sides.add(f.owner); });
+    Object.keys(st.stockpileBySide || {}).forEach((s) => sides.add(s));
+    Object.keys(st.factions || {}).forEach((s) => sides.add(s));
+    sides.forEach((side) => {
+      Object.entries(LIMITED_UNIT_CAPS).forEach(([kind, table]) => {
+        Object.entries(table).forEach(([key, cap]) => {
+          if (cap.mode === 'lifetime') ensureLimitedLedger(st, side, kind, key);
+        });
+      });
+    });
+    return st;
   }
   function limitedCapRoom(st, side, kind, key) {
     const cap = limitedCapOf(kind, key);
     if (!cap) return Infinity;
-    const used = cap.mode === 'lifetime'
-      ? Math.max(ensureLimitedLedger(st, side, kind, key), countLimitedHoldings(st, side, kind, key))
-      : countLimitedHoldings(st, side, kind, key);
+    let used;
+    if (cap.mode === 'holding') {
+      // 保有上限は全陣営合計（供与・同盟基地配備で枠を空けられない）
+      used = countLimitedHoldings(st, null, kind, key);
+    } else if (kind === 'ship') {
+      // 唯一艦・少数級は全陣営合計（満州国が日本艦級を建造する経路等を塞ぐ）
+      const ledgerSum = Object.keys(st.limitedUnitLedger || {})
+        .reduce((a, s) => a + finiteCount(st.limitedUnitLedger[s]?.[`${kind}:${key}`]), 0);
+      used = Math.max(ensureLimitedLedger(st, side, kind, key), ledgerSum,
+        countLimitedHoldings(st, null, kind, key));
+    } else {
+      used = Math.max(ensureLimitedLedger(st, side, kind, key),
+        countLimitedHoldings(st, side, kind, key));
+    }
     return Math.max(0, cap.total - used);
   }
   function commitLimitedCap(st, side, kind, key, count) {
     const cap = limitedCapOf(kind, key);
     if (!cap || cap.mode !== 'lifetime' || !(count > 0)) return;
     ensureLimitedLedger(st, side, kind, key);
-    st.limitedUnitLedger[side][`${kind}:${key}`] += count;
+    st.limitedUnitLedger[side][`${kind}:${key}`] += Math.floor(count);
   }
 
   const AIRCRAFT_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonAircraft?.AIRCRAFT_TYPES, true);
@@ -864,7 +961,7 @@
     return true;
   }
 
-  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner));
+  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && (!st || !limitedCapOf('ship', c.classKey) || limitedCapRoom(st, owner, 'ship', c.classKey) > 0));
   // 調達区分の国内生産枠: 組立（ホーク系）・国内コピー（ボフォース山砲）は until/domesticFrom と
   // 総数上限（deliveredByKey）で絞る。AIが太原等でホークを無制限量産しないための歯止め。
   const procurementProductionOpen = (entry, st) => {
@@ -885,8 +982,8 @@
     }
     return true;
   };
-  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || limitedCapRoom(st, owner, 'aircraft', c.airKey) > 0));
-  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st));
+  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('aircraft', c.airKey) || limitedCapRoom(st, owner, 'aircraft', c.airKey) > 0));
+  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('ground', c.weaponKey) || limitedCapRoom(st, owner, 'ground', c.weaponKey) > 0));
 
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
@@ -1296,7 +1393,13 @@
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
-        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, doubleTrack: rw.doubleTrack, kind: rw.kind, nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 120 };
+        // nm は via 折れ線の実経路長（直線距離だと迂回路線の行軍・輸送・工事費が過小になる）
+        let nm = 120;
+        if (d && logi?.calcNauticalMiles) {
+          const pts = [[lat, lon], ...(rw.from === id ? (rw.via || []) : [...(rw.via || [])].reverse()), [d[4], d[5]]];
+          nm = Math.round(pts.reduce((acc, pt, i) => (i ? acc + logi.calcNauticalMiles(pts[i - 1][0], pts[i - 1][1], pt[0], pt[1]) : acc), 0));
+        }
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, doubleTrack: rw.doubleTrack, kind: rw.kind, nm };
       });
 
       const b = {
@@ -1592,6 +1695,7 @@
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
     global.SolomonHistorical?.ensureHistoricalSystems?.(state);
+    seedLimitedUnitLedger(state); // 初期配備を原資として確定（損失でlifetime枠を復活させない）
     return state;
   }
 
@@ -1604,7 +1708,7 @@
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
-    LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap,
+    LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };
 })(window);

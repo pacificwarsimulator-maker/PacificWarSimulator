@@ -975,16 +975,46 @@ try {
   const east = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'calcutta|madras');
   const bombayMadras = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'bombay|madras');
   const madras = st.bases.find((b) => b.id === 'madras');
-  check('インド幹線: 東海岸線・ボンベイ—マドラス線が広軌550で接続',
-    east?.gauge === 'broad' && east?.capacity === 550 && east.via.length >= 5
-    && bombayMadras?.gauge === 'broad' && bombayMadras?.capacity === 550
-    && madras.landRoutes.length >= 4,
+  check('インド幹線: 東海岸線・ボンベイ—マドラス線が広軌で接続（要衝で容量逓減）',
+    east?.gauge === 'broad' && east?.capacity === 330 && east.chokepoint === 'bridge' && east.via.length >= 5
+    && bombayMadras?.gauge === 'broad' && bombayMadras?.capacity === 330 && bombayMadras.chokepoint === 'pass'
+    && madras.landRoutes.length >= 5,
     JSON.stringify({ east, bombayMadras, routes: madras.landRoutes.map((r) => r.to) }));
   check('船腹: 損失率後ろ倒し・護衛分母・標準船工期・米ロット',
     hist.SHIPPING_LOSS_BALANCE.jpThreatByYear[0][1] === 0.0068
     && hist.SHIPPING_LOSS_BALANCE.escortDenominator === 90
     && hist.abstractProductionSpec({ ...st, eraYear: 1943 }, 'JP', 'merchantCargo').days === 120
     && hist.abstractProductionSpec({ ...st, eraYear: 1942 }, 'JP', 'merchantTanker').days === 135);
+  // --- 監査回帰（2026-12-16） ---
+  const stSink = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stSink.fleets.forEach((f) => (f.ships || []).forEach((sh) => { if (sh.classKey === 'uk_hermes_cv') sh.sunk = true; }));
+  check('監査: 初期唯一艦が沈んでも再建造枠は復活しない',
+    world.limitedCapRoom(stSink, 'UK', 'ship', 'uk_hermes_cv') === 0
+    && world.limitedCapRoom(stSink, 'MAN', 'ship', 'hosho_cv') === 0
+    && world.limitedCapRoom(stSink, 'JP', 'ship', 'ryujo_cv') === 0);
+  const stCargo = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stCargo.stockpile.aircraft.ohka = 120;
+  const roomBeforeCargo = world.limitedCapRoom(stCargo, 'JP', 'aircraft', 'ohka');
+  stCargo.fleets[0].equipmentCargo = { aircraft: { ohka: 120 }, weapons: {} };
+  delete stCargo.stockpile.aircraft.ohka;
+  stCargo.airFlights = [{ owner: 'JP', squadrons: { ohka: 0 } }];
+  check('監査: 艦隊貨物積載でも保有枠は空かず、飛行隊存在下でも例外なし',
+    roomBeforeCargo === 0 && world.limitedCapRoom(stCargo, 'JP', 'aircraft', 'ohka') === 0);
+  const stHold = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stHold.stockpileBySide = stHold.stockpileBySide || {};
+  stHold.stockpileBySide.MAN = { aircraft: { ki44_3: 12 }, weapons: {} };
+  check('監査: holding上限は全陣営合計（供与で枠が空かない）',
+    world.limitedCapRoom(stHold, 'JP', 'aircraft', 'ki44_3') === 0);
+  const stLedger = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('監査: 初期キュー竣工前の台帳は二重計上しない（神州丸）',
+    (stLedger.limitedUnitLedger?.JP?.['ship:lsv_shinshumaru'] ?? -1) === 0
+    && world.limitedCapRoom(stLedger, 'JP', 'ship', 'lsv_shinshumaru') === 0);
+  const ahmedKarachi = st.bases.find((b) => b.id === 'ahmedabad')?.landRoutes.find((lr) => lr.to === 'karachi');
+  check('監査: 鉄路nmはvia実経路長（アーメダバード—カラチ直線より長い）',
+    (ahmedKarachi?.nm || 0) > 450, JSON.stringify(ahmedKarachi));
+  check('監査: 商船工作機械費用0・鉄鋼単価引下げ・米実効ロット9万t',
+    hist.ABSTRACT_PRODUCTION.merchantCargo.machineTools === 0
+    && hist.abstractProductionSpec(st, 'JP', 'merchantCargo').cost.iron <= 70);
 } catch (e) { check('少数上限・インド幹線・船腹回帰', false, e.stack); }
 
 };

@@ -8,7 +8,7 @@
   const AI_FACTION_DOCTRINES = {
     US: {
       priorityZones: ['zone_central_pacific', 'zone_solomons', 'zone_coral_sea', 'zone_marshalls', 'zone_marianas', 'zone_philippines', 'zone_south_pacific'],
-      shipPriority: ['CV', 'CVL', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],
+      shipPriority: ['CV', 'CVL', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'],
       desiredFleetCount: 6,
       mobilizationYear: 1940
     },
@@ -80,7 +80,7 @@
     },
     JP: {
       priorityZones: ['zone_east_china_sea', 'zone_south_china_sea', 'zone_marianas', 'zone_carolines', 'zone_solomons'],
-      shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'SS', 'TP'],
+      shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'],
       desiredFleetCount: 6,
       mobilizationYear: 1937
     }
@@ -257,7 +257,7 @@
     const cargo = Math.max(0, ship?.cargo || 0);
     const militaryAlloc = ship?.allocation?.military ?? 0.34;
     const factor = cargo <= 0 ? 0
-      : Math.max(0, Math.min(1.1, (cargo / 14000000) * (ship?.efficiency || 1) * (militaryAlloc / 0.34)));
+      : Math.max(0.25, Math.min(1.1, (cargo / 14000000) * (ship?.efficiency || 1) * (militaryAlloc / 0.34))); // 速度下限（容量・減衰との三重罰防止）
     const capacity = Math.round(cargo * militaryAlloc * UK_OFFMAP.eastShippingShare);
     const transit = (ensureUkOffmap(st)?.queue || []).filter((j) => j.phase === 'transit');
     return { cargo, factor, capacity, transitTonnage: transit.reduce((a, j) => a + (j.tonnage || 0), 0), transitCount: transit.length };
@@ -343,6 +343,18 @@
   function arriveUkOffmapJob(st, job, port, logs) {
     const o = ensureUkOffmap(st);
     if (!ukOffmapJobCatalogValid(job)) return false;
+    // 台帳commitは納入物が保有に入る前に行う（種付けとの二重計上防止）。
+    // 竣工時上限: 異常キューで上限超過分は切り捨てる（自ジョブ分を除いて判定）。
+    const worldCap = getWorld();
+    let deliverLot = job.kind === 'ship' ? 1 : Math.max(0, Math.floor(job.lotSize || 0));
+    const capKey = job.kind === 'ship' ? job.classKey : job.itemKey;
+    if (worldCap.limitedCapOf?.(job.kind, capKey)) {
+      deliverLot = Math.max(0, Math.min(deliverLot,
+        worldCap.limitedCapRoom(st, 'UK', job.kind, capKey) + deliverLot));
+      if (deliverLot <= 0) return true; // 上限到達のため到着分は編入しない（ジョブは消化）
+      job.lotSize = deliverLot;
+    }
+    worldCap.commitLimitedCap?.(st, 'UK', job.kind, capKey, deliverLot);
     if (job.kind === 'ship') {
       const shipApi = global.SolomonShips, logi = getLogi();
       if (!shipApi || !port) return false;
@@ -369,7 +381,6 @@
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
       o.totals[job.kind === 'aircraft' ? 'aircraft' : 'ground'] += job.lotSize;
     }
-    getWorld().commitLimitedCap?.(st, 'UK', job.kind, job.kind === 'ship' ? job.classKey : job.itemKey, job.kind === 'ship' ? 1 : job.lotSize);
     o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port?.id || null, itemName: job.itemName };
     const playerSide = st.playerSide || 'JP';
     if (logs && (playerSide === 'UK' || global.SolomonHistorical?.isWarPair?.('UK', playerSide, st))) {
@@ -410,7 +421,7 @@
         job.daysLeft = Math.max(0, job.daysLeft - days * shipInfo.factor * share);
         // 通商破壊が深刻な時期は貨物ロットが減衰する（艦艇は遅延のみ）。
         if (job.kind !== 'ship' && shipInfo.factor < 0.45) {
-          job.attrition += (0.45 - shipInfo.factor) * job.lotSize * 0.02 * share;
+          job.attrition += (0.45 - shipInfo.factor) * job.lotSize * 0.008 * share;
           while (job.attrition >= 1 && job.lotSize > 1) {
             job.attrition -= 1; job.lotSize -= 1; o.totals.lostInTransit += 1;
           }
@@ -547,7 +558,7 @@
     if (totalShips + queuedShips >= maxTotalShips) return;
 
     let transportCountNow = transportShips;
-    const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, SS: 4, PB: 4, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, AS: 1, AMC: 1, TP: desiredTransportShips };
+    const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, DE: 12, SS: 4, PB: 12, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, AS: 1, AMC: 1, TP: desiredTransportShips };
     const roleCounts = {};
     ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
       .forEach((sh) => { const r = shipApi.SHIP_CLASSES[sh.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; }));
@@ -1770,7 +1781,7 @@
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'merchantTanker') {
-      if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.9 : 4.2;
+      if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.2 : 2.6; // タンカー偏重で貨物建造を止めない水準
       if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.2 : y < 1943 ? 1.7 : y < 1944 ? 2.2 : 2.5);
       if (side === 'UK') return 0.95;
       return atWar ? 1.02 : 0.99;
@@ -1805,7 +1816,9 @@
           .map((spec) => ({ spec, ratio: (spec.current + spec.queued) / Math.max(1, spec.base),
             target: aiAbstractTargetRatio(strategicState, side, spec.kind, atWar) }))
           .filter((x) => x.ratio < x.target && (isMobilizing || x.ratio < Math.min(0.92, x.target)))
-          .sort((a, b) => (a.ratio / a.target) - (b.ratio / b.target));
+          // 不足ロット数順（比率順だと日本タンカー目標の高さで貨物が永遠に後回しになる）
+          .sort((a, b) => ((b.target * b.spec.base - b.spec.current - b.spec.queued) / Math.max(1, b.spec.lotSize))
+            - ((a.target * a.spec.base - a.spec.current - a.spec.queued) / Math.max(1, a.spec.lotSize)));
         if (!specs.length) break;
         const spec = specs[0].spec;
         const yards = dockyards.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))

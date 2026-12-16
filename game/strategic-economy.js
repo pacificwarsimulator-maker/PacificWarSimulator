@@ -182,7 +182,16 @@
         const freshLandIds = new Set(ref.landRoutes.map((lr) => lr.railwayId));
         const freshLandPeers = new Set(ref.landRoutes.map((lr) => lr.to));
         b.landRoutes = (Array.isArray(b.landRoutes) ? b.landRoutes : []).filter((lr) => (lr.railwayId ? freshLandIds.has(lr.railwayId) : freshLandPeers.has(lr.to)) || customPairs.has(`${b.id}|${lr.to}`));
-        ref.landRoutes.forEach((lr) => { if (!b.landRoutes.some((x) => x.railwayId === lr.railwayId)) b.landRoutes.push({ ...lr }); });
+        // ID無し旧陸路と同一peerの新規路線を二重に足さない。既存路線は
+        // 距離（via実経路長）・容量・軌間・要衝を現行定義へ同期する。
+        ref.landRoutes.forEach((lr) => {
+          const existing = b.landRoutes.find((x) => x.railwayId === lr.railwayId)
+            || b.landRoutes.find((x) => !x.railwayId && x.to === lr.to);
+          if (!existing) b.landRoutes.push({ ...lr });
+          else Object.assign(existing, { railwayId: lr.railwayId, name: lr.name, nm: lr.nm,
+            capacity: lr.capacity, gauge: lr.gauge, chokepoint: lr.chokepoint,
+            kind: lr.kind, terrain: lr.terrain, openedYear: lr.openedYear });
+        });
         if (!Array.isArray(b.routes)) b.routes = [];
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
@@ -518,6 +527,11 @@
       });
     });
     migrateStrategicBasesTo12Resources(parsed);
+    // 少数上限台帳の正規化＋一括種付け（異常値・欠落でlifetime枠が復活しないように）
+    if (parsed.limitedUnitLedger && (typeof parsed.limitedUnitLedger !== 'object' || Array.isArray(parsed.limitedUnitLedger))) {
+      parsed.limitedUnitLedger = {};
+    }
+    global.SolomonStrategicWorld?.seedLimitedUnitLedger?.(parsed);
     // 各種キューの工期を有限・非負へ正規化（NaNで永久に完了しない事故防止）
     ['buildQueue', 'facilityQueue', 'factoryQueue'].forEach((qk) => {
       if (!Array.isArray(parsed[qk])) { parsed[qk] = []; return; }
@@ -1418,9 +1432,17 @@
       }
       const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
-      bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
-      world.commitLimitedCap?.(strategicState, job.owner || playerSide, job.kind, job.itemKey, job.lotSize);
-      settleChinaReserve(job.lotSize);
+      // 竣工時にも上限で切り捨てる（異常キュー・旧セーブの巨大ロット対策）。
+      // 残枠はキュー分を含めて数えるため、自ジョブ分を差し引いて判定する。
+      let deliverLot = Math.max(0, Math.floor(Number.isFinite(job.lotSize) ? job.lotSize : 0));
+      if (world.limitedCapOf?.(job.kind, job.itemKey)) {
+        const roomExclSelf = world.limitedCapRoom(strategicState, job.owner || playerSide, job.kind, job.itemKey) + deliverLot;
+        deliverLot = Math.max(0, Math.min(deliverLot, roomExclSelf));
+      }
+      world.commitLimitedCap?.(strategicState, job.owner || playerSide, job.kind, job.itemKey, deliverLot);
+      bucket[job.itemKey] = (bucket[job.itemKey] || 0) + deliverLot;
+      settleChinaReserve(deliverLot);
+      job.lotSize = deliverLot;
       if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
     });
 
@@ -1448,6 +1470,12 @@
         return;
       }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
+      // 竣工時にも上限を再判定する（異常キューの唯一艦重複対策。自ジョブ分を除いて判定）
+      if (world.limitedCapOf?.('ship', job.classKey)
+        && world.limitedCapRoom(strategicState, job.owner, 'ship', job.classKey) + 1 <= 0) {
+        if (job.owner === playerSide) logs.push(`【建造取消】「${job.shipName}」は少数配備・唯一艦の総数上限に達しているため就役できませんでした。`);
+        return;
+      }
       world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
       const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);

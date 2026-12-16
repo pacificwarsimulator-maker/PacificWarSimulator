@@ -40,8 +40,8 @@ MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coa
 // 鉄道車両は機関車・貨車とも初期保有の約1%を1ロットとし、摩耗（年2〜4%）を
 // 数ロット/年で賄える規模にした。調整はこの定数表だけで行う。
 const ABSTRACT_PRODUCTION={
-merchantCargo:{label:'商船（貨物船腹）',days:180,capRatio:1.35,capRatioBySide:{JP:1.6,US:3.0,UK:1.15},daysBySide:{JP:180,UK:180,US:120},lotFrac:0.008,lotMin:10000,lotMax:60000,lotStep:5000,ironPerTon:1/180,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.02},
-merchantTanker:{label:'タンカー船腹',days:165,capRatio:1.5,capRatioBySide:{JP:4.5,US:2.5,UK:1.2},daysBySide:{JP:165,UK:165,US:110},lotFrac:0.05,lotMin:5000,lotMax:40000,lotStep:5000,ironPerTon:1/150,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.025},
+merchantCargo:{label:'商船（貨物船腹）',days:180,capRatio:1.35,capRatioBySide:{JP:1.6,US:3.0,UK:1.15},daysBySide:{JP:180,UK:180,US:120},lotFrac:0.008,lotFracBySide:{US:0.010},lotMin:10000,lotMax:60000,lotStep:5000,ironPerTon:1/450,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:0,skilledPerTon:0.02},
+merchantTanker:{label:'タンカー船腹',days:165,capRatio:1.5,capRatioBySide:{JP:4.5,US:2.5,UK:1.2},daysBySide:{JP:165,UK:165,US:110},lotFrac:0.05,lotMin:5000,lotMax:40000,lotStep:5000,ironPerTon:1/375,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:0,skilledPerTon:0.025},
 railLocomotive:{label:'機関車',days:180,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:180,UK:240,US:360},lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,coalBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
 railWagon:{label:'貨車',days:120,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:120,UK:180,US:240},lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:20,ironPerUnit:0.08,coalBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
 };
@@ -204,7 +204,7 @@ if(kind==='merchantCargo'||kind==='merchantTanker'){
 const key=kind==='merchantCargo'?'cargo':'tanker';
 const base=SHIPPING_BASE[side]?.[key]||0; if(base<=0)return null;
 const lotMax=(side==='US'&&kind==='merchantCargo'&&(state?.eraYear||1935)>=1943&&usTotalWar(state))?90000:def.lotMax;
-const rawLot=Math.max(def.lotMin,Math.min(lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
+const rawLot=Math.max(def.lotMin,Math.min(lotMax,Math.round(base*(def.lotFracBySide?.[side]??def.lotFrac)/def.lotStep)*def.lotStep));
 const current=Math.max(0,Number.isFinite(state.historical.shipping[side]?.[key])?state.historical.shipping[side][key]:0);
 const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind)
 .reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,120000):0),0);
@@ -617,7 +617,7 @@ if (!base) return 0.25;
 const occupied=tanker?0:Math.max(0,ship.conditionOccupiedTonnage||0);
 const tonnage=Math.max(0,(tanker?ship.tanker:ship.cargo)-occupied);
 const allocation=ship.allocation?.economy??0.46;
-return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0.05,1.25);
+return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0,1.25);
 }
 function assignUnitTemplate(unit,_base=null) {
 if (!unit) return unit;
@@ -970,6 +970,9 @@ logs.push('【太平洋戦争勃発】日満は米英蘭豪と交戦状態に入
 if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送り後の再提示
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
+if (at(1940,6)) once('france_armistice1940',()=>{ // 仏独・仏伊休戦（ヴィシー体制。対英は中立のまま）
+['DE','IT'].forEach(p=>{setPair(state,'FR',p,{alignment:'neutral',war:false});setPair(state,p,'FR',{alignment:'neutral',war:false});});
+logs.push('フランスがドイツ・イタリアと休戦しました。仏印は本土補給を絶たれ自活を強いられます。');});
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。屑鉄輸入はほぼ停止し、工作機械も制限されます。製鉄は国内回収と鉄鉱石への依存が高まります。'); });
 if (at(1943,9)) once('italy1943',()=>{setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));});
 if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));});
@@ -1000,9 +1003,17 @@ const ship=h.shipping[side]; if(!ship)return;
 const enemies=FACTIONS.filter(other=>isWarPair(side,other,state));
 const escortShips=(state.fleets||[]).filter(f=>f.owner===side).reduce((a,f)=>{
 const routeFleet=(state.autoConvoys||[]).some(ac=>ac.fleetId===f.id&&(ac.active||ac.suspended));
-return a+(f.ships||[]).filter(sh=>{if(sh.sunk)return false;const role=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role;
-return ['PB','DE'].includes(role)||(role==='DD'&&(f.mission==='escort'||routeFleet));}).length;},0);
-const majorWar=enemies.some(x=>['US','UK','NL','AU','DE','IT'].includes(x));
+// 修理・改装中の艦は護衛に数えない。DDは護衛任務かつ定期輸送配属か
+// 護衛艦主体の艦隊の場合のみ（主力艦隊の随伴DDを護衛に流用しない）。
+const escortFleet=(f.ships||[]).filter(sh=>!sh.sunk).every(sh=>['PB','DE','DD','APD'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role));
+return a+(f.ships||[]).filter(sh=>{if(sh.sunk||sh.repairJob||sh.refitJob)return false;const sc=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey];const role=sc?.role;
+return ['PB','DE'].includes(role)||Boolean(sc?.isConvoyEscortCapable)
+||(role==='DD'&&f.mission==='escort'&&(routeFleet||escortFleet));}).length;},0);
+// 主要戦争判定: 中国戦線のみ（対CN/CCP/MAN、またはCN/CCPの対JP/MAN）は限定戦争、
+// それ以外（対日単独・対蘭単独・ソ連参戦等）は主要戦争として脅威率を適用する。
+const limitedOnly=enemies.every(x=>['CN','CCP','MAN'].includes(x))
+||(['CN','CCP'].includes(side)&&enemies.every(x=>['JP','MAN'].includes(x)));
+const majorWar=enemies.length>0&&!limitedOnly;
 const yr=state.eraYear||1935;
 const threatTable=side==='JP'?SHIPPING_LOSS_BALANCE.jpThreatByYear
 :(side==='UK'||side==='US')?SHIPPING_LOSS_BALANCE.alliedThreatByYear:null;
@@ -1034,7 +1045,7 @@ ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.alloca
 ship.lastSeamenRatio=seamenRatio;
 // 前線補給配分: 交戦中のみ、前線拠点へ弾薬・糧食を少量の定期船団で届ける（保守的）
 if(enemies.length){
-const frontAlloc=ship.allocation?.frontline??0.20;
+const frontAlloc=(ship.allocation?.frontline??0.20)+0.6*(ship.allocation?.military??0.34); // 軍事配分を下げると前線補給も細る（無償の抜け道防止）
 const frontBases=ownedBases.filter(b=>(b.portLv||0)>0&&!b.riverPort&&(b.groundBattle?.active||(b.tier||3)>=2)).sort((a,b)=>((b.groundBattle?.active?1:0)-(a.groundBattle?.active?1:0))||((a.ammo||0)-(b.ammo||0))).slice(0,6);
 const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
 if(frontBases.length&&totalSupply>0){
@@ -1917,9 +1928,12 @@ rs.locomotives=clamp(rs.locomotives-rs.locomotives*wear,0,abstractProductionHard
 rs.wagons=clamp(rs.wagons-rs.wagons*wear,0,abstractProductionHardCap(side,'railWagon'));const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){
 const existing=state?.historical?.customRailways;
-if (Array.isArray(existing)) return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...existing];
-const h=ensureHistoricalSystems(state);if(!Array.isArray(h.customRailways))h.customRailways=[];
-return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...h.customRailways];}
+const custom=Array.isArray(existing)?existing:(ensureHistoricalSystems(state).customRailways??=[]);
+if(!Array.isArray(custom))return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[])];
+// 正式路線と同IDのカスタム路線（候補→正式昇格時等）は二重処理を避けて除外する
+const formal=global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[];
+const formalIds=new Set(formal.map(r=>r.id));
+return [...formal,...custom.filter(r=>r&&!formalIds.has(r.id))];}
 const railSyncCache=new WeakMap();
 function ensureRailways(state){
 // 高速経路: 路線レコード・陸路の状態署名が前回同期時と同じなら全走査を省く。
@@ -1939,7 +1953,7 @@ const h=ensureHistoricalSystems(state);if(!h.railways||typeof h.railways!=='obje
 const byPair=new Map(),defsById=new Map(),defsByBase=new Map(),baseById=new Map((state.bases||[]).map(b=>[b.id,b]));
 defs.forEach(rw=>{defsById.set(rw.id,rw);if(!byPair.has(`${rw.from}|${rw.to}`)){byPair.set(`${rw.from}|${rw.to}`,rw);byPair.set(`${rw.to}|${rw.from}`,rw);}
 [rw.from,rw.to].forEach(id=>{if(!defsByBase.has(id))defsByBase.set(id,[]);defsByBase.get(id).push(rw);});});
-(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.railwayId===rw.id||(!lr.railwayId&&lr.to===peer))){const dst=baseById.get(peer);const nm=dst?Math.round(Math.hypot((base.lat-dst.lat)*60,(base.lon-dst.lon)*48)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
+(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.railwayId===rw.id||(!lr.railwayId&&lr.to===peer))){const dst=baseById.get(peer);const calc=global.SolomonLogistics?.calcNauticalMiles;const pts=dst?[[base.lat,base.lon],...(rw.from===base.id?(rw.via||[]):[...(rw.via||[])].reverse()),[dst.lat,dst.lon]]:[];const nm=dst&&calc?Math.round(pts.reduce((acc,pt,i)=>i?acc+calc(pts[i-1][0],pts[i-1][1],pt[0],pt[1]):acc,0)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
 base.landRoutes.forEach(lr=>{const rw=defsById.get(lr.railwayId)||byPair.get(`${base.id}|${lr.to}`);if(rw){const rec=h.railways[rw.id];lr.railwayId=rw.id;lr.chokepoint=rw.chokepoint;lr.capacity=rec.capacityOverride||rw.capacity;lr.gauge=rec.gauge;lr.doubleTrack=rec.doubleTrack;lr.kind=rec.kind;lr.terrain=rec.kind==='road'?'coastal_track':'railway';lr.name=rec.nameOverride||rw.name;lr.openedYear=rw.openedYear||0;}});});
 return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
@@ -1964,7 +1978,7 @@ const NEW_LINE_CANDIDATES=[
 {from:'sapporo',to:'ominato',name:'函館本線・青函連絡（札幌—大湊）',gauge:'standard',seaCrossing:true,via:[[42.8,141.2],[41.9,141.3]]}];
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];
 (base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)out.push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
-if(rec.kind==='railway'&&rec.gauge&&rec.gauge!=='standard')out.push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
+if(rec.kind==='railway'&&['metre','narrow'].includes(rec.gauge))out.push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
 if(rec.kind==='road'&&!/連絡船|水運/.test(lr.name||''))out.push({kind:'upgrade',railwayId:lr.railwayId,targetBaseId:lr.to,label:`鉄道化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});});
 NEW_LINE_CANDIDATES.filter(c=>!c.legacyOnly&&(c.from===baseId||c.to===baseId)).forEach(c=>{const peer=c.from===baseId?c.to:c.from;const peerBase=(state.bases||[]).find(b=>b.id===peer);
 // 相手拠点が敵所有の間は新線候補を出さない（自軍・同盟・使用権下のみ）
@@ -1976,7 +1990,7 @@ return out;}
 function startRailwayConstruction(state,baseId,kind,target,opts={}){const h=ensureHistoricalSystems(state);ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const owner=opts.owner||base.owner;
 const friendly=(b)=>b&&(b.owner===owner||b.accessOwner===owner||isAlliedPair(owner,b.owner,state));
 if(!['double','regauge','upgrade','newRoad','newRail'].includes(kind))return{ok:false,reason:'工事種別が不正です。'};let railwayId=null,targetBase=null,def=null;
-if(['double','regauge','upgrade'].includes(kind)){railwayId=target;def=allRailwayDefs(state).find(r=>r.id===railwayId);if(!def)return{ok:false,reason:'対象路線がありません。'};if(def.from!==baseId&&def.to!==baseId)return{ok:false,reason:'対象路線がこの拠点に接続していません。'};if((def.openedYear||0)>(state.eraYear||1935))return{ok:false,reason:'未開通路線は工事できません。'};targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId];if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return{ok:false,reason:'複線化できる単線鉄道ではありません。'};if(kind==='regauge'&&(rec.kind!=='railway'||rec.gauge==='standard'))return{ok:false,reason:'改軌対象ではありません。'};if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return{ok:false,reason:'鉄道化できる公路・連絡路ではありません。'};}
+if(['double','regauge','upgrade'].includes(kind)){railwayId=target;def=allRailwayDefs(state).find(r=>r.id===railwayId);if(!def)return{ok:false,reason:'対象路線がありません。'};if(def.from!==baseId&&def.to!==baseId)return{ok:false,reason:'対象路線がこの拠点に接続していません。'};if((def.openedYear||0)>(state.eraYear||1935))return{ok:false,reason:'未開通路線は工事できません。'};targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId];if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return{ok:false,reason:'複線化できる単線鉄道ではありません。'};if(kind==='regauge'&&(rec.kind!=='railway'||!['metre','narrow'].includes(rec.gauge)))return{ok:false,reason:'改軌対象ではありません（広軌・標準軌は対象外）。'};if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return{ok:false,reason:'鉄道化できる公路・連絡路ではありません。'};}
 else{targetBase=(state.bases||[]).find(b=>b.id===target);def=NEW_LINE_CANDIDATES.find(c=>(c.from===baseId&&c.to===target)||(c.to===baseId&&c.from===target));if(!targetBase||!def)return{ok:false,reason:'新線候補ではありません。'};if(def.seaCrossing&&kind==='newRail')return{ok:false,reason:'津軽海峡を跨ぐため新線鉄道は建設できません（青函連絡船・港湾整備として公路扱いのみ可能です）。'};if((base.landRoutes||[]).some(lr=>lr.to===target))return{ok:false,reason:'すでに接続されています。'};railwayId=`${def.from}|${def.to}`;}
 if(!friendly(base))return{ok:false,reason:'起点拠点が自軍・同盟・使用権下にありません。'};
 if(!friendly(targetBase))return{ok:false,reason:'相手拠点が自軍・同盟・使用権下にありません。'};

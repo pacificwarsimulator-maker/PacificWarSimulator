@@ -81,6 +81,9 @@
   // 陸上装備の納入。満杯なら空き枠のある他拠点へ振替、それでも無ければ備蓄プールへ。
   // 部隊を無料で湧かせない（旧: 800名部隊が無制限増殖）。戻り値は実際に受け取れた数。
   function deliverGroundEquipment(strategicState, owner, destBaseIds, key, count, opts = {}) {
+  const worldCap = global.SolomonStrategicWorld;
+  if (worldCap?.limitedCapRoom) count = Math.min(count, worldCap.limitedCapRoom(strategicState, owner, 'ground', key));
+  if (count <= 0) return 0;
   const sp = global.SolomonGround?.GROUND_WEAPON_TYPES?.[key];
   const allowedCats = EQUIP_UNIT_CATEGORIES[sp?.category] || null;
   const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
@@ -111,7 +114,9 @@
   if (add > 0) { pool.weapons[key] = finiteNonNeg(pool.weapons[key]) + add; left -= add; }
   }
   }
-  return count - left;
+  const deliveredGround = count - left;
+  worldCap?.commitLimitedCap?.(strategicState, owner, 'ground', key, deliveredGround);
+  return deliveredGround;
   }
   // 航空機の納入。指定拠点が満杯なら空きのある自軍飛行場へ振替、部分納入も可。
   function deliverAircraft(strategicState, owner, destBaseIds, key, count) {
@@ -298,7 +303,7 @@
       { key: 'coal',     needFacs: ['steelWorks', 'syntheticFuel'], batch: 180 },
       { key: 'machineTools', needFacs: ['militaryFactory', 'civilianFactory'], batch: 60 },
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
-      { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], batch: 110 },
+      { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], needDockyard: true, batch: 110 },
       { key: 'aluminum', needFac: 'militaryFactory', batch: 100 },
       { key: 'heavyOil', needPort: true, batch: 120 },
       { key: 'diesel',   needPort: true, batch: 80 },
@@ -316,7 +321,7 @@
       flowRules.forEach((rule) => {
         const k = rule.key;
         const wants = (base) => ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-          || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3);
+          || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3);
         const aWant = wants(a), bWant = wants(b);
 
         let src = null, dst = null;
@@ -347,6 +352,7 @@
   }
 
   function findLandTransportPath(strategicState, fromBaseId, toBaseId, ownerSide) {
+    global.SolomonHistorical?.ensureRailways?.(strategicState); // 初回探索でも新路線を拾う
     const logi = getLogi();
     const bases = strategicState?.bases || [];
     const baseMap = new Map(bases.map((b) => [b.id, b]));

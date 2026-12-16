@@ -849,6 +849,14 @@
         const share = i === arr.length - 1 ? budget : Math.min(budget, Math.round(cnt * 0.35));
         if (share > 0) { capturedEq[target] = share; budget -= share; }
       });
+      // 少数上限: 部隊直接配分＋プール分を合わせて残枠で切り捨てる
+      if (battleState && global.SolomonStrategicWorld?.limitedCapRoom) {
+        Object.keys(capturedEq).forEach((k) => {
+          capturedEq[k] = Math.max(0, Math.min(capturedEq[k],
+            global.SolomonStrategicWorld.limitedCapRoom(battleState, 'CCP', 'ground', k)));
+          if (!capturedEq[k]) delete capturedEq[k];
+        });
+      }
       const totalCaptured = Object.values(capturedEq).reduce((a, v) => a + v, 0);
       if (totalCaptured > 0) {
         // 受け皿は既存CCP部隊の空き枠まで。満杯なら備蓄プール（プレイヤー時）か接収見送り。
@@ -869,8 +877,7 @@
           if (left > 0 && battleState) {
             const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(battleState, 'CCP');
             if (pool) {
-              const capRoom = global.SolomonStrategicWorld?.limitedCapRoom ? global.SolomonStrategicWorld.limitedCapRoom(battleState, 'CCP', 'ground', k) : Infinity;
-              const add = Math.max(0, Math.min(left, 240 - Math.max(0, pool.weapons[k] || 0), capRoom));
+              const add = Math.max(0, Math.min(left, 240 - Math.max(0, pool.weapons[k] || 0)));
               if (add > 0) { pool.weapons[k] = Math.max(0, pool.weapons[k] || 0) + add; left -= add; }
             }
           }
@@ -884,6 +891,9 @@
           cp.totals.capture = Math.max(0, cp.totals.capture || 0) + received;
           cp.totals.captureGround = Math.max(0, cp.totals.captureGround || 0) + received;
           Object.entries(receivedEq).forEach(([k, v]) => { cp.deliveredByKey[k] = Math.max(0, cp.deliveredByKey[k] || 0) + v; });
+        }
+        if (received > 0 && battleState) {
+          Object.entries(receivedEq).forEach(([k, v]) => global.SolomonStrategicWorld?.commitLimitedCap?.(battleState, 'CCP', 'ground', k, v));
         }
         if (received > 0) logs.push(`・共産党軍が鹵獲装備${received}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${v}`).join('・')}）を接収しました。`);
       }
