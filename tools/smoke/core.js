@@ -1120,6 +1120,33 @@ try {
       && noLegacyArt
       && silUi.buildShipCatalogArt('unknown_layout', 'unknown_class').startsWith('<svg');
   })(), JSON.stringify((globalThis.SolomonShipParametricArt || {}).overrideKeys || []));
+  check('艦影歴史考証・長門加賀と識別点一致', (() => {
+    const art = globalThis.SolomonShipParametricArt;
+    const d = (k) => art.deriveParams(silClasses[k].layout, k, silClasses[k]);
+    const nagato = d('nagato_bb'), kaga = d('kaga_cv'), akagi = d('akagi_cv');
+    const nagatoArt = silUi.buildShipCatalogArt('bb', 'nagato_bb', '長門型戦艦');
+    const kagaArt = silUi.buildShipCatalogArt('cv', 'kaga_cv', '加賀型正規空母（近代化改装後）');
+    // 全艦級: 日本空母は甲板上煙突なし（side/island/underdeck/folded）、電探は1941年以降のみ
+    const jpCvOk = Object.entries(silClasses).filter(([, sc]) => sc.owner === 'JP' && sc.role === 'CV')
+      .every(([k, sc]) => { const p = art.deriveParams(sc.layout, k, sc);
+        return ['side', 'island', 'folded'].includes(p.funnelStyle); });
+    const radarOk = Object.entries(silClasses).every(([k, sc]) => {
+      const p = art.deriveParams(sc.layout, k, sc);
+      return !p.radar || (sc.build?.minYear || 1935) >= 1941; });
+    return nagato.funnels === 2 && nagato.funnelStyle === 'straight' && nagato.bridge === 'pagoda'
+      && JSON.stringify(nagato.turrets) === '[2,2]' && nagato.calibre === 41 && nagato.barrels === 2
+      && nagatoArt.includes('data-funnels="2"') && nagatoArt.includes('data-bridge="pagoda"')
+      && kaga.bridge === 'island' && kaga.islandX >= 0.6 && kaga.islandW <= 32
+      && kaga.funnels === 1 && kaga.funnelStyle === 'side'
+      && kagaArt.includes('data-part="side-funnel"') && !kagaArt.includes('data-part="deck-funnel"')
+      && kagaArt.includes('data-island-x="0.63"')
+      && akagi.funnelStyle === 'side' && jpCvOk && radarOk
+      && d('yamato_bb').funnels === 1 && d('super_yamato_bb').funnels === 1
+      && JSON.stringify(d('ise_hybrid_bb').turrets) === '[2,0]'
+      && JSON.stringify(d('montana_bb').turrets) === '[2,2]'
+      && d('arkansas_bb').turretTotal === 6 && d('kuma_cl').turretTotal === 5
+      && d('shiratsuyu_dd').turretTotal === 3 && d('nevada_bb').turretTotal === 4;
+  })(), '');
   check('艦艇詳細の火災表現が火災発生中のみ差し替わり識別図譜は通常絵のみ', (() => {
     const fireShip = { classKey: 'hosho_cv', parts: [{ fire: 1 }, { fire: 0 }] };
     const calmShip = { classKey: 'hosho_cv', parts: [{ fire: 0 }] };

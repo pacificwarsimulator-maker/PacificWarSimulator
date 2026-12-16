@@ -33,41 +33,59 @@
   const PARAM_OVERRIDES = {
     // 鳳翔: 平甲板・島型艦橋なし・右舷3本倒伏煙突・甲板下艦橋・主檣1本・
     // 14cm単装砲4門ケースメート式（艦首側2・艦尾側2）、全長168.25m
-    hosho_cv: { len: 0.82, freeboard: 26, deckRatio: 0.94, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [2, 2], hangar: 'closed' },
-    ryujo_cv: { len: 0.86, deckRatio: 0.92, bridge: 'underdeck', funnels: 2, funnelStyle: 'curved', masts: 1 },
-    ryujo_1935_cv: { len: 0.85, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'curved', masts: 1 },
-    akagi_cv: { len: 0.99, bridge: 'island', islandX: 0.42, funnels: 1, funnelStyle: 'curved', casemates: [3, 3] },
-    akagi_3deck_cv: { len: 0.99, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'curved', turrets: [1, 0], barrels: 2 },
-    kaga_cv: { len: 0.98, bridge: 'island', islandX: 0.46, funnels: 1, funnelStyle: 'curved', casemates: [5, 5] },
-    kaga_3deck_cv: { len: 0.98, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'curved', turrets: [1, 0], barrels: 2 },
-    shokaku_cv: { len: 0.98, bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'curved' },
-    taiho_cv: { len: 0.98, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', armoredDeck: true },
-    shinano_cv: { len: 1.0, freeboard: 34, bridge: 'island', islandX: 0.5, funnels: 1, funnelStyle: 'island', armoredDeck: true },
-    unryu_cv: { len: 0.94, bridge: 'island', islandX: 0.54, funnels: 1, funnelStyle: 'curved' },
+    hosho_cv: { len: 0.82, freeboard: 24, deckRatio: 0.94, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [2, 2], hangar: 'closed' },
+    ryujo_cv: { len: 0.86, deckRatio: 0.92, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
+    ryujo_1935_cv: { len: 0.85, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
+    akagi_cv: { len: 0.99, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side', casemates: [3, 3] },
+    akagi_3deck_cv: { len: 0.99, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'side', turrets: [1, 0], barrels: 2 },
+    kaga_cv: { len: 0.98, bridge: 'island', islandX: 0.63, islandW: 30, islandH: 28, funnels: 1, funnelStyle: 'side', casemates: [5, 5] },
+    kaga_3deck_cv: { len: 0.98, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'side', turrets: [1, 0], barrels: 2 },
+    shokaku_cv: { len: 0.98, bridge: 'island', islandX: 0.63, islandW: 30, islandH: 28, funnels: 1, funnelStyle: 'side' },
+    soryu_cv: { len: 0.94, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side' },
+    hiyo_cv: { len: 0.95, bridge: 'island', islandX: 0.58, islandW: 30, islandH: 27, funnels: 1, funnelStyle: 'side' },
+    zuiho_cvl: { len: 0.9, bridge: 'island', islandX: 0.6, islandW: 26, islandH: 24, funnels: 1, funnelStyle: 'side' },
+    chitose_cvl: { len: 0.92, bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    ryuho_cvl: { len: 0.9, bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    taiyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    kaiyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    shinyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    unyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    chuyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
+    uk_unicorn_cv: { len: 0.9, bridge: 'island', islandX: 0.56, islandW: 34, islandH: 30, funnels: 1, funnelStyle: 'island' },
+    super_yamato_bb: { len: 1.0, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'pagoda', bridgeH: 70 },
+    ise_hybrid_bb: { len: 0.95, turrets: [2, 0], heights: [[0, 1], []], funnels: 2, bridge: 'pagoda', bridgeH: 68, aftDeck: true, catapult: true },
+    montana_bb: { len: 1.0, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeW: 46, bridgeH: 52 },
+    arkansas_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    wyoming_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    taiho_cv: { len: 0.98, bridge: 'island', islandX: 0.6, islandW: 32, islandH: 30, funnels: 1, funnelStyle: 'island', armoredDeck: true },
+    shinano_cv: { len: 1.0, freeboard: 28, bridge: 'island', islandX: 0.58, islandW: 34, islandH: 32, funnels: 1, funnelStyle: 'island', armoredDeck: true },
+    unryu_cv: { len: 0.94, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side' },
     // 高雄型: 20.3cm連装5基（前3: 1番低・2番背負い高・3番艦橋直前、後2）、
     // 煙突2本（前部やや太い）、艦橋は大きく前方寄りだが檣楼状でない、全長203.76m
-    takao_ca: { len: 0.97, freeboard: 24, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, funnelWidths: [26, 21], funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.58, bridgeW: 74, bridgeH: 52, catapult: true, torp: true },
-    takao_early_ca: { len: 0.97, freeboard: 24, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, funnelWidths: [26, 21], funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.58, bridgeW: 74, bridgeH: 52, catapult: true, torp: true },
+    takao_ca: { len: 0.97, freeboard: 24, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, funnelWidths: [26, 21], funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.58, bridgeW: 64, bridgeH: 48, catapult: true, torp: true },
+    takao_early_ca: { len: 0.97, freeboard: 24, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, funnelWidths: [26, 21], funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.58, bridgeW: 64, bridgeH: 48, catapult: true, torp: true },
     myoko_ca: { len: 0.96, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.57 },
     myoko_1935_ca: { len: 0.96, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle', bridgeX: 0.57 },
-    mogami_ca: { len: 0.97, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], funnels: 1, funnelW: 40, bridge: 'castle' },
-    mogami_cl: { len: 0.97, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 3, funnels: 1, funnelW: 40, bridge: 'castle' },
+    mogami_ca: { len: 0.97, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], funnels: 1, funnelW: 29, bridge: 'castle' },
+    mogami_cl: { len: 0.97, turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 3, funnels: 1, funnelW: 29, bridge: 'castle' },
     tone_ca: { len: 0.97, turrets: [4, 0], heights: [[0, 1, 0, 1], []], funnels: 2, funnelStyle: 'curved1', bridge: 'castle', catapult: true, aftDeck: true },
     aoba_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     furutaka_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
-    yamato_bb: { len: 1.0, freeboard: 30, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 34, bridge: 'pagoda', bridgeH: 78 },
-    nagato_bb: { len: 0.94, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 1, funnelW: 30, bridge: 'pagoda', bridgeH: 74 },
+    yamato_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70 },
+    nagato_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
     fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 82 },
     fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 78 },
     ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 76 },
     ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
-    kuma_cl: { funnels: 3, turrets: [2, 2], barrels: 1 },
-    nagara_cl: { funnels: 3, turrets: [2, 2], barrels: 1 },
-    sendai_cl: { funnels: 4, turrets: [2, 2], barrels: 1 },
+    kuma_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
+    nagara_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
+    sendai_cl: { funnels: 4, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     tenryu_cl: { funnels: 3, turrets: [2, 2], barrels: 1 },
-    yubari_cl: { funnels: 1, funnelW: 38, funnelStyle: 'curved', turrets: [1, 1], barrels: 2 },
+    worcester_cl: { turrets: [3, 3], heights: [[0, 1, 0], [0, 1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_hawkins_ca: { turrets: [3, 3], barrels: 1, funnels: 2, bridge: 'tower' },
+    yubari_cl: { funnels: 1, funnelW: 28, funnelStyle: 'curved', turrets: [1, 1], barrels: 2 },
     fubuki_dd: { funnels: 2, turrets: [1, 2], heights: [[0], [1, 0]], torp: true },
     akizuki_dd: { funnels: 1, funnelW: 26, turrets: [2, 2], heights: [[0, 1], [1, 0]], torp: true },
     shimakaze_dd: { funnels: 2, turrets: [1, 2], heights: [[0], [1, 0]], torp: true },
@@ -84,13 +102,13 @@
     langley_cvl: { len: 0.86, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'folded', masts: 1 },
     // 米戦艦: 標準型は前後2基ずつ、新型は前2・後1の三連装。
     pennsylvania_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 56 },
-    newmexico_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 32, bridge: 'tower', bridgeH: 56 },
+    newmexico_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 26, bridge: 'tower', bridgeH: 56 },
     colorado_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 56 },
-    tennessee_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 32, bridge: 'tower', bridgeH: 56 },
+    tennessee_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 26, bridge: 'tower', bridgeH: 56 },
     nevada_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 30, bridge: 'tower' },
     newyork_bb: { turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
-    nc_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 60 },
-    southdakota_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 34, bridge: 'tower', bridgeH: 62 },
+    nc_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeW: 46, bridgeH: 54 },
+    southdakota_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'tower', bridgeH: 62 },
     iowa_bb: { len: 1.0, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 62 },
     // 米巡洋艦
     omaha_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', catapult: true },
@@ -129,7 +147,7 @@
     uk_implacable_cv: { len: 0.97, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', armoredDeck: true },
     uk_colossus_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' },
     // 英戦艦: ネルソンは前方集中、KGVは四連装+連装、QEは改装後煙突1本。
-    uk_queen_elizabeth_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 34, bridge: 'box', bridgeH: 54 },
+    uk_queen_elizabeth_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 27, bridge: 'box', bridgeH: 54 },
     uk_revenge_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'box' },
     uk_renown_bc: { len: 0.98, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'box', bridgeH: 54 },
     uk_nelson_bb: { turrets: [3, 0], heights: [[0, 1, 0], []], barrels: 3, funnels: 2, bridge: 'box', bridgeH: 62, bridgeX: 0.5 },
@@ -151,7 +169,7 @@
     uk_ef_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
     uk_ghi_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
     // 蘭: デ・ロイテル/トロンプは煙突1本、ジャワは煙突2本・単装砲。
-    de_ruyter: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 30, bridge: 'tower', catapult: true },
+    de_ruyter: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 26, bridge: 'tower', catapult: true },
     java_class: { turrets: [3, 3], barrels: 1, funnels: 2, bridge: 'tower' },
     tromp_class: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'tower' },
     admiralen_group1: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
@@ -161,7 +179,7 @@
     o21_class: { len: 0.88, turrets: [1, 0], barrels: 1, bridge: 'sail' },
     // 仏: リシュリューは前方集中四連装・煙突1本、ベアルンは島型空母として描く。
     bearn_cv: { kind: 'carrier', len: 0.92, freeboard: 28, deckRatio: 0.92, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', casemates: [2, 2], masts: 1 },
-    richelieu_bb: { len: 0.98, turrets: [2, 0], heights: [[0, 1], []], barrels: 4, funnels: 1, funnelW: 36, bridge: 'tower', bridgeH: 64, bridgeX: 0.5 },
+    richelieu_bb: { len: 0.98, turrets: [2, 0], heights: [[0, 1], []], barrels: 4, funnels: 1, funnelW: 28, bridge: 'tower', bridgeH: 64, bridgeX: 0.5 },
     suffren_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
     duquesne_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
     duguay_trouin_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
@@ -185,23 +203,23 @@
   // layout既定値（艦種形状）。turrets=[前,後]、funnelStyle: straight/curved/
   // curved1(第1煙突のみ湾曲)/folded(倒伏)/island(島型一体)
   const LAYOUT_DEFAULTS = {
-    cv: { len: 0.98, freeboard: 30, deckRatio: 0.96, bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'curved', masts: 1 },
-    cv_us: { len: 0.98, freeboard: 30, deckRatio: 0.97, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', masts: 1 },
-    cvl: { len: 0.88, freeboard: 26, deckRatio: 0.93, bridge: 'underdeck', funnels: 2, funnelStyle: 'curved', masts: 1 },
-    cve: { len: 0.86, freeboard: 24, deckRatio: 0.88, bridge: 'island', islandX: 0.6, funnels: 1, funnelStyle: 'straight', masts: 1 },
-    bb: { len: 0.96, freeboard: 28, turrets: [2, 2], barrels: 2, funnels: 2, bridge: 'pagoda', bridgeH: 74, masts: 2, catapult: true },
-    bb_us: { len: 0.96, freeboard: 28, turrets: [2, 1], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 58, masts: 2, catapult: true },
-    bb_uk: { len: 0.95, freeboard: 28, turrets: [2, 1], barrels: 2, funnels: 2, bridge: 'box', bridgeH: 50, masts: 2 },
-    bb_de: { len: 0.97, freeboard: 28, turrets: [2, 2], barrels: 2, funnels: 1, funnelW: 36, bridge: 'tower', bridgeH: 60, masts: 2 },
+    cv: { len: 0.98, freeboard: 26, deckRatio: 0.96, bridge: 'island', islandX: 0.62, islandW: 30, islandH: 28, funnels: 1, funnelStyle: 'side', masts: 1 },
+    cv_us: { len: 0.98, freeboard: 26, deckRatio: 0.97, bridge: 'island', islandX: 0.55, islandW: 42, islandH: 38, funnels: 1, funnelStyle: 'island', masts: 1 },
+    cvl: { len: 0.88, freeboard: 23, deckRatio: 0.93, bridge: 'underdeck', islandW: 28, islandH: 26, funnels: 2, funnelStyle: 'side', masts: 1 },
+    cve: { len: 0.86, freeboard: 22, deckRatio: 0.88, bridge: 'island', islandX: 0.58, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'straight', masts: 1 },
+    bb: { len: 0.96, freeboard: 25, turrets: [2, 2], barrels: 2, funnels: 2, bridge: 'pagoda', bridgeW: 48, bridgeH: 68, masts: 2, catapult: true },
+    bb_us: { len: 0.96, freeboard: 28, turrets: [2, 1], barrels: 3, funnels: 2, bridge: 'tower', bridgeW: 46, bridgeH: 52, masts: 2, catapult: true },
+    bb_uk: { len: 0.95, freeboard: 28, turrets: [2, 1], barrels: 2, funnels: 2, bridge: 'box', bridgeW: 52, bridgeH: 46, masts: 2 },
+    bb_de: { len: 0.97, freeboard: 28, turrets: [2, 2], barrels: 2, funnels: 1, funnelW: 28, bridge: 'tower', bridgeW: 46, bridgeH: 54, masts: 2 },
     ca: { len: 0.96, freeboard: 24, turrets: [3, 2], barrels: 2, funnels: 2, funnelStyle: 'curved1', bridge: 'castle', bridgeH: 52, masts: 2, catapult: true, torp: true },
-    ca_mogami: { len: 0.97, freeboard: 24, turrets: [3, 2], barrels: 2, funnels: 1, funnelW: 40, bridge: 'castle', bridgeH: 52, masts: 2, catapult: true, torp: true },
+    ca_mogami: { len: 0.97, freeboard: 24, turrets: [3, 2], barrels: 2, funnels: 1, funnelW: 29, bridge: 'castle', bridgeH: 52, masts: 2, catapult: true, torp: true },
     ca_furutaka: { len: 0.9, freeboard: 24, turrets: [2, 1], barrels: 2, funnels: 2, funnelStyle: 'curved1', bridge: 'castle', bridgeH: 50, masts: 2, catapult: true, torp: true },
     ca_us: { len: 0.95, freeboard: 24, turrets: [2, 1], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 46, masts: 2, catapult: true },
     ca_us_4t: { len: 0.95, freeboard: 24, turrets: [2, 2], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 46, masts: 2, catapult: true },
     ca_tone: { len: 0.97, freeboard: 24, turrets: [4, 0], barrels: 2, funnels: 2, funnelStyle: 'curved1', bridge: 'castle', bridgeH: 52, masts: 2, catapult: true, aftDeck: true, torp: true },
     cl: { len: 0.9, freeboard: 22, turrets: [2, 2], barrels: 1, funnels: 3, bridge: 'tower', bridgeH: 40, masts: 2, torp: true },
     cl_sendai: { len: 0.9, freeboard: 22, turrets: [2, 2], barrels: 1, funnels: 4, bridge: 'tower', bridgeH: 40, masts: 2, torp: true },
-    cl_yubari: { len: 0.82, freeboard: 22, turrets: [1, 1], barrels: 2, funnels: 1, funnelW: 38, funnelStyle: 'curved', bridge: 'tower', bridgeH: 40, masts: 2, torp: true },
+    cl_yubari: { len: 0.82, freeboard: 22, turrets: [1, 1], barrels: 2, funnels: 1, funnelW: 28, funnelStyle: 'curved', bridge: 'tower', bridgeH: 40, masts: 2, torp: true },
     cl_aa: { len: 0.92, freeboard: 23, turrets: [3, 3], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 44, masts: 2 },
     cs: { len: 0.94, freeboard: 25, turrets: [2, 0], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 46, masts: 2, catapult: true, aftDeck: true },
     dd: { len: 0.9, freeboard: 19, turrets: [1, 2], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 36, masts: 2, torp: true },
@@ -221,9 +239,17 @@
   function parseMainArmament(spec) {
     const main = String(spec?.armament?.main || '');
     if (!main || main === 'なし') return null;
-    const turretGroups = [...main.matchAll(/×\s*(\d+)\s*基/g)].map((m) => Number(m[1]));
+    // 「連装×2・単装×1」「三連装×2・連装×2」のような基数表記も拾う。
+    // 主砲文字列に副砲が混じる艦（スーラバヤ等）は最大口径の区画だけ数える。
+    const segments = main.split('・');
+    const segCal = segments.map((seg) => Number((seg.match(/(\d+(?:\.\d+)?)\s*cm/) || [])[1]) || 0);
+    const maxCal = Math.max(0, ...segCal);
+    const mainText = segments.filter((seg, i) => !maxCal || segCal[i] === maxCal || segCal[i] === 0).join('・');
+    const turretGroups = [...mainText.matchAll(/(?:四連装|三連装|連装|単装)(?:砲|両用砲|高角砲)?\s*×\s*(\d+)\s*基?/g)].map((m) => Number(m[1]));
     const turretMatch = turretGroups.length ? [null, turretGroups.reduce((a, b) => a + b, 0)] : null;
-    const calibreMatch = main.match(/(\d+(?:\.\d+)?)\s*cm/) || main.match(/(\d+(?:\.\d+)?)\s*インチ/);
+    const cmMatch = main.match(/(\d+(?:\.\d+)?)\s*cm/);
+    const inchMatch = main.match(/(\d+(?:\.\d+)?)\s*インチ/);
+    const calibreMatch = cmMatch || (inchMatch ? [inchMatch[0], String(Number(inchMatch[1]) * 2.54)] : null);
     const barrels = /四連装|4連装/.test(main) ? 4 : /三連装|3連装/.test(main) ? 3 : /連装/.test(main) ? 2 : 1;
     return {
       turrets: turretMatch ? Number(turretMatch[1]) : null,
@@ -246,8 +272,8 @@
       len: base.len, freeboard: base.freeboard,
       deckRatio: base.deckRatio || 0, deckLevels: 1, armoredDeck: false,
       bridge: base.bridge || 'tower', bridgeX: base.bridgeX || 0.56,
-      bridgeW: base.bridgeW || 62, bridgeH: base.bridgeH || 44,
-      islandX: base.islandX || 0.55,
+      bridgeW: base.bridgeW || 46, bridgeH: base.bridgeH || 42,
+      islandX: base.islandX || 0.58, islandW: base.islandW || 32, islandH: base.islandH || 30,
       funnels: base.funnels ?? 1, funnelStyle: base.funnelStyle || 'straight',
       funnelW: base.funnelW || 22, funnelWidths: null,
       masts: base.masts ?? 2,
@@ -264,8 +290,8 @@
       const lenFromBuoy = kind === 'carrier' || kind === 'gunship'
         ? clamp(0.72 + Math.sqrt(buoy) / 52, 0.74, 1.0)
         : clamp(0.7 + Math.sqrt(buoy) / 58, 0.72, 0.98);
-      p.len = clamp((p.len + lenFromBuoy) / 2, 0.68, 1.0);
-      p.freeboard = clamp(p.freeboard + (buoy - 60) / 40, 15, 36);
+      p.len = clamp((p.len * 2 + lenFromBuoy) / 3, 0.68, 1.0);
+      p.freeboard = clamp(p.freeboard + (buoy - 60) / 90, 15, 28);
       // 主砲: 兵装文字列の基数・口径・連装数。配置（前/後）は layout 既定を
       // 総基数に合わせて配分し直す（個別上書きがあればそちらが優先）。
       const arm = parseMainArmament(spec);
@@ -273,7 +299,8 @@
         p.barrels = arm.barrels;
         if (arm.calibre) p.calibre = arm.calibre;
         if (arm.turrets != null && (arm.allFore || arm.turrets !== p.turrets[0] + p.turrets[1])) {
-          const total = clamp(arm.turrets, 0, 8);
+          // 単装砲多数（5500トン型7門・ジャワ10門等）は側面で見える基数へ丸める。
+          const total = clamp(arm.turrets, 0, arm.barrels === 1 && arm.turrets > 4 ? 6 : 8);
           const foreShare = arm.allFore || lay === 'ca_tone' || lay === 'cs' ? 1
             : total === 4 ? 0.5
             : (base.turrets[0] + base.turrets[1]) > 0
@@ -288,7 +315,8 @@
       if ((Number(spec.airCap) || 0) > 0 && kind === 'gunship') p.catapult = true;
       // 電探は年代で絞る（1935年時点の艦に電探を描かない）。
       p.radar = year >= 1941 && ((Number(spec.airRadarNm) || 0) > 0 || (Number(spec.surfaceRadarNm) || 0) > 0);
-      if (profile && Number(profile.sx)) p.len = clamp(p.len * (0.7 + 0.3 * Number(profile.sx)), 0.66, 1.0);
+      // profile.sx は旧シルエットの一意化用ジッタを含むため長さへ強く効かせない。
+      if (profile && Number(profile.sx)) p.len = clamp(p.len * (0.97 + 0.03 * Number(profile.sx)), 0.66, 1.0);
     }
     const ov = PARAM_OVERRIDES[classKey];
     if (ov) Object.assign(p, ov);
@@ -363,7 +391,7 @@
     const body = poly(dir > 0
       ? [[x, y + 3], [x + w - 6, y], [x + w, y + h], [x, y + h]]
       : [[x + 6, y], [x + w, y + 3], [x + w, y + h], [x, y + h]], C.super, C.line, 1.1);
-    const bl = 16 + clamp(calibre, 8, 46) * 0.55;
+    const bl = 11 + clamp(calibre, 8, 51) * 0.4;
     let guns = '';
     for (let i = 0; i < Math.max(1, barrels); i++) {
       const gy = y + h * (0.32 + i * 0.2);
@@ -393,10 +421,11 @@
   }
 
   function mastSvg(cx, baseY, h, radar) {
-    let s = line(cx, baseY - h, cx - 9, baseY, C.superLo, 1.4)
-      + line(cx, baseY - h, cx + 7, baseY, C.line, 1.8)
-      + line(cx - 13, baseY - h * 0.72, cx + 13, baseY - h * 0.72, C.line, 1.2)
-      + line(cx - 9, baseY - h * 0.88, cx + 9, baseY - h * 0.88, C.superLo, 1);
+    let s = line(cx, baseY - h, cx - 11, baseY, C.superLo, 2)
+      + line(cx, baseY - h, cx + 8, baseY, C.line, 2.4)
+      + line(cx - 15, baseY - h * 0.7, cx + 15, baseY - h * 0.7, C.line, 1.6)
+      + line(cx - 11, baseY - h * 0.86, cx + 11, baseY - h * 0.86, C.superLo, 1.4)
+      + rect(cx - 8, baseY - h * 0.62, 16, 4, C.superLo, C.line, 0.8);
     if (radar) s += rect(cx - 8, baseY - h - 7, 16, 6, 'rgba(56,189,248,0.30)', '#7dd3fc', 1);
     return s;
   }
@@ -404,14 +433,19 @@
   function bridgeSvg(p, cx, baseY) {
     const w = p.bridgeW, h = p.bridgeH, x = cx - w / 2;
     if (p.bridge === 'pagoda') {
-      let s = poly([[x, baseY], [x + 10, baseY - h + 14], [x + w - 8, baseY - h + 14], [x + w, baseY]], C.super, C.line, 1.2);
-      for (let i = 0; i < 4; i++) {
-        const ty = baseY - h + 14 + i * (h / 4.6);
-        s += line(x + 4 + i * 2, ty, x + w - 4 - i * 2, ty, 'rgba(215,229,242,0.55)', 1.1);
+      // 檣楼艦橋: 下から上へ段々に細くなる多層プラットフォーム。
+      let s = '';
+      const tiers = 6;
+      for (let i = 0; i < tiers; i++) {
+        const tw = w * (1 - i * 0.11);
+        const th = h / tiers;
+        const ty = baseY - th * (i + 1);
+        s += rect(cx - tw / 2, ty, tw, th, i % 2 ? C.super : C.superLo, C.line, 1);
+        if (i > 0) s += line(cx - tw / 2 - 3, ty + th, cx + tw / 2 + 3, ty + th, C.line, 1.3);
       }
-      s += rect(x + 12, baseY - h + 4, w - 24, 10, C.superLo, C.line, 1)
-        + rect(x + 18, baseY - h - 4, w - 36, 8, C.super, C.line, 1)
-        + line(cx - 16, baseY - h - 7, cx + 16, baseY - h - 7, C.line, 2);
+      s += rect(cx - 13, baseY - h - 7, 26, 7, C.super, C.line, 1)
+        + line(cx - 17, baseY - h - 10, cx + 17, baseY - h - 10, C.line, 2.2)
+        + line(cx, baseY - h - 10, cx, baseY - h - 18, C.line, 1.8);
       return s;
     }
     if (p.bridge === 'castle') {
@@ -449,8 +483,9 @@
     let s = '';
     for (let i = 0; i < p.aaMounts; i++) {
       const x = x0 + (x1 - x0) * (0.3 + 0.44 * (p.aaMounts === 1 ? 0.5 : i / (p.aaMounts - 1))) + (rnd() - 0.5) * 8;
-      s += rect(x - 5, deckY - 9, 10, 6, C.superLo, C.line, 0.8)
-        + line(x, deckY - 9, x + 9, deckY - 17, C.line, 1.5);
+      s += poly([[x - 7, deckY - 3], [x - 5, deckY - 11], [x + 6, deckY - 11], [x + 8, deckY - 3]], C.superLo, C.line, 0.9)
+        + line(x + 1, deckY - 10, x + 11, deckY - 18, C.line, 1.7)
+        + line(x + 3, deckY - 9, x + 13, deckY - 16, C.superLo, 1.4);
     }
     return s;
   }
@@ -475,65 +510,84 @@
     return s;
   }
 
+  // 右舷下方湾曲煙突（日本空母）: 甲板上に立たず、格納庫側面から下方へ曲がる。
+  function sideFunnelSvg(cx, deckY, w = 34) {
+    const y = deckY + 9;
+    return `<g data-part="side-funnel">`
+      + path(`M${r2(cx + w / 2)},${r2(y)} L${r2(cx - w / 2 + 8)},${r2(y)} `
+        + `Q${r2(cx - w / 2 - 4)},${r2(y + 4)} ${r2(cx - w / 2 - 6)},${r2(y + 13)} `
+        + `L${r2(cx - w / 2 + 12)},${r2(y + 13)} Q${r2(cx - w / 2 + 10)},${r2(y + 7)} ${r2(cx + w / 2)},${r2(y + 7)} Z`,
+        C.superLo, C.line, 1.1)
+      + `<ellipse cx="${r2(cx - w / 2 + 3)}" cy="${r2(y + 13)}" rx="9" ry="3.2" fill="${C.dark}" stroke="${C.line}" stroke-width="0.9"/></g>`;
+  }
+
   function renderCarrier(p, x0, x1, deckY) {
-    const hullTop = deckY + 16;
+    const hullTop = deckY + 15;
     let s = hullSvg(p, x0, x1, hullTop);
     const deckLen = (x1 - x0) * p.deckRatio;
     const deckX = x1 - deckLen - 6;
     const deckCol = p.armoredDeck ? C.deckGrey : C.deck;
-    // 格納庫壁面（閉鎖式）と飛行甲板
-    s += rect(deckX + 8, deckY + 5, deckLen - 20, hullTop - deckY - 2, C.superLo, C.line, 1);
-    for (let i = 0; i < 12; i++) {
-      const x = deckX + 18 + (deckLen - 44) * (i / 11);
-      s += line(x, deckY + 8, x, hullTop - 2, 'rgba(215,229,242,0.28)', 1);
+    // 格納庫壁面（閉鎖式）と飛行甲板。甲板は厚い板にせず薄く、端部に支柱。
+    s += rect(deckX + 10, deckY + 4, deckLen - 24, hullTop - deckY - 1, C.superLo, C.line, 1);
+    for (let i = 0; i < 10; i++) {
+      const x = deckX + 24 + (deckLen - 56) * (i / 9);
+      s += rect(x, deckY + 7, 22, 7, 'rgba(20,35,50,0.35)', 'rgba(215,229,242,0.35)', 0.7);
     }
     if (p.deckLevels > 1) {
-      s += rect(deckX + 30, deckY + 12, deckLen * 0.62, 4, C.deckGrey, C.line, 0.9)
-        + rect(deckX + 52, deckY + 20, deckLen * 0.5, 4, C.deckGrey, C.line, 0.9);
+      s += rect(deckX + 34, deckY + 10, deckLen * 0.6, 3.5, C.deckGrey, C.line, 0.9)
+        + rect(deckX + 58, deckY + 17, deckLen * 0.48, 3.5, C.deckGrey, C.line, 0.9);
     }
-    s += rect(deckX, deckY, deckLen, 6, deckCol, C.line, 1.2);
-    for (let i = 0; i < 16; i++) {
-      const x = deckX + 8 + (deckLen - 16) * (i / 15);
-      s += line(x, deckY + 1, x, deckY + 5, 'rgba(60,45,25,0.35)', 1);
+    s += rect(deckX, deckY, deckLen, 4.5, deckCol, C.line, 1.2)
+      + line(deckX + 4, deckY + 4.5, deckX + 22, hullTop, C.superLo, 1.6)
+      + line(deckX + deckLen - 4, deckY + 4.5, deckX + deckLen - 26, hullTop, C.superLo, 1.6);
+    for (let i = 0; i < 18; i++) {
+      const x = deckX + 8 + (deckLen - 16) * (i / 17);
+      s += line(x, deckY + 0.8, x, deckY + 3.8, 'rgba(60,45,25,0.35)', 1);
     }
-    s += line(x1 - 58, deckY + 3, x1 - 14, deckY + 3, '#f8fafc', 2);
+    s += line(x1 - 58, deckY + 2.2, x1 - 14, deckY + 2.2, '#f8fafc', 2);
     // 艦橋・島型・煙突・マスト
     if (p.bridge === 'island') {
       const ix = x0 + (x1 - x0) * p.islandX;
-      s += poly([[ix - 20, deckY], [ix - 14, deckY - 34], [ix + 16, deckY - 34], [ix + 22, deckY]], C.super, C.line, 1.2)
-        + rect(ix - 10, deckY - 43, 24, 9, C.superLo, C.line, 1)
-        + mastSvg(ix + 2, deckY - 40, 30, p.radar);
+      const iw = p.islandW || 32, ih = p.islandH || 30;
+      s += `<g data-part="island">`
+        + poly([[ix - iw / 2, deckY], [ix - iw / 2 + 5, deckY - ih], [ix + iw / 2 - 4, deckY - ih], [ix + iw / 2, deckY]], C.super, C.line, 1.2)
+        + rect(ix - iw / 2 + 3, deckY - ih + 7, iw - 7, 5, C.dark, null)
+        + rect(ix - 9, deckY - ih - 8, 18, 8, C.superLo, C.line, 1)
+        + mastSvg(ix + 1, deckY - ih - 6, 26, p.radar) + '</g>';
       if (p.funnelStyle === 'island') {
-        s += funnelSvg(ix + 30, deckY, 20, 34, 'straight');
+        s += `<g data-part="island-funnel">${funnelSvg(ix - iw / 2 - 13, deckY, 20, ih + 4, 'straight')}</g>`;
+      } else if (p.funnelStyle === 'side') {
+        // 甲板上に煙突なし: 右舷下方湾曲煙突のみ（島型の後方）。
+        for (let i = 0; i < Math.max(1, p.funnels); i++) s += sideFunnelSvg(ix - 52 - i * 52, deckY, 38);
       } else {
-        s += funnelSvg(ix - 38, deckY + 8, 24, 30, p.funnelStyle);
+        s += `<g data-part="deck-funnel">${funnelSvg(ix - iw / 2 - 14, deckY, 18, ih, p.funnelStyle)}</g>`;
       }
     } else if (p.bridge === 'underdeck') {
-      // 甲板前端下の艦橋（艦首から後退）
       const bx = x1 - 92;
-      s += rect(bx, deckY + 7, 34, 13, C.super, C.line, 1.1)
-        + line(bx + 4, deckY + 12, bx + 30, deckY + 12, C.dark, 2.6);
-      // 倒伏/湾曲煙突は飛行甲板直下・右舷
+      s += rect(bx, deckY + 6, 34, 12, C.super, C.line, 1.1)
+        + line(bx + 4, deckY + 11, bx + 30, deckY + 11, C.dark, 2.6);
       const n = Math.max(1, p.funnels);
       for (let i = 0; i < n; i++) {
-        const fx = x0 + (x1 - x0) * (0.62 - i * 0.13);
-        s += funnelSvg(fx, deckY + 22, p.funnelW || 30, 30, p.funnelStyle);
+        const fx = x0 + (x1 - x0) * (0.6 - i * 0.14);
+        if (p.funnelStyle === 'folded') s += `<g data-part="folded-funnel">${funnelSvg(fx, deckY + 20, p.funnelW || 30, 26, 'folded')}</g>`;
+        else s += sideFunnelSvg(fx, deckY, 38);
       }
-      if (p.masts) s += mastSvg(x0 + (x1 - x0) * 0.58, deckY, 52, false);
+      if (p.masts) s += mastSvg(x0 + (x1 - x0) * 0.56, deckY, 44, false);
     } else if (p.funnels) {
       for (let i = 0; i < p.funnels; i++) {
-        s += funnelSvg(x0 + (x1 - x0) * (0.42 + i * 0.1), deckY + 10, 24, 34, p.funnelStyle);
+        const fx = x0 + (x1 - x0) * (0.44 + i * 0.12);
+        s += p.funnelStyle === 'side' ? sideFunnelSvg(fx, deckY, 38)
+          : funnelSvg(fx, deckY + 8, 20, 28, p.funnelStyle);
       }
     }
-    // ケースメート砲（鳳翔14cm砲・赤城加賀副砲等）
-    const caseGun = (cx, dir) => rect(cx - 7, WL - 22, 14, 10, C.superLo, C.line, 0.9)
-      + line(cx + dir * 6, WL - 18, cx + dir * 24, WL - 19, C.line, 2);
-    for (let i = 0; i < (p.casemates[0] || 0); i++) s += caseGun(x1 - 66 - i * 30, 1);
-    for (let i = 0; i < (p.casemates[1] || 0); i++) s += caseGun(x0 + 62 + i * 30, -1);
+    // ケースメート砲は舷側の小砲口＋砲身（四角い箱にしない）
+    const caseGun = (cx, dir) => `<circle cx="${r2(cx)}" cy="${r2(WL - 17)}" r="3.4" fill="${C.dark}" stroke="${C.line}" stroke-width="0.9"/>`
+      + line(cx + dir * 3, WL - 17, cx + dir * 20, WL - 18, C.line, 1.9);
+    for (let i = 0; i < (p.casemates[0] || 0); i++) s += caseGun(x1 - 62 - i * 26, 1);
+    for (let i = 0; i < (p.casemates[1] || 0); i++) s += caseGun(x0 + 58 + i * 26, -1);
     if (p.turrets[0] > 0 && p.deckLevels > 1) {
-      s += turretSvg(x1 - 120, deckY + 16, 34, 11, 1, p.barrels, p.calibre);
+      s += turretSvg(x1 - 118, deckY + 15, 30, 10, 1, p.barrels, p.calibre);
     }
-    // 端艇（後部格納庫下）
     s += path(`M${r2(x0 + 54)},${r2(hullTop + 8)} q16,-5 32,0 q-4,6 -16,6 q-12,0 -16,-6 Z`, C.super, C.line, 0.9);
     s += aaMountsSvg(p, x0, x1, deckY + 2);
     return s;
@@ -543,9 +597,9 @@
     let s = hullSvg(p, x0, x1, deckY);
     const span = x1 - x0;
     const bridgeCx = x0 + span * p.bridgeX;
-    const turretW = clamp(24 + p.calibre * 0.5, 28, 48);
-    const turretH = clamp(10 + p.calibre * 0.22, 12, 20);
-    const step = turretW + 14;
+    const turretW = clamp(16 + p.calibre * 0.38, 20, 36);
+    const turretH = clamp(7 + p.calibre * 0.17, 9, 15);
+    const step = turretW + 10;
     // 前部砲塔（艦首側から1番・2番…、背負い式は高さ段で表現）
     for (let i = 0; i < p.turrets[0]; i++) {
       const cx = x1 - 58 - i * step;
@@ -567,7 +621,7 @@
     for (let i = 0; i < p.funnels; i++) {
       const w = (p.funnelWidths && p.funnelWidths[i]) || p.funnelW || 22;
       const style = p.funnelStyle === 'curved1' && i > 0 ? 'straight' : p.funnelStyle;
-      s += funnelSvg(funnelZoneX - i * (w + 22), deckY, w, 44 - i * 3, style);
+      s += funnelSvg(funnelZoneX - i * (w + 18), deckY, Math.min(w, 28), 38 - i * 2, style);
     }
     s += bridgeSvg(p, bridgeCx, deckY);
     if (p.masts >= 1) s += mastSvg(bridgeCx + p.bridgeW / 2 + 16, deckY, 62, p.radar);
@@ -647,7 +701,7 @@
     return `<svg class="side-svg ship-parametric-art" viewBox="0 0 720 170" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${aria}" `
       + `data-ship-art="parametric" data-class-key="${esc(classKey)}" data-layout="${esc(p.layout)}" `
       + `data-turrets="${p.turretTotal}" data-turrets-fore="${p.turrets[0]}" data-turrets-aft="${p.turrets[1]}" `
-      + `data-funnels="${p.funnels}" data-funnel-style="${esc(p.funnelStyle)}" data-bridge="${esc(p.bridge)}" `
+      + `data-funnels="${p.funnels}" data-funnel-style="${esc(p.funnelStyle)}" data-bridge="${esc(p.bridge)}" data-island-x="${p.bridge === 'island' ? p.islandX : ''}" data-island-w="${p.bridge === 'island' ? p.islandW : ''}" `
       + `data-fire="${opts.fire ? 1 : 0}">`
       + '<defs><linearGradient id="shipHullGrad" x1="0" y1="0" x2="0" y2="1">'
       + `<stop offset="0" stop-color="${C.hullHi}"/><stop offset="0.55" stop-color="${C.hull}"/>`
