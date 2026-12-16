@@ -71,7 +71,104 @@
     fubuki_dd: { funnels: 2, turrets: [1, 2], heights: [[0], [1, 0]], torp: true },
     akizuki_dd: { funnels: 1, funnelW: 26, turrets: [2, 2], heights: [[0, 1], [1, 0]], torp: true },
     shimakaze_dd: { funnels: 2, turrets: [1, 2], heights: [[0], [1, 0]], torp: true },
-    chitose_cs: { turrets: [2, 0], barrels: 2, funnels: 2, catapult: true, aftDeck: true }
+    chitose_cs: { turrets: [2, 0], barrels: 2, funnels: 2, catapult: true, aftDeck: true },
+    // ---- 米英蘭仏主要艦（1935年時点の姿を基本、年代区分はカタログ準拠） ----
+    // 米空母: 島型艦橋・煙突一体が基本。レキシントンは大型島型と20cm砲塔。
+    lexington_cv: { len: 1.0, freeboard: 32, bridge: 'island', islandX: 0.5, funnels: 1, funnelStyle: 'island', casemates: [2, 2] },
+    yorktown_cv: { len: 0.98, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island' },
+    ranger_cv: { len: 0.94, deckRatio: 0.95, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' },
+    wasp_cv: { len: 0.93, bridge: 'island', islandX: 0.54, funnels: 1, funnelStyle: 'island' },
+    essex_cv: { len: 0.99, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island' },
+    independence_cvl: { len: 0.9, deckRatio: 0.92, bridge: 'island', islandX: 0.58, funnels: 1, funnelStyle: 'island' },
+    casablanca_cve: { len: 0.86, deckRatio: 0.9, bridge: 'island', islandX: 0.6, funnels: 1, funnelStyle: 'straight' },
+    langley_cvl: { len: 0.86, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'folded', masts: 1 },
+    // 米戦艦: 標準型は前後2基ずつ、新型は前2・後1の三連装。
+    pennsylvania_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 56 },
+    newmexico_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 32, bridge: 'tower', bridgeH: 56 },
+    colorado_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', bridgeH: 56 },
+    tennessee_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 32, bridge: 'tower', bridgeH: 56 },
+    nevada_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 1, funnelW: 30, bridge: 'tower' },
+    newyork_bb: { turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    nc_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 60 },
+    southdakota_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 34, bridge: 'tower', bridgeH: 62 },
+    iowa_bb: { len: 1.0, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeH: 62 },
+    // 米巡洋艦
+    omaha_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', catapult: true },
+    pensacola_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    northampton_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    portland_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    neworleans_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    wichita_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    brooklyn_cl: { turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    st_louis_cl: { turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    cleveland_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    baltimore_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    atlanta_cl: { turrets: [3, 3], heights: [[0, 1, 0], [0, 1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    // 米駆逐艦・潜水艦
+    clemson_dd: { turrets: [2, 2], barrels: 1, funnels: 4, funnelW: 13, bridge: 'tower', torp: true },
+    wickes_dd: { turrets: [2, 2], barrels: 1, funnels: 4, funnelW: 13, bridge: 'tower', torp: true },
+    farragut_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    mahan_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    gridley_dd: { turrets: [2, 2], barrels: 1, funnels: 1, funnelW: 28, bridge: 'tower', torp: true },
+    bagley_dd: { turrets: [2, 2], barrels: 1, funnels: 1, funnelW: 28, bridge: 'tower', torp: true },
+    benham_dd: { turrets: [2, 2], barrels: 1, funnels: 1, funnelW: 28, bridge: 'tower', torp: true },
+    sims_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    benson_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    gleaves_dd: { turrets: [2, 2], barrels: 1, funnels: 1, funnelW: 28, bridge: 'tower', torp: true },
+    fletcher_dd: { turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    allen_sumner_dd: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'tower', torp: true },
+    gearing_dd: { len: 0.92, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'tower', torp: true },
+    porter_dd: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', torp: true },
+    gato_ss: { len: 0.9, turrets: [1, 0], barrels: 1, bridge: 'sail' },
+    balao_ss: { len: 0.92, turrets: [1, 0], barrels: 1, bridge: 'sail' },
+    // 英空母: ハーミーズは世界初の島型艦橋、イラストリアス級は装甲甲板。
+    uk_hermes_cv: { len: 0.86, deckRatio: 0.92, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', casemates: [3, 3] },
+    uk_eagle_cv: { len: 0.94, bridge: 'island', islandX: 0.5, funnels: 1, funnelStyle: 'island', casemates: [2, 2] },
+    uk_illustrious_cv: { len: 0.96, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', armoredDeck: true },
+    uk_indomitable_cv: { len: 0.96, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', armoredDeck: true },
+    uk_implacable_cv: { len: 0.97, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', armoredDeck: true },
+    uk_colossus_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' },
+    // 英戦艦: ネルソンは前方集中、KGVは四連装+連装、QEは改装後煙突1本。
+    uk_queen_elizabeth_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 34, bridge: 'box', bridgeH: 54 },
+    uk_revenge_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'box' },
+    uk_renown_bc: { len: 0.98, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'box', bridgeH: 54 },
+    uk_nelson_bb: { turrets: [3, 0], heights: [[0, 1, 0], []], barrels: 3, funnels: 2, bridge: 'box', bridgeH: 62, bridgeX: 0.5 },
+    uk_king_george_v_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 4, funnels: 2, bridge: 'box', bridgeH: 56 },
+    // 英巡洋艦・駆逐艦
+    uk_county_kent_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_county_london_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_exeter_ca: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_leander_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_arethusa_cl: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    uk_town_southampton_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    uk_town_edinburgh_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    uk_fiji_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    uk_dido_cl: { turrets: [3, 2], heights: [[0, 1, 0], [1, 0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'tower' },
+    uk_vw_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    uk_tribal_dd: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', torp: true },
+    uk_jkn_dd: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'tower', torp: true },
+    uk_cd_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    uk_ef_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    uk_ghi_dd: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    // 蘭: デ・ロイテル/トロンプは煙突1本、ジャワは煙突2本・単装砲。
+    de_ruyter: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 30, bridge: 'tower', catapult: true },
+    java_class: { turrets: [3, 3], barrels: 1, funnels: 2, bridge: 'tower' },
+    tromp_class: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'tower' },
+    admiralen_group1: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    admiralen_group2: { turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    soerabaia: { turrets: [1, 1], barrels: 1, funnels: 2, bridge: 'box' },
+    k_xiv_class: { len: 0.86, turrets: [1, 0], barrels: 1, bridge: 'sail' },
+    o21_class: { len: 0.88, turrets: [1, 0], barrels: 1, bridge: 'sail' },
+    // 仏: リシュリューは前方集中四連装・煙突1本、ベアルンは島型空母として描く。
+    bearn_cv: { kind: 'carrier', len: 0.92, freeboard: 28, deckRatio: 0.92, bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', casemates: [2, 2], masts: 1 },
+    richelieu_bb: { len: 0.98, turrets: [2, 0], heights: [[0, 1], []], barrels: 4, funnels: 1, funnelW: 36, bridge: 'tower', bridgeH: 64, bridgeX: 0.5 },
+    suffren_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    duquesne_ca: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    duguay_trouin_cl: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
+    la_galissonniere_cl: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
+    fantasque_dd: { len: 0.92, turrets: [3, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
+    redoutable_ss: { len: 0.9, turrets: [1, 0], barrels: 1, bridge: 'sail' },
+    arromanches_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' }
   };
 
   const LAYOUT_KIND = {
@@ -124,7 +221,8 @@
   function parseMainArmament(spec) {
     const main = String(spec?.armament?.main || '');
     if (!main || main === 'なし') return null;
-    const turretMatch = main.match(/×\s*(\d+)\s*基/);
+    const turretGroups = [...main.matchAll(/×\s*(\d+)\s*基/g)].map((m) => Number(m[1]));
+    const turretMatch = turretGroups.length ? [null, turretGroups.reduce((a, b) => a + b, 0)] : null;
     const calibreMatch = main.match(/(\d+(?:\.\d+)?)\s*cm/) || main.match(/(\d+(?:\.\d+)?)\s*インチ/);
     const barrels = /四連装|4連装/.test(main) ? 4 : /三連装|3連装/.test(main) ? 3 : /連装/.test(main) ? 2 : 1;
     return {
@@ -174,9 +272,10 @@
       if (arm && kind === 'gunship') {
         p.barrels = arm.barrels;
         if (arm.calibre) p.calibre = arm.calibre;
-        if (arm.turrets != null && arm.turrets !== p.turrets[0] + p.turrets[1]) {
+        if (arm.turrets != null && (arm.allFore || arm.turrets !== p.turrets[0] + p.turrets[1])) {
           const total = clamp(arm.turrets, 0, 8);
           const foreShare = arm.allFore || lay === 'ca_tone' || lay === 'cs' ? 1
+            : total === 4 ? 0.5
             : (base.turrets[0] + base.turrets[1]) > 0
               ? base.turrets[0] / (base.turrets[0] + base.turrets[1]) : 0.5;
           const fore = clamp(Math.round(total * foreShare), 0, total);

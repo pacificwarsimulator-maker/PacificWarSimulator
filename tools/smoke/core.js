@@ -1104,7 +1104,19 @@ try {
       && takaoArt.includes('data-turrets-aft="2"')
       && !hoshoArt.includes('data:image/') && !takaoArt.includes('data:image/')
       && escapedArt.includes('&quot;') && !escapedArt.includes('onerror="y"')
-      && (art.overrideKeys || []).length >= 30
+      && (art.overrideKeys || []).length >= 120
+      && (art.overrideKeys || []).every((k) => !!silClasses[k])
+      && (() => { const d = (k) => art.deriveParams(silClasses[k].layout, k, silClasses[k]);
+        const nelson = d('uk_nelson_bb'), kgv = d('uk_king_george_v_bb'), richelieu = d('richelieu_bb');
+        const penn = d('pennsylvania_bb'), brooklyn = d('brooklyn_cl'), clemson = d('clemson_dd');
+        const hermes = d('uk_hermes_cv'), bearn = d('bearn_cv'), county = d('uk_county_kent_ca');
+        return JSON.stringify(nelson.turrets) === '[3,0]' && nelson.funnels === 2
+          && JSON.stringify(kgv.turrets) === '[2,1]' && kgv.barrels === 4
+          && JSON.stringify(richelieu.turrets) === '[2,0]' && richelieu.funnels === 1 && richelieu.barrels === 4
+          && JSON.stringify(penn.turrets) === '[2,2]' && JSON.stringify(county.turrets) === '[2,2]'
+          && JSON.stringify(brooklyn.turrets) === '[3,2]' && brooklyn.funnels === 2
+          && clemson.funnels === 4 && hermes.bridge === 'island' && hermes.funnels === 1
+          && bearn.kind === 'carrier' && bearn.bridge === 'island'; })()
       && noLegacyArt
       && silUi.buildShipCatalogArt('unknown_layout', 'unknown_class').startsWith('<svg');
   })(), JSON.stringify((globalThis.SolomonShipParametricArt || {}).overrideKeys || []));
