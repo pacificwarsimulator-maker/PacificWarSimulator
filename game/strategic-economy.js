@@ -995,6 +995,11 @@
     // 艦艇カタログ共有は傀儡関係（満州国軍が日本艦級を建造）のみに限定し、同盟国の主力艦建造逆転を防ぐ
     const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && (c.owner === base.owner || (c.owner === 'JP' && base.owner === 'MAN')));
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
+    // 英国オフマップ化: 東洋造船所（シンガポール・香港・トリンコマリー・ボンベイ等）では
+    // 小艦艇のみ建造可。主力艦・巡洋艦・駆逐艦・潜水艦は英国本土枠で建造し回航する。
+    if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipRole?.(shipApi.SHIP_CLASSES[classKey]?.role))) {
+      return { ok: false, reason: `${base.short}では小艦艇（哨戒艦・護衛艦・輸送艦）のみ建造できます。主力艦等は英国本土で建造され、船腹を使って東洋へ回航されます。` };
+    }
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
       return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
     }
@@ -1437,6 +1442,8 @@
     }
 
     turnPhaseQueues(ctx);
+    // 英国本土枠の建造・輸送・到着（東洋拠点陥落でも船腹と欧州情勢の範囲で続く）
+    global.SolomonStrategicAI?.processUkOffmap?.(strategicState, logs, days);
 
     global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
     global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);

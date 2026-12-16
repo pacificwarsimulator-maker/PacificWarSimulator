@@ -448,4 +448,64 @@ try {
   })();
 } catch (e) { check('生産統一・研究・守備回帰', false, e.stack); }
 
+
+// 英国オフマップ化（A案）回帰
+try {
+  const ai = globalThis.SolomonStrategicAI, econ = globalThis.SolomonStrategicEconomy,
+    stock = globalThis.SolomonStrategicStockpile;
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const sg = st.bases.find((b) => b.id === 'singapore');
+    check('英オフマップ: 東洋造船所で主力艦建造不可・小艦艇可',
+      econ.startShipConstruction(st, sg, 'uk_county_kent_ca').ok === false
+      && econ.startShipConstruction(st, sg, 'uk_insect_gunboat').ok === true);
+    check('英オフマップ: 現地工場は航空機・重装備不可、軽装備可',
+      stock.startFactoryProduction(st, sg, 'aircraft', 'westland_wapiti', 'UK').ok === false
+      && stock.startFactoryProduction(st, sg, 'ground', 'uk_18pdr', 'UK').ok === false
+      && stock.startFactoryProduction(st, sg, 'ground', 'uk_lee_enfield_set', 'UK').ok === true);
+    const allocAt = (y, m) => { st.eraYear = y; st.eraMonth = m; return ai.ukOffmapEra(st).alloc; };
+    check('英オフマップ: 欧州情勢で東洋配分率が細り独降伏で回復',
+      allocAt(1940, 7) < allocAt(1939, 10) && allocAt(1940, 7) < allocAt(1941, 7)
+      && allocAt(1945, 6) > allocAt(1944, 1));
+  })();
+  (() => {
+    // シンガポール・香港陥落後も本土枠→輸送→トリンコマリー到着が続く
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1942; st.eraMonth = 3;
+    ['singapore', 'hong_kong'].forEach((id) => { st.bases.find((b) => b.id === id).owner = 'JP'; });
+    const entry = world.getAvailableGroundCatalog(st, 'UK').find((c) => c.weaponKey === 'uk_25pdr');
+    const ordered = ai.startUkOffmapJob(st, 'ground', entry);
+    for (let i = 0; i < 60; i++) ai.processUkOffmap(st, [], 3);
+    check('英オフマップ: 星港陥落後も重装備が到着しプールへ入る',
+      ordered.ok && (st.stockpileBySide?.UK?.weapons?.uk_25pdr || 0) === entry.lotSize
+      && st.ukOffmap.totals.ground === entry.lotSize && st.ukOffmap.queue.length === 0,
+      JSON.stringify({ pool: st.stockpileBySide?.UK, totals: st.ukOffmap.totals }));
+    // 船腹ゼロでは輸送が止まる（消滅しない）
+    st.historical.shipping.UK.cargo = 0;
+    const airEntry = world.getAvailableAircraftCatalog(st, 'UK').find((c) => c.airKey === 'uk_buffalo_1');
+    ai.startUkOffmapJob(st, 'aircraft', airEntry);
+    for (let i = 0; i < 40; i++) ai.processUkOffmap(st, [], 3);
+    check('英オフマップ: 船腹ゼロで輸送待機し到着しない',
+      st.ukOffmap.queue.length === 1 && st.ukOffmap.queue[0].phase === 'transit'
+      && st.ukOffmap.queue[0].waitingShipping === true && st.ukOffmap.totals.aircraft === 0,
+      JSON.stringify(st.ukOffmap.queue));
+  })();
+  (() => {
+    // 旧セーブ移行: 東洋で建造中だった主力艦・航空機は本土枠へ引き継ぐ
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.buildQueue.push({ id: 'legacy1', baseId: 'singapore', owner: 'UK', classKey: 'uk_county_kent_ca', shipName: '旧巡', daysLeft: 100, totalDays: 520 });
+    st.factoryQueue.push({ id: 'legacy2', baseId: 'singapore', owner: 'UK', kind: 'aircraft', itemKey: 'uk_osprey', itemName: 'オスプレイ', lotSize: 12, daysLeft: 10, totalDays: 24 });
+    ai.ensureUkOffmap(st);
+    const raw = econ.exportStrategicSaveData(st);
+    const back = econ.importStrategicSaveData(raw);
+    check('英オフマップ: 旧セーブ移行とセーブ往復',
+      st.ukOffmap.queue.length === 2 && !st.buildQueue.some((q) => q.owner === 'UK')
+      && back.ukOffmap.queue.length === 2,
+      JSON.stringify({ q: st.ukOffmap.queue.map((j) => j.kind), back: back.ukOffmap?.queue?.length }));
+    delete back.ukOffmap;
+    check('英オフマップ: フィールド欠落旧セーブでも要約が動く',
+      Boolean(ai.ukOffmapSummary(back).eraLabel));
+  })();
+} catch (e) { check('英オフマップ回帰', false, e.stack); }
+
 };

@@ -92,6 +92,289 @@
     return all.some((other) => other !== side && logi.areFactionsAtWar?.(side, other, eraYear, eraMonth));
   }
 
+
+  // === 英国オフマップ化（A案・2026-12-16） ===
+  // 英国本土は地図外の生産枠として扱う。東洋の造船所・工場で主力艦/航空機/重装備を
+  // 現地資源から量産する旧抽象化をやめ、本土枠（年代・欧州情勢で東洋配分が細る）→
+  // 船腹を占有する輸送（喜望峰回り・通商破壊で遅延/減衰）→到着港→備蓄プール/艦隊、
+  // という因果に置き換える。インド現地工場は英印軍向け軽装備（歩兵火器・輜重）のみ、
+  // 東洋造船所は小艦艇（哨戒艦・護衛艦・輸送/高速輸送艦）の建造と修理のみ。
+  // 定数はここに集約し、根拠は docs/uk-offmap-2026-12-16.md に記録する。
+  const UK_OFFMAP = {
+    arrivalPorts: ['trincomalee', 'colombo', 'bombay', 'karachi', 'calcutta', 'madras', 'singapore', 'hong_kong'],
+    localShipRoles: ['PB', 'DE', 'TP', 'APD'],
+    localGroundCategories: ['infantryWeapon', 'logistics'],
+    heavyGroundCategories: ['artillery', 'armor', 'antiAir', 'coastalArtillery', 'landingCraft', 'heavyMachinery'],
+    transitDays: 45, // 本土→セイロン（スエズ経由の船団航行・集結込み）
+    capeRoute: { from: [1940, 6], to: [1943, 9], mul: 1.6 }, // 地中海閉鎖期は喜望峰回り
+    farPortExtraDays: { singapore: 14, hong_kong: 21 },
+    tonnage: { ship: 2500, aircraftPerUnit: 900, groundPerUnit: 650 }, // 輸送中に占有する船腹（艦艇は護衛・燃料分）
+    eastShippingShare: 0.006, // 軍事配分船腹のうち東洋航路に同時投入できる割合
+    shipProgressMul: 1.15, // 造船枠自体が東洋配分のため配分率の二重掛けを緩める
+    warWithJapanAllocBonus: 0.08,
+    // [開始年, 開始月, {東洋配分率, 艦艇枠, 航空枠, 重装備枠, 情勢}]
+    eras: [
+      [1935, 1, { alloc: 0.55, shipSlots: 1, airSlots: 1, heavySlots: 1, label: '平時（東洋艦隊維持分）' }],
+      [1937, 1, { alloc: 0.65, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '再軍備' }],
+      [1939, 9, { alloc: 0.50, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '欧州開戦' }],
+      [1940, 6, { alloc: 0.32, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '仏陥落・本土防衛優先' }],
+      [1941, 6, { alloc: 0.42, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '独ソ戦開始' }],
+      [1941, 12, { alloc: 0.55, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '太平洋開戦・東洋艦隊増強' }],
+      [1943, 1, { alloc: 0.62, shipSlots: 3, airSlots: 1, heavySlots: 2, label: '反攻準備' }],
+      [1944, 1, { alloc: 0.75, shipSlots: 3, airSlots: 2, heavySlots: 2, label: '欧州反攻・東洋へ回帰' }],
+      [1945, 5, { alloc: 0.90, shipSlots: 3, airSlots: 2, heavySlots: 2, label: 'ドイツ降伏' }],
+      [1945, 9, { alloc: 0.60, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '終戦・復員' }]
+    ]
+  };
+  const ukYm = (st) => (st?.eraYear || 1935) * 12 + (st?.eraMonth || 1);
+  function ukOffmapEra(st) {
+    const now = ukYm(st);
+    let cur = UK_OFFMAP.eras[0][2];
+    UK_OFFMAP.eras.forEach(([y, m, def]) => { if (now >= y * 12 + m) cur = def; });
+    const hist = global.SolomonHistorical;
+    let alloc = cur.alloc;
+    if (hist?.isWarPair?.('UK', 'JP', st)) alloc = Math.min(0.95, alloc + UK_OFFMAP.warWithJapanAllocBonus);
+    return { ...cur, alloc };
+  }
+  function ensureUkOffmap(st) {
+    if (!st || typeof st !== 'object') return null;
+    if (!st.ukOffmap || typeof st.ukOffmap !== 'object') st.ukOffmap = {};
+    const o = st.ukOffmap;
+    if (!Array.isArray(o.queue)) o.queue = [];
+    o.queue = o.queue.filter((j) => j && ['ship', 'aircraft', 'ground'].includes(j.kind) && (j.classKey || j.itemKey));
+    o.queue.forEach((j) => {
+      j.phase = j.phase === 'transit' ? 'transit' : 'building';
+      j.daysLeft = Number.isFinite(j.daysLeft) ? Math.max(0, j.daysLeft) : 0;
+      j.totalDays = Number.isFinite(j.totalDays) ? Math.max(1, j.totalDays) : Math.max(1, j.daysLeft);
+      j.lotSize = Math.max(1, Math.round(Number.isFinite(j.lotSize) ? j.lotSize : 1));
+      j.tonnage = Number.isFinite(j.tonnage) ? Math.max(0, j.tonnage) : ukOffmapTonnage(j.kind, j.lotSize);
+      j.attrition = Number.isFinite(j.attrition) ? Math.max(0, j.attrition) : 0;
+    });
+    if (!o.totals || typeof o.totals !== 'object') o.totals = {};
+    ['ships', 'aircraft', 'ground', 'lostInTransit', 'orders'].forEach((k) => {
+      o.totals[k] = Number.isFinite(o.totals[k]) ? Math.max(0, o.totals[k]) : 0;
+    });
+    o.seq = Number.isFinite(o.seq) ? Math.max(0, Math.round(o.seq)) : 0;
+    // 旧セーブ移行（1回だけ）: 東洋で建造/生産中だった主力艦・航空機・重装備は
+    // 本土枠の建造中ジョブへ移し、残り工期を引き継ぐ（無償消滅・二重計上を避ける）。
+    if (!o.migratedLegacy) {
+      o.migratedLegacy = true;
+      const shipApi = global.SolomonShips, groundApi = global.SolomonGround;
+      (st.buildQueue || []).filter((q) => q.owner === 'UK'
+        && !UK_OFFMAP.localShipRoles.includes(shipApi?.SHIP_CLASSES?.[q.classKey]?.role || 'DD'))
+        .forEach((q) => {
+          o.queue.push({ id: `ukoff_legacy_${++o.seq}`, kind: 'ship', classKey: q.classKey,
+            itemName: q.shipName || q.classKey, shipName: q.shipName, lotSize: 1, phase: 'building',
+            daysLeft: Math.max(0, q.daysLeft || 0), totalDays: Math.max(1, q.totalDays || q.daysLeft || 1),
+            tonnage: UK_OFFMAP.tonnage.ship, attrition: 0, legacy: true });
+          q._ukOffmapMigrated = true;
+        });
+      if (Array.isArray(st.buildQueue)) st.buildQueue = st.buildQueue.filter((q) => !q._ukOffmapMigrated);
+      (st.factoryQueue || []).filter((q) => q.owner === 'UK' && (q.kind === 'aircraft'
+        || UK_OFFMAP.heavyGroundCategories.includes(groundApi?.GROUND_WEAPON_TYPES?.[q.itemKey]?.category)))
+        .forEach((q) => {
+          o.queue.push({ id: `ukoff_legacy_${++o.seq}`, kind: q.kind, itemKey: q.itemKey,
+            itemName: q.itemName || q.itemKey, lotSize: Math.max(1, q.lotSize || 1), phase: 'building',
+            daysLeft: Math.max(0, q.daysLeft || 0), totalDays: Math.max(1, q.totalDays || q.daysLeft || 1),
+            tonnage: ukOffmapTonnage(q.kind, q.lotSize || 1), attrition: 0, legacy: true });
+          q._ukOffmapMigrated = true;
+        });
+      if (Array.isArray(st.factoryQueue)) st.factoryQueue = st.factoryQueue.filter((q) => !q._ukOffmapMigrated);
+    }
+    return o;
+  }
+  function ukOffmapTonnage(kind, lotSize) {
+    if (kind === 'ship') return UK_OFFMAP.tonnage.ship;
+    return Math.round((kind === 'aircraft' ? UK_OFFMAP.tonnage.aircraftPerUnit : UK_OFFMAP.tonnage.groundPerUnit) * Math.max(1, lotSize || 1));
+  }
+  function ukOffmapSlotCap(st, kind) {
+    const era = ukOffmapEra(st);
+    return kind === 'ship' ? era.shipSlots : kind === 'aircraft' ? era.airSlots : era.heavySlots;
+  }
+  function ukOffmapBuildingCount(st, kind) {
+    return (ensureUkOffmap(st)?.queue || []).filter((j) => j.kind === kind && j.phase === 'building').length;
+  }
+  function ukOffmapArrivalPort(st) {
+    const bases = st?.bases || [];
+    for (const id of UK_OFFMAP.arrivalPorts) {
+      const b = bases.find((x) => x.id === id);
+      if (b && b.owner === 'UK' && b.isPort !== false && (b.portLv || 0) >= 2
+        && !global.SolomonHistorical?.hostilePresentAt?.(st, b, 'UK')) return b;
+    }
+    return null;
+  }
+  function ukOffmapShipping(st) {
+    global.SolomonHistorical?.ensureHistoricalSystems?.(st);
+    const ship = st?.historical?.shipping?.UK;
+    const cargo = Math.max(0, ship?.cargo || 0);
+    const militaryAlloc = ship?.allocation?.military ?? 0.34;
+    const factor = cargo <= 0 ? 0
+      : Math.max(0, Math.min(1.1, (cargo / 14000000) * (ship?.efficiency || 1) * (militaryAlloc / 0.34)));
+    const capacity = Math.round(cargo * militaryAlloc * UK_OFFMAP.eastShippingShare);
+    const transit = (ensureUkOffmap(st)?.queue || []).filter((j) => j.phase === 'transit');
+    return { cargo, factor, capacity, transitTonnage: transit.reduce((a, j) => a + (j.tonnage || 0), 0), transitCount: transit.length };
+  }
+  const UK_CREW_NEED = { BB: 1500, CV: 1600, CVL: 900, CVE: 700, BC: 1400, CA: 800, CL: 600, DD: 220, SS: 60, AMC: 300 };
+  function startUkOffmapJob(st, kind, entry) {
+    const o = ensureUkOffmap(st);
+    if (!o || !entry) return { ok: false, reason: '英国本土枠が初期化されていません。' };
+    if (ukOffmapBuildingCount(st, kind) >= ukOffmapSlotCap(st, kind)) {
+      return { ok: false, reason: '英国本土の東洋向け生産枠が満杯です。' };
+    }
+    global.SolomonHistorical?.ensureHistoricalSystems?.(st);
+    const mob = st.historical?.mobilization?.UK;
+    const shipApi = global.SolomonShips;
+    let labor;
+    if (kind === 'ship') {
+      const role = shipApi?.SHIP_CLASSES?.[entry.classKey]?.role || entry.role || 'DD';
+      if ((st.eraYear || 1935) <= 1936 && ['BB', 'CV', 'CA'].includes(role)) {
+        return { ok: false, reason: '軍縮条約下（1936年末まで）は主力艦の新規起工が禁止されています。' };
+      }
+      const crewNeed = UK_CREW_NEED[role] || 300;
+      labor = { skilled: Math.round(crewNeed * 1.6), manpower: 0 };
+    } else {
+      const lot = Math.max(1, entry.lotSize || 6);
+      labor = kind === 'aircraft'
+        ? { skilled: Math.round(lot * 55), manpower: Math.round(lot * 90) }
+        : { skilled: Math.round(lot * 35), manpower: Math.round(lot * 70) };
+    }
+    if (mob && ((mob.skilled || 0) < labor.skilled || (mob.manpower || 0) < labor.manpower)) {
+      return { ok: false, reason: '英国の熟練工・人的資源が不足しています。' };
+    }
+    if (mob) {
+      mob.skilled = Math.max(0, (mob.skilled || 0) - labor.skilled);
+      mob.manpower = Math.max(0, (mob.manpower || 0) - labor.manpower);
+    }
+    const seq = ++o.seq;
+    const lotSize = kind === 'ship' ? 1 : Math.max(1, entry.lotSize || 6);
+    const itemName = kind === 'ship'
+      ? (shipApi?.SHIP_CLASSES?.[entry.classKey]?.name || entry.defaultPrefix || entry.classKey)
+      : kind === 'aircraft'
+        ? (global.SolomonAircraft?.AIRCRAFT_TYPES?.[entry.airKey]?.name || entry.airKey)
+        : (global.SolomonGround?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.name || entry.weaponKey);
+    const job = {
+      id: `ukoff_${seq}`, kind,
+      ...(kind === 'ship' ? { classKey: entry.classKey, shipName: `${entry.defaultPrefix || itemName}${seq}号` } : { itemKey: entry.airKey || entry.weaponKey }),
+      itemName, lotSize, phase: 'building',
+      daysLeft: Math.max(10, entry.buildDays || 60), totalDays: Math.max(10, entry.buildDays || 60),
+      tonnage: ukOffmapTonnage(kind, lotSize), attrition: 0,
+      orderedYear: st.eraYear || 1935, orderedMonth: st.eraMonth || 1
+    };
+    o.queue.push(job);
+    o.totals.orders += 1;
+    return { ok: true, job };
+  }
+  function ukOffmapTransitDays(st, port) {
+    const now = ukYm(st);
+    const cape = now >= UK_OFFMAP.capeRoute.from[0] * 12 + UK_OFFMAP.capeRoute.from[1]
+      && now <= UK_OFFMAP.capeRoute.to[0] * 12 + UK_OFFMAP.capeRoute.to[1];
+    return Math.round(UK_OFFMAP.transitDays * (cape ? UK_OFFMAP.capeRoute.mul : 1)
+      + (port ? (UK_OFFMAP.farPortExtraDays[port.id] || 0) : 0));
+  }
+  function arriveUkOffmapJob(st, job, port, logs) {
+    const o = ensureUkOffmap(st);
+    if (job.kind === 'ship') {
+      const shipApi = global.SolomonShips, logi = getLogi();
+      if (!shipApi || !port) return false;
+      const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
+      const newShip = shipApi.ensureShipState({ name: job.shipName || job.itemName, classKey: job.classKey, mods: [], airUnits: {} });
+      const maxShips = logi.getEraMaxShips ? logi.getEraMaxShips(st.eraYear || 1935, isSub, st.factions?.UK) : 10;
+      const host = (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
+        && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
+        && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips);
+      if (host) host.ships.push(newShip);
+      else {
+        st.fleets.push(logi.cloneFleetDef({
+          id: `uk_offmap_${job.id}`, name: `${newShip.name}隊`, short: newShip.name, owner: 'UK',
+          type: isSub ? 'SS' : (sc?.role || 'DD'), formation: 'double_column', lat: port.lat, lon: port.lon,
+          strategicZoneId: port.zoneId || 'zone_indian_ocean', dockedBaseId: port.id, speedMode: 'cruise',
+          radioSilence: true, fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
+        }, maxShips));
+      }
+      o.totals.ships += 1;
+    } else {
+      const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(st, 'UK');
+      if (!pool) return false;
+      const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
+      bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
+      o.totals[job.kind === 'aircraft' ? 'aircraft' : 'ground'] += job.lotSize;
+    }
+    o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port?.id || null, itemName: job.itemName };
+    const playerSide = st.playerSide || 'JP';
+    if (logs && (playerSide === 'UK' || global.SolomonHistorical?.isWarPair?.('UK', playerSide, st))) {
+      logs.push(`【英国東洋補充】本土から「${job.itemName}」${job.kind === 'ship' ? 'が回航' : `${job.lotSize}が輸送`}され、${port?.short || '東洋'}へ到着しました。`);
+    }
+    return true;
+  }
+  // ターン処理（processStrategicTurn から毎ターン）: 建造→輸送→到着。
+  function processUkOffmap(st, logs = [], days = 3) {
+    const o = ensureUkOffmap(st);
+    if (!o || !o.queue.length) return o;
+    const era = ukOffmapEra(st);
+    const shipInfo = ukOffmapShipping(st);
+    let capacityLeft = shipInfo.capacity;
+    const remaining = [];
+    // 輸送中を先に進め（船腹容量は到着順＝キュー順で占有）、次に建造を進める。
+    const ordered = [...o.queue.filter((j) => j.phase === 'transit'), ...o.queue.filter((j) => j.phase !== 'transit')];
+    ordered.forEach((job) => {
+      if (job.phase === 'building') {
+        const rate = era.alloc * (job.kind === 'ship' ? UK_OFFMAP.shipProgressMul : 1);
+        job.daysLeft = Math.max(0, job.daysLeft - days * rate);
+        if (job.daysLeft <= 0) {
+          job.phase = 'transit';
+          job.transitTotalDays = ukOffmapTransitDays(st, ukOffmapArrivalPort(st));
+          job.daysLeft = job.transitTotalDays;
+        }
+        remaining.push(job);
+        return;
+      }
+      // 輸送: 船腹容量を超える分は本土/中継地で待機し、容量内でも船腹低下で遅れる。
+      if (shipInfo.factor > 0 && job.tonnage <= capacityLeft) {
+        capacityLeft -= job.tonnage;
+        job.waitingShipping = false;
+        job.daysLeft = Math.max(0, job.daysLeft - days * shipInfo.factor);
+        // 通商破壊が深刻な時期は貨物ロットが減衰する（艦艇は遅延のみ）。
+        if (job.kind !== 'ship' && shipInfo.factor < 0.45) {
+          job.attrition += (0.45 - shipInfo.factor) * job.lotSize * 0.02;
+          while (job.attrition >= 1 && job.lotSize > 1) {
+            job.attrition -= 1; job.lotSize -= 1; o.totals.lostInTransit += 1;
+          }
+        }
+      } else {
+        job.waitingShipping = true;
+      }
+      if (job.daysLeft <= 0) {
+        const port = ukOffmapArrivalPort(st);
+        if (port && arriveUkOffmapJob(st, job, port, logs)) return; // 到着済みはキューから外す
+        job.waitingPort = true; // 到着港を全て失えば沖合待機（消滅しない）
+      }
+      remaining.push(job);
+    });
+    // 元の発注順へ戻す（表示・容量占有の安定化）
+    const order = new Map(o.queue.map((j, i) => [j.id, i]));
+    o.queue = remaining.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return o;
+  }
+  function ukOffmapSummary(st) {
+    const o = ensureUkOffmap(st), era = ukOffmapEra(st), shipInfo = ukOffmapShipping(st);
+    const port = ukOffmapArrivalPort(st);
+    const etaDays = (j) => j.phase === 'transit'
+      ? Math.ceil(j.daysLeft / Math.max(0.05, shipInfo.factor || 0.05))
+      : Math.ceil(j.daysLeft / Math.max(0.05, era.alloc * (j.kind === 'ship' ? UK_OFFMAP.shipProgressMul : 1)))
+        + ukOffmapTransitDays(st, port);
+    return {
+      eraLabel: era.label, alloc: era.alloc,
+      slots: { ship: [ukOffmapBuildingCount(st, 'ship'), era.shipSlots],
+        aircraft: [ukOffmapBuildingCount(st, 'aircraft'), era.airSlots],
+        ground: [ukOffmapBuildingCount(st, 'ground'), era.heavySlots] },
+      queue: (o?.queue || []).map((j) => ({ ...j, etaDays: etaDays(j) })),
+      arrivalPort: port ? { id: port.id, short: port.short } : null,
+      shipping: shipInfo, totals: { ...(o?.totals || {}) }, lastArrival: o?.lastArrival || null
+    };
+  }
+  const isUkLocalShipRole = (role) => UK_OFFMAP.localShipRoles.includes(role);
+  const isUkHeavyGroundCategory = (cat) => UK_OFFMAP.heavyGroundCategories.includes(cat);
+
   // 1. AIの産業施設建設・大鉱床試掘
   function runAiIndustry(strategicState, side, eraYear, logs) {
     const econ = getEcon(), world = getWorld();
@@ -139,12 +422,13 @@
   }
 
   // 2. AIの造船・艦隊補充
-  function runAiShipbuilding(strategicState, side, doctrine, atWar) {
+  function runAiShipbuilding(strategicState, side, doctrine, atWar, offmapOnly = false) {
     const econ = getEcon(), world = getWorld(), shipApi = global.SolomonShips;
     if (!shipApi) return;
 
     const dockyards = (strategicState.bases || []).filter((b) => b.owner === side && b.isDockyard && (b.portLv || 0) >= 4);
-    if (!dockyards.length) return;
+    // 英国は東洋造船所を全て失っても本土枠で主力艦を回航できる。
+    if (!dockyards.length && side !== 'UK') return;
 
 
     const catalog = world.getAvailableBuildCatalog?.(strategicState, side) || [];
@@ -164,8 +448,11 @@
       : 2;
 
     // 総艦数上限（建造中を含む）。上限がないと単艦艦隊が無限に増殖する
-    const maxTotalShips = Math.max(12, (doctrine.desiredFleetCount || 2) * 8);
-    const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side).length;
+    // 英国平時は東洋艦隊の維持規模まで（本土枠で開戦前に膨らませない）。
+    const maxTotalShips = side === 'UK' && (strategicState.eraYear || 1935) < 1939
+      ? 22 : Math.max(12, (doctrine.desiredFleetCount || 2) * 8);
+    const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side).length
+      + (side === 'UK' ? (ensureUkOffmap(strategicState)?.queue || []).filter((j) => j.kind === 'ship').length : 0);
     if (totalShips + queuedShips >= maxTotalShips) return;
 
     let transportCountNow = transportShips;
@@ -175,12 +462,16 @@
       .forEach((sh) => { const r = shipApi.SHIP_CLASSES[sh.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; }));
     (strategicState.buildQueue || []).filter((q) => q.owner === side)
       .forEach((q) => { const r = shipApi.SHIP_CLASSES[q.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; });
+    if (side === 'UK') (ensureUkOffmap(strategicState)?.queue || []).filter((j) => j.kind === 'ship')
+      .forEach((j) => { const r = shipApi.SHIP_CLASSES[j.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; });
     // カタログ拡充後も末尾・最新型だけへ偏らないよう、能力・費用・年代・保有数で選ぶ。
     const shipCountByClass = {};
     ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
       .forEach((sh) => { shipCountByClass[sh.classKey] = (shipCountByClass[sh.classKey] || 0) + 1; }));
     (strategicState.buildQueue || []).filter((q) => q.owner === side)
       .forEach((q) => { shipCountByClass[q.classKey] = (shipCountByClass[q.classKey] || 0) + 1; });
+    if (side === 'UK') (ensureUkOffmap(strategicState)?.queue || []).filter((j) => j.kind === 'ship')
+      .forEach((j) => { shipCountByClass[j.classKey] = (shipCountByClass[j.classKey] || 0) + 1; });
     const shipScore = (c) => {
       const sc = shipApi.SHIP_CLASSES[c.classKey] || {};
       const carrier = ['CV', 'CVL', 'CVE', 'CS', 'AV'].includes(sc.role);
@@ -194,6 +485,37 @@
       return capability * recency / Math.pow(cost, 0.32) / (1 + (shipCountByClass[c.classKey] || 0) * 0.38);
     };
 
+    // 英国: 主力艦・巡洋艦・駆逐艦・潜水艦等は本土枠へ発注し、東洋造船所は小艦艇のみ。
+    if (side === 'UK') {
+      let totalNow = totalShips + queuedShips;
+      while (ukOffmapBuildingCount(strategicState, 'ship') < ukOffmapSlotCap(strategicState, 'ship')
+        && totalNow < maxTotalShips) {
+        const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
+        const roleOrder = [...new Set([...priority, ...Object.keys(roleTargets)])]
+          .filter((r) => !isUkLocalShipRole(r))
+          .sort((a, b) => ((roleTargets[b] ?? 2) - (roleCounts[b] || 0) + Math.max(0, 6 - priority.indexOf(b)) * 0.1)
+            - ((roleTargets[a] ?? 2) - (roleCounts[a] || 0) + Math.max(0, 6 - priority.indexOf(a)) * 0.1));
+        let chosen = null;
+        for (const role of roleOrder) {
+          if ((roleCounts[role] || 0) >= (roleTargets[role] ?? 2) && roleOrder.length > 1) continue;
+          const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
+          const matches = catalog.filter((c) => (shipApi.SHIP_CLASSES[c.classKey]?.role || c.role) === role
+            && (shipCountByClass[c.classKey] || 0) < classCap);
+          if (matches.length) { chosen = matches.slice().sort((a, b) => shipScore(b) - shipScore(a))[0]; break; }
+        }
+        if (!chosen) break;
+        const res = startUkOffmapJob(strategicState, 'ship', chosen);
+        if (!res.ok) break;
+        totalNow += 1;
+        shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
+        const r = shipApi.SHIP_CLASSES[chosen.classKey]?.role;
+        if (r) roleCounts[r] = (roleCounts[r] || 0) + 1;
+      }
+      if (offmapOnly) return;
+    }
+    const localCatalog = side === 'UK'
+      ? catalog.filter((c) => isUkLocalShipRole(shipApi.SHIP_CLASSES[c.classKey]?.role || c.role))
+      : catalog;
     for (const dy of dockyards) {
       const queuedHere = (strategicState.buildQueue || []).filter((q) => q.baseId === dy.id).length;
       const maxSlots = atWar ? 3 : 1;
@@ -210,7 +532,7 @@
         });
       for (const role of roleOrder) {
         const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
-        const matches = catalog.filter((c) => {
+        const matches = localCatalog.filter((c) => {
           const r = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
           return r === role && (shipCountByClass[c.classKey] || 0) < classCap
             && (dy.iron || 0) >= (c.resourceCost?.iron || 150) && (dy.heavyOil || 0) >= (c.resourceCost?.heavyOil || 100)
@@ -352,7 +674,7 @@
     };
     // 旧式機の置換: 新型がプールへ届いた分だけ7年以上前の機種を退役させて配備枠を作る。
     // 先に退役だけ進めて航空戦力が崩壊しないよう、退役数はプール在庫で上限を切る。
-    if (allowOrder && prodBases.length) {
+    if ((allowOrder || side === 'UK') && (prodBases.length || side === 'UK')) {
       const yearNow = strategicState.eraYear || 1935;
       let retireBudget = Math.min(12, Object.values(pool.aircraft || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
       (strategicState.bases || []).filter((b) => b.owner === side && deployableBase(b)).forEach((b) => {
@@ -376,16 +698,29 @@
     }
     deployAircraftFromPool();
     deployWeaponsFromPool();
-    if (!allowOrder || !prodBases.length) return;
+    // 英国は現地工場を全て失っても本土枠（航空機・重装備）の発注を続ける。
+    if ((!allowOrder && side !== 'UK') || (!prodBases.length && side !== 'UK')) return;
 
     // --- 発注: 役割別不足で機種・装備カテゴリを選ぶ（カタログ末尾単一化の解消） ---
     const queued = (strategicState.factoryQueue || []).filter((q) => q.owner === side);
-    const queuedAir = queued.filter((q) => q.kind === 'aircraft').reduce((a, q) => a + (q.lotSize || 0), 0);
+    const ukQueued = side === 'UK' ? (ensureUkOffmap(strategicState)?.queue || []) : [];
+    const queuedAir = queued.filter((q) => q.kind === 'aircraft').reduce((a, q) => a + (q.lotSize || 0), 0)
+      + ukQueued.filter((j) => j.kind === 'aircraft').reduce((a, j) => a + (j.lotSize || 0), 0);
     const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
     const obsoleteAir = (strategicState.bases || []).filter((b) => b.owner === side)
       .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
         x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - 7) ? Math.max(0, n || 0) : 0), 0), 0);
-    const airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(24, obsoleteAir);
+    let airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(24, obsoleteAir);
+    // 英国平時（1939年9月前）は本土枠でも増勢せず旧式置換分だけに絞る。
+    if (side === 'UK' && !allowOrder) airDemand = Math.min(airDemand, Math.min(24, obsoleteAir));
+    if (side === 'UK') {
+      // 本土枠は資源制約を受けないため、東洋航空戦力の年代目標で需要に上限を付ける
+      // （現地生産時代の到達水準を大きく超えて膨らませない）。
+      const y = strategicState.eraYear || 1935;
+      const ukAirTarget = y < 1939 ? 80 : y < 1941 ? 128 : y < 1942 ? 160 : y < 1944 ? 192 : 240;
+      airDemand = Math.min(airDemand,
+        Math.max(0, ukAirTarget - factionAirTotal - queuedAir - poolAir) + Math.min(12, obsoleteAir));
+    }
     const airRoleShare = { fighter: 0.38, diveBomber: 0.18, torpedoBomber: 0.16, levelBomber: 0.18, recon: 0.10 };
     const airByRole = {}, airByItem = {};
     const addAirCount = (key, n) => {
@@ -399,6 +734,7 @@
       .forEach((f) => (f.ships || []).forEach((sh) => Object.entries(sh.airUnits || {}).forEach(([k, n]) => addAirCount(k, n))));
     Object.entries(pool.aircraft || {}).forEach(([k, n]) => addAirCount(k, n));
     queued.filter((q) => q.kind === 'aircraft').forEach((q) => addAirCount(q.itemKey, q.lotSize));
+    ukQueued.filter((j) => j.kind === 'aircraft').forEach((j) => addAirCount(j.itemKey, j.lotSize));
     const airTargetTotal = Math.max(1, Math.min(Math.floor(factionAirCap * 0.85), crewCap));
     const aircraftScore = (c) => {
       const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey] || {};
@@ -448,6 +784,11 @@
       groundByCat[cat] = (groundByCat[cat] || 0) + Math.max(0, q.lotSize || 0);
       groundByItem[q.itemKey] = (groundByItem[q.itemKey] || 0) + Math.max(0, q.lotSize || 0);
     });
+    ukQueued.filter((j) => j.kind === 'ground').forEach((j) => {
+      const cat = groundApi?.GROUND_WEAPON_TYPES?.[j.itemKey]?.category || 'infantryWeapon';
+      groundByCat[cat] = (groundByCat[cat] || 0) + Math.max(0, j.lotSize || 0);
+      groundByItem[j.itemKey] = (groundByItem[j.itemKey] || 0) + Math.max(0, j.lotSize || 0);
+    });
     const groundTargetTotal = Math.max(60, Math.round(totalMen / 55));
     const poolByCat = {};
     Object.entries(pool.weapons || {}).forEach(([wk, n]) => {
@@ -489,31 +830,63 @@
     const topBases = prodBases.slice()
       .sort((a, b) => ((b.industry?.militaryFactory || 0) - (a.industry?.militaryFactory || 0)) || ((b.portLv || 0) - (a.portLv || 0)))
       .slice(0, 3);
-    topBases.forEach((b, idx) => {
-      if ((strategicState.factoryQueue || []).filter((q) => q.baseId === b.id && q.owner === side).length >= 1) return;
-      const wantAir = airDemand > 6 && airCat.length && (idx < 2 || !atWar);
+    // 英国は現地工場数に依らず本土枠チャネル（最大3）で発注し、軽装備だけ現地工場を使う。
+    const channels = side === 'UK' ? [0, 1, 2].map((idx) => ({ b: topBases[idx] || null, idx }))
+      : topBases.map((b, idx) => ({ b, idx }));
+    channels.forEach(({ b, idx }) => {
+      if (b && (strategicState.factoryQueue || []).filter((q) => q.baseId === b.id && q.owner === side).length >= 1
+        && side !== 'UK') return;
+      const ukTransitBacklog = side === 'UK'
+        ? (ensureUkOffmap(strategicState)?.queue || []).filter((j) => j.phase === 'transit')
+          .reduce((a, j) => a + (j.tonnage || 0), 0) : 0;
+      const ukBacklogOk = side !== 'UK' || ukTransitBacklog < ukOffmapShipping(strategicState).capacity * 1.5;
+      const ukAirSlotFree = side !== 'UK'
+        || (ukBacklogOk && ukOffmapBuildingCount(strategicState, 'aircraft') < ukOffmapSlotCap(strategicState, 'aircraft'));
+      const wantAir = airDemand > 6 && airCat.length && (idx < 2 || !atWar) && ukAirSlotFree;
       if (wantAir) {
-        const compat = airCat.filter((c) => (b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane)
+        const compat = airCat.filter((c) => (side === 'UK' || b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane)
           && productionCapLeft(c, c.airKey) > 0);
         const pick = compat.length ? pickAircraft(compat) : null;
         if (pick) {
-          const res = stockApi.startFactoryProduction(strategicState, b, 'aircraft', pick.airKey, side);
+          // 英国航空機は全て本土生産→輸送。現地工場では作らない。
+          const res = side === 'UK' ? startUkOffmapJob(strategicState, 'aircraft', pick)
+            : stockApi.startFactoryProduction(strategicState, b, 'aircraft', pick.airKey, side);
           if (res?.ok) {
             const cat = airApi?.AIRCRAFT_TYPES?.[pick.airKey]?.category || 'fighter';
             airByRole[cat] = (airByRole[cat] || 0) + (res.job.lotSize || pick.lotSize || 6);
             airByItem[pick.airKey] = (airByItem[pick.airKey] || 0) + (res.job.lotSize || pick.lotSize || 6);
+            airDemand -= (res.job.lotSize || pick.lotSize || 6);
           }
           return;
         }
       }
       if (atWar && groundCat.length) {
-        const usable = groundCat.filter((c) => productionCapLeft(c, c.weaponKey) > 0);
+        const ukPoolWeapons = side === 'UK'
+          ? Object.values(pool.weapons || {}).reduce((a, c) => a + Math.max(0, c || 0), 0) : 0;
+        const ukGroundHeld = Object.values(groundByCat).reduce((a, c) => a + Math.max(0, c || 0), 0);
+        const ukGroundDemandOk = side !== 'UK'
+          || (ukPoolWeapons < 150 && ukGroundHeld < groundTargetTotal * 1.15);
+        const ukHeavySlotFree = side !== 'UK'
+          || (ukBacklogOk && ukGroundDemandOk
+            && ukOffmapBuildingCount(strategicState, 'ground') < ukOffmapSlotCap(strategicState, 'ground'));
+        const localFree = Boolean(b) && (strategicState.factoryQueue || [])
+          .filter((q) => q.baseId === b.id && q.owner === side).length < 1;
+        const usable = groundCat.filter((c) => {
+          if (productionCapLeft(c, c.weaponKey) <= 0) return false;
+          if (side !== 'UK') return true;
+          const cat = groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category;
+          // 重装備は本土枠、軽装備（歩兵火器・輜重）はインド現地工場。
+          return isUkHeavyGroundCategory(cat) ? ukHeavySlotFree : (localFree && ukGroundDemandOk);
+        });
         if (!usable.length) return;
         const pick = pickGround(usable);
         if (!pick) return;
-        const res = stockApi.startFactoryProduction(strategicState, b, 'ground', pick.weaponKey, side);
+        const pickCat = groundApi?.GROUND_WEAPON_TYPES?.[pick.weaponKey]?.category;
+        const res = side === 'UK' && isUkHeavyGroundCategory(pickCat)
+          ? startUkOffmapJob(strategicState, 'ground', pick)
+          : (b ? stockApi.startFactoryProduction(strategicState, b, 'ground', pick.weaponKey, side) : { ok: false });
         if (res?.ok) {
-          const cat = groundApi?.GROUND_WEAPON_TYPES?.[pick.weaponKey]?.category || 'infantryWeapon';
+          const cat = pickCat || 'infantryWeapon';
           groundByCat[cat] = (groundByCat[cat] || 0) + (res.job.lotSize || pick.lotSize || 4);
           groundByItem[pick.weaponKey] = (groundByItem[pick.weaponKey] || 0) + (res.job.lotSize || pick.lotSize || 4);
           poolByCat[cat] = (poolByCat[cat] || 0) + (res.job.lotSize || pick.lotSize || 4);
@@ -1287,6 +1660,9 @@
       if (isMobilizing) {
         runAiIndustry(strategicState, side, eraYear, logs);
         runAiShipbuilding(strategicState, side, doctrine, atWar);
+      } else if (side === 'UK') {
+        // 平時も本土枠の東洋向け建造だけは細く続く（現地建造は動員後）。
+        runAiShipbuilding(strategicState, side, doctrine, atWar, true);
       }
       runAiFleetOperations(strategicState, side, doctrine, atWar, eraYear, eraMonth);
     });
@@ -1302,6 +1678,9 @@
     runAiInvasion,
     runAiLandOffensive,
     defenderMenOf,
-    INVASION_BALANCE
+    INVASION_BALANCE,
+    UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
+    startUkOffmapJob, ukOffmapArrivalPort, ukOffmapShipping,
+    isUkLocalShipRole, isUkHeavyGroundCategory
   };
 })(window);

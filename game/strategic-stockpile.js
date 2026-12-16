@@ -124,6 +124,15 @@
     const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
     const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey) && c.owner === owner);
     if (!entry) return { ok: false, reason: '生産対象の設計図が見つかりません。' };
+    // 英国オフマップ化: 航空機と重装備は本土生産→輸送。インド現地工場は
+    // 英印軍向け軽装備（歩兵火器・輜重）のみ生産する。
+    if (owner === 'UK' && kind === 'aircraft') {
+      return { ok: false, reason: '英国の航空機は本土で生産され、船腹を使って東洋へ輸送されます（現地工場では生産できません）。' };
+    }
+    if (owner === 'UK' && kind === 'ground'
+      && global.SolomonStrategicAI?.isUkHeavyGroundCategory?.(global.SolomonGround?.GROUND_WEAPON_TYPES?.[itemKey]?.category)) {
+      return { ok: false, reason: '英国の重装備（砲兵・機甲・対空等）は本土で生産され、船腹を使って東洋へ輸送されます。現地工場は歩兵火器・輜重のみです。' };
+    }
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, owner))) {
       return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
     }
