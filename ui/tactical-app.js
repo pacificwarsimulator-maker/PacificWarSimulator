@@ -303,7 +303,12 @@
     selectedType = 'fleet'; selectedId = f.id; strikeOrdnance.waveType = 'standard';
     const ps = getPlayerSide(), isFr = isFriendlyOwner(f.owner, ps), fState = getFactionOf(f.owner);
     if (f.owner !== ps) setMode('inspect');
-    const disp = map.getFleetDisplayInfo(f, ps); if (!disp) return updateUI();
+    const disp = map.getFleetDisplayInfo(f, ps);
+    if (!disp) { // 接触喪失: 前の選択の詳細・ボタン（旧艦隊への配線）を残さない
+      $('detail-name').textContent = '未確認艦隊';
+      $('detail-meta').innerHTML = '<span>接触を失いました。現在の位置・編成・状態は不明です（索敵で再び捉えてください）。</span>';
+      return updateUI();
+    }
 
     const spec = api.getFleetMovementSpec(f, fState), sum = spec.summary, st = api.calcFleetRouteStats(f, undefined, fState), lv = disp.detailLevel || 1, isSub = f.type === 'SS';
     $('detail-name').textContent = `${!isFr && disp.mode === 'ghost' ? '[見失い] ' : ''}${isFr || lv >= 2 ? f.name : '正体不明の敵反応'} [${api.ownerLabel(f.owner)}]`;

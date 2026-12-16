@@ -999,7 +999,7 @@ console.log('[4.5] 整合性チェック（参照ID・読み込みリスト・�
   const htmlScripts = (f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1].replace(/^\.\//, '')).filter((x) => x.endsWith('.js'));
   const a = htmlScripts('strategic.html'), b = htmlScripts('index.html');
   check('ショート画面の読み込みが戦略画面の部分集合である', b.every((x) => a.includes(x) || x === 'map/solomon-map.js' || x === 'ui/tactical-app.js'), b.filter((x) => !a.includes(x)).join(','));
-  check('スモークテストが戦略画面の全モジュールを読み込む（app本体は構文確認のみ）', a.filter((x) => x !== 'ui/strategic-app.js').every((x) => loadOrder.includes(x)),
+  check('スモークテストが戦略画面の全モジュールを読み込む（app本体はuiセクションで実行）', a.filter((x) => x !== 'ui/strategic-app.js').every((x) => loadOrder.includes(x)),
     loadOrder.filter((x) => !a.includes(x)).concat(a.filter((x) => !loadOrder.includes(x))).join(','));
   check('読み込みリストに重複がなく順序も一致する',
     new Set(a).size === a.length && new Set(b).size === b.length && new Set(loadOrder).size === loadOrder.length

@@ -1,0 +1,387 @@
+// UIスモーク: ui/strategic-app.js・ui/tactical-app.js 本体をDOMスタブで実際に起動し、
+// 「条件を満たすのにボタンが出ない／満たさないのに出る」欠陥（2026-12-17全体監査の
+// 強襲上陸ボタン欠陥の構造的原因）を実経路で機械チェックする。
+// 手法: 細工したセーブ／戦術ハンドオフを localStorage へ投入 → app再起動 →
+// セーブ読込・部隊選択の実操作 → 詳細パネルの描画HTMLとボタン配線を検証する。
+'use strict';
+module.exports = async (ctx) => {
+  const { check, root, fs, path, vm, api, world, domStub } = ctx;
+  const $ = (id) => document.getElementById(id);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const renderedHtml = []; // 内部キー露出チェック用に全描画を集める
+  const collect = (html) => { if (html) renderedHtml.push(html); return html || ''; };
+
+  console.log('[ui] 静的対応チェック（描画↔配線）');
+  try {
+    const uiFiles = fs.readdirSync(path.join(root, 'ui')).filter((f) => f.endsWith('.js'));
+    const src = Object.fromEntries(uiFiles.map((f) => [f, fs.readFileSync(path.join(root, 'ui', f), 'utf8')]));
+    const allSrc = Object.values(src).join('\n');
+    const htmlSrc = ['strategic.html', 'index.html'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+    const rendered = new Set([...allSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1]));
+    const bound = new Set([
+      ...[...allSrc.matchAll(/bindAll\([^,]+,\s*'(data-[a-z0-9-]+)'/g)].map((m) => m[1]),
+      ...[...allSrc.matchAll(/querySelectorAll\('\[(data-[a-z0-9-]+)\]'\)/g)].map((m) => m[1]),
+      // クラス経由で配線されるもの・datasetで読まれるもの・艦影メタデータ（表示専用）
+      'data-dc', 'data-id', 'data-to', 'data-unit-id', 'data-sc-dis', 'data-todo-base', 'data-scroll-col',
+      ...[...rendered].filter((a) => src['ship-parametric-art.js'].includes(`${a}=`))
+    ]);
+    const unbound = [...rendered].filter((a) => !bound.has(a));
+    check('UI対応: 描画されるdata属性はすべて配線先がある（到達不能ボタンなし）', unbound.length === 0, unbound.join(','));
+    // bindAll側: ui描画・HTML静的・attrName引数（air-panel/mkFilterBar）のいずれかで描画されること
+    const paramRendered = new Set([...allSrc.matchAll(/'(data-[a-z0-9-]+)'/g)].map((m) => m[1]));
+    const unrendered = [...bound].filter((a) => !rendered.has(a) && !htmlSrc.includes(`${a}=`) && !paramRendered.has(a));
+    check('UI対応: 配線されるdata属性はすべて描画経路がある', unrendered.length === 0, unrendered.join(','));
+    const btnIds = new Set([...allSrc.matchAll(/id="(btn-[a-z0-9-]+)"/g)].map((m) => m[1]));
+    const unwiredBtns = [...btnIds].filter((id) => !allSrc.includes(`$('${id}')`));
+    check('UI対応: 描画されるbtn-*はすべてonclick配線がある', unwiredBtns.length === 0, unwiredBtns.join(','));
+    const dollarIds = new Set([...allSrc.matchAll(/\$\('([a-z0-9-]+)'\)/g)].map((m) => m[1]));
+    const missingIds = [...dollarIds].filter((id) =>
+      !htmlSrc.includes(`id="${id}"`) && !allSrc.includes(`id="${id}"`) && !allSrc.includes(`mkSelect('${id}'`));
+    check('UI対応: $()参照idはHTML・描画・mkSelectのいずれかに存在する', missingIds.length === 0, missingIds.join(','));
+  } catch (e) { check('UI静的対応チェック', false, e.stack); }
+
+  // ---- 戦略画面: 起動ヘルパ ----
+  const runApp = (file) => vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
+  let bootError = null;
+  globalThis.__PWS_RENDER_BOOT_ERROR__ = (m) => { bootError = m; };
+  // 初回は実描画（drawStrategicMap）を通し、以降のシナリオは描画だけ省略して高速化する
+  const realDraw = globalThis.SolomonStrategicMap.drawStrategicMap;
+  let drawCalls = 0;
+  const stubDraw = () => { globalThis.SolomonStrategicMap.drawStrategicMap = () => { drawCalls++; }; };
+
+  function bootStrategic(state) {
+    bootError = null;
+    domStub.resetDom('strategic.html');
+    localStorage.clear(); sessionStorage.clear();
+    if (state) localStorage.setItem('pacificwar_strategic_save', api.exportStrategicSaveData(state));
+    runApp('ui/strategic-app.js');
+    if (state) {
+      $('tab-menu-load').click();
+      const slotBtn = $('load-slot-container').querySelectorAll('[data-load-slot]')[0];
+      if (slotBtn) slotBtn.click();
+    }
+    return bootError;
+  }
+  const detail = () => collect($('strat-detail')?.innerHTML);
+  const hasBtn = (html, id) => html.includes(`id="${id}"`);
+  const btnDisabled = (html, id) => new RegExp(`id="${id}"[^>]*disabled`).test(html);
+  function selectStrat(kind, id) {
+    const jump = $('strat-jump');
+    jump.value = `${kind}:${id}`;
+    jump.onchange();
+    return detail();
+  }
+  const newState = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const jpFleet = (st) => st.fleets.find((f) => f.owner === 'JP');
+  const placeFleet = (f, base, dLat = 0.3, dLon = 0.3) => {
+    f.lat = base.lat + dLat; f.lon = base.lon + dLon; f.dockedBaseId = null; f.waypoints = [];
+  };
+  const troops = () => [{ id: 'ui_t1', name: '上陸隊', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: {} }];
+  const makeMidgetMother = (f, count) => {
+    const ship = { ...f.ships[0], classKey: 'i361_ss', name: '伊361', midgetCount: count };
+    f.ships = [ship, ...f.ships.slice(1)];
+  };
+  const unlockMidget = (st) => {
+    st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []), 'jp_midget_sub'])];
+  };
+
+  console.log('[ui] 戦略画面: 実起動・新規開始');
+  try {
+    const err = bootStrategic(null);
+    check('UI戦略: app本体が実HTMLのidで起動し初期描画できる', !err && detail().length > 1000, String(err));
+    check('UI戦略: シナリオカードが描画され開始ボタンが配線されている',
+      $('scenario-list-container').innerHTML.includes('data-sc-id="long_1935_01_01"') && typeof $('btn-start-new-game').onclick === 'function');
+    $('btn-start-new-game').click();
+    const baseHtml = detail();
+    check('UI戦略: 新規開始で自軍本土拠点の編成・施設・備蓄ボタンが出る',
+      hasBtn(baseHtml, 'btn-base-facility') && hasBtn(baseHtml, 'btn-base-pool') && baseHtml.includes('data-form-unit='));
+    const fleetOpt = $('strat-jump').options.find((o) => o.value.startsWith('fleet:'));
+    const fleetHtml = selectStrat('fleet', fleetOpt.value.slice(6));
+    check('UI戦略: 在泊艦隊は出港・積載が出て上陸・入港は出ない',
+      hasBtn(fleetHtml, 'btn-strat-undock') && hasBtn(fleetHtml, 'btn-open-load')
+      && !hasBtn(fleetHtml, 'btn-amphib-landing') && !hasBtn(fleetHtml, 'btn-strat-dock'));
+    stubDraw();
+  } catch (e) { check('UI戦略: 実起動', false, e.stack); stubDraw(); }
+
+  console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
+  try {
+    // 敵拠点（マニラ）沖・部隊積載・甲標的母艦・交戦中 → 上陸/準備砲撃/甲標的が出て入港は出ない
+    let st = newState();
+    let f = jpFleet(st);
+    const manila = st.bases.find((b) => b.id === 'manila');
+    placeFleet(f, manila); f.troopLoad = troops(); makeMidgetMother(f, 3); unlockMidget(st);
+    api.declareWar(st, 'JP', 'US', []);
+    bootStrategic(st);
+    let html = selectStrat('fleet', f.id);
+    check('UI上陸: 敵拠点沖の積載艦隊に強襲上陸・準備砲撃・甲標的が出る（2026-12-17欠陥の回帰）',
+      hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-amphib-prep') && hasBtn(html, 'btn-midget-strike')
+      && html.includes(manila.short), html.slice(0, 200));
+    check('UI入港: 敵港は入港先にならない', !hasBtn(html, 'btn-strat-dock'));
+    // 押下経路: 強襲上陸ボタンが実際に実行関数へ届く（宣戦済みのため確認なし）
+    $('btn-amphib-landing').click();
+    await tick();
+    check('UI上陸: ボタン押下が実行経路へ届きログに残る',
+      /上陸|橋頭堡|占領/.test($('strat-log').innerHTML), $('strat-log').innerHTML.slice(0, 200));
+
+    // 部隊なし → 上陸は出ず甲標的は出る
+    st = newState(); f = jpFleet(st);
+    placeFleet(f, st.bases.find((b) => b.id === 'manila')); f.troopLoad = [];
+    makeMidgetMother(f, 3); unlockMidget(st); api.declareWar(st, 'JP', 'US', []);
+    bootStrategic(st); html = selectStrat('fleet', f.id);
+    check('UI上陸: 積載部隊がなければ上陸ボタンは出ず甲標的は出る',
+      !hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-midget-strike'));
+
+    // 非交戦の敵国拠点 → 上陸は出る（宣戦確認つき）・甲標的は出ない（交戦が要求条件）
+    st = newState(); f = jpFleet(st);
+    placeFleet(f, st.bases.find((b) => b.id === 'manila')); f.troopLoad = troops();
+    makeMidgetMother(f, 3); unlockMidget(st);
+    bootStrategic(st); html = selectStrat('fleet', f.id);
+    check('UI条件: 非交戦国へは上陸が出て甲標的は出ない（要求条件と表示条件の一致）',
+      hasBtn(html, 'btn-amphib-landing') && !hasBtn(html, 'btn-midget-strike'));
+
+    // 中立拠点 → 上陸は出て甲標的は出ない
+    st = newState(); f = jpFleet(st);
+    const neutral = st.bases.find((b) => b.owner === 'NEUTRAL' && b.canLand !== false);
+    placeFleet(f, neutral); f.troopLoad = troops(); makeMidgetMother(f, 3); unlockMidget(st);
+    bootStrategic(st); html = selectStrat('fleet', f.id);
+    check('UI条件: 中立拠点へは上陸が出て甲標的は出ない',
+      hasBtn(html, 'btn-amphib-landing') && !hasBtn(html, 'btn-midget-strike'));
+
+    // 友好港沖・貨物積載 → 入港・揚陸が出て上陸は出ない。入港クリックで拠点表示へ移る
+    st = newState(); f = jpFleet(st);
+    const kure = st.bases.find((b) => b.id === 'kure');
+    placeFleet(f, kure); f.troopLoad = troops(); f.cargoLoad = { fuel: 100 };
+    bootStrategic(st); html = selectStrat('fleet', f.id);
+    check('UI入港: 友好港沖では入港・揚陸が出て上陸は出ない',
+      hasBtn(html, 'btn-strat-dock') && hasBtn(html, 'btn-unload-cargo') && !hasBtn(html, 'btn-amphib-landing'));
+    const dockLabel = html.match(/id="btn-strat-dock">([^<]+)へ入港/)?.[1];
+    $('btn-strat-dock').click();
+    check('UI入港: 入港クリックで拠点詳細へ切り替わる', Boolean(dockLabel) && detail().includes(dockLabel), dockLabel);
+
+    // 在泊・甲標的消耗 → 再搭載が出て発進・上陸は出ない
+    st = newState(); f = jpFleet(st);
+    f.dockedBaseId = kure.id; f.lat = kure.lat; f.lon = kure.lon; f.troopLoad = troops();
+    makeMidgetMother(f, 1); unlockMidget(st);
+    bootStrategic(st); html = selectStrat('fleet', f.id);
+    check('UI甲標的: 在泊中は再搭載が出て発進・上陸は出ない',
+      hasBtn(html, 'btn-midget-replenish') && !hasBtn(html, 'btn-midget-strike') && !hasBtn(html, 'btn-amphib-landing'));
+
+    // 空輸: 友好飛行場近傍の艦載機あり艦隊 → 空輸補充。遠方艦隊 → 出ない
+    st = newState(); f = jpFleet(st);
+    const airKey = Object.keys(globalThis.SolomonAircraft.AIRCRAFT_TYPES)[0];
+    f.ships[0] = { ...f.ships[0], airUnits: { [airKey]: 6 } };
+    placeFleet(f, kure, 0.5, 0.5);
+    const far = st.fleets.filter((x) => x.owner === 'JP')[1];
+    far.ships[0] = { ...far.ships[0], airUnits: { [airKey]: 6 } };
+    far.lat = 0; far.lon = 180; far.dockedBaseId = null; far.waypoints = [];
+    bootStrategic(st);
+    html = selectStrat('fleet', f.id);
+    const farHtml = selectStrat('fleet', far.id);
+    check('UI空輸: 友好飛行場近傍でのみ艦載機空輸補充が出る',
+      html.includes('data-cv-transfer=') && !farHtml.includes('data-cv-transfer='));
+  } catch (e) { check('UI戦略: 上陸・甲標的・入港・空輸', false, e.stack); }
+
+  console.log('[ui] 戦略画面: 拠点・編成・航空発進・外交判断・図鑑');
+  try {
+    // 拠点マトリクス: 自軍本土（編成可）／人的資源なし（編成不可表示）／敵拠点（操作なし）／交戦中敵拠点（作戦命令）
+    let st = newState();
+    const kure = st.bases.find((b) => b.id === 'kure');
+    kure.cement = 0; kure.ammo = 0;
+    bootStrategic(st);
+    let html = selectStrat('base', 'kure');
+    check('UI編成: 自軍拠点に編成ボタンが出て要塞化・地雷は資源不足で無効化される',
+      html.includes('data-form-unit=') && btnDisabled(html, 'btn-fortify') && btnDisabled(html, 'btn-mine'));
+    const manilaHtml = selectStrat('base', 'manila');
+    check('UI拠点: 敵拠点には自軍操作ボタンが出ず概算表示になる',
+      !manilaHtml.includes('data-form-unit=') && !hasBtn(manilaHtml, 'btn-base-facility') && manilaHtml.includes('施設概算'));
+
+    st = newState();
+    if (st.historical?.mobilization?.JP) { st.historical.mobilization.JP.manpower = 0; st.historical.mobilization.JP.skilled = 0; }
+    const contested = st.bases.find((b) => b.id === 'manila');
+    contested.groundUnits = [...(contested.groundUnits || []),
+      { id: 'ui_g1', name: '橋頭堡部隊', owner: 'JP', category: 'infantry', manpower: 2000, orgPct: 100, equipment: {} }];
+    bootStrategic(st);
+    html = selectStrat('base', 'kure');
+    check('UI編成: 人的資源・熟練工不足では編成不可と理由が表示される',
+      html.includes('編成不可') && /人的資源不足|熟練工不足/.test(html));
+    const contestedHtml = selectStrat('base', 'manila');
+    check('UI拠点: 自軍部隊がいる敵拠点には作戦命令ボタンが出る', hasBtn(contestedHtml, 'btn-operation-orders'));
+
+    // 航空発進: 航空機のある自軍基地で索敵/攻撃モードが開く
+    st = newState();
+    const airBase = st.bases.find((b) => b.owner === 'JP' && (b.airbaseLv || 0) > 0
+      && Object.values(b.airUnits || {}).some((c) => c > 0));
+    bootStrategic(st);
+    html = selectStrat('base', airBase.id);
+    const hasAirBtns = html.includes('data-air-mode="recon"') && html.includes('data-air-mode="strike"');
+    let reconOpened = false, strikeOpened = false;
+    if (hasAirBtns) {
+      $('strat-detail').querySelectorAll('[data-air-mode]').find((el) => el.dataset.airMode === 'recon').click();
+      reconOpened = detail().includes('data-rc-launch=');
+      $('strat-detail').querySelectorAll('[data-air-mode]').find((el) => el.dataset.airMode === 'strike').click();
+      strikeOpened = detail().includes('data-wave-type=');
+    }
+    check('UI航空: 自軍基地で扇形索敵・攻撃発進パネルが開く', hasAirBtns && reconOpened && strikeOpened,
+      `base=${airBase.id} btns=${hasAirBtns} recon=${reconOpened} strike=${strikeOpened}`);
+    check('UI航空: 常設命令の任務ボタンが出る', detail().includes('data-so-mission=') && detail().includes('data-so-set='));
+
+    // 外交判断モーダル: 判断待ちを投入して読込 → 実行/保留/見送りが出て保留で閉じる
+    st = newState();
+    st.historical.pendingDecisions = ['tripartite'];
+    bootStrategic(st);
+    const decisionShown = Boolean($('hist-yes') && $('hist-hold') && $('hist-no'));
+    if (decisionShown) { $('hist-hold').click(); await tick(); }
+    check('UI外交判断: 判断待ちモーダルが出て保留で閉じる', decisionShown && !$('hist-hold'));
+
+    // 最終判定モーダル
+    st = newState();
+    st.historical.judgmentPendingModal = true;
+    st.historical.finalJudgment = { year: 1945, month: 8, result: '敗北', detail: '判定文', score: 600,
+      parts: { bases: 1, military: 2, reserves: 3, diplomacy: 4, shipping: 5, objectives: 6, penalties: 0 },
+      objectivesAchieved: 0, heldHomeland: 0, southern: 0 };
+    bootStrategic(st);
+    const judgmentShown = Boolean($('judge-continue') && $('judge-close'));
+    if (judgmentShown) { $('judge-continue').click(); await tick(); }
+    check('UI最終判定: 判定モーダルが出て継続で閉じログ文が重複しない',
+      judgmentShown && !$('judge-continue') && !$('strat-log').innerHTML.includes('判定後も判定後も'));
+
+    // 兵器図鑑フィルタ: 種別チップ・所有国・検索が件数表示へ反映される
+    bootStrategic(null);
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    enc.openEncyclopedia();
+    const allCount = $('enc-count').textContent;
+    $('enc-chips').querySelectorAll('[data-enc-kind]').find((el) => el.dataset.encKind === 'air').click();
+    const ownerSel = $('enc-owner'); ownerSel.value = 'JP'; ownerSel.dispatch('change');
+    const search = $('enc-search'); search.value = '零戦'; search.dispatch('input');
+    const expected = enc.filterEntries({ query: '零戦', kind: 'air', owner: 'JP', category: 'all', yearBand: 'all', sort: 'year' }).length;
+    collect($('encyclopedia-modal-body').innerHTML);
+    check('UI図鑑: 種別・所有国・検索フィルタが件数へ反映される',
+      allCount !== $('enc-count').textContent && $('enc-count').textContent === `${expected}件` && expected > 0,
+      `all=${allCount} now=${$('enc-count').textContent} expected=${expected}`);
+    // ヘッダーボタン: 外交モーダル（判断事項・貿易交渉）と技術モーダルが開く
+    $('btn-open-factions').click();
+    collect($('faction-modal-body').innerHTML);
+    check('UI外交画面: ヘッダーから開いて判断事項・配分が描画される',
+      $('faction-modal-body').innerHTML.includes('国家配分') && $('faction-modal-body').innerHTML.includes('data-alloc=')
+      && $('faction-modal-body').innerHTML.includes('data-trade='),
+      $('faction-modal-body').innerHTML.slice(0, 160));
+    $('btn-open-tech').click();
+    collect($('tech-modal-body').innerHTML);
+    check('UI技術画面: ヘッダーから開いて技術ツリーが描画される',
+      $('tech-modal-body').innerHTML.length > 500);
+    // ターン進行ボタン（実経路: 戦略ターン＋AIターン）
+    $('btn-start-new-game').click();
+    const dateBefore = $('strat-date-badge').textContent;
+    $('btn-next-strat-turn').click();
+    await tick();
+    check('UI戦略: ターン進行ボタンで日付が進む', $('strat-date-badge').textContent !== dateBefore,
+      `${dateBefore} -> ${$('strat-date-badge').textContent}`);
+    // wiki
+    globalThis.SolomonWiki.openWiki();
+    collect($('wiki-modal-body').innerHTML);
+    check('UIwiki: 開いて本文が描画される', $('wiki-modal-body').innerHTML.length > 500
+      && $('wiki-modal').classList.contains('open'));
+  } catch (e) { check('UI戦略: 拠点・編成・航空・判断・図鑑', false, e.stack); }
+
+  console.log('[ui] 戦術画面: 実起動・モード・上陸/補給ボタン');
+  const realTacDraw = globalThis.SolomonMap.drawMap;
+  try {
+    // 実ブラウザでは戦術画面への遷移でJSが再読込され外交状態は同盟判定へ戻る。
+    // 同一プロセスで戦略シナリオを回した後でも同条件になるよう交戦状態を明示する。
+    const warState = newState();
+    api.declareWar(warState, 'JP', 'US', []);
+    globalThis.SolomonHistorical.ensureHistoricalSystems(warState);
+    // ハンドオフなし・ショート開始でもない → 戦略画面へ戻すガード
+    domStub.resetDom('index.html');
+    localStorage.clear(); sessionStorage.clear();
+    runApp('ui/tactical-app.js');
+    check('UI戦術: ハンドオフなしでは戦略画面へ戻す', String(globalThis.location.href).includes('strategic.html'));
+
+    const bootTactical = (battleState) => {
+      domStub.resetDom('index.html');
+      localStorage.clear(); sessionStorage.clear();
+      localStorage.setItem('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(battleState)));
+      runApp('ui/tactical-app.js');
+    };
+    const tacDetail = () => collect($('detail-meta')?.innerHTML);
+    const selectTac = (kind, id) => {
+      const sel = $('quick-jump-select');
+      sel.value = `${kind}:${id}`;
+      sel.onchange();
+      return tacDetail();
+    };
+    const newBattle = () => api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+
+    // 初期選択（無線封止中の空母艦隊）: 索敵・攻撃は無効、航路指定は有効。実描画を通す
+    let bs = newBattle();
+    bootTactical(bs);
+    check('UI戦術: app本体が起動し無線封止中は索敵・攻撃発進が無効化される',
+      $('btn-mode-recon').disabled && $('btn-mode-strike').disabled && !$('btn-mode-waypoint').disabled
+      && tacDetail().length > 100);
+    globalThis.SolomonMap.drawMap = () => {};
+
+    // 無線封止解除 → 索敵・攻撃が有効化され、モードボタンで設定パネルが開く
+    bs = newBattle();
+    const cv = bs.fleets.find((f) => f.owner === 'JP' && f.type === 'CV');
+    cv.radioSilence = false;
+    bootTactical(bs);
+    selectTac('fleet', cv.id);
+    const modesEnabled = !$('btn-mode-recon').disabled && !$('btn-mode-strike').disabled;
+    document.querySelectorAll('[data-mode]').find((el) => el.dataset.mode === 'air_recon').click();
+    const reconPanel = collect($('recon-config-box').innerHTML).includes('rc-exec-launch');
+    document.querySelectorAll('[data-mode]').find((el) => el.dataset.mode === 'air_strike').click();
+    const strikePanel = collect($('recon-config-box').innerHTML).includes('data-wave-type=');
+    check('UI戦術航空: 封止解除で索敵・攻撃モードが開く', modesEnabled && reconPanel && strikePanel,
+      `modes=${modesEnabled} recon=${reconPanel} strike=${strikePanel}`);
+
+    // 敵拠点近傍・部隊積載 → 艦砲射撃・強襲上陸。友好港近傍・貨物 → 泊地補給・揚陸
+    bs = newBattle();
+    const enemyBase = bs.bases.find((b) => b.id === 'tulagi'); // 既知・上陸可の敵拠点
+    const ownBase = bs.bases.find((b) => b.owner === 'JP');
+    const atk = bs.fleets.find((f) => f.owner === 'JP' && f.type !== 'SS');
+    atk.lat = enemyBase.lat + 0.1; atk.lon = enemyBase.lon + 0.1; atk.troopLoad = troops(); atk.radioSilence = false;
+    const sup = bs.fleets.filter((f) => f.owner === 'JP' && f.id !== atk.id)[0];
+    sup.lat = ownBase.lat + 0.1; sup.lon = ownBase.lon + 0.1;
+    sup.cargoLoad = { fuel: 50 }; sup.troopLoad = []; sup.radioSilence = false;
+    bootTactical(bs);
+    const atkHtml = selectTac('fleet', atk.id);
+    const supHtml = selectTac('fleet', sup.id);
+    check('UI戦術上陸: 敵拠点近傍の積載艦隊に艦砲射撃・上陸ボタンが出る',
+      hasBtn(atkHtml, 'btn-bombard-base') && hasBtn(atkHtml, 'btn-amphib-landing'), `enemy=${enemyBase.id}`);
+    check('UI戦術補給: 友好港近傍では泊地補給・揚陸が出て上陸は出ない',
+      hasBtn(supHtml, 'btn-port-resupply') && hasBtn(supHtml, 'btn-unload-cargo') && !hasBtn(supHtml, 'btn-amphib-landing'));
+
+    // 敵拠点選択 → 自軍操作ボタンなし・モード無効。未探知敵艦隊選択 → 旧詳細が残らない
+    const enemyHtml = selectTac('base', enemyBase.id);
+    check('UI戦術: 敵拠点には自軍操作ボタンが出ずモードも無効',
+      !hasBtn(enemyHtml, 'btn-amphib-landing') && !enemyHtml.includes('data-land-march=')
+      && $('btn-mode-waypoint').disabled && $('btn-mode-strike').disabled);
+    const enemyFleet = bs.fleets.find((f) => f.owner !== 'JP');
+    if (enemyFleet) {
+      const staleHtml = selectTac('fleet', enemyFleet.id);
+      check('UI戦術: 未探知敵艦隊を選んでも前の詳細・ボタンが残らない',
+        !hasBtn(staleHtml, 'btn-split-fleet') && !hasBtn(staleHtml, 'btn-amphib-landing'));
+    }
+    // 自軍拠点選択
+    const baseHtml = selectTac('base', ownBase.id);
+    check('UI戦術拠点: 自軍拠点詳細が描画される', baseHtml.includes(ownBase.short) || baseHtml.length > 100);
+
+    // ターン進行ボタン（実経路）
+    const before = $('turn-badge').textContent;
+    $('next-turn-btn').click();
+    await tick();
+    check('UI戦術: 1時間進めるボタンでターンが進む', $('turn-badge').textContent !== before,
+      `${before} -> ${$('turn-badge').textContent}`);
+  } catch (e) { check('UI戦術', false, e.stack); }
+  globalThis.SolomonMap.drawMap = realTacDraw;
+  globalThis.SolomonStrategicMap.drawStrategicMap = realDraw;
+
+  // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない
+  try {
+    const joined = renderedHtml.join('\n');
+    check('UI表示: 描画HTMLに undefined・NaN・[object が露出しない',
+      !/undefined|NaN|\[object/.test(joined));
+    check('UI表示: 描画HTMLに内部キーそのままの表示（>JP<等）が露出しない',
+      !/>(JP|US|UK|NEUTRAL)</.test(joined));
+  } catch (e) { check('UI表示: 内部キー露出', false, e.stack); }
+};

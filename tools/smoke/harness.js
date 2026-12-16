@@ -7,17 +7,9 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..', '..');
-global.window = globalThis;
-global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-global.document = {
-  getElementById: () => null,
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  addEventListener: () => {},
-  createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, appendChild() {} }),
-  body: { appendChild() {} }
-};
-global.addEventListener = () => {};
+// DOMスタブ: ui/strategic-app.js・ui/tactical-app.js 本体もNodeで実行できるようにする
+// （実HTMLのidを種付けするまでは getElementById は null。uiセクションが種付けする）
+const domStub = require('./dom-stub').installDomStub(root);
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -63,5 +55,5 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraf
 
 const api = globalThis.SolomonLogistics;
 const world = globalThis.SolomonStrategicWorld;
-module.exports = { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites,
+module.exports = { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites, domStub,
   getFailures: () => failures };

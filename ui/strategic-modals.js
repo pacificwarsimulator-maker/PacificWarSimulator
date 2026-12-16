@@ -1166,7 +1166,7 @@
     document.body.appendChild(m);
     const finish = (cont) => {
       global.SolomonHistorical?.acknowledgeJudgment?.(strategicState, cont);
-      if (addStratLog) addStratLog(cont ? '【最終判定】判定後も判定後もそのまま継続します。' : '【最終判定】判定を受け入れました（このまま操作を続けることもできます）。', 'diplomacy');
+      if (addStratLog) addStratLog(cont ? '【最終判定】判定後もそのまま継続します。' : '【最終判定】判定を受け入れました（このまま操作を続けることもできます）。', 'diplomacy');
       m.remove();
       if (updateAll) updateAll();
       if (onDone) onDone();

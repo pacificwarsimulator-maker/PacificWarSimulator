@@ -1,12 +1,12 @@
 // PacificWarSimulator スモークテスト（分割ランナー）
 // 実行: node tools/smoke-test.js
-// セクション（core/catalog/extra）を子プロセスで並行実行し、全項目の結果を集約する。
+// セクション（core/catalog/extra/ui）を子プロセスで並行実行し、全項目の結果を集約する。
 // CI はこのファイルを実行するだけで全セクションが走る。単体実行は
 // node tools/smoke/run-section.js core のように指定する。
 'use strict';
 const { spawn } = require('child_process');
 const path = require('path');
-const sections = ['core', 'catalog', 'extra'];
+const sections = ['core', 'catalog', 'extra', 'ui'];
 const runOne = (name) => new Promise((resolve) => {
   const child = spawn(process.execPath, [path.join(__dirname, 'smoke', 'run-section.js'), name],
     { stdio: ['ignore', 'pipe', 'pipe'] });
