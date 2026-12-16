@@ -1407,8 +1407,9 @@
         hist?.ensureHistoricalSystems?.(strategicState);
         const rs = strategicState.historical?.railStock?.[job.owner || playerSide];
         const key = job.kind === 'railLocomotive' ? 'locomotives' : 'wagons';
-        const cap = hist?.abstractProductionCap?.(job.owner || playerSide, job.kind) || Infinity;
-        if (rs) rs[key] = Math.min(cap, (rs[key] || 0) + Math.max(0, Math.min(job.lotSize || 0, 20000)));
+        const cap = hist?.abstractProductionCap?.(job.owner || playerSide, job.kind, strategicState) || Infinity;
+        // 条件で上限が下がっても既存保有を消さない（完成分は上限超過でも加算し、以後の発注で調整）
+        if (rs) rs[key] = Math.max(rs[key] || 0, Math.min(Math.max(cap, rs[key] || 0), (rs[key] || 0) + Math.max(0, Math.min(job.lotSize || 0, 20000))));
         if (job.owner === playerSide) logs.push(`【鉄道車両竣工】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、鉄道輸送能力へ反映されました。`);
         return;
       }
@@ -1437,8 +1438,8 @@
         hist?.ensureHistoricalSystems?.(strategicState);
         const ship = strategicState.historical?.shipping?.[job.owner];
         const key = job.kind === 'merchantCargo' ? 'cargo' : 'tanker';
-        const cap = hist?.abstractProductionCap?.(job.owner, job.kind) || Infinity;
-        if (ship) ship[key] = Math.min(cap, (ship[key] || 0) + Math.max(0, Math.min(job.tonnage || 0, 60000)));
+        const cap = hist?.abstractProductionCap?.(job.owner, job.kind, strategicState) || Infinity;
+        if (ship) ship[key] = Math.max(ship[key] || 0, Math.min(Math.max(cap, ship[key] || 0), (ship[key] || 0) + Math.max(0, Math.min(job.tonnage || 0, 60000))));
         if (job.owner === playerSide) logs.push(`【商船竣工】${homeBase.short}工廠にて${job.shipName}が竣工し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
         return;
       }

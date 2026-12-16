@@ -138,7 +138,12 @@
     const hist = global.SolomonHistorical;
     let alloc = cur.alloc;
     if (hist?.isWarPair?.('UK', 'JP', st)) alloc = Math.min(0.95, alloc + UK_OFFMAP.warWithJapanAllocBonus);
-    return { ...cur, alloc };
+    // ハリケーン緊急輸送: 日英交戦中の1942年後半〜1943年前半は航空枠+1（条件連動）
+    const link = hist?.CONDITION_LINKAGE?.uk;
+    const emergencyAirSlot = Boolean(link && hist?.isWarPair?.('UK', 'JP', st)
+      && now >= link.emergencyAirSlotFrom[0] * 12 + link.emergencyAirSlotFrom[1]
+      && now <= link.emergencyAirSlotTo[0] * 12 + link.emergencyAirSlotTo[1]);
+    return { ...cur, alloc, airSlots: cur.airSlots + (emergencyAirSlot ? 1 : 0), emergencyAirSlot };
   }
   function ukOffmapItemName(kind, key) {
     if (kind === 'ship') return global.SolomonShips?.SHIP_CLASSES?.[key]?.name || key;
@@ -436,8 +441,15 @@
       return Math.ceil(j.daysLeft / Math.max(0.05, era.alloc * (j.kind === 'ship' ? UK_OFFMAP.shipProgressMul : 1)))
         + ukOffmapTransitDays(st, port);
     };
+    const yearNow = st?.eraYear || 1935;
+    const replaceAge = global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5;
+    const obsoleteAircraft = (st?.bases || []).filter((b) => b.owner === 'UK')
+      .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
+        x + (((global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= yearNow - replaceAge)
+          ? Math.max(0, n || 0) : 0), 0), 0);
     return {
-      eraLabel: era.label, alloc: era.alloc,
+      eraLabel: era.label, alloc: era.alloc, emergencyAirSlot: Boolean(era.emergencyAirSlot),
+      obsoleteAircraft,
       slots: { ship: [ukOffmapBuildingCount(st, 'ship'), era.shipSlots],
         aircraft: [ukOffmapBuildingCount(st, 'aircraft'), era.airSlots],
         ground: [ukOffmapBuildingCount(st, 'ground'), era.heavySlots] },
@@ -753,12 +765,17 @@
     // 先に退役だけ進めて航空戦力が崩壊しないよう、退役数はプール在庫で上限を切る。
     if ((allowOrder || side === 'UK') && (prodBases.length || side === 'UK')) {
       const yearNow = strategicState.eraYear || 1935;
-      let retireBudget = Math.min(12, Object.values(pool.aircraft || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
+      // 英国は置換優先: 5年以上前の機種を対象にし、新型到着分まで最古機種を退役させる。
+      const replaceAge = side === 'UK'
+        ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5) : 7;
+      const retireCap = side === 'UK'
+        ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.retirePerEvaluationCap ?? 24) : 12;
+      let retireBudget = Math.min(retireCap, Object.values(pool.aircraft || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
       (strategicState.bases || []).filter((b) => b.owner === side && deployableBase(b)).forEach((b) => {
         Object.entries(b.airUnits || {}).forEach(([k, n]) => {
           if (retireBudget <= 0 || !(n > 0)) return;
           const sp = airApi?.AIRCRAFT_TYPES?.[k];
-          if (!sp || (sp.build?.minYear || 1935) > yearNow - 7) return;
+          if (!sp || (sp.build?.minYear || 1935) > yearNow - replaceAge) return;
           const newerExists = airCat.some((c) => c.airKey !== k
             && airApi?.AIRCRAFT_TYPES?.[c.airKey]?.category === sp.category
             && (c.minYear || 1935) >= yearNow - 3);
@@ -784,19 +801,24 @@
     const queuedAir = queued.filter((q) => q.kind === 'aircraft').reduce((a, q) => a + (q.lotSize || 0), 0)
       + ukQueued.filter((j) => j.kind === 'aircraft').reduce((a, j) => a + (j.lotSize || 0), 0);
     const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
+    const obsoleteAge = side === 'UK'
+      ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5) : 7;
     const obsoleteAir = (strategicState.bases || []).filter((b) => b.owner === side)
       .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
-        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - 7) ? Math.max(0, n || 0) : 0), 0), 0);
-    let airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(24, obsoleteAir);
+        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, n || 0) : 0), 0), 0);
+    const replacementCap = side === 'UK'
+      ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementDemandCap ?? 36) : 24;
+    let airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(replacementCap, obsoleteAir);
     // 英国平時（1939年9月前）は本土枠でも増勢せず旧式置換分だけに絞る。
-    if (side === 'UK' && !allowOrder) airDemand = Math.min(airDemand, Math.min(24, obsoleteAir));
+    if (side === 'UK' && !allowOrder) airDemand = Math.min(airDemand, Math.min(replacementCap, obsoleteAir));
     if (side === 'UK') {
       // 本土枠は資源制約を受けないため、東洋航空戦力の年代目標で需要に上限を付ける
       // （現地生産時代の到達水準を大きく超えて膨らませない）。
       const y = strategicState.eraYear || 1935;
       const ukAirTarget = y < 1939 ? 80 : y < 1941 ? 128 : y < 1942 ? 160 : y < 1944 ? 192 : 240;
+      // 総数上限に達していても置換需要は残す（旧式退役→新型配備で総数を増やさず更新）
       airDemand = Math.min(airDemand,
-        Math.max(0, ukAirTarget - factionAirTotal - queuedAir - poolAir) + Math.min(12, obsoleteAir));
+        Math.max(0, ukAirTarget - factionAirTotal - queuedAir - poolAir) + Math.min(replacementCap, obsoleteAir));
     }
     const airRoleShare = { fighter: 0.38, diveBomber: 0.18, torpedoBomber: 0.16, levelBomber: 0.18, recon: 0.10 };
     const airByRole = {}, airByItem = {};
@@ -822,7 +844,7 @@
           : (sp.bombPower || 0) * 1.15 + (sp.penetration || 0) * 1.4 + (sp.antiShipHit || 0) * 55
             + (sp.defense || 0) + (sp.rangeNm || 0) / 70 + (sp.airCombat || 0) * 0.45;
       const cost = Math.max(80, (c.cost?.fuel || 100) + (c.cost?.ammo || 100) + (c.cost?.cement || 120));
-      const recency = 1 + Math.max(0, Math.min(12, (c.minYear || 1935) - 1935)) * 0.045;
+      const recency = 1 + Math.max(0, Math.min(12, (c.minYear || 1935) - 1935)) * (side === 'UK' ? 0.09 : 0.045);
       // 型式が増えても最新型だけを量産せず、保有数の多い型は徐々に後回しにする。
       return capability * recency / Math.pow(cost, 0.28) / (1 + (airByItem[c.airKey] || 0) / 90);
     };
@@ -1730,15 +1752,18 @@
   // 陣営・年代別のAI目標比率（史実の船腹・車両推移に寄せる）
   function aiAbstractTargetRatio(strategicState, side, kind, atWar) {
     const y = strategicState.eraYear || 1935;
+    // 米国目標比率も総動員条件付き（未開戦では1943年ピーク目標へ進まない）
+    const usPeaceCap = side === 'US' && !global.SolomonHistorical?.usTotalWar?.(strategicState)
+      ? global.SolomonHistorical?.CONDITION_LINKAGE?.us?.peaceAiTargetCap?.[kind] : null;
     if (kind === 'merchantCargo') {
       if (side === 'JP') return y < 1937 ? 1.05 : y < 1940 ? 1.2 : y < 1942 ? 1.45 : 1.55;
-      if (side === 'US') return y < 1942 ? 1.05 : y < 1943 ? 1.6 : y < 1944 ? 2.4 : 3.0;
+      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.05 : y < 1943 ? 1.6 : y < 1944 ? 2.4 : 3.0);
       if (side === 'UK') return 0.95;
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'merchantTanker') {
       if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.9 : 4.2;
-      if (side === 'US') return y < 1942 ? 1.2 : y < 1943 ? 1.7 : y < 1944 ? 2.2 : 2.5;
+      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.2 : y < 1943 ? 1.7 : y < 1944 ? 2.2 : 2.5);
       if (side === 'UK') return 0.95;
       return atWar ? 1.02 : 0.99;
     }
@@ -1762,8 +1787,9 @@
     // --- 商船・タンカー ---
     const dockyards = (strategicState.bases || []).filter((b) => b.owner === side && b.isDockyard && (b.portLv || 0) >= 4);
     if (dockyards.length && econ.startMerchantConstruction) {
-      const maxOrders = side === 'US' && eraYear >= 1943 ? 4
-        : side === 'US' && eraYear >= 1942 ? 2
+      const usWar = global.SolomonHistorical?.usTotalWar?.(strategicState);
+      const maxOrders = side === 'US' && eraYear >= 1943 && usWar ? 4
+        : side === 'US' && eraYear >= 1942 && usWar ? 2
         : side === 'JP' && eraYear >= 1944 ? 2 : 2;
       for (let n = 0; n < maxOrders; n++) {
         const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))

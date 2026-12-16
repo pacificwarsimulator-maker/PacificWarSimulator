@@ -271,6 +271,7 @@ try {
   (() => {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     st.eraYear = 1941; st.eraMonth = 12;
+    // 未開戦1941年12月: 米国は条件連動で2.8倍上限（開戦後は経過で追いつく）
     for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(st, []);
     const estBy = {};
     st.bases.forEach((b) => (b.groundUnits || []).forEach((u) => {
@@ -281,7 +282,7 @@ try {
     check('守備倍率: 1941年12月定員が設計目標帯に入る',
       estBy.NL >= 45000 && estBy.NL <= 55000 && estBy.FR >= 38000 && estBy.FR <= 45000
       && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 90000 && estBy.UK <= 110000
-      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 45000,
+      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 45000,
       JSON.stringify(estBy));
     check('守備配分: 首都集中を緩め油田・前線へ寄せる',
       baseEst('jakarta') <= 15000 && baseEst('batavia') >= 2500 && baseEst('bangkok') <= 14000
@@ -852,5 +853,98 @@ try {
   check('装備希釈: 旧セーブは既存充足を基準に移行できる',
     Number.isFinite(hist.ensureEquipmentFill(mu)) && mu.equipmentFillSeeded === true);
 } catch (e) { check('装備希釈回帰', false, e.stack); }
+
+console.log('[条件連動] 米国開戦条件・仏印自活/進駐・ソ連上限・英置換・豪人的上限回帰');
+try {
+  const hist = globalThis.SolomonHistorical, ai = globalThis.SolomonStrategicAI;
+  const mk = (y, m) => { const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = y; st.eraMonth = m; hist.ensureHistoricalSystems(st); return st; };
+  // 米国: 未開戦1943年は3.0倍で頭打ち、開戦後は経過で4.2倍へ追いつく
+  const stPeace = mk(1943, 6);
+  const peaceFactor = hist.conditionalGarrisonFactor(stPeace, 'US', 4.2);
+  const stWar = mk(1944, 6);
+  hist.setPair(stWar, 'JP', 'US', { alignment: 'hostile', war: true });
+  stWar.historical.diplomacyPairs['JP-US'].warSince = { year: 1943, month: 1 };
+  stWar.declaredWars = [{ a: 'JP', b: 'US', year: 1943, month: 1 }];
+  const warFactor = hist.conditionalGarrisonFactor(stWar, 'US', 4.2);
+  check('条件連動: 米国未開戦は1943年増勢が進まず遅延開戦で追いつく',
+    peaceFactor === 3.0 && warFactor > 3.9 && hist.usPacificWarMonths(stWar) >= 17,
+    JSON.stringify({ peaceFactor, warFactor, months: hist.usPacificWarMonths(stWar) }));
+  // 緊急造船・船腹上限
+  const specPeace = hist.abstractProductionSpec(stPeace, 'US', 'merchantCargo');
+  const specWar = hist.abstractProductionSpec(stWar, 'US', 'merchantCargo');
+  check('条件連動: 米緊急造船と船腹上限は総動員条件',
+    specPeace.days > specWar.days && specPeace.cap < specWar.cap
+    && specWar.cap === Math.round(9000000 * 3.0),
+    JSON.stringify({ peace: [specPeace.days, specPeace.cap], war: [specWar.days, specWar.cap] }));
+  // 前進派遣: 緊張低では遅延、禁輸Lv2で史実時期
+  const dispatchCount = (st) => Object.keys(st.historical.garrisonDispatchDone || {}).length
+    + (st.facilityQueue || []).filter((q) => q.kind === 'unitFormation' && q.owner === 'US').length;
+  const stLow = mk(1941, 8); stLow.historical.embargo.US = 0;
+  hist.setRelationValue(stLow, 'US', 0);
+  for (let i = 0; i < 5; i++) hist.processGarrisonGrowth(stLow, []);
+  const stHigh = mk(1941, 8); stHigh.historical.embargo.US = 2;
+  for (let i = 0; i < 5; i++) hist.processGarrisonGrowth(stHigh, []);
+  check('条件連動: 米前進派遣は緊張度で遅延する',
+    dispatchCount(stHigh) > dispatchCount(stLow),
+    JSON.stringify({ low: dispatchCount(stLow), high: dispatchCount(stHigh) }));
+  // 仏印: 自活減衰で充足・航空が減り、進駐接続で目標回復＋糧食消費・船腹占有
+  const stFr = mk(1944, 1);
+  const saigon = stFr.bases.find((b) => b.id === 'saigon');
+  const frUnits = stFr.bases.flatMap((b) => (b.groundUnits || []).filter((u) => u.owner === 'FR')
+    .map((u) => { hist.ensureEquipmentFill(u, b); return u; }));
+  const avgFill = () => frUnits.reduce((a, u) => a + u.equipmentFill, 0) / Math.max(1, frUnits.length);
+  const fillBefore = avgFill();
+  const airKey = Object.keys(saigon.airUnits || {})[0] || 'fr_ms406';
+  saigon.airUnits = { [airKey]: 100 };
+  for (let t = 0; t < 120; t++) { stFr.currentTurn = 1000 + t; hist.processConditionLinkage(stFr, []); }
+  check('条件連動: 仏印自活で装備充足と航空機が減衰する',
+    avgFill() < fillBefore && (saigon.airUnits[airKey] || 0) < 100
+    && hist.frReplenishTarget(stFr) === 0.55,
+    JSON.stringify({ fill: [fillBefore, avgFill()], air: saigon.airUnits[airKey] }));
+  const stLink = mk(1942, 1);
+  stLink.historical.flags.southernIndochina = true;
+  const sg2 = stLink.bases.find((b) => b.id === 'saigon');
+  if (sg2.owner === 'FR') sg2.accessOwner = 'JP';
+  stLink.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.food = Math.max(b.food || 0, 500); });
+  const foodBefore = stLink.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.food || 0), 0);
+  stLink.currentTurn = 500; hist.processConditionLinkage(stLink, []);
+  const foodAfter = stLink.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.food || 0), 0);
+  check('条件連動: 仏印進駐接続で目標回復し糧食・船腹を消費する',
+    hist.frJapanLinked(stLink) && hist.frReplenishTarget(stLink) === 0.75
+    && foodAfter < foodBefore && stLink.historical.shipping.JP.conditionOccupiedTonnage === 80000,
+    JSON.stringify({ food: [foodBefore, foodAfter], quality: stLink.historical.conditionLinkage.frLinkQuality }));
+  // ソ連上限
+  const stSu = mk(1943, 1);
+  const capWar = hist.aiFormationCap('SU', stSu);
+  const stSu45 = mk(1945, 6);
+  hist.setPair(stSu45, 'JP', 'US', { alignment: 'hostile', war: true });
+  const capReleased = hist.aiFormationCap('SU', stSu45);
+  const stSuPeace = mk(1945, 6);
+  check('条件連動: ソ連地図内上限は対独戦中×0.5・独降伏＋太平洋交戦で解放',
+    capWar === 540000 && capReleased === 1080000 && hist.aiFormationCap('SU', stSuPeace) === 540000
+    && hist.conditionalGarrisonFactor(stSuPeace, 'SU', 1.65) === 1.3,
+    JSON.stringify({ capWar, capReleased }));
+  // 英緊急枠・置換需要
+  const stUk = mk(1942, 9);
+  hist.setPair(stUk, 'JP', 'UK', { alignment: 'hostile', war: true });
+  const eraWar = ai.ukOffmapEra(stUk);
+  const stUkPeace = mk(1942, 9);
+  check('条件連動: 英ハリケーン緊急輸送枠は日英交戦条件',
+    eraWar.emergencyAirSlot === true && eraWar.airSlots === ai.ukOffmapEra(stUkPeace).airSlots + 1,
+    JSON.stringify({ war: eraWar.airSlots, peace: ai.ukOffmapEra(stUkPeace).airSlots }));
+  // 豪州人的上限の定数と要約
+  const summary = hist.conditionLinkageSummary(mk(1944, 6));
+  check('条件連動: 豪州1944年人的上限と外交要約が取れる',
+    hist.CONDITION_LINKAGE.au.manpowerMulFrom1944 === 0.7 && summary.au.manpowerCapped === true
+    && Boolean(summary.us.label) && Boolean(summary.fr.label) && Boolean(summary.su.label),
+    JSON.stringify(summary));
+  // 旧セーブ互換: conditionLinkage欠落でも要約・処理が動く
+  const stOld = mk(1942, 1); delete stOld.historical.conditionLinkage;
+  check('条件連動: 旧セーブ欠落フィールドを補完できる',
+    Boolean(hist.conditionLinkageSummary(stOld).us.label)
+    && Boolean(hist.processConditionLinkage(stOld, [])));
+} catch (e) { check('条件連動回帰', false, e.stack); }
+
 
 };
