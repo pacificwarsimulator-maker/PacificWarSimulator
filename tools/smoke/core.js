@@ -1171,6 +1171,31 @@ try {
       && takaoFire.includes('data-fire="1"') && takaoFire.includes('data-turrets="5"')
       && silUi.buildShipListSvg('cvl', { listDeg: 5, remainingBuoyancy: 50, maxBuoyancy: 100 }, 'hosho_cv').includes('list-svg');
   })(), '');
+  check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
+    const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });
+    const normal = silUi.buildShipDetailArt('ca', mk(100), '高雄型重巡');
+    const hit = silUi.buildShipDetailArt('ca', mk(85), '高雄型重巡'); // 損傷率15%
+    const heavy = silUi.buildShipDetailArt('ca', mk(40), '高雄型重巡'); // 損傷率60%
+    const heavyFire = silUi.buildShipDetailArt('ca', mk(40, { fire: 2 }), '高雄型重巡');
+    const floodHeavy = silUi.buildShipDetailArt('ca', mk(95, { flood: 1 }), '高雄型重巡',
+      { listDeg: 14, trimDeg: 2.5, remainingBuoyancy: 20, maxBuoyancy: 100 });
+    const recovered = silUi.buildShipDetailArt('ca', mk(100), '高雄型重巡');
+    const catalog = silUi.buildShipCatalogArt('ca', 'takao_ca', '高雄型重巡');
+    return silUi.assessShipDamage(mk(100)).stage === 0
+      && silUi.assessShipDamage(mk(91)).stage === 0
+      && silUi.assessShipDamage(mk(90)).stage === 1
+      && silUi.assessShipDamage(mk(50)).stage === 2
+      && normal.includes('data-damage="0"') && !normal.includes('data-ship-damage-overlay')
+      && hit.includes('data-damage="1"') && hit.includes('data-ship-damage-overlay="1"') && hit.includes('被弾')
+      && heavy.includes('data-damage="2"') && heavy.includes('data-ship-damage-overlay="2"') && heavy.includes('大破')
+      && heavy.includes('rotate(') && heavy.includes('translate(0 ')
+      && heavyFire.includes('data-damage="2"') && heavyFire.includes('data-fire="1"')
+      && heavyFire.includes('data-ship-damage-overlay="2"') && heavyFire.includes('data-ship-fire-overlay="1"')
+      && floodHeavy.includes('data-damage="2"')
+      && recovered === normal
+      && catalog.includes('data-damage="0"') && !catalog.includes('data-ship-damage-overlay')
+      && hit === silUi.buildShipDetailArt('ca', mk(85), '高雄型重巡');
+  })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
     if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);

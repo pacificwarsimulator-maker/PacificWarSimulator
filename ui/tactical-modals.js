@@ -496,19 +496,33 @@
     return SHIP_PARAMETRIC_ART.renderSvg(layout, classKey, { ...opts, spec, profile });
   }
   function buildShipCatalogArt(layout, classKey = '', className = '') {
-    // 識別図譜は通常絵のみ（火災表現は出さない）。
-    return parametricArt(layout, classKey, { fire: false, className })
+    // 識別図譜は通常絵のみ（火災・被弾・大破表現は出さない）。
+    return parametricArt(layout, classKey, { fire: false, damageStage: 0, className })
       || buildLegacySilhouette(layout, classKey);
   }
   // 火災判定はダメージモデルの区画火災（parts[].fire、Lv1〜2）で見る。
   // 延焼・鎮火はターン処理が fire を増減させるため、詳細を開き直すたびに追随する。
   const isShipOnFire = (ship) => (ship?.parts || []).some((part) => (part?.fire || 0) > 0);
-  // 艦艇詳細の側面表示: 火災発生中は炎・煙オーバーレイ付き、消火後は通常絵。
-  // 傾斜の横断面図は呼び出し側で併記する。
-  function buildShipDetailArt(layout, ship, className = '') {
+  // 被弾・大破判定はエンジン側 assessDamage に一本化（閾値は
+  // DAMAGE_THRESHOLDS）。stats があれば浮力・傾斜・トリムの実値を使う。
+  function assessShipDamage(ship, stats = null) {
+    if (!SHIP_PARAMETRIC_ART || typeof SHIP_PARAMETRIC_ART.assessDamage !== 'function') {
+      return { stage: 0, damageRatio: 0, floodSum: 0, listDeg: 0, trimDeg: 0, buoyancyRatio: null };
+    }
+    const spec = global.SolomonShips?.SHIP_CLASSES?.[ship?.classKey] || null;
+    return SHIP_PARAMETRIC_ART.assessDamage(ship, spec, stats);
+  }
+  // 艦艇詳細の側面表示: 通常／被弾／大破に火災を重ねて表示する。
+  // 回復・消火すれば開き直した時点で通常絵へ戻る。横傾斜の横断面図は
+  // 呼び出し側で併記し、側面ではトリムと沈下だけを表す。
+  function buildShipDetailArt(layout, ship, className = '', stats = null) {
     const classKey = ship?.classKey || '';
-    return parametricArt(layout, classKey, { fire: isShipOnFire(ship), className })
-      || buildLegacySilhouette(layout, classKey);
+    const dmg = assessShipDamage(ship, stats);
+    const sinkRatio = dmg.buoyancyRatio != null ? 1 - dmg.buoyancyRatio : dmg.floodSum / 10;
+    return parametricArt(layout, classKey, {
+      fire: isShipOnFire(ship), damageStage: dmg.stage,
+      trimDeg: dmg.trimDeg, sinkRatio, className
+    }) || buildLegacySilhouette(layout, classKey);
   }
   // 汎用側面表示（パラメータ駆動、エンジン欠落時のみ従来シルエット）。
   function buildSideSilhouetteOnly(layout, classKey = '', opts = {}) {
@@ -652,7 +666,7 @@
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '')}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '', st)}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
@@ -841,6 +855,7 @@
     buildShipListSvg,
     buildShipSilhouetteSvg,
     isShipOnFire,
+    assessShipDamage,
     SHIP_PARAMETRIC_ART,
     buildLegacySilhouette,
     silhouetteLayoutFor,

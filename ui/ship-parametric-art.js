@@ -13,6 +13,8 @@
 // 標準仕様: 背景暗色無地、艦は明るい軍艦色、艦底の赤は水面下に隠し
 // 水線に薄い帯のみ、甲板上航空機なし、文字・ラベル・国旗なし、消火放水なし。
 // 火災表現は炎・煙オーバーレイで、艦艇詳細で火災発生中のみ重ねる。
+// 被弾・大破表現も艦艇詳細のみ。判定は assessDamage（閾値は
+// DAMAGE_THRESHOLDS に一箇所集約、実プレイで調整可能）。
 // 詳細・追加手順は docs/ship-pixel-art.md。
 (function (global) {
   'use strict';
@@ -26,6 +28,45 @@
     const s = String(key || 'unknown');
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
     return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return ((h >>> 0) % 10000) / 10000; };
+  }
+
+  // 被弾・大破の判定閾値（2026-12-16承認の推し案）。
+  // 根拠: 区画平均HPの損傷率10%は小破〜中破の境目として目に見える被弾、
+  // 50%は戦闘力半減級の大破。浸水・傾斜は既存 condition 判定
+  // （大破: 傾斜15度以上・予備浮力28%以下、射撃不能: 傾斜12度以上）に
+  // 寄せ、絵が状態表示と食い違わない範囲で大破条件に加える。
+  const DAMAGE_THRESHOLDS = {
+    hitDamageRatio: 0.10,      // 被弾: 区画平均損傷率10%以上
+    heavyDamageRatio: 0.50,    // 大破: 区画平均損傷率50%以上
+    heavyListDeg: 12,          // 大破: 傾斜12度以上（主砲射撃不能の境目）
+    heavyBuoyancyRatio: 0.35,  // 大破: 予備浮力35%以下（沈没間際28%の手前）
+    heavyFloodSum: 6,          // 大破: 浸水Lv合計6以上（浮力不明時の代替）
+    hitFloodSum: 3             // 被弾: 浸水Lv合計3以上（損傷率が低くても）
+  };
+  // ship: {parts:[{hp,fire,flood}], listDeg, counterFloodCount}
+  // spec: 艦級データ（buoyancy）。stats: getShipEffectiveStats の結果（任意）。
+  // 戻り値 {stage:0通常|1被弾|2大破, damageRatio, floodSum, listDeg, trimDeg, buoyancyRatio}
+  function assessDamage(ship, spec, stats) {
+    const parts = (ship && ship.parts) || [];
+    const hpOf = (part) => (typeof part.hp === 'number' ? clamp(part.hp, 0, 100) : 100);
+    const damageRatio = parts.length
+      ? Math.round((1 - parts.reduce((a, part) => a + hpOf(part), 0) / (parts.length * 100)) * 10000) / 10000 : 0;
+    const floodSum = parts.reduce((a, part) => a + (Number(part.flood) || 0), 0);
+    const listDeg = Number(stats && stats.listDeg != null ? stats.listDeg : ship && ship.listDeg) || 0;
+    const trimDeg = Number(stats && stats.trimDeg) || 0;
+    let buoyancyRatio = null;
+    if (stats && stats.maxBuoyancy > 0) buoyancyRatio = stats.remainingBuoyancy / stats.maxBuoyancy;
+    else if (spec && spec.buoyancy > 0) {
+      const lost = floodSum * 13 + ((ship && ship.counterFloodCount) || 0) * spec.buoyancy * 0.14;
+      buoyancyRatio = Math.max(0, 1 - lost / spec.buoyancy);
+    }
+    const t = DAMAGE_THRESHOLDS;
+    let stage = 0;
+    if (damageRatio >= t.heavyDamageRatio || Math.abs(listDeg) >= t.heavyListDeg
+      || (buoyancyRatio != null && buoyancyRatio <= t.heavyBuoyancyRatio)
+      || floodSum >= t.heavyFloodSum) stage = 2;
+    else if (damageRatio >= t.hitDamageRatio || floodSum >= t.hitFloodSum) stage = 1;
+    return { stage, damageRatio, floodSum, listDeg, trimDeg, buoyancyRatio };
   }
 
   // 主要艦級の個別パラメータ（考証済み）。導出値へ上書きする。
@@ -720,6 +761,44 @@
     return s;
   }
 
+  function damageOverlaySvg(p, x0, x1, deckY, stage) {
+    // 被弾=弾痕・破孔・薄い煙 / 大破=破孔増・甲板貫通孔・濃い煙。
+    // 甲板崩壊・煙突垂れ下がり・消火放水は描かない（非現実的として不採用）。
+    // 配置は艦級キーで決定的（同じ艦級・同じ段階は常に同じ絵）。
+    if (!stage) return '';
+    const rnd = seedOf(`${p.classKey || p.layout}-damage${stage}`);
+    const span = x1 - x0;
+    let s = `<g data-ship-damage-overlay="${stage}">`;
+    const holes = stage === 2 ? 16 : 7;
+    for (let i = 0; i < holes; i++) {
+      const hx = x0 + span * (0.1 + rnd() * 0.8);
+      const hy = deckY + 4 + rnd() * Math.max(6, WL - deckY - 10);
+      const r = (stage === 2 ? 3.4 : 2.4) + rnd() * 3.2;
+      s += `<ellipse cx="${r2(hx)}" cy="${r2(hy)}" rx="${r2(r * 1.5)}" ry="${r2(r)}" fill="#141c26" stroke="rgba(215,229,242,0.55)" stroke-width="0.9"/>`
+        + line(hx - r * 1.8, hy + r * 0.6, hx + r * 1.8, hy - r * 0.5, 'rgba(20,28,38,0.7)', 1.4);
+    }
+    // 上部構造の弾痕
+    for (let i = 0; i < (stage === 2 ? 8 : 3); i++) {
+      const hx = x0 + span * (0.28 + rnd() * 0.44);
+      const hy = deckY - 6 - rnd() * 30;
+      s += `<circle cx="${r2(hx)}" cy="${r2(hy)}" r="${r2(1.8 + rnd() * 2.2)}" fill="#141c26" opacity="0.85"/>`;
+    }
+    if (stage === 2) {
+      // 甲板貫通孔（空母は飛行甲板、その他は上甲板）。崩壊はさせない。
+      const dx = p.kind === 'carrier' ? x0 + span * 0.34 : x0 + span * 0.46;
+      s += `<ellipse cx="${r2(dx)}" cy="${r2(deckY + 2)}" rx="26" ry="4.6" fill="#0d141d" stroke="rgba(215,229,242,0.6)" stroke-width="1"/>`
+        + line(dx - 30, deckY + 1, dx - 12, deckY - 3, 'rgba(20,28,38,0.8)', 1.6)
+        + line(dx + 12, deckY + 3, dx + 32, deckY, 'rgba(20,28,38,0.8)', 1.6);
+    }
+    // 薄い煙（火災オーバーレイとは別に、被弾の煙として控えめに）
+    const smokeN = stage === 2 ? 5 : 3;
+    const sx0 = x0 + span * (p.kind === 'carrier' ? 0.34 : 0.46);
+    for (let i = 0; i < smokeN; i++) {
+      s += `<ellipse cx="${r2(sx0 - 16 - i * 22)}" cy="${r2(deckY - 26 - i * 8)}" rx="${r2(15 + i * 6)}" ry="${r2(7 + i * 2.4)}" fill="${C.smokeHi}" opacity="${0.34 - i * 0.05}"/>`;
+    }
+    return s + '</g>';
+  }
+
   function fireOverlaySvg(p, x0, x1, deckY) {
     // 炎・煙オーバーレイ（消火放水なし）。空母は後部格納庫、その他は中央部。
     const fx = p.kind === 'carrier' ? x0 + (x1 - x0) * 0.3 : x0 + (x1 - x0) * 0.46;
@@ -914,7 +993,7 @@
     return s;
   }
 
-  // 描画本体。opts: { fire: boolean, spec, profile, className }
+  // 描画本体。opts: { fire, damageStage:0|1|2, trimDeg, sinkRatio, spec, profile, className }
   function renderSvg(layout, classKey = '', opts = {}) {
     const p = deriveParams(layout, classKey, opts.spec || null, opts.profile || null);
     const span = 648 * p.len;
@@ -925,24 +1004,38 @@
     else if (p.kind === 'submarine') body = renderSubmarine(p, x0, x1);
     else if (p.kind === 'auxiliary') body = renderAuxiliary(p, x0, x1, deckY);
     else body = renderGunship(p, x0, x1, deckY);
+    const stage = clamp(Math.round(Number(opts.damageStage) || 0), 0, 2);
+    const damage = damageOverlaySvg(p, x0, x1, deckY, stage);
     const fire = opts.fire ? fireOverlaySvg(p, x0, x1, deckY) : '';
+    // 大破時の姿勢: トリム（艦首/艦尾沈下）を側面の傾き、浸水を沈下で表す。
+    // 横傾斜（list）は横断面図が担うため、側面では回転させない（二重表現回避）。
+    // 回転は最大3度・沈下は最大9pxに抑え、甲板崩壊のような誇張はしない。
+    let posture = '';
+    if (stage === 2) {
+      const pitch = clamp(Number(opts.trimDeg) || 1.6, -3, 3);
+      const sink = clamp((Number(opts.sinkRatio) || 0.45) * 14, 3, 9);
+      posture = ` transform="translate(0 ${r2(sink)}) rotate(${r2(pitch)} 360 ${WL})"`;
+    }
     const label = opts.className ? `${opts.className} ` : '';
-    const aria = esc(`${label}パラメータ駆動艦影（右舷側面）${opts.fire ? ' 火災発生中' : ''}`);
+    const stateLabel = `${stage === 2 ? ' 大破' : stage === 1 ? ' 被弾' : ''}${opts.fire ? ' 火災発生中' : ''}`;
+    const aria = esc(`${label}パラメータ駆動艦影（右舷側面）${stateLabel}`);
     return `<svg class="side-svg ship-parametric-art" viewBox="0 0 720 170" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${aria}" `
       + `data-ship-art="parametric" data-class-key="${esc(classKey)}" data-layout="${esc(p.layout)}" `
       + `data-turrets="${p.turretTotal}" data-turrets-fore="${p.turrets[0]}" data-turrets-aft="${p.turrets[1]}" `
       + `data-funnels="${p.funnels}" data-funnel-style="${esc(p.funnelStyle)}" data-bridge="${esc(p.bridge)}" data-island-x="${p.bridge === 'island' ? p.islandX : ''}" data-island-w="${p.bridge === 'island' ? p.islandW : ''}" `
-      + `data-fire="${opts.fire ? 1 : 0}">`
+      + `data-fire="${opts.fire ? 1 : 0}" data-damage="${stage}">`
       + '<defs><linearGradient id="shipHullGrad" x1="0" y1="0" x2="0" y2="1">'
       + `<stop offset="0" stop-color="${C.hullHi}"/><stop offset="0.55" stop-color="${C.hull}"/>`
       + `<stop offset="1" stop-color="${C.hullLo}"/></linearGradient></defs>`
       + rect(0, 0, 720, 170, C.bg, null)
-      + seaSvg(p) + body + fire + '</svg>';
+      + seaSvg(p) + `<g${posture}>` + body + damage + fire + '</g></svg>';
   }
 
   global.SolomonShipParametricArt = {
     deriveParams,
     renderSvg,
+    assessDamage,
+    damageThresholds: DAMAGE_THRESHOLDS,
     overrides: PARAM_OVERRIDES,
     overrideKeys: Object.keys(PARAM_OVERRIDES),
     layoutDefaults: LAYOUT_DEFAULTS
