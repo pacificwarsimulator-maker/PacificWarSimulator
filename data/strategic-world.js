@@ -1273,7 +1273,7 @@
         mkFleet('jp_1935_1st_fleet', '連合艦隊第一艦隊（主力戦艦・一航戦）', '第一艦隊', 'JP', 'BB', 'line_ahead', 'kure', 3600, [
           mkShip('扶桑', 'fuso_1935_bb', { alf_94: 1 }), mkShip('山城', 'fuso_1935_bb', { alf_94: 1 }),
           mkShip('伊勢', 'ise_1935_bb', { alf_94: 1 }),
-          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('榛名', 'kongo_bb', { alf_94: 2 }),
+          mkShip('金剛', 'kongo_1935_bb', { alf_94: 2 }), mkShip('榛名', 'kongo_bb', { alf_94: 2 }) /* 榛名は第二次近代化改装を1934年に完了済みのため改装後型が史実 */,
           mkShip('龍驤', 'ryujo_1935_cv', { a2n_90: 12, d1a1_94: 9, b2m_89: 9 }), mkShip('鳳翔', 'hosho_cv', { a2n_90: 9, b2m_89: 9 }),
           mkShip('吹雪', 'fubuki_dd'), mkShip('白雪', 'fubuki_dd'), mkShip('初雪', 'fubuki_dd'), mkShip('叢雲', 'fubuki_dd')
         ]),

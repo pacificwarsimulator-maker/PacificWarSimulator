@@ -1328,10 +1328,10 @@
     if (NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
     if (ef.modKit) score += 8; // if改修キットは史実基幹兵器より優先しない
     // 史実基幹兵器（零戦・九九艦爆・九七艦攻・隼・F6F・SBD・B-29・シャーマン等）を優先
-    if (CORE_WEAPON_NODES.has(node.key)) score += 55;
+    if (CORE_WEAPON_NODES.has(node.key)) score += 110; // 400件追加後も基幹兵器が派生型に押しのけられないよう強化（2026-12-16監査）
     if (isWeapon) score += 42;
     score += Math.min(48, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 10); // 後続の将来価値を伝播
-    score += Math.min(60, (CORE_DESCENDANTS[baseSide]?.[node.key] || 0) * 15); // 優先路線→基幹後継型の価値伝播
+    score += Math.min(90, (CORE_DESCENDANTS[baseSide]?.[node.key] || 0) * 22); // 優先路線→基幹後継型の価値伝播
     // 派生型・基幹後継型の遅れは強く拾う（短期開発が何年も後回しにならないよう）
     const isDerivative = CORE_WEAPON_NODES.has(node.key) || (node.requiredDays || 999) <= 210;
     score += Math.min(isDerivative? 110: 80, Math.max(0, eraYear - (node.minYear || eraYear)) * (isDerivative? 16: 10));

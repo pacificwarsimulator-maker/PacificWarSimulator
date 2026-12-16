@@ -131,7 +131,10 @@
     takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,
     kuma_cl: 0.9, nagara_cl: 0.9, sendai_cl: 0.9, tenryu_cl: 0.8, yubari_cl: 0.75,
     lexington_cv: 1.35, yorktown_cv: 1.0, wasp_cv: 0.8, essex_cv: 1.0, midway_cv: 1.5,
-    nc_bb: 1.15, iowa_bb: 1.2, neworleans_ca: 1.05, portland_ca: 1.0, pensacola_ca: 0.9, desmoines_ca: 1.1, atlanta_cl: 0.85
+    nc_bb: 1.15, iowa_bb: 1.2, neworleans_ca: 1.05, portland_ca: 1.0, pensacola_ca: 0.9, desmoines_ca: 1.1, atlanta_cl: 0.85,
+    // 2026-12-16精査追加艦のうち、改装前艦・同型艦と装甲水準が明らかなもの（未登録=1.0のままにしない）
+    ise_hybrid_bb: 0.95, maya_aa_ca: 1.05, kitakami_torpedo_cl: 0.9, isuzu_aa_cl: 0.9, chitose_cvl: 0.7, hiyo_cv: 0.7,
+    alaska_ca: 1.1, juneau_cl: 0.85, oakland_cl: 0.85, nevada_bb: 1.05, tennessee_bb: 1.05, armored_cruiser: 0.9
   };
 
   function createShipParts(classKey, mods = []) {

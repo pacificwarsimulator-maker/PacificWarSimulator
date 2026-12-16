@@ -548,7 +548,7 @@
     } else {
       listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
-        const specBits = [['火力', sp.firePower], ['貫通', sp.penetration], ['射程', sp.rangeKm ? sp.rangeKm + 'km' : null], ['防御', sp.armor], ['対空', sp.aaPower], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
+        const specBits = [['対人火力', sp.softAttack], ['対装甲火力', sp.hardAttack], ['防御', sp.defense], ['装甲', sp.armor], ['対空', sp.airAttack], ['沿岸火力', sp.coastalAttack], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}${procLabel(sp)}<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div></div></div>`;
       }).join('');
     }
