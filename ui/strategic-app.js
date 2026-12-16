@@ -203,6 +203,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     $('tab-menu-load').onclick = () => switchMenuTab(false);
     if ($('tab-menu-wiki')) $('tab-menu-wiki').onclick = () => window.SolomonWiki?.openWiki();
     if ($('btn-open-wiki')) $('btn-open-wiki').onclick = () => window.SolomonWiki?.openWiki();
+    if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
+    if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
 
     $('btn-start-new-game').onclick = () => {
       if (chosenScenarioId === 'short_1942_08_24') {

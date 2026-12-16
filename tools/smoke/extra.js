@@ -27,7 +27,7 @@ try {
   const wikiHtml = wiki.renderWikiHtml({ query: '', cat: 'all' });
   check('wiki: 目次・検索欄・全項目が描画される',
     wikiHtml.includes('id="wiki-search"') && wikiHtml.includes('data-wiki-jump="purpose"')
-    && wikiHtml.includes('id="wiki-entry-first-steps"') && wikiHtml.includes('読むだけの手順解説'));
+    && wikiHtml.includes('id="wiki-entry-first-steps"') && !wikiHtml.includes('読むだけ'));
   const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   check('wiki: スタート画面と両画面に入口・モーダル・閉じるボタンがある',
@@ -36,6 +36,38 @@ try {
     && idxHtml.includes('id="wiki-modal"'));
 } catch (e) { check('wiki回帰', false, e.stack); }
 
+
+console.log('[兵器図鑑] 全兵器収録・検索・フィルタ回帰');
+try {
+  const enc = globalThis.SolomonWeaponEncyclopedia;
+  const all = enc.collectEntries();
+  const byKind = (k) => all.filter((e) => e.kind === k).length;
+  check('兵器図鑑: 艦艇389・航空機408・陸上装備363の全1160件を収録',
+    all.length === 1160 && byKind('ship') === 389 && byKind('air') === 408 && byKind('ground') === 363,
+    `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
+  check('兵器図鑑: 全件に解説とゲームでの働きがある',
+    all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
+  const episodes = globalThis.SolomonWeaponEpisodes || {};
+  const epKeys = Object.keys(episodes);
+  check('兵器図鑑: 史実エピソード60件以上で全キーが実在兵器',
+    epKeys.length >= 60 && epKeys.every((k) => all.some((e) => e.key === k))
+    && all.filter((e) => e.episode).length >= 60, `episodes=${epKeys.length}`);
+  check('兵器図鑑: 検索・陣営/種別/年台フィルタが効く',
+    enc.filterEntries({ query: '零戦' }).length > 0
+    && enc.filterEntries({ kind: 'ship', owner: 'JP', yearBand: '1944' }).every((e) => e.kind === 'ship' && e.owners.includes('JP') && e.year >= 1944)
+    && enc.filterEntries({ kind: 'air', owner: 'US', category: 'fighter' }).every((e) => e.category === 'fighter')
+    && enc.filterEntries({ query: '存在しない兵器xyz' }).length === 0);
+  const encHtml = enc.renderHtml({ query: '大和', kind: 'ship' });
+  check('兵器図鑑: 艦艇詳細に艦影SVGと性能が描画される',
+    encHtml.includes('<svg') && encHtml.includes('大和型') && encHtml.includes('ゲームでの働き'));
+  const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  check('兵器図鑑: トップメニューと両画面に入口・モーダルがある',
+    stratHtml2.includes('id="tab-menu-encyclopedia"') && stratHtml2.includes('id="btn-open-encyclopedia"')
+    && stratHtml2.includes('id="encyclopedia-modal"') && idxHtml2.includes('id="encyclopedia-btn"')
+    && idxHtml2.includes('id="encyclopedia-modal"')
+    && !stratHtml2.includes('読むだけの説明') && !idxHtml2.includes('読むだけの説明'));
+} catch (e) { check('兵器図鑑回帰', false, e.stack); }
 
 console.log('[保守性] セーブ差分保存・索敵一本化・戦術マップ描画回帰');
 try {

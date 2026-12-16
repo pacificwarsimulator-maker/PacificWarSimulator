@@ -1,0 +1,307 @@
+// 兵器図鑑（ゲーム外の読み物）。識別図譜の年代ゲートとは別に、全兵器を閲覧できる。
+// 解説はカタログの note / traitLabel とゲーム内性能から生成し、
+// 主要兵器には ui/weapon-episodes.js の史実エピソードを添える。
+(function() {
+  const OWNER_LABELS = {
+    JP: '日本', US: '米国', UK: '英国', NL: '蘭印（オランダ）', FR: '仏印（フランス）',
+    AU: '豪州', TH: 'タイ', CN: '中華民国', CCP: '中国共産党軍', SU: 'ソ連',
+    DE: 'ドイツ', IT: 'イタリア', MAN: '満州国', BOTH: '各国共通'
+  };
+  const AIR_CATEGORIES = {
+    fighter: '戦闘機', diveBomber: '急降下爆撃機', torpedoBomber: '雷撃機・攻撃機',
+    levelBomber: '爆撃機', recon: '偵察機'
+  };
+  const GROUND_CATEGORIES = {
+    infantryWeapon: '歩兵火器', artillery: '砲兵', coastalArtillery: '沿岸砲',
+    armor: '機甲（戦車・装甲車）', antiAir: '対空火器', logistics: '輜重・輸送',
+    heavyMachinery: '重機・工兵器材', landingCraft: '上陸用舟艇'
+  };
+  const KINDS = [['all', 'すべて'], ['ship', '艦艇'], ['air', '航空機'], ['ground', '陸上装備']];
+  const YEAR_BANDS = [
+    ['all', '年代：すべて'], ['1935', '1935年まで'], ['1939', '1936〜39年'],
+    ['1941', '1940〜41年'], ['1943', '1942〜43年'], ['1944', '1944年以降']
+  ];
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ownerLabel = (o) => OWNER_LABELS[o] || o || '不明';
+  const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
+  const yearOf = (spec) => (spec.build && spec.build.minYear) || null;
+
+  function shipCommentary(spec, roleName) {
+    const bits = [];
+    if (spec.maxKt >= 33) bits.push(`最高速力${spec.maxKt}ktは艦隊随伴でも置いていかれない俊足です`);
+    else if (spec.maxKt >= 28) bits.push(`最高速力${spec.maxKt}ktで、機動部隊や巡洋艦戦隊の速力に追随できます`);
+    else if (spec.maxKt && spec.maxKt <= 18) bits.push(`速力は${spec.maxKt}ktと控えめで、護衛や後方任務が主戦場になります`);
+    if (spec.airCap >= 60) bits.push(`搭載機${spec.airCap}機級の航空戦力がこの艦の本当の主砲です`);
+    else if (spec.airCap > 0) bits.push(`航空機を${spec.airCap}機まで運用できます`);
+    if (spec.gunPower >= 60) bits.push('砲撃力は艦隊決戦の切り札級で、敵主力艦と正面から撃ち合えます');
+    else if (spec.gunPower >= 25) bits.push('砲撃力は巡洋艦戦で頼りになる水準です');
+    if (spec.torpPower >= 30) bits.push('魚雷攻撃の威力が高く、夜戦で一発逆転を狙えます');
+    if (spec.aa >= 20) bits.push('対空火力も厚く、艦隊の防空の要になります');
+    if (spec.asw >= 8) bits.push('対潜能力が高く、船団護衛で真価を発揮します');
+    if (spec.cargo > 0) bits.push(`輸送能力${spec.cargo}を持ち、補給と上陸作戦を支えます`);
+    if (!bits.length) bits.push(`${roleName}として艦隊の脇を固める存在です`);
+    return bits.join('。') + '。';
+  }
+  function airCommentary(spec) {
+    const bits = [];
+    if (spec.speedKt >= 300) bits.push(`最高速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`);
+    else if (spec.speedKt >= 220) bits.push(`速度${spec.speedKt}ktは時代相応で、運用と数で勝負します`);
+    else if (spec.speedKt) bits.push(`速度${spec.speedKt}ktと低速で、敵戦闘機のいない空域での運用が前提です`);
+    if (spec.rangeNm >= 900) bits.push(`航続距離${spec.rangeNm}nmの長距離性能が最大の武器です`);
+    else if (spec.rangeNm >= 500) bits.push(`航続距離${spec.rangeNm}nmで、基地・空母から広い海域へ届きます`);
+    if (spec.airCombat >= 35) bits.push('空戦能力は第一線級で、制空権争いの主役になれます');
+    if (spec.canTorpedo) bits.push('魚雷を抱えて敵艦へ肉薄する雷撃が可能です');
+    if (spec.bombPower >= 25) bits.push('爆弾の威力が大きく、艦艇にも基地にも痛打を与えます');
+    if (spec.canRecon && spec.reconPower >= 8) bits.push('索敵能力が高く、敵艦隊を先に見つける目になります');
+    if (spec.isSeaplane) bits.push('水上機なので、飛行場のない泊地や艦上からでも運用できます');
+    if (!bits.length) bits.push('地味でも航空戦を下支えする機体です');
+    return bits.join('。') + '。';
+  }
+  function groundCommentary(spec) {
+    const bits = [];
+    if (spec.hardAttack >= 30) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
+    else if (spec.hardAttack >= 15) bits.push('装甲目標にもある程度通用します');
+    if (spec.softAttack >= 30) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
+    if (spec.airAttack >= 20) bits.push('対空射撃で味方部隊と拠点を空襲から守ります');
+    if (spec.coastalAttack >= 25) bits.push('沿岸砲として、接近する敵艦隊へ重い一撃を与えます');
+    if (spec.armor >= 30) bits.push('装甲が厚く、敵火器の多くをはね返しながら前進できます');
+    if (spec.buildPower >= 12) bits.push('設営・工事能力が高く、飛行場や陣地を短期間で作り上げます');
+    if (spec.towCap > 0) bits.push('砲の牽引や物資輸送で部隊の足回りを支えます');
+    if (spec.needsEmplacement) bits.push('展開に時間がかかるため、防御陣地で待ち構える使い方が向いています');
+    if (!bits.length) bits.push('部隊の日常と戦闘を支える基本装備です');
+    return bits.join('。') + '。';
+  }
+
+  let cache = null;
+  function collectEntries() {
+    if (cache) return cache;
+    const episodes = window.SolomonWeaponEpisodes || {};
+    const entries = [];
+    const ships = window.SolomonShips?.SHIP_CLASSES || {};
+    const roleDefs = window.SolomonShips?.SHIP_ROLE_DEFS || {};
+    for (const [key, spec] of Object.entries(ships)) {
+      const roleName = roleDefs[spec.role]?.name || spec.role || '艦艇';
+      entries.push({
+        kind: 'ship', key, name: spec.name || key, short: spec.name || key,
+        owners: ownersOf(spec), category: spec.role || '', categoryLabel: roleName,
+        year: yearOf(spec), desc: spec.note || '', commentary: shipCommentary(spec, roleName),
+        episode: episodes[key] || '', spec
+      });
+    }
+    const aircraft = window.SolomonAircraft?.AIRCRAFT_TYPES || {};
+    for (const [key, spec] of Object.entries(aircraft)) {
+      entries.push({
+        kind: 'air', key, name: spec.name || key, short: spec.short || spec.name || key,
+        owners: ownersOf(spec), category: spec.category || '',
+        categoryLabel: AIR_CATEGORIES[spec.category] || spec.category || '航空機',
+        year: yearOf(spec), desc: spec.traitLabel || '', commentary: airCommentary(spec),
+        episode: episodes[key] || '', spec
+      });
+    }
+    const ground = window.SolomonGround?.GROUND_WEAPON_TYPES || {};
+    for (const [key, spec] of Object.entries(ground)) {
+      entries.push({
+        kind: 'ground', key, name: spec.name || key, short: spec.name || key,
+        owners: ownersOf(spec), category: spec.category || '',
+        categoryLabel: GROUND_CATEGORIES[spec.category] || spec.category || '陸上装備',
+        year: yearOf(spec), desc: spec.note || '', commentary: groundCommentary(spec),
+        episode: episodes[key] || '', spec
+      });
+    }
+    cache = entries;
+    return entries;
+  }
+
+  function inYearBand(year, band) {
+    if (!band || band === 'all') return true;
+    if (year == null) return false;
+    if (band === '1935') return year <= 1935;
+    if (band === '1939') return year >= 1936 && year <= 1939;
+    if (band === '1941') return year >= 1940 && year <= 1941;
+    if (band === '1943') return year >= 1942 && year <= 1943;
+    if (band === '1944') return year >= 1944;
+    return true;
+  }
+  function filterEntries(state) {
+    const st = state || {};
+    const terms = String(st.query || '').toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+    const list = collectEntries().filter((e) =>
+      (!st.kind || st.kind === 'all' || e.kind === st.kind)
+      && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
+      && (!st.category || st.category === 'all' || e.category === st.category)
+      && inYearBand(e.year, st.yearBand)
+      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode}`.toLowerCase().includes(t)));
+    const byName = (a, b) => a.name.localeCompare(b.name, 'ja');
+    if (st.sort === 'name') list.sort(byName);
+    else list.sort((a, b) => ((a.year || 9999) - (b.year || 9999)) || byName(a, b));
+    return list;
+  }
+  function categoryOptions(kind) {
+    const seen = new Map();
+    for (const e of collectEntries()) {
+      if (kind && kind !== 'all' && e.kind !== kind) continue;
+      if (!seen.has(e.category)) seen.set(e.category, e.categoryLabel);
+    }
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ja'));
+  }
+  function ownerOptions() {
+    const seen = new Set();
+    for (const e of collectEntries()) e.owners.forEach((o) => seen.add(o));
+    const order = ['JP', 'US', 'UK', 'AU', 'NL', 'FR', 'TH', 'CN', 'CCP', 'SU', 'DE', 'IT', 'MAN', 'BOTH'];
+    return order.filter((o) => seen.has(o)).concat([...seen].filter((o) => !order.includes(o)));
+  }
+
+  function specRows(e) {
+    const s = e.spec;
+    const rows = [];
+    const add = (label, value) => { if (value !== undefined && value !== null && value !== '' && value !== 0) rows.push([label, value]); };
+    if (e.kind === 'ship') {
+      add('艦種', e.categoryLabel);
+      add('最高速力', s.maxKt ? `${s.maxKt}kt` : '');
+      add('巡航速力', s.cruiseKt ? `${s.cruiseKt}kt` : '');
+      add('搭載機', s.airCap ? `${s.airCap}機` : '');
+      if (s.armament) {
+        add('主兵装', s.armament.main !== 'なし' ? s.armament.main : '');
+        add('対空兵装', s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
+        add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
+      }
+      add('輸送能力', s.cargo || '');
+      add('上陸用舟艇搭載', s.landingCraftCap || '');
+    } else if (e.kind === 'air') {
+      add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));
+      add('最高速度', s.speedKt ? `${s.speedKt}kt` : '');
+      add('航続距離', s.rangeNm ? `${s.rangeNm}nm` : '');
+      add('空戦能力', s.airCombat || '');
+      add('防御', s.defense || '');
+      add('爆撃威力', s.bombPower || '');
+      add('索敵能力', s.reconPower || '');
+    } else {
+      add('区分', e.categoryLabel);
+      add('対歩兵・陣地攻撃', s.softAttack || '');
+      add('対装甲攻撃', s.hardAttack || '');
+      add('対空攻撃', s.airAttack || '');
+      add('対艦（沿岸）攻撃', s.coastalAttack || '');
+      add('装甲', s.armor || '');
+      add('防御', s.defense || '');
+      add('設営能力', s.buildPower || '');
+    }
+    add('登場・配備年（ゲーム内）', e.year ? `${e.year}年` : '初期配備・既存装備');
+    if (s.build?.buildDays) add('生産・建造期間（ゲーム内）', `${s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}`);
+    return rows;
+  }
+
+  function detailHtml(e) {
+    if (!e) return '<div class="wiki-empty">兵器を選んでください。</div>';
+    let art = '';
+    if (e.kind === 'ship' && window.SolomonShipParametricArt?.renderSvg) {
+      try {
+        art = `<div class="enc-art">${window.SolomonShipParametricArt.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec })}</div>`;
+      } catch (err) { art = ''; }
+    }
+    const rows = specRows(e).map(([k, v]) => `<div class="enc-spec-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+    const episode = e.episode
+      ? `<h4>史実エピソード</h4><p>${esc(e.episode)}</p>`
+      : `<h4>この兵器の見どころ</h4><p>${esc(e.desc || e.commentary)}</p>`;
+    return `<article class="wiki-entry enc-detail">
+      <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}年` : ''}</span></h3>
+      ${art}
+      ${e.desc ? `<p class="enc-lead">${esc(e.desc)}</p>` : ''}
+      <h4>ゲームでの働き</h4><p>${esc(e.commentary)}</p>
+      ${episode}
+      <h4>性能（ゲーム内）</h4><div class="enc-specs">${rows}</div>
+    </article>`;
+  }
+
+  const LIST_LIMIT = 400;
+  function listHtml(list, selectedKey) {
+    if (!list.length) return '<div class="wiki-empty">該当する兵器がありません。条件を変えてください。</div>';
+    const shown = list.slice(0, LIST_LIMIT);
+    const more = list.length > LIST_LIMIT
+      ? `<div class="wiki-empty">先頭${LIST_LIMIT}件を表示中（全${list.length}件）。検索や絞り込みで探してください。</div>` : '';
+    return shown.map((e) =>
+      `<button type="button" class="wiki-toc-item enc-item ${e.key === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}${e.episode ? '／エピソード有' : ''}</span></button>`).join('') + more;
+  }
+  function chipsHtml(st) {
+    return KINDS.map(([id, label]) =>
+      `<button type="button" class="wiki-chip ${(!st.kind || st.kind === 'all' ? id === 'all' : st.kind === id) ? 'active' : ''}" data-enc-kind="${esc(id)}">${esc(label)}</button>`).join('');
+  }
+  function selectHtml(id, label, options, value) {
+    return `<select id="${id}" class="enc-select" aria-label="${esc(label)}">${options.map(([v, l]) =>
+      `<option value="${esc(v)}" ${String(value || 'all') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  }
+  function filtersHtml(st) {
+    const owners = [['all', '陣営：すべて']].concat(ownerOptions().map((o) => [o, ownerLabel(o)]));
+    const cats = [['all', '種別：すべて']].concat(categoryOptions(st.kind));
+    return selectHtml('enc-owner', '陣営で絞り込む', owners, st.owner)
+      + selectHtml('enc-category', '種別で絞り込む', cats, st.category)
+      + selectHtml('enc-year', '年代で絞り込む', YEAR_BANDS, st.yearBand)
+      + selectHtml('enc-sort', '並び順', [['year', '年代順'], ['name', '名前順']], st.sort || 'year');
+  }
+  function renderHtml(state) {
+    const st = state || {};
+    const list = filterEntries(st);
+    const selected = list.find((e) => `${e.kind}:${e.key}` === st.selected) || list[0] || null;
+    return `<div class="wiki-tools"><input type="search" id="enc-search" placeholder="兵器名・特徴で検索（例：零戦 空母 戦車）" value="${esc(st.query || '')}" aria-label="兵器図鑑検索"><div class="wiki-count" id="enc-count">${list.length}件</div></div>`
+      + `<div class="wiki-chips" id="enc-chips">${chipsHtml(st)}</div>`
+      + `<div class="enc-filters" id="enc-filters">${filtersHtml(st)}</div>`
+      + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? selected.key : '')}</nav>`
+      + `<div class="wiki-body" id="enc-detail">${detailHtml(selected)}</div></div>`;
+  }
+
+  let encState = { query: '', kind: 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '' };
+  function updateResults() {
+    const list = filterEntries(encState);
+    const selected = list.find((e) => `${e.kind}:${e.key}` === encState.selected) || list[0] || null;
+    if (selected) encState.selected = `${selected.kind}:${selected.key}`;
+    const count = document.getElementById('enc-count');
+    if (count) count.textContent = `${list.length}件`;
+    const chips = document.getElementById('enc-chips');
+    if (chips) {
+      chips.innerHTML = chipsHtml(encState);
+      chips.querySelectorAll('[data-enc-kind]').forEach((el) => el.addEventListener('click', () => {
+        encState.kind = el.dataset.encKind; encState.category = 'all'; encState.selected = ''; updateResults();
+      }));
+    }
+    const filters = document.getElementById('enc-filters');
+    if (filters) {
+      filters.innerHTML = filtersHtml(encState);
+      const bind = (id, prop) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', () => { encState[prop] = el.value; encState.selected = ''; updateResults(); });
+      };
+      bind('enc-owner', 'owner'); bind('enc-category', 'category');
+      bind('enc-year', 'yearBand'); bind('enc-sort', 'sort');
+    }
+    const listEl = document.getElementById('enc-list');
+    if (listEl) {
+      listEl.innerHTML = listHtml(list, selected ? selected.key : '');
+      listEl.querySelectorAll('[data-enc-key]').forEach((el) => el.addEventListener('click', () => {
+        encState.selected = el.dataset.encKey; updateResults();
+        const detail = document.getElementById('enc-detail');
+        if (detail) detail.scrollTop = 0;
+      }));
+    }
+    const detail = document.getElementById('enc-detail');
+    if (detail) detail.innerHTML = detailHtml(selected);
+  }
+  function paint() {
+    const body = document.getElementById('encyclopedia-modal-body');
+    if (!body) return;
+    let search = document.getElementById('enc-search');
+    if (!search || !body.contains(search)) {
+      body.innerHTML = renderHtml(encState);
+      search = document.getElementById('enc-search');
+      if (search) search.addEventListener('input', () => { encState.query = search.value; encState.selected = ''; updateResults(); });
+    } else if (search.value !== encState.query) {
+      search.value = encState.query;
+    }
+    updateResults();
+  }
+  function openEncyclopedia(kind) {
+    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '' };
+    paint();
+    const modal = document.getElementById('encyclopedia-modal');
+    if (modal) modal.classList.add('open');
+  }
+  window.SolomonWeaponEncyclopedia = { collectEntries, filterEntries, renderHtml, detailHtml, openEncyclopedia, OWNER_LABELS };
+})();

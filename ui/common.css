@@ -360,10 +360,10 @@ canvas:active { cursor: grabbing; }
 .log-filter-btn, .cat-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mode-btn { overflow: hidden; text-overflow: ellipsis; }
 
-/* === ゲーム内wiki（チュートリアル兼用・読むだけ） === */
+/* === ゲーム内wiki・兵器図鑑 === */
 .modal-card.wiki-modal-wide { max-width: 96vw; width: 980px; height: 94dvh; max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; overflow: hidden; }
-#wiki-modal { z-index: 70; }
-#wiki-modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#wiki-modal, #encyclopedia-modal { z-index: 70; }
+#wiki-modal-body, #encyclopedia-modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .wiki-tools { display: flex; gap: 6px; align-items: center; flex-shrink: 0; margin-bottom: 5px; }
 .wiki-tools input { flex: 1; min-width: 0; background: #08192b; border: 1px solid #356d9c; color: #e2f2ff; border-radius: 5px; padding: 6px 8px; font-size: 12px; }
 .wiki-count { font-size: 10px; color: #9bc5e8; white-space: nowrap; }
@@ -393,3 +393,16 @@ canvas:active { cursor: grabbing; }
 @media (hover: none) and (pointer: coarse) {
   .wiki-tools input { font-size: 16px; }
 }
+
+/* 兵器図鑑 */
+.enc-filters { display: flex; gap: 4px; flex-wrap: wrap; flex-shrink: 0; padding-bottom: 5px; }
+.enc-select { background: #08192b; border: 1px solid #356d9c; color: #e2f2ff; border-radius: 5px; padding: 4px 5px; font-size: 11px; max-width: 46vw; }
+.enc-item-meta { display: block; font-size: 9px; color: #7fa8c9; margin-top: 1px; }
+.wiki-toc-item.enc-item.active { background: rgba(23,73,120,0.55); color: #fff3c4; }
+.enc-art { background: #0a1420; border: 1px solid #1e4366; border-radius: 6px; padding: 4px; margin-bottom: 7px; overflow: hidden; }
+.enc-art svg { display: block; width: 100%; height: auto; }
+.enc-detail h4 { margin: 9px 0 3px; font-size: 11.5px; color: #ffd166; }
+.enc-lead { font-size: 12px !important; color: #eaf4ff !important; }
+.enc-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 3px 10px; }
+.enc-spec-row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #9bc5e8; border-bottom: 1px dashed rgba(64,126,178,0.25); padding: 2px 0; }
+.enc-spec-row b { color: #e2f2ff; text-align: right; font-weight: normal; }
