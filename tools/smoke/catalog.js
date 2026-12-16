@@ -233,15 +233,15 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇71・航空機98・陸上129件を追加し総数が222/248/244',
-      added.length === 298
-      && Object.keys(ships.SHIP_CLASSES).length === 222
-      && Object.keys(air).length === 248
+    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し総数が272/300/244',
+      added.length === 400
+      && Object.keys(ships.SHIP_CLASSES).length === 272
+      && Object.keys(air).length === 300
       && Object.keys(groundAll).length === 244,
       `added=${added.length}`);
     check('精査追加の代表兵器が開発ノード付きで存在',
-      ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
-      && ['zero_52a', 'ki43_3', 'd4y_3', 'f6f_5n', 'p51_c', 'b17_f'].every((k) => air[k]?.build?.dev)
+      ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp', 'akatsuki_dd', 'tennessee_bb', 'evarts_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
+      && ['zero_52a', 'ki43_3', 'd4y_3', 'f6f_5n', 'p51_c', 'b17_f', 'j1n_gekko', 'sb2u', 'pb4y_1'].every((k) => air[k]?.build?.dev)
       && ['type99_rifle_set', 'type94_mountain_gun', 'm1_garand_set', 'us_81_mortar', 'm4a3e8_sherman'].every((k) => groundAll[k]?.build?.dev));
     const stAudit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const addedKeys = new Set(added.map(([k]) => k));

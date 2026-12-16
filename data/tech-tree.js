@@ -235,7 +235,7 @@
         // 同じ研究負担にするとAI・プレイヤー双方で基幹開発を押しのけるため、
         // 派生開発として日数を圧縮する（生産工期・解禁年はカタログ側で別途制御）。
         const adjustedDays = seq >= 146
-          ? Math.max(30, Math.min(150, Math.round(requiredDays * 0.35)))
+          ? Math.max(18, Math.min(90, Math.round(requiredDays * 0.20)))
           : (requiredDays > 450 ? Math.round(450 + (requiredDays - 450) * 0.5) : requiredDays);
         rows[tab].push({ seq, row: [
           key,
