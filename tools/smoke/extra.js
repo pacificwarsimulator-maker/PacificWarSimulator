@@ -287,6 +287,24 @@ try {
     check('守備条件連動: 交戦で追加動員し仏印は補給途絶で増えない',
       warEst('soerabaja') > baseEst('soerabaja') && warEst('saigon') === baseEst('saigon'),
       JSON.stringify({ soerabaja: [baseEst('soerabaja'), warEst('soerabaja')], saigon: [baseEst('saigon'), warEst('saigon')] }));
+    // 監査: 条件連動の失効で定員がラチェットしない（仏印1940年6月以降）
+    const stFr = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stFr.eraYear = 1940; stFr.eraMonth = 5;
+    stFr.declaredWars = [...(stFr.declaredWars || []), { a: 'DE', b: 'FR' }];
+    if (stFr.historical.mobilization.FR) stFr.historical.mobilization.FR.level = 3;
+    for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(stFr, []);
+    const frEst = (st) => (st.bases.find((b) => b.id === 'saigon').groundUnits || [])
+      .reduce((a, u) => a + (u.establishment || 0), 0);
+    const frBefore = frEst(stFr);
+    stFr.eraYear = 1941; stFr.eraMonth = 12;
+    for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(stFr, []);
+    check('監査: 仏印定員は補給途絶後に条件連動分が残らない',
+      frEst(stFr) <= baseEst('saigon') + 1 && frBefore > 9000,
+      JSON.stringify({ frBefore, frAfter: frEst(stFr), peace: baseEst('saigon') }));
+    check('監査: 条件連動は上限10%・ソ連成長は1945年増強',
+      hist.GARRISON_BALANCE.maxConditionBonus === 0.10
+      && JSON.stringify(hist.GARRISON_GROWTH.SU) === JSON.stringify([[1941, 6, 1.15], [1943, 1, 1.3], [1945, 1, 1.65]]),
+      JSON.stringify(hist.GARRISON_BALANCE.maxConditionBonus));
     const inv = globalThis.SolomonStrategicAI.INVASION_BALANCE;
     check('侵攻比率: 派遣上限拡大と本土ゲート維持',
       inv.maxEmbark.from1940 === 20000 && inv.maxEmbark.from1942 === 26000
