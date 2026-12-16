@@ -821,9 +821,12 @@
       `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${res.verdict}</div>` +
       `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: <b class="owner-jp">${sideName(res.sideAOwners, '枢軸陣営')} ${netA}pt</b> ／ <b class="owner-us">${sideName(res.sideBOwners, '連合陣営')} ${netB}pt</b>${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
       `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
-      [[sideName(res.sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis], [sideName(res.sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies]].map(([lbl, cls, net, st]) =>
-        `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>戦果指数 ${net}pt</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`
-      ).join('');
+      [[sideName(res.sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis, res.sideAOwners], [sideName(res.sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies, res.sideBOwners]].map(([lbl, cls, net, st, owners]) => {
+        const ps = battleState.playerSide || 'JP';
+        const isOwnSide = !owners?.length ? ps === 'JP' && cls === 'owner-jp' : owners.includes(ps) || owners.some((o) => api.isAlliedFaction?.(o, ps));
+        if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">敵の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>戦果指数 ${net}pt</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
+      }).join('');
     if ($('btn-outcome-return-strat') && onReturnStrategic) $('btn-outcome-return-strat').onclick = onReturnStrategic;
     $('outcome-modal').classList.add('open');
   }

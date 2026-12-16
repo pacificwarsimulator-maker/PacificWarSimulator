@@ -236,10 +236,10 @@
     const isSub = sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface', isSilent = sourceType === 'fleet' && unit.radioSilence !== false, isRearm = ord.rearmTurnsLeft > 0;
     const torpSide = api.getAllianceKey?.(unit.owner) === 'AXIS' ? 'JP' : 'US', curTorp = airApi.getActiveTorpedoSpec?.(torpSide, getFactionOf(unit.owner)) || { short: '魚雷' };
     const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, battleState.factions);
-    const isNightNoRecon = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase === 'night' && !reconCap.nightRecon;
+    const isNight = api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase === 'night'; const isNightNoRecon = isNight && !reconCap.nightRecon;
     return `<div class="ship-list-box"><b>稼働機（${bd.readyTotal}機${bd.cap > 0 ? ` / 定数${bd.cap}機` : ''}）:</b> ${airApi.formatAirSummary(bd.readyMap)}${buildCapSliderHtml(sourceType, unit, 'data-cap-ratio')}` +
       `${hasTorp ? `<div class="recon-row" style="margin-top:3px;"><span>兵装: ${isRearm ? `<span class="warn-text">転換中（残${ord.rearmTurnsLeft}時間）</span>` : `<b>${ord.mode === 'torpedo' ? `雷装（${curTorp.short}）` : '爆装'}</b>`}</span><button type="button" class="route-chip ${isRearm ? 'rearm-busy' : ''}" id="unit-rearm-btn" ${isRearm ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換（1時間）' : '雷装へ転換（1時間）'}</button></div>` : ''}` +
-      `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent || isNightNoRecon ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent ? 'disabled' : ''}>攻撃発進</button>` : ''}</div></div>`;
+      `<div class="route-chip-list">${reconCap.maxLines > 0 ? `<button type="button" class="route-chip" id="unit-recon-btn" ${isSub || isSilent || isNightNoRecon ? 'disabled' : ''}>扇形索敵</button>` : ''}${canAttack ? `<button type="button" class="route-chip" id="unit-strike-btn" ${isSub || isSilent || isNight ? 'disabled' : ''}>${isNight ? '攻撃発進（夜間不可）' : '攻撃発進'}</button>` : ''}</div></div>`;
   }
 
   function bindOrdnanceBoxEvents(sourceType, unit, refreshFn) {
@@ -256,9 +256,9 @@
     $('detail-name').textContent = `${b.name} [${api.ownerLabel(b.owner)}]`; $('detail-name').className = 'unit-name ' + ownerClass(b.owner);
     const meta = $('detail-meta');
 
-    if (!isFr && b.owner !== 'NEUTRAL') {
+    if (!isFr) {
       api.ensureBaseIntel?.(b); const snap = b.intel?.[ps], baseCur = api.AIRBASE_TYPES?.[b.airType] || { shortIcon: '[拠]', label: '拠点', summary: '' };
-      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${(b.airbaseLv || 0) > 0 ? `${baseCur.label} Lv${b.airbaseLv}` : '未設営'}</span></span><span>泊地Lv: <b>${b.portLv}</b></span>` +
+      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${(b.airbaseLv || 0) >= 4 ? `${baseCur.label}（大規模）` : (b.airbaseLv || 0) > 0 ? `${baseCur.label}（小規模）` : '未設営'}</span></span><span>泊地: <b>${(b.portLv||0)>=4?'大規模':(b.portLv||0)>0?'小規模':'なし'}</b></span>` +
         `<div class="ship-list-box">${!snap?.everInspected ? '未偵察（開戦前情報のみ）' : `<b>滑走路:</b> ${snap.runwayStatus} / <b>推定駐機:</b> ${snap.estAirCount ?? '不明'}機`}</div>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();

@@ -621,7 +621,7 @@ return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0,1.25);
 }
 function assignUnitTemplate(unit,_base=null) {
 if (!unit) return unit;
-if (unit.templateKey) { ensureEquipmentFill(unit,_base); return unit; }
+if (unit.templateKey) { if (!unit.equipmentFillSeeded) ensureEquipmentFill(unit,_base); return unit; } // 種付け済みは再計算しない（充足更新は補充・戦闘側が明示）
 const name=unit.name||'', men=unit.manpower||0;
 let key='infantry_division', label='歩兵師団', quality=1;
 if (/海兵|陸戦隊/.test(name)) {key='marine';label='海軍陸戦隊';quality=1.08;}
@@ -1395,12 +1395,13 @@ const cat=unit?.category||'infantry';
 const formed=unit?.formedViaFormation||['new_formation','division_support'].includes(unit?.templateKey);
 return {...(formed?EQUIPMENT_FILL_BALANCE.formationProfiles[cat]:null)
 ||EQUIPMENT_FILL_BALANCE.unitProfiles[cat]||EQUIPMENT_FILL_BALANCE.unitProfiles.infantry};}
+const weaponCategoryCache=new Map();
 function equipmentHeldByCat(unit){
-const held={};
-Object.entries(unit?.equipment||{}).forEach(([k,c])=>{
-const n=Number.isFinite(c)?Math.max(0,c):0;if(n<=0)return;
-const cat=global.SolomonGround?.GROUND_WEAPON_TYPES?.[k]?.category||'infantryWeapon';
-held[cat]=(held[cat]||0)+n;});
+const held={},eq=unit?.equipment||{},types=global.SolomonGround?.GROUND_WEAPON_TYPES;
+for(const k in eq){const c=eq[k],n=Number.isFinite(c)?Math.max(0,c):0;if(n<=0)continue;
+let cat=weaponCategoryCache.get(k);
+if(cat===undefined){cat=types?.[k]?.category||'infantryWeapon';weaponCategoryCache.set(k,cat);}
+held[cat]=(held[cat]||0)+n;}
 return held;}
 function equipmentNeedsOf(unit){
 const men=Math.max(0,unit?.manpower||0),profile=equipmentProfileFor(unit),needs={};
@@ -1932,6 +1933,7 @@ const custom=Array.isArray(existing)?existing:(ensureHistoricalSystems(state).cu
 if(!Array.isArray(custom))return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[])];
 // 正式路線と同IDのカスタム路線（候補→正式昇格時等）は二重処理を避けて除外する
 const formal=global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[];
+if(!custom.length)return formal;
 const formalIds=new Set(formal.map(r=>r.id));
 return [...formal,...custom.filter(r=>r&&!formalIds.has(r.id))];}
 const railSyncCache=new WeakMap();

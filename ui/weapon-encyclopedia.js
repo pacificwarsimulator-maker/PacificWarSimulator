@@ -265,7 +265,7 @@
     if (chips) {
       chips.innerHTML = chipsHtml(encState);
       chips.querySelectorAll('[data-enc-kind]').forEach((el) => el.addEventListener('click', () => {
-        encState.kind = el.dataset.encKind; encState.category = 'all'; encState.selected = ''; updateResults();
+        encState.kind = el.dataset.encKind; encState.category = 'all'; encState.selected = ''; encState.listLimit = 400; updateResults();
       }));
     }
     const filters = document.getElementById('enc-filters');
@@ -273,7 +273,7 @@
       filters.innerHTML = filtersHtml(encState);
       const bind = (id, prop) => {
         const el = document.getElementById(id);
-        if (el) el.addEventListener('change', () => { encState[prop] = el.value; encState.selected = ''; updateResults(); });
+        if (el) el.addEventListener('change', () => { encState[prop] = el.value; encState.selected = ''; encState.listLimit = 400; updateResults(); });
       };
       bind('enc-owner', 'owner'); bind('enc-category', 'category');
       bind('enc-year', 'yearBand'); bind('enc-sort', 'sort');
@@ -299,7 +299,7 @@
     if (!search || !body.contains(search)) {
       body.innerHTML = renderHtml(encState);
       search = document.getElementById('enc-search');
-      if (search) search.addEventListener('input', () => { encState.query = search.value; encState.selected = ''; updateResults(); });
+      if (search) search.addEventListener('input', () => { encState.query = search.value; encState.selected = ''; encState.listLimit = 400; updateResults(); });
     } else if (search.value !== encState.query) {
       search.value = encState.query;
     }

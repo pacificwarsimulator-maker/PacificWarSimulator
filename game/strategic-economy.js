@@ -75,7 +75,7 @@
 
   function ensureGarrisonUnit(base, owner, defaultName, defaultMp = 800) {
     if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
-    let unit = base.groundUnits.find((u) => isFriendly(u.owner, owner) && !u.marching);
+    let unit = base.groundUnits.find((u) => u.owner === owner && !u.marching);
     if (!unit) {
       // 新規守備隊は予備兵力備蓄から編成する（人的資源の無償生成を防ぐ）。
       // プール不足時は確保できた人数だけの小規模編成になる（最低50名の基幹要員）。
@@ -962,7 +962,7 @@
     (strategicState.fleets || []).forEach((f) => {
       if (!f.dockedBaseId) return;
       const b = baseMap.get(f.dockedBaseId);
-      if (!b || b.owner === 'NEUTRAL') return;
+      if (!b || b.owner === 'NEUTRAL' || (!isFriendly(b.owner, f.owner) && b.accessOwner !== f.owner)) return;
       const ships = (f.ships || []).filter((sh) => !sh.sunk).length;
       if (!ships) return;
       b.heavyOil = Math.max(0, (b.heavyOil || 0) - ships);
@@ -1519,7 +1519,10 @@
             sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
           }
           sh.mods = shipApi.getShipAppliedMods(sh);
+          const oldParts = new Map((sh.parts || []).map((p) => [p.id, p]));
           sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+          // 改装は修理ではない: 既存区画の損傷・火災・浸水を引き継ぐ（新規区画のみ健全）
+          sh.parts.forEach((p) => { const o = oldParts.get(p.id); if (o) Object.assign(p, { hp: o.hp, fire: o.fire, flood: o.flood, submerged: o.submerged }); });
           sh.refitJob = null;
           if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);
         }

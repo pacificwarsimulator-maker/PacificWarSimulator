@@ -1262,8 +1262,6 @@
     const cp = ensureChinaProcurement(strategicState);
     const d = { year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 };
     const st = chinaProcurementStatus(strategicState, d);
-    const portNames = st.cnPorts.map((id) => (strategicState.bases || []).find((b) => b.id === id)?.short || id);
-    const routeName = (id) => global.SolomonStrategicWorld?.AID_CHIANG_ROUTES?.find((r) => r.id === id)?.short || id;
     // 候補なし（契約終了・総数上限到達）は「納入中」と表示しない
     const hasImport = procurementCandidates(strategicState, 'ground', 'CN', 'import', d).length
       + procurementCandidates(strategicState, 'air', 'CN', 'import', d).length > 0;

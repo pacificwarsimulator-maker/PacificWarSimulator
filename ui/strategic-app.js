@@ -41,7 +41,7 @@
       if (!fleet) return null;
       let best = null, bestNm = maxRangeNm;
       (bases || []).forEach((b) => {
-        if ((!isFriendlyOwner(b.owner, fleet.owner) && b.accessOwner !== fleet.owner) || !predicate(b)) return;
+        if (!predicate(b)) return;
         const nm = api.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
         if (nm <= bestNm) { bestNm = nm; best = b; }
       });
@@ -49,7 +49,7 @@
     }
 
     const findNearbyEntryBase = (fleet, bases, maxRangeNm = 45.0) =>
-      findNearbyBase(fleet, bases, maxRangeNm, (b) => b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
+      findNearbyBase(fleet, bases, maxRangeNm, (b) => (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
 
     function findNearbyAirTransferBase(fleet, bases, maxRangeNm = 85.0) {
       const isAirCapable = (b) => ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0;
@@ -57,7 +57,7 @@
         const db = (bases || []).find((b) => b.id === fleet.dockedBaseId && (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner));
         if (db && isAirCapable(db)) return db;
       }
-      return findNearbyBase(fleet, bases, maxRangeNm, isAirCapable);
+      return findNearbyBase(fleet, bases, maxRangeNm, (b) => (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner) && isAirCapable(b));
     }
 
     function setFleetDockState(fleet, baseOrNull) {
@@ -236,10 +236,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
         localStorage.removeItem('pacificwar_tactical_result');
         localStorage.removeItem('pacificwar_strategic_backup');
-        safeSet('pacificwar_strategic_save', serializeSave(strategicState));
+        safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
         hasActiveSession = true;
         startScreen.classList.add('hidden');
-      } catch {}
+      } catch (e) { console.error('戦術戦闘結果の適用に失敗', e); }
     }
 
     function openOperationOrders(base) { window.SolomonTacticalBattle.openOperationOrders(base, strategicState, renderDetailPanel); }

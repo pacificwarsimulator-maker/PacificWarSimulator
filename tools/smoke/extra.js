@@ -1067,4 +1067,27 @@ try {
     wikiSrc2.includes('nm＝海里') && wikiSrc2.includes('戦場の霧'));
 } catch (e) { check('UI文面・情報公開回帰', false, e.stack); }
 
+
+try {
+  const readSrc = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const app = readSrc('ui/strategic-app.js');
+  check('全体監査: 強襲上陸・甲標的の敵拠点探索が友好ゲートで塞がれない',
+    !app.includes('(!isFriendlyOwner(b.owner, fleet.owner) && b.accessOwner !== fleet.owner) || !predicate(b)')
+    && app.includes("b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && b.canLand !== false"));
+  check('全体監査: 戦術帰還は手動セーブを上書きせずオートセーブへ',
+    app.includes("safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));\n        hasActiveSession = true;"));
+  const ai = readSrc('game/strategic-ai.js'), econ = readSrc('game/strategic-economy.js');
+  check('全体監査: AI退役・輸入配備が搭乗員基準へ通知される',
+    ai.includes('noteAircraftTransfer?.(strategicState, side, -retire)')
+    && ai.includes('noteAircraftTransfer?.(strategicState, side, delivered)'));
+  check('全体監査: 改装完了で損傷が全回復しない',
+    econ.includes('改装は修理ではない') && econ.includes('oldParts.get(p.id)'));
+  check('全体監査: 守備隊流用と敵港維持消費を防止',
+    econ.includes('u.owner === owner && !u.marching')
+    && econ.includes('b.accessOwner !== f.owner)) return;'));
+  const tb = readSrc('ui/tactical-battle.js'), tm = readSrc('ui/tactical-modals.js');
+  check('全体監査: 作戦命令・戦果の敵正確情報を推定化',
+    tb.includes('詳細は偵察で判明') && tm.includes('作戦中は推定のみ'));
+} catch (e) { check('全体監査回帰', false, e.stack); }
+
 };

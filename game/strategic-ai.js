@@ -800,6 +800,7 @@
             if (b.airUnits[k] <= 0) delete b.airUnits[k];
             retireBudget -= retire;
             factionAirRoom += retire;
+            global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, side, -retire);
           }
         });
       });
@@ -1155,6 +1156,7 @@
     target.ammo = Math.max(0, (target.ammo || 0) - Math.min(target.ammo || 0, 30));
     airApi?.initBaseAirUnits?.(target);
     target.airUnits[pick.airKey] = (target.airUnits[pick.airKey] || 0) + delivered;
+    global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, side, delivered);
     world.commitLimitedCap?.(strategicState, side, 'aircraft', pick.airKey, delivered);
     // 装備も少量供与。部隊規模に応じた上限を超えて積み増さない。
     const equipmentCapOf = (u) => Math.max(12, Math.min(80, Math.round((u.manpower || 0) / 200)));

@@ -1270,7 +1270,7 @@ try {
   globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
   check('初期兵科分割で歩兵が主力になる', (() => { const jpInf = beiping.groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = zhangjiakou.groundUnits.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); return jpInf?.manpower > 900 && cnInf?.manpower > 4000; })(),
     beiping.groundUnits.concat(zhangjiakou.groundUnits).map((u) => `${u.name}:${u.manpower}`).join('・'));
-  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
+  check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('戦況：') && !createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
     createdModal?.innerHTML?.slice(0, 120));
 } catch (e) { check('識別図譜が描画できる', false, e.stack); }
 

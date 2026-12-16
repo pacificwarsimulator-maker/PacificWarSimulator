@@ -41,7 +41,7 @@
 
   function getFleetDisplayInfo(fleet, playerSide = 'JP') {
     if (!fleet) return null;
-    if (fleet.owner === playerSide) return { mode: 'friendly', lat: fleet.lat, lon: fleet.lon, detailLevel: 3, intel: fleet.intel?.[playerSide] || null };
+    if (fleet.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, playerSide)) return { mode: 'friendly', lat: fleet.lat, lon: fleet.lon, detailLevel: 3, intel: fleet.intel?.[playerSide] || null };
     const intel = fleet.intel?.[playerSide];
     if (!intel) return null;
     if (intel.visible) return { mode: 'visible', lat: fleet.lat, lon: fleet.lon, detailLevel: intel.detailLevel || 1, intel };
