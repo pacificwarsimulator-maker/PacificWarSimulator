@@ -676,9 +676,14 @@
     return waves + line(0, WL, 720, WL, 'rgba(125,211,252,0.7)', 1.2);
   }
 
-  function turretSvg(cx, baseY, w, h, dir, barrels, calibre) {
+  // supportY はバーベットが接地する甲板（船体内へ少し入れる）。背負い式で
+  // baseY が甲板より13px高くても、バーベット円筒を甲板まで伸ばして浮かせない。
+  function turretSvg(cx, baseY, w, h, dir, barrels, calibre, supportY = baseY + 5) {
     const x = cx - w / 2, y = baseY - h;
-    const barb = rect(x + 3, baseY, w - 6, 5, C.superLo, C.line, 0.8);
+    const footY = Math.max(supportY, baseY + 3);
+    const barb = poly([[x + 4, baseY - 2], [x + w - 4, baseY - 2],
+      [x + w - 6, footY], [x + 6, footY]], C.superLo, C.line, 0.9)
+      + line(x + 3, baseY, x + w - 3, baseY, C.line, 1.2);
     const body = poly(dir > 0
       ? [[x, y + 3], [x + w - 6, y], [x + w, y + h], [x, y + h]]
       : [[x + 6, y], [x + w, y + 3], [x + w, y + h], [x, y + h]], C.super, C.line, 1.1);
@@ -690,7 +695,8 @@
         ? line(x + w - 4, gy, x + w + bl, gy - 2.5, C.line, 2.2)
         : line(x + 4, gy, x - bl, gy - 2.5, C.line, 2.2);
     }
-    return barb + body + guns;
+    return `<g data-part="turret" data-base-y="${r2(baseY)}" data-support-y="${r2(footY)}">`
+      + barb + body + guns + '</g>';
   }
 
   function funnelSvg(cx, baseY, w, h, style) {
@@ -774,7 +780,7 @@
     let s = '';
     for (let i = 0; i < p.aaMounts; i++) {
       const x = x0 + (x1 - x0) * (0.3 + 0.44 * (p.aaMounts === 1 ? 0.5 : i / (p.aaMounts - 1))) + (rnd() - 0.5) * 8;
-      s += poly([[x - 7, deckY - 3], [x - 5, deckY - 11], [x + 6, deckY - 11], [x + 8, deckY - 3]], C.superLo, C.line, 0.9)
+      s += poly([[x - 7, deckY + 1], [x - 5, deckY - 11], [x + 6, deckY - 11], [x + 8, deckY + 1]], C.superLo, C.line, 0.9)
         + line(x + 1, deckY - 10, x + 11, deckY - 18, C.line, 1.7)
         + line(x + 3, deckY - 9, x + 13, deckY - 16, C.superLo, 1.4);
     }
@@ -922,7 +928,7 @@
     for (let i = 0; i < (p.casemates[0] || 0); i++) s += caseGun(x1 - 62 - i * 26, 1);
     for (let i = 0; i < (p.casemates[1] || 0); i++) s += caseGun(x0 + 58 + i * 26, -1);
     if (p.turrets[0] > 0 && p.deckLevels > 1) {
-      s += turretSvg(x1 - 118, deckY + 15, 30, 10, 1, p.barrels, p.calibre);
+      s += turretSvg(x1 - 118, deckY + 15, 30, 10, 1, p.barrels, p.calibre, deckY + 19);
     }
     s += path(`M${r2(x0 + 54)},${r2(hullTop + 8)} q16,-5 32,0 q-4,6 -16,6 q-12,0 -16,-6 Z`, C.super, C.line, 0.9);
     s += aaMountsSvg(p, x0, x1, deckY + 2);
@@ -940,17 +946,17 @@
     for (let i = 0; i < p.turrets[0]; i++) {
       const cx = x1 - 58 - i * step;
       const lift = (p.heights[0][i] || 0) * 13;
-      s += turretSvg(cx, deckY - lift, turretW, turretH, 1, p.barrels, p.calibre);
+      s += turretSvg(cx, deckY - lift, turretW, turretH, 1, p.barrels, p.calibre, deckY + 3);
     }
     // 後部砲塔（艦尾側から末番…、艦橋寄りが背負い式で高い）
     for (let i = 0; i < p.turrets[1]; i++) {
       const cx = x0 + 58 + i * step;
       const lift = (p.heights[1][p.turrets[1] - 1 - i] || 0) * 13;
-      s += turretSvg(cx, deckY - lift, turretW, turretH, -1, p.barrels, p.calibre);
+      s += turretSvg(cx, deckY - lift, turretW, turretH, -1, p.barrels, p.calibre, deckY + 3);
     }
     // 中央砲塔（扶桑・伊勢型）
     for (let i = 0; i < (p.midTurrets || 0); i++) {
-      s += turretSvg(x0 + span * (0.36 + i * 0.13), deckY - 4, turretW, turretH, i === 0 ? -1 : 1, p.barrels, p.calibre);
+      s += turretSvg(x0 + span * (0.36 + i * 0.13), deckY - 4, turretW, turretH, i === 0 ? -1 : 1, p.barrels, p.calibre, deckY + 3);
     }
     // 艦橋・煙突・マスト（煙突は艦橋後方へ本数分配置）
     const funnelZoneX = bridgeCx - p.bridgeW / 2 - 26;
@@ -965,13 +971,17 @@
     if (p.catapult) {
       const cx = p.aftDeck ? x0 + span * 0.2 : x0 + span * 0.32;
       s += line(cx - 26, deckY - 8, cx + 26, deckY - 8, C.line, 2)
-        + line(cx, deckY - 8, cx, deckY, C.superLo, 1.6)
+        + line(cx - 22, deckY - 8, cx - 22, deckY + 1, C.superLo, 1.6)
+        + line(cx, deckY - 8, cx, deckY + 1, C.superLo, 1.6)
+        + line(cx + 22, deckY - 8, cx + 22, deckY + 1, C.superLo, 1.6)
         + line(cx + 20, deckY - 8, cx + 34, deckY - 26, C.superLo, 1.6);
     }
     if (p.aftDeck) s += rect(x0 + 26, deckY - 4, span * 0.26, 4, C.deckGrey, C.line, 0.9);
     if (p.torp) {
       const tx = x0 + span * 0.44;
-      s += rect(tx - 16, deckY - 7, 32, 6, C.dark, C.line, 0.9)
+      s += rect(tx - 13, deckY - 2, 6, 4, C.superLo, C.line, 0.8)
+        + rect(tx + 7, deckY - 2, 6, 4, C.superLo, C.line, 0.8)
+        + rect(tx - 16, deckY - 8, 32, 7, C.dark, C.line, 0.9)
         + line(tx - 20, deckY - 5, tx + 20, deckY - 5, C.line, 1.8);
     }
     s += aaMountsSvg(p, x0, x1, deckY);
@@ -988,7 +998,7 @@
     s += poly([[sailX - 26, cy - 16], [sailX - 18, cy - 42], [sailX + 20, cy - 42], [sailX + 28, cy - 16]], C.super, C.line, 1.2)
       + line(sailX, cy - 42, sailX, cy - 58, C.line, 2)
       + line(sailX, cy - 58, sailX + 10, cy - 58, C.line, 2);
-    if (p.turrets[0] > 0) s += turretSvg(x1 - 150, cy - 15, 26, 10, 1, 1, 12);
+    if (p.turrets[0] > 0) s += turretSvg(x1 - 150, cy - 15, 26, 10, 1, 1, 12, cy - 11);
     s += line(x0 + 30, cy - 8, x0 + 52, cy - 20, C.superLo, 2.4)
       + line(x1 - 60, cy + 6, x1 - 34, cy + 16, C.superLo, 2.4);
     return s;
@@ -998,13 +1008,21 @@
     let s = hullSvg(p, x0, x1, deckY);
     const span = x1 - x0;
     if (p.tankerDeck) {
-      s += rect(x0 + span * 0.18, deckY - 5, span * 0.62, 5, C.superLo, C.line, 0.9)
-        + line(x0 + span * 0.18, deckY - 11, x0 + span * 0.8, deckY - 11, C.line, 1.6);
+      s += rect(x0 + span * 0.18, deckY - 5, span * 0.62, 6, C.superLo, C.line, 0.9)
+        + line(x0 + span * 0.18, deckY - 11, x0 + span * 0.8, deckY - 11, C.line, 1.6)
+        + line(x0 + span * 0.24, deckY - 11, x0 + span * 0.24, deckY - 5, C.superLo, 1.4)
+        + line(x0 + span * 0.5, deckY - 11, x0 + span * 0.5, deckY - 5, C.superLo, 1.4)
+        + line(x0 + span * 0.76, deckY - 11, x0 + span * 0.76, deckY - 5, C.superLo, 1.4);
     } else {
       s += rect(x0 + span * 0.1, deckY - 8, span * 0.2, 8, C.superLo, C.line, 0.9)
         + rect(x0 + span * 0.68, deckY - 8, span * 0.2, 8, C.superLo, C.line, 0.9);
     }
-    if (p.aftDeck) s += rect(x0 + 24, deckY - 14, span * 0.3, 5, C.deckGrey, C.line, 0.9);
+    if (p.aftDeck) {
+      s += rect(x0 + 30, deckY - 9, 5, 10, C.superLo, C.line, 0.8)
+        + rect(x0 + 24 + span * 0.15, deckY - 9, 5, 10, C.superLo, C.line, 0.8)
+        + rect(x0 + 19 + span * 0.3, deckY - 9, 5, 10, C.superLo, C.line, 0.8)
+        + rect(x0 + 24, deckY - 14, span * 0.3, 5, C.deckGrey, C.line, 0.9);
+    }
     const bridgeCx = x0 + span * 0.52;
     for (let i = 0; i < p.funnels; i++) {
       s += funnelSvg(bridgeCx - 52 - i * 40, deckY, p.funnelW || 22, 40, p.funnelStyle);
@@ -1014,8 +1032,8 @@
       + line(x0 + span * 0.24, deckY - 44, x0 + span * 0.12, deckY - 8, C.superLo, 1.4);
     if (p.masts >= 2) s += mastSvg(x0 + span * 0.78, deckY, 52, false)
       + line(x0 + span * 0.78, deckY - 44, x0 + span * 0.9, deckY - 8, C.superLo, 1.4);
-    if (p.turrets[1] > 0) s += turretSvg(x0 + 56, deckY, 30, 12, -1, p.barrels, p.calibre);
-    if (p.turrets[0] > 0) s += turretSvg(x1 - 56, deckY, 30, 12, 1, p.barrels, p.calibre);
+    if (p.turrets[1] > 0) s += turretSvg(x0 + 56, deckY, 30, 12, -1, p.barrels, p.calibre, deckY + 3);
+    if (p.turrets[0] > 0) s += turretSvg(x1 - 56, deckY, 30, 12, 1, p.barrels, p.calibre, deckY + 3);
     s += aaMountsSvg(p, x0, x1, deckY);
     return s;
   }

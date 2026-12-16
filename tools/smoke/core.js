@@ -1233,6 +1233,24 @@ try {
       && noBuoySpec.trimDeg > 0 && Number.isFinite(noBuoySpec.buoyancyRatio)
       && allOk;
   })(), '');
+  check('主砲塔バーベットが甲板へ接地し背負い式でも浮かない', (() => {
+    const art = globalThis.SolomonShipParametricArt;
+    const turretsOf = (svg) => [...svg.matchAll(/data-part="turret" data-base-y="([\d.-]+)" data-support-y="([\d.-]+)"/g)]
+      .map((m) => ({ base: Number(m[1]), support: Number(m[2]) }));
+    // 全艦級: 砲塔が描かれる艦は全基バーベット下端が砲塔基部より下（甲板側）にある
+    const allGrounded = Object.entries(silClasses).every(([ck, sc]) => {
+      const svg = art.renderSvg(sc.role === 'CS' ? 'cs' : sc.layout, ck, { spec: sc, className: sc.name });
+      return turretsOf(svg).every((t) => t.support - t.base >= 3);
+    });
+    const takao = turretsOf(silUi.buildShipCatalogArt('ca', 'takao_ca', '高雄型重巡'));
+    const nagato = turretsOf(silUi.buildShipCatalogArt('bb', 'nagato_bb', '長門型戦艦'));
+    const nelson = turretsOf(silUi.buildShipCatalogArt('bb', 'uk_nelson_bb', 'ネルソン級戦艦'));
+    // 高雄型は前3後2の5基、背負い式（2番・4番）は基部が甲板より高く
+    // バーベットが長く伸びて接地する（浮き8pxの再発防止）
+    const superfiring = takao.filter((t) => t.support - t.base >= 13);
+    return allGrounded && takao.length === 5 && superfiring.length === 2
+      && nagato.length === 4 && nelson.length === 3;
+  })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
     if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
