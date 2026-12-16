@@ -45,6 +45,15 @@ merchantTanker:{label:'タンカー船腹',days:165,capRatio:1.5,capRatioBySide:
 railLocomotive:{label:'機関車',days:180,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:180,UK:240,US:360},lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,coalBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
 railWagon:{label:'貨車',days:120,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:120,UK:180,US:240},lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:20,ironPerUnit:0.08,coalBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
 };
+// 船腹損失バランス（2026-12-16再調整）: 率は1ターン(3日)あたり。
+// 史実は1941年約638万t→1944年末約256万t→終戦時約115〜150万t（建造差引後の純減）。
+// 旧率は1942〜43年に前倒しで重く、開始量不足と相まって後半回復不能になっていたため後ろ倒しし、
+// 護衛分母を下げて護衛投資が現実的な隻数で効くようにした。下限0.55で護衛だけでは無敵にならない。
+const SHIPPING_LOSS_BALANCE={
+jpThreatByYear:[[1945,0.0068],[1944,0.0055],[1943,0.0030],[1942,0.0015],[0,0.0012]],
+alliedThreatByYear:[[1943,0.0007],[1940,0.0016],[0,0.0009]],
+limitedWarThreat:0.00008,otherThreat:0.0009,tankerMul:1.15,
+escortDenominator:90,escortFloor:0.55,exposureBase:0.80,exposurePerMilitaryAlloc:0.45};
 // 条件連動（2026-12-16歴史考証 docs/condition-linkage-historical-audit-2026-12-16.md）:
 // 年代だけで戦時増勢が進む箇所を、交戦・緊張度・進駐・欧州情勢へ接続する。
 // 史実を固定の運命にせず、外交で緊張を下げる／進駐して補給網へ入れる／
@@ -183,6 +192,9 @@ let days=def.daysBySide?.[side]??def.days;
 // 未開戦では武器貸与向けの部分転換として工期×0.7まで。
 if(side==='US'&&(kind==='merchantCargo'||kind==='merchantTanker')&&(state?.eraYear||1935)>=1942)
 days=Math.round(days*(usTotalWar(state)?0.5:CONDITION_LINKAGE.us.emergencyShipDaysPeaceMul));
+// 日本の戦時標準船ランプ: 1942年から工期短縮、1943年以降さらに量産化
+if(side==='JP'&&kind==='merchantCargo')days=(state?.eraYear||1935)>=1943?120:(state?.eraYear||1935)>=1942?150:days;
+if(side==='JP'&&kind==='merchantTanker')days=(state?.eraYear||1935)>=1943?110:(state?.eraYear||1935)>=1942?135:days;
 return days;
 }
 function abstractProductionSpec(state,side,kind){
@@ -191,10 +203,11 @@ if(!state.historical?.shipping?.[side]||!state.historical?.railStock?.[side])ens
 if(kind==='merchantCargo'||kind==='merchantTanker'){
 const key=kind==='merchantCargo'?'cargo':'tanker';
 const base=SHIPPING_BASE[side]?.[key]||0; if(base<=0)return null;
-const rawLot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
+const lotMax=(side==='US'&&kind==='merchantCargo'&&(state?.eraYear||1935)>=1943&&usTotalWar(state))?90000:def.lotMax;
+const rawLot=Math.max(def.lotMin,Math.min(lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
 const current=Math.max(0,Number.isFinite(state.historical.shipping[side]?.[key])?state.historical.shipping[side][key]:0);
 const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind)
-.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,def.lotMax):0),0);
+.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,120000):0),0);
 const cap=abstractProductionCap(side,kind,state), remaining=cap-current-queued;
 const lot=remaining>0?Math.min(rawLot,remaining):rawLot;
 return {kind,label:def.label,unitLabel:'トン',lotSize:lot,tonnage:lot,rawLotSize:rawLot,days:abstractDays(state,side,kind),base,current,queued,cap,
@@ -991,14 +1004,16 @@ return a+(f.ships||[]).filter(sh=>{if(sh.sunk)return false;const role=global.Sol
 return ['PB','DE'].includes(role)||(role==='DD'&&(f.mission==='escort'||routeFleet));}).length;},0);
 const majorWar=enemies.some(x=>['US','UK','NL','AU','DE','IT'].includes(x));
 const yr=state.eraYear||1935;
-const threat=!enemies.length?0:!majorWar?0.00008
-:side==='JP'?(yr>=1945?0.009:yr>=1944?0.008:yr>=1943?0.0045:yr>=1942?0.0025:0.0018)
-:(side==='UK'||side==='US')?(yr>=1943?0.0007:yr>=1940?0.0016:0.0009):0.0009;
+const threatTable=side==='JP'?SHIPPING_LOSS_BALANCE.jpThreatByYear
+:(side==='UK'||side==='US')?SHIPPING_LOSS_BALANCE.alliedThreatByYear:null;
+const threat=!enemies.length?0:!majorWar?SHIPPING_LOSS_BALANCE.limitedWarThreat
+:threatTable?(threatTable.find(([y])=>yr>=y)?.[1]??SHIPPING_LOSS_BALANCE.otherThreat)
+:SHIPPING_LOSS_BALANCE.otherThreat;
 const escortAllocMul=0.6+((h.mobilization[side]?.steelAllocation?.escort)??0.08)*5.0;
-const escortFactor=clamp(1-(escortShips/120)*escortAllocMul,0.55,1);
-const militaryExposure=0.65+(ship.allocation?.military||0.34);
+const escortFactor=clamp(1-(escortShips/SHIPPING_LOSS_BALANCE.escortDenominator)*escortAllocMul,SHIPPING_LOSS_BALANCE.escortFloor,1);
+const militaryExposure=SHIPPING_LOSS_BALANCE.exposureBase+SHIPPING_LOSS_BALANCE.exposurePerMilitaryAlloc*(ship.allocation?.military||0.34);
 const lossRate=threat*escortFactor*militaryExposure;
-const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*1.15);
+const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*SHIPPING_LOSS_BALANCE.tankerMul);
 ship.cargo=Math.max(0,ship.cargo-cargoLoss); ship.tanker=Math.max(0,ship.tanker-tankerLoss);
 ship.losses=(ship.losses||0)+cargoLoss+tankerLoss;
 // 船員: 商船損失で船員も失われ、船員不足は輸送効率と新造船の就航を制限する
@@ -2475,5 +2490,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
+startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
 })(window);

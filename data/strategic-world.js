@@ -513,6 +513,7 @@
     ['delhi', 'nagpur', 'グレート・インディアン半島鉄道（デリー—ボーパール—ナーグプル）'], ['nagpur', 'hyderabad', 'インド中部鉄道（ナーグプル—カジペート—ハイデラバード）'],
     ['hyderabad', 'madras', 'マドラス・南方マラータ鉄道（ハイデラバード—ベズワーダ—マドラス）'], ['madras', 'bangalore', 'マドラス・南方マラータ鉄道（マドラス—ジョーラールペット—バンガロール）'],
     ['calcutta', 'dibrugarh', 'アッサム・ベンガル鉄道（カルカッタ—グワーハーティー—ディブルガル）'],
+    ['calcutta', 'madras', '東海岸鉄道（ベンガル・ナーグプル鉄道／マドラス・南方マラータ鉄道、カルカッタ—カタック—ヴィシャーカパトナム—ベズワーダ—マドラス）'], ['bombay', 'madras', 'グレート・インディアン半島鉄道（ボンベイ—プーナ—ソーラープル—ライチュール—グンタカル—マドラス）'],
     ['dibrugarh', 'imphal', 'アッサム連絡路（ディブルガル—コヒマ—インパール）'], ['colombo', 'trincomalee', 'セイロン鉄道（コロンボ—トリンコマリー）'],
     // 豪州鉄道（州別軌間: QLD狭軌・NSW標準軌・VIC/SA広軌・WA狭軌・大陸横断は標準軌+WA狭軌）・NZ狭軌
     ['cairns', 'townsville', 'クイーンズランド鉄道（ケアンズ—タウンズビル）'], ['townsville', 'rockhampton', 'クイーンズランド鉄道（タウンズビル—ロックハンプトン）'],
@@ -566,6 +567,12 @@
     'calcutta|delhi':[[25.6,85.1],[25.4,81.8],[26.8,80.9]], 'delhi|lahore':[[30.3,76.8]], 'lahore|karachi':[[30.2,71.5],[27.7,68.9]],
     'bombay|nagpur':[[20.9,75.6],[21.0,77.5]], 'nagpur|calcutta':[[21.2,81.6],[22.3,86.2]], 'hyderabad|madras':[[16.5,80.6],[15.0,80.0]],
     'calcutta|dibrugarh':[[26.1,91.7],[26.8,93.0]], 'dibrugarh|imphal':[[25.7,94.1]], 'colombo|trincomalee':[[7.3,80.6]],
+    'calcutta|madras':[[22.34,87.32],[20.46,85.88],[20.27,85.82],[19.31,84.79],[18.11,83.40],[17.00,81.78],[16.51,80.65],[15.51,80.05],[14.44,79.85],[14.15,79.85]],
+    'bombay|madras':[[18.52,73.86],[17.68,75.91],[16.21,77.36],[15.16,77.38],[13.64,79.51],[13.08,79.67]],
+    'ahmedabad|karachi':[[24.17,72.43],[26.24,73.02],[25.75,71.40],[25.78,70.27],[25.38,68.37]],
+    'delhi|ahmedabad':[[26.91,75.79],[26.45,74.64],[24.48,72.78],[24.17,72.43]],
+    'delhi|nagpur':[[27.18,78.02],[25.45,78.57],[23.26,77.41],[22.61,77.76]],
+    'nagpur|hyderabad':[[19.89,79.35],[17.97,79.51]], 'madras|bangalore':[[12.57,78.57]],
     'townsville|rockhampton':[[-19.7,147.5],[-20.05,148],[-21.15,148.85],[-22.2,149.2],[-23,150]], 'rockhampton|brisbane':[[-24.87,152.35],[-25.5,152.7],[-26.19,152.67]], 'brisbane|newcastle_au':[[-29.9,153.0],[-31.4,152.9]],
     'sydney|melbourne':[[-36.1,146.9]], 'melbourne|adelaide':[[-37.0,141.5],[-35.5,139.5]], 'adelaide|perth':[[-34.2,138.45],[-33.2,138.15],[-32.49,137.77],[-30.71,134.57],[-30.62,130.42],[-30.85,125.31],[-30.75,121.47],[-31.48,118.28]],
     'perth|port_hedland':[[-30.5,115.9],[-28.8,114.95],[-26.8,114.35],[-24.9,114.15],[-22.6,114.6],[-21.6,115.9],[-20.8,117.3]], 'port_hedland|broome':[[-20.05,119.6],[-19.85,120.8],[-19.3,121.6],[-18.5,122.05],[-18.35,122.15]], 'auckland|wellington':[[-39.0,175.8],[-40.3,175.6]],
@@ -762,6 +769,79 @@
   }
 
   const SHIP_BUILD_CATALOG = buildShipCatalogFromMaster();
+  // 少数配備機・唯一艦の総数上限（2026-12-16）。定数はここ一箇所。
+  // mode:'lifetime'=累計納入上限（接収・一回限り配備・固有名艦。損失で枠は空かない）
+  // mode:'holding'=保有上限（試作型のif少数生産。損失で枠が空く）
+  // 根拠は docs/limited-caps-india-rail-shipping-2026-12-16.md。
+  const LIMITED_UNIT_CAPS = {
+    aircraft: {
+      ms406:{total:19,mode:'lifetime'}, potez_631c:{total:3,mode:'lifetime'},
+      farman_221:{total:4,mode:'lifetime'}, potez_542:{total:6,mode:'lifetime'},
+      potez_540:{total:6,mode:'lifetime'}, loire_130:{total:12,mode:'lifetime'},
+      cams_37:{total:4,mode:'lifetime'}, cams_55:{total:2,mode:'lifetime'},
+      potez_452:{total:10,mode:'lifetime'}, gl_832:{total:6,mode:'lifetime'},
+      potez_25:{total:54,mode:'lifetime'}, cw21b_demon:{total:24,mode:'lifetime'},
+      curtiss_p6_hawk:{total:12,mode:'lifetime'}, g5n:{total:6,mode:'lifetime'},
+      e15k:{total:15,mode:'lifetime'}, p59:{total:66,mode:'lifetime'}, b32:{total:118,mode:'lifetime'},
+      ohka:{total:120,mode:'holding'}, ki44_3:{total:12,mode:'holding'},
+      a7m1:{total:12,mode:'holding'}, n1k3_j:{total:12,mode:'holding'}, zero_53:{total:24,mode:'holding'}
+    },
+    ground: {},
+    ship: Object.fromEntries(['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
+      'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',
+      'arromanches_cv','francis_garnier_gunboat','au_albatross_av','hosho_cv','ryujo_cv',
+      'taiho_cv','shinano_cv','ryuho_cvl','kaiyo_cve','shinyo_cve','akitsushima_av','mizuho_cs',
+      'nisshin_cs','yubari_cl','lsv_shinshumaru','lsv_kumanomaru','mamiya_af','irako_af',
+      'wasp_cv','ranger_cv','langley_cvl','long_island_cve','wichita_ca']
+      .map((k) => [k, { total: 1, mode: 'lifetime' }]))
+  };
+  const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
+  function countLimitedHoldings(st, side, kind, key) {
+    if (!st || !side || !key) return 0;
+    let n = 0;
+    if (kind === 'aircraft') {
+      (st.bases || []).forEach((b) => { if (b.owner === side) n += Math.max(0, b.airUnits?.[key] || 0); });
+      (st.fleets || []).forEach((f) => { if (f.owner === side) (f.ships || []).forEach((sh) => { if (!sh.sunk) n += Math.max(0, sh.airUnits?.[key] || 0); }); });
+      (st.airFlights || []).forEach((fl) => { if (fl.owner === side) (fl.squadrons || []).forEach((sq) => { if (sq.airKey === key) n += Math.max(0, sq.count || 0); }); });
+    } else if (kind === 'ship') {
+      (st.fleets || []).forEach((f) => { if (f.owner === side) n += (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === key).length; });
+    } else {
+      (st.bases || []).forEach((b) => (b.groundUnits || []).forEach((u) => { if (u.owner === side) n += Math.max(0, u.equipment?.[key] || 0); }));
+    }
+    const pool = st.stockpileBySide?.[side] || (side === (st.playerSide || 'JP') ? st.stockpile : null);
+    if (pool) n += Math.max(0, (kind === 'aircraft' ? pool.aircraft : pool.weapons)?.[key] || 0);
+    (st.factoryQueue || []).forEach((q) => { if (q.owner === side && q.kind === kind && q.itemKey === key) n += Math.max(0, q.lotSize || 0); });
+    (st.buildQueue || []).forEach((q) => { if (q.owner === side && kind === 'ship' && q.classKey === key) n += 1; });
+    const ukq = st.ukOffmap?.queue || [];
+    ukq.forEach((q) => { if (side === 'UK' && ((kind === 'aircraft' && q.airKey === key) || (kind === 'ship' && q.classKey === key) || (kind === 'ground' && q.weaponKey === key))) n += Math.max(0, q.lotSize || 1); });
+    return n;
+  }
+  function ensureLimitedLedger(st, side, kind, key) {
+    if (!st.limitedUnitLedger || typeof st.limitedUnitLedger !== 'object') st.limitedUnitLedger = {};
+    if (!st.limitedUnitLedger[side]) st.limitedUnitLedger[side] = {};
+    const lk = `${kind}:${key}`;
+    if (!Number.isFinite(st.limitedUnitLedger[side][lk])) {
+      // 旧セーブ移行・初期配備の種付け: 現在保有＋キューを累計の初期値とする。
+      // 過去の損失分は復元できないため過小になるが、超過分は消さず新規だけ止める。
+      st.limitedUnitLedger[side][lk] = countLimitedHoldings(st, side, kind, key);
+    }
+    return st.limitedUnitLedger[side][lk];
+  }
+  function limitedCapRoom(st, side, kind, key) {
+    const cap = limitedCapOf(kind, key);
+    if (!cap) return Infinity;
+    const used = cap.mode === 'lifetime'
+      ? Math.max(ensureLimitedLedger(st, side, kind, key), countLimitedHoldings(st, side, kind, key))
+      : countLimitedHoldings(st, side, kind, key);
+    return Math.max(0, cap.total - used);
+  }
+  function commitLimitedCap(st, side, kind, key, count) {
+    const cap = limitedCapOf(kind, key);
+    if (!cap || cap.mode !== 'lifetime' || !(count > 0)) return;
+    ensureLimitedLedger(st, side, kind, key);
+    st.limitedUnitLedger[side][`${kind}:${key}`] += count;
+  }
+
   const AIRCRAFT_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonAircraft?.AIRCRAFT_TYPES, true);
   const GROUND_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonGround?.GROUND_WEAPON_TYPES, false);
 
@@ -805,7 +885,7 @@
     }
     return true;
   };
-  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st));
+  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || limitedCapRoom(st, owner, 'aircraft', c.airKey) > 0));
   const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st));
 
   const STRATEGIC_TIMELINE_EVENTS = [
@@ -1524,6 +1604,7 @@
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
+    LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };
 })(window);

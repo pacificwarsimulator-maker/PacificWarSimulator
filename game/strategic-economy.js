@@ -1061,6 +1061,9 @@
 
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     const historicalCheck=global.SolomonHistorical?.canStartShipConstruction?.(strategicState,base,classKey); if(historicalCheck&&!historicalCheck.ok)return historicalCheck;
+    if (world.limitedCapRoom && world.limitedCapRoom(strategicState, base.owner, 'ship', classKey) <= 0) {
+      return { ok: false, reason: '唯一艦の総数上限（1隻）に達しているため起工できません。' };
+    }
 
     const rc = entry.resourceCost || { iron: entry.cost?.cement || 200, heavyOil: entry.cost?.fuel || 150, ammo: entry.cost?.ammo || 100, cement: 100 };
     if ((base.iron || 0) < (rc.iron || 0) || (base.heavyOil || 0) < (rc.heavyOil || 0) || (base.ammo || 0) < (rc.ammo || 0) || (base.cement || 0) < (rc.cement || 0)) {
@@ -1416,6 +1419,7 @@
       const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
+      world.commitLimitedCap?.(strategicState, job.owner || playerSide, job.kind, job.itemKey, job.lotSize);
       settleChinaReserve(job.lotSize);
       if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
     });
@@ -1439,11 +1443,12 @@
         const ship = strategicState.historical?.shipping?.[job.owner];
         const key = job.kind === 'merchantCargo' ? 'cargo' : 'tanker';
         const cap = hist?.abstractProductionCap?.(job.owner, job.kind, strategicState) || Infinity;
-        if (ship) ship[key] = Math.max(ship[key] || 0, Math.min(Math.max(cap, ship[key] || 0), (ship[key] || 0) + Math.max(0, Math.min(job.tonnage || 0, 60000))));
+        if (ship) ship[key] = Math.max(ship[key] || 0, Math.min(Math.max(cap, ship[key] || 0), (ship[key] || 0) + Math.max(0, Math.min(job.tonnage || 0, 120000))));
         if (job.owner === playerSide) logs.push(`【商船竣工】${homeBase.short}工廠にて${job.shipName}が竣工し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
         return;
       }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
+      world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
       const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);

@@ -947,4 +947,44 @@ try {
 } catch (e) { check('条件連動回帰', false, e.stack); }
 
 
+
+console.log('[少数上限・インド幹線・船腹] 回帰');
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const hist = globalThis.SolomonHistorical;
+  check('少数上限: 仏印少数機と唯一艦に上限表がある',
+    world.LIMITED_UNIT_CAPS.aircraft.ms406.total === 19
+    && world.LIMITED_UNIT_CAPS.aircraft.potez_631c.total === 3
+    && world.LIMITED_UNIT_CAPS.aircraft.farman_221.total === 4
+    && world.LIMITED_UNIT_CAPS.aircraft.potez_542.total === 6
+    && world.LIMITED_UNIT_CAPS.aircraft.ohka.mode === 'holding'
+    && world.LIMITED_UNIT_CAPS.aircraft.ki44_3.total === 12
+    && world.LIMITED_UNIT_CAPS.ship.uk_hermes_cv.total === 1
+    && world.LIMITED_UNIT_CAPS.ship.de_ruyter.total === 1);
+  check('少数上限: 初期配備・初期キューが原資に数えられ2隻目が起工できない',
+    world.limitedCapRoom(st, 'UK', 'ship', 'uk_hermes_cv') === 0
+    && world.limitedCapRoom(st, 'NL', 'ship', 'de_ruyter') === 0,
+    JSON.stringify({ hermes: world.countLimitedHoldings(st, 'UK', 'ship', 'uk_hermes_cv'),
+      deruyter: world.countLimitedHoldings(st, 'NL', 'ship', 'de_ruyter') }));
+  const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const frBase = stCap.bases.find((b) => b.owner === 'FR' && (b.airbaseLv || 0) > 0);
+  frBase.airUnits = { ...(frBase.airUnits || {}), potez_631c: 3 };
+  check('少数上限: 上限到達で残枠0（輸入・工場・供与の共通判定）',
+    world.limitedCapRoom(stCap, 'FR', 'aircraft', 'potez_631c') === 0
+    && !world.getAvailableAircraftCatalog(stCap, 'FR').some((c) => c.airKey === 'potez_631c'));
+  const east = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'calcutta|madras');
+  const bombayMadras = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'bombay|madras');
+  const madras = st.bases.find((b) => b.id === 'madras');
+  check('インド幹線: 東海岸線・ボンベイ—マドラス線が広軌550で接続',
+    east?.gauge === 'broad' && east?.capacity === 550 && east.via.length >= 5
+    && bombayMadras?.gauge === 'broad' && bombayMadras?.capacity === 550
+    && madras.landRoutes.length >= 4,
+    JSON.stringify({ east, bombayMadras, routes: madras.landRoutes.map((r) => r.to) }));
+  check('船腹: 損失率後ろ倒し・護衛分母・標準船工期・米ロット',
+    hist.SHIPPING_LOSS_BALANCE.jpThreatByYear[0][1] === 0.0068
+    && hist.SHIPPING_LOSS_BALANCE.escortDenominator === 90
+    && hist.abstractProductionSpec({ ...st, eraYear: 1943 }, 'JP', 'merchantCargo').days === 120
+    && hist.abstractProductionSpec({ ...st, eraYear: 1942 }, 'JP', 'merchantTanker').days === 135);
+} catch (e) { check('少数上限・インド幹線・船腹回帰', false, e.stack); }
+
 };

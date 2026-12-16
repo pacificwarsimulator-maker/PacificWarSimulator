@@ -286,6 +286,8 @@
     if (!catalogEntry) {
       return { ok: false, reason: '年代または技術研究が未完了のため発注できません。' };
     }
+    const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(st, 'UK', kind, entryKey) : Infinity;
+    if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
     if (ukOffmapBuildingCount(st, kind) >= ukOffmapSlotCap(st, kind)) {
       return { ok: false, reason: '英国本土の東洋向け生産枠が満杯です。' };
     }
@@ -313,7 +315,7 @@
     mob.skilled = Math.max(0, (mob.skilled || 0) - labor.skilled);
     mob.manpower = Math.max(0, (mob.manpower || 0) - labor.manpower);
     const seq = ++o.seq;
-    const lotSize = kind === 'ship' ? 1 : Math.max(1, catalogEntry.lotSize || 6);
+    const lotSize = kind === 'ship' ? 1 : Math.max(1, Math.min(catalogEntry.lotSize || 6, limitedRoom));
     const itemName = kind === 'ship'
       ? (shipApi?.SHIP_CLASSES?.[entry.classKey]?.name || entry.defaultPrefix || entry.classKey)
       : kind === 'aircraft'
@@ -367,6 +369,7 @@
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
       o.totals[job.kind === 'aircraft' ? 'aircraft' : 'ground'] += job.lotSize;
     }
+    getWorld().commitLimitedCap?.(st, 'UK', job.kind, job.kind === 'ship' ? job.classKey : job.itemKey, job.kind === 'ship' ? 1 : job.lotSize);
     o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port?.id || null, itemName: job.itemName };
     const playerSide = st.playerSide || 'JP';
     if (logs && (playerSide === 'UK' || global.SolomonHistorical?.isWarPair?.('UK', playerSide, st))) {
@@ -1113,6 +1116,7 @@
       if (sp?.procurement?.assemblyOnly && sp.procurement.owner && sp.procurement.owner !== side) return false;
       // 供与機は供給国が今回の供給元の場合のみ届く（日本供与機が米供給で届かない）
       if (sp?.procurement?.mode === 'aid' && sp.procurement.supplier && sp.procurement.supplier !== supplier) return false;
+      if (world.limitedCapRoom && world.limitedCapRoom(strategicState, side, 'aircraft', c.airKey) <= 0) return false;
       return target.airType !== 'seaplane' || sp?.isSeaplane;
     });
     if (!compatible.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
@@ -1130,7 +1134,7 @@
     global.SolomonHistorical?.ensureHistoricalSystems?.(strategicState);
     const crewRoom = global.SolomonStrategicStockpile?.aircrewSupportedDeploy
       ? global.SolomonStrategicStockpile.aircrewSupportedDeploy(strategicState, side) : 0;
-    const delivered = Math.max(0, Math.min(4, room, Math.round(4 * materialMul), crewRoom));
+    const delivered = Math.max(0, Math.min(4, room, Math.round(4 * materialMul), crewRoom, world.limitedCapRoom ? world.limitedCapRoom(strategicState, side, 'aircraft', pick.airKey) : Infinity));
     if (delivered <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0, reason: 'noAircrew' };
     rec.credit -= 1;
     rec.totalAircraft += delivered;
@@ -1140,6 +1144,7 @@
     target.ammo = Math.max(0, (target.ammo || 0) - Math.min(target.ammo || 0, 30));
     airApi?.initBaseAirUnits?.(target);
     target.airUnits[pick.airKey] = (target.airUnits[pick.airKey] || 0) + delivered;
+    world.commitLimitedCap?.(strategicState, side, 'aircraft', pick.airKey, delivered);
     // 装備も少量供与。部隊規模に応じた上限を超えて積み増さない。
     const equipmentCapOf = (u) => Math.max(12, Math.min(80, Math.round((u.manpower || 0) / 200)));
     const equipmentTotalOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
@@ -1793,7 +1798,7 @@
       const usWar = global.SolomonHistorical?.usTotalWar?.(strategicState);
       const maxOrders = side === 'US' && eraYear >= 1943 && usWar ? 4
         : side === 'US' && eraYear >= 1942 && usWar ? 2
-        : side === 'JP' && eraYear >= 1944 ? 2 : 2;
+        : side === 'JP' && eraYear >= 1944 ? 3 : 2;
       for (let n = 0; n < maxOrders; n++) {
         const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
           .filter(Boolean)

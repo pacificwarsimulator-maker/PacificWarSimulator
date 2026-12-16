@@ -115,6 +115,9 @@
   }
   // 航空機の納入。指定拠点が満杯なら空きのある自軍飛行場へ振替、部分納入も可。
   function deliverAircraft(strategicState, owner, destBaseIds, key, count) {
+  const worldCap = global.SolomonStrategicWorld;
+  if (worldCap?.limitedCapRoom) count = Math.min(count, worldCap.limitedCapRoom(strategicState, owner, 'aircraft', key));
+  if (count <= 0) return 0;
   const airApi = global.SolomonAircraft;
   const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
   const usable = (b) => b && b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield'
@@ -143,6 +146,7 @@
   }
   }
   const delivered = count - left;
+  worldCap?.commitLimitedCap?.(strategicState, owner, 'aircraft', key, delivered);
   if (directDeployed > 0) global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, directDeployed);
   return delivered;
   }

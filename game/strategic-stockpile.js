@@ -164,7 +164,9 @@
       }
     }
     // 工場生産は熟練工・労働力を配属する（プール消費）。不足時は発注不可
-    const lot = Math.max(1, Math.min(entry.lotSize || 6, chinaCapLeft));
+    const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(strategicState, owner, kind, itemKey) : Infinity;
+    if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
+    const lot = Math.max(1, Math.min(entry.lotSize || 6, chinaCapLeft, limitedRoom));
     const laborCost = kind === 'aircraft'
       ? { skilled: Math.round(lot * 55), manpower: Math.round(lot * 90) }
       : { skilled: Math.round(lot * 35), manpower: Math.round(lot * 70) };
@@ -499,7 +501,10 @@
 
     const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
     const entry = catalog.find((c) => (kind === 'aircraft' ? c.airKey === itemKey : c.weaponKey === itemKey));
-    const donateCnt = Math.min(chk.avail, Math.max(1, countOverride || (entry?.lotSize || 6)));
+    const donateRoom = world.limitedCapRoom ? world.limitedCapRoom(strategicState, targetSide, kind, itemKey) : Infinity;
+    if (donateRoom <= 0) return { ok: false, reason: '供与先が少数配備の総数上限に達しているため供与できません。' };
+    const donateCnt = Math.min(chk.avail, Math.max(1, countOverride || (entry?.lotSize || 6)), donateRoom);
+    world.commitLimitedCap?.(strategicState, targetSide, kind, itemKey, donateCnt);
     consumePoolItem(chk.bucket, itemKey, donateCnt);
 
     const dstBase = (strategicState.bases || []).filter((b) => b.owner === targetSide

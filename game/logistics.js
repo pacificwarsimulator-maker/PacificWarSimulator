@@ -869,7 +869,8 @@
           if (left > 0 && battleState) {
             const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(battleState, 'CCP');
             if (pool) {
-              const add = Math.max(0, Math.min(left, 240 - Math.max(0, pool.weapons[k] || 0)));
+              const capRoom = global.SolomonStrategicWorld?.limitedCapRoom ? global.SolomonStrategicWorld.limitedCapRoom(battleState, 'CCP', 'ground', k) : Infinity;
+              const add = Math.max(0, Math.min(left, 240 - Math.max(0, pool.weapons[k] || 0), capRoom));
               if (add > 0) { pool.weapons[k] = Math.max(0, pool.weapons[k] || 0) + add; left -= add; }
             }
           }
