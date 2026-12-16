@@ -32,19 +32,20 @@
     else if (spec.maxKt >= 28) bits.push(`最高速力${spec.maxKt}ktで、機動部隊や巡洋艦戦隊の速力に追随できます`);
     else if (spec.maxKt && spec.maxKt <= 18) bits.push(`速力は${spec.maxKt}ktと控えめで、護衛や後方任務が主戦場になります`);
     if (spec.airCap >= 60) bits.push(`搭載機${spec.airCap}機級の航空戦力がこの艦の本当の主砲です`);
-    else if (spec.airCap > 0) bits.push(`航空機を${spec.airCap}機まで運用できます`);
+    else if (spec.airCap >= 20) bits.push(`航空機を${spec.airCap}機まで運用できます`);
+    else if (spec.airCap > 0) bits.push(`水上偵察機などを${spec.airCap}機まで搭載し、索敵に使えます`);
     if (spec.gunPower >= 60) bits.push('砲撃力は艦隊決戦の切り札級で、敵主力艦と正面から撃ち合えます');
     else if (spec.gunPower >= 25) bits.push('砲撃力は巡洋艦戦で頼りになる水準です');
     if (spec.torpPower >= 30) bits.push('魚雷攻撃の威力が高く、夜戦で一発逆転を狙えます');
     if (spec.aa >= 20) bits.push('対空火力も厚く、艦隊の防空の要になります');
     if (spec.asw >= 8) bits.push('対潜能力が高く、船団護衛で真価を発揮します');
-    if (spec.cargo > 0) bits.push(`輸送能力${spec.cargo}を持ち、補給と上陸作戦を支えます`);
+    if (spec.cargo >= 10) bits.push(`輸送能力${spec.cargo}を持ち、補給と上陸作戦を支えます`);
     if (!bits.length) bits.push(`${roleName}として艦隊の脇を固める存在です`);
     return bits.join('。') + '。';
   }
   function airCommentary(spec) {
     const bits = [];
-    if (spec.speedKt >= 300) bits.push(`最高速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`);
+    if (spec.speedKt >= 300) bits.push(spec.category==='fighter'?`最高速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`:`最高速度${spec.speedKt}kt級の高速を活かす機体です`);
     else if (spec.speedKt >= 220) bits.push(`速度${spec.speedKt}ktは時代相応で、運用と数で勝負します`);
     else if (spec.speedKt) bits.push(`速度${spec.speedKt}ktと低速で、敵戦闘機のいない空域での運用が前提です`);
     if (spec.rangeNm >= 900) bits.push(`航続距離${spec.rangeNm}nmの長距離性能が最大の武器です`);
@@ -58,17 +59,18 @@
     return bits.join('。') + '。';
   }
   function groundCommentary(spec) {
+    const catBits={artillery:'砲撃で敵陣地と部隊を削る火力支援の要です',armor:'装甲と機動力を活かして突破口を広げる役割を担います',antiAir:'味方部隊と拠点を空襲から守る対空火器です',landingCraft:'兵員や物資を浜辺へ運ぶ上陸作戦の足です',infantryWeapon:'歩兵部隊の基本火力を担います',logistics:'部隊の移動と補給を支えます',coastalArtillery:'沿岸から接近する敵艦隊を迎え撃ちます',heavyMachinery:'陣地や飛行場の設営を支えます'};
     const bits = [];
-    if (spec.hardAttack >= 30) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
-    else if (spec.hardAttack >= 15) bits.push('装甲目標にもある程度通用します');
-    if (spec.softAttack >= 30) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
-    if (spec.airAttack >= 20) bits.push('対空射撃で味方部隊と拠点を空襲から守ります');
-    if (spec.coastalAttack >= 25) bits.push('沿岸砲として、接近する敵艦隊へ重い一撃を与えます');
-    if (spec.armor >= 30) bits.push('装甲が厚く、敵火器の多くをはね返しながら前進できます');
+    if (spec.hardAttack >= 18) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
+    else if (spec.hardAttack >= 8) bits.push('装甲目標にもある程度通用します');
+    if (spec.softAttack >= 12) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
+    if (spec.airAttack >= 8) bits.push('対空射撃で味方部隊と拠点を空襲から守ります');
+    if (spec.coastalAttack >= 10) bits.push('沿岸砲として、接近する敵艦隊へ重い一撃を与えます');
+    if (spec.armor >= 8) bits.push('装甲が厚く、敵火器の多くをはね返しながら前進できます');
     if (spec.buildPower >= 12) bits.push('設営・工事能力が高く、飛行場や陣地を短期間で作り上げます');
     if (spec.towCap > 0) bits.push('砲の牽引や物資輸送で部隊の足回りを支えます');
     if (spec.needsEmplacement) bits.push('展開に時間がかかるため、防御陣地で待ち構える使い方が向いています');
-    if (!bits.length) bits.push('部隊の日常と戦闘を支える基本装備です');
+    if (!bits.length) bits.push(catBits[spec.category]||'部隊の日常と戦闘を支える基本装備です');
     return bits.join('。') + '。';
   }
 
@@ -114,7 +116,7 @@
 
   function inYearBand(year, band) {
     if (!band || band === 'all') return true;
-    if (year == null) return false;
+    if (year == null) return band === '1935';
     if (band === '1935') return year <= 1935;
     if (band === '1939') return year >= 1936 && year <= 1939;
     if (band === '1941') return year >= 1940 && year <= 1941;
@@ -124,16 +126,19 @@
   }
   function filterEntries(state) {
     const st = state || {};
-    const terms = String(st.query || '').toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+    const ALIAS={'アメリカ':'米国','イギリス':'英国','オーストラリア':'豪州','オランダ':'蘭印','フランス':'仏印','ゼロ戦':'零戦'};
+    const norm=(x)=>String(x||'').replace(/[Ａ-Ｚａ-ｚ０-９]/g,(c)=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).toLowerCase();
+    const terms = norm(st.query).split(/[\s\u3000]+/).filter(Boolean).map((t)=>ALIAS[t]||t);
     const list = collectEntries().filter((e) =>
       (!st.kind || st.kind === 'all' || e.kind === st.kind)
       && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
       && (!st.category || st.category === 'all' || e.category === st.category)
-      && inYearBand(e.year, st.yearBand)
-      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode}`.toLowerCase().includes(t)));
-    const byName = (a, b) => a.name.localeCompare(b.name, 'ja');
-    if (st.sort === 'name') list.sort(byName);
-    else list.sort((a, b) => ((a.year || 9999) - (b.year || 9999)) || byName(a, b));
+      && inYearBand(e.year, st.yearBand) && (!st.episodeOnly || e.episode)
+      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.commentary} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
+    const byName = (a, b) => a.name.localeCompare(b.name, 'ja', {numeric:true});
+    if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
+    else if (st.sort === 'name') list.sort(byName);
+    else list.sort((a, b) => ((a.year || 1934) - (b.year || 1934)) || byName(a, b));
     return list;
   }
   function categoryOptions(kind) {
@@ -165,7 +170,7 @@
         add('対空兵装', s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
         add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
       }
-      add('輸送能力', s.cargo || '');
+      add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', s.aa||''); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));
@@ -174,7 +179,7 @@
       add('空戦能力', s.airCombat || '');
       add('防御', s.defense || '');
       add('爆撃威力', s.bombPower || '');
-      add('索敵能力', s.reconPower || '');
+      add('索敵能力', s.reconPower || ''); add('雷撃', s.canTorpedo?'可能':'');
     } else {
       add('区分', e.categoryLabel);
       add('対歩兵・陣地攻撃', s.softAttack || '');
@@ -183,9 +188,9 @@
       add('対艦（沿岸）攻撃', s.coastalAttack || '');
       add('装甲', s.armor || '');
       add('防御', s.defense || '');
-      add('設営能力', s.buildPower || '');
+      add('設営能力', s.buildPower || ''); add('牽引能力', s.towCap||''); add('積載', s.cargo||s.transportCap||'');
     }
-    add('登場・配備年（ゲーム内）', e.year ? `${e.year}年` : '初期配備・既存装備');
+    add('建造・生産解禁年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
     if (s.build?.buildDays) add('生産・建造期間（ゲーム内）', `${s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}`);
     return rows;
   }
@@ -201,9 +206,9 @@
     const rows = specRows(e).map(([k, v]) => `<div class="enc-spec-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
     const episode = e.episode
       ? `<h4>史実エピソード</h4><p>${esc(e.episode)}</p>`
-      : `<h4>この兵器の見どころ</h4><p>${esc(e.desc || e.commentary)}</p>`;
+      : '';
     return `<article class="wiki-entry enc-detail">
-      <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}年` : ''}</span></h3>
+      <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year<=1935?'1935年以前':e.year+'年'}` : '／初期配備'}</span></h3>
       ${art}
       ${e.desc ? `<p class="enc-lead">${esc(e.desc)}</p>` : ''}
       <h4>ゲームでの働き</h4><p>${esc(e.commentary)}</p>
@@ -213,11 +218,11 @@
   }
 
   const LIST_LIMIT = 400;
-  function listHtml(list, selectedKey) {
+  function listHtml(list, selectedKey, limit) { const lim=limit||LIST_LIMIT;
     if (!list.length) return '<div class="wiki-empty">該当する兵器がありません。条件を変えてください。</div>';
-    const shown = list.slice(0, LIST_LIMIT);
-    const more = list.length > LIST_LIMIT
-      ? `<div class="wiki-empty">先頭${LIST_LIMIT}件を表示中（全${list.length}件）。検索や絞り込みで探してください。</div>` : '';
+    const shown = list.slice(0, lim);
+    const more = list.length > lim
+      ? `<button type="button" class="wiki-toc-item" id="enc-more">さらに表示（${lim}／全${list.length}件）</button>` : '';
     return shown.map((e) =>
       `<button type="button" class="wiki-toc-item enc-item ${e.key === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}${e.episode ? '／エピソード有' : ''}</span></button>`).join('') + more;
   }
@@ -235,7 +240,8 @@
     return selectHtml('enc-owner', '陣営で絞り込む', owners, st.owner)
       + selectHtml('enc-category', '種別で絞り込む', cats, st.category)
       + selectHtml('enc-year', '年代で絞り込む', YEAR_BANDS, st.yearBand)
-      + selectHtml('enc-sort', '並び順', [['year', '年代順'], ['name', '名前順']], st.sort || 'year');
+      + selectHtml('enc-sort', '並び順', [['year', '年代順'], ['name', '名前順']], st.sort || 'year')
+      + selectHtml('enc-episode', 'エピソード', [['all','エピソード：すべて'],['1','エピソード有のみ']], st.episodeOnly?'1':'all');
   }
   function renderHtml(state) {
     const st = state || {};
@@ -244,7 +250,7 @@
     return `<div class="wiki-tools"><input type="search" id="enc-search" placeholder="兵器名・特徴で検索（例：零戦 空母 戦車）" value="${esc(st.query || '')}" aria-label="兵器図鑑検索"><div class="wiki-count" id="enc-count">${list.length}件</div></div>`
       + `<div class="wiki-chips" id="enc-chips">${chipsHtml(st)}</div>`
       + `<div class="enc-filters" id="enc-filters">${filtersHtml(st)}</div>`
-      + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? selected.key : '')}</nav>`
+      + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? selected.key : '', st.listLimit)}</nav>`
       + `<div class="wiki-body" id="enc-detail">${detailHtml(selected)}</div></div>`;
   }
 
@@ -271,10 +277,12 @@
       };
       bind('enc-owner', 'owner'); bind('enc-category', 'category');
       bind('enc-year', 'yearBand'); bind('enc-sort', 'sort');
+      const ep=document.getElementById('enc-episode'); if(ep) ep.addEventListener('change',()=>{encState.episodeOnly=ep.value==='1';encState.selected='';encState.listLimit=400;updateResults();});
     }
     const listEl = document.getElementById('enc-list');
     if (listEl) {
-      listEl.innerHTML = listHtml(list, selected ? selected.key : '');
+      listEl.innerHTML = listHtml(list, selected ? selected.key : '', encState.listLimit);
+      const moreBtn=document.getElementById('enc-more'); if(moreBtn) moreBtn.addEventListener('click',()=>{encState.listLimit=(encState.listLimit||400)+400;updateResults();});
       listEl.querySelectorAll('[data-enc-key]').forEach((el) => el.addEventListener('click', () => {
         encState.selected = el.dataset.encKey; updateResults();
         const detail = document.getElementById('enc-detail');
@@ -298,7 +306,7 @@
     updateResults();
   }
   function openEncyclopedia(kind) {
-    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '' };
+    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '', listLimit: 400, episodeOnly: false };
     paint();
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');
