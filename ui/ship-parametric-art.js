@@ -53,7 +53,7 @@
     chuyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
     uk_unicorn_cv: { len: 0.9, bridge: 'island', islandX: 0.56, islandW: 34, islandH: 30, funnels: 1, funnelStyle: 'island' },
     super_yamato_bb: { len: 1.0, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'pagoda', bridgeH: 70 },
-    ise_hybrid_bb: { len: 0.95, turrets: [2, 0], heights: [[0, 1], []], funnels: 2, bridge: 'pagoda', bridgeH: 68, aftDeck: true, catapult: true },
+    ise_hybrid_bb: { len: 0.95, turrets: [2, 0], midTurrets: 2, heights: [[0, 1], []], barrels: 2, calibre: 36, funnels: 2, bridge: 'pagoda', bridgeH: 68, aftDeck: true, catapult: true }, // 5・6番砲塔撤去、1〜4番残存・後部飛行甲板
     montana_bb: { len: 1.0, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeW: 46, bridgeH: 52 },
     arkansas_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
     wyoming_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
@@ -186,7 +186,237 @@
     la_galissonniere_cl: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 2, bridge: 'tower' },
     fantasque_dd: { len: 0.92, turrets: [3, 2], barrels: 1, funnels: 2, bridge: 'tower', torp: true },
     redoutable_ss: { len: 0.9, turrets: [1, 0], barrels: 1, bridge: 'sail' },
-    arromanches_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' }
+    arromanches_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' },
+    // ---- 残り全艦級の個別上書き（補助・小艦艇・中国・ソ連含む229艦級） ----
+    yugumo_dd: { len: 0.88, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 夕雲型駆逐艦
+    kagero_dd: { len: 0.876, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 陽炎型駆逐艦
+    asashio_dd: { len: 0.874, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 朝潮型駆逐艦
+    shiratsuyu_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 白露型駆逐艦
+    hatsuharu_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 初春型駆逐艦
+    mutsuki_dd: { len: 0.861, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 睦月型駆逐艦
+    kamikaze_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 神風型駆逐艦
+    pb_patrol: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0], [0]] }, // 第一号型哨戒艇
+    aux_gunboat: { len: 0.869, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 特設砲艦・特設駆潜艇
+    ao_high_speed: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速タンカー（神国丸・東亜丸級）
+    ao_tl1: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL1型タンカー（1TL戦時標準）
+    ao_tl2: { len: 0.89, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL2型タンカー（2TL戦時標準）
+    tp_transport: { len: 0.894, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 特設輸送船
+    tp_high_speed_cargo: { len: 0.892, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速貨物船（崎戸丸・畿内丸級）
+    tp_1a_standard: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 1A型輸送船（1A戦時標準）
+    tp_2a_standard: { len: 0.895, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 2A型輸送船（2A戦時標準）
+    tp_aa_escort_ship: { len: 0.896, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 防空基幹船（高角砲・機銃増備船）
+    lsv_shinshumaru: { len: 0.909, freeboard: 19, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 陸軍特殊船 神州丸
+    lsv_akitsumaru: { len: 0.91, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, deckRatio: 0.5, heights: [[0], []] }, // 陸軍特殊船 あきつ丸
+    lsv_nigitsumaru: { len: 0.905, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 陸軍特殊船 にぎつ丸
+    lsv_kumanomaru: { len: 0.907, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 陸軍特殊船 熊野丸
+    av_kamikawa: { len: 0.909, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 特設水上機母艦（神川丸級）
+    aux_cruiser: { len: 0.903, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, catapult: true, heights: [[0, 1], [1, 0]] }, // 特設巡洋艦（報国丸・愛国丸級）
+    akashi_ar: { len: 0.907, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 工作艦 明石（制式工作艦）
+    asahi_ar: { len: 0.927, freeboard: 21, bridge: 'box', funnels: 2, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, casemates: [3, 3], heights: [[0], [0]] }, // 工作艦 朝日（旧式戦艦改造・追加建造不可）
+    mamiya_af: { len: 0.904, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 給糧艦 間宮
+    irako_af: { len: 0.899, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 給糧艦 伊良湖
+    kaidai_ss: { len: 0.856, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 海大型大型潜水艦（伊号海大1〜5型）
+    i_boat_ss: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 伊号大型潜水艦（巡潜甲・乙型）
+    i_boat_c_ss: { len: 0.852, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 伊号大型潜水艦（巡潜丙型・甲標的母潜）
+    ro_boat_ss: { len: 0.836, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 呂号中型潜水艦（海中・呂百型）
+    i400_ss: { len: 0.879, freeboard: 19, bridge: 'sail', turrets: [0, 1], barrels: 1, catapult: true, heights: [[], [0]] }, // 伊400型潜水艦（潜特型）
+    i201_ss: { len: 0.859, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 伊201型潜水艦（潜高型）
+    maruyu_ss: { len: 0.68, freeboard: 17, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 三式潜航輸送艇（まるゆ）
+    kohyoteki_ss: { len: 0.68, freeboard: 16, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 甲標的（特殊潜航艇）
+    koryu_ss: { len: 0.68, freeboard: 16, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 蛟龍（特殊潜航艇・丁型）
+    agano_cl: { len: 0.949, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [2, 1], barrels: 2, calibre: 15.2, torp: true, catapult: true, masts: 2, heights: [[0, 1], [0]], funnelW: 28 }, // 阿賀野型軽巡洋艦
+    oyodo_cl: { len: 0.948, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [2, 0], barrels: 2, calibre: 15.5, catapult: true, masts: 2, heights: [[0, 1], []], funnelW: 28, aftDeck: true }, // 大淀型軽巡洋艦
+    matsu_dd: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 1], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [0]] }, // 松型駆逐艦
+    kaibokan_de: { len: 0.865, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0], [0]] }, // 海防艦（丙・丁型）
+    ro35_ss: { len: 0.843, freeboard: 17, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 呂三五型潜水艦
+    mizuho_cs: { len: 0.912, freeboard: 20, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 0], barrels: 2, calibre: 12.7, masts: 2, catapult: true, aftDeck: true, heights: [[0, 1], []] }, // 瑞穂型水上機母艦
+    nisshin_cs: { len: 0.913, freeboard: 20, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 0], barrels: 2, calibre: 12.7, masts: 2, catapult: true, aftDeck: true, heights: [[0, 1], []] }, // 日進型水上機母艦
+    akitsushima_av: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 秋津洲型飛行艇母艦
+    katori_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, torp: true, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型練習巡洋艦
+    mogami_aviation_ca: { len: 0.969, freeboard: 22, bridge: 'castle', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [3, 0], barrels: 2, calibre: 20.3, torp: true, catapult: true, masts: 2, heights: [[0, 1, 0], []], funnelW: 29, aftDeck: true }, // 最上型航空巡洋艦（改装型）
+    minekaze_dd: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 峯風型駆逐艦
+    wakatake_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 若竹型駆逐艦
+    fuyutsuki_dd: { len: 0.887, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 2, calibre: 10, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 冬月型駆逐艦
+    tachibana_dd: { len: 0.872, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 1], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [0]] }, // 橘型駆逐艦
+    shimushu_de: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0, 1], [0]] }, // 占守型海防艦
+    etorofu_de: { len: 0.861, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0, 1], [0]] }, // 択捉型海防艦
+    mikura_de: { len: 0.864, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0, 1], [0]] }, // 御蔵型海防艦
+    hiburi_de: { len: 0.859, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0], [0]] }, // 日振型海防艦
+    ukuru_de: { len: 0.862, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0], [0]] }, // 鵜来型海防艦
+    i121_ss: { len: 0.85, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 伊121型機雷敷設潜水艦
+    ro100_ss: { len: 0.836, freeboard: 17, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 呂百型潜水艦
+    i351_ss: { len: 0.872, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 伊351型輸送潜水艦
+    i361_ss: { len: 0.849, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 伊361型輸送潜水艦
+    kaiten_ss: { len: 0.68, freeboard: 16, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 回天（人間魚雷）
+    kairyu_ss: { len: 0.68, freeboard: 16, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // 海龍（特殊潜航艇）
+    hayasui_ao: { len: 0.908, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 速吸型給油艦
+    kamoi_ao: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 神威型給油艦
+    shiretoko_ao: { len: 0.906, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 知床型給油艦
+    notoro_ao: { len: 0.906, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 能登呂型給油艦
+    jingei_as: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 迅鯨型潜水母艦
+    taigei_as: { len: 0.909, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 1, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 大鯨型潜水母艦
+    chogei_as: { len: 0.893, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 長鯨型潜水母艦
+    kashino_af: { len: 0.902, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 1], barrels: 1, heights: [[], [0]] }, // 樫野型運送艦
+    akatsuki_dd: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 暁型駆逐艦
+    momi_dd: { len: 0.858, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 樅型駆逐艦
+    chidori_tb: { len: 0.848, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [0]] }, // 千鳥型水雷艇
+    otori_tb: { len: 0.864, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [0]] }, // 鴻型水雷艇
+    maya_aa_ca: { len: 0.965, freeboard: 23, bridge: 'castle', bridgeH: 48, funnels: 2, funnelStyle: 'curved1', turrets: [2, 2], barrels: 2, calibre: 20.3, torp: true, catapult: true, masts: 2, heights: [[0, 1], [1, 0]], funnelWidths: [26, 21], bridgeX: 0.58, bridgeW: 64 }, // 摩耶型防空重巡洋艦
+    kitakami_torpedo_cl: { len: 0.935, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 3, funnelStyle: 'curved1', turrets: [1, 1], barrels: 1, calibre: 14, torp: true, masts: 2, heights: [[0], [0]] }, // 北上型重雷装巡洋艦
+    isuzu_aa_cl: { len: 0.939, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 3, funnelStyle: 'curved1', turrets: [2, 1], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0, 1], [0]] }, // 五十鈴型防空軽巡洋艦
+    transport_no1: { len: 0.879, freeboard: 18, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 一等輸送艦（第一号型）
+    transport_no2: { len: 0.873, freeboard: 17, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 二等輸送艦（第百一号型）
+    subchaser_no13: { len: 0.849, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 第十三号型駆潜艇
+    minesweeper_w19: { len: 0.853, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0, 1], [0]] }, // 第十九号型掃海艇
+    minelayer_okijima: { len: 0.895, freeboard: 19, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, aftDeck: true, heights: [[0], [0]] }, // 沖島型敷設艦
+    minelayer_tsugaru: { len: 0.9, freeboard: 19, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, aftDeck: true, heights: [[0], [0]] }, // 津軽型敷設艦
+    junseisen1_ss: { len: 0.871, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 巡潜1型潜水艦
+    junseisen2_ss: { len: 0.871, freeboard: 19, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 巡潜2型・3型潜水艦
+    kaidai6_ss: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 海大6型潜水艦
+    kaidai7_ss: { len: 0.858, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 海大7型潜水艦
+    kaichu3_ss: { len: 0.833, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 海中3型・4型潜水艦
+    l_type_ss: { len: 0.841, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // L型潜水艦
+    shimane_maru_cve: { len: 0.909, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 島根丸型護衛空母
+    yamashio_maru_cve: { len: 0.921, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 山汐丸型護衛空母
+    armored_cruiser: { len: 0.951, freeboard: 20, bridge: 'box', bridgeH: 52, funnels: 2, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 20.3, torp: true, masts: 2, casemates: [4, 4], heights: [[0], [0]] }, // 装甲巡洋艦（磐手型等）
+    seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 勢多型河川砲艦
+    type1_torpedo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 一号型魚雷艇
+    shinyo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 震洋（特攻艇）
+    midway_cv: { len: 0.977, freeboard: 29, kind: 'carrier', bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', deckRatio: 0.97, armoredDeck: true }, // ミッドウェイ級大型装甲空母
+    desmoines_ca: { len: 0.974, freeboard: 24, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 1], barrels: 3, calibre: 20.3, catapult: true, masts: 2, heights: [[0, 1], [0]] }, // デモイン級重巡（自動装填砲）
+    buckley_de: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 7.6, torp: true, masts: 2, heights: [[0], [1, 0]] }, // バックレイ級護衛駆逐艦(DE)
+    apd_us: { len: 0.872, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 10.2, masts: 2, heights: [[0, 1], [1, 0]] }, // 高速輸送艦(APD)
+    liberty_tp: { len: 0.891, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // リバティ船（EC2戦時標準貨物船）
+    t2_tanker_ao: { len: 0.907, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // T2タンカー（戦時標準高速油槽船）
+    nautilus_ssn: { len: 0.875, freeboard: 19, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // ノーチラス級原子力潜水艦
+    s_boat_ss: { len: 0.842, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // S級潜水艦（Sボート）
+    maiale_ss: { len: 0.68, freeboard: 16, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // マイアーレ（人間魚雷SLC）
+    svetlana_cl: { len: 0.931, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [3, 3], barrels: 1, calibre: 13, torp: true, catapult: true, masts: 2, heights: [[0, 1, 0], [1, 0, 1]] }, // スヴェトラーナ級軽巡
+    kirov_ca: { len: 0.945, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 1], barrels: 3, calibre: 18, torp: true, catapult: true, masts: 2, heights: [[0, 1], [0]] }, // キーロフ級重巡
+    novik_dd: { len: 0.853, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 4, turrets: [2, 2], barrels: 1, calibre: 10.2, torp: true, masts: 2, funnelW: 13, heights: [[0, 1], [1, 0]] }, // ノヴィーク級駆逐艦
+    leningrad_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 1], barrels: 1, calibre: 13, torp: true, masts: 2, heights: [[0, 1], [0]] }, // レニングラード級駆逐艦
+    shchuka_ss: { len: 0.827, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // シチュカ級潜水艦
+    leninets_ss: { len: 0.829, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // レーニネツ級潜水艦
+    ninghai_cl: { len: 0.908, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 1, turrets: [2, 2], barrels: 2, calibre: 14, catapult: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 寧海級軽巡
+    yatsen_cl: { len: 0.894, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 15.2, masts: 2, heights: [[0], [0]] }, // 逸仙級軽巡
+    yingswei_cl: { len: 0.905, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, heights: [[0, 1], [1, 0]] }, // 応瑞級練習巡洋艦
+    haiyung_cl: { len: 0.899, freeboard: 17, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海容級防護巡洋艦
+    haichi_cl: { len: 0.919, freeboard: 18, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 20.3, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海圻級防護巡洋艦
+    chuyou_pb: { len: 0.852, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 楚有級河川砲艦
+    jiangyuan_pb: { len: 0.846, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 江元級河川砲艦
+    yongjian_pb: { len: 0.853, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 永健級砲艦
+    zhongshan_pb: { len: 0.856, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 中山級砲艦
+    hupeng_tb: { len: 0.835, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, torp: true, heights: [[0], []] }, // 湖鵬級魚雷艇
+    sargo_ss: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // サルゴ級潜水艦
+    tench_ss: { len: 0.858, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // テンチ級潜水艦
+    bogue_cve: { len: 0.897, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // ボーグ級護衛空母
+    cannon_de: { len: 0.875, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 7.6, torp: true, masts: 2, heights: [[0], [1, 0]] }, // キャノン級護衛駆逐艦(DE)
+    lst_2: { len: 0.905, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LST-2型戦車揚陸艦
+    alaska_ca: { len: 0.977, freeboard: 25, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 1], barrels: 3, calibre: 30.5, catapult: true, masts: 2, heights: [[0, 1], [0]] }, // アラスカ級大型巡洋艦
+    oregon_city_ca: { len: 0.973, freeboard: 23, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 1], barrels: 3, calibre: 20.3, catapult: true, masts: 2, heights: [[0, 1], [0]] }, // オレゴン・シティ級重巡洋艦
+    fargo_cl: { len: 0.964, freeboard: 22, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 3, calibre: 15.2, catapult: true, masts: 2, heights: [[0, 1], [1, 0]] }, // ファーゴ級軽巡洋艦
+    juneau_cl: { len: 0.941, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [3, 3], barrels: 2, calibre: 12.7, masts: 2, heights: [[0, 1, 0], [0, 1, 0]] }, // ジュノー級防空軽巡洋艦
+    oakland_cl: { len: 0.939, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [3, 3], barrels: 2, calibre: 12.7, masts: 2, heights: [[0, 1, 0], [0, 1, 0]] }, // オークランド級防空軽巡洋艦
+    edsall_de: { len: 0.873, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 7.6, torp: true, masts: 2, heights: [[0, 1], [0]] }, // エドサル級護衛駆逐艦
+    rudderow_de: { len: 0.863, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12.7, torp: true, masts: 2, heights: [[0], [0]] }, // ラッダロウ級護衛駆逐艦
+    john_butler_de: { len: 0.874, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12.7, torp: true, masts: 2, heights: [[0], [0]] }, // ジョン・C・バトラー級護衛駆逐艦
+    tambor_ss: { len: 0.851, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // タンバー級潜水艦
+    gar_ss: { len: 0.85, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // ガー級潜水艦
+    mackerel_ss: { len: 0.832, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // マッケレル級潜水艦
+    narwhal_ss: { len: 0.863, freeboard: 18, bridge: 'sail', turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // ナーウォル級潜水艦
+    dolphin_ss: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ドルフィン級潜水艦
+    saipan_cvl: { len: 0.924, freeboard: 22, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.93 }, // サイパン級軽空母
+    commencement_bay_cve: { len: 0.918, freeboard: 21, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9 }, // コメンスメント・ベイ級護衛空母
+    sangamon_cve: { len: 0.909, freeboard: 21, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // サンガモン級護衛空母
+    charger_cve: { len: 0.907, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // チャージャー級護衛空母
+    cimarron_ao: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // シマロン級給油艦
+    dixie_ad: { len: 0.897, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // ディキシー級駆逐艦母艦
+    fulton_as: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // フルトン級潜水艦母艦
+    vestal_ar: { len: 0.898, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ヴェスタル級工作艦
+    lci_tp: { len: 0.861, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LCI歩兵揚陸艇
+    lsm_tp: { len: 0.871, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LSM中型揚陸艦
+    lsd_tp: { len: 0.908, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // アシュランド級ドック型揚陸艦
+    apa_tp: { len: 0.891, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ベイフィールド級攻撃輸送艦
+    aka_tp: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // アンドロメダ級攻撃貨物艦
+    pt_boat: { len: 0.848, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // PTボート魚雷艇
+    subchaser_pc: { len: 0.851, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 7.6, masts: 2, heights: [[0], []] }, // PC級駆潜艇
+    admirable_minesweeper: { len: 0.859, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 7.6, masts: 2, heights: [[0], []] }, // アドミラブル級掃海艇
+    summers_dd: { len: 0.878, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 1], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0, 1], [0]] }, // サマーズ級嚮導駆逐艦
+    evarts_de: { len: 0.861, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 7.6, masts: 2, heights: [[0, 1], [0]] }, // エヴァーツ級護衛駆逐艦
+    tacoma_pf: { len: 0.863, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 7.6, masts: 2, heights: [[0, 1], [0]] }, // タコマ級フリゲート
+    pce_subchaser: { len: 0.857, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 7.6, masts: 2, heights: [[0], []] }, // PCE級護衛駆潜艇
+    sc_subchaser: { len: 0.839, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, masts: 2, heights: [[0], [0]] }, // SC級駆潜艇
+    curtis_av: { len: 0.917, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // カーティス級水上機母艦
+    barnegat_avp: { len: 0.876, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // バーネガット級水上機母艦
+    victory_tp: { len: 0.894, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ビクトリー船
+    sacramento_gunboat: { len: 0.859, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [2, 1], barrels: 1, heights: [[0, 1], [0]] }, // サクラメント級砲艦
+    bird_minesweeper: { len: 0.858, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 7.6, masts: 2, heights: [[0], [0]] }, // バード級掃海艇
+    porpoise_ss: { len: 0.856, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // ポーパス級潜水艦
+    salmon_ss: { len: 0.859, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // サルモン級潜水艦
+    barracuda_ss: { len: 0.868, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // バラキューダ級潜水艦
+    vulcan_ar: { len: 0.91, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // バルカン級工作艦
+    mount_mckinley_agc: { len: 0.901, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // マウント・マッキンリー級指揮艦
+    lct_tp: { len: 0.854, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LCT戦車揚陸艇
+    casa_grande_lsd: { len: 0.915, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // カサ・グランデ級ドック型揚陸艦
+    long_island_cve: { len: 0.894, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // ロングアイランド級護衛空母
+    neches_ao: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // ネチェス級給油艦
+    holland_as: { len: 0.899, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ホーランド級潜水艦母艦
+    dobbin_ad: { len: 0.904, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ドビン級駆逐艦母艦
+    wright_av: { len: 0.904, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ライト型水上機母艦
+    uk_attacker_cve: { len: 0.906, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // アタッカー級護衛空母
+    uk_ruler_cve: { len: 0.911, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 0] }, // ルーラー級護衛空母
+    uk_roberts_monitor: { len: 0.9, freeboard: 19, bridge: 'box', bridgeH: 40, funnels: 1, turrets: [1, 0], barrels: 2, calibre: 38, masts: 1, heights: [[0], []], funnelW: 26 }, // ロバーツ級モニター
+    uk_swiftsure_cl: { len: 0.96, freeboard: 21, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 3, calibre: 15.2, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // スウィフトシュア級軽巡
+    uk_emerald_cl: { len: 0.949, freeboard: 20, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [3, 3], barrels: 1, calibre: 15.2, torp: true, masts: 2, heights: [[0, 1, 0], [1, 0, 1]] }, // エメラルド級軽巡
+    uk_danae_cl: { len: 0.928, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [3, 3], barrels: 1, calibre: 15.2, torp: true, masts: 2, heights: [[0, 1, 0], [1, 0, 1]] }, // デイナイ級軽巡
+    uk_c_class_cl: { len: 0.922, freeboard: 18, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // C級軽巡（カレドン型他）
+    uk_abdiel_ml: { len: 0.877, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, funnelW: 28, turrets: [1, 1], barrels: 2, calibre: 10.2, masts: 2, aftDeck: true, torp: false, heights: [[0], [0]] }, // アブディール級高速敷設艦
+    uk_op_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, funnelW: 28, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // O/P級駆逐艦
+    uk_qr_dd: { len: 0.878, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, funnelW: 28, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // Q/R級駆逐艦
+    uk_stuvwz_dd: { len: 0.881, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, funnelW: 28, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // S/T/U/V/W/Z級駆逐艦（戦時急造）
+    uk_c_dd_1943: { len: 0.874, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, funnelW: 28, turrets: [2, 2], barrels: 1, calibre: 11.4, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // C級駆逐艦（1943年型）
+    uk_black_swan_sloop: { len: 0.862, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 2, calibre: 10.2, masts: 2, heights: [[0, 1], [0]] }, // ブラック・スワン級スループ
+    uk_river_ff: { len: 0.87, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10.2, masts: 2, heights: [[0], []] }, // リヴァー級フリゲート
+    uk_loch_ff: { len: 0.865, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 2, calibre: 10.2, masts: 2, heights: [[0], []] }, // ロッホ級フリゲート
+    uk_flower_corvette: { len: 0.858, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10.2, masts: 2, heights: [[0], []] }, // フラワー級コルベット
+    uk_algerine_ms: { len: 0.86, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10.2, masts: 2, heights: [[0], []] }, // アルジェリン級掃海艇
+    uk_insect_gunboat: { len: 0.846, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 15.2, masts: 2, heights: [[0], [0]] }, // インセクト級砲艦
+    uk_shoreham_sloop: { len: 0.859, freeboard: 17, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // ショアハム級スループ
+    uk_dragonfly_gunboat: { len: 0.849, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10.2, masts: 2, heights: [[0], []] }, // ドラゴンフライ級砲艦
+    uk_odin_ss: { len: 0.856, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // オーディン級潜水艦
+    uk_parthian_ss: { len: 0.858, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // パーシアン級潜水艦
+    uk_porpoise_ss: { len: 0.817, freeboard: 16, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ポーパス級敷設潜水艦
+    uk_s_ss: { len: 0.811, freeboard: 16, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // S級潜水艦
+    uk_t_ss: { len: 0.809, freeboard: 16, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // T級潜水艦
+    uk_u_ss: { len: 0.806, freeboard: 16, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // U級潜水艦
+    uk_xe_midget: { len: 0.68, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // XE型特殊潜航艇
+    uk_amc: { len: 0.912, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [4, 4], barrels: 1, heights: [[0, 1, 0, 1], [1, 0, 1, 0]] }, // 特設巡洋艦（武装商船）
+    uk_glen_lsi: { len: 0.902, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // グレン級歩兵揚陸艦
+    uk_lst2: { len: 0.881, freeboard: 18, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LST（2）型戦車揚陸艦
+    uk_lci_l: { len: 0.847, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LCI（L）型歩兵揚陸艇
+    uk_sub_depot: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 潜水母艦（メイドストーン型）
+    uk_dale_tanker: { len: 0.893, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // デール級艦隊給油艦
+    k_xi_class: { len: 0.837, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // K XI級潜水艦
+    o16: { len: 0.837, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 潜水艦O 16
+    o19_class: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // O 19級敷設潜水艦
+    zwaardvisch_class: { len: 0.856, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ズワールトフィス級潜水艦（英T級供与）
+    soemba: { len: 0.869, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [2, 1], barrels: 1, calibre: 15, masts: 2, heights: [[0, 1], [0]] }, // 砲艦スンバ
+    willem_van_der_zaan: { len: 0.883, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 7.5, masts: 2, aftDeck: true, heights: [[0], [0]] }, // 敷設艦ウィレム・ファン・デル・ザーン
+    prins_van_oranje_class: { len: 0.87, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 7.5, masts: 2, aftDeck: true, heights: [[0], [0]] }, // プリンス・ファン・オラニエ級敷設艦
+    jan_van_amstel_class: { len: 0.851, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 7.6, masts: 2, heights: [[0], []] }, // ヤン・ファン・アムステル級掃海艇
+    tm_mtb: { len: 0.834, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 0, turrets: [0, 0], barrels: 0, torp: true, masts: 1, heights: [[], []] }, // TM型魚雷艇
+    pelikaan: { len: 0.874, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 水上機母艦ペリカーン
+    karel_doorman_qh1: { len: 0.917, freeboard: 21, kind: 'carrier', bridge: 'island', islandX: 0.58, funnels: 1, funnelStyle: 'straight', deckRatio: 0.88, casemates: [1, 0] }, // 護衛空母カレル・ドールマン
+    n_class_destroyer_nl: { len: 0.879, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, funnelW: 28, turrets: [2, 1], barrels: 2, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [0]] }, // N級駆逐艦（英供与）
+    ternate_class: { len: 0.865, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10.2, masts: 2, heights: [[0], []] }, // テルナーテ級コルベット
+    bougainville_aviso: { len: 0.881, freeboard: 18, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 2, calibre: 13.86, masts: 2, heights: [[0], [0]] }, // ブーガンヴィル級植民地通報艦
+    tahure_aviso: { len: 0.853, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 13.86, masts: 2, heights: [[0], [0]] }, // アラス級通報艦（タユール）
+    marne_aviso: { len: 0.848, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 10, masts: 2, heights: [[0], [0]] }, // マルヌ級通報艦（マルヌ）
+    dixmude_cve: { len: 0.896, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.58, funnels: 1, funnelStyle: 'straight', deckRatio: 0.88, casemates: [1, 0] }, // 護衛空母ディクスミュード
+    francis_garnier_gunboat: { len: 0.848, freeboard: 16, bridge: 'merchant', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 10, masts: 2, heights: [[0], [0]] }, // 河川砲艦フランシス・ガルニエ
+    argus_gunboat: { len: 0.835, freeboard: 16, bridge: 'merchant', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 7.5, masts: 2, heights: [[0], [0]] }, // 河川砲艦アルギュス級
+    elan_aviso: { len: 0.855, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 0], barrels: 1, calibre: 10, masts: 2, heights: [[0], []] }, // エラン級掃海通報艦
+    cap_des_palmes_amc: { len: 0.884, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 特設巡洋艦カップ・デ・パルム
   };
 
   const LAYOUT_KIND = {

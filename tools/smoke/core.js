@@ -1104,7 +1104,7 @@ try {
       && takaoArt.includes('data-turrets-aft="2"')
       && !hoshoArt.includes('data:image/') && !takaoArt.includes('data:image/')
       && escapedArt.includes('&quot;') && !escapedArt.includes('onerror="y"')
-      && (art.overrideKeys || []).length >= 120
+      && (art.overrideKeys || []).length === Object.keys(silClasses).length
       && (art.overrideKeys || []).every((k) => !!silClasses[k])
       && (() => { const d = (k) => art.deriveParams(silClasses[k].layout, k, silClasses[k]);
         const nelson = d('uk_nelson_bb'), kgv = d('uk_king_george_v_bb'), richelieu = d('richelieu_bb');
@@ -1142,10 +1142,17 @@ try {
       && kagaArt.includes('data-island-x="0.63"')
       && akagi.funnelStyle === 'side' && jpCvOk && radarOk
       && d('yamato_bb').funnels === 1 && d('super_yamato_bb').funnels === 1
-      && JSON.stringify(d('ise_hybrid_bb').turrets) === '[2,0]'
+      && JSON.stringify(d('ise_hybrid_bb').turrets) === '[2,0]' && d('ise_hybrid_bb').midTurrets === 2 && d('ise_hybrid_bb').turretTotal === 4
       && JSON.stringify(d('montana_bb').turrets) === '[2,2]'
       && d('arkansas_bb').turretTotal === 6 && d('kuma_cl').turretTotal === 5
-      && d('shiratsuyu_dd').turretTotal === 3 && d('nevada_bb').turretTotal === 4;
+      && d('shiratsuyu_dd').turretTotal === 3 && d('nevada_bb').turretTotal === 4
+      && silClasses.ise_hybrid_bb.armament.main.includes('×4基(8門)')
+      && silClasses.ise_hybrid_bb.gunPower === Math.round(silClasses.ise_bb.gunPower * 8 / 12)
+      && silClasses.ise_hybrid_bb.airCap === 22 && silClasses.ise_hybrid_bb.aa > silClasses.ise_bb.aa
+      && !JSON.stringify(silClasses.ise_hybrid_bb.weaponLabels).includes('5番')
+      && JSON.stringify(d('mogami_aviation_ca').turrets) === '[3,0]'
+      && JSON.stringify(d('maya_aa_ca').turrets) === '[2,2]'
+      && JSON.stringify(d('kirov_ca').turrets) === '[2,1]' && d('ninghai_cl').funnels === 1;
   })(), '');
   check('艦艇詳細の火災表現が火災発生中のみ差し替わり識別図譜は通常絵のみ', (() => {
     const fireShip = { classKey: 'hosho_cv', parts: [{ fire: 1 }, { fire: 0 }] };
