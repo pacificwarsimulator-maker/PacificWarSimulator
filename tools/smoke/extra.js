@@ -730,4 +730,86 @@ try {
   })();
 } catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
 
+
+console.log('[装備希釈] カテゴリ別充足・補充・国別難度回帰');
+try {
+  const hist = globalThis.SolomonHistorical;
+  const econ = globalThis.SolomonStrategicEconomy;
+  const stock = globalThis.SolomonStrategicStockpile;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(st);
+  // 初期充足: 日米英高め・中国低め・比島低め
+  const fillOf = (owner, baseId) => {
+    const b = st.bases.find((x) => x.id === baseId);
+    const u = b.groundUnits.find((x) => x.owner === owner && x.category === 'infantry');
+    return u ? hist.ensureEquipmentFill(u, b) : null;
+  };
+  check('装備希釈: 初期充足は日本高め・中国/比島低め',
+    fillOf('JP', 'tokyo') > 0.85 && fillOf('CN', 'shanhaiguan') < 0.65
+    && fillOf('US', 'baguio') < 0.7,
+    `JP=${fillOf('JP','tokyo')} CN=${fillOf('CN','shanhaiguan')} USbag=${fillOf('US','baguio')}`);
+  // 戦闘損耗で充足低下・人的補充で希釈
+  const bT = st.bases.find((b) => b.id === 'tokyo');
+  const uT = bT.groundUnits.find((u) => u.owner === 'JP' && u.category === 'infantry');
+  const f0 = hist.ensureEquipmentFill(uT, bT);
+  hist.applyEquipmentAttrition(uT, 0.3);
+  check('装備希釈: 戦闘損耗で充足率が下がる', uT.equipmentFill < f0 - 0.05,
+    `${f0}->${uT.equipmentFill}`);
+  const f1 = uT.equipmentFill;
+  uT.manpower = Math.round(uT.manpower * 1.5);
+  hist.computeEquipmentFill(uT);
+  check('装備希釈: 人的補充で装備充足が薄まる', uT.equipmentFill < f1 - 0.05,
+    `${f1}->${uT.equipmentFill}`);
+  check('装備希釈: 戦力係数は基準相対で逓減する',
+    hist.equipmentCombatFactor(uT) < 1 && hist.equipmentCombatFactor(uT) >= 0.65);
+  // プール引き当てで回復、プール空では回復しない
+  const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(st2);
+  const b2 = st2.bases.find((b) => b.id === 'tokyo');
+  const u2 = b2.groundUnits.find((u) => u.owner === 'JP' && u.category === 'infantry');
+  u2.manpower = 3000; u2.establishment = 3000; u2.operationOrder = 'wait';
+  hist.ensureEquipmentFill(u2, b2);
+  hist.applyEquipmentAttrition(u2, 0.5);
+  const fDamaged = u2.equipmentFill;
+  const pool = stock.getFactionStockpile(st2, 'JP');
+  const rifleKey = Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES)
+    .find((k) => globalThis.SolomonGround.GROUND_WEAPON_TYPES[k].category === 'infantryWeapon'
+      && globalThis.SolomonGround.GROUND_WEAPON_TYPES[k].owner === 'JP');
+  pool.weapons[rifleKey] = 200;
+  const poolBefore = pool.weapons[rifleKey];
+  hist.processGroundReplenishment(st2, []);
+  check('装備希釈: 備蓄プール引き当てで充足回復し在庫が減る',
+    u2.equipmentFill > fDamaged && pool.weapons[rifleKey] < poolBefore,
+    `${fDamaged}->${u2.equipmentFill} pool ${poolBefore}->${pool.weapons[rifleKey]}`);
+  // recalcEquipmentFill が単調増加しない
+  const fBefore = u2.equipmentFill;
+  hist.applyEquipmentAttrition(u2, 0.5);
+  stock.recalcEquipmentFill(u2);
+  check('装備希釈: recalcEquipmentFillは単調増加しない', u2.equipmentFill < fBefore);
+  // 国別難度係数と供給係数（日本は船腹感応度が高い）
+  const bal = hist.EQUIPMENT_FILL_BALANCE;
+  check('装備希釈: 国別難度（米は装備速く経験薄い・中は装備遅い）',
+    bal.replenishment.US.equipment > bal.replenishment.JP.equipment
+    && bal.replenishment.US.recruitExp < bal.replenishment.JP.recruitExp
+    && bal.replenishment.CN.equipment < bal.replenishment.UK.equipment
+    && bal.replenishment.JP.shippingSensitivity > bal.replenishment.US.shippingSensitivity);
+  // セーブ往復で充足情報が残る
+  const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st2));
+  const bu = back.bases.find((b) => b.id === 'tokyo').groundUnits
+    .find((u) => u.owner === 'JP' && u.category === 'infantry');
+  check('装備希釈: セーブ往復で充足・基準・抽象保有が残る',
+    Number.isFinite(bu.equipmentFill) && Number.isFinite(bu.equipmentFillBaseline)
+    && bu.equipmentCreditByCat && typeof bu.equipmentCreditByCat === 'object');
+  // 旧セーブ（新フィールドなし）移行
+  const legacy = JSON.parse(JSON.stringify(econ.exportStrategicSaveData(st2)));
+  const strip = (o) => { if (o && typeof o === 'object') { delete o.equipmentCreditByCat;
+    delete o.equipmentNeedProfile; delete o.equipmentFillBaseline; delete o.equipmentFillSeeded;
+    Object.values(o).forEach(strip); } };
+  strip(legacy);
+  const migrated = econ.importStrategicSaveData(legacy);
+  const mu = migrated.bases.find((b) => b.id === 'tokyo').groundUnits[0];
+  check('装備希釈: 旧セーブは既存充足を基準に移行できる',
+    Number.isFinite(hist.ensureEquipmentFill(mu)) && mu.equipmentFillSeeded === true);
+} catch (e) { check('装備希釈回帰', false, e.stack); }
+
 };

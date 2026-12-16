@@ -102,12 +102,12 @@
   const equipHeldTotal = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
   function recalcEquipmentFill(unit) {
     if (!unit) return 1;
+    // カテゴリ別加重平均（historical-systems が正本）。単調増加にはしない。
+    if (global.SolomonHistorical?.ensureEquipmentFill) return global.SolomonHistorical.ensureEquipmentFill(unit);
     const cats = new Set(Object.entries(unit.equipment || {}).filter(([, v]) => v > 0)
       .map(([k]) => global.SolomonGround?.GROUND_WEAPON_TYPES?.[k]?.category || 'infantryWeapon'));
     const needPerCat = Math.max(8, Math.round((unit.manpower || 0) / 60));
-    const formula = cats.size ? Math.min(1, equipHeldTotal(unit) / (needPerCat * cats.size)) : 0;
-    const before = Number.isFinite(unit.equipmentFill) ? unit.equipmentFill : 0;
-    unit.equipmentFill = Math.max(0, Math.min(1, Math.max(before, formula)));
+    unit.equipmentFill = cats.size ? Math.max(0, Math.min(1, equipHeldTotal(unit) / (needPerCat * cats.size))) : 0;
     return unit.equipmentFill;
   }
 
@@ -459,6 +459,7 @@
     if (!unit) return { ok: false, reason: `${base.short}の駐留部隊に該当装備がありません。` };
     const cur = unit.equipment[itemKey] || 0, take = Math.min(cur, Math.max(1, countOverride || Math.min(cur, 4)));
     consumePoolItem(unit.equipment, itemKey, take);
+    recalcEquipmentFill(unit);
     chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
     return { ok: true, moved: take, summary: `【装備回収】${base.short}駐留部隊から「${wp.name}」${take}門/両を国家備蓄プールへ回収しました。` };
   }

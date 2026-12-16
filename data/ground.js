@@ -680,6 +680,7 @@
     targets.forEach((u, i) => {
       if (totalLoss <= 0 && orgLoss <= 0) return;
       const share = totalLoss > 0 ? Math.min(u.manpower, Math.max(0, Math.round(totalLoss * weights[i] / Math.max(1, weightTotal)))) : 0;
+      const casualtyRate = share / Math.max(1, (u.manpower || 0));
       u.manpower = Math.max(0, (u.manpower || 0) - share);
       u.orgPct = Math.max(0, Math.min(100, (u.orgPct ?? 100) - orgLoss));
       lost += share;
@@ -687,8 +688,11 @@
       Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
         if (cnt > 0 && share > 0 && rngRandom() < Math.min(0.35, 0.04 * scale + share / Math.max(500, u.manpower + share))) {
           u.equipment[wk] = cnt - 1;
+          if (u.abstractEquipment?.[wk] > u.equipment[wk]) u.abstractEquipment[wk] = u.equipment[wk];
         }
       });
+      if (share > 0) global.SolomonHistorical?.applyEquipmentAttrition?.(u, casualtyRate);
+      else global.SolomonHistorical?.computeEquipmentFill?.(u);
     });
     base.groundUnits = (base.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.marching);
     if (lost > 0 && battleState?.historical) {
@@ -908,7 +912,7 @@
         const order = orderOf.get(u);
         const profile = profileOf(u);
         const stat = calcGroundForceCombatPower([u], base, isDefender, battleState?.factions);
-        let mul = (u.templateQuality || global.SolomonHistorical?.assignUnitTemplate?.(u,base)?.templateQuality || 1) * (order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15);
+        let mul = (u.templateQuality || global.SolomonHistorical?.assignUnitTemplate?.(u,base)?.templateQuality || 1) * (global.SolomonHistorical?.equipmentCombatFactor?.(u) ?? 1) * (order === 'attack' ? 1 : order === 'encircle' ? 0.88 : order === 'defense' ? 0.78 : order === 'bombard' ? 0.28 : order === 'wait' ? 0.42 : 0.15);
         if (isReserveActive(u, order, currentTurn)) mul *= 0.5;
         if (profile.dominantBranch === 'armor') mul *= terrain.armor;
         if (order === 'encircle') mul *= terrain.encircle;
@@ -1132,8 +1136,10 @@
             const lost = Math.min(myMen, Math.round(enemyMen * lossRate));
             mine.forEach((u) => {
               const share = myMen > 0 ? Math.round(lost * Math.max(0, u.manpower || 0) / myMen) : 0;
+              const casualtyRate = share / Math.max(1, u.manpower || 0);
               u.manpower = Math.max(0, (u.manpower || 0) - share);
               u.orgPct = Math.max(10, (u.orgPct ?? 100) - 4 * scale);
+              if (share > 0) global.SolomonHistorical?.applyEquipmentAttrition?.(u, casualtyRate);
             });
           });
           base.groundUnits = (base.groundUnits || []).filter((u) => u.marching || (u.manpower || 0) > 0);
@@ -1179,7 +1185,7 @@
     const aiCtx = { base, breakthrough, currentTurn, orderOf, playerSide };
     prepareAiOperationOrders(aiCtx, attUnitsAll, false);
     prepareAiOperationOrders(aiCtx, defUnitsAll, true);
-    const artilleryPowerOf = (list) => list.reduce((a, u) => a + profileOf(u).artilleryPower * ((u.orgPct ?? 100) / 100), 0);
+    const artilleryPowerOf = (list) => list.reduce((a, u) => a + profileOf(u).artilleryPower * ((u.orgPct ?? 100) / 100) * (global.SolomonHistorical?.equipmentCombatFactor?.(u) ?? 1), 0);
     const screenMenOf = (list) => list.reduce((a, u) => {
       const order = orderOf.get(u), profile = profileOf(u);
       if (!profile.isScreenBranch) return a;
@@ -1262,7 +1268,7 @@
                 const take = Math.min(u.equipment[wk], share, left);
                 if (take > 0) { u.equipment[wk] -= take; left -= take; detail.push(`${GROUND_WEAPON_TYPES[wk].name}${take}両`); }
               });
-              if (detail.length && isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${detail.join('・')}が故障・落伍しました。`);
+              if (detail.length) { global.SolomonHistorical?.computeEquipmentFill?.(u); if (isAllied(u.owner, playerSide)) logs.push(`・悪路行軍により${u.name}の${detail.join('・')}が故障・落伍しました。`); }
             }
           }
         }
@@ -1391,6 +1397,13 @@
         skilledInvested: u.skilledInvested !== undefined ? skilledAlloc[i] : undefined,
         equipment: groups[cat],
         abstractEquipment: abstractGroups[cat] || {},
+        // 装備充足: 必要数は兵力配分で割り戻し、抽象保有はカテゴリごと引き継ぐ（参照共有しない）
+        equipmentNeedProfile: { [cat]: ((u.equipmentNeedProfile?.[cat]
+          || global.SolomonHistorical?.EQUIPMENT_FILL_BALANCE?.unitProfiles?.[cat === 'infantryWeapon' ? 'infantry' : cat]?.[cat]
+          || 6) * totalMen / Math.max(1, menAlloc[i])) },
+        equipmentCreditByCat: (u.equipmentCreditByCat?.[cat] > 0
+          ? { [cat]: u.equipmentCreditByCat[cat] } : {}),
+        equipmentFillBaseline: u.equipmentFillBaseline,
         marching: null
       };
       nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner);
@@ -1405,7 +1418,15 @@
       Object.entries(orphanAbstract).forEach(([k, c]) => {
         largest.abstractEquipment[k] = Math.min(largest.equipment[k] || 0, (largest.abstractEquipment[k] || 0) + c);
       });
+      Object.entries(orphanEquipment).forEach(([k]) => {
+        const cat = GROUND_WEAPON_TYPES[k]?.category || 'infantryWeapon';
+        if (u.equipmentCreditByCat?.[cat] > 0) {
+          largest.equipmentCreditByCat = largest.equipmentCreditByCat || {};
+          largest.equipmentCreditByCat[cat] = (largest.equipmentCreditByCat[cat] || 0) + u.equipmentCreditByCat[cat];
+        }
+      });
     }
+    newUnits.forEach((nu) => global.SolomonHistorical?.ensureEquipmentFill?.(nu, base));
     base.groundUnits.splice(idx, 1, ...newUnits);
     return { ok: true, names: newUnits.map((x) => x.name) };
   }

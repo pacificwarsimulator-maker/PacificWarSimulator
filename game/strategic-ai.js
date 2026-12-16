@@ -734,10 +734,10 @@
             if (left <= 0) return;
             const heldCat = Object.entries(u.equipment || {})
               .reduce((a, [wk, c]) => a + (groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category === cat ? (c || 0) : 0), 0);
-            const capCat = Math.max(8, Math.round((u.manpower || 0) / 60));
+            const shortCat = global.SolomonHistorical?.equipmentShortfall?.(u)?.[cat] ?? Math.max(0, Math.round((u.manpower || 0) / 60) - heldCat);
             const capTotal = stockApi.equipUnitCap ? stockApi.equipUnitCap(u) : 160;
             const heldTotal = stockApi.equipHeldTotal ? stockApi.equipHeldTotal(u) : heldCat;
-            const move = Math.min(left, Math.max(0, capCat - heldCat), Math.max(0, capTotal - heldTotal));
+            const move = Math.min(left, shortCat, Math.max(0, capTotal - heldTotal));
             if (move > 0) {
               if (!u.equipment) u.equipment = {};
               u.equipment[weaponKey] = (u.equipment[weaponKey] || 0) + move;
@@ -1342,14 +1342,23 @@
     });
     const skilledTake = Math.floor((unit.skilledInvested || 0) * ratio);
     if (skilledTake > 0) unit.skilledInvested -= skilledTake;
+    global.SolomonHistorical?.ensureEquipmentFill?.(unit);
+    const creditTake = {};
+    Object.entries(unit.equipmentCreditByCat || {}).forEach(([cat, n]) => {
+      const move = Math.max(0, (n || 0) * ratio);
+      if (move > 0) { creditTake[cat] = Number(move.toFixed(2)); unit.equipmentCreditByCat[cat] = Number(Math.max(0, n - move).toFixed(2)); }
+    });
     unit.manpower -= take;
+    global.SolomonHistorical?.computeEquipmentFill?.(unit);
     return {
       whole: false,
       unit: {
         id: `${unit.id}_${suffix}_${turn}_${++detachmentSeq}`, name: `${unit.name}（派遣隊）`, owner: unit.owner,
         category: unit.category, manpower: take, orgPct: unit.orgPct ?? 100, equipment: eq,
         abstractEquipment: abstractEq, skilledInvested: skilledTake,
-        equipmentFill: unit.equipmentFill ?? 1, establishment: take, initialGarrison: false
+        equipmentFill: unit.equipmentFill ?? 1, equipmentFillBaseline: unit.equipmentFillBaseline,
+        equipmentNeedProfile: unit.equipmentNeedProfile ? { ...unit.equipmentNeedProfile } : undefined,
+        equipmentCreditByCat: creditTake, equipmentFillSeeded: unit.equipmentFillSeeded, establishment: take, initialGarrison: false
       }
     };
   }

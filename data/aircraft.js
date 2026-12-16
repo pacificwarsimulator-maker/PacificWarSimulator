@@ -1187,7 +1187,7 @@
         if (u.owner === flight.owner || logistics?.isAlliedFaction?.(flight.owner, u.owner)) return;
         if (u.owner !== targetBase.owner && !(logistics?.areFactionsAtWar?.(flight.owner, u.owner))) return;
         const lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * casRate * (0.75 + rngRandom() * 0.5))));
-        u.manpower = Math.max(0, u.manpower - lostMen); u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop); totalCas += lostMen;
+        u.manpower = Math.max(0, u.manpower - lostMen); u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop); totalCas += lostMen; global.SolomonHistorical?.applyEquipmentAttrition?.(u, lostMen / Math.max(1, u.manpower + lostMen));
         Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && validCats.includes(weaponTypes[wk]?.category)) { let lw = 0; for (let i = 0; i < cnt; i++) if (rngRandom() < casRate * 1.1) lw++; if (lw > 0) { u.equipment[wk] = Math.max(0, cnt - lw); destroyedEq += lw; } } });
       });
       targetBase.groundUnits = targetBase.groundUnits.filter((u) => (u.manpower || 0) > 0 || u.marching);

@@ -59,8 +59,10 @@
         const current = selectedOrders.get(u.id);
         const equipment = Object.entries(u.equipment || {}).filter(([,c]) => c > 0)
           .map(([k,c]) => `${ground?.GROUND_WEAPON_TYPES?.[k]?.name || k}×${c}`).join('・') || '装備なし';
+        const eqDetail = global.SolomonHistorical?.equipmentFillDetail?.(u, base);
+        const eqText = eqDetail ? `装備充足${Math.round(eqDetail.fill*100)}%（基準${Math.round(eqDetail.baseline*100)}%${eqDetail.shortest && eqDetail.fill < eqDetail.baseline - 0.05 ? `・最不足:${eqDetail.shortest.label}${Math.round(eqDetail.shortest.fill*100)}%` : ''}）` : '';
         return `<div style="border:1px solid #1e3a5f;border-radius:8px;padding:8px;margin:7px 0;background:#07182b;">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(u.name)}</b><span>${esc(profile.branchLabel || '歩兵')}／${u.manpower}名／組織率${Math.round(u.orgPct ?? 100)}%</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(u.name)}</b><span>${esc(profile.branchLabel || '歩兵')}／${u.manpower}名／組織率${Math.round(u.orgPct ?? 100)}%／${esc(eqText)}</span></div>
           <div style="font-size:11px;color:#9bc5e8;margin:3px 0;">${esc(equipment)}${profile.hasArtillery ? `／砲兵火力${Math.round(profile.artilleryPower)}` : ''}</div>
           <label style="font-size:12px;">作戦命令 <select class="op-order" data-unit-id="${esc(u.id)}" style="background:#0b1e33;color:#e0f2fe;border:1px solid #38bdf8;border-radius:5px;padding:5px;">
             ${Object.values(orders).map((o) => `<option value="${o.key}" ${o.key === current ? 'selected' : ''}>${o.label}</option>`).join('')}

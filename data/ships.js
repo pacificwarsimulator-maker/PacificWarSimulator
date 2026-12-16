@@ -744,7 +744,7 @@
     if (Array.isArray(targetFleet.troopLoad) && targetFleet.troopLoad.length) {
       const casLogs = [];
       targetFleet.troopLoad.forEach((u) => {
-        if ((u.manpower || 0) > 0) { const lostMen = Math.max(5, Math.round(u.manpower * lossFrac * 0.85)); u.manpower = Math.max(0, u.manpower - lostMen); casLogs.push(`${u.name}-${lostMen}名`); }
+        if ((u.manpower || 0) > 0) { const lostMen = Math.max(5, Math.round(u.manpower * lossFrac * 0.85)); const casRate = lostMen / Math.max(1, u.manpower); u.manpower = Math.max(0, u.manpower - lostMen); global.SolomonHistorical?.applyEquipmentAttrition?.(u, casRate); casLogs.push(`${u.name}-${lostMen}名`); }
       });
       targetFleet.troopLoad = targetFleet.troopLoad.filter((u) => (u.manpower || 0) > 0);
       if (casLogs.length) logs.push(`・船団被弾により便乗中の揚陸部隊にも海没損害発生（${casLogs.join('・')}）！`);
@@ -1158,7 +1158,7 @@
         if ((u.manpower || 0) <= 0 || u.marching) return; // 行軍中部隊は拠点砲撃の対象外
         if (u.owner === fleet.owner || logistics?.isAlliedFaction?.(fleet.owner, u.owner)) {
           // 自軍・同盟軍は敵損害にせず、流れ弾の誤射損害のみ
-          if (rngRandom() < 0.35) { const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22))); u.manpower = Math.max(0, u.manpower - ffLost); friendlyFireCas += ffLost; }
+          if (rngRandom() < 0.35) { const ffLost = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * rawCasRate * 0.22))); const ffRate = ffLost / Math.max(1, u.manpower); u.manpower = Math.max(0, u.manpower - ffLost); global.SolomonHistorical?.applyEquipmentAttrition?.(u, ffRate); friendlyFireCas += ffLost; }
           return;
         }
         // 非交戦の第三国部隊は敵損害にしない
@@ -1168,6 +1168,7 @@
         if (!unitAtWar) return;
         const unitRate = rawCasRate * (0.75 + rngRandom() * 0.5), lostMen = Math.min(u.manpower, Math.max(1, Math.round(u.manpower * unitRate)));
         u.manpower = Math.max(0, u.manpower - lostMen); u.orgPct = Math.max(10, (u.orgPct ?? 100) - orgDrop);
+        global.SolomonHistorical?.applyEquipmentAttrition?.(u, lostMen / Math.max(1, u.manpower + lostMen));
         totalCasualties += lostMen; unitDamages.push(`${u.name}-${lostMen}名`);
         Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
           if (cnt <= 0 || !['coastalArtillery', 'antiAir', 'infantryWeapon', 'artillery'].includes(weaponTypes[wk]?.category)) return;

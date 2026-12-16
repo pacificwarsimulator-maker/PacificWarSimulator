@@ -566,6 +566,13 @@
         if (u.establishment !== undefined) u.establishment = nonNeg(u.establishment);
         if (u.skilledInvested !== undefined) u.skilledInvested = nonNeg(u.skilledInvested);
         if (u.equipmentFill !== undefined) u.equipmentFill = Math.max(0, Math.min(1, numOr(u.equipmentFill, 1)));
+        if (u.equipmentFillBaseline !== undefined) u.equipmentFillBaseline = Math.max(0, Math.min(1, numOr(u.equipmentFillBaseline, u.equipmentFill ?? 1)));
+        ['equipmentCreditByCat', 'equipmentNeedProfile'].forEach((k) => {
+          if (u[k] !== undefined) {
+            if (!u[k] || typeof u[k] !== 'object') delete u[k];
+            else Object.keys(u[k]).forEach((cat) => { u[k][cat] = nonNeg(u[k][cat]); if (!u[k][cat]) delete u[k][cat]; });
+          }
+        });
         if (u.abstractEquipment !== undefined) {
           if (!u.abstractEquipment || typeof u.abstractEquipment !== 'object') u.abstractEquipment = {};
           else Object.keys(u.abstractEquipment).forEach((k) => {
