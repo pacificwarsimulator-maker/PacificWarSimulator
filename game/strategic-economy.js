@@ -916,10 +916,16 @@
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
     const eraYear = strategicState?.eraYear || 1935;
     if (preset.minYear && eraYear < preset.minYear) return { ok: false, reason: `「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。` };
+    // 後期艦級は対空・対潜兵装が諸元へ焼き付け済みのため、同年代改装の二重計上を防ぐ
+    if (['aa_1943', 'aa_1944', 'asw_upgrade'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
+      return { ok: false, reason: `${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。` };
+    }
     if (preset.reqTech) {
       const reqs = Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech];
       const ownerState = strategicState?.factions?.[base.owner];
-      if (!reqs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
+      // 技術ツリーを持たない陣営（英蘭仏等）は年代到達で改装可能（本土改装の抽象化）
+      const treeLess = !['JP', 'US'].includes(base.owner);
+      if (!treeLess && !reqs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
         return { ok: false, reason: `「${preset.label}」に必要な技術が未開発です。` };
       }
     }

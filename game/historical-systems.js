@@ -1352,7 +1352,12 @@ const ownerOk=(sp)=>sp.owner===owner||sp.owner==='BOTH'||(sp.owners||[]).include
 const unlocked=new Set(state.factions?.[owner]?.unlockedTechs||[]);
 // 抽象給付の候補は研究解禁・調達区分・年代を満たす国内生産品のみ。
 // 未解禁兵器・輸入/供与/鹵獲品を抽象で実在庫化しない（充足クレジットのみ上限0.7）。
+const hasFactory=(state.bases||[]).some(b=>b.owner===owner&&(b.industry?.militaryFactory||0)>0);
 const abstractOk=(sp)=>{
+  // 軍需工場のない陣営（蘭印・仏印・タイ等）は輸入が主経路のため、抽象給付で
+  // 実装備キーを無原資生成しない（充足クレジットのみ）。仏印1940年6月輸入停止の迂回も防ぐ。
+  if(!hasFactory)return false;
+  if(owner==='FR'&&(year>1940||(year===1940&&month>=6)))return false;
   if(sp.build?.reqTech&&!unlocked.has(sp.build.reqTech))return false;
   const pr=sp.procurement;
   if(pr){

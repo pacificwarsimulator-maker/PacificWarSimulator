@@ -233,11 +233,11 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏追加後の総数が367/383/334',
+    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏追加・監査追加後の総数が371/385/336',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 367
-      && Object.keys(air).length === 383
-      && Object.keys(groundAll).length === 334,
+      && Object.keys(ships.SHIP_CLASSES).length === 371
+      && Object.keys(air).length === 385
+      && Object.keys(groundAll).length === 336,
       `added=${added.length}`);
     check('精査追加の代表兵器が開発ノード付きで存在',
       ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp', 'akatsuki_dd', 'tennessee_bb', 'evarts_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
@@ -1055,14 +1055,14 @@ try {
     lb.coal = -500; lb.industryDamage = { steelWorks: 99 };
     legacy.tradeContracts[0].amountPerTurn = -100;
     legacy.diplomacy.US.relation = -999;
-    legacy.stockpile = { aircraft: {}, weapons: { test_weapon: -5 } };
+    legacy.stockpile = { aircraft: {}, weapons: { truck: -5, undefined: 9 } };
     const restored = api.importStrategicSaveData(JSON.stringify(legacy));
     const rb = restored.bases.find((b) => b.id === 'tokyo');
     check('監査中: 旧セーブの負数が補完される',
       rb.coal >= 0 && rb.industryDamage.steelWorks <= (rb.industry.steelWorks || 0)
       && restored.tradeContracts[0].amountPerTurn >= 0
       && restored.diplomacy.US.relation >= -100
-      && restored.stockpile.weapons.test_weapon >= 0);
+      && restored.stockpile.weapons.truck >= 0 && !restored.stockpile.weapons.undefined);
     const cap = world.TRADE_EXPORT_CAPACITY;
     const scrapOthers = Object.entries(cap).filter(([k]) => k !== 'US')
       .reduce((a, [, v]) => a + (v.scrapIron || 0), 0);
@@ -1997,10 +1997,10 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏: 艦艇UK59・NL19・FR17、航空機UK49・NL25・FR19、陸上UK44・NL25・FR21',
-    byOwner(ships.SHIP_CLASSES, 'UK') === 59 && byOwner(ships.SHIP_CLASSES, 'NL') === 19 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
-    && byOwner(air, 'UK') === 49 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 19
-    && byOwner(groundAll, 'UK') === 44 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
+  check('英蘭仏: 艦艇UK61・NL21・FR17、航空機UK50・NL25・FR20、陸上UK46・NL25・FR21',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 61 && byOwner(ships.SHIP_CLASSES, 'NL') === 21 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
+    && byOwner(air, 'UK') === 50 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
+    && byOwner(groundAll, 'UK') === 46 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
     ['uk_queen_elizabeth_bb', 'uk_renown_bc', 'uk_king_george_v_bb', 'uk_illustrious_cv', 'de_ruyter', 'java_class', 'k_xiv_class', 'o19_class', 'duguay_trouin_cl', 'richelieu_bb'].every((k) => ships.SHIP_CLASSES[k]?.build && !ships.SHIP_CLASSES[k].build.dev && !ships.SHIP_CLASSES[k].build.reqTech)
     && ['uk_buffalo_1', 'uk_hurricane_2b', 'uk_spitfire_8', 'uk_beaufighter_10', 'cw21b_demon', 'brewster_b339c', 'p40e_kittyhawk_nl', 'ms406', 'potez_542'].every((k) => air[k]?.build && !air[k].build.dev && !air[k].build.reqTech)
@@ -2040,6 +2040,21 @@ try {
     && air.ms406.build.minYear === 1939
     && groundAll.uk_25pdr.build.minYear === 1940
     && groundAll.bofors_80_aa.build.minYear === 1936);
+  check('英蘭仏監査: グラディエーター混入なし・ハリケーンI/ブレニムI/O21級等を追加',
+    !air.uk_gladiator_2 && Boolean(air.uk_hurricane_1 && air.uk_blenheim_1 && air.seafire_mk3_fr)
+    && Boolean(ships.SHIP_CLASSES.uk_eagle_cv && ships.SHIP_CLASSES.uk_shoreham_sloop && ships.SHIP_CLASSES.o21_class && ships.SHIP_CLASSES.zwaardvisch_class));
+  check('英蘭仏監査: ハーミーズ魚雷なし・ネルソン魚雷なし・スーラバヤ主砲2門・ウェリントン雷撃可',
+    ships.SHIP_CLASSES.uk_hermes_cv.torpPower === 0 && ships.SHIP_CLASSES.uk_hermes_cv.airCap === 20
+    && ships.SHIP_CLASSES.uk_nelson_bb.torpPower === 0
+    && ships.SHIP_CLASSES.soerabaia.gunPower === 30 && /単装砲×2基/.test(ships.SHIP_CLASSES.soerabaia.armament.main)
+    && air.uk_wellington_14.canTorpedo === true && air.fokker_t4a.canTorpedo === true);
+  check('英蘭仏監査: 輸入補充がweaponKeyで選択しundefinedキーを生成しない配線',
+    aiSrc.includes('allowedFor(c.weaponKey)') && aiSrc.includes('ownGround[0].weaponKey')
+    && !aiSrc.includes('ownGround[0].itemKey'));
+  check('英蘭仏監査: 1935年東インド艦隊はトリンコマリー・旗艦プリモゲ・シンガポール沿岸砲',
+    stUK.fleets.find((f) => f.id === 'uk_1935_east_indies')?.dockedBaseId === 'trincomalee'
+    && frFleet.ships.some((sh) => sh.name === 'プリモゲ')
+    && stUK.bases.find((b) => b.id === 'singapore').groundUnits.some((u) => (u.equipment?.uk_15in_coastal || 0) > 0));
 } catch (e) { check('英蘭仏太平洋派遣兵器回帰', false, e.stack); }
 
 // 全体総点検 2026-12-15 回帰: 5系統監査の修正が再発しないことを確認する

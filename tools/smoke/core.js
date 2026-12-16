@@ -86,7 +86,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const names = st.fleets.flatMap((f) => f.ships.map((sh) => sh.name));
   check('提案1: 米戦艦・サラトガと英蘭豪仏タイ艦隊が在籍',
-    ['ペンシルベニア', 'サラトガ', 'サフォーク', 'ジャワ', 'オーストラリア', 'ラモット・ピケ', 'ラタナコーシン'].every((n) => names.includes(n)), names.join(','));
+    ['ペンシルベニア', 'サラトガ', 'サフォーク', 'ジャワ', 'オーストラリア', 'プリモゲ', 'ラタナコーシン'].every((n) => names.includes(n)), names.join(','));
   check('提案2: 建造中艦キュー（蒼龍・利根・ヨークタウン・長門改装）',
     ['蒼龍', '利根', '千歳', '鈴谷', '熊野', '神州丸', 'ヨークタウン', 'エンタープライズ', '長門', '陸奥'].every((n) => st.buildQueue.some((q) => q.shipName === n)));
   const hist = globalThis.SolomonHistorical;

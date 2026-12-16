@@ -1078,8 +1078,8 @@
           ambon: [{ id: 'knil_ambon', name: 'KNIL アンボン守備隊（モルッカ）', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { mannlicher_m95_set: 6, madsen_lmg: 5, schwarzlose_m12: 3, kust_75: 2 } }],
           sorong: [{ id: 'knil_sorong', name: 'KNIL ソロン小守備隊', owner: 'NL', category: 'infantry', manpower: 150, orgPct: 85, equipment: {} }],
           // 仏印軍は1939年初頭約30,000（歩兵29個大隊）。地図拠点へ25,000を集約し、トンキン・コーチシナへ重心を置く
-          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハイフォン・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 11000, orgPct: 92, equipment: { fr_rifle_set: 30, fr_fm2429: 24, fr_hotchkiss_m1914: 14, fr_81_mortar: 16, fr_75_mountain: 14, fr_105_mountain: 8, fr_138_coastal: 4, horse: 40, truck: 16 } }],
-          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ・カンボジア師団（サイゴン集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { fr_rifle_set: 24, fr_fm2429: 18, fr_hotchkiss_m1914: 12, fr_81_mortar: 12, fr_75_mountain: 10, fr_75_m1897: 8, fr_240_coastal: 3, horse: 30, truck: 16 } }],
+          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハイフォン・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 11000, orgPct: 92, equipment: { fr_rifle_set: 30, fr_fm2429: 24, fr_hotchkiss_m1914: 14, fr_81_mortar: 16, fr_75_mountain: 14, fr_105_mountain: 8, fr_138_coastal: 4, fr_renault_ft: 6, fr_white_laffly: 4, horse: 40, truck: 16 } }],
+          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ・カンボジア師団（サイゴン集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { fr_rifle_set: 24, fr_fm2429: 18, fr_hotchkiss_m1914: 12, fr_81_mortar: 12, fr_75_mountain: 10, fr_75_m1897: 8, fr_240_coastal: 3, fr_renault_ft: 6, fr_white_laffly: 4, horse: 30, truck: 16 } }],
           da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3500, orgPct: 90, equipment: { fr_rifle_set: 12, fr_fm2429: 10, fr_hotchkiss_m1914: 6, fr_65_mountain: 6, horse: 20 } }],
           vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { fr_rifle_set: 6, fr_fm2429: 5, fr_65_mountain: 4, horse: 20 } }],
           luang_prabang: [{ id: 'fr_laos_north', name: '仏印軍 北ラオス小守備隊', owner: 'FR', category: 'infantry', manpower: 700, orgPct: 82, equipment: {} }],
@@ -1131,6 +1131,9 @@
           madras: [{ id: 'uk_madras_cmd', name: '英印軍 マドラス地区', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 92, equipment: { uk_lee_enfield_set: 18, uk_vickers_berthier: 14, uk_vickers_mmg: 8, uk_18pdr: 8, horse: 30 } }],
           karachi: [{ id: 'uk_karachi_guard', name: '英印軍 カラチ守備隊', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { uk_lee_enfield_set: 14, uk_vickers_berthier: 10, uk_vickers_mmg: 6, uk_37in_mountain: 8, horse: 20, truck: 8 } }],
           lahore: [{ id: 'uk_lahore_dist', name: '英印軍 ラホール地区（パンジャーブ）', owner: 'UK', category: 'infantry', manpower: 8000, orgPct: 94, equipment: { uk_lee_enfield_set: 24, uk_vickers_berthier: 18, uk_vickers_mmg: 12, uk_3in_mortar: 12, uk_37in_mountain: 12, horse: 80, truck: 16 } }],
+          singapore: [{ id: 'uk_malaya_cmd', name: '英軍 マレー司令部（シンガポール要塞）', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { uk_lee_enfield_set: 14, uk_vickers_mmg: 8, uk_lewis_lmg: 10, uk_15in_coastal: 2, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
+          hong_kong: [{ id: 'uk_hongkong_cmd', name: '英軍 香港守備隊（要塞砲兵含む）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_lewis_lmg: 8, uk_92in_coastal: 2, uk_6in_coastal: 4 } }],
+          rangoon: [{ id: 'uk_burma_cmd', name: '英印軍 ビルマ地区（ラングーン）', owner: 'UK', category: 'infantry', manpower: 3000, orgPct: 90, equipment: { uk_lee_enfield_set: 12, uk_vickers_berthier: 10, uk_vickers_mmg: 6, uk_37in_mountain: 6, horse: 20 } }],
           colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
           trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: { uk_lee_enfield_set: 6, uk_vickers_mmg: 4, uk_6in_coastal: 4 } }],
           // 豪州軍（1935年は市民軍中心・常備は小規模。大都市集約は市民軍を含む）
@@ -1181,7 +1184,7 @@
         beiping: { hawk_2: 6 }, guangzhou: { cr32_fiat: 9 }, kunming: { hawk_2: 6 }, chongqing: { douglas_o2mc: 3 },
         // 米海軍: サンディエゴ艦上機・哨戒機、マニラ哨戒分遣隊
         pearl_harbor: { p2y_1: 6 }, san_diego: { f4b_4: 12, sbu_1: 12 }, manila: { p2y_1: 6 },
-        singapore: { singapore_3: 6, uk_vildebeest_3: 12 }, hong_kong: { uk_vildebeest_3: 6, uk_walrus: 3 },
+        singapore: { singapore_3: 6, uk_vildebeest_3: 12 }, hong_kong: { uk_vildebeest_3: 6 },
         // 日本陸軍航空（飛行連隊抜粋）: 立川・所沢=tokyo、各務原・明野=nagoya、大刀洗=kitakyushu
         tokyo: { type91_fighter: 18, type88_recon: 12, ki1_93_heavy: 6 },
         nagoya: { type91_fighter: 12, type92_recon: 9, ki2_93_twinlight: 9 },
@@ -1197,7 +1200,7 @@
         soerabaja: { fokker_t4: 6, dornier_wal: 6 },
         balikpapan: { dornier_wal: 3 },
         // 豪州（リッチモンド=sydney、ポイントクック/ラバートン=melbourne）
-        sydney: { westland_wapiti: 6 }, melbourne: { bristol_bulldog: 8, westland_wapiti: 6 }, karachi: { westland_wapiti: 6 }, delhi: { westland_wapiti: 6 },
+        sydney: { westland_wapiti: 6 }, melbourne: { bristol_bulldog: 8, westland_wapiti: 6 }, karachi: { westland_wapiti: 6 }, delhi: { westland_wapiti: 6, uk_hart_audax: 6 }, calcutta: { uk_vincent: 6 },
         // 仏印（バクマイ=hanoi、ビエンホア・カットライ=saigon）
         hanoi: { potez_25: 9 },
         saigon: { potez_25: 9, cams_37: 4 },
@@ -1339,16 +1342,18 @@
         // 英支那艦隊・第5巡洋戦隊（香港駐留）＋東インド艦隊（シンガポール駐留）
         mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 2400, [
           mkShip('ケント', 'uk_county_kent_ca'), mkShip('サフォーク', 'uk_county_kent_ca'), mkShip('バーウィック', 'uk_county_kent_ca'),
-          mkShip('カラドック', 'uk_c_class_cl'), mkShip('ダンカン', 'uk_cd_dd'), mkShip('ダイアモンド', 'uk_cd_dd'), mkShip('テネドス', 'uk_vw_dd'),
+          mkShip('コーンウォール', 'uk_county_kent_ca'), mkShip('ハーミーズ', 'uk_hermes_cv'),
+          mkShip('カラドック', 'uk_c_class_cl'), mkShip('スカウト', 'uk_vw_dd'), mkShip('テネドス', 'uk_vw_dd'), mkShip('スラシアン', 'uk_vw_dd'),
           mkShip('クリケット', 'uk_insect_gunboat')
         ]),
         mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'uk_odin_ss'), mkShip('オサイリス', 'uk_odin_ss')]),
-        mkFleet('uk_1935_east_indies', '英東インド艦隊（シンガポール駐留）', '東インド艦隊', 'UK', 'CL', 'double_column', 'singapore', 2000, [
-          mkShip('デスパッチ', 'uk_danae_cl'), mkShip('ダーバン', 'uk_danae_cl'), mkShip('スラシアン', 'uk_vw_dd')
+        mkFleet('uk_1935_east_indies', '英東インド艦隊（トリンコマリー駐留）', '東インド艦隊', 'UK', 'CA', 'double_column', 'trincomalee', 2000, [
+          mkShip('ノーフォーク', 'uk_county_london_ca'), mkShip('ホーキンス', 'uk_hawkins_ca'),
+          mkShip('エメラルド', 'uk_emerald_cl'), mkShip('コロンボ', 'uk_c_class_cl'), mkShip('ショアハム', 'uk_shoreham_sloop')
         ]),
         // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー）
         mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
-          mkShip('ジャワ', 'java_class'), mkShip('ファン・ガレン', 'admiralen_group1'),
+          mkShip('ジャワ', 'java_class'), mkShip('ファン・ガレン', 'admiralen_group2'),
           mkShip('ヴィッテ・デ・ヴィット', 'admiralen_group2'), mkShip('バンケルト', 'admiralen_group2'),
           mkShip('スンバ', 'soemba'), mkShip('ペリカーン', 'pelikaan')
         ]),
@@ -1358,10 +1363,10 @@
           mkShip('オーストラリア', 'pensacola_ca'), mkShip('キャンベラ', 'pensacola_ca'),
           mkShip('スチュアート', 'kamikaze_dd'), mkShip('ヴァンパイア', 'kamikaze_dd'), mkShip('アルバトロス', 'av_kamikawa')
         ]),
-        // 仏印艦隊（サイゴン。ラモット・ピケの旗艦就任は1936年1月で約1年の前倒し）
+        // 仏印艦隊（サイゴン。1935年1月の旗艦はプリモゲ、ラモット・ピケ就任は1936年1月）
         mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, [
-          mkShip('ラモット・ピケ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
-          mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat')
+          mkShip('プリモゲ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
+          mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat'), mkShip('アルギュス', 'argus_gunboat')
         ]),
         // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [

@@ -168,9 +168,13 @@
     const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side).length;
     if (totalShips + queuedShips >= maxTotalShips) return;
 
-    const roleOrder = transportShips < desiredTransportShips
-      ? [...transportRoles, ...(doctrine.shipPriority || [])]
-      : (doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB']);
+    let transportCountNow = transportShips;
+    const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, SS: 4, PB: 4, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, TP: desiredTransportShips };
+    const roleCounts = {};
+    ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
+      .forEach((sh) => { const r = shipApi.SHIP_CLASSES[sh.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; }));
+    (strategicState.buildQueue || []).filter((q) => q.owner === side)
+      .forEach((q) => { const r = shipApi.SHIP_CLASSES[q.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; });
     // カタログ拡充後も末尾・最新型だけへ偏らないよう、能力・費用・年代・保有数で選ぶ。
     const shipCountByClass = {};
     ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
@@ -194,13 +198,23 @@
       const queuedHere = (strategicState.buildQueue || []).filter((q) => q.baseId === dy.id).length;
       const maxSlots = atWar ? 3 : 1;
       if (queuedHere >= maxSlots) continue;
-      if ((dy.iron || 0) < 260 || (dy.heavyOil || 0) < 180 || (dy.cement || 0) < 140) continue;
 
       let chosen = null;
+      const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
+      const roleOrder = [...new Set([...transportRoles, ...priority, ...Object.keys(roleTargets)])]
+        .sort((a, b) => {
+          const deficit = (r) => (roleTargets[r] ?? 2) - (roleCounts[r] || 0)
+            + (transportRoles.includes(r) && transportCountNow < desiredTransportShips ? 10 : 0)
+            + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
+          return deficit(b) - deficit(a);
+        });
       for (const role of roleOrder) {
+        const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
         const matches = catalog.filter((c) => {
           const r = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
-          return r === role && (dy.iron || 0) >= (c.resourceCost?.iron || 150) && (dy.heavyOil || 0) >= (c.resourceCost?.heavyOil || 100);
+          return r === role && (shipCountByClass[c.classKey] || 0) < classCap
+            && (dy.iron || 0) >= (c.resourceCost?.iron || 150) && (dy.heavyOil || 0) >= (c.resourceCost?.heavyOil || 100)
+            && (dy.cement || 0) >= (c.resourceCost?.cement || 80);
         });
         if (matches.length) {
           // 輸送系は揚陸能力（舟艇搭載数・貨物量）の高い艦級を優先する
@@ -215,10 +229,14 @@
           break;
         }
       }
-      if (!chosen && totalShips < 18) chosen = catalog.slice().sort((a, b) => shipScore(b) - shipScore(a))[0];
       if (chosen) {
         const res = econ.startShipConstruction?.(strategicState, dy, chosen.classKey);
-        if (res?.ok !== false) shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
+        if (res?.ok !== false) {
+          shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
+          const chosenRole = shipApi.SHIP_CLASSES[chosen.classKey]?.role;
+          if (chosenRole) roleCounts[chosenRole] = (roleCounts[chosenRole] || 0) + 1;
+          if (transportRoles.includes(chosenRole)) transportCountNow += 1;
+        }
       }
     }
   }
@@ -309,6 +327,7 @@
         let left = Math.floor(cnt || 0);
         if (left <= 0) return;
         const cat = groundApi?.GROUND_WEAPON_TYPES?.[weaponKey]?.category;
+        if (!cat) { delete pool.weapons[weaponKey]; return; }
         const allowed = stockApi.EQUIP_UNIT_CATEGORIES?.[cat] || null;
         (strategicState.bases || []).filter(deployableBase).forEach((b) => {
           (b.groundUnits || []).filter((u) => u.owner === side && !u.marching
@@ -331,6 +350,30 @@
         if (left <= 0) delete pool.weapons[weaponKey]; else pool.weapons[weaponKey] = left;
       });
     };
+    // 旧式機の置換: 新型がプールへ届いた分だけ7年以上前の機種を退役させて配備枠を作る。
+    // 先に退役だけ進めて航空戦力が崩壊しないよう、退役数はプール在庫で上限を切る。
+    if (allowOrder && prodBases.length) {
+      const yearNow = strategicState.eraYear || 1935;
+      let retireBudget = Math.min(12, Object.values(pool.aircraft || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
+      (strategicState.bases || []).filter((b) => b.owner === side && deployableBase(b)).forEach((b) => {
+        Object.entries(b.airUnits || {}).forEach(([k, n]) => {
+          if (retireBudget <= 0 || !(n > 0)) return;
+          const sp = airApi?.AIRCRAFT_TYPES?.[k];
+          if (!sp || (sp.build?.minYear || 1935) > yearNow - 7) return;
+          const newerExists = airCat.some((c) => c.airKey !== k
+            && airApi?.AIRCRAFT_TYPES?.[c.airKey]?.category === sp.category
+            && (c.minYear || 1935) >= yearNow - 3);
+          if (!newerExists) return;
+          const retire = Math.min(retireBudget, Math.floor(n));
+          if (retire > 0) {
+            b.airUnits[k] -= retire;
+            if (b.airUnits[k] <= 0) delete b.airUnits[k];
+            retireBudget -= retire;
+            factionAirRoom += retire;
+          }
+        });
+      });
+    }
     deployAircraftFromPool();
     deployWeaponsFromPool();
     if (!allowOrder || !prodBases.length) return;
@@ -339,7 +382,10 @@
     const queued = (strategicState.factoryQueue || []).filter((q) => q.owner === side);
     const queuedAir = queued.filter((q) => q.kind === 'aircraft').reduce((a, q) => a + (q.lotSize || 0), 0);
     const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
-    const airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir);
+    const obsoleteAir = (strategicState.bases || []).filter((b) => b.owner === side)
+      .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
+        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - 7) ? Math.max(0, n || 0) : 0), 0), 0);
+    const airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(24, obsoleteAir);
     const airRoleShare = { fighter: 0.38, diveBomber: 0.18, torpedoBomber: 0.16, levelBomber: 0.18, recon: 0.10 };
     const airByRole = {}, airByItem = {};
     const addAirCount = (key, n) => {
@@ -647,14 +693,14 @@
         // 既存装備がなければ自陣営カタログ（解禁済み）から選ぶ。蘭仏固有装備が輸入で届く経路。
         // 自陣営カタログが無い陣営（豪州等）は従来の既定装備にフォールバックする。
         const ownGround = (world.getAvailableGroundCatalog?.(strategicState, side) || [])
-          .filter((c) => allowedFor(c.itemKey))
+          .filter((c) => allowedFor(c.weaponKey))
           .sort((a, b) => {
-            const ga = groundApi?.GROUND_WEAPON_TYPES?.[a.itemKey] || {}, gb = groundApi?.GROUND_WEAPON_TYPES?.[b.itemKey] || {};
+            const ga = groundApi?.GROUND_WEAPON_TYPES?.[a.weaponKey] || {}, gb = groundApi?.GROUND_WEAPON_TYPES?.[b.weaponKey] || {};
             const score = (g) => (g.softAttack || 0) + (g.hardAttack || 0) + (g.airAttack || 0) + (g.coastalAttack || 0) * 0.5
               + Math.max(0, 6 - Math.max(0, yearNow - (g.build?.minYear || 1935)) * 1.2);
             return score(gb) - score(ga);
           });
-        key = suitable.length ? suitable[0][0] : (ownGround.length ? ownGround[0].itemKey : defaultKey);
+        key = suitable.length ? suitable[0][0] : (ownGround.length ? ownGround[0].weaponKey : defaultKey);
         if (allowedFor(key)) toUnit = Math.max(0, Math.min(3, equipmentCapOf(unit) - equipmentTotalOf(unit)));
         if (toUnit > 0) {
           unit.equipment[key] = (unit.equipment[key] || 0) + toUnit;

@@ -357,12 +357,12 @@ try {
   (() => {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     st.factoryQueue = [{ baseId: 'tokyo', itemKey: 'zero_21', lotSize: 'x' }, null, { foo: 1 }];
-    st.stockpileBySide = { US: { aircraft: { f4f4: -3, pby: 5.7 }, weapons: null } };
+    st.stockpileBySide = { US: { aircraft: { f4f4: -3, pby_5: 5.7, undefined: 12 }, weapons: null } };
     const raw = api.exportStrategicSaveData(st);
     const back = api.importStrategicSaveData(raw);
     check('監査: 旧セーブ工場ジョブ・全陣営プール正規化',
       back.factoryQueue.length === 1 && back.factoryQueue[0].owner === 'JP' && back.factoryQueue[0].lotSize > 0
-      && back.stockpileBySide.US.aircraft.pby === 5 && !back.stockpileBySide.US.aircraft.f4f4,
+      && back.stockpileBySide.US.aircraft.pby_5 === 5 && !back.stockpileBySide.US.aircraft.undefined && !back.stockpileBySide.US.aircraft.f4f4,
       JSON.stringify({ q: back.factoryQueue, pool: back.stockpileBySide.US }));
   })();
   // 研究候補0警告抑制

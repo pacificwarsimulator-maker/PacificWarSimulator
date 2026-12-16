@@ -13,19 +13,23 @@
         ? world.createInitialStockpile(strategicState.playerSide || 'JP', strategicState.eraYear || 1935)
         : { aircraft: {}, weapons: {} };
     }
-    const normBucket = (bucket) => {
+    const normBucket = (bucket, validKeys) => {
       if (!bucket || typeof bucket !== 'object') return {};
       Object.keys(bucket).forEach((k) => {
         const v = Math.floor(Number(bucket[k]));
-        if (!Number.isFinite(v)) delete bucket[k]; else bucket[k] = Math.max(0, v);
+        // 未知キー（旧セーブの削除済み兵器・"undefined"等）は除去し、配備で拡散させない
+        if (!Number.isFinite(v) || (validKeys && Object.keys(validKeys).length && !validKeys[k])) delete bucket[k];
+        else bucket[k] = Math.max(0, v);
       });
       return bucket;
     };
-    strategicState.stockpile.aircraft = normBucket(strategicState.stockpile.aircraft);
-    strategicState.stockpile.weapons = normBucket(strategicState.stockpile.weapons);
+    const validAir = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
+    const validGround = global.SolomonGround?.GROUND_WEAPON_TYPES || null;
+    strategicState.stockpile.aircraft = normBucket(strategicState.stockpile.aircraft, validAir);
+    strategicState.stockpile.weapons = normBucket(strategicState.stockpile.weapons, validGround);
     if (!Array.isArray(strategicState.factoryQueue)) strategicState.factoryQueue = [];
     // 工場ジョブ正規化（旧セーブ: owner欠落はプレイヤー、lotSize欠落は既定ロット）
-    strategicState.factoryQueue = strategicState.factoryQueue.filter((q) => q && typeof q === 'object' && q.itemKey);
+    strategicState.factoryQueue = strategicState.factoryQueue.filter((q) => q && typeof q === 'object' && q.itemKey && (!validAir || !validGround || validAir[q.itemKey] || validGround[q.itemKey]));
     strategicState.factoryQueue.forEach((q) => {
       if (!q.owner) q.owner = strategicState.playerSide || 'JP';
       if (!['aircraft', 'ground'].includes(q.kind)) q.kind = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey] ? 'aircraft' : 'ground';
@@ -40,8 +44,8 @@
     if (!strategicState.stockpileBySide || typeof strategicState.stockpileBySide !== 'object') strategicState.stockpileBySide = {};
     Object.values(strategicState.stockpileBySide).forEach((pool) => {
       if (!pool || typeof pool !== 'object') return;
-      pool.aircraft = normBucket(pool.aircraft);
-      pool.weapons = normBucket(pool.weapons);
+      pool.aircraft = normBucket(pool.aircraft, validAir);
+      pool.weapons = normBucket(pool.weapons, validGround);
     });
     strategicState.stockpileBySide[strategicState.playerSide || 'JP'] = strategicState.stockpile;
     return strategicState.stockpile;
