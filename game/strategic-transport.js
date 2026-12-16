@@ -985,7 +985,7 @@
     if (source.dockedBaseId !== route.fromBaseId && source.dockedBaseId !== route.toBaseId) {
       const b1 = (strategicState.bases || []).find((b) => b.id === route.fromBaseId);
       const b2 = (strategicState.bases || []).find((b) => b.id === route.toBaseId);
-      return { ok: false, reason: `船団の寄港地（${b1?.short || route.fromBaseId}／${b2?.short || route.toBaseId}）で待機していないため合流できません。寄港地へ回航するか、都度輸送で送ってください。` };
+      return { ok: false, reason: `現在${dockBase.short}で待機中です。船団の寄港地（${b1?.short || route.fromBaseId}／${b2?.short || route.toBaseId}）で待機していないため合流できません。寄港地へ回航するか、都度輸送・新規定期航路で送ってください（新規航路は待機港が積出港になります）。` };
     }
     ship.pendingConvoyRouteId = route.id;
     delete ship.pendingDetach;
@@ -1039,11 +1039,15 @@
     }
     const base = (strategicState.bases || []).find((b) => b.id === (source.dockedBaseId || params.fromBaseId));
     if (!base) return { ok: false, reason: '入港先の港が見つかりません。' };
+    // 積出港が待機港と違う場合はエラーで止めず、待機港へ自動で合わせる。
+    // 揚陸港が待機港だった場合は、選んでいた2港を入れ替えて航路を成立させる。
+    let toBaseId = params.toBaseId, fromAdjusted = null;
     if (source.dockedBaseId && params.fromBaseId && params.fromBaseId !== source.dockedBaseId) {
-      return { ok: false, reason: `積出港は待機港（${base.short}）に合わせてください。別の港から積む場合は先に回航するか、積出港を変更してください。` };
+      fromAdjusted = { requestedFromBaseId: params.fromBaseId, fromBaseId: base.id, swapped: false };
+      if (toBaseId === base.id) { toBaseId = params.fromBaseId; fromAdjusted.swapped = true; }
     }
     // 切り離し前に航路条件を全検証する（失敗時の副作用防止）
-    const toBase = (strategicState.bases || []).find((b) => b.id === params.toBaseId);
+    const toBase = (strategicState.bases || []).find((b) => b.id === toBaseId);
     if (!toBase || toBase.id === base.id) return { ok: false, reason: '積出拠点と揚陸拠点を異なる港湾に指定してください。' };
     if (base.isPort === false || base.riverPort || (base.portLv || 0) <= 0
       || toBase.isPort === false || toBase.riverPort || (toBase.portLv || 0) <= 0) {
@@ -1067,9 +1071,10 @@
     }
     delete ship.pendingConvoyRouteId;
     delete ship.pendingDetach;
-    const r = createAutoConvoyRoute(strategicState, { ...params, fromBaseId: base.id, fleetId: fleet.id, owner: source.owner });
+    const r = createAutoConvoyRoute(strategicState, { ...params, fromBaseId: base.id, toBaseId, fleetId: fleet.id, owner: source.owner });
     if (!r.ok) return r;
-    return { ...r, shipName: ship.name, fleetId: fleet.id };
+    if (fromAdjusted) { fromAdjusted.fromShort = base.short; fromAdjusted.toShort = toBase.short; }
+    return { ...r, shipName: ship.name, fleetId: fleet.id, ...(fromAdjusted ? { fromAdjusted } : {}) };
   }
 
   function joinPendingConvoyShips(strategicState, route, baseId, logs = []) {

@@ -685,20 +685,22 @@
       const waitingShips = api.listUnassignedTransportShips ? api.listUnassignedTransportShips(strategicState, side) : [];
       const waitingEscorts = api.listUnassignedEscortShips ? api.listUnassignedEscortShips(strategicState, side) : [];
       const waitingHtml = waitingShips.length
-        ? `<div class="box" style="border-color:#f59e0b;"><b>港で待機中の輸送船（未配備 ${waitingShips.length}隻）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">建造した輸送船はここに待機します。既存航路へ増強配備（寄港地で待機していれば船団入港時に合流）、または下の航路設定で都度輸送（片道）・新規定期航路へ配備できます。</div>` +
+        ? `<div class="box" style="border-color:#f59e0b;"><b>港で待機中の輸送船（未配備 ${waitingShips.length}隻）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">建造した輸送船はここに待機します。既存航路へ増強配備（寄港地で待機していれば船団入港時に合流）、または都度輸送（片道）・新規定期航路へ配備できます。新規航路の積出港は待機港へ自動で合わせ、揚陸港・品目は下の航路設定が使われます。</div>` +
           waitingShips.map((w) => {
             const base = (strategicState.bases || []).find((b) => b.id === w.baseId);
             const sc = window.SolomonShips?.SHIP_CLASSES?.[w.classKey];
             const routeBtns = w.pendingRouteId ? '' : activeConvoys
               .filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId)
               .map((ac) => `<button type="button" class="chip ok" data-assign-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}|${ac.id}">→ ${ac.name}へ配備</button>`).join('');
-            const newBtns = w.pendingRouteId ? '' : `<button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|oneway">都度輸送（片道）へ配備</button><button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|regular">新規定期航路へ配備</button>`;
-            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${newBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div></div>`;
+            const newBtns = w.pendingRouteId ? '' : `<button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|oneway">都度輸送（${base?.short || w.baseId}発・片道）へ配備</button><button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|regular">新規定期航路（${base?.short || w.baseId}発）へ配備</button>`;
+            const noRouteHint = !w.pendingRouteId && !routeBtns && activeConvoys.length
+              ? `<div style="font-size:9.5px;color:#fde68a;">既存航路の寄港地と待機港（${base?.short || w.baseId}）が合わないため増強配備ボタンは出ていません。新規航路ならこのまま配備できます。</div>` : '';
+            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${newBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div>${noRouteHint}</div>`;
           }).join('') + `</div>`
         : '';
       const formHtml = (tpFleets.length || waitingShips.length) && portBases.length >= 2
         ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き 海上輸送航路の設定:</b><div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
-          (tpFleets.length ? `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` : '<div style="font-size:9.5px;color:#fde68a;">待機中の輸送船を配備する場合は、上の待機船一覧のボタンを使ってください（下の積出港・揚陸港・品目設定が使われます）。</div>') +
+          (tpFleets.length ? `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` : '<div style="font-size:9.5px;color:#fde68a;">待機中の輸送船を配備する場合は、上の待機船一覧のボタンを使ってください（積出港は待機港へ自動で合わせ、揚陸港・品目は下の設定が使われます）。</div>') +
           `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
           `<div>輸送品目プリセット: ${mkSelect('ac-preset', SEA_CONVOY_PRESETS.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
           `<div id="ac-custom-box" style="padding:4px 6px;background:rgba(10,24,40,0.7);border-radius:4px;font-size:10px;">` +
@@ -716,7 +718,9 @@
             const routeBtns = w.pendingRouteId ? '' : activeConvoys
               .filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId)
               .map((ac) => `<button type="button" class="chip ok" data-assign-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}|${ac.id}">→ ${ac.name}へ護衛配備</button>`).join('');
-            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div></div>`;
+            const noRouteHint = !w.pendingRouteId && !routeBtns
+              ? `<div style="font-size:9.5px;color:#fde68a;">寄港地が待機港（${base?.short || w.baseId}）と合う航路がありません。護衛艦は既存航路への増強配備のみ可能なため、寄港地へ回航するか、輸送船の新規航路を作ってからその寄港地で待機させてください。</div>` : '';
+            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div>${noRouteHint}</div>`;
           }).join('') + `</div>` : '';
       contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。輸送船を増やすほど1便の輸送量が増え、遅い船を入れると船団速度はその船に合わせられます。護衛艦を編入すると損失リスクが下がります。</div>${activeListHtml}${waitingHtml}${escortHtml}${formHtml}`;
     }
@@ -750,7 +754,16 @@
     });
     bindAll(body, 'data-assign-new', (val) => {
       const [fleetId, shipNameEnc, mode] = val.split('|');
-      if (!$('ac-from') || !$('ac-to') || !$('ac-preset')) return addStratLog('先に積出港・揚陸港・品目を設定してください。');
+      if (!$('ac-from') || !$('ac-to') || !$('ac-preset')) return addStratLog('揚陸港・品目の設定欄が見つかりません。モーダルを開き直してください。');
+      // 積出港は待機港へ自動で合わせる（揚陸港が待機港なら選んでいた2港を入れ替える）
+      const srcFleet = (strategicState.fleets || []).find((f) => f.id === fleetId);
+      let adjustedNote = '';
+      if (srcFleet?.dockedBaseId && $('ac-from').value !== srcFleet.dockedBaseId) {
+        const dockBase = (strategicState.bases || []).find((b) => b.id === srcFleet.dockedBaseId);
+        if ($('ac-to').value === srcFleet.dockedBaseId) $('ac-to').value = $('ac-from').value;
+        $('ac-from').value = srcFleet.dockedBaseId;
+        adjustedNote = `積出港を待機港（${dockBase?.short || srcFleet.dockedBaseId}）に合わせて`;
+      }
       const oneWay = mode === 'oneway';
       const preset = SEA_CONVOY_PRESETS.find((p) => p.key === $('ac-preset').value) || SEA_CONVOY_PRESETS[0];
       const outRes = preset.out || Array.from(body.querySelectorAll('.ac-out-cb:checked')).map((el) => el.value);
@@ -761,7 +774,7 @@
         outboundResources: outRes, returnResources: retRes, oneWay
       });
       if (!r.ok) return addStratLog(`配備不可: ${r.reason}`);
-      addStratLog(`【輸送船配備】${r.shipName}を${oneWay ? '都度輸送（片道）' : '定期航路'}「${r.route.name}」へ配備しました。`, 'tech');
+      addStratLog(`【輸送船配備】${adjustedNote}${r.shipName}を${oneWay ? '都度輸送（片道）' : '定期航路'}「${r.route.name}」へ配備しました。`, 'tech');
       renderAutoConvoyModal(ctxObj); updateAll();
     });
     bindAll(body, 'data-del-landconvoy', (id) => {

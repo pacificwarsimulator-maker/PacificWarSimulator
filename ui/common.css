@@ -22,6 +22,7 @@ header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px cal
 .hdr-btn.dock-btn { border-color: #38bdf8; color: #bae6fd; }
 .hdr-btn.pool-btn { border-color: #52c41a; color: #b7eb8f; }
 .hdr-btn.convoy-btn { border-color: #2dd4bf; color: #99f6e4; }
+.hdr-btn.fullscreen-btn { border-color: #a78bfa; color: #ddd6fe; }
 .hdr-btn.combat-alert { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; }
 .hdr-btn.return-strat { background: #3b2609; border-color: #ffd166; color: #fff3c4; }
 
@@ -347,9 +348,13 @@ canvas:active { cursor: grabbing; }
 /* スクリーンショット監査 2026-12-16: 横画面ヘッダー・パネル見出し */
 @media (max-width: 1100px) {
   header { gap: 3px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); }
-  .header-nav { gap: 3px; }
-  .hdr-btn, .next-btn, .next-turn-btn { padding: 6px 5px; font-size: 10.5px; }
+  .header-nav { gap: 2px; }
+  .hdr-btn, .next-btn, .next-turn-btn { padding: 6px 4px; font-size: 10.5px; }
   .date-badge { padding: 2px 4px; font-size: 9.5px; }
+}
+@media (max-width: 900px) {
+  .hdr-btn, .next-btn, .next-turn-btn { padding: 6px 3px; font-size: 10px; }
+  .date-badge { padding: 2px 3px; font-size: 9px; }
 }
 .panel-title { position: sticky; top: -6px; z-index: 4; background: #0a1929; padding-top: 2px; }
 .log-filter-btn, .cat-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

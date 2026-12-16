@@ -83,9 +83,13 @@
     const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
     const syncBtn = () => {
       const on = Boolean(getFsEl());
-      btn.textContent = on ? '✕' : '[ ]';
+      btn.textContent = on ? '全画面解除' : '全画面';
+      btn.title = on ? '全画面表示を解除して通常表示に戻す' : '全画面表示にする';
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.classList.toggle('active', on);
     };
+    syncBtn();
     btn.onclick = async () => {
       const root = document.documentElement;
       try {

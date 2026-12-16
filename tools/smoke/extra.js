@@ -737,6 +737,37 @@ try {
       { name: 'APD1', classKey: 'apd_us' }, { name: 'APD2', classKey: 'apd_us' }] });
     check('輸送船配備監査: APDは護衛に二重計上されない',
       info.transportCount === 2 && info.escortCount === 0, JSON.stringify(info));
+    // 積出港が待機港と違ってもエラーにせず自動で合わせる（スクショ再現: 横須賀待機・積出=大連）
+    const st4 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st4);
+    const wait4 = tp.listUnassignedTransportShips(st4, 'JP');
+    const yoko = st4.bases.find((b) => b.id === 'yokosuka');
+    const f4 = st4.fleets.find((fl) => fl.id === wait4[0].fleetId);
+    f4.dockedBaseId = 'yokosuka'; f4.lat = yoko.lat; f4.lon = yoko.lon;
+    const auto = tp.createConvoyRouteForShip(st4, { fleetId: wait4[0].fleetId, shipName: wait4[0].shipName,
+      fromBaseId: 'dalian', toBaseId: 'kitakyushu', outboundResources: ['ironOre'], returnResources: [], oneWay: true });
+    check('輸送船配備UX: 積出港不一致でも待機港へ自動調整して配備できる',
+      auto.ok && auto.route.fromBaseId === 'yokosuka' && auto.route.toBaseId === 'kitakyushu'
+      && auto.fromAdjusted?.fromShort === '横須賀', JSON.stringify(auto));
+    // 揚陸港が待機港なら2港を入れ替える
+    const wait5 = tp.listUnassignedTransportShips(st4, 'JP');
+    if (wait5.length) {
+      const f5 = st4.fleets.find((fl) => fl.id === wait5[0].fleetId);
+      f5.dockedBaseId = 'yokosuka'; f5.lat = yoko.lat; f5.lon = yoko.lon;
+      const swap = tp.createConvoyRouteForShip(st4, { fleetId: wait5[0].fleetId, shipName: wait5[0].shipName,
+        fromBaseId: 'dalian', toBaseId: 'yokosuka', outboundResources: ['ironOre'], returnResources: [], oneWay: false });
+      check('輸送船配備UX: 揚陸港が待機港なら2港を入れ替えて配備できる',
+        swap.ok && swap.route.fromBaseId === 'yokosuka' && swap.route.toBaseId === 'dalian'
+        && swap.fromAdjusted?.swapped === true, JSON.stringify(swap));
+    }
+    // 全画面ボタンは文字ラベル（両画面＋状態連動）
+    const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+    const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const commonSrc = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
+    check('全画面ボタン: 文字ラベルで状態が分かる',
+      stratHtml2.includes('id="fullscreen-btn"') && stratHtml2.includes('>全画面</button>')
+      && idxHtml2.includes('>全画面</button>') && commonSrc.includes("'全画面解除' : '全画面'")
+      && !stratHtml2.includes('>[ ]</button>') && !idxHtml2.includes('>[ ]</button>'));
   })();
 } catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
 
