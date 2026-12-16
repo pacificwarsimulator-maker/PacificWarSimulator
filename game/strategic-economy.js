@@ -997,7 +997,7 @@
     if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
     // 英国オフマップ化: 東洋造船所（シンガポール・香港・トリンコマリー・ボンベイ等）では
     // 小艦艇のみ建造可。主力艦・巡洋艦・駆逐艦・潜水艦は英国本土枠で建造し回航する。
-    if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipRole?.(shipApi.SHIP_CLASSES[classKey]?.role))) {
+    if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipClass?.(classKey))) {
       return { ok: false, reason: `${base.short}では小艦艇（哨戒艦・護衛艦・輸送艦）のみ建造できます。主力艦等は英国本土で建造され、船腹を使って東洋へ回航されます。` };
     }
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {

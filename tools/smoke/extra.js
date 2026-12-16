@@ -506,6 +506,51 @@ try {
     check('英オフマップ: フィールド欠落旧セーブでも要約が動く',
       Boolean(ai.ukOffmapSummary(back).eraLabel));
   })();
+  (() => {
+    // 監査回帰: 輸送容量不足でも永久停止しない（部分輸送）・未知キー除去・発注検証
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1942; st.eraMonth = 3;
+    globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+    const airEntry = world.getAvailableAircraftCatalog(st, 'UK').find((c) => c.airKey === 'uk_buffalo_1');
+    const ordered = ai.startUkOffmapJob(st, 'aircraft', airEntry);
+    st.historical.shipping.UK.cargo = 2000000; // 同時容量4,080t < ロット10,800t
+    for (let i = 0; i < 120; i++) ai.processUkOffmap(st, [], 3);
+    const job = st.ukOffmap.queue[0];
+    check('英オフマップ監査: 容量不足ロットが部分輸送で進む（デッドロックなし）',
+      ordered.ok && (!job || job.daysLeft < (job.transitTotalDays || 999)),
+      JSON.stringify(job));
+    st.ukOffmap.queue.push({ id: 'bad1', kind: 'aircraft', itemKey: 'nonexistent_xyz', lotSize: 6, phase: 'transit', daysLeft: 0 });
+    st.ukOffmap.queue.push({ id: job?.id || 'dup', kind: 'ground', itemKey: 'uk_lee_enfield_set', lotSize: 4, phase: 'transit', daysLeft: 0 });
+    ai.ensureUkOffmap(st);
+    check('英オフマップ監査: 未知キー・軽装備ジョブを除去しプールを汚さない',
+      !st.ukOffmap.queue.some((j) => j.itemKey === 'nonexistent_xyz' || j.itemKey === 'uk_lee_enfield_set')
+      && !(st.stockpileBySide?.UK?.aircraft?.nonexistent_xyz),
+      JSON.stringify(st.ukOffmap.queue.map((j) => j.itemKey)));
+    const st35 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    check('英オフマップ監査: 将来機種・未知艦級・現地小艦艇の本土枠発注を拒否',
+      ai.startUkOffmapJob(st35, 'aircraft', { airKey: 'uk_seafire_l3', lotSize: 12, buildDays: 24 }).ok === false
+      && ai.startUkOffmapJob(st35, 'ship', { classKey: 'nope_bb', buildDays: 100 }).ok === false
+      && ai.startUkOffmapJob(st35, 'ship', { classKey: 'uk_insect_gunboat', buildDays: 60 }).ok === false);
+    const sg = st.bases.find((b) => b.id === 'singapore');
+    st.eraYear = 1944;
+    check('英オフマップ監査: モニターはPB分類でも現地建造不可',
+      econ.startShipConstruction(st, sg, 'uk_roberts_monitor').ok === false
+      && ai.isUkLocalShipClass('uk_roberts_monitor') === false
+      && ai.isUkLocalShipClass('uk_insect_gunboat') === true);
+    const stEta = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stEta.eraYear = 1942; stEta.eraMonth = 3;
+    globalThis.SolomonHistorical.ensureHistoricalSystems(stEta);
+    ai.startUkOffmapJob(stEta, 'aircraft', world.getAvailableAircraftCatalog(stEta, 'UK').find((c) => c.airKey === 'uk_buffalo_1'));
+    stEta.historical.shipping.UK.cargo = 0;
+    for (let i = 0; i < 40; i++) ai.processUkOffmap(stEta, [], 3);
+    check('英オフマップ監査: 船腹ゼロ時のETAは目安なし（null）',
+      ai.ukOffmapSummary(stEta).queue[0]?.etaDays === null,
+      JSON.stringify(ai.ukOffmapSummary(stEta).queue));
+    const stPort = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    check('英オフマップ監査: 1942年4月前はシンガポール、後はトリンコマリーが到着港',
+      ai.ukOffmapArrivalPort(stPort)?.id === 'singapore'
+      && (stPort.eraYear = 1942, stPort.eraMonth = 6, ai.ukOffmapArrivalPort(stPort)?.id === 'trincomalee'));
+  })();
 } catch (e) { check('英オフマップ回帰', false, e.stack); }
 
 };
