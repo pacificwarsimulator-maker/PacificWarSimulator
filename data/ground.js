@@ -355,7 +355,35 @@
     ["fr_20_oerlikon", "20mmエリコン高射機関砲", "antiAir", 1, { owner: "FR", airAttack: 10, softAttack: 5, defense: 5, speedMul: 0.85, towWeight: 1, note: "連隊防空小隊に少数のみ配備", build: mkGroundBuild(1940, 8, 18, [58, 98, 82], [20, 33, 28]) }],
     ["fr_13_2_aa", "13.2mmホチキス高射機関銃", "antiAir", 1, { owner: "FR", airAttack: 7, softAttack: 5, defense: 5, speedMul: 0.85, towWeight: 1, note: "基地・艦艇防空の補助機関銃", build: mkGroundBuild(1935, 8, 15, [45, 78, 65], [15, 27, 22]) }],
     ["renault_ue", "ルノーUE装甲輸送車", "armor", 1, { owner: "FR", softAttack: 3, hardAttack: 1, armor: 2, defense: 4, speedMul: 0.95, note: "機動分遣隊の輸送用装甲車", build: mkGroundBuild(1940, 8, 15, [58, 78, 88], [20, 27, 30]) }],
-    ["panhard_178b", "パナール178B装甲車", "armor", 2, { owner: "FR", softAttack: 8, hardAttack: 9, armor: 4, speedMul: 0.95, note: "戦後生産型。数十両が仏印へ派遣", build: mkGroundBuild(1946, 6, 21, [98, 122, 138], [33, 41, 47]) }]
+    ["panhard_178b", "パナール178B装甲車", "armor", 2, { owner: "FR", softAttack: 8, hardAttack: 9, armor: 4, speedMul: 0.95, note: "戦後生産型。数十両が仏印へ派遣", build: mkGroundBuild(1946, 6, 21, [98, 122, 138], [33, 41, 47]) }],
+    ["au_lee_enfield_set","リー・エンフィールド小銃装備セット（豪州）","infantryWeapon",1,{owner:"AU",softAttack:4,defense:4,speedMul:1,note:"豪州市民軍・AIF歩兵の標準小銃装備",build:mkGroundBuild(1935,20,12,[35,60,50],[12,20,17])}],
+    ["au_vickers_mmg","ヴィッカース重機関銃（豪州）","infantryWeapon",1,{owner:"AU",softAttack:6,defense:8,speedMul:1,note:"豪州歩兵大隊の重火器",build:mkGroundBuild(1935,12,15,[50,88,75],[17,30,26])}],
+    ["au_bren_lmg","ブレン軽機関銃（豪州）","infantryWeapon",1,{owner:"AU",softAttack:5,defense:5,speedMul:1,note:"豪州歩兵分隊の軽機関銃",build:mkGroundBuild(1938,12,15,[45,80,68],[15,27,23])}],
+    ["au_25pdr","25ポンド砲（豪州）","artillery",2,{owner:"AU",softAttack:14,hardAttack:7,coastalAttack:8,towWeight:1,speedMul:0.85,note:"AIF師団砲兵の主力。豪州でも生産",build:mkGroundBuild(1940,8,18,[72,118,100],[24,40,34])}],
+    ["au_2pdr_at","2ポンド対戦車砲（豪州）","artillery",1,{owner:"AU",softAttack:4,hardAttack:10,defense:5,towWeight:1,speedMul:0.85,note:"豪州対戦車連隊の初期装備",build:mkGroundBuild(1938,8,18,[52,90,76],[18,31,26])}],
+    ["au_bofors_40","ボフォース40mm機関砲（豪州）","antiAir",2,{owner:"AU",airAttack:18,softAttack:8,coastalAttack:6,defense:6,towWeight:1,speedMul:0.85,note:"豪州軽高射砲連隊の主力",build:mkGroundBuild(1939,6,21,[92,150,126],[31,51,43])}],
+    ["au_matilda_2","マチルダII歩兵戦車（豪州）","armor",4,{owner:"AU",softAttack:12,hardAttack:10,armor:12,speedMul:0.7,note:"ニューギニア・ブーゲンビルで歩兵支援に活躍",build:mkGroundBuild(1943,6,24,[150,170,215],[50,57,74])}],
+    ["au_sentinel","センチネル巡航戦車AC1","armor",3,{owner:"AU",softAttack:13,hardAttack:11,armor:8,speedMul:0.95,note:"豪州国産巡航戦車。実戦投入は限定的",build:mkGroundBuild(1943,6,24,[140,160,200],[47,54,69])}],
+    ["au_owen_smg","オーウェン短機関銃","infantryWeapon",1,{owner:"AU",softAttack:5,defense:4,speedMul:1,note:"豪州国産短機関銃。ジャングル戦で重用",build:mkGroundBuild(1943,16,12,[40,68,58],[14,23,20])}],
+    ["au_cmp_truck","CMP軍用トラック（豪州）","logistics",2,{owner:"AU",speedMul:1.8,towCap:2,note:"豪州軍の輸送・牽引車両",build:mkGroundBuild(1940,12,15,[70,45,90],[24,15,31])}],
+    ["in_lee_enfield_set","リー・エンフィールド小銃装備セット（英印軍）","infantryWeapon",1,{owner:"UK",softAttack:4,defense:4,speedMul:1,note:"インド陸軍歩兵の標準小銃装備。インド兵器廠でも生産",build:mkGroundBuild(1935,20,12,[35,60,50],[12,20,17])}],
+    ["in_vickers_berthier","ヴィッカース＝ベルティエ軽機関銃（英印軍）","infantryWeapon",1,{owner:"UK",softAttack:5,defense:5,speedMul:1,note:"インド陸軍分隊火器の標準",build:mkGroundBuild(1935,12,15,[45,80,68],[15,27,23])}],
+    ["in_25pdr","25ポンド砲（英印軍）","artillery",2,{owner:"UK",softAttack:14,hardAttack:7,coastalAttack:8,towWeight:1,speedMul:0.85,note:"英印軍師団砲兵の主力。インドでも生産",build:mkGroundBuild(1940,8,18,[72,118,100],[24,40,34])}],
+    ["in_37in_mountain","3.7インチ山砲（英印軍）","artillery",2,{owner:"UK",softAttack:11,hardAttack:5,coastalAttack:6,towWeight:1,speedMul:0.85,note:"北西辺境・ビルマの山岳砲兵",build:mkGroundBuild(1935,8,18,[60,102,86],[20,35,29])}],
+    ["in_universal_carrier","ユニバーサル・キャリア（英印軍）","armor",2,{owner:"UK",softAttack:6,hardAttack:3,armor:3,defense:5,speedMul:0.95,note:"英印軍偵察・機銃輸送車両",build:mkGroundBuild(1940,8,18,[78,100,112],[27,34,38])}],
+    ["in_valentine","ヴァレンタイン歩兵戦車（英印軍）","armor",4,{owner:"UK",softAttack:12,hardAttack:10,armor:11,speedMul:0.75,note:"英印軍機甲旅団の初期戦車",build:mkGroundBuild(1942,6,24,[145,165,210],[49,56,72])}],
+    ["in_sherman","シャーマン中戦車（英印軍）","armor",4,{owner:"UK",softAttack:16,hardAttack:15,armor:9,speedMul:0.95,note:"ビルマ反攻の英印軍機甲主力",build:mkGroundBuild(1944,6,24,[165,185,235],[55,62,80])}],
+    ["th_rifle_set","タイ軍小銃装備セット","infantryWeapon",1,{owner:"TH",softAttack:4,defense:4,speedMul:1,note:"マウザー系小銃を中核とするタイ陸軍分隊装備",build:mkGroundBuild(1935,20,12,[35,60,50],[12,20,17])}],
+    ["th_madsen_lmg","マドセン軽機関銃（タイ）","infantryWeapon",1,{owner:"TH",softAttack:5,defense:5,speedMul:1,note:"タイ陸軍分隊火器",build:mkGroundBuild(1935,12,15,[45,80,68],[15,27,23])}],
+    ["th_vickers_hmg","ヴィッカース重機関銃（タイ）","infantryWeapon",1,{owner:"TH",softAttack:6,defense:8,speedMul:1,note:"タイ陸軍大隊重火器",build:mkGroundBuild(1935,12,15,[50,88,75],[17,30,26])}],
+    ["th_81_mortar","81mm迫撃砲（タイ）","artillery",1,{owner:"TH",softAttack:8,hardAttack:2,defense:6,towWeight:0,speedMul:0.85,note:"タイ陸軍大隊支援火器",build:mkGroundBuild(1935,8,18,[48,85,72],[16,29,24])}],
+    ["th_bofors_75_mountain","ボフォース75mm山砲（タイ）","artillery",2,{owner:"TH",softAttack:11,hardAttack:5,coastalAttack:6,towWeight:1,speedMul:0.85,note:"タイ砲兵の主力山砲。仏タイ紛争で使用",build:mkGroundBuild(1935,8,18,[60,102,86],[20,35,29])}],
+    ["th_krupp_105_howitzer","クルップ105mm榴弾砲（タイ）","artillery",3,{owner:"TH",softAttack:14,hardAttack:7,coastalAttack:8,towWeight:2,speedMul:0.85,note:"タイ軍団砲兵の榴弾砲",build:mkGroundBuild(1935,6,21,[82,136,114],[28,46,39])}],
+    ["th_bofors_40_aa","ボフォース40mm機関砲（タイ）","antiAir",2,{owner:"TH",airAttack:18,softAttack:8,coastalAttack:6,defense:6,towWeight:1,speedMul:0.85,note:"バンコク防空の高射機関砲",build:mkGroundBuild(1938,6,21,[92,150,126],[31,51,43])}],
+    ["th_vickers_6ton","ヴィッカース6トン戦車（タイ）","armor",3,{owner:"TH",softAttack:10,hardAttack:8,armor:3,speedMul:0.95,note:"タイ機甲部隊の主力軽戦車。仏タイ紛争に投入",build:mkGroundBuild(1935,4,30,[110,110,150],[35,35,50])}],
+    ["th_carden_loyd","カーデン・ロイド豆戦車（タイ）","armor",2,{owner:"TH",softAttack:6,hardAttack:3,armor:2,speedMul:0.95,note:"タイ騎兵・偵察部隊の豆戦車",build:mkGroundBuild(1935,6,18,[78,98,112],[27,33,38])}],
+    ["th_truck","軍用トラック（タイ）","logistics",2,{owner:"TH",speedMul:1.8,towCap:2,note:"タイ陸軍の輸送・牽引車両",build:mkGroundBuild(1935,12,15,[70,45,90],[24,15,31])}]
+
   ];
 
   const GROUND_WEAPON_TYPES = Object.fromEntries(

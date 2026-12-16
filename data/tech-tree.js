@@ -137,7 +137,7 @@
       ['jp_sci_centimeter_radar', 'センチ波精密射撃電探・電探連動高射砲', 1945, 300, 4, 5, ['jp_radar_mark21'], [], { shipAaMul: 1.40, baseAaMul: 1.34, surfaceRadarBonusNm: 20, airRadarBonusNm: 50 }, 'センチ波電探による夜間・悪天候精密射撃管制'],
 
       // Tier 5 (1947)
-      ['jp_sci_nigo_atomic', 'ニ号研究・F研究（ウラン濃縮・原子爆弾開発）', 1947, 360, 5, 4, ['jp_sci_igo_guided', 'jp_ind_basic_4'], [], { nukeUnlocked: true }, '熱拡散法によるウラン濃縮を完了し、決戦兵器「原子爆弾」を実戦配備']
+      ['jp_sci_nigo_atomic', 'ニ号研究・F研究（ウラン濃縮・原子爆弾開発）', 1947, 360, 5, 4, ['jp_sci_igo_guided', 'jp_ind_basic_4'], [], { nukeUnlocked: true }, '熱拡散法によるウラン濃縮を完了し、決戦兵器「原子爆弾」を研究（現在は封印中：生産・配備・実戦使用不可）']
     ]
   };
 
@@ -201,7 +201,7 @@
       ['us_sci_bat_guided', 'ASM-N-2バット自動レーダー誘導滑空爆弾', 1944, 275, 3, 6, ['us_sci_cic_system'], [], { guidedMunitionMul: 1.28, bombHitMul: 1.18 }, '世界初の自律型レーダー誘導対艦滑空爆弾を実戦投入'],
       ['us_ind_basic_4', '基礎工業力強化 IV（自動化生産ライン・超大型ドック網）', 1944, 275, 4, 0, ['us_sci_liberty_prod'], [], { buildSpeedMul: 1.36, machineryMul: 1.42 }, '戦時標準造船所の完全自動化により超大艦隊の連続建造を実現（建艦+36%）'],
       ['us_ind_civil_4', '民需工業力強化 IV（太平洋全域兵站・石油パイプライン網）', 1944, 275, 4, 2, ['us_sci_war_mobilization'], [], { industryProdMul: 1.48 }, '前線基地への無尽蔵の燃料・弾薬・糧食供給網を確立（生産+48%）'],
-      ['us_sci_manhattan', 'マンハッタン計画（原子爆弾実戦配備）', 1945, 340, 4, 5, ['us_sci_war_mobilization', 'us_vt_fuze'], [], { nukeUnlocked: true }, 'ロスアラモス・テネシー・ハンフォード計画を完了し原子爆弾を実戦配備'],
+      ['us_sci_manhattan', 'マンハッタン計画（原子爆弾研究・封印中）', 1945, 340, 4, 5, ['us_sci_war_mobilization', 'us_vt_fuze'], [], { nukeUnlocked: true }, 'ロスアラモス・テネシー・ハンフォード計画を完了し原子爆弾を研究（現在は封印中：生産・配備・実戦使用不可）'],
       ['us_sci_early_warn_net', '統合防空レーダー網・誘導ミサイル基礎', 1947, 330, 5, 4, ['us_vt_fuze', 'us_sci_bat_guided'], [], { shipAaMul: 1.65, baseAaMul: 1.50, surfaceRadarBonusNm: 26, airRadarBonusNm: 75 }, '艦対空・地対空誘導ミサイルと広域早期警戒ネットワーク']
     ]
   };
@@ -323,6 +323,8 @@
   const RESEARCH_ERA_MUL = { JP: [1.15, 1943, 1.0], US: [1.02, 1942, 1.18], UK: [1.0, 1940, 1.08], DE: [1.05, 1943, 0.95], SU: [0.9, 1942, 1.08], IT: [1.0, 1943, 0.9], FR: [1.0, 1940, 0.85] };
   const researchEraMul = (side, eraYear) => { const r = RESEARCH_ERA_MUL[side]; return r ? (eraYear >= r[1] ? r[2] : r[0]) : 1.0; };
   const NUKE_ALLOWED_SIDES = ['JP', 'US', 'UK', 'DE', 'IT'];
+  // 原爆封印: ノードと研究は残すが、実戦配備効果（nukeUnlocked）は付与しない。解禁は aircraft.js の ATOMIC_BOMB_SEALED と連動。
+  const atomicBombSealed = () => global.SolomonAircraft?.ATOMIC_BOMB_SEALED !== false;
   const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(side) ? 'JP' : 'US');
 
   function isNodeLockedByExclusion(factionState, node) {
@@ -566,7 +568,7 @@
       surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
       groundAttackMul: 1, groundDefenseMul: 1,
       airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1,
-      nukeUnlocked: false
+      nukeUnlocked: false, nukeSealed: false
     };
     let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
 
@@ -582,7 +584,8 @@
         if (ef[k]) tb[k] = Math.max(tb[k], ef[k]);
       });
       if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
-      if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side)) tb.nukeUnlocked = true;
+      if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && !atomicBombSealed()) tb.nukeUnlocked = true;
+      if (ef.nukeUnlocked && atomicBombSealed()) tb.nukeSealed = true;
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
     });
 
@@ -884,8 +887,8 @@
       });
     }
     if (ef.nukeUnlocked) {
-      badges.push('[核] 原子爆弾実戦配備');
-      lines.push({ cat: '戦略決戦兵器', label: '原子爆弾（核兵器）開発完了', detail: '戦略最終段階における決戦兵器能力を解禁', isUpgrade: true });
+      badges.push(atomicBombSealed() ? '[核] 原子爆弾（封印中）' : '[核] 原子爆弾実戦配備');
+      lines.push({ cat: '戦略決戦兵器', label: atomicBombSealed() ? '原子爆弾研究（封印中）' : '原子爆弾（核兵器）開発完了', detail: atomicBombSealed() ? '技術ツリーの研究のみ可能。生産・配備・実戦使用は封印中です' : '戦略最終段階における決戦兵器能力を解禁', isUpgrade: true });
     }
     appendStatEffectDetails({ ...ctx, ef: node.effect || {} });
   }
@@ -1062,6 +1065,7 @@
     const rd = factionState.reconDoctrine || doc.recon;
     if (rd) items.push({ label: '偵察ドクトリン', value: `第${rd.stage || 1}段階 ${rd.stageLabel || '初期索敵'}（索敵線最大${5 + (rd.maxLinesBonus || 0)}線${rd.twoStageSearch ? '・二段索敵可' : ''}${rd.nightRecon ? '・夜間索敵可' : ''}）` });
     if (tb.nukeUnlocked) items.push({ label: '決戦兵器', value: '原子爆弾配備済' });
+    else if (tb.nukeSealed) items.push({ label: '決戦兵器', value: '原子爆弾は封印中（研究のみ）' });
 
     return items;
   }
@@ -1324,8 +1328,8 @@
     if (Array.isArray(ef.unlockAir) && ef.unlockAir.length) score += 38;
     if (Array.isArray(ef.unlockUnits) && ef.unlockUnits.length) score += 38;
     if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 38;
-    if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side)) score += 500;
-    if (NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
+    if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && !atomicBombSealed()) score += 500;
+    if (!atomicBombSealed() && NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
     if (ef.modKit) score += 8; // if改修キットは史実基幹兵器より優先しない
     // 史実基幹兵器（零戦・九九艦爆・九七艦攻・隼・F6F・SBD・B-29・シャーマン等）を優先
     if (CORE_WEAPON_NODES.has(node.key)) score += 110; // 400件追加後も基幹兵器が派生型に押しのけられないよう強化（2026-12-16監査）
@@ -1457,7 +1461,7 @@
 
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
-    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
+    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, atomicBombSealed, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
     isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,

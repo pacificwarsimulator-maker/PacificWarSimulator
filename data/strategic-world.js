@@ -461,7 +461,7 @@
     ['niigata', 'akita', '羽越本線（新潟—秋田）'], ['akita', 'aomori', '奥羽本線（秋田—青森）'], ['aomori', 'ominato', '東北本線・大湊線（青森—大湊）'], ['aomori', 'hakodate', '青函連絡船（青森—函館）'], ['hakodate', 'muroran', '函館本線（函館—室蘭）'],
     ['guangzhou','shantou','潮汕連絡路（広州—汕頭）'],
     ['bangkok', 'hat_yai', 'シャム南線鉄道（バンコク—ハジャイ）'], ['hat_yai', 'ipoh', 'マレー縦貫鉄道（ハジャイ—パダンブサール—イポー）'], ['ipoh', 'kuala_lumpur', 'マレー縦貫鉄道（イポー—クアラルンプール）'], ['kuala_lumpur', 'singapore', 'マレー縦貫鉄道（クアラルンプール—シンガポール）'], ['ipoh', 'penang', 'マレー鉄道ペナン渡船連絡船（イポー—バターワース—ペナン）'],
-    ['bangkok', 'chiang_mai', 'シャム北線鉄道（バンコク—チェンマイ）'], ['bangkok', 'khorat', 'シャム東北線鉄道（バンコク—コラート）'], ['bangkok', 'kanchanaburi', '泰緬国境連絡路（バンコク—カンチャナブリ）'], ['khorat', 'vientiane', 'メコン連絡路（コラート—ノンカーイ—ヴィエンチャン）'],
+    ['bangkok', 'chiang_mai', 'シャム北線鉄道（バンコク—チェンマイ）'], ['bangkok', 'khorat', 'シャム東北線鉄道（バンコク—コラート）'], ['bangkok', 'kanchanaburi', '泰緬国境連絡路（バンコク—カンチャナブリ）'], ['khorat', 'vientiane', 'メコン連絡路（コラート—ノンカーイ—ヴィエンチャン）'], ['bangkok', 'saigon', 'カンボジア街道（バンコク—アランヤプラテート—バッタンバン—プノンペン—サイゴン）'], ['chiang_mai', 'lashio', 'シャン街道（チェンマイ—チェンライ—ケントゥン—ラシオ）'],
     ['hanoi', 'da_nang', '仏印縦貫鉄道北半分（ハノイ—ヴィン—ドンハ—フエ—トゥーラン、1927年開通）'], ['da_nang', 'saigon', '仏印縦貫鉄道南半分（トゥーラン—ニャチャン—サイゴン、1936年開通）'],
     ['hanoi', 'vientiane', 'ラオス連絡路（ハノイ—ヴィエンチャン）'], ['vientiane', 'luang_prabang', 'メコン上流連絡路（ヴィエンチャン—ルアンプラバン）'],
     ['jakarta', 'soerabaja', 'ジャワ縦貫鉄道（バタビア—スマラン—スラバヤ）'], ['jakarta', 'batavia', 'スンダ海峡連絡船（バタビア—パレンバン）'], ['medan', 'batavia', 'スマトラ縦貫連絡路（メダン—パレンバン）'],
@@ -542,7 +542,7 @@
     'tokyo|kamaishi':[[36.56,139.88],[37.76,140.47],[38.27,141.02],[38.93,141.13],[39.39,141.12],[39.33,141.53]],
     'kamaishi|ominato':[[39.39,141.12],[39.7,141.15],[40.4,141.1],[40.85,141.3],[41.05,141.35],[41.2,141.15]],
     'bangkok|hat_yai':[[13.82,100.06],[13.53,99.81],[13.11,99.94],[12.57,99.96],[11.81,99.8],[11,99.35],[10.49,99],[9.8,98.95],[9.14,99.3],[8.17,99.68],[7.62,100.07]], 'hat_yai|ipoh':[[6.5,100.4],[5.4,100.6]], 'ipoh|kuala_lumpur':[[3.8,101.4]], 'kuala_lumpur|singapore':[[2.2,102.3],[1.8,103.4]],
-    'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|mandalay':[[20.1,96.0]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
+    'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|saigon':[[13.7,101.4],[13.1,102.6],[13.1,103.2],[11.55,104.9],[10.8,106.2]], 'chiang_mai|lashio':[[19.9,99.8],[20.45,99.9],[21.3,99.6],[22.0,98.2]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|mandalay':[[20.1,96.0]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
     'hanoi|da_nang':[[21.03,105.85],[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|saigon':[[14.3,109.0],[12.2,109.2]], 'jakarta|soerabaja':[[-6.75,108.3],[-7.05,109.6],[-7.1,110.9],[-7.25,111.9]], 'medan|batavia':[[0.5,101.5],[-1.6,103.6]],
     'guangzhou|shantou':[[23.4,114.5],[23.2,115.6]],
     'nanning|hanoi':[[21.9,107.0],[21.5,106.8]],
@@ -1085,11 +1085,11 @@
           luang_prabang: [{ id: 'fr_laos_north', name: '仏印軍 北ラオス小守備隊', owner: 'FR', category: 'infantry', manpower: 700, orgPct: 82, equipment: {} }],
           zhanjiang: [{ id: 'fr_guangzhouwan', name: '仏印軍 広州湾租借地守備隊', owner: 'FR', category: 'infantry', manpower: 300, orgPct: 88, equipment: {} }],
           // タイ陸軍は1935年平時推定25,000〜30,000（再建・増強中）。地図拠点へ18,200を集約。南部ハジャイは1939〜40年まで薄手
-          bangkok: [{ id: 'th_bangkok_cmd', name: 'タイ王国陸軍 バンコク司令部主力（近衛・砲兵・装甲集約）', owner: 'TH', category: 'infantry', manpower: 9000, orgPct: 94, equipment: { horse: 30, truck: 24 } }],
-          khorat: [{ id: 'th_khorat_cmd', name: 'タイ王国陸軍 東北方面（コラート）', owner: 'TH', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { horse: 30, truck: 10 } }],
-          chiang_mai: [{ id: 'th_north_cmd', name: 'タイ王国陸軍 北部方面（チェンマイ集約）', owner: 'TH', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { horse: 30 } }],
-          kanchanaburi: [{ id: 'th_west_cmd', name: 'タイ王国陸軍 西部方面（カンチャナブリ集約）', owner: 'TH', category: 'infantry', manpower: 1500, orgPct: 90, equipment: { horse: 20 } }],
-          hat_yai: [{ id: 'th_south_guard', name: 'タイ王国陸軍 南部警備隊（ハジャイ、1935年は薄手）', owner: 'TH', category: 'infantry', manpower: 700, orgPct: 88, equipment: {} }],
+          bangkok: [{ id: 'th_bangkok_cmd', name: 'タイ王国陸軍 バンコク司令部主力（近衛・砲兵・装甲集約）', owner: 'TH', category: 'infantry', manpower: 9000, orgPct: 94, equipment: { th_rifle_set: 28, th_madsen_lmg: 22, th_vickers_hmg: 12, th_81_mortar: 12, th_bofors_75_mountain: 16, th_krupp_105_howitzer: 8, th_vickers_6ton: 12, th_carden_loyd: 12, horse: 30, th_truck: 24 } }],
+          khorat: [{ id: 'th_khorat_cmd', name: 'タイ王国陸軍 東北方面（コラート）', owner: 'TH', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { th_rifle_set: 14, th_madsen_lmg: 10, th_vickers_hmg: 6, th_81_mortar: 6, th_bofors_75_mountain: 8, th_vickers_6ton: 4, horse: 30, th_truck: 10 } }],
+          chiang_mai: [{ id: 'th_north_cmd', name: 'タイ王国陸軍 北部方面（チェンマイ集約）', owner: 'TH', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { th_rifle_set: 10, th_madsen_lmg: 8, th_vickers_hmg: 4, th_bofors_75_mountain: 6, horse: 30 } }],
+          kanchanaburi: [{ id: 'th_west_cmd', name: 'タイ王国陸軍 西部方面（カンチャナブリ集約）', owner: 'TH', category: 'infantry', manpower: 1500, orgPct: 90, equipment: { th_rifle_set: 6, th_madsen_lmg: 4, th_vickers_hmg: 2, th_bofors_75_mountain: 4, horse: 20 } }],
+          hat_yai: [{ id: 'th_south_guard', name: 'タイ王国陸軍 南部警備隊（ハジャイ、1935年は薄手）', owner: 'TH', category: 'infantry', manpower: 700, orgPct: 88, equipment: { th_rifle_set: 4, th_madsen_lmg: 2 } }],
           takao_tw: [{ id: 'taiwan_mixed_bde', name: '台湾混成旅団', owner: 'JP', category: 'infantry', manpower: 4500, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 18, horse: 30, truck: 8 } }],
           // 内地常備師団: 常備17個師団のうち1935年1月に内地在駐の12個（近衛・第1・2・4・5・6・8・9・10・11・12・14）。第3・7・16は関東軍、第19・20は朝鮮軍として派遣中
           tokyo: [{ id: 'home_guards', name: '近衛師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 14 } }, { id: 'home_1div', name: '第1師団（東京）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35, truck: 10 } }, { id: 'home_14div', name: '第14師団（宇都宮）', owner: 'JP', category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 14, type91_10cm: 14, type38_75mm: 21, horse: 35 } }, { id: 'tank_2reg', name: '戦車第2連隊（習志野・東京集約）', owner: 'JP', category: 'armor', manpower: 900, orgPct: 100, equipment: { type89_iro: 24, type95_hago: 4, truck: 12 } }],
@@ -1137,12 +1137,12 @@
           colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
           trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: { uk_lee_enfield_set: 6, uk_vickers_mmg: 4, uk_6in_coastal: 4 } }],
           // 豪州軍（1935年は市民軍中心・常備は小規模。大都市集約は市民軍を含む）
-          sydney: [{ id: 'au_sydney_cmd', name: '豪州軍 東部司令部（シドニー市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
-          melbourne: [{ id: 'au_melbourne_cmd', name: '豪州軍 南部司令部（メルボルン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
-          brisbane: [{ id: 'au_brisbane_cmd', name: '豪州軍 北部司令部（ブリスベン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 4000, orgPct: 88, equipment: { horse: 20, truck: 8 } }],
-          perth: [{ id: 'au_perth_cmd', name: '豪州軍 西部司令部（パース市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { horse: 20 } }],
-          auckland: [{ id: 'nz_auckland_cmd', name: 'NZ軍 北部軍管区（オークランド市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { horse: 20 } }],
-          wellington: [{ id: 'nz_wellington_cmd', name: 'NZ軍 司令部（ウェリントン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 2500, orgPct: 88, equipment: { horse: 20 } }]
+          sydney: [{ id: 'au_sydney_cmd', name: '豪州軍 東部司令部（シドニー市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { au_lee_enfield_set: 20, au_vickers_mmg: 10, horse: 30, truck: 16 } }],
+          melbourne: [{ id: 'au_melbourne_cmd', name: '豪州軍 南部司令部（メルボルン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { au_lee_enfield_set: 20, au_vickers_mmg: 10, horse: 30, truck: 16 } }],
+          brisbane: [{ id: 'au_brisbane_cmd', name: '豪州軍 北部司令部（ブリスベン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 4000, orgPct: 88, equipment: { au_lee_enfield_set: 14, au_vickers_mmg: 6, horse: 20, truck: 8 } }],
+          perth: [{ id: 'au_perth_cmd', name: '豪州軍 西部司令部（パース市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { au_lee_enfield_set: 10, au_vickers_mmg: 4, horse: 20 } }],
+          auckland: [{ id: 'nz_auckland_cmd', name: 'NZ軍 北部軍管区（オークランド市民軍集約）', owner: 'AU', category: 'infantry', manpower: 3000, orgPct: 88, equipment: { au_lee_enfield_set: 10, au_vickers_mmg: 4, horse: 20 } }],
+          wellington: [{ id: 'nz_wellington_cmd', name: 'NZ軍 司令部（ウェリントン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 2500, orgPct: 88, equipment: { au_lee_enfield_set: 8, au_vickers_mmg: 4, horse: 20 } }]
         };
         if (is1935 && HIST1935[id]) return HIST1935[id];
         if (owner === 'JP') {
@@ -1351,6 +1351,10 @@
           mkShip('ノーフォーク', 'uk_county_london_ca'), mkShip('ホーキンス', 'uk_hawkins_ca'),
           mkShip('エメラルド', 'uk_emerald_cl'), mkShip('コロンボ', 'uk_c_class_cl'), mkShip('ショアハム', 'uk_shoreham_sloop')
         ]),
+        // インド海軍（RIN）ボンベイ駐留。UK所有のまま英印軍海軍として識別する
+        mkFleet('uk_1935_rin', 'インド海軍（RIN・ボンベイ駐留）', 'RIN', 'UK', 'PB', 'double_column', 'bombay', 1000, [
+          mkShip('インダス', 'rin_sloop'), mkShip('クライヴ', 'rin_sloop')
+        ]),
         // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー）
         mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
           mkShip('ジャワ', 'java_class'), mkShip('ファン・ガレン', 'admiralen_group2'),
@@ -1360,8 +1364,8 @@
         mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV・K-XI）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 'k_xiv_class'), mkShip('K-XI', 'k_xi_class')]),
         // 豪州艦隊（ブリスベン、カウンティ級・V/W級は代理艦級）
         mkFleet('au_1935_fleet', '豪州艦隊（ブリスベン駐留）', '豪州艦隊', 'AU', 'CA', 'double_column', 'brisbane', 2000, [
-          mkShip('オーストラリア', 'pensacola_ca'), mkShip('キャンベラ', 'pensacola_ca'),
-          mkShip('スチュアート', 'kamikaze_dd'), mkShip('ヴァンパイア', 'kamikaze_dd'), mkShip('アルバトロス', 'av_kamikawa')
+          mkShip('オーストラリア', 'au_county_ca'), mkShip('キャンベラ', 'au_county_ca'),
+          mkShip('スチュアート', 'au_vw_dd'), mkShip('ヴァンパイア', 'au_vw_dd'), mkShip('アルバトロス', 'au_albatross_av')
         ]),
         // 仏印艦隊（サイゴン。1935年1月の旗艦はプリモゲ、ラモット・ピケ就任は1936年1月）
         mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, [
@@ -1370,7 +1374,7 @@
         ]),
         // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [
-          mkShip('ラタナコーシン', 'aux_gunboat'), mkShip('スコータイ', 'aux_gunboat'), mkShip('プラ・ルアン', 'kamikaze_dd')
+          mkShip('ラタナコーシン', 'th_rattanakosin_gunboat'), mkShip('スコータイ', 'th_rattanakosin_gunboat'), mkShip('プラ・ルアン', 'th_phra_ruang_dd')
         ]),
         // ソ連太平洋艦隊（1932年創設）。1935年1月時点は巡洋艦・駆逐艦不在で、
         // 鉄道輸送で組み立てた哨戒艦と魚雷艇・潜水艦が中心（ヴォイコフ・スターリンの回航は1936年）
@@ -1502,7 +1506,7 @@
         { id: 'build_init_vincennes', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'neworleans_ca', shipName: 'ヴィンセンス', daysLeft: 785, totalDays: 785 },
         { id: 'build_init_yorktown', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'ヨークタウン', daysLeft: 1003, totalDays: 1003 },
         { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
-        { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'omaha_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
+        { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
         { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)

@@ -92,6 +92,25 @@
   // 主要艦級の個別パラメータ（考証済み）。導出値へ上書きする。
   // turrets: [前部基数, 後部基数] / heights: 前部・後部の高さ段（背負い式）
   const PARAM_OVERRIDES = {
+    // 豪州・RIN・タイ専用艦級（2026-12-16）
+    au_county_ca: { len: 0.94, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', catapult: true, torp: true },
+    au_leander_cl: { len: 0.88, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower', catapult: true, torp: true },
+    au_vw_dd: { len: 0.72, turrets: [2, 2], barrels: 1, funnels: 2, bridge: 'low', torp: true },
+    au_albatross_av: { len: 0.82, freeboard: 26, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'tower', catapult: true },
+    au_grimsby_sloop: { len: 0.68, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'low' },
+    au_bathurst_corvette: { len: 0.62, turrets: [1, 0], barrels: 1, funnels: 1, bridge: 'low' },
+    au_n_dd: { len: 0.78, turrets: [2, 2], barrels: 1, funnels: 1, bridge: 'tower', torp: true },
+    au_tribal_dd: { len: 0.8, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, bridge: 'tower', torp: true },
+    rin_sloop: { len: 0.66, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'low' },
+    rin_bangor_ms: { len: 0.6, turrets: [1, 0], barrels: 1, funnels: 1, bridge: 'low' },
+    rin_bathurst_corvette: { len: 0.62, turrets: [1, 0], barrels: 1, funnels: 1, bridge: 'low', masts: 2 },
+    rin_river_ff: { len: 0.7, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'tower' },
+    th_rattanakosin_gunboat: { len: 0.64, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'low', torp: true },
+    th_phra_ruang_dd: { len: 0.7, turrets: [2, 1], barrels: 1, funnels: 2, bridge: 'low', torp: true },
+    th_maeklong_sloop: { len: 0.66, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'tower', torp: true },
+    th_thonburi_cds: { len: 0.72, freeboard: 22, turrets: [1, 1], barrels: 2, funnels: 1, funnelW: 24, bridge: 'tower' },
+    th_trad_tb: { len: 0.58, turrets: [1, 0], barrels: 1, funnels: 1, bridge: 'low', torp: true },
+    th_matchanu_ss: { len: 0.56, turrets: [1, 0], barrels: 1, funnels: 0, bridge: 'low', torp: true },
     // 鳳翔: 平甲板・島型艦橋なし・右舷3本倒伏煙突・甲板下艦橋・主檣1本・
     // 14cm単装砲4門ケースメート式（艦首側2・艦尾側2）、全長168.25m
     hosho_cv: { len: 0.82, freeboard: 24, deckRatio: 0.94, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [2, 2], hangar: 'closed' },

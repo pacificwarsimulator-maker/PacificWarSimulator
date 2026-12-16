@@ -144,13 +144,17 @@ try {
     const rep = ships.replenishMidgets(fleet, port, okState);
     check('甲標的再搭載は友軍港湾で資材消費', rep.ok && mother.midgetCount > 0 && port.iron < 500, JSON.stringify(rep));
   }
-  // 原爆: 専用命令・戦略爆撃機・同盟1回
+  // 原爆封印: 研究ノードは残るが生産・配備・実戦使用・AI使用は不可
   {
     const airApi = globalThis.SolomonAircraft;
     const factions = { JP: { techBonuses: { nukeUnlocked: true } }, IT: {}, US: { techBonuses: { nukeUnlocked: true } } };
-    check('原爆は同盟単位で使用済み判定', airApi.isAtomicStrikeAvailable(factions, 'JP') && !airApi.isStrategicBomber('pby_5') && airApi.isStrategicBomber('b29_superfortress'));
+    check('原爆封印中は研究済み・保有セーブでも使用不可',
+      airApi.ATOMIC_BOMB_SEALED === true
+      && !airApi.isAtomicStrikeAvailable(factions, 'JP')
+      && !airApi.isAtomicStrikeAvailable(factions, 'US')
+      && !airApi.isStrategicBomber('pby_5') && airApi.isStrategicBomber('b29_superfortress'));
     factions.IT.nukeUsed = true;
-    check('同盟国の原爆使用で自国も使用不可', !airApi.isAtomicStrikeAvailable(factions, 'JP'));
+    check('原爆封印中は同盟国の使用済み状態でも安全に無効', !airApi.isAtomicStrikeAvailable(factions, 'JP'));
   }
   // 艦艇改装ゲート
   {
@@ -204,9 +208,10 @@ try {
     const usW = tree.TECH_TREE_DEFS.US.filter((n) => tree.isWeaponNode(n));
     const jpDone = jpW.filter((n) => stAi.factions.JP.unlockedTechs.includes(n.key)).length;
     const usDone = usW.filter((n) => stAi.factions.US.unlockedTechs.includes(n.key)).length;
-    check('AI兵器開発が1948年までに過半へ進み原爆へ到達',
+    check('AI兵器開発が1948年までに過半へ進み原爆研究へ到達しても封印で使用不可',
       jpDone > jpW.length / 2 && usDone > usW.length / 2
-      && stAi.factions.JP.techBonuses?.nukeUnlocked && stAi.factions.US.techBonuses?.nukeUnlocked,
+      && !stAi.factions.JP.techBonuses?.nukeUnlocked && !stAi.factions.US.techBonuses?.nukeUnlocked
+      && globalThis.SolomonAircraft.ATOMIC_BOMB_SEALED === true,
       `JP ${jpDone}/${jpW.length} US ${usDone}/${usW.length}`);
   }
   const reqKeys = new Set([...Object.values(air), ...Object.values(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.values(ships.SHIP_CLASSES)].map((x) => x.build?.reqTech).filter(Boolean));
@@ -233,12 +238,17 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏追加・監査追加後の総数が371/385/336',
+    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が389/408/363',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 371
-      && Object.keys(air).length === 385
-      && Object.keys(groundAll).length === 336,
+      && Object.keys(ships.SHIP_CLASSES).length === 389
+      && Object.keys(air).length === 408
+      && Object.keys(groundAll).length === 363,
       `added=${added.length}`);
+    check('豪州・英印・タイ専用兵器と初期配置の代理解消',
+      ships.SHIP_CLASSES.au_county_ca.owner === 'AU' && ships.SHIP_CLASSES.au_bathurst_corvette.owner === 'AU'
+      && ships.SHIP_CLASSES.rin_sloop.owner === 'UK' && ships.SHIP_CLASSES.th_thonburi_cds.owner === 'TH'
+      && air.au_wirraway.owner === 'AU' && air.in_hurricane.owner === 'UK' && air.th_ki43.owner === 'TH'
+      && groundAll.au_25pdr.owner === 'AU' && groundAll.in_sherman.owner === 'UK' && groundAll.th_vickers_6ton.owner === 'TH');
     check('精査追加の代表兵器が開発ノード付きで存在',
       ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp', 'akatsuki_dd', 'tennessee_bb', 'evarts_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
       && ['zero_52a', 'ki43_3', 'd4y_3', 'f6f_5n', 'p51_c', 'b17_f', 'j1n_gekko', 'sb2u', 'pb4y_1'].every((k) => air[k]?.build?.dev)
@@ -1998,10 +2008,10 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏: 艦艇UK61・NL21・FR17、航空機UK50・NL25・FR20、陸上UK46・NL25・FR21',
-    byOwner(ships.SHIP_CLASSES, 'UK') === 61 && byOwner(ships.SHIP_CLASSES, 'NL') === 21 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
-    && byOwner(air, 'UK') === 50 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
-    && byOwner(groundAll, 'UK') === 46 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
+  check('英蘭仏・英印: 艦艇UK65・NL21・FR17、航空機UK55・NL25・FR20、陸上UK53・NL25・FR21',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 65 && byOwner(ships.SHIP_CLASSES, 'NL') === 21 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
+    && byOwner(air, 'UK') === 55 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
+    && byOwner(groundAll, 'UK') === 53 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
     ['uk_queen_elizabeth_bb', 'uk_renown_bc', 'uk_king_george_v_bb', 'uk_illustrious_cv', 'de_ruyter', 'java_class', 'k_xiv_class', 'o19_class', 'duguay_trouin_cl', 'richelieu_bb'].every((k) => ships.SHIP_CLASSES[k]?.build && !ships.SHIP_CLASSES[k].build.dev && !ships.SHIP_CLASSES[k].build.reqTech)
     && ['uk_buffalo_1', 'uk_hurricane_2b', 'uk_spitfire_8', 'uk_beaufighter_10', 'cw21b_demon', 'brewster_b339c', 'p40e_kittyhawk_nl', 'ms406', 'potez_542'].every((k) => air[k]?.build && !air[k].build.dev && !air[k].build.reqTech)

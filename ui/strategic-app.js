@@ -267,8 +267,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         html += airPanel.buildReconHtml({ api, airApi, sourceType, unit, reconParams, factions: strategicState.factions, variant: 'strategic' }).html;
       }
       if (airOrderMode === 'strike' && canStrike) {
-        const atomicHtml = (sourceType === 'base' && airApi.isAtomicStrikeAvailable?.(strategicState.factions, unit.owner) && Object.entries(readyMap).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k)))
-          ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：ON（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '';
+        const atomicHtml = airApi.ATOMIC_BOMB_SEALED
+          ? (strategicState.factions?.[unit.owner]?.techBonuses?.nukeSealed ? '<div style="color:#fca5a5;"><b>決戦兵器:</b> 原子爆弾は封印中です（研究のみ可能で、生産・配備・実戦使用はできません）</div>' : '')
+          : ((sourceType === 'base' && airApi.isAtomicStrikeAvailable?.(strategicState.factions, unit.owner) && Object.entries(readyMap).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k)))
+          ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：ON（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '');
         html += airPanel.buildStrikeHtml({ api, airApi, sourceType, unit, strikeOrdnance, factions: strategicState.factions, variant: 'strategic', extraHtml: atomicHtml }).html;
       }
       html += buildStandingOrderHtml(sourceType, unit);

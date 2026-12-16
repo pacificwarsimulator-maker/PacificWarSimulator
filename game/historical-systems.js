@@ -762,6 +762,73 @@ function processTimeline(state,date,logs) {
 const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timelineDone)h.timelineDone={}; const once=(id,fn)=>{if(!h.timelineDone[id]){h.timelineDone[id]=true;fn();}};
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
+
+// 豪州・英印・タイ軍の史実増勢（2026-12-16）。部隊は動員プールから差し引き、
+// 拠点が当該陣営の支配下にある場合のみ編成する（占領済みなら一度きりで消滅）。
+const spawnHistUnit=(id,baseId,owner,name,manpower,equipment)=>{
+const base=(state.bases||[]).find(b=>b.id===baseId);
+if(!base||base.owner!==owner)return;
+if((base.groundUnits||[]).some(u=>u.id===id))return;
+const mob=h.mobilization[owner]; if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-manpower);
+const unit={id,name,owner,category:'infantry',manpower,orgPct:92,equipment:{...equipment}};
+base.groundUnits=(base.groundUnits||[]).concat([unit]);
+try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
+logs.push(`${name}が${base.short||base.name}で編成されました（${manpower.toLocaleString()}名）。`);};
+const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,horse:20,truck:16};
+const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,horse:20,truck:12};
+const thEq={th_rifle_set:24,th_madsen_lmg:16,th_vickers_hmg:8,th_81_mortar:8,th_bofors_75_mountain:10,horse:20,th_truck:10};
+if(at(1939,9))once('aif_6div1939',()=>spawnHistUnit('au_aif_6div','sydney','AU','豪州第2AIF 第6師団',7000,auEq));
+if(at(1940,4))once('aif_7div1940',()=>spawnHistUnit('au_aif_7div','melbourne','AU','豪州第2AIF 第7師団',7000,auEq));
+if(at(1940,7))once('aif_8div1940',()=>spawnHistUnit('au_aif_8div','brisbane','AU','豪州第2AIF 第8師団',6500,auEq));
+if(at(1941,3))once('indian_9div1941',()=>spawnHistUnit('uk_indian_9div','kuala_lumpur','UK','英印軍 第9インド師団（マレー派遣）',4500,inEq));
+if(at(1941,4))once('indian_11div1941',()=>spawnHistUnit('uk_indian_11div','singapore','UK','英印軍 第11インド師団（マレー派遣）',4500,inEq));
+if(at(1941,12))once('indian_17div1941',()=>spawnHistUnit('uk_indian_17div','rangoon','UK','英印軍 第17インド師団（ビルマ派遣）',4500,inEq));
+if(at(1942,7))once('indian_23div1942',()=>spawnHistUnit('uk_indian_23div','imphal','UK','英印軍 第23インド師団（アッサム）',5000,inEq));
+if(at(1943,1))once('indian_14div1943',()=>spawnHistUnit('uk_indian_14div','calcutta','UK','英印軍 第14インド師団（アラカン）',5000,inEq));
+// タイ海軍輸入艦の納入（1937年スループ、1938年海防戦艦・潜水艦・水雷艇）
+const spawnThaiShips=(id,ships)=>{
+const bangkok=(state.bases||[]).find(b=>b.id==='bangkok');
+if(!bangkok||bangkok.owner!=='TH')return;
+let fleet=(state.fleets||[]).find(f=>f.owner==='TH');
+if(!fleet){fleet={id:'th_fleet_reformed',name:'タイ海軍（バンコク）',short:'タイ艦隊',owner:'TH',type:'PB',formation:'double_column',lat:bangkok.lat,lon:bangkok.lon,strategicZoneId:bangkok.zoneId||'zone_gulf_of_thailand',dockedBaseId:'bangkok',speedMode:'cruise',radioSilence:true,fuel:1000,maxFuel:1000,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null};state.fleets=(state.fleets||[]).concat([fleet]);}
+ships.forEach(([name,classKey])=>{if(fleet.ships.some(sh=>sh.name===name))return;
+const sh=global.SolomonShips?.ensureShipState?.({name,classKey,mods:[]}); if(!sh)return;
+global.SolomonAircraft?.initShipAirUnits?.(sh,'TH'); fleet.ships.push(sh);});
+logs.push(`タイ海軍へ輸入艦が納入されました（${ships.map(x=>x[0]).join('・')}）。`);};
+if(at(1937,6))once('thai_sloops1937',()=>spawnThaiShips('thai_sloops1937',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']]));
+if(at(1938,7))once('thai_fleet1938',()=>spawnThaiShips('thai_fleet1938',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']]));
+// 仏タイ紛争（1940年10月動員〜1941年1月停戦、5月東京協定）
+if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
+h.timelineDone.franco_thai_war1940=true;
+if(!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'){
+setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
+spawnHistUnit('th_burapha_army','khorat','TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq);
+spawnHistUnit('th_isan_army','chiang_mai','TH','タイ陸軍 イサーン軍（ラオス方面）',4000,thEq);
+logs.push('タイが仏領インドシナへ進攻し、仏タイ紛争が始まりました（1940年10月動員）。');}}
+if(at(1941,5))once('franco_thai_ceasefire1941',()=>{
+if(h.flags.francoThaiWar){setPair(state,'TH','FR',{alignment:'neutral',war:false});
+if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='FR')||(w.a==='FR'&&w.b==='TH')));
+h.flags.francoThaiWar=false;logs.push('東京協定により仏タイ紛争が終結しました。タイはカンボジア西部・メコン右岸の割譲を受けました。');}});
+// 日泰同盟後の対英宣戦（1942年1月25日。対米は宣戦布告が届かず交戦状態に至らなかった）
+if(at(1942,1))once('thai_war_declaration1942',()=>{
+if(pair(state,'JP','TH').alignment==='ally'&&!isWarPair('TH','UK',state)){
+setPair(state,'TH','UK',{alignment:'hostile',war:true});h.flags.thaiWarDeclaration1942=true;
+logs.push('タイが英国へ宣戦布告しました（1942年1月25日。対米布告はワシントンへ届かず交戦状態には至りませんでした）。');}});
+// パヤップ軍シャン州作戦（1942年5月）
+if(at(1942,5)&&!h.timelineDone.phayap_shan1942){
+if(pair(state,'JP','TH').alignment==='ally'&&isWarPair('JP','UK',state)){
+h.timelineDone.phayap_shan1942=true;
+spawnHistUnit('th_phayap_army','chiang_mai','TH','タイ陸軍 パヤップ軍（シャン州作戦）',6000,thEq);
+logs.push('タイ陸軍パヤップ軍がシャン州方面へ進出しました。');}}
+// ピブン失脚と自由タイ運動（1944年7月）、終戦時の同盟解消（1945年8月）
+if(at(1944,7))once('phibun_fall1944',()=>{
+if(pair(state,'JP','TH').alignment==='ally'){h.flags.phibunFall=true;changeRelation(state,'TH',-20);
+logs.push('ピブン政権が倒れ、タイ国内で自由タイ運動が広がりました。日泰関係が冷却化しています。');}});
+if(at(1945,8))once('thai_renunciation1945',()=>{
+if(h.flags.thaiWarDeclaration1942){setPair(state,'TH','UK',{alignment:'neutral',war:false});
+if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='UK')||(w.a==='UK'&&w.b==='TH')));}
+if(pair(state,'JP','TH').alignment==='ally')setPair(state,'JP','TH',{alignment:'neutral',access:false});
+logs.push('タイが日泰同盟の無効と対英平和を宣言しました。');});
 // 紅軍陝北到達（1935年10月）: 延安がCCP根拠地化し紅軍主力が配置される。
 // 条件（延安がCN所有）を満たすまで保留し、一度きり消費でCCPが永久不在にならないようにする。
 // 旧セーブで既にCCP化済み・紅軍配置済みの場合は二重配置しない。CN守備隊は近隣（西安）へ後退する。
