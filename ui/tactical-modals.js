@@ -111,7 +111,9 @@
   };
 
   // 艦級ごとのドット絵（識別図譜）。考証→生成→チェック→修正→確定を経た画像だけを登録する。
-  // 画像データは ui/ship-pixel-art.js（SolomonShipPixelArt）に艦級キーで登録する。
+  // 画像データ本体は艦級別ファイル ui/ship-art/<艦級キー>.js に置き、
+  // ui/ship-pixel-art.js のローダー（SolomonShipPixelArt）が対象艦級の表示時に
+  // 遅延読み込みする。起動時に全艦級分は読み込まない。
   // 未登録艦級は従来の艦影シルエット（フォールバック）で描く。詳細は docs/ship-pixel-art.md。
   const SHIP_PIXEL_ART = global.SolomonShipPixelArt || {};
   // 艦級固有の識別点（layout共通文より優先）。鳳翔は煙突3本で、cvl共通文の2本とは異なる。
@@ -450,16 +452,40 @@
 
   // 識別図譜の艦影表示: ドット絵登録艦級は画像、未登録はシルエット。
   // 区画表示・諸元は呼び出し側で従来どおり併記されるため、ここでは艦影のみ差し替える。
-  function buildShipCatalogArt(layout, classKey = '', className = '') {
-    const src = SHIP_PIXEL_ART[classKey];
-    // 登録ミス（外部URL・壊れたデータURI等）は壊れた画像を出さずシルエットへ倒す。
-    if (!/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '')) {
-      return buildSideSilhouetteOnly(layout, classKey);
-    }
-    const alt = (className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）')
-      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // 登録艦級でも未読み込みの間はシルエットを仮表示し、遅延読み込み完了時に
+  // 該当箇所だけを画像へ差し替える（全体再描画はしないため検索入力を妨げない）。
+  // 読み込み後はメモリ保持され、検索の再描画でも同期的に画像が出る（点滅なし）。
+  const shipArtPatchArmed = new Set();
+  const escapeArtAttr = (text) => String(text || '')
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function shipArtImgHtml(src, className) {
+    const alt = escapeArtAttr(className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）');
     // データURI埋め込みのため lazy 読み込みは不要（検索の再描画ごとに遅延・点滅する）。
     return `<img class="cat-ship-art" src="${src}" alt="${alt}" decoding="async" draggable="false">`;
+  }
+  function buildShipCatalogArt(layout, classKey = '', className = '') {
+    const loader = (SHIP_PIXEL_ART && typeof SHIP_PIXEL_ART.get === 'function') ? SHIP_PIXEL_ART : null;
+    const src = loader ? loader.get(classKey) : SHIP_PIXEL_ART[classKey];
+    // 登録ミス（外部URL・壊れたデータURI等）は壊れた画像を出さずシルエットへ倒す。
+    if (/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '')) {
+      return shipArtImgHtml(src, className);
+    }
+    if (loader && loader.has(classKey)) {
+      // 未読み込みの登録艦級: 遅延読み込みを開始し、完了時に仮表示を差し替える。
+      // 差し替え予約は艦級ごとに1回だけ（検索再描画で積み上がらない）。
+      if (!shipArtPatchArmed.has(classKey)) {
+        shipArtPatchArmed.add(classKey);
+        loader.ensure(classKey, (loadedSrc) => {
+          shipArtPatchArmed.delete(classKey);
+          if (!loadedSrc || typeof document === 'undefined' || !document.querySelectorAll) return;
+          document.querySelectorAll(`[data-ship-art="${classKey}"]`).forEach((el) => {
+            el.outerHTML = shipArtImgHtml(loadedSrc, el.dataset?.shipArtName || '');
+          });
+        });
+      }
+      return `<span class="cat-ship-art-pending" data-ship-art="${escapeArtAttr(classKey)}" data-ship-art-name="${escapeArtAttr(className)}">${buildSideSilhouetteOnly(layout, classKey)}</span>`;
+    }
+    return buildSideSilhouetteOnly(layout, classKey);
   }
 
   function buildSideSilhouetteOnly(layout, classKey = '') {

@@ -1077,20 +1077,42 @@ try {
     && silUi.silhouetteLayoutFor('aux', 't2_tanker_ao') === 'tanker'
     && silUi.silhouetteLayoutFor('aux', 'tp_transport') === 'transport',
     `艦級${silSvgs.length}件・一意${new Set(silSvgs).size}件`);
-  // 艦艇ドット絵: 登録艦級は画像、未登録はシルエットへフォールバックし、データURIが妥当
-  check('艦艇ドット絵の対応表・表示分岐・フォールバック', (() => {
-    const art = silUi.SHIP_PIXEL_ART || {};
-    const entries = Object.entries(art);
+  // 艦艇ドット絵: 起動時はローダーと登録一覧だけを読み、画像本体は艦級別ファイルを
+  // 対象艦級の表示時に遅延読み込みする。未登録・形式不正はシルエットへフォールバック。
+  check('艦艇ドット絵の遅延読み込み・表示分岐・フォールバック', (() => {
+    const loader = silUi.SHIP_PIXEL_ART || {};
+    const manifest = loader.manifest || [];
+    const pendingArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
+    const beforeLoad = loader.get('hosho_cv') === null
+      && pendingArt.includes('data-ship-art="hosho_cv"') && pendingArt.includes('<svg')
+      && !pendingArt.includes('data:image/');
+    // 起動時読み込みに画像本体が含まれないこと（ローダーは小さく、艦級別ファイルは
+    // 両HTMLのscriptタグにもスモーク読み込みリストにも入っていない）
+    const loaderBytes = fs.statSync(path.join(root, 'ui/ship-pixel-art.js')).size;
+    const htmlText = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8')
+      + fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const startupLight = loaderBytes < 20000 && !htmlText.includes('ship-art/')
+      && !loadOrder.some((f) => f.includes('ship-art/'));
+    // 艦級別ファイルが実在し、読み込むと登録されて同期表示になること
+    const filesOk = manifest.length >= 1 && manifest.every((ck) => !!silClasses[ck]
+      && fs.existsSync(path.join(root, 'ui/ship-art', `${ck}.js`)));
+    manifest.forEach((ck) => vm.runInThisContext(
+      fs.readFileSync(path.join(root, 'ui/ship-art', `${ck}.js`), 'utf8'), { filename: `ui/ship-art/${ck}.js` }));
     const hoshoArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
     const escapedArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', 'x" onerror="y');
-    return entries.length >= 1
-      && entries.every(([ck, src]) => !!silClasses[ck] && /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src) && src.length > 10000)
+    return beforeLoad && startupLight && filesOk
+      && manifest.every((ck) => /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(loader.get(ck) || '')
+        && loader.get(ck).length > 10000)
       && hoshoArt.includes('data:image/webp;base64,') && !hoshoArt.includes('loading="lazy"')
       && escapedArt.includes('&quot;') && !escapedArt.includes('onerror="y"')
+      && loader.register('hosho_cv', 'https://example.invalid/x.webp') === false
+      && loader.register('unknown_class', 'data:image/webp;base64,AAAA') === false
       && silUi.buildShipCatalogArt('cvl', 'ryujo_cv', '龍驤型軽空母').startsWith('<svg')
       && silUi.buildShipCatalogArt('unknown_layout', 'unknown_class').startsWith('<svg');
-  })(), JSON.stringify(Object.keys(silUi.SHIP_PIXEL_ART || {})));
+  })(), JSON.stringify((silUi.SHIP_PIXEL_ART || {}).manifest || []));
   check('識別図譜で鳳翔ドット絵・識別点・区画表示が併記される', (() => {
+    // 遅延読み込み完了後の再描画では同期的にドット絵が出る（検索再描画で点滅しない）
+    if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
     const html = els['catalog-body']?.innerHTML || '';
     return html.includes('data:image/webp;base64,') && html.includes('右舷3本の倒伏煙突')
       && html.includes('hull-diagram') && html.includes('鳳翔型軽空母');
