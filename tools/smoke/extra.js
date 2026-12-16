@@ -49,9 +49,10 @@ try {
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード60件以上で全キーが実在兵器',
-    epKeys.length >= 60 && epKeys.every((k) => all.some((e) => e.key === k))
-    && all.filter((e) => e.episode).length >= 60, `episodes=${epKeys.length}`);
+  check('兵器図鑑: 史実エピソード200件以上で全キーが実在兵器・エピソード有フィルタ到達',
+    epKeys.length >= 200 && epKeys.every((k) => all.some((e) => e.key === k))
+    && all.filter((e) => e.episode).length === epKeys.length
+    && enc.filterEntries({ episodeOnly: true }).length === epKeys.length, `episodes=${epKeys.length}`);
   check('兵器図鑑: 検索・陣営/種別/年台フィルタが効く',
     enc.filterEntries({ query: '零戦' }).length > 0
     && enc.filterEntries({ kind: 'ship', owner: 'JP', yearBand: '1944' }).every((e) => e.kind === 'ship' && e.owners.includes('JP') && e.year >= 1944)
