@@ -952,24 +952,54 @@ return clamp(crewRatio*quality*maintenance,0.28,1.12);}
 // 守備定数の年代成長: 定員（establishment）を年代・動員段階で引き上げ、
 // 補充経路（予備プール消費・組織率希釈）で埋める。無償生成にしない。
 // 倍率は史実動員比をゲーム尺度へ圧縮したもの（KNIL約2.4倍・仏印約2倍・タイ約3.5倍等）。
-const GARRISON_GROWTH={
-NL:[[1939,9,1.2],[1940,5,1.35],[1941,12,1.5]],
-FR:[[1939,9,1.25],[1940,6,1.45]], // 本国陥落後は補給途絶で成長停止
-TH:[[1940,10,1.35],[1941,1,1.65],[1941,12,1.85]], // 第一段階は1940年10月の泰仏紛争動員
-UK:[[1939,9,1.25],[1941,6,1.45],[1941,12,1.6],[1943,1,1.8]],
-AU:[[1939,9,1.4],[1941,12,1.8],[1942,8,2.1]],
-US:[[1940,9,1.5],[1941,12,2.2],[1943,1,3.0]],
-SU:[[1941,6,1.3],[1943,1,1.6]]};
+// 守備バランス定数（2026-12-16調整）: 倍率・役割別シェア・条件連動を一箇所に集約。
+// 史実1941年12月（ゲーム尺度へ圧縮）: KNIL総量は民兵含め9万級だが正規守備は
+// ジャワ集中、英マレー軍は約8.8万、比島USAFFEは比島軍含め15万級（装備劣弱）、
+// 仏印約5万、タイ動員後数万。設計目標はNL45-55k/FR38-45k/TH30-36k/
+// UK90-110k/AU55-70k/US地図内60-90k。首都集中を役割係数で緩め、
+// 油田・前線・要地（パレンバン/マレー/比島/ダーウィン等）へ配分を寄せる。
+const GARRISON_BALANCE={
+unitCap:15000, // 単一ユニット上限（拠点合計ではない）
+dispatchBaseCap:18000, // 前進派遣を含む拠点集中上限
+warBonus:0.12, // 交戦中の追加動員（仏印は1940年6月以降補給途絶で無効）
+mobilizationBonus:[0,0.04,0.08,0.12], // 動員Lv連動
+maxConditionBonus:0.18,
+growth:{
+NL:[[1939,9,1.25],[1940,5,1.5],[1941,7,1.65],[1941,12,1.75],[1943,1,1.9]],
+FR:[[1939,9,1.25],[1940,6,1.6]], // 本国陥落後は補給途絶で成長停止
+TH:[[1940,10,1.35],[1941,1,1.65],[1941,12,1.85],[1942,6,2.0]], // 第一段階は1940年10月の泰仏紛争動員
+UK:[[1939,9,1.25],[1940,6,1.35],[1941,6,1.5],[1941,12,1.6],[1943,1,1.85]],
+AU:[[1939,9,1.4],[1941,6,1.6],[1941,12,1.8],[1942,8,2.15]],
+US:[[1940,9,1.8],[1941,7,2.6],[1941,12,3.2],[1943,1,4.2]], // 比島軍動員・米本土大増強を地図内へ圧縮
+SU:[[1941,6,1.35],[1942,6,1.5],[1943,1,1.7]]},
+roleFactors:{
+// 首都・後方集中の緩和
+jakarta:0.85,bangkok:0.8,hanoi:0.8,saigon:0.9,delhi:0.85,lahore:0.85,calcutta:0.9,bombay:0.9,madras:0.9,
+sydney:0.9,melbourne:0.9,auckland:0.9,wellington:0.9,seattle:0.95,san_francisco:0.95,san_diego:0.95,
+// 前線・要地・油田への配分
+batavia:1.35,balikpapan:1.3,tarakan:1.3,medan:1.2,soerabaja:1.1,makassar:1.15,ambon:1.15,menado:1.15,
+singapore:1.1,kuala_lumpur:1.25,ipoh:1.25,penang:1.25,rangoon:1.2,hong_kong:1.15,kuching:1.3,miri:1.3,sandakan:1.3,
+manila:1.1,baguio:1.2,davao:1.2,cebu:1.15,guam:1.3,pearl_harbor:1.1,
+darwin:1.5,port_moresby:1.6,rabaul:1.6,cairns:1.2,townsville:1.15,
+hat_yai:1.4,chiang_mai:1.1,khorat:1.1,kanchanaburi:1.15,da_nang:1.2,vientiane:1.15}};
+const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]
 const FORWARD_DISPATCH=[
 [1940,6,'UK','singapore','infantry_regiment'],[1941,3,'UK','kuala_lumpur','infantry_regiment'],
 [1941,3,'UK','ipoh','infantry_battalion'],[1941,6,'UK','rangoon','infantry_regiment'],
-[1941,6,'UK','penang','infantry_battalion'],
+[1941,6,'UK','penang','infantry_battalion'],[1941,9,'UK','kuala_lumpur','infantry_battalion'],
+[1941,10,'UK','singapore','infantry_battalion'],
+[1941,6,'US','guam','infantry_battalion'],
 [1941,7,'US','manila','infantry_regiment'],[1941,7,'US','pearl_harbor','infantry_regiment'],
-[1941,10,'US','manila','infantry_regiment'],
+[1941,8,'US','baguio','infantry_regiment'],[1941,9,'US','davao','infantry_battalion'],
+[1941,10,'US','manila','infantry_regiment'],[1941,10,'US','pearl_harbor','infantry_battalion'],
 [1941,3,'AU','port_moresby','infantry_battalion'],[1941,3,'AU','rabaul','infantry_battalion'],
-[1941,10,'AU','darwin','infantry_battalion']];
+[1941,10,'AU','darwin','infantry_battalion'],[1941,10,'AU','port_moresby','infantry_battalion'],
+[1941,6,'NL','batavia','infantry_battalion'],[1941,8,'NL','balikpapan','infantry_battalion'],
+[1941,9,'NL','medan','infantry_battalion'],
+[1940,11,'TH','hat_yai','infantry_battalion'],
+[1939,10,'FR','da_nang','infantry_battalion']];
 function processGarrisonGrowth(state,logs=[]){
 const h=ensureHistoricalSystems(state);
 const y=state.eraYear||1935,m=state.eraMonth||1;
@@ -982,6 +1012,14 @@ if(hostilePresentAt(state,base,base.owner))return; // 敵同居中は成長延�
 let factor=1;
 stages.forEach(([yy,mm,f])=>{if(reached(yy,mm))factor=Math.max(factor,f);});
 if(factor<=1)return;
+// 条件連動: 交戦・動員段階で追加動員する。仏印は1940年6月以降補給途絶で無効。
+const atWar=(state.declaredWars||[]).some(w=>w.a===base.owner||w.b===base.owner);
+const frCutoff=base.owner==='FR'&&(y>1940||(y===1940&&m>=6));
+const mobLevel=clamp(Math.round(h.mobilization?.[base.owner]?.level||0),0,3);
+const conditionBonus=frCutoff?0:Math.min(GARRISON_BALANCE.maxConditionBonus,
+(atWar?GARRISON_BALANCE.warBonus:0)+(GARRISON_BALANCE.mobilizationBonus[mobLevel]||0));
+const roleFactor=GARRISON_BALANCE.roleFactors[base.id]||1;
+factor=factor*roleFactor*(1+conditionBonus);
 (base.groundUnits||[]).forEach(unit=>{
 if(unit.owner!==base.owner||unit.marching||unit.formedViaFormation)return;
 // 初期配置のみ明示フラグで対象化。旧セーブは既存garrisonBaseEst保有を対象とみなす互換。
@@ -990,7 +1028,7 @@ if(!eligible)return;
 assignUnitTemplate(unit,base);
 if(!Number.isFinite(unit.garrisonBaseEst))unit.garrisonBaseEst=unit.establishment||unit.manpower||0;
 // 上限は単一ユニット15,000名（拠点合計ではない）。切り捨てで分割部隊の丸め超過を防ぐ
-const goal=Math.min(15000,Math.floor(unit.garrisonBaseEst*factor));
+const goal=Math.min(GARRISON_BALANCE.unitCap,Math.floor(unit.garrisonBaseEst*factor));
 const cur=unit.establishment||0;
 if(goal>cur){
 // 奪還直後のキャッチアップ平滑化: 1ターンあたり基礎定員の8%（最低250名）まで
@@ -1014,7 +1052,7 @@ if(!base||base.owner!==side||base.groundBattle?.active||hostilePresentAt(state,b
 const tplDef=allFormationTemplates()[tpl];
 const menAtBase=(base.groundUnits||[]).filter(u=>u.owner===side).reduce((a,u)=>a+(u.manpower||0),0)
 +(state.facilityQueue||[]).filter(q=>q.kind==='unitFormation'&&q.baseId===baseId).reduce((a,q)=>a+(q.manpower||0)+(q.supportManpower||0),0);
-if(menAtBase+(tplDef?.manpower||0)>16000)return; // 拠点集中上限
+if(menAtBase+(tplDef?.manpower||0)>GARRISON_BALANCE.dispatchBaseCap)return; // 拠点集中上限
 if(side===playerSide){
 // プレイヤー陣営は自動で人的資源を消費せず、通知のみ（編成は手動判断）
 if(!h.garrisonDispatchNotified[key]){
@@ -1765,5 +1803,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
+startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
 })(window);

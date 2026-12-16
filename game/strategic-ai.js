@@ -827,6 +827,16 @@
   // 輸送船団と準備が整うまで出撃しない（各個撃破の防止）。本土拠点へは
   // 前進基地と圧倒的兵力が揃うまで進まない（本土素通りの防止）。
   const INVASION_COOLDOWN_TURNS = { success: 24, raid: 18, failure: 40 };
+  // 侵攻バランス定数（2026-12-16調整）: 守備成長・役割配分に合わせ派遣上限を拡大し、
+  // 準備砲撃・航空/空母支援で必要比率を下げる。本土ゲートは従来どおり厳格に保つ。
+  const INVASION_BALANCE = {
+    maxEmbark: { before1940: 12000, from1940: 20000, from1942: 26000 },
+    reserveFrac: 0.35, reserveMin: 600,
+    requiredRatio: { fortified: 1.5, medium: 1.3, light: 1.1 },
+    requiredRatioFloor: { fortified: 1.2, medium: 1.1, light: 0.95 },
+    prepBonusPerTurn: 0.09, airSupportBonus: 0.12,
+    homelandRatio: 1.7, homelandFirstWaveRatio: 0.55, homelandMinYear: 1944, homelandMaxStagingNm: 1000
+  };
   const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara']);
   function defenderMenOf(base, attackerSide = null, state = null) {
     const logi = getLogi(), hist = global.SolomonHistorical;
@@ -1040,13 +1050,13 @@
       }).slice(0, 3); // 主要拠点（守備15,000級）へ複数部隊で対抗できるよう最大3部隊から積載
       // 本拠地の守備を引き抜きすぎない（残留守備を確保して派遣隊を編成）
       const homeDefTotal = friendlyMenAt(home, side);
-      const reserveMen = Math.max(600, Math.round(homeDefTotal * 0.35));
+      const reserveMen = Math.max(INVASION_BALANCE.reserveMin, Math.round(homeDefTotal * INVASION_BALANCE.reserveFrac));
       const capMen = logi.getFleetCargoCapacity?.(fleet)?.maxTroops ?? Infinity;
       const loadedMen = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
       const reserveCap = Math.max(0, homeDefTotal - reserveMen);
       const embarkPoolMen = embarkUnits.reduce((a, u) => a + (u.manpower || 0), 0);
       // 守備成長に合わせ派遣上限も年代で拡大する（単一部隊上限で主要拠点が凍結しない）
-      const maxEmbark = Math.min(eraYear >= 1942 ? 24000 : eraYear >= 1940 ? 18000 : 12000, embarkPoolMen, reserveCap, Math.max(0, capMen - loadedMen));
+      const maxEmbark = Math.min(eraYear >= 1942 ? INVASION_BALANCE.maxEmbark.from1942 : eraYear >= 1940 ? INVASION_BALANCE.maxEmbark.from1940 : INVASION_BALANCE.maxEmbark.before1940, embarkPoolMen, reserveCap, Math.max(0, capMen - loadedMen));
       if (maxEmbark < 240) continue; // 即席上陸（収容360名）でも弱い目標には出撃できる
       const embarkEq = {};
       embarkUnits.forEach((u) => {
@@ -1075,9 +1085,10 @@
             [{ manpower: maxEmbark, equipment: embarkEq }], prepTurns * 2);
           const fortified = coastal >= 70 || (b.facilities?.bunker?.lv || 0) >= 2 || defMen >= 3500;
           // 準備砲撃・航空/空母支援で必要比率を下げる（主要拠点で永久凍結しない）
-          const supportBonus = (prepTurns * 0.08) + ((airSupport >= 12 || carrierSupport) ? 0.10 : 0);
-          const requiredRatio = Math.max(fortified ? 1.25 : defMen >= 1200 ? 1.15 : 1.0,
-            (fortified ? 1.55 : defMen >= 1200 ? 1.35 : 1.15) - supportBonus);
+          const supportBonus = (prepTurns * INVASION_BALANCE.prepBonusPerTurn) + ((airSupport >= 12 || carrierSupport) ? INVASION_BALANCE.airSupportBonus : 0);
+          const ratioKey = fortified ? 'fortified' : defMen >= 1200 ? 'medium' : 'light';
+          const requiredRatio = Math.max(INVASION_BALANCE.requiredRatioFloor[ratioKey],
+            INVASION_BALANCE.requiredRatio[ratioKey] - supportBonus);
           const firstWaveNeed = defMen <= 250 ? 240 : Math.max(320, Math.round(defMen * 0.42));
           const homeland = isHomelandTarget(b);
           // 非海軍国（中国・タイ・共産党・満州）は遠距離外征を行わない。制海権のない海域への侵攻も行わない
@@ -1099,8 +1110,8 @@
           if (distStaging > 1300 && defMen > 600) feasible = false;
           // 本土決戦は前進基地・圧倒的兵力・1944年以降が揃うまで行わない
           if (homeland) {
-            feasible = feasible && eraYear >= 1944 && distStaging <= 1000
-              && maxEmbark >= defMen * 1.7 && lift.maxLiftMen >= defMen * 0.55;
+            feasible = feasible && eraYear >= INVASION_BALANCE.homelandMinYear && distStaging <= INVASION_BALANCE.homelandMaxStagingNm
+              && maxEmbark >= defMen * INVASION_BALANCE.homelandRatio && lift.maxLiftMen >= defMen * INVASION_BALANCE.homelandFirstWaveRatio;
           }
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
             + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
@@ -1290,6 +1301,7 @@
     importSupplyFactor,
     runAiInvasion,
     runAiLandOffensive,
-    defenderMenOf
+    defenderMenOf,
+    INVASION_BALANCE
   };
 })(window);

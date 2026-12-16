@@ -257,6 +257,43 @@ try {
   check('監査: TH守備第一段階は1940-10', JSON.stringify(hist.GARRISON_GROWTH.TH[0]) === JSON.stringify([1940, 10, 1.35]),
     JSON.stringify(hist.GARRISON_GROWTH.TH[0]));
   check('監査: FR研究枠表示は1', world.STRATEGIC_FACTION_PROFILES.FR.researchSlots === 1);
+  // 守備倍率・役割配分・条件連動（2026-12-16調整）
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1941; st.eraMonth = 12;
+    for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(st, []);
+    const estBy = {};
+    st.bases.forEach((b) => (b.groundUnits || []).forEach((u) => {
+      estBy[u.owner] = (estBy[u.owner] || 0) + (u.establishment || u.manpower || 0);
+    }));
+    const baseEst = (id) => (st.bases.find((b) => b.id === id).groundUnits || [])
+      .reduce((a, u) => a + (u.establishment || 0), 0);
+    check('守備倍率: 1941年12月定員が設計目標帯に入る',
+      estBy.NL >= 45000 && estBy.NL <= 55000 && estBy.FR >= 38000 && estBy.FR <= 45000
+      && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 90000 && estBy.UK <= 110000
+      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 45000,
+      JSON.stringify(estBy));
+    check('守備配分: 首都集中を緩め油田・前線へ寄せる',
+      baseEst('jakarta') <= 15000 && baseEst('batavia') >= 2500 && baseEst('bangkok') <= 14000
+      && baseEst('hat_yai') >= 1500 && baseEst('singapore') >= 5500 && baseEst('manila') >= 5500,
+      JSON.stringify({ jakarta: baseEst('jakarta'), palembang: baseEst('batavia'), bangkok: baseEst('bangkok'), hatYai: baseEst('hat_yai'), singapore: baseEst('singapore'), manila: baseEst('manila') }));
+    // 条件連動: 交戦中は追加動員、仏印は1940年6月以降無効
+    const stWar = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stWar.eraYear = 1941; stWar.eraMonth = 12;
+    stWar.declaredWars = [...(stWar.declaredWars || []), { a: 'JP', b: 'NL' }, { a: 'JP', b: 'FR' }];
+    for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(stWar, []);
+    const warEst = (id) => (stWar.bases.find((b) => b.id === id).groundUnits || [])
+      .filter((u) => u.owner !== 'JP').reduce((a, u) => a + (u.establishment || 0), 0);
+    check('守備条件連動: 交戦で追加動員し仏印は補給途絶で増えない',
+      warEst('soerabaja') > baseEst('soerabaja') && warEst('saigon') === baseEst('saigon'),
+      JSON.stringify({ soerabaja: [baseEst('soerabaja'), warEst('soerabaja')], saigon: [baseEst('saigon'), warEst('saigon')] }));
+    const inv = globalThis.SolomonStrategicAI.INVASION_BALANCE;
+    check('侵攻比率: 派遣上限拡大と本土ゲート維持',
+      inv.maxEmbark.from1940 === 20000 && inv.maxEmbark.from1942 === 26000
+      && inv.requiredRatio.fortified === 1.5 && inv.requiredRatioFloor.fortified === 1.2
+      && inv.homelandRatio === 1.7 && inv.homelandMinYear === 1944,
+      JSON.stringify(inv));
+  })();
   // 分割合併保存
   (() => {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
