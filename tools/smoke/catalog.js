@@ -7,7 +7,7 @@ try {
   const tree = globalThis.SolomonTechTree;
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const zeroLine = tree.WEAPON_LINEAGES.zero;
-  check('零戦系譜が一一型から六二型まで揃う', zeroLine.every((k) => air[k]) && zeroLine[0] === 'zero_11' && zeroLine.at(-1) === 'zero_62', zeroLine.join('>'));
+  check('零戦系譜が九六艦戦から六二型まで揃う', zeroLine.every((k) => air[k]) && zeroLine.includes('zero_11') && zeroLine.includes('zero_52a') && zeroLine.at(-1) === 'zero_62', zeroLine.join('>'));
   const wAir = tree.getTreeNodesByTab('JP', 'weapon_air'), baseAir = tree.getTreeNodesByTab('JP', 'air');
   check('兵器タブに零戦派生型ノードがあり基礎タブに兵器が混ざらない', wAir.some((n) => n.key === 'jp_wpn_zero_52c') && baseAir.every((n) => !tree.isWeaponNode(n)), `weapon_air=${wAir.length} air=${baseAir.length}`);
   check('陸海空兵器タブが日米とも存在', ['weapon_naval','weapon_army','weapon_air'].every((t) => tree.getTreeNodesByTab('JP', t).length > 5 && tree.getTreeNodesByTab('US', t).length > 5));
@@ -227,6 +227,34 @@ try {
       && new Set(genKeys).size === genKeys.length
       && genKeys.every((k) => weaponNodeKeys.includes(k)),
       `dev=${devItems.length} nodes=${weaponNodeKeys.length}`);
+  }
+  // 2026-12-16 日米兵器精査: 型式違い・役割欠落298件の回帰
+  {
+    const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
+      .filter(([, x]) => x.build?.dev?.[0] >= 146);
+    check('日米兵器精査で艦艇71・航空機98・陸上129件を追加し総数が222/248/244',
+      added.length === 298
+      && Object.keys(ships.SHIP_CLASSES).length === 222
+      && Object.keys(air).length === 248
+      && Object.keys(groundAll).length === 244,
+      `added=${added.length}`);
+    check('精査追加の代表兵器が開発ノード付きで存在',
+      ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
+      && ['zero_52a', 'ki43_3', 'd4y_3', 'f6f_5n', 'p51_c', 'b17_f'].every((k) => air[k]?.build?.dev)
+      && ['type99_rifle_set', 'type94_mountain_gun', 'm1_garand_set', 'us_81_mortar', 'm4a3e8_sherman'].every((k) => groundAll[k]?.build?.dev));
+    const stAudit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const addedKeys = new Set(added.map(([k]) => k));
+    const deployedKeys = new Set([
+      ...stAudit.fleets.flatMap((fl) => (fl.ships || []).flatMap((sh) => [sh.classKey, ...Object.keys(sh.airUnits || {})])),
+      ...stAudit.bases.flatMap((b) => [...Object.keys(b.airUnits || {}), ...(b.groundUnits || []).flatMap((u) => Object.keys(u.equipment || {}))]),
+      ...Object.keys(stAudit.stockpile?.aircraft || {}), ...Object.keys(stAudit.stockpile?.weapons || {})
+    ]);
+    const futureAddedDeployed = added.filter(([k, x]) => x.build.minYear > 1935 && deployedKeys.has(k)).map(([k]) => k);
+    check('精査追加の将来兵器が1935年初期配備・備蓄へ混入しない', futureAddedDeployed.length === 0, futureAddedDeployed.join(','));
+    const tacticalSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+    check('識別図譜は敵軍将来兵器も建造解禁年まで表示しない',
+      tacticalSrc.includes("(spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942)"));
   }
 } catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
 

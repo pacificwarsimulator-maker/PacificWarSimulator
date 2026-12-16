@@ -101,5 +101,62 @@
 
   };
 
+
+  // === 2026-12-16精査追加: 日米艦艇の艦級・改装型・補助艦艇（優先度A/B） ===
+  // 近縁艦級を土台に役割・速力・搭載機・火力・対潜等の差を上書きする。
+  // build.dev により兵器開発ノードが自動生成され、1935年在籍艦は設計1934年・前提なしで開始時解禁済みになる。
+  const deriveShipVariant = (baseKey, name, note, overrides, buildSpec) => {
+    const base = ALLIED_SHIP_CLASSES[baseKey];
+    const { buildCostScale = 1, buildDays, ...rest } = overrides || {};
+    const out = { ...base, name, note,
+      armament: { ...(base.armament || {}) }, weaponLabels: { ...(base.weaponLabels || {}) },
+      refitOptions: [...(base.refitOptions || [])] };
+    for (const [k, v] of Object.entries(rest)) {
+      if (v === null) delete out[k]; else out[k] = v;
+    }
+    const bb = base.build || {};
+    out.build = mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
+      (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,
+      [buildSpec.seq, buildSpec.designYear, buildSpec.devDays, buildSpec.tier, buildSpec.col, buildSpec.prereq]);
+    return out;
+  };
+  Object.assign(ALLIED_SHIP_CLASSES, {
+    nevada_bb: deriveShipVariant('pennsylvania_bb',"ネバダ級戦艦","標準型戦艦",{"gunPower":84,"buoyancy":150,"maxKt":21},{"seq":409,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":1,"prereq":null,"reqTech":"us_wpn_nevada_bb"}),
+    newyork_bb: deriveShipVariant('pennsylvania_bb',"ニューヨーク級戦艦","旧式戦艦",{"gunPower":76,"buoyancy":140,"maxKt":21},{"seq":410,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"us_wpn_newyork_bb"}),
+    arkansas_bb: deriveShipVariant('pennsylvania_bb',"アーカンソー級戦艦","旧式戦艦",{"gunPower":68,"buoyancy":132,"maxKt":21},{"seq":411,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"us_wpn_arkansas_bb"}),
+    alaska_ca: deriveShipVariant('baltimore_ca',"アラスカ級大型巡洋艦","30.5cm砲搭載の大型巡洋艦",{"gunPower":72,"gunPen":26,"buoyancy":118,"maxKt":33,"aa":32},{"seq":412,"minYear":1944,"designYear":1941,"devDays":540,"tier":5,"col":4,"prereq":"us_two_ocean_act","reqTech":"us_wpn_alaska_ca"}),
+    oregon_city_ca: deriveShipVariant('baltimore_ca',"オレゴン・シティ級重巡洋艦","ボルチモア級改良型",{"aa":30,"gunPower":46},{"seq":413,"minYear":1946,"designYear":1944,"devDays":420,"tier":7,"col":5,"prereq":"us_wpn_baltimore","reqTech":"us_wpn_oregon_city_ca"}),
+    st_louis_cl: deriveShipVariant('brooklyn_cl',"セントルイス級軽巡洋艦","ブルックリン級後期型",{"aa":24},{"seq":414,"minYear":1939,"designYear":1937,"devDays":360,"tier":3,"col":6,"prereq":"us_wpn_brooklyn","reqTech":"us_wpn_st_louis_cl"}),
+    fargo_cl: deriveShipVariant('cleveland_cl',"ファーゴ級軽巡洋艦","クリーブランド級改良型",{"aa":30},{"seq":415,"minYear":1945,"designYear":1943,"devDays":420,"tier":6,"col":7,"prereq":"us_wpn_cleveland","reqTech":"us_wpn_fargo_cl"}),
+    worcester_cl: deriveShipVariant('cleveland_cl',"ウースター級防空軽巡洋艦","自動装填両用砲搭載の防空巡洋艦",{"aa":38,"gunPower":34},{"seq":416,"minYear":1948,"designYear":1945,"devDays":540,"tier":7,"col":0,"prereq":"us_wpn_cleveland","reqTech":"us_wpn_worcester_cl"}),
+    juneau_cl: deriveShipVariant('atlanta_cl',"ジュノー級防空軽巡洋艦","アトランタ級改良型",{"aa":30},{"seq":417,"minYear":1942,"designYear":1941,"devDays":360,"tier":5,"col":1,"prereq":"us_5in38_fcs","reqTech":"us_wpn_juneau_cl"}),
+    oakland_cl: deriveShipVariant('atlanta_cl',"オークランド級防空軽巡洋艦","魚雷撤去・対空強化型",{"aa":32,"torpPower":0},{"seq":418,"minYear":1943,"designYear":1942,"devDays":360,"tier":6,"col":2,"prereq":"us_5in38_fcs","reqTech":"us_wpn_oakland_cl"}),
+    edsall_de: deriveShipVariant('cannon_de',"エドサル級護衛駆逐艦","護衛駆逐艦",{"role":"DE","asw":22,"maxKt":21},{"seq":419,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":3,"prereq":"us_damage_control","reqTech":"us_wpn_edsall_de"}),
+    rudderow_de: deriveShipVariant('buckley_de',"ラッダロウ級護衛駆逐艦","護衛駆逐艦",{"role":"DE","asw":24,"aa":18},{"seq":420,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":4,"prereq":"us_hedgehog_asw","reqTech":"us_wpn_rudderow_de"}),
+    john_butler_de: deriveShipVariant('buckley_de',"ジョン・C・バトラー級護衛駆逐艦","護衛駆逐艦",{"role":"DE","asw":24,"aa":20},{"seq":421,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":5,"prereq":"us_hedgehog_asw","reqTech":"us_wpn_john_butler_de"}),
+    tambor_ss: deriveShipVariant('sargo_ss',"タンバー級潜水艦","艦隊型潜水艦",{"torpPower":58},{"seq":422,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":6,"prereq":"us_wpn_sargo","reqTech":"us_wpn_tambor_ss"}),
+    gar_ss: deriveShipVariant('sargo_ss',"ガー級潜水艦","艦隊型潜水艦",{"torpPower":60},{"seq":423,"minYear":1941,"designYear":1939,"devDays":360,"tier":3,"col":7,"prereq":"us_wpn_sargo","reqTech":"us_wpn_gar_ss"}),
+    mackerel_ss: deriveShipVariant('s_boat_ss',"マッケレル級潜水艦","小型潜水艦",{"torpPower":44,"stealthBonus":1.15},{"seq":424,"minYear":1941,"designYear":1939,"devDays":300,"tier":3,"col":0,"prereq":"us_sci_base_eng","reqTech":"us_wpn_mackerel_ss"}),
+    narwhal_ss: deriveShipVariant('sargo_ss',"ナーウォル級潜水艦","大型巡洋潜水艦",{"cargo":6,"torpPower":54,"buoyancy":34},{"seq":425,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":1,"prereq":null,"reqTech":"us_wpn_narwhal_ss"}),
+    dolphin_ss: deriveShipVariant('s_boat_ss',"ドルフィン級潜水艦","中型潜水艦",{"torpPower":46},{"seq":426,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"us_wpn_dolphin_ss"}),
+    langley_cvl: deriveShipVariant('ranger_cv',"ラングレー級軽空母","米海軍最初の空母",{"role":"CVL","airCap":34,"maxKt":15,"buoyancy":58},{"seq":427,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"us_wpn_langley_cvl"}),
+    saipan_cvl: deriveShipVariant('independence_cvl',"サイパン級軽空母","専用設計の軽空母",{"airCap":42,"maxKt":33,"aa":26},{"seq":428,"minYear":1946,"designYear":1944,"devDays":540,"tier":7,"col":4,"prereq":"us_wpn_indep","reqTech":"us_wpn_saipan_cvl"}),
+    commencement_bay_cve: deriveShipVariant('casablanca_cve',"コメンスメント・ベイ級護衛空母","量産護衛空母の後期型",{"airCap":34,"maxKt":19,"aa":18},{"seq":429,"minYear":1944,"designYear":1943,"devDays":360,"tier":6,"col":5,"prereq":"us_wpn_casablanca","reqTech":"us_wpn_commencement_bay_cve"}),
+    sangamon_cve: deriveShipVariant('bogue_cve',"サンガモン級護衛空母","給油艦船体改装の護衛空母",{"airCap":31,"maxKt":18,"buoyancy":62},{"seq":430,"minYear":1942,"designYear":1942,"devDays":300,"tier":6,"col":6,"prereq":"us_wpn_bogue","reqTech":"us_wpn_sangamon_cve"}),
+    charger_cve: deriveShipVariant('bogue_cve',"チャージャー級護衛空母","護衛空母",{"airCap":30},{"seq":431,"minYear":1942,"designYear":1941,"devDays":300,"tier":5,"col":7,"prereq":"us_wpn_bogue","reqTech":"us_wpn_charger_cve"}),
+    cimarron_ao: deriveShipVariant('t2_tanker_ao',"シマロン級給油艦","高速艦隊給油艦",{"cargo":20,"maxKt":18,"aa":12},{"seq":432,"minYear":1939,"designYear":1938,"devDays":420,"tier":3,"col":0,"prereq":"us_sci_base_eng","reqTech":"us_wpn_cimarron_ao"}),
+    dixie_ad: deriveShipVariant('liberty_tp',"ディキシー級駆逐艦母艦","駆逐艦母艦",{"role":"AR","cargo":14,"repairBonus":1.12,"maxKt":17},{"seq":433,"minYear":1940,"designYear":1938,"devDays":420,"tier":3,"col":1,"prereq":"us_sci_base_eng","reqTech":"us_wpn_dixie_ad"}),
+    fulton_as: deriveShipVariant('liberty_tp',"フルトン級潜水艦母艦","潜水艦母艦",{"role":"AS","cargo":14,"maxKt":16},{"seq":434,"minYear":1941,"designYear":1939,"devDays":420,"tier":3,"col":2,"prereq":"us_sci_base_eng","reqTech":"us_wpn_fulton_as"}),
+    vestal_ar: deriveShipVariant('liberty_tp',"ヴェスタル級工作艦","工作艦",{"role":"AR","cargo":12,"repairBonus":1.15,"maxKt":16},{"seq":435,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"us_wpn_vestal_ar"}),
+    lci_tp: deriveShipVariant('lst_2',"LCI歩兵揚陸艇","歩兵揚陸艇",{"cargo":8,"landingCraftCap":6,"maxKt":16,"buoyancy":24,"buildCostScale":0.45,"buildDays":55},{"seq":436,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":4,"prereq":"us_wpn_lst","reqTech":"us_wpn_lci_tp"}),
+    lsm_tp: deriveShipVariant('lst_2',"LSM中型揚陸艦","中型揚陸艦",{"cargo":10,"landingCraftCap":7,"maxKt":13,"buildCostScale":0.55,"buildDays":65},{"seq":437,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":5,"prereq":"us_wpn_lst","reqTech":"us_wpn_lsm_tp"}),
+    lsd_tp: deriveShipVariant('lst_2',"アシュランド級ドック型揚陸艦","ドック型揚陸艦",{"cargo":16,"landingCraftCap":12,"maxKt":16,"buoyancy":52},{"seq":438,"minYear":1943,"designYear":1942,"devDays":420,"tier":6,"col":6,"prereq":"us_wpn_lst","reqTech":"us_wpn_lsd_tp"}),
+    apa_tp: deriveShipVariant('liberty_tp',"ベイフィールド級攻撃輸送艦","攻撃輸送艦",{"cargo":14,"landingCraftCap":10,"maxKt":18},{"seq":439,"minYear":1943,"designYear":1942,"devDays":420,"tier":6,"col":7,"prereq":"us_amphib_doctrine_dev","reqTech":"us_wpn_apa_tp"}),
+    aka_tp: deriveShipVariant('liberty_tp',"アンドロメダ級攻撃貨物艦","攻撃貨物艦",{"cargo":16,"landingCraftCap":8,"maxKt":16},{"seq":440,"minYear":1943,"designYear":1942,"devDays":420,"tier":6,"col":0,"prereq":"us_amphib_doctrine_dev","reqTech":"us_wpn_aka_tp"}),
+    pt_boat: deriveShipVariant('cannon_de',"PTボート魚雷艇","高速魚雷艇",{"role":"PB","maxKt":41,"gunPower":8,"torpPower":42,"buoyancy":8,"aa":6,"asw":2,"cargo":0,"buildCostScale":0.22,"buildDays":35},{"seq":441,"minYear":1942,"designYear":1941,"devDays":240,"tier":5,"col":1,"prereq":"us_sci_base_eng","reqTech":"us_wpn_pt_boat"}),
+    subchaser_pc: deriveShipVariant('cannon_de',"PC級駆潜艇","駆潜艇",{"role":"PB","maxKt":20,"asw":18,"gunPower":8,"torpPower":0,"buoyancy":12,"buildCostScale":0.45,"buildDays":55},{"seq":442,"minYear":1942,"designYear":1941,"devDays":300,"tier":5,"col":2,"prereq":"us_hedgehog_asw","reqTech":"us_wpn_subchaser_pc"}),
+    admirable_minesweeper: deriveShipVariant('cannon_de',"アドミラブル級掃海艇","掃海艇",{"role":"PB","asw":16,"maxKt":15,"gunPower":8,"buildCostScale":0.5,"buildDays":60},{"seq":443,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":3,"prereq":"us_damage_control","reqTech":"us_wpn_admirable_minesweeper"})
+  });
+
   registerShipClasses(ALLIED_SHIP_CLASSES);
 })(window);

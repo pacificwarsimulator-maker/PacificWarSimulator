@@ -231,10 +231,16 @@
         seen.add(key);
         const effect = { [unlockKey]: [itemKey] };
         if (key.includes('_mod_')) effect.modKit = key;
+        // 2026-12-16精査で追加した型式違い・派生型（seq>=146）は、基幹兵器と
+        // 同じ研究負担にするとAI・プレイヤー双方で基幹開発を押しのけるため、
+        // 派生開発として日数を圧縮する（生産工期・解禁年はカタログ側で別途制御）。
+        const adjustedDays = seq >= 146
+          ? Math.max(30, Math.min(150, Math.round(requiredDays * 0.35)))
+          : (requiredDays > 450 ? Math.round(450 + (requiredDays - 450) * 0.5) : requiredDays);
         rows[tab].push({ seq, row: [
           key,
           overrides.name || `${item.name} 開発`,
-          minYear, requiredDays > 450 ? Math.round(450 + (requiredDays - 450) * 0.5) : requiredDays, tier, col, // 新規型の長期開発を圧縮し需要過大を是正
+          minYear, adjustedDays, tier, col,
           prereqKey ? [prereqKey] : [],
           overrides.exclusive || [],
           effect,
@@ -356,14 +362,30 @@
     return { key: 'preproduction', label: '量産準備', pct };
   }
   const WEAPON_LINEAGES = {
-    zero: ['zero_11', 'zero_21', 'zero_22', 'zero_32', 'zero_52', 'zero_52c', 'zero_62'],
-    ki43: ['type91_fighter', 'ki10_95', 'ki27_97', 'ki43_1', 'ki43_2'], ki84: ['ki44_2', 'ki84_1'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai'],
-    val: ['d1a1_94', 'd3a_96', 'val_11', 'd4y_1'], kate: ['b2m_89', 'kate_12', 'b6n_2', 'b7a_ryusei'], betty: ['g3m_96', 'betty_11', 'betty_22'],
-    wildcat: ['f4b_4', 'f4f_3', 'f4f_4', 'fm2'], hellcat: ['f6f_3', 'f6f_hellcat', 'f8f_1'], corsair: ['f4u_1', 'f4u_corsair', 'f4u_4'],
-    sbd: ['sbu_1', 'sbd_3', 'sbd_5', 'sb2c_helldiver'], tbf: ['tbd_devastator', 'tbf_1', 'tbm_3', 'ad1'], pby: ['p2y_1', 'pby_5', 'pbm_3'],
-    b17: ['b17_e', 'b17_g'], b24: ['b24_d', 'b24_j'], mustang: ['p51_b', 'p51_mustang'], p40: ['p40_e', 'p40_n'], ki46: ['ki46_2', 'ki46_3'],
+    zero: ['a5m_96', 'a5m4_96', 'zero_11', 'zero_21', 'zero_22', 'zero_32', 'zero_52', 'zero_52a', 'zero_52c', 'zero_53', 'zero_62'],
+    ki43: ['type91_fighter', 'ki10_95', 'ki27_97', 'ki43_1', 'ki43_2', 'ki43_3'],
+    ki44: ['ki44_1', 'ki44_2', 'ki44_3'], ki61: ['ki61_1', 'ki61_2', 'ki100_5', 'ki100_2'],
+    ki84: ['ki44_2', 'ki84_1', 'ki84_1b'], shiden: ['n1k1_kyofu', 'n1k2_shiden', 'n1k2_shidenkai', 'n1k3_j'],
+    raiden: ['j2m2_11', 'j2m_raiden', 'j2m5_33'],
+    val: ['d1a1_94', 'd3a_96', 'val_11', 'val_22', 'd4y_1', 'd4y_2', 'd4y_3', 'd4y_4'],
+    kate: ['b2m_89', 'kate_11', 'kate_12', 'b6n_1', 'b6n_2', 'b7a1', 'b7a_ryusei'],
+    betty: ['g3m_96', 'g3m_23', 'betty_11', 'betty_22', 'betty_24'],
+    ki21: ['ki21_1', 'ki21_2', 'ki49', 'ki49_2', 'ki67'], ki48: ['ki48', 'ki48_2'],
+    wildcat: ['f4b_4', 'f3f', 'f2a1', 'f2a_buffalo', 'f4f_3', 'f4f_3a', 'f4f_4', 'fm2'],
+    hellcat: ['f6f_3', 'f6f_3n', 'f6f_hellcat', 'f6f_5n', 'f8f_1'],
+    corsair: ['f4u_1', 'f4u_2', 'f4u_corsair', 'fg1d', 'f4u_4', 'f4u_5'],
+    sbd: ['sbu_1', 'sbd_1', 'sbd_2', 'sbd_3', 'sbd_4', 'sbd_5', 'sbd_6', 'sb2c_1', 'sb2c_helldiver', 'sb2c_3', 'sb2c_5'],
+    tbf: ['tbd_devastator', 'tbf_1', 'tbf_1c', 'tbm_1', 'tbm_3', 'ad1'],
+    pby: ['p2y_1', 'pby_5', 'pby_5a', 'pbm_3', 'pbm_5'],
+    b17: ['b18', 'b17_e', 'b17_f', 'b17_g'], b24: ['b24_d', 'b24_j', 'b24_h', 'b24_m'],
+    b25: ['b25_c', 'b25_h', 'b25_j', 'pbj_1'], b26: ['b26_b', 'b26_f'], b29: ['b29_superfortress', 'b29_a', 'b29_b', 'b32'],
+    mustang: ['p51_a', 'p51_b', 'p51_c', 'p51_mustang', 'p51_h'],
+    p38: ['p38_h', 'p38_j', 'p38_l'], p47: ['p47_c', 'p47_d', 'p47_n'],
+    p40: ['p35', 'p36', 'p40_c', 'p40_e', 'p40_k', 'p40_n'], p39: ['p39', 'p400', 'p63'],
+    ki46: ['ki15', 'ki46_1', 'ki46_2', 'ki46_3'],
     chiha: ['type89_iro', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
-    sherman: ['m3_lee', 'm4_sherman', 'm4a3_76'], stuart: ['m3_stuart', 'm5_stuart', 'm24_chaffee'],
+    sherman: ['m3_lee', 'm3_grant', 'm4_sherman', 'm4a1_sherman', 'm4a2_sherman', 'm4_105_sherman', 'm4a3_76', 'm4a3e8_sherman'],
+    stuart: ['m1_combat_car', 'm2_light_tank', 'm3_stuart', 'm5_stuart', 'm24_chaffee'],
     tankDestroyer: ['m10_wolverine', 'm36_jackson']
   };
   const WEAPON_MOD_KITS = {

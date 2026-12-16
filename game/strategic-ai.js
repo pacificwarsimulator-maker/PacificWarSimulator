@@ -171,6 +171,24 @@
     const roleOrder = transportShips < desiredTransportShips
       ? [...transportRoles, ...(doctrine.shipPriority || [])]
       : (doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB']);
+    // カタログ拡充後も末尾・最新型だけへ偏らないよう、能力・費用・年代・保有数で選ぶ。
+    const shipCountByClass = {};
+    ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
+      .forEach((sh) => { shipCountByClass[sh.classKey] = (shipCountByClass[sh.classKey] || 0) + 1; }));
+    (strategicState.buildQueue || []).filter((q) => q.owner === side)
+      .forEach((q) => { shipCountByClass[q.classKey] = (shipCountByClass[q.classKey] || 0) + 1; });
+    const shipScore = (c) => {
+      const sc = shipApi.SHIP_CLASSES[c.classKey] || {};
+      const carrier = ['CV', 'CVL', 'CVE', 'CS', 'AV'].includes(sc.role);
+      const capability = carrier
+        ? (sc.airCap || 0) * 2.2 + (sc.aa || 0) + (sc.maxKt || 0) + (sc.buoyancy || 0) * 0.12
+        : (sc.gunPower || 0) * 1.15 + (sc.gunPen || 0) + (sc.aa || 0) * 0.75 + (sc.asw || 0) * 0.55
+          + (sc.torpPower || 0) * 0.45 + (sc.airCap || 0) * 0.8 + (sc.maxKt || 0) * 0.7 + (sc.buoyancy || 0) * 0.14
+          + (sc.cargo || 0) * 0.7 + (sc.landingCraftCap || 0) * 2;
+      const cost = Math.max(80, (c.resourceCost?.iron || 150) + (c.resourceCost?.cement || 100) + (c.resourceCost?.heavyOil || 80));
+      const recency = 1 + Math.max(0, Math.min(12, (c.minYear || 1935) - 1935)) * 0.035;
+      return capability * recency / Math.pow(cost, 0.32) / (1 + (shipCountByClass[c.classKey] || 0) * 0.38);
+    };
 
     for (const dy of dockyards) {
       const queuedHere = (strategicState.buildQueue || []).filter((q) => q.baseId === dy.id).length;
@@ -189,14 +207,19 @@
           chosen = transportRoles.includes(role)
             ? matches.slice().sort((a, b) => {
                 const sa = shipApi.SHIP_CLASSES[a.classKey] || {}, sb = shipApi.SHIP_CLASSES[b.classKey] || {};
-                return ((sb.landingCraftCap || 0) * 3 + (sb.cargo || 0)) - ((sa.landingCraftCap || 0) * 3 + (sa.cargo || 0));
+                const scoreA = ((sa.landingCraftCap || 0) * 3 + (sa.cargo || 0)) / (1 + (shipCountByClass[a.classKey] || 0) * 0.45);
+                const scoreB = ((sb.landingCraftCap || 0) * 3 + (sb.cargo || 0)) / (1 + (shipCountByClass[b.classKey] || 0) * 0.45);
+                return scoreB - scoreA;
               })[0]
-            : matches[matches.length - 1];
+            : matches.slice().sort((a, b) => shipScore(b) - shipScore(a))[0];
           break;
         }
       }
-      if (!chosen && totalShips < 18) chosen = catalog[0];
-      if (chosen) econ.startShipConstruction?.(strategicState, dy, chosen.classKey);
+      if (!chosen && totalShips < 18) chosen = catalog.slice().sort((a, b) => shipScore(b) - shipScore(a))[0];
+      if (chosen) {
+        const res = econ.startShipConstruction?.(strategicState, dy, chosen.classKey);
+        if (res?.ok !== false) shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
+      }
     }
   }
 
@@ -318,10 +341,11 @@
     const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
     const airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir);
     const airRoleShare = { fighter: 0.38, diveBomber: 0.18, torpedoBomber: 0.16, levelBomber: 0.18, recon: 0.10 };
-    const airByRole = {};
+    const airByRole = {}, airByItem = {};
     const addAirCount = (key, n) => {
       const cat = airApi?.AIRCRAFT_TYPES?.[key]?.category || 'fighter';
       airByRole[cat] = (airByRole[cat] || 0) + Math.max(0, n || 0);
+      airByItem[key] = (airByItem[key] || 0) + Math.max(0, n || 0);
     };
     (strategicState.bases || []).filter((b) => b.owner === side)
       .forEach((b) => Object.entries(b.airUnits || {}).forEach(([k, n]) => addAirCount(k, n)));
@@ -330,6 +354,19 @@
     Object.entries(pool.aircraft || {}).forEach(([k, n]) => addAirCount(k, n));
     queued.filter((q) => q.kind === 'aircraft').forEach((q) => addAirCount(q.itemKey, q.lotSize));
     const airTargetTotal = Math.max(1, Math.min(Math.floor(factionAirCap * 0.85), crewCap));
+    const aircraftScore = (c) => {
+      const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey] || {};
+      const capability = sp.category === 'fighter'
+        ? (sp.airCombat || 0) * 1.5 + (sp.defense || 0) + (sp.speedKt || 0) / 9 + (sp.rangeNm || 0) / 90 + (sp.bombPower || 0) * 0.25
+        : sp.category === 'recon'
+          ? (sp.reconPower || 0) * 2.4 + (sp.reconWidthNm || 0) + (sp.rangeNm || 0) / 45 + (sp.defense || 0) + (sp.bombPower || 0) * 0.2
+          : (sp.bombPower || 0) * 1.15 + (sp.penetration || 0) * 1.4 + (sp.antiShipHit || 0) * 55
+            + (sp.defense || 0) + (sp.rangeNm || 0) / 70 + (sp.airCombat || 0) * 0.45;
+      const cost = Math.max(80, (c.cost?.fuel || 100) + (c.cost?.ammo || 100) + (c.cost?.cement || 120));
+      const recency = 1 + Math.max(0, Math.min(12, (c.minYear || 1935) - 1935)) * 0.045;
+      // 型式が増えても最新型だけを量産せず、保有数の多い型は徐々に後回しにする。
+      return capability * recency / Math.pow(cost, 0.28) / (1 + (airByItem[c.airKey] || 0) / 90);
+    };
     const pickAircraft = (compat) => {
       const roles = [...new Set(compat.map((c) => airApi?.AIRCRAFT_TYPES?.[c.airKey]?.category || 'fighter'))];
       const roleDeficit = (role) => (airTargetTotal * (airRoleShare[role] ?? 0.08)) - (airByRole[role] || 0);
@@ -337,13 +374,13 @@
       for (const role of roles) {
         if (roleDeficit(role) <= 0 && roles.length > 1) continue;
         const inRole = compat.filter((c) => (airApi?.AIRCRAFT_TYPES?.[c.airKey]?.category || 'fighter') === role)
-          .sort((a, b) => (b.minYear || 0) - (a.minYear || 0));
+          .sort((a, b) => aircraftScore(b) - aircraftScore(a));
         if (inRole.length) return inRole[0];
       }
-      return compat.slice().sort((a, b) => (b.minYear || 0) - (a.minYear || 0))[0] || null;
+      return compat.slice().sort((a, b) => aircraftScore(b) - aircraftScore(a))[0] || null;
     };
     const groundShare = { artillery: 0.28, armor: 0.16, antiAir: 0.14, infantryWeapon: 0.20, logistics: 0.12, landingCraft: atWar ? 0.10 : 0.02, coastalArtillery: 0.04, heavyMachinery: 0.04 };
-    const groundByCat = {};
+    const groundByCat = {}, groundByItem = {};
     let totalMen = 0;
     (strategicState.bases || []).filter((b) => b.owner === side).forEach((b) => {
       (b.groundUnits || []).filter((u) => u.owner === side).forEach((u) => {
@@ -351,16 +388,19 @@
         Object.entries(u.equipment || {}).forEach(([wk, n]) => {
           const cat = groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category || 'infantryWeapon';
           groundByCat[cat] = (groundByCat[cat] || 0) + Math.max(0, n || 0);
+          groundByItem[wk] = (groundByItem[wk] || 0) + Math.max(0, n || 0);
         });
       });
     });
     Object.entries(pool.weapons || {}).forEach(([wk, n]) => {
       const cat = groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category || 'infantryWeapon';
       groundByCat[cat] = (groundByCat[cat] || 0) + Math.max(0, n || 0);
+      groundByItem[wk] = (groundByItem[wk] || 0) + Math.max(0, n || 0);
     });
     queued.filter((q) => q.kind === 'ground').forEach((q) => {
       const cat = groundApi?.GROUND_WEAPON_TYPES?.[q.itemKey]?.category || 'infantryWeapon';
       groundByCat[cat] = (groundByCat[cat] || 0) + Math.max(0, q.lotSize || 0);
+      groundByItem[q.itemKey] = (groundByItem[q.itemKey] || 0) + Math.max(0, q.lotSize || 0);
     });
     const groundTargetTotal = Math.max(60, Math.round(totalMen / 55));
     const poolByCat = {};
@@ -368,6 +408,15 @@
       const cat = groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category || 'infantryWeapon';
       poolByCat[cat] = (poolByCat[cat] || 0) + Math.max(0, n || 0);
     });
+    const groundScore = (c) => {
+      const sp = groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey] || {};
+      const capability = (sp.softAttack || 0) * 1.15 + (sp.hardAttack || 0) + (sp.airAttack || 0) * 0.9
+        + (sp.coastalAttack || 0) * 0.45 + (sp.defense || 0) * 0.55 + (sp.armor || 0) * 0.7
+        + (sp.towCap || 0) * 5 + (sp.buildPower || 0) * 0.8 + Math.max(0, (sp.speedMul || 1) - 0.8) * 5;
+      const cost = Math.max(70, (c.cost?.fuel || 80) + (c.cost?.ammo || 80) + (c.cost?.cement || 100));
+      const recency = 1 + Math.max(0, Math.min(12, (c.minYear || 1935) - 1935)) * 0.04;
+      return Math.max(1, capability) * recency / Math.pow(cost, 0.30) / (1 + (groundByItem[c.weaponKey] || 0) / 75);
+    };
     const pickGround = (usable) => {
       const year = strategicState.eraYear || 1935;
       const filtered = usable.filter((c) => {
@@ -386,7 +435,7 @@
       for (const cat of cats) {
         if (deficit(cat) <= 0 && cats.length > 1) continue;
         const inCat = list.filter((c) => (groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category || 'infantryWeapon') === cat)
-          .sort((a, b) => (b.minYear || 0) - (a.minYear || 0));
+          .sort((a, b) => groundScore(b) - groundScore(a));
         if (inCat.length) return inCat[0];
       }
       return list[0] || null;
@@ -406,6 +455,7 @@
           if (res?.ok) {
             const cat = airApi?.AIRCRAFT_TYPES?.[pick.airKey]?.category || 'fighter';
             airByRole[cat] = (airByRole[cat] || 0) + (res.job.lotSize || pick.lotSize || 6);
+            airByItem[pick.airKey] = (airByItem[pick.airKey] || 0) + (res.job.lotSize || pick.lotSize || 6);
           }
           return;
         }
@@ -419,6 +469,7 @@
         if (res?.ok) {
           const cat = groundApi?.GROUND_WEAPON_TYPES?.[pick.weaponKey]?.category || 'infantryWeapon';
           groundByCat[cat] = (groundByCat[cat] || 0) + (res.job.lotSize || pick.lotSize || 4);
+          groundByItem[pick.weaponKey] = (groundByItem[pick.weaponKey] || 0) + (res.job.lotSize || pick.lotSize || 4);
           poolByCat[cat] = (poolByCat[cat] || 0) + (res.job.lotSize || pick.lotSize || 4);
         }
       }

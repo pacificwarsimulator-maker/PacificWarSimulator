@@ -173,5 +173,63 @@
     ro35_ss: mkClass('JP', '呂三五型潜水艦', 'SS', 'ss', [11, 14, 19], [3, 0, 1, 0], [20, 0, 0], [0, 0], [5, 3, 56], ['aa_1944'], '中型潜水艦', { main: '14cm単装甲板砲', aaGun: '高角砲・25mm機銃', mg: '25mm機銃', torp: '魚雷発射管', depthCharge: 'なし' }, {}, { build: mkBuild(1941, 95, [170, 150, 250], '呂三五型潜水艦', 'jp_wpn_ro35', [5,1941,540,7,5,'jp_nav_oxygen_torp']) })
   };
 
+
+  // === 2026-12-16精査追加: 日米艦艇の艦級・改装型・補助艦艇（優先度A/B） ===
+  // 近縁艦級を土台に役割・速力・搭載機・火力・対潜等の差を上書きする。
+  // build.dev により兵器開発ノードが自動生成され、1935年在籍艦は設計1934年・前提なしで開始時解禁済みになる。
+  const deriveShipVariant = (baseKey, name, note, overrides, buildSpec) => {
+    const base = JP_SHIP_CLASSES[baseKey];
+    const { buildCostScale = 1, buildDays, ...rest } = overrides || {};
+    const out = { ...base, name, note,
+      armament: { ...(base.armament || {}) }, weaponLabels: { ...(base.weaponLabels || {}) },
+      refitOptions: [...(base.refitOptions || [])] };
+    for (const [k, v] of Object.entries(rest)) {
+      if (v === null) delete out[k]; else out[k] = v;
+    }
+    const bb = base.build || {};
+    out.build = mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
+      (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,
+      [buildSpec.seq, buildSpec.designYear, buildSpec.devDays, buildSpec.tier, buildSpec.col, buildSpec.prereq]);
+    return out;
+  };
+  Object.assign(JP_SHIP_CLASSES, {
+    hiyo_cv: deriveShipVariant('soryu_cv',"飛鷹型空母","客船改装の高速空母",{"maxKt":26,"aa":16,"buoyancy":88,"airCap":53},{"seq":373,"minYear":1942,"designYear":1940,"devDays":420,"tier":5,"col":5,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_hiyo_cv"}),
+    chitose_cvl: deriveShipVariant('zuiho_cvl',"千歳型軽空母（空母改装型）","水上機母艦から改装した軽空母",{"airCap":30,"maxKt":28},{"seq":374,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":6,"prereq":"jp_wpn_zuiho","reqTech":"jp_wpn_chitose_cvl"}),
+    ryuho_cvl: deriveShipVariant('zuiho_cvl',"龍鳳型軽空母","潜水母艦大鯨から改装した軽空母",{"airCap":31,"maxKt":26,"buoyancy":60},{"seq":375,"minYear":1942,"designYear":1941,"devDays":360,"tier":5,"col":7,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_ryuho_cvl"}),
+    kaiyo_cve: deriveShipVariant('taiyo_cve',"海鷹型護衛空母","客船改装の護衛空母",{"airCap":24,"maxKt":23},{"seq":376,"minYear":1943,"designYear":1942,"devDays":240,"tier":6,"col":0,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_kaiyo_cve"}),
+    shinyo_cve: deriveShipVariant('taiyo_cve',"神鷹型護衛空母","ドイツ客船シャルンホルスト改装",{"airCap":33,"maxKt":22},{"seq":377,"minYear":1943,"designYear":1942,"devDays":240,"tier":6,"col":1,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_shinyo_cve"}),
+    unyo_cve: deriveShipVariant('taiyo_cve',"雲鷹型護衛空母","客船改装の護衛空母",{"airCap":30,"maxKt":21},{"seq":378,"minYear":1942,"designYear":1941,"devDays":240,"tier":5,"col":2,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_unyo_cve"}),
+    chuyo_cve: deriveShipVariant('taiyo_cve',"沖鷹型護衛空母","客船改装の護衛空母",{"airCap":30,"maxKt":21},{"seq":379,"minYear":1942,"designYear":1942,"devDays":240,"tier":6,"col":3,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_chuyo_cve"}),
+    mizuho_cs: deriveShipVariant('chitose_cs',"瑞穂型水上機母艦","大型水上機母艦",{"airCap":24,"cargo":8},{"seq":380,"minYear":1939,"designYear":1937,"devDays":360,"tier":3,"col":4,"prereq":"jp_nav_treaty_exit","reqTech":"jp_wpn_mizuho_cs"}),
+    nisshin_cs: deriveShipVariant('chitose_cs',"日進型水上機母艦","甲標的・大発搭載可能な水上機母艦",{"airCap":20,"cargo":12,"landingCraftCap":8},{"seq":381,"minYear":1942,"designYear":1940,"devDays":360,"tier":5,"col":5,"prereq":"jp_nav_treaty_exit","reqTech":"jp_wpn_nisshin_cs"}),
+    akitsushima_av: deriveShipVariant('av_kamikawa',"秋津洲型飛行艇母艦","大型飛行艇支援艦",{"role":"AV","airCap":8,"cargo":10},{"seq":382,"minYear":1942,"designYear":1940,"devDays":360,"tier":5,"col":6,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_akitsushima_av"}),
+    katori_cl: deriveShipVariant('kuma_cl',"香取型練習巡洋艦","練習巡洋艦・旗艦設備",{"maxKt":18,"aa":10,"gunPower":18,"torpPower":0,"airCap":1},{"seq":383,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":7,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_katori_cl"}),
+    ise_hybrid_bb: deriveShipVariant('ise_bb',"伊勢型航空戦艦（改装型）","後部砲塔撤去・飛行甲板増設型",{"airCap":22,"gunPower":64,"aa":24},{"seq":384,"minYear":1943,"designYear":1942,"devDays":360,"tier":6,"col":0,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_ise_hybrid_bb"}),
+    mogami_aviation_ca: deriveShipVariant('mogami_ca',"最上型航空巡洋艦（改装型）","後部砲塔撤去・水上機運用強化型",{"airCap":11,"gunPower":36,"aa":20},{"seq":385,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":1,"prereq":"jp_nav_treaty_exit","reqTech":"jp_wpn_mogami_aviation_ca"}),
+    minekaze_dd: deriveShipVariant('kamikaze_dd',"峯風型駆逐艦","一等駆逐艦",{"maxKt":34,"gunPower":14,"torpPower":42,"buoyancy":20},{"seq":386,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":2,"prereq":null,"reqTech":"jp_wpn_minekaze_dd"}),
+    wakatake_dd: deriveShipVariant('kamikaze_dd',"若竹型駆逐艦","二等駆逐艦",{"maxKt":30,"gunPower":12,"torpPower":36,"buoyancy":18},{"seq":387,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":3,"prereq":null,"reqTech":"jp_wpn_wakatake_dd"}),
+    fuyutsuki_dd: deriveShipVariant('akizuki_dd',"冬月型駆逐艦","秋月型の後期型",{"aa":20},{"seq":388,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":4,"prereq":"jp_nav_akizuki_plan","reqTech":"jp_wpn_fuyutsuki_dd"}),
+    tachibana_dd: deriveShipVariant('matsu_dd',"橘型駆逐艦","松型改良の量産駆逐艦",{"aa":18,"asw":14},{"seq":389,"minYear":1945,"designYear":1944,"devDays":240,"tier":7,"col":5,"prereq":"jp_wpn_matsu","reqTech":"jp_wpn_tachibana_dd"}),
+    shimushu_de: deriveShipVariant('kaibokan_de',"占守型海防艦","初期型海防艦",{"role":"DE","maxKt":20,"asw":14,"gunPower":10},{"seq":390,"minYear":1940,"designYear":1938,"devDays":300,"tier":3,"col":6,"prereq":"jp_asw_sonar93","reqTech":"jp_wpn_shimushu_de"}),
+    etorofu_de: deriveShipVariant('kaibokan_de',"択捉型海防艦","海防艦",{"role":"DE","maxKt":20,"asw":16},{"seq":391,"minYear":1943,"designYear":1941,"devDays":300,"tier":5,"col":7,"prereq":"jp_nav_escort_kaibokan","reqTech":"jp_wpn_etorofu_de"}),
+    mikura_de: deriveShipVariant('kaibokan_de',"御蔵型海防艦","海防艦",{"role":"DE","maxKt":20,"asw":17},{"seq":392,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":0,"prereq":"jp_nav_escort_kaibokan","reqTech":"jp_wpn_mikura_de"}),
+    hiburi_de: deriveShipVariant('kaibokan_de',"日振型海防艦","海防艦",{"role":"DE","maxKt":20,"asw":18},{"seq":393,"minYear":1944,"designYear":1943,"devDays":240,"tier":6,"col":1,"prereq":"jp_wpn_kaibokan","reqTech":"jp_wpn_hiburi_de"}),
+    ukuru_de: deriveShipVariant('kaibokan_de',"鵜来型海防艦","量産型海防艦",{"role":"DE","maxKt":20,"asw":18,"aa":12},{"seq":394,"minYear":1944,"designYear":1943,"devDays":240,"tier":6,"col":2,"prereq":"jp_wpn_kaibokan","reqTech":"jp_wpn_ukuru_de"}),
+    i121_ss: deriveShipVariant('kaidai_ss',"伊121型機雷敷設潜水艦","機雷敷設潜水艦",{"cargo":4,"torpPower":50,"torpCount":12},{"seq":395,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"jp_wpn_i121_ss"}),
+    ro100_ss: deriveShipVariant('ro35_ss',"呂百型潜水艦","小型潜水艦",{"maxKt":15,"torpPower":48,"stealthBonus":1.2},{"seq":396,"minYear":1943,"designYear":1942,"devDays":300,"tier":6,"col":4,"prereq":"jp_wpn_ro35","reqTech":"jp_wpn_ro100_ss"}),
+    i351_ss: deriveShipVariant('i_boat_ss',"伊351型輸送潜水艦","航空燃料輸送潜水艦",{"cargo":10,"torpPower":40,"airCap":0,"isCargoSub":true},{"seq":397,"minYear":1945,"designYear":1943,"devDays":420,"tier":6,"col":5,"prereq":"jp_nav_oxygen_torp","reqTech":"jp_wpn_i351_ss"}),
+    i361_ss: deriveShipVariant('i_boat_c_ss',"伊361型輸送潜水艦","回天搭載・輸送潜水艦",{"cargo":6,"midgetCap":5,"torpPower":36},{"seq":398,"minYear":1944,"designYear":1943,"devDays":360,"tier":6,"col":6,"prereq":"jp_midget_sub","reqTech":"jp_wpn_i361_ss"}),
+    kaiten_ss: deriveShipVariant('kohyoteki_ss',"回天（人間魚雷）","特殊攻撃兵器",{"maxKt":30,"torpPower":55,"batteryMax":60},{"seq":399,"minYear":1944,"designYear":1944,"devDays":240,"tier":7,"col":7,"prereq":"jp_midget_sub","reqTech":"jp_wpn_kaiten_ss"}),
+    kairyu_ss: deriveShipVariant('koryu_ss',"海龍（特殊潜航艇）","小型特殊潜航艇",{"maxKt":16,"torpPower":46},{"seq":400,"minYear":1945,"designYear":1945,"devDays":240,"tier":7,"col":0,"prereq":"jp_nav_koryu_midget","reqTech":"jp_wpn_kairyu_ss"}),
+    hayasui_ao: deriveShipVariant('ao_high_speed',"速吸型給油艦","艦隊給油艦",{"cargo":18,"airCap":0,"aa":14},{"seq":401,"minYear":1944,"designYear":1943,"devDays":360,"tier":6,"col":1,"prereq":"jp_ind_basic_2","reqTech":"jp_wpn_hayasui_ao"}),
+    kamoi_ao: deriveShipVariant('ao_high_speed',"神威型給油艦","給油艦",{"maxKt":15,"cargo":16},{"seq":402,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"jp_wpn_kamoi_ao"}),
+    shiretoko_ao: deriveShipVariant('ao_high_speed',"知床型給油艦","給油艦",{"maxKt":14,"cargo":15},{"seq":403,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"jp_wpn_shiretoko_ao"}),
+    notoro_ao: deriveShipVariant('ao_high_speed',"能登呂型給油艦","給油艦・水上機母艦兼用",{"maxKt":12,"cargo":14},{"seq":404,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":4,"prereq":null,"reqTech":"jp_wpn_notoro_ao"}),
+    jingei_as: deriveShipVariant('mamiya_af',"迅鯨型潜水母艦","潜水母艦",{"role":"AS","cargo":12,"supplySaveMul":null},{"seq":405,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_jingei_as"}),
+    taigei_as: deriveShipVariant('mamiya_af',"大鯨型潜水母艦","潜水母艦",{"role":"AS","cargo":12,"supplySaveMul":null},{"seq":406,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_taigei_as"}),
+    chogei_as: deriveShipVariant('mamiya_af',"長鯨型潜水母艦","潜水母艦",{"role":"AS","cargo":12,"supplySaveMul":null},{"seq":407,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":7,"prereq":null,"reqTech":"jp_wpn_chogei_as"}),
+    kashino_af: deriveShipVariant('mamiya_af',"樫野型運送艦","弾薬運送艦",{"cargo":16},{"seq":408,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":0,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_kashino_af"})
+  });
+
   registerShipClasses(JP_SHIP_CLASSES);
 })(window);

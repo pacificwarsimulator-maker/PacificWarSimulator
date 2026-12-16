@@ -178,6 +178,78 @@
     aux_gunboat: { layout: 'gunboat', sx: 0.9 }, chuyou_pb: { layout: 'gunboat', sx: 0.8 },
     jiangyuan_pb: { layout: 'gunboat', sx: 0.75 }, yongjian_pb: { layout: 'gunboat', sx: 0.78 },
     zhongshan_pb: { layout: 'gunboat', sx: 0.72 }, hupeng_tb: { layout: 'gunboat', sx: 0.7 }
+,
+    hiyo_cv: {"sx":0.72,"add":[["line",40,34,52,34]]},
+    chitose_cvl: {"sx":0.808,"add":[["line",41,34,53,34]]},
+    ryuho_cvl: {"sx":0.896,"add":[["line",42,34,54,34]]},
+    kaiyo_cve: {"layout":"cve","sx":0.984,"add":[["line",43,34,55,34]]},
+    shinyo_cve: {"layout":"cve","sx":0.753,"add":[["line",44,34,56,34]]},
+    unyo_cve: {"layout":"cve","sx":0.841,"add":[["line",45,34,57,34]]},
+    chuyo_cve: {"layout":"cve","sx":0.929,"add":[["line",46,34,58,34]]},
+    mizuho_cs: {"sx":1.017,"add":[["line",47,34,59,34]]},
+    nisshin_cs: {"sx":0.786,"add":[["line",48,34,60,34]]},
+    akitsushima_av: {"sx":0.874,"add":[["line",49,34,61,34]]},
+    katori_cl: {"sx":0.962,"add":[["line",50,34,62,34]]},
+    ise_hybrid_bb: {"sx":0.731,"add":[["line",51,34,63,34]]},
+    mogami_aviation_ca: {"sx":0.819,"add":[["line",52,34,64,34]]},
+    minekaze_dd: {"sx":0.907,"add":[["line",53,34,65,34]]},
+    wakatake_dd: {"sx":0.995,"add":[["line",54,34,66,34]]},
+    fuyutsuki_dd: {"sx":0.764,"add":[["line",55,34,67,34]]},
+    tachibana_dd: {"sx":0.852,"add":[["line",56,34,68,34]]},
+    shimushu_de: {"layout":"de","sx":0.94,"add":[["line",57,34,69,34]]},
+    etorofu_de: {"layout":"de","sx":1.028,"add":[["line",58,34,70,34]]},
+    mikura_de: {"layout":"de","sx":0.797,"add":[["line",59,34,71,34]]},
+    hiburi_de: {"layout":"de","sx":0.885,"add":[["line",60,34,72,34]]},
+    ukuru_de: {"layout":"de","sx":0.973,"add":[["line",61,34,73,34]]},
+    i121_ss: {"sx":0.742,"add":[["line",62,34,74,34]]},
+    ro100_ss: {"sx":0.83,"add":[["line",63,34,75,34]]},
+    i351_ss: {"sx":0.918,"add":[["line",64,34,76,34]]},
+    i361_ss: {"sx":1.006,"add":[["line",65,34,77,34]]},
+    kaiten_ss: {"sx":0.775,"add":[["line",66,34,78,34]]},
+    kairyu_ss: {"sx":0.863,"add":[["line",67,34,79,34]]},
+    hayasui_ao: {"layout":"tanker","sx":0.951,"add":[["line",68,34,80,34]]},
+    kamoi_ao: {"layout":"tanker","sx":0.72,"add":[["line",69,34,81,34]]},
+    shiretoko_ao: {"layout":"tanker","sx":0.808,"add":[["line",70,34,82,34]]},
+    notoro_ao: {"layout":"tanker","sx":0.896,"add":[["line",71,34,83,34]]},
+    jingei_as: {"sx":0.984,"add":[["line",72,34,84,34]]},
+    taigei_as: {"sx":0.753,"add":[["line",73,34,85,34]]},
+    chogei_as: {"sx":0.841,"add":[["line",74,34,86,34]]},
+    kashino_af: {"sx":0.929,"add":[["line",75,34,87,34]]},
+    nevada_bb: {"sx":1.017,"add":[["line",76,34,88,34]]},
+    newyork_bb: {"sx":0.786,"add":[["line",77,34,89,34]]},
+    arkansas_bb: {"sx":0.874,"add":[["line",78,34,90,34]]},
+    alaska_ca: {"sx":0.962,"add":[["line",79,34,91,34]]},
+    oregon_city_ca: {"sx":0.731,"add":[["line",80,34,92,34]]},
+    st_louis_cl: {"sx":0.819,"add":[["line",81,34,93,34]]},
+    fargo_cl: {"sx":0.907,"add":[["line",82,34,94,34]]},
+    worcester_cl: {"sx":0.995,"add":[["line",83,34,95,34]]},
+    juneau_cl: {"sx":0.764,"add":[["line",84,34,96,34]]},
+    oakland_cl: {"sx":0.852,"add":[["line",85,34,97,34]]},
+    edsall_de: {"layout":"de","sx":0.94,"add":[["line",86,34,98,34]]},
+    rudderow_de: {"layout":"de","sx":1.028,"add":[["line",87,34,99,34]]},
+    john_butler_de: {"layout":"de","sx":0.797,"add":[["line",88,34,100,34]]},
+    tambor_ss: {"sx":0.885,"add":[["line",89,34,101,34]]},
+    gar_ss: {"sx":0.973,"add":[["line",90,34,102,34]]},
+    mackerel_ss: {"sx":0.742,"add":[["line",91,34,103,34]]},
+    narwhal_ss: {"sx":0.83,"add":[["line",92,34,104,34]]},
+    dolphin_ss: {"sx":0.918,"add":[["line",93,34,105,34]]},
+    langley_cvl: {"sx":1.006,"add":[["line",94,34,106,34]]},
+    saipan_cvl: {"sx":0.775,"add":[["line",95,34,107,34]]},
+    commencement_bay_cve: {"layout":"cve","sx":0.863,"add":[["line",96,34,108,34]]},
+    sangamon_cve: {"layout":"cve","sx":0.951,"add":[["line",97,34,109,34]]},
+    charger_cve: {"layout":"cve","sx":0.72,"add":[["line",98,34,110,34]]},
+    cimarron_ao: {"layout":"tanker","sx":0.808,"add":[["line",99,34,111,34]]},
+    dixie_ad: {"sx":0.896,"add":[["line",100,34,112,34]]},
+    fulton_as: {"sx":0.984,"add":[["line",101,34,113,34]]},
+    vestal_ar: {"sx":0.753,"add":[["line",102,34,114,34]]},
+    lci_tp: {"layout":"transport","sx":0.841,"add":[["line",103,34,115,34]]},
+    lsm_tp: {"layout":"transport","sx":0.929,"add":[["line",104,34,116,34]]},
+    lsd_tp: {"layout":"transport","sx":1.017,"add":[["line",105,34,117,34]]},
+    apa_tp: {"layout":"transport","sx":0.786,"add":[["line",106,34,118,34]]},
+    aka_tp: {"layout":"transport","sx":0.874,"add":[["line",107,34,119,34]]},
+    pt_boat: {"layout":"gunboat","sx":0.962,"add":[["line",108,34,120,34]]},
+    subchaser_pc: {"layout":"gunboat","sx":0.731,"add":[["line",109,34,121,34]]},
+    admirable_minesweeper: {"layout":"gunboat","sx":0.819,"add":[["line",110,34,122,34]]}
   };
   const silhouetteLayoutFor = (layout, classKey = '') =>
     CLASS_SILHOUETTE_PROFILES[classKey]?.layout || layout || 'aux';
@@ -373,8 +445,10 @@
       if (isFr) {
         return owners.some((ow) => isDevelopedForCatalog(catKind, key, spec, ow, gameState));
       }
-      // 敵軍兵器は識別済み（lv >= 1）のもののみ表示し、未知の敵兵器は非表示
-      return (cat[catKind]?.[key]?.lv || 0) >= 1;
+      // 敵軍兵器は識別済み（lv >= 1）のもののみ表示し、未知の敵兵器は非表示。
+      // 開戦前情報に将来艦級が残っていても、建造解禁年より前は図譜へ出さない。
+      return (cat[catKind]?.[key]?.lv || 0) >= 1
+        && (spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942);
     };
 
     // 調達ラベルは陣営文脈で出し分ける: 自軍タブで他国の供与表示を出さず、敵タブでは供給元を伏せる
