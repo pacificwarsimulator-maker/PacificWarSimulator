@@ -973,7 +973,7 @@ try {
     const to = st.bases.find((b) => b.id === 'osaka');
     from.crudeOil = 0;
     const fleet = st.fleets.find((f) => f.owner === 'JP');
-    Object.assign(fleet, { type: 'TP', lat: from.lat, lon: from.lon, dockedBaseId: from.id, waypoints: [], cargoLoad: {}, fuel: 1000 });
+    Object.assign(fleet, { type: 'TP', lat: from.lat, lon: from.lon, dockedBaseId: from.id, waypoints: [], cargoLoad: {}, fuel: 1000, ships: [{ name: 'テスト輸送船', classKey: 'tp_transport', mods: [], airUnits: {} }] });
     st.autoConvoys = [{
       id: 'ac_test', name: 'テスト定期船団', owner: 'JP', fleetId: fleet.id,
       fromBaseId: from.id, toBaseId: to.id, outboundResources: ['crudeOil'], returnResources: ['ammo'],

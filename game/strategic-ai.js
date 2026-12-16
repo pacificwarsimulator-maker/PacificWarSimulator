@@ -1480,8 +1480,10 @@
     });
 
     // --- 出撃計画: 輸送能力のある艦隊を優先し、勝てる目標だけを選ぶ ---
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const candidates = ownFleets
-      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35)
+      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id))
       .map((f) => {
         const home = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && b.owner === side);
         if (!home) return null;
@@ -1716,54 +1718,81 @@
   // 商船・鉄道車両の抽象生産発注（プレイヤーと同一キュー・同一費用）。
   // 船腹・車両の不足率で発注し、通商破壊で船腹が減るほど、鉄道隘路
   // （車両不足）で容量が落ちるほど優先度が上がる。1評価で各1ロットまで。
+  // 陣営・年代別のAI目標比率（史実の船腹・車両推移に寄せる）
+  function aiAbstractTargetRatio(strategicState, side, kind, atWar) {
+    const y = strategicState.eraYear || 1935;
+    if (kind === 'merchantCargo') {
+      if (side === 'JP') return y < 1937 ? 1.05 : y < 1940 ? 1.2 : y < 1942 ? 1.45 : 1.55;
+      if (side === 'US') return y < 1942 ? 1.05 : y < 1943 ? 1.6 : y < 1944 ? 2.4 : 3.0;
+      if (side === 'UK') return 0.95;
+      return atWar ? 1.02 : 0.99;
+    }
+    if (kind === 'merchantTanker') {
+      if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.9 : 4.2;
+      if (side === 'US') return y < 1942 ? 1.2 : y < 1943 ? 1.7 : y < 1944 ? 2.2 : 2.5;
+      if (side === 'UK') return 0.95;
+      return atWar ? 1.02 : 0.99;
+    }
+    if (kind === 'railLocomotive') {
+      if (side === 'JP') return y < 1940 ? 1.15 : y < 1942 ? 1.3 : 1.45;
+      if (side === 'US') return 1.05;
+      if (side === 'UK') return 0.95;
+      return atWar ? 1.0 : 0.98;
+    }
+    if (side === 'JP') return y < 1940 ? 1.2 : y < 1942 ? 1.4 : 1.6;
+    if (side === 'US') return 1.1;
+    if (side === 'UK') return 0.95;
+    return atWar ? 1.0 : 0.98;
+  }
+
   function runAiAbstractProduction(strategicState, side, atWar, isMobilizing) {
     const hist = global.SolomonHistorical, econ = getEcon();
     if (!hist?.abstractProductionSpec) return;
     hist.ensureHistoricalSystems?.(strategicState);
+    const eraYear = strategicState.eraYear || 1935;
     // --- 商船・タンカー ---
     const dockyards = (strategicState.bases || []).filter((b) => b.owner === side && b.isDockyard && (b.portLv || 0) >= 4);
     if (dockyards.length && econ.startMerchantConstruction) {
-      const targetRatio = atWar ? 1.02 : 0.99;
-      const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
-        .filter(Boolean)
-        .map((spec) => ({ spec, ratio: (spec.current + spec.queued) / Math.max(1, spec.base) }))
-        .filter((x) => x.ratio < targetRatio && (isMobilizing || x.ratio < 0.92))
-        .sort((a, b) => a.ratio - b.ratio);
-      if (specs.length) {
-        // 船腹が大きく落ちているときは2ロットまで。船台満杯の造船所は飛ばして次を試す。
-        const maxOrders = specs[0].ratio < 0.85 ? 2 : 1;
-        for (let n = 0; n < maxOrders; n++) {
-          const spec = hist.abstractProductionSpec(strategicState, side, specs[0].spec.kind);
-          if (!spec || (spec.current + spec.queued) / Math.max(1, spec.base) >= targetRatio) break;
-          const yards = dockyards.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))
-            .filter((b) => (b.iron || 0) >= spec.cost.iron && (b.cement || 0) >= spec.cost.cement && (b.heavyOil || 0) >= spec.cost.heavyOil);
-          let ordered = false;
-          for (const yard of yards) {
-            if (econ.startMerchantConstruction(strategicState, yard, spec.kind).ok) { ordered = true; break; }
-          }
-          if (!ordered) break;
+      const maxOrders = side === 'US' && eraYear >= 1943 ? 4
+        : side === 'US' && eraYear >= 1942 ? 2
+        : side === 'JP' && eraYear >= 1944 ? 2 : 2;
+      for (let n = 0; n < maxOrders; n++) {
+        const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
+          .filter(Boolean)
+          .map((spec) => ({ spec, ratio: (spec.current + spec.queued) / Math.max(1, spec.base),
+            target: aiAbstractTargetRatio(strategicState, side, spec.kind, atWar) }))
+          .filter((x) => x.ratio < x.target && (isMobilizing || x.ratio < Math.min(0.92, x.target)))
+          .sort((a, b) => (a.ratio / a.target) - (b.ratio / b.target));
+        if (!specs.length) break;
+        const spec = specs[0].spec;
+        const yards = dockyards.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))
+          .filter((b) => (b.iron || 0) >= spec.cost.iron && (b.cement || 0) >= spec.cost.cement
+            && (b.heavyOil || 0) >= spec.cost.heavyOil && (b.machineTools || 0) >= spec.machineTools);
+        let ordered = false;
+        for (const yard of yards) {
+          if (econ.startMerchantConstruction(strategicState, yard, spec.kind).ok) { ordered = true; break; }
         }
+        if (!ordered) break;
       }
     }
     // --- 鉄道車両 ---
     const stockApi = global.SolomonStrategicStockpile;
     const factories = (strategicState.bases || []).filter((b) => b.owner === side && (b.industry?.militaryFactory || 0) > 0);
     if (factories.length && stockApi?.startRailVehicleProduction) {
-      const targetRatio = atWar ? 1.0 : 0.98;
-      const specs = ['railLocomotive', 'railWagon'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
-        .filter(Boolean)
-        .map((spec) => ({ spec, ratio: (spec.current + spec.queued) / Math.max(1, spec.base) }))
-        .filter((x) => x.ratio < targetRatio && (isMobilizing || x.ratio < 0.9))
-        .sort((a, b) => a.ratio - b.ratio);
-      if (specs.length) {
-        const { spec } = specs[0];
+      // 機関車・貨車とも不足していれば各1ロットずつ発注する
+      ['railLocomotive', 'railWagon'].forEach((kind) => {
+        const spec = hist.abstractProductionSpec(strategicState, side, kind);
+        if (!spec) return;
+        const ratio = (spec.current + spec.queued) / Math.max(1, spec.base);
+        const target = aiAbstractTargetRatio(strategicState, side, kind, atWar);
+        if (ratio >= target || (!isMobilizing && ratio >= Math.min(0.9, target))) return;
         const bases = factories.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))
           .filter((b) => (strategicState.factoryQueue || []).filter((q) => q.baseId === b.id).length
             < (econ.getFactoryMaxLines?.(b) ?? 0));
         for (const base of bases) {
-          if (stockApi.startRailVehicleProduction(strategicState, base, spec.kind, side).ok) break;
+          if (stockApi.startRailVehicleProduction(strategicState, base, kind, side).ok) break;
         }
-      }
+      });
     }
   }
 
@@ -1774,17 +1803,20 @@
     if (!tp?.listUnassignedTransportShips) return;
     const routes = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side && (ac.active || ac.suspended));
     const routeFleetIds = new Set(routes.map((ac) => ac.fleetId));
-    const unassignedCount = (strategicState.fleets || []).filter((f) => f.owner === side && !routeFleetIds.has(f.id))
-      .reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk && tp.isTransportShip?.(sh)).length, 0);
+    const unassignedCount = tp.listUnassignedTransportShips(strategicState, side)
+      .filter((w) => !w.pendingRouteId).length;
     const reserve = atWar ? 3 : 2; // 侵攻・上陸用に残す輸送船
     if (unassignedCount <= reserve) return;
     let waiting = tp.listUnassignedTransportShips(strategicState, side).filter((w) => !w.pendingRouteId);
     if (!waiting.length) {
       // 洋上の単艦輸送船団も航路へ配備できる（積出港へ向かって運航を始める）
       const atSea = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP'
-        && !f.dockedBaseId && !routeFleetIds.has(f.id) && !(f.troopLoad || []).length
+        && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !(f.troopLoad || []).length
+        && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
+        && (f.fuel || 0) > 0
         && (f.ships || []).filter((sh) => !sh.sunk).length === 1
-        && tp.isTransportShip?.((f.ships || []).find((sh) => !sh.sunk)));
+        && tp.isTransportShip?.((f.ships || []).find((sh) => !sh.sunk))
+        && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach || sh.repairJob || sh.refitJob));
       if (!atSea.length) return;
       const f = atSea[0];
       const ship = (f.ships || []).find((sh) => !sh.sunk);
@@ -1796,13 +1828,14 @@
     }
     // 既存航路の寄港地で待機している船を増強配備する
     for (const w of waiting) {
-      const route = routes.find((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId);
-      if (route) {
+      const matching = routes.filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId);
+      for (const route of matching) {
         const r = tp.assignShipToConvoyRoute(strategicState, { fleetId: w.fleetId, shipName: w.shipName, routeId: route.id });
         if (r.ok) return;
       }
     }
-    if (routes.length >= 2) return;
+    // 寄港地が一致しない場合は航路数によらず新規航路を許可する（永久待機防止）
+    if (routes.length >= 4) return;
     const w = waiting[0];
     const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
     if (!fromBase) return;

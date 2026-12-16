@@ -282,6 +282,9 @@
   function splitFleet(sourceFleet, selectedIndices, battleState = null) {
     if (!sourceFleet) return { ok: false, reason: '分離元の艦隊が見つかりません。' };
     if (sourceFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は分離できません。' };
+    if ((battleState?.autoConvoys || []).some((ac) => ac.fleetId === sourceFleet.id && (ac.active || ac.suspended))) {
+      return { ok: false, reason: '定期・都度航路の船団は分離できません。先に航路配備を解除してください。' };
+    }
     const alive = getAliveShips(sourceFleet);
     if (alive.length < 2) return { ok: false, reason: '稼働艦が1隻のみの艦隊は分離できません。' };
     const idxSet = new Set((selectedIndices || []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < alive.length));
@@ -290,6 +293,18 @@
 
     const detachedShips = [], keptShips = [];
     alive.forEach((sh, idx) => (idxSet.has(idx) ? detachedShips : keptShips).push(sh));
+    // 分離後の貨物・部隊が容量を超える分離は拒否する
+    const capOf = (ships) => global.SolomonLogistics?.getFleetCargoCapacity?.({ ...sourceFleet, ships });
+    const usedCargo = global.SolomonLogistics?.getFleetUsedCargoWeight?.(sourceFleet) || 0;
+    const troops = (sourceFleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    const ratio0 = detachedShips.length / alive.length;
+    const keptCap = capOf(keptShips), detCap = capOf(detachedShips);
+    if (keptCap && detCap && (usedCargo * (1 - ratio0) > (keptCap.maxSupply || 0)
+      || usedCargo * ratio0 > (detCap.maxSupply || 0)
+      || troops * (1 - ratio0) > (keptCap.maxTroops || 0)
+      || troops * ratio0 > (detCap.maxTroops || 0))) {
+      return { ok: false, reason: '分離後の輸送容量を超える貨物・部隊を積載中のため分離できません。先に揚陸してください。' };
+    }
     sourceFleet.ships = [...keptShips, ...(sourceFleet.ships || []).filter((sh) => sh.sunk)];
 
     const ratio = detachedShips.length / alive.length;
@@ -342,6 +357,9 @@
     if (!targetFleet || !donorFleet || targetFleet.id === donorFleet.id) return { ok: false, reason: '統合対象の艦隊が正しく選択されていません。' };
     if (targetFleet.owner !== donorFleet.owner) return { ok: false, reason: '異なる陣営の艦隊とは統合できません。' };
     if (targetFleet.withdrawDest || donorFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は統合できません。' };
+    if ((battleState?.autoConvoys || []).some((ac) => (ac.fleetId === targetFleet.id || ac.fleetId === donorFleet.id) && (ac.active || ac.suspended))) {
+      return { ok: false, reason: '定期・都度航路の船団とは統合できません。先に航路配備を解除してください。' };
+    }
 
     const targetAlive = getAliveShips(targetFleet), donorAlive = getAliveShips(donorFleet);
     if (!targetAlive.length || !donorAlive.length) return { ok: false, reason: '稼働艦が存在しない艦隊は統合できません。' };
@@ -370,6 +388,16 @@
       if (!Array.isArray(targetFleet.troopLoad)) targetFleet.troopLoad = [];
       targetFleet.troopLoad.push(...donorFleet.troopLoad);
     }
+    if (donorFleet.equipmentCargo) {
+      targetFleet.equipmentCargo = targetFleet.equipmentCargo || { aircraft: {}, weapons: {} };
+      ['aircraft', 'weapons'].forEach((cat) => {
+        targetFleet.equipmentCargo[cat] = targetFleet.equipmentCargo[cat] || {};
+        Object.entries(donorFleet.equipmentCargo[cat] || {}).forEach(([k, v]) => {
+          targetFleet.equipmentCargo[cat][k] = (targetFleet.equipmentCargo[cat][k] || 0) + (v || 0);
+        });
+      });
+    }
+    (donorFleet.ships || []).forEach((sh) => { delete sh.pendingConvoyRouteId; delete sh.pendingDetach; });
 
     targetFleet.ships = [...(targetFleet.ships || []), ...(donorFleet.ships || [])];
     targetFleet.type = inferFleetTypeFromShips(targetFleet.ships);

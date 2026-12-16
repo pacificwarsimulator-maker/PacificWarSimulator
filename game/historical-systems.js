@@ -40,31 +40,52 @@ MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coa
 // 鉄道車両は機関車・貨車とも初期保有の約1%を1ロットとし、摩耗（年2〜4%）を
 // 数ロット/年で賄える規模にした。調整はこの定数表だけで行う。
 const ABSTRACT_PRODUCTION={
-merchantCargo:{label:'商船（貨物船腹）',days:120,capRatio:1.35,lotFrac:0.008,lotMin:10000,lotMax:60000,lotStep:5000,ironPerTon:1/180,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.02},
-merchantTanker:{label:'タンカー船腹',days:110,capRatio:1.5,lotFrac:0.05,lotMin:5000,lotMax:40000,lotStep:5000,ironPerTon:1/150,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.025},
-railLocomotive:{label:'機関車',days:90,capRatio:1.6,lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,dieselBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
-railWagon:{label:'貨車',days:60,capRatio:1.6,lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:40,ironPerUnit:0.02,dieselBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
+merchantCargo:{label:'商船（貨物船腹）',days:180,capRatio:1.35,capRatioBySide:{JP:1.6,US:3.0,UK:1.15},daysBySide:{JP:180,UK:180,US:120},lotFrac:0.008,lotMin:10000,lotMax:60000,lotStep:5000,ironPerTon:1/180,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.02},
+merchantTanker:{label:'タンカー船腹',days:165,capRatio:1.5,capRatioBySide:{JP:4.5,US:2.5,UK:1.2},daysBySide:{JP:165,UK:165,US:110},lotFrac:0.05,lotMin:5000,lotMax:40000,lotStep:5000,ironPerTon:1/150,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.025},
+railLocomotive:{label:'機関車',days:180,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:180,UK:240,US:360},lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,coalBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
+railWagon:{label:'貨車',days:120,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:120,UK:180,US:240},lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:20,ironPerUnit:0.08,coalBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
 };
+function abstractCapRatio(side,kind){const def=ABSTRACT_PRODUCTION[kind];return def?(def.capRatioBySide?.[side]??def.capRatio):1;}
+function abstractProductionCap(side,kind){
+const def=ABSTRACT_PRODUCTION[kind]; if(!def)return 0;
+const base=(kind==='merchantCargo'||kind==='merchantTanker')
+?SHIPPING_BASE[side]?.[kind==='merchantCargo'?'cargo':'tanker']
+:RAIL_STOCK_BASE[side]?.[kind==='railLocomotive'?'locomotives':'wagons'];
+return Math.round((base||0)*abstractCapRatio(side,kind));
+}
+function abstractDays(state,side,kind){
+const def=ABSTRACT_PRODUCTION[kind]; if(!def)return 0;
+let days=def.daysBySide?.[side]??def.days;
+// 米緊急造船（ブロック工法・新規ヤード）は1942年以降に工期が半減する
+if(side==='US'&&(kind==='merchantCargo'||kind==='merchantTanker')&&(state?.eraYear||1935)>=1942)days=Math.round(days/2);
+return days;
+}
 function abstractProductionSpec(state,side,kind){
 const def=ABSTRACT_PRODUCTION[kind]; if(!def)return null;
 if(!state.historical?.shipping?.[side]||!state.historical?.railStock?.[side])ensureHistoricalSystems(state);
 if(kind==='merchantCargo'||kind==='merchantTanker'){
 const key=kind==='merchantCargo'?'cargo':'tanker';
 const base=SHIPPING_BASE[side]?.[key]||0; if(base<=0)return null;
-const lot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
-const current=state.historical.shipping[side]?.[key]||0;
-const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind).reduce((a,q)=>a+(q.tonnage||0),0);
-return {kind,label:def.label,unitLabel:'トン',lotSize:lot,tonnage:lot,days:def.days,base,current,queued,cap:Math.round(base*def.capRatio),
+const rawLot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
+const current=Math.max(0,Number.isFinite(state.historical.shipping[side]?.[key])?state.historical.shipping[side][key]:0);
+const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind)
+.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,def.lotMax):0),0);
+const cap=abstractProductionCap(side,kind), remaining=cap-current-queued;
+const lot=remaining>0?Math.min(rawLot,remaining):rawLot;
+return {kind,label:def.label,unitLabel:'トン',lotSize:lot,tonnage:lot,rawLotSize:rawLot,days:abstractDays(state,side,kind),base,current,queued,cap,
 cost:{iron:Math.round(lot*def.ironPerTon),cement:Math.round(lot*def.cementPerTon),heavyOil:Math.round(lot*def.heavyOilPerTon)},
 machineTools:def.machineTools,skilled:Math.round(lot*def.skilledPerTon),manpower:0};
 }
 const key=kind==='railLocomotive'?'locomotives':'wagons';
 const base=RAIL_STOCK_BASE[side]?.[key]||0; if(base<=0)return null;
-const lot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac)));
-const current=state.historical.railStock[side]?.[key]||0;
-const queued=(state.factoryQueue||[]).filter(q=>q.owner===side&&q.kind===kind).reduce((a,q)=>a+(q.lotSize||0),0);
-return {kind,label:def.label,unitLabel:'両',lotSize:lot,days:def.days,base,current,queued,cap:Math.round(base*def.capRatio),
-cost:{iron:Math.round(def.ironBase+lot*def.ironPerUnit),diesel:def.dieselBase},
+const rawLot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac)));
+const current=Math.max(0,Number.isFinite(state.historical.railStock[side]?.[key])?state.historical.railStock[side][key]:0);
+const queued=(state.factoryQueue||[]).filter(q=>q.owner===side&&q.kind===kind)
+.reduce((a,q)=>a+(Number.isFinite(q.lotSize)&&q.lotSize>0?Math.min(q.lotSize,def.lotMax):0),0);
+const cap=abstractProductionCap(side,kind), remaining=cap-current-queued;
+const lot=remaining>0?Math.max(1,Math.min(rawLot,Math.floor(remaining))):rawLot;
+return {kind,label:def.label,unitLabel:'両',lotSize:lot,rawLotSize:rawLot,days:abstractDays(state,side,kind),base,current,queued,cap,
+cost:{iron:Math.round(def.ironBase+lot*def.ironPerUnit),coal:def.coalBase},
 machineTools:def.machineTools,skilled:Math.round(def.skilledBase+lot*def.skilledPerUnit),
 manpower:Math.round(def.manpowerBase+lot*def.manpowerPerUnit)};
 }
@@ -238,7 +259,7 @@ if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,securi
 if (!h.europe) h.europe={barbarossa:year>=1941};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
 const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});const total=Object.values(alloc).reduce((a,v)=>a+v,0);if(total>0)Object.keys(alloc).forEach(k=>{alloc[k]/=total;});};
-FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=Math.max(0,finite(ship.cargo,SHIPPING_BASE[side].cargo));ship.tanker=Math.max(0,finite(ship.tanker,SHIPPING_BASE[side].tanker));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{rs[k]=clamp(finite(rs[k],v),0,v*1.6);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
+FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(ship.cargo,SHIPPING_BASE[side].cargo),0,abstractProductionCap(side,'merchantCargo'));ship.tanker=clamp(finite(ship.tanker,SHIPPING_BASE[side].tanker),0,abstractProductionCap(side,'merchantTanker'));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,{military:0.34,economy:0.46,frontline:0.20});const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,civilian:0.14});const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{const capK=k==='locomotives'?abstractProductionCap(side,'railLocomotive'):k==='wagons'?abstractProductionCap(side,'railWagon'):v*1.6;rs[k]=clamp(finite(rs[k],v),0,capK);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
@@ -666,11 +687,17 @@ const h=ensureHistoricalSystems(state);
 FACTIONS.forEach((side)=>{
 const ship=h.shipping[side]; if(!ship)return;
 const enemies=FACTIONS.filter(other=>isWarPair(side,other,state));
-const escortShips=(state.fleets||[]).filter(f=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk&&['DD','PB','DE','APD'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length,0);
+const escortShips=(state.fleets||[]).filter(f=>f.owner===side).reduce((a,f)=>{
+const routeFleet=(state.autoConvoys||[]).some(ac=>ac.fleetId===f.id&&(ac.active||ac.suspended));
+return a+(f.ships||[]).filter(sh=>{if(sh.sunk)return false;const role=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role;
+return ['PB','DE'].includes(role)||(role==='DD'&&(f.mission==='escort'||routeFleet));}).length;},0);
 const majorWar=enemies.some(x=>['US','UK','NL','AU','DE','IT'].includes(x));
-      const threat=majorWar?(side==='JP'?0.0018:0.0009):enemies.length?0.00035:0.00008;
+const yr=state.eraYear||1935;
+const threat=!enemies.length?0:!majorWar?0.00008
+:side==='JP'?(yr>=1945?0.009:yr>=1944?0.008:yr>=1943?0.0045:yr>=1942?0.0025:0.0018)
+:(side==='UK'||side==='US')?(yr>=1943?0.0007:yr>=1940?0.0016:0.0009):0.0009;
 const escortAllocMul=0.6+((h.mobilization[side]?.steelAllocation?.escort)??0.08)*5.0;
-const escortFactor=clamp(1-(escortShips/180)*escortAllocMul,0.4,1);
+const escortFactor=clamp(1-(escortShips/120)*escortAllocMul,0.55,1);
 const militaryExposure=0.65+(ship.allocation?.military||0.34);
 const lossRate=threat*escortFactor*militaryExposure;
 const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*1.15);
@@ -678,14 +705,14 @@ ship.cargo=Math.max(0,ship.cargo-cargoLoss); ship.tanker=Math.max(0,ship.tanker-
 ship.losses=(ship.losses||0)+cargoLoss+tankerLoss;
 // 船員: 商船損失で船員も失われ、船員不足は輸送効率と新造船の就航を制限する
 const mobS=h.mobilization[side];
-if(mobS){const seamenLoss=Math.round((cargoLoss+tankerLoss)/60*0.55);mobS.seamen=Math.max(0,(mobS.seamen||0)-seamenLoss);}
+if(mobS){const seamenLoss=Math.round((cargoLoss+tankerLoss)/120*0.55);mobS.seamen=Math.max(0,(mobS.seamen||0)-seamenLoss);}
 const year=state.eraYear||1935;const coalShipShare=clamp(0.42-(year-1935)*0.025,0.12,0.42);ship.coalShipShare=coalShipShare;
 const ownedBases=(state.bases||[]).filter(b=>b.owner===side);const coalNeed=Math.round(ship.cargo/100000*coalShipShare*18);let coalLeft=coalNeed;
 ownedBases.filter(b=>(b.coal||0)>0).sort((a,b)=>(b.coal||0)-(a.coal||0)).forEach(b=>{if(coalLeft<=0)return;const take=Math.min(b.coal,coalLeft);b.coal-=take;coalLeft-=take;});
 const coalShortage=coalNeed>0?coalLeft/coalNeed:0;
 // 輸入石炭の到着量が石炭船の燃料需要を賄うほど商船効率が安定する
 const coalImportCover=coalNeed>0?clamp((ship.lastCoalImport||0)/coalNeed,0,1):0;
-const seamenDemand=Math.max(1,(ship.cargo+ship.tanker)/55);
+const seamenDemand=Math.max(1,(ship.cargo+ship.tanker)/(side==='JP'?75:(side==='US'||side==='UK')?120:90));
 const seamenRatio=mobS?clamp((mobS.seamen||0)/seamenDemand,0,1.15):1;
 
 ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03)*clamp(0.55+0.45*seamenRatio,0.55,1.05),0.35,1);
@@ -1298,9 +1325,11 @@ function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(st
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
 function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の指定が不正です。'};h.railStock[side].priority=priority;return{ok:true,priority};}
 function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));
-// 摩耗は年率換算で平時約2%・戦時約4%（1ターン=3日）。旧値は年10〜36%で
-// 車両が崩壊し、無原資補充と相殺していた。補充は軍需工場キューの抽象生産のみ。
-const wear=atWar?0.00033:0.00016;rs.locomotives=clamp(rs.locomotives-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
+// 摩耗は年率換算で平時約2%・戦時約2.5%（日本の1944年以降は空襲・整備崩壊で約4%）。
+// 小数で保持し丸めで小規模陣営が摩耗しない問題を避ける（表示側で整数化）。
+const wear=!atWar?0.00016:(side==='JP'&&(state.eraYear||1935)>=1944)?0.00033:0.00021;
+rs.locomotives=clamp(rs.locomotives-rs.locomotives*wear,0,abstractProductionCap(side,'railLocomotive'));
+rs.wagons=clamp(rs.wagons-rs.wagons*wear,0,abstractProductionCap(side,'railWagon'));const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){
 const existing=state?.historical?.customRailways;
 if (Array.isArray(existing)) return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...existing];
@@ -1845,5 +1874,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
+startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
 })(window);

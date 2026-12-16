@@ -601,6 +601,54 @@
     if (Array.isArray(parsed.tradeContracts)) parsed.tradeContracts.forEach((c) => {
       c.amountPerTurn = Number.isFinite(c.amountPerTurn) ? Math.max(0, c.amountPerTurn) : 0;
     });
+    // 抽象生産ジョブ・航路・配備予約の異常値正規化（上限回避・孤児予約防止。v2維持）
+    {
+      const histApi = global.SolomonHistorical;
+      const factions = new Set(getLogi().ALL_FACTIONS || []);
+      const baseIds = new Set((parsed.bases || []).map((b) => b.id));
+      parsed.buildQueue = (parsed.buildQueue || []).filter((q) => {
+        if (!['merchantCargo', 'merchantTanker'].includes(q.kind)) return true;
+        const ton = numOr(q.tonnage, 0);
+        if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) return false;
+        q.tonnage = Math.min(ton, histApi?.ABSTRACT_PRODUCTION?.[q.kind]?.lotMax || 60000);
+        ['paidSkilled', 'paidMachineTools'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
+        if (q.paidCost && typeof q.paidCost === 'object') Object.keys(q.paidCost).forEach((k) => { q.paidCost[k] = nonNeg(q.paidCost[k]); });
+        return true;
+      });
+      (parsed.factoryQueue || []).forEach((q) => {
+        if (!['railLocomotive', 'railWagon'].includes(q.kind)) return;
+        q.itemKey = q.kind;
+        q.lotSize = Math.max(1, Math.min(Math.round(numOr(q.lotSize, 1)),
+          histApi?.ABSTRACT_PRODUCTION?.[q.kind]?.lotMax || 20000));
+        ['paidSkilled', 'paidManpower', 'paidMachineTools'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
+      });
+      const fleetById = new Map(); const seenFleet = new Set();
+      (parsed.fleets || []).forEach((f) => {
+        if (!f.id || seenFleet.has(f.id)) f.id = `fleet_norm_${seenFleet.size}_${Math.floor(rngRandom() * 99999)}`;
+        seenFleet.add(f.id); fleetById.set(f.id, f);
+      });
+      const validRes = new Set((getLogi().getAllResourceTypes?.() || []).map((t) => t.key));
+      const seenRoute = new Set(), seenRouteFleet = new Set();
+      parsed.autoConvoys = (parsed.autoConvoys || []).filter((ac) => {
+        const fleet = fleetById.get(ac.fleetId);
+        if (!ac.id || seenRoute.has(ac.id) || seenRouteFleet.has(ac.fleetId) || !fleet
+          || fleet.owner !== ac.owner || !baseIds.has(ac.fromBaseId) || !baseIds.has(ac.toBaseId)
+          || ac.fromBaseId === ac.toBaseId) return false;
+        seenRoute.add(ac.id); seenRouteFleet.add(ac.fleetId);
+        const normRes = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((k) => validRes.has(k)))];
+        ac.outboundResources = normRes(ac.outboundResources);
+        ac.returnResources = ac.oneWay ? [] : normRes(ac.returnResources);
+        if (!ac.outboundResources.length) return false;
+        ac.active = Boolean(ac.active); ac.suspended = Boolean(ac.suspended) && !ac.active;
+        return ac.active || ac.suspended;
+      });
+      const routeById = new Map(parsed.autoConvoys.map((ac) => [ac.id, ac]));
+      (parsed.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => {
+        if (sh.pendingConvoyRouteId && !routeById.has(sh.pendingConvoyRouteId)) delete sh.pendingConvoyRouteId;
+        const inRoute = parsed.autoConvoys.some((ac) => ac.fleetId === f.id);
+        if (sh.pendingDetach && !inRoute) delete sh.pendingDetach;
+      }));
+    }
     // 全陣営プール・工場ジョブ（owner/lotSize等）を正規化
     global.SolomonStrategicStockpile?.ensureStrategicStockpile?.(parsed);
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
@@ -1037,6 +1085,9 @@
     if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '造船システムが初期化されていません。' };
     if (!['merchantCargo', 'merchantTanker'].includes(kind)) return { ok: false, reason: '商船建造の種別が不正です。' };
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
+    if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) {
+      return { ok: false, reason: `${base.short}では地上戦・敵部隊同居のため商船を起工できません。` };
+    }
     const owner = base.owner;
     const spec = hist.abstractProductionSpec(strategicState, owner, kind);
     if (!spec) return { ok: false, reason: 'この陣営には商船建造の基盤がありません。' };
@@ -1046,7 +1097,7 @@
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     // 中小型船台の競合（軍艦・商船共通）。canStartShipConstruction の船台判定と同じ数え方。
     const slots = base.portLv >= 4 ? 4 : 0;
-    const used = strategicState.buildQueue.filter((q) => q.baseId === base.id && !q.historicalInit).filter((q) => {
+    const used = strategicState.buildQueue.filter((q) => q.baseId === base.id).filter((q) => { // 初期建造艦も船台を占有する
       const r = q.kind === 'merchantCargo' || q.kind === 'merchantTanker' ? 'TP'
         : (global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role || 'DD');
       return !['BB', 'CV'].includes(r);
@@ -1056,11 +1107,14 @@
     if ((base.iron || 0) < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
     }
+    if ((base.machineTools || 0) < spec.machineTools) {
+      return { ok: false, reason: `${base.short}の工作機械が不足しています（必要${spec.machineTools}・在庫${Math.floor(base.machineTools || 0)}）。` };
+    }
     const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled });
     if (labor && !labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）` };
     base.iron -= rc.iron; base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
     syncBaseFuelTotal(base);
-    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, spec.machineTools));
+    base.machineTools = Math.max(0, (base.machineTools || 0) - spec.machineTools);
     const buildSpeedMul = strategicState.factions?.[owner]?.techBonuses?.buildSpeedMul || 1.0;
     const effectiveDays = Math.max(30, Math.round(spec.days
       / (buildSpeedMul * getMachineToolFactor(base) * (hist.productionMultiplier?.(strategicState, owner, 'merchant') || 1))));
@@ -1068,10 +1122,38 @@
     const job = {
       id: `merchant_${Date.now()}_${seq}`, kind, baseId: base.id, baseShort: base.short, owner,
       shipName: `${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン`,
-      tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays
+      tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays,
+      paidCost: { ...rc }, paidMachineTools: spec.machineTools, paidSkilled: spec.skilled
     };
     strategicState.buildQueue.push(job);
     return { ok: true, job, spec };
+  }
+
+  // 商船抽象生産の取消: 進捗で逓減する返還率で資材・工作機械・熟練工を戻す
+  function cancelMerchantConstruction(strategicState, jobId) {
+    const hist = global.SolomonHistorical;
+    const idx = (strategicState?.buildQueue || []).findIndex((q) => q.id === jobId
+      && ['merchantCargo', 'merchantTanker'].includes(q.kind));
+    if (idx < 0) return { ok: false, reason: '取消できる商船建造が見つかりません。' };
+    const job = strategicState.buildQueue[idx];
+    const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
+    const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    const refunded = {};
+    if (base && isFriendly(base.owner, job.owner)) {
+      Object.entries(job.paidCost || {}).forEach(([k, v]) => {
+        const amt = Math.floor((v || 0) * resRate);
+        if (amt > 0) { base[k] = (base[k] || 0) + amt; refunded[k] = amt; }
+      });
+      const mt = Math.floor((job.paidMachineTools || 0) * resRate);
+      if (mt > 0) { base.machineTools = (base.machineTools || 0) + mt; refunded.machineTools = mt; }
+      syncBaseFuelTotal(base);
+    }
+    const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
+    if (skilled > 0) hist?.refundManpower?.(strategicState, job.owner, { skilled });
+    strategicState.buildQueue.splice(idx, 1);
+    return { ok: true, job, progress, refunded, refundedSkilled: skilled,
+      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
   }
 
   function advanceQueueItems(queue, days) {
@@ -1305,6 +1387,10 @@
       };
       if (!facBase || !isFriendly(facBase.owner, job.owner)) {
         settleChinaReserve(0); // 中断で予約を戻す
+        if (['railLocomotive', 'railWagon'].includes(job.kind)) {
+          global.SolomonHistorical?.refundManpower?.(strategicState, job.owner,
+            { skilled: Math.floor((job.paidSkilled || 0) * 0.5), manpower: Math.floor((job.paidManpower || 0) * 0.5) });
+        }
         if (job.owner === playerSide) logs.push(`【生産中断】${job.baseShort}が敵軍に占領されたため「${job.itemName}」の生産は中止されました。`);
         return;
       }
@@ -1314,8 +1400,8 @@
         hist?.ensureHistoricalSystems?.(strategicState);
         const rs = strategicState.historical?.railStock?.[job.owner || playerSide];
         const key = job.kind === 'railLocomotive' ? 'locomotives' : 'wagons';
-        const cap = (hist?.RAIL_STOCK_BASE?.[job.owner || playerSide]?.[key] || 0) * 1.6;
-        if (rs) rs[key] = Math.min(cap || Infinity, (rs[key] || 0) + (job.lotSize || 0));
+        const cap = hist?.abstractProductionCap?.(job.owner || playerSide, job.kind) || Infinity;
+        if (rs) rs[key] = Math.min(cap, (rs[key] || 0) + Math.max(0, Math.min(job.lotSize || 0, 20000)));
         if (job.owner === playerSide) logs.push(`【鉄道車両竣工】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、鉄道輸送能力へ反映されました。`);
         return;
       }
@@ -1332,6 +1418,10 @@
       const homeBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
       if (!homeBase || !shipApi) return;
       if (!isFriendly(homeBase.owner, job.owner)) {
+        if (['merchantCargo', 'merchantTanker'].includes(job.kind)) {
+          global.SolomonHistorical?.refundManpower?.(strategicState, job.owner,
+            { skilled: Math.floor((job.paidSkilled || 0) * 0.5) });
+        }
         if (job.owner === playerSide) logs.push(`【建造中断】${homeBase.short}が敵軍に占領されたため「${job.shipName}」の建造は中止されました。`);
         return;
       }
@@ -1340,8 +1430,8 @@
         hist?.ensureHistoricalSystems?.(strategicState);
         const ship = strategicState.historical?.shipping?.[job.owner];
         const key = job.kind === 'merchantCargo' ? 'cargo' : 'tanker';
-        const cap = (hist?.SHIPPING_BASE?.[job.owner]?.[key] || 0) * (job.kind === 'merchantCargo' ? 1.35 : 1.5);
-        if (ship) ship[key] = Math.min(cap || Infinity, (ship[key] || 0) + (job.tonnage || 0));
+        const cap = hist?.abstractProductionCap?.(job.owner, job.kind) || Infinity;
+        if (ship) ship[key] = Math.min(cap, (ship[key] || 0) + Math.max(0, Math.min(job.tonnage || 0, 60000)));
         if (job.owner === playerSide) logs.push(`【商船竣工】${homeBase.short}工廠にて${job.shipName}が竣工し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
         return;
       }
@@ -1360,7 +1450,7 @@
         return;
       }
       strategicState.fleets.push(logi.cloneFleetDef({
-        id: `commissioned_${Date.now()}_${Math.floor(rngRandom() * 999)}`, name: `${job.shipName}隊`, short: job.shipName, owner: job.owner,
+        id: `commissioned_${Date.now()}_${(strategicState.buildSeq = (strategicState.buildSeq || 1) + 1)}`, name: `${job.shipName}隊`, short: job.shipName, owner: job.owner,
         type: isSub ? 'SS' : (isTransportShip ? 'TP' : (sc?.role || 'DD')), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
         strategicZoneId: homeBase.zoneId || 'zone_home_islands', dockedBaseId: homeBase.id, speedMode: 'cruise', radioSilence: true,
         fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
@@ -1684,7 +1774,7 @@
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
     startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction,
+    startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic
   };

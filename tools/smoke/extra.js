@@ -592,7 +592,7 @@ try {
     // 上限・船台競合
     const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(stCap);
-    stCap.historical.shipping.JP.cargo = hist.SHIPPING_BASE.JP.cargo * 1.35;
+    stCap.historical.shipping.JP.cargo = hist.abstractProductionCap('JP', 'merchantCargo');
     check('抽象生産: 船腹上限では発注できない',
       econ.startMerchantConstruction(stCap, stCap.bases.find((b) => b.id === 'tokyo'), 'merchantCargo').ok === false);
   })();
@@ -672,6 +672,61 @@ try {
     check('輸送船配備AI: 余剰待機輸送船で航路を新設する',
       (st.autoConvoys || []).some((ac) => ac.owner === 'US'),
       JSON.stringify((st.autoConvoys || []).map((ac) => ac.owner + ':' + ac.name)));
+  })();
+  (() => {
+    // 監査回帰: 取消返金・異常ジョブ正規化・燃料増殖防止・予約孤児化防止
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    const iron0 = tokyo.iron;
+    const r = econ.startMerchantConstruction(st, tokyo, 'merchantCargo');
+    const cancel = econ.cancelMerchantConstruction(st, r.job.id);
+    check('抽象生産監査: 商船取消で資材が逓減返還される',
+      cancel.ok && tokyo.iron > iron0 - r.spec.cost.iron && tokyo.iron <= iron0
+      && !st.buildQueue.some((q) => q.id === r.job.id), JSON.stringify(cancel));
+    const rail = stock.startRailVehicleProduction(st, tokyo, 'railWagon');
+    const railCancel = stock.cancelRailVehicleProduction(st, rail.job.id);
+    check('抽象生産監査: 鉄道車両取消で返還される',
+      railCancel.ok && !st.factoryQueue.some((q) => q.id === rail.job.id), JSON.stringify(railCancel));
+    // 異常ジョブ（負トン数）はセーブ読込で除去され上限回避できない
+    st.buildQueue.push({ id: 'bad_job', kind: 'merchantCargo', owner: 'JP', baseId: 'tokyo',
+      shipName: '異常', tonnage: -1000000, daysLeft: 10, totalDays: 10 });
+    const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st));
+    check('抽象生産監査: 負トン数ジョブは読込で除去される',
+      !back.buildQueue.some((q) => q.id === 'bad_job'));
+    // 初期建造艦も船台を占有する（神戸）
+    const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st2);
+    const kobe = st2.bases.find((b) => b.id === 'kobe');
+    if (kobe) {
+      kobe.iron = 9999; kobe.cement = 9999; kobe.heavyOil = 9999; kobe.machineTools = 999;
+      let ordered = 0;
+      for (let i = 0; i < 6; i++) if (econ.startMerchantConstruction(st2, kobe, 'merchantCargo').ok) ordered++;
+      check('抽象生産監査: 初期建造艦込みで船台上限を超えない', ordered <= 4, `ordered=${ordered}`);
+    }
+    // 航路解除で配備予約が消える／他航路船団からの引き抜き拒否／新規航路失敗時副作用なし
+    const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st3);
+    const route = st3.autoConvoys[0];
+    const waiting = tp.listUnassignedTransportShips(st3, 'JP');
+    const w = waiting[0];
+    const src = st3.fleets.find((fl) => fl.id === w.fleetId);
+    src.dockedBaseId = 'dalian';
+    const routeFleet = st3.fleets.find((fl) => fl.id === route.fleetId);
+    routeFleet.dockedBaseId = null;
+    tp.assignShipToConvoyRoute(st3, { fleetId: w.fleetId, shipName: w.shipName, routeId: route.id });
+    const shipObj = src.ships.find((sh) => sh.name === w.shipName);
+    tp.removeAutoConvoyRoute(st3, route.id);
+    check('輸送船配備監査: 航路解除で配備予約が整理される', !shipObj.pendingConvoyRouteId);
+    const badNew = tp.createConvoyRouteForShip(st3, { fleetId: w.fleetId, shipName: w.shipName,
+      fromBaseId: 'dalian', toBaseId: 'dalian', outboundResources: ['ironOre'], returnResources: [], oneWay: true });
+    check('輸送船配備監査: 新規航路失敗時に船が切り離されない',
+      badNew.ok === false && src.ships.some((sh) => sh.name === w.shipName), JSON.stringify(badNew));
+    // APDは輸送船として数え護衛に二重計上しない
+    const info = tp.convoyAssignmentInfo(st3, { type: 'TP', ships: [
+      { name: 'APD1', classKey: 'apd_us' }, { name: 'APD2', classKey: 'apd_us' }] });
+    check('輸送船配備監査: APDは護衛に二重計上されない',
+      info.transportCount === 2 && info.escortCount === 0, JSON.stringify(info));
   })();
 } catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
 

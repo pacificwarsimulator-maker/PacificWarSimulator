@@ -208,13 +208,14 @@
     // 船腹・鉄道車両の不足（抽象生産で補充する。発注中なら出さない）
     if (hist?.abstractProductionSpec) {
       const shipSpecs = ['merchantCargo', 'merchantTanker'].map((k) => hist.abstractProductionSpec(state, side, k)).filter(Boolean);
-      const lowShip = shipSpecs.filter((sp) => sp.current / Math.max(1, sp.base) < 0.85 && !sp.queued);
+      const lowShip = shipSpecs.filter((sp) => (sp.current + sp.queued) / Math.max(1, sp.base) < 0.85);
       if (lowShip.length) push('shipping-low', 2, `船腹が不足しています（${lowShip.map((sp) => `${sp.label}${Math.round(sp.current / 10000)}万トン`).join('・')}）`,
-        '商船は造船工廠で船台と鉄鋼を使って建造します。船腹不足は輸入と前線補給を細らせます。', 'dock', '造船・改装へ');
+        '商船は造船工廠で船台と鉄鋼を使って建造します。船腹不足は輸入と前線補給を細らせます。', 'dock', '造船・改装へ',
+        ownBases.find((b) => b.isDockyard && (b.portLv || 0) >= 4)?.id);
       const railSpecs = ['railLocomotive', 'railWagon'].map((k) => hist.abstractProductionSpec(state, side, k)).filter(Boolean);
-      const lowRail = railSpecs.filter((sp) => sp.current / Math.max(1, sp.base) < 0.85 && !sp.queued);
+      const lowRail = railSpecs.filter((sp) => (sp.current + sp.queued) / Math.max(1, sp.base) < 0.85);
       if (lowRail.length) push('rail-stock-low', 2, `鉄道車両が不足しています（${lowRail.map((sp) => `${sp.label}${Math.round(sp.current)}両`).join('・')}）`,
-        '機関車・貨車は軍需工場の「鉄道車両」タブで生産します。車両不足は鉄道輸送容量を圧迫します。', 'factory', '工場・備蓄へ');
+        '機関車・貨車は軍需工場の「鉄道車両」タブで生産します。車両不足は鉄道輸送容量を圧迫します。', 'factory-rail', '鉄道車両タブへ');
     }
     const atWar = (hist?.FACTIONS || []).some((o) => o !== side && hist.isWarPair?.(side, o, state));
     if (atWar && !(state.facilityQueue || []).some((q) => q.kind === 'unitFormation' && (q.owner || side) === side)) {
@@ -266,7 +267,8 @@
       if (action === 'tech') { treeNotice = ''; renderTechModal(ctxObj); }
       else if (action === 'factions') renderFactionModal(ctxObj);
       else if (action === 'factory') renderFactoryAndPoolModal(ctxObj);
-      else if (action === 'dock') renderDockModal(ctxObj);
+      else if (action === 'factory-rail') renderFactoryAndPoolModal(ctxObj, null, 'rail');
+      else if (action === 'dock') { if (el?.dataset?.todoBase) setSelection?.('base', el.dataset.todoBase); renderDockModal(ctxObj); }
       else if (action === 'logistics') renderLogisticsSummaryModal(ctxObj);
       else if (action === 'wiki') global.SolomonWiki?.openWiki('tutorial');
       else if (action === 'tactical') {
@@ -643,7 +645,7 @@
     } else {
       const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
       const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
-      const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side);
+      const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side && (ac.active || ac.suspended));
 
       const activeListHtml = activeConvoys.length
         ? activeConvoys.map((ac) => {
@@ -652,21 +654,24 @@
             const outLabels = (ac.outboundResources || []).map((k) => api.getResourceLabel(k)).join('・');
             const retLabels = (ac.returnResources || []).map((k) => api.getResourceLabel(k)).join('・') || 'なし';
             const info = fl && api.convoyAssignmentInfo ? api.convoyAssignmentInfo(strategicState, fl) : null;
-            const shipChips = fl ? (fl.ships || []).filter((sh) => !sh.sunk && api.isTransportShip?.(sh)).map((sh) =>
-              `<button type="button" class="chip" data-detach-ship="${fl.id}|${encodeURIComponent(sh.name)}" title="配備を解除して港待機へ戻す（洋上では入港時解除の予約）">${sh.name}${sh.pendingDetach ? '（解除予約中）' : ''} ✕解除</button>`).join('') : '';
+            const shipChips = fl ? (fl.ships || []).filter((sh) => !sh.sunk).map((sh) =>
+              `<button type="button" class="chip" data-detach-ship="${fl.id}|${encodeURIComponent(sh.name)}" title="配備を解除して港待機へ戻す（洋上では入港時解除の予約）">${sh.name}${sh.pendingDetach ? '（解除予約中・押すと取消）' : ' ✕解除'}</button>`).join('') : '';
             return `<div class="tree-node unlocked"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[海上${ac.oneWay ? '片道' : '定期'}] ${ac.name}（担当: ${fl?.short || '不明'}）</b><button type="button" class="chip warn" data-del-convoy="${ac.id}">航路解除</button></div><div style="font-size:10px;color:#d1fae5;margin-top:2px;">往路（${b1?.short}→${b2?.short}）: <b>${outLabels}</b>${ac.oneWay ? '' : ` ／ 復路（${b2?.short}→${b1?.short}）: <b>${retLabels}</b>`}</div><div style="font-size:9.5px;color:#9bc5e8;">現在状態: ${ac.suspended ? '一時停止中（寄港地喪失）' : ac.phase === 'return' ? `復路運航中（→${b1?.short}）` : `往路運航中（→${b2?.short}）`}${info ? ` ／ 輸送船${info.transportCount}隻・護衛${info.escortCount}隻・1便輸送量${info.cargoCapacity}・巡航${info.cruiseKt}kt・損失リスク${info.riskLabel}` : ''}</div>${shipChips ? `<div class="chip-row" style="margin-top:3px;">${shipChips}</div>` : ''}</div>`;
           }).join('')
         : '<div class="box" style="color:#8fb7d9;">現在設定されている海上輸送航路はありません。</div>';
 
       const waitingShips = api.listUnassignedTransportShips ? api.listUnassignedTransportShips(strategicState, side) : [];
+      const waitingEscorts = api.listUnassignedEscortShips ? api.listUnassignedEscortShips(strategicState, side) : [];
       const waitingHtml = waitingShips.length
         ? `<div class="box" style="border-color:#f59e0b;"><b>港で待機中の輸送船（未配備 ${waitingShips.length}隻）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">建造した輸送船はここに待機します。既存航路へ増強配備（寄港地で待機していれば船団入港時に合流）、または下の航路設定で都度輸送（片道）・新規定期航路へ配備できます。</div>` +
           waitingShips.map((w) => {
             const base = (strategicState.bases || []).find((b) => b.id === w.baseId);
             const sc = window.SolomonShips?.SHIP_CLASSES?.[w.classKey];
-            const routeBtns = activeConvoys.map((ac) =>
-              `<button type="button" class="chip ok" data-assign-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}|${ac.id}">→ ${ac.name}へ配備</button>`).join('');
-            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}<button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|oneway">都度輸送（片道）へ配備</button><button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|regular">新規定期航路へ配備</button>${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div></div>`;
+            const routeBtns = w.pendingRouteId ? '' : activeConvoys
+              .filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId)
+              .map((ac) => `<button type="button" class="chip ok" data-assign-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}|${ac.id}">→ ${ac.name}へ配備</button>`).join('');
+            const newBtns = w.pendingRouteId ? '' : `<button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|oneway">都度輸送（片道）へ配備</button><button type="button" class="chip" data-assign-new="${w.fleetId}|${encodeURIComponent(w.shipName)}|regular">新規定期航路へ配備</button>`;
+            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${newBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div></div>`;
           }).join('') + `</div>`
         : '';
       const formHtml = (tpFleets.length || waitingShips.length) && portBases.length >= 2
@@ -678,10 +683,20 @@
           `<div><b>カスタム往路資源:</b><div class="chip-row">${allRes.map((r, i) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-out-cb" value="${r.key}" ${i < 2 ? 'checked' : ''}> ${r.short}</label>`).join('')}</div></div>` +
           `<div style="margin-top:3px;"><b>カスタム復路資源（往復時）:</b><div class="chip-row">${allRes.map((r) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-ret-cb" value="${r.key}"> ${r.short}</label>`).join('')}</div></div></div>` +
           `<label style="display:inline-flex;align-items:center;gap:4px;font-size:10px;"><input type="checkbox" id="ac-oneway"> 揚陸完了後に自動解除（片道輸送）</label>` +
-          `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で海上輸送を開始する ▶</button></div></div>`
+          (tpFleets.length ? `<button type="button" class="chip ok" style="padding:6px;font-size:11px;" id="btn-create-autoconvoy">この航路で海上輸送を開始する ▶</button>` : '') + `</div></div>`
         : '<div class="box">定期航路に割り当て可能な輸送船団・油槽船団（TP）がありません（造船工廠で「特設輸送船」「油槽船」等を建造するか、艦隊分離で輸送船団を編成してください）。</div>';
 
-      contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。輸送船を増やすほど1便の輸送量が増え、遅い船を入れると船団速度はその船に合わせられます。護衛艦を編入すると損失リスクが下がります。</div>${activeListHtml}${waitingHtml}${formHtml}`;
+      const escortHtml = waitingEscorts.length
+        ? `<div class="box" style="border-color:#38bdf8;"><b>港で待機中の護衛艦（未配備 ${waitingEscorts.length}隻）:</b>` +
+          waitingEscorts.map((w) => {
+            const base = (strategicState.bases || []).find((b) => b.id === w.baseId);
+            const sc = window.SolomonShips?.SHIP_CLASSES?.[w.classKey];
+            const routeBtns = w.pendingRouteId ? '' : activeConvoys
+              .filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId)
+              .map((ac) => `<button type="button" class="chip ok" data-assign-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}|${ac.id}">→ ${ac.name}へ護衛配備</button>`).join('');
+            return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div></div>`;
+          }).join('') + `</div>` : '';
+      contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。輸送船を増やすほど1便の輸送量が増え、遅い船を入れると船団速度はその船に合わせられます。護衛艦を編入すると損失リスクが下がります。</div>${activeListHtml}${waitingHtml}${escortHtml}${formHtml}`;
     }
 
     body.innerHTML = `${topTabsHtml}${contentHtml}`;
@@ -705,7 +720,8 @@
       const [fleetId, shipNameEnc] = val.split('|');
       const r = api.detachShipFromConvoy(strategicState, { fleetId, shipName: decodeURIComponent(shipNameEnc) });
       if (!r.ok) return addStratLog(`配備解除不可: ${r.reason}`);
-      addStratLog(r.cancelledReservation ? `【配備予約取消】${r.shipName}の配備予約を取り消しました。`
+      addStratLog(r.cancelledDetach ? `【解除予約取消】${r.shipName}の解除予約を取り消しました。`
+        : r.cancelledReservation ? `【配備予約取消】${r.shipName}の配備予約を取り消しました。`
         : r.reserved ? `【配備解除予約】${r.shipName}は次の寄港で船団を離れて港待機へ戻ります。`
         : `【輸送船配備解除】${r.shipName}は港待機へ戻りました。`, 'tech');
       renderAutoConvoyModal(ctxObj); updateAll();
@@ -741,6 +757,7 @@
 
     if ($('btn-create-autoconvoy')) {
       $('btn-create-autoconvoy').onclick = () => {
+        if (!$('ac-fleet') || !$('ac-from') || !$('ac-to') || !$('ac-preset')) return addStratLog('配備可能な輸送船団がありません。待機船一覧のボタンを使ってください。');
         const oneWay = Boolean($('ac-oneway')?.checked);
         const pKey = $('ac-preset').value;
         const preset = SEA_CONVOY_PRESETS.find((p) => p.key === pKey) || SEA_CONVOY_PRESETS[0];
@@ -853,14 +870,14 @@
     if (activeFactoryTab === 'rail') {
       const hist = window.SolomonHistorical;
       const milLv = activeBase.industry?.militaryFactory || 0;
-      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ') : '待機中'}</div>`;
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['railLocomotive', 'railWagon'].includes(q.kind) ? ` <button type="button" class="chip warn" data-cancel-rail="${q.id}">取消</button>` : ''}`).join(' ／ ') : '待機中'}</div>`;
       const cards = ['railLocomotive', 'railWagon'].map((kind) => {
         const spec = hist?.abstractProductionSpec?.(strategicState, side, kind);
         if (!spec) return '';
         const ratio = Math.round(spec.current / Math.max(1, spec.base) * 100);
         return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${spec.label}</b><span style="font-size:10px;color:#7dd3fc;">保有 <b>${Math.round(spec.current).toLocaleString()}</b>両（初期比${ratio}%）${spec.queued ? `・生産中${spec.queued}両` : ''}</span></div>` +
           `<div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">1ロット${spec.lotSize}両。完成分が鉄道輸送能力へ反映されます（上限${spec.cap.toLocaleString()}両）。摩耗で少しずつ減るため、定期的な補充が必要です。</div>` +
-          `<div class="chip-row"><button type="button" class="chip ok" data-order-rail="${kind}" ${isHomeland && milLv > 0 ? '' : 'disabled'}>${spec.lotSize}両 生産発注（約${spec.days}日 / 鉄鋼${spec.cost.iron}・軽油${spec.cost.diesel}・熟練工${spec.skilled}）</button></div></div>`;
+          `<div class="chip-row"><button type="button" class="chip ok" data-order-rail="${kind}" ${isHomeland && milLv > 0 ? '' : 'disabled'}>${spec.lotSize}両 生産発注（名目約${spec.days}日・工作機械等で変動 / 鉄鋼${spec.cost.iron}・石炭${spec.cost.coal || 0}・工作機械${spec.machineTools}・熟練工${spec.skilled}・人的資源${spec.manpower}）</button></div></div>`;
       }).join('');
       contentHtml = `${queueHtml}<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">機関車・貨車は軍需工場ラインを使って生産します。航空機・陸軍兵器と同じラインを奪い合うため、鉄道隘路が深刻なときに優先してください。</div><div class="grid-2">${cards}</div>`;
     } else if (activeFactoryTab === 'aircraft' || activeFactoryTab === 'ground') {
@@ -953,6 +970,7 @@
     if ($('sel-pool-donate')) { $('sel-pool-donate').value = poolDonateSide; $('sel-pool-donate').onchange = (e) => { poolDonateSide = e.target.value; }; }
     bindAll(body, 'data-order-fac', (val) => { const [kind, key] = val.split(':'), r = api.startFactoryProduction(strategicState, activeBase, kind, key); if (!r.ok) return addStratLog(`生産発注不可: ${r.reason}`); addStratLog(`【工場生産発注】${activeBase.short}にて「${r.job.itemName}」${r.job.lotSize}${r.job.unitLabel}の生産を開始（工期${r.job.daysLeft}日）。`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
     bindAll(body, 'data-order-rail', (kind) => { const r = api.startRailVehicleProduction(strategicState, activeBase, kind); if (!r.ok) return addStratLog(`生産発注不可: ${r.reason}`); addStratLog(`【鉄道車両発注】${activeBase.short}にて「${r.job.itemName}」${r.job.lotSize}両の生産を開始（工期${r.job.daysLeft}日）。`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-cancel-rail', (id) => { const r = api.cancelRailVehicleProduction?.(strategicState, id); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【生産取消】${r.summary}`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
     bindAll(body, 'data-pool-deploy', (val) => { const [kind, key, cnt] = val.split(':'); runPoolAction(api.deployFromStockpile(strategicState, activeBase, kind, key, kind === 'aircraft' ? poolTargetSpec : 'base', Number(cnt))); });
     bindAll(body, 'data-pool-retrieve', (val) => { const p = val.split(':'); runPoolAction(api.retrieveToStockpile(strategicState, activeBase, p[0], p[1], p.slice(2, -1).join(':'), Number(p[p.length - 1]))); });
     bindAll(body, 'data-pool-scrap', (val) => { const [kind, key, cnt] = val.split(':'); runPoolAction(api.scrapFromStockpile(strategicState, activeBase, kind, key, Number(cnt))); });
@@ -999,11 +1017,11 @@
     });
 
     const histApi = window.SolomonHistorical;
-    const merchantHtml = targetBase.isDockyard && histApi?.abstractProductionSpec
+    const merchantHtml = targetBase.isDockyard && (targetBase.portLv || 0) >= 4 && histApi?.abstractProductionSpec
       ? `<div class="box" style="border-color:#2dd4bf;"><b>商船・タンカー建造（船腹の抽象生産）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">軍艦と同じ中小型船台と鉄鋼を消費します。完成分は船腹トン数へ加算され、貿易輸入・前線補給・英国東洋輸送の輸送能力になります。</div><div class="chip-row">${['merchantCargo', 'merchantTanker'].map((kind) => {
-          const spec = histApi.abstractProductionSpec(strategicState, side, kind);
+          const spec = histApi.abstractProductionSpec(strategicState, targetBase.owner, kind);
           if (!spec) return '';
-          return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（約${spec.days}日 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
+          return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（名目約${spec.days}日・配分等で変動 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}・工作機械${spec.machineTools}・熟練工${spec.skilled}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
         }).join('')}</div></div>`
       : '';
     const buildHtml = targetBase.isDockyard
@@ -1013,7 +1031,7 @@
           const effDays = Math.max(15, Math.round(c.buildDays / (buildSpeedMul * (api.getMachineToolFactor ? api.getMachineToolFactor(targetBase) : 1) * (window.SolomonHistorical?.productionMultiplier?.(strategicState, side, allocKind) || 1))));
           const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
           return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}）</button>`;
-        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・') || 'なし'}</div></div>`
+        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)${['merchantCargo', 'merchantTanker'].includes(q.kind) ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : ''}`).join('・') || 'なし'}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
 
     body.innerHTML = `${baseSelectHtml}${merchantHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
@@ -1021,6 +1039,7 @@
     bindAll(body, 'data-dock-filter', (rk) => { activeDockShipFilter = rk; renderDockModal(ctxObj); });
     bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-build-merchant', (kind) => { const r = api.startMerchantConstruction(strategicState, targetBase, kind); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【商船起工】${targetBase.short}工廠にて${r.job.shipName}を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-cancel-merchant', (id) => { const r = api.cancelMerchantConstruction?.(strategicState, id); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-repair-ship', (val) => { const [fid, sname] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRepair(sh, targetBase, strategicState); if (!r.ok) return addStratLog(`修理不可: ${r.reason}`); addStratLog(`【入渠修理】${targetBase.short}にて${sh.name}の修理開始（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-refit-ship', (val) => { const [fid, sname, rk] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRefit(sh, rk, targetBase, strategicState); if (!r.ok) return addStratLog(`改装不可: ${r.reason}`); addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     openModal('dock-modal');

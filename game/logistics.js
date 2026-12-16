@@ -475,7 +475,8 @@
       if (sh.sunk) return false;
       const sc = shipApi.SHIP_CLASSES[sh.classKey];
       const role = sc?.role || 'TP';
-      if (role !== 'TP') return true;
+      // 護衛はDD/DE/PBと護衛能力付き補助艦のみ。AO/SS/主力艦/APDは護衛に数えない
+      if (['DD', 'DE', 'PB'].includes(role)) return true;
       return Boolean(sc?.isConvoyEscortCapable);
     });
   }
