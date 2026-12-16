@@ -1085,7 +1085,7 @@
     }
     const label = opts.className ? `${opts.className} ` : '';
     const stateLabel = `${stage === 2 ? ' 大破' : stage === 1 ? ' 被弾' : ''}${opts.fire ? ' 火災発生中' : ''}`;
-    const aria = esc(`${label}パラメータ駆動艦影（右舷側面）${stateLabel}`);
+    const aria = esc(`${label}側面図（右舷側面）${stateLabel}`);
     return `<svg class="side-svg ship-parametric-art" viewBox="0 0 720 170" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${aria}" `
       + `data-ship-art="parametric" data-class-key="${esc(classKey)}" data-layout="${esc(p.layout)}" `
       + `data-turrets="${p.turretTotal}" data-turrets-fore="${p.turrets[0]}" data-turrets-aft="${p.turrets[1]}" `

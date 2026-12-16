@@ -485,7 +485,7 @@
     if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
     if (fleet.type !== 'TP') return { ok: true, tacticalCommand: true };
     if (!enabled) { fleet.tacticalCommand = false; return { ok: true, tacticalCommand: false }; }
-    if (!hasConvoyEscortShip(fleet)) { fleet.tacticalCommand = false; return { ok: false, reason: '戦術指揮フラグを有効化するには、船団内に護衛戦闘艦（駆逐艦・哨戒艇・防空基幹船・特設巡洋艦等）が最低1隻以上必要です。' }; }
+    if (!hasConvoyEscortShip(fleet)) { fleet.tacticalCommand = false; return { ok: false, reason: '戦術指揮を有効にするには、船団内に護衛戦闘艦（駆逐艦・哨戒艇・防空基幹船・特設巡洋艦等）が最低1隻以上必要です。' }; }
     fleet.tacticalCommand = true;
     return { ok: true, tacticalCommand: true };
   }
@@ -849,7 +849,7 @@
         const share = i === arr.length - 1 ? budget : Math.min(budget, Math.round(cnt * 0.35));
         if (share > 0) { capturedEq[target] = share; budget -= share; }
       });
-      // 少数上限: 部隊直接配分＋プール分を合わせて残枠で切り捨てる
+      // 少数上限: 部隊直接配分＋備蓄分を合わせて残枠で切り捨てる
       if (battleState && global.SolomonStrategicWorld?.limitedCapRoom) {
         Object.keys(capturedEq).forEach((k) => {
           capturedEq[k] = Math.max(0, Math.min(capturedEq[k],
@@ -859,7 +859,7 @@
       }
       const totalCaptured = Object.values(capturedEq).reduce((a, v) => a + v, 0);
       if (totalCaptured > 0) {
-        // 受け皿は既存CCP部隊の空き枠まで。満杯なら備蓄プール（プレイヤー時）か接収見送り。
+        // 受け皿は既存CCP部隊の空き枠まで。満杯なら備蓄在庫（プレイヤー時）か接収見送り。
         // 600名部隊を無料で湧かせない。
         const capOf = (u) => Math.max(24, Math.min(160, Math.round((u.manpower || 0) / 120)));
         const heldOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);

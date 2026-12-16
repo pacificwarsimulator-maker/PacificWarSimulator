@@ -1,6 +1,6 @@
 (function(global) {
   const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
-  // 陸軍工廠生産・備蓄プール解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
+  // 陸軍工廠生産・備蓄在庫解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
   // dev = 兵器開発ノード生成仕様 [seq, 設計開始年, 開発日数, tier, col, 前提キー, 上書き{key,name,desc,exclusive}?]（data/tech-tree.js が生成）
   const mkGroundBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null, dev = null) => ({
     minYear, lotSize, buildDays, cost, scrap, ...(reqTech ? { reqTech } : {}), ...(dev ? { dev } : {})
@@ -368,7 +368,7 @@
     ["au_cmp_truck","CMP軍用トラック（豪州）","logistics",2,{owner:"AU",speedMul:1.8,towCap:2,note:"豪州軍の輸送・牽引車両",build:mkGroundBuild(1940,12,15,[70,45,90],[24,15,31])}],
     ["in_lee_enfield_set","リー・エンフィールド小銃装備セット（英印軍）","infantryWeapon",1,{owner:"UK",softAttack:4,defense:4,speedMul:1,note:"インド陸軍歩兵の標準小銃装備。インド兵器廠でも生産",build:mkGroundBuild(1935,20,12,[35,60,50],[12,20,17])}],
     ["in_vickers_berthier","ヴィッカース＝ベルティエ軽機関銃（英印軍）","infantryWeapon",1,{owner:"UK",softAttack:5,defense:5,speedMul:1,note:"インド陸軍分隊火器の標準",build:mkGroundBuild(1935,12,15,[45,80,68],[15,27,23])}],
-    ["in_25pdr","25ポンド砲（英印軍）","artillery",2,{owner:"UK",softAttack:14,hardAttack:7,coastalAttack:8,towWeight:1,speedMul:0.85,note:"英印軍師団砲兵の主力。本土オフマップ経由で到着",build:mkGroundBuild(1940,8,18,[72,118,100],[24,40,34])}],
+    ["in_25pdr","25ポンド砲（英印軍）","artillery",2,{owner:"UK",softAttack:14,hardAttack:7,coastalAttack:8,towWeight:1,speedMul:0.85,note:"英印軍師団砲兵の主力。本土経由で到着",build:mkGroundBuild(1940,8,18,[72,118,100],[24,40,34])}],
     ["in_37in_mountain","3.7インチ山砲（英印軍）","artillery",2,{owner:"UK",softAttack:11,hardAttack:5,coastalAttack:6,towWeight:1,speedMul:0.85,note:"北西辺境・ビルマの山岳砲兵",build:mkGroundBuild(1935,8,18,[60,102,86],[20,35,29])}],
     ["in_universal_carrier","ユニバーサル・キャリア（英印軍）","armor",2,{owner:"UK",softAttack:6,hardAttack:3,armor:3,defense:5,speedMul:0.95,note:"英印軍偵察・機銃輸送車両",build:mkGroundBuild(1940,8,18,[78,100,112],[27,34,38])}],
     ["in_valentine","ヴァレンタイン歩兵戦車（英印軍）","armor",4,{owner:"UK",softAttack:12,hardAttack:10,armor:11,speedMul:0.75,note:"英印軍機甲旅団の初期戦車",build:mkGroundBuild(1942,6,24,[145,165,210],[49,56,72])}],
@@ -1202,7 +1202,7 @@
       report.breakthroughBefore = 0;
       report.breakthroughAfter = 0;
     }
-    const showLog = attSide ? (isAllied(attSide, playerSide) || isAllied(defSide, playerSide) || (logistics?.isBaseKnownTo ? logistics.isBaseKnownTo(base, playerSide) : true)) : isAllied(defSide, playerSide);
+    const showLog = attSide ? (isAllied(attSide, playerSide) || isAllied(defSide, playerSide)) : isAllied(defSide, playerSide); // 遠方AI同士の詳細は表示しない（占領結果は別途公開）
 
     const orderOf = new Map();
     attUnitsAll.forEach((u) => orderOf.set(u, getEffectiveOperationOrder(u, false, playerSide)));

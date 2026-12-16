@@ -58,15 +58,15 @@
     ? (global.SolomonAircraft?.AIRCRAFT_TYPES?.[key]?.name || key)
     : (global.SolomonGround?.GROUND_WEAPON_TYPES?.[key]?.name || key);
 
-  function validateHomelandPoolOp(strategicState, base, kind, itemKey, requireStock = true, denyMsg = '国家備蓄プールからの出し入れは日本本土の拠点内でのみ実施できます。') {
+  function validateHomelandPoolOp(strategicState, base, kind, itemKey, requireStock = true, denyMsg = '国家備蓄からの出し入れは日本本土の拠点内でのみ実施できます。') {
     const world = global.SolomonStrategicWorld;
-    if (!strategicState || !base || !world) return { ok: false, reason: 'システムが初期化されていません。' };
+    if (!strategicState || !base || !world) return { ok: false, reason: 'この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     const playerSide = strategicState.playerSide || 'JP';
     if (!world.isHomelandBase?.(base, playerSide)) return { ok: false, reason: denyMsg };
     const pool = ensureStrategicStockpile(strategicState);
     const bucket = kind === 'aircraft' ? pool.aircraft : pool.weapons;
     const avail = bucket[itemKey] || 0;
-    if (requireStock && avail <= 0) return { ok: false, reason: '国家備蓄プールに該当機材の在庫がありません。' };
+    if (requireStock && avail <= 0) return { ok: false, reason: '国家備蓄に該当機材の在庫がありません。' };
     return { ok: true, playerSide, pool, bucket, avail };
   }
 
@@ -163,7 +163,7 @@
         if (chinaCapLeft <= 0) return { ok: false, reason: '総数上限（納入＋予約）に達しているため発注できません。' };
       }
     }
-    // 工場生産は熟練工・労働力を配属する（プール消費）。不足時は発注不可
+    // 工場生産は熟練工・労働力を配属する（備蓄消費）。不足時は発注不可
     const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(strategicState, owner, kind, itemKey) : Infinity;
     if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
     const lot = Math.max(1, Math.min(entry.lotSize || 6, chinaCapLeft, limitedRoom));
@@ -236,8 +236,8 @@
   // railCapacityFactor 経由で鉄道輸送能力へ反映される。
   function startRailVehicleProduction(strategicState, base, kind, ownerSide = null) {
     const hist = global.SolomonHistorical;
-    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '工場システムが初期化されていません。' };
-    if (!['railLocomotive', 'railWagon'].includes(kind)) return { ok: false, reason: '鉄道車両生産の種別が不正です。' };
+    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '工場この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
+    if (!['railLocomotive', 'railWagon'].includes(kind)) return { ok: false, reason: '生産する鉄道車両を選んでください。' };
     const owner = ownerSide || strategicState.playerSide || 'JP';
     const chk = owner === (strategicState.playerSide || 'JP')
       ? validateHomelandPoolOp(strategicState, base, 'ground', kind, false, '鉄道車両の生産発注は日本本土の工業拠点でのみ実施できます。')
@@ -382,7 +382,7 @@
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         base.airUnits[itemKey] = (base.airUnits[itemKey] || 0) + moveCnt;
         global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, moveCnt);
-        return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました${moveCnt < reqCount ? '（搭乗員不足のため配備数を制限）' : ''}。` };
+        return { ok: true, moved: moveCnt, summary: `【備蓄配備】国家備蓄から「${sp.name}」${moveCnt}機を${base.short}基地航空隊へ配備しました${moveCnt < reqCount ? '（搭乗員不足のため配備数を制限）' : ''}。` };
       }
 
       if (String(targetSpec).startsWith('ship:')) {
@@ -397,7 +397,7 @@
 
         airApi?.initShipAirUnits?.(ship, chk.playerSide);
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
-        if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機をプールへ回収してください）。` };
+        if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機を備蓄へ戻ししてください）。` };
 
         const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);
         if (crewCap <= 0) return { ok: false, reason: '搭乗員が不足し、これ以上航空機を搭載できません（訓練済み搭乗員の養成が必要です）。' };
@@ -405,7 +405,7 @@
         consumePoolItem(chk.bucket, itemKey, moveCnt);
         ship.airUnits[itemKey] = (ship.airUnits[itemKey] || 0) + moveCnt;
         global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, moveCnt);
-        return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄プールから「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました${moveCnt < reqCount ? '（搭乗員不足のため搭載数を制限）' : ''}。` };
+        return { ok: true, moved: moveCnt, summary: `【艦載機配備】国家備蓄から「${sp.name}」${moveCnt}機を${base.short}在泊中の${ship.name}へ搭載しました${moveCnt < reqCount ? '（搭乗員不足のため搭載数を制限）' : ''}。` };
       }
       return { ok: false, reason: '配備先が正しく指定されていません。' };
     }
@@ -419,7 +419,7 @@
     consumePoolItem(chk.bucket, itemKey, moveCnt);
     unit.equipment[itemKey] = (unit.equipment[itemKey] || 0) + moveCnt;
     recalcEquipmentFill(unit);
-    return { ok: true, moved: moveCnt, summary: `【陸戦兵器配備】国家備蓄プールから「${wp.name}」${moveCnt}門/両を${base.short}の${unit.name}へ配備しました。` };
+    return { ok: true, moved: moveCnt, summary: `【陸戦兵器配備】国家備蓄から「${wp.name}」${moveCnt}門/両を${base.short}の${unit.name}へ配備しました。` };
   }
 
   function retrieveToStockpile(strategicState, base, kind, itemKey, sourceSpec = 'base', countOverride = null) {
@@ -438,7 +438,7 @@
         consumePoolItem(base.airUnits, itemKey, take);
         global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -take);
         chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
-        return { ok: true, moved: take, summary: `【備蓄回収】${base.short}基地航空隊から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
+        return { ok: true, moved: take, summary: `【備蓄回収】${base.short}基地航空隊から「${sp.name}」${take}機を国家備蓄へ回収しました。` };
       }
 
       if (String(sourceSpec).startsWith('ship:')) {
@@ -450,7 +450,7 @@
         consumePoolItem(ship.airUnits, itemKey, take);
         global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, chk.playerSide, -take);
         chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
-        return { ok: true, moved: take, summary: `【艦載機回収】${ship.name}から「${sp.name}」${take}機を国家備蓄プールへ回収しました。` };
+        return { ok: true, moved: take, summary: `【艦載機回収】${ship.name}から「${sp.name}」${take}機を国家備蓄へ回収しました。` };
       }
       return { ok: false, reason: '回収元が正しく指定されていません。' };
     }
@@ -463,12 +463,12 @@
     consumePoolItem(unit.equipment, itemKey, take);
     recalcEquipmentFill(unit);
     chk.bucket[itemKey] = (chk.bucket[itemKey] || 0) + take;
-    return { ok: true, moved: take, summary: `【装備回収】${base.short}駐留部隊から「${wp.name}」${take}門/両を国家備蓄プールへ回収しました。` };
+    return { ok: true, moved: take, summary: `【装備回収】${base.short}駐留部隊から「${wp.name}」${take}門/両を国家備蓄へ回収しました。` };
   }
 
   function scrapFromStockpile(strategicState, base, kind, itemKey, countOverride = null) {
     const world = global.SolomonStrategicWorld;
-    const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, true, '国家備蓄プールの機材解体・資源化は日本本土の拠点内でのみ実施できます。');
+    const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, true, '国家備蓄の機材解体・資源化は日本本土の拠点内でのみ実施できます。');
     if (!chk.ok) return chk;
 
     const catalog = kind === 'aircraft' ? (world.AIRCRAFT_BUILD_CATALOG || []) : (world.GROUND_BUILD_CATALOG || []);
@@ -487,7 +487,7 @@
 
     return {
       ok: true,
-      summary: `【機材解体・資源回収】国家備蓄プールの「${getItemDisplayName(kind, itemKey)}」${scrapCnt}${kind === 'aircraft' ? '機' : '門/両'}を解体し、${base.short}へ資源還元（${addAl > 0 ? `アルミ+${addAl}・` : ''}鉄鋼+${addFe}・弾薬+${addAm}）。`
+      summary: `【機材解体・資源回収】国家備蓄の「${getItemDisplayName(kind, itemKey)}」${scrapCnt}${kind === 'aircraft' ? '機' : '門/両'}を解体し、${base.short}へ資源還元（${addAl > 0 ? `アルミ+${addAl}・` : ''}鉄鋼+${addFe}・弾薬+${addAm}）。`
     };
   }
 
@@ -547,14 +547,14 @@
     }
     return {
       ok: true, gainedDocPts,
-      summary: `【同盟国供与】国家備蓄プールから「${getItemDisplayName(kind, itemKey)}」${donateCnt}${kind === 'aircraft' ? '機' : '門/両'}を${logi.ownerLabel(targetSide)}${dstBase ? `（${dstBase.short}配備）` : ''}へ供与しました（軍事顧問報告により戦訓ポイント +${gainedDocPts}pt 獲得）。`
+      summary: `【同盟国供与】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${donateCnt}${kind === 'aircraft' ? '機' : '門/両'}を${logi.ownerLabel(targetSide)}${dstBase ? `（${dstBase.short}配備）` : ''}へ供与しました（軍事顧問報告により戦訓ポイント +${gainedDocPts}pt 獲得）。`
     };
   }
 
   function loadPoolEquipmentToFleet(strategicState, fleet, base, kind, itemKey, count = 6) {
     const logi = getLogi();
     if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
-    const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, true, '国家備蓄プールからの機材積載は日本本土の拠点でのみ実施できます。');
+    const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, true, '国家備蓄からの機材積載は日本本土の拠点でのみ実施できます。');
     if (!chk.ok) return chk;
     if (fleet.dockedBaseId !== base.id) return { ok: false, reason: `${fleet.short}を先に${base.short}へ入港させてください。` };
 
@@ -573,7 +573,7 @@
 
     return {
       ok: true, moved: moveCnt,
-      summary: `【輸送機材積載】国家備蓄プールから「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました。`
+      summary: `【輸送機材積載】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました。`
     };
   }
 
@@ -613,7 +613,7 @@
         }
         if ((eqAir[ak] || 0) > 0 && isHomeland) {
           pool.aircraft[ak] = (pool.aircraft[ak] || 0) + eqAir[ak];
-          unloadedNotes.push(`${sp?.short || ak} ${eqAir[ak]}機（所有者備蓄プールへ返納）`);
+          unloadedNotes.push(`${sp?.short || ak} ${eqAir[ak]}機（所有者備蓄在庫へ返納）`);
           eqAir[ak] = 0;
         }
         if ((eqAir[ak] || 0) <= 0) delete eqAir[ak];
@@ -624,7 +624,7 @@
       if (isHomeland) {
         wpKeys.forEach((wk) => {
           pool.weapons[wk] = (pool.weapons[wk] || 0) + eqWp[wk];
-          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${eqWp[wk]}門/両（備蓄プール返納）`);
+          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${eqWp[wk]}門/両（備蓄在庫返納）`);
           delete eqWp[wk];
         });
       } else {
@@ -643,7 +643,7 @@
           }
           if (left > 0) {
             pool.weapons[wk] = (pool.weapons[wk] || 0) + left;
-            unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${left}門/両（所有者備蓄プールへ）`);
+            unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${left}門/両（所有者備蓄在庫へ）`);
           }
           delete eqWp[wk];
         });
@@ -698,7 +698,7 @@
 
   function ferryAircraftBetweenBases(strategicState, fromBase, toBase, airKey, count = 6) {
     const logi = getLogi(), airApi = global.SolomonAircraft;
-    if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: '空輸システムが初期化されていません。' };
+    if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: '空輸この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (fromBase.id === toBase.id) return { ok: false, reason: '出発拠点と到着拠点が同じです。' };
     if (!isFriendly(fromBase.owner, toBase.owner)) return { ok: false, reason: '自軍・同盟軍の航空基地間でのみ空輸できます。' };
 

@@ -27,7 +27,7 @@
   function formatEquipmentSummary(eqCargo, airApi = global.SolomonAircraft, groundApi = global.SolomonGround) {
     return [
       ...Object.entries(eqCargo?.aircraft || {}).filter(([, c]) => c > 0).map(([ak, c]) => `${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}×${c}機`),
-      ...Object.entries(eqCargo?.weapons || {}).filter(([, c]) => c > 0).map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}×${c}`)
+      ...Object.entries(eqCargo?.weapons || {}).filter(([, c]) => c > 0).map(([wk, c]) => `${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || '不明な兵器'}×${c}`)
     ].join('・') || '';
   }
 
@@ -702,7 +702,7 @@
         ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き 海上輸送航路の設定:</b><div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
           (tpFleets.length ? `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` : '<div style="font-size:9.5px;color:#fde68a;">待機中の輸送船を配備する場合は、上の待機船一覧のボタンを使ってください（積出港は待機港へ自動で合わせ、揚陸港・品目は下の設定が使われます）。</div>') +
           `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
-          `<div>輸送品目プリセット: ${mkSelect('ac-preset', SEA_CONVOY_PRESETS.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
+          `<div>輸送品目の組み合わせ: ${mkSelect('ac-preset', SEA_CONVOY_PRESETS.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
           `<div id="ac-custom-box" style="padding:4px 6px;background:rgba(10,24,40,0.7);border-radius:4px;font-size:10px;">` +
           `<div><b>カスタム往路資源:</b><div class="chip-row">${allRes.map((r, i) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-out-cb" value="${r.key}" ${i < 2 ? 'checked' : ''}> ${r.short}</label>`).join('')}</div></div>` +
           `<div style="margin-top:3px;"><b>カスタム復路資源（往復時）:</b><div class="chip-row">${allRes.map((r) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-ret-cb" value="${r.key}"> ${r.short}</label>`).join('')}</div></div></div>` +
@@ -754,7 +754,7 @@
     });
     bindAll(body, 'data-assign-new', (val) => {
       const [fleetId, shipNameEnc, mode] = val.split('|');
-      if (!$('ac-from') || !$('ac-to') || !$('ac-preset')) return addStratLog('揚陸港・品目の設定欄が見つかりません。モーダルを開き直してください。');
+      if (!$('ac-from') || !$('ac-to') || !$('ac-preset')) return addStratLog('揚陸港・品目の設定欄が見つかりません。この画面を閉じて開き直してください。');
       // 積出港は待機港へ自動で合わせる（揚陸港が待機港なら選んでいた2港を入れ替える）
       const srcFleet = (strategicState.fleets || []).find((f) => f.id === fleetId);
       let adjustedNote = '';
@@ -893,11 +893,11 @@
     const isHomeland = Boolean(world.isHomelandBase?.(activeBase, side)), body = $('factory-modal-body');
     if (!activeBase) { body.innerHTML = '<div class="box">自軍拠点が見つかりません。</div>'; return openModal('factory-modal'); }
 
-    const baseSelectorHtml = `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '[本土拠点] 国家備蓄プール出し入れ・工場発注可' : '[外地拠点] 国家備蓄プールからの出し入れ不可・本土拠点を選択してください'}</span>` +
+    const baseSelectorHtml = `<div class="box"><b>作業拠点選択:</b> <span style="font-size:10px;color:${isHomeland ? '#4ade80' : '#ffa39e'};font-weight:bold;">${isHomeland ? '[本土拠点] 国家備蓄出し入れ・工場発注可' : '[外地拠点] 国家備蓄からの出し入れ不可・本土拠点を選択してください'}</span>` +
       `<div class="chip-row" style="max-height:54px;overflow-y:auto;">${ownBases.map((b) => `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-fac-base="${b.id}">${world.isHomelandBase?.(b, side) ? '[本土]' : ''}${b.short}</button>`).join('')}</div>` +
       `<div style="margin-top:4px;font-size:10px;color:#9bc5e8;">${activeBase.name} 工業資材: 鉄鋼<b>${activeBase.iron ?? 0}</b> / アルミ<b>${activeBase.aluminum ?? 0}</b> / 航燃<b>${activeBase.avgas ?? 0}</b> / 軽油<b>${activeBase.diesel ?? 0}</b> / 弾薬<b>${activeBase.ammo ?? 0}</b></div></div>`;
 
-    const tabHtml = `<div class="hoi-tabs">${[['pool', '国家備蓄プール（配備・回収・解体・供与）'], ['aircraft', '航空機工場（アルミ・航燃消費）'], ['ground', '陸軍工廠（鉄鋼・軽油消費）'], ['rail', '鉄道車両（機関車・貨車）']].map(([k, lbl]) => `<button type="button" class="hoi-tab ${activeFactoryTab === k ? 'active' : ''}" data-fac-tab="${k}">${lbl}</button>`).join('')}</div>`;
+    const tabHtml = `<div class="hoi-tabs">${[['pool', '国家備蓄（配備・回収・解体・供与）'], ['aircraft', '航空機工場（アルミ・航燃消費）'], ['ground', '陸軍工廠（鉄鋼・軽油消費）'], ['rail', '鉄道車両（機関車・貨車）']].map(([k, lbl]) => `<button type="button" class="hoi-tab ${activeFactoryTab === k ? 'active' : ''}" data-fac-tab="${k}">${lbl}</button>`).join('')}</div>`;
     const allQueue = strategicState.factoryQueue || [], baseQueue = allQueue.filter((q) => q.baseId === activeBase.id && (q.owner || side) === side);
     const maxLines = api.getFactoryMaxLines ? api.getFactoryMaxLines(activeBase) : Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
 
@@ -943,8 +943,8 @@
             const key = isAir ? entry.airKey : entry.weaponKey, spec = isAir ? airApi?.AIRCRAFT_TYPES?.[key] : groundApi?.GROUND_WEAPON_TYPES?.[key];
             const effDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * (api.getMachineToolFactor ? api.getMachineToolFactor(activeBase) : 1) * (window.SolomonHistorical?.allocationFactor?.(strategicState, side, isAir ? 'aircraft' : 'army') ?? 1)))), inPool = (isAir ? pool.aircraft[key] : pool.weapons[key]) || 0, rc = entry.resourceCost || {};
             const costStr = isAir ? `アルミ${rc.aluminum || 60}・鉄鋼${rc.iron || 25}・航燃${rc.avgas || 35}・弾薬${rc.ammo || 40}` : `鉄鋼${rc.iron || 60}・軽油${rc.diesel || 30}・弾薬${rc.ammo || 45}`;
-            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${spec?.name || key}</b><span style="font-size:10px;color:#7dd3fc;">プール在庫: <b>${inPool}</b>${isAir ? '機' : '門/両'}</span></div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${isAir ? `速度${spec?.speedKt || 0}kt / 半径${spec?.rangeNm || 0}nm / ${spec?.traitLabel || ''}` : (spec?.note || '')}</div><div class="chip-row"><button type="button" class="chip ok" data-order-fac="${activeFactoryTab}:${key}" ${isHomeland ? '' : 'disabled'}>${entry.lotSize}${isAir ? '機' : '門/両'} 生産発注（${effDays}日 / ${costStr}）</button></div></div>`;
-          }).join('') || '<div class="box">該当カテゴリーの生産可能な設計図がありません。</div>'}</div>`;
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${spec?.name || key}</b><span style="font-size:10px;color:#7dd3fc;">備蓄在庫: <b>${inPool}</b>${isAir ? '機' : '門/両'}</span></div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${isAir ? `速度${spec?.speedKt || 0}kt / 半径${spec?.rangeNm || 0}nm / ${spec?.traitLabel || ''}` : (spec?.note || '')}</div><div class="chip-row"><button type="button" class="chip ok" data-order-fac="${activeFactoryTab}:${key}" ${isHomeland ? '' : 'disabled'}>${entry.lotSize}${isAir ? '機' : '門/両'} 生産発注（${effDays}日 / ${costStr}）</button></div></div>`;
+          }).join('') || '<div class="box">生産可能な兵器がありません。</div>'}</div>`;
       contentHtml = `${queueHtml}${filterBarHtml}${cardsHtml}`;
     } else {
       const dockedFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.dockedBaseId === activeBase.id);
@@ -956,23 +956,23 @@
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';
 
       const allyCands = (api.ALL_FACTIONS || []).filter((c) => c !== side && isFriendlyOwner(c, side)); if (!allyCands.includes(poolDonateSide)) poolDonateSide = allyCands[0] || ''; const allyOptions = allyCands.map((c) => `<option value="${c}" ${poolDonateSide === c ? 'selected' : ''}>${api.ownerLabel(c)}</option>`).join('') || '<option value="">供与先なし</option>';
-      const activeQueueBanner = allQueue.length ? `<div class="box" style="border-color:#d48806;"><b>[本土工場生産中]（完了後プール入庫）:</b> ${allQueue.map((q) => `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ')}</div>` : '';
+      const ownQueue = allQueue.filter((q) => (q.owner || side) === side); const activeQueueBanner = ownQueue.length ? `<div class="box" style="border-color:#d48806;"><b>[本土工場生産中]（完了後備蓄へ入れる）:</b> ${ownQueue.map((q) => `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)`).join(' ／ ')}</div>` : '';
       const targetBarHtml = `<div class="box" style="border-color:#38bdf8;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span><b>航空機配備先:</b> ${mkSelect('sel-pool-target', targetOptions.join(''))}</span><span><b>供与先同盟国:</b> ${mkSelect('sel-pool-donate', allyOptions)}</span></div></div>`;
 
       const airEntries = Object.entries(pool.aircraft || {}).filter(([, cnt]) => cnt > 0);
       const airPoolHtml = airEntries.length
         ? airEntries.map(([ak, cnt]) => {
             const sp = airApi?.AIRCRAFT_TYPES?.[ak];
-            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[航空機] ${sp?.name || ak}</b><span style="color:#ffe58f;font-weight:bold;">プール在庫: ${cnt}機</span></div><div style="font-size:9.5px;color:#9bc5e8;">速度${sp?.speedKt || 0}kt / 半径${sp?.rangeNm || 0}nm / ${sp?.traitLabel || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機配備</button><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:12" ${isHomeland ? '' : 'disabled'}>12機配備</button><button type="button" class="chip drill" data-pool-donate="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>同盟国へ6機供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機解体(アルミ/鉄還元)</button></div></div>`;
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[航空機] ${sp?.name || ak}</b><span style="color:#ffe58f;font-weight:bold;">備蓄在庫: ${cnt}機</span></div><div style="font-size:9.5px;color:#9bc5e8;">速度${sp?.speedKt || 0}kt / 半径${sp?.rangeNm || 0}nm / ${sp?.traitLabel || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機配備</button><button type="button" class="chip ok" data-pool-deploy="aircraft:${ak}:12" ${isHomeland ? '' : 'disabled'}>12機配備</button><button type="button" class="chip drill" data-pool-donate="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>同盟国へ6機供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="aircraft:${ak}:6" ${isHomeland ? '' : 'disabled'}>6機解体(アルミ/鉄還元)</button></div></div>`;
           }).join('')
-        : '<div class="box" style="color:#8fb7d9;">国家備蓄プールに未配備の航空機はありません。</div>';
+        : '<div class="box" style="color:#8fb7d9;">国家備蓄に未配備の航空機はありません。</div>';
 
       const deployedAirRows = [
         ...Object.entries(activeBase.airUnits || {}).filter(([, c]) => c > 0).map(([ak, cnt]) => ({ src: 'base', label: `${activeBase.short}基地`, ak, cnt })),
         ...carrierShips.flatMap(({ fleet, ship }) => Object.entries(ship.airUnits || {}).filter(([, c]) => c > 0).map(([ak, cnt]) => ({ src: `ship:${fleet.id}:${ship.name}`, label: `[艦]${ship.name}`, ak, cnt })))
       ];
       const retrieveAirHtml = isHomeland && deployedAirRows.length
-        ? `<div class="box"><b>本土配備機・在泊艦載機のプール回収:</b><div class="chip-row">${deployedAirRows.map((r) => {
+        ? `<div class="box"><b>本土配備機・在泊艦載機の備蓄へ戻す:</b><div class="chip-row">${deployedAirRows.map((r) => {
             const shortName = airApi?.AIRCRAFT_TYPES?.[r.ak]?.short || r.ak;
             return `<button type="button" class="chip" data-pool-retrieve="aircraft:${r.ak}:${r.src}:${Math.min(6, r.cnt)}">${r.label}: ${shortName}(${r.cnt}機) → 6機回収</button>` + (r.cnt > 6 ? `<button type="button" class="chip active" data-pool-retrieve="aircraft:${r.ak}:${r.src}:${r.cnt}">全${r.cnt}機回収</button>` : '');
           }).join('')}</div></div>`
@@ -982,16 +982,16 @@
       const wpPoolHtml = wpEntries.length
         ? wpEntries.map(([wk, cnt]) => {
             const wp = groundApi?.GROUND_WEAPON_TYPES?.[wk];
-            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[陸戦兵器] ${wp?.name || wk}</b><span style="color:#ffe58f;font-weight:bold;">プール在庫: ${cnt}門/両</span></div><div style="font-size:9.5px;color:#9bc5e8;">${wp?.note || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>${activeBase.short}守備隊へ4配備</button><button type="button" class="chip drill" data-pool-donate="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>同盟国へ4供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>4解体(鉄鋼還元)</button></div></div>`;
+            return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[陸戦兵器] ${wp?.name || wk}</b><span style="color:#ffe58f;font-weight:bold;">備蓄在庫: ${cnt}門/両</span></div><div style="font-size:9.5px;color:#9bc5e8;">${wp?.note || ''}</div><div class="chip-row"><button type="button" class="chip ok" data-pool-deploy="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>${activeBase.short}守備隊へ4配備</button><button type="button" class="chip drill" data-pool-donate="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>同盟国へ4供与(+戦訓)</button><button type="button" class="chip warn" data-pool-scrap="ground:${wk}:4" ${isHomeland ? '' : 'disabled'}>4解体(鉄鋼還元)</button></div></div>`;
           }).join('')
-        : '<div class="box" style="color:#8fb7d9;">国家備蓄プールに未配備の陸戦兵器はありません。</div>';
+        : '<div class="box" style="color:#8fb7d9;">国家備蓄に未配備の陸戦兵器はありません。</div>';
 
       const baseEqChips = (activeBase.groundUnits || []).filter((u) => u.owner === side && !u.marching).flatMap((u) =>
-        Object.entries(u.equipment || {}).filter(([, cnt]) => cnt > 0).map(([wk, cnt]) => `<button type="button" class="chip" data-pool-retrieve="ground:${wk}:base:${Math.min(4, cnt)}">${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}(${cnt}) → 回収</button>`)
+        Object.entries(u.equipment || {}).filter(([, cnt]) => cnt > 0).map(([wk, cnt]) => `<button type="button" class="chip" data-pool-retrieve="ground:${wk}:base:${Math.min(4, cnt)}">${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || '不明な兵器'}(${cnt}) → 回収</button>`)
       );
       const retrieveWpHtml = isHomeland && baseEqChips.length ? `<div class="box"><b>${activeBase.short}駐留部隊の装備回収:</b><div class="chip-row">${baseEqChips.join('')}</div></div>` : '';
 
-      contentHtml = `${activeQueueBanner}${targetBarHtml}<div style="font-weight:bold;color:#7dd3fc;margin:4px 0;">未配備航空機プール</div>${airPoolHtml}${retrieveAirHtml}<div style="font-weight:bold;color:#7dd3fc;margin:6px 0 4px;">未配備陸戦兵器プール</div>${wpPoolHtml}${retrieveWpHtml}`;
+      contentHtml = `${activeQueueBanner}${targetBarHtml}<div style="font-weight:bold;color:#7dd3fc;margin:4px 0;">未配備航空機の備蓄</div>${airPoolHtml}${retrieveAirHtml}<div style="font-weight:bold;color:#7dd3fc;margin:6px 0 4px;">未配備陸戦兵器の備蓄</div>${wpPoolHtml}${retrieveWpHtml}`;
     }
 
     const runPoolAction = (res) => { if (!res.ok) return addStratLog(res.reason, 'combat', { failure: true }); addStratLog(res.summary, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); };
@@ -1053,7 +1053,7 @@
 
     const histApi = window.SolomonHistorical;
     const merchantHtml = targetBase.isDockyard && (targetBase.portLv || 0) >= 4 && histApi?.abstractProductionSpec
-      ? `<div class="box" style="border-color:#2dd4bf;"><b>商船・タンカー建造（船腹の抽象生産）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">軍艦と同じ中小型船台と鉄鋼を消費します。完成分は船腹トン数へ加算され、貿易輸入・前線補給・英国東洋輸送の輸送能力になります。</div><div class="chip-row">${['merchantCargo', 'merchantTanker'].map((kind) => {
+      ? `<div class="box" style="border-color:#2dd4bf;"><b>商船・タンカー建造（船腹を増やす）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">軍艦と同じ中小型船台と鉄鋼を消費します。完成分は船腹トン数へ加算され、貿易輸入・前線補給・英国東洋輸送の輸送能力になります。</div><div class="chip-row">${['merchantCargo', 'merchantTanker'].map((kind) => {
           const spec = histApi.abstractProductionSpec(strategicState, targetBase.owner, kind);
           if (!spec) return '';
           return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（名目約${spec.days}日・配分等で変動 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}・工作機械${spec.machineTools}・熟練工${spec.skilled}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
@@ -1093,9 +1093,9 @@
     if (isHomeland) {
       const airItems = Object.entries(pool.aircraft || {}).filter(([, c]) => c > 0);
       const wpItems = Object.entries(pool.weapons || {}).filter(([, c]) => c > 0);
-      poolLoadHtml = `<div class="box" style="border-color:#38bdf8;"><b>[国家備蓄プール] 輸送機材を積載（分解梱包）:</b>` +
-        `${airItems.length ? airItems.map(([ak, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>[航空機] ${airApi?.AIRCRAFT_TYPES?.[ak]?.name || ak}（プール:${c}機）</span><button type="button" class="chip ok" data-load-pool="aircraft:${ak}:6">+6機積載</button></div>`).join('') : '<div style="color:#8fb7d9;font-size:10px;">プールに未配備航空機なし</div>'}` +
-        `${wpItems.map(([wk, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>[兵器] ${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}（プール:${c}）</span><button type="button" class="chip ok" data-load-pool="ground:${wk}:4">+4積載</button></div>`).join('')}</div>`;
+      poolLoadHtml = `<div class="box" style="border-color:#38bdf8;"><b>[国家備蓄] 輸送機材を積載（分解梱包）:</b>` +
+        `${airItems.length ? airItems.map(([ak, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>[航空機] ${airApi?.AIRCRAFT_TYPES?.[ak]?.name || '不明な航空機'}（備蓄:${c}機）</span><button type="button" class="chip ok" data-load-pool="aircraft:${ak}:6">+6機積載</button></div>`).join('') : '<div style="color:#8fb7d9;font-size:10px;">備蓄に未配備航空機なし</div>'}` +
+        `${wpItems.map(([wk, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px;"><span>[兵器] ${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || '不明な兵器'}（備蓄:${c}）</span><button type="button" class="chip ok" data-load-pool="ground:${wk}:4">+4積載</button></div>`).join('')}</div>`;
     }
 
     body.innerHTML = `<div class="box"><b>積載先:</b> ${fleet.name} ｜ <b>積出拠点:</b> ${base.name}<br>貨物積載容量: <b>${curTotal}/${cap.maxSupply}</b> ｜ 部隊収容: <b>${(fleet.troopLoad || []).reduce((a, u) => a + u.manpower, 0)}/${cap.maxTroops}名</b><br>輸送機材積載中: <b>${formatEquipmentSummary(fleet.equipmentCargo, airApi, groundApi) || 'なし'}</b></div>` +
@@ -1154,7 +1154,7 @@
     m.querySelector('#hist-no').onclick = () => finish((logs) => global.SolomonHistorical.applyDecision(strategicState, id, false, logs));
   }
 
-  // 最終判定モーダル: 判定表示と「サンドボックスとして続ける」配線（continueAfterJudgment）。
+  // 最終判定モーダル: 判定表示と「判定後もそのまま続ける」配線（continueAfterJudgment）。
   function showJudgmentModal(ctxObj, onDone) {
     const { strategicState, addStratLog, updateAll } = ctxObj;
     const judgment = strategicState.historical?.finalJudgment;
@@ -1162,11 +1162,11 @@
     const parts = judgment.parts || {};
     const m = document.createElement('div');
     m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:10001;display:flex;align-items:center;justify-content:center;padding:8px;';
-    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:18px;max-width:500px;width:94%;color:#e0f2fe;"><div style="font-size:12px;color:#fde68a;">最終判定（${judgment.year}年${judgment.month}月）</div><div style="font-size:26px;font-weight:bold;margin:6px 0;">${judgment.result}</div><div style="font-size:13px;line-height:1.7;">${judgment.detail}</div><div style="font-size:11.5px;color:#9bc5e8;margin:10px 0;line-height:1.7;">戦略スコア <b>${judgment.score}</b>（拠点${parts.bases ?? '-'}／軍事${parts.military ?? '-'}／備蓄${parts.reserves ?? '-'}／外交${parts.diplomacy ?? '-'}／船腹${parts.shipping ?? '-'}／目標${parts.objectives ?? '-'}／疲弊等${parts.penalties ?? '-'}）<br>中間目標達成 ${judgment.objectivesAchieved ?? '-'}／6　本土保持 ${judgment.heldHomeland ?? '-'}/6　南方資源圏 ${judgment.southern ?? '-'}/4</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="chip ok" id="judge-continue">サンドボックスとして続ける</button><button type="button" class="chip" id="judge-close">判定を受け入れて閉じる</button></div></div>`;
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:18px;max-width:500px;width:94%;color:#e0f2fe;"><div style="font-size:12px;color:#fde68a;">最終判定（${judgment.year}年${judgment.month}月）</div><div style="font-size:26px;font-weight:bold;margin:6px 0;">${judgment.result}</div><div style="font-size:13px;line-height:1.7;">${judgment.detail}</div><div style="font-size:11.5px;color:#9bc5e8;margin:10px 0;line-height:1.7;">戦略スコア <b>${judgment.score}</b>（拠点${parts.bases ?? '-'}／軍事${parts.military ?? '-'}／備蓄${parts.reserves ?? '-'}／外交${parts.diplomacy ?? '-'}／船腹${parts.shipping ?? '-'}／目標${parts.objectives ?? '-'}／疲弊等${parts.penalties ?? '-'}）<br>中間目標達成 ${judgment.objectivesAchieved ?? '-'}／6　本土保持 ${judgment.heldHomeland ?? '-'}/6　南方資源圏 ${judgment.southern ?? '-'}/4</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="chip ok" id="judge-continue">判定後もそのまま続ける</button><button type="button" class="chip" id="judge-close">判定を受け入れて閉じる</button></div></div>`;
     document.body.appendChild(m);
     const finish = (cont) => {
       global.SolomonHistorical?.acknowledgeJudgment?.(strategicState, cont);
-      if (addStratLog) addStratLog(cont ? '【最終判定】判定後もサンドボックスとして継続します。' : '【最終判定】判定を受け入れました（このまま操作を続けることもできます）。', 'diplomacy');
+      if (addStratLog) addStratLog(cont ? '【最終判定】判定後も判定後もそのまま継続します。' : '【最終判定】判定を受け入れました（このまま操作を続けることもできます）。', 'diplomacy');
       m.remove();
       if (updateAll) updateAll();
       if (onDone) onDone();
@@ -1191,15 +1191,15 @@
       const rel = isPlayer ? '<span style="color:#60a5fa;">[自国・青]</span>' : isAlly ? '<span style="color:#4ade80;">[同盟・緑]</span>' : atWar ? '<span style="color:#f87171;">[交戦・赤]</span>' : '<span style="color:#facc15;">[非交戦・黄]</span>';
       const relation = window.SolomonHistorical?.relationValue?.(strategicState, fp.code) ?? strategicState.diplomacy?.[fp.code]?.relation;
       const alignment=hist?.alignment?.[fp.code], embargo=hist?.embargo?.[fp.code];
-      const tradeRows = !isPlayer && world.TRADE_EXPORT_CAPACITY?.[fp.code] ? Object.keys(world.TRADE_EXPORT_CAPACITY[fp.code]).map((rk) => {
+      const tradeRows = !isPlayer && !atWar && world.TRADE_EXPORT_CAPACITY?.[fp.code] ? Object.keys(world.TRADE_EXPORT_CAPACITY[fp.code]).map((rk) => {
         const cap = api.getTradeCap ? api.getTradeCap(strategicState, fp.code, rk) : 0;
         const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === fp.code && c.resourceKey === rk)?.amountPerTurn || 0;
         const label = api.getResourceLabel ? api.getResourceLabel(rk) : rk;
         const pool = api.getTradePoolInfo ? api.getTradePoolInfo(strategicState, fp.code, rk) : null;
-        const poolText = pool ? ` <span style="color:#9bc5e8;">プール残${pool.stock.toLocaleString()}・供給率${Math.round(pool.supplyRate * 100)}%（+${pool.supplyPerTurn}/T）・価格${pool.price}</span>` : '';
+        const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 関係値: <b>${relation > 0 ? '+' : ''}${relation}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 対日感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
     }).join('');
     // 再描画（配分・貿易・鉄道優先の操作）でスクロール位置が先頭へ戻らないよう保持する。
     // スクロール容器は body 自身ではなく親の .modal-card。初回表示（未open）は先頭から。
@@ -1208,11 +1208,11 @@
     const factionBackdrop=$('faction-modal');
     const keepScroll=factionBackdrop?.classList?.contains('open')?factionCard?.scrollTop:null;
     const chinaProc=global.SolomonStrategicTransport?.chinaProcurementSummary?.(strategicState);
-    const chinaProcHtml=chinaProc?`<div class="box"><b>中国軍の兵器調達</b><div style="font-size:10px;color:#9bc5e8;">国内生産は歩兵火器・迫撃砲・山砲一部・ホーク系組立のみ。戦車・重砲・高射砲・航空機主力は輸入／供与で、港湾占領と援蒋ルート遮断で止まります。共産党軍は鹵獲主体です。</div><div style="font-size:11px;margin-top:4px;">輸入購入: <b>${chinaProc.importText}</b>（累計 航空機${chinaProc.totals.importAir||0}機・陸上装備${chinaProc.totals.importGround||0}門/両）<br>ソ連供与: <b>${chinaProc.suText}</b>（累計 航空機${chinaProc.totals.aidSUAir||0}機・陸上装備${chinaProc.totals.aidSUGround||0}門/両）<br>米英供与: <b>${chinaProc.usText}</b>（累計 航空機${chinaProc.totals.aidUSAir||0}機・陸上装備${chinaProc.totals.aidUSGround||0}門/両）<br>共産党軍鹵獲・供与: 累計${(chinaProc.totals.capture||0)+(chinaProc.totals.ccpAid||0)}門/両</div></div>`:'';
+    const chinaProcHtml=chinaProc?`<div class="box"><b>中国軍の兵器調達（推定）</b><div style="font-size:10px;color:#9bc5e8;">国民党軍の主力兵器は輸入・供与に依存し、港湾占領と援蒋ルート遮断で細ります。共産党軍は鹵獲主体です。正確な納入量は不明です。</div><div style="font-size:11px;margin-top:4px;">輸入購入: <b>${chinaProc.importText}</b><br>ソ連供与: <b>${chinaProc.suText}</b><br>米英供与: <b>${chinaProc.usText}</b></div></div>`:'';
     const ukOff=global.SolomonStrategicAI?.ukOffmapSummary?.(strategicState);
-    const ukOffHtml=ukOff?`<div class="box"><b>英国の東洋補充（本土オフマップ生産）</b><div style="font-size:10px;color:#9bc5e8;">主力艦・航空機・重装備は英国本土で生産され、船腹を使って東洋へ輸送されます。シンガポール・香港を落としても止まりませんが、欧州情勢（東洋配分率）と船腹で細ります。インド現地工場は歩兵火器・輜重、東洋造船所は小艦艇と修理のみです。</div><div style="font-size:11px;margin-top:4px;">情勢: <b>${ukOff.eraLabel}</b>（東洋配分率${Math.round(ukOff.alloc*100)}%）／生産枠 艦艇${ukOff.slots.ship[0]}/${ukOff.slots.ship[1]}・航空${ukOff.slots.aircraft[0]}/${ukOff.slots.aircraft[1]}・重装備${ukOff.slots.ground[0]}/${ukOff.slots.ground[1]}<br>到着港: <b>${ukOff.arrivalPort?ukOff.arrivalPort.short:'なし（沖合待機）'}</b>／輸送船腹 ${Math.round(ukOff.shipping.transitTonnage).toLocaleString()}・${Math.round(ukOff.shipping.capacity).toLocaleString()}トン（効率係数${Math.round(ukOff.shipping.factor*100)}%）<br>累計到着: 艦艇${ukOff.totals.ships||0}隻・航空機${ukOff.totals.aircraft||0}機・重装備${ukOff.totals.ground||0}門/両${ukOff.totals.lostInTransit?`（輸送中損耗${ukOff.totals.lostInTransit}）`:''}${ukOff.queue.length?`<br>輸送・建造中: ${ukOff.queue.slice(0,6).map(j=>`${j.itemName}${j.kind==='ship'?'':`×${j.lotSize}`}（${j.phase==='transit'?(j.waitingShipping?'船腹待ち':j.waitingPort?'到着港待ち':'輸送中'):'本土建造中'}・${j.etaDays==null?'到着目安なし':`約${j.etaDays}日`}）`).join('、')}${ukOff.queue.length>6?` 他${ukOff.queue.length-6}件`:''}`:''}</div></div>`:''; 
+    const ukOffHtml=ukOff?`<div class="box"><b>英国の東洋補充（推定）</b><div style="font-size:10px;color:#9bc5e8;">主力艦・航空機・重装備は英国本土で生産され、船腹を使って東洋へ輸送されます。シンガポール・香港を落としても止まりませんが、欧州情勢と船腹で細ります。正確な生産・輸送状況は不明です。</div><div style="font-size:11px;margin-top:4px;">情勢: <b>${ukOff.eraLabel}</b>／東洋への配分: <b>${ukOff.alloc>=0.6?'厚い':ukOff.alloc>=0.4?'通常':'薄い'}</b></div></div>`:'';
     const cond=global.SolomonHistorical?.conditionLinkageSummary?.(strategicState);
-    const condHtml=cond?`<div class="box"><b>条件連動（情勢で変わる増勢・補給）</b><div style="font-size:10px;color:#9bc5e8;">年代だけで戦時体制へ進まず、交戦・緊張度・進駐・欧州情勢で増勢と補給が変わります。外交で緊張を下げれば米軍の前進増強を遅らせられ、仏印進駐は仏印軍を日本の補給網へ入れる代わりに船腹・糧食を消費します。</div><div style="font-size:11px;margin-top:4px;">米国: <b>${cond.us.label}</b>（守備倍率上限${cond.us.garrisonFactor.toFixed(2)}倍・緊急造船${cond.us.totalWar?'総動員':'部分転換'}）<br>仏印: <b>${cond.fr.label}</b>${cond.fr.replenishTarget!=null?`（装備充足の回復目標${Math.round(cond.fr.replenishTarget*100)}%）`:''}${cond.fr.japanLinked?`／接続品質${Math.round((cond.fr.linkQuality??0)*100)}%・糧食消費累計${Math.round(cond.fr.foodConsumed).toLocaleString()}`:''}<br>ソ連: <b>${cond.su.label}</b>／豪州: <b>${cond.au.manpowerCapped?'1944年以降の人的上限（補充×0.7）':'動員拡大中'}</b>${ukOff?.emergencyAirSlot?'<br>英国: <b>ハリケーン緊急輸送枠（航空枠+1）</b>':''}${ukOff?`／英旧式機${ukOff.obsoleteAircraft||0}機（置換優先発注）`:''}</div></div>`:'';
+    const condHtml=cond?`<div class="box"><b>情勢による増勢・補給の変化</b><div style="font-size:10px;color:#9bc5e8;">年代だけで戦時体制へ進まず、交戦・緊張・進駐・欧州情勢で増勢と補給が変わります。外交で緊張を下げれば米軍の前進増強を遅らせられ、仏印進駐は仏印軍を日本の補給網へ入れる代わりに船腹・糧食を消費します。</div><div style="font-size:11px;margin-top:4px;">米国: <b>${cond.us.label}</b><br>仏印: <b>${cond.fr.label}</b>${cond.fr.japanLinked?'／日本補給網に接続中':''}<br>ソ連: <b>${cond.su.label}</b>／豪州: <b>${cond.au.manpowerCapped?'人的資源の上限に近づいている':'動員拡大中'}</b></div></div>`:'';
     const decisionList=global.SolomonHistorical?.decisionStatus?.(strategicState)||[];
     const decisionHtml=decisionList.length?`<div class="box"><b>判断事項</b><div style="font-size:10px;color:#9bc5e8;">保留・見送りした判断はここから再検討できます。</div>${decisionList.map(d=>{
       const label={pending:'判断待ち',held:'保留中',declined:d.retryInTurns>0?`見送り（再提示まで約${Math.ceil(d.retryInTurns/10)}か月）`:'見送り',accepted:'実行済み',expired:'時機逸失'}[d.status]||d.status;
@@ -1315,7 +1315,7 @@ function renderBattleReportHtml(report) {
           (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${strategicState.pendingEncounters.length}件）</button></div>` : '');
         if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
       } else {
-        addStratLog(`【委任戦闘失敗】${res.reason || '不明なエラー'}`, 'combat');
+        addStratLog(`【委任戦闘失敗】${res.reason || '原因不明のため実行できませんでした'}`, 'combat');
       }
       updateAll();
     };

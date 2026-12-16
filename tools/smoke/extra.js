@@ -1017,4 +1017,20 @@ try {
     && hist.abstractProductionSpec(st, 'JP', 'merchantCargo').cost.iron <= 70);
 } catch (e) { check('少数上限・インド幹線・船腹回帰', false, e.stack); }
 
+try {
+  const readUi = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const appSrc = readUi('ui/strategic-app.js'), modSrc = readUi('ui/strategic-modals.js'), wikiSrc2 = readUi('ui/wiki.js');
+  check('UI文面・霧: 敵艦隊詳細は索敵精度連動で燃料等を表示しない',
+    appSrc.includes('戦場の霧: 非友好艦隊は索敵精度の範囲だけ表示')
+    && appSrc.includes('燃料・弾薬・積載部隊・貨物・航路予定は不明'));
+  check('UI文面・霧: 外交画面の他国情報は推定表示（生産キュー・累計・関係値整数なし）',
+    modSrc.includes('中国軍の兵器調達（推定）') && modSrc.includes('英国の東洋補充（推定）')
+    && !modSrc.includes('累計到着: 艦艇') && !modSrc.includes('関係値: <b>'));
+  check('UI文面: 開発者用語が表示文面に残っていない',
+    !wikiSrc2.includes('サンドボックス') && !wikiSrc2.includes('オフマップ生産')
+    && !modSrc.includes('本土オフマップ生産') && !appSrc.includes('戦術指揮フラグ'));
+  check('UI文面: 用語集に単位と戦場の霧の説明がある',
+    wikiSrc2.includes('nm＝海里') && wikiSrc2.includes('戦場の霧'));
+} catch (e) { check('UI文面・情報公開回帰', false, e.stack); }
+
 };

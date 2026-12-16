@@ -256,7 +256,7 @@ steelAllocation:{naval:0.28,merchant:0.16,escort:0.08,aircraft:0.16,army:0.18,ci
 // 初期配置の装備辞書は重火器の代表値であり小銃等の全量ではないため、
 // 不足分は equipmentCreditByCat（抽象保有）として初期充足まで補う。
 // クレジットは戦闘損耗で減り、人的補充では必要数が増えて薄まる。
-// 回復は備蓄プールからの実装備引き当てのみ（無原資生成なし）。
+// 回復は備蓄在庫からの実装備引き当てのみ（無原資生成なし）。
 // 国別係数は史実の補充方式を難度として表すが、船腹・護衛・生産配分・
 // 定期輸送・後方再編成への投資で克服できるよう供給係数で上書き可能にする。
 const EQUIPMENT_FILL_BALANCE={
@@ -289,7 +289,7 @@ FR:{manpower:0.75,equipment:0.70,recruitExp:36,shippingSensitivity:0.80},  // 19
 TH:{manpower:0.80,equipment:0.55,recruitExp:32,shippingSensitivity:0.35},
 MAN:{manpower:0.85,equipment:0.65,recruitExp:32,shippingSensitivity:0.35},
 CN:{manpower:1.10,equipment:0.50,recruitExp:30,shippingSensitivity:0.25},  // 人は厚いが装備は供与ルート・輸入次第
-CCP:{manpower:0.90,equipment:0.35,recruitExp:35,shippingSensitivity:0.10}, // 鹵獲主体（プール在庫のみで回復）
+CCP:{manpower:0.90,equipment:0.35,recruitExp:35,shippingSensitivity:0.10}, // 鹵獲主体（備蓄在庫のみで回復）
 SU:{manpower:1.15,equipment:0.95,recruitExp:32,shippingSensitivity:0.30},  // 現地徴発＋後方再編成で回復が速い
 DE:{manpower:1.10,equipment:1.10,recruitExp:38,shippingSensitivity:0.40},
 IT:{manpower:0.85,equipment:0.75,recruitExp:34,shippingSensitivity:0.60}},
@@ -302,7 +302,7 @@ const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
 northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英の部分禁輸を招きます。'},
 tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟を締結しますか？独伊との連携（同盟化による貿易優遇）は強まりますが、米英関係が悪化し禁輸が進みます。'},
-soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（現行仕様では援助量への直接効果はありません）'},
+soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（この条約自体では援助量は変わりません）'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
 thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'カンチャナブリとモールメイン（タンビュザヤ接続）を結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。カンチャナブリのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
@@ -714,7 +714,7 @@ const retry=(reason)=>{ delete h.decisionsDone[id]; h.decisionRetryAfter[id]=(st
 if (!base || (base.portLv||0)<4) return retry('港湾Lv4以上の軍港への停泊が必要');
 if (found.ship.refitJob || found.ship.repairJob) return retry('工事・修理中');
 const r=global.SolomonStrategicEconomy?.startShipRefit?.(found.ship,def.presetKey,base,state,{waiveCost:true});
-if (!r?.ok) return retry(r?.reason||'改装システム未初期化');
+if (!r?.ok) return retry(r?.reason||'この改装は現在実行できません。');
 h.decisionsDone[id]='accepted';
 logs.push(`【改装着工】${def.shipName}は${base.short}で「${r.label}」工事に入りました（約${r.days}日）。`);
 return {ok:true};
@@ -776,7 +776,7 @@ const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timeline
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
 
-// 豪州・英印・タイ軍の史実増勢（2026-12-16、監査修正）。部隊は動員プールから差し引き、
+// 豪州・英印・タイ軍の史実増勢（2026-12-16、監査修正）。部隊は動員備蓄から差し引き、
 // 拠点が当該陣営の支配下にない場合は期限まで保留し、代替拠点へフォールバックする。
 // プール不足時は不足分だけ減員編成し、無原資で満額編成しない。定員は表示兵力どおり。
 const ym=(yy,mm)=>yy*12+mm, nowYm=ym(y,m);
@@ -799,7 +799,7 @@ if(opts.offsetGarrison){let left=Math.round(actual*0.7);
 const unit={id,name,owner,category:'infantry',manpower:actual,establishment:manpower,orgPct:92,equipment:{...equipment}};
 base.groundUnits=(base.groundUnits||[]).concat([unit]);
 try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
-logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員プール不足のため減員編成':''}）。`);
+logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`);
 return true;};
 const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,truck:16};
 const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,truck:12};
@@ -1084,7 +1084,7 @@ if(mob&&Number.isFinite(mob.lastAircraft))mob.lastAircraft=Math.max(0,mob.lastAi
 // 人的資源の直接消費（他モジュール用）。不足時は消費せず ok:false。
 function consumeManpower(state,side,costs){
 const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
-if(!mob)return{ok:false,reason:'動員システムが初期化されていません。'};
+if(!mob)return{ok:false,reason:'動員この操作は現在実行できません。画面を閉じて、対象を選び直してください。'};
 const labels={manpower:'人的資源',skilled:'熟練工',aircrew:'搭乗員',navalCrew:'艦艇乗員',seamen:'船員'};
 for(const [k,v] of Object.entries(costs||{})){
 if(v>0&&(mob[k]||0)<v)return{ok:false,reason:`${labels[k]||k}が不足しています（必要${Math.round(v)}・現在${Math.round(mob[k]||0)}）。`};
@@ -1108,7 +1108,7 @@ return `${prefix}_${Date.now()}_${formationSeq}_${Math.floor(rngRandom()*9999)}`
 // 同拠点に交戦相手の部隊がいるか（groundBattle.active の有無によらず交戦扱い）
 function hostilePresentAt(state,base,owner){
 return (base?.groundUnits||[]).some(u=>u.owner!==owner&&isWarPair(owner,u.owner,state)&&(u.manpower||0)>0);}
-// 装備を備蓄プールへ返納する（プレイヤー所有分のみ。率で逓減）
+// 装備を備蓄在庫へ返納する（プレイヤー所有分のみ。率で逓減）
 function returnEquipmentToPool(state,owner,equipment,rate,abstractEquipment=null){
 const back={};
 if(!equipment)return back;
@@ -1286,7 +1286,7 @@ return {ok:true,crewNeed,skilledNeed,slots,used};
 }
 function consumeShipConstruction(state,base,classKey) {
 const check=canStartShipConstruction(state,base,classKey);
-if(check.ok){ // 熟練工を造船へ配属（プールから消費）。乗員は総数管理のため起工では減らない
+if(check.ok){ // 熟練工を造船へ配属（備蓄から消費）。乗員は総数管理のため起工では減らない
 const mob=state.historical.mobilization[base.owner];
 mob.skilled=Math.max(0,(mob.skilled||0)-(check.skilledNeed||0));
 }
@@ -1326,7 +1326,7 @@ if(!fleet||!base)return;
 if(fleet.amphibPrep?.baseId!==base.id)fleet.amphibPrep={baseId:base.id,points:0};
 fleet.amphibPrep.points=clamp((fleet.amphibPrep.points||0)+points,0,5);
 }
-function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分変更量が不正です。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>{target[k]/=total;});return{ok:true,allocation:{...target}};}
+function adjustAllocation(state,side,kind,key,delta){if(!Number.isFinite(delta))return{ok:false,reason:'配分の変更量を選んでください。'};const h=ensureHistoricalSystems(state);const target=kind==='shipping'?h.shipping[side]?.allocation:h.mobilization[side]?.steelAllocation;if(!target||target[key]==null)return{ok:false,reason:'配分項目がありません。'};const next=clamp(target[key]+delta,0.03,0.75),actual=next-target[key];const others=Object.keys(target).filter(k=>k!==key),otherTotal=others.reduce((a,k)=>a+target[k],0);if(otherTotal-actual<others.length*0.03)return{ok:false,reason:'他項目の最低配分を下回ります。'};target[key]=next;others.forEach(k=>{target[k]=Math.max(0.03,target[k]-actual*(target[k]/otherTotal));});const total=Object.values(target).reduce((a,v)=>a+v,0);Object.keys(target).forEach(k=>{target[k]/=total;});return{ok:true,allocation:{...target}};}
 function airReadiness(state,owner,aircraftCount=0){const st=state||activeState;const h=st?.historical?.mobilization ? st.historical : ensureHistoricalSystems(st),mob=h?.mobilization?.[owner];if(!mob)return 1;
 // 搭乗員は訓練済み総数。総航空機数（照合値）に対する充足率で効く
 const totalAircraft=Number.isFinite(mob.lastAircraft)?mob.lastAircraft:aircraftCount;
@@ -1336,7 +1336,7 @@ const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||500000)*MOB_INIT_FRAC.skill
 const maintenance=clamp(0.72+((mob.skilled||0)/Math.max(1,skilledRef))*0.3,0.62,1.05);
 return clamp(crewRatio*quality*maintenance,0.28,1.12);}
 // 守備定数の年代成長: 定員（establishment）を年代・動員段階で引き上げ、
-// 補充経路（予備プール消費・組織率希釈）で埋める。無償生成にしない。
+// 補充経路（予備備蓄消費・組織率希釈）で埋める。無償生成にしない。
 // 倍率は史実動員比をゲーム尺度へ圧縮したもの（KNIL約2.4倍・仏印約2倍・タイ約3.5倍等）。
 // 守備バランス定数（2026-12-16調整）: 倍率・役割別シェア・条件連動を一箇所に集約。
 // 史実1941年12月（ゲーム尺度へ圧縮）: KNIL総量は民兵含め9万級だが正規守備は
@@ -1677,7 +1677,7 @@ return rec;}
 function processGroundReplenishment(state,logs){
  // 補充は予備兵力プールと訓練・輸送の処理能力（陣営あたり上限）の両方に制限される。
  // 欠員率の高い部隊から優先して補充し、新兵混入で組織率・経験・装備充足が薄まる。
- // 装備は備蓄プールから実装備を引き当てて基準充足まで回復する（プール空なら希釈したまま）。
+ // 装備は備蓄在庫から実装備を引き当てて基準充足まで回復する（備蓄が空なら希釈したまま）。
  // 国別難度（EQUIPMENT_FILL_BALANCE.replenishment）と供給係数（船腹・護衛・前線配分・
  // 定期輸送・後方再編成・供与ルート）で速度が決まり、補給投資で克服できる。
  const h=ensureHistoricalSystems(state);
@@ -1727,7 +1727,7 @@ function processGroundReplenishment(state,logs){
  unit.experience=clamp(((unit.experience||60)*before+(prof.recruitExp??35)*add)/Math.max(1,unit.manpower),20,100);
  computeEquipmentFill(unit); // 必要数が増え装備充足が薄まる
  }}
- // 装備補充: 備蓄プールから不足カテゴリへ引き当てる（基準充足まで）
+ // 装備補充: 備蓄在庫から不足カテゴリへ引き当てる（基準充足まで）
  if(pool&&equipThroughput>0){
  const shortfall=equipmentShortfall(unit,null,state);
  const cats=Object.entries(shortfall).sort((a,b)=>b[1]-a[1]);
@@ -1735,7 +1735,7 @@ function processGroundReplenishment(state,logs){
  *supply.factor*(supply.rear?EQUIPMENT_FILL_BALANCE.refitEquipmentMul:1)*prof.equipment);
  for(const [cat,short] of cats){
  if(unitCap<=0||equipThroughput<=0)break;
- // プール内の該当カテゴリ装備を在庫の多い順に使う（他陣営専用・未解禁はプールに無い前提）
+ // プール内の該当カテゴリ装備を在庫の多い順に使う（他陣営専用・未解禁は備蓄に無い前提）
  const keys=Object.entries(pool.weapons||{})
  .filter(([k,c])=>c>0&&types[k]?.category===cat&&!types[k]?.needsEmplacement)
  .sort((a,b)=>b[1]-a[1]);
@@ -1759,7 +1759,7 @@ function processGroundReplenishment(state,logs){
  logs.push(`【人的資源逼迫】予備兵力が${Math.round(mob.manpower)}名まで低下し、部隊補充が制限されています（今ターン補充${totalAdded}名）。`);
  }
  if(owner===(state.playerSide||'JP')&&totalEquip>0&&(state.currentTurn%20===0)){
- logs.push(`【装備補充】備蓄プールから前線・後方部隊へ装備${totalEquip}門/両を引き当てました（不足分は生産・船腹・護衛への投資で賄えます）。`);
+ logs.push(`【装備補充】備蓄在庫から前線・後方部隊へ装備${totalEquip}門/両を引き当てました（不足分は生産・船腹・護衛への投資で賄えます）。`);
  }
  });
 }
@@ -1874,7 +1874,7 @@ logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成�
 const judgment=finalJudgmentFor(state,date);
 if(judgment&&!h.finalJudgment&&!h.continueAfterJudgment){
 h.finalJudgment=judgment;h.judgmentPendingModal=true;
-logs.push(`【最終判定】${judgment.result}（戦略スコア${judgment.score}）${judgment.detail}判定後もサンドボックスとして続けることができます。`);
+logs.push(`【最終判定】${judgment.result}（戦略スコア${judgment.score}）${judgment.detail}判定後も判定後もそのまま続けることができます。`);
 }
 }
 function finalJudgmentFor(state,date){
@@ -1919,7 +1919,7 @@ function reserveRailCapacity(state,railwayId,amount,owner,turn){if(!railwayId||a
 function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRailCapacity(state,railwayId,owner);const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const used=state.historical?.railUsage?.turns?.[turn??(state.currentTurn||1)]?.routes?.[routeKey]?.used||0;return Math.max(0,cap-used);}
 function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(state,railwayId,owner);const turn=state.currentTurn||1;const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const rec=state.historical?.railUsage?.turns?.[turn]?.routes?.[routeKey];const used=Number.isFinite(rec?.used)?Math.max(0,rec.used):0;return{capacity:cap,used,ratio:cap>0?used/cap:0,turn};}
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
-function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の指定が不正です。'};h.railStock[side].priority=priority;return{ok:true,priority};}
+function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の項目を選んでください。'};h.railStock[side].priority=priority;return{ok:true,priority};}
 function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));
 // 摩耗は年率換算で平時約2%・戦時約2.5%（日本の1944年以降は空襲・整備崩壊で約4%）。
 // 小数で保持し丸めで小規模陣営が摩耗しない問題を避ける（表示側で整数化）。
@@ -2037,7 +2037,7 @@ function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon
 function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75,SU:0.9}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
 
 // 通常兵科の新規編成テンプレート（歩兵・砲兵・機甲・騎兵・対空・輜重 × 規模）
-// equipmentNeeds は装備カテゴリ単位の必要数。プレイヤーは備蓄プールから実装備を
+// equipmentNeeds は装備カテゴリ単位の必要数。プレイヤーは備蓄在庫から実装備を
 // 引き当て（不足分は充足率として戦力逓減）、AIは国内生産・共通装備の抽象割当とする。
 const REGULAR_BRANCHES={
 infantry:{label:'歩兵',unitCategory:'infantry',skilledFrac:0.08,order:'defense',needs:[['infantryWeapon',24],['artillery',4],['logistics',8]],sizes:[['battalion','大隊',1000,45],['regiment','連隊',3000,75],['division','師団',7000,120]]},
@@ -2051,7 +2051,7 @@ Object.entries(REGULAR_BRANCHES).forEach(([branch,def])=>{def.sizes.forEach(([si
 REGULAR_TEMPLATES[`${branch}_${size}`]={label:`${def.label}${sizeLabel}`,branch,unitCategory:def.unitCategory,manpower,days,skilledFrac:def.skilledFrac,order:def.order,
 equipmentNeeds:def.needs.map(([cat,per1000,prefer])=>({cat,prefer:prefer||null,count:Math.max(1,Math.round(per1000*manpower/1000))}))};});});
 function allFormationTemplates(){return {...SUPPORT_TEMPLATES,...REGULAR_TEMPLATES};}
-// 装備カテゴリ必要数を実装備キーへ引き当てる。プレイヤーは備蓄プールから消費し、
+// 装備カテゴリ必要数を実装備キーへ引き当てる。プレイヤーは備蓄在庫から消費し、
 // AIは自国・共通の国内生産装備（輸入・供与・鹵獲品は除く）を抽象割当する。
 function resolveFormationEquipment(state,owner,tpl,isPlayerOwner){
 const types=global.SolomonGround?.GROUND_WEAPON_TYPES||{};
@@ -2160,7 +2160,7 @@ const equipmentBack=returnEquipmentToPool(state,unit.owner,unit.equipment,rates.
 const idx=base.groundUnits.indexOf(unit);
 if(idx>=0)base.groundUnits.splice(idx,1);
 return{ok:true,name:unit.name,manpowerBack,skilledBack,manpowerNominal,skilledNominal,equipmentBack,rates,
-summary:`${unit.name}を解散しました（組織率${Math.round(rates.org*100)}%・人的資源${manpowerBack}名（返還率${Math.round(rates.manpowerRate*100)}%）${skilledNominal?`・熟練工${skilledBack}名`:''}を返還${capped?'（動員上限のため一部は切り捨て）':''}${Object.keys(equipmentBack).length?`、装備の約${Math.round(rates.equipmentRate*100)}%を備蓄プールへ返納`:''}）。`};}
+summary:`${unit.name}を解散しました（組織率${Math.round(rates.org*100)}%・人的資源${manpowerBack}名（返還率${Math.round(rates.manpowerRate*100)}%）${skilledNominal?`・熟練工${skilledBack}名`:''}を返還${capped?'（動員上限のため一部は切り捨て）':''}${Object.keys(equipmentBack).length?`、装備の約${Math.round(rates.equipmentRate*100)}%を備蓄在庫へ返納`:''}）。`};}
 
 
 // 部隊の合併・再編: 同拠点・同所有者・同兵科の駐留部隊を最大部隊へ寄せる。
@@ -2275,7 +2275,7 @@ Object.entries(job.supportEquipment||{}).forEach(([cat,eq])=>{
     .forEach(([k,n])=>{equipmentBack[k]=(equipmentBack[k]||0)+n;});});
 state.facilityQueue.splice(idx,1);
 return{ok:true,label:job.label,progress,manpowerBack,skilledBack,manpowerNominal,skilledNominal,equipmentBack,
-summary:`${job.label}の編成を取消しました（進捗${Math.round(progress*100)}%・人的資源${manpowerBack}名・熟練工${skilledBack}名を返還${capped?'（動員上限のため一部は切り捨て）':''}${Object.keys(equipmentBack).length?'、装備の大半を備蓄プールへ返納':''}）。`};}
+summary:`${job.label}の編成を取消しました（進捗${Math.round(progress*100)}%・人的資源${manpowerBack}名・熟練工${skilledBack}名を返還${capped?'（動員上限のため一部は切り捨て）':''}${Object.keys(equipmentBack).length?'、装備の大半を備蓄在庫へ返納':''}）。`};}
 
 const SUPPORT_SKILLED_FRAC={engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05};
 // 師団支援付属パッケージ: 歩兵師団編成時に工兵・偵察・通信・衛生を
@@ -2287,7 +2287,7 @@ const DIVISION_SUPPORT_PACKAGE=[
 {category:'medical',label:'衛生隊',manpower:250,skilledFrac:0.30,equipment:{truck:1}}];
 function divisionSupportCost(){return{manpower:DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower,0),
 skilled:Math.round(DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower*x.skilledFrac,0)),extraDays:15};}
-function startUnitFormation(state,baseId,category,opts={}){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成対象が不正です。'};const owner=base.owner;const mob=h.mobilization[owner];
+function startUnitFormation(state,baseId,category,opts={}){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成する部隊の種類を選んでください。'};const owner=base.owner;const mob=h.mobilization[owner];
 const withSupport=!!opts.withSupport&&category==='infantry_division';
 const supportCost=withSupport?divisionSupportCost():{manpower:0,skilled:0,extraDays:0};
 const totalManpower=tpl.manpower+supportCost.manpower;
@@ -2300,7 +2300,7 @@ const maxConcurrent=Math.max(3,Math.round(6*((MOBILIZATION_BASE[owner]?.manpower
 if(state.facilityQueue.filter(q=>q.kind==='unitFormation'&&q.owner===owner).length>=maxConcurrent)return{ok:false,reason:`同時編成の上限（${maxConcurrent}部隊）に達しています。訓練施設と人的資源の制約です。`};
 mob.manpower-=totalManpower;mob.skilled-=skilledNeed;
 const isPlayerOwner=owner===(state.playerSide||'JP');
-// AIは生産抽象化として装備充足扱い。プレイヤーは備蓄プールの充足率で効果が逓減する。
+// AIは生産抽象化として装備充足扱い。プレイヤーは備蓄在庫の充足率で効果が逓減する。
 // 師団付属の装備は師団本体と分けて保持し、完成時に各付属部隊へ配分する。
 const mainRes=resolveFormationEquipment(state,owner,tpl,isPlayerOwner);
 const equipment=mainRes.equipment;

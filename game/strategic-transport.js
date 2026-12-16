@@ -78,7 +78,7 @@
   };
   const equipCapOf = (u) => Math.max(24, Math.min(160, Math.round((u.manpower || 0) / 120)));
   const equipHeldOf = (u) => Object.values(u.equipment || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
-  // 陸上装備の納入。満杯なら空き枠のある他拠点へ振替、それでも無ければ備蓄プールへ。
+  // 陸上装備の納入。満杯なら空き枠のある他拠点へ振替、それでも無ければ備蓄在庫へ。
   // 部隊を無料で湧かせない（旧: 800名部隊が無制限増殖）。戻り値は実際に受け取れた数。
   function deliverGroundEquipment(strategicState, owner, destBaseIds, key, count, opts = {}) {
   const worldCap = global.SolomonStrategicWorld;
@@ -412,7 +412,7 @@
   }
 
   function createLandConvoyRoute(strategicState, params) {
-    if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
+    if (!strategicState) return { ok: false, reason: 'この操作は現在実行できません。' };
     const playerSide = strategicState.playerSide || 'JP';
     const fromBase = (strategicState.bases || []).find((b) => b.id === params.fromBaseId);
     const toBase = (strategicState.bases || []).find((b) => b.id === params.toBaseId);
@@ -595,7 +595,7 @@
   }
 
   function createAutoConvoyRoute(strategicState, params) {
-    if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
+    if (!strategicState) return { ok: false, reason: 'この操作は現在実行できません。' };
     const playerSide = params.owner || strategicState.playerSide || 'JP';
     const fleet = (strategicState.fleets || []).find((f) => f.id === params.fleetId && f.owner === playerSide);
     if (!fleet) return { ok: false, reason: '割り当てる輸送船団が見つかりません。' };
@@ -1274,15 +1274,15 @@
     return {
       importText: st.importFactor <= 0 ? '停止（輸入港を喪失）'
         : !hasImport ? '契約終了（対象兵器なし）'
-        : `納入中（係数${Math.round(st.importFactor * 100)}%・港湾: ${portNames.join('・') || 'なし'}${st.hkOpen ? '・香港経由可' : ''}${st.atWarJP ? '・沿岸封鎖で細り' : ''}）`,
+        : `納入中${st.atWarJP ? '（沿岸封鎖で細っている模様）' : ''}`,
       suText: !st.chongqingCN ? '停止（重慶喪失）'
         : !st.suRoutes.length ? '停止（西北ルート遮断／未開始）'
         : !hasSU ? '契約終了（対象兵器なし）'
-        : `納入中（${st.suRoutes.map(routeName).join('・')}）`,
+        : '納入中（推定）',
       usText: !st.chongqingCN ? '停止（重慶喪失）'
         : !st.usRoutes.length ? '停止（援蒋ルート遮断／未開始）'
         : !hasUS ? '契約終了（対象兵器なし）'
-        : `納入中（${st.usRoutes.map(routeName).join('・')}）`,
+        : '納入中（推定）',
       totals: cp.totals, deliveredByKey: cp.deliveredByKey, reservedByKey: cp.reservedByKey,
       modeLabel: PROCUREMENT_MODE_LABEL
     };

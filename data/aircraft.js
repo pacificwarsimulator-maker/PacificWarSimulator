@@ -1,6 +1,6 @@
 (function(global) {
   const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
-  // 軍需工場生産・備蓄プール解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
+  // 軍需工場生産・備蓄在庫解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
   // dev = 兵器開発ノード生成仕様 [seq, 設計開始年, 開発日数, tier, col, 前提キー, 上書き{key,name,desc,exclusive}?]（data/tech-tree.js が生成）
   const mkAirBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null, dev = null) => ({
     minYear, lotSize, buildDays, cost, scrap, ...(reqTech ? { reqTech } : {}), ...(dev ? { dev } : {})
@@ -751,7 +751,7 @@
     const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false), sq = {};
     const shipApi = global.SolomonShips, isFighterOnly = strikeOrdnance?.waveType === 'fighter_only';
 
-    // 攻撃枠と護衛枠で同じ残量プールを共有する。戦闘爆撃機（攻撃・護衛の両該当機種）を
+    // 攻撃枠と護衛枠で同じ残量を共有する。戦闘爆撃機（攻撃・護衛の両該当機種）を
     // 両枠へ二重割当すると発進機数が在庫を超え、帰還のたびに機体が増殖するため。
     const remaining = { ...ready };
     const allocateGroup = (pred, capLimit) => {

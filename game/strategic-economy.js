@@ -77,7 +77,7 @@
     if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
     let unit = base.groundUnits.find((u) => isFriendly(u.owner, owner) && !u.marching);
     if (!unit) {
-      // 新規守備隊は予備兵力プールから編成する（人的資源の無償生成を防ぐ）。
+      // 新規守備隊は予備兵力備蓄から編成する（人的資源の無償生成を防ぐ）。
       // プール不足時は確保できた人数だけの小規模編成になる（最低50名の基幹要員）。
       const drawn = global.SolomonHistorical?.drawManpower
         ? global.SolomonHistorical.drawManpower(null, owner, defaultMp) : defaultMp;
@@ -543,7 +543,7 @@
       parsed[qk] = parsed[qk].filter((job) => job && typeof job === 'object');
     });
     // 編成ジョブの異常値正規化: 人的資源・熟練工・装備を有限非負へ
-    // （負数のまま取消・中断すると返還表示やプールが壊れるため。v2維持）
+    // （負数のまま取消・中断すると返還表示や備蓄が壊れるため。v2維持）
     const nonNeg = (v) => Math.max(0, numOr(v, 0));
     (parsed.facilityQueue || []).forEach((job) => {
       if (!job || job.kind !== 'unitFormation') return;
@@ -681,7 +681,7 @@
     global.SolomonStrategicTransport?.ensureAidRoutes?.(parsed, parsed.eraYear || 1935);
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     if (getLogi().ensureIntelCatalog) parsed.intelCatalog = getLogi().ensureIntelCatalog(parsed.intelCatalog); // 差分保存した図譜へ開戦前既定を重ねる
-    global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出プールを補完（saveFormatVersion=2維持）
+    global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出枠在庫を補完（saveFormatVersion=2維持）
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
     if (!(parsed.fleets || []).some((f) => f.owner === 'SU')) {
       const world = global.SolomonStrategicWorld;
@@ -980,7 +980,7 @@
     if (ship.repairJob) return { ok: false, reason: `${ship.name}は現在修理ドックに入渠中です。` };
 
     const sc = shipApi.SHIP_CLASSES[ship.classKey], preset = shipApi.REFIT_PRESETS[presetKey];
-    if (!sc || !preset) return { ok: false, reason: '指定された改装プリセットが見つかりません。' };
+    if (!sc || !preset) return { ok: false, reason: '改装の組み合わせが見つかりません。選び直してください。' };
     if (!(sc.refitOptions || []).includes(presetKey)) return { ok: false, reason: `${ship.name}（${sc.name}）はこの改装に対応していません。` };
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
     const eraYear = strategicState?.eraYear || 1935;
@@ -1057,7 +1057,7 @@
 
   function startShipConstruction(strategicState, base, classKey, customName = '') {
     const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
-    if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船システムが初期化されていません。' };
+    if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
 
     const eraYear = strategicState.eraYear || 1942;
@@ -1106,8 +1106,8 @@
   // 軍艦建造と同じ buildQueue を使うため、船台と鉄鋼を実際に奪い合う。
   function startMerchantConstruction(strategicState, base, kind) {
     const hist = global.SolomonHistorical;
-    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '造船システムが初期化されていません。' };
-    if (!['merchantCargo', 'merchantTanker'].includes(kind)) return { ok: false, reason: '商船建造の種別が不正です。' };
+    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
+    if (!['merchantCargo', 'merchantTanker'].includes(kind)) return { ok: false, reason: '建造する船の種類を選んでください。' };
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
     if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) {
       return { ok: false, reason: `${base.short}では地上戦・敵部隊同居のため商船を起工できません。` };
@@ -1271,7 +1271,7 @@
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
       const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))] }) || []);
-      reconEvents.forEach((ev) => { if (ev?.text) logs.push(ev.text); });
+      reconEvents.forEach((ev) => { if (ev?.text && (ev.observer === playerSide || logi.isAlliedFaction?.(ev.observer, playerSide))) logs.push(ev.text); }); // 敵が自軍を発見した事実は表示しない
     }
 
   }
@@ -1443,7 +1443,7 @@
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + deliverLot;
       settleChinaReserve(deliverLot);
       job.lotSize = deliverLot;
-      if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
+      if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄へ入庫しました。`);
     });
 
     const [doneJobs, remJobs] = advanceQueueItems(strategicState.buildQueue, days);
@@ -1497,7 +1497,7 @@
         fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
       }, logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
       if (job.owner === playerSide) {
-        logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄プールから配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+        logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }

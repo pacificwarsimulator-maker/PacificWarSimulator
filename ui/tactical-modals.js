@@ -110,7 +110,7 @@
     cve: '識別点: 商船型船体に短い飛行甲板・右舷の小型アイランドと煙突'
   };
 
-  // 艦影は全艦級パラメータ駆動（ui/ship-parametric-art.js）。
+  // 艦影は艦級ごとの側面図（ui/ship-parametric-art.js）。
   // 2026-12-16決定: 生成ドット絵は細部（砲塔の数・高さ・向き、煙突の太さ、
   // 艦橋形状）の正確さに限界があったため全面切り替え。識別図譜は通常絵のみ、
   // 艦艇詳細は火災発生中に炎・煙オーバーレイへ差し替わる。
@@ -486,7 +486,7 @@
   const silhouetteLayoutFor = (layout, classKey = '') =>
     CLASS_SILHOUETTE_PROFILES[classKey]?.layout || layout || 'aux';
 
-  // 識別図譜・艦艇詳細の艦影表示: 全艦級パラメータ駆動SVGを同期描画する。
+  // 識別図譜・艦艇詳細の艦影表示: 艦級ごとの側面図SVGを同期描画する。
   // 画像の遅延読み込みがないため、検索再描画でも点滅しない。
   // 区画表示・諸元・傾斜図・ダメコンは呼び出し側で従来どおり併記する。
   function parametricArt(layout, classKey = '', opts = {}) {

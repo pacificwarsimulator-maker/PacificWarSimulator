@@ -96,7 +96,7 @@
   // === 英国オフマップ化（A案・2026-12-16） ===
   // 英国本土は地図外の生産枠として扱う。東洋の造船所・工場で主力艦/航空機/重装備を
   // 現地資源から量産する旧抽象化をやめ、本土枠（年代・欧州情勢で東洋配分が細る）→
-  // 船腹を占有する輸送（喜望峰回り・通商破壊で遅延/減衰）→到着港→備蓄プール/艦隊、
+  // 船腹を占有する輸送（喜望峰回り・通商破壊で遅延/減衰）→到着港→備蓄在庫/艦隊、
   // という因果に置き換える。インド現地工場は英印軍向け軽装備（歩兵火器・輜重）のみ、
   // 東洋造船所は小艦艇（哨戒艦・護衛艦・輸送/高速輸送艦）の建造と修理のみ。
   // 定数はここに集約し、根拠は docs/uk-offmap-2026-12-16.md に記録する。
@@ -173,7 +173,7 @@
     const o = st.ukOffmap;
     if (!Array.isArray(o.queue)) o.queue = [];
     // 異常セーブ正規化: 未知キー・他陣営兵器・軽装備の混入は到着前に除去し、
-    // 備蓄プールへ未知キーを作らない（輸入補充の equipment["undefined"] と同種欠陥の再発防止）。
+    // 備蓄在庫へ未知キーを作らない（輸入補充の equipment["undefined"] と同種欠陥の再発防止）。
     o.queue = o.queue.filter((j) => j && ukOffmapJobCatalogValid(j));
     const seenIds = new Set();
     o.queue.forEach((j) => {
@@ -266,7 +266,7 @@
   function startUkOffmapJob(st, kind, entry) {
     const o = ensureUkOffmap(st);
     if (!o || !entry || !['ship', 'aircraft', 'ground'].includes(kind)) {
-      return { ok: false, reason: '英国本土枠が初期化されていません。' };
+      return { ok: false, reason: 'この操作は現在実行できません。' };
     }
     // 発注API自体でも検証する（AI経路の絞り込みに依存しない）:
     // 実在する英国兵器で、解禁年・技術を満たし、現地建造小艦艇・軽装備でないこと。
@@ -293,7 +293,7 @@
     }
     global.SolomonHistorical?.ensureHistoricalSystems?.(st);
     const mob = st.historical?.mobilization?.UK;
-    if (!mob) return { ok: false, reason: '英国の人的資源プールが初期化されていません。' };
+    if (!mob) return { ok: false, reason: 'この操作は現在実行できません。' };
     const shipApi = global.SolomonShips;
     let labor;
     if (kind === 'ship') {
@@ -383,7 +383,7 @@
     }
     o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port?.id || null, itemName: job.itemName };
     const playerSide = st.playerSide || 'JP';
-    if (logs && (playerSide === 'UK' || global.SolomonHistorical?.isWarPair?.('UK', playerSide, st))) {
+    if (logs && playerSide === 'UK') { // 敵の補充到着は索敵なしでは分からないため表示しない
       logs.push(`【英国東洋補充】本土から「${job.itemName}」${job.kind === 'ship' ? 'が回航' : `${job.lotSize}が輸送`}され、${port?.short || '東洋'}へ到着しました。`);
     }
     return true;
@@ -667,7 +667,7 @@
   }
 
   // 3. AIの航空機・陸戦兵器生産＆配備（生産統一: 工場キュー→陣営別備蓄→配備）
-  // 即時生成は廃止。需要と資源・熟練工予算で発注し、完成品をプールから配る。
+  // 即時生成は廃止。需要と資源・熟練工予算で発注し、完成品を備蓄から配る。
   // 輸入・供与・鹵獲（蘭豪仏タイ／中国）は史実調達経路として別途残す。
   function runAiMilitaryProduction(strategicState, side, atWar, allowOrder = true) {
     const world = getWorld(), airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
@@ -776,7 +776,7 @@
       });
     };
     // 旧式機の置換: 新型がプールへ届いた分だけ7年以上前の機種を退役させて配備枠を作る。
-    // 先に退役だけ進めて航空戦力が崩壊しないよう、退役数はプール在庫で上限を切る。
+    // 先に退役だけ進めて航空戦力が崩壊しないよう、退役数は備蓄在庫で上限を切る。
     if ((allowOrder || side === 'UK') && (prodBases.length || side === 'UK')) {
       const yearNow = strategicState.eraYear || 1935;
       // 英国は置換優先: 5年以上前の機種を対象にし、新型到着分まで最古機種を退役させる。
@@ -1010,7 +1010,7 @@
 
   // 3b. 輸入・供与による補充（軍需工場のない蘭印・仏印・タイと、生産基盤の小さい豪州）
   // 平時は輸入購入、共通の敵と交戦中は供与（レンドリース型）で厚くなり、
-  // 供給国と交戦・供給国の輸出プール枯渇・船腹低下で細る。減耗のみにならないための経路。
+  // 供給国と交戦・供給国の輸出枠在庫枯渇・船腹低下で細る。減耗のみにならないための経路。
   const IMPORT_SUPPLIERS = { NL: ['US', 'UK'], AU: ['UK', 'US'], FR: ['UK', 'US'], TH: ['US', 'JP'] };
   const IMPORT_BASE_RATE = { NL: 0.12, AU: 0.08, FR: 0.11, TH: 0.09 };
   function importSupplyFactor(strategicState, side, supplier) {
@@ -1035,7 +1035,7 @@
     if (supplierAtWar) return 0.55; // 供給国自身の戦時需要
     return 0.75; // 平時輸入
   }
-  // 供給国の供与原資: 工作機械輸出プール。プールを持たない供給国（タイへの日本等）は
+  // 供給国の供与原資: 工作機械輸出枠在庫。プールを持たない供給国（タイへの日本等）は
   // 自国拠点の工作機械備蓄を原資とし、実際に差し引く（無原資で供与しない）。
   function supplierMachineToolStock(strategicState, supplier) {
     const pool = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[supplier]?.machineTools;

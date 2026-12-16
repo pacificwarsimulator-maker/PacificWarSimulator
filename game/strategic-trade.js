@@ -10,7 +10,7 @@
   }
   function declareWar(strategicState, sideA, sideB, logs = []) {
     if (!Array.isArray(strategicState.declaredWars)) strategicState.declaredWars = [];
-    if (!sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return { ok: false, reason: '宣戦布告の相手が不正です。' };
+    if (!sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return { ok: false, reason: '宣戦布告の相手国を選んでください。' };
     const hp0 = global.SolomonHistorical?.pair?.(strategicState, sideA, sideB);
     if (hp0 && ['ally', 'co_belligerent', 'puppet', 'united_front', 'vichy'].includes(hp0.alignment)) {
       return { ok: false, reason: '同盟・共同交戦・傀儡・統一戦線の相手には宣戦布告できません。' };
@@ -34,7 +34,7 @@
 
   // 停戦: declaredWars を除去し、停止中の貿易契約を再有効化する
   function makePeace(strategicState, sideA, sideB, logs = []) {
-    if (!strategicState || !sideA || !sideB) return { ok: false, reason: '停戦の相手が不正です。' };
+    if (!strategicState || !sideA || !sideB) return { ok: false, reason: '停戦の相手国を選んでください。' };
     const hist = global.SolomonHistorical;
     const hp = hist?.pair?.(strategicState, sideA, sideB);
     if (hist?.setPair) hist.setPair(strategicState, sideA, sideB, { war: false, alignment: hp?.alignment === 'hostile' ? 'neutral' : hp?.alignment });
@@ -57,7 +57,7 @@
     return Math.round(weighted * 60 * civilianAllocMul);
   }
 
-  // === 輸出プール（相手国×品目）: 相手国の産出・在庫・輸出枠で制限され無限に買えない ===
+  // === 輸出枠在庫（相手国×品目）: 相手国の産出・在庫・輸出枠で制限され無限に買えない ===
   // プールは輸出枠の24ターン分を上限とし、毎ターン相手国の供給力ぶんだけ補充される。
   // 供給力は相手国拠点の産出（占領で減少）と地図外供給（米本土・独伊等）の合成で、
   // 相手国が第三国と交戦中は7割に細る。禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
@@ -166,7 +166,7 @@
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
     const owner = strategicState.playerSide || 'JP';
     if (!Array.isArray(strategicState.tradeContracts)) strategicState.tradeContracts = [];
-    if (!Number.isFinite(amountPerTurn)) return { ok: false, reason: '契約量が不正です。' };
+    if (!Number.isFinite(amountPerTurn)) return { ok: false, reason: '契約量を入力してください。' };
     const existing = strategicState.tradeContracts.find((c) => c.owner === owner && c.partner === partner && c.resourceKey === resourceKey);
     // 停止中（交戦・禁輸で遮断）の契約は数量変更を受け付けない。無言で書き換えると
     // 停戦再開時に意図しない量で再開してしまうため、理由付きで拒否する。
@@ -224,14 +224,14 @@
         }
       }
     });
-    // 第2パス: 輸出プール残量で制限して配送する
+    // 第2パス: 輸出枠在庫残量で制限して配送する
     plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
       const delivered = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
       if (pool) { pool.stock = Math.max(0, pool.stock - delivered); }
       if (delivered <= 0) {
         if (desired > 0 && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
-          logs.push(`【輸出プール枯渇】${logi.ownerLabel?.(c.partner) || c.partner}の${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸出余力が尽き、輸入が止まっています。`);
+          logs.push(`【輸出枠在庫枯渇】${logi.ownerLabel?.(c.partner) || c.partner}の${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸出余力が尽き、輸入が止まっています。`);
         }
         return;
       }
@@ -304,7 +304,7 @@
         finishDelivery(portStored);
       }
       function finishDelivery(stored) {
-        // 格納できた実績分だけ消費・記録し、満杯で入らなかった分は輸出プールへ戻す
+        // 格納できた実績分だけ消費・記録し、満杯で入らなかった分は輸出枠在庫へ戻す
         const unstored = Math.max(0, delivered - stored);
         if (pool) {
           pool.stock = Math.min(pool.cap || Infinity, pool.stock + unstored);

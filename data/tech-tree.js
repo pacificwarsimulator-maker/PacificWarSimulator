@@ -1019,7 +1019,7 @@
         cat: '前提技術',
         label: node.name,
         detail: leadsToNames.length
-          ? `後続技術「${leadsToNames.slice(0, 3).join('・')}」${leadsToNames.length > 3 ? `ほか${leadsToNames.length - 3}件` : ''}の前提です。兵器の解禁は兵器開発タブ（${tabLabel}）の後続ノードを確認してください。`
+          ? `後続技術「${leadsToNames.slice(0, 3).join('・')}」${leadsToNames.length > 3 ? `ほか${leadsToNames.length - 3}件` : ''}の前提です。兵器の解禁は兵器開発タブ（${tabLabel}）の後続の開発項目を確認してください。`
           : `基礎研究です。兵器の解禁は兵器開発タブ（${tabLabel}）を確認してください。`,
         isUpgrade: false
       });
@@ -1163,7 +1163,7 @@
   const MAX_TRAINING_DOC_POINTS = 60;
 
   function getUnitTrainingStatus(strategicState, sourceType, unitId) {
-    if (!strategicState) return { canTrain: false, reason: '戦略データが初期化されていません。', btnLabel: '訓練不可' };
+    if (!strategicState) return { canTrain: false, reason: 'この操作は現在実行できません。', btnLabel: '訓練不可' };
     const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
     const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions?.[side];
     if (!fState) return { canTrain: false, reason: '陣営データが見つかりません。', btnLabel: '訓練不可' };
