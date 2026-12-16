@@ -35,6 +35,7 @@
     }, true);
     cui.bindPanelToggles([['toggle-left', 'left-panel', '情報 ▶', '◀ 情報'], ['toggle-right', 'right-panel', '◀ 報告', '報告 ▶']], () => { airOrderMode = null; soEditing = false; resize(); });
     cui.bindFullscreenButton('fullscreen-btn', resize, addStratLog);
+    cui.bindFullscreenButton('start-fullscreen-btn', resize, addStratLog);
 
     function findNearbyBase(fleet, bases, maxRangeNm, predicate) {
       if (!fleet) return null;

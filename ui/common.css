@@ -150,6 +150,8 @@ canvas:active { cursor: grabbing; }
 .start-hero { text-align: center; border-bottom: 1px solid #1f486e; padding-bottom: 10px; margin-bottom: 12px; }
 .start-title { font-size: 22px; font-weight: bold; color: #5cc8ff; letter-spacing: 0.8px; }
 .start-sub { font-size: 11px; color: #9bc5e8; margin-top: 3px; }
+.start-fullscreen-btn { margin-top: 8px; padding: 6px 18px; font-size: 12px; font-weight: bold; cursor: pointer; }
+.start-fullscreen-btn.active { background: #3b2a63; }
 .menu-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
 .menu-tab { flex: 1; padding: 8px; border-radius: 6px; border: 1px solid #2b5b84; background: #0d2238; color: #b8d5ef; font-size: 12px; font-weight: bold; cursor: pointer; }
 .menu-tab.active { background: #174978; border-color: #ffd166; color: #fff3c4; }

@@ -335,7 +335,7 @@
     notoro_ao: { len: 0.906, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 能登呂型給油艦
     jingei_as: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 迅鯨型潜水母艦
     taigei_as: { len: 0.909, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 1, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 大鯨型潜水母艦
-    chogei_as: { len: 0.893, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 長鯨型潜水母艦
+    chogei_as: { len: 0.893, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 迅鯨型潜水母艦（長鯨）
     kashino_af: { len: 0.902, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 1], barrels: 1, heights: [[], [0]] }, // 樫野型運送艦
     akatsuki_dd: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 暁型駆逐艦
     momi_dd: { len: 0.858, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 樅型駆逐艦
@@ -358,7 +358,7 @@
     l_type_ss: { len: 0.841, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // L型潜水艦
     shimane_maru_cve: { len: 0.909, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 島根丸型護衛空母
     yamashio_maru_cve: { len: 0.921, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 山汐丸型護衛空母
-    armored_cruiser: { len: 0.951, freeboard: 20, bridge: 'box', bridgeH: 52, funnels: 2, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 20.3, torp: true, masts: 2, casemates: [4, 4], heights: [[0], [0]] }, // 装甲巡洋艦（磐手型等）
+    armored_cruiser: { len: 0.951, freeboard: 20, bridge: 'box', bridgeH: 52, funnels: 2, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 20.3, torp: true, masts: 2, casemates: [4, 4], heights: [[0], [0]] }, // 装甲巡洋艦（出雲型等）
     seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 勢多型河川砲艦
     type1_torpedo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 一号型魚雷艇
     shinyo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 震洋（特攻艇）

@@ -799,8 +799,9 @@ try {
     const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     const commonSrc = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
     check('全画面ボタン: 文字ラベルで状態が分かる',
-      stratHtml2.includes('id="fullscreen-btn"') && stratHtml2.includes('>全画面</button>')
+      stratHtml2.includes('id="fullscreen-btn"') && stratHtml2.includes('id="start-fullscreen-btn"') && stratHtml2.includes('>全画面</button>')
       && idxHtml2.includes('>全画面</button>') && commonSrc.includes("'全画面解除' : '全画面'")
+      && fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8').includes("bindFullscreenButton('start-fullscreen-btn'")
       && !stratHtml2.includes('>[ ]</button>') && !idxHtml2.includes('>[ ]</button>'));
   })();
 } catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
