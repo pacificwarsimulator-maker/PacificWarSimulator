@@ -31,7 +31,7 @@ const loadOrder = [
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-ai.js',
   'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
-  'ui/common.js', 'ui/wiki.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/ship-pixel-art.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
+  'ui/common.js', 'ui/wiki.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/ship-parametric-art.js', 'ui/tactical-modals.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
 // 同名上書き検出: 各モジュール読み込み前後で Solomon* グローバルのキーを比較し、
@@ -57,7 +57,7 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraf
   'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
-  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipPixelArt', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 

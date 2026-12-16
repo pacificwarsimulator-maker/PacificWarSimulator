@@ -1077,80 +1077,62 @@ try {
     && silUi.silhouetteLayoutFor('aux', 't2_tanker_ao') === 'tanker'
     && silUi.silhouetteLayoutFor('aux', 'tp_transport') === 'transport',
     `艦級${silSvgs.length}件・一意${new Set(silSvgs).size}件`);
-  // 艦艇ドット絵: 起動時はローダーと登録一覧だけを読み、画像本体は艦級別ファイルを
-  // 対象艦級の表示時に遅延読み込みする。未登録・形式不正はシルエットへフォールバック。
-  check('艦艇ドット絵の遅延読み込み・表示分岐・フォールバック', (() => {
-    const loader = silUi.SHIP_PIXEL_ART || {};
-    const manifest = loader.manifest || [];
-    const pendingArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
-    const beforeLoad = loader.get('hosho_cv') === null
-      && pendingArt.includes('data-ship-art="hosho_cv"') && pendingArt.includes('<svg')
-      && !pendingArt.includes('data:image/');
-    // 起動時読み込みに画像本体が含まれないこと（ローダーは小さく、艦級別ファイルは
-    // 両HTMLのscriptタグにもスモーク読み込みリストにも入っていない）
-    const loaderBytes = fs.statSync(path.join(root, 'ui/ship-pixel-art.js')).size;
+  // 艦影パラメータ駆動: 全艦級を艦級データから同期描画する（画像・遅延読み込みなし）。
+  // 鳳翔・高雄型の考証要点がパラメータに反映され、旧ドット絵経路は残っていないこと。
+  check('艦影パラメータ駆動・鳳翔高雄の考証・旧ドット絵経路なし', (() => {
+    const art = globalThis.SolomonShipParametricArt || {};
+    const hosho = art.deriveParams('cvl', 'hosho_cv', silClasses.hosho_cv);
+    const takao = art.deriveParams('ca', 'takao_ca', silClasses.takao_ca);
+    const hoshoArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
+    const takaoArt = silUi.buildShipCatalogArt('ca', 'takao_ca', '高雄型重巡');
+    const escapedArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', 'x" onerror="y');
     const htmlText = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8')
       + fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    const startupLight = loaderBytes < 20000 && !htmlText.includes('ship-art/')
-      && !loadOrder.some((f) => f.includes('ship-art/'));
-    // 艦級別ファイルが実在し、読み込むと登録されて同期表示になること
-    const filesOk = manifest.length >= 1 && manifest.every((ck) => !!silClasses[ck]
-      && fs.existsSync(path.join(root, 'ui/ship-art', `${ck}.js`)));
-    manifest.forEach((ck) => vm.runInThisContext(
-      fs.readFileSync(path.join(root, 'ui/ship-art', `${ck}.js`), 'utf8'), { filename: `ui/ship-art/${ck}.js` }));
-    const hoshoArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
-    const escapedArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', 'x" onerror="y');
-    return beforeLoad && startupLight && filesOk
-      && manifest.every((ck) => /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(loader.get(ck) || '')
-        && loader.get(ck).length > 10000)
-      && hoshoArt.includes('data:image/webp;base64,') && !hoshoArt.includes('loading="lazy"')
+    const noLegacyArt = !htmlText.includes('ship-pixel-art') && !htmlText.includes('ship-art/')
+      && !loadOrder.some((f) => f.includes('ship-pixel') || f.includes('ship-art/'))
+      && !fs.existsSync(path.join(root, 'ui/ship-pixel-art.js'))
+      && !fs.existsSync(path.join(root, 'ui/ship-art'));
+    return hosho.bridge === 'underdeck' && hosho.funnels === 3 && hosho.funnelStyle === 'folded'
+      && hosho.masts === 1 && JSON.stringify(hosho.casemates) === '[2,2]'
+      && takao.turrets[0] === 3 && takao.turrets[1] === 2 && takao.turretTotal === 5
+      && JSON.stringify(takao.heights) === '[[0,1,0],[1,0]]'
+      && takao.funnels === 2 && takao.funnelWidths[0] > takao.funnelWidths[1]
+      && takao.bridge === 'castle'
+      && hoshoArt.includes('data-ship-art="parametric"') && hoshoArt.includes('data-funnels="3"')
+      && hoshoArt.includes('data-funnel-style="folded"') && hoshoArt.includes('data-bridge="underdeck"')
+      && takaoArt.includes('data-turrets="5"') && takaoArt.includes('data-turrets-fore="3"')
+      && takaoArt.includes('data-turrets-aft="2"')
+      && !hoshoArt.includes('data:image/') && !takaoArt.includes('data:image/')
       && escapedArt.includes('&quot;') && !escapedArt.includes('onerror="y"')
-      && loader.register('hosho_cv', 'https://example.invalid/x.webp') === false
-      && loader.register('unknown_class', 'data:image/webp;base64,AAAA') === false
-      && silUi.buildShipCatalogArt('cvl', 'ryujo_cv', '龍驤型軽空母').startsWith('<svg')
+      && (art.overrideKeys || []).length >= 30
+      && noLegacyArt
       && silUi.buildShipCatalogArt('unknown_layout', 'unknown_class').startsWith('<svg');
-  })(), JSON.stringify((silUi.SHIP_PIXEL_ART || {}).manifest || []));
-  check('艦艇詳細の火災絵が火災発生中のみ差し替わり識別図譜は通常絵のみ', (() => {
-    const loader = silUi.SHIP_PIXEL_ART || {};
-    const fireManifest = loader.fireManifest || [];
-    const hoshoFireShip = { classKey: 'hosho_cv', parts: [{ fire: 1 }, { fire: 0 }] };
-    const hoshoCalmShip = { classKey: 'hosho_cv', parts: [{ fire: 0 }] };
-    // 火災絵は起動時・通常絵表示時には読み込まれず、火災中の詳細表示で遅延読み込みする
-    const beforeFireLoad = loader.get('hosho_cv', 'fire') === null
-      && silUi.isShipOnFire(hoshoFireShip) && !silUi.isShipOnFire(hoshoCalmShip)
-      && !silUi.isShipOnFire({ classKey: 'hosho_cv', parts: [] });
-    const pendingFire = silUi.buildShipDetailArt('cvl', hoshoFireShip, '鳳翔型軽空母');
-    const pendingOk = pendingFire.includes('data-ship-detail-art="hosho_cv"')
-      && pendingFire.includes('data-ship-art-variant="fire"')
-      && pendingFire.includes(loader.get('hosho_cv', 'normal')); // 読み込み中は通常絵を仮表示
-    const filesOk = fireManifest.length >= 1 && fireManifest.every((ck) => !!silClasses[ck]
-      && fs.existsSync(path.join(root, 'ui/ship-art', `${ck}_fire.js`)));
-    fireManifest.forEach((ck) => vm.runInThisContext(
-      fs.readFileSync(path.join(root, 'ui/ship-art', `${ck}_fire.js`), 'utf8'),
-      { filename: `ui/ship-art/${ck}_fire.js` }));
-    const fireSrc = loader.get('hosho_cv', 'fire');
-    const normalSrc = loader.get('hosho_cv', 'normal');
-    const fireArt = silUi.buildShipDetailArt('cvl', hoshoFireShip, '鳳翔型軽空母');
-    const calmArt = silUi.buildShipDetailArt('cvl', hoshoCalmShip, '鳳翔型軽空母');
+  })(), JSON.stringify((globalThis.SolomonShipParametricArt || {}).overrideKeys || []));
+  check('艦艇詳細の火災表現が火災発生中のみ差し替わり識別図譜は通常絵のみ', (() => {
+    const fireShip = { classKey: 'hosho_cv', parts: [{ fire: 1 }, { fire: 0 }] };
+    const calmShip = { classKey: 'hosho_cv', parts: [{ fire: 0 }] };
+    const fireArt = silUi.buildShipDetailArt('cvl', fireShip, '鳳翔型軽空母');
+    const calmArt = silUi.buildShipDetailArt('cvl', calmShip, '鳳翔型軽空母');
     const catalogArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
-    return beforeFireLoad && pendingOk && filesOk
-      && /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(fireSrc || '')
-      && fireSrc !== normalSrc
-      && fireArt.includes(fireSrc) && fireArt.includes('火災発生中')
-      && calmArt.includes(normalSrc) && !calmArt.includes(fireSrc)
-      && catalogArt.includes(normalSrc) && !catalogArt.includes(fireSrc)
-      && loader.register('hosho_cv', 'https://example.invalid/fire.webp', 'fire') === false
-      && loader.get('hosho_cv', 'fire') === fireSrc
-      && loader.register('unknown_class', 'data:image/webp;base64,AAAA', 'fire') === false
-      && silUi.buildShipDetailArt('cvl', { classKey: 'ryujo_cv', parts: [{ fire: 2 }] }, '龍驤型軽空母').startsWith('<svg')
+    const takaoFire = silUi.buildShipDetailArt('ca', { classKey: 'takao_ca', parts: [{ fire: 2 }] }, '高雄型重巡');
+    return silUi.isShipOnFire(fireShip) && !silUi.isShipOnFire(calmShip)
+      && !silUi.isShipOnFire({ classKey: 'hosho_cv', parts: [] })
+      && fireArt.includes('data-fire="1"') && fireArt.includes('data-ship-fire-overlay="1"')
+      && fireArt.includes('火災発生中')
+      && calmArt.includes('data-fire="0"') && !calmArt.includes('data-ship-fire-overlay')
+      && catalogArt.includes('data-fire="0"') && !catalogArt.includes('data-ship-fire-overlay')
+      && takaoFire.includes('data-fire="1"') && takaoFire.includes('data-turrets="5"')
       && silUi.buildShipListSvg('cvl', { listDeg: 5, remainingBuoyancy: 50, maxBuoyancy: 100 }, 'hosho_cv').includes('list-svg');
-  })(), JSON.stringify((silUi.SHIP_PIXEL_ART || {}).fireManifest || []));
-  check('識別図譜で鳳翔ドット絵・識別点・区画表示が併記される', (() => {
-    // 遅延読み込み完了後の再描画では同期的にドット絵が出る（検索再描画で点滅しない）
+  })(), '');
+  check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
+    // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
     if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
     const html = els['catalog-body']?.innerHTML || '';
-    return html.includes('data:image/webp;base64,') && html.includes('右舷3本の倒伏煙突')
-      && html.includes('hull-diagram') && html.includes('鳳翔型軽空母');
+    const again = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
+    return html.includes('data-ship-art="parametric"') && html.includes('data-class-key="hosho_cv"')
+      && html.includes('右舷3本の倒伏煙突') && html.includes('hull-diagram')
+      && html.includes('鳳翔型軽空母') && !html.includes('data:image/')
+      && again === silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
   })(), (els['catalog-body']?.innerHTML || '').slice(0, 120));
   let createdModal = null;
   global.document.createElement = () => (createdModal = fakeEl());

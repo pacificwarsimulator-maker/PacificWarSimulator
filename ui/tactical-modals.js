@@ -110,15 +110,13 @@
     cve: '識別点: 商船型船体に短い飛行甲板・右舷の小型アイランドと煙突'
   };
 
-  // 艦級ごとのドット絵。考証→生成→チェック→修正→確定を経た画像だけを登録する。
-  // 通常絵は識別図譜と艦艇詳細、火災絵は艦艇詳細で火災発生中のみ表示する
-  // （識別図譜は通常絵のみ）。
-  // 画像データ本体は艦級別ファイル ui/ship-art/<艦級キー>.js（通常絵）と
-  // ui/ship-art/<艦級キー>_fire.js（火災絵）に置き、
-  // ui/ship-pixel-art.js のローダー（SolomonShipPixelArt）が対象艦級の表示時に
-  // 遅延読み込みする。起動時に全艦級分は読み込まない。
-  // 未登録艦級は従来の艦影シルエット（フォールバック）で描く。詳細は docs/ship-pixel-art.md。
-  const SHIP_PIXEL_ART = global.SolomonShipPixelArt || {};
+  // 艦影は全艦級パラメータ駆動（ui/ship-parametric-art.js）。
+  // 2026-12-16決定: 生成ドット絵は細部（砲塔の数・高さ・向き、煙突の太さ、
+  // 艦橋形状）の正確さに限界があったため全面切り替え。識別図譜は通常絵のみ、
+  // 艦艇詳細は火災発生中に炎・煙オーバーレイへ差し替わる。
+  // エンジン未読み込み時は従来シルエット（buildLegacySilhouette）へ倒す。
+  // 詳細は docs/ship-pixel-art.md。
+  const SHIP_PARAMETRIC_ART = global.SolomonShipParametricArt || null;
   // 艦級固有の識別点（layout共通文より優先）。鳳翔は煙突3本で、cvl共通文の2本とは異なる。
   const CLASS_SILHOUETTE_HINTS = {
     hosho_cv: '識別点: 飛行甲板上に島型艦橋なし（平甲板型）・甲板前端下の艦橋・右舷3本の倒伏煙突・主檣1本'
@@ -453,77 +451,37 @@
   const silhouetteLayoutFor = (layout, classKey = '') =>
     CLASS_SILHOUETTE_PROFILES[classKey]?.layout || layout || 'aux';
 
-  // 識別図譜の艦影表示: ドット絵登録艦級は画像、未登録はシルエット。
-  // 区画表示・諸元は呼び出し側で従来どおり併記されるため、ここでは艦影のみ差し替える。
-  // 登録艦級でも未読み込みの間はシルエットを仮表示し、遅延読み込み完了時に
-  // 該当箇所だけを画像へ差し替える（全体再描画はしないため検索入力を妨げない）。
-  // 読み込み後はメモリ保持され、検索の再描画でも同期的に画像が出る（点滅なし）。
-  const shipArtPatchArmed = new Set();
-  const escapeArtAttr = (text) => String(text || '')
-    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const isValidShipArtSrc = (src) => /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '');
-  function shipArtImgHtml(src, className, variant = 'normal', cssClass = 'cat-ship-art') {
-    const label = variant === 'fire' ? '火災発生中 ドット絵（右舷側面）' : 'ドット絵（右舷側面）';
-    const alt = escapeArtAttr(className ? `${className} ${label}` : `艦艇${label}`);
-    // データURI埋め込みのため lazy 読み込みは不要（検索の再描画ごとに遅延・点滅する）。
-    return `<img class="${cssClass}" src="${src}" alt="${alt}" decoding="async" draggable="false">`;
-  }
-  // 遅延読み込み完了時に、同じ艦級・同じ差分（通常／火災）の仮表示だけを差し替える。
-  // 差し替え予約は艦級×差分ごとに1回だけ（検索再描画で積み上がらない）。
-  // 火災が消えた後に開き直した詳細（通常絵側）へ火災絵が差し込まれることはない。
-  function armShipArtPatch(loader, classKey, variant, selector, cssClass) {
-    const patchKey = `${selector}:${classKey}@${variant}`;
-    if (shipArtPatchArmed.has(patchKey)) return;
-    shipArtPatchArmed.add(patchKey);
-    loader.ensure(classKey, (loadedSrc) => {
-      shipArtPatchArmed.delete(patchKey);
-      if (!isValidShipArtSrc(loadedSrc) || typeof document === 'undefined' || !document.querySelectorAll) return;
-      document.querySelectorAll(selector).forEach((el) => {
-        if (el.dataset?.shipArtVariant && el.dataset.shipArtVariant !== variant) return;
-        el.outerHTML = shipArtImgHtml(loadedSrc, el.dataset?.shipArtName || '', variant, cssClass);
-      });
-    }, variant);
+  // 識別図譜・艦艇詳細の艦影表示: 全艦級パラメータ駆動SVGを同期描画する。
+  // 画像の遅延読み込みがないため、検索再描画でも点滅しない。
+  // 区画表示・諸元・傾斜図・ダメコンは呼び出し側で従来どおり併記する。
+  function parametricArt(layout, classKey = '', opts = {}) {
+    if (!SHIP_PARAMETRIC_ART || typeof SHIP_PARAMETRIC_ART.renderSvg !== 'function') return null;
+    const spec = global.SolomonShips?.SHIP_CLASSES?.[classKey] || null;
+    const profile = CLASS_SILHOUETTE_PROFILES[classKey] || null;
+    return SHIP_PARAMETRIC_ART.renderSvg(layout, classKey, { ...opts, spec, profile });
   }
   function buildShipCatalogArt(layout, classKey = '', className = '') {
-    // 識別図譜は通常絵のみ（火災絵は出さない）。
-    const loader = (SHIP_PIXEL_ART && typeof SHIP_PIXEL_ART.get === 'function') ? SHIP_PIXEL_ART : null;
-    const src = loader ? loader.get(classKey, 'normal') : SHIP_PIXEL_ART[classKey];
-    // 登録ミス（外部URL・壊れたデータURI等）は壊れた画像を出さずシルエットへ倒す。
-    if (isValidShipArtSrc(src)) {
-      return shipArtImgHtml(src, className, 'normal');
-    }
-    if (loader && loader.has(classKey, 'normal')) {
-      armShipArtPatch(loader, classKey, 'normal', `[data-ship-art="${classKey}"]`, 'cat-ship-art');
-      return `<span class="cat-ship-art-pending" data-ship-art="${escapeArtAttr(classKey)}" data-ship-art-variant="normal" data-ship-art-name="${escapeArtAttr(className)}">${buildSideSilhouetteOnly(layout, classKey)}</span>`;
-    }
-    return buildSideSilhouetteOnly(layout, classKey);
+    // 識別図譜は通常絵のみ（火災表現は出さない）。
+    return parametricArt(layout, classKey, { fire: false, className })
+      || buildLegacySilhouette(layout, classKey);
   }
   // 火災判定はダメージモデルの区画火災（parts[].fire、Lv1〜2）で見る。
   // 延焼・鎮火はターン処理が fire を増減させるため、詳細を開き直すたびに追随する。
   const isShipOnFire = (ship) => (ship?.parts || []).some((part) => (part?.fire || 0) > 0);
-  // 艦艇詳細の側面表示: 火災発生中かつ火災絵登録艦級は火災絵、
-  // それ以外は通常絵、未登録は従来シルエット。傾斜の横断面図は呼び出し側で併記する。
+  // 艦艇詳細の側面表示: 火災発生中は炎・煙オーバーレイ付き、消火後は通常絵。
+  // 傾斜の横断面図は呼び出し側で併記する。
   function buildShipDetailArt(layout, ship, className = '') {
     const classKey = ship?.classKey || '';
-    const loader = (SHIP_PIXEL_ART && typeof SHIP_PIXEL_ART.get === 'function') ? SHIP_PIXEL_ART : null;
-    if (!loader || !classKey) return buildSideSilhouetteOnly(layout, classKey);
-    const variant = isShipOnFire(ship) && loader.has(classKey, 'fire') ? 'fire' : 'normal';
-    if (!loader.has(classKey, variant)) return buildSideSilhouetteOnly(layout, classKey);
-    const src = loader.get(classKey, variant);
-    if (isValidShipArtSrc(src)) {
-      return shipArtImgHtml(src, className, variant, 'ship-detail-art');
-    }
-    // 未読み込み: 火災絵の読み込み中は、読み込み済み通常絵があればそれを仮表示する。
-    const normalSrc = variant === 'fire' ? loader.get(classKey, 'normal') : null;
-    const placeholder = isValidShipArtSrc(normalSrc)
-      ? shipArtImgHtml(normalSrc, className, 'normal', 'ship-detail-art')
-      : buildSideSilhouetteOnly(layout, classKey);
-    armShipArtPatch(loader, classKey, variant,
-      `[data-ship-detail-art="${classKey}"][data-ship-art-variant="${variant}"]`, 'ship-detail-art');
-    return `<span class="ship-detail-art-pending" data-ship-detail-art="${escapeArtAttr(classKey)}" data-ship-art-variant="${variant}" data-ship-art-name="${escapeArtAttr(className)}">${placeholder}</span>`;
+    return parametricArt(layout, classKey, { fire: isShipOnFire(ship), className })
+      || buildLegacySilhouette(layout, classKey);
+  }
+  // 汎用側面表示（パラメータ駆動、エンジン欠落時のみ従来シルエット）。
+  function buildSideSilhouetteOnly(layout, classKey = '', opts = {}) {
+    return parametricArt(layout, classKey, opts) || buildLegacySilhouette(layout, classKey);
   }
 
-  function buildSideSilhouetteOnly(layout, classKey = '') {
+  // 従来シルエット描画（フォールバック専用）。通常経路では使わない。
+  function buildLegacySilhouette(layout, classKey = '') {
     const profile = CLASS_SILHOUETTE_PROFILES[classKey] || {};
     layout = silhouetteLayoutFor(layout, classKey);
     const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
@@ -848,7 +806,8 @@
     buildShipListSvg,
     buildShipSilhouetteSvg,
     isShipOnFire,
-    SHIP_PIXEL_ART,
+    SHIP_PARAMETRIC_ART,
+    buildLegacySilhouette,
     silhouetteLayoutFor,
     CLASS_SILHOUETTE_PROFILES,
     openShipDetailModal,
