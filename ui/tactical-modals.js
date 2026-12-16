@@ -110,6 +110,15 @@
     cve: '識別点: 商船型船体に短い飛行甲板・右舷の小型アイランドと煙突'
   };
 
+  // 艦級ごとのドット絵（識別図譜）。考証→生成→チェック→修正→確定を経た画像だけを登録する。
+  // 画像データは ui/ship-pixel-art.js（SolomonShipPixelArt）に艦級キーで登録する。
+  // 未登録艦級は従来の艦影シルエット（フォールバック）で描く。詳細は docs/ship-pixel-art.md。
+  const SHIP_PIXEL_ART = global.SolomonShipPixelArt || {};
+  // 艦級固有の識別点（layout共通文より優先）。鳳翔は煙突3本で、cvl共通文の2本とは異なる。
+  const CLASS_SILHOUETTE_HINTS = {
+    hosho_cv: '識別点: 飛行甲板上に島型艦橋なし（平甲板型）・甲板前端下の艦橋・右舷3本の倒伏煙突・主檣1本'
+  };
+
   // 艦級ごとの艦影プロファイル（識別図譜・艦艇詳細で共通）。
   // sx: 船体長の相対スケール / layout: 形状の差し替え /
   // add: 追加・消去する艤装 [種別, ...座標]。cover は背景色で既存艤装を消す。
@@ -439,6 +448,15 @@
   const silhouetteLayoutFor = (layout, classKey = '') =>
     CLASS_SILHOUETTE_PROFILES[classKey]?.layout || layout || 'aux';
 
+  // 識別図譜の艦影表示: ドット絵登録艦級は画像、未登録はシルエット。
+  // 区画表示・諸元は呼び出し側で従来どおり併記されるため、ここでは艦影のみ差し替える。
+  function buildShipCatalogArt(layout, classKey = '', className = '') {
+    const src = SHIP_PIXEL_ART[classKey];
+    if (!src) return buildSideSilhouetteOnly(layout, classKey);
+    const alt = className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）';
+    return `<img class="cat-ship-art" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
+  }
+
   function buildSideSilhouetteOnly(layout, classKey = '') {
     const profile = CLASS_SILHOUETTE_PROFILES[classKey] || {};
     layout = silhouetteLayoutFor(layout, classKey);
@@ -673,7 +691,7 @@
         return sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf;
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildSideSilhouetteOnly(lay, ck)}${SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)] ? `<div class="cat-sil-hint">${SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name)}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
@@ -755,6 +773,8 @@
 
   global.SolomonTacticalUI = {
     buildSideSilhouetteOnly,
+    buildShipCatalogArt,
+    SHIP_PIXEL_ART,
     silhouetteLayoutFor,
     CLASS_SILHOUETTE_PROFILES,
     openShipDetailModal,
