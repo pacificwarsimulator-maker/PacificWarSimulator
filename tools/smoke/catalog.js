@@ -233,11 +233,11 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し総数が272/300/244',
+    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏追加後の総数が367/383/334',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 272
-      && Object.keys(air).length === 300
-      && Object.keys(groundAll).length === 244,
+      && Object.keys(ships.SHIP_CLASSES).length === 367
+      && Object.keys(air).length === 383
+      && Object.keys(groundAll).length === 334,
       `added=${added.length}`);
     check('精査追加の代表兵器が開発ノード付きで存在',
       ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp', 'akatsuki_dd', 'tennessee_bb', 'evarts_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
@@ -1991,6 +1991,57 @@ try {
 } catch (e) { check('インド豪州拠点拡充回帰', false, e.stack); }
 
 
+// 英蘭仏太平洋派遣兵器 2026-12-16 回帰
+try {
+  const ships = globalThis.SolomonShips;
+  const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+  const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
+  check('英蘭仏: 艦艇UK59・NL19・FR17、航空機UK49・NL25・FR19、陸上UK44・NL25・FR21',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 59 && byOwner(ships.SHIP_CLASSES, 'NL') === 19 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
+    && byOwner(air, 'UK') === 49 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 19
+    && byOwner(groundAll, 'UK') === 44 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
+  check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
+    ['uk_queen_elizabeth_bb', 'uk_renown_bc', 'uk_king_george_v_bb', 'uk_illustrious_cv', 'de_ruyter', 'java_class', 'k_xiv_class', 'o19_class', 'duguay_trouin_cl', 'richelieu_bb'].every((k) => ships.SHIP_CLASSES[k]?.build && !ships.SHIP_CLASSES[k].build.dev && !ships.SHIP_CLASSES[k].build.reqTech)
+    && ['uk_buffalo_1', 'uk_hurricane_2b', 'uk_spitfire_8', 'uk_beaufighter_10', 'cw21b_demon', 'brewster_b339c', 'p40e_kittyhawk_nl', 'ms406', 'potez_542'].every((k) => air[k]?.build && !air[k].build.dev && !air[k].build.reqTech)
+    && ['uk_25pdr', 'uk_valentine_3', 'uk_sherman_5', 'madsen_lmg', 'bofors_80_aa', 'fr_75_mountain', 'fr_renault_ft'].every((k) => groundAll[k]?.build && !groundAll[k].build.dev && !groundAll[k].build.reqTech));
+  check('英蘭仏: 本土専用・欧州専用兵器を含まない',
+    !Object.values(ships.SHIP_CLASSES).some((x) => /アーク・ロイヤル|フッド|ダンケルク|シュルクーフ/.test(x.name || ''))
+    && !Object.values(air).some((x) => /フォッカーD\.XXI|ドヴォアティーヌD\.520|タイフーン/.test(x.name || '')));
+  const stUK = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const deployed = new Set([
+    ...stUK.fleets.flatMap((fl) => (fl.ships || []).flatMap((sh) => [sh.classKey, ...Object.keys(sh.airUnits || {})])),
+    ...stUK.bases.flatMap((b) => [...Object.keys(b.airUnits || {}), ...(b.groundUnits || []).flatMap((u) => Object.keys(u.equipment || {}))]),
+    ...Object.keys(stUK.stockpile?.aircraft || {}), ...Object.keys(stUK.stockpile?.weapons || {})
+  ]);
+  const allSpecs = { ...ships.SHIP_CLASSES, ...air, ...groundAll };
+  const futureDeployed = [...deployed].filter((k) => ['UK', 'NL', 'FR'].includes(allSpecs[k]?.owner) && (allSpecs[k]?.build?.minYear || 1935) > 1935);
+  check('英蘭仏: 1935年初期配備へ将来兵器が混入しない（建造中のデ・ロイテルは除く）', futureDeployed.length === 0, futureDeployed.join(','));
+  const ukFleet = stUK.fleets.find((f) => f.id === 'uk_1935_china_station');
+  const nlFleet = stUK.fleets.find((f) => f.id === 'nl_1935_east_indies');
+  const frFleet = stUK.fleets.find((f) => f.id === 'fr_1935_indochina');
+  check('英蘭仏: 1935年初期艦隊が実艦級（代理艦級なし）',
+    ukFleet.ships.every((sh) => ships.SHIP_CLASSES[sh.classKey]?.owner === 'UK')
+    && nlFleet.ships.every((sh) => ships.SHIP_CLASSES[sh.classKey]?.owner === 'NL')
+    && frFleet.ships.every((sh) => ships.SHIP_CLASSES[sh.classKey]?.owner === 'FR')
+    && stUK.buildQueue.some((q) => q.classKey === 'de_ruyter'));
+  check('英蘭仏: 1935年初期地上部隊に固有装備が配備される',
+    stUK.bases.flatMap((b) => b.groundUnits || []).some((u) => (u.equipment?.madsen_lmg || 0) > 0)
+    && stUK.bases.flatMap((b) => b.groundUnits || []).some((u) => (u.equipment?.fr_fm2429 || 0) > 0)
+    && stUK.bases.flatMap((b) => b.groundUnits || []).some((u) => (u.equipment?.uk_lee_enfield_set || 0) > 0));
+  // 輸入補充の機種・装備選択が自陣営カタログから選ばれる（ソース配線）
+  const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('英蘭仏: 輸入補充は能力・年代スコアと自陣営陸上カタログで選択する',
+    aiSrc.includes('airScore') && aiSrc.includes('ownGround') && aiSrc.includes('getAvailableGroundCatalog'));
+  // 解禁年サンプル（派遣開始年）
+  check('英蘭仏: 解禁年が派遣開始年（QE級1942・バッファロー1941・MS406は1939）',
+    ships.SHIP_CLASSES.uk_queen_elizabeth_bb.build.minYear === 1942
+    && air.uk_buffalo_1.build.minYear === 1941
+    && air.ms406.build.minYear === 1939
+    && groundAll.uk_25pdr.build.minYear === 1940
+    && groundAll.bofors_80_aa.build.minYear === 1936);
+} catch (e) { check('英蘭仏太平洋派遣兵器回帰', false, e.stack); }
+
 // 全体総点検 2026-12-15 回帰: 5系統監査の修正が再発しないことを確認する
 try {
   const hist = globalThis.SolomonHistorical, ai = globalThis.SolomonStrategicAI;
@@ -2004,10 +2055,10 @@ try {
       const spec = globalThis.SolomonAircraft.AIRCRAFT_TYPES[k];
       return spec && (spec.owners || [spec.owner]).includes(owner);
     })));
-  const ukCl = st.fleets.find((f) => f.owner === 'UK')?.ships.find((sh) => sh.name === 'カラドック');
+  const ukCa = st.fleets.find((f) => f.owner === 'UK')?.ships.find((sh) => sh.name === 'ケント');
   const auAv = st.fleets.flatMap((f) => f.ships).find((sh) => sh.name === 'アルバトロス');
-  check('総点検: 英豪代理艦の水偵はシーガルVへ置換される',
-    (ukCl?.airUnits?.seagull_v || 0) >= 1 && !(auAv?.airUnits?.alf_94 > 0));
+  check('総点検: 英実艦級の艦載水偵はウォーラス・豪代理艦は日本機なし',
+    ukCa?.classKey === 'uk_county_kent_ca' && (ukCa?.airUnits?.uk_walrus || 0) >= 1 && !(auAv?.airUnits?.alf_94 > 0));
   const tankRegs = st.bases.flatMap((b) => (b.groundUnits || []).filter((u) => /^tank_\dreg/.test(u.id || '')).map((u) => ({ base: b.id, u })));
   check('総点検: 日本戦車第1・2・4連隊が1935年配置にあり九七式中戦車を含まない',
     new Set(tankRegs.map(({ u }) => u.id.split('_').slice(0, 2).join('_'))).size >= 3

@@ -595,9 +595,17 @@
       return target.airType !== 'seaplane' || sp?.isSeaplane;
     });
     if (!compatible.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
-    // 既存配備機種を優先（整備・補給の共通化）、なければカタログ先頭
-    const existing = compatible.find((c) => (target.airUnits?.[c.airKey] || 0) > 0);
-    const pick = existing || compatible[0];
+    // 機種選択: 既存配備機種に整備共通化ボーナスを与えつつ、能力・年代で評価する。
+    // カタログ先頭固定だと新型（バッファロー以降等）が永遠に選ばれないため。
+    const yearNow = strategicState.eraYear || 1935;
+    const airScore = (c) => {
+      const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey] || {};
+      const power = (sp.airCombat || 0) * 2 + (sp.bombPower || 0) * 0.6 + (sp.reconPower || 0) * 1.5 + (sp.defense || 0);
+      const recency = Math.max(0, 6 - Math.max(0, yearNow - (sp.build?.minYear || 1935)) * 1.2);
+      const commonality = (target.airUnits?.[c.airKey] || 0) > 0 ? 10 : 0;
+      return power + recency + commonality;
+    };
+    const pick = compatible.slice().sort((a, b) => airScore(b) - airScore(a))[0];
     global.SolomonHistorical?.ensureHistoricalSystems?.(strategicState);
     const crewRoom = global.SolomonStrategicStockpile?.aircrewSupportedDeploy
       ? global.SolomonStrategicStockpile.aircrewSupportedDeploy(strategicState, side) : 0;
@@ -636,7 +644,17 @@
           return !allowed || allowed.includes(unit.category || 'infantry');
         };
         const suitable = existingKeys.filter(([k]) => allowedFor(k)).sort((a, b) => (b[1] || 0) - (a[1] || 0));
-        key = suitable.length ? suitable[0][0] : defaultKey;
+        // 既存装備がなければ自陣営カタログ（解禁済み）から選ぶ。蘭仏固有装備が輸入で届く経路。
+        // 自陣営カタログが無い陣営（豪州等）は従来の既定装備にフォールバックする。
+        const ownGround = (world.getAvailableGroundCatalog?.(strategicState, side) || [])
+          .filter((c) => allowedFor(c.itemKey))
+          .sort((a, b) => {
+            const ga = groundApi?.GROUND_WEAPON_TYPES?.[a.itemKey] || {}, gb = groundApi?.GROUND_WEAPON_TYPES?.[b.itemKey] || {};
+            const score = (g) => (g.softAttack || 0) + (g.hardAttack || 0) + (g.airAttack || 0) + (g.coastalAttack || 0) * 0.5
+              + Math.max(0, 6 - Math.max(0, yearNow - (g.build?.minYear || 1935)) * 1.2);
+            return score(gb) - score(ga);
+          });
+        key = suitable.length ? suitable[0][0] : (ownGround.length ? ownGround[0].itemKey : defaultKey);
         if (allowedFor(key)) toUnit = Math.max(0, Math.min(3, equipmentCapOf(unit) - equipmentTotalOf(unit)));
         if (toUnit > 0) {
           unit.equipment[key] = (unit.equipment[key] || 0) + toUnit;

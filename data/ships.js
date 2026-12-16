@@ -85,7 +85,7 @@
     ss: 'torp:艦首魚雷発射管:torpedo:fore:center:2|brg:司令塔・潜望鏡:bridge:mid:center:3|mg1:甲板砲・機銃:mainGun:aft:center:1|mag_f:前部魚雷庫:magazine:fore:center:2|gen1:主蓄電池室:generator:mid:center:2|hull_p:耐圧船殻・バラスト:hull:mid:center:3|eng1:ディーゼル・電動機:engine:aft:center:2|prop:推進器・潜舵:propulsion:aft:center:1',
     ss_midget: 'torp:艦首魚雷/爆雷:torpedo:fore:center:1|brg:小型司令塔:bridge:mid:center:1|gen1:蓄電池区画:generator:mid:center:1|hull_p:小型耐圧殻:hull:mid:center:1|prop:電動推進・潜舵:propulsion:aft:center:1'
   };
-  [['cv_us', 'cv'], ['bb_us', 'bb'], ['ca_mogami', 'ca'], ['ca_furutaka', 'ca'], ['ca_us', 'ca'], ['ca_us_4t', 'ca'], ['cl_sendai', 'cl'], ['cl_yubari', 'dd'], ['dd_us', 'dd'], ['dd_us_1f', 'dd']].forEach(([a, b]) => { RAW_LAYOUTS[a] = RAW_LAYOUTS[b]; });
+  [['cv_us', 'cv'], ['bb_us', 'bb'], ['bb_uk', 'bb'], ['ca_mogami', 'ca'], ['ca_furutaka', 'ca'], ['ca_us', 'ca'], ['ca_us_4t', 'ca'], ['cl_sendai', 'cl'], ['cl_yubari', 'dd'], ['dd_us', 'dd'], ['dd_us_1f', 'dd']].forEach(([a, b]) => { RAW_LAYOUTS[a] = RAW_LAYOUTS[b]; });
 
   const LAYOUT_TEMPLATES = Object.fromEntries(
     Object.entries(RAW_LAYOUTS).map(([k, str]) => [k, str.split('|').map((row) => { const [id, label, type, pos, side, armor] = row.split(':'); return [id, label, type, pos, side, Number(armor)]; })])
@@ -134,7 +134,8 @@
     nc_bb: 1.15, iowa_bb: 1.2, neworleans_ca: 1.05, portland_ca: 1.0, pensacola_ca: 0.9, desmoines_ca: 1.1, atlanta_cl: 0.85,
     // 2026-12-16精査追加艦のうち、改装前艦・同型艦と装甲水準が明らかなもの（未登録=1.0のままにしない）
     ise_hybrid_bb: 0.95, maya_aa_ca: 1.05, kitakami_torpedo_cl: 0.9, isuzu_aa_cl: 0.9, chitose_cvl: 0.7, hiyo_cv: 0.7,
-    alaska_ca: 1.1, juneau_cl: 0.85, oakland_cl: 0.85, nevada_bb: 1.05, tennessee_bb: 1.05, armored_cruiser: 0.9
+    alaska_ca: 1.1, juneau_cl: 0.85, oakland_cl: 0.85, nevada_bb: 1.05, tennessee_bb: 1.05, armored_cruiser: 0.9,
+    uk_queen_elizabeth_bb: 1.15, uk_revenge_bb: 1.05, uk_renown_bc: 0.7, uk_king_george_v_bb: 1.2, uk_nelson_bb: 1.15, uk_hermes_cv: 0.6, uk_illustrious_cv: 1.3, uk_indomitable_cv: 1.25, uk_implacable_cv: 1.25, uk_colossus_cv: 0.6, uk_unicorn_cv: 0.7, uk_attacker_cve: 0.5, uk_ruler_cve: 0.5, uk_roberts_monitor: 1.0, uk_county_kent_ca: 0.75, uk_county_london_ca: 0.8, uk_exeter_ca: 0.8, uk_hawkins_ca: 0.85, uk_town_southampton_cl: 0.9, uk_town_edinburgh_cl: 0.95, uk_fiji_cl: 0.9, uk_dido_cl: 0.85, uk_leander_cl: 0.85, uk_arethusa_cl: 0.8, uk_swiftsure_cl: 0.9, uk_emerald_cl: 0.8, uk_danae_cl: 0.75, uk_c_class_cl: 0.75, de_ruyter: 0.8, java_class: 0.8, tromp_class: 0.7, soerabaia: 1.0, karel_doorman_qh1: 0.6, duguay_trouin_cl: 0.7, suffren_ca: 0.85, richelieu_bb: 1.25, la_galissonniere_cl: 0.9, dixmude_cve: 0.5, arromanches_cv: 0.6, duquesne_ca: 0.65
   };
 
   function createShipParts(classKey, mods = []) {

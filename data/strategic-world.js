@@ -1065,23 +1065,23 @@
           ussuriysk: [{ id: 'su_ussuri', name: '沿海軍集団 ヴォロシーロフ分遣隊', owner: 'SU', category: 'infantry', manpower: 8000, orgPct: 95, equipment: { su_maxim_hmg: 16, su_76mm_field: 16, su_t26: 40, truck: 16 } }],
           // 南方守備隊の史実規模化（1935年平時正規軍ベース。1940〜41年動員総数は初期値に入れない）
           // KNIL正規約35,000のうち地図拠点へ約26,550を集約（残りは小哨所・内陸分散）。ジャワ集中・外島薄手の勾配を再現
-          jakarta: [{ id: 'knil_west_java', name: 'KNIL 西ジャワ軍管区主力（バタビア・バンドン集約）', owner: 'NL', category: 'infantry', manpower: 10000, orgPct: 92, equipment: { horse: 40, truck: 20 } }],
-          soerabaja: [{ id: 'knil_east_java', name: 'KNIL 東ジャワ軍管区（スラバヤ海軍基地守備含む）', owner: 'NL', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { horse: 30, truck: 16 } }],
-          batavia: [{ id: 'knil_palembang', name: 'KNIL パレンバン石油・飛行場守備隊', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 90, equipment: { truck: 8 } }],
-          medan: [{ id: 'knil_north_sumatra', name: 'KNIL 北スマトラ管区（メダン）', owner: 'NL', category: 'infantry', manpower: 1500, orgPct: 88, equipment: { horse: 20 } }],
-          balikpapan: [{ id: 'knil_balikpapan', name: 'KNIL バリクパパン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: {} }],
-          tarakan: [{ id: 'knil_tarakan', name: 'KNIL タラカン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: {} }],
+          jakarta: [{ id: 'knil_west_java', name: 'KNIL 西ジャワ軍管区主力（バタビア・バンドン集約）', owner: 'NL', category: 'infantry', manpower: 10000, orgPct: 92, equipment: { mannlicher_m95_set: 30, madsen_lmg: 24, vickers_m23_hmg: 14, stokes_brandt_81: 16, krupp_75_vd: 12, bofors_75_m21_mountain: 8, bofors_105_howitzer: 6, horse: 40, truck: 20 } }],
+          soerabaja: [{ id: 'knil_east_java', name: 'KNIL 東ジャワ軍管区（スラバヤ海軍基地守備含む）', owner: 'NL', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { mannlicher_m95_set: 24, madsen_lmg: 18, vickers_m23_hmg: 12, stokes_brandt_81: 12, krupp_75_vd: 10, kust_150: 4, horse: 30, truck: 16 } }],
+          batavia: [{ id: 'knil_palembang', name: 'KNIL パレンバン石油・飛行場守備隊', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 90, equipment: { mannlicher_m95_set: 6, madsen_lmg: 6, vickers_m23_hmg: 4, kust_75: 2, truck: 8 } }],
+          medan: [{ id: 'knil_north_sumatra', name: 'KNIL 北スマトラ管区（メダン）', owner: 'NL', category: 'infantry', manpower: 1500, orgPct: 88, equipment: { mannlicher_m95_set: 6, madsen_lmg: 6, schwarzlose_m12: 4, bofors_75_m21_mountain: 4, horse: 20 } }],
+          balikpapan: [{ id: 'knil_balikpapan', name: 'KNIL バリクパパン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: { mannlicher_m95_set: 5, madsen_lmg: 5, vickers_m23_hmg: 3, kust_120: 3 } }],
+          tarakan: [{ id: 'knil_tarakan', name: 'KNIL タラカン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: { mannlicher_m95_set: 5, madsen_lmg: 5, vickers_m23_hmg: 3, kust_120: 4 } }],
           banjarmasin: [{ id: 'knil_banjarmasin', name: 'KNIL バンジャルマシン管区守備隊', owner: 'NL', category: 'infantry', manpower: 400, orgPct: 85, equipment: {} }],
-          makassar: [{ id: 'knil_makassar', name: 'KNIL マカッサル守備隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 88, equipment: {} }],
+          makassar: [{ id: 'knil_makassar', name: 'KNIL マカッサル守備隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 88, equipment: { mannlicher_m95_set: 5, madsen_lmg: 4, schwarzlose_m12: 3 } }],
           menado: [{ id: 'knil_menado', name: 'KNIL メナド守備隊（郷土防衛含む）', owner: 'NL', category: 'infantry', manpower: 1000, orgPct: 82, equipment: {} }],
           kupang: [{ id: 'knil_kupang', name: 'KNIL クパン守備隊（民兵中心）', owner: 'NL', category: 'infantry', manpower: 400, orgPct: 80, equipment: {} }],
-          ambon: [{ id: 'knil_ambon', name: 'KNIL アンボン守備隊（モルッカ）', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 88, equipment: {} }],
+          ambon: [{ id: 'knil_ambon', name: 'KNIL アンボン守備隊（モルッカ）', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { mannlicher_m95_set: 6, madsen_lmg: 5, schwarzlose_m12: 3, kust_75: 2 } }],
           sorong: [{ id: 'knil_sorong', name: 'KNIL ソロン小守備隊', owner: 'NL', category: 'infantry', manpower: 150, orgPct: 85, equipment: {} }],
           // 仏印軍は1939年初頭約30,000（歩兵29個大隊）。地図拠点へ25,000を集約し、トンキン・コーチシナへ重心を置く
-          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハイフォン・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 11000, orgPct: 92, equipment: { horse: 40, truck: 16 } }],
-          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ・カンボジア師団（サイゴン集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { horse: 30, truck: 16 } }],
-          da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3500, orgPct: 90, equipment: { horse: 20 } }],
-          vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { horse: 20 } }],
+          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハイフォン・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 11000, orgPct: 92, equipment: { fr_rifle_set: 30, fr_fm2429: 24, fr_hotchkiss_m1914: 14, fr_81_mortar: 16, fr_75_mountain: 14, fr_105_mountain: 8, fr_138_coastal: 4, horse: 40, truck: 16 } }],
+          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ・カンボジア師団（サイゴン集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { fr_rifle_set: 24, fr_fm2429: 18, fr_hotchkiss_m1914: 12, fr_81_mortar: 12, fr_75_mountain: 10, fr_75_m1897: 8, fr_240_coastal: 3, horse: 30, truck: 16 } }],
+          da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3500, orgPct: 90, equipment: { fr_rifle_set: 12, fr_fm2429: 10, fr_hotchkiss_m1914: 6, fr_65_mountain: 6, horse: 20 } }],
+          vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { fr_rifle_set: 6, fr_fm2429: 5, fr_65_mountain: 4, horse: 20 } }],
           luang_prabang: [{ id: 'fr_laos_north', name: '仏印軍 北ラオス小守備隊', owner: 'FR', category: 'infantry', manpower: 700, orgPct: 82, equipment: {} }],
           zhanjiang: [{ id: 'fr_guangzhouwan', name: '仏印軍 広州湾租借地守備隊', owner: 'FR', category: 'infantry', manpower: 300, orgPct: 88, equipment: {} }],
           // タイ陸軍は1935年平時推定25,000〜30,000（再建・増強中）。地図拠点へ18,200を集約。南部ハジャイは1939〜40年まで薄手
@@ -1125,14 +1125,14 @@
           rajin: [{ id: 'rajin_guard', name: '北鮮国境警備隊（羅津）', owner: 'JP', category: 'infantry', manpower: 400, orgPct: 100, equipment: { type92_hmg: 6, type91_10cm: 4 } }],
           sinuiju: [{ id: 'sinuiju_guard', name: '新義州警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6 } }],
           // 英印軍（1935年平時。地図拠点へ集約し、藩王国軍は小規模）
-          delhi: [{ id: 'uk_delhi_cmd', name: '英印軍 デリー地区司令部（近衛・砲兵集約）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { horse: 40, truck: 16 } }],
-          calcutta: [{ id: 'uk_calcutta_cmd', name: '英印軍 ベンガル地区（カルカッタ）', owner: 'UK', category: 'infantry', manpower: 7000, orgPct: 94, equipment: { horse: 30, truck: 16 } }],
-          bombay: [{ id: 'uk_bombay_cmd', name: '英印軍 ボンベイ地区（プーナ集約）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { horse: 30, truck: 16 } }],
-          madras: [{ id: 'uk_madras_cmd', name: '英印軍 マドラス地区', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 92, equipment: { horse: 30 } }],
-          karachi: [{ id: 'uk_karachi_guard', name: '英印軍 カラチ守備隊', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { horse: 20, truck: 8 } }],
-          lahore: [{ id: 'uk_lahore_dist', name: '英印軍 ラホール地区（パンジャーブ）', owner: 'UK', category: 'infantry', manpower: 8000, orgPct: 94, equipment: { horse: 80, truck: 16 } }],
-          colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: {} }],
-          trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: {} }],
+          delhi: [{ id: 'uk_delhi_cmd', name: '英印軍 デリー地区司令部（近衛・砲兵集約）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { uk_lee_enfield_set: 20, uk_vickers_berthier: 16, uk_vickers_mmg: 10, uk_3in_mortar: 12, uk_18pdr: 12, horse: 40, truck: 16 } }],
+          calcutta: [{ id: 'uk_calcutta_cmd', name: '英印軍 ベンガル地区（カルカッタ）', owner: 'UK', category: 'infantry', manpower: 7000, orgPct: 94, equipment: { uk_lee_enfield_set: 22, uk_vickers_berthier: 18, uk_vickers_mmg: 10, uk_3in_mortar: 12, uk_18pdr: 12, horse: 30, truck: 16 } }],
+          bombay: [{ id: 'uk_bombay_cmd', name: '英印軍 ボンベイ地区（プーナ集約）', owner: 'UK', category: 'infantry', manpower: 6000, orgPct: 94, equipment: { uk_lee_enfield_set: 20, uk_vickers_berthier: 16, uk_vickers_mmg: 10, uk_3in_mortar: 10, uk_37in_mountain: 10, horse: 30, truck: 16 } }],
+          madras: [{ id: 'uk_madras_cmd', name: '英印軍 マドラス地区', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 92, equipment: { uk_lee_enfield_set: 18, uk_vickers_berthier: 14, uk_vickers_mmg: 8, uk_18pdr: 8, horse: 30 } }],
+          karachi: [{ id: 'uk_karachi_guard', name: '英印軍 カラチ守備隊', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { uk_lee_enfield_set: 14, uk_vickers_berthier: 10, uk_vickers_mmg: 6, uk_37in_mountain: 8, horse: 20, truck: 8 } }],
+          lahore: [{ id: 'uk_lahore_dist', name: '英印軍 ラホール地区（パンジャーブ）', owner: 'UK', category: 'infantry', manpower: 8000, orgPct: 94, equipment: { uk_lee_enfield_set: 24, uk_vickers_berthier: 18, uk_vickers_mmg: 12, uk_3in_mortar: 12, uk_37in_mountain: 12, horse: 80, truck: 16 } }],
+          colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
+          trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: { uk_lee_enfield_set: 6, uk_vickers_mmg: 4, uk_6in_coastal: 4 } }],
           // 豪州軍（1935年は市民軍中心・常備は小規模。大都市集約は市民軍を含む）
           sydney: [{ id: 'au_sydney_cmd', name: '豪州軍 東部司令部（シドニー市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
           melbourne: [{ id: 'au_melbourne_cmd', name: '豪州軍 南部司令部（メルボルン市民軍集約）', owner: 'AU', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { horse: 30, truck: 16 } }],
@@ -1156,7 +1156,9 @@
         const presets = {
           CN:  [`国民革命軍 ${short}警備師団`, portLv >= 2 || tier === 1 ? 3600 : 2200, 84, { cn_82mm_mortar: 12, cn_type24_hmg: 6 }],
           CCP: [`紅軍 ${short}守備隊`, 1800, 90, { ccp_rifle_set: 24, ccp_lmg: 6, ccp_82mm_mortar: 4, ccp_pack_horse: 10 }],
-          FR:  [`仏印軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1200, 95, {}],
+          FR:  [`仏印軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1200, 95, { fr_rifle_set: 6, fr_fm2429: 5, fr_hotchkiss_m1914: 3 }],
+          UK:  [`英軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1000, 94, { uk_lee_enfield_set: 6, uk_vickers_mmg: 3, uk_3in_mortar: 4 }],
+          NL:  [`蘭印軍 ${short}守備隊`, portLv >= 4 ? 1600 : 900, 90, { mannlicher_m95_set: 6, madsen_lmg: 5, vickers_m23_hmg: 3 }],
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
@@ -1179,7 +1181,7 @@
         beiping: { hawk_2: 6 }, guangzhou: { cr32_fiat: 9 }, kunming: { hawk_2: 6 }, chongqing: { douglas_o2mc: 3 },
         // 米海軍: サンディエゴ艦上機・哨戒機、マニラ哨戒分遣隊
         pearl_harbor: { p2y_1: 6 }, san_diego: { f4b_4: 12, sbu_1: 12 }, manila: { p2y_1: 6 },
-        singapore: { singapore_3: 6 },
+        singapore: { singapore_3: 6, uk_vildebeest_3: 12 }, hong_kong: { uk_vildebeest_3: 6, uk_walrus: 3 },
         // 日本陸軍航空（飛行連隊抜粋）: 立川・所沢=tokyo、各務原・明野=nagoya、大刀洗=kitakyushu
         tokyo: { type91_fighter: 18, type88_recon: 12, ki1_93_heavy: 6 },
         nagoya: { type91_fighter: 12, type92_recon: 9, ki2_93_twinlight: 9 },
@@ -1334,26 +1336,32 @@
         ]),
         mkFleet('us_1935_asiatic_sub', '米アジア艦隊潜水隊（S-38）', 'S-38潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-38', 's_boat_ss')]),
         mkFleet('us_1935_asiatic_sub2', '米アジア艦隊潜水隊（S-40）', 'S-40潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-40', 's_boat_ss')]),
-        // 英支那艦隊・第5巡洋戦隊（香港駐留、カウンティ級・C級・D級は代理艦級）
+        // 英支那艦隊・第5巡洋戦隊（香港駐留）＋東インド艦隊（シンガポール駐留）
         mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 2400, [
-          mkShip('ケント', 'pensacola_ca'), mkShip('サフォーク', 'pensacola_ca'), mkShip('バーウィック', 'pensacola_ca'),
-          mkShip('カラドック', 'kuma_cl'), mkShip('ダンカン', 'kamikaze_dd'), mkShip('ダイアモンド', 'kamikaze_dd'), mkShip('テネドス', 'kamikaze_dd')
+          mkShip('ケント', 'uk_county_kent_ca'), mkShip('サフォーク', 'uk_county_kent_ca'), mkShip('バーウィック', 'uk_county_kent_ca'),
+          mkShip('カラドック', 'uk_c_class_cl'), mkShip('ダンカン', 'uk_cd_dd'), mkShip('ダイアモンド', 'uk_cd_dd'), mkShip('テネドス', 'uk_vw_dd'),
+          mkShip('クリケット', 'uk_insect_gunboat')
         ]),
-        mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'kaidai_ss')]),
-        // 蘭印艦隊（スラバヤ、ジャワ級・アドミラーレン級は代理艦級。スマトラは予備艦のため除外）
+        mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'uk_odin_ss'), mkShip('オサイリス', 'uk_odin_ss')]),
+        mkFleet('uk_1935_east_indies', '英東インド艦隊（シンガポール駐留）', '東インド艦隊', 'UK', 'CL', 'double_column', 'singapore', 2000, [
+          mkShip('デスパッチ', 'uk_danae_cl'), mkShip('ダーバン', 'uk_danae_cl'), mkShip('スラシアン', 'uk_vw_dd')
+        ]),
+        // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー）
         mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
-          mkShip('ジャワ', 'omaha_cl'), mkShip('ファン・ガレン', 'kamikaze_dd'),
-          mkShip('ヴィッテ・デ・ヴィット', 'kamikaze_dd'), mkShip('バンケルト', 'kamikaze_dd')
+          mkShip('ジャワ', 'java_class'), mkShip('ファン・ガレン', 'admiralen_group1'),
+          mkShip('ヴィッテ・デ・ヴィット', 'admiralen_group2'), mkShip('バンケルト', 'admiralen_group2'),
+          mkShip('スンバ', 'soemba'), mkShip('ペリカーン', 'pelikaan')
         ]),
-        mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 's_boat_ss')]),
+        mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV・K-XI）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 'k_xiv_class'), mkShip('K-XI', 'k_xi_class')]),
         // 豪州艦隊（ブリスベン、カウンティ級・V/W級は代理艦級）
         mkFleet('au_1935_fleet', '豪州艦隊（ブリスベン駐留）', '豪州艦隊', 'AU', 'CA', 'double_column', 'brisbane', 2000, [
           mkShip('オーストラリア', 'pensacola_ca'), mkShip('キャンベラ', 'pensacola_ca'),
           mkShip('スチュアート', 'kamikaze_dd'), mkShip('ヴァンパイア', 'kamikaze_dd'), mkShip('アルバトロス', 'av_kamikawa')
         ]),
-        // 仏印艦隊（サイゴン、デュゲイ・トルーアン級は代理艦級）
+        // 仏印艦隊（サイゴン。ラモット・ピケの旗艦就任は1936年1月で約1年の前倒し）
         mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, [
-          mkShip('ラモット・ピケ', 'kuma_cl'), mkShip('アミラル・シャルネ', 'aux_gunboat')
+          mkShip('ラモット・ピケ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
+          mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat')
         ]),
         // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [
@@ -1490,7 +1498,7 @@
         { id: 'build_init_yorktown', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'ヨークタウン', daysLeft: 1003, totalDays: 1003 },
         { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
         { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'omaha_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
-        { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'kuma_cl', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
+        { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
     };
