@@ -90,9 +90,29 @@
     const fState = state.factions?.[side];
     if (fState && api.getMaxResearchSlots) {
       const maxSlots = api.getMaxResearchSlots(fState, side);
-      const active = (fState.activeResearchKeys || []).length;
-      if (active < maxSlots) push('research-free', 1, `研究枠が${maxSlots - active}枠空いています（使用中${active}/${maxSlots}枠）`,
-        '空き枠は研究進捗を生みません。技術・戦訓画面で研究を指定してください。', 'tech', '技術・戦訓へ');
+      const activeKeys = fState.activeResearchKeys || [];
+      const active = activeKeys.length;
+      if (active < maxSlots) {
+        // 指定可能な候補がなければ警告しない（候補不足時は実効空き分のみ）
+        const tabs = ['weapon_naval', 'weapon_air', 'weapon_land', 'industry', 'doctrine'];
+        const seen = new Set();
+        let candidates = 0;
+        tabs.forEach((tab) => (api.getTreeNodesByTab?.(side, tab) || []).forEach((n) => {
+          if (seen.has(n.key)) return;
+          seen.add(n.key);
+          const isDoc = n.nodeType === 'doctrine';
+          const unlocked = isDoc ? (fState.unlockedDoctrines || []).includes(n.key) : (fState.unlockedTechs || []).includes(n.key);
+          if (unlocked || activeKeys.includes(n.key)) return;
+          if ((state.eraYear || 1935) < (n.minYear || 0)) return;
+          if (api.isNodeLockedByExclusion?.(fState, n)) return;
+          const prereqOk = (n.prereq || []).every((pk) => isDoc
+            ? (fState.unlockedDoctrines || []).includes(pk) : (fState.unlockedTechs || []).includes(pk));
+          if (prereqOk) candidates++;
+        }));
+        const usableFree = Math.min(maxSlots - active, candidates);
+        if (usableFree > 0) push('research-free', 1, `研究枠が${usableFree}枠空いています（使用中${active}/${maxSlots}枠）`,
+          '空き枠は研究進捗を生みません。技術・戦訓画面で研究を指定してください。', 'tech', '技術・戦訓へ');
+      }
     }
 
     // 禁輸・貿易契約停止（契約のある相手のみ。無関係な国の禁輸で騒がない）
@@ -177,7 +197,7 @@
     // 編成は平時に任意性が高いため、交戦中のみ推奨として出す。
     const ownBases = (state.bases || []).filter((b) => b.owner === side);
     const factoryBases = ownBases.filter((b) => (b.industry?.militaryFactory || 0) > 0);
-    if (factoryBases.length && !(state.factoryQueue || []).length) {
+    if (factoryBases.length && !(state.factoryQueue || []).some((q) => (q.owner || side) === side)) {
       push('factory-idle', 2, '工場の生産予定が空いています',
         '航空機・陸軍兵器の生産が止まっています。工場・備蓄で発注してください。', 'factory', '工場・備蓄へ');
     }
@@ -768,7 +788,7 @@
       `<div style="margin-top:4px;font-size:10px;color:#9bc5e8;">${activeBase.name} 工業資材: 鉄鋼<b>${activeBase.iron ?? 0}</b> / アルミ<b>${activeBase.aluminum ?? 0}</b> / 航燃<b>${activeBase.avgas ?? 0}</b> / 軽油<b>${activeBase.diesel ?? 0}</b> / 弾薬<b>${activeBase.ammo ?? 0}</b></div></div>`;
 
     const tabHtml = `<div class="hoi-tabs">${[['pool', '国家備蓄プール（配備・回収・解体・供与）'], ['aircraft', '航空機工場（アルミ・航燃消費）'], ['ground', '陸軍工廠（鉄鋼・軽油消費）']].map(([k, lbl]) => `<button type="button" class="hoi-tab ${activeFactoryTab === k ? 'active' : ''}" data-fac-tab="${k}">${lbl}</button>`).join('')}</div>`;
-    const allQueue = strategicState.factoryQueue || [], baseQueue = allQueue.filter((q) => q.baseId === activeBase.id);
+    const allQueue = strategicState.factoryQueue || [], baseQueue = allQueue.filter((q) => q.baseId === activeBase.id && (q.owner || side) === side);
     const maxLines = api.getFactoryMaxLines ? api.getFactoryMaxLines(activeBase) : Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
 
     let contentHtml = '';

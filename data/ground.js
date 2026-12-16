@@ -1136,11 +1136,23 @@
     };
     const menAlloc = allocate(totalMen);
     const estAlloc = allocate(totalEst);
+    const baseEstAlloc = allocate(Math.max(0, Math.round(u.garrisonBaseEst || 0)));
+    const skilledAlloc = allocate(Math.max(0, Math.round(u.skilledInvested || 0)));
+    const abstractGroups = {};
+    Object.entries(u.abstractEquipment || {}).forEach(([k, c]) => {
+      if (c <= 0) return;
+      const cat = GROUND_WEAPON_TYPES[k]?.category || 'infantryWeapon';
+      (abstractGroups[cat] = abstractGroups[cat] || {})[k] = c;
+    });
     const existingIds = new Set((base.groundUnits || []).map((x) => x.id));
     const newUnits = [];
-    const orphanEquipment = {};
+    const orphanEquipment = {}, orphanAbstract = {};
     cats.forEach((cat, i) => {
-      if (menAlloc[i] <= 0) { Object.assign(orphanEquipment, groups[cat]); return; }
+      if (menAlloc[i] <= 0) {
+        Object.assign(orphanEquipment, groups[cat]);
+        Object.assign(orphanAbstract, abstractGroups[cat] || {});
+        return;
+      }
       let id = `${u.id}_${cat}`;
       let seq = 2;
       while (existingIds.has(id)) id = `${u.id}_${cat}_${seq++}`;
@@ -1152,7 +1164,10 @@
         category: cat === 'infantryWeapon' ? 'infantry' : cat,
         manpower: menAlloc[i],
         establishment: Math.max(menAlloc[i], estAlloc[i]),
+        garrisonBaseEst: u.garrisonBaseEst !== undefined ? baseEstAlloc[i] : undefined,
+        skilledInvested: u.skilledInvested !== undefined ? skilledAlloc[i] : undefined,
         equipment: groups[cat],
+        abstractEquipment: abstractGroups[cat] || {},
         marching: null
       };
       nu.operationOrder = getDefaultOperationOrder(nu, base.owner === u.owner);
@@ -1164,6 +1179,9 @@
     if (Object.keys(orphanEquipment).length) {
       const largest = newUnits.reduce((a, b) => b.manpower > a.manpower ? b : a, newUnits[0]);
       Object.entries(orphanEquipment).forEach(([k, c]) => { largest.equipment[k] = (largest.equipment[k] || 0) + c; });
+      Object.entries(orphanAbstract).forEach(([k, c]) => {
+        largest.abstractEquipment[k] = Math.min(largest.equipment[k] || 0, (largest.abstractEquipment[k] || 0) + c);
+      });
     }
     base.groundUnits.splice(idx, 1, ...newUnits);
     return { ok: true, names: newUnits.map((x) => x.name) };

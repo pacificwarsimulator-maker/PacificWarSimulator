@@ -81,7 +81,7 @@
       // プール不足時は確保できた人数だけの小規模編成になる（最低50名の基幹要員）。
       const drawn = global.SolomonHistorical?.drawManpower
         ? global.SolomonHistorical.drawManpower(null, owner, defaultMp) : defaultMp;
-      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {} };
+      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {}, initialGarrison: false };
       base.groundUnits.push(unit);
     }
     if (!unit.equipment) unit.equipment = {};
@@ -544,6 +544,10 @@
         return eq;
       };
       job.equipment = normEq(job.equipment);
+      job.abstractEquipment = normEq(job.abstractEquipment);
+      if (job.supportAbstractEquipment && typeof job.supportAbstractEquipment === 'object') {
+        Object.keys(job.supportAbstractEquipment).forEach((k) => { job.supportAbstractEquipment[k] = normEq(job.supportAbstractEquipment[k]); });
+      } else job.supportAbstractEquipment = {};
       if (job.supportEquipment && typeof job.supportEquipment === 'object') {
         Object.keys(job.supportEquipment).forEach((k) => { job.supportEquipment[k] = normEq(job.supportEquipment[k]); });
       }
@@ -562,6 +566,17 @@
         if (u.establishment !== undefined) u.establishment = nonNeg(u.establishment);
         if (u.skilledInvested !== undefined) u.skilledInvested = nonNeg(u.skilledInvested);
         if (u.equipmentFill !== undefined) u.equipmentFill = Math.max(0, Math.min(1, numOr(u.equipmentFill, 1)));
+        if (u.abstractEquipment !== undefined) {
+          if (!u.abstractEquipment || typeof u.abstractEquipment !== 'object') u.abstractEquipment = {};
+          else Object.keys(u.abstractEquipment).forEach((k) => {
+            u.abstractEquipment[k] = Math.min(nonNeg(u.abstractEquipment[k]), nonNeg(u.equipment?.[k]));
+            if (!u.abstractEquipment[k]) delete u.abstractEquipment[k];
+          });
+        }
+        if (u.garrisonBaseEst !== undefined) u.garrisonBaseEst = nonNeg(u.garrisonBaseEst);
+        if (u.garrisonGrowth !== undefined) u.garrisonGrowth = nonNeg(u.garrisonGrowth);
+        if (u.initialGarrison !== undefined) u.initialGarrison = u.initialGarrison === true;
+        // 旧セーブ互換: initialGarrison未定義でgarrisonBaseEst保有は初期配置として扱う（成長側で判定）
       });
     });
     // 旧セーブ補完: 新陣営（ソ連等）の faction 状態と外交関係値を補う（saveFormatVersion は2のまま）
@@ -586,11 +601,8 @@
     if (Array.isArray(parsed.tradeContracts)) parsed.tradeContracts.forEach((c) => {
       c.amountPerTurn = Number.isFinite(c.amountPerTurn) ? Math.max(0, c.amountPerTurn) : 0;
     });
-    if (parsed.stockpile) ['aircraft', 'weapons'].forEach((bucket) => {
-      if (parsed.stockpile[bucket]) Object.keys(parsed.stockpile[bucket]).forEach((k) => {
-        parsed.stockpile[bucket][k] = Number.isFinite(parsed.stockpile[bucket][k]) ? Math.max(0, parsed.stockpile[bucket][k]) : 0;
-      });
-    });
+    // 全陣営プール・工場ジョブ（owner/lotSize等）を正規化
+    global.SolomonStrategicStockpile?.ensureStrategicStockpile?.(parsed);
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
       lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
     });
@@ -1227,13 +1239,23 @@
     strategicState.factoryQueue = remFac;
     doneFac.forEach((job) => {
       const facBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
+      const settleChinaReserve = (deliveredCount) => {
+        if (!job.chinaReserveKey) return;
+        const cp = global.SolomonStrategicTransport?.ensureChinaProcurement?.(strategicState);
+        if (!cp) return;
+        const reserved = Math.max(0, job.chinaReserveCount || job.lotSize || 0);
+        cp.reservedByKey[job.chinaReserveKey] = Math.max(0, (cp.reservedByKey[job.chinaReserveKey] || 0) - reserved);
+        if (deliveredCount > 0) cp.deliveredByKey[job.chinaReserveKey] = Math.max(0, cp.deliveredByKey[job.chinaReserveKey] || 0) + deliveredCount;
+      };
       if (!facBase || !isFriendly(facBase.owner, job.owner)) {
+        settleChinaReserve(0); // 中断で予約を戻す
         if (job.owner === playerSide) logs.push(`【生産中断】${job.baseShort}が敵軍に占領されたため「${job.itemName}」の生産は中止されました。`);
         return;
       }
       const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
+      settleChinaReserve(job.lotSize);
       if (job.owner === playerSide) logs.push(`【工場生産完了】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、国家備蓄プールへ入庫しました。`);
     });
 

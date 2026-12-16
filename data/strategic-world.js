@@ -142,7 +142,7 @@
     CCP: mkFp('CCP', '中国共産党紅軍', '紅軍', 'ALLIES', 1935, 25, 0, 1, [2500, 5500, 9500, 9000, 2500], '華北・華中の後方地域で遊撃戦を展開し、日本軍の補給線を攪乱する。', { warWithJapanYear: 1937 }),
     MAN: mkFp('MAN', '満州国軍', '満州国軍', 'AXIS', 1935, 40, 1, 1, [6000, 6000, 11000, 9000, 5500], '鞍山製鉄・撫順炭鉱人造石油・奉天造兵廠など満州の重工業で日満経済ブロックを支える。', { warWithAlliesYear: 1941 }),
     TH:  mkFp('TH',  'シャム王国軍（タイ）', 'シャム軍', 'AXIS', 1935, 28, 1, 1, [5000, 4500, 10000, 8000, 3500], '東南アジアの要衝バンコク・クラ地峡を押さえ、ビルマ・マレー方面の兵站を担う。', { warWithAlliesYear: 1942 }),
-    FR:  mkFp('FR',  'フランス領インドシナ', '仏印軍', 'ALLIES', 1935, 22, 0, 0, [4000, 3500, 7000, 6000, 3000], 'ハノイ総督府とサイゴン・カムラン湾を擁する仏領インドシナ。援蒋ルート（滇越鉄道）の入口を押さえる。', { warWithJapanYear: 1941 }),
+    FR: mkFp('FR', 'フランス領インドシナ', '仏印軍', 'ALLIES', 1935, 22, 0, 1, [4000, 3500, 7000, 6000, 3000], 'ハノイ総督府とサイゴン・カムラン湾を擁する仏領インドシナ。援蒋ルート（滇越鉄道）の入口を押さえる。', { warWithJapanYear: 1941 }),
     SU:  mkFp('SU',  'ソビエト連邦（極東軍・太平洋艦隊）', 'ソ連軍', 'NEUTRAL', 1935, 120, 3, 2, [12000, 11000, 16000, 14000, 9000], 'ウラジオストク・ハバロフスクを拠点とする極東軍と太平洋艦隊。1935年は中立だが、国境紛争と1945年8月の対日参戦が北方の脅威となる。', { warWithJapanYear: 1945 })
   };
 
@@ -795,12 +795,12 @@
     const after = (ym) => ym && (y > ym[0] || (y === ym[0] && m > ym[1]));
     if (pr.domesticCopy) {
       if (before(pr.domesticFrom)) return false;
-      const done = st?.chinaProcurement?.deliveredByKey?.[`${entry.weaponKey || entry.airKey}_domestic`] || 0;
+      const done = (st?.chinaProcurement?.deliveredByKey?.[`${entry.weaponKey || entry.airKey}_domestic`] || 0) + (st?.chinaProcurement?.reservedByKey?.[`${entry.weaponKey || entry.airKey}_domestic`] || 0);
       return !pr.domesticCap || done < pr.domesticCap;
     }
     if (after(pr.until)) return false;
     if (pr.totalCap) {
-      const done = st?.chinaProcurement?.deliveredByKey?.[entry.weaponKey || entry.airKey] || 0;
+      const done = (st?.chinaProcurement?.deliveredByKey?.[entry.weaponKey || entry.airKey] || 0) + (st?.chinaProcurement?.reservedByKey?.[entry.weaponKey || entry.airKey] || 0);
       if (done >= pr.totalCap) return false;
     }
     return true;
@@ -1220,7 +1220,7 @@
         airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4), portLv, isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
-        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
+        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
         population: (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0,
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);

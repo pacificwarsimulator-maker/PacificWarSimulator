@@ -173,7 +173,7 @@ try {
     JSON.stringify(initial.map((i) => i.id)));
   check('今やるべきこと: 平時の初期配備で前線補給・禁輸・判断の誤警告が出ない',
     !initial.some((i) => ['front-supply', 'embargo', 'decision-pending', 'decision-held', 'formation-idle'].includes(i.id)));
-  stTodo.factions.JP.activeResearchKeys = ['x', 'y', 'z'];
+  stTodo.factions.JP.activeResearchKeys = ['x', 'y', 'z', 'w', 'v'];
   stTodo.factoryQueue = [{ baseId: 'tokyo' }];
   stTodo.currentTurn = 10;
   check('今やるべきこと: 研究枠と工場を埋めると該当警告が消える',
@@ -236,17 +236,161 @@ try {
     return !f.unlockedTechs.includes('us_wpn_sbd3');
   })());
   const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  const batavia = stG.bases.find((b) => b.id === 'batavia' || b.id === 'jakarta');
+  const batavia = stG.bases.find((b) => b.id === 'jakarta');
   const beforeEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || u.manpower || 0), 0);
   stG.eraYear = 1941; stG.eraMonth = 12;
   globalThis.SolomonHistorical.processGarrisonGrowth(stG, []);
+  const smoothedEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
+  for (let i = 0; i < 40; i++) globalThis.SolomonHistorical.processGarrisonGrowth(stG, []);
   const afterEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
-  check('守備成長: 1941年12月に蘭印守備定員が成長する', afterEst > beforeEst * 1.5, `${beforeEst}->${afterEst}`);
+  check('守備成長: jakartaは平滑化しつつ15,000を超えず到達する',
+    smoothedEst > beforeEst && smoothedEst < 15000 && afterEst <= 15000 && afterEst >= 14000,
+    `${beforeEst}->${smoothedEst}->${afterEst}`);
   const sing = stG.bases.find((b) => b.id === 'singapore');
   check('守備成長: 前進派遣が編成ジョブ経由で開始される',
     (stG.facilityQueue || []).some((q) => q.kind === 'unitFormation' && q.baseId === 'singapore')
     || Boolean(stG.historical.garrisonDispatchDone && Object.keys(stG.historical.garrisonDispatchDone).length),
     JSON.stringify(stG.historical.garrisonDispatchDone));
+
+  // --- 監査修正回帰 ---
+  const hist = globalThis.SolomonHistorical;
+  check('監査: TH守備第一段階は1940-10', JSON.stringify(hist.GARRISON_GROWTH.TH[0]) === JSON.stringify([1940, 10, 1.35]),
+    JSON.stringify(hist.GARRISON_GROWTH.TH[0]));
+  check('監査: FR研究枠表示は1', world.STRATEGIC_FACTION_PROFILES.FR.researchSlots === 1);
+  // 分割合併保存
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const base = st.bases.find((b) => b.id === 'jakarta');
+    base.groundUnits.forEach((u) => { u.garrisonBaseEst = u.establishment || u.manpower || 0; u.skilledInvested = 1000; });
+    const u0 = base.groundUnits[0];
+    u0.abstractEquipment = { bofors_40mm: 5 };
+    u0.equipment = { ...(u0.equipment || {}), bofors_40mm: 10 };
+    const sum = (units, k) => units.reduce((a, u) => a + (u[k] || 0), 0);
+    const before = { est: sum(base.groundUnits, 'garrisonBaseEst'), skilled: sum(base.groundUnits, 'skilledInvested') };
+    const split = globalThis.SolomonGround.splitUnitByBranch(base, u0.id);
+    const afterSplit = { est: sum(base.groundUnits, 'garrisonBaseEst'), skilled: sum(base.groundUnits, 'skilledInvested') };
+    check('監査: 分割でgarrisonBaseEst/skilledInvested按分保存',
+      Math.abs(before.est - afterSplit.est) <= base.groundUnits.length
+      && Math.abs(before.skilled - afterSplit.skilled) <= base.groundUnits.length,
+      JSON.stringify({ before, afterSplit, split: Boolean(split) }));
+    const units = base.groundUnits.filter((u) => u.owner === 'NL');
+    if (units.length >= 2) {
+      units[1].category = units[0].category;
+      units[1].garrisonGrowth = 123;
+      const estBefore = sum(units, 'garrisonBaseEst');
+      const r = hist.mergeGroundUnits(st, base.id, units[0].id);
+      check('監査: 合併でgarrisonBaseEst比例保存・garrisonGrowth移行',
+        r.ok && Math.abs(sum(base.groundUnits.filter((u) => u.owner === 'NL'), 'garrisonBaseEst') - estBefore) <= 2
+        && (units[0].garrisonGrowth || 0) > 0, JSON.stringify({ r, estBefore, estAfter: sum(base.groundUnits.filter((u) => u.owner === 'NL'), 'garrisonBaseEst'), growth: units[0].garrisonGrowth }));
+    }
+  })();
+  // 敵同居延期
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const base = st.bases.find((b) => b.id === 'jakarta');
+    st.eraYear = 1941; st.eraMonth = 12;
+    const est0 = base.groundUnits.reduce((a, u) => a + (u.establishment || 0), 0);
+    st.declaredWars = [...(st.declaredWars || []), { a: 'JP', b: 'NL' }];
+    base.groundUnits.push({ id: 'enemy_probe', name: '敵部隊', owner: 'JP', category: 'infantry', manpower: 500, orgPct: 100, equipment: {} });
+    hist.processGarrisonGrowth(st, []);
+    const est1 = base.groundUnits.filter((u) => u.owner === 'NL').reduce((a, u) => a + (u.establishment || 0), 0);
+    check('監査: 敵同居で守備成長延期', est1 === est0, `${est0}->${est1}`);
+  })();
+  // 抽象装備: 未解禁・候補なし上限・返納分離
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const tpl = { manpower: 6000, equipment: { artillery: 24, armor: 12 } };
+    const r = hist.resolveFormationEquipment(st, 'NL', tpl);
+    const abstractKeys = Object.keys(r.equipmentAbstract || {});
+    const groundTypes = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    const lockedGranted = abstractKeys.filter((k) => {
+      const req = groundTypes[k]?.build?.reqTech;
+      return req && !(st.factions.NL?.unlockedTechs || []).includes(req);
+    });
+    check('監査: 未解禁兵器を抽象給付しない', lockedGranted.length === 0, lockedGranted.join(','));
+    const pool = stock.getFactionStockpile(st, 'NL');
+    const beforePool = JSON.stringify(pool.weapons);
+    hist.returnEquipmentToPool(st, 'NL', r.equipment, 1, r.equipmentAbstract);
+    const returned = Object.entries(pool.weapons).reduce((a, [k, v]) => a + v - (JSON.parse(beforePool)[k] || 0), 0);
+    const realTotal = Object.entries(r.equipment).reduce((a, [k, v]) => a + v - (r.equipmentAbstract[k] || 0), 0);
+    check('監査: 返納は実プール分のみ（抽象分は実在庫化しない）', returned === realTotal, `${returned} vs real ${realTotal}`);
+  })();
+  // LEGACY一度だけ
+  (() => {
+    const f = { unlockedTechs: [], unlockedDoctrines: [], techProgress: {}, activeResearchKeys: [], techBonuses: {}, doctrine: { formationBonuses: {} } };
+    tree.ensureFactionProgression(f, 'US', 1944);
+    f.unlockedTechs.push('us_air_navy_priority');
+    tree.ensureFactionProgression(f, 'US', 1944);
+    check('監査: LEGACY無料カスケード停止（移行後研究で後継が無料解禁されない）',
+      !f.unlockedTechs.includes('us_wpn_f6f5'), f.unlockedTechs.join(','));
+  })();
+  // 研究繰越: 次ターン新規のみ・失効
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const f = st.factions.JP;
+    tree.ensureFactionProgression(f, 'JP', 1935);
+    f.researchCarryQueue = [{ days: 20, forTurn: (st.currentTurn || 1) + 1, slot: 0 }, { days: 99, forTurn: 1, slot: 1 }];
+    tree.ensureFactionProgression(f, 'JP', 1935);
+    check('監査: 繰越セーブ正規化（上限30・不正除去）',
+      f.researchCarryQueue.every((e) => e.days <= 30), JSON.stringify(f.researchCarryQueue));
+  })();
+  // 中国予約/納入分離
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const cnBase = st.bases.find((b) => b.owner === 'CN' && (b.industry?.militaryFactory || 0) > 0)
+      || st.bases.find((b) => b.owner === 'CN');
+    cnBase.industry = { ...(cnBase.industry || {}), militaryFactory: Math.max(2, cnBase.industry?.militaryFactory || 0) };
+    ['aluminum', 'iron', 'avgas', 'ammo', 'diesel'].forEach((k) => { cnBase[k] = 9999; });
+    const cat = world.getAvailableGroundCatalog(st, 'CN').filter((c) => c.procurement?.totalCap);
+    if (cat.length) {
+      const entry = cat[0];
+      const r = stock.startFactoryProduction(st, cnBase, 'ground', entry.weaponKey, 'CN');
+      const cp = st.chinaProcurement;
+      check('監査: 中国生産は予約計上し納入と分離',
+        !r.ok || ((cp.reservedByKey[entry.weaponKey] || 0) === r.job.lotSize
+          && !(cp.deliveredByKey[entry.weaponKey] > 0 && r.job.lotSize > 0 && cp.deliveredByKey[entry.weaponKey] === r.job.lotSize && !cp.reservedByKey[entry.weaponKey])),
+        JSON.stringify({ ok: r.ok, reserved: cp?.reservedByKey, delivered: cp?.deliveredByKey }));
+    } else check('監査: 中国生産は予約計上し納入と分離', true, '候補なし');
+  })();
+  // セーブ旧形式正規化
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.factoryQueue = [{ baseId: 'tokyo', itemKey: 'zero_21', lotSize: 'x' }, null, { foo: 1 }];
+    st.stockpileBySide = { US: { aircraft: { f4f4: -3, pby: 5.7 }, weapons: null } };
+    const raw = api.exportStrategicSaveData(st);
+    const back = api.importStrategicSaveData(raw);
+    check('監査: 旧セーブ工場ジョブ・全陣営プール正規化',
+      back.factoryQueue.length === 1 && back.factoryQueue[0].owner === 'JP' && back.factoryQueue[0].lotSize > 0
+      && back.stockpileBySide.US.aircraft.pby === 5 && !back.stockpileBySide.US.aircraft.f4f4,
+      JSON.stringify({ q: back.factoryQueue, pool: back.stockpileBySide.US }));
+  })();
+  // 研究候補0警告抑制
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    api.ensureFactionProgression(st.factions.JP, 'JP', 1935);
+    st.factions.JP.activeResearchKeys = [];
+    st.factions.JP.unlockedTechs = ['__all__'];
+    // 全ノード解禁相当にする
+    const tabs = ['weapon_naval', 'weapon_air', 'weapon_land', 'industry', 'doctrine'];
+    const all = tabs.flatMap((t) => api.getTreeNodesByTab('JP', t).map((n) => n.key));
+    st.factions.JP.unlockedTechs = all;
+    st.factions.JP.unlockedDoctrines = all;
+    const items = globalThis.SolomonStrategicUI.buildStaffTodoItems(st);
+    check('監査: 研究候補0で枠空き警告抑制', !items.some((i) => i.id === 'research-free'),
+      JSON.stringify(items.map((i) => i.id)));
+  })();
+  // 派遣期限・プレイヤー自動消費なし（ログ通知）
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const logs = [];
+    st.eraYear = 1943; st.eraMonth = 6; // シンガポール派遣期限(1941-12+18ヶ月)超過後
+    hist.processGarrisonGrowth(st, logs);
+    const singJobs = (st.facilityQueue || []).filter((q) => q.kind === 'unitFormation' && q.baseId === 'singapore' && q.owner === 'JP');
+    check('監査: プレイヤー陣営へ前進派遣を自動編成しない', singJobs.length === 0,
+      JSON.stringify(st.historical.garrisonDispatchDone));
+  })();
 } catch (e) { check('生産統一・研究・守備回帰', false, e.stack); }
 
 };

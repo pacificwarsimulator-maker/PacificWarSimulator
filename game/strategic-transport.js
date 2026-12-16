@@ -19,7 +19,7 @@
   if (!cp.credit || typeof cp.credit!== 'object') cp.credit = {};
   ['import', 'aidSU', 'aidUS', 'ccpAid'].forEach((k) => { cp.credit[k] = Number.isFinite(cp.credit[k])? Math.max(0, Math.min(2, cp.credit[k])): 0;});
   // 旧セーブ正規化: 文字列・負数・NaN を有限非負へ（文字列連結で累計が壊れる事故防止）
-  ['totals', 'deliveredByKey'].forEach((bucket) => {
+  ['totals', 'deliveredByKey', 'reservedByKey'].forEach((bucket) => {
   if (!cp[bucket] || typeof cp[bucket]!== 'object') cp[bucket] = {};
   Object.keys(cp[bucket]).forEach((k) => { cp[bucket][k] = finiteNonNeg(cp[bucket][k]);});
   });
@@ -47,6 +47,7 @@
   function procurementCandidates(strategicState, kind, owner, mode, dateInfo, routeIds = null) {
   const types = kind === 'air'? (global.SolomonAircraft?.AIRCRAFT_TYPES || {}): (global.SolomonGround?.GROUND_WEAPON_TYPES || {});
   const delivered = strategicState?.chinaProcurement?.deliveredByKey || {};
+  const reserved = strategicState?.chinaProcurement?.reservedByKey || {};
   return Object.entries(types).filter(([key, sp]) => {
   const pr = sp.procurement;
   if (!pr || pr.mode!== mode) return false;
@@ -57,7 +58,7 @@
   if ((sp.build?.minYear || 1935) > dateInfo.year) return false;
   if (routeIds && pr.routes &&!pr.routes.some((r) => routeIds.includes(r))) return false;
   // 総数上限（史実総数×スケール）。到達した機種は候補から外れる
-  if (pr.totalCap && finiteNonNeg(delivered[key]) >= pr.totalCap) return false;
+  if (pr.totalCap && finiteNonNeg(delivered[key]) + finiteNonNeg(reserved[key]) >= pr.totalCap) return false;
   return true;
   }).map(([key, sp]) => ({ key, sp, weight: sp.procurement.weight || 1}));
   }
@@ -83,8 +84,10 @@
   const sp = global.SolomonGround?.GROUND_WEAPON_TYPES?.[key];
   const allowedCats = EQUIP_UNIT_CATEGORIES[sp?.category] || null;
   const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
-  const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter((b) => b && b.owner === owner),
-  ...(opts.strictDests ? [] : (strategicState.bases || []).filter((b) => b.owner === owner && !destBaseIds.includes(b.id))
+  const deployable = (b) => b && b.owner === owner && !b.groundBattle?.active
+  && !global.SolomonHistorical?.hostilePresentAt?.(strategicState, b, owner);
+  const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter(deployable),
+  ...(opts.strictDests ? [] : (strategicState.bases || []).filter((b) => deployable(b) && !destBaseIds.includes(b.id))
   .sort((a, b) => (b.population || 0) - (a.population || 0)))];
   let left = count;
   for (const dest of ordered) {
@@ -96,15 +99,17 @@
   if (left <= 0) break;
   if (!unit.equipment) unit.equipment = {};
   const add = Math.min(left, equipCapOf(unit) - equipHeldOf(unit));
-  if (add > 0) { unit.equipment[key] = finiteNonNeg(unit.equipment[key]) + add; left -= add;}
+  if (add > 0) { unit.equipment[key] = finiteNonNeg(unit.equipment[key]) + add; left -= add;
+  global.SolomonStrategicStockpile?.recalcEquipmentFill?.(unit);}
   }
   }
-  if (left > 0 && owner === (strategicState.playerSide || 'JP')) {
-  // プレイヤー陣営のみ国家備蓄プールへ（AI陣営のプールは使われないためクレジット保持に回す）
-  if (!strategicState.stockpile) strategicState.stockpile = { aircraft: {}, weapons: {}};
-  if (!strategicState.stockpile.weapons) strategicState.stockpile.weapons = {};
-  strategicState.stockpile.weapons[key] = finiteNonNeg(strategicState.stockpile.weapons[key]) + left;
-  left = 0;
+  if (left > 0) {
+  // 余剰は所有者プールへ（上限240で無制限蓄積を防ぐ）
+  const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner);
+  if (pool) {
+  const add = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.weapons[key])));
+  if (add > 0) { pool.weapons[key] = finiteNonNeg(pool.weapons[key]) + add; left -= add; }
+  }
   }
   return count - left;
   }
@@ -112,21 +117,33 @@
   function deliverAircraft(strategicState, owner, destBaseIds, key, count) {
   const airApi = global.SolomonAircraft;
   const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
-  const usable = (b) => b && b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield';
+  const usable = (b) => b && b.owner === owner && (b.airbaseLv || 0) > 0 && b.airType === 'airfield'
+  && !b.groundBattle?.active && !global.SolomonHistorical?.hostilePresentAt?.(strategicState, b, owner);
   const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter(usable),
   ...(strategicState.bases || []).filter((b) => usable(b) &&!destBaseIds.includes(b.id))
   .sort((a, b) => (b.airbaseLv || 0) - (a.airbaseLv || 0))];
   let left = count;
+  // 搭乗員0/欠落では直接配備せず余剰プールへ回す
+  let directDeployed = 0;
+  let crewRoom = global.SolomonStrategicStockpile?.aircrewSupportedDeploy
+  ? global.SolomonStrategicStockpile.aircrewSupportedDeploy(strategicState, owner) : 0;
   for (const dest of ordered) {
-  if (left <= 0) break;
+  if (left <= 0 || crewRoom <= 0) break;
   airApi?.initBaseAirUnits?.(dest);
   const cap = (dest.airbaseLv || 1) * 24;
   const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
-  const add = Math.max(0, Math.min(left, cap - cur));
-  if (add > 0) { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; left -= add;}
+  const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
+  if (add > 0) { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; left -= add; crewRoom -= add; directDeployed += add;}
+  }
+  if (left > 0) {
+  const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner);
+  if (pool) {
+  const add = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.aircraft[key])));
+  if (add > 0) { pool.aircraft[key] = finiteNonNeg(pool.aircraft[key]) + add; left -= add; }
+  }
   }
   const delivered = count - left;
-  if (delivered > 0) global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, delivered);
+  if (directDeployed > 0) global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, directDeployed);
   return delivered;
   }
   function recordDelivery(cp, channel, kind, pick, delivered) {
@@ -849,7 +866,7 @@
         const pick = pickWeighted(useAir ? air : ground);
         if (!pick) return null;
         const capLeft = pick.sp.procurement.totalCap
-          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key]) - finiteNonNeg(cp.reservedByKey?.[pick.key])) : Infinity;
         const lot = Math.min(capLeft, Math.max(1, Math.round((pick.sp.build?.lotSize || 4) * 0.75)));
         const delivered = useAir
           ? deliverAircraft(strategicState, 'CN', ['nanjing', 'guangzhou', 'wuhan', 'chongqing'], pick.key, Math.min(6, lot))
@@ -863,7 +880,7 @@
         const pick = pickWeighted(procurementCandidates(strategicState, 'ground', 'CN', 'aid', dateInfo, st.suRoutes));
         if (!pick) return null;
         const capLeft = pick.sp.procurement.totalCap
-          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key]) - finiteNonNeg(cp.reservedByKey?.[pick.key])) : Infinity;
         const delivered = deliverGroundEquipment(strategicState, 'CN', ['lanzhou', 'xian', 'chongqing'], pick.key,
           Math.min(capLeft, pick.sp.build?.lotSize || 4));
         return { kind: 'ground', pick, delivered };
@@ -879,7 +896,7 @@
         const pick = pickWeighted(cands);
         if (!pick) return null;
         const capLeft = pick.sp.procurement.totalCap
-          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key])) : Infinity;
+          ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key]) - finiteNonNeg(cp.reservedByKey?.[pick.key])) : Infinity;
         const dests = pick.sp.procurement.burmaIndiaOnly ? ['kunming', 'chongqing'] : ['kunming', 'chongqing', 'guangzhou'];
         const delivered = deliverGroundEquipment(strategicState, 'CN', dests, pick.key,
           Math.min(capLeft, pick.sp.build?.lotSize || 4), { strictDests: Boolean(pick.sp.procurement.burmaIndiaOnly) });
@@ -923,7 +940,7 @@
         : !st.usRoutes.length ? '停止（援蒋ルート遮断／未開始）'
         : !hasUS ? '契約終了（対象兵器なし）'
         : `納入中（${st.usRoutes.map(routeName).join('・')}）`,
-      totals: cp.totals, deliveredByKey: cp.deliveredByKey,
+      totals: cp.totals, deliveredByKey: cp.deliveredByKey, reservedByKey: cp.reservedByKey,
       modeLabel: PROCUREMENT_MODE_LABEL
     };
   }

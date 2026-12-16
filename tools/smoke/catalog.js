@@ -2215,11 +2215,11 @@ try {
   stFull.bases.forEach((b) => { (b.groundUnits || []).forEach((u) => { u.equipment = { cn_zb26_lmg: 999 }; });
     if ((b.airbaseLv || 0) > 0) b.airUnits = { hawk_2: (b.airbaseLv || 1) * 24 }; });
   for (let i = 0; i < 300; i++) transport.processChinaProcurement(stFull, { year: 1936, month: 6 }, []);
-  check('中国監査: 納入先満杯でも800名部隊が湧かずクレジット保持',
+  check('中国監査: 納入先満杯でも800名部隊が湧かず余剰は所有者プール上限内',
     stFull.bases.flatMap((b) => b.groundUnits || []).length === unitCountBefore
-    && !(stFull.chinaProcurement.totals.import > 0)
-    && stFull.chinaProcurement.credit.import <= 0.99 + 1e-9,
-    `units=${unitCountBefore} credit=${stFull.chinaProcurement.credit.import}`);
+    && Object.values(stFull.stockpileBySide?.CN?.weapons || {}).every((v) => v <= 240)
+    && Object.values(stFull.stockpileBySide?.CN?.aircraft || {}).every((v) => v <= 240),
+    `units=${unitCountBefore} credit=${stFull.chinaProcurement.credit.import} pool=${JSON.stringify(stFull.stockpileBySide?.CN)}`);
   // 総数上限: CV-35等は上限で止まる
   const stCapTotal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   stCapTotal.chinaProcurement = { credit: {}, totals: {}, deliveredByKey: { cn_cv35: 20 }, status: {} };

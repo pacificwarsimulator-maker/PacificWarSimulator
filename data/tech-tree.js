@@ -433,8 +433,8 @@
   }
 
   function getMaxResearchSlots(factionState, side = 'JP') {
-    // 基礎枠は陣営プロファイル（JP2/US3/UK・DE2/小国1）＋研究ボーナス、最大4枠。
-    // プロファイル0の仏印も永久凍結しないよう最低1枠を保証する。
+    // 基礎枠は陣営プロファイル（JP3/US3/UK2/DE2/SU2/他1）＋研究ボーナス、最大5枠。
+    // 最低1枠を保証する（仏印も基礎1枠）。
     const profileSlots = global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[side]?.researchSlots;
     const baseSlots = Number.isFinite(profileSlots) ? profileSlots : (getTreeBaseSide(side) === 'US' ? 3 : 2);
     return Math.max(1, Math.min(5, baseSlots + (factionState?.techBonuses?.researchSlotsBonus || 0)));
@@ -474,15 +474,22 @@
     const defs = TECH_TREE_DEFS[baseSide] || [];
     const defByKey = new Map(defs.map((n) => [n.key, n]));
     const unlockedSet = new Set(factionState.unlockedTechs);
-    [...unlockedSet].forEach((k) => (LEGACY_GRANTS[k] || []).forEach((g) => { const gn = defByKey.get(g); if (gn && eraYear >= (gn.minYear || 0)) unlockedSet.add(g); })); // 移行付与は設計開始年到達後のみ（早解禁防止）
-    // 研究済みノードの前提は失わない（系譜接続の追加で旧セーブを壊さない）。
+    // 移行付与は一度だけ（通常研究で基礎ノードを取るたびに兵器が無料解禁される
+    // カスケードを停止）。設計開始年到達後のみ付与し、前提閉包も移行時かつ
+    // 前提の設計開始年到達分に限る。既に解禁済みの分はそのまま保持する。
+    const legacyMigration =!factionState.legacyGrantsApplied;
+    if (legacyMigration) {
+    [...unlockedSet].forEach((k) => (LEGACY_GRANTS[k] || []).forEach((g) => { const gn = defByKey.get(g); if (gn && eraYear >= (gn.minYear || 0)) unlockedSet.add(g);}));
     let grew = true;
     while (grew) {
-      grew = false;
-      [...unlockedSet].forEach((k) => (defByKey.get(k)?.prereq || []).forEach((pk) => {
-        if (defByKey.has(pk) && !unlockedSet.has(pk) && (hadUnlockedTechs || (defByKey.get(pk).minYear || 0) < eraYear)) { unlockedSet.add(pk); grew = true; }
-      }));
+    grew = false;
+    [...unlockedSet].forEach((k) => (defByKey.get(k)?.prereq || []).forEach((pk) => {
+    if (defByKey.has(pk) &&!unlockedSet.has(pk) && (defByKey.get(pk).minYear || 0) < eraYear) { unlockedSet.add(pk); grew = true;}
+    }));
     }
+    factionState.legacyGrantsApplied = true;
+    }
+    void hadUnlockedTechs;
     // 排他分岐を両方取得した旧セーブは、定義順で先の路線を残して是正する。
     const keptExclusive = new Set();
     factionState.unlockedTechs = defs.filter((n) => unlockedSet.has(n.key)).map((n) => n.key).filter((k) => {
@@ -497,11 +504,22 @@
       pruned = false;
       const have = new Set(factionState.unlockedTechs);
       factionState.unlockedTechs = factionState.unlockedTechs.filter((k) => {
+        // 設計開始年未到達の解禁（後年セーブ等）は前提欠落でも保持する
+        if ((defByKey.get(k)?.minYear || 0) > eraYear) return true;
         const missing = (defByKey.get(k)?.prereq || []).some((pk) => defByKey.has(pk) && !have.has(pk));
         if (missing) pruned = true;
         return !missing;
       });
     }
+    // 繰越正規化: 旧 researchOverflowDays（単一値）は失効させ、枠別キューへ一本化
+    if (!Array.isArray(factionState.researchCarryQueue)) factionState.researchCarryQueue = [];
+    factionState.researchCarryQueue = factionState.researchCarryQueue
+    .filter((e) => e && Number.isFinite(e.days) && e.days > 0 && Number.isFinite(e.forTurn))
+    .map((e) => ({ days: Math.min(30, Math.max(0, e.days)), forTurn: Math.round(e.forTurn), slot: Number.isFinite(e.slot)? Math.max(0, Math.round(e.slot)): 0}))
+    .slice(-10);
+    delete factionState.researchOverflowDays;
+    if (!Array.isArray(factionState.researchPrevActiveKeys)) factionState.researchPrevActiveKeys = [...(factionState.activeResearchKeys || [])];
+    factionState.researchPrevActiveKeys = factionState.researchPrevActiveKeys.filter((k) => typeof k === 'string');
     recalculateFactionModifiers(factionState, side);
     // 凍結・無効な研究指定は枠を占有しないよう除去する。
     const maxSlots = getMaxResearchSlots(factionState, side);
@@ -1240,11 +1258,33 @@
     NUKE_ANCESTORS[bs] = set;
   });
   const CORE_WEAPON_NODES = new Set([
-    'jp_wpn_zero_11', 'jp_wpn_zero_21', 'jp_wpn_val', 'jp_wpn_kate', 'jp_wpn_betty',
-    'jp_wpn_ki27', 'jp_wpn_ki43', 'jp_wpn_ki84', 'jp_wpn_chiha', 'jp_wpn_soryu', 'jp_wpn_shimakaze',
-    'us_wpn_f4f3', 'us_wpn_f4f4', 'us_wpn_f6f3', 'us_wpn_f4u1', 'us_wpn_sbd3', 'us_wpn_tbf',
-    'us_wpn_b17e', 'us_wpn_b29', 'us_wpn_p51b', 'us_wpn_sherman', 'us_wpn_cleveland', 'us_wpn_baltimore'
+  'jp_wpn_zero_11', 'jp_wpn_zero_21', 'jp_wpn_zero_52', 'jp_wpn_val', 'jp_wpn_kate', 'jp_wpn_betty',
+  'jp_wpn_ki27', 'jp_wpn_ki43', 'jp_wpn_ki84', 'jp_wpn_shidenkai', 'jp_wpn_a7m', 'jp_wpn_b7a',
+  'jp_wpn_chiha', 'jp_wpn_soryu', 'jp_wpn_shimakaze',
+  'us_wpn_f4f3', 'us_wpn_f4f4', 'us_wpn_f6f3', 'us_wpn_f6f5', 'us_wpn_f4u1', 'us_wpn_f4u1d', 'us_wpn_f8f',
+  'us_wpn_sbd3', 'us_wpn_sbd5', 'us_wpn_sb2c', 'us_wpn_tbf',
+  'us_wpn_b17e', 'us_wpn_b17g', 'us_wpn_b29', 'us_wpn_p51b', 'us_wpn_p51d',
+  'us_wpn_sherman', 'us_wpn_m4a3_76', 'us_wpn_cleveland', 'us_wpn_baltimore'
   ]);
+  // 優先路線の将来価値伝播: 子孫に基幹兵器を多く抱えるノード（路線ノード等）を評価する
+  const CORE_DESCENDANTS = {};
+  ['JP', 'US'].forEach((bs) => {
+  const children = {};
+  (TECH_TREE_DEFS[bs] || []).forEach((n) => (n.prereq || []).forEach((pk) => { (children[pk] = children[pk] || []).push(n.key);}));
+  const memo = {};
+  const countCore = (k, seen) => {
+  if (memo[k]!== undefined) return memo[k];
+  if (seen.has(k)) return 0;
+  seen.add(k);
+  let total = 0;
+  (children[k] || []).forEach((c) => { total += (CORE_WEAPON_NODES.has(c)? 1: 0) + countCore(c, seen);});
+  seen.delete(k);
+  memo[k] = total;
+  return total;
+  };
+  CORE_DESCENDANTS[bs] = {};
+  (TECH_TREE_DEFS[bs] || []).forEach((n) => { CORE_DESCENDANTS[bs][n.key] = countCore(n.key, new Set());});
+  });
   function scoreAiTechNode(node, baseSide, fState = null, eraYear = 1942, side = baseSide) {
     const isWeapon = String(node.tab || '').startsWith('weapon_') || isWeaponNode(node);
     let score = 100 - (node.tier || 0) * (isWeapon ? 2 : 6);
@@ -1269,7 +1309,10 @@
     if (CORE_WEAPON_NODES.has(node.key)) score += 55;
     if (isWeapon) score += 42;
     score += Math.min(48, (LEADS_TO_COUNT[baseSide]?.[node.key] || 0) * 10); // 後続の将来価値を伝播
-    score += Math.min(80, Math.max(0, eraYear - (node.minYear || eraYear)) * 10); // 遅れている史実兵器を優先
+    score += Math.min(60, (CORE_DESCENDANTS[baseSide]?.[node.key] || 0) * 15); // 優先路線→基幹後継型の価値伝播
+    // 派生型・基幹後継型の遅れは強く拾う（短期開発が何年も後回しにならないよう）
+    const isDerivative = CORE_WEAPON_NODES.has(node.key) || (node.requiredDays || 999) <= 210;
+    score += Math.min(isDerivative? 110: 80, Math.max(0, eraYear - (node.minYear || eraYear)) * (isDerivative? 16: 10));
     score += Math.max(0, 30 - (node.requiredDays || 300) / 30); // 派生型など短期開発を拾う
     const progress = fState?.techProgress?.[node.key] || 0;
     if (progress > 0) score += 25 + Math.min(35, (progress / Math.max(1, node.requiredDays || 1)) * 45); // 継続ボーナス
@@ -1315,10 +1358,22 @@
       if (isAI) {
         const sorted = availNodes.slice().sort((a, b) => scoreAiTechNode(b, baseSide, fState, eraYear, side) - scoreAiTechNode(a, baseSide, fState, eraYear, side));
         targetNodes = pickWithoutExclusiveConflict(sorted);
-        // カテゴリ枠（ソフト）: 3枠以上では基礎技術を最低1枠確保し基礎枝の飢餓を防ぐ
-        if (maxSlots >= 3 && targetNodes.length && targetNodes.every((n) => isWeaponNode(n))) {
-          const baseNode = sorted.find((n) => !isWeaponNode(n) && !(n.mutuallyExclusive || []).some((ex) => targetNodes.some((p) => p.key === ex)));
-          if (baseNode) targetNodes[targetNodes.length - 1] = baseNode;
+        // カテゴリ枠（ソフト）: 2枠以上で基礎技術を最低1枠回す。空き枠へ追加し、
+        // 進行中の研究は置換しない（新規に拾った最低位だけ差し替える）。
+        if (maxSlots >= 2 && targetNodes.length && targetNodes.every((n) => isWeaponNode(n))) {
+        const baseNode = sorted.find((n) =>!isWeaponNode(n) &&!targetNodes.includes(n)
+        &&!(n.mutuallyExclusive || []).some((ex) => targetNodes.some((p) => p.key === ex)));
+        if (baseNode) {
+        if (targetNodes.length < maxSlots) targetNodes.push(baseNode);
+        else {
+        const prevActive = new Set(fState.researchPrevActiveKeys || []);
+        for (let i = targetNodes.length - 1; i >= 0; i--) {
+        if (!prevActive.has(targetNodes[i].key) &&!(fState.techProgress?.[targetNodes[i].key] > 0)) {
+        targetNodes[i] = baseNode; break;
+        }
+        }
+        }
+        }
         }
         fState.activeResearchKeys = targetNodes.map((n) => n.key);
       } else if (Array.isArray(fState.activeResearchKeys) && fState.activeResearchKeys.length > 0) {
@@ -1326,24 +1381,36 @@
         targetNodes = pickWithoutExclusiveConflict(ordered);
       }
 
+      // 繰越は枠別キュー: 完了枠の超過分は次ターンの新規研究へ1件ずつ加算し、
+      // 次ターンに新規指定がなければ失効する（継続研究への流用・上書き消失を防ぐ）。
+      const turnNow = battleState.currentTurn || 1;
+      const prevActiveKeys = new Set(fState.researchPrevActiveKeys || []);
+      const usableCarry = (fState.researchCarryQueue || []).filter((e) => e.forTurn === turnNow)
+        .sort((a, b) => (a.slot || 0) - (b.slot || 0));
+      fState.researchCarryQueue = [];
+      const carryByKey = {};
+      targetNodes.filter((n) => !prevActiveKeys.has(n.key)).forEach((n, i) => {
+        if (usableCarry[i]) carryByKey[n.key] = Math.min(30, usableCarry[i].days);
+      });
       // 1件ずつ排他を再判定する（同ターンに排他両分岐が完了しない）。
-      targetNodes.forEach((node) => {
+      targetNodes.forEach((node, slotIdx) => {
         if (fState.unlockedTechs.includes(node.key) || isNodeLockedByExclusion(fState, node)) {
           fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key);
           return;
         }
-        const carry = Math.min(30, Math.max(0, fState.researchOverflowDays || 0));
-        if (carry > 0) fState.researchOverflowDays = 0;
+        const carry = carryByKey[node.key] || 0;
         const curDays = (fState.techProgress[node.key] || 0) + elapsedDays * effMul + carry;
         fState.techProgress[node.key] = Number(curDays.toFixed(1));
         if (curDays >= node.requiredDays) {
-          fState.researchOverflowDays = Math.min(30, curDays - node.requiredDays); // 超過進捗を次研究へ繰越
+          const overflow = Math.min(30, curDays - node.requiredDays);
+          if (overflow > 0) fState.researchCarryQueue.push({ days: Number(overflow.toFixed(1)), forTurn: turnNow + 1, slot: slotIdx });
           fState.unlockedTechs.push(node.key);
           fState.activeResearchKeys = (fState.activeResearchKeys || []).filter((k) => k !== node.key && !(node.mutuallyExclusive || []).includes(k));
           recalculateFactionModifiers(fState, side);
           if (side === playerSide) logs.push(`【技術開発完了】${node.name}の実用化に成功しました（${node.desc}）！`);
         }
       });
+      fState.researchPrevActiveKeys = targetNodes.map((n) => n.key);
 
       if (!isAI) fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.04).toFixed(2)); // プレイヤーにも定常取得
       if (isAI) {

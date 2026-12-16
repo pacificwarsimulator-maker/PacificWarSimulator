@@ -865,11 +865,12 @@
               const add = Math.min(left, Math.max(0, capOf(host) - heldOf(host)));
               if (add > 0) { host.equipment[k] = (host.equipment[k] || 0) + add; left -= add; }
             });
-          if (left > 0 && battleState && (battleState.playerSide || 'JP') === 'CCP') {
-            if (!battleState.stockpile) battleState.stockpile = { aircraft: {}, weapons: {} };
-            if (!battleState.stockpile.weapons) battleState.stockpile.weapons = {};
-            battleState.stockpile.weapons[k] = Math.max(0, battleState.stockpile.weapons[k] || 0) + left;
-            left = 0;
+          if (left > 0 && battleState) {
+            const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(battleState, 'CCP');
+            if (pool) {
+              const add = Math.max(0, Math.min(left, 240 - Math.max(0, pool.weapons[k] || 0)));
+              if (add > 0) { pool.weapons[k] = Math.max(0, pool.weapons[k] || 0) + add; left -= add; }
+            }
           }
           const got = v - left;
           if (got > 0) { receivedEq[k] = got; received += got; }
