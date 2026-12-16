@@ -1029,6 +1029,51 @@
     return { ok: true, job };
   }
 
+  // 商船・タンカーの抽象生産: 造船所の中小型船台を占有し、鉄鋼・セメント・重油・
+  // 工作機械・熟練工を消費する。完成時に船腹トン数へ加算される（個別艦にはならない）。
+  // 軍艦建造と同じ buildQueue を使うため、船台と鉄鋼を実際に奪い合う。
+  function startMerchantConstruction(strategicState, base, kind) {
+    const hist = global.SolomonHistorical;
+    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '造船システムが初期化されていません。' };
+    if (!['merchantCargo', 'merchantTanker'].includes(kind)) return { ok: false, reason: '商船建造の種別が不正です。' };
+    if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
+    const owner = base.owner;
+    const spec = hist.abstractProductionSpec(strategicState, owner, kind);
+    if (!spec) return { ok: false, reason: 'この陣営には商船建造の基盤がありません。' };
+    if (spec.current + spec.queued + spec.lotSize > spec.cap) {
+      return { ok: false, reason: `${spec.label}は上限（${Math.round(spec.cap / 10000)}万トン）に達するため、これ以上発注できません（現在${Math.round(spec.current / 10000)}万トン・建造中${Math.round(spec.queued / 10000)}万トン）。` };
+    }
+    if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
+    // 中小型船台の競合（軍艦・商船共通）。canStartShipConstruction の船台判定と同じ数え方。
+    const slots = base.portLv >= 4 ? 4 : 0;
+    const used = strategicState.buildQueue.filter((q) => q.baseId === base.id && !q.historicalInit).filter((q) => {
+      const r = q.kind === 'merchantCargo' || q.kind === 'merchantTanker' ? 'TP'
+        : (global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role || 'DD');
+      return !['BB', 'CV'].includes(r);
+    }).length;
+    if (used >= slots) return { ok: false, reason: `${base.short}の中小型船台（最大${slots}隻同時）が満杯です。軍艦・商船建造との競合を避けるため起工できません。` };
+    const rc = spec.cost;
+    if ((base.iron || 0) < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
+      return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
+    }
+    const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled });
+    if (labor && !labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）` };
+    base.iron -= rc.iron; base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
+    syncBaseFuelTotal(base);
+    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, spec.machineTools));
+    const buildSpeedMul = strategicState.factions?.[owner]?.techBonuses?.buildSpeedMul || 1.0;
+    const effectiveDays = Math.max(30, Math.round(spec.days
+      / (buildSpeedMul * getMachineToolFactor(base) * (hist.productionMultiplier?.(strategicState, owner, 'merchant') || 1))));
+    const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
+    const job = {
+      id: `merchant_${Date.now()}_${seq}`, kind, baseId: base.id, baseShort: base.short, owner,
+      shipName: `${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン`,
+      tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays
+    };
+    strategicState.buildQueue.push(job);
+    return { ok: true, job, spec };
+  }
+
   function advanceQueueItems(queue, days) {
     if (!Array.isArray(queue) || !queue.length) return [[], []];
     const done = [], active = [];
@@ -1263,6 +1308,17 @@
         if (job.owner === playerSide) logs.push(`【生産中断】${job.baseShort}が敵軍に占領されたため「${job.itemName}」の生産は中止されました。`);
         return;
       }
+      if (job.kind === 'railLocomotive' || job.kind === 'railWagon') {
+        // 鉄道車両の抽象生産: 完成分を陣営の車両保有へ加算（上限は初期値の1.6倍）
+        const hist = global.SolomonHistorical;
+        hist?.ensureHistoricalSystems?.(strategicState);
+        const rs = strategicState.historical?.railStock?.[job.owner || playerSide];
+        const key = job.kind === 'railLocomotive' ? 'locomotives' : 'wagons';
+        const cap = (hist?.RAIL_STOCK_BASE?.[job.owner || playerSide]?.[key] || 0) * 1.6;
+        if (rs) rs[key] = Math.min(cap || Infinity, (rs[key] || 0) + (job.lotSize || 0));
+        if (job.owner === playerSide) logs.push(`【鉄道車両竣工】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、鉄道輸送能力へ反映されました。`);
+        return;
+      }
       const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
       bucket[job.itemKey] = (bucket[job.itemKey] || 0) + job.lotSize;
@@ -1279,10 +1335,23 @@
         if (job.owner === playerSide) logs.push(`【建造中断】${homeBase.short}が敵軍に占領されたため「${job.shipName}」の建造は中止されました。`);
         return;
       }
+      if (job.kind === 'merchantCargo' || job.kind === 'merchantTanker') {
+        const hist = global.SolomonHistorical;
+        hist?.ensureHistoricalSystems?.(strategicState);
+        const ship = strategicState.historical?.shipping?.[job.owner];
+        const key = job.kind === 'merchantCargo' ? 'cargo' : 'tanker';
+        const cap = (hist?.SHIPPING_BASE?.[job.owner]?.[key] || 0) * (job.kind === 'merchantCargo' ? 1.35 : 1.5);
+        if (ship) ship[key] = Math.min(cap || Infinity, (ship[key] || 0) + (job.tonnage || 0));
+        if (job.owner === playerSide) logs.push(`【商船竣工】${homeBase.short}工廠にて${job.shipName}が竣工し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
+        return;
+      }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
       const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
-      const hostFleet = (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === homeBase.id
+      const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
+      // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
+      // 定期輸送・都度輸送への配備は定期輸送画面から明示的に行う。
+      const hostFleet = isTransportShip ? null : (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === homeBase.id
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
         && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips);
       if (hostFleet) {
@@ -1292,12 +1361,12 @@
       }
       strategicState.fleets.push(logi.cloneFleetDef({
         id: `commissioned_${Date.now()}_${Math.floor(rngRandom() * 999)}`, name: `${job.shipName}隊`, short: job.shipName, owner: job.owner,
-        type: isSub ? 'SS' : (sc?.role || 'DD'), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
+        type: isSub ? 'SS' : (isTransportShip ? 'TP' : (sc?.role || 'DD')), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
         strategicZoneId: homeBase.zoneId || 'zone_home_islands', dockedBaseId: homeBase.id, speedMode: 'cruise', radioSilence: true,
         fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
       }, logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
       if (job.owner === playerSide) {
-        logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄プールから配備可）' : ''}！`);
+        logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄プールから配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }
@@ -1615,7 +1684,7 @@
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
     startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    startShipRefit, startShipRepair, startShipConstruction,
+    startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic
   };

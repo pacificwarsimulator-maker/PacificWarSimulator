@@ -553,4 +553,126 @@ try {
   })();
 } catch (e) { check('英オフマップ回帰', false, e.stack); }
 
+
+console.log('[抽象生産・輸送船配備] 商船/鉄道車両/定期・都度配備回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy;
+  const stock = globalThis.SolomonStrategicStockpile, tp = globalThis.SolomonStrategicTransport;
+  const ai = globalThis.SolomonStrategicAI;
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    const iron0 = tokyo.iron, cargo0 = st.historical.shipping.JP.cargo;
+    const r = econ.startMerchantConstruction(st, tokyo, 'merchantCargo');
+    check('抽象生産: 商船発注で鉄鋼を消費し船台キューへ入る',
+      r.ok && tokyo.iron === iron0 - r.spec.cost.iron
+      && st.buildQueue.some((q) => q.kind === 'merchantCargo' && q.tonnage === 30000),
+      JSON.stringify(r));
+    const rail = stock.startRailVehicleProduction(st, tokyo, 'railLocomotive');
+    check('抽象生産: 機関車発注が工場キューへ入る',
+      rail.ok && st.factoryQueue.some((q) => q.kind === 'railLocomotive' && q.lotSize === 42),
+      JSON.stringify(rail));
+    st.buildQueue.forEach((q) => { if (q.kind === 'merchantCargo') q.daysLeft = 0; });
+    st.factoryQueue.forEach((q) => { q.daysLeft = 0; });
+    const loco0 = st.historical.railStock.JP.locomotives;
+    econ.processStrategicTurn(st);
+    check('抽象生産: 商船完成で船腹が増え、機関車完成で車両が増える',
+      st.historical.shipping.JP.cargo > cargo0 + 25000
+      && st.historical.railStock.JP.locomotives >= loco0 + 40,
+      `cargo ${cargo0}->${st.historical.shipping.JP.cargo} loco ${loco0}->${st.historical.railStock.JP.locomotives}`);
+    // セーブ往復で新ジョブ種別が落ちない
+    econ.startMerchantConstruction(st, tokyo, 'merchantTanker');
+    stock.startRailVehicleProduction(st, tokyo, 'railWagon');
+    const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st));
+    stock.ensureStrategicStockpile(back);
+    check('抽象生産: セーブ往復で商船・鉄道車両ジョブが残る',
+      back.buildQueue.some((q) => q.kind === 'merchantTanker')
+      && back.factoryQueue.some((q) => q.kind === 'railWagon'));
+    // 上限・船台競合
+    const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stCap);
+    stCap.historical.shipping.JP.cargo = hist.SHIPPING_BASE.JP.cargo * 1.35;
+    check('抽象生産: 船腹上限では発注できない',
+      econ.startMerchantConstruction(stCap, stCap.bases.find((b) => b.id === 'tokyo'), 'merchantCargo').ok === false);
+  })();
+  (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const waiting = tp.listUnassignedTransportShips(st, 'JP');
+    check('輸送船配備: 待機輸送船が一覧に出る', waiting.length >= 2, JSON.stringify(waiting));
+    const route = st.autoConvoys[0];
+    const routeFleet = st.fleets.find((f) => f.id === route.fleetId);
+    const capBefore = tp.convoyAssignmentInfo(st, routeFleet).cargoCapacity;
+    // 寄港地（大連）で待機する船を作って増強配備（予約→合流）
+    const dalian = st.bases.find((b) => b.id === 'dalian');
+    const w = waiting[0];
+    const srcFleet = st.fleets.find((f) => f.id === w.fleetId);
+    srcFleet.dockedBaseId = 'dalian'; srcFleet.lat = dalian.lat; srcFleet.lon = dalian.lon;
+    routeFleet.dockedBaseId = null;
+    const assign = tp.assignShipToConvoyRoute(st, { fleetId: w.fleetId, shipName: w.shipName, routeId: route.id });
+    check('輸送船配備: 寄港地待機船は配備予約になる', assign.ok && assign.reserved === true, JSON.stringify(assign));
+    routeFleet.dockedBaseId = 'dalian'; routeFleet.lat = dalian.lat; routeFleet.lon = dalian.lon;
+    tp.processAutoConvoyRoutes(st, []);
+    check('輸送船配備: 船団入港で合流し輸送量が増える',
+      routeFleet.ships.some((sh) => sh.name === w.shipName)
+      && tp.convoyAssignmentInfo(st, routeFleet).cargoCapacity > capBefore,
+      `cap ${capBefore}->${tp.convoyAssignmentInfo(st, routeFleet).cargoCapacity}`);
+    const detach = tp.detachShipFromConvoy(st, { fleetId: routeFleet.id, shipName: w.shipName });
+    // 洋上なら解除予約→寄港時に港待機へ戻る実経路を通す
+    routeFleet.dockedBaseId = 'dalian'; routeFleet.lat = dalian.lat; routeFleet.lon = dalian.lon;
+    routeFleet.waypoints = []; routeFleet.cargoLoad = {}; route.departedTurn = st.currentTurn; // 揚陸済みを想定
+    tp.processAutoConvoyRoutes(st, []);
+    check('輸送船配備: 解除で港待機へ戻る',
+      detach.ok && tp.listUnassignedTransportShips(st, 'JP').some((x) => x.shipName === w.shipName),
+      JSON.stringify(detach));
+    // 都度輸送（片道）へ配備
+    const w2 = tp.listUnassignedTransportShips(st, 'JP').find((x) => x.shipName === w.shipName);
+    const oneWay = tp.createConvoyRouteForShip(st, { fleetId: w2.fleetId, shipName: w2.shipName,
+      fromBaseId: 'dalian', toBaseId: 'kitakyushu', outboundResources: ['ironOre'], returnResources: [], oneWay: true });
+    check('輸送船配備: 都度輸送（片道）を新設できる',
+      oneWay.ok && st.autoConvoys.some((ac) => ac.id === oneWay.route.id && ac.oneWay),
+      JSON.stringify(oneWay));
+    // 寄港地以外での予約は拒否
+    const w3 = tp.listUnassignedTransportShips(st, 'JP')[0];
+    if (w3) {
+      const palau = st.bases.find((b) => b.id === 'palau');
+      const f3 = st.fleets.find((f) => f.id === w3.fleetId);
+      f3.dockedBaseId = 'palau'; f3.lat = palau.lat; f3.lon = palau.lon;
+      const bad = tp.assignShipToConvoyRoute(st, { fleetId: w3.fleetId, shipName: w3.shipName, routeId: route.id });
+      check('輸送船配備: 寄港地以外での配備予約は拒否', bad.ok === false, JSON.stringify(bad));
+    }
+  })();
+  (() => {
+    // AI発注・配備（同一経路）
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.historical.shipping.US.cargo = hist.SHIPPING_BASE.US.cargo * 0.7;
+    st.historical.railStock.US.locomotives = hist.RAIL_STOCK_BASE.US.locomotives * 0.7;
+    ai.runAiAbstractProduction(st, 'US', true, true);
+    check('抽象生産AI: 船腹・車両不足で商船と鉄道車両を発注する',
+      st.buildQueue.some((q) => q.owner === 'US' && q.kind === 'merchantCargo')
+      && st.factoryQueue.some((q) => q.owner === 'US' && q.kind === 'railLocomotive'),
+      JSON.stringify({ b: st.buildQueue.filter((q) => q.owner === 'US').map((q) => q.kind),
+        f: st.factoryQueue.filter((q) => q.owner === 'US').map((q) => q.kind) }));
+  })();
+  (() => {
+    // AI輸送船配備: 侵攻用予備を超える待機輸送船で定期航路を新設する
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    const sf = st.bases.find((b) => b.id === 'san_francisco');
+    for (let i = 1; i <= 4; i++) {
+      st.fleets.push({ id: `us_waiting_tp_${i}`, name: `米輸送船${i}隊`, short: `米輸送船${i}`, owner: 'US',
+        type: 'TP', formation: 'double_column', lat: sf.lat, lon: sf.lon, dockedBaseId: sf.id,
+        speedMode: 'cruise', radioSilence: true, fuel: 1000, maxFuel: 1200, baseFuelPerHour: 8,
+        maxShips: 20, waypoints: [], cargoLoad: {}, troopLoad: [],
+        ships: [{ name: `米輸送船${i}号`, classKey: 'liberty_tp', mods: [], airUnits: {} }] });
+    }
+    ai.runAiTransportAssignment(st, 'US', true);
+    check('輸送船配備AI: 余剰待機輸送船で航路を新設する',
+      (st.autoConvoys || []).some((ac) => ac.owner === 'US'),
+      JSON.stringify((st.autoConvoys || []).map((ac) => ac.owner + ':' + ac.name)));
+  })();
+} catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
+
 };

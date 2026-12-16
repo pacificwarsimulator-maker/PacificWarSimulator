@@ -32,6 +32,42 @@ JP:{locomotives:4200,wagons:75000,coal:9000},US:{locomotives:50000,wagons:180000
 NL:{locomotives:900,wagons:22000,coal:5000},AU:{locomotives:2200,wagons:45000,coal:9000},IT:{locomotives:5500,wagons:110000,coal:9000},
 DE:{locomotives:22000,wagons:600000,coal:70000},CN:{locomotives:1200,wagons:12000,coal:3500},CCP:{locomotives:80,wagons:800,coal:300},
 MAN:{locomotives:900,wagons:14000,coal:6000},TH:{locomotives:180,wagons:3500,coal:900},FR:{locomotives:16000,wagons:450000,coal:45000},SU:{locomotives:25000,wagons:600000,coal:80000}};
+// 商船・鉄道車両の抽象生産（2026-12-16統一）: 個別艦・個別車両ではなく
+// トン数／両数ロットで生産し、造船所船台・軍需工場ライン・鉄鋼等を実際に消費する。
+// ロット規模は陣営の初期船腹・車両数に比例させ、大国ほど1ロットが大きい。
+// 根拠: 日本の貨物船腹390万トンに対し1ロット3万トン（標準船約4隻分）、
+// 工期120日は戦時標準船の量産ペースを船台占有として抽象化した値。
+// 鉄道車両は機関車・貨車とも初期保有の約1%を1ロットとし、摩耗（年2〜4%）を
+// 数ロット/年で賄える規模にした。調整はこの定数表だけで行う。
+const ABSTRACT_PRODUCTION={
+merchantCargo:{label:'商船（貨物船腹）',days:120,capRatio:1.35,lotFrac:0.008,lotMin:10000,lotMax:60000,lotStep:5000,ironPerTon:1/180,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.02},
+merchantTanker:{label:'タンカー船腹',days:110,capRatio:1.5,lotFrac:0.05,lotMin:5000,lotMax:40000,lotStep:5000,ironPerTon:1/150,cementPerTon:1/500,heavyOilPerTon:1/1000,machineTools:8,skilledPerTon:0.025},
+railLocomotive:{label:'機関車',days:90,capRatio:1.6,lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,dieselBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
+railWagon:{label:'貨車',days:60,capRatio:1.6,lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:40,ironPerUnit:0.02,dieselBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
+};
+function abstractProductionSpec(state,side,kind){
+const def=ABSTRACT_PRODUCTION[kind]; if(!def)return null;
+if(!state.historical?.shipping?.[side]||!state.historical?.railStock?.[side])ensureHistoricalSystems(state);
+if(kind==='merchantCargo'||kind==='merchantTanker'){
+const key=kind==='merchantCargo'?'cargo':'tanker';
+const base=SHIPPING_BASE[side]?.[key]||0; if(base<=0)return null;
+const lot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac/def.lotStep)*def.lotStep));
+const current=state.historical.shipping[side]?.[key]||0;
+const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind).reduce((a,q)=>a+(q.tonnage||0),0);
+return {kind,label:def.label,unitLabel:'トン',lotSize:lot,tonnage:lot,days:def.days,base,current,queued,cap:Math.round(base*def.capRatio),
+cost:{iron:Math.round(lot*def.ironPerTon),cement:Math.round(lot*def.cementPerTon),heavyOil:Math.round(lot*def.heavyOilPerTon)},
+machineTools:def.machineTools,skilled:Math.round(lot*def.skilledPerTon),manpower:0};
+}
+const key=kind==='railLocomotive'?'locomotives':'wagons';
+const base=RAIL_STOCK_BASE[side]?.[key]||0; if(base<=0)return null;
+const lot=Math.max(def.lotMin,Math.min(def.lotMax,Math.round(base*def.lotFrac)));
+const current=state.historical.railStock[side]?.[key]||0;
+const queued=(state.factoryQueue||[]).filter(q=>q.owner===side&&q.kind===kind).reduce((a,q)=>a+(q.lotSize||0),0);
+return {kind,label:def.label,unitLabel:'両',lotSize:lot,days:def.days,base,current,queued,cap:Math.round(base*def.capRatio),
+cost:{iron:Math.round(def.ironBase+lot*def.ironPerUnit),diesel:def.dieselBase},
+machineTools:def.machineTools,skilled:Math.round(def.skilledBase+lot*def.skilledPerUnit),
+manpower:Math.round(def.manpowerBase+lot*def.manpowerPerUnit)};
+}
 // 人的資源モデル（ステップ3）: MOBILIZATION_BASE は「動員可能な総枠」であり、
 // プール初期値はその一部だけ。manpower=未配属の予備兵力、skilled=未配属の熟練工、
 // aircrew/navalCrew/seamen=訓練済み総数（搭乗中・乗艦中を含む）。
@@ -653,10 +689,9 @@ const seamenDemand=Math.max(1,(ship.cargo+ship.tanker)/55);
 const seamenRatio=mobS?clamp((mobS.seamen||0)/seamenDemand,0,1.15):1;
 
 ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.allocation?.economy||0.46))*0.35-coalShortage*0.25+coalImportCover*0.03)*clamp(0.55+0.45*seamenRatio,0.55,1.05),0.35,1);
-const build=(state.bases||[]).filter(b=>b.owner===side).reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);
-const merchantMul=allocationFactor(state,side,'merchant')*clamp(seamenRatio,0.25,1);
-ship.cargo=Math.min((SHIPPING_BASE[side]?.cargo||1000000)*1.35,ship.cargo+Math.round(build*42*merchantMul));
-ship.tanker=Math.min((SHIPPING_BASE[side]?.tanker||200000)*1.5,ship.tanker+Math.round(build*9*merchantMul));
+// 商船補充は造船所キューの抽象生産（startMerchantConstruction）でのみ増える。
+// 旧: 民需工場数×係数で無原資に毎ターン増えていた経路は廃止した。
+ship.lastSeamenRatio=seamenRatio;
 // 前線補給配分: 交戦中のみ、前線拠点へ弾薬・糧食を少量の定期船団で届ける（保守的）
 if(enemies.length){
 const frontAlloc=ship.allocation?.frontline??0.20;
@@ -884,14 +919,14 @@ if (existing>=allow) return {ok:false,reason:`軍縮条約下（1936年末まで
 }
 const slots=shipyardSlots(base,role);
 const used=(state.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit).filter(q=>{
-const r=global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD';
+const r=q.kind==='merchantCargo'||q.kind==='merchantTanker'?'TP':(global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD');
 return (['BB','CV'].includes(role)&&['BB','CV'].includes(r))||(!['BB','CV'].includes(role)&&!['BB','CV'].includes(r));
 }).length;
 if (used>=slots) return {ok:false,reason:`${base.short}の${['BB','CV'].includes(role)?'大型':'中小型'}船台（最大${slots}隻同時）が満杯です。商船・護衛艦建造との競合を避けるため起工できません。`};
 const mob=state.historical.mobilization[base.owner];
 const crewNeed=shipCrewNeed(classKey);
 // 乗員は訓練済み総数で管理する。既存艦の需要＋建造中艦の需要＋新規需要が総数を上回る起工は不可
-const queuedCrew=(state.buildQueue||[]).filter(q=>q.owner===base.owner).reduce((a,q)=>a+shipCrewNeed(q.classKey),0);
+const queuedCrew=(state.buildQueue||[]).filter(q=>q.owner===base.owner&&q.classKey).reduce((a,q)=>a+shipCrewNeed(q.classKey),0); // 商船抽象生産は船員（seamen）側で管理し艦艇乗員を消費しない
 const crewDemand=embarkedCrewDemand(state,base.owner)+queuedCrew;
 if ((mob?.navalCrew||0)<(crewDemand+crewNeed)*0.92) return {ok:false,reason:`艦艇乗員が不足しています（訓練済み${Math.round(mob?.navalCrew||0)}名／既存・建造中需要${crewDemand}名＋新規${crewNeed}名）。乗員養成が進むまで起工できません。`};
 const skilledNeed=Math.round(crewNeed*1.6);
@@ -1262,7 +1297,10 @@ function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRa
 function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(state,railwayId,owner);const turn=state.currentTurn||1;const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const rec=state.historical?.railUsage?.turns?.[turn]?.routes?.[routeKey];const used=Number.isFinite(rec?.used)?Math.max(0,rec.used):0;return{capacity:cap,used,ratio:cap>0?used/cap:0,turn};}
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
 function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の指定が不正です。'};h.railStock[side].priority=priority;return{ok:true,priority};}
-function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const steel=h.mobilization[side]?.steelAllocation||{};const buildMul=allocationFactor(state,side,'civilian')*(0.8+((steel.army??0.18))*1.1);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));const wear=atWar?0.003:0.0008;rs.locomotives=clamp(rs.locomotives+Math.round(civilian*0.06*buildMul)-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons+Math.round(civilian*1.2*buildMul)-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
+function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));
+// 摩耗は年率換算で平時約2%・戦時約4%（1ターン=3日）。旧値は年10〜36%で
+// 車両が崩壊し、無原資補充と相殺していた。補充は軍需工場キューの抽象生産のみ。
+const wear=atWar?0.00033:0.00016;rs.locomotives=clamp(rs.locomotives-Math.round(rs.locomotives*wear),0,base.locomotives*1.6);rs.wagons=clamp(rs.wagons-Math.round(rs.wagons*wear),0,base.wagons*1.6);const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){
 const existing=state?.historical?.customRailways;
 if (Array.isArray(existing)) return [...(global.SolomonStrategicWorld?.STRATEGIC_RAILWAYS||[]),...existing];
@@ -1807,5 +1845,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
+startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor};
 })(window);

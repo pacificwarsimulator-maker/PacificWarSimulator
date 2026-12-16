@@ -684,15 +684,16 @@ try {
   };
   check('ステップ2-2: 民需配分を上げると輸出余力が増える', exportCapOf(0.15) > exportCapOf(0));
   // 商船建造（merchant）と護衛艦建造（escort）
-  const cargoGrowth = (delta) => {
+  // 商船は抽象生産（造船所キュー）で増える。商船配分を上げると工期が短くなる。
+  const merchantDays = (delta) => {
     const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-    const h = hist.ensureHistoricalSystems(stS);
+    hist.ensureHistoricalSystems(stS);
     if (delta) hist.adjustAllocation(stS, 'JP', 'steel', 'merchant', delta);
-    h.shipping.JP.cargo = 1000000;
-    hist.processHistoricalSystems(stS, { year: 1935, month: 2 }, []);
-    return h.shipping.JP.cargo;
+    const yard = stS.bases.find((b) => b.id === 'tokyo');
+    const r = globalThis.SolomonStrategicEconomy.startMerchantConstruction(stS, yard, 'merchantCargo');
+    return r.ok ? r.job.daysLeft : Infinity;
   };
-  check('ステップ2-2: 商船配分を上げると船腹の伸びが増える', cargoGrowth(0.2) > cargoGrowth(0));
+  check('ステップ2-2: 商船配分を上げると商船建造の工期が短くなる', merchantDays(0.2) < merchantDays(0));
   const escortDays = (delta) => {
     const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(stD);

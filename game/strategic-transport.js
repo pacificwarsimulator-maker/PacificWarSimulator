@@ -586,7 +586,7 @@
 
   function createAutoConvoyRoute(strategicState, params) {
     if (!strategicState) return { ok: false, reason: '戦略データが初期化されていません。' };
-    const playerSide = strategicState.playerSide || 'JP';
+    const playerSide = params.owner || strategicState.playerSide || 'JP';
     const fleet = (strategicState.fleets || []).find((f) => f.id === params.fleetId && f.owner === playerSide);
     if (!fleet) return { ok: false, reason: '割り当てる輸送船団が見つかりません。' };
     if (fleet.type !== 'TP') return { ok: false, reason: '自動往復航路には輸送船団・油槽船団（TP）のみ割り当て可能です。' };
@@ -647,6 +647,11 @@
         if (fleet.owner === playerSide) logs.push(`【自動航路再開】${ac.name}は寄港地の回復により運航を再開しました。`);
       }
 
+      // 配備予約・解除予約は船団が港にいる間に処理する（合流で輸送量が増える）
+      if (fleet.dockedBaseId) {
+        joinPendingConvoyShips(strategicState, ac, fleet.dockedBaseId, logs);
+        detachPendingConvoyShips(strategicState, ac, fleet.dockedBaseId, logs);
+      }
       const cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 400 };
       if (!fleet.cargoLoad) fleet.cargoLoad = {};
 
@@ -726,6 +731,8 @@
           if (fleet.owner === playerSide) logs.push(`【片道輸送完了】${fleet.short}は${targetBase.short}へ入港し任務を完了しました。`);
           return;
         }
+        joinPendingConvoyShips(strategicState, ac, targetBase.id, logs);
+        detachPendingConvoyShips(strategicState, ac, targetBase.id, logs);
         ac.phase = ac.phase === 'return' ? 'outbound' : 'return';
         ac.departedTurn = curTurn;
         const nextDest = ac.phase === 'return' ? fromBase : toBase;
@@ -773,6 +780,237 @@
       }
     });
     strategicState.autoConvoys = strategicState.autoConvoys.filter((ac) => ac.active || ac.suspended);
+  }
+
+
+  // === 建造輸送船の配備（定期輸送・都度輸送） ===
+  // 輸送船は竣工後、港で待機する単艦船団として就役する。ここから既存の
+  // 定期航路船団へ増強配備したり、都度輸送（片道）・新規定期航路へ配備したり、
+  // 配備を解除して待機へ戻したりできる。船団が不在の港で配備した場合は
+  // 「配備予約」となり、船団がその港へ入港したときに合流する。
+  const TRANSPORT_SHIP_ROLES = ['TP', 'AO', 'LSV', 'APD', 'AF'];
+  const ESCORT_SHIP_ROLES = ['DD', 'DE', 'PB', 'APD'];
+  const shipRoleOf = (sh) => global.SolomonShips?.SHIP_CLASSES?.[sh?.classKey]?.role || 'DD';
+  const isTransportShip = (sh) => TRANSPORT_SHIP_ROLES.includes(shipRoleOf(sh));
+  const isEscortShip = (sh) => ESCORT_SHIP_ROLES.includes(shipRoleOf(sh))
+    || Boolean(global.SolomonShips?.SHIP_CLASSES?.[sh?.classKey]?.isConvoyEscortCapable);
+
+  function inferFleetTypeLocal(ships) {
+    const roles = (ships || []).filter((sh) => !sh.sunk).map(shipRoleOf);
+    if (!roles.length) return 'TP';
+    if (roles.every((r) => r === 'SS')) return 'SS';
+    if (roles.some((r) => ['CV', 'CVL', 'CVE'].includes(r))) return 'CV';
+    if (roles.every((r) => TRANSPORT_SHIP_ROLES.includes(r))) return 'TP';
+    for (const r of ['BB', 'CA', 'CL', 'DD']) if (roles.includes(r)) return r;
+    return 'TP';
+  }
+
+  function convoyAssignmentInfo(strategicState, fleet) {
+    const logi = getLogi();
+    const alive = (fleet?.ships || []).filter((sh) => !sh.sunk);
+    const cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 0, maxTroops: 0 };
+    const cruiseKt = alive.length
+      ? Math.min(...alive.map((sh) => global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.cruiseKt || 12)) : 0;
+    const transportCount = alive.filter(isTransportShip).length;
+    const escortCount = alive.filter(isEscortShip).length;
+    return {
+      shipCount: alive.length, transportCount, escortCount,
+      cargoCapacity: cap.maxSupply || 0, troopCapacity: cap.maxTroops || 0, cruiseKt,
+      riskLabel: escortCount >= 2 ? '低（護衛2隻以上）' : escortCount === 1 ? '中（護衛1隻）' : '高（護衛なし）'
+    };
+  }
+
+  function listUnassignedTransportShips(strategicState, side) {
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    const out = [];
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.owner !== side || !f.dockedBaseId || routeFleetIds.has(f.id)) return;
+      (f.ships || []).filter((sh) => !sh.sunk && isTransportShip(sh)).forEach((sh) => {
+        out.push({ fleetId: f.id, fleetShort: f.short, shipName: sh.name, classKey: sh.classKey,
+          role: shipRoleOf(sh), baseId: f.dockedBaseId, pendingRouteId: sh.pendingConvoyRouteId || null });
+      });
+    });
+    return out;
+  }
+
+  // 艦を艦隊間で移す共通処理。燃料は隻数比で按分し、空になった艦隊は除去する。
+  function moveShipBetweenFleets(strategicState, ship, source, target) {
+    const aliveBefore = (source.ships || []).filter((sh) => !sh.sunk).length || 1;
+    const share = 1 / aliveBefore;
+    const fuelShare = Math.round((source.maxFuel || 0) * share);
+    source.maxFuel = Math.max(120, (source.maxFuel || 0) - fuelShare);
+    const fuelMove = Math.min(fuelShare, Math.round((source.fuel || 0) * share));
+    source.fuel = Math.max(0, (source.fuel || 0) - fuelMove);
+    target.maxFuel = (target.maxFuel || 0) + fuelShare;
+    target.fuel = Math.min(target.maxFuel, (target.fuel || 0) + fuelMove);
+    source.ships = (source.ships || []).filter((sh) => sh !== ship);
+    target.ships = [...(target.ships || []), ship];
+    delete ship.pendingConvoyRouteId;
+    delete ship.pendingDetach;
+    source.type = inferFleetTypeLocal(source.ships);
+    if (!(source.ships || []).some((sh) => !sh.sunk)) {
+      const cargoLeft = Object.values(source.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+      if (!cargoLeft && !(source.troopLoad || []).length) {
+        strategicState.fleets = (strategicState.fleets || []).filter((f) => f.id !== source.id);
+        (strategicState.autoConvoys || []).forEach((ac) => { if (ac.fleetId === source.id) { ac.active = false; ac.suspended = false; } });
+      }
+    }
+  }
+
+  function detachShipToWaiting(strategicState, ship, source, base) {
+    const logi = getLogi();
+    const waiting = logi.cloneFleetDef ? logi.cloneFleetDef({
+      id: `waiting_${Date.now()}_${Math.floor(rngRandom() * 99999)}`,
+      name: `${ship.name}隊（港待機）`, short: ship.name, owner: source.owner,
+      type: isTransportShip(ship) ? 'TP' : 'DD', formation: 'double_column',
+      lat: base.lat, lon: base.lon, strategicZoneId: base.zoneId || source.strategicZoneId,
+      dockedBaseId: base.id, speedMode: 'cruise', radioSilence: true,
+      fuel: 0, maxFuel: 120, baseFuelPerHour: 8, maxFuelMultiplier: 1.8, ships: []
+    }, source.maxShips || 20) : null;
+    if (!waiting) return null;
+    strategicState.fleets.push(waiting);
+    moveShipBetweenFleets(strategicState, ship, source, waiting);
+    waiting.type = isTransportShip(ship) ? 'TP' : inferFleetTypeLocal(waiting.ships);
+    return waiting;
+  }
+
+  function detachCapacityOk(strategicState, fleet, ship) {
+    const logi = getLogi();
+    if (!logi.getFleetCargoCapacity) return true;
+    const rest = { ...fleet, ships: (fleet.ships || []).filter((sh) => sh !== ship) };
+    const cap = logi.getFleetCargoCapacity(rest);
+    const cargo = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0;
+    const troops = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    return cargo <= (cap.maxSupply || 0) && troops <= (cap.maxTroops || 0);
+  }
+
+  function findShipInFleet(strategicState, fleetId, shipName) {
+    const fleet = (strategicState.fleets || []).find((f) => f.id === fleetId);
+    const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName) || null;
+    return { fleet: fleet || null, ship };
+  }
+
+  // 既存の定期・都度航路船団へ輸送船（護衛艦も可）を配備する。
+  // 船団が同じ港にいれば即時合流、不在なら配備予約（入港時に合流）。
+  function assignShipToConvoyRoute(strategicState, params) {
+    const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
+    if (!source || !ship) return { ok: false, reason: '配備する輸送船が見つかりません。' };
+    if (!isTransportShip(ship) && !isEscortShip(ship)) return { ok: false, reason: '輸送船・油槽船・揚陸艦・護衛艦のみ船団へ配備できます。' };
+    if (!source.dockedBaseId) return { ok: false, reason: '入港中の輸送船のみ配備できます（洋上では配備変更できません）。' };
+    const route = (strategicState.autoConvoys || []).find((ac) => ac.id === params.routeId && (ac.active || ac.suspended));
+    if (!route) return { ok: false, reason: '配備先の航路が見つかりません。' };
+    if (route.owner !== source.owner) return { ok: false, reason: '他陣営の航路へは配備できません。' };
+    if (route.fleetId === source.id) return { ok: false, reason: 'すでにその航路の船団に配備されています。' };
+    const target = (strategicState.fleets || []).find((f) => f.id === route.fleetId);
+    if (!target) return { ok: false, reason: '配備先船団が見つかりません。' };
+    const maxShips = target.maxShips || 20;
+    if ((target.ships || []).filter((sh) => !sh.sunk).length >= maxShips) {
+      return { ok: false, reason: `配備先船団の編成上限（${maxShips}隻）に達しています。` };
+    }
+    if (!detachCapacityOk(strategicState, source, ship)) {
+      return { ok: false, reason: '積載中の物資・部隊が残りの輸送容量を超えるため、揚陸してから配備してください。' };
+    }
+    if (target.dockedBaseId && target.dockedBaseId === source.dockedBaseId) {
+      moveShipBetweenFleets(strategicState, ship, source, target);
+      target.type = 'TP';
+      return { ok: true, joined: true, shipName: ship.name, routeName: route.name,
+        info: convoyAssignmentInfo(strategicState, target) };
+    }
+    if (source.dockedBaseId !== route.fromBaseId && source.dockedBaseId !== route.toBaseId) {
+      const b1 = (strategicState.bases || []).find((b) => b.id === route.fromBaseId);
+      const b2 = (strategicState.bases || []).find((b) => b.id === route.toBaseId);
+      return { ok: false, reason: `船団の寄港地（${b1?.short || route.fromBaseId}／${b2?.short || route.toBaseId}）で待機していないため合流できません。寄港地へ回航するか、都度輸送で送ってください。` };
+    }
+    ship.pendingConvoyRouteId = route.id;
+    delete ship.pendingDetach;
+    return { ok: true, joined: false, reserved: true, shipName: ship.name, routeName: route.name,
+      info: convoyAssignmentInfo(strategicState, target) };
+  }
+
+  // 配備解除: 入港中なら即時に港待機へ、洋上なら入港時解除の予約。
+  // 配備予約中の船は予約取消になる。
+  function detachShipFromConvoy(strategicState, params) {
+    const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
+    if (!source || !ship) return { ok: false, reason: '解除する輸送船が見つかりません。' };
+    if (ship.pendingConvoyRouteId) {
+      delete ship.pendingConvoyRouteId;
+      return { ok: true, cancelledReservation: true, shipName: ship.name };
+    }
+    const route = (strategicState.autoConvoys || []).find((ac) => ac.fleetId === source.id && (ac.active || ac.suspended));
+    if (!route) return { ok: false, reason: 'この船は定期・都度航路に配備されていません。' };
+    if (!source.dockedBaseId) {
+      ship.pendingDetach = true;
+      return { ok: true, reserved: true, shipName: ship.name, routeName: route.name };
+    }
+    if (!detachCapacityOk(strategicState, source, ship)) {
+      return { ok: false, reason: '積載中の物資・部隊が残りの輸送容量を超えるため、揚陸してから解除してください。' };
+    }
+    const base = (strategicState.bases || []).find((b) => b.id === source.dockedBaseId);
+    if (!base) return { ok: false, reason: '入港先の港が見つかりません。' };
+    const waiting = detachShipToWaiting(strategicState, ship, source, base);
+    if (!waiting) return { ok: false, reason: '待機船団を作成できませんでした。' };
+    return { ok: true, detached: true, shipName: ship.name, routeName: route.name, waitingFleetId: waiting.id };
+  }
+
+  // 輸送船1隻で都度輸送（片道）または新規定期航路を開始する。
+  function createConvoyRouteForShip(strategicState, params) {
+    const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
+    if (!source || !ship) return { ok: false, reason: '配備する輸送船が見つかりません。' };
+    if (!isTransportShip(ship)) return { ok: false, reason: '輸送船・油槽船・揚陸艦のみ新規航路へ配備できます。' };
+    const aliveShips = (source.ships || []).filter((sh) => !sh.sunk);
+    if (!source.dockedBaseId && !(aliveShips.length === 1 && source.type === 'TP')) {
+      return { ok: false, reason: '入港中の輸送船のみ配備できます（単艦の輸送船団は洋上からでも航路へ配備できます）。' };
+    }
+    if ((strategicState.autoConvoys || []).some((ac) => ac.fleetId === source.id && (ac.active || ac.suspended))) {
+      return { ok: false, reason: 'すでに航路に配備中の船団です。先に配備を解除してください。' };
+    }
+    if (!detachCapacityOk(strategicState, source, ship)) {
+      return { ok: false, reason: '積載中の物資・部隊が残りの輸送容量を超えるため、揚陸してから配備してください。' };
+    }
+    const base = (strategicState.bases || []).find((b) => b.id === (source.dockedBaseId || params.fromBaseId));
+    if (!base) return { ok: false, reason: '入港先の港が見つかりません。' };
+    let fleet = source;
+    const alive = (source.ships || []).filter((sh) => !sh.sunk);
+    if (alive.length > 1 || source.type !== 'TP') {
+      fleet = detachShipToWaiting(strategicState, ship, source, base);
+      if (!fleet) return { ok: false, reason: '輸送船団を作成できませんでした。' };
+    }
+    delete ship.pendingConvoyRouteId;
+    const r = createAutoConvoyRoute(strategicState, { ...params, fleetId: fleet.id, owner: source.owner });
+    if (!r.ok) return r;
+    return { ...r, shipName: ship.name, fleetId: fleet.id };
+  }
+
+  function joinPendingConvoyShips(strategicState, route, baseId, logs = []) {
+    const target = (strategicState.fleets || []).find((f) => f.id === route.fleetId);
+    if (!target) return;
+    const playerSide = strategicState.playerSide || 'JP';
+    [...(strategicState.fleets || [])].forEach((source) => {
+      if (source.id === target.id || source.owner !== route.owner || source.dockedBaseId !== baseId) return;
+      [...(source.ships || [])].forEach((ship) => {
+        if (ship.sunk || ship.pendingConvoyRouteId !== route.id) return;
+        const maxShips = target.maxShips || 20;
+        if ((target.ships || []).filter((sh) => !sh.sunk).length >= maxShips) return;
+        if (!detachCapacityOk(strategicState, source, ship)) return;
+        moveShipBetweenFleets(strategicState, ship, source, target);
+        target.type = 'TP';
+        if (route.owner === playerSide) logs.push(`【輸送船合流】${ship.name}が${route.name}の船団へ配備合流しました（輸送量${convoyAssignmentInfo(strategicState, target).cargoCapacity}）。`);
+      });
+    });
+  }
+
+  function detachPendingConvoyShips(strategicState, route, baseId, logs = []) {
+    const source = (strategicState.fleets || []).find((f) => f.id === route.fleetId);
+    const base = (strategicState.bases || []).find((b) => b.id === baseId);
+    if (!source || !base) return;
+    const playerSide = strategicState.playerSide || 'JP';
+    [...(source.ships || [])].forEach((ship) => {
+      if (ship.sunk || !ship.pendingDetach) return;
+      if (!detachCapacityOk(strategicState, source, ship)) return;
+      detachShipToWaiting(strategicState, ship, source, base);
+      if (route.owner === playerSide) logs.push(`【輸送船配備解除】${ship.name}は${base.short}で船団を離れ、港待機へ戻りました。`);
+    });
   }
 
   // === 隘路通知の集約: 原料不足拠点・鉄道容量逼迫・陸路繰越を参謀報告へまとめる ===
@@ -950,6 +1188,8 @@
     ensureChinaProcurement, ensureAidRoutes, procurementCandidates, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
+    TRANSPORT_SHIP_ROLES, isTransportShip, convoyAssignmentInfo, listUnassignedTransportShips,
+    assignShipToConvoyRoute, detachShipFromConvoy, createConvoyRouteForShip,
     collectLogisticsBottlenecks, processLogisticsReport
   };
   global.SolomonStrategicTransport = transportExports;

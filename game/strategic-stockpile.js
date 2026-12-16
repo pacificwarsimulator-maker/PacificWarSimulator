@@ -29,15 +29,16 @@
     strategicState.stockpile.weapons = normBucket(strategicState.stockpile.weapons, validGround);
     if (!Array.isArray(strategicState.factoryQueue)) strategicState.factoryQueue = [];
     // 工場ジョブ正規化（旧セーブ: owner欠落はプレイヤー、lotSize欠落は既定ロット）
-    strategicState.factoryQueue = strategicState.factoryQueue.filter((q) => q && typeof q === 'object' && q.itemKey && (!validAir || !validGround || validAir[q.itemKey] || validGround[q.itemKey]));
+    strategicState.factoryQueue = strategicState.factoryQueue.filter((q) => q && typeof q === 'object' && q.itemKey
+      && (['railLocomotive', 'railWagon'].includes(q.kind) || !validAir || !validGround || validAir[q.itemKey] || validGround[q.itemKey]));
     strategicState.factoryQueue.forEach((q) => {
       if (!q.owner) q.owner = strategicState.playerSide || 'JP';
-      if (!['aircraft', 'ground'].includes(q.kind)) q.kind = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey] ? 'aircraft' : 'ground';
+      if (!['aircraft', 'ground', 'railLocomotive', 'railWagon'].includes(q.kind)) q.kind = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey] ? 'aircraft' : 'ground';
       const lot = Math.floor(Number(q.lotSize));
       q.lotSize = Number.isFinite(lot) && lot > 0 ? lot : (q.kind === 'aircraft' ? 6 : 4);
       q.daysLeft = Number.isFinite(q.daysLeft) ? Math.max(0, q.daysLeft) : (Number.isFinite(q.totalDays) ? Math.max(0, q.totalDays) : 0);
       if (!Number.isFinite(q.totalDays) || q.totalDays < q.daysLeft) q.totalDays = q.daysLeft;
-      if (!q.unitLabel) q.unitLabel = q.kind === 'aircraft' ? '機' : '門/両';
+      if (!q.unitLabel) q.unitLabel = q.kind === 'aircraft' ? '機' : (q.kind.startsWith('rail') ? '両' : '門/両');
       if (!q.itemName) q.itemName = q.itemKey;
     });
     // 陣営別備蓄: 既存 stockpile はプレイヤー分の参照として維持し、AI分は stockpileBySide へ分離する
@@ -224,6 +225,71 @@
       if (cp) cp.reservedByKey[chinaReserveKey] = Math.max(0, cp.reservedByKey[chinaReserveKey] || 0) + lot;
     }
     return { ok: true, job };
+  }
+
+  // 鉄道車両（機関車・貨車）の抽象生産: 軍需工場ラインを占有し、鉄鋼・軽油・
+  // 工作機械・熟練工・労働力を消費する。完成時に車両保有へ加算され、
+  // railCapacityFactor 経由で鉄道輸送能力へ反映される。
+  function startRailVehicleProduction(strategicState, base, kind, ownerSide = null) {
+    const hist = global.SolomonHistorical;
+    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '工場システムが初期化されていません。' };
+    if (!['railLocomotive', 'railWagon'].includes(kind)) return { ok: false, reason: '鉄道車両生産の種別が不正です。' };
+    const owner = ownerSide || strategicState.playerSide || 'JP';
+    const chk = owner === (strategicState.playerSide || 'JP')
+      ? validateHomelandPoolOp(strategicState, base, 'ground', kind, false, '鉄道車両の生産発注は日本本土の工業拠点でのみ実施できます。')
+      : (base.owner === owner ? { ok: true } : { ok: false, reason: '自軍拠点ではありません。' });
+    if (!chk.ok) return chk;
+    if ((base.industry?.militaryFactory || 0) <= 0) return { ok: false, reason: `${base.short}には軍需工場施設がありません。` };
+    ensureStrategicStockpile(strategicState);
+    const spec = hist.abstractProductionSpec(strategicState, owner, kind);
+    if (!spec) return { ok: false, reason: 'この陣営には鉄道車両生産の基盤がありません。' };
+    if (spec.current + spec.queued + spec.lotSize > spec.cap) {
+      return { ok: false, reason: `${spec.label}は上限（${spec.cap}両）に達するため、これ以上発注できません（現在${Math.round(spec.current)}両・生産中${spec.queued}両）。` };
+    }
+    const maxLines = global.SolomonStrategicEconomy?.getFactoryMaxLines?.(base) ?? 0;
+    if (maxLines <= 0) return { ok: false, reason: `${base.short}の軍需工場は損傷により全ライン停止しています。` };
+    if (strategicState.factoryQueue.filter((q) => q.baseId === base.id).length >= maxLines) {
+      return { ok: false, reason: `${base.short}の軍需工場ライン（最大${maxLines}ライン同時）が満杯です。` };
+    }
+    // 資材はプレイヤーは発注拠点のみ、AIは接続した自軍拠点からも引く（工場生産と同方針）
+    const isPlayer = owner === (strategicState.playerSide || 'JP');
+    const sourceBases = isPlayer ? [base]
+      : [base, ...(strategicState.bases || []).filter((b) => b.owner === owner && b !== base
+          && !b.groundBattle?.active && !hist.hostilePresentAt?.(strategicState, b, owner))
+        .sort((a, b) => (b.iron || 0) - (a.iron || 0))];
+    const reserveFloor = (b, k) => (isPlayer || b === base) ? 0 : Math.min(300, Math.round(((b.maxStock?.[k]) || 1000) * 0.2));
+    const availOf = (b, k) => Math.max(0, (b[k] || 0) - reserveFloor(b, k));
+    for (const [k, need] of Object.entries(spec.cost)) {
+      const total = sourceBases.reduce((a, b) => a + availOf(b, k), 0);
+      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${k} 必要${need}・在庫${Math.round(total)}）。` };
+    }
+    const deducted = [];
+    for (const [k, need] of Object.entries(spec.cost)) {
+      let left = need;
+      for (const b of sourceBases) {
+        if (left <= 0) break;
+        const take = Math.min(left, availOf(b, k));
+        if (take > 0) { b[k] -= take; left -= take; deducted.push([b, k, take]); }
+      }
+    }
+    const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled, manpower: spec.manpower });
+    if (labor && !labor.ok) {
+      deducted.forEach(([b, k, take]) => { b[k] = (b[k] || 0) + take; });
+      return { ok: false, reason: `工場労働力不足（${labor.reason}）` };
+    }
+    [...new Set([base, ...deducted.map(([b]) => b)])].forEach((b) => syncBaseFuelTotal(b));
+    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, spec.machineTools));
+    const prodMul = strategicState.factions?.[owner]?.techBonuses?.industryProdMul || 1.0;
+    const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
+    const allocMul = hist.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
+    const effectiveDays = Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul)));
+    const job = {
+      id: `rail_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner,
+      kind, itemKey: kind, itemName: spec.label, lotSize: spec.lotSize, unitLabel: '両',
+      daysLeft: effectiveDays, totalDays: effectiveDays
+    };
+    strategicState.factoryQueue.push(job);
+    return { ok: true, job, spec };
   }
 
   // 搭乗員総数で支えられる追加配備機数（1機あたり平均2名・充足率100%基準）
@@ -633,7 +699,7 @@
     };
   }
 
-  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, startFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
+  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, startFactoryProduction, startRailVehicleProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
   global.SolomonStrategicStockpile = exportsObj;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, exportsObj);
