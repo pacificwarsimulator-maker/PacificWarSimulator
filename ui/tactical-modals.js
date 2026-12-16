@@ -452,9 +452,14 @@
   // 区画表示・諸元は呼び出し側で従来どおり併記されるため、ここでは艦影のみ差し替える。
   function buildShipCatalogArt(layout, classKey = '', className = '') {
     const src = SHIP_PIXEL_ART[classKey];
-    if (!src) return buildSideSilhouetteOnly(layout, classKey);
-    const alt = className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）';
-    return `<img class="cat-ship-art" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
+    // 登録ミス（外部URL・壊れたデータURI等）は壊れた画像を出さずシルエットへ倒す。
+    if (!/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '')) {
+      return buildSideSilhouetteOnly(layout, classKey);
+    }
+    const alt = (className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）')
+      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // データURI埋め込みのため lazy 読み込みは不要（検索の再描画ごとに遅延・点滅する）。
+    return `<img class="cat-ship-art" src="${src}" alt="${alt}" decoding="async" draggable="false">`;
   }
 
   function buildSideSilhouetteOnly(layout, classKey = '') {

@@ -1077,16 +1077,19 @@ try {
     && silUi.silhouetteLayoutFor('aux', 't2_tanker_ao') === 'tanker'
     && silUi.silhouetteLayoutFor('aux', 'tp_transport') === 'transport',
     `艦級${silSvgs.length}件・一意${new Set(silSvgs).size}件`);
-  // 艦艇ドット絵: 登録艦級は画像、未登録はシルエットへフォールバックし、画像ファイルが実在する
+  // 艦艇ドット絵: 登録艦級は画像、未登録はシルエットへフォールバックし、データURIが妥当
   check('艦艇ドット絵の対応表・表示分岐・フォールバック', (() => {
     const art = silUi.SHIP_PIXEL_ART || {};
     const entries = Object.entries(art);
+    const hoshoArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
+    const escapedArt = silUi.buildShipCatalogArt('cvl', 'hosho_cv', 'x" onerror="y');
     return entries.length >= 1
-      && entries.every(([ck, src]) => !!silClasses[ck] && src.startsWith('data:image/webp;base64,') && src.length > 10000)
-      && silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母').includes('data:image/webp;base64,')
+      && entries.every(([ck, src]) => !!silClasses[ck] && /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src) && src.length > 10000)
+      && hoshoArt.includes('data:image/webp;base64,') && !hoshoArt.includes('loading="lazy"')
+      && escapedArt.includes('&quot;') && !escapedArt.includes('onerror="y"')
       && silUi.buildShipCatalogArt('cvl', 'ryujo_cv', '龍驤型軽空母').startsWith('<svg')
       && silUi.buildShipCatalogArt('unknown_layout', 'unknown_class').startsWith('<svg');
-  })(), JSON.stringify(silUi.SHIP_PIXEL_ART || {}));
+  })(), JSON.stringify(Object.keys(silUi.SHIP_PIXEL_ART || {})));
   check('識別図譜で鳳翔ドット絵・識別点・区画表示が併記される', (() => {
     const html = els['catalog-body']?.innerHTML || '';
     return html.includes('data:image/webp;base64,') && html.includes('右舷3本の倒伏煙突')
