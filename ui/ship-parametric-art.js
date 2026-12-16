@@ -48,17 +48,31 @@
   // 戻り値 {stage:0通常|1被弾|2大破, damageRatio, floodSum, listDeg, trimDeg, buoyancyRatio}
   function assessDamage(ship, spec, stats) {
     const parts = (ship && ship.parts) || [];
-    const hpOf = (part) => (typeof part.hp === 'number' ? clamp(part.hp, 0, 100) : 100);
+    const finite = (v, fallback = 0) => (Number.isFinite(Number(v)) && v != null && v !== '' ? Number(v) : fallback);
+    const hpOf = (part) => (part && Number.isFinite(Number(part.hp)) && part.hp != null ? clamp(part.hp, 0, 100) : 100);
     const damageRatio = parts.length
       ? Math.round((1 - parts.reduce((a, part) => a + hpOf(part), 0) / (parts.length * 100)) * 10000) / 10000 : 0;
-    const floodSum = parts.reduce((a, part) => a + (Number(part.flood) || 0), 0);
-    const listDeg = Number(stats && stats.listDeg != null ? stats.listDeg : ship && ship.listDeg) || 0;
-    const trimDeg = Number(stats && stats.trimDeg) || 0;
+    const floodSum = parts.reduce((a, part) => a + Math.max(0, finite(part && part.flood)), 0);
+    const listDeg = finite(stats && stats.listDeg != null ? stats.listDeg : ship && ship.listDeg);
+    // 浮力の代替計算は getShipEffectiveStats と同じ既定値（buoyancy欠落時35）に寄せる。
+    const specBuoyancy = spec && Number(spec.buoyancy) > 0 ? Number(spec.buoyancy) : 35;
+    let trimDeg = finite(stats && stats.trimDeg);
+    if (!(stats && stats.trimDeg != null)) {
+      // stats欠落経路でも前後浸水の偏りからトリムを代替計算する（ships.jsと同じ式）。
+      let fore = 0, aft = 0;
+      parts.forEach((part) => {
+        const f = Math.max(0, finite(part && part.flood)) * 13;
+        if (part && part.pos === 'fore') fore += f;
+        else if (part && part.pos === 'aft') aft += f;
+      });
+      trimDeg = Math.round(((fore - aft) / Math.max(15, specBuoyancy)) * 18 * 10) / 10;
+    }
     let buoyancyRatio = null;
-    if (stats && stats.maxBuoyancy > 0) buoyancyRatio = stats.remainingBuoyancy / stats.maxBuoyancy;
-    else if (spec && spec.buoyancy > 0) {
-      const lost = floodSum * 13 + ((ship && ship.counterFloodCount) || 0) * spec.buoyancy * 0.14;
-      buoyancyRatio = Math.max(0, 1 - lost / spec.buoyancy);
+    if (stats && Number(stats.maxBuoyancy) > 0 && Number.isFinite(Number(stats.remainingBuoyancy))) {
+      buoyancyRatio = clamp(Number(stats.remainingBuoyancy) / Number(stats.maxBuoyancy), 0, 1);
+    } else if (spec || floodSum > 0 || (ship && ship.counterFloodCount)) {
+      const lost = floodSum * 13 + Math.max(0, finite(ship && ship.counterFloodCount)) * specBuoyancy * 0.14;
+      buoyancyRatio = clamp(1 - lost / specBuoyancy, 0, 1);
     }
     const t = DAMAGE_THRESHOLDS;
     let stage = 0;
@@ -66,6 +80,12 @@
       || (buoyancyRatio != null && buoyancyRatio <= t.heavyBuoyancyRatio)
       || floodSum >= t.heavyFloodSum) stage = 2;
     else if (damageRatio >= t.hitDamageRatio || floodSum >= t.hitFloodSum) stage = 1;
+    // 状態表示（condition/severity）と絵を食い違わせない: 大破（severity3以上）は
+    // 火災・機関全滅・舵故障だけでも大破絵、中破（severity2）は最低でも被弾絵にする。
+    // severityの算出自体は ships.js 側が正本で、ここでは再実装しない。
+    const severity = finite(stats && stats.severity, -1);
+    if (severity >= 3) stage = 2;
+    else if (severity === 2 && stage < 1) stage = 1;
     return { stage, damageRatio, floodSum, listDeg, trimDeg, buoyancyRatio };
   }
 
@@ -794,7 +814,11 @@
     const smokeN = stage === 2 ? 5 : 3;
     const sx0 = x0 + span * (p.kind === 'carrier' ? 0.34 : 0.46);
     for (let i = 0; i < smokeN; i++) {
-      s += `<ellipse cx="${r2(sx0 - 16 - i * 22)}" cy="${r2(deckY - 26 - i * 8)}" rx="${r2(15 + i * 6)}" ry="${r2(7 + i * 2.4)}" fill="${C.smokeHi}" opacity="${0.34 - i * 0.05}"/>`;
+      const rx = 15 + i * 6, ry = 7 + i * 2.4;
+      // 煙がviewBox上端・左端で切れないよう中心を内側へ寄せる。
+      const cx = clamp(sx0 - 16 - i * 22, rx + 2, 720 - rx - 2);
+      const cy = Math.max(deckY - 26 - i * 8, ry + 2);
+      s += `<ellipse cx="${r2(cx)}" cy="${r2(cy)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${C.smokeHi}" opacity="${0.34 - i * 0.05}"/>`;
     }
     return s + '</g>';
   }
@@ -806,7 +830,10 @@
     const rnd = seedOf(`${p.classKey || p.layout}-fire`);
     let s = `<g data-ship-fire-overlay="1">`;
     for (let i = 0; i < 7; i++) {
-      const sx = fx - 30 - i * 17, sy = fy - 34 - i * 7, rx = 20 + i * 7, ry = 11 + i * 3;
+      const rx = 20 + i * 7, ry = 11 + i * 3;
+      // 煙がviewBox上端・左端で切れないよう中心を内側へ寄せる（空母は甲板が高い）。
+      const sx = clamp(fx - 30 - i * 17, rx + 2, 720 - rx - 2);
+      const sy = Math.max(fy - 34 - i * 7, ry + 2);
       s += `<ellipse cx="${r2(sx)}" cy="${r2(sy)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${i % 2 ? C.smoke : C.smokeHi}" opacity="${0.82 - i * 0.07}"/>`;
     }
     for (let i = 0; i < 9; i++) {
@@ -1012,9 +1039,12 @@
     // 回転は最大3度・沈下は最大9pxに抑え、甲板崩壊のような誇張はしない。
     let posture = '';
     if (stage === 2) {
-      const pitch = clamp(Number(opts.trimDeg) || 1.6, -3, 3);
-      const sink = clamp((Number(opts.sinkRatio) || 0.45) * 14, 3, 9);
-      posture = ` transform="translate(0 ${r2(sink)}) rotate(${r2(pitch)} 360 ${WL})"`;
+      // トリム・浸水が無い大破（損傷率のみ等）で傾き・沈下を捏造しない。
+      const pitch = clamp(Number.isFinite(Number(opts.trimDeg)) ? Number(opts.trimDeg) : 0, -3, 3);
+      const sink = clamp((Number.isFinite(Number(opts.sinkRatio)) ? Number(opts.sinkRatio) : 0) * 14, 0, 9);
+      if (pitch !== 0 || sink !== 0) {
+        posture = ` transform="translate(0 ${r2(sink)}) rotate(${r2(pitch)} 360 ${WL})"`;
+      }
     }
     const label = opts.className ? `${opts.className} ` : '';
     const stateLabel = `${stage === 2 ? ' 大破' : stage === 1 ? ' 被弾' : ''}${opts.fire ? ' 火災発生中' : ''}`;

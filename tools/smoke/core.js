@@ -1188,13 +1188,50 @@ try {
       && normal.includes('data-damage="0"') && !normal.includes('data-ship-damage-overlay')
       && hit.includes('data-damage="1"') && hit.includes('data-ship-damage-overlay="1"') && hit.includes('被弾')
       && heavy.includes('data-damage="2"') && heavy.includes('data-ship-damage-overlay="2"') && heavy.includes('大破')
-      && heavy.includes('rotate(') && heavy.includes('translate(0 ')
+      && !heavy.includes('rotate(') // 損傷率のみの大破ではトリム・沈下を捏造しない
+      && floodHeavy.includes('rotate(') && floodHeavy.includes('translate(0 ')
       && heavyFire.includes('data-damage="2"') && heavyFire.includes('data-fire="1"')
       && heavyFire.includes('data-ship-damage-overlay="2"') && heavyFire.includes('data-ship-fire-overlay="1"')
       && floodHeavy.includes('data-damage="2"')
       && recovered === normal
       && catalog.includes('data-damage="0"') && !catalog.includes('data-ship-damage-overlay')
       && hit === silUi.buildShipDetailArt('ca', mk(85), '高雄型重巡');
+  })(), '');
+  check('被弾・大破判定が状態表示と一致し異常値・煙のはみ出しがない', (() => {
+    const shipApi = globalThis.SolomonShips;
+    const art = globalThis.SolomonShipParametricArt;
+    // 実区画で condition/severity と絵の段階が食い違わないこと
+    const stageOf = (mutate) => {
+      const ship = { classKey: 'takao_ca', name: '高雄', parts: shipApi.createShipParts('takao_ca') };
+      mutate(ship);
+      const st = shipApi.getShipEffectiveStats(ship, null);
+      return { condition: st.condition, severity: st.severity, stage: silUi.assessShipDamage(ship, st).stage };
+    };
+    const fireHeavy = stageOf((s) => { s.parts[0].fire = 2; s.parts[1].fire = 1; });
+    const engineHeavy = stageOf((s) => s.parts.filter((p) => p.type === 'engine' || p.type === 'boiler').forEach((p) => { p.hp = 0; }));
+    const rudderHeavy = stageOf((s) => s.parts.filter((p) => p.type === 'steering').forEach((p) => { p.hp = 0; }));
+    const oneDestroyed = stageOf((s) => { s.parts[0].hp = 0; });
+    const weird = art.assessDamage({ parts: [{ hp: NaN, flood: -5 }, { hp: '50', flood: '3' }] },
+      { buoyancy: 100 }, { maxBuoyancy: 100, listDeg: NaN, trimDeg: NaN });
+    const noBuoySpec = art.assessDamage({ parts: [{ hp: 100, flood: 1, pos: 'fore' }] }, {});
+    // 全艦級×段階×火災で描画でき、煙がviewBox上端からはみ出さないこと
+    const allOk = [0, 1, 2].every((stage) => [false, true].every((fire) => {
+      const svgs = Object.entries(silClasses).map(([ck, sc]) =>
+        art.renderSvg(sc.role === 'CS' ? 'cs' : sc.layout, ck,
+          { spec: sc, damageStage: stage, fire, trimDeg: 3, sinkRatio: 1, className: sc.name }));
+      return svgs.every((svg) => !/NaN|undefined|Infinity/.test(svg))
+        && new Set(svgs).size === svgs.length
+        && svgs.every((svg) => [...svg.matchAll(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"/g)]
+          .every((m) => Number(m[2]) - Number(m[4]) >= 0 && Number(m[1]) - Number(m[3]) >= 0
+            && Number(m[1]) + Number(m[3]) <= 720));
+    }));
+    return fireHeavy.severity === 3 && fireHeavy.stage === 2
+      && engineHeavy.severity === 3 && engineHeavy.stage === 2
+      && rudderHeavy.severity === 3 && rudderHeavy.stage === 2
+      && oneDestroyed.severity === 2 && oneDestroyed.stage === 1
+      && Number.isFinite(weird.buoyancyRatio) && weird.floodSum === 3
+      && noBuoySpec.trimDeg > 0 && Number.isFinite(noBuoySpec.buoyancyRatio)
+      && allOk;
   })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
