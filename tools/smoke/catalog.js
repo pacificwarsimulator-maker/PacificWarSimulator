@@ -156,6 +156,50 @@ try {
     factions.IT.nukeUsed = true;
     check('原爆封印中は同盟国の使用済み状態でも安全に無効', !airApi.isAtomicStrikeAvailable(factions, 'JP'));
   }
+  // 豪州・英印・タイ監査回帰: 保留編成・プール不足・遅延同盟・使用権掃除・道路種別
+  {
+    const hist = globalThis.SolomonHistorical;
+    const mk = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const unitAt = (st, id) => st.bases.flatMap((b) => (b.groundUnits || []).map((u) => ({ b, u }))).find((x) => x.u.id === id);
+    // プール不足では満額編成せず保留し、回復後に編成される
+    const stPool = mk(); hist.ensureHistoricalSystems(stPool);
+    stPool.historical.mobilization.AU.manpower = 100;
+    hist.processHistoricalSystems(stPool, { year: 1939, month: 9 }, []);
+    const deferred = !unitAt(stPool, 'au_aif_6div');
+    stPool.historical.mobilization.AU.manpower = 50000;
+    hist.processHistoricalSystems(stPool, { year: 1939, month: 10 }, []);
+    const div6 = unitAt(stPool, 'au_aif_6div');
+    check('監査: 動員プール不足時は史実師団を保留し回復後に定員どおり編成',
+      deferred && div6?.u.manpower === 7000 && div6.u.establishment === 7000
+      && (div6.u.equipment.au_25pdr || 0) > 0, JSON.stringify(div6?.u));
+    // 拠点陥落時は代替拠点へフォールバック（英印師団）
+    const stFb = mk(); hist.ensureHistoricalSystems(stFb);
+    stFb.bases.find((b) => b.id === 'kuala_lumpur').owner = 'JP';
+    hist.processHistoricalSystems(stFb, { year: 1941, month: 3 }, []);
+    check('監査: 派遣先陥落でも英印師団は代替拠点で編成される',
+      Boolean(unitAt(stFb, 'uk_indian_9div')), unitAt(stFb, 'uk_indian_9div')?.b.id);
+    // 遅延同盟でも対英宣戦が発火し、解消で使用権が掃除される
+    const stTh = mk(); hist.ensureHistoricalSystems(stTh); stTh.eraYear = 1942; stTh.eraMonth = 2;
+    hist.processHistoricalSystems(stTh, { year: 1942, month: 1 }, []);
+    hist.applyDecision(stTh, 'thai_access', true, []);
+    hist.processHistoricalSystems(stTh, { year: 1942, month: 2 }, []);
+    const declared = hist.isWarPair('TH', 'UK', stTh) && !hist.isWarPair('TH', 'US', stTh);
+    hist.processHistoricalSystems(stTh, { year: 1945, month: 8 }, []);
+    check('監査: 遅延同盟でもタイ対英宣戦が発火し解消で使用権が残らない',
+      declared && !hist.isWarPair('TH', 'UK', stTh)
+      && stTh.bases.filter((b) => b.owner === 'TH').every((b) => b.accessOwner !== 'JP'),
+      JSON.stringify({ declared }));
+    // 街道は鉄道でなく道路容量
+    const roads = world.STRATEGIC_RAILWAYS.filter((r) => ['bangkok|saigon', 'chiang_mai|lashio'].includes(r.id));
+    check('監査: カンボジア・シャン街道は道路として扱われる',
+      roads.length === 2 && roads.every((r) => r.kind === 'road' && r.capacity <= 160),
+      JSON.stringify(roads));
+    // 非許可陣営は原爆研究不可、au_b24は戦略爆撃機
+    const stAu = mk();
+    const auRes = tree.toggleResearchFocus(stAu.factions.AU, 'AU', 'us_sci_manhattan', 1945);
+    check('監査: 非許可陣営は原爆研究不可・RAAF B-24は戦略爆撃機判定',
+      auRes.ok === false && globalThis.SolomonAircraft.isStrategicBomber('au_b24'), JSON.stringify(auRes));
+  }
   // 艦艇改装ゲート
   {
     const econ = globalThis.SolomonStrategicEconomy;

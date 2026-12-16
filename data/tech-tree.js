@@ -585,7 +585,7 @@
       });
       if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
       if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && !atomicBombSealed()) tb.nukeUnlocked = true;
-      if (ef.nukeUnlocked && atomicBombSealed()) tb.nukeSealed = true;
+      if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && atomicBombSealed()) tb.nukeSealed = true;
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
     });
 
@@ -1122,6 +1122,9 @@
       return { ok: false, reason: `同時研究枠（最大${maxSlots}枠）が満杯です。先に進行中の研究を解除してください。` };
     }
     const n = (TECH_TREE_DEFS[baseSide] || []).find((t) => t.key === techKey);
+    if (n?.effect?.nukeUnlocked && !NUKE_ALLOWED_SIDES.includes(side)) {
+      return { ok: false, reason: '原子爆弾研究は日米英独伊のみ実施できます。' };
+    }
     if (!n || factionState.unlockedTechs.includes(techKey) || isNodeLockedByExclusion(factionState, n) || eraYear < n.minYear || (n.prereq || []).some((pk) => !factionState.unlockedTechs.includes(pk))) {
       return { ok: false, reason: '年代または前提条件を満たしていないため研究開始できません。' };
     }
@@ -1364,7 +1367,7 @@
       const maxSlots = getMaxResearchSlots(fState, side);
       const effMul = researchEraMul(side, eraYear) * (RESEARCH_SPEED[side] ?? 0.4); // AI隠れ加速は廃止し容量は枠・日数で調整
       const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
-        !(n.effect?.nukeUnlocked && !NUKE_ALLOWED_SIDES.includes(side)) &&
+        !(n.effect?.nukeUnlocked && (!NUKE_ALLOWED_SIDES.includes(side) || atomicBombSealed())) && // 封印中はAI研究枠を原爆に割かない
         !(fState.unlockedTechs || []).includes(n.key) &&
         !isNodeLockedByExclusion(fState, n) &&
         eraYear >= n.minYear &&

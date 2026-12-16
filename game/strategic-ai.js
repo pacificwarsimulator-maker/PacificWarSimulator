@@ -1066,7 +1066,8 @@
     if (shippingMul <= 0) return { side, factor: 0, delivered: 0, reason: 'noShipping' };
 
     // 供給国は原資（プール/備蓄）が実在する候補から選ぶ。枯渇した供給国では継続しない。
-    const scored = suppliers.filter((supplier) => supplier !== (strategicState.playerSide || 'JP')).map((supplier) => ({ // プレイヤー国の備蓄を無言消費しない
+    const scored = suppliers.filter((supplier) => supplier !== (strategicState.playerSide || 'JP')
+      || global.SolomonHistorical?.isAlliedPair?.(side, supplier, strategicState)).map((supplier) => ({ // プレイヤー国は同盟供与の場合のみ原資を引く
       supplier,
       factor: importSupplyFactor(strategicState, side, supplier),
       stock: supplierMachineToolStock(strategicState, supplier).stock
@@ -1110,6 +1111,8 @@
       const sp = airApi?.AIRCRAFT_TYPES?.[c.airKey];
       // 他国専用の国内組立機（ホークII/III等）は輸入補充の対象にしない（総数上限の迂回防止）
       if (sp?.procurement?.assemblyOnly && sp.procurement.owner && sp.procurement.owner !== side) return false;
+      // 供与機は供給国が今回の供給元の場合のみ届く（日本供与機が米供給で届かない）
+      if (sp?.procurement?.mode === 'aid' && sp.procurement.supplier && sp.procurement.supplier !== supplier) return false;
       return target.airType !== 'seaplane' || sp?.isSeaplane;
     });
     if (!compatible.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };

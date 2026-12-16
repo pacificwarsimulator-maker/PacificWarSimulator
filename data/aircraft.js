@@ -967,12 +967,12 @@
     au_anson: mkAir('アブロ・アンソン（RAAF）','アンソン','AU','recon',20,135,650,4,10,13,21,'bomb',18,4,0.16,'RAAFの洋上哨戒・訓練機。沿岸哨戒の基盤',{fragile:true},{reconPriority:5,build:mkAirBuild(1936,6,22,[105,100,150],[35,33,52])}),
     au_wirraway: mkAir('CACウィラウェイ','ウィラウェイ','AU','diveBomber',5,165,500,8,11,8,17,'bomb',24,5,0.24,'豪州国産の汎用・急降下爆撃機。1942年ラバウル防空にも投入',{fragile:true},{reconPriority:6,strafePower:8,build:mkAirBuild(1939,9,21,[100,105,140],[33,35,48])}),
     au_hudson: mkAir('ロッキード・ハドソン（RAAF）','ハドソン','AU','levelBomber',33,175,800,8,13,9,21,'bomb',42,9,0.22,'RAAFの洋上哨戒・爆撃機。マレー・蘭印・ニューギニアで作戦',{rugged:true},{reconPriority:4,build:mkAirBuild(1940,6,26,[150,155,205],[49,51,70])}),
-    au_beaufort: mkAir('ブリストル・ボーフォート（豪州生産）','ボーフォート','AU','torpedoBomber',9,165,700,8,14,8,20,'torpedo',52,12,0.34,'豪州で生産された雷撃・爆撃機。ニューギニアの対艦・対地攻撃を担う',{rugged:true},{reconFallbackOrder:3,build:mkAirBuild(1941,6,26,[155,160,215],[51,53,74])}),
+    au_beaufort: mkAir('ブリストル・ボーフォート（豪州生産）','ボーフォート','AU','torpedoBomber',9,165,700,8,14,8,20,'torpedo',52,12,0.34,'豪州で生産された雷撃・爆撃機。ニューギニアの対艦・対地攻撃を担う',{rugged:true},{reconFallbackOrder:3,build:mkAirBuild(1942,6,26,[155,160,215],[51,53,74])}),
     au_catalina: mkAir('PBYカタリナ（RAAF）','カタリナ','AU','recon',52,110,1100,3,13,19,32,'bomb',22,4,0.12,'RAAFの長距離哨戒・機雷敷設飛行艇',{rugged:true},{reconPriority:3,build:mkAirBuild(1941,4,28,[145,140,210],[45,45,75])}),
     au_kittyhawk: mkAir('P-40キティホーク（RAAF）','キティホーク','AU','fighter',3,195,480,26,18,4,14,'bomb',28,5,0.24,'RAAF戦闘機隊の主力。ニューギニア・北豪州防空と対地支援',{rugged:true,dogfightBonus:1.06},{reconFallbackOrder:8,strafePower:14,build:mkAirBuild(1942,12,22,[135,150,190],[45,50,65])}),
     au_beaufighter: mkAir('ブリストル・ビューファイター（RAAF）','ビューファイター','AU','fighter',3,205,800,18,16,6,18,'bomb',40,8,0.30,'RAAFの重戦闘・対艦攻撃機。ビスマルク海海戦で低空攻撃を実施',{rugged:true,strafeBonus:1.25},{reconFallbackOrder:5,strafePower:24,build:mkAirBuild(1942,6,26,[175,185,240],[57,61,82])}),
     au_boomerang: mkAir('CACブーメラン','ブーメラン','AU','fighter',3,175,450,24,15,4,14,'bomb',16,3,0.18,'豪州国産戦闘機。陸軍直協・対地支援で活躍',{dogfightBonus:1.08},{reconFallbackOrder:8,strafePower:14,build:mkAirBuild(1943,12,22,[125,140,180],[42,46,62])}),
-    au_spitfire: mkAir('スピットファイアVc/VIII（RAAF）','スピットファイア','AU','fighter',3,215,500,32,17,4,14,'bomb',16,3,0.18,'ダーウィン防空と太平洋作戦のRAAF主力戦闘機',{dogfightBonus:1.16},{reconFallbackOrder:8,strafePower:15,build:mkAirBuild(1943,12,22,[150,165,210],[49,54,72])}),
+    au_spitfire: mkAir('スピットファイアVc/VIII（RAAF）','スピットファイア','AU','fighter',3,215,500,32,17,4,14,'bomb',16,3,0.18,'ダーウィン防空と太平洋作戦のRAAF主力戦闘機',{dogfightBonus:1.16},{reconFallbackOrder:8,strafePower:15,build:mkAirBuild(1942,12,22,[150,165,210],[49,54,72])}),
     au_b24: mkAir('B-24リベレーター（RAAF）','B-24','AU','levelBomber',33,190,1250,14,21,10,24,'bomb',68,13,0.22,'RAAF重爆撃隊の主力。蘭印・ニューギニア方面を長距離爆撃',{rugged:true,heavyGunner:true},{reconFallbackOrder:4,build:mkAirBuild(1944,6,32,[245,260,340],[80,85,115])}),
     au_mosquito: mkAir('モスキートFB VI（RAAF）','モスキート','AU','fighter',3,235,900,20,15,6,17,'bomb',36,7,0.28,'豪州生産型を含む高速戦闘爆撃機。対艦・対地襲撃を担う',{rugged:true,strafeBonus:1.20},{reconFallbackOrder:5,strafePower:22,build:mkAirBuild(1944,6,26,[185,195,250],[61,64,86])}),
     in_wapiti: mkAir('ウェストランド・ワピチ（インド空軍）','ワピチ','UK','diveBomber',5,115,420,4,8,9,17,'bomb',20,4,0.20,'インド空軍（IAF）創設期の主力汎用機。北西辺境の直協を担う',{fragile:true},{reconPriority:7,strafePower:5,build:mkAirBuild(1935,9,19,[80,90,112],[26,30,40])}),
@@ -983,16 +983,16 @@
     th_hawk_3: mkAir('カーチス・ホークIII（タイ）','ホークIII','TH','fighter',3,155,320,16,10,4,13,'bomb',24,5,0.24,'タイ空軍の主力複葉戦闘爆撃機。ライセンス生産も実施',{dogfightBonus:1.08,diveAccuracy:1.04},{reconFallbackOrder:9,strafePower:11,build:mkAirBuild(1936,6,27,[95,105,130],[30,35,45])}),
     th_martin_139: mkAir('マーチン139WSM（タイ）','マーチン139','TH','levelBomber',33,160,700,6,11,8,20,'bomb',46,10,0.22,'タイ空軍の双発爆撃機。仏タイ紛争で爆撃を実施',{fragile:true,levelBombShipPenalty:0.68},{reconFallbackOrder:4,build:mkAirBuild(1937,6,26,[145,155,200],[47,50,68])}),
     th_hawk_75n: mkAir('カーチス・ホーク75N（タイ）','ホーク75N','TH','fighter',3,175,450,22,14,4,14,'bomb',14,3,0.18,'タイ空軍の単葉戦闘機。仏タイ紛争・1941年12月の防空を担う',{dogfightBonus:1.08},{reconFallbackOrder:9,strafePower:12,build:mkAirBuild(1939,9,22,[115,125,160],[38,41,55])}),
-    th_ki30: mkAir('九七式軽爆撃機（タイ供与）','九七式軽爆','TH','diveBomber',5,170,550,8,12,8,18,'bomb',34,7,0.30,'日本から供与されたタイ空軍の軽爆撃機',{fragile:true},{reconFallbackOrder:4,build:mkAirBuild(1940,9,22,[115,125,160],[38,41,55])}),
-    th_ki21: mkAir('九七式重爆撃機（タイ供与）','九七式重爆','TH','levelBomber',33,175,900,8,14,9,21,'bomb',54,10,0.22,'日本から供与されたタイ空軍の双発重爆撃機',{fragile:true,levelBombShipPenalty:0.68},{reconFallbackOrder:4,build:mkAirBuild(1941,6,27,[170,180,235],[56,59,80])}),
-    th_ki27: mkAir('九七式戦闘機（タイ供与）','九七戦','TH','fighter',3,185,450,20,12,4,13,'bomb',10,2,0.16,'日泰同盟後に供与されたタイ空軍戦闘機',{dogfightBonus:1.14,fragile:true},{reconFallbackOrder:10,strafePower:10,build:mkAirBuild(1942,12,20,[105,115,145],[35,38,50])}),
-    th_ki43: mkAir('一式戦闘機・隼（タイ供与）','隼','TH','fighter',3,205,600,26,15,4,14,'bomb',18,3,0.20,'日泰同盟後に供与されたタイ空軍の主力戦闘機',{dogfightBonus:1.16,fragile:true},{reconFallbackOrder:9,strafePower:13,build:mkAirBuild(1943,12,21,[125,140,175],[41,46,60])})
+    th_ki30: mkAir('九七式軽爆撃機（タイ供与）','九七式軽爆','TH','diveBomber',5,170,550,8,12,8,18,'bomb',34,7,0.30,'日本から供与されたタイ空軍の軽爆撃機',{fragile:true},{reconFallbackOrder:4,procurement:{mode:'aid',supplier:'JP',routes:['aid_thai_japan'],from:[1940,9]},build:mkAirBuild(1940,9,22,[115,125,160],[38,41,55])}),
+    th_ki21: mkAir('九七式重爆撃機（タイ供与）','九七式重爆','TH','levelBomber',33,175,900,8,14,9,21,'bomb',54,10,0.22,'日本から供与されたタイ空軍の双発重爆撃機',{fragile:true,levelBombShipPenalty:0.68},{reconFallbackOrder:4,procurement:{mode:'aid',supplier:'JP',routes:['aid_thai_japan'],from:[1941,6]},build:mkAirBuild(1941,6,27,[170,180,235],[56,59,80])}),
+    th_ki27: mkAir('九七式戦闘機（タイ供与）','九七戦','TH','fighter',3,185,450,20,12,4,13,'bomb',10,2,0.16,'日泰同盟後に供与されたタイ空軍戦闘機',{dogfightBonus:1.14,fragile:true},{reconFallbackOrder:10,strafePower:10,procurement:{mode:'aid',supplier:'JP',routes:['aid_thai_japan'],from:[1942,1]},build:mkAirBuild(1942,12,20,[105,115,145],[35,38,50])}),
+    th_ki43: mkAir('一式戦闘機・隼（タイ供与）','隼','TH','fighter',3,205,600,26,15,4,14,'bomb',18,3,0.20,'日泰同盟後に供与されたタイ空軍の主力戦闘機',{dogfightBonus:1.16,fragile:true},{reconFallbackOrder:9,strafePower:13,procurement:{mode:'aid',supplier:'JP',routes:['aid_thai_japan'],from:[1943,1]},build:mkAirBuild(1943,12,21,[125,140,175],[41,46,60])})
   });
 
   // 原爆封印フラグ: 技術ツリーの研究ノードは残すが、生産・配備・実戦使用・AI使用は全経路で無効化する。
   // 将来解禁する場合はこの定数を false にするだけでよい（既存の同盟1回・戦略爆撃機条件が復活する）。
   const ATOMIC_BOMB_SEALED = true;
-  const STRATEGIC_BOMBER_KEYS = new Set(['b17_e', 'b17_g', 'b24_d', 'b24_j', 'b29_superfortress', 'b29_incendiary', 'g8n_renzan']);
+  const STRATEGIC_BOMBER_KEYS = new Set(['b17_e', 'b17_g', 'b24_d', 'b24_j', 'au_b24', 'b29_superfortress', 'b29_incendiary', 'g8n_renzan']);
   const isStrategicBomber = (key) => STRATEGIC_BOMBER_KEYS.has(key);
   const atomicAllianceMembers = (owner) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner)
     ? ['JP', 'IT', 'DE', 'MAN', 'TH'] : ['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);

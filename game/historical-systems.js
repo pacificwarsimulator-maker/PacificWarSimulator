@@ -634,7 +634,7 @@ function decisionExpired(state,id){
 const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
 if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
-if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally';
+if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally'||at(1945,8); // 終戦後の新規同盟は失効
 if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&['kanchanaburi|moulmein','bangkok|rangoon'].includes(q.railwayId)&&q.constructionKind!=='newRoad')
 ||(state.historical?.customRailways||[]).some((r)=>['kanchanaburi|moulmein','bangkok|rangoon'].includes(r.id)); // 公路完成済みは鉄道化工事（通常経路）に委ね判断は失効（公路工事中は失効させない）
 return false;
@@ -763,72 +763,127 @@ const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timeline
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
 if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; changeRelation(state,'AU',-10); logs.push('豪州がヤンピ・サウンド鉄鉱石の対日輸出を禁止しました。豪州産鉄鉱石の輸入が停止します。'); });
 
-// 豪州・英印・タイ軍の史実増勢（2026-12-16）。部隊は動員プールから差し引き、
-// 拠点が当該陣営の支配下にある場合のみ編成する（占領済みなら一度きりで消滅）。
-const spawnHistUnit=(id,baseId,owner,name,manpower,equipment)=>{
-const base=(state.bases||[]).find(b=>b.id===baseId);
-if(!base||base.owner!==owner)return;
-if((base.groundUnits||[]).some(u=>u.id===id))return;
-const mob=h.mobilization[owner]; if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-manpower);
-const unit={id,name,owner,category:'infantry',manpower,orgPct:92,equipment:{...equipment}};
+// 豪州・英印・タイ軍の史実増勢（2026-12-16、監査修正）。部隊は動員プールから差し引き、
+// 拠点が当該陣営の支配下にない場合は期限まで保留し、代替拠点へフォールバックする。
+// プール不足時は不足分だけ減員編成し、無原資で満額編成しない。定員は表示兵力どおり。
+const ym=(yy,mm)=>yy*12+mm, nowYm=ym(y,m);
+const histSpawn=(id,startYm,expiryYm,fn)=>{ if(h.timelineDone[id]||nowYm<startYm)return;
+  if(fn()||nowYm>=expiryYm)h.timelineDone[id]=true; };
+const spawnHistUnit=(id,baseIds,owner,name,manpower,equipment,opts={})=>{
+if((state.bases||[]).some(b=>(b.groundUnits||[]).some(u=>u.id===id)))return true;
+const base=(Array.isArray(baseIds)?baseIds:[baseIds]).map(bid=>(state.bases||[]).find(b=>b.id===bid)).find(b=>b&&b.owner===owner);
+if(!base)return false;
+const mob=h.mobilization[owner];
+const available=mob?Math.max(0,mob.manpower||0):manpower;
+const actual=Math.min(manpower,available);
+if(actual<manpower*0.5&&!opts.forcePartial)return false; // プール回復を待って保留
+if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-actual);
+// 派遣先の守備成長に既に数えられている分は既存守備隊と相殺し、二重計上で崖を作らない
+if(opts.offsetGarrison){let left=Math.round(actual*0.7);
+  (base.groundUnits||[]).filter(u=>u.owner===owner&&!/師団|軍（/.test(u.name||'')).forEach(u=>{
+    if(left<=0)return; const cut=Math.min(left,Math.max(0,(u.manpower||0)-800));
+    u.manpower-=cut; if(u.establishment)u.establishment=Math.max(u.manpower,u.establishment-cut); left-=cut;});}
+const unit={id,name,owner,category:'infantry',manpower:actual,establishment:manpower,orgPct:92,equipment:{...equipment}};
 base.groundUnits=(base.groundUnits||[]).concat([unit]);
 try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
-logs.push(`${name}が${base.short||base.name}で編成されました（${manpower.toLocaleString()}名）。`);};
-const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,horse:20,truck:16};
-const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,horse:20,truck:12};
+logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員プール不足のため減員編成':''}）。`);
+return true;};
+const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,truck:16};
+const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,truck:12};
 const thEq={th_rifle_set:24,th_madsen_lmg:16,th_vickers_hmg:8,th_81_mortar:8,th_bofors_75_mountain:10,horse:20,th_truck:10};
-if(at(1939,9))once('aif_6div1939',()=>spawnHistUnit('au_aif_6div','sydney','AU','豪州第2AIF 第6師団',7000,auEq));
-if(at(1940,4))once('aif_7div1940',()=>spawnHistUnit('au_aif_7div','melbourne','AU','豪州第2AIF 第7師団',7000,auEq));
-if(at(1940,7))once('aif_8div1940',()=>spawnHistUnit('au_aif_8div','brisbane','AU','豪州第2AIF 第8師団',6500,auEq));
-if(at(1941,3))once('indian_9div1941',()=>spawnHistUnit('uk_indian_9div','kuala_lumpur','UK','英印軍 第9インド師団（マレー派遣）',4500,inEq));
-if(at(1941,4))once('indian_11div1941',()=>spawnHistUnit('uk_indian_11div','singapore','UK','英印軍 第11インド師団（マレー派遣）',4500,inEq));
-if(at(1941,12))once('indian_17div1941',()=>spawnHistUnit('uk_indian_17div','rangoon','UK','英印軍 第17インド師団（ビルマ派遣）',4500,inEq));
-if(at(1942,7))once('indian_23div1942',()=>spawnHistUnit('uk_indian_23div','imphal','UK','英印軍 第23インド師団（アッサム）',5000,inEq));
-if(at(1943,1))once('indian_14div1943',()=>spawnHistUnit('uk_indian_14div','calcutta','UK','英印軍 第14インド師団（アラカン）',5000,inEq));
-// タイ海軍輸入艦の納入（1937年スループ、1938年海防戦艦・潜水艦・水雷艇）
-const spawnThaiShips=(id,ships)=>{
-const bangkok=(state.bases||[]).find(b=>b.id==='bangkok');
-if(!bangkok||bangkok.owner!=='TH')return;
-let fleet=(state.fleets||[]).find(f=>f.owner==='TH');
-if(!fleet){fleet={id:'th_fleet_reformed',name:'タイ海軍（バンコク）',short:'タイ艦隊',owner:'TH',type:'PB',formation:'double_column',lat:bangkok.lat,lon:bangkok.lon,strategicZoneId:bangkok.zoneId||'zone_gulf_of_thailand',dockedBaseId:'bangkok',speedMode:'cruise',radioSilence:true,fuel:1000,maxFuel:1000,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null};state.fleets=(state.fleets||[]).concat([fleet]);}
-ships.forEach(([name,classKey])=>{if(fleet.ships.some(sh=>sh.name===name))return;
+histSpawn('aif_6div1939',ym(1939,9),ym(1941,9),()=>spawnHistUnit('au_aif_6div',['sydney','melbourne','brisbane'],'AU','豪州第2AIF 第6師団',7000,auEq));
+histSpawn('aif_7div1940',ym(1940,4),ym(1942,4),()=>spawnHistUnit('au_aif_7div',['melbourne','sydney','brisbane'],'AU','豪州第2AIF 第7師団',7000,auEq));
+histSpawn('aif_8div1940',ym(1940,7),ym(1942,7),()=>spawnHistUnit('au_aif_8div',['brisbane','sydney','melbourne'],'AU','豪州第2AIF 第8師団',6500,auEq));
+histSpawn('aif_9div1942',ym(1942,4),ym(1944,4),()=>spawnHistUnit('au_aif_9div',['sydney','melbourne','brisbane'],'AU','豪州第2AIF 第9師団',6500,auEq));
+// 第8師団マレー派遣（1941年8月本隊到着）。シンガポール守備成長と相殺する
+histSpawn('aif_8div_malaya1941',ym(1941,8),ym(1941,12),()=>{
+  const from=(state.bases||[]).find(b=>(b.groundUnits||[]).some(u=>u.id==='au_aif_8div'));
+  const dest=(state.bases||[]).find(b=>b.id==='singapore'&&b.owner==='UK');
+  if(!from||!dest)return false;
+  const idx=from.groundUnits.findIndex(u=>u.id==='au_aif_8div');
+  const [unit]=from.groundUnits.splice(idx,1);
+  let left=Math.round((unit.manpower||0)*0.7);
+  (dest.groundUnits||[]).filter(u=>u.owner==='UK'&&!/師団/.test(u.name||'')).forEach(u=>{
+    if(left<=0)return; const cut=Math.min(left,Math.max(0,(u.manpower||0)-800));
+    u.manpower-=cut; if(u.establishment)u.establishment=Math.max(u.manpower,u.establishment-cut); left-=cut;});
+  dest.groundUnits=(dest.groundUnits||[]).concat([unit]);
+  logs.push('豪州第8師団がマレーへ派遣され、シンガポール防衛に就きました。');
+  return true;});
+histSpawn('indian_9div1941',ym(1941,3),ym(1943,3),()=>spawnHistUnit('uk_indian_9div',['kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第9インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
+histSpawn('indian_11div1941',ym(1941,4),ym(1943,4),()=>spawnHistUnit('uk_indian_11div',['ipoh','kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第11インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
+histSpawn('indian_17div1941',ym(1941,12),ym(1943,12),()=>spawnHistUnit('uk_indian_17div',['rangoon','moulmein','calcutta','delhi'],'UK','英印軍 第17インド師団（ビルマ派遣）',4500,inEq,{offsetGarrison:true}));
+histSpawn('indian_23div1942',ym(1942,7),ym(1944,7),()=>spawnHistUnit('uk_indian_23div',['imphal','calcutta','delhi'],'UK','英印軍 第23インド師団（アッサム）',5000,inEq));
+histSpawn('indian_14div1943',ym(1943,1),ym(1945,1),()=>spawnHistUnit('uk_indian_14div',['calcutta','delhi'],'UK','英印軍 第14インド師団（アラカン）',5000,inEq));
+// 史実艦の納入・譲渡（タイ輸入艦、RAN譲渡艦）。拠点喪失時は期限まで納入延期
+const spawnHistShips=(owner,baseId,ships,label)=>{
+const home=(state.bases||[]).find(b=>b.id===baseId);
+if(!home||home.owner!==owner)return false;
+let fleet=(state.fleets||[]).find(f=>f.owner===owner&&f.dockedBaseId===baseId)
+  ||(state.fleets||[]).find(f=>f.owner===owner);
+if(!fleet){fleet={id:`${owner.toLowerCase()}_fleet_reformed`,name:label,short:label,owner,type:'PB',formation:'double_column',lat:home.lat,lon:home.lon,strategicZoneId:home.zoneId,dockedBaseId:baseId,speedMode:'cruise',radioSilence:true,fuel:1000,maxFuel:1000,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null};state.fleets=(state.fleets||[]).concat([fleet]);}
+const added=[];
+ships.forEach(([name,classKey])=>{if((state.fleets||[]).some(f=>(f.ships||[]).some(sh=>sh.name===name)))return;
 const sh=global.SolomonShips?.ensureShipState?.({name,classKey,mods:[]}); if(!sh)return;
-global.SolomonAircraft?.initShipAirUnits?.(sh,'TH'); fleet.ships.push(sh);});
-logs.push(`タイ海軍へ輸入艦が納入されました（${ships.map(x=>x[0]).join('・')}）。`);};
-if(at(1937,6))once('thai_sloops1937',()=>spawnThaiShips('thai_sloops1937',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']]));
-if(at(1938,7))once('thai_fleet1938',()=>spawnThaiShips('thai_fleet1938',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']]));
-// 仏タイ紛争（1940年10月動員〜1941年1月停戦、5月東京協定）
+global.SolomonAircraft?.initShipAirUnits?.(sh,owner); fleet.ships.push(sh); added.push(name);});
+if(added.length)logs.push(`${label}へ艦艇が納入されました（${added.join('・')}）。`);
+return true;};
+histSpawn('au_sloops1936',ym(1936,1),ym(1938,1),()=>spawnHistShips('AU','sydney',[['ヤラ','au_grimsby_sloop']],'豪州海軍'));
+histSpawn('au_swan1937',ym(1937,1),ym(1939,1),()=>spawnHistShips('AU','sydney',[['スワン','au_grimsby_sloop']],'豪州海軍'));
+histSpawn('au_hobart1938',ym(1938,9),ym(1940,9),()=>spawnHistShips('AU','sydney',[['ホバート','au_leander_cl']],'豪州海軍'));
+histSpawn('au_perth1939',ym(1939,6),ym(1941,6),()=>spawnHistShips('AU','sydney',[['パース','au_leander_cl']],'豪州海軍'));
+// アルバトロスは1938年に英国へ譲渡されショートシャーと交換された
+histSpawn('au_albatross_transfer1938',ym(1938,4),ym(1940,4),()=>{
+  let removed=false;
+  (state.fleets||[]).forEach(f=>{const i=(f.ships||[]).findIndex(sh=>sh.name==='アルバトロス');
+    if(i>=0&&f.owner==='AU'){f.ships.splice(i,1);removed=true;}});
+  if(removed)logs.push('水上機母艦アルバトロスが英国へ譲渡されました。');
+  return true;});
+histSpawn('thai_sloops1937',ym(1937,6),ym(1940,6),()=>spawnHistShips('TH','bangkok',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']],'タイ海軍'));
+histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangkok',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']],'タイ海軍'));
+// 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
-if(!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'){
+const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','hanoi','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
+if(frBases&&!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'&&!isWarPair('TH','FR',state)){
 setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
-spawnHistUnit('th_burapha_army','khorat','TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq);
-spawnHistUnit('th_isan_army','chiang_mai','TH','タイ陸軍 イサーン軍（ラオス方面）',4000,thEq);
+spawnHistUnit('th_burapha_army',['khorat','bangkok'],'TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq,{forcePartial:true});
+spawnHistUnit('th_isan_army',['khorat','bangkok'],'TH','タイ陸軍 イサーン軍（ラオス方面）',4000,thEq,{forcePartial:true});
 logs.push('タイが仏領インドシナへ進攻し、仏タイ紛争が始まりました（1940年10月動員）。');}}
-if(at(1941,5))once('franco_thai_ceasefire1941',()=>{
+if(at(1941,2))once('franco_thai_armistice1941',()=>{
 if(h.flags.francoThaiWar){setPair(state,'TH','FR',{alignment:'neutral',war:false});
 if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='FR')||(w.a==='FR'&&w.b==='TH')));
-h.flags.francoThaiWar=false;logs.push('東京協定により仏タイ紛争が終結しました。タイはカンボジア西部・メコン右岸の割譲を受けました。');}});
-// 日泰同盟後の対英宣戦（1942年1月25日。対米は宣戦布告が届かず交戦状態に至らなかった）
-if(at(1942,1))once('thai_war_declaration1942',()=>{
-if(pair(state,'JP','TH').alignment==='ally'&&!isWarPair('TH','UK',state)){
-setPair(state,'TH','UK',{alignment:'hostile',war:true});h.flags.thaiWarDeclaration1942=true;
-logs.push('タイが英国へ宣戦布告しました（1942年1月25日。対米布告はワシントンへ届かず交戦状態には至りませんでした）。');}});
-// パヤップ軍シャン州作戦（1942年5月）
-if(at(1942,5)&&!h.timelineDone.phayap_shan1942){
-if(pair(state,'JP','TH').alignment==='ally'&&isWarPair('JP','UK',state)){
-h.timelineDone.phayap_shan1942=true;
-spawnHistUnit('th_phayap_army','chiang_mai','TH','タイ陸軍 パヤップ軍（シャン州作戦）',6000,thEq);
-logs.push('タイ陸軍パヤップ軍がシャン州方面へ進出しました。');}}
+logs.push('仏タイ紛争が停戦しました（1941年1月28日）。領土割譲は東京協定で確定します。');}});
+if(at(1941,5))once('franco_thai_ceasefire1941',()=>{
+if(h.flags.francoThaiWar){h.flags.francoThaiWar=false;
+logs.push('東京協定により仏タイ紛争が終結しました。タイはカンボジア西部・メコン右岸の割譲を受けました。');}});
+// 日泰同盟後の対英宣戦（1942年1月25日。対米は宣戦布告が届かず交戦状態に至らなかった）。
+// 同盟成立が遅れた場合は成立後に発火し、1945年8月以降の新規同盟では発火しない。
+histSpawn('thai_war_declaration1942',ym(1942,1),ym(1945,8),()=>{
+if(pair(state,'JP','TH').alignment!=='ally')return false;
+if(!isWarPair('TH','UK',state)){setPair(state,'TH','UK',{alignment:'hostile',war:true});
+logs.push('タイが英国へ宣戦布告しました（1942年1月25日。対米布告はワシントンへ届かず交戦状態には至りませんでした）。');}
+h.flags.thaiWarDeclaration1942=true; return true;});
+// パヤップ軍シャン州作戦（1942年5月、1943年末までに同盟・交戦条件が揃わなければ失効）
+histSpawn('phayap_shan1942',ym(1942,5),ym(1943,12),()=>{
+if(pair(state,'JP','TH').alignment!=='ally'||!isWarPair('JP','UK',state))return false;
+return spawnHistUnit('th_phayap_army',['chiang_mai','bangkok'],'TH','タイ陸軍 パヤップ軍（シャン州作戦）',6000,thEq);});
 // ピブン失脚と自由タイ運動（1944年7月）、終戦時の同盟解消（1945年8月）
-if(at(1944,7))once('phibun_fall1944',()=>{
-if(pair(state,'JP','TH').alignment==='ally'){h.flags.phibunFall=true;changeRelation(state,'TH',-20);
-logs.push('ピブン政権が倒れ、タイ国内で自由タイ運動が広がりました。日泰関係が冷却化しています。');}});
-if(at(1945,8))once('thai_renunciation1945',()=>{
+histSpawn('phibun_fall1944',ym(1944,7),ym(1945,8),()=>{
+if(pair(state,'JP','TH').alignment!=='ally')return false;
+h.flags.phibunFall=true;changeRelation(state,'TH',-20);
+logs.push('ピブン政権が倒れ、タイ国内で自由タイ運動が広がりました。日泰関係が冷却化しています。');
+return true;});
+histSpawn('thai_renunciation1945',ym(1945,8),ym(1946,8),()=>{
+const wasAlly=pair(state,'JP','TH').alignment==='ally';
+if(!wasAlly&&!h.flags.thaiWarDeclaration1942)return false;
 if(h.flags.thaiWarDeclaration1942){setPair(state,'TH','UK',{alignment:'neutral',war:false});
-if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='UK')||(w.a==='UK'&&w.b==='TH')));}
-if(pair(state,'JP','TH').alignment==='ally')setPair(state,'JP','TH',{alignment:'neutral',access:false});
-logs.push('タイが日泰同盟の無効と対英平和を宣言しました。');});
+if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='UK')||(w.a==='UK'&&w.b==='TH')));
+h.flags.thaiWarDeclaration1942=false;}
+if(wasAlly)setPair(state,'JP','TH',{alignment:'neutral',access:false});
+// 使用権の残留を掃除する（解消後も日本がタイ拠点を使い続けられないように）
+(state.bases||[]).filter(b=>b.owner==='TH'&&b.accessOwner==='JP').forEach(b=>{delete b.accessOwner;});
+logs.push('タイが日泰同盟の無効と対英平和を宣言しました。');
+return true;});
 // 紅軍陝北到達（1935年10月）: 延安がCCP根拠地化し紅軍主力が配置される。
 // 条件（延安がCN所有）を満たすまで保留し、一度きり消費でCCPが永久不在にならないようにする。
 // 旧セーブで既にCCP化済み・紅軍配置済みの場合は二重配置しない。CN守備隊は近隣（西安）へ後退する。
