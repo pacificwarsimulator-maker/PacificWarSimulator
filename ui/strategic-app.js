@@ -29,12 +29,6 @@
     const deserializeSave = (raw) => api.importStrategicSaveData ? api.importStrategicSaveData(raw) : JSON.parse(raw);
 
     cui.initCommonModalClosers();
-    bindAll($('theater-bar'), 'data-theater', (val) => {
-      const [lat, lon, sc] = val.split(',').map(Number);
-      smap.focusGeo(lat, lon, sc, viewW, viewH);
-      updateAll();
-    });
-
     const resize = cui.createCanvasResizer(canvas, ctx, smap, (w, h) => { viewW = w; viewH = h; }, () => {
       updateAll();
       ui.redrawOpenTechConnectors(strategicState.playerSide);
@@ -651,7 +645,7 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
       strategicState.eraYear = dInfo.year;
       strategicState.eraMonth = dInfo.month;
       window.SolomonWeather?.setMonth?.(dInfo.month);
-      $('strat-date-badge').textContent = `T${dInfo.turn} | ${dInfo.shortDate} (3日)`;
+      $('strat-date-badge').textContent = `T${dInfo.turn} ${dInfo.shortDate}`;
 
       const tacBtn = $('btn-open-tactical'), pendingCount = (strategicState.pendingEncounters || []).length;
       tacBtn.textContent = pendingCount > 0 ? `交戦中(${pendingCount})` : '交戦なし';

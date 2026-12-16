@@ -28,7 +28,7 @@ header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px cal
 .next-btn, .next-turn-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; }
 .next-btn:active, .next-turn-btn:active { background: #2366a3; }
 .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; cursor: not-allowed; }
-@media (max-width: 1024px) { .title { display: none; } }
+@media (max-width: 1200px) { .title { display: none; } }
 
 /* === ワークスペース＆マップキャンバス === */
 #workspace, #main-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -42,10 +42,9 @@ canvas:active { cursor: grabbing; }
 #toggle-left { left: calc(7px + env(safe-area-inset-left));}
 #toggle-right { right: calc(7px + env(safe-area-inset-right));}
 
-.theater-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 126px); overflow-x: auto; scrollbar-width: none; padding-right: 14px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
-.theater-bar::-webkit-scrollbar { display: none; }
-.theater-chip { height: 32px; padding: 0 8px; border-radius: 4px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
 
+.layer-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 124px); }
+.layer-btn { height: 32px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; white-space: nowrap; }
 .zoom-controls { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 5px; z-index: 5; }
 .zoom-btn { width: 40px; height: 40px; border-radius: 6px; font-size: 14px; }
 .zoom-btn.reset-btn { font-size: 10px; }
@@ -318,7 +317,7 @@ canvas:active { cursor: grabbing; }
 .report-table td.state-cell { white-space: normal;}
 .toast-notice { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20000; max-width: min(92vw, 520px); background: rgba(69,10,10,0.96); border: 1px solid #f87171; color: #fee2e2; border-radius: 6px; padding: 8px 12px; font-size: 12px; font-weight: bold; box-shadow: 0 6px 20px rgba(0,0,0,0.6); pointer-events: none;}
 @media (max-height: 500px) {
-.zoom-controls { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px;}
+.zoom-controls { gap: 4px;}
 .zoom-btn { width: 34px; height: 34px;}
 /* 技術ツリー: 横画面（低高さ）ではツリー領域を最優先に確保する */
 .modal-card.tree-modal-wide { height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); padding: 5px 7px;}
@@ -343,6 +342,18 @@ canvas:active { cursor: grabbing; }
 .hoi-node { min-height: 76px; padding: 5px 7px;}
 .hoi-node-desc { -webkit-line-clamp: 1;}
 }
+
+
+/* スクリーンショット監査 2026-12-16: 横画面ヘッダー・パネル見出し */
+@media (max-width: 1100px) {
+  header { gap: 3px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); }
+  .header-nav { gap: 3px; }
+  .hdr-btn, .next-btn, .next-turn-btn { padding: 6px 5px; font-size: 10.5px; }
+  .date-badge { padding: 2px 4px; font-size: 9.5px; }
+}
+.panel-title { position: sticky; top: -6px; z-index: 4; background: #0a1929; padding-top: 2px; }
+.log-filter-btn, .cat-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mode-btn { overflow: hidden; text-overflow: ellipsis; }
 
 /* === ゲーム内wiki（チュートリアル兼用・読むだけ） === */
 .modal-card.wiki-modal-wide { max-width: 96vw; width: 980px; height: 94dvh; max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; overflow: hidden; }

@@ -153,12 +153,12 @@
     return nodes;
   }
 
-  const LABEL_BOUNDS = { left: 18, right: 12, top: 14, bottom: 18, cornerRight: 52, cornerBottom: 135 };
-  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) =>
-    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS);
-  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null) =>
+  const LABEL_BOUNDS = { left: 18, right: 12, top: 44, bottom: 18, cornerRight: 56, cornerBottom: 126 };
+  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null) =>
+    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag);
+  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null, ownerTag = null) =>
     window.SolomonMapHelpers.drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH, LABEL_BOUNDS,
-      hitTarget ? (rect) => lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item, cluster: hitTarget.cluster || null, lat: hitTarget.lat, lon: hitTarget.lon }) : null);
+      hitTarget ? (rect) => lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item, cluster: hitTarget.cluster || null, lat: hitTarget.lat, lon: hitTarget.lon }) : null, ownerTag);
 
   function drawHexagon(ctx, cx, cy, r) {
     ctx.beginPath();
@@ -279,7 +279,7 @@
         const startAngle = Math.atan2(byAzimuth[0].baseY - cy, byAzimuth[0].baseX - cx);
         byAzimuth.forEach((n, k) => {
           const a = startAngle + (k * Math.PI * 2) / group.length;
-          n.x = cx + Math.cos(a) * scatterR; n.y = cy + Math.sin(a) * scatterR * 0.86;
+          n.x = cx + Math.cos(a) * scatterR; n.y = cy + Math.sin(a) * scatterR * 0.86; n.labelAngle = a;
         });
         group.forEach((n) => nodes.push(n));
       } else nodes.push(group[0]);
@@ -687,8 +687,11 @@
             deferredLabels.push(() => {
               ctx.font = 'bold 8.5px sans-serif';
               const tw = ctx.measureText(label).width;
-              if (tryPlaceLabel(ctx, label, c.x - tw / 2, c.y + ry * 0.55, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
-                ctx.fillStyle = `rgba(${col},0.92)`; ctx.fillText(label, c.x - tw / 2, c.y + ry * 0.55);
+              for (const [lx, ly] of [[c.x - tw / 2, c.y], [c.x - tw / 2, c.y - ry * 0.35], [c.x - tw / 2, c.y + ry * 0.35], [c.x + rx * 0.4 - tw / 2, c.y], [c.x - rx * 0.4 - tw / 2, c.y], [c.x - tw / 2, c.y + ry * 0.55]]) {
+                if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+                  ctx.fillStyle = `rgba(${col},0.92)`; ctx.fillText(label, lx, ly);
+                  break;
+                }
               }
             });
           }
@@ -1106,7 +1109,13 @@
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
-    computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId }).forEach((node) => {
+    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId });
+    // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
+    baseNodes.forEach((node) => {
+      const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : 7;
+      occupied.push({ x: node.x - mr, y: node.y - mr, w: mr * 2, h: mr * 2, ownerTag: `base:${node.base.id}` });
+    });
+    baseNodes.forEach((node) => {
       const b = node.base, pos = { x: node.x, y: node.y };
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
@@ -1141,7 +1150,7 @@
         const cLat = node.cluster.reduce((a, cb) => a + cb.lat, 0) / node.cluster.length;
         const cLon = node.cluster.reduce((a, cb) => a + cb.lon, 0) / node.cluster.length;
         for (const [lx, ly] of [[pos.x - ctw * 0.5, pos.y + r + 12], [pos.x + r + 4, pos.y + 3.5], [pos.x - ctw * 0.5, pos.y - r - 5]]) {
-          if (drawPillBadge(ctx, cLabel, lx, ly, 'bold 9.5px sans-serif', 'rgba(4,12,20,0.88)', '#f8fafc', col, w, h, occupied, 12, { type: 'base', item: b, cluster: node.cluster, lat: cLat, lon: cLon })) break;
+          if (drawPillBadge(ctx, cLabel, lx, ly, 'bold 9.5px sans-serif', 'rgba(4,12,20,0.88)', '#f8fafc', col, w, h, occupied, 12, { type: 'base', item: b, cluster: node.cluster, lat: cLat, lon: cLon }, `base:${b.id}`)) break;
         }
         ctx.restore();
         return;
@@ -1189,8 +1198,14 @@
         const bLabel = b.short;
         const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
         ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
-        for (const [lx, ly] of [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12]]) {
-          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b })) break;
+        const labelCands = [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12]];
+        // 散らした拠点はグループ重心から外向きの候補を優先し、左寄せ積層を避ける
+        if (typeof node.labelAngle === 'number') {
+          const ox = Math.cos(node.labelAngle), oy = Math.sin(node.labelAngle);
+          labelCands.sort((a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy));
+        }
+        for (const [lx, ly] of labelCands) {
+          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, `base:${b.id}`)) break;
         }
       }
       // 詳細表示の段階分け: 選択中・交戦中・主要拠点のみ施設+守備の全文。
@@ -1216,8 +1231,14 @@
         if (parts.length) {
           const dText = parts.join('・');
           ctx.font = '8.5px sans-serif'; const dtw = ctx.measureText(dText).width;
-          if (tryPlaceLabel(ctx, dText, pos.x - dtw / 2, pos.y + radius + 22, '8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
-            ctx.fillStyle = 'rgba(190,225,255,0.92)'; ctx.fillText(dText, pos.x - dtw / 2, pos.y + radius + 22);
+          const detailCands = (isSel || b.groundBattle?.active)
+            ? [[pos.x - dtw / 2, pos.y + radius + 22], [pos.x - dtw / 2, pos.y - radius - 16], [pos.x + radius + 6, pos.y + radius + 12], [pos.x - dtw - radius - 6, pos.y + radius + 12], [pos.x - dtw / 2, pos.y + radius + 34]]
+            : [[pos.x - dtw / 2, pos.y + radius + 22]]; // 主要拠点は単一候補のまま（詳細ズームの文字氾濫防止）
+          for (const [lx, ly] of detailCands) {
+            if (tryPlaceLabel(ctx, dText, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, `base:${b.id}`)) {
+              ctx.fillStyle = 'rgba(190,225,255,0.92)'; ctx.fillText(dText, lx, ly);
+              break;
+            }
           }
         }
         // 兵科アイコンは選択中・交戦中のみ（関西圏等の過密解消）
@@ -1225,9 +1246,15 @@
           const byBranch = {};
           friendlyUnits.forEach((u) => { const g = BRANCH_GLYPH[u.category] || '歩'; byBranch[g] = (byBranch[g] || 0) + Math.max(0, u.manpower || 0); });
           const glyphs = Object.entries(byBranch).sort((a, b2) => b2[1] - a[1]).slice(0, 5).map(([g]) => g);
-          glyphs.forEach((g, i) => {
-            const gx = pos.x + (i - (glyphs.length - 1) / 2) * 13, gy = pos.y - radius - 15;
-            occupied.push({ x: gx - 6, y: gy - 6, w: 12, h: 12 });
+          const iconW = glyphs.length * 13;
+          const iconRowY = [pos.y - radius - 15, pos.y + radius + 38, pos.y - radius - 28].find((gy) => {
+            const rect = { x: pos.x - iconW / 2, y: gy - 6, w: iconW, h: 12 };
+            return rect.x >= LABEL_BOUNDS.left && rect.x + rect.w <= w - LABEL_BOUNDS.right && rect.y >= LABEL_BOUNDS.top
+              && !occupied.some((e) => e.ownerTag !== `base:${b.id}` && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y));
+          });
+          if (iconRowY !== undefined) glyphs.forEach((g, i) => {
+            const gx = pos.x + (i - (glyphs.length - 1) / 2) * 13, gy = iconRowY;
+            occupied.push({ x: gx - 6, y: gy - 6, w: 12, h: 12, ownerTag: `base:${b.id}` });
             ctx.fillStyle = 'rgba(10,32,54,0.92)'; ctx.strokeStyle = col; ctx.lineWidth = 0.9;
             ctx.beginPath(); ctx.arc(gx, gy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
@@ -1521,7 +1548,8 @@
       const d = Math.hypot(x - cx, y - cy); if (d < 24) consider(d, { type: 'fleet', item: fleet });
     });
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
-    computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId }).forEach((node) => {
+    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId });
+    baseNodes.forEach((node) => {
       const d = Math.hypot(node.x - cx, node.y - cy);
       if (d < (node.cluster ? 30 : 24)) {
         consider(d, node.cluster

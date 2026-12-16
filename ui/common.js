@@ -83,7 +83,7 @@
     const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
     const syncBtn = () => {
       const on = Boolean(getFsEl());
-      btn.textContent = on ? '✕ 通常表示' : '[ ] 全画面';
+      btn.textContent = on ? '✕' : '[ ]';
       btn.classList.toggle('active', on);
     };
     btn.onclick = async () => {

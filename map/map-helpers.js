@@ -7,19 +7,20 @@
 
   // ラベル矩形を占有リストへ登録できれば rect を、できなければ null を返す。
   // bounds: { left, right, top, bottom, cornerRight, cornerBottom }（画面端からの余白px）
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds) {
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null) {
     ctx.font = font;
     const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
-    if (occupied.some((e) => !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    if (occupied.some((e) => e.ownerTag !== ownerTag && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    if (ownerTag) rect.ownerTag = ownerTag;
     occupied.push(rect);
     return rect;
   }
 
   // 背景付きラベル。配置できたら true。onPlaced(rect) でヒット矩形等を記録できる。
-  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, bounds, onPlaced = null) {
-    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds);
+  function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null) {
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
     if (!rect) return false;
     ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }

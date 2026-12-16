@@ -58,7 +58,7 @@
         <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
-    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${rowHtml}</div>`;
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${rowHtml}</div>`;
   }
 
   // === 情報設計「今やるべきこと」 ===
@@ -153,7 +153,7 @@
         const worst = tight[0];
         push('trade-balance', worst.runway < 15 ? 1 : 2,
           `輸入込みでも不足する物資があります（${tight.map((x) => `${api.getResourceLabel?.(x.k) || x.k} 約${Math.max(0, Math.floor(x.runway))}ターン分`).join('・')}）`,
-          '現在の消費と輸入契約のままでは在庫が尽きます（全国収支の概算）。輸入増量・消費抑制・代替供給先を検討してください（船腹や禁輸で実到着はさらに細ります）。',
+          '現在の消費と輸入契約のままでは在庫が尽きます（同盟国を含む全国収支の概算）。輸入増量・消費抑制・代替供給先を検討してください（船腹や禁輸で実到着はさらに細ります）。',
           'factions', '外交画面へ');
       }
       // 原料不足で止まっている工業拠点（国家兵站の既存警告への導線）
@@ -164,6 +164,28 @@
         'logistics', '国家兵站へ');
       else if (degraded.length >= 3) push('industry-degraded', 3, `原料不足で稼働低下中の工業拠点が${degraded.length}件あります`,
         '国家兵站で不足原料と輸送配分を確認してください。', 'logistics', '国家兵站へ');
+      // 分布の隘路: 全国では足りていても工業拠点の原料在庫が数ターンで尽きる場合を拾う
+      // （輸送が届く前に止まる拠点をT1から見えるようにする。輸送・生産消費は含まない概算）
+      if (api.getBaseResourceBreakdown) {
+        const shortRunway = [];
+        (state.bases || []).filter((b) => b.owner === side
+          && Object.values(b.industry || {}).some((lv) => lv > 0)).forEach((b) => {
+          Object.entries(api.getBaseResourceBreakdown(b, state.factions) || {}).forEach(([k, row]) => {
+            if (row.net < 0 && (b[k] || 0) > 0) {
+              const runway = (b[k] || 0) / -row.net;
+              if (runway < 8) shortRunway.push({ b, k, runway });
+            }
+          });
+        });
+        if (shortRunway.length >= 3) {
+          shortRunway.sort((a, b) => a.runway - b.runway);
+          const top = shortRunway[0];
+          push('industry-distribution', 3,
+            `工業拠点の原料在庫が短い拠点があります（${shortRunway.length}件・最短 ${top.b.short} ${api.getResourceLabel?.(top.k) || top.k} 約${Math.floor(top.runway)}ターン分）`,
+            '全国収支が足りていても、輸送が届く前に原料切れで止まる拠点があります。定期輸送と輸送配分を確認してください（輸送・生産消費を含まない概算）。',
+            'logistics', '国家兵站へ');
+        }
+      }
     }
 
     // 前線拠点の補給不足: 交戦中・敵部隊同居の拠点は閾値を緩く、平時の後方は
@@ -242,12 +264,12 @@
     const techBtn = $('btn-open-tech'), facBtn = $('btn-open-factions');
     const researchFree = items.some((i) => i.id === 'research-free');
     if (techBtn) {
-      techBtn.textContent = researchFree ? '技術・戦訓 ⚠研究枠空き' : '技術・戦訓';
+      techBtn.textContent = researchFree ? '技術戦訓 ⚠' : '技術戦訓';
       techBtn.classList.toggle('combat-alert', researchFree);
     }
     const pendingCount = (strategicState.historical?.pendingDecisions || []).length;
     if (facBtn) {
-      facBtn.textContent = pendingCount ? `外交 ⚠未判断${pendingCount}` : '外交';
+      facBtn.textContent = pendingCount ? `外交 ⚠${pendingCount}` : '外交';
       facBtn.classList.toggle('combat-alert', pendingCount > 0);
     }
     if (!items.length) {
@@ -260,7 +282,7 @@
       + shown.map((i) => `<div style="margin-top:3px;font-size:10px;line-height:1.45;">`
         + `<span style="color:${TODO_PRIORITY_COLOR[i.priority]};font-weight:bold;">${TODO_PRIORITY_LABEL[i.priority]}</span> `
         + `<b>${i.title}</b><br><span style="color:#9bc5e8;">${i.reason}</span> `
-        + `<button type="button" class="chip" style="padding:1px 6px;font-size:9.5px;" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
+        + `<button type="button" class="chip" style="padding:1px 6px;font-size:9.5px;min-height:22px;" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
       + (items.length > shown.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">他${items.length - shown.length}件（優先度の高い順に表示）</div>` : '')
       + '</div>';
     bindAll(box, 'data-todo-action', (action, el) => {

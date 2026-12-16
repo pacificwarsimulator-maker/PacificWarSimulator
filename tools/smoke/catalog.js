@@ -344,7 +344,7 @@ try {
   check('表示: 鉄鋼配分6項目・作戦報告の省略表示・モーダル内失敗トーストがある',
     uiSrc.includes("鉄鋼・護衛艦") && uiSrc.includes("鉄鋼・民需")
     && uiSrc.includes('隻は省略') && uiSrc.includes('toast-notice'));
-  check('表示: 横画面スマホ対策CSS（zoom2列化・safe-area・題名省略）がある',
+  check('表示: 横画面スマホ対策CSS（低高さ・safe-area・題名省略）がある',
     css.includes('@media (max-height: 500px)') && css.includes('env(safe-area-inset-right)')
     && css.includes('.modal-head > div:first-child'));
   check('表示: 技術ツリー低高さでツリー領域優先（魚雷バー1行スクロール・詳細小型化・viewport最低高さ）',
@@ -451,7 +451,7 @@ try {
   check('マップ改善: 兵科アイコンは選択中・交戦中のみ（関西圏で氾濫しない）',
     kansai.filter((t) => ['歩', '砲', '輜', '機', '偵', '通', '衛', '治', '沿', '空'].includes(t)).length <= 5); // 選択中（京浜）の最大5件のみ
   check('マップ改善: 守備表示は主要・選択・交戦のみで全拠点に出ない',
-    kansai.filter((t) => /守備/.test(t)).length <= 3);
+    kansai.filter((t) => /守備/.test(t)).length <= 5); // ラベル外向き配置で主要拠点分が置けるようになった分を含む上限
   check('マップ改善: 海域・勢力圏は海岸線クリップ、鉄道は詳細ズームで細線化',
     (() => { const src = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
       return src.includes('clipToSea(ctx, w, h)') && src.includes('clipToLand(ctx, w, h)')

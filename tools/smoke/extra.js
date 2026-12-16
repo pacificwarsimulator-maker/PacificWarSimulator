@@ -147,7 +147,7 @@ try {
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
     const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '73dd55ee72a251114e3acb2c7ab1c2c54822b234be689686b57aabb9aeecded4', `hash=${hash} calls=${log.length}`);
+      hash === '30ee91f007c08aaf5b4d48e4c4d46644c086e9532228b8b25924de7e5e08bd17', `hash=${hash} calls=${log.length}`);
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -196,6 +196,16 @@ try {
   sparse.factions = {};
   check('今やるべきこと: 旧セーブ相当の欠落フィールドでも例外なく判定できる',
     Array.isArray(uiTodo.buildStaffTodoItems(sparse)) && uiTodo.buildStaffTodoItems(null).length === 0);
+  check('スクショ監査: 工業拠点の原料分布警告と同盟国含む概算明記が出る',
+    initial.some((i) => i.id === 'industry-distribution')
+    && initial.find((i) => i.id === 'trade-balance')?.reason.includes('同盟国を含む'));
+  const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  const commonCss = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+  const stratApp = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  check('スクショ監査: 地域ジャンプボタン削除・レイヤーバー上部移設・左select共通クラス',
+    !stratHtml.includes('theater-bar') && !stratHtml.includes('data-theater')
+    && !commonCss.includes('.theater-') && !stratApp.includes('theater-bar')
+    && stratHtml.includes('id="layer-bar"') && stratHtml.includes('class="quick-jump-select"'));
   check('wiki: 今やるべきこととセーブ差分の項目が検索できる',
     globalThis.SolomonWiki.searchEntries('研究枠空き').some((e) => e.id === 'staff-todo')
     && globalThis.SolomonWiki.searchEntries('差分保存').some((e) => e.id === 'save'));
