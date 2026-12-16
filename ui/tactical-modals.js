@@ -110,8 +110,11 @@
     cve: '識別点: 商船型船体に短い飛行甲板・右舷の小型アイランドと煙突'
   };
 
-  // 艦級ごとのドット絵（識別図譜）。考証→生成→チェック→修正→確定を経た画像だけを登録する。
-  // 画像データ本体は艦級別ファイル ui/ship-art/<艦級キー>.js に置き、
+  // 艦級ごとのドット絵。考証→生成→チェック→修正→確定を経た画像だけを登録する。
+  // 通常絵は識別図譜と艦艇詳細、火災絵は艦艇詳細で火災発生中のみ表示する
+  // （識別図譜は通常絵のみ）。
+  // 画像データ本体は艦級別ファイル ui/ship-art/<艦級キー>.js（通常絵）と
+  // ui/ship-art/<艦級キー>_fire.js（火災絵）に置き、
   // ui/ship-pixel-art.js のローダー（SolomonShipPixelArt）が対象艦級の表示時に
   // 遅延読み込みする。起動時に全艦級分は読み込まない。
   // 未登録艦級は従来の艦影シルエット（フォールバック）で描く。詳細は docs/ship-pixel-art.md。
@@ -458,34 +461,66 @@
   const shipArtPatchArmed = new Set();
   const escapeArtAttr = (text) => String(text || '')
     .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  function shipArtImgHtml(src, className) {
-    const alt = escapeArtAttr(className ? `${className} ドット絵（右舷側面）` : '艦艇ドット絵（右舷側面）');
+  const isValidShipArtSrc = (src) => /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '');
+  function shipArtImgHtml(src, className, variant = 'normal', cssClass = 'cat-ship-art') {
+    const label = variant === 'fire' ? '火災発生中 ドット絵（右舷側面）' : 'ドット絵（右舷側面）';
+    const alt = escapeArtAttr(className ? `${className} ${label}` : `艦艇${label}`);
     // データURI埋め込みのため lazy 読み込みは不要（検索の再描画ごとに遅延・点滅する）。
-    return `<img class="cat-ship-art" src="${src}" alt="${alt}" decoding="async" draggable="false">`;
+    return `<img class="${cssClass}" src="${src}" alt="${alt}" decoding="async" draggable="false">`;
+  }
+  // 遅延読み込み完了時に、同じ艦級・同じ差分（通常／火災）の仮表示だけを差し替える。
+  // 差し替え予約は艦級×差分ごとに1回だけ（検索再描画で積み上がらない）。
+  // 火災が消えた後に開き直した詳細（通常絵側）へ火災絵が差し込まれることはない。
+  function armShipArtPatch(loader, classKey, variant, selector, cssClass) {
+    const patchKey = `${selector}:${classKey}@${variant}`;
+    if (shipArtPatchArmed.has(patchKey)) return;
+    shipArtPatchArmed.add(patchKey);
+    loader.ensure(classKey, (loadedSrc) => {
+      shipArtPatchArmed.delete(patchKey);
+      if (!isValidShipArtSrc(loadedSrc) || typeof document === 'undefined' || !document.querySelectorAll) return;
+      document.querySelectorAll(selector).forEach((el) => {
+        if (el.dataset?.shipArtVariant && el.dataset.shipArtVariant !== variant) return;
+        el.outerHTML = shipArtImgHtml(loadedSrc, el.dataset?.shipArtName || '', variant, cssClass);
+      });
+    }, variant);
   }
   function buildShipCatalogArt(layout, classKey = '', className = '') {
+    // 識別図譜は通常絵のみ（火災絵は出さない）。
     const loader = (SHIP_PIXEL_ART && typeof SHIP_PIXEL_ART.get === 'function') ? SHIP_PIXEL_ART : null;
-    const src = loader ? loader.get(classKey) : SHIP_PIXEL_ART[classKey];
+    const src = loader ? loader.get(classKey, 'normal') : SHIP_PIXEL_ART[classKey];
     // 登録ミス（外部URL・壊れたデータURI等）は壊れた画像を出さずシルエットへ倒す。
-    if (/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(src || '')) {
-      return shipArtImgHtml(src, className);
+    if (isValidShipArtSrc(src)) {
+      return shipArtImgHtml(src, className, 'normal');
     }
-    if (loader && loader.has(classKey)) {
-      // 未読み込みの登録艦級: 遅延読み込みを開始し、完了時に仮表示を差し替える。
-      // 差し替え予約は艦級ごとに1回だけ（検索再描画で積み上がらない）。
-      if (!shipArtPatchArmed.has(classKey)) {
-        shipArtPatchArmed.add(classKey);
-        loader.ensure(classKey, (loadedSrc) => {
-          shipArtPatchArmed.delete(classKey);
-          if (!loadedSrc || typeof document === 'undefined' || !document.querySelectorAll) return;
-          document.querySelectorAll(`[data-ship-art="${classKey}"]`).forEach((el) => {
-            el.outerHTML = shipArtImgHtml(loadedSrc, el.dataset?.shipArtName || '');
-          });
-        });
-      }
-      return `<span class="cat-ship-art-pending" data-ship-art="${escapeArtAttr(classKey)}" data-ship-art-name="${escapeArtAttr(className)}">${buildSideSilhouetteOnly(layout, classKey)}</span>`;
+    if (loader && loader.has(classKey, 'normal')) {
+      armShipArtPatch(loader, classKey, 'normal', `[data-ship-art="${classKey}"]`, 'cat-ship-art');
+      return `<span class="cat-ship-art-pending" data-ship-art="${escapeArtAttr(classKey)}" data-ship-art-variant="normal" data-ship-art-name="${escapeArtAttr(className)}">${buildSideSilhouetteOnly(layout, classKey)}</span>`;
     }
     return buildSideSilhouetteOnly(layout, classKey);
+  }
+  // 火災判定はダメージモデルの区画火災（parts[].fire、Lv1〜2）で見る。
+  // 延焼・鎮火はターン処理が fire を増減させるため、詳細を開き直すたびに追随する。
+  const isShipOnFire = (ship) => (ship?.parts || []).some((part) => (part?.fire || 0) > 0);
+  // 艦艇詳細の側面表示: 火災発生中かつ火災絵登録艦級は火災絵、
+  // それ以外は通常絵、未登録は従来シルエット。傾斜の横断面図は呼び出し側で併記する。
+  function buildShipDetailArt(layout, ship, className = '') {
+    const classKey = ship?.classKey || '';
+    const loader = (SHIP_PIXEL_ART && typeof SHIP_PIXEL_ART.get === 'function') ? SHIP_PIXEL_ART : null;
+    if (!loader || !classKey) return buildSideSilhouetteOnly(layout, classKey);
+    const variant = isShipOnFire(ship) && loader.has(classKey, 'fire') ? 'fire' : 'normal';
+    if (!loader.has(classKey, variant)) return buildSideSilhouetteOnly(layout, classKey);
+    const src = loader.get(classKey, variant);
+    if (isValidShipArtSrc(src)) {
+      return shipArtImgHtml(src, className, variant, 'ship-detail-art');
+    }
+    // 未読み込み: 火災絵の読み込み中は、読み込み済み通常絵があればそれを仮表示する。
+    const normalSrc = variant === 'fire' ? loader.get(classKey, 'normal') : null;
+    const placeholder = isValidShipArtSrc(normalSrc)
+      ? shipArtImgHtml(normalSrc, className, 'normal', 'ship-detail-art')
+      : buildSideSilhouetteOnly(layout, classKey);
+    armShipArtPatch(loader, classKey, variant,
+      `[data-ship-detail-art="${classKey}"][data-ship-art-variant="${variant}"]`, 'ship-detail-art');
+    return `<span class="ship-detail-art-pending" data-ship-detail-art="${escapeArtAttr(classKey)}" data-ship-art-variant="${variant}" data-ship-art-name="${escapeArtAttr(className)}">${placeholder}</span>`;
   }
 
   function buildSideSilhouetteOnly(layout, classKey = '') {
@@ -585,7 +620,7 @@
   }
 
 
-  function buildShipSilhouetteSvg(layout, st = {}, classKey = '') {
+  function buildShipListSvg(layout, st = {}, classKey = '') {
     layout = silhouetteLayoutFor(layout, classKey);
     const listDeg = Number(st.listDeg) || 0, absList = Math.abs(listDeg);
     const sinkY = (st.maxBuoyancy > 0 ? Math.max(0, Math.min(1, 1 - (st.remainingBuoyancy / st.maxBuoyancy))) : 0) * 9;
@@ -601,7 +636,11 @@
           ? `<path d="M26,27 L29,34 L47,34 L50,27 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="31" y="23" width="14" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/><polygon points="34,23 36,15 40,15 42,23" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>`
           : `<path d="M29,28 L31,34 L45,34 L47,28 Z" fill="#475569" stroke="#cbd5e1" stroke-width="0.9"/><rect x="33" y="24" width="10" height="4" fill="#64748b" stroke="#e2e8f0" stroke-width="0.8"/>`;
     const listSvg = `<svg class="list-svg" viewBox="0 0 76 50"><line x1="38" y1="7" x2="38" y2="41" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2 2"/><g transform="translate(0, ${sinkY.toFixed(1)}) rotate(${listDeg}, 38, 34)">${crossHull}</g><rect x="2" y="34" width="72" height="14" fill="rgba(14,116,144,0.22)"/><line x1="2" y1="34" x2="74" y2="34" stroke="#38bdf8" stroke-width="1"/><text x="38" y="46" text-anchor="middle" font-size="8.5" font-weight="bold" fill="${hullColor}">${listDeg === 0 ? '水平 0°' : `${listDeg > 0 ? '右' : '左'}${absList}°`}</text></svg>`;
-    return `${buildSideSilhouetteOnly(layout, classKey)}${listSvg}`;
+    return listSvg;
+  }
+
+  function buildShipSilhouetteSvg(layout, st = {}, classKey = '') {
+    return `${buildSideSilhouetteOnly(layout, classKey)}${buildShipListSvg(layout, st, classKey)}`;
   }
 
   function openShipDetailModal(fleet, ship, battleState) {
@@ -620,7 +659,7 @@
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipSilhouetteSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '')}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
@@ -805,6 +844,10 @@
   global.SolomonTacticalUI = {
     buildSideSilhouetteOnly,
     buildShipCatalogArt,
+    buildShipDetailArt,
+    buildShipListSvg,
+    buildShipSilhouetteSvg,
+    isShipOnFire,
     SHIP_PIXEL_ART,
     silhouetteLayoutFor,
     CLASS_SILHOUETTE_PROFILES,
