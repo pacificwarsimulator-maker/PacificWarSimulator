@@ -1329,7 +1329,7 @@
         mkFleet('us_1935_pacific', '米合衆国艦隊・空母部隊（サンペドロ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
           mkShip('レキシントン', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
           mkShip('サラトガ', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
-          mkShip('ラングレー', 'hosho_cv', { f4b_4: 9, sbu_1: 9 }),
+          mkShip('ラングレー', 'langley_cvl', { f4b_4: 9, sbu_1: 9 }),
           mkShip('ペンサコーラ', 'pensacola_ca'), mkShip('ソルトレイクシティ', 'pensacola_ca'),
           mkShip('ルイビル', 'northampton_ca'), mkShip('アストリア', 'neworleans_ca'), mkShip('ポートランド', 'portland_ca'),
           mkShip('ファラガット', 'farragut_dd'), mkShip('デューイ', 'farragut_dd')

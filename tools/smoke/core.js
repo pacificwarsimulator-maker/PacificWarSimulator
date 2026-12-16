@@ -1152,7 +1152,8 @@ try {
       && !JSON.stringify(silClasses.ise_hybrid_bb.weaponLabels).includes('5番')
       && JSON.stringify(d('mogami_aviation_ca').turrets) === '[3,0]'
       && JSON.stringify(d('maya_aa_ca').turrets) === '[2,2]'
-      && JSON.stringify(d('kirov_ca').turrets) === '[2,1]' && d('ninghai_cl').funnels === 1;
+      && JSON.stringify(d('kirov_ca').turrets) === '[2,1]' && d('ninghai_cl').funnels === 1
+      && !fs.readFileSync(path.join(root, 'data/strategic-world.js'), 'utf8').includes("mkShip('ラングレー', 'hosho_cv'");
   })(), '');
   check('艦艇詳細の火災表現が火災発生中のみ差し替わり識別図譜は通常絵のみ', (() => {
     const fireShip = { classKey: 'hosho_cv', parts: [{ fire: 1 }, { fire: 0 }] };
