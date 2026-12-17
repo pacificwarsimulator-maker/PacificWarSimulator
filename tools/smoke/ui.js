@@ -374,11 +374,17 @@ module.exports = async (ctx) => {
     runApp('ui/tactical-app.js');
     check('UI戦術: ハンドオフなしでは戦略画面へ戻す', String(globalThis.location.href).includes('strategic.html'));
 
-    const bootTactical = (battleState) => {
+    const bootTactical = async (battleState, compressed = false) => {
       domStub.resetDom('index.html');
       localStorage.clear(); sessionStorage.clear();
-      localStorage.setItem('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(battleState)));
+      const handoffText = JSON.stringify(api.exportBattleState(battleState));
+      if (compressed) {
+        await globalThis.SolomonCommonUI.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff', handoffText, {});
+      } else {
+        localStorage.setItem('pacificwar_tactical_handoff', handoffText);
+      }
       runApp('ui/tactical-app.js');
+      await tick(); await tick(); // 非同期起動（解凍）の完了待ち
     };
     const tacDetail = () => collect($('detail-meta')?.innerHTML);
     const selectTac = (kind, id) => {
@@ -391,7 +397,7 @@ module.exports = async (ctx) => {
 
     // 初期選択（無線封止中の空母艦隊）: 索敵・攻撃は無効、航路指定は有効。実描画を通す
     let bs = newBattle();
-    bootTactical(bs);
+    await bootTactical(bs);
     check('UI戦術: app本体が起動し無線封止中は索敵・攻撃発進が無効化される',
       $('btn-mode-recon').disabled && $('btn-mode-strike').disabled && !$('btn-mode-waypoint').disabled
       && tacDetail().length > 100);
@@ -401,7 +407,7 @@ module.exports = async (ctx) => {
     bs = newBattle();
     const cv = bs.fleets.find((f) => f.owner === 'JP' && f.type === 'CV');
     cv.radioSilence = false;
-    bootTactical(bs);
+    await bootTactical(bs);
     selectTac('fleet', cv.id);
     const modesEnabled = !$('btn-mode-recon').disabled && !$('btn-mode-strike').disabled;
     document.querySelectorAll('[data-mode]').find((el) => el.dataset.mode === 'air_recon').click();
@@ -420,7 +426,7 @@ module.exports = async (ctx) => {
     const sup = bs.fleets.filter((f) => f.owner === 'JP' && f.id !== atk.id)[0];
     sup.lat = ownBase.lat + 0.1; sup.lon = ownBase.lon + 0.1;
     sup.cargoLoad = { fuel: 50 }; sup.troopLoad = []; sup.radioSilence = false;
-    bootTactical(bs);
+    await bootTactical(bs);
     const atkHtml = selectTac('fleet', atk.id);
     const supHtml = selectTac('fleet', sup.id);
     check('UI戦術上陸: 敵拠点近傍の積載艦隊に艦砲射撃・上陸ボタンが出る',
@@ -452,6 +458,50 @@ module.exports = async (ctx) => {
   } catch (e) { check('UI戦術', false, e.stack); }
   globalThis.SolomonMap.drawMap = realTacDraw;
   globalThis.SolomonStrategicMap.drawStrategicMap = realDraw;
+
+
+  console.log('[ui] セーブ圧縮保存: 実経路');
+  try {
+    const cui = globalThis.SolomonCommonUI;
+    // 圧縮セーブ: カードはヘッダだけで描画され、読込で再開できる
+    const st = newState();
+    st.currentTurn = 7;
+    domStub.resetDom('strategic.html');
+    localStorage.clear(); sessionStorage.clear();
+    const saveRes = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save',
+      api.exportStrategicSaveData(st),
+      { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: 257 });
+    runApp('ui/strategic-app.js');
+    $('tab-menu-load').click();
+    await tick(); await tick();
+    const cardHtml = $('load-slot-container').innerHTML;
+    check('UI圧縮セーブ: ヘッダ情報でカードが描画される（解凍なし）',
+      saveRes.ok && saveRes.compression === 'gzip' && cardHtml.includes('第7ターン') && cardHtml.includes('10拠点'),
+      cardHtml.slice(0, 200));
+    $('load-slot-container').querySelectorAll('[data-load-slot]')[0].click();
+    for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('再開しました'); i++) await new Promise((r) => setTimeout(r, 5));
+    check('UI圧縮セーブ: 圧縮セーブから再開できる',
+      $('start-screen').classList.contains('hidden') && $('strat-log').innerHTML.includes('再開しました'),
+      $('strat-log').innerHTML.slice(0, 200));
+    // 手動セーブ押下で圧縮保存され、手動枠が封筒になる
+    globalThis.confirmDialog = async () => true;
+    $('btn-save-strat').click();
+    for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
+    const manualHeader = cui.parseStoredHeader(cui.storageGet('pacificwar_strategic_save'));
+    check('UI圧縮セーブ: 手動セーブが圧縮封筒で保存される',
+      Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === 257,
+      JSON.stringify(manualHeader));
+    // 圧縮ハンドオフで戦術画面が起動する
+    const bs = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    domStub.resetDom('index.html');
+    localStorage.clear(); sessionStorage.clear();
+    await cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff',
+      JSON.stringify(api.exportBattleState(bs)), {});
+    runApp('ui/tactical-app.js');
+    for (let i = 0; i < 200 && $('detail-meta').innerHTML.length <= 100; i++) await new Promise((r) => setTimeout(r, 5));
+    check('UI圧縮ハンドオフ: 圧縮ハンドオフから戦術画面が起動する',
+      $('detail-meta').innerHTML.length > 100 && !$('btn-mode-waypoint').disabled);
+  } catch (e) { check('UIセーブ圧縮保存', false, e.stack); }
 
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない
   try {

@@ -1,6 +1,6 @@
 'use strict';
 // スモークテスト分割: extra セクション（tools/smoke-test.js が子プロセスで並行実行する）
-module.exports = function run(ctx) {
+module.exports = async function run(ctx) {
   const { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites } = ctx;
 console.log('[wiki] ゲーム内wiki回帰');
 try {
@@ -1107,7 +1107,8 @@ try {
     !app.includes('(!isFriendlyOwner(b.owner, fleet.owner) && b.accessOwner !== fleet.owner) || !predicate(b)')
     && app.includes("b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && b.canLand !== false"));
   check('全体監査: 戦術帰還は手動セーブを上書きせずオートセーブへ',
-    app.includes("safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));\n        hasActiveSession = true;"));
+    app.includes("saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave')")
+    && !app.includes("saveGameToSlot('pacificwar_strategic_save', 'strategic-autosave')"));
   const ai = readSrc('game/strategic-ai.js'), econ = readSrc('game/strategic-economy.js');
   check('全体監査: AI退役・輸入配備が搭乗員基準へ通知される',
     ai.includes('noteAircraftTransfer?.(strategicState, side, -retire)')
@@ -1121,5 +1122,108 @@ try {
   check('全体監査: 作戦命令・戦果の敵正確情報を推定化',
     tb.includes('詳細は偵察で判明') && tm.includes('作戦中は推定のみ'));
 } catch (e) { check('全体監査回帰', false, e.stack); }
+
+
+console.log('[セーブ圧縮保存] 回帰');
+try {
+  const cui = globalThis.SolomonCommonUI;
+  const hist = globalThis.SolomonHistorical;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  api.declareWar(st, 'JP', 'US', []);
+  const rawSave = api.exportStrategicSaveData(st);
+  const scoreBefore = hist.strategicScore(st, 'JP').total;
+  const meta = { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: st.currentTurn, eraYear: st.eraYear, baseCount: st.bases.length };
+  const enc = await cui.encodeStoredPayload('strategic-save', rawSave, meta);
+  const header = cui.parseStoredHeader(enc.text);
+  check('圧縮保存: gzip封筒に形式・版・圧縮方式・metaヘッダが付き大幅に縮む',
+    enc.compression === 'gzip' && header.version === 1 && header.compression === 'gzip'
+    && header.kind === 'strategic-save' && header.meta.baseCount === 257
+    && enc.storedChars < enc.rawChars * 0.2,
+    JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
+  const dec = await cui.decodeStoredPayload(enc.text);
+  const restored = api.importStrategicSaveData(dec.text);
+  check('圧縮保存: 往復で拠点257件・外交状態・スコアが一致する',
+    dec.ok && restored.bases.length === 257
+    && hist.isWarPair('JP', 'US', restored)
+    && hist.strategicScore(restored, 'JP').total === scoreBefore,
+    JSON.stringify({ bases: restored.bases.length, score: hist.strategicScore(restored, 'JP').total, scoreBefore }));
+  // 旧形式: v3非圧縮・v2（ミラー付き）とも封筒なしで読める
+  const legacyV3 = await cui.decodeStoredPayload(rawSave);
+  check('圧縮保存: v3非圧縮セーブを旧形式として読み込める',
+    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 257);
+  const v2obj = JSON.parse(rawSave);
+  v2obj.saveFormatVersion = 2;
+  v2obj.diplomacy = { US: { relation: -100 } };
+  v2obj.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  delete v2obj.historical;
+  const legacyV2 = await cui.decodeStoredPayload(JSON.stringify(v2obj));
+  const restoredV2 = api.importStrategicSaveData(legacyV2.text);
+  check('圧縮保存: v2以前のセーブ（外交ミラー付き）も読み込める',
+    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 257 && hist.isWarPair('JP', 'US', restoredV2));
+  // フォールバック: CompressionStream が無い環境では非圧縮封筒で保存・読込できる
+  const savedCS = globalThis.CompressionStream;
+  globalThis.CompressionStream = undefined;
+  const encNone = await cui.encodeStoredPayload('strategic-save', rawSave, meta);
+  const decNone = await cui.decodeStoredPayload(encNone.text);
+  globalThis.CompressionStream = savedCS;
+  check('圧縮保存: 圧縮APIが無い環境では非圧縮封筒へフォールバックする',
+    encNone.compression === 'none' && decNone.ok && decNone.text === rawSave);
+  // 圧縮失敗（コンストラクタ例外）でもフォールバックする
+  globalThis.CompressionStream = class { constructor() { throw new Error('unsupported'); } };
+  const encThrow = await cui.encodeStoredPayload('strategic-save', rawSave, meta);
+  globalThis.CompressionStream = savedCS;
+  check('圧縮保存: 圧縮処理が失敗しても非圧縮で保存できる', encThrow.compression === 'none');
+  // 解凍APIが無い環境では圧縮セーブを誤読せず理由付きで失敗する
+  const savedDS = globalThis.DecompressionStream;
+  globalThis.DecompressionStream = undefined;
+  const decNoApi = await cui.decodeStoredPayload(enc.text);
+  globalThis.DecompressionStream = savedDS;
+  check('圧縮保存: 解凍APIが無い環境では理由付きで読み込み失敗になる',
+    !decNoApi.ok && /対応していません/.test(decNoApi.reason));
+  // 破損ペイロード
+  const corrupt = enc.text.replace(/"payload":"[^"]+"/, '"payload":"!!!not-base64!!!"');
+  const decCorrupt = await cui.decodeStoredPayload(corrupt);
+  check('圧縮保存: 破損した圧縮データは理由付きで失敗する', !decCorrupt.ok && Boolean(decCorrupt.reason));
+  // 保存失敗で既存セーブを壊さない（容量不足を模擬）
+  localStorage.clear();
+  const firstSave = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save', rawSave, meta);
+  const storedBefore = cui.storageGet('pacificwar_strategic_save');
+  const realSetItem = localStorage.setItem;
+  localStorage.setItem = () => { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; };
+  const failedSave = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save', rawSave, meta);
+  localStorage.setItem = realSetItem;
+  check('圧縮保存: 保存失敗でも既存セーブがそのまま残る',
+    firstSave.ok && !failedSave.ok && cui.storageGet('pacificwar_strategic_save') === storedBefore);
+  // 競合: 同一キーへの連続保存は呼び出し順に書き、最後のスナップショットが残る
+  const p1 = cui.saveStoredPayload('pacificwar_strategic_autosave', 'strategic-autosave', 'first-'.repeat(20000), {});
+  const p2 = cui.saveStoredPayload('pacificwar_strategic_autosave', 'strategic-autosave', 'second', {});
+  await Promise.all([p1, p2]);
+  const queued = await cui.loadStoredPayload('pacificwar_strategic_autosave');
+  check('圧縮保存: 保存中の二重保存でも順序が守られ最後の内容が残る', queued.ok && queued.text === 'second');
+  // 削除: 圧縮中の保存が削除後に復活しない
+  const p3 = cui.saveStoredPayload('pacificwar_strategic_autosave', 'strategic-autosave', 'data-'.repeat(20000), {});
+  const pDel = cui.removeStoredPayload('pacificwar_strategic_autosave');
+  await Promise.all([p3, pDel]);
+  check('圧縮保存: 保存中の削除でデータが復活しない', cui.storageGet('pacificwar_strategic_autosave') === null);
+  // 同種欠陥全体検索: 直接の localStorage/sessionStorage 使用は共通層だけ
+  const srcFiles = [];
+  for (const dir of ['ui', 'game', 'data', 'map']) {
+    for (const f of fs.readdirSync(path.join(root, dir))) if (f.endsWith('.js')) srcFiles.push(`${dir}/${f}`);
+  }
+  const directUsers = srcFiles.filter((f) => f !== 'ui/common.js'
+    && /(^|[^.\w])(localStorage|sessionStorage)\s*\./.test(fs.readFileSync(path.join(root, f), 'utf8')));
+  check('圧縮保存: 保存先への直接アクセスは共通層（ui/common.js）だけに統一されている',
+    directUsers.length === 0, directUsers.join(','));
+  const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const modSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+  check('圧縮保存: 手動・オート・バックアップ・ハンドオフ・結果の全経路が圧縮保存を通る',
+    appSrc.includes("saveGameToSlot('pacificwar_strategic_save', 'strategic-save')")
+    && appSrc.includes("saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave')")
+    && modSrc.includes("saveStoredPayload('pacificwar_strategic_backup', 'strategic-backup'")
+    && modSrc.includes("saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff'")
+    && tacSrc.includes("saveStoredPayload('pacificwar_tactical_result', 'tactical-result'")
+    && tacSrc.includes("decodeStoredPayload(rawHandoff, ['tactical-handoff'])"));
+} catch (e) { check('セーブ圧縮保存回帰', false, e.stack); }
 
 };

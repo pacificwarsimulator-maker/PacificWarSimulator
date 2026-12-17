@@ -1298,17 +1298,43 @@ function renderBattleReportHtml(report) {
       '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">自ら指揮する（戦術マップへ）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">司令官に委任する</button></div>';
 
-    $('btn-enc-direct').onclick = () => {
-      const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc);
-      const cui = global.SolomonCommonUI;
-      const handoffRes = tacState && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_tactical_handoff', JSON.stringify(api.exportBattleState(tacState))) : { ok: false, reason: '戦術データ生成に失敗しました。' };
-      const backupRes = handoffRes.ok && cui?.safeStorageSet ? cui.safeStorageSet('pacificwar_strategic_backup', api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState)) : handoffRes;
-      if (!handoffRes.ok || !backupRes.ok) {
-        addStratLog(`【戦術移行中止】${backupRes.reason || handoffRes.reason}`, 'combat');
-        window.noticeDialog?.(`戦術マップへ移行できませんでした。${backupRes.reason || handoffRes.reason}`);
-        return;
+    $('btn-enc-direct').onclick = async () => {
+      const btn = $('btn-enc-direct');
+      if (btn?.disabled) return; // 二重押下でハンドオフを二重保存しない
+      if (btn) btn.disabled = true;
+      try {
+        const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc);
+        const cui = global.SolomonCommonUI;
+        if (!tacState || !cui?.saveStoredPayload) throw new Error('戦術データ生成に失敗しました。');
+        // 文字列化は同期に済ませてから圧縮保存する。バックアップ→ハンドオフの順に書き、
+        // 失敗したら残留データを掃除して、古い戦闘へ誤って移行しないようにする。
+        const backupText = api.exportStrategicSaveData ? api.exportStrategicSaveData(strategicState) : JSON.stringify(strategicState);
+        const handoffText = JSON.stringify(api.exportBattleState(tacState));
+        const side = strategicState.playerSide || 'JP';
+        const backupMeta = {
+          scenarioTitle: strategicState.scenarioTitle || '', playerSide: side,
+          currentTurn: strategicState.currentTurn || 1, eraYear: strategicState.eraYear || 1935,
+          ownFleetCount: (strategicState.fleets || []).filter((f) => f.owner === side).length,
+          ownBaseCount: (strategicState.bases || []).filter((b) => b.owner === side).length,
+          baseCount: (strategicState.bases || []).length
+        };
+        const backupRes = await cui.saveStoredPayload('pacificwar_strategic_backup', 'strategic-backup', backupText, backupMeta);
+        if (!backupRes.ok) {
+          await cui.removeStoredPayload('pacificwar_tactical_handoff');
+          throw new Error(backupRes.reason);
+        }
+        const handoffRes = await cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff', handoffText, { currentTurn: strategicState.currentTurn || 1 });
+        if (!handoffRes.ok) {
+          await cui.removeStoredPayload('pacificwar_strategic_backup');
+          throw new Error(handoffRes.reason);
+        }
+        window.location.href = './index.html';
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        const reason = e?.message || 'ブラウザへ保存できませんでした。';
+        addStratLog(`【戦術移行中止】${reason}`, 'combat');
+        window.noticeDialog?.(`戦術マップへ移行できませんでした。${reason}`);
       }
-      window.location.href = './index.html';
     };
     $('btn-enc-auto').onclick = () => {
       const res = api.resolveDelegatedBattle(strategicState, enc);

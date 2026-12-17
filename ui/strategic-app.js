@@ -25,8 +25,30 @@
     });
 
     const serializeSave = (st) => api.exportStrategicSaveData ? api.exportStrategicSaveData(st) : JSON.stringify(st);
-    const safeSet = cui.safeStorageSet || ((k, v) => { try { localStorage.setItem(k, v); return { ok: true }; } catch { return { ok: false, reason: 'ブラウザへ保存できませんでした。' }; } });
     const deserializeSave = (raw) => api.importStrategicSaveData ? api.importStrategicSaveData(raw) : JSON.parse(raw);
+    // セーブ圧縮保存: 保存は封筒（ヘッダ＋gzip）で非同期に行う。文字列化は
+    // 呼び出し時点で同期に済ませるため、圧縮中にターンが進んでも内容は混ざらない。
+    // 読込は旧形式（v2以前・v3非圧縮）もそのまま受け付ける。
+    const saveMetaOf = (st) => {
+      const side = st.playerSide || 'JP';
+      return {
+        scenarioTitle: st.scenarioTitle || '', playerSide: side,
+        currentTurn: st.currentTurn || 1, eraYear: st.eraYear || 1935,
+        ownFleetCount: (st.fleets || []).filter((f) => f.owner === side).length,
+        ownBaseCount: (st.bases || []).filter((b) => b.owner === side).length,
+        baseCount: (st.bases || []).length
+      };
+    };
+    const saveGameToSlot = (key, kind) => {
+      const snapshot = serializeSave(strategicState), meta = saveMetaOf(strategicState);
+      return cui.saveStoredPayload(key, kind, snapshot, meta);
+    };
+    let manualSaveInProgress = false, loadInProgress = false, tacticalReturnInProgress = false;
+    const autosaveNow = (failureLabel) => {
+      saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave')
+        .then((res) => { if (!res.ok) addStratLog(`【${failureLabel}】${res.reason}`, 'combat'); })
+        .catch(() => addStratLog(`【${failureLabel}】ブラウザへ保存できませんでした。`, 'combat'));
+    };
 
     cui.initCommonModalClosers();
     const resize = cui.createCanvasResizer(canvas, ctx, smap, (w, h) => { viewW = w; viewH = h; }, () => {
@@ -156,39 +178,74 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     }
 
     function renderLoadPane() {
+      // 保存（圧縮）完了前に開かれたら完了を待ってから描く。保留が無ければ同期描画。
+      if (cui.hasPendingStorageWrites()) { cui.whenStorageWritesSettled().then(() => renderLoadPane()); return; }
       const slots = [
-        { key: 'pacificwar_strategic_save', label: '手動セーブ' },
-        { key: 'pacificwar_strategic_autosave', label: 'オートセーブ（5ターンごと・画面を離れる時）' }
+        { key: 'pacificwar_strategic_save', label: '手動セーブ', kind: 'strategic-save' },
+        { key: 'pacificwar_strategic_autosave', label: 'オートセーブ（5ターンごと・画面を離れる時）', kind: 'strategic-autosave' }
       ];
+      const cardHtml = (slot, slotIdx, info) => {
+        const num = (v) => Number.isFinite(v) ? v : 0;
+        const dInfo = world.getStrategicDateInfo(num(info.currentTurn) || 1, 3), side = info.playerSide || 'JP';
+        const titleStr = String(info.scenarioTitle || `開始年 ${num(info.eraYear) || 1935}年 キャンペーン`)
+          .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const savedAtDate = info.savedAt ? new Date(info.savedAt) : null;
+        const savedAtText = savedAtDate && !Number.isNaN(savedAtDate.getTime()) ? savedAtDate.toLocaleString('ja-JP') : '不明（旧形式）';
+        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
+      };
       const cards = slots.map((slot, slotIdx) => {
-        const raw = localStorage.getItem(slot.key);
+        const raw = cui.storageGet(slot.key);
         if (!raw) return `<div class="box" style="text-align:center;padding:14px;color:#8fb7d9;">${slot.label}：保存データがありません。</div>`;
+        // 圧縮封筒はヘッダ（meta）だけで描く。旧形式だけ本体を解析する。
+        const header = cui.parseStoredHeader(raw);
+        if (header) return cardHtml(slot, slotIdx, { ...header.meta, savedAt: header.savedAt });
         try {
-          const parsed = deserializeSave(raw), dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3), side = parsed.playerSide || 'JP';
-          const titleStr = parsed.scenarioTitle || `開始年 ${parsed.eraYear || 1935}年 キャンペーン`;
-          const fleetCnt = (parsed.fleets || []).filter((f) => f.owner === side).length, baseCnt = (parsed.bases || []).filter((b) => b.owner === side).length;
-          const savedAtText = parsed.savedAt ? new Date(parsed.savedAt).toLocaleString('ja-JP') : '不明（旧形式）';
-          return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>保有艦隊・船団: <b>${fleetCnt}部隊</b> ｜ 支配拠点: <b>${baseCnt}拠点</b> ｜ 保存日時: ${savedAtText}</div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
+          const parsed = JSON.parse(raw), side = parsed.playerSide || 'JP';
+          if (!Array.isArray(parsed.bases) || !Array.isArray(parsed.fleets)) throw new Error('形式不正');
+          return cardHtml(slot, slotIdx, {
+            scenarioTitle: parsed.scenarioTitle, playerSide: side, currentTurn: parsed.currentTurn,
+            eraYear: parsed.eraYear, savedAt: parsed.savedAt,
+            ownFleetCount: parsed.fleets.filter((f) => f.owner === side).length,
+            ownBaseCount: parsed.bases.filter((b) => b.owner === side).length
+          });
         } catch {
           return `<div class="box warn-text" style="margin-bottom:8px;">${slot.label}の読み込みに失敗しました（データが破損している可能性があります）。<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">この破損データを削除</button></div></div>`;
         }
       }).join('');
       $('load-slot-container').innerHTML = cards;
       bindAll($('load-slot-container'), 'data-load-slot', (idx) => {
-        try {
-          const parsed = deserializeSave(localStorage.getItem(slots[Number(idx)].key));
+        if (loadInProgress || tacticalReturnInProgress) return;
+        const applyLoaded = (text) => {
+          const parsed = deserializeSave(text);
           const dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3);
           strategicState = parsed; hydrateStrategicState(strategicState, false); hasActiveSession = true;
           startScreen.classList.add('hidden');
           addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
           resize();
           showPendingDecisionOrJudgment();
-        } catch { window.noticeDialog?.('セーブデータを読み込めませんでした。'); }
+        };
+        const raw = cui.storageGet(slots[Number(idx)].key);
+        const rawHeader = cui.parseStoredHeader(raw);
+        if (rawHeader && rawHeader.kind !== slots[Number(idx)].kind) {
+          window.noticeDialog?.('セーブデータを読み込めませんでした。保存データの種類が一致しません。'); return;
+        }
+        const syncDecoded = cui.tryDecodeStoredPayloadSync(raw);
+        if (syncDecoded.ok) { // 旧形式・非圧縮は同期読込
+          try { applyLoaded(syncDecoded.text); } catch { window.noticeDialog?.('セーブデータを読み込めませんでした。'); }
+          return;
+        }
+        if (!syncDecoded.needsAsync) { window.noticeDialog?.(`セーブデータを読み込めませんでした。${syncDecoded.reason || ''}`); return; }
+        loadInProgress = true;
+        cui.decodeStoredPayload(raw, [slots[Number(idx)].kind]).then((decoded) => {
+          if (!decoded.ok) { window.noticeDialog?.(`セーブデータを読み込めませんでした。${decoded.reason || ''}`); return; }
+          applyLoaded(decoded.text);
+        }).catch(() => window.noticeDialog?.('セーブデータを読み込めませんでした。'))
+          .finally(() => { loadInProgress = false; });
       });
       bindAll($('load-slot-container'), 'data-delete-slot', async (idx) => {
         const slot = slots[Number(idx)];
         if (!await window.confirmDialog(`${slot.label}を削除しますか？この操作は取り消せません。`)) return;
-        localStorage.removeItem(slot.key);
+        await cui.removeStoredPayload(slot.key);
         renderLoadPane();
       });
     }
@@ -208,10 +265,11 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
 
     $('btn-start-new-game').onclick = () => {
+      if (tacticalReturnInProgress) return; // 戦術帰還の適用中は新規開始で上書きしない
       if (chosenScenarioId === 'short_1942_08_24') {
-        localStorage.removeItem('pacificwar_tactical_handoff');
-        localStorage.removeItem('pacificwar_strategic_backup');
-        sessionStorage.setItem('pacificwar_short_scenario_start', '1');
+        cui.removeStoredPayload('pacificwar_tactical_handoff');
+        cui.removeStoredPayload('pacificwar_strategic_backup');
+        cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
         window.location.href = './index.html';
         return;
       }
@@ -227,19 +285,42 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     $('btn-return-active-game').onclick = () => { startScreen.classList.add('hidden'); resize(); };
     $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
 
-    const rawTacResult = localStorage.getItem('pacificwar_tactical_result'), rawBackup = localStorage.getItem('pacificwar_strategic_backup');
+    // 戦術帰還: バックアップ（圧縮封筒可）と結果を解凍して適用し、オートセーブへ書く。
+    // 手動セーブは上書きしない。オートセーブに失敗したら結果・バックアップを残し、
+    // 次回起動で再適用できるようにする（適用はバックアップ起点なので二重適用にならない）。
+    const rawTacResult = cui.storageGet('pacificwar_tactical_result'), rawBackup = cui.storageGet('pacificwar_strategic_backup');
     if (rawTacResult && rawBackup) {
-      try {
-        strategicState = deserializeSave(rawBackup);
-        hydrateStrategicState(strategicState, true);
-        const parsedRes = JSON.parse(rawTacResult);
-        returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
-        localStorage.removeItem('pacificwar_tactical_result');
-        localStorage.removeItem('pacificwar_strategic_backup');
-        safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
-        hasActiveSession = true;
-        startScreen.classList.add('hidden');
-      } catch (e) { console.error('戦術戦闘結果の適用に失敗', e); }
+      tacticalReturnInProgress = true;
+      startScreen.classList.add('hidden');
+      (async () => {
+        try {
+          const [backupDecoded, resultDecoded] = await Promise.all([
+            cui.decodeStoredPayload(rawBackup, ['strategic-backup']),
+            cui.decodeStoredPayload(rawTacResult, ['tactical-result'])
+          ]);
+          if (!backupDecoded.ok) throw new Error(backupDecoded.reason || 'バックアップを読み込めません');
+          if (!resultDecoded.ok) throw new Error(resultDecoded.reason || '戦術結果を読み込めません');
+          strategicState = deserializeSave(backupDecoded.text);
+          hydrateStrategicState(strategicState, true);
+          const parsedRes = JSON.parse(resultDecoded.text);
+          returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
+          hasActiveSession = true;
+          const autoRes = await saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave');
+          if (autoRes.ok) {
+            await cui.removeStoredPayload('pacificwar_tactical_result');
+            await cui.removeStoredPayload('pacificwar_strategic_backup');
+          } else {
+            addStratLog(`【オートセーブ失敗】${autoRes.reason}戦術結果は保持し、次回起動時に再適用します。`, 'combat');
+          }
+          resize();
+          if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
+        } catch (e) {
+          console.error('戦術戦闘結果の適用に失敗', e);
+          hasActiveSession = false;
+          startScreen.classList.remove('hidden');
+          renderScenarioCards();
+        } finally { tacticalReturnInProgress = false; }
+      })();
     }
 
     function openOperationOrders(base) { window.SolomonTacticalBattle.openOperationOrders(base, strategicState, renderDetailPanel); }
@@ -725,6 +806,7 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
     };
 
     $('btn-next-strat-turn').onclick = () => {
+      if (tacticalReturnInProgress) return; // 戦術帰還の適用中はターンを進めない
       const prevPos = Object.fromEntries(strategicState.fleets.map((f) => [f.id, [f.lat, f.lon]]));
       const res = api.processStrategicTurn(strategicState);
       (res.logs || []).forEach((m) => addStratLog(m));
@@ -732,10 +814,7 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
       stratAi.processStrategicAITurn(strategicState, aiLogs);
       aiLogs.forEach((m) => addStratLog(m));
       strategicState.pendingEncounters = res.pendingEncounters || [];
-      if ((strategicState.currentTurn || 0) % 5 === 0) {
-        const autoRes = safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
-        if (!autoRes.ok) addStratLog(`【オートセーブ失敗】${autoRes.reason}`, 'combat');
-      }
+      if ((strategicState.currentTurn || 0) % 5 === 0) autosaveNow('オートセーブ失敗');
       const markers = [];
       (strategicState.pendingEncounters || []).forEach((e) => { if (typeof e.lat === 'number') markers.push({ lat: e.lat, lon: e.lon, label: '交戦' }); });
       strategicState.bases.filter((b) => b.groundBattle?.active).forEach((b) => markers.push({ lat: b.lat, lon: b.lon, label: b.short }));
@@ -780,14 +859,22 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
     $('btn-open-factions').onclick = () => ui.renderFactionModal(getUiCtx());
     $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx()) : addStratLog('現在交戦中の海域はありません。');
     $('btn-save-strat').onclick = async () => {
-      if (localStorage.getItem('pacificwar_strategic_save') && !await window.confirmDialog('既存の手動セーブを上書きしますか？')) return;
-      const saveRes = safeSet('pacificwar_strategic_save', serializeSave(strategicState));
-      if (saveRes.ok) addStratLog('戦略セーブデータをブラウザに保存しました。');
-      else { addStratLog(`【セーブ失敗】${saveRes.reason}`, 'combat'); window.noticeDialog?.(`セーブに失敗しました。${saveRes.reason}`); }
+      if (manualSaveInProgress || tacticalReturnInProgress) return; // 二重保存・帰還適用中の保存を防ぐ
+      manualSaveInProgress = true;
+      const btn = $('btn-save-strat'); if (btn) btn.disabled = true;
+      try {
+        if (cui.storageGet('pacificwar_strategic_save') && !await window.confirmDialog('既存の手動セーブを上書きしますか？')) return;
+        const saveRes = await saveGameToSlot('pacificwar_strategic_save', 'strategic-save');
+        if (saveRes.ok) addStratLog(`戦略セーブデータをブラウザに保存しました${saveRes.compression === 'gzip' ? '（圧縮保存）' : ''}。`);
+        else { addStratLog(`【セーブ失敗】${saveRes.reason}既存のセーブはそのまま残っています。`, 'combat'); window.noticeDialog?.(`セーブに失敗しました。${saveRes.reason}既存のセーブはそのまま残っています。`); }
+      } finally {
+        manualSaveInProgress = false;
+        if (btn) btn.disabled = false;
+      }
     };
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && hasActiveSession) {
-        safeSet('pacificwar_strategic_autosave', serializeSave(strategicState));
+      if (document.visibilityState === 'hidden' && hasActiveSession && !tacticalReturnInProgress) {
+        autosaveNow('オートセーブ失敗');
       }
     });
 
@@ -866,7 +953,8 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
     window.addEventListener('resize', resize);
     renderScenarioCards();
     resize();
-    if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
+    if (tacticalReturnInProgress) { /* 戦術帰還の適用完了時に作戦報告を表示する */ }
+    else if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
     else if ((strategicState.pendingEncounters || []).length > 0 && hasActiveSession) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
     else showPendingDecisionOrJudgment();
   } catch (err) {

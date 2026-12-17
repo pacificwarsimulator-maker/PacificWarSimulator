@@ -53,6 +53,174 @@
     catch (err) { return { ok: false, reason: err && err.name === 'QuotaExceededError' ? 'ブラウザの保存容量が不足しています。古いセーブを削除してください。' : 'ブラウザへ保存できませんでした。' }; }
   }
 
+  // ---- 保存データの圧縮封筒（セーブ圧縮保存 2026-12-17） ----
+  // localStorage へ書く大きなデータ（手動／オートセーブ・戦術ハンドオフ・
+  // 戦略バックアップ・戦術結果）はすべてこの層を通す。形式は
+  // { format, version, compression: 'gzip'|'none', kind, savedAt, meta, rawBytes, payload }
+  // のJSON封筒で、meta（日時・ターン・担当・拠点数など）だけを解凍せずに読める。
+  // 内側のセーブ形式（saveFormatVersion 3）は変えない。封筒の無い旧形式
+  // （v2以前・v3非圧縮・旧ハンドオフ）はそのまま読み込める。
+  // CompressionStream が使えない／失敗する環境では compression:'none' の
+  // 非圧縮封筒へフォールバックする。書き込みはキー別キューで直列化し、
+  // 呼び出し時点で文字列化済みのスナップショットを書くため、圧縮中に
+  // ターンが進んでも古い内容が新しい保存を上書きしない。setItem は
+  // 最後に一度だけ行うので、失敗しても既存セーブは壊れない。
+  const STORAGE_ENVELOPE_FORMAT = 'pacificwar-save';
+  const STORAGE_ENVELOPE_VERSION = 1;
+  const STORAGE_MAX_RAW_BYTES = 32 * 1024 * 1024; // 破損・異常データの解凍暴走防止
+  const storageWriteQueues = new Map();
+
+  function storageGet(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function sessionStorageGet(key) {
+    try { return sessionStorage.getItem(key); } catch { return null; }
+  }
+  function sessionStorageSet(key, value) {
+    try { sessionStorage.setItem(key, value); return { ok: true }; }
+    catch { return { ok: false, reason: 'ブラウザへ保存できませんでした。' }; }
+  }
+  function sessionStorageRemove(key) {
+    try { sessionStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ }
+  }
+  function hasPendingStorageWrites() { return storageWriteQueues.size > 0; }
+  function whenStorageWritesSettled() {
+    return Promise.all([...storageWriteQueues.values()]).then(() => undefined);
+  }
+  function enqueueStorageWrite(key, task) {
+    const prev = storageWriteQueues.get(key) || Promise.resolve();
+    const run = prev.then(task, task);
+    const tracked = run.then(() => undefined, () => undefined);
+    storageWriteQueues.set(key, tracked);
+    tracked.then(() => { if (storageWriteQueues.get(key) === tracked) storageWriteQueues.delete(key); });
+    return run;
+  }
+  // 削除は保留中の書き込みより後に実行する（削除直後に圧縮完了分が復活しない）。
+  // 保留が無ければ同期削除し、画面遷移直前の掃除でも確実に消える。
+  function removeStoredPayload(key) {
+    const doRemove = () => { try { localStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ } };
+    if (!storageWriteQueues.has(key)) { doRemove(); return Promise.resolve(); }
+    return enqueueStorageWrite(key, doRemove);
+  }
+
+  const bytesToBase64 = (bytes) => {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return global.btoa(bin);
+  };
+  const base64ToBytes = (b64) => {
+    const bin = global.atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  };
+  async function gzipText(text) {
+    const CS = global.CompressionStream;
+    if (typeof CS !== 'function' || typeof global.Blob !== 'function' || typeof global.Response !== 'function') return null;
+    const bytes = new global.TextEncoder().encode(text);
+    const stream = new global.Blob([bytes]).stream().pipeThrough(new CS('gzip'));
+    return new Uint8Array(await new global.Response(stream).arrayBuffer());
+  }
+  async function gunzipToText(bytes) {
+    const DS = global.DecompressionStream;
+    if (typeof DS !== 'function' || typeof global.Blob !== 'function' || typeof global.Response !== 'function') return null;
+    const stream = new global.Blob([bytes]).stream().pipeThrough(new DS('gzip'));
+    return new global.Response(stream).text();
+  }
+
+  // rawText（呼び出し時点で文字列化済み）を封筒化する。圧縮不可なら非圧縮封筒。
+  async function encodeStoredPayload(kind, rawText, meta) {
+    const text = String(rawText ?? '');
+    const header = {
+      format: STORAGE_ENVELOPE_FORMAT, version: STORAGE_ENVELOPE_VERSION,
+      kind: String(kind || 'data'), savedAt: new Date().toISOString(),
+      meta: (meta && typeof meta === 'object') ? meta : {}
+    };
+    try {
+      const gz = await gzipText(text);
+      if (gz) {
+        const rawBytes = new global.TextEncoder().encode(text).length;
+        const stored = JSON.stringify({ ...header, compression: 'gzip', rawBytes, payload: bytesToBase64(gz) });
+        return { ok: true, text: stored, compression: 'gzip', rawChars: text.length, storedChars: stored.length };
+      }
+    } catch { /* 圧縮失敗時は非圧縮へフォールバック */ }
+    const stored = JSON.stringify({ ...header, compression: 'none', rawBytes: text.length, payload: text });
+    return { ok: true, text: stored, compression: 'none', rawChars: text.length, storedChars: stored.length };
+  }
+
+  // 封筒ヘッダだけを同期で読む（セーブカード表示用。解凍しない）。
+  // 封筒でなければ null（旧形式か破損。判定は呼び出し側の旧形式解析に委ねる）。
+  function parseStoredHeader(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { return null; }
+    if (!parsed || typeof parsed !== 'object' || parsed.format !== STORAGE_ENVELOPE_FORMAT) return null;
+    return {
+      version: parsed.version, compression: parsed.compression, kind: parsed.kind,
+      savedAt: parsed.savedAt, meta: (parsed.meta && typeof parsed.meta === 'object') ? parsed.meta : {},
+      rawBytes: parsed.rawBytes
+    };
+  }
+
+  // 同期で解ける分（旧形式・非圧縮封筒）だけを解く。gzip は needsAsync。
+  function tryDecodeStoredPayloadSync(raw) {
+    if (raw === null || raw === undefined || raw === '') return { ok: false, reason: '保存データがありません。' };
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { return { ok: true, text: String(raw), legacy: true }; }
+    if (!parsed || typeof parsed !== 'object' || parsed.format !== STORAGE_ENVELOPE_FORMAT) {
+      return { ok: true, text: String(raw), legacy: true };
+    }
+    if (parsed.version !== STORAGE_ENVELOPE_VERSION) {
+      return { ok: false, reason: `保存形式 v${parsed.version} はこのバージョンでは読み込めません。` };
+    }
+    if (parsed.compression === 'none') {
+      if (typeof parsed.payload !== 'string') return { ok: false, reason: '保存データが破損しています。' };
+      return { ok: true, text: parsed.payload, legacy: false, header: parseStoredHeader(raw) };
+    }
+    if (parsed.compression === 'gzip') return { ok: false, needsAsync: true, header: parseStoredHeader(raw) };
+    return { ok: false, reason: '保存データの圧縮方式が不明です。' };
+  }
+
+  async function decodeStoredPayload(raw, expectedKinds) {
+    const header = parseStoredHeader(raw);
+    if (header && Array.isArray(expectedKinds) && expectedKinds.length && !expectedKinds.includes(header.kind)) {
+      return { ok: false, reason: '保存データの種類が一致しません。' };
+    }
+    const sync = tryDecodeStoredPayloadSync(raw);
+    if (sync.ok || !sync.needsAsync) return sync;
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { return { ok: false, reason: '保存データが破損しています。' }; }
+    if (typeof parsed.payload !== 'string' || !parsed.payload) return { ok: false, reason: '保存データが破損しています。' };
+    if (Number.isFinite(parsed.rawBytes) && parsed.rawBytes > STORAGE_MAX_RAW_BYTES) {
+      return { ok: false, reason: '保存データが大きすぎるため読み込めません。' };
+    }
+    try {
+      const text = await gunzipToText(base64ToBytes(parsed.payload));
+      if (text === null) return { ok: false, reason: 'このブラウザは圧縮セーブの読み込みに対応していません。' };
+      if (text.length > STORAGE_MAX_RAW_BYTES) return { ok: false, reason: '保存データが大きすぎるため読み込めません。' };
+      return { ok: true, text, legacy: false, header: sync.header };
+    } catch {
+      return { ok: false, reason: '保存データを解凍できませんでした（破損している可能性があります）。' };
+    }
+  }
+
+  // キュー経由で保存する。rawText は呼び出し時点で確定したスナップショット。
+  function saveStoredPayload(key, kind, rawText, meta) {
+    const snapshot = String(rawText ?? '');
+    return enqueueStorageWrite(key, async () => {
+      const encoded = await encodeStoredPayload(kind, snapshot, meta);
+      const res = safeStorageSet(key, encoded.text);
+      return { ...res, compression: encoded.compression, rawChars: encoded.rawChars, storedChars: encoded.storedChars };
+    });
+  }
+  async function loadStoredPayload(key, expectedKinds) {
+    const raw = storageGet(key);
+    if (raw === null) return { ok: false, reason: '保存データがありません。' };
+    return decodeStoredPayload(raw, expectedKinds);
+  }
+
   function initCommonModalClosers() {
     bindAll(document, 'data-close-modal', (id) => closeModal(id));
     document.addEventListener('keydown', (e) => {
@@ -267,6 +435,19 @@
     bindFullscreenButton,
     isFriendlyOwner,
     safeStorageSet,
+    storageGet,
+    sessionStorageGet,
+    sessionStorageSet,
+    sessionStorageRemove,
+    hasPendingStorageWrites,
+    whenStorageWritesSettled,
+    removeStoredPayload,
+    encodeStoredPayload,
+    parseStoredHeader,
+    tryDecodeStoredPayloadSync,
+    decodeStoredPayload,
+    saveStoredPayload,
+    loadStoredPayload,
     mkSelect,
     mkFilterBar,
     attachPanZoom,

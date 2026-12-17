@@ -1,11 +1,12 @@
 // 戦術画面アプリ本体（旧 index.html インラインJS）。読み込み順は各HTMLの script タグ順が正本。
-(function() {
+// 戦術ハンドオフは圧縮封筒のため解凍を待つ非同期起動（旧形式・非圧縮も読める）。
+(async function() {
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
   const airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
   if (!api || !map || !ui || !cui || !window.SolomonAirPanel || !window.SolomonMapHelpers) return;
 
-  const rawHandoff = localStorage.getItem('pacificwar_tactical_handoff');
-  const isShortStart = sessionStorage.getItem('pacificwar_short_scenario_start') === '1';
+  const rawHandoff = cui.storageGet('pacificwar_tactical_handoff');
+  const isShortStart = cui.sessionStorageGet('pacificwar_short_scenario_start') === '1';
   if (!rawHandoff && !isShortStart) { window.location.replace('./strategic.html'); return; }
 
   const { $, bindAll, isFriendlyOwner } = cui;
@@ -14,19 +15,36 @@
   let viewW = 360, viewH = 360, isStrategicCampaignBattle = false, battleState = null;
 
   if (rawHandoff) {
-    try { battleState = api.importBattleState(rawHandoff); isStrategicCampaignBattle = Boolean(localStorage.getItem('pacificwar_strategic_backup')); } catch { battleState = null; }
+    const decoded = await cui.decodeStoredPayload(rawHandoff, ['tactical-handoff']);
+    try {
+      if (!decoded.ok) throw new Error(decoded.reason || '戦術データを読み込めません');
+      battleState = api.importBattleState(decoded.text);
+      isStrategicCampaignBattle = Boolean(cui.storageGet('pacificwar_strategic_backup'));
+    } catch (e) {
+      // ハンドオフがあるのに読めない場合は別の戦闘を勝手に始めず、戦略画面へ戻す
+      console.error('戦術ハンドオフの読み込みに失敗', e);
+      await window.noticeDialog?.(`戦術データを読み込めませんでした。${e?.message || ''}\n戦略画面へ戻ります。`);
+      window.location.replace('./strategic.html');
+      return;
+    }
   }
   if (!battleState) battleState = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
   window.SolomonWeather?.setMonth?.(battleState.eraMonth || 8); // 戦術画面でも季節天候の月を同期（既定8月固定にしない）
   // 戦術マップ移行時は接触点中心の動的生成マップ（実海岸線・約1,200×800nm）で描く
   if (battleState.tacticalCenter && map.setTacticalArea) map.setTacticalArea(battleState.tacticalCenter.lat, battleState.tacticalCenter.lon);
 
+  let finishInProgress = false;
   async function finishTacticalAndReturnToStrategic() {
-    const resultRes = cui.safeStorageSet('pacificwar_tactical_result', JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() }));
-    if (!resultRes.ok) { await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
-    localStorage.removeItem('pacificwar_tactical_handoff');
-    sessionStorage.removeItem('pacificwar_short_scenario_start');
-    window.location.href = './strategic.html';
+    if (finishInProgress) return; // 二重押下で結果を二重保存しない
+    finishInProgress = true;
+    try {
+      const resultText = JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() });
+      const resultRes = await cui.saveStoredPayload('pacificwar_tactical_result', 'tactical-result', resultText, { currentTurn: battleState.currentTurn || 1 });
+      if (!resultRes.ok) { await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
+      await cui.removeStoredPayload('pacificwar_tactical_handoff');
+      cui.sessionStorageRemove('pacificwar_short_scenario_start');
+      window.location.href = './strategic.html';
+    } finally { finishInProgress = false; }
   }
 
   if (isStrategicCampaignBattle && $('return-strategic-btn')) {
@@ -34,7 +52,7 @@
     $('return-strategic-btn').onclick = finishTacticalAndReturnToStrategic;
     if ($('title-menu-btn')) $('title-menu-btn').style.display = 'none';
   } else if ($('title-menu-btn')) $('title-menu-btn').onclick = () => {
-    sessionStorage.removeItem('pacificwar_short_scenario_start');
+    cui.sessionStorageRemove('pacificwar_short_scenario_start');
     window.location.href = './strategic.html';
   };
 
@@ -535,4 +553,7 @@
   resizeCanvas();
   if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
   else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
-})();
+})().catch((e) => {
+  console.error('戦術画面の初期化に失敗', e);
+  window.noticeDialog?.('戦術画面の読み込みに失敗しました。ページを再読み込みしてください。');
+});
