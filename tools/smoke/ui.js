@@ -636,7 +636,7 @@ module.exports = async (ctx) => {
     localStorage.clear(); sessionStorage.clear();
     const saveRes = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save',
       api.exportStrategicSaveData(st),
-      { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: 257 });
+      { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: 277 });
     runApp('ui/strategic-app.js');
     $('tab-menu-load').click();
     await tick(); await tick();
@@ -657,7 +657,7 @@ module.exports = async (ctx) => {
     for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
     const manualHeader = cui.parseStoredHeader(cui.storageGet('pacificwar_strategic_save'));
     check('UI圧縮セーブ: 手動セーブが圧縮封筒で保存される',
-      Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === 257,
+      Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === 277,
       JSON.stringify(manualHeader));
     // 圧縮ハンドオフで戦術画面が起動する
     const bs = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });

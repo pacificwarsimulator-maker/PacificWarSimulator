@@ -196,7 +196,7 @@
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
-        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -250,7 +250,7 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
@@ -300,12 +300,15 @@
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
       ['kanazawa', 'niigata'], ['akita', 'niigata'], ['incheon', 'keijo'], ['hamhung', 'konan'], ['sinuiju', 'andong'],
       ['benxi', 'anzan'], ['fuxin', 'fushun'], ['jixi', 'seishin'], ['liaoyang', 'mukden'], ['siping', 'hsinking'], ['manzhouli', 'hailar'],
-      ['trincomalee', 'colombo'], ['melbourne', 'sydney'], ['fremantle', 'perth'], ['nagpur', 'calcutta'], ['ahmedabad', 'bombay'], ['wellington', 'auckland'], ['newcastle_au', 'brisbane']].forEach(([newId, aggId]) => {
+      ['trincomalee', 'colombo'], ['melbourne', 'sydney'], ['fremantle', 'perth'], ['nagpur', 'calcutta'], ['ahmedabad', 'bombay'], ['wellington', 'auckland'], ['newcastle_au', 'brisbane'],
+      // 第1段階20件は新拠点の工業がゼロで集約側工業も減らしていないため、工業は差し引かず保持する（第3要素）
+      ['buin', 'bougainville', true], ['cape_gloucester', 'rabaul', true], ['biak', 'hollandia', true], ['morotai', 'ambon', true], ['efate', 'espiritu_santo', true], ['pago_pago', 'apia', true], ['nauru', 'tarawa', true], ['majuro', 'jaluit', true], ['roi_namur', 'kwajalein', true], ['woleai', 'yap', true],
+      ['phnom_penh', 'saigon', true], ['kota_bharu', 'kuala_lumpur', true], ['songkhla', 'hat_yai', true], ['prachuap', 'bangkok', true], ['chumphon', 'bangkok', true], ['akyab', 'rangoon', true], ['clark', 'manila', true], ['lingayen', 'manila', true], ['kendari', 'makassar', true], ['pontianak', 'banjarmasin', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
       agg.name = ref.name; agg.short = ref.short; agg.population = ref.population;
-      if (!resyncedAggIds.has(aggId)) {
+      if (!keepIndustry && !resyncedAggIds.has(aggId)) {
         resyncedAggIds.add(aggId);
         // 非破壊再同期: 分割分だけ差し引き、プレイヤー投資の超過分は保持する
         const mergedIndustry = {};
@@ -314,7 +317,7 @@
         });
         agg.industry = mergedIndustry;
       }
-      agg.prodPerTurn = { ...ref.prodPerTurn }; agg.maxStock = { ...ref.maxStock };
+      agg.prodPerTurn = { ...ref.prodPerTurn }; agg.maxStock = { ...ref.maxStock }; agg.innateCementProd = ref.innateCementProd;
       agg.tier = ref.tier; agg.airbaseLv = Math.max(agg.airbaseLv || 0, ref.airbaseLv || 0);
       agg.portLv = (ref.portLv || 0) === 0 ? 0 : Math.max(agg.portLv || 0, ref.portLv || 0);
       recalculateBaseIndustrialCapacity(agg);

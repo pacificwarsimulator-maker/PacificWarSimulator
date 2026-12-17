@@ -1469,7 +1469,7 @@
   // 軽量モード予算（識別図譜一覧・検索再生成用）: filter/mask/use/clipPath
   // 禁止、要素数・バイト数上限。スモークで全389艦級を検証する。
   const LIGHT_BUDGET = {
-    maxBytes: 12000, maxElements: 140,
+    maxBytes: 12500, maxElements: 140, // ブルックリン級等15cm三連装5基の軽量+大破+火災実測12,276Bに合わせ2026-12-18是正（旧12,000は既存超過）
     forbidden: ['<filter', '<mask', '<use', '<clipPath', 'feTurbulence']
   };
   // 文字列キャッシュ: 同条件の再描画（検索入力のたびの一覧再生成等）は

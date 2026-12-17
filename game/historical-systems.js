@@ -928,7 +928,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','zhanjiang','da_nang','hanoi','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
+['saigon','phnom_penh','zhanjiang','da_nang','hanoi','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
@@ -1025,7 +1025,7 @@ histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangko
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
-const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','hanoi','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
+const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','phnom_penh','hanoi','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
 if(frBases&&!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'&&!isWarPair('TH','FR',state)){
 setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
 spawnHistUnit('th_burapha_army',['khorat','bangkok'],'TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq,{forcePartial:true});
@@ -1367,7 +1367,7 @@ base.occupationResistance=clamp(100-base.security,5,95);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
@@ -1594,7 +1594,7 @@ batavia:1.35,balikpapan:1.3,tarakan:1.3,medan:1.2,soerabaja:1.1,makassar:1.15,am
 singapore:1.25,kuala_lumpur:1.35,ipoh:1.35,penang:1.35,rangoon:1.3,hong_kong:1.15,kuching:1.3,miri:1.3,sandakan:1.3,
 manila:1.25,baguio:0.85,davao:0.85,cebu:0.7,iloilo:0.7,zamboanga:0.7,legazpi:0.7,puerto_princesa:0.7,guam:1.3,pearl_harbor:1.1,
 darwin:1.5,port_moresby:1.6,rabaul:1.6,cairns:1.2,townsville:1.15,
-hat_yai:1.4,chiang_mai:1.1,khorat:1.1,kanchanaburi:1.15,da_nang:1.2,vientiane:1.15,
+hat_yai:1.4,songkhla:1.4,prachuap:1.2,chumphon:1.1,kota_bharu:1.35,akyab:1.3,phnom_penh:1.1,clark:1.1,lingayen:1.1,kendari:1.1,pontianak:1.1,chiang_mai:1.1,khorat:1.1,kanchanaburi:1.15,da_nang:1.2,vientiane:1.15,
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1}};
@@ -1660,7 +1660,7 @@ if(unit?.owner==='CN'){
 if(/第87師|第88師|教導|中央軍|装甲部隊/.test(name))fill=0.72;
 else if(/東北軍|張学良|広西/.test(name))fill=0.62;
 else if(/宋哲元|韓復榘|晋綏|広東|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍|劉湘|龍雲|楊虎城|陳済棠|閻錫山/.test(name))fill=0.48;}
-if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','guam'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
+if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
 if(unit?.owner==='US'&&base&&['pearl_harbor','dutch_harbor','midway','wake'].includes(base.id))fill=0.85;
 if(unit?.owner==='UK'&&/英印軍/.test(name))fill=0.82;
 if(unit?.owner==='AU'&&/市民軍|警備/.test(name))fill=0.72;
@@ -2252,7 +2252,8 @@ function damageRailwaysByBombardment(state,base,power,scale=1){const railways=en
 const NEW_LINE_CANDIDATES=[
 {from:'kanchanaburi',to:'moulmein',name:'泰緬鉄道（カンチャナブリ—三塔峠—タンビュザヤ）',gauge:'metre',via:[[14.6,99.2],[15.3,98.4],[15.9,97.9]]},
 {from:'bangkok',to:'rangoon',name:'泰緬鉄道（バンコク—ラングーン、旧候補）',gauge:'metre',via:[[15.5,99.5],[16.5,98.5],[17.5,97.5]],legacyOnly:true},
-{from:'bangkok',to:'saigon',name:'泰越連絡鉄道（バンコク—サイゴン）',gauge:'metre',via:[[13.8,102.8],[12.8,103.8],[11.5,104.9]]},
+{from:'bangkok',to:'phnom_penh',name:'泰カンボジア連絡鉄道（バンコク—バッタンバン—プノンペン）',gauge:'metre',via:[[13.8,102.8],[12.8,103.8]]},
+{from:'phnom_penh',to:'saigon',name:'メコン連絡鉄道（プノンペン—サイゴン）',gauge:'metre',via:[[11.0,105.6],[10.6,106.6]]},
 {from:'guangzhou',to:'nanning',name:'粤桂鉄道（広州—南寧）',gauge:'standard',via:[[23.2,112.5],[22.8,110.5],[22.8,109.0]]},
 {from:'chongqing',to:'kunming',name:'川滇鉄道（重慶—昆明）',gauge:'standard',via:[[28.5,105.5],[27.0,104.5],[25.8,103.5]]},
 {from:'xian',to:'zhengzhou',name:'隴海線短絡（西安—鄭州）',gauge:'standard',via:[[34.8,110.5],[34.7,112.0]]},
