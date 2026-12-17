@@ -324,7 +324,10 @@
       flowRules.forEach((rule) => {
         const k = rule.key;
         const wants = (base) => ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-          || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3);
+          || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3)
+          // 大鉱床試掘の資材（セメント・鉄鋼・軽油）は試掘開始前から拠点へ集める（AI試掘の到達性）
+          || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
+               return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
         const aWant = wants(a), bWant = wants(b);
 
         let src = null, dst = null;

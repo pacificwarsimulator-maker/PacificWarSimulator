@@ -257,7 +257,7 @@
       'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
       'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
-      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'] };
+      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid); st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec }; } });
@@ -295,6 +295,11 @@
     }
     // 太平洋分割（サイパン/テニアン・エスピリトゥサント/ヌメア・ブリスベン/シドニー）前のセーブでは
     // 集約側の名称・人口・工業を現行定義へ再同期し、新拠点補完で総量が膨らまないようにする
+    // 第2段階: イェナンジャウン油田移転前のセーブではラングーンの油田を1Lv減らし、補完される新拠点の油田Lv1と総量を合わせる（投資超過分はラングーンに残る）
+    if (!existingIds.has('yenangyaung')) {
+      const rg = st.bases.find((x) => x.id === 'rangoon');
+      if (rg?.industry && (rg.industry.oilField || 0) > 0) { rg.industry.oilField -= 1; recalculateBaseIndustrialCapacity(rg); }
+    }
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
@@ -303,7 +308,10 @@
       ['trincomalee', 'colombo'], ['melbourne', 'sydney'], ['fremantle', 'perth'], ['nagpur', 'calcutta'], ['ahmedabad', 'bombay'], ['wellington', 'auckland'], ['newcastle_au', 'brisbane'],
       // 第1段階20件は新拠点の工業がゼロで集約側工業も減らしていないため、工業は差し引かず保持する（第3要素）
       ['buin', 'bougainville', true], ['cape_gloucester', 'rabaul', true], ['biak', 'hollandia', true], ['morotai', 'ambon', true], ['efate', 'espiritu_santo', true], ['pago_pago', 'apia', true], ['nauru', 'tarawa', true], ['majuro', 'jaluit', true], ['roi_namur', 'kwajalein', true], ['woleai', 'yap', true],
-      ['phnom_penh', 'saigon', true], ['kota_bharu', 'kuala_lumpur', true], ['songkhla', 'hat_yai', true], ['prachuap', 'bangkok', true], ['chumphon', 'bangkok', true], ['akyab', 'rangoon', true], ['clark', 'manila', true], ['lingayen', 'manila', true], ['kendari', 'makassar', true], ['pontianak', 'banjarmasin', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['phnom_penh', 'saigon', true], ['kota_bharu', 'kuala_lumpur', true], ['songkhla', 'hat_yai', true], ['prachuap', 'bangkok', true], ['chumphon', 'bangkok', true], ['akyab', 'rangoon', true], ['clark', 'manila', true], ['lingayen', 'manila', true], ['kendari', 'makassar', true], ['pontianak', 'banjarmasin', true],
+      // 第2段階20件（イェナンジャウン油田は上の移行で総量を合わせ、工業は保持する）
+      ['sarmi_wakde', 'sorong', true], ['aitape', 'wewak', true], ['finschhafen', 'lae', true], ['kiriwina', 'milne_bay', true], ['merauke', 'kupang', true], ['green_island', 'bougainville', true], ['emirau', 'kavieng', true], ['vella_lavella', 'new_georgia', true], ['abemama', 'tarawa', true], ['peleliu', 'palau', true],
+      ['yenangyaung', 'rangoon', true], ['pekanbaru', 'medan', true], ['kalewa', 'mandalay', true], ['kuantan', 'kuala_lumpur', true], ['pattani', 'bangkok', true], ['tavoy', 'moulmein', true], ['aparri', 'manila', true], ['tacloban', 'cebu', true], ['semarang', 'jakarta', true], ['bali', 'soerabaja', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -398,6 +406,24 @@
       });
     } else {
       missingBases.forEach((fb) => st.bases.push(fb));
+    }
+    // 第2段階: ミナス潜在鉱床はパレンバン（batavia）集約からペカンバル実地へ移転。旧セーブで発見済みなら発見状態・油田超過分・上限・試掘キューを移し二重発見を防ぐ
+    {
+      const pal = st.bases.find((x) => x.id === 'batavia'), pek = st.bases.find((x) => x.id === 'pekanbaru');
+      if (pal && pek && (pal.discoveredDepositIds || []).includes('sumatra_minas_oil') && !(pek.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
+        pal.discoveredDepositIds = pal.discoveredDepositIds.filter((d) => d !== 'sumatra_minas_oil');
+        pek.discoveredDepositIds = [...(pek.discoveredDepositIds || []), 'sumatra_minas_oil'];
+        // 発見済み移転でペカンバルが油田Lv0に固定されないよう最低1Lvを移す（総量は保存）
+        const excess = Math.min(pal.industry?.oilField || 0, Math.max(1, (pal.industry?.oilField || 0) - 5));
+        if (excess > 0) { pal.industry.oilField -= excess; pek.industry = pek.industry || {}; pek.industry.oilField = Math.max(pek.industry.oilField || 0, excess); }
+        if (pal.resourceCaps?.oilField) { pek.resourceCaps = pek.resourceCaps || {}; pek.resourceCaps.oilField = Math.max(pek.resourceCaps.oilField || 0, pal.resourceCaps.oilField); delete pal.resourceCaps.oilField; }
+        recalculateBaseIndustrialCapacity(pal); recalculateBaseIndustrialCapacity(pek);
+      }
+      // 両方に発見IDがある旧セーブではパレンバン側の孤児IDを掃除する
+      if (pal && pek && (pek.discoveredDepositIds || []).includes('sumatra_minas_oil') && (pal.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
+        pal.discoveredDepositIds = pal.discoveredDepositIds.filter((d) => d !== 'sumatra_minas_oil');
+      }
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'survey' && q.depositId === 'sumatra_minas_oil' && q.baseId === 'batavia') q.baseId = 'pekanbaru'; });
     }
     global.SolomonHistorical?.ensureRailways?.(st);
   }

@@ -110,7 +110,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('提案9: 同盟カタログ共有の逆転がなく、満州国軍のみ日本艦級を建造可',
     ccpCatalog.every((c) => c.owner === 'CCP') && manCatalog.some((c) => c.owner === 'JP'));
   const rangoon = st.bases.find((b) => b.id === 'rangoon');
-  check('提案12: ビルマ原油（イェナンジャウン油田）が稼働', (rangoon.industry?.oilField || 0) >= 1 && (rangoon.industry?.refinery || 0) >= 1);
+  const yenang = st.bases.find((b) => b.id === 'yenangyaung');
+  check('提案12: ビルマ原油（イェナンジャウン油田→シリアム精油所）が稼働', (yenang.industry?.oilField || 0) >= 1 && (rangoon.industry?.oilField || 0) === 0 && (rangoon.industry?.refinery || 0) >= 1);
   const jpCrude = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.crudeOil || 0), 0);
   const homeCrude = st.bases.filter((b) => b.owner === 'JP' && b.zoneId === 'zone_home_islands').reduce((a, b) => a + (b.crudeOil || 0), 0);
   check('提案11: 初期原油備蓄が本土へ集積し総量維持', jpCrude >= 40000 && homeCrude / Math.max(1, jpCrude) > 0.6, `jp=${jpCrude} home=${homeCrude}`);

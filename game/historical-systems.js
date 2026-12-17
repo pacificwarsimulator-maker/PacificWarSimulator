@@ -1367,7 +1367,7 @@ base.occupationResistance=clamp(100-base.security,5,95);
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai','peleliu'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
 if (base.owner==='JP') {
@@ -1594,7 +1594,8 @@ batavia:1.35,balikpapan:1.3,tarakan:1.3,medan:1.2,soerabaja:1.1,makassar:1.15,am
 singapore:1.25,kuala_lumpur:1.35,ipoh:1.35,penang:1.35,rangoon:1.3,hong_kong:1.15,kuching:1.3,miri:1.3,sandakan:1.3,
 manila:1.25,baguio:0.85,davao:0.85,cebu:0.7,iloilo:0.7,zamboanga:0.7,legazpi:0.7,puerto_princesa:0.7,guam:1.3,pearl_harbor:1.1,
 darwin:1.5,port_moresby:1.6,rabaul:1.6,cairns:1.2,townsville:1.15,
-hat_yai:1.4,songkhla:1.4,prachuap:1.2,chumphon:1.1,kota_bharu:1.35,akyab:1.3,phnom_penh:1.1,clark:1.1,lingayen:1.1,kendari:1.1,pontianak:1.1,chiang_mai:1.1,khorat:1.1,kanchanaburi:1.15,da_nang:1.2,vientiane:1.15,
+hat_yai:1.4,songkhla:1.4,prachuap:1.2,chumphon:1.1,kota_bharu:1.35,akyab:1.3,phnom_penh:1.1,clark:1.1,lingayen:1.1,kendari:1.1,pontianak:1.1,
+yenangyaung:1.3,pekanbaru:1.2,kalewa:1.1,kuantan:1.3,pattani:1.4,tavoy:1.3,aparri:1.1,tacloban:0.9,semarang:1.1,bali:1.15,merauke:1.1,chiang_mai:1.1,khorat:1.1,kanchanaburi:1.15,da_nang:1.2,vientiane:1.15,
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1}};
@@ -1660,7 +1661,7 @@ if(unit?.owner==='CN'){
 if(/第87師|第88師|教導|中央軍|装甲部隊/.test(name))fill=0.72;
 else if(/東北軍|張学良|広西/.test(name))fill=0.62;
 else if(/宋哲元|韓復榘|晋綏|広東|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍|劉湘|龍雲|楊虎城|陳済棠|閻錫山/.test(name))fill=0.48;}
-if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
+if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam','aparri','tacloban'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
 if(unit?.owner==='US'&&base&&['pearl_harbor','dutch_harbor','midway','wake'].includes(base.id))fill=0.85;
 if(unit?.owner==='UK'&&/英印軍/.test(name))fill=0.82;
 if(unit?.owner==='AU'&&/市民軍|警備/.test(name))fill=0.72;
