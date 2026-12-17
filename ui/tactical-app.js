@@ -266,18 +266,18 @@
 
     const readyMap = b.owner === ps && airApi ? airApi.getReadyAirMap('base', b, false) : {};
     const canAttack = Boolean(airApi?.hasStrikeAircraft?.(readyMap) || airApi?.hasFighterAircraft?.(readyMap));
-    const maxStock = api.getBaseMaxStock(b), ownUnits = (b.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, b.owner));
+    const maxStock = api.getBaseMaxStock(b), ownUnits = (b.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, b.owner)), myUnits = (b.groundUnits || []).filter((u) => u.owner === ps && !u.marching && (u.manpower || 0) > 0);
     const landRoutes = Array.isArray(b.landRoutes) ? b.landRoutes : [];
 
     meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${airSpec.shortIcon} ${airSpec.statusText}</span></span>` +
       `<div class="supply-grid">${api.SUPPLY_TYPES.map((t) => `<div>${t.icon}${t.label}: <b>${b[t.key]}</b>/${maxStock[t.key]}</div>`).join('')}<div>泊地Lv: <b>${b.portLv}</b></div></div>` +
       `<div class="ship-list-box"><b>駐留部隊:</b> ${ownUnits.map((u) => `${u.name}(${u.manpower}名)`).join('・') || 'なし'}</div>` +
-      (isFr && landRoutes.length ? `<div class="ship-list-box"><b>陸路作戦:</b>${landRoutes.map((lr, i) => `<div class="route-chip-list"><button type="button" class="route-chip land-op" data-land-march="${i}">進撃: ${api.getBaseById(lr.to, battleState.bases)?.short || lr.to}(${lr.nm}nm)</button></div>`).join('')}</div>` : '') +
+      (myUnits.length && landRoutes.length ? `<div class="ship-list-box"><b>陸路作戦（自軍部隊）:</b>${landRoutes.map((lr, i) => `<div class="route-chip-list"><button type="button" class="route-chip land-op" data-land-march="${i}">進撃: ${api.getBaseById(lr.to, battleState.bases)?.short || lr.to}(${lr.nm}nm)</button></div>`).join('')}</div>` : '') +
       `${b.owner === ps ? buildOrdnanceBoxHtml('base', b, canAttack) : ''}<div class="route-chip-list" id="chips"></div>`;
 
     if (isFr) {
       bindOrdnanceBoxEvents('base', b, () => selectBase(b));
-      bindAll(meta, 'data-land-march', async (i) => { const lr = landRoutes[Number(i)]; if (!lr) return; const dst = api.getBaseById(lr.to, battleState.bases); if (!await window.confirmDialog(`${b.short}の駐留部隊全員が${dst?.short || '目的地'}へ陸路進撃します。実行しますか？`)) return; const r = api.startLandMarch(b, lr.to, null, battleState); if (!r.ok) return addLog(`【警告】${r.reason}`); addLog(`【陸路進撃】${r.movedNames.join('・')}が${r.destName}へ前進開始。`); selectBase(b); });
+      bindAll(meta, 'data-land-march', async (i) => { const lr = landRoutes[Number(i)]; if (!lr) return; const dst = api.getBaseById(lr.to, battleState.bases); if (!await window.confirmDialog(`${b.short}の自軍部隊が${dst?.short || '目的地'}へ陸路進撃します。実行しますか？（同盟部隊は同盟国が運用します）`)) return; const r = api.startLandMarch(b, lr.to, myUnits.map((u) => u.id), battleState, ps); if (!r.ok) return addLog(`【警告】${r.reason}`); addLog(`【陸路進撃】${r.movedNames.join('・')}が${r.destName}へ前進開始。`); selectBase(b); });
     }
     const knownRoutes = (b.routes || []).filter((r) => { const t = api.getBaseById(r.to, battleState.bases); return t && (!api.isBaseKnownTo || api.isBaseKnownTo(t, ps)); });
     knownRoutes.forEach((r) => { const t = api.getBaseById(r.to, battleState.bases); const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'route-chip'; btn.textContent = `${t.short}(${r.nm}nm)`; btn.onclick = () => selectBase(t, true); $('chips').appendChild(btn); });

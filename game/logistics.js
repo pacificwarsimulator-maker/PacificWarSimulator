@@ -629,7 +629,7 @@
     if (Array.isArray(troopIds) && troopIds.length && Array.isArray(base.groundUnits)) {
       let curMen = fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0);
       base.groundUnits = base.groundUnits.filter((u) => {
-        if (!troopIds.includes(u.id) || (u.owner !== fleet.owner && !isAlliedFaction(u.owner, fleet.owner)) || u.marching || curMen + (u.manpower || 0) > cap.maxTroops) return true;
+        if (!troopIds.includes(u.id) || u.owner !== fleet.owner || u.marching || curMen + (u.manpower || 0) > cap.maxTroops) return true;
         fleet.troopLoad.push(u); curMen += u.manpower || 0; loadedSummary.push(`${u.name}(${u.manpower}名)`);
         return false;
       });

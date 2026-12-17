@@ -427,7 +427,7 @@
     const oneWay = Boolean(params.oneWay);
 
     if (!Array.isArray(strategicState.landConvoys)) strategicState.landConvoys = [];
-    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => !(lc.fromBaseId === fromBase.id && lc.toBaseId === toBase.id));
+    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => !(lc.owner === playerSide && lc.fromBaseId === fromBase.id && lc.toBaseId === toBase.id));
 
     const route = {
       id: `landconvoy_${Date.now()}_${Math.floor(rngRandom() * 999)}`,
@@ -440,10 +440,11 @@
     return { ok: true, route, pathInfo };
   }
 
-  function removeLandConvoyRoute(strategicState, landConvoyId) {
+  function removeLandConvoyRoute(strategicState, landConvoyId, actorSide = null) {
     if (!strategicState || !Array.isArray(strategicState.landConvoys)) return false;
+    const actor = actorSide || strategicState.playerSide || 'JP';
     const before = strategicState.landConvoys.length;
-    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => lc.id !== landConvoyId);
+    strategicState.landConvoys = strategicState.landConvoys.filter((lc) => !(lc.id === landConvoyId && lc.owner === actor));
     return strategicState.landConvoys.length < before;
   }
 
@@ -647,12 +648,13 @@
     route.active = false; route.suspended = false;
   }
 
-  function removeAutoConvoyRoute(strategicState, convoyId) {
+  function removeAutoConvoyRoute(strategicState, convoyId, actorSide = null) {
     if (!strategicState || !Array.isArray(strategicState.autoConvoys)) return false;
+    const actor = actorSide || strategicState.playerSide || 'JP';
     const before = strategicState.autoConvoys.length;
-    strategicState.autoConvoys.filter((c) => c.id === convoyId)
+    strategicState.autoConvoys.filter((c) => c.id === convoyId && c.owner === actor)
       .forEach((c) => closeConvoyRoute(strategicState, c));
-    strategicState.autoConvoys = strategicState.autoConvoys.filter((c) => c.id !== convoyId);
+    strategicState.autoConvoys = strategicState.autoConvoys.filter((c) => !(c.id === convoyId && c.owner === actor));
     return strategicState.autoConvoys.length < before;
   }
 
@@ -963,6 +965,7 @@
   function assignShipToConvoyRoute(strategicState, params) {
     const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
     if (!source || !ship) return { ok: false, reason: '配備する輸送船が見つかりません。' };
+    if (params.actorSide && source.owner !== params.actorSide) return { ok: false, reason: '同盟国の輸送船の配備は同盟国が担当します。' };
     if (!isTransportShip(ship) && !isEscortShip(ship)) return { ok: false, reason: '輸送船・油槽船・揚陸艦・護衛艦のみ船団へ配備できます。' };
     if (!source.dockedBaseId) return { ok: false, reason: '入港中の輸送船のみ配備できます（洋上では配備変更できません）。' };
     if (ship.repairJob || ship.refitJob) return { ok: false, reason: '修理・改装中の艦は配備できません。' };
@@ -1008,6 +1011,7 @@
   function detachShipFromConvoy(strategicState, params) {
     const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
     if (!source || !ship) return { ok: false, reason: '解除する輸送船が見つかりません。' };
+    if (params.actorSide && source.owner !== params.actorSide) return { ok: false, reason: '同盟国の輸送船の配備解除は同盟国が担当します。' };
     if (ship.pendingConvoyRouteId) {
       delete ship.pendingConvoyRouteId;
       return { ok: true, cancelledReservation: true, shipName: ship.name };
@@ -1036,6 +1040,7 @@
   function createConvoyRouteForShip(strategicState, params) {
     const { fleet: source, ship } = findShipInFleet(strategicState, params.fleetId, params.shipName);
     if (!source || !ship) return { ok: false, reason: '配備する輸送船が見つかりません。' };
+    if (params.actorSide && source.owner !== params.actorSide) return { ok: false, reason: '同盟国の輸送船の航路配備は同盟国が担当します。' };
     if (!isTransportShip(ship)) return { ok: false, reason: '輸送船・油槽船・揚陸艦のみ新規航路へ配備できます。' };
     const aliveShips = (source.ships || []).filter((sh) => !sh.sunk);
     if (!source.dockedBaseId && !(aliveShips.length === 1 && source.type === 'TP')) {

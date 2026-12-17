@@ -412,7 +412,7 @@
     return 1.45 * terrainMul * logiMul * (towNeed > towCap ? 0.55 : 1);
   }
 
-  function startLandMarch(fromBase, toBaseId, unitIds = null, battleState = null) {
+  function startLandMarch(fromBase, toBaseId, unitIds = null, battleState = null, actorSide = null) {
     const logistics = global.SolomonLogistics;
     if (!fromBase) return { ok: false, reason: '出発拠点が見つかりません。' };
     const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
@@ -433,7 +433,8 @@
     }
 
     const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track;
-    const isFriendlyUnit = (u) => u.owner === fromBase.owner || logistics?.isAlliedFaction?.(u.owner, fromBase.owner);
+    // 同盟国資産方針: actorSide指定時（プレイヤー操作）は自国部隊のみ行軍可。同盟部隊は同盟国AIが動かす
+    const isFriendlyUnit = (u) => actorSide ? u.owner === actorSide : (u.owner === fromBase.owner || logistics?.isAlliedFaction?.(u.owner, fromBase.owner));
     const candidates = (fromBase.groundUnits || []).filter((u) => isFriendlyUnit(u) && !u.marching && (!unitIds || unitIds.includes(u.id)));
     if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。' };
 

@@ -59,7 +59,7 @@ module.exports = [
   },
   {
     files: ['tools/**/*.js', 'eslint.config.js'],
-    languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', addEventListener: 'readonly' } },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly', setImmediate: 'readonly', addEventListener: 'readonly' } },
     rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-sequences': 'error', 'no-constant-condition': 'error', 'no-redeclare': 'error' }
   }
 ];

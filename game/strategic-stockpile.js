@@ -696,7 +696,15 @@
     };
   }
 
-  function ferryAircraftBetweenBases(strategicState, fromBase, toBase, airKey, count = 6) {
+  function ferryAircraftBetweenBases(strategicState, fromBase, toBase, airKey, count = 6, actorSide = null) {
+    // 同盟国資産方針: 自国基地の機体のみ移転可。到着先が同盟国基地なのは受入として許可。
+    // 例外: 同盟基地に派遣中の自国機種（奉天の関東軍航空隊等）は自国基地への帰還空輸のみ可
+    // （既存セーブで同盟基地に残った自軍機を孤立させないため。同盟国機種は対象外）。
+    if (actorSide && fromBase && actorSide !== fromBase.owner) {
+      const sp0 = global.SolomonAircraft?.AIRCRAFT_TYPES?.[airKey];
+      const isOwnDetachmentReturn = sp0?.owner === actorSide && toBase?.owner === actorSide;
+      if (!isOwnDetachmentReturn) return { ok: false, reason: `${fromBase.short}は同盟国の基地です。同盟機の移転は同盟国が担当します（自軍機の空輸受入と、自国機種の帰還空輸は可能です）。` };
+    }
     const logi = getLogi(), airApi = global.SolomonAircraft;
     if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: '空輸この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (fromBase.id === toBase.id) return { ok: false, reason: '出発拠点と到着拠点が同じです。' };

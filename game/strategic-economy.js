@@ -1055,7 +1055,9 @@
     return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
-  function startShipConstruction(strategicState, base, classKey, customName = '') {
+  function startShipConstruction(strategicState, base, classKey, customName = '', actorSide = null) {
+    // 同盟国資産方針: actorSide指定時は自国工廠のみ起工可（省略時は所有国AIの自国運用）
+    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。新造艦の起工は同盟国が担当します（自軍艦の入港・補給・修理は可能です）。` };
     const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
@@ -1104,7 +1106,8 @@
   // 商船・タンカーの抽象生産: 造船所の中小型船台を占有し、鉄鋼・セメント・重油・
   // 工作機械・熟練工を消費する。完成時に船腹トン数へ加算される（個別艦にはならない）。
   // 軍艦建造と同じ buildQueue を使うため、船台と鉄鋼を実際に奪い合う。
-  function startMerchantConstruction(strategicState, base, kind) {
+  function startMerchantConstruction(strategicState, base, kind, actorSide = null) {
+    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。商船・タンカーの起工は同盟国が担当します。` };
     const hist = global.SolomonHistorical;
     if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (!['merchantCargo', 'merchantTanker'].includes(kind)) return { ok: false, reason: '建造する船の種類を選んでください。' };
@@ -1154,12 +1157,13 @@
   }
 
   // 商船抽象生産の取消: 進捗で逓減する返還率で資材・工作機械・熟練工を戻す
-  function cancelMerchantConstruction(strategicState, jobId) {
+  function cancelMerchantConstruction(strategicState, jobId, actorSide = null) {
     const hist = global.SolomonHistorical;
     const idx = (strategicState?.buildQueue || []).findIndex((q) => q.id === jobId
       && ['merchantCargo', 'merchantTanker'].includes(q.kind));
     if (idx < 0) return { ok: false, reason: '取消できる商船建造が見つかりません。' };
     const job = strategicState.buildQueue[idx];
+    if (actorSide && job.owner && actorSide !== job.owner) return { ok: false, reason: '同盟国の商船建造は取り消せません（同盟国が担当します）。' };
     const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
     const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
     const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
@@ -1706,7 +1710,8 @@
     return Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
   }
 
-  function startFacilityConstruction(strategicState, base, facilityKey) {
+  function startFacilityConstruction(strategicState, base, facilityKey, actorSide = null) {
+    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の拠点です。産業施設の建設・増築は同盟国が担当します。` };
     const world = global.SolomonStrategicWorld;
     const def = world?.INDUSTRIAL_FACILITY_TYPES?.[facilityKey];
     if (!strategicState || !base || !def) return { ok: false, reason: '産業施設データが見つかりません。' };
@@ -1765,7 +1770,8 @@
     return { ok: true, job };
   }
 
-  function startDepositSurvey(strategicState, base) {
+  function startDepositSurvey(strategicState, base, actorSide = null) {
+    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の拠点です。地質試掘は同盟国が担当します。` };
     const world = global.SolomonStrategicWorld;
     const deposit = world?.POTENTIAL_MAJOR_DEPOSITS?.[base?.id];
     if (!strategicState || !base || !deposit) return { ok: false, reason: 'この拠点には試掘対象の大規模鉱床がありません。' };

@@ -197,7 +197,7 @@
           .reduce((a, u) => a + (u.manpower || 0), 0);
         if (men < 500) return null;
         const front = Boolean(b.groundBattle?.active)
-          || (b.groundUnits || []).some((u) => u.owner !== side && (u.manpower || 0) > 0);
+          || (b.groundUnits || []).some((u) => u.owner !== side && !isFriendlyOwner(u.owner, side) && (u.manpower || 0) > 0);
         const ammo = b.ammo || 0, food = b.food || 0;
         const lack = [];
         if (ammo <= 0 || (front && ammo < 500)) lack.push(`弾薬${Math.round(ammo)}`);
@@ -554,11 +554,11 @@
   function renderFacilityModal(ctxObj, presetBaseId = null) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
-    const side = strategicState.playerSide || 'JP', friendlyBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side));
+    const side = strategicState.playerSide || 'JP', friendlyBases = (strategicState.bases || []).filter((b) => b.owner === side); // 同盟国資産方針: 産業建設は自国拠点のみ
     facilityBaseId = resolveActiveBase(friendlyBases, getSelection(), presetBaseId, facilityBaseId);
 
     const activeBase = friendlyBases.find((b) => b.id === facilityBaseId) || friendlyBases[0], body = $('facility-modal-body');
-    if (!activeBase) { body.innerHTML = '<div class="box">自軍・同盟軍の拠点が見つかりません。</div>'; return openModal('facility-modal'); }
+    if (!activeBase) { body.innerHTML = '<div class="box">自軍の拠点が見つかりません。</div>'; return openModal('facility-modal'); }
 
     const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
     const baseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
@@ -608,14 +608,14 @@
     bindAll(body, 'data-facbuild-base', (id) => { facilityBaseId = id; setSelection('base', id); renderFacilityModal(ctxObj, id); });
     if ($('btn-start-deposit-survey')) {
       $('btn-start-deposit-survey').onclick = () => {
-        const r = api.startDepositSurvey(strategicState, activeBase);
+        const r = api.startDepositSurvey(strategicState, activeBase, side);
         if (!r.ok) return addStratLog(`地質試掘不可: ${r.reason}`);
         addStratLog(`【地質試掘着手】${activeBase.short}にて「${r.deposit.name}」の試掘プロジェクトを開始（工期${r.job.daysLeft}日）。`, 'tech');
         renderFacilityModal(ctxObj); updateAll();
       };
     }
     bindAll(body, 'data-build-fac', (fk) => {
-      const r = api.startFacilityConstruction(strategicState, activeBase, fk);
+      const r = api.startFacilityConstruction(strategicState, activeBase, fk, side);
       if (!r.ok) return addStratLog(`施設建設不可: ${r.reason}`);
       addStratLog(`【施設着工】${activeBase.short}にて「${r.job.label}」を着工しました（工期${r.job.daysLeft}日）。`, 'tech');
       renderFacilityModal(ctxObj); updateAll();
@@ -729,14 +729,14 @@
 
     bindAll(body, 'data-convoy-tab', (tab) => { activeConvoyTab = tab; renderAutoConvoyModal(ctxObj); });
     bindAll(body, 'data-del-convoy', (id) => {
-      if (api.removeAutoConvoyRoute?.(strategicState, id)) {
+      if (api.removeAutoConvoyRoute?.(strategicState, id, side)) {
         addStratLog('海上輸送航路を解除しました。');
         renderAutoConvoyModal(ctxObj); updateAll();
       }
     });
     bindAll(body, 'data-assign-ship', (val) => {
       const [fleetId, shipNameEnc, routeId] = val.split('|');
-      const r = api.assignShipToConvoyRoute(strategicState, { fleetId, shipName: decodeURIComponent(shipNameEnc), routeId });
+      const r = api.assignShipToConvoyRoute(strategicState, { fleetId, shipName: decodeURIComponent(shipNameEnc), routeId, actorSide: side });
       if (!r.ok) return addStratLog(`配備不可: ${r.reason}`);
       addStratLog(r.joined ? `【輸送船配備】${r.shipName}が${r.routeName}の船団へ合流しました（1便輸送量${r.info.cargoCapacity}）。`
         : `【輸送船配備予約】${r.shipName}は${r.routeName}の船団が寄港したときに合流します。`, 'tech');
@@ -744,7 +744,7 @@
     });
     bindAll(body, 'data-detach-ship', (val) => {
       const [fleetId, shipNameEnc] = val.split('|');
-      const r = api.detachShipFromConvoy(strategicState, { fleetId, shipName: decodeURIComponent(shipNameEnc) });
+      const r = api.detachShipFromConvoy(strategicState, { fleetId, shipName: decodeURIComponent(shipNameEnc), actorSide: side });
       if (!r.ok) return addStratLog(`配備解除不可: ${r.reason}`);
       addStratLog(r.cancelledDetach ? `【解除予約取消】${r.shipName}の解除予約を取り消しました。`
         : r.cancelledReservation ? `【配備予約取消】${r.shipName}の配備予約を取り消しました。`
@@ -769,7 +769,7 @@
       const outRes = preset.out || Array.from(body.querySelectorAll('.ac-out-cb:checked')).map((el) => el.value);
       const retRes = oneWay ? [] : (preset.ret || Array.from(body.querySelectorAll('.ac-ret-cb:checked')).map((el) => el.value));
       const r = api.createConvoyRouteForShip(strategicState, {
-        fleetId, shipName: decodeURIComponent(shipNameEnc),
+        fleetId, shipName: decodeURIComponent(shipNameEnc), actorSide: side,
         fromBaseId: $('ac-from').value, toBaseId: $('ac-to').value,
         outboundResources: outRes, returnResources: retRes, oneWay
       });
@@ -778,7 +778,7 @@
       renderAutoConvoyModal(ctxObj); updateAll();
     });
     bindAll(body, 'data-del-landconvoy', (id) => {
-      if (api.removeLandConvoyRoute?.(strategicState, id)) {
+      if (api.removeLandConvoyRoute?.(strategicState, id, side)) {
         addStratLog('陸路・鉄道定期輸送ルートを解除しました。');
         renderAutoConvoyModal(ctxObj); updateAll();
       }
@@ -849,14 +849,17 @@
     const api = global.SolomonLogistics, airApi = global.SolomonAircraft, { strategicState, addStratLog, updateAll } = ctxObj;
     if (!fromBase || !airApi) return;
     const side = strategicState.playerSide || 'JP', airEntries = Object.entries(fromBase.airUnits || {}).filter(([, c]) => c > 0), body = $('ferry-modal-body');
+    const isAllyOrigin = fromBase.owner !== side;
+    const visibleEntries = isAllyOrigin ? airEntries.filter(([ak]) => airApi.AIRCRAFT_TYPES?.[ak]?.owner === side) : airEntries;
+    if (isAllyOrigin && !visibleEntries.length) { body.innerHTML = `<div class="box">${fromBase.short}は同盟国の基地です。同盟機の移転は同盟国が担当します（自軍機の空輸受入は可能です）。</div>`; return openModal('ferry-modal'); }
     $('ferry-modal-title').textContent = `基地間自力空輸（出発: ${fromBase.short}）`;
 
     if (!airEntries.length) { body.innerHTML = `<div class="box">${fromBase.short}には空輸可能な航空機が配備されていません。</div>`; return openModal('ferry-modal'); }
 
     const techRangeMul = strategicState.factions?.[side]?.techBonuses?.airRangeMul || 1.0;
-    const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && (isFriendlyOwner(b.owner, side) || b.accessOwner === side) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
+    const friendlyBases = (strategicState.bases || []).filter((b) => b.id !== fromBase.id && (isAllyOrigin ? b.owner === side : (isFriendlyOwner(b.owner, side) || b.accessOwner === side)) && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0);
 
-    const rowsHtml = airEntries.map(([ak, cnt]) => {
+    const rowsHtml = visibleEntries.map(([ak, cnt]) => {
       const sp = airApi.AIRCRAFT_TYPES?.[ak], maxFerryNm = Math.round((sp?.rangeNm || 350) * 2.0 * techRangeMul);
       const reachable = friendlyBases
         .filter((b) => !(b.airType === 'seaplane' && !sp?.isSeaplane) && !(b.airType === 'airfield' && (b.runwayDamage || 0) >= 85))
@@ -873,7 +876,7 @@
     body.innerHTML = `<div class="box">出発基地 航空機燃料: <b>${fromBase.avgas ?? fromBase.fuel}</b> ｜ 航続距離の2倍以内の味方航空基地へ最大6機単位で自力空輸します。</div>${rowsHtml}`;
     bindAll(body, 'data-exec-ferry', (val) => {
       const [ak, toId, cntStr] = val.split(':'), toBase = (strategicState.bases || []).find((b) => b.id === toId);
-      const r = api.ferryAircraftBetweenBases(strategicState, fromBase, toBase, ak, Number(cntStr));
+      const r = api.ferryAircraftBetweenBases(strategicState, fromBase, toBase, ak, Number(cntStr), side);
       if (!r.ok) return addStratLog(`空輸不可: ${r.reason}`);
       addStratLog(r.summary, 'tech'); openFerryModal(fromBase, ctxObj); updateAll();
     });
@@ -1052,14 +1055,17 @@
     });
 
     const histApi = window.SolomonHistorical;
-    const merchantHtml = targetBase.isDockyard && (targetBase.portLv || 0) >= 4 && histApi?.abstractProductionSpec
+    const ownDock = targetBase.owner === side;
+    const merchantHtml = ownDock && targetBase.isDockyard && (targetBase.portLv || 0) >= 4 && histApi?.abstractProductionSpec
       ? `<div class="box" style="border-color:#2dd4bf;"><b>商船・タンカー建造（船腹を増やす）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">軍艦と同じ中小型船台と鉄鋼を消費します。完成分は船腹トン数へ加算され、貿易輸入・前線補給・英国東洋輸送の輸送能力になります。</div><div class="chip-row">${['merchantCargo', 'merchantTanker'].map((kind) => {
           const spec = histApi.abstractProductionSpec(strategicState, targetBase.owner, kind);
           if (!spec) return '';
           return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（名目約${spec.days}日・配分等で変動 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}・工作機械${spec.machineTools}・熟練工${spec.skilled}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
         }).join('')}</div></div>`
       : '';
-    const buildHtml = targetBase.isDockyard
+    const buildHtml = !ownDock
+      ? '<div class="box" style="color:#9bc5e8;">同盟国の泊地です。新造艦・商船の起工は同盟国が担当します。自軍艦の修理・改装はこの泊地で可能です。</div>'
+      : targetBase.isDockyard
       ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b>${mkFilterBar(shipRoleTabs, activeDockShipFilter, 'data-dock-filter')}<div class="chip-row" style="max-height:140px;overflow-y:auto;">${filteredShips.map((c) => {
           const shipRole = shipApi.SHIP_CLASSES[c.classKey]?.role;
           const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
@@ -1072,9 +1078,9 @@
     body.innerHTML = `${baseSelectHtml}${merchantHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
     bindAll(body, 'data-dock-base', (id) => { setSelection('base', id); renderDockModal(ctxObj); });
     bindAll(body, 'data-dock-filter', (rk) => { activeDockShipFilter = rk; renderDockModal(ctxObj); });
-    bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
-    bindAll(body, 'data-build-merchant', (kind) => { const r = api.startMerchantConstruction(strategicState, targetBase, kind); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【商船起工】${targetBase.short}工廠にて${r.job.shipName}を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
-    bindAll(body, 'data-cancel-merchant', (id) => { const r = api.cancelMerchantConstruction?.(strategicState, id); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck, '', side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-build-merchant', (kind) => { const r = api.startMerchantConstruction(strategicState, targetBase, kind, side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【商船起工】${targetBase.short}工廠にて${r.job.shipName}を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-cancel-merchant', (id) => { const r = api.cancelMerchantConstruction?.(strategicState, id, side); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-repair-ship', (val) => { const [fid, sname] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRepair(sh, targetBase, strategicState); if (!r.ok) return addStratLog(`修理不可: ${r.reason}`); addStratLog(`【入渠修理】${targetBase.short}にて${sh.name}の修理開始（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-refit-ship', (val) => { const [fid, sname, rk] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRefit(sh, rk, targetBase, strategicState); if (!r.ok) return addStratLog(`改装不可: ${r.reason}`); addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     openModal('dock-modal');
@@ -1086,7 +1092,7 @@
     if (!fleet || !base) return;
     const side = strategicState.playerSide || 'JP', isHomeland = Boolean(world.isHomelandBase?.(base, side)), pool = api.ensureStrategicStockpile(strategicState);
     const cap = api.getFleetCargoCapacity(fleet), curLoad = fleet.cargoLoad || {}, curTotal = api.getFleetUsedCargoWeight(fleet);
-    const troops = (base.groundUnits || []).filter((u) => isFriendlyOwner(u.owner, fleet.owner) && !u.marching);
+    const troops = (base.groundUnits || []).filter((u) => u.owner === fleet.owner && !u.marching); // 同盟部隊の乗船・運用は同盟国が担当
     const resList = api.is12ResourceBase?.(base) ? api.getAllResourceTypes() : api.SUPPLY_TYPES, body = $('load-modal-body');
 
     let poolLoadHtml = '';

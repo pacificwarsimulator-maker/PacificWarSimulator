@@ -283,6 +283,83 @@ module.exports = async (ctx) => {
       && $('wiki-modal').classList.contains('open'));
   } catch (e) { check('UI戦略: 拠点・編成・航空・判断・図鑑', false, e.stack); }
 
+  console.log('[ui] 同盟国資産の操作権限（方針統一）');
+  try {
+    const st = newState();
+    bootStrategic(st);
+    // 鞍山（満州国・自軍部隊なし）: 建設・訓練・空輸・行軍ボタンなし、同盟駐留は共有情報として表示
+    const anzanHtml = selectStrat('base', 'anzan');
+    check('UI同盟拠点: 産業建設・訓練・空輸・行軍ボタンが出ず同盟国運用の注記が出る',
+      !hasBtn(anzanHtml, 'btn-base-facility') && !hasBtn(anzanHtml, 'btn-base-drill')
+      && !hasBtn(anzanHtml, 'btn-base-ferry') && !hasBtn(anzanHtml, 'btn-ground-move')
+      && anzanHtml.includes('同盟国の拠点です'), anzanHtml.slice(0, 200));
+    check('UI同盟拠点: 同盟駐留部隊を敵部隊と誤表示しない',
+      anzanHtml.includes('同盟駐留（共有情報）') && !anzanHtml.includes('交戦中の敵部隊あり'));
+    // 奉天（満州国・関東軍駐留・配備機あり）: 自軍行軍のみ可、建設・訓練・同盟機空輸は不可
+    const mukdenHtml = selectStrat('base', 'mukden');
+    check('UI同盟拠点: 自軍部隊の行軍と自軍機の帰還空輸は出るが建設・訓練は出ない',
+      hasBtn(mukdenHtml, 'btn-ground-move') && hasBtn(mukdenHtml, 'btn-base-ferry')
+      && mukdenHtml.includes('自軍機の帰還空輸')
+      && !hasBtn(mukdenHtml, 'btn-base-facility') && !hasBtn(mukdenHtml, 'btn-base-drill'));
+    // 産業モーダル: 対象は自軍拠点のみ
+    $('btn-open-facility').click();
+    const facHtml = collect($('facility-modal-body').innerHTML);
+    check('UI産業: 対象拠点切替に同盟国拠点が含まれない',
+      !facHtml.includes('data-facbuild-base="anzan"') && facHtml.includes('data-facbuild-base="dalian"'));
+    // 造船モーダル: 同盟港（営口）では起工不可・修理案内のみ
+    selectStrat('base', 'yingkou');
+    $('btn-open-dock').click();
+    const dockHtml = collect($('dock-modal-body').innerHTML);
+    check('UI造船: 同盟港では新造艦・商船の起工ボタンが出ない',
+      dockHtml.includes('同盟国の泊地です') && !dockHtml.includes('data-build-class=')
+      && !dockHtml.includes('data-build-merchant='), dockHtml.slice(0, 200));
+
+    // 実行経路ガード（UIを迂回しても同盟資産を操作できない／AIの自国運用は止まらない）
+    const gs = newState();
+    const gAnzan = gs.bases.find((b) => b.id === 'anzan');
+    const gMukden = gs.bases.find((b) => b.id === 'mukden');
+    const gDalian = gs.bases.find((b) => b.id === 'dalian');
+    const facGuard = api.startFacilityConstruction(gs, gAnzan, 'steelWorks', 'JP');
+    const trainGuard = api.executeUnitTraining(gs, 'base', 'anzan');
+    const gBangkok = gs.bases.find((b) => b.id === 'bangkok');
+    const ferryGuard = api.ferryAircraftBetweenBases(gs, gBangkok, gDalian, 'hawk_2', 6, 'JP');
+    check('実行ガード: 同盟拠点の施設建設・訓練・同盟機移転は拒否される',
+      !facGuard.ok && !trainGuard.ok && !ferryGuard.ok,
+      JSON.stringify([facGuard.reason, trainGuard.reason, ferryGuard.reason]));
+    const aiState = newState();
+    const aiAnzan = aiState.bases.find((b) => b.id === 'anzan');
+    aiAnzan.cement = 9999; aiAnzan.iron = 9999;
+    const aiBuild = api.startFacilityConstruction(aiState, aiAnzan, 'steelWorks');
+    check('実行ガード: 同盟国AIの自国施設建設は止まらない', aiBuild.ok === true, JSON.stringify(aiBuild));
+    // 自軍機の同盟基地への空輸受入は許可
+    gDalian.airUnits = { type88_recon: 6 }; gDalian.avgas = 999;
+    const ferryIn = api.ferryAircraftBetweenBases(gs, gDalian, gMukden, 'type88_recon', 6, 'JP');
+    const ferryBack = api.ferryAircraftBetweenBases(gs, gMukden, gDalian, 'type88_recon', 6, 'JP');
+    check('実行ガード: 自軍機の同盟基地への空輸受入と帰還空輸は許可される',
+      ferryIn.ok === true && ferryBack.ok === true, JSON.stringify([ferryIn, ferryBack]));
+    // 同盟工廠の起工ガード（呉を同盟所有に細工）
+    const kure = gs.bases.find((b) => b.id === 'kure'); kure.owner = 'MAN';
+    const shipGuard = api.startShipConstruction(gs, kure, 'kagero_dd', '', 'JP');
+    const merchGuard = api.startMerchantConstruction(gs, kure, 'merchantCargo', 'JP');
+    check('実行ガード: 同盟工廠での新造艦・商船起工は拒否される', !shipGuard.ok && !merchGuard.ok,
+      JSON.stringify([shipGuard.reason, merchGuard.reason]));
+    // 同盟部隊の乗船・行軍ガード
+    const fleet = jpFleet(gs); const yingkou = gs.bases.find((b) => b.id === 'yingkou');
+    fleet.dockedBaseId = 'yingkou'; fleet.lat = yingkou.lat; fleet.lon = yingkou.lon; fleet.troopLoad = [];
+    const allyUnit = yingkou.groundUnits.find((u) => u.owner === 'MAN');
+    const loadGuard = api.loadCargoAndTroopsToFleet(fleet, yingkou, null, [allyUnit.id]);
+    const marchGuard = globalThis.SolomonGround.startLandMarch(gAnzan, 'dalian',
+      [gAnzan.groundUnits.find((u) => u.owner === 'MAN').id], gs, 'JP');
+    check('実行ガード: 同盟部隊の乗船・行軍は拒否され部隊は残る',
+      !loadGuard.ok && !marchGuard.ok && yingkou.groundUnits.includes(allyUnit),
+      JSON.stringify([loadGuard.reason, marchGuard.reason]));
+    // 同盟国の輸送航路は削除できない
+    gs.landConvoys = [{ id: 'ally_route', owner: 'MAN', fromBaseId: 'anzan', toBaseId: 'dalian', active: true }];
+    const removedAlly = api.removeLandConvoyRoute(gs, 'ally_route', 'JP');
+    check('実行ガード: 同盟国の陸路輸送航路は削除できない',
+      removedAlly === false && gs.landConvoys.length === 1);
+  } catch (e) { check('UI同盟国資産の操作権限', false, e.stack); }
+
   console.log('[ui] 戦術画面: 実起動・モード・上陸/補給ボタン');
   const realTacDraw = globalThis.SolomonMap.drawMap;
   try {

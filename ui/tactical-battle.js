@@ -43,7 +43,7 @@
       const breakthrough = Math.max(0, Math.min(100, base.groundBattle?.breakthrough || 0));
       const phase = ground?.getBreakthroughPhase?.(breakthrough) || { label: '膠着' };
       const ownMen = (base.groundUnits || []).filter((u) => !u.marching && (u.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(u.owner, playerSide))).reduce((a, u) => a + (u.manpower || 0), 0);
-      const enemyMen = enemy.reduce((a, u) => a + (u.manpower || 0), 0); // 内部判定用。表示・予測は推定値のみ使う
+      // 敵兵力の実数は表示・予測に使わない（推定値のみ）
       const assaultMen = mine.filter((u) => ['attack','encircle'].includes(selectedOrders.get(u.id)) && ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
       const reconAcc=global.SolomonHistorical?.reconAccuracy?.(base,playerSide)||0.6;
       const estimateMen=(u)=>{let hash=0;const seed=String(u.id||u.name)+(strategicState.currentTurn||1);for(let i=0;i<seed.length;i++)hash=(hash*31+seed.charCodeAt(i))%997;const err=(hash/997-0.5)*2*(1-reconAcc);return Math.max(100,Math.round(u.manpower*(1+err)/100)*100);};
@@ -142,7 +142,7 @@
       if (!ids.length) { const msg = modal.querySelector('#gm-msg'); if (msg) msg.textContent = '移動する部隊を1つ以上選択してください。'; return; }
       const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
       const friendly = dst.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
-      const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState);
+      const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState, playerSide);
       modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">了解</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
     }; });
   }

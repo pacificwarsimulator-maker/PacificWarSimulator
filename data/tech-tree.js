@@ -1164,7 +1164,6 @@
 
   function getUnitTrainingStatus(strategicState, sourceType, unitId) {
     if (!strategicState) return { canTrain: false, reason: 'この操作は現在実行できません。', btnLabel: '訓練不可' };
-    const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
     const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions?.[side];
     if (!fState) return { canTrain: false, reason: '陣営データが見つかりません。', btnLabel: '訓練不可' };
     ensureFactionProgression(fState, side, strategicState.eraYear || 1935);
@@ -1200,15 +1199,17 @@
     }
 
     if (sourceType === 'base') {
-      const base = (strategicState.bases || []).find((b) => b.id === unitId && (b.owner === side || isAllied(b.owner, side)));
+      const base = (strategicState.bases || []).find((b) => b.id === unitId);
       if (!base) return { canTrain: false, reason: '対象拠点が見つかりません。', btnLabel: '拠点不在' };
+      // 同盟国資産方針: 基地訓練は自国拠点のみ（同盟国拠点の訓練は同盟国AIが担当）
+      if (base.owner !== side) return { canTrain: false, reason: `${base.short}は同盟国の拠点です。基地・航空訓練は同盟国が担当します。`, btnLabel: '同盟国運用' };
       const lastTurn = base.trainedTurn || 0;
       if (lastTurn > 0 && (turn - lastTurn) < TRAIN_COOLDOWN_TURNS) {
         const remT = TRAIN_COOLDOWN_TURNS - (turn - lastTurn);
         return { canTrain: false, reason: `${base.short}は演習後の整備期間中です（あと${remT}ターン／${remT * 3}日後に再実施可能）。`, btnLabel: `整備中(残${remT}T)` };
       }
       const totalAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side || isAllied(u.owner, side)).reduce((a, u) => a + (u.manpower || 0), 0);
+      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side).reduce((a, u) => a + (u.manpower || 0), 0);
       if (totalAir < 12 && totalMen < 1000) {
         return { canTrain: false, reason: `${base.short}には演習規模を満たす戦力（航空機12機以上または駐留部隊1,000名以上）が配備されていません。`, btnLabel: '兵力不足(12機/千名〜)' };
       }
@@ -1224,7 +1225,6 @@
     const status = getUnitTrainingStatus(strategicState, sourceType, unitId);
     if (!status.canTrain) return { ok: false, reason: status.reason };
 
-    const isAllied = global.SolomonLogistics?.isAlliedFaction || ((a, b) => a === b);
     const turn = strategicState.currentTurn || 1, side = strategicState.playerSide || 'JP', fState = strategicState.factions[side];
     const remCap = Math.max(0, MAX_TRAINING_DOC_POINTS - (fState.trainingDoctrinePointsEarned || 0));
 
@@ -1249,9 +1249,10 @@
     }
 
     if (sourceType === 'base') {
-      const base = (strategicState.bases || []).find((b) => b.id === unitId && (b.owner === side || isAllied(b.owner, side)));
+      const base = (strategicState.bases || []).find((b) => b.id === unitId && b.owner === side);
+      if (!base) return { ok: false, reason: '同盟国の拠点では基地・航空訓練を実施できません（同盟国が担当します）。' };
       const totalAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side || isAllied(u.owner, side)).reduce((a, u) => a + (u.manpower || 0), 0);
+      const totalMen = (base.groundUnits || []).filter((u) => u.owner === side).reduce((a, u) => a + (u.manpower || 0), 0);
       const fuelCost = Math.max(40, Math.round(totalAir * 2.5 + totalMen * 0.018)), ammoCost = Math.max(35, Math.round(totalAir * 2.8 + totalMen * 0.022));
       if ((base.fuel || 0) < fuelCost || (base.ammo || 0) < ammoCost) return { ok: false, reason: `${base.short}の訓練用備蓄が不足しています（必要: 燃料${fuelCost}・弾薬${ammoCost}）。` };
 
