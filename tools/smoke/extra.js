@@ -327,8 +327,73 @@ try {
       && jpTech.jp_sci_crypto_2.effect.antiSigintBonus < usTech.us_sci_magic_crypto.effect.antiSigintBonus
       && jpTech.jp_nav_escort_kaibokan.effect.shipAswMul < usTech.us_hedgehog_asw.effect.shipAswMul
       && !jpTech.jp_nav_i201_highspeed.effect.shipAswMul && !usTech.us_balao_fleet_sub.effect.shipAswMul
-      && jp.find((n) => n.key === 'jp_doc_asw_convoy').prereq.includes('jp_doc_sub_recon_39')
+      && jp.find((n) => n.key === 'jp_doc_asw_convoy').prereq.includes('jp_doc_escort_force_42')
       && usTech.us_sci_qc_sonar && usTech.us_sci_manhattan.effect.nukeUnlocked;
+  })());
+  check('戦訓拡充: 日米とも1935年・10pt級の序盤戦訓が4件あり前提なし', (() => {
+    const early = (defs) => defs.filter((n) => n.minYear <= 1935 && n.costPts <= 10);
+    return tree.DOCTRINE_TREE_DEFS.JP.length === 35 && tree.DOCTRINE_TREE_DEFS.US.length === 32
+      && early(tree.DOCTRINE_TREE_DEFS.JP).length === 4 && early(tree.DOCTRINE_TREE_DEFS.US).length === 4
+      && [...early(tree.DOCTRINE_TREE_DEFS.JP), ...early(tree.DOCTRINE_TREE_DEFS.US)]
+        .every((n) => n.costPts === tree.DOCTRINE_BALANCE.earlyCostPts && !(n.prereq || []).length);
+  })());
+  check('戦訓拡充: キー重複なし・前提実在・循環なし・配置マス重複なし・排他相手実在', (() => {
+    for (const side of ['JP', 'US']) {
+      const defs = tree.DOCTRINE_TREE_DEFS[side];
+      const keys = new Set(defs.map((n) => n.key));
+      if (keys.size !== defs.length) return false;
+      const cells = new Set(defs.map((n) => `${n.tier}/${n.col}`));
+      if (cells.size !== defs.length) return false;
+      const byKey = Object.fromEntries(defs.map((n) => [n.key, n]));
+      for (const n of defs) {
+        if (!(n.prereq || []).every((k) => keys.has(k))) return false;
+        if (!(n.mutuallyExclusive || []).every((k) => keys.has(k))) return false;
+        if (!(n.costPts > 0) || n.tier < 0 || n.tier > 5 || n.col < 0 || n.col > 7) return false;
+        // 循環検出（DFS）
+        const seen = new Set(); const stack = [...(n.prereq || [])];
+        while (stack.length) {
+          const k = stack.pop();
+          if (k === n.key) return false;
+          if (seen.has(k)) continue;
+          seen.add(k); stack.push(...(byKey[k]?.prereq || []));
+        }
+      }
+    }
+    return true;
+  })());
+  check('戦訓拡充: 効果上限（陣形1.18・上陸効率JP1.07/US1.17・掃海JP0.18/US0.45・索敵線上限+2）', (() => {
+    const all = [...tree.DOCTRINE_TREE_DEFS.JP, ...tree.DOCTRINE_TREE_DEFS.US];
+    const maxBonus = Math.max(...all.flatMap((n) => Object.values(n.bonus || {})));
+    const mk = (side) => {
+      const f = { unlockedTechs: [], unlockedDoctrines: tree.DOCTRINE_TREE_DEFS[side].map((n) => n.key), techBonuses: {}, doctrine: {} };
+      tree.recalculateFactionModifiers(f, side);
+      return f;
+    };
+    const jpF = mk('JP'), usF = mk('US');
+    return maxBonus <= tree.DOCTRINE_BALANCE.maxFormationBonus
+      && jpF.doctrine.amphibPrep.efficiencyMul === 1.07 && usF.doctrine.amphibPrep.efficiencyMul === 1.17
+      && jpF.doctrine.amphibPrep.mineClearProb === 0.18 && usF.doctrine.amphibPrep.mineClearProb === 0.45
+      && jpF.doctrine.recon.maxLinesBonus <= 2 && usF.doctrine.recon.maxLinesBonus <= 2
+      && jpF.techBonuses.groundDefenseMul === 1.08 && jpF.techBonuses.groundAttackMul === 1.04;
+  })());
+  check('戦訓拡充: 旧セーブ相当（新規未取得）でも既存取得が壊れず、索敵効果が詳細表示に出る', (() => {
+    const f = { unlockedTechs: [], unlockedDoctrines: ['jp_doc_night_torp', 'jp_doc_floatplane_search'], techProgress: {}, activeResearchKeys: [], techBonuses: {}, doctrine: {} };
+    tree.ensureFactionProgression(f, 'JP', 1938);
+    tree.recalculateFactionModifiers(f, 'JP');
+    const node = tree.DOCTRINE_TREE_DEFS.JP.find((n) => n.key === 'jp_doc_flying_boat_patrol_38');
+    const det = tree.getNodeEffectDetails({ ...node, nodeType: 'doctrine' }, 'JP', f);
+    const detText = JSON.stringify(det);
+    return f.unlockedDoctrines.includes('jp_doc_night_torp')
+      && !f.unlockedDoctrines.includes('jp_doc_long_range_gunnery_35')
+      && detText.includes('索敵線上限');
+  })());
+  check('戦訓拡充: AIは安い序盤戦訓から取得する', (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const us = st.factions.US;
+    us.doctrinePoints = 10; us.unlockedDoctrines = [];
+    tree.advanceFactionResearchAndDoctrine(st, 3);
+    return us.unlockedDoctrines.length === 1
+      && tree.DOCTRINE_TREE_DEFS.US.find((n) => n.key === us.unlockedDoctrines[0]).costPts === 10;
   })());
   const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const batavia = stG.bases.find((b) => b.id === 'jakarta');
