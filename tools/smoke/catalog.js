@@ -8,15 +8,15 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const zeroLine = tree.WEAPON_LINEAGES.zero;
   check('零戦系譜が九六艦戦から六二型まで揃う', zeroLine.every((k) => air[k]) && zeroLine.includes('zero_11') && zeroLine.includes('zero_52a') && zeroLine.at(-1) === 'zero_62', zeroLine.join('>'));
-  const wAir = tree.getTreeNodesByTab('JP', 'weapon_air'), baseAir = tree.getTreeNodesByTab('JP', 'air');
-  check('兵器タブに零戦派生型ノードがあり基礎タブに兵器が混ざらない', wAir.some((n) => n.key === 'jp_wpn_zero_52c') && baseAir.every((n) => !tree.isWeaponNode(n)), `weapon_air=${wAir.length} air=${baseAir.length}`);
+  const wAir = tree.getTreeNodesByTab('JP', 'weapon_air');
+  check('兵器タブに零戦派生型と航空基礎技術が統合表示される', wAir.some((n) => n.key === 'jp_wpn_zero_52c') && wAir.some((n) => n.foundation && n.key === 'jp_air_range_agile') && !tree.TREE_TABS.some((t) => ['naval', 'army', 'air'].includes(t.key)), `weapon_air=${wAir.length} tabs=${tree.TREE_TABS.map((t) => t.key).join(',')}`);
   check('陸海空兵器タブが日米とも存在', ['weapon_naval','weapon_army','weapon_air'].every((t) => tree.getTreeNodesByTab('JP', t).length > 5 && tree.getTreeNodesByTab('US', t).length > 5));
   const f = { unlockedTechs: [], techProgress: { jp_wpn_zero_11: 60 } };
   const node = wAir.find((n) => n.key === 'jp_wpn_zero_11');
   check('設計→試作→量産の段階表示', ['設計','試作','量産準備'].includes(tree.getWeaponStage(f, node).label) && tree.getWeaponStage({ unlockedTechs: ['jp_wpn_zero_11'] }, node).label === '量産');
   // 全タブで同一セル縦積みにより全ノードが表示対象になる（44件消失の回帰）
   {
-    const tabs = ['weapon_naval', 'weapon_army', 'weapon_air', 'naval', 'army', 'air', 'science', 'doctrine'];
+    const tabs = ['weapon_naval', 'weapon_army', 'weapon_air', 'science', 'doctrine'];
     let allDisplayed = true, detail = '';
     for (const side of ['JP', 'US']) for (const tab of tabs) {
       const nodes = tree.getTreeNodesByTab(side, tab);

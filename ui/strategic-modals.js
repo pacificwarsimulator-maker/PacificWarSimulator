@@ -94,7 +94,7 @@
       const active = activeKeys.length;
       if (active < maxSlots) {
         // 指定可能な候補がなければ警告しない（候補不足時は実効空き分のみ）
-        const tabs = ['weapon_naval', 'weapon_air', 'weapon_land', 'industry', 'doctrine'];
+        const tabs = (global.SolomonTechTree?.TREE_TABS || []).map((t) => t.key).filter((k) => k !== 'doctrine'); // 戦訓は研究枠を使わない
         const seen = new Set();
         let candidates = 0;
         tabs.forEach((tab) => (api.getTreeNodesByTab?.(side, tab) || []).forEach((n) => {
@@ -375,9 +375,9 @@
     const maxSlots = api.getMaxResearchSlots(fState, side);
 
     const rawTabs = treeApi?.TREE_TABS || [
-      { key: 'naval', label: '海軍技術開発ツリー', cols: 8, desc: '' },
-      { key: 'army', label: '陸軍技術開発ツリー', cols: 8, desc: '' },
-      { key: 'air', label: '航空機技術開発ツリー', cols: 8, desc: '' },
+      { key: 'weapon_naval', label: '海軍兵器開発', cols: 8, desc: '' },
+      { key: 'weapon_army', label: '陸軍兵器開発', cols: 8, desc: '' },
+      { key: 'weapon_air', label: '航空兵器開発', cols: 8, desc: '' },
       { key: 'science', label: '科学・工業力ツリー', cols: 8, desc: '' },
       { key: 'doctrine', label: '戦訓ツリー', cols: 8, desc: '' }
     ];

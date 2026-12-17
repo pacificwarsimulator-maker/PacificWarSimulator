@@ -311,6 +311,25 @@ try {
     tree.ensureFactionProgression(f, 'US', 1937);
     return !f.unlockedTechs.includes('us_wpn_sbd3');
   })());
+  check('技術再編: 廃止ノード移行はlegacyGrantsApplied済みでも発動し前提閉包を付与', (() => {
+    const f = { unlockedTechs: ['jp_air_1936', 'jp_air_kate_mavis', 'jp_air_1940', 'jp_air_range_agile'], unlockedDoctrines: [], techProgress: { jp_air_ginga: 100 }, activeResearchKeys: ['jp_air_ginga'], legacyGrantsApplied: true, techBonuses: {}, doctrine: { formationBonuses: {} } };
+    tree.ensureFactionProgression(f, 'JP', 1944);
+    return f.unlockedTechs.includes('jp_wpn_zero_21') && f.unlockedTechs.includes('jp_wpn_betty')
+      && f.unlockedTechs.includes('jp_air_range_agile') && !f.unlockedTechs.includes('jp_air_1940')
+      && f.techProgress.jp_wpn_p1y === 100 && !('jp_air_ginga' in f.techProgress);
+  })());
+  check('技術再編: 戦訓倍率圧縮と暗号・対潜の史実逆転是正', (() => {
+    const jp = tree.DOCTRINE_TREE_DEFS.JP, us = tree.DOCTRINE_TREE_DEFS.US;
+    const maxBonus = Math.max(...[...jp, ...us].flatMap((n) => Object.values(n.bonus || {})));
+    const jpTech = Object.fromEntries(tree.TECH_TREE_DEFS.JP.map((n) => [n.key, n]));
+    const usTech = Object.fromEntries(tree.TECH_TREE_DEFS.US.map((n) => [n.key, n]));
+    return maxBonus <= 1.18
+      && jpTech.jp_sci_crypto_2.effect.antiSigintBonus < usTech.us_sci_magic_crypto.effect.antiSigintBonus
+      && jpTech.jp_nav_escort_kaibokan.effect.shipAswMul < usTech.us_hedgehog_asw.effect.shipAswMul
+      && !jpTech.jp_nav_i201_highspeed.effect.shipAswMul && !usTech.us_balao_fleet_sub.effect.shipAswMul
+      && jp.find((n) => n.key === 'jp_doc_asw_convoy').prereq.includes('jp_doc_sub_recon_39')
+      && usTech.us_sci_qc_sonar && usTech.us_sci_manhattan.effect.nukeUnlocked;
+  })());
   const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const batavia = stG.bases.find((b) => b.id === 'jakarta');
   const beforeEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || u.manpower || 0), 0);
@@ -570,7 +589,7 @@ try {
     st.factions.JP.activeResearchKeys = [];
     st.factions.JP.unlockedTechs = ['__all__'];
     // 全ノード解禁相当にする
-    const tabs = ['weapon_naval', 'weapon_air', 'weapon_land', 'industry', 'doctrine'];
+    const tabs = globalThis.SolomonTechTree.TREE_TABS.map((t) => t.key);
     const all = tabs.flatMap((t) => api.getTreeNodesByTab('JP', t).map((n) => n.key));
     st.factions.JP.unlockedTechs = all;
     st.factions.JP.unlockedDoctrines = all;
