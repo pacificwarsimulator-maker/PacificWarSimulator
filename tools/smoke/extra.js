@@ -840,6 +840,115 @@ try {
 } catch (e) { check('抽象生産・輸送船配備回帰', false, e.stack); }
 
 
+console.log('[米国緊急造船] 大西洋岸オフマップ枠・西海岸増設船台回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy;
+  const ai = globalThis.SolomonStrategicAI;
+  const mkWar = (y, m) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = y; st.eraMonth = m;
+    hist.setPair(st, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
+    st.bases.filter((b) => b.owner === 'US').forEach((b) => { b.iron = 3000; b.cement = 3000; b.heavyOil = 3000; });
+    return st;
+  };
+  // 年代・総動員条件で枠が増える（未開戦は部分転換で絞られる）
+  const stPeace = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stPeace); stPeace.eraYear = 1943; stPeace.eraMonth = 6;
+  check('米緊急造船: 枠は年代連動で未開戦は部分転換に絞られる',
+    hist.usEmergencyEra(mkWar(1940, 6)).ways === 0
+    && hist.usEmergencyEra(mkWar(1941, 6)).ways === 2
+    && hist.usEmergencyEra(mkWar(1942, 6)).ways === 6
+    && hist.usEmergencyEra(mkWar(1943, 6)).ways === 12
+    && hist.usEmergencyEra(mkWar(1945, 10)).ways === 3
+    && hist.usEmergencyEra(stPeace).ways === 4,
+    JSON.stringify({ war43: hist.usEmergencyEra(mkWar(1943, 6)), peace43: hist.usEmergencyEra(stPeace) }));
+  // 発注で鉄鋼・熟練工を消費し、枠上限で止まる
+  const st = mkWar(1943, 6);
+  const ironPool0 = globalThis.SolomonStrategicTrade.ensureTradePools(st).US.iron.stock;
+  const skilled0 = st.historical.mobilization.US.skilled;
+  const r1 = ai.startUsEmergencyMerchantJob(st, 'merchantCargo');
+  check('米緊急造船: 発注で鉄鋼・熟練工を消費しオフマップ枠へ入る',
+    r1.ok && r1.job.tonnage === 90000
+    && globalThis.SolomonStrategicTrade.ensureTradePools(st).US.iron.stock === ironPool0 - r1.spec.cost.iron
+    && st.historical.mobilization.US.skilled === skilled0 - r1.spec.skilled
+    && hist.abstractProductionSpec(st, 'US', 'merchantCargo').queued >= 90000,
+    JSON.stringify(r1));
+  let ordered = 1;
+  for (let i = 0; i < 20; i++) if (ai.startUsEmergencyMerchantJob(st, 'merchantCargo').ok) ordered++;
+  check('米緊急造船: 船台枠（12）を超えて発注できない',
+    ordered === 12 && ai.usEmergencyBuildingCount(st) === 12, `ordered=${ordered}`);
+  // 建造→回航→到着で船腹が増える（実ターン経路）
+  const cargo0 = st.historical.shipping.US.cargo;
+  st.usEmergencyShipbuilding.queue.forEach((j) => { j.daysLeft = 0; });
+  econ.processStrategicTurn(st); // 建造完了→回航へ
+  check('米緊急造船: 建造完了後は回航フェーズへ移る',
+    st.usEmergencyShipbuilding.queue.every((j) => j.phase === 'transit')
+    && st.historical.shipping.US.cargo <= cargo0,
+    JSON.stringify(st.usEmergencyShipbuilding.queue.map((j) => j.phase)));
+  st.usEmergencyShipbuilding.queue.forEach((j) => { j.daysLeft = 0; });
+  econ.processStrategicTurn(st); // 到着→船腹編入
+  check('米緊急造船: 回航後に到着し船腹へ編入される',
+    st.usEmergencyShipbuilding.queue.length === 0
+    && st.historical.shipping.US.cargo > cargo0 + 900000
+    && st.usEmergencyShipbuilding.totals.arrived === 12,
+    `cargo ${cargo0}->${st.historical.shipping.US.cargo} totals=${JSON.stringify(st.usEmergencyShipbuilding.totals)}`);
+  // 到着港を全て失えば沖合待機し、奪還で到着する（消滅しない）
+  const st2 = mkWar(1943, 6);
+  ai.startUsEmergencyMerchantJob(st2, 'merchantCargo');
+  const job2 = st2.usEmergencyShipbuilding.queue[0];
+  job2.phase = 'transit'; job2.daysLeft = 0;
+  ['san_francisco', 'san_diego', 'seattle', 'pearl_harbor'].forEach((id) => {
+    st2.bases.find((b) => b.id === id).owner = 'JP';
+  });
+  ai.processUsEmergencyShipbuilding(st2, [], 3);
+  const waiting = st2.usEmergencyShipbuilding.queue.length === 1 && job2.waitingPort === true;
+  st2.bases.find((b) => b.id === 'san_francisco').owner = 'US';
+  ai.processUsEmergencyShipbuilding(st2, [], 3);
+  check('米緊急造船: 到着港喪失で沖合待機し奪還で到着する',
+    waiting && st2.usEmergencyShipbuilding.queue.length === 0
+    && st2.usEmergencyShipbuilding.totals.arrived === 1);
+  // 資材不足・上限・未知種別は発注APIで拒否（無原資生成なし）
+  const st3 = mkWar(1943, 6);
+  const pools3 = globalThis.SolomonStrategicTrade.ensureTradePools(st3).US; pools3.iron.stock = 0; pools3.scrapIron.stock = 0;
+  const noIron = ai.startUsEmergencyMerchantJob(st3, 'merchantCargo');
+  const st4 = mkWar(1943, 6);
+  st4.historical.shipping.US.cargo = hist.abstractProductionCap('US', 'merchantCargo', st4);
+  check('米緊急造船: 鉄鋼不足・船腹上限・未知種別では発注できない',
+    noIron.ok === false && st3.usEmergencyShipbuilding.queue.length === 0
+    && ai.startUsEmergencyMerchantJob(st4, 'merchantCargo').ok === false
+    && ai.startUsEmergencyMerchantJob(st4, 'railWagon').ok === false);
+  // 西海岸増設船台: 通常船台が埋まっても商船は増設枠で起工でき、軍艦判定は増設分を数えない
+  const st5 = mkWar(1943, 6);
+  const sf = st5.bases.find((b) => b.id === 'san_francisco');
+  sf.machineTools = 999;
+  let west = 0;
+  for (let i = 0; i < 12; i++) if (econ.startMerchantConstruction(st5, sf, 'merchantCargo', 'US').ok) west++;
+  const emergencyJobs = st5.buildQueue.filter((q) => q.baseId === sf.id && q.emergencyWay).length;
+  // サンフランシスコは初期建造キューが通常船台を占有するため、商船は増設枠4件で頭打ちになる
+  check('米緊急造船: 西海岸増設船台で通常枠を超えて商船起工できる',
+    west === 4 && emergencyJobs === 4,
+    `west=${west} emergency=${emergencyJobs} queue=${st5.buildQueue.filter((q) => q.baseId === sf.id).length}`);
+  // セーブ往復・異常キュー正規化・9万tロットが読込で縮まない
+  const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st5));
+  const st6 = mkWar(1943, 6);
+  ai.startUsEmergencyMerchantJob(st6, 'merchantCargo');
+  st6.usEmergencyShipbuilding.queue.push({ id: 'bad1', kind: 'aircraft', tonnage: 999999, phase: 'transit', daysLeft: 0 });
+  st6.usEmergencyShipbuilding.queue.push({ id: st6.usEmergencyShipbuilding.queue[0].id, kind: 'merchantCargo', tonnage: 999999, phase: 'transit', daysLeft: 0 });
+  ai.ensureUsEmergency(st6);
+  check('米緊急造船: セーブ往復で増設船台ジョブが残り異常キューは正規化される',
+    back.buildQueue.some((q) => q.emergencyWay && q.tonnage === 90000)
+    && !st6.usEmergencyShipbuilding.queue.some((j) => j.kind === 'aircraft')
+    && st6.usEmergencyShipbuilding.queue.every((j) => j.tonnage <= 120000)
+    && new Set(st6.usEmergencyShipbuilding.queue.map((j) => j.id)).size === st6.usEmergencyShipbuilding.queue.length);
+  // AI発注経路: 目標不足ならオフマップ枠を埋める
+  const st7 = mkWar(1943, 6);
+  ai.runAiAbstractProduction(st7, 'US', true, true);
+  check('米緊急造船AI: 船腹不足で大西洋岸枠へ発注する',
+    ai.usEmergencyBuildingCount(st7) >= 6,
+    `building=${ai.usEmergencyBuildingCount(st7)}`);
+} catch (e) { check('米国緊急造船回帰', false, e.stack); }
+
 console.log('[装備希釈] カテゴリ別充足・補充・国別難度回帰');
 try {
   const hist = globalThis.SolomonHistorical;
@@ -941,7 +1050,7 @@ try {
   const specWar = hist.abstractProductionSpec(stWar, 'US', 'merchantCargo');
   check('条件連動: 米緊急造船と船腹上限は総動員条件',
     specPeace.days > specWar.days && specPeace.cap < specWar.cap
-    && specWar.cap === Math.round(9000000 * 3.0),
+    && specWar.cap === Math.round(9000000 * 3.6),
     JSON.stringify({ peace: [specPeace.days, specPeace.cap], war: [specWar.days, specWar.cap] }));
   // 前進派遣: 緊張低では遅延、禁輸Lv2で史実時期
   const dispatchCount = (st) => Object.keys(st.historical.garrisonDispatchDone || {}).length

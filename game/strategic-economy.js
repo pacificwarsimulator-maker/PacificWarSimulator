@@ -632,7 +632,7 @@
         if (!['merchantCargo', 'merchantTanker'].includes(q.kind)) return true;
         const ton = numOr(q.tonnage, 0);
         if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) return false;
-        q.tonnage = Math.min(ton, histApi?.ABSTRACT_PRODUCTION?.[q.kind]?.lotMax || 60000);
+        q.tonnage = Math.min(ton, 120000); // 緊急造船ロット（米9万t）を含む竣工時上限と一致させる
         ['paidSkilled', 'paidMachineTools'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
         if (q.paidCost && typeof q.paidCost === 'object') Object.keys(q.paidCost).forEach((k) => { q.paidCost[k] = nonNeg(q.paidCost[k]); });
         return true;
@@ -1124,15 +1124,31 @@
     }
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     // 中小型船台の競合（軍艦・商船共通）。canStartShipConstruction の船台判定と同じ数え方。
+    // 米国緊急造船期は西海岸新規ヤード（カイザー系等）の商船専用増設船台が加わる。
+    // 増設船台のジョブは emergencyWay とし、軍艦側の船台判定では数えない。
     const slots = base.portLv >= 4 ? 4 : 0;
-    const used = strategicState.buildQueue.filter((q) => q.baseId === base.id).filter((q) => { // 初期建造艦も船台を占有する
+    const bonusWays = hist.usEmergencyWestCoastBonusWays?.(strategicState, base) || 0;
+    const smallJobs = strategicState.buildQueue.filter((q) => q.baseId === base.id).filter((q) => { // 初期建造艦も船台を占有する
       const r = q.kind === 'merchantCargo' || q.kind === 'merchantTanker' ? 'TP'
         : (global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role || 'DD');
       return !['BB', 'CV'].includes(r);
-    }).length;
-    if (used >= slots) return { ok: false, reason: `${base.short}の中小型船台（最大${slots}隻同時）が満杯です。軍艦・商船建造との競合を避けるため起工できません。` };
+    });
+    const used = smallJobs.filter((q) => !q.emergencyWay).length;
+    const emergencyUsed = smallJobs.filter((q) => q.emergencyWay).length;
+    // 通常船台が空いていても拠点鉄鋼が無い場合は増設船台（鉄鋼は輸出枠在庫）を使う。
+    // 西海岸拠点の鉄鋼は常時干上がっており、これが無いと増設船台が実経路で使われない。
+    const useEmergencyWay = used >= slots
+      || (owner === 'US' && bonusWays > 0 && emergencyUsed < bonusWays && (base.iron || 0) < spec.cost.iron);
+    if (useEmergencyWay && emergencyUsed >= bonusWays) return { ok: false, reason: `${base.short}の中小型船台（最大${slots}隻同時${bonusWays ? `＋緊急造船増設船台${bonusWays}枠` : ''}）が満杯です。軍艦・商船建造との競合を避けるため起工できません。` };
     const rc = spec.cost;
-    if ((base.iron || 0) < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
+    // 米国緊急造船の増設船台は東部製鉄の抽象として鉄鋼を輸出枠在庫から引く
+    // （西海岸在庫は常時干上がっており、通常船台の商船建造は従来どおり拠点在庫）。
+    const tradePools = useEmergencyWay && owner === 'US'
+      ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US : null;
+    const ironPool = tradePools?.iron || null;
+    const scrapPool = tradePools?.scrapIron || null;
+    const ironAvail = ironPool ? (ironPool.stock || 0) + (scrapPool?.stock || 0) : (base.iron || 0);
+    if (ironAvail < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
     }
     if ((base.machineTools || 0) < spec.machineTools) {
@@ -1140,7 +1156,12 @@
     }
     const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled });
     if (labor && !labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）` };
-    base.iron -= rc.iron; base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
+    if (ironPool) {
+      const fromIron = Math.min(ironPool.stock || 0, rc.iron);
+      ironPool.stock = Math.max(0, (ironPool.stock || 0) - fromIron);
+      if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - (rc.iron - fromIron));
+    } else base.iron -= rc.iron;
+    base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
     syncBaseFuelTotal(base);
     base.machineTools = Math.max(0, (base.machineTools || 0) - spec.machineTools);
     const buildSpeedMul = strategicState.factions?.[owner]?.techBonuses?.buildSpeedMul || 1.0;
@@ -1151,6 +1172,7 @@
       id: `merchant_${Date.now()}_${seq}`, kind, baseId: base.id, baseShort: base.short, owner,
       shipName: `${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン`,
       tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays,
+      ...(useEmergencyWay ? { emergencyWay: true } : {}),
       paidCost: { ...rc }, paidMachineTools: spec.machineTools, paidSkilled: spec.skilled
     };
     strategicState.buildQueue.push(job);
@@ -1172,7 +1194,13 @@
     if (base && isFriendly(base.owner, job.owner)) {
       Object.entries(job.paidCost || {}).forEach(([k, v]) => {
         const amt = Math.floor((v || 0) * resRate);
-        if (amt > 0) { base[k] = (base[k] || 0) + amt; refunded[k] = amt; }
+        if (amt <= 0) return;
+        // 増設船台の鉄鋼は輸出枠在庫へ戻す（支払い勘定と一致させる）
+        const pool = k === 'iron' && job.emergencyWay && job.owner === 'US'
+          ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US?.iron : null;
+        if (pool) pool.stock = Math.min(pool.cap || Infinity, (pool.stock || 0) + amt);
+        else base[k] = (base[k] || 0) + amt;
+        refunded[k] = amt;
       });
       const mt = Math.floor((job.paidMachineTools || 0) * resRate);
       if (mt > 0) { base.machineTools = (base.machineTools || 0) + mt; refunded.machineTools = mt; }
@@ -1652,6 +1680,8 @@
     turnPhaseQueues(ctx);
     // 英国本土枠の建造・輸送・到着（東洋拠点陥落でも船腹と欧州情勢の範囲で続く）
     global.SolomonStrategicAI?.processUkOffmap?.(strategicState, logs, days);
+    // 米国緊急造船・大西洋岸オフマップ枠の建造・回航・到着
+    global.SolomonStrategicAI?.processUsEmergencyShipbuilding?.(strategicState, logs, days);
 
     global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
     global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);

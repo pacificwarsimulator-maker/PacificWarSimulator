@@ -477,6 +477,177 @@
     && !UK_OFFMAP.localShipClassExceptions.includes(classKey);
   const isUkHeavyGroundCategory = (cat) => UK_OFFMAP.heavyGroundCategories.includes(cat);
 
+  // === 米国緊急造船・大西洋岸オフマップ商船枠（2026-12-17） ===
+  // 英国オフマップ化と同じ型: 地図外の船台枠（年代・総動員条件で増減）→建造→
+  // パナマ運河経由の回航→太平洋側到着港→船腹へ編入。無原資生成にせず、発注時に
+  // 鉄鋼（米国の輸出枠在庫＝本土製鉄の抽象から引き輸出余力と競合）・セメント・重油
+  // （米国拠点在庫から最低在庫を残して引き落とし）と熟練工を消費し、工期は鉄鋼配分
+  // （商船）等の生産係数に連動する。定数は歴史システム側の US_EMERGENCY_SHIPBUILDING
+  // に集約し、根拠は docs/us-emergency-shipbuilding-2026-12-17.md。
+  function ensureUsEmergency(st) {
+    if (!st || typeof st!== 'object') return null;
+    if (!st.usEmergencyShipbuilding || typeof st.usEmergencyShipbuilding!== 'object') st.usEmergencyShipbuilding = {};
+    const o = st.usEmergencyShipbuilding;
+    if (!Array.isArray(o.queue)) o.queue = [];
+    // 異常セーブ正規化: 未知種別・異常トン数の混入で船腹が膨らまないようにする。
+    o.queue = o.queue.filter((j) => j && ['merchantCargo', 'merchantTanker'].includes(j.kind)
+      && Number.isFinite(j.tonnage) && j.tonnage > 0);
+    const seenIds = new Set();
+    o.queue.forEach((j) => {
+        j.phase = j.phase === 'transit'? 'transit': 'building';
+        j.tonnage = Math.min(120000, Math.max(1000, Math.round(j.tonnage)));
+        j.daysLeft = Number.isFinite(j.daysLeft)? Math.min(3650, Math.max(0, j.daysLeft)): 0;
+        j.totalDays = Number.isFinite(j.totalDays)? Math.min(3650, Math.max(1, j.totalDays)): Math.max(1, j.daysLeft);
+        j.waitingPort = Boolean(j.waitingPort);
+        if (!j.id || seenIds.has(j.id)) j.id = `usemg_fix_${seenIds.size + 1}_${j.kind}`;
+        seenIds.add(j.id);
+      });
+    if (!o.totals || typeof o.totals!== 'object') o.totals = {};
+    ['cargo', 'tanker', 'orders', 'arrived'].forEach((k) => {
+        o.totals[k] = Number.isFinite(o.totals[k])? Math.max(0, o.totals[k]): 0;
+      });
+    o.seq = Number.isFinite(o.seq)? Math.max(0, Math.round(o.seq)): 0;
+    o.queue.forEach((j) => {
+        const m = /(\d+)$/.exec(String(j.id || ''));
+        if (m) o.seq = Math.max(o.seq, Number(m[1]));
+      });
+    return o;
+  }
+  function usEmergencyArrivalPort(st) {
+    const ports = global.SolomonHistorical?.US_EMERGENCY_SHIPBUILDING?.arrivalPorts
+    || ['san_francisco', 'san_diego', 'seattle', 'pearl_harbor'];
+    for (const id of ports) {
+      const b = (st?.bases || []).find((x) => x.id === id);
+      if (b && b.owner === 'US' && b.isPort!== false && (b.portLv || 0) >= 2
+        &&!global.SolomonHistorical?.hostilePresentAt?.(st, b, 'US')) return b;
+    }
+    return null;
+  }
+  function usEmergencyBuildingCount(st) {
+    return (ensureUsEmergency(st)?.queue || []).filter((j) => j.phase === 'building').length;
+  }
+  // 発注API自体で検証する（AI経路の絞り込みに依存しない）。将来の米国担当でも同じ因果。
+  function startUsEmergencyMerchantJob(st, kind) {
+    const hist = global.SolomonHistorical;
+    const o = ensureUsEmergency(st);
+    if (!o ||!hist?.abstractProductionSpec || !['merchantCargo', 'merchantTanker'].includes(kind)) {
+      return { ok: false, reason: '建造する船の種類を選んでください。'};
+    }
+    const era = hist.usEmergencyEra(st);
+    if (era.ways <= 0) return { ok: false, reason: '緊急造船計画はまだ始動していません（1941年〜）。'};
+    if (usEmergencyBuildingCount(st) >= era.ways) {
+      return { ok: false, reason: `大西洋岸の緊急造船船台（${era.ways}枠）が満杯です。`};
+    }
+    const spec = hist.abstractProductionSpec(st, 'US', kind);
+    if (!spec) return { ok: false, reason: 'この陣営には商船建造の基盤がありません。'};
+    if (spec.current + spec.queued + spec.lotSize > spec.cap) {
+      return { ok: false, reason: `${spec.label}は上限（${Math.round(spec.cap / 10000)}万トン）に達するため、これ以上発注できません。`};
+    }
+    hist.ensureHistoricalSystems?.(st);
+    const mob = st.historical?.mobilization?.US;
+    if (!mob || (mob.skilled || 0) < spec.skilled) {
+      return { ok: false, reason: `造船熟練工が不足しています（必要${spec.skilled}名・現在${Math.round(mob?.skilled || 0)}名）。`};
+    }
+    // 鉄鋼等の原資: 東部製鉄は地図外のため、鉄鋼は米国の輸出枠在庫（本土製鉄の抽象、
+    // OFFMAP_SHARE 込みで毎ターン補充される）から引き、輸出余力と競合させる。
+    // 西海岸拠点の鉄鋼在庫は弾薬工場・軍艦建造で常時干上がっており、そこから引くと
+    // 緊急造船が実経路で一切起きない（2026-12-17長期進行で実測）。セメント・重油は
+    // 米国拠点全体の在庫から最低在庫を残して引く。
+    const reserve = hist.US_EMERGENCY_SHIPBUILDING.resourceReserve;
+    const usBases = (st.bases || []).filter((b) => b.owner === 'US');
+    // 鉄鋼は鉄輸出枠在庫に加え屑鉄輸出枠在庫（製鉄原料）からも引く。
+    const tradePools = global.SolomonStrategicTrade?.ensureTradePools?.(st)?.US;
+    const ironPool = tradePools?.iron, scrapPool = tradePools?.scrapIron;
+    const steelAvail = (ironPool?.stock || 0) + (scrapPool?.stock || 0);
+    if (!ironPool || steelAvail < spec.cost.iron) {
+      return { ok: false, reason: `米国の鉄鋼が不足しています（必要${spec.cost.iron}・調達可能${Math.floor(steelAvail)}）。` };
+    }
+    for (const key of ['cement', 'heavyOil']) {
+      const avail = usBases.reduce((a, b) => a + Math.max(0, (b[key] || 0) - (reserve[key] || 0)), 0);
+      if (avail < spec.cost[key]) {
+        return { ok: false, reason: `米国の建造資材が不足しています（${key} 必要${spec.cost[key]}・調達可能${Math.floor(avail)}）。`};
+      }
+    }
+    const labor = hist.consumeManpower?.(st, 'US', { skilled: spec.skilled});
+    if (labor &&!labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）`};
+    const fromIron = Math.min(ironPool.stock || 0, spec.cost.iron);
+    ironPool.stock = Math.max(0, (ironPool.stock || 0) - fromIron);
+    if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - (spec.cost.iron - fromIron));
+    for (const key of ['cement', 'heavyOil']) {
+      let need = spec.cost[key];
+      usBases.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).forEach((b) => {
+          if (need <= 0) return;
+          const take = Math.min(need, Math.max(0, (b[key] || 0) - (reserve[key] || 0)));
+          b[key] -= take; need -= take;
+        });
+    }
+    const days = Math.max(30, Math.round(spec.days
+        / (hist.productionMultiplier?.(st, 'US', 'merchant') || 1)));
+    const seq = ++o.seq;
+    const job = {
+      id: `usemg_${seq}`, kind, tonnage: spec.lotSize, phase: 'building',
+      daysLeft: days, totalDays: days, paidCost: {...spec.cost}, paidSkilled: spec.skilled,
+      orderedYear: st.eraYear || 1935, orderedMonth: st.eraMonth || 1
+    };
+    o.queue.push(job);
+    o.totals.orders += 1;
+    return { ok: true, job, spec};
+  }
+  // ターン処理（processStrategicTurn から毎ターン）: 建造→回航→到着。
+  function processUsEmergencyShipbuilding(st, logs = [], days = 3) {
+    const o = ensureUsEmergency(st);
+    if (!o ||!o.queue.length) return o;
+    const hist = global.SolomonHistorical;
+    const transitDays = hist?.US_EMERGENCY_SHIPBUILDING?.transitDays?? 30;
+    const remaining = [];
+    o.queue.forEach((job) => {
+        if (job.phase === 'building') {
+          job.daysLeft = Math.max(0, job.daysLeft - days);
+          if (job.daysLeft <= 0) { job.phase = 'transit'; job.daysLeft = transitDays; job.transitTotalDays = transitDays;}
+          remaining.push(job);
+          return;
+        }
+        job.daysLeft = Math.max(0, job.daysLeft - days);
+        job.waitingPort = false;
+        if (job.daysLeft <= 0) {
+          const port = usEmergencyArrivalPort(st);
+          if (!port) { job.waitingPort = true; remaining.push(job); return;} // 到着港を全て失えば沖合待機（消滅しない）
+          hist?.ensureHistoricalSystems?.(st);
+          const ship = st.historical?.shipping?.US;
+          const key = job.kind === 'merchantCargo'? 'cargo': 'tanker';
+          const cap = hist?.abstractProductionCap?.('US', job.kind, st) || Infinity;
+          // 条件で上限が下がっても既存船腹を消さない（西海岸竣工と同じ扱い）
+          if (ship) ship[key] = Math.max(ship[key] || 0,
+            Math.min(Math.max(cap, ship[key] || 0), (ship[key] || 0) + job.tonnage));
+          o.totals[key] += job.tonnage;
+          o.totals.arrived += 1;
+          o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port.id, kind: job.kind, tonnage: job.tonnage};
+          if ((st.playerSide || 'JP') === 'US') {
+            logs.push(`大西洋岸で建造された${job.kind === 'merchantCargo'? '商船': 'タンカー'}${Math.round(job.tonnage / 10000 * 10) / 10}万トンが${port.short}へ回航し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
+          }
+          return;
+        }
+        remaining.push(job);
+      });
+    o.queue = remaining;
+    return o;
+  }
+  function usEmergencySummary(st) {
+    const hist = global.SolomonHistorical;
+    if (!hist?.usEmergencyEra) return null;
+    const o = ensureUsEmergency(st), era = hist.usEmergencyEra(st);
+    if (era.ways <= 0 &&!(o?.queue || []).length) return null;
+    const port = usEmergencyArrivalPort(st);
+    return {
+      eraLabel: era.label, ways: era.ways, totalWar: era.totalWar,
+      building: (o.queue || []).filter((j) => j.phase === 'building').length,
+      transit: (o.queue || []).filter((j) => j.phase === 'transit').length,
+      transitTonnage: (o.queue || []).filter((j) => j.phase === 'transit').reduce((a, j) => a + j.tonnage, 0),
+      arrivalPort: port? { id: port.id, short: port.short}: null,
+      totals: {...(o.totals || {})}, lastArrival: o.lastArrival || null
+    };
+  }
+
   // 1. AIの産業施設建設・大鉱床試掘
   function runAiIndustry(strategicState, side, eraYear, logs) {
     const econ = getEcon(), world = getWorld();
@@ -1778,13 +1949,13 @@
       ? global.SolomonHistorical?.CONDITION_LINKAGE?.us?.peaceAiTargetCap?.[kind] : null;
     if (kind === 'merchantCargo') {
       if (side === 'JP') return y < 1937 ? 1.05 : y < 1940 ? 1.2 : y < 1942 ? 1.45 : 1.55;
-      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.05 : y < 1943 ? 1.6 : y < 1944 ? 2.4 : 3.0);
+      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.05 : y < 1943 ? 1.5 : y < 1944 ? 2.3 : y < 1945 ? 3.1 : 3.5);
       if (side === 'UK') return 0.95;
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'merchantTanker') {
       if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.2 : 2.6; // タンカー偏重で貨物建造を止めない水準
-      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.2 : y < 1943 ? 1.7 : y < 1944 ? 2.2 : 2.5);
+      if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.2 : y < 1943 ? 1.6 : y < 1944 ? 2.1 : y < 1945 ? 2.6 : 2.9);
       if (side === 'UK') return 0.95;
       return atWar ? 1.02 : 0.99;
     }
@@ -1810,7 +1981,7 @@
     if (dockyards.length && econ.startMerchantConstruction) {
       const usWar = global.SolomonHistorical?.usTotalWar?.(strategicState);
       const maxOrders = side === 'US' && eraYear >= 1943 && usWar ? 4
-        : side === 'US' && eraYear >= 1942 && usWar ? 2
+        : side === 'US' && eraYear >= 1942 && usWar ? 3
         : side === 'JP' && eraYear >= 1944 ? 3 : 2;
       for (let n = 0; n < maxOrders; n++) {
         const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
@@ -1819,18 +1990,42 @@
             target: aiAbstractTargetRatio(strategicState, side, spec.kind, atWar) }))
           .filter((x) => x.ratio < x.target && (isMobilizing || x.ratio < Math.min(0.92, x.target)))
           // 不足ロット数順（比率順だと日本タンカー目標の高さで貨物が永遠に後回しになる）
-          .sort((a, b) => ((b.target * b.spec.base - b.spec.current - b.spec.queued) / Math.max(1, b.spec.lotSize))
-            - ((a.target * a.spec.base - a.spec.current - a.spec.queued) / Math.max(1, a.spec.lotSize)));
+          .sort((a, b) => side === 'US'
+            ? (b.target - b.ratio) - (a.target - a.ratio)
+            : ((b.target * b.spec.base - b.spec.current - b.spec.queued) / Math.max(1, b.spec.lotSize))
+              - ((a.target * a.spec.base - a.spec.current - a.spec.queued) / Math.max(1, a.spec.lotSize)));
         if (!specs.length) break;
-        const spec = specs[0].spec;
-        const yards = dockyards.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))
-          .filter((b) => (b.iron || 0) >= spec.cost.iron && (b.cement || 0) >= spec.cost.cement
-            && (b.heavyOil || 0) >= spec.cost.heavyOil && (b.machineTools || 0) >= spec.machineTools);
         let ordered = false;
-        for (const yard of yards) {
-          if (econ.startMerchantConstruction(strategicState, yard, spec.kind).ok) { ordered = true; break; }
+        for (const { spec } of specs) {
+          // 米国緊急造船の増設船台は鉄鋼を輸出枠在庫から引くため、拠点鉄鋼ゼロでも起工できる
+          const yards = dockyards.slice().sort((a, b) => (b.iron || 0) - (a.iron || 0))
+            .filter((b) => (b.cement || 0) >= spec.cost.cement
+              && (b.heavyOil || 0) >= spec.cost.heavyOil && (b.machineTools || 0) >= spec.machineTools);
+          for (const yard of yards) {
+            if (econ.startMerchantConstruction(strategicState, yard, spec.kind).ok) { ordered = true; break; }
+          }
+          if (ordered) break;
         }
         if (!ordered) break;
+      }
+    }
+    // --- 米国緊急造船: 大西洋岸オフマップ船台枠を目標比率まで埋める ---
+    if (side === 'US') {
+      const era = hist.usEmergencyEra?.(strategicState);
+      let guard = 0;
+      while (era && era.ways > 0 && usEmergencyBuildingCount(strategicState) < era.ways && guard++ < 20) {
+        const specs = ['merchantCargo', 'merchantTanker'].map((kind) => hist.abstractProductionSpec(strategicState, side, kind))
+          .filter(Boolean)
+          .map((spec) => ({ spec, ratio: (spec.current + spec.queued) / Math.max(1, spec.base),
+            target: aiAbstractTargetRatio(strategicState, side, spec.kind, atWar) }))
+          .filter((x) => x.ratio < x.target && (isMobilizing || x.ratio < Math.min(0.92, x.target)))
+          .sort((a, b) => side === 'US'
+            ? (b.target - b.ratio) - (a.target - a.ratio)
+            : ((b.target * b.spec.base - b.spec.current - b.spec.queued) / Math.max(1, b.spec.lotSize))
+              - ((a.target * a.spec.base - a.spec.current - a.spec.queued) / Math.max(1, a.spec.lotSize)));
+        if (!specs.length) break;
+        // 第一候補が資材不足等で落ちたら次候補も試す（貨物だけ見て止まらない）
+        if (!specs.some((x) => startUsEmergencyMerchantJob(strategicState, x.spec.kind).ok)) break;
       }
     }
     // --- 鉄道車両 ---
@@ -1969,6 +2164,8 @@
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
     startUkOffmapJob, ukOffmapArrivalPort, ukOffmapShipping,
-    isUkLocalShipRole, isUkLocalShipClass, isUkHeavyGroundCategory
+    isUkLocalShipRole, isUkLocalShipClass, isUkHeavyGroundCategory,
+    ensureUsEmergency, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding,
+    usEmergencySummary, usEmergencyArrivalPort, usEmergencyBuildingCount
   };
 })(window);
