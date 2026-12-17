@@ -198,15 +198,19 @@
   function detailHtml(e) {
     if (!e) return '<div class="wiki-empty">兵器を選んでください。</div>';
     let art = '';
-    if (e.kind === 'ship' && window.SolomonShipParametricArt?.renderSvg) {
+    if (e.kind === 'ship') {
       try {
-        // 兵器図鑑は単艦表示なので詳細モード。電探は見出しの表示年代
-        // （艦級の掲載年）で切り替える（1935年掲載艦に電探を描かない）。
-        // 掲載年の姿であることを図の下に明示する。
+        // 兵器図鑑は単艦表示なので詳細モード。識別図譜と同じ共通入口
+        // （layout変換＋profile）を通し、姿を食い違わせない。
+        // 電探は掲載年で切り替え、掲載年の姿であることを明示する。
         const artYear = e.year || 1935;
         const artYearLabel = !e.year ? '初期配備（1935年）'
           : e.year <= 1935 ? '1935年以前（掲載年）' : `${e.year}年（掲載年）`;
-        art = `<div class="enc-art">${window.SolomonShipParametricArt.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec, year: artYear, detail: 'full' })}`
+        const ui = window.SolomonTacticalUI;
+        const svg = ui?.buildShipArt
+          ? ui.buildShipArt(e.spec.layout || 'dd', e.key, { year: artYear, detail: 'full', className: e.name })
+          : window.SolomonShipParametricArt?.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec, year: artYear, detail: 'full' });
+        if (svg) art = `<div class="enc-art">${svg}`
           + `<div class="enc-art-caption">艦影は${artYearLabel}の姿です。電探などの装備は年代によって変わります（識別図譜では表示年代の姿になります）。</div></div>`;
       } catch (err) { art = ''; }
     }

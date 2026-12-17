@@ -1367,6 +1367,46 @@ try {
     return jpOk && usUkAuOk && otherOk && refitOk && allEraOk && budgetOk
       && visibleOk && v3Ok && exclusionOk && wiringOk && idOk && encOk;
   })(), '');
+  check('艦影第3版監査: 図鑑一致・契約固定・小艇除外・軽量損傷予算', (() => {
+    const art = globalThis.SolomonShipParametricArt;
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const layoutOf = (svg) => (svg.match(/data-layout="([^"]+)"/) || [])[1];
+    // 図鑑と識別図譜で全艦級の姿（layout）が一致する
+    const encOk = enc.collectEntries().filter((e) => e.kind === 'ship').every((e) => {
+      const html = enc.detailHtml(e);
+      const cat = silUi.buildShipCatalogArt(e.spec.layout || 'dd', e.key, e.name, { year: e.year || 1935 });
+      return layoutOf(html) === layoutOf(cat);
+    });
+    // 契約固定: 図譜は軽量・改装なし、詳細は詳細・実改装のみ
+    const catLock = silUi.buildShipCatalogArt('dd', 'kagero_dd', '陽炎型', { year: 1943, detail: 'full', refits: ['asw_upgrade'] });
+    const detLock = silUi.buildShipDetailArt('dd', { classKey: 'kagero_dd', parts: [{ hp: 100 }] }, '陽炎型', null, { year: 1943, detail: 'light', refits: ['asw_upgrade'] });
+    const lockOk = catLock.includes('data-art-detail="light"') && catLock.includes('data-radar="0"')
+      && detLock.includes('data-art-detail="full"') && detLock.includes('data-radar="0"');
+    // refits非配列でも例外にならない
+    const robustOk = silUi.buildShipCatalogArt('dd', 'kagero_dd', '陽炎型', { year: 1943, refits: 'asw_upgrade' }).startsWith('<svg');
+    // 護衛駆逐艦カテゴリ・翔鶴個別電探・小艇細部除外
+    const R = (k, year, opts = {}) => art.deriveParams(silClasses[k].layout, k, silClasses[k], null, { year, ...opts }).radar;
+    const radarOk = !R('buckley_de', 1942) && R('buckley_de', 1943)
+      && !R('cannon_de', 1942) && R('cannon_de', 1943)
+      && !R('shokaku_cv', 1942) && R('shokaku_cv', 1942, { radarFitted: true })
+      && !R('chidori_tb', 1945, { refits: ['asw_upgrade'] });
+    const small = art.renderSvg(silClasses.shinyo_boat.layout, 'shinyo_boat', { spec: silClasses.shinyo_boat, year: 1945, detail: 'full' });
+    const smallOk = !small.includes('stroke-dasharray="0.1 15"') && !small.includes('r="1.5"');
+    // 軽量＋大破＋火災でも予算内
+    let lightDmgOk = true;
+    for (const [k, sc] of Object.entries(silClasses)) {
+      const svg = art.renderSvg(sc.role === 'CS' ? 'cs' : sc.layout, k,
+        { spec: sc, year: 1945, detail: 'light', damageStage: 2, fire: true, trimDeg: 3, sinkRatio: 1 });
+      if (svg.length > art.lightBudget.maxBytes
+        || (svg.match(/<[a-zA-Z][^>]*>/g) || []).length > art.lightBudget.maxElements) { lightDmgOk = false; break; }
+    }
+    // 旧シルエットID一意
+    const leg1 = silUi.buildLegacySilhouette('bb_us', 'iowa_bb', { year: 1945 });
+    const leg2 = silUi.buildLegacySilhouette('bb_us', 'iowa_bb', { year: 1945 });
+    const legIds = [leg1, leg2].flatMap((x) => [...x.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    const legOk = new Set(legIds).size === legIds.length;
+    return encOk && lockOk && robustOk && radarOk && smallOk && lightDmgOk && legOk;
+  })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
     if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
