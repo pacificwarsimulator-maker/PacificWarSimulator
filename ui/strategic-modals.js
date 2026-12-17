@@ -1195,7 +1195,7 @@
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
       const isPlayer = fp.code === playerSide, isAlly = !isPlayer && isFriendlyOwner(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
       const rel = isPlayer ? '<span style="color:#60a5fa;">[自国・青]</span>' : isAlly ? '<span style="color:#4ade80;">[同盟・緑]</span>' : atWar ? '<span style="color:#f87171;">[交戦・赤]</span>' : '<span style="color:#facc15;">[非交戦・黄]</span>';
-      const relation = window.SolomonHistorical?.relationValue?.(strategicState, fp.code) ?? strategicState.diplomacy?.[fp.code]?.relation;
+      const relation = window.SolomonHistorical?.relationValue?.(strategicState, fp.code);
       const alignment=hist?.alignment?.[fp.code], embargo=hist?.embargo?.[fp.code];
       const tradeRows = !isPlayer && !atWar && world.TRADE_EXPORT_CAPACITY?.[fp.code] ? Object.keys(world.TRADE_EXPORT_CAPACITY[fp.code]).map((rk) => {
         const cap = api.getTradeCap ? api.getTradeCap(strategicState, fp.code, rk) : 0;

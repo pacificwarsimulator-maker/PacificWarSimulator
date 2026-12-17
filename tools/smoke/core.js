@@ -8,8 +8,7 @@ console.log('[2] 初期状態と回帰確認');
 // （旧「海戦テスト開始」シナリオは破棄済み。本機能の回帰はこの構築で維持する）
 function makeNavalEncounterState() {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  st.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
-  if (st.diplomacy.US) st.diplomacy.US.relation = -100;
+  globalThis.SolomonHistorical.setPair(st, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   const extra = JSON.parse(JSON.stringify(st.fleets.find((f) => f.id === 'us_1935_pacific')));
   extra.id = 'us_encounter_battleships'; extra.name = '米戦艦部隊'; extra.short = '米戦艦部隊';
   st.fleets.push(extra);
@@ -255,13 +254,13 @@ for (const id of ['rabaul', 'guadalcanal']) {
   globalThis.SolomonStrategicTransport.processRailwayNetworkDistribution(stRail);
   check('鉄道自動配分で屑鉄が製鉄拠点へ流れる', (tokyoR.scrapIron || 0) > 0,
     `tokyo=${tokyoR.scrapIron} sendai=${sendaiR.scrapIron}`);
-  // 旧セーブ補完（新品目・プール欠落、saveFormatVersion=2維持）
+  // 旧セーブ補完（新品目・プール欠落、現行 saveFormatVersion=3）
   const legacy = JSON.parse(api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
   legacy.bases.forEach((b) => { delete b.scrapIron; delete b.machineTools; });
   delete legacy.tradePools;
   const restoredLegacy2 = api.importStrategicSaveData(JSON.stringify(legacy));
   check('旧セーブへ屑鉄・工作機械・輸出プールが補完される',
-    restoredLegacy2.saveFormatVersion === 2
+    restoredLegacy2.saveFormatVersion === 3
     && restoredLegacy2.bases.every((b) => Number.isFinite(b.scrapIron) && Number.isFinite(b.machineTools))
     && api.getTradePoolInfo(restoredLegacy2, 'US', 'scrapIron')?.stock > 0);
 }
@@ -569,7 +568,7 @@ try {
 {
   const so = globalThis.SolomonAirStandingOrders;
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  globalThis.SolomonHistorical.setPair(st, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   const yoko = st.bases.find((b) => b.id === 'yokosuka');
   check('常設命令モジュールが読み込まれる', Boolean(so?.processStandingOrdersHour && so.MISSIONS.airDefense));
   // 索敵: 設定→ターン進行→自動発進→帰投
@@ -675,7 +674,7 @@ try {
   const tt = globalThis.SolomonTacticalTransition;
   check('戦術移行モジュールが読み込まれる', Boolean(tt?.detectEncounters && tt.resolveDelegated && tt.extractEncounter));
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  st.declaredWars = [{ a: 'JP', b: 'US' }];
+  globalThis.SolomonHistorical.setPair(st, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   st.eraYear = 1942; st.eraMonth = 8;
   const jpFleets = st.fleets.filter((f) => f.owner === 'JP' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 3);
   const usFleets = st.fleets.filter((f) => f.owner === 'US' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk)).slice(0, 2);
@@ -762,7 +761,7 @@ try {
   check('破棄済み海戦テストシナリオが選択肢にない', !world.STRATEGIC_SCENARIOS.some((sc) => sc.id === 'long_1935_battle_test'));
   const st = makeNavalEncounterState();
   check('構築状態は対米交戦状態', api.areFactionsAtWar('JP', 'US', st.eraYear, st.eraMonth)
-    && (st.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US'));
+    && globalThis.SolomonHistorical.isWarPair('JP', 'US', st) && !('declaredWars' in st));
   const enc0 = tt.detectEncounters(st);
   check('開始直後に日米複数部隊が1戦闘にまとまる',
     enc0.length === 1 && enc0[0].fleetIds.length >= 6 && enc0[0].baseIds.includes('saipan'),
@@ -783,14 +782,15 @@ try {
     restoredLegacy.scenarioId === 'long_1935_01_01' && restoredLegacy.bases.length > 0 && restoredLegacy.fleets.length > 0);
   const tacHandoff = tt.extractEncounter(st, enc0[0]);
   check('指揮経路へ宣戦・外交状態が引き継がれる',
-    (tacHandoff.declaredWars || []).some((w) => w.a === 'JP' && w.b === 'US') && Boolean(tacHandoff.historical)
+    globalThis.SolomonHistorical.isWarPair('JP', 'US', tacHandoff) && Boolean(tacHandoff.historical)
+    && !('declaredWars' in tacHandoff) && !('diplomacy' in tacHandoff)
     && api.areFactionsAtWar('JP', 'US', tacHandoff.eraYear, tacHandoff.eraMonth));
   check('仏印の陣営名が表示される', api.ownerLabel('FR') === '仏印軍', api.ownerLabel('FR'));
   const soNorm = globalThis.SolomonAirStandingOrders.normalizeOrder({ mission: 'airDefense' });
   check('常設命令の開き角がNaNにならない', Number.isFinite(soNorm.spreadDeg), String(soNorm.spreadDeg));
   const normal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   check('通常1935年開始は平時で海戦検出なし',
-    (normal.declaredWars || []).length === 0 && tt.detectEncounters(normal).length === 0);
+    !globalThis.SolomonHistorical.isWarPair('JP', 'US', normal) && tt.detectEncounters(normal).length === 0);
 }
 
 // 監査修正の回帰（負経度・委任/指揮ループ・時刻換算・書き戻し・報告・未解決海戦）

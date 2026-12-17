@@ -126,25 +126,58 @@ try {
   stD2.historical.diplomacyPairs['JP-US'].war = false;
   delete stD2.historical.diplomacyPairs['JP-US'].warSince;
   stD2.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
-  stD2.diplomacy.US.relation = -77;
+  stD2.diplomacy = { US: { relation: -77 } };
   hist.ensureHistoricalSystems(stD2);
-  check('外交一本化: declaredWarsのみの戦争と関係値がペアへ同期',
+  check('外交一本化最終: 旧ミラーの戦争・関係値がペアへ取り込まれミラーは削除される',
     stD2.historical.diplomacyPairs['JP-US'].war === true
     && stD2.historical.diplomacyPairs['JP-US'].warSince?.year === 1941
     && hist.relationValue(stD2, 'US') === -77
-    && hist.isWarPair('JP', 'US', stD2));
-  // 宣戦はペア正本＋ミラー両方へ、停戦は warSince ごと消える
+    && hist.isWarPair('JP', 'US', stD2)
+    && !('declaredWars' in stD2) && !('diplomacy' in stD2));
+  // 宣戦・停戦はペア正本のみへ書き、ミラーを再生成しない
   const stD3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  check('外交一本化最終: 初期状態にミラーが無く初期関係値はペアから読める',
+    !('declaredWars' in stD3) && !('diplomacy' in stD3)
+    && hist.relationValue(stD3, 'CN') === -30 && hist.relationValue(stD3, 'MAN') === 80);
   api.declareWar(stD3, 'SU', 'JP');
-  check('外交一本化: SU→JP宣戦で関係値-100とミラー同期',
+  check('外交一本化最終: SU→JP宣戦で関係値-100がペアのみへ書かれる',
     hist.isWarPair('JP', 'SU', stD3) && hist.relationValue(stD3, 'SU') === -100
-    && stD3.diplomacy.SU.relation === -100
-    && stD3.declaredWars.some((w) => [w.a, w.b].includes('SU') && [w.a, w.b].includes('JP')));
+    && stD3.historical.diplomacyPairs['JP-SU'].warSince
+    && !('declaredWars' in stD3) && !('diplomacy' in stD3));
   api.makePeace(stD3, 'SU', 'JP');
-  check('外交一本化: 停戦でペア・ミラー・warSinceが揃って消える',
+  check('外交一本化最終: 停戦でペアの交戦とwarSinceが消えミラーは無い',
     !hist.isWarPair('JP', 'SU', stD3)
     && !stD3.historical.diplomacyPairs['JP-SU'].warSince
-    && !stD3.declaredWars.some((w) => [w.a, w.b].includes('SU')));
+    && !('declaredWars' in stD3) && !('diplomacy' in stD3));
+  // 旧セーブ3形式: ミラーのみ／両方あり（交戦OR・関係値はミラー優先）／正本のみ
+  const legacyBase = () => JSON.parse(api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  const svMirror = legacyBase();
+  svMirror.saveFormatVersion = 2; delete svMirror.historical;
+  svMirror.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  svMirror.diplomacy = { US: { relation: -77 }, CN: { relation: -44 } };
+  const backMirror = api.importStrategicSaveData(JSON.stringify(svMirror));
+  const svBoth = legacyBase();
+  svBoth.saveFormatVersion = 2;
+  svBoth.historical.diplomacyPairs['JP-US'].war = false;
+  svBoth.historical.diplomacyPairs['JP-US'].relation = 10;
+  svBoth.declaredWars = [{ a: 'JP', b: 'US', year: 1942, month: 1 }];
+  svBoth.diplomacy = { US: { relation: -55 } };
+  const backBoth = api.importStrategicSaveData(JSON.stringify(svBoth));
+  const svCanon = legacyBase();
+  svCanon.historical.diplomacyPairs['JP-US'].war = true;
+  svCanon.historical.diplomacyPairs['JP-US'].warSince = { year: 1941, month: 12 };
+  svCanon.historical.diplomacyPairs['JP-US'].relation = -33;
+  const backCanon = api.importStrategicSaveData(JSON.stringify(svCanon));
+  const reExported = JSON.parse(api.exportStrategicSaveData(backMirror));
+  check('外交一本化最終: 旧セーブ（ミラーのみ／両方／正本のみ）復元とv3保存',
+    hist.isWarPair('JP', 'US', backMirror) && hist.relationValue(backMirror, 'US') === -77
+    && hist.relationValue(backMirror, 'CN') === -44
+    && !('declaredWars' in backMirror) && !('diplomacy' in backMirror)
+    && hist.isWarPair('JP', 'US', backBoth) && hist.relationValue(backBoth, 'US') === -55
+    && backBoth.historical.diplomacyPairs['JP-US'].warSince?.year === 1942
+    && hist.isWarPair('JP', 'US', backCanon) && hist.relationValue(backCanon, 'US') === -33
+    && reExported.saveFormatVersion === 3
+    && !('declaredWars' in reExported) && !('diplomacy' in reExported));
   // セーブ第2弾: industryStatus と intelCatalog 既定分は保存されず、読込で復元される
   const stS2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   stS2.bases[0].industryStatus = { steelMill: { status: '稼働' } };
@@ -324,7 +357,7 @@ try {
     // 条件連動: 交戦中は追加動員、仏印は1940年6月以降無効
     const stWar = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     stWar.eraYear = 1941; stWar.eraMonth = 12;
-    stWar.declaredWars = [...(stWar.declaredWars || []), { a: 'JP', b: 'NL' }, { a: 'JP', b: 'FR' }];
+    globalThis.SolomonHistorical.setPair(stWar, 'JP', 'NL', { war: true, alignment: 'hostile' }); globalThis.SolomonHistorical.setPair(stWar, 'JP', 'FR', { war: true, alignment: 'hostile' });
     for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(stWar, []);
     const warEst = (id) => (stWar.bases.find((b) => b.id === id).groundUnits || [])
       .filter((u) => u.owner !== 'JP').reduce((a, u) => a + (u.establishment || 0), 0);
@@ -334,7 +367,7 @@ try {
     // 監査: 条件連動の失効で定員がラチェットしない（仏印1940年6月以降）
     const stFr = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     stFr.eraYear = 1940; stFr.eraMonth = 5;
-    stFr.declaredWars = [...(stFr.declaredWars || []), { a: 'DE', b: 'FR' }];
+    globalThis.SolomonHistorical.setPair(stFr, 'DE', 'FR', { war: true, alignment: 'hostile' });
     if (stFr.historical.mobilization.FR) stFr.historical.mobilization.FR.level = 3;
     for (let i = 0; i < 60; i++) hist.processGarrisonGrowth(stFr, []);
     const frEst = (st) => (st.bases.find((b) => b.id === 'saigon').groundUnits || [])
@@ -389,7 +422,7 @@ try {
     const base = st.bases.find((b) => b.id === 'jakarta');
     st.eraYear = 1941; st.eraMonth = 12;
     const est0 = base.groundUnits.reduce((a, u) => a + (u.establishment || 0), 0);
-    st.declaredWars = [...(st.declaredWars || []), { a: 'JP', b: 'NL' }];
+    globalThis.SolomonHistorical.setPair(st, 'JP', 'NL', { war: true, alignment: 'hostile' });
     base.groundUnits.push({ id: 'enemy_probe', name: '敵部隊', owner: 'JP', category: 'infantry', manpower: 500, orgPct: 100, equipment: {} });
     hist.processGarrisonGrowth(st, []);
     const est1 = base.groundUnits.filter((u) => u.owner === 'NL').reduce((a, u) => a + (u.establishment || 0), 0);
@@ -899,7 +932,6 @@ try {
   const stWar = mk(1944, 6);
   hist.setPair(stWar, 'JP', 'US', { alignment: 'hostile', war: true });
   stWar.historical.diplomacyPairs['JP-US'].warSince = { year: 1943, month: 1 };
-  stWar.declaredWars = [{ a: 'JP', b: 'US', year: 1943, month: 1 }];
   const warFactor = hist.conditionalGarrisonFactor(stWar, 'US', 4.2);
   check('条件連動: 米国未開戦は1943年増勢が進まず遅延開戦で追いつく',
     peaceFactor === 3.0 && warFactor > 3.9 && hist.usPacificWarMonths(stWar) >= 17,

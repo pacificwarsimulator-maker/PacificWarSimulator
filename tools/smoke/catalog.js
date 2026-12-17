@@ -610,7 +610,7 @@ try {
     && st.fleets.filter((f) => f.owner === 'SU').reduce((a, f) => a + f.ships.length, 0) >= 10
     && st.bases.find((b) => b.id === 'khabarovsk').groundUnits.some((u) => u.owner === 'SU' && u.manpower >= 10000)
     && Boolean(st.factions.SU) && hist.relationOf('JP', 'SU', st) === 'neutral'
-    && !hist.isWarPair('JP', 'SU', st) && st.diplomacy.SU.relation === -20);
+    && !hist.isWarPair('JP', 'SU', st) && hist.relationValue(st, 'SU') === -20);
   check('ステップ1: ソ連参戦は1945年8月・ノモンハン期は敵対だが全面戦争でない',
     hist.relationOf('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } }) === 'hostile'
     && !hist.isWarPair('JP', 'SU', { ...st, eraYear: 1939, eraMonth: 6, historical: { diplomacyPairs: {} } })
@@ -618,7 +618,7 @@ try {
     && !hist.isWarPair('JP', 'SU', { ...st, eraYear: 1945, eraMonth: 8, historical: { diplomacyPairs: {}, flags: { pacificWar: false } } }));
   // 海戦二分法解消: 交戦中のソ連艦隊と日本艦隊が検出・解決対象になる
   const stWar = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  stWar.declaredWars = [{ a: 'JP', b: 'SU', year: 1945, month: 8 }];
+  hist.setPair(stWar, 'JP', 'SU', { war: true, alignment: 'hostile', relation: -100 });
   const deploy = (id, lat, lon) => { const f = stWar.fleets.find((x) => x.id === id); Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], radioSilence: false }); return f; };
   deploy('jp_1935_1st_fleet', 43.0, 133.0); deploy('su_1935_pacific', 43.2, 133.4);
   const encs = globalThis.SolomonTacticalTransition.detectEncounters(stWar);
@@ -649,13 +649,13 @@ try {
     && st.bases.find((b) => b.id === 'tsitsihar').groundUnits.some((u) => u.id.startsWith('kwantung_7div')));
   // 旧セーブ補完: SUなしセーブを読み込むと陣営・拠点・外交が補完される
   const saved = JSON.parse(api.exportStrategicSaveData(st));
-  delete saved.factions.SU; delete saved.diplomacy.SU;
+  delete saved.factions.SU;
   saved.bases = saved.bases.filter((b) => b.owner !== 'SU');
   if (saved.historical?.diplomacyPairs) Object.keys(saved.historical.diplomacyPairs).filter((k) => k.includes('SU')).forEach((k) => delete saved.historical.diplomacyPairs[k]);
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
-  check('ステップ1: 旧セーブにソ連陣営・拠点・外交が補完される（形式v2維持）',
+  check('ステップ1: 旧セーブにソ連陣営・拠点・外交が補完される（現行形式v3）',
     Boolean(restored.factions.SU) && restored.bases.some((b) => b.id === 'vladivostok' && b.owner === 'SU')
-    && restored.diplomacy.SU.relation === -20 && saved.saveFormatVersion === 2
+    && hist.relationValue(restored, 'SU') === -20 && saved.saveFormatVersion === 3
     && restored.fleets.some((f) => f.owner === 'SU'));
   // ステップ1監査回帰: 太平洋艦隊に巡洋艦・駆逐艦なし、I-16初期配備なし、第10師団あり
   const suShips = st.fleets.filter((f) => f.owner === 'SU').flatMap((f) => f.ships);
@@ -669,7 +669,7 @@ try {
     && st.bases.find((b) => b.id === 'vladivostok').landRoutes.find((r) => r.to === 'seishin').openedYear === 1941);
   // 海戦検出: 非交戦の同盟・中立第三者は参加しない
   const stMix = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  stMix.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  hist.setPair(stMix, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   const dep2 = (id, lat, lon) => { const f = stMix.fleets.find((x) => x.id === id); if (f) Object.assign(f, { lat, lon, dockedBaseId: null, waypoints: [], radioSilence: false }); return f; };
   dep2('jp_1935_1st_fleet', 20, 140); dep2('su_1935_pacific', 20.2, 140.3);
   const usFleet = stMix.fleets.find((f) => f.owner === 'US' && f.ships.length > 2);
@@ -806,13 +806,13 @@ try {
   {
     const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(stW);
-    stW.declaredWars = [{ a: 'NL', b: 'US' }, { a: 'NL', b: 'UK' }];
+    hist.setPair(stW, 'NL', 'US', { war: true, alignment: 'hostile' }); hist.setPair(stW, 'NL', 'UK', { war: true, alignment: 'hostile' });
     check('ステップ2-2: 供給国と交戦すると輸入補充は止まる',
       globalThis.SolomonStrategicAI.importSupplyFactor(stW, 'NL', 'US') === 0
       && (globalThis.SolomonStrategicAI.runImportedReplenishment(stW, 'NL')?.delivered || 0) === 0);
     const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(stC);
-    stC.declaredWars = [{ a: 'NL', b: 'JP' }, { a: 'US', b: 'JP' }];
+    hist.setPair(stC, 'NL', 'JP', { war: true, alignment: 'hostile' }); hist.setPair(stC, 'US', 'JP', { war: true, alignment: 'hostile' });
     check('ステップ2-2: 共通の敵との交戦では供与が厚くなる',
       globalThis.SolomonStrategicAI.importSupplyFactor(stC, 'NL', 'US') > 1);
   }
@@ -964,7 +964,7 @@ try {
       ai.importSupplyFactor(stFR, 'FR', 'UK') === 0 && ai.importSupplyFactor(stFR, 'FR', 'US') === 0
       && (ai.runImportedReplenishment(stFR, 'FR')?.delivered || 0) === 0);
     const stTH = prepImport('TH');
-    stTH.declaredWars = [{ a: 'TH', b: 'US' }];
+    globalThis.SolomonHistorical.setPair(stTH, 'TH', 'US', { war: true, alignment: 'hostile' });
     stTH.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = 0; });
     const tokyoTH = stTH.bases.find((b) => b.id === 'tokyo');
     tokyoTH.machineTools = 1000;
@@ -1109,14 +1109,14 @@ try {
     const lb = legacy.bases.find((b) => b.id === 'tokyo');
     lb.coal = -500; lb.industryDamage = { steelWorks: 99 };
     legacy.tradeContracts[0].amountPerTurn = -100;
-    legacy.diplomacy.US.relation = -999;
+    legacy.diplomacy = { US: { relation: -999 } }; // 旧ミラー異常値
     legacy.stockpile = { aircraft: {}, weapons: { truck: -5, undefined: 9 } };
     const restored = api.importStrategicSaveData(JSON.stringify(legacy));
     const rb = restored.bases.find((b) => b.id === 'tokyo');
     check('監査中: 旧セーブの負数が補完される',
       rb.coal >= 0 && rb.industryDamage.steelWorks <= (rb.industry.steelWorks || 0)
       && restored.tradeContracts[0].amountPerTurn >= 0
-      && restored.diplomacy.US.relation >= -100
+      && globalThis.SolomonHistorical.relationValue(restored, 'US') === -100 && !('diplomacy' in restored)
       && restored.stockpile.weapons.truck >= 0 && !restored.stockpile.weapons.undefined);
     const cap = world.TRADE_EXPORT_CAPACITY;
     const scrapOthers = Object.entries(cap).filter(([k]) => k !== 'US')
@@ -1462,13 +1462,13 @@ try {
     { id: 'n1', name: '日本歩兵', owner: 'JP', category: 'infantry', manpower: 1000, orgPct: 100, equipment: {}, operationOrder: 'attack' },
     { id: 'n2', name: '米歩兵', owner: 'US', category: 'infantry', manpower: 1000, orgPct: 100, equipment: {}, operationOrder: 'attack' }
   ];
-  st.declaredWars = [{ a: 'JP', b: 'US', year: 1941, month: 12 }];
+  globalThis.SolomonHistorical.setPair(st, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   ground.resolveBaseGroundBattle(neutral, st, 'JP', 72);
   check('監査: 中立拠点で敵対同居時は即占領しない', neutral.owner === 'NEUTRAL' && neutral.groundBattle?.contested === true);
   check('監査: 同一陣営・中立への宣戦を拒否する', trade.declareWar(st, 'JP', 'JP', []).ok === false
     && trade.declareWar(st, 'JP', 'NEUTRAL', []).ok === false);
   trade.makePeace(st, 'JP', 'US', []);
-  check('監査: 停戦で declaredWars が除去される', !(st.declaredWars || []).some((w) => [w.a, w.b].includes('JP') && [w.a, w.b].includes('US')));
+  check('監査: 停戦でペアの交戦が解除される', !globalThis.SolomonHistorical.isWarPair('JP', 'US', st) && !('declaredWars' in st));
   check('監査: NaN 契約・配分を拒否する', trade.setTradeContract(st, 'JP', 'US', 'crudeOil', NaN).ok === false
     && hist.adjustAllocation(st, 'JP', 'shipping', 'frontline', NaN).ok === false);
   check('監査: 陣営別研究速度と原爆限定', tech.RESEARCH_SPEED.TH < tech.RESEARCH_SPEED.JP
@@ -1489,7 +1489,7 @@ try {
   saved.bases.push({ ...saved.bases[0] });
   const imported = api.importStrategicSaveData(JSON.stringify(saved));
   check('監査: 読込で重複拠点除去とキュー正規化', new Set(imported.bases.map((b) => b.id)).size === imported.bases.length
-    && imported.buildQueue[0].daysLeft === 30 && imported.saveFormatVersion === 2);
+    && imported.buildQueue[0].daysLeft === 30 && imported.saveFormatVersion === 3);
 } catch (e) { check('総点検監査回帰', false, e.stack); }
 
 
@@ -1541,9 +1541,9 @@ try {
   cs.landRoutes = [...(cs.landRoutes || []), { to: 'guangzhou', terrain: 'railway', name: '粤漢線南段（旧）', railwayId: 'changsha|guangzhou', kind: 'railway', nm: 300 }];
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充: 旧セーブへ新拠点と新路線が補完され旧直通が除去される（形式v2維持）',
+  check('拠点拡充: 旧セーブへ新拠点と新路線が補完され旧直通が除去される（現行形式v3）',
     [...drop].every((id) => rById.has(id)) && rById.get('changsha').landRoutes.some((r) => r.to === 'hengyang')
-    && !rById.get('changsha').landRoutes.some((r) => r.to === 'guangzhou') && restored.saveFormatVersion === 2,
+    && !rById.get('changsha').landRoutes.some((r) => r.to === 'guangzhou') && restored.saveFormatVersion === 3,
     `bases=${restored.bases.length}`);
 } catch (e) { check('拠点拡充回帰', false, e.stack); }
 
@@ -1597,9 +1597,9 @@ try {
   bk.landRoutes = [...(bk.landRoutes || []), { to: 'singapore', terrain: 'railway', name: 'マレー縦貫鉄道（旧）', railwayId: 'bangkok|singapore', kind: 'railway', nm: 800 }];
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('南方拠点拡充: 旧セーブへ新拠点と分割路線が補完され旧直通が除去される（形式v2維持）',
+  check('南方拠点拡充: 旧セーブへ新拠点と分割路線が補完され旧直通が除去される（現行形式v3）',
     NEW_SOUTH.every((id) => rById.has(id)) && rById.get('bangkok').landRoutes.some((r) => r.to === 'hat_yai')
-    && !rById.get('bangkok').landRoutes.some((r) => r.to === 'singapore') && restored.saveFormatVersion === 2,
+    && !rById.get('bangkok').landRoutes.some((r) => r.to === 'singapore') && restored.saveFormatVersion === 3,
     `bases=${restored.bases.length}`);
   // 監査回帰: 軌間・内陸港・泰緬端点・使用権・旧セーブ資源二重計上
   check('南方監査: シャム東北線はメーター軌（東北本線と誤判定しない）',
@@ -1662,7 +1662,7 @@ try {
       rm.portLv === 2 && rm.riverPort === true && rm.canLand === false
       && rm.groundUnits.reduce((a, u) => a + u.manpower, 0) === 800
       && rj.groundUnits.reduce((a, u) => a + u.manpower, 0) === 1800
-      && restoredM.saveFormatVersion === 2);
+      && restoredM.saveFormatVersion === 3);
     // 河川港拡張はLv3まで可・浜辺処理は0のまま
     const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const me = stE.bases.find((b) => b.id === 'mandalay');
@@ -1727,10 +1727,10 @@ try {
   saved.bases = saved.bases.filter((b) => !NEW_PAC.includes(b.id));
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（形式v2維持）',
+  check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（現行形式v3）',
     NEW_PAC.every((id) => rById.has(id)) && rById.get('saipan').routes.some((r) => r.to === 'tinian')
     && rById.get('pearl_harbor').routes.some((r) => r.to === 'johnston')
-    && restored.saveFormatVersion === 2 && restored.bases.length === 257,
+    && restored.saveFormatVersion === 3 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
   // 進行年セーブ: 周辺が日本支配なら新拠点も追随し敵拠点が湧かない
   const saved43 = JSON.parse(api.exportStrategicSaveData(st));
@@ -1841,10 +1841,10 @@ try {
   agg.industry.steelWorks = 2; agg.population = 320; // 拡充前の集約値
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('本土朝鮮満州拡充: 旧セーブへ新拠点が補完され集約側が再同期される（形式v2維持）',
+  check('本土朝鮮満州拡充: 旧セーブへ新拠点が補完され集約側が再同期される（現行形式v3）',
     NEW_HKM.every((id) => rById.has(id)) && rById.get('osaka').industry.steelWorks === 1
     && rById.get('kyoto').landRoutes.some((r) => r.to === 'osaka')
-    && restored.saveFormatVersion === 2 && restored.bases.length === 257,
+    && restored.saveFormatVersion === 3 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
 } catch (e) { check('本土朝鮮満州拠点拡充回帰', false, e.stack); }
 
@@ -2001,8 +2001,8 @@ try {
   saved.bases = saved.bases.filter((b) => !NEW_IA.includes(b.id));
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('インド豪州拡充: 旧セーブへ新拠点が補完される（形式v2維持・257拠点）',
-    NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 2 && restored.bases.length === 257,
+  check('インド豪州拡充: 旧セーブへ新拠点が補完される（現行形式v3・257拠点）',
+    NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 257,
     `bases=${restored.bases.length}`);
   // 監査回帰: via符号・投影範囲・軌間・陸路順序・旧セーブ再同期/路線引き継ぎ
   const railDefsIA = world.STRATEGIC_RAILWAYS;
@@ -2160,11 +2160,11 @@ try {
   saved.tradeContracts = null; saved.landConvoys = [null, 3]; saved.eraYear = '9999'; saved.eraMonth = 99; saved.currentTurn = -5;
   if (saved.fleets[0]) { saved.fleets[0].lat = 'x'; saved.fleets[0].fuel = '120'; }
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
-  check('総点検: セーブ正規化（配列null・年月・ターン・艦隊数値、形式v2維持）',
+  check('総点検: セーブ正規化（配列null・年月・ターン・艦隊数値、現行形式v3）',
     Array.isArray(restored.tradeContracts) && Array.isArray(restored.landConvoys)
     && restored.eraYear >= 1935 && restored.eraYear <= 1949 && restored.eraMonth >= 1 && restored.eraMonth <= 12
     && restored.currentTurn >= 1 && Number.isFinite(restored.fleets[0].lat) && restored.fleets[0].fuel === 120
-    && restored.saveFormatVersion === 2);
+    && restored.saveFormatVersion === 3);
 
   // 【経済外交AI】停止中契約拒否・判断見送り逓増・供与遮断・守備判定
   const stTrade = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -2215,7 +2215,7 @@ try {
   const wiring = [
     ['貿易配送の港空き容量再配分', 'game/strategic-trade.js', /free/],
     ['中間目標の期限後遡及防止', 'game/historical-systems.js', /pastDeadline/],
-    ['declaredWars同期', 'game/historical-systems.js', /declaredWars/],
+    ['外交旧ミラー取込', 'game/historical-systems.js', /importLegacyDiplomacyMirrors/],
     ['仏印使用権の所有者確認', 'game/historical-systems.js', /owner === 'FR'|owner==='FR'/],
     ['AI前線補充の陣営上限とコスト', 'game/strategic-ai.js', /factionAirRoom/],
     ['対抗射撃の二重発砲防止', 'data/ground.js', /counterArtillery/],
@@ -2708,7 +2708,6 @@ try {
   stA.currentTurn = 30;
   // USを交戦状態にし、歩兵だけ厚くして砲兵不足を作る
   if (histM.pair) { const pr = histM.pair(stA, 'US', 'JP'); if (pr) { pr.war = true; pr.relation = -100; } }
-  stA.declaredWars = [...(stA.declaredWars || []), { a: 'JP', b: 'US', year: 1935, month: 4 }];
   stA.bases.filter((b) => b.owner === 'US').forEach((b) => { b.groundUnits = (b.groundUnits || []).filter((u) => u.category === 'infantry'); });
   const jobsBefore = (stA.facilityQueue || []).filter((q) => q.kind === 'unitFormation' && q.owner === 'US').length;
   // processHistoricalSystems経由でAI編成を回す
@@ -2762,7 +2761,6 @@ try {
     && tokyoR2.groundUnits.filter((u) => ['ra', 'rb'].includes(u.id)).reduce((a, u) => a + u.establishment, 0) === 15000
     && tokyoR2.groundUnits.filter((u) => ['ra', 'rb'].includes(u.id)).reduce((a, u) => a + u.skilledInvested, 0) === 190);
   // 敵同拠点（groundBattle非active）では解散・合併不可、can判定と一致
-  stR2.declaredWars = [{ a: 'JP', b: 'US', year: 1935, month: 1 }];
   const pairR = histR.pair(stR2, 'JP', 'US'); if (pairR) pairR.war = true;
   tokyoR2.groundBattle = null;
   tokyoR2.groundUnits.push({ id: 're', owner: 'US', name: '敵', category: 'infantry', manpower: 2000, orgPct: 80, experience: 50, equipment: {}, establishment: 2000 });

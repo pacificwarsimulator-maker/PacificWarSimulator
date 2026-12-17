@@ -999,13 +999,17 @@
       timeBaseHour: typeof options.timeBaseHour === 'number' ? options.timeBaseHour : null,
       reinforcementFleetIds: Array.isArray(options.reinforcementFleetIds) ? [...options.reinforcementFleetIds] : [],
       sunkShipRecords: Array.isArray(options.sunkShipRecords) ? JSON.parse(JSON.stringify(options.sunkShipRecords)) : [],
-      // 戦略側の外交・宣戦状態を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
+      // 戦略側の外交状態（diplomacyPairs 正本）を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
       historical: options.historical ? JSON.parse(JSON.stringify(options.historical)) : undefined,
-      declaredWars: Array.isArray(options.declaredWars) ? JSON.parse(JSON.stringify(options.declaredWars)) : [],
-      diplomacy: options.diplomacy ? JSON.parse(JSON.stringify(options.diplomacy)) : undefined,
       rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined
     };
-    if (battleState.historical || battleState.declaredWars.length) global.SolomonHistorical?.ensureHistoricalSystems?.(battleState);
+    // 旧形式の戦術セーブ（declaredWars/diplomacy のみ）は正本へ取り込んで削除する
+    if (Array.isArray(options.declaredWars) || options.diplomacy) {
+      if (!battleState.historical) battleState.historical = {};
+      battleState.declaredWars = Array.isArray(options.declaredWars) ? JSON.parse(JSON.stringify(options.declaredWars)) : undefined;
+      battleState.diplomacy = options.diplomacy ? JSON.parse(JSON.stringify(options.diplomacy)) : undefined;
+    }
+    if (battleState.historical) global.SolomonHistorical?.ensureHistoricalSystems?.(battleState);
     return battleState;
   }
 

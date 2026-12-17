@@ -445,7 +445,11 @@
     }
     const slimBySide = { ...(strategicState.stockpileBySide || {}) };
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
-    return JSON.stringify({ ...strategicState, saveFormatVersion: 2, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
+    // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
+    const outState = { ...strategicState };
+    delete outState.diplomacy;
+    delete outState.declaredWars;
+    return JSON.stringify({ ...outState, saveFormatVersion: 3, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
       stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
   }
 
@@ -461,8 +465,8 @@
       parsed.scenarioId = 'long_1935_01_01';
       parsed.scenarioTitle = knownScenarios.find((sc) => sc.id === 'long_1935_01_01')?.title || parsed.scenarioTitle;
     }
-    if (Number.isFinite(parsed.saveFormatVersion) && parsed.saveFormatVersion > 2) {
-      parsed.saveLoadWarning = `セーブ形式 v${parsed.saveFormatVersion} は現行 v2 より新しいため、一部データが正しく読み込めない可能性があります。`;
+    if (Number.isFinite(parsed.saveFormatVersion) && parsed.saveFormatVersion > 3) {
+      parsed.saveLoadWarning = `セーブ形式 v${parsed.saveFormatVersion} は現行 v3 より新しいため、一部データが正しく読み込めない可能性があります。`;
       console.warn(parsed.saveLoadWarning);
     }
     // 重複・未知の拠点IDを除去してから補完する
@@ -600,7 +604,7 @@
         // 旧セーブ互換: initialGarrison未定義でgarrisonBaseEst保有は初期配置として扱う（成長側で判定）
       });
     });
-    // 旧セーブ補完: 新陣営（ソ連等）の faction 状態と外交関係値を補う（saveFormatVersion は2のまま）
+    // 旧セーブ補完: 新陣営（ソ連等）の faction 状態を補う（外交関係値はペア側で補完）
     if (!parsed.factions || typeof parsed.factions !== 'object') parsed.factions = {};
     (getLogi().ALL_FACTIONS || []).forEach((code) => {
       if (!parsed.factions[code] || typeof parsed.factions[code] !== 'object') {
@@ -614,11 +618,8 @@
       });
       f.doctrinePoints = Number.isFinite(f.doctrinePoints) ? Math.max(0, f.doctrinePoints) : 0;
     });
-    if (!parsed.diplomacy || typeof parsed.diplomacy !== 'object') parsed.diplomacy = {};
-    Object.entries(global.SolomonStrategicWorld?.INITIAL_DIPLOMACY || {}).forEach(([k, v]) => {
-      if (!parsed.diplomacy[k]) parsed.diplomacy[k] = { relation: v };
-    });
-    Object.values(parsed.diplomacy).forEach((d) => { if (d) d.relation = Number.isFinite(d.relation) ? Math.max(-100, Math.min(100, d.relation)) : 0; });
+    // 旧セーブの diplomacy/declaredWars は ensureHistoricalSystems が
+    // diplomacyPairs へ取り込んで削除する（欠落時は初期関係値でペアを補完）
     if (Array.isArray(parsed.tradeContracts)) parsed.tradeContracts.forEach((c) => {
       c.amountPerTurn = Number.isFinite(c.amountPerTurn) ? Math.max(0, c.amountPerTurn) : 0;
     });
@@ -681,7 +682,7 @@
     global.SolomonStrategicTransport?.ensureAidRoutes?.(parsed, parsed.eraYear || 1935);
     global.SolomonHistorical?.ensureHistoricalSystems?.(parsed);
     if (getLogi().ensureIntelCatalog) parsed.intelCatalog = getLogi().ensureIntelCatalog(parsed.intelCatalog); // 差分保存した図譜へ開戦前既定を重ねる
-    global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出枠在庫を補完（saveFormatVersion=2維持）
+    global.SolomonStrategicTrade?.ensureTradePools?.(parsed); // 旧セーブへ輸出枠在庫を補完
     // 旧セーブ補完: ソ連艦隊が無い場合は初期艦隊を復元する（ID重複チェック付き）
     if (!(parsed.fleets || []).some((f) => f.owner === 'SU')) {
       const world = global.SolomonStrategicWorld;
@@ -690,8 +691,8 @@
       init.filter((f) => f.owner === 'SU' && !existingIds.has(f.id)).forEach((f) => parsed.fleets.push(f));
     }
     // 関係値は外交ペア状態に合わせて推定する（交戦中なら-100等）
-    if (parsed.diplomacy.SU && global.SolomonHistorical?.isWarPair?.('JP', 'SU', parsed)) {
-      parsed.diplomacy.SU.relation = -100;
+    if (global.SolomonHistorical?.isWarPair?.('JP', 'SU', parsed)) {
+      global.SolomonHistorical.setRelationValue(parsed, 'SU', -100);
     }
     return parsed;
   }

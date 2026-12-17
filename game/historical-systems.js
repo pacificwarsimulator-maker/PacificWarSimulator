@@ -90,9 +90,7 @@ function conditionYm(state){return (state?.eraYear||1935)*12+(state?.eraMonth||1
 function conditionAtLeast(state,yy,mm){return conditionYm(state)>=yy*12+mm;}
 function warSinceOf(state,a,b){
 const p=state?.historical?.diplomacyPairs?.[pairKey(a,b)];
-if(p?.war&&p.warSince)return p.warSince;
-const w=(state?.declaredWars||[]).find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a));
-return w?{year:w.year||state?.eraYear||1935,month:w.month||state?.eraMonth||1}:null;}
+return p?.war&&p.warSince?p.warSince:null;}
 function warMonths(state,a,b){
 if(!isWarPair(a,b,state))return null;
 const since=warSinceOf(state,a,b);
@@ -418,7 +416,7 @@ if (!h.embargo) h.embargo={};
 ['US','UK','NL','AU','FR'].forEach((p)=>{ if(h.embargo[p]==null)h.embargo[p]=0;});
 if (!h.flags) h.flags={};
 if (!Array.isArray(h.pendingDecisions)) h.pendingDecisions=[];
-// 判断の保留・再検討（旧セーブに無くても補完する。saveFormatVersion=2維持）
+// 判断の保留・再検討（旧セーブに無くても補完する）
 if (!Array.isArray(h.heldDecisions)) h.heldDecisions=[];
 h.heldDecisions=h.heldDecisions.filter((id)=>DECISIONS[id]&&!h.pendingDecisions.includes(id));
 if (!h.decisionsDone||typeof h.decisionsDone!=='object') h.decisionsDone={};
@@ -450,7 +448,7 @@ FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(sh
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
 Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
-syncDiplomacyMirrors(state,h);
+importLegacyDiplomacyMirrors(state,h);
 // 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
 // 旧仕様の一括 ally/hostile が残っていれば年代既定へ寄せる。交戦中ペアと、判断イベントで
 // 決まる関係（日泰・日独伊・仏印ヴィシー・国共統一戦線）は対象外。
@@ -511,7 +509,8 @@ return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment);
 }
 function isWarPair(a,b,state=activeState) {
 if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
-if (state && (state.declaredWars||[]).some(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a))) return true;
+// 旧形式（ミラーのみ）の状態が直接渡された場合は先に正本へ取り込む
+if (state && (state.declaredWars?.length || state.diplomacy)) ensureHistoricalSystems(state);
 return Boolean(pair(state,a,b).war);
 }
 // 外交モデル分離 第一段階: ペア状態を正本とし、関係区分をここへ集約する。
@@ -535,46 +534,45 @@ if (p.war && patch.alignment && ['ally','co_belligerent','puppet','united_front'
 const {alignment,...rest}=patch; Object.assign(p,rest); return;
 }
 Object.assign(p,patch);
-if(patch.war===true&&state){
-// pair.war と declaredWars を同期する（片方だけ立つと貿易・AI・上陸判定が食い違う）
-if(!Array.isArray(state.declaredWars))state.declaredWars=[];
-if(!p.warSince) p.warSince={year:state.eraYear||1935,month:state.eraMonth||1};
-if(!state.declaredWars.some(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a)))
-state.declaredWars.push({a,b,year:p.warSince.year,month:p.warSince.month});
-}
+if(patch.war===true&&state&&!p.warSince) p.warSince={year:state.eraYear||1935,month:state.eraMonth||1};
 if(patch.war===false&&state){ delete p.warSince;
-state.declaredWars=(state.declaredWars||[]).filter(w=>!((w.a===a&&w.b===b)||(w.a===b&&w.b===a)));
 (state.tradeContracts||[]).forEach(c=>{if(((c.owner===a&&c.partner===b)||(c.owner===b&&c.partner===a))&&c.status==='suspended'&&c.amountPerTurn>0)c.status='active';});
 }
 }
-// 外交モデル一本化: diplomacyPairs が正本。state.diplomacy（プレイヤー視点関係値）と
-// declaredWars は旧セーブ・旧ビルド互換のための派生ミラーとして同期を保つ。
-function syncDiplomacyMirrors(state,h=state?.historical) {
+// 外交モデル一本化・最終段階: diplomacyPairs が単一正本。
+// 旧形式の state.diplomacy（プレイヤー視点関係値）/ declaredWars は、
+// 読込・初期化時に一度だけ正本へ取り込んで削除する（以後は書込も読取もしない）。
+// 両方ある旧セーブでは従来の実効値どおり、交戦は OR、関係値は diplomacy 側が勝つ。
+function importLegacyDiplomacyMirrors(state,h=state?.historical) {
 if (!state||!h?.diplomacyPairs) return;
-// declaredWars のみ立つ旧セーブの戦争をペアへ取り込む（交戦は OR が実効値だったため挙動不変）
-(state.declaredWars||[]).forEach(w=>{const p=h.diplomacyPairs[pairKey(w.a,w.b)]; if(p&&!p.war){p.war=true; p.warSince=p.warSince||{year:w.year||state.eraYear||1935,month:w.month||state.eraMonth||1};}});
-// 関係値は実効値だった diplomacy 側を正としてペアへ寄せ、欠落時はペアからミラーを再生する
+if (!state.declaredWars && !state.diplomacy) return;
+(Array.isArray(state.declaredWars)?state.declaredWars:[]).forEach(w=>{
+if (!w||!FACTIONS.includes(w.a)||!FACTIONS.includes(w.b)||w.a===w.b) return;
+const p=h.diplomacyPairs[pairKey(w.a,w.b)];
+if(p&&!p.war){p.war=true; p.warSince=p.warSince||{year:w.year||state.eraYear||1935,month:w.month||state.eraMonth||1};}
+});
 const player=state.playerSide||'JP';
-if (!state.diplomacy||typeof state.diplomacy!=='object') state.diplomacy={};
+if (state.diplomacy&&typeof state.diplomacy==='object') {
 FACTIONS.forEach((partner)=>{ if(partner===player) return;
 const p=h.diplomacyPairs[pairKey(player,partner)]; if(!p) return;
 const mirror=state.diplomacy[partner]?.relation;
 if (Number.isFinite(mirror)) p.relation=clamp(mirror,-100,100);
-else state.diplomacy[partner]={relation:p.relation||0};
 });
 }
+delete state.declaredWars;
+delete state.diplomacy;
+}
 function relationValue(state,partner) {
-const player=state?.playerSide||'JP';
-const p=state?.historical?.diplomacyPairs?.[pairKey(player,partner)];
-if (p&&Number.isFinite(p.relation)) return p.relation;
-return state?.diplomacy?.[partner]?.relation ?? 0;
+if (!state||!partner) return 0;
+const player=state.playerSide||'JP';
+if (partner===player) return 0;
+if (state.declaredWars?.length || state.diplomacy) ensureHistoricalSystems(state);
+const p=pair(state,player,partner);
+return Number.isFinite(p?.relation)?p.relation:0;
 }
 function setRelationValue(state,partner,value) {
 const player=state?.playerSide||'JP', v=clamp(Number(value)||0,-100,100);
 const p=pair(state,player,partner); p.relation=v;
-if (!state.diplomacy) state.diplomacy={};
-if (!state.diplomacy[partner]) state.diplomacy[partner]={relation:0};
-state.diplomacy[partner].relation=v;
 return v;
 }
 function changeRelation(state,partner,delta) {
@@ -864,7 +862,6 @@ spawnHistUnit('th_isan_army',['khorat','bangkok'],'TH','タイ陸軍 イサー�
 logs.push('タイが仏領インドシナへ進攻し、仏タイ紛争が始まりました（1940年10月動員）。');}}
 if(at(1941,2))once('franco_thai_armistice1941',()=>{
 if(h.flags.francoThaiWar){setPair(state,'TH','FR',{alignment:'neutral',war:false});
-if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='FR')||(w.a==='FR'&&w.b==='TH')));
 logs.push('仏タイ紛争が停戦しました（1941年1月28日）。領土割譲は東京協定で確定します。');}});
 if(at(1941,5))once('franco_thai_ceasefire1941',()=>{
 if(h.flags.francoThaiWar){h.flags.francoThaiWar=false;
@@ -890,7 +887,6 @@ histSpawn('thai_renunciation1945',ym(1945,8),ym(1946,8),()=>{
 const wasAlly=pair(state,'JP','TH').alignment==='ally';
 if(!wasAlly&&!h.flags.thaiWarDeclaration1942)return false;
 if(h.flags.thaiWarDeclaration1942){setPair(state,'TH','UK',{alignment:'neutral',war:false});
-if(Array.isArray(state.declaredWars))state.declaredWars=state.declaredWars.filter(w=>!((w.a==='TH'&&w.b==='UK')||(w.a==='UK'&&w.b==='TH')));
 h.flags.thaiWarDeclaration1942=false;}
 if(wasAlly)setPair(state,'JP','TH',{alignment:'neutral',access:false});
 // 使用権の残留を掃除する（解消後も日本がタイ拠点を使い続けられないように）
@@ -1553,7 +1549,7 @@ stages.forEach(([yy,mm,f])=>{if(reached(yy,mm))factor=Math.max(factor,f);});
 factor=conditionalGarrisonFactor(state,base.owner,factor);
 if(factor<=1)return;
 // 条件連動: 交戦・動員段階で追加動員する。仏印は1940年6月以降補給途絶で無効。
-const atWar=(state.declaredWars||[]).some(w=>w.a===base.owner||w.b===base.owner);
+const atWar=FACTIONS.some(o=>o!==base.owner&&isWarPair(base.owner,o,state));
 const frCutoff=base.owner==='FR'&&(y>1940||(y===1940&&m>=6));
 const mobLevel=clamp(Math.round(h.mobilization?.[base.owner]?.level||0),0,3);
 const conditionBonus=frCutoff?0:Math.min(GARRISON_BALANCE.maxConditionBonus,
@@ -1781,8 +1777,7 @@ const VICTORY_SCORE=1000, GREAT_VICTORY_SCORE=1180;
 function pacificWarStarted(state){
 const h=state.historical||{};
 if(h.flags?.pacificWar||h.flags?.southernIndochina||h.pacificWarTransitionDone)return true;
-if(isWarPair('JP','US',state)||isWarPair('JP','UK',state))return true;
-return (state.declaredWars||[]).some((w)=>((['JP','MAN'].includes(w.a)&&['US','UK','NL','AU'].includes(w.b))||(['US','UK','NL','AU'].includes(w.a)&&['JP','MAN'].includes(w.b))));
+return ['JP','MAN'].some(x=>['US','UK','NL','AU'].some(y=>isWarPair(x,y,state)));
 }
 function objectiveGateOk(state,gate){
 if(gate==='pacificWar')return pacificWarStarted(state);
@@ -2504,7 +2499,7 @@ return {shipping:ship,mobilization:mob,railStock:h.railStock?.[side],railCapacit
 alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,side,x).alignment]))};
 }
 
-global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
+global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,importLegacyDiplomacyMirrors,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
 startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
 })(window);
