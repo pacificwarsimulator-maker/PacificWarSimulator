@@ -395,6 +395,34 @@ try {
     return us.unlockedDoctrines.length === 1
       && tree.DOCTRINE_TREE_DEFS.US.find((n) => n.key === us.unlockedDoctrines[0]).costPts === 10;
   })());
+  check('戦訓監査: 死に成分なし（前提・基礎値に支配される成分を表示しない）', (() => {
+    const byKey = (side, k) => tree.DOCTRINE_TREE_DEFS[side].find((n) => n.key === k);
+    return !byKey('JP', 'jp_doc_army_artillery_38').amphibPrep
+      && byKey('JP', 'jp_doc_sub_recon_39').bonus.evasionMul > byKey('JP', 'jp_doc_sub_screen').bonus.evasionMul
+      && !byKey('JP', 'jp_doc_floatplane_search').recon.floatplaneSearch
+      && !byKey('US', 'us_doc_shadow_contact').recon.detectionMul
+      && !byKey('US', 'us_doc_amphib_fire').amphibPrep.allowedRoles
+      && !byKey('JP', 'jp_doc_amphib_support').amphibPrep.suppressHours;
+  })());
+  check('戦訓監査: 旧セーブの排他両取得是正・欠落時一括付与なし・異常ポイント正規化', (() => {
+    const f = { unlockedTechs: [], unlockedDoctrines: ['jp_doc_big_gun_decisive', 'jp_doc_carrier_mass', 'unknown_key', 'jp_doc_big_gun_decisive'], techProgress: {}, activeResearchKeys: [], techBonuses: {}, doctrine: {}, doctrinePoints: NaN };
+    tree.ensureFactionProgression(f, 'JP', 1944);
+    const g = { unlockedTechs: [], techProgress: {}, activeResearchKeys: [], techBonuses: {}, doctrine: {} };
+    tree.ensureFactionProgression(g, 'JP', 1944);
+    return f.unlockedDoctrines.length === 1 && f.doctrinePoints === 30 && g.unlockedDoctrines.length === 0;
+  })());
+  check('戦訓監査: AIは節目戦訓へ貯蓄し安い戦訓で割り込まない', (() => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'US');
+    st.eraYear = 1943;
+    const jp = st.factions.JP;
+    jp.unlockedDoctrines = ['jp_doc_asw_listening_35', 'jp_doc_escort_force_42'];
+    jp.doctrinePoints = 50; // 海上護衛総司令部75ptへ貯蓄中（安い未取得があっても買わない）
+    tree.advanceFactionResearchAndDoctrine(st, 3);
+    const saved = jp.unlockedDoctrines.length === 2 && jp.doctrinePoints > 50;
+    jp.doctrinePoints = 80;
+    tree.advanceFactionResearchAndDoctrine(st, 3);
+    return saved && jp.unlockedDoctrines.includes('jp_doc_asw_convoy');
+  })());
   const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const batavia = stG.bases.find((b) => b.id === 'jakarta');
   const beforeEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || u.manpower || 0), 0);

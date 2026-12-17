@@ -2,7 +2,7 @@
   const cui = global.SolomonCommonUI || {};
   const { $, bindAll, openModal, closeModal, isFriendlyOwner, mkSelect, mkFilterBar } = cui;
 
-  let activeTreeTab = 'weapon_naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '';
+  let activeTreeTab = 'weapon_naval', activeDoctrineBranch = 'all', selectedTreeNodeKey = null, treeNotice = '', treeScrollLeft = 0, treeScrollTop = 0;
   let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
   let activeAirFilter = 'all', activeGroundFilter = 'all', activeDockShipFilter = 'all', facilityBaseId = 'tokyo';
   let activeConvoyTab = 'sea';
@@ -391,7 +391,7 @@
       const torps = Object.values(airApi?.TORPEDO_PROFILES?.[baseSide]?.variants || {});
       extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span><b>配備航空魚雷（戦略工廠切替）:</b></span><div class="chip-row" style="margin-top:0;">${torps.map((tv) => { const dev = treeApi?.isTorpedoUnlocked ? treeApi.isTorpedoUnlocked(fState, side, tv.key) : true; return `<button type="button" class="chip ${fState.torpedoKey === tv.key ? 'active' : ''}" data-torp-key="${tv.key}" ${dev ? '' : 'disabled title="未開発"'}>${tv.short}（威力×${tv.powerMul}/命中×${tv.hitMul}）${dev ? '' : '・未開発'}</button>`; }).join('')}</div></div>`;
     } else if (activeTreeTab === 'doctrine') {
-      const branches = [['all', '全系統ハイライト', 0], ['naval_doc', '海軍砲雷・潜水戦訓', 0], ['recon_doc', '索敵・通信戦訓', 1], ['air_doc', '航空機動部隊戦訓', 2], ['amphib_doc', '陸軍・水陸両用戦訓', 6]];
+      const branches = [['all', '全系統ハイライト', 0], ['naval_doc', '海軍砲雷・潜水戦訓', 0], ['recon_doc', '索敵・通信戦訓', 1], ['air_doc', '航空機動部隊戦訓', 2], ['amphib_doc', '陸軍・水陸両用戦訓', 5]];
       extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span><b>戦訓系統フォーカス:</b></span><div class="chip-row" style="margin-top:0;">${branches.map(([br, lbl, col]) => `<button type="button" class="chip ${activeDoctrineBranch === br ? 'active' : ''}" data-doc-branch="${br}" data-scroll-col="${col}">${lbl}</button>`).join('')}</div></div>`;
     } else {
       extraCtrlHtml = `<div class="hoi-subbar hoi-extra-bar"><span style="color:#9bc5e8;">${curTabMeta.desc}</span><span style="color:#7dd3fc;">※アンロック後は「工場・備蓄」または「造船・改装」で生産・建造可能になります</span></div>`;
@@ -424,7 +424,7 @@
         if (isDoc) {
           const canBuy = !unl && !lockedByEx && prereqOk && yearOk && (fState.doctrinePoints || 0) >= n.costPts;
           const cls = `${unl ? 'unlocked' : lockedByEx ? 'excluded' : canBuy ? 'available' : ''} ${dimCls} ${selCls}`;
-          const statusTag = unl ? '[確立済]' : lockedByEx ? '[排他ロック]' : `${n.costPts}pt (${n.minYear}〜)`;
+          const statusTag = unl ? '[確立済]' : lockedByEx ? '[排他ロック]' : `${n.costPts <= 10 ? '[序盤] ' : ''}${n.costPts}pt (${n.minYear}〜)`;
           const btnHtml = unl ? '' : lockedByEx ? '<span style="font-size:9px;color:#fca5a5;">反対ルート選択済</span>' : `<button type="button" class="chip ok" style="width:100%;padding:4px;" data-doc-key="${n.key}" ${canBuy ? '' : 'disabled'}>戦訓消費で採用</button>`;
           return `<div class="hoi-node ${cls}" data-node-key="${n.key}" data-select-node="${n.key}"><div class="hoi-node-head"><span class="hoi-node-title">${n.name}</span><span class="hoi-node-tag">${statusTag}</span></div>${efBadgesHtml}<div class="hoi-node-desc">${n.desc}</div><div class="hoi-node-foot">${btnHtml}</div></div>`;
         } else {
@@ -456,6 +456,9 @@
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">[注意] 排他分岐（&gt;&lt;）トレードオフ:</b> この${isDoc ? '戦訓' : '技術'}を選択すると、対抗ルートである「<b>${details.exclusiveNames.join('・')}</b>」は永久に選択不可になります。</div>` : '';
       const kit = treeApi?.WEAPON_MOD_KITS?.[selNode.key];
       const kitHtml = kit ? `<div style="font-size:9.5px;color:#fde68a;margin-top:4px;"><b>if改修:</b> ${kit.label}（${kit.tradeoff}）生産組み込み可 ${unl ? `<button type="button" class="chip ok" style="padding:2px 8px;" data-refit-kit="${selNode.key}">現地改修（最大24・鉄鋼/アルミ消費・5T間隔）</button>` : '（開発完了で現地改修可）'}</div>` : '';
+      const prereqNames = (selNode.prereq || []).map((pk) => { const pn = nodes.find((x) => x.key === pk); const got = isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk); return `${pn ? pn.name : pk}${got ? '（達成済）' : '（未達成）'}`; });
+      const prereqHtml = prereqNames.length ? `<div style="font-size:9.5px;color:#fcd34d;margin-top:4px;"><b>前提:</b> ${prereqNames.join(' ／ ')}</div>` : '';
+      const descHtml = `<div style="font-size:9.5px;color:#cbd5e1;margin-top:4px;">${selNode.desc || ''}</div>`;
       const leadsHtml = details.leadsToNames.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:4px;"><b>派生先:</b> ${details.leadsToNames.join(' ／ ')}</div>` : '';
       const lineageHtml = details.lineageNames?.length ? `<div style="font-size:9.5px;color:#a5b4fc;margin-top:4px;"><b>系譜:</b> ${details.lineageNames.join(' ／ ')}</div>` : '';
       const isFocused = (fState.activeResearchKeys || []).includes(selNode.key);
@@ -465,22 +468,24 @@
         : (prereqOk && yearOk) ? `<button type="button" class="chip ${isFocused ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${isFocused ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
         : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
 
-      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${leadsHtml}${lineageHtml}${kitHtml}</div>`;
+      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${descHtml}${prereqHtml}${leadsHtml}${lineageHtml}${kitHtml}</div>`;
     }
 
+    const prevVp = $('hoi-tree-viewport'); if (prevVp) { treeScrollLeft = prevVp.scrollLeft || 0; treeScrollTop = prevVp.scrollTop || 0; }
     const noticeHtml = treeNotice ? `<div style="color:#ffa39e;font-weight:bold;width:100%;font-size:10px;">[警告] ${treeNotice}</div>` : '';
     const body = $('tech-modal-body');
     body.innerHTML = `<div class="hoi-subbar hoi-head-bar"><span>陣営: <b>${api.ownerLabel(side)}</b>（${strategicState.eraYear}年）｜同時研究枠: <b style="color:#7dd3fc;">${(fState.activeResearchKeys || []).length}/${maxSlots}枠</b></span><span>保有戦訓ポイント: <b style="color:#ffe58f;font-size:12px;">${Math.floor(fState.doctrinePoints || 0)} pt</b></span>${noticeHtml}</div>${bonusStripHtml}${tabBarHtml}${extraCtrlHtml}<div class="hoi-tree-viewport" id="hoi-tree-viewport"><div class="hoi-tree-stage" id="hoi-tree-stage"><svg class="hoi-svg-layer" id="hoi-svg-connectors"></svg><div class="hoi-grid" id="hoi-grid-container" style="grid-template-columns:repeat(${numCols}, 192px);">${gridCells.join('')}</div></div></div>${inspectorHtml}`;
 
     bindAll(body, 'data-hoi-tab', (k) => { activeTreeTab = k; treeNotice = ''; renderTechModal(ctxObj); });
     bindAll(body, 'data-select-node', (k, _el, e) => { if (!e?.target?.closest('button')) { selectedTreeNodeKey = k; renderTechModal(ctxObj); } });
-    bindAll(body, 'data-doc-branch', (br, el) => { activeDoctrineBranch = br; const colIdx = Number(el?.dataset?.scrollCol || 0); renderTechModal(ctxObj); const vp = $('hoi-tree-viewport'); if (vp) vp.scrollLeft = Math.max(0, colIdx * 216 - 20); });
+    bindAll(body, 'data-doc-branch', (br, el) => { activeDoctrineBranch = br; const colIdx = Number(el?.dataset?.scrollCol || 0); treeScrollLeft = Math.max(0, colIdx * 208 - 20); treeScrollTop = 0; renderTechModal(ctxObj); const vp = $('hoi-tree-viewport'); if (vp) vp.scrollLeft = treeScrollLeft; });
     bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(ctxObj); } });
     bindAll(body, 'data-doc-key', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) { treeNotice = r.reason; renderTechModal(ctxObj); return; } addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(ctxObj); });
     bindAll(body, 'data-refit-kit', (k) => { treeNotice = ''; const r = treeApi.applyFieldRefit(strategicState, side, k); if (!r.ok) treeNotice = r.reason; else addStratLog(r.summary, 'tech'); renderTechModal(ctxObj); });
     bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); ctxObj.updateAll?.(); });
 
     attachTreeDragScroll($('hoi-tree-viewport'));
+    const restoredVp = $('hoi-tree-viewport'); if (restoredVp) { restoredVp.scrollLeft = treeScrollLeft; restoredVp.scrollTop = treeScrollTop; }
     openModal('tech-modal');
     requestAnimationFrame(() => drawHoiTreeConnectors(nodes));
   }

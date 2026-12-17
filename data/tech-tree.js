@@ -257,7 +257,7 @@
   // col5護衛・補給 / col6上陸 / col7陸戦・通信。記録 docs/doctrine-tree-expansion-2026-12-17.md。
   const JP_DOCTRINE_ROWS = [
     ['jp_doc_night_torp', '夜間水雷強襲・梯形陣突撃戦術', 1935, 30, 'naval_doc', 0, 0, [], [], { formationKey: 'echelon', bonus: { torpMul: 1.06, nightHitMul: 1.06 }, amphibPrep: { nightLandingBonus: 1.13 } }, '夜間梯形陣での魚雷一斉射撃と夜襲練度を強化'],
-    ['jp_doc_floatplane_search', '水上偵察機艦隊索敵', 1935, 25, 'recon_doc', 0, 1, [], [], { recon: { floatplaneSearch: true, detectionMul: 1.03 } }, '巡洋艦・戦艦の水上偵察機を艦隊索敵の主軸とする運用を体系化（水偵艦隊の索敵線上限+1・発見率+3%）'],
+    ['jp_doc_floatplane_search', '水上偵察機艦隊索敵', 1935, 25, 'recon_doc', 0, 1, [], [], { recon: { detectionMul: 1.03 } }, '巡洋艦・戦艦の水上偵察機を艦隊索敵の主軸とする運用を体系化（発見率+3%。水偵艦隊の索敵線+1は基礎運用）'],
     ['jp_doc_long_range_gunnery_35', '連合艦隊遠距離砲撃訓練', 1935, 10, 'naval_doc', 0, 3, [], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.03 } }, '方位盤射撃と測距訓練により単縦陣の遠距離砲撃を底上げする序盤戦訓（砲撃+3%）'],
     ['jp_doc_minesweeping_35', '防備隊掃海・航路啓開訓練', 1935, 10, 'amphib_doc', 0, 5, [], [], { amphibPrep: { mineClearProb: 0.08 } }, '鎮守府防備隊・掃海隊の訓練を上陸作戦へ転用し、随伴艦の機雷掃海を可能にする序盤戦訓（掃海率8%）'],
     ['jp_doc_night_infiltration', '夜襲浸透戦術・夜間強襲揚陸訓練', 1935, 25, 'amphib_doc', 0, 6, [], [], { amphibPrep: { nightLandingBonus: 1.16, efficiencyMul: 1.02 } }, '月明・闇夜を利用した奇襲上陸と陸軍歩兵の夜襲白兵戦練度を向上'],
@@ -271,16 +271,16 @@
     ['jp_doc_two_stage_search', '二段索敵研究・索敵線配分', 1938, 40, 'recon_doc', 1, 1, ['jp_doc_floatplane_search'], [], { recon: { twoStageSearch: true } }, '総機数を配分し、第一波は遠距離、第二波（約1/3・2時間遅れ）は近距離を索敵して見逃しを減らす（戦前の索敵研究の体系化）'],
     ['jp_doc_china_landing', '大陸渡洋爆撃・敵前強襲上陸戦訓', 1938, 40, 'amphib_doc', 1, 6, ['jp_doc_night_infiltration'], [], { amphibPrep: { efficiencyMul: 1.04, suppressHours: 4 } }, '日中戦争の実戦経験に基づく上陸船団護衛と対地爆撃協同'],
     ['jp_doc_flying_boat_patrol_38', '大型飛行艇哨戒線', 1938, 35, 'recon_doc', 2, 3, ['jp_doc_floatplane_search'], [], { recon: { maxLinesBonus: 1 } }, '横浜航空隊の大型飛行艇による外洋哨戒線を艦隊索敵へ組み込む（索敵線上限+1）'],
-    ['jp_doc_army_artillery_38', '歩砲協同・河川艦砲観測戦訓', 1938, 30, 'amphib_doc', 2, 7, ['jp_doc_china_landing'], [], { amphibPrep: { efficiencyMul: 1.03 }, effect: { groundAttackMul: 1.04 } }, '大陸戦線の歩砲協同と揚子江遡航作戦の艦砲観測を上陸支援へ転用（上陸準備効率1.03・地上攻勢+4%）'],
+    ['jp_doc_army_artillery_38', '歩砲協同・河川艦砲観測戦訓', 1938, 30, 'amphib_doc', 2, 7, ['jp_doc_china_landing'], [], { effect: { groundAttackMul: 1.04 } }, '大陸戦線の歩砲協同と揚子江遡航作戦の艦砲観測を陸戦へ転用（地上攻勢+4%）'],
     ['jp_doc_carrier_mass', '航空艦隊集中運用・攻撃隊同時発進戦法', 1939, 45, 'air_doc', 1, 2, ['jp_doc_carrier_div_36'], ['jp_doc_big_gun_decisive'], { formationKey: 'double_column', bonus: { capMul: 1.05, evasionMul: 1.04 } }, '排他分岐（><）：複数空母の攻撃隊同時発進と機動部隊運用を体系化（第一航空艦隊編成1941年の前倒しif。史実では大艦巨砲と両建て）'],
-    ['jp_doc_sub_recon_39', '航空機搭載潜水艦・隠密泊地偵察戦訓', 1939, 40, 'naval_doc', 1, 4, ['jp_doc_sub_screen'], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.03 } }, '巡潜型潜水艦による敵根拠地偵察と哨戒線構築戦訓'],
+    ['jp_doc_sub_recon_39', '航空機搭載潜水艦・隠密泊地偵察戦訓', 1939, 40, 'naval_doc', 1, 4, ['jp_doc_sub_screen'], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.04 } }, '巡潜型潜水艦による敵根拠地偵察と哨戒線構築戦訓（散開陣回避+4%）'],
     ['jp_doc_torpedo_cruiser_41', '水雷戦隊・遠距離酸素魚雷斉射戦訓', 1941, 55, 'naval_doc', 2, 0, ['jp_doc_night_torp'], [], { formationKey: 'echelon', bonus: { torpMul: 1.09, nightHitMul: 1.08 } }, '軽巡・駆逐艦の九三式酸素魚雷による20km級遠距離一斉雷撃戦法（重雷装艦はその一例）'],
     ['jp_doc_underway_replenishment_41', '洋上給油・補給隊随伴訓練', 1941, 40, 'naval_doc', 3, 5, ['jp_doc_carrier_div_36'], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.04 } }, '給油艦の随伴と洋上給油手順を訓練し、補給隊を含む艦隊の散開航行練度を向上（散開陣の回避+4%）'],
     ['jp_doc_shadow_contact', '触接交代・強硬偵察', 1942, 55, 'recon_doc', 2, 1, ['jp_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, shadowEscapeMul: 0.90, maxLinesBonus: 1 } }, '触接機の交代と低空強硬偵察により追尾監視を持続（触接+2時間・被撃墜-10%・索敵線上限+1）'],
     ['jp_doc_ring_aa', '輪型陣対空防御・直掩管制改善', 1942, 65, 'air_doc', 2, 2, ['jp_doc_carrier_div_36'], [], { formationKey: 'ring', bonus: { aaMul: 1.08, capMul: 1.07 } }, '空母戦の戦訓から輪型陣防空・直掩機誘導を改善（史実の本格採用は1944年でやや前倒し）'],
     ['jp_doc_sub_attrition', '艦隊決戦漸減・大型艦狙撃ドクトリン', 1942, 55, 'naval_doc', 2, 4, ['jp_doc_sub_recon_39'], ['jp_doc_wolfpack'], { formationKey: 'dispersed', bonus: { evasionMul: 1.04 } }, '排他分岐（><）：空母・戦艦など主力艦への単艦隠密雷撃精度を重視'],
     ['jp_doc_wolfpack', '通商破壊・潜水艦群狼戦術（if路線）', 1942, 60, 'naval_doc', 2, 5, ['jp_doc_sub_recon_39'], ['jp_doc_sub_attrition'], { maxSubmarines: 3 }, '排他分岐（><）：最大3隻までの潜水隊編成と船団包囲雷撃を解禁'],
-    ['jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, 'amphib_doc', 2, 6, ['jp_doc_china_landing'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.05, suppressHours: 4 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化（戦艦の事前準備砲撃は史実例が少なくややif）'],
+    ['jp_doc_amphib_support', '逆上陸支援射撃・戦艦対地砲撃戦訓', 1942, 55, 'amphib_doc', 2, 6, ['jp_doc_china_landing'], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.05 } }, '飛行場・水際陣地砲撃の戦訓により、戦艦を含む支援砲撃と水際制圧を体系化（戦艦の事前準備砲撃は史実例が少なくややif）'],
     ['jp_doc_escort_force_42', '第一・第二海上護衛隊 船団護衛戦訓', 1942, 45, 'naval_doc', 3, 4, ['jp_doc_asw_listening_35'], [], { formationKey: 'double_column', bonus: { aswMul: 1.06 } }, '海上護衛隊の編成により船団護衛の手順と対潜警戒を標準化（複縦陣の対潜+6%。兵力は老朽艦中心で不足気味）'],
     ['jp_doc_night_air_torp_43', '夜間雷撃・吊光弾協同戦訓', 1943, 60, 'air_doc', 3, 0, ['jp_doc_ring_aa'], [], { formationKey: 'ring', bonus: { nightHitMul: 1.07, capMul: 1.08 } }, '吊光弾で敵艦を浮かび上がらせ低空雷撃する夜間航空攻撃を体系化（輪型陣の夜戦命中+7%・直掩+8%）'],
     ['jp_doc_air_defense_warning', '防空見張り・電探警戒', 1943, 65, 'recon_doc', 3, 1, ['jp_doc_shadow_contact'], [], { recon: { airDefenseDetectBonusNm: 15, scrambleMul: 1.08 } }, '見張り・電探・通信の警戒網整備で空襲探知と迎撃発進を高速化（防空探知+15nm・迎撃+8%）'],
@@ -306,14 +306,14 @@
     ['us_doc_sub_fleet_scout', '潜水艦独立哨戒・艦隊偵察', 1936, 15, 'naval_doc', 1, 7, ['us_doc_ftp142_tactical_orders'], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.02 }, recon: { shadowTurnsBonus: 1 } }, '潜水艦を艦隊前方へ独立展開し、偵察と接触報告を担わせる（触接+1時間・散開陣回避+2%。戦前の米国潜水艦思想は通商破壊より艦隊偵察）'],
     ['us_doc_fleet_problem_cv', 'フリート・プロブレム演習・空母独立運用戦訓', 1937, 35, 'air_doc', 0, 2, [], [], { formationKey: 'double_column', bonus: { capMul: 1.04 } }, '戦艦戦列から空母機動部隊を分離運用する大演習戦訓'],
     ['us_doc_destroyer_screen', '駆逐艦スクリーン警戒幕', 1937, 20, 'naval_doc', 1, 5, ['us_doc_ftp142_tactical_orders'], [], { formationKey: 'double_column', bonus: { aswMul: 1.04, aaMul: 1.03 } }, '駆逐艦の警戒幕配置と対潜・対空警戒、艦隊運動への追随を標準化（複縦陣対潜+4%・対空+3%）'],
-    ['us_doc_amphib_fire', '海兵隊水陸両用・事前艦砲支援ドクトリン', 1938, 35, 'amphib_doc', 0, 6, [], [], { amphibPrep: { allowedRoles: ['DD', 'CL', 'CA', 'BB'], efficiencyMul: 1.11, mineClearProb: 0.18, suppressHours: 5 } }, '観測機連携による戦艦・巡洋艦の事前準備砲撃と掃海艦随伴を標準化（上陸準備効率1.11・掃海率18%）'],
+    ['us_doc_amphib_fire', '海兵隊水陸両用・事前艦砲支援ドクトリン', 1938, 35, 'amphib_doc', 0, 6, [], [], { amphibPrep: { efficiencyMul: 1.11, mineClearProb: 0.18, suppressHours: 5 } }, '観測機連携による戦艦・巡洋艦の事前準備砲撃と掃海艦随伴を標準化（上陸準備効率1.11・掃海率18%）'],
     ['us_doc_underway_replenishment', '洋上給油・艦隊随伴補給', 1939, 25, 'naval_doc', 1, 3, ['us_doc_ftp142_tactical_orders'], [], { formationKey: 'double_column', bonus: { aswMul: 1.06 } }, '給油艦との並行給油を艦隊運用に組み込み、護衛艦の警戒幕を途切れさせない（複縦陣対潜+6%）'],
     ['us_doc_carrier_deck_cycle', '空母甲板作業循環・直掩交代', 1939, 25, 'air_doc', 2, 2, ['us_doc_fleet_problem_cv'], [], { formationKey: 'double_column', bonus: { capMul: 1.06 } }, '発艦・収容・再武装・給油の甲板作業を循環させ、直掩の交代を途切れさせない（複縦陣直掩+6%）'],
     ['us_doc_two_stage_search', '哨戒線交代・再索敵', 1941, 40, 'recon_doc', 1, 1, ['us_doc_scout_bombing'], [], { recon: { twoStageSearch: true } }, '総機数を配分し、第一波は遠距離、第二波（約1/3・2時間遅れ）は近距離を索敵する哨戒線交代で見逃しを減らす'],
     ['us_doc_fdo_ring', 'FDO戦闘機管制・輪型陣防空', 1942, 40, 'air_doc', 1, 2, ['us_doc_fleet_problem_cv'], [], { formationKey: 'ring', bonus: { aaMul: 1.08, capMul: 1.10 } }, 'レーダー誘導による直掩戦闘機管制と空母輪型陣防空の確立'],
     ['us_doc_sub_war_patrol', '無制限潜水艦作戦・通商路封鎖ドクトリン', 1942, 45, 'naval_doc', 1, 4, [], [], { formationKey: 'dispersed', bonus: { evasionMul: 1.03 } }, '日本本土〜南方資源航路への長距離潜水艦哨戒ドクトリン'],
     ['us_doc_convoy_escort_system', '船団護衛・航路統制体制', 1942, 35, 'naval_doc', 2, 5, ['us_doc_destroyer_screen'], [], { formationKey: 'double_column', bonus: { aswMul: 1.10, evasionMul: 1.04 } }, '船団編成・航路統制・護衛群と航空哨戒の連携を制度化（複縦陣対潜+10%・回避+4%。1942年前半の被害を経た制度）'],
-    ['us_doc_shadow_contact', '触接・報告統制', 1942, 50, 'recon_doc', 2, 7, ['us_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2, detectionMul: 1.03 } }, '触接報告の標準化と交代運用で追尾監視を持続（触接+2時間・発見率+3%）'],
+    ['us_doc_shadow_contact', '触接・報告統制', 1942, 50, 'recon_doc', 2, 7, ['us_doc_two_stage_search'], [], { recon: { shadowTurnsBonus: 2 } }, '触接報告の標準化と交代運用で追尾監視を持続（触接+2時間）'],
     ['us_doc_radar_gunnery', 'Mk8射撃電探・夜間先制射撃ドクトリン', 1943, 55, 'naval_doc', 1, 0, ['us_doc_battleline_gun'], [], { formationKey: 'line_ahead', bonus: { gunMul: 1.07, nightHitMul: 1.12 }, radarFirstStrikeProb: 0.35 }, '夜戦の戦訓を反映し、射撃用電探測距による夜間先制砲撃を徹底'],
     ['us_doc_taskforce_multi', '高速空母任務部隊集中打撃', 1943, 70, 'air_doc', 2, 1, ['us_doc_fdo_ring'], ['us_doc_dispersed_raids'], { formationKey: 'ring', bonus: { aaMul: 1.14, capMul: 1.13, evasionMul: 1.04 } }, '排他分岐（><）：空母群を集中運用し、圧倒的防空傘と同時集中打撃を行う主力決戦ドクトリン（史実では分散運用と両立したif的選択）'],
     ['us_doc_dispersed_raids', '分散機動部隊・広域同時制圧ドクトリン', 1943, 70, 'air_doc', 2, 3, ['us_doc_fdo_ring'], ['us_doc_taskforce_multi'], { formationKey: 'dispersed', bonus: { capMul: 1.09, evasionMul: 1.07 } }, '排他分岐（><）：複数海域へ機動部隊を分散展開し、敵の防衛網を同時に麻痺させる広域制圧ドクトリン（史実では集中運用と両立したif的選択）'],
@@ -504,15 +504,24 @@
         .filter((t) => t.minYear < eraYear && !t.mutuallyExclusive?.length)
         .map((t) => t.key);
     }
-    if (!Array.isArray(factionState.unlockedDoctrines)) {
-      factionState.unlockedDoctrines = (DOCTRINE_TREE_DEFS[baseSide] || [])
-        .filter((d) => d.minYear < eraYear && !d.mutuallyExclusive?.length)
-        .map((d) => d.key);
+    // 戦訓は欠落セーブでも一括無料付与しない（空配列から通常取得）。
+    if (!Array.isArray(factionState.unlockedDoctrines)) factionState.unlockedDoctrines = [];
+    {
+      const docDefs = DOCTRINE_TREE_DEFS[baseSide] || [];
+      const docByKey = new Map(docDefs.map((n) => [n.key, n]));
+      const keptDocExclusive = new Set();
+      factionState.unlockedDoctrines = docDefs
+        .filter((n) => factionState.unlockedDoctrines.includes(n.key))
+        .map((n) => n.key)
+        .filter((k) => {
+          if ((docByKey.get(k).mutuallyExclusive || []).some((ex) => keptDocExclusive.has(ex))) return false;
+          keptDocExclusive.add(k); return true;
+        });
     }
     if (!factionState.techProgress || typeof factionState.techProgress !== 'object') factionState.techProgress = {};
     if (!Array.isArray(factionState.activeResearchKeys)) factionState.activeResearchKeys = [];
-    if (typeof factionState.doctrinePoints !== 'number') factionState.doctrinePoints = eraYear >= 1942 ? 30 : 0;
-    if (typeof factionState.trainingDoctrinePointsEarned !== 'number') factionState.trainingDoctrinePointsEarned = 0;
+    if (!Number.isFinite(factionState.doctrinePoints) || factionState.doctrinePoints < 0) factionState.doctrinePoints = eraYear >= 1942 ? 30 : 0;
+    if (!Number.isFinite(factionState.trainingDoctrinePointsEarned) || factionState.trainingDoctrinePointsEarned < 0) factionState.trainingDoctrinePointsEarned = 0;
     // 旧セーブ移行: 基礎ノードで解禁されていた系譜兵器は新設の兵器ノードへ引き継ぐ。
     const LEGACY_GRANTS = {
       jp_air_kate_mavis: ['jp_wpn_kate'], jp_air_val_1939: ['jp_wpn_val'], jp_air_1940: ['jp_wpn_zero_21', 'jp_wpn_betty'],
@@ -698,7 +707,7 @@
       if (!(factionState.unlockedDoctrines || []).includes(node.key)) return;
       if (node.formationKey && node.bonus) {
         const cur = fb[node.formationKey] || {}, next = { ...cur };
-        Object.entries(node.bonus).forEach(([bk, val]) => { next[bk] = Math.max(cur[bk] || 1, val); });
+        Object.entries(node.bonus).forEach(([bk, val]) => { next[bk] = Math.min(DOCTRINE_BALANCE.maxFormationBonus, Math.max(cur[bk] || 1, val)); });
         fb[node.formationKey] = next;
       }
       if (node.amphibPrep) {
@@ -850,13 +859,13 @@
         lines.push({
           cat: '上陸作戦解禁',
           label: '上陸準備砲撃への参加可能艦種拡大',
-          detail: `対応艦種: ${roleNames}（従来は戦艦・空母の支援砲撃に制限あり）`,
+          detail: `対応艦種: ${roleNames}（この戦訓で参加可能になる艦種を含む）`,
           isUpgrade: true
         });
       }
       const apParts = [];
       if (ap.efficiencyMul) apParts.push(`水際制圧効率 ×${ap.efficiencyMul.toFixed(2)}`);
-      if (ap.mineClearProb) apParts.push(`随伴駆逐艦の機雷掃海率 ${Math.round(ap.mineClearProb * 100)}%`);
+      if (ap.mineClearProb) apParts.push(`随伴艦の機雷掃海率 ${Math.round(ap.mineClearProb * 100)}%`);
       if (ap.suppressHours) apParts.push(`陣地制圧持続 ${ap.suppressHours}時間`);
       if (ap.nightLandingBonus) apParts.push(`夜間強襲上陸の被害軽減 +${Math.round((ap.nightLandingBonus - 1) * 100)}%`);
       if (apParts.length) {
@@ -879,7 +888,7 @@
         cat: '潜水艦隊編成',
         label: '1潜水艦隊あたりの同時編成上限隻数',
         detail: node.maxSubmarines > 1
-          ? `単艦行動制限を解除し、最大 ${node.maxSubmarines}隻 までの潜水隊（群狼同時雷撃）を編成可能`
+          ? `単艦行動制限を解除し、最大 ${node.maxSubmarines}隻 までの潜水隊（協同同時雷撃）を編成可能`
           : '単艦広域散開哨戒ドクトリンを確立（上限1隻）',
         isUpgrade: node.maxSubmarines > 1
       });
@@ -888,8 +897,8 @@
       const r = node.recon, parts = [];
       if (r.detectionMul) parts.push(`発見率 +${Math.round((r.detectionMul - 1) * 100)}%`);
       if (r.maxLinesBonus) parts.push(`索敵線上限 +${r.maxLinesBonus}`);
-      if (r.floatplaneSearch) parts.push('水偵艦隊の索敵線上限 +1');
-      if (r.twoStageSearch) parts.push('二段索敵（第一波遠距離・第二波近距離）');
+      if (r.floatplaneSearch) parts.push('水偵艦隊の索敵線 +1');
+      if (r.twoStageSearch) parts.push('二波索敵（第一波遠距離・第二波近距離）');
       if (r.shadowTurnsBonus) parts.push(`触接持続 +${r.shadowTurnsBonus}時間`);
       if (r.shadowEscapeMul) parts.push(`触接機の被撃墜 ${Math.round((r.shadowEscapeMul - 1) * 100)}%`);
       if (r.nightRecon) parts.push('夜間索敵可');
@@ -1159,7 +1168,11 @@
     }
     if ((doc.maxSubmarines || 1) > 1) items.push({ label: '潜水隊編成上限', value: `${doc.maxSubmarines}隻` });
     const rd = factionState.reconDoctrine || doc.recon;
-    if (rd) items.push({ label: '偵察ドクトリン', value: `第${rd.stage || 1}段階 ${rd.stageLabel || '初期索敵'}（索敵線最大${5 + (rd.maxLinesBonus || 0)}線${rd.twoStageSearch ? '・二段索敵可' : ''}${rd.nightRecon ? '・夜間索敵可' : ''}）` });
+    if (rd) items.push({ label: '偵察ドクトリン', value: `第${rd.stage || 1}段階 ${rd.stageLabel || '初期索敵'}（索敵線最大${5 + (rd.maxLinesBonus || 0) + (rd.floatplaneSearch ? 1 : 0)}線${rd.floatplaneSearch ? '・水偵艦隊含む' : ''}${rd.twoStageSearch ? '・二波索敵可' : ''}${rd.nightRecon ? '・夜間索敵可' : ''}）` });
+    const fbMax = Math.max(1, ...Object.values(doc.formationBonuses || {}).flatMap((b) => Object.values(b || {})));
+    if (fbMax > 1) items.push({ label: '戦訓陣形補正', value: `最大${fmtPct(fbMax)}` });
+    if (doc.amphibPrep) items.push({ label: '上陸準備', value: `効率×${(doc.amphibPrep.efficiencyMul || 1).toFixed(2)}・掃海${Math.round((doc.amphibPrep.mineClearProb || 0) * 100)}%` });
+    if ((doc.radarFirstStrikeProb || 0) > (DOCTRINE_BALANCE.baseRadarFirstStrikeProb[baseSide] ?? 0.05)) items.push({ label: '夜間電探先制', value: `${Math.round(doc.radarFirstStrikeProb * 100)}%` });
     if (tb.nukeUnlocked) items.push({ label: '決戦兵器', value: '原子爆弾配備済' });
     else if (tb.nukeSealed) items.push({ label: '決戦兵器', value: '原子爆弾は封印中（研究のみ）' });
 
@@ -1540,19 +1553,29 @@
 
       if (!isAI) fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.04).toFixed(2)); // プレイヤーにも定常取得
       if (isAI) {
-        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.12 * (RESEARCH_SPEED[side] ?? 0.4)).toFixed(2));
-        // AIは取得可能なうち最も安い戦訓から取る（序盤10pt級が後回しにならず、
-        // 階段式の効果を順に積み上げる。定義順依存を避ける）。
-        const nextDoc = (DOCTRINE_TREE_DEFS[baseSide] || [])
+        fState.doctrinePoints = Number(((fState.doctrinePoints || 0) + elapsedDays * 0.18 * (RESEARCH_SPEED[side] ?? 0.4)).toFixed(2));
+        // AI戦訓取得: 序盤10pt級は安い順に取りつつ、高額節目（65pt以上・艦艇解禁）へ
+        // 貯蓄する。安い新規ノードの割り込みで節目が押し出されないよう、節目が
+        // 取得可能条件を満たして未払いの間は、所持40pt以上で安い戦訓の購入を止める。
+        const docCandidates = (DOCTRINE_TREE_DEFS[baseSide] || [])
           .filter((n) =>
             !(fState.unlockedDoctrines || []).includes(n.key) &&
             !isNodeLockedByExclusion(fState, n) &&
-            !(baseSide === 'JP' && (n.key === 'jp_doc_wolfpack' || n.key === 'jp_doc_big_gun_decisive')) &&
+            !(side === 'JP' && (n.key === 'jp_doc_wolfpack' || n.key === 'jp_doc_big_gun_decisive')) &&
             eraYear >= n.minYear &&
-            (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk)) &&
-            (fState.doctrinePoints || 0) >= n.costPts
-          )
-          .sort((a, b) => (a.costPts - b.costPts) || (a.tier - b.tier) || (a.minYear - b.minYear))[0];
+            (n.prereq || []).every((pk) => (fState.unlockedDoctrines || []).includes(pk))
+          );
+        const isMilestone = (n) => n.costPts >= 65 || (n.unlockHulls || []).length > 0;
+        const affordable = docCandidates.filter((n) => (fState.doctrinePoints || 0) >= n.costPts);
+        const savingForMilestone = docCandidates.some((n) => isMilestone(n) && (fState.doctrinePoints || 0) < n.costPts)
+          && (fState.doctrinePoints || 0) >= 40
+          && !affordable.some(isMilestone);
+        // 排他分岐の同点は陣営で割る（米は集中、英豪蘭仏中は分散を優先）。
+        const exclusivePref = ['UK', 'AU', 'NL', 'FR', 'CN', 'CCP'].includes(side) ? 'us_doc_dispersed_raids' : 'us_doc_taskforce_multi';
+        const nextDoc = savingForMilestone ? null : affordable
+          .sort((a, b) => ((isMilestone(b) ? 1 : 0) - (isMilestone(a) ? 1 : 0))
+            || ((b.key === exclusivePref ? 1 : 0) - (a.key === exclusivePref ? 1 : 0))
+            || (a.costPts - b.costPts) || (a.tier - b.tier) || (a.minYear - b.minYear))[0];
         if (nextDoc) {
           fState.doctrinePoints = Math.max(0, Number((fState.doctrinePoints - nextDoc.costPts).toFixed(2)));
           fState.unlockedDoctrines.push(nextDoc.key);
