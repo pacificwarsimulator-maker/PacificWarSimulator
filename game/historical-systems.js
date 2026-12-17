@@ -1393,29 +1393,43 @@ mob.skilled=Math.max(0,(mob.skilled||0)-(check.skilledNeed||0));
 }
 return check;
 }
-function startBaseExpansion(state,base,kind) {
+function baseExpansionQuote(state,base,kind) {
 ensureHistoricalSystems(state);
-if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。'};
-if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))return{ok:false,reason:'内陸拠点では港湾拡張できません（河川港は拡張可）。'}; if(kind==='airfield'&&base.maxAirType&&base.maxAirType!=='airfield')return{ok:false,reason:'この拠点は水上機専用泊地で、滑走路は建設できません。'}; const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
+if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。',blockers:['拡張対象がありません。']};
+const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;
 const max=kind==='port'?(base.riverPort?3:Math.max(cur,terrainCap)):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
-if (cur>=max) return {ok:false,reason:`${base.short}の${kind==='port'?'港湾':'飛行場'}は最大Lv${max}です。`};
-if (!Array.isArray(state.facilityQueue)) state.facilityQueue=[];
-if (state.facilityQueue.some(q=>q.baseId===base.id&&q.kind==='baseExpansion'&&q.expansionKind===kind)) return {ok:false,reason:'同じ拡張工事が進行中です。'};
 const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
 const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
-if (cur>=2 && engineers<500) return {ok:false,reason:'大規模拡張には工兵・設営部隊500名以上を現地へ輸送する必要があります。'};
-const needCement=180+cur*140, needIron=120+cur*100;
-if ((base.cement||0)<needCement||(base.iron||0)<needIron) return {ok:false,reason:`建設資材不足（セメント${needCement}・鉄鋼${needIron}）。`};
-const labor=consumeManpower(state,base.owner,{manpower:500+cur*350,skilled:100+cur*70});
-if(!labor.ok)return{ok:false,reason:`建設労働力不足（${labor.reason}）`};
-base.cement-=needCement; base.iron-=needIron;
-const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?(usTotalWar(state)?1.45:1.15):1; // シービー本格投入は総動員条件
+const cost={cement:180+cur*140,iron:120+cur*100,manpower:500+cur*350,skilled:100+cur*70};
+cost.materialEquivalent=cost.cement+cost.iron;
+const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?(usTotalWar(state)?1.45:1.15):1;
 const days=Math.max(45,Math.round((150+cur*90)/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
+const mob=state.historical?.mobilization?.[base.owner]||{};const blockers=[];
+if(kind==='port'&&(base.isPort===false||(base.canLand===false&&!base.riverPort)))blockers.push('内陸拠点では港湾拡張できません（河川港は拡張可）。');
+if(kind==='airfield'&&base.maxAirType&&base.maxAirType!=='airfield')blockers.push('この拠点は水上機専用泊地で、滑走路は建設できません。');
+if(cur>=max)blockers.push(`${base.short}の${kind==='port'?'港湾':'飛行場'}は最大Lv${max}です。`);
+if((state.facilityQueue||[]).some(q=>q.baseId===base.id&&q.kind==='baseExpansion'&&q.expansionKind===kind))blockers.push('同じ拡張工事が進行中です。');
+if(cur>=2&&engineers<500)blockers.push(`大規模拡張には工兵・設営部隊500名以上が必要です（現地${Math.round(engineers)}名）。`);
+if((base.cement||0)<cost.cement)blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement||0)}・あと${cost.cement-Math.round(base.cement||0)}）`);
+if((base.iron||0)<cost.iron)blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron||0)}・あと${cost.iron-Math.round(base.iron||0)}）`);
+if((mob.manpower||0)<cost.manpower)blockers.push(`人的資源不足（必要${cost.manpower}名・現在${Math.round(mob.manpower||0)}名）`);
+if((mob.skilled||0)<cost.skilled)blockers.push(`熟練工不足（必要${cost.skilled}名・現在${Math.round(mob.skilled||0)}名）`);
+const targetLv=kind==='airfield'&&base.airType!=='airfield'?Math.max(1,cur):cur+1;
+return{ok:!blockers.length,reason:blockers[0]||'',blockers,kind,cur,max,targetLv,days,cost,engineers,
+stock:{cement:Math.round(base.cement||0),iron:Math.round(base.iron||0),manpower:Math.round(mob.manpower||0),skilled:Math.round(mob.skilled||0)}};
+}
+function startBaseExpansion(state,base,kind) {
+const quote=baseExpansionQuote(state,base,kind);
+if(!quote.ok)return{ok:false,reason:quote.reason,quote};
+if (!Array.isArray(state.facilityQueue)) state.facilityQueue=[];
+const labor=consumeManpower(state,base.owner,{manpower:quote.cost.manpower,skilled:quote.cost.skilled});
+if(!labor.ok)return{ok:false,reason:`建設労働力不足（${labor.reason}）`,quote};
+base.cement-=quote.cost.cement; base.iron-=quote.cost.iron;
 const job={id:nextFormationId('baseexp'),kind:'baseExpansion',expansionKind:kind,baseId:base.id,baseShort:base.short,owner:base.owner,
-label:`${kind==='port'?(base.riverPort?'河川港':'港湾'):(base.airType!=='airfield'?'飛行場新設（水上機・不時着場からの転換）':'飛行場')} Lv.${kind==='airfield'&&base.airType!=='airfield'?Math.max(1,cur):cur+1}`,targetLv:kind==='airfield'&&base.airType!=='airfield'?Math.max(1,cur):cur+1,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
+label:`${kind==='port'?(base.riverPort?'河川港':'港湾'):(base.airType!=='airfield'?'飛行場新設（水上機・不時着場からの転換）':'飛行場')} Lv.${quote.targetLv}`,targetLv:quote.targetLv,daysLeft:quote.days,totalDays:quote.days,cost:{cement:quote.cost.cement,iron:quote.cost.iron,manpower:quote.cost.manpower,skilled:quote.cost.skilled,materialEquivalent:quote.cost.materialEquivalent}};
 state.facilityQueue.push(job);
-return {ok:true,job};
+return {ok:true,job,quote};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
 if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?3:5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
@@ -2095,13 +2109,25 @@ base.landRoutes.forEach(lr=>{const rw=defsById.get(lr.railwayId)||byPair.get(`${
 return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
 function demolishRailway(state,baseId,railwayId){const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const route=(base.landRoutes||[]).find(lr=>lr.railwayId===railwayId);if(!route?.chokepoint)return{ok:false,reason:'破壊できる要衝区間ではありません。'};const can=(base.groundUnits||[]).some(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||global.SolomonGround?.getUnitBranchProfile?.(u)?.hasArtillery));if(!can)return{ok:false,reason:'橋梁破壊には工兵または砲兵が必要です。'};ensureRailways(state)[railwayId].condition=0;return{ok:true,summary:`${route.name}の要衝を破壊し、不通にしました。`};}
+const RAIL_REPAIR={cementPerTurn:10,ironPerTurn:5,rate:14,priorityRate:22,engineers:500};
+// 復旧見積もり: ボタン表示と実処理（processRailways）で同じ定数を使う
+function railwayRepairQuote(state,baseId,railwayId){const base=(state?.bases||[]).find(b=>b.id===baseId);const condition=railwayCondition(state,railwayId);
+const isPriority=state?.historical?.railwayRepairPriority===railwayId;const rate=RAIL_REPAIR.priorityRate;
+const turns=condition>=100?0:Math.ceil((100-condition)/rate);
+const engineersHere=base?engineerManpower(base,base.owner):0;
+const blockers=[];if(condition<100){if(engineersHere<RAIL_REPAIR.engineers)blockers.push(`工兵不足（必要${RAIL_REPAIR.engineers}名・現地${Math.round(engineersHere)}名）`);
+if(base&&(base.cement||0)<RAIL_REPAIR.cementPerTurn)blockers.push(`セメント不足（必要${RAIL_REPAIR.cementPerTurn}/ターン・現在${Math.round(base.cement||0)}）`);
+if(base&&(base.iron||0)<RAIL_REPAIR.ironPerTurn)blockers.push(`鉄鋼不足（必要${RAIL_REPAIR.ironPerTurn}/ターン・現在${Math.round(base.iron||0)}）`);}
+return{ok:condition<100&&!blockers.length,condition,turns,rate,isPriority,engineersRequired:RAIL_REPAIR.engineers,engineersHere,
+costPerTurn:{cement:RAIL_REPAIR.cementPerTurn,iron:RAIL_REPAIR.ironPerTurn},
+totalCost:{cement:RAIL_REPAIR.cementPerTurn*turns,iron:RAIL_REPAIR.ironPerTurn*turns},blockers,reason:blockers[0]||''};}
 function processRailways(state,logs){const railways=ensureRailways(state),defs=allRailwayDefs(state);
 // 工兵は総量配分: 拠点ごとに工兵兵力を予算化し、1路線の復旧で500名分を消費する
 // （同じ工兵部隊が無制限に複数路線を同時復旧しない。優先路線を先に処理する）
 const engineerBudget=new Map();
 const budgetOf=(b)=>{if(!engineerBudget.has(b.id))engineerBudget.set(b.id,engineerManpower(b,b.owner));return engineerBudget.get(b.id);};
 [...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
-if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=500&&(b.cement||0)>=10&&(b.iron||0)>=5);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-500);repairBase.cement-=10;repairBase.iron-=5;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?22:14));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
+if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
 const NEW_LINE_CANDIDATES=[
@@ -2113,41 +2139,69 @@ const NEW_LINE_CANDIDATES=[
 {from:'xian',to:'zhengzhou',name:'隴海線短絡（西安—鄭州）',gauge:'standard',via:[[34.8,110.5],[34.7,112.0]]},
 {from:'mukden',to:'beiping',name:'京奉線（奉天—山海関—北平）',gauge:'standard',via:[[41.5,122.6],[41.2,121.9],[41.10,121.13],[40.7,120.9],[40.3,120.3],[40.00,119.77],[39.7,119.0],[39.4,118.2],[39.3,117.4],[39.7,116.9]]},
 {from:'sapporo',to:'ominato',name:'函館本線・青函連絡（札幌—大湊）',gauge:'standard',seaCrossing:true,via:[[42.8,141.2],[41.9,141.3]]}];
+function railwayConstructionQuote(state,baseId,kind,target,opts={}){const h=ensureHistoricalSystems(state);ensureRailways(state);
+const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。',blockers:['拠点が見つかりません。']};
+const owner=opts.owner||base.owner;const friendly=(b)=>b&&(b.owner===owner||b.accessOwner===owner||isAlliedPair(owner,b.owner,state));
+if(!['double','regauge','upgrade','newRoad','newRail'].includes(kind))return{ok:false,reason:'工事種別が不正です。',blockers:['工事種別が不正です。']};
+let railwayId=null,targetBase=null,def=null;const fatal=(reason)=>({ok:false,reason,blockers:[reason],kind,baseId,owner});
+if(['double','regauge','upgrade'].includes(kind)){railwayId=target;def=allRailwayDefs(state).find(r=>r.id===railwayId);if(!def)return fatal('対象路線がありません。');
+if(def.from!==baseId&&def.to!==baseId)return fatal('対象路線がこの拠点に接続していません。');
+if((def.openedYear||0)>(state.eraYear||1935))return fatal('未開通路線は工事できません。');
+targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId]||{};
+if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return fatal('複線化できる単線鉄道ではありません。');
+if(kind==='regauge'&&(rec.kind!=='railway'||!['metre','narrow'].includes(rec.gauge)))return fatal('改軌対象ではありません（広軌・標準軌は対象外）。');
+if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return fatal('鉄道化できる公路・連絡路ではありません。');}
+else{targetBase=(state.bases||[]).find(b=>b.id===target);def=NEW_LINE_CANDIDATES.find(c=>(c.from===baseId&&c.to===target)||(c.to===baseId&&c.from===target));
+if(!targetBase||!def)return fatal('新線候補ではありません。');
+if(def.seaCrossing&&kind==='newRail')return fatal('津軽海峡を跨ぐため新線鉄道は建設できません（青函連絡船・港湾整備として公路扱いのみ可能です）。');
+if((base.landRoutes||[]).some(lr=>lr.to===target))return fatal('すでに接続されています。');railwayId=`${def.from}|${def.to}`;}
+if(!targetBase)return fatal('相手拠点が見つかりません。');
+const nm=Math.max(60,Math.round(Math.hypot((base.lat-targetBase.lat)*60,(base.lon-targetBase.lon)*48)));
+const costMul={double:1,regauge:0.75,upgrade:1.15,newRoad:0.7,newRail:1.5}[kind]||1;
+const cost={cement:Math.round(nm*1.1*costMul),iron:Math.round(nm*1.5*costMul),
+manpower:opts.waiveEngineers?0:Math.round(nm*1.8*costMul),skilled:opts.waiveEngineers?0:Math.round(nm*0.35*costMul)};
+cost.materialEquivalent=cost.cement+cost.iron; // 資金相当の目安（別途消費はしない資材換算）
+const localEngineers=engineerManpower(base,owner);
+const days=opts.daysOverride||Math.max(60,Math.round(nm*(kind==='newRail'?1.5:kind==='double'?0.9:0.75)/(1+Math.min(0.6,localEngineers/5000))));
+const engineers=(state.bases||[]).filter(b=>b.owner===owner||b.accessOwner===owner).reduce((a,b)=>a+engineerManpower(b,owner),0);
+const maxConcurrent=Math.min(4,1+Math.floor(engineers/8000)+((h.mobilization[owner]?.steelAllocation?.army||0)>=0.22?1:0));
+const concurrent=(state.facilityQueue||[]).filter(q=>q.kind==='railwayConstruction'&&q.owner===owner).length;
+const mob=h.mobilization[owner]||{};const blockers=[];
+if(!friendly(base))blockers.push('起点拠点が自軍・同盟・使用権下にありません。');
+if(!friendly(targetBase))blockers.push('相手拠点が自軍・同盟・使用権下にありません。');
+if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===railwayId))blockers.push('同じ路線の工事が進行中です。');
+if(!opts.waiveEngineers&&localEngineers<500)blockers.push(`工兵不足（必要500名以上・現地${Math.round(localEngineers)}名）`);
+if(concurrent>=maxConcurrent)blockers.push(`同時鉄道工事の上限（${maxConcurrent}件）に達しています。工兵と陸軍向け鉄鋼配分を増やしてください。`);
+if((base.cement||0)<cost.cement)blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement||0)}・あと${cost.cement-Math.round(base.cement||0)}）`);
+if((base.iron||0)<cost.iron)blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron||0)}・あと${cost.iron-Math.round(base.iron||0)}）`);
+if(cost.manpower>0&&(mob.manpower||0)<cost.manpower)blockers.push(`人的資源不足（必要${cost.manpower}名・現在${Math.round(mob.manpower||0)}名）`);
+if(cost.skilled>0&&(mob.skilled||0)<cost.skilled)blockers.push(`熟練工不足（必要${cost.skilled}名・現在${Math.round(mob.skilled||0)}名）`);
+const label={double:'複線化',regauge:'改軌',upgrade:'鉄道化',newRoad:'新線公路建設',newRail:'新線鉄道建設'}[kind]+` ${base.short}—${targetBase.short}`;
+return{ok:!blockers.length,reason:blockers[0]||'',blockers,kind,baseId,targetBaseId:targetBase.id,railwayId,owner,label,nm,days,cost,
+engineersRequired:opts.waiveEngineers?0:500,localEngineers,concurrent,maxConcurrent,
+stock:{cement:Math.round(base.cement||0),iron:Math.round(base.iron||0),manpower:Math.round(mob.manpower||0),skilled:Math.round(mob.skilled||0)}};}
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];
-(base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)out.push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
-if(rec.kind==='railway'&&['metre','narrow'].includes(rec.gauge))out.push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
-if(rec.kind==='road'&&!/連絡船|水運/.test(lr.name||''))out.push({kind:'upgrade',railwayId:lr.railwayId,targetBaseId:lr.to,label:`鉄道化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});});
+const push=(c)=>{c.quote=railwayConstructionQuote(state,baseId,c.kind,c.railwayId||c.targetBaseId);out.push(c);};
+(base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
+if(rec.kind==='railway'&&['metre','narrow'].includes(rec.gauge))push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
+if(rec.kind==='road'&&!/連絡船|水運/.test(lr.name||''))push({kind:'upgrade',railwayId:lr.railwayId,targetBaseId:lr.to,label:`鉄道化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});});
 NEW_LINE_CANDIDATES.filter(c=>!c.legacyOnly&&(c.from===baseId||c.to===baseId)).forEach(c=>{const peer=c.from===baseId?c.to:c.from;const peerBase=(state.bases||[]).find(b=>b.id===peer);
 // 相手拠点が敵所有の間は新線候補を出さない（自軍・同盟・使用権下のみ）
 const friendlyPeer=peerBase&&(peerBase.owner===base.owner||peerBase.accessOwner===base.owner||isAlliedPair(base.owner,peerBase.owner,state));
 if(friendlyPeer&&!(base.landRoutes||[]).some(lr=>lr.to===peer)){
-if(c.seaCrossing){out.push({kind:'newRoad',targetBaseId:peer,label:`青函連絡船・港湾整備: ${peerBase.short}（海峡のため鉄道は建設不可）`});}
-else{out.push({kind:'newRoad',targetBaseId:peer,label:`新線公路: ${peerBase.short}`});out.push({kind:'newRail',targetBaseId:peer,label:`新線鉄道: ${peerBase.short}`});}}});
+if(c.seaCrossing){push({kind:'newRoad',targetBaseId:peer,label:`青函連絡船・港湾整備: ${peerBase.short}（海峡のため鉄道は建設不可）`});}
+else{push({kind:'newRoad',targetBaseId:peer,label:`新線公路: ${peerBase.short}`});push({kind:'newRail',targetBaseId:peer,label:`新線鉄道: ${peerBase.short}`});}}});
 return out;}
-function startRailwayConstruction(state,baseId,kind,target,opts={}){const h=ensureHistoricalSystems(state);ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。'};const owner=opts.owner||base.owner;
-const friendly=(b)=>b&&(b.owner===owner||b.accessOwner===owner||isAlliedPair(owner,b.owner,state));
-if(!['double','regauge','upgrade','newRoad','newRail'].includes(kind))return{ok:false,reason:'工事種別が不正です。'};let railwayId=null,targetBase=null,def=null;
-if(['double','regauge','upgrade'].includes(kind)){railwayId=target;def=allRailwayDefs(state).find(r=>r.id===railwayId);if(!def)return{ok:false,reason:'対象路線がありません。'};if(def.from!==baseId&&def.to!==baseId)return{ok:false,reason:'対象路線がこの拠点に接続していません。'};if((def.openedYear||0)>(state.eraYear||1935))return{ok:false,reason:'未開通路線は工事できません。'};targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId];if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return{ok:false,reason:'複線化できる単線鉄道ではありません。'};if(kind==='regauge'&&(rec.kind!=='railway'||!['metre','narrow'].includes(rec.gauge)))return{ok:false,reason:'改軌対象ではありません（広軌・標準軌は対象外）。'};if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return{ok:false,reason:'鉄道化できる公路・連絡路ではありません。'};}
-else{targetBase=(state.bases||[]).find(b=>b.id===target);def=NEW_LINE_CANDIDATES.find(c=>(c.from===baseId&&c.to===target)||(c.to===baseId&&c.from===target));if(!targetBase||!def)return{ok:false,reason:'新線候補ではありません。'};if(def.seaCrossing&&kind==='newRail')return{ok:false,reason:'津軽海峡を跨ぐため新線鉄道は建設できません（青函連絡船・港湾整備として公路扱いのみ可能です）。'};if((base.landRoutes||[]).some(lr=>lr.to===target))return{ok:false,reason:'すでに接続されています。'};railwayId=`${def.from}|${def.to}`;}
-if(!friendly(base))return{ok:false,reason:'起点拠点が自軍・同盟・使用権下にありません。'};
-if(!friendly(targetBase))return{ok:false,reason:'相手拠点が自軍・同盟・使用権下にありません。'};
+function startRailwayConstruction(state,baseId,kind,target,opts={}){const quote=railwayConstructionQuote(state,baseId,kind,target,opts);
+if(!quote.ok)return{ok:false,reason:quote.reason,quote};
+const base=(state.bases||[]).find(b=>b.id===baseId);
 if(!Array.isArray(state.facilityQueue))state.facilityQueue=[];
-if(state.facilityQueue.some(q=>q.kind==='railwayConstruction'&&q.railwayId===railwayId))return{ok:false,reason:'同じ路線の工事が進行中です。'};
-const engineers=(state.bases||[]).filter(b=>b.owner===owner||b.accessOwner===owner).reduce((a,b)=>a+engineerManpower(b,owner),0);
-const localEngineers=engineerManpower(base,owner);
-if(!opts.waiveEngineers&&localEngineers<500)return{ok:false,reason:'鉄道工事には現地に工兵500名以上が必要です。'};
-const maxConcurrent=Math.min(4,1+Math.floor(engineers/8000)+((h.mobilization[owner]?.steelAllocation?.army||0)>=0.22?1:0));
-if(state.facilityQueue.filter(q=>q.kind==='railwayConstruction'&&q.owner===owner).length>=maxConcurrent)return{ok:false,reason:`同時鉄道工事の上限（${maxConcurrent}件）に達しています。工兵と陸軍向け鉄鋼配分を増やしてください。`};
-const nm=Math.max(60,Math.round(Math.hypot((base.lat-targetBase.lat)*60,(base.lon-targetBase.lon)*48)));
-const costMul={double:1,regauge:0.75,upgrade:1.15,newRoad:0.7,newRail:1.5}[kind]||1;
-const needCement=Math.round(nm*1.1*costMul),needIron=Math.round(nm*1.5*costMul);
-if((base.cement||0)<needCement||(base.iron||0)<needIron)return{ok:false,reason:`建設資材不足（セメント${needCement}・鉄鋼${needIron}）。`};
-if(!opts.waiveEngineers){const labor=consumeManpower(state,owner,{manpower:Math.round(nm*1.8*costMul),skilled:Math.round(nm*0.35*costMul)});if(!labor.ok)return{ok:false,reason:`鉄道工事の労働力不足（${labor.reason}）`};}
-base.cement-=needCement;base.iron-=needIron;
-const days=opts.daysOverride||Math.max(60,Math.round(nm*(kind==='newRail'?1.5:kind==='double'?0.9:0.75)/(1+Math.min(0.6,localEngineers/5000))));
-const label={double:'複線化',regauge:'改軌',upgrade:'鉄道化',newRoad:'新線公路建設',newRail:'新線鉄道建設'}[kind]+` ${base.short}—${targetBase.short}`;
-const job={id:nextFormationId('rail'),kind:'railwayConstruction',constructionKind:kind,railwayId,baseId,baseShort:base.short,targetBaseId:targetBase.id,owner,label,daysLeft:days,totalDays:days,cost:{cement:needCement,iron:needIron}};
-state.facilityQueue.push(job);return{ok:true,job};}
+// 見積もりと同額を消費する（表示・確認・実行の一致）
+if(quote.cost.manpower>0||quote.cost.skilled>0){const labor=consumeManpower(state,quote.owner,{manpower:quote.cost.manpower,skilled:quote.cost.skilled});
+if(!labor.ok)return{ok:false,reason:`鉄道工事の労働力不足（${labor.reason}）`,quote};}
+base.cement-=quote.cost.cement;base.iron-=quote.cost.iron;
+const job={id:nextFormationId('rail'),kind:'railwayConstruction',constructionKind:kind,railwayId:quote.railwayId,baseId,baseShort:base.short,targetBaseId:quote.targetBaseId,owner:quote.owner,label:quote.label,daysLeft:quote.days,totalDays:quote.days,cost:{cement:quote.cost.cement,iron:quote.cost.iron,manpower:quote.cost.manpower,skilled:quote.cost.skilled,materialEquivalent:quote.cost.materialEquivalent}};
+state.facilityQueue.push(job);return{ok:true,job,quote};}
 function completeRailwayConstruction(state,job,logs=[],playerSide){const h=ensureHistoricalSystems(state);ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===job.baseId),target=(state.bases||[]).find(b=>b.id===job.targetBaseId);
 const friendly=(b)=>b&&(b.owner===job.owner||b.accessOwner===job.owner||isAlliedPair(job.owner,b.owner,state));
 if(!friendly(base)||!friendly(target)){logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
@@ -2642,5 +2696,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,importLegacyDiplomacyMirrors,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,ALLOCATION_PROFILES,initialAllocation,processAllocationDrift,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,US_EMERGENCY_SHIPBUILDING,usEmergencyEra,usEmergencyWestCoastBonusWays,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
+startBaseExpansion,baseExpansionQuote,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,ALLOCATION_PROFILES,initialAllocation,processAllocationDrift,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,railwayConstructionQuote,railwayRepairQuote,RAIL_REPAIR,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,US_EMERGENCY_SHIPBUILDING,usEmergencyEra,usEmergencyWestCoastBonusWays,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
 })(window);

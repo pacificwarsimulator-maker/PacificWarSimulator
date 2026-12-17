@@ -494,7 +494,7 @@
     const numOr = (v, d) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return Number.isFinite(n) ? n : d; };
     ['tradeContracts', 'landConvoys', 'autoConvoys', 'airFlights', 'combatMarkers',
      'declaredWars', 'pendingEncounters', 'triggeredEventIds', 'buildQueue',
-     'facilityQueue', 'factoryQueue'].forEach((k) => {
+     'facilityQueue', 'factoryQueue', 'railAutoBottlenecks'].forEach((k) => {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
       parsed[k] = parsed[k].filter((x) => x && typeof x === 'object');
     });
@@ -690,7 +690,14 @@
     global.SolomonStrategicStockpile?.ensureStrategicStockpile?.(parsed);
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
       lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
+      if (!lc.backlogInfo || typeof lc.backlogInfo !== 'object') lc.backlogInfo = null;
+      else lc.backlogInfo.shortfall = Number.isFinite(lc.backlogInfo.shortfall) ? Math.max(0, lc.backlogInfo.shortfall) : lc.backlog;
     });
+    parsed.railAutoBottlenecks = (parsed.railAutoBottlenecks || [])
+      .filter((r) => r && Number.isFinite(r.shortfall) && r.shortfall > 0).slice(0, 12);
+    parsed.lastRailBottleneckReportTurn = Math.max(0, Math.round(numOr(parsed.lastRailBottleneckReportTurn, 0)));
+    parsed.lastRailBottleneckIds = Array.isArray(parsed.lastRailBottleneckIds)
+      ? parsed.lastRailBottleneckIds.filter((x) => typeof x === 'string').slice(0, 40) : [];
     (parsed.fleets || []).forEach((f) => getLogi().ensureFleetIntel?.(f)); // 保存時に落とした未確認intelを再生成
     // 旧セーブ正規化: 中国調達・援蒋ルートの欠落/文字列/負数を有限非負へ（表示停止・累計破壊防止）
     global.SolomonStrategicTransport?.ensureChinaProcurement?.(parsed);
@@ -1756,112 +1763,112 @@
     return Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
   }
 
-  function startFacilityConstruction(strategicState, base, facilityKey, actorSide = null) {
-    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の拠点です。産業施設の建設・増築は同盟国が担当します。` };
+  // 施設建設見積もり: カード表示と実行で同じ費用・工期・労働力を使う
+  function facilityConstructionQuote(strategicState, base, facilityKey, actorSide = null) {
     const world = global.SolomonStrategicWorld;
     const def = world?.INDUSTRIAL_FACILITY_TYPES?.[facilityKey];
-    if (!strategicState || !base || !def) return { ok: false, reason: '産業施設データが見つかりません。' };
-    if (!base.owner || base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}では産業施設を建設できません。` };
-    if (!Array.isArray(strategicState.facilityQueue)) strategicState.facilityQueue = [];
-
+    if (!strategicState || !base || !def) return { ok: false, reason: '産業施設データが見つかりません。', blockers: ['産業施設データが見つかりません。'] };
     const curLv = base.industry?.[facilityKey] || 0;
     const maxLv = getBaseFacilityLimit(base, facilityKey);
-    const unlockYear = { syntheticFuel: 1937, aluminumSmelter: 1938 }[facilityKey];
-    if (unlockYear && (strategicState.eraYear || 1935) < unlockYear && curLv <= 0) {
-      return { ok: false, reason: `${def.label}の新規建設は${unlockYear}年以降の国家事業です（現在${strategicState.eraYear || 1935}年）。` };
-    }
-    if (curLv <= 0 && !def.canBuildNew) {
-      return { ok: false, reason: `${base.short}には${def.label}を新規建設できる天然資源がありません。` };
-    }
-    if (curLv >= maxLv) return { ok: false, reason: `${base.short}の${def.label}は規模上限（Lv.${maxLv}）に達しています。` };
-
-    const baseQueue = strategicState.facilityQueue.filter((q) => q.baseId === base.id);
-    if (baseQueue.some((q) => q.kind !== 'survey' && q.facilityKey === facilityKey)) {
-      return { ok: false, reason: `${base.short}では${def.label}の建設・増築工事がすでに進行中です。` };
-    }
-    const maxSlots = getFacilityConstructionSlots(base);
-    if (baseQueue.length >= maxSlots) {
-      return { ok: false, reason: `${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。` };
-    }
-
     const isExpand = curLv > 0;
     const costScale = isExpand ? (1 + curLv * 0.15) : 1.0;
-    const needCement = Math.round((def.cost?.cement || 200) * costScale);
-    const needIron = Math.round((def.cost?.iron || 150) * costScale);
-    if ((base.cement || 0) < needCement || (base.iron || 0) < needIron) {
-      return { ok: false, reason: `${base.short}の建設資材が不足しています（必要: セメント${needCement}・鉄鋼${needIron}）。` };
-    }
-    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
-      { manpower: Math.round(700 * costScale), skilled: Math.round(180 * costScale) });
-    if (labor && !labor.ok) return { ok: false, reason: `施設建設の労働力不足（${labor.reason}）` };
-
-    base.cement -= needCement;
-    base.iron -= needIron;
-
+    const cost = { cement: Math.round((def.cost?.cement || 200) * costScale),
+      iron: Math.round((def.cost?.iron || 150) * costScale),
+      manpower: Math.round(700 * costScale), skilled: Math.round(180 * costScale) };
+    cost.materialEquivalent = cost.cement + cost.iron;
     const civLv = effectiveIndustryLv(base, 'civilianFactory');
     const prodMul = strategicState.factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
     const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
     const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, base.owner, 'civilian') ?? 1;
-    const effectiveDays = Math.max(24, Math.round(
+    const days = Math.max(24, Math.round(
       (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base) * civilianAllocMul)
     ));
+    const queue = (strategicState.facilityQueue || []).filter((q) => q.baseId === base.id);
+    const maxSlots = getFacilityConstructionSlots(base);
+    const mob = strategicState.historical?.mobilization?.[base.owner] || {};
+    const blockers = [];
+    if (actorSide && actorSide !== base.owner) blockers.push(`${base.short}は同盟国の拠点です。産業施設の建設・増築は同盟国が担当します。`);
+    if (!base.owner || base.owner === 'NEUTRAL') blockers.push(`${base.short}では産業施設を建設できません。`);
+    const unlockYear = { syntheticFuel: 1937, aluminumSmelter: 1938 }[facilityKey];
+    if (unlockYear && (strategicState.eraYear || 1935) < unlockYear && curLv <= 0) {
+      blockers.push(`${def.label}の新規建設は${unlockYear}年以降の国家事業です（現在${strategicState.eraYear || 1935}年）。`);
+    }
+    if (curLv <= 0 && !def.canBuildNew) blockers.push(`${base.short}には${def.label}を新規建設できる天然資源がありません。`);
+    if (curLv >= maxLv) blockers.push(`${base.short}の${def.label}は規模上限（Lv.${maxLv}）に達しています。`);
+    if (queue.some((q) => q.kind !== 'survey' && q.facilityKey === facilityKey)) {
+      blockers.push(`${base.short}では${def.label}の建設・増築工事がすでに進行中です。`);
+    }
+    if (queue.length >= maxSlots) blockers.push(`${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。`);
+    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement || 0)}・あと${cost.cement - Math.round(base.cement || 0)}）`);
+    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron || 0)}・あと${cost.iron - Math.round(base.iron || 0)}）`);
+    if (mob.manpower != null && mob.manpower < cost.manpower) blockers.push(`人的資源不足（必要${cost.manpower}名・現在${Math.round(mob.manpower)}名）`);
+    if (mob.skilled != null && mob.skilled < cost.skilled) blockers.push(`熟練工不足（必要${cost.skilled}名・現在${Math.round(mob.skilled)}名）`);
+    return { ok: !blockers.length, reason: blockers[0] || '', blockers, def, curLv, maxLv, isExpand, days, cost,
+      queueLength: queue.length, maxSlots,
+      stock: { cement: Math.round(base.cement || 0), iron: Math.round(base.iron || 0) } };
+  }
+
+  function startFacilityConstruction(strategicState, base, facilityKey, actorSide = null) {
+    const quote = facilityConstructionQuote(strategicState, base, facilityKey, actorSide);
+    if (!quote.ok) return { ok: false, reason: quote.reason, quote };
+    if (!Array.isArray(strategicState.facilityQueue)) strategicState.facilityQueue = [];
+    const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
+      { manpower: quote.cost.manpower, skilled: quote.cost.skilled });
+    if (labor && !labor.ok) return { ok: false, reason: `施設建設の労働力不足（${labor.reason}）`, quote };
+    base.cement -= quote.cost.cement;
+    base.iron -= quote.cost.iron;
     const job = {
       id: `facility_${Date.now()}_${Math.floor(rngRandom() * 9999)}`,
       kind: 'facility', baseId: base.id, baseShort: base.short, owner: base.owner,
-      facilityKey, label: `${def.label} Lv.${curLv + 1}`, targetLv: curLv + 1,
-      daysLeft: effectiveDays, totalDays: effectiveDays,
-      cost: { cement: needCement, iron: needIron }
+      facilityKey, label: `${quote.def.label} Lv.${quote.curLv + 1}`, targetLv: quote.curLv + 1,
+      daysLeft: quote.days, totalDays: quote.days,
+      cost: { cement: quote.cost.cement, iron: quote.cost.iron, manpower: quote.cost.manpower, skilled: quote.cost.skilled, materialEquivalent: quote.cost.materialEquivalent }
     };
     strategicState.facilityQueue.push(job);
-    return { ok: true, job };
+    return { ok: true, job, quote };
+  }
+
+  function depositSurveyQuote(strategicState, base, actorSide = null) {
+    const world = global.SolomonStrategicWorld;
+    const deposit = world?.POTENTIAL_MAJOR_DEPOSITS?.[base?.id];
+    if (!strategicState || !base || !deposit) return { ok: false, reason: 'この拠点には試掘対象の大規模鉱床がありません。', blockers: ['この拠点には試掘対象の大規模鉱床がありません。'] };
+    const raw = deposit.surveyCost || { cement: 160, iron: 140, diesel: 90 };
+    const cost = { cement: raw.cement || 0, iron: raw.iron || 0, diesel: raw.diesel || 0 };
+    cost.materialEquivalent = cost.cement + cost.iron + cost.diesel;
+    const days = Math.max(1, deposit.surveyDays || 90);
+    const queue = (strategicState.facilityQueue || []).filter((q) => q.baseId === base.id);
+    const maxSlots = getFacilityConstructionSlots(base);
+    const blockers = [];
+    if (actorSide && actorSide !== base.owner) blockers.push(`${base.short}は同盟国の拠点です。地質試掘は同盟国が担当します。`);
+    if (!base.owner || base.owner === 'NEUTRAL') blockers.push(`${base.short}では地質試掘を実施できません。`);
+    if ((base.discoveredDepositIds || []).includes(deposit.id)) blockers.push(`${deposit.name}はすでに発見・開鉱済みです。`);
+    if ((strategicState.eraYear || 1935) < deposit.minYear) blockers.push(`${deposit.name}の試掘は${deposit.minYear}年以降に実施できます。`);
+    if (queue.some((q) => q.kind === 'survey')) blockers.push(`${base.short}では地質試掘がすでに進行中です。`);
+    if (queue.length >= maxSlots) blockers.push(`${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。`);
+    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement || 0)}・あと${cost.cement - Math.round(base.cement || 0)}）`);
+    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron || 0)}・あと${cost.iron - Math.round(base.iron || 0)}）`);
+    if ((base.diesel || 0) < cost.diesel) blockers.push(`軽油不足（必要${cost.diesel}・現在${Math.round(base.diesel || 0)}・あと${cost.diesel - Math.round(base.diesel || 0)}）`);
+    return { ok: !blockers.length, reason: blockers[0] || '', blockers, deposit, days, cost, queueLength: queue.length, maxSlots };
   }
 
   function startDepositSurvey(strategicState, base, actorSide = null) {
-    if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の拠点です。地質試掘は同盟国が担当します。` };
-    const world = global.SolomonStrategicWorld;
-    const deposit = world?.POTENTIAL_MAJOR_DEPOSITS?.[base?.id];
-    if (!strategicState || !base || !deposit) return { ok: false, reason: 'この拠点には試掘対象の大規模鉱床がありません。' };
-    if (!base.owner || base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}では地質試掘を実施できません。` };
+    const quote = depositSurveyQuote(strategicState, base, actorSide);
+    if (!quote.ok) return { ok: false, reason: quote.reason, quote };
     if (!Array.isArray(strategicState.facilityQueue)) strategicState.facilityQueue = [];
-    if ((base.discoveredDepositIds || []).includes(deposit.id)) {
-      return { ok: false, reason: `${deposit.name}はすでに発見・開鉱済みです。` };
-    }
-    const eraYear = strategicState.eraYear || 1935;
-    if (eraYear < deposit.minYear) {
-      return { ok: false, reason: `${deposit.name}の試掘は${deposit.minYear}年以降に実施できます。` };
-    }
-
-    const baseQueue = strategicState.facilityQueue.filter((q) => q.baseId === base.id);
-    if (baseQueue.some((q) => q.kind === 'survey')) {
-      return { ok: false, reason: `${base.short}では地質試掘がすでに進行中です。` };
-    }
-    const maxSlots = getFacilityConstructionSlots(base);
-    if (baseQueue.length >= maxSlots) {
-      return { ok: false, reason: `${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。` };
-    }
-
-    const cost = deposit.surveyCost || { cement: 160, iron: 140, diesel: 90 };
-    const needCement = cost.cement || 0, needIron = cost.iron || 0, needDiesel = cost.diesel || 0;
-    if ((base.cement || 0) < needCement || (base.iron || 0) < needIron || (base.diesel || 0) < needDiesel) {
-      return { ok: false, reason: `${base.short}の試掘資材が不足しています（必要: セメント${needCement}・鉄鋼${needIron}・軽油${needDiesel}）。` };
-    }
-
-    base.cement -= needCement;
-    base.iron -= needIron;
-    base.diesel -= needDiesel;
+    base.cement -= quote.cost.cement;
+    base.iron -= quote.cost.iron;
+    base.diesel -= quote.cost.diesel;
     syncBaseFuelTotal(base);
-
-    const effectiveDays = Math.max(1, deposit.surveyDays || 90);
     const job = {
       id: `survey_${Date.now()}_${Math.floor(rngRandom() * 9999)}`,
       kind: 'survey', baseId: base.id, baseShort: base.short, owner: base.owner,
-      depositId: deposit.id, facilityKey: deposit.facilityKey,
-      label: `${deposit.name} 地質試掘`,
-      daysLeft: effectiveDays, totalDays: effectiveDays,
-      cost: { cement: needCement, iron: needIron, diesel: needDiesel }
+      depositId: quote.deposit.id, facilityKey: quote.deposit.facilityKey,
+      label: `${quote.deposit.name} 地質試掘`,
+      daysLeft: quote.days, totalDays: quote.days,
+      cost: { cement: quote.cost.cement, iron: quote.cost.iron, diesel: quote.cost.diesel, materialEquivalent: quote.cost.materialEquivalent }
     };
     strategicState.facilityQueue.push(job);
-    return { ok: true, job, deposit };
+    return { ok: true, job, deposit: quote.deposit, quote };
   }
 
   const strategicEconomyExports = {
@@ -1869,7 +1876,7 @@
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
-    startFacilityConstruction, startDepositSurvey, startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
+    startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic

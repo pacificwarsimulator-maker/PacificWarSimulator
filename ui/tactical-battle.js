@@ -131,11 +131,25 @@
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:8px;';
     document.body.appendChild(modal);
     const dests = (base.landRoutes || []).map((lr) => { const d = strategicState.bases.find((x) => x.id === lr.to); return d ? { lr, d } : null; }).filter(Boolean);
+    const destLabel = ({ lr, d }, ids) => {
+      const friendly = d.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide);
+      const q = ids.length ? global.SolomonGround?.landMarchQuote?.(base, d.id, ids, strategicState, playerSide) : null;
+      const eta = q?.ok ? `・約${q.estHours}時間${q.congestion > 1.05 ? `・渋滞で所要約${Math.round(q.congestion * 100)}%` : ''}` : (q && !q.ok ? `・${q.reason}` : '');
+      return `${friendly ? '移動' : '進撃'}: ${esc(d.short)}（${lr.nm}nm${eta}）`;
+    };
     modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:14px;max-width:560px;width:94%;max-height:90vh;overflow:auto;color:#e0f2fe;">
       <b style="font-size:15px;">陸上部隊編成・移動（${esc(base.name)}）</b>
       <div style="margin:10px 0;font-size:12px;">${units.length ? units.map((u) => `<label style="display:block;margin:4px 0;"><input type="checkbox" class="gm-unit" value="${esc(u.id)}" checked> ${esc(u.name)}（${u.manpower}名） <button type="button" class="chip gm-split" data-id="${esc(u.id)}">兵科ごとに分割</button></label>`).join('') : '移動可能な自軍部隊がいません。'}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map(({ lr, d }) => { const friendly = d.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(d.owner, playerSide); return `<button type="button" class="chip gm-dest" data-to="${esc(d.id)}">${friendly ? '移動' : '進撃'}: ${esc(d.short)}（${lr.nm}nm）</button>`; }).join('')}<button type="button" class="chip" id="gm-close">閉じる</button><div id="gm-msg" style="margin-top:8px;color:#fca5a5;font-size:12px;"></div></div></div>`;
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dests.map((dest) => `<button type="button" class="chip gm-dest" data-to="${esc(dest.d.id)}">${destLabel(dest, units.map((u) => u.id))}</button>`).join('')}<button type="button" class="chip" id="gm-close">閉じる</button><div id="gm-msg" style="margin-top:8px;color:#fca5a5;font-size:12px;"></div></div></div>`;
     modal.querySelector('#gm-close').onclick = () => modal.remove();
+    // 選択部隊が変わったら渋滞・所要時間の表示も実行条件へ合わせ直す
+    modal.querySelectorAll('.gm-unit').forEach((box) => { box.onchange = () => {
+      const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
+      modal.querySelectorAll('.gm-dest').forEach((btn) => {
+        const dest = dests.find((x) => x.d.id === btn.dataset.to);
+        if (dest) btn.textContent = destLabel(dest, ids);
+      });
+    }; });
     modal.querySelectorAll('.gm-split').forEach((btn)=>{ btn.onclick=(ev)=>{ ev.preventDefault(); const res=global.SolomonGround?.splitUnitByBranch?.(base,btn.dataset.id); modal.innerHTML=`<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok?'兵科ごとに分割しました：'+res.names.map(esc).join('・'):esc(res?.reason||'分割できません')}<div style="margin-top:10px;"><button type="button" class="chip ok" id="gm-ok2">編成・移動へ戻る</button></div></div>`; modal.querySelector('#gm-ok2').onclick=()=>{modal.remove();renderDetailPanel();openGroundMove(base,strategicState,renderDetailPanel);}; }; });
     modal.querySelectorAll('.gm-dest').forEach((btn) => { btn.onclick = () => {
       const ids = Array.from(modal.querySelectorAll('.gm-unit:checked')).map((el) => el.value);
@@ -143,7 +157,7 @@
       const dst = strategicState.bases.find((x) => x.id === btn.dataset.to);
       const friendly = dst.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(dst.owner, playerSide);
       const res = global.SolomonGround?.startLandMarch?.(base, btn.dataset.to, ids, strategicState, playerSide);
-      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">了解</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
+      modal.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:440px;width:92%;color:#e0f2fe;">${res?.ok ? `${res.movedNames.join('・')}が${res.destName}へ${friendly ? '移動' : '進撃'}開始（${res.terrainLabel}・${res.distNm}nm・約${res.estHours}時間${res.congestion > 1.05 ? `・渋滞で所要約${Math.round(res.congestion * 100)}%` : ''}）。` : (res?.reason || '移動できません。')}<div style="margin-top:10px;"><button class="chip ok" id="gm-ok">了解</button></div></div>`; modal.querySelector('#gm-ok').onclick = () => { modal.remove(); renderDetailPanel(); };
     }; });
   }
   global.SolomonTacticalBattle = { openOperationOrders, openGroundMove };

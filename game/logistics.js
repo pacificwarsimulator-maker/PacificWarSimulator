@@ -1097,6 +1097,7 @@
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
+    landMarchQuote: (...a) => getGroundApi().landMarchQuote?.(...a),
     transferLandSupply: (...a) => getGroundApi().transferLandSupply?.(...a),
     resolveBaseGroundBattle: (...a) => getGroundApi().resolveBaseGroundBattle?.(...a),
     getUnitBranchProfile: (...a) => getGroundApi().getUnitBranchProfile?.(...a),

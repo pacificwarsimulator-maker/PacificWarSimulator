@@ -503,6 +503,161 @@ module.exports = async (ctx) => {
       $('detail-meta').innerHTML.length > 100 && !$('btn-mode-waypoint').disabled);
   } catch (e) { check('UIセーブ圧縮保存', false, e.stack); }
 
+
+  console.log('[ui] 鉄道工事見積もり・自動配分隘路・後退渋滞（残課題6後半）');
+  try {
+    const hist = globalThis.SolomonHistorical, ground = globalThis.SolomonGround;
+    const transport = globalThis.SolomonStrategicTransport;
+    // 静的: 表示側が見積もりAPIを使い、費用式をUIへ重複させない
+    const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+    const battleSrc = fs.readFileSync(path.join(root, 'ui/tactical-battle.js'), 'utf8');
+    check('UI工事: 確認・ボタンが見積もりAPI経由で費用式を重複させない',
+      appSrc.includes('railwayConstructionQuote') && appSrc.includes('baseExpansionQuote')
+      && appSrc.includes('railwayRepairQuote') && !appSrc.includes('180+')
+      && modalSrc.includes('facilityConstructionQuote') && modalSrc.includes('depositSurveyQuote')
+      && !modalSrc.includes('needCement = Math.round((def.cost')
+      && tacSrc.includes('landMarchQuote') && battleSrc.includes('landMarchQuote'));
+
+    // 鉄道工事: 候補見積もり＝実行消費・工期、資材不足は理由つき
+    {
+      const st = newState(); hist.ensureHistoricalSystems(st);
+      const tokyo = st.bases.find((b) => b.id === 'tokyo');
+      const cands = hist.railwayConstructionCandidates(st, 'tokyo');
+      check('鉄道工事: 全候補に費用・工期見積もりが付く',
+        cands.length > 0 && cands.every((c) => c.quote && c.quote.cost.cement > 0 && c.quote.cost.iron > 0
+          && c.quote.cost.materialEquivalent === c.quote.cost.cement + c.quote.cost.iron && c.quote.days >= 60),
+        JSON.stringify(cands[0]?.quote));
+      tokyo.cement = 0;
+      const short = hist.railwayConstructionCandidates(st, 'tokyo')[0];
+      check('鉄道工事: 資材不足は必要量・現在量・不足分つきで不可になる',
+        !short.quote.ok && /セメント不足（必要\d+・現在0・あと\d+）/.test(short.quote.blockers.join('／')),
+        short.quote.blockers.join('／'));
+      tokyo.cement = 99999; tokyo.iron = 99999;
+      const q = hist.railwayConstructionQuote(st, 'tokyo', short.kind, short.railwayId || short.targetBaseId);
+      const before = { c: tokyo.cement, i: tokyo.iron,
+        m: st.historical.mobilization.JP.manpower, sk: st.historical.mobilization.JP.skilled };
+      const r = hist.startRailwayConstruction(st, 'tokyo', short.kind, short.railwayId || short.targetBaseId);
+      check('鉄道工事: 見積もりと実行の消費・工期が一致する',
+        r.ok && r.job.daysLeft === q.days && r.job.cost.cement === q.cost.cement && r.job.cost.iron === q.cost.iron
+        && before.c - tokyo.cement === q.cost.cement && before.i - tokyo.iron === q.cost.iron
+        && before.m - st.historical.mobilization.JP.manpower === q.cost.manpower
+        && before.sk - st.historical.mobilization.JP.skilled === q.cost.skilled,
+        JSON.stringify({ q: q.cost, job: r.job?.cost }));
+      // 復旧見積もり
+      const lr = tokyo.landRoutes[0];
+      st.historical.railways[lr.railwayId].condition = 30;
+      const rq = hist.railwayRepairQuote(st, 'tokyo', lr.railwayId);
+      check('鉄道復旧: 回復ターン数と毎ターン資材が実処理定数と一致する',
+        rq.turns === Math.ceil(70 / hist.RAIL_REPAIR.priorityRate)
+        && rq.costPerTurn.cement === hist.RAIL_REPAIR.cementPerTurn
+        && rq.totalCost.cement === rq.costPerTurn.cement * rq.turns, JSON.stringify(rq));
+      // 拡張・施設見積もり
+      const eq = api.baseExpansionQuote(st, tokyo, 'airfield');
+      const fq = api.facilityConstructionQuote(st, tokyo, 'steelWorks', 'JP');
+      check('工事同種: 拡張・施設にも費用・労働力・工期見積もりが付く',
+        eq.cost.cement > 0 && eq.days >= 45 && fq.cost.manpower > 0 && fq.days >= 24
+        && fq.cost.materialEquivalent === fq.cost.cement + fq.cost.iron,
+        JSON.stringify({ eq: eq.cost, fq: fq.cost }));
+      tokyo.cement = 0;
+      const fqShort = api.facilityConstructionQuote(st, tokyo, 'steelWorks', 'JP');
+      check('工事同種: 施設建設の資材不足も理由つきで不可になる',
+        !fqShort.ok && /セメント不足/.test(fqShort.blockers.join('／')), fqShort.blockers.join('／'));
+    }
+
+    // 自動配分隘路: 場所と不足量が集約報告へ入り、通知は5ターンに1回まで
+    {
+      const st = newState(); hist.ensureHistoricalSystems(st);
+      const rw = hist.allRailwayDefs(st).find((r) => {
+        const a = st.bases.find((b) => b.id === r.from), b = st.bases.find((x) => x.id === r.to);
+        return a?.owner === 'JP' && b?.owner === 'JP' && (a.industry?.steelWorks || 0) > 0;
+      });
+      const a = st.bases.find((b) => b.id === rw.from), b = st.bases.find((x) => x.id === rw.to);
+      st.bases.forEach((x) => { x.scrapIron = 0; });
+      a.scrapIron = 0; b.scrapIron = 5000;
+      hist.reserveRailCapacity(st, rw.id, hist.effectiveRailCapacity(st, rw, 'JP'), 'JP');
+      transport.processRailwayNetworkDistribution(st);
+      const items = transport.collectLogisticsBottlenecks(st);
+      const auto = items.find((i) => i.kind === 'railAutoBottleneck');
+      check('自動配分隘路: 場所・路線名・不足量つきで集約される',
+        Boolean(auto) && auto.shortfall > 0 && /不足/.test(auto.text) && auto.text.includes('―'),
+        JSON.stringify(items.slice(0, 2)));
+      st.currentTurn = 5;
+      const logs1 = []; transport.processLogisticsReport(st, logs1);
+      st.currentTurn = 6;
+      const logs2 = []; transport.processLogisticsReport(st, logs2);
+      check('自動配分隘路: 参謀報告は集約1行で頻度制限される',
+        logs1.filter((l) => l.includes('兵站隘路報告')).length === 1
+        && logs2.filter((l) => l.includes('兵站隘路報告')).length === 0,
+        JSON.stringify({ logs1, logs2 }));
+    }
+
+    // 陸路定期輸送の繰越: 隘路区間つきで集約され、即時ログは出ない
+    {
+      const st = newState(); hist.ensureHistoricalSystems(st);
+      const made = transport.createLandConvoyRoute(st, { fromBaseId: 'tokyo', toBaseId: 'sendai', resources: ['iron'], reserveMin: 0 });
+      const tokyo = st.bases.find((b) => b.id === 'tokyo'), sendai = st.bases.find((b) => b.id === 'sendai');
+      tokyo.iron = 5000; sendai.iron = 0;
+      (made.pathInfo.edges || []).forEach((e) => hist.reserveRailCapacity(st, e.railwayId, 99999, 'JP'));
+      const logs = [];
+      transport.processLandConvoyRoutes(st, logs);
+      const lc = st.landConvoys.find((x) => x.id === made.route.id);
+      const items = transport.collectLogisticsBottlenecks(st);
+      check('陸路繰越: 隘路区間と不足量が記録され即時ログなしで集約される',
+        lc.backlog > 0 && Boolean(lc.backlogInfo?.routeName)
+        && !logs.some((l) => l.includes('鉄道輸送隘路'))
+        && items.some((i) => i.kind === 'railBacklog' && i.text.includes('繰越') && i.text.includes(lc.backlogInfo.routeName)),
+        JSON.stringify({ backlog: lc.backlog, info: lc.backlogInfo, logs }));
+    }
+
+    // 行軍見積もり＝実行、後退にも渋滞と容量予約
+    {
+      const st = newState(); hist.ensureHistoricalSystems(st);
+      const tokyo = st.bases.find((b) => b.id === 'tokyo');
+      const route = tokyo.landRoutes[0];
+      tokyo.landRoutes.forEach((lr) => hist.reserveRailCapacity(st, lr.railwayId, 99999, 'JP', st.currentTurn + 1));
+      tokyo.groundUnits = [{ id: 'ui_march1', name: '行軍師団', owner: 'JP', category: 'infantry', manpower: 20000, orgPct: 100, equipment: {} }];
+      const mq = ground.landMarchQuote(tokyo, route.to, ['ui_march1'], st, 'JP');
+      const mr = ground.startLandMarch(tokyo, route.to, ['ui_march1'], st, 'JP');
+      check('行軍: 見積もりの渋滞・所要時間が実行と一致する',
+        mq.ok && mq.congestion > 1 && mr.ok && mr.congestion === mq.congestion && mr.estHours === mq.estHours
+        && Math.abs(tokyo.groundUnits[0].marching.totalNm - mq.totalNm) < 0.001,
+        JSON.stringify({ mq: mq.congestion, mr: mr.congestion }));
+      // 後退: 敵同居で後退命令→渋滞つき行軍と容量予約
+      const st2 = newState(); hist.ensureHistoricalSystems(st2);
+      const base2 = st2.bases.find((b) => b.id === 'tokyo');
+      base2.landRoutes.forEach((lr) => hist.reserveRailCapacity(st2, lr.railwayId, 99999, 'JP', st2.currentTurn + 1));
+      const retreater = { id: 'ui_ret1', name: '後退師団', owner: 'JP', category: 'infantry', manpower: 20000, orgPct: 90, equipment: {}, operationOrder: 'retreat', operationOrderSource: 'player' };
+      base2.groundUnits = [retreater,
+        { id: 'ui_enemy1', name: '敵師団', owner: 'US', category: 'infantry', manpower: 20000, orgPct: 100, equipment: {} }];
+      api.declareWar(st2, 'JP', 'US', []);
+      const res = ground.resolveBaseGroundBattle(base2, st2, 'JP', 72);
+      check('後退行軍: 前進と同じ渋滞・路線容量予約が適用される',
+        Boolean(retreater.marching) && retreater.marching.congestion > 1 && Boolean(retreater.marching.railwayId)
+        && res.logs.some((l) => l.includes('後退')),
+        JSON.stringify({ marching: retreater.marching, logs: res.logs.slice(0, 4) }));
+    }
+
+    // 実画面経路: 拠点詳細に費用・工期・不足理由が出る
+    {
+      const st = newState(); hist.ensureHistoricalSystems(st); hist.ensureRailways(st);
+      const tokyo = st.bases.find((b) => b.id === 'tokyo');
+      tokyo.cement = 0;
+      const lr = tokyo.landRoutes[0];
+      st.historical.railways[lr.railwayId].condition = 30;
+      bootStrategic(st);
+      const html = selectStrat('base', 'tokyo');
+      check('UI工事ボタン: 鉄道工事に費用・工期・資材不足理由が表示される',
+        html.includes('data-rail-build=') && html.includes('資材換算') && html.includes('工期')
+        && html.includes('セメント不足') && /data-rail-build="[^"]*" disabled/.test(html),
+        html.slice(html.indexOf('data-rail-build'), html.indexOf('data-rail-build') + 300));
+      check('UI工事ボタン: 復旧優先に回復見込みと毎ターン資材が表示される',
+        html.includes('鉄道復旧優先') && html.includes('ターン') && html.includes('セメント10/鉄鋼5/ターン'),
+        html.slice(html.indexOf('data-repair-rail'), html.indexOf('data-repair-rail') + 300));
+    }
+  } catch (e) { check('UI鉄道工事・隘路・後退渋滞', false, e.stack); }
+
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない
   try {
     const joined = renderedHtml.join('\n');

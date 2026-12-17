@@ -563,7 +563,6 @@
     const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
     const baseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
     const civLv = api.effectiveIndustryLv ? api.effectiveIndustryLv(activeBase, 'civilianFactory') : (activeBase.industry?.civilianFactory || 0), civLvRaw = activeBase.industry?.civilianFactory || 0, maxSlots = api.getFacilityConstructionSlots ? api.getFacilityConstructionSlots(activeBase) : Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
-    const prodMul = strategicState.factions?.[activeBase.owner]?.techBonuses?.industryProdMul || 1.0, civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
 
     const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
       const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
@@ -576,9 +575,12 @@
     const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[activeBase.id];
     if (dep) {
       const discovered = (activeBase.discoveredDepositIds || []).includes(dep.id), surveying = baseQueue.some((q) => q.kind === 'survey');
-      const yearOk = (strategicState.eraYear || 1935) >= dep.minYear, sc = dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
-      const btnText = discovered ? '[完了] 発見・開鉱済み' : surveying ? '[進行中] 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `地質試掘プロジェクト開始（${dep.surveyDays}日 / セメント${sc.cement}・鉄${sc.iron}・軽油${sc.diesel}）`;
-      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">[潜在大規模鉱床] ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk ? 'disabled' : ''}>${btnText}</button></div></div>`;
+      const yearOk = (strategicState.eraYear || 1935) >= dep.minYear;
+      const sq = api.depositSurveyQuote?.(strategicState, activeBase, side);
+      const sc = sq?.cost || dep.surveyCost || { cement: 160, iron: 140, diesel: 90 };
+      const sLack = sq && !sq.ok && !discovered && !surveying && yearOk ? sq.blockers[0] : '';
+      const btnText = discovered ? '[完了] 発見・開鉱済み' : surveying ? '[進行中] 地質試掘実施中...' : !yearOk ? `${dep.minYear}年以降に試掘可能` : `${sLack ? '試掘不可: ' : ''}地質試掘プロジェクト開始（${sq?.days ?? dep.surveyDays}日 / セメント${sc.cement}・鉄鋼${sc.iron}・軽油${sc.diesel}・資材換算${sc.materialEquivalent ?? (sc.cement + sc.iron + sc.diesel)}）${sLack ? ` ${sLack}` : ''}`;
+      surveyHtml = `<div class="tree-node ${discovered ? 'unlocked' : 'available'}" style="border-color:#2dd4bf;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#5eead4;">[潜在大規模鉱床] ${dep.name}</b><span style="font-size:10px;color:#fde68a;">最大Lv${dep.newMaxLv}開放</span></div><div style="font-size:9.5px;color:#cbd5e1;margin:2px 0;">${dep.desc}</div><div class="chip-row"><button type="button" class="chip ok" id="btn-start-deposit-survey" ${discovered || surveying || !yearOk || sLack ? 'disabled' : ''} title="${sLack || btnText}">${btnText}</button></div></div>`;
     }
 
     const cardsHtml = Object.values(facDefs).map((def) => {
@@ -592,14 +594,15 @@
       const ioNote = rec?.facilityKey === 'steelWorks'
         ? `消費: 鉄鉱石60〜100/Lv＋屑鉄50/Lv＋石炭70/Lv → 生産: 鉄鋼72/Lv（屑鉄不足で効率低下）`
         : rec?.inputKey ? `消費: ${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
-      const isExpand = curLv > 0, costScale = isExpand ? (1 + curLv * 0.15) : 1.0;
-      const needCement = Math.round((def.cost?.cement || 200) * costScale), needIron = Math.round((def.cost?.iron || 150) * costScale);
-      const effDays = Math.max(24, Math.round((isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus * (api.getMachineToolFactor ? api.getMachineToolFactor(activeBase) : 1) * (window.SolomonHistorical?.allocationFactor?.(strategicState, activeBase.owner, 'civilian') ?? 1))));
+      const isExpand = curLv > 0;
+      const fq = api.facilityConstructionQuote?.(strategicState, activeBase, fk, side);
+      const lack = fq && !fq.ok ? fq.blockers[0] : '';
+      const costText = fq ? `${fq.days}日 / セメント${fq.cost.cement}・鉄鋼${fq.cost.iron}・資材換算${fq.cost.materialEquivalent}・人的資源${fq.cost.manpower}名・熟練工${fq.cost.skilled}名` : '';
 
       const btnHtml = isPrimaryUnavailable ? '<span style="font-size:9.5px;color:#64748b;">天然資源なし（新規建設不可）</span>'
         : curLv >= maxLv ? `<span style="font-size:9.5px;color:#7dd3fc;">規模上限到達（Lv${maxLv}）</span>`
         : inProgress ? '<span style="font-size:9.5px;color:#fde68a;">[建設・拡張工事中]</span>'
-        : `<button type="button" class="chip ok" data-build-fac="${fk}">${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${effDays}日 / セメント${needCement}・鉄${needIron}）</button>`;
+        : `<button type="button" class="chip ok" data-build-fac="${fk}" ${lack ? 'disabled' : ''} title="${lack || costText}">${lack ? '建設不可: ' : ''}${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${costText}）${lack ? ` ${lack}` : ''}</button>`;
 
       return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}</div></div>`;
     }).join('');
@@ -610,14 +613,14 @@
       $('btn-start-deposit-survey').onclick = () => {
         const r = api.startDepositSurvey(strategicState, activeBase, side);
         if (!r.ok) return addStratLog(`地質試掘不可: ${r.reason}`);
-        addStratLog(`【地質試掘着手】${activeBase.short}にて「${r.deposit.name}」の試掘プロジェクトを開始（工期${r.job.daysLeft}日）。`, 'tech');
+        addStratLog(`【地質試掘着手】${activeBase.short}にて「${r.deposit.name}」の試掘プロジェクトを開始（工期${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}・軽油${r.job.cost.diesel}）。`, 'tech');
         renderFacilityModal(ctxObj); updateAll();
       };
     }
     bindAll(body, 'data-build-fac', (fk) => {
       const r = api.startFacilityConstruction(strategicState, activeBase, fk, side);
       if (!r.ok) return addStratLog(`施設建設不可: ${r.reason}`);
-      addStratLog(`【施設着工】${activeBase.short}にて「${r.job.label}」を着工しました（工期${r.job.daysLeft}日）。`, 'tech');
+        addStratLog(`【施設着工】${activeBase.short}にて「${r.job.label}」を着工しました（工期${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}・人的資源${r.job.cost.manpower}名・熟練工${r.job.cost.skilled}名）。`, 'tech');
       renderFacilityModal(ctxObj); updateAll();
     });
     openModal('facility-modal');
