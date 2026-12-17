@@ -691,7 +691,8 @@
     const treeApi = global.SolomonTechTree;
     const build = spec?.build;
 
-    if (build && (build.minYear || 1935) > eraYear) return false;
+    // catalogYear は建造解禁年と掲載年がずれる既存艦（イーグル等）の識別図譜掲載年
+    if (build && (build.catalogYear || build.minYear || 1935) > eraYear) return false;
     // 解禁判定は SolomonTechTree.isItemUnlocked に一本化。識別図譜は従来どおり
     // 陣営状態が無い場合は reqTech 未達とみなさない（strictReqTech: false）。
     if (treeApi?.isItemUnlocked) {
@@ -728,7 +729,7 @@
       // 敵軍兵器は識別済み（lv >= 1）のもののみ表示し、未知の敵兵器は非表示。
       // 開戦前情報に将来艦級が残っていても、建造解禁年より前は図譜へ出さない。
       return (cat[catKind]?.[key]?.lv || 0) >= 1
-        && (spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942);
+        && (spec?.build?.catalogYear || spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942);
     };
 
     // 調達ラベルは陣営文脈で出し分ける: 自軍タブで他国の供与表示を出さず、敵タブでは供給元を伏せる

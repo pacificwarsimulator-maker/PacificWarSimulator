@@ -1473,8 +1473,9 @@
           mkShip('球磨', 'kuma_cl'), mkShip('長良', 'nagara_cl'), mkShip('神通', 'sendai_cl', { alf_94: 1 }),
           mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
         ]),
+        // 夕張は1934年11月に横須賀鎮守府へ転籍し横須賀警備戦隊に編入（1935年11月に第5水雷戦隊旗艦）
         mkFleet('jp_1935_yokosuka_guard', '横須賀鎮守府警備隊', '横須賀警備隊', 'JP', 'CL', 'double_column', 'yokosuka', 1800, [
-          mkShip('那珂', 'sendai_cl'), mkShip('暁', 'fubuki_dd'), mkShip('若葉', 'hatsuharu_dd'), mkShip('神川丸', 'av_kamikawa')
+          mkShip('夕張', 'yubari_cl'), mkShip('那珂', 'sendai_cl'), mkShip('暁', 'fubuki_dd'), mkShip('若葉', 'hatsuharu_dd'), mkShip('神川丸', 'av_kamikawa')
         ]),
         mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・上海駐留）', '第三艦隊', 'JP', 'CL', 'double_column', 'shanghai', 2100, [
           mkShip('出雲', 'yingswei_cl'),
@@ -1501,7 +1502,8 @@
         mkFleet('cn_1935_4th_fleet', '中華民国海軍第四艦隊（広東・広州駐留）', '民国第四艦隊', 'CN', 'PB', 'double_column', 'guangzhou', 900, [
           mkShip('江大', 'jiangyuan_pb'), mkShip('海周', 'chuyou_pb')
         ]),
-        // 米合衆国艦隊（サンペドロ母港。レンジャーは1935年1月時点で大西洋側のため除外）
+        // 米合衆国艦隊（サンペドロ母港。レンジャーは1935年1月時点でノーフォーク在泊、
+        // 3月28日に太平洋へ出航し4月15日サンディエゴ到着のため建造キューで到着を表す）
         mkFleet('us_1935_battle_force', '米合衆国艦隊・戦艦部隊（サンペドロ母港）', '米戦艦部隊', 'US', 'BB', 'line_ahead', 'san_diego', 3800, [
           mkShip('ペンシルベニア', 'pennsylvania_bb'), mkShip('アリゾナ', 'pennsylvania_bb'),
           mkShip('ニューメキシコ', 'newmexico_bb'), mkShip('カリフォルニア', 'newmexico_bb'),
@@ -1522,7 +1524,9 @@
         ]),
         mkFleet('us_1935_asiatic_sub', '米アジア艦隊潜水隊（S-38）', 'S-38潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-38', 's_boat_ss')]),
         mkFleet('us_1935_asiatic_sub2', '米アジア艦隊潜水隊（S-40）', 'S-40潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-40', 's_boat_ss')]),
-        // 英支那艦隊・第5巡洋戦隊（香港駐留）＋東インド艦隊（シンガポール駐留）
+        // 英支那艦隊・第5巡洋戦隊（香港駐留）＋東インド艦隊（シンガポール駐留）。
+        // イーグルは1934年末にハーミーズと交代して地中海へ帰還中（1935年2月到着、1936〜37年改装、
+        // 1937年に極東へ再派遣）のため初期配置には入れず、1937年解禁の建造＝再派遣として表す
         mkFleet('uk_1935_china_station', '英支那艦隊（香港駐留）', '英支那艦隊', 'UK', 'CA', 'double_column', 'hong_kong', 2400, [
           mkShip('ケント', 'uk_county_kent_ca'), mkShip('サフォーク', 'uk_county_kent_ca'), mkShip('バーウィック', 'uk_county_kent_ca'),
           mkShip('コーンウォール', 'uk_county_kent_ca'), mkShip('ハーミーズ', 'uk_hermes_cv'),
@@ -1538,9 +1542,12 @@
         mkFleet('uk_1935_rin', 'インド海軍（RIN・ボンベイ駐留）', 'RIN', 'UK', 'PB', 'double_column', 'bombay', 1000, [
           mkShip('インダス', 'rin_sloop'), mkShip('クライヴ', 'rin_sloop')
         ]),
-        // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー）
+        // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー。
+        // 海防艦デ・ゼーヴェン・プロヴィンシェンは1933年反乱後に除籍・練習艦へ改装中で、
+        // 1936年にスーラバヤと改名。1935年1月時点の艦名でスラバヤ在泊として置く）
         mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
-          mkShip('ジャワ', 'java_class'), mkShip('ファン・ガレン', 'admiralen_group2'),
+          mkShip('ジャワ', 'java_class'), mkShip('デ・ゼーヴェン・プロヴィンシェン', 'soerabaia'),
+          mkShip('ファン・ガレン', 'admiralen_group2'),
           mkShip('ヴィッテ・デ・ヴィット', 'admiralen_group2'), mkShip('バンケルト', 'admiralen_group2'),
           mkShip('スンバ', 'soemba'), mkShip('ペリカーン', 'pelikaan')
         ]),
@@ -1550,7 +1557,9 @@
           mkShip('オーストラリア', 'au_county_ca'), mkShip('キャンベラ', 'au_county_ca'),
           mkShip('スチュアート', 'au_vw_dd'), mkShip('ヴァンパイア', 'au_vw_dd'), mkShip('アルバトロス', 'au_albatross_av')
         ]),
-        // 仏印艦隊（サイゴン。1935年1月の旗艦はプリモゲ、ラモット・ピケ就任は1936年1月）
+        // 仏印艦隊（サイゴン。1935年1月の旗艦はプリモゲ、ラモット・ピケ就任は1936年1月。
+        // 空母ベアルンは地中海・大西洋在泊で太平洋には来ず、1945年に航空機輸送艦として
+        // 仏印へ派遣されるため初期配置には入れず1945年解禁のままにする）
         mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, [
           mkShip('プリモゲ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
           mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat'), mkShip('アルギュス', 'argus_gunboat')
@@ -1688,6 +1697,8 @@
         { id: 'build_init_vincennes', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'neworleans_ca', shipName: 'ヴィンセンス', daysLeft: 785, totalDays: 785 },
         { id: 'build_init_yorktown', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'ヨークタウン', daysLeft: 1003, totalDays: 1003 },
         { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
+        // レンジャー: 1934年6月就役、1935年3月28日ノーフォーク出航→4月15日サンディエゴ到着（回航をキューで表す）
+        { id: 'build_init_ranger', baseId: 'san_diego', baseShort: 'サンディエゴ', owner: 'US', classKey: 'ranger_cv', shipName: 'レンジャー', daysLeft: 104, totalDays: 104 },
         { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
         { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],

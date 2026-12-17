@@ -97,7 +97,9 @@
 
   const AUX_LABELS = { brg: '艦橋', sec_m: '自衛・防空火器', hull_p: '左舷船倉/タンク', hull_s: '右舷船倉/タンク', eng1: '機関室' };
   // dev = 兵器開発ノード生成仕様 [seq, 設計開始年, 開発日数, tier, col, 前提キー, 上書き{key,name,desc,exclusive}?]（data/tech-tree.js が生成）
-  const mkBuild = (minYear, buildDays, cost, prefix, reqTech = null, dev = null) => ({ minYear, buildDays, cost, prefix, ...(reqTech ? { reqTech } : {}), ...(dev ? { dev } : {}) });
+  // extra.catalogYear: 建造解禁年（minYear）と識別図譜への掲載年がずれる既存艦用
+  // （例: イーグルは1935年実在だが極東再派遣は1937年のため建造解禁のみ1937年）
+  const mkBuild = (minYear, buildDays, cost, prefix, reqTech = null, dev = null, extra = null) => ({ minYear, buildDays, cost, prefix, ...(reqTech ? { reqTech } : {}), ...(dev ? { dev } : {}), ...(extra || {}) });
 
   const SHIP_CLASSES = {};
   function registerShipClasses(mapObj) {

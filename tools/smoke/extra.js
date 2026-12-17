@@ -347,7 +347,7 @@ try {
       .reduce((a, u) => a + (u.establishment || 0), 0);
     check('守備倍率: 1941年12月定員が設計目標帯に入る',
       estBy.NL >= 45000 && estBy.NL <= 55000 && estBy.FR >= 38000 && estBy.FR <= 45000
-      && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 90000 && estBy.UK <= 110000
+      && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 150000 && estBy.UK <= 175000
       && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 45000,
       JSON.stringify(estBy));
     check('守備配分: 首都集中を緩め油田・前線へ寄せる',
@@ -380,7 +380,7 @@ try {
       JSON.stringify({ frBefore, frAfter: frEst(stFr), peace: baseEst('saigon') }));
     check('監査: 条件連動は上限10%・ソ連成長は1945年増強',
       hist.GARRISON_BALANCE.maxConditionBonus === 0.10
-      && JSON.stringify(hist.GARRISON_GROWTH.SU) === JSON.stringify([[1941, 6, 1.15], [1943, 1, 1.3], [1945, 1, 1.65]]),
+      && JSON.stringify(hist.GARRISON_GROWTH.SU) === JSON.stringify([[1938, 7, 1.15], [1939, 9, 1.3], [1941, 6, 1.45], [1943, 1, 1.55], [1945, 1, 2.1], [1945, 5, 2.6]]),
       JSON.stringify(hist.GARRISON_BALANCE.maxConditionBonus));
     const inv = globalThis.SolomonStrategicAI.INVASION_BALANCE;
     check('侵攻比率: 派遣上限拡大と本土ゲート維持',
@@ -388,6 +388,72 @@ try {
       && inv.requiredRatio.fortified === 1.5 && inv.requiredRatioFloor.fortified === 1.2
       && inv.homelandRatio === 1.7 && inv.homelandMinYear === 1944,
       JSON.stringify(inv));
+  })();
+  // 陸軍総量の史実規模化（英印軍・満州国軍・ソ連極東軍）と艦艇5隻（2026-12-17）
+  (() => {
+    const bal = hist.GARRISON_BALANCE;
+    check('英印軍: インド後方は志願軍拡大倍率・正面はUK一般倍率で分離',
+      bal.indiaBases.length === 12 && bal.indiaGrowth[bal.indiaGrowth.length - 1][2] === 7.0
+      && hist.GARRISON_GROWTH.UK[hist.GARRISON_GROWTH.UK.length - 1][2] === 2.2
+      && bal.unitCapBySide.UK === 22000 && bal.unitCapBySide.SU === 28000);
+    check('満州国軍: 1940年徴兵開始を軸に段階成長する',
+      JSON.stringify(hist.GARRISON_GROWTH.MAN) === JSON.stringify([[1937, 7, 1.15], [1940, 4, 1.5], [1941, 12, 1.8], [1943, 1, 2.15], [1945, 1, 2.5]]));
+    const disp = hist.FORWARD_DISPATCH;
+    const count = (side, minYear) => disp.filter((d) => d[2] === side && d[0] >= minYear).length;
+    check('増勢派遣: 英印軍師団新編・満州国軍・ソ連東送の編成派遣が登録されている',
+      disp.filter((d) => d[2] === 'UK' && bal.indiaBases.includes(d[3])).length === 8
+      && count('MAN', 1940) === 6 && disp.filter((d) => d[2] === 'SU' && d[0] === 1945).length === 3);
+    // 1945年1月の定員骨格: インド後方は大きく、シンガポール正面は上陸成立帯に留まる
+    const st45 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st45.eraYear = 1945; st45.eraMonth = 1;
+    for (let i = 0; i < 80; i++) hist.processGarrisonGrowth(st45, []);
+    const estAt = (id) => (st45.bases.find((b) => b.id === id).groundUnits || [])
+      .reduce((a, u) => a + (u.establishment || 0), 0);
+    const indiaEst = bal.indiaBases.reduce((a, id) => a + estAt(id), 0);
+    check('英印軍: 1945年インド後方定員が骨格規模へ届き正面は過大でない',
+      indiaEst >= 200000 && indiaEst <= 260000 && estAt('singapore') <= 12000 && estAt('rangoon') <= 11000,
+      JSON.stringify({ indiaEst, singapore: estAt('singapore'), rangoon: estAt('rangoon') }));
+    // 増員は無原資でない: 補充で人的資源プールが減り装備充足が希釈される
+    const stFill = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stFill.eraYear = 1943; stFill.eraMonth = 6; stFill.historical.mobilization.UK.level = 2;
+    const poolBefore = stFill.historical.mobilization.UK.manpower;
+    for (let i = 0; i < 60; i++) { hist.processGarrisonGrowth(stFill, []); hist.processGroundReplenishment(stFill, []); }
+    const delhiInf = stFill.bases.find((b) => b.id === 'delhi').groundUnits
+      .filter((u) => u.category === 'infantry').sort((a, b) => b.manpower - a.manpower)[0];
+    check('英印軍: 増員は人的資源を消費し装備充足が希釈される（無原資生成でない）',
+      stFill.historical.mobilization.UK.manpower < poolBefore && delhiInf.manpower > 10000
+      && (delhiInf.equipmentFill || 1) < 0.82,
+      JSON.stringify({ pool: [poolBefore, Math.round(stFill.historical.mobilization.UK.manpower)], men: Math.round(delhiInf.manpower), fill: delhiInf.equipmentFill }));
+    // ソ連: 対独戦中は1.3上限で頭打ち、1945年5月解放後は東送で厚くなる
+    const stSu = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stSu.historical.flags = { ...(stSu.historical.flags || {}), pacificWar: true };
+    stSu.eraYear = 1943; stSu.eraMonth = 6;
+    const suCapped = hist.conditionalGarrisonFactor(stSu, 'SU', 2.6);
+    stSu.eraYear = 1945; stSu.eraMonth = 6;
+    const suReleased = hist.conditionalGarrisonFactor(stSu, 'SU', 2.6);
+    check('ソ連極東軍: 対独戦中は頭打ち・1945年5月以降に解放される',
+      suCapped === 1.3 && suReleased === 2.6 && hist.suFarEastCapMul(stSu) === 1,
+      JSON.stringify({ suCapped, suReleased }));
+    // 艦艇5隻: 1935年1月1日の実在・配備に基づく初期配置と解禁年
+    const st35 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const placed = st35.fleets.flatMap((f) => f.ships.map((s) => ({ name: s.name, classKey: s.classKey, baseId: f.dockedBaseId })));
+    const has = (name, baseId) => placed.some((s) => s.name === name && s.baseId === baseId);
+    check('艦艇: 夕張は横須賀警備隊・デ・ゼーヴェン・プロヴィンシェンはスラバヤに初期配置',
+      has('夕張', 'yokosuka') && has('デ・ゼーヴェン・プロヴィンシェン', 'soerabaja'));
+    check('艦艇: イーグル・ベアルン・レンジャーは1935年1月に太平洋初期配置なし',
+      !placed.some((s) => ['uk_eagle_cv', 'bearn_cv', 'ranger_cv'].includes(s.classKey)));
+    const rangerQ = (st35.buildQueue || []).filter((q) => q.classKey === 'ranger_cv');
+    check('艦艇: レンジャーは1935年4月サンディエゴ到着を建造キューで表し二重建造不可',
+      rangerQ.length === 1 && rangerQ[0].baseId === 'san_diego' && rangerQ[0].daysLeft === 104
+      && !world.getAvailableBuildCatalog(st35, 'US').some((c) => c.classKey === 'ranger_cv'));
+    const ships = globalThis.SolomonShips.SHIP_CLASSES;
+    check('艦艇: イーグル建造解禁1937年・識別掲載1935年、ベアルンは1945年輸送艦のまま',
+      ships.uk_eagle_cv.build.minYear === 1937 && ships.uk_eagle_cv.build.catalogYear === 1935
+      && ships.bearn_cv.build.minYear === 1945
+      && !world.getAvailableBuildCatalog(st35, 'UK').some((c) => c.classKey === 'uk_eagle_cv'));
+    st35.eraYear = 1937;
+    check('艦艇: イーグルは1937年に建造（極東再派遣）可能になる',
+      world.getAvailableBuildCatalog(st35, 'UK').some((c) => c.classKey === 'uk_eagle_cv'));
   })();
   // 分割合併保存
   (() => {
@@ -948,6 +1014,91 @@ try {
     ai.usEmergencyBuildingCount(st7) >= 6,
     `building=${ai.usEmergencyBuildingCount(st7)}`);
 } catch (e) { check('米国緊急造船回帰', false, e.stack); }
+
+console.log('[国家配分・輸出国内消費] 国別年代別初期値と輸出余力競合回帰');
+try {
+  const hist = globalThis.SolomonHistorical, trade = globalThis.SolomonStrategicTrade;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(st);
+  // 全陣営・全年代帯・両種類で合計100%・最低3%
+  let profileOk = true;
+  for (const side of hist.FACTIONS) for (const kind of ['steel', 'shipping']) {
+    for (const year of [1935, 1937, 1941, 1944]) {
+      const a = hist.initialAllocation(side, kind, year);
+      const total = Object.values(a).reduce((x, v) => x + v, 0);
+      if (Math.abs(total - 1) > 1e-9 || Object.values(a).some((v) => v < 0.03 - 1e-9)) profileOk = false;
+    }
+  }
+  check('国家配分: 全陣営・年代帯で合計100%・最低3%', profileOk);
+  // 産業構造の骨格: 日本は造船優先・護衛薄い、米国は平時民需厚く戦時商船/航空へ、英国は護衛厚い、中国は陸軍・民需偏重
+  const jp35 = hist.initialAllocation('JP', 'steel', 1935), us35 = hist.initialAllocation('US', 'steel', 1935);
+  const us44 = hist.initialAllocation('US', 'steel', 1944), uk41 = hist.initialAllocation('UK', 'steel', 1941);
+  const cn35 = hist.initialAllocation('CN', 'steel', 1935);
+  check('国家配分: 国別初期値が産業構造を反映する',
+    jp35.naval > us35.naval && jp35.escort < uk41.escort && us35.civilian > 0.4
+    && us44.merchant > us35.merchant && us44.aircraft > us35.aircraft && us44.civilian < us35.civilian
+    && cn35.army + cn35.civilian > 0.75 && cn35.naval <= 0.05,
+    JSON.stringify({ jp35, us35, us44, uk41, cn35 }));
+  check('国家配分: 初期状態へ国別配分が入る',
+    Math.abs(st.historical.mobilization.JP.steelAllocation.naval - 0.30) < 1e-9
+    && Math.abs(st.historical.mobilization.US.steelAllocation.civilian - 0.43) < 1e-9
+    && Math.abs(st.historical.shipping.UK.allocation.economy - 0.56) < 1e-9);
+  // 年代ドリフト: 未調整プレイヤーとAIは目標へ寄り、手動調整した種類は止まる
+  const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stD); stD.eraYear = 1944;
+  const jpEscort0 = stD.historical.mobilization.JP.steelAllocation.escort;
+  const usMerchant0 = stD.historical.mobilization.US.steelAllocation.merchant;
+  for (let i = 0; i < 200; i++) hist.processAllocationDrift(stD);
+  const drifted = stD.historical.mobilization.JP.steelAllocation.escort > jpEscort0 + 0.03
+    && stD.historical.mobilization.US.steelAllocation.merchant > usMerchant0 + 0.03;
+  hist.adjustAllocation(stD, 'JP', 'steel', 'escort', -0.05);
+  const jpEscortManual = stD.historical.mobilization.JP.steelAllocation.escort;
+  for (let i = 0; i < 50; i++) hist.processAllocationDrift(stD);
+  check('国家配分: 年代ドリフトは未調整のみ進み手動調整後は止まる',
+    drifted && Math.abs(stD.historical.mobilization.JP.steelAllocation.escort - jpEscortManual) < 1e-9
+    && Math.abs(Object.values(stD.historical.mobilization.JP.steelAllocation).reduce((a, v) => a + v, 0) - 1) < 1e-9,
+    JSON.stringify(stD.historical.mobilization.JP.steelAllocation));
+  // 輸出プール: 1935年基準では国内消費が基準量と一致し補充は従来値（米国原油721・屑鉄442）
+  const detail35 = trade.getTradeSupplyDetail(st, 'US', 'crudeOil');
+  check('輸出国内消費: 1935年基準では補充量が従来値と一致する',
+    detail35.supplyPerTurn === 721 && detail35.domesticDemand === detail35.referenceDemand
+    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 442,
+    JSON.stringify(detail35));
+  // 動員で国内消費が膨らむと輸出余力が細る（米国鉄鋼・屑鉄は緊急造船と競合しても下限以上）
+  const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stW); stW.eraYear = 1944; stW.historical.mobilization.US.level = 3;
+  const ironWar = trade.getTradeSupplyDetail(stW, 'US', 'iron');
+  const scrapWar = trade.getTradeSupplyDetail(stW, 'US', 'scrapIron');
+  check('輸出国内消費: 総動員で国内消費が増え輸出余力が細る',
+    ironWar.demandMultiplier === 1.55 && ironWar.domesticDemand > ironWar.referenceDemand
+    && ironWar.supplyPerTurn < 250 && ironWar.supplyPerTurn >= 13
+    && scrapWar.supplyPerTurn < 442 && scrapWar.supplyPerTurn > 100,
+    JSON.stringify({ ironWar, scrapWar }));
+  // 工場増設でも国内消費が増えて輸出余力が細る（平時でも競合する）
+  const stF = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stF);
+  const supplyBefore = trade.getTradeSupplyPerTurn(stF, 'UK', 'machineTools');
+  stF.bases.filter((b) => b.owner === 'UK').forEach((b) => { b.industry = b.industry || {}; b.industry.militaryFactory = (b.industry.militaryFactory || 0) + 2; });
+  const supplyAfter = trade.getTradeSupplyPerTurn(stF, 'UK', 'machineTools');
+  check('輸出国内消費: 相手国の工場増設で工作機械の輸出余力が細る',
+    supplyAfter < supplyBefore, `${supplyBefore} -> ${supplyAfter}`);
+  // 傀儡（満州）は輸出優先で国内競合が弱い: 同条件の非同盟国より補充が保たれる
+  const stM = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stM); stM.historical.mobilization.MAN.level = 2;
+  const manCoal = trade.getTradeSupplyDetail(stM, 'MAN', 'coal');
+  check('輸出国内消費: 傀儡・同盟は輸出優先で競合が弱い',
+    manCoal.supplyPerTurn > 240, JSON.stringify(manCoal));
+  // 補充経路: プール補充は国内消費差し引き後の量だけ増える（二重補充なし）
+  const stP = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stP); stP.historical.mobilization.US.level = 3; stP.eraYear = 1944;
+  const pools = trade.ensureTradePools(stP);
+  pools.US.scrapIron.stock = 0; stP.tradePoolTurn = 0; stP.currentTurn = 999;
+  trade.processTradeContracts(stP, []);
+  const expected = trade.getTradeSupplyPerTurn(stP, 'US', 'scrapIron');
+  check('輸出国内消費: プール補充は差し引き後の量だけ増える',
+    pools.US.scrapIron.stock <= expected && pools.US.scrapIron.stock > 0,
+    `stock=${pools.US.scrapIron.stock} expected<=${expected}`);
+} catch (e) { check('国家配分・輸出国内消費回帰', false, e.stack); }
 
 console.log('[装備希釈] カテゴリ別充足・補充・国別難度回帰');
 try {

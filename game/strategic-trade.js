@@ -54,8 +54,9 @@
 
   // === 輸出枠在庫（相手国×品目）: 相手国の産出・在庫・輸出枠で制限され無限に買えない ===
   // プールは輸出枠の24ターン分を上限とし、毎ターン相手国の供給力ぶんだけ補充される。
-  // 供給力は相手国拠点の産出（占領で減少）と地図外供給（米本土・独伊等）の合成で、
-  // 相手国が第三国と交戦中は7割に細る。禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
+  // 供給力は相手国拠点の産出（占領で減少）と地図外供給（米本土・独伊等）の合成から、
+  // 相手国の国内消費（基準構造を上回る増加分。動員・交戦・工場増設で膨らむ）を差し引く。
+  // 禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
   const OFFMAP_SHARE = { US: 0.72, UK: 0.55, DE: 1, IT: 1, FR: 0.5, SU: 0.6, NL: 0.25, AU: 0.3, CN: 0.2, MAN: 0.1, TH: 0.2 };
   function partnerOutputEstimate(strategicState, partner, resourceKey) {
     const recipes = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
@@ -69,16 +70,77 @@
       return a + out;
     }, 0);
   }
-  function getTradeSupplyPerTurn(strategicState, partner, resourceKey) {
+  // 国内消費の基準量（1935年の産業構造での自国消費、ゲーム尺度）。
+  // TRADE_EXPORT_CAPACITY は「基準構造での輸出余力（純輸出枠）」であり、総供給は
+  // 純輸出枠＋基準国内消費。補充時は現在の国内消費（施設稼働・維持消費）を推定し、
+  // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
+  // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
+  // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  const DOMESTIC_DEMAND_REFERENCE = {
+    US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 800, coal: 630, scrapIron: 450, machineTools: 121 },
+    NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 262, scrapIron: 100, machineTools: 85, coal: 140 },
+    AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
+    FR: { ironOre: 0, food: 64, machineTools: 10 },
+    MAN: { ironOre: 300, food: 167, iron: 220, coal: 450, scrapIron: 250, machineTools: 61 },
+    TH: { food: 45 },
+    CN: { ironOre: 60, food: 771, coal: 70, scrapIron: 50 },
+    DE: { iron: 300, scrapIron: 60, machineTools: 160 },
+    IT: { iron: 180, machineTools: 70 },
+    SU: { ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
+  };
+  // 相手国の国内消費推定（1ターンあたり）。精製・製鉄等の原料消費と維持消費を
+  // 実処理（processBaseIndustryAndRefining / getBaseResourceBreakdown）と同じ単価で数える。
+  // 在庫不足で止まっている分まで数える「需要」であり、実消費ではない（輸出競合の判定用）。
+  function partnerDomesticDemand(strategicState, partner, resourceKey) {
+    const econ = global.SolomonStrategicEconomy;
+    const effLv = (b, fk) => econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, fk)
+      : Math.max(0, (b.industry?.[fk] || 0) - (b.industryDamage?.[fk] || 0));
+    return (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
+      let d = 0;
+      if (resourceKey === 'crudeOil') d = effLv(b, 'refinery') * 90;
+      else if (resourceKey === 'ironOre') d = effLv(b, 'steelWorks') * 60; // 屑鉄代替込みの実効単価
+      else if (resourceKey === 'scrapIron') d = effLv(b, 'steelWorks') * 50;
+      else if (resourceKey === 'bauxite') d = effLv(b, 'aluminumSmelter') * 80;
+      else if (resourceKey === 'iron') d = effLv(b, 'ammoFactory') * 55;
+      else if (resourceKey === 'coal') d = effLv(b, 'steelWorks') * 70 + effLv(b, 'syntheticFuel') * 100;
+      else if (resourceKey === 'machineTools') d = econ?.getMachineToolNeed ? econ.getMachineToolNeed(b) : 0;
+      else if (resourceKey === 'food') {
+        const men = (b.groundUnits || []).reduce((x, u) => x + (u.manpower || 0), 0);
+        d = Math.round(men / 500) + Math.round((b.population || 0) * 0.15);
+      }
+      return a + d;
+    }, 0);
+  }
+  function getTradeSupplyDetail(strategicState, partner, resourceKey) {
     const baseCap = global.SolomonStrategicWorld?.TRADE_EXPORT_CAPACITY?.[partner]?.[resourceKey] || 0;
-    if (!baseCap) return 0;
+    if (!baseCap) return { supplyPerTurn: 0, grossSupply: 0, domesticDemand: 0, referenceDemand: 0, demandMultiplier: 1 };
     const offmap = OFFMAP_SHARE[partner] ?? 0.3;
     const outputRatio = Math.min(1.2, partnerOutputEstimate(strategicState, partner, resourceKey) / baseCap);
-    let supply = baseCap * (offmap + (1 - offmap) * Math.min(1, outputRatio));
+    const outputFactor = offmap + (1 - offmap) * Math.min(1, outputRatio);
+    const referenceDemand = DOMESTIC_DEMAND_REFERENCE[partner]?.[resourceKey] || 0;
+    const hasBases = (strategicState.bases || []).some((b) => b.owner === partner);
+    const currentDemand = hasBases ? partnerDomesticDemand(strategicState, partner, resourceKey) : referenceDemand;
+    // 動員・交戦による国内軍需の膨張（旧「第三国交戦で一律7割」を置き換える）
     const hist = global.SolomonHistorical;
-    const atWarThird = hist?.FACTIONS?.some((o) => o !== partner && o !== (strategicState.playerSide || 'JP') && hist.isWarPair?.(partner, o, strategicState));
-    if (atWarThird) supply *= 0.7;
-    return Math.round(supply);
+    const mobLevel = strategicState.historical?.mobilization?.[partner]?.level;
+    const atWar = hist?.FACTIONS?.some((o) => o !== partner && hist.isWarPair?.(partner, o, strategicState));
+    const demandMultiplier = [1, 1.15, 1.35, 1.55][Math.max(0, Math.min(3, Math.round(Number.isFinite(mobLevel) ? mobLevel : (atWar ? 1 : 0))))];
+    const domesticDemand = currentDemand * demandMultiplier;
+    // 同盟・傀儡は輸出を優先配分するため国内競合の効きを弱める（満州の石炭・鉄鉱石等）
+    const alignment = hist?.pair?.(strategicState, strategicState.playerSide || 'JP', partner)?.alignment;
+    const passThrough = ['ally', 'puppet', 'co_belligerent'].includes(alignment) ? 0.35 : 0.75;
+    const grossSupply = baseCap * outputFactor + referenceDemand;
+    const excessDemand = Math.max(0, domesticDemand - referenceDemand);
+    const supply = Math.max(baseCap * 0.05, Math.min(baseCap * 1.15,
+      grossSupply - referenceDemand - passThrough * excessDemand));
+    return {
+      supplyPerTurn: Math.round(supply), grossSupply: Math.round(grossSupply),
+      domesticDemand: Math.round(domesticDemand), referenceDemand, demandMultiplier
+    };
+  }
+  function getTradeSupplyPerTurn(strategicState, partner, resourceKey) {
+    return getTradeSupplyDetail(strategicState, partner, resourceKey).supplyPerTurn;
   }
   function ensureTradePools(strategicState) {
     if (!strategicState) return {};
@@ -104,10 +166,13 @@
     const pools = ensureTradePools(strategicState);
     const rec = pools?.[partner]?.[resourceKey];
     if (!rec) return null;
-    const supplyPerTurn = getTradeSupplyPerTurn(strategicState, partner, resourceKey);
+    const detail = getTradeSupplyDetail(strategicState, partner, resourceKey);
+    const supplyPerTurn = detail.supplyPerTurn;
     const baseCap = global.SolomonStrategicWorld?.TRADE_EXPORT_CAPACITY?.[partner]?.[resourceKey] || 0;
     return {
       stock: Math.round(rec.stock), cap: rec.cap, supplyPerTurn,
+      grossSupply: detail.grossSupply, domesticDemand: detail.domesticDemand,
+      referenceDemand: detail.referenceDemand, demandMultiplier: detail.demandMultiplier,
       supplyRate: baseCap > 0 ? supplyPerTurn / baseCap : 0,
       lastDelivered: rec.lastDelivered || 0,
       price: global.SolomonStrategicWorld?.TRADE_PRICES?.[resourceKey] || 1
@@ -320,7 +385,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, partnerDomesticDemand };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

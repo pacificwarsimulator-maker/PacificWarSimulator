@@ -308,7 +308,7 @@ try {
     check('精査追加の将来兵器が1935年初期配備・備蓄へ混入しない', futureAddedDeployed.length === 0, futureAddedDeployed.join(','));
     const tacticalSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
     check('識別図譜は敵軍将来兵器も建造解禁年まで表示しない',
-      tacticalSrc.includes("(spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942)"));
+      tacticalSrc.includes("(spec?.build?.catalogYear || spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1942)"));
   }
 } catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
 

@@ -408,6 +408,21 @@
       if (Array.isArray(out.discoveredDepositIds) && !out.discoveredDepositIds.length) delete out.discoveredDepositIds;
       out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0);
       if (!out.intel) delete out.intel;
+      // 陸上部隊は既定値（行軍なし・予備でない・抽象装備空）と長小数を削る（読込側は既定値前提で読む）
+      if (Array.isArray(out.groundUnits)) out.groundUnits = out.groundUnits.map((u) => {
+        if (!u || typeof u !== 'object') return u;
+        const unitOut = { ...u };
+        if (!unitOut.marching) delete unitOut.marching;
+        if (!unitOut.reserve) delete unitOut.reserve;
+        if (unitOut.abstractEquipment && !Object.keys(unitOut.abstractEquipment).length) delete unitOut.abstractEquipment;
+        ['equipmentNeedProfile', 'equipmentCreditByCat'].forEach((k) => {
+          if (unitOut[k] && typeof unitOut[k] === 'object') {
+            unitOut[k] = Object.fromEntries(Object.entries(unitOut[k])
+              .map(([cat, v]) => [cat, typeof v === 'number' ? Math.round(v * 10000) / 10000 : v]));
+          }
+        });
+        return unitOut;
+      });
       return out;
     });
     const slimFleets = (strategicState.fleets || []).map((f) => {

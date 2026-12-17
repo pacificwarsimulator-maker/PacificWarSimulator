@@ -24,7 +24,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ownerLabel = (o) => OWNER_LABELS[o] || o || '不明';
   const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
-  const yearOf = (spec) => (spec.build && spec.build.minYear) || null;
+  const yearOf = (spec) => (spec.build && (spec.build.catalogYear || spec.build.minYear)) || null;
 
   function shipCommentary(spec, roleName) {
     const bits = [];
