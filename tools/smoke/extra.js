@@ -925,8 +925,8 @@ try {
     hist.usEmergencyEra(mkWar(1940, 6)).ways === 0
     && hist.usEmergencyEra(mkWar(1941, 6)).ways === 2
     && hist.usEmergencyEra(mkWar(1942, 6)).ways === 6
-    && hist.usEmergencyEra(mkWar(1943, 6)).ways === 12
-    && hist.usEmergencyEra(mkWar(1945, 10)).ways === 8
+    && hist.usEmergencyEra(mkWar(1943, 6)).ways === 10
+    && hist.usEmergencyEra(mkWar(1945, 10)).ways === 7
     && hist.usEmergencyEra(stPeace).ways === 4,
     JSON.stringify({ war43: hist.usEmergencyEra(mkWar(1943, 6)), peace43: hist.usEmergencyEra(stPeace) }));
   // 発注で鉄鋼・熟練工を消費し、枠上限で止まる
@@ -942,8 +942,8 @@ try {
     JSON.stringify(r1));
   let ordered = 1;
   for (let i = 0; i < 20; i++) if (ai.startUsEmergencyMerchantJob(st, 'merchantCargo').ok) ordered++;
-  check('米緊急造船: 船台枠（12）を超えて発注できない',
-    ordered === 12 && ai.usEmergencyBuildingCount(st) === 12, `ordered=${ordered}`);
+  check('米緊急造船: 船台枠（10）を超えて発注できない',
+    ordered === 10 && ai.usEmergencyBuildingCount(st) === 10, `ordered=${ordered}`);
   // 建造→回航→到着で船腹が増える（実ターン経路）
   const cargo0 = st.historical.shipping.US.cargo;
   st.usEmergencyShipbuilding.queue.forEach((j) => { j.daysLeft = 0; });
@@ -955,7 +955,7 @@ try {
   st.usEmergencyShipbuilding.queue.forEach((j) => { j.daysLeft = 0; });
   econ.processStrategicTurn(st); // 到着→船腹編入
   check('米緊急造船: 回航後に到着し船腹へ編入される（編入上限90万t/ターン・回航損耗あり）',
-    st.usEmergencyShipbuilding.queue.length === 2
+    st.usEmergencyShipbuilding.queue.length === 0
     && st.historical.shipping.US.cargo > cargo0 + 800000
     && st.usEmergencyShipbuilding.totals.arrived === 10,
     `cargo ${cargo0}->${st.historical.shipping.US.cargo} totals=${JSON.stringify(st.usEmergencyShipbuilding.totals)}`);
@@ -1311,6 +1311,27 @@ try {
     && hist.SHIPPING_LOSS_BALANCE.escortDenominator === 90
     && hist.abstractProductionSpec({ ...st, eraYear: 1943 }, 'JP', 'merchantCargo').days === 120
     && hist.abstractProductionSpec({ ...st, eraYear: 1942 }, 'JP', 'merchantTanker').days === 135);
+  // 連合国通商破壊損失率の史実寄せ（2026-12-17）: 米英で表を分け、
+  // 1942年ドラムビート→1943年央転換→1944〜45年急落→独降伏後残存の段差と、
+  // 独伊非交戦時の上限・1945年6月以降も独伊交戦が続く場合の下限を固定する。
+  check('船腹: 連合国脅威率の年代段差（米英別・1943年央転換）',
+    hist.shippingThreatRate('US', 1942, 3, ['DE', 'JP']) === 0.0019
+    && hist.shippingThreatRate('US', 1942, 9, ['DE', 'JP']) === 0.00095
+    && hist.shippingThreatRate('US', 1943, 3, ['DE', 'JP']) === 0.00085
+    && hist.shippingThreatRate('US', 1943, 9, ['DE', 'JP']) === 0.00022
+    && hist.shippingThreatRate('US', 1944, 6, ['DE', 'JP']) === 0.00017
+    && hist.shippingThreatRate('UK', 1941, 6, ['DE']) === 0.0018
+    && hist.shippingThreatRate('UK', 1943, 3, ['DE']) === 0.0017
+    && hist.shippingThreatRate('UK', 1943, 9, ['DE']) === 0.00055
+    && hist.shippingThreatRate('UK', 1945, 3, ['DE']) === 0.00045);
+  check('船腹: 独伊非交戦時は残存上限、独伊交戦継続時は継続下限',
+    hist.shippingThreatRate('US', 1942, 3, ['JP']) === 0.00005
+    && hist.shippingThreatRate('UK', 1942, 3, ['JP']) === 0.00015
+    && hist.shippingThreatRate('US', 1945, 8, ['JP']) === 0.00004
+    && hist.shippingThreatRate('UK', 1945, 8, ['JP']) === 0.00006
+    && hist.shippingThreatRate('US', 1946, 1, ['DE', 'JP']) === 0.00010
+    && hist.shippingThreatRate('UK', 1946, 1, ['DE', 'JP']) === 0.00020
+    && hist.shippingThreatRate('JP', 1944, 6, ['US']) === 0.0055);
   // --- 監査回帰（2026-12-16） ---
   const stSink = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   stSink.fleets.forEach((f) => (f.ships || []).forEach((sh) => { if (sh.classKey === 'uk_hermes_cv') sh.sunk = true; }));

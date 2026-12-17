@@ -45,15 +45,46 @@ merchantTanker:{label:'タンカー船腹',days:165,capRatio:1.5,capRatioBySide:
 railLocomotive:{label:'機関車',days:180,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:180,UK:240,US:360},lotFrac:0.01,lotMin:10,lotMax:600,ironBase:50,ironPerUnit:0.5,coalBase:20,machineTools:6,skilledBase:200,skilledPerUnit:4,manpowerBase:150,manpowerPerUnit:3},
 railWagon:{label:'貨車',days:120,capRatio:1.6,capRatioBySide:{JP:1.6,US:1.25,UK:1.1},daysBySide:{JP:120,UK:180,US:240},lotFrac:0.01,lotMin:100,lotMax:20000,ironBase:20,ironPerUnit:0.08,coalBase:10,machineTools:4,skilledBase:150,skilledPerUnit:0.1,manpowerBase:120,manpowerPerUnit:0.08}
 };
-// 船腹損失バランス（2026-12-16再調整）: 率は1ターン(3日)あたり。
-// 史実は1941年約638万t→1944年末約256万t→終戦時約115〜150万t（建造差引後の純減）。
-// 旧率は1942〜43年に前倒しで重く、開始量不足と相まって後半回復不能になっていたため後ろ倒しし、
-// 護衛分母を下げて護衛投資が現実的な隻数で効くようにした。下限0.55で護衛だけでは無敵にならない。
+// 船腹損失バランス: 率は1ターン(3日)あたり。定数はここに集約する。
+// 日本（2026-12-16再調整）: 史実は1941年約638万t→1944年末約256万t→
+// 終戦時約115〜150万t（建造差引後の純減）。後ろ倒しし、護衛分母を下げて
+// 護衛投資が現実的な隻数で効くようにした。下限0.55で護衛だけでは無敵にならない。
+// 連合国（2026-12-17史実寄せ、docs/allied-shipping-losses-2026-12-17.md）:
+// 旧米英共通表は、船腹が縮小する英国には概ね合っても、緊急造船で2.5倍以上に
+// 膨らむ米国では累計損失が史実（約331万総トン）を大きく超え、連合国全体の
+// 史実累計（約2,158万GRT）すら超えた。そこで米英で表を分け、1942年の
+// ドラムビート、1943年5月の転換（ブラック・メイ）、1944〜45年の急落、
+// 独降伏後の残存脅威を月単位で織り込んだ。表は [年,月,率] の昇順。
+// 独伊と交戦していない場合（対日戦のみ等）は大西洋の脅威が無いため残存上限で
+// 頭打ちにし、逆に1945年6月以降も独伊と交戦が続く場合は継続下限を置く
+// （年代だけで史実の降伏を強制しない）。
 const SHIPPING_LOSS_BALANCE={
 jpThreatByYear:[[1945,0.0068],[1944,0.0055],[1943,0.0030],[1942,0.0015],[0,0.0012]],
-alliedThreatByYear:[[1943,0.0007],[1940,0.0016],[0,0.0009]],
-limitedWarThreat:0.00008,otherThreat:0.0009,tankerMul:1.15,
+usThreatByYearMonth:[[0,1,0.0012],[1942,1,0.0019],[1942,7,0.00095],[1943,1,0.00085],[1943,6,0.00022],[1944,1,0.00017],[1945,1,0.00008],[1945,6,0.00004]],
+ukThreatByYearMonth:[[0,1,0.0005],[1939,9,0.0010],[1940,1,0.0016],[1941,1,0.0018],[1943,1,0.0017],[1943,6,0.00055],[1944,1,0.00040],[1945,1,0.00045],[1945,6,0.00006]],
+otherThreatByYearMonth:[[0,1,0.0006],[1939,9,0.0009],[1943,1,0.0008],[1943,6,0.00045],[1944,1,0.00035],[1945,1,0.0002],[1945,6,0.00005]],
+// 独伊非交戦時の残存脅威上限（日本潜水艦・航空・機雷等）と、
+// 1945年6月以降も独伊交戦が続く場合の継続下限。対象外陣営は表のまま。
+residualThreatCap:{US:0.00005,UK:0.00015,NL:0.00015,AU:0.00012,FR:0.00015},
+europeWarContinuationFloor:{US:0.00010,UK:0.00020,NL:0.00015,AU:0.00010,FR:0.00015},
+limitedWarThreat:0.00008,tankerMul:1.15,
 escortDenominator:90,escortFloor:0.55,exposureBase:0.80,exposurePerMilitaryAlloc:0.45};
+// 船腹脅威率（護衛・暴露係数を掛ける前）。enemies は交戦相手の陣営配列。
+// 主要戦争でない場合の限定戦争率は呼び出し側で扱う。
+function shippingThreatRate(side,year,month,enemies){
+const yr=Number.isFinite(year)?year:1935,mo=Number.isFinite(month)?month:1;
+if(side==='JP')return SHIPPING_LOSS_BALANCE.jpThreatByYear.find(([y])=>yr>=y)?.[1]??0.0012;
+const table=side==='US'?SHIPPING_LOSS_BALANCE.usThreatByYearMonth
+:side==='UK'?SHIPPING_LOSS_BALANCE.ukThreatByYearMonth
+:SHIPPING_LOSS_BALANCE.otherThreatByYearMonth;
+let rate=table[0][2];
+for(const [y,m,r] of table){if(yr>y||(yr===y&&mo>=m))rate=r;}
+const europeEnemy=(enemies||[]).some(x=>x==='DE'||x==='IT');
+const cap=SHIPPING_LOSS_BALANCE.residualThreatCap[side];
+if(!europeEnemy&&cap!=null)rate=Math.min(rate,cap);
+const floor=SHIPPING_LOSS_BALANCE.europeWarContinuationFloor[side];
+if(europeEnemy&&floor!=null&&(yr>1945||(yr===1945&&mo>=6)))rate=Math.max(rate,floor);
+return rate;}
 // 条件連動（2026-12-16歴史考証 docs/condition-linkage-historical-audit-2026-12-16.md）:
 // 年代だけで戦時増勢が進む箇所を、交戦・緊張度・進駐・欧州情勢へ接続する。
 // 史実を固定の運命にせず、外交で緊張を下げる／進駐して補給網へ入れる／
@@ -121,12 +152,15 @@ arrivalPorts:['san_francisco','san_diego','seattle','pearl_harbor'],
 westCoastBonusCapByBase:{san_francisco:4,san_diego:4,seattle:4,pearl_harbor:1},
 waitingPortCapTonnage:3000000, // 到着港を失った沖合待機の上限（これ以上は竣工船を船台側で止める）
 arrivalCapPerTurn:900000, // 到着編入は1ターンこのトン数まで（残りは翌ターンへ分散）
-transitAttritionByYear:[[1942,0.03],[1943,0.015],[1944,0.008]], // 回航損耗率（出航年。1942年が重く1943年以降軽い）
+transitAttritionByYear:[[1942,0.03],[1943,0.015],[1944,0.008],[1946,0.002]], // 回航損耗率（出航年。1942年が重く1943年以降軽く、独降伏後は残存脅威のみ）
 scrapPerSteel:2, // 屑鉄代替の換算率（屑鉄2＝鉄鋼1）
 resourceReserve:{iron:150,cement:100,heavyOil:100}, // 東部製鉄は地図外のため全米在庫から引く際の拠点最低在庫
 // [開始年,開始月,大西洋岸オフマップ船台枠,情勢]
-eras:[[1941,1,2,'緊急造船計画始動'],[1942,1,6,'船台増設・量産化'],[1943,1,12,'リバティ船量産ピーク'],
-[1944,1,12,'ヴィクトリー船・タンカー量産'],[1945,1,8,'計画縮小へ'],[1945,9,3,'終戦・復員'],[1946,6,2,'平時造船へ']],
+// 2026-12-17: 連合国損失率の史実寄せで米国累計損失が約370万t減る分、
+// ピーク枠を12→10・1945年枠を8→7へ絞り、1945年8月船腹約2,885万t級を維持する
+// （建造量は抽象化されており、史実建造DWTをGRT相当の船腹へ換算する圧縮として扱う）。
+eras:[[1941,1,2,'緊急造船計画始動'],[1942,1,6,'船台増設・量産化'],[1943,1,10,'リバティ船量産ピーク'],
+[1944,1,10,'ヴィクトリー船・タンカー量産'],[1945,1,7,'計画縮小へ'],[1945,9,3,'終戦・復員'],[1946,6,2,'平時造船へ']],
 peaceWaysCap:[[1942,1,4]], // 未開戦時の枠上限（1941年は2枠のまま）
 westCoastBonusWays:[[1941,1,1],[1942,1,2],[1943,1,4],[1945,9,1],[1946,6,0]]}; // 西海岸新規ヤードの商船専用増設船台/造船所
 function usEuropeWar(state){ // 欧州交戦（独伊と英仏蘭豪ソのいずれか）
@@ -140,8 +174,8 @@ const totalWar=usTotalWar(state);
 // 1941年中は欧州交戦・緊張度が発動条件（史実の海事委員会計画は欧州戦争と武器貸与が前提）。
 // 条件未達のまま1942年へ入れば年代枠へ進む（未開戦capで部分転換として絞る）。
 if(now<1942*12+1&&ways>0&&!usEmergencyActivated(state)){ways=0;label='緊急造船計画前（欧州情勢・緊張待ち）';}
-// 1945年9月以降の枠縮小は総動員でない場合のみ。交戦継続中は1945年水準（8枠）を維持する。
-if(totalWar&&now>=1945*12+9){ways=Math.max(ways,8);label='交戦継続・緊急造船維持';}
+// 1945年9月以降の枠縮小は総動員でない場合のみ。交戦継続中は1945年水準（7枠）を維持する。
+if(totalWar&&now>=1945*12+9){ways=Math.max(ways,7);label='交戦継続・緊急造船維持';}
 if(!totalWar&&ways>0){let cap=2;US_EMERGENCY_SHIPBUILDING.peaceWaysCap.forEach(([y,m,c])=>{if(now>=y*12+m)cap=c;});
 if(ways>cap){ways=cap;label+='（未開戦・部分転換）';}}
 return{ways,label,totalWar,transitDays:US_EMERGENCY_SHIPBUILDING.transitDays};}
@@ -1147,12 +1181,8 @@ return ['PB','DE'].includes(role)||Boolean(sc?.isConvoyEscortCapable)
 const limitedOnly=enemies.every(x=>['CN','CCP','MAN'].includes(x))
 ||(['CN','CCP'].includes(side)&&enemies.every(x=>['JP','MAN'].includes(x)));
 const majorWar=enemies.length>0&&!limitedOnly;
-const yr=state.eraYear||1935;
-const threatTable=side==='JP'?SHIPPING_LOSS_BALANCE.jpThreatByYear
-:(side==='UK'||side==='US')?SHIPPING_LOSS_BALANCE.alliedThreatByYear:null;
 const threat=!enemies.length?0:!majorWar?SHIPPING_LOSS_BALANCE.limitedWarThreat
-:threatTable?(threatTable.find(([y])=>yr>=y)?.[1]??SHIPPING_LOSS_BALANCE.otherThreat)
-:SHIPPING_LOSS_BALANCE.otherThreat;
+:shippingThreatRate(side,state.eraYear||1935,state.eraMonth||1,enemies);
 const escortAllocMul=0.6+((h.mobilization[side]?.steelAllocation?.escort)??0.08)*5.0;
 const escortFactor=clamp(1-(escortShips/SHIPPING_LOSS_BALANCE.escortDenominator)*escortAllocMul,SHIPPING_LOSS_BALANCE.escortFloor,1);
 const militaryExposure=SHIPPING_LOSS_BALANCE.exposureBase+SHIPPING_LOSS_BALANCE.exposurePerMilitaryAlloc*(ship.allocation?.military||0.34);
@@ -2788,5 +2818,5 @@ alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,s
 
 global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,importLegacyDiplomacyMirrors,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
 assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,baseExpansionQuote,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,ALLOCATION_PROFILES,ALLOCATION_FACTOR_BALANCE,normalizeAllocationShares,initialAllocation,processAllocationDrift,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,railwayConstructionQuote,railwayRepairQuote,RAIL_REPAIR,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,US_EMERGENCY_SHIPBUILDING,usEmergencyEra,usEmergencyWestCoastBonusWays,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
+startBaseExpansion,baseExpansionQuote,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,ALLOCATION_PROFILES,ALLOCATION_FACTOR_BALANCE,normalizeAllocationShares,initialAllocation,processAllocationDrift,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,railwayConstructionQuote,railwayRepairQuote,RAIL_REPAIR,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,shippingThreatRate,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,US_EMERGENCY_SHIPBUILDING,usEmergencyEra,usEmergencyWestCoastBonusWays,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
 })(window);
