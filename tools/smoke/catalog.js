@@ -1634,7 +1634,7 @@ try {
     const totalMp = (owner) => st.bases.filter((b) => b.owner === owner)
       .reduce((a, b) => a + (b.groundUnits || []).filter((u) => u.owner === owner).reduce((x, u) => x + (u.manpower || 0), 0), 0);
     check('南方提案: 蘭印・仏印・タイ守備隊が1935年平時規模へ増強（動員総数は入れない）',
-      totalMp('NL') === 26700 && totalMp('FR') === 25600 && totalMp('TH') === 17200
+      totalMp('NL') === 26400 && totalMp('FR') === 25600 && totalMp('TH') === 16900
       && byId.get('jakarta').groundUnits.reduce((a, u) => a + u.manpower, 0) === 9700
       && byId.get('hanoi').groundUnits.reduce((a, u) => a + u.manpower, 0) === 11000
       && byId.get('bangkok').groundUnits.reduce((a, u) => a + u.manpower, 0) === 8600
@@ -2064,11 +2064,11 @@ try {
         && (b.landRoutes || []).every((r) => byId.has(r.to))
         && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0)
         && (b.portLv > 0 || (b.routes || []).length === 0); }));
-  check('拠点拡充1: 1935年飛行場（未設営はLv0、コタバル/アキャブはLv1、クラークはLv3）',
-    ['buin','biak','morotai','efate','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari'].every((id) => byId.get(id).airbaseLv === 0)
-    && byId.get('kota_bharu').airbaseLv === 1 && byId.get('akyab').airbaseLv === 1
-    && byId.get('clark').airbaseLv === 3 && byId.get('clark').portLv === 0 && byId.get('clark').canLand === false
-    && byId.get('pago_pago').airbaseLv === 1 && byId.get('phnom_penh').airbaseLv === 1);
+  check('拠点拡充1監査: 1935年飛行場（未設営はLv0、アキャブはLv1、クラークはLv2）',
+    ['buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon'].every((id) => byId.get(id).airbaseLv === 0)
+    && byId.get('akyab').airbaseLv === 1
+    && byId.get('clark').airbaseLv === 2 && byId.get('clark').portLv === 0 && byId.get('clark').canLand === false
+    && byId.get('phnom_penh').airbaseLv === 1 && !byId.get('songkhla').routes.some((r) => r.to === 'penang'));
   check('拠点拡充1: プノンペンは河川港（強襲上陸不可・海路なし・陸路でバンコク/サイゴン接続）',
     byId.get('phnom_penh').riverPort === true && byId.get('phnom_penh').canLand === false
     && byId.get('phnom_penh').routes.length === 0
@@ -2076,12 +2076,12 @@ try {
     && byId.get('phnom_penh').landRoutes.some((r) => r.to === 'saigon')
     && !byId.get('bangkok').landRoutes.some((r) => r.to === 'saigon'));
   check('拠点拡充1: 守備は無守備・警備隊規模を明示（自動生成の過大守備なし）',
-    mp('efate') === 0 && mp('buin') === 50 && mp('cape_gloucester') === 50 && mp('nauru') === 50
-    && mp('majuro') === 50 && mp('roi_namur') === 50 && mp('woleai') === 50
-    && mp('biak') === 100 && mp('morotai') === 200 && mp('pago_pago') === 200
-    && mp('phnom_penh') === 1200 && mp('kota_bharu') === 300 && mp('songkhla') === 300
-    && mp('prachuap') === 200 && mp('chumphon') === 200 && mp('akyab') === 300
-    && mp('clark') === 300 && mp('lingayen') === 200 && mp('kendari') === 200 && mp('pontianak') === 300);
+    mp('efate') === 0 && mp('buin') === 50 && mp('cape_gloucester') === 0 && mp('nauru') === 50
+    && mp('majuro') === 0 && mp('roi_namur') === 0 && mp('woleai') === 0
+    && mp('biak') === 50 && mp('morotai') === 50 && mp('pago_pago') === 100
+    && mp('phnom_penh') === 1200 && mp('kota_bharu') === 100 && mp('songkhla') === 100
+    && mp('prachuap') === 200 && mp('chumphon') === 100 && mp('akyab') === 300
+    && mp('clark') === 800 && mp('lingayen') === 100 && mp('kendari') === 100 && mp('pontianak') === 300);
   check('拠点拡充1: 同一島・実在鉄道・低容量連絡路の陸路接続と旧直通の廃止',
     byId.get('buin').landRoutes.some((r) => r.to === 'bougainville' && r.kind === 'road' && r.capacity <= 70)
     && byId.get('cape_gloucester').landRoutes.some((r) => r.to === 'rabaul' && r.kind === 'road' && r.capacity <= 70)
@@ -2097,7 +2097,7 @@ try {
     && byId.get('kendari').landRoutes.some((r) => r.to === 'makassar' && r.kind === 'road' && r.capacity <= 70)
     && byId.get('hat_yai').portLv === 0 && byId.get('hat_yai').routes.length === 0);
   check('拠点拡充1: 人口・守備・工業の総量相殺（集約側を分割分だけ減算）',
-    byId.get('saigon').population === 42 && byId.get('phnom_penh').population === 8
+    byId.get('saigon').population === 40 && byId.get('phnom_penh').population === 10
     && byId.get('bangkok').population === 58 && byId.get('hat_yai').population === 1 && byId.get('songkhla').population === 2
     && byId.get('manila').population === 58 && byId.get('rangoon').population === 37 && byId.get('akyab').population === 3
     && mp('saigon') === 6800 && mp('bangkok') === 8600 && mp('hat_yai') === 400 && mp('rangoon') === 2700
@@ -2118,7 +2118,8 @@ try {
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
   check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（277拠点）',
     NEW20.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 277
-    && rById.get('hat_yai').portLv === 0 && rById.get('saigon').population === 42
+    && rById.get('hat_yai').portLv === 0 && rById.get('saigon').population === 40
+    && (rById.get('saigon').airUnits.potez_25 || 0) + (rById.get('phnom_penh').airUnits.potez_25 || 0) === 6
     && rById.get('phnom_penh').riverPort === true && rById.get('clark').portLv === 0
     && rById.get('bangkok').industry.civilianFactory === 4,
     `bases=${restored.bases.length}`);
@@ -2128,6 +2129,8 @@ try {
     && restored.historical.railways['bangkok|phnom_penh']?.condition === 52
     && restored.historical.railways['phnom_penh|saigon']?.condition === 52
     && restored.historical.railways['manila|clark']?.condition === 63
+    && restored.historical.railways['manila|clark']?.kind === 'railway' && restored.historical.railways['manila|clark']?.gauge === 'metre'
+    && restored.historical.railways['clark|lingayen']?.kind === 'railway' && restored.historical.railways['clark|lingayen']?.gauge === 'metre'
     && restored.historical.railways['lingayen|baguio']?.condition === 63
     && !restored.historical.railways['bangkok|hat_yai']
     && !restored.historical.railways['bangkok|saigon']

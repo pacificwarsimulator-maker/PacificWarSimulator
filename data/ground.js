@@ -616,7 +616,7 @@
     incheon: 'plain', daejeon: 'plain', daegu: 'plain', jeonju: 'plain', gwangju: 'plain', wonsan: 'mountain', hamhung: 'plain', rajin: 'mountain', sinuiju: 'river',
     benxi: 'mountain', fuxin: 'plain', jixi: 'mountain', heihe: 'river', manzhouli: 'plain', ulanhot: 'plain', siping: 'plain', liaoyang: 'plain', suifenhe: 'mountain',
     buin: 'jungle', biak: 'jungle', morotai: 'jungle', efate: 'island', pago_pago: 'island', nauru: 'island', majuro: 'island', roi_namur: 'island', cape_gloucester: 'jungle', woleai: 'island',
-    phnom_penh: 'river', kota_bharu: 'jungle', songkhla: 'plain', prachuap: 'plain', chumphon: 'jungle', akyab: 'jungle', clark: 'plain', lingayen: 'plain', kendari: 'jungle', pontianak: 'river'
+    phnom_penh: 'river', kota_bharu: 'jungle', songkhla: 'plain', prachuap: 'plain', chumphon: 'jungle', akyab: 'plain', clark: 'plain', lingayen: 'plain', kendari: 'jungle', pontianak: 'river'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];

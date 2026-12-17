@@ -2326,11 +2326,11 @@ function completeRailwayConstruction(state,job,logs=[],playerSide){const h=ensur
 const friendly=(b)=>b&&(b.owner===job.owner||b.accessOwner===job.owner||isAlliedPair(job.owner,b.owner,state));
 if(!friendly(base)||!friendly(target)){logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
 let rec=h.railways[job.railwayId];
-if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:cand.seaCrossing?'ferry':null,capacity:job.constructionKind==='newRail'?550:160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
+if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:cand.seaCrossing?'ferry':null,capacity:job.constructionKind==='newRail'?(cand.gauge==='metre'?358:550):160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
 else if(!rec)return{ok:false};
 else if(job.constructionKind==='double'){if(!rec.doubleTrack){rec.doubleTrack=true;rec.capacityMul=clamp((rec.capacityMul||1)*1.8,0.5,4);}}
 else if(job.constructionKind==='regauge'){if(rec.gauge!=='standard'){rec.gauge='standard';rec.capacityMul=clamp((rec.capacityMul||1)*1.4,0.5,4);}}
-else if(job.constructionKind==='upgrade'){if(rec.kind==='railway'){ensureRailways(state);return{ok:true};}rec.kind='railway';rec.capacityOverride=550;rec.nameOverride=(allRailwayDefs(state).find(r=>r.id===job.railwayId)?.name||'').replace(/公路|連絡路|水運連絡/g,'鉄道');}
+else if(job.constructionKind==='upgrade'){if(rec.kind==='railway'){ensureRailways(state);return{ok:true};}const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId||`${c.to}|${c.from}`===job.railwayId);rec.kind='railway';if(cand?.gauge)rec.gauge=cand.gauge;rec.capacityOverride=cand?.gauge==='metre'?358:550;rec.nameOverride=(allRailwayDefs(state).find(r=>r.id===job.railwayId)?.name||'').replace(/公路|連絡路|水運連絡/g,'鉄道');}
 ensureRailways(state);
 if(job.owner===playerSide)logs.push(`【鉄道工事完成】${job.label}が完成しました。`);
 return{ok:true};}

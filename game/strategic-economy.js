@@ -260,7 +260,7 @@
       'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
-      newIds.forEach((nid) => { if (!st.historical.railways[nid]) st.historical.railways[nid] = { ...rec }; });
+      newIds.forEach((nid) => { if (!st.historical.railways[nid]) { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid); st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec }; } });
       delete st.historical.railways[oldId];
       if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
       (st.facilityQueue || []).forEach((q) => { if (q.railwayId === oldId) q.railwayId = newIds[0]; });
@@ -307,7 +307,26 @@
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
+      const prevMaxFood = agg.maxStock?.food || 0, prevMaxWater = agg.maxStock?.water || 0;
       agg.name = ref.name; agg.short = ref.short; agg.population = ref.population;
+      if (keepIndustry) {
+        // 旧セーブ補完で守備・航空機・在庫が純増しないよう、集約側から分割分を差し引く
+        // （進行年セーブは補完側が圧縮されるため同じ率で差し引く。プレイヤー編成部隊は触らない）
+        const freshNew = freshMap.get(newId);
+        if (freshNew) {
+          const era = st.eraYear || 1935, gScale = era >= 1937 ? 0.5 : 1, sScale = era >= 1937 ? 0.4 : 1;
+          let deduct = Math.round((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
+          (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
+            const take = Math.min(deduct, u.manpower || 0); u.manpower -= take; deduct -= take;
+            if (u.garrisonBaseEst) u.garrisonBaseEst = Math.max(0, u.garrisonBaseEst - take);
+          });
+          agg.groundUnits = (agg.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.initialGarrison === false);
+          Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { if (agg.airUnits?.[k]) agg.airUnits[k] = Math.max(0, agg.airUnits[k] - Math.round(v * sScale)); });
+          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+            if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') agg[k] = Math.max(0, agg[k] - Math.min(agg[k], Math.round(freshNew[k] * sScale)));
+          });
+        }
+      }
       if (!keepIndustry && !resyncedAggIds.has(aggId)) {
         resyncedAggIds.add(aggId);
         // 非破壊再同期: 分割分だけ差し引き、プレイヤー投資の超過分は保持する
@@ -321,6 +340,10 @@
       agg.tier = ref.tier; agg.airbaseLv = Math.max(agg.airbaseLv || 0, ref.airbaseLv || 0);
       agg.portLv = (ref.portLv || 0) === 0 ? 0 : Math.max(agg.portLv || 0, ref.portLv || 0);
       recalculateBaseIndustrialCapacity(agg);
+      // 港湾・飛行場を拡張済みの旧セーブで食料・真水の在庫上限が初期値へ戻らないようにする
+      const pLv = Math.max(1, agg.portLv || 1), aLv = agg.airbaseLv || 0;
+      agg.maxStock.food = Math.max(prevMaxFood, pLv * 1000 + aLv * 350);
+      agg.maxStock.water = Math.max(prevMaxWater, pLv * 900 + aLv * 300);
     });
     const preExistingBases = st.bases.slice(); // 連鎖反転防止の基礎（旧セーブ実在拠点）
     const missingBases = freshBases.filter((fb) => !existingIds.has(fb.id));

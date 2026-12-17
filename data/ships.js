@@ -1251,7 +1251,7 @@
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため強襲上陸できません。` };
     if (base.owner !== 'NEUTRAL' && global.SolomonHistorical?.isWarPair && !global.SolomonHistorical.isWarPair(fleet.owner, base.owner, battleState)) return { ok: false, reason: `${base.short}は非交戦国の拠点です。強襲上陸には先に宣戦布告が必要です。` };
-    if (base.canLand === false) return { ok: false, reason: `${base.short}は断崖・内陸拠点のため海上から直接上陸できません（タサファロンガまたはタイボ岬から上陸し陸路進撃してください）。` };
+    if (base.canLand === false) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海上から直接上陸できません（近隣拠点から陸路進撃してください）。` };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
     if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
