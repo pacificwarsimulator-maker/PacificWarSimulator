@@ -652,7 +652,11 @@
 
   function openShipDetailModal(fleet, ship, battleState) {
     const api = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
-    if (!shipApi || !ship || fleet.owner !== (battleState.playerSide || 'JP')) return;
+    const playerSide = battleState.playerSide || 'JP';
+    const isOwn = fleet?.owner === playerSide;
+    // 同盟艦は詳細表示のみ可（ダメコン操作部は出さない）。敵艦・中立艦は開けない。
+    const isAlly = !isOwn && Boolean(api?.isAlliedFaction?.(fleet?.owner, playerSide));
+    if (!shipApi || !ship || (!isOwn && !isAlly)) return;
     const st = shipApi.getShipEffectiveStats(ship, battleState.factions?.[fleet.owner] || null);
     $('modal-ship-title').textContent = `${st.name}（${st.className} / ${api.ownerLabel(fleet.owner)}）`;
     const renderPart = (p) => {
@@ -673,8 +677,10 @@
       `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
       `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>` +
-      `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`;
-    document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
+      (isOwn
+        ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`
+        : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。詳細表示のみ可能です。</div>`);
+    if (isOwn) document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
   }
 

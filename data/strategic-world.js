@@ -1435,9 +1435,10 @@
     const logi = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
     if (!logi || !shipApi) return [];
 
-    const mkShip = (name, classKey, airUnits = null) => {
+    const mkShip = (name, classKey, airUnits = null, extra = null) => {
       const sh = shipApi.ensureShipState({ name, classKey, mods: [], airUnits: airUnits ? { ...airUnits } : undefined });
       if (!airUnits) airApi?.initShipAirUnits?.(sh);
+      if (extra) Object.assign(sh, extra);
       return sh;
     };
 
@@ -1542,14 +1543,20 @@
         mkFleet('uk_1935_rin', 'インド海軍（RIN・ボンベイ駐留）', 'RIN', 'UK', 'PB', 'double_column', 'bombay', 1000, [
           mkShip('インダス', 'rin_sloop'), mkShip('クライヴ', 'rin_sloop')
         ]),
-        // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー。
-        // 海防艦デ・ゼーヴェン・プロヴィンシェンは1933年反乱後に除籍・練習艦へ改装中で、
-        // 1936年にスーラバヤと改名。1935年1月時点の艦名でスラバヤ在泊として置く）
+        // 蘭印艦隊（スラバヤ。スマトラは予備艦のため除外、デ・ロイテルは建造キュー）
         mkFleet('nl_1935_east_indies', '蘭印艦隊（スラバヤ駐留）', '蘭印艦隊', 'NL', 'CL', 'double_column', 'soerabaja', 1800, [
-          mkShip('ジャワ', 'java_class'), mkShip('デ・ゼーヴェン・プロヴィンシェン', 'soerabaia'),
+          mkShip('ジャワ', 'java_class'),
           mkShip('ファン・ガレン', 'admiralen_group2'),
           mkShip('ヴィッテ・デ・ヴィット', 'admiralen_group2'), mkShip('バンケルト', 'admiralen_group2'),
           mkShip('スンバ', 'soemba'), mkShip('ペリカーン', 'pelikaan')
+        ]),
+        // 海防艦デ・ゼーヴェン・プロヴィンシェンは1933年反乱後に除籍・練習艦へ改装中で、
+        // 1936年にスーラバヤと改名し1937年3月に再就役。1935年1月時点では出撃不可のため、
+        // 主力艦隊を足止めしないよう単独艦隊で修理中（repairJob・1935-01-01から790日で
+        // 1937-03-01完了）としてスラバヤに置く。1935年1月時点の艦名で置く。
+        mkFleet('nl_1935_soerabaia_refit', '蘭印艦隊（デ・ゼーヴェン・プロヴィンシェン改装中）', 'スーラバヤ改装中', 'NL', 'PB', 'double_column', 'soerabaja', 600, [
+          mkShip('デ・ゼーヴェン・プロヴィンシェン', 'soerabaia', null,
+            { repairJob: { daysLeft: 790, baseId: 'soerabaja', label: '練習艦改装・再就役準備' } })
         ]),
         mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV・K-XI）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 'k_xiv_class'), mkShip('K-XI', 'k_xi_class')]),
         // 豪州艦隊（ブリスベン、カウンティ級・V/W級は代理艦級）

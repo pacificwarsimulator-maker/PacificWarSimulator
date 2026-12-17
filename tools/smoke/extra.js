@@ -395,9 +395,9 @@ try {
     check('英印軍: インド後方は志願軍拡大倍率・正面はUK一般倍率で分離',
       bal.indiaBases.length === 12 && bal.indiaGrowth[bal.indiaGrowth.length - 1][2] === 7.0
       && hist.GARRISON_GROWTH.UK[hist.GARRISON_GROWTH.UK.length - 1][2] === 2.2
-      && bal.unitCapBySide.UK === 22000 && bal.unitCapBySide.SU === 28000);
+      && bal.unitCapBySide.UK === 26000 && bal.unitCapBySide.SU === 28000);
     check('満州国軍: 1940年徴兵開始を軸に段階成長する',
-      JSON.stringify(hist.GARRISON_GROWTH.MAN) === JSON.stringify([[1937, 7, 1.15], [1940, 4, 1.5], [1941, 12, 1.8], [1943, 1, 2.15], [1945, 1, 2.5]]));
+      JSON.stringify(hist.GARRISON_GROWTH.MAN) === JSON.stringify([[1937, 7, 1.15], [1940, 4, 1.5], [1941, 12, 1.8], [1943, 1, 2.15], [1945, 1, 2.0]]));
     const disp = hist.FORWARD_DISPATCH;
     const count = (side, minYear) => disp.filter((d) => d[2] === side && d[0] >= minYear).length;
     check('増勢派遣: 英印軍師団新編・満州国軍・ソ連東送の編成派遣が登録されている',
@@ -926,7 +926,7 @@ try {
     && hist.usEmergencyEra(mkWar(1941, 6)).ways === 2
     && hist.usEmergencyEra(mkWar(1942, 6)).ways === 6
     && hist.usEmergencyEra(mkWar(1943, 6)).ways === 12
-    && hist.usEmergencyEra(mkWar(1945, 10)).ways === 3
+    && hist.usEmergencyEra(mkWar(1945, 10)).ways === 8
     && hist.usEmergencyEra(stPeace).ways === 4,
     JSON.stringify({ war43: hist.usEmergencyEra(mkWar(1943, 6)), peace43: hist.usEmergencyEra(stPeace) }));
   // 発注で鉄鋼・熟練工を消費し、枠上限で止まる
@@ -954,10 +954,10 @@ try {
     JSON.stringify(st.usEmergencyShipbuilding.queue.map((j) => j.phase)));
   st.usEmergencyShipbuilding.queue.forEach((j) => { j.daysLeft = 0; });
   econ.processStrategicTurn(st); // 到着→船腹編入
-  check('米緊急造船: 回航後に到着し船腹へ編入される',
-    st.usEmergencyShipbuilding.queue.length === 0
-    && st.historical.shipping.US.cargo > cargo0 + 900000
-    && st.usEmergencyShipbuilding.totals.arrived === 12,
+  check('米緊急造船: 回航後に到着し船腹へ編入される（編入上限90万t/ターン・回航損耗あり）',
+    st.usEmergencyShipbuilding.queue.length === 2
+    && st.historical.shipping.US.cargo > cargo0 + 800000
+    && st.usEmergencyShipbuilding.totals.arrived === 10,
     `cargo ${cargo0}->${st.historical.shipping.US.cargo} totals=${JSON.stringify(st.usEmergencyShipbuilding.totals)}`);
   // 到着港を全て失えば沖合待機し、奪還で到着する（消滅しない）
   const st2 = mkWar(1943, 6);
@@ -1383,6 +1383,48 @@ try {
     tb.includes('詳細は偵察で判明') && tm.includes('作戦中は推定のみ'));
 } catch (e) { check('全体監査回帰', false, e.stack); }
 
+
+
+console.log('[残課題監査] 回帰（2026-12-17）');
+try {
+  const hist2 = globalThis.SolomonHistorical;
+  // 西海岸増設船台はホワイトリストのみ（マニラ・占領地は対象外）
+  const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist2.ensureHistoricalSystems(stW); stW.eraYear = 1943; stW.eraMonth = 6;
+  hist2.setPair(stW, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
+  const bonusAt = (id) => hist2.usEmergencyWestCoastBonusWays(stW, stW.bases.find((b) => b.id === id));
+  check('監査: 西海岸増設船台はSF/SD/シアトル+4・真珠湾+1・マニラ0',
+    bonusAt('san_francisco') === 4 && bonusAt('san_diego') === 4 && bonusAt('seattle') === 4
+    && bonusAt('pearl_harbor') === 1 && bonusAt('manila') === 0,
+    JSON.stringify(['san_francisco','san_diego','seattle','pearl_harbor','manila'].map(bonusAt)));
+  // 旧形式ミラー取込が isAlliedPair 経由でも走る
+  const stL = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist2.ensureHistoricalSystems(stL);
+  hist2.setPair(stL, 'JP', 'TH', { war: false, alignment: 'ally', relation: 60 });
+  stL.declaredWars = [{ a: 'JP', b: 'TH' }];
+  check('監査: 旧形式ミラーの交戦が同盟判定より優先される',
+    hist2.isAlliedPair('JP', 'TH', stL) === false && hist2.isWarPair('JP', 'TH', stL) === true);
+  // actorSideガード: 他国拠点の拡張・編成・鉄道破壊は拒否
+  const anshan = stW.bases.find((b) => b.id === 'anshan') || stW.bases.find((b) => b.owner === 'MAN');
+  check('監査: 同盟国拠点への拡張・編成はactorSideで拒否される',
+    hist2.startBaseExpansion(stW, anshan, 'port', 'JP').ok === false
+    && hist2.startUnitFormation(stW, anshan.id, 'infantry', {}, 'JP').ok === false);
+  // 配分係数の飽和なし・最低3%保証
+  const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist2.ensureHistoricalSystems(stA);
+  let minShare = 1;
+  for (const side of Object.keys(stA.historical.allocation || {})) {
+    for (const kind of Object.keys(stA.historical.allocation[side] || {})) {
+      for (const v of Object.values(stA.historical.allocation[side][kind] || {})) minShare = Math.min(minShare, v);
+    }
+  }
+  check('監査: 国家配分の最低3%が保証される', minShare >= 0.0299, `min=${minShare}`);
+  // スーラバヤは1937年3月まで改装中
+  const sura = stA.fleets.flatMap((f) => (f.ships || []).map((sh) => ({ f, sh })))
+    .find((x) => (x.sh.name || '').includes('ゼーヴェン') || (x.sh.classKey || '').includes('soerabaia'));
+  check('監査: スーラバヤは初期配置で改装中（1937年3月完了）',
+    !!sura && !!(sura.f.repairJob || sura.sh.repairJob), JSON.stringify(sura && sura.f.repairJob));
+} catch (e) { check('残課題監査回帰', false, e.stack); }
 
 console.log('[セーブ圧縮保存] 回帰');
 try {

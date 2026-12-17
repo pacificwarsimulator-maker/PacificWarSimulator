@@ -585,7 +585,7 @@
 
     const cardsHtml = Object.values(facDefs).map((def) => {
       const fk = def.key, curLv = activeBase.industry?.[fk] || 0, maxLv = api.getBaseFacilityLimit ? api.getBaseFacilityLimit(activeBase, fk) : (def.maxLv || 8);
-      const st = statusMap[fk], isPrimaryUnavailable = def.category === 'primary' && curLv <= 0 && maxLv <= 0, inProgress = baseQueue.some((q) => q.facilityKey === fk);
+      const st = statusMap[fk], isPrimaryUnavailable = def.category === 'primary' && curLv <= 0 && maxLv <= 0, inProgress = baseQueue.some((q) => q.kind !== 'survey' && q.facilityKey === fk);
       const statusBadge = curLv <= 0 ? '<span style="color:#94a3b8;font-size:9.5px;">未建設</span>'
         : st?.shortageKey ? `<span style="color:${st.ratio <= 0 ? '#f87171' : '#fbbf24'};font-weight:bold;font-size:9.5px;">${st.ratio <= 0 ? '[停止]' : '[警告]'} ${st.shortageLabel}（稼働${Math.round(st.ratio * 100)}%）</span>`
         : `<span style="color:#4ade80;font-size:9.5px;">[稼働中]${st?.outputText ? ` (${st.outputText})` : ''}</span>`;
@@ -1303,6 +1303,16 @@ function renderBattleReportHtml(report) {
       '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">自ら指揮する（戦術マップへ）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">司令官に委任する</button></div>';
 
+    // 戦術移行用データ（バックアップ＋ハンドオフ）は対で扱う。どちらか一方でも
+    // 残ると古い戦闘へ誤って移行したり次回起動で誤適用したりするため、掃除は両キー行う。
+    const clearTacticalTransferKeys = async () => {
+      const cui = global.SolomonCommonUI;
+      if (!cui?.removeStoredPayload) return;
+      await Promise.all([
+        cui.removeStoredPayload('pacificwar_tactical_handoff'),
+        cui.removeStoredPayload('pacificwar_strategic_backup')
+      ]);
+    };
     $('btn-enc-direct').onclick = async () => {
       const btn = $('btn-enc-direct');
       if (btn?.disabled) return; // 二重押下でハンドオフを二重保存しない
@@ -1324,24 +1334,23 @@ function renderBattleReportHtml(report) {
           baseCount: (strategicState.bases || []).length
         };
         const backupRes = await cui.saveStoredPayload('pacificwar_strategic_backup', 'strategic-backup', backupText, backupMeta);
-        if (!backupRes.ok) {
-          await cui.removeStoredPayload('pacificwar_tactical_handoff');
-          throw new Error(backupRes.reason);
-        }
+        if (!backupRes.ok) throw new Error(backupRes.reason);
         const handoffRes = await cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff', handoffText, { currentTurn: strategicState.currentTurn || 1 });
-        if (!handoffRes.ok) {
-          await cui.removeStoredPayload('pacificwar_strategic_backup');
-          throw new Error(handoffRes.reason);
-        }
+        if (!handoffRes.ok) throw new Error(handoffRes.reason);
         window.location.href = './index.html';
       } catch (e) {
+        // 保存失敗・生成失敗のいずれでも、対の片割れや旧残留を残さない
+        await clearTacticalTransferKeys();
         if (btn) btn.disabled = false;
         const reason = e?.message || 'ブラウザへ保存できませんでした。';
         addStratLog(`【戦術移行中止】${reason}`, 'combat');
         window.noticeDialog?.(`戦術マップへ移行できませんでした。${reason}`);
       }
     };
-    $('btn-enc-auto').onclick = () => {
+    $('btn-enc-auto').onclick = async () => {
+      const autoBtn = $('btn-enc-auto');
+      if (autoBtn?.disabled) return; // 二重押下で委任解決を二重実行しない
+      if (autoBtn) autoBtn.disabled = true;
       const res = api.resolveDelegatedBattle(strategicState, enc);
       if (res.ok && res.report) {
         addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（${sideLabel(res.report.summary.sideAOwners, '枢軸')}喪失${res.report.summary.axisSunk}隻 / ${sideLabel(res.report.summary.sideBOwners, '連合')}喪失${res.report.summary.alliesSunk}隻）`, 'combat');
@@ -1353,7 +1362,11 @@ function renderBattleReportHtml(report) {
         if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
       } else {
         addStratLog(`【委任戦闘失敗】${res.reason || '原因不明のため実行できませんでした'}`, 'combat');
+        if (autoBtn) autoBtn.disabled = false;
       }
+      // 委任で決着した戦闘の残留ハンドオフ・バックアップは掃除する
+      // （残ると次回起動や短編開始で古い戦闘へ誤って移行・再適用しかねない）
+      if (res.ok) await clearTacticalTransferKeys();
       updateAll();
     };
     openModal('encounter-modal');

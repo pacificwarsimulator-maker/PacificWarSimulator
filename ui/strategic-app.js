@@ -43,10 +43,31 @@
       const snapshot = serializeSave(strategicState), meta = saveMetaOf(strategicState);
       return cui.saveStoredPayload(key, kind, snapshot, meta);
     };
-    let manualSaveInProgress = false, loadInProgress = false, tacticalReturnInProgress = false;
+    let manualSaveInProgress = false, loadInProgress = false, tacticalReturnInProgress = false, newGameStartInProgress = false;
+    // 戦術帰還を適用済みだが帰還直後のオートセーブに失敗し、結果・バックアップを
+    // 保持している状態。その後のオート／手動セーブ成功で保持分を削除しないと、
+    // 次回起動で古い戦闘が再適用され、進めた分が巻き戻ってしまう。
+    // 保持した生データそのものを覚え、後から書かれた新しい結果・バックアップは消さない。
+    let appliedTacticalReturnKeys = null;
+    const clearAppliedTacticalReturnAfterSave = async () => {
+      const kept = appliedTacticalReturnKeys;
+      if (!kept) return;
+      appliedTacticalReturnKeys = null;
+      // 保存キューが空になるまで待ってから照合する（圧縮中の新しい
+      // バックアップ書き込みの後ろに削除が並んで新しい方を消さないため）
+      while (cui.hasPendingStorageWrites()) await cui.whenStorageWritesSettled();
+      const removals = [];
+      if (cui.storageGet('pacificwar_tactical_result') === kept.resultRaw) removals.push(cui.removeStoredPayload('pacificwar_tactical_result'));
+      if (cui.storageGet('pacificwar_strategic_backup') === kept.backupRaw) removals.push(cui.removeStoredPayload('pacificwar_strategic_backup'));
+      await Promise.all(removals);
+    };
     const autosaveNow = (failureLabel) => {
       saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave')
-        .then((res) => { if (!res.ok) addStratLog(`【${failureLabel}】${res.reason}`, 'combat'); })
+        .then((res) => {
+          if (res.ok) return clearAppliedTacticalReturnAfterSave();
+          addStratLog(`【${failureLabel}】${res.reason}`, 'combat');
+          return undefined;
+        })
         .catch(() => addStratLog(`【${failureLabel}】ブラウザへ保存できませんでした。`, 'combat'));
     };
 
@@ -243,8 +264,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           .finally(() => { loadInProgress = false; });
       });
       bindAll($('load-slot-container'), 'data-delete-slot', async (idx) => {
+        if (loadInProgress || tacticalReturnInProgress) return; // 解凍中の削除で読込対象を消さない
         const slot = slots[Number(idx)];
         if (!await window.confirmDialog(`${slot.label}を削除しますか？この操作は取り消せません。`)) return;
+        if (loadInProgress || tacticalReturnInProgress) return;
         await cui.removeStoredPayload(slot.key);
         renderLoadPane();
       });
@@ -264,13 +287,20 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
     if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
 
-    $('btn-start-new-game').onclick = () => {
-      if (tacticalReturnInProgress) return; // 戦術帰還の適用中は新規開始で上書きしない
+    $('btn-start-new-game').onclick = async () => {
+      if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress) return; // 解凍中・戦術帰還の適用中は新規開始で上書きしない
       if (chosenScenarioId === 'short_1942_08_24') {
-        cui.removeStoredPayload('pacificwar_tactical_handoff');
-        cui.removeStoredPayload('pacificwar_strategic_backup');
-        cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
-        window.location.href = './index.html';
+        newGameStartInProgress = true;
+        try {
+          // 残留ハンドオフ・バックアップの削除完了を待ってから遷移する
+          // （保存キュー待ちの削除が遷移で中断され、古い戦闘へ入らないように）
+          await Promise.all([
+            cui.removeStoredPayload('pacificwar_tactical_handoff'),
+            cui.removeStoredPayload('pacificwar_strategic_backup')
+          ]);
+          cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
+          window.location.href = './index.html';
+        } finally { newGameStartInProgress = false; }
         return;
       }
       strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
@@ -282,7 +312,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       smap.resetView(viewW, viewH);
       updateAll();
     };
-    $('btn-return-active-game').onclick = () => { startScreen.classList.add('hidden'); resize(); };
+    $('btn-return-active-game').onclick = () => {
+      if (loadInProgress || tacticalReturnInProgress) return; // 解凍完了前に戻ると読込結果と競合する
+      startScreen.classList.add('hidden'); resize();
+    };
     $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
 
     // 戦術帰還: バックアップ（圧縮封筒可）と結果を解凍して適用し、オートセーブへ書く。
@@ -293,6 +326,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       tacticalReturnInProgress = true;
       startScreen.classList.add('hidden');
       (async () => {
+        let returnApplied = false;
         try {
           const [backupDecoded, resultDecoded] = await Promise.all([
             cui.decodeStoredPayload(rawBackup, ['strategic-backup']),
@@ -304,21 +338,44 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           hydrateStrategicState(strategicState, true);
           const parsedRes = JSON.parse(resultDecoded.text);
           returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
+          returnApplied = true;
           hasActiveSession = true;
-          const autoRes = await saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave');
+          let autoRes;
+          try { autoRes = await saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave'); }
+          catch { autoRes = { ok: false, reason: 'ブラウザへ保存できませんでした。' }; }
           if (autoRes.ok) {
             await cui.removeStoredPayload('pacificwar_tactical_result');
             await cui.removeStoredPayload('pacificwar_strategic_backup');
           } else {
+            // 適用済みとして覚えておき、その後のオート／手動セーブ成功時に
+            // 保持分を削除する（次回起動での再適用＝巻き戻りを防ぐ）
+            appliedTacticalReturnKeys = { resultRaw: rawTacResult, backupRaw: rawBackup };
             addStratLog(`【オートセーブ失敗】${autoRes.reason}戦術結果は保持し、次回起動時に再適用します。`, 'combat');
           }
           resize();
           if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
         } catch (e) {
           console.error('戦術戦闘結果の適用に失敗', e);
-          hasActiveSession = false;
-          startScreen.classList.remove('hidden');
-          renderScenarioCards();
+          const reason = e?.message || '原因不明のため適用できませんでした。';
+          if (returnApplied) {
+            // 適用自体は済んでいる。保持データは消さず、理由だけ知らせる
+            addStratLog(`【戦術帰還】作戦報告の表示に失敗しました。${reason}`, 'combat');
+            window.noticeDialog?.(`戦術戦闘結果は適用済みですが、作戦報告の表示に失敗しました。${reason}`);
+          } else {
+            hasActiveSession = false;
+            startScreen.classList.remove('hidden');
+            renderScenarioCards();
+            // 破損等で適用できない保持データを、理由を示したうえで
+            // 削除するか確認する（残すと次回起動時にも再適用を試みる）
+            const shouldDelete = await window.confirmDialog(
+              `戦術戦闘結果を適用できませんでした。理由: ${reason}\n保持している戦術結果と戦略バックアップの削除を実行しますか？削除しない場合、次回起動時にも適用を試みます。`);
+            if (shouldDelete) {
+              await Promise.all([
+                cui.removeStoredPayload('pacificwar_tactical_result'),
+                cui.removeStoredPayload('pacificwar_strategic_backup')
+              ]);
+            }
+          }
         } finally { tacticalReturnInProgress = false; }
       })();
     }
@@ -501,18 +558,31 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const marchBtns = ((b.landRoutes || []).length && (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0) ? '<button type="button" class="chip" id="btn-ground-move">陸上部隊編成・移動／進撃</button>' : '') + (ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '');
       const hasOwnUnits = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
       const battleBtn = hasOwnUnits ? `<button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button>` : '';
-      const repairBtns=ownBase?railStates.map(({lr,cond})=>{const q=window.SolomonHistorical?.railwayRepairQuote?.(strategicState,b.id,lr.railwayId);const isPri=strategicState.historical?.railwayRepairPriority===lr.railwayId;const lack=q&&q.blockers.length?q.blockers[0]:'';return `<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}" ${isPri?'disabled':''} title="${lack||`優先区間にすると工兵${q?.engineersRequired||500}名分とセメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}を毎ターン消費し、状態が${q?.rate}/ターン回復します（合計セメント約${q?.totalCost.cement}・鉄鋼約${q?.totalCost.iron}）`}">${isPri?'復旧優先中':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}（状態${Math.round(cond)}→100・約${q?.turns??'?'}ターン・セメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}/ターン${lack?`・${lack}`:''}）</button>`;}).join(''):'';
+      const repairBtns=ownBase?railStates.map(({lr,cond})=>{const q=window.SolomonHistorical?.railwayRepairQuote?.(strategicState,b.id,lr.railwayId);const isPri=strategicState.historical?.railwayRepairPriority===lr.railwayId;const lack=q&&q.blockers.length?q.blockers[0]:'';return `<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}" ${isPri?'disabled':''} title="${lack||`優先区間にすると工兵${q?.engineersRequired||500}名分とセメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}を毎ターン消費し、状態が22/ターン回復します（合計セメント約${q?.totalCost.cement}・鉄鋼約${q?.totalCost.iron}）`}">${isPri?'復旧優先中':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}（状態${Math.round(cond)}→100・約${q?.turns??'?'}ターン・セメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}/ターン${lack?`・${lack}`:''}）</button>`;}).join(''):'';
       const demolishBtns=ownBase?(b.landRoutes||[]).filter(lr=>lr.chokepoint&&(window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100)>0).map(lr=>`<button type="button" class="chip warn" data-demolish-rail="${lr.railwayId}">要衝破壊: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
-      const railBuildBtns=ownBase?(window.SolomonHistorical?.railwayConstructionCandidates?.(strategicState,b.id)||[]).map(c=>{const q=c.quote;const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" data-rail-build="${c.kind}:${c.railwayId||c.targetBaseId}" ${lack?'disabled':''} title="${lack||`現地工兵${q?.engineersRequired||500}名以上が必要（現在${Math.round(q?.localEngineers||0)}名）。同時工事 ${q?.concurrent}/${q?.maxConcurrent}件`}">${lack?'工事不可: ':''}${c.label}（${costText}）${lack?` ${lack}`:''}</button>`;}).join(''):'';
+      const railBuildBtns=ownBase?(window.SolomonHistorical?.railwayConstructionCandidates?.(strategicState,b.id)||[]).map(c=>{const q=c.quote;const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" data-rail-build="${c.kind}:${c.railwayId||c.targetBaseId}" ${lack?'disabled':''} title="${lack||`現地工兵${q?.engineersRequired||500}名以上が必要（現在${Math.floor(q?.localEngineers||0)}名）。同時工事 ${q?.concurrent}/${q?.maxConcurrent}件`}">${lack?'工事不可: ':''}${c.label}（${costText}）${lack?` ${lack}`:''}</button>`;}).join(''):'';
       const mobNow=strategicState.historical?.mobilization?.[playerSide]||{};
-      const formBtn=(cat,t,note)=>{const skilled=Math.round(t.manpower*(t.skilledFrac??{engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05}[cat]??0.1));const lack=(mobNow.manpower||0)<t.manpower?`人的資源不足（必要${t.manpower}・現在${Math.round(mobNow.manpower||0)}）`:(mobNow.skilled||0)<skilled?`熟練工不足（必要${skilled}・現在${Math.round(mobNow.skilled||0)}）`:'';return `<button type="button" class="chip" data-form-unit="${cat}" ${lack?'disabled':''} title="${lack||`人的資源${t.manpower}名・熟練工${skilled}名・装備は備蓄在庫から引き当て（不足分は充足率低下）`}">${lack?'編成不可: ':'編成: '}${t.label}（${t.manpower}名・約${t.days}日${note?`・${note}`:''}）${lack?` ${lack}`:''}</button>`;};
+      const formBtn=(cat,t,note)=>{const skilled=Math.round(t.manpower*(t.skilledFrac??{engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05}[cat]??0.1));const lack=(mobNow.manpower||0)<t.manpower?`人的資源不足（必要${t.manpower}・現在${Math.floor(mobNow.manpower||0)}）`:(mobNow.skilled||0)<skilled?`熟練工不足（必要${skilled}・現在${Math.floor(mobNow.skilled||0)}）`:'';return `<button type="button" class="chip" data-form-unit="${cat}" ${lack?'disabled':''} title="${lack||`人的資源${t.manpower}名・熟練工${skilled}名・装備は備蓄在庫から引き当て（不足分は充足率低下）`}">${lack?'編成不可: ':'編成: '}${t.label}（${t.manpower}名・約${t.days}日${note?`・${note}`:''}）${lack?` ${lack}`:''}</button>`;};
       const formationBtns=ownBase?Object.entries(window.SolomonHistorical?.REGULAR_TEMPLATES||{}).map(([cat,t])=>formBtn(cat,t,'')).join('')
         +formBtn('infantry_division_support',{label:'歩兵師団（支援付属）',manpower:8000,days:135,skilledFrac:(7000*0.08+(window.SolomonHistorical?.divisionSupportCost?.().skilled||0))/8000},'工兵・偵察・通信・衛生付属')
         +Object.entries(window.SolomonHistorical?.SUPPORT_TEMPLATES||{}).map(([cat,t])=>formBtn(cat,t,{engineer:'工事/復旧',recon:'敵推定精度向上',signals:'組織回復/砲撃連携',medical:'損害後送',security:'占領地治安'}[cat]||'')).join('')
         +((b.minefields||0)>0&&engineerMen>=500?'<button type="button" class="chip ok" id="btn-clear-mine">地雷除去（工兵）</button>':''):'';
       const expBtn=(kind,idAttr,label,cur,target)=>{const q=api.baseExpansionQuote?.(strategicState,b,kind);const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" ${idAttr} ${lack?'disabled':''} title="${lack||costText}">${lack?'拡張不可: ':''}${label} Lv${cur}→${target}（${costText}）${lack?` ${lack}`:''}</button>`;};const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[b.terrainSize]||5;const airMax=Math.max(b.airbaseLv||0,Math.min(b.maxAirbaseLv||terrainCap,terrainCap));const portMax=isRiverPort?3:Math.max(b.portLv||0,terrainCap);const airConvert=b.airType!=='airfield';const expansionBtns=ownBase?(((isInland||(b.portLv||0)>=portMax)?'':expBtn('port','id="btn-expand-port"',isRiverPort?'河川港':'港湾',b.portLv||0,(b.portLv||0)+1))+((b.maxAirType&&b.maxAirType!=='airfield')?'<span style="font-size:10px;color:#94a3b8;">水上機専用泊地（滑走路建設不可）</span>':(!airConvert&&(b.airbaseLv||0)>=airMax)?'':expBtn('airfield','id="btn-expand-air"',airConvert?'飛行場新設（転換）':'飛行場拡張',b.airbaseLv||0,airConvert?Math.max(1,b.airbaseLv||0):(b.airbaseLv||0)+1))):'';
       const allyNoteHtml = ownBase ? '' : `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟国の拠点です。産業建設・訓練・同盟部隊／同盟機の運用は同盟国が担当します。自軍部隊の入港・補給・駐留・空輸受入は可能です（情報は同盟国と共有）。</div>`;
-      const baseActionsHtml = `<div class="chip-row">${battleBtn}${marchBtns}${expansionBtns}${formationBtns}${railBuildBtns}${repairBtns}${demolishBtns}${ownBase ? `<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}` : (hasOwnTypePlanes ? '<button type="button" class="chip" id="btn-base-ferry">自軍機の帰還空輸</button>' : '')}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄・工場生産</button>' : ''}</div>${allyNoteHtml}`;
+      // 行軍見積もりで地形のため置いていかれる部隊（blockedWeapons）があれば事前に警告する。
+      // 行軍モーダルの初期選択（自軍全部隊）で見積もる表示のみの警告。
+      const marchBlockedHtml = (() => {
+        const ownIds = (b.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0).map((u) => u.id);
+        if (!ownIds.length || !(b.landRoutes || []).length || !groundApi?.landMarchQuote) return '';
+        const warns = (b.landRoutes || []).map((lr) => {
+          const q = groundApi.landMarchQuote(b, lr.to, ownIds, strategicState, playerSide);
+          if (!q?.ok || !q.blockedWeapons?.length) return '';
+          const dst = (strategicState.bases || []).find((x) => x.id === lr.to);
+          return `${dst?.short || lr.to}方面へは${q.blockedWeapons.join('・')}装備の部隊が地形のため置いていかれます`;
+        }).filter(Boolean);
+        return warns.length ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(120,53,15,0.72);border:1px solid #f59e0b;font-size:9.5px;color:#fde68a;"><b>[警告] 行軍で置いていかれる部隊:</b> ${warns.join(' ／ ')}</div>` : '';
+      })();
+      const baseActionsHtml = `<div class="chip-row">${battleBtn}${marchBtns}${expansionBtns}${formationBtns}${railBuildBtns}${repairBtns}${demolishBtns}${ownBase ? `<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}` : (hasOwnTypePlanes ? '<button type="button" class="chip" id="btn-base-ferry">自軍機の帰還空輸</button>' : '')}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄・工場生産</button>' : ''}</div>${marchBlockedHtml}${allyNoteHtml}`;
 
       const dockedFleets = (isInland || isRiverPort) ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
       const dockedHtml = isRiverPort
@@ -535,18 +605,18 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
       if ($('btn-ground-move')) $('btn-ground-move').onclick = () => window.SolomonTacticalBattle.openGroundMove(b, strategicState, renderDetailPanel);
-      if ($('btn-fortify')) $('btn-fortify').onclick = () => { const fc = fortCost; if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.round(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
-      if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.round(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
+      if ($('btn-fortify')) $('btn-fortify').onclick = () => { const fc = fortCost; if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.floor(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
+      if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.floor(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
       if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
-      bindAll(det,'data-form-unit',async(cat)=>{const withSupport=cat==='infantry_division_support';const realCat=withSupport?'infantry_division':cat;const baseTpl=window.SolomonHistorical.allFormationTemplates()[realCat];if(!baseTpl)return;const sup=withSupport?window.SolomonHistorical.divisionSupportCost():{manpower:0,skilled:0,extraDays:0};const t={...baseTpl,label:withSupport?'歩兵師団（支援付属）':baseTpl.label,manpower:baseTpl.manpower+sup.manpower,days:baseTpl.days+sup.extraDays};const skilled=Math.round(baseTpl.manpower*(baseTpl.skilledFrac??{engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05}[realCat]??0.1))+sup.skilled;if(!await window.confirmDialog(`${t.label}を編成しますか？人的資源${t.manpower}名・熟練工${skilled}名を消費し、装備は備蓄在庫から引き当てます（不足分は充足率が下がります）。訓練に約${t.days}日かかります。${withSupport?'完成時に工兵・偵察・通信・衛生の付属部隊（計1000名）も配備されます。':''}`))return;const r=window.SolomonHistorical.startUnitFormation(strategicState,b.id,realCat,{withSupport});addStratLog(r.ok?`【部隊編成】${r.job.label}を開始（残${r.job.daysLeft}日・装備充足${Math.round((r.job.equipmentFill??1)*100)}%）。`:`編成不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-form-unit',async(cat)=>{const withSupport=cat==='infantry_division_support';const realCat=withSupport?'infantry_division':cat;const baseTpl=window.SolomonHistorical.allFormationTemplates()[realCat];if(!baseTpl)return;const sup=withSupport?window.SolomonHistorical.divisionSupportCost():{manpower:0,skilled:0,extraDays:0};const t={...baseTpl,label:withSupport?'歩兵師団（支援付属）':baseTpl.label,manpower:baseTpl.manpower+sup.manpower,days:baseTpl.days+sup.extraDays};const skilled=Math.round(baseTpl.manpower*(baseTpl.skilledFrac??{engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05}[realCat]??0.1))+sup.skilled;if(!await window.confirmDialog(`${t.label}を編成しますか？人的資源${t.manpower}名・熟練工${skilled}名を消費し、装備は備蓄在庫から引き当てます（不足分は充足率が下がります）。訓練に約${t.days}日かかります。${withSupport?'完成時に工兵・偵察・通信・衛生の付属部隊（計1000名）も配備されます。':''}`))return;const r=window.SolomonHistorical.startUnitFormation(strategicState,b.id,realCat,{withSupport},playerSide);addStratLog(r.ok?`【部隊編成】${r.job.label}を開始（残${r.job.daysLeft}日・装備充足${Math.round((r.job.equipmentFill??1)*100)}%）。`:`編成不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-disband-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const rates=window.SolomonHistorical.disbandRefundRates(u);const skilledEst=u.formedViaFormation?Math.round((u.skilledInvested||0)*rates.skilledRate):0;if(!await window.confirmDialog(`${u.name}（${u.manpower}名・組織率${Math.round(u.orgPct??100)}%）を解散しますか？人的資源の約${Math.round(rates.manpowerRate*100)}%（約${Math.round(u.manpower*rates.manpowerRate)}名）${skilledEst?`と熟練工約${skilledEst}名（投資分の約${Math.round(rates.skilledRate*100)}%）`:''}と装備の約${Math.round(rates.equipmentRate*100)}%が返還されます（動員上限に達していると一部は切り捨てられます）。組織率が低い部隊ほど返還率は下がります。`))return;const r=window.SolomonHistorical.disbandGroundUnit(strategicState,b.id,uid);addStratLog(r.ok?`【部隊解散】${r.summary}`:`解散不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-merge-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;if(!await window.confirmDialog(`${u.name}と同じ兵科の駐留部隊を、最大部隊へ合併しますか？兵力・装備は合計され、組織率・経験は兵力加重平均になります（上限超過分は残ります）。`))return;const r=window.SolomonHistorical.mergeGroundUnits(strategicState,b.id,uid);addStratLog(r.ok?`【部隊合併】${r.summary}`:`合併不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-formation',async(jid)=>{const q=(strategicState.facilityQueue||[]).find(x=>x.id===jid);if(!q)return;const progress=Math.max(0,Math.min(1,1-(q.daysLeft||0)/Math.max(1,q.totalDays||1)));if(!await window.confirmDialog(`${q.label}の編成を取消しますか？進捗約${Math.round(progress*100)}%のため、人的資源・熟練工の約${Math.round((0.9-0.4*progress)*100)}%と装備の約${Math.round((1-0.2*progress)*100)}%が返還されます。`))return;const r=window.SolomonHistorical.cancelUnitFormation(strategicState,jid);addStratLog(r.ok?`【編成取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
       if($('btn-clear-mine'))$('btn-clear-mine').onclick=()=>{b.minefields=Math.max(0,(b.minefields||0)-1);addStratLog(`【地雷除去】${b.short}の地雷原を工兵が除去（残${b.minefields}区画）。`);renderDetailPanel();};
-      bindAll(det,'data-rail-build',async(v)=>{const sep=v.indexOf(':');const kind=v.slice(0,sep),target=v.slice(sep+1);const q=window.SolomonHistorical.railwayConstructionQuote(strategicState,b.id,kind,target);if(!q.ok){addStratLog(`鉄道工事不可: ${q.blockers.join('／')}`,'combat');return;}if(!await window.confirmDialog(`${q.label}を開始しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。現地工兵${q.engineersRequired}名以上が必要です（現在${Math.round(q.localEngineers)}名）。`))return;const r=window.SolomonHistorical.startRailwayConstruction(strategicState,b.id,kind,target);addStratLog(r.ok?`【鉄道工事】${r.job.label}を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}・人的資源${r.job.cost.manpower}名・熟練工${r.job.cost.skilled}名）。`:`鉄道工事不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-repair-rail',(id)=>{const q=window.SolomonHistorical.railwayRepairQuote(strategicState,b.id,id);window.SolomonHistorical.setRailwayRepairPriority(strategicState,id);addStratLog(`【鉄道復旧】優先区間を設定しました。工兵${q.engineersRequired}名分とセメント${q.costPerTurn.cement}・鉄鋼${q.costPerTurn.iron}/ターンで状態が${q.rate}/ターン回復し、約${q.turns}ターンで完了見込みです${q.blockers.length?`（現在は${q.blockers[0]}のため進みません）`:''}。`);renderDetailPanel();});
-      bindAll(det,'data-demolish-rail',async(id)=>{if(!await window.confirmDialog('この要衝区間を破壊して不通にしますか？自軍の輸送・行軍も止まります。'))return;const r=window.SolomonHistorical.demolishRailway(strategicState,b.id,id);addStratLog(r.ok?r.summary:`破壊不可: ${r.reason}`,'combat');updateAll();});
-      const expandClick=async(kind,label)=>{const q=api.baseExpansionQuote(strategicState,b,kind);if(!q.ok){addStratLog(`${label}拡張不可: ${q.blockers.join('／')}`);return;}if(!await window.confirmDialog(`${label}をLv${q.cur}からLv${q.targetLv}へ拡張しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。`))return;const r=api.startBaseExpansion(strategicState,b,kind);addStratLog(r.ok?`【基地建設】${b.short}${label}拡張を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}）。`:`${label}拡張不可: ${r.reason}`);renderDetailPanel();};
+      bindAll(det,'data-rail-build',async(v)=>{const sep=v.indexOf(':');const kind=v.slice(0,sep),target=v.slice(sep+1);const q=window.SolomonHistorical.railwayConstructionQuote(strategicState,b.id,kind,target);if(!q.ok){addStratLog(`鉄道工事不可: ${q.blockers.join('／')}`,'combat');return;}if(!await window.confirmDialog(`${q.label}を開始しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。現地工兵${q.engineersRequired}名以上が必要です（現在${Math.floor(q.localEngineers)}名）。`))return;const r=window.SolomonHistorical.startRailwayConstruction(strategicState,b.id,kind,target);addStratLog(r.ok?`【鉄道工事】${r.job.label}を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}・人的資源${r.job.cost.manpower}名・熟練工${r.job.cost.skilled}名）。`:`鉄道工事不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-repair-rail',(id)=>{const q=window.SolomonHistorical.railwayRepairQuote(strategicState,b.id,id);window.SolomonHistorical.setRailwayRepairPriority(strategicState,id);addStratLog(`【鉄道復旧】優先区間を設定しました。工兵${q.engineersRequired}名分とセメント${q.costPerTurn.cement}・鉄鋼${q.costPerTurn.iron}/ターンで状態が22/ターン回復し、約${Math.ceil((100-(window.SolomonHistorical?.railwayCondition?.(strategicState,id)??100))/22)}ターンで完了見込みです${q.blockers.length?`（現在は${q.blockers[0]}のため進みません）`:''}。`);renderDetailPanel();});
+      bindAll(det,'data-demolish-rail',async(id)=>{if(!await window.confirmDialog('この要衝区間を破壊して不通にしますか？自軍の輸送・行軍も止まります。'))return;const r=window.SolomonHistorical.demolishRailway(strategicState,b.id,id,playerSide);addStratLog(r.ok?r.summary:`破壊不可: ${r.reason}`,'combat');updateAll();});
+      const expandClick=async(kind,label)=>{const q=api.baseExpansionQuote(strategicState,b,kind);if(!q.ok){addStratLog(`${label}拡張不可: ${q.blockers.join('／')}`);return;}if(!await window.confirmDialog(`${label}をLv${q.cur}からLv${q.targetLv}へ拡張しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。`))return;const r=api.startBaseExpansion(strategicState,b,kind,playerSide);addStratLog(r.ok?`【基地建設】${b.short}${label}拡張を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}）。`:`${label}拡張不可: ${r.reason}`);renderDetailPanel();};
       if ($('btn-expand-port')) $('btn-expand-port').onclick=()=>expandClick('port',b.riverPort?'河川港':'港湾');
       if ($('btn-expand-air')) $('btn-expand-air').onclick=()=>expandClick('airfield','飛行場');
       if ($('btn-base-facility')) $('btn-base-facility').onclick = () => ui.renderFacilityModal(getUiCtx(), b.id);
@@ -866,7 +936,10 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
       try {
         if (cui.storageGet('pacificwar_strategic_save') && !await window.confirmDialog('既存の手動セーブを上書きしますか？')) return;
         const saveRes = await saveGameToSlot('pacificwar_strategic_save', 'strategic-save');
-        if (saveRes.ok) addStratLog(`戦略セーブデータをブラウザに保存しました${saveRes.compression === 'gzip' ? '（圧縮保存）' : ''}。`);
+        if (saveRes.ok) {
+          await clearAppliedTacticalReturnAfterSave();
+          addStratLog(`戦略セーブデータをブラウザに保存しました${saveRes.compression === 'gzip' ? '（圧縮保存）' : ''}。`);
+        }
         else { addStratLog(`【セーブ失敗】${saveRes.reason}既存のセーブはそのまま残っています。`, 'combat'); window.noticeDialog?.(`セーブに失敗しました。${saveRes.reason}既存のセーブはそのまま残っています。`); }
       } finally {
         manualSaveInProgress = false;

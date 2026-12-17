@@ -664,6 +664,7 @@
     }
     const sp = airApi.AIRCRAFT_TYPES?.[airKey];
     if (!sp) return { ok: false, reason: '不明な機種です。' };
+    if (actorSide && sp.owner && sp.owner !== actorSide) return { ok: false, reason: '他国の機種の移転はその国が担当します。' };
     if (!['airfield', 'seaplane'].includes(base.airType) || (base.airbaseLv || 0) <= 0) {
       return { ok: false, reason: `${base.short}には航空機を受け入れる飛行場・水上機基地がありません。` };
     }
@@ -712,6 +713,7 @@
 
     const sp = airApi.AIRCRAFT_TYPES?.[airKey];
     if (!sp) return { ok: false, reason: '不明な機種です。' };
+    if (actorSide && sp.owner && sp.owner !== actorSide) return { ok: false, reason: '他国の機種の移転はその国が担当します。' };
     const curFrom = fromBase.airUnits?.[airKey] || 0;
     if (curFrom <= 0) return { ok: false, reason: `${fromBase.short}に該当機体が配備されていません。` };
 

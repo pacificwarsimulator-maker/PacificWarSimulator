@@ -403,7 +403,9 @@
         if ($('btn-radio-toggle')) $('btn-radio-toggle').onclick = () => { f.radioSilence = !isSilent; selectFleet(f); };
       }
     }
-    renderShipChips($('fleet-ship-chips'), f, isOwn);
+    // 同盟艦も詳細は開ける（ダメコン操作はモーダル側で自軍艦のみに限定）。
+    // 敵艦は上の !isFr 経路で span 表示のまま開けない。
+    renderShipChips($('fleet-ship-chips'), f, isFr);
     updateUI();
   }
 

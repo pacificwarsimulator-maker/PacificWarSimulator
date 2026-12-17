@@ -89,6 +89,32 @@
     IT: { iron: 180, machineTools: 70 },
     SU: { ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
   };
+  // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
+  // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
+  // 初期補充量を従来値のまま保ちながら、工場・鉱山増設で輸出余力が増える余地を残す
+  // （初期比そのものを1.2まで数えると初期補充が一斉に増えてしまうため）。
+  const INITIAL_OUTPUT_RATIO = {
+    US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
+    NL: { crudeOil: 2.889, scrapIron: 1.067 },
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 40.134, scrapIron: 1.588, machineTools: 1.18, coal: 2.4 },
+    AU: { food: 23.625, scrapIron: 3.12 },
+    FR: { ironOre: 1.6, food: 5.325 },
+    MAN: { food: 13.2, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
+    TH: { food: 3.92 },
+    CN: { ironOre: 5.6, food: 35.85, coal: 10.667, scrapIron: 4.72 },
+    SU: { coal: 3.2, food: 10.625, scrapIron: 1.6, machineTools: 1.2 }
+  };
+  // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
+  // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
+  // 輸入が湧き続けないようにする）。米英仏ソ・独伊は地図外本土が残るため従来どおり。
+  const INITIAL_BASE_COUNT = { MAN: 26, TH: 5, CN: 43, NL: 13, AU: 29 };
+  const LOW_OFFMAP_THRESHOLD = 0.3;
+  // 基準国内消費ゼロ品目（地図内に消費施設が無い品目）の地図外国内消費の最低基準。
+  // 総供給側にも同じ量を足すため1935年初期補充量は不変で、動員倍率が掛かる分だけ細る。
+  const OFFMAP_DOMESTIC_FLOOR_RATIO = 0.5;
+  // 国内消費の基準超過分は逓減して数える（工場増設のたびに輸出が崩壊する逆転の緩和。
+  // 初期は超過ゼロのため初期補充量に影響しない）。
+  const EXCESS_DEMAND_FACTOR = 0.7;
   // 相手国の国内消費推定（1ターンあたり）。精製・製鉄等の原料消費と維持消費を
   // 実処理（processBaseIndustryAndRefining / getBaseResourceBreakdown）と同じ単価で数える。
   // 在庫不足で止まっている分まで数える「需要」であり、実消費ではない（輸出競合の判定用）。
@@ -116,23 +142,43 @@
     const baseCap = global.SolomonStrategicWorld?.TRADE_EXPORT_CAPACITY?.[partner]?.[resourceKey] || 0;
     if (!baseCap) return { supplyPerTurn: 0, grossSupply: 0, domesticDemand: 0, referenceDemand: 0, demandMultiplier: 1 };
     const offmap = OFFMAP_SHARE[partner] ?? 0.3;
-    const outputRatio = Math.min(1.2, partnerOutputEstimate(strategicState, partner, resourceKey) / baseCap);
-    const outputFactor = offmap + (1 - offmap) * Math.min(1, outputRatio);
-    const referenceDemand = DOMESTIC_DEMAND_REFERENCE[partner]?.[resourceKey] || 0;
-    const hasBases = (strategicState.bases || []).some((b) => b.owner === partner);
-    const currentDemand = hasBases ? partnerDomesticDemand(strategicState, partner, resourceKey) : referenceDemand;
-    // 動員・交戦による国内軍需の膨張（旧「第三国交戦で一律7割」を置き換える）
+    const partnerBases = (strategicState.bases || []).filter((b) => b.owner === partner);
+    const hasBases = partnerBases.length > 0;
+    // 地図外比率の低い国は残存拠点割合で地図外供給分を絞る。産出推定自体も
+    // 占領で減るため、総供給は領土喪失に比例して細り、全土占領でゼロになる。
+    const territoryRatio = offmap <= LOW_OFFMAP_THRESHOLD && INITIAL_BASE_COUNT[partner]
+      ? Math.max(0, Math.min(1, partnerBases.length / INITIAL_BASE_COUNT[partner])) : 1;
+    // 総供給の上限緩和: 産出比は1.2まで反映する。ただし1935年初期に産出比が
+    // 1を超えていた品目は初期比を起点に+0.2までを増産分として数え、初期補充量を保つ。
+    const outputRatio = partnerOutputEstimate(strategicState, partner, resourceKey) / baseCap;
+    const headroomStart = Math.max(1, INITIAL_OUTPUT_RATIO[partner]?.[resourceKey] || 0);
+    const effectiveRatio = outputRatio <= headroomStart
+      ? Math.min(1, outputRatio)
+      : 1 + Math.min(0.2, outputRatio - headroomStart);
+    const outputFactor = offmap * territoryRatio + (1 - offmap) * effectiveRatio;
+    const referenceBase = DOMESTIC_DEMAND_REFERENCE[partner]?.[resourceKey] || 0;
+    // 基準ゼロ品目にも地図外国内消費の最低基準を置く（総供給へ同量を足すので初期不変）
+    const offmapDemandFloor = referenceBase > 0 ? 0 : Math.round(baseCap * OFFMAP_DOMESTIC_FLOOR_RATIO);
+    const referenceDemand = referenceBase + offmapDemandFloor;
+    const currentDemand = hasBases
+      ? partnerDomesticDemand(strategicState, partner, resourceKey) + offmapDemandFloor
+      : referenceDemand;
+    // 動員・交戦による国内軍需の膨張（旧「第三国交戦で一律7割」を置き換える）。
+    // 糧食・工作機械維持は駐留兵力・工場数の増加自体で需要が膨らむため、
+    // 動員倍率まで掛けると二重膨張になるので倍率を掛けない。
     const hist = global.SolomonHistorical;
     const mobLevel = strategicState.historical?.mobilization?.[partner]?.level;
     const atWar = hist?.FACTIONS?.some((o) => o !== partner && hist.isWarPair?.(partner, o, strategicState));
-    const demandMultiplier = [1, 1.15, 1.35, 1.55][Math.max(0, Math.min(3, Math.round(Number.isFinite(mobLevel) ? mobLevel : (atWar ? 1 : 0))))];
+    const mobilizationMultiplier = [1, 1.15, 1.35, 1.55][Math.max(0, Math.min(3, Math.round(Number.isFinite(mobLevel) ? mobLevel : (atWar ? 1 : 0))))];
+    const demandMultiplier = (resourceKey === 'food' || resourceKey === 'machineTools') ? 1 : mobilizationMultiplier;
     const domesticDemand = currentDemand * demandMultiplier;
     // 同盟・傀儡は輸出を優先配分するため国内競合の効きを弱める（満州の石炭・鉄鉱石等）
     const alignment = hist?.pair?.(strategicState, strategicState.playerSide || 'JP', partner)?.alignment;
     const passThrough = ['ally', 'puppet', 'co_belligerent'].includes(alignment) ? 0.35 : 0.75;
     const grossSupply = baseCap * outputFactor + referenceDemand;
-    const excessDemand = Math.max(0, domesticDemand - referenceDemand);
-    const supply = Math.max(baseCap * 0.05, Math.min(baseCap * 1.15,
+    const excessDemand = Math.max(0, domesticDemand - referenceDemand) * EXCESS_DEMAND_FACTOR;
+    // 補充の下限も残存領土で絞る（全土占領後に下限分が湧き続けないように）
+    const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * 1.15,
       grossSupply - referenceDemand - passThrough * excessDemand));
     return {
       supplyPerTurn: Math.round(supply), grossSupply: Math.round(grossSupply),

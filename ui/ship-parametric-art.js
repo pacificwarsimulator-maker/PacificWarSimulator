@@ -575,7 +575,8 @@
     const lay = (profile && profile.layout) || layout || 'aux';
     const base = LAYOUT_DEFAULTS[lay] || LAYOUT_DEFAULTS.aux;
     const kind = LAYOUT_KIND[lay] || 'auxiliary';
-    const year = Number(spec?.build?.minYear) || 1935;
+    // 年代判定は建造解禁年（minYear）ではなく識別図譜掲載年（catalogYear）があればそちらを使う
+    const year = Number(spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
     const p = {
       classKey, layout: lay, kind, year,
       owner: spec?.owner || '',

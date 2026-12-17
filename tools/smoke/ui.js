@@ -5,7 +5,7 @@
 // セーブ読込・部隊選択の実操作 → 詳細パネルの描画HTMLとボタン配線を検証する。
 'use strict';
 module.exports = async (ctx) => {
-  const { check, root, fs, path, vm, api, world, domStub } = ctx;
+  const { check, root, fs, path, vm, api, world, domStub, cancelAnimationFrames } = ctx;
   const $ = (id) => document.getElementById(id);
   const tick = () => new Promise((r) => setImmediate(r));
   const renderedHtml = []; // 内部キー露出チェック用に全描画を集める
@@ -17,31 +17,149 @@ module.exports = async (ctx) => {
     const src = Object.fromEntries(uiFiles.map((f) => [f, fs.readFileSync(path.join(root, 'ui', f), 'utf8')]));
     const allSrc = Object.values(src).join('\n');
     const htmlSrc = ['strategic.html', 'index.html'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-    const rendered = new Set([...allSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1]));
-    const bound = new Set([
-      ...[...allSrc.matchAll(/bindAll\([^,]+,\s*'(data-[a-z0-9-]+)'/g)].map((m) => m[1]),
-      ...[...allSrc.matchAll(/querySelectorAll\('\[(data-[a-z0-9-]+)\]'\)/g)].map((m) => m[1]),
-      // クラス経由で配線されるもの・datasetで読まれるもの・艦影メタデータ（表示専用）
-      'data-dc', 'data-id', 'data-to', 'data-unit-id', 'data-sc-dis', 'data-todo-base', 'data-scroll-col',
-      ...[...rendered].filter((a) => src['ship-parametric-art.js'].includes(`${a}=`))
+    // 描画されるdata属性: ui描画の data-x= 形式とHTML静的の data-x= 形式のみ。
+    // bindAll等の引数リテラルは描画証拠にしない（配線側の自己証明になるため）。
+    const rendered = new Set([
+      ...[...allSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1]),
+      ...[...htmlSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1])
     ]);
-    const unbound = [...rendered].filter((a) => !bound.has(a));
+    // 配線されるdata属性: bindAllの引数と querySelector(All) の属性セレクタのみ。
+    const bound = new Set([
+      ...[...allSrc.matchAll(/bindAll\([^,]+,\s*['"](data-[a-z0-9-]+)['"]/g)].map((m) => m[1]),
+      ...[...allSrc.matchAll(/querySelector(?:All)?\(\s*['"`][^'"`]*\[(data-[a-z0-9-]+)[\]=]/g)].map((m) => m[1])
+    ]);
+    // 許容リスト: クラス経由で配線され dataset で読まれる付随属性のみ。
+    // 理由必須とし、描画箇所と dataset 読取箇所の実在を機械検証する
+    // （どちらかが消えたら許容も失効して不合格になる）。
+    const DATA_ATTR_ALLOW = {
+      'data-dc': '.dc-btnクラスで配線しdataset.dcで読む',
+      'data-id': '.gm-splitクラスで配線しdataset.idで読む',
+      'data-to': '.gm-destクラスで配線しdataset.toで読む',
+      'data-unit-id': '.op-order/.op-reserveの値保持でdataset.unitIdで読む',
+      'data-sc-dis': 'data-sc-idのハンドラ内でdataset.scDisを読む付随属性',
+      'data-todo-base': 'data-todo-actionのハンドラ内でdataset.todoBaseを読む付随属性',
+      'data-scroll-col': 'data-doc-branchのハンドラ内でdataset.scrollColを読む付随属性'
+    };
+    const camelOf = (attr) => attr.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    const staleAllow = Object.entries(DATA_ATTR_ALLOW)
+      .filter(([attr, reason]) => !reason || !rendered.has(attr)
+        || !new RegExp(`dataset\\??\\.${camelOf(attr)}\\b`).test(allSrc))
+      .map(([attr]) => attr);
+    check('UI対応: 許容リストのdata属性は理由・描画・dataset読取が実在する',
+      staleAllow.length === 0, staleAllow.join(','));
+    // 艦影メタデータ（表示専用）: ship-parametric-art.js の中だけで描画される属性に限る。
+    // 他ファイルやHTMLでも描画されるようになったら通常の配線チェック対象に戻る。
+    const shipSrc = src['ship-parametric-art.js'] || '';
+    const otherSrc = Object.entries(src).filter(([f]) => f !== 'ship-parametric-art.js').map(([, s]) => s).join('\n');
+    const shipMetaOnly = new Set([...shipSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1])
+      .filter((a) => !otherSrc.includes(`${a}=`) && !htmlSrc.includes(`${a}=`)));
+    const unbound = [...rendered].filter((a) => !bound.has(a) && !(a in DATA_ATTR_ALLOW) && !shipMetaOnly.has(a));
     check('UI対応: 描画されるdata属性はすべて配線先がある（到達不能ボタンなし）', unbound.length === 0, unbound.join(','));
-    // bindAll側: ui描画・HTML静的・attrName引数（air-panel/mkFilterBar）のいずれかで描画されること
-    const paramRendered = new Set([...allSrc.matchAll(/'(data-[a-z0-9-]+)'/g)].map((m) => m[1]));
-    const unrendered = [...bound].filter((a) => !rendered.has(a) && !htmlSrc.includes(`${a}=`) && !paramRendered.has(a));
+    // 属性名を引数で渡す描画箇所だけを paramRendered とする（bindAll引数は除外）。
+    // 対象は mkFilterBar(...) / buildCapSliderHtml(...) の引数と attrName: '...' のみで、
+    // ヘルパー定義側が実際に ${attr}= / ${o.attrName}= と展開することも検証する。
+    const paramRendered = new Set();
+    for (const call of allSrc.matchAll(/(?:mkFilterBar|buildCapSliderHtml)\((?:[^()]|\([^()]*\))*\)/g)) {
+      for (const m of call[0].matchAll(/['"](data-[a-z0-9-]+)['"]/g)) paramRendered.add(m[1]);
+    }
+    for (const m of allSrc.matchAll(/attrName:\s*['"](data-[a-z0-9-]+)['"]/g)) paramRendered.add(m[1]);
+    const paramHelpersOk = (src['common.js'] || '').includes('${attr}="')
+      && (src['air-panel.js'] || '').includes('${o.attrName}="')
+      && /buildCapSliderHtml = \(sourceType, unit, attrName\) =>\s*window\.SolomonAirPanel\.buildCapHtml\(\{[^}]*attrName/.test(src['tactical-app.js'] || '');
+    check('UI対応: 属性名引数の描画ヘルパーが実際に属性を展開する', paramHelpersOk);
+    const unrendered = [...bound].filter((a) => !rendered.has(a) && !paramRendered.has(a));
     check('UI対応: 配線されるdata属性はすべて描画経路がある', unrendered.length === 0, unrendered.join(','));
-    const btnIds = new Set([...allSrc.matchAll(/id="(btn-[a-z0-9-]+)"/g)].map((m) => m[1]));
-    const unwiredBtns = [...btnIds].filter((id) => !allSrc.includes(`$('${id}')`));
-    check('UI対応: 描画されるbtn-*はすべてonclick配線がある', unwiredBtns.length === 0, unwiredBtns.join(','));
-    const dollarIds = new Set([...allSrc.matchAll(/\$\('([a-z0-9-]+)'\)/g)].map((m) => m[1]));
-    const missingIds = [...dollarIds].filter((id) =>
-      !htmlSrc.includes(`id="${id}"`) && !allSrc.includes(`id="${id}"`) && !allSrc.includes(`mkSelect('${id}'`));
-    check('UI対応: $()参照idはHTML・描画・mkSelectのいずれかに存在する', missingIds.length === 0, missingIds.join(','));
+    // btn-*: ui描画分とHTML静的分（strategic.html/index.html）の両方を対象化する。
+    // 配線は $(id).onclick= 等の代入か addEventListener、または同じタグの
+    // data属性が bindAll 等で配線されている場合（btn-mode-* の data-mode）だけ認める。
+    // $('id') の参照だけ（disabled切替等）では不合格。
+    const btnIds = new Set([
+      ...[...allSrc.matchAll(/id="(btn-[a-z0-9-]+)"/g)].map((m) => m[1]),
+      ...[...htmlSrc.matchAll(/id="(btn-[a-z0-9-]+)"/g)].map((m) => m[1])
+    ]);
+    const btnTagDataAttrs = new Map();
+    for (const tag of [...allSrc.matchAll(/<button[^>]*>/g), ...htmlSrc.matchAll(/<button[^>]*>/g)]) {
+      const idMatch = tag[0].match(/id="(btn-[a-z0-9-]+)"/);
+      if (idMatch) btnTagDataAttrs.set(idMatch[1],
+        [...tag[0].matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1]));
+    }
+    const isBtnWired = (id) => {
+      const escId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const direct = new RegExp(
+        `(?:\\$\\('${escId}'\\)|getElementById\\('${escId}'\\)|querySelector\\('#${escId}'\\))`
+        + `\\s*(?:\\?\\.)?\\.(?:on(?:click|change|input)\\s*=|addEventListener\\()`);
+      if (direct.test(allSrc)) return true;
+      return (btnTagDataAttrs.get(id) || []).some((a) => bound.has(a));
+    };
+    const unwiredBtns = [...btnIds].filter((id) => !isBtnWired(id));
+    check('UI対応: 描画・HTML静的のbtn-*はすべて配線がある（参照のみは不可）',
+      unwiredBtns.length === 0, unwiredBtns.join(','));
+    // id参照: $() に加え getElementById / querySelector('#…') も拾う。
+    // 存在証拠は HTML静的・ui描画の id="…" と、idを引数で受ける描画ヘルパー
+    // mkSelect('id',…) / selectHtml('id',…) のみ（ヘルパー定義の展開も検証する）。
+    const refIds = new Set([
+      ...[...allSrc.matchAll(/\$\('([a-z0-9-]+)'\)/g)].map((m) => m[1]),
+      ...[...allSrc.matchAll(/getElementById\('([a-z0-9-]+)'\)/g)].map((m) => m[1]),
+      ...[...allSrc.matchAll(/querySelector(?:All)?\('#([a-z0-9-]+)/g)].map((m) => m[1])
+    ]);
+    const idHelpersOk = (src['common.js'] || '').includes('<select id="${id}"')
+      && (src['weapon-encyclopedia.js'] || '').includes('<select id="${id}"');
+    check('UI対応: id描画ヘルパー（mkSelect/selectHtml）が実際にidを展開する', idHelpersOk);
+    const missingIds = [...refIds].filter((id) =>
+      !htmlSrc.includes(`id="${id}"`) && !allSrc.includes(`id="${id}"`)
+      && !allSrc.includes(`mkSelect('${id}'`) && !allSrc.includes(`selectHtml('${id}'`));
+    check('UI対応: $()/getElementById/querySelector参照idはHTML・描画・idヘルパーのいずれかに存在する',
+      missingIds.length === 0, missingIds.join(','));
   } catch (e) { check('UI静的対応チェック', false, e.stack); }
 
+  console.log('[ui] DOMスタブ・rAF（セレクタ／親子／イベント）');
+  try {
+    const box = document.createElement('div');
+    box.innerHTML = '<div class="wrap"><button type="button" class="pick" data-kind="a">A</button>'
+      + '<input type="checkbox" class="cb" value="1" checked><input type="checkbox" class="cb" value="2"></div>'
+      + '<button type="button" class="pick" data-kind="b">B</button>';
+    check('DOMスタブ: 子孫セレクタと[attr="値"]が効く',
+      box.querySelectorAll('.wrap .pick').length === 1
+      && box.querySelectorAll('.wrap .pick')[0].dataset.kind === 'a'
+      && box.querySelectorAll('[data-kind="b"]').length === 1
+      && box.querySelectorAll('.wrap > .pick').length === 1);
+    check('DOMスタブ: :checkedが効き、要素のquerySelectorAllは子孫だけを返す',
+      box.querySelectorAll('.cb:checked').map((el) => el.value).join(',') === '1'
+      && box.querySelector('.wrap').querySelectorAll('.pick').length === 1
+      && box.querySelectorAll('.pick').length === 2);
+    let inputFired = 0;
+    const searchEl = document.createElement('input');
+    searchEl.oninput = () => { inputFired++; };
+    searchEl.dispatch('input');
+    searchEl.scrollTo({ top: 12, left: 3 });
+    searchEl.setSelectionRange(1, 4);
+    check('DOMスタブ: dispatchがon<type>全般を呼び、scrollTo/setSelectionRangeが効く',
+      inputFired === 1 && searchEl.scrollTop === 12 && searchEl.scrollLeft === 3
+      && searchEl.selectionStart === 1 && searchEl.selectionEnd === 4);
+    let clicks = 0;
+    const hiddenBtn = document.createElement('button');
+    hiddenBtn.onclick = () => { clicks++; };
+    hiddenBtn.style.display = 'none';
+    hiddenBtn.click();
+    const hiddenAttrBtn = document.createElement('div');
+    hiddenAttrBtn.innerHTML = '<button type="button" hidden>隠</button>';
+    hiddenAttrBtn.querySelector('button').onclick = () => { clicks++; };
+    hiddenAttrBtn.querySelector('button').click();
+    hiddenBtn.style.display = '';
+    hiddenBtn.click();
+    check('DOMスタブ: display:none・hiddenの要素ではclickが発火しない', clicks === 1, `clicks=${clicks}`);
+    let rafRan = false;
+    requestAnimationFrame(() => { rafRan = true; });
+    await tick();
+    check('rAF: キュー消化でコールバックが実行される', rafRan);
+  } catch (e) { check('UI DOMスタブ・rAF', false, e.stack); }
+
   // ---- 戦略画面: 起動ヘルパ ----
-  const runApp = (file) => vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
+  // app再起動はページ再読込に相当するため、前ページのrAF残りは破棄する
+  const runApp = (file) => {
+    cancelAnimationFrames?.();
+    return vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
+  };
   let bootError = null;
   globalThis.__PWS_RENDER_BOOT_ERROR__ = (m) => { bootError = m; };
   // 初回は実描画（drawStrategicMap）を通し、以降のシナリオは描画だけ省略して高速化する
@@ -55,10 +173,18 @@ module.exports = async (ctx) => {
     localStorage.clear(); sessionStorage.clear();
     if (state) localStorage.setItem('pacificwar_strategic_save', api.exportStrategicSaveData(state));
     runApp('ui/strategic-app.js');
+    check('UI戦略: app起動でブートエラーが出ていない', !bootError, String(bootError));
     if (state) {
       $('tab-menu-load').click();
       const slotBtn = $('load-slot-container').querySelectorAll('[data-load-slot]')[0];
+      // 読込失敗をサイレントに読み飛ばさない: スロット描画と再開完了を明示チェックする
+      check('UI戦略: セーブスロットが描画される', Boolean(slotBtn),
+        $('load-slot-container').innerHTML.slice(0, 200));
       if (slotBtn) slotBtn.click();
+      check('UI戦略: セーブ読込が完了しスタート画面が閉じる',
+        Boolean(slotBtn) && !bootError && $('start-screen').classList.contains('hidden')
+        && $('strat-log').innerHTML.includes('再開しました'),
+        `bootError=${bootError} log=${$('strat-log').innerHTML.slice(0, 200)}`);
     }
     return bootError;
   }
@@ -449,6 +575,35 @@ module.exports = async (ctx) => {
     const baseHtml = selectTac('base', ownBase.id);
     check('UI戦術拠点: 自軍拠点詳細が描画される', baseHtml.includes(ownBase.short) || baseHtml.length > 100);
 
+    // 同盟艦チップ: 押して詳細が開く（ダメコン操作部なし）。敵艦は開けない。自軍艦はダメコンあり。
+    bs = newBattle();
+    const ownFleet = bs.fleets.find((f) => f.owner === 'JP' && (f.ships || []).length);
+    const allyFleet = JSON.parse(JSON.stringify(ownFleet));
+    allyFleet.id = 'ui_ally_fleet'; allyFleet.owner = 'MAN';
+    allyFleet.name = '満州国艦隊'; allyFleet.short = '満州艦隊';
+    bs.fleets.push(allyFleet);
+    await bootTactical(bs);
+    selectTac('fleet', allyFleet.id);
+    const allyChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
+    if (allyChip) allyChip.click();
+    const allyModalBody = collect($('modal-ship-body').innerHTML);
+    check('UI戦術同盟艦: チップ押下で詳細が開きダメコン操作部は出ない',
+      Boolean(allyChip) && allyChip.tagName === 'BUTTON' && typeof allyChip.onclick === 'function'
+      && $('ship-modal').classList.contains('open')
+      && allyModalBody.includes('同盟艦') && !allyModalBody.includes('data-dc='),
+      `chip=${allyChip?.tagName} body=${allyModalBody.slice(0, 160)}`);
+    $('ship-modal').classList.remove('open');
+    const enemyFleet2 = bs.fleets.find((f) => f.owner !== 'JP' && f.owner !== 'MAN' && (f.ships || []).length);
+    globalThis.SolomonTacticalUI.openShipDetailModal(enemyFleet2, enemyFleet2.ships[0], bs);
+    check('UI戦術敵艦: 艦詳細モーダルは開けない', !$('ship-modal').classList.contains('open'));
+    selectTac('fleet', ownFleet.id);
+    const ownChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
+    if (ownChip) ownChip.click();
+    check('UI戦術自軍艦: チップ押下で詳細が開きダメコン操作部が出る',
+      Boolean(ownChip) && $('ship-modal').classList.contains('open')
+      && $('modal-ship-body').innerHTML.includes('data-dc='));
+    $('ship-modal').classList.remove('open');
+
     // ターン進行ボタン（実経路）
     const before = $('turn-badge').textContent;
     $('next-turn-btn').click();
@@ -461,6 +616,7 @@ module.exports = async (ctx) => {
 
 
   console.log('[ui] セーブ圧縮保存: 実経路');
+  let realConfirmDialog = null;
   try {
     const cui = globalThis.SolomonCommonUI;
     // 圧縮セーブ: カードはヘッダだけで描画され、読込で再開できる
@@ -484,6 +640,8 @@ module.exports = async (ctx) => {
       $('start-screen').classList.contains('hidden') && $('strat-log').innerHTML.includes('再開しました'),
       $('strat-log').innerHTML.slice(0, 200));
     // 手動セーブ押下で圧縮保存され、手動枠が封筒になる
+    // 差し替えた confirmDialog は finally で必ず元へ戻す（後続セクションへ漏らさない）
+    realConfirmDialog = globalThis.confirmDialog;
     globalThis.confirmDialog = async () => true;
     $('btn-save-strat').click();
     for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
@@ -502,6 +660,9 @@ module.exports = async (ctx) => {
     check('UI圧縮ハンドオフ: 圧縮ハンドオフから戦術画面が起動する',
       $('detail-meta').innerHTML.length > 100 && !$('btn-mode-waypoint').disabled);
   } catch (e) { check('UIセーブ圧縮保存', false, e.stack); }
+  finally {
+    if (realConfirmDialog) globalThis.confirmDialog = realConfirmDialog;
+  }
 
 
   console.log('[ui] 鉄道工事見積もり・自動配分隘路・後退渋滞（残課題6後半）');
@@ -545,14 +706,19 @@ module.exports = async (ctx) => {
         && before.m - st.historical.mobilization.JP.manpower === q.cost.manpower
         && before.sk - st.historical.mobilization.JP.skilled === q.cost.skilled,
         JSON.stringify({ q: q.cost, job: r.job?.cost }));
-      // 復旧見積もり
+      // 復旧見積もり: 通常はrate、優先指定時のみpriorityRate（実処理と一致）
       const lr = tokyo.landRoutes[0];
       st.historical.railways[lr.railwayId].condition = 30;
       const rq = hist.railwayRepairQuote(st, 'tokyo', lr.railwayId);
+      hist.setRailwayRepairPriority(st, lr.railwayId);
+      const rqPri = hist.railwayRepairQuote(st, 'tokyo', lr.railwayId);
       check('鉄道復旧: 回復ターン数と毎ターン資材が実処理定数と一致する',
-        rq.turns === Math.ceil(70 / hist.RAIL_REPAIR.priorityRate)
+        rq.turns === Math.ceil(70 / hist.RAIL_REPAIR.rate) && rq.rate === hist.RAIL_REPAIR.rate
+        && rqPri.turns === Math.ceil(70 / hist.RAIL_REPAIR.priorityRate)
+        && rqPri.rate === hist.RAIL_REPAIR.priorityRate
         && rq.costPerTurn.cement === hist.RAIL_REPAIR.cementPerTurn
-        && rq.totalCost.cement === rq.costPerTurn.cement * rq.turns, JSON.stringify(rq));
+        && rq.totalCost.cement === rq.costPerTurn.cement * rq.turns,
+        JSON.stringify({ rq, rqPri }));
       // 拡張・施設見積もり
       const eq = api.baseExpansionQuote(st, tokyo, 'airfield');
       const fq = api.facilityConstructionQuote(st, tokyo, 'steelWorks', 'JP');

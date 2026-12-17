@@ -48,9 +48,13 @@
     }
   }
 
+  // 容量不足の判定: Chrome系 QuotaExceededError / Firefox NS_ERROR_DOM_QUOTA_REACHED（code 1014）
+  function isStorageQuotaError(err) {
+    return Boolean(err && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED' || err.code === 22 || err.code === 1014));
+  }
   function safeStorageSet(key, value) {
     try { localStorage.setItem(key, value); return { ok: true }; }
-    catch (err) { return { ok: false, reason: err && err.name === 'QuotaExceededError' ? 'ブラウザの保存容量が不足しています。古いセーブを削除してください。' : 'ブラウザへ保存できませんでした。' }; }
+    catch (err) { return { ok: false, reason: isStorageQuotaError(err) ? 'ブラウザの保存容量が不足しています。古いセーブを削除してください。' : 'ブラウザへ保存できませんでした。' }; }
   }
 
   // ---- 保存データの圧縮封筒（セーブ圧縮保存 2026-12-17） ----
@@ -78,7 +82,7 @@
   }
   function sessionStorageSet(key, value) {
     try { sessionStorage.setItem(key, value); return { ok: true }; }
-    catch { return { ok: false, reason: 'ブラウザへ保存できませんでした。' }; }
+    catch (err) { return { ok: false, reason: isStorageQuotaError(err) ? 'ブラウザの保存容量が不足しています。古いセーブを削除してください。' : 'ブラウザへ保存できませんでした。' }; }
   }
   function sessionStorageRemove(key) {
     try { sessionStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ }
@@ -116,38 +120,72 @@
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   };
+  // Blob.stream が無い環境（旧Safari等）は圧縮・解凍とも非対応として扱う。
+  // 解凍側で例外にすると「破損」と誤判定するため、事前に有無を確認する。
+  function blobStreamOf(part) {
+    if (typeof global.Blob !== 'function' || typeof global.Blob.prototype?.stream !== 'function' || typeof global.Response !== 'function') return null;
+    const stream = new global.Blob([part]).stream();
+    return typeof stream?.pipeThrough === 'function' ? stream : null;
+  }
   async function gzipText(text) {
     const CS = global.CompressionStream;
-    if (typeof CS !== 'function' || typeof global.Blob !== 'function' || typeof global.Response !== 'function') return null;
-    const bytes = new global.TextEncoder().encode(text);
-    const stream = new global.Blob([bytes]).stream().pipeThrough(new CS('gzip'));
-    return new Uint8Array(await new global.Response(stream).arrayBuffer());
+    if (typeof CS !== 'function' || typeof global.TextEncoder !== 'function') return null;
+    const blobStream = blobStreamOf(new global.TextEncoder().encode(text));
+    if (!blobStream) return null;
+    return new Uint8Array(await new global.Response(blobStream.pipeThrough(new CS('gzip'))).arrayBuffer());
   }
   async function gunzipToText(bytes) {
     const DS = global.DecompressionStream;
-    if (typeof DS !== 'function' || typeof global.Blob !== 'function' || typeof global.Response !== 'function') return null;
-    const stream = new global.Blob([bytes]).stream().pipeThrough(new DS('gzip'));
-    return new global.Response(stream).text();
+    if (typeof DS !== 'function') return null;
+    const blobStream = blobStreamOf(bytes);
+    if (!blobStream) return null;
+    return new global.Response(blobStream.pipeThrough(new DS('gzip'))).text();
+  }
+  // meta は呼び出し時点で複製する。圧縮・キュー待ちの間に呼び出し側が
+  // 同じオブジェクトを書き換えても、保存内容へ混ざらないようにする。
+  function snapshotStoredMeta(meta) {
+    if (!meta || typeof meta !== 'object') return {};
+    try { return JSON.parse(JSON.stringify(meta)); }
+    catch { return Array.isArray(meta) ? [...meta] : { ...meta }; }
+  }
+  function utf8ByteLength(text) {
+    if (typeof global.TextEncoder === 'function') return new global.TextEncoder().encode(text).length;
+    let bytes = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c < 0x80) bytes += 1;
+      else if (c < 0x800) bytes += 2;
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i++; }
+      else bytes += 3;
+    }
+    return bytes;
   }
 
   // rawText（呼び出し時点で文字列化済み）を封筒化する。圧縮不可なら非圧縮封筒。
+  // 文字列でない入力・封筒化の例外は reject せず { ok:false, reason } で返す
+  // （呼び出し側が既存セーブを消さずに失敗として扱えるようにする）。
   async function encodeStoredPayload(kind, rawText, meta) {
-    const text = String(rawText ?? '');
+    if (typeof rawText !== 'string') return { ok: false, reason: '保存データの形式が不正なため保存しませんでした。' };
+    const text = rawText;
     const header = {
       format: STORAGE_ENVELOPE_FORMAT, version: STORAGE_ENVELOPE_VERSION,
       kind: String(kind || 'data'), savedAt: new Date().toISOString(),
-      meta: (meta && typeof meta === 'object') ? meta : {}
+      meta: snapshotStoredMeta(meta)
     };
     try {
-      const gz = await gzipText(text);
-      if (gz) {
-        const rawBytes = new global.TextEncoder().encode(text).length;
-        const stored = JSON.stringify({ ...header, compression: 'gzip', rawBytes, payload: bytesToBase64(gz) });
-        return { ok: true, text: stored, compression: 'gzip', rawChars: text.length, storedChars: stored.length };
-      }
-    } catch { /* 圧縮失敗時は非圧縮へフォールバック */ }
-    const stored = JSON.stringify({ ...header, compression: 'none', rawBytes: text.length, payload: text });
-    return { ok: true, text: stored, compression: 'none', rawChars: text.length, storedChars: stored.length };
+      const rawBytes = utf8ByteLength(text);
+      try {
+        const gz = await gzipText(text);
+        if (gz) {
+          const stored = JSON.stringify({ ...header, compression: 'gzip', rawBytes, payload: bytesToBase64(gz) });
+          return { ok: true, text: stored, compression: 'gzip', rawChars: text.length, storedChars: stored.length };
+        }
+      } catch { /* 圧縮失敗時は非圧縮へフォールバック */ }
+      const stored = JSON.stringify({ ...header, compression: 'none', rawBytes, payload: text });
+      return { ok: true, text: stored, compression: 'none', rawChars: text.length, storedChars: stored.length };
+    } catch {
+      return { ok: false, reason: '保存データを作成できませんでした。' };
+    }
   }
 
   // 封筒ヘッダだけを同期で読む（セーブカード表示用。解凍しない）。
@@ -206,13 +244,20 @@
     }
   }
 
-  // キュー経由で保存する。rawText は呼び出し時点で確定したスナップショット。
+  // キュー経由で保存する。rawText と meta は呼び出し時点で確定したスナップショット。
+  // 文字列でない rawText は保存せず失敗を返し、既存セーブには触れない。
   function saveStoredPayload(key, kind, rawText, meta) {
-    const snapshot = String(rawText ?? '');
+    if (typeof rawText !== 'string') return Promise.resolve({ ok: false, reason: '保存データの形式が不正なため保存しませんでした。' });
+    const snapshot = rawText, metaSnapshot = snapshotStoredMeta(meta);
     return enqueueStorageWrite(key, async () => {
-      const encoded = await encodeStoredPayload(kind, snapshot, meta);
-      const res = safeStorageSet(key, encoded.text);
-      return { ...res, compression: encoded.compression, rawChars: encoded.rawChars, storedChars: encoded.storedChars };
+      try {
+        const encoded = await encodeStoredPayload(kind, snapshot, metaSnapshot);
+        if (!encoded.ok) return encoded;
+        const res = safeStorageSet(key, encoded.text);
+        return { ...res, compression: encoded.compression, rawChars: encoded.rawChars, storedChars: encoded.storedChars };
+      } catch {
+        return { ok: false, reason: 'ブラウザへ保存できませんでした。' };
+      }
     });
   }
   async function loadStoredPayload(key, expectedKinds) {

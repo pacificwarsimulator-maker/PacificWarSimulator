@@ -348,16 +348,22 @@
         // 通知対象は「到着先が実際に不足している（在庫250未満）のに容量で送れない」場合のみ。
         // バッチ上限までの希望量は通常時も容量を超えるため、そのまま数えると常時通知になる。
         const urgentNeed = Math.max(0, 250 - (dst[k] || 0));
-        if (desired >= 15 && urgentNeed >= 15 && capacityLeft < Math.min(desired, urgentNeed) && src.owner === playerSide) {
+        // 自軍→同盟だけでなく同盟→自軍（到着先がプレイヤー拠点）も記録する。
+        // 集約キーは路線＋方向とし、逆方向の不足・方向表示が混ざらないようにする。
+        if (desired >= 15 && urgentNeed >= 15 && capacityLeft < Math.min(desired, urgentNeed)
+          && (src.owner === playerSide || dst.owner === playerSide)) {
           const shortfall = Math.min(desired, urgentNeed) - Math.max(0, send >= 15 ? send : 0);
           if (shortfall > 0) {
-            const rec = autoBottlenecks.get(rw.id) || { railwayId: rw.id, routeName: rw.name || `${src.short}―${dst.short}`,
+            const directionKey = `${rw.id}:${src.id}->${dst.id}`;
+            const rec = autoBottlenecks.get(directionKey) || { railwayId: rw.id, directionKey,
+              routeName: rw.name || `${src.short}―${dst.short}`,
+              fromBaseId: src.id, toBaseId: dst.id,
               fromShort: src.short, toShort: dst.short, shortfall: 0, resources: {},
               capacity: global.SolomonHistorical?.effectiveRailCapacity?.(strategicState, rw, src.owner) ?? null,
               turn: strategicState.currentTurn || 1 };
             rec.shortfall += shortfall;
             rec.resources[k] = (rec.resources[k] || 0) + shortfall;
-            autoBottlenecks.set(rw.id, rec);
+            autoBottlenecks.set(directionKey, rec);
           }
         }
         if (send >= 15) {
@@ -493,6 +499,7 @@
         lc.suspended = true;
         lc.backlog = 0;
         lc.backlogInfo = null;
+        lc.hasPendingBacklog = false;
         if (lc.owner === playerSide) logs.push(`【陸路輸送停止】${lc.name}は拠点占領・経路分断のため一時停止しました（輸送中貨物は保持し、奪還・復旧後に再開します）。`);
         remaining.push(lc);
         return;
@@ -524,6 +531,11 @@
       };
 
       if (lc.inTransitCargo) {
+        // 輸送中は前ターンの繰越を報告対象に残さない。片道輸送の継続要否だけ
+        // 別フラグへ移し、繰越量そのものはここで消す（到着後の積載判定で再計算）。
+        if (lc.backlog > 0) lc.hasPendingBacklog = true;
+        lc.backlog = 0;
+        lc.backlogInfo = null;
         lc.etaTurns = Math.max(0, (lc.etaTurns || 1) - 1);
         if (lc.etaTurns <= 0) {
           const { delivered, leftover } = deliverToDest(lc.inTransitCargo);
@@ -536,7 +548,7 @@
             logs.push(`【陸路輸送待機】${toBase.short}が満杯のため貨物は輸送中に保持され、翌ターン再配達します。`);
           }
           if (hasLeftover) { remaining.push(lc); return; }
-          if (lc.oneWay && !(lc.backlog>0)) return;
+          if (lc.oneWay && !lc.hasPendingBacklog) return;
         } else {
           remaining.push(lc);
           return;
@@ -546,6 +558,7 @@
       // backlog は今回の積載判定で再計算する。前ターンの繰越が解消済みでも残らないよう先に消す
       lc.backlog = 0;
       lc.backlogInfo = null;
+      lc.hasPendingBacklog = false;
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
       const resKeys = (lc.resources || []).filter((k) => {
         const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
@@ -598,6 +611,7 @@
         lc.backlogInfo = lc.backlog > 0 && bottleneckEdge ? { railwayId: bottleneckEdge.edge.railwayId,
           routeName: bottleneckEdge.edge.name || lc.name, shortfall: lc.backlog,
           capacity: global.SolomonHistorical?.effectiveRailCapacity?.(strategicState, bottleneckEdge.edge.railwayId, lc.owner) ?? null } : null;
+        lc.hasPendingBacklog = lc.backlog > 0;
 
         if (totalLoaded > 0) {
           if (lc.transitTurns <= 1) {
@@ -1159,13 +1173,18 @@
     // 鉄道容量・繰越を最優先で報告する（原料不足の羅列に埋もれさせない）
     const hist = global.SolomonHistorical;
     const reportedRailIds = new Set();
-    // 自動配分で容量に削られた区間（場所と不足量・品目内訳つき）
-    (strategicState?.railAutoBottlenecks || []).filter((r) => r && r.shortfall > 0)
+    // 自動配分で容量に削られた区間（場所と不足量・品目内訳つき）。
+    // 旧セーブ等の異常値（NaN等）が報告文へ出ないよう有限値だけを数える。
+    (strategicState?.railAutoBottlenecks || []).filter((r) => r && Number.isFinite(r.shortfall) && r.shortfall > 0)
       .forEach((r) => {
         reportedRailIds.add(r.railwayId);
-        const resText = Object.entries(r.resources || {}).sort((x, y) => y[1] - x[1]).slice(0, 2)
+        const resText = Object.entries(r.resources || {})
+          .filter(([, v]) => Number.isFinite(v) && v > 0)
+          .sort((x, y) => y[1] - x[1]).slice(0, 2)
           .map(([k, v]) => `${getLogi().getResourceLabel?.(k) || k}${Math.round(v)}`).join('・');
-        railItems.push({ kind: 'railAutoBottleneck', priority: 0, railwayId: r.railwayId, shortfall: r.shortfall,
+        railItems.push({ kind: 'railAutoBottleneck', priority: 0, railwayId: r.railwayId,
+          bottleneckKey: r.directionKey || `${r.railwayId}:${r.fromBaseId || r.fromShort || ''}->${r.toBaseId || r.toShort || ''}`,
+          shortfall: r.shortfall,
           text: `${r.fromShort}―${r.toShort}（${r.routeName}）: 自動配分が容量不足で${Math.round(r.shortfall)}不足${resText ? `（${resText}）` : ''}` });
       });
     if (hist?.railUsageInfo) {
@@ -1176,14 +1195,18 @@
           const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
           if (a?.owner === playerSide || b?.owner === playerSide) {
             railItems.push({ kind: 'railCapacity', priority: 0, ratio: info.ratio, railwayId: rw.id,
+              bottleneckKey: `${rw.id}:capacity`,
               text: `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.used)}/${info.capacity}使用（残${Math.max(0, info.capacity - Math.round(info.used))}）` });
           }
         }
       });
-      railItems.sort((x, y) => y.ratio - x.ratio);
+      railItems.sort((x, y) => (y.ratio || 0) - (x.ratio || 0));
     }
-    (strategicState?.landConvoys || []).filter((lc) => lc.active && lc.owner === playerSide && (lc.backlog || 0) > 0)
+    // 輸送中貨物がある航路の繰越は前ターンの残りとして報告対象から外す
+    (strategicState?.landConvoys || []).filter((lc) => lc.active && !lc.inTransitCargo && lc.owner === playerSide
+      && Number.isFinite(lc.backlog) && lc.backlog > 0)
       .forEach((lc) => railItems.push({ kind: 'railBacklog', priority: 1, railwayId: lc.backlogInfo?.railwayId || null,
+        bottleneckKey: `${lc.backlogInfo?.railwayId || 'land'}:backlog:${lc.id || lc.name}`,
         shortfall: lc.backlog,
         text: `${lc.name}: ${lc.backlogInfo?.routeName ? `${lc.backlogInfo.routeName}の` : ''}容量不足で${Math.round(lc.backlog)}繰越` }));
     // 拠点ごとに原料不足・糧食・弾薬を1件へ集約する
@@ -1202,18 +1225,34 @@
   function processLogisticsReport(strategicState, logs = []) {
     if (!strategicState) return [];
     const turn = strategicState.currentTurn || 1;
-    // 報告しないターンでは全路線走査自体を省く（長期進行の性能維持）
-    const railCandidate = (strategicState.railAutoBottlenecks || []).some((r) => r && r.shortfall > 0)
-      || (strategicState.landConvoys || []).some((lc) => lc.active && lc.owner === (strategicState.playerSide || 'JP') && (lc.backlog || 0) > 0);
-    if (turn % 10 !== 0 && (!railCandidate || turn - (strategicState.lastRailBottleneckReportTurn || 0) < 5)) return [];
+    const lastReport = strategicState.lastRailBottleneckReportTurn || 0;
+    const elapsed = turn - lastReport;
+    // 定例判定はターン番号の倍数ではなく「前回報告から10ターン経過」で行う。
+    // 前倒し候補（新しい隘路）でも前回報告から5ターン未満では報告しない。
+    if (elapsed < 5) return [];
+    // 報告しないターンでは全路線走査自体を省く（長期進行の性能維持）。
+    // 容量逼迫（railCapacity）も前倒し候補に含めるため、今ターンの鉄道使用記録を
+    // 軽く見て逼迫路線があるかだけ先に判定する（実報告対象は集約側で確定する）。
+    const playerSide = strategicState.playerSide || 'JP';
+    const capacityPressure = Object.values(strategicState.historical?.railUsage?.turns?.[turn]?.routes || {})
+      .some((rec) => rec && Number.isFinite(rec.used) && Number.isFinite(rec.capacity)
+        && rec.capacity > 0 && rec.used / rec.capacity >= 0.9);
+    const railCandidate = capacityPressure
+      || (strategicState.railAutoBottlenecks || []).some((r) => r && Number.isFinite(r.shortfall) && r.shortfall > 0)
+      || (strategicState.landConvoys || []).some((lc) => lc.active && !lc.inTransitCargo && lc.owner === playerSide
+        && Number.isFinite(lc.backlog) && lc.backlog > 0);
+    if (elapsed < 10 && !railCandidate) return [];
     const items = collectLogisticsBottlenecks(strategicState);
     if (!items.length) return items;
-    // 通知集約: 定例は最大10ターンに1回。新しい隘路区間が現れたときだけ5ターン間隔で前倒しする
-    const railIds = [...new Set(items.filter((i) => i.kind.startsWith('rail') && i.railwayId).map((i) => i.railwayId))];
+    // 通知集約: 定例は前回報告から10ターン経過時。新しい隘路区間（方向・容量逼迫・
+    // 繰越を含む）が現れたときだけ5ターン間隔で前倒しする
+    const railIds = [...new Set(items.filter((i) => i.kind.startsWith('rail') && (i.bottleneckKey || i.railwayId))
+      .map((i) => i.bottleneckKey || i.railwayId))];
     const knownIds = new Set(strategicState.lastRailBottleneckIds || []);
-    const hasNewRail = railIds.some((id) => !knownIds.has(id));
-    const lastReport = strategicState.lastRailBottleneckReportTurn || 0;
-    const due = turn - lastReport >= 10 || (hasNewRail && turn - lastReport >= 5);
+    // 旧セーブの既知IDは路線IDのみのため、その路線は既知として扱う（移行直後の誤前倒し防止）
+    const hasNewRail = items.filter((i) => i.kind.startsWith('rail') && (i.bottleneckKey || i.railwayId))
+      .some((i) => !knownIds.has(i.bottleneckKey || i.railwayId) && !knownIds.has(i.railwayId));
+    const due = elapsed >= 10 || (hasNewRail && elapsed >= 5);
     if (!due) return items;
     strategicState.lastRailBottleneckReportTurn = turn;
     strategicState.lastRailBottleneckIds = railIds;

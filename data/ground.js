@@ -423,17 +423,22 @@
   if (railCond <= 0) return { ok: false, reason: `${route.name}は不通のため行軍できません。工兵で復旧してください。`};
   const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
   if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。'};
-  const destFriendly = destBase.owner === fromBase.owner || destBase.owner === 'NEUTRAL'
-  || destBase.accessOwner === fromBase.owner
-  || logistics?.isAlliedFaction?.(destBase.owner, fromBase.owner);
-  const destAtWar = logistics?.areFactionsAtWar?.(fromBase.owner, destBase.owner, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
-  if (!destFriendly &&!destAtWar) {
-  return { ok: false, reason: `${destBase.short}は${logistics?.ownerLabel?.(destBase.owner) || destBase.owner}領で、交戦状態にありません。陸路進撃には宣戦が必要です。`};
-  }
   const terrain = LAND_TERRAIN_TYPES[route.terrain] || LAND_TERRAIN_TYPES.coastal_track;
   const isFriendlyUnit = (u) => actorSide? u.owner === actorSide: (u.owner === fromBase.owner || logistics?.isAlliedFaction?.(u.owner, fromBase.owner));
   const candidates = (fromBase.groundUnits || []).filter((u) => isFriendlyUnit(u) &&!u.marching && (!unitIds || unitIds.includes(u.id)));
   if (!candidates.length) return { ok: false, reason: '陸路進撃可能な駐留部隊がありません（すでに移動中か部隊不在）。'};
+  // 友好・交戦判定は出発拠点の所有者ではなく部隊所有者（actorSide）基準。
+  // 同盟拠点に駐留する自軍部隊が、出発拠点所有者の交戦相手へ宣戦なしに
+  // 進撃できる経路（およびその逆）を塞ぐ。actorSide省略時は候補部隊の所有者から導く。
+  const candidateOwners = [...new Set(candidates.map((u) => u.owner).filter(Boolean))];
+  const effectiveActorSide = actorSide || (candidateOwners.length === 1? candidateOwners[0]: fromBase.owner);
+  const destPassesFor = (side) => destBase.owner === side || destBase.owner === 'NEUTRAL'
+  || destBase.accessOwner === side
+  || logistics?.isAlliedFaction?.(destBase.owner, side)
+  || logistics?.areFactionsAtWar?.(side, destBase.owner, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
+  if (!candidateOwners.every(destPassesFor)) {
+  return { ok: false, reason: `${destBase.short}は${logistics?.ownerLabel?.(destBase.owner) || destBase.owner}領で、交戦状態にありません。陸路進撃には宣戦が必要です。`};
+  }
   const movable = [], blockedWeapons = [];
   candidates.forEach((u) => {
   const heavyKeys = Object.entries(u.equipment || {}).filter(([wk, cnt]) => cnt > 0 && GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
@@ -445,14 +450,16 @@
   });
   if (!movable.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。`};
   const demand = Math.round(movable.reduce((a, u) => a + (u.manpower || 0), 0) / 20);
-  const congestion = global.SolomonHistorical?.railCongestionFactor?.(battleState, route, demand, fromBase.owner) || 1;
+  // 鉄道容量の所有者も部隊所有者に揃える（見積もり・予約で同じ基準を使う）
+  const congestion = global.SolomonHistorical?.railCongestionFactor?.(battleState, route, demand, effectiveActorSide) || 1;
   const totalNm = (route.nm || 15) * (railCond < 50? 2: 1) * congestion;
   const slowest = Math.min(...movable.map((u) => marchSpeedPerHour(u, terrain)));
   return {
   ok: true, route, destBase, terrain, railCond, movable, blockedWeapons, demand, congestion,
+  actorSide: effectiveActorSide,
   distNm: route.nm, totalNm, estHours: Math.max(2, Math.round(totalNm / Math.max(0.05, slowest))),
-  capacity: global.SolomonHistorical?.effectiveRailCapacity?.(battleState, route, fromBase.owner)?? null,
-  remainingCapacity: global.SolomonHistorical?.railRemainingCapacity?.(battleState, route.railwayId, fromBase.owner, (battleState?.currentTurn || 1) + 1)?? null
+  capacity: global.SolomonHistorical?.effectiveRailCapacity?.(battleState, route, effectiveActorSide)?? null,
+  remainingCapacity: global.SolomonHistorical?.railRemainingCapacity?.(battleState, route.railwayId, effectiveActorSide, (battleState?.currentTurn || 1) + 1)?? null
   };
   }
 
@@ -465,8 +472,8 @@
   u.marching = { toBaseId: destBase.id, toBaseName: destBase.short, progressNm: 0, totalNm: quote.totalNm, terrain: terrain.key, railwayId: route.railwayId, congestion};
   movedNames.push(u.name); movedUnits.push(u);
   });
-  // 鉄道容量の予約は移動確定後に実移動兵力分だけ行う（後退行軍と対称）
-  global.SolomonHistorical?.reserveRailCapacity?.(battleState, route.railwayId, quote.demand, fromBase.owner, (battleState?.currentTurn || 1) + 1);
+  // 鉄道容量の予約は移動確定後に実移動兵力分だけ行う（後退行軍と対称・所有者は部隊所有者）
+  global.SolomonHistorical?.reserveRailCapacity?.(battleState, route.railwayId, quote.demand, quote.actorSide || actorSide || fromBase.owner, (battleState?.currentTurn || 1) + 1);
   return {
   ok: true, movedNames, destName: destBase.short, terrainLabel: terrain.label,
   distNm: route.nm, estHours: quote.estHours, congestion, demand: quote.demand
@@ -481,7 +488,8 @@
   const options = (base.landRoutes || [])
   .filter((lr) => (lr.openedYear || 0) <= (battleState?.eraYear || 1935)
   && (global.SolomonHistorical?.railwayCondition?.(battleState, lr.railwayId)?? 100) > 0)
-  .map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && isAllied(x.owner, side))}))
+  // 後退先は同盟拠点に加え使用権拠点（accessOwner===side。仏印進駐・日泰同盟等）も含める
+  .map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && (isAllied(x.owner, side) || x.accessOwner === side))}))
   .filter((x) => x.dst)
   .map((x) => {
   const cond = global.SolomonHistorical?.railwayCondition?.(battleState, x.lr.railwayId)?? 100;

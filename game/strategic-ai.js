@@ -499,11 +499,20 @@
         j.daysLeft = Number.isFinite(j.daysLeft)? Math.min(3650, Math.max(0, j.daysLeft)): 0;
         j.totalDays = Number.isFinite(j.totalDays)? Math.min(3650, Math.max(1, j.totalDays)): Math.max(1, j.daysLeft);
         j.waitingPort = Boolean(j.waitingPort);
+        // 回航損耗の記録を正規化（arrivalTonnage が実際に船腹へ入る量）
+        j.transitAttritionApplied = Boolean(j.transitAttritionApplied);
+        if (Number.isFinite(j.arrivalTonnage)) {
+          j.arrivalTonnage = Math.min(j.tonnage, Math.max(0, Math.round(j.arrivalTonnage)));
+          j.transitLossTonnage = j.tonnage - j.arrivalTonnage;
+        } else if (j.transitAttritionApplied) {
+          j.transitLossTonnage = Math.min(j.tonnage, Math.max(0, Math.round(j.transitLossTonnage || 0)));
+          j.arrivalTonnage = j.tonnage - j.transitLossTonnage;
+        }
         if (!j.id || seenIds.has(j.id)) j.id = `usemg_fix_${seenIds.size + 1}_${j.kind}`;
         seenIds.add(j.id);
       });
     if (!o.totals || typeof o.totals!== 'object') o.totals = {};
-    ['cargo', 'tanker', 'orders', 'arrived'].forEach((k) => {
+    ['cargo', 'tanker', 'orders', 'arrived', 'lostInTransit'].forEach((k) => {
         o.totals[k] = Number.isFinite(o.totals[k])? Math.max(0, o.totals[k]): 0;
       });
     o.seq = Number.isFinite(o.seq)? Math.max(0, Math.round(o.seq)): 0;
@@ -526,6 +535,26 @@
   function usEmergencyBuildingCount(st) {
     return (ensureUsEmergency(st)?.queue || []).filter((j) => j.phase === 'building').length;
   }
+  // 沖合待機（到着港なし・編入枠待ちで回航完了後に滞留している）トン数
+  function usEmergencyWaitingTonnage(st) {
+    return (ensureUsEmergency(st)?.queue || [])
+      .filter((j) => j.phase === 'transit' && (j.waitingPort || (j.daysLeft || 0) <= 0))
+      .reduce((a, j) => a + (j.arrivalTonnage ?? j.tonnage), 0);
+  }
+  // 回航損耗を出航時に一度だけ確定する（損耗分は船腹に入らない）。
+  function applyUsEmergencyTransitAttrition(st, job) {
+    if (job.transitAttritionApplied) return job;
+    const table = global.SolomonHistorical?.US_EMERGENCY_SHIPBUILDING?.transitAttritionByYear
+      || [[1942, 0.03], [1943, 0.015], [1944, 0.008]];
+    const year = st?.eraYear || 1935;
+    let rate = 0;
+    table.forEach(([y, r]) => { if (year >= y) rate = r; });
+    job.transitLossTonnage = Math.round(job.tonnage * rate);
+    job.arrivalTonnage = Math.max(0, job.tonnage - job.transitLossTonnage);
+    job.transitAttritionRate = rate;
+    job.transitAttritionApplied = true;
+    return job;
+  }
   // 発注API自体で検証する（AI経路の絞り込みに依存しない）。将来の米国担当でも同じ因果。
   function startUsEmergencyMerchantJob(st, kind) {
     const hist = global.SolomonHistorical;
@@ -535,6 +564,14 @@
     }
     const era = hist.usEmergencyEra(st);
     if (era.ways <= 0) return { ok: false, reason: '緊急造船計画はまだ始動していません（1941年〜）。'};
+    // 到着港が無い間は新規発注を止める（回航先のない竣工船を積み上げない）。
+    if (!usEmergencyArrivalPort(st)) {
+      return { ok: false, reason: '太平洋側の到着港を確保できていないため、緊急造船の新規発注を停止しています。'};
+    }
+    const waitingCap = hist.US_EMERGENCY_SHIPBUILDING?.waitingPortCapTonnage ?? 3000000;
+    if (usEmergencyWaitingTonnage(st) >= waitingCap) {
+      return { ok: false, reason: `沖合待機中の商船が上限（${Math.round(waitingCap / 10000)}万トン）に達しているため、新規発注を停止しています。`};
+    }
     if (usEmergencyBuildingCount(st) >= era.ways) {
       return { ok: false, reason: `大西洋岸の緊急造船船台（${era.ways}枠）が満杯です。`};
     }
@@ -558,7 +595,9 @@
     // 鉄鋼は鉄輸出枠在庫に加え屑鉄輸出枠在庫（製鉄原料）からも引く。
     const tradePools = global.SolomonStrategicTrade?.ensureTradePools?.(st)?.US;
     const ironPool = tradePools?.iron, scrapPool = tradePools?.scrapIron;
-    const steelAvail = (ironPool?.stock || 0) + (scrapPool?.stock || 0);
+    // 屑鉄代替は屑鉄2＝鉄鋼1の換算（屑鉄プールの在庫をそのまま鉄鋼1として数えない）。
+    const scrapPerSteel = hist.US_EMERGENCY_SHIPBUILDING?.scrapPerSteel ?? 2;
+    const steelAvail = (ironPool?.stock || 0) + Math.floor((scrapPool?.stock || 0) / scrapPerSteel);
     if (!ironPool || steelAvail < spec.cost.iron) {
       return { ok: false, reason: `米国の鉄鋼が不足しています（必要${spec.cost.iron}・調達可能${Math.floor(steelAvail)}）。` };
     }
@@ -571,8 +610,10 @@
     const labor = hist.consumeManpower?.(st, 'US', { skilled: spec.skilled});
     if (labor &&!labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）`};
     const fromIron = Math.min(ironPool.stock || 0, spec.cost.iron);
+    const steelFromScrap = spec.cost.iron - fromIron;
+    const fromScrap = Math.ceil(steelFromScrap * scrapPerSteel); // 実際に引く屑鉄量
     ironPool.stock = Math.max(0, (ironPool.stock || 0) - fromIron);
-    if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - (spec.cost.iron - fromIron));
+    if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - fromScrap);
     for (const key of ['cement', 'heavyOil']) {
       let need = spec.cost[key];
       usBases.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).forEach((b) => {
@@ -587,6 +628,11 @@
     const job = {
       id: `usemg_${seq}`, kind, tonnage: spec.lotSize, phase: 'building',
       daysLeft: days, totalDays: days, paidCost: {...spec.cost}, paidSkilled: spec.skilled,
+      // 支払い内訳: 取消返還（strategic-economy側）が支払い元プールへ戻せるよう記録する。
+      // ironPool=鉄輸出枠在庫から引いた鉄鋼量、scrapPool=屑鉄輸出枠在庫から引いた屑鉄量
+      // （鉄鋼換算は steelFromScrap、換算率は scrapPerSteel）。
+      paidIronBreakdown: { ironPool: fromIron, scrapPool: fromScrap, steelFromScrap, scrapPerSteel },
+      paidFromIronPool: fromIron, paidFromScrapPool: fromScrap,
       orderedYear: st.eraYear || 1935, orderedMonth: st.eraMonth || 1
     };
     o.queue.push(job);
@@ -596,39 +642,64 @@
   // ターン処理（processStrategicTurn から毎ターン）: 建造→回航→到着。
   function processUsEmergencyShipbuilding(st, logs = [], days = 3) {
     const o = ensureUsEmergency(st);
-    if (!o ||!o.queue.length) return o;
+    if (!o || !o.queue.length) return o;
     const hist = global.SolomonHistorical;
-    const transitDays = hist?.US_EMERGENCY_SHIPBUILDING?.transitDays?? 30;
+    const conf = hist?.US_EMERGENCY_SHIPBUILDING || {};
+    const transitDays = conf.transitDays ?? 30;
+    const waitingCap = conf.waitingPortCapTonnage ?? 3000000;
+    const arrivalCap = conf.arrivalCapPerTurn ?? 900000;
+    let arrivalBudget = arrivalCap; // 1ターンあたりの到着編入上限（残りは翌ターンへ分散）
+    let arrivalDeferred = false; // 先行ジョブが枠待ちなら後続も順番待ち（追い越し防止）
+    let waitingTonnage = usEmergencyWaitingTonnage(st);
     const remaining = [];
     o.queue.forEach((job) => {
-        if (job.phase === 'building') {
-          job.daysLeft = Math.max(0, job.daysLeft - days);
-          if (job.daysLeft <= 0) { job.phase = 'transit'; job.daysLeft = transitDays; job.transitTotalDays = transitDays;}
-          remaining.push(job);
-          return;
-        }
+      if (job.phase === 'building') {
         job.daysLeft = Math.max(0, job.daysLeft - days);
-        job.waitingPort = false;
         if (job.daysLeft <= 0) {
-          const port = usEmergencyArrivalPort(st);
-          if (!port) { job.waitingPort = true; remaining.push(job); return;} // 到着港を全て失えば沖合待機（消滅しない）
-          hist?.ensureHistoricalSystems?.(st);
-          const ship = st.historical?.shipping?.US;
-          const key = job.kind === 'merchantCargo'? 'cargo': 'tanker';
-          const cap = hist?.abstractProductionCap?.('US', job.kind, st) || Infinity;
-          // 条件で上限が下がっても既存船腹を消さない（西海岸竣工と同じ扱い）
-          if (ship) ship[key] = Math.max(ship[key] || 0,
-            Math.min(Math.max(cap, ship[key] || 0), (ship[key] || 0) + job.tonnage));
-          o.totals[key] += job.tonnage;
-          o.totals.arrived += 1;
-          o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port.id, kind: job.kind, tonnage: job.tonnage};
-          if ((st.playerSide || 'JP') === 'US') {
-            logs.push(`大西洋岸で建造された${job.kind === 'merchantCargo'? '商船': 'タンカー'}${Math.round(job.tonnage / 10000 * 10) / 10}万トンが${port.short}へ回航し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
-          }
-          return;
+          // 沖合待機が上限に達している間は竣工船を船台側で止め、待機トン数を膨らませない。
+          if (waitingTonnage >= waitingCap) { job.waitingPort = true; remaining.push(job); return; }
+          job.phase = 'transit'; job.daysLeft = transitDays; job.transitTotalDays = transitDays;
+          job.waitingPort = false;
+          applyUsEmergencyTransitAttrition(st, job); // 出航年の損耗率で確定
         }
         remaining.push(job);
-      });
+        return;
+      }
+      applyUsEmergencyTransitAttrition(st, job); // 旧セーブの回航中ジョブにも一度だけ適用
+      job.daysLeft = Math.max(0, job.daysLeft - days);
+      job.waitingPort = false;
+      if (job.daysLeft <= 0) {
+        const port = usEmergencyArrivalPort(st);
+        const arrivalTonnage = job.arrivalTonnage ?? job.tonnage;
+        if (!port) { job.waitingPort = true; remaining.push(job); return; } // 到着港を全て失えば沖合待機（消滅しない）
+        if (arrivalDeferred || arrivalTonnage > arrivalBudget) {
+          job.waitingPort = true; arrivalDeferred = true; remaining.push(job); return;
+        }
+        arrivalBudget -= arrivalTonnage;
+        waitingTonnage = Math.max(0, waitingTonnage - arrivalTonnage);
+        hist?.ensureHistoricalSystems?.(st);
+        const ship = st.historical?.shipping?.US;
+        const key = job.kind === 'merchantCargo' ? 'cargo' : 'tanker';
+        const cap = hist?.abstractProductionCap?.('US', job.kind, st) || Infinity;
+        const before = ship?.[key] || 0;
+        // 条件で上限が下がっても既存船腹を消さない（西海岸竣工と同じ扱い）
+        if (ship) ship[key] = Math.max(before,
+          Math.min(Math.max(cap, before), before + arrivalTonnage));
+        const actualIncrease = Math.max(0, (ship?.[key] || 0) - before);
+        // 累計は上限切り捨て後の実増加分だけ計上する（損耗・切り捨て分は数えない）。
+        o.totals[key] += actualIncrease;
+        o.totals.arrived += 1;
+        o.totals.lostInTransit = (o.totals.lostInTransit || 0) + (job.transitLossTonnage || 0);
+        o.lastArrival = { year: st.eraYear || 1935, month: st.eraMonth || 1, portId: port.id,
+          kind: job.kind, tonnage: actualIncrease, grossTonnage: job.tonnage,
+          transitLossTonnage: job.transitLossTonnage || 0 };
+        if ((st.playerSide || 'JP') === 'US') {
+          logs.push(`大西洋岸で建造された${job.kind === 'merchantCargo' ? '商船' : 'タンカー'}${Math.round(actualIncrease / 10000 * 10) / 10}万トンが${port.short}へ回航し、船腹へ編入されました（現在${Math.round((ship?.[key] || 0) / 10000)}万トン）。`);
+        }
+        return;
+      }
+      remaining.push(job);
+    });
     o.queue = remaining;
     return o;
   }
@@ -644,6 +715,7 @@
       transit: (o.queue || []).filter((j) => j.phase === 'transit').length,
       transitTonnage: (o.queue || []).filter((j) => j.phase === 'transit').reduce((a, j) => a + j.tonnage, 0),
       arrivalPort: port? { id: port.id, short: port.short}: null,
+      waitingTonnage: usEmergencyWaitingTonnage(st),
       totals: {...(o.totals || {})}, lastArrival: o.lastArrival || null
     };
   }
@@ -2133,6 +2205,11 @@
       const doctrine = AI_FACTION_DOCTRINES[side] || AI_FACTION_DOCTRINES.UK;
       const atWar = isFactionAtWarWithAnyone(side, eraYear, eraMonth);
       const isMobilizing = atWar || eraYear >= (doctrine.mobilizationYear || 1939);
+      // プレイヤーと同盟関係にある陣営（満州国等）は動員ゲートを免除して産業AIを回す。
+      // 1935〜36年に満州の産業が完全停止するのを解消する。敵・中立の平時ゲートは維持し、
+      // 軍事生産の発注ゲート（isMobilizing）は従来どおりとする。
+      const alliedWithPlayer = Boolean(global.SolomonHistorical?.isAlliedPair?.(side, playerSide, strategicState));
+      const industryActive = isMobilizing || alliedWithPlayer;
 
       // 輸入・供与補充は平時から細く続く（動員前でも減耗のみにしない）
       runImportedReplenishment(strategicState, side);
@@ -2140,7 +2217,7 @@
       runAiMilitaryProduction(strategicState, side, atWar, isMobilizing);
       runAiAbstractProduction(strategicState, side, atWar, isMobilizing);
       runAiTransportAssignment(strategicState, side, atWar);
-      if (isMobilizing) {
+      if (industryActive) {
         runAiIndustry(strategicState, side, eraYear, logs);
         runAiShipbuilding(strategicState, side, doctrine, atWar);
       } else if (side === 'UK') {

@@ -648,7 +648,7 @@
         const ton = numOr(q.tonnage, 0);
         if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) return false;
         q.tonnage = Math.min(ton, 120000); // 緊急造船ロット（米9万t）を含む竣工時上限と一致させる
-        ['paidSkilled', 'paidMachineTools'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
+        ['paidSkilled', 'paidMachineTools', 'paidIronPool', 'paidScrapPool'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
         if (q.paidCost && typeof q.paidCost === 'object') Object.keys(q.paidCost).forEach((k) => { q.paidCost[k] = nonNeg(q.paidCost[k]); });
         return true;
       });
@@ -690,11 +690,30 @@
     global.SolomonStrategicStockpile?.ensureStrategicStockpile?.(parsed);
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
       lc.backlog = Number.isFinite(lc.backlog) ? Math.max(0, lc.backlog) : 0;
+      lc.hasPendingBacklog = Boolean(lc.hasPendingBacklog) || lc.backlog > 0;
       if (!lc.backlogInfo || typeof lc.backlogInfo !== 'object') lc.backlogInfo = null;
       else lc.backlogInfo.shortfall = Number.isFinite(lc.backlogInfo.shortfall) ? Math.max(0, lc.backlogInfo.shortfall) : lc.backlog;
     });
+    // 自動配分隘路の品目内訳も検証し、NaN・負数・文字列混入が報告文へ出ないようにする
     parsed.railAutoBottlenecks = (parsed.railAutoBottlenecks || [])
-      .filter((r) => r && Number.isFinite(r.shortfall) && r.shortfall > 0).slice(0, 12);
+      .filter((r) => r && typeof r === 'object' && Number.isFinite(numOr(r.shortfall, NaN)) && numOr(r.shortfall, 0) > 0)
+      .slice(0, 12)
+      .map((r) => {
+        r.shortfall = Math.max(0, numOr(r.shortfall, 0));
+        const resources = {};
+        if (r.resources && typeof r.resources === 'object' && !Array.isArray(r.resources)) {
+          Object.entries(r.resources).forEach(([k, v]) => {
+            const n = numOr(v, NaN);
+            if (Number.isFinite(n) && n > 0) resources[k] = n;
+          });
+        }
+        r.resources = resources;
+        r.capacity = Number.isFinite(numOr(r.capacity, NaN)) ? Math.max(0, numOr(r.capacity, 0)) : null;
+        if (r.turn !== undefined) r.turn = Math.max(0, Math.round(numOr(r.turn, 0)));
+        ['railwayId', 'directionKey', 'routeName', 'fromBaseId', 'toBaseId', 'fromShort', 'toShort']
+          .forEach((k) => { if (r[k] !== undefined && typeof r[k] !== 'string') delete r[k]; });
+        return r;
+      });
     parsed.lastRailBottleneckReportTurn = Math.max(0, Math.round(numOr(parsed.lastRailBottleneckReportTurn, 0)));
     parsed.lastRailBottleneckIds = Array.isArray(parsed.lastRailBottleneckIds)
       ? parsed.lastRailBottleneckIds.filter((x) => typeof x === 'string').slice(0, 40) : [];
@@ -1169,7 +1188,7 @@
       ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US : null;
     const ironPool = tradePools?.iron || null;
     const scrapPool = tradePools?.scrapIron || null;
-    const ironAvail = ironPool ? (ironPool.stock || 0) + (scrapPool?.stock || 0) : (base.iron || 0);
+    const ironAvail = ironPool ? (ironPool.stock || 0) + Math.floor((scrapPool?.stock || 0) / 2) : (base.iron || 0); // 屑鉄代替は2:1
     if (ironAvail < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
     }
@@ -1178,10 +1197,13 @@
     }
     const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled });
     if (labor && !labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）` };
+    // 取消返還を支払い元プールへ戻せるよう、鉄プール分・屑鉄プール分の内訳を記録する
+    let paidIronPool = 0, paidScrapPool = 0;
     if (ironPool) {
-      const fromIron = Math.min(ironPool.stock || 0, rc.iron);
-      ironPool.stock = Math.max(0, (ironPool.stock || 0) - fromIron);
-      if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - (rc.iron - fromIron));
+      paidIronPool = Math.min(ironPool.stock || 0, rc.iron);
+      paidScrapPool = (rc.iron - paidIronPool) * 2; // 屑鉄2＝鉄鋼1
+      ironPool.stock = Math.max(0, (ironPool.stock || 0) - paidIronPool);
+      if (scrapPool) scrapPool.stock = Math.max(0, (scrapPool.stock || 0) - paidScrapPool);
     } else base.iron -= rc.iron;
     base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
     syncBaseFuelTotal(base);
@@ -1195,6 +1217,7 @@
       shipName: `${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン`,
       tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays,
       ...(useEmergencyWay ? { emergencyWay: true } : {}),
+      ...(ironPool ? { paidIronPool, paidScrapPool } : {}),
       paidCost: { ...rc }, paidMachineTools: spec.machineTools, paidSkilled: spec.skilled
     };
     strategicState.buildQueue.push(job);
@@ -1208,28 +1231,59 @@
       && ['merchantCargo', 'merchantTanker'].includes(q.kind));
     if (idx < 0) return { ok: false, reason: '取消できる商船建造が見つかりません。' };
     const job = strategicState.buildQueue[idx];
-    if (actorSide && job.owner && actorSide !== job.owner) return { ok: false, reason: '同盟国の商船建造は取り消せません（同盟国が担当します）。' };
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    // job.owner 欠落（旧ジョブ）でも拠点所有者で判定し、他国ジョブを取消できないようにする
+    const owner = job.owner || base?.owner || null;
+    if (actorSide && (!owner || actorSide !== owner)) return { ok: false, reason: '同盟国の商船建造は取り消せません（同盟国が担当します）。' };
     const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
     const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
-    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
     const refunded = {};
-    if (base && isFriendly(base.owner, job.owner)) {
+    // 支払い内訳（鉄プール分・屑鉄プール分）が記録されていれば支払い元プールへ戻す。
+    // 内訳の無い旧ジョブは従来どおり（増設船台分は鉄プールへ一括返還）。
+    const breakdown = (job.paidPoolBreakdown && typeof job.paidPoolBreakdown === 'object') ? job.paidPoolBreakdown
+      : (job.poolPayment && typeof job.poolPayment === 'object') ? job.poolPayment
+      : (job.paidPoolCost && typeof job.paidPoolCost === 'object') ? job.paidPoolCost
+      : (job.paymentBreakdown && typeof job.paymentBreakdown === 'object') ? job.paymentBreakdown : null;
+    const finiteOrNull = (v) => (Number.isFinite(v) ? Math.max(0, v) : null);
+    const paidIronPool = finiteOrNull(job.paidIronPool ?? job.ironPoolPaid ?? job.paidFromIronPool
+      ?? breakdown?.iron ?? breakdown?.ironPool);
+    const paidScrapPool = finiteOrNull(job.paidScrapPool ?? job.scrapPoolPaid ?? job.paidFromScrapPool
+      ?? breakdown?.scrapIron ?? breakdown?.scrap ?? breakdown?.scrapPool);
+    const hasPoolBreakdown = paidIronPool !== null || paidScrapPool !== null;
+    if (base && owner && isFriendly(base.owner, owner)) {
       Object.entries(job.paidCost || {}).forEach(([k, v]) => {
-        const amt = Math.floor((v || 0) * resRate);
+        const amt = Math.floor((Number.isFinite(v) ? v : 0) * resRate);
         if (amt <= 0) return;
+        if (k === 'iron' && hasPoolBreakdown) {
+          const pools = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[owner];
+          const ironPaid = paidIronPool || 0, scrapPaid = paidScrapPool || 0;
+          const paidTotal = ironPaid + scrapPaid;
+          if (pools && paidTotal > 0) {
+            const scrapRefund = Math.min(scrapPaid, Math.round(amt * scrapPaid / paidTotal));
+            const ironRefund = Math.min(ironPaid, amt - scrapRefund);
+            if (ironRefund > 0 && pools.iron) pools.iron.stock = Math.min(pools.iron.cap || Infinity, (pools.iron.stock || 0) + ironRefund);
+            if (scrapRefund > 0 && pools.scrapIron) pools.scrapIron.stock = Math.min(pools.scrapIron.cap || Infinity, (pools.scrapIron.stock || 0) + scrapRefund);
+            // プールが無い分は拠点へ戻して消滅させない
+            const toBase = amt - (pools.iron ? ironRefund : 0) - (pools.scrapIron ? scrapRefund : 0);
+            if (toBase > 0) base.iron = (base.iron || 0) + toBase;
+            refunded.iron = (refunded.iron || 0) + amt - scrapRefund;
+            if (scrapRefund > 0) refunded.scrapIron = (refunded.scrapIron || 0) + scrapRefund;
+            return;
+          }
+        }
         // 増設船台の鉄鋼は輸出枠在庫へ戻す（支払い勘定と一致させる）
-        const pool = k === 'iron' && job.emergencyWay && job.owner === 'US'
+        const pool = k === 'iron' && job.emergencyWay && owner === 'US'
           ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US?.iron : null;
         if (pool) pool.stock = Math.min(pool.cap || Infinity, (pool.stock || 0) + amt);
         else base[k] = (base[k] || 0) + amt;
-        refunded[k] = amt;
+        refunded[k] = (refunded[k] || 0) + amt;
       });
       const mt = Math.floor((job.paidMachineTools || 0) * resRate);
       if (mt > 0) { base.machineTools = (base.machineTools || 0) + mt; refunded.machineTools = mt; }
       syncBaseFuelTotal(base);
     }
     const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
-    if (skilled > 0) hist?.refundManpower?.(strategicState, job.owner, { skilled });
+    if (skilled > 0 && owner) hist?.refundManpower?.(strategicState, owner, { skilled });
     strategicState.buildQueue.splice(idx, 1);
     return { ok: true, job, progress, refunded, refundedSkilled: skilled,
       summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
@@ -1799,8 +1853,8 @@
       blockers.push(`${base.short}では${def.label}の建設・増築工事がすでに進行中です。`);
     }
     if (queue.length >= maxSlots) blockers.push(`${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。`);
-    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement || 0)}・あと${cost.cement - Math.round(base.cement || 0)}）`);
-    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron || 0)}・あと${cost.iron - Math.round(base.iron || 0)}）`);
+    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.floor(base.cement || 0)}・あと${Math.ceil(cost.cement - (base.cement || 0))}）`);
+    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.floor(base.iron || 0)}・あと${Math.ceil(cost.iron - (base.iron || 0))}）`);
     if (mob.manpower != null && mob.manpower < cost.manpower) blockers.push(`人的資源不足（必要${cost.manpower}名・現在${Math.round(mob.manpower)}名）`);
     if (mob.skilled != null && mob.skilled < cost.skilled) blockers.push(`熟練工不足（必要${cost.skilled}名・現在${Math.round(mob.skilled)}名）`);
     return { ok: !blockers.length, reason: blockers[0] || '', blockers, def, curLv, maxLv, isExpand, days, cost,
@@ -1845,9 +1899,9 @@
     if ((strategicState.eraYear || 1935) < deposit.minYear) blockers.push(`${deposit.name}の試掘は${deposit.minYear}年以降に実施できます。`);
     if (queue.some((q) => q.kind === 'survey')) blockers.push(`${base.short}では地質試掘がすでに進行中です。`);
     if (queue.length >= maxSlots) blockers.push(`${base.short}の建設施工枠（最大${maxSlots}件同時）が満杯です。`);
-    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.round(base.cement || 0)}・あと${cost.cement - Math.round(base.cement || 0)}）`);
-    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.round(base.iron || 0)}・あと${cost.iron - Math.round(base.iron || 0)}）`);
-    if ((base.diesel || 0) < cost.diesel) blockers.push(`軽油不足（必要${cost.diesel}・現在${Math.round(base.diesel || 0)}・あと${cost.diesel - Math.round(base.diesel || 0)}）`);
+    if ((base.cement || 0) < cost.cement) blockers.push(`セメント不足（必要${cost.cement}・現在${Math.floor(base.cement || 0)}・あと${Math.ceil(cost.cement - (base.cement || 0))}）`);
+    if ((base.iron || 0) < cost.iron) blockers.push(`鉄鋼不足（必要${cost.iron}・現在${Math.floor(base.iron || 0)}・あと${Math.ceil(cost.iron - (base.iron || 0))}）`);
+    if ((base.diesel || 0) < cost.diesel) blockers.push(`軽油不足（必要${cost.diesel}・現在${Math.floor(base.diesel || 0)}・あと${Math.ceil(cost.diesel - (base.diesel || 0))}）`);
     return { ok: !blockers.length, reason: blockers[0] || '', blockers, deposit, days, cost, queueLength: queue.length, maxSlots };
   }
 
