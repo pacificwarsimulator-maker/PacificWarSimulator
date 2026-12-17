@@ -10,8 +10,24 @@
 //  1. layout（艦種形状）と艦級データ（兵装文字列・浮力・対空・搭載機・
 //     魚雷・電探・建造解禁年）から自動導出する（全艦級に適用）。
 //  2. 主要艦級は PARAM_OVERRIDES で個別に正確化する（鳳翔・高雄型ほか）。
-// 標準仕様: 背景暗色無地、艦は明るい軍艦色、艦底の赤は水面下に隠し
-// 水線に薄い帯のみ、甲板上航空機なし、文字・ラベル・国旗なし、消火放水なし。
+// 標準仕様（2026-12-18 第3版、試作 ship-visual-preview/v3.html をユーザーが
+// 「かなり良くなりました」と確定）: 洋上背景（空・海のグラデーションと
+// 水平線の光）、海面反射（艦影の上下反転＋フェード、詳細モードは波の
+// 歪み付き）、陰影・質感（船体グラデーション＋上下・左右の陰影、錆・
+// 舷窓・外板線）、接地感（船体下の影・舷側の白波・艦首波・航跡）、
+// 輪郭の精密化（シアー＝艦首・艦尾の反り、艦橋の段差、煙突の傾斜）、
+// 細部の描き込み控えめ（手すり・測距儀・探照灯・艦載艇・クレーン・
+// アンカー・爆雷軌条等、史実にないものは描かない）。右舷・艦首右、
+// 艦は明るい軍艦色を維持、艦底の赤は水面下に隠し水線に薄い帯のみ、
+// 甲板上航空機なし、文字・ラベル・国旗なし、消火放水なし。
+// 一覧描画（識別図譜）は軽量モード（歪みフィルタなし・細部間引き）、
+// 艦艇詳細・兵器図鑑は詳細モード。opts.detail: 'light' | 'full'。
+// 電探は年代・改装で切り替える（RADAR_TABLE 参照）: 陣営×艦種別に
+// 実用化・普及年を持ち、1935年は全艦描かない。対潜・電探強化改装は
+// 年代・陣営・艦種・改装可否を検証した場合のみ前倒しし、対空改装
+// （aa_1943/aa_1944）だけでは電探にならない。opts.year は表示年代
+// （識別図譜=表示中の年代、艦艇詳細=現在年代）、opts.refits は施工済み
+// 改装キー配列。未指定時は艦級の掲載年（catalogYear/minYear）で判定する。
 // 火災表現は炎・煙オーバーレイで、艦艇詳細で火災発生中のみ重ねる。
 // 被弾・大破表現も艦艇詳細のみ。判定は assessDamage（閾値は
 // DAMAGE_THRESHOLDS に一箇所集約、実プレイで調整可能）。
@@ -571,15 +587,145 @@
 
   // 艦級パラメータ導出。spec は SHIP_CLASSES の艦級データ（無ければ layout 既定値）。
   // profile は既存 CLASS_SILHOUETTE_PROFILES（sx/layout のみ利用、add は使わない）。
-  function deriveParams(layout, classKey = '', spec = null, profile = null) {
+  //
+  // 電探の陣営×艦種別判定（2026-12-18監査反映・歴史考証）:
+  // 1935年は全艦なし。範囲で示される普及過程（例: 日本駆逐1943-44）は
+  // 「電探性能値を持つ新鋭艦級が先行年、一般艦級が後年」で表す。
+  //  日本: 主力/空母/巡1943、駆逐1943（性能値あり）-44（一般）、
+  //        護衛1944、潜水1944、航空母艦（水母）1943、補助1943（性能値あり）-44
+  //  米国: 主力/空母/巡1940（CXAM）、護衛空母1942、駆逐1941（性能値あり）-42、
+  //        護衛1943（哨戒艇は性能値あり1942）、潜水1942（SJ）、補助1943
+  //  英国: 主力/空母/巡1940（Type79/279）、駆逐・護衛1941（Type271等）、
+  //        護衛空母1942、潜水1943、補助1943
+  //  豪州: 英米供与で1942（全艦種）
+  //  蘭印: 原則なし。亡命艦のみ駆逐1942・護衛/潜水/護衛空母1943。
+  //        デ・ロイテル/ジャワ/スーラバヤ/アドミラーレン級等、1942年2月時点で
+  //        蘭印にあって無装備のまま失われた艦級は RADAR_NEVER で明示除外。
+  //        トロンプは亡命後に装備したものとして1943年例外。
+  //  仏: リシュリュー1941例外（SADIR）、他は1943（自由仏・米改装後）。
+  //  ソ連: 主力/巡1943、駆逐・潜水1944（一般普及は1943-44）。
+  //  伊: 1942（EC3。カタログ掲載は特殊潜航艇のみで、それは除外）。
+  //  タイ・中国: なし。
+  // 補助艦・哨戒艇は原則として電探性能値を持つ艦級のみ（米工作/潜水母艦は
+  // 1943年以降の艦隊補助艦として例外）。性能値があっても年代・陣営・艦種の
+  // 表を上回って早出ししない。性能値0でも表の艦種は後付けとして描く。
+  const RADAR_TABLE = {
+    JP: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: 1943, auxiliary: 1944 },
+    US: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1942, escort: 1943, submarine: 1942, aviation: 1942, auxiliary: 1943 },
+    UK: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1941, escort: 1941, submarine: 1943, aviation: 1942, auxiliary: 1943 },
+    AU: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: null, aviation: 1942, auxiliary: 1942 },
+    NL: { capital: null, carrier: null, escortCarrier: 1943, cruiser: null, destroyer: 1942, escort: 1943, submarine: 1943, aviation: null, auxiliary: null },
+    FR: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1943, escort: 1943, submarine: 1943, aviation: 1943, auxiliary: 1943 },
+    SU: { capital: 1943, carrier: null, escortCarrier: null, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: null, auxiliary: null },
+    IT: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 },
+    TH: { capital: null, carrier: null, escortCarrier: null, cruiser: null, destroyer: null, escort: null, submarine: null, aviation: null, auxiliary: null },
+    CN: { capital: null, carrier: null, escortCarrier: null, cruiser: null, destroyer: null, escort: null, submarine: null, aviation: null, auxiliary: null }
+  };
+  // 艦級例外（表より優先）。null は電探を描かない。
+  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943 };
+  const RADAR_NEVER = new Set([
+    // 蘭印で1942年2月時点で無装備のまま失われた艦級
+    'de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
+    'prins_van_oranje_class',
+    // 特殊潜航艇・特攻艇・魚雷艇・河川砲艦（電探アンテナを描かない）
+    'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
+    'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat',
+    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat'
+  ]);
+  // 対潜・電探強化改装（asw_upgrade、minYear1942）で電探を前倒しできる
+  // 下限年（陣営別）。対空改装 aa_1943/aa_1944 は電探の根拠にしない。
+  const RADAR_ASW_REFIT_FLOOR = { JP: 1943, US: 1942, UK: 1942, AU: 1942, NL: 1943, FR: 1943 };
+  const RADAR_REFITS = ['asw_upgrade'];
+  // 後方互換: 主力艦の実用化年だけを抜いた旧API。
+  const RADAR_FROM_YEAR = Object.fromEntries(
+    Object.entries(RADAR_TABLE).map(([k, v]) => [k, v.capital]).filter(([, v]) => v != null));
+  const RADAR_DEFAULT_FROM_YEAR = null;
+
+  function radarCategoryOf(role, lay, kind) {
+    switch (role) {
+      case 'BB': return 'capital';
+      case 'CV': case 'CVL': return 'carrier';
+      case 'CVE': return 'escortCarrier';
+      case 'CA': case 'CL': return 'cruiser';
+      case 'DD': return 'destroyer';
+      case 'DE': case 'PB': case 'APD': return 'escort';
+      case 'SS': return 'submarine';
+      case 'CS': case 'AV': return 'aviation';
+      case 'AO': case 'TP': case 'LSV': case 'AMC': case 'AR': case 'AF': case 'AS':
+        return 'auxiliary';
+      default: break;
+    }
+    if (kind === 'carrier') return 'carrier';
+    if (kind === 'submarine') return 'submarine';
+    if (kind === 'auxiliary') return 'auxiliary';
+    if (lay.startsWith('bb')) return 'capital';
+    if (lay.startsWith('ca') || lay.startsWith('cl') || lay === 'cs') return 'cruiser';
+    return 'destroyer';
+  }
+
+  // 電探判定の正本。戻り値 {radar, fromYear, category, eligible}。
+  // fromYear はその艦級に電探アンテナが出る最初の表示年（null=出ない）。
+  function judgeRadar(p, spec, year, refits) {
+    const category = radarCategoryOf(p.role, p.layout, p.kind);
+    const capable = !!spec && ((Number(spec.airRadarNm) || 0) > 0
+      || (Number(spec.surfaceRadarNm) || 0) > 0);
+    let fromYear = null;
+    let eligible = false;
+    if (spec && !RADAR_NEVER.has(p.classKey) && p.layout !== 'ss_midget') {
+      const table = RADAR_TABLE[p.owner];
+      fromYear = p.classKey in RADAR_CLASS_YEAR
+        ? RADAR_CLASS_YEAR[p.classKey]
+        : (table ? table[category] : null);
+      if (fromYear != null) {
+        eligible = true;
+        // 補助艦・哨戒艇は性能値を持つ艦級のみ（米工作/潜水母艦を除く）。
+        if (category === 'auxiliary' && !capable
+          && !(p.owner === 'US' && (p.role === 'AR' || p.role === 'AS'))) eligible = false;
+        if (p.role === 'PB' && !capable) eligible = false;
+        // 普及範囲の先行組: 性能値を持つ新鋭艦級は1年早く出る。
+        if (eligible && capable && (
+          (p.owner === 'JP' && (category === 'destroyer' || category === 'auxiliary'))
+          || (p.owner === 'US' && category === 'destroyer')
+          || (p.owner === 'US' && p.role === 'PB'))) fromYear -= 1;
+      }
+    }
+    let radar = eligible && fromYear != null && year >= fromYear;
+    // 改装による前倒し: asw_upgrade のみ。年代（改装解禁1942年と陣営別
+    // 下限）、陣営（表にない/下限なしは不可）、艦種（主力・空母・潜水艦は
+    // 対象外で表どおり）、改装可否（艦級の refitOptions にあること）を
+    // すべて検証する。aa_1943/aa_1944 だけでは電探にならない。
+    if (!radar && spec && refits.includes('asw_upgrade') && year >= 1942
+      && !RADAR_NEVER.has(p.classKey) && p.layout !== 'ss_midget'
+      && (spec.refitOptions || []).includes('asw_upgrade')) {
+      const floor = RADAR_ASW_REFIT_FLOOR[p.owner];
+      const refitCategoryOk = ['cruiser', 'destroyer', 'escort', 'aviation'].includes(category)
+        || (category === 'auxiliary' && capable);
+      // 蘭印巡洋艦のように表で対象外の艦種は、例外艦級以外は改装でも出さない。
+      const tableOk = fromYear != null || p.classKey in RADAR_CLASS_YEAR
+        || (category === 'escort' && p.role === 'PB');
+      if (floor != null && year >= floor && refitCategoryOk && tableOk) {
+        // 日本の補助艦は改装でも1944年から（一般普及の後年側）。
+        if (!(p.owner === 'JP' && category === 'auxiliary' && year < 1944)) {
+          radar = true;
+          eligible = true;
+          if (fromYear == null || year < fromYear) fromYear = year;
+        }
+      }
+    }
+    return { radar, fromYear: eligible ? fromYear : null, category, eligible };
+  }
+
+  function deriveParams(layout, classKey = '', spec = null, profile = null, opts = {}) {
     const lay = (profile && profile.layout) || layout || 'aux';
     const base = LAYOUT_DEFAULTS[lay] || LAYOUT_DEFAULTS.aux;
     const kind = LAYOUT_KIND[lay] || 'auxiliary';
-    // 年代判定は建造解禁年（minYear）ではなく識別図譜掲載年（catalogYear）があればそちらを使う
-    const year = Number(spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
+    // 表示年代: opts.year（識別図譜の表示年代／艦艇詳細の現在年代）を優先し、
+    // 無ければ識別図譜掲載年（catalogYear、無ければ建造解禁年 minYear）。
+    const year = Number(opts.year) || Number(spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
+    const refits = Array.isArray(opts.refits) ? opts.refits : [];
     const p = {
       classKey, layout: lay, kind, year,
-      owner: spec?.owner || '',
+      owner: spec?.owner || opts.owner || '', role: spec?.role || opts.role || '',
       len: base.len, freeboard: base.freeboard,
       deckRatio: base.deckRatio || 0, deckLevels: 1, armoredDeck: false,
       bridge: base.bridge || 'tower', bridgeX: base.bridgeX || 0.56,
@@ -593,7 +739,9 @@
       casemates: [0, 0], aaMounts: 0, torp: !!base.torp,
       catapult: !!base.catapult, aftDeck: !!base.aftDeck, tankerDeck: !!base.tankerDeck,
       hangar: kind === 'carrier' ? 'closed' : '',
-      radar: false, seed: seedOf(classKey || lay)
+      radar: false, radarFromYear: null, radarCategory: '', radarEligible: false, refits,
+      detail: opts.detail === 'light' ? 'light' : 'full',
+      asw: 0, sheer: 0, seed: seedOf(classKey || lay)
     };
     if (spec) {
       // 船体長・乾舷: 浮力（排水量相当）と艦種から連続的に導出する。
@@ -624,13 +772,18 @@
       p.aaMounts = clamp(Math.round((Number(spec.aa) || 0) / 4), 0, 8);
       if ((Number(spec.torpPower) || 0) > 0 && kind === 'gunship') p.torp = true;
       if ((Number(spec.airCap) || 0) > 0 && kind === 'gunship') p.catapult = true;
-      // 電探は年代で絞る（1935年時点の艦に電探を描かない）。
-      p.radar = year >= 1941 && ((Number(spec.airRadarNm) || 0) > 0 || (Number(spec.surfaceRadarNm) || 0) > 0);
+      p.asw = Number(spec.asw) || 0;
       // profile.sx は旧シルエットの一意化用ジッタを含むため長さへ強く効かせない。
       if (profile && Number(profile.sx)) p.len = clamp(p.len * (0.97 + 0.03 * Number(profile.sx)), 0.66, 1.0);
     }
     const ov = PARAM_OVERRIDES[classKey];
     if (ov) Object.assign(p, ov);
+    // 電探は個別上書き（kind等）確定後に陣営×艦種表で判定する。
+    const judged = judgeRadar(p, spec, year, refits);
+    p.radar = judged.radar;
+    p.radarFromYear = judged.fromYear;
+    p.radarCategory = judged.category;
+    p.radarEligible = judged.eligible;
     if (!p.heights) {
       const foreH = [0, 1, 0, 1, 0, 1, 0, 1];
       const aftH = [1, 0, 1, 0, 1, 0];
@@ -640,11 +793,27 @@
       if (p.turrets[1] === 1) p.heights[1] = [0];
     }
     p.turretTotal = p.turrets[0] + p.turrets[1] + (p.midTurrets || 0);
+    // シアー（甲板の反り）: 駆逐・軽巡は艦首が高く、空母・補助艦は平坦。
+    // PARAM_OVERRIDES の sheer 指定があればそちらを優先する。
+    if (!ov || ov.sheer == null) {
+      p.sheer = kind === 'submarine' ? 0
+        : kind === 'carrier' ? 2
+        : kind === 'auxiliary' ? 3.5
+        : lay.startsWith('dd') || lay === 'de' || lay === 'pb' ? 7
+        : lay.startsWith('cl') || lay === 'cs' ? 6
+        : lay.startsWith('ca') ? 5 : 4;
+    }
     return p;
   }
 
   // ---- 描画部品（viewBox 720x170、水線 y=128、艦首右） ----
   const WL = 128;
+  // 描画中のSVG固有ID接尾辞。同一ページに多数の艦影が並ぶため、グラデーション・
+  // マスク・反射用 <use> の参照が他艦の定義を指さないよう艦級・年代・状態から
+  // 決定的に作る（同じ条件では常に同じ絵・同じIDになる）。
+  let artUid = 'ship';
+  let artDetail = 'full'; // 描画中のモード（部品の簡略化判定用）
+  const gid = (name) => `${name}-${artUid}`;
   const C = {
     bg: '#04101c', sea: '#0a2e4a', seaHi: '#155e86', hullHi: '#aebfd0', hull: '#8fa5ba',
     hullLo: '#5d748c', deck: '#c8b28a', deckGrey: '#7d92a8', super: '#9db2c6',
@@ -661,39 +830,136 @@
   const path = (d, f, s, sw = 1.2) =>
     `<path d="${d}" fill="${f}"${s ? ` stroke="${s}" stroke-width="${sw}"` : ''}/>`;
 
+  // 船体（シアー付き）＋陰影・質感＋手すり・舷窓・アンカー等の細部。
+  // deckY は中央部の甲板高さ。艦首は sheer 分、艦尾はその約半分だけ反り上がる。
   function hullSvg(p, x0, x1, deckY) {
-    const bowX = x1, sternX = x0;
-    const hull = path(
-      `M${r2(sternX + 6)},${WL} L${r2(sternX + 10)},${r2(deckY + 4)} `
-      + `L${r2(bowX - 46)},${r2(deckY)} Q${r2(bowX - 8)},${r2(deckY + 6)} ${r2(bowX)},${WL} Z`,
-      'url(#shipHullGrad)', C.line, 1.4);
-    // 艦底の赤は水面下に隠し、水線に薄い帯のみ。
-    const redStrip = rect(sternX + 14, WL - 3, (bowX - sternX) - 52, 3, C.red, null);
-    const deckLine = line(sternX + 12, deckY + 3, bowX - 40, deckY + 1, 'rgba(215,229,242,0.5)', 1);
-    // 舷窓と質感ドット（艦級シードで個体差、決定的）。
+    const bowX = x1, sternX = x0, span = bowX - sternX;
+    const sheer = p.sheer || 0;
+    const bowDeckY = deckY - sheer, sternDeckY = deckY - sheer * 0.45;
+    const hullD = `M${r2(sternX + 6)},${WL} L${r2(sternX + 10)},${r2(sternDeckY + 4)} `
+      + `C${r2(sternX + span * 0.3)},${r2(deckY + 1.5)} ${r2(bowX - span * 0.32)},${r2(deckY + 1)} `
+      + `${r2(bowX - 46)},${r2(bowDeckY)} Q${r2(bowX - 8)},${r2(bowDeckY + 6)} ${r2(bowX)},${WL} Z`;
+    let s = path(hullD, `url(#${gid('hullGrad')})`, C.line, 1.4);
     const rnd = seedOf(p.classKey || p.layout);
-    let dots = '';
-    const portCount = Math.round(14 + p.len * 16);
-    for (let i = 0; i < portCount; i++) {
-      const px = sternX + 30 + (bowX - sternX - 90) * (i / Math.max(1, portCount - 1));
-      dots += `<circle cx="${r2(px)}" cy="${r2(WL - 9)}" r="1.5" fill="rgba(230,240,250,0.65)"/>`;
+    const full = p.detail !== 'light';
+    // 陰影: 上下・左右グラデーションを船体形でクリップして重ねる（詳細のみ。
+    // 軽量モードは clipPath/mask/filter/use を使わない予算のため省略）。
+    if (full) {
+      s += `<clipPath id="${gid('hullClip')}"><path d="${hullD}"/></clipPath>`
+        + `<g clip-path="url(#${gid('hullClip')})">`
+        + rect(sternX, deckY - sheer - 2, span, WL - deckY + sheer + 2, `url(#${gid('vLight')})`, null)
+        + rect(sternX, deckY - sheer - 2, span, WL - deckY + sheer + 2, `url(#${gid('vSide')})`, null);
     }
-    for (let i = 0; i < 46; i++) {
-      const px = sternX + 18 + rnd() * (bowX - sternX - 70);
-      const py = deckY + 6 + rnd() * Math.max(4, WL - deckY - 14);
-      dots += rect(px, py, 3, 2, rnd() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(20,35,50,0.14)', null);
+    // 外板の横線（シアーに沿わせる。軽量は1本）と質感ドット（詳細のみ）。
+    for (const [off, alpha] of (full ? [[7, 0.20], [13, 0.12]] : [[8, 0.16]])) {
+      s += path(`M${r2(sternX + 14)},${r2(sternDeckY + off)} C${r2(sternX + span * 0.3)},${r2(deckY + off)} `
+        + `${r2(bowX - span * 0.32)},${r2(deckY + off - 1)} ${r2(bowX - 52)},${r2(bowDeckY + off)}`,
+        'none', `rgba(38,54,70,${alpha})`, 0.9);
     }
-    return hull + redStrip + deckLine + dots;
+    const dotN = full ? 34 : 0;
+    for (let i = 0; i < dotN; i++) {
+      const px = sternX + 18 + rnd() * (span - 70);
+      const py = deckY + 5 + rnd() * Math.max(4, WL - deckY - 13);
+      s += rect(px, py, 3, 2, rnd() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,35,50,0.12)', null);
+    }
+    // 錆の筋（詳細モードのみ、艦首・中央に数本だけ）。
+    if (full) {
+      for (let i = 0; i < 4; i++) {
+        const px = sternX + span * (0.55 + rnd() * 0.38);
+        s += rect(px, deckY + 4, 2.2, 6 + rnd() * 7, `url(#${gid('rust')})`, null);
+      }
+    }
+    if (full) s += '</g>';
+    // 艦底の赤は水面下に隠し、水線に薄い帯のみ。
+    s += rect(sternX + 14, WL - 3, span - 52, 3, C.red, null)
+      + line(sternX + 12, sternDeckY + 3, bowX - 44, bowDeckY + 2, 'rgba(230,240,248,0.55)', 1);
+    // 舷窓: 大型艦は2列、小型艦・軽量モードは1列。空母の飛行甲板下と
+    // 油槽船（タンク区画が舷側を占める）には舷窓列を描かない。
+    const noPortholes = p.kind === 'carrier' || p.kind === 'submarine'
+      || p.tankerDeck || p.role === 'AO' || p.layout === 'tanker';
+    if (!noPortholes && !full) {
+      // 軽量: 破線1本で舷窓列を表す（要素予算）。
+      s += `<line x1="${r2(sternX + 34)}" y1="${WL - 9}" x2="${r2(bowX - 62)}" y2="${WL - 9}" `
+        + 'stroke="rgba(20,34,48,0.75)" stroke-width="3" stroke-dasharray="0.1 15" stroke-linecap="round"/>';
+    } else if (!noPortholes) {
+      const rows = p.freeboard >= 23 ? [WL - 9, WL - 16] : [WL - 9];
+      const portCount = Math.round(13 + p.len * 13);
+      for (const py of rows) {
+        for (let i = 0; i < portCount; i++) {
+          const px = sternX + 32 + (span - 96) * (i / Math.max(1, portCount - 1));
+          s += `<circle cx="${r2(px)}" cy="${r2(py)}" r="1.5" fill="rgba(20,34,48,0.75)" stroke="rgba(230,240,248,0.35)" stroke-width="0.5"/>`;
+        }
+      }
+    }
+    // アンカーとホースパイプ（艦首舷側）。
+    if (full && p.kind !== 'submarine') {
+      const ax = bowX - 30, ay = bowDeckY + 9;
+      s += `<circle cx="${r2(ax)}" cy="${r2(ay)}" r="3" fill="${C.dark}"/>`
+        + line(ax, ay, ax - 2, ay + 9, C.dark, 1.6)
+        + line(ax - 6, ay + 7, ax + 2, ay + 7, C.dark, 1.4);
+    }
+    // 手すり: 甲板縁の線＋支柱（空母は飛行甲板側で描くため船体では省略）。
+    if (p.kind !== 'carrier' && p.kind !== 'submarine') {
+      s += path(`M${r2(sternX + 16)},${r2(sternDeckY - 2)} C${r2(sternX + span * 0.3)},${r2(deckY - 3.5)} `
+        + `${r2(bowX - span * 0.32)},${r2(deckY - 4)} ${r2(bowX - 50)},${r2(bowDeckY - 3)}`,
+        'none', 'rgba(230,240,248,0.5)', 0.8);
+      if (full) {
+        const n = Math.floor(span / 38);
+        for (let i = 0; i <= n; i++) {
+          const t = i / Math.max(1, n);
+          const px = sternX + 20 + (span - 76) * t;
+          const py = deckY - 3.5 - sheer * Math.max(0, (t - 0.72) / 0.28) * 0.8
+            - sheer * 0.4 * Math.max(0, (0.16 - t) / 0.16);
+          s += line(px, py, px, py + 4, 'rgba(230,240,248,0.4)', 0.7);
+        }
+      }
+    }
+    return s;
   }
 
-  function seaSvg(p) {
+  // 洋上背景: 空・海グラデーション、水平線の光、海面のきらめき。
+  function backgroundSvg(p) {
     const rnd = seedOf(`${p.classKey || p.layout}-sea`);
-    let waves = rect(0, WL, 720, 170 - WL, C.sea, null);
-    for (let i = 0; i < 60; i++) {
-      const x = rnd() * 700, y = WL + 3 + rnd() * 34, w = 8 + rnd() * 26;
-      waves += rect(x, y, w, 2, rnd() > 0.45 ? C.seaHi : 'rgba(125,211,252,0.35)', null);
+    let s = rect(0, 0, 720, WL, `url(#${gid('sky')})`, null)
+      + rect(0, WL, 720, 170 - WL, `url(#${gid('sea')})`, null)
+      + rect(0, WL - 2, 720, 2.5, 'rgba(190,225,245,0.45)', null);
+    const n = p.detail === 'light' ? 6 : 44;
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * 700, y = WL + 3 + rnd() * 35, w = 7 + rnd() * 26;
+      s += rect(x, y, w, 1.6, rnd() > 0.45 ? 'rgba(160,210,240,0.35)' : 'rgba(125,211,252,0.22)', null);
     }
-    return waves + line(0, WL, 720, WL, 'rgba(125,211,252,0.7)', 1.2);
+    return s;
+  }
+
+  // 接地感: 船体下の影、舷側の白波、艦首波、艦尾の航跡。
+  function groundingSvg(p, x0, x1, stage = 0) {
+    const rnd = seedOf(`${p.classKey || p.layout}-wake`);
+    const span = x1 - x0;
+    let s = `<ellipse cx="360" cy="${WL + 5}" rx="${r2(span * 0.52)}" ry="6" fill="rgba(4,20,36,0.45)"/>`;
+    // 潜水艦には艦首波・泡沫・航跡を描かない。損傷時は航跡・艦首波を消す
+    // （速力を落として漂う姿と食い違わせない）。
+    if (p.kind === 'submarine') return s;
+    const foamN = stage > 0 ? 0 : (p.detail === 'light' ? 5 : 24);
+    for (let i = 0; i < foamN; i++) {
+      const x = x0 + 14 + rnd() * (span - 28);
+      const y = WL + 1 + rnd() * 4;
+      s += rect(x, y, 6 + rnd() * 16, 1.5, 'rgba(235,248,255,0.5)', null);
+    }
+    if (stage > 0) return s;
+    // 艦首波（右）と航跡（左へ薄く伸ばす）。
+    s += path(`M${r2(x1 - 6)},${WL + 1} Q${r2(x1 + 16)},${WL + 3} ${r2(x1 + 30)},${WL + 8} `
+      + `Q${r2(x1 + 8)},${WL + 6} ${r2(x1 - 14)},${WL + 4} Z`, 'rgba(235,248,255,0.35)', null)
+      + path(`M${r2(x0 + 10)},${WL + 2} L${r2(Math.max(4, x0 - 52))},${WL + 9} `
+      + `L${r2(Math.max(4, x0 - 40))},${WL + 13} L${r2(x0 + 16)},${WL + 5} Z`, 'rgba(200,230,250,0.20)', null);
+    return s;
+  }
+
+  // 艦載艇（控えめに1〜2隻）。甲板上航空機は描かない。
+  function boatSvg(cx, cy, scale = 1) {
+    const w = 30 * scale, h = 6 * scale;
+    return path(`M${r2(cx - w / 2)},${r2(cy)} q${r2(w * 0.16)},${r2(h)} ${r2(w * 0.5)},${r2(h)} `
+      + `q${r2(w * 0.34)},0 ${r2(w / 2)},${r2(-h)} Z`, C.super, C.line, 0.9)
+      + line(cx - w / 2 + 3, cy + 0.5, cx + w / 2 - 3, cy + 0.5, 'rgba(38,54,70,0.5)', 0.9);
   }
 
   // supportY はバーベットが接地する甲板（船体内へ少し入れる）。背負い式で
@@ -701,12 +967,17 @@
   function turretSvg(cx, baseY, w, h, dir, barrels, calibre, supportY = baseY + 5) {
     const x = cx - w / 2, y = baseY - h;
     const footY = Math.max(supportY, baseY + 3);
+    const light = artDetail === 'light';
     const barb = poly([[x + 4, baseY - 2], [x + w - 4, baseY - 2],
       [x + w - 6, footY], [x + 6, footY]], C.superLo, C.line, 0.9)
-      + line(x + 3, baseY, x + w - 3, baseY, C.line, 1.2);
+      + (light ? '' : line(x + 3, baseY, x + w - 3, baseY, C.line, 1.2));
     const body = poly(dir > 0
       ? [[x, y + 3], [x + w - 6, y], [x + w, y + h], [x, y + h]]
-      : [[x + 6, y], [x + w, y + 3], [x + w, y + h], [x, y + h]], C.super, C.line, 1.1);
+      : [[x + 6, y], [x + w, y + 3], [x + w, y + h], [x, y + h]], C.super, C.line, 1.1)
+      // 屋根の照りと後面の影、測距儀（詳細のみ。大口径砲塔のみ控えめに）。
+      + (light ? '' : line(x + 3, y + 1.5, x + w - 3, y + 1.5, 'rgba(235,248,255,0.65)', 1.2)
+        + rect(dir > 0 ? x + 1 : x + w - 5, y + 3, 4, h - 4, 'rgba(38,54,70,0.28)', null)
+        + (calibre >= 20 ? rect(cx - 7, y - 3.5, 14, 3.5, C.superLo, C.line, 0.8) : ''));
     const bl = 11 + clamp(calibre, 8, 51) * 0.4;
     let guns = '';
     for (let i = 0; i < Math.max(1, barrels); i++) {
@@ -733,17 +1004,34 @@
         C.super, C.line, 1.1)
         + rect(x - 5, topY, w - 4, 5, C.dark, null);
     }
-    return poly([[x, baseY], [x + 3, topY], [x + w - 3, topY], [x + w, baseY]], C.super, C.line, 1.1)
-      + rect(x + 3, topY, w - 6, 5, C.dark, null);
+    // 後方へわずかに傾く煙突（輪郭の精密化）。左面に影、右面に照り。
+    const rake = Math.min(6, h * 0.14);
+    return poly([[x, baseY], [x + 3 - rake, topY], [x + w - 3 - rake, topY], [x + w, baseY]], C.super, C.line, 1.1)
+      + poly([[x + 1, baseY], [x + 3 - rake, topY + 5], [x + w * 0.38 - rake, topY + 5], [x + w * 0.38, baseY]],
+        'rgba(38,54,70,0.25)', null)
+      + line(x + w - 4 - rake, topY + 5, x + w - 2, baseY - 2, 'rgba(235,248,255,0.5)', 1.1)
+      + rect(x + 3 - rake, topY, w - 6, 5, C.dark, null);
   }
 
+  // 電探アンテナは前檣（空母は島型/甲板檣、補助艦は前檣、潜水艦はセイル）に
+  // 一箇所だけ描く。艦橋頂部には描かない（二重描画・不可視の防止）。
+  function radarSvg(cx, topY) {
+    const plate = rect(cx - 9, topY, 18, 7, 'rgba(56,189,248,0.28)', '#7dd3fc', 1);
+    if (artDetail === 'light') return `<g data-part="radar">${plate}</g>`;
+    return `<g data-part="radar">${plate}`
+      + line(cx - 9, topY + 3.5, cx + 9, topY + 3.5, 'rgba(125,211,252,0.7)', 0.8)
+      + line(cx - 3, topY, cx - 3, topY + 7, 'rgba(125,211,252,0.7)', 0.8)
+      + line(cx + 3, topY, cx + 3, topY + 7, 'rgba(125,211,252,0.7)', 0.8) + '</g>';
+  }
   function mastSvg(cx, baseY, h, radar) {
     let s = line(cx, baseY - h, cx - 11, baseY, C.superLo, 2)
       + line(cx, baseY - h, cx + 8, baseY, C.line, 2.4)
-      + line(cx - 15, baseY - h * 0.7, cx + 15, baseY - h * 0.7, C.line, 1.6)
-      + line(cx - 11, baseY - h * 0.86, cx + 11, baseY - h * 0.86, C.superLo, 1.4)
-      + rect(cx - 8, baseY - h * 0.62, 16, 4, C.superLo, C.line, 0.8);
-    if (radar) s += rect(cx - 8, baseY - h - 7, 16, 6, 'rgba(56,189,248,0.30)', '#7dd3fc', 1);
+      + line(cx - 15, baseY - h * 0.7, cx + 15, baseY - h * 0.7, C.line, 1.6);
+    if (artDetail !== 'light') {
+      s += line(cx - 11, baseY - h * 0.86, cx + 11, baseY - h * 0.86, C.superLo, 1.4)
+        + rect(cx - 8, baseY - h * 0.62, 16, 4, C.superLo, C.line, 0.8);
+    }
+    if (radar) s += radarSvg(cx, baseY - h - 8);
     return s;
   }
 
@@ -758,9 +1046,10 @@
         const th = h / tiers;
         const ty = baseY - th * (i + 1);
         s += rect(cx - tw / 2, ty, tw, th, i % 2 ? C.super : C.superLo, C.line, 1);
-        if (i > 0) s += line(cx - tw / 2 - 3, ty + th, cx + tw / 2 + 3, ty + th, C.line, 1.3);
+        if (i > 0 && artDetail !== 'light') s += line(cx - tw / 2 - 3, ty + th, cx + tw / 2 + 3, ty + th, C.line, 1.3);
       }
       s += rect(cx - 13, baseY - h - 7, 26, 7, C.super, C.line, 1)
+        + line(cx - 10, baseY - h - 3.5, cx + 10, baseY - h - 3.5, C.dark, 2)
         + line(cx - 17, baseY - h - 10, cx + 17, baseY - h - 10, C.line, 2.2)
         + line(cx, baseY - h - 10, cx, baseY - h - 18, C.line, 1.8);
       return s;
@@ -768,11 +1057,14 @@
     if (p.bridge === 'castle') {
       // 高雄型等の城郭型艦橋: 大きく前方へ傾くが檣楼状ではない。
       let s = poly([[x, baseY], [x + 16, baseY - h], [x + w - 4, baseY - h], [x + w + 6, baseY]], C.super, C.line, 1.2);
-      for (let i = 1; i <= 3; i++) {
+      if (artDetail !== 'light') for (let i = 1; i <= 3; i++) {
         const ty = baseY - (h * i) / 4;
         s += line(x + 6 + i * 3, ty, x + w + 2 - i, ty, 'rgba(215,229,242,0.5)', 1.1);
       }
-      s += rect(x + 20, baseY - h - 9, w - 34, 9, C.superLo, C.line, 1)
+      s += poly([[x + 1, baseY], [x + 16, baseY - h + 1], [x + w * 0.4, baseY - h + 1], [x + w * 0.34, baseY]],
+          'rgba(38,54,70,0.22)', null)
+        + rect(x + 20, baseY - h - 9, w - 34, 9, C.superLo, C.line, 1)
+        + line(x + 23, baseY - h - 4.5, x + w - 17, baseY - h - 4.5, C.dark, 2)
         + line(cx + 4, baseY - h - 16, cx + 4, baseY - h - 9, C.line, 2);
       return s;
     }
@@ -782,38 +1074,61 @@
         + line(x + 4, baseY - h * 0.55, x + w - 4, baseY - h * 0.55, 'rgba(215,229,242,0.5)', 1.1);
     }
     if (p.bridge === 'merchant') {
-      return rect(x, baseY - h, w, h, C.super, C.line, 1.2)
+      let s = rect(x, baseY - h, w, h, C.super, C.line, 1.2)
+        + rect(x, baseY - h, w * 0.34, h, 'rgba(38,54,70,0.22)', null)
         + rect(x + 4, baseY - h - 7, w - 8, 7, C.superLo, C.line, 1)
         + line(x + 5, baseY - h + 9, x + w - 5, baseY - h + 9, C.dark, 2.4);
+      return s;
     }
-    // tower（米・軽巡・駆逐艦等）
-    let s = poly([[x, baseY], [x + 8, baseY - h + 8], [x + w - 8, baseY - h + 8], [x + w, baseY]], C.super, C.line, 1.2)
+    // tower（米・軽巡・駆逐艦等）: 射撃指揮所（測距儀付き）を頂部に置く。
+    // 電探は前檣側に一箇所だけ描く（艦橋と檣で二重にしない）。
+    const s = poly([[x, baseY], [x + 8, baseY - h + 8], [x + w - 8, baseY - h + 8], [x + w, baseY]], C.super, C.line, 1.2)
+      + poly([[x + 1, baseY], [x + 8, baseY - h + 9], [x + w * 0.34, baseY - h + 9], [x + w * 0.34, baseY]],
+        'rgba(38,54,70,0.22)', null)
       + rect(x + 8, baseY - h, w - 16, 9, C.superLo, C.line, 1)
-      + line(x + 6, baseY - h * 0.5, x + w - 6, baseY - h * 0.5, 'rgba(215,229,242,0.5)', 1.1);
-    if (p.radar) s += rect(cx - 9, baseY - h - 8, 18, 7, 'rgba(56,189,248,0.30)', '#7dd3fc', 1);
+      + line(x + 10, baseY - h + 4.5, x + w - 10, baseY - h + 4.5, C.dark, 2.2)
+      + line(x + 6, baseY - h * 0.5, x + w - 6, baseY - h * 0.5, 'rgba(215,229,242,0.5)', 1.1)
+      + rect(cx - 8, baseY - h - 6, 16, 6, C.super, C.line, 0.9)
+      + line(cx - 11, baseY - h - 4, cx + 11, baseY - h - 4, C.line, 1.6);
     return s;
   }
 
   function aaMountsSvg(p, x0, x1, deckY) {
-    if (!p.aaMounts) return '';
+    if (!p.aaMounts || p.kind === 'submarine') return '';
+    const light = artDetail === 'light';
+    const n = light ? Math.min(p.aaMounts, 4) : p.aaMounts;
     const rnd = seedOf(`${p.classKey || p.layout}-aa`);
     let s = '';
-    for (let i = 0; i < p.aaMounts; i++) {
-      const x = x0 + (x1 - x0) * (0.3 + 0.44 * (p.aaMounts === 1 ? 0.5 : i / (p.aaMounts - 1))) + (rnd() - 0.5) * 8;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (x1 - x0) * (0.3 + 0.44 * (n === 1 ? 0.5 : i / (n - 1))) + (rnd() - 0.5) * 8;
       s += poly([[x - 7, deckY + 1], [x - 5, deckY - 11], [x + 6, deckY - 11], [x + 8, deckY + 1]], C.superLo, C.line, 0.9)
         + line(x + 1, deckY - 10, x + 11, deckY - 18, C.line, 1.7)
-        + line(x + 3, deckY - 9, x + 13, deckY - 16, C.superLo, 1.4);
+        + (light ? '' : line(x + 3, deckY - 9, x + 13, deckY - 16, C.superLo, 1.4));
     }
     return s;
   }
 
-  function damageOverlaySvg(p, x0, x1, deckY, stage) {
+  // part: 'hull'（破孔等、海面反射に含める）| 'smoke'（煙、反射に含めない）
+  function damageOverlaySvg(p, x0, x1, deckY, stage, part = 'hull') {
     // 被弾=弾痕・破孔・薄い煙 / 大破=破孔増・甲板貫通孔・濃い煙。
     // 甲板崩壊・煙突垂れ下がり・消火放水は描かない（非現実的として不採用）。
     // 配置は艦級キーで決定的（同じ艦級・同じ段階は常に同じ絵）。
     if (!stage) return '';
     const rnd = seedOf(`${p.classKey || p.layout}-damage${stage}`);
     const span = x1 - x0;
+    if (part === 'smoke') {
+      // 薄い煙（火災オーバーレイとは別）。反射へ含めないため別グループ。
+      let smoke = `<g data-ship-damage-smoke="${stage}">`;
+      const smokeN = stage === 2 ? 5 : 3;
+      const sx0 = x0 + span * (p.kind === 'carrier' ? 0.34 : 0.46);
+      for (let i = 0; i < smokeN; i++) {
+        const rx = 15 + i * 6, ry = 7 + i * 2.4;
+        const cx = clamp(sx0 - 16 - i * 22, rx + 2, 720 - rx - 2);
+        const cy = Math.max(deckY - 26 - i * 8, ry + 2);
+        smoke += `<ellipse cx="${r2(cx)}" cy="${r2(cy)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${C.smokeHi}" opacity="${0.34 - i * 0.05}"/>`;
+      }
+      return smoke + '</g>';
+    }
     let s = `<g data-ship-damage-overlay="${stage}">`;
     const holes = stage === 2 ? 16 : 7;
     for (let i = 0; i < holes; i++) {
@@ -835,16 +1150,6 @@
       s += `<ellipse cx="${r2(dx)}" cy="${r2(deckY + 2)}" rx="26" ry="4.6" fill="#0d141d" stroke="rgba(215,229,242,0.6)" stroke-width="1"/>`
         + line(dx - 30, deckY + 1, dx - 12, deckY - 3, 'rgba(20,28,38,0.8)', 1.6)
         + line(dx + 12, deckY + 3, dx + 32, deckY, 'rgba(20,28,38,0.8)', 1.6);
-    }
-    // 薄い煙（火災オーバーレイとは別に、被弾の煙として控えめに）
-    const smokeN = stage === 2 ? 5 : 3;
-    const sx0 = x0 + span * (p.kind === 'carrier' ? 0.34 : 0.46);
-    for (let i = 0; i < smokeN; i++) {
-      const rx = 15 + i * 6, ry = 7 + i * 2.4;
-      // 煙がviewBox上端・左端で切れないよう中心を内側へ寄せる。
-      const cx = clamp(sx0 - 16 - i * 22, rx + 2, 720 - rx - 2);
-      const cy = Math.max(deckY - 26 - i * 8, ry + 2);
-      s += `<ellipse cx="${r2(cx)}" cy="${r2(cy)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${C.smokeHi}" opacity="${0.34 - i * 0.05}"/>`;
     }
     return s + '</g>';
   }
@@ -891,10 +1196,21 @@
     const deckCol = p.armoredDeck ? C.deckGrey : C.deck;
     // 格納庫壁面（閉鎖式）と飛行甲板。甲板は厚い板にせず薄く、端部に支柱。
     s += rect(deckX + 10, deckY + 4, deckLen - 24, hullTop - deckY - 1, C.superLo, C.line, 1);
-    for (let i = 0; i < 10; i++) {
-      const x = deckX + 24 + (deckLen - 56) * (i / 9);
-      s += rect(x, deckY + 7, 22, 7, 'rgba(20,35,50,0.35)', 'rgba(215,229,242,0.35)', 0.7);
+    if (p.detail === 'light') {
+      // 軽量: 格納庫開口部を破線1本で表す。
+      s += `<line x1="${r2(deckX + 26)}" y1="${r2(deckY + 10.5)}" x2="${r2(deckX + deckLen - 30)}" y2="${r2(deckY + 10.5)}" `
+        + 'stroke="rgba(20,35,50,0.4)" stroke-width="7" stroke-dasharray="22 14"/>';
+    } else {
+      for (let i = 0; i < 10; i++) {
+        const x = deckX + 24 + (deckLen - 56) * (i / 9);
+        s += rect(x, deckY + 7, 22, 7, 'rgba(20,35,50,0.35)', 'rgba(215,229,242,0.35)', 0.7)
+          + line(x + 7, deckY + 7, x + 7, deckY + 14, 'rgba(215,229,242,0.3)', 0.7)
+          + line(x + 15, deckY + 7, x + 15, deckY + 14, 'rgba(215,229,242,0.3)', 0.7);
+      }
     }
+    // 飛行甲板下の陰影と甲板縁の手すり線。
+    s += rect(deckX + 6, deckY + 4.5, deckLen - 12, 3, 'rgba(8,24,40,0.35)', null)
+      + line(deckX + 2, deckY - 2, deckX + deckLen - 2, deckY - 2, 'rgba(230,240,248,0.4)', 0.8);
     if (p.deckLevels > 1) {
       s += rect(deckX + 34, deckY + 10, deckLen * 0.6, 3.5, C.deckGrey, C.line, 0.9)
         + rect(deckX + 58, deckY + 17, deckLen * 0.48, 3.5, C.deckGrey, C.line, 0.9);
@@ -902,7 +1218,7 @@
     s += rect(deckX, deckY, deckLen, 4.5, deckCol, C.line, 1.2)
       + line(deckX + 4, deckY + 4.5, deckX + 22, hullTop, C.superLo, 1.6)
       + line(deckX + deckLen - 4, deckY + 4.5, deckX + deckLen - 26, hullTop, C.superLo, 1.6);
-    for (let i = 0; i < 18; i++) {
+    if (p.detail !== 'light') for (let i = 0; i < 18; i++) {
       const x = deckX + 8 + (deckLen - 16) * (i / 17);
       s += line(x, deckY + 0.8, x, deckY + 3.8, 'rgba(60,45,25,0.35)', 1);
     }
@@ -934,8 +1250,11 @@
         if (p.funnelStyle === 'folded') s += `<g data-part="folded-funnel">${funnelSvg(fx, deckY + 20, p.funnelW || 30, 26, 'folded')}</g>`;
         else s += sideFunnelSvg(fx, deckY, 38);
       }
-      if (p.masts) s += mastSvg(x0 + (x1 - x0) * 0.56, deckY, 44, false);
-    } else if (p.funnels) {
+      if (p.masts) s += mastSvg(x0 + (x1 - x0) * 0.56, deckY, 44, p.radar);
+    } else {
+      // 島型なし（三段甲板等）: 島型細部は描かず、甲板檣だけ置く。
+      // 電探はこの檣に描く（判定ありなのに不可視にしない）。
+      if (p.masts) s += mastSvg(x0 + (x1 - x0) * 0.56, deckY, 44, p.radar);
       for (let i = 0; i < p.funnels; i++) {
         const fx = x0 + (x1 - x0) * (0.44 + i * 0.12);
         s += p.funnelStyle === 'side' ? sideFunnelSvg(fx, deckY, 38)
@@ -950,7 +1269,6 @@
     if (p.turrets[0] > 0 && p.deckLevels > 1) {
       s += turretSvg(x1 - 118, deckY + 15, 30, 10, 1, p.barrels, p.calibre, deckY + 19);
     }
-    s += path(`M${r2(x0 + 54)},${r2(hullTop + 8)} q16,-5 32,0 q-4,6 -16,6 q-12,0 -16,-6 Z`, C.super, C.line, 0.9);
     s += aaMountsSvg(p, x0, x1, deckY + 2);
     return s;
   }
@@ -986,8 +1304,12 @@
       s += funnelSvg(funnelZoneX - i * (w + 18), deckY, Math.min(w, 28), 38 - i * 2, style);
     }
     s += bridgeSvg(p, bridgeCx, deckY);
-    if (p.masts >= 1) s += mastSvg(bridgeCx + p.bridgeW / 2 + 16, deckY, 62, p.radar);
-    if (p.masts >= 2) s += mastSvg(x0 + span * 0.3, deckY, 56, false);
+    // 小艇（哨戒艇・砲艦・護衛艦）は檣を比例して低くする。
+    const mastH = (p.layout === 'pb' || p.layout === 'gunboat') ? 44
+      : p.layout === 'de' ? 50 : 62;
+    if (p.masts >= 1) s += mastSvg(bridgeCx + p.bridgeW / 2 + 16, deckY, mastH, p.radar);
+    if (p.masts >= 2) s += mastSvg(x0 + span * 0.3, deckY, mastH - 6, false);
+    if (!p.masts && p.radar) s += mastSvg(bridgeCx + p.bridgeW / 2 + 16, deckY, mastH, true);
     if (p.catapult) {
       const cx = p.aftDeck ? x0 + span * 0.2 : x0 + span * 0.32;
       s += line(cx - 26, deckY - 8, cx + 26, deckY - 8, C.line, 2)
@@ -1004,23 +1326,62 @@
         + rect(tx - 16, deckY - 8, 32, 7, C.dark, C.line, 0.9)
         + line(tx - 20, deckY - 5, tx + 20, deckY - 5, C.line, 1.8);
     }
+    if (p.detail !== 'light') {
+      // 艦載艇（煙突後方の甲板上）と探照灯（艦橋後方の台座）。
+      if (p.calibre >= 12) s += boatSvg(x0 + span * 0.36, deckY - 12, 0.9);
+      const slx = bridgeCx - p.bridgeW / 2 - 12;
+      s += line(slx, deckY, slx, deckY - 12, C.superLo, 2)
+        + `<circle cx="${r2(slx)}" cy="${r2(deckY - 15)}" r="4" fill="${C.super}" stroke="${C.line}" stroke-width="0.9"/>`
+        + `<circle cx="${r2(slx + 1)}" cy="${r2(deckY - 15)}" r="2" fill="rgba(254,240,180,0.85)"/>`;
+    }
+    // 爆雷投下軌条（対潜能力のある小型艦の艦尾）。
+    if (p.asw > 0 && p.calibre <= 15) {
+      s += line(x0 + 18, deckY - 5, x0 + 44, deckY - 5, C.line, 1.6)
+        + line(x0 + 20, deckY - 5, x0 + 20, deckY + 1, C.superLo, 1.3)
+        + line(x0 + 42, deckY - 5, x0 + 42, deckY + 1, C.superLo, 1.3)
+        + `<circle cx="${r2(x0 + 26)}" cy="${r2(deckY - 8)}" r="2.6" fill="${C.dark}" stroke="${C.line}" stroke-width="0.7"/>`
+        + `<circle cx="${r2(x0 + 34)}" cy="${r2(deckY - 8)}" r="2.6" fill="${C.dark}" stroke="${C.line}" stroke-width="0.7"/>`;
+    }
     s += aaMountsSvg(p, x0, x1, deckY);
     return s;
   }
 
   function renderSubmarine(p, x0, x1) {
+    // 潜水艦には舷窓・手すり・シアー・艦首波・泡沫・反射を描かない
+    // （反射・接地は renderSvg/groundingSvg 側で除外）。
+    // 特殊潜航艇は船体・セイル・潜望鏡を比例して小さくし、甲板細部を省く。
+    const midget = p.layout === 'ss_midget';
     const cy = WL - 2;
-    let s = path(`M${r2(x0 + 8)},${cy} Q${r2(x0 + 40)},${cy - 17} ${r2(x0 + 110)},${cy - 17} `
-      + `L${r2(x1 - 110)},${cy - 17} Q${r2(x1 - 30)},${cy - 15} ${r2(x1)},${cy} `
-      + `Q${r2(x1 - 40)},${cy + 13} ${r2(x1 - 120)},${cy + 13} L${r2(x0 + 110)},${cy + 13} `
-      + `Q${r2(x0 + 36)},${cy + 11} ${r2(x0 + 8)},${cy} Z`, 'url(#shipHullGrad)', C.line, 1.4);
+    const halfH = midget ? 10 : 17;
+    const botH = midget ? 8 : 13;
+    let s = path(`M${r2(x0 + 8)},${cy} Q${r2(x0 + 40)},${cy - halfH} ${r2(x0 + 110)},${cy - halfH} `
+      + `L${r2(x1 - 110)},${cy - halfH} Q${r2(x1 - 30)},${cy - halfH + 2} ${r2(x1)},${cy} `
+      + `Q${r2(x1 - 40)},${cy + botH} ${r2(x1 - 120)},${cy + botH} L${r2(x0 + 110)},${cy + botH} `
+      + `Q${r2(x0 + 36)},${cy + botH - 2} ${r2(x0 + 8)},${cy} Z`, `url(#${gid('hullGrad')})`, C.line, 1.4);
     const sailX = x0 + (x1 - x0) * 0.52;
-    s += poly([[sailX - 26, cy - 16], [sailX - 18, cy - 42], [sailX + 20, cy - 42], [sailX + 28, cy - 16]], C.super, C.line, 1.2)
-      + line(sailX, cy - 42, sailX, cy - 58, C.line, 2)
-      + line(sailX, cy - 58, sailX + 10, cy - 58, C.line, 2);
-    if (p.turrets[0] > 0) s += turretSvg(x1 - 150, cy - 15, 26, 10, 1, 1, 12, cy - 11);
-    s += line(x0 + 30, cy - 8, x0 + 52, cy - 20, C.superLo, 2.4)
-      + line(x1 - 60, cy + 6, x1 - 34, cy + 16, C.superLo, 2.4);
+    const sailW = midget ? 30 : 54;
+    const sailH = midget ? 16 : 26;
+    const sailTop = cy - halfH + 1 - sailH;
+    s += poly([[sailX - sailW / 2, cy - halfH + 1], [sailX - sailW / 2 + 8, sailTop],
+        [sailX + sailW / 2 - 6, sailTop], [sailX + sailW / 2, cy - halfH + 1]], C.super, C.line, 1.2)
+      + line(sailX, sailTop, sailX, sailTop - (midget ? 9 : 16), C.line, 2)
+      + line(sailX, sailTop - (midget ? 9 : 16), sailX + (midget ? 6 : 10), sailTop - (midget ? 9 : 16), C.line, 2);
+    if (!midget) {
+      // 甲板ケーシング線と排水孔（控えめ）。
+      s += line(x0 + 70, cy - 14, x1 - 90, cy - 14, 'rgba(230,240,248,0.45)', 1);
+      if (p.detail !== 'light') {
+        for (let i = 0; i < 12; i++) {
+          const px = x0 + 80 + (x1 - x0 - 180) * (i / 11);
+          s += rect(px, cy - 8, 7, 2.4, 'rgba(20,34,48,0.6)', null);
+        }
+        s += line(sailX + 12, sailTop, sailX + 12, sailTop - 12, C.line, 1.8)
+          + line(sailX + 12, sailTop - 12, sailX + 20, sailTop - 12, C.line, 1.8);
+      }
+    }
+    if (p.radar) s += radarSvg(sailX, sailTop - 24);
+    if (p.turrets[0] > 0 && !midget) s += turretSvg(x1 - 150, cy - 15, 26, 10, 1, 1, 12, cy - 11);
+    s += line(x0 + 30, cy - 8, x0 + 52, cy - 8 - halfH + 5, C.superLo, 2.4)
+      + line(x1 - 60, cy + 6, x1 - 34, cy + botH + 3, C.superLo, 2.4);
     return s;
   }
 
@@ -1048,38 +1409,89 @@
       s += funnelSvg(bridgeCx - 52 - i * 40, deckY, p.funnelW || 22, 40, p.funnelStyle);
     }
     s += bridgeSvg(p, bridgeCx, deckY);
-    if (p.masts >= 1) s += mastSvg(x0 + span * 0.24, deckY, 52, false)
+    // 電探は前檣（檣1本の艦はその檣）に一箇所だけ描く。
+    if (p.masts >= 1) s += mastSvg(x0 + span * 0.24, deckY, 52, p.masts < 2 && p.radar)
       + line(x0 + span * 0.24, deckY - 44, x0 + span * 0.12, deckY - 8, C.superLo, 1.4);
-    if (p.masts >= 2) s += mastSvg(x0 + span * 0.78, deckY, 52, false)
+    if (p.masts >= 2) s += mastSvg(x0 + span * 0.78, deckY, 52, p.radar)
       + line(x0 + span * 0.78, deckY - 44, x0 + span * 0.9, deckY - 8, C.superLo, 1.4);
+    if (!p.masts && p.radar) s += mastSvg(x0 + span * 0.78, deckY, 52, true);
+    if (p.detail !== 'light' && !p.tankerDeck) {
+      // 荷役ブーム（キングポスト＋斜めブーム）と艦載艇。
+      for (const bx of [x0 + span * 0.2, x0 + span * 0.78]) {
+        s += line(bx, deckY - 8, bx, deckY - 34, C.superLo, 2.2)
+          + line(bx, deckY - 32, bx + 30, deckY - 12, C.line, 1.5)
+          + line(bx + 30, deckY - 12, bx + 30, deckY - 6, 'rgba(230,240,248,0.6)', 0.9);
+      }
+      s += boatSvg(x0 + span * 0.64, deckY - 10, 0.85);
+    }
     if (p.turrets[1] > 0) s += turretSvg(x0 + 56, deckY, 30, 12, -1, p.barrels, p.calibre, deckY + 3);
     if (p.turrets[0] > 0) s += turretSvg(x1 - 56, deckY, 30, 12, 1, p.barrels, p.calibre, deckY + 3);
     s += aaMountsSvg(p, x0, x1, deckY);
     return s;
   }
 
-  // 描画本体。opts: { fire, damageStage:0|1|2, trimDeg, sinkRatio, spec, profile, className }
+  // 軽量モード予算（識別図譜一覧・検索再生成用）: filter/mask/use/clipPath
+  // 禁止、要素数・バイト数上限。スモークで全389艦級を検証する。
+  const LIGHT_BUDGET = {
+    maxBytes: 12000, maxElements: 140,
+    forbidden: ['<filter', '<mask', '<use', '<clipPath', 'feTurbulence']
+  };
+  // 文字列キャッシュ: 同条件の再描画（検索入力のたびの一覧再生成等）は
+  // テンプレート再利用で済ませ、IDだけ毎回一意化する。
+  const artCache = new Map();
+  let artRenderSeq = 0;
   function renderSvg(layout, classKey = '', opts = {}) {
-    const p = deriveParams(layout, classKey, opts.spec || null, opts.profile || null);
+    const spec = opts.spec || null;
+    const key = [layout, classKey, opts.year || '', opts.detail || '',
+      opts.damageStage || 0, opts.fire ? 1 : 0, opts.trimDeg || 0,
+      opts.sinkRatio || 0, (opts.refits || []).join(','), opts.className || '',
+      opts.owner || '', opts.role || '',
+      spec ? [spec.owner, spec.role, spec.layout, spec.buoyancy, spec.aa,
+        spec.asw, spec.airCap, spec.torpPower, spec.airRadarNm,
+        spec.surfaceRadarNm, spec.armament?.main || '',
+        (spec.refitOptions || []).join(','),
+        spec.build?.catalogYear || '', spec.build?.minYear || ''].join('|') : '',
+      opts.profile ? `${opts.profile.layout || ''}|${opts.profile.sx || ''}` : ''
+    ].join('::');
+    let template = artCache.get(key);
+    if (template == null) {
+      template = renderSvgInner(layout, classKey, opts);
+      if (artCache.size >= 700) artCache.delete(artCache.keys().next().value);
+      artCache.set(key, template);
+    }
+    // ID一意性: 同じ艦影を同一ページに複数並べても定義が衝突しないよう、
+    // 描画ごとに連番を付ける（絵そのものは決定的）。
+    artRenderSeq += 1;
+    return template.split('__UID__').join(`u${artRenderSeq.toString(36)}`);
+  }
+
+  // 描画本体（第3版）。opts: { fire, damageStage:0|1|2, trimDeg, sinkRatio,
+  // spec, profile, className, year（表示年代）, refits（施工済み改装キー配列）,
+  // detail:'light'（一覧用・予算内）|'full'（詳細・図鑑用） }
+  function renderSvgInner(layout, classKey = '', opts = {}) {
+    const p = deriveParams(layout, classKey, opts.spec || null, opts.profile || null, opts);
+    artDetail = p.detail;
     const span = 648 * p.len;
     const x0 = 360 - span / 2, x1 = 360 + span / 2;
     const deckY = p.kind === 'carrier' ? WL - p.freeboard - 16 : WL - p.freeboard;
+    const stage = clamp(Math.round(Number(opts.damageStage) || 0), 0, 2);
+    artUid = '__UID__';
     let body = '';
     if (p.kind === 'carrier') body = renderCarrier(p, x0, x1, deckY);
     else if (p.kind === 'submarine') body = renderSubmarine(p, x0, x1);
     else if (p.kind === 'auxiliary') body = renderAuxiliary(p, x0, x1, deckY);
     else body = renderGunship(p, x0, x1, deckY);
-    const stage = clamp(Math.round(Number(opts.damageStage) || 0), 0, 2);
-    const damage = damageOverlaySvg(p, x0, x1, deckY, stage);
+    const damage = damageOverlaySvg(p, x0, x1, deckY, stage, 'hull');
+    const damageSmoke = damageOverlaySvg(p, x0, x1, deckY, stage, 'smoke');
     const fire = opts.fire ? fireOverlaySvg(p, x0, x1, deckY) : '';
     // 大破時の姿勢: トリム（艦首/艦尾沈下）を側面の傾き、浸水を沈下で表す。
     // 横傾斜（list）は横断面図が担うため、側面では回転させない（二重表現回避）。
     // 回転は最大3度・沈下は最大9pxに抑え、甲板崩壊のような誇張はしない。
-    let posture = '';
+    let posture = '', pitch = 0, sink = 0;
     if (stage === 2) {
       // トリム・浸水が無い大破（損傷率のみ等）で傾き・沈下を捏造しない。
-      const pitch = clamp(Number.isFinite(Number(opts.trimDeg)) ? Number(opts.trimDeg) : 0, -3, 3);
-      const sink = clamp((Number.isFinite(Number(opts.sinkRatio)) ? Number(opts.sinkRatio) : 0) * 14, 0, 9);
+      pitch = clamp(Number.isFinite(Number(opts.trimDeg)) ? Number(opts.trimDeg) : 0, -3, 3);
+      sink = clamp((Number.isFinite(Number(opts.sinkRatio)) ? Number(opts.sinkRatio) : 0) * 14, 0, 9);
       if (pitch !== 0 || sink !== 0) {
         posture = ` transform="translate(0 ${r2(sink)}) rotate(${r2(pitch)} 360 ${WL})"`;
       }
@@ -1087,16 +1499,64 @@
     const label = opts.className ? `${opts.className} ` : '';
     const stateLabel = `${stage === 2 ? ' 大破' : stage === 1 ? ' 被弾' : ''}${opts.fire ? ' 火災発生中' : ''}`;
     const aria = esc(`${label}側面図（右舷側面）${stateLabel}`);
+    const full = p.detail !== 'light';
+    // defs: 軽量は空・海・船体の3グラデーションのみ。詳細は陰影・錆・
+    // 反射フェード用マスクと、水線下帯（y=128..170）に限定した歪み
+    // フィルタ領域（反射のラスタ範囲を海面だけに絞る）。
+    let defs = '<defs>'
+      + `<linearGradient id="${gid('sky')}" x1="0" y1="0" x2="0" y2="1">`
+      + '<stop offset="0" stop-color="#07182b"/><stop offset="0.62" stop-color="#0e2f4c"/>'
+      + '<stop offset="0.92" stop-color="#2a6488"/><stop offset="1" stop-color="#7fb2c9"/></linearGradient>'
+      + `<linearGradient id="${gid('sea')}" x1="0" y1="0" x2="0" y2="1">`
+      + '<stop offset="0" stop-color="#2e7ba6"/><stop offset="0.25" stop-color="#17557e"/>'
+      + '<stop offset="1" stop-color="#082a45"/></linearGradient>'
+      + `<linearGradient id="${gid('hullGrad')}" x1="0" y1="0" x2="0" y2="1">`
+      + '<stop offset="0" stop-color="#bccddd"/><stop offset="0.5" stop-color="#93aabd"/>'
+      + '<stop offset="1" stop-color="#6d869e"/></linearGradient>';
+    if (full) {
+      defs += `<linearGradient id="${gid('vLight')}" x1="0" y1="0" x2="0" y2="1">`
+        + '<stop offset="0" stop-color="rgba(255,255,255,0.18)"/><stop offset="0.38" stop-color="rgba(255,255,255,0.02)"/>'
+        + '<stop offset="0.72" stop-color="rgba(16,34,52,0.05)"/><stop offset="1" stop-color="rgba(8,24,40,0.22)"/></linearGradient>'
+        + `<linearGradient id="${gid('vSide')}" x1="0" y1="0" x2="1" y2="0">`
+        + '<stop offset="0" stop-color="rgba(10,28,46,0.15)"/><stop offset="0.3" stop-color="rgba(10,28,46,0.02)"/>'
+        + '<stop offset="0.68" stop-color="rgba(255,255,255,0.02)"/><stop offset="1" stop-color="rgba(255,255,255,0.12)"/></linearGradient>'
+        + `<linearGradient id="${gid('rust')}" x1="0" y1="0" x2="0" y2="1">`
+        + '<stop offset="0" stop-color="rgba(146,84,48,0.5)"/><stop offset="1" stop-color="rgba(146,84,48,0)"/></linearGradient>'
+        + `<linearGradient id="${gid('reflFade')}" x1="0" y1="0" x2="0" y2="1">`
+        + '<stop offset="0" stop-color="#fff" stop-opacity="0.8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+        + `<mask id="${gid('reflMask')}"><rect x="0" y="${WL}" width="720" height="${170 - WL}" fill="url(#${gid('reflFade')})"/></mask>`
+        + `<filter id="${gid('wobble')}" filterUnits="userSpaceOnUse" x="0" y="${WL}" width="720" height="${170 - WL}">`
+        + '<feTurbulence type="fractalNoise" baseFrequency="0.012 0.11" numOctaves="2" seed="7" result="n"/>'
+        + '<feDisplacementMap in="SourceGraphic" in2="n" scale="5"/></filter>';
+    }
+    defs += '</defs>';
+    // 海面反射: 潜水艦には描かない。炎・煙は反射に含めないため、艦影
+    // グループ（船体＋破孔）だけを反転し、炎煙はグループ外に置く。
+    // 大破の傾き・沈下は艦影グループの姿勢変換ごと反転するので追随する。
+    const shipGroup = `<g id="${gid('ship')}"${posture}>${body}${damage}</g>`;
+    let reflection = '';
+    if (p.kind !== 'submarine' && full) {
+      reflection = `<g data-part="sea-reflection" mask="url(#${gid('reflMask')})"`
+        + ` filter="url(#${gid('wobble')})" opacity="0.20">`
+        + `<use href="#${gid('ship')}" transform="translate(0 ${2 * WL}) scale(1 -1)"/></g>`;
+    } else if (p.kind !== 'submarine') {
+      // 軽量: use/mask/filter を使わず、船体の映り込みを薄い台形2枚で表す。
+      // 姿勢は傾きを反転して連動させる。
+      const reflPosture = pitch ? ` transform="rotate(${r2(-pitch)} 360 ${WL})"` : '';
+      reflection = `<g data-part="sea-reflection"${reflPosture}>`
+        + path(`M${r2(x0 + 24)},${WL + 1} L${r2(x1 - 44)},${WL + 1} L${r2(x1 - 86)},${WL + 17} `
+          + `L${r2(x0 + 64)},${WL + 17} Z`, 'rgba(150,185,210,0.14)', null)
+        + rect(360 - span * 0.16, WL + 2, span * 0.32, 9, 'rgba(150,185,210,0.10)', null)
+        + '</g>';
+    }
     return `<svg class="side-svg ship-parametric-art" viewBox="0 0 720 170" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${aria}" `
-      + `data-ship-art="parametric" data-class-key="${esc(classKey)}" data-layout="${esc(p.layout)}" `
+      + `data-ship-art="parametric" data-visual="v3" data-class-key="${esc(classKey)}" data-layout="${esc(p.layout)}" `
+      + `data-year="${p.year}" data-radar="${p.radar ? 1 : 0}" data-art-detail="${p.detail}" `
       + `data-turrets="${p.turretTotal}" data-turrets-fore="${p.turrets[0]}" data-turrets-aft="${p.turrets[1]}" `
       + `data-funnels="${p.funnels}" data-funnel-style="${esc(p.funnelStyle)}" data-bridge="${esc(p.bridge)}" data-island-x="${p.bridge === 'island' ? p.islandX : ''}" data-island-w="${p.bridge === 'island' ? p.islandW : ''}" `
       + `data-fire="${opts.fire ? 1 : 0}" data-damage="${stage}">`
-      + '<defs><linearGradient id="shipHullGrad" x1="0" y1="0" x2="0" y2="1">'
-      + `<stop offset="0" stop-color="${C.hullHi}"/><stop offset="0.55" stop-color="${C.hull}"/>`
-      + `<stop offset="1" stop-color="${C.hullLo}"/></linearGradient></defs>`
-      + rect(0, 0, 720, 170, C.bg, null)
-      + seaSvg(p) + `<g${posture}>` + body + damage + fire + '</g></svg>';
+      + defs + backgroundSvg(p) + reflection + groundingSvg(p, x0, x1, stage)
+      + shipGroup + damageSmoke + fire + '</svg>';
   }
 
   global.SolomonShipParametricArt = {
@@ -1106,6 +1566,15 @@
     damageThresholds: DAMAGE_THRESHOLDS,
     overrides: PARAM_OVERRIDES,
     overrideKeys: Object.keys(PARAM_OVERRIDES),
-    layoutDefaults: LAYOUT_DEFAULTS
+    layoutDefaults: LAYOUT_DEFAULTS,
+    radarFromYear: RADAR_FROM_YEAR,
+    radarDefaultFromYear: RADAR_DEFAULT_FROM_YEAR,
+    radarTable: RADAR_TABLE,
+    radarClassYear: RADAR_CLASS_YEAR,
+    radarNever: [...RADAR_NEVER],
+    radarAswRefitFloor: RADAR_ASW_REFIT_FLOOR,
+    radarRefits: RADAR_REFITS.slice(),
+    lightBudget: LIGHT_BUDGET,
+    artCacheSize: () => artCache.size
   };
 })(window);

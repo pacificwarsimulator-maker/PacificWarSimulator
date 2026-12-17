@@ -495,10 +495,13 @@
     const profile = CLASS_SILHOUETTE_PROFILES[classKey] || null;
     return SHIP_PARAMETRIC_ART.renderSvg(layout, classKey, { ...opts, spec, profile });
   }
-  function buildShipCatalogArt(layout, classKey = '', className = '') {
+  function buildShipCatalogArt(layout, classKey = '', className = '', opts = {}) {
     // 識別図譜は通常絵のみ（火災・被弾・大破表現は出さない）。
-    return parametricArt(layout, classKey, { fire: false, damageStage: 0, className })
-      || buildLegacySilhouette(layout, classKey);
+    // 表示年代（opts.year）で電探の有無を切り替え、一覧描画は軽量モード。
+    return parametricArt(layout, classKey, {
+      fire: false, damageStage: 0, className,
+      year: opts.year, refits: opts.refits, detail: opts.detail || 'light'
+    }) || buildLegacySilhouette(layout, classKey, opts);
   }
   // 火災判定はダメージモデルの区画火災（parts[].fire、Lv1〜2）で見る。
   // 延焼・鎮火はターン処理が fire を増減させるため、詳細を開き直すたびに追随する。
@@ -515,22 +518,31 @@
   // 艦艇詳細の側面表示: 通常／被弾／大破に火災を重ねて表示する。
   // 回復・消火すれば開き直した時点で通常絵へ戻る。横傾斜の横断面図は
   // 呼び出し側で併記し、側面ではトリムと沈下だけを表す。
-  function buildShipDetailArt(layout, ship, className = '', stats = null) {
+  function buildShipDetailArt(layout, ship, className = '', stats = null, opts = {}) {
     const classKey = ship?.classKey || '';
     const dmg = assessShipDamage(ship, stats);
     const sinkRatio = dmg.buoyancyRatio != null ? 1 - dmg.buoyancyRatio : dmg.floodSum / 10;
+    // 現在年代（opts.year）と施工済み改装で電探の有無を切り替える。
+    // 改装状態は艦オブジェクトの mods/refits/fieldMods から取る。
+    const refits = opts.refits || global.SolomonShips?.getShipAppliedMods?.(ship)
+      || [...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])];
     return parametricArt(layout, classKey, {
       fire: isShipOnFire(ship), damageStage: dmg.stage,
-      trimDeg: dmg.trimDeg, sinkRatio, className
-    }) || buildLegacySilhouette(layout, classKey);
+      trimDeg: dmg.trimDeg, sinkRatio, className,
+      year: opts.year, refits, detail: opts.detail || 'full'
+    }) || buildLegacySilhouette(layout, classKey, opts);
   }
   // 汎用側面表示（パラメータ駆動、エンジン欠落時のみ従来シルエット）。
   function buildSideSilhouetteOnly(layout, classKey = '', opts = {}) {
-    return parametricArt(layout, classKey, opts) || buildLegacySilhouette(layout, classKey);
+    // 汎用表示は一覧想定で軽量モード既定（年代・改装は opts で渡せる）。
+    return parametricArt(layout, classKey, { detail: 'light', ...opts })
+      || buildLegacySilhouette(layout, classKey, opts);
   }
 
   // 従来シルエット描画（フォールバック専用）。通常経路では使わない。
-  function buildLegacySilhouette(layout, classKey = '') {
+  // 年代判定を迂回しないよう電探は一切描かない（data-radar="0"）。
+  // 表示年代は data-year に残すだけにする。
+  function buildLegacySilhouette(layout, classKey = '', opts = {}) {
     const profile = CLASS_SILHOUETTE_PROFILES[classKey] || {};
     layout = silhouetteLayoutFor(layout, classKey);
     const r = (x, y, w, h, f = '#52657a', s = '#cbd5e1', rx = 0.8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="0.9"/>`;
@@ -543,7 +555,7 @@
     const straightFunnel = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 1.5},${topY} ${x + w - 1.5},${topY} ${x + w},${baseY}`, '#475569', '#94a3b8', 0.95) + r(x + 1.5, topY, w - 3, 2, '#1e293b', 'none', 0);
     const curvedFunnel = (x, topY, baseY, w) => path(`M${x},${baseY} Q${x + 1},${(topY + baseY) * 0.5} ${x - 3},${topY} L${x + w - 6},${topY} Q${x + w - 2},${(topY + baseY) * 0.5} ${x + w},${baseY} Z`, '#475569', '#94a3b8', 0.95) + p(`${x - 3},${topY} ${x - 2.5},${topY + 2.2} ${x + w - 5.5},${topY + 2.2} ${x + w - 6},${topY}`, '#1e293b', 'none');
     const mast = (x, topY, baseY, sp = 5) => l(x, topY, x - sp, baseY, '#94a3b8', 0.9) + l(x, topY, x + sp * 0.7, baseY, '#cbd5e1', 1.1) + l(x - sp * 0.8, topY + (baseY - topY) * 0.35, x + sp * 0.8, topY + (baseY - topY) * 0.35, '#cbd5e1', 0.9) + l(x - sp * 0.5, topY + (baseY - topY) * 0.16, x + sp * 0.5, topY + (baseY - topY) * 0.16, '#94a3b8', 0.8);
-    const radar = (x, y, w = 6, h = 4) => r(x - w * 0.5, y - h, w, h, 'rgba(56,189,248,0.22)', '#7dd3fc', 0.2) + l(x - w * 0.5, y - h * 0.5, x + w * 0.5, y - h * 0.5, '#7dd3fc', 0.5) + l(x, y - h, x, y + 1, '#e2e8f0', 0.8);
+    const radar = () => ''; // フォールバックでは電探を描かない（年代迂回防止）
     const pagoda = (x, topY, baseY, w) => p(`${x},${baseY} ${x + 4},${topY + 6} ${x + w - 3},${topY + 6} ${x + w},${baseY}`, '#475569', '#cbd5e1', 1.0) + r(x + 3, topY + 3, w - 6, 4, '#64748b', '#e2e8f0', 0.5) + r(x + 6, topY, w - 12, 3, '#94a3b8', '#f8fafc', 0.5) + l(x + w * 0.5 - 4.5, topY - 1.5, x + w * 0.5 + 4.5, topY - 1.5, '#f8fafc', 1.2) + l(x + 2, topY + 8, x + w - 1, topY + 8, '#94a3b8', 0.7) + l(x + 1, topY + 12, x + w, topY + 12, '#94a3b8', 0.7);
     const towerBridge = (x, topY, baseY, w) => path(`M${x},${baseY} L${x + 3},${topY + 5} L${x + w - 3},${topY + 5} L${x + w},${baseY} Z`, '#475569', '#cbd5e1', 1.0) + r(x + 2, topY + 2, w - 4, 3.5, '#64748b', '#e2e8f0', 0.4) + r(x + 5, topY - 1, w - 10, 3, '#94a3b8', '#f8fafc', 0.4) + l(x + w * 0.5, topY - 6, x + w * 0.5, topY - 1, '#e2e8f0', 1.0) + radar(x + w * 0.5, topY - 6, 7, 4);
     // 航空機シルエットは描かない方針のため、カタパルトは軌条のみ描く
@@ -556,8 +568,8 @@
 
     const isSub = layout === 'ss' || layout === 'ss_midget';
     const base = isSub
-      ? `<line x1="4" y1="34" x2="356" y2="34" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/><rect x="4" y="34" width="352" height="14" fill="rgba(14,116,144,0.16)"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`
-      : `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>` + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/><text x="6" y="10" font-size="7.5" fill="#94a3b8">◀ 艦尾</text><text x="326" y="10" font-size="7.5" fill="#94a3b8">艦首 ▶</text>`;
+      ? `<line x1="4" y1="34" x2="356" y2="34" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/><rect x="4" y="34" width="352" height="14" fill="rgba(14,116,144,0.16)"/>`
+      : `<line x1="4" y1="37" x2="356" y2="37" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4 2" opacity="0.75"/>` + path('M22,37 L27,46 L333,46 Q340,42 345,37 Z', '#451a22', '#883947', 1) + r(17, 39, 5, 6, '#64748b', '#94a3b8', 0.5) + `<circle cx="25" cy="42" r="2.2" fill="#cbd5e1"/>`;
 
     const shapes = {
       cv: () => path('M26,37 L34,24 L328,24 Q337,30 346,37 Z', '#334155', '#94a3b8', 1.1) + r(20, 20, 322, 3.8, '#64748b', '#e2e8f0', 0.5) + l(302, 20.6, 336, 20.6, '#f8fafc', 1.1) + path('M224,20 L227,11 L245,11 L248,20 Z', '#475569', '#cbd5e1', 1) + mast(236, 2, 11, 3.5),
@@ -620,10 +632,13 @@
     const details = portholes + deckLine + wake + rigging + boats;
     const profileSvg = (profile.add || []).map(featureSvg).join('');
     const sx = Math.min(1, Math.max(0.6, Number(profile.sx) || 1));
-    const hullSvg = (shapes[layout] || shapes.aux)().replaceAll('fill="#475569"', 'fill="url(#hullGrad)"');
+    // グラデーションIDは艦級・形状ごとに一意化する（同一ページで衝突させない）。
+    const gradId = `legacyHull-${String(classKey || layout).replace(/[^A-Za-z0-9_-]/g, '')}-${layout}`;
+    const hullSvg = (shapes[layout] || shapes.aux)().replaceAll('fill="#475569"', `fill="url(#${gradId})"`);
     const scaled = sx === 1 ? hullSvg + details + profileSvg
       : `<g transform="translate(180 0) scale(${sx} 1) translate(-180 0)">${hullSvg}${details}${profileSvg}</g>`;
-    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none"><defs><linearGradient id="hullGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${scaled}</svg>`;
+    const year = Number(opts.year) || 1935;
+    return `<svg class="side-svg" viewBox="0 0 360 50" preserveAspectRatio="none" data-legacy-silhouette="1" data-year="${year}" data-radar="0"><defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7186"/><stop offset="0.55" stop-color="#475569"/><stop offset="1" stop-color="#2e3d4e"/></linearGradient></defs>${base}${scaled}</svg>`;
   }
 
 
@@ -670,7 +685,7 @@
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '', st)}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '', st, { year: battleState.eraYear })}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
@@ -758,6 +773,10 @@
     if (!subTabs.some(([k]) => k === catalogState.subFilter)) catalogState.subFilter = 'all';
     const subFilterHtml = `<div class="cat-subtabs">${subTabs.map(([rk, rl]) => `<button type="button" class="cat-subtab ${catalogState.subFilter === rk ? 'active' : ''}" data-cat-sub="${rk}">${rl}</button>`).join('')}</div>`;
     const sf = catalogState.subFilter;
+    // 検索は生成前に絞り込む（全件の艦影・区画を生成してから捨てない）。
+    const q = (catalogState.query || '').trim();
+    const matchesQuery = (sp, extra = '') => !q
+      || `${sp?.name || ''} ${sp?.note || ''} ${sp?.traitLabel || ''} ${extra}`.includes(q);
 
     let listHtml = '';
     if (catalogState.category === 'ships') {
@@ -772,18 +791,19 @@
         const convertedTo = refitConvertMap[ck];
         if (convertedTo && shipApi.SHIP_CLASSES[convertedTo]
           && canShowEntry('ships', convertedTo, shipApi.SHIP_CLASSES[convertedTo])) return false;
-        return sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf;
+        return (sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf)
+          && matchesQuery(sc, roleDefs[sc?.role]?.name || '');
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name)}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1942 })}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲:${p.armor}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
-      listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf)).map(([ak, sp]) => {
+      listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf) && matchesQuery(sp)).map(([ak, sp]) => {
         const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 1);
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-hint">${sp.traitLabel || ''}</div>${procLabel(sp)}<div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>航続:</b> ${sp.rangeNm}nm（半径${Math.round(sp.rangeNm / 2)}nm）</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div><div><b>索敵:</b> ${sp.reconPower}（幅${sp.reconWidthNm}nm）</div><div><b>対艦命中:</b> ${Math.round((sp.antiShipHit || 0) * 100)}%</div>` : ''}</div></div>`;
       }).join('');
     } else {
-      listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf))).map(([wk, sp]) => {
+      listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf)) && matchesQuery(sp)).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
         const specBits = [['対人火力', sp.softAttack], ['対装甲火力', sp.hardAttack], ['防御', sp.defense], ['装甲', sp.armor], ['対空', sp.airAttack], ['沿岸火力', sp.coastalAttack], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}${procLabel(sp)}<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div></div></div>`;
@@ -794,13 +814,10 @@
       ? '該当カテゴリーの開発済み・配備済み兵器はありません（技術・戦訓ツリーでの開発完了後に掲載されます）。'
       : '該当カテゴリーで識別済みの敵兵器はありません（偵察・交戦での識別後に掲載されます）。';
 
-    const q = (catalogState.query || '').trim();
-    if (q) {
-      const tmp = document.createElement('div'); tmp.innerHTML = listHtml;
-      listHtml = Array.from(tmp.children).filter((el) => el.textContent.includes(q)).map((el) => el.outerHTML).join('');
-    }
     body.innerHTML = `<div class="cat-sticky-nav"><div style="padding:4px 2px;"><input id="cat-search" type="search" placeholder="名称で検索（例: 大和、零戦）" value="${q.replace(/"/g, '&quot;')}" style="width:100%;background:#0f263d;border:1px solid #356d9c;color:#e2f2ff;border-radius:4px;padding:6px 8px;font-size:12px;"></div>` + `<div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
-      `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上兵器</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
+      (catalogState.category === 'ships'
+        ? `<div style="font-size:10px;color:#8fb7d9;padding:0 2px 4px;">艦影は表示年代（${gameState?.eraYear || 1942}年）の姿です。電探などの装備は年代で変わります。</div>` : '')
+      + `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上兵器</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
     const searchEl = $('cat-search');
     if (searchEl) searchEl.oninput = () => { catalogState.query = searchEl.value; const pos = searchEl.selectionStart; renderCatalogModal(gameState); const el2 = $('cat-search'); if (el2) { el2.focus(); el2.setSelectionRange(pos, pos); } };
     bindAll(body, 'data-cat-side', (v) => { catalogState.sideMode = v; renderCatalogModal(gameState); });

@@ -200,7 +200,14 @@
     let art = '';
     if (e.kind === 'ship' && window.SolomonShipParametricArt?.renderSvg) {
       try {
-        art = `<div class="enc-art">${window.SolomonShipParametricArt.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec })}</div>`;
+        // 兵器図鑑は単艦表示なので詳細モード。電探は見出しの表示年代
+        // （艦級の掲載年）で切り替える（1935年掲載艦に電探を描かない）。
+        // 掲載年の姿であることを図の下に明示する。
+        const artYear = e.year || 1935;
+        const artYearLabel = !e.year ? '初期配備（1935年）'
+          : e.year <= 1935 ? '1935年以前（掲載年）' : `${e.year}年（掲載年）`;
+        art = `<div class="enc-art">${window.SolomonShipParametricArt.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec, year: artYear, detail: 'full' })}`
+          + `<div class="enc-art-caption">艦影は${artYearLabel}の姿です。電探などの装備は年代によって変わります（識別図譜では表示年代の姿になります）。</div></div>`;
       } catch (err) { art = ''; }
     }
     const rows = specRows(e).map(([k, v]) => `<div class="enc-spec-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');

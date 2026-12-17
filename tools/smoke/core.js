@@ -1126,13 +1126,14 @@ try {
     const nagato = d('nagato_bb'), kaga = d('kaga_cv'), akagi = d('akagi_cv');
     const nagatoArt = silUi.buildShipCatalogArt('bb', 'nagato_bb', '長門型戦艦');
     const kagaArt = silUi.buildShipCatalogArt('cv', 'kaga_cv', '加賀型正規空母（近代化改装後）');
-    // 全艦級: 日本空母は甲板上煙突なし（side/island/underdeck/folded）、電探は1941年以降のみ
+    // 全艦級: 日本空母は甲板上煙突なし（side/island/underdeck/folded）、電探は国別実用化年以降のみ
     const jpCvOk = Object.entries(silClasses).filter(([, sc]) => sc.owner === 'JP' && sc.role === 'CV')
       .every(([k, sc]) => { const p = art.deriveParams(sc.layout, k, sc);
         return ['side', 'island', 'folded'].includes(p.funnelStyle); });
+    // 電探は陣営×艦種別の実用化年以降のみ（掲載年で判定）
     const radarOk = Object.entries(silClasses).every(([k, sc]) => {
       const p = art.deriveParams(sc.layout, k, sc);
-      return !p.radar || (sc.build?.minYear || 1935) >= 1941; });
+      return !p.radar || (p.radarFromYear != null && p.year >= p.radarFromYear); });
     return nagato.funnels === 2 && nagato.funnelStyle === 'straight' && nagato.bridge === 'pagoda'
       && JSON.stringify(nagato.turrets) === '[2,2]' && nagato.calibre === 41 && nagato.barrels === 2
       && nagatoArt.includes('data-funnels="2"') && nagatoArt.includes('data-bridge="pagoda"')
@@ -1193,9 +1194,10 @@ try {
       && heavyFire.includes('data-damage="2"') && heavyFire.includes('data-fire="1"')
       && heavyFire.includes('data-ship-damage-overlay="2"') && heavyFire.includes('data-ship-fire-overlay="1"')
       && floodHeavy.includes('data-damage="2"')
-      && recovered === normal
+      && recovered.replace(/u[0-9a-z]+/g, 'U') === normal.replace(/u[0-9a-z]+/g, 'U')
       && catalog.includes('data-damage="0"') && !catalog.includes('data-ship-damage-overlay')
-      && hit === silUi.buildShipDetailArt('ca', mk(85), '高雄型重巡');
+      && hit.replace(/u[0-9a-z]+/g, 'U')
+        === silUi.buildShipDetailArt('ca', mk(85), '高雄型重巡').replace(/u[0-9a-z]+/g, 'U');
   })(), '');
   check('被弾・大破判定が状態表示と一致し異常値・煙のはみ出しがない', (() => {
     const shipApi = globalThis.SolomonShips;
@@ -1251,6 +1253,120 @@ try {
     return allGrounded && takao.length === 5 && superfiring.length === 2
       && nagato.length === 4 && nelson.length === 3;
   })(), '');
+  check('艦影第3版・電探の陣営×艦種判定/改装検証/不可視二重なし/軽量予算', (() => {
+    const art = globalThis.SolomonShipParametricArt;
+    const render = (k, opts) => art.renderSvg(silClasses[k].layout, k, { spec: silClasses[k], ...opts });
+    const radarParts = (svg) => (svg.match(/data-part="radar"/g) || []).length;
+    const hasRadar = (svg) => svg.includes('data-radar="1"') && radarParts(svg) === 1;
+    const noRadar = (svg) => svg.includes('data-radar="0"') && radarParts(svg) === 0;
+    const R = (k, year, refits) => art.deriveParams(silClasses[k].layout, k, silClasses[k], null, { year, refits }).radar;
+    // 日本: 主力/巡1943、駆逐は性能値あり1943・一般1944、潜水1944、補助は性能値あり1943
+    const jpOk = !R('yamato_bb', 1942) && R('yamato_bb', 1943)
+      && !R('kagero_dd', 1943) && R('kagero_dd', 1944) && R('akizuki_dd', 1943)
+      && !R('i_boat_ss', 1943) && R('i_boat_ss', 1944) && !R('kohyoteki_ss', 1945)
+      && R('tp_aa_escort_ship', 1943) && !R('tp_transport', 1945)
+      && !R('shokaku_cv', 1935) && R('shokaku_cv', 1943);
+    // 米国主力1940・駆逐1941(性能値あり)-42・潜水1942、英国主力1940・駆逐護衛1941、豪1942
+    const usUkAuOk = !R('nc_bb', 1939) && R('nc_bb', 1940)
+      && R('benson_dd', 1941) && !R('clemson_dd', 1941) && R('clemson_dd', 1942)
+      && !R('gato_ss', 1941) && R('gato_ss', 1942)
+      && !R('uk_king_george_v_bb', 1939) && R('uk_king_george_v_bb', 1940)
+      && !R('uk_vw_dd', 1940) && R('uk_vw_dd', 1941) && R('uk_flower_corvette', 1941)
+      && !R('uk_s_ss', 1942) && R('uk_s_ss', 1943) && !R('uk_xe_midget', 1945)
+      && !R('au_county_ca', 1941) && R('au_county_ca', 1942) && R('au_bathurst_corvette', 1942);
+    // 蘭印原則なし・亡命1942-43・デロイテル等無装備、仏リシュリュー1941例外他1943、
+    // ソ連主力/巡1943・駆逐潜水1944、伊特殊潜航艇なし、タイ中国なし
+    const otherOk = !R('de_ruyter', 1942) && !R('de_ruyter', 1945) && !R('java_class', 1945)
+      && !R('admiralen_group1', 1945) && !R('tromp_class', 1942) && R('tromp_class', 1943)
+      && R('n_class_destroyer_nl', 1942) && !R('o21_class', 1942) && R('o21_class', 1943)
+      && !R('pelikaan', 1945)
+      && !R('richelieu_bb', 1940) && R('richelieu_bb', 1941)
+      && !R('suffren_ca', 1942) && R('suffren_ca', 1943)
+      && !R('kirov_ca', 1942) && R('kirov_ca', 1943)
+      && !R('leningrad_dd', 1943) && R('leningrad_dd', 1944)
+      && !R('maiale_ss', 1945) && !R('th_phra_ruang_dd', 1945) && !R('ninghai_cl', 1945);
+    // 改装検証: aa改装だけでは電探にならない。asw_upgrade は年代・陣営・艦種・
+    // 改装可否を満たす場合のみ前倒し（日本駆逐1943、哨戒艇1943）。
+    const refitOk = !R('kagero_dd', 1943, ['aa_1943']) && R('kagero_dd', 1943, ['asw_upgrade'])
+      && !R('kagero_dd', 1942, ['asw_upgrade']) && !R('kagero_dd', 1941, ['asw_upgrade'])
+      && !R('yamato_bb', 1941, ['asw_upgrade']) && !R('i_boat_ss', 1943, ['asw_upgrade'])
+      && !R('de_ruyter', 1943, ['asw_upgrade']) && !R('th_phra_ruang_dd', 1945, ['asw_upgrade'])
+      && R('pb_patrol', 1943, ['asw_upgrade']) && !R('pb_patrol', 1945, [])
+      && !R('clemson_dd', 1941, ['asw_upgrade']) && R('clemson_dd', 1942, ['asw_upgrade']);
+    // 全389艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
+    // （不可視9件・二重描画の再発防止）。軽量予算も全艦級で検証。
+    const years = [1935, 1940, 1941, 1942, 1943, 1944, 1945];
+    let lightMaxBytes = 0, lightMaxElems = 0;
+    const allEraOk = years.every((year) => Object.entries(silClasses).every(([k, sc]) => {
+      const lay = sc.role === 'CS' ? 'cs' : sc.layout;
+      return ['light', 'full'].every((detail) => {
+        const svg = art.renderSvg(lay, k, { spec: sc, year, detail });
+        const flagged = svg.includes('data-radar="1"');
+        if (detail === 'light' && year === 1945) {
+          lightMaxBytes = Math.max(lightMaxBytes, svg.length);
+          lightMaxElems = Math.max(lightMaxElems, (svg.match(/<[a-zA-Z][^>]*>/g) || []).length);
+          if (art.lightBudget.forbidden.some((f) => svg.includes(f))) return false;
+        }
+        return flagged === (radarParts(svg) === 1)
+          && (year !== 1935 || !flagged)
+          && !/NaN|undefined/.test(svg);
+      });
+    }));
+    const budgetOk = lightMaxBytes <= art.lightBudget.maxBytes
+      && lightMaxElems <= art.lightBudget.maxElements;
+    // 不可視だった艦級・二重だった艦級の明示確認
+    const visibleOk = ['akagi_3deck_cv', 'kaga_3deck_cv', 'lsv_kumanomaru',
+      'au_bathurst_corvette', 'rin_bangor_ms', 'rin_bathurst_corvette',
+      'rin_river_ff', 'uk_glen_lsi', 'uk_lst2', 'av_kamikawa', 'akitsushima_av']
+      .every((k) => hasRadar(render(k, { year: 1945, detail: 'light' }))
+        && hasRadar(render(k, { year: 1945, detail: 'full' })));
+    // 第3版要素と軽量/詳細分離、詳細の反射フィルタは水線下帯に限定
+    const full = render('yamato_bb', { year: 1943, detail: 'full' });
+    const light = render('yamato_bb', { year: 1943, detail: 'light' });
+    const v3Ok = full.includes('data-visual="v3"') && full.includes('data-part="sea-reflection"')
+      && full.includes('feTurbulence') && full.includes('filterUnits="userSpaceOnUse"')
+      && full.includes('y="128"') && full.includes('height="42"')
+      && light.includes('data-part="sea-reflection"')
+      && art.lightBudget.forbidden.every((f) => !light.includes(f))
+      && light.length < full.length && full.includes('data-year="1943"');
+    // 艦種別除外: 潜水艦に反射なし、空母甲板下・油槽船に舷窓列なし、
+    // 損傷時は航跡なし・炎煙は反射グループ外
+    const sub = render('i_boat_ss', { year: 1945, detail: 'full' });
+    const dmg = render('takao_ca', { year: 1943, detail: 'full', damageStage: 2, fire: true, trimDeg: 2, sinkRatio: 0.5 });
+    const exclusionOk = !sub.includes('data-part="sea-reflection"')
+      && !render('shokaku_cv', { year: 1945, detail: 'light' }).includes('stroke-dasharray="0.1 15"')
+      && !render('ao_high_speed', { year: 1945, detail: 'full' }).includes('r="1.5"')
+      && render('yamato_bb', { year: 1945, detail: 'full' }).includes('r="1.5"')
+      && dmg.indexOf('data-ship-fire-overlay') > dmg.indexOf('id="ship-')
+      && dmg.includes('data-ship-damage-smoke="2"');
+    // 呼び出し側配線とフォールバック（旧シルエットは年代によらず電探なし）
+    const cat1935 = silUi.buildShipCatalogArt('bb', 'yamato_bb', '大和型戦艦', { year: 1935 });
+    const cat1943 = silUi.buildShipCatalogArt('bb', 'yamato_bb', '大和型戦艦', { year: 1943 });
+    const detailRefit = silUi.buildShipDetailArt('dd',
+      { classKey: 'kagero_dd', parts: [{ hp: 100, fire: 0, flood: 0 }], mods: ['asw_upgrade'] },
+      '陽炎型駆逐艦', null, { year: 1943 });
+    const legacy = silUi.buildLegacySilhouette('bb_us', 'iowa_bb', { year: 1945 });
+    const wiringOk = noRadar(cat1935) && hasRadar(cat1943)
+      && cat1943.includes('data-art-detail="light"') && !cat1943.includes('data-ship-damage-overlay')
+      && hasRadar(detailRefit) && detailRefit.includes('data-art-detail="full"')
+      && legacy.includes('data-radar="0"') && legacy.includes('data-year="1945"')
+      && !legacy.includes('data-part="radar"');
+    // ID一意性: 同じ艦影を2回描いてもIDが重ならず、反射参照が自艦を指す
+    const pair = [render('yamato_bb', { year: 1943 }), render('yamato_bb', { year: 1943 })];
+    const ids = pair.flatMap((svg) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    const idOk = new Set(ids).size === ids.length
+      && pair.every((svg) => {
+        const shipId = (svg.match(/<g id="(ship-[^"]+)"/) || [])[1];
+        return shipId && svg.includes(`href="#${shipId}"`);
+      });
+    // 兵器図鑑: 掲載年の姿である旨を明示
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const yamatoEntry = enc?.collectEntries?.().find((e) => e.kind === 'ship' && e.key === 'yamato_bb');
+    const encOk = !!yamatoEntry && enc.detailHtml(yamatoEntry).includes('掲載年')
+      && enc.detailHtml(yamatoEntry).includes('の姿です');
+    return jpOk && usUkAuOk && otherOk && refitOk && allEraOk && budgetOk
+      && visibleOk && v3Ok && exclusionOk && wiringOk && idOk && encOk;
+  })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）
     if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
@@ -1259,7 +1375,8 @@ try {
     return html.includes('data-ship-art="parametric"') && html.includes('data-class-key="hosho_cv"')
       && html.includes('右舷3本の倒伏煙突') && html.includes('hull-diagram')
       && html.includes('鳳翔型軽空母') && !html.includes('data:image/')
-      && again === silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母');
+      && again.replace(/u[0-9a-z]+/g, 'U')
+        === silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母').replace(/u[0-9a-z]+/g, 'U');
   })(), (els['catalog-body']?.innerHTML || '').slice(0, 120));
   let createdModal = null;
   global.document.createElement = () => (createdModal = fakeEl());

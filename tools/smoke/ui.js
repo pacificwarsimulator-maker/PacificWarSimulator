@@ -47,12 +47,22 @@ module.exports = async (ctx) => {
       .map(([attr]) => attr);
     check('UI対応: 許容リストのdata属性は理由・描画・dataset読取が実在する',
       staleAllow.length === 0, staleAllow.join(','));
-    // 艦影メタデータ（表示専用）: ship-parametric-art.js の中だけで描画される属性に限る。
+    // 艦影メタデータ（表示専用）: ship-parametric-art.js と、フォールバック
+    // 旧シルエット（tactical-modals.js の data-year/data-radar/
+    // data-legacy-silhouette）の中だけで描画される属性に限る。
     // 他ファイルやHTMLでも描画されるようになったら通常の配線チェック対象に戻る。
     const shipSrc = src['ship-parametric-art.js'] || '';
+    const legacyMeta = ['data-year', 'data-radar', 'data-legacy-silhouette'];
     const otherSrc = Object.entries(src).filter(([f]) => f !== 'ship-parametric-art.js').map(([, s]) => s).join('\n');
-    const shipMetaOnly = new Set([...shipSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1])
-      .filter((a) => !otherSrc.includes(`${a}=`) && !htmlSrc.includes(`${a}=`)));
+    const nonArtSrc = Object.entries(src)
+      .filter(([f]) => !['ship-parametric-art.js', 'tactical-modals.js'].includes(f))
+      .map(([, s]) => s).join('\n');
+    const shipMetaOnly = new Set([
+      ...[...shipSrc.matchAll(/(data-[a-z0-9-]+)=/g)].map((m) => m[1])
+        .filter((a) => !otherSrc.includes(`${a}=`) && !htmlSrc.includes(`${a}=`)),
+      ...legacyMeta.filter((a) => (src['tactical-modals.js'] || '').includes(`${a}=`)
+        && !nonArtSrc.includes(`${a}=`) && !htmlSrc.includes(`${a}=`))
+    ]);
     const unbound = [...rendered].filter((a) => !bound.has(a) && !(a in DATA_ATTR_ALLOW) && !shipMetaOnly.has(a));
     check('UI対応: 描画されるdata属性はすべて配線先がある（到達不能ボタンなし）', unbound.length === 0, unbound.join(','));
     // 属性名を引数で渡す描画箇所だけを paramRendered とする（bindAll引数は除外）。

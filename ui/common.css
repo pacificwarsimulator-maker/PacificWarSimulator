@@ -279,7 +279,7 @@ canvas:active { cursor: grabbing; }
 .cat-subtabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .cat-subtab { flex: 1; min-width: 40px; padding: 3px 4px; border-radius: 4px; border: 1px solid #23496b; background: #091b2e; color: #9bc0e0; font-size: 9.5px; font-weight: bold; text-align: center; touch-action: manipulation; }
 .cat-subtab.active { background: #163d61; border-color: #5cc8ff; color: #e6f7ff; }
-.cat-entry { background: rgba(6, 16, 28, 0.88); border: 1px solid #1e4366; border-radius: 6px; padding: 7px 8px; margin-bottom: 7px; }
+.cat-entry { background: rgba(6, 16, 28, 0.88); border: 1px solid #1e4366; border-radius: 6px; padding: 7px 8px; margin-bottom: 7px; content-visibility: auto; contain-intrinsic-size: auto 340px; }
 .cat-entry-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-bottom: 1px dashed rgba(64,126,178,0.35); padding-bottom: 4px; margin-bottom: 5px; }
 .intel-pill { font-size: 9.5px; padding: 1px 6px; border-radius: 3px; font-weight: bold; background: #102a44; border: 1px solid #356d9c; color: #91d5ff; white-space: nowrap; }
 .intel-pill.lv2 { background: #2b2109; border-color: #d48806; color: #ffe58f; }
@@ -403,6 +403,7 @@ canvas:active { cursor: grabbing; }
 .wiki-toc-item.enc-item.active { background: rgba(23,73,120,0.55); color: #fff3c4; }
 .enc-art { background: #0a1420; border: 1px solid #1e4366; border-radius: 6px; padding: 4px; margin-bottom: 7px; overflow: hidden; }
 .enc-art svg { display: block; width: 100%; height: auto; }
+.enc-art-caption { font-size: 10px; color: #8fb7d9; margin-top: 4px; }
 .enc-detail h4 { margin: 9px 0 3px; font-size: 11.5px; color: #ffd166; }
 .enc-lead { font-size: 12px !important; color: #eaf4ff !important; }
 .enc-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 3px 10px; }
