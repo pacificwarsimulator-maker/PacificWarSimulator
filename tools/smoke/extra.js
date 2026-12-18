@@ -211,9 +211,19 @@ try {
       autoConvoys: stS2.autoConvoys, landConvoys: stS2.landConvoys, aidRoutes: stS2.aidRoutes, playerSide: 'JP',
       eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: {},
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
-    const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
+    // 数値は0.001pxへ丸めてからハッシュ化する（2026-12-19 CI失敗の教訓）。
+    // 描画座標は Math.cos（投影のCOS_REF）・Math.sinハッシュ（海岸線ゆらぎ）等の
+    // 超越関数由来で、実装の最終ビット差がエンジン版（CI Node 20 / ローカル Node 24）で
+    // 異なりうる。生の倍精度値をそのままJSON化すると、コール列が同一（20,510件）でも
+    // ハッシュだけがずれてCIが落ち続ける。丸め後の k/1000 はIEEEで正しく丸められ
+    // 環境によらず同一になり、0.001px超の描画変化は従来どおり検出できる。
+    // 量子を0.01以上に粗くしないこと: 38.475 のような10進格子値が丸め境界に
+    // ちょうど乗り、微小差で反転して逆に不安定になる（実測で確認）。
+    const normalize = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 + 0
+      : Array.isArray(v) ? v.map(normalize) : v);
+    const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '02b1c0cdf46899efdc02da2f2c4a6c44ba8f6714c948c8ef856338e22a61f9f9', `hash=${hash} calls=${log.length}`); // 321拠点（木浦・宮古島・石垣島追加で本土ビュー描画が変化）
+      hash === '9f89539aec30093950bddf5775f4eceeb0f80bfc65e56db43ad5fb208ec4a0b4', `hash=${hash} calls=${log.length}`); // 321拠点・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
