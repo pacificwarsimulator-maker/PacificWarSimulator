@@ -171,6 +171,7 @@
     const freshMap = new Map(freshBases.map((fb) => [fb.id, fb]));
     const existingIds = new Set(st.bases.map((b) => b.id));
     const oldHanoiPortLv = st.bases.find((b) => b.id === 'hanoi')?.portLv || 0; // 内陸化クランプ前に旧集約港Lvを保持
+    const oldBeipingPortLv = st.bases.find((b) => b.id === 'beiping')?.portLv || 0; // 天津分割前の集約港Lv
 
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
@@ -199,7 +200,7 @@
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, waypoints: [...(rt.waypoints || [])] }); });
-        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -253,14 +254,17 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|cam_ranh','cam_ranh|saigon'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|alor_setar','alor_setar|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|cam_ranh','cam_ranh|saigon'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
       'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
       'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
-      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'] };
+      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'],
+      // 拠点拡充第1段階（299→311）の路線分割引き継ぎ
+      'shanhaiguan|beiping': ['shanhaiguan|tianjin','tianjin|beiping'], 'beiping|jinan': ['tianjin|jinan'],
+      'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { if (!st.historical.railways[nid]) { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid); st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec }; } });
@@ -337,6 +341,45 @@
         else if (q.kind === 'baseExpansion' && q.expansionKind === 'airfield' && q.baseId === 'saigon' && sg) { q.targetLv = (sg.airbaseLv || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); }
       });
     }
+    // 拠点拡充第1段階: 資源の実産地移転（総量不変、投資超過分は移転元に残る）。
+    // クアラルンプール鉄鉱→クアンタン（東海岸）、シンガポール・ボーキサイト→クアラルンプール（ジョホール）、
+    // マニラ鉄鉱→レガスピ（ビコール）、パレンバン・ボーキサイト→ビンタン島。
+    // オハ油田は集約元が無いため、ニコラエフスク民需工場1を相殺として差し引く（工業総量不変）。
+    [['kuala_lumpur', 'kuantan', 'ironMine'], ['singapore', 'kuala_lumpur', 'bauxiteMine'],
+     ['manila', 'legazpi', 'ironMine'], ['batavia', 'bintan', 'bauxiteMine'],
+     ['nikolaevsk', 'okha', 'civilianFactory']].forEach(([fromId, toId, key]) => {
+      const from = st.bases.find((x) => x.id === fromId);
+      const toExisting = st.bases.find((x) => x.id === toId);
+      if (!from?.industry || (from.industry[key] || 0) <= 0) return;
+      const toMissing = !existingIds.has(toId);
+      // 移転先が既に当該施設を持つ現行セーブでは触らない（プレイヤー投資を消さない）
+      if (!toMissing && (toExisting?.industry?.[key] || 0) > 0) return;
+      if (!toMissing && toId === 'okha') return; // 相殺は補完時のみ
+      from.industry[key] -= 1;
+      const dmg = from.industryDamage?.[key] || 0;
+      const toBase = toMissing ? freshMap.get(toId) : toExisting;
+      if (dmg > 0) { const move = Math.min(dmg, 1); from.industryDamage[key] = dmg - move; if (toBase) { toBase.industryDamage = toBase.industryDamage || {}; toBase.industryDamage[key] = (toBase.industryDamage[key] || 0) + move; } }
+      if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + 1; recalculateBaseIndustrialCapacity(toBase); }
+      if (from.resourceCaps?.[key]) from.resourceCaps[key] = from.industry[key];
+      recalculateBaseIndustrialCapacity(from);
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; } });
+    });
+    // 拠点拡充第1段階: 集約飛行場・港の分割（純増防止）と工事・船団・停泊の付け替え
+    [['bandung', 'jakarta', 2], ['alor_setar', 'penang', 1], ['tianjin', 'beiping', 2]].forEach(([newId, aggId, refAir]) => {
+      if (existingIds.has(newId)) return;
+      const agg = st.bases.find((x) => x.id === aggId);
+      if (agg && (agg.airbaseLv || 0) > refAir) agg.airbaseLv -= 1;
+      (st.facilityQueue || []).forEach((q) => {
+        if (q.kind === 'baseExpansion' && q.expansionKind === 'airfield' && q.baseId === aggId && agg) { q.targetLv = (agg.airbaseLv || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); }
+      });
+    });
+    if (!existingIds.has('tianjin')) {
+      const tjFresh = freshMap.get('tianjin');
+      if (tjFresh && oldBeipingPortLv > (tjFresh.portLv || 0)) tjFresh.portLv = oldBeipingPortLv;
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'beiping') { q.baseId = 'tianjin'; q.baseShort = '天津'; q.targetLv = Math.max(4, oldBeipingPortLv + 1); if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); } });
+      (st.autoConvoys || []).forEach((ac) => { if (ac.fromBaseId === 'beiping') ac.fromBaseId = 'tianjin'; if (ac.toBaseId === 'beiping') ac.toBaseId = 'tianjin'; });
+      (st.fleets || []).forEach((f) => { if (f.dockedBaseId === 'beiping') { f.dockedBaseId = 'tianjin'; const b = freshMap.get('tianjin'); if (b) { f.lat = b.lat; f.lon = b.lon; } } });
+    }
     // 仏印分割: 自動船団の端点を内陸・河川港から外港へ付け替える（旧セーブのみ）
     (st.autoConvoys || []).forEach((ac) => {
       if (!existingIds.has('haiphong')) { if (ac.fromBaseId === 'hanoi') ac.fromBaseId = 'haiphong'; if (ac.toBaseId === 'hanoi') ac.toBaseId = 'haiphong'; }
@@ -360,7 +403,11 @@
       ['sarmi_wakde', 'sorong', true], ['aitape', 'wewak', true], ['finschhafen', 'lae', true], ['kiriwina', 'milne_bay', true], ['merauke', 'kupang', true], ['green_island', 'bougainville', true], ['emirau', 'kavieng', true], ['vella_lavella', 'new_georgia', true], ['abemama', 'tarawa', true], ['peleliu', 'palau', true],
       ['yenangyaung', 'rangoon', true], ['pekanbaru', 'medan', true], ['kalewa', 'mandalay', true], ['kuantan', 'kuala_lumpur', true], ['pattani', 'bangkok', true], ['tavoy', 'moulmein', true], ['aparri', 'manila', true], ['tacloban', 'cebu', true], ['semarang', 'jakarta', true], ['bali', 'soerabaja', true],
       // 仏印分割2件（セメント工場移転は上の移行で総量を合わせ、工業は保持する）
-      ['haiphong', 'hanoi', true], ['cam_ranh', 'saigon', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['haiphong', 'hanoi', true], ['cam_ranh', 'saigon', true],
+      // 拠点拡充第1段階12件（資源移転・オハ相殺は上の移行で総量を合わせ、工業は保持する）
+      ['sanya', 'guangzhou', true], ['haikou', 'guangzhou', true], ['taipei', 'takao_tw', true], ['tianjin', 'beiping', true],
+      ['okha', 'nikolaevsk', true], ['bandung', 'jakarta', true], ['bintan', 'batavia', true], ['alor_setar', 'penang', true],
+      ['sabang', 'medan', true], ['jolo', 'zamboanga', true], ['chittagong', 'calcutta', true], ['dimapur', 'calcutta', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -384,8 +431,10 @@
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
           });
           let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
-          // 差引は同国の初期守備のみ（駐留・占領中の他国部隊から引かない）
-          (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && u.owner === freshNew.owner).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
+          // 差引は新拠点守備と同国の初期守備のみ（天津の支那駐屯軍のように所有国と守備国が異なる分割にも対応）
+          const deductOwners = new Set((freshNew.groundUnits || []).map((u) => u.owner));
+          if (!deductOwners.size) deductOwners.add(freshNew.owner);
+          (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && deductOwners.has(u.owner)).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
             const take = Math.min(deduct, u.manpower || 0); u.manpower -= take; deduct -= take;
             if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take);
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.max(0, u.garrisonBaseEst - take);
@@ -398,7 +447,7 @@
             (freshNew.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([k, v]) => { equipWant[k] = (equipWant[k] || 0) + v; }));
             Object.entries(equipWant).forEach(([k, want]) => {
               let rest = want;
-              (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && u.owner === freshNew.owner).forEach((u) => {
+              (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && deductOwners.has(u.owner)).forEach((u) => {
                 if (rest <= 0 || !u.equipment?.[k]) return;
                 const take = Math.min(rest, u.equipment[k]); u.equipment[k] -= take; rest -= take;
                 if (u.equipment[k] <= 0) delete u.equipment[k];

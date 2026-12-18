@@ -78,8 +78,8 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが620KB未満で元状態を変更しない（299拠点。実保存はgzip圧縮）',
-    rawS.length < 620000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+  check('セーブ差分保存: 初期セーブが650KB未満で元状態を変更しない（311拠点。実保存はgzip圧縮）',
+    rawS.length < 650000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
   const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];
@@ -87,7 +87,7 @@ try {
     shipB.parts.length === shipS.parts.length && shipB.parts[0].hp === 42 && shipB.parts[0].fire === 1
     && (!shipS.parts[1] || shipB.parts[1].flood === 2) && !!shipB.parts[0].label
     && backS.fleets.flatMap((f) => f.ships || []).every((sh) => Array.isArray(sh.parts) && sh.parts.length > 0)
-    && backS.bases.length === 299 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
+    && backS.bases.length === 311 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
   const smapS = globalThis.SolomonStrategicMap;
   const jpFleet = stS.fleets.find((f) => f.owner === 'JP');
   const farFleet = { owner: 'US', lat: 0, lon: -150, ships: [{ sunk: false }] };
@@ -213,7 +213,7 @@ try {
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
     const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '30ee91f007c08aaf5b4d48e4c4d46644c086e9532228b8b25924de7e5e08bd17', `hash=${hash} calls=${log.length}`);
+      hash === '6db722359c2d41ca8c9563378586c647d527976067b792201016a8a28caea854', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -431,8 +431,9 @@ try {
   const smoothedEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
   for (let i = 0; i < 40; i++) globalThis.SolomonHistorical.processGarrisonGrowth(stG, []);
   const afterEst = (batavia.groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
+  const bandungEst = (stG.bases.find((b) => b.id === 'bandung').groundUnits || []).reduce((a, u) => a + (u.establishment || 0), 0);
   check('守備成長: jakartaは平滑化しつつ15,000を超えず到達する',
-    smoothedEst > beforeEst && smoothedEst < 15000 && afterEst <= 15000 && afterEst >= 13000, // スマラン分割で初期9,100へ減算済み
+    smoothedEst > beforeEst && smoothedEst < 15000 && afterEst <= 15000 && afterEst + bandungEst >= 13000, // バンドン分割で初期6,600+2,500
     `${beforeEst}->${smoothedEst}->${afterEst}`);
   const sing = stG.bases.find((b) => b.id === 'singapore');
   check('守備成長: 前進派遣が編成ジョブ経由で開始される',
@@ -463,7 +464,7 @@ try {
       && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 45000,
       JSON.stringify(estBy));
     check('守備配分: 首都集中を緩め油田・前線へ寄せる',
-      baseEst('jakarta') <= 15000 && baseEst('batavia') >= 2500 && baseEst('bangkok') <= 14000
+      baseEst('jakarta') <= 15000 && baseEst('batavia') + baseEst('bintan') >= 2500 && baseEst('bangkok') <= 14000
       && baseEst('hat_yai') + baseEst('songkhla') + baseEst('prachuap') + baseEst('chumphon') >= 1500 && baseEst('singapore') >= 5500 && baseEst('manila') + baseEst('clark') + baseEst('lingayen') >= 5500,
       JSON.stringify({ jakarta: baseEst('jakarta'), palembang: baseEst('batavia'), bangkok: baseEst('bangkok'), hatYai: baseEst('hat_yai'), singapore: baseEst('singapore'), manila: baseEst('manila') }));
     // 条件連動: 交戦中は追加動員、仏印は1940年6月以降無効
@@ -1671,20 +1672,20 @@ try {
   const header = cui.parseStoredHeader(enc.text);
   check('圧縮保存: gzip封筒に形式・版・圧縮方式・metaヘッダが付き大幅に縮む',
     enc.compression === 'gzip' && header.version === 1 && header.compression === 'gzip'
-    && header.kind === 'strategic-save' && header.meta.baseCount === 299
+    && header.kind === 'strategic-save' && header.meta.baseCount === 311
     && enc.storedChars < enc.rawChars * 0.2,
     JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
   const dec = await cui.decodeStoredPayload(enc.text);
   const restored = api.importStrategicSaveData(dec.text);
-  check('圧縮保存: 往復で拠点299件・外交状態・スコアが一致する',
-    dec.ok && restored.bases.length === 299
+  check('圧縮保存: 往復で拠点311件・外交状態・スコアが一致する',
+    dec.ok && restored.bases.length === 311
     && hist.isWarPair('JP', 'US', restored)
     && hist.strategicScore(restored, 'JP').total === scoreBefore,
     JSON.stringify({ bases: restored.bases.length, score: hist.strategicScore(restored, 'JP').total, scoreBefore }));
   // 旧形式: v3非圧縮・v2（ミラー付き）とも封筒なしで読める
   const legacyV3 = await cui.decodeStoredPayload(rawSave);
   check('圧縮保存: v3非圧縮セーブを旧形式として読み込める',
-    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 299);
+    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 311);
   const v2obj = JSON.parse(rawSave);
   v2obj.saveFormatVersion = 2;
   v2obj.diplomacy = { US: { relation: -100 } };
@@ -1693,7 +1694,7 @@ try {
   const legacyV2 = await cui.decodeStoredPayload(JSON.stringify(v2obj));
   const restoredV2 = api.importStrategicSaveData(legacyV2.text);
   check('圧縮保存: v2以前のセーブ（外交ミラー付き）も読み込める',
-    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 299 && hist.isWarPair('JP', 'US', restoredV2));
+    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 311 && hist.isWarPair('JP', 'US', restoredV2));
   // フォールバック: CompressionStream が無い環境では非圧縮封筒で保存・読込できる
   const savedCS = globalThis.CompressionStream;
   globalThis.CompressionStream = undefined;

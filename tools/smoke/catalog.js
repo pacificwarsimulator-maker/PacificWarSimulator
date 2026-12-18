@@ -1574,7 +1574,7 @@ try {
   check('南方拠点拡充: 蘭印9・英領10・仏印3・タイ4・フィリピン6が実在し所有者が正しい',
     NEW_NL.every((id) => byId.get(id)?.owner === 'NL') && NEW_UK.every((id) => byId.get(id)?.owner === 'UK')
     && NEW_FR.every((id) => byId.get(id)?.owner === 'FR') && NEW_TH.every((id) => byId.get(id)?.owner === 'TH')
-    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 299,
+    && NEW_US.every((id) => byId.get(id)?.owner === 'US') && st.bases.length === 311,
     `bases=${st.bases.length}`);
   check('南方拠点拡充: 新拠点に地形・守備隊と陸路または海路接続がある',
     NEW_SOUTH.every((id) => { const b = byId.get(id);
@@ -1586,12 +1586,12 @@ try {
       return sum('NL', 'oilField') === 10 && sum('NL', 'bauxiteMine') === 1
         && byId.get('batavia').industry.oilField === 5 && byId.get('tarakan').industry.oilField === 1
         && byId.get('balikpapan').industry.oilField === 2 && byId.get('medan').industry.refinery === 1
-        && byId.get('singapore').industry.ironMine === 0 && byId.get('kuala_lumpur').industry.ironMine === 1
+        && byId.get('singapore').industry.ironMine === 0 && byId.get('kuantan').industry.ironMine === 1 && byId.get('kuala_lumpur').industry.bauxiteMine === 1 && byId.get('singapore').industry.bauxiteMine === 0 && byId.get('bintan').industry.bauxiteMine === 1 && byId.get('batavia').industry.bauxiteMine === 0
         && byId.get('sorong').industry.oilField === 0; })(),
     `NL oil=${st.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0)}`);
   const railDefs = world.STRATEGIC_RAILWAYS;
   check('南方拠点拡充: マレー縦貫・ビルマ鉄道・仏印縦貫が新拠点を経由し直通が残っていない',
-    byId.get('hat_yai').landRoutes.some((r) => r.to === 'ipoh')
+    byId.get('hat_yai').landRoutes.some((r) => r.to === 'alor_setar') && byId.get('alor_setar').landRoutes.some((r) => r.to === 'ipoh') && !byId.get('hat_yai').landRoutes.some((r) => r.to === 'ipoh')
     && byId.get('mandalay').landRoutes.some((r) => r.to === 'lashio')
     && byId.get('da_nang').landRoutes.some((r) => r.to === 'cam_ranh') && byId.get('cam_ranh').landRoutes.some((r) => r.to === 'saigon')
     && !railDefs.some((r) => r.id === 'bangkok|singapore' || r.id === 'rangoon|lashio' || r.id === 'hanoi|saigon' || r.id === 'da_nang|saigon')
@@ -1649,7 +1649,7 @@ try {
       .reduce((a, b) => a + (b.groundUnits || []).filter((u) => u.owner === owner).reduce((x, u) => x + (u.manpower || 0), 0), 0);
     check('南方提案: 蘭印・仏印・タイ守備隊が1935年平時規模へ増強（動員総数は入れない）',
       totalMp('NL') === 26400 && totalMp('FR') === 25600 && totalMp('TH') === 16900
-      && byId.get('jakarta').groundUnits.reduce((a, u) => a + u.manpower, 0) === 9100
+      && byId.get('jakarta').groundUnits.reduce((a, u) => a + u.manpower, 0) + byId.get('bandung').groundUnits.reduce((a, u) => a + u.manpower, 0) === 9100
       && byId.get('hanoi').groundUnits.reduce((a, u) => a + u.manpower, 0) + byId.get('haiphong').groundUnits.reduce((a, u) => a + u.manpower, 0) === 11000
       && byId.get('bangkok').groundUnits.reduce((a, u) => a + u.manpower, 0) === 8400
       && byId.get('hat_yai').groundUnits.reduce((a, u) => a + u.manpower, 0) === 400,
@@ -1713,7 +1713,7 @@ try {
     && byId.get('bougainville').owner === 'AU' && byId.get('tulagi').owner === 'UK'
     && byId.get('noumea').owner === 'FR' && byId.get('hollandia').owner === 'NL'
     && byId.get('guam').owner === 'US' && byId.get('canton').owner === 'UK'
-    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 299,
+    && NEW_AU.every((id) => byId.get(id)?.owner === 'AU') && st.bases.length === 311,
     `bases=${st.bases.length}`);
   check('太平洋拠点拡充: 新拠点に地形・海路接続があり海路が双方向（パースは内陸化のため除外）',
     NEW_PAC.filter((id) => id !== 'perth').every((id) => { const b = byId.get(id);
@@ -1746,7 +1746,7 @@ try {
   check('太平洋拠点拡充: 旧セーブへ新拠点と海路が補完される（現行形式v3）',
     NEW_PAC.every((id) => rById.has(id)) && rById.get('saipan').routes.some((r) => r.to === 'tinian')
     && rById.get('pearl_harbor').routes.some((r) => r.to === 'johnston')
-    && restored.saveFormatVersion === 3 && restored.bases.length === 299,
+    && restored.saveFormatVersion === 3 && restored.bases.length === 311,
     `bases=${restored.bases.length}`);
   // 進行年セーブ: 周辺が日本支配なら新拠点も追随し敵拠点が湧かない
   const saved43 = JSON.parse(api.exportStrategicSaveData(st));
@@ -1822,9 +1822,9 @@ try {
   const NEW_HKM = [...NEW_HOME, ...NEW_KOR, ...NEW_MAN];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（299拠点）',
+  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（311拠点）',
     NEW_HOME.every((id) => byId.get(id)?.owner === 'JP') && NEW_KOR.every((id) => byId.get(id)?.owner === 'JP')
-    && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === 299,
+    && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === 311,
     `bases=${st.bases.length}`);
   check('本土朝鮮満州拡充: 全新拠点に地形・人口・陸路接続があり鉄道両端が実在',
     NEW_HKM.every((id) => { const b = byId.get(id);
@@ -1860,7 +1860,7 @@ try {
   check('本土朝鮮満州拡充: 旧セーブへ新拠点が補完され集約側が再同期される（現行形式v3）',
     NEW_HKM.every((id) => rById.has(id)) && rById.get('osaka').industry.steelWorks === 1
     && rById.get('kyoto').landRoutes.some((r) => r.to === 'osaka')
-    && restored.saveFormatVersion === 3 && restored.bases.length === 299,
+    && restored.saveFormatVersion === 3 && restored.bases.length === 311,
     `bases=${restored.bases.length}`);
 } catch (e) { check('本土朝鮮満州拠点拡充回帰', false, e.stack); }
 
@@ -1966,7 +1966,7 @@ try {
     const raw = api.exportStrategicSaveData(st);
     const restored = api.importStrategicSaveData(raw);
     check('本土朝鮮満州監査: セーブ容量が削減され往復で拠点・艦隊intelが再生成される',
-      raw.length < 1100000 && restored.bases.length === 299
+      raw.length < 1100000 && restored.bases.length === 311
       && restored.bases.every((b) => b.intel && typeof b.intel === 'object')
       && restored.fleets.every((f) => f.intel && typeof f.intel === 'object'),
       `bytes=${raw.length}`);
@@ -1982,10 +1982,10 @@ try {
   const NEW_IA = [...NEW_IND, ...NEW_AU2, ...NEW_NZ];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（299拠点）',
+  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（311拠点）',
     NEW_IND.every((id) => byId.get(id)?.owner === 'UK')
     && [...NEW_AU2, ...NEW_NZ].every((id) => byId.get(id)?.owner === 'AU')
-    && st.bases.length === 299, `bases=${st.bases.length}`);
+    && st.bases.length === 311, `bases=${st.bases.length}`);
   check('インド豪州拡充: 全新拠点に地形・陸路または海路接続があり両端が実在',
     NEW_IA.every((id) => { const b = byId.get(id);
       return b && b.battleTerrain && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0)
@@ -2017,8 +2017,8 @@ try {
   saved.bases = saved.bases.filter((b) => !NEW_IA.includes(b.id));
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('インド豪州拡充: 旧セーブへ新拠点が補完される（現行形式v3・299拠点）',
-    NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 299,
+  check('インド豪州拡充: 旧セーブへ新拠点が補完される（現行形式v3・311拠点）',
+    NEW_IA.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 311,
     `bases=${restored.bases.length}`);
   // 監査回帰: via符号・投影範囲・軌間・陸路順序・旧セーブ再同期/路線引き継ぎ
   const railDefsIA = world.STRATEGIC_RAILWAYS;
@@ -2069,9 +2069,9 @@ try {
   const NEW20 = [...Object.keys(NEW_PAC), ...Object.keys(NEW_SEA)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（299拠点）',
+  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（311拠点）',
     Object.entries({ ...NEW_PAC, ...NEW_SEA }).every(([id, o]) => byId.get(id)?.owner === o)
-    && st.bases.length === 299, `bases=${st.bases.length}`);
+    && st.bases.length === 311, `bases=${st.bases.length}`);
   check('拠点拡充1: 全新拠点tier3・工業ゼロ・地形明示・接続先実在・海路双方向',
     NEW20.every((id) => { const b = byId.get(id);
       return b.tier === 3 && Object.values(b.industry).every((v) => !v) && b.battleTerrain
@@ -2116,7 +2116,7 @@ try {
     && byId.get('bangkok').population === 57 && byId.get('hat_yai').population === 1 && byId.get('songkhla').population === 2
     && byId.get('manila').population === 56 && byId.get('rangoon').population === 35 && byId.get('akyab').population === 3
     && mp('saigon') + mp('cam_ranh') === 6800 && mp('bangkok') === 8400 && mp('hat_yai') === 400 && mp('rangoon') === 2600
-    && mp('ambon') === 1000 && mp('makassar') === 700 && mp('jakarta') === 9100
+    && mp('ambon') === 1000 && mp('makassar') === 700 && mp('jakarta') + mp('bandung') === 9100
     && st.bases.reduce((a, b) => a + Object.values(b.industry).reduce((x, y) => x + y, 0), 0) > 0
     && NEW20.every((id) => !Object.values(byId.get(id).industry).some((v) => v > 0)));
   // 旧セーブ補完: 新20拠点を除去し、旧直通路線状態を持たせて復元する
@@ -2131,8 +2131,8 @@ try {
   savedOld.bases.find((b) => b.id === 'bangkok').industry.civilianFactory = 4; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（299拠点）',
-    NEW20.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 299
+  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（311拠点）',
+    NEW20.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 311
     && rById.get('hat_yai').portLv === 0 && rById.get('saigon').population === 25
     && (rById.get('saigon').airUnits.potez_25 || 0) + (rById.get('phnom_penh').airUnits.potez_25 || 0) === 6
     && rById.get('phnom_penh').riverPort === true && rById.get('clark').portLv === 0
@@ -2425,7 +2425,7 @@ try {
   check('中国調達: 平時に輸入港経由で輸入兵器が納入される',
     (stProc.chinaProcurement.totals.import || 0) > 0, JSON.stringify(stProc.chinaProcurement.totals));
   const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'beiping', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'].includes(b.id)) b.owner = 'JP'; });
+  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'tianjin', 'qingdao', 'fuzhou', 'shantou', 'hangzhou'].includes(b.id)) b.owner = 'JP'; });
   for (let i = 0; i < 240; i++) transport.processChinaProcurement(stBlock, { year: 1938, month: 6 }, []);
   check('中国調達: 輸入港を全て失うと輸入納入が止まる',
     !(stBlock.chinaProcurement.totals.import > 0) && transport.chinaProcurementStatus(stBlock, { year: 1938, month: 6 }).importFactor === 0,
@@ -2946,13 +2946,13 @@ try {
   const NEW20B = [...Object.keys(NEW_PAC2), ...Object.keys(NEW_SEA2)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（299拠点）',
+  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（311拠点）',
     Object.entries({ ...NEW_PAC2, ...NEW_SEA2 }).every(([id, o]) => byId.get(id)?.owner === o)
-    && st.bases.length === 299, `bases=${st.bases.length}`);
+    && st.bases.length === 311, `bases=${st.bases.length}`);
   check('拠点拡充2: 全新拠点tier3・地形明示・接続先実在・海路双方向（工業はイェナンジャウン油田のみ）',
     NEW20B.every((id) => { const b = byId.get(id);
       return b.tier === 3 && b.battleTerrain
-        && (id === 'yenangyaung' ? b.industry.oilField === 1 : Object.values(b.industry).every((v) => !v))
+        && (id === 'yenangyaung' ? b.industry.oilField === 1 : id === 'kuantan' ? b.industry.ironMine === 1 : Object.values(b.industry).every((v) => !v))
         && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0)
         && (b.landRoutes || []).every((r) => byId.has(r.to))
         && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); }));
@@ -3002,12 +3002,12 @@ try {
     && !byId.get('moulmein').routes.some((r) => r.to === 'penang'));
   check('拠点拡充2: 人口・守備の総量相殺（集約側を分割分だけ減算）',
     byId.get('rangoon').population === 35 && byId.get('yenangyaung').population === 2
-    && byId.get('jakarta').population === 43 && byId.get('semarang').population === 20
+    && byId.get('jakarta').population + byId.get('bandung').population === 43 && byId.get('semarang').population === 20
     && byId.get('soerabaja').population === 33 && byId.get('bali').population === 2
     && byId.get('kiriwina').population === 1 && byId.get('kalewa').population === 0 && byId.get('mandalay').population === 15
     && byId.get('bangkok').population === 57 && byId.get('pattani').population === 1
-    && mp('rangoon') === 2600 && mp('jakarta') === 9100 && mp('soerabaja') === 7800
-    && mp('medan') === 1400 && mp('bangkok') === 8400 && mp('kuala_lumpur') === 600 && mp('manila') === 1200);
+    && mp('rangoon') === 2600 && mp('jakarta') + mp('bandung') === 9100 && mp('soerabaja') === 7800
+    && mp('medan') + mp('sabang') === 1400 && mp('bangkok') === 8400 && mp('kuala_lumpur') === 600 && mp('manila') === 1200);
   // 実経路: イェナンジャウン原油が鉄道網自動配分でラングーン精油所へ供給され続ける
   {
     const stOil = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -3040,9 +3040,9 @@ try {
   savedOld.bases.find((b) => b.id === 'jakarta').industry.civilianFactory = 5; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（299拠点）',
-    NEW20B.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 299
-    && rById.get('jakarta').population === 43 && rById.get('jakarta').industry.civilianFactory === 5
+  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（311拠点）',
+    NEW20B.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === 311
+    && rById.get('jakarta').population === 26 && rById.get('jakarta').industry.civilianFactory === 5
     && rById.get('yenangyaung').riverPort === true && rById.get('kalewa').canLand === false,
     `bases=${restored.bases.length}`);
   check('拠点拡充2: 油田・ミナス発見状態が二重化せず移転する（旧セーブ）',
@@ -3071,8 +3071,8 @@ try {
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const eq = (id, k) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.equipment?.[k] || 0), 0);
-  check('仏印分割: 299拠点・都市/外港の役割と1935年施設が史実整合',
-    st.bases.length === 299
+  check('仏印分割: 311拠点・都市/外港の役割と1935年施設が史実整合',
+    st.bases.length === 311
     && byId.get('hanoi').short === 'ハノイ' && byId.get('hanoi').portLv === 0 && byId.get('hanoi').routes.length === 0 && byId.get('hanoi').canLand === false && byId.get('hanoi').airbaseLv === 2
     && byId.get('haiphong').short === 'ハイフォン' && byId.get('haiphong').tier === 3 && byId.get('haiphong').portLv === 3 && byId.get('haiphong').airbaseLv === 0 && byId.get('haiphong').industry.cementPlant === 1
     && byId.get('saigon').short === 'サイゴン' && byId.get('saigon').tier === 2 && byId.get('saigon').portLv === 4 && byId.get('saigon').riverPort === true && byId.get('saigon').canLand === false && byId.get('saigon').airbaseLv === 2
@@ -3120,7 +3120,7 @@ try {
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
   const rMp = (id) => (rById.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   check('仏印分割: 旧セーブで座標・工業投資・使用権・艦隊・路線・工事が移行し純増しない',
-    restored.bases.length === 299 && rById.get('hanoi').lat === 21.03 && rById.get('saigon').lat === 10.78
+    restored.bases.length === 311 && rById.get('hanoi').lat === 21.03 && rById.get('saigon').lat === 10.78
     && rById.get('hanoi').portLv === 0 && rById.get('hanoi').industry.cementPlant === 1 && rById.get('haiphong').industry.cementPlant === 1
     && rById.get('haiphong').accessOwner === 'JP' && rById.get('cam_ranh').accessOwner === 'JP'
     && rMp('hanoi') + rMp('haiphong') === 11000 && rMp('saigon') + rMp('cam_ranh') === 6800
@@ -3176,5 +3176,119 @@ try {
   check('仏印分割: 現行セーブの使用権削除が再読込で復活しない',
     !restored2.bases.find((b) => b.id === 'haiphong').accessOwner && !restored2.bases.find((b) => b.id === 'cam_ranh').accessOwner);
 } catch (e) { check('仏印分割回帰', false, e.stack); }
+
+// 拠点拡充第1段階12件（299→311）回帰 2026-12-18
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const NEW12 = { sanya: 'CN', haikou: 'CN', taipei: 'JP', tianjin: 'CN', okha: 'SU', bandung: 'NL',
+    bintan: 'NL', alor_setar: 'UK', sabang: 'NL', jolo: 'US', chittagong: 'UK', dimapur: 'UK' };
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  check('拠点拡充S1: 12件が実在し1935年所有・tier3・港/飛行場が設計どおり（311拠点）',
+    st.bases.length === 311 && Object.entries(NEW12).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
+    && byId.get('sanya').portLv === 2 && byId.get('sanya').airbaseLv === 0
+    && byId.get('haikou').portLv === 2 && byId.get('haikou').airbaseLv === 0
+    && byId.get('taipei').portLv === 3 && byId.get('taipei').airbaseLv === 0
+    && byId.get('tianjin').portLv === 3 && byId.get('tianjin').airbaseLv === 2
+    && byId.get('okha').portLv === 2 && byId.get('okha').airbaseLv === 1 && byId.get('okha').industry.oilField === 1
+    && byId.get('bandung').portLv === 0 && byId.get('bandung').airbaseLv === 2 && byId.get('bandung').routes.length === 0 && byId.get('bandung').canLand === false
+    && byId.get('bintan').portLv === 2 && byId.get('bintan').industry.bauxiteMine === 1
+    && byId.get('alor_setar').portLv === 1 && byId.get('alor_setar').airbaseLv === 1
+    && byId.get('sabang').portLv === 3 && byId.get('sabang').airbaseLv === 0
+    && byId.get('jolo').portLv === 2 && byId.get('jolo').airbaseLv === 0
+    && byId.get('chittagong').portLv === 3 && byId.get('chittagong').airbaseLv === 0
+    && byId.get('dimapur').portLv === 0 && byId.get('dimapur').airbaseLv === 0 && byId.get('dimapur').canLand === false
+    && byId.get('beiping').portLv === 0 && byId.get('beiping').routes.length === 0 && byId.get('beiping').canLand === false);
+  check('拠点拡充S1: 人口・守備の総量相殺（集約側を分割分だけ減算）',
+    byId.get('guangzhou').population + byId.get('haikou').population + byId.get('sanya').population === 120
+    && byId.get('takao_tw').population + byId.get('taipei').population === 20
+    && byId.get('beiping').population + byId.get('tianjin').population === 150
+    && byId.get('nikolaevsk').population + byId.get('okha').population === 2
+    && byId.get('jakarta').population + byId.get('bandung').population === 43
+    && byId.get('batavia').population + byId.get('bintan').population === 11
+    && byId.get('penang').population + byId.get('alor_setar').population === 15
+    && byId.get('medan').population + byId.get('sabang').population === 7
+    && byId.get('zamboanga').population + byId.get('jolo').population === 5
+    && byId.get('calcutta').population + byId.get('chittagong').population + byId.get('dimapur').population === 150
+    && mp('guangzhou') + mp('haikou') + mp('sanya') === 10000
+    && mp('takao_tw') + mp('taipei') === 4500 && mp('beiping') + mp('tianjin') === 1800
+    && mp('nikolaevsk') + mp('okha') === 2500 && mp('jakarta') + mp('bandung') === 9100
+    && mp('batavia') + mp('bintan') === 1200 && mp('penang') + mp('alor_setar') === 1000
+    && mp('medan') + mp('sabang') === 1400 && mp('zamboanga') + mp('jolo') === 800
+    && mp('calcutta') + mp('chittagong') + mp('dimapur') === 7000);
+  check('拠点拡充S1: 資源移転3件＋ビンタン＋オハ相殺で工業総量が膨らまない',
+    byId.get('kuantan').industry.ironMine === 1 && !byId.get('kuala_lumpur').industry.ironMine
+    && byId.get('kuala_lumpur').industry.bauxiteMine === 1 && !byId.get('singapore').industry.bauxiteMine
+    && byId.get('legazpi').industry.ironMine === 1 && !byId.get('manila').industry.ironMine
+    && byId.get('bintan').industry.bauxiteMine === 1 && !byId.get('batavia').industry.bauxiteMine
+    && byId.get('okha').industry.oilField === 1 && !Object.values(byId.get('nikolaevsk').industry).some((v) => v > 0)
+    && ['sanya','haikou','taipei','tianjin','bandung','alor_setar','sabang','jolo','chittagong','dimapur']
+      .every((id) => !Object.values(byId.get(id).industry).some((v) => v > 0)));
+  check('拠点拡充S1: 実在接続（縦貫鉄道・北寧/津浦・マレー縦貫・アッサム鉄道）と旧直通の廃止',
+    byId.get('taipei').landRoutes.some((r) => r.to === 'takao_tw' && r.kind === 'railway' && r.gauge === 'narrow')
+    && byId.get('jakarta').landRoutes.some((r) => r.to === 'bandung' && r.kind === 'railway' && r.gauge === 'metre')
+    && byId.get('haikou').landRoutes.some((r) => r.to === 'sanya' && r.kind === 'road' && r.capacity <= 70)
+    && byId.get('shanhaiguan').landRoutes.some((r) => r.to === 'tianjin') && byId.get('tianjin').landRoutes.some((r) => r.to === 'beiping')
+    && byId.get('tianjin').landRoutes.some((r) => r.to === 'jinan')
+    && !byId.get('shanhaiguan').landRoutes.some((r) => r.to === 'beiping') && !byId.get('beiping').landRoutes.some((r) => r.to === 'jinan')
+    && byId.get('hat_yai').landRoutes.some((r) => r.to === 'alor_setar') && byId.get('alor_setar').landRoutes.some((r) => r.to === 'ipoh')
+    && !byId.get('hat_yai').landRoutes.some((r) => r.to === 'ipoh')
+    && byId.get('calcutta').landRoutes.some((r) => r.to === 'chittagong' && r.gauge === 'metre')
+    && byId.get('chittagong').landRoutes.some((r) => r.to === 'dimapur')
+    && byId.get('dimapur').landRoutes.some((r) => r.to === 'dibrugarh') && byId.get('dimapur').landRoutes.some((r) => r.to === 'imphal' && r.chokepoint === 'pass')
+    && !byId.get('dibrugarh').landRoutes.some((r) => r.to === 'imphal')
+    && Object.keys(NEW12).every((id) => { const b = byId.get(id);
+      return b.battleTerrain && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0)
+        && (b.landRoutes || []).every((r) => byId.has(r.to))
+        && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); }));
+  // 旧セーブ（299拠点）補完: 12件除去＋旧集約値・旧直通路線・旧資源配置を持たせて復元する
+  const savedOld = JSON.parse(api.exportStrategicSaveData(st));
+  savedOld.bases = savedOld.bases.filter((b) => !Object.keys(NEW12).includes(b.id));
+  const ob = (id) => savedOld.bases.find((b) => b.id === id);
+  ob('guangzhou').groundUnits[0].manpower += 900; ob('takao_tw').groundUnits[0].manpower += 1500;
+  ob('beiping').portLv = 3; ob('beiping').airbaseLv = 3;
+  ob('beiping').groundUnits = [{ id: 'china_garrison', owner: 'JP', name: '支那駐屯軍（天津・北平分遣）', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 12, type38_75mm: 12, horse: 20 }, initialGarrison: true }];
+  ob('jakarta').groundUnits[0].manpower += 2500; ob('jakarta').airbaseLv = 3;
+  ob('batavia').groundUnits[0].manpower += 200; ob('batavia').industry.bauxiteMine = 1;
+  ob('penang').groundUnits[0].manpower += 200; ob('penang').airbaseLv = 2;
+  ob('medan').groundUnits[0].manpower += 200; ob('zamboanga').groundUnits[0].manpower += 200;
+  ob('calcutta').groundUnits[0].manpower += 850;
+  ob('nikolaevsk').groundUnits[0].manpower += 400; ob('nikolaevsk').industry.civilianFactory = 1;
+  ob('kuala_lumpur').industry = { ironMine: 1, civilianFactory: 1 };
+  ob('singapore').industry.bauxiteMine = 1; ob('manila').industry.ironMine = 1;
+  ob('kuantan').industry = {}; ob('legazpi').industry = { civilianFactory: 1 };
+  savedOld.historical = savedOld.historical || {};
+  savedOld.historical.railways = { ...(savedOld.historical.railways || {}),
+    'shanhaiguan|beiping': { condition: 47, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'railway' },
+    'beiping|jinan': { condition: 53, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'railway' },
+    'hat_yai|ipoh': { condition: 59, capacityMul: 1, doubleTrack: false, gauge: 'metre', kind: 'railway' },
+    'dibrugarh|imphal': { condition: 61, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'road' } };
+  savedOld.autoConvoys = [{ id: 'old_tj_convoy', owner: savedOld.fleets[0].owner, fleetId: savedOld.fleets[0].id, fromBaseId: 'beiping', toBaseId: 'qingdao', outboundResources: ['food'], returnResources: [], phase: 'outbound', active: true }];
+  const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
+  const rById = new Map(restored.bases.map((b) => [b.id, b]));
+  const rMp = (id) => (rById.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  check('拠点拡充S1: 旧セーブへ12件が補完され守備・工業・路線が純増なく移行する',
+    restored.bases.length === 311 && Object.keys(NEW12).every((id) => rById.has(id))
+    && rMp('guangzhou') + rMp('haikou') + rMp('sanya') === 10000
+    && rMp('takao_tw') + rMp('taipei') === 4500 && rMp('beiping') + rMp('tianjin') === 1800
+    && rMp('jakarta') + rMp('bandung') === 9100 && rMp('calcutta') + rMp('chittagong') + rMp('dimapur') === 7000
+    && rById.get('beiping').portLv === 0 && rById.get('tianjin').portLv === 3
+    && rById.get('jakarta').airbaseLv === 2 && rById.get('bandung').airbaseLv === 2
+    && rById.get('penang').airbaseLv === 1 && rById.get('alor_setar').airbaseLv === 1
+    && rById.get('kuantan').industry.ironMine === 1 && !rById.get('kuala_lumpur').industry.ironMine
+    && rById.get('kuala_lumpur').industry.bauxiteMine === 1 && !rById.get('singapore').industry.bauxiteMine
+    && rById.get('legazpi').industry.ironMine === 1 && !rById.get('manila').industry.ironMine
+    && rById.get('bintan').industry.bauxiteMine === 1 && !rById.get('batavia').industry.bauxiteMine
+    && rById.get('okha').industry.oilField === 1 && !rById.get('nikolaevsk').industry.civilianFactory
+    && restored.historical.railways['shanhaiguan|tianjin']?.condition === 47
+    && restored.historical.railways['tianjin|beiping']?.condition === 47
+    && restored.historical.railways['tianjin|jinan']?.condition === 53
+    && restored.historical.railways['hat_yai|alor_setar']?.condition === 59
+    && restored.historical.railways['alor_setar|ipoh']?.condition === 59
+    && restored.historical.railways['dimapur|imphal']?.condition === 61
+    && !restored.historical.railways['shanhaiguan|beiping'] && !restored.historical.railways['hat_yai|ipoh']
+    && restored.autoConvoys[0].fromBaseId === 'tianjin',
+    `bases=${restored.bases.length} tj=${rMp('tianjin')}`);
+} catch (e) { check('拠点拡充第1段階12件回帰', false, e.stack); }
 
 };
