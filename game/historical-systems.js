@@ -1399,7 +1399,7 @@ h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0
 (state.bases||[]).forEach((base)=>{
 const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai','peleliu'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng'].includes(base.id);
 if (!inChina) return;
-const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*1.5;
+const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*SUPPORT_BALANCE.security.garrisonWeight;
 if (base.owner==='JP') {
 base.security=clamp((base.security??45)+(garrison>=8000?0.7:garrison>=3000?0.25:-0.55)+(h.china.wangRegime?0.25:0)+(h.railStock?.JP?.priority==='military'?-0.04:h.railStock?.JP?.priority==='civilian'?0.03:0)-h.china.guerrillaPressure/180,5,95);
 base.occupationResistance=clamp(100-base.security,5,95);
@@ -2365,18 +2365,28 @@ else if(job.constructionKind==='upgrade'){if(rec.kind==='railway'){ensureRailway
 ensureRailways(state);
 if(job.owner===playerSide)logs.push(`【鉄道工事完成】${job.label}が完成しました。`);
 return{ok:true};}
+// 支援兵科の効果定数の正本。消費側（ground/logistics/UI）はここを参照し、
+// 数値を直書きしない。工兵の数え方（充足逓減・重機支配・カテゴリ厳密）は
+// 経路ごとに意図的に異なるため、ここでは統一しない（統一はバランス変更）。
+const SUPPORT_BALANCE={
+fillFloor:0.5,
+engineer:{requiredMen:500,fortCostMul:0.7,buildPowerPerMan:0.02},
+recon:{baseAccuracy:0.6,accuracyGain:0.3,fullMen:400,equipMenPerUnit:40,accuracyCap:0.9},
+signals:{baseByOwner:{JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75,SU:0.9},gain:0.25,fullMen:300,min:0.7,max:1.45},
+medical:{evacRate:0.25,fullMen:500,returnTurns:6,jungleThresholdMen:500,jungleOrgMul:1.3},
+security:{garrisonWeight:1.5}};
 const SUPPORT_TEMPLATES={
-engineer:{label:'工兵隊',manpower:800,days:45,equipment:{bulldozer:2}},
-recon:{label:'偵察隊',manpower:400,days:30,equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:4}]},
-signals:{label:'通信隊',manpower:300,days:60,equipment:{}},
-medical:{label:'衛生隊',manpower:500,days:45,equipment:{truck:2}},
-security:{label:'治安隊',manpower:1000,days:30,equipment:{}}};
+engineer:{label:'工兵隊',manpower:800,days:45,skilledFrac:0.35,note:'工事/復旧',equipment:{bulldozer:2}},
+recon:{label:'偵察隊',manpower:400,days:30,skilledFrac:0.15,note:'敵推定精度向上',equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:4}]},
+signals:{label:'通信隊',manpower:300,days:60,skilledFrac:0.45,note:'組織回復/砲撃連携',equipment:{}},
+medical:{label:'衛生隊',manpower:500,days:45,skilledFrac:0.30,note:'損害後送',equipment:{truck:2}},
+security:{label:'治安隊',manpower:1000,days:30,skilledFrac:0.05,note:'占領地治安',equipment:{}}};
 function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>{
 // 装備不足時は効果を逓減する（充足率0で半分、満額で1.0。既存初期部隊は満額扱い）
 const fill=Number.isFinite(u.equipmentFill)?Math.max(0,Math.min(1,u.equipmentFill)):1;
-return a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0)*(0.5+0.5*fill);},0);}
-function reconAccuracy(base,owner){const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+(Number.isFinite(c)?Math.max(0,c):0)*40,0),0);return clamp(0.6+0.3*Math.min(1,(recon+cavalry)/400),0.6,0.9);}
-function signalsFactor(base,owner){const baseFactor={JP:0.85,US:1.15,UK:1.15,DE:1.1,CN:0.8,CCP:0.75,SU:0.9}[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+0.25*Math.min(1,signals/300)),0.7,1.45);}
+return a+(Number.isFinite(u.manpower)?Math.max(0,u.manpower):0)*(SUPPORT_BALANCE.fillFloor+(1-SUPPORT_BALANCE.fillFloor)*fill);},0);}
+function reconAccuracy(base,owner){const B=SUPPORT_BALANCE.recon;const recon=supportManpower(base,owner,'recon');const cavalry=(base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching).reduce((a,u)=>a+Object.entries(u.equipment||{}).filter(([k])=>/cavalry|armored_car/.test(k)).reduce((x,[,c])=>x+(Number.isFinite(c)?Math.max(0,c):0)*B.equipMenPerUnit,0),0);return clamp(B.baseAccuracy+B.accuracyGain*Math.min(1,(recon+cavalry)/B.fullMen),B.baseAccuracy,B.accuracyCap);}
+function signalsFactor(base,owner){const B=SUPPORT_BALANCE.signals;const baseFactor=B.baseByOwner[owner]||1;const signals=supportManpower(base,owner,'signals');return clamp(baseFactor*(1+B.gain*Math.min(1,signals/B.fullMen)),B.min,B.max);}
 
 // 通常兵科の新規編成テンプレート（歩兵・砲兵・機甲・騎兵・対空・輜重 × 規模）
 // equipmentNeeds は装備カテゴリ単位の必要数。プレイヤーは備蓄在庫から実装備を
@@ -2621,16 +2631,16 @@ state.facilityQueue.splice(idx,1);
 return{ok:true,label:job.label,progress,manpowerBack,skilledBack,manpowerNominal,skilledNominal,equipmentBack,
 summary:`${job.label}の編成を取消しました（進捗${Math.round(progress*100)}%・人的資源${manpowerBack}名・熟練工${skilledBack}名を返還${capped?'（動員上限のため一部は切り捨て）':''}${Object.keys(equipmentBack).length?'、装備の大半を備蓄在庫へ返納':''}）。`};}
 
-const SUPPORT_SKILLED_FRAC={engineer:0.35,signals:0.45,medical:0.30,recon:0.15,security:0.05};
+const SUPPORT_SKILLED_FRAC=Object.fromEntries(Object.entries(SUPPORT_TEMPLATES).map(([k,t])=>[k,t.skilledFrac]));
 // 師団支援付属パッケージ: 歩兵師団編成時に工兵・偵察・通信・衛生を
 // 師団付属部隊として同時編成する（合計1000名・訓練+15日）。
 const DIVISION_SUPPORT_PACKAGE=[
-{category:'engineer',label:'工兵隊',manpower:400,skilledFrac:0.35,equipment:{bulldozer:1}},
-{category:'recon',label:'偵察隊',manpower:200,skilledFrac:0.15,equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:2}]},
-{category:'signals',label:'通信隊',manpower:150,skilledFrac:0.45,equipment:{}},
-{category:'medical',label:'衛生隊',manpower:250,skilledFrac:0.30,equipment:{truck:1}}];
+{category:'engineer',label:'工兵隊',manpower:400,equipment:{bulldozer:1}},
+{category:'recon',label:'偵察隊',manpower:200,equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:2}]},
+{category:'signals',label:'通信隊',manpower:150,equipment:{}},
+{category:'medical',label:'衛生隊',manpower:250,equipment:{truck:1}}];
 function divisionSupportCost(){return{manpower:DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower,0),
-skilled:Math.round(DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower*x.skilledFrac,0)),extraDays:15};}
+skilled:Math.round(DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower*(SUPPORT_SKILLED_FRAC[x.category]||0),0)),extraDays:15};}
 function startUnitFormation(state,baseId,category,opts={},actorSide=null){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成する部隊の種類を選んでください。'};if(base.groundBattle?.active||hostilePresentAt(state,base,base.owner))return{ok:false,reason:`${base.short}は地上戦闘中のため新規編成できません。`};
 const actor=actorSide||opts?.actorSide||null; // actorSide指定時は所有国以外の運用を拒否（省略時は従来どおり）
 if(actor&&actor!==base.owner)return{ok:false,reason:`${base.short}は同盟国の拠点です。部隊編成は同盟国が担当します。`};
@@ -2693,13 +2703,13 @@ const fill=clamp(Number.isFinite(job.mainEquipmentFill)?job.mainEquipmentFill
 :(Number.isFinite(job.equipmentFill)?job.equipmentFill:1),0,1);
 // 師団本体の熟練工投資は師団分のみ（付属分は各付属部隊へ個別計上し二重計上しない）
 const supportSkilledTotal=job.withSupport
-?DIVISION_SUPPORT_PACKAGE.reduce((a,sp)=>a+Math.round(sp.manpower*sp.skilledFrac),0):0;
+?DIVISION_SUPPORT_PACKAGE.reduce((a,sp)=>a+Math.round(sp.manpower*(SUPPORT_SKILLED_FRAC[sp.category]||0)),0):0;
 const mainSkilled=Number.isFinite(job.mainSkilledNeed)?Math.max(0,job.mainSkilledNeed)
 :Math.max(0,(job.skilledNeed||0)-supportSkilledTotal);
 base.groundUnits.push({id:nextFormationId(job.category+'_'+base.id),owner:job.owner,name:`${base.short}${tpl.label}${seq>1?seq:''}`,category:unitCategory,manpower:job.manpower,orgPct:75,equipment:job.equipment||{},abstractEquipment:job.abstractEquipment||{},initialGarrison:false,equipmentFill:fill,operationOrder:tpl.order||({recon:'wait',signals:'wait',medical:'wait'}[job.category]||'defense'),establishment:job.manpower,experience:45,formedViaFormation:true,skilledInvested:mainSkilled,templateKey:'new_formation',templateLabel:tpl.label,templateQuality:0.7+0.3*fill,equipmentNeedProfile:formationNeedProfile(tpl,job.manpower),equipmentFillBaseline:fill});
 ensureEquipmentFill(base.groundUnits[base.groundUnits.length-1],base);
 if(job.withSupport){DIVISION_SUPPORT_PACKAGE.forEach((sp)=>{
-const spSkilled=Math.round(sp.manpower*sp.skilledFrac);
+const spSkilled=Math.round(sp.manpower*(SUPPORT_SKILLED_FRAC[sp.category]||0));
 const spFill=clamp(Number.isFinite(job.supportEquipmentFills?.[sp.category])
 ?job.supportEquipmentFills[sp.category]
 :(Number.isFinite(job.equipmentFill)?job.equipmentFill:1),0,1);
@@ -2850,7 +2860,124 @@ return {shipping:ship,mobilization:mob,railStock:h.railStock?.[side],railCapacit
 alignment:Object.fromEntries(FACTIONS.filter(x=>x!==side).map(x=>[x,pair(state,side,x).alignment]))};
 }
 
-global.SolomonHistorical={ensureHistoricalSystems,setPair,relationValue,setRelationValue,importLegacyDiplomacyMirrors,hasActiveState:()=>Boolean(activeState),getAllianceKey,isAlliedPair,isWarPair,relationOf,isHostilePair,FACTIONS,pair,embargoMultiplier,shippingMultiplier,
-assignUnitTemplate,applyDecision,holdDecision,reopenDecision,decisionStatus,decisionRetryTurns,DECISIONS,processHistoricalSystems,productionMultiplier,allocationFactor,canStartShipConstruction,consumeShipConstruction,consumeManpower,refundManpower,drawManpower,noteAircraftTransfer,countAircraft,mobilizationCap,
-startBaseExpansion,baseExpansionQuote,completeBaseExpansion,processGarrisonGrowth,GARRISON_GROWTH,GARRISON_BALANCE,FORWARD_DISPATCH,hostilePresentAt,resolveFormationEquipment,returnEquipmentToPool,recordLandingPreparation,summary,adjustAllocation,ALLOCATION_PROFILES,ALLOCATION_FACTOR_BALANCE,normalizeAllocationShares,initialAllocation,processAllocationDrift,airReadiness,strategicScore,objectiveStatus,OBJECTIVES,finalJudgmentFor,acknowledgeJudgment,railwayCondition,demolishRailway,ensureRailways,setRailwayRepairPriority,damageRailwaysByBombardment,railCapacityFactor,ABSTRACT_PRODUCTION,abstractProductionSpec,abstractProductionCap,SHIPPING_BASE,effectiveRailCapacity,reserveRailCapacity,railRemainingCapacity,railUsageInfo,railCongestionFactor,setRailPriority,RAIL_STOCK_BASE,allRailwayDefs,railwayConstructionCandidates,railwayConstructionQuote,railwayRepairQuote,RAIL_REPAIR,startRailwayConstruction,completeRailwayConstruction,NEW_LINE_CANDIDATES,SUPPORT_TEMPLATES,REGULAR_TEMPLATES,allFormationTemplates,supportManpower,startUnitFormation,completeUnitFormation,disbandGroundUnit,canDisbandGroundUnit,disbandRefundRates,mergeGroundUnits,canMergeGroundUnits,cancelUnitFormation,divisionSupportCost,engineerManpower,reconAccuracy,signalsFactor,CONDITION_LINKAGE,SHIPPING_LOSS_BALANCE,shippingThreatRate,conditionLinkageSummary,conditionalGarrisonFactor,usPacificWarMonths,usTotalWar,usTensionHigh,US_EMERGENCY_SHIPBUILDING,usEmergencyEra,usEmergencyWestCoastBonusWays,frJapanLinked,frReplenishTarget,suFarEastCapMul,processConditionLinkage,aiFormationCap,aiFormationLoad,EQUIPMENT_FILL_BALANCE,equipmentProfileFor,equipmentNeedsOf,initialEquipmentFill,computeEquipmentFill,ensureEquipmentFill,equipmentShortfall,equipmentFillDetail,equipmentCombatFactor,applyEquipmentAttrition,replenishmentSupplyFactor,processGroundReplenishment};
+global.SolomonHistorical={
+ensureHistoricalSystems,
+setPair,
+relationValue,
+setRelationValue,
+hasActiveState:()=>Boolean(activeState),
+getAllianceKey,
+isAlliedPair,
+isWarPair,
+relationOf,
+isHostilePair,
+FACTIONS,
+pair,
+embargoMultiplier,
+shippingMultiplier,
+assignUnitTemplate,
+applyDecision,
+holdDecision,
+reopenDecision,
+decisionStatus,
+decisionRetryTurns,
+DECISIONS,
+processHistoricalSystems,
+productionMultiplier,
+allocationFactor,
+canStartShipConstruction,
+consumeShipConstruction,
+consumeManpower,
+refundManpower,
+drawManpower,
+noteAircraftTransfer,
+countAircraft,
+mobilizationCap,
+startBaseExpansion,
+baseExpansionQuote,
+completeBaseExpansion,
+processGarrisonGrowth,
+GARRISON_GROWTH,
+GARRISON_BALANCE,
+FORWARD_DISPATCH,
+hostilePresentAt,
+resolveFormationEquipment,
+returnEquipmentToPool,
+recordLandingPreparation,
+summary,
+adjustAllocation,
+initialAllocation,
+processAllocationDrift,
+airReadiness,
+strategicScore,
+objectiveStatus,
+OBJECTIVES,
+finalJudgmentFor,
+acknowledgeJudgment,
+railwayCondition,
+demolishRailway,
+ensureRailways,
+setRailwayRepairPriority,
+damageRailwaysByBombardment,
+railCapacityFactor,
+ABSTRACT_PRODUCTION,
+abstractProductionSpec,
+abstractProductionCap,
+SHIPPING_BASE,
+effectiveRailCapacity,
+reserveRailCapacity,
+railRemainingCapacity,
+railUsageInfo,
+railCongestionFactor,
+setRailPriority,
+RAIL_STOCK_BASE,
+allRailwayDefs,
+railwayConstructionCandidates,
+railwayConstructionQuote,
+railwayRepairQuote,
+RAIL_REPAIR,
+startRailwayConstruction,
+completeRailwayConstruction,
+NEW_LINE_CANDIDATES,
+SUPPORT_TEMPLATES,
+SUPPORT_BALANCE,
+REGULAR_TEMPLATES,
+allFormationTemplates,
+supportManpower,
+startUnitFormation,
+completeUnitFormation,
+disbandGroundUnit,
+canDisbandGroundUnit,
+disbandRefundRates,
+mergeGroundUnits,
+canMergeGroundUnits,
+cancelUnitFormation,
+divisionSupportCost,
+engineerManpower,
+reconAccuracy,
+signalsFactor,
+CONDITION_LINKAGE,
+SHIPPING_LOSS_BALANCE,
+shippingThreatRate,
+conditionLinkageSummary,
+conditionalGarrisonFactor,
+usPacificWarMonths,
+usTotalWar,
+US_EMERGENCY_SHIPBUILDING,
+usEmergencyEra,
+usEmergencyWestCoastBonusWays,
+frJapanLinked,
+frReplenishTarget,
+suFarEastCapMul,
+processConditionLinkage,
+aiFormationCap,
+EQUIPMENT_FILL_BALANCE,
+computeEquipmentFill,
+ensureEquipmentFill,
+equipmentShortfall,
+equipmentFillDetail,
+equipmentCombatFactor,
+applyEquipmentAttrition,
+processGroundReplenishment
+};
 })(window);

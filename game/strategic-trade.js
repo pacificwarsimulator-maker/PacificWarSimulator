@@ -129,7 +129,7 @@
       else if (resourceKey === 'scrapIron') d = effLv(b, 'steelWorks') * 50;
       else if (resourceKey === 'bauxite') d = effLv(b, 'aluminumSmelter') * 80;
       else if (resourceKey === 'iron') d = effLv(b, 'ammoFactory') * 55;
-      else if (resourceKey === 'coal') d = effLv(b, 'steelWorks') * 70 + effLv(b, 'syntheticFuel') * 100;
+      else if (resourceKey === 'coal') { const recs = global.SolomonStrategicWorld?.REFINING_RECIPES || {}; d = Object.values(recs).reduce((x, r) => x + effLv(b, r.facilityKey) * (r.coalPerLv || 0), 0); }
       else if (resourceKey === 'machineTools') d = econ?.getMachineToolNeed ? econ.getMachineToolNeed(b) : 0;
       else if (resourceKey === 'food') {
         const men = (b.groundUnits || []).reduce((x, u) => x + (u.manpower || 0), 0);
@@ -441,7 +441,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, partnerDomesticDemand };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

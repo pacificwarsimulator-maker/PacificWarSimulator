@@ -356,7 +356,7 @@
       if ((u.owner !== base.owner && !isAlliedFaction(u.owner, base.owner)) || u.marching) return;
       totalManpower += u.manpower || 0;
       const orgMul = ((u.orgPct ?? 100) / 100) * foodFactor;
-      if (u.category === 'engineer') groundBuild += Math.round((u.manpower || 0) * 0.02 * orgMul);
+      if (u.category === 'engineer') groundBuild += Math.round((u.manpower || 0) * (global.SolomonHistorical?.SUPPORT_BALANCE?.engineer?.buildPowerPerMan ?? 0.02) * orgMul);
       Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
         const sp = weaponTypes[wk]; if (!sp || cnt <= 0) return;
         if (sp.category === 'landingCraft') landingCraftCount += cnt;
@@ -1102,7 +1102,6 @@
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
     landMarchQuote: (...a) => getGroundApi().landMarchQuote?.(...a),
-    transferLandSupply: (...a) => getGroundApi().transferLandSupply?.(...a),
     resolveBaseGroundBattle: (...a) => getGroundApi().resolveBaseGroundBattle?.(...a),
     getUnitBranchProfile: (...a) => getGroundApi().getUnitBranchProfile?.(...a),
     getEffectiveOperationOrder: (...a) => getGroundApi().getEffectiveOperationOrder?.(...a),

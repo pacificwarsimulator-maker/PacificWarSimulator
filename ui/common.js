@@ -468,7 +468,6 @@
   }
 
   global.SolomonCommonUI = {
-    showFailureToast,
     maybeShowFailureToast,
     $,
     bindAll,
@@ -479,7 +478,6 @@
     bindPanelToggles,
     bindFullscreenButton,
     isFriendlyOwner,
-    safeStorageSet,
     storageGet,
     sessionStorageGet,
     sessionStorageSet,

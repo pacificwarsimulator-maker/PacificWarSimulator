@@ -779,7 +779,7 @@
       // 衛生後送は陣営ごとの実損耗に対してのみ計上する（全損耗を各陣営へ計上する二重計上防止）
       Object.entries(lostByOwner).forEach(([owner,ownerLost])=>{
         const medical=global.SolomonHistorical?.supportManpower?.(base,owner,'medical')||0;
-        if(medical>0&&ownerLost>0){const back=Math.round(ownerLost*0.25*Math.min(1,medical/500));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+6});}}
+        if(medical>0&&ownerLost>0){const MB=global.SolomonHistorical?.SUPPORT_BALANCE?.medical||{evacRate:0.25,fullMen:500,returnTurns:6};const back=Math.round(ownerLost*MB.evacRate*Math.min(1,medical/MB.fullMen));if(back>0){if(!Array.isArray(battleState.historical.medicalReturns))battleState.historical.medicalReturns=[];battleState.historical.medicalReturns.push({side:owner,men:back,readyTurn:currentTurn+MB.returnTurns});}}
       });
     }
     return lost;
@@ -1116,7 +1116,7 @@
     ({ att: attNow, def: defNow } = currentSides());
     [...attNow, ...defNow].forEach((u) => {
       const order = orderOf.get(u);
-      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=500)?1.3:1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
+      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleThresholdMen??500))?(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleOrgMul??1.3):1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
       else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
       else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
     });
@@ -1516,7 +1516,6 @@
     cloneGroundUnits,
     startLandMarch,
     landMarchQuote,
-    planRetreatRoute,
     transferLandSupply,
     resolveBaseGroundBattle,
     processHourlyGroundOperations

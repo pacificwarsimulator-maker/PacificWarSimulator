@@ -104,7 +104,7 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonShips', 'SolomonAircraf
   'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
-  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicUI']) {
+  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonWeaponEpisodes']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 

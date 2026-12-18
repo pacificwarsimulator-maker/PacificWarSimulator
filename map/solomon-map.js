@@ -23,7 +23,7 @@
   const lonNear = (lon, ref) => lon + 360 * Math.round((ref - lon) / 360);
   // 投影は map-helpers のファクトリへ一本化（動的中心は getter で追随、計算式は従来と同一）
   const { getPpd, setView, focusGeo, getView,
-    worldToScreen, screenToWorld, geoToPixel, pixelToGeo } =
+    geoToPixel, pixelToGeo } =
     global.SolomonMapHelpers.createProjection({
       view, minScale: MIN_SCALE, maxScale: MAX_SCALE, margin: 36,
       spanLon: () => SPAN_LON, spanLat: () => SPAN_LAT,
@@ -749,5 +749,5 @@
     return best;
   }
 
-  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, screenToWorld, worldToScreen, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, getTacticalSpanNm };
+  global.SolomonMap = { drawMap, findHitUnit, getFleetDisplayInfo, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, isPointOnLand, checkRouteLandCollision, buildAvoidanceWaypoints, setTacticalArea, getTacticalSpanNm };
 })(window);

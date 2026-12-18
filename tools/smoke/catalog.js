@@ -2315,6 +2315,24 @@ try {
   check('総点検: 支援兵科は装備不足で効果が逓減する',
     hist.supportManpower(supBase, 'JP', 'engineer') === 500
     && hist.supportManpower(supBase, 'JP', 'signals') === 1000);
+  // 保守性点検: 支援兵科効果・石炭単価の正本ピン留め（集約先を変えたらここも更新する）
+  {
+    const SB = hist.SUPPORT_BALANCE;
+    const recs = world.REFINING_RECIPES;
+    check('保守性: 支援兵科効果定数が正本表に集約されている',
+      SB?.engineer?.requiredMen === 500 && SB?.medical?.evacRate === 0.25 && SB?.medical?.fullMen === 500
+      && SB?.security?.garrisonWeight === 1.5 && SB?.recon?.baseAccuracy === 0.6
+      && hist.SUPPORT_TEMPLATES.engineer.skilledFrac === 0.35
+      && hist.divisionSupportCost().manpower === 1000);
+    check('保守性: 石炭・屑鉄単価が精製レシピに内包されている',
+      recs.steelWorks.coalPerLv === 70 && recs.syntheticFuel.coalPerLv === 100
+      && recs.steelWorks.scrapPerLv === 50
+      && !/coalNeedPerLv = .*\? 70/.test(src('game/strategic-economy.js')));
+    check('保守性: industryProdMul取得が一本化されている',
+      globalThis.SolomonTechTree.industryProdMulOf({ JP: { techBonuses: { industryProdMul: 1.14 } } }, 'JP') === 1.14
+      && globalThis.SolomonTechTree.industryProdMulOf({}, 'JP') === 1
+      && !src('game/strategic-stockpile.js').includes('techBonuses?.industryProdMul'));
+  }
   const candSapporo = hist.railwayConstructionCandidates(st, 'sapporo');
   check('総点検: 青函候補は連絡船整備としてのみ出て軌間が明示される',
     candSapporo.every((c) => c.kind !== 'newRail' || c.targetBaseId !== 'ominato')

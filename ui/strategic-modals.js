@@ -597,8 +597,8 @@
 
       const rec = recipes[fk];
       const ioNote = rec?.facilityKey === 'steelWorks'
-        ? `消費: 鉄鉱石60〜100/Lv＋屑鉄50/Lv＋石炭70/Lv → 生産: 鉄鋼72/Lv（屑鉄不足で効率低下）`
-        : rec?.inputKey ? `消費: ${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
+        ? `消費: 鉄鉱石60〜100/Lv＋屑鉄${rec.scrapPerLv}/Lv＋石炭${rec.coalPerLv}/Lv → 生産: 鉄鋼72/Lv（屑鉄不足で効率低下）`
+        : rec && (rec.inputKey || rec.coalPerLv) ? `消費: ${[rec.inputKey ? `${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv` : null, rec.coalPerLv ? `石炭${rec.coalPerLv}/Lv` : null].filter(Boolean).join('＋')} → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
       const isExpand = curLv > 0;
       const fq = api.facilityConstructionQuote?.(strategicState, activeBase, fk, side);
       const lack = fq && !fq.ok ? fq.blockers[0] : '';
@@ -929,7 +929,7 @@
     } else if (activeFactoryTab === 'aircraft' || activeFactoryTab === 'ground') {
       const isAir = activeFactoryTab === 'aircraft';
       const rawCatalog = isAir ? (world.getAvailableAircraftCatalog?.(strategicState, side) || []) : (world.getAvailableGroundCatalog?.(strategicState, side) || []);
-      const prodMul = strategicState.factions?.[side]?.techBonuses?.industryProdMul || 1.0, milLv = activeBase.industry?.militaryFactory || 0;
+      const prodMul = window.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, side) || 1.0, milLv = activeBase.industry?.militaryFactory || 0;
 
       const filterDefs = isAir
         ? [['all', 'すべて'], ['fighter', '戦闘機'], ['diveBomber', '急降下爆撃'], ['torpedoBomber', '艦攻・雷撃'], ['levelBomber', '陸上攻撃機'], ['recon', '偵察・飛行艇・他']]

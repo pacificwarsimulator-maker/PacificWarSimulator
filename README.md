@@ -17,15 +17,16 @@ https://pacificwarsimulator-maker.github.io/PacificWarSimulator/strategic.html
 - `game/` 兵站・経済・AI・索敵戦闘・戦術AIのロジック
 - `map/` 戦略マップ・ソロモンマップ描画
 - `ui/` 共通UI・戦略/戦術モーダル
-- `tools/smoke-test.js` 回帰スモークテスト（Node.js）
-- `docs/` 監査・課題メモ
+- `tools/smoke-test.js`＋`tools/smoke/`（core/catalog/extra/ui）回帰スモークテスト（Node.js）
+- `docs/` 監査・課題メモ（索引は `docs/README.md`）
 
 ## 開発時の確認
 
 ```sh
 node tools/smoke-test.js
+npm install && npm run lint   # ESLint（正確性ルールのみ）
 ```
 
 全モジュール読み込み、初期状態、240ターン進行、セーブ往復、HTML内インラインJS構文、版数統一を検証する。
 CSS/JSを変更した場合は `node tools/bump-version.js` で版数を更新する。
-最新の監査と優先順位は `docs/audit-2026-12-13.md`、陸戦設計は `docs/land-battle-redesign.md` と `docs/infantry-battle-enhancements-design.md` を参照。
+最新の監査は `docs/overall-audit-performance-2026-12-18.md` と `docs/maintainability-2026-12-18.md`、文書の索引は `docs/README.md`、陸戦設計は `docs/land-battle-redesign.md` と `docs/infantry-battle-enhancements-design.md` を参照。

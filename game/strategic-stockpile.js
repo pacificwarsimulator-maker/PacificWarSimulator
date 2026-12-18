@@ -215,7 +215,7 @@
     }
     [...new Set([base, ...deducted.map(([b]) => b)])].forEach((b) => syncBaseFuelTotal(b));
 
-    const prodMul = strategicState.factions?.[owner]?.techBonuses?.industryProdMul || 1.0;
+    const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, owner) || 1.0;
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const machineNeed = kind === 'aircraft' ? 8 : 5;
     base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
@@ -297,7 +297,7 @@
     }
     [...new Set([base, ...deducted.map(([b]) => b)])].forEach((b) => syncBaseFuelTotal(b));
     base.machineTools = Math.max(0, (base.machineTools || 0) - spec.machineTools);
-    const prodMul = strategicState.factions?.[owner]?.techBonuses?.industryProdMul || 1.0;
+    const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, owner) || 1.0;
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const allocMul = hist.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
     const effectiveDays = Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul)));

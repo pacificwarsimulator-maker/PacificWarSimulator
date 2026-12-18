@@ -494,7 +494,7 @@
     {
       const byId = new Map(st.bases.map((b) => [b.id, b]));
       const flags = st.historical?.flags || {};
-      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina]].forEach(([newId, aggId, progressed]) => {
+      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina]].forEach(([newId, aggId, _progressed]) => {
         if (existingIds.has(newId)) return; // 現行セーブで消した使用権を復活させない
         const nb = byId.get(newId), agg = byId.get(aggId);
         if (nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 喪失した使用権をフラグだけで復活させない
@@ -932,7 +932,7 @@
     resTypes.forEach((r) => { breakdown[r.key] = { produced: 0, consumed: 0, net: 0 }; });
     if (!base || base.owner === 'NEUTRAL') return breakdown;
 
-    const prodMul = factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
+    const prodMul = global.SolomonTechTree?.industryProdMulOf?.(factions, base.owner) || 1.0;
     const ind = base.industry || {};
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     // processBaseIndustryAndRefining と同じ順序・同じ上限で「実際に格納/消費される量」を模擬する。
@@ -977,7 +977,7 @@
       const scrapRatio = isSteel
         ? Math.min(1, Math.max(0, projected.scrapIron || 0) / (SCRAP_PER_STEEL_LV * effLv)) : 1;
       const scrapEff = isSteel ? 0.55 + 0.45 * scrapRatio : 1;
-      const coalNeedPerLv = isSteel ? 70 : rec.facilityKey === 'syntheticFuel' ? 100 : 0;
+      const coalNeedPerLv = rec.coalPerLv || 0;
       const coalRatio = coalNeedPerLv > 0
         ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
       let inputRatio = 1.0;
@@ -1050,7 +1050,7 @@
     const recipes = world.REFINING_RECIPES || {};
     (strategicState.bases || []).forEach((b) => {
       if (b.owner === 'NEUTRAL') return;
-      const prodMul = strategicState.factions?.[b.owner]?.techBonuses?.industryProdMul || 1.0;
+      const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, b.owner) || 1.0;
       const ind = b.industry || {}, dmg = b.industryDamage || {}, statusMap = {};
 
       if (b.prodPerTurn) {
@@ -1087,7 +1087,7 @@
         }
 
         let inputRatio = 1.0, shortageKey = null, shortageLabel = null, scrapEff = 1;
-        const coalNeedPerLv = rec.facilityKey === 'steelWorks' ? 70 : rec.facilityKey === 'syntheticFuel' ? 100 : 0;
+        const coalNeedPerLv = rec.coalPerLv || 0;
         const coalRatio = coalNeedPerLv > 0 ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
         const isSteel = rec.facilityKey === 'steelWorks';
         const scrapRatio = isSteel ? getSteelScrapRatio(b, effLv) : 1;
@@ -2032,7 +2032,7 @@
       manpower: Math.round(700 * costScale), skilled: Math.round(180 * costScale) };
     cost.materialEquivalent = cost.cement + cost.iron;
     const civLv = effectiveIndustryLv(base, 'civilianFactory');
-    const prodMul = strategicState.factions?.[base.owner]?.techBonuses?.industryProdMul || 1.0;
+    const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, base.owner) || 1.0;
     const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
     const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, base.owner, 'civilian') ?? 1;
     const days = Math.max(24, Math.round(

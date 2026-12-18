@@ -405,6 +405,15 @@ module.exports = async (ctx) => {
     collect($('tech-modal-body').innerHTML);
     check('UI技術画面: ヘッダーから開いて技術ツリーが描画される',
       $('tech-modal-body').innerHTML.length > 500);
+    // ヘッダーモーダル実クリック（未実行領域の解消: 工場備蓄・定期輸送・国家兵站）
+    for (const [btn, body] of [['btn-open-factory', 'factory-modal-body'],
+      ['btn-open-convoy', 'convoy-modal-body'], ['btn-open-logistics-sum', 'logistics-summary-body']]) {
+      $(btn).click();
+      const html = collect($(body).innerHTML);
+      check(`UIモーダル実クリック: ${btn} が描画され内部値が露出しない`,
+        html.length > 200 && !html.includes('undefined') && !html.includes('NaN'),
+        html.slice(0, 160));
+    }
     // ターン進行ボタン（実経路: 戦略ターン＋AIターン）
     $('btn-start-new-game').click();
     const dateBefore = $('strat-date-badge').textContent;

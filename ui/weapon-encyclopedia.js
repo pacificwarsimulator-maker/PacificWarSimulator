@@ -322,5 +322,5 @@
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');
   }
-  window.SolomonWeaponEncyclopedia = { collectEntries, filterEntries, renderHtml, detailHtml, openEncyclopedia, OWNER_LABELS };
+  window.SolomonWeaponEncyclopedia = { collectEntries, filterEntries, renderHtml, detailHtml, openEncyclopedia };
 })();

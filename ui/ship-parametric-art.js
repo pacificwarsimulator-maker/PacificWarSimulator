@@ -637,11 +637,9 @@
   // 対潜・電探強化改装（asw_upgrade、minYear1942）で電探を前倒しできる
   // 下限年（陣営別）。対空改装 aa_1943/aa_1944 は電探の根拠にしない。
   const RADAR_ASW_REFIT_FLOOR = { JP: 1943, US: 1942, UK: 1942, AU: 1942, NL: 1943, FR: 1943 };
-  const RADAR_REFITS = ['asw_upgrade'];
   // 後方互換: 主力艦の実用化年だけを抜いた旧API。
   const RADAR_FROM_YEAR = Object.fromEntries(
     Object.entries(RADAR_TABLE).map(([k, v]) => [k, v.capital]).filter(([, v]) => v != null));
-  const RADAR_DEFAULT_FROM_YEAR = null;
 
   function radarCategoryOf(role, lay, kind) {
     switch (role) {
@@ -1605,18 +1603,8 @@
     deriveParams,
     renderSvg,
     assessDamage,
-    damageThresholds: DAMAGE_THRESHOLDS,
-    overrides: PARAM_OVERRIDES,
     overrideKeys: Object.keys(PARAM_OVERRIDES),
-    layoutDefaults: LAYOUT_DEFAULTS,
     radarFromYear: RADAR_FROM_YEAR,
-    radarDefaultFromYear: RADAR_DEFAULT_FROM_YEAR,
-    radarTable: RADAR_TABLE,
-    radarClassYear: RADAR_CLASS_YEAR,
-    radarNever: [...RADAR_NEVER],
-    radarAswRefitFloor: RADAR_ASW_REFIT_FLOOR,
-    radarRefits: RADAR_REFITS.slice(),
-    lightBudget: LIGHT_BUDGET,
-    artCacheSize: () => artCache.size
+    lightBudget: LIGHT_BUDGET
   };
 })(window);

@@ -1416,8 +1416,8 @@
     processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, 
     ensureChinaProcurement, ensureAidRoutes, procurementCandidates, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
-    createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes, closeConvoyRoute,
-    TRANSPORT_SHIP_ROLES, isTransportShip, convoyAssignmentInfo, listUnassignedTransportShips, listUnassignedEscortShips,
+    createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
+    isTransportShip, convoyAssignmentInfo, listUnassignedTransportShips, listUnassignedEscortShips,
     assignShipToConvoyRoute, detachShipFromConvoy, createConvoyRouteForShip,
     collectLogisticsBottlenecks, processLogisticsReport
   };

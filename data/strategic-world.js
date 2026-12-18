@@ -75,8 +75,8 @@
 
   const REFINING_RECIPES = {
     refinery:        { facilityKey: 'refinery',        inputKey: 'crudeOil', inputPerLv: 90,  outputsPerLv: { heavyOil: 48, diesel: 24, avgas: 18 } },
-    syntheticFuel:   { facilityKey: 'syntheticFuel',   inputKey: null,       inputPerLv: 0,   outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 } },
-    steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, outputsPerLv: { iron: 72 } }, // 屑鉄50/Lvで鉄鉱石消費を最大40/Lv代替し、屑鉄不足時は製鉄効率が最大45%低下
+    syntheticFuel:   { facilityKey: 'syntheticFuel',   inputKey: null,       inputPerLv: 0,   coalPerLv: 100, outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 } }, // 石炭100/Lvを消費（レシピ外後付けを廃し単価の正本をここに置く）
+    steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, coalPerLv: 70, scrapPerLv: 50, scrapSubstitutePerLv: 40, scrapEffFloor: 0.55, outputsPerLv: { iron: 72 } }, // 石炭70/Lv・屑鉄50/Lvで鉄鉱石消費を最大40/Lv代替し、屑鉄不足時は製鉄効率が最大45%低下
     aluminumSmelter: { facilityKey: 'aluminumSmelter', inputKey: 'bauxite',  inputPerLv: 80,  outputsPerLv: { aluminum: 52 } },
     ammoFactory:     { facilityKey: 'ammoFactory',     inputKey: 'iron',     inputPerLv: 55,  outputsPerLv: { ammo: 95 } },
     cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   outputsPerLv: { cement: 75 } }

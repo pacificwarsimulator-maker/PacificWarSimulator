@@ -2427,7 +2427,7 @@
 
   global.SolomonStrategicAI = {
     processStrategicAITurn,
-    runAiMilitaryProduction, runAiAbstractProduction, runAiTransportAssignment,
+    runAiAbstractProduction, runAiTransportAssignment,
     runImportedReplenishment,
     importSupplyFactor,
     runAiInvasion,
@@ -2435,11 +2435,10 @@
     defenderMenOf,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
-    startUkOffmapJob, ukOffmapArrivalPort, ukOffmapShipping,
-    ukOffmapSupplyRates, replenishUkOffmapStock, ukOffmapOrderCost,
-    ukOffmapAffordable, ukOffmapMerchantIron,
-    isUkLocalShipRole, isUkLocalShipClass, isUkHeavyGroundCategory,
+    startUkOffmapJob, ukOffmapArrivalPort, ukOffmapOrderCost,
+    ukOffmapMerchantIron,
+    isUkLocalShipClass, isUkHeavyGroundCategory,
     ensureUsEmergency, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding,
-    usEmergencySummary, usEmergencyArrivalPort, usEmergencyBuildingCount
+    usEmergencySummary, usEmergencyBuildingCount
   };
 })(window);

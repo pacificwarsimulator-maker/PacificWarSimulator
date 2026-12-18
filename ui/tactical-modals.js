@@ -677,10 +677,6 @@
     return listSvg;
   }
 
-  function buildShipSilhouetteSvg(layout, st = {}, classKey = '', opts = {}) {
-    return `${buildSideSilhouetteOnly(layout, classKey, opts)}${buildShipListSvg(layout, st, classKey)}`;
-  }
-
   function openShipDetailModal(fleet, ship, battleState) {
     const api = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
     const playerSide = battleState.playerSide || 'JP';
@@ -898,13 +894,10 @@
     buildShipCatalogArt,
     buildShipDetailArt,
     buildShipListSvg,
-    buildShipSilhouetteSvg,
     isShipOnFire,
     assessShipDamage,
-    SHIP_PARAMETRIC_ART,
     buildLegacySilhouette,
     silhouetteLayoutFor,
-    CLASS_SILHOUETTE_PROFILES,
     openShipDetailModal,
     renderCatalogModal,
     openOutcomeModal,

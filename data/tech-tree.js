@@ -640,6 +640,10 @@
     'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul'
   ];
 
+  // industryProdMul の取得はここに一本化する（生産量には線形、工期短縮には sqrt で効く）。
+  function industryProdMulOf(factions, side) {
+    return factions?.[side]?.techBonuses?.industryProdMul || 1.0;
+  }
   function recalculateFactionModifiers(factionState, side = 'JP') {
     if (!factionState) return;
     const baseSide = getTreeBaseSide(side);
@@ -1588,7 +1592,7 @@
 
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
-    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, DOCTRINE_BALANCE, atomicBombSealed, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
+    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, DOCTRINE_BALANCE, industryProdMulOf, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
     isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,

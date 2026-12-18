@@ -53,13 +53,16 @@ module.exports = [
       'no-cond-assign': 'error', 'no-dupe-else-if': 'error', 'no-loss-of-precision': 'error',
       'no-useless-catch': 'error', 'no-unsafe-optional-chaining': 'error', 'getter-return': 'error',
       'no-unsafe-finally': 'error', 'no-setter-return': 'error',
+      'no-fallthrough': 'error', 'no-sparse-arrays': 'error', 'no-compare-neg-zero': 'error',
+      'no-useless-return': 'error', 'no-unreachable-loop': 'error', 'array-callback-return': 'error',
+      'no-return-await': 'error', 'prefer-promise-reject-errors': 'error',
       'eqeqeq': ['error', 'always', { null: 'ignore' }],
       'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }]
     }
   },
   {
     files: ['tools/**/*.js', 'eslint.config.js'],
-    languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly', setImmediate: 'readonly', addEventListener: 'readonly' } },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly', setImmediate: 'readonly', addEventListener: 'readonly', requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly' } },
     rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-sequences': 'error', 'no-constant-condition': 'error', 'no-redeclare': 'error' }
   }
 ];
