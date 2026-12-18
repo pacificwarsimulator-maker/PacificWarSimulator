@@ -380,9 +380,9 @@
       if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + moveAmt;
         toBase.resourceCaps = toBase.resourceCaps || {}; toBase.resourceCaps[key] = Math.max(toBase.resourceCaps[key] || 0, toBase.industry[key] * 2, 2); // 移転先の拡張上限を新規作成時と揃える
         recalculateBaseIndustrialCapacity(toBase); }
-      if (from.resourceCaps?.[key]) from.resourceCaps[key] = Math.max(from.industry[key], from.resourceCaps[key] - moveAmt); // 拡張上限は移転分だけ下げ、投資余地を消さない
+      if (from.resourceCaps?.[key]) from.resourceCaps[key] = from.industry[key] > 0 ? Math.max(from.industry[key], from.resourceCaps[key] - moveAmt) : 0; // 拡張上限は移転分だけ下げ、施設が無くなれば上限表示も消す
       recalculateBaseIndustrialCapacity(from);
-      if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (q.label && toBase) q.label = q.label.replace(/Lv\.\d+/, `Lv.${(toBase.industry?.[key] || 0) + 1}`); } }); // オハは相殺であり工事は移さない
+      if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (toBase) { q.targetLv = (toBase.industry?.[key] || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); } } }); // オハは相殺であり工事は移さない
     });
     // 拠点拡充第1段階: 集約飛行場・港の分割（純増防止）と工事・船団・停泊の付け替え
     [['bandung', 'jakarta', 2], ['alor_setar', 'penang', 1], ['tianjin', 'beiping', 2]].forEach(([newId, aggId, refAir]) => {
@@ -613,14 +613,14 @@
       if (lz && ym && lzFound) {
         lz.discoveredDepositIds = lz.discoveredDepositIds.filter((d) => d !== 'yumen_oil_field');
         if (!ymFound) ym.discoveredDepositIds = [...(ym.discoveredDepositIds || []), 'yumen_oil_field'];
-        const moveOil = Math.min(lz.industry?.oilField || 0, 6);
+        const moveOil = lz.industry?.oilField || 0; // 投資超過分も実地玉門へ全て移す（蘭州に原油生産を残さない）
         if (moveOil > 0) lz.industry.oilField -= moveOil;
         ym.industry = ym.industry || {};
         ym.industry.oilField = Math.max(ym.industry.oilField || 0, moveOil, ymFound ? 0 : 2); // 発見済みは解禁Lv2が最低
         const dmg = lz.industryDamage?.oilField || 0;
         if (dmg > 0 && moveOil > 0) { const move = Math.min(dmg, moveOil); lz.industryDamage.oilField = dmg - move; ym.industryDamage = ym.industryDamage || {}; ym.industryDamage.oilField = (ym.industryDamage.oilField || 0) + move; }
         ym.resourceCaps = ym.resourceCaps || {};
-        ym.resourceCaps.oilField = Math.max(ym.resourceCaps.oilField || 0, lz.resourceCaps?.oilField || 0, 6);
+        ym.resourceCaps.oilField = Math.max(ym.resourceCaps.oilField || 0, lz.resourceCaps?.oilField || 0, 6, ym.industry.oilField || 0);
         if (lz.resourceCaps?.oilField) lz.resourceCaps.oilField = lz.industry?.oilField || 0;
         recalculateBaseIndustrialCapacity(lz); recalculateBaseIndustrialCapacity(ym);
       }
@@ -635,8 +635,30 @@
           recalculateBaseIndustrialCapacity(lz); recalculateBaseIndustrialCapacity(ym);
         }
         (st.facilityQueue || []).forEach((q) => {
-          if (q.kind === 'survey' && q.depositId === 'yumen_oil_field' && q.baseId === 'lanzhou') { q.baseId = 'yumen'; q.baseShort = '玉門'; }
-          else if (q.kind === 'facility' && q.facilityKey === 'refinery' && q.baseId === 'lanzhou') { q.baseId = 'yumen'; q.baseShort = '玉門'; }
+          if (q.kind === 'facility' && q.facilityKey === 'refinery' && q.baseId === 'lanzhou') { q.baseId = 'yumen'; q.baseShort = '玉門'; q.targetLv = (ym.industry?.refinery || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); }
+        });
+      }
+    }
+    // 異常系セーブの残留キュー対策: 玉門試掘は蘭州に残さず、発見済みなら無駄な試掘を取り消す。
+    // 北平に残った炭鉱工事は実地唐山へ移し、北平へ炭鉱が復活して二重化しないようにする。
+    {
+      const lz = st.bases.find((x) => x.id === 'lanzhou'), ym = st.bases.find((x) => x.id === 'yumen');
+      const discovered = (lz?.discoveredDepositIds || []).includes('yumen_oil_field')
+        || (ym?.discoveredDepositIds || []).includes('yumen_oil_field');
+      if (ym) st.facilityQueue = (st.facilityQueue || []).filter((q) => {
+        if (q.kind === 'survey' && q.depositId === 'yumen_oil_field' && q.baseId === 'lanzhou') {
+          if (discovered) return false;
+          q.baseId = 'yumen'; q.baseShort = '玉門';
+        }
+        return true;
+      });
+      const bp = st.bases.find((x) => x.id === 'beiping'), ts = st.bases.find((x) => x.id === 'tangshan');
+      if (bp && ts && !(bp.industry?.coalMine > 0) && (ts.industry?.coalMine > 0)) {
+        (st.facilityQueue || []).forEach((q) => {
+          if (q.kind === 'facility' && q.facilityKey === 'coalMine' && q.baseId === 'beiping') {
+            q.baseId = 'tangshan'; q.baseShort = '唐山'; q.targetLv = (ts.industry.coalMine || 0) + 1;
+            if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`);
+          }
         });
       }
     }

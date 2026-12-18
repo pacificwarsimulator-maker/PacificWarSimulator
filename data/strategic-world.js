@@ -552,7 +552,7 @@
     ['zhengzhou', 'xiangyang', '平漢線連絡路（鄭州—信陽—襄陽）'], ['xiangyang', 'wuhan', '漢襄公路（襄陽—武漢）'], ['xiangyang', 'yichang', '襄宜公路（襄陽—宜昌）'],
     ['yichang', 'wuhan', '長江水運（宜昌—武漢）'], ['yichang', 'chongqing', '長江水運・三峡航路（宜昌—重慶）'],
     ['hengyang', 'guilin', '湘桂線（衡陽—桂林、1938年開通）'], ['nanchang', 'ganzhou', '贛江連絡路（南昌—贛州）'],
-    ['ganzhou', 'shaoguan', '贛粤連絡路（贛州—韶関）'], ['hangzhou', 'wenzhou', '浙東沿岸連絡路（杭州—温州）'], ['wenzhou', 'fuzhou', '閩浙沿岸連絡路（温州—福州）'], ['fuzhou', 'xiamen', '福厦公路（福州—莆田—泉州—厦門、1936年開通）'],
+    ['ganzhou', 'shaoguan', '贛粤連絡路（贛州—韶関）'], ['hangzhou', 'wenzhou', '浙東沿岸連絡路（杭州—温州）'], ['wenzhou', 'fuzhou', '閩浙沿岸連絡路（温州—福州）'], ['fuzhou', 'xiamen', '福厦公路（福州—莆田—泉州—厦門）'],
     ['xian', 'baoji', '隴海線西段（西安—宝鶏、1936年開通）'], ['baoji', 'lanzhou', '西蘭公路西段（宝鶏—蘭州）'], ['baoji', 'hanzhong', '川陝公路・宝漢段（宝鶏—鳳県—留壩—漢中、1936年開通）'],
     ['lanzhou', 'yinchuan', '寧蘭公路（蘭州—銀川）'], ['yinchuan', 'baotou', '綏寧連絡路（銀川—包頭）'], ['yinchuan', 'yanan', '陝寧連絡路（銀川—延安）'],
     ['urumqi', 'yumen', '西北公路・西北ルート（迪化—吐魯番—哈密—玉門）'], ['yumen', 'lanzhou', '西北公路・西北ルート（玉門—嘉峪関—酒泉—張掖—武威—蘭州）'],
@@ -669,7 +669,7 @@
   };
   const RAIL_CHOKEPOINTS = {
     'tianjin|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
-    'nanchang|jiujiang':'bridge', 'xian|hanzhong':'pass', 'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'xuzhou|nanjing':'ferry',
+    'xian|hanzhong':'pass', 'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'xuzhou|nanjing':'ferry',
     'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
@@ -681,7 +681,8 @@
       : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|南ジャワ線|ルソン|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
     const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
     const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
-    const baseCapacity = /東海道|満鉄本線|山陽本線/.test(name) ? 900
+    const baseCapacity = /長江水運/.test(name) ? 495 // 長江幹線は定期汽船の動脈で標準軌鉄道並み（三峡区間は要衝で減衰）
+      : /東海道|満鉄本線|山陽本線/.test(name) ? 900
       : /大陸横断鉄道/.test(name) ? 330
       : /スマトラ縦貫連絡路/.test(name) ? 20
       : /海南島連絡路/.test(name) ? 35
@@ -1264,7 +1265,7 @@
         else if (id === 'jakarta') { name = 'バタビア（蘭印総督府・タンジュンプリオク港）'; airLv = 2; } // アンディール飛行場分はバンドンへ分割
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
         // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
-        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako'].includes(id)) { airLv = 0; } // 唐山・玉門・木浦・宮古島は1935年に本格飛行場なし // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
+        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang'].includes(id)) { airLv = 0; } // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
         else if (id === 'clark') { airLv = Math.min(airLv, 2); } // 1935年は小規模基地（拡張は1940〜41年）
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki'].includes(id)) { airLv = Math.min(airLv, 1); } // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
@@ -1286,7 +1287,7 @@
           tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 14, type38_75mm: 25, horse: 56, jp_cavalry: 4 } }],
           botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } }],
           beiping: [{ id: 'song_zheyuan_beiping', name: '宋哲元 第29軍 第37師（北平）', owner: 'CN', category: 'infantry', manpower: 5200, orgPct: 88, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 8, horse: 30 } }, { id: 'china_garrison_beiping', name: '支那駐屯軍 北平分遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4, horse: 7 } }],
-          tangshan: [{ id: 'tangshan_security', name: '冀東保安隊（唐山・開灤炭鉱警備）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_tangshan', name: '支那駐屯軍 唐山分遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2, horse: 5 } }],
+          tangshan: [{ id: 'tangshan_security', name: '停戦区保安隊（唐山・開灤炭鉱警備）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_tangshan', name: '支那駐屯軍 唐山分遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2, horse: 5 } }],
           tianjin: [{ id: 'song_zheyuan_tianjin', name: '宋哲元 第29軍 第38師（天津）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 88, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 6, horse: 20 } }, { id: 'china_garrison', name: '支那駐屯軍（天津本隊）', owner: 'JP', category: 'infantry', manpower: 1100, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 13 } }],
           nanjing: [{ id: 'central_87div', name: '中央軍 第87師', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 100, equipment: { cn_type24_hmg: 24, cn_zb26_lmg: 36, cn_82mm_mortar: 24, cn_75mm_field: 12, cn_75mm_mountain: 6, cn_20mm_aa: 6, cn_import_truck: 20 } },
                    { id: 'central_artillery_nanjing', name: '中央軍直轄砲兵（教導総隊・砲兵連隊）', owner: 'CN', category: 'artillery', manpower: 3500, orgPct: 100, equipment: { cn_150mm_howitzer: 24, cn_75mm_field: 24, cn_75mm_mountain: 24, cn_152mm_coastal: 4, cn_203mm_coastal: 2, cn_import_truck: 12 } }],

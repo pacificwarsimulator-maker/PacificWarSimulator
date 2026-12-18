@@ -2290,7 +2290,6 @@ const NEW_LINE_CANDIDATES=[
 {from:'guangzhou',to:'nanning',name:'粤桂鉄道（広州—南寧）',gauge:'standard',via:[[23.2,112.5],[22.8,110.5],[22.8,109.0]]},
 {from:'chongqing',to:'kunming',name:'川滇鉄道（重慶—昆明）',gauge:'standard',via:[[28.5,105.5],[27.0,104.5],[25.8,103.5]]},
 {from:'xian',to:'zhengzhou',name:'隴海線短絡（西安—鄭州）',gauge:'standard',via:[[34.8,110.5],[34.7,112.0]]},
-{from:'mukden',to:'beiping',name:'京奉線（奉天—山海関—北平）',gauge:'standard',via:[[41.5,122.6],[41.2,121.9],[41.10,121.13],[40.7,120.9],[40.3,120.3],[40.00,119.77],[39.7,119.0],[39.4,118.2],[39.3,117.4],[39.7,116.9]]},
 {from:'sapporo',to:'ominato',name:'函館本線・青函連絡（札幌—大湊）',gauge:'standard',seaCrossing:true,via:[[42.8,141.2],[41.9,141.3]]}];
 function railwayConstructionQuote(state,baseId,kind,target,opts={}){const h=ensureHistoricalSystems(state);ensureRailways(state);
 const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return{ok:false,reason:'拠点が見つかりません。',blockers:['拠点が見つかりません。']};

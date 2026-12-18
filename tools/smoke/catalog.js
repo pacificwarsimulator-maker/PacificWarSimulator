@@ -3320,7 +3320,7 @@ try {
   check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（321拠点）',
     st.bases.length === 321 && Object.entries(NEW10).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
     && byId.get('xiamen').portLv === 3 && byId.get('xiamen').airbaseLv === 1 && byId.get('xiamen').canLand
-    && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 1 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 0
+    && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 0
     && byId.get('lianyungang').portLv === 2 && byId.get('lianyungang').airbaseLv === 1
     && byId.get('tangshan').portLv === 0 && byId.get('tangshan').airbaseLv === 0 && !byId.get('tangshan').canLand && byId.get('tangshan').industry.coalMine === 2 && !byId.get('beiping').industry.coalMine
     && byId.get('yumen').portLv === 0 && byId.get('yumen').airbaseLv === 0 && !byId.get('yumen').industry.oilField && !byId.get('yumen').industry.refinery
@@ -3350,10 +3350,10 @@ try {
     && sumOwner('CN', (b) => b.population) === 1687 && sumOwner('JP', (b) => b.population) === 1885
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
-    byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && r.openedYear === 1936)
-    && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 297 && r.chokepoint === 'bridge')
-    && byId.get('jiujiang').landRoutes.some((r) => r.to === 'wuhan' && r.capacity === 160)
-    && byId.get('jiujiang').landRoutes.some((r) => r.to === 'nanjing' && r.capacity === 160)
+    byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
+    && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 495 && !r.chokepoint)
+    && byId.get('jiujiang').landRoutes.some((r) => r.to === 'wuhan' && r.capacity === 495)
+    && byId.get('jiujiang').landRoutes.some((r) => r.to === 'nanjing' && r.capacity === 495)
     && !byId.get('nanchang').landRoutes.some((r) => r.to === 'wuhan') && !byId.get('nanjing').landRoutes.some((r) => r.to === 'wuhan')
     && !byId.get('nanjing').routes.some((r) => r.to === 'wuhan') && !byId.get('wuhan').routes.some((r) => r.to === 'nanjing')
     && byId.get('xuzhou').landRoutes.some((r) => r.to === 'lianyungang' && r.kind === 'railway' && r.capacity === 495)
@@ -3450,6 +3450,16 @@ try {
     const ratios = pairs.map(([x, y]) => { const a = byId.get(x), b = byId.get(y);
       const direct = globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
       return Math.max(seaLen(a, b), seaLen(b, a)) / direct; });
+    const savedAbnormal = JSON.parse(api.exportStrategicSaveData(st));
+    savedAbnormal.bases.find((b) => b.id === 'yumen').discoveredDepositIds = ['yumen_oil_field'];
+    savedAbnormal.facilityQueue = [...(savedAbnormal.facilityQueue || []),
+      { id: 'stale_yumen_survey', kind: 'survey', baseId: 'lanzhou', baseShort: '蘭州', depositId: 'yumen_oil_field', daysLeft: 30, totalDays: 105 },
+      { id: 'stale_beiping_coal', kind: 'facility', facilityKey: 'coalMine', baseId: 'beiping', baseShort: '北平', label: '炭鉱 Lv.3', targetLv: 3, daysLeft: 30, totalDays: 90 }];
+    const restoredAbnormal = api.importStrategicSaveData(JSON.stringify(savedAbnormal));
+    check('拠点拡充S2監査: 異常系セーブの残留キューが二重化・無言消費にならない',
+      !restoredAbnormal.facilityQueue.some((q) => q.id === 'stale_yumen_survey')
+      && restoredAbnormal.facilityQueue.find((q) => q.id === 'stale_beiping_coal')?.baseId === 'tangshan'
+      && restoredAbnormal.facilityQueue.find((q) => q.id === 'stale_beiping_coal')?.targetLv === 3);
     check('拠点拡充S2監査: 発見済み玉門油田が実地へ移り新拠点海路が大迂回しない',
       fById.get('yumen').discoveredDepositIds.includes('yumen_oil_field')
       && !fById.get('lanzhou').discoveredDepositIds.includes('yumen_oil_field')
