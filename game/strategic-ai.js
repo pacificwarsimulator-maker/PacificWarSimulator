@@ -920,36 +920,40 @@
     // 原料不足が起きている拠点、または主要拠点の工業力を増強
     // tier3生産ゼロ化後もAIが詰まらないよう、資材のある拠点の中から対象を選ぶ
     // （最優先拠点のセメント不足で全国の建設が止まらないようにする）
-    const nationalCementProd0 = ownBases.reduce((a, b) => a + (b.prodPerTurn?.cement || 0), 0);
+    // 名目産出ではなく損傷を差し引いた実効産出で判定する（工場損傷時の誤判定防止）
+    const nationalCementProd0 = ownBases.reduce((a, b) => a + (b.innateCementProd || 0)
+      + Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0)) * 75, 0);
     // セメント自給が細い国は工場の実費用（セメント160・鉄鋼140）で着工を許す
     const cementNeed = nationalCementProd0 < 120 ? 160 : 260;
     const ironNeed = nationalCementProd0 < 120 ? 140 : 220;
-    const targetBase = ownBases
+    const targetBases = ownBases
       .filter((b) => (b.cement || 0) >= cementNeed && (b.iron || 0) >= ironNeed)
       .sort((a, b) => {
         const aShort = Object.values(a.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
         const bShort = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
         if (aShort !== bShort) return bShort - aShort;
         return (a.tier || 2) - (b.tier || 2);
-      })[0];
+      })
+      .slice(0, 3); // 候補なし拠点で詰まらないよう上位3件まで順に試す
 
-    if (!targetBase) return;
-
-    const ind = targetBase.industry || {};
-    const candidates = [];
-    // 全国のセメント産出が細い国（タイ等）はセメント工場を優先し、建設の原資を自給する
-    if (nationalCementProd0 < 120 && (ind.cementPlant || 0) < 3) candidates.push('cementPlant');
-    if ((ind.oilField || 0) > 0) candidates.push('oilField');
-    if ((ind.ironMine || 0) > 0) candidates.push('ironMine');
-    if ((ind.bauxiteMine || 0) > 0) candidates.push('bauxiteMine');
-    if ((targetBase.crudeOil || 0) > 400 && (ind.refinery || 0) < 4) candidates.push('refinery');
-    if ((targetBase.ironOre || 0) > 400 && (ind.steelWorks || 0) < 4) candidates.push('steelWorks');
-    if ((ind.militaryFactory || 0) < 4 && (targetBase.tier || 2) <= 2) candidates.push('militaryFactory');
-    if ((ind.civilianFactory || 0) < 3 && (targetBase.tier || 2) <= 2) candidates.push('civilianFactory');
-
-    for (const fk of candidates) {
-      const r = econ.startFacilityConstruction?.(strategicState, targetBase, fk);
-      if (r?.ok) break;
+    for (const targetBase of targetBases) {
+      const ind = targetBase.industry || {};
+      const candidates = [];
+      // 全国のセメント産出が細い国（タイ等）はセメント工場を優先し、建設の原資を自給する
+      if (nationalCementProd0 < 120 && (ind.cementPlant || 0) < 3) candidates.push('cementPlant');
+      if ((ind.oilField || 0) > 0) candidates.push('oilField');
+      if ((ind.ironMine || 0) > 0) candidates.push('ironMine');
+      if ((ind.bauxiteMine || 0) > 0) candidates.push('bauxiteMine');
+      if ((targetBase.crudeOil || 0) > 400 && (ind.refinery || 0) < 4) candidates.push('refinery');
+      if ((targetBase.ironOre || 0) > 400 && (ind.steelWorks || 0) < 4) candidates.push('steelWorks');
+      if ((ind.militaryFactory || 0) < 4 && (targetBase.tier || 2) <= 2) candidates.push('militaryFactory');
+      if ((ind.civilianFactory || 0) < 3 && (targetBase.tier || 2) <= 2) candidates.push('civilianFactory');
+      let started = false;
+      for (const fk of candidates) {
+        const r = econ.startFacilityConstruction?.(strategicState, targetBase, fk);
+        if (r?.ok) { started = true; break; }
+      }
+      if (started) break;
     }
   }
 

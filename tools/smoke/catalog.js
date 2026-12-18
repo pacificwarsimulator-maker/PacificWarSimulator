@@ -3340,13 +3340,13 @@ try {
     && mp('naha') + mp('miyako') + mp('ishigaki') === 900 && mp('gwangju') + mp('mokpo') === 400
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 261600
     && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 153150
-    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 109
+    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 110
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 166
-    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4530 && sumOwner('CN', (b) => b.prodPerTurn.water) === 4140
-    && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 1210 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
-    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5730 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5547
-    && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 3135
-    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 492 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2316
+    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4195 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3805
+    && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 0 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
+    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5358 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5177
+    && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
+    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 608 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
     && sumOwner('CN', (b) => b.population) === 1683 && sumOwner('JP', (b) => b.population) === 1885
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
@@ -3508,13 +3508,20 @@ try {
     const stT3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const t3 = stT3.bases.filter((b) => b.tier >= 3);
     const bal = world.BASE_PRODUCTION_BALANCE;
-    const foodCap = (b) => bal.tier3FoodWaterBase + Math.round((b.population || 0) * bal.tier3FoodWaterPer10k);
-    check('tier3生産ゼロ化: 固有セメント・燃料ゼロ、糧食真水は人口連動の少量、施設産出は残る',
-      t3.length === 215 && t3.every((b) => b.innateCementProd === 0 && b.prodPerTurn.fuel === 0
-        && b.prodPerTurn.cement === (b.industry.cementPlant || 0) * 75
-        && b.prodPerTurn.food <= foodCap(b) && b.prodPerTurn.water <= foodCap(b))
-      && stT3.bases.filter((b) => b.tier < 3).every((b) => b.innateCementProd >= 0)
-      && t3.some((b) => (b.industry.cementPlant || 0) > 0 && b.prodPerTurn.cement > 0));
+    const foodCap = (b) => (b.waterSource === 'none' ? bal.tier3AtollFoodBase : bal.tier3FoodWaterBase) + Math.round((b.population || 0) * bal.tier3FoodWaterPer10k);
+    const urbanInnate = (b) => ((b.population || 0) >= bal.urbanTier3PopThreshold && !(b.industry.cementPlant > 0)
+      ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) / 3)) : 0);
+    check('tier3生産ゼロ化: 固有セメントは都市型地方建材のみ、燃料ゼロ、糧食真水は人口連動、施設産出は残る',
+      t3.length === 215 && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
+        && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 75
+        && b.prodPerTurn.food <= foodCap(b)
+        && b.prodPerTurn.water <= (b.waterSource === 'none' ? bal.tier3NoWaterProd : foodCap(b)))
+      && stT3.bases.filter((b) => b.tier < 3).every((b) => b.innateCementProd >= 0
+        && b.innateCementProd <= bal.cementInnatePopBase + Math.round(b.population || 0) && b.prodPerTurn.fuel === 0)
+      && t3.some((b) => (b.industry.cementPlant || 0) > 0 && b.prodPerTurn.cement > 0)
+      && ['tangshan', 'medan', 'melbourne', 'sydney', 'newcastle_au', 'auckland', 'manila', 'cebu', 'hakodate'].every((id) => (stT3.bases.find((b) => b.id === id)?.industry.cementPlant || 0) >= 1)
+      && (stT3.bases.find((b) => b.id === 'sapporo')?.industry.cementPlant || 0) === 0
+      && stT3.bases.find((b) => b.id === 'tarawa').prodPerTurn.water <= bal.tier3NoWaterProd);
     // 収支表示と実処理の整合: tier3無施設拠点はセメント産出ゼロ
     const tarawa = stT3.bases.find((b) => b.id === 'tarawa');
     const bd = api.getBaseResourceBreakdown(tarawa, stT3.factions);
@@ -3534,6 +3541,20 @@ try {
       rTarawa.innateCementProd === 0 && rTarawa.prodPerTurn.cement === 0
       && rTarawa.prodPerTurn.food <= foodCap(rTarawa) && rTarawa.prodPerTurn.fuel === 0,
       JSON.stringify(rTarawa.prodPerTurn));
+    // 監査回帰: 人口欠落・産出表の旧値残存・タイ/仏印AI着工原資
+    const saved2 = JSON.parse(api.exportStrategicSaveData(stT3));
+    const oldSapporo = saved2.bases.find((b) => b.id === 'sapporo');
+    delete oldSapporo.population;
+    oldSapporo.prodPerTurn = { ...(oldSapporo.prodPerTurn || {}), diesel: 111, avgas: 222, iron: 333, aluminum: 444, ammo: 555, fuel: 999 };
+    const restored2 = api.importStrategicSaveData(JSON.stringify(saved2));
+    const rSapporo = restored2.bases.find((b) => b.id === 'sapporo');
+    const bangkok = stT3.bases.find((b) => b.id === 'bangkok');
+    const saigon = stT3.bases.find((b) => b.id === 'saigon');
+    check('tier3監査: 人口同期・旧産出表の消去・タイ仏印の鉄鋼原資',
+      rSapporo.population === 20 && rSapporo.prodPerTurn.iron === 0 && rSapporo.prodPerTurn.fuel === 0
+      && rSapporo.prodPerTurn.diesel === 0 && rSapporo.prodPerTurn.ammo === 0
+      && bangkok.iron >= 140 && saigon.iron >= 140,
+      JSON.stringify({ pop: rSapporo.population, prod: rSapporo.prodPerTurn, bangkokIron: bangkok.iron, saigonIron: saigon.iron }));
   } catch (e) { check('tier3生産ゼロ化回帰', false, e.stack); }
 
 };

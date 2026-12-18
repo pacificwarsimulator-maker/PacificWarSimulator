@@ -134,11 +134,16 @@
     base.prodPerTurn.scrapIron = (ind.civilianFactory || 0) * 4 + (ind.militaryFactory || 0) * 3 + (ind.steelWorks || 0) * 2;
     base.prodPerTurn.machineTools = (ind.civilianFactory || 0) * 2 + (ind.militaryFactory || 0) * 1;
 
-    // tier3はセメント固有産出ゼロ（施設産出のみ）。最低基礎産出15/Tは廃止（2026-12-19）
-    if ((base.tier || 2) >= 3) base.innateCementProd = 0;
-    else if (typeof base.innateCementProd !== 'number' || !Number.isFinite(base.innateCementProd)) {
+    // tier3はセメント固有産出ゼロ（都市型の地方建材のみ例外）。最低基礎産出15/Tは廃止（2026-12-19）
+    const bal = global.SolomonStrategicWorld?.BASE_PRODUCTION_BALANCE;
+    if ((base.tier || 2) >= 3) {
+      const urban = bal && (base.population || 0) >= bal.urbanTier3PopThreshold && !(ind.cementPlant > 0);
+      base.innateCementProd = urban ? Math.min(bal.urbanTier3CementCap, Math.round((base.population || 0) / 3)) : 0;
+    } else if (typeof base.innateCementProd !== 'number' || !Number.isFinite(base.innateCementProd)) {
       base.innateCementProd = Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
     }
+    // 施設由来でない品目の旧産出表残存を消す（貿易推定の膨らみ防止）。燃料固有産出は全tierで持たない
+    ['diesel', 'avgas', 'iron', 'aluminum', 'ammo', 'fuel'].forEach((k) => { base.prodPerTurn[k] = 0; });
     base.prodPerTurn.cement = base.innateCementProd + (ind.cementPlant || 0) * 75;
 
     if (!base.maxStock) base.maxStock = {};
@@ -183,6 +188,7 @@
           if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'tier'].includes(k) || (['hanoi', 'saigon'].includes(b.id) && ['lat', 'lon'].includes(k))) b[k] = ref[k];
         });
         b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
+        b.population = ref.population || 0; // 人口は静的値。旧セーブの欠落・旧定義で都市消費がずれないよう同期
         // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
         const customPairs = new Set(((st.historical?.customRailways) || []).flatMap((rw) => [`${rw.from}|${rw.to}`, `${rw.to}|${rw.from}`]));
         const freshLandIds = new Set(ref.landRoutes.map((lr) => lr.railwayId));
@@ -226,6 +232,10 @@
       if (typeof b.coal !== 'number') b.coal = ref?.coal || 200;
       if (typeof b.scrapIron !== 'number') b.scrapIron = ref?.scrapIron || 30;
       if (typeof b.machineTools !== 'number') b.machineTools = ref?.machineTools || 20;
+      // 史実セメント工場の追加（唐山・メダン等）を旧セーブへ反映する（投資超過分は保持）
+      if (ref?.industry?.cementPlant && (b.industry?.cementPlant || 0) < ref.industry.cementPlant) {
+        b.industry = { ...(b.industry || {}), cementPlant: ref.industry.cementPlant };
+      }
       if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.prodPerTurn)b.prodPerTurn.coal=ref.industry.coalMine*140; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       // 旧セーブの固有産出は現行定義へ寄せる（tier3ゼロ化・最低15/T廃止を遡及適用。
@@ -702,7 +712,7 @@
   const STATIC_BASE_KEYS = new Set([
     'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort',
     'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
-    'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel'
+    'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel', 'population'
   ]);
 
   function exportStrategicSaveData(strategicState) {
@@ -1123,7 +1133,7 @@
       ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
         addProducedStored(k, getEffectivePrimaryProd(base, k) * prodMul);
       });
-      const innateCement = typeof base.innateCementProd === 'number' ? base.innateCementProd : Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+      const innateCement = typeof base.innateCementProd === 'number' && Number.isFinite(base.innateCementProd) ? base.innateCementProd : ((base.tier || 2) >= 3 ? 0 : Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75));
       if (innateCement > 0) addProducedStored('cement', innateCement * prodMul);
     }
     const machineNeed = getMachineToolNeed(base);
@@ -1223,7 +1233,7 @@
           const baseAdd = getEffectivePrimaryProd(b, k);
           if (baseAdd > 0) addToBaseMax(b, k, Math.round(baseAdd * prodMul));
         });
-        const innateCement = typeof b.innateCementProd === 'number' ? b.innateCementProd : Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+        const innateCement = typeof b.innateCementProd === 'number' && Number.isFinite(b.innateCementProd) ? b.innateCementProd : ((b.tier || 2) >= 3 ? 0 : Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75));
         if (innateCement > 0) addToBaseMax(b, 'cement', Math.round(innateCement * prodMul));
       }
 

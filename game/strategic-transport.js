@@ -314,9 +314,10 @@
       { key: 'diesel',   needPort: true, batch: 80 },
       { key: 'avgas',    needAir: true, batch: 80 },
       { key: 'ammo',     needPort: true, batch: 120 },
-      { key: 'cement',   needPort: true, batch: 100 },
-      { key: 'food',     needPort: true, batch: 120 },
-      { key: 'water',    needPort: true, batch: 100 }
+      // 糧食・真水・セメントは内陸拠点も需要先（港湾条件だと内陸tier3の守備が枯渇する）
+      { key: 'cement',   needAny: true, batch: 100 },
+      { key: 'food',     needAny: true, batch: 120 },
+      { key: 'water',    needAny: true, batch: 100 }
     ];
 
     // 軽量化: 需要判定・在庫上限・路線容量はこの処理内で不変のため事前計算する
@@ -326,7 +327,7 @@
       if (wantsCache.has(ck)) return wantsCache.get(ck);
       const k = rule.key;
       const v = ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-        || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3)
+        || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || rule.needAny || (rule.needAir && (base.airbaseLv || 0) >= 3)
         || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
              return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
       wantsCache.set(ck, Boolean(v));

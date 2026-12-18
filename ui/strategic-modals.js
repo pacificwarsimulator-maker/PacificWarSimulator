@@ -41,13 +41,14 @@
     const rows = api.getAllResourceTypes()
       .map((r) => ({ meta: r, ...(breakdown[r.key] || { produced: 0, consumed: 0, net: 0 }) }))
       .filter((row) => row.produced > 0 || row.consumed > 0);
-    if (!rows.length) return '<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div><div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>';
+    const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：固有の基礎産出はありません（糧食・真水のみ人口に応じた少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
+    if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
 
     const fmt = (n) => Math.round(n).toLocaleString();
     const rowHtml = rows.map((row) => {
       const stock = Math.round(base[row.meta.key] || 0);
       const cap = Math.round(base.maxStock?.[row.meta.key] || 0);
-      const atCap = cap > 0 && stock >= cap && row.net > 0;
+      const atCap = cap > 0 && stock >= cap && (row.net > 0 || row.produced > 0);
       const netColor = row.net > 0 ? '#4ade80' : row.net < 0 ? '#f87171' : '#94a3b8';
       const netText = row.net > 0 ? `+${fmt(row.net)}` : row.net < 0 ? fmt(row.net) : '±0';
       const daysText = row.net < 0 && stock > 0 ? `<span class="prod-days">約${Math.max(1, Math.floor(stock / -row.net))}ターン分</span>` : '';
@@ -58,8 +59,9 @@
         <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
-    const tierNote = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：固有の基礎産出はありません（糧食・真水のみ人口に応じた少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
-    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote}${rowHtml}</div>`;
+    const repairNote = (base.industry?.civilianFactory || 0) > 0 && Object.values(base.industryDamage || {}).some((d) => d > 0)
+      ? '<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを30消費します（確率事象のため収支には含みません）。</div>' : '';
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote0}${rowHtml}${repairNote}</div>`;
   }
 
   // === 情報設計「今やるべきこと」 ===

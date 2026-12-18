@@ -149,7 +149,7 @@
   // [id, name, short, owner, lat, lon, zoneId, tier, terrainSize, airType, airLv, portLv, isDockyard, prodArr[fuel, ammo, food, water, cement], routes, industryObj]
   const STRATEGIC_BASE_ROWS = [
     ['tokyo', '京浜工業地帯・東京横浜港', '京浜', 'JP', 35.62, 139.78, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [220, 280, 260, 260, 280], ['yokosuka', 'nagoya', 'kamaishi'], { refinery: 2, steelWorks: 2, aluminumSmelter: 1, ammoFactory: 3, cementPlant: 2, militaryFactory: 4, civilianFactory: 4 }],
-    ['sapporo', '札幌（北海道庁・都市）', '札幌', 'JP', 43.06, 141.35, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 0, false, [80, 60, 140, 140, 60], [], { cementPlant: 1 }],
+    ['sapporo', '札幌（北海道庁・都市）', '札幌', 'JP', 43.06, 141.35, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 0, false, [80, 60, 140, 140, 60], [], {}],
     ['sendai', '仙台（東北の都市・塩釜港）', '仙台', 'JP', 38.27, 141.02, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 140, 140, 60], ['tokyo', 'kamaishi', 'ominato'], { civilianFactory: 1 }],
     ['hiroshima', '広島（都市・宇品港）', '広島', 'JP', 34.39, 132.46, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 130, 130, 60], ['kure', 'osaka'], { civilianFactory: 1, militaryFactory: 1 }],
     ['kagoshima', '鹿児島（南九州の都市）', '鹿児島', 'JP', 31.59, 130.56, 'zone_east_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [70, 50, 120, 120, 50], ['sasebo', 'naha'], {}],
@@ -197,7 +197,7 @@
     ['baotou', '包頭（綏遠・平綏線終着）', '包頭', 'CN', 40.66, 109.84, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 145, 135, 75], [], { civilianFactory: 1 }],
     ['kaifeng', '開封（河南・隴海線）', '開封', 'CN', 34.80, 114.31, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 175, 155, 75], [], { civilianFactory: 1 }],
     ['beiping', '北平（平津政治・交通中枢）', '北平', 'CN', 39.90, 116.40, 'zone_yellow_sea', 1, 'major_island', 'airfield', 2, 0, false, [25, 40, 75, 65, 30], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
-    ['tangshan', '唐山・開灤炭鉱（冀東工業都市）', '唐山', 'CN', 39.63, 118.18, 'zone_yellow_sea', 3, 'major_island', 'airfield', 1, 0, false, [20, 25, 35, 35, 30], [], {}],
+    ['tangshan', '唐山・開灤炭鉱・啓新洋灰（冀東工業都市）', '唐山', 'CN', 39.63, 118.18, 'zone_yellow_sea', 3, 'major_island', 'airfield', 1, 0, false, [20, 25, 35, 35, 30], [], { cementPlant: 1 }],
     ['tianjin', '天津・塘沽（華北最大の海港・租界）', '天津', 'CN', 39.13, 117.20, 'zone_yellow_sea', 3, 'major_island', 'airfield', 2, 3, false, [35, 45, 70, 60, 40], ['dalian', 'qingdao'], { civilianFactory: 2 }],
     ['taiyuan', '太原（山西兵工廠・鉄鉱地帯）', '太原', 'CN', 37.87, 112.55, 'zone_china_inland', 2, 'major_island', 'airfield', 2, 0, false, [60, 120, 140, 140, 85], [], { ironMine: 2, steelWorks: 2, ammoFactory: 2, militaryFactory: 1, civilianFactory: 1 }],
     ['qingdao', '青島・膠州湾泊地', '青島', 'CN', 36.07, 120.38, 'zone_yellow_sea', 2, 'major_island', 'airfield', 2, 3, false, [75, 100, 150, 140, 95], ['dalian', 'tianjin', 'shanghai', 'lianyungang', 'mokpo'], { civilianFactory: 1 }],
@@ -268,7 +268,7 @@
     ['toyohara', '豊原・大泊（南樺太・樺太庁）', '豊原', 'JP', 46.96, 142.73, 'zone_kurils', 3, 'major_island', 'airfield', 1, 2, false, [60, 85, 150, 155, 80], ['seishin', 'vladivostok', 'ominato'], { civilianFactory: 1 }],
 
     // === 拠点拡充（本土12・朝鮮9・満州9）工業・資源は集約拠点から分割し総量を抑える ===
-    ['hakodate', '函館港（渡島・青函連絡）', '函館', 'JP', 41.77, 140.73, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 3, false, [70, 70, 150, 150, 70], ['ominato', 'muroran'], { civilianFactory: 1 }],
+    ['hakodate', '函館港（渡島・青函連絡・上磯セメント集約）', '函館', 'JP', 41.77, 140.73, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 3, false, [70, 70, 150, 150, 70], ['ominato', 'muroran'], { civilianFactory: 1, cementPlant: 1 }],
     ['asahikawa', '旭川（上川・第7師団衛戍地）', '旭川', 'JP', 43.77, 142.36, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 0, false, [50, 80, 150, 150, 60], [], { civilianFactory: 1 }],
     ['aomori', '青森港（津軽・青函連絡）', '青森', 'JP', 40.82, 140.74, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 3, false, [70, 80, 150, 150, 70], ['hakodate', 'ominato'], { civilianFactory: 1 }],
     ['akita', '秋田・八橋油田（日本海沿岸）', '秋田', 'JP', 39.72, 140.10, 'zone_sea_of_japan', 3, 'major_island', 'airfield', 1, 2, false, [110, 70, 150, 150, 70], ['niigata'], { oilField: 1 }],
@@ -305,7 +305,7 @@
     // 資源は既存の集約拠点（パレンバン・シンガポール等）から分割し、総量はほぼ不変
     ['jakarta', 'バタビア（蘭印総督府・タンジュンプリオク港）', 'バタビア', 'NL', -6.10, 106.85, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 4, false, [60, 60, 90, 85, 10], ['singapore', 'batavia', 'semarang', 'medan', 'makassar'], { militaryFactory: 1, civilianFactory: 1 }],
     ['bandung', 'バンドン（蘭印軍司令部・アンディール飛行場）', 'バンドン', 'NL', -6.91, 107.61, 'zone_java_sea', 3, 'major_island', 'airfield', 2, 0, false, [30, 35, 50, 45, 5], [], { civilianFactory: 1 }],
-    ['medan', 'メダン（北スマトラ油田・パンカラン・ブランダン精油所）', 'メダン', 'NL', 3.59, 98.67, 'zone_malacca', 2, 'major_island', 'airfield', 2, 3, false, [85, 50, 100, 85, 45], ['singapore', 'penang', 'jakarta', 'sabang'], { oilField: 1, refinery: 1, civilianFactory: 1 }],
+    ['medan', 'メダン（北スマトラ油田・精油所・パダン方面セメント集約）', 'メダン', 'NL', 3.59, 98.67, 'zone_malacca', 2, 'major_island', 'airfield', 2, 3, false, [85, 50, 100, 85, 45], ['singapore', 'penang', 'jakarta', 'sabang'], { oilField: 1, refinery: 1, civilianFactory: 1, cementPlant: 1 }],
     ['sabang', 'サバン（ウェー島・マラッカ海峡西口給炭港）', 'サバン', 'NL', 5.89, 95.32, 'zone_malacca', 3, 'medium_island', 'airfield', 1, 2, false, [25, 15, 25, 25, 20], ['medan', 'penang', 'colombo', 'rangoon'], {}],
     ['tarakan', 'タラカン油田（北ボルネオ東岸）', 'タラカン', 'NL', 3.30, 117.58, 'zone_java_sea', 3, 'medium_island', 'airfield', 2, 2, false, [220, 70, 90, 100, 70], ['balikpapan', 'davao', 'sandakan', 'menado'], { oilField: 1, refinery: 1 }],
     ['banjarmasin', 'バンジャルマシン（南ボルネオ・バリト川口）', 'バンジャルマシン', 'NL', -3.32, 114.59, 'zone_java_sea', 3, 'major_island', 'airfield', 1, 2, false, [40, 20, 45, 45, 40], ['balikpapan', 'soerabaja', 'makassar'], { civilianFactory: 1 }],
@@ -334,7 +334,7 @@
     ['kanchanaburi', 'カンチャナブリ（クウェー川・泰緬国境門戸）', 'カンチャナブリ', 'TH', 14.02, 99.53, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 0, false, [50, 85, 150, 145, 65], [], {}],
     ['baguio', 'バギオ（ルソン山地・キャンプ・ジョン・ヘイ）', 'バギオ', 'US', 16.41, 120.60, 'zone_philippines', 3, 'major_island', 'airfield', 1, 0, false, [25, 40, 60, 60, 40], [], {}],
     ['legazpi', 'レガスピ（南ルソン・アルバイ湾／ビコール鉄鉱集約）', 'レガスピ', 'US', 13.14, 123.73, 'zone_philippines', 3, 'major_island', 'airfield', 1, 2, false, [70, 90, 170, 150, 80], ['manila', 'cebu'], { ironMine: 1, civilianFactory: 1 }],
-    ['cebu', 'セブ（ビサヤ中枢港）', 'セブ', 'US', 10.32, 123.90, 'zone_philippines', 2, 'medium_island', 'airfield', 2, 3, false, [65, 80, 145, 120, 70], ['manila', 'legazpi', 'iloilo', 'davao'], { civilianFactory: 1 }],
+    ['cebu', 'セブ（ビサヤ中枢港・セブ・ポルトランド）', 'セブ', 'US', 10.32, 123.90, 'zone_philippines', 2, 'medium_island', 'airfield', 2, 3, false, [65, 80, 145, 120, 70], ['manila', 'legazpi', 'iloilo', 'davao'], { civilianFactory: 1, cementPlant: 1 }],
     ['iloilo', 'イロイロ（パナイ島・砂糖積出港）', 'イロイロ', 'US', 10.72, 122.56, 'zone_philippines', 3, 'medium_island', 'airfield', 1, 2, false, [80, 95, 200, 160, 90], ['manila', 'cebu', 'zamboanga'], { civilianFactory: 1 }],
     ['zamboanga', 'サンボアンガ（ミンダナオ西端）', 'サンボアンガ', 'US', 6.92, 122.08, 'zone_philippines', 3, 'major_island', 'airfield', 2, 2, false, [55, 75, 125, 115, 60], ['iloilo', 'davao', 'sandakan', 'jolo'], {}],
     ['jolo', 'ホロ島（スールー諸島要衝）', 'ホロ島', 'US', 6.05, 121.00, 'zone_philippines', 3, 'medium_island', 'airfield', 2, 1, false, [20, 20, 35, 35, 20], ['zamboanga', 'sandakan'], {}],
@@ -376,9 +376,9 @@
     ['palmyra', 'パルミラ環礁（米領・未開発）', 'パルミラ', 'US', 5.88, -162.08, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'johnston', 'canton'], {}],
     ['canton', 'カントン島（英領フェニックス諸島・未開発）', 'カントン', 'UK', -2.81, -171.67, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['palmyra', 'pago_pago', 'funafuti'], {}],
     ['townsville', 'タウンズビル（クイーンズランド北部港）', 'タウンズビル', 'AU', -19.26, 146.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 3, false, [80, 90, 150, 140, 80], ['brisbane', 'port_moresby', 'milne_bay', 'cairns', 'rockhampton'], { civilianFactory: 1 }],
-    ['sydney', 'シドニー軍港（ニューサウスウェールズ州都・ポートケンブラ集約）', 'シドニー', 'AU', -33.87, 151.21, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [150, 170, 260, 220, 90], ['brisbane', 'auckland', 'newcastle_au', 'melbourne', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['sydney', 'シドニー軍港（ニューサウスウェールズ州都・ポートケンブラ集約）', 'シドニー', 'AU', -33.87, 151.21, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [150, 170, 260, 220, 90], ['brisbane', 'auckland', 'newcastle_au', 'melbourne', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1, cementPlant: 1 }],
     ['perth', 'パース（西オーストラリア州都・スワン川沿い、外港はフリーマントル）', 'パース', 'AU', -31.95, 115.86, 'zone_indian_ocean', 2, 'major_island', 'airfield', 1, 0, false, [100, 110, 200, 170, 100], [], { civilianFactory: 1 }],
-    ['auckland', 'オークランド（ニュージーランド最大都市・英連邦）', 'オークランド', 'AU', -36.85, 174.76, 'zone_south_pacific', 2, 'major_island', 'seaplane', 2, 4, false, [100, 110, 220, 190, 110], ['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch'], { militaryFactory: 1, civilianFactory: 1 }],
+    ['auckland', 'オークランド（ニュージーランド最大都市・ワンガレイ方面セメント集約）', 'オークランド', 'AU', -36.85, 174.76, 'zone_south_pacific', 2, 'major_island', 'seaplane', 2, 4, false, [100, 110, 220, 190, 110], ['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch'], { militaryFactory: 1, civilianFactory: 1, cementPlant: 1 }],
     // === 拠点拡充（インド11・豪州10・NZ2） ===
     // 工業・資源はカルカッタ/ボンベイ/コロンボ/シドニー/パース/オークランド等の集約拠点から分割し総量を抑える
     ['delhi', 'デリー（英領インド首都・総督府）', 'デリー', 'UK', 28.61, 77.21, 'zone_indian_ocean', 1, 'major_island', 'airfield', 3, 0, false, [90, 130, 240, 190, 120], [], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1, cementPlant: 1 }],
@@ -392,13 +392,13 @@
     ['trincomalee', 'トリンコマリー軍港（セイロン東岸）', 'トリンコマリー', 'UK', 8.59, 81.23, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 4, true, [110, 130, 160, 160, 100], ['colombo', 'madras', 'calcutta', 'singapore'], {}],
     ['dibrugarh', 'ディブルガル（アッサム・ブラマプトラ川上流／ディグボイ油田・精油所集約）', 'ディブルガル', 'UK', 27.47, 94.91, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [90, 90, 190, 170, 80], [], { oilField: 1, refinery: 1, civilianFactory: 1 }],
     ['imphal', 'インパール（マニプル藩王国・ビルマ国境門戸）', 'インパール', 'UK', 24.82, 93.95, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 180, 160, 70], [], {}],
-    ['melbourne', 'メルボルン（ヴィクトリア州都・ウィリアムズタウン海軍工廠）', 'メルボルン', 'AU', -37.81, 144.96, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [130, 150, 260, 220, 140], ['sydney', 'adelaide', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
+    ['melbourne', 'メルボルン（ヴィクトリア州都・フィヤンズフォード方面セメント集約）', 'メルボルン', 'AU', -37.81, 144.96, 'zone_tasman', 1, 'major_island', 'airfield', 3, 5, true, [130, 150, 260, 220, 140], ['sydney', 'adelaide', 'hobart', 'wellington'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2, cementPlant: 1 }],
     ['adelaide', 'アデレード（南オーストラリア州都）', 'アデレード', 'AU', -34.93, 138.60, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, false, [100, 110, 240, 200, 110], ['melbourne', 'fremantle'], { civilianFactory: 1 }],
     ['canberra', 'キャンベラ（豪州連邦首都）', 'キャンベラ', 'AU', -35.28, 149.13, 'zone_tasman', 3, 'major_island', 'airfield', 1, 0, false, [60, 90, 190, 180, 80], [], { civilianFactory: 1 }],
     ['hobart', 'ホバート（タスマニア州都）', 'ホバート', 'AU', -42.88, 147.33, 'zone_tasman', 3, 'medium_island', 'seaplane', 1, 3, false, [70, 80, 180, 180, 80], ['melbourne', 'sydney'], { civilianFactory: 1 }],
     ['cairns', 'ケアンズ（クイーンズランド北部港）', 'ケアンズ', 'AU', -16.92, 145.77, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 2, false, [70, 80, 170, 170, 75], ['townsville', 'port_moresby'], {}],
     ['rockhampton', 'ロックハンプトン（クイーンズランド中部）', 'ロックハンプトン', 'AU', -23.38, 150.51, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 210, 180, 90], ['townsville', 'brisbane'], { civilianFactory: 1 }],
-    ['newcastle_au', 'ニューカッスル（ニューサウスウェールズ石炭・製鉄港）', 'ニューカッスル', 'AU', -32.93, 151.77, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, true, [110, 140, 210, 190, 120], ['brisbane', 'sydney'], { steelWorks: 1, civilianFactory: 1 }],
+    ['newcastle_au', 'ニューカッスル（ニューサウスウェールズ石炭・製鉄港）', 'ニューカッスル', 'AU', -32.93, 151.77, 'zone_tasman', 2, 'major_island', 'airfield', 2, 4, true, [110, 140, 210, 190, 120], ['brisbane', 'sydney'], { steelWorks: 1, civilianFactory: 1, cementPlant: 1 }],
     ['fremantle', 'フリーマントル港（西オーストラリア外港）', 'フリーマントル', 'AU', -32.05, 115.75, 'zone_indian_ocean', 2, 'major_island', 'airfield', 1, 4, false, [100, 110, 200, 180, 100], ['adelaide', 'colombo', 'darwin', 'port_hedland'], { civilianFactory: 1 }],
     ['broome', 'ブルーム（西オーストラリア北西部港）', 'ブルーム', 'AU', -17.96, 122.24, 'zone_timor_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 70, 140, 150, 65], ['darwin', 'port_hedland'], {}],
     ['port_hedland', 'ポートヘッドランド（ピルバラ沿岸港・鉄鉱床は未開発）', 'ポートヘッドランド', 'AU', -20.31, 118.58, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 2, false, [80, 80, 150, 160, 75], ['broome', 'fremantle', 'darwin'], {}],
@@ -468,7 +468,7 @@
     ['dimapur', 'ディマプル（アッサム鉄道・インパール補給門戸）', 'ディマプル', 'UK', 25.91, 93.73, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [10, 10, 25, 25, 15], [], {}],
     ['colombo', 'コロンボ（セイロン植民地都・商業港）', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 3, 4, false, [160, 180, 200, 190, 160], ['singapore', 'calcutta', 'bombay', 'madras', 'trincomalee', 'karachi', 'fremantle'], { refinery: 1, civilianFactory: 1 }],
     ['bombay', 'ボンベイ（インド西岸軍港）', 'ボンベイ', 'UK', 18.94, 72.83, 'zone_indian_ocean', 2, 'major_island', 'airfield', 4, 5, true, [200, 220, 200, 190, 180], ['colombo', 'karachi'], { refinery: 1, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['manila', 'マニラ・カビテ軍港（フィリピン）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [30, 45, 40, 45, 15], ['takao_tw', 'hong_kong', 'cam_ranh', 'davao', 'palau'], { refinery: 1, civilianFactory: 2 }],
+    ['manila', 'マニラ・カビテ軍港（フィリピン・リサールセメント集約）', 'マニラ', 'US', 14.55, 120.85, 'zone_philippines', 1, 'major_island', 'airfield', 4, 4, true, [30, 45, 40, 45, 15], ['takao_tw', 'hong_kong', 'cam_ranh', 'davao', 'palau'], { refinery: 1, civilianFactory: 2, cementPlant: 1 }],
     ['davao', 'ダバオ・ミンダナオ基地', 'ダバオ', 'US', 7.07, 125.61, 'zone_philippines', 3, 'medium_island', 'airfield', 2, 3, false, [75, 85, 110, 110, 75], ['manila', 'palau', 'balikpapan'], {}],
     ['batavia', 'パレンバン油田・プラジュ精油所（南スマトラ）', 'パレンバン', 'NL', -2.85, 104.92, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 3, false, [280, 95, 130, 120, 60], ['singapore', 'jakarta', 'medan', 'bintan'], { oilField: 5, refinery: 2, civilianFactory: 1 }],
     ['bintan', 'ビンタン島（タンジュンピナン・キジャン積出港）', 'ビンタン島', 'NL', 0.92, 104.55, 'zone_malacca', 3, 'medium_island', 'airfield', 2, 1, false, [20, 15, 30, 30, 20], ['singapore', 'batavia'], { bauxiteMine: 1 }],
@@ -1098,18 +1098,30 @@
   // 糧食・真水だけは人口に応じた少量（後背地の自給）を残す。tier1/2は従来どおりだが、
   // セメントの最低基礎産出15/Tは廃止し、係数どおりの産出にする（拠点追加で総量が膨らまない）。
   const BASE_PRODUCTION_BALANCE = {
-    tier3FoodWaterBase: 8,        // 人口0の島嶼でも守備隊規模を賄える下限
-    tier3FoodWaterPer10k: 2,      // 人口1万人あたり
-    cementInnateRate: 0.25        // tier1/2のセメント固有産出 = 係数pc × この率（最低保証なし）
+    tier3FoodWaterBase: 8,        // 人口0の大陸・大島拠点で守備隊規模を賄える下限
+    tier3FoodWaterPer10k: 1,      // 人口1万人あたり（都市消費0.15/万人に対し後背地集約として十分）
+    tier3AtollFoodBase: 3,        // 環礁・水源なし小島嶼の糧食自給（漁撈・椰子程度）
+    tier3NoWaterProd: 2,          // 水源なし拠点の真水（雨水貯留程度。要給水）
+    cementInnateRate: 0.25,       // tier1/2のセメント固有産出 = 係数pc × この率（最低保証なし）
+    cementInnatePopBase: 5,       // 固有セメントの人口連動上限 = この値 + 人口(万人)（前進地が大都市を上回らない）
+    urbanTier3PopThreshold: 20,   // 都市型tier3（人口20万人以上）は地方建材を少量産出
+    urbanTier3CementCap: 12       // 地方建材の上限（セメント工場1Lv=75/Tの1/6以下）
   };
-  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, tier = 2, population = 0) {
+  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, tier = 2, population = 0, opts = {}) {
     const ind = {
       oilField: 0, refinery: 0, syntheticFuel: 0, ironMine: 0, coalMine: 0, steelWorks: 0, bauxiteMine: 0,
       aluminumSmelter: 0, ammoFactory: 0, cementPlant: 0, militaryFactory: 0, civilianFactory: 0, ...(rawIndustry || {})
     };
-    const p = Math.max(1, portLv || 1), hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
+    const p = Math.max(1, portLv || 1), hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter + ind.ammoFactory) > 0 || ind.civilianFactory >= 2;
     const isTier3 = (tier || 2) >= 3;
-    const innateCementProd = isTier3 ? 0 : Math.round(pc * BASE_PRODUCTION_BALANCE.cementInnateRate);
+    // tier3は原則ゼロ。ただし人口20万人以上の都市型でセメント工場が無い場合は
+    // 煉瓦・石灰・木材等の地方建材を少量だけ認める（工場立地の代替ではない）。
+    // tier1/2も人口連動上限を掛け、人口0の前進地が大都市を上回る逆転を防ぐ。
+    const innateCementProd = isTier3
+      ? ((population || 0) >= BASE_PRODUCTION_BALANCE.urbanTier3PopThreshold && !(ind.cementPlant > 0)
+        ? Math.min(BASE_PRODUCTION_BALANCE.urbanTier3CementCap, Math.round((population || 0) / 3)) : 0)
+      : Math.min(Math.round(pc * BASE_PRODUCTION_BALANCE.cementInnateRate),
+          BASE_PRODUCTION_BALANCE.cementInnatePopBase + Math.round(population || 0));
 
     const stock = {
       crudeOil: ind.oilField > 0 ? ind.oilField * 900 : (ind.refinery > 0 ? ind.refinery * 650 : 0),
@@ -1117,7 +1129,7 @@
       diesel: Math.round(pf * (portLv > 0 ? 3.5 : 2)),
       avgas: Math.round(pf * (airLv > 0 ? 3.0 : 1.2)),
       ironOre: ind.ironMine > 0 ? ind.ironMine * 850 : (ind.steelWorks > 0 ? ind.steelWorks * 600 : 0),
-      iron: ind.steelWorks > 0 ? ind.steelWorks * 520 : (isDockyard || hasHeavyInd ? 420 : 120),
+      iron: ind.steelWorks > 0 ? ind.steelWorks * 520 : (isDockyard || hasHeavyInd ? 420 : ((tier || 2) <= 2 ? 200 : 120)), // tier2以下は施設着工（鉄鋼140）に届く初期在庫
       bauxite: ind.bauxiteMine > 0 ? ind.bauxiteMine * 700 : (ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 480 : 0),
       aluminum: ind.aluminumSmelter > 0 ? ind.aluminumSmelter * 360 : (hasHeavyInd ? 180 : 40),
       cement: pc * 10 + ind.cementPlant * 350,
@@ -1137,9 +1149,11 @@
       scrapIron: ind.civilianFactory * 4 + ind.militaryFactory * 3 + ind.steelWorks * 2, // 国内屑鉄回収（小規模）
       machineTools: ind.civilianFactory * 2 + ind.militaryFactory * 1, // 国内工作機械生産（小規模）
       ammo: 0,
-      food: isTier3 ? Math.min(pfo, BASE_PRODUCTION_BALANCE.tier3FoodWaterBase + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pfo,
-      water: isTier3 ? Math.min(pw, BASE_PRODUCTION_BALANCE.tier3FoodWaterBase + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pw,
-      fuel: isTier3 ? 0 : pf // 燃料の固有産出も工業系としてtier3ではゼロ（精油所等の施設産出は別）
+      food: isTier3 ? Math.min(pfo, (opts.noWater ? BASE_PRODUCTION_BALANCE.tier3AtollFoodBase : BASE_PRODUCTION_BALANCE.tier3FoodWaterBase) + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pfo,
+      // 水源なし（環礁等）は雨水貯留程度のみ。真水は給水輸送に依存する
+      water: isTier3 ? Math.min(pw, opts.noWater ? BASE_PRODUCTION_BALANCE.tier3NoWaterProd
+        : BASE_PRODUCTION_BALANCE.tier3FoodWaterBase + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pw,
+      fuel: 0 // 燃料の固有産出は全tierで持たない（実産出は精油所・人造石油・油田のみ）
     };
 
     const maxStock = {
@@ -1528,7 +1542,7 @@
         chita: { i15: 9, r5_recon: 6 }
       };
 
-      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard, tier || 2, (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0);
+      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard, tier || 2, (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0, { noWater: terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id) });
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
