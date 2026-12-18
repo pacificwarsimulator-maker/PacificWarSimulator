@@ -100,6 +100,11 @@
   // という因果に置き換える。インド現地工場は英印軍向け軽装備（歩兵火器・輜重）のみ、
   // 東洋造船所は小艦艇（哨戒艦・護衛艦・輸送/高速輸送艦）の建造と修理のみ。
   // 定数はここに集約し、根拠は docs/uk-offmap-2026-12-16.md に記録する。
+  // 資材原資（2026-12-18）: 本土枠の発注は熟練工だけでなく、英連邦・供与込みの
+  // 東洋配分原資プール（鉄鋼・アルミ・弾薬・工作機械）を発注時に一括消費する。
+  // 英国本土の総生産そのものではなく、枠・配分率が表す東洋向け完成兵器の
+  // 原資に限定した上限側の歯止めで、商船建造の鉄鋼と同盟国供与の工作機械も
+  // 同じ勘定から引く（統合勘定）。根拠は docs/uk-offmap-resources-2026-12-18.md。
   const UK_OFFMAP = {
     arrivalPorts: ['trincomalee', 'colombo', 'bombay', 'karachi', 'calcutta', 'madras', 'singapore', 'hong_kong'],
     // 1942年4月（東洋艦隊セイロン後退）前はシンガポール・香港が東洋補充の正面到着港。
@@ -128,7 +133,52 @@
       [1944, 1, { alloc: 0.75, shipSlots: 3, airSlots: 2, heavySlots: 2, label: '欧州反攻・東洋へ回帰' }],
       [1945, 5, { alloc: 0.90, shipSlots: 3, airSlots: 2, heavySlots: 2, label: 'ドイツ降伏' }],
       [1945, 9, { alloc: 0.60, shipSlots: 2, airSlots: 1, heavySlots: 1, label: '終戦・復員' }]
-    ]
+    ],
+    // --- 東洋配分原資プール（2026-12-18） ---
+    // 対象は鉄鋼・アルミ・弾薬・工作機械のみ。セメント・重油・軽油・航燃は
+    // 完成兵器の戦略的律速でないため本土勘定に入れず（国内生産費用の抽象値）、
+    // 鉄鉱石・屑鉄・石炭・ボーキサイトは上流として補充率へ折り込む。
+    resourceKeys: ['iron', 'aluminum', 'ammo', 'machineTools'],
+    resourceLabels: { iron: '鉄鋼', aluminum: 'アルミ', ammo: '弾薬', machineTools: '工作機械' },
+    // 在庫上限は最大ジョブ（戦艦の鉄鋼約1,227・工作機械約49）を貯めて発注できる
+    // 規模にし、初期在庫は上限の65%（旧セーブ補完も同じ。最大ジョブを最初から
+    // 発注できる水準を保証する）。
+    stockCap: { iron: 2000, aluminum: 600, ammo: 800, machineTools: 80 },
+    initialStockRatio: 0.65,
+    // 補充率（1ターン=3日あたり）: [開始年, 開始月, {品目: 量}]
+    // 粗鋼は戦時も年約1,300万トン級で横ばい、工作機械は1942年ピーク後に緩和、
+    // 航空機は1943〜44年ピーク、という史実の年代形状を緩やかに写す。配分率表と
+    // 二重罰にならないよう仏陥落期の落ち込みは小さくした。鉄鋼には英国商船建造
+    // （本土年80万〜130万GRT、ゲーム換算で鉄鋼14〜24/ターン級）の原資分を含む。
+    supplyEras: [
+      [1935, 1, { iron: 19, aluminum: 8, ammo: 13, machineTools: 1.0 }],
+      [1937, 1, { iron: 22, aluminum: 10, ammo: 15, machineTools: 1.2 }],
+      [1939, 9, { iron: 24, aluminum: 11, ammo: 16, machineTools: 1.3 }],
+      [1940, 6, { iron: 20, aluminum: 8, ammo: 12, machineTools: 1.0 }],
+      [1941, 6, { iron: 24, aluminum: 10, ammo: 14, machineTools: 1.2 }],
+      [1941, 12, { iron: 32, aluminum: 12, ammo: 17, machineTools: 1.5 }],
+      [1943, 1, { iron: 40, aluminum: 16, ammo: 21, machineTools: 1.9 }],
+      [1944, 1, { iron: 48, aluminum: 24, ammo: 29, machineTools: 2.6 }],
+      [1945, 1, { iron: 50, aluminum: 25, ammo: 30, machineTools: 2.7 }],
+      [1945, 5, { iron: 54, aluminum: 28, ammo: 34, machineTools: 3.1 }],
+      [1945, 9, { iron: 30, aluminum: 14, ammo: 17, machineTools: 1.7 }],
+      [1947, 1, { iron: 26, aluminum: 11, ammo: 14, machineTools: 1.4 }]
+    ],
+    // 船腹係数: 貨物船腹が減るほど鉄鉱石・半製品・アルミ・工作機械の輸入が細る。
+    // 東洋輸送自体も船腹で律速されるため平方根で緩め、下限70%を残す
+    // （船腹ゼロでも国内鉱石・屑鉄・石炭で本土生産は止まらない）。
+    supplyShippingBase: 14000000,
+    supplyShippingFloor: 0.7,
+    // 米英交戦時はレンドリース・カナダ経由を含む供与分が止まるため補充を絞る。
+    // 通常時の供与分は年代表へ織り込み済みで、イベント加算はしない（二重計上防止）。
+    supplyUsWarMul: 0.78,
+    // 同盟国供与（蘭豪仏への輸入補充）1回あたり、貿易プールの工作機械に加えて
+    // 東洋配分原資から引く工作機械量。原資が枯渇している間は供与も細る。
+    supplyAidMachineTools: 10,
+    // 発注費用の工作機械: 艦艇は国内造船と同じ鉄鋼÷25、航空機8・重装備5は
+    // 国内工場生産と同じ固定値。
+    machineToolsPerOrder: { aircraft: 8, ground: 5 },
+    shipMachineToolsDivisor: 25
   };
   const ukYm = (st) => (st?.eraYear || 1935) * 12 + (st?.eraMonth || 1);
   function ukOffmapEra(st) {
@@ -144,6 +194,113 @@
       && now >= link.emergencyAirSlotFrom[0] * 12 + link.emergencyAirSlotFrom[1]
       && now <= link.emergencyAirSlotTo[0] * 12 + link.emergencyAirSlotTo[1]);
     return { ...cur, alloc, airSlots: cur.airSlots + (emergencyAirSlot ? 1 : 0), emergencyAirSlot };
+  }
+  // 東洋配分原資の補充率（年代×船腹係数×米英交戦係数）。表示と実補充で共用する。
+  function ukOffmapSupplyRates(st) {
+    const now = ukYm(st);
+    let base = UK_OFFMAP.supplyEras[0][2];
+    UK_OFFMAP.supplyEras.forEach(([y, m, def]) => { if (now >= y * 12 + m) base = def; });
+    const cargo = Math.max(0, st?.historical?.shipping?.UK?.cargo || 0);
+    const shippingMul = Math.max(UK_OFFMAP.supplyShippingFloor,
+      Math.min(1, Math.sqrt(cargo / UK_OFFMAP.supplyShippingBase)));
+    const usWarMul = global.SolomonHistorical?.isWarPair?.('UK', 'US', st)
+      ? UK_OFFMAP.supplyUsWarMul : 1;
+    const rates = {};
+    UK_OFFMAP.resourceKeys.forEach((k) => { rates[k] = (base[k] || 0) * shippingMul * usWarMul; });
+    return { rates, shippingMul, usWarMul };
+  }
+  // 原資在庫の正規化（ensureUkOffmap から呼ぶ）。欠落・異常値は初期比率で補完し、
+  // 建造中ジョブへ遡及課金はしない。上限超過・負数はクランプする。
+  function ensureUkOffmapStock(o) {
+    if (!o.stock || typeof o.stock !== 'object') o.stock = {};
+    if (!o.spent || typeof o.spent !== 'object') o.spent = {};
+    UK_OFFMAP.resourceKeys.forEach((k) => {
+      const cap = UK_OFFMAP.stockCap[k];
+      o.stock[k] = Number.isFinite(o.stock[k])
+        ? Math.max(0, Math.min(cap, o.stock[k]))
+        : Math.round(cap * UK_OFFMAP.initialStockRatio);
+      o.spent[k] = Number.isFinite(o.spent[k]) ? Math.max(0, o.spent[k]) : 0;
+    });
+    o.stockTurn = Number.isFinite(o.stockTurn) ? Math.max(0, Math.round(o.stockTurn)) : 0;
+    o.stockTurnSet = Boolean(o.stockTurnSet);
+    o.spent.merchantIron = Number.isFinite(o.spent.merchantIron) ? Math.max(0, o.spent.merchantIron) : 0;
+    o.spent.aidMachineTools = Number.isFinite(o.spent.aidMachineTools) ? Math.max(0, o.spent.aidMachineTools) : 0;
+    return o;
+  }
+  // 1ターン分の原資補充。ターン番号で二重補充を防ぐ（processUkOffmap は
+  // ターン処理から1回呼ばれるが、テスト・再呼び出しでも増えない）。
+  function replenishUkOffmapStock(st) {
+    const o = ensureUkOffmap(st);
+    if (!o) return null;
+    const turn = Math.max(0, Math.round(st.currentTurn || 0));
+    if (o.stockTurnSet && o.stockTurn >= turn) return o;
+    o.stockTurn = turn;
+    o.stockTurnSet = true;
+    global.SolomonHistorical?.ensureHistoricalSystems?.(st);
+    const { rates } = ukOffmapSupplyRates(st);
+    UK_OFFMAP.resourceKeys.forEach((k) => {
+      o.stock[k] = Math.min(UK_OFFMAP.stockCap[k], (o.stock[k] || 0) + (rates[k] || 0));
+    });
+    return o;
+  }
+  // 発注1回分の原資費用。国内生産のカタログ費用（resourceCost、ロット分）を
+  // 対象品目だけ引き、部分ロット（総数上限で削られた場合）は按分する。
+  function ukOffmapOrderCost(kind, catalogEntry, lotSize) {
+    const rc = catalogEntry?.resourceCost || {};
+    const catalogLot = kind === 'ship' ? 1 : Math.max(1, catalogEntry?.lotSize || lotSize || 1);
+    const ratio = kind === 'ship' ? 1 : Math.min(1, Math.max(0, (lotSize || catalogLot) / catalogLot));
+    const cost = {};
+    ['iron', 'aluminum', 'ammo'].forEach((k) => {
+      const v = Math.ceil((Number.isFinite(rc[k]) ? Math.max(0, rc[k]) : 0) * ratio);
+      if (v > 0) cost[k] = v;
+    });
+    cost.machineTools = kind === 'ship'
+      ? Math.max(1, Math.round((cost.iron || 200) / UK_OFFMAP.shipMachineToolsDivisor))
+      : UK_OFFMAP.machineToolsPerOrder[kind];
+    return cost;
+  }
+  // 原資が足りるか。不足品目はプレイヤー向け名称で返す（内部キーを出さない）。
+  function ukOffmapCostShortage(st, cost) {
+    const o = ensureUkOffmap(st);
+    if (!o) return { key: 'iron', label: UK_OFFMAP.resourceLabels.iron, need: 0, have: 0 };
+    for (const k of UK_OFFMAP.resourceKeys) {
+      const need = cost?.[k] || 0;
+      if (need > 0 && (o.stock[k] || 0) < need) {
+        return { key: k, label: UK_OFFMAP.resourceLabels[k], need, have: Math.floor(o.stock[k] || 0) };
+      }
+    }
+    return null;
+  }
+  function ukOffmapAffordable(st, kind, catalogEntry) {
+    if (!catalogEntry) return false;
+    const lot = kind === 'ship' ? 1 : Math.max(1, catalogEntry.lotSize || 6);
+    return !ukOffmapCostShortage(st, ukOffmapOrderCost(kind, catalogEntry, lot));
+  }
+  // 原資を実際に引く。不足時は引かずに不足情報を返す（部分支払いを残さない）。
+  function payUkOffmapCost(st, cost) {
+    const shortage = ukOffmapCostShortage(st, cost);
+    if (shortage) return { ok: false, shortage };
+    const o = ensureUkOffmap(st);
+    UK_OFFMAP.resourceKeys.forEach((k) => {
+      const v = cost?.[k] || 0;
+      if (v > 0) { o.stock[k] = Math.max(0, (o.stock[k] || 0) - v); o.spent[k] = (o.spent[k] || 0) + v; }
+    });
+    return { ok: true };
+  }
+  // 英国商船建造の鉄鋼を東洋配分原資から引く（統合勘定）。東洋造船所の拠点鉄鋼と
+  // 二重に引かないよう、商船側は拠点鉄鋼の代わりにこちらを払う。
+  function ukOffmapMerchantIron(st, ironNeed, dryRun = false) {
+    const need = Math.max(0, Math.round(ironNeed || 0));
+    if (need <= 0) return { ok: true, need: 0, have: 0 };
+    const o = ensureUkOffmap(st);
+    const have = Math.floor(o?.stock?.iron || 0);
+    if (!o || have < need) return { ok: false, need, have };
+    if (!dryRun) {
+      o.stock.iron = Math.max(0, o.stock.iron - need);
+      o.spent.iron = (o.spent.iron || 0) + need;
+      o.spent.merchantIron = (o.spent.merchantIron || 0) + need;
+    }
+    return { ok: true, need, have };
   }
   function ukOffmapItemName(kind, key) {
     if (kind === 'ship') return global.SolomonShips?.SHIP_CLASSES?.[key]?.name || key;
@@ -196,6 +353,7 @@
     ['ships', 'aircraft', 'ground', 'lostInTransit', 'orders'].forEach((k) => {
       o.totals[k] = Number.isFinite(o.totals[k]) ? Math.max(0, o.totals[k]) : 0;
     });
+    ensureUkOffmapStock(o);
     o.seq = Number.isFinite(o.seq) ? Math.max(0, Math.round(o.seq)) : 0;
     // 連番の巻き戻り（異常セーブ）で既存ジョブID・艦名と衝突しないよう引き上げる。
     o.queue.forEach((j) => {
@@ -312,10 +470,18 @@
     if ((mob.skilled || 0) < labor.skilled || (mob.manpower || 0) < labor.manpower) {
       return { ok: false, reason: '英国の熟練工・人的資源が不足しています。' };
     }
+    // 資材原資: 東洋配分原資プールから発注時に一括で引く。不足時は発注不可で、
+    // 既発注ジョブは止めない（史実の配分付け替え・新規着手抑制に対応）。
+    const lotSize = kind === 'ship' ? 1 : Math.max(1, Math.min(catalogEntry.lotSize || 6, limitedRoom));
+    const paidCost = ukOffmapOrderCost(kind, catalogEntry, lotSize);
+    const shortage = ukOffmapCostShortage(st, paidCost);
+    if (shortage) {
+      return { ok: false, reason: `英国本土の東洋配分原資（${shortage.label}）が不足しています（必要${shortage.need}・在庫${shortage.have}）。原資の補充を待つか、より安い兵器を選んでください。` };
+    }
     mob.skilled = Math.max(0, (mob.skilled || 0) - labor.skilled);
     mob.manpower = Math.max(0, (mob.manpower || 0) - labor.manpower);
+    payUkOffmapCost(st, paidCost);
     const seq = ++o.seq;
-    const lotSize = kind === 'ship' ? 1 : Math.max(1, Math.min(catalogEntry.lotSize || 6, limitedRoom));
     const itemName = kind === 'ship'
       ? (shipApi?.SHIP_CLASSES?.[entry.classKey]?.name || entry.defaultPrefix || entry.classKey)
       : kind === 'aircraft'
@@ -326,7 +492,7 @@
       ...(kind === 'ship' ? { classKey: entry.classKey, shipName: `${catalogEntry.defaultPrefix || itemName}${seq}号` } : { itemKey: entryKey }),
       itemName, lotSize, phase: 'building',
       daysLeft: Math.max(10, catalogEntry.buildDays || 60), totalDays: Math.max(10, catalogEntry.buildDays || 60),
-      tonnage: ukOffmapTonnage(kind, lotSize), attrition: 0,
+      tonnage: ukOffmapTonnage(kind, lotSize), attrition: 0, paidCost,
       orderedYear: st.eraYear || 1935, orderedMonth: st.eraMonth || 1
     };
     o.queue.push(job);
@@ -391,7 +557,9 @@
   // ターン処理（processStrategicTurn から毎ターン）: 建造→輸送→到着。
   function processUkOffmap(st, logs = [], days = 3) {
     const o = ensureUkOffmap(st);
-    if (!o || !o.queue.length) return o;
+    if (!o) return o;
+    replenishUkOffmapStock(st); // 原資補充はキューが空でも毎ターン進む
+    if (!o.queue.length) return o;
     const era = ukOffmapEra(st);
     const shipInfo = ukOffmapShipping(st);
     let capacityLeft = shipInfo.capacity;
@@ -469,7 +637,18 @@
         ground: [ukOffmapBuildingCount(st, 'ground'), era.heavySlots] },
       queue: (o?.queue || []).map((j) => ({ ...j, etaDays: etaDays(j) })),
       arrivalPort: port ? { id: port.id, short: port.short } : null,
-      shipping: shipInfo, totals: { ...(o?.totals || {}) }, lastArrival: o?.lastArrival || null
+      shipping: shipInfo, totals: { ...(o?.totals || {}) }, lastArrival: o?.lastArrival || null,
+      // 東洋配分原資: 正確な在庫は英国担当時だけ画面に出し、他国からは帯表示に留める。
+      resourceStock: Object.fromEntries(UK_OFFMAP.resourceKeys.map((k) => [k, Math.floor(o?.stock?.[k] || 0)])),
+      resourceCap: { ...UK_OFFMAP.stockCap },
+      resourceLabels: { ...UK_OFFMAP.resourceLabels },
+      resourceBand: Object.fromEntries(UK_OFFMAP.resourceKeys.map((k) => {
+        const ratio = (o?.stock?.[k] || 0) / Math.max(1, UK_OFFMAP.stockCap[k]);
+        return [k, ratio > 0.5 ? '潤沢' : ratio > 0.2 ? '通常' : ratio > 0.02 ? '逼迫' : '枯渇'];
+      })),
+      supplyRates: Object.fromEntries(Object.entries(ukOffmapSupplyRates(st).rates)
+        .map(([k, v]) => [k, Math.round(v * 10) / 10])),
+      resourceSpent: { ...(o?.spent || {}) }
     };
   }
   const isUkLocalShipRole = (role) => UK_OFFMAP.localShipRoles.includes(role);
@@ -846,6 +1025,7 @@
           const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
           const matches = catalog.filter((c) => (shipApi.SHIP_CLASSES[c.classKey]?.role || c.role) === role
             && !isUkLocalShipClass(c.classKey)
+            && ukOffmapAffordable(strategicState, 'ship', c) // 原資不足時は安い艦級へ切り替える
             && (shipCountByClass[c.classKey] || 0) < classCap);
           if (matches.length) { chosen = matches.slice().sort((a, b) => shipScore(b) - shipScore(a))[0]; break; }
         }
@@ -1202,6 +1382,7 @@
       const wantAir = airDemand > 6 && airCat.length && (idx < 2 || !atWar) && ukAirSlotFree;
       if (wantAir) {
         const compat = airCat.filter((c) => (side === 'UK' || b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane)
+          && (side !== 'UK' || ukOffmapAffordable(strategicState, 'aircraft', c))
           && productionCapLeft(c, c.airKey) > 0);
         const pick = compat.length ? pickAircraft(compat) : null;
         if (pick) {
@@ -1233,7 +1414,9 @@
           if (side !== 'UK') return true;
           const cat = groundApi?.GROUND_WEAPON_TYPES?.[c.weaponKey]?.category;
           // 重装備は本土枠、軽装備（歩兵火器・輜重）はインド現地工場。
-          return isUkHeavyGroundCategory(cat) ? ukHeavySlotFree : (localFree && ukGroundDemandOk);
+          return isUkHeavyGroundCategory(cat)
+            ? (ukHeavySlotFree && ukOffmapAffordable(strategicState, 'ground', c))
+            : (localFree && ukGroundDemandOk);
         });
         if (!usable.length) return;
         const pick = pickGround(usable);
@@ -1329,7 +1512,10 @@
       supplier,
       factor: importSupplyFactor(strategicState, side, supplier),
       stock: supplierMachineToolStock(strategicState, supplier).stock
-    })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST)
+    })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST
+      // 英国供与は東洋配分原資の工作機械も同じ勘定から引くため、枯渇時は供与元になれない
+      && (x.supplier !== 'UK'
+        || (ensureUkOffmap(strategicState)?.stock?.machineTools || 0) >= UK_OFFMAP.supplyAidMachineTools))
       .sort((a, b) => b.factor - a.factor);
     if (!scored.length) return { side, factor: 0, delivered: 0, reason: 'noSupplierStock' };
     const { supplier, factor } = scored[0];
@@ -1395,6 +1581,15 @@
     rec.totalAircraft += delivered;
     rec.lastSupplier = supplier;
     consumeSupplierMachineTools(strategicState, supplier, IMPORT_POOL_COST);
+    if (supplier === 'UK') {
+      // 統合勘定: 供与の工作機械は東洋補充・商船建造と同じ原資プールからも引く
+      const o = ensureUkOffmap(strategicState);
+      if (o) {
+        o.stock.machineTools = Math.max(0, (o.stock.machineTools || 0) - UK_OFFMAP.supplyAidMachineTools);
+        o.spent.machineTools = (o.spent.machineTools || 0) + UK_OFFMAP.supplyAidMachineTools;
+        o.spent.aidMachineTools = (o.spent.aidMachineTools || 0) + UK_OFFMAP.supplyAidMachineTools;
+      }
+    }
     target.iron = Math.max(0, (target.iron || 0) - Math.min(target.iron || 0, 40));
     target.ammo = Math.max(0, (target.ammo || 0) - Math.min(target.ammo || 0, 30));
     airApi?.initBaseAirUnits?.(target);
@@ -2241,6 +2436,8 @@
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
     startUkOffmapJob, ukOffmapArrivalPort, ukOffmapShipping,
+    ukOffmapSupplyRates, replenishUkOffmapStock, ukOffmapOrderCost,
+    ukOffmapAffordable, ukOffmapMerchantIron,
     isUkLocalShipRole, isUkLocalShipClass, isUkHeavyGroundCategory,
     ensureUsEmergency, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding,
     usEmergencySummary, usEmergencyArrivalPort, usEmergencyBuildingCount

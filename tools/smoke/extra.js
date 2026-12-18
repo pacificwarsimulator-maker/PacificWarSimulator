@@ -806,6 +806,95 @@ try {
       ai.ukOffmapArrivalPort(stPort)?.id === 'singapore'
       && (stPort.eraYear = 1942, stPort.eraMonth = 6, ai.ukOffmapArrivalPort(stPort)?.id === 'trincomalee'));
   })();
+  (() => {
+    // 資材原資（2026-12-18）: 発注で原資を消費し、不足時は労働力も引かずに拒否する
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1942; st.eraMonth = 3;
+    globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+    ai.ensureUkOffmap(st);
+    const entry = world.getAvailableGroundCatalog(st, 'UK').find((c) => c.weaponKey === 'uk_25pdr');
+    const cost = ai.ukOffmapOrderCost('ground', entry, entry.lotSize);
+    const before = { ...st.ukOffmap.stock };
+    const skilled0 = st.historical.mobilization.UK.skilled;
+    const ordered = ai.startUkOffmapJob(st, 'ground', entry);
+    check('英原資: 発注で鉄鋼・弾薬・工作機械を原資プールから消費',
+      ordered.ok && cost.iron > 0 && cost.machineTools === 5
+      && st.ukOffmap.stock.iron === before.iron - cost.iron
+      && st.ukOffmap.stock.ammo === before.ammo - cost.ammo
+      && st.ukOffmap.stock.machineTools === before.machineTools - cost.machineTools
+      && ordered.job.paidCost.iron === cost.iron,
+      JSON.stringify({ cost, before, after: st.ukOffmap.stock }));
+    st.ukOffmap.stock.iron = 0;
+    st.ukOffmap.queue = []; // 枠満杯でなく原資不足で落ちることを見る
+    const skilled1 = st.historical.mobilization.UK.skilled;
+    const denied = ai.startUkOffmapJob(st, 'ground', entry);
+    check('英原資: 原資不足は発注不可で労働力・在庫を引かない',
+      denied.ok === false && denied.reason.includes('鉄鋼') && !denied.reason.includes('iron')
+      && st.historical.mobilization.UK.skilled === skilled1 && skilled1 < skilled0
+      && st.ukOffmap.queue.length === 0,
+      JSON.stringify(denied));
+    // 補充はターンに1回だけ。船腹ゼロでも下限70%で補充される
+    st.ukOffmap.stock = { iron: 0, aluminum: 0, ammo: 0, machineTools: 0 };
+    st.historical.shipping.UK.cargo = 0;
+    st.currentTurn = 500;
+    ai.processUkOffmap(st, [], 3);
+    const once = { ...st.ukOffmap.stock };
+    ai.processUkOffmap(st, [], 3);
+    check('英原資: 補充は1ターン1回・船腹ゼロでも下限補充',
+      once.iron > 0 && st.ukOffmap.stock.iron === once.iron
+      && Math.abs(once.iron - 32 * 0.7) < 0.01,
+      JSON.stringify(once));
+    // 旧セーブ補完・異常値クランプ・要約の帯表示
+    delete st.ukOffmap.stock;
+    ai.ensureUkOffmap(st);
+    const filled = st.ukOffmap.stock.iron === Math.round(ai.UK_OFFMAP.stockCap.iron * ai.UK_OFFMAP.initialStockRatio);
+    st.ukOffmap.stock.iron = 999999; st.ukOffmap.stock.ammo = -5;
+    ai.ensureUkOffmap(st);
+    const summary = ai.ukOffmapSummary(st);
+    check('英原資: 旧セーブは初期比率で補完し異常値をクランプ、要約に帯表示',
+      filled && st.ukOffmap.stock.iron === ai.UK_OFFMAP.stockCap.iron
+      && st.ukOffmap.stock.ammo === 0 && summary.resourceBand.iron === '潤沢'
+      && summary.resourceBand.ammo === '枯渇' && summary.supplyRates.iron > 0,
+      JSON.stringify(summary.resourceBand));
+  })();
+  (() => {
+    // 統合勘定: 英国商船の鉄鋼は拠点でなく原資プールから引き、取消でプールへ戻る
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+    ai.ensureUkOffmap(st);
+    const yard = st.bases.find((b) => b.owner === 'UK' && b.isDockyard && (b.portLv || 0) >= 4);
+    yard.cement = 5000; yard.heavyOil = 5000; yard.machineTools = 500;
+    const baseIron0 = yard.iron, poolIron0 = st.ukOffmap.stock.iron;
+    const r = econ.startMerchantConstruction(st, yard, 'merchantCargo');
+    check('英原資: 商船鉄鋼は原資プール払いで拠点鉄鋼は不変',
+      r.ok && yard.iron === baseIron0 && st.ukOffmap.stock.iron === poolIron0 - r.spec.cost.iron
+      && r.job.paidUkOffmapIron === r.spec.cost.iron,
+      JSON.stringify({ r: r.ok, reason: r.reason, baseIron0, yardIron: yard.iron }));
+    const poolAfterOrder = st.ukOffmap.stock.iron;
+    const cancelled = econ.cancelMerchantConstruction(st, r.job.id);
+    check('英原資: 商船取消の鉄鋼返還は原資プールへ戻る',
+      cancelled.ok && st.ukOffmap.stock.iron > poolAfterOrder && yard.iron === baseIron0,
+      JSON.stringify({ cancelled: cancelled.ok, poolAfterOrder, pool: st.ukOffmap.stock.iron }));
+    st.ukOffmap.stock.iron = 0;
+    const denied = econ.startMerchantConstruction(st, yard, 'merchantCargo');
+    check('英原資: 原資枯渇では英国商船も起工できない',
+      denied.ok === false && denied.reason.includes('鉄鋼'), JSON.stringify(denied));
+  })();
+  (() => {
+    // 統合勘定: 英国供与は原資の工作機械も引くため、枯渇時は供与元になれない
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+    ai.ensureUkOffmap(st);
+    const pools = globalThis.SolomonStrategicTrade.ensureTradePools(st);
+    if (pools.US?.machineTools) pools.US.machineTools.stock = 0; // 米国を外して英国だけにする
+    st.ukOffmap.stock.machineTools = 0;
+    const denied = ai.runImportedReplenishment(st, 'AU');
+    st.ukOffmap.stock.machineTools = 50;
+    const allowed = ai.runImportedReplenishment(st, 'AU');
+    check('英原資: 原資枯渇時は英国供与が止まり、回復で再開する',
+      denied?.reason === 'noSupplierStock' && allowed?.supplier === 'UK',
+      JSON.stringify({ denied, allowed }));
+  })();
 } catch (e) { check('英オフマップ回帰', false, e.stack); }
 
 

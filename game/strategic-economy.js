@@ -1259,9 +1259,16 @@
       ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US : null;
     const ironPool = tradePools?.iron || null;
     const scrapPool = tradePools?.scrapIron || null;
-    const ironAvail = ironPool ? (ironPool.stock || 0) + Math.floor((scrapPool?.stock || 0) / 2) : (base.iron || 0); // 屑鉄代替は2:1
+    // 英国商船の鉄鋼は本土造船の抽象として東洋配分原資プールから引く（統合勘定）。
+    // 東洋造船所の拠点鉄鋼と二重に引かず、東洋艦隊補充・同盟国供与と競合させる。
+    const ukIron = owner === 'UK'
+      ? global.SolomonStrategicAI?.ukOffmapMerchantIron?.(strategicState, rc.iron, true) : null;
+    const ironAvail = ukIron ? (ukIron.ok ? rc.iron : ukIron.have)
+      : ironPool ? (ironPool.stock || 0) + Math.floor((scrapPool?.stock || 0) / 2) : (base.iron || 0); // 屑鉄代替は2:1
     if (ironAvail < rc.iron || (base.cement || 0) < rc.cement || (base.heavyOil || 0) < rc.heavyOil) {
-      return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
+      return { ok: false, reason: ukIron && ironAvail < rc.iron
+        ? `英国本土の東洋配分原資（鉄鋼）が不足しています（必要${rc.iron}・在庫${Math.floor(ironAvail)}）。商船建造は東洋艦隊補充と同じ鉄鋼勘定を使います。`
+        : `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・セメント${rc.cement}・重油${rc.heavyOil}）。` };
     }
     if ((base.machineTools || 0) < spec.machineTools) {
       return { ok: false, reason: `${base.short}の工作機械が不足しています（必要${spec.machineTools}・在庫${Math.floor(base.machineTools || 0)}）。` };
@@ -1270,7 +1277,9 @@
     if (labor && !labor.ok) return { ok: false, reason: `造船熟練工不足（${labor.reason}）` };
     // 取消返還を支払い元プールへ戻せるよう、鉄プール分・屑鉄プール分の内訳を記録する
     let paidIronPool = 0, paidScrapPool = 0;
-    if (ironPool) {
+    if (ukIron) {
+      global.SolomonStrategicAI.ukOffmapMerchantIron(strategicState, rc.iron, false);
+    } else if (ironPool) {
       paidIronPool = Math.min(ironPool.stock || 0, rc.iron);
       paidScrapPool = (rc.iron - paidIronPool) * 2; // 屑鉄2＝鉄鋼1
       ironPool.stock = Math.max(0, (ironPool.stock || 0) - paidIronPool);
@@ -1289,6 +1298,7 @@
       tonnage: spec.lotSize, daysLeft: effectiveDays, totalDays: effectiveDays,
       ...(useEmergencyWay ? { emergencyWay: true } : {}),
       ...(ironPool ? { paidIronPool, paidScrapPool } : {}),
+      ...(ukIron ? { paidUkOffmapIron: rc.iron } : {}),
       paidCost: { ...rc }, paidMachineTools: spec.machineTools, paidSkilled: spec.skilled
     };
     strategicState.buildQueue.push(job);
@@ -1341,6 +1351,15 @@
             if (scrapRefund > 0) refunded.scrapIron = (refunded.scrapIron || 0) + scrapRefund;
             return;
           }
+        }
+        // 英国商船の鉄鋼は東洋配分原資プールへ戻す（支払い勘定と一致させる）
+        if (k === 'iron' && job.paidUkOffmapIron && owner === 'UK') {
+          const o = global.SolomonStrategicAI?.ensureUkOffmap?.(strategicState);
+          const cap = global.SolomonStrategicAI?.UK_OFFMAP?.stockCap?.iron || Infinity;
+          if (o) o.stock.iron = Math.min(cap, (o.stock.iron || 0) + amt);
+          else base.iron = (base.iron || 0) + amt;
+          refunded.iron = (refunded.iron || 0) + amt;
+          return;
         }
         // 増設船台の鉄鋼は輸出枠在庫へ戻す（支払い勘定と一致させる）
         const pool = k === 'iron' && job.emergencyWay && owner === 'US'
