@@ -441,6 +441,14 @@ try {
       const t = drawAt(scale, 1, espiritu.lat, espiritu.lon);
       return t.some((x) => x.startsWith('エスピリトゥサント')) && !t.includes('サント');
     }));
+  for (const [id, full, truncated] of [['prachuap', 'プラチュアップキーリーカン', 'プラチュアップ'], ['finschhafen', 'フィンシュハーフェン', 'フィンシュ']]) {
+    const b = st.bases.find((x) => x.id === id);
+    check(`マップ: ${full}が詳細ズームでフル表示される（${truncated}のみにしない）`,
+      [11, 20, 27].every((scale) => {
+        const t = drawAt(scale, 1, b.lat, b.lon);
+        return t.some((x) => x.startsWith(full)) && !t.includes(truncated);
+      }));
+  }
   smap.focusGeo(35.5, 138, 9, 900, 400);
   const nodes = smap.computeBaseScreenNodes(st.bases.filter((b) => (b.tier || 2) <= 1), 900, 400, { playerSide: 'JP' });
   const tk = nodes.find((n) => n.base.id === 'tokyo'), yk = nodes.find((n) => n.base.id === 'yokosuka');

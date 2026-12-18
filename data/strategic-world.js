@@ -403,7 +403,7 @@
     ['phnom_penh', 'プノンペン（カンボジア都・メコン河川港）', 'プノンペン', 'FR', 11.55, 104.92, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 2, false, [55, 65, 110, 90, 55], [], {}],
     ['kota_bharu', 'コタバル（英領マレー・ケランタン州都）', 'コタバル', 'UK', 6.12, 102.24, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [45, 60, 100, 85, 50], ['kuantan', 'pattani', 'songkhla'], {}],
     ['songkhla', 'ソンクラー（南シャム・タイ湾岸港）', 'ソンクラー', 'TH', 7.19, 100.59, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 2, false, [35, 40, 90, 75, 40], ['singapore', 'kota_bharu'], {}],
-    ['prachuap', 'プラチュアップキーリーカン（クラ地峡北部・タイ湾岸）', 'プラチュアップ', 'TH', 11.81, 99.80, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [40, 50, 85, 75, 45], ['bangkok', 'chumphon'], {}],
+    ['prachuap', 'プラチュアップキーリーカン（クラ地峡北部・タイ湾岸）', 'プラチュアップキーリーカン', 'TH', 11.81, 99.80, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [40, 50, 85, 75, 45], ['bangkok', 'chumphon'], {}],
     ['chumphon', 'チュンポン（クラ地峡最狭部・タイ湾岸）', 'チュンポン', 'TH', 10.49, 99.18, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 1, false, [40, 50, 90, 80, 45], ['prachuap', 'songkhla'], {}],
     ['akyab', 'アキャブ（英領ビルマ・アラカン沿岸港）', 'アキャブ', 'UK', 20.15, 92.90, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 2, false, [45, 60, 110, 90, 55], ['rangoon', 'calcutta'], {}],
     ['clark', 'クラーク飛行場（ルソン中部・米陸軍航空）', 'クラーク', 'US', 15.19, 120.56, 'zone_philippines', 3, 'major_island', 'airfield', 3, 0, false, [50, 70, 90, 85, 55], [], {}],
@@ -416,7 +416,7 @@
     // 基礎産出・人口・守備は集約側から分割し総量を抑える（セメント最低15/Tと固定初期在庫の残差は記録文書参照）。
     ['sarmi_wakde', 'サルミ・ワクデ島（蘭領ニューギニア北岸）', 'サルミ', 'NL', -1.90, 138.85, 'zone_coral_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 40, 40, 30], ['hollandia', 'biak'], {}],
     ['aitape', 'アイタペ（豪州委任統治領ニューギニア北岸）', 'アイタペ', 'AU', -3.13, 142.35, 'zone_coral_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 45, 45, 30], ['wewak', 'hollandia'], {}],
-    ['finschhafen', 'フィンシュハーフェン（フオン半島東端・豪州委任統治領）', 'フィンシュ', 'AU', -6.60, 147.85, 'zone_coral_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 40, 40, 30], ['lae', 'madang', 'cape_gloucester'], {}],
+    ['finschhafen', 'フィンシュハーフェン（フオン半島東端・豪州委任統治領）', 'フィンシュハーフェン', 'AU', -6.60, 147.85, 'zone_coral_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 40, 40, 30], ['lae', 'madang', 'cape_gloucester'], {}],
     ['kiriwina', 'キリウィナ島（トロブリアンド諸島・パプア）', 'キリウィナ', 'AU', -8.53, 151.07, 'zone_coral_sea', 3, 'medium_island', 'emergency', 2, 1, false, [20, 25, 40, 35, 25], ['milne_bay', 'buna'], {}],
     ['merauke', 'メラウケ（蘭領ニューギニア南岸・マロ川河口）', 'メラウケ', 'NL', -8.49, 140.40, 'zone_timor_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 45, 45, 30], ['darwin', 'port_moresby'], {}],
     ['green_island', 'グリーン島（ニッサン島・豪州委任統治領）', 'グリーン島', 'AU', -4.45, 154.18, 'zone_solomons', 3, 'small_island', 'emergency', 2, 1, false, [20, 25, 35, 35, 25], ['bougainville', 'kavieng'], {}],

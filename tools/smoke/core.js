@@ -53,6 +53,26 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('拠点ラベル: エスピリトゥサントと表示され後半だけの短縮がない',
     state.bases.find((x) => x.id === 'espiritu_santo')?.short === 'エスピリトゥサント' && suffixOnly.length === 0,
     suffixOnly.map((b) => `${b.id}:${b.short}`).join(','));
+  // 地図ラベル（short）は正式な地名の前半だけに切り詰めない。
+  // 「・」で結ぶ集約拠点の代表地名選択と、島・湾・飛行場等の種別接尾辞の省略は意図した表記として除く
+  const labelSuffixes = ['海軍基地', '航空基地', '工業地帯', '飛行場', '環礁', '諸島', '軍港', '要港', '要塞', '泊地', '基地', '油田', '炭鉱', '炭田', '製鉄所', '精油所', '燃料廠', '造船所', '工廠', '島', '湾', '港'];
+  const prefixTruncated = state.bases.filter((b) => {
+    let core = b.name.split('（')[0];
+    if (core.includes('・')) return false;
+    let stripped = true;
+    while (stripped) {
+      stripped = false;
+      for (const suf of labelSuffixes) {
+        if (core.length > suf.length && core.endsWith(suf)) { core = core.slice(0, -suf.length); stripped = true; }
+      }
+    }
+    return core !== b.short && core.startsWith(b.short);
+  });
+  check('拠点ラベル: プラチュアップキーリーカン・フィンシュハーフェンと表示され前半だけの切り詰めがない',
+    state.bases.find((x) => x.id === 'prachuap')?.short === 'プラチュアップキーリーカン'
+    && state.bases.find((x) => x.id === 'finschhafen')?.short === 'フィンシュハーフェン'
+    && prefixTruncated.length === 0,
+    prefixTruncated.map((b) => `${b.id}:${b.short}`).join(','));
   check('延安は1935年1月時点でCN', ownerOf('yanan') === 'CN');
   const allAir = state.bases.flatMap((b) => Object.keys(b.airUnits || {}));
   check('1935年に九五陸攻・ホークIII・PBY-5がいない',
