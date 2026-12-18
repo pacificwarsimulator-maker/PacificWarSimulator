@@ -11,7 +11,9 @@
   // 旧 airSupportKeys との食い違い（DB-3/P-51B/B-25J/C-47到達不能、ホークIII無料二重）はこれで解消。
   const PROCUREMENT_MODE_LABEL = { domestic: '国内生産', import: '輸入購入', aid: '外国供与', capture: '鹵獲'};
   // 輸入港（港Lv加重）。福建は福州・厦門へ分割し、隴海線東端の連雲港を追加（総加重は不変）。
-  const CN_IMPORT_PORTS = { shanghai: 4, guangzhou: 4, tianjin: 3, qingdao: 3, fuzhou: 1, xiamen: 1, shantou: 2, lianyungang: 1};
+  const CN_IMPORT_PORTS = { shanghai: 4, guangzhou: 4, tianjin: 3, qingdao: 3, fuzhou: 1, xiamen: 1, shantou: 2, hangzhou: 1, lianyungang: 1};
+  // 連雲港は1936年1月の碼頭完成までは輸入港として数えない（杭州・寧波が1935年の開港港）
+  const cnImportPortWeight = (id, year) => (id === 'lianyungang' && (year || 1935) < 1936 ? 0 : (CN_IMPORT_PORTS[id] || 0));
   const finiteNonNeg = (v) => (Number.isFinite(v)? Math.max(0, v): 0);
   function ensureChinaProcurement(strategicState) {
   if (!strategicState.chinaProcurement || typeof strategicState.chinaProcurement!== 'object') strategicState.chinaProcurement = {};
@@ -427,12 +429,13 @@
         const nextBase = baseMap.get(lr.to);
         const railCond=global.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100;if (!nextBase || !isFriendly(nextBase.owner, ownerSide) || (lr.openedYear||0)>(strategicState.eraYear||1935) || railCond<=0) return;
         const isRail = lr.terrain === 'railway';
+        const isWater = /水運|連絡船/.test(lr.name || ''); // 河川水運は公路扱いだと経路選択で使われないため鉄道並みに評価する
         const nm = Math.max(10, lr.nm || logi.calcNauticalMiles(curBase.lat, curBase.lon, nextBase.lat, nextBase.lon) || 80);
-        const weight = (isRail ? (nm / 4.5) : (nm * (lr.terrain === 'jungle' ? 2.4 : 1.2))) * (railCond<50?2:1);
+        const weight = (isRail ? (nm / 4.5) : isWater ? (nm / 3) : (nm * (lr.terrain === 'jungle' ? 2.4 : 1.2))) * (railCond<50?2:1);
         const cand = (distScore.get(curId) ?? Infinity) + weight;
         if (cand < (distScore.get(lr.to) ?? Infinity)) {
           distScore.set(lr.to, cand);
-          prev.set(lr.to, { fromId: curId, nm, isRail, terrain: lr.terrain || 'railway', railwayId: lr.railwayId, capacity: lr.capacity, name: lr.name || null });
+          prev.set(lr.to, { fromId: curId, nm, isRail, isWater, terrain: lr.terrain || 'railway', railwayId: lr.railwayId, capacity: lr.capacity, name: lr.name || null });
           queue.push(lr.to);
         }
       });
@@ -443,20 +446,21 @@
     let cur = toBaseId;
     while (cur !== fromBaseId) {
       const step = prev.get(cur);
-      edges.unshift({ fromId: step.fromId, toId: cur, nm: step.nm, isRail: step.isRail, terrain: step.terrain, railwayId: step.railwayId, capacity: step.capacity, name: step.name || null });
+      edges.unshift({ fromId: step.fromId, toId: cur, nm: step.nm, isRail: step.isRail, isWater: step.isWater, terrain: step.terrain, railwayId: step.railwayId, capacity: step.capacity, name: step.name || null });
       nodeIds.unshift(step.fromId);
       cur = step.fromId;
     }
 
     const totalNm = edges.reduce((a, e) => a + e.nm, 0);
     const allRail = edges.every((e) => e.isRail), hasRail = edges.some((e) => e.isRail);
-    const effDistPerTurn = allRail ? 900 : hasRail ? 550 : 240;
+    const allFast = edges.every((e) => e.isRail || e.isWater), hasFast = edges.some((e) => e.isRail || e.isWater);
+    const effDistPerTurn = allFast ? 900 : hasFast ? 550 : 240;
     const transitTurns = Math.max(1, Math.ceil(totalNm / effDistPerTurn));
     const bottleneck = edges.reduce((m,e)=>Math.min(m,global.SolomonHistorical?.effectiveRailCapacity?.(strategicState,e,ownerSide)??99999),99999);
-    const batchCapacity = Math.max(0,Math.min(allRail ? 600 : hasRail ? 380 : 220,bottleneck));
+    const batchCapacity = Math.max(0,Math.min(allFast ? 600 : hasFast ? 380 : 220,bottleneck));
 
     return {
-      nodeIds, edges, totalNm, allRail, hasRail, transitTurns, batchCapacity,
+      nodeIds, edges, totalNm, allRail, hasRail, allFast, hasFast, transitTurns, batchCapacity,
       pathSummary: nodeIds.map((id) => baseMap.get(id)?.short || id).join(' → ')
     };
   }
@@ -1296,8 +1300,8 @@
     const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
     const d = dateInfo || { year: strategicState.eraYear || 1935, month: strategicState.eraMonth || 1 };
     const cnPorts = Object.keys(CN_IMPORT_PORTS).filter((id) => baseMap.get(id)?.owner === 'CN');
-    const portWeight = cnPorts.reduce((a, id) => a + CN_IMPORT_PORTS[id], 0);
-    const maxPortWeight = Object.values(CN_IMPORT_PORTS).reduce((a, v) => a + v, 0);
+    const portWeight = cnPorts.reduce((a, id) => a + cnImportPortWeight(id, d.year), 0);
+    const maxPortWeight = Object.keys(CN_IMPORT_PORTS).reduce((a, id) => a + cnImportPortWeight(id, d.year), 0);
     // 香港経由は独立経路: 香港（英領）と広州の両方が必要だが、輸入港を全て失っても
     // この経路だけで輸入が細々と続く（旧: 広州が輸入港でもあるため死に条件だった）。
     const hkOpen = baseMap.get('hong_kong')?.owner === 'UK' && baseMap.get('guangzhou')?.owner === 'CN';

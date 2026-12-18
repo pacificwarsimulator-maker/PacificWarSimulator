@@ -1253,7 +1253,7 @@
     // プレイヤーが明示的に攻撃・砲撃・包囲を命じた場合のみ地上戦になる。
     const atWarWithOwner = (side) => Boolean(global.SolomonHistorical?.isWarPair?.(side, base.owner, battleState));
     const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner)
-      && (atWarWithOwner(u.owner) || !u.initialGarrison
+      && (atWarWithOwner(u.owner) || u.initialGarrison === false
         || (u.operationOrderSource === 'player' && ['attack', 'bombard', 'encircle'].includes(u.operationOrder))));
     const attSide = attUnitsAll[0]?.owner || null;
     const defSide = base.owner;

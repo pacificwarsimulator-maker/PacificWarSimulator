@@ -269,23 +269,36 @@
       'shanhaiguan|tianjin': ['shanhaiguan|tangshan','tangshan|tianjin'],
       'nanchang|wuhan': ['nanchang|jiujiang','jiujiang|wuhan'], 'nanjing|wuhan': ['jiujiang|nanjing','jiujiang|wuhan'],
       'urumqi|lanzhou': ['urumqi|yumen','yumen|lanzhou'],
-      'xian|chongqing': ['xian|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'] };
-    if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
-      const rec = st.historical.railways[oldId]; if (!rec) return;
+      'xian|chongqing': ['xian|baoji','baoji|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'] };
+    if (!st.historical || typeof st.historical !== 'object') st.historical = {};
+    if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
+    Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
+      const rec = st.historical.railways[oldId];
+      const hasQueue = (st.facilityQueue || []).some((q) => q.railwayId === oldId);
+      if (!rec && !hasQueue) return;
+      if (rec) {
       newIds.forEach((nid) => { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid);
         if (!st.historical.railways[nid]) st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec };
         else { // 既存区間がある場合も旧直通の悪い方の損傷状態を引き継ぐ（経路の一部だけ回復扱いにしない）
           const cur = st.historical.railways[nid];
           if ((rec.damagePct || 0) > (cur.damagePct || 0)) cur.damagePct = rec.damagePct;
+          if ((rec.condition ?? 100) < (cur.condition ?? 100)) cur.condition = rec.condition;
           if (rec.destroyed) cur.destroyed = true;
         } });
       delete st.historical.railways[oldId];
       if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
+      }
       // 工事キューは全区間へ複製し、起点・終点を区間端点へ付け替える（支払い済み工事の半分が消えないように）
       const railQueues = (st.facilityQueue || []).filter((q) => q.railwayId === oldId);
-      railQueues.forEach((q) => { const [f, t] = newIds[0].split('|'); q.railwayId = newIds[0]; if (q.fromBaseId) q.fromBaseId = f; if (q.toBaseId) q.toBaseId = t; if (q.targetBaseId) q.targetBaseId = t;
-        newIds.slice(1).forEach((nid) => { const [f2, t2] = nid.split('|'); const copy = { ...q, id: `${q.id || 'railq'}_${nid}`, railwayId: nid };
-          if (copy.fromBaseId) copy.fromBaseId = f2; if (copy.toBaseId) copy.toBaseId = t2; if (copy.targetBaseId) copy.targetBaseId = t2;
+      const shortOf = (bid) => freshMap.get(bid)?.short || st.bases.find((b) => b.id === bid)?.short || bid;
+      const retargetRailQueue = (q, nid) => { const [f, t] = nid.split('|'); q.railwayId = nid;
+        if (q.fromBaseId) q.fromBaseId = f; if (q.toBaseId) q.toBaseId = t; if (q.targetBaseId) q.targetBaseId = t;
+        // baseId・表示名も区間端点へ付け替える（完成判定が中間拠点を跨がない・表示が旧直通のまま残らない）
+        if (q.baseId) { q.baseId = f; q.baseShort = shortOf(f); }
+        if (q.label) q.label = q.label.replace(/([:：]\s*)?[^:：]+$/, `: ${shortOf(f)}—${shortOf(t)}`); };
+      railQueues.forEach((q) => { retargetRailQueue(q, newIds[0]);
+        newIds.slice(1).forEach((nid) => { const copy = { ...q, id: `${q.id || 'railq'}_${nid}` };
+          retargetRailQueue(copy, nid);
           st.facilityQueue.push(copy); }); });
     });
     // 南方拡充前のセーブでは集約拠点の資源を分割分だけ減らし、新拠点補完で総量が膨らまないようにする
@@ -384,6 +397,16 @@
       recalculateBaseIndustrialCapacity(from);
       if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (toBase) { q.targetLv = (toBase.industry?.[key] || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); } } }); // オハは相殺であり工事は移さない
     });
+    // 炭鉱格付け是正（開灤3・大同2・太原4、CN石炭総量不変）: 旧格付けのままのセーブだけ寄せる
+    {
+      const dt = st.bases.find((x) => x.id === 'datong'), ty = st.bases.find((x) => x.id === 'taiyuan');
+      const ts = st.bases.find((x) => x.id === 'tangshan');
+      if (dt?.industry?.coalMine === 4 && ty?.industry?.coalMine === 3 && (!ts || ts.industry?.coalMine === 2)) {
+        dt.industry.coalMine = 2; ty.industry.coalMine = 4;
+        if (ts) ts.industry.coalMine = 3;
+        [dt, ty, ts].forEach((b) => { if (b) recalculateBaseIndustrialCapacity(b); });
+      }
+    }
     // 拠点拡充第1段階: 集約飛行場・港の分割（純増防止）と工事・船団・停泊の付け替え
     [['bandung', 'jakarta', 2], ['alor_setar', 'penang', 1], ['tianjin', 'beiping', 2]].forEach(([newId, aggId, refAir]) => {
       if (existingIds.has(newId)) return;
@@ -616,11 +639,11 @@
         const moveOil = lz.industry?.oilField || 0; // 投資超過分も実地玉門へ全て移す（蘭州に原油生産を残さない）
         if (moveOil > 0) lz.industry.oilField -= moveOil;
         ym.industry = ym.industry || {};
-        ym.industry.oilField = Math.max(ym.industry.oilField || 0, moveOil, ymFound ? 0 : 2); // 発見済みは解禁Lv2が最低
+        ym.industry.oilField = Math.max(ym.industry.oilField || 0, moveOil, ymFound ? 0 : 1); // 発見済みは解禁Lv1が最低（1939年産出は小規模）
         const dmg = lz.industryDamage?.oilField || 0;
         if (dmg > 0 && moveOil > 0) { const move = Math.min(dmg, moveOil); lz.industryDamage.oilField = dmg - move; ym.industryDamage = ym.industryDamage || {}; ym.industryDamage.oilField = (ym.industryDamage.oilField || 0) + move; }
         ym.resourceCaps = ym.resourceCaps || {};
-        ym.resourceCaps.oilField = Math.max(ym.resourceCaps.oilField || 0, lz.resourceCaps?.oilField || 0, 6, ym.industry.oilField || 0);
+        ym.resourceCaps.oilField = Math.max(ym.resourceCaps.oilField || 0, lz.resourceCaps?.oilField || 0, 3, ym.industry.oilField || 0);
         if (lz.resourceCaps?.oilField) lz.resourceCaps.oilField = lz.industry?.oilField || 0;
         recalculateBaseIndustrialCapacity(lz); recalculateBaseIndustrialCapacity(ym);
       }
@@ -919,8 +942,9 @@
         }
         if (u.garrisonBaseEst !== undefined) u.garrisonBaseEst = nonNeg(u.garrisonBaseEst);
         if (u.garrisonGrowth !== undefined) u.garrisonGrowth = nonNeg(u.garrisonGrowth);
-        if (u.initialGarrison !== undefined) u.initialGarrison = u.initialGarrison === true;
-        // 旧セーブ互換: initialGarrison未定義でgarrisonBaseEst保有は初期配置として扱う（成長側で判定）
+        // 旧セーブ互換: initialGarrison未定義（フラグ導入前セーブ）は、編成部隊でなければ
+        // 初期配置として扱う。未定義のままだと平時駐屯が攻撃側に回り地上戦が始まる。
+        u.initialGarrison = u.initialGarrison !== undefined ? u.initialGarrison === true : !u.formedViaFormation;
       });
     });
     // 旧セーブ補完: 新陣営（ソ連等）の faction 状態を補う（外交関係値はペア側で補完）

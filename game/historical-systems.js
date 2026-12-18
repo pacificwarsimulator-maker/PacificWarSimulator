@@ -1108,7 +1108,7 @@ const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
 if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); logs.push(`延安の国民党軍守備隊は${retreat.short}へ後退しました。`); }
 yb.owner='CCP'; yb.name='延安（陝甘寧辺区）'; yb.airUnits={};
 yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN');
-yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4}});
+yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4},initialGarrison:false});
 assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
 h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,12);
 logs.push('紅軍が長征を終え陝北へ到達しました。延安が共産党の根拠地となり、紅軍主力が陝甘寧辺区へ集結しています。');

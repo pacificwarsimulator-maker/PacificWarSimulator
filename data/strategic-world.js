@@ -66,7 +66,7 @@
     ['harbin', 'harbin_oil_basin', '北満松花江油田（大慶南翼鉱区）', 'oilField', 1938, 1, 12, 105, [150, 140, 100], 'ハルビン西方の松花江流域に広がる大規模油田地帯。鉄道ハブと直結し原油輸送に優れる。'],
     ['akita', 'akita_yabase_deep', '八橋・院内深部油田層', 'oilField', 1937, 3, 6, 90, [140, 120, 80], '秋田・新潟油田地帯の深部掘削による国産原油増産計画。'],
     ['anzan', 'anzan_deep_iron', '鞍山・本渓湖大鉄鉱脈', 'ironMine', 1936, 5, 12, 90, [180, 150, 90], '満州最大の鉄鉱石埋蔵量を誇る露天掘り・深部鉱脈の全面開発。'],
-    ['yumen', 'yumen_oil_field', '玉門・老君廟油田', 'oilField', 1939, 2, 6, 105, [160, 140, 100], '甘粛省玉門・老君廟で1938年に試掘され1939年に生産を開始する中国初の近代油田。西北ルートの燃料自給を支える。'],
+    ['yumen', 'yumen_oil_field', '玉門・老君廟油田', 'oilField', 1939, 1, 3, 105, [160, 140, 100], '甘粛省玉門・老君廟で1938年に試掘され1939年に生産を開始する中国初の近代油田。西北ルートの燃料自給を支える。'],
     ['pekanbaru', 'sumatra_minas_oil', 'スマトラ・ミナス超大型油田', 'oilField', 1944, 3, 16, 180, [200, 160, 100], 'ドゥリ（1941年発見）・ミナス（1944年12月発見）油田地帯の試掘・初期開発。量産・輸出基盤の整備は戦後。']
   ].map(([baseId, id, name, facilityKey, minYear, unlockLv, newMaxLv, surveyDays, [cement, iron, diesel], desc]) => [
     baseId,
@@ -516,7 +516,7 @@
     ['guiyang', 'kunming', '滇黔公路（貴陽—昆明）'], ['guilin', 'liuzhou', '湘桂線（桂林—柳州、1939年開通）'],
     ['liuzhou', 'nanning', '桂南公路（柳州—南寧）'], ['liuzhou', 'guiyang', '黔桂公路（柳州—貴陽）'],
      ['xian', 'lanzhou', '西蘭公路（西安—蘭州）'],
-    ['xian', 'hanzhong', '西漢公路（西安—仏坪—洋県—漢中、1936年開通）'], ['hanzhong', 'chengdu', '川陝公路（漢中—広元—綿陽—成都、1936年開通）'], ['hanzhong', 'chongqing', '川陝連絡路（漢中—巴中—達県—重慶、1936年開通）'], ['yanan', 'xian', '陝甘寧連絡路（延安—西安）'],
+    ['hanzhong', 'chengdu', '川陝公路（漢中—広元—綿陽—成都、1936年開通）'], ['hanzhong', 'chongqing', '川陝連絡路（漢中—巴中—達県—重慶、1937年開通）'], ['yanan', 'xian', '陝甘寧連絡路（延安—西安）'],
     ['yanan', 'taiyuan', '晋陝連絡路（延安—太原）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
     ['shanghai', 'hangzhou', '滬杭線（上海—杭州）'], ['hangzhou', 'nanchang', '浙贛線（杭州—南昌、1936年開通）'],
     ['nanchang', 'jiujiang', '南潯鉄道（南昌—永修—徳安—九江）'], ['jiujiang', 'wuhan', '長江水運（九江—黄石—武漢）'], ['jiujiang', 'nanjing', '長江水運（九江—安慶—蕪湖—南京）'], ['nanchang', 'changsha', '浙贛西線（南昌—株洲—長沙、1937年開通）'],
@@ -663,13 +663,12 @@
     'jinan|qingdao':[[36.7,117.9],[36.4,119.1],[36.27,120.03]],
     'fuzhou|xiamen':[[25.43,119.01],[24.87,118.68]], 'nanchang|jiujiang':[[29.04,115.81],[29.33,115.75]],
     'jiujiang|wuhan':[[30.20,115.04],[30.39,114.88]], 'jiujiang|nanjing':[[30.53,117.06],[31.35,118.43]],
-    'lianyungang|xuzhou':[[34.60,119.22],[34.32,117.95]], 'xian|hanzhong':[[33.87,108.32],[33.63,107.93]],
-    'baoji|hanzhong':[[33.91,106.52],[33.62,106.93]], 'hanzhong|chengdu':[[32.44,105.84],[31.47,104.68]],
+    'lianyungang|xuzhou':[[34.60,119.22],[34.32,117.95]], 'baoji|hanzhong':[[33.91,106.52],[33.62,106.93]], 'hanzhong|chengdu':[[32.44,105.84],[31.47,104.68]],
     'hanzhong|chongqing':[[32.07,107.47],[31.21,107.47]], 'gwangju|mokpo':[[35.03,126.71]]
   };
   const RAIL_CHOKEPOINTS = {
     'tianjin|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
-    'xian|hanzhong':'pass', 'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'xuzhou|nanjing':'ferry',
+    'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'xuzhou|nanjing':'ferry', 'fuzhou|xiamen':'ferry',
     'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
@@ -681,7 +680,9 @@
       : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|南ジャワ線|ルソン|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
     const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
     const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
-    const baseCapacity = /長江水運/.test(name) ? 495 // 長江幹線は定期汽船の動脈で標準軌鉄道並み（三峡区間は要衝で減衰）
+    const baseCapacity = /南潯鉄道/.test(name) ? 280 // 南潯は短距離支線で幹線並み495は過大（監査是正）
+      : /西北公路/.test(name) ? 80 // 迪化—玉門—蘭州の戈壁公路は距離減衰が無い分、容量で表現する
+      : /長江水運/.test(name) ? 495 // 長江幹線は定期汽船の動脈で標準軌鉄道並み（三峡区間は要衝で減衰）
       : /東海道|満鉄本線|山陽本線/.test(name) ? 900
       : /大陸横断鉄道/.test(name) ? 330
       : /スマトラ縦貫連絡路/.test(name) ? 20
@@ -1156,7 +1157,7 @@
     sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
     busan: 20, keijo: 45, pyongyang: 18, dalian: 40, takao_tw: 8, taipei: 35, konan: 10, seishin: 8, miyako: 6, ishigaki: 3, mokpo: 6,
     mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15, vladivostok: 20, khabarovsk: 18, chita: 10, petropavlovsk: 3,
-    beiping: 85, tianjin: 65, tangshan: 11, lianyungang: 3, jiujiang: 10, xiamen: 22, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
+    beiping: 85, tianjin: 65, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 22, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
     wuhan: 120, changsha: 40, chongqing: 60, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 25, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 60, guiyang: 20, guilin: 15, liuzhou: 15, shantou: 20,
     hanoi: 15, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 57, singapore: 55, rangoon: 35, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 40, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
     manila: 56, davao: 10, batavia: 9, bintan: 2, soerabaja: 33, balikpapan: 5, brisbane: 35, darwin: 0, port_moresby: 0,
@@ -1186,7 +1187,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
-    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:4,taiyuan:3,jinan:2,xuzhou:2,tangshan:2,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:2,nagpur:1,newcastle_au:2,brisbane:1,seattle:2};
+    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:2,taiyuan:4,jinan:2,xuzhou:2,tangshan:3,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:2,nagpur:1,newcastle_au:2,brisbane:1,seattle:2};
     const createdBases = STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv, dockyard = isDockyard;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
@@ -1266,6 +1267,7 @@
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
         // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
         else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang'].includes(id)) { airLv = 0; } // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
+        else if (id === 'lianyungang') { airLv = 0; portLv = 1; } // 連雲港築港は1933年着工・1号碼頭完成1936年1月。1935年は旧港のみ
         else if (id === 'clark') { airLv = Math.min(airLv, 2); } // 1935年は小規模基地（拡張は1940〜41年）
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki'].includes(id)) { airLv = Math.min(airLv, 1); } // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
@@ -1301,8 +1303,8 @@
           luoyang: [{ id: 'central_luoyang', name: '中央軍 洛陽分校・警備部隊', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 90, equipment: { cn_type24_hmg: 8, cn_82mm_mortar: 12, horse: 20 } }],
           nanchang: [{ id: 'central_nanchang', name: '中央軍 南昌行営警備部隊', owner: 'CN', category: 'infantry', manpower: 3800, orgPct: 92, equipment: { cn_type24_hmg: 12, cn_82mm_mortar: 12, cn_75mm_mountain: 6, horse: 20 } }],
           jiujiang: [{ id: 'jiujiang_guard', name: '九江警備隊（長江要塞・鄱陽湖口）', owner: 'CN', category: 'infantry', manpower: 1200, orgPct: 85, equipment: { cn_82mm_mortar: 6, cn_type24_hmg: 2, horse: 10 } }],
-          fuzhou: [{ id: 'fuzhou_guard', name: '福建保安隊（福州）', owner: 'CN', category: 'infantry', manpower: 2100, orgPct: 82, equipment: { cn_82mm_mortar: 8, cn_type24_hmg: 2, horse: 10 } }],
-          xiamen: [{ id: 'xiamen_naval_guard', name: '海軍要港司令部・海軍陸戦隊（厦門）', owner: 'CN', category: 'infantry', manpower: 1500, orgPct: 88, equipment: { cn_82mm_mortar: 6, cn_type24_hmg: 4, cn_152mm_coastal: 2 } }],
+          fuzhou: [{ id: 'fuzhou_guard', name: '福建保安隊（福州）', owner: 'CN', category: 'infantry', manpower: 2400, orgPct: 82, equipment: { cn_82mm_mortar: 8, cn_type24_hmg: 2, horse: 10 } }],
+          xiamen: [{ id: 'xiamen_naval_guard', name: '海軍要港司令部・海軍陸戦隊（厦門）', owner: 'CN', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { cn_82mm_mortar: 6, cn_type24_hmg: 4, cn_152mm_coastal: 2 } }],
           changsha: [{ id: 'he_jian_changsha', name: '何鍵 湖南軍（長沙）', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 85, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 8, horse: 30 } }],
           chongqing: [{ id: 'liu_xiang_chongqing', name: '劉湘 川軍（重慶）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 82, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
           guilin: [{ id: 'guangxi_guilin', name: '広西軍（桂林）', owner: 'CN', category: 'infantry', manpower: 5500, orgPct: 92, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 10, cn_75mm_mountain: 6, horse: 20 } }],
@@ -1319,7 +1321,7 @@
                  { id: 'zhang_xueliang_ne', name: '張学良 東北軍（西安集約）', owner: 'CN', category: 'infantry', manpower: 10000, orgPct: 88, equipment: { cn_type24_hmg: 16, cn_zb26_lmg: 24, cn_82mm_mortar: 24, cn_75mm_field: 6, horse: 40, cn_cavalry: 4 } }],
           lanzhou: [{ id: 'ma_clique', name: '馬家軍（西北騎兵）', owner: 'CN', category: 'infantry', manpower: 6800, orgPct: 90, equipment: { cn_82mm_mortar: 12, horse: 120, cn_cavalry: 12 } }],
           yumen: [{ id: 'yumen_guard', name: '玉門県保安隊（河西回廊）', owner: 'CN', category: 'infantry', manpower: 200, orgPct: 78, equipment: { horse: 20 } }],
-          hanzhong: [{ id: 'sun_weiru_hanzhong', name: '孫蔚如 第38軍（漢中）', owner: 'CN', category: 'infantry', manpower: 3000, orgPct: 85, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 4, horse: 30 } }],
+          hanzhong: [{ id: 'sun_weiru_hanzhong', name: '孫蔚如 第38軍第50旅（漢中）', owner: 'CN', category: 'infantry', manpower: 3000, orgPct: 85, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 4, horse: 30 } }],
           jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 20 } }],
           chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } }],
           shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関保安隊（塘沽協定・非武装地帯）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_shanhaiguan', name: '支那駐屯軍 山海関分遣隊', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4, horse: 10 } }],
@@ -1338,8 +1340,8 @@
           hengyang: [{ id: 'he_jian', name: '何鍵 湖南軍（長沙・衡陽）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 85, equipment: { cn_82mm_mortar: 24, cn_type24_hmg: 8, horse: 30 } }],
           yinchuan: [{ id: 'ma_hongkui', name: '馬鴻逵 寧夏軍', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_82mm_mortar: 12, horse: 120, cn_cavalry: 10 } }],
           shaoguan: [{ id: 'chen_jitang_shaoguan', name: '陳済棠 広東軍（粤北）', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 86, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
-          dali: [{ id: 'long_yun_dali', name: '龍雲 雲南軍（大理）', owner: 'CN', category: 'infantry', manpower: 2500, orgPct: 84, equipment: { cn_82mm_mortar: 12, horse: 60 } }],
-          baoshan: [{ id: 'long_yun_baoshan', name: '龍雲 雲南軍（保山・国境警備）', owner: 'CN', category: 'infantry', manpower: 1000, orgPct: 82, equipment: { cn_82mm_mortar: 6, horse: 30 } }],
+          dali: [{ id: 'long_yun_dali', name: '龍雲 雲南軍（大理）', owner: 'CN', category: 'infantry', manpower: 2700, orgPct: 84, equipment: { cn_82mm_mortar: 12, horse: 60 } }],
+          baoshan: [{ id: 'long_yun_baoshan', name: '龍雲 雲南軍（保山・国境警備）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 82, equipment: { cn_82mm_mortar: 6, horse: 30 } }],
           baoji: [{ id: 'yang_hucheng_baoji', name: '楊虎城 陝西軍（宝鶏）', owner: 'CN', category: 'infantry', manpower: 2500, orgPct: 85, equipment: { cn_82mm_mortar: 12, horse: 40 } }],
           irkutsk: [{ id: 'su_siberian', name: 'シベリア軍管区（イルクーツク）', owner: 'SU', category: 'infantry', manpower: 12000, orgPct: 92, equipment: { su_maxim_hmg: 20, su_76mm_field: 20, su_bt5: 30, truck: 20, horse: 40 } }],
           ussuriysk: [{ id: 'su_ussuri', name: '沿海軍集団 ヴォロシーロフ分遣隊', owner: 'SU', category: 'infantry', manpower: 8000, orgPct: 95, equipment: { su_maxim_hmg: 16, su_76mm_field: 16, su_t26: 40, truck: 16 } }],
@@ -1406,8 +1408,8 @@
           daejeon: [{ id: 'daejeon_guard', name: '大田駐屯（歩兵第80連隊第3大隊）', owner: 'JP', category: 'infantry', manpower: 700, orgPct: 100, equipment: { type92_hmg: 4 } }],
           daegu: [{ id: 'daegu_guard', name: '大邱駐屯（歩兵第80連隊）', owner: 'JP', category: 'infantry', manpower: 1500, orgPct: 100, equipment: { type92_hmg: 6 } }],
           jeonju: [{ id: 'jeonju_guard', name: '全州警備隊', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 4 } }],
-          gwangju: [{ id: 'gwangju_guard', name: '光州警備隊', owner: 'JP', category: 'infantry', manpower: 100, orgPct: 100, equipment: { type92_hmg: 2 } }],
-          mokpo: [{ id: 'mokpo_guard', name: '木浦警備隊（湖南線終点・港湾警備）', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 4 } }],
+          gwangju: [{ id: 'gwangju_guard', name: '光州警備隊', owner: 'JP', category: 'infantry', manpower: 250, orgPct: 100, equipment: { type92_hmg: 2 } }],
+          mokpo: [{ id: 'mokpo_guard', name: '木浦憲兵・警察警備（湖南線終点・港湾警備）', owner: 'JP', category: 'infantry', manpower: 150, orgPct: 100, equipment: {} }],
           naha: [{ id: 'naha_guard', name: '沖縄警備隊（那覇・中城湾）', owner: 'JP', category: 'infantry', manpower: 800, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4 } }],
           miyako: [{ id: 'miyako_police', name: '宮古島警察・行政警備', owner: 'JP', category: 'infantry', manpower: 50, orgPct: 70, equipment: {} }],
           ishigaki: [{ id: 'ishigaki_police', name: '石垣島警察・行政警備', owner: 'JP', category: 'infantry', manpower: 50, orgPct: 70, equipment: {} }],
@@ -1532,7 +1534,7 @@
         airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4), portLv, isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
-        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
+        groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},initialGarrison:true,operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
         population: (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0,
         routes: (routeIds || []).map((toId) => {
           const d = rowMap.get(toId);

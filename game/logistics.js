@@ -775,7 +775,7 @@
     if (totalEqWp > 0) {
       if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
       let gUnit = base.groundUnits.find((u) => (u.owner === fleet.owner || isAlliedFaction(u.owner, fleet.owner)) && !u.marching);
-      if (!gUnit) { const drawn = global.SolomonHistorical?.drawManpower ? global.SolomonHistorical.drawManpower(null, base.owner, 600) : 600; gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {} }; base.groundUnits.push(gUnit); }
+      if (!gUnit) { const drawn = global.SolomonHistorical?.drawManpower ? global.SolomonHistorical.drawManpower(null, base.owner, 600) : 600; gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {}, initialGarrison: false }; base.groundUnits.push(gUnit); }
       if (!gUnit.equipment) gUnit.equipment = {};
       Object.entries(eqWp).forEach(([wk, cnt]) => { if (cnt > 0) { gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + cnt; delete eqWp[wk]; eqSummary.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}+${cnt}`); } });
     }

@@ -2425,7 +2425,7 @@ try {
   check('中国調達: 平時に輸入港経由で輸入兵器が納入される',
     (stProc.chinaProcurement.totals.import || 0) > 0, JSON.stringify(stProc.chinaProcurement.totals));
   const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'tianjin', 'qingdao', 'fuzhou', 'xiamen', 'shantou', 'lianyungang'].includes(b.id)) b.owner = 'JP'; });
+  stBlock.bases.forEach((b) => { if (['shanghai', 'guangzhou', 'tianjin', 'qingdao', 'fuzhou', 'xiamen', 'shantou', 'hangzhou', 'lianyungang'].includes(b.id)) b.owner = 'JP'; });
   for (let i = 0; i < 240; i++) transport.processChinaProcurement(stBlock, { year: 1938, month: 6 }, []);
   check('中国調達: 輸入港を全て失うと輸入納入が止まる',
     !(stBlock.chinaProcurement.totals.import > 0) && transport.chinaProcurementStatus(stBlock, { year: 1938, month: 6 }).importFactor === 0,
@@ -3321,8 +3321,8 @@ try {
     st.bases.length === 321 && Object.entries(NEW10).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
     && byId.get('xiamen').portLv === 3 && byId.get('xiamen').airbaseLv === 1 && byId.get('xiamen').canLand
     && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 0
-    && byId.get('lianyungang').portLv === 2 && byId.get('lianyungang').airbaseLv === 1
-    && byId.get('tangshan').portLv === 0 && byId.get('tangshan').airbaseLv === 0 && !byId.get('tangshan').canLand && byId.get('tangshan').industry.coalMine === 2 && !byId.get('beiping').industry.coalMine
+    && byId.get('lianyungang').portLv === 1 && byId.get('lianyungang').airbaseLv === 0
+    && byId.get('tangshan').portLv === 0 && byId.get('tangshan').airbaseLv === 0 && !byId.get('tangshan').canLand && byId.get('tangshan').industry.coalMine === 3 && byId.get('datong').industry.coalMine === 2 && byId.get('taiyuan').industry.coalMine === 4 && !byId.get('beiping').industry.coalMine
     && byId.get('yumen').portLv === 0 && byId.get('yumen').airbaseLv === 0 && !byId.get('yumen').industry.oilField && !byId.get('yumen').industry.refinery
     && world.POTENTIAL_MAJOR_DEPOSITS.yumen?.id === 'yumen_oil_field' && world.POTENTIAL_MAJOR_DEPOSITS.yumen.minYear === 1939 && !world.POTENTIAL_MAJOR_DEPOSITS.lanzhou
     && byId.get('baoshan').portLv === 0 && byId.get('baoshan').airbaseLv === 1
@@ -3347,11 +3347,11 @@ try {
     && sumOwner('JP', (b) => b.prodPerTurn.food) === 9725 && sumOwner('JP', (b) => b.prodPerTurn.water) === 9345
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 5755
     && sumOwner('CN', (b) => b.prodPerTurn.cement) === 1022 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 3184
-    && sumOwner('CN', (b) => b.population) === 1687 && sumOwner('JP', (b) => b.population) === 1885
+    && sumOwner('CN', (b) => b.population) === 1683 && sumOwner('JP', (b) => b.population) === 1885
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
-    && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 495 && !r.chokepoint)
+    && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
     && byId.get('jiujiang').landRoutes.some((r) => r.to === 'wuhan' && r.capacity === 495)
     && byId.get('jiujiang').landRoutes.some((r) => r.to === 'nanjing' && r.capacity === 495)
     && !byId.get('nanchang').landRoutes.some((r) => r.to === 'wuhan') && !byId.get('nanjing').landRoutes.some((r) => r.to === 'wuhan')
@@ -3364,7 +3364,7 @@ try {
     && byId.get('lashio').landRoutes.some((r) => r.to === 'baoshan' && r.openedYear === 1938)
     && byId.get('baoshan').landRoutes.some((r) => r.to === 'dali' && r.openedYear === 1938)
     && !byId.get('lashio').landRoutes.some((r) => r.to === 'dali')
-    && byId.get('xian').landRoutes.some((r) => r.to === 'hanzhong' && r.openedYear === 1936 && r.chokepoint === 'pass')
+    && !byId.get('xian').landRoutes.some((r) => r.to === 'hanzhong')
     && byId.get('baoji').landRoutes.some((r) => r.to === 'hanzhong' && r.openedYear === 1936)
     && byId.get('hanzhong').landRoutes.some((r) => r.to === 'chengdu') && byId.get('hanzhong').landRoutes.some((r) => r.to === 'chongqing')
     && !byId.get('xian').landRoutes.some((r) => r.to === 'chongqing') && !byId.get('baoji').landRoutes.some((r) => r.to === 'chengdu')
@@ -3381,7 +3381,7 @@ try {
   const savedOld = JSON.parse(api.exportStrategicSaveData(st));
   savedOld.bases = savedOld.bases.filter((b) => !Object.keys(NEW10).includes(b.id));
   const ob = (id) => savedOld.bases.find((b) => b.id === id);
-  ob('fuzhou').groundUnits[0].manpower += 1500;
+  ob('fuzhou').groundUnits[0].manpower += 1200;
   ob('nanchang').groundUnits[0].manpower += 1200;
   ob('xuzhou').groundUnits[0].manpower += 600;
   ob('beiping').groundUnits.find((u) => u.owner === 'CN').manpower += 800;
@@ -3389,10 +3389,10 @@ try {
   ob('beiping').industry.coalMine = 2;
   ob('lanzhou').groundUnits[0].manpower += 200;
   ob('lanzhou').industry.refinery = 1;
-  ob('dali').groundUnits[0].manpower += 1000;
+  ob('dali').groundUnits[0].manpower += 800;
   ob('xian').groundUnits[0].manpower += 3000;
   ob('naha').groundUnits[0].manpower += 100;
-  ob('gwangju').groundUnits[0].manpower += 300;
+  ob('gwangju').groundUnits[0].manpower += 150;
   savedOld.historical = savedOld.historical || {};
   savedOld.historical.railways = { ...(savedOld.historical.railways || {}),
     'shanhaiguan|tianjin': { condition: 47, capacityMul: 1, doubleTrack: false, gauge: 'standard', kind: 'railway' },
@@ -3415,7 +3415,7 @@ try {
     && rMp('lanzhou') + rMp('yumen') === 7000 && rMp('dali') + rMp('baoshan') === 3500
     && rMp('xian') + rMp('baoji') + rMp('hanzhong') === 22000
     && rMp('naha') + rMp('miyako') + rMp('ishigaki') === 900 && rMp('gwangju') + rMp('mokpo') === 400
-    && !rById.get('beiping').industry.coalMine && rById.get('tangshan').industry.coalMine === 2
+    && !rById.get('beiping').industry.coalMine && rById.get('tangshan').industry.coalMine === 3
     && !rById.get('lanzhou').industry.refinery && rById.get('yumen').industry.refinery === 1 && !rById.get('yumen').industry.oilField
     && restored.facilityQueue.find((q) => q.id === 'old_yumen_survey')?.baseId === 'yumen'
     && restored.historical.railways['shanhaiguan|tangshan']?.condition === 47
@@ -3425,11 +3425,11 @@ try {
     && restored.historical.railways['jiujiang|nanjing']?.condition === 59
     && restored.historical.railways['urumqi|yumen']?.condition === 61
     && restored.historical.railways['yumen|lanzhou']?.condition === 61
-    && restored.historical.railways['lashio|baoshan']?.condition === 79
-    && restored.historical.railways['baoshan|dali']?.condition === 79 && restored.historical.railways['dali|kunming']?.condition === 79
-    && restored.historical.railways['xian|hanzhong']?.condition === 71
+    && restored.historical.railways['lashio|baoshan']?.condition === 67
+    && restored.historical.railways['baoshan|dali']?.condition === 67 && restored.historical.railways['dali|kunming']?.condition === 79
+    && restored.historical.railways['xian|baoji']?.condition === 71 && restored.historical.railways['baoji|hanzhong']?.condition === 71
     && restored.historical.railways['hanzhong|chongqing']?.condition === 71
-    && restored.historical.railways['baoji|hanzhong']?.condition === 73
+    && restored.historical.railways['baoji|hanzhong']?.condition === 71
     && restored.historical.railways['hanzhong|chengdu']?.condition === 73
     && !restored.historical.railways['shanhaiguan|tianjin'] && !restored.historical.railways['nanchang|wuhan']
     && !restored.historical.railways['urumqi|lanzhou'] && !restored.historical.railways['lashio|dali'],
@@ -3459,7 +3459,7 @@ try {
     check('拠点拡充S2監査: 異常系セーブの残留キューが二重化・無言消費にならない',
       !restoredAbnormal.facilityQueue.some((q) => q.id === 'stale_yumen_survey')
       && restoredAbnormal.facilityQueue.find((q) => q.id === 'stale_beiping_coal')?.baseId === 'tangshan'
-      && restoredAbnormal.facilityQueue.find((q) => q.id === 'stale_beiping_coal')?.targetLv === 3);
+      && restoredAbnormal.facilityQueue.find((q) => q.id === 'stale_beiping_coal')?.targetLv === 4);
     check('拠点拡充S2監査: 発見済み玉門油田が実地へ移り新拠点海路が大迂回しない',
       fById.get('yumen').discoveredDepositIds.includes('yumen_oil_field')
       && !fById.get('lanzhou').discoveredDepositIds.includes('yumen_oil_field')
@@ -3482,6 +3482,24 @@ try {
           && b.groundUnits.reduce((a, u) => a + u.manpower, 0) === before[id]; })
       && !(resPeace?.logs || []).some((l) => /唐山|北平|天津|山海関/.test(l) && /直接戦闘|砲撃・/.test(l)),
       JSON.stringify(before));
+  }
+  // 監査2: 旧セーブのinitialGarrison未定義・路線分割キュー・長江水運経路・福厦渡船
+  {
+    const savedLegacy = JSON.parse(api.exportStrategicSaveData(st));
+    savedLegacy.bases.forEach((b) => (b.groundUnits || []).forEach((u) => { delete u.initialGarrison; }));
+    savedLegacy.facilityQueue = [...(savedLegacy.facilityQueue || []),
+      { id: 'legacy_rail_q', kind: 'railwayConstruction', constructionKind: 'upgrade', railwayId: 'nanjing|wuhan', baseId: 'nanjing', baseShort: '南京', targetBaseId: 'wuhan', label: '鉄道化: 南京—武漢', daysLeft: 30, totalDays: 90 }];
+    const restoredLegacy = api.importStrategicSaveData(JSON.stringify(savedLegacy));
+    const lById = new Map(restoredLegacy.bases.map((b) => [b.id, b]));
+    const railQs = restoredLegacy.facilityQueue.filter((q) => q.id.startsWith('legacy_rail_q'));
+    const waterPath = globalThis.SolomonStrategicTransport.findLandTransportPath(st, 'nanjing', 'wuhan', 'CN');
+    check('拠点拡充S2監査2: 旧セーブ駐屯・分割キュー・水運経路・渡船要衝',
+      ['tangshan','beiping','tianjin','shanhaiguan'].every((id) => lById.get(id).groundUnits.every((u) => u.initialGarrison === true))
+      && railQs.length === 2 && railQs.every((q) => q.baseId === 'jiujiang' && /九江/.test(q.label))
+      && waterPath?.nodeIds.join('>') === 'nanjing>jiujiang>wuhan' && waterPath.batchCapacity > 220
+      && byId.get('fuzhou').landRoutes.find((r) => r.to === 'xiamen')?.chokepoint === 'ferry'
+      && byId.get('fuzhou').landRoutes.find((r) => r.to === 'xiamen')?.capacity === 96,
+      JSON.stringify({ railQs: railQs.map((q) => [q.railwayId, q.baseId, q.label]), water: waterPath?.nodeIds, batch: waterPath?.batchCapacity }));
   }
 } catch (e) { check('拠点拡充第2段階10件回帰', false, e.stack); }
 
