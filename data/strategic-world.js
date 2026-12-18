@@ -923,8 +923,9 @@
     (st.factoryQueue || []).forEach((q) => { if (mine(q.owner) && q.kind === kind && keys.includes(q.itemKey)) n += finiteCount(q.lotSize); });
     (st.buildQueue || []).forEach((q) => { if (mine(q.owner) && kind === 'ship' && keys.includes(q.classKey)) n += 1; });
     (st.ukOffmap?.queue || []).forEach((q) => {
-      if ((side === null || side === 'UK') && ((kind === 'aircraft' && keys.includes(q.airKey))
-        || (kind === 'ship' && keys.includes(q.classKey)) || (kind === 'ground' && keys.includes(q.weaponKey)))) {
+      // 本土枠ジョブは航空・重装備とも itemKey で保存される（旧形式の airKey/weaponKey も拾う）
+      if ((side === null || side === 'UK') && q.kind === kind
+        && keys.includes(kind === 'ship' ? q.classKey : (q.itemKey || q.airKey || q.weaponKey))) {
         n += Math.max(1, finiteCount(q.lotSize) || 1);
       }
     });

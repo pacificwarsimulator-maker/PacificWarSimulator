@@ -895,6 +895,16 @@ try {
       denied?.reason === 'noSupplierStock' && allowed?.supplier === 'UK',
       JSON.stringify({ denied, allowed }));
   })();
+  (() => {
+    // 監査指摘: 本土枠ジョブは itemKey 保存のため、少数上限の建造中集計で数える
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    ai.ensureUkOffmap(st);
+    const before = world.countLimitedHoldings(st, 'UK', 'aircraft', 'p59');
+    st.ukOffmap.queue.push({ id: 'ukoff-test', kind: 'aircraft', itemKey: 'p59', lotSize: 12, daysLeft: 30, totalDays: 30, phase: 'building' });
+    check('英原資監査: 本土枠の建造中航空機が少数上限集計に入る',
+      world.countLimitedHoldings(st, 'UK', 'aircraft', 'p59') === before + 12,
+      JSON.stringify({ before, after: world.countLimitedHoldings(st, 'UK', 'aircraft', 'p59') }));
+  })();
 } catch (e) { check('英オフマップ回帰', false, e.stack); }
 
 
