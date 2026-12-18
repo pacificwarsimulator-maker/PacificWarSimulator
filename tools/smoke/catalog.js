@@ -435,6 +435,12 @@ try {
   check('マップ: 広域ズームで拠点クラスタ表示になる', drawAt(1.6, 1, 30, 135).some((t) => /他\d+$/.test(t)));
   const homeTexts = drawAt(9, 1, 35.5, 138);
   check('マップ: 京浜・横須賀のラベルが両方出る', homeTexts.some((t) => t.includes('京浜')) && homeTexts.some((t) => t.includes('横須賀')));
+  const espiritu = st.bases.find((b) => b.id === 'espiritu_santo');
+  check('マップ: エスピリトゥサントが広域クラスタ・詳細ズームでフル表示される（サントのみにしない）',
+    [3, 11, 20].every((scale) => {
+      const t = drawAt(scale, 1, espiritu.lat, espiritu.lon);
+      return t.some((x) => x.startsWith('エスピリトゥサント')) && !t.includes('サント');
+    }));
   smap.focusGeo(35.5, 138, 9, 900, 400);
   const nodes = smap.computeBaseScreenNodes(st.bases.filter((b) => (b.tier || 2) <= 1), 900, 400, { playerSide: 'JP' });
   const tk = nodes.find((n) => n.base.id === 'tokyo'), yk = nodes.find((n) => n.base.id === 'yokosuka');

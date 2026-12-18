@@ -388,7 +388,7 @@
     ['christchurch', 'クライストチャーチ（カンタベリー・リトルトン港）', 'クライストチャーチ', 'AU', -43.53, 172.64, 'zone_south_pacific', 3, 'major_island', 'airfield', 1, 3, false, [80, 90, 220, 200, 90], ['wellington', 'auckland'], { civilianFactory: 1 }],
     // === 拠点拡充 第1段階（太平洋島嶼10・東南アジア10、257→277） ===
     // 全てtier3・工業ゼロ。1935年に無い飛行場は下の1935年上書きでLv0/1へ抑え、守備は無守備・警備隊規模を明示する。
-    // 基礎産出・人口・守備は集約側（ブーゲンビル/ラバウル/ホーランジア/アンボン/サント/アピア/タラワ/ヤルート/クェゼリン/ヤップ、
+    // 基礎産出・人口・守備は集約側（ブーゲンビル/ラバウル/ホーランジア/アンボン/エスピリトゥサント/アピア/タラワ/ヤルート/クェゼリン/ヤップ、
     // サイゴン/クアラルンプール/ハジャイ/バンコク/ラングーン/マニラ/マカッサル/バンジャルマシン等）から分割し総量を抑える。
     ['buin', 'ブイン・ショートランド泊地（ブーゲンビル南端・豪州委任統治領）', 'ブイン', 'AU', -6.85, 155.78, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 1, false, [25, 35, 45, 45, 30], ['bougainville', 'new_georgia'], {}],
     ['biak', 'ビアク島（蘭領ニューギニア北岸沖）', 'ビアク', 'NL', -1.18, 136.05, 'zone_coral_sea', 3, 'medium_island', 'emergency', 0, 1, false, [35, 45, 60, 65, 40], ['sorong', 'hollandia'], {}],
@@ -459,7 +459,7 @@
     ['kwajalein', 'クェゼリン環礁（マーシャル方面）', 'クェゼリン', 'JP', 8.72, 167.73, 'zone_marshalls', 3, 'atoll', 'airfield', 3, 3, false, [70, 85, 70, 50, 60], ['truk', 'wake', 'pearl_harbor'], {}],
     ['rabaul', 'ラバウル要塞・シンプソン湾', 'ラバウル', 'JP', -4.20, 152.17, 'zone_solomons', 1, 'major_island', 'airfield', 5, 5, false, [90, 115, 90, 95, 60], ['truk', 'guadalcanal', 'port_moresby'], {}],
     ['guadalcanal', 'ガダルカナル・ツラギ泊地', 'ガダルカナル', 'US', -9.44, 160.05, 'zone_solomons', 2, 'medium_island', 'airfield', 2, 3, false, [80, 100, 110, 120, 80], ['rabaul', 'espiritu_santo', 'port_moresby'], {}],
-    ['espiritu_santo', 'エスピリトゥサント島（英仏共同統治ニューヘブリディーズ）', 'サント', 'US', -15.52, 167.18, 'zone_coral_sea', 3, 'major_island', 'airfield', 4, 4, false, [120, 140, 110, 105, 60], ['guadalcanal', 'brisbane', 'pearl_harbor'], {}],
+    ['espiritu_santo', 'エスピリトゥサント島（英仏共同統治ニューヘブリディーズ）', 'エスピリトゥサント', 'US', -15.52, 167.18, 'zone_coral_sea', 3, 'major_island', 'airfield', 4, 4, false, [120, 140, 110, 105, 60], ['guadalcanal', 'brisbane', 'pearl_harbor'], {}],
     ['midway', 'ミッドウェー環礁基地', 'ミッドウェー', 'US', 28.21, -177.37, 'zone_central_pacific', 2, 'atoll', 'airfield', 3, 2, false, [65, 80, 70, 55, 60], ['wake', 'pearl_harbor', 'attu'], {}],
     ['pearl_harbor', '真珠湾・オアフ島統合基地', '真珠湾', 'US', 21.35, -157.95, 'zone_central_pacific', 1, 'major_island', 'airfield', 5, 5, true, [420, 450, 420, 380, 300], ['midway', 'kwajalein', 'espiritu_santo', 'san_francisco', 'san_diego'], { refinery: 2, ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
     ['attu', 'アッツ島・キスカ島（アリューシャン）', 'アッツ島', 'US', 52.88, 173.15, 'zone_aleutians', 3, 'small_island', 'airfield', 1, 1, false, [40, 50, 50, 65, 40], ['paramushiro', 'midway', 'dutch_harbor'], {}],

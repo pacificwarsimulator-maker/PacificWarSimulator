@@ -47,6 +47,12 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('仏印はFR所有', ownerOf('hanoi') === 'FR' && ownerOf('saigon') === 'FR');
   check('関東州はJP所有', ownerOf('dalian') === 'JP');
   check('エスピリトゥサントは中立', ownerOf('espiritu_santo') === 'NEUTRAL');
+  // 地図ラベル（short）は地名の後半だけにしない。集約拠点で位置側の地名を採る例外のみ許可する
+  const shortExceptions = new Set(['jixi', 'roi_namur', 'saigon', 'darwin', 'port_moresby', 'san_diego']);
+  const suffixOnly = state.bases.filter((b) => !shortExceptions.has(b.id) && !b.name.split('（')[0].startsWith(b.short));
+  check('拠点ラベル: エスピリトゥサントと表示され後半だけの短縮がない',
+    state.bases.find((x) => x.id === 'espiritu_santo')?.short === 'エスピリトゥサント' && suffixOnly.length === 0,
+    suffixOnly.map((b) => `${b.id}:${b.short}`).join(','));
   check('延安は1935年1月時点でCN', ownerOf('yanan') === 'CN');
   const allAir = state.bases.flatMap((b) => Object.keys(b.airUnits || {}));
   check('1935年に九五陸攻・ホークIII・PBY-5がいない',
