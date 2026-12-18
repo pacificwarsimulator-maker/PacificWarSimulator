@@ -91,8 +91,9 @@ for (const id of ['rabaul', 'guadalcanal']) {
     && freshA.buildQueue.some((q) => q.shipName === '平海')
     && freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('オーガスタ')
     && !freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('平海'));
-  check('1935監査: 宋哲元第29軍は張家口・山海関は保安隊',
-    !freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN')
+  check('1935監査: 宋哲元第29軍は平津・張家口、山海関は保安隊＋支那駐屯軍分遣隊',
+    freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第37師'))
+    && freshA.bases.find((x) => x.id === 'tianjin').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第38師'))
     && freshA.bases.find((x) => x.id === 'zhangjiakou').groundUnits.some((u) => u.name.includes('第29軍'))
     && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
   check('1935監査: 錦承線は1936年開通、仏印縦貫は北半分既開通・南半分1936年全通',
@@ -554,7 +555,7 @@ try {
   check('1935年国共は同盟扱いにならない', api.isAlliedFaction('CN','CCP')===false);
   const inland=hs.bases.find(b=>b.owner==='JP'&&b.isPort===false); if(inland)check('内陸拠点で港湾拡張できない',api.startBaseExpansion(hs,inland,'port').ok===false);
   hs.historical.shipping.JP.cargo=NaN; hist.ensureHistoricalSystems(hs); check('壊れた船腹数値を正規化する',Number.isFinite(hs.historical.shipping.JP.cargo));
-  const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は既存契約も配送されない',afterCrude<=beforeCrude+1);
+  const beforeCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); api.processTradeContracts(hs,[]); const afterCrude=hs.bases.filter(b=>b.owner==='JP').reduce((a,b)=>a+(b.crudeOil||0),0); check('禁輸後は米英蘭契約が配送されない（北樺太石油のソ連契約60のみ継続）',afterCrude<=beforeCrude+61);
   const seaPts=[[38.9,121.6],...globalThis.SolomonSeaRoute.buildSeaWaypoints([38.9,121.6],[33.9,130.9])];
   check('海上輸送航路が陸地を横切らない',seaPts.every((pt,i)=>i===0||!globalThis.SolomonSeaRoute.segmentCrossesLand(seaPts[i-1],pt)));
   check('鉄道に海岸沿い経由点がある',globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS.find(r=>r.from==='maizuru'&&r.to==='kanazawa')?.via.length>=3);
@@ -1453,7 +1454,7 @@ try {
   const beiping = fresh.bases.find((b) => b.id === 'beiping');
   const zhangjiakou = fresh.bases.find((b) => b.id === 'zhangjiakou');
   globalThis.SolomonTacticalBattle.openOperationOrders(beiping, fresh, () => {});
-  check('初期兵科分割で歩兵が主力になる', (() => { const jpInf = beiping.groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = zhangjiakou.groundUnits.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); const tjInf = fresh.bases.find((b) => b.id === 'tianjin').groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); return (jpInf?.manpower || 0) + (tjInf?.manpower || 0) > 900 && cnInf?.manpower > 4000; })(), // 支那駐屯軍は天津本隊+北平分遣へ分割
+  check('初期兵科分割で歩兵が主力になる', (() => { const jpInf = beiping.groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); const cnInf = zhangjiakou.groundUnits.find((u) => u.owner === 'CN' && u.name.includes('歩兵隊')); const tjInf = fresh.bases.find((b) => b.id === 'tianjin').groundUnits.find((u) => u.owner === 'JP' && u.name.includes('歩兵隊')); return (jpInf?.manpower || 0) + (tjInf?.manpower || 0) > 900 && cnInf?.manpower > 3000; })(), // 支那駐屯軍は天津本隊+北平分遣へ分割
     beiping.groundUnits.concat(zhangjiakou.groundUnits).map((u) => `${u.name}:${u.manpower}`).join('・'));
   check('作戦命令画面が描画できる', !!createdModal && createdModal.innerHTML.includes('作戦命令') && createdModal.innerHTML.includes('砲撃') && createdModal.innerHTML.includes('地形：市街') && createdModal.innerHTML.includes('戦況：') && !createdModal.innerHTML.includes('突破度') && createdModal.innerHTML.includes('予備隊'),
     createdModal?.innerHTML?.slice(0, 120));

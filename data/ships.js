@@ -1302,7 +1302,8 @@
     const resKeys = ['ammo', 'food', 'water', 'heavyOil', 'diesel', 'avgas', 'crudeOil', 'iron', 'ironOre', 'scrapIron', 'machineTools', 'coal', 'aluminum', 'bauxite', 'cement', 'fuel'];
     const troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad.filter((u) => (u.manpower || 0) > 0) : [];
     const load = fleet.cargoLoad || null, totalSupply = load ? resKeys.reduce((a, k) => a + (load[k] || 0), 0) : 0;
-    const hasFriendlyBeachhead = (base.groundUnits || []).some((u) => u.owner === fleet.owner && !u.marching && (u.manpower || 0) > 0);
+    // 初期駐屯軍（天津の支那駐屯軍等）は橋頭堡ではない。物資のみの艦隊で占領戦力を迂回できないよう除外する
+    const hasFriendlyBeachhead = (base.groundUnits || []).some((u) => u.owner === fleet.owner && !u.marching && !u.initialGarrison && (u.manpower || 0) > 0);
     if (!troops.length && !hasFriendlyBeachhead) return { ok: false, reason: base.owner === 'NEUTRAL' ? `${fleet.short}に占領用の陸戦隊・設営部隊が積載されていません（物資のみでは占領不可）。` : `${fleet.short}に揚陸部隊が積載されておらず、${base.short}に友軍橋頭堡も確保されていないため強襲上陸できません。` };
     if (!troops.length && totalSupply <= 0) return { ok: false, reason: `${fleet.short}に揚陸可能な部隊・補給物資が積載されていません。` };
 

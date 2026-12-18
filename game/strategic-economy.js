@@ -264,13 +264,24 @@
       'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'],
       // 拠点拡充第1段階（299→311）の路線分割引き継ぎ
       'shanhaiguan|beiping': ['shanhaiguan|tianjin','tianjin|beiping'], 'beiping|jinan': ['tianjin|jinan'],
-      'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'] };
+      'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'], 'calcutta|dibrugarh': ['calcutta|dimapur','dimapur|dibrugarh'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
-      newIds.forEach((nid) => { if (!st.historical.railways[nid]) { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid); st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec }; } });
+      newIds.forEach((nid) => { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid);
+        if (!st.historical.railways[nid]) st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec };
+        else { // 既存区間がある場合も旧直通の悪い方の損傷状態を引き継ぐ（経路の一部だけ回復扱いにしない）
+          const cur = st.historical.railways[nid];
+          if ((rec.damagePct || 0) > (cur.damagePct || 0)) cur.damagePct = rec.damagePct;
+          if (rec.destroyed) cur.destroyed = true;
+        } });
       delete st.historical.railways[oldId];
       if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
-      (st.facilityQueue || []).forEach((q) => { if (q.railwayId === oldId) q.railwayId = newIds[0]; });
+      // 工事キューは全区間へ複製し、起点・終点を区間端点へ付け替える（支払い済み工事の半分が消えないように）
+      const railQueues = (st.facilityQueue || []).filter((q) => q.railwayId === oldId);
+      railQueues.forEach((q) => { const [f, t] = newIds[0].split('|'); q.railwayId = newIds[0]; if (q.fromBaseId) q.fromBaseId = f; if (q.toBaseId) q.toBaseId = t; if (q.targetBaseId) q.targetBaseId = t;
+        newIds.slice(1).forEach((nid) => { const [f2, t2] = nid.split('|'); const copy = { ...q, id: `${q.id || 'railq'}_${nid}`, railwayId: nid };
+          if (copy.fromBaseId) copy.fromBaseId = f2; if (copy.toBaseId) copy.toBaseId = t2; if (copy.targetBaseId) copy.targetBaseId = t2;
+          st.facilityQueue.push(copy); }); });
     });
     // 南方拡充前のセーブでは集約拠点の資源を分割分だけ減らし、新拠点補完で総量が膨らまないようにする
     if (!existingIds.has('tarakan') && !existingIds.has('medan')) {
@@ -347,7 +358,7 @@
     // オハ油田は集約元が無いため、ニコラエフスク民需工場1を相殺として差し引く（工業総量不変）。
     [['kuala_lumpur', 'kuantan', 'ironMine'], ['singapore', 'kuala_lumpur', 'bauxiteMine'],
      ['manila', 'legazpi', 'ironMine'], ['batavia', 'bintan', 'bauxiteMine'],
-     ['nikolaevsk', 'okha', 'civilianFactory']].forEach(([fromId, toId, key]) => {
+     ['takao_tw', 'taipei', 'civilianFactory'], ['jakarta', 'bandung', 'civilianFactory'], ['beiping', 'tianjin', 'civilianFactory']].forEach(([fromId, toId, key]) => {
       const from = st.bases.find((x) => x.id === fromId);
       const toExisting = st.bases.find((x) => x.id === toId);
       if (!from?.industry || (from.industry[key] || 0) <= 0) return;
@@ -362,7 +373,7 @@
       if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + 1;
         toBase.resourceCaps = toBase.resourceCaps || {}; toBase.resourceCaps[key] = Math.max(toBase.resourceCaps[key] || 0, toBase.industry[key] * 2, 2); // 移転先の拡張上限を新規作成時と揃える
         recalculateBaseIndustrialCapacity(toBase); }
-      if (from.resourceCaps?.[key]) from.resourceCaps[key] = from.industry[key];
+      if (from.resourceCaps?.[key]) from.resourceCaps[key] = Math.max(from.industry[key], from.resourceCaps[key] - 1); // 拡張上限は移転分だけ下げ、投資余地を消さない
       recalculateBaseIndustrialCapacity(from);
       if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (q.label && toBase) q.label = q.label.replace(/Lv\.\d+/, `Lv.${(toBase.industry?.[key] || 0) + 1}`); } }); // オハは相殺であり工事は移さない
     });

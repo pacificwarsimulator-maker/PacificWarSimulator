@@ -93,7 +93,7 @@
   // --- 海峡・沖合ゲート（全て海面上。陸上判定の点は実行時に除外される） ---
   const GATES=[
     // 日本・朝鮮・黄海・東シナ海
-    [34.8,139.9],[35.0,139.8],[34.9,139.3],[34.3,138.3],[34.0,138.8],[33.8,135.0],[34.4,135.2],
+    [34.8,139.9],[35.0,139.8],[34.9,139.3],[34.3,138.3],[34.0,138.8],[18.5,110.3],[19.2,110.95],[19.9,111.05],[5.8,96.4],[5.45,97.6],[4.95,98.45],[4.15,98.75],[38.7,119.3],[38.45,120.9],[37.85,122.15],[37.45,122.8],[36.8,122.55],[46.2,143.6],[45.85,142.75],[33.8,135.0],[34.4,135.2],
     [33.7,134.9],[34.25,135.0],[33.95,132.2],[33.2,132.1],[33.95,130.95],[33.3,129.2],[32.9,129.3],[34.3,129.7],
     [34.0,128.9],[35.2,129.4],[34.6,127.8],[34.3,126.3],[35.5,124.8],[37.0,124.0],[38.8,124.3],
     [38.5,121.8],[38.3,120.8],[39.0,118.2],[37.5,122.5],[35.8,120.8],[33.5,121.5],[31.0,122.8],
@@ -377,7 +377,7 @@
 
   // 内陸に座標がある海洋港の沖合アプローチ点。天津拠点は座標が市街（海河沿い）で港湾は塘沽のため、
   // そのままでは河川港扱い（初区間陸上無制限）になり艦隊が陸上を斜行する。塘沽沖を経由させる。
-  const PORT_APPROACH={'39.13,117.20':[38.95,117.75]};
+  const PORT_APPROACH={'39.13,117.20':[38.95,117.75],'6.12,100.37':[6.05,100.22]}; // 天津=塘沽沖、アロースター=クアラケダー沖
   const approachOf=(p)=>PORT_APPROACH[p[0].toFixed(2)+','+normLon(p[1]).toFixed(2)]||null;
   // 最寄り海面点（手動航路で陸上をタップしたときのスナップ用）。見つからなければnull
   function nearestSeaPoint(lat,lon,maxDeg=3){
@@ -390,11 +390,11 @@
     }
     return null;
   }
-  function buildSeaWaypoints(start,end){
+  function buildSeaWaypointsOneWay(start,end){
     const a=[start[0],normLon(start[1])],b=[end[0],normLon(end[1])];
     const apA=approachOf(a),apB=approachOf(b);
     if(apA||apB){
-      const inner=buildSeaWaypoints(apA||a,apB||b);
+      const inner=buildSeaWaypointsOneWay(apA||a,apB||b);
       const out=[];
       if(apA)out.push(apA.slice());
       out.push(...inner);
@@ -448,6 +448,17 @@
       if(repaired.strictLandLen<chosen.strictLandLen&&pathScore(repaired)<=pathScore(chosen)+2)chosen=repaired;
     }
     return finish(chosen.pts);
+  }
+
+  // 方向非対称の解消: 両方向を計算し、長さ＋陸上ペナルティの小さい方を採用する
+  function buildSeaWaypoints(start,end){
+    const fwd=buildSeaWaypointsOneWay(start,end);
+    const revRaw=buildSeaWaypointsOneWay(end,start);
+    const rev=revRaw.slice(0,-1).reverse(); rev.push([end[0],end[1]]);
+    const score=(pts)=>{let len=0,land=0,prev=[start[0],start[1]];
+      pts.forEach((q)=>{const info=segmentLand(prev,q,0.4,0.4);len+=info.len;land+=info.landLen;prev=q;});
+      return len+land*10;};
+    return score(rev)<score(fwd)-0.01?rev:fwd;
   }
   global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints,nearestSeaPoint};
 })(typeof window!=='undefined'?window:globalThis);

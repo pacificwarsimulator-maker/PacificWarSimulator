@@ -213,7 +213,7 @@ try {
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
     const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '8a80d6ded333e93406dc97dc0d6c9692a3c209c6ecc7fb29842dc8fdd0e3f3d8', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
+      hash === 'ded70141b6348e532e24edd9b18006fa3a0b1ed26d269df4c7397a4a168c14f2', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
