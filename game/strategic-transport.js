@@ -10,8 +10,8 @@
   // 供与機種リストは procurement 定義（mode/routes/from/until/totalCap）から自動生成し一本化する。
   // 旧 airSupportKeys との食い違い（DB-3/P-51B/B-25J/C-47到達不能、ホークIII無料二重）はこれで解消。
   const PROCUREMENT_MODE_LABEL = { domestic: '国内生産', import: '輸入購入', aid: '外国供与', capture: '鹵獲'};
-  // 輸入港（港Lv加重）。北平（天津）を追加し、杭州は小港として格下げ（I）。
-  const CN_IMPORT_PORTS = { shanghai: 4, guangzhou: 4, tianjin: 3, qingdao: 3, fuzhou: 2, shantou: 2, hangzhou: 1};
+  // 輸入港（港Lv加重）。福建は福州・厦門へ分割し、隴海線東端の連雲港を追加（総加重は不変）。
+  const CN_IMPORT_PORTS = { shanghai: 4, guangzhou: 4, tianjin: 3, qingdao: 3, fuzhou: 1, xiamen: 1, shantou: 2, lianyungang: 1};
   const finiteNonNeg = (v) => (Number.isFinite(v)? Math.max(0, v): 0);
   function ensureChinaProcurement(strategicState) {
   if (!strategicState.chinaProcurement || typeof strategicState.chinaProcurement!== 'object') strategicState.chinaProcurement = {};

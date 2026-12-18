@@ -619,7 +619,8 @@
     phnom_penh: 'river', kota_bharu: 'jungle', songkhla: 'plain', prachuap: 'plain', chumphon: 'jungle', akyab: 'plain', clark: 'plain', lingayen: 'plain', kendari: 'jungle', pontianak: 'river',
     sarmi_wakde: 'jungle', aitape: 'jungle', finschhafen: 'jungle', kiriwina: 'island', merauke: 'river', green_island: 'island', emirau: 'island', vella_lavella: 'island', abemama: 'island', peleliu: 'island',
     yenangyaung: 'river', pekanbaru: 'river', kalewa: 'river', kuantan: 'jungle', pattani: 'plain', tavoy: 'jungle', aparri: 'plain', tacloban: 'island', semarang: 'plain', bali: 'island',
-    sanya: 'plain', haikou: 'plain', taipei: 'urban', tianjin: 'urban', okha: 'plain', bandung: 'mountain', bintan: 'jungle', alor_setar: 'plain', sabang: 'jungle', jolo: 'jungle', chittagong: 'river', dimapur: 'jungle'
+    sanya: 'plain', haikou: 'plain', taipei: 'urban', tianjin: 'urban', okha: 'plain', bandung: 'mountain', bintan: 'jungle', alor_setar: 'plain', sabang: 'jungle', jolo: 'jungle', chittagong: 'river', dimapur: 'jungle',
+    xiamen: 'island', jiujiang: 'river', lianyungang: 'plain', tangshan: 'plain', yumen: 'mountain', baoshan: 'mountain', hanzhong: 'mountain', miyako: 'island', ishigaki: 'island', mokpo: 'plain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];
@@ -1247,7 +1248,13 @@
     // ただし占領は交戦中のみ（captureBase側でゲート。ノモンハン限定紛争では戦闘のみで占領不可）
     const isEnemy = logistics?.isEnemyFaction || ((a, b) => a !== b && getAlliance(a) !== getAlliance(b));
     const defUnitsAll = units.filter((u) => isAllied(u.owner, base.owner));
-    const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner));
+    // 平時の条約駐屯（支那駐屯軍の北平・天津・唐山・山海関分遣隊など初期配置の外国部隊）は
+    // 敵対関係だけでは攻撃側にならない。交戦中、増派・進撃した非初期部隊、または
+    // プレイヤーが明示的に攻撃・砲撃・包囲を命じた場合のみ地上戦になる。
+    const atWarWithOwner = (side) => Boolean(global.SolomonHistorical?.isWarPair?.(side, base.owner, battleState));
+    const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner)
+      && (atWarWithOwner(u.owner) || !u.initialGarrison
+        || (u.operationOrderSource === 'player' && ['attack', 'bombard', 'encircle'].includes(u.operationOrder))));
     const attSide = attUnitsAll[0]?.owner || null;
     const defSide = base.owner;
     if (base.groundBattle?.attackerSide && attSide && !isAllied(base.groundBattle.attackerSide, attSide)) {

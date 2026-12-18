@@ -46,6 +46,7 @@
 - [base-expansion-southern-resources.md](base-expansion-southern-resources.md)
 - [base-split-saigon-camranh-hanoi-haiphong-2026-12-18.md](base-split-saigon-camranh-hanoi-haiphong-2026-12-18.md)
 - [base-expansion-stage1-2026-12-18.md](base-expansion-stage1-2026-12-18.md)
+- [base-expansion-stage2-2026-12-18.md](base-expansion-stage2-2026-12-18.md)
 - [condition-linkage-historical-audit-2026-12-16.md](condition-linkage-historical-audit-2026-12-16.md)
 - [damage-model-step1-plan.md](damage-model-step1-plan.md)
 - [diplomacy-unification-final-2026-12-17.md](diplomacy-unification-final-2026-12-17.md)

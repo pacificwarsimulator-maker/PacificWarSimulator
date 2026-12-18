@@ -200,7 +200,7 @@
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
         ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, waypoints: [...(rt.waypoints || [])] }); });
-        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur', 'tangshan', 'yumen', 'baoshan', 'hanzhong'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -254,7 +254,7 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|alor_setar','alor_setar|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|cam_ranh','cam_ranh|saigon'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|baoshan','baoshan|dali','dali|kunming'], 'lashio|dali': ['lashio|baoshan','baoshan|dali'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|alor_setar','alor_setar|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|cam_ranh','cam_ranh|saigon'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
@@ -263,8 +263,13 @@
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
       'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'],
       // 拠点拡充第1段階（299→311）の路線分割引き継ぎ
-      'shanhaiguan|beiping': ['shanhaiguan|tianjin','tianjin|beiping'], 'beiping|jinan': ['tianjin|jinan'],
-      'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'], 'calcutta|dibrugarh': ['calcutta|dimapur','dimapur|dibrugarh'] };
+      'shanhaiguan|beiping': ['shanhaiguan|tangshan','tangshan|tianjin','tianjin|beiping'], 'beiping|jinan': ['tianjin|jinan'],
+      'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'], 'calcutta|dibrugarh': ['calcutta|dimapur','dimapur|dibrugarh'],
+      // 拠点拡充第2段階（311→321）の路線分割引き継ぎ
+      'shanhaiguan|tianjin': ['shanhaiguan|tangshan','tangshan|tianjin'],
+      'nanchang|wuhan': ['nanchang|jiujiang','jiujiang|wuhan'], 'nanjing|wuhan': ['jiujiang|nanjing','jiujiang|wuhan'],
+      'urumqi|lanzhou': ['urumqi|yumen','yumen|lanzhou'],
+      'xian|chongqing': ['xian|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'] };
     if (st.historical?.railways) Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
       const rec = st.historical.railways[oldId]; if (!rec) return;
       newIds.forEach((nid) => { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid);
@@ -358,7 +363,8 @@
     // オハ油田は集約元が無いため、ニコラエフスク民需工場1を相殺として差し引く（工業総量不変）。
     [['kuala_lumpur', 'kuantan', 'ironMine'], ['singapore', 'kuala_lumpur', 'bauxiteMine'],
      ['manila', 'legazpi', 'ironMine'], ['batavia', 'bintan', 'bauxiteMine'],
-     ['takao_tw', 'taipei', 'civilianFactory'], ['jakarta', 'bandung', 'civilianFactory'], ['beiping', 'tianjin', 'civilianFactory']].forEach(([fromId, toId, key]) => {
+     ['takao_tw', 'taipei', 'civilianFactory'], ['jakarta', 'bandung', 'civilianFactory'], ['beiping', 'tianjin', 'civilianFactory'],
+     ['beiping', 'tangshan', 'coalMine', 2]].forEach(([fromId, toId, key, amt = 1]) => { // 唐山は開灤炭鉱2Lvを北平集約から移転
       const from = st.bases.find((x) => x.id === fromId);
       const toExisting = st.bases.find((x) => x.id === toId);
       if (!from?.industry || (from.industry[key] || 0) <= 0) return;
@@ -366,14 +372,15 @@
       // 移転先が既に当該施設を持つ現行セーブでは触らない（プレイヤー投資を消さない）
       if (!toMissing && (toExisting?.industry?.[key] || 0) > 0) return;
       if (!toMissing && toId === 'okha') return; // 相殺は補完時のみ
-      from.industry[key] -= 1;
+      const moveAmt = Math.min(amt, from.industry[key] || 0);
+      from.industry[key] -= moveAmt;
       const dmg = from.industryDamage?.[key] || 0;
       const toBase = toMissing ? freshMap.get(toId) : toExisting;
-      if (dmg > 0) { const move = Math.min(dmg, 1); from.industryDamage[key] = dmg - move; if (toBase) { toBase.industryDamage = toBase.industryDamage || {}; toBase.industryDamage[key] = (toBase.industryDamage[key] || 0) + move; } }
-      if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + 1;
+      if (dmg > 0) { const move = Math.min(dmg, moveAmt); from.industryDamage[key] = dmg - move; if (toBase) { toBase.industryDamage = toBase.industryDamage || {}; toBase.industryDamage[key] = (toBase.industryDamage[key] || 0) + move; } }
+      if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + moveAmt;
         toBase.resourceCaps = toBase.resourceCaps || {}; toBase.resourceCaps[key] = Math.max(toBase.resourceCaps[key] || 0, toBase.industry[key] * 2, 2); // 移転先の拡張上限を新規作成時と揃える
         recalculateBaseIndustrialCapacity(toBase); }
-      if (from.resourceCaps?.[key]) from.resourceCaps[key] = Math.max(from.industry[key], from.resourceCaps[key] - 1); // 拡張上限は移転分だけ下げ、投資余地を消さない
+      if (from.resourceCaps?.[key]) from.resourceCaps[key] = Math.max(from.industry[key], from.resourceCaps[key] - moveAmt); // 拡張上限は移転分だけ下げ、投資余地を消さない
       recalculateBaseIndustrialCapacity(from);
       if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (q.label && toBase) q.label = q.label.replace(/Lv\.\d+/, `Lv.${(toBase.industry?.[key] || 0) + 1}`); } }); // オハは相殺であり工事は移さない
     });
@@ -420,7 +427,11 @@
       // 拠点拡充第1段階12件（資源移転・オハ相殺は上の移行で総量を合わせ、工業は保持する）
       ['sanya', 'guangzhou', true], ['haikou', 'guangzhou', true], ['taipei', 'takao_tw', true], ['tianjin', 'beiping', true],
       ['okha', 'nikolaevsk', true], ['bandung', 'jakarta', true], ['bintan', 'batavia', true], ['alor_setar', 'penang', true],
-      ['sabang', 'medan', true], ['jolo', 'zamboanga', true], ['chittagong', 'calcutta', true], ['dimapur', 'calcutta', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['sabang', 'medan', true], ['jolo', 'zamboanga', true], ['chittagong', 'calcutta', true], ['dimapur', 'calcutta', true],
+      // 拠点拡充第2段階10件（唐山炭鉱・玉門油田は上の移行で総量を合わせ、工業は保持する）
+      ['xiamen', 'fuzhou', true], ['jiujiang', 'nanchang', true], ['lianyungang', 'xuzhou', true], ['tangshan', 'beiping', true],
+      ['yumen', 'lanzhou', true], ['baoshan', 'dali', true], ['hanzhong', 'xian', true],
+      ['miyako', 'naha', true], ['ishigaki', 'naha', true], ['mokpo', 'gwangju', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -592,6 +603,41 @@
       // 試掘キューは未発見の場合のみ移す（発見済みと併存する異常セーブで油田が跳ねないように）
       if (!(pek?.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
         (st.facilityQueue || []).forEach((q) => { if (q.kind === 'survey' && q.depositId === 'sumatra_minas_oil' && q.baseId === 'batavia') q.baseId = 'pekanbaru'; });
+      }
+    }
+    // 第2段階: 玉門潜在油田は蘭州集約から玉門実地へ移転。旧セーブで発見済みなら発見状態・油田・上限・試掘キューを移し二重発見を防ぐ
+    {
+      const lz = st.bases.find((x) => x.id === 'lanzhou'), ym = st.bases.find((x) => x.id === 'yumen');
+      const lzFound = (lz?.discoveredDepositIds || []).includes('yumen_oil_field');
+      const ymFound = (ym?.discoveredDepositIds || []).includes('yumen_oil_field');
+      if (lz && ym && lzFound) {
+        lz.discoveredDepositIds = lz.discoveredDepositIds.filter((d) => d !== 'yumen_oil_field');
+        if (!ymFound) ym.discoveredDepositIds = [...(ym.discoveredDepositIds || []), 'yumen_oil_field'];
+        const moveOil = Math.min(lz.industry?.oilField || 0, 6);
+        if (moveOil > 0) lz.industry.oilField -= moveOil;
+        ym.industry = ym.industry || {};
+        ym.industry.oilField = Math.max(ym.industry.oilField || 0, moveOil, ymFound ? 0 : 2); // 発見済みは解禁Lv2が最低
+        const dmg = lz.industryDamage?.oilField || 0;
+        if (dmg > 0 && moveOil > 0) { const move = Math.min(dmg, moveOil); lz.industryDamage.oilField = dmg - move; ym.industryDamage = ym.industryDamage || {}; ym.industryDamage.oilField = (ym.industryDamage.oilField || 0) + move; }
+        ym.resourceCaps = ym.resourceCaps || {};
+        ym.resourceCaps.oilField = Math.max(ym.resourceCaps.oilField || 0, lz.resourceCaps?.oilField || 0, 6);
+        if (lz.resourceCaps?.oilField) lz.resourceCaps.oilField = lz.industry?.oilField || 0;
+        recalculateBaseIndustrialCapacity(lz); recalculateBaseIndustrialCapacity(ym);
+      }
+      if (lz && ym && !existingIds.has('yumen')) {
+        // 旧集約で建てられた精油所1Lvは実地玉門へ移す（投資超過分は蘭州に残る）
+        if ((lz.industry?.refinery || 0) > 0) {
+          lz.industry.refinery -= 1;
+          ym.industry = ym.industry || {}; ym.industry.refinery = (ym.industry.refinery || 0) + 1;
+          const dmg = lz.industryDamage?.refinery || 0;
+          if (dmg > 0) { const move = Math.min(dmg, 1); lz.industryDamage.refinery = dmg - move; ym.industryDamage = ym.industryDamage || {}; ym.industryDamage.refinery = (ym.industryDamage.refinery || 0) + move; }
+          if (lz.resourceCaps?.refinery) lz.resourceCaps.refinery = Math.max(lz.industry.refinery, lz.resourceCaps.refinery - 1);
+          recalculateBaseIndustrialCapacity(lz); recalculateBaseIndustrialCapacity(ym);
+        }
+        (st.facilityQueue || []).forEach((q) => {
+          if (q.kind === 'survey' && q.depositId === 'yumen_oil_field' && q.baseId === 'lanzhou') { q.baseId = 'yumen'; q.baseShort = '玉門'; }
+          else if (q.kind === 'facility' && q.facilityKey === 'refinery' && q.baseId === 'lanzhou') { q.baseId = 'yumen'; q.baseShort = '玉門'; }
+        });
       }
     }
     global.SolomonHistorical?.ensureRailways?.(st);

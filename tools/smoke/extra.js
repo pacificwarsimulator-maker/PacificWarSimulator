@@ -78,8 +78,8 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが650KB未満で元状態を変更しない（311拠点。実保存はgzip圧縮）',
-    rawS.length < 650000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+  check('セーブ差分保存: 初期セーブが660KB未満で元状態を変更しない（321拠点。実保存はgzip圧縮）',
+    rawS.length < 660000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
   const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];
@@ -87,7 +87,7 @@ try {
     shipB.parts.length === shipS.parts.length && shipB.parts[0].hp === 42 && shipB.parts[0].fire === 1
     && (!shipS.parts[1] || shipB.parts[1].flood === 2) && !!shipB.parts[0].label
     && backS.fleets.flatMap((f) => f.ships || []).every((sh) => Array.isArray(sh.parts) && sh.parts.length > 0)
-    && backS.bases.length === 311 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
+    && backS.bases.length === 321 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
   const smapS = globalThis.SolomonStrategicMap;
   const jpFleet = stS.fleets.find((f) => f.owner === 'JP');
   const farFleet = { owner: 'US', lat: 0, lon: -150, ships: [{ sunk: false }] };
@@ -213,7 +213,7 @@ try {
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
     const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === 'ded70141b6348e532e24edd9b18006fa3a0b1ed26d269df4c7397a4a168c14f2', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
+      hash === '02b1c0cdf46899efdc02da2f2c4a6c44ba8f6714c948c8ef856338e22a61f9f9', `hash=${hash} calls=${log.length}`); // 321拠点（木浦・宮古島・石垣島追加で本土ビュー描画が変化）
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -1672,20 +1672,20 @@ try {
   const header = cui.parseStoredHeader(enc.text);
   check('圧縮保存: gzip封筒に形式・版・圧縮方式・metaヘッダが付き大幅に縮む',
     enc.compression === 'gzip' && header.version === 1 && header.compression === 'gzip'
-    && header.kind === 'strategic-save' && header.meta.baseCount === 311
+    && header.kind === 'strategic-save' && header.meta.baseCount === 321
     && enc.storedChars < enc.rawChars * 0.2,
     JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
   const dec = await cui.decodeStoredPayload(enc.text);
   const restored = api.importStrategicSaveData(dec.text);
-  check('圧縮保存: 往復で拠点311件・外交状態・スコアが一致する',
-    dec.ok && restored.bases.length === 311
+  check('圧縮保存: 往復で拠点321件・外交状態・スコアが一致する',
+    dec.ok && restored.bases.length === 321
     && hist.isWarPair('JP', 'US', restored)
     && hist.strategicScore(restored, 'JP').total === scoreBefore,
     JSON.stringify({ bases: restored.bases.length, score: hist.strategicScore(restored, 'JP').total, scoreBefore }));
   // 旧形式: v3非圧縮・v2（ミラー付き）とも封筒なしで読める
   const legacyV3 = await cui.decodeStoredPayload(rawSave);
   check('圧縮保存: v3非圧縮セーブを旧形式として読み込める',
-    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 311);
+    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 321);
   const v2obj = JSON.parse(rawSave);
   v2obj.saveFormatVersion = 2;
   v2obj.diplomacy = { US: { relation: -100 } };
@@ -1694,7 +1694,7 @@ try {
   const legacyV2 = await cui.decodeStoredPayload(JSON.stringify(v2obj));
   const restoredV2 = api.importStrategicSaveData(legacyV2.text);
   check('圧縮保存: v2以前のセーブ（外交ミラー付き）も読み込める',
-    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 311 && hist.isWarPair('JP', 'US', restoredV2));
+    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 321 && hist.isWarPair('JP', 'US', restoredV2));
   // フォールバック: CompressionStream が無い環境では非圧縮封筒で保存・読込できる
   const savedCS = globalThis.CompressionStream;
   globalThis.CompressionStream = undefined;
