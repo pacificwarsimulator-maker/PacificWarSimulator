@@ -2699,9 +2699,9 @@ try {
       return f && t && maxSeaRun([[f[4], f[5]], ...(c.via || []), [t[4], t[5]]]) > 0.35; });
   check('陸海整合: 新線候補（京奉線等）も海を横切らない', candViol.length === 0,
     candViol.map((c) => c.from + '|' + c.to).join(','));
-  const bp = rows2.get('beiping'), ic = rows2.get('incheon');
+  const bp = rows2.get('tianjin'), ic = rows2.get('incheon');
   const bpPts = sr.buildSeaWaypoints([bp[4], bp[5]], [ic[4], ic[5]]);
-  check('海路監査: 北平・天津は天津沖アプローチを経由し陸上斜行しない',
+  check('海路監査: 天津は塘沽沖アプローチを経由し陸上斜行しない',
     bpPts.length >= 2 && Math.abs(bpPts[0][0] - 38.95) < 0.01 && Math.abs(bpPts[0][1] - 117.75) < 0.01
     && maxLandRun([[38.95, 117.75], ...bpPts.slice(1)]) <= 0.3,
     JSON.stringify(bpPts));

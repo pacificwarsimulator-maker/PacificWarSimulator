@@ -1599,7 +1599,7 @@ unitCapBySide:{UK:26000,SU:28000}, // 軍・地区集約部隊（英印軍地区
 dispatchBaseCap:18000, // 前進派遣を含む拠点集中上限
 dispatchBaseCapByBase:{delhi:40000,calcutta:40000,bombay:40000,madras:40000,karachi:40000,lahore:40000,
 khabarovsk:90000,vladivostok:90000,chita:90000,irkutsk:60000,ussuriysk:60000}, // 後方軍管区・極東軍主力拠点
-indiaBases:['delhi','calcutta','bombay','madras','karachi','lahore','ahmedabad','nagpur','hyderabad','bangalore','dibrugarh','imphal'],
+indiaBases:['delhi','calcutta','bombay','madras','karachi','lahore','ahmedabad','nagpur','hyderabad','bangalore','dibrugarh','imphal','chittagong','dimapur'],
 // 英印軍本体（インド後方）の拡大倍率。マレー・ビルマ正面はUK一般倍率で抑え、
 // 南方上陸が成立不能にならないよう前線集中を避ける（大半はインド・中東方面）。
 indiaGrowth:[[1939,9,1.3],[1940,6,1.9],[1941,6,2.7],[1941,12,3.5],[1942,6,4.3],[1943,6,5.3],[1944,6,6.3],[1945,1,7.0]],
@@ -1692,7 +1692,7 @@ if(unit?.owner==='CN'){
 if(/第87師|第88師|教導|中央軍|装甲部隊/.test(name))fill=0.72;
 else if(/東北軍|張学良|広西/.test(name))fill=0.62;
 else if(/宋哲元|韓復榘|晋綏|広東|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍|劉湘|龍雲|楊虎城|陳済棠|閻錫山/.test(name))fill=0.48;}
-if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam','aparri','tacloban'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
+if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam','aparri','tacloban','jolo'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
 if(unit?.owner==='US'&&base&&['pearl_harbor','dutch_harbor','midway','wake'].includes(base.id))fill=0.85;
 if(unit?.owner==='UK'&&/英印軍/.test(name))fill=0.82;
 if(unit?.owner==='AU'&&/市民軍|警備/.test(name))fill=0.72;

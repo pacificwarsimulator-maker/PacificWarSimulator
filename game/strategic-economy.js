@@ -359,10 +359,12 @@
       const dmg = from.industryDamage?.[key] || 0;
       const toBase = toMissing ? freshMap.get(toId) : toExisting;
       if (dmg > 0) { const move = Math.min(dmg, 1); from.industryDamage[key] = dmg - move; if (toBase) { toBase.industryDamage = toBase.industryDamage || {}; toBase.industryDamage[key] = (toBase.industryDamage[key] || 0) + move; } }
-      if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + 1; recalculateBaseIndustrialCapacity(toBase); }
+      if (!toMissing && toBase) { toBase.industry = toBase.industry || {}; toBase.industry[key] = (toBase.industry[key] || 0) + 1;
+        toBase.resourceCaps = toBase.resourceCaps || {}; toBase.resourceCaps[key] = Math.max(toBase.resourceCaps[key] || 0, toBase.industry[key] * 2, 2); // 移転先の拡張上限を新規作成時と揃える
+        recalculateBaseIndustrialCapacity(toBase); }
       if (from.resourceCaps?.[key]) from.resourceCaps[key] = from.industry[key];
       recalculateBaseIndustrialCapacity(from);
-      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; } });
+      if (toId !== 'okha') (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === key && q.baseId === fromId) { q.baseId = toId; q.baseShort = freshMap.get(toId)?.short || q.baseShort; if (q.label && toBase) q.label = q.label.replace(/Lv\.\d+/, `Lv.${(toBase.industry?.[key] || 0) + 1}`); } }); // オハは相殺であり工事は移さない
     });
     // 拠点拡充第1段階: 集約飛行場・港の分割（純増防止）と工事・船団・停泊の付け替え
     [['bandung', 'jakarta', 2], ['alor_setar', 'penang', 1], ['tianjin', 'beiping', 2]].forEach(([newId, aggId, refAir]) => {

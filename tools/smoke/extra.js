@@ -213,7 +213,7 @@ try {
       currentTurn: 1, tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
     const hash = crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '6db722359c2d41ca8c9563378586c647d527976067b792201016a8a28caea854', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
+      hash === '8a80d6ded333e93406dc97dc0d6c9692a3c209c6ecc7fb29842dc8fdd0e3f3d8', `hash=${hash} calls=${log.length}`); // 311拠点（台北追加で本土ビュー描画が変化）
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -506,7 +506,7 @@ try {
   (() => {
     const bal = hist.GARRISON_BALANCE;
     check('英印軍: インド後方は志願軍拡大倍率・正面はUK一般倍率で分離',
-      bal.indiaBases.length === 12 && bal.indiaGrowth[bal.indiaGrowth.length - 1][2] === 7.0
+      bal.indiaBases.length === 14 && bal.indiaGrowth[bal.indiaGrowth.length - 1][2] === 7.0
       && hist.GARRISON_GROWTH.UK[hist.GARRISON_GROWTH.UK.length - 1][2] === 2.2
       && bal.unitCapBySide.UK === 26000 && bal.unitCapBySide.SU === 28000);
     check('満州国軍: 1940年徴兵開始を軸に段階成長する',
