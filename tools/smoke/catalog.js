@@ -2101,7 +2101,7 @@ try {
     byId.get('saigon').population === 40 && byId.get('phnom_penh').population === 10
     && byId.get('bangkok').population === 57 && byId.get('hat_yai').population === 1 && byId.get('songkhla').population === 2
     && byId.get('manila').population === 56 && byId.get('rangoon').population === 35 && byId.get('akyab').population === 3
-    && mp('saigon') === 6800 && mp('bangkok') === 8400 && mp('hat_yai') === 400 && mp('rangoon') === 2500
+    && mp('saigon') === 6800 && mp('bangkok') === 8400 && mp('hat_yai') === 400 && mp('rangoon') === 2600
     && mp('ambon') === 1000 && mp('makassar') === 700 && mp('jakarta') === 9100
     && st.bases.reduce((a, b) => a + Object.values(b.industry).reduce((x, y) => x + y, 0), 0) > 0
     && NEW20.every((id) => !Object.values(byId.get(id).industry).some((v) => v > 0)));
@@ -2924,24 +2924,26 @@ try {
         && ((b.landRoutes || []).length > 0 || (b.routes || []).length > 0)
         && (b.landRoutes || []).every((r) => byId.has(r.to))
         && (b.routes || []).every((r) => byId.get(r.to)?.routes?.some((x) => x.to === id) && (byId.get(r.to)?.portLv || 0) > 0); }));
-  check('拠点拡充2: 1935年飛行場（未設営Lv0、アパリ・スマラン・バリはLv1）',
-    NEW20B.filter((id) => !['aparri', 'semarang', 'bali'].includes(id)).every((id) => byId.get(id).airbaseLv === 0)
-    && ['aparri', 'semarang', 'bali'].every((id) => byId.get(id).airbaseLv === 1));
-  check('拠点拡充2: 河川港（イェナンジャウン・ペカンバル・カレワは強襲上陸不可）',
-    ['yenangyaung', 'pekanbaru', 'kalewa'].every((id) => byId.get(id).riverPort === true && byId.get(id).canLand === false)
+  check('拠点拡充2: 1935年飛行場（未設営Lv0、スマラン・バリはLv1、アパリは監査でLv0）',
+    NEW20B.filter((id) => !['semarang', 'bali'].includes(id)).every((id) => byId.get(id).airbaseLv === 0)
+    && ['semarang', 'bali'].every((id) => byId.get(id).airbaseLv === 1));
+  check('拠点拡充2: 河川港（イェナンジャウン・カレワは強襲上陸不可、ペカンバルはシアク川遡航で海路接続・上陸可）',
+    ['yenangyaung', 'kalewa'].every((id) => byId.get(id).riverPort === true && byId.get(id).canLand === false)
     && byId.get('yenangyaung').routes.length === 0 && byId.get('kalewa').routes.length === 0
-    && byId.get('pekanbaru').routes.length === 0
-    && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'medan') && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'batavia'));
+    && byId.get('pekanbaru').canLand === true
+    && byId.get('pekanbaru').routes.some((r) => r.to === 'singapore') && byId.get('pekanbaru').routes.some((r) => r.to === 'medan')
+    && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'medan' && r.capacity <= 20) && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'batavia' && r.capacity <= 20));
   check('拠点拡充2: 守備は無守備・警備隊規模を明示（自動生成の過大守備なし）',
     ['sarmi_wakde', 'kiriwina', 'green_island', 'emirau', 'vella_lavella', 'abemama', 'peleliu'].every((id) => mp(id) === 0)
     && mp('aitape') === 50 && mp('finschhafen') === 50 && mp('merauke') === 100
-    && mp('yenangyaung') === 200 && mp('pekanbaru') === 100 && mp('kalewa') === 100
-    && mp('kuantan') === 100 && mp('pattani') === 200 && mp('tavoy') === 300
+    && mp('yenangyaung') === 100 && mp('pekanbaru') === 100 && mp('kalewa') === 50
+    && mp('kuantan') === 100 && mp('pattani') === 200 && mp('tavoy') === 200
     && mp('aparri') === 100 && mp('tacloban') === 100 && mp('semarang') === 600 && mp('bali') === 200);
   check('拠点拡充2: 因果是正（油田はイェナンジャウン、精油はラングーン、ミナス潜在鉱床はペカンバル）',
     byId.get('yenangyaung').industry.oilField === 1 && byId.get('rangoon').industry.oilField === 0
     && byId.get('rangoon').industry.refinery === 1
     && world.POTENTIAL_MAJOR_DEPOSITS.pekanbaru?.id === 'sumatra_minas_oil'
+    && world.POTENTIAL_MAJOR_DEPOSITS.pekanbaru.minYear === 1944 && world.POTENTIAL_MAJOR_DEPOSITS.pekanbaru.unlockLv === 3
     && !world.POTENTIAL_MAJOR_DEPOSITS.batavia);
   check('拠点拡充2: 陸路接続と旧直通の廃止（カレワ接続・ジャワ/スマトラ分割・水運分割）',
     byId.get('imphal').landRoutes.some((r) => r.to === 'kalewa' && r.kind === 'road' && r.capacity <= 70 && r.chokepoint === 'pass')
@@ -2955,7 +2957,11 @@ try {
     && !byId.get('medan').landRoutes.some((r) => r.to === 'batavia')
     && byId.get('rangoon').landRoutes.some((r) => r.to === 'yenangyaung')
     && byId.get('yenangyaung').landRoutes.some((r) => r.to === 'mandalay')
-    && byId.get('yenangyaung').landRoutes.some((r) => r.to === 'toungoo' && r.kind === 'road' && r.capacity <= 160)
+    && byId.get('yenangyaung').landRoutes.some((r) => r.to === 'toungoo' && r.kind === 'road' && r.capacity <= 70 && r.gauge === 'metre')
+    && byId.get('pattani').landRoutes.some((r) => r.to === 'kota_bharu' && r.kind === 'road' && r.gauge === 'metre')
+    && byId.get('tavoy').landRoutes.some((r) => r.to === 'moulmein' && r.kind === 'road' && r.capacity <= 70)
+    && byId.get('kuala_lumpur').landRoutes.some((r) => r.to === 'kuantan' && r.capacity <= 70)
+    && byId.get('kalewa').landRoutes.some((r) => r.to === 'mandalay' && r.capacity <= 85)
     && !byId.get('rangoon').landRoutes.some((r) => r.to === 'mandalay' && /水運/.test(r.name))
     && byId.get('kuala_lumpur').landRoutes.some((r) => r.to === 'kuantan' && r.kind === 'road')
     && byId.get('hat_yai').landRoutes.some((r) => r.to === 'pattani' && r.kind === 'road')
@@ -2964,10 +2970,11 @@ try {
     && !byId.get('moulmein').routes.some((r) => r.to === 'penang'));
   check('拠点拡充2: 人口・守備の総量相殺（集約側を分割分だけ減算）',
     byId.get('rangoon').population === 35 && byId.get('yenangyaung').population === 2
-    && byId.get('jakarta').population === 43 && byId.get('semarang').population === 12
-    && byId.get('soerabaja').population === 31 && byId.get('bali').population === 4
+    && byId.get('jakarta').population === 43 && byId.get('semarang').population === 20
+    && byId.get('soerabaja').population === 33 && byId.get('bali').population === 2
+    && byId.get('kiriwina').population === 1 && byId.get('kalewa').population === 0 && byId.get('mandalay').population === 15
     && byId.get('bangkok').population === 57 && byId.get('pattani').population === 1
-    && mp('rangoon') === 2500 && mp('jakarta') === 9100 && mp('soerabaja') === 7800
+    && mp('rangoon') === 2600 && mp('jakarta') === 9100 && mp('soerabaja') === 7800
     && mp('medan') === 1400 && mp('bangkok') === 8400 && mp('kuala_lumpur') === 600 && mp('manila') === 1200);
   // 実経路: イェナンジャウン原油が鉄道網自動配分でラングーン精油所へ供給され続ける
   {
@@ -2978,7 +2985,7 @@ try {
       rg.crudeOil > 1000 && rg.heavyOil > 0, `rangoon crude=${Math.round(rg.crudeOil)}`);
     // ペカンバル試掘資材が陸路網自動配分で集まる（AI試掘の到達性）
     const stSur = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-    stSur.currentTurn = 470; // 1938年末相当。試掘資材の集積開始（minYear-2）以降
+    stSur.currentTurn = 1100; stSur.eraYear = 1944; // 1943年相当。試掘資材の集積開始（minYear1944-2）以降
     for (let i = 0; i < 40; i++) api.processStrategicTurn(stSur);
     const pek = stSur.bases.find((b) => b.id === 'pekanbaru');
     const quote = api.depositSurveyQuote(stSur, pek);
@@ -3011,7 +3018,7 @@ try {
     && (rById.get('pekanbaru').discoveredDepositIds || []).includes('sumatra_minas_oil')
     && !(rById.get('batavia').discoveredDepositIds || []).includes('sumatra_minas_oil')
     && rById.get('batavia').industry.oilField === 5 && rById.get('pekanbaru').industry.oilField === 2
-    && rById.get('pekanbaru').resourceCaps.oilField === 16);
+    && rById.get('pekanbaru').resourceCaps.oilField === 16 && rById.get('batavia').resourceCaps.oilField === 5);
   check('拠点拡充2: 旧直通路線の損傷状態が分割区間へ引き継がれ孤児が残らない',
     restored.historical.railways['jakarta|semarang']?.condition === 44
     && restored.historical.railways['semarang|soerabaja']?.condition === 44

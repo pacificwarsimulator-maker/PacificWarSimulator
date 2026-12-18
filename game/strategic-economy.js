@@ -298,7 +298,14 @@
     // 第2段階: イェナンジャウン油田移転前のセーブではラングーンの油田を1Lv減らし、補完される新拠点の油田Lv1と総量を合わせる（投資超過分はラングーンに残る）
     if (!existingIds.has('yenangyaung')) {
       const rg = st.bases.find((x) => x.id === 'rangoon');
-      if (rg?.industry && (rg.industry.oilField || 0) > 0) { rg.industry.oilField -= 1; recalculateBaseIndustrialCapacity(rg); }
+      if (rg?.industry && (rg.industry.oilField || 0) > 0) {
+        rg.industry.oilField -= 1;
+        // 損傷も移転分へ按分し、損傷＞Lvの不正状態と上限の二重化を防ぐ
+        const dmg = rg.industryDamage?.oilField || 0;
+        if (dmg > 0) { const move = Math.min(dmg, 1); rg.industryDamage.oilField = dmg - move; const yen = freshMap.get('yenangyaung'); if (yen) { yen.industryDamage = yen.industryDamage || {}; yen.industryDamage.oilField = (yen.industryDamage.oilField || 0) + move; } }
+        if (rg.resourceCaps?.oilField) rg.resourceCaps.oilField = rg.industry.oilField;
+        recalculateBaseIndustrialCapacity(rg);
+      }
     }
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
@@ -326,12 +333,16 @@
           let deduct = Math.round((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
           (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
             const take = Math.min(deduct, u.manpower || 0); u.manpower -= take; deduct -= take;
+            if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take);
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.max(0, u.garrisonBaseEst - take);
+            else if (take > 0) u.garrisonBaseEst = u.establishment || u.manpower || 0;
           });
           agg.groundUnits = (agg.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.initialGarrison === false);
-          Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { if (agg.airUnits?.[k]) agg.airUnits[k] = Math.max(0, agg.airUnits[k] - Math.round(v * sScale)); });
+          // 集約側が枯渇している場合は不足分だけ補完側の守備を圧縮し純増を防ぐ
+          if (deduct > 0) { let short = Math.ceil(deduct / gScale); (freshNew.groundUnits || []).forEach((u) => { const take = Math.min(short, u.manpower || 0); u.manpower -= take; short -= take; if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take); }); freshNew.groundUnits = (freshNew.groundUnits || []).filter((u) => (u.manpower || 0) > 0); }
+          Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { const want = Math.round(v * sScale), have = agg.airUnits?.[k] || 0, take = Math.min(have, want); if (agg.airUnits?.[k]) agg.airUnits[k] = have - take; if (want > take) freshNew.airUnits[k] = Math.max(0, v - Math.ceil((want - take) / sScale)); });
           ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
-            if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') agg[k] = Math.max(0, agg[k] - Math.min(agg[k], Math.round(freshNew[k] * sScale)));
+            if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') { const want = Math.round(freshNew[k] * sScale), take = Math.min(agg[k], want); agg[k] -= take; if (want > take) freshNew[k] = Math.max(0, freshNew[k] - Math.ceil((want - take) / sScale)); }
           });
         }
       }
@@ -410,20 +421,28 @@
     // 第2段階: ミナス潜在鉱床はパレンバン（batavia）集約からペカンバル実地へ移転。旧セーブで発見済みなら発見状態・油田超過分・上限・試掘キューを移し二重発見を防ぐ
     {
       const pal = st.bases.find((x) => x.id === 'batavia'), pek = st.bases.find((x) => x.id === 'pekanbaru');
-      if (pal && pek && (pal.discoveredDepositIds || []).includes('sumatra_minas_oil') && !(pek.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
+      const palFound = (pal?.discoveredDepositIds || []).includes('sumatra_minas_oil');
+      const pekFound = (pek?.discoveredDepositIds || []).includes('sumatra_minas_oil');
+      if (pal && pek && palFound) {
+        // 両方に発見IDがある場合も超過分・上限を一本化する
         pal.discoveredDepositIds = pal.discoveredDepositIds.filter((d) => d !== 'sumatra_minas_oil');
-        pek.discoveredDepositIds = [...(pek.discoveredDepositIds || []), 'sumatra_minas_oil'];
-        // 発見済み移転でペカンバルが油田Lv0に固定されないよう最低1Lvを移す（総量は保存）
-        const excess = Math.min(pal.industry?.oilField || 0, Math.max(1, (pal.industry?.oilField || 0) - 5));
-        if (excess > 0) { pal.industry.oilField -= excess; pek.industry = pek.industry || {}; pek.industry.oilField = Math.max(pek.industry.oilField || 0, excess); }
-        if (pal.resourceCaps?.oilField) { pek.resourceCaps = pek.resourceCaps || {}; pek.resourceCaps.oilField = Math.max(pek.resourceCaps.oilField || 0, pal.resourceCaps.oilField); delete pal.resourceCaps.oilField; }
+        if (!pekFound) pek.discoveredDepositIds = [...(pek.discoveredDepositIds || []), 'sumatra_minas_oil'];
+        const palLv = pal.industry?.oilField || 0;
+        // 発見済み移転でペカンバルが油田Lv0に固定されないよう最低1Lvを移す（Lv0時は総量+1を許容）
+        const excess = palLv > 0 ? Math.min(palLv, Math.max(1, palLv - 5)) : 0;
+        if (excess > 0) pal.industry.oilField -= excess;
+        pek.industry = pek.industry || {};
+        pek.industry.oilField = (pek.industry.oilField || 0) + Math.max(excess, pekFound ? 0 : 1);
+        pek.resourceCaps = pek.resourceCaps || {};
+        pek.resourceCaps.oilField = Math.max(pek.resourceCaps.oilField || 0, pal.resourceCaps?.oilField || 0, 16);
+        // パレンバン側の拡張上限は現在Lvへ固定し、総上限の純増を防ぐ
+        if (pal.resourceCaps?.oilField) pal.resourceCaps.oilField = pal.industry?.oilField || 0;
         recalculateBaseIndustrialCapacity(pal); recalculateBaseIndustrialCapacity(pek);
       }
-      // 両方に発見IDがある旧セーブではパレンバン側の孤児IDを掃除する
-      if (pal && pek && (pek.discoveredDepositIds || []).includes('sumatra_minas_oil') && (pal.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
-        pal.discoveredDepositIds = pal.discoveredDepositIds.filter((d) => d !== 'sumatra_minas_oil');
+      // 試掘キューは未発見の場合のみ移す（発見済みと併存する異常セーブで油田が跳ねないように）
+      if (!(pek?.discoveredDepositIds || []).includes('sumatra_minas_oil')) {
+        (st.facilityQueue || []).forEach((q) => { if (q.kind === 'survey' && q.depositId === 'sumatra_minas_oil' && q.baseId === 'batavia') q.baseId = 'pekanbaru'; });
       }
-      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'survey' && q.depositId === 'sumatra_minas_oil' && q.baseId === 'batavia') q.baseId = 'pekanbaru'; });
     }
     global.SolomonHistorical?.ensureRailways?.(st);
   }
@@ -1545,6 +1564,8 @@
           targetBase.resourceCaps[dep.facilityKey] = Math.max(targetBase.resourceCaps[dep.facilityKey] || 0, dep.newMaxLv || 12);
           if (!targetBase.industry) targetBase.industry = {};
           targetBase.industry[dep.facilityKey] = Math.max(targetBase.industry[dep.facilityKey] || 0, dep.unlockLv || 1);
+          // ミナス発見時はパレンバン側の拡張上限を現在Lvへ固定し、総上限の純増を防ぐ
+          if (dep.id === 'sumatra_minas_oil') { const pal = (strategicState.bases || []).find((b) => b.id === 'batavia'); if (pal?.resourceCaps?.oilField) { pal.resourceCaps.oilField = pal.industry?.oilField || 0; recalculateBaseIndustrialCapacity(pal); } }
           recalculateBaseIndustrialCapacity(targetBase);
           if (isFriendly(targetBase.owner, playerSide)) {
             logs.push(`【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功！${world.INDUSTRIAL_FACILITY_TYPES?.[dep.facilityKey]?.label || ''}Lv.${targetBase.industry[dep.facilityKey]}が稼働開始（最大Lv.${dep.newMaxLv}まで拡張可能）！`);

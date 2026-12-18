@@ -618,7 +618,7 @@
     buin: 'jungle', biak: 'jungle', morotai: 'jungle', efate: 'island', pago_pago: 'island', nauru: 'island', majuro: 'island', roi_namur: 'island', cape_gloucester: 'jungle', woleai: 'island',
     phnom_penh: 'river', kota_bharu: 'jungle', songkhla: 'plain', prachuap: 'plain', chumphon: 'jungle', akyab: 'plain', clark: 'plain', lingayen: 'plain', kendari: 'jungle', pontianak: 'river',
     sarmi_wakde: 'jungle', aitape: 'jungle', finschhafen: 'jungle', kiriwina: 'island', merauke: 'river', green_island: 'island', emirau: 'island', vella_lavella: 'island', abemama: 'island', peleliu: 'island',
-    yenangyaung: 'river', pekanbaru: 'river', kalewa: 'jungle', kuantan: 'jungle', pattani: 'plain', tavoy: 'jungle', aparri: 'plain', tacloban: 'island', semarang: 'plain', bali: 'island'
+    yenangyaung: 'river', pekanbaru: 'river', kalewa: 'river', kuantan: 'jungle', pattani: 'plain', tavoy: 'jungle', aparri: 'plain', tacloban: 'island', semarang: 'plain', bali: 'island'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];
