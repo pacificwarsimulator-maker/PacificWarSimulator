@@ -553,9 +553,32 @@ if (has('SU')&&has('JP','MAN')) return pacificWar!==false&&(year>1945||(year===1
 if (has('SU')&&has('DE','IT')) return year>1941||(year===1941&&month>=6);
 return false;
 }
+const ensureHistCache=new WeakMap();
 function ensureHistoricalSystems(state) {
 if (!state) return null;
 activeState=state;
+// 高速経路: 同一ターン内の再呼び出しは全正規化（全拠点・全陣営走査）を繰り返さない。
+// ターン進行・年月変更・旧形式ミラー出現・拠点数変更で必ず再正規化する。
+{
+const c=ensureHistCache.get(state);
+if(c&&c.h===state.historical&&c.turn===(state.currentTurn||1)&&c.year===(state.eraYear||1935)
+&&c.month===(state.eraMonth||1)&&c.bases===(state.bases||[]).length
+&&!(state.declaredWars?.length||state.diplomacy)){
+// 同ターン内に外部から壊れた値が入った場合は高速経路を使わず再正規化する（安価な健全性確認）
+const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
+if(sane){const done=h.decisionsDone||{};const seen=new Set();
+for(const id of [...(h.pendingDecisions||[]),...(h.heldDecisions||[])]){if(!DECISIONS[id]||done[id]||seen.has(id)){sane=false;break;}seen.add(id);}}
+if(sane)for(const f of FACTIONS){
+const sh=h.shipping?.[f],mb=h.mobilization?.[f],rs=h.railStock?.[f];
+if(!sh||!mb||!rs||!Number.isFinite(sh.cargo)||!Number.isFinite(sh.tanker)||!Number.isFinite(rs.coal)
+||!Number.isFinite(mb.manpower)||mb.manpower>mobilizationCap(f,'manpower',mb.level)){sane=false;break;}
+const sum=(o)=>Object.values(o||{}).reduce((a,v)=>a+(Number(v)||0),0);
+if(Math.abs(sum(mb.steelAllocation)-1)>1e-6||Math.abs(sum(sh.allocation)-1)>1e-6
+||!(mb.steelAllocation?.escort>0)||!(mb.steelAllocation?.civilian>0)||!(sh.allocation?.frontline>=0)){sane=false;break;}
+}
+if(sane)return h;
+}
+}
 const year=state.eraYear||1935, month=state.eraMonth||1;
 const hadHistorical=Boolean(state.historical && typeof state.historical==='object');
 if (!hadHistorical) state.historical={};
@@ -641,6 +664,7 @@ if (base.riverPort||base.canLand===false||(base.portLv||0)<=0) base.beachThrough
 if (base.runwayLength==null) base.runwayLength=(base.airbaseLv||0)*450;
 (base.groundUnits||[]).forEach((u)=>assignUnitTemplate(u,base));
 });
+ensureHistCache.set(state,{h,turn:state.currentTurn||1,year,month,bases:(state.bases||[]).length});
 return h;
 }
 function isEngineerUnit(u){return Boolean(u&&(u.category==='engineer'||u.category==='heavyMachinery'||global.SolomonGround?.getUnitBranchProfile?.(u)?.dominantBranch==='heavyMachinery'));}
@@ -907,6 +931,12 @@ logs.push(`${DECISIONS[id].title}を見送りました。約${Math.max(1,Math.ro
 return {ok:true};
 }
 if (DECISIONS[id]?.category==='改装判断') return tryStartRefitDecision(state,id,logs);
+// 交戦中の相手への使用権付与・同盟締結は成立しない。判断を消費せず再提示へ回す
+const warBlock={northern_indochina:'FR',southern_indochina:'FR',thai_access:'TH'}[id];
+if((warBlock&&isWarPair('JP',warBlock,state))||(id==='tripartite'&&(isWarPair('JP','DE',state)||isWarPair('JP','IT',state)))){
+h.decisionRetryAfter[id]=(state.currentTurn||1)+40;
+logs.push(`${DECISIONS[id].title}は交戦中のため現在は実行できません。約4か月後に再提示されます。`);
+return{ok:false,reason:'交戦中のため実行できません。'};}
 h.decisionsDone[id]='accepted';
 delete h.decisionRetryAfter[id];
 if (id==='wang_regime') {
@@ -1333,15 +1363,15 @@ if(side===(state.playerSide||'JP'))logs.push(`【乗員損失】艦艇喪失に�
 mob.lastShipCrewDemand=crewDemand;
 // --- 流入（徴兵・訓練）。上限は動員Lvで決まる。
 const manInflow=Math.round([800,2200,3600,4400][mob.level]*scale*fatigueMul);
-mob.manpower=Math.min(mobilizationCap(side,'manpower',mob.level),(mob.manpower||0)+manInflow);
+mob.manpower=Math.max(mob.manpower||0,Math.min(mobilizationCap(side,'manpower',mob.level),(mob.manpower||0)+manInflow));
 // 熟練工は養成に時間がかかり、総動員（Lv3）では徴兵で逆に減る
 const skilledInflow=Math.round(([130,170,200,70][mob.level])*((base.skilled||200000)/900000)*fatigueMul);
-mob.skilled=Math.min(mobilizationCap(side,'skilled',mob.level),Math.max(0,(mob.skilled||0)+skilledInflow));
+mob.skilled=Math.max(mob.skilled||0,Math.min(mobilizationCap(side,'skilled',mob.level),Math.max(0,(mob.skilled||0)+skilledInflow)));
 // 搭乗員訓練: 戦時拡大は練度を薄める。日本は1943年以降燃料不足で養成が鈍る
 const fuelFactor=side==='JP'&&year>=1944?0.45:side==='JP'&&year>=1943?0.7:1;
 const airInflow=Math.round([14,22,34,42][mob.level]*((base.aircrew||5000)/6000)*fuelFactor*fatigueMul);
 const beforeAir=mob.aircrew||0;
-mob.aircrew=Math.min(mobilizationCap(side,'aircrew',mob.level),beforeAir+airInflow);
+mob.aircrew=Math.max(beforeAir,Math.min(mobilizationCap(side,'aircrew',mob.level),beforeAir+airInflow));
 const addedAir=mob.aircrew-beforeAir;
 if(addedAir>0){ // 新規搭乗員（練度45〜55）の混入で平均練度が薄まる
 const traineeQuality=mob.level>=2?46:55;
@@ -1349,8 +1379,8 @@ mob.aircrewQuality=clamp(((mob.aircrewQuality||60)*beforeAir+traineeQuality*adde
 }
 if(mob.level===0)mob.aircrewQuality=clamp((mob.aircrewQuality||60)+0.03,20,98); // 平時訓練で練度回復
 // 艦艇乗員・船員の養成
-mob.navalCrew=Math.min(mobilizationCap(side,'navalCrew',mob.level),(mob.navalCrew||0)+Math.round([140,220,340,420][mob.level]*((base.navalCrew||100000)/180000)*fatigueMul));
-mob.seamen=Math.min(mobilizationCap(side,'seamen',mob.level),(mob.seamen||0)+Math.round([90,120,160,180][mob.level]*((base.seamen||50000)/90000)*fatigueMul));
+mob.navalCrew=Math.max(mob.navalCrew||0,Math.min(mobilizationCap(side,'navalCrew',mob.level),(mob.navalCrew||0)+Math.round([140,220,340,420][mob.level]*((base.navalCrew||100000)/180000)*fatigueMul)));
+mob.seamen=Math.max(mob.seamen||0,Math.min(mobilizationCap(side,'seamen',mob.level),(mob.seamen||0)+Math.round([90,120,160,180][mob.level]*((base.seamen||50000)/90000)*fatigueMul)));
 });
 }
 function processChina(state,logs) {
@@ -1796,7 +1826,7 @@ const stages=(base.owner==='UK'&&GARRISON_BALANCE.indiaBases.includes(base.id))
 if(!stages||base.groundBattle?.active)return;
 if(hostilePresentAt(state,base,base.owner))return; // 敵同居中は成長延期
 let factor=1;
-stages.forEach(([yy,mm,f])=>{if(reached(yy,mm))factor=Math.max(factor,f);});
+stages.forEach(([yy,mm,f])=>{if(reached(yy,mm))factor=f;}); // 最新段階の倍率（後年低下も反映）
 // 条件連動: 米国1941年12月以降・ソ連1945年増強は交戦条件付き（考証文書参照）
 factor=conditionalGarrisonFactor(state,base.owner,factor);
 if(factor<=1)return;
@@ -2533,16 +2563,18 @@ for(const donor of donors){
   target.equipmentFillSeeded=Boolean(target.equipmentFillSeeded||donor.equipmentFillSeeded);
   const donorBaseEst=Math.max(0,donor.garrisonBaseEst||0);
   if(donorBaseEst>0){
-    const moveBaseEst=frac>=1?donorBaseEst:Math.round(donorBaseEst*frac);
-    target.garrisonBaseEst=Math.max(0,target.garrisonBaseEst||0)+moveBaseEst;
+    const moveBaseEst=Math.min(Math.max(0,cap-Math.max(0,target.garrisonBaseEst||0)),frac>=1?donorBaseEst:Math.round(donorBaseEst*frac));
+    target.garrisonBaseEst=Math.min(cap,Math.max(0,target.garrisonBaseEst||0)+moveBaseEst);
     donor.garrisonBaseEst=donorBaseEst-moveBaseEst;
     if(donor.garrisonGrowth)target.garrisonGrowth=true;
     if(donor.initialGarrison&&moveBaseEst>0&&target.initialGarrison===undefined)target.initialGarrison=true;
   }
   // 定員・熟練工投資は供出割合で比例配分し、合計を保存する（増殖させない）
   const donorEst=Math.max(0,donor.establishment||donor.manpower||0);
-  const moveEst=frac>=1?donorEst:Math.round(donorEst*frac);
-  target.establishment=Math.max(0,target.establishment||beforeMen)+moveEst;
+  // 定員も合併上限まで（現在兵力だけ上限にすると補充で上限を大きく超えて増える）
+  const estRoom=Math.max(0,cap-Math.max(0,target.establishment||beforeMen));
+  const moveEst=Math.min(estRoom,frac>=1?donorEst:Math.round(donorEst*frac));
+  target.establishment=Math.min(cap,Math.max(0,target.establishment||beforeMen)+moveEst);
   donor.establishment=donorEst-moveEst;
   const donorSkilled=Math.max(0,donor.skilledInvested||0);
   const moveSkilled=frac>=1?donorSkilled:Math.round(donorSkilled*frac);
@@ -2599,7 +2631,7 @@ const DIVISION_SUPPORT_PACKAGE=[
 {category:'medical',label:'衛生隊',manpower:250,skilledFrac:0.30,equipment:{truck:1}}];
 function divisionSupportCost(){return{manpower:DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower,0),
 skilled:Math.round(DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower*x.skilledFrac,0)),extraDays:15};}
-function startUnitFormation(state,baseId,category,opts={},actorSide=null){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成する部隊の種類を選んでください。'};
+function startUnitFormation(state,baseId,category,opts={},actorSide=null){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成する部隊の種類を選んでください。'};if(base.groundBattle?.active||hostilePresentAt(state,base,base.owner))return{ok:false,reason:`${base.short}は地上戦闘中のため新規編成できません。`};
 const actor=actorSide||opts?.actorSide||null; // actorSide指定時は所有国以外の運用を拒否（省略時は従来どおり）
 if(actor&&actor!==base.owner)return{ok:false,reason:`${base.short}は同盟国の拠点です。部隊編成は同盟国が担当します。`};
 const owner=base.owner;const mob=h.mobilization[owner];

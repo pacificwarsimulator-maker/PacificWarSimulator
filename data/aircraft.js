@@ -726,7 +726,13 @@
   }
 
   function getReconCapability(sourceType, unit, desiredLines = 3, factions = null) {
-    const ready = getReadyAirMap(sourceType, unit, false), dedKeys = getReconKeys(true), fbKeys = getReconKeys(false);
+    const ready = getReadyAirMap(sourceType, unit, false);
+    // 全408型を走査せず、実際に在庫のある機種だけを優先順位で並べる（結果は従来と同一）
+    const readyKeys = Object.keys(ready).filter((k) => ready[k] > 0);
+    const dedKeys = readyKeys.filter((k) => isDedicatedRecon(k))
+      .sort((a, b) => (AIRCRAFT_TYPES[a]?.reconPriority || 99) - (AIRCRAFT_TYPES[b]?.reconPriority || 99));
+    const fbKeys = readyKeys.filter((k) => !isDedicatedRecon(k))
+      .sort((a, b) => (AIRCRAFT_TYPES[a]?.reconFallbackOrder || 99) - (AIRCRAFT_TYPES[b]?.reconFallbackOrder || 99));
     const dedicatedPlanes = dedKeys.reduce((a, k) => a + (ready[k] || 0), 0), fallbackPlanes = fbKeys.reduce((a, k) => a + (ready[k] || 0), 0);
     const useDedicated = dedicatedPlanes > 0, availablePlanes = useDedicated ? dedicatedPlanes : fallbackPlanes;
     // 偵察ドクトリン: 基礎5線＋陣営/解放ボーナス（米艦上機中心・戦訓・哨戒拡充）。
@@ -1444,10 +1450,10 @@
       if (fl.flownNm > (fl.maxRangeNm || 400) * 2.25) {
         const left = sumSquadrons(fl.squadrons), rb = findRescueBase(fl, 0);
         if (rb) {
-          const recovered = rb.airType === 'emergency' ? (origin && returnAirToSource(fl.originType, origin, fl.squadrons)) : returnAirToSource('base', rb, fl.squadrons);
+          const recovered = returnAirToSource('base', rb, fl.squadrons); // 不時着場に着陸した機はその基地に残る（発進元へ瞬間移動しない）
           // 部分帰還分も帰還として数える（常設命令の損耗統計で喪失扱いにしない）
           fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, left - sumSquadrons(fl.squadrons));
-          if (isPlayer) logs.push(recovered ? `【不時着回収】${fl.name}（${left}機）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）経由で回収・帰還しました。` : `【燃料枯渇】${fl.name}（${left}機）は${rb.short}へ不時着するも収容先を失い機体放棄となりました。`);
+          if (isPlayer) logs.push(recovered ? `【不時着回収】${fl.name}（${left}機）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ不時着し、同基地に収容されました。` : `【燃料枯渇】${fl.name}（${left}機）は${rb.short}へ不時着するも収容先を失い機体放棄となりました。`);
         } else if (isPlayer) logs.push(`【燃料枯渇】${fl.name}（${left}機）は燃料切れにより海上不時着（全損）しました。`);
         return;
       }
@@ -1507,6 +1513,6 @@
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
-    ATOMIC_BOMB_SEALED, computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, processAirFlightsTurn, consumeAirFromSource
+    ATOMIC_BOMB_SEALED, returnAirToSource, computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, processAirFlightsTurn, consumeAirFromSource
   };
 })(window);

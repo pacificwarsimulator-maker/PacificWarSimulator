@@ -298,6 +298,16 @@
   }
   function processTradeContracts(strategicState, logs = []) {
     const logi = getLogi();
+    // 旧セーブの重複契約（同一 owner/partner/resource）は統合し、交渉上限の迂回を防ぐ
+    if (Array.isArray(strategicState.tradeContracts)) {
+      const seen = new Map();
+      strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => {
+        const key = `${c.owner}|${c.partner}|${c.resourceKey}`;
+        const prev = seen.get(key);
+        if (prev) { prev.amountPerTurn = Math.max(prev.amountPerTurn || 0, c.amountPerTurn || 0); return false; }
+        seen.set(key, c); return true;
+      });
+    }
     replenishTradePools(strategicState);
     const pools = ensureTradePools(strategicState);
     const coalImported = {};

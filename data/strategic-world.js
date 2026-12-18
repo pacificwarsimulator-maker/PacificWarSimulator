@@ -1513,7 +1513,7 @@
       const anchor = stratBases.find((b) => b.id === baseId) || stratBases[0];
       const f = {
         id, name, short, owner, type, formation, lat: anchor.lat, lon: anchor.lon,
-        strategicZoneId: anchor.zoneId || 'zone_home_islands', dockedBaseId: (anchor.portLv || 0) > 0 ? anchor.id : null,
+        strategicZoneId: anchor.zoneId || 'zone_home_islands', dockedBaseId: ((anchor.portLv || 0) > 0 && !anchor.riverPort && anchor.isPort !== false) ? anchor.id : null,
         speedMode: 'cruise', radioSilence: true, fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100,
         baseFuelPerHour: Math.max(4, ships.length * 2), ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
       };
@@ -1561,7 +1561,7 @@
         mkFleet('cn_1935_1st_fleet', '中華民国海軍第一艦隊（上海・呉淞駐留）', '民国第一艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1400, [
           mkShip('寧海', 'ninghai_cl'), mkShip('海容', 'haiyung_cl'), mkShip('逸仙', 'yatsen_cl'), mkShip('楚有', 'chuyou_pb'), mkShip('江元', 'jiangyuan_pb')
         ]),
-        mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [
+        mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1200, [ /* 南京は河川港のため海洋艦隊は上海泊地（長江警備の実態は上海・呉淞） */
           mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb')
         ]),
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [

@@ -456,8 +456,9 @@
   }
 
   const findNearbyBase = (fleet, maxNm, baseList, pred) => !fleet ? null : (baseList || []).filter(pred).map((b) => ({ base: b, nm: calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) })).filter((x) => x.nm <= maxNm).sort((a, b) => a.nm - b.nm)[0] || null;
-  const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner));
-  const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
+  const isOceanPort = (b) => !b.riverPort && b.isPort !== false && (b.portLv || 0) > 0;
+  const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => isOceanPort(b) && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner)));
+  const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.canLand !== false && isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
   const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => !isAlliedFaction(b.owner, fleet.owner) && b.owner !== fleet.owner && b.canLand !== false && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
 
   function findNearbyMergeableFleets(fleet, fleets, maxNm = 15) {
@@ -602,6 +603,7 @@
 
   function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '積載可能な自軍・同盟軍拠点がありません。' };
+    if (!isOceanPort(base)) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海洋艦隊は積載できません。` };
     if (fleet.dockedBaseId && fleet.dockedBaseId !== base.id) return { ok: false, reason: '別の泊地に入港中のため積載できません。' };
     if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
 
@@ -648,6 +650,8 @@
 
   function resupplyFleetAtBase(fleet, base, turn = 1) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
+    if (!isOceanPort(base)) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海洋艦隊は泊地補給できません。` };
+    if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = (fleet.ships || []).filter((s) => !s.sunk);
     if (!aliveShips.length) return { ok: false, reason: '艦隊に艦艇が存在しません。' };
@@ -903,7 +907,7 @@
     (base.groundUnits || []).forEach((u) => {
       if ((u.manpower || 0) <= 0) return;
       if (u.owner === winnerSide || isAlliedFaction(u.owner, winnerSide)) keptUnits.push(u);
-      else if (u.marching) { const dst = baseList.find((x) => x.id === u.marching.toBaseId); if (dst) (dst.groundUnits = dst.groundUnits || []).push(u); }
+      else if (u.marching) keptUnits.push(u); // 行軍中部隊は目的地へ即時転送せず、出発拠点側で残行程を保持する
     });
 
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;

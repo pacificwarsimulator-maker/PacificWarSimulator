@@ -1760,4 +1760,107 @@ try {
     && tacSrc.includes("decodeStoredPayload(rawHandoff, ['tactical-handoff'])"));
 } catch (e) { check('セーブ圧縮保存回帰', false, e.stack); }
 
+
+console.log('[全体監査2026-12-18] バグチェック・軽量化回帰');
+try {
+  const hist = globalThis.SolomonHistorical, shipApi = globalThis.SolomonShips;
+  const econ = globalThis.SolomonStrategicEconomy, stock = globalThis.SolomonStrategicStockpile;
+  // 艦載機の基地移転が例外にならない（actorSide未定義の回帰）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const fleet = st.fleets.find((f) => f.id === 'jp_1935_1st_fleet');
+    const base = st.bases.find((b) => b.id === 'kure');
+    fleet.dockedBaseId = 'kure'; fleet.lat = base.lat; fleet.lon = base.lon;
+    let r = null, err = null;
+    try { r = stock.transferCarrierAirToBase(fleet, base, 'a2n_90', 3, st, 'JP'); } catch (e) { err = e; }
+    check('全体監査: 艦載機の基地移転が例外なく判定できる', !err && r && typeof r.ok === 'boolean', err?.stack || r?.reason || '');
+  }
+  // 合併で定員が上限を超えない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const base = st.bases.find((b) => b.id === 'tokyo') || st.bases[0];
+    base.groundUnits = [
+      { id: 'mg1', name: '合併甲', owner: base.owner, category: 'infantry', manpower: 1000, establishment: 15000, orgPct: 100, equipment: {} },
+      { id: 'mg2', name: '合併乙', owner: base.owner, category: 'infantry', manpower: 1000, establishment: 15000, orgPct: 100, equipment: {} }
+    ];
+    const r = hist.mergeGroundUnits(st, base.id, 'mg1');
+    const target = base.groundUnits.find((u) => u.id === 'mg1');
+    check('全体監査: 合併後の定員が兵科上限12000を超えない',
+      r.ok && target.manpower === 2000 && target.establishment <= 12000,
+      `men=${target?.manpower} est=${target?.establishment}`);
+  }
+  // 交戦中の仏印進駐判断は消費されない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    hist.setPair(st, 'JP', 'FR', { war: true, alignment: 'hostile', relation: -100 });
+    st.historical.pendingDecisions.push('northern_indochina');
+    const r = hist.applyDecision(st, 'northern_indochina', true, []);
+    const hanoi = st.bases.find((b) => b.id === 'hanoi');
+    check('全体監査: 交戦中の進駐判断は使用権を付与せず消費されない',
+      !r.ok && st.historical.decisionsDone.northern_indochina !== 'accepted' && hanoi.accessOwner !== 'JP');
+  }
+  // 艦隊分離で燃料容量が増殖しない＋機材が分割される
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const fleet = st.fleets.find((f) => f.id === 'jp_1935_south_seas');
+    fleet.maxFuel = 200; fleet.fuel = 200; fleet.baseFuelPerHour = 10;
+    fleet.equipmentCargo = { aircraft: { a2n_90: 6 }, weapons: {} }; fleet.cargoLoad = {}; fleet.troopLoad = [];
+    const aliveN = fleet.ships.filter((sh) => !sh.sunk).length;
+    const r = shipApi.splitFleet(fleet, [1], st);
+    const totalMax = fleet.maxFuel + (r.newFleet?.maxFuel || 0);
+    const eqTotal = (fleet.equipmentCargo.aircraft.a2n_90 || 0)
+      + (r.newFleet?.equipmentCargo?.aircraft?.a2n_90 || 0);
+    check('全体監査: 艦隊分離で燃料容量・機材総量が保存される',
+      r.ok && totalMax === 200 && eqTotal === 6 && aliveN >= 3,
+      `max=${totalMax} eq=${eqTotal}`);
+  }
+  // 河川港への泊地補給・積載は不可、初期艦隊が河川港に入港していない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const riverFleet = st.fleets.filter((f) => f.dockedBaseId)
+      .filter((f) => st.bases.find((b) => b.id === f.dockedBaseId)?.riverPort);
+    const cnFleet = st.fleets.find((f) => f.id === 'cn_1935_2nd_fleet');
+    const nanjing = st.bases.find((b) => b.id === 'nanjing');
+    cnFleet.lat = nanjing.lat; cnFleet.lon = nanjing.lon; cnFleet.dockedBaseId = null; cnFleet.fuel = 10;
+    const r = api.resupplyFleetAtBase(cnFleet, nanjing, 999);
+    check('全体監査: 河川港に入港中の初期艦隊がなく泊地補給もできない',
+      riverFleet.length === 0 && !r.ok, `river=${riverFleet.map((f) => f.id)}`);
+  }
+  // 重複貿易契約は上限までしか配送されない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.tradeContracts = [
+      { id: 't1', owner: 'JP', partner: 'US', resourceKey: 'crudeOil', amountPerTurn: 500, status: 'active' },
+      { id: 't2', owner: 'JP', partner: 'US', resourceKey: 'crudeOil', amountPerTurn: 500, status: 'active' }
+    ];
+    globalThis.SolomonStrategicTrade.processTradeContracts(st, []);
+    check('全体監査: 重複貿易契約が統合される', st.tradeContracts.length === 1,
+      `n=${st.tradeContracts.length}`);
+  }
+  // 旧セーブ異常値: 工場ロット・修理工期が正規化される
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const raw = JSON.parse(econ.exportStrategicSaveData(st));
+    raw.factoryQueue = [{ id: 'fq1', kind: 'aircraft', itemKey: 'a2n_90', owner: 'JP', baseId: 'tokyo', lotSize: 999999, daysLeft: 10, totalDays: 10 }];
+    raw.fleets[0].ships[0].repairJob = { daysLeft: 'x' };
+    raw.fleets[0].ships[0].refitJob = { daysLeft: null, presetKey: 'unknown_preset_xyz' };
+    const loaded = econ.importStrategicSaveData(JSON.stringify(raw));
+    check('全体監査: 旧セーブの工場ロット・修理改装ジョブが正規化される',
+      loaded.factoryQueue[0].lotSize <= 24
+      && Number.isFinite(loaded.fleets[0].ships[0].repairJob.daysLeft)
+      && loaded.fleets[0].ships[0].refitJob === null,
+      `lot=${loaded.factoryQueue[0].lotSize}`);
+  }
+  // 陸路輸送に人口を指定できない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const r = globalThis.SolomonStrategicTransport.createLandConvoyRoute(st,
+      { fromBaseId: 'tokyo', toBaseId: 'nagoya', resources: ['population', 'population'] });
+    const route = (st.landConvoys || []).find((lc) => lc.id === r.route?.id);
+    check('全体監査: 陸路輸送の品目が有効資源だけに絞られる',
+      !route || !route.resources.includes('population'), JSON.stringify(route?.resources));
+  }
+} catch (e) { check('全体監査2026-12-18回帰', false, e.stack); }
+
 };

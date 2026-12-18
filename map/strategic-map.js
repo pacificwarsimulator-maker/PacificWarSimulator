@@ -3,6 +3,7 @@
   const view = { scale: 9.0, offsetX: 0, offsetY: 0, initialized: false };
   let lastHitRects = [], landClipCache = { sig: null, path: null }, seaClipCache = { sig: null, path: null };
   const seaLinkCache = new Map(); // 拠点ペア→海路ウェイポイント列（描画用、生成はフレーム予算で漸進）
+  let landLinkState = null; // 陸路リンクの辺マップ・経路キャッシュ（路線定義が変わるまで保持）
   let seaLinkRedrawScheduled = false;
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
   const clearLastContacts = () => lastContacts.clear(); // 新規開始・ロード時に前ゲームの残像を持ち越さない
@@ -358,14 +359,20 @@
       return drawGeoPolyline(pts, strokeStyle, lineWidth, dash);
     };
     // 陸路リンク: 鉄道・公路のvia列を辿る。直接辺が無ければ鉄道網BFSで経路を組み立てる
-    const railEdgeMap = new Map(), railAdj = new Map();
-    railways.forEach((rw) => {
-      railEdgeMap.set([rw.from, rw.to].sort().join('::'), rw);
-      if (!railAdj.has(rw.from)) railAdj.set(rw.from, []);
-      if (!railAdj.has(rw.to)) railAdj.set(rw.to, []);
-      railAdj.get(rw.from).push(rw.to); railAdj.get(rw.to).push(rw.from);
-    });
-    const landLinkCache = new Map();
+    // 路線定義と拠点座標は静的なため、辺マップ・隣接・経路キャッシュはモジュール単位で保持する
+    const railSig = `${railways.length}:${railways[0]?.id || ''}:${railways[railways.length - 1]?.id || ''}`;
+    if (!landLinkState || landLinkState.sig !== railSig) {
+      const railEdgeMap = new Map(), railAdj = new Map();
+      railways.forEach((rw) => {
+        railEdgeMap.set([rw.from, rw.to].sort().join('::'), rw);
+        if (!railAdj.has(rw.from)) railAdj.set(rw.from, []);
+        if (!railAdj.has(rw.to)) railAdj.set(rw.to, []);
+        railAdj.get(rw.from).push(rw.to); railAdj.get(rw.to).push(rw.from);
+      });
+      landLinkState = { sig: railSig, railEdgeMap, railAdj, cache: new Map() };
+    }
+    const { railEdgeMap, railAdj } = landLinkState;
+    const landLinkCache = landLinkState.cache;
     const landLinkPts = (b1, b2) => {
       if (!b1 || !b2 || !b1.id || !b2.id) return null;
       const key = b1.id + '::' + b2.id;

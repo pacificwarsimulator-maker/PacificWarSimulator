@@ -294,6 +294,10 @@
     if (idxSet.size >= alive.length) return { ok: false, reason: '本隊にも最低1隻の艦艇を残す必要があります。' };
 
     const detachedShips = [], keptShips = [];
+    // 修理・改装中の艦は分離して戦闘投入できない（工期完了の全回復を洋上で受けないため）
+    if (alive.some((sh, idx) => idxSet.has(idx) && (sh.repairJob || sh.refitJob))) {
+      return { ok: false, reason: '修理・改装中の艦艇は分離できません。工事完了後に出港してください。' };
+    }
     alive.forEach((sh, idx) => (idxSet.has(idx) ? detachedShips : keptShips).push(sh));
     // 分離後の貨物・部隊が容量を超える分離は拒否する
     const capOf = (ships) => global.SolomonLogistics?.getFleetCargoCapacity?.({ ...sourceFleet, ships });
@@ -310,13 +314,16 @@
     sourceFleet.ships = [...keptShips, ...(sourceFleet.ships || []).filter((sh) => sh.sunk)];
 
     const ratio = detachedShips.length / alive.length;
-    const detMaxFuel = Math.max(120, Math.round((sourceFleet.maxFuel || 1000) * ratio));
+    // 燃料容量・消費率は分離前後で合計を保存する（下限の二重適用で水増ししない）
+    const totalMaxFuel = Math.max(0, sourceFleet.maxFuel || 1000);
+    const detMaxFuel = Math.min(totalMaxFuel, Math.max(1, Math.round(totalMaxFuel * ratio)));
     const detFuel = Math.min(detMaxFuel, Math.round((sourceFleet.fuel || 0) * ratio));
-    sourceFleet.maxFuel = Math.max(120, (sourceFleet.maxFuel || 1000) - detMaxFuel);
+    sourceFleet.maxFuel = totalMaxFuel - detMaxFuel;
     sourceFleet.fuel = Math.max(0, Math.min(sourceFleet.maxFuel, (sourceFleet.fuel || 0) - detFuel));
 
-    const detBaseFuelPerHour = Math.max(1, Math.round((sourceFleet.baseFuelPerHour || 10) * ratio));
-    sourceFleet.baseFuelPerHour = Math.max(1, (sourceFleet.baseFuelPerHour || 10) - detBaseFuelPerHour);
+    const totalBaseFuelPerHour = Math.max(0, sourceFleet.baseFuelPerHour || 10);
+    const detBaseFuelPerHour = Math.min(totalBaseFuelPerHour, Math.max(1, Math.round(totalBaseFuelPerHour * ratio)));
+    sourceFleet.baseFuelPerHour = totalBaseFuelPerHour - detBaseFuelPerHour;
 
     let detCargo = null;
     if (sourceFleet.cargoLoad) {
@@ -325,6 +332,21 @@
         const moveAmt = Math.round((val || 0) * ratio);
         detCargo[k] = moveAmt;
         sourceFleet.cargoLoad[k] = Math.max(0, (val || 0) - moveAmt);
+      });
+    }
+
+    let detEquipmentCargo = null;
+    if (sourceFleet.equipmentCargo) {
+      detEquipmentCargo = {};
+      ['aircraft', 'weapons'].forEach((bucket) => {
+        if (!sourceFleet.equipmentCargo[bucket]) return;
+        detEquipmentCargo[bucket] = {};
+        Object.entries(sourceFleet.equipmentCargo[bucket]).forEach(([k, val]) => {
+          const moveAmt = Math.round((val || 0) * ratio);
+          if (moveAmt > 0) detEquipmentCargo[bucket][k] = moveAmt;
+          sourceFleet.equipmentCargo[bucket][k] = Math.max(0, (val || 0) - moveAmt);
+          if (sourceFleet.equipmentCargo[bucket][k] <= 0) delete sourceFleet.equipmentCargo[bucket][k];
+        });
       });
     }
 
@@ -342,7 +364,7 @@
       Number((sourceFleet.lat + safeOff[0]).toFixed(4)), Number((sourceFleet.lon + safeOff[1]).toFixed(4)),
       sourceFleet.speedMode || 'cruise', sourceFleet.radioSilence !== false,
       detFuel, detMaxFuel, detBaseFuelPerHour, sourceFleet.maxFuelMultiplier || 1.8, detachedShips,
-      { maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips, ammoPct: sourceFleet.ammoPct ?? 100, waterPct: sourceFleet.waterPct ?? 100, cargoLoad: detCargo, troopLoad: detTroops, waypoints: [], collisionIsland: null }
+      { maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips, ammoPct: sourceFleet.ammoPct ?? 100, waterPct: sourceFleet.waterPct ?? 100, cargoLoad: detCargo, equipmentCargo: detEquipmentCargo, troopLoad: detTroops, waypoints: [], collisionIsland: null }
     );
     if (detType === 'SS') {
       newFleet.subDepth = sourceFleet.subDepth || 'periscope';
@@ -431,9 +453,28 @@
       asw = Math.round(asw * (factionState.techBonuses.shipAswMul || 1));
     }
 
-    const parts = ship.parts, byType = (t) => parts.filter((p) => p.type === t);
-    const engines = [...byType('engine'), ...byType('boiler')], gens = byType('generator'), propPart = byType('propulsion')[0]; const steerPart = byType('steering')[0]; const commsDamaged = byType('comms').some((p) => p.hp <= 40);
-    const mainGuns = byType('mainGun'), secGuns = byType('secGun'), torps = byType('torpedo'), hangars = byType('hangar'), bridges = byType('bridge');
+    const parts = ship.parts;
+    // 区画を1回だけ走査して種別集計する（filter反復の削減。加算順序は従来どおり）
+    const engines = [], boilers = [], gens = [], mainGuns = [], secGuns = [], torps = [], hangars = [], bridges = [], hulls = [];
+    let propPart = null, steerPart = null, commsDamaged = false;
+    parts.forEach((p) => {
+      switch (p.type) {
+        case 'engine': engines.push(p); break;
+        case 'boiler': boilers.push(p); break;
+        case 'generator': gens.push(p); break;
+        case 'propulsion': if (!propPart) propPart = p; break;
+        case 'steering': if (!steerPart) steerPart = p; break;
+        case 'comms': if (p.hp <= 40) commsDamaged = true; break;
+        case 'mainGun': mainGuns.push(p); break;
+        case 'secGun': secGuns.push(p); break;
+        case 'torpedo': torps.push(p); break;
+        case 'hangar': hangars.push(p); break;
+        case 'bridge': bridges.push(p); break;
+        case 'hull': hulls.push(p); break;
+        default: break;
+      }
+    });
+    engines.push(...boilers);
 
     const engineRatio = engines.length ? engines.reduce((a, p) => a + (p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0), 0) / engines.length : 1;
     const powerRatio = gens.length ? gens.reduce((a, p) => a + (!p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0), 0) / gens.length : 1;
@@ -469,7 +510,7 @@
     const subDeepKt = engineRatio <= 0 ? 0 : Math.max(1, Math.round((base.subDeepKt || 3) * speedFactor));
 
     const gunBlockedByList = absList >= 12;
-    const deckParts = hangars.length ? hangars : byType('hull');
+    const deckParts = hangars.length ? hangars : hulls;
     const canOperateAircraft = airCap > 0 && absList < 12 && deckParts.some((p) => p.hp > 20 && p.fire < 2);
     const activeMainGuns = mainGuns.filter((p) => p.hp > 0).length, activeSecGuns = secGuns.filter((p) => p.hp > 0).length, activeTorps = torps.filter((p) => p.hp > 0).length;
 

@@ -73,15 +73,16 @@
     return Math.min(1, Math.max(0, base?.scrapIron || 0) / (SCRAP_PER_STEEL_LV * effLv));
   }
 
-  function ensureGarrisonUnit(base, owner, defaultName, defaultMp = 800) {
+  function ensureGarrisonUnit(base, owner, defaultName, defaultMp = 800, strategicState = null) {
     if (!Array.isArray(base.groundUnits)) base.groundUnits = [];
     let unit = base.groundUnits.find((u) => u.owner === owner && !u.marching);
     if (!unit) {
       // 新規守備隊は予備兵力備蓄から編成する（人的資源の無償生成を防ぐ）。
       // プール不足時は確保できた人数だけの小規模編成になる（最低50名の基幹要員）。
       const drawn = global.SolomonHistorical?.drawManpower
-        ? global.SolomonHistorical.drawManpower(null, owner, defaultMp) : defaultMp;
-      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {}, initialGarrison: false };
+        ? global.SolomonHistorical.drawManpower(strategicState, owner, defaultMp) : defaultMp;
+      // 予備兵力が尽きていれば無原資で基幹要員を湧かせない（0名の受け皿部隊のみ作る）
+      unit = { id: `${base.id}_garrison_${Date.now()}`, name: defaultName, owner, category: 'infantry', manpower: Math.max(0, drawn), orgPct: 100, equipment: {}, initialGarrison: false };
       base.groundUnits.push(unit);
     }
     if (!unit.equipment) unit.equipment = {};
@@ -683,6 +684,12 @@
           if (sh[k] !== undefined) sh[k] = Math.max(0, Math.round(numOr(sh[k], 0)));
         });
         if (sh.listDeg !== undefined) sh.listDeg = Math.max(-45, Math.min(45, numOr(sh.listDeg, 0)));
+        ['repairJob', 'refitJob'].forEach((jk) => {
+          if (sh[jk] && typeof sh[jk] === 'object') {
+            sh[jk].daysLeft = Math.max(0, Math.min(2000, numOr(sh[jk].daysLeft, 0)));
+            if (jk === 'refitJob' && sh[jk].presetKey && !global.SolomonShips?.REFIT_PRESETS?.[sh[jk].presetKey]) sh[jk] = null;
+          } else if (sh[jk] !== undefined) sh[jk] = null;
+        });
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
         Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
         {
@@ -722,10 +729,19 @@
     // 編成ジョブの異常値正規化: 人的資源・熟練工・装備を有限非負へ
     // （負数のまま取消・中断すると返還表示や備蓄が壊れるため。v2維持）
     const nonNeg = (v) => Math.max(0, numOr(v, 0));
+    (parsed.factoryQueue || []).forEach((job) => {
+      if (!job || typeof job !== 'object') return;
+      // 工場ロットの異常値はカタログ既定ロットの2倍までに寄せる
+      const world = global.SolomonStrategicWorld;
+      const catalog = job.kind === 'aircraft' ? (world?.AIRCRAFT_BUILD_CATALOG || []) : (world?.GROUND_BUILD_CATALOG || []);
+      const entry = catalog.find((c) => (job.kind === 'aircraft' ? c.airKey : c.weaponKey) === job.itemKey && c.owner === job.owner);
+      const defLot = entry?.lotSize || entry?.lot || 12;
+      if (job.lotSize !== undefined) job.lotSize = Math.max(1, Math.min(defLot * 2, Math.round(numOr(job.lotSize, defLot))));
+    });
     (parsed.facilityQueue || []).forEach((job) => {
       if (!job || job.kind !== 'unitFormation') return;
       ['manpower', 'supportManpower', 'skilledNeed', 'mainSkilledNeed', 'supportSkilledNeed']
-        .forEach((k) => { if (job[k] !== undefined) job[k] = nonNeg(job[k]); });
+        .forEach((k) => { if (job[k] !== undefined) job[k] = Math.min(30000, nonNeg(job[k])); });
       ['equipmentFill', 'mainEquipmentFill'].forEach((k) => {
         if (job[k] !== undefined) job[k] = Math.max(0, Math.min(1, numOr(job[k], 1)));
       });
@@ -1261,6 +1277,7 @@
     const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
+    if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) return { ok: false, reason: `${base.short}は地上戦闘中のため起工できません。` };
 
     const eraYear = strategicState.eraYear || 1942;
     // 艦艇カタログ共有は傀儡関係（満州国軍が日本艦級を建造）のみに限定し、同盟国の主力艦建造逆転を防ぐ
@@ -1425,15 +1442,15 @@
         if (k === 'iron' && hasPoolBreakdown) {
           const pools = global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.[owner];
           const ironPaid = paidIronPool || 0, scrapPaid = paidScrapPool || 0;
-          const paidTotal = ironPaid + scrapPaid;
+          const paidTotal = ironPaid + scrapPaid / 2; // 鉄鋼換算（屑鉄2＝鉄鋼1）
           if (pools && paidTotal > 0) {
             const scrapRefund = Math.min(scrapPaid, Math.round(amt * scrapPaid / paidTotal));
-            const ironRefund = Math.min(ironPaid, amt - scrapRefund);
+            const ironRefund = Math.min(ironPaid, Math.max(0, Math.round(amt - scrapRefund / 2)));
             if (ironRefund > 0 && pools.iron) pools.iron.stock = Math.min(pools.iron.cap || Infinity, (pools.iron.stock || 0) + ironRefund);
             if (scrapRefund > 0 && pools.scrapIron) pools.scrapIron.stock = Math.min(pools.scrapIron.cap || Infinity, (pools.scrapIron.stock || 0) + scrapRefund);
             // プールが無い分は拠点へ戻して消滅させない
             const toBase = amt - (pools.iron ? ironRefund : 0) - (pools.scrapIron ? scrapRefund : 0);
-            if (toBase > 0) base.iron = (base.iron || 0) + toBase;
+            if (toBase > 0) addToBaseMax(base, 'iron', toBase);
             refunded.iron = (refunded.iron || 0) + amt - scrapRefund;
             if (scrapRefund > 0) refunded.scrapIron = (refunded.scrapIron || 0) + scrapRefund;
             return;
@@ -1444,7 +1461,7 @@
           const o = global.SolomonStrategicAI?.ensureUkOffmap?.(strategicState);
           const cap = global.SolomonStrategicAI?.UK_OFFMAP?.stockCap?.iron || Infinity;
           if (o) o.stock.iron = Math.min(cap, (o.stock.iron || 0) + amt);
-          else base.iron = (base.iron || 0) + amt;
+          else addToBaseMax(base, 'iron', amt);
           refunded.iron = (refunded.iron || 0) + amt;
           return;
         }
@@ -1452,11 +1469,11 @@
         const pool = k === 'iron' && job.emergencyWay && owner === 'US'
           ? global.SolomonStrategicTrade?.ensureTradePools?.(strategicState)?.US?.iron : null;
         if (pool) pool.stock = Math.min(pool.cap || Infinity, (pool.stock || 0) + amt);
-        else base[k] = (base[k] || 0) + amt;
+        else addToBaseMax(base, k, amt);
         refunded[k] = (refunded[k] || 0) + amt;
       });
       const mt = Math.floor((job.paidMachineTools || 0) * resRate);
-      if (mt > 0) { base.machineTools = (base.machineTools || 0) + mt; refunded.machineTools = mt; }
+      if (mt > 0) { addToBaseMax(base, 'machineTools', mt); refunded.machineTools = mt; }
       syncBaseFuelTotal(base);
     }
     const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
@@ -1793,8 +1810,13 @@
   function turnPhaseFleetMovement(ctx) {
     const { strategicState, logi, world, shipApi, logs, days, nextTurn, playerSide } = ctx;
     (strategicState.fleets || []).forEach((f) => {
+      // 修理・改装は友好港に在泊中のみ進む（洋上・敵地で全回復を受けない）
+      const dockBaseForJob = f.dockedBaseId ? (strategicState.bases || []).find((b) => b.id === f.dockedBaseId) : null;
+      const inRepairPort = Boolean(dockBaseForJob && isFriendly(dockBaseForJob.owner, f.owner)
+        && !dockBaseForJob.riverPort && dockBaseForJob.isPort !== false && (dockBaseForJob.portLv || 0) > 0);
       (f.ships || []).forEach((sh) => {
         if (sh.sunk) return;
+        if (!inRepairPort && (sh.refitJob || sh.repairJob)) return;
         if (sh.refitJob && (sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days)) === 0) {
           const { presetKey: pk, label: lbl, kind } = sh.refitJob, preset = shipApi.REFIT_PRESETS?.[pk];
           if (preset?.convertMap?.[sh.classKey]) {

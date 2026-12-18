@@ -4,7 +4,7 @@
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
   const syncBaseFuelTotal = (b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b);
   const addToBaseMax = (b,k,a) => global.SolomonStrategicEconomy?.addToBaseMax?.(b,k,a);
-  const ensureGarrisonUnit = (base, owner, name, mp) => global.SolomonStrategicEconomy.ensureGarrisonUnit(base, owner, name, mp);
+  const ensureGarrisonUnit = (base, owner, name, mp, strategicState = null) => global.SolomonStrategicEconomy.ensureGarrisonUnit(base, owner, name, mp, strategicState);
   function ensureStrategicStockpile(strategicState) {
     if (!strategicState) return { aircraft: {}, weapons: {} };
     if (!strategicState.stockpile || typeof strategicState.stockpile !== 'object') {
@@ -36,6 +36,7 @@
       if (!['aircraft', 'ground', 'railLocomotive', 'railWagon'].includes(q.kind)) q.kind = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey] ? 'aircraft' : 'ground';
       const lot = Math.floor(Number(q.lotSize));
       q.lotSize = Number.isFinite(lot) && lot > 0 ? lot : (q.kind === 'aircraft' ? 6 : 4);
+      if (q.kind === 'aircraft' || q.kind === 'ground') q.lotSize = Math.min(q.lotSize, 24);
       if (q.kind === 'railLocomotive') q.lotSize = Math.min(q.lotSize, 600);
       if (q.kind === 'railWagon') q.lotSize = Math.min(q.lotSize, 20000);
       q.daysLeft = Number.isFinite(q.daysLeft) ? Math.max(0, q.daysLeft) : (Number.isFinite(q.totalDays) ? Math.max(0, q.totalDays) : 0);
@@ -119,6 +120,9 @@
       ? validateHomelandPoolOp(strategicState, base, kind, itemKey, false, '航空機工場・陸軍工廠の生産発注は日本本土の工業拠点でのみ実施できます。')
       : (base && base.owner === owner ? { ok: true, playerSide: owner } : { ok: false, reason: '自軍拠点ではありません。' });
     if (!chk.ok) return chk;
+    if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, owner)) {
+      return { ok: false, reason: `${base.short}は地上戦闘中のため工場生産を発注できません。` };
+    }
     if ((base.industry?.militaryFactory || 0) <= 0) {
       return { ok: false, reason: `${base.short}には軍需工場施設がありません（京浜・横須賀・中京・大阪・神戸・呉・北九州・佐世保・長崎・舞鶴・室蘭を選択してください）。` };
     }
@@ -330,7 +334,7 @@
       if (!b || !isFriendly(b.owner, job.owner)) return;
       Object.entries(costs || {}).forEach(([k, v]) => {
         const amt = Math.floor((v || 0) * resRate);
-        if (amt > 0) { b[k] = (b[k] || 0) + amt; refunded[k] = (refunded[k] || 0) + amt; }
+        if (amt > 0) { addToBaseMax(b, k, amt); refunded[k] = (refunded[k] || 0) + amt; }
       });
       syncBaseFuelTotal(b);
     });
@@ -412,7 +416,7 @@
 
     const wp = groundApi?.GROUND_WEAPON_TYPES?.[itemKey];
     if (!wp) return { ok: false, reason: '不明な陸戦兵器です。' };
-    const unit = ensureGarrisonUnit(base, chk.playerSide, `${base.short}防衛部隊`, 800);
+    const unit = ensureGarrisonUnit(base, chk.playerSide, `${base.short}防衛部隊`, 800, strategicState);
     const room = Math.max(0, equipUnitCap(unit) - equipHeldTotal(unit));
     if (room <= 0) return { ok: false, reason: `${unit.name}の装備上限に達しています。` };
     const moveCnt = Math.min(chk.avail, room, Math.max(1, countOverride || 4));
@@ -530,7 +534,7 @@
     } else {
       let left = donateCnt;
       if (dstBase) {
-        const u = ensureGarrisonUnit(dstBase, targetSide, `${logi.ownerLabel(targetSide)} 供与装備隊`, 900);
+        const u = ensureGarrisonUnit(dstBase, targetSide, `${logi.ownerLabel(targetSide)} 供与装備隊`, 900, strategicState);
         const cat = global.SolomonGround?.GROUND_WEAPON_TYPES?.[itemKey]?.category;
         const allowed = EQUIP_UNIT_CATEGORIES[cat] || null;
         if (!allowed || allowed.includes(u.category || 'infantry')) {
@@ -628,7 +632,7 @@
           delete eqWp[wk];
         });
       } else {
-        const gUnit = ensureGarrisonUnit(base, fleet.owner, `${base.short}防衛部隊`, 600);
+        const gUnit = ensureGarrisonUnit(base, fleet.owner, `${base.short}防衛部隊`, 600, strategicState);
         wpKeys.forEach((wk) => {
           const cat = groundApi?.GROUND_WEAPON_TYPES?.[wk]?.category;
           const allowed = EQUIP_UNIT_CATEGORIES[cat] || null;
@@ -655,7 +659,7 @@
     return { ok: true, summary: `【輸送機材揚陸】${fleet.short}から${base.short}へ揚陸完了（${unloadedNotes.join('・')}）。` };
   }
 
-  function transferCarrierAirToBase(fleet, base, airKey, count = 6, strategicState = null) {
+  function transferCarrierAirToBase(fleet, base, airKey, count = 6, strategicState = null, actorSide = null) {
     const logi = getLogi(), airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
     if (!fleet || !base || !airApi || !shipApi) return { ok: false, reason: '艦隊または拠点が見つかりません。' };
     if (!isFriendly(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の拠点にのみ補充できます。' };
@@ -678,7 +682,8 @@
     const availOnFleet = (fleet.ships || []).reduce((a, sh) => a + (!sh.sunk ? (sh.airUnits?.[airKey] || 0) : 0), 0);
     if (availOnFleet <= 0) return { ok: false, reason: `${fleet.short}に該当機種が搭載されていません。` };
 
-    const moveCnt = Math.min(availOnFleet, room, Math.max(1, count));
+    const reqCount = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 6;
+    const moveCnt = Math.min(availOnFleet, room, reqCount);
     let rem = moveCnt;
     (fleet.ships || []).forEach((sh) => {
       if (rem <= 0 || sh.sunk || !(sh.airUnits?.[airKey] > 0)) return;

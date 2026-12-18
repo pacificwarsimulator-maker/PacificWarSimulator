@@ -423,21 +423,28 @@ function recoverAirFlights(state, tac) {
 const flights = tac.airFlights || [];
 if (!flights.length) return;
 const tacFleets = [...(tac.fleets || []), ...(tac.withdrawnFleets || [])];
+// 容量・機種・滑走路損傷は戦略側の帰還判定（returnAirToSource）と同じ基準で見る。
+// 溢れた分は squadrons に残り、呼び出し側が戦略側 airFlights へ引き継ぐ。
+const airApi = global.SolomonAircraft;
 const addToBase = (base, squadrons) => {
 if (!base || (base.airbaseLv || 0) <= 0) return false;
+if (airApi?.returnAirToSource) return airApi.returnAirToSource('base', base, squadrons);
 if (!base.airUnits) base.airUnits = {};
-Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) base.airUnits[k] = (base.airUnits[k] || 0) + cnt; });
-return true;
+let room = Math.max(0, (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12)
+  - Object.values(base.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0));
+let all = true;
+Object.entries(squadrons || {}).forEach(([k, cnt]) => {
+  if (cnt <= 0) return;
+  const take = Math.min(cnt, room);
+  if (take > 0) { base.airUnits[k] = (base.airUnits[k] || 0) + take; room -= take; }
+  squadrons[k] = cnt - take; if (squadrons[k] > 0) all = false;
+});
+return all;
 };
 const addToFleet = (fleet, squadrons) => {
-const shipApi = global.SolomonShips;
-const carriers = (fleet?.ships || []).filter((sh) => !sh.sunk && (shipApi?.SHIP_CLASSES?.[sh.classKey]?.airCap || 0) > 0);
-const host = carriers.sort((a, b) => (shipApi.SHIP_CLASSES[b.classKey].airCap || 0) - (shipApi.SHIP_CLASSES[a.classKey].airCap || 0))[0]
-|| (fleet?.ships || []).find((sh) => !sh.sunk && sh.airUnits && Object.keys(sh.airUnits).length);
-if (!host) return false;
-if (!host.airUnits) host.airUnits = {};
-Object.entries(squadrons || {}).forEach(([k, cnt]) => { if (cnt > 0) host.airUnits[k] = (host.airUnits[k] || 0) + cnt; });
-return true;
+if (!fleet) return false;
+if (airApi?.returnAirToSource) return airApi.returnAirToSource('fleet', fleet, squadrons);
+return false;
 };
 flights.forEach((fl) => {
 if (airCount(fl.squadrons) <= 0) return;
@@ -536,6 +543,7 @@ const c = clone(tb);
 convertUnitTimesToStrategic(c, state, timeBaseHour, tacEndTurn);
 const ownerChanged = sb.owner !== c.owner;
 sb.owner = c.owner; sb.knownBy = c.knownBy || sb.knownBy;
+if ('accessOwner' in c) sb.accessOwner = c.accessOwner; else if (ownerChanged) sb.accessOwner = null;
 sb.runwayDamage = c.runwayDamage || 0;
 if (c.airUnits) sb.airUnits = { ...c.airUnits };
 if (c.airStandingOrder) sb.airStandingOrder = c.airStandingOrder; else delete sb.airStandingOrder;

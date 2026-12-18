@@ -317,18 +317,36 @@
       { key: 'water',    needPort: true, batch: 100 }
     ];
 
+    // 軽量化: 需要判定・在庫上限・路線容量はこの処理内で不変のため事前計算する
+    const wantsCache = new Map(), maxStockCache = new Map(), capCache = new Map();
+    const wantsOf = (base, rule) => {
+      const ck = `${base.id}:${rule.key}`;
+      if (wantsCache.has(ck)) return wantsCache.get(ck);
+      const k = rule.key;
+      const v = ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
+        || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3)
+        || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
+             return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
+      wantsCache.set(ck, Boolean(v));
+      return Boolean(v);
+    };
+    const maxStockOf = (base) => {
+      if (!maxStockCache.has(base.id)) maxStockCache.set(base.id, (logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : base.maxStock) || {});
+      return maxStockCache.get(base.id);
+    };
+    const remainingOf = (rw, owner) => {
+      const ck = `${rw.id}:${owner}`;
+      if (!capCache.has(ck)) capCache.set(ck, global.SolomonHistorical?.railRemainingCapacity?.(strategicState, rw, owner) ?? 99999);
+      return capCache.get(ck);
+    };
+
     railways.forEach((rw) => {
       const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
       if (!a || !b || a.owner === 'NEUTRAL' || b.owner === 'NEUTRAL' || !isFriendly(a.owner, b.owner) || (rw.openedYear||0)>(strategicState.eraYear||1935)) return;
 
       flowRules.forEach((rule) => {
         const k = rule.key;
-        const wants = (base) => ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-          || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || (rule.needAir && (base.airbaseLv || 0) >= 3)
-          // 大鉱床試掘の資材（セメント・鉄鋼・軽油）は試掘開始前から拠点へ集める（AI試掘の到達性）
-          || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
-               return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
-        const aWant = wants(a), bWant = wants(b);
+        const aWant = wantsOf(a, rule), bWant = wantsOf(b, rule);
 
         let src = null, dst = null;
         if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
@@ -338,15 +356,15 @@
         // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
         if (!src || !dst || lockedExportPairs.has(`${src.id}:${k}`)) return;
 
-        const maxDst = (logi.getBaseMaxStock ? logi.getBaseMaxStock(dst) : dst.maxStock)?.[k] || 99999;
+        const maxDst = maxStockOf(dst)[k] || 99999;
         // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
         // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
         const srcWant = src === a ? aWant : bWant;
         const diffCap = srcWant ? Math.floor(Math.max(0, (src[k] || 0) - (dst[k] || 0)) / 2) : Infinity;
-        const reserve = Math.min(300, Math.round(((logi.getBaseMaxStock ? logi.getBaseMaxStock(src) : src.maxStock)?.[k] || 0) * 0.15));
+        const reserve = Math.min(300, Math.round((maxStockOf(src)[k] || 0) * 0.15));
         const desired = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, (src[k] || 0) - reserve),
           diffCap, Math.max(0, maxDst - (dst[k] || 0)));
-        const capacityLeft = global.SolomonHistorical?.railRemainingCapacity?.(strategicState, rw, src.owner) ?? 99999;
+        const capacityLeft = remainingOf(rw, src.owner);
         const send = Math.min(desired, capacityLeft);
         // 通知対象は「到着先が実際に不足している（在庫250未満）のに容量で送れない」場合のみ。
         // バッチ上限までの希望量は通常時も容量を超えるため、そのまま数えると常時通知になる。
@@ -370,7 +388,8 @@
           }
         }
         if (send >= 15) {
-          global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw,send,src.owner);
+          const granted = global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw,send,src.owner) ?? send;
+          capCache.set(`${rw.id}:${src.owner}`, Math.max(0, capacityLeft - granted));
           src[k] = Math.max(0, (src[k] || 0) - send);
           dst[k] = (dst[k] || 0) + send;
           syncBaseFuelTotal(src);
@@ -453,7 +472,9 @@
     const pathInfo = findLandTransportPath(strategicState, fromBase.id, toBase.id, playerSide);
     if (!pathInfo) return { ok: false, reason: `${fromBase.short}から${toBase.short}まで支配下の陸路・鉄道網で接続されていません（海路は定期船団を使用してください）。` };
 
-    const resources = Array.isArray(params.resources) && params.resources.length ? params.resources : ['ironOre', 'iron', 'crudeOil'];
+    const validRes = new Set((global.SolomonStrategicWorld?.RESOURCE_TYPES || []).map((r) => r.key));
+    const resources = [...new Set((Array.isArray(params.resources) ? params.resources : []).filter((k) => validRes.has(k)))];
+    if (!resources.length) resources.push('ironOre', 'iron', 'crudeOil');
     const reserveMin = Math.max(0, Math.min(2000, Math.round(Number(params.reserveMin) || 0)));
     const oneWay = Boolean(params.oneWay);
 
