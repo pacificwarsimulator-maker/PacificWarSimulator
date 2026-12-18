@@ -1018,6 +1018,7 @@
   const throughputActive = (base, turn) => Boolean(base) && (base.landingThroughputUsedTurn === turn
     || (base.landingThroughputWindowEndTurn && turn <= base.landingThroughputWindowEndTurn && (base.landingThroughputUsedTurn || 0) <= turn));
   function computeLandingLift(fleet, base, factions = null, turn = 1, extraTroops = null, prepOverride = null) {
+    if (base && base.canLand === false) return { maxLiftMen: 0, beachCap: 0, beachCapTotal: 0, beachUsedMen: 0, prepPoints: 0, liftMul: 0, defenseMul: 1, throughputMul: 0, totalCraft: 0, troopCraftByKey: {}, shipCraft: 0, transportShips: 0, hasAssaultShip: false, escortGunPower: 0, weatherLabel: null, weatherLandingMul: 1, cannotLand: true };
     const aliveShips = getAliveShips(fleet || {});
     const fact = factions?.[fleet?.owner] || null;
     const sum = summarizeFleetShips(fleet || {}, fact);

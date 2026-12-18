@@ -714,6 +714,8 @@
       const fromBase = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId);
       const toBase = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
       if (!fleet || !fromBase || !toBase) { closeConvoyRoute(strategicState, ac); return; }
+      // 端点が河川港・内陸化した航路は運航しない（旧セーブ・拠点分割の防御的再検証）
+      if (fromBase.riverPort || toBase.riverPort || fromBase.isPort === false || toBase.isPort === false || (fromBase.portLv || 0) <= 0 || (toBase.portLv || 0) <= 0) { ac.suspended = true; return; }
 
       if (!isFriendly(fromBase.owner, fleet.owner) || !isFriendly(toBase.owner, fleet.owner)) {
         // 寄港地占領では航路を消さず一時停止し、奪還後に再開する（貨物は艦隊に保持）。

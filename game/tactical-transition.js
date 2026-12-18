@@ -153,7 +153,7 @@ const owners = [...new Set((state.fleets || []).filter((f) => enc.fleetIds.inclu
 return owners.map((owner) => {
 // 自軍・同盟の港湾拠点のうち接触点に最も近いものを後方根拠地とする
 const home = (state.bases || [])
-.filter((b) => (b.owner === owner || logi.isAlliedFaction?.(b.owner, owner)) && (b.portLv || 0) > 0)
+.filter((b) => (b.owner === owner || logi.isAlliedFaction?.(b.owner, owner)) && (b.portLv || 0) > 0 && !b.riverPort && b.isPort !== false)
 .map((b) => ({ b, d: logi.calcNauticalMiles(enc.lat, enc.lon, b.lat, b.lon)}))
 .sort((x, y) => x.d - y.d)[0]?.b;
 // 撤退軸: 敵艦隊重心→自軍艦隊重心の方向。最寄り根拠地がその方向（±90°）に
@@ -497,7 +497,7 @@ delete sf.withdrawnTurn; delete sf.withdrawnZoneId; delete sf.withdrawnDestName;
 delete sf.withdrawnTargetBaseId; delete sf.withdrawReason;
 // 離脱艦隊は離脱海域に残さず、目標基地へ入港させる
 const targetBase = withdrawnIds.has(tf.id) && tf.withdrawnTargetBaseId ? stateBaseById.get(tf.withdrawnTargetBaseId) : null;
-if (targetBase && (targetBase.owner === sf.owner || logi.isAlliedFaction?.(targetBase.owner, sf.owner)) && (targetBase.portLv || 0) > 0) {
+if (targetBase && (targetBase.owner === sf.owner || logi.isAlliedFaction?.(targetBase.owner, sf.owner)) && (targetBase.portLv || 0) > 0 && !targetBase.riverPort && targetBase.isPort !== false) {
 sf.lat = targetBase.lat; sf.lon = targetBase.lon;
 sf.dockedBaseId = targetBase.id;
 sf.strategicZoneId = targetBase.zoneId || c.strategicZoneId || sf.strategicZoneId;

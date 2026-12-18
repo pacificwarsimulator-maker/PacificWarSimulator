@@ -637,7 +637,7 @@ h.diplomacyMigrationDone=true;
 (state.bases||[]).forEach((base)=>{
 if (base.security==null) base.security=base.owner==='JP'&&['beiping','shanghai','nanjing','wuhan','guangzhou'].includes(base.id)?45:70;
 if (base.occupationResistance==null) base.occupationResistance=base.owner==='JP'?35:0;
-if (base.riverPort) base.beachThroughput=0; else if (base.beachThroughput==null) base.beachThroughput=Math.round(650+(base.portLv||0)*260);
+if (base.riverPort||base.canLand===false||(base.portLv||0)<=0) base.beachThroughput=0; else if (base.beachThroughput==null) base.beachThroughput=Math.round(650+(base.portLv||0)*260);
 if (base.runwayLength==null) base.runwayLength=(base.airbaseLv||0)*450;
 (base.groundUnits||[]).forEach((u)=>assignUnitTemplate(u,base));
 });
@@ -916,7 +916,7 @@ logs.push('南京政権が樹立され、占領地統治と資源徴収が改善
 } else if (id==='northern_indochina') {
 h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,2);changeRelation(state,p,-25);});
-['hanoi','haiphong','zhanjiang','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
+['hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
 setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:'ally'});
@@ -928,7 +928,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','cam_ranh','phnom_penh','zhanjiang','da_nang','hanoi','haiphong','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
+['saigon','cam_ranh','phnom_penh','da_nang','hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});

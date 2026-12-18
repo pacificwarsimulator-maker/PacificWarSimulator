@@ -1631,7 +1631,7 @@ try {
     globalThis.SolomonHistorical.applyDecision(stA, 'southern_indochina', true, []);
     const aById = new Map(stA.bases.map((b) => [b.id, b]));
     check('南方監査: タイ通行・南部仏印の使用権が新拠点へ及ぶ',
-      ['chiang_mai','khorat','hat_yai','kanchanaburi','da_nang','vientiane'].every((id) => aById.get(id).accessOwner === 'JP'));
+      ['chiang_mai','khorat','hat_yai','kanchanaburi','da_nang'].every((id) => aById.get(id).accessOwner === 'JP') && !aById.get('vientiane').accessOwner);
   }
   {
     const savedOld = JSON.parse(api.exportStrategicSaveData(st));
@@ -3062,7 +3062,7 @@ try {
     && st.fleets.find((f) => f.owner === 'FR')?.dockedBaseId === 'cam_ranh');
   check('仏印分割: 兵力・装備・工業・産出係数は総量不変、人口は史実是正',
     mp('hanoi') + mp('haiphong') === 11000 && mp('saigon') + mp('cam_ranh') === 6800
-    && eq('hanoi', 'fr_rifle_set') + eq('haiphong', 'fr_rifle_set') === 30 && eq('haiphong', 'fr_138_coastal') === 4
+    && eq('hanoi', 'fr_rifle_set') + eq('haiphong', 'fr_rifle_set') === 30 && eq('haiphong', 'fr_138_coastal') === 2 && eq('cam_ranh', 'fr_138_coastal') === 2
     && eq('saigon', 'fr_rifle_set') + eq('cam_ranh', 'fr_rifle_set') === 24 && eq('saigon', 'fr_240_coastal') === 3
     && ['hanoi','haiphong','saigon','cam_ranh'].reduce((a, id) => a + Object.values(byId.get(id).industry).reduce((x, y) => x + y, 0), 0) === 3
     && byId.get('hanoi').population + byId.get('haiphong').population === 22
@@ -3082,8 +3082,9 @@ try {
     globalThis.SolomonHistorical.applyDecision(stA, 'southern_indochina', true, []);
     const aById = new Map(stA.bases.map((b) => [b.id, b]));
     check('仏印分割: 援蒋ルートと南北仏印進駐が新拠点へ接続する',
-      aid.chokepointIds.join(',') === 'haiphong,hanoi' && aid.pathNodeIds.join(',') === 'haiphong,hanoi,kunming,chongqing'
-      && ['hanoi','haiphong','saigon','cam_ranh'].every((id) => aById.get(id).accessOwner === 'JP'));
+      aid.endYear === 1940 && aid.endMonth === 6 && aid.chokepointIds.join(',') === 'haiphong,hanoi' && aid.pathNodeIds.join(',') === 'haiphong,hanoi,kunming,chongqing'
+      && ['hanoi','haiphong','saigon','cam_ranh'].every((id) => aById.get(id).accessOwner === 'JP')
+      && !['zhanjiang','vientiane','luang_prabang'].some((id) => aById.get(id).accessOwner === 'JP'));
   }
   // 旧セーブ: 集約座標・セメント・使用権・停泊艦隊・旧直通路線・港湾工事を持たせて復元する
   const savedOld = JSON.parse(api.exportStrategicSaveData(st));
@@ -3091,7 +3092,7 @@ try {
   const oldHanoi = savedOld.bases.find((b) => b.id === 'hanoi');
   oldHanoi.lat = 20.84; oldHanoi.lon = 106.78; oldHanoi.portLv = 3; oldHanoi.industry.cementPlant = 2; oldHanoi.accessOwner = 'JP'; oldHanoi.groundUnits[0].manpower += 3000;
   const oldSaigon = savedOld.bases.find((b) => b.id === 'saigon');
-  oldSaigon.lat = 11.88; oldSaigon.lon = 109.25; oldSaigon.accessOwner = 'JP'; oldSaigon.airbaseLv = 3; oldSaigon.groundUnits[0].manpower += 800;
+  oldSaigon.lat = 11.88; oldSaigon.lon = 109.25; oldSaigon.accessOwner = 'JP'; oldSaigon.airbaseLv = 3; oldSaigon.groundUnits[0].manpower += 400;
   savedOld.historical = savedOld.historical || {}; savedOld.historical.flags = { ...(savedOld.historical.flags || {}), northernIndochina: true, southernIndochina: true };
   savedOld.historical.railways = { ...(savedOld.historical.railways || {}), 'da_nang|saigon': { condition: 57, capacityMul: 1, doubleTrack: false, gauge: 'metre', kind: 'railway' } };
   savedOld.facilityQueue = [...(savedOld.facilityQueue || []), { id: 'old_hanoi_port_exp', kind: 'baseExpansion', expansionKind: 'port', baseId: 'hanoi', baseShort: 'ハイフォン', owner: 'FR', targetLv: 4, daysLeft: 30, totalDays: 30 }, { id: 'old_saigon_port_exp', kind: 'baseExpansion', expansionKind: 'port', baseId: 'saigon', baseShort: 'カムラン湾', owner: 'FR', targetLv: 5, daysLeft: 30, totalDays: 30 }, { id: 'old_cement_fac', kind: 'facility', facilityKey: 'cementPlant', baseId: 'hanoi', baseShort: 'ハイフォン', owner: 'FR', daysLeft: 30, totalDays: 30 }];
@@ -3116,6 +3117,44 @@ try {
   // 現行セーブで消した使用権は再読込で復活しない
   delete rById.get('haiphong').accessOwner; delete rById.get('cam_ranh').accessOwner;
   const restored2 = api.importStrategicSaveData(api.exportStrategicSaveData(restored));
+  // 監査回帰: 占領・駐留中の旧セーブで他国部隊を削らずFR守備・使用権を復活させない
+  {
+    const occ = JSON.parse(api.exportStrategicSaveData(st));
+    occ.bases = occ.bases.filter((b) => !['haiphong', 'cam_ranh'].includes(b.id));
+    occ.eraYear = 1941;
+    const oh = occ.bases.find((b) => b.id === 'hanoi');
+    oh.owner = 'JP'; oh.groundUnits = [{ id: 'jp_occ', owner: 'JP', name: '占領部隊', category: 'infantry', manpower: 12000, orgPct: 90, equipment: {}, initialGarrison: true }];
+    delete oh.accessOwner;
+    const os = occ.bases.find((b) => b.id === 'saigon');
+    os.groundUnits[0].manpower += 400; delete os.accessOwner;
+    occ.historical = occ.historical || {}; occ.historical.flags = { ...(occ.historical.flags || {}), northernIndochina: true, southernIndochina: true };
+    const ro = api.importStrategicSaveData(JSON.stringify(occ));
+    const roBy = new Map(ro.bases.map((b) => [b.id, b]));
+    const roMp = (id) => (roBy.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    check('仏印分割監査: 占領旧セーブで新拠点が占領側へ追随し他国部隊・喪失使用権が壊れない',
+      roBy.get('haiphong').owner === 'JP' && roMp('haiphong') === 0 && !roBy.get('haiphong').accessOwner
+      && roMp('hanoi') === 12000
+      && roBy.get('cam_ranh').owner === 'FR' && !roBy.get('cam_ranh').accessOwner);
+    // 装備・定員の純増防止（通常移行・進行年）
+    const eqTot = (id, k) => (rById.get(id).groundUnits || []).reduce((a, u) => a + (u.equipment?.[k] || 0), 0);
+    check('仏印分割監査: 旧セーブ移行で沿岸砲・小銃が二重化しない',
+      eqTot('hanoi', 'fr_138_coastal') + eqTot('haiphong', 'fr_138_coastal') <= 4
+      && eqTot('saigon', 'fr_rifle_set') + eqTot('cam_ranh', 'fr_rifle_set') <= 24);
+  }
+  // 監査回帰: 河川港・内陸への揚陸量ゼロとハイフォン―湛江航路の迂回解消
+  {
+    const fleet = st.fleets.find((f) => f.owner === 'FR');
+    const liftH = globalThis.SolomonShips.computeLandingLift(fleet, byId.get('hanoi'), st.factions, 1);
+    const liftS = globalThis.SolomonShips.computeLandingLift(fleet, byId.get('saigon'), st.factions, 1);
+    const hp = byId.get('haiphong'), zj = byId.get('zhanjiang');
+    const wp = globalThis.SolomonSeaRoute.buildSeaWaypoints([hp.lat, hp.lon], [zj.lat, zj.lon]);
+    let seaLen = 0; const pts = [[hp.lat, hp.lon], ...wp];
+    for (let i = 1; i < pts.length; i++) seaLen += globalThis.SolomonLogistics.calcNauticalMiles(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]);
+    const stored = hp.routes.find((r) => r.to === 'zhanjiang')?.nm || 0;
+    check('仏印分割監査: 上陸不可拠点の揚陸量がゼロで湛江航路が大迂回しない',
+      liftH.maxLiftMen === 0 && liftS.maxLiftMen === 0 && stored > 0 && seaLen < stored * 1.6,
+      `lift=${liftH.maxLiftMen}/${liftS.maxLiftMen} sea=${Math.round(seaLen)} stored=${stored}`);
+  }
   check('仏印分割: 現行セーブの使用権削除が再読込で復活しない',
     !restored2.bases.find((b) => b.id === 'haiphong').accessOwner && !restored2.bases.find((b) => b.id === 'cam_ranh').accessOwner);
 } catch (e) { check('仏印分割回帰', false, e.stack); }

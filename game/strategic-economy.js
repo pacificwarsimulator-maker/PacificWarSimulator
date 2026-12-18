@@ -320,9 +320,9 @@
         recalculateBaseIndustrialCapacity(hn);
       }
       // 旧集約拠点の港湾拡張工事は外港側へ移す（飛行場拡張はハノイに残す）
-      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; q.targetLv = Math.max(4, oldHanoiPortLv + 1); } });
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; q.targetLv = Math.max(4, oldHanoiPortLv + 1); if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); } });
       // セメント工場の建設工事も実地ハイフォンへ移す
-      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === 'cementPlant' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; } });
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === 'cementPlant' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; const hpLv = (freshMap.get('haiphong')?.industry?.cementPlant || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${hpLv}`); } });
       // 完了済みの港湾拡張（旧ハノイ港Lv4以上）はハイフォンへ引き継ぐ
       const hpFresh = freshMap.get('haiphong');
       if (hpFresh && oldHanoiPortLv > (hpFresh.portLv || 0)) hpFresh.portLv = oldHanoiPortLv;
@@ -331,7 +331,10 @@
     if (!existingIds.has('cam_ranh')) {
       const sg = st.bases.find((x) => x.id === 'saigon');
       if (sg && (sg.airbaseLv || 0) > 0) sg.airbaseLv -= 1;
-      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'saigon') { q.baseId = 'cam_ranh'; q.baseShort = 'カムラン湾'; q.targetLv = 3; } });
+      (st.facilityQueue || []).forEach((q) => {
+        if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'saigon') { q.baseId = 'cam_ranh'; q.baseShort = 'カムラン湾'; q.targetLv = 3; if (q.label) q.label = q.label.replace(/Lv\.\d+/, 'Lv.3'); }
+        else if (q.kind === 'baseExpansion' && q.expansionKind === 'airfield' && q.baseId === 'saigon' && sg) { q.targetLv = (sg.airbaseLv || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${q.targetLv}`); }
+      });
     }
     // 仏印分割: 自動船団の端点を内陸・河川港から外港へ付け替える（旧セーブのみ）
     (st.autoConvoys || []).forEach((ac) => {
@@ -368,14 +371,44 @@
         const freshNew = freshMap.get(newId);
         if (freshNew) {
           const era = st.eraYear || 1935, gScale = era >= 1937 ? 0.5 : 1, sScale = era >= 1937 ? 0.4 : 1;
-          let deduct = Math.round((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
-          (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
+          // 集約側が占領等で所有者を変えている場合は新拠点も追随させ、旧所有者の守備・使用権を復活させない
+          // （初期定義で所有者が異なる分割ペアは対象外）
+          if (agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
+            freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
+            delete freshNew.airStandingOrder; delete freshNew.accessOwner;
+          }
+          // 進行年圧縮では定員も同率で圧縮し、守備成長の到達定員が純増しないようにする
+          if (gScale < 1) (freshNew.groundUnits || []).forEach((u) => {
+            if (u.establishment) u.establishment = Math.round(u.establishment * gScale);
+            if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
+          });
+          let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
+          // 差引は同国の初期守備のみ（駐留・占領中の他国部隊から引かない）
+          (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && u.owner === freshNew.owner).sort((a, b) => (b.manpower || 0) - (a.manpower || 0)).forEach((u) => {
             const take = Math.min(deduct, u.manpower || 0); u.manpower -= take; deduct -= take;
             if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take);
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.max(0, u.garrisonBaseEst - take);
             else if (take > 0) u.garrisonBaseEst = u.establishment || u.manpower || 0;
           });
           agg.groundUnits = (agg.groundUnits || []).filter((u) => (u.manpower || 0) > 0 || u.initialGarrison === false);
+          // 装備も集約側初期守備から新拠点分を差し引く（沿岸砲等の二重化防止。不足分は新拠点側を圧縮）
+          {
+            const equipWant = {};
+            (freshNew.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([k, v]) => { equipWant[k] = (equipWant[k] || 0) + v; }));
+            Object.entries(equipWant).forEach(([k, want]) => {
+              let rest = want;
+              (agg.groundUnits || []).filter((u) => u.initialGarrison !== false && u.owner === freshNew.owner).forEach((u) => {
+                if (rest <= 0 || !u.equipment?.[k]) return;
+                const take = Math.min(rest, u.equipment[k]); u.equipment[k] -= take; rest -= take;
+                if (u.equipment[k] <= 0) delete u.equipment[k];
+              });
+              if (rest > 0) (freshNew.groundUnits || []).forEach((u) => {
+                if (rest <= 0 || !u.equipment?.[k]) return;
+                const take = Math.min(rest, u.equipment[k]); u.equipment[k] -= take; rest -= take;
+                if (u.equipment[k] <= 0) delete u.equipment[k];
+              });
+            });
+          }
           // 集約側が枯渇している場合は不足分だけ補完側の守備を圧縮し純増を防ぐ
           if (deduct > 0) { let short = Math.ceil(deduct / gScale); (freshNew.groundUnits || []).forEach((u) => { const take = Math.min(short, u.manpower || 0); u.manpower -= take; short -= take; if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take); }); freshNew.groundUnits = (freshNew.groundUnits || []).filter((u) => (u.manpower || 0) > 0); }
           Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { const want = Math.round(v * sScale), have = agg.airUnits?.[k] || 0, take = Math.min(have, want); if (agg.airUnits?.[k]) agg.airUnits[k] = have - take; if (want > take) freshNew.airUnits[k] = Math.max(0, v - Math.ceil((want - take) / sScale)); });
@@ -463,7 +496,7 @@
       [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina]].forEach(([newId, aggId, progressed]) => {
         if (existingIds.has(newId)) return; // 現行セーブで消した使用権を復活させない
         const nb = byId.get(newId), agg = byId.get(aggId);
-        if (nb && agg && nb.owner === 'FR' && (progressed || agg.accessOwner === 'JP')) nb.accessOwner = 'JP';
+        if (nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 喪失した使用権をフラグだけで復活させない
       });
       (st.fleets || []).forEach((f) => {
         // 内陸ハノイ・河川港サイゴンへ海洋艦隊は停泊できないため外港へ移す

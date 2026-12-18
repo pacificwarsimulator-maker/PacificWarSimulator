@@ -437,7 +437,7 @@
     ['hong_kong', '香港・九龍軍港', '香港', 'UK', 22.28, 114.17, 'zone_south_china_sea', 2, 'medium_island', 'airfield', 3, 4, true, [110, 135, 140, 130, 120], ['takao_tw', 'fuzhou', 'guangzhou', 'haiphong', 'manila'], { refinery: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [120, 160, 240, 190, 80], ['shanghai', 'naha', 'fuzhou', 'hong_kong', 'manila', 'saipan'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
     // 仏印分割（297→299）: 既存IDは都市側へ移し、新規IDは旧集約座標の外港・泊地を担う
-    ['hanoi', 'ハノイ（仏領インドシナ総督府・トンキン師団司令部）', 'ハノイ', 'FR', 21.03, 105.85, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 0, false, [45, 55, 95, 80, 15], [], { ironMine: 1 }],
+    ['hanoi', 'ハノイ（仏領インドシナ総督府・トンキン師団司令部）', 'ハノイ', 'FR', 21.03, 105.85, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 0, false, [45, 55, 95, 80, 15], [], { civilianFactory: 1 }],
     ['haiphong', 'ハイフォン（トンキン外港・滇越鉄道海側終点）', 'ハイフォン', 'FR', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 3, false, [35, 35, 65, 60, 25], ['hong_kong', 'guangzhou', 'zhanjiang', 'da_nang', 'cam_ranh'], { cementPlant: 1 }],
     ['saigon', 'サイゴン・チョロン（コーチシナ都・サイゴン川河川港）', 'サイゴン', 'FR', 10.78, 106.70, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [35, 35, 50, 40, 25], ['bangkok', 'singapore', 'cam_ranh'], { civilianFactory: 1 }],
     ['cam_ranh', 'カムラン湾（バーニョイ泊地・潜水艦基地）', 'カムラン湾', 'FR', 11.88, 109.25, 'zone_south_china_sea', 3, 'major_island', 'seaplane', 1, 2, false, [15, 15, 20, 20, 15], ['haiphong', 'da_nang', 'saigon', 'singapore', 'manila'], {}],
@@ -596,7 +596,7 @@
     'kamaishi|ominato':[[39.39,141.12],[39.7,141.15],[40.4,141.1],[40.85,141.3],[41.05,141.35],[41.2,141.15]],
     'bangkok|prachuap':[[13.82,100.06],[13.53,99.81],[13.11,99.94],[12.57,99.96]], 'prachuap|chumphon':[[11,99.35]], 'chumphon|hat_yai':[[9.8,98.95],[9.14,99.3],[8.17,99.68],[7.62,100.07]], 'hat_yai|songkhla':[[7.1,100.55]], 'kota_bharu|kuala_lumpur':[[5.6,102.0],[4.9,102.0],[4.2,101.9],[3.6,101.8]], 'hat_yai|ipoh':[[6.5,100.4],[5.4,100.6]], 'ipoh|kuala_lumpur':[[3.8,101.4]], 'kuala_lumpur|singapore':[[2.2,102.3],[1.8,103.4]],
     'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|phnom_penh':[[13.7,101.4],[13.1,102.6],[13.1,103.2],[12.2,104.0]], 'phnom_penh|saigon':[[11.2,105.6],[11.0,106.7]], 'chiang_mai|lashio':[[19.9,99.8],[20.45,99.9],[21.3,99.6],[22.0,98.2]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|mandalay':[[20.1,96.0]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
-    'hanoi|da_nang':[[21.03,105.85],[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|cam_ranh':[[15.12,108.8],[14.3,109.0],[13.77,109.2],[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.35,107.07]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.4,120.4]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.4,94.7],[22.1,95.4]], 'yenangyaung|toungoo':[[20.84,95.13],[20.0,95.53],[19.74,96.21]],
+    'hanoi|da_nang':[[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|cam_ranh':[[15.12,108.8],[14.3,109.0],[13.77,109.2],[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.95,106.82]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.4,120.4]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.4,94.7],[22.1,95.4]], 'yenangyaung|toungoo':[[20.84,95.13],[20.0,95.53],[19.74,96.21]],
     'guangzhou|shantou':[[23.4,114.5],[23.2,115.6]],
     'nanning|hanoi':[[21.9,107.0],[21.5,106.8]],
     'hanoi|kunming':[[21.8,105.8],[22.5,104.2],[23.4,103.2],[24.2,102.7]],
@@ -691,10 +691,10 @@
     },
     {
       id: 'aid_indochina',
-      name: '仏印ルート（滇越鉄道・鎮南関線）',
+      name: '仏印ルート（滇越鉄道）',
       short: '仏印ルート',
       startYear: 1937, startMonth: 10,
-      endYear: 1940, endMonth: 9,
+      endYear: 1940, endMonth: 6,
       initiallyKnown: false,
       autoRevealYear: 1938, autoRevealMonth: 11,
       chokepointIds: ['haiphong', 'hanoi'],
@@ -702,7 +702,7 @@
       pathNodeIds: ['haiphong', 'hanoi', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 95, heavyOil: 40, diesel: 30, iron: 45 },
       airSupportChance: 0.10, // 供与機種は procurement 定義（routes）から自動生成
-      desc: '仏領インドシナ（ハイフォン港・ハノイ）から滇越鉄道で昆明へ流入する補給路。北部仏印進駐（1940年9月）で遮断。'
+      desc: '仏領インドシナ（ハイフォン港・ハノイ）から滇越鉄道で昆明へ流入する補給路。1940年6月の輸送停止で遮断（北部仏印進駐はその追認）。'
     },
     {
       id: 'aid_burma_road',
@@ -1318,9 +1318,9 @@
           sorong: [{ id: 'knil_sorong', name: 'KNIL ソロン小守備隊', owner: 'NL', category: 'infantry', manpower: 150, orgPct: 85, equipment: {} }],
           // 仏印軍は1939年初頭約30,000（歩兵29個大隊）。地図拠点へ25,000を集約し、トンキン・コーチシナへ重心を置く
           hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハノイ司令部・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { fr_rifle_set: 22, fr_fm2429: 17, fr_hotchkiss_m1914: 10, fr_81_mortar: 12, fr_75_mountain: 10, fr_105_mountain: 6, fr_renault_ft: 6, fr_white_laffly: 4, horse: 30, truck: 12 } }],
-          haiphong: [{ id: 'fr_haiphong_garrison', name: '仏印軍 ハイフォン要港守備隊（沿岸砲群含む）', owner: 'FR', category: 'infantry', manpower: 3000, orgPct: 92, equipment: { fr_rifle_set: 8, fr_fm2429: 7, fr_hotchkiss_m1914: 4, fr_81_mortar: 4, fr_75_mountain: 4, fr_105_mountain: 2, fr_138_coastal: 4, horse: 10, truck: 4 } }],
-          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ師団（サイゴン司令部）', owner: 'FR', category: 'infantry', manpower: 6000, orgPct: 92, equipment: { fr_rifle_set: 21, fr_fm2429: 16, fr_hotchkiss_m1914: 10, fr_81_mortar: 10, fr_75_mountain: 8, fr_75_m1897: 7, fr_240_coastal: 3, fr_renault_ft: 6, fr_white_laffly: 4, horse: 26, truck: 14 } }],
-          cam_ranh: [{ id: 'fr_cam_ranh_garrison', name: '仏印軍 カムラン湾泊地守備隊', owner: 'FR', category: 'infantry', manpower: 800, orgPct: 90, equipment: { fr_rifle_set: 3, fr_fm2429: 2, fr_hotchkiss_m1914: 2, fr_81_mortar: 2, fr_75_mountain: 2, fr_75_m1897: 1, horse: 4, truck: 2 } }],
+          haiphong: [{ id: 'fr_haiphong_garrison', name: '仏印軍 ハイフォン要港守備隊（沿岸砲群含む）', owner: 'FR', category: 'infantry', manpower: 3000, orgPct: 92, equipment: { fr_rifle_set: 8, fr_fm2429: 7, fr_hotchkiss_m1914: 4, fr_81_mortar: 4, fr_75_mountain: 4, fr_105_mountain: 2, fr_138_coastal: 2, horse: 10, truck: 4 } }],
+          saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ師団（サイゴン司令部）', owner: 'FR', category: 'infantry', manpower: 6400, orgPct: 92, equipment: { fr_rifle_set: 21, fr_fm2429: 16, fr_hotchkiss_m1914: 10, fr_81_mortar: 10, fr_75_mountain: 8, fr_75_m1897: 7, fr_240_coastal: 3, fr_renault_ft: 6, fr_white_laffly: 4, horse: 26, truck: 14 } }],
+          cam_ranh: [{ id: 'fr_cam_ranh_garrison', name: '仏印軍 カムラン湾泊地守備隊', owner: 'FR', category: 'infantry', manpower: 400, orgPct: 90, equipment: { fr_rifle_set: 3, fr_fm2429: 2, fr_hotchkiss_m1914: 2, fr_81_mortar: 2, fr_75_mountain: 2, fr_75_m1897: 1, fr_138_coastal: 2, horse: 4, truck: 2 } }],
           phnom_penh: [{ id: 'fr_cambodia_bde', name: '仏印軍 カンボジア守備隊（プノンペン）', owner: 'FR', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { fr_rifle_set: 8, fr_fm2429: 6, fr_hotchkiss_m1914: 4, fr_65_mountain: 4, horse: 20 } }],
           da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3500, orgPct: 90, equipment: { fr_rifle_set: 12, fr_fm2429: 10, fr_hotchkiss_m1914: 6, fr_65_mountain: 6, horse: 20 } }],
           vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { fr_rifle_set: 6, fr_fm2429: 5, fr_65_mountain: 4, horse: 20 } }],
