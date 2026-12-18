@@ -169,12 +169,14 @@
     const freshBases = world.createStrategicBases(st.scenarioId || 'long_1935_01_01');
     const freshMap = new Map(freshBases.map((fb) => [fb.id, fb]));
     const existingIds = new Set(st.bases.map((b) => b.id));
+    const oldHanoiPortLv = st.bases.find((b) => b.id === 'hanoi')?.portLv || 0; // 内陸化クランプ前に旧集約港Lvを保持
 
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
         ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
-          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort'].includes(k)) b[k] = ref[k];
+          // 仏印分割で既存IDが都市側へ移るため、hanoi/saigonの座標は旧セーブでも現行定義へ寄せる
+          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort'].includes(k) || (['hanoi', 'saigon'].includes(b.id) && ['lat', 'lon'].includes(k))) b[k] = ref[k];
         });
         b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
         // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
@@ -195,8 +197,8 @@
         if (!Array.isArray(b.routes)) b.routes = [];
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
-        ref.routes.forEach((rt) => { if (!b.routes.some((x) => x.to === rt.to)) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); });
-        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
+        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, waypoints: [...(rt.waypoints || [])] }); });
+        if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
@@ -250,7 +252,7 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|saigon'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|dali','dali|kunming'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|cam_ranh','cam_ranh|saigon'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
@@ -307,6 +309,40 @@
         recalculateBaseIndustrialCapacity(rg);
       }
     }
+    // 仏印分割: ハイフォン・セメント工場はハノイ集約から実地へ移転（総量不変、投資超過分はハノイに残る）
+    if (!existingIds.has('haiphong')) {
+      const hn = st.bases.find((x) => x.id === 'hanoi');
+      if (hn?.industry && (hn.industry.cementPlant || 0) > 0) {
+        hn.industry.cementPlant -= 1;
+        const dmg = hn.industryDamage?.cementPlant || 0;
+        if (dmg > 0) { const move = Math.min(dmg, 1); hn.industryDamage.cementPlant = dmg - move; const hp = freshMap.get('haiphong'); if (hp) { hp.industryDamage = hp.industryDamage || {}; hp.industryDamage.cementPlant = (hp.industryDamage.cementPlant || 0) + move; } }
+        if (hn.resourceCaps?.cementPlant) hn.resourceCaps.cementPlant = hn.industry.cementPlant;
+        recalculateBaseIndustrialCapacity(hn);
+      }
+      // 旧集約拠点の港湾拡張工事は外港側へ移す（飛行場拡張はハノイに残す）
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; q.targetLv = Math.max(4, oldHanoiPortLv + 1); } });
+      // セメント工場の建設工事も実地ハイフォンへ移す
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === 'cementPlant' && q.baseId === 'hanoi') { q.baseId = 'haiphong'; q.baseShort = 'ハイフォン'; } });
+      // 完了済みの港湾拡張（旧ハノイ港Lv4以上）はハイフォンへ引き継ぐ
+      const hpFresh = freshMap.get('haiphong');
+      if (hpFresh && oldHanoiPortLv > (hpFresh.portLv || 0)) hpFresh.portLv = oldHanoiPortLv;
+    }
+    // 仏印分割: 旧サイゴン飛行場Lv3はサイゴン2+カムラン湾1へ分割し純増を防ぐ。港湾拡張工事はカムラン湾へ移す
+    if (!existingIds.has('cam_ranh')) {
+      const sg = st.bases.find((x) => x.id === 'saigon');
+      if (sg && (sg.airbaseLv || 0) > 0) sg.airbaseLv -= 1;
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'baseExpansion' && q.expansionKind === 'port' && q.baseId === 'saigon') { q.baseId = 'cam_ranh'; q.baseShort = 'カムラン湾'; q.targetLv = 3; } });
+    }
+    // 仏印分割: 自動船団の端点を内陸・河川港から外港へ付け替える（旧セーブのみ）
+    (st.autoConvoys || []).forEach((ac) => {
+      if (!existingIds.has('haiphong')) { if (ac.fromBaseId === 'hanoi') ac.fromBaseId = 'haiphong'; if (ac.toBaseId === 'hanoi') ac.toBaseId = 'haiphong'; }
+      if (!existingIds.has('cam_ranh')) { if (ac.fromBaseId === 'saigon') ac.fromBaseId = 'cam_ranh'; if (ac.toBaseId === 'saigon') ac.toBaseId = 'cam_ranh'; }
+    });
+    // 工事キューの表示名・鉄道工事の対象拠点を現行定義へ追随させる
+    (st.facilityQueue || []).forEach((q) => {
+      if (q.baseId && freshMap.has(q.baseId)) q.baseShort = freshMap.get(q.baseId).short;
+      if (q.railwayId === 'da_nang|cam_ranh' && q.targetBaseId === 'saigon') q.targetBaseId = 'cam_ranh';
+    });
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
@@ -318,7 +354,9 @@
       ['phnom_penh', 'saigon', true], ['kota_bharu', 'kuala_lumpur', true], ['songkhla', 'hat_yai', true], ['prachuap', 'bangkok', true], ['chumphon', 'bangkok', true], ['akyab', 'rangoon', true], ['clark', 'manila', true], ['lingayen', 'manila', true], ['kendari', 'makassar', true], ['pontianak', 'banjarmasin', true],
       // 第2段階20件（イェナンジャウン油田は上の移行で総量を合わせ、工業は保持する）
       ['sarmi_wakde', 'sorong', true], ['aitape', 'wewak', true], ['finschhafen', 'lae', true], ['kiriwina', 'milne_bay', true], ['merauke', 'kupang', true], ['green_island', 'bougainville', true], ['emirau', 'kavieng', true], ['vella_lavella', 'new_georgia', true], ['abemama', 'tarawa', true], ['peleliu', 'palau', true],
-      ['yenangyaung', 'rangoon', true], ['pekanbaru', 'medan', true], ['kalewa', 'mandalay', true], ['kuantan', 'kuala_lumpur', true], ['pattani', 'bangkok', true], ['tavoy', 'moulmein', true], ['aparri', 'manila', true], ['tacloban', 'cebu', true], ['semarang', 'jakarta', true], ['bali', 'soerabaja', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['yenangyaung', 'rangoon', true], ['pekanbaru', 'medan', true], ['kalewa', 'mandalay', true], ['kuantan', 'kuala_lumpur', true], ['pattani', 'bangkok', true], ['tavoy', 'moulmein', true], ['aparri', 'manila', true], ['tacloban', 'cebu', true], ['semarang', 'jakarta', true], ['bali', 'soerabaja', true],
+      // 仏印分割2件（セメント工場移転は上の移行で総量を合わせ、工業は保持する）
+      ['haiphong', 'hanoi', true], ['cam_ranh', 'saigon', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -417,6 +455,22 @@
       });
     } else {
       missingBases.forEach((fb) => st.bases.push(fb));
+    }
+    // 仏印分割: 進駐済みセーブでは使用権を新拠点へ継承し、旧ハノイ停泊艦隊は外港ハイフォンへ移す
+    {
+      const byId = new Map(st.bases.map((b) => [b.id, b]));
+      const flags = st.historical?.flags || {};
+      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina]].forEach(([newId, aggId, progressed]) => {
+        if (existingIds.has(newId)) return; // 現行セーブで消した使用権を復活させない
+        const nb = byId.get(newId), agg = byId.get(aggId);
+        if (nb && agg && nb.owner === 'FR' && (progressed || agg.accessOwner === 'JP')) nb.accessOwner = 'JP';
+      });
+      (st.fleets || []).forEach((f) => {
+        // 内陸ハノイ・河川港サイゴンへ海洋艦隊は停泊できないため外港へ移す
+        const moveTo = f.dockedBaseId === 'hanoi' ? 'haiphong' : f.dockedBaseId === 'saigon' ? 'cam_ranh' : null;
+        if (moveTo && byId.has(moveTo)) { const b = byId.get(moveTo); f.dockedBaseId = moveTo; f.lat = b.lat; f.lon = b.lon; }
+        else if (f.dockedBaseId && byId.has(f.dockedBaseId) && ['haiphong', 'cam_ranh'].includes(f.dockedBaseId)) { const b = byId.get(f.dockedBaseId); f.lat = b.lat; f.lon = b.lon; }
+      });
     }
     // 第2段階: ミナス潜在鉱床はパレンバン（batavia）集約からペカンバル実地へ移転。旧セーブで発見済みなら発見状態・油田超過分・上限・試掘キューを移し二重発見を防ぐ
     {

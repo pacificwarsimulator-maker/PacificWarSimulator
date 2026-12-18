@@ -916,7 +916,7 @@ logs.push('南京政権が樹立され、占領地統治と資源徴収が改善
 } else if (id==='northern_indochina') {
 h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,2);changeRelation(state,p,-25);});
-['hanoi','zhanjiang','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
+['hanoi','haiphong','zhanjiang','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
 setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:'ally'});
@@ -928,7 +928,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','phnom_penh','zhanjiang','da_nang','hanoi','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
+['saigon','cam_ranh','phnom_penh','zhanjiang','da_nang','hanoi','haiphong','vientiane','luang_prabang'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
@@ -1025,7 +1025,7 @@ histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangko
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
-const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','phnom_penh','hanoi','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
+const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','cam_ranh','phnom_penh','hanoi','haiphong','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
 if(frBases&&!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'&&!isWarPair('TH','FR',state)){
 setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
 spawnHistUnit('th_burapha_army',['khorat','bangkok'],'TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq,{forcePartial:true});
@@ -1470,7 +1470,7 @@ ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。',blockers:['拡張対象がありません。']};
 const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;
-const max=kind==='port'?(base.riverPort?3:Math.max(cur,terrainCap)):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
+const max=kind==='port'?(base.riverPort?Math.max(cur,3):Math.max(cur,terrainCap)):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
 const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
 const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
 const cost={cement:180+cur*140,iron:120+cur*100,manpower:500+cur*350,skilled:100+cur*70};
@@ -1513,7 +1513,7 @@ state.facilityQueue.push(job);
 return {ok:true,job,quote};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
-if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?3:5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
+if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
 else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }
@@ -1587,7 +1587,7 @@ MAN:[[1937,7,1.15],[1940,4,1.5],[1941,12,1.8],[1943,1,2.15],[1945,1,2.0]], // 19
 SU:[[1938,7,1.15],[1939,9,1.3],[1941,6,1.45],[1943,1,1.55],[1945,1,2.1],[1945,5,2.6]]}, // 張鼓峰・ノモンハン期増強→対独戦抽出で頭打ち（条件連動で1.3上限）→1945年東送
 roleFactors:{
 // 首都・後方集中の緩和
-jakarta:0.85,bangkok:0.8,hanoi:0.8,saigon:0.9,delhi:0.8,lahore:0.8,calcutta:0.8,bombay:0.8,madras:0.8,karachi:0.85,
+jakarta:0.85,bangkok:0.8,hanoi:0.8,haiphong:0.8,saigon:0.9,cam_ranh:0.9,delhi:0.8,lahore:0.8,calcutta:0.8,bombay:0.8,madras:0.8,karachi:0.85,
 sydney:0.9,melbourne:0.9,auckland:0.9,wellington:0.9,seattle:0.95,san_francisco:0.95,san_diego:0.95,
 // 前線・要地・油田への配分
 batavia:1.35,balikpapan:1.3,tarakan:1.3,medan:1.2,soerabaja:1.1,makassar:1.15,ambon:1.15,menado:1.15,

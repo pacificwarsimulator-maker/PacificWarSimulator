@@ -44,11 +44,11 @@ for (const id of ['rabaul', 'guadalcanal']) {
 // 1935年歴史考証A段階（所有者・時代錯誤機・使えない艦）
 {
   const ownerOf = (id) => state.bases.find((x) => x.id === id)?.owner;
-  check('仏印はFR所有', ownerOf('hanoi') === 'FR' && ownerOf('saigon') === 'FR');
+  check('仏印はFR所有', ['hanoi','haiphong','saigon','cam_ranh'].every((id) => ownerOf(id) === 'FR'));
   check('関東州はJP所有', ownerOf('dalian') === 'JP');
   check('エスピリトゥサントは中立', ownerOf('espiritu_santo') === 'NEUTRAL');
   // 地図ラベル（short）は地名の後半だけにしない。集約拠点で位置側の地名を採る例外のみ許可する
-  const shortExceptions = new Set(['jixi', 'roi_namur', 'saigon', 'darwin', 'port_moresby', 'san_diego']);
+  const shortExceptions = new Set(['jixi', 'roi_namur', 'darwin', 'port_moresby', 'san_diego']);
   const suffixOnly = state.bases.filter((b) => !shortExceptions.has(b.id) && !b.name.split('（')[0].startsWith(b.short));
   check('拠点ラベル: エスピリトゥサントと表示され後半だけの短縮がない',
     state.bases.find((x) => x.id === 'espiritu_santo')?.short === 'エスピリトゥサント' && suffixOnly.length === 0,
@@ -98,7 +98,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
   check('1935監査: 錦承線は1936年開通、仏印縦貫は北半分既開通・南半分1936年全通',
     freshA.bases.find((x) => x.id === 'jinzhou').landRoutes.find((r) => r.to === 'chengde')?.openedYear === 1936
     && (freshA.bases.find((x) => x.id === 'hanoi').landRoutes.find((r) => r.to === 'da_nang')?.openedYear || 0) <= 1935
-    && freshA.bases.find((x) => x.id === 'da_nang').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'da_nang').landRoutes.find((r) => r.to === 'cam_ranh')?.openedYear === 1936
+    && freshA.bases.find((x) => x.id === 'cam_ranh').landRoutes.find((r) => r.to === 'saigon')?.openedYear === 1913
     && freshA.bases.find((x) => x.id === 'sapporo').landRoutes.some((r) => r.to === 'muroran'));
   check('1935監査: 外交ペア関係値が初期値と同期し独伊中立',
     globalThis.SolomonHistorical.pair(freshA, 'JP', 'MAN').relation === 80
