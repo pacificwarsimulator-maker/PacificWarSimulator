@@ -134,8 +134,10 @@
     base.prodPerTurn.scrapIron = (ind.civilianFactory || 0) * 4 + (ind.militaryFactory || 0) * 3 + (ind.steelWorks || 0) * 2;
     base.prodPerTurn.machineTools = (ind.civilianFactory || 0) * 2 + (ind.militaryFactory || 0) * 1;
 
-    if (typeof base.innateCementProd !== 'number') {
-      base.innateCementProd = Math.max(15, (base.prodPerTurn.cement || 15) - (ind.cementPlant || 0) * 75);
+    // tier3はセメント固有産出ゼロ（施設産出のみ）。最低基礎産出15/Tは廃止（2026-12-19）
+    if ((base.tier || 2) >= 3) base.innateCementProd = 0;
+    else if (typeof base.innateCementProd !== 'number' || !Number.isFinite(base.innateCementProd)) {
+      base.innateCementProd = Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
     }
     base.prodPerTurn.cement = base.innateCementProd + (ind.cementPlant || 0) * 75;
 
@@ -178,7 +180,7 @@
       if (ref) {
         ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
           // 仏印分割で既存IDが都市側へ移るため、hanoi/saigonの座標は旧セーブでも現行定義へ寄せる
-          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort'].includes(k) || (['hanoi', 'saigon'].includes(b.id) && ['lat', 'lon'].includes(k))) b[k] = ref[k];
+          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'tier'].includes(k) || (['hanoi', 'saigon'].includes(b.id) && ['lat', 'lon'].includes(k))) b[k] = ref[k];
         });
         b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
         // 拠点拡充・路線分割を旧セーブへ反映する: 新規路線を補い、廃止された直通路線を除く（工事で作った新線は customRailways 側で保持）
@@ -226,8 +228,17 @@
       if (typeof b.machineTools !== 'number') b.machineTools = ref?.machineTools || 20;
       if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.prodPerTurn)b.prodPerTurn.coal=ref.industry.coalMine*140; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
-      if (typeof b.innateCementProd !== 'number') {
-        b.innateCementProd = ref?.innateCementProd ?? Math.max(15, (b.prodPerTurn?.cement || 15) - (b.industry?.cementPlant || 0) * 75);
+      // 旧セーブの固有産出は現行定義へ寄せる（tier3ゼロ化・最低15/T廃止を遡及適用。
+      // 固有産出はプレイヤー投資の対象ではないため、投資超過の保持は不要）
+      if (ref) {
+        b.innateCementProd = ref.innateCementProd || 0;
+        if (b.prodPerTurn && ref.prodPerTurn) {
+          b.prodPerTurn.food = ref.prodPerTurn.food;
+          b.prodPerTurn.water = ref.prodPerTurn.water;
+          b.prodPerTurn.fuel = ref.prodPerTurn.fuel;
+        }
+      } else if (typeof b.innateCementProd !== 'number') {
+        b.innateCementProd = (b.tier || 2) >= 3 ? 0 : Math.max(0, (b.prodPerTurn?.cement || 0) - (b.industry?.cementPlant || 0) * 75);
       }
       if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...(b.resourceCaps || {}) };
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
@@ -1112,7 +1123,7 @@
       ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
         addProducedStored(k, getEffectivePrimaryProd(base, k) * prodMul);
       });
-      const innateCement = base.innateCementProd || Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+      const innateCement = typeof base.innateCementProd === 'number' ? base.innateCementProd : Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
       if (innateCement > 0) addProducedStored('cement', innateCement * prodMul);
     }
     const machineNeed = getMachineToolNeed(base);
@@ -1212,7 +1223,7 @@
           const baseAdd = getEffectivePrimaryProd(b, k);
           if (baseAdd > 0) addToBaseMax(b, k, Math.round(baseAdd * prodMul));
         });
-        const innateCement = b.innateCementProd || Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+        const innateCement = typeof b.innateCementProd === 'number' ? b.innateCementProd : Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
         if (innateCement > 0) addToBaseMax(b, 'cement', Math.round(innateCement * prodMul));
       }
 

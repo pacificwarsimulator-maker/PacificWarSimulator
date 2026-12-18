@@ -58,7 +58,8 @@
         <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
-    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${rowHtml}</div>`;
+    const tierNote = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：固有の基礎産出はありません（糧食・真水のみ人口に応じた少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote}${rowHtml}</div>`;
   }
 
   // === 情報設計「今やるべきこと」 ===

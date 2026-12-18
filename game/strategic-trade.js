@@ -96,13 +96,13 @@
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
     NL: { crudeOil: 2.889, scrapIron: 1.067 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 40.134, scrapIron: 1.588, machineTools: 1.18, coal: 2.4 },
-    AU: { food: 23.625, scrapIron: 3.12 },
-    FR: { ironOre: 1.6, food: 5.325 },
-    MAN: { food: 13.2, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
-    TH: { food: 3.92 },
-    CN: { ironOre: 5.6, food: 35.85, coal: 10.667, scrapIron: 4.72 },
-    SU: { coal: 3.2, food: 10.625, scrapIron: 1.6, machineTools: 1.2 }
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 22.813, scrapIron: 1.588, machineTools: 1.18, coal: 2.4 },
+    AU: { food: 5.6233, scrapIron: 3.12 },
+    FR: { ironOre: 1.6, food: 1.7 },
+    MAN: { food: 5.623, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
+    TH: { food: 0.896 },
+    CN: { ironOre: 5.6, food: 22.65, coal: 10.667, scrapIron: 4.72 },
+    SU: { coal: 3.2, food: 4.3, scrapIron: 1.6, machineTools: 1.2 }
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に

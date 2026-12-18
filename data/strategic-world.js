@@ -460,7 +460,7 @@
     ['haiphong', 'ハイフォン（トンキン外港・滇越鉄道海側終点）', 'ハイフォン', 'FR', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 3, false, [35, 35, 65, 60, 25], ['hong_kong', 'guangzhou', 'zhanjiang', 'da_nang', 'cam_ranh'], { cementPlant: 1 }],
     ['saigon', 'サイゴン・チョロン（コーチシナ都・サイゴン川河川港）', 'サイゴン', 'FR', 10.78, 106.70, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [35, 35, 50, 40, 25], ['bangkok', 'singapore', 'cam_ranh'], { civilianFactory: 1 }],
     ['cam_ranh', 'カムラン湾（バーニョイ泊地・潜水艦基地）', 'カムラン湾', 'FR', 11.88, 109.25, 'zone_south_china_sea', 3, 'major_island', 'seaplane', 1, 2, false, [15, 15, 20, 20, 15], ['haiphong', 'da_nang', 'saigon', 'singapore', 'manila'], {}],
-    ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [40, 45, 120, 75, 15], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2 }],
+    ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [40, 45, 120, 75, 15], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2, cementPlant: 1 }],
     ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 40], ['bangkok', 'saigon', 'cam_ranh', 'batavia', 'jakarta', 'penang', 'kuching', 'rangoon', 'colombo', 'bintan'], { refinery: 2, ironMine: 1, bauxiteMine: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['rangoon', 'ラングーン・シリアム精油所（ビルマ要衝）', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [25, 25, 60, 40, 20], ['bangkok', 'singapore', 'calcutta'], { civilianFactory: 1 }],
     ['calcutta', 'カルカッタ（ベンガル湾拠点・ジャムシェードプル製鉄集約）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [95, 115, 140, 115, 95], ['rangoon', 'colombo', 'madras', 'trincomalee', 'chittagong'], { ironMine: 1, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
@@ -1093,13 +1093,23 @@
     bauxiteMine: (ind.bauxiteMine || 0) > 0 ? Math.max(2, ind.bauxiteMine * 2) : 0
   });
 
-  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard) {
+  // 拠点基礎産出の定数（2026-12-19 tier3生産ゼロ化）:
+  // tier3（小拠点・前進基地）は工業系の固有産出を持たず、施設工事で初めて生産が始まる。
+  // 糧食・真水だけは人口に応じた少量（後背地の自給）を残す。tier1/2は従来どおりだが、
+  // セメントの最低基礎産出15/Tは廃止し、係数どおりの産出にする（拠点追加で総量が膨らまない）。
+  const BASE_PRODUCTION_BALANCE = {
+    tier3FoodWaterBase: 8,        // 人口0の島嶼でも守備隊規模を賄える下限
+    tier3FoodWaterPer10k: 2,      // 人口1万人あたり
+    cementInnateRate: 0.25        // tier1/2のセメント固有産出 = 係数pc × この率（最低保証なし）
+  };
+  function buildBaseResourcesAndIndustry(rawIndustry, [pf, pa, pfo, pw, pc], portLv, airLv, isDockyard, tier = 2, population = 0) {
     const ind = {
       oilField: 0, refinery: 0, syntheticFuel: 0, ironMine: 0, coalMine: 0, steelWorks: 0, bauxiteMine: 0,
       aluminumSmelter: 0, ammoFactory: 0, cementPlant: 0, militaryFactory: 0, civilianFactory: 0, ...(rawIndustry || {})
     };
     const p = Math.max(1, portLv || 1), hasHeavyInd = (ind.steelWorks + ind.refinery + ind.militaryFactory + ind.aluminumSmelter) > 0;
-    const innateCementProd = Math.max(15, Math.round(pc * 0.25));
+    const isTier3 = (tier || 2) >= 3;
+    const innateCementProd = isTier3 ? 0 : Math.round(pc * BASE_PRODUCTION_BALANCE.cementInnateRate);
 
     const stock = {
       crudeOil: ind.oilField > 0 ? ind.oilField * 900 : (ind.refinery > 0 ? ind.refinery * 650 : 0),
@@ -1126,7 +1136,10 @@
       cement: innateCementProd + ind.cementPlant * 75, coal: ind.coalMine * 80,
       scrapIron: ind.civilianFactory * 4 + ind.militaryFactory * 3 + ind.steelWorks * 2, // 国内屑鉄回収（小規模）
       machineTools: ind.civilianFactory * 2 + ind.militaryFactory * 1, // 国内工作機械生産（小規模）
-      ammo: 0, food: pfo, water: pw, fuel: pf
+      ammo: 0,
+      food: isTier3 ? Math.min(pfo, BASE_PRODUCTION_BALANCE.tier3FoodWaterBase + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pfo,
+      water: isTier3 ? Math.min(pw, BASE_PRODUCTION_BALANCE.tier3FoodWaterBase + Math.round((population || 0) * BASE_PRODUCTION_BALANCE.tier3FoodWaterPer10k)) : pw,
+      fuel: isTier3 ? 0 : pf // 燃料の固有産出も工業系としてtier3ではゼロ（精油所等の施設産出は別）
     };
 
     const maxStock = {
@@ -1515,7 +1528,7 @@
         chita: { i15: 9, r5_recon: 6 }
       };
 
-      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard);
+      const { industry, resourceCaps, innateCementProd, stock, baseProd, maxStock } = buildBaseResourcesAndIndustry(effectiveIndustry, prodArr, portLv, airLv, dockyard, tier || 2, (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0);
       const isPort = (portLv || 0) > 0;
       const landRoutes = STRATEGIC_RAILWAYS.filter((rw) => rw.from === id || rw.to === id).map((rw) => {
         const peerId = rw.from === id ? rw.to : rw.from, d = rowMap.get(peerId);
@@ -1847,7 +1860,7 @@
     RESOURCE_CATEGORIES, RESOURCE_TYPES,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
     STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_DIPLOMACY,
-    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, AID_CHIANG_ROUTES, createInitialAidRouteStates,
+    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, BASE_PRODUCTION_BALANCE, AID_CHIANG_ROUTES, createInitialAidRouteStates,
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,

@@ -1252,9 +1252,12 @@
     // 敵対関係だけでは攻撃側にならない。交戦中、増派・進撃した非初期部隊、または
     // プレイヤーが明示的に攻撃・砲撃・包囲を命じた場合のみ地上戦になる。
     const atWarWithOwner = (side) => Boolean(global.SolomonHistorical?.isWarPair?.(side, base.owner, battleState));
-    const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner)
+    const attTriggerSides = new Set(units.filter((u) => isEnemy(u.owner, base.owner)
       && (atWarWithOwner(u.owner) || u.initialGarrison === false
-        || (u.operationOrderSource === 'player' && ['attack', 'bombard', 'encircle'].includes(u.operationOrder))));
+        || (u.operationOrderSource === 'player' && ['attack', 'bombard', 'encircle'].includes(u.operationOrder)))).map((u) => u.owner));
+    // 攻撃が成立した陣営は、防御命令の掩護歩兵なども含めて全員が戦闘参加する
+    // （掩護が orderOf に入らず逆襲判定で数えられない欠陥の防止）
+    const attUnitsAll = units.filter((u) => isEnemy(u.owner, base.owner) && attTriggerSides.has(u.owner));
     const attSide = attUnitsAll[0]?.owner || null;
     const defSide = base.owner;
     if (base.groundBattle?.attackerSide && attSide && !isAllied(base.groundBattle.attackerSide, attSide)) {

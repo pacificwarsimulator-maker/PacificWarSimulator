@@ -3332,7 +3332,7 @@ try {
     && byId.get('mokpo').portLv === 2 && byId.get('mokpo').airbaseLv === 0
     && ['xiamen','jiujiang','lianyungang','baoshan','hanzhong','miyako','ishigaki','mokpo']
       .every((id) => !Object.values(byId.get(id).industry).some((v) => v > 0)));
-  check('拠点拡充S2: 守備・工業・基礎産出の総量相殺（人口は史実値・セメント最低産出残差のみ）',
+  check('拠点拡充S2: 守備・工業の総量相殺（基礎産出はtier3生産ゼロ化後の値）',
     mp('fuzhou') + mp('xiamen') === 3600 && mp('nanchang') + mp('jiujiang') === 5000
     && mp('xuzhou') + mp('lianyungang') === 7000 && mp('beiping') + mp('tangshan') === 6400
     && mp('lanzhou') + mp('yumen') === 7000 && mp('dali') + mp('baoshan') === 3500
@@ -3342,11 +3342,11 @@ try {
     && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 153150
     && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 109
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 166
-    && sumOwner('CN', (b) => b.prodPerTurn.food) === 7170 && sumOwner('CN', (b) => b.prodPerTurn.water) === 6525
-    && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 2415 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
-    && sumOwner('JP', (b) => b.prodPerTurn.food) === 9725 && sumOwner('JP', (b) => b.prodPerTurn.water) === 9345
-    && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 5755
-    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 1022 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 3184
+    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4530 && sumOwner('CN', (b) => b.prodPerTurn.water) === 4140
+    && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 1210 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
+    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5730 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5547
+    && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 3135
+    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 492 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2316
     && sumOwner('CN', (b) => b.population) === 1683 && sumOwner('JP', (b) => b.population) === 1885
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
@@ -3502,5 +3502,38 @@ try {
       JSON.stringify({ railQs: railQs.map((q) => [q.railwayId, q.baseId, q.label]), water: waterPath?.nodeIds, batch: waterPath?.batchCapacity }));
   }
 } catch (e) { check('拠点拡充第2段階10件回帰', false, e.stack); }
+
+  // tier3生産ゼロ化（2026-12-19）: 固有産出ゼロ・糧食真水は人口連動・施設産出は残る・旧セーブ遡及
+  try {
+    const stT3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const t3 = stT3.bases.filter((b) => b.tier >= 3);
+    const bal = world.BASE_PRODUCTION_BALANCE;
+    const foodCap = (b) => bal.tier3FoodWaterBase + Math.round((b.population || 0) * bal.tier3FoodWaterPer10k);
+    check('tier3生産ゼロ化: 固有セメント・燃料ゼロ、糧食真水は人口連動の少量、施設産出は残る',
+      t3.length === 215 && t3.every((b) => b.innateCementProd === 0 && b.prodPerTurn.fuel === 0
+        && b.prodPerTurn.cement === (b.industry.cementPlant || 0) * 75
+        && b.prodPerTurn.food <= foodCap(b) && b.prodPerTurn.water <= foodCap(b))
+      && stT3.bases.filter((b) => b.tier < 3).every((b) => b.innateCementProd >= 0)
+      && t3.some((b) => (b.industry.cementPlant || 0) > 0 && b.prodPerTurn.cement > 0));
+    // 収支表示と実処理の整合: tier3無施設拠点はセメント産出ゼロ
+    const tarawa = stT3.bases.find((b) => b.id === 'tarawa');
+    const bd = api.getBaseResourceBreakdown(tarawa, stT3.factions);
+    const cementBefore = tarawa.cement;
+    api.processBaseIndustryAndRefining(stT3);
+    check('tier3生産ゼロ化: 収支表示と実処理でセメントが湧かない',
+      bd.cement.produced === 0 && tarawa.cement <= cementBefore,
+      `bd=${bd.cement.produced} before=${cementBefore} after=${tarawa.cement}`);
+    // 旧セーブ遡及: 旧最低15/Tと旧糧食産出を持つセーブを読んでも現行定義へ寄る
+    const savedOld = JSON.parse(api.exportStrategicSaveData(stT3));
+    const oldTarawa = savedOld.bases.find((b) => b.id === 'tarawa');
+    oldTarawa.innateCementProd = 15; oldTarawa.prodPerTurn = { ...(oldTarawa.prodPerTurn || {}), cement: 15 };
+    oldTarawa.prodPerTurn.food = 999; oldTarawa.prodPerTurn.fuel = 999;
+    const restoredOld = api.importStrategicSaveData(JSON.stringify(savedOld));
+    const rTarawa = restoredOld.bases.find((b) => b.id === 'tarawa');
+    check('tier3生産ゼロ化: 旧セーブの最低産出が遡及して消える',
+      rTarawa.innateCementProd === 0 && rTarawa.prodPerTurn.cement === 0
+      && rTarawa.prodPerTurn.food <= foodCap(rTarawa) && rTarawa.prodPerTurn.fuel === 0,
+      JSON.stringify(rTarawa.prodPerTurn));
+  } catch (e) { check('tier3生産ゼロ化回帰', false, e.stack); }
 
 };
