@@ -1695,6 +1695,16 @@ try {
   const restoredV2 = api.importStrategicSaveData(legacyV2.text);
   check('圧縮保存: v2以前のセーブ（外交ミラー付き）も読み込める',
     legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 321 && hist.isWarPair('JP', 'US', restoredV2));
+  // Blob/Response が無い環境でも圧縮・解凍できる（ReadableStream直接組み立て。
+  // Blob.stream 依存で圧縮可能なのに非圧縮へ落ちる回帰防止。2026-12-19 CI対策）
+  const savedBlob = globalThis.Blob, savedResponse = globalThis.Response;
+  globalThis.Blob = undefined; globalThis.Response = undefined;
+  const encNoBlob = await cui.encodeStoredPayload('strategic-save', rawSave, meta);
+  const decNoBlob = await cui.decodeStoredPayload(encNoBlob.text);
+  globalThis.Blob = savedBlob; globalThis.Response = savedResponse;
+  check('圧縮保存: Blob/Responseが無い環境でもgzip圧縮・解凍できる',
+    encNoBlob.compression === 'gzip' && decNoBlob.ok && decNoBlob.text === rawSave,
+    encNoBlob.compression);
   // フォールバック: CompressionStream が無い環境では非圧縮封筒で保存・読込できる
   const savedCS = globalThis.CompressionStream;
   globalThis.CompressionStream = undefined;

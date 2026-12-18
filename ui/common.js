@@ -120,26 +120,45 @@
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   };
-  // Blob.stream が無い環境（旧Safari等）は圧縮・解凍とも非対応として扱う。
-  // 解凍側で例外にすると「破損」と誤判定するため、事前に有無を確認する。
-  function blobStreamOf(part) {
-    if (typeof global.Blob !== 'function' || typeof global.Blob.prototype?.stream !== 'function' || typeof global.Response !== 'function') return null;
-    const stream = new global.Blob([part]).stream();
+  // 圧縮・解凍は ReadableStream を直接組み立てる（Blob.stream / Response に
+  // 依存しない。環境によっては Blob.stream が無く、圧縮可能なのに非圧縮へ
+  // 落ちるため。2026-12-19 CI失敗対策）。ReadableStream が無い環境は
+  // 圧縮・解凍とも非対応として扱う。解凍側で例外にすると「破損」と
+  // 誤判定するため、事前に有無を確認する。
+  function byteStreamOf(bytes) {
+    if (typeof global.ReadableStream !== 'function') return null;
+    const stream = new global.ReadableStream({
+      start(controller) { controller.enqueue(bytes); controller.close(); }
+    });
     return typeof stream?.pipeThrough === 'function' ? stream : null;
+  }
+  async function readAllBytes(stream) {
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); total += value.length;
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+    return out;
   }
   async function gzipText(text) {
     const CS = global.CompressionStream;
     if (typeof CS !== 'function' || typeof global.TextEncoder !== 'function') return null;
-    const blobStream = blobStreamOf(new global.TextEncoder().encode(text));
-    if (!blobStream) return null;
-    return new Uint8Array(await new global.Response(blobStream.pipeThrough(new CS('gzip'))).arrayBuffer());
+    const stream = byteStreamOf(new global.TextEncoder().encode(text));
+    if (!stream) return null;
+    return readAllBytes(stream.pipeThrough(new CS('gzip')));
   }
   async function gunzipToText(bytes) {
     const DS = global.DecompressionStream;
-    if (typeof DS !== 'function') return null;
-    const blobStream = blobStreamOf(bytes);
-    if (!blobStream) return null;
-    return new global.Response(blobStream.pipeThrough(new DS('gzip'))).text();
+    if (typeof DS !== 'function' || typeof global.TextDecoder !== 'function') return null;
+    const stream = byteStreamOf(bytes);
+    if (!stream) return null;
+    return new global.TextDecoder().decode(await readAllBytes(stream.pipeThrough(new DS('gzip'))));
   }
   // meta は呼び出し時点で複製する。圧縮・キュー待ちの間に呼び出し側が
   // 同じオブジェクトを書き換えても、保存内容へ混ざらないようにする。

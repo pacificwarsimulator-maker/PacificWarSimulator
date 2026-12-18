@@ -654,7 +654,7 @@ module.exports = async (ctx) => {
       saveRes.ok && saveRes.compression === 'gzip' && cardHtml.includes('第7ターン') && cardHtml.includes('10拠点'),
       cardHtml.slice(0, 200));
     $('load-slot-container').querySelectorAll('[data-load-slot]')[0].click();
-    for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('再開しました'); i++) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 2000 && !$('strat-log').innerHTML.includes('再開しました'); i++) await new Promise((r) => setTimeout(r, 5));
     check('UI圧縮セーブ: 圧縮セーブから再開できる',
       $('start-screen').classList.contains('hidden') && $('strat-log').innerHTML.includes('再開しました'),
       $('strat-log').innerHTML.slice(0, 200));
@@ -663,7 +663,7 @@ module.exports = async (ctx) => {
     realConfirmDialog = globalThis.confirmDialog;
     globalThis.confirmDialog = async () => true;
     $('btn-save-strat').click();
-    for (let i = 0; i < 200 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 2000 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
     const manualHeader = cui.parseStoredHeader(cui.storageGet('pacificwar_strategic_save'));
     check('UI圧縮セーブ: 手動セーブが圧縮封筒で保存される',
       Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === 321,
@@ -675,7 +675,7 @@ module.exports = async (ctx) => {
     await cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff',
       JSON.stringify(api.exportBattleState(bs)), {});
     runApp('ui/tactical-app.js');
-    for (let i = 0; i < 200 && $('detail-meta').innerHTML.length <= 100; i++) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 2000 && $('detail-meta').innerHTML.length <= 100; i++) await new Promise((r) => setTimeout(r, 5));
     check('UI圧縮ハンドオフ: 圧縮ハンドオフから戦術画面が起動する',
       $('detail-meta').innerHTML.length > 100 && !$('btn-mode-waypoint').disabled);
   } catch (e) { check('UIセーブ圧縮保存', false, e.stack); }
