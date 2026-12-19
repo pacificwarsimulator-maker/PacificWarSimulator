@@ -134,8 +134,8 @@ try {
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null
-      && Object.keys(manifest.ship).length === 6
-      && Object.keys(manifest.shipFire).length === 6
+      && Object.keys(manifest.ship).length === 7
+      && Object.keys(manifest.shipFire).length === 7
       && Object.keys(manifest.air).length === 0
       && Object.keys(manifest.ground).length === 3);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
@@ -229,6 +229,15 @@ try {
       && !akagiHtml.includes('akagi_3deck_cv_fire.svg')
       && akagiHtml.includes('赤城型空母（三段甲板時代）')
       && manifest.path('ship', 'akagi_3deck_cv', true).startsWith('assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v='));
+    // 加賀型（三段甲板）登録: 図鑑は通常絵のみ、改装後 kaga_cv は未登録のまま
+    const kagaHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kaga_3deck_cv'));
+    check('兵器イラスト: 加賀型空母（三段甲板時代）は図鑑で通常絵のみ、改装後は未登録',
+      kagaHtml.includes('src="assets/weapon-art/ship/kaga_3deck_cv.svg?v=')
+      && !kagaHtml.includes('kaga_3deck_cv_fire.svg')
+      && kagaHtml.includes('加賀型空母（三段甲板時代）')
+      && manifest.path('ship', 'kaga_3deck_cv', true).startsWith('assets/weapon-art/ship/kaga_3deck_cv_fire.svg?v=')
+      && manifest.path('ship', 'kaga_cv', false) === null
+      && manifest.path('ship', 'kaga_cv', true) === null);
     // 赤城（改装後）登録: 図鑑は通常絵のみ、三段甲板時代とは別キー
     const akagiCvHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'akagi_cv'));
     check('兵器イラスト: 赤城型正規空母（近代化改装後）は図鑑で通常絵のみ',
