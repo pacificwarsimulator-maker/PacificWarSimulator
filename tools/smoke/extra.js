@@ -163,15 +163,20 @@ try {
       && !fusoHtml.includes('8cm単装高角砲')
       && iseHtml.includes('14cm単装副砲×16・12.7cm連装高角砲×4基(8門)')
       && !iseHtml.includes('8cm単装高角砲'));
-    // 赤城型（三段甲板）登録: 図鑑は通常絵のみ、改装後 akagi_cv は未登録のまま
+    // 赤城型（三段甲板）登録: 図鑑は通常絵のみ
     const akagiHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'akagi_3deck_cv'));
-    check('兵器イラスト: 赤城型空母（三段甲板時代）は図鑑で通常絵のみ、改装後は未登録',
+    check('兵器イラスト: 赤城型空母（三段甲板時代）は図鑑で通常絵のみ',
       akagiHtml.includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg?v=')
       && !akagiHtml.includes('akagi_3deck_cv_fire.svg')
       && akagiHtml.includes('赤城型空母（三段甲板時代）')
-      && manifest.path('ship', 'akagi_3deck_cv', true).startsWith('assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v=')
-      && manifest.path('ship', 'akagi_cv', false) === null
-      && manifest.path('ship', 'akagi_cv', true) === null);
+      && manifest.path('ship', 'akagi_3deck_cv', true).startsWith('assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v='));
+    // 赤城（改装後）登録: 図鑑は通常絵のみ、三段甲板時代とは別キー
+    const akagiCvHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'akagi_cv'));
+    check('兵器イラスト: 赤城型正規空母（近代化改装後）は図鑑で通常絵のみ',
+      akagiCvHtml.includes('src="assets/weapon-art/ship/akagi_cv.svg?v=')
+      && !akagiCvHtml.includes('akagi_cv_fire.svg')
+      && akagiCvHtml.includes('赤城型正規空母（近代化改装後）')
+      && manifest.path('ship', 'akagi_cv', true).startsWith('assets/weapon-art/ship/akagi_cv_fire.svg?v='));
     // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
     // 三段甲板時代の最大速力31kt・機銃は少数、イラストURLは内容ハッシュ付き
     const shipClasses = globalThis.SolomonShips.SHIP_CLASSES;
