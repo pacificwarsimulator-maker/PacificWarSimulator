@@ -720,6 +720,19 @@ module.exports = async (ctx) => {
       && subModalBody.includes('潜航中'),
       `chip=${subChip?.tagName} body=${subModalBody.slice(0, 200)}`);
     $('ship-modal').classList.remove('open');
+    // 港内停泊中は深度が潜望鏡深度のままでも通常絵（入港で深度は戻らない仕様の吸収）
+    subFleet.dockedBaseId = 'yokosuka';
+    await bootTactical(bs);
+    selectTac('fleet', subFleet.id);
+    const dockedChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
+    if (dockedChip) dockedChip.click();
+    const dockedModalBody = collect($('modal-ship-body').innerHTML);
+    check('UI戦術自軍潜水艦: 港内停泊中はチップ押下で通常絵の艦艇詳細が開く',
+      Boolean(dockedChip) && $('ship-modal').classList.contains('open')
+      && dockedModalBody.includes('l_type_ss.svg')
+      && !dockedModalBody.includes('l_type_ss_submerged.svg'),
+      `chip=${dockedChip?.tagName} body=${dockedModalBody.slice(0, 200)}`);
+    $('ship-modal').classList.remove('open');
 
     // ターン進行ボタン（実経路）
     const before = $('turn-badge').textContent;
