@@ -919,11 +919,11 @@
       'wasp_cv','ranger_cv','langley_cvl','long_island_cve','wichita_ca',
       // 監査追加: 陸軍特殊船・護衛空母・潜水母艦・運送艦・敷設艦の単艦級（神州丸/熊野丸と同格）
       'lsv_akitsumaru','lsv_nigitsumaru','shimane_maru_cve','yamashio_maru_cve',
-      'jingei_as','taigei_as','chogei_as','kashino_af','minelayer_okijima','minelayer_tsugaru',
+      'taigei_as','kashino_af','minelayer_okijima','minelayer_tsugaru',
       'taiyo_cve','unyo_cve','chuyo_cve']
       .map((k) => [k, { total: 1, mode: 'lifetime' }]),
       // 少数級（史実隻数）
-      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3]]
+      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3],['jingei_as',2]]
         .map(([k,total]) => [k, { total, mode: 'lifetime' }])])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;

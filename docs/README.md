@@ -97,5 +97,6 @@
 - [us-emergency-shipbuilding-2026-12-17.md](us-emergency-shipbuilding-2026-12-17.md)
 - [weapon-audit-2026-12-16.md](weapon-audit-2026-12-16.md)
 - [wiki-encyclopedia-2026-12-17.md](wiki-encyclopedia-2026-12-17.md)
+- [weapon-art-stage1-2026-12-19.md](weapon-art-stage1-2026-12-19.md)
 
 最新の保守性点検は `maintainability-2026-12-18.md`、直近の全体監査は `overall-audit-performance-2026-12-18.md`。

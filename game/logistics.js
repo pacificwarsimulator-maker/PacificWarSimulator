@@ -1012,6 +1012,87 @@
     return (global.SolomonShips?.INITIAL_FLEET_DEFS || []).filter((f) => (f.spawnTurn || 1) === turn && !ids.has(f.id)).map((f) => cloneFleetDef(f, getEraMaxShips(eraYear, f.type === 'SS', factions?.[f.owner])));
   };
 
+  // 廃止艦級の旧セーブ移行（2026-12-19 長鯨 chogei_as → 迅鯨型 jingei_as 統合）。
+  // 戦略セーブ読込と戦術ハンドオフ／結果の両経路から呼ぶ（戦術ページは
+  // strategic-world を読まないため、両ページ共通のここに置く）。冪等。
+  // 艦名は書き換えない（艦隊内検索キーであり、改名は同名衝突の原因になる）。
+  const REMOVED_SHIP_CLASS_MIGRATIONS = { chogei_as: 'jingei_as' };
+  function migrateRemovedShipClasses(st) {
+    if (!st || typeof st !== 'object') return st;
+    const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
+    const migrateFleet = (f) => {
+      (f?.ships || []).forEach((sh) => {
+        if (sh && mig[sh.classKey]) sh.classKey = mig[sh.classKey];
+      });
+    };
+    (st.fleets || []).forEach(migrateFleet);
+    (st.withdrawnFleets || []).forEach(migrateFleet);
+    (st.pendingReinforcements || []).forEach((r) => migrateFleet(r?.fleet));
+    (st.sunkShipRecords || []).forEach((r) => {
+      if (r?.ship && mig[r.ship.classKey]) r.ship.classKey = mig[r.ship.classKey];
+    });
+    (st.buildQueue || []).forEach((q) => {
+      if (q && mig[q.classKey]) q.classKey = mig[q.classKey];
+    });
+    (st.ukOffmap?.queue || []).forEach((q) => {
+      if (q && mig[q.classKey]) q.classKey = mig[q.classKey];
+    });
+    // 上限台帳の合算: 合算しないと沈んだ長鯨の枠が復活して生涯3隻目が
+    // 建造できてしまう。両キーとも欠落した旧セーブではキーを作らず、
+    // 種付け（保有実数からの初期化）に委ねる。片方だけある場合は
+    // 合算値と保有実数の大きい方を取る（欠けた側の生存艦分を補う）。
+    const ledger = st.limitedUnitLedger;
+    if (ledger && typeof ledger === 'object' && !Array.isArray(ledger)) {
+      const finite = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+      Object.entries(ledger).forEach(([side, sideLedger]) => {
+        if (!sideLedger || typeof sideLedger !== 'object') return;
+        Object.entries(mig).forEach(([oldKey, newKey]) => {
+          const ok = `ship:${oldKey}`, nk = `ship:${newKey}`;
+          const hasOld = Object.prototype.hasOwnProperty.call(sideLedger, ok);
+          const hasNew = Object.prototype.hasOwnProperty.call(sideLedger, nk);
+          if (!hasOld && !hasNew) return;
+          const holdings = (st.fleets || []).reduce((n, f) => n
+            + (f?.owner === side ? (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === newKey).length : 0), 0);
+          sideLedger[nk] = Math.max(finite(sideLedger[ok]) + finite(sideLedger[nk]), holdings);
+          delete sideLedger[ok];
+        });
+      });
+    }
+    // 識別図譜の合算（識別レベルは最大、ノートは和集合）
+    if (st.intelCatalog && typeof st.intelCatalog === 'object') {
+      Object.values(st.intelCatalog).forEach((obs) => {
+        const ships = obs?.ships;
+        if (!ships || typeof ships !== 'object') return;
+        Object.entries(mig).forEach(([oldKey, newKey]) => {
+          if (!(oldKey in ships)) return;
+          const oldV = ships[oldKey] || {}, cur = ships[newKey] || { lv: 0, notes: [] };
+          ships[newKey] = {
+            lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
+            notes: Array.from(new Set([
+              ...(Array.isArray(cur.notes) ? cur.notes : []),
+              ...(Array.isArray(oldV.notes) ? oldV.notes : [])
+            ]))
+          };
+          delete ships[oldKey];
+        });
+      });
+    }
+    // 作戦報告の戦闘前スナップショット: キー文字列（所有|艦名|艦級|連番）も
+    // 含めて再構築し、突き合わせで沈没誤判定が出ないようにする
+    if (st.beforeSnapshot?.ships && typeof st.beforeSnapshot.ships === 'object') {
+      const rebuilt = {}, counts = {};
+      Object.values(st.beforeSnapshot.ships).forEach((v) => {
+        if (!v || typeof v !== 'object') return;
+        if (mig[v.classKey]) v.classKey = mig[v.classKey];
+        const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
+        const occ = counts[base] || 0; counts[base] = occ + 1;
+        rebuilt[`${base}|${occ}`] = v;
+      });
+      st.beforeSnapshot.ships = rebuilt;
+    }
+    return st;
+  }
+
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
@@ -1053,6 +1134,9 @@
       battleState.diplomacy = options.diplomacy ? JSON.parse(JSON.stringify(options.diplomacy)) : undefined;
     }
     if (battleState.historical) global.SolomonHistorical?.ensureHistoricalSystems?.(battleState);
+    // 旧版の戦術ハンドオフ／結果に残る廃止艦級を移行する（戦略側への
+    // 帰還適用で旧キーが復活しないように）
+    migrateRemovedShipClasses(battleState);
     return battleState;
   }
 
@@ -1151,7 +1235,7 @@
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
     spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
-    createBattleState, exportBattleState, importBattleState,
+    createBattleState, exportBattleState, importBattleState, migrateRemovedShipClasses,
     ensureFleetIntel, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, calcFleetRouteStats,
     ownerLabel, ownerColor,
     calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcBearingDeg, bearingToCompass

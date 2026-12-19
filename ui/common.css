@@ -259,6 +259,9 @@ canvas:active { cursor: grabbing; }
 .zone-col-label { text-align: center; font-size: 9px; color: #6c96bd; border-bottom: 1px dashed rgba(64,126,178,0.3); padding-bottom: 1px; }
 .ship-silhouette-wrap { margin: 5px 0; display: flex; align-items: center; gap: 6px; }
 .ship-silhouette-wrap .side-svg { flex: 1; min-width: 0; width: 100%; height: auto; max-height: 140px; display: block; }
+.ship-silhouette-wrap .ship-detail-art-wrap { flex: 1; min-width: 0; display: block; }
+.ship-silhouette-wrap .ship-detail-art-img { width: 100%; height: auto; max-height: 140px; aspect-ratio: 8 / 3; object-fit: contain; display: block; }
+.ship-silhouette-wrap .ship-detail-art-fallback .side-svg { width: 100%; }
 .ship-silhouette-wrap .list-svg { width: 82px; height: 74px; flex-shrink: 0; display: block; background: rgba(4, 14, 26, 0.72); border: 1px solid #1e4366; border-radius: 4px; }
 .hull-caption { text-align: center; font-size: 9.5px; color: #bfe0ff; margin-top: -2px; margin-bottom: 4px; }
 .part-badge { padding: 2px 4px; border-radius: 3px; font-size: 9px; line-height: 1.25; border: 1px solid #389e0d; background: rgba(16, 50, 36, 0.92); color: #d9f7be; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
@@ -406,6 +409,9 @@ canvas:active { cursor: grabbing; }
 .wiki-toc-item.enc-item.active { background: rgba(23,73,120,0.55); color: #fff3c4; }
 .enc-art { background: #0a1420; border: 1px solid #1e4366; border-radius: 6px; padding: 4px; margin-bottom: 7px; overflow: hidden; }
 .enc-art svg { display: block; width: 100%; height: auto; }
+.enc-art img { display: block; width: 100%; height: auto; object-fit: contain; background: #0a1420; }
+.enc-art-ship img { aspect-ratio: 8 / 3; }
+.enc-art-air img, .enc-art-ground img { aspect-ratio: 8 / 5; }
 .enc-art-caption { font-size: 10px; color: #8fb7d9; margin-top: 4px; }
 .enc-detail h4 { margin: 9px 0 3px; font-size: 11.5px; color: #ffd166; }
 .enc-lead { font-size: 12px !important; color: #eaf4ff !important; }

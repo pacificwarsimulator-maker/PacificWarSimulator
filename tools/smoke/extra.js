@@ -42,15 +42,15 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇389・航空機408・陸上装備363の全1160件を収録',
-    all.length === 1160 && byKind('ship') === 389 && byKind('air') === 408 && byKind('ground') === 363,
+  check('兵器図鑑: 艦艇388・航空機408・陸上装備363の全1159件を収録',
+    all.length === 1159 && byKind('ship') === 388 && byKind('air') === 408 && byKind('ground') === 363,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   check('兵器図鑑: 全件に解説とゲームでの働きがある',
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1160件で全キーが実在兵器・エピソード有フィルタ到達',
-    epKeys.length === 1160 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1159件で全キーが実在兵器・エピソード有フィルタ到達',
+    epKeys.length === 1159 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length
     && enc.filterEntries({ episodeOnly: true }).length === epKeys.length, `episodes=${epKeys.length}`);
   check('兵器図鑑: 検索・陣営/種別/年台フィルタが効く',
@@ -61,6 +61,51 @@ try {
   const encHtml = enc.renderHtml({ query: '大和', kind: 'ship' });
   check('兵器図鑑: 艦艇詳細に艦影SVGと性能が描画される',
     encHtml.includes('<svg') && encHtml.includes('大和型') && encHtml.includes('ゲームでの働き'));
+  // 兵器イラスト（2026-12-19 第1段階）: 神州丸は図鑑で通常絵のみ、
+  // 未登録は現行表示、manifestとディスク上の画像が一致する
+  {
+    const manifest = globalThis.SolomonWeaponArtManifest;
+    const shinshu = all.find((e) => e.kind === 'ship' && e.key === 'lsv_shinshumaru');
+    const shinshuHtml = enc.detailHtml(shinshu);
+    const yamatoHtml = enc.detailHtml(all.find((e) => e.key === 'yamato_bb'));
+    const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air'));
+    check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
+      shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
+      && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
+      && shinshuHtml.includes('イラストは姿の一例です。電探などの装備は年代・改装で変わります')
+      && shinshuHtml.includes('enc-art-fallback')
+      && !yamatoHtml.includes('<img') && yamatoHtml.includes('<svg')
+      && !airHtml.includes('<img')
+      && manifest.path('ship', 'lsv_shinshumaru', false) === 'assets/weapon-art/ship/lsv_shinshumaru.svg'
+      && manifest.path('ship', 'lsv_shinshumaru', true) === 'assets/weapon-art/ship/lsv_shinshumaru_fire.svg'
+      && manifest.path('ship', 'yamato_bb', false) === null
+      && manifest.path('air', 'lsv_shinshumaru', true) === null
+      && manifest.path('ship', '../etc/passwd', false) === null);
+    const diskKeys = { ship: [], shipFire: [], air: [], ground: [] };
+    ['ship', 'air', 'ground'].forEach((kind) => {
+      const dir = path.join(root, 'assets', 'weapon-art', kind);
+      (fs.existsSync(dir) ? fs.readdirSync(dir) : []).forEach((name) => {
+        if (!name.endsWith('.svg')) return;
+        const key = name.slice(0, -4);
+        if (key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
+        else diskKeys[kind].push(key);
+      });
+    });
+    const catalogOf = { ship: globalThis.SolomonShips.SHIP_CLASSES,
+      air: globalThis.SolomonAircraft.AIRCRAFT_TYPES,
+      ground: globalThis.SolomonGround.GROUND_WEAPON_TYPES };
+    const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    check('兵器イラスト: manifestと画像ファイルが一致し全キーがカタログに実在（再生成漏れ検出）',
+      sameSet(diskKeys.ship, Object.keys(manifest.ship))
+      && sameSet(diskKeys.shipFire, Object.keys(manifest.shipFire))
+      && sameSet(diskKeys.air, Object.keys(manifest.air))
+      && sameSet(diskKeys.ground, Object.keys(manifest.ground))
+      && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
+      && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => catalogOf[kind][k]))
+      && diskKeys.ship.every((k) => fs.readFileSync(
+        path.join(root, 'assets', 'weapon-art', 'ship', `${k}.svg`), 'utf8')
+        .includes('data:image/webp;base64,')));
+  }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   check('兵器図鑑: トップメニューと両画面に入口・モーダルがある',

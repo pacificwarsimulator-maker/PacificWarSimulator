@@ -21,7 +21,7 @@ const solomonGlobals = Object.fromEntries([
   'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',
   'SolomonStrategicMap', 'SolomonMap', 'SolomonCommonUI', 'SolomonAirPanel',
   'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicUI', 'SolomonCoastline', 'SolomonWiki',
-  'SolomonShipParametricArt', 'SolomonWeaponEncyclopedia', 'SolomonWeaponEpisodes'
+  'SolomonShipParametricArt', 'SolomonWeaponEncyclopedia', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest'
 ].map((k) => [k, 'readonly']));
 module.exports = [
   {

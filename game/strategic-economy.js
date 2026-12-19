@@ -937,6 +937,8 @@
       parsed.saveLoadWarning = `セーブ形式 v${parsed.saveFormatVersion} は現行 v3 より新しいため、一部データが正しく読み込めない可能性があります。`;
       console.warn(parsed.saveLoadWarning);
     }
+    // 廃止艦級（長鯨→迅鯨型等）の旧セーブ移行。区画再生成・台帳種付けより前に通す
+    global.SolomonLogistics?.migrateRemovedShipClasses?.(parsed);
     // 重複・未知の拠点IDを除去してから補完する
     const knownBaseIds = new Set((global.SolomonStrategicWorld?.createStrategicBases?.(parsed.scenarioId || 'long_1935_01_01') || []).map((b) => b.id));
     if (knownBaseIds.size) {
@@ -1644,7 +1646,8 @@
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     const historicalCheck=global.SolomonHistorical?.canStartShipConstruction?.(strategicState,base,classKey); if(historicalCheck&&!historicalCheck.ok)return historicalCheck;
     if (world.limitedCapRoom && world.limitedCapRoom(strategicState, base.owner, 'ship', classKey) <= 0) {
-      return { ok: false, reason: '唯一艦の総数上限（1隻）に達しているため起工できません。' };
+      const capTotal = world.limitedCapOf?.('ship', classKey)?.total;
+      return { ok: false, reason: `建造上限（累計${capTotal ? `${capTotal}隻` : ''}）に達しているため起工できません。` };
     }
 
     const rc = entry.resourceCost || { iron: entry.cost?.cement || 200, heavyOil: entry.cost?.fuel || 150, ammo: entry.cost?.ammo || 100, cement: 100 };

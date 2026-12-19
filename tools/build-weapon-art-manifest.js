@@ -1,0 +1,153 @@
+// 兵器図鑑イラストの登録一覧（manifest）を生成・検証する。
+// 実行: node tools/build-weapon-art-manifest.js
+// 画像の置き場所（カタログキーそのままの命名）:
+//   assets/weapon-art/ship/<艦級キー>.webp       艦艇の通常絵（1280x480）
+//   assets/weapon-art/ship/<艦級キー>_fire.webp  艦艇の火災絵（1280x480）
+//   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（幅1280以下）
+//   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（幅1280以下）
+// ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
+// （コード編集は不要）。検証に落ちた場合は manifest を書き換えずに終了する。
+//
+// push経路（GitHub MCP push_files）はUTF-8テキストのみでバイナリを送れないため、
+// このツールが WebP を base64 埋め込みSVG（<キー>.svg、テキスト）へ包んで生成し、
+// 画面はそのSVGを表示する。WebP本体は作業コピー側の原本として残し、push対象は
+// .svg と manifest。リポジトリだけを複製した環境では .svg が登録の正本になる。
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+const ART_ROOT = path.join(root, 'assets', 'weapon-art');
+const OUT = path.join(root, 'ui', 'weapon-art-manifest.js');
+const MAX_BYTES = 256 * 1024;
+
+// カタログキーを実データから読む（harness と同じ vm 方式の最小セット）
+function loadCatalogKeys() {
+  global.window = globalThis;
+  ['game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
+    'data/aircraft.js', 'data/ground.js'].forEach((f) => {
+    vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
+  });
+  return {
+    ship: new Set(Object.keys(globalThis.SolomonShips.SHIP_CLASSES)),
+    air: new Set(Object.keys(globalThis.SolomonAircraft.AIRCRAFT_TYPES)),
+    ground: new Set(Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES))
+  };
+}
+
+// WebP の寸法を読む（VP8X / VP8 / VP8L）。読めなければ null。
+function webpSize(buf) {
+  if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF'
+    || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
+  const type = buf.toString('ascii', 12, 16);
+  if (type === 'VP8X') {
+    return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+  }
+  if (type === 'VP8 ') {
+    if (buf[23] !== 0x9d || buf[24] !== 0x01 || buf[25] !== 0x2a) return null;
+    return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  }
+  if (type === 'VP8L') {
+    if (buf[20] !== 0x2f) return null;
+    const bits = buf.readUInt32LE(21);
+    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+  }
+  return null;
+}
+
+function main() {
+  const catalogs = loadCatalogKeys();
+  const errors = [];
+  const found = { ship: [], shipFire: [], air: [], ground: [] };
+  ['ship', 'air', 'ground'].forEach((kind) => {
+    const dir = path.join(ART_ROOT, kind);
+    if (!fs.existsSync(dir)) return;
+    const names = fs.readdirSync(dir).sort();
+    const webpNames = new Set(names.filter((n) => n.endsWith('.webp')));
+    names.forEach((name) => {
+      const rel = `assets/weapon-art/${kind}/${name}`;
+      if (name.startsWith('.')) return;
+      const m = name.match(/^([a-z0-9_]+)\.(webp|svg)$/);
+      if (!m) { errors.push(`${rel}: ファイル名は <カタログキー>.webp（小文字英数字と _）にしてください`); return; }
+      let key = m[1];
+      let bucket = kind;
+      if (key.endsWith('_fire')) {
+        if (kind !== 'ship') { errors.push(`${rel}: 火災絵は艦艇のみです`); return; }
+        key = key.slice(0, -'_fire'.length);
+        bucket = 'shipFire';
+      }
+      if (!catalogs[kind].has(key)) { errors.push(`${rel}: カタログにないキーです（${key}）`); return; }
+      if (m[2] === 'svg') {
+        // WebP原本がある場合はそちらから再生成するので、ここでは登録だけ拾う。
+        // 原本がない環境（リポジトリ複製直後）ではSVGが正本。
+        if (!webpNames.has(`${m[1]}.webp`)) {
+          const text = fs.readFileSync(path.join(dir, name), 'utf8');
+          if (!text.includes('data:image/webp;base64,')) {
+            errors.push(`${rel}: WebP埋め込みSVGとして読めません`); return;
+          }
+          found[bucket].push(key);
+        }
+        return;
+      }
+      const buf = fs.readFileSync(path.join(dir, name));
+      if (buf.length > MAX_BYTES) {
+        errors.push(`${rel}: ${Math.round(buf.length / 1024)}KiB は上限 ${MAX_BYTES / 1024}KiB を超えています`);
+      }
+      const size = webpSize(buf);
+      if (!size) { errors.push(`${rel}: WebPとして読めません`); return; }
+      if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
+        errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
+      }
+      if (kind !== 'ship' && size.width > 1280) {
+        errors.push(`${rel}: 幅は1280px以下にしてください（現在 ${size.width}px）`);
+      }
+      // push可能なテキスト形式（base64埋め込みSVG）を生成する
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"`
+        + ` viewBox="0 0 ${size.width} ${size.height}">`
+        + `<image width="${size.width}" height="${size.height}"`
+        + ` href="data:image/webp;base64,${buf.toString('base64')}"/></svg>\n`;
+      fs.writeFileSync(path.join(dir, `${m[1]}.svg`), svg);
+      found[bucket].push(key);
+    });
+  });
+  found.shipFire.forEach((key) => {
+    if (!found.ship.includes(key)) {
+      errors.push(`assets/weapon-art/ship/${key}_fire.webp: 通常絵 ${key}.webp がありません（火災絵だけの登録は不可）`);
+    }
+  });
+  if (errors.length) {
+    console.error('兵器イラストの検証に失敗しました。manifestは書き換えていません。');
+    errors.forEach((e) => console.error(`  NG  ${e}`));
+    process.exit(1);
+  }
+  const table = (keys) => `{${[...keys].sort().map((k) => `${k}:1`).join(',')}}`;
+  const body = `// 生成ファイル: 手で編集しないでください。
+// 再生成: node tools/build-weapon-art-manifest.js
+// 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
+// （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg）。登録がない兵器は現行表示に
+// フォールバックします。
+(function(global) {
+  const manifest = {
+    ship: ${table(found.ship)},
+    shipFire: ${table(found.shipFire)},
+    air: ${table(found.air)},
+    ground: ${table(found.ground)}
+  };
+  // kind は 'ship' | 'air' | 'ground'。fire=true は艦艇の火災絵。
+  // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
+  manifest.path = function(kind, key, fire) {
+    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (fire) return kind === 'ship' && manifest.shipFire[key] ? \`assets/weapon-art/ship/\${key}_fire.svg\` : null;
+    return manifest[kind]?.[key] ? \`assets/weapon-art/\${kind}/\${key}.svg\` : null;
+  };
+  global.SolomonWeaponArtManifest = manifest;
+})(window);
+`;
+  fs.writeFileSync(OUT, body);
+  console.log(`ui/weapon-art-manifest.js を生成しました`
+    + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}`
+    + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
+}
+
+main();

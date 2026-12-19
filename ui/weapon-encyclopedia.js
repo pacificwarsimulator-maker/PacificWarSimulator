@@ -198,6 +198,15 @@
   function detailHtml(e) {
     if (!e) return '<div class="wiki-empty">兵器を選んでください。</div>';
     let art = '';
+    // 登録済みイラストがあれば通常絵を表示する（図鑑は通常絵のみ）。
+    // 読み込みに失敗したら現行表示（艦艇SVG／絵なし）へ戻すため、
+    // 艦艇はSVGを隠して併記しておく。
+    const artPath = window.SolomonWeaponArtManifest?.path?.(e.kind, e.key, false) || null;
+    if (artPath) {
+      art = `<div class="enc-art enc-art-${e.kind}"><img src="${artPath}" alt="${esc(e.name)}のイラスト" loading="lazy" decoding="async"`
+        + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';">`
+        + `<div class="enc-art-caption">イラストは姿の一例です。電探などの装備は年代・改装で変わります。</div></div>`;
+    }
     if (e.kind === 'ship') {
       try {
         // 兵器図鑑は単艦表示なので詳細モード。識別図譜と同じ共通入口
@@ -210,9 +219,9 @@
         const svg = ui?.buildShipArt
           ? ui.buildShipArt(e.spec.layout || 'dd', e.key, { year: artYear, detail: 'full', className: e.name })
           : window.SolomonShipParametricArt?.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec, year: artYear, detail: 'full' });
-        if (svg) art = `<div class="enc-art">${svg}`
+        if (svg) art += `<div class="enc-art${artPath ? ' enc-art-fallback" style="display:none' : ''}">${svg}`
           + `<div class="enc-art-caption">艦影は${artYearLabel}の姿です。電探などの装備は年代によって変わります（識別図譜では表示年代の姿になります）。</div></div>`;
-      } catch (err) { art = ''; }
+      } catch (err) { if (!artPath) art = ''; }
     }
     const rows = specRows(e).map(([k, v]) => `<div class="enc-spec-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
     const episode = e.episode

@@ -1164,7 +1164,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const sh = fleet?.ships.find((x) => x.name === sname); if (!fleet || !sh) return;
       const q = api.shipScrapQuote?.(strategicState, fleet, sh, side);
       if (!q?.ok) return addStratLog(`除籍・解体不可: ${q?.reason || '不明'}`);
-      if (!await window.confirmDialog(`${sh.name}を除籍・解体しますか？屑鉄約${q.scrapIronBack}・鉄鋼約${q.ironBack}・弾薬約${q.ammoBack}を回収します。${q.airCount ? `艦載機${q.airCount}機は基地へ移ります。` : ''}乗員は損失計上されません。唯一艦の建造上限は回復しません。この操作は取り消せません。`)) return;
+      if (!await window.confirmDialog(`${sh.name}を除籍・解体しますか？屑鉄約${q.scrapIronBack}・鉄鋼約${q.ironBack}・弾薬約${q.ammoBack}を回収します。${q.airCount ? `艦載機${q.airCount}機は基地へ移ります。` : ''}乗員は損失計上されません。建造上限（累計）は回復しません。この操作は取り消せません。`)) return;
       const r = api.scrapShip?.(strategicState, fid, sname, side);
       if (!r?.ok) return addStratLog(`除籍・解体不可: ${r?.reason || '不明'}`);
       addStratLog(`【除籍・解体】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll();

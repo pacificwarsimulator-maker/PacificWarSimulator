@@ -542,7 +542,9 @@
     const REMOVED_NODE_GRANTS = {
       jp_air_val_1939: ['jp_wpn_val'], jp_air_1940: ['jp_wpn_zero_21', 'jp_wpn_betty'],
       jp_air_reppu_ryusei: ['jp_wpn_a7m', 'jp_wpn_b7a', 'jp_wpn_c6n'], jp_air_ginga: ['jp_wpn_p1y'],
-      us_air_b17_fortress: ['us_wpn_b17e']
+      us_air_b17_fortress: ['us_wpn_b17e'],
+      // 長鯨は迅鯨型へ統合（2026-12-19）。旧セーブの解禁・研究進捗を引き継ぐ
+      jp_wpn_chogei_as: ['jp_wpn_jingei_as']
     };
     Object.entries(REMOVED_NODE_GRANTS).forEach(([oldKey, grants]) => {
       if (unlockedSet.has(oldKey)) grants.forEach((g) => {

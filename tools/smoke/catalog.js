@@ -282,12 +282,78 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇121・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が389/408/363',
-      added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 389
+    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が388/408/363（長鯨統合後）',
+      added.length === 399
+      && Object.keys(ships.SHIP_CLASSES).length === 388
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 363,
       `added=${added.length}`);
+    // 長鯨統合（2026-12-19 是正B）: 迅鯨型へ統合し上限2隻、旧セーブ移行
+    {
+      const mig = api.migrateRemovedShipClasses;
+      check('長鯨統合: カタログ・上限・技術ノードから長鯨が消え迅鯨型は上限2隻',
+        !ships.SHIP_CLASSES.chogei_as && Boolean(ships.SHIP_CLASSES.jingei_as)
+        && world.limitedCapOf('ship', 'jingei_as')?.total === 2
+        && !world.limitedCapOf('ship', 'chogei_as')
+        && world.limitedCapOf('ship', 'taigei_as')?.total === 1
+        && !tree.getTreeNodesByTab('JP', 'weapon_naval').some((n) => n.key === 'jp_wpn_chogei_as')
+        && tree.getTreeNodesByTab('JP', 'weapon_naval').some((n) => n.key === 'jp_wpn_jingei_as'));
+      // 両艦保有＋台帳合算＋図譜合算＋建造キュー＋冪等性
+      const stMig = {
+        fleets: [{ id: 'f1', owner: 'JP', ships: [
+          { name: '迅鯨型潜水母艦1号', classKey: 'jingei_as' },
+          { name: '迅鯨型潜水母艦（長鯨）2号', classKey: 'chogei_as' }] },
+          { id: 'f2', owner: 'MAN', ships: [{ name: '長鯨改名艦', classKey: 'chogei_as', sunk: true }] }],
+        buildQueue: [{ classKey: 'chogei_as', shipName: '建造中長鯨' }],
+        ukOffmap: { queue: [{ classKey: 'chogei_as' }] },
+        limitedUnitLedger: { JP: { 'ship:jingei_as': 1, 'ship:chogei_as': 1 }, MAN: { 'ship:chogei_as': 1 } },
+        intelCatalog: { US: { ships: { jingei_as: { lv: 1, notes: ['a'] }, chogei_as: { lv: 3, notes: ['b'] } } } },
+        withdrawnFleets: [{ owner: 'JP', ships: [{ name: '撤退長鯨', classKey: 'chogei_as' }] }],
+        pendingReinforcements: [{ fleet: { owner: 'JP', ships: [{ name: '増援長鯨', classKey: 'chogei_as' }] } }],
+        sunkShipRecords: [{ owner: 'JP', ship: { name: '沈没長鯨', classKey: 'chogei_as' } }],
+        beforeSnapshot: { ships: {
+          'JP|迅鯨型潜水母艦（長鯨）2号|chogei_as|0': { owner: 'JP', name: '迅鯨型潜水母艦（長鯨）2号', classKey: 'chogei_as' },
+          'JP|迅鯨型潜水母艦1号|jingei_as|0': { owner: 'JP', name: '迅鯨型潜水母艦1号', classKey: 'jingei_as' } } }
+      };
+      mig(stMig); mig(stMig); // 冪等（2回通しても合算が二重にならない）
+      check('長鯨統合: 旧セーブ移行（艦艇・キュー・台帳合算・図譜合算・戦術分・冪等）',
+        stMig.fleets[0].ships.every((sh) => sh.classKey === 'jingei_as')
+        && stMig.fleets[0].ships[1].name === '迅鯨型潜水母艦（長鯨）2号'
+        && stMig.buildQueue[0].classKey === 'jingei_as'
+        && stMig.ukOffmap.queue[0].classKey === 'jingei_as'
+        && stMig.limitedUnitLedger.JP['ship:jingei_as'] === 2
+        && !('ship:chogei_as' in stMig.limitedUnitLedger.JP)
+        && stMig.limitedUnitLedger.MAN['ship:jingei_as'] === 1
+        && stMig.intelCatalog.US.ships.jingei_as.lv === 3
+        && JSON.stringify(stMig.intelCatalog.US.ships.jingei_as.notes) === '["a","b"]'
+        && !stMig.intelCatalog.US.ships.chogei_as
+        && stMig.withdrawnFleets[0].ships[0].classKey === 'jingei_as'
+        && stMig.pendingReinforcements[0].fleet.ships[0].classKey === 'jingei_as'
+        && stMig.sunkShipRecords[0].ship.classKey === 'jingei_as'
+        && Object.keys(stMig.beforeSnapshot.ships).every((k) => !k.includes('chogei_as'))
+        && Object.values(stMig.beforeSnapshot.ships).every((v) => v.classKey === 'jingei_as'));
+      // 長鯨沈没後（台帳のみ）でも枠が復活しない／台帳なし旧セーブは種付けに委ねる
+      const stSunk = { fleets: [{ owner: 'JP', ships: [{ name: '迅鯨', classKey: 'jingei_as' }] }],
+        limitedUnitLedger: { JP: { 'ship:jingei_as': 1, 'ship:chogei_as': 1 } } };
+      mig(stSunk);
+      const stNoLedger = { fleets: [{ owner: 'JP', ships: [{ name: '長鯨', classKey: 'chogei_as' }] }] };
+      mig(stNoLedger);
+      check('長鯨統合: 沈没後の枠復活なし・台帳なし旧セーブはキー未作成で種付けへ',
+        world.limitedCapRoom(stSunk, 'JP', 'ship', 'jingei_as') === 0
+        && stNoLedger.fleets[0].ships[0].classKey === 'jingei_as'
+        && !stNoLedger.limitedUnitLedger);
+      // 技術: 長鯨ノードだけ解禁の旧セーブで迅鯨ノードが付与される
+      const fTech = { unlockedTechs: ['jp_wpn_chogei_as'], techProgress: {}, activeResearchKeys: [] };
+      tree.ensureFactionProgression(fTech, 'JP', 1935);
+      check('長鯨統合: 旧セーブの技術解禁が迅鯨型へ引き継がれる',
+        fTech.unlockedTechs.includes('jp_wpn_jingei_as')
+        && !fTech.unlockedTechs.includes('jp_wpn_chogei_as'));
+      // 戦術ハンドオフ経由の移行（createBattleState）
+      const tacMig = api.createBattleState({ eraYear: 1942,
+        fleets: [{ id: 'tf1', owner: 'JP', type: 'surface', ships: [{ name: '長鯨', classKey: 'chogei_as' }] }] });
+      check('長鯨統合: 戦術ハンドオフ読込でも迅鯨型へ移行する',
+        tacMig.fleets[0].ships[0].classKey === 'jingei_as');
+    }
     check('豪州・英印・タイ専用兵器と初期配置の代理解消',
       ships.SHIP_CLASSES.au_county_ca.owner === 'AU' && ships.SHIP_CLASSES.au_bathurst_corvette.owner === 'AU'
       && ships.SHIP_CLASSES.rin_sloop.owner === 'UK' && ships.SHIP_CLASSES.th_thonburi_cds.owner === 'TH'

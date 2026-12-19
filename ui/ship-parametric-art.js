@@ -351,7 +351,6 @@
     notoro_ao: { len: 0.906, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 能登呂型給油艦
     jingei_as: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 迅鯨型潜水母艦
     taigei_as: { len: 0.909, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 1, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 大鯨型潜水母艦
-    chogei_as: { len: 0.893, freeboard: 19, bridge: 'merchant', funnels: 2, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, heights: [[0, 1], [1, 0]] }, // 迅鯨型潜水母艦（長鯨）
     kashino_af: { len: 0.902, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 1], barrels: 1, heights: [[], [0]] }, // 樫野型運送艦
     akatsuki_dd: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 2, calibre: 12.7, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 暁型駆逐艦
     momi_dd: { len: 0.858, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 樅型駆逐艦
@@ -1465,7 +1464,7 @@
   }
 
   // 軽量モード予算（識別図譜一覧・検索再生成用）: filter/mask/use/clipPath
-  // 禁止、要素数・バイト数上限。スモークで全389艦級を検証する。
+  // 禁止、要素数・バイト数上限。スモークで全388艦級を検証する。
   const LIGHT_BUDGET = {
     maxBytes: 12500, maxElements: 140, // ブルックリン級等15cm三連装5基の軽量+大破+火災実測12,276Bに合わせ2026-12-18是正（旧12,000は既存超過）
     forbidden: ['<filter', '<mask', '<use', '<clipPath', 'feTurbulence']

@@ -1202,6 +1202,24 @@ try {
       && takaoFire.includes('data-fire="1"') && takaoFire.includes('data-turrets="5"')
       && silUi.buildShipListSvg('cvl', { listDeg: 5, remainingBuoyancy: 50, maxBuoyancy: 100 }, 'hosho_cv').includes('list-svg');
   })(), '');
+  check('兵器イラスト: 艦艇詳細は火災あり・大破で火災絵、被弾のみは通常絵、識別図譜はSVG維持', (() => {
+    const mkS = (hp, fire = 0) => ({ classKey: 'lsv_shinshumaru',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const calm = silUi.buildShipDetailArt('lsv', mkS(100), '陸軍特殊船 神州丸');
+    const hit = silUi.buildShipDetailArt('lsv', mkS(85), '陸軍特殊船 神州丸');
+    const burning = silUi.buildShipDetailArt('lsv', mkS(100, 1), '陸軍特殊船 神州丸');
+    const heavy = silUi.buildShipDetailArt('lsv', mkS(40), '陸軍特殊船 神州丸');
+    const catalog = silUi.buildShipCatalogArt('lsv', 'lsv_shinshumaru', '陸軍特殊船 神州丸');
+    const unregistered = silUi.buildShipDetailArt('cvl',
+      { classKey: 'hosho_cv', parts: [{ hp: 100, fire: 1 }] }, '鳳翔型軽空母');
+    return calm.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
+      && hit.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
+      && burning.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg"')
+      && heavy.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg"')
+      && calm.includes('ship-detail-art-fallback')
+      && !catalog.includes('<img') && catalog.includes('<svg')
+      && !unregistered.includes('<img') && unregistered.includes('data-fire="1"');
+  })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
     const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });
     const normal = silUi.buildShipDetailArt('ca', mk(100), '高雄型重巡');
@@ -1323,7 +1341,7 @@ try {
       && !R('de_ruyter', 1943, ['asw_upgrade']) && !R('th_phra_ruang_dd', 1945, ['asw_upgrade'])
       && R('pb_patrol', 1943, ['asw_upgrade']) && !R('pb_patrol', 1945, [])
       && !R('clemson_dd', 1941, ['asw_upgrade']) && R('clemson_dd', 1942, ['asw_upgrade']);
-    // 全389艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
+    // 全388艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
     // （不可視9件・二重描画の再発防止）。軽量予算も全艦級で検証。
     const years = [1935, 1940, 1941, 1942, 1943, 1944, 1945];
     let lightMaxBytes = 0, lightMaxElems = 0;

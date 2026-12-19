@@ -295,7 +295,6 @@
     notoro_ao: {"layout":"tanker","sx":0.896,"add":[["line",71,34,83,34]]},
     jingei_as: {"sx":0.984,"add":[["line",72,34,84,34]]},
     taigei_as: {"sx":0.753,"add":[["line",73,34,85,34]]},
-    chogei_as: {"sx":0.841,"add":[["line",74,34,86,34]]},
     kashino_af: {"sx":0.929,"add":[["line",75,34,87,34]]},
     nevada_bb: {"sx":1.017,"add":[["line",76,34,88,34]]},
     newyork_bb: {"sx":0.786,"add":[["line",77,34,89,34]]},
@@ -540,11 +539,25 @@
     // 個別艦の電探装備（翔鶴1942年の21号等）を絵へ反映する。
     const radarFitted = ((ship?.equipment?.airRadar?.rangeNm ?? ship?.airRadarNm ?? 0) > 0)
       || ((ship?.equipment?.surfaceRadar?.rangeNm ?? ship?.surfaceRadarNm ?? 0) > 0);
-    return buildShipArt(layout, classKey, {
+    const svg = buildShipArt(layout, classKey, {
       fire: isShipOnFire(ship), damageStage: dmg.stage,
       trimDeg: dmg.trimDeg, sinkRatio, className,
       year: opts.year, refits, radarFitted, detail: 'full'
     });
+    // 登録済みイラストがあれば側面図を差し替える。火災絵は区画火災あり
+    // または大破（stage 2）のときだけ。被弾のみは通常絵で、状態は
+    // 区画バッジ・傾斜図で読む。火災絵が未登録なら通常絵のまま。
+    // 読み込み失敗時は隠してある現行SVGへ戻す。
+    const artManifest = global.SolomonWeaponArtManifest;
+    const useFire = isShipOnFire(ship) || dmg.stage === 2;
+    const artPath = (useFire && artManifest?.path?.('ship', classKey, true))
+      || artManifest?.path?.('ship', classKey, false) || null;
+    if (!artPath) return svg;
+    const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"`
+      + ` alt="${alt}のイラスト${useFire ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
+      + ` onerror="this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';">`
+      + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`;
   }
   // 汎用側面表示（パラメータ駆動、エンジン欠落時のみ従来シルエット）。
   function buildSideSilhouetteOnly(layout, classKey = '', opts = {}) {
