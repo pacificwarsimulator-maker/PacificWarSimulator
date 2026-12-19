@@ -1051,9 +1051,15 @@
           const hasOld = Object.prototype.hasOwnProperty.call(sideLedger, ok);
           const hasNew = Object.prototype.hasOwnProperty.call(sideLedger, nk);
           if (!hasOld && !hasNew) return;
+          // 保有実数は艦隊のみで数える（撤退・増援容器は戦略セーブに無く、
+          // 含めると移行2回目で台帳が膨らんで冪等性が壊れる）。
           const holdings = (st.fleets || []).reduce((n, f) => n
             + (f?.owner === side ? (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === newKey).length : 0), 0);
-          sideLedger[nk] = Math.max(finite(sideLedger[ok]) + finite(sideLedger[nk]), holdings);
+          // 両キーともある台帳は合算が正本（保有実数で上書きしない）。
+          // 片側欠落時だけ、欠けた側の生存艦分を保有実数で補う。
+          sideLedger[nk] = (hasOld && hasNew)
+            ? finite(sideLedger[ok]) + finite(sideLedger[nk])
+            : Math.max(finite(sideLedger[ok]) + finite(sideLedger[nk]), holdings);
           delete sideLedger[ok];
         });
       });

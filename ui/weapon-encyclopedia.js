@@ -33,6 +33,7 @@
     else if (spec.maxKt && spec.maxKt <= 18) bits.push(`速力は${spec.maxKt}ktと控えめで、護衛や後方任務が主戦場になります`);
     if (spec.airCap >= 60) bits.push(`搭載機${spec.airCap}機級の航空戦力がこの艦の本当の主砲です`);
     else if (spec.airCap >= 20) bits.push(`航空機を${spec.airCap}機まで運用できます`);
+    else if (spec.airCap > 0 && spec.role === 'LSV') bits.push(`搭載機${spec.airCap}機級の航空運用と上陸用舟艇の発進を両立させる陸軍特殊船です`);
     else if (spec.airCap > 0) bits.push(`水上偵察機などを${spec.airCap}機まで搭載し、索敵に使えます`);
     if (spec.gunPower >= 60) bits.push('砲撃力は艦隊決戦の切り札級で、敵主力艦と正面から撃ち合えます');
     else if (spec.gunPower >= 25) bits.push('砲撃力は巡洋艦戦で頼りになる水準です');
@@ -204,8 +205,9 @@
     const artPath = window.SolomonWeaponArtManifest?.path?.(e.kind, e.key, false) || null;
     if (artPath) {
       art = `<div class="enc-art enc-art-${e.kind}"><img src="${artPath}" alt="${esc(e.name)}のイラスト" loading="lazy" decoding="async"`
-        + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';">`
-        + `<div class="enc-art-caption">イラストは姿の一例です。電探などの装備は年代・改装で変わります。</div></div>`;
+        + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';"`
+        + ` onload="if(!this.naturalWidth)this.onerror();">`
+        + `<div class="enc-art-caption">イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります。</div></div>`;
     }
     if (e.kind === 'ship') {
       try {

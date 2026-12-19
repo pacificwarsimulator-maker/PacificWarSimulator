@@ -5,8 +5,8 @@
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {lsv_shinshumaru:1},
-    shipFire: {lsv_shinshumaru:1},
+    ship: {'lsv_shinshumaru':1},
+    shipFire: {'lsv_shinshumaru':1},
     air: {},
     ground: {}
   };
@@ -14,8 +14,9 @@
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   manifest.path = function(kind, key, fire) {
     if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
-    if (fire) return kind === 'ship' && manifest.shipFire[key] ? `assets/weapon-art/ship/${key}_fire.svg` : null;
-    return manifest[kind]?.[key] ? `assets/weapon-art/${kind}/${key}.svg` : null;
+    if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
+    if (fire) return kind === 'ship' && Object.hasOwn(manifest.shipFire, key) ? `assets/weapon-art/ship/${key}_fire.svg` : null;
+    return Object.hasOwn(manifest[kind], key) ? `assets/weapon-art/${kind}/${key}.svg` : null;
   };
   global.SolomonWeaponArtManifest = manifest;
 })(window);

@@ -550,14 +550,18 @@
     // 読み込み失敗時は隠してある現行SVGへ戻す。
     const artManifest = global.SolomonWeaponArtManifest;
     const useFire = isShipOnFire(ship) || dmg.stage === 2;
-    const artPath = (useFire && artManifest?.path?.('ship', classKey, true))
-      || artManifest?.path?.('ship', classKey, false) || null;
+    const firePath = useFire ? artManifest?.path?.('ship', classKey, true) : null;
+    const artPath = firePath || artManifest?.path?.('ship', classKey, false) || null;
     if (!artPath) return svg;
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    // altは実際に表示する絵（火災絵か通常絵か）に合わせる。読み込み失敗・
+    // 内側の画像破損（naturalWidth 0）では隠してある現行SVGへ戻す。
+    const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`;
     return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"`
-      + ` alt="${alt}のイラスト${useFire ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
-      + ` onerror="this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';">`
-      + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`;
+      + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
+      + ` onerror="${fail}" onload="if(!this.naturalWidth){${fail}}">`
+      + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`
+      + `<div class="enc-art-caption">イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります。</div>`;
   }
   // 汎用側面表示（パラメータ駆動、エンジン欠落時のみ従来シルエット）。
   function buildSideSilhouetteOnly(layout, classKey = '', opts = {}) {

@@ -2356,6 +2356,12 @@
   function applyTacticalOutcomeToStrategic(strategicState, tacticalState) {
     const transition = global.SolomonTacticalTransition;
     if (!transition?.applyOutcome) return { zoneId: null, survivingCount: 0, lostCount: 0 };
+    // 旧版で保存された戦術結果の帰還適用でも、廃止艦級（長鯨等）と
+    // 廃止技術ノードが戦略状態へ復活しないよう、入口で移行を通す。
+    getLogi().migrateRemovedShipClasses?.(tacticalState);
+    Object.entries(tacticalState?.factions || {}).forEach(([code, f]) => {
+      if (f) getLogi().ensureFactionProgression?.(f, code, tacticalState.eraYear || strategicState?.eraYear || 1935);
+    });
     const enc = tacticalState.encounter || { zoneId: tacticalState.sourceZoneId, zoneName: tacticalState.sourceZoneId, battleName: '作戦海域沖海戦', fleetIds: [] };
     const outcome = getLogi().evaluateScenarioOutcome ? getLogi().evaluateScenarioOutcome(tacticalState) : null;
     const report = transition.buildBattleReport(enc, tacticalState.beforeSnapshot || { ships: {}, air: {} }, tacticalState, tacticalState.battleLog || [], outcome);

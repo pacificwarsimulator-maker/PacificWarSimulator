@@ -72,7 +72,7 @@ try {
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
       && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
-      && shinshuHtml.includes('イラストは姿の一例です。電探などの装備は年代・改装で変わります')
+      && shinshuHtml.includes('イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります')
       && shinshuHtml.includes('enc-art-fallback')
       && !yamatoHtml.includes('<img') && yamatoHtml.includes('<svg')
       && !airHtml.includes('<img')
@@ -80,7 +80,11 @@ try {
       && manifest.path('ship', 'lsv_shinshumaru', true) === 'assets/weapon-art/ship/lsv_shinshumaru_fire.svg'
       && manifest.path('ship', 'yamato_bb', false) === null
       && manifest.path('air', 'lsv_shinshumaru', true) === null
-      && manifest.path('ship', '../etc/passwd', false) === null);
+      && manifest.path('ship', '../etc/passwd', false) === null
+      && manifest.path('ship', '__proto__', false) === null
+      && manifest.path('ship', 'constructor', false) === null
+      && manifest.path('shipFire', 'lsv_shinshumaru', false) === null
+      && manifest.path('constructor', 'name', false) === null);
     const diskKeys = { ship: [], shipFire: [], air: [], ground: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
@@ -102,9 +106,15 @@ try {
       && sameSet(diskKeys.ground, Object.keys(manifest.ground))
       && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
       && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => catalogOf[kind][k]))
-      && diskKeys.ship.every((k) => fs.readFileSync(
-        path.join(root, 'assets', 'weapon-art', 'ship', `${k}.svg`), 'utf8')
-        .includes('data:image/webp;base64,')));
+      && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => {
+        const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', kind, `${k}.svg`), 'utf8');
+        const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2"><image width="\1" height="\2" href="data:image\/webp;base64,[A-Za-z0-9+/=]+"\/><\/svg>\n?$/);
+        return m && (kind !== 'ship' || (m[1] === '1280' && m[2] === '480')) && svg.length < 400 * 1024;
+      }))
+      && diskKeys.shipFire.every((k) => {
+        const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', 'ship', `${k}_fire.svg`), 'utf8');
+        return /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,[A-Za-z0-9+/=]+"\/><\/svg>\n?$/.test(svg);
+      }));
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

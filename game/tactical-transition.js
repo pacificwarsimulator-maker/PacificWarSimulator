@@ -302,6 +302,8 @@ tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
 tac.battleLog = [];
 tac.beforeSnapshot = snapshotEncounter(state, enc);
+// 後付けした増援・スナップショットにも廃止艦級の移行を通す
+logi.migrateRemovedShipClasses?.(tac);
 return tac;
 }
 

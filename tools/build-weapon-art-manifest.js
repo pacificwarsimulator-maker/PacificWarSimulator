@@ -6,7 +6,9 @@
 //   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（幅1280以下）
 //   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（幅1280以下）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
-// （コード編集は不要）。検証に落ちた場合は manifest を書き換えずに終了する。
+// （コード編集は不要）。削除する場合は .webp と .svg の両方を消してから実行する
+// （.svg が残ると登録は解除されない）。検証に落ちた場合は SVG・manifest とも
+// 一切書き換えずに終了する（全件検証後にまとめて書く二相方式）。
 //
 // push経路（GitHub MCP push_files）はUTF-8テキストのみでバイナリを送れないため、
 // このツールが WebP を base64 埋め込みSVG（<キー>.svg、テキスト）へ包んで生成し、
@@ -37,9 +39,14 @@ function loadCatalogKeys() {
 }
 
 // WebP の寸法を読む（VP8X / VP8 / VP8L）。読めなければ null。
+// RIFFサイズ・先頭チャンク長の整合も見る（切断・偽ヘッダを弾くため）。
 function webpSize(buf) {
   if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF'
     || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
+  const riffSize = buf.readUInt32LE(4);
+  if (riffSize + 8 > buf.length || riffSize + 8 < buf.length - 1) return null;
+  const chunkSize = buf.readUInt32LE(16);
+  if (20 + chunkSize > buf.length) return null;
   const type = buf.toString('ascii', 12, 16);
   if (type === 'VP8X') {
     return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
@@ -60,6 +67,7 @@ function main() {
   const catalogs = loadCatalogKeys();
   const errors = [];
   const found = { ship: [], shipFire: [], air: [], ground: [] };
+  const pendingSvg = []; // 検証を全件通してから書く（二相化）
   ['ship', 'air', 'ground'].forEach((kind) => {
     const dir = path.join(ART_ROOT, kind);
     if (!fs.existsSync(dir)) return;
@@ -82,14 +90,29 @@ function main() {
         // WebP原本がある場合はそちらから再生成するので、ここでは登録だけ拾う。
         // 原本がない環境（リポジトリ複製直後）ではSVGが正本。
         if (!webpNames.has(`${m[1]}.webp`)) {
+          // SVGが正本の環境でも、生成形式そのものか厳密に検証する
+          // （寸法・容量・base64・余分な要素。script入り等を弾く）。
           const text = fs.readFileSync(path.join(dir, name), 'utf8');
-          if (!text.includes('data:image/webp;base64,')) {
-            errors.push(`${rel}: WebP埋め込みSVGとして読めません`); return;
+          const sm = text.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2"><image width="\1" height="\2" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
+          if (!sm) { errors.push(`${rel}: WebP埋め込みSVGの生成形式ではありません（ツールで再生成してください）`); return; }
+          const buf = Buffer.from(sm[3], 'base64');
+          if (buf.toString('base64') !== sm[3]) { errors.push(`${rel}: base64として読めません`); return; }
+          if (buf.length > MAX_BYTES) errors.push(`${rel}: 埋め込みWebPが上限 ${MAX_BYTES / 1024}KiB を超えています`);
+          const size = webpSize(buf);
+          if (!size || size.width !== Number(sm[1]) || size.height !== Number(sm[2])) {
+            errors.push(`${rel}: 埋め込みWebPの寸法がSVGと一致しません`); return;
+          }
+          if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
+            errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
+          }
+          if (kind !== 'ship' && (size.width > 1280 || size.height > 1280)) {
+            errors.push(`${rel}: 幅・高さは1280px以下にしてください（現在 ${size.width}x${size.height}）`);
           }
           found[bucket].push(key);
         }
         return;
       }
+      found[bucket].push(key); // 検証失敗でも火災絵単独と誤判定しない
       const buf = fs.readFileSync(path.join(dir, name));
       if (buf.length > MAX_BYTES) {
         errors.push(`${rel}: ${Math.round(buf.length / 1024)}KiB は上限 ${MAX_BYTES / 1024}KiB を超えています`);
@@ -99,16 +122,15 @@ function main() {
       if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
         errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
       }
-      if (kind !== 'ship' && size.width > 1280) {
-        errors.push(`${rel}: 幅は1280px以下にしてください（現在 ${size.width}px）`);
+      if (kind !== 'ship' && (size.width > 1280 || size.height > 1280)) {
+        errors.push(`${rel}: 幅・高さは1280px以下にしてください（現在 ${size.width}x${size.height}）`);
       }
       // push可能なテキスト形式（base64埋め込みSVG）を生成する
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"`
         + ` viewBox="0 0 ${size.width} ${size.height}">`
         + `<image width="${size.width}" height="${size.height}"`
         + ` href="data:image/webp;base64,${buf.toString('base64')}"/></svg>\n`;
-      fs.writeFileSync(path.join(dir, `${m[1]}.svg`), svg);
-      found[bucket].push(key);
+      pendingSvg.push([path.join(dir, `${m[1]}.svg`), svg]);
     });
   });
   found.shipFire.forEach((key) => {
@@ -117,11 +139,12 @@ function main() {
     }
   });
   if (errors.length) {
-    console.error('兵器イラストの検証に失敗しました。manifestは書き換えていません。');
+    console.error('兵器イラストの検証に失敗しました。SVG・manifestとも書き換えていません。');
     errors.forEach((e) => console.error(`  NG  ${e}`));
     process.exit(1);
   }
-  const table = (keys) => `{${[...keys].sort().map((k) => `${k}:1`).join(',')}}`;
+  pendingSvg.forEach(([file, svg]) => fs.writeFileSync(file, svg));
+  const table = (keys) => `{${[...keys].sort().map((k) => `'${k}':1`).join(',')}}`;
   const body = `// 生成ファイル: 手で編集しないでください。
 // 再生成: node tools/build-weapon-art-manifest.js
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
@@ -138,8 +161,9 @@ function main() {
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   manifest.path = function(kind, key, fire) {
     if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
-    if (fire) return kind === 'ship' && manifest.shipFire[key] ? \`assets/weapon-art/ship/\${key}_fire.svg\` : null;
-    return manifest[kind]?.[key] ? \`assets/weapon-art/\${kind}/\${key}.svg\` : null;
+    if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
+    if (fire) return kind === 'ship' && Object.hasOwn(manifest.shipFire, key) ? \`assets/weapon-art/ship/\${key}_fire.svg\` : null;
+    return Object.hasOwn(manifest[kind], key) ? \`assets/weapon-art/\${kind}/\${key}.svg\` : null;
   };
   global.SolomonWeaponArtManifest = manifest;
 })(window);

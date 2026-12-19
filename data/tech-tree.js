@@ -555,10 +555,13 @@
       const prog = factionState.techProgress?.[oldKey];
       if (typeof prog === 'number' && prog > 0) {
         grants.forEach((g) => { if (defByKey.has(g)) factionState.techProgress[g] = Math.max(factionState.techProgress[g] || 0, prog); });
-        delete factionState.techProgress[oldKey];
       }
+      if (factionState.techProgress) delete factionState.techProgress[oldKey];
       if (Array.isArray(factionState.activeResearchKeys) && factionState.activeResearchKeys.includes(oldKey)) {
-        factionState.activeResearchKeys = factionState.activeResearchKeys.flatMap((k) => k === oldKey ? grants.filter((g) => defByKey.has(g) && !unlockedSet.has(g)).slice(0, 1) : [k]);
+        factionState.activeResearchKeys = [...new Set(factionState.activeResearchKeys.flatMap((k) => k === oldKey ? grants.filter((g) => defByKey.has(g) && !unlockedSet.has(g)).slice(0, 1) : [k]))];
+      }
+      if (Array.isArray(factionState.researchPrevActiveKeys) && factionState.researchPrevActiveKeys.includes(oldKey)) {
+        factionState.researchPrevActiveKeys = [...new Set(factionState.researchPrevActiveKeys.flatMap((k) => k === oldKey ? grants.filter((g) => defByKey.has(g)) : [k]))];
       }
     });
     const legacyMigration =!factionState.legacyGrantsApplied;

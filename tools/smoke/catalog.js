@@ -353,6 +353,25 @@ try {
         fleets: [{ id: 'tf1', owner: 'JP', type: 'surface', ships: [{ name: '長鯨', classKey: 'chogei_as' }] }] });
       check('長鯨統合: 戦術ハンドオフ読込でも迅鯨型へ移行する',
         tacMig.fleets[0].ships[0].classKey === 'jingei_as');
+      // 監査回帰: 技術の繰越判定用キー・進捗0旧キーの残滓なし
+      const fTech2 = { unlockedTechs: [], techProgress: { jp_wpn_chogei_as: 0 },
+        activeResearchKeys: ['jp_wpn_jingei_as', 'jp_wpn_chogei_as'],
+        researchPrevActiveKeys: ['jp_wpn_chogei_as', 'jp_wpn_jingei_as'] };
+      tree.ensureFactionProgression(fTech2, 'JP', 1935);
+      check('長鯨統合: 研究中・繰越判定キーも置換され重複と進捗0旧キーが残らない',
+        !('jp_wpn_chogei_as' in fTech2.techProgress)
+        && fTech2.activeResearchKeys.filter((k) => k === 'jp_wpn_jingei_as').length === 1
+        && JSON.stringify(fTech2.researchPrevActiveKeys) === '["jp_wpn_jingei_as"]');
+      // 監査回帰: 神州丸は1935年掲載（初期キュー就役と整合）
+      check('神州丸: 識別図譜掲載年1935・建造解禁1937',
+        ships.SHIP_CLASSES.lsv_shinshumaru.build.catalogYear === 1935
+        && ships.SHIP_CLASSES.lsv_shinshumaru.build.minYear === 1937);
+      // 監査回帰: 戦術結果の帰還適用入口で移行を通す（旧キー復活防止）
+      const econSrc = fs.readFileSync(path.join(root, 'game', 'strategic-economy.js'), 'utf8');
+      const transSrc = fs.readFileSync(path.join(root, 'game', 'tactical-transition.js'), 'utf8');
+      check('長鯨統合: 帰還適用・遭遇抽出の後付け容器にも移行が配線されている',
+        econSrc.includes('getLogi().migrateRemovedShipClasses?.(tacticalState)')
+        && transSrc.includes('logi.migrateRemovedShipClasses?.(tac)'));
     }
     check('豪州・英印・タイ専用兵器と初期配置の代理解消',
       ships.SHIP_CLASSES.au_county_ca.owner === 'AU' && ships.SHIP_CLASSES.au_bathurst_corvette.owner === 'AU'
