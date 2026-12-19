@@ -1263,10 +1263,11 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
 
   let factionNotice = '';
   const allyReqStrength = {}; // 同盟国への要請の強さ選択（国ごと、既定は通常）
+  const allyReqOption = {}; // 要請の内容選択（国・分類ごと、既定は先頭の候補）
   let allyReqStateRef = null; // 新規開始・読込で状態が変わったら強さ選択を初期化する
   function renderFactionModal(ctxObj) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState, addStratLog } = ctxObj;
-    if (allyReqStateRef !== strategicState) { allyReqStateRef = strategicState; Object.keys(allyReqStrength).forEach((k) => delete allyReqStrength[k]); }
+    if (allyReqStateRef !== strategicState) { allyReqStateRef = strategicState; Object.keys(allyReqStrength).forEach((k) => delete allyReqStrength[k]); Object.keys(allyReqOption).forEach((k) => delete allyReqOption[k]); }
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3), playerSide = strategicState.playerSide || 'JP';
     const exportCap = api.getExportCapacity ? api.getExportCapacity(strategicState, playerSide) : 0;
     const tradeCost = api.getTradeContractCost ? api.getTradeContractCost(strategicState, playerSide) : 0;
@@ -1288,7 +1289,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
-      // 同盟国への要請（第1段階: 満州国・タイ・仏印。資源・建設・労働力と支援上限）
+      // 同盟国への要請（満州国・タイ・仏印。資源・建設・労働力・軍事方向性・船舶護衛・基地協力と支援上限）
       let allyRows = '';
       const histApi = global.SolomonHistorical;
       if (!isPlayer && histApi?.ALLY_REQUEST_PARTNERS?.includes(fp.code)) {
@@ -1297,9 +1298,16 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const strengthBtns = Object.entries(histApi.ALLY_REQUEST_STRENGTHS).map(([k, v]) =>
           `<button type="button" class="chip ${strength === k ? 'ok' : ''}" data-ally-strength="${fp.code}|${k}" ${strength === k ? 'disabled' : ''}>${v.label}</button>`).join(' ');
         const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES).map(([cat, def]) => {
-          const outlook = histApi.allyRequestOutlook(strategicState, fp.code, cat, strength);
+          // 内容（方面・方向）の候補がある分類は、選んだ内容で見込みを出す
+          const optDefs = histApi.allyRequestOptions ? histApi.allyRequestOptions(fp.code, cat) : [];
+          const optKey = optDefs.some((o) => o.key === allyReqOption[`${fp.code}|${cat}`])
+            ? allyReqOption[`${fp.code}|${cat}`] : (optDefs[0]?.key || null);
+          const outlook = histApi.allyRequestOutlook(strategicState, fp.code, cat, strength, optKey);
           const note = outlook.ok ? `受諾の見込み: ${outlook.outlook}` : outlook.reason;
-          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${histApi.allyCategoryLabel ? histApi.allyCategoryLabel(fp.code, cat) : def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span></span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
+          const optBtns = optDefs.length
+            ? `<br>${optDefs.map((o) => `<button type="button" class="chip ${optKey === o.key ? 'ok' : ''}" data-ally-option="${fp.code}|${cat}|${o.key}" ${optKey === o.key ? 'disabled' : ''} title="${o.detail}">${o.label}</button>`).join(' ')}`
+            : '';
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${histApi.allyCategoryLabel ? histApi.allyCategoryLabel(fp.code, cat) : def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span>${optBtns}</span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
         }).join('');
         const activeRows = summary.active.map((r) =>
           `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>進行中: ${r.label}（${r.strengthLabel}${r.acceptedLevel < 1 ? '・条件付き' : ''}、残り約${r.remainingDays}日）</span><span><button type="button" class="chip" data-ally-withdraw="${fp.code}|${r.category}">取り下げる</button></span></div>`).join('');
@@ -1352,10 +1360,14 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       renderFactionModal(ctxObj);
     });
     bindAll($('faction-modal-body'), 'data-ally-strength', (v) => { const [partner, k] = v.split('|'); allyReqStrength[partner] = k; renderFactionModal(ctxObj); });
+    bindAll($('faction-modal-body'), 'data-ally-option', (v) => { const [partner, cat, opt] = v.split('|'); allyReqOption[`${partner}|${cat}`] = opt; renderFactionModal(ctxObj); });
     bindAll($('faction-modal-body'), 'data-ally-request', (v) => {
       const [partner, cat] = v.split('|');
       const logs = [];
-      const r = global.SolomonHistorical.issueAllyRequest(strategicState, partner, cat, allyReqStrength[partner] || 'normal', logs);
+      const optDefs = global.SolomonHistorical.allyRequestOptions ? global.SolomonHistorical.allyRequestOptions(partner, cat) : [];
+      const optKey = optDefs.some((o) => o.key === allyReqOption[`${partner}|${cat}`])
+        ? allyReqOption[`${partner}|${cat}`] : (optDefs[0]?.key || null);
+      const r = global.SolomonHistorical.issueAllyRequest(strategicState, partner, cat, allyReqStrength[partner] || 'normal', logs, optKey);
       // 結果と理由はログだけでなく外交モーダル内にも表示する
       factionNotice = !r.ok ? r.reason
         : r.result === 'accepted' ? `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}に受け入れられました。${r.reason || ''}`

@@ -407,6 +407,9 @@ module.exports = async (ctx) => {
       && $('faction-modal-body').innerHTML.includes('data-ally-request="FR|resource"')
       && $('faction-modal-body').innerHTML.includes('data-ally-aidcap="TH|30"')
       && $('faction-modal-body').innerHTML.includes('受諾の見込み')
+      && $('faction-modal-body').innerHTML.includes('data-ally-request="MAN|military"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-option="MAN|military|soviet_defense"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-request="FR|base"')
       && !$('faction-modal-body').innerHTML.includes('data-ally-request="US|'));
     $('btn-open-tech').click();
     collect($('tech-modal-body').innerHTML);

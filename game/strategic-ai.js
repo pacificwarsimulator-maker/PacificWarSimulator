@@ -3,6 +3,13 @@
   const getLogi = () => global.SolomonLogistics || {};
   const getWorld = () => global.SolomonStrategicWorld || {};
   const getEcon = () => global.SolomonStrategicEconomy || {};
+  // 同盟国への要請（第2段階）: 効果量と内容（方面・方向）をまとめて読む。
+  // 要請は命令ではなく優先順位への重み付けであり、実行可否の条件は変えない。
+  const allyReq = (state, side, category) => {
+    const hist = global.SolomonHistorical;
+    const mag = hist?.allyRequestEffect?.(state, side, category) || 0;
+    return { mag, option: mag > 0 ? (hist?.allyRequestOption?.(state, side, category) || null) : null };
+  };
 
   // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
   const AI_FACTION_DOCTRINES = {
@@ -958,6 +965,30 @@
            TH: ['civilianFactory', 'cementPlant', 'militaryFactory'],
            FR: ['cementPlant', 'civilianFactory', 'steelWorks'] }[side] || [])
       : [];
+    // 基地協力の要請: 飛行場・港湾の拡張を優先する（費用は相手国持ちで負担になる）。
+    // 条件付きの弱い受諾（効果量0.5未満）では着工せず、同じ拡張の重複着工もしない。
+    const allyBase = allyReq(strategicState, side, 'base');
+    if (allyBase.mag >= 0.5 && allyBase.option) {
+      const kind = allyBase.option === 'port' ? 'port' : 'airfield';
+      const already = (strategicState.facilityQueue || [])
+        .some((q) => q.owner === side && q.kind === 'baseExpansion' && q.expansionKind === kind);
+      if (!already) {
+        const cands = ownBases
+          .filter((b) => !global.SolomonHistorical?.allyBaseInScope
+            || global.SolomonHistorical.allyBaseInScope(strategicState, side, b))
+          .filter((b) => !b.groundBattle?.active)
+          .sort((a, b) => (kind === 'port'
+            ? ((b.portLv || 0) - (a.portLv || 0)) || ((a.tier || 2) - (b.tier || 2))
+            : ((b.airbaseLv || 0) - (a.airbaseLv || 0)) || ((a.tier || 2) - (b.tier || 2))));
+        for (const b of cands) {
+          const r = econ.startBaseExpansion?.(strategicState, b, kind, side);
+          if (r?.ok) {
+            logs.push(`【同盟国報告】${global.SolomonHistorical?.allyPartnerLabel?.(side) || side}が要請に応え、${b.short}の${kind === 'port' ? '港湾' : '飛行場'}拡張に着工しました。`);
+            return;
+          }
+        }
+      }
+    }
     for (const targetBase of targetBases) {
       const ind = targetBase.industry || {};
       const candidates = [];
@@ -1034,6 +1065,15 @@
 
     let transportCountNow = transportShips;
     const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, DE: 12, SS: 4, PB: 12, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, AS: 1, AMC: 1, TP: desiredTransportShips };
+    // 船舶・護衛の要請: 護衛艦艇・輸送船の目標数を効果量に応じて引き上げる
+    const allyShip = allyReq(strategicState, side, 'shipping');
+    if (allyShip.option === 'escort') {
+      roleTargets.DD += Math.round(4 * allyShip.mag);
+      roleTargets.PB += Math.round(4 * allyShip.mag);
+      roleTargets.DE += Math.round(4 * allyShip.mag);
+    } else if (allyShip.option === 'transport') {
+      roleTargets.TP += Math.round(3 * allyShip.mag);
+    }
     const roleCounts = {};
     ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
       .forEach((sh) => { const r = shipApi.SHIP_CLASSES[sh.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; }));
@@ -1741,6 +1781,11 @@
     const priorityZones = (world.STRATEGIC_SEA_ZONES || []).filter((z) => (doctrine.priorityZones || []).includes(z.id));
 
     const routeFleetIds = new Set((strategicState.autoConvoys || []).filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    // 要請（第2段階）: 護衛協力は船団への随伴を、戦力温存・防衛は出撃抑制を優先する
+    const allyShipOps = allyReq(strategicState, side, 'shipping');
+    const allyMilOps = allyReq(strategicState, side, 'military');
+    const convoyFleets = (strategicState.fleets || []).filter((cf) => routeFleetIds.has(cf.id)
+      && (cf.owner === side || cf.owner === (strategicState.playerSide || 'JP')));
     (strategicState.fleets || []).forEach((f) => {
       if (f.owner !== side || f.aiInvasionTargetId) return; // 侵攻作戦中の艦隊は通常運用で転進させない
       if (routeFleetIds.has(f.id)) return; // 定期・都度輸送船団は航路処理が運航する（二重指揮防止）
@@ -1792,7 +1837,8 @@
 
       // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
       if (f.type === 'TP') {
-        if (ownPorts.length >= 2 && rngRandom() < 0.35) {
+        const tpMoveP = 0.35 + (allyShipOps.option === 'transport' ? 0.3 * Math.min(1, allyShipOps.mag) : 0);
+        if (ownPorts.length >= 2 && rngRandom() < tpMoveP) {
           const dest = ownPorts[Math.floor(rngRandom() * ownPorts.length)];
           if (dest && dest.id !== f.dockedBaseId) {
             f.dockedBaseId = null;
@@ -1801,6 +1847,22 @@
         }
         return;
       }
+
+      // 護衛協力の要請中は、重点海域への出撃より船団への随伴を優先する
+      if (allyShipOps.option === 'escort' && f.type !== 'SS' && convoyFleets.length) {
+        const convoy = convoyFleets
+          .map((cf) => ({ cf, dist: logi.calcNauticalMiles(f.lat, f.lon, cf.lat, cf.lon) }))
+          .filter((x) => x.dist > 60 && x.dist <= 1100)
+          .sort((a, b) => a.dist - b.dist)[0];
+        if (convoy && rngRandom() < 0.45 + 0.35 * Math.min(1, allyShipOps.mag)) {
+          f.dockedBaseId = null;
+          f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[convoy.cf.lat,convoy.cf.lon]) || [[convoy.cf.lat,convoy.cf.lon]];
+          return;
+        }
+      }
+      // 戦力温存・防衛の要請中は、遠方への出撃を控えて港に留まる
+      if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option)
+        && f.dockedBaseId && rngRandom() < 0.75) return;
 
       // 交戦相手の艦隊が近くにいる場合は迎撃へ
       const nearbyEnemy = enemyFleets
@@ -2027,6 +2089,9 @@
       }
     });
     if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1陣営1作戦まで
+    // 軍事方向性の要請: 防衛・戦力温存では新しい進出作戦を始めない（進行中は止めない）
+    const allyMil = allyReq(strategicState, side, 'military');
+    if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMil.option)) return;
     if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
     if ((strategicState.aiInvasionCooldown[side] || 0) > turn) return;
 
@@ -2128,9 +2193,13 @@
           }
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
             + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
+          // 攻勢要請は方面内の目標の優先順位だけを傾ける（実行可否の条件は緩めない）
+          const burmaIds = ['rangoon', 'moulmein', 'tavoy', 'mandalay', 'lashio', 'myitkyina', 'toungoo'];
+          const theaterBonus = allyMil.option === 'burma_offensive' && burmaIds.includes(b.id) ? 450 * allyMil.mag
+            : allyMil.option === 'soviet_pressure' && b.owner === 'SU' ? 450 * allyMil.mag : 0;
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
-            - (homeland ? 500 : 0);
+            - (homeland ? 500 : 0) + theaterBonus;
           return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score };
         })
         .filter((x) => x.feasible)
@@ -2181,6 +2250,86 @@
       }
       return;
     }
+  }
+
+  // 5a. 同盟国の陸路進出（要請の攻勢方向を受けた場合のみ）。
+  // タイのビルマ方面・満州国の対ソ国境方面が対象。要請がない間は動かず、
+  // 守備を残し、目標守備を上回る兵力と補給がある場合だけ進撃する。
+  function runAiAllyLandOffensive(strategicState, side, eraYear, eraMonth, logs) {
+    const allyMil = allyReq(strategicState, side, 'military');
+    if (!['burma_offensive', 'soviet_pressure'].includes(allyMil.option)) return 0;
+    const logi = getLogi(), econ = getEcon(), groundApi = global.SolomonGround;
+    if (!groundApi?.startLandMarch) return 0;
+    const turn = strategicState.currentTurn || 1;
+    const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
+    if (!strategicState.aiAllyOffensiveCooldown) strategicState.aiAllyOffensiveCooldown = {};
+    if ((strategicState.aiAllyOffensiveCooldown[side] || 0) > turn) return 0;
+    const burmaIds = new Set(['rangoon', 'moulmein', 'tavoy', 'mandalay', 'lashio', 'myitkyina', 'toungoo']);
+    const inTheater = (dst) => allyMil.option === 'burma_offensive'
+      ? burmaIds.has(dst.id)
+      : dst.owner === 'SU';
+    let launched = 0;
+    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side && !b.groundBattle?.active)
+      .sort((a, b) => friendlyMenAt(b, side) - friendlyMenAt(a, side));
+    for (const base of ownBases) {
+      if (launched >= 1) break; // 1評価で1軸まで（各個投入の防止）
+      // 補給が薄い拠点からは進撃しない
+      if ((base.food || 0) < 200 || (base.ammo || 0) < 150) continue;
+      const routes = (base.landRoutes || []).filter((lr) => {
+        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
+        return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side)
+          && isWar(dst.owner) && inTheater(dst);
+      });
+      for (const lr of routes) {
+        if (launched >= 1) break;
+        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
+        const defMen = defenderMenOf(dst, side, strategicState);
+        const ownMen = friendlyMenAt(base, side);
+        const reserveMen = Math.max(800, Math.round(ownMen * 0.35));
+        const available = ownMen - reserveMen;
+        // 条件付き受諾（効果量が小さい）ほど慎重に、必要兵力比を引き上げる
+        const ratio = allyMil.mag >= 1 ? 1.45 : 1.7;
+        const needMen = Math.max(1200, Math.round(defMen * ratio));
+        if (available < needMen) continue;
+        const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
+        const units = (base.groundUnits || [])
+          .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0 && (u.orgPct ?? 100) >= 50)
+          .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
+        const marchIds = [];
+        const splits = [];
+        let marchMen = 0;
+        for (const u of units) {
+          if (marchMen >= needMen) break;
+          const take = Math.min(u.manpower || 0, capMen - marchMen);
+          if (take < 800) continue;
+          const detachment = splitDetachment(u, take, turn, 'allyoff');
+          if (!detachment) continue;
+          if (!detachment.whole) { base.groundUnits.push(detachment.unit); splits.push({ from: u, det: detachment.unit }); }
+          marchIds.push(detachment.unit.id);
+          marchMen += detachment.unit.manpower || 0;
+        }
+        const rollback = () => splits.forEach(({ from, det }) => {
+          from.manpower = (from.manpower || 0) + (det.manpower || 0);
+          Object.entries(det.equipment || {}).forEach(([wk, cnt]) => { from.equipment[wk] = (from.equipment[wk] || 0) + cnt; });
+          if (det.abstractEquipment) {
+            from.abstractEquipment = from.abstractEquipment || {};
+            Object.entries(det.abstractEquipment).forEach(([wk, cnt]) => { from.abstractEquipment[wk] = (from.abstractEquipment[wk] || 0) + cnt; });
+          }
+          from.skilledInvested = (from.skilledInvested || 0) + (det.skilledInvested || 0);
+          base.groundUnits = base.groundUnits.filter((x) => x !== det);
+        });
+        if (marchMen < needMen || !marchIds.length) { rollback(); continue; }
+        const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState, side);
+        if (r?.ok) {
+          launched++;
+          logs.push(`【同盟国作戦】${logi.ownerLabel?.(side) || side}軍が要請に応え、${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
+        } else {
+          rollback();
+        }
+      }
+    }
+    if (launched > 0) strategicState.aiAllyOffensiveCooldown[side] = turn + 8;
+    return launched;
   }
 
   // 5b. ソ連の陸上攻勢（1945年満州進攻の圧力）。
@@ -2394,7 +2543,11 @@
     const routeFleetIds = new Set(routes.map((ac) => ac.fleetId));
     const unassignedCount = tp.listUnassignedTransportShips(strategicState, side)
       .filter((w) => !w.pendingRouteId).length;
-    const reserve = atWar ? 3 : 2; // 侵攻・上陸用に残す輸送船
+    // 輸送船融通の要請中は予備を薄くして航路配備を増やす（最低1隻は残す）
+    const allyShipTp = allyReq(strategicState, side, 'shipping');
+    const reserve = allyShipTp.option === 'transport'
+      ? Math.max(1, (atWar ? 3 : 2) - Math.round(allyShipTp.mag))
+      : (atWar ? 3 : 2); // 侵攻・上陸用に残す輸送船
     if (unassignedCount <= reserve) return;
     let waiting = tp.listUnassignedTransportShips(strategicState, side).filter((w) => !w.pendingRouteId);
     if (!waiting.length) {
@@ -2424,7 +2577,8 @@
       }
     }
     // 寄港地が一致しない場合は航路数によらず新規航路を許可する（永久待機防止）
-    if (routes.length >= 4) return;
+    const routeCap = 4 + (allyShipTp.option === 'transport' ? Math.round(2 * allyShipTp.mag) : 0);
+    if (routes.length >= routeCap) return;
     const w = waiting[0];
     const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
     if (!fromBase) return;
@@ -2441,8 +2595,16 @@
         outboundResources: ['ammo', 'food', 'cement'], returnResources: [], oneWay: true });
       return;
     }
-    const dest = ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
-      .sort((a, b) => dist(a) - dist(b))[0];
+    // 輸送船融通の要請中は、こちら側（プレイヤー国）の港への航路を優先する
+    const playerPorts = allyShipTp.option === 'transport'
+      ? (strategicState.bases || []).filter((b) => b.owner === (strategicState.playerSide || 'JP')
+        && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2
+        && dist(b) >= 300 && dist(b) <= 2500)
+        .sort((a, b) => dist(a) - dist(b))
+      : [];
+    const dest = playerPorts[0]
+      || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
+        .sort((a, b) => dist(a) - dist(b))[0];
     if (dest) {
       tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
         fromBaseId: fromBase.id, toBaseId: dest.id,
@@ -2462,6 +2624,7 @@
 
     aiFactions.forEach((side, idx) => {
       runAiInvasion(strategicState, side, eraYear, eraMonth, logs);
+      runAiAllyLandOffensive(strategicState, side, eraYear, eraMonth, logs);
       runAiLandOffensive(strategicState, side, eraYear, eraMonth, logs);
       // 3ターン周期の輪番評価（全陣営の負荷分散）
       if ((turn + idx) % 3 !== 0) return;
@@ -2511,6 +2674,7 @@
     runImportedReplenishment,
     importSupplyFactor,
     runAiInvasion,
+    runAiAllyLandOffensive,
     runAiLandOffensive,
     defenderMenOf,
     INVASION_BALANCE,
