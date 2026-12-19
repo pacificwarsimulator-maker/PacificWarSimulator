@@ -297,6 +297,23 @@ try {
       && manifest.path('ship', 'kuma_cl', true).startsWith('assets/weapon-art/ship/kuma_cl_fire.svg?v=')
       && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
       && manifest.path('ship', 'nagara_cl', false) === null);
+    // 球磨監査回帰: 5500トン型の対空年代・射出機注記・同種軽巡の史実是正・
+    // L型episodeの図鑑絵注記削除（本人指示）
+    const sc = globalThis.SolomonShips.SHIP_CLASSES;
+    check('球磨監査: 対空年代・射出機注記・軽巡同種是正・L型注記削除',
+      sc.kuma_cl.armament.mg === '13mm連装機銃×2基(4挺)'
+      && !sc.kuma_cl.armament.aaGun.includes('8cm単装高角砲×2')
+      && sc.nagara_cl.armament.mg === sc.kuma_cl.armament.mg
+      && sc.sendai_cl.weaponLabels.sec_p === '13mm連装機銃'
+      && sc.kuma_cl.note.includes('射出機を装備したのは球磨・多摩のみ')
+      && sc.yubari_cl.armament.main.includes('単装砲×2基(6門)')
+      && sc.agano_cl.airCap === 2
+      && sc.agano_cl.armament.main === '15.2cm連装砲×3基(6門)'
+      && sc.oyodo_cl.weaponLabels.mg2 === '2番15.5cm三連装砲'
+      && sc.katori_cl.weaponLabels.mg1 === '前部14cm連装砲'
+      && episodes.sendai_cl.includes('石炭混焼缶を増やしたため4本煙突')
+      && episodes.l_type_ss.endsWith('輸入技術と国産化の橋渡しをした型である。')
+      && !episodes.l_type_ss.includes('なお図鑑絵'));
     // L型潜水艦登録: 図鑑は通常絵のみ（潜行絵・火災絵は出さない）
     const lTypeHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'l_type_ss'));
     check('兵器イラスト: L型潜水艦は図鑑で通常絵のみ、潜行絵は艦艇詳細専用',
@@ -313,7 +330,7 @@ try {
     const lCls = globalThis.SolomonShips.SHIP_CLASSES.l_type_ss;
     const ro35Cls = globalThis.SolomonShips.SHIP_CLASSES.ro35_ss;
     const ro100Cls = globalThis.SolomonShips.SHIP_CLASSES.ro100_ss;
-    check('L型潜水艦監査: L4型代表諸元・ラベル一致・鋸歯フレーム注記',
+    check('L型潜水艦監査: L4型代表諸元・ラベル一致・図鑑絵注記なし',
       lCls.armament.main.includes('40口径8cm単装砲')
       && lCls.armament.torp.includes('53cm艦首魚雷発射管×6門（魚雷12本）')
       && lCls.torpCount === 12
@@ -321,7 +338,7 @@ try {
       && lCls.weaponLabels.torp === '53cm艦首魚雷発射管(6門)'
       && lTypeHtml.includes('L4型＝呂六十型が代表')
       && lTypeHtml.includes('1920〜27年に竣工')
-      && lTypeHtml.includes('鋸歯状フレームは、L型の標準装備として確認できない')
+      && !lTypeHtml.includes('なお図鑑絵')
       && !lTypeHtml.includes('12cm単装甲板砲')
       // 同種: 呂三五型・呂百型の汎用武装表記と搭載数を是正
       && ro35Cls.armament.main.includes('8cm単装高角砲')
@@ -443,9 +460,10 @@ try {
           .equals(fs.readFileSync(path.join(dir, `${k}.webp`)));
       });
     });
-    // 図鑑汎用ループ: manifest登録全件（艦艇・陸上）が通常絵のみで表示される
+    // 図鑑汎用ループ: manifest登録全件（艦艇・航空機・陸上）が通常絵のみで表示される
     // （新規登録時に列挙チェック追加を忘れてもここで捕捉する）
     const encGeneric = [...Object.keys(manifest.ship).map((k) => ['ship', k]),
+      ...Object.keys(manifest.air).map((k) => ['air', k]),
       ...Object.keys(manifest.ground).map((k) => ['ground', k])].every(([kind, key]) => {
       const html = enc.detailHtml(all.find((e) => e.kind === kind && e.key === key));
       return html.includes(`src="assets/weapon-art/${kind}/${key}.svg?v=`)
