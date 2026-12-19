@@ -67,6 +67,7 @@ function main() {
   const catalogs = loadCatalogKeys();
   const errors = [];
   const found = { ship: [], shipFire: [], air: [], ground: [] };
+  const sizes = { ship: {}, shipFire: {}, air: {}, ground: {} }; // 表示枠の縦横比予約用
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
   ['ship', 'air', 'ground'].forEach((kind) => {
     const dir = path.join(ART_ROOT, kind);
@@ -109,6 +110,7 @@ function main() {
             errors.push(`${rel}: 幅・高さは1280px以下にしてください（現在 ${size.width}x${size.height}）`);
           }
           found[bucket].push(key);
+          sizes[bucket][key] = [size.width, size.height];
         }
         return;
       }
@@ -119,6 +121,7 @@ function main() {
       }
       const size = webpSize(buf);
       if (!size) { errors.push(`${rel}: WebPとして読めません`); return; }
+      sizes[bucket][key] = [size.width, size.height];
       if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
         errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
       }
@@ -144,7 +147,7 @@ function main() {
     process.exit(1);
   }
   pendingSvg.forEach(([file, svg]) => fs.writeFileSync(file, svg));
-  const table = (keys) => `{${[...keys].sort().map((k) => `'${k}':1`).join(',')}}`;
+  const table = (bucket) => `{${[...found[bucket]].sort().map((k) => `'${k}':[${sizes[bucket][k][0]},${sizes[bucket][k][1]}]`).join(',')}}`;
   const body = `// 生成ファイル: 手で編集しないでください。
 // 再生成: node tools/build-weapon-art-manifest.js
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
@@ -152,10 +155,10 @@ function main() {
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: ${table(found.ship)},
-    shipFire: ${table(found.shipFire)},
-    air: ${table(found.air)},
-    ground: ${table(found.ground)}
+    ship: ${table('ship')},
+    shipFire: ${table('shipFire')},
+    air: ${table('air')},
+    ground: ${table('ground')}
   };
   // kind は 'ship' | 'air' | 'ground'。fire=true は艦艇の火災絵。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
@@ -164,6 +167,15 @@ function main() {
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
     if (fire) return kind === 'ship' && Object.hasOwn(manifest.shipFire, key) ? \`assets/weapon-art/ship/\${key}_fire.svg\` : null;
     return Object.hasOwn(manifest[kind], key) ? \`assets/weapon-art/\${kind}/\${key}.svg\` : null;
+  };
+  // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
+  // ずれと枠との比率違いによる上下帯を防ぐ。未登録は null。
+  manifest.size = function(kind, key, fire) {
+    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
+    const table2 = fire ? (kind === 'ship' ? manifest.shipFire : null) : manifest[kind];
+    const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
+    return Array.isArray(v) ? v.slice() : null;
   };
   global.SolomonWeaponArtManifest = manifest;
 })(window);

@@ -92,6 +92,31 @@ try {
       && !groundNoArtHtml.includes('<img')
       && manifest.path('ground', 'jp_14cm_coastal', false) === 'assets/weapon-art/ground/jp_14cm_coastal.svg'
       && manifest.path('ground', 'jp_14cm_coastal', true) === null);
+    // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
+    // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
+    const airEntry = all.find((e) => e.kind === 'air');
+    const origPath = manifest.path; const origSize = manifest.size;
+    let airArtHtml = '';
+    try {
+      manifest.path = (kind, key, fire) => (kind === 'air' && !fire
+        ? 'assets/weapon-art/ground/jp_14cm_coastal.svg' : origPath(kind, key, fire));
+      manifest.size = (kind, key, fire) => (kind === 'air' && !fire
+        ? [1280, 720] : origSize(kind, key, fire));
+      airArtHtml = enc.detailHtml(airEntry);
+    } finally { manifest.path = origPath; manifest.size = origSize; }
+    check('兵器イラスト: 注記は分類別で寸法属性が本来の縦横比を予約する',
+      coastalHtml.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !coastalHtml.includes('搭載機') && !coastalHtml.includes('艦により')
+      && coastalHtml.includes('width="1280" height="720"')
+      && shinshuHtml.includes('width="1280" height="480"')
+      && airArtHtml.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && !airArtHtml.includes('搭載機')
+      && JSON.stringify(manifest.size('ground', 'jp_14cm_coastal', false)) === '[1280,720]'
+      && JSON.stringify(manifest.size('ship', 'lsv_shinshumaru', true)) === '[1280,480]'
+      && manifest.size('ground', 'jp_14cm_coastal', true) === null
+      && manifest.size('air', 'jp_14cm_coastal', false) === null
+      && manifest.size('ground', '__proto__', false) === null
+      && manifest.size('shipFire', 'lsv_shinshumaru', false) === null);
     const diskKeys = { ship: [], shipFire: [], air: [], ground: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
