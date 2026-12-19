@@ -2422,7 +2422,7 @@
     const isRefit = Boolean(ship.refitJob);
     const base = (strategicState.bases || []).find((b) => b.id === (job.baseId || fleet.dockedBaseId));
     if (!fleet.dockedBaseId || !base) return { ok: false, reason: '入港中の艦のみ工事を取り消せます。' };
-    const { progress, resRate, laborRate } = cancelRefundRates(job);
+    const { progress, resRate } = cancelRefundRates(job);
     let refunded = {}, refundedSkilled = 0;
     // 支払い記録がある場合のみ返還（史実判断の無償改装・旧セーブは返還なし）。
     // 両持ち（改竄・旧セーブ）でも片方の返還を消さず両方を処理する。
