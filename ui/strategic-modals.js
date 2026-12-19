@@ -569,13 +569,16 @@
     if (!activeBase) { body.innerHTML = '<div class="box">自軍の拠点が見つかりません。</div>'; return openModal('facility-modal'); }
 
     const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
-    const baseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
+    const allBaseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
+// 敵・中立所有ジョブの名称・残日数は霧の対象（占有数だけ示す）
+const baseQueue = allBaseQueue.filter((q) =>!q.owner || q.owner === side || isFriendlyOwner(q.owner, side));
+const hiddenQueueCount = allBaseQueue.length - baseQueue.length;
     const civLv = api.effectiveIndustryLv ? api.effectiveIndustryLv(activeBase, 'civilianFactory') : (activeBase.industry?.civilianFactory || 0), civLvRaw = activeBase.industry?.civilianFactory || 0, maxSlots = api.getFacilityConstructionSlots ? api.getFacilityConstructionSlots(activeBase) : Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
 
     const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
       const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
       return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
-    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${baseQueue.length}/${maxSlots}件</b>（民需工場Lv${civLvRaw}${civLv !== civLvRaw ? `・実効${civLv}` : ''}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
+    }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${allBaseQueue.length}/${maxSlots}件</b>${hiddenQueueCount? `（うち他国工事${hiddenQueueCount}件が枠を占有中・詳細不明）`: ''}（民需工場Lv${civLvRaw}${civLv !== civLvRaw ? `・実効${civLv}` : ''}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
     const queueHtml = baseQueue.length ? `<div class="box" style="border-color:#f59e0b;"><b>[施工中プロジェクト]</b> ${baseQueue.map((q) => `${q.label}（残${q.daysLeft}日 / 約${Math.ceil(q.daysLeft / 3)}T）${['facility','survey','baseExpansion','railwayConstruction'].includes(q.kind)&&q.owner===side?` <button type="button" class="chip warn" data-cancel-construction="${q.id}" title="工事を取消します（進捗が浅いほど返還率が高い）">工事取消</button>`:''}`).join(' ／ ')}</div>` : '';
 
@@ -613,7 +616,7 @@
         : `<button type="button" class="chip ok" data-build-fac="${fk}" ${lack ? 'disabled' : ''} title="${lack || costText}">${lack ? '建設不可: ' : ''}${isExpand ? `Lv${curLv + 1}へ増築` : 'Lv1 新規建設'}（${costText}）${lack ? ` ${lack}` : ''}</button>`;
 
       const dq = curLv > 0 ? api.facilityDemolitionQuote?.(strategicState, activeBase, fk, side) : null;
-      const demolishHtml = dq ? `<button type="button" class="chip warn" data-demolish-fac="${fk}" ${dq.ok ? '' : 'disabled'} title="${dq.ok ? `Lv${curLv}からLv${dq.targetLv}へ解体し、屑鉄約${dq.scrapIronBack}を回収します${dq.warnings.length ? '。' + dq.warnings.join('') : ''}` : dq.reason}">Lv${dq.targetLv}へ解体${dq.ok ? `（屑鉄約${dq.scrapIronBack}回収）` : `不可: ${dq.reason}`}</button>` : '';
+      const demolishHtml = dq ? `<button type="button" class="chip warn" data-demolish-fac="${fk}" ${dq.ok ? '' : 'disabled'} title="${dq.ok ? `Lv${curLv}からLv${dq.targetLv}へ解体し、屑鉄約${dq.scrapIronBack}を回収します${dq.warnings.length ? '。' + dq.warnings.join('') : ''}` : dq.reason}">${dq.ok? `Lv${dq.targetLv}へ解体（屑鉄約${dq.scrapIronBack}回収）`: `解体不可: ${dq.reason}`}</button>` : '';
       return `<div class="tree-node ${curLv > 0 ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${def.label} <span style="color:#ffe58f;">Lv${curLv}/${maxLv}</span></b>${statusBadge}</div><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">${ioNote}</div><div class="chip-row">${btnHtml}${demolishHtml}</div></div>`;
     }).join('');
 
@@ -630,7 +633,8 @@
     bindAll(body, 'data-cancel-construction', async (jid) => {
       const q = (strategicState.facilityQueue || []).find((x) => x.id === jid); if (!q) return;
       const progress = Math.max(0, Math.min(1, 1 - (q.daysLeft || 0) / Math.max(1, q.totalDays || 1)));
-      if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と労働力の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます。施工枠が空きます。`)) return;
+      const hasPaid = Boolean(q.cost && Object.keys(q.cost).length);
+if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進捗約${Math.round(progress * 100)}%のため、${hasPaid? `資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と労働力の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます`: '支払い記録がないため返還はありません（施工枠の解放のみ）'}。施工枠が空きます。`)) return;
       const r = api.cancelConstructionJob(strategicState, jid, side);
       addStratLog(r.ok ? `【工事取消】${r.summary}` : `取消不可: ${r.reason}`, 'tech');
       renderFacilityModal(ctxObj); updateAll();
@@ -931,13 +935,14 @@
 
     const tabHtml = `<div class="hoi-tabs">${[['pool', '国家備蓄（配備・回収・解体・供与）'], ['aircraft', '航空機工場（アルミ・航燃消費）'], ['ground', '陸軍工廠（鉄鋼・軽油消費）'], ['rail', '鉄道車両（機関車・貨車）']].map(([k, lbl]) => `<button type="button" class="hoi-tab ${activeFactoryTab === k ? 'active' : ''}" data-fac-tab="${k}">${lbl}</button>`).join('')}</div>`;
     const allQueue = strategicState.factoryQueue || [], baseQueue = allQueue.filter((q) => q.baseId === activeBase.id && (q.owner || side) === side);
+const occupiedLines = allQueue.filter((q) => q.baseId === activeBase.id).length;
     const maxLines = api.getFactoryMaxLines ? api.getFactoryMaxLines(activeBase) : Math.min(6, Math.max(2, activeBase.industry?.militaryFactory || 2));
 
     let contentHtml = '';
     if (activeFactoryTab === 'rail') {
       const hist = window.SolomonHistorical;
       const milLv = activeBase.industry?.militaryFactory || 0;
-      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['railLocomotive', 'railWagon'].includes(q.kind) ? ` <button type="button" class="chip warn" data-cancel-rail="${q.id}">取消</button>` : ''}`).join(' ／ ') : '待機中'}</div>`;
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv} 稼働ライン（自軍${baseQueue.length}件／占有${occupiedLines}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['railLocomotive', 'railWagon'].includes(q.kind) ? ` <button type="button" class="chip warn" data-cancel-rail="${q.id}">取消</button>` : ''}`).join(' ／ ') : '待機中'}</div>`;
       const cards = ['railLocomotive', 'railWagon'].map((kind) => {
         const spec = hist?.abstractProductionSpec?.(strategicState, side, kind);
         if (!spec) return '';
@@ -968,7 +973,7 @@
         return activeKey === 'infantry' ? !['armor', 'artillery', 'coastalArtillery', 'antiAir'].includes(cat) : cat === activeKey;
       });
 
-      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv}${api.effectiveIndustryLv && api.effectiveIndustryLv(activeBase, 'militaryFactory') !== milLv ? `（実効${api.effectiveIndustryLv(activeBase, 'militaryFactory')}）` : ''} 稼働ライン（${baseQueue.length}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['aircraft','ground'].includes(q.kind)?` <button type="button" class="chip warn" data-cancel-factory="${q.id}" title="生産を取消します（進捗が浅いほど資材・労働力の返還率が高い）">取消</button>`:''}`).join(' ／ ') : '待機中'}</div>`;
+      const queueHtml = `<div class="box"><b>${activeBase.short} 軍需工場Lv${milLv}${api.effectiveIndustryLv && api.effectiveIndustryLv(activeBase, 'militaryFactory') !== milLv ? `（実効${api.effectiveIndustryLv(activeBase, 'militaryFactory')}）` : ''} 稼働ライン（自軍${baseQueue.length}件／占有${occupiedLines}/${maxLines}ライン）:</b> ${baseQueue.length ? baseQueue.map((q) => `${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['aircraft','ground'].includes(q.kind)?` <button type="button" class="chip warn" data-cancel-factory="${q.id}" title="生産を取消します（進捗が浅いほど資材・労働力の返還率が高い）">取消</button>`:''}`).join(' ／ ') : '待機中'}</div>`;
       const cardsHtml = milLv <= 0
         ? '<div class="box warn-text">この拠点には軍需工場施設がありません（京浜・横須賀・中京・大阪・神戸・呉・北九州・佐世保・長崎・舞鶴・室蘭を選択してください）。</div>'
         : `<div class="grid-2">${filteredCatalog.map((entry) => {
@@ -988,7 +993,7 @@
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';
 
       const allyCands = (api.ALL_FACTIONS || []).filter((c) => c !== side && isFriendlyOwner(c, side)); if (!allyCands.includes(poolDonateSide)) poolDonateSide = allyCands[0] || ''; const allyOptions = allyCands.map((c) => `<option value="${c}" ${poolDonateSide === c ? 'selected' : ''}>${api.ownerLabel(c)}</option>`).join('') || '<option value="">供与先なし</option>';
-      const ownQueue = allQueue.filter((q) => (q.owner || side) === side); const activeQueueBanner = ownQueue.length ? `<div class="box" style="border-color:#d48806;"><b>[本土工場生産中]（完了後備蓄へ入れる）:</b> ${ownQueue.map((q) => `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${['aircraft','ground'].includes(q.kind)?` <button type="button" class="chip warn" data-cancel-factory="${q.id}">取消</button>`:['railLocomotive','railWagon'].includes(q.kind)?` <button type="button" class="chip warn" data-cancel-rail="${q.id}">取消</button>`:''}`).join(' ／ ')}</div>` : '';
+      const ownQueue = allQueue.filter((q) => (q.owner || side) === side); const activeQueueBanner = ownQueue.length? `<div class="box" style="border-color:#d48806;"><b>[本土工場生産中]（完了後備蓄へ入れる）:</b> ${ownQueue.map((q) => { const qb = (strategicState.bases || []).find((b) => b.id === q.baseId); const lost = qb && qb.owner!== side; return `[${q.baseShort}] ${q.itemName}×${q.lotSize}${q.unitLabel}(残${q.daysLeft}日)${lost? '（拠点喪失のため取消不可）': ['aircraft','ground'].includes(q.kind)? ` <button type="button" class="chip warn" data-cancel-factory="${q.id}">取消</button>`: ['railLocomotive','railWagon'].includes(q.kind)? ` <button type="button" class="chip warn" data-cancel-rail="${q.id}">取消</button>`: ''}`;}).join(' ／ ')}</div>`: '';
       const targetBarHtml = `<div class="box" style="border-color:#38bdf8;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span><b>航空機配備先:</b> ${mkSelect('sel-pool-target', targetOptions.join(''))}</span><span><b>供与先同盟国:</b> ${mkSelect('sel-pool-donate', allyOptions)}</span></div></div>`;
 
       const airEntries = Object.entries(pool.aircraft || {}).filter(([, cnt]) => cnt > 0);
@@ -1037,11 +1042,12 @@
     if ($('sel-pool-donate')) { $('sel-pool-donate').value = poolDonateSide; $('sel-pool-donate').onchange = (e) => { poolDonateSide = e.target.value; }; }
     bindAll(body, 'data-order-fac', (val) => { const [kind, key] = val.split(':'), r = api.startFactoryProduction(strategicState, activeBase, kind, key); if (!r.ok) return addStratLog(`生産発注不可: ${r.reason}`); addStratLog(`【工場生産発注】${activeBase.short}にて「${r.job.itemName}」${r.job.lotSize}${r.job.unitLabel}の生産を開始（工期${r.job.daysLeft}日）。`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
     bindAll(body, 'data-order-rail', (kind) => { const r = api.startRailVehicleProduction(strategicState, activeBase, kind); if (!r.ok) return addStratLog(`生産発注不可: ${r.reason}`); addStratLog(`【鉄道車両発注】${activeBase.short}にて「${r.job.itemName}」${r.job.lotSize}両の生産を開始（工期${r.job.daysLeft}日）。`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
-    bindAll(body, 'data-cancel-rail', (id) => { const r = api.cancelRailVehicleProduction?.(strategicState, id, side); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【生産取消】${r.summary}`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-cancel-rail', async (id) => { const q = (strategicState.factoryQueue || []).find((x) => x.id === id); if (!q) return; const progress = Math.max(0, Math.min(1, 1 - (q.daysLeft || 0) / Math.max(1, q.totalDays || 1))); if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}の生産を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材・労働力の一部が逓減返還されます。`)) return; const r = api.cancelRailVehicleProduction?.(strategicState, id, side); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【生産取消】${r.summary}`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll(); });
     bindAll(body, 'data-cancel-factory', async (id) => {
       const q = (strategicState.factoryQueue || []).find((x) => x.id === id); if (!q) return;
       const progress = Math.max(0, Math.min(1, 1 - (q.daysLeft || 0) / Math.max(1, q.totalDays || 1)));
-      if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}の生産を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と労働力の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます。生産ラインが空きます。`)) return;
+      const hasPaid = Boolean(q.paidCost || q.resourceSources || q.paidMachineTools || q.paidSkilled || q.paidManpower);
+if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}の生産を取消しますか？進捗約${Math.round(progress * 100)}%のため、${hasPaid? `資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と労働力の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます`: '支払い記録がないため返還はありません（ラインの解放のみ）'}。生産ラインが空きます。`)) return;
       const r = api.cancelFactoryProduction?.(strategicState, id, side);
       if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`);
       addStratLog(`【生産取消】${r.summary}`, 'tech'); renderFactoryAndPoolModal(ctxObj); updateAll();
@@ -1058,12 +1064,14 @@
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
     const side = strategicState.playerSide;
-    const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip));
+     const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort!== false &&!b.riverPort && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip)
+// 自軍艦在泊港は常に対象（修理取消・スクラップ不可理由へ到達できるように）
+|| (strategicState.fleets || []).some((f) => f.owner === side && f.dockedBaseId === b.id && (f.ships || []).some((sh) =>!sh.sunk)));
     const dockBases = strategicState.bases.filter(canOperateDock);
     const sel = getSelection();
     const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && canOperateDock(b)) : null) || dockBases[0];
     const body = $('dock-modal-body');
-    if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地（または工作艦随伴泊地）がありません。</div>'; return openModal('dock-modal'); }
+     if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地（または工作艦随伴泊地・自軍艦在泊港）がありません。</div>'; return openModal('dock-modal');}
 
     const arInfo = api.getDockedRepairShipBonus ? api.getDockedRepairShipBonus(strategicState, targetBase) : { hasRepairShip: false, shipNames: [] };
     const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 造船工廠と同等の兵装改装および損傷修理・工期短縮支援が利用可能です。</div>` : '';
@@ -1080,7 +1088,7 @@
       const busy = sh.refitJob ? `[改装中] ${sh.refitJob.label}（残${sh.refitJob.daysLeft}日）` : sh.repairJob ? `[修理入渠中]（残${sh.repairJob.daysLeft}日）` : '';
       const scrapQ = !busy ? api.shipScrapQuote?.(strategicState, f, sh, side) : null;
       const scrapHtml = scrapQ ? `<button type="button" class="chip warn" data-scrap-ship="${f.id}:${sh.name}" ${scrapQ.ok ? '' : 'disabled'} title="${scrapQ.ok ? `除籍・解体して屑鉄約${scrapQ.scrapIronBack}・鉄鋼約${scrapQ.ironBack}・弾薬約${scrapQ.ammoBack}を回収します。艦載機は基地へ移り、乗員は損失計上されません。` : scrapQ.reason}">除籍・解体${scrapQ.ok ? '' : `不可: ${scrapQ.reason}`}</button>` : '';
-      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy} <button type="button" class="chip warn" data-cancel-dockwork="${f.id}:${sh.name}" title="工事を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">工事取消</button></div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.days || (p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18); const reqs = p.reqTech ? (Array.isArray(p.reqTech) ? p.reqTech : [p.reqTech]) : []; const yearOk = !p.minYear || strategicState.eraYear >= p.minYear; const techOk = !reqs.length || !['JP', 'US'].includes(side) || reqs.some((tk) => (strategicState.factions[side]?.unlockedTechs || []).includes(tk)); const locked = !yearOk || !techOk; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''}>${p.label}（${d}日${locked ? `・${p.minYear || ''}年/技術未達` : ''}）</button>`; }).join('')}${scrapHtml}</div>`}</div>`;
+      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name || '艦級不明'} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy} <button type="button" class="chip warn" data-cancel-dockwork="${f.id}:${sh.name}" title="工事を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">工事取消</button></div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.days || (p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18); const reqs = p.reqTech ? (Array.isArray(p.reqTech) ? p.reqTech : [p.reqTech]) : []; const yearOk = !p.minYear || strategicState.eraYear >= p.minYear; const techOk = !reqs.length || !['JP', 'US'].includes(side) || reqs.some((tk) => (strategicState.factions[side]?.unlockedTechs || []).includes(tk)); const locked = !yearOk || !techOk; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''}>${p.label}（${d}日${locked ? `・${p.minYear || ''}年/技術未達` : ''}）</button>`; }).join('')}${scrapHtml}</div>`}</div>`;
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません。</div>';
 
     const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
@@ -1111,7 +1119,7 @@
           const effDays = Math.max(15, Math.round(c.buildDays / (buildSpeedMul * (api.getMachineToolFactor ? api.getMachineToolFactor(targetBase) : 1) * (window.SolomonHistorical?.productionMultiplier?.(strategicState, side, allocKind) || 1))));
           const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
           return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}）</button>`;
-        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id).map((q) => `${q.shipName}(残${q.daysLeft}日)${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}</div></div>`
+        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side || isFriendlyOwner(q.owner, side))).map((q) => `${q.shipName}(残${q.daysLeft}日)${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}${(strategicState.buildQueue || []).some((q) => q.baseId === targetBase.id && q.owner && q.owner !== side && !isFriendlyOwner(q.owner, side)) ? '（他国建造が船台を占有中・詳細不明）' : ''}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
 
     body.innerHTML = `${baseSelectHtml}${merchantHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
@@ -1119,11 +1127,12 @@
     bindAll(body, 'data-dock-filter', (rk) => { activeDockShipFilter = rk; renderDockModal(ctxObj); });
     bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck, '', side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-build-merchant', (kind) => { const r = api.startMerchantConstruction(strategicState, targetBase, kind, side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【商船起工】${targetBase.short}工廠にて${r.job.shipName}を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
-    bindAll(body, 'data-cancel-merchant', (id) => { const r = api.cancelMerchantConstruction?.(strategicState, id, side); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-cancel-merchant', async (id) => { const q = (strategicState.buildQueue || []).find((x) => x.id === id); if (!q) return; const progress = Math.max(0, Math.min(1, 1 - (q.daysLeft || 0) / Math.max(1, q.totalDays || 1))); if (!await window.confirmDialog(`${q.shipName}の建造を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材・労働力の一部が逓減返還されます。`)) return; const r = api.cancelMerchantConstruction?.(strategicState, id, side); if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`); addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-cancel-shipbuild', async (id) => {
       const q = (strategicState.buildQueue || []).find((x) => x.id === id); if (!q) return;
       const progress = Math.max(0, Math.min(1, 1 - (q.daysLeft || 0) / Math.max(1, q.totalDays || 1)));
-      if (!await window.confirmDialog(`${q.shipName}の建造を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と熟練工の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます。船台が空きます。`)) return;
+      const hasPaid = Boolean(q.paidCost || q.paidMachineTools || q.paidSkilled);
+if (!await window.confirmDialog(`${q.shipName}の建造を取消しますか？進捗約${Math.round(progress * 100)}%のため、${hasPaid? `資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と熟練工の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます`: '支払い記録がないため返還はありません（船台の解放のみ）'}。船台が空きます。`)) return;
       const r = api.cancelShipConstruction?.(strategicState, id, side);
       if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`);
       addStratLog(`【建造取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll();
@@ -1134,7 +1143,8 @@
       const job = sh?.repairJob || sh?.refitJob; if (!sh || !job) return;
       const isRefit = Boolean(sh.refitJob);
       const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || job.daysLeft || 1)));
-      if (!await window.confirmDialog(`${sh.name}の${isRefit ? `改装「${job.label || ''}」` : '修理'}を取消しますか？進捗約${Math.round(progress * 100)}%のため、資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%が返還されます。${isRefit ? '艦級・兵装は改装前のままです。' : '損傷はそのまま残ります。'}`)) return;
+       const hasPaid = Boolean(job.paidCost);
+if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label || ''}」`: '修理'}を取消しますか？進捗約${Math.round(progress * 100)}%のため、${hasPaid? `資材の約${Math.round((0.9 - 0.5 * progress) * 100)}%と熟練工の約${Math.round((0.9 - 0.4 * progress) * 100)}%が返還されます`: '無償工事または支払い記録がないため返還はありません'}。${isRefit? '艦級・兵装は改装前のままです。': '損傷はそのまま残ります。'}`)) return;
       const r = api.cancelShipRepairOrRefit?.(strategicState, fid, sname, side);
       if (!r?.ok) return addStratLog(`取消不可: ${r?.reason || '不明'}`);
       addStratLog(`【工事取消】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll();

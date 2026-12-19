@@ -386,14 +386,16 @@
       const b = (strategicState.bases || []).find((x) => x.id === baseId);
       if (!b || !isFriendly(b.owner, owner)) return;
       Object.entries(costs || {}).forEach(([k, v]) => {
+        if (!['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water'].includes(k)) return;
         const amt = Math.floor((Number.isFinite(v) ? Math.max(0, v) : 0) * resRate);
-        if (amt > 0) { addToBaseMax(b, k, amt); refunded[k] = (refunded[k] || 0) + amt; }
+        if (amt > 0) { const added = addToBaseMax(b, k, amt) || 0; if (added > 0) refunded[k] = (refunded[k] || 0) + added; }
       });
       syncBaseFuelTotal(b);
     });
     const mt = Math.floor((job.paidMachineTools || 0) * resRate);
     if (base && mt > 0 && isFriendly(base.owner, owner)) {
-      addToBaseMax(base, 'machineTools', mt); refunded.machineTools = mt;
+      const addedMt = addToBaseMax(base, 'machineTools', mt) || 0;
+      if (addedMt > 0) refunded.machineTools = addedMt;
     }
     const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
     const manpower = Math.floor((job.paidManpower || 0) * laborRate);
@@ -402,12 +404,12 @@
     if (job.chinaReserveKey) {
       const cp = global.SolomonStrategicTransport?.ensureChinaProcurement?.(strategicState);
       if (cp) cp.reservedByKey[job.chinaReserveKey] = Math.max(0,
-        (cp.reservedByKey[job.chinaReserveKey] || 0) - (job.chinaReserveCount || job.lotSize || 0));
+        (cp.reservedByKey[job.chinaReserveKey] || 0) - Math.min(job.lotSize || 24, Math.max(0, job.chinaReserveCount || job.lotSize || 0)));
     }
     strategicState.factoryQueue.splice(idx, 1);
     return { ok: true, job, progress, refunded,
       refundedSkilled: refundedLabor.skilled || 0, refundedManpower: refundedLabor.manpower || 0,
-      summary: `${job.itemName}×${job.lotSize}${job.unitLabel || ''}の生産を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
+      summary: `${job.itemName}×${job.lotSize}${job.unitLabel || ''}の生産を取消しました（進捗${Math.round(progress * 100)}%・${Object.keys(refunded).length || refundedLabor.skilled || refundedLabor.manpower ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（支払い記録なし）'}）。` };
   }
 
   // 搭乗員総数で支えられる追加配備機数（1機あたり平均2名・充足率100%基準）
@@ -540,8 +542,8 @@
     const ratio = scrapCnt / Math.max(1, lotSize), gain = entry?.scrapGain || { aluminum: 25, iron: 20, ammo: 20 };
 
     const addAl = Math.max(0, Math.round((gain.aluminum || 0) * ratio));
-    const addFe = Math.max(5, Math.round((gain.iron || 15) * ratio));
-    const addAm = Math.max(5, Math.round((gain.ammo || 20) * ratio));
+    const addFe = Math.max(0, Math.round((gain.iron || 15) * ratio));
+    const addAm = Math.max(0, Math.round((gain.ammo || 20) * ratio));
 
     consumePoolItem(chk.bucket, itemKey, scrapCnt);
     if (addAl > 0) addToBaseMax(base, 'aluminum', addAl);

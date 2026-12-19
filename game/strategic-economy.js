@@ -901,9 +901,11 @@
         // （改竄セーブで取消返還が増殖しないようにする）
         const clampCost = (obj) => {
           if (!obj || typeof obj !== 'object') return;
+          const RES_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water','materialEquivalent','manpower','skilled']);
           Object.keys(obj).forEach((k) => {
+            if (!RES_KEYS.has(k)) { delete obj[k]; return; }
             const v = Number(obj[k]);
-            obj[k] = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+            obj[k] = Number.isFinite(v) ? Math.max(0, Math.min(10000, v)) : 0;
           });
         };
         clampCost(job.paidCost); clampCost(job.cost);
@@ -915,6 +917,23 @@
         });
         if (job.resourceSources && typeof job.resourceSources === 'object') {
           Object.values(job.resourceSources).forEach(clampCost);
+          // 調達元合計が支払い総額を超えないよう按分で切り詰める
+          if (job.paidCost) {
+            const totals = {};
+            Object.values(job.resourceSources).forEach((c) => Object.entries(c || {}).forEach(([k, v]) => { totals[k] = (totals[k] || 0) + v; }));
+            Object.entries(totals).forEach(([k, tot]) => {
+              const cap = job.paidCost[k] || 0;
+              if (tot > cap && tot > 0) Object.values(job.resourceSources).forEach((c) => { if (c?.[k]) c[k] = Math.floor(c[k] * cap / tot); });
+            });
+          }
+        }
+        if (job.chinaReserveCount !== undefined) {
+          job.chinaReserveCount = Math.max(0, Math.min(job.lotSize || 24, Math.floor(numOr(job.chinaReserveCount, 0))));
+        }
+        // owner欠落の旧セーブジョブは拠点所有者で補完（取消も完了もできない孤児防止）
+        if (!job.owner && job.baseId) {
+          const ob = (parsed.bases || []).find((b) => b.id === job.baseId);
+          if (ob?.owner) job.owner = ob.owner;
         }
       });
       parsed[qk] = parsed[qk].filter((job) => job && typeof job === 'object');
@@ -940,7 +959,7 @@
       });
       const normEq = (eq) => {
         if (!eq || typeof eq !== 'object') return {};
-        Object.keys(eq).forEach((k) => { eq[k] = nonNeg(eq[k]); if (!eq[k]) delete eq[k]; });
+        Object.keys(eq).forEach((k) => { eq[k] = Math.min(2000, nonNeg(eq[k])); if (!eq[k]) delete eq[k]; });
         return eq;
       };
       job.equipment = normEq(job.equipment);
@@ -1054,8 +1073,10 @@
           job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : 0;
           if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
           if (job.paidCost && typeof job.paidCost === 'object') Object.keys(job.paidCost).forEach((k) => {
+            const RES_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water']);
+            if (!RES_KEYS.has(k)) { delete job.paidCost[k]; return; }
             const v = Number(job.paidCost[k]);
-            job.paidCost[k] = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+            job.paidCost[k] = Number.isFinite(v) ? Math.max(0, Math.min(10000, v)) : 0;
           });
           if (job.paidSkilled !== undefined) {
             const v = Number(job.paidSkilled);
@@ -2351,11 +2372,13 @@
     const progress = Math.max(0, Math.min(1, 1 - Math.max(0, job?.daysLeft || 0) / total));
     return { progress, resRate: 0.9 - 0.5 * progress, laborRate: 0.9 - 0.4 * progress };
   }
+  const REFUND_RESOURCE_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water']);
   function refundPaidCost(base, paidCost, resRate) {
     const refunded = {};
     if (!base || !paidCost) return refunded;
     Object.entries(paidCost).forEach(([k, v]) => {
-      if (k === 'materialEquivalent' || k === 'manpower' || k === 'skilled') return;
+      // 資源キー白名单: 改竄セーブの任意キーで拠点フィールド（portLv等）を書き換えさせない
+      if (!REFUND_RESOURCE_KEYS.has(k)) return;
       const amt = Math.floor((Number.isFinite(v) ? Math.max(0, v) : 0) * resRate);
       if (amt > 0) { const added = addToBaseMax(base, k, amt); if (added > 0) refunded[k] = added; }
     });
@@ -2383,7 +2406,7 @@
       ? (global.SolomonHistorical?.refundManpower?.(strategicState, owner, { skilled }) || {}) : {};
     strategicState.buildQueue.splice(idx, 1);
     return { ok: true, job, progress, refunded, refundedSkilled: refundedLabor.skilled || 0,
-      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。船台が空きます。` };
+      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・${Object.keys(refunded).length || refundedLabor.skilled ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（支払い記録なし）'}）。船台が空きます。` };
   }
 
   // 修理・改装取消: 工事中は艦の状態を変更していないため、ジョブ除去で完全に戻る。
@@ -2393,25 +2416,31 @@
     const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName);
     if (!fleet || !ship) return { ok: false, reason: '対象艦が見つかりません。' };
     if (actorSide && fleet.owner !== actorSide) return { ok: false, reason: '同盟国の艦艇の工事は取り消せません（同盟国が担当します）。' };
-    const job = ship.repairJob || ship.refitJob;
+    const jobs = [ship.repairJob, ship.refitJob].filter(Boolean);
+    const job = jobs[0];
     if (!job) return { ok: false, reason: `${ship.name}は修理・改装中ではありません。` };
     const isRefit = Boolean(ship.refitJob);
     const base = (strategicState.bases || []).find((b) => b.id === (job.baseId || fleet.dockedBaseId));
     if (!fleet.dockedBaseId || !base) return { ok: false, reason: '入港中の艦のみ工事を取り消せます。' };
     const { progress, resRate, laborRate } = cancelRefundRates(job);
-    const paidBy = job.paidBy || base.owner;
     let refunded = {}, refundedSkilled = 0;
-    // 支払い記録がある場合のみ返還（史実判断の無償改装・旧セーブは返還なし）
-    if (job.paidCost && isFriendly(base.owner, paidBy)) {
-      refunded = refundPaidCost(base, job.paidCost, resRate);
-      const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
-      if (skilled > 0) refundedSkilled = global.SolomonHistorical?.refundManpower?.(strategicState, paidBy, { skilled })?.skilled || 0;
-    }
+    // 支払い記録がある場合のみ返還（史実判断の無償改装・旧セーブは返還なし）。
+    // 両持ち（改竄・旧セーブ）でも片方の返還を消さず両方を処理する。
+    jobs.forEach((j) => {
+      const paidBy = j.paidBy || base.owner;
+      if (!j.paidCost || !isFriendly(base.owner, paidBy)) return;
+      const r = cancelRefundRates(j);
+      Object.entries(refundPaidCost(base, j.paidCost, r.resRate)).forEach(([k, v]) => { refunded[k] = (refunded[k] || 0) + v; });
+      const skilled = Math.floor((j.paidSkilled || 0) * r.laborRate);
+      if (skilled > 0) refundedSkilled += global.SolomonHistorical?.refundManpower?.(strategicState, paidBy, { skilled })?.skilled || 0;
+    });
     ship.repairJob = null; ship.refitJob = null;
+    const refundText = Object.keys(refunded).length || refundedSkilled
+      ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（無償工事または支払い記録なし）';
     return { ok: true, shipName: ship.name, isRefit, progress, refunded, refundedSkilled,
       summary: isRefit
-        ? `${ship.name}の改装「${job.label || ''}」を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。艦級・兵装は改装前のままです。`
-        : `${ship.name}の修理を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。損傷はそのまま残ります。` };
+        ? `${ship.name}の改装「${ship.refitJob?.label || job.label || ''}」を取消しました（進捗${Math.round(progress * 100)}%・${refundText}）。艦級・兵装は改装前のままです。`
+        : `${ship.name}の修理を取消しました（進捗${Math.round(progress * 100)}%・${refundText}）。損傷はそのまま残ります。` };
   }
 
   // 施設建設・試掘・港湾/飛行場拡張・鉄道工事の取消（facilityQueue）。
@@ -2449,7 +2478,7 @@
     strategicState.facilityQueue.splice(idx, 1);
     return { ok: true, job, progress, refunded,
       refundedManpower: refundedLabor.manpower || 0, refundedSkilled: refundedLabor.skilled || 0,
-      summary: `${job.label}の工事を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。施工枠が空きます。` };
+      summary: `${job.label}の工事を取消しました（進捗${Math.round(progress * 100)}%・${Object.keys(refunded).length || refundedLabor.manpower || refundedLabor.skilled ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（支払い記録なし）'}）。施工枠が空きます。` };
   }
 
   // 施設解体見積もり: 表示と実行で同じ判定・返還を使う。
@@ -2485,7 +2514,10 @@
       if (running > afterSlots) blockers.push(`工事中ジョブ${running}件が解体後の施工枠${afterSlots}件を超えます。先に工事を取り消してください。`);
     }
     const marginalIron = Math.round((def.cost?.iron || 0) * (curLv > 1 ? 1 + (curLv - 1) * 0.15 : 1));
-    const scrapIronBack = Math.floor(marginalIron * 0.3);
+    // 損傷施設は焼け跡の換金にならないよう損傷度で逓減する
+    const dmgLv = Math.min(curLv, Math.max(0, base.industryDamage?.[facilityKey] || 0));
+    const damageMul = curLv > 0 ? Math.max(0.1, 1 - 0.7 * (dmgLv / curLv)) : 1;
+    const scrapIronBack = Math.floor(marginalIron * 0.3 * damageMul);
     const unlockYear = { syntheticFuel: 1937, aluminumSmelter: 1938 }[facilityKey];
     const warnings = [];
     if (unlockYear && curLv === 1 && (strategicState.eraYear || 1935) < unlockYear) {
@@ -2552,7 +2584,9 @@
     }
     const entry = (world?.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === ship.classKey);
     const sc = shipApi?.SHIP_CLASSES?.[ship.classKey];
-    const ironBasis = entry?.resourceCost?.iron || Math.round((sc?.buoyancy || 1000) * 0.12);
+    // カタログ外艦級（改装前主力艦等）は排水量代理。係数はカタログ実績
+    // （鉄鋼費/buoyancy ≒7〜12）に合わせ、主力艦が無価値になる逆転を防ぐ。
+    const ironBasis = entry?.resourceCost?.iron || Math.round((sc?.buoyancy || 100) * 7.5);
     const severity = shipApi?.getShipEffectiveStats?.(ship)?.severity || 0;
     const rate = Math.max(0.1, 0.35 - severity * 0.06);
     const scrapIronBack = Math.floor(ironBasis * rate * 0.8);
@@ -2570,15 +2604,27 @@
     const quote = shipScrapQuote(strategicState, fleet, ship, actorSide);
     if (!quote.ok) return { ok: false, reason: quote.reason, quote };
     const base = quote.base;
-    // 艦載機は基地へ移す（総数を保ち搭乗員損失にしない）
-    let airMoved = 0;
+    // 艦載機は収容上限・種別の範囲で基地へ移し、超過分は国家備蓄へ回す
+    // （総数を保ち搭乗員損失にしない。容量無視の保管庫化を防ぐ）
+    let airMoved = 0, airToPool = 0;
+    const airCapTotal = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0);
+    let airRoom = Math.max(0, airCapTotal - Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
+    const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, fleet.owner);
     Object.entries(ship.airUnits || {}).forEach(([ak, c]) => {
-      if (c > 0) { base.airUnits = base.airUnits || {}; base.airUnits[ak] = (base.airUnits[ak] || 0) + c; airMoved += c; }
+      const n = Math.max(0, Math.floor(c || 0)); if (!n) return;
+      const sp = global.SolomonAircraft?.AIRCRAFT_TYPES?.[ak];
+      const typeOk = base.airType === 'airfield' || (base.airType === 'seaplane' && sp?.isSeaplane);
+      const move = typeOk ? Math.min(n, airRoom) : 0;
+      if (move > 0) { base.airUnits = base.airUnits || {}; base.airUnits[ak] = (base.airUnits[ak] || 0) + move; airMoved += move; airRoom -= move; }
+      const rest = n - move;
+      if (rest > 0 && pool) { pool.aircraft = pool.aircraft || {}; pool.aircraft[ak] = (pool.aircraft[ak] || 0) + rest; airToPool += rest; }
+      else if (rest > 0) { base.airUnits = base.airUnits || {}; base.airUnits[ak] = (base.airUnits[ak] || 0) + rest; airMoved += rest; }
     });
     ship.airUnits = {};
+    const demandBefore = global.SolomonHistorical?.embarkedCrewDemand?.(strategicState, fleet.owner);
     fleet.ships = (fleet.ships || []).filter((sh) => sh !== ship);
     // 除籍は撃沈ではない: 乗員需要の基準値を下げ、乗員損失に計上させない
-    global.SolomonHistorical?.noteShipScrapped?.(strategicState, fleet.owner, ship.classKey);
+    global.SolomonHistorical?.noteShipScrapped?.(strategicState, fleet.owner, ship.classKey, demandBefore);
     const refunded = {};
     [['scrapIron', quote.scrapIronBack], ['iron', quote.ironBack], ['ammo', quote.ammoBack]].forEach(([k, amt]) => {
       if (amt > 0) { const added = addToBaseMax(base, k, amt); if (added > 0) refunded[k] = added; }
@@ -2597,8 +2643,8 @@
     const refundText = [refunded.scrapIron ? `屑鉄${refunded.scrapIron}` : '',
       refunded.iron ? `鉄鋼${refunded.iron}` : '', refunded.ammo ? `弾薬${refunded.ammo}` : '']
       .filter(Boolean).join('・');
-    return { ok: true, shipName: ship.name, quote, refunded, airMoved, fleetRemoved,
-      summary: `${ship.name}を除籍・解体しました${refundText ? `（${refundText}を回収）` : ''}${airMoved ? `。艦載機${airMoved}機は${base.short}へ移しました` : ''}。乗員は損失計上されません。` };
+    return { ok: true, shipName: ship.name, quote, refunded, airMoved, airToPool, fleetRemoved,
+      summary: `${ship.name}を除籍・解体しました${refundText ? `（${refundText}を回収）` : ''}${airMoved ? `。艦載機${airMoved}機は${base.short}へ移しました` : ''}${airToPool ? `。収容超過の艦載機${airToPool}機は国家備蓄へ回しました` : ''}。乗員は損失計上されません。` };
   }
 
   // 艦隊解散（編成解散）: 入港中の艦隊を各艦単艦の待機艦隊へ分ける。
@@ -2633,19 +2679,26 @@
     if (!logi.cloneFleetDef) return { ok: false, reason: '艦隊解散は現在実行できません。画面を閉じて選び直してください。' };
     const total = alive.length;
     const seqBase = (strategicState.autoConvoySeq = (strategicState.autoConvoySeq || 1) + total);
+    // 剰余配分で燃料・最大燃料・消費の合計を厳密に保存する（丸め増殖防止）
+    const share = (v, i) => { const t = Math.max(0, Math.round(v || 0)); const q = Math.floor(t / total); return q + (i < t - q * total ? 1 : 0); };
     const newFleets = alive.map((ship, i) => {
       const nf = logi.cloneFleetDef({
         id: `disband_${Date.now()}_${seqBase + i}`,
         name: `${ship.name}隊（港待機）`, short: ship.name, owner: fleet.owner,
-        type: 'DD', formation: 'double_column',
+        type: 'DD', formation: fleet.formation || 'double_column',
         lat: base.lat, lon: base.lon, strategicZoneId: base.zoneId || fleet.strategicZoneId,
-        dockedBaseId: base.id, speedMode: 'cruise', radioSilence: true,
-        fuel: Math.round((fleet.fuel || 0) / total), maxFuel: Math.round((fleet.maxFuel || 0) / total),
-        baseFuelPerHour: Math.max(1, Math.round((fleet.baseFuelPerHour || 8) / total)),
+        dockedBaseId: base.id, speedMode: fleet.speedMode || 'cruise',
+        radioSilence: fleet.radioSilence ?? true,
+        fuel: share(fleet.fuel, i), maxFuel: share(fleet.maxFuel, i),
+        baseFuelPerHour: Math.max(0, share(fleet.baseFuelPerHour ?? 8, i)),
         maxFuelMultiplier: fleet.maxFuelMultiplier || 1.8,
         ammoPct: fleet.ammoPct ?? 100, waterPct: fleet.waterPct ?? 100,
         ships: [ship]
       }, fleet.maxShips || 20);
+      // 索敵情報・兵装転換待ち等を引き継ぎ、解散で状態を消さない
+      if (fleet.intel) nf.intel = JSON.parse(JSON.stringify(fleet.intel));
+      if (fleet.knownBy) nf.knownBy = JSON.parse(JSON.stringify(fleet.knownBy));
+      if (fleet.ordnanceState) nf.ordnanceState = JSON.parse(JSON.stringify(fleet.ordnanceState));
       nf.type = global.SolomonShips?.inferFleetTypeFromShips
         ? global.SolomonShips.inferFleetTypeFromShips(nf.ships) : 'DD';
       return nf;
@@ -2656,6 +2709,25 @@
       summary: `${fleet.name}を解散し、${total}隻を${base.short}の単艦待機へ分けました。` };
   }
 
+  function disbandFleetQuote(strategicState, fleetId, actorSide = null) {
+    const fleet = (strategicState?.fleets || []).find((f) => f.id === fleetId);
+    if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
+    if (actorSide && fleet.owner !== actorSide) return { ok: false, reason: '同盟国の艦隊は解散できません（同盟国が担当します）。' };
+    const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
+    if (alive.length < 2) return { ok: false, reason: '解散できるのは2隻以上の艦隊です。' };
+    const base = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId);
+    if (!base) return { ok: false, reason: '入港中の艦隊のみ解散できます。' };
+    if (!isFriendly(base.owner, fleet.owner) && base.accessOwner !== fleet.owner) return { ok: false, reason: '味方の港でのみ艦隊を解散できます。' };
+    if ((strategicState.autoConvoys || []).some((ac) => ac.fleetId === fleet.id && (ac.active || ac.suspended))) return { ok: false, reason: '航路船団は解散できません。先に航路を閉じてください。' };
+    if (alive.some((sh) => sh.repairJob || sh.refitJob)) return { ok: false, reason: '修理・改装中の艦がいるため解散できません。' };
+    if (alive.some((sh) => sh.pendingDetach || sh.pendingConvoyRouteId)) return { ok: false, reason: '配備変更の予約中の艦がいるため解散できません。' };
+    if ((strategicState.pendingEncounters || []).some((pe) => (pe.fleetIds || []).includes(fleet.id))) return { ok: false, reason: '交戦中の艦隊は解散できません。' };
+    if ((strategicState.airFlights || []).some((fl) => fl.originId === fleet.id)) return { ok: false, reason: '飛行中の艦載機飛行隊があります。帰投後に解散してください。' };
+    const cargo = getLogi().getFleetUsedCargoWeight ? getLogi().getFleetUsedCargoWeight(fleet) : 0;
+    if (cargo > 0 || (fleet.troopLoad || []).length) return { ok: false, reason: '積載中の物資・部隊があるため解散できません。先に揚陸してください。' };
+    return { ok: true, reason: '', count: alive.length, baseId: base.id };
+  }
+
   const strategicEconomyExports = {
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
@@ -2664,7 +2736,7 @@
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
-    facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet,
+    facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic
   };

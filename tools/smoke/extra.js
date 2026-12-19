@@ -2081,15 +2081,17 @@ try {
     f2.cargoLoad = {}; f2.troopLoad = [];
     const ship = f2.ships.find((sh) => !sh.sunk && Object.values(sh.airUnits || {}).some((c) => c > 0));
     ship.repairJob = null; ship.refitJob = null;
+    const poolBefore = Object.values(stock.getFactionStockpile(st2, 'JP')?.aircraft || {}).reduce((a, c) => a + c, 0);
     const airBefore = Object.values(b2.airUnits || {}).reduce((a, c) => a + c, 0)
-      + Object.values(ship.airUnits).reduce((a, c) => a + c, 0);
+      + Object.values(ship.airUnits).reduce((a, c) => a + c, 0) + poolBefore;
     const mob = st2.historical.mobilization.JP;
     mob.lastShipCrewDemand = hist.shipCrewNeed ? 100000 : mob.lastShipCrewDemand;
     const demand0 = mob.lastShipCrewDemand;
     const scrapIron0 = b2.scrapIron || 0;
     const s = econ.scrapShip(st2, f2.id, ship.name, 'JP');
-    const airAfter = Object.values(b2.airUnits || {}).reduce((a, c) => a + c, 0);
-    check('基本操作: スクラップで艦載機が基地へ移り乗員基準が下がる',
+    const poolAfter = Object.values(stock.getFactionStockpile(st2, 'JP')?.aircraft || {}).reduce((a, c) => a + c, 0);
+    const airAfter = Object.values(b2.airUnits || {}).reduce((a, c) => a + c, 0) + poolAfter;
+    check('基本操作: スクラップで艦載機が基地・備蓄へ移り総数が保たれ乗員基準が下がる',
       s.ok && airAfter === airBefore && mob.lastShipCrewDemand < demand0
       && (b2.scrapIron || 0) >= scrapIron0
       && !f2.ships.some((sh) => sh.name === ship.name), JSON.stringify(s));
@@ -2184,6 +2186,112 @@ try {
       c4.ok && cp.reservedByKey.test_key === 0, JSON.stringify(c4));
   }
 
+
+  // 監査2026-12-19回帰: スクラップ原資・乗員繰越・容量・白名单・owner補完・解散保存
+  {
+    const st = mk();
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    // カタログ外主力艦のスクラップ原資が排水量相応になる（扶桑級相当）
+    const fleet = { id: 'audit_f', owner: 'JP', dockedBaseId: 'tokyo', ships: [], cargoLoad: {}, troopLoad: [] };
+    const fuso = st.fleets.flatMap((f) => f.ships || []).find((sh) => sh.name === '扶桑')
+      || { name: '扶桑', classKey: 'bb_fuso', airUnits: {} };
+    fleet.ships = [{ ...fuso, name: '扶桑', repairJob: null, refitJob: null, airUnits: {} }];
+    st.fleets.push(fleet);
+    const q = econ.shipScrapQuote(st, fleet, fleet.ships[0], 'JP');
+    check('監査: カタログ外主力艦のスクラップ屑鉄が排水量相応（無価値化しない）',
+      q.scrapIronBack > 100, JSON.stringify(q));
+    // 乗員: 基準未反映艦の除籍で繰越が消えない
+    const mob = st.historical.mobilization.JP;
+    const demand = hist.embarkedCrewDemand(st, 'JP');
+    mob.lastShipCrewDemand = demand; mob.crewLossCarry = 300;
+    hist.noteShipScrapped(st, 'JP', fleet.ships[0].classKey, demand + 1500);
+    check('監査: 就役直後艦の除籍で乗員基準を二重に引かない',
+      mob.lastShipCrewDemand === demand && mob.crewLossCarry === 300,
+      JSON.stringify({ d: mob.lastShipCrewDemand, demand }));
+    // 艦載機容量: 飛行場Lv0では基地へ移らず備蓄へ
+    const st3 = mk();
+    const f3 = st3.fleets.find((f) => f.owner === 'JP' && f.dockedBaseId
+      && (f.ships || []).some((sh) => !sh.sunk && Object.values(sh.airUnits || {}).some((c) => c > 0)));
+    const b3 = st3.bases.find((b) => b.id === f3.dockedBaseId);
+    b3.owner = 'JP'; b3.portLv = Math.max(2, b3.portLv || 0); b3.airbaseLv = 0; b3.airUnits = {};
+    f3.cargoLoad = {}; f3.troopLoad = [];
+    const ship3 = f3.ships.find((sh) => !sh.sunk && Object.values(sh.airUnits || {}).some((c) => c > 0));
+    ship3.repairJob = null; ship3.refitJob = null;
+    const airN = Object.values(ship3.airUnits).reduce((a, c) => a + c, 0);
+    const s3 = econ.scrapShip(st3, f3.id, ship3.name, 'JP');
+    check('監査: 収容上限0の基地へ艦載機が移らず備蓄へ回る',
+      s3.ok && s3.airMoved === 0 && s3.airToPool === airN
+      && Object.values(b3.airUnits).reduce((a, c) => a + c, 0) === 0, JSON.stringify(s3));
+    // 白名单: 改竄paidCostの任意キーで拠点フィールドが書き換わらない＋owner補完＋予約クランプ
+    const raw = JSON.parse(econ.exportStrategicSaveData(mk()));
+    raw.buildQueue = [{ id: 'bx', baseId: 'tokyo', classKey: 'dd_x', shipName: '試験',
+      daysLeft: 10, totalDays: 20, paidCost: { iron: 100, portLv: 90000 } }];
+    raw.facilityQueue = [{ id: 'fx', kind: 'facility', baseId: 'tokyo', label: '試験',
+      daysLeft: 10, totalDays: 20, cost: { iron: 100, portLv: 90000 } }];
+    raw.factoryQueue = [{ id: 'cnx', kind: 'aircraft', itemKey: 'a2n_90', itemName: 'x', owner: 'JP',
+      baseId: 'tokyo', lotSize: 12, daysLeft: 10, totalDays: 20,
+      chinaReserveKey: 'k', chinaReserveCount: 9999,
+      paidCost: { iron: 10 }, resourceSources: { tokyo: { iron: 9999 } } }];
+    const loaded = econ.importStrategicSaveData(JSON.stringify(raw));
+    const cnx = loaded.factoryQueue.find((q) => q.id === 'cnx');
+    check('監査: 支払い記録の任意キーが除去されownerが補完される',
+      !('portLv' in loaded.buildQueue.find((q) => q.id === 'bx').paidCost)
+      && loaded.buildQueue.find((q) => q.id === 'bx').owner === 'JP'
+      && loaded.facilityQueue.find((q) => q.id === 'fx').owner === 'JP'
+      && cnx && cnx.chinaReserveCount <= 12
+      && cnx.resourceSources.tokyo.iron <= 10,
+      JSON.stringify({cnx, ids: loaded.factoryQueue.map((q) => q.id)}));
+    const portBefore = loaded.bases.find((b) => b.id === 'tokyo').portLv;
+    econ.cancelShipConstruction(loaded, 'bx', 'JP');
+    check('監査: 建造取消でportLvが書き換わらない',
+      loaded.bases.find((b) => b.id === 'tokyo').portLv === portBefore);
+    // 損傷施設の解体逓減
+    const st4 = mk(); const t4 = st4.bases.find((b) => b.id === 'tokyo');
+    t4.industry = t4.industry || {}; t4.industry.steelWorks = 5;
+    t4.industryDamage = t4.industryDamage || {}; t4.industryDamage.steelWorks = 0;
+    const qSound = econ.facilityDemolitionQuote(st4, t4, 'steelWorks', 'JP');
+    t4.industryDamage.steelWorks = 5;
+    const qDmg = econ.facilityDemolitionQuote(st4, t4, 'steelWorks', 'JP');
+    check('監査: 全損傷施設の解体屑鉄が逓減する',
+      qDmg.scrapIronBack < qSound.scrapIronBack * 0.5,
+      JSON.stringify({ qSound: qSound.scrapIronBack, qDmg: qDmg.scrapIronBack }));
+    // 解散の合計厳密保存
+    const st5 = mk();
+    const fl5 = st5.fleets.find((f) => f.owner === 'JP' && f.dockedBaseId
+      && (f.ships || []).filter((sh) => !sh.sunk).length === 2
+      && !(st5.autoConvoys || []).some((ac) => ac.fleetId === f.id && (ac.active || ac.suspended)));
+    if (fl5) {
+      fl5.cargoLoad = {}; fl5.troopLoad = []; fl5.equipmentCargo = { aircraft: {}, weapons: {} };
+      fl5.ships.forEach((sh) => { sh.repairJob = null; sh.refitJob = null; delete sh.pendingDetach; delete sh.pendingConvoyRouteId; });
+      fl5.fuel = 1; fl5.maxFuel = 3; fl5.baseFuelPerHour = 1;
+      const d5 = econ.disbandFleet(st5, fl5.id, 'JP');
+      const singles5 = st5.fleets.filter((f) => (f.ships || []).length === 1
+        && fl5.ships.some((sh) => sh.name === f.ships[0].name));
+      check('監査: 艦隊解散で燃料・最大燃料・消費の合計が厳密に保存される',
+        d5.ok && singles5.reduce((a, f) => a + f.fuel, 0) === 1
+        && singles5.reduce((a, f) => a + f.maxFuel, 0) === 3
+        && singles5.reduce((a, f) => a + f.baseFuelPerHour, 0) === 1,
+        JSON.stringify(singles5.map((f) => [f.fuel, f.maxFuel, f.baseFuelPerHour])));
+    }
+    // 同盟部隊の解散・合併はactorSideで拒否
+    const st6 = mk();
+    const allyBase = st6.bases.find((b) => b.owner && b.owner !== 'JP'
+      && (b.groundUnits || []).some((u) => u.owner === b.owner && !u.marching));
+    if (allyBase) {
+      const au = allyBase.groundUnits.find((u) => u.owner === allyBase.owner && !u.marching);
+      check('監査: 同盟部隊は関数経由でも解散・合併できない',
+        !hist.disbandGroundUnit(st6, allyBase.id, au.id, 'JP').ok
+        && !hist.mergeGroundUnits(st6, allyBase.id, au.id, 'JP').ok);
+    }
+    // 返還ゼロ文面
+    const st7 = mk();
+    st7.factoryQueue.push({ id: 'z1', kind: 'aircraft', itemKey: 'a2n_90', itemName: '試験機',
+      owner: 'JP', baseId: 'tokyo', lotSize: 6, unitLabel: '機', daysLeft: 10, totalDays: 20 });
+    const cz = stock.cancelFactoryProduction(st7, 'z1', 'JP');
+    check('監査: 支払い記録なし取消は返還なしと明示される',
+      cz.ok && cz.summary.includes('返還なし'), cz.summary);
+  }
+
   // UI経路: ボタンとバインドが存在する
   {
     const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
@@ -2194,7 +2302,9 @@ try {
     check('基本操作UI: 生産・建造・修理取消、施設解体、除籍ボタンとバインドがある',
       modalSrc.includes('data-cancel-factory') && modalSrc.includes('data-cancel-shipbuild')
       && modalSrc.includes('data-cancel-dockwork') && modalSrc.includes('data-demolish-fac')
-      && modalSrc.includes('data-scrap-ship') && modalSrc.includes('data-cancel-construction'));
+      && modalSrc.includes('data-scrap-ship') && modalSrc.includes('data-cancel-construction')
+      && modalSrc.includes('他国工事') && appSrc.includes('data-cancel-march-fallen')
+      && appSrc.includes('disbandFleetQuote'));
   }
 } catch (e) { check('基本操作回帰', false, e.stack); }
 

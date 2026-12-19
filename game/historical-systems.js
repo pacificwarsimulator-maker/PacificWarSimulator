@@ -1276,9 +1276,16 @@ if(mob&&Number.isFinite(mob.lastAircraft))mob.lastAircraft=Math.max(0,mob.lastAi
 }
 // 艦艇の除籍・解体（スクラップ）は撃沈ではないため、乗員需要の基準値を
 // 下げて乗員損失として計上されないようにする（noteAircraftTransferと対称）。
-function noteShipScrapped(state,side,classKey){
+function noteShipScrapped(state,side,classKey,demandBefore=null){
 const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
-if(mob&&Number.isFinite(mob.lastShipCrewDemand))mob.lastShipCrewDemand=Math.max(0,mob.lastShipCrewDemand-shipCrewNeed(classKey));
+if(mob&&Number.isFinite(mob.lastShipCrewDemand)){
+const need=shipCrewNeed(classKey);
+// 就役直後（基準未反映）の艦を除籍しても、基準に含まれていた分だけを引く
+// （二重減算で撃沈繰越 crewLossCarry が相殺消去されるのを防ぐ）。
+const included=Number.isFinite(demandBefore)
+?clamp(mob.lastShipCrewDemand-(demandBefore-need),0,need):need;
+mob.lastShipCrewDemand=Math.max(0,mob.lastShipCrewDemand-included);
+}
 }
 // 人的資源の直接消費（他モジュール用）。不足時は消費せず ok:false。
 function consumeManpower(state,side,costs){
@@ -2503,9 +2510,10 @@ if(base.owner!==unit.owner)return{ok:false,reason:`自軍拠点に駐留して�
 if(hostilePresentAt(state,base,unit.owner))return{ok:false,reason:`交戦中の部隊は${verb}できません。`,base,unit};
 return{ok:true,base,unit};}
 function canDisbandGroundUnit(state,baseId,unitId){return validateStationedUnit(state,baseId,unitId,'解散');}
-function disbandGroundUnit(state,baseId,unitId){
+function disbandGroundUnit(state,baseId,unitId,actorSide=null){
 ensureHistoricalSystems(state);
 const chk=canDisbandGroundUnit(state,baseId,unitId);
+if(chk.ok&&actorSide&&chk.unit.owner!==actorSide)return{ok:false,reason:'同盟国の部隊は解散できません（同盟国が担当します）。'};
 if(!chk.ok)return{ok:false,reason:chk.reason};
 const {base,unit}=chk;
 const rates=disbandRefundRates(unit);
@@ -2540,9 +2548,10 @@ const cap=MERGE_CAPS[unit.category||'infantry']||7000;
 const target=peers.reduce((a,b)=>(b.manpower||0)>(a.manpower||0)?b:a,peers[0]);
 if((target.manpower||0)>=cap)return{ok:false,reason:`${target.name}は既に合併上限（${cap}名）に達しています。`,base,unit};
 return{ok:true,base,unit,peers,target,cap};}
-function mergeGroundUnits(state,baseId,unitId){
+function mergeGroundUnits(state,baseId,unitId,actorSide=null){
 ensureHistoricalSystems(state);
 const chk=canMergeGroundUnits(state,baseId,unitId);
+if(chk.ok&&actorSide&&chk.unit.owner!==actorSide)return{ok:false,reason:'同盟国の部隊は合併できません（同盟国が担当します）。'};
 if(!chk.ok)return{ok:false,reason:chk.reason};
 const {base,peers,target,cap}=chk;
 const donors=peers.filter(u=>u!==target).sort((a,b)=>(a.manpower||0)-(b.manpower||0));
@@ -2900,6 +2909,7 @@ refundManpower,
 drawManpower,
 noteAircraftTransfer,
 noteShipScrapped,
+embarkedCrewDemand,
 shipCrewNeed,
 countAircraft,
 mobilizationCap,
