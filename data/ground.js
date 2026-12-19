@@ -480,6 +480,46 @@
   };
   }
 
+  // 行軍取消・帰還: 進捗0なら即時取消（所属は出発拠点のままなので無副作用）。
+  // 進捗がある場合は瞬間移動させず、来た道を戻る帰還行軍へ変換する
+  // （防衛への瞬間増援の悪用防止）。帰還分も翌ターン容量を再予約する。
+  // 既存の渋滞予約は解放関数がなく翌ターンで自然失効するため解放しない。
+  function cancelLandMarch(battleState, baseId, unitId, actorSide = null) {
+    const base = (battleState?.bases || []).find((b) => b.id === baseId);
+    if (!base) return { ok: false, reason: '出発拠点が見つかりません。' };
+    const unit = (base.groundUnits || []).find((u) => u.id === unitId);
+    if (!unit) return { ok: false, reason: '部隊が見つかりません。' };
+    if (actorSide && unit.owner !== actorSide) return { ok: false, reason: '同盟国の部隊の行軍取消は同盟国が担当します。' };
+    if (!unit.marching) return { ok: false, reason: `${unit.name}は行軍中ではありません。` };
+    const m = unit.marching;
+    const progress = Math.max(0, m.progressNm || 0);
+    const destName = m.toBaseName || m.toBaseId;
+    const wasRetreat = Boolean(m.retreat);
+    const wasReturning = Boolean(m.returning);
+    // 出発拠点が敵所有化している場合は即時取消で敵拠点内に出現させない
+    const originHostile = base.owner !== unit.owner
+      && !(global.SolomonLogistics?.isAlliedFaction?.(base.owner, unit.owner))
+      && base.accessOwner !== unit.owner;
+    // 帰還行軍中は進捗0でも即時取消しない（物理的には途中にいるため
+    // 駐留へ戻すと瞬間移動になる）。帰還の完了を待つ。
+    if (wasReturning) return { ok: false, reason: `${unit.name}はすでに帰還行軍中です。` };
+    if (progress <= 0 && !originHostile) {
+      unit.marching = null;
+      return { ok: true, cancelled: true, unitName: unit.name,
+        summary: `${unit.name}の${destName}への行軍を取り消し、${base.short}の駐留へ戻しました。` };
+    }
+    const backNm = Math.max(1, progress);
+    unit.marching = { toBaseId: base.id, toBaseName: base.short, progressNm: 0,
+      totalNm: backNm, terrain: m.terrain, railwayId: m.railwayId,
+      congestion: m.congestion, returning: true };
+    const demand = Math.round(Math.max(0, unit.manpower || 0) / 20);
+    if (m.railwayId) global.SolomonHistorical?.reserveRailCapacity?.(battleState, m.railwayId, demand, unit.owner, (battleState?.currentTurn || 1) + 1);
+    const terrain = LAND_TERRAIN_TYPES[m.terrain] || LAND_TERRAIN_TYPES.coastal_track;
+    const estHours = Math.max(1, Math.round(backNm / Math.max(0.05, marchSpeedPerHour(unit, terrain))));
+    return { ok: true, returning: true, unitName: unit.name, estHours, wasRetreat,
+      summary: `${unit.name}は${destName}への${wasRetreat ? '後退' : '行軍'}を中止し、${base.short}へ帰還行軍を開始しました（約${estHours}時間）。` };
+  }
+
   // 後退行軍: 前進と同じ渋滞（路線容量）と容量予約を適用する。
   // 退路は同盟拠点への開通・通行可能路線から、渋滞込み所要距離が最短のものを選ぶ
   // （敵前後退で無条件に最悪の隘路へ突っ込ませず、既存バランスを大きく壊さない）。
@@ -1372,7 +1412,11 @@
           const dst = baseList.find((x) => x.id === u.marching.toBaseId);
           u.marching = null;
           if (!dst) return true;
-          (dst.groundUnits = dst.groundUnits || []).push(u);
+          // 帰還行軍の到着先は所属拠点そのもの。同一配列へ push して filter で
+          // 除去すると部隊が消滅するため、移動せず駐留へ戻す（敵所有化していた
+          // 場合は下の突入・占領判定をそのまま通す）。
+          const sameBase = dst === b;
+          if (!sameBase) (dst.groundUnits = dst.groundUnits || []).push(u);
           if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
           if (dst.owner === 'NEUTRAL') {
             const hostileHere = (dst.groundUnits || []).some((x) => !x.marching && (x.manpower || 0) > 0 && !isAllied(x.owner, u.owner));
@@ -1398,7 +1442,7 @@
             if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【拠点突入】${u.name}が${dst.short}の敵防衛線へ接触し地上戦が勃発！`);
             if (u.owner === playerSide && battleState) { (battleState.pendingGroundAlerts = battleState.pendingGroundAlerts || []).push({ baseId: dst.id, baseName: dst.name, unitName: u.name }); }
           }
-          return false;
+          return sameBase;
         });
       }
     });
@@ -1526,6 +1570,7 @@
     GROUND_WEAPON_TYPES,
     cloneGroundUnits,
     startLandMarch,
+    cancelLandMarch,
     landMarchQuote,
     transferLandSupply,
     resolveBaseGroundBattle,

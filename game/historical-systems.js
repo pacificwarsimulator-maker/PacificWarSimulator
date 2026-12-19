@@ -1274,6 +1274,12 @@ function noteAircraftTransfer(state,side,delta){
 const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
 if(mob&&Number.isFinite(mob.lastAircraft))mob.lastAircraft=Math.max(0,mob.lastAircraft+delta);
 }
+// 艦艇の除籍・解体（スクラップ）は撃沈ではないため、乗員需要の基準値を
+// 下げて乗員損失として計上されないようにする（noteAircraftTransferと対称）。
+function noteShipScrapped(state,side,classKey){
+const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
+if(mob&&Number.isFinite(mob.lastShipCrewDemand))mob.lastShipCrewDemand=Math.max(0,mob.lastShipCrewDemand-shipCrewNeed(classKey));
+}
 // 人的資源の直接消費（他モジュール用）。不足時は消費せず ok:false。
 function consumeManpower(state,side,costs){
 const h=ensureHistoricalSystems(state),mob=h?.mobilization?.[side];
@@ -2606,12 +2612,13 @@ summary:`${target.name}へ同兵科${mergedMen}名を合併しました（現在
 // 編成中ジョブの取消: 進捗が浅いほど返還率が高い（人的資源・熟練工は
 // 開始直後90%→完了直前50%で、拠点喪失中断の50%と整合。装備は訓練消耗を
 // 見て100%→80%）。二重取消はジョブ不在で拒否する。
-function cancelUnitFormation(state,jobId){
+function cancelUnitFormation(state,jobId,actorSide=null){
 ensureHistoricalSystems(state);
 if(!Array.isArray(state.facilityQueue))return{ok:false,reason:'編成中の部隊がありません。'};
 const idx=state.facilityQueue.findIndex(q=>q.id===jobId&&q.kind==='unitFormation');
 if(idx<0)return{ok:false,reason:'編成中の部隊が見つかりません（既に完了・取消済みの可能性）。'};
 const job=state.facilityQueue[idx];
+if(actorSide&&job.owner!==actorSide)return{ok:false,reason:'同盟国の部隊編成は取り消せません（同盟国が担当します）。'};
 // 拠点喪失後の取消は認めない（拠点喪失中断の半分返還を取消の高返還率で回避させない）
 const base=(state.bases||[]).find(b=>b.id===job.baseId);
 if(!base||base.owner!==job.owner)return{ok:false,reason:'拠点を喪失しているため編成取消はできません（編成中断として処理されます）。'};
@@ -2892,6 +2899,8 @@ consumeManpower,
 refundManpower,
 drawManpower,
 noteAircraftTransfer,
+noteShipScrapped,
+shipCrewNeed,
 countAircraft,
 mobilizationCap,
 startBaseExpansion,

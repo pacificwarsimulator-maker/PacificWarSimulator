@@ -1884,4 +1884,318 @@ try {
   }
 } catch (e) { check('全体監査2026-12-18回帰', false, e.stack); }
 
+console.log('[基本操作] 取消・解体・解散・スクラップ・行軍取消回帰');
+try {
+  const econ = globalThis.SolomonStrategicEconomy;
+  const stock = globalThis.SolomonStrategicStockpile;
+  const hist = globalThis.SolomonHistorical;
+  const ground = globalThis.SolomonGround;
+  const mk = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    return st;
+  };
+
+  // 工場生産取消: 費用記録・逓減返還・他国拒否・二重取消拒否
+  {
+    const st = mk();
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    tokyo.aluminum = 5000; tokyo.iron = 5000; tokyo.avgas = 5000; tokyo.ammo = 5000; tokyo.machineTools = 500;
+    const entry = world.getAvailableAircraftCatalog(st, 'JP')[0];
+    const alu0 = tokyo.aluminum;
+    const r = stock.startFactoryProduction(st, tokyo, 'aircraft', entry.airKey);
+    check('基本操作: 工場生産に支払い内訳が記録される',
+      r.ok && r.job.paidCost && r.job.paidSkilled > 0 && r.job.resourceSources,
+      JSON.stringify({ ok: r.ok, reason: r.reason }));
+    check('基本操作: 他国の工場生産は取り消せない',
+      !stock.cancelFactoryProduction(st, r.job.id, 'US').ok);
+    const c = stock.cancelFactoryProduction(st, r.job.id, 'JP');
+    check('基本操作: 工場生産取消で資材が逓減返還されラインが空く',
+      c.ok && tokyo.aluminum > alu0 - (r.job.paidCost.aluminum || 0) && tokyo.aluminum <= alu0
+      && !st.factoryQueue.some((q) => q.id === r.job.id), JSON.stringify(c));
+    check('基本操作: 工場生産の二重取消は拒否される',
+      !stock.cancelFactoryProduction(st, r.job.id, 'JP').ok);
+    // 旧セーブ形式（支払い記録なし）は返還なしで除去のみ
+    st.factoryQueue.push({ id: 'old_fac', kind: 'aircraft', itemKey: entry.airKey, itemName: '旧',
+      owner: 'JP', baseId: 'tokyo', lotSize: 6, unitLabel: '機', daysLeft: 10, totalDays: 20 });
+    const alu1 = tokyo.aluminum;
+    const c2 = stock.cancelFactoryProduction(st, 'old_fac', 'JP');
+    check('基本操作: 支払い記録なし旧ジョブは返還なしで除去のみ',
+      c2.ok && tokyo.aluminum === alu1 && !st.factoryQueue.some((q) => q.id === 'old_fac'));
+  }
+
+  // 軍艦建造取消: historicalInit拒否・返還・他国拒否
+  {
+    const st = mk();
+    const histJob = (st.buildQueue || []).find((q) => q.historicalInit);
+    check('基本操作: 開戦前工事（historicalInit）は取消不可',
+      !histJob || !econ.cancelShipConstruction(st, histJob.id, histJob.owner).ok);
+    const yard = st.bases.find((b) => b.owner === 'JP' && b.isDockyard && (b.portLv || 0) >= 4
+      && !(st.buildQueue || []).some((q) => q.baseId === b.id && q.historicalInit));
+    const entry = world.getAvailableBuildCatalog(st, 'JP')
+      .find((c) => (globalThis.SolomonShips.SHIP_CLASSES[c.classKey]?.role === 'DD'));
+    yard.iron = 3000; yard.heavyOil = 3000; yard.ammo = 3000; yard.cement = 3000; yard.machineTools = 999;
+    const iron0 = yard.iron;
+    const r = econ.startShipConstruction(st, yard, entry.classKey, '取消試験艦', 'JP');
+    check('基本操作: 軍艦建造に支払い内訳が記録される',
+      r.ok && r.job.paidCost?.iron > 0, JSON.stringify({ ok: r.ok, reason: r.reason }));
+    check('基本操作: 他国の艦艇建造は取り消せない',
+      !econ.cancelShipConstruction(st, r.job.id, 'US').ok);
+    const c = econ.cancelShipConstruction(st, r.job.id, 'JP');
+    check('基本操作: 軍艦建造取消で資材が逓減返還され船台が空く',
+      c.ok && yard.iron > iron0 - r.job.paidCost.iron && yard.iron <= iron0
+      && !st.buildQueue.some((q) => q.id === r.job.id), JSON.stringify(c));
+  }
+
+  // 修理・改装取消: 損傷不変・返還・無償改装は返還なし
+  {
+    const st = mk();
+    const fleet = st.fleets.find((f) => f.owner === 'JP' && f.dockedBaseId
+      && (f.ships || []).some((sh) => !sh.sunk && !sh.repairJob && !sh.refitJob));
+    const base = st.bases.find((b) => b.id === fleet.dockedBaseId);
+    base.owner = 'JP'; base.portLv = Math.max(2, base.portLv || 0);
+    base.iron = 5000; base.cement = 5000;
+    const ship = fleet.ships.find((sh) => !sh.sunk);
+    ship.parts = (ship.parts || []).map((pt) => ({ ...pt, hp: Math.floor((pt.maxHp || 100) * 0.5) }));
+    const iron0 = base.iron;
+    const r = econ.startShipRepair(ship, base, st);
+    check('基本操作: 修理に支払い内訳と工期が記録される',
+      r.ok && ship.repairJob.paidCost && ship.repairJob.totalDays > 0,
+      JSON.stringify({ ok: r.ok, reason: r.reason }));
+    const hpBefore = JSON.stringify(ship.parts);
+    const c = econ.cancelShipRepairOrRefit(st, fleet.id, ship.name, 'JP');
+    check('基本操作: 修理取消で損傷はそのまま・資材逓減返還',
+      c.ok && !ship.repairJob && JSON.stringify(ship.parts) === hpBefore
+      && base.iron > iron0 - (r.ok ? 200 : 0) && base.iron <= iron0, JSON.stringify(c));
+    // 無償改装（waiveCost）は取消しても資源が増えない
+    const ship2 = fleet.ships.find((sh) => !sh.sunk && sh !== ship
+      && (globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.refitOptions || []).length);
+    if (ship2) {
+      const preset = globalThis.SolomonShips.SHIP_CLASSES[ship2.classKey].refitOptions
+        .find((rk) => !globalThis.SolomonShips.REFIT_PRESETS[rk]?.minYear
+          || globalThis.SolomonShips.REFIT_PRESETS[rk].minYear <= 1935);
+      base.portLv = 5;
+      const rr = preset ? econ.startShipRefit(ship2, preset, base, st, { waiveCost: true }) : { ok: false };
+      const iron1 = base.iron;
+      const cc = rr.ok ? econ.cancelShipRepairOrRefit(st, fleet.id, ship2.name, 'JP') : { ok: false };
+      check('基本操作: 無償改装の取消で資源が増えない',
+        !rr.ok || (cc.ok && base.iron === iron1 && !ship2.refitJob), JSON.stringify(cc));
+    }
+  }
+
+  // 工事取消: 施設・試掘・拡張・鉄道／編成は弾く／materialEquivalent不返還
+  {
+    const st = mk();
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    tokyo.cement = 3000; tokyo.iron = 3000;
+    const r = econ.startFacilityConstruction(st, tokyo, 'cementPlant', 'JP');
+    const cement0 = tokyo.cement;
+    const c = r.ok ? econ.cancelConstructionJob(st, r.job.id, 'JP') : { ok: false };
+    check('基本操作: 施設建設取消で資材逓減返還・施工枠解放',
+      c.ok && tokyo.cement > cement0 && tokyo.cement <= cement0 + r.job.cost.cement
+      && !st.facilityQueue.some((q) => q.id === r.job.id), JSON.stringify(c));
+    check('基本操作: 他国の工事は取り消せない',
+      !econ.cancelConstructionJob(st, 'nonexistent', 'US').ok);
+    st.facilityQueue.push({ id: 'form_x', kind: 'unitFormation', baseId: 'tokyo', owner: 'JP',
+      label: '編成', daysLeft: 10, totalDays: 20 });
+    check('基本操作: 編成ジョブは工事取消では弾かれる',
+      !econ.cancelConstructionJob(st, 'form_x', 'JP').ok
+      && st.facilityQueue.some((q) => q.id === 'form_x'));
+    // 旧セーブ cost欠落ジョブは返還なし除去
+    st.facilityQueue.push({ id: 'old_fac_job', kind: 'facility', baseId: 'tokyo', owner: 'JP',
+      facilityKey: 'ammoFactory', label: '旧工事', daysLeft: 10, totalDays: 20 });
+    const cement1 = tokyo.cement;
+    const c2 = econ.cancelConstructionJob(st, 'old_fac_job', 'JP');
+    check('基本操作: cost欠落の旧工事は返還なしで除去のみ',
+      c2.ok && tokyo.cement === cement1);
+    // 試掘取消で軽油返還＋燃料同期
+    const depBase = st.bases.find((b) => world.POTENTIAL_MAJOR_DEPOSITS?.[b.id]
+      && world.POTENTIAL_MAJOR_DEPOSITS[b.id].minYear <= 1935);
+    if (depBase) {
+      depBase.owner = 'JP'; depBase.cement = 9999; depBase.iron = 9999; depBase.diesel = 9999;
+      const sr = econ.startDepositSurvey(st, depBase, 'JP');
+      const diesel0 = depBase.diesel;
+      const sc = sr.ok ? econ.cancelConstructionJob(st, sr.job.id, 'JP') : { ok: false };
+      check('基本操作: 試掘取消で軽油が返還され燃料合計が同期する',
+        sc.ok && depBase.diesel > diesel0
+        && depBase.fuel === Math.round((depBase.heavyOil || 0) + (depBase.diesel || 0) + (depBase.avgas || 0)),
+        JSON.stringify(sc));
+    }
+  }
+
+  // 施設解体: 一次産業下限・屑鉄返還・往復赤字・ライン超過拒否
+  {
+    const st = mk();
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    const primary = Object.entries(tokyo.industry || {}).find(([k, lv]) => lv === 1
+      && world.INDUSTRIAL_FACILITY_TYPES[k]?.category === 'primary');
+    if (primary) {
+      check('基本操作: 一次産業Lv1は解体できない（鉱床永久喪失防止）',
+        !econ.demolishFacility(st, tokyo, primary[0], 'JP').ok);
+    }
+    tokyo.industry.cementPlant = 3;
+    const scrap0 = tokyo.scrapIron || 0;
+    const q = econ.facilityDemolitionQuote(st, tokyo, 'cementPlant', 'JP');
+    const d = econ.demolishFacility(st, tokyo, 'cementPlant', 'JP');
+    check('基本操作: 施設解体でLv-1・屑鉄回収（建設費より少ない）',
+      q.ok && d.ok && tokyo.industry.cementPlant === 2
+      && (tokyo.scrapIron || 0) > scrap0
+      && q.scrapIronBack < world.INDUSTRIAL_FACILITY_TYPES.cementPlant.cost.iron,
+      JSON.stringify(d));
+    check('基本操作: 他国の施設は解体できない',
+      !econ.demolishFacility(st, tokyo, 'cementPlant', 'US').ok);
+    // 軍需工場: 生産中ジョブが解体後ラインを超える間は不可
+    tokyo.industry.militaryFactory = 1;
+    st.factoryQueue = [1].map((i) => ({ id: `fq_${i}`, kind: 'aircraft', itemKey: 'x',
+      itemName: 'x', owner: 'JP', baseId: 'tokyo', lotSize: 6, daysLeft: 10, totalDays: 20 }));
+    check('基本操作: 生産中ジョブ超過時は軍需工場を解体できない',
+      !econ.facilityDemolitionQuote(st, tokyo, 'militaryFactory', 'JP').ok);
+  }
+
+  // 艦隊解散・艦艇スクラップ
+  {
+    const st = mk();
+    const fleet = st.fleets.find((f) => f.owner === 'JP' && f.dockedBaseId
+      && (f.ships || []).filter((sh) => !sh.sunk).length >= 3
+      && !(st.autoConvoys || []).some((ac) => ac.fleetId === f.id && (ac.active || ac.suspended)));
+    const base = st.bases.find((b) => b.id === fleet.dockedBaseId);
+    fleet.cargoLoad = {}; fleet.troopLoad = []; fleet.equipmentCargo = { aircraft: {}, weapons: {} };
+    fleet.ships.forEach((sh) => { sh.repairJob = null; sh.refitJob = null; delete sh.pendingDetach; delete sh.pendingConvoyRouteId; });
+    const shipCount = fleet.ships.filter((sh) => !sh.sunk).length;
+    const fuel0 = fleet.fuel || 0;
+    check('基本操作: 他国の艦隊は解散できない', !econ.disbandFleet(st, fleet.id, 'US').ok);
+    const d = econ.disbandFleet(st, fleet.id, 'JP');
+    const singles = st.fleets.filter((f) => f.dockedBaseId === base.id && f.owner === 'JP'
+      && (f.ships || []).filter((sh) => !sh.sunk).length === 1
+      && fleet.ships.some((sh) => sh.name === f.ships[0].name));
+    check('基本操作: 艦隊解散で単艦待機へ分かれ燃料合計がほぼ保存される',
+      d.ok && singles.length === shipCount
+      && Math.abs(singles.reduce((a, f) => a + (f.fuel || 0), 0) - fuel0) <= shipCount,
+      JSON.stringify({ d: d.ok, singles: singles.length, shipCount }));
+    // スクラップ: 乗員損失なし・艦載機移転・返還が建造費未満
+    const st2 = mk();
+    const f2 = st2.fleets.find((f) => f.owner === 'JP' && f.dockedBaseId
+      && (f.ships || []).some((sh) => !sh.sunk && Object.values(sh.airUnits || {}).some((c) => c > 0)));
+    const b2 = st2.bases.find((b) => b.id === f2.dockedBaseId);
+    b2.owner = 'JP'; b2.portLv = Math.max(2, b2.portLv || 0);
+    f2.cargoLoad = {}; f2.troopLoad = [];
+    const ship = f2.ships.find((sh) => !sh.sunk && Object.values(sh.airUnits || {}).some((c) => c > 0));
+    ship.repairJob = null; ship.refitJob = null;
+    const airBefore = Object.values(b2.airUnits || {}).reduce((a, c) => a + c, 0)
+      + Object.values(ship.airUnits).reduce((a, c) => a + c, 0);
+    const mob = st2.historical.mobilization.JP;
+    mob.lastShipCrewDemand = hist.shipCrewNeed ? 100000 : mob.lastShipCrewDemand;
+    const demand0 = mob.lastShipCrewDemand;
+    const scrapIron0 = b2.scrapIron || 0;
+    const s = econ.scrapShip(st2, f2.id, ship.name, 'JP');
+    const airAfter = Object.values(b2.airUnits || {}).reduce((a, c) => a + c, 0);
+    check('基本操作: スクラップで艦載機が基地へ移り乗員基準が下がる',
+      s.ok && airAfter === airBefore && mob.lastShipCrewDemand < demand0
+      && (b2.scrapIron || 0) >= scrapIron0
+      && !f2.ships.some((sh) => sh.name === ship.name), JSON.stringify(s));
+    check('基本操作: 他国の艦は除籍できない',
+      !econ.scrapShip(st2, f2.id, f2.ships[0]?.name, 'US').ok);
+  }
+
+  // 行軍取消・帰還
+  {
+    const st = mk();
+    const from = st.bases.find((b) => b.owner === 'JP' && (b.landRoutes || []).length
+      && (b.groundUnits || []).some((u) => u.owner === 'JP' && !u.marching && (u.manpower || 0) > 0));
+    const route = from.landRoutes.find((lr) => {
+      const dst = st.bases.find((x) => x.id === lr.to);
+      return dst && (dst.owner === 'JP' || hist.isAlliedPair?.('JP', dst.owner));
+    }) || from.landRoutes[0];
+    const unit = from.groundUnits.find((u) => u.owner === 'JP' && !u.marching && (u.manpower || 0) > 0);
+    const started = ground.startLandMarch(from, route.to, [unit.id], st, 'JP');
+    check('基本操作: 行軍開始（取消試験の前提）', started.ok && Boolean(unit.marching),
+      JSON.stringify(started));
+    check('基本操作: 他国の部隊の行軍は取り消せない',
+      !ground.cancelLandMarch(st, from.id, unit.id, 'US').ok);
+    const c0 = ground.cancelLandMarch(st, from.id, unit.id, 'JP');
+    check('基本操作: 進捗0の行軍は即時取消で駐留へ戻る',
+      c0.ok && c0.cancelled && !unit.marching && from.groundUnits.includes(unit));
+    // 進捗ありは帰還行軍になり、到着しても消滅しない
+    ground.startLandMarch(from, route.to, [unit.id], st, 'JP');
+    unit.marching.progressNm = Math.max(1, (unit.marching.totalNm || 10) / 2);
+    const c1 = ground.cancelLandMarch(st, from.id, unit.id, 'JP');
+    check('基本操作: 進捗ありの行軍取消は帰還行軍になる',
+      c1.ok && c1.returning && unit.marching?.returning && unit.marching.toBaseId === from.id,
+      JSON.stringify(c1));
+    check('基本操作: 帰還行軍中は再取消できない',
+      !ground.cancelLandMarch(st, from.id, unit.id, 'JP').ok);
+    unit.marching.progressNm = unit.marching.totalNm;
+    ground.processHourlyGroundOperations(st);
+    check('基本操作: 帰還到着で部隊が消滅せず駐留へ戻る',
+      !unit.marching && from.groundUnits.filter((u) => u.id === unit.id).length === 1);
+  }
+
+  // セーブ往復: 支払い記録が保持され改竄値がクランプされる
+  {
+    const st = mk();
+    const raw = JSON.parse(econ.exportStrategicSaveData(st));
+    raw.buildQueue = [{ id: 'b1', baseId: 'tokyo', owner: 'JP', classKey: 'dd_x', shipName: '試験',
+      daysLeft: 10, totalDays: 20, paidCost: { iron: 99999999 }, paidSkilled: 99999999 }];
+    raw.factoryQueue = [{ id: 'f1', kind: 'aircraft', itemKey: 'a2n_90', itemName: 'x', owner: 'JP',
+      baseId: 'tokyo', lotSize: 6, daysLeft: 10, totalDays: 20,
+      paidCost: { aluminum: 99999999 }, paidSkilled: 99999999, resourceSources: { tokyo: { aluminum: 99999999 } } }];
+    const loaded = econ.importStrategicSaveData(JSON.stringify(raw));
+    check('基本操作: 改竄された支払い記録は読込でクランプされる',
+      loaded.buildQueue[0].paidCost.iron <= 100000 && loaded.buildQueue[0].paidSkilled <= 30000
+      && loaded.factoryQueue[0].paidCost.aluminum <= 100000
+      && loaded.factoryQueue[0].resourceSources.tokyo.aluminum <= 100000);
+  }
+
+  // 試掘・拡張・鉄道工事取消（合成ジョブ）と中国調達予約の戻し
+  {
+    const st = mk();
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    tokyo.cement = 1000; tokyo.iron = 1000; tokyo.diesel = 1000;
+    st.facilityQueue.push({ id: 'sv1', kind: 'survey', baseId: 'tokyo', owner: 'JP',
+      label: '試掘', daysLeft: 45, totalDays: 90, cost: { cement: 160, iron: 140, diesel: 90, materialEquivalent: 390 } });
+    const c = econ.cancelConstructionJob(st, 'sv1', 'JP');
+    check('基本操作: 試掘取消で軽油返還・資材換算は返還対象外・燃料同期',
+      c.ok && tokyo.diesel === 1000 + Math.floor(90 * 0.65)
+      && tokyo.cement === 1000 + Math.floor(160 * 0.65)
+      && tokyo.fuel === Math.round((tokyo.heavyOil || 0) + tokyo.diesel + (tokyo.avgas || 0)),
+      JSON.stringify(c));
+    st.facilityQueue.push({ id: 'ex1', kind: 'baseExpansion', expansionKind: 'port', baseId: 'tokyo',
+      owner: 'JP', label: '港湾拡張', daysLeft: 90, totalDays: 90,
+      cost: { cement: 100, iron: 100, manpower: 1000, skilled: 200, materialEquivalent: 200 } });
+    const c2 = econ.cancelConstructionJob(st, 'ex1', 'JP');
+    check('基本操作: 拡張取消で開始直後は資材90%返還',
+      c2.ok && c2.refunded.cement === 90 && c2.refundedManpower > 0, JSON.stringify(c2));
+    const nagoya = st.bases.find((b) => b.id === 'nagoya');
+    st.facilityQueue.push({ id: 'rw1', kind: 'railwayConstruction', constructionKind: 'double',
+      baseId: 'tokyo', targetBaseId: 'nagoya', owner: 'JP', label: '複線化',
+      daysLeft: 10, totalDays: 100, cost: { cement: 100, iron: 100, manpower: 500, skilled: 100 } });
+    const c3 = econ.cancelConstructionJob(st, 'rw1', 'JP');
+    check('基本操作: 鉄道工事取消で完了直前は資材約45%返還',
+      c3.ok && c3.refunded.cement === Math.floor(100 * (0.9 - 0.5 * 0.9)), JSON.stringify(c3));
+    // 中国調達予約の戻し
+    const cp = globalThis.SolomonStrategicTransport.ensureChinaProcurement(st);
+    cp.reservedByKey.test_key = 12;
+    st.factoryQueue.push({ id: 'cn1', kind: 'ground', itemKey: 'x', itemName: 'x', owner: 'CN',
+      baseId: 'tokyo', lotSize: 12, unitLabel: '門/両', daysLeft: 10, totalDays: 20,
+      chinaReserveKey: 'test_key', chinaReserveCount: 12 });
+    tokyo.owner = 'CN';
+    const c4 = stock.cancelFactoryProduction(st, 'cn1', 'CN');
+    check('基本操作: 工場取消で中国調達予約が戻る',
+      c4.ok && cp.reservedByKey.test_key === 0, JSON.stringify(c4));
+  }
+
+  // UI経路: ボタンとバインドが存在する
+  {
+    const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('基本操作UI: 工事取消・行軍取消・艦隊解散ボタンとバインドがある',
+      appSrc.includes('data-cancel-construction') && appSrc.includes('data-cancel-march')
+      && appSrc.includes('btn-fleet-disband') && appSrc.includes('復旧優先を解除'));
+    check('基本操作UI: 生産・建造・修理取消、施設解体、除籍ボタンとバインドがある',
+      modalSrc.includes('data-cancel-factory') && modalSrc.includes('data-cancel-shipbuild')
+      && modalSrc.includes('data-cancel-dockwork') && modalSrc.includes('data-demolish-fac')
+      && modalSrc.includes('data-scrap-ship') && modalSrc.includes('data-cancel-construction'));
+  }
+} catch (e) { check('基本操作回帰', false, e.stack); }
+
 };

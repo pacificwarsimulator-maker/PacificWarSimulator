@@ -897,6 +897,25 @@
         if (!job || typeof job !== 'object') return;
         job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : (Number.isFinite(job.totalDays) ? Math.max(0, job.totalDays) : 0);
         if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
+        // 取消返還の原資（paidCost/cost等）を有限・非負・上限内へ寄せる
+        // （改竄セーブで取消返還が増殖しないようにする）
+        const clampCost = (obj) => {
+          if (!obj || typeof obj !== 'object') return;
+          Object.keys(obj).forEach((k) => {
+            const v = Number(obj[k]);
+            obj[k] = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+          });
+        };
+        clampCost(job.paidCost); clampCost(job.cost);
+        ['paidSkilled', 'paidManpower', 'paidMachineTools'].forEach((k) => {
+          if (job[k] !== undefined) {
+            const v = Number(job[k]);
+            job[k] = Number.isFinite(v) ? Math.max(0, Math.min(30000, v)) : 0;
+          }
+        });
+        if (job.resourceSources && typeof job.resourceSources === 'object') {
+          Object.values(job.resourceSources).forEach(clampCost);
+        }
       });
       parsed[qk] = parsed[qk].filter((job) => job && typeof job === 'object');
     });
@@ -1030,6 +1049,19 @@
       });
       const routeById = new Map(parsed.autoConvoys.map((ac) => [ac.id, ac]));
       (parsed.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => {
+        [sh.repairJob, sh.refitJob].forEach((job) => {
+          if (!job || typeof job !== 'object') return;
+          job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : 0;
+          if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
+          if (job.paidCost && typeof job.paidCost === 'object') Object.keys(job.paidCost).forEach((k) => {
+            const v = Number(job.paidCost[k]);
+            job.paidCost[k] = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+          });
+          if (job.paidSkilled !== undefined) {
+            const v = Number(job.paidSkilled);
+            job.paidSkilled = Number.isFinite(v) ? Math.max(0, Math.min(30000, v)) : 0;
+          }
+        });
         if (sh.pendingConvoyRouteId && !routeById.has(sh.pendingConvoyRouteId)) delete sh.pendingConvoyRouteId;
         const inRoute = parsed.autoConvoys.some((ac) => ac.fleetId === f.id);
         if (sh.pendingDetach && !inRoute) delete sh.pendingDetach;
@@ -1413,7 +1445,10 @@
       if (hasIron) base.iron -= ironCost;
       base.cement -= cementCost; base.ammo -= ammoCost;
     }
-    ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, baseId: base.id };
+    ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, totalDays: days, baseId: base.id,
+      paidBy: base.owner,
+      paidCost: options.waiveCost ? null : { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost, ammo: ammoCost },
+      paidSkilled: options.waiveCost ? 0 : (isMajor ? 900 : isFieldMod ? 60 : 350) };
     return { ok: true, label: preset.label, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
@@ -1442,7 +1477,9 @@
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost;
     const days = Math.max(2, Math.round(Math.max(3, st.severity * 6) / arBonus.repairBonus));
-    ship.repairJob = { daysLeft: days, baseId: base.id };
+    ship.repairJob = { daysLeft: days, totalDays: days, baseId: base.id, paidBy: base.owner,
+      paidCost: { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost },
+      paidSkilled: Math.max(40, Math.round(st.severity * 90)) };
     return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
@@ -1478,19 +1515,22 @@
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・重油${rc.heavyOil}・弾薬${rc.ammo}・セメント${rc.cement}）。` };
     }
 
-    global.SolomonHistorical?.consumeShipConstruction?.(strategicState,base,classKey);
+    const laborCheck = global.SolomonHistorical?.consumeShipConstruction?.(strategicState,base,classKey);
     base.iron -= rc.iron || 0; base.heavyOil -= rc.heavyOil || 0; base.ammo -= rc.ammo || 0; base.cement -= rc.cement || 0;
     syncBaseFuelTotal(base);
 
     const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
     const machineNeed = Math.round((rc.iron || 200) / 25);
-    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
+    const paidMachineTools = Math.min(base.machineTools || 0, machineNeed);
+    base.machineTools = Math.max(0, (base.machineTools || 0) - paidMachineTools);
     const shipRole = global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;
     const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
     const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))));
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
-    const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays };
+    const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays,
+      paidCost: { iron: rc.iron || 0, heavyOil: rc.heavyOil || 0, ammo: rc.ammo || 0, cement: rc.cement || 0 },
+      paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0 };
     strategicState.buildQueue.push(job);
     return { ok: true, job };
   }
@@ -1595,6 +1635,7 @@
     // job.owner 欠落（旧ジョブ）でも拠点所有者で判定し、他国ジョブを取消できないようにする
     const owner = job.owner || base?.owner || null;
     if (actorSide && (!owner || actorSide !== owner)) return { ok: false, reason: '同盟国の商船建造は取り消せません（同盟国が担当します）。' };
+    if (actorSide && base && owner && base.owner !== owner) return { ok: false, reason: '工廠を喪失しているため建造取消はできません（建造中断として処理されます）。' };
     const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
     const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
     const refunded = {};
@@ -2301,6 +2342,320 @@
     return { ok: true, job, deposit: quote.deposit, quote };
   }
 
+  // === 基本操作の欠落群（2026-12-19）: 取消・解体・解散・スクラップ ===
+  // 返還率は既存取消系（商船・鉄道車両・編成）と共通: 資材0.9-0.5×進捗、
+  // 労働力0.9-0.4×進捗。支払い記録のない旧セーブジョブは返還なしで除去のみ
+  // （資源を湧かせない）。同盟国資産は actorSide 一致を必須とする。
+  function cancelRefundRates(job) {
+    const total = Math.max(1, job?.totalDays || job?.daysLeft || 1);
+    const progress = Math.max(0, Math.min(1, 1 - Math.max(0, job?.daysLeft || 0) / total));
+    return { progress, resRate: 0.9 - 0.5 * progress, laborRate: 0.9 - 0.4 * progress };
+  }
+  function refundPaidCost(base, paidCost, resRate) {
+    const refunded = {};
+    if (!base || !paidCost) return refunded;
+    Object.entries(paidCost).forEach(([k, v]) => {
+      if (k === 'materialEquivalent' || k === 'manpower' || k === 'skilled') return;
+      const amt = Math.floor((Number.isFinite(v) ? Math.max(0, v) : 0) * resRate);
+      if (amt > 0) { const added = addToBaseMax(base, k, amt); if (added > 0) refunded[k] = added; }
+    });
+    syncBaseFuelTotal(base);
+    return refunded;
+  }
+
+  // 軍艦建造取消（商船は既存 cancelMerchantConstruction が担当）。
+  // historicalInit（1935年初期キュー: 大改装中艦・回航艦を含む）は取消不可。
+  function cancelShipConstruction(strategicState, jobId, actorSide = null) {
+    const idx = (strategicState?.buildQueue || []).findIndex((q) => q.id === jobId && q.classKey && !q.kind);
+    if (idx < 0) return { ok: false, reason: '取消できる艦艇建造が見つかりません。' };
+    const job = strategicState.buildQueue[idx];
+    if (job.historicalInit) return { ok: false, reason: `${job.shipName}は開戦前から進行中の工事・回航のため取り消せません。` };
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    const owner = job.owner || base?.owner || null;
+    if (actorSide && actorSide !== owner) return { ok: false, reason: '同盟国の艦艇建造は取り消せません（同盟国が担当します）。' };
+    if (!base || base.owner !== owner) return { ok: false, reason: '工廠を喪失しているため建造取消はできません（建造中断として処理されます）。' };
+    const { progress, resRate, laborRate } = cancelRefundRates(job);
+    const refunded = refundPaidCost(base, job.paidCost, resRate);
+    const mt = Math.floor((job.paidMachineTools || 0) * resRate);
+    if (mt > 0) { const added = addToBaseMax(base, 'machineTools', mt); if (added > 0) refunded.machineTools = added; }
+    const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
+    const refundedLabor = skilled > 0 && owner
+      ? (global.SolomonHistorical?.refundManpower?.(strategicState, owner, { skilled }) || {}) : {};
+    strategicState.buildQueue.splice(idx, 1);
+    return { ok: true, job, progress, refunded, refundedSkilled: refundedLabor.skilled || 0,
+      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。船台が空きます。` };
+  }
+
+  // 修理・改装取消: 工事中は艦の状態を変更していないため、ジョブ除去で完全に戻る。
+  // 損傷はそのまま・改装は未施工のまま出渠する。返還先は支払い者（paidBy）。
+  function cancelShipRepairOrRefit(strategicState, fleetId, shipName, actorSide = null) {
+    const fleet = (strategicState?.fleets || []).find((f) => f.id === fleetId);
+    const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName);
+    if (!fleet || !ship) return { ok: false, reason: '対象艦が見つかりません。' };
+    if (actorSide && fleet.owner !== actorSide) return { ok: false, reason: '同盟国の艦艇の工事は取り消せません（同盟国が担当します）。' };
+    const job = ship.repairJob || ship.refitJob;
+    if (!job) return { ok: false, reason: `${ship.name}は修理・改装中ではありません。` };
+    const isRefit = Boolean(ship.refitJob);
+    const base = (strategicState.bases || []).find((b) => b.id === (job.baseId || fleet.dockedBaseId));
+    if (!fleet.dockedBaseId || !base) return { ok: false, reason: '入港中の艦のみ工事を取り消せます。' };
+    const { progress, resRate, laborRate } = cancelRefundRates(job);
+    const paidBy = job.paidBy || base.owner;
+    let refunded = {}, refundedSkilled = 0;
+    // 支払い記録がある場合のみ返還（史実判断の無償改装・旧セーブは返還なし）
+    if (job.paidCost && isFriendly(base.owner, paidBy)) {
+      refunded = refundPaidCost(base, job.paidCost, resRate);
+      const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
+      if (skilled > 0) refundedSkilled = global.SolomonHistorical?.refundManpower?.(strategicState, paidBy, { skilled })?.skilled || 0;
+    }
+    ship.repairJob = null; ship.refitJob = null;
+    return { ok: true, shipName: ship.name, isRefit, progress, refunded, refundedSkilled,
+      summary: isRefit
+        ? `${ship.name}の改装「${job.label || ''}」を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。艦級・兵装は改装前のままです。`
+        : `${ship.name}の修理を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。損傷はそのまま残ります。` };
+  }
+
+  // 施設建設・試掘・港湾/飛行場拡張・鉄道工事の取消（facilityQueue）。
+  // 編成取消は既存 cancelUnitFormation が担当し、ここでは弾く。
+  // 効果は完了時に一括適用されるため、取消はジョブ除去＋逓減返還のみでよい。
+  const CONSTRUCTION_CANCEL_KINDS = ['facility', 'survey', 'baseExpansion', 'railwayConstruction'];
+  function cancelConstructionJob(strategicState, jobId, actorSide = null) {
+    const idx = (strategicState?.facilityQueue || []).findIndex((q) => q.id === jobId);
+    if (idx < 0) return { ok: false, reason: '取消できる工事が見つかりません。' };
+    const job = strategicState.facilityQueue[idx];
+    if (!CONSTRUCTION_CANCEL_KINDS.includes(job.kind)) {
+      return { ok: false, reason: 'この工事はここでは取り消せません（部隊編成は編成取消を使ってください）。' };
+    }
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    if (actorSide && actorSide !== job.owner) return { ok: false, reason: '同盟国の工事は取り消せません（同盟国が担当します）。' };
+    if (job.kind === 'railwayConstruction') {
+      // 鉄道工事は起点・終点とも友好（自軍/同盟/使用権）であることを要求
+      // （泰緬鉄道のように起点が同盟国の工事も取消できる。完了処理と同判定）
+      const target = (strategicState.bases || []).find((b) => b.id === job.targetBaseId);
+      const friendlyTo = (b) => b && (isFriendly(b.owner, job.owner) || b.accessOwner === job.owner);
+      if (!friendlyTo(base) || !friendlyTo(target)) {
+        return { ok: false, reason: '起点・終点のいずれかを喪失しているため工事取消はできません（工事中断として処理されます）。' };
+      }
+    } else if (!base || base.owner !== job.owner) {
+      return { ok: false, reason: '拠点を喪失しているため工事取消はできません（工事中断として処理されます）。' };
+    }
+    const { progress, resRate, laborRate } = cancelRefundRates(job);
+    const refunded = refundPaidCost(base, job.cost, resRate);
+    const manpower = Math.floor((job.cost?.manpower || 0) * laborRate);
+    const skilled = Math.floor((job.cost?.skilled || 0) * laborRate);
+    let refundedLabor = {};
+    if ((manpower > 0 || skilled > 0) && job.owner) {
+      refundedLabor = global.SolomonHistorical?.refundManpower?.(strategicState, job.owner, { manpower, skilled }) || {};
+    }
+    strategicState.facilityQueue.splice(idx, 1);
+    return { ok: true, job, progress, refunded,
+      refundedManpower: refundedLabor.manpower || 0, refundedSkilled: refundedLabor.skilled || 0,
+      summary: `${job.label}の工事を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。施工枠が空きます。` };
+  }
+
+  // 施設解体見積もり: 表示と実行で同じ判定・返還を使う。
+  // 一次産業はLv1が下限（Lv0にすると再建不能で鉱床が永久喪失するため）。
+  // 返還は限界建設費の鉄鋼分の30%を屑鉄としてのみ（往復で必ず赤字）。
+  function facilityDemolitionQuote(strategicState, base, facilityKey, actorSide = null) {
+    const world = global.SolomonStrategicWorld;
+    const def = world?.INDUSTRIAL_FACILITY_TYPES?.[facilityKey];
+    if (!strategicState || !base || !def) return { ok: false, reason: '産業施設データが見つかりません。', blockers: ['産業施設データが見つかりません。'] };
+    const curLv = base.industry?.[facilityKey] || 0;
+    const blockers = [];
+    if (actorSide && actorSide !== base.owner) blockers.push(`${base.short}は同盟国の拠点です。施設解体は同盟国が担当します。`);
+    if (!base.owner || base.owner === 'NEUTRAL') blockers.push(`${base.short}では施設解体はできません。`);
+    if (curLv <= 0) blockers.push(`${def.label}はありません。`);
+    if (def.category === 'primary' && curLv <= 1) blockers.push(`${def.label}はLv1が下限です（解体すると鉱床・油田を永久に失い再建できません）。`);
+    if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) {
+      blockers.push(`${base.short}は地上戦闘中のため解体できません。`);
+    }
+    const queue = strategicState.facilityQueue || [];
+    if (queue.some((q) => q.baseId === base.id && q.kind === 'facility' && q.facilityKey === facilityKey)) {
+      blockers.push(`${def.label}の建設・増築工事が進行中です。先に工事を取り消してください。`);
+    }
+    if (facilityKey === 'militaryFactory' && curLv > 0) {
+      const afterEff = Math.max(0, (curLv - 1) - (base.industryDamage?.militaryFactory || 0));
+      const afterLines = afterEff <= 0 ? 0 : Math.min(6, Math.max(2, afterEff));
+      const running = (strategicState.factoryQueue || []).filter((q) => q.baseId === base.id).length;
+      if (running > afterLines) blockers.push(`生産中ジョブ${running}件が解体後のライン上限${afterLines}件を超えます。先に生産を取り消してください。`);
+    }
+    if (facilityKey === 'civilianFactory' && curLv > 0) {
+      const afterEff = Math.max(0, (curLv - 1) - (base.industryDamage?.civilianFactory || 0));
+      const afterSlots = Math.min(3, Math.max(1, Math.ceil(afterEff / 2)));
+      const running = queue.filter((q) => q.baseId === base.id).length;
+      if (running > afterSlots) blockers.push(`工事中ジョブ${running}件が解体後の施工枠${afterSlots}件を超えます。先に工事を取り消してください。`);
+    }
+    const marginalIron = Math.round((def.cost?.iron || 0) * (curLv > 1 ? 1 + (curLv - 1) * 0.15 : 1));
+    const scrapIronBack = Math.floor(marginalIron * 0.3);
+    const unlockYear = { syntheticFuel: 1937, aluminumSmelter: 1938 }[facilityKey];
+    const warnings = [];
+    if (unlockYear && curLv === 1 && (strategicState.eraYear || 1935) < unlockYear) {
+      warnings.push(`解体すると${unlockYear}年まで再建できません。`);
+    }
+    if (facilityKey === 'civilianFactory' && curLv === 1) warnings.push('民需工場がなくなると空襲損傷の自動復旧が止まります。');
+    if (facilityKey === 'cementPlant' && curLv === 1 && (base.tier || 2) >= 3) {
+      warnings.push('都市型拠点のため、地方建材の固有セメント産出が復活します。');
+    }
+    return { ok: !blockers.length, reason: blockers[0] || '', blockers, warnings, def, curLv,
+      targetLv: Math.max(0, curLv - 1), scrapIronBack };
+  }
+
+  function demolishFacility(strategicState, base, facilityKey, actorSide = null) {
+    const quote = facilityDemolitionQuote(strategicState, base, facilityKey, actorSide);
+    if (!quote.ok) return { ok: false, reason: quote.reason, quote };
+    base.industry[facilityKey] = quote.targetLv;
+    if (base.industryDamage && (base.industryDamage[facilityKey] || 0) > quote.targetLv) {
+      base.industryDamage[facilityKey] = quote.targetLv;
+    }
+    if (base.industryStatus) delete base.industryStatus[facilityKey];
+    recalculateBaseIndustrialCapacity(base);
+    const added = quote.scrapIronBack > 0 ? addToBaseMax(base, 'scrapIron', quote.scrapIronBack) : 0;
+    return { ok: true, quote, scrapIronBack: added,
+      summary: `${base.short}の${quote.def.label}をLv${quote.curLv}からLv${quote.targetLv}へ解体しました${added > 0 ? `（屑鉄${added}を回収）` : ''}。` };
+  }
+
+  // 艦艇スクラップ見積もり: 建造費（鉄鋼）を原資に損傷度で逓減し、
+  // 屑鉄主体＋少量の鉄鋼・弾薬で返す（建てて壊す循環の利得を抑える）。
+  function shipScrapQuote(strategicState, fleet, ship, actorSide = null) {
+    const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
+    if (!strategicState || !fleet || !ship) return { ok: false, reason: '対象艦が見つかりません。', blockers: ['対象艦が見つかりません。'] };
+    const base = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId);
+    const blockers = [];
+    if (actorSide && fleet.owner !== actorSide) blockers.push('同盟国の艦艇は除籍・解体できません（同盟国が担当します）。');
+    if (ship.sunk) blockers.push('撃沈艦は解体できません。');
+    if (!base) blockers.push('入港中の艦のみ除籍・解体できます。');
+    else {
+      if (base.owner !== fleet.owner) blockers.push(`自軍港でのみ除籍・解体できます（現在${base.short}は同盟港）。`);
+      if ((base.portLv || 0) < 2 && !base.isDockyard) blockers.push('港湾Lv2以上の自軍港が必要です。');
+      if (base.groundBattle?.active) blockers.push(`${base.short}は地上戦闘中のため解体できません。`);
+    }
+    if (ship.repairJob || ship.refitJob) blockers.push('修理・改装中の艦は解体できません。先に工事を取り消してください。');
+    if (ship.pendingDetach || ship.pendingConvoyRouteId) blockers.push('配備変更の予約中です。先に予約を取り消してください。');
+    if ((strategicState.autoConvoys || []).some((ac) => ac.fleetId === fleet.id && (ac.active || ac.suspended))) {
+      blockers.push('航路船団に配備中です。先に配備を解除してください。');
+    }
+    if ((strategicState.pendingEncounters || []).some((pe) => (pe.fleetIds || []).includes(fleet.id))) {
+      blockers.push('交戦中の艦隊は解体できません。');
+    }
+    if ((strategicState.airFlights || []).some((fl) => fl.originId === fleet.id)) {
+      blockers.push('飛行中の艦載機飛行隊があります。帰投後に解体してください。');
+    }
+    const logi = getLogi();
+    const rest = { ...fleet, ships: (fleet.ships || []).filter((sh) => sh !== ship) };
+    const restAlive = rest.ships.filter((sh) => !sh.sunk);
+    const cargo = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0;
+    const troops = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    if (cargo > 0 || troops > 0) {
+      const cap = restAlive.length && logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(rest) : { maxSupply: 0, maxTroops: 0 };
+      if (cargo > (cap.maxSupply || 0) || troops > (cap.maxTroops || 0)) {
+        blockers.push('積載中の物資・部隊が残りの輸送容量を超えるため、先に揚陸してください。');
+      }
+    }
+    const entry = (world?.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === ship.classKey);
+    const sc = shipApi?.SHIP_CLASSES?.[ship.classKey];
+    const ironBasis = entry?.resourceCost?.iron || Math.round((sc?.buoyancy || 1000) * 0.12);
+    const severity = shipApi?.getShipEffectiveStats?.(ship)?.severity || 0;
+    const rate = Math.max(0.1, 0.35 - severity * 0.06);
+    const scrapIronBack = Math.floor(ironBasis * rate * 0.8);
+    const ironBack = Math.floor(ironBasis * rate * 0.15);
+    const ammoBack = Math.floor((entry?.resourceCost?.ammo || ironBasis * 0.2) * rate * 0.3);
+    const airCount = Object.values(ship.airUnits || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+    return { ok: !blockers.length, reason: blockers[0] || '', blockers, base, severity, rate,
+      scrapIronBack, ironBack, ammoBack, airCount };
+  }
+
+  function scrapShip(strategicState, fleetId, shipName, actorSide = null) {
+    const fleet = (strategicState?.fleets || []).find((f) => f.id === fleetId);
+    const ship = fleet?.ships?.find((sh) => !sh.sunk && sh.name === shipName);
+    if (!fleet || !ship) return { ok: false, reason: '対象艦が見つかりません。' };
+    const quote = shipScrapQuote(strategicState, fleet, ship, actorSide);
+    if (!quote.ok) return { ok: false, reason: quote.reason, quote };
+    const base = quote.base;
+    // 艦載機は基地へ移す（総数を保ち搭乗員損失にしない）
+    let airMoved = 0;
+    Object.entries(ship.airUnits || {}).forEach(([ak, c]) => {
+      if (c > 0) { base.airUnits = base.airUnits || {}; base.airUnits[ak] = (base.airUnits[ak] || 0) + c; airMoved += c; }
+    });
+    ship.airUnits = {};
+    fleet.ships = (fleet.ships || []).filter((sh) => sh !== ship);
+    // 除籍は撃沈ではない: 乗員需要の基準値を下げ、乗員損失に計上させない
+    global.SolomonHistorical?.noteShipScrapped?.(strategicState, fleet.owner, ship.classKey);
+    const refunded = {};
+    [['scrapIron', quote.scrapIronBack], ['iron', quote.ironBack], ['ammo', quote.ammoBack]].forEach(([k, amt]) => {
+      if (amt > 0) { const added = addToBaseMax(base, k, amt); if (added > 0) refunded[k] = added; }
+    });
+    let fleetRemoved = false;
+    if (!(fleet.ships || []).some((sh) => !sh.sunk)) {
+      const cargoLeft = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+      if (!cargoLeft && !(fleet.troopLoad || []).length) {
+        strategicState.fleets = (strategicState.fleets || []).filter((f) => f.id !== fleet.id);
+        (strategicState.autoConvoys || []).forEach((ac) => { if (ac.fleetId === fleet.id) { ac.active = false; ac.suspended = false; } });
+        fleetRemoved = true;
+      }
+    } else if (global.SolomonShips?.inferFleetTypeFromShips) {
+      fleet.type = global.SolomonShips.inferFleetTypeFromShips(fleet.ships);
+    }
+    const refundText = [refunded.scrapIron ? `屑鉄${refunded.scrapIron}` : '',
+      refunded.iron ? `鉄鋼${refunded.iron}` : '', refunded.ammo ? `弾薬${refunded.ammo}` : '']
+      .filter(Boolean).join('・');
+    return { ok: true, shipName: ship.name, quote, refunded, airMoved, fleetRemoved,
+      summary: `${ship.name}を除籍・解体しました${refundText ? `（${refundText}を回収）` : ''}${airMoved ? `。艦載機${airMoved}機は${base.short}へ移しました` : ''}。乗員は損失計上されません。` };
+  }
+
+  // 艦隊解散（編成解散）: 入港中の艦隊を各艦単艦の待機艦隊へ分ける。
+  // 全艦スクラップとは別操作。燃料・弾薬・真水は隻数比で按分し合計を保存する。
+  function disbandFleet(strategicState, fleetId, actorSide = null) {
+    const fleet = (strategicState?.fleets || []).find((f) => f.id === fleetId);
+    if (!fleet) return { ok: false, reason: '艦隊が見つかりません。' };
+    if (actorSide && fleet.owner !== actorSide) return { ok: false, reason: '同盟国の艦隊は解散できません（同盟国が担当します）。' };
+    const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
+    if (alive.length < 2) return { ok: false, reason: '解散できるのは2隻以上の艦隊です（単艦はそのまま運用・除籍してください）。' };
+    const base = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId);
+    if (!base) return { ok: false, reason: '入港中の艦隊のみ解散できます。' };
+    if (!isFriendly(base.owner, fleet.owner) && base.accessOwner !== fleet.owner) {
+      return { ok: false, reason: '味方の港でのみ艦隊を解散できます。' };
+    }
+    if ((strategicState.autoConvoys || []).some((ac) => ac.fleetId === fleet.id && (ac.active || ac.suspended))) {
+      return { ok: false, reason: '航路船団は解散できません。先に航路を閉じてください。' };
+    }
+    if (alive.some((sh) => sh.repairJob || sh.refitJob)) return { ok: false, reason: '修理・改装中の艦がいるため解散できません。先に工事を取り消してください。' };
+    if (alive.some((sh) => sh.pendingDetach || sh.pendingConvoyRouteId)) return { ok: false, reason: '配備変更の予約中の艦がいるため解散できません。' };
+    if ((strategicState.pendingEncounters || []).some((pe) => (pe.fleetIds || []).includes(fleet.id))) {
+      return { ok: false, reason: '交戦中の艦隊は解散できません。' };
+    }
+    if ((strategicState.airFlights || []).some((fl) => fl.originId === fleet.id)) {
+      return { ok: false, reason: '飛行中の艦載機飛行隊があります。帰投後に解散してください。' };
+    }
+    const cargo = getLogi().getFleetUsedCargoWeight ? getLogi().getFleetUsedCargoWeight(fleet) : 0;
+    if (cargo > 0 || (fleet.troopLoad || []).length) {
+      return { ok: false, reason: '積載中の物資・部隊があるため解散できません。先に揚陸してください。' };
+    }
+    const logi = getLogi();
+    if (!logi.cloneFleetDef) return { ok: false, reason: '艦隊解散は現在実行できません。画面を閉じて選び直してください。' };
+    const total = alive.length;
+    const seqBase = (strategicState.autoConvoySeq = (strategicState.autoConvoySeq || 1) + total);
+    const newFleets = alive.map((ship, i) => {
+      const nf = logi.cloneFleetDef({
+        id: `disband_${Date.now()}_${seqBase + i}`,
+        name: `${ship.name}隊（港待機）`, short: ship.name, owner: fleet.owner,
+        type: 'DD', formation: 'double_column',
+        lat: base.lat, lon: base.lon, strategicZoneId: base.zoneId || fleet.strategicZoneId,
+        dockedBaseId: base.id, speedMode: 'cruise', radioSilence: true,
+        fuel: Math.round((fleet.fuel || 0) / total), maxFuel: Math.round((fleet.maxFuel || 0) / total),
+        baseFuelPerHour: Math.max(1, Math.round((fleet.baseFuelPerHour || 8) / total)),
+        maxFuelMultiplier: fleet.maxFuelMultiplier || 1.8,
+        ammoPct: fleet.ammoPct ?? 100, waterPct: fleet.waterPct ?? 100,
+        ships: [ship]
+      }, fleet.maxShips || 20);
+      nf.type = global.SolomonShips?.inferFleetTypeFromShips
+        ? global.SolomonShips.inferFleetTypeFromShips(nf.ships) : 'DD';
+      return nf;
+    });
+    strategicState.fleets = (strategicState.fleets || []).filter((f) => f.id !== fleet.id);
+    strategicState.fleets.push(...newFleets);
+    return { ok: true, fleetName: fleet.name, count: total, baseId: base.id,
+      summary: `${fleet.name}を解散し、${total}隻を${base.short}の単艦待機へ分けました。` };
+  }
+
   const strategicEconomyExports = {
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
@@ -2308,6 +2663,8 @@
     processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
+    cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
+    facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet,
     processStrategicTurn, resolveDelegatedBattle,
     extractTacticalScenarioFromStrategic, applyTacticalOutcomeToStrategic
   };

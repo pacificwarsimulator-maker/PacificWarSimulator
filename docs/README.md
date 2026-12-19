@@ -37,6 +37,7 @@
 - [audit-2026-12-13.md](audit-2026-12-13.md)
 - [audit-2026-12-15-overall.md](audit-2026-12-15-overall.md)
 - [audit-2026-12-15.md](audit-2026-12-15.md)
+- [basic-operations-2026-12-19.md](basic-operations-2026-12-19.md)
 - [base-expansion-china-manchuria-soviet.md](base-expansion-china-manchuria-soviet.md)
 - [base-expansion-homeland-korea-manchuria.md](base-expansion-homeland-korea-manchuria.md)
 - [base-expansion-india-australia.md](base-expansion-india-australia.md)

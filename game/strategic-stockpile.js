@@ -218,13 +218,22 @@
     const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, owner) || 1.0;
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const machineNeed = kind === 'aircraft' ? 8 : 5;
-    base.machineTools = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
+    const paidMachineTools = Math.min(base.machineTools || 0, machineNeed);
+    base.machineTools = Math.max(0, (base.machineTools || 0) - paidMachineTools);
     const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, owner, kind === 'aircraft' ? 'aircraft' : 'army') ?? 1;
     const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor * allocMul)));
     const job = {
       id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: owner,
       kind, itemKey, itemName: getItemDisplayName(kind, itemKey), lotSize: lot,
       unitLabel: kind === 'aircraft' ? '機' : '門/両', daysLeft: effectiveDays, totalDays: effectiveDays,
+      // 取消返還用に支払い内訳を記録する（鉄道車両・商船取消と同形式）
+      paidCost: { ...needs }, paidMachineTools,
+      paidSkilled: laborCost.skilled, paidManpower: laborCost.manpower,
+      resourceSources: deducted.reduce((acc, [b, k, take]) => {
+        if (!acc[b.id]) acc[b.id] = {};
+        acc[b.id][k] = (acc[b.id][k] || 0) + take;
+        return acc;
+      }, {}),
       ...(chinaReserveKey ? { chinaReserveKey, chinaReserveCount: lot } : {})
     };
     strategicState.factoryQueue.push(job);
@@ -318,12 +327,15 @@
   }
 
   // 鉄道車両抽象生産の取消: 調達元拠点へ進捗逓減で返還する
-  function cancelRailVehicleProduction(strategicState, jobId) {
+  function cancelRailVehicleProduction(strategicState, jobId, actorSide = null) {
     const hist = global.SolomonHistorical;
     const idx = (strategicState?.factoryQueue || []).findIndex((q) => q.id === jobId
       && ['railLocomotive', 'railWagon'].includes(q.kind));
     if (idx < 0) return { ok: false, reason: '取消できる鉄道車両生産が見つかりません。' };
     const job = strategicState.factoryQueue[idx];
+    if (actorSide && (job.owner || actorSide) !== actorSide) return { ok: false, reason: '同盟国の生産は取り消せません（同盟国が担当します）。' };
+    const jobBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    if (actorSide && jobBase && jobBase.owner !== (job.owner || actorSide)) return { ok: false, reason: '拠点を喪失しているため生産取消はできません（生産中断として処理されます）。' };
     const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
     const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
     const refunded = {};
@@ -349,6 +361,53 @@
     strategicState.factoryQueue.splice(idx, 1);
     return { ok: true, job, progress, refunded, refundedSkilled: skilled, refundedManpower: manpower,
       summary: `${job.itemName}の生産を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
+  }
+
+  // 航空機・陸上装備の工場生産取消: 鉄道車両・商船取消と同じ逓減返還
+  // （資材0.9-0.5×進捗、労働力0.9-0.4×進捗）。支払い記録のない旧セーブ
+  // ジョブは返還なしで除去のみ（ライン解放が主目的・資源を湧かせない）。
+  // 中国調達の予約は必ず戻す（孤児化すると再発注できなくなる）。
+  function cancelFactoryProduction(strategicState, jobId, actorSide = null) {
+    const hist = global.SolomonHistorical;
+    const idx = (strategicState?.factoryQueue || []).findIndex((q) => q.id === jobId
+      && ['aircraft', 'ground'].includes(q.kind));
+    if (idx < 0) return { ok: false, reason: '取消できる工場生産が見つかりません。' };
+    const job = strategicState.factoryQueue[idx];
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    const owner = job.owner || base?.owner || null;
+    if (actorSide && (!owner || actorSide !== owner)) return { ok: false, reason: '同盟国の生産は取り消せません（同盟国が担当します）。' };
+    if (base && owner && base.owner !== owner) return { ok: false, reason: '拠点を喪失しているため生産取消はできません（生産中断として処理されます）。' };
+    const progress = Math.max(0, Math.min(1, 1 - (job.daysLeft || 0) / Math.max(1, job.totalDays || 1)));
+    const resRate = 0.9 - 0.5 * progress, laborRate = 0.9 - 0.4 * progress;
+    const refunded = {};
+    const sources = job.resourceSources && Object.keys(job.resourceSources).length
+      ? job.resourceSources : (job.paidCost ? { [job.baseId]: job.paidCost } : {});
+    Object.entries(sources).forEach(([baseId, costs]) => {
+      const b = (strategicState.bases || []).find((x) => x.id === baseId);
+      if (!b || !isFriendly(b.owner, owner)) return;
+      Object.entries(costs || {}).forEach(([k, v]) => {
+        const amt = Math.floor((Number.isFinite(v) ? Math.max(0, v) : 0) * resRate);
+        if (amt > 0) { addToBaseMax(b, k, amt); refunded[k] = (refunded[k] || 0) + amt; }
+      });
+      syncBaseFuelTotal(b);
+    });
+    const mt = Math.floor((job.paidMachineTools || 0) * resRate);
+    if (base && mt > 0 && isFriendly(base.owner, owner)) {
+      addToBaseMax(base, 'machineTools', mt); refunded.machineTools = mt;
+    }
+    const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
+    const manpower = Math.floor((job.paidManpower || 0) * laborRate);
+    let refundedLabor = {};
+    if ((skilled > 0 || manpower > 0) && owner) refundedLabor = hist?.refundManpower?.(strategicState, owner, { skilled, manpower }) || {};
+    if (job.chinaReserveKey) {
+      const cp = global.SolomonStrategicTransport?.ensureChinaProcurement?.(strategicState);
+      if (cp) cp.reservedByKey[job.chinaReserveKey] = Math.max(0,
+        (cp.reservedByKey[job.chinaReserveKey] || 0) - (job.chinaReserveCount || job.lotSize || 0));
+    }
+    strategicState.factoryQueue.splice(idx, 1);
+    return { ok: true, job, progress, refunded,
+      refundedSkilled: refundedLabor.skilled || 0, refundedManpower: refundedLabor.manpower || 0,
+      summary: `${job.itemName}×${job.lotSize}${job.unitLabel || ''}の生産を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
   }
 
   // 搭乗員総数で支えられる追加配備機数（1機あたり平均2名・充足率100%基準）
@@ -773,7 +832,7 @@
     };
   }
 
-  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, startFactoryProduction, startRailVehicleProduction, cancelRailVehicleProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
+  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, startFactoryProduction, startRailVehicleProduction, cancelRailVehicleProduction, cancelFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
   global.SolomonStrategicStockpile = exportsObj;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, exportsObj);
