@@ -117,6 +117,27 @@ try {
       && manifest.path('ground', 'jp_15cm_coastal', true) === null
       && JSON.stringify(manifest.size('ground', 'jp_15cm_coastal', false)) === '[1280,720]'
       && manifest.size('ground', 'jp_15cm_coastal', true) === null);
+    // 四五式15cm加農砲の監査回帰: 八九式15cm加農砲（野戦重砲）と混同せず、
+    // 図鑑の定型文が沿岸砲を対戦車・攻勢支援と誤述しないこと。
+    // 1943年は島嶼要塞化技術による生産解禁年で、制式年1912年と分けて表示する。
+    const type89Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
+    check('兵器イラスト: 四五式15cm加農砲と八九式15cm加農砲を混同しない',
+      coastal15Html.includes('四五式15cm加農砲（要塞砲）')
+      && coastal15Html.includes('1912年制式の50口径重沿岸砲')
+      && coastal15Html.includes('八九式15cm加農砲とは別物')
+      && coastal15Html.includes('改造固定式では仰角43度・約22.6km')
+      && coastal15Html.includes('建造・生産解禁年（ゲーム内）')
+      && coastal15Html.includes('1943年')
+      && !coastal15Html.includes('機甲部隊の天敵')
+      && !coastal15Html.includes('攻勢の火力支援')
+      && coastal15Html.includes('沿岸砲として、接近する敵艦隊へ重い一撃を与えます')
+      && type89Html.includes('八九式15cm加農砲')
+      && !type89Html.includes('<img')
+      && manifest.path('ground', 'type89_150mm', false) === null
+      && Object.keys(manifest.ship).length === 6
+      && Object.keys(manifest.shipFire).length === 6
+      && Object.keys(manifest.air).length === 0
+      && Object.keys(manifest.ground).length === 3);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
     const airEntry = all.find((e) => e.kind === 'air');

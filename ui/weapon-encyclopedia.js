@@ -62,9 +62,12 @@
   function groundCommentary(spec) {
     const catBits={artillery:'砲撃で敵陣地と部隊を削る火力支援の要です',armor:'装甲と機動力を活かして突破口を広げる役割を担います',antiAir:'味方部隊と拠点を空襲から守る対空火器です',landingCraft:'兵員や物資を浜辺へ運ぶ上陸作戦の足です',infantryWeapon:'歩兵部隊の基本火力を担います',logistics:'部隊の移動と補給を支えます',coastalArtillery:'沿岸から接近する敵艦隊を迎え撃ちます',heavyMachinery:'陣地や飛行場の設営を支えます'};
     const bits = [];
-    if (spec.hardAttack >= 18) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
-    else if (spec.hardAttack >= 8) bits.push('装甲目標にもある程度通用します');
-    if (spec.softAttack >= 12) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
+    // 沿岸砲の対装甲値は艦艇への打撃を表すため、対戦車・攻勢支援の定型文は出さない
+    if (spec.category !== 'coastalArtillery') {
+      if (spec.hardAttack >= 18) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
+      else if (spec.hardAttack >= 8) bits.push('装甲目標にもある程度通用します');
+      if (spec.softAttack >= 12) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
+    }
     if (spec.airAttack >= 8) bits.push('対空射撃で味方部隊と拠点を空襲から守ります');
     if (spec.coastalAttack >= 10) bits.push('沿岸砲として、接近する敵艦隊へ重い一撃を与えます');
     if (spec.armor >= 8) bits.push('装甲が厚く、敵火器の多くをはね返しながら前進できます');
