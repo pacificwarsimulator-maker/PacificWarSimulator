@@ -238,7 +238,7 @@
       {
         const FACTION_SET = new Set(['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU','NEUTRAL']);
         if (!FACTION_SET.has(b.owner)) b.owner = ref?.owner || 'NEUTRAL';
-        if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL')) delete b.accessOwner;
+        if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL' || (b.id === 'dili' && b.owner === 'NEUTRAL'))) delete b.accessOwner; // 中立ディリに使用権は残さない
         const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
         b.portLv = Math.round(clampNum(b.portLv, 0, b.maxPortLv ?? ref?.maxPortLv ?? 5, ref?.portLv || 0));
         b.airbaseLv = Math.round(clampNum(b.airbaseLv, 0, b.maxAirbaseLv ?? ref?.maxAirbaseLv ?? 5, ref?.airbaseLv || 0));
@@ -581,6 +581,7 @@
       while (progressed) {
         progressed = false;
         for (const fb of missingBases) {
+          if (fb.id === 'dili') continue; // ディリはクパン追随を正とし、周辺多数派の汎用反転で上書きしない
           if (!pending.has(fb.id)) continue;
           const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
           (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));
@@ -634,6 +635,33 @@
       }
       Object.entries(rec.stockDeducted || {}).forEach(([k, v]) => { const take = Math.min(v, nb[k] || 0); if (take > 0) { nb[k] -= take; agg[k] = (agg[k] || 0) + take; } });
     });
+    // ディリ旧セーブ補完の整合: クパンがAU化していた場合は連合軍進駐済みとして
+    // 扱い（名称・飛行場・守備・フラグ）、1943年以降のNEUTRAL補完は進駐失効済みとする
+    if (!existingIds.has('dili')) {
+      const dili = st.bases.find((b) => b.id === 'dili');
+      if (dili && dili.owner === 'AU') {
+        st.historical = st.historical || {}; st.historical.flags = st.historical.flags || {};
+        st.historical.timelineDone = st.historical.timelineDone || {};
+        st.historical.flags.diliAlliedOccupation = true;
+        st.historical.timelineDone.dili_allied_occupation1941 = true;
+        dili.name = 'ディリ（ポルトガル領ティモール・連合軍進駐）';
+        dili.airbaseLv = Math.max(dili.airbaseLv || 0, 1); dili.portLv = Math.max(dili.portLv || 0, 1);
+        delete dili.accessOwner;
+        dili.groundUnits = dili.groundUnits || [];
+        const existingAu = dili.groundUnits.filter((u) => u.owner === 'AU').reduce((a, u) => a + (u.manpower || 0), 0);
+        const need = Math.max(0, 400 - existingAu);
+        const mob = st.historical.mobilization?.AU;
+        const actual = mob ? Math.min(need, Math.max(0, mob.manpower || 0)) : need;
+        if (mob) mob.manpower = Math.max(0, (mob.manpower || 0) - actual);
+        if (actual > 0 && !dili.groundUnits.some((u) => u.id === 'au_dili_sparrow_force')) {
+          dili.groundUnits.push({ id: 'au_dili_sparrow_force', name: '豪州軍 スパロー・フォース分遣隊（蘭印軍分遣隊含む）', owner: 'AU', category: 'infantry', manpower: actual, establishment: actual, orgPct: 90, equipment: { au_lee_enfield_set: 2, au_bren_lmg: 2, au_vickers_mmg: 1 }, initialGarrison: false });
+        }
+      } else if (dili && dili.owner === 'NEUTRAL' && (st.eraYear || 1935) >= 1943) {
+        st.historical = st.historical || {}; st.historical.timelineDone = st.historical.timelineDone || {};
+        st.historical.timelineDone.dili_allied_occupation1941 = true; // 1943年以降は進駐失効
+        delete dili.accessOwner;
+      }
+    }
     // 仏印分割: 進駐済みセーブでは使用権を新拠点へ継承し、旧ハノイ停泊艦隊は外港ハイフォンへ移す
     {
       const byId = new Map(st.bases.map((b) => [b.id, b]));

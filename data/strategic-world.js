@@ -311,7 +311,7 @@
     ['banjarmasin', 'バンジャルマシン（南ボルネオ・バリト川口）', 'バンジャルマシン', 'NL', -3.32, 114.59, 'zone_java_sea', 3, 'major_island', 'airfield', 1, 2, false, [40, 20, 45, 45, 40], ['balikpapan', 'soerabaja', 'makassar'], { civilianFactory: 1 }],
     ['makassar', 'マカッサル（セレベス南端・東部諸島中継港）', 'マカッサル', 'NL', -5.15, 119.43, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [55, 45, 85, 65, 40], ['soerabaja', 'jakarta', 'balikpapan', 'ambon', 'kupang'], { civilianFactory: 1 }],
     ['menado', 'メナド（セレベス北端・ミナハサ）', 'メナド', 'NL', 1.47, 124.84, 'zone_philippines', 3, 'major_island', 'airfield', 2, 2, false, [80, 85, 140, 140, 80], ['davao', 'tarakan', 'morotai', 'palau'], {}],
-    ['kupang', 'クパン（チモール島西端）', 'クパン', 'NL', -10.16, 123.58, 'zone_timor_sea', 3, 'medium_island', 'airfield', 2, 2, false, [45, 50, 75, 65, 40], ['soerabaja', 'makassar', 'darwin'], {}],
+    ['kupang', 'クパン（ティモール島西端）', 'クパン', 'NL', -10.16, 123.58, 'zone_timor_sea', 3, 'medium_island', 'airfield', 2, 2, false, [45, 50, 75, 65, 40], ['soerabaja', 'makassar', 'darwin'], {}],
     ['ambon', 'アンボン（モルッカ諸島・水上機基地）', 'アンボン', 'NL', -3.70, 128.17, 'zone_java_sea', 3, 'medium_island', 'seaplane', 2, 2, false, [25, 25, 35, 35, 25], ['makassar', 'morotai', 'sorong', 'darwin', 'ternate'], {}],
     ['sorong', 'ソロン（ニューギニア西端・フォーゲルコップ）', 'ソロン', 'NL', -0.88, 131.25, 'zone_coral_sea', 3, 'major_island', 'seaplane', 1, 2, false, [45, 25, 35, 45, 20], ['ambon', 'palau', 'manokwari', 'ternate'], { oilField: 1 }],
     ['kuala_lumpur', 'クアラルンプール（マレー連合州都・錫鉱地帯／ジョホール・ボーキサイト集約）', 'クアラルンプール', 'UK', 3.14, 101.69, 'zone_malacca', 2, 'major_island', 'airfield', 2, 0, false, [25, 25, 50, 40, 15], [], { bauxiteMine: 1, civilianFactory: 1 }],
@@ -834,7 +834,7 @@
     ['zone_philippines', 'フィリピン諸島海域', 12.5, 123.5, 360, 'philippines'], ['zone_marianas', 'マリアナ・小笠原海域', 20.0, 144.0, 360, 'marianas'],
     ['zone_carolines', 'カロリン諸島・トラック海域', 7.4, 145.0, 420, 'carolines'], ['zone_marshalls', 'マーシャル諸島海域', 11.5, 167.5, 380, 'marshalls'],
     ['zone_solomons', 'ソロモン諸島・鉄底海峡戦域', -8.55, 158.45, 400, 'solomon_1942_08'], ['zone_coral_sea', '珊瑚海・ニューギニア南東海域', -13.0, 157.0, 420, 'coral_sea'],
-    ['zone_tasman', '豪州東岸・タスマン海', -27.0, 154.0, 380, 'tasman'], ['zone_timor_sea', 'チモール海・アラフラ海', -11.5, 131.0, 340, 'timor'],
+    ['zone_tasman', '豪州東岸・タスマン海', -27.0, 154.0, 380, 'tasman'], ['zone_timor_sea', 'ティモール海・アラフラ海', -11.5, 131.0, 340, 'timor'],
     ['zone_java_sea', 'ジャワ海・蘭印油田海域', -5.5, 111.5, 380, 'java_sea'], ['zone_malacca', 'マラッカ海峡・マレー沖', 2.0, 103.5, 320, 'malaya'],
     ['zone_gulf_of_thailand', 'タイ湾・インドシナ沖', 13.5, 103.0, 280, 'siam_gulf'], ['zone_indian_ocean', 'ベンガル湾・インド洋', 11.0, 84.0, 520, 'indian_ocean'],
     ['zone_central_pacific', '中部太平洋・ハワイ海域', 23.5, -165.0, 520, 'midway_hawaii'], ['zone_south_pacific', '南太平洋・フィジー・サモア海域', -17.0, 178.0, 460, 'south_pacific'], ['zone_aleutians', 'アリューシャン・北太平洋', 52.5, 179.0, 440, 'aleutians'],
@@ -1340,7 +1340,7 @@
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki','thursday_island'].includes(id)) { airLv = Math.min(airLv, 1); } // 木曜島は1935年は小飛行場Lv1（潜在Lv2） // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
-        else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 0; portLv = 1; } // 1941年12月17日の連合軍進駐前
+        else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 

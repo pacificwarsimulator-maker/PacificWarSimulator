@@ -911,17 +911,24 @@
       else if (u.marching) keptUnits.push(u); // 行軍中部隊は目的地へ即時転送せず、出発拠点側で残行程を保持する
     });
 
-    // ディリ中立侵犯: 連合軍進駐前・対英豪蘭開戦前にポルトガル領を占領すると
-    // ポルトガルの抗議と英米豪蘭の関係悪化・禁輸を招く（無償の前進基地化防止）。
-    if (base.id === 'dili' && prevOwner === 'NEUTRAL' && battleState
-      && !battleState.historical?.flags?.diliAlliedOccupation
-      && !battleState.historical?.flags?.diliNeutralViolation) {
+    // ディリ中立侵犯: 連合軍進駐前、英豪蘭の全てと交戦する前にポルトガル領を
+    // 占領するとポルトガルの抗議と英米豪蘭の関係悪化・禁輸を招く
+    // （無償の前進基地化防止。1〜2国との交戦だけでは免除されない）。
+    // 全3国交戦後の日本占領は、史実1942年2月21日のサラザール政権の抗議に
+    // 倣い抗議ログのみ（ペナルティなし・単発）。
+    if (base.id === 'dili' && prevOwner === 'NEUTRAL' && battleState) {
       const hist = global.SolomonHistorical;
-      const atWarWestern = ['UK', 'AU', 'NL'].some((x) => hist?.isWarPair
+      const atWarAllWestern = ['UK', 'AU', 'NL'].every((x) => hist?.isWarPair
         ? hist.isWarPair('JP', x, battleState) : areFactionsAtWar('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1));
-      if (!atWarWestern) {
-        battleState.historical = battleState.historical || {};
-        battleState.historical.flags = battleState.historical.flags || {};
+      battleState.historical = battleState.historical || {};
+      battleState.historical.flags = battleState.historical.flags || {};
+      if (atWarAllWestern && ['JP', 'MAN'].includes(winnerSide)
+        && !battleState.historical.flags.diliPortugalProtest) {
+        battleState.historical.flags.diliPortugalProtest = true;
+        logs.push('【ポルトガル抗議】サラザール政権がディリ占領は中立侵犯だと抗議しました。ただし英豪蘭との開戦後のため、関係悪化や禁輸などの追加措置はありません。');
+      } else if (!atWarAllWestern
+        && !battleState.historical.flags.diliAlliedOccupation
+        && !battleState.historical.flags.diliNeutralViolation) {
         battleState.historical.flags.diliNeutralViolation = true;
         const pairs = battleState.historical.diplomacyPairs || {};
         const pairKeyOf = (a, b) => [a, b].sort().join('-');

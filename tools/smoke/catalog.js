@@ -3840,9 +3840,115 @@ try {
     Object.assign(td, { owner: 'XX', accessOwner: 'JP', portLv: 99, airbaseLv: 99, lat: 89, lon: 999, food: 1e12, groundUnits: { bad: 1 } });
     const tamRestored = api.importStrategicSaveData(JSON.stringify(tam));
     const td2 = tamRestored.bases.find((b) => b.id === 'dili');
-    check('ディリ: 改竄値がクランプされる',
-      td2.owner === 'NEUTRAL' && td2.portLv <= 2 && td2.airbaseLv <= 1
+    check('ディリ: 改竄値がクランプされる（中立ディリのaccessOwnerは削除）',
+      td2.owner === 'NEUTRAL' && !td2.accessOwner && td2.portLv <= 2 && td2.airbaseLv <= 1
       && Math.abs(td2.lat - (-8.56)) < 0.01 && td2.food <= 100000 && Array.isArray(td2.groundUnits));
+  }
+
+  {
+    // 監査修正: 1国交戦では免除されず、全3国交戦後は抗議ログのみ
+    const hist = globalThis.SolomonHistorical;
+    const mkCapture = (wars) => {
+      const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      hist.ensureHistoricalSystems(stC);
+      wars.forEach((x) => hist.setPair(stC, 'JP', x, { war: true, alignment: 'hostile' }));
+      const before = ['US', 'UK', 'AU', 'NL'].map((x) => hist.relationValue(stC, x));
+      const embBefore = { ...stC.historical.embargo };
+      const dC = stC.bases.find((b) => b.id === 'dili');
+      dC.groundUnits = [{ id: 'jp_dili2', name: '日本軍 ディリ上陸隊', owner: 'JP', category: 'infantry', manpower: 1000, orgPct: 100, equipment: {} }];
+      const logs = [];
+      globalThis.SolomonLogistics.captureBase(dC, 'JP', stC, logs);
+      return { stC, before, embBefore, logs };
+    };
+    const one = mkCapture(['UK']);
+    check('ディリ監査: 英1国交戦だけでは中立侵犯が免除されない',
+      one.stC.historical.flags.diliNeutralViolation === true
+      && ['US', 'UK', 'AU', 'NL'].every((x) => (one.stC.historical.embargo[x] || 0) >= 1)
+      && one.logs.some((l) => l.includes('中立侵犯')));
+    const all = mkCapture(['UK', 'AU', 'NL']);
+    const afterAll = ['US', 'UK', 'AU', 'NL'].map((x) => hist.relationValue(all.stC, x));
+    check('ディリ監査: 英豪蘭全交戦後の占領はポルトガル抗議ログのみ（ペナルティなし）',
+      !all.stC.historical.flags.diliNeutralViolation
+      && all.stC.historical.flags.diliPortugalProtest === true
+      && afterAll.every((v, i) => v === all.before[i])
+      && ['US', 'UK', 'AU', 'NL'].every((x) => (all.stC.historical.embargo[x] || 0) === (all.embBefore[x] || 0))
+      && all.logs.some((l) => l.includes('ポルトガル抗議')));
+  }
+  {
+    // 監査修正: 守備定員膨張なし・備蓄不足減員・既存部隊との合計調整・日本部隊時は保留
+    const hist = globalThis.SolomonHistorical;
+    const mkEvent = (setup) => {
+      const stE2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      stE2.eraYear = 1941; stE2.eraMonth = 12; stE2.currentTurn = 850;
+      hist.ensureHistoricalSystems(stE2);
+      ['AU', 'NL'].forEach((x) => hist.setPair(stE2, 'JP', x, { war: true, alignment: 'hostile' }));
+      stE2.bases.find((b) => b.id === 'jakarta').owner = 'JP'; // 南方リスト追加分のみで発火
+      stE2.bases.find((b) => b.id === 'kupang').owner = 'JP'; // 足場はダーウィンのみ
+      setup?.(stE2, stE2.bases.find((b) => b.id === 'dili'));
+      const logs = [];
+      hist.processHistoricalSystems(stE2, { year: 1941, month: 12 }, logs);
+      return { stE2, d: stE2.bases.find((b) => b.id === 'dili'), logs };
+    };
+    const full = mkEvent();
+    const sparrow = full.d.groundUnits.find((u) => u.id === 'au_dili_sparrow_force');
+    full.stE2.eraYear = 1945; full.stE2.eraMonth = 6;
+    hist.processGarrisonGrowth(full.stE2, []);
+    check('ディリ監査: 豪蘭交戦＋ジャカルタ占領＋ダーウィン足場で発火し定員は膨張しない',
+      full.d.owner === 'AU' && sparrow && sparrow.manpower === 400
+      && sparrow.initialGarrison === false && sparrow.establishment === 400
+      && sparrow.name.includes('スパロー・フォース分遣隊')
+      && full.logs.some((l) => l.includes('日本軍に使われれば') && l.includes('抗議')));
+    const short = mkEvent((stE2, d) => {
+      stE2.historical.mobilization.AU.manpower = 100;
+      d.groundUnits = [{ id: 'nl_dili', name: '蘭印軍分遣隊', owner: 'NL', category: 'infantry', manpower: 50, orgPct: 90, equipment: {}, initialGarrison: false }];
+    });
+    check('ディリ監査: 備蓄不足時は減員編成し非AU部隊を削除しない',
+      short.d.owner === 'AU' && mp(short.d) === 150
+      && short.d.groundUnits.some((u) => u.id === 'nl_dili' && u.manpower === 50));
+    const existing = mkEvent((stE2, d) => {
+      d.groundUnits = [{ id: 'au_existing', name: '豪州軍 既存部隊', owner: 'AU', category: 'infantry', manpower: 300, establishment: 300, orgPct: 90, equipment: {}, initialGarrison: false }];
+    });
+    check('ディリ監査: AU既存部隊があれば合計400名目安に調整する',
+      existing.d.owner === 'AU' && mp(existing.d) === 400);
+    const jpHeld = mkEvent((stE2, d) => {
+      d.groundUnits = [{ id: 'jp_present', name: '日本軍 先遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 90, equipment: {}, initialGarrison: false }];
+    });
+    check('ディリ監査: 日本部隊がいる場合は進駐を保留し部隊を削除しない',
+      jpHeld.d.owner === 'NEUTRAL' && jpHeld.d.groundUnits.some((u) => u.id === 'jp_present' && u.manpower === 200)
+      && !jpHeld.stE2.historical.timelineDone.dili_allied_occupation1941);
+    // 足場喪失→奪還で発火
+    const lost = mkEvent((stE2) => { stE2.bases.find((b) => b.id === 'darwin').owner = 'JP'; });
+    const heldNeutral = lost.d.owner === 'NEUTRAL';
+    lost.stE2.bases.find((b) => b.id === 'darwin').owner = 'AU';
+    hist.processHistoricalSystems(lost.stE2, { year: 1942, month: 2 }, []);
+    check('ディリ監査: 足場喪失では発火せず奪還後に発火する',
+      heldNeutral && lost.d.owner === 'AU' && mp(lost.d) === 400);
+  }
+  {
+    // 監査修正: 旧セーブの汎用反転でクパン追随が上書きされない／クパンAUは進駐済み扱い
+    const mkOld = (eraYear, kupangOwner, others = {}) => {
+      const saved = JSON.parse(api.exportStrategicSaveData(st));
+      saved.eraYear = eraYear; saved.eraMonth = 6;
+      saved.bases = saved.bases.filter((b) => b.id !== 'dili');
+      saved.bases.find((b) => b.id === 'kupang').owner = kupangOwner;
+      Object.entries(others).forEach(([id, owner]) => { saved.bases.find((b) => b.id === id).owner = owner; });
+      const restored2 = api.importStrategicSaveData(JSON.stringify(saved));
+      return { restored2, d: restored2.bases.find((b) => b.id === 'dili') };
+    };
+    const flipped = mkOld(1942, 'JP', { darwin: 'AU', ambon: 'AU' });
+    const auDone = mkOld(1942, 'AU');
+    const expired = mkOld(1943, 'NL');
+    check('ディリ監査: 旧セーブ反転・クパンAU進駐済み・1943年失効が妥当',
+      flipped.d.owner === 'JP'
+      && auDone.d.owner === 'AU' && auDone.d.airbaseLv === 1 && mp(auDone.d) === 400
+      && auDone.d.name.includes('連合軍進駐')
+      && auDone.restored2.historical?.flags?.diliAlliedOccupation === true
+      && expired.d.owner === 'NEUTRAL'
+      && expired.restored2.historical?.timelineDone?.dili_allied_occupation1941 === true,
+      `flip=${flipped.d.owner} au=${auDone.d.owner}/${mp(auDone.d)} exp=${expired.d.owner}`);
+    const d41 = world.createStrategicBases('long_1941_12_07').find((b) => b.id === 'dili'); // 1941年シナリオは準備中のため拠点生成で確認
+    check('ディリ監査: 1941年シナリオは飛行場Lv1既設・NEUTRAL',
+      d41.owner === 'NEUTRAL' && d41.airbaseLv === 1 && d41.portLv === 1);
   }
 } catch (e) { check('ディリ後追い回帰', false, e.stack); }
 

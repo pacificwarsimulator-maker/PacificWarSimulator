@@ -797,8 +797,9 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
         const targetOwner = landingTarget.owner;
         if (landingTarget.id === 'dili' && targetOwner === 'NEUTRAL'
           && !strategicState.historical?.flags?.diliAlliedOccupation
-          && !['UK', 'AU', 'NL'].some((x) => api.isAtWar(strategicState, 'JP', x))) {
-          if (!await window.confirmDialog('ディリはポルトガル領ティモールの中立拠点です。\n開戦前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。実行しますか？')) return;
+          && !strategicState.historical?.flags?.diliNeutralViolation
+          && !['UK', 'AU', 'NL'].every((x) => api.isAtWar(strategicState, 'JP', x))) {
+          if (!await window.confirmDialog('ディリはポルトガル領ティモールの中立拠点です。\n英豪蘭の全てと交戦する前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。実行しますか？')) return;
         }
         if (targetOwner !== 'NEUTRAL' && !api.isAtWar(strategicState, f.owner, targetOwner)) {
           if (!await window.confirmDialog(`${landingTarget.short}は${api.ownerLabel(targetOwner)}の拠点で、現在は非交戦状態です。\n強襲上陸は宣戦布告となり、両国間の貿易契約は停止し関係は決裂します。実行しますか？`)) return;

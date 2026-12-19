@@ -333,7 +333,7 @@
       ctx.beginPath(); px.forEach((q, i) => (i === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y))); ctx.stroke();
       return true;
     };
-    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。シーレーン全434ペアの生成は
+    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。シーレーン全437ペアの生成は
     // 合計約2.8秒かかるため、1フレーム10ms予算で漸進生成し、残りは再描画を予約する。
     // 貿易・船団など少数で重要なリンクは immediate で即時生成する。
     let seaGenStart = null;

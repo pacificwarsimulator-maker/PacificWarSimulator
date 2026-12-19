@@ -223,7 +223,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '9f89539aec30093950bddf5775f4eceeb0f80bfc65e56db43ad5fb208ec4a0b4', `hash=${hash} calls=${log.length}`); // 330拠点・数値0.001px丸め後の基準
+      hash === '88c7faacf597f79b6738167e164731f66dd39e898069d67ef308a2f1bbc9a09d', `hash=${hash} calls=${log.length}`); // 330拠点・ティモール表記統一・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;

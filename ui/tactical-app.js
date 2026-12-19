@@ -389,7 +389,15 @@
       r.logs.forEach(addLog);
       handleFleetLossCheck(`【艦隊全滅】${f.name}は反撃により全滅しました。`, '艦隊全滅');
     };
-    if (canLanding && $('btn-amphib-landing')) $('btn-amphib-landing').onclick = () => {
+    if (canLanding && $('btn-amphib-landing')) $('btn-amphib-landing').onclick = async () => {
+      if (landingB.id === 'dili' && landingB.owner === 'NEUTRAL'
+        && !battleState.historical?.flags?.diliAlliedOccupation
+        && !battleState.historical?.flags?.diliNeutralViolation
+        && !['UK', 'AU', 'NL'].every((x) => window.SolomonHistorical?.isWarPair
+          ? window.SolomonHistorical.isWarPair('JP', x, battleState)
+          : api.areFactionsAtWar?.('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1))) {
+        if (!await window.confirmDialog('ディリはポルトガル領ティモールの中立拠点です。\n英豪蘭の全てと交戦する前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。実行しますか？')) return;
+      }
       const r = shipApi.executeAmphibiousLanding(f, landingB, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, battleState.intelCatalog, battleState);
       if (!r.ok) return addLog(`【警告】${r.reason}`);
       r.logs.forEach(addLog);

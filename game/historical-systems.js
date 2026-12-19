@@ -1727,29 +1727,47 @@ logs.push('【太平洋戦争勃発】日満は米英蘭豪と交戦状態に入
 })(); }
 if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送り後の再提示
 // ディリ（ポルトガル領ティモール）連合軍進駐: 1941年12月17日の史実進駐を、
-// 日本と英豪蘭の交戦＋南方進出（南部仏印の使用権・蘭印・マレー方面の占領）の条件で発火する。
-// 条件を満たさなければ発火せず、1942年12月を過ぎたら失効する（進駐しない回避経路）。
+// 日本と豪蘭の交戦＋南方進出の条件で発火する。史実の進駐は豪州・蘭印両政府の
+// 決定であり、英国との交戦までは要求しない（蘭が欠けても失効しないよう、
+// 豪蘭交戦で足りる）。南方進出は南部仏印進駐、仏印・タイ方面の占領／使用権、
+// 蘭印・マレー・ボルネオ方面の占領のいずれかで判定する（占領が使用権より
+// 発火しにくい逆転を作らない）。足場はクパン（最寄り）が連合側なら優先的に
+// 使えるが、ダーウィンのみでも可とし、海空優勢までは要求しない。
+// 条件を満たさなければ発火せず、1943年1月で失効する（進駐しない回避経路）。
 // 日本進駐は判断イベントにせず、上陸作戦に委ねる。
 if(at(1941,12)&&!h.timelineDone.dili_allied_occupation1941){
 const dili=(state.bases||[]).find(b=>b.id==='dili');
 if(!dili||dili.owner!=='NEUTRAL'||at(1943,1)){h.timelineDone.dili_allied_occupation1941=true;}
 else{
-const atWarWestern=['UK','AU','NL'].every(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
+const atWarAuNl=['AU','NL'].every(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
+const southernIds=['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','jakarta','semarang','bali','bandung','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','kuching','miri','sandakan','singapore','kuala_lumpur','kota_bharu','penang','ipoh','alor_setar','saigon','cam_ranh','qui_nhon','da_nang','hanoi','haiphong','phnom_penh','vientiane','luang_prabang','bangkok','chiang_mai','khorat','hat_yai','kanchanaburi','songkhla','prachuap','chumphon','pattani'];
 const southernAdvance=Boolean(h.flags.southernIndochina)
-||(state.bases||[]).some(b=>['JP','MAN'].includes(b.owner)&&['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','singapore','kuala_lumpur','kota_bharu','penang'].includes(b.id))
-||(state.bases||[]).some(b=>['saigon','cam_ranh','qui_nhon','da_nang'].includes(b.id)&&b.accessOwner==='JP');
-const staging=(state.bases||[]).some(b=>['darwin','kupang'].includes(b.id)&&['AU','NL','UK','US'].includes(b.owner));
-if(atWarWestern&&southernAdvance&&staging){
+||(state.bases||[]).some(b=>southernIds.includes(b.id)&&(['JP','MAN'].includes(b.owner)||b.accessOwner==='JP'||b.accessOwner==='MAN'));
+const staging=(state.bases||[]).some(b=>['kupang','darwin'].includes(b.id)&&['AU','NL','UK','US'].includes(b.owner));
+// 日本側部隊が既にディリにいる場合は無条件削除せず発火を保留する（1943年1月で失効）
+const jpPresent=(dili.groundUnits||[]).some(u=>['JP','MAN'].includes(u.owner)&&(u.manpower||0)>0);
+if(atWarAuNl&&southernAdvance&&staging&&!jpPresent){
 h.timelineDone.dili_allied_occupation1941=true;h.flags.diliAlliedOccupation=true;
 dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）';
+// 1941年シナリオでは飛行場Lv1既設、1935年長期では進駐時にLv1化する（既設整備扱い）
 dili.airbaseLv=Math.max(dili.airbaseLv||0,1);dili.portLv=Math.max(dili.portLv||0,1);
 delete dili.accessOwner;dili.knownBy={...(dili.knownBy||{}),AU:true,NL:true,JP:true};
-const mob=h.mobilization?.AU;if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-400);
-dili.groundUnits=(dili.groundUnits||[]).filter(u=>u.owner==='AU');
-if(!dili.groundUnits.some(u=>u.id==='au_dili_sparrow_force')){
-const unit={id:'au_dili_sparrow_force',name:'豪蘭軍 ディリ進駐隊（スパロー・フォース集約）',owner:'AU',category:'infantry',manpower:400,establishment:400,orgPct:90,equipment:{au_lee_enfield_set:2,au_bren_lmg:2,au_vickers_mmg:1},initialGarrison:true};
-assignUnitTemplate(unit,dili);dili.groundUnits.push(unit);}
-logs.push('【ディリ進駐】日本軍の南方進出を受け、豪州・蘭印軍がポルトガル領ティモールのディリへ進駐しました。飛行場が整備され、豪州〜ジャワ間の航空中継を断つ位置に守備隊が置かれています。');
+// 守備は合計400名目安。既存の豪州部隊があればその分を差し引き、動員備蓄が
+// 不足すれば減員編成する（無原資で満額編成しない）。非AU部隊は削除しない。
+// initialGarrisonは付けず（false明示）、守備成長で定員が膨張しないようにする。
+dili.groundUnits=dili.groundUnits||[];
+const existingAu=dili.groundUnits.filter(u=>u.owner==='AU').reduce((a,u)=>a+(u.manpower||0),0);
+const need=Math.max(0,400-existingAu);
+const mob=h.mobilization?.AU;
+const actual=mob?Math.min(need,Math.max(0,mob.manpower||0)):need;
+if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-actual);
+if(actual>0){
+const sparrow=dili.groundUnits.find(u=>u.id==='au_dili_sparrow_force');
+if(sparrow){sparrow.manpower=(sparrow.manpower||0)+actual;sparrow.establishment=(sparrow.establishment||0)+actual;sparrow.initialGarrison=false;}
+else{
+const unit={id:'au_dili_sparrow_force',name:'豪州軍 スパロー・フォース分遣隊（蘭印軍分遣隊含む）',owner:'AU',category:'infantry',manpower:actual,establishment:actual,orgPct:90,equipment:{au_lee_enfield_set:2,au_bren_lmg:2,au_vickers_mmg:1},initialGarrison:false};
+assignUnitTemplate(unit,dili);dili.groundUnits.push(unit);}}
+logs.push('【ディリ進駐】日本軍の南方進出を受け、豪州・蘭印軍がポルトガル領ティモールのディリへ進駐しました。日本軍に使われれば豪州〜ジャワ間の航空中継を断たれる位置を確保するためです。ポルトガル政府は中立侵犯として抗議しました。');
 }}}
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
