@@ -134,8 +134,8 @@ try {
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null
-      && Object.keys(manifest.ship).length === 8
-      && Object.keys(manifest.shipFire).length === 8
+      && Object.keys(manifest.ship).length === 9
+      && Object.keys(manifest.shipFire).length === 9
       && Object.keys(manifest.air).length === 0
       && Object.keys(manifest.ground).length === 3);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
@@ -265,6 +265,15 @@ try {
       && !asahiHtml.includes('asahi_ar_fire.svg')
       && asahiHtml.includes('工作艦 朝日（旧式戦艦改造・追加建造不可）')
       && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
+    // 高速タンカー登録: 図鑑は通常絵のみ、TL型タンカーとは別キー
+    const aoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ao_high_speed'));
+    check('兵器イラスト: 高速タンカー（神国丸・東亜丸級）は図鑑で通常絵のみ',
+      aoHtml.includes('src="assets/weapon-art/ship/ao_high_speed.svg?v=')
+      && !aoHtml.includes('ao_high_speed_fire.svg')
+      && aoHtml.includes('高速タンカー（神国丸・東亜丸級）')
+      && manifest.path('ship', 'ao_high_speed', true).startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
+      && manifest.path('ship', 'ao_tl1', false) === null
+      && manifest.path('ship', 'ao_tl2', false) === null);
     // 工作艦朝日監査回帰: 掲載年1937（初期配備表示にしない）、速力は工作艦時12kt、
     // 兵装は7.6cm高角砲2門・13mm機銃（明石の12.7cm・25mmと混同しない）、
     // エピソードは条約武装解除→1937年8月改装→1942年5月25日サーモン雷撃
