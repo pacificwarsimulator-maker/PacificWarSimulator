@@ -231,7 +231,11 @@
       } else if (typeof b.innateCementProd !== 'number') {
         b.innateCementProd = innateCementOf(b);
       }
-      if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...(b.resourceCaps || {}) };
+      // 型違いコンテナは正本値へ差し替える（文字列spreadで壊れたキーが残るのを防ぐ）
+      ['maxStock', 'prodPerTurn', 'resourceCaps'].forEach((k) => {
+        if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = { ...(ref?.[k] || {}) };
+      });
+      if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...b.resourceCaps };
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
       if (!b.industryStatus) b.industryStatus = {};
       // 旧セーブ補完・改竄クランプ: 所有者・施設Lv・在庫・部隊数値を妥当範囲へ正規化する
@@ -252,9 +256,9 @@
         b.groundUnits = b.groundUnits.filter((u) => u && typeof u === 'object');
         if (!b.airUnits || typeof b.airUnits !== 'object' || Array.isArray(b.airUnits)) b.airUnits = {};
       }
+      // 工業・在庫の厳密クランプは再同期（集約側からの移転）後に行う。ここでは型と極端値だけ抑える
       ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
-        const cap = Math.max(20000, (b.maxStock?.[k] || 0) * 4);
-        b[k] = Number.isFinite(b[k]) ? Math.min(cap, Math.max(0, b[k])) : 0;
+        b[k] = Number.isFinite(b[k]) ? Math.max(0, b[k]) : 0;
       });
       if (b.industry) Object.keys(b.industry).forEach((k) => { b.industry[k] = Number.isFinite(b.industry[k]) ? Math.min(20, Math.max(0, Math.round(b.industry[k]))) : 0; });
       if (!b.industryDamage || typeof b.industryDamage !== 'object') b.industryDamage = {};
@@ -263,11 +267,15 @@
       });
       // airUnits 欠落は空として補完する（参照時の初期配備シードで機体が湧くのを防ぐ）
       if (!b.airUnits || typeof b.airUnits !== 'object') b.airUnits = {};
-      Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.min(2000, Math.max(0, Math.round(b.airUnits[k]))) : 0; });
+      Object.keys(b.airUnits).forEach((k) => {
+        if (global.SolomonAircraft?.AIRCRAFT_TYPES && !global.SolomonAircraft.AIRCRAFT_TYPES[k]) { delete b.airUnits[k]; return; }
+        b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.min(2000, Math.max(0, Math.round(b.airUnits[k]))) : 0;
+      });
       const FACTION_SET_GUARD = new Set(['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU','NEUTRAL']);
+      if ((b.groundUnits || []).length > 80) b.groundUnits = b.groundUnits.slice(0, 80);
       (b.groundUnits || []).forEach((u) => {
         if (!FACTION_SET_GUARD.has(u.owner)) u.owner = b.owner;
-        u.manpower = Number.isFinite(u.manpower) ? Math.min(200000, Math.max(0, u.manpower)) : 0;
+        u.manpower = Number.isFinite(u.manpower) ? Math.min(100000, Math.max(0, u.manpower)) : 0;
         if (u.orgPct != null) u.orgPct = Number.isFinite(u.orgPct) ? Math.min(100, Math.max(0, u.orgPct)) : 100;
         if (!u.equipment || typeof u.equipment !== 'object' || Array.isArray(u.equipment)) u.equipment = {};
         Object.keys(u.equipment).forEach((k) => { u.equipment[k] = Number.isFinite(u.equipment[k]) ? Math.min(10000, Math.max(0, u.equipment[k])) : 0; });
@@ -763,6 +771,61 @@
         });
       }
     }
+    // 最終クランプ: 再同期・移転が終わった後に、工業Lv・埋蔵上限・在庫を正本上限へ寄せる
+    st.bases.forEach((b) => {
+      const ref = freshMap.get(b.id);
+      if (!b.industry || typeof b.industry !== 'object' || Array.isArray(b.industry)) b.industry = { ...(ref?.industry || {}) };
+      ['maxStock', 'prodPerTurn', 'resourceCaps'].forEach((k) => {
+        if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = { ...(ref?.[k] || {}) };
+      });
+        // 工業Lvは施設定義の上限へクランプする（一次産業は埋蔵上限まで。未知キーは除去）。
+        // 在庫上限もセーブ側maxStockではなく正本式で判定し、改竄した上限で回避できないようにする
+        // （コロンバンガラ監査で発見した全拠点共通の穴）。
+        {
+          const FACILITY_TYPES = world.INDUSTRIAL_FACILITY_TYPES || {};
+          const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[b.id];
+          const legacyCap = { batavia: { oilField: 16 }, lanzhou: { oilField: 6 } }[b.id] || {}; // 分割前の集約上限（ミナス・玉門）
+          const depFound = dep && (b.discoveredDepositIds || []).includes(dep.id); // 発見状態はセーブが正本（旧セーブ移転では年代前でも保持）
+          Object.keys(b.industry || {}).forEach((k) => {
+            const def = FACILITY_TYPES[k];
+            if (!def) { delete b.industry[k]; return; }
+            let limit = def.category === 'primary' ? 0 : (def.maxLv || 8);
+            if (def.category === 'primary') {
+              limit = ref?.resourceCaps?.[k] || 0;
+              if (depFound && dep.facilityKey === k) limit = Math.max(limit, dep.newMaxLv || 0);
+              // セーブ側の上限が正本より低い場合はそちらを尊重する（ミナス発見時のパレンバン上限固定など）
+              if (Number.isFinite(b.resourceCaps?.[k])) limit = Math.min(limit, Math.max(0, b.resourceCaps[k]));
+              limit = Math.max(limit, Math.min(b.industry[k] || 0, (ref?.industry?.[k] || 0) + 1)); // 旧集約投資の残存許容
+              if (legacyCap[k]) limit = Math.max(limit, Math.min(b.resourceCaps[k] || 0, legacyCap[k]));
+              b.resourceCaps[k] = limit;
+            }
+            b.industry[k] = Number.isFinite(b.industry[k]) ? Math.min(limit, Math.max(0, Math.round(b.industry[k]))) : 0;
+          });
+          // 産業キー欠落時も埋蔵上限だけ改竄して新規建設できないよう、全一次施設を正本へ寄せる
+          Object.keys(FACILITY_TYPES).forEach((k) => {
+            const def = FACILITY_TYPES[k];
+            if (def.category !== 'primary') { delete b.resourceCaps[k]; return; }
+            let limit = ref?.resourceCaps?.[k] || 0;
+            if (depFound && dep.facilityKey === k) limit = Math.max(limit, dep.newMaxLv || 0);
+            if (Number.isFinite(b.resourceCaps?.[k])) limit = Math.min(limit, Math.max(0, b.resourceCaps[k]));
+            // 旧集約拠点に残った投資分（ラングーン油田など）は現在Lvまで許容する（上限は現在Lvで固定）
+            limit = Math.max(limit, Math.min(b.industry[k] || 0, (ref?.industry?.[k] || 0) + 1));
+            if (legacyCap[k]) limit = Math.max(limit, Math.min(b.resourceCaps[k] || 0, legacyCap[k]));
+            b.resourceCaps[k] = limit;
+            if ((b.industry[k] || 0) > limit) b.industry[k] = limit;
+          });
+        }
+        {
+          const canonicalMax = world.buildMaxStockOf
+            ? world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard) : {};
+          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+            const cap = Math.max(20000, (canonicalMax[k] || 0) * 4);
+            b[k] = Number.isFinite(b[k]) ? Math.min(cap, Math.max(0, b[k])) : 0;
+          });
+        }
+      recalculateBaseIndustrialCapacity(b);
+      syncBaseFuelTotal(b);
+    });
     global.SolomonHistorical?.ensureRailways?.(st);
   }
 

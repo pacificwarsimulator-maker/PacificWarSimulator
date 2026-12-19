@@ -1344,12 +1344,13 @@
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
-        else if (id === 'kolombangara') { airLv = 0; portLv = 1; } // ヴィラ飛行場は1943年に日本軍が建設。1941年は未設営
+        else if (['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) { airLv = 0; portLv = 1; } // ヴィラ・ムンダ飛行場は1942年12月に日本軍が着工、バラコマは1943年に米軍が建設。1941年は未設営・無守備
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
+        if (scenarioId === 'long_1941_12_07' && ['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) return []; // 1941年12月の英領ソロモン中部に守備隊なし（沿岸監視哨程度）
         if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs','kolombangara'].includes(id)) return []; // 第3段階の無守備4件
         if (is1935 && ['dutch_harbor', 'darwin'].includes(id)) {
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];

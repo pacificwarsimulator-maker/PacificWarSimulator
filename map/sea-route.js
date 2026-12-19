@@ -115,7 +115,7 @@
     [-5.0,129.5],[-3.8,128.2],[-2.5,131.0],[2.0,96.5],[-2.0,100.5],[-5.5,103.5],
     // ニューギニア・ソロモン・南太平洋
     [-1.0,140.0],[-2.6,141.8],[-2.4,141.0],[-3.0,142.9],[-3.3,143.6],[-7.7,114.4],[-8.4,114.5],[-0.5,147.0],[-3.5,150.0],[-5.5,147.0],[-6.0,152.5],[-9.0,159.0],[-10.5,162.5],
-    [-15.0,167.5],[-20.8,165.5],[-22.8,166.8],[-22.5,167.5],[-17.5,178.5],[-18.5,180.5],[-16.0,183.0],[-14.0,188.0],[-2.8,188.3],
+    [-8.28,157.22],[-8.28,157.0],[-8.26,156.94],[-8.02,156.88],[-7.9,156.75],[-8.05,156.95],[-15.0,167.5],[-20.8,165.5],[-22.8,166.8],[-22.5,167.5],[-17.5,178.5],[-18.5,180.5],[-16.0,183.0],[-14.0,188.0],[-2.8,188.3],
     // 中部・北部太平洋〜米西海岸
     [13.5,145.0],[16.0,146.5],[20.0,147.0],[24.5,141.8],[27.5,142.5],[7.5,148.5],[7.0,155.0],
     [8.0,162.0],[9.5,170.5],[19.5,166.8],[28.3,182.7],[53.0,173.5],[52.5,180.0],[54.2,193.0],
@@ -306,16 +306,23 @@
   }
 
   // 見通し線で中間点を間引く。点数が少なければDPで最短の間引き、グリッド経路は貪欲法＋長さ保証
-  function simplify(pts,exclA,exclB){
+  function simplify(pts,exclA,exclB,strictA,strictB){
     if(pts.length<=2)return pts;
-    const los=(i,j)=>!segmentLand(pts[i],pts[j],i===0?exclA:0,j===pts.length-1?exclB:0).crosses;
+    // 近道判定は厳密な端点除外量（港の陸上分のみ）で行う。許容分(+0.3度)で判定すると
+    // 短区間で島を横断する近道が「見通し可」になる（コロンバンガラ―ベララベラ監査）
+    const sA=exclA>1?Infinity:(strictA!=null?strictA:Math.max(0,exclA-0.3)),sB=exclB>1?Infinity:(strictB!=null?strictB:Math.max(0,exclB-0.3)); // 河川港の河川航行区間は陸上判定から外す
+    const los=(i,j)=>!segmentLand(pts[i],pts[j],i===0?sA:0,j===pts.length-1?sB:0).crosses;
     if(pts.length<=25){
       const n=pts.length,best=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1);
       best[0]=0;
       for(let j=1;j<n;j++)for(let i=0;i<j;i++){
         if(!isFinite(best[i]))continue;
         if(j>i+1&&!los(i,j))continue; // 隣接点同士は無条件に接続（修復・評価に回す）
-        const c=best[i]+distOf(pts[i],pts[j]);
+        // 隣接区間の陸上横断は間引きコストへ重く数える（短区間でゲートを飛ばして
+        // 島を横断する近道が選ばれるのを防ぐ。コロンバンガラ―ベララベラ監査）
+        let c=best[i]+distOf(pts[i],pts[j]);
+        if(j===i+1){const info=segmentLand(pts[i],pts[j],i===0?sA:0,j===pts.length-1?sB:0);
+          c+=info.landLen*40+Math.max(0,info.maxRun-0.1)*120;}
         if(c<best[j]){best[j]=c;prev[j]=i;}
       }
       const out=[];let k=n-1;
@@ -325,9 +332,9 @@
     }
     const out=[pts[0]];let i=0;
     while(i<pts.length-1){
-      const eA=i===0?exclA:0;
+      const eA=i===0?sA:0;
       let j=Math.min(pts.length-1,i+12);
-      const eB=()=>j===pts.length-1?exclB:0;
+      const eB=()=>j===pts.length-1?sB:0;
       while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.18).crosses)j--;
       while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.08).crosses)j--;
       out.push(pts[j]);i=j;
@@ -335,7 +342,7 @@
     const lenOf=(ps)=>ps.reduce((sum,p,k)=>k?sum+distOf(ps[k-1],p):0,0);
     return lenOf(out)<=lenOf(pts)*1.02?out:pts;
   }
-  function evalPath(pts,exclA,exclB){
+  function evalPath(pts,exclA,exclB,strictA,strictB){
     let len=0,maxRun=0,landLen=0,strictLandLen=0;
     for(let i=1;i<pts.length;i++){
       // 河川港（excl>1）の最初/最後の区間は河川航行として陸上判定から外す
@@ -343,7 +350,7 @@
       const info=segmentLand(pts[i-1],pts[i],eA,eB);
       len+=info.len;landLen+=info.landLen;maxRun=Math.max(maxRun,info.maxRun);
       // 端点許容分（+0.3度）の中の陸地もスコアでは軽く数える（海上の端点への陸地かすめ防止）
-      const sA=i===1?(exclA>1?Infinity:Math.max(0,exclA-0.3)):0, sB=i===pts.length-1?(exclB>1?Infinity:Math.max(0,exclB-0.3)):0;
+      const sA=i===1?(exclA>1?Infinity:(strictA!=null?strictA:Math.max(0,exclA-0.3))):0, sB=i===pts.length-1?(exclB>1?Infinity:(strictB!=null?strictB:Math.max(0,exclB-0.3))):0;
       strictLandLen+=segmentLand(pts[i-1],pts[i],sA,sB).landLen;
     }
     return {pts,len,maxRun,landLen,strictLandLen,valid:maxRun<=0.08};
@@ -445,21 +452,31 @@
     };
     if(distOf(a,b)<0.01)return finish([a,b]);
     const exclA0=endpointExcl(a),exclB0=endpointExcl(b);
-    const exclA=exclA0>1?exclA0:exclA0+0.3,exclB=exclB0>1?exclB0:exclB0+0.3;
+    // 短区間では端点除外量が区間全体を覆い陸上横断を見逃すため、区間長の30%を上限にする
+    // （河川港の長い除外量>1度は従来どおり。コロンバンガラ―ベララベラ監査で是正）
+    const segLen=distOf(a,b);
+    // 上限は短区間（60nm未満）だけに掛ける。長い区間では従来の許容分が沿岸・河口の
+    // 小さい陸上区間を吸収しており、厳密化すると大迂回になる（監査回帰で確認）
+    const shortSeg=segLen<1;
+    const exclA=exclA0>1?exclA0:(shortSeg?Math.min(exclA0+0.3,segLen*0.3):exclA0+0.3);
+    const exclB=exclB0>1?exclB0:(shortSeg?Math.min(exclB0+0.3,segLen*0.3):exclB0+0.3);
+    const strictA=shortSeg?Math.min(exclA0,segLen*0.3):exclA0;
+    const strictB=shortSeg?Math.min(exclB0,segLen*0.3):exclB0;
+    const losA=shortSeg?strictA:exclA, losB=shortSeg?strictB:exclB;
     if(!segmentLand(a,b,exclA,exclB).crosses)return finish([a,b]);
 
     const candidates=[];
     const gp=gatePath(a,b,exclA0,exclB0);
-    if(gp)candidates.push(evalPath(simplify(gp,exclA,exclB),exclA,exclB));
+    if(gp)candidates.push(evalPath(simplify(gp,exclA,exclB,losA,losB),exclA,exclB,strictA,strictB));
     const straight=distOf(a,b);
     // ゲート経路が無い・陸地を横切る・迂回が大きい・短距離（沿岸グリッドが勝ちやすい）なら比較する
     if(!candidates.length||!candidates[0].valid||candidates[0].len>straight*1.25+1.5||straight<15){
       const grid=gridPath(a,b,exclA,exclB);
-      if(grid)candidates.push(evalPath(simplify(grid,exclA,exclB),exclA,exclB));
+      if(grid)candidates.push(evalPath(simplify(grid,exclA,exclB,losA,losB),exclA,exclB,strictA,strictB));
       // 湾内セルに閉じ込められて届かない／ゲートも無く陸地を横切る場合は外洋成分のセルから再試行
       if(!grid||(!gp&&candidates.length&&!candidates[candidates.length-1].valid)){
         const grid2=gridPath(a,b,exclA,exclB,true);
-        if(grid2)candidates.push(evalPath(simplify(grid2,exclA,exclB),exclA,exclB));
+        if(grid2)candidates.push(evalPath(simplify(grid2,exclA,exclB,losA,losB),exclA,exclB,strictA,strictB));
       }
     }
     if(!candidates.length)return finish(repairPath([a,b],exclA,exclB));
@@ -467,7 +484,7 @@
     // （有効だが大迂回の経路より、修復で直る短い経路を優先するため）
     for(let i=0;i<candidates.length;i++){
       if(!candidates[i].valid){
-        const repaired=evalPath(repairPath(candidates[i].pts,exclA,exclB),exclA,exclB);
+        const repaired=evalPath(repairPath(candidates[i].pts,exclA,exclB),exclA,exclB,strictA,strictB);
         if(pathScore(repaired)<pathScore(candidates[i]))candidates[i]=repaired;
       }
       candidates[i].score=pathScore(candidates[i]);
@@ -476,8 +493,8 @@
     let chosen=candidates[0];
     // 端点許容分の中に陸地が残る場合は、厳密な除外量で修復を試みる（海上の端点へのかすめ対策）
     if(chosen.strictLandLen>0.08){
-      const sA=exclA>1?exclA:Math.max(0,exclA-0.3),sB=exclB>1?exclB:Math.max(0,exclB-0.3);
-      const repaired=evalPath(repairPath(chosen.pts,sA,sB),exclA,exclB);
+      const sA=exclA>1?exclA:strictA,sB=exclB>1?exclB:strictB;
+      const repaired=evalPath(repairPath(chosen.pts,sA,sB),exclA,exclB,strictA,strictB);
       if(repaired.strictLandLen<chosen.strictLandLen&&pathScore(repaired)<=pathScore(chosen)+2)chosen=repaired;
     }
     return finish(chosen.pts);

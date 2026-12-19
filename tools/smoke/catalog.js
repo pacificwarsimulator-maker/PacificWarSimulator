@@ -3987,7 +3987,7 @@ try {
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
       save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
-      arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
+      arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 9.5 }), // 実フォント相当（監査: 8px固定は実幅より狭く脱落を見逃す）
       fillText: (t) => texts.push(String(t)) };
     const drawAt = (scale, w, h) => {
       texts.length = 0;
@@ -4041,9 +4041,57 @@ try {
       tk2.portLv <= 1 && tk2.airbaseLv <= 1 && tk2.maxPortLv === 1 && tk2.maxAirbaseLv === 1,
       `port=${tk2.portLv}/${tk2.maxPortLv} air=${tk2.airbaseLv}/${tk2.maxAirbaseLv}`);
   }
-  const k41 = world.createStrategicBases('long_1941_12_07').find((b) => b.id === 'kolombangara');
+  const bases41 = world.createStrategicBases('long_1941_12_07');
+  const k41 = bases41.find((b) => b.id === 'kolombangara');
   check('コロンバンガラ: 1941年シナリオは飛行場未設営・UK・港1',
     k41.owner === 'UK' && k41.airbaseLv === 0 && k41.portLv === 1);
+  // 監査回帰: 1941年の英領ソロモン中部は無守備・飛行場未設営（汎用プリセットで守備1,000名が湧かない）
+  check('コロンバンガラ監査: 1941年のコロンバンガラ・ニュージョージア・ベララベラは無守備・飛行場0',
+    ['kolombangara', 'new_georgia', 'vella_lavella'].every((id) => {
+      const b = bases41.find((x) => x.id === id);
+      return b && mp(b) === 0 && b.airbaseLv === 0 && b.portLv === 1;
+    }));
+  // 監査回帰: コロンバンガラ―ベララベラ海路が島を横断しない（南回りゲート経由・陸上連続は島中央への接近分のみ）
+  {
+    const sr = globalThis.SolomonSeaRoute;
+    const wp = [[kolo.lat, kolo.lon], ...sr.buildSeaWaypoints([kolo.lat, kolo.lon], [vella.lat, vella.lon])];
+    let maxRun = 0, len = 0;
+    for (let i = 1; i < wp.length; i++) {
+      const a = wp[i - 1], b = wp[i], dLat = b[0] - a[0], dl = b[1] - a[1], L = Math.hypot(dLat, dl);
+      len += L * 60; let run = 0; const steps = Math.ceil(L / 0.004);
+      for (let j = 1; j < steps; j++) { const t = j / steps;
+        if (i === 1 && L * t * 60 <= 3) { run = 0; continue; } // 両端3nmは港・島中央への接近分として除外
+        if (i === wp.length - 1 && L * (1 - t) * 60 <= 3) { run = 0; continue; }
+        if (sr.isLand(a[0] + dLat * t, a[1] + dl * t)) { run += L / steps * 60; maxRun = Math.max(maxRun, run); } else run = 0; }
+    }
+    check('コロンバンガラ監査: ベララベラ海路は島横断直行にならない',
+      wp.length > 2 && maxRun < 8 && len > 40 && len < 75, `wp=${wp.length} len=${Math.round(len)} maxLand=${maxRun.toFixed(1)}`);
+  }
+  // 監査回帰: 改竄したmaxStock・工業・埋蔵上限・未知機種で在庫・産出を膨らませられない（全拠点共通）
+  {
+    const tam2 = JSON.parse(api.exportStrategicSaveData(st));
+    const t2 = tam2.bases.find((b) => b.id === 'kolombangara');
+    t2.food = 1e9; t2.maxStock = { food: 1e9 }; t2.industry = { oilField: 99, steelWorks: 99, cementPlant: 99 };
+    t2.resourceCaps = { oilField: 99 }; t2.airUnits = { unknown_plane_xyz: 2000 };
+    t2.groundUnits = Array.from({ length: 50 }, (_, i) => ({ id: `tam${i}`, owner: 'UK', manpower: 200000, equipment: {} }));
+    const r2 = api.importStrategicSaveData(JSON.stringify(tam2)).bases.find((b) => b.id === 'kolombangara');
+    check('コロンバンガラ監査: 改竄maxStock・工業・埋蔵上限・未知機種・部隊数がクランプされる',
+      r2.food <= 20000 && (r2.industry.oilField || 0) <= 1 && r2.industry.steelWorks <= 8
+      && r2.industry.cementPlant <= 8 && (r2.resourceCaps.oilField || 0) <= 1
+      && !r2.airUnits.unknown_plane_xyz && r2.groundUnits.length <= 50
+      && r2.groundUnits.every((u) => u.manpower <= 100000),
+      `food=${r2.food} oil=${r2.industry.oilField} steel=${r2.industry.steelWorks} units=${r2.groundUnits.length}`);
+    const tam3 = JSON.parse(api.exportStrategicSaveData(st));
+    const t3 = tam3.bases.find((b) => b.id === 'kolombangara');
+    t3.maxStock = 'broken'; t3.prodPerTurn = 'broken'; t3.resourceCaps = 'broken';
+    const r3 = api.importStrategicSaveData(JSON.stringify(tam3)).bases.find((b) => b.id === 'kolombangara');
+    check('コロンバンガラ監査: 型違いコンテナが正本値へ復元される',
+      typeof r3.maxStock === 'object' && typeof r3.prodPerTurn === 'object'
+      && r3.prodPerTurn.food === 8 && r3.maxStock.food > 0);
+  }
+  // 監査回帰: wiki拠点数と実拠点数が一致する（次回追加時の更新漏れ検出）
+  check('コロンバンガラ監査: wikiの拠点数表示が実拠点数と一致する',
+    (globalThis.SolomonWiki?.ENTRIES || []).some((e) => JSON.stringify(e).includes(`${st.bases.length}拠点`)));
 } catch (e) { check('コロンバンガラ後追い回帰', false, e.stack); }
 
 // 残りゲート4クラスタ地図整理（NZ・フィリピン・ビルマ沿岸・福建沿岸）回帰 2026-12-19
