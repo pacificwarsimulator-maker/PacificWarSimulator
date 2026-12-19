@@ -554,9 +554,12 @@
     const artPath = firePath || artManifest?.path?.('ship', classKey, false) || null;
     if (!artPath) return svg;
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    // altは実際に表示する絵（火災絵か通常絵か）に合わせる。読み込み失敗・
-    // 内側の画像破損（naturalWidth 0）では隠してある現行SVGへ戻す。
-    const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`;
+    // altは実際に表示する絵（火災絵か通常絵か）に合わせる。読み込み失敗時は
+    // 隠してある現行SVGへ戻し、イラスト注記も一緒に隠す（図鑑側と揃える）。
+    // なお内包WebPだけの破損は外側SVGの固有幅が naturalWidth になるため
+    // ここでは検知できない。内包データの整合は生成ツールの検証で担保する。
+    const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
+      + `var c=this.parentNode.nextElementSibling;if(c&&c.classList.contains('enc-art-caption'))c.style.display='none';`;
     return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"`
       + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
       + ` onerror="${fail}" onload="if(!this.naturalWidth){${fail}}">`

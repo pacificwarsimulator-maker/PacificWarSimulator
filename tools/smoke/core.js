@@ -1237,6 +1237,11 @@ try {
         .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v=')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv', parts: [{ hp: 100, fire: 0 }] }, '赤城型正規空母（近代化改装後）')
         .includes('src="assets/weapon-art/ship/akagi_cv.svg?v=')
+      // 被弾のみ（stage 1）は通常絵のまま。読み込み失敗時は注記も隠す
+      && silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv',
+        parts: Array.from({ length: 10 }, () => ({ hp: 85, fire: 0, flood: 0 })) }, '赤城型正規空母（近代化改装後）')
+        .includes('src="assets/weapon-art/ship/akagi_cv.svg?v=')
+      && calm.includes("c.classList.contains('enc-art-caption')")
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv', parts: [{ hp: 100, fire: 1 }] }, '赤城型正規空母（近代化改装後）')
         .includes('src="assets/weapon-art/ship/akagi_cv_fire.svg?v=')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv',

@@ -5,8 +5,8 @@
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'b82f2c47'],'fuso_1935_bb':[1280,480,'b0de53d0'],'lsv_shinshumaru':[1280,480,'681d1030']},
-    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'8693b580'],'fuso_1935_bb':[1280,480,'c9c55058'],'lsv_shinshumaru':[1280,480,'4a635648']},
+    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'e9e82b9b'],'fuso_1935_bb':[1280,480,'b0de53d0'],'lsv_shinshumaru':[1280,480,'681d1030']},
+    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'fuso_1935_bb':[1280,480,'c9c55058'],'lsv_shinshumaru':[1280,480,'4a635648']},
     air: {},
     ground: {'jp_14cm_coastal':[1280,720,'6f05831b']}
   };

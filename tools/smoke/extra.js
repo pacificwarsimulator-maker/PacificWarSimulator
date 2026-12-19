@@ -138,14 +138,27 @@ try {
       && sameSet(diskKeys.ground, Object.keys(manifest.ground))
       && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
       && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => catalogOf[kind][k]))
+      // manifestの寸法・内容ハッシュと実ファイル（内包WebP）の一致まで見る
+      // （manifest手編集・再生成漏れでキャッシュバスティングが静かに
+      // 無効化されるドリフトを検出する）
       && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => {
         const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', kind, `${k}.svg`), 'utf8');
-        const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2"><image width="\1" height="\2" href="data:image\/webp;base64,[A-Za-z0-9+/=]+"\/><\/svg>\n?$/);
-        return m && (kind !== 'ship' || (m[1] === '1280' && m[2] === '480')) && svg.length < 400 * 1024;
+        const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2"><image width="\1" height="\2" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
+        if (!m || svg.length >= 400 * 1024) return false;
+        if (kind === 'ship' && (m[1] !== '1280' || m[2] !== '480')) return false;
+        const entry = manifest[kind][k];
+        const hash = require('crypto').createHash('sha256')
+          .update(Buffer.from(m[3], 'base64')).digest('hex').slice(0, 8);
+        return entry && entry[0] === Number(m[1]) && entry[1] === Number(m[2]) && entry[2] === hash;
       }))
       && diskKeys.shipFire.every((k) => {
         const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', 'ship', `${k}_fire.svg`), 'utf8');
-        return /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,[A-Za-z0-9+/=]+"\/><\/svg>\n?$/.test(svg);
+        const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
+        if (!m) return false;
+        const entry = manifest.shipFire[k];
+        const hash = require('crypto').createHash('sha256')
+          .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
+        return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
       }));
     // 扶桑型（改装前）登録: 図鑑は通常絵のみ、改装後 fuso_bb は未登録のまま
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
@@ -190,7 +203,12 @@ try {
       && shipClasses.akagi_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
       && shipClasses.kaga_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
       && /^assets\/weapon-art\/ship\/fuso_1935_bb\.svg\?v=[0-9a-f]{8}$/.test(manifest.path('ship', 'fuso_1935_bb', false))
-      && JSON.stringify(manifest.size('ship', 'fuso_1935_bb', false)) === '[1280,480]');
+      && JSON.stringify(manifest.size('ship', 'fuso_1935_bb', false)) === '[1280,480]'
+      // 加賀episode: 搭載機数は常用／補用込みを区別し、処分雷撃まで書く
+      && enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kaga_cv'))
+        .includes('常用72機・補用込み約90機')
+      && enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kaga_cv'))
+        .includes('駆逐艦萩風の魚雷で処分'));
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
