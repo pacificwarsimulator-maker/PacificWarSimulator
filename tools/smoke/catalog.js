@@ -2653,7 +2653,7 @@ try {
   check('陸海整合: 鉄道・公路が海を横切らない（例外除く全路線）', railViol.length === 0,
     railViol.map((r) => r.name).join(','));
   // 海路が陸地を横切らない（代表港ペア、端点0.4度以内除外、陸上区間0.3度以下）
-  const maxLandRun = (pts) => {
+  const maxLandRun = (pts, exclA = 0.4, exclB = 0.4) => {
     let run = 0, mx = 0, travelled = 0;
     const dLonW = (x, y) => { let d = y - x; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
     const total = pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], dLonW(pts[i - 1][1], p[1])) : s, 0);
@@ -2663,7 +2663,7 @@ try {
       const steps = Math.max(2, Math.ceil(seg / 0.05));
       for (let k = 1; k < steps; k++) {
         const t = k / steps, d = travelled + seg * t;
-        if (d > 0.4 && d < total - 0.4 && sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + dLonW(a[1], b[1]) * t)) { run += seg / steps; mx = Math.max(mx, run); }
+        if (d > exclA && d < total - exclB && sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + dLonW(a[1], b[1]) * t)) { run += seg / steps; mx = Math.max(mx, run); }
         else run = 0;
       }
       travelled += seg;
@@ -2681,7 +2681,9 @@ try {
     const a = rows2.get(x), b = rows2.get(y);
     if (!a || !b) return true;
     const pts = [[a[4], a[5]], ...sr.buildSeaWaypoints([a[4], a[5]], [b[4], b[5]])];
-    return maxLandRun(pts) > 0.3;
+    // 沖合アプローチ港（オークランド等）は港出口区間を河川港と同様に除外する
+    const approachIds = new Set(['auckland', 'hangzhou', 'rangoon', 'tianjin', 'alor_setar', 'osaka', 'cebu']);
+    return maxLandRun(pts, approachIds.has(x) ? 1.3 : 0.4, approachIds.has(y) ? 1.3 : 0.4) > 0.3;
   });
   check('陸海整合: 代表海路が陸地を横切らない', seaViol.length === 0, seaViol.map((p) => p.join('-')).join(','));
   // 監査回帰（2026-12-15夜）: 合流ギャップ・新線候補・北平アプローチ・直線描画残存
@@ -3960,8 +3962,10 @@ try {
     let L = 0; for (let i = 1; i < pts.length; i++) L += globalThis.SolomonLogistics.calcNauticalMiles(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]); return L; };
   const pairLen = (x, y) => Math.max(seaLen(byId.get(x), byId.get(y)), seaLen(byId.get(y), byId.get(x)));
   const nz = [pairLen('melbourne', 'wellington'), pairLen('auckland', 'christchurch'), pairLen('auckland', 'wellington')];
-  check('地図整理NZ: メルボルン―ウェリントンとオークランド―クライストチャーチの大迂回が解消する',
-    nz[0] < 1600 && nz[1] < 550 && nz[2] < 380, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
+  // 監査是正: オークランドはワイテマタ港（東岸）起点。西岸マヌカウ経由の地峡横切りはしないため
+  // ウェリントン約588nm・クライストチャーチ約695nm（東岸回りの実航路＋沖合アプローチ分）が正しい。
+  check('地図整理NZ: メルボルン―ウェリントンの大迂回が解消しオークランドは東岸回りになる',
+    nz[0] < 1600 && nz[1] > 600 && nz[1] < 760 && nz[2] > 500 && nz[2] < 650, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
   const ph = [pairLen('legazpi', 'manila'), pairLen('cebu', 'iloilo'), pairLen('cebu', 'manila'), pairLen('lingayen', 'manila')];
   check('地図整理フィリピン: サンベルナルジノ・タニョン経由で実経路が短縮される',
     ph[0] < 470 && ph[1] < 260 && ph[2] < 500 && ph[3] < 260, `lens=${ph.map((v) => Math.round(v)).join(',')}`);
@@ -3975,6 +3979,21 @@ try {
   const pairSet = new Set();
   st.bases.forEach((b) => (b.routes || []).forEach((r) => pairSet.add([b.id, r.to].sort().join('|'))));
   const restored = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  // 監査回帰: アプローチ経由（寧波沖・ラングーン河口・ワイテマタ沖）と悪化ペア上限・陸上直行防止
+  const wpOf = (x, y) => globalThis.SolomonSeaRoute.buildSeaWaypoints(
+    [byId.get(x).lat, byId.get(x).lon], [byId.get(y).lat, byId.get(y).lon]);
+  const hasPt = (pts, la, lo) => pts.some((q) => Math.abs(q[0] - la) < 0.01 && Math.abs(q[1] - lo) < 0.01);
+  check('地図整理監査: 杭州は寧波沖・ラングーンは河口経由・オークランドは東岸沖を経由する',
+    hasPt(wpOf('hangzhou', 'fuzhou'), 29.95, 121.95)
+    && hasPt(wpOf('rangoon', 'penang'), 16.45, 96.32) && hasPt(wpOf('rangoon', 'penang'), 16.0, 96.6)
+    && hasPt(wpOf('auckland', 'wellington'), -35.9, 175.2)
+    && wpOf('auckland', 'wellington').every((q) => q[1] > 174.7));
+  check('地図整理監査: マニラ逆行スパー解消と内海航路・悪化ペア上限',
+    pairLen('legazpi', 'manila') < 390 && pairLen('cebu', 'manila') < 440
+    && pairLen('manila', 'davao') < 860 && pairLen('auckland', 'noumea') < 1100
+    && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
+  check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
+    pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
   check('地図整理: 拠点330・海路437ペア不変で旧セーブ往復がv3のまま成立する',
     st.bases.length === 330 && pairSet.size === 437
     && restored.bases.length === 330 && restored.saveFormatVersion === 3,
