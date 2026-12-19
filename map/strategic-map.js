@@ -28,7 +28,7 @@
       adjustInputLon: (lon) => normalizeLon(lon),
       adjustOutputLon: (lon) => (lon > 180 ? lon - 360 : lon),
       roundGeo: true,
-      onViewChange: () => { view.initialized = true; }
+      onViewChange: () => { view.initialized = true; lastHitRects = []; } // 表示位置が変わったら旧ラベル矩形の当たり判定を無効化する
     });
 
   function resetView(w, h) {
@@ -165,8 +165,10 @@
       { x: (w - layerW) / 2, y: 0, w: layerW, h: 42, ownerTag: 'mapOverlay' },
       { x: 14, y: h - 68, w: 44, h: 44, ownerTag: 'mapOverlay' } // コンパス（左下）
     );
-    // 地形凡例は2段の小型表示（下端拠点のラベルを塞がない幅にする）
-    if (s >= DETAIL_SCALE && w >= 360) occupied.push({ x: 8, y: h - 40, w: 124, h: 34, ownerTag: 'mapOverlay' });
+    // 地形凡例は2段の小型表示（コンパスの右へ置き、コンパスを塗り潰さない）
+    if (s >= DETAIL_SCALE && w >= 360) occupied.push({ x: 58, y: h - 40, w: 124, h: 34, ownerTag: 'mapOverlay' });
+    // スケールバー・倍率表示（右下、ズームボタンの左）も後段描画でラベルを覆うため先行登録する
+    occupied.push({ x: Math.max(0, w - 208), y: h - 44, w: 152, h: 42, ownerTag: 'mapOverlay' });
   }
   const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null) =>
     window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag);
@@ -256,9 +258,8 @@
   const shortageCacheStats = { hits: 0, misses: 0 };
   const SHORTAGE_STOCK_KEYS = ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'scrapIron', 'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'ammo', 'food', 'water', 'machineTools'];
   function shortageStatesOf(b, logi, factions, turn) {
-    if (b.industryStatus && Object.keys(b.industryStatus).length) {
-      return Object.values(b.industryStatus).filter((st) => st?.shortageKey);
-    }
+    // ターン処理が焼き付けた industryStatus はその後の貿易・占領・工事完了・同ターン内操作で
+    // 古くなるため、署名キャッシュ側へ一本化する（詳細パネルの鮮度と一致させる）。
     if (!logi?.simulateBaseIndustry) return [];
     const techMul = global.SolomonTechTree?.industryProdMulOf?.(factions, b.owner);
     const sig = JSON.stringify([turn, b.owner, b.groundBattle?.active ? 1 : 0, b.allyBurdenFactor || 1,
@@ -307,6 +308,11 @@
       }
       group.sort((a, b) => b.priority - a.priority); // 代表は優先度順の先頭に戻す
       if (s < 3.2 && group.length > 1) {
+        // 代表は長い正式名が消えないよう加点で選び直す。ただし構成内にtier1がある場合は
+        // tier3の長い名前が主要拠点を押しのけないよう加点しない（監査で副作用を確認）。
+        const hasTier1 = group.some((n) => (n.base.tier || 2) === 1);
+        const repBonus = (n) => (hasTier1 && (n.base.tier || 2) > 1 ? 0 : Math.min(80, (n.base.short || '').length * 9));
+        group.sort((a, b) => (b.priority + repBonus(b)) - (a.priority + repBonus(a)));
         // 選択中・停泊先を含むクラスタはその拠点の真位置を中心にし、当たり判定と表示を一致させる
         const selNode = group.find((n) => n.base.id === opts.selId || n.base.id === opts.dockedBaseId);
         const cx = selNode ? selNode.baseX : group.reduce((a, n) => a + n.baseX, 0) / group.length;
@@ -350,12 +356,16 @@
             // 長い正式名の拠点（エスピリトゥサント等）が統合で代表名から消えないよう、
             // 代表は優先度に長い名前の加点をして選び直す
             const repBase = members.reduce((best, m) => {
+              const hasTier1 = members.some((x) => (x.tier || 2) === 1);
               const score = baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId)
-                + ((m.short || '').length >= 9 ? 80 : 0);
+                + (hasTier1 && (m.tier || 2) > 1 ? 0 : Math.min(80, (m.short || '').length * 9));
               return !best || score > best.score ? { base: m, score } : best;
             }, null).base;
             nodes.splice(j, 1);
-            nodes[i] = { ...rep, base: repBase, x: cx, y: cy, cluster: members };
+            const repPos = geoToPixel(repBase.lat, repBase.lon, w, h);
+            nodes[i] = { ...rep, base: repBase, baseX: repPos.x, baseY: repPos.y,
+              priority: baseLabelPriority(repBase, opts.playerSide, opts.selId, opts.dockedBaseId),
+              x: cx, y: cy, cluster: members };
             merged = true;
             break outer;
           }
@@ -363,6 +373,16 @@
       }
     }
     return nodes.sort((a, b) => b.priority - a.priority);
+  }
+
+  // クラスタ中心（緯度経度）: 経度は円平均にする。単純平均だと日付変更線をまたぐ
+  // クラスタ（スバ・ダッチハーバー等）のタップ拡大先が地球の反対側へ飛ぶ。
+  function clusterCenterGeo(cluster) {
+    const lat = cluster.reduce((a, b) => a + b.lat, 0) / cluster.length;
+    let sx = 0, sy = 0;
+    cluster.forEach((b) => { const r = b.lon * Math.PI / 180; sx += Math.cos(r); sy += Math.sin(r); });
+    const lon = Math.hypot(sx, sy) < 1e-9 ? cluster[0].lon : Math.atan2(sy, sx) * 180 / Math.PI;
+    return { lat, lon };
   }
 
   // 地形はラベル接頭辞でなくマーカー左下の小さな色点で示し、拠点名を最優先で読めるようにする
@@ -1246,18 +1266,17 @@
         // クラスタ内訳の警告を集約バッジで出す（交戦・原料不足・停泊が広域で消えないように）
         const cFriendly = (cb) => cb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
         if (node.cluster.some((cb) => cb.groundBattle?.active)) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
-        if (node.cluster.some((cb) => cFriendly(cb) && shortageStatesOf(cb, logi, state?.factions, curTurn).length)) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
+        if (node.cluster.some((cb) => cFriendly(cb) && (cb.id === b.id ? hasShortage : shortageStatesOf(cb, logi, state?.factions, curTurn).length))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
         const cLabel = `${b.short}他${node.cluster.length - 1}拠点`;
-        const cLat = node.cluster.reduce((a, cb) => a + cb.lat, 0) / node.cluster.length;
-        const cLon = node.cluster.reduce((a, cb) => a + cb.lon, 0) / node.cluster.length;
+        const { lat: cLat, lon: cLon } = clusterCenterGeo(node.cluster);
         const cTag = { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] };
         let cPlaced = false;
-        for (const [cFont, cBoxH] of [['bold 9.5px sans-serif', 12], ['8.5px sans-serif', 11]]) {
+        for (const [cFont, cBoxH] of [['bold 9.5px sans-serif', 12], ['8.5px sans-serif', 11], ['8px sans-serif', 10]]) {
           ctx.font = cFont; const ctw = ctx.measureText(cLabel).width;
           const cCands = [];
-          for (const d of [0, 16, 32, 48]) {
+          for (const d of [0, 14, 28, 42, 56, 72]) {
             cCands.push([pos.x - ctw * 0.5, pos.y + r + 12 + d], [pos.x - ctw * 0.5, pos.y - r - 5 - d],
               [pos.x + r + 4 + d, pos.y + 3.5], [pos.x - ctw - r - 4 - d, pos.y + 3.5],
               [pos.x + r + 3 + d * 0.8, pos.y - r - 5 - d * 0.7], [pos.x - ctw - r - 3 - d * 0.8, pos.y - r - 5 - d * 0.7],
@@ -1314,7 +1333,8 @@
       }
 
       // ラベル表示可否はズーム段階で決める（広域は主要拠点のみ、詳細で全拠点）
-      const showLabel = isSel || b.groundBattle?.active || s >= 6.5 || bTier === 1;
+      const showLabel = (pos.x >= -4 && pos.x <= w + 4 && pos.y >= -4 && pos.y <= h + 4) // マーカーが画面外のラベルは占有を取らせない
+        && (isSel || b.groundBattle?.active || s >= 6.5 || bTier === 1);
       if (showLabel) {
         // 拠点名のみ（地形=色点、停泊=白バッジ数、河川港/内陸/造船廠=マーカー形状で区別済み）
         const bLabel = b.short;
@@ -1697,9 +1717,9 @@
     if (s >= DETAIL_SCALE && w >= 360) { // 地形色点の凡例（詳細ズームのみ、左下。横画面スマホの実地図幅でも出す）
       const legend = [['山地', TERRAIN_DOT.mountain], ['密林', TERRAIN_DOT.jungle], ['河川', TERRAIN_DOT.river], ['市街', TERRAIN_DOT.urban], ['島嶼', TERRAIN_DOT.island], ['平原', TERRAIN_DOT.plain]];
       ctx.save(); ctx.font = '8.5px sans-serif';
-      ctx.fillStyle = 'rgba(6,18,30,0.78)'; ctx.fillRect(8, h - 38, 120, 30);
+      ctx.fillStyle = 'rgba(6,18,30,0.78)'; ctx.fillRect(58, h - 38, 120, 30); // コンパス（中心36）の右へ置く
       legend.forEach(([name, col], i) => {
-        const lx = 16 + (i % 3) * 38, ly = h - 28 + Math.floor(i / 3) * 14;
+        const lx = 66 + (i % 3) * 38, ly = h - 28 + Math.floor(i / 3) * 14;
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx, ly - 3, 3, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = 'rgba(203,225,245,0.9)'; ctx.fillText(name, lx + 6, ly);
       });
@@ -1794,7 +1814,7 @@
       const d = Math.hypot(node.x - cx, node.y - cy);
       if (d < (node.cluster ? 30 : 24)) {
         consider(d, node.cluster
-          ? { type: 'base', item: node.base, cluster: node.cluster, lat: node.cluster.reduce((a, b) => a + b.lat, 0) / node.cluster.length, lon: node.cluster.reduce((a, b) => a + b.lon, 0) / node.cluster.length }
+          ? { type: 'base', item: node.base, cluster: node.cluster, ...clusterCenterGeo(node.cluster) }
           : { type: 'base', item: node.base });
       }
     });

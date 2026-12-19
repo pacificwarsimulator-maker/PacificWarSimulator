@@ -4215,7 +4215,7 @@ try {
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
       save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
-      arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 9.5 : 5.5), 0) }),
+      arc() {}, ellipse() {}, rect() {}, measureText(t) { const fs = parseFloat((/([\d.]+)px/.exec(this.font || '') || [])[1] || 9.5); return { width: [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? fs : fs * 0.55), 0) }; }, // 実フォント相当: 文字幅はフォントサイズ比例（tier3 8.5pxを過大評価しない）
       fillText: (t) => texts.push(String(t)) };
     const missingAt = (w, h) => st.bases.filter((b) => {
       texts.length = 0;
@@ -4262,15 +4262,18 @@ try {
         autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
         eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
         mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
-      return { clusters: ns.filter((n) => n.cluster), labelled: texts.filter((t) => /他\d+拠点$/.test(t)).length };
+      const clusters = ns.filter((n) => n.cluster);
+      const onScreen = clusters.filter((n) => n.x >= 0 && n.x <= w && n.y >= 0 && n.y <= h);
+      // 画面外クラスタのラベルまで数えると表示率を誤るため、画面内クラスタのラベルだけ数える（監査）
+      const labelled = onScreen.filter((n) => texts.includes(`${n.base.short}他${n.cluster.length - 1}拠点`)).length;
+      return { clusters, labelled, onScreen: onScreen.length };
     };
     const cl16 = clusterAt(1.6, 441, 359), cl10 = clusterAt(1.0, 441, 359);
-    check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・ラベル表示が増える',
-      cl16.clusters.length <= 24 && cl16.labelled >= 16 && cl10.labelled >= 18
+    check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・画面内ラベルがほぼ出る',
+      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 3 && cl10.labelled >= cl10.onScreen - 3
       && [...cl16.clusters, ...cl10.clusters].every((n) => n.cluster.length <= 28),
-      `1.6=${cl16.clusters.length}/${cl16.labelled} 1.0=${cl10.clusters.length}/${cl10.labelled}`);
-    st.bases.forEach((b) => { if (b.owner === 'JP') b.industryStatus = {}; });
-    drawHome(441, 359);
+      `1.6=${cl16.clusters.length} labelled=${cl16.labelled}/${cl16.onScreen} 1.0=${cl10.clusters.length} labelled=${cl10.labelled}/${cl10.onScreen}`);
+    drawHome(441, 359); // industryStatus が残る実経路でも署名キャッシュで判定する（監査回帰）
     const stats1 = smap.getShortageBadgeCacheStats();
     drawHome(441, 359);
     const stats2 = smap.getShortageBadgeCacheStats();
@@ -4280,6 +4283,28 @@ try {
     check('横画面残課題: 不足バッジ判定は再描画でキャッシュ命中し、在庫変化で再計算する',
       stats2.hits > stats1.hits && stats2.misses === stats1.misses && stats3.misses > stats2.misses,
       JSON.stringify({ stats1, stats2, stats3 }));
+    // 監査回帰: 日付変更線クラスタの中心・代表のtier1優先・不足バッジの鮮度
+    smap.focusGeo(-10, 180, 1.0, 441, 359);
+    const dlNodes = smap.computeBaseScreenNodes(st.bases, 441, 359, { playerSide: 'JP' });
+    const dlCluster = dlNodes.find((n) => n.cluster && n.cluster.some((b) => b.lon > 170) && n.cluster.some((b) => b.lon < -170));
+    const dlHit = dlCluster ? smap.findHitUnit(dlCluster.x, dlCluster.y, 441, 359, st.bases, st.fleets, 'JP', 1935, 1, {}) : null;
+    check('横画面監査: 日付変更線クラスタのタップ拡大先が反対側へ飛ばない',
+      Boolean(dlCluster && dlHit && Math.abs(dlHit.lon) > 140),
+      dlCluster ? `${dlCluster.base.short}他${dlCluster.cluster.length - 1} hitLon=${dlHit?.lon}` : '対象クラスタなし');
+    check('横画面監査: tier1を含むクラスタの代表はtier1（長いtier3名に押しのけられない）',
+      [...cl16.clusters, ...cl10.clusters].every((n) => !n.cluster.some((b) => (b.tier || 2) === 1) || (n.base.tier || 2) === 1),
+      [...cl16.clusters, ...cl10.clusters].filter((n) => n.cluster.some((b) => (b.tier || 2) === 1) && (n.base.tier || 2) !== 1).map((n) => n.base.short).join(','));
+    const tokyoB = st.bases.find((b) => b.id === 'tokyo');
+    tokyoB.industryStatus = { steelWorks: { ratio: 1 } }; // ターン処理で焼き付いた古い判定を模す
+    ['crudeOil', 'coal', 'ironOre', 'bauxite', 'scrapIron', 'machineTools'].forEach((k) => { tokyoB[k] = 0; });
+    texts.length = 0;
+    smap.focusGeo(tokyoB.lat, tokyoB.lon, smap.DETAIL_SCALE, 441, 359);
+    smap.drawStrategicMap(mockCtx, 441, 359, { bases: [tokyoB], fleets: [], factions: st.factions,
+      autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+      selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: {}, currentTurn: 1,
+      tradeContracts: [], historical: st.historical, airFlights: [], combatMarkers: [] });
+    check('横画面監査: 在庫枯渇で不足バッジが即時出る（古いindustryStatusに引きずられない）',
+      texts.includes('!'), texts.slice(0, 30).join(','));
     smap.resetView(900, 400);
   } catch (e) { check('横画面総点検回帰', false, e.stack); }
 

@@ -889,7 +889,7 @@ module.exports = async (ctx) => {
       && css.includes('.wiki-toc-item { min-height: 30px;'));
     const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
     check('UI倍率: クラスタタップと拠点ジャンプは詳細表示開始倍率以上へ拡大する',
-      appSrc.includes('hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, smap.DETAIL_SCALE')
+      appSrc.includes('hit.cluster?.length > 1) smap.focusGeo(hit.item.lat, hit.item.lon, smap.DETAIL_SCALE')
       && appSrc.includes('Math.max(smap.DETAIL_SCALE, smap.getView().scale)')
       && appSrc.includes('maxS: smap.MAX_SCALE')
       && !/(DETAIL_SCALE|MAX_SCALE|MIN_SCALE) \|\|/.test(appSrc));
@@ -931,6 +931,19 @@ module.exports = async (ctx) => {
         beforeFrame === 0 && moveCalls === 1 && view.offsetX === 50,
         `before=${beforeFrame} calls=${moveCalls} offsetX=${view.offsetX}`);
     }
+    const modalsSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('UI横画面監査: 外交バッジは保留中判断も数え、外交操作後はtodo・バッジを更新する',
+      modalsSrc.includes('heldDecisions') && modalsSrc.includes('decisionCount = pendingCount + heldCount')
+      && (modalsSrc.match(/renderFactionModal\(ctxObj\); ctxObj\.updateAll/g) || []).length >= 5);
+    check('UI横画面監査: バッジは絶対配置でボタン幅が変わらず、stickyは見出しの下に収まる',
+      css.includes('.hdr-badge { position: absolute;') && css.includes('.base-primary-actions { position: sticky; top: 30px;')
+      && css.includes('.cat-sticky-nav { position: sticky; top: 50px;'));
+    const anzanHtml = selectStrat('base', 'anzan');
+    check('UI横画面監査: 主要操作が空の同盟拠点では空の追随バーを出さない',
+      !anzanHtml.includes('class="base-primary-actions"'), anzanHtml.slice(0, 300));
+    check('UI横画面監査: 海戦判断ボタン・参謀報告の文面が実態と年代に合う',
+      stratHtml.includes('海戦判断なし') && stratHtml.includes('<span>参謀報告</span>')
+      && !stratHtml.includes('大本営・統合参謀報告') && appSrc.includes("'海戦判断'"));
   } catch (e) { check('UI横画面総点検', false, e.stack); }
 
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない

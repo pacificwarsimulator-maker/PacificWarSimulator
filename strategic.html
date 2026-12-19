@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261219-mxucbf7w">
+<link rel="stylesheet" href="./ui/common.css?v=20261219-mxud9rjb">
 </head>
 <body>
 
@@ -56,10 +56,10 @@
     <button type="button" class="hdr-btn pool-btn" id="btn-open-factory">工場備蓄</button>
     <button type="button" class="hdr-btn convoy-btn" id="btn-open-convoy">定期輸送</button>
     <button type="button" class="hdr-btn" id="btn-open-catalog">識別図譜</button>
-    <button type="button" class="hdr-btn" id="btn-open-factions">外交<span class="hdr-badge" id="faction-badge" hidden></span></button>
+    <button type="button" class="hdr-btn" id="btn-open-factions">外交<span class="hdr-badge" id="faction-badge" hidden aria-label="外交判断が待っています"></span></button>
   </nav>
   <div class="header-right">
-    <button type="button" class="hdr-btn" id="btn-open-tactical"><span id="tactical-label">交戦なし</span><span class="hdr-badge" id="tactical-badge" hidden></span></button>
+    <button type="button" class="hdr-btn" id="btn-open-tactical"><span id="tactical-label">海戦判断なし</span><span class="hdr-badge" id="tactical-badge" hidden aria-label="指揮方針を選ぶ海戦があります"></span></button>
     <button type="button" class="hdr-btn fullscreen-btn" id="fullscreen-btn" title="全画面表示にする" aria-label="全画面表示にする" aria-pressed="false">全画面</button>
     <button type="button" class="next-btn" id="btn-next-strat-turn">3日進める ▶</button>
   </div>
@@ -88,7 +88,7 @@
     </div>
   </div>
   <aside id="right-panel" class="side-panel">
-    <div class="panel-title"><span>大本営・統合参謀報告</span><button type="button" class="chip" id="btn-save-strat">保存</button></div>
+    <div class="panel-title"><span>参謀報告</span><button type="button" class="chip" id="btn-save-strat">保存</button></div>
     <div id="strat-todo"></div>
     <div id="strat-log"></div>
   </aside>
@@ -100,7 +100,7 @@
 <div id="dock-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#7dd3fc;">造船工廠・泊地兵装改装・損傷修理ドック</div><button type="button" class="close-btn" data-close-modal="dock-modal">閉じる ✕</button></div><div id="dock-modal-body"></div></div></div>
 <div id="factory-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">工場備蓄（本土のみ）</div><button type="button" class="close-btn" data-close-modal="factory-modal">閉じる ✕</button></div><div id="factory-modal-body"></div></div></div>
 <div id="convoy-modal" class="modal-backdrop"><div class="modal-card" style="max-width:680px;"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#5eead4;">定期輸送網設定（海上船団航路・陸路/鉄道定期輸送）</div><button type="button" class="close-btn" data-close-modal="convoy-modal">閉じる ✕</button></div><div id="convoy-modal-body"></div></div></div>
-<div id="ferry-modal" class="modal-backdrop"><div class="modal-card" style="max-width:620px;"><div class="modal-head"><div id="ferry-modal-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">基地間自力空輸（フェリー移動）</div><button type="button" class="close-btn" data-close-modal="ferry-modal">閉じる ✕</button></div><div id="ferry-modal-body"></div></div></div>
+<div id="ferry-modal" class="modal-backdrop"><div class="modal-card" style="max-width:620px;"><div class="modal-head"><div id="ferry-modal-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">基地間自力空輸（回航）</div><button type="button" class="close-btn" data-close-modal="ferry-modal">閉じる ✕</button></div><div id="ferry-modal-body"></div></div></div>
 <div id="load-modal" class="modal-backdrop"><div class="modal-card"><div class="modal-head"><div style="font-weight:bold;font-size:13px;color:#b7eb8f;">積載</div><button type="button" class="close-btn" data-close-modal="load-modal">閉じる ✕</button></div><div id="load-modal-body"></div></div></div>
 <div id="strat-split-modal" class="modal-backdrop"><div class="modal-card" style="max-width:540px;"><div class="modal-head"><div id="strat-split-title" style="font-weight:bold;font-size:13px;color:#7dd3fc;">艦隊分離・分遣隊編制</div><button type="button" class="close-btn" data-close-modal="strat-split-modal">閉じる ✕</button></div><div id="strat-split-body"></div></div></div>
 <div id="catalog-modal" class="modal-backdrop"><div class="ship-modal-card"><div class="ship-modal-header"><div style="font-weight:bold;font-size:13px;color:#ffd166;">海軍情報部・識別図譜（開発済・識別済兵器一覧）</div><button type="button" class="close-modal-btn" data-close-modal="catalog-modal">閉じる ✕</button></div><div id="catalog-body"></div></div></div>
@@ -142,40 +142,40 @@
   }, true);
 })();
 </script>
-<script src="./game/weather.js?v=20261219-mxucbf7w"></script>
-<script src="./game/rng.js?v=20261219-mxucbf7w"></script>
-<script src="./data/ships.js?v=20261219-mxucbf7w"></script>
-<script src="./data/ships-jp.js?v=20261219-mxucbf7w"></script>
-<script src="./data/ships-allies.js?v=20261219-mxucbf7w"></script>
-<script src="./data/aircraft.js?v=20261219-mxucbf7w"></script>
-<script src="./data/ground.js?v=20261219-mxucbf7w"></script>
-<script src="./data/tech-tree.js?v=20261219-mxucbf7w"></script>
-<script src="./game/historical-systems.js?v=20261219-mxucbf7w"></script>
-<script src="./game/logistics.js?v=20261219-mxucbf7w"></script>
-<script src="./game/recon-combat.js?v=20261219-mxucbf7w"></script>
-<script src="./game/tactical-ai.js?v=20261219-mxucbf7w"></script>
-<script src="./game/tactical-transition.js?v=20261219-mxucbf7w"></script>
-<script src="./game/air-standing-orders.js?v=20261219-mxucbf7w"></script>
-<script src="./game/strategic-economy.js?v=20261219-mxucbf7w"></script>
-<script src="./game/strategic-stockpile.js?v=20261219-mxucbf7w"></script>
-<script src="./game/strategic-trade.js?v=20261219-mxucbf7w"></script>
-<script src="./game/strategic-transport.js?v=20261219-mxucbf7w"></script>
-<script src="./game/strategic-ai.js?v=20261219-mxucbf7w"></script>
-<script src="./data/strategic-world.js?v=20261219-mxucbf7w"></script>
-<script src="./map/coastline-data.js?v=20261219-mxucbf7w"></script>
-<script src="./map/sea-route.js?v=20261219-mxucbf7w"></script>
-<script src="./map/map-helpers.js?v=20261219-mxucbf7w"></script>
-<script src="./map/geo-data.js?v=20261219-mxucbf7w"></script>
-<script src="./map/strategic-map.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/common.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/wiki.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/weapon-episodes.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/weapon-encyclopedia.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/air-panel.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/tactical-battle.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/ship-parametric-art.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/tactical-modals.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/strategic-modals.js?v=20261219-mxucbf7w"></script>
-<script src="./ui/strategic-app.js?v=20261219-mxucbf7w"></script>
+<script src="./game/weather.js?v=20261219-mxud9rjb"></script>
+<script src="./game/rng.js?v=20261219-mxud9rjb"></script>
+<script src="./data/ships.js?v=20261219-mxud9rjb"></script>
+<script src="./data/ships-jp.js?v=20261219-mxud9rjb"></script>
+<script src="./data/ships-allies.js?v=20261219-mxud9rjb"></script>
+<script src="./data/aircraft.js?v=20261219-mxud9rjb"></script>
+<script src="./data/ground.js?v=20261219-mxud9rjb"></script>
+<script src="./data/tech-tree.js?v=20261219-mxud9rjb"></script>
+<script src="./game/historical-systems.js?v=20261219-mxud9rjb"></script>
+<script src="./game/logistics.js?v=20261219-mxud9rjb"></script>
+<script src="./game/recon-combat.js?v=20261219-mxud9rjb"></script>
+<script src="./game/tactical-ai.js?v=20261219-mxud9rjb"></script>
+<script src="./game/tactical-transition.js?v=20261219-mxud9rjb"></script>
+<script src="./game/air-standing-orders.js?v=20261219-mxud9rjb"></script>
+<script src="./game/strategic-economy.js?v=20261219-mxud9rjb"></script>
+<script src="./game/strategic-stockpile.js?v=20261219-mxud9rjb"></script>
+<script src="./game/strategic-trade.js?v=20261219-mxud9rjb"></script>
+<script src="./game/strategic-transport.js?v=20261219-mxud9rjb"></script>
+<script src="./game/strategic-ai.js?v=20261219-mxud9rjb"></script>
+<script src="./data/strategic-world.js?v=20261219-mxud9rjb"></script>
+<script src="./map/coastline-data.js?v=20261219-mxud9rjb"></script>
+<script src="./map/sea-route.js?v=20261219-mxud9rjb"></script>
+<script src="./map/map-helpers.js?v=20261219-mxud9rjb"></script>
+<script src="./map/geo-data.js?v=20261219-mxud9rjb"></script>
+<script src="./map/strategic-map.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/common.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/wiki.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/weapon-episodes.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/weapon-encyclopedia.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/air-panel.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/tactical-battle.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/ship-parametric-art.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/tactical-modals.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/strategic-modals.js?v=20261219-mxud9rjb"></script>
+<script src="./ui/strategic-app.js?v=20261219-mxud9rjb"></script>
 </body>
 </html>

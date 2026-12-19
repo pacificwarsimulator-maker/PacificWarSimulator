@@ -364,7 +364,7 @@
     let pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
     // パン・ピンチ・ホイールの連続イベントは表示位置だけ即時更新し、再描画は
     // 次フレームへ合流する（1フレーム内に何度も全描画しない）。ボタン拡大は即時描画。
-    let pendingUpdate = null; // 'move' | 'full'
+    let pendingUpdate = null, pendingRaf = null; // 'move' | 'full'
     const scheduleUpdate = (light) => {
       const kind = light && onMoveUpdate ? 'move' : 'full';
       if (pendingUpdate === 'full' || pendingUpdate === kind) return;
@@ -376,7 +376,8 @@
         if (kind === 'move') onMoveUpdate(); else if (onUpdate) onUpdate();
         return;
       }
-      requestAnimationFrame(() => {
+      pendingRaf = requestAnimationFrame(() => {
+        pendingRaf = null;
         const k = pendingUpdate; pendingUpdate = null;
         if (k === 'move') { if (onMoveUpdate) onMoveUpdate(); }
         else if (k === 'full' && onUpdate) onUpdate();
@@ -391,7 +392,13 @@
       const n = Math.max(minS, Math.min(maxS, c.scale * factor));
       const r = n / c.scale, cx = w * 0.5, cy = h * 0.5;
       mapApi.setView(n, (targetX - cx) - ((targetX - cx) - c.offsetX) * r, (targetY - cy) - ((targetY - cy) - c.offsetY) * r, w, h);
-      if (coalesce) scheduleUpdate(light); else if (light && onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
+      if (coalesce) scheduleUpdate(light);
+      else {
+        // 即時描画（ボタン拡大等）では保留中の合流描画を取り消し、二重描画を防ぐ
+        if (pendingRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
+        pendingRaf = null; pendingUpdate = null;
+        if (light && onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
+      }
     };
 
     const startDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; sx = x; sy = y; };
@@ -467,7 +474,7 @@
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      zoomAt(e.deltaY < 0 ? wheelStep : (1 / wheelStep), e.clientX - r.left, e.clientY - r.top, false, true);
+      zoomAt(e.deltaY < 0 ? wheelStep : (1 / wheelStep), e.clientX - r.left, e.clientY - r.top, true, true); // ホイールもピンチと同じ軽量描画
     }, { passive: false });
 
     return zoomAt;

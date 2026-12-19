@@ -273,11 +273,14 @@
       techBtn.title = researchFree ? '研究枠が空いています' : '';
     }
     const pendingCount = (strategicState.historical?.pendingDecisions || []).length;
+    const heldCount = (strategicState.historical?.heldDecisions || []).length;
+    const decisionCount = pendingCount + heldCount; // 保留も期限切れで時機を逸するためバッジに含める
     if (facBtn) {
       const badge = $('faction-badge');
-      if (badge) { badge.textContent = pendingCount ? String(pendingCount) : ''; badge.hidden = !pendingCount; }
-      facBtn.classList.toggle('combat-alert', pendingCount > 0);
-      facBtn.title = pendingCount ? `未判断の外交判断が${pendingCount}件あります` : '';
+      if (badge) { badge.textContent = decisionCount ? String(decisionCount) : ''; badge.hidden = !decisionCount; }
+      facBtn.classList.toggle('combat-alert', decisionCount > 0);
+      facBtn.title = decisionCount
+        ? `外交判断が未判断${pendingCount}件・保留中${heldCount}件あります（保留も期限を過ぎると時機を逸します）` : '';
     }
     if (!items.length) {
       box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし（参謀報告を確認してください）</div>';
@@ -1359,22 +1362,22 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     bindAll($('faction-modal-body'), 'data-decision-reopen', (id) => {
       const logs=[]; const r=global.SolomonHistorical.reopenDecision(strategicState,id,logs);
       logs.forEach((x)=>addStratLog&&addStratLog(x,'diplomacy'));
-      if(!r.ok){factionNotice=r.reason;renderFactionModal(ctxObj);return;}
+      if(!r.ok){factionNotice=r.reason;renderFactionModal(ctxObj); ctxObj.updateAll?.();return;}
       closeModal('faction-modal');
       showDecisionModal(ctxObj,id,()=>renderFactionModal(ctxObj));
     });
-    bindAll($('faction-modal-body'), 'data-rail-priority', (v) => { const r=global.SolomonHistorical.setRailPriority(strategicState,playerSide,v); factionNotice=r.ok?'':r.reason; if(r.ok&&addStratLog)addStratLog(`【鉄道優先】${{military:'軍需',civilian:'民需',coal:'石炭'}[v]}優先へ切り替えました。`,'diplomacy'); renderFactionModal(ctxObj); });
-    bindAll($('faction-modal-body'), 'data-alloc', (v) => { const [kind,key,delta]=v.split('|'); const r=global.SolomonHistorical.adjustAllocation(strategicState,playerSide,kind,key,Number(delta)); factionNotice=r.ok?'':r.reason; renderFactionModal(ctxObj); });
+    bindAll($('faction-modal-body'), 'data-rail-priority', (v) => { const r=global.SolomonHistorical.setRailPriority(strategicState,playerSide,v); factionNotice=r.ok?'':r.reason; if(r.ok&&addStratLog)addStratLog(`【鉄道優先】${{military:'軍需',civilian:'民需',coal:'石炭'}[v]}優先へ切り替えました。`,'diplomacy'); renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
+    bindAll($('faction-modal-body'), 'data-alloc', (v) => { const [kind,key,delta]=v.split('|'); const r=global.SolomonHistorical.adjustAllocation(strategicState,playerSide,kind,key,Number(delta)); factionNotice=r.ok?'':r.reason; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-trade', (v) => {
       const [partner, rk, delta] = v.split('|');
       const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === partner && c.resourceKey === rk)?.amountPerTurn || 0;
       const r = api.setTradeContract(strategicState, partner, rk, cur + Number(delta));
       factionNotice = r.ok ? '' : r.reason;
       if (r.ok && addStratLog) addStratLog(`【貿易交渉】${api.ownerLabel ? api.ownerLabel(partner) : partner}からの${api.getResourceLabel ? api.getResourceLabel(rk) : rk}輸入を${r.amount}/ターンに設定しました。`, 'diplomacy');
-      renderFactionModal(ctxObj);
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
     });
-    bindAll($('faction-modal-body'), 'data-ally-strength', (v) => { const [partner, k] = v.split('|'); allyReqStrength[partner] = k; renderFactionModal(ctxObj); });
-    bindAll($('faction-modal-body'), 'data-ally-option', (v) => { const [partner, cat, opt] = v.split('|'); allyReqOption[`${partner}|${cat}`] = opt; renderFactionModal(ctxObj); });
+    bindAll($('faction-modal-body'), 'data-ally-strength', (v) => { const [partner, k] = v.split('|'); allyReqStrength[partner] = k; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
+    bindAll($('faction-modal-body'), 'data-ally-option', (v) => { const [partner, cat, opt] = v.split('|'); allyReqOption[`${partner}|${cat}`] = opt; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-ally-request', (v) => {
       const [partner, cat] = v.split('|');
       const logs = [];
@@ -1390,7 +1393,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         : r.result === 'conditional' ? `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}から弱い形なら可能との条件付き回答です。効果と負担は半分で、不要なら取り下げられます。`
         : `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}に断られました。${r.reason || ''}`;
       logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
-      renderFactionModal(ctxObj);
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
     });
     bindAll($('faction-modal-body'), 'data-ally-withdraw', (v) => {
       const [partner, cat] = v.split('|');
@@ -1398,7 +1401,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const r = global.SolomonHistorical.withdrawAllyRequest(strategicState, partner, cat, logs);
       factionNotice = r.ok ? '' : r.reason;
       logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
-      renderFactionModal(ctxObj);
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
     });
     bindAll($('faction-modal-body'), 'data-ally-aidcap', (v) => {
       const [partner, delta] = v.split('|');
@@ -1406,7 +1409,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const r = global.SolomonHistorical.setAllyAidCap(strategicState, partner, cur + Number(delta));
       factionNotice = r.ok ? '' : r.reason;
       if (r.ok && addStratLog) addStratLog(`【同盟国支援】${global.SolomonHistorical.allyPartnerLabel(partner)}への支援上限を工作機械${r.aidCapMonthly}/月に設定しました。`, 'diplomacy');
-      renderFactionModal(ctxObj);
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
     });
     openModal('faction-modal');
     if (keepScroll!=null&&factionCard) factionCard.scrollTop=keepScroll;

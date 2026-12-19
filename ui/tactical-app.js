@@ -238,6 +238,15 @@
     const hasWp = Boolean(ctrlF && ctrlF.waypoints.length && !done);
     $('btn-undo-route').style.display = hasWp ? 'block' : 'none'; $('btn-clear-route').style.display = hasWp ? 'block' : 'none';
 
+    drawTacticalMapOnly(info, airSrc, reconCap, strikeCap);
+  }
+
+  // パン・ピンチ・ホイール中の軽量描画（選択肢再構築・ボタン状態更新を省く）
+  function drawTacticalMapOnly(infoArg, airSrcArg, reconCapArg, strikeCapArg) {
+    const info = infoArg || api.getTurnInfo(battleState.currentTurn, battleState.maxTurn);
+    const airSrc = airSrcArg !== undefined ? airSrcArg : getControllableAirSource();
+    const reconCap = reconCapArg !== undefined ? reconCapArg : (airSrc && airApi ? airApi.getReconCapability(airSrc.type, airSrc.unit, reconParams.lineCount, battleState.factions) : null);
+    const strikeCap = strikeCapArg !== undefined ? strikeCapArg : (airSrc && airApi?.getStrikeCapability?.(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions));
     map.drawMap(ctx, viewW, viewH, {
       bases: battleState.bases, fleets: battleState.fleets, airFlights: battleState.airFlights, combatMarkers: battleState.combatMarkers || [], withdrawalZones: battleState.withdrawalZones || [],
       selectedType, selectedId, phase: info.phase, playerSide: getPlayerSide(), factionState: getFactionOf(getPlayerSide()), currentTurn: battleState.currentTurn,
@@ -421,6 +430,7 @@
     minS: 0.42, maxS: 12.0, wheelStep: 1.18,
     getSize: () => ({ w: viewW, h: viewH }),
     onUpdate: updateUI,
+    onMoveUpdate: () => drawTacticalMapOnly(),
     onTap: (sx, sy) => {
       const ps = getPlayerSide(), maxTurn = battleState.maxTurn;
       if (activeMode === 'air_recon' && battleState.currentTurn < maxTurn && airApi) {
