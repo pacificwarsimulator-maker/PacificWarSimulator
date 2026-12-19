@@ -4194,4 +4194,52 @@ try {
       JSON.stringify({ pop: rSapporo.population, prod: rSapporo.prodPerTurn, bangkokIron: bangkok.iron, saigonIron: saigon.iron }));
   } catch (e) { check('tier3生産ゼロ化回帰', false, e.stack); }
 
+
+  // 横画面総点検（2026-12-19）: 初期倍率10.5・拡大上限48・実地図幅でのラベル脱落なし
+  try {
+    const smap = globalThis.SolomonStrategicMap;
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    check('横画面: 初期倍率は詳細表示開始の10.5、拡大上限は48',
+      smap.DETAIL_SCALE === 10.5 && smap.HOME_SCALE === 10.5 && smap.MAX_SCALE === 48 && smap.MIN_SCALE === 1);
+    smap.resetView(441, 359);
+    check('横画面: ホーム表示は倍率10.5でtier3拠点が表示対象になる',
+      smap.getView().scale === 10.5
+      && smap.computeBaseScreenNodes(st.bases, 441, 359, { playerSide: 'JP' }).some((n) => (n.base.tier || 2) >= 3));
+    smap.focusGeo(35, 135, 999, 441, 359);
+    const clampedMax = smap.getView().scale;
+    smap.focusGeo(35, 135, 0.01, 441, 359);
+    check('横画面: 倍率は1〜48にクランプされる', clampedMax === 48 && smap.getView().scale === 1,
+      `max=${clampedMax} min=${smap.getView().scale}`);
+    // 実地図幅（900x400→441x359、800x360→392x319）で各拠点を中心に置き、ラベル脱落ゼロを確認
+    const texts = [];
+    const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
+      save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+      clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+      arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 9.5 : 5.5), 0) }),
+      fillText: (t) => texts.push(String(t)) };
+    const missingAt = (w, h) => st.bases.filter((b) => {
+      texts.length = 0;
+      smap.focusGeo(b.lat, b.lon, smap.DETAIL_SCALE, w, h);
+      smap.drawStrategicMap(mockCtx, w, h, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+      return !texts.includes(b.short);
+    }).map((b) => b.id);
+    const miss441 = missingAt(441, 359);
+    const miss392 = missingAt(392, 319);
+    check('横画面: 実地図幅441x359・392x319で全331拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
+      miss441.length === 0 && miss392.length === 0, `441=${miss441.join(',')} 392=${miss392.join(',')}`);
+    // 初期表示（ホーム）でも主要拠点ラベルが残る
+    texts.length = 0;
+    smap.resetView(441, 359);
+    smap.drawStrategicMap(mockCtx, 441, 359, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+    check('横画面: 初期表示で東京・大阪・京都・興南のラベルが出る',
+      ['京浜', '大阪', '京都', '興南'].every((n) => texts.includes(n)), texts.slice(0, 40).join(','));
+    smap.resetView(900, 400);
+  } catch (e) { check('横画面総点検回帰', false, e.stack); }
+
 };

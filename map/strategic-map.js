@@ -1,6 +1,6 @@
 (function(global) {
-  const MIN_SCALE = 1.0, MAX_SCALE = 36.0;
-  const view = { scale: 9.0, offsetX: 0, offsetY: 0, initialized: false };
+  const MIN_SCALE = 1.0, MAX_SCALE = 48.0, DETAIL_SCALE = 10.5;
+  const view = { scale: DETAIL_SCALE, offsetX: 0, offsetY: 0, initialized: false };
   let lastHitRects = [], landClipCache = { sig: null, path: null }, seaClipCache = { sig: null, path: null };
   const seaLinkCache = new Map(); // 拠点ペア→海路ウェイポイント列（描画用、生成はフレーム予算で漸進）
   let landLinkState = null; // 陸路リンクの辺マップ・経路キャッシュ（路線定義が変わるまで保持）
@@ -11,7 +11,7 @@
   // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南46°S(タスマニア・NZ南島) 〜 北58°N
   const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -46.0, MAX_LAT = 58.0;
   const CENTER_LAT = 22.0, CENTER_LON = 156.0, COS_REF = Math.cos((28 * Math.PI) / 180);
-  const HOME_FOCUS = { lat: 38.5, lon: 133.5, scale: 9.0 };
+  const HOME_FOCUS = { lat: 38.5, lon: 133.5, scale: DETAIL_SCALE };
 
   const normalizeLon = (lon) => (lon < -30 ? lon + 360 : lon);
   const isBoxOffscreen = (p1, p2, w, h, pad = 20) =>
@@ -111,7 +111,7 @@
     return '#eab308';
   }
 
-  const getMaxVisibleTier = (scale) => (scale < 3.2 ? 3 : scale < 10.5 ? 2 : 3);
+  const getMaxVisibleTier = (scale) => (scale < 3.2 ? 3 : scale < DETAIL_SCALE ? 2 : 3);
   const tracePath = (ctx, pts, close = true) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); if (close) ctx.closePath(); };
 
   // 索敵距離比の一本化: 1以下で可視、閾値で接触精度。定数は情報レイヤー描画と共有する。
@@ -1122,6 +1122,7 @@
       const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : 7;
       occupied.push({ x: node.x - mr, y: node.y - mr, w: mr * 2, h: mr * 2, ownerTag: `base:${node.base.id}` });
     });
+    const deferredBaseDetails = []; // 詳細文は全拠点ラベルの配置後に描く（主要拠点の詳細文が他拠点名を塞がないように）
     baseNodes.forEach((node) => {
       const b = node.base, pos = { x: node.x, y: node.y };
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
@@ -1168,20 +1169,20 @@
       if (b.isDockyard) {
         ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
         ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
-        if (s >= 11.0) { ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.9; ctx.strokeRect(pos.x - radius + 2.2, pos.y - radius + 2.2, (radius - 2.2) * 2, (radius - 2.2) * 2); }
+        if (s >= DETAIL_SCALE) { ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.9; ctx.strokeRect(pos.x - radius + 2.2, pos.y - radius + 2.2, (radius - 2.2) * 2, (radius - 2.2) * 2); }
       } else if (isInland) {
         drawHexagon(ctx, pos.x, pos.y, radius + 0.6);
         ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
       } else {
         ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
         ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
-        if (s >= 11.0 && (b.portLv || 0) >= 3) { ctx.fillStyle = '#040b12'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, Math.PI * 2); ctx.fill(); }
+        if (s >= DETAIL_SCALE && (b.portLv || 0) >= 3) { ctx.fillStyle = '#040b12'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, Math.PI * 2); ctx.fill(); }
       }
 
       if (dockedCnt > 0) {
-        drawBadgeDot(ctx, pos.x + radius + 2.5, pos.y - radius - 2.5, s >= 11 ? 4.6 : 2.8, '#ffffff', s >= 11 ? String(dockedCnt) : '', '#0b2239');
+        drawBadgeDot(ctx, pos.x + radius + 2.5, pos.y - radius - 2.5, s >= DETAIL_SCALE ? 4.6 : 2.8, '#ffffff', s >= DETAIL_SCALE ? String(dockedCnt) : '', '#0b2239');
       }
-      if (s >= 11 && TERRAIN_DOT[b.battleTerrain]) {
+      if (s >= DETAIL_SCALE && TERRAIN_DOT[b.battleTerrain]) {
         ctx.fillStyle = TERRAIN_DOT[b.battleTerrain]; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 0.9;
         ctx.beginPath(); ctx.arc(pos.x - radius - 1.5, pos.y + radius + 1.5, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
@@ -1193,7 +1194,7 @@
         ctx.fillRect(pos.x - 10, pos.y + radius + 3, 20 * bt / 100, 2.5);
         drawBadgeDot(ctx, pos.x + radius + 2.2, pos.y + radius + 2.2, 4.3, '#7f1d1d', '⚔');
       }
-      if (s >= 11 && isFriendlyBase && (b.fortLevel || 0) > 0) { // 敵要塞Lvの正確値は地図に出さない（詳細パネルの概算表示と整合）
+      if (s >= DETAIL_SCALE && isFriendlyBase && (b.fortLevel || 0) > 0) { // 敵要塞Lvの正確値は地図に出さない（詳細パネルの概算表示と整合）
         ctx.fillStyle = '#fbbf24';
         for (let i = 0; i < Math.min(5, b.fortLevel); i++) ctx.fillRect(pos.x - 10 + i * 4.5, pos.y - radius - 7, 3, 3);
       }
@@ -1205,21 +1206,66 @@
         const bLabel = b.short;
         const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
         ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
-        const labelCands = [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12]];
+        const labelCands = [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12],
+          // 第2候補列: 近接拠点に囲まれ第1候補列が全滅する拠点（興南・京都・熊本等）の脱落防止。
+          // 第1候補列で置ける拠点の配置は変えない（到達するのは全滅時のみ）。
+          [pos.x - tw * 0.5, pos.y - radius - 19], [pos.x - tw * 0.5, pos.y + radius + 26], [pos.x + radius + 18, pos.y + 3.5], [pos.x - tw - radius - 18, pos.y + 3.5],
+          [pos.x + radius + 14, pos.y - radius - 16], [pos.x - tw - radius - 14, pos.y - radius - 16], [pos.x + radius + 14, pos.y + radius + 24], [pos.x - tw - radius - 14, pos.y + radius + 24],
+          [pos.x - tw * 0.5, pos.y - radius - 33], [pos.x - tw * 0.5, pos.y + radius + 40]];
+        // 第3候補列: 横画面の実地図幅（約400px）でも中心拠点のラベルが脱落しないよう、さらに外側へ逃がす
+        for (const d of [34, 50, 66]) {
+          labelCands.push([pos.x - tw * 0.5, pos.y - radius - d], [pos.x - tw * 0.5, pos.y + radius + d + 7],
+            [pos.x + radius + d, pos.y + 3.5], [pos.x - tw - radius - d, pos.y + 3.5],
+            [pos.x + radius + d * 0.8, pos.y - radius - d * 0.7], [pos.x - tw - radius - d * 0.8, pos.y - radius - d * 0.7],
+            [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - tw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
+        }
         // 散らした拠点はグループ重心から外向きの候補を優先し、左寄せ積層を避ける
         if (typeof node.labelAngle === 'number') {
           const ox = Math.cos(node.labelAngle), oy = Math.sin(node.labelAngle);
-          labelCands.sort((a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy));
+          const firstRing = labelCands.slice(0, 8).sort((a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy));
+          labelCands.splice(0, 8, ...firstRing); // 第2候補列は第1候補列が全滅した時だけ使う（既存配置を変えない）
         }
-        for (const [lx, ly] of labelCands) {
-          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, `base:${b.id}`)) break;
+        let labelPlaced = false;
+        for (let ci = 0; ci < labelCands.length; ci++) {
+          const [lx, ly] = labelCands[ci];
+          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, `base:${b.id}`)) {
+            if (ci >= 8) { // 遠方候補は引き出し線でマーカーとの対応を示す
+              const tx = Math.max(lx, Math.min(lx + tw, pos.x)), ty = Math.max(ly - 9, Math.min(ly + 3, pos.y));
+              ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
+              ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+            }
+            labelPlaced = true;
+            break;
+          }
+        }
+        if (!labelPlaced && bTier > 1) {
+          // 最終手段: 小さい文字で再試行する（脱落より読める小さいラベルを優先）
+          const smallFont = '8.5px sans-serif';
+          ctx.font = smallFont; const stw = ctx.measureText(bLabel).width;
+          const smallCands = [];
+          for (const d of [12, 26, 40, 56, 72]) {
+            smallCands.push([pos.x - stw * 0.5, pos.y - radius - d], [pos.x - stw * 0.5, pos.y + radius + d + 7],
+              [pos.x + radius + d, pos.y + 3.5], [pos.x - stw - radius - d, pos.y + 3.5],
+              [pos.x + radius + d * 0.8, pos.y - radius - d * 0.7], [pos.x - stw - radius - d * 0.8, pos.y - radius - d * 0.7],
+              [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - stw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
+          }
+          for (const [lx, ly] of smallCands) {
+            if (drawPillBadge(ctx, bLabel, lx, ly, smallFont, 'rgba(4,12,20,0.86)', hasShortage ? '#fde68a' : '#cbd5e1', hasShortage ? '#f59e0b' : null, w, h, occupied, 11, { type: 'base', item: b }, `base:${b.id}`)) {
+              const tx = Math.max(lx, Math.min(lx + stw, pos.x)), ty = Math.max(ly - 8, Math.min(ly + 3, pos.y));
+              ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
+              ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+              break;
+            }
+          }
         }
       }
       // 詳細表示の段階分け: 選択中・交戦中・主要拠点のみ施設+守備の全文。
       // それ以外は超詳細ズームでも港/空の簡略表示だけにし、文字の氾濫を防ぐ（敵の正確値は出さない）
+      deferredBaseDetails.push({ prio: (isSel || b.groundBattle?.active) ? 0 : 1, draw: () => {
+        ctx.save();
       const detailFull = isSel || Boolean(b.groundBattle?.active) || bTier === 1;
-      // 選択中・交戦中は初期倍率9でも詳細を出す。主要拠点の全文は14以上、簡略は20以上
-      const detailThreshold = (isSel || b.groundBattle?.active) ? 9 : 14;
+      // 選択中・交戦中は初期倍率（詳細表示開始）でも詳細を出す。主要拠点の全文は14以上、簡略は20以上
+      const detailThreshold = (isSel || b.groundBattle?.active) ? DETAIL_SCALE : 14;
       if (s >= detailThreshold && (detailFull || s >= 20)) {
         const parts = [];
         if (isFriendlyBase) {
@@ -1269,8 +1315,11 @@
           });
         }
       }
+        ctx.restore();
+      } });
       ctx.restore();
     });
+    deferredBaseDetails.sort((a, b2) => a.prio - b2.prio).forEach((d) => d.draw());
 
   }
 
@@ -1461,7 +1510,7 @@
       ctx.fillText(fl.shortName || fl.name, pos.x, pos.y + 14); ctx.restore();
     });
 
-    if (s >= 11) { // 地形色点の凡例（詳細ズームのみ、左下）
+    if (s >= DETAIL_SCALE && w >= 560) { // 地形色点の凡例（詳細ズームのみ、左下。狭い地図では倍率表示と重なるため出さない）
       const legend = [['山地', TERRAIN_DOT.mountain], ['密林', TERRAIN_DOT.jungle], ['河川', TERRAIN_DOT.river], ['市街', TERRAIN_DOT.urban], ['島嶼', TERRAIN_DOT.island], ['平原', TERRAIN_DOT.plain]];
       ctx.save(); ctx.font = '8.5px sans-serif';
       const lw = legend.length * 38 + 8;
@@ -1486,7 +1535,9 @@
     ctx.fillText(`${chosenNm}nm`, sbX + sbW - 22, sbY - 5);
     ctx.restore();
 
-    const lodLabel = s < 3.2 ? '広域（クラスタ表示）' : s < 10.5 ? '標準（主要工業都市・港湾・鉄道網）' : '詳細（全鉱山・内陸拠点・鉄道網）';
+    const lodLabel = w < 560
+      ? (s < 3.2 ? '広域' : s < DETAIL_SCALE ? '標準' : '詳細')
+      : (s < 3.2 ? '広域（クラスタ表示）' : s < DETAIL_SCALE ? '標準（主要工業都市・港湾・鉄道網）' : '詳細（全鉱山・内陸拠点・鉄道網）');
     const zoomTag = `倍率 x${s.toFixed(1)} | ${lodLabel}`;
     ctx.font = 'bold 9.5px monospace'; const ztw = ctx.measureText(zoomTag).width;
     ctx.fillStyle = 'rgba(6,18,30,0.85)'; ctx.fillRect(w - ztw - 56, h - 22, ztw + 10, 15);
@@ -1584,5 +1635,5 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, };
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale };
 })(window);

@@ -282,10 +282,10 @@
     const shown = items.slice(0, 8);
     box.innerHTML = `<div style="padding:4px 6px;border-bottom:1px solid #1d4263;">`
       + `<div style="font-size:10.5px;font-weight:bold;color:#ffe58f;">今やるべきこと（${items.length}件）</div>`
-      + shown.map((i) => `<div style="margin-top:3px;font-size:10px;line-height:1.45;">`
-        + `<span style="color:${TODO_PRIORITY_COLOR[i.priority]};font-weight:bold;">${TODO_PRIORITY_LABEL[i.priority]}</span> `
-        + `<b>${i.title}</b><br><span style="color:#9bc5e8;">${i.reason}</span> `
-        + `<button type="button" class="chip" style="padding:1px 6px;font-size:9.5px;min-height:22px;" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
+      + shown.map((i) => `<div class="todo-item">`
+        + `<div class="todo-item-title"><span style="color:${TODO_PRIORITY_COLOR[i.priority]};">${TODO_PRIORITY_LABEL[i.priority]}</span> ${i.title}</div>`
+        + `<div class="todo-item-reason">${i.reason}</div>`
+        + `<button type="button" class="chip todo-action" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
       + (items.length > shown.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">他${items.length - shown.length}件（優先度の高い順に表示）</div>` : '')
       + '</div>';
     bindAll(box, 'data-todo-action', (action, el) => {
@@ -303,7 +303,7 @@
         setSelection?.('base', el.dataset.todoBase);
         const b = (strategicState.bases || []).find((x) => x.id === el.dataset.todoBase);
         const smap = global.SolomonStrategicMap, c = $('strat-canvas');
-        if (b && smap?.focusGeo) smap.focusGeo(b.lat, b.lon, Math.max(9.0, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        if (b && smap?.focusGeo) smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
         updateAll?.();
       }
     });
@@ -552,7 +552,7 @@
       closeModal('logistics-summary-modal');
       if (b && smap?.focusGeo) {
         const c = $('strat-canvas');
-        smap.focusGeo(b.lat, b.lon, Math.max(9.0, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
       }
       updateAll();
     });

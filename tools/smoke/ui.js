@@ -853,6 +853,38 @@ module.exports = async (ctx) => {
     }
   } catch (e) { check('UI鉄道工事・隘路・後退渋滞', false, e.stack); }
 
+  // 横画面総点検（2026-12-19）: 駐留部隊カード・合併先明記・todoカード
+  try {
+    const st = newState(); globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+    bootStrategic(st);
+    const html = selectStrat('base', 'osaka');
+    const cards = html.split('class="unit-card"').length - 1;
+    const titleCount = Number(html.match(/駐留部隊（(\d+)部隊）/)?.[1] || 0);
+    check('UI駐留カード: 大阪の駐留部隊が部隊ごとのカードで表示される',
+      cards >= 2 && cards === titleCount && html.includes('第4師団（大阪）') && html.includes('第10師団（姫路）'),
+      `cards=${cards} title=${titleCount}`);
+    check('UI駐留カード: 兵員・装備充足・状態がカード内に分かれて出る',
+      /兵員 <b>\d+名<\/b>/.test(html) && html.includes('装備充足 <b>') && html.includes('状態 <b>'));
+    check('UI駐留カード: 合併ボタンは兵科ごとの合併先カードだけに出て、供出側には合併先が明記される',
+      (html.match(/data-merge-unit=/g) || []).length >= 1
+      && (html.match(/data-merge-unit=/g) || []).length < cards && html.includes('合併先：')
+      && (html.match(/data-disband-unit=/g) || []).length === cards,
+      `merge=${(html.match(/data-merge-unit=/g) || []).length} disband=${(html.match(/data-disband-unit=/g) || []).length}`);
+    const todoHtml = $('strat-todo')?.innerHTML || '';
+    check('UI参謀報告: todoはカード形式で操作ボタンが付く',
+      !todoHtml.includes('data-todo-action=') || todoHtml.includes('class="todo-item"'),
+      todoHtml.slice(0, 200));
+    const css = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('UI横画面CSS: 右パネル上下分割・セーフエリア・タップ底上げが入っている',
+      css.includes('#strat-todo') && css.includes('max-height: 58%')
+      && css.includes('env(safe-area-inset-left)') && css.includes('.unit-card-actions .unit-action'));
+    const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    check('UI倍率: クラスタタップと拠点ジャンプは詳細表示開始倍率以上へ拡大する',
+      appSrc.includes('hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, smap.DETAIL_SCALE')
+      && appSrc.includes('Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale)')
+      && appSrc.includes('maxS: smap.MAX_SCALE || 48.0'));
+  } catch (e) { check('UI横画面総点検', false, e.stack); }
+
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない
   try {
     const joined = renderedHtml.join('\n');
