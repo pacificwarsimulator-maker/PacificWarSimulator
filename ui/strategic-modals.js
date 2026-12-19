@@ -1262,6 +1262,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
   }
 
   let factionNotice = '';
+  const allyReqStrength = {}; // 同盟国への要請の強さ選択（国ごと、既定は通常）
   function renderFactionModal(ctxObj) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState, addStratLog } = ctxObj;
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3), playerSide = strategicState.playerSide || 'JP';
@@ -1285,7 +1286,29 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
+      // 同盟国への要請（第1段階: 満州国・タイ・仏印。資源・建設・労働力と支援上限）
+      let allyRows = '';
+      const histApi = global.SolomonHistorical;
+      if (!isPlayer && histApi?.ALLY_REQUEST_PARTNERS?.includes(fp.code)) {
+        const strength = allyReqStrength[fp.code] || 'normal';
+        const summary = histApi.allyRequestSummary(strategicState, fp.code);
+        const strengthBtns = Object.entries(histApi.ALLY_REQUEST_STRENGTHS).map(([k, v]) =>
+          `<button type="button" class="chip ${strength === k ? 'ok' : ''}" data-ally-strength="${fp.code}|${k}" ${strength === k ? 'disabled' : ''}>${v.label}</button>`).join(' ');
+        const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES).map(([cat, def]) => {
+          const outlook = histApi.allyRequestOutlook(strategicState, fp.code, cat, strength);
+          const note = outlook.ok ? `受諾の見込み: ${outlook.outlook}` : outlook.reason;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span></span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
+        }).join('');
+        const activeRows = summary.active.map((r) =>
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>進行中: ${r.label}（${r.strengthLabel}${r.acceptedLevel < 1 ? '・条件付き' : ''}、残り約${r.remainingDays}日）</span><span><button type="button" class="chip" data-ally-withdraw="${fp.code}|${r.category}">取り下げる</button></span></div>`).join('');
+        allyRows = `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">`
+          + `<div style="font-size:10px;"><b>同盟国への要請</b> <span style="color:#9bc5e8;">命令ではなく、相手の優先順位への働きかけです。負担: ${summary.burdenLabel}／相手の様子: ${summary.fatigueLabel}</span></div>`
+          + `<div style="font-size:10px;margin-top:3px;">強さ: ${strengthBtns} <span style="color:#9bc5e8;">強いほど効果と反発が大きくなります</span></div>`
+          + catRows + activeRows
+          + `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">相手への航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>`
+          + `</div>`;
+      }
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
     }).join('');
     // 再描画（配分・貿易・鉄道優先の操作）でスクロール位置が先頭へ戻らないよう保持する。
     // スクロール容器は body 自身ではなく親の .modal-card。初回表示（未open）は先頭から。
@@ -1324,6 +1347,31 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const r = api.setTradeContract(strategicState, partner, rk, cur + Number(delta));
       factionNotice = r.ok ? '' : r.reason;
       if (r.ok && addStratLog) addStratLog(`【貿易交渉】${api.ownerLabel ? api.ownerLabel(partner) : partner}からの${api.getResourceLabel ? api.getResourceLabel(rk) : rk}輸入を${r.amount}/ターンに設定しました。`, 'diplomacy');
+      renderFactionModal(ctxObj);
+    });
+    bindAll($('faction-modal-body'), 'data-ally-strength', (v) => { const [partner, k] = v.split('|'); allyReqStrength[partner] = k; renderFactionModal(ctxObj); });
+    bindAll($('faction-modal-body'), 'data-ally-request', (v) => {
+      const [partner, cat] = v.split('|');
+      const logs = [];
+      const r = global.SolomonHistorical.issueAllyRequest(strategicState, partner, cat, allyReqStrength[partner] || 'normal', logs);
+      factionNotice = r.ok ? '' : r.reason;
+      logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
+      renderFactionModal(ctxObj);
+    });
+    bindAll($('faction-modal-body'), 'data-ally-withdraw', (v) => {
+      const [partner, cat] = v.split('|');
+      const logs = [];
+      const r = global.SolomonHistorical.withdrawAllyRequest(strategicState, partner, cat, logs);
+      factionNotice = r.ok ? '' : r.reason;
+      logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
+      renderFactionModal(ctxObj);
+    });
+    bindAll($('faction-modal-body'), 'data-ally-aidcap', (v) => {
+      const [partner, delta] = v.split('|');
+      const cur = global.SolomonHistorical.allyRequestSummary(strategicState, partner)?.aidCapMonthly || 0;
+      const r = global.SolomonHistorical.setAllyAidCap(strategicState, partner, cur + Number(delta));
+      factionNotice = r.ok ? '' : r.reason;
+      if (r.ok && addStratLog) addStratLog(`【同盟国支援】${global.SolomonHistorical.allyPartnerLabel(partner)}への支援上限を工作機械${r.aidCapMonthly}/月に設定しました。`, 'diplomacy');
       renderFactionModal(ctxObj);
     });
     openModal('faction-modal');

@@ -1158,7 +1158,9 @@
     const rawMul = global.SolomonTechTree?.industryProdMulOf?.(factions, base.owner);
     // 地上戦中は産業が半減する（占領直後の満額生産も戦闘継続中は抑える）
     const battleMul = base.groundBattle?.active ? 0.5 : 1;
-    const prodMul = (Number.isFinite(rawMul) ? Math.max(0, rawMul) : 1.0) * battleMul;
+    // 同盟国への要請の負担が積もると産出が細る（満州国は治安・産出へ跳ね返る。表示と実処理は同じ値）
+    const allyBurdenMul = Number.isFinite(base.allyBurdenFactor) ? Math.max(0.7, Math.min(1, base.allyBurdenFactor)) : 1;
+    const prodMul = (Number.isFinite(rawMul) ? Math.max(0, rawMul) : 1.0) * battleMul * allyBurdenMul;
     const ind = base.industry || {};
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     const addProducedStored = (k, amount) => {
@@ -1695,13 +1697,14 @@
       summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・資材約${Math.round(resRate * 100)}%返還）。` };
   }
 
-  function advanceQueueItems(queue, days) {
+  function advanceQueueItems(queue, days, speedFactorOf = null) {
     if (!Array.isArray(queue) || !queue.length) return [[], []];
     const done = [], active = [];
     const safeDays = Number.isFinite(days) ? Math.max(0, days) : 0;
     queue.forEach((job) => {
       if (!Number.isFinite(job.daysLeft)) job.daysLeft = Number.isFinite(job.totalDays) ? Math.max(0, job.totalDays) : 0;
-      job.daysLeft = Math.max(0, job.daysLeft - safeDays);
+      const speed = speedFactorOf ? Math.max(0.5, Math.min(2, speedFactorOf(job) || 1)) : 1;
+      job.daysLeft = Math.max(0, job.daysLeft - safeDays * speed);
       (job.daysLeft === 0 ? done : active).push(job);
     });
     return [done, active];
@@ -1871,7 +1874,12 @@
 
   function turnPhaseQueues(ctx) {
     const { strategicState, logi, world, shipApi, logs, days, dateInfo, playerSide } = ctx;
-    const [doneFacBuilds, remFacBuilds] = advanceQueueItems(strategicState.facilityQueue, days);
+    const [doneFacBuilds, remFacBuilds] = advanceQueueItems(strategicState.facilityQueue, days, (job) => {
+      // 同盟国への労働力要請: 受諾中はその国の工事（編成を除く）が速くなる
+      if (!['facility', 'baseExpansion', 'railwayConstruction', 'survey'].includes(job.kind)) return 1;
+      const mag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, job.owner, 'labor') || 0;
+      return 1 + 0.15 * mag;
+    });
     strategicState.facilityQueue = remFacBuilds;
     doneFacBuilds.forEach((job) => {
       const targetBase = (strategicState.bases || []).find((b) => b.id === job.baseId);

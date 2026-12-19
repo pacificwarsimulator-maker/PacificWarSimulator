@@ -2555,4 +2555,216 @@ try {
   }
 } catch (e) { check('基本操作回帰', false, e.stack); }
 
+
+console.log('[同盟国要請] 第1段階回帰');
+try {
+  const hist = globalThis.SolomonHistorical;
+  const econ = globalThis.SolomonStrategicEconomy;
+  const trade = globalThis.SolomonStrategicTrade;
+  const ai = globalThis.SolomonStrategicAI;
+  const mk = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    return st;
+  };
+
+  // 満州国（傀儡）: 通常・強いとも通り、重複要請は拒否、貿易上限と補充が上乗せされる
+  {
+    const st = mk();
+    const cap0 = trade.getTradeCap(st, 'MAN', 'coal');
+    const supply0 = trade.getTradeSupplyPerTurn(st, 'MAN', 'coal');
+    const outlook = hist.allyRequestOutlook(st, 'MAN', 'resource', 'normal');
+    const r = hist.issueAllyRequest(st, 'MAN', 'resource', 'normal', []);
+    check('要請: 満州国への資源供出（通常）が受諾され見込みが高い',
+      outlook.ok && outlook.outlook === '高い' && r.ok && r.result === 'accepted'
+      && hist.allyRequestEffect(st, 'MAN', 'resource') === 1,
+      JSON.stringify({ outlook, r }));
+    check('要請: 資源供出で貿易上限と輸出余力補充が上乗せされる',
+      trade.getTradeCap(st, 'MAN', 'coal') > cap0
+      && trade.getTradeSupplyPerTurn(st, 'MAN', 'coal') >= supply0,
+      JSON.stringify({ cap0, cap1: trade.getTradeCap(st, 'MAN', 'coal'), supply0 }));
+    check('要請: 進行中の同じ要請は重ねて出せない',
+      !hist.issueAllyRequest(st, 'MAN', 'resource', 'light', []).ok);
+    const w = hist.withdrawAllyRequest(st, 'MAN', 'resource', []);
+    check('要請: 取り下げでき、直後の再要請は間隔を空ける',
+      w.ok && hist.allyRequestEffect(st, 'MAN', 'resource') === 0
+      && !hist.issueAllyRequest(st, 'MAN', 'resource', 'light', []).ok);
+  }
+
+  // タイ: 同盟前は資源交渉のみ・強い要請は同盟後でも拒否・1944年以降は冷却
+  {
+    const st = mk();
+    check('要請: タイ同盟前は建設・労働力要請を出せない',
+      !hist.allyRequestEligibility(st, 'TH', 'construction').ok
+      && !hist.allyRequestEligibility(st, 'TH', 'labor').ok
+      && hist.allyRequestEligibility(st, 'TH', 'resource').ok);
+    hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
+    const normal = hist.issueAllyRequest(st, 'TH', 'resource', 'normal', []);
+    check('要請: タイ同盟後の資源供出（通常）が受諾される',
+      normal.ok && normal.result === 'accepted', JSON.stringify(normal));
+    const strong = hist.issueAllyRequest(st, 'TH', 'labor', 'strong', []);
+    check('要請: タイへの強い労働力要請は拒否され関係が下がる',
+      strong.ok && strong.result === 'rejected' && hist.relationValue(st, 'TH') < 5,
+      JSON.stringify(strong));
+    const st44 = mk();
+    st44.eraYear = 1944; st44.eraMonth = 8;
+    hist.setPair(st44, 'JP', 'TH', { alignment: 'ally', access: true });
+    const cooled = hist.issueAllyRequest(st44, 'TH', 'resource', 'normal', []);
+    check('要請: 1944年以降のタイは冷却して通常要請も通りにくい',
+      cooled.ok && cooled.result === 'rejected', JSON.stringify(cooled));
+    hist.setAllyAidCap(st44, 'TH', 120);
+    st44.currentTurn += 11; // 拒否後の間隔を空ける
+    const withAid = hist.issueAllyRequest(st44, 'TH', 'resource', 'normal', []);
+    check('要請: 供与を厚くするとタイの冷却が緩む（条件付き以上）',
+      withAid.ok && withAid.result !== 'rejected', JSON.stringify(withAid));
+  }
+
+  // 仏印: 進駐前は不可、使用権後は軽い要請が通り強い要請は摩擦で拒否
+  {
+    const st = mk();
+    check('要請: 仏印進駐前は要請を出せない',
+      !hist.allyRequestEligibility(st, 'FR', 'resource').ok);
+    hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
+    const light = hist.issueAllyRequest(st, 'FR', 'labor', 'light', []);
+    const strong = hist.issueAllyRequest(st, 'FR', 'resource', 'strong', []);
+    check('要請: 仏印は軽い労働力要請が通り、強い資源要請は拒否される',
+      light.ok && light.result === 'accepted' && strong.ok && strong.result === 'rejected',
+      JSON.stringify({ light, strong }));
+  }
+
+  // 期間失効・疲れ・負担（満州国の治安と産出への跳ね返り）
+  {
+    const st = mk();
+    hist.issueAllyRequest(st, 'MAN', 'resource', 'strong', []);
+    hist.issueAllyRequest(st, 'MAN', 'labor', 'strong', []);
+    const manBase = st.bases.find((b) => b.owner === 'MAN' && (b.prodPerTurn?.coal || 0) > 0)
+      || st.bases.find((b) => b.owner === 'MAN');
+    const sec0 = manBase.security ?? 70;
+    for (let i = 0; i < 25; i++) { st.currentTurn += 1; hist.processAllyRequests(st, []); }
+    const summary = hist.allyRequestSummary(st, 'MAN');
+    check('要請: 強い要請を続けると負担が積もり満州国の治安と産出係数が下がる',
+      summary.burden > 20 && (manBase.security ?? 70) < sec0
+      && (manBase.allyBurdenFactor || 1) < 1,
+      JSON.stringify({ burden: summary.burden, sec0, sec1: manBase.security, f: manBase.allyBurdenFactor }));
+    check('要請: 強い要請は60日で失効し間隔を空ける',
+      hist.allyRequestSummary(st, 'MAN').active.length === 0
+      && !hist.allyRequestEligibility(st, 'MAN', 'resource').ok);
+    st.currentTurn += 11;
+    check('要請: 失効から約30日空ければ再び出せる',
+      hist.allyRequestEligibility(st, 'MAN', 'resource').ok);
+  }
+
+  // 労働力要請: 同盟国の工事が速くなる（編成ジョブは対象外）
+  {
+    const st = mk();
+    hist.issueAllyRequest(st, 'MAN', 'labor', 'normal', []);
+    const manBase = st.bases.find((b) => b.owner === 'MAN');
+    st.facilityQueue.push({ id: 'ally_job1', kind: 'facility', baseId: manBase.id, owner: 'MAN',
+      facilityKey: 'steelWorks', label: '製鉄所', daysLeft: 30, totalDays: 30 });
+    // ターン進行のキュー処理と同じ速度係数で直接確かめる（advanceQueueItemsは非公開のため効果量で判定）
+    check('要請: 労働力要請の効果量が工事速度へ渡る',
+      hist.allyRequestEffect(st, 'MAN', 'labor') === 1);
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    check('要請: 工事キュー進行に労働力要請の速度係数が配線されている',
+      econSrc.includes("allyRequestEffect?.(strategicState, job.owner, 'labor')")
+      && econSrc.includes('allyBurdenFactor'));
+  }
+
+  // 供与上限: 既定60/月、消費は上限内だけ、月替わりで回復
+  {
+    const st = mk();
+    const s0 = hist.allyRequestSummary(st, 'TH');
+    check('供与上限: 既定値は控えめな60/月',
+      s0.aidCapMonthly === 60 && s0.aidRemaining === 60, JSON.stringify(s0));
+    check('供与上限: 上限内の消費だけ記録される',
+      hist.consumeAllyAid(st, 'TH', 30).ok && hist.consumeAllyAid(st, 'TH', 30).ok
+      && !hist.consumeAllyAid(st, 'TH', 30).ok
+      && hist.allyAidRemaining(st, 'TH') === 0);
+    st.eraMonth += 1;
+    check('供与上限: 月が替わると供与枠が回復する',
+      hist.allyAidRemaining(st, 'TH') === 60);
+    check('供与上限: 設定は30刻みで0〜300に収まる',
+      hist.setAllyAidCap(st, 'TH', 45).aidCapMonthly === 60
+      && hist.setAllyAidCap(st, 'TH', 9999).aidCapMonthly === 300
+      && hist.setAllyAidCap(st, 'TH', -50).aidCapMonthly === 0);
+  }
+
+  // 無断消費の解消: 上限0では日本の工作機械が減らず、供与が止まる
+  {
+    const st = mk();
+    st.eraYear = 1942; st.eraMonth = 2;
+    hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.setPair(st, 'TH', 'US', { alignment: 'hostile', war: true });
+    hist.setPair(st, 'JP', 'US', { alignment: 'hostile', war: true });
+    st.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = Math.max(b.machineTools || 0, 200); });
+    const jpTools = () => st.bases.filter((b) => b.owner === 'JP')
+      .reduce((a, b) => a + (b.machineTools || 0), 0);
+    hist.setAllyAidCap(st, 'TH', 0);
+    if (!st.importReplenishment) st.importReplenishment = {};
+    st.importReplenishment.TH = { credit: 1.5, totalAircraft: 0, totalEquipment: 0, lastSupplier: null };
+    const before = jpTools();
+    const blocked = ai.runImportedReplenishment(st, 'TH');
+    check('供与上限: 上限0では日本の工作機械が無断消費されず供与が止まる',
+      jpTools() === before && (blocked?.delivered || 0) === 0 && blocked?.reason === 'aidCap',
+      JSON.stringify(blocked));
+    hist.setAllyAidCap(st, 'TH', 60);
+    let delivered = 0;
+    for (let i = 0; i < 10 && delivered === 0; i++) {
+      st.importReplenishment.TH.credit = 1.5;
+      delivered = ai.runImportedReplenishment(st, 'TH')?.delivered || 0;
+    }
+    check('供与上限: 上限内では供与が届き工作機械30が上限勘定で消費される',
+      delivered > 0 && jpTools() === before - 30
+      && hist.allyRequestSummary(st, 'TH').aidUsed === 30,
+      JSON.stringify({ delivered, before, after: jpTools() }));
+  }
+
+  // 旧セーブ互換: 要請フィールドなしで既定値補完、改竄値はクランプ、往復で保持
+  {
+    const st = mk();
+    hist.issueAllyRequest(st, 'MAN', 'construction', 'normal', []);
+    hist.setAllyAidCap(st, 'TH', 90);
+    const saved = JSON.parse(econ.exportStrategicSaveData(st));
+    check('要請セーブ: 形式v3のまま要請状態が保存される',
+      saved.saveFormatVersion === 3
+      && saved.historical.diplomacyPairs['JP-MAN'].allyRequest.active.length === 1);
+    const back = econ.importStrategicSaveData(JSON.stringify(saved));
+    check('要請セーブ: 読込後も進行中要請と供与上限が保持される',
+      hist.allyRequestSummary(back, 'MAN').active.length === 1
+      && hist.allyRequestSummary(back, 'TH').aidCapMonthly === 90);
+    const old = JSON.parse(econ.exportStrategicSaveData(mk()));
+    Object.values(old.historical.diplomacyPairs).forEach((p) => { delete p.allyRequest; });
+    const backOld = econ.importStrategicSaveData(JSON.stringify(old));
+    check('要請セーブ: 旧セーブは要請なし・供与上限既定で補完される',
+      hist.allyRequestSummary(backOld, 'MAN').active.length === 0
+      && hist.allyRequestSummary(backOld, 'TH').aidCapMonthly === 60);
+    const tampered = JSON.parse(econ.exportStrategicSaveData(mk()));
+    tampered.historical.diplomacyPairs['JP-MAN'].allyRequest = {
+      fatigue: 9999, burden: -50, aidCapMonthly: 99999, aidUsed: 99999,
+      active: [{ category: 'resource', strength: 'strong', acceptedLevel: 99, remainingDays: 9999, totalDays: 9999 },
+        { category: 'resource', strength: 'light', remainingDays: 10 },
+        { category: 'bogus', strength: 'light', remainingDays: 10 }],
+      cooldownUntilTurn: { resource: 'x', bogus: 5 }
+    };
+    const backT = econ.importStrategicSaveData(JSON.stringify(tampered));
+    const sumT = hist.allyRequestSummary(backT, 'MAN');
+    check('要請セーブ: 改竄値はクランプされ不正な要請は除去される',
+      sumT.aidCapMonthly === 300 && sumT.active.length === 1
+      && sumT.active[0].remainingDays <= 90 && sumT.active[0].acceptedLevel === 1,
+      JSON.stringify(sumT));
+  }
+
+  // UI配線: 外交画面に要請ボタン・強さ・供与上限・取り下げがある
+  {
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('要請UI: 要請・強さ・取り下げ・供与上限のボタンとバインドがある',
+      modalSrc.includes('data-ally-request=') && modalSrc.includes("bindAll($('faction-modal-body'), 'data-ally-request'")
+      && modalSrc.includes('data-ally-strength=') && modalSrc.includes('data-ally-withdraw=')
+      && modalSrc.includes('data-ally-aidcap=') && modalSrc.includes('受諾の見込み'));
+    const wiki = globalThis.SolomonWiki;
+    check('要請UI: wikiに同盟国への要請項目がある',
+      wiki.ENTRIES.some((e) => e.id === 'ally-requests'));
+  }
+} catch (e) { check('同盟国要請回帰', false, e.stack); }
+
 };

@@ -401,6 +401,13 @@ module.exports = async (ctx) => {
       $('faction-modal-body').innerHTML.includes('国家配分') && $('faction-modal-body').innerHTML.includes('data-alloc=')
       && $('faction-modal-body').innerHTML.includes('data-trade='),
       $('faction-modal-body').innerHTML.slice(0, 160));
+    check('UI外交画面: 満州国・タイ・仏印カードに要請と支援上限が出て、他国には出ない',
+      $('faction-modal-body').innerHTML.includes('data-ally-request="MAN|resource"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-request="TH|resource"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-request="FR|resource"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-aidcap="TH|30"')
+      && $('faction-modal-body').innerHTML.includes('受諾の見込み')
+      && !$('faction-modal-body').innerHTML.includes('data-ally-request="US|'));
     $('btn-open-tech').click();
     collect($('tech-modal-body').innerHTML);
     check('UI技術画面: ヘッダーから開いて技術ツリーが描画される',

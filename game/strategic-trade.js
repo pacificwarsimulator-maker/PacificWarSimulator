@@ -187,8 +187,10 @@
     const grossSupply = baseCap * outputFactor + referenceDemand;
     const excessDemand = Math.max(0, domesticDemand - referenceDemand) * EXCESS_DEMAND_FACTOR;
     // 補充の下限も残存領土で絞る（全土占領後に下限分が湧き続けないように）
-    const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * 1.15,
-      grossSupply - referenceDemand - passThrough * excessDemand));
+    // 同盟国への資源供出要請: 受諾中は輸出余力の補充が上乗せされる（相手の負担は要請側で蓄積）
+    const allyResourceMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0;
+    const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * (1.15 + 0.3 * allyResourceMag),
+      (grossSupply - referenceDemand - passThrough * excessDemand) * (1 + 0.18 * allyResourceMag)));
     return {
       supplyPerTurn: Math.round(supply), grossSupply: Math.round(grossSupply),
       domesticDemand: Math.round(domesticDemand), referenceDemand, demandMultiplier
@@ -276,7 +278,8 @@
     // 外交ペア基準の貿易優遇: 同盟・共同交戦は上限+15%、敵対は-30%（1935年の米英蘭豪は中立=等倍）
     const alignment = global.SolomonHistorical?.pair?.(strategicState, playerSide, partner)?.alignment;
     const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : alignment === 'vichy' ? 0.45 : 1;
-    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
+    const allyResourceMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0;
+    return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (1 + 0.15 * allyResourceMag) * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {
     const owner = strategicState.playerSide || 'JP';

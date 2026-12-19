@@ -934,6 +934,12 @@
     const targetBases = ownBases
       .filter((b) => (b.cement || 0) >= cementNeed && (b.iron || 0) >= ironNeed)
       .sort((a, b) => {
+        const allyMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, side, 'construction') || 0;
+        if (allyMag > 0) {
+          const pref = { MAN: ['steelWorks', 'ironMine', 'coalMine'], TH: ['civilianFactory', 'cementPlant'], FR: ['cementPlant', 'civilianFactory'] }[side] || [];
+          const has = (base) => pref.some((fk) => (base.industry?.[fk] || 0) > 0) ? 1 : 0;
+          if (has(a) !== has(b)) return has(b) - has(a);
+        }
         const aShort = Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(a, strategicState.factions).industryStatus : (a.industryStatus || {})).some((st) => st?.shortageKey) ? 1 : 0;
         const bShort = Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(b, strategicState.factions).industryStatus : (b.industryStatus || {})).some((st) => st?.shortageKey) ? 1 : 0;
         if (aShort !== bShort) return bShort - aShort;
@@ -941,6 +947,13 @@
       })
       .slice(0, 3); // 候補なし拠点で詰まらないよう上位3件まで順に試す
 
+    // 同盟国への建設優先要請: 受諾中は希望施設を候補の先頭へ寄せる（AIの実行経路は変えない）
+    const allyConstructionMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, side, 'construction') || 0;
+    const allyPreferred = allyConstructionMag > 0
+      ? ({ MAN: ['steelWorks', 'ironMine', 'coalMine', 'militaryFactory'],
+           TH: ['civilianFactory', 'cementPlant', 'militaryFactory'],
+           FR: ['cementPlant', 'civilianFactory', 'steelWorks'] }[side] || [])
+      : [];
     for (const targetBase of targetBases) {
       const ind = targetBase.industry || {};
       const candidates = [];
@@ -953,6 +966,13 @@
       if ((targetBase.ironOre || 0) > 400 && (ind.steelWorks || 0) < 4) candidates.push('steelWorks');
       if ((ind.militaryFactory || 0) < 4 && (targetBase.tier || 2) <= 2) candidates.push('militaryFactory');
       if ((ind.civilianFactory || 0) < 3 && (targetBase.tier || 2) <= 2) candidates.push('civilianFactory');
+      if (allyPreferred.length) {
+        const rank = (fk) => { const i = allyPreferred.indexOf(fk); return i < 0 ? 99 : i; };
+        candidates.sort((a, b) => rank(a) - rank(b));
+        // 希望施設が候補に無い拠点でも、増築可能なら先頭へ足す（要請が空振りしないように）
+        const missing = allyPreferred.filter((fk) => !candidates.includes(fk) && (ind[fk] || 0) > 0);
+        candidates.unshift(...missing);
+      }
       let started = false;
       for (const fk of candidates) {
         const r = econ.startFacilityConstruction?.(strategicState, targetBase, fk);
@@ -1524,17 +1544,28 @@
     if (shippingMul <= 0) return { side, factor: 0, delivered: 0, reason: 'noShipping' };
 
     // 供給国は原資（プール/備蓄）が実在する候補から選ぶ。枯渇した供給国では継続しない。
-    const scored = suppliers.filter((supplier) => supplier !== (strategicState.playerSide || 'JP')
+    const playerSide = strategicState.playerSide || 'JP';
+    const scored = suppliers.filter((supplier) => supplier !== playerSide
       || global.SolomonHistorical?.isAlliedPair?.(side, supplier, strategicState)).map((supplier) => ({ // プレイヤー国は同盟供与の場合のみ原資を引く
       supplier,
       factor: importSupplyFactor(strategicState, side, supplier),
-      stock: supplierMachineToolStock(strategicState, supplier).stock
-    })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST
+      stock: supplierMachineToolStock(strategicState, supplier).stock,
+      // プレイヤーの工作機械は外交画面で設定した供与上限の範囲内だけ消費する（無断消費の解消）
+      aidRemaining: supplier === playerSide
+        ? (global.SolomonHistorical?.allyAidRemaining?.(strategicState, side) ?? 0) : Infinity
+    })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST && x.aidRemaining >= IMPORT_POOL_COST
       // 英国供与は東洋配分原資の工作機械も同じ勘定から引くため、枯渇時は供与元になれない
       && (x.supplier !== 'UK'
         || (ensureUkOffmap(strategicState)?.stock?.machineTools || 0) >= UK_OFFMAP.supplyAidMachineTools))
       .sort((a, b) => b.factor - a.factor);
-    if (!scored.length) return { side, factor: 0, delivered: 0, reason: 'noSupplierStock' };
+    if (!scored.length) {
+      const aidBlocked = suppliers.includes(playerSide)
+        && global.SolomonHistorical?.isAlliedPair?.(side, playerSide, strategicState)
+        && importSupplyFactor(strategicState, side, playerSide) > 0
+        && supplierMachineToolStock(strategicState, playerSide).stock >= IMPORT_POOL_COST
+        && (global.SolomonHistorical?.allyAidRemaining?.(strategicState, side) ?? 0) < IMPORT_POOL_COST;
+      return { side, factor: 0, delivered: 0, reason: aidBlocked ? 'aidCap' : 'noSupplierStock' };
+    }
     const { supplier, factor } = scored[0];
     // 原資が薄いほど減衰（30で0.5倍、60以上で等倍）
     const poolMul = Math.min(1, 0.5 + scored[0].stock / 120);
@@ -1598,6 +1629,11 @@
     rec.totalAircraft += delivered;
     rec.lastSupplier = supplier;
     consumeSupplierMachineTools(strategicState, supplier, IMPORT_POOL_COST);
+    let aidConsumed = 0;
+    if (supplier === playerSide) {
+      const aid = global.SolomonHistorical?.consumeAllyAid?.(strategicState, side, IMPORT_POOL_COST);
+      aidConsumed = aid?.ok ? IMPORT_POOL_COST : 0;
+    }
     if (supplier === 'UK') {
       // 統合勘定: 供与の工作機械は東洋補充・商船建造と同じ原資プールからも引く
       const o = ensureUkOffmap(strategicState);
@@ -1665,7 +1701,7 @@
       rec.totalEquipmentPooled = (rec.totalEquipmentPooled || 0) + surplus;
     }
     getEcon().syncBaseFuelTotal?.(target);
-    return { side, supplier, factor, credit: rec.credit, delivered, equipmentDelivered, baseId: target.id, airKey: pick.airKey };
+    return { side, supplier, factor, credit: rec.credit, delivered, equipmentDelivered, baseId: target.id, airKey: pick.airKey, aidConsumed };
   }
 
   // 4. AIの単艦新造艦統合＆艦隊戦略移動
@@ -2424,7 +2460,18 @@
       const industryActive = isMobilizing || alliedWithPlayer;
 
       // 輸入・供与補充は平時から細く続く（動員前でも減耗のみにしない）
-      runImportedReplenishment(strategicState, side);
+      const importRes = runImportedReplenishment(strategicState, side);
+      if (importRes?.aidConsumed > 0) {
+        const summary = global.SolomonHistorical?.allyRequestSummary?.(strategicState, side);
+        logs.push(`【同盟国支援】${global.SolomonHistorical?.allyPartnerLabel?.(side) || side}への航空機・装備供与のため、工作機械${importRes.aidConsumed}を供与しました（今月の供与 ${summary?.aidUsed ?? importRes.aidConsumed}／上限${summary?.aidCapMonthly ?? '-'}）。上限は外交画面で変更できます。`);
+      } else if (importRes?.reason === 'aidCap') {
+        const rec = global.SolomonHistorical?.ensureAllyRequest?.(strategicState, side);
+        const monthKey = eraYear * 12 + eraMonth;
+        if (rec && rec.aidCapNotifiedMonth !== monthKey) {
+          rec.aidCapNotifiedMonth = monthKey;
+          logs.push(`【同盟国支援】${global.SolomonHistorical?.allyPartnerLabel?.(side) || side}への供与は、今月の支援上限に達したため止まっています。外交画面で上限を上げると再開します。`);
+        }
+      }
       // 動員前でも既存プールの配備は行う。発注は動員後（または交戦中）のみ。
       runAiMilitaryProduction(strategicState, side, atWar, isMobilizing);
       runAiAbstractProduction(strategicState, side, atWar, isMobilizing);

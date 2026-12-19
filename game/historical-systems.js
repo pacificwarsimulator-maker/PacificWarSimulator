@@ -636,7 +636,7 @@ FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(sh
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
-Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);});
+Object.values(h.diplomacyPairs).forEach(p=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);if(p.allyRequest!==undefined)p.allyRequest=normalizeAllyRequestRecord(p.allyRequest);});
 importLegacyDiplomacyMirrors(state,h);
 // 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
 // 旧仕様の一括 ally/hostile が残っていれば年代既定へ寄せる。交戦中ペアと、判断イベントで
@@ -773,6 +773,208 @@ return v;
 function changeRelation(state,partner,delta) {
 return setRelationValue(state,partner,relationValue(state,partner)+delta);
 }
+// === 同盟国への要請 第1段階（2026-12-19、docs/ally-requests-design-2026-12-19.md） ===
+// 要請は命令ではなく、同盟国AIの優先順位と資源配分への働きかけ。状態は外交ペア
+// （diplomacyPairs）配下の allyRequest に置き、セーブ形式v3のまま旧セーブでは
+// 「要請なし・供与上限は控えめな既定値」で補完する。
+const ALLY_REQUEST_PARTNERS=['MAN','TH','FR'];
+const ALLY_REQUEST_CATEGORIES={
+resource:{label:'資源の供出を増やす',burdenWeight:1.15},
+construction:{label:'建設の優先順位を傾ける',burdenWeight:0.8},
+labor:{label:'労働力と警備の協力を求める',burdenWeight:1.35}};
+const ALLY_REQUEST_STRENGTHS={
+light:{label:'軽い',magnitude:0.6,days:90,fatigue:6,scorePenalty:0},
+normal:{label:'通常',magnitude:1,days:90,fatigue:12,scorePenalty:12},
+strong:{label:'強い',magnitude:1.6,days:60,fatigue:22,scorePenalty:26}};
+const ALLY_AID_CAP_DEFAULT=60; // 工作機械/月。1回の輸入補充供与30の2回分（控えめな既定値）
+const ALLY_AID_CAP_MAX=300;
+const allyPartnerLabel=(partner)=>({MAN:'満州国',TH:'タイ',FR:'仏印'}[partner]||global.SolomonLogistics?.ownerLabel?.(partner)||partner);
+const allyCategoryDetail=(partner,category)=>{
+if(category==='resource')return partner==='MAN'?'鉄鉱石・石炭・糧食などの出荷を優先してもらいます。貿易契約で輸入している品目に効きます。'
+:partner==='TH'?'米（糧食）の出荷を優先してもらいます。貿易契約で輸入している品目に効きます。'
+:'鉄鉱石・米（糧食）などの出荷を優先してもらいます。貿易契約で輸入している品目に効きます。';
+if(category==='construction')return partner==='MAN'?'製鉄・炭鉱など重工業の建設を優先してもらいます。'
+:partner==='TH'?'工場など産業施設の建設を優先してもらいます。'
+:'産業施設の整備を優先してもらいます。';
+return '工事への労務提供と警備の肩代わりを求めます。工事は速くなりますが、徴発が過ぎると反発を招きます。';};
+function normalizeAllyRequestRecord(rec){
+const out=(rec&&typeof rec==='object'&&!Array.isArray(rec))?rec:{};
+out.fatigue=clamp(Number.isFinite(out.fatigue)?out.fatigue:0,0,100);
+out.burden=clamp(Number.isFinite(out.burden)?out.burden:0,0,100);
+out.aidCapMonthly=clamp(Number.isFinite(out.aidCapMonthly)?Math.round(out.aidCapMonthly/30)*30:ALLY_AID_CAP_DEFAULT,0,ALLY_AID_CAP_MAX);
+out.aidUsed=clamp(Number.isFinite(out.aidUsed)?out.aidUsed:0,0,ALLY_AID_CAP_MAX);
+out.aidMonthKey=Number.isFinite(out.aidMonthKey)?Math.round(out.aidMonthKey):0;
+out.aidCapNotifiedMonth=Number.isFinite(out.aidCapNotifiedMonth)?Math.round(out.aidCapNotifiedMonth):0;
+const seen=new Set();
+out.active=(Array.isArray(out.active)?out.active:[]).filter(r=>{
+if(!r||typeof r!=='object'||seen.has(r.category))return false;
+if(!ALLY_REQUEST_CATEGORIES[r.category]||!ALLY_REQUEST_STRENGTHS[r.strength])return false;
+seen.add(r.category);
+r.acceptedLevel=clamp(Number.isFinite(r.acceptedLevel)?r.acceptedLevel:1,0.5,1);
+r.totalDays=clamp(Number.isFinite(r.totalDays)?r.totalDays:ALLY_REQUEST_STRENGTHS[r.strength].days,1,90);
+r.remainingDays=clamp(Number.isFinite(r.remainingDays)?r.remainingDays:r.totalDays,0,90);
+r.startedTurn=Number.isFinite(r.startedTurn)?Math.max(1,Math.round(r.startedTurn)):1;
+return r.remainingDays>0;});
+if(!out.cooldownUntilTurn||typeof out.cooldownUntilTurn!=='object'||Array.isArray(out.cooldownUntilTurn))out.cooldownUntilTurn={};
+Object.keys(out.cooldownUntilTurn).forEach(k=>{
+if(!ALLY_REQUEST_CATEGORIES[k]||!Number.isFinite(out.cooldownUntilTurn[k]))delete out.cooldownUntilTurn[k];
+else out.cooldownUntilTurn[k]=clamp(Math.round(out.cooldownUntilTurn[k]),0,100000);});
+return out;}
+function ensureAllyRequest(state,partner){
+if(!state||!partner)return null;
+const player=state.playerSide||'JP';
+const p=pair(state,player,partner);
+if(!p||typeof p!=='object')return null;
+p.allyRequest=normalizeAllyRequestRecord(p.allyRequest);
+const monthKey=(state.eraYear||1935)*12+(state.eraMonth||1);
+if(p.allyRequest.aidMonthKey!==monthKey){p.allyRequest.aidMonthKey=monthKey;p.allyRequest.aidUsed=0;}
+return p.allyRequest;}
+function allyRequestEligibility(state,partner,category){
+const player=state?.playerSide||'JP';
+if(!ALLY_REQUEST_PARTNERS.includes(partner))return{ok:false,reason:'この国への要請はまだ用意されていません。'};
+if(!ALLY_REQUEST_CATEGORIES[category])return{ok:false,reason:'要請の内容を選んでください。'};
+const p=pair(state,player,partner),rec=ensureAllyRequest(state,partner);
+if(p.war)return{ok:false,reason:'交戦中の相手には要請を出せません。'};
+if(partner==='MAN'&&p.alignment!=='puppet')return{ok:false,reason:'満州国との関係が変わっているため、要請を出せません。'};
+if(partner==='TH'&&p.alignment!=='ally'&&category!=='resource')
+return{ok:false,reason:'同盟が成立していないため、この要請は出せません。同盟前は資源の交渉のみです。'};
+if(partner==='FR'&&!(p.alignment==='vichy'||p.access))
+return{ok:false,reason:'仏印へ進駐して使用権を得ていないため、要請を出せません。'};
+if(rec.active.some(r=>r.category===category))
+return{ok:false,reason:'同じ内容の要請がすでに進行中です。終わるか取り下げるまで待ってください。'};
+const cooldown=rec.cooldownUntilTurn[category]||0,turn=state.currentTurn||1;
+if(cooldown>turn)return{ok:false,reason:`前回の要請から間隔を空けています。あと約${(cooldown-turn)*3}日お待ちください。`};
+return{ok:true,reason:'',pair:p,rec};}
+function allyRequestScore(state,partner,category,strength){
+const player=state?.playerSide||'JP',p=pair(state,player,partner),rec=ensureAllyRequest(state,partner);
+const st=ALLY_REQUEST_STRENGTHS[strength]||ALLY_REQUEST_STRENGTHS.normal;
+const form=p.alignment==='puppet'?{base:78,sensitivity:0.5}
+:p.alignment==='ally'?{base:66,sensitivity:1}
+:(p.alignment==='vichy'||p.access)?{base:58,sensitivity:1.3}
+:{base:38,sensitivity:1.2};
+let score=form.base+(Number.isFinite(p.relation)?p.relation:0)*0.25;
+const reasons=[];
+// 共通の敵がいる場合は協力の理由が強くなる
+const commonEnemy=FACTIONS.some(o=>o!==player&&o!==partner&&isWarPair(player,o,state)&&isWarPair(partner,o,state));
+if(commonEnemy){score+=8;reasons.push('共通の敵と戦っているため、協力の理由があります');}
+score-=st.scorePenalty*form.sensitivity;
+if(strength==='strong')reasons.push('強い要請は相手の負担が大きくなります');
+score-=rec.fatigue*0.7;
+if(rec.fatigue>=25)reasons.push('要請が続いており、相手に疲れが見えます');
+score-=rec.burden*0.18;
+if(rec.burden>=40)reasons.push('これまでの負担が積み重なっています');
+// タイは1944年の政変以降、史実どおり冷却して通りにくくなる
+const year=state.eraYear||1935;
+if(partner==='TH'&&p.alignment==='ally'&&year>=1944){score-=year>=1945?26:18;reasons.push('国内情勢の変化で、日本への協力に慎重になっています');}
+// 見返り（供与上限を厚くしている）はタイの冷却を緩める
+if(partner==='TH'&&rec.aidCapMonthly>=90){score+=6;reasons.push('こちらからの支援が見込めるため、前向きです');}
+if(partner==='FR'&&strength==='strong'){score-=10;reasons.push('使用権の範囲を超える強い要請は、仏印側の反発を招きます');}
+return{score:Math.round(clamp(score,0,100)),reasons,rec,pair:p};}
+function allyRequestOutlook(state,partner,category,strength){
+const elig=allyRequestEligibility(state,partner,category);
+if(!elig.ok)return{ok:false,reason:elig.reason,outlook:'出せません'};
+const{score,reasons}=allyRequestScore(state,partner,category,strength);
+return{ok:true,score,outlook:score>=70?'高い':score>=50?'中くらい':'低い',reasons};}
+function issueAllyRequest(state,partner,category,strength='normal',logs=[]){
+const elig=allyRequestEligibility(state,partner,category);
+if(!elig.ok)return{ok:false,reason:elig.reason};
+const st=ALLY_REQUEST_STRENGTHS[strength];
+if(!st)return{ok:false,reason:'要請の強さを選んでください。'};
+const{score,reasons,rec}=allyRequestScore(state,partner,category,strength);
+const label=allyPartnerLabel(partner),catLabel=ALLY_REQUEST_CATEGORIES[category].label;
+rec.fatigue=clamp(rec.fatigue+st.fatigue*(score>=55?1:score>=38?0.7:0.4),0,100);
+if(score<38){
+rec.cooldownUntilTurn[category]=(state.currentTurn||1)+10;
+if(partner!=='MAN')changeRelation(state,partner,strength==='strong'?-5:-3);
+const reason=reasons[reasons.length-1]||'国内事情により、今は応じられないとの回答です';
+logs.push(`${label}へ「${catLabel}」（${st.label}）を求めましたが、断られました。${reason}。`);
+return{ok:true,result:'rejected',score,reason};}
+const acceptedLevel=score>=55?1:0.5;
+rec.active.push({category,strength,acceptedLevel,remainingDays:st.days,totalDays:st.days,startedTurn:state.currentTurn||1});
+if(acceptedLevel<1){
+logs.push(`${label}へ「${catLabel}」（${st.label}）を求め、弱い形なら可能との条件付きで受け入れられました。効果と負担は半分です。不要なら外交画面から取り下げられます。`);
+return{ok:true,result:'conditional',score,acceptedLevel,days:st.days};}
+logs.push(`${label}へ「${catLabel}」（${st.label}）を求め、受け入れられました。約${st.days}日間、相手の優先順位が傾きます。`);
+return{ok:true,result:'accepted',score,acceptedLevel,days:st.days};}
+function withdrawAllyRequest(state,partner,category,logs=[]){
+const rec=ensureAllyRequest(state,partner);
+if(!rec)return{ok:false,reason:'要請の相手国を選んでください。'};
+const idx=rec.active.findIndex(r=>r.category===category);
+if(idx<0)return{ok:false,reason:'進行中の要請がありません。'};
+const[removed]=rec.active.splice(idx,1);
+rec.cooldownUntilTurn[category]=(state.currentTurn||1)+10;
+// 受諾直後の取り下げは振り回しとして関係をわずかに損なう（満州国は除く）
+const ageDays=removed.totalDays-removed.remainingDays;
+if(ageDays<15&&partner!=='MAN')changeRelation(state,partner,-2);
+logs.push(`${allyPartnerLabel(partner)}への「${ALLY_REQUEST_CATEGORIES[category].label}」を取り下げました。`);
+return{ok:true};}
+function setAllyAidCap(state,partner,capMonthly){
+const rec=ensureAllyRequest(state,partner);
+if(!rec||!Number.isFinite(capMonthly))return{ok:false,reason:'支援の上限を入力してください。'};
+rec.aidCapMonthly=clamp(Math.round(capMonthly/30)*30,0,ALLY_AID_CAP_MAX);
+return{ok:true,aidCapMonthly:rec.aidCapMonthly,aidUsed:rec.aidUsed,aidRemaining:Math.max(0,rec.aidCapMonthly-rec.aidUsed)};}
+function allyAidRemaining(state,partner){
+const rec=ensureAllyRequest(state,partner);
+return rec?Math.max(0,rec.aidCapMonthly-rec.aidUsed):0;}
+// プレイヤーの工作機械が消費されるのは供与上限の範囲内だけ。消費できたら記録する。
+function consumeAllyAid(state,partner,amount){
+const rec=ensureAllyRequest(state,partner);
+if(!rec||!(amount>0))return{ok:false,reason:'供与の相手国を選んでください。'};
+if(rec.aidUsed+amount>rec.aidCapMonthly)return{ok:false,reason:'支援の上限に達しています。',aidCapMonthly:rec.aidCapMonthly,aidUsed:rec.aidUsed};
+rec.aidUsed+=amount;
+return{ok:true,aidCapMonthly:rec.aidCapMonthly,aidUsed:rec.aidUsed,aidRemaining:rec.aidCapMonthly-rec.aidUsed};}
+function allyRequestEffect(state,partner,category){
+const rec=ensureAllyRequest(state,partner);
+const active=rec?.active.find(r=>r.category===category);
+if(!active)return 0;
+return (ALLY_REQUEST_STRENGTHS[active.strength]?.magnitude||1)*active.acceptedLevel;}
+function allyRequestSummary(state,partner){
+const rec=ensureAllyRequest(state,partner);
+if(!rec)return null;
+const burdenLabel=rec.burden>=55?'重い':rec.burden>=28?'中くらい':'軽い';
+return{active:rec.active.map(r=>({category:r.category,label:ALLY_REQUEST_CATEGORIES[r.category].label,
+strength:r.strength,strengthLabel:ALLY_REQUEST_STRENGTHS[r.strength].label,
+acceptedLevel:r.acceptedLevel,remainingDays:Math.ceil(r.remainingDays)})),
+fatigueLabel:rec.fatigue>=45?'かなり疲れている':rec.fatigue>=22?'疲れが見える':'問題なし',
+burden:rec.burden,burdenLabel,aidCapMonthly:rec.aidCapMonthly,aidUsed:rec.aidUsed,
+aidRemaining:Math.max(0,rec.aidCapMonthly-rec.aidUsed)};}
+function processAllyRequests(state,logs=[]){
+if(!state)return;
+const days=Number.isFinite(state.strategicTurnDays)?Math.max(1,state.strategicTurnDays):3;
+const turnScale=days/3;
+ALLY_REQUEST_PARTNERS.forEach(partner=>{
+const rec=ensureAllyRequest(state,partner);
+if(!rec)return;
+rec.fatigue=clamp(rec.fatigue-0.3*turnScale,0,100);
+let burdenAdd=0,magnitudeSum=0;
+rec.active=rec.active.filter(r=>{
+r.remainingDays-=days;
+burdenAdd+=ALLY_REQUEST_CATEGORIES[r.category].burdenWeight
+*(ALLY_REQUEST_STRENGTHS[r.strength]?.magnitude||1)*r.acceptedLevel*turnScale;
+magnitudeSum+=(ALLY_REQUEST_STRENGTHS[r.strength]?.magnitude||1)*r.acceptedLevel;
+if(r.remainingDays>0)return true;
+rec.cooldownUntilTurn[r.category]=(state.currentTurn||1)+10;
+logs.push(`${allyPartnerLabel(partner)}への「${ALLY_REQUEST_CATEGORIES[r.category].label}」の期間が終わりました。同じ内容は約30日空けてから再び求められます。`);
+return false;});
+rec.burden=clamp(rec.burden+burdenAdd-(rec.active.length?0.05:0.22)*turnScale,0,100);
+// 負担は治安と産出に跳ね返る。満州国は関係値ではなく治安・産出で受ける（推し案）。
+const burdenFactor=partner==='MAN'?1-Math.min(0.18,rec.burden*0.0018):1-Math.min(0.10,rec.burden*0.001);
+(state.bases||[]).filter(b=>b.owner===partner).forEach(b=>{
+b.allyBurdenFactor=Number(burdenFactor.toFixed(3));
+if(partner==='MAN'){
+b.security=clamp((b.security??70)-(rec.burden/100*0.12+magnitudeSum*0.03)*turnScale,5,95);
+b.occupationResistance=clamp(100-b.security,5,95);
+}else if(partner==='FR'&&magnitudeSum>0){
+b.security=clamp((b.security??70)-(rec.burden/100*0.08)*turnScale,20,95);
+}else if(partner==='TH'){
+const labor=allyRequestEffect(state,partner,'labor');
+if(labor>0)b.security=clamp((b.security??70)+(labor>=1.6?-0.04:0.03)*turnScale,20,95);
+}});
+// タイの冷却と仏印の摩擦は関係値に現れる。供与を厚くするとタイの冷却は緩む。
+if(partner==='TH'&&rec.burden>35){
+changeRelation(state,partner,-((rec.burden-35)/100*0.25-(rec.aidCapMonthly>=90?0.05:0))*turnScale);}
+if(partner==='FR'&&rec.burden>25){
+changeRelation(state,partner,-((rec.burden-25)/100*0.2)*turnScale);}});}
 function embargoMultiplier(state,partner,resourceKey) {
 const h=ensureHistoricalSystems(state), level=h.embargo[partner]||0;
 const year=state.eraYear||1935, month=state.eraMonth||1;
@@ -1402,7 +1604,9 @@ const h=ensureHistoricalSystems(state);
 (state.bases||[]).forEach((base)=>{
 if (!['JP','MAN'].includes(base.owner)) return;
 if (!['zone_home_islands','zone_sea_of_japan','zone_yellow_sea','zone_kurils','zone_manchuria','zone_east_china_sea'].includes(base.zoneId)) return;
-if ((base.security??70)>=70) return;
+// 要請の負担が積もった満州国は治安の回復上限そのものが下がる（搾れば実りが細る）
+const allyCeiling=base.owner==='MAN'?70-(ensureAllyRequest(state,'MAN')?.burden||0)*0.25:70;
+if ((base.security??70)>=allyCeiling) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0);
 base.security=clamp((base.security??38)+(garrison>=3000?0.6:garrison>=1000?0.35:0.15),5,85);
 base.occupationResistance=clamp(100-base.security,5,95);
@@ -2871,6 +3075,7 @@ processAllocationDrift(state);
 processShipping(state,logs);
 processMobilization(state,logs);
 processChina(state,logs);
+processAllyRequests(state,logs);
 processRailStock(state,logs);
 processRailways(state,logs);
 processGarrisonGrowth(state,logs);
@@ -2911,6 +3116,10 @@ decisionStatus,
 decisionRetryTurns,
 DECISIONS,
 processHistoricalSystems,
+ALLY_REQUEST_PARTNERS,ALLY_REQUEST_CATEGORIES,ALLY_REQUEST_STRENGTHS,ALLY_AID_CAP_DEFAULT,
+allyCategoryDetail,allyPartnerLabel,ensureAllyRequest,allyRequestEligibility,allyRequestOutlook,
+issueAllyRequest,withdrawAllyRequest,setAllyAidCap,allyAidRemaining,consumeAllyAid,
+allyRequestEffect,allyRequestSummary,processAllyRequests,normalizeAllyRequestRecord,
 productionMultiplier,
 allocationFactor,
 canStartShipConstruction,
