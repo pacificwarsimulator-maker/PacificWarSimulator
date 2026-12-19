@@ -8,7 +8,7 @@
     ship: {'lsv_shinshumaru':1},
     shipFire: {'lsv_shinshumaru':1},
     air: {},
-    ground: {}
+    ground: {'jp_14cm_coastal':1}
   };
   // kind は 'ship' | 'air' | 'ground'。fire=true は艦艇の火災絵。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。

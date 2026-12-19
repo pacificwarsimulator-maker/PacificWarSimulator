@@ -69,6 +69,8 @@ try {
     const shinshuHtml = enc.detailHtml(shinshu);
     const yamatoHtml = enc.detailHtml(all.find((e) => e.key === 'yamato_bb'));
     const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air'));
+    const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
+    const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && !manifest.path('ground', e.key, false)));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
       && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
@@ -84,7 +86,12 @@ try {
       && manifest.path('ship', '__proto__', false) === null
       && manifest.path('ship', 'constructor', false) === null
       && manifest.path('shipFire', 'lsv_shinshumaru', false) === null
-      && manifest.path('constructor', 'name', false) === null);
+      && manifest.path('constructor', 'name', false) === null
+      && coastalHtml.includes('src="assets/weapon-art/ground/jp_14cm_coastal.svg"')
+      && coastalHtml.includes('三年式14cm単装沿岸砲')
+      && !groundNoArtHtml.includes('<img')
+      && manifest.path('ground', 'jp_14cm_coastal', false) === 'assets/weapon-art/ground/jp_14cm_coastal.svg'
+      && manifest.path('ground', 'jp_14cm_coastal', true) === null);
     const diskKeys = { ship: [], shipFire: [], air: [], ground: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
