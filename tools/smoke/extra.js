@@ -223,7 +223,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '70fa58413f217389b88e99bd3989747c1bbb4a2f8e701bca27dc3e8ae7fa5106', `hash=${hash} calls=${log.length}`); // 横画面監査2026-12-19（ラベル衝突分離・艦隊/海域/地理ラベル候補拡張・引き出し線後描きで描画変化）・数値0.001px丸め後の基準
+      hash === '0ef8fcf5ad66d48cf9a545b1a4972432bb987fd880b841ec80044edbbd3ae662', `hash=${hash} calls=${log.length}`); // 横画面残課題2026-12-19（tier3小文字・画面端候補・凡例小型化・クラスタ統合で描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;

@@ -501,7 +501,14 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
          const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide &&!u.marching && (u.manpower || 0) > 0);
 const ownMarching = (b.groundUnits || []).filter((u) => u.owner === playerSide && u.marching &&!u.marching.returning && (u.manpower || 0) > 0);
 const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍行軍中部隊（出発拠点）: ${ownMarching.map((u) => `${u.name}→${u.marching.toBaseName || ''}（進捗${Math.min(100, Math.round((u.marching.progressNm || 0) / Math.max(1, u.marching.totalNm || 1) * 100))}%） <button type="button" class="chip warn" data-cancel-march-fallen="${u.id}">行軍取消・帰還</button>`).join('・')}</div>`: '';
-        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')} / ${isInland ? '内陸拠点' : `${isRiverPort?'河川港':'港湾'}${(b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模'}` }${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}${contestedHere ? `（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '（詳細不明）'}` : ''}<br><span style="color:#94a3b8;">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
+        det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${relLabel}]</span></div>`
+          + `<div class="base-actions-title">施設概算</div><div class="base-facts"><div class="base-fact"><span>航空</span><b>${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')}</b></div>`
+          + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : ((b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模')}</b></div>`
+          + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
+          + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
+          + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${b.groundBattle.phaseLabel || '膠着'}${contestedHere ? `（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '（詳細不明）'}</b></div>` : '')
+          + `</div><div class="base-fog-note">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</div>`
+          + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {
 const u = (b.groundUnits || []).find((x) => x.id === uid); if (!u ||!u.marching) return;
@@ -568,7 +575,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const hasOwnTypePlanes = Object.entries(b.airUnits || {}).some(([ak, c]) => c > 0 && airApi?.AIRCRAFT_TYPES?.[ak]?.owner === playerSide);
       const engineerMen=window.SolomonHistorical?.engineerManpower?.(b,playerSide)||0;const SB=window.SolomonHistorical?.SUPPORT_BALANCE?.engineer||{requiredMen:500,fortCostMul:0.7};const fortCost = Math.round(50 * ((b.fortLevel || 0) + 1) * (engineerMen>=SB.requiredMen?SB.fortCostMul:1));
       const ownBase = b.owner === playerSide;
-      const marchBtns = ((b.landRoutes || []).length && (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0) ? '<button type="button" class="chip" id="btn-ground-move">陸上部隊編成・移動／進撃</button>' : '') + (ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '');
+      const marchBtn = ((b.landRoutes || []).length && (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0) ? '<button type="button" class="chip" id="btn-ground-move">陸上部隊編成・移動／進撃</button>' : '');
+      const fortifyBtns = ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '';
       const hasOwnUnits = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
       const battleBtn = hasOwnUnits ? `<button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button>` : '';
       const repairBtns=ownBase?railStates.map(({lr,cond})=>{const q=window.SolomonHistorical?.railwayRepairQuote?.(strategicState,b.id,lr.railwayId);const isPri=strategicState.historical?.railwayRepairPriority===lr.railwayId;const lack=q&&q.blockers.length?q.blockers[0]:'';return `<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}"  title="${lack||`優先区間にすると工兵${q?.engineersRequired||500}名分とセメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}を毎ターン消費し、状態が22/ターン回復します（合計セメント約${q?.totalCost.cement}・鉄鋼約${q?.totalCost.iron}）`}">${isPri?'復旧優先を解除':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}（状態${Math.round(cond)}→100・約${q?.turns??'?'}ターン・セメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}/ターン${lack?`・${lack}`:''}）</button>`;}).join(''):'';
@@ -595,7 +603,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         }).filter(Boolean);
         return warns.length ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(120,53,15,0.72);border:1px solid #f59e0b;font-size:9.5px;color:#fde68a;"><b>[警告] 行軍で置いていかれる部隊:</b> ${warns.join(' ／ ')}</div>` : '';
       })();
-      const baseActionsHtml = `<div class="chip-row">${battleBtn}${marchBtns}${expansionBtns}${formationBtns}${railBuildBtns}${repairBtns}${demolishBtns}${ownBase ? `<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}` : (hasOwnTypePlanes ? '<button type="button" class="chip" id="btn-base-ferry">自軍機の帰還空輸</button>' : '')}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄・工場生産</button>' : ''}</div>${marchBlockedHtml}${allyNoteHtml}`;
+      // 主要操作は駐留カード群より前へ出し、左パネルをスクロールしても上部に留まるようにする。
+      // 建設・編成・拡張など件数の多い操作は駐留一覧の後ろに分ける。
+      const primaryActionsHtml = `<div class="base-primary-actions"><div class="base-actions-title">主要操作</div><div class="chip-row">${battleBtn}${marchBtn}${ownBase ? `<button type="button" class="chip" id="btn-base-facility">産業施設建設・増築</button><button type="button" class="chip drill" id="btn-base-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>${hasAirPlanes ? '<button type="button" class="chip" id="btn-base-ferry">基地間空輸（フェリー）</button>' : ''}` : (hasOwnTypePlanes ? '<button type="button" class="chip" id="btn-base-ferry">自軍機の帰還空輸</button>' : '')}${isHomeland ? '<button type="button" class="chip ok" id="btn-base-pool">国家備蓄・工場生産</button>' : ''}</div>${marchBlockedHtml}</div>`;
+      const secondaryActions = `${fortifyBtns}${expansionBtns}${formationBtns}${railBuildBtns}${repairBtns}${demolishBtns}`;
+      const baseActionsHtml = `${secondaryActions ? `<div class="base-secondary-actions"><div class="base-actions-title">建設・編成・拡張</div><div class="chip-row">${secondaryActions}</div></div>` : ''}${allyNoteHtml}`;
 
       const dockedFleets = (isInland || isRiverPort) ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
       const dockedHtml = isRiverPort
@@ -654,7 +666,19 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + (allyGarrisonHtml ? `<div class="garrison-note">${allyGarrisonHtml.replace(/^ ／ /, '')}</div>` : '')
         + (enemyHere ? '<div class="garrison-note" style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</div>' : '')
         + '</div>';
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${api.ownerLabel(b.owner)}]${isHomeland ? ' <span style="color:#4ade80;font-size:9.5px;">[本土]</span>' : ''}<br>航空Lv: <b>${b.airbaseLv}</b> / ${isInland ? '<b>内陸拠点</b>' : `${isRiverPort?'河川港':'港湾'}Lv: <b>${b.portLv}</b>`}${b.isDockyard ? ' / <b>[造船工廠]</b>' : ''} / 地形:<b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b>${(()=>{const wx=window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon);return wx&&wx.intensity>0?` / 天候:<b style="color:#7dd3fc;">${wx.label}（索敵・上陸受入低下）</b>`:'';})()} / 治安:<b>${Math.round(b.security??70)}/100</b>${(isInland||isRiverPort)?'':` / 上陸受入能力:<b>約${Math.round((b.beachThroughput||0)*2*0.7*(window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon)?.landingMul??1))}〜${Math.round((b.beachThroughput||0)*2*1.2*(window.SolomonWeather?.getWeatherAt?.(b.lat,b.lon)?.landingMul??1))}名/ターン（準備度・天候で変動）</b>`} / 滑走路:<b>${b.runwayLength? b.runwayLength + 'm': 'なし'}</b>${b.groundBattle?.active ? ` / 戦況:<b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b>` : ''}<br><div style="margin-top:3px;">${indBadges}${supportShipBadges}</div>${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      const wxHere = window.SolomonWeather?.getWeatherAt?.(b.lat, b.lon);
+      const baseFactsHtml = `<div class="base-facts">`
+        + `<div class="base-fact"><span>航空</span><b>Lv${b.airbaseLv}</b></div>`
+        + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : `Lv${b.portLv}`}</b></div>`
+        + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
+        + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
+        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵・上陸受入低下）</b></div>` : '')
+        + `<div class="base-fact"><span>治安</span><b>${Math.round(b.security ?? 70)}/100</b></div>`
+        + `<div class="base-fact"><span>滑走路</span><b>${b.runwayLength ? `${b.runwayLength}m` : 'なし'}</b></div>`
+        + ((isInland || isRiverPort) ? '' : `<div class="base-fact wide"><span>上陸受入能力</span><b>約${Math.round((b.beachThroughput || 0) * 2 * 0.7 * (wxHere?.landingMul ?? 1))}〜${Math.round((b.beachThroughput || 0) * 2 * 1.2 * (wxHere?.landingMul ?? 1))}名/ターン（準備度・天候で変動）</b></div>`)
+        + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b></div>` : '')
+        + `</div>`;
+      det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${facQueueHtml}${depositHintHtml}${railHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站ハブ情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
@@ -885,8 +909,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       $('strat-date-badge').textContent = `T${dInfo.turn} ${dInfo.shortDate}`;
 
       const tacBtn = $('btn-open-tactical'), pendingCount = (strategicState.pendingEncounters || []).length;
-      tacBtn.textContent = pendingCount > 0 ? `交戦中(${pendingCount})` : '交戦なし';
+      const tacLabel = $('tactical-label'), tacBadge = $('tactical-badge');
+      if (tacLabel) tacLabel.textContent = pendingCount > 0 ? '交戦中' : '交戦なし';
+      if (tacBadge) { tacBadge.textContent = pendingCount > 0 ? String(pendingCount) : ''; tacBadge.hidden = !pendingCount; }
       tacBtn.classList.toggle('combat-alert', pendingCount > 0);
+      tacBtn.title = pendingCount > 0 ? `指揮方針を選ぶ交戦が${pendingCount}件あります` : '現在交戦中の海域はありません';
 
       const jump = $('strat-jump');
       const fleetOpts = strategicState.fleets.filter((f) => f.owner === strategicState.playerSide).map((f) => `<option value="fleet:${f.id}">${f.short}${f.dockedBaseId ? '(在泊)' : ''}</option>`).join('');

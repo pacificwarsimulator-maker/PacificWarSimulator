@@ -893,6 +893,44 @@ module.exports = async (ctx) => {
       && appSrc.includes('Math.max(smap.DETAIL_SCALE, smap.getView().scale)')
       && appSrc.includes('maxS: smap.MAX_SCALE')
       && !/(DETAIL_SCALE|MAX_SCALE|MIN_SCALE) \|\|/.test(appSrc));
+    // 横画面残課題2〜6＋実機指摘（2026-12-19）: バッジ・主要操作前倒し・パネル内部表示・rAF合流
+    const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+    check('UI横画面残課題: 警告はバッジ表示で交戦ボタンは右側に固定される',
+      stratHtml.includes('id="tech-badge"') && stratHtml.includes('id="faction-badge"')
+      && stratHtml.indexOf('class="header-right"') < stratHtml.indexOf('id="btn-open-tactical"')
+      && stratHtml.indexOf('id="btn-open-tactical"') < stratHtml.indexOf('id="fullscreen-btn"')
+      && css.includes('.hdr-badge'));
+    check('UI実機指摘: 保存ボタンは折り返さず、右パネル見出しは省略されない',
+      css.includes('#btn-save-strat { white-space: nowrap; flex-shrink: 0; }')
+      && css.includes('.panel-title > span, .panel-heading > span { overflow: visible;'));
+    const tokyoHtml = selectStrat('base', 'tokyo');
+    check('UI横画面残課題: 拠点の主要操作が駐留一覧より前にあり、建設・編成は後ろに分かれる',
+      tokyoHtml.indexOf('class="base-primary-actions"') >= 0
+      && tokyoHtml.indexOf('class="base-primary-actions"') < tokyoHtml.indexOf('駐留部隊（')
+      && tokyoHtml.indexOf('id="btn-ground-move"') < tokyoHtml.indexOf('駐留部隊（')
+      && tokyoHtml.indexOf('class="base-secondary-actions"') > tokyoHtml.indexOf('駐留部隊（'),
+      tokyoHtml.slice(0, 400));
+    check('UI実機指摘: 拠点情報は項目ごとの行に分かれ、施設チップは2列グリッドになる',
+      tokyoHtml.includes('class="base-detail-title"') && tokyoHtml.includes('class="base-facts"')
+      && tokyoHtml.includes('<span>航空</span>') && tokyoHtml.includes('<span>港湾</span>')
+      && tokyoHtml.includes('class="ind-badge-row"') && css.includes('.ind-badge-row { display: grid;'));
+    {
+      const el = document.createElement('canvas');
+      el.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      let view = { scale: 2, offsetX: 0, offsetY: 0 }, moveCalls = 0;
+      globalThis.SolomonCommonUI.attachPanZoom(el, {
+        getView: () => view,
+        setView: (scale, offsetX, offsetY) => { view = { scale, offsetX, offsetY }; }
+      }, { minS: 1, maxS: 48, getSize: () => ({ w: 441, h: 359 }),
+        onMoveUpdate: () => { moveCalls++; }, onUpdate: () => { moveCalls += 100; } });
+      el._listeners.touchstart[0]({ touches: [{ clientX: 100, clientY: 100 }] });
+      for (let i = 1; i <= 5; i++) el._listeners.touchmove[0]({ touches: [{ clientX: 100 + i * 10, clientY: 100 }] });
+      const beforeFrame = moveCalls;
+      await tick();
+      check('UI横画面残課題: パン再描画はrAFへ合流し、表示位置だけ即時更新される',
+        beforeFrame === 0 && moveCalls === 1 && view.offsetX === 50,
+        `before=${beforeFrame} calls=${moveCalls} offsetX=${view.offsetX}`);
+    }
   } catch (e) { check('UI横画面総点検', false, e.stack); }
 
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない

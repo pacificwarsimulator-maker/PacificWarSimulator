@@ -2309,8 +2309,8 @@ try {
   check('総点検: スケールバーが実距離整合の幅とラベルを持つ',
     bar && bar.widthPx > 20 && bar.widthPx < 400 && bar.nm > 0);
   const nodes = smap.computeBaseScreenNodes(st.bases, 900, 400, {});
-  check('総点検: 広域クラスタ構成員が上限12件以内',
-    nodes.every((n) => (n.members?.length || 1) <= 12));
+  check('総点検: 広域クラスタ構成員が上限28件以内',
+    nodes.every((n) => (n.cluster?.length || 1) <= 28));
   const supBase = { groundUnits: [
     { owner: 'JP', category: 'engineer', manpower: 1000, equipmentFill: 0 },
     { owner: 'JP', category: 'signals', manpower: 1000, equipmentFill: 1 }
@@ -4239,6 +4239,47 @@ try {
       mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
     check('横画面: 初期表示で東京・大阪・京都・興南のラベルが出る',
       ['京浜', '大阪', '京都', '興南'].every((n) => texts.includes(n)), texts.slice(0, 40).join(','));
+    // 横画面残課題2〜6（2026-12-19）: 初期表示ラベル脱落・クラスタ統合・不足判定キャッシュ
+    const drawHome = (w, h) => {
+      texts.length = 0;
+      smap.resetView(w, h);
+      smap.drawStrategicMap(mockCtx, w, h, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+      const vis = smap.computeBaseScreenNodes(st.bases, w, h, { playerSide: 'JP', selId: 'tokyo' })
+        .filter((n) => !n.cluster && n.x >= 0 && n.x <= w && n.y >= 0 && n.y <= h);
+      return vis.filter((n) => !texts.includes(n.base.short)).map((n) => n.base.id);
+    };
+    const home441 = drawHome(441, 359), home392 = drawHome(392, 319);
+    check('横画面残課題: 初期表示ラベル脱落が441幅2件以内・392幅4件以内へ減る',
+      home441.length <= 2 && home392.length <= 4, `441=${home441.join(',')} 392=${home392.join(',')}`);
+    const clusterAt = (scale, w, h) => {
+      smap.focusGeo(20, 135, scale, w, h);
+      const ns = smap.computeBaseScreenNodes(st.bases, w, h, { playerSide: 'JP' });
+      texts.length = 0;
+      smap.drawStrategicMap(mockCtx, w, h, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+      return { clusters: ns.filter((n) => n.cluster), labelled: texts.filter((t) => /他\d+拠点$/.test(t)).length };
+    };
+    const cl16 = clusterAt(1.6, 441, 359), cl10 = clusterAt(1.0, 441, 359);
+    check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・ラベル表示が増える',
+      cl16.clusters.length <= 24 && cl16.labelled >= 16 && cl10.labelled >= 18
+      && [...cl16.clusters, ...cl10.clusters].every((n) => n.cluster.length <= 28),
+      `1.6=${cl16.clusters.length}/${cl16.labelled} 1.0=${cl10.clusters.length}/${cl10.labelled}`);
+    st.bases.forEach((b) => { if (b.owner === 'JP') b.industryStatus = {}; });
+    drawHome(441, 359);
+    const stats1 = smap.getShortageBadgeCacheStats();
+    drawHome(441, 359);
+    const stats2 = smap.getShortageBadgeCacheStats();
+    st.bases.find((b) => b.id === 'tokyo').crudeOil += 1;
+    drawHome(441, 359);
+    const stats3 = smap.getShortageBadgeCacheStats();
+    check('横画面残課題: 不足バッジ判定は再描画でキャッシュ命中し、在庫変化で再計算する',
+      stats2.hits > stats1.hits && stats2.misses === stats1.misses && stats3.misses > stats2.misses,
+      JSON.stringify({ stats1, stats2, stats3 }));
     smap.resetView(900, 400);
   } catch (e) { check('横画面総点検回帰', false, e.stack); }
 

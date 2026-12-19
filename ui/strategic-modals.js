@@ -267,13 +267,17 @@
     const techBtn = $('btn-open-tech'), facBtn = $('btn-open-factions');
     const researchFree = items.some((i) => i.id === 'research-free');
     if (techBtn) {
-      techBtn.textContent = researchFree ? '技術戦訓 ⚠' : '技術戦訓';
+      const badge = $('tech-badge');
+      if (badge) badge.hidden = !researchFree;
       techBtn.classList.toggle('combat-alert', researchFree);
+      techBtn.title = researchFree ? '研究枠が空いています' : '';
     }
     const pendingCount = (strategicState.historical?.pendingDecisions || []).length;
     if (facBtn) {
-      facBtn.textContent = pendingCount ? `外交 ⚠${pendingCount}` : '外交';
+      const badge = $('faction-badge');
+      if (badge) { badge.textContent = pendingCount ? String(pendingCount) : ''; badge.hidden = !pendingCount; }
       facBtn.classList.toggle('combat-alert', pendingCount > 0);
+      facBtn.title = pendingCount ? `未判断の外交判断が${pendingCount}件あります` : '';
     }
     if (!items.length) {
       box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし（参謀報告を確認してください）</div>';

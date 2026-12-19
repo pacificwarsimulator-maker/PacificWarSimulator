@@ -154,7 +154,20 @@
     return nodes;
   }
 
-  const LABEL_BOUNDS = { left: 18, right: 12, top: 44, bottom: 18, cornerRight: 56, cornerBottom: 126 };
+  // ラベル配置の外周は画面端近くまで使い、上部ボタン・凡例・ズーム等の実在する重なりだけを
+  // occupied へ登録して避ける（上端44pxを全幅で空けると画面端拠点のラベルが脱落する）。
+  const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
+  function registerMapOverlayOccupied(occupied, w, h, s) {
+    const layerW = Math.min(212, Math.max(0, w - 156));
+    occupied.push(
+      { x: 0, y: 0, w: 78, h: 42, ownerTag: 'mapOverlay' },
+      { x: w - 78, y: 0, w: 78, h: 42, ownerTag: 'mapOverlay' },
+      { x: (w - layerW) / 2, y: 0, w: layerW, h: 42, ownerTag: 'mapOverlay' },
+      { x: 14, y: h - 68, w: 44, h: 44, ownerTag: 'mapOverlay' } // コンパス（左下）
+    );
+    // 地形凡例は2段の小型表示（下端拠点のラベルを塞がない幅にする）
+    if (s >= DETAIL_SCALE && w >= 360) occupied.push({ x: 8, y: h - 40, w: 124, h: 34, ownerTag: 'mapOverlay' });
+  }
   const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null) =>
     window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag);
   const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, hitTarget = null, ownerTag = null) =>
@@ -237,6 +250,30 @@
     return p;
   }
 
+  // 原料不足バッジ判定のキャッシュ: パン中の再描画ごとに全友好拠点の産業シミュレーションを
+  // 回さない。ターン＋判定入力（在庫・施設・損傷・負担・技術倍率等）の署名が変われば再計算する。
+  const shortageCache = new WeakMap();
+  const shortageCacheStats = { hits: 0, misses: 0 };
+  const SHORTAGE_STOCK_KEYS = ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'scrapIron', 'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'ammo', 'food', 'water', 'machineTools'];
+  function shortageStatesOf(b, logi, factions, turn) {
+    if (b.industryStatus && Object.keys(b.industryStatus).length) {
+      return Object.values(b.industryStatus).filter((st) => st?.shortageKey);
+    }
+    if (!logi?.simulateBaseIndustry) return [];
+    const techMul = global.SolomonTechTree?.industryProdMulOf?.(factions, b.owner);
+    const sig = JSON.stringify([turn, b.owner, b.groundBattle?.active ? 1 : 0, b.allyBurdenFactor || 1,
+      b.industry || {}, b.industryDamage || {}, b.prodPerTurn || {}, b.innateCementProd ?? null,
+      b.maxStock || {}, b.portLv || 0, b.airbaseLv || 0, b.population || 0, b.tier || 2, b.isDockyard ? 1 : 0,
+      Number.isFinite(techMul) ? techMul : 1, SHORTAGE_STOCK_KEYS.map((k) => b[k] || 0)]);
+    const cached = shortageCache.get(b);
+    if (cached && cached.sig === sig) { shortageCacheStats.hits++; return cached.states; }
+    shortageCacheStats.misses++;
+    const states = Object.values(logi.simulateBaseIndustry(b, factions).industryStatus || {})
+      .filter((st) => st?.shortageKey);
+    shortageCache.set(b, { sig, states });
+    return states;
+  }
+
   // 拠点マーカーの画面配置: 広域ではクラスタ化、通常倍率では近接マーカー（京浜・横須賀等）を
   // 引き出し線つきで散らして重なりを解消する。描画と当たり判定で共用する。
   function computeBaseScreenNodes(bases, w, h, opts = {}) {
@@ -244,14 +281,18 @@
     const items = (bases || []).map((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
       return { base: b, baseX: pos.x, baseY: pos.y, x: pos.x, y: pos.y, cluster: null,
-        priority: baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId) };
+        priority: baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId)
+          // 画面端の拠点は候補が画面外へ出やすいため、ラベル配置の優先度を少し上げる
+          + ((pos.x < 56 || pos.x > w - 56 || pos.y < 64 || pos.y > h - 64) ? 14 : 0) };
     }).filter((n) => n.baseX > -40 && n.baseX < w + 40 && n.baseY > -40 && n.baseY < h + 40);
     items.sort((a, b) => b.priority - a.priority);
     const used = new Array(items.length).fill(false), nodes = [];
     const groupRadius = s < 3.2 ? 44 : 21;
-    // 鎖状連結の肥大化防止: 最大構成員数と種拠点からの半径に上限を置く
-    const maxGroupMembers = 12;
-    const maxSeedDist = s < 3.2 ? 70 : 34;
+    // 鎖状連結の肥大化防止: 最大構成員数と種拠点からの半径に上限を置く。
+    // 広域では上限12だと上限到達クラスタが隣同士に並びラベルが脱落するため、
+    // 構成員上限を上げたうえで近いクラスタ同士を後段で統合する（下の統合パス）。
+    const maxGroupMembers = s < 3.2 ? 18 : 12;
+    const maxSeedDist = s < 3.2 ? 76 : 34;
     for (let i = 0; i < items.length; i++) {
       if (used[i]) continue;
       const group = [items[i]]; used[i] = true;
@@ -284,6 +325,42 @@
         });
         group.forEach((n) => nodes.push(n));
       } else nodes.push(group[0]);
+    }
+    if (s < 3.2) {
+      // 近いクラスタ・単独拠点の統合: 中心間64px未満で、統合後の構成員が28件以内、
+      // かつ全構成員が新中心から100px以内に収まる場合だけまとめる（地理的に離れた
+      // クラスタを無理に1つへ寄せてタップ拡大時に構成員が画面外へ消える事態を防ぐ）。
+      let merged = true;
+      while (merged) {
+        merged = false;
+        outer: for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            const aMembers = a.cluster || [a.base], bMembers = b.cluster || [b.base];
+            if (aMembers.length + bMembers.length > 28) continue;
+            if (Math.hypot(a.x - b.x, a.y - b.y) >= 64) continue;
+            const members = [...aMembers, ...bMembers];
+            const selMember = members.find((m) => m.id === opts.selId || m.id === opts.dockedBaseId);
+            const cx = selMember ? geoToPixel(selMember.lat, selMember.lon, w, h).x
+              : members.reduce((sum, m) => sum + geoToPixel(m.lat, m.lon, w, h).x, 0) / members.length;
+            const cy = selMember ? geoToPixel(selMember.lat, selMember.lon, w, h).y
+              : members.reduce((sum, m) => sum + geoToPixel(m.lat, m.lon, w, h).y, 0) / members.length;
+            if (members.some((m) => { const q = geoToPixel(m.lat, m.lon, w, h); return Math.hypot(q.x - cx, q.y - cy) > 100; })) continue;
+            const rep = a.priority >= b.priority ? a : b;
+            // 長い正式名の拠点（エスピリトゥサント等）が統合で代表名から消えないよう、
+            // 代表は優先度に長い名前の加点をして選び直す
+            const repBase = members.reduce((best, m) => {
+              const score = baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId)
+                + ((m.short || '').length >= 9 ? 80 : 0);
+              return !best || score > best.score ? { base: m, score } : best;
+            }, null).base;
+            nodes.splice(j, 1);
+            nodes[i] = { ...rep, base: repBase, x: cx, y: cy, cluster: members };
+            merged = true;
+            break outer;
+          }
+        }
+      }
     }
     return nodes.sort((a, b) => b.priority - a.priority);
   }
@@ -1131,7 +1208,7 @@
   }
 
   function drawLayerBases(env) {
-    const { ctx, w, h, logi, bases, allFleets, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied } = env;
+    const { ctx, w, h, logi, bases, allFleets, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn } = env;
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
@@ -1149,7 +1226,7 @@
       const isInland = b.isPort === false || (b.portLv || 0) <= 0 || Boolean(b.riverPort); // 河川港は内陸拠点の六角形で描く
       const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide)); // 使用権だけでは不足・停泊を開示しない
       const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
-      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus && Object.keys(b.industryStatus).length ? b.industryStatus : (logi?.simulateBaseIndustry ? logi.simulateBaseIndustry(b).industryStatus : {})).filter((st) => st?.shortageKey) : [];
+      const shortageStates = isFriendlyBase ? shortageStatesOf(b, logi, state?.factions, curTurn) : [];
       const hasShortage = shortageStates.length > 0;
 
       ctx.save();
@@ -1169,7 +1246,7 @@
         // クラスタ内訳の警告を集約バッジで出す（交戦・原料不足・停泊が広域で消えないように）
         const cFriendly = (cb) => cb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
         if (node.cluster.some((cb) => cb.groundBattle?.active)) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
-        if (node.cluster.some((cb) => cFriendly(cb) && Object.values(cb.industryStatus && Object.keys(cb.industryStatus).length ? cb.industryStatus : (logi?.simulateBaseIndustry ? logi.simulateBaseIndustry(cb).industryStatus : {})).some((st) => st?.shortageKey))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
+        if (node.cluster.some((cb) => cFriendly(cb) && shortageStatesOf(cb, logi, state?.factions, curTurn).length)) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
         const cLabel = `${b.short}他${node.cluster.length - 1}拠点`;
@@ -1241,7 +1318,7 @@
       if (showLabel) {
         // 拠点名のみ（地形=色点、停泊=白バッジ数、河川港/内陸/造船廠=マーカー形状で区別済み）
         const bLabel = b.short;
-        const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : '9.5px sans-serif';
+        const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : bTier >= 3 ? '8.5px sans-serif' : '9.5px sans-serif'; // tier3は最初から小さい文字で過密地・画面端の脱落を減らす
         ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
         const labelCands = [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12],
           // 第2候補列: 近接拠点に囲まれ第1候補列が全滅する拠点（興南・京都・熊本等）の脱落防止。
@@ -1256,19 +1333,26 @@
             [pos.x + radius + d * 0.8, pos.y - radius - d * 0.7], [pos.x - tw - radius - d * 0.8, pos.y - radius - d * 0.7],
             [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - tw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
         }
+        // 画面端の拠点は、中心を画面内へ寄せた候補と端寄せ候補を最後に試す
+        // （マーカーが端にあると通常候補が全て画面外・上部ボタン下へ出て脱落するため）
+        const clampX = Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5));
+        labelCands.push([clampX, pos.y + radius + 12], [clampX, pos.y - radius - 5],
+          [6, pos.y + 3.5], [w - tw - 6, pos.y + 3.5], [clampX, 54], [clampX, h - 34],
+          [6, pos.y + radius + 12], [w - tw - 6, pos.y + radius + 12],
+          [6, pos.y - radius - 5], [w - tw - 6, pos.y - radius - 5]);
         // 散らした拠点はグループ重心から外向きの候補を優先し、左寄せ積層を避ける
         if (typeof node.labelAngle === 'number') {
           const ox = Math.cos(node.labelAngle), oy = Math.sin(node.labelAngle);
           const outward = (a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy);
           // 候補列の順序（近い列優先）は保ち、各列内だけ外向き方位で並べ替える
-          for (const [from, to] of [[0, 8], [8, 18], [18, labelCands.length]]) {
+          for (const [from, to] of [[0, 8], [8, 18], [18, labelCands.length - 10]]) {
             labelCands.splice(from, to - from, ...labelCands.slice(from, to).sort(outward));
           }
         }
         let labelPlaced = false;
         for (let ci = 0; ci < labelCands.length; ci++) {
           const [lx, ly] = labelCands[ci];
-          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
+          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, bTier >= 3 && !isSel ? 11 : 12, { type: 'base', item: b }, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
             if (ci >= 8) { // 遠方候補は引き出し線でマーカーとの対応を示す（全ラベル後に描き、ピル背景に覆われないようにする）
               const tx = Math.max(lx, Math.min(lx + tw, pos.x)), ty = Math.max(ly - 9, Math.min(ly + 3, pos.y));
               leaderLines.push([pos.x, pos.y, tx, ty]);
@@ -1613,12 +1697,11 @@
     if (s >= DETAIL_SCALE && w >= 360) { // 地形色点の凡例（詳細ズームのみ、左下。横画面スマホの実地図幅でも出す）
       const legend = [['山地', TERRAIN_DOT.mountain], ['密林', TERRAIN_DOT.jungle], ['河川', TERRAIN_DOT.river], ['市街', TERRAIN_DOT.urban], ['島嶼', TERRAIN_DOT.island], ['平原', TERRAIN_DOT.plain]];
       ctx.save(); ctx.font = '8.5px sans-serif';
-      const lw = legend.length * 38 + 8;
-      ctx.fillStyle = 'rgba(6,18,30,0.78)'; ctx.fillRect(8, h - 24, lw, 16);
+      ctx.fillStyle = 'rgba(6,18,30,0.78)'; ctx.fillRect(8, h - 38, 120, 30);
       legend.forEach(([name, col], i) => {
-        const lx = 16 + i * 38;
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx, h - 16, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(203,225,245,0.9)'; ctx.fillText(name, lx + 6, h - 13);
+        const lx = 16 + (i % 3) * 38, ly = h - 28 + Math.floor(i / 3) * 14;
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx, ly - 3, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(203,225,245,0.9)'; ctx.fillText(name, lx + 6, ly);
       });
       ctx.restore();
     }
@@ -1669,7 +1752,7 @@
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
-    const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
+    const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; registerMapOverlayOccupied(occupied, w, h, s); // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
     const anim = state?.anim || null;
     const { animT, animPos } = makeAnimPos(anim);
     lastHitRects = [];
@@ -1735,5 +1818,5 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale };
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale };
 })(window);

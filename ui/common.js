@@ -362,8 +362,28 @@
     const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate, onMoveUpdate } = opts; // onMoveUpdate: パン/ピンチ中の軽量更新（省略時はonUpdate）
     let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0;
     let pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
+    // パン・ピンチ・ホイールの連続イベントは表示位置だけ即時更新し、再描画は
+    // 次フレームへ合流する（1フレーム内に何度も全描画しない）。ボタン拡大は即時描画。
+    let pendingUpdate = null; // 'move' | 'full'
+    const scheduleUpdate = (light) => {
+      const kind = light && onMoveUpdate ? 'move' : 'full';
+      if (pendingUpdate === 'full' || pendingUpdate === kind) return;
+      const first = !pendingUpdate;
+      pendingUpdate = kind;
+      if (!first) return;
+      if (typeof requestAnimationFrame !== 'function') {
+        pendingUpdate = null;
+        if (kind === 'move') onMoveUpdate(); else if (onUpdate) onUpdate();
+        return;
+      }
+      requestAnimationFrame(() => {
+        const k = pendingUpdate; pendingUpdate = null;
+        if (k === 'move') { if (onMoveUpdate) onMoveUpdate(); }
+        else if (k === 'full' && onUpdate) onUpdate();
+      });
+    };
 
-    const zoomAt = (factor, px, py, light = false) => {
+    const zoomAt = (factor, px, py, light = false, coalesce = false) => {
       const { w, h } = getSize();
       const targetX = typeof px === 'number' ? px : w * 0.5;
       const targetY = typeof py === 'number' ? py : h * 0.5;
@@ -371,7 +391,7 @@
       const n = Math.max(minS, Math.min(maxS, c.scale * factor));
       const r = n / c.scale, cx = w * 0.5, cy = h * 0.5;
       mapApi.setView(n, (targetX - cx) - ((targetX - cx) - c.offsetX) * r, (targetY - cy) - ((targetY - cy) - c.offsetY) * r, w, h);
-      if (light && onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
+      if (coalesce) scheduleUpdate(light); else if (light && onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
     };
 
     const startDrag = (x, y) => { drag = true; moved = false; pDist = null; lx = x; ly = y; sx = x; sy = y; };
@@ -382,7 +402,7 @@
         const { w, h } = getSize();
         const c = mapApi.getView();
         mapApi.setView(c.scale, c.offsetX + (x - lx), c.offsetY + (y - ly), w, h);
-        if (onMoveUpdate) onMoveUpdate(); else if (onUpdate) onUpdate();
+        scheduleUpdate(true);
       }
       lx = x; ly = y;
     };
@@ -420,7 +440,7 @@
         if (d > 0) {
           const r = el.getBoundingClientRect();
           const nextScale = Math.max(minS, Math.min(maxS, pScale * (d / pDist)));
-          zoomAt(nextScale / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top, true);
+          zoomAt(nextScale / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top, true, true);
         }
       }
     }, { passive: true });
@@ -447,7 +467,7 @@
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      zoomAt(e.deltaY < 0 ? wheelStep : (1 / wheelStep), e.clientX - r.left, e.clientY - r.top);
+      zoomAt(e.deltaY < 0 ? wheelStep : (1 / wheelStep), e.clientX - r.left, e.clientY - r.top, false, true);
     }, { passive: false });
 
     return zoomAt;
