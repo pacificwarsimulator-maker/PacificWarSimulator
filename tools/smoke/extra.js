@@ -68,7 +68,7 @@ try {
     const shinshu = all.find((e) => e.kind === 'ship' && e.key === 'lsv_shinshumaru');
     const shinshuHtml = enc.detailHtml(shinshu);
     const yamatoHtml = enc.detailHtml(all.find((e) => e.key === 'yamato_bb'));
-    const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air'));
+    const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && !manifest.path('air', e.key, false)));
     const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
     const coastal20Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_20cm_coastal'));
     const coastal15Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_15cm_coastal'));
@@ -137,7 +137,7 @@ try {
       && Object.keys(manifest.ship).length === 11
       && Object.keys(manifest.shipFire).length === 10
       && Object.keys(manifest.shipSubmerged).length === 1
-      && Object.keys(manifest.air).length === 0
+      && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 3);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
@@ -297,6 +297,18 @@ try {
       && manifest.path('ship', 'kuma_cl', true).startsWith('assets/weapon-art/ship/kuma_cl_fire.svg?v=')
       && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
       && manifest.path('ship', 'nagara_cl', false) === null);
+    // 九〇式艦上戦闘機登録（航空機初登録）: 図鑑は通常絵のみ、火災絵なし
+    const a2nHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'a2n_90'));
+    check('兵器イラスト: 九〇式艦上戦闘機は図鑑で通常絵のみ（航空機初登録）',
+      a2nHtml.includes('src="assets/weapon-art/air/a2n_90.svg?v=')
+      && !a2nHtml.includes('a2n_90_fire.svg')
+      && a2nHtml.includes('九〇式艦上戦闘機')
+      && a2nHtml.includes('width="1280" height="720"')
+      && a2nHtml.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && manifest.path('air', 'a2n_90', false).startsWith('assets/weapon-art/air/a2n_90.svg?v=')
+      && manifest.path('air', 'a2n_90', true) === null
+      && JSON.stringify(manifest.size('air', 'a2n_90', false)) === '[1280,720]'
+      && manifest.path('air', 'a5m_96', false) === null);
     // 球磨監査回帰: 5500トン型の対空年代・射出機注記・同種軽巡の史実是正・
     // L型episodeの図鑑絵注記削除（本人指示）
     const sc = globalThis.SolomonShips.SHIP_CLASSES;
