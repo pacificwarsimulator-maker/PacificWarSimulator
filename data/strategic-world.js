@@ -354,7 +354,7 @@
     ['mili', 'ミリ環礁（マーシャル南東端・未開発）', 'ミリ環礁', 'JP', 6.14, 171.92, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['majuro', 'jaluit', 'tarawa'], {}],
     ['bougainville', 'ブーゲンビル島・キエタ（豪州委任統治領）', 'ブーゲンビル', 'AU', -6.22, 155.63, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 2, false, [25, 30, 35, 35, 25], ['rabaul', 'new_georgia', 'tulagi'], {}],
     ['tulagi', 'ツラギ島（英領ソロモン諸島保護領都）', 'ツラギ', 'UK', -9.10, 160.15, 'zone_solomons', 3, 'small_island', 'seaplane', 1, 2, false, [55, 65, 90, 90, 50], ['guadalcanal', 'new_georgia', 'santa_cruz'], {}],
-    ['new_georgia', 'ニュージョージア島・ムンダ（英領ソロモン）', 'ニュージョージア', 'UK', -8.33, 157.27, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 1, false, [25, 30, 45, 45, 20], ['bougainville', 'tulagi', 'guadalcanal'], {}],
+    ['new_georgia', 'ニュージョージア島・ムンダ（英領ソロモン）', 'ニュージョージア', 'UK', -8.33, 157.27, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 1, false, [20, 25, 35, 35, 15], ['bougainville', 'tulagi', 'guadalcanal', 'kolombangara'], {}],
     ['admiralty', 'アドミラルティ諸島・マヌス島（豪州委任統治領）', 'アドミラルティ', 'AU', -2.02, 147.27, 'zone_solomons', 3, 'medium_island', 'seaplane', 1, 2, false, [35, 30, 90, 90, 50], ['rabaul', 'kavieng', 'wewak', 'madang'], {}],
     ['kavieng', 'カビエン（ニューアイルランド島・豪州委任統治領）', 'カビエン', 'AU', -2.57, 150.80, 'zone_solomons', 3, 'medium_island', 'airfield', 1, 2, false, [35, 40, 55, 55, 25], ['rabaul', 'admiralty', 'bougainville'], {}],
     ['santa_cruz', 'サンタクルーズ諸島（英領ソロモン南東端）', 'サンタクルーズ', 'UK', -10.72, 165.80, 'zone_solomons', 3, 'small_island', 'emergency', 0, 1, false, [40, 50, 70, 70, 40], ['tulagi', 'espiritu_santo', 'funafuti'], {}],
@@ -439,7 +439,7 @@
     ['merauke', 'メラウケ（蘭領ニューギニア南岸・マロ川河口）', 'メラウケ', 'NL', -8.49, 140.40, 'zone_timor_sea', 3, 'medium_island', 'emergency', 2, 1, false, [25, 30, 45, 45, 30], ['darwin', 'thursday_island'], {}],
     ['green_island', 'グリーン島（ニッサン島・豪州委任統治領）', 'グリーン島', 'AU', -4.45, 154.18, 'zone_solomons', 3, 'small_island', 'emergency', 2, 1, false, [20, 25, 35, 35, 25], ['bougainville', 'kavieng'], {}],
     ['emirau', 'エミラウ島（セントマサイアス諸島・豪州委任統治領）', 'エミラウ', 'AU', -1.65, 150.08, 'zone_solomons', 3, 'small_island', 'emergency', 2, 1, false, [20, 25, 35, 35, 25], ['kavieng', 'admiralty'], {}],
-    ['vella_lavella', 'ベララベラ島（英領ソロモン諸島）', 'ベララベラ', 'UK', -7.73, 156.63, 'zone_solomons', 3, 'medium_island', 'emergency', 2, 1, false, [20, 25, 40, 40, 25], ['new_georgia', 'buin'], {}],
+    ['vella_lavella', 'ベララベラ島（英領ソロモン諸島）', 'ベララベラ', 'UK', -7.73, 156.63, 'zone_solomons', 3, 'medium_island', 'emergency', 2, 1, false, [20, 25, 40, 40, 25], ['kolombangara', 'buin'], {}],
     ['abemama', 'アベママ環礁（英領ギルバート諸島）', 'アベママ', 'UK', 0.40, 173.85, 'zone_marshalls', 3, 'atoll', 'seaplane', 1, 1, false, [20, 25, 30, 20, 20], ['tarawa', 'funafuti'], {}],
     ['peleliu', 'ペリリュー・アングアウル島（南洋庁パラオ支庁）', 'ペリリュー', 'JP', 6.99, 134.25, 'zone_carolines', 3, 'small_island', 'emergency', 2, 1, false, [20, 25, 35, 25, 25], ['palau', 'davao'], {}],
     ['yenangyaung', 'イェナンジャウン・チャウク油田地帯（イラワジ川）', 'イェナンジャウン', 'UK', 20.45, 94.87, 'zone_indian_ocean', 3, 'major_island', 'emergency', 1, 1, false, [25, 25, 40, 30, 20], [], { oilField: 1 }],
@@ -502,7 +502,10 @@
     ['qui_nhon', 'クイニョン（安南沿岸）', 'クイニョン', 'FR', 13.77, 109.25, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [25, 20, 50, 45, 25], ['da_nang', 'cam_ranh'], {}],
     ['ternate', 'テルナテ島（北モルッカ）', 'テルナテ', 'NL', 0.79, 127.38, 'zone_java_sea', 3, 'small_island', 'seaplane', 1, 2, false, [15, 15, 25, 20, 15], ['morotai', 'menado', 'ambon', 'sorong'], {}],
     // ディリ後追い（329→330、NEUTRAL＋イベント連動。行定義は潜在港2・飛行場1、1935年は港1・飛行場0）
-    ['dili', 'ディリ（ポルトガル領ティモール）', 'ディリ', 'NEUTRAL', -8.56, 125.57, 'zone_timor_sea', 3, 'medium_island', 'airfield', 1, 2, false, [15, 20, 25, 25, 15], ['kupang', 'darwin', 'ambon'], {}]
+    ['dili', 'ディリ（ポルトガル領ティモール）', 'ディリ', 'NEUTRAL', -8.56, 125.57, 'zone_timor_sea', 3, 'medium_island', 'airfield', 1, 2, false, [15, 20, 25, 25, 15], ['kupang', 'darwin', 'ambon'], {}],
+    // コロンバンガラ後追い（330→331、推し案A: 正式名ラベル・ヴィラ実地座標。行定義は潜在飛行場1・港1、1935年は飛行場0）
+    // 基礎産出係数はニュージョージアから小分けし総量相殺。海路はベララベラ―ニュージョージア直通を分割して廃止
+    ['kolombangara', 'コロンバンガラ島・ヴィラ（英領ソロモン）', 'コロンバンガラ', 'UK', -8.13, 157.14, 'zone_solomons', 3, 'small_island', 'airfield', 1, 1, false, [5, 5, 10, 10, 5], ['new_georgia', 'vella_lavella'], {}]
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
@@ -1247,7 +1250,7 @@
     benxi: 8, fuxin: 4, jixi: 2, heihe: 1, manzhouli: 2, ulanhot: 1, siping: 8, liaoyang: 10, suifenhe: 1,
     buin: 0, biak: 0, morotai: 0, efate: 0, dili: 0, pago_pago: 0, nauru: 0, majuro: 0, roi_namur: 0, cape_gloucester: 0, woleai: 0,
     phnom_penh: 10, kota_bharu: 2, songkhla: 2, prachuap: 1, chumphon: 1, akyab: 3, clark: 1, lingayen: 1, kendari: 1, pontianak: 4,
-    sarmi_wakde: 0, aitape: 0, finschhafen: 0, kiriwina: 1, merauke: 0, green_island: 0, emirau: 0, vella_lavella: 0, abemama: 0, peleliu: 0,
+    sarmi_wakde: 0, aitape: 0, finschhafen: 0, kiriwina: 1, merauke: 0, green_island: 0, emirau: 0, vella_lavella: 0, abemama: 0, peleliu: 0, kolombangara: 0,
     yenangyaung: 2, pekanbaru: 1, kalewa: 0, kuantan: 1, pattani: 1, tavoy: 2, aparri: 2, tacloban: 3, semarang: 20, bali: 2
   };
 
@@ -1334,19 +1337,20 @@
         else if (id === 'jakarta') { name = 'バタビア（蘭印総督府・タンジュンプリオク港）'; airLv = 2; } // アンディール飛行場分はバンドンへ分割
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
         // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
-        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang','adak','kiska','manokwari','qui_nhon','ternate'].includes(id)) { airLv = 0; } // 第3段階: 1935年に飛行場・水上機基地なし（行定義は潜在値） // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
+        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang','adak','kiska','manokwari','qui_nhon','ternate','kolombangara'].includes(id)) { airLv = 0; } // 第3段階: 1935年に飛行場・水上機基地なし（行定義は潜在値） // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
         else if (id === 'lianyungang') { airLv = 0; portLv = 1; } // 連雲港築港は1933年着工・1号碼頭完成1936年1月。1935年は旧港のみ
         else if (id === 'clark') { airLv = Math.min(airLv, 2); } // 1935年は小規模基地（拡張は1940〜41年）
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki','thursday_island'].includes(id)) { airLv = Math.min(airLv, 1); } // 木曜島は1935年は小飛行場Lv1（潜在Lv2） // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
+        else if (id === 'kolombangara') { airLv = 0; portLv = 1; } // ヴィラ飛行場は1943年に日本軍が建設。1941年は未設営
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
-        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs'].includes(id)) return []; // 第3段階の無守備4件
+        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs','kolombangara'].includes(id)) return []; // 第3段階の無守備4件
         if (is1935 && ['dutch_harbor', 'darwin'].includes(id)) {
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
         }
@@ -1603,7 +1607,7 @@
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
         waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon'].includes(id), ...stock,
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},initialGarrison:true,operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },

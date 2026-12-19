@@ -485,7 +485,9 @@
       ['thursday_island', 'cairns', true], ['manokwari', 'sorong', true],
       ['alice_springs', 'adelaide', true], ['qui_nhon', 'da_nang', true], ['ternate', 'ambon', true],
       // ディリ後追い（329→330、集約側クパンNLと所有NEUTRALが異なる。クパン占領済みなら追随）
-      ['dili', 'kupang', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['dili', 'kupang', true],
+      // コロンバンガラ後追い（330→331、集約側ニュージョージア、工業なし・工業は保持）
+      ['kolombangara', 'new_georgia', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;

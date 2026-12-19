@@ -2261,7 +2261,7 @@ xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzh
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
-thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1}};
+thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]

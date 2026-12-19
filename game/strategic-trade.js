@@ -82,7 +82,7 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
-  // 2026-12-19監査で330拠点初期状態の実測へ再校正（第3段階8件の糧食自給分を反映）（tier3生産ゼロ化・拠点拡充・
+  // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
     US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 400, coal: 630, scrapIron: 450, machineTools: 121 },
@@ -104,7 +104,7 @@
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
     NL: { crudeOil: 2.889, scrapIron: 1.067 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.7, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.753, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
     AU: { food: 13.095, scrapIron: 3.12 },
     FR: { food: 1.475 },
     MAN: { food: 5.214, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },

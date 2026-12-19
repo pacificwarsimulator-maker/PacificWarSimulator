@@ -78,7 +78,7 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが670KB未満で元状態を変更しない（330拠点。実保存はgzip圧縮）',
+  check('セーブ差分保存: 初期セーブが670KB未満で元状態を変更しない（331拠点。実保存はgzip圧縮）',
     rawS.length < 670000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
@@ -87,7 +87,7 @@ try {
     shipB.parts.length === shipS.parts.length && shipB.parts[0].hp === 42 && shipB.parts[0].fire === 1
     && (!shipS.parts[1] || shipB.parts[1].flood === 2) && !!shipB.parts[0].label
     && backS.fleets.flatMap((f) => f.ships || []).every((sh) => Array.isArray(sh.parts) && sh.parts.length > 0)
-    && backS.bases.length === 330 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
+    && backS.bases.length === 331 && !!backS.bases[0].name && Number.isFinite(backS.bases[0].fuel));
   const smapS = globalThis.SolomonStrategicMap;
   const jpFleet = stS.fleets.find((f) => f.owner === 'JP');
   const farFleet = { owner: 'US', lat: 0, lon: -150, ships: [{ sunk: false }] };
@@ -223,7 +223,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '7efd4a0e037f92e0254bfcfdb2ffbcea39b6d78d554da78055065d83513ddfbc', `hash=${hash} calls=${log.length}`); // 330拠点・ゲート4クラスタ監査（大阪湾口アプローチ等で航路描画変化）・数値0.001px丸め後の基準
+      hash === '7efd4a0e037f92e0254bfcfdb2ffbcea39b6d78d554da78055065d83513ddfbc', `hash=${hash} calls=${log.length}`); // 331拠点・ゲート4クラスタ監査（大阪湾口アプローチ等で航路描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -251,12 +251,12 @@ try {
     });
     return mismatches;
   };
-  // 初期状態: 全330拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
+  // 初期状態: 全331拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const mismatches = compareBreakdownToProcess(st);
-    check('収支単一化: 初期状態の全330拠点・全15物資で表示net＝実処理増減',
-      st.bases.length === 330 && resKeys.length === 15 && mismatches.length === 0,
+    check('収支単一化: 初期状態の全331拠点・全15物資で表示net＝実処理増減',
+      st.bases.length === 331 && resKeys.length === 15 && mismatches.length === 0,
       mismatches.slice(0, 8).join(' / '));
   }
   // 原料・石炭・屑鉄・工作機械不足と維持消費不足が重なる状態
@@ -406,7 +406,7 @@ try {
       return Object.entries(prim).every(([k, v]) => (b.prodPerTurn?.[k] || 0) === v)
         && JSON.stringify(b.maxStock) === JSON.stringify(world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard));
     });
-    check('収支監査: 全330拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
+    check('収支監査: 全331拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
     const b = st.bases.find((x) => x.id === 'kitakyushu');
     const before = JSON.stringify([b.prodPerTurn, b.maxStock]);
     api.recalculateBaseIndustrialCapacity(b);
@@ -1929,20 +1929,20 @@ try {
   const header = cui.parseStoredHeader(enc.text);
   check('圧縮保存: gzip封筒に形式・版・圧縮方式・metaヘッダが付き大幅に縮む',
     enc.compression === 'gzip' && header.version === 1 && header.compression === 'gzip'
-    && header.kind === 'strategic-save' && header.meta.baseCount === 330
+    && header.kind === 'strategic-save' && header.meta.baseCount === 331
     && enc.storedChars < enc.rawChars * 0.2,
     JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
   const dec = await cui.decodeStoredPayload(enc.text);
   const restored = api.importStrategicSaveData(dec.text);
-  check('圧縮保存: 往復で拠点330件・外交状態・スコアが一致する',
-    dec.ok && restored.bases.length === 330
+  check('圧縮保存: 往復で拠点331件・外交状態・スコアが一致する',
+    dec.ok && restored.bases.length === 331
     && hist.isWarPair('JP', 'US', restored)
     && hist.strategicScore(restored, 'JP').total === scoreBefore,
     JSON.stringify({ bases: restored.bases.length, score: hist.strategicScore(restored, 'JP').total, scoreBefore }));
   // 旧形式: v3非圧縮・v2（ミラー付き）とも封筒なしで読める
   const legacyV3 = await cui.decodeStoredPayload(rawSave);
   check('圧縮保存: v3非圧縮セーブを旧形式として読み込める',
-    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 330);
+    legacyV3.ok && legacyV3.legacy && api.importStrategicSaveData(legacyV3.text).bases.length === 331);
   const v2obj = JSON.parse(rawSave);
   v2obj.saveFormatVersion = 2;
   v2obj.diplomacy = { US: { relation: -100 } };
@@ -1951,7 +1951,7 @@ try {
   const legacyV2 = await cui.decodeStoredPayload(JSON.stringify(v2obj));
   const restoredV2 = api.importStrategicSaveData(legacyV2.text);
   check('圧縮保存: v2以前のセーブ（外交ミラー付き）も読み込める',
-    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 330 && hist.isWarPair('JP', 'US', restoredV2));
+    legacyV2.ok && legacyV2.legacy && restoredV2.bases.length === 331 && hist.isWarPair('JP', 'US', restoredV2));
   // Blob/Response が無い環境でも圧縮・解凍できる（ReadableStream直接組み立て。
   // Blob.stream 依存で圧縮可能なのに非圧縮へ落ちる回帰防止。2026-12-19 CI対策）
   const savedBlob = globalThis.Blob, savedResponse = globalThis.Response;
