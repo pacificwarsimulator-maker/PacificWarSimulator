@@ -1479,7 +1479,13 @@
       ensureFactionProgression(fState, side, eraYear);
 
       const maxSlots = getMaxResearchSlots(fState, side);
-      const effMul = researchEraMul(side, eraYear) * (RESEARCH_SPEED[side] ?? 0.4); // AI隠れ加速は廃止し容量は枠・日数で調整
+      // 独伊への技術協力要請（第3段階）: プレイヤーの研究だけ小幅に速くなる。
+      // 遠距離のため合計+8%で頭打ち（柳作戦型の限られた技術交流）。
+      const allyTechMul = side === playerSide
+        ? 1 + Math.min(0.08, 0.03 * ((global.SolomonHistorical?.allyRequestEffect?.(battleState, 'DE', 'technology') || 0)
+          + (global.SolomonHistorical?.allyRequestEffect?.(battleState, 'IT', 'technology') || 0)))
+        : 1;
+      const effMul = researchEraMul(side, eraYear) * (RESEARCH_SPEED[side] ?? 0.4) * allyTechMul; // AI隠れ加速は廃止し容量は枠・日数で調整
       const availNodes = (TECH_TREE_DEFS[baseSide] || []).filter((n) =>
         !(n.effect?.nukeUnlocked && (!NUKE_ALLOWED_SIDES.includes(side) || atomicBombSealed())) && // 封印中はAI研究枠を原爆に割かない
         !(fState.unlockedTechs || []).includes(n.key) &&

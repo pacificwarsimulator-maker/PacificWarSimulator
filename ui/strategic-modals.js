@@ -1289,7 +1289,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
-      // 同盟国への要請（満州国・タイ・仏印。資源・建設・労働力・軍事方向性・船舶護衛・基地協力と支援上限）
+      // 同盟国への要請（満州国・タイ・仏印・独伊。国ごとに提示できる分類が違う）
       let allyRows = '';
       const histApi = global.SolomonHistorical;
       if (!isPlayer && histApi?.ALLY_REQUEST_PARTNERS?.includes(fp.code)) {
@@ -1297,7 +1297,9 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const summary = histApi.allyRequestSummary(strategicState, fp.code);
         const strengthBtns = Object.entries(histApi.ALLY_REQUEST_STRENGTHS).map(([k, v]) =>
           `<button type="button" class="chip ${strength === k ? 'ok' : ''}" data-ally-strength="${fp.code}|${k}" ${strength === k ? 'disabled' : ''}>${v.label}</button>`).join(' ');
-        const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES).map(([cat, def]) => {
+        const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES)
+          .filter(([cat]) => (histApi.ALLY_REQUEST_PARTNER_CATEGORIES?.[fp.code] || []).includes(cat))
+          .map(([cat, def]) => {
           // 内容（方面・方向）の候補がある分類は、選んだ内容で見込みを出す
           const optDefs = histApi.allyRequestOptions ? histApi.allyRequestOptions(fp.code, cat) : [];
           // 既定は提示可能な内容を優先する（例: 英国と非交戦の間はシャン州進出で
@@ -1318,7 +1320,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const activeRows = summary.active.map((r) =>
           `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>進行中: ${r.label}（${r.strengthLabel}${r.acceptedLevel < 1 ? '・条件付き' : ''}、残り約${r.remainingDays}日）</span><span><button type="button" class="chip" data-ally-withdraw="${fp.code}|${r.category}">取り下げる</button></span></div>`).join('');
         allyRows = `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">`
-          + `<div style="font-size:10px;"><b>同盟国への要請</b> <span style="color:#9bc5e8;">命令ではなく、相手の優先順位への働きかけです。負担: ${summary.burdenLabel}／相手の様子: ${summary.fatigueLabel}</span></div>`
+          + `<div style="font-size:10px;"><b>同盟国への要請</b> <span style="color:#9bc5e8;">命令ではなく、相手の優先順位への働きかけです。負担: ${summary.burdenLabel}／相手の様子: ${summary.fatigueLabel}${fp.code === 'FR' ? `／仏印当局との摩擦: ${summary.frictionLabel}` : ''}</span></div>`
           + `<div style="font-size:10px;margin-top:3px;">強さ: ${strengthBtns} <span style="color:#9bc5e8;">強いほど効果と反発が大きくなります</span></div>`
           + catRows + activeRows
           + (fp.code === 'TH' ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">タイへの航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>` : '')

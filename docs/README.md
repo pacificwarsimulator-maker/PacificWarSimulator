@@ -33,6 +33,7 @@
 - [ally-requests-design-2026-12-19.md](ally-requests-design-2026-12-19.md)
 - [ally-requests-stage1-2026-12-19.md](ally-requests-stage1-2026-12-19.md)
 - [ally-requests-stage2-2026-12-19.md](ally-requests-stage2-2026-12-19.md)
+- [ally-requests-stage3-2026-12-19.md](ally-requests-stage3-2026-12-19.md)
 - [allocation-export-domestic-2026-12-17.md](allocation-export-domestic-2026-12-17.md)
 - [army-expansion-ships-2026-12-17.md](army-expansion-ships-2026-12-17.md)
 - [au-in-th-forces-atomic-seal-2026-12-16.md](au-in-th-forces-atomic-seal-2026-12-16.md)

@@ -193,7 +193,8 @@
     // 同盟国への資源供出要請: 受諾中は輸出余力の補充が上乗せされる（相手の負担は要請側で蓄積）
     const allyItems = global.SolomonHistorical?.ALLY_RESOURCE_ITEMS?.[partner];
     const allyResourceMag = (!allyItems || allyItems.includes(resourceKey))
-      ? global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0 : 0;
+      ? (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0)
+        + (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'trade') || 0) : 0;
     const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * (1.15 + 0.3 * allyResourceMag),
       (grossSupply - referenceDemand - passThrough * excessDemand) * (1 + 0.18 * allyResourceMag)));
     return {
@@ -285,7 +286,8 @@
     const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : alignment === 'vichy' ? 0.45 : 1;
     const allyItems = global.SolomonHistorical?.ALLY_RESOURCE_ITEMS?.[partner];
     const allyResourceMag = (!allyItems || allyItems.includes(resourceKey))
-      ? global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0 : 0;
+      ? (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0)
+        + (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'trade') || 0) : 0;
     return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (1 + 0.15 * allyResourceMag) * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {

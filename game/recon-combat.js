@@ -273,7 +273,9 @@
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
             const rdObs = factions?.[observer]?.reconDoctrine || null;
             const wxMul = isRadar ? 1 : (global.SolomonWeather?.getWeatherAt?.(ef.lat, ef.lon)?.reconMul ?? 1); // 悪天候は目視索敵のみ低下（電探は不変）
-            const detP = prevVis ? 0.92 : Math.min(0.98, calcDetectionChance(d, effRange, srcType, phase, rp, isRadar) * (rdObs?.detectionMul || 1) * wxMul);
+            // 独伊への情報協力要請（第3段階）: 自軍の発見率だけ小幅に上がる（上限は呼び出し側）
+            const allyIntelMul = observer === options?.playerSide ? (options?.allyIntelMul || 1) : 1;
+            const detP = prevVis ? 0.92 : Math.min(0.98, calcDetectionChance(d, effRange, srcType, phase, rp, isRadar) * (rdObs?.detectionMul || 1) * wxMul * allyIntelMul);
             if (rngRandom() > detP) return;
             let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
             if (!isRadar && rdObs?.contactDetailBonus) lv = Math.min(3, lv + rdObs.contactDetailBonus);

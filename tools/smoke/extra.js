@@ -3186,6 +3186,131 @@ try {
       mul1 > mul0 && jpMul > 0, JSON.stringify({ mul0, mul1, jpMul }));
   }
 
+  // 第3段階: 独伊の技術・貿易・情報要請と仏印摩擦イベント
+  {
+    const mkAxis = (y, m, warUK = false) => {
+      const st = mk(); st.eraYear = y; st.eraMonth = m;
+      hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
+      hist.setPair(st, 'JP', 'IT', { alignment: 'ally' });
+      if (warUK) {
+        hist.setPair(st, 'JP', 'UK', { alignment: 'hostile', war: true });
+        hist.setPair(st, 'DE', 'UK', { alignment: 'hostile', war: true });
+        hist.setPair(st, 'IT', 'UK', { alignment: 'hostile', war: true });
+      }
+      return st;
+    };
+    // 三国同盟前は出せず、軍事・資源は同盟後も出せない
+    check('要請3: 三国同盟前の独伊へは要請を出せない',
+      !hist.allyRequestEligibility(mk(), 'DE', 'technology').ok
+      && !hist.allyRequestEligibility(mk(), 'IT', 'trade').ok);
+    const st41 = mkAxis(1941, 12, true);
+    check('要請3: 独伊へ軍事・資源供出は出せず技術・貿易・情報のみ',
+      !hist.allyRequestEligibility(st41, 'DE', 'military', 'x').ok
+      && !hist.allyRequestEligibility(st41, 'IT', 'resource').ok
+      && hist.allyRequestEligibility(st41, 'DE', 'technology').ok
+      && hist.allyRequestEligibility(st41, 'IT', 'intelligence').ok);
+    // 釣り合い: 1941年12月は通常受諾・強いは条件付き止まり、1944年は通常も拒否
+    check('要請3: 独技術協力は1941年通常受諾・強い条件付き、1944年通常拒否',
+      hist.allyRequestOutlook(st41, 'DE', 'technology', 'normal').score >= 55
+      && hist.allyRequestOutlook(st41, 'DE', 'technology', 'strong').score < 55
+      && hist.allyRequestOutlook(mkAxis(1944, 6, true), 'DE', 'technology', 'normal').score < 38,
+      JSON.stringify([hist.allyRequestOutlook(st41, 'DE', 'technology', 'normal'),
+        hist.allyRequestOutlook(mkAxis(1944, 6, true), 'DE', 'technology', 'normal')]));
+    // 年代条件: 伊休戦・独降伏で失効
+    check('要請3: 伊は1943年9月休戦・独は1945年5月降伏で要請不可',
+      !hist.allyRequestEligibility(mkAxis(1943, 9, true), 'IT', 'technology').ok
+      && hist.allyRequestEligibility(mkAxis(1943, 8, true), 'IT', 'technology').ok
+      && !hist.allyRequestEligibility(mkAxis(1945, 5, true), 'DE', 'technology').ok);
+    const stExpire = mkAxis(1943, 8, true);
+    hist.issueAllyRequest(stExpire, 'IT', 'technology', 'light', []);
+    stExpire.eraYear = 1943; stExpire.eraMonth = 9;
+    const expireLogs = []; hist.processAllyRequests(stExpire, expireLogs);
+    check('要請3: 伊休戦で進行中の要請が失効する',
+      hist.allyRequestEffect(stExpire, 'IT', 'technology') === 0
+      && hist.allyRequestSummary(stExpire, 'IT').active.length === 0, JSON.stringify(expireLogs));
+    // 貿易拡大: 鉄鋼の上限と補充が上乗せされる（工作機械は経路遮断で届かない）
+    const stTrade = mkAxis(1941, 12, true);
+    const cap0 = trade.getTradeCap(stTrade, 'DE', 'iron');
+    const rTrade = hist.issueAllyRequest(stTrade, 'DE', 'trade', 'normal', []);
+    check('要請3: 独貿易拡大で鉄鋼の貿易上限が上乗せされる',
+      rTrade.result === 'accepted' && trade.getTradeCap(stTrade, 'DE', 'iron') > cap0
+      && trade.getTradeCap(stTrade, 'DE', 'machineTools') === 0,
+      JSON.stringify({ cap0, cap1: trade.getTradeCap(stTrade, 'DE', 'iron') }));
+    // 技術協力: 研究進捗が速くなる（上限つき）
+    const researchProgress = (withAlly) => {
+      const st = mkAxis(1941, 12, true);
+      if (withAlly) hist.issueAllyRequest(st, 'DE', 'technology', 'normal', []);
+      const node = globalThis.SolomonTechTree.TECH_TREE_DEFS.JP
+        .find((n) => n.minYear <= 1941 && !(n.prereq || []).length
+          && !st.factions.JP.unlockedTechs.includes(n.key));
+      st.factions.JP.activeResearchKeys = [node.key];
+      st.factions.JP.techProgress[node.key] = 0;
+      globalThis.SolomonTechTree.advanceFactionResearchAndDoctrine(st, 30, false);
+      return st.factions.JP.techProgress[node.key] || 0;
+    };
+    check('要請3: 独技術協力で研究進捗が速くなる',
+      researchProgress(true) > researchProgress(false),
+      JSON.stringify({ withAlly: researchProgress(true), without: researchProgress(false) }));
+    // 情報協力の入口（効果量が索敵側へ渡る）
+    const stIntel = mkAxis(1941, 12, true);
+    hist.issueAllyRequest(stIntel, 'DE', 'intelligence', 'normal', []);
+    check('要請3: 独情報協力の効果量が取得できる',
+      hist.allyRequestEffect(stIntel, 'DE', 'intelligence') === 1);
+    // セーブ往復と改竄クランプ（摩擦・独伊要請）
+    const saved = JSON.parse(econ.exportStrategicSaveData(stIntel));
+    const back = econ.importStrategicSaveData(JSON.stringify(saved));
+    check('要請3セーブ: 独伊要請が往復で保持される',
+      hist.allyRequestSummary(back, 'DE').active.length === 1);
+    const tampered = JSON.parse(econ.exportStrategicSaveData(mkAxis(1941, 12, true)));
+    tampered.historical.diplomacyPairs['DE-JP'].allyRequest = {
+      friction: 9999, frictionStage: 99,
+      active: [{ category: 'military', strength: 'light', remainingDays: 30 },
+        { category: 'technology', strength: 'light', remainingDays: 30 }]
+    };
+    const backT = econ.importStrategicSaveData(JSON.stringify(tampered));
+    const sumT = hist.allyRequestSummary(backT, 'DE');
+    check('要請3セーブ: 独軍事要請は除去され摩擦値はクランプされる',
+      sumT.active.length === 1 && sumT.active[0].category === 'technology' && sumT.friction === 100,
+      JSON.stringify(sumT));
+  }
+  {
+    // 仏印摩擦: 強い要請を出すこと自体が摩擦を積み、段階イベントが発火する
+    const mkFr = (y = 1941, m = 8) => {
+      const st = mk(); st.eraYear = y; st.eraMonth = m;
+      hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
+      ['hanoi', 'haiphong', 'saigon', 'cam_ranh'].forEach((id) => {
+        const b = st.bases.find((x) => x.id === id); if (b && b.owner === 'FR') b.accessOwner = 'JP';
+      });
+      return st;
+    };
+    const st = mkFr();
+    const rel0 = hist.relationValue(st, 'FR');
+    hist.issueAllyRequest(st, 'FR', 'labor', 'strong', []);
+    check('要請3: 仏印への強い要請は断られても摩擦が積む',
+      hist.allyRequestSummary(st, 'FR').friction >= 10,
+      JSON.stringify(hist.allyRequestSummary(st, 'FR')));
+    // 摩擦を閾値まで積むと段階イベント（抗議）が一度だけ発火する
+    const rec = hist.ensureAllyRequest(st, 'FR'); rec.friction = 35; rec.burden = 60;
+    const logs1 = []; hist.processAllyRequests(st, logs1);
+    const logs2 = []; hist.processAllyRequests(st, logs2);
+    check('要請3: 摩擦30で抗議イベントが一度だけ発火し関係が下がる',
+      logs1.some((x) => x.includes('仏印との摩擦')) && !logs2.some((x) => x.includes('抗議'))
+      && hist.relationValue(st, 'FR') < rel0, JSON.stringify({ logs1, logs2 }));
+    // 1945年3月以降・摩擦60以上で武装解除イベント、摩擦が低ければ発火しない
+    const st45 = mkFr(1945, 3);
+    const rec45 = hist.ensureAllyRequest(st45, 'FR'); rec45.friction = 70; rec45.burden = 60;
+    const frUnit = st45.bases.find((b) => b.id === 'hanoi')?.groundUnits?.find((u) => u.owner === 'FR');
+    const men0 = frUnit?.manpower || 0;
+    const logs45 = []; hist.processAllyRequests(st45, logs45);
+    check('要請3: 1945年3月・摩擦限界で仏印軍武装解除イベントが発火する',
+      logs45.some((x) => x.includes('武装解除')) && (frUnit?.manpower || 0) < men0,
+      JSON.stringify(logs45));
+    const stCalm = mkFr(1945, 3);
+    const logsCalm = []; hist.processAllyRequests(stCalm, logsCalm);
+    check('要請3: 摩擦を抑えていれば1945年3月でも武装解除は起きない',
+      !logsCalm.some((x) => x.includes('武装解除')), JSON.stringify(logsCalm));
+  }
+
   // UI配線: 外交画面に要請ボタン・強さ・供与上限・取り下げがある
   {
     const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
@@ -3193,7 +3318,8 @@ try {
       modalSrc.includes('data-ally-request=') && modalSrc.includes("bindAll($('faction-modal-body'), 'data-ally-request'")
       && modalSrc.includes('data-ally-strength=') && modalSrc.includes('data-ally-withdraw=')
       && modalSrc.includes('data-ally-aidcap=') && modalSrc.includes('受諾の見込み')
-      && modalSrc.includes('data-ally-option=') && modalSrc.includes('allyRequestOptions'));
+      && modalSrc.includes('data-ally-option=') && modalSrc.includes('allyRequestOptions') && modalSrc.includes('ALLY_REQUEST_PARTNER_CATEGORIES')
+      && modalSrc.includes('frictionLabel'));
     const wiki = globalThis.SolomonWiki;
     check('要請UI: wikiに同盟国への要請項目がある',
       wiki.ENTRIES.some((e) => e.id === 'ally-requests'));
