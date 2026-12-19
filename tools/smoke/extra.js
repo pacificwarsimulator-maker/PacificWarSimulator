@@ -198,12 +198,16 @@ try {
       && aaEscortHtml.includes('防空基幹船（高角砲・機銃増備船）')
       && manifest.path('ship', 'tp_aa_escort_ship', true).startsWith('assets/weapon-art/ship/tp_aa_escort_ship_fire.svg?v='));
     // 防空基幹船監査回帰: ゲーム内抽象化と史実（陸軍の8隻・75mm/20mm・
-    // 電探/護衛指揮なし）を説明文で区別し、イラストの商船旗・単装砲と矛盾させない
-    check('防空基幹船監査: 抽象化の明記と史実エピソードの整合',
+    // 電探/護衛指揮なし）を説明文で区別し、イラスト武装（75mm単装6門・
+    // 20mm単装4門）と矛盾させない
+    check('防空基幹船監査: 抽象化の明記と史実エピソード・イラスト武装の整合',
       aaEscortHtml.includes('史実の陸軍防空基幹船')
       && aaEscortHtml.includes('抽象化した艦級')
       && aaEscortHtml.includes('神州丸を含む軍隊輸送船8隻')
-      && aaEscortHtml.includes('八八式75ミリ高射砲（各船6門）')
+      && aaEscortHtml.includes('八八式75mm単装高射砲6門と九八式20mm単装機関砲4〜10門')
+      && aaEscortHtml.includes('図鑑イラストは75mm単装高射砲6門・20mm単装機関砲4門の姿')
+      && aaEscortHtml.includes('八八式75ミリ単装高射砲（各船6門）と九八式20ミリ単装機関砲（4〜10門）')
+      && aaEscortHtml.includes('図鑑イラストは75ミリ単装高射砲6門と20ミリ単装機関砲4門を布陣した姿')
       && aaEscortHtml.includes('対空電探や護衛指揮を備えた艦ではなく'));
     // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
     // 三段甲板時代の最大速力31kt・機銃は少数、イラストURLは内容ハッシュ付き
