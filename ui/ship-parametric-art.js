@@ -133,9 +133,10 @@
     ryujo_cv: { len: 0.86, deckRatio: 0.92, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
     ryujo_1935_cv: { len: 0.85, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
     akagi_cv: { len: 0.99, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side', casemates: [3, 3] },
-    akagi_3deck_cv: { len: 0.99, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'side', turrets: [1, 0], barrels: 2 },
+    akagi_3deck_cv: { len: 0.99, bridge: 'none', deckLevels: 3, deckRatio: 0.73, funnels: 2, funnelStyle: 'side', turrets: [1, 0], barrels: 2, casemates: [0, 3] },
     kaga_cv: { len: 0.98, bridge: 'island', islandX: 0.63, islandW: 30, islandH: 28, funnels: 1, funnelStyle: 'side', casemates: [5, 5] },
-    kaga_3deck_cv: { len: 0.98, bridge: 'none', deckLevels: 3, funnels: 2, funnelStyle: 'side', turrets: [1, 0], barrels: 2 },
+    // 加賀は煙突でなく両舷の長い排煙路で艦尾排煙。上段甲板は全長の約72%。
+    kaga_3deck_cv: { len: 0.98, bridge: 'none', deckLevels: 3, deckRatio: 0.72, funnels: 0, exhaustDuct: true, turrets: [1, 0], barrels: 2, casemates: [0, 3] },
     shokaku_cv: { len: 0.98, bridge: 'island', islandX: 0.63, islandW: 30, islandH: 28, funnels: 1, funnelStyle: 'side' },
     soryu_cv: { len: 0.94, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side' },
     hiyo_cv: { len: 0.95, bridge: 'island', islandX: 0.58, islandW: 30, islandH: 27, funnels: 1, funnelStyle: 'side' },
@@ -747,7 +748,7 @@
       masts: base.masts ?? 2,
       turrets: (base.turrets || [0, 0]).slice(), midTurrets: 0,
       heights: null, barrels: base.barrels || 2, calibre: 20,
-      casemates: [0, 0], aaMounts: 0, torp: !!base.torp,
+      casemates: [0, 0], exhaustDuct: false, aaMounts: 0, torp: !!base.torp,
       catapult: !!base.catapult, aftDeck: !!base.aftDeck, tankerDeck: !!base.tankerDeck,
       hangar: kind === 'carrier' ? 'closed' : '',
       radar: false, radarFromYear: null, radarCategory: '', radarEligible: false, refits,
@@ -1225,7 +1226,8 @@
     const hullTop = deckY + 15;
     let s = hullSvg(p, x0, x1, hullTop);
     const deckLen = (x1 - x0) * p.deckRatio;
-    const deckX = x1 - deckLen - 6;
+    // 三段甲板は上段が艦尾側から始まり艦首側が短い（下段が艦首へ出る）。
+    const deckX = p.deckLevels > 1 ? x0 + 6 : x1 - deckLen - 6;
     const deckCol = p.armoredDeck ? C.deckGrey : C.deck;
     // 格納庫壁面（閉鎖式）と飛行甲板。甲板は厚い板にせず薄く、端部に支柱。
     s += rect(deckX + 10, deckY + 4, deckLen - 24, hullTop - deckY - 1, C.superLo, C.line, 1);
@@ -1245,8 +1247,9 @@
     s += rect(deckX + 6, deckY + 4.5, deckLen - 12, 3, 'rgba(8,24,40,0.35)', null)
       + line(deckX + 2, deckY - 2, deckX + deckLen - 2, deckY - 2, 'rgba(230,240,248,0.4)', 0.8);
     if (p.deckLevels > 1) {
-      s += rect(deckX + 34, deckY + 10, deckLen * 0.6, 3.5, C.deckGrey, C.line, 0.9)
-        + rect(deckX + 58, deckY + 17, deckLen * 0.48, 3.5, C.deckGrey, C.line, 0.9);
+      const span = x1 - x0;
+      s += rect(x1 - span * 0.34, deckY + 10, span * 0.34 - 8, 3.5, C.deckGrey, C.line, 0.9)
+        + rect(x1 - span * 0.24, deckY + 17, span * 0.24 - 6, 3.5, C.deckGrey, C.line, 0.9);
     }
     s += rect(deckX, deckY, deckLen, 4.5, deckCol, C.line, 1.2)
       + line(deckX + 4, deckY + 4.5, deckX + 22, hullTop, C.superLo, 1.6)
@@ -1293,6 +1296,14 @@
         s += p.funnelStyle === 'side' ? sideFunnelSvg(fx, deckY, 38)
           : funnelSvg(fx, deckY + 8, 20, 28, p.funnelStyle);
       }
+    }
+    if (p.exhaustDuct) {
+      // 両舷排煙路（加賀）: 舷側を艦尾まで走る太いダクトと艦尾の排煙口。
+      const ductY = deckY + 9;
+      s += `<g data-part="exhaust-duct">`
+        + rect(x0 + 20, ductY, (x1 - x0) * 0.52, 9, C.superLo, C.line, 1.1)
+        + path(`M${r2(x0 + 24)},${r2(ductY + 9)} L${r2(x0 + 12)},${r2(ductY + 16)} L${r2(x0 + 30)},${r2(ductY + 16)} L${r2(x0 + 36)},${r2(ductY + 9)} Z`, C.superLo, C.line, 1.1)
+        + `<ellipse cx="${r2(x0 + 21)}" cy="${r2(ductY + 16)}" rx="9" ry="3.2" fill="${C.dark}" stroke="${C.line}" stroke-width="0.9"/></g>`;
     }
     // ケースメート砲は舷側の小砲口＋砲身（四角い箱にしない）
     const caseGun = (cx, dir) => `<circle cx="${r2(cx)}" cy="${r2(WL - 17)}" r="3.4" fill="${C.dark}" stroke="${C.line}" stroke-width="0.9"/>`

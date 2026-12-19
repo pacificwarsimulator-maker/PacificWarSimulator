@@ -564,7 +564,9 @@
     // ここでは検知できない。内包データの整合は生成ツールの検証で担保する。
     const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
       + `var c=this.parentNode.nextElementSibling;if(c&&c.classList.contains('enc-art-caption'))c.style.display='none';`;
-    return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"`
+    const artSize = artManifest?.size?.('ship', classKey, !!firePath);
+    const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
+    return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"${sizeAttrs}`
       + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
       + ` onerror="${fail}" onload="if(!this.naturalWidth){${fail}}">`
       + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`

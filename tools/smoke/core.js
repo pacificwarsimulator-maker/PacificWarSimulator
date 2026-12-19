@@ -1281,7 +1281,27 @@ try {
       // 明石は未登録のまま現行SVG表示（朝日の絵が明石へ出ない混同防止）
       && !silUi.buildShipDetailArt('aux', { classKey: 'akashi_ar', parts: [{ hp: 100, fire: 0 }] }, '工作艦 明石（制式工作艦）').includes('<img')
       && silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<svg')
-      && !silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<img');
+      && !silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<img')
+      // 登録艦すべてで通常／被弾のみ／火災／大破の経路と寸法属性を汎用確認
+      // （列挙式の個別ケース漏れ防止。加賀三段の被弾のみもここで踏む）
+      && Object.keys(globalThis.SolomonWeaponArtManifest.ship).every((key) => {
+        const mk = (hp, fire = 0) => ({ classKey: key,
+          parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+        const normal = silUi.buildShipDetailArt('cv', mk(100), key);
+        const hitOnly = silUi.buildShipDetailArt('cv', mk(85), key);
+        const burning = silUi.buildShipDetailArt('cv', mk(100, 1), key);
+        const heavy = silUi.buildShipDetailArt('cv', mk(40), key);
+        return normal.includes(`src="assets/weapon-art/ship/${key}.svg?v=`)
+          && normal.includes('width="1280" height="480"')
+          && hitOnly.includes(`src="assets/weapon-art/ship/${key}.svg?v=`)
+          && burning.includes(`src="assets/weapon-art/ship/${key}_fire.svg?v=`)
+          && heavy.includes(`src="assets/weapon-art/ship/${key}_fire.svg?v=`);
+      })
+      // 識別図譜SVG: 加賀は排煙路で描き分け、赤城には排煙路を付けない
+      && silUi.buildShipCatalogArt('cv', 'kaga_3deck_cv', '加賀型空母（三段甲板時代）')
+        .includes('data-part="exhaust-duct"')
+      && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）')
+        .includes('data-part="exhaust-duct"');
   })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
     const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });

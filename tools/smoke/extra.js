@@ -299,8 +299,8 @@ try {
       && shipClasses.akagi_3deck_cv.maxKt === 31
       && shipClasses.kaga_3deck_cv.maxKt === 27
       && shipClasses.ryujo_1935_cv.maxKt === 29 && shipClasses.ryujo_cv.maxKt === 29
-      && shipClasses.akagi_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
-      && shipClasses.kaga_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
+      && shipClasses.akagi_3deck_cv.armament.mg === '留式7.7mm機銃×2挺（1931年時点）'
+      && shipClasses.kaga_3deck_cv.armament.mg === '13mm連装機銃×4基(8挺)・留式7.7mm機銃×2挺（1931年時点）'
       && /^assets\/weapon-art\/ship\/fuso_1935_bb\.svg\?v=[0-9a-f]{8}$/.test(manifest.path('ship', 'fuso_1935_bb', false))
       && JSON.stringify(manifest.size('ship', 'fuso_1935_bb', false)) === '[1280,480]'
       // 加賀episode: 搭載機数は常用／補用込みを区別し、処分雷撃まで書く
@@ -308,6 +308,32 @@ try {
         .includes('常用72機・補用込み約90機')
       && enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kaga_cv'))
         .includes('駆逐艦萩風の魚雷で処分'));
+    // 加賀監査回帰: 龍驤の時期表記・掲載年1936、蒼龍は電探なし（飛鷹は明示）、
+    // 加賀改装後は常用72機基準、manifest全ハッシュ相異なる・WebP原本一致
+    const allHashes = ['ship', 'shipFire', 'air', 'ground']
+      .flatMap((kind) => Object.values(manifest[kind]).map((e) => e[2]));
+    const webpMatches = ['ship', 'air', 'ground'].every((kind) => {
+      const dir = path.join(root, 'assets', 'weapon-art', kind);
+      const webps = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+        .filter((n) => n.endsWith('.webp')).map((n) => n.slice(0, -5)).sort();
+      const svgs = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+        .filter((n) => n.endsWith('.svg')).map((n) => n.slice(0, -4)).sort();
+      return JSON.stringify(webps) === JSON.stringify(svgs) && svgs.every((k) => {
+        const svg = fs.readFileSync(path.join(dir, `${k}.svg`), 'utf8');
+        const m = svg.match(/base64,([A-Za-z0-9+/=]+)"/);
+        return m && Buffer.from(m[1], 'base64')
+          .equals(fs.readFileSync(path.join(dir, `${k}.webp`)));
+      });
+    });
+    check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
+      shipClasses.ryujo_cv.catalogYear === 1936
+      && shipClasses.ryujo_1935_cv.note.includes('1934年の復原性改善後')
+      && !shipClasses.ryujo_1935_cv.note.includes('竣工時')
+      && shipClasses.soryu_cv.airRadarNm === 0
+      && shipClasses.hiyo_cv.airRadarNm === 40
+      && shipClasses.kaga_cv.airCap === 72
+      && new Set(allHashes).size === allHashes.length
+      && webpMatches);
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
