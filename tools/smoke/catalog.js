@@ -472,6 +472,19 @@ try {
         && stMigY.fleets[0].ships[1].classKey === 'yamato_bb'
         && stMigY.fleets[0].ships[2].refitJob.presetKey === 'yamato_aa_refit_1944'
         && stMigY43.fleets[0].ships[0].classKey === 'yamato_bb');
+      // 移行の堅牢化: 非配列mods・文字列eraYear・戦闘前スナップショット突き合わせ
+      const stMigSnap = { eraYear: '1944', fleets: [{ owner: 'JP', ships: [
+        { name: '大和', classKey: 'yamato_bb', mods: 'broken', refits: ['aa_1944'] },
+        { name: '武蔵', classKey: 'yamato_bb', mods: 42 }] }],
+        beforeSnapshot: { ships: {
+          'JP|大和|yamato_bb|0': { owner: 'JP', name: '大和', classKey: 'yamato_bb' },
+          'JP|武蔵|yamato_bb|0': { owner: 'JP', name: '武蔵', classKey: 'yamato_bb' } } } };
+      api.migrateRemovedShipClasses(stMigSnap); api.migrateRemovedShipClasses(stMigSnap);
+      check('大和型3時期: 移行は壊れたmods・文字列eraYearに耐えスナップショットも追随する',
+        stMigSnap.fleets[0].ships[0].classKey === 'yamato_1944_bb'
+        && stMigSnap.fleets[0].ships[1].classKey === 'yamato_bb'
+        && Boolean(stMigSnap.beforeSnapshot.ships['JP|大和|yamato_1944_bb|0'])
+        && Boolean(stMigSnap.beforeSnapshot.ships['JP|武蔵|yamato_bb|0']));
       // 図鑑年代帯: ②は1944年帯・③は1945年帯、①は新造時として掲載
       const encY = globalThis.SolomonWeaponEncyclopedia;
       const yEntries = encY.collectEntries().filter((e) => e.kind === 'ship' && e.key.startsWith('yamato_'));

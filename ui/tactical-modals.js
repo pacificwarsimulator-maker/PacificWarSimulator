@@ -820,7 +820,11 @@
       // 改装後艦級が表示できる場合は改装前（赤城・加賀三段甲板、龍驤改装前等）を二重掲載しない
       const refitConvertMap = {};
       Object.values(shipApi.REFIT_PRESETS || {}).forEach((p) => {
-        Object.entries(p.convertMap || {}).forEach(([from, to]) => { refitConvertMap[from] = to; });
+        // 同じ改装前から複数経路がある場合（大和型の対空改装と空母化）は
+        // 先に定義された経路を正とし、時期の連鎖で二重掲載を防ぐ
+        Object.entries(p.convertMap || {}).forEach(([from, to]) => {
+          if (!(from in refitConvertMap)) refitConvertMap[from] = to;
+        });
       });
       listHtml = Object.keys(shipApi.SHIP_CLASSES || {}).filter((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck];

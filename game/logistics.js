@@ -1023,16 +1023,22 @@
   // 改装はプレイヤーの選択とする。aa_1944 工事中の艦は工事を
   // 対空兵装大改装へ読み替える。冪等（変換後は再判定に掛からない）。
   function migrateYamatoArmamentStages(st) {
-    if (!st || typeof st !== 'object' || (st.eraYear || 1935) < 1944) return st;
-    const migrateShip = (sh) => {
+    if (!st || typeof st !== 'object') return st;
+    // 戦略読込では eraYear 正規化より前に走るため、文字列・欠落に耐える
+    const eraYear = Number(st.eraYear);
+    if (!Number.isFinite(eraYear) || eraYear < 1944) return st;
+    const converted = [];
+    const migrateShip = (sh, owner) => {
       if (!sh || sh.classKey !== 'yamato_bb') return;
-      const mods = [...(sh.mods || []), ...(sh.refits || []), ...(sh.fieldMods || [])];
+      const mods = ['mods', 'refits', 'fieldMods']
+        .flatMap((k) => (Array.isArray(sh[k]) ? sh[k] : []));
       if (sh.refitJob?.presetKey === 'aa_1944') {
         sh.refitJob = { ...sh.refitJob, presetKey: 'yamato_aa_refit_1944', label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・電探装備）' };
         return;
       }
       if (!mods.includes('aa_1944')) return;
       sh.classKey = 'yamato_1944_bb';
+      converted.push({ owner, name: sh.name });
       ['mods', 'refits', 'fieldMods'].forEach((k) => {
         if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) => m !== 'aa_1944');
       });
@@ -1041,9 +1047,27 @@
         sh.parts.forEach((part) => { if (labels[part.id]) part.label = labels[part.id]; });
       }
     };
-    (st.fleets || []).forEach((f) => (f?.ships || []).forEach(migrateShip));
-    (st.withdrawnFleets || []).forEach((f) => (f?.ships || []).forEach(migrateShip));
-    (st.pendingReinforcements || []).forEach((r) => (r?.fleet?.ships || []).forEach(migrateShip));
+    (st.fleets || []).forEach((f) => (f?.ships || []).forEach((sh) => migrateShip(sh, f?.owner)));
+    (st.withdrawnFleets || []).forEach((f) => (f?.ships || []).forEach((sh) => migrateShip(sh, f?.owner)));
+    (st.pendingReinforcements || []).forEach((r) => (r?.fleet?.ships || [])
+      .forEach((sh) => migrateShip(sh, r?.fleet?.owner)));
+    // 戦闘前スナップショット（所有|艦名|艦級|連番）も変換艦に合わせて
+    // 再構築し、突き合わせで生きている艦が沈没と誤判定されないようにする
+    if (converted.length && st.beforeSnapshot?.ships
+      && typeof st.beforeSnapshot.ships === 'object') {
+      const rebuilt = {}, counts = {};
+      Object.values(st.beforeSnapshot.ships).forEach((v) => {
+        if (!v || typeof v !== 'object') return;
+        if (v.classKey === 'yamato_bb'
+          && converted.some((c) => c.owner === v.owner && c.name === v.name)) {
+          v.classKey = 'yamato_1944_bb';
+        }
+        const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
+        const occ = counts[base] || 0; counts[base] = occ + 1;
+        rebuilt[`${base}|${occ}`] = v;
+      });
+      st.beforeSnapshot.ships = rebuilt;
+    }
     return st;
   }
   function migrateRemovedShipClasses(st) {
