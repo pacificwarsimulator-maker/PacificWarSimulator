@@ -1286,7 +1286,8 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const cur = (strategicState.tradeContracts || []).find((c) => c.owner === playerSide && c.partner === fp.code && c.resourceKey === rk)?.amountPerTurn || 0;
         const label = api.getResourceLabel ? api.getResourceLabel(rk) : rk;
         const pool = api.getTradePoolInfo ? api.getTradePoolInfo(strategicState, fp.code, rk) : null;
-        const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
+        const poolText = cap <= 0 ? ' <span style="color:#fca5a5;">経路遮断・輸入不可</span>'
+          : pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
       // 同盟国への要請（満州国・タイ・仏印・独伊。国ごとに提示できる分類が違う）
@@ -1321,7 +1322,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
           `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>進行中: ${r.label}（${r.strengthLabel}${r.acceptedLevel < 1 ? '・条件付き' : ''}、残り約${r.remainingDays}日）</span><span><button type="button" class="chip" data-ally-withdraw="${fp.code}|${r.category}">取り下げる</button></span></div>`).join('');
         allyRows = `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">`
           + `<div style="font-size:10px;"><b>同盟国への要請</b> <span style="color:#9bc5e8;">命令ではなく、相手の優先順位への働きかけです。負担: ${summary.burdenLabel}／相手の様子: ${summary.fatigueLabel}${fp.code === 'FR' ? `／仏印当局との摩擦: ${summary.frictionLabel}` : ''}</span></div>`
-          + `<div style="font-size:10px;margin-top:3px;">強さ: ${strengthBtns} <span style="color:#9bc5e8;">強いほど効果と反発が大きくなります</span></div>`
+          + `<div style="font-size:10px;margin-top:3px;">強さ: ${strengthBtns} <span style="color:#9bc5e8;">強いほど効果と反発が大きくなります（期間は軽い・通常90日、強い60日）${fp.code === 'FR' && strength === 'strong' ? '。使用権の範囲を超える強い要請は、断られても仏印当局との摩擦が積みます' : ''}</span></div>`
           + catRows + activeRows
           + (fp.code === 'TH' ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">タイへの航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>` : '')
           + `</div>`;

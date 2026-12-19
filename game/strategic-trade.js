@@ -195,8 +195,11 @@
     const allyResourceMag = (!allyItems || allyItems.includes(resourceKey))
       ? (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0)
         + (global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'trade') || 0) : 0;
+    // 補充も経路遮断・禁輸・交戦を受ける（上限0なのに在庫だけ積み上がらない）
+    const routeMul = (hist?.isWarPair?.(strategicState.playerSide || 'JP', partner, strategicState)) ? 0
+      : (hist?.embargoMultiplier?.(strategicState, partner, resourceKey) ?? 1);
     const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * (1.15 + 0.3 * allyResourceMag),
-      (grossSupply - referenceDemand - passThrough * excessDemand) * (1 + 0.18 * allyResourceMag)));
+      (grossSupply - referenceDemand - passThrough * excessDemand) * (1 + 0.18 * allyResourceMag))) * routeMul;
     return {
       supplyPerTurn: Math.round(supply), grossSupply: Math.round(grossSupply),
       domesticDemand: Math.round(domesticDemand), referenceDemand, demandMultiplier

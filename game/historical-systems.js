@@ -852,7 +852,7 @@ if(category==='construction')return partner==='MAN'?'製鉄・炭鉱など重工
 if(category==='military')return partner==='MAN'?'満州国軍の守りと進出の方向を傾けます。部隊を直接動かすことはできません。'
 :'タイ軍の進出と守りの方向を傾けます。部隊を直接動かすことはできません。';
 if(category==='shipping')return partner==='MAN'?'商船の対日輸送と沿岸哨戒の優先順位を傾けます。相手の船腹はその分細ります。':'商船の対日輸送と船団護衛の優先順位を傾けます。相手の船腹はその分細ります。';
-if(category==='technology')return partner==='DE'?'潜水艦・航空・電探などの技術交流を深め、こちらの研究を少し速くしてもらいます。遠距離のため効果には上限があります。'
+if(category==='technology')return partner==='DE'?'潜水艦・航空などの技術交流を深め、こちらの研究を少し速くしてもらいます。遠距離のため効果には上限があります。'
 :'航空・艦艇などの技術交流を深め、こちらの研究を少し速くしてもらいます。遠距離のため効果には上限があります。';
 if(category==='trade')return '鉄鋼・工作機械の輸出枠を広げてもらいます。貿易契約で輸入している品目に効きます。経路が遮断されると届きません。';
 if(category==='intelligence')return '欧州方面の情報と索敵の知見を共有してもらい、こちらの発見率を少し上げます。遠距離のため効果には上限があります。';
@@ -872,8 +872,9 @@ out.aidMonthKey=Number.isFinite(out.aidMonthKey)?clamp(Math.round(out.aidMonthKe
 out.aidCapNotifiedMonth=Number.isFinite(out.aidCapNotifiedMonth)?clamp(Math.round(out.aidCapNotifiedMonth),0,100000):0;
 out.everAllied=Boolean(out.everAllied);
 // 仏印の摩擦蓄積（第3段階）。段階イベントは一度だけ発火し、摩擦自体は緩やかに回復する。
-out.friction=clamp(Number.isFinite(out.friction)?out.friction:0,0,100);
-out.frictionStage=clamp(Number.isFinite(out.frictionStage)?Math.round(out.frictionStage):0,0,4);
+out.friction=partner==='FR'?clamp(Number.isFinite(out.friction)?out.friction:0,0,100):0;
+out.frictionStage=partner==='FR'?clamp(Number.isFinite(out.frictionStage)?Math.round(out.frictionStage):0,0,4):0;
+out.strongFrictionTurn=Number.isFinite(out.strongFrictionTurn)?clamp(Math.round(out.strongFrictionTurn),0,100000):0;
 // 分類ごとの重複は「有効な方」（残り期間×効果量が大きい方）を残す。自前プロパティ
 // のみ許可し、constructor 等の prototype 由来キーは通さない。
 const byCategory=new Map();
@@ -890,7 +891,7 @@ const optDefs=partner?allyRequestOptions(partner,r.category)
 :Object.values(ALLY_REQUEST_OPTIONS).flatMap(byCat=>byCat[r.category]||[]);
 if(optDefs.length&&!optDefs.some(o=>o.key===r.option))return;
 if(!optDefs.length&&r.option!==undefined)delete r.option;
-r.acceptedLevel=(Number.isFinite(r.acceptedLevel)&&r.acceptedLevel<0.75)?0.5:1;
+if(r.acceptedLevel!==0.5&&r.acceptedLevel!==1)return; // 改竄・欠落した受諾水準の要請は除去
 r.startedTurn=Number.isFinite(r.startedTurn)?clamp(Math.round(r.startedTurn),1,100000):1;
 if(!['ally','puppet','access','neutral'].includes(r.issuedForm))delete r.issuedForm;
 const prev=byCategory.get(r.category);
@@ -929,9 +930,15 @@ if(partner==='DE'||partner==='IT'){
 // 三国同盟（1940年9月判断）成立後のみ。伊は1943年9月の休戦、独は1945年5月の降伏で失効。
 if(p.alignment!=='ally')return false;
 const ym=(state.eraYear||1935)*12+(state.eraMonth||1);
-return partner==='IT'?ym<1943*12+9:ym<1945*12+5;}
+return ym>=1940*12+9&&(partner==='IT'?ym<1943*12+9:ym<1945*12+5);}
 if(partner==='MAN')return p.alignment==='puppet';
-if(partner==='FR')return Boolean(p.access)&&category!=='military'&&category!=='shipping';
+if(partner==='FR'){
+const rec=p.allyRequest;
+// 武装解除後（段階4）と摩擦85以上では協力は停止し、進行中要請も失効する。
+// 使用権拠点が残っていなければ資源要請・摩擦イベントも成立しない。
+if(!p.access||category==='military'||category==='shipping')return false;
+if((rec?.frictionStage||0)>=4||(rec?.friction||0)>=85)return false;
+return (state.bases||[]).some(b=>allyBaseInScope(state,'FR',b));}
 if(active&&allyRequestOptions(partner,category).length
 &&!allyOptionDef(partner,category,active.option))return false;
 if(active?.option==='burma_offensive'
@@ -985,20 +992,23 @@ if(!Object.hasOwn(ALLY_REQUEST_CATEGORIES,category))return{ok:false,reason:'要�
 const p=pair(state,state.playerSide||'JP',partner),rec=ensureAllyRequest(state,partner);
 if(p.war)return{ok:false,reason:'交戦中の相手には要請を出せません。'};
 if(partner==='MAN'&&p.alignment!=='puppet')return{ok:false,reason:'満州国との関係が変わっているため、要請を出せません。'};
-if(partner==='TH'&&p.alignment!=='ally'&&category!=='resource')
-return{ok:false,reason:'同盟が成立していないため、この要請は出せません。同盟前は資源の交渉のみです。'};
 if(partner==='TH'&&p.alignment!=='ally'&&rec.everAllied)
 return{ok:false,reason:'同盟が解消されているため、要請を出せません。'};
+if(partner==='TH'&&p.alignment!=='ally'&&category!=='resource')
+return{ok:false,reason:'同盟が成立していないため、この要請は出せません。同盟前は資源の交渉のみです。'};
 // 独伊は地図の外の相手なので、地図内拠点の有無では判定しない
 if(partner!=='DE'&&partner!=='IT'&&!(state.bases||[]).some(b=>b.owner===partner))
 return{ok:false,reason:'相手の拠点が残っていないため、要請を出せません。'};
-if(partner==='FR'&&['base','construction','labor'].includes(category)
-&&!(state.bases||[]).some(b=>allyBaseInScope(state,'FR',b)))
-return{ok:false,reason:'使用権のある仏印拠点が残っていないため、この要請は出せません。'};
-if(partner==='FR'&&(category==='military'||category==='shipping'))
-return{ok:false,reason:'仏印は共同で戦う相手ではないため、軍事・船舶の要請は出せません。資源・建設・労働力・基地の協力に限られます。'};
 if(partner==='FR'&&!p.access)
 return{ok:false,reason:'仏印へ進駐して使用権を得ていないため、要請を出せません。'};
+if(partner==='FR'&&(rec.frictionStage||0)>=4)
+return{ok:false,reason:'仏印軍の武装解除後は、仏印当局との協力は停止しています。'};
+if(partner==='FR'&&(rec.friction||0)>=85)
+return{ok:false,reason:'仏印当局との関係が険悪化し、協力はほぼ止まっています。摩擦が和らぐまで要請は出せません。'};
+if(partner==='FR'&&!(state.bases||[]).some(b=>allyBaseInScope(state,'FR',b)))
+return{ok:false,reason:'使用権のある仏印拠点が残っていないため、要請を出せません。'};
+if(partner==='FR'&&(category==='military'||category==='shipping'))
+return{ok:false,reason:'仏印は共同で戦う相手ではないため、軍事・船舶の要請は出せません。資源・建設・労働力・基地の協力に限られます。'};
 if(!ALLY_REQUEST_PARTNER_CATEGORIES[partner]?.includes(category))
 return{ok:false,reason:(partner==='DE'||partner==='IT')
 ?'遠方の同盟相手には、技術・貿易・情報の協力だけを求められます。軍事行動や資源供出は求められません。'
@@ -1006,10 +1016,10 @@ return{ok:false,reason:(partner==='DE'||partner==='IT')
 if(partner==='DE'||partner==='IT'){
 const ym=(state.eraYear||1935)*12+(state.eraMonth||1);
 if(partner==='IT'&&ym>=1943*12+9)
-return{ok:false,reason:'イタリアは休戦して枢軸を離れたため、要請を出せません。'};
+return{ok:false,reason:'イタリア王国政府は休戦したため、要請を出せません。'};
 if(partner==='DE'&&ym>=1945*12+5)
 return{ok:false,reason:'ドイツは降伏したため、要請を出せません。'};
-if(p.alignment!=='ally')
+if(p.alignment!=='ally'||ym<1940*12+9)
 return{ok:false,reason:'三国同盟が成立していないため、要請を出せません。'};}
 // 内容（方面・方向）の指定と年代・交戦条件
 const optDefs=allyRequestOptions(partner,category);
@@ -1082,12 +1092,15 @@ score-=4;reasons.push({text:'遠距離のため、協力できる範囲には限
 const ym=(state.eraYear||1935)*12+(state.eraMonth||1);
 let europe=0;
 if(partner==='DE')europe=ym<=1941*12+12?6:ym<=1942*12+12?2:ym<=1943*12+12?-8:ym<=1944*12+12?-18:-30;
-else europe=ym<=1941*12+12?4:ym<=1942*12+12?-2:-12;
+else europe=ym<=1941*12+12?4:ym<=1942*12+12?-2:ym<1943*12+7?-12:-24;
+// 独は1945年に入ると貿易・技術に回す余力がほぼない
+if(partner==='DE'&&ym>=1945*12+1)europe-=category==='trade'?18:10;
 score+=europe;
 if(europe>0)reasons.push({text:'欧州情勢に余力があり、協力に応じやすい時期です',positive:true});
 else if(europe<0)reasons.push({text:'欧州情勢が厳しく、協力に回す余力が乏しい時期です',positive:false});}
 return{score:Math.round(clamp(score,0,100)),reasons,rec,pair:p};}
 function allyRequestOutlook(state,partner,category,strength,option=null){
+if(!Object.hasOwn(ALLY_REQUEST_STRENGTHS,strength))return{ok:false,reason:'要請の強さを選んでください。',outlook:'出せません'};
 const elig=allyRequestEligibility(state,partner,category,option);
 if(!elig.ok)return{ok:false,reason:elig.reason,outlook:'出せません'};
 const{score,reasons}=allyRequestScore(state,partner,category,strength,option);
@@ -1105,7 +1118,11 @@ const label=allyPartnerLabel(partner),catLabel=allyCategoryLabel(partner,categor
 +(optDef?`（${optDef.label}）`:'');
 rec.fatigue=clamp(rec.fatigue+st.fatigue*(score>=55?1:score>=38?0.7:0.4),0,100);
 // 仏印へ使用権の範囲を超える強い要請を出すこと自体が摩擦を積む（断られても同じ）
-if(partner==='FR'&&strength==='strong')rec.friction=clamp(rec.friction+10,0,100);
+if(partner==='FR'&&strength==='strong'){
+// 同じターンに分類を替えて連打しても摩擦が一気に跳ねないよう逓減させる
+const sameTurn=rec.strongFrictionTurn===(state.currentTurn||1);
+rec.friction=clamp(rec.friction+(sameTurn?3:10),0,100);
+rec.strongFrictionTurn=state.currentTurn||1;}
 if(score<38){
 rec.cooldownUntilTurn[category]=(state.currentTurn||1)+10;
 if(partner!=='MAN')changeRelation(state,partner,strength==='strong'?-5:-3);
@@ -1193,7 +1210,7 @@ return best;}
 function allyRequestSummary(state,partner){
 const rec=ensureAllyRequest(state,partner);
 if(!rec)return null;
-const burdenLabel=rec.burden>=55?'重い':rec.burden>=28?'中くらい':'軽い';
+const burdenLabel=rec.burden>=55?'重い':rec.burden>25?'中くらい':'軽い'; // 摩擦・関係悪化の開始（負担25超）と境界を合わせる
 return{active:rec.active.filter(r=>allyRequestQualified(state,partner,r.category,r)).map(r=>({category:r.category,option:r.option||null,
 optionLabel:allyOptionDef(partner,r.category,r.option)?.label||'',
 label:allyCategoryLabel(partner,r.category)+(allyOptionDef(partner,r.category,r.option)?`（${allyOptionDef(partner,r.category,r.option).label}）`:''),
@@ -1204,7 +1221,7 @@ burden:rec.burden,burdenLabel,aidCapMonthly:rec.aidCapMonthly,aidUsed:rec.aidUse
 aidUsedPrevMonth:rec.aidUsedPrevMonth,
 aidRemaining:Math.max(0,rec.aidCapMonthly-rec.aidUsed),
 friction:rec.friction||0,
-frictionLabel:(rec.friction||0)>=85?'かなり険悪':(rec.friction||0)>=60?'険悪':(rec.friction||0)>=30?'摩擦が目立つ':'問題なし'};}
+frictionLabel:(rec.frictionStage||0)>=4?'武装解除済み（協力停止）':(rec.friction||0)>=85?'かなり険悪（協力ほぼ停止）':(rec.friction||0)>=60?'険悪':(rec.friction||0)>=30?'摩擦が目立つ':'問題なし'};}
 function processAllyRequests(state,logs=[]){
 if(!state)return;
 const days=Number.isFinite(state.strategicTurnDays)?Math.max(1,state.strategicTurnDays):3;
@@ -1276,20 +1293,26 @@ if(rec.frictionStage>=stage||rec.friction<threshold)return;
 rec.frictionStage=stage;changeRelation(state,'FR',relationDelta);
 accessBases.forEach(b=>{b.security=clamp((b.security??70)-securityDelta,5,95);});
 logs.push(text);};
-if(applies){
+// 摩擦85以上では協力停止で applies が偽になるが、段階イベント自体は発火させる
+const frictionApplies=accessBases.length>0&&pair(state,state.playerSide||'JP','FR').access
+&&!pair(state,state.playerSide||'JP','FR').war&&(rec.frictionStage||0)<4;
+if(frictionApplies){
 frictionEvent(1,30,-5,3,'【仏印との摩擦】使用権の範囲を超える要求が重なり、仏印当局から抗議を受けました。現地の治安もやや悪化しています。');
 frictionEvent(2,60,-8,5,'【仏印との摩擦】仏印軍との緊張が高まり、各地で小競り合いと警戒強化が続いています。協力はますます得にくくなります。');
 frictionEvent(3,85,-12,8,'【仏印との摩擦】仏印当局との関係は険悪化し、行政・治安への協力はほぼ止まりました。このままでは実力行使しか残りません。');
 // 1945年3月以降、摩擦が限界に達していれば明号作戦型の武装解除へ接続する。
 // 摩擦を抑えていれば発火せず、共存のまま終戦を迎えられる。
 const ymNow=(state.eraYear||1935)*12+(state.eraMonth||1);
-if(rec.frictionStage<4&&rec.friction>=60&&ymNow>=1945*12+3){
+if(rec.frictionStage<4&&rec.friction>=60&&ymNow>=1945*12+3&&ymNow<=1945*12+12){
 rec.frictionStage=4;changeRelation(state,'FR',-30);
 accessBases.forEach(b=>{
 b.security=clamp((b.security??70)-10,5,95);
 (b.groundUnits||[]).filter(u=>u.owner==='FR').forEach(u=>{
-u.manpower=Math.round((u.manpower||0)*0.5);u.orgPct=clamp(Math.min(u.orgPct??90,30),0,95);});});
-logs.push('【仏印処理】積み重なった摩擦の末、仏印軍の武装解除に踏み切りました。仏印の行政・治安は混乱し、関係は決定的に悪化しました。');}}}});
+// 武装解除・抑留: 兵力は抑留分だけ残し、装備を取り上げ、補充・再編成を止める
+u.manpower=Math.round((u.manpower||0)*0.25);u.orgPct=clamp(Math.min(u.orgPct??90,15),0,95);
+u.equipment={};u.abstractEquipment={};u.equipmentFill=0;u.equipmentFillBaseline=0;u.disarmed=true;});});
+rec.active=[]; // 協力停止に伴い進行中の要請も失効する
+logs.push('【仏印処理】積み重なった摩擦の末、使用権拠点の仏印軍の武装解除に踏み切りました。仏印当局との協力は停止し、行政・治安は混乱しています。');}}}});
 refreshAllyBurdenFactors(state);}
 function embargoMultiplier(state,partner,resourceKey) {
 const h=ensureHistoricalSystems(state), level=h.embargo[partner]||0;
@@ -1311,10 +1334,18 @@ if (partner==='US'&&h.flags?.usScrapEmbargo1940&&['iron','ironOre'].includes(res
 // 1938年道徳禁輸: 航空燃料を強く、工作機械（航空機・部品）を段階的に制限
 if (partner==='US'&&h.flags?.usMoralEmbargo1938&&resourceKey==='avgas') flagMul=Math.min(flagMul,0.3);
 if (partner==='US'&&h.flags?.usMoralEmbargo1938&&resourceKey==='machineTools') flagMul=Math.min(flagMul,0.6);
-// 独仏工作機械の経路遮断: 独は1939年9月開戦で細り（シベリア経由のみ）、
-// 1941年6月独ソ戦で途絶。仏は1940年6月陥落で停止。独は1945年5月降伏で全品目停止。
-if (partner==='DE'&&resourceKey==='machineTools'&&atLeast(1939,9)) flagMul=Math.min(flagMul,0.35);
+// 独伊仏の経路遮断: 独は1939年9月開戦で細り（シベリア経由のみ）、1941年6月
+// 独ソ戦で陸路が閉ざされ、封鎖突破船・潜水艦の細い経路だけになる。かさばる
+// 鉄鋼・屑鉄の大量輸送はほぼ途絶え、工作機械も届かない。伊は1940年6月の
+// 参戦で地中海経路が細り、1943年9月の休戦で全品目停止。仏は1940年6月陥落で
+// 工作機械停止。独は1945年5月降伏で全品目停止。
+if (partner==='DE'&&['machineTools','iron','scrapIron'].includes(resourceKey)&&atLeast(1939,9)) flagMul=Math.min(flagMul,0.35);
 if (partner==='DE'&&resourceKey==='machineTools'&&atLeast(1941,6)) flagMul=0;
+if (partner==='DE'&&['iron','scrapIron'].includes(resourceKey)&&atLeast(1941,6)) flagMul=Math.min(flagMul,0.1);
+if (partner==='DE'&&['iron','scrapIron'].includes(resourceKey)&&atLeast(1943,8)) flagMul=Math.min(flagMul,0.02);
+if (partner==='IT'&&['machineTools','iron','scrapIron'].includes(resourceKey)&&atLeast(1940,6)) flagMul=Math.min(flagMul,0.25);
+if (partner==='IT'&&['machineTools','iron','scrapIron'].includes(resourceKey)&&atLeast(1941,6)) flagMul=Math.min(flagMul,0.05);
+if (partner==='IT'&&atLeast(1943,9)) flagMul=0;
 if (partner==='FR'&&resourceKey==='machineTools'&&atLeast(1940,6)) flagMul=0;
 if (partner==='DE'&&atLeast(1945,5)) flagMul=0;
 return Math.min(levelMul,flagMul);
@@ -1476,9 +1507,12 @@ h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',acces
 ['hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
-setPair(state,'JP','DE',{alignment:'ally'}); setPair(state,'JP','IT',{alignment:'ally'});
+setPair(state,'JP','DE',{alignment:'ally'});
+// 伊休戦後に判断を実行しても、休戦したイタリア王国政府は同盟へ戻らない
+const itArmistice=(state.eraYear||1935)>1943||((state.eraYear||1935)===1943&&(state.eraMonth||1)>=9);
+if(!itArmistice)setPair(state,'JP','IT',{alignment:'ally'});
 ['US','UK'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,1);changeRelation(state,p,-18);});
-logs.push('日独伊三国同盟を締結しました。独伊との連携は強まりましたが、米英関係が悪化しました。');
+logs.push(itArmistice?'ドイツとの連携を強める条約を締結しました。休戦したイタリアは同盟に戻りません。米英関係が悪化しました。':'日独伊三国同盟を締結しました。独伊との連携は強まりましたが、米英関係が悪化しました。');
 } else if (id==='soviet_neutrality') {
 if (isWarPair('JP','SU',state)) { h.decisionsDone[id]='expired'; logs.push('日ソ交戦中のため中立条約は効力を持ちません。'); }
 else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutral'}); changeRelation(state,'SU',20); logs.push('日ソ中立条約が締結され、北方の安全が高まりました。'); }
@@ -2519,7 +2553,8 @@ function processGroundReplenishment(state,logs){
  (state.bases||[]).forEach(base=>{(base.groundUnits||[]).forEach(unit=>{
  assignUnitTemplate(unit,base);
  ensureEquipmentFill(unit,base);
- if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.accessOwner!==unit.owner)||unit.marching)return;
+ if(unit.disarmed)return; // 武装解除・抑留中の部隊は補充・再編成しない
+if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.accessOwner!==unit.owner)||unit.marching)return;
  if((base.food||0)<=0||base.groundBattle?.active||hostilePresentAt(state,base,unit.owner))return;
  const target=unit.establishment||unit.manpower||0;
  let fillGoal=unit.garrisonGrowth?1:0.92;
