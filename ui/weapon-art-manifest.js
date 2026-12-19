@@ -5,8 +5,8 @@
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
-    shipFire: {'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
+    ship: {'akagi_3deck_cv':[1280,480],'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
+    shipFire: {'akagi_3deck_cv':[1280,480],'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
     air: {},
     ground: {'jp_14cm_coastal':[1280,720]}
   };

@@ -1227,7 +1227,16 @@ try {
         parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '扶桑型戦艦（改装前）')
         .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg"')
       && !silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦').includes('<img')
-      && !silUi.buildShipCatalogArt('bb', 'fuso_1935_bb', '扶桑型戦艦（改装前）').includes('<img');
+      && !silUi.buildShipCatalogArt('bb', 'fuso_1935_bb', '扶桑型戦艦（改装前）').includes('<img')
+      && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv', parts: [{ hp: 100, fire: 0 }] }, '赤城型空母（三段甲板時代）')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg"')
+      && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv', parts: [{ hp: 100, fire: 1 }] }, '赤城型空母（三段甲板時代）')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg"')
+      && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv',
+        parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '赤城型空母（三段甲板時代）')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg"')
+      && !silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv', parts: [{ hp: 100, fire: 1 }] }, '赤城型正規空母（近代化改装後）').includes('<img')
+      && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）').includes('<img');
   })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
     const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });
