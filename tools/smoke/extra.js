@@ -149,13 +149,20 @@ try {
       }));
     // 扶桑型（改装前）登録: 図鑑は通常絵のみ、改装後 fuso_bb は未登録のまま
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
+    const iseHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ise_1935_bb'));
     check('兵器イラスト: 扶桑型戦艦（改装前）は図鑑で通常絵のみ、改装後は未登録',
       fusoHtml.includes('src="assets/weapon-art/ship/fuso_1935_bb.svg"')
       && !fusoHtml.includes('fuso_1935_bb_fire.svg')
       && fusoHtml.includes('扶桑型戦艦（改装前）')
       && manifest.path('ship', 'fuso_1935_bb', true) === 'assets/weapon-art/ship/fuso_1935_bb_fire.svg'
       && manifest.path('ship', 'fuso_bb', false) === null
-      && manifest.path('ship', 'fuso_bb', true) === null);
+      && manifest.path('ship', 'fuso_bb', true) === null
+      // 歴史考証回帰: 第一次改装後の扶桑型・大改装前の伊勢型とも高角砲は
+      // 12.7cm連装へ換装済み（8cm単装は換装前の姿）。扶桑型の副砲は16門。
+      && fusoHtml.includes('15cm単装副砲×16・12.7cm連装高角砲×4基(8門)')
+      && !fusoHtml.includes('8cm単装高角砲')
+      && iseHtml.includes('14cm単装副砲×16・12.7cm連装高角砲×4基(8門)')
+      && !iseHtml.includes('8cm単装高角砲'));
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
