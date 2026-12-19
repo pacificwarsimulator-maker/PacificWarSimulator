@@ -197,6 +197,13 @@ try {
       && !aaEscortHtml.includes('tp_aa_escort_ship_fire.svg')
       && aaEscortHtml.includes('防空基幹船（高角砲・機銃増備船）')
       && manifest.path('ship', 'tp_aa_escort_ship', true).startsWith('assets/weapon-art/ship/tp_aa_escort_ship_fire.svg?v='));
+    // 工作艦朝日登録: 図鑑は通常絵のみ
+    const asahiHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'asahi_ar'));
+    check('兵器イラスト: 工作艦 朝日は図鑑で通常絵のみ',
+      asahiHtml.includes('src="assets/weapon-art/ship/asahi_ar.svg?v=')
+      && !asahiHtml.includes('asahi_ar_fire.svg')
+      && asahiHtml.includes('工作艦 朝日（旧式戦艦改造・追加建造不可）')
+      && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
     // 防空基幹船監査回帰: ゲーム内抽象化と史実（陸軍の8隻・75mm/20mm・
     // 電探/護衛指揮なし）を説明文で区別し、イラスト武装（75mm単装6門・
     // 20mm単装4門）と矛盾させない
