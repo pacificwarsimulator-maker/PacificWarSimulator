@@ -1218,7 +1218,12 @@ try {
       && heavy.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg"')
       && calm.includes('ship-detail-art-fallback')
       && !catalog.includes('<img') && catalog.includes('<svg')
-      && !unregistered.includes('<img') && unregistered.includes('data-fire="1"');
+      && !unregistered.includes('<img') && unregistered.includes('data-fire="1"')
+      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb', parts: [{ hp: 100, fire: 0 }] }, '扶桑型戦艦（改装前）')
+        .includes('src="assets/weapon-art/ship/fuso_1935_bb.svg"')
+      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦（改装前）')
+        .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg"')
+      && !silUi.buildShipCatalogArt('bb', 'fuso_1935_bb', '扶桑型戦艦（改装前）').includes('<img');
   })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
     const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });

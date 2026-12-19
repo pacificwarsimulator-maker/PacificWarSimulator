@@ -147,6 +147,15 @@ try {
         const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', 'ship', `${k}_fire.svg`), 'utf8');
         return /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,[A-Za-z0-9+/=]+"\/><\/svg>\n?$/.test(svg);
       }));
+    // 扶桑型（改装前）登録: 図鑑は通常絵のみ、改装後 fuso_bb は未登録のまま
+    const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
+    check('兵器イラスト: 扶桑型戦艦（改装前）は図鑑で通常絵のみ、改装後は未登録',
+      fusoHtml.includes('src="assets/weapon-art/ship/fuso_1935_bb.svg"')
+      && !fusoHtml.includes('fuso_1935_bb_fire.svg')
+      && fusoHtml.includes('扶桑型戦艦（改装前）')
+      && manifest.path('ship', 'fuso_1935_bb', true) === 'assets/weapon-art/ship/fuso_1935_bb_fire.svg'
+      && manifest.path('ship', 'fuso_bb', false) === null
+      && manifest.path('ship', 'fuso_bb', true) === null);
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
