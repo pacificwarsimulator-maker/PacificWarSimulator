@@ -70,6 +70,7 @@ try {
     const yamatoHtml = enc.detailHtml(all.find((e) => e.key === 'yamato_bb'));
     const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air'));
     const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
+    const coastal20Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_20cm_coastal'));
     const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && !manifest.path('ground', e.key, false)));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
@@ -92,6 +93,17 @@ try {
       && !groundNoArtHtml.includes('<img')
       && manifest.path('ground', 'jp_14cm_coastal', false).startsWith('assets/weapon-art/ground/jp_14cm_coastal.svg?v=')
       && manifest.path('ground', 'jp_14cm_coastal', true) === null);
+    check('兵器イラスト: 三年式20cm単装沿岸砲は図鑑詳細に通常絵のみ表示',
+      coastal20Html.includes('src="assets/weapon-art/ground/jp_20cm_coastal.svg?v=')
+      && coastal20Html.includes('三年式20cm単装沿岸砲')
+      && coastal20Html.includes('width="1280" height="720"')
+      && coastal20Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !coastal20Html.includes('jp_20cm_coastal_fire.svg')
+      && !groundNoArtHtml.includes('<img')
+      && manifest.path('ground', 'jp_20cm_coastal', false).startsWith('assets/weapon-art/ground/jp_20cm_coastal.svg?v=')
+      && manifest.path('ground', 'jp_20cm_coastal', true) === null
+      && JSON.stringify(manifest.size('ground', 'jp_20cm_coastal', false)) === '[1280,720]'
+      && manifest.size('ground', 'jp_20cm_coastal', true) === null);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
     const airEntry = all.find((e) => e.kind === 'air');
