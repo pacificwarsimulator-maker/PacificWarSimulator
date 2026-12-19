@@ -1726,6 +1726,31 @@ queueDecision(state,'thai_access',logs);
 logs.push('【太平洋戦争勃発】日満は米英蘭豪と交戦状態に入り、米英蘭豪・国共は共同交戦関係となりました。');
 })(); }
 if(h.pacificWarTransitionDone)queueDecision(state,'thai_access',logs); // 見送り後の再提示
+// ディリ（ポルトガル領ティモール）連合軍進駐: 1941年12月17日の史実進駐を、
+// 日本と英豪蘭の交戦＋南方進出（南部仏印の使用権・蘭印・マレー方面の占領）の条件で発火する。
+// 条件を満たさなければ発火せず、1942年12月を過ぎたら失効する（進駐しない回避経路）。
+// 日本進駐は判断イベントにせず、上陸作戦に委ねる。
+if(at(1941,12)&&!h.timelineDone.dili_allied_occupation1941){
+const dili=(state.bases||[]).find(b=>b.id==='dili');
+if(!dili||dili.owner!=='NEUTRAL'||at(1943,1)){h.timelineDone.dili_allied_occupation1941=true;}
+else{
+const atWarWestern=['UK','AU','NL'].every(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
+const southernAdvance=Boolean(h.flags.southernIndochina)
+||(state.bases||[]).some(b=>['JP','MAN'].includes(b.owner)&&['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','singapore','kuala_lumpur','kota_bharu','penang'].includes(b.id))
+||(state.bases||[]).some(b=>['saigon','cam_ranh','qui_nhon','da_nang'].includes(b.id)&&b.accessOwner==='JP');
+const staging=(state.bases||[]).some(b=>['darwin','kupang'].includes(b.id)&&['AU','NL','UK','US'].includes(b.owner));
+if(atWarWestern&&southernAdvance&&staging){
+h.timelineDone.dili_allied_occupation1941=true;h.flags.diliAlliedOccupation=true;
+dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）';
+dili.airbaseLv=Math.max(dili.airbaseLv||0,1);dili.portLv=Math.max(dili.portLv||0,1);
+delete dili.accessOwner;dili.knownBy={...(dili.knownBy||{}),AU:true,NL:true,JP:true};
+const mob=h.mobilization?.AU;if(mob)mob.manpower=Math.max(0,(mob.manpower||0)-400);
+dili.groundUnits=(dili.groundUnits||[]).filter(u=>u.owner==='AU');
+if(!dili.groundUnits.some(u=>u.id==='au_dili_sparrow_force')){
+const unit={id:'au_dili_sparrow_force',name:'豪蘭軍 ディリ進駐隊（スパロー・フォース集約）',owner:'AU',category:'infantry',manpower:400,establishment:400,orgPct:90,equipment:{au_lee_enfield_set:2,au_bren_lmg:2,au_vickers_mmg:1},initialGarrison:true};
+assignUnitTemplate(unit,dili);dili.groundUnits.push(unit);}
+logs.push('【ディリ進駐】日本軍の南方進出を受け、豪州・蘭印軍がポルトガル領ティモールのディリへ進駐しました。飛行場が整備され、豪州〜ジャワ間の航空中継を断つ位置に守備隊が置かれています。');
+}}}
 REFIT_DECISION_IDS.forEach((id)=>{ const def=DECISIONS[id]; if (at(def.year,def.month) && findRefitTarget(state,def)) queueDecision(state,id,logs); });
 if (at(1938,7)) once('us_moral_embargo1938',()=>{ h.flags.usMoralEmbargo1938=true; changeRelation(state,'US',-8); logs.push('米国が道徳禁輸を発動し、航空燃料と工作機械の対日輸出を制限しました。'); });
 if (at(1940,6)) once('france_armistice1940',()=>{ // 仏独・仏伊休戦（ヴィシー体制。対英は中立のまま）
@@ -2218,7 +2243,7 @@ xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzh
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
-thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0}};
+thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]

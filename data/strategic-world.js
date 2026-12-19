@@ -500,7 +500,9 @@
     ['manokwari', 'マノクワリ（蘭領ニューギニア北岸）', 'マノクワリ', 'NL', -0.86, 134.06, 'zone_coral_sea', 3, 'major_island', 'emergency', 2, 1, false, [20, 15, 25, 25, 15], ['sorong', 'biak'], {}],
     ['alice_springs', 'アリススプリングス（豪州中央部）', 'アリススプリングス', 'AU', -23.81, 133.88, 'zone_timor_sea', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 15, 15, 15], [], {}],
     ['qui_nhon', 'クイニョン（安南沿岸）', 'クイニョン', 'FR', 13.77, 109.25, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [25, 20, 50, 45, 25], ['da_nang', 'cam_ranh'], {}],
-    ['ternate', 'テルナテ島（北モルッカ）', 'テルナテ', 'NL', 0.79, 127.38, 'zone_java_sea', 3, 'small_island', 'seaplane', 1, 2, false, [15, 15, 25, 20, 15], ['morotai', 'menado', 'ambon', 'sorong'], {}]
+    ['ternate', 'テルナテ島（北モルッカ）', 'テルナテ', 'NL', 0.79, 127.38, 'zone_java_sea', 3, 'small_island', 'seaplane', 1, 2, false, [15, 15, 25, 20, 15], ['morotai', 'menado', 'ambon', 'sorong'], {}],
+    // ディリ後追い（329→330、NEUTRAL＋イベント連動。行定義は潜在港2・飛行場1、1935年は港1・飛行場0）
+    ['dili', 'ディリ（ポルトガル領ティモール）', 'ディリ', 'NEUTRAL', -8.56, 125.57, 'zone_timor_sea', 3, 'medium_island', 'airfield', 1, 2, false, [15, 20, 25, 25, 15], ['kupang', 'darwin', 'ambon'], {}]
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
@@ -1243,7 +1245,7 @@
     hakodate: 19, asahikawa: 7, aomori: 10, akita: 8, kanazawa: 15, kyoto: 110, kobe: 91, okayama: 15, takamatsu: 8, moji: 10, nagasaki: 20, kumamoto: 15,
     incheon: 8, daejeon: 5, daegu: 11, jeonju: 5, gwangju: 6, wonsan: 6, hamhung: 6, rajin: 3, sinuiju: 6,
     benxi: 8, fuxin: 4, jixi: 2, heihe: 1, manzhouli: 2, ulanhot: 1, siping: 8, liaoyang: 10, suifenhe: 1,
-    buin: 0, biak: 0, morotai: 0, efate: 0, pago_pago: 0, nauru: 0, majuro: 0, roi_namur: 0, cape_gloucester: 0, woleai: 0,
+    buin: 0, biak: 0, morotai: 0, efate: 0, dili: 0, pago_pago: 0, nauru: 0, majuro: 0, roi_namur: 0, cape_gloucester: 0, woleai: 0,
     phnom_penh: 10, kota_bharu: 2, songkhla: 2, prachuap: 1, chumphon: 1, akyab: 3, clark: 1, lingayen: 1, kendari: 1, pontianak: 4,
     sarmi_wakde: 0, aitape: 0, finschhafen: 0, kiriwina: 1, merauke: 0, green_island: 0, emirau: 0, vella_lavella: 0, abemama: 0, peleliu: 0,
     yenangyaung: 2, pekanbaru: 1, kalewa: 0, kuantan: 1, pattani: 1, tavoy: 2, aparri: 2, tacloban: 3, semarang: 20, bali: 2
@@ -1310,6 +1312,7 @@
         else if (id === 'midway') { airLv = 1; }
         else if (id === 'dutch_harbor') { portLv = 2; airLv = 0; }
         else if (id === 'kodiak') { portLv = 1; airLv = 0; } // 1935年は小港のみ。海軍航空基地整備は1939年以降
+        else if (id === 'dili') { owner = 'NEUTRAL'; portLv = 1; airLv = 0; } // ポルトガル領。飛行場は連合軍進駐イベントでLv1
         else if (id === 'port_moresby') { portLv = 2; airLv = 1; }
         else if (id === 'darwin') { portLv = 2; airLv = 1; }
         else if (id === 'naha') { airLv = 1; }
@@ -1337,6 +1340,7 @@
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki','thursday_island'].includes(id)) { airLv = Math.min(airLv, 1); } // 木曜島は1935年は小飛行場Lv1（潜在Lv2） // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
+        else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 0; portLv = 1; } // 1941年12月17日の連合軍進駐前
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 
@@ -1599,7 +1603,7 @@
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
         waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon'].includes(id), ...stock,
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},initialGarrison:true,operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },

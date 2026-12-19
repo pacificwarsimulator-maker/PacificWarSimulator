@@ -795,6 +795,11 @@ const eqDetail=window.SolomonHistorical?.equipmentFillDetail?.(u,b);const eqShor
       if ($('btn-amphib-prep') && landingTarget) $('btn-amphib-prep').onclick=async()=>{const targetOwner=landingTarget.owner;if(targetOwner!=='NEUTRAL'&&!api.isAtWar(strategicState,f.owner,targetOwner)){if(!await window.confirmDialog(`${landingTarget.short}への準備砲撃は宣戦布告となります。実行しますか？`))return;const warLogs=[];api.declareWar(strategicState,f.owner,targetOwner,warLogs);warLogs.forEach(l=>addStratLog(l,'diplomacy'));}const r=shipApi.bombardBase(f,landingTarget,'day',curTurn,strategicState.factions,'amphib_prep',null,strategicState);if(!r.ok)return addStratLog(`上陸準備砲撃不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
       if ($('btn-amphib-landing') && landingTarget) $('btn-amphib-landing').onclick = async () => {
         const targetOwner = landingTarget.owner;
+        if (landingTarget.id === 'dili' && targetOwner === 'NEUTRAL'
+          && !strategicState.historical?.flags?.diliAlliedOccupation
+          && !['UK', 'AU', 'NL'].some((x) => api.isAtWar(strategicState, 'JP', x))) {
+          if (!await window.confirmDialog('ディリはポルトガル領ティモールの中立拠点です。\n開戦前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。実行しますか？')) return;
+        }
         if (targetOwner !== 'NEUTRAL' && !api.isAtWar(strategicState, f.owner, targetOwner)) {
           if (!await window.confirmDialog(`${landingTarget.short}は${api.ownerLabel(targetOwner)}の拠点で、現在は非交戦状態です。\n強襲上陸は宣戦布告となり、両国間の貿易契約は停止し関係は決裂します。実行しますか？`)) return;
           const warLogs = [];

@@ -911,8 +911,39 @@
       else if (u.marching) keptUnits.push(u); // 行軍中部隊は目的地へ即時転送せず、出発拠点側で残行程を保持する
     });
 
+    // ディリ中立侵犯: 連合軍進駐前・対英豪蘭開戦前にポルトガル領を占領すると
+    // ポルトガルの抗議と英米豪蘭の関係悪化・禁輸を招く（無償の前進基地化防止）。
+    if (base.id === 'dili' && prevOwner === 'NEUTRAL' && battleState
+      && !battleState.historical?.flags?.diliAlliedOccupation
+      && !battleState.historical?.flags?.diliNeutralViolation) {
+      const hist = global.SolomonHistorical;
+      const atWarWestern = ['UK', 'AU', 'NL'].some((x) => hist?.isWarPair
+        ? hist.isWarPair('JP', x, battleState) : areFactionsAtWar('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1));
+      if (!atWarWestern) {
+        battleState.historical = battleState.historical || {};
+        battleState.historical.flags = battleState.historical.flags || {};
+        battleState.historical.flags.diliNeutralViolation = true;
+        const pairs = battleState.historical.diplomacyPairs || {};
+        const pairKeyOf = (a, b) => [a, b].sort().join('-');
+        ['US', 'UK', 'AU', 'NL'].forEach((x) => {
+          if (x === winnerSide) return;
+          const rec = pairs[pairKeyOf(winnerSide, x)];
+          if (rec && Number.isFinite(rec.relation)) rec.relation = Math.max(-100, rec.relation - 20);
+        });
+        if (['JP', 'MAN'].includes(winnerSide)) {
+          battleState.historical.embargo = battleState.historical.embargo || {};
+          ['US', 'UK', 'NL', 'AU'].forEach((x) => {
+            battleState.historical.embargo[x] = Math.max(battleState.historical.embargo[x] || 0, 1);
+          });
+        }
+        logs.push(['JP', 'MAN'].includes(winnerSide)
+          ? '【中立侵犯】ポルトガル政府がディリ占領に強く抗議しました。英米豪蘭との関係が悪化し、対日禁輸が強まります。'
+          : '【中立侵犯】ポルトガル政府がディリ占領に強く抗議しました。関係国との関係が悪化します。');
+      }
+    }
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
+    if (base.id === 'dili' && !['AU', 'NL', 'UK', 'US'].includes(winnerSide)) base.name = 'ディリ（ポルトガル領ティモール）';
     if (battleState?.factions?.[winnerSide]) battleState.factions[winnerSide].doctrinePoints = (battleState.factions[winnerSide].doctrinePoints || 0) + 18;
     logs.push(`【拠点占領】${ownerLabel(winnerSide)}部隊が${base.name}を完全に占領しました！`);
   }
