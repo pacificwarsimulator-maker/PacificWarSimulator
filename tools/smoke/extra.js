@@ -190,6 +190,13 @@ try {
       && !akagiCvHtml.includes('akagi_cv_fire.svg')
       && akagiCvHtml.includes('赤城型正規空母（近代化改装後）')
       && manifest.path('ship', 'akagi_cv', true).startsWith('assets/weapon-art/ship/akagi_cv_fire.svg?v='));
+    // 防空基幹船登録: 図鑑は通常絵のみ
+    const aaEscortHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'tp_aa_escort_ship'));
+    check('兵器イラスト: 防空基幹船（高角砲・機銃増備船）は図鑑で通常絵のみ',
+      aaEscortHtml.includes('src="assets/weapon-art/ship/tp_aa_escort_ship.svg?v=')
+      && !aaEscortHtml.includes('tp_aa_escort_ship_fire.svg')
+      && aaEscortHtml.includes('防空基幹船（高角砲・機銃増備船）')
+      && manifest.path('ship', 'tp_aa_escort_ship', true).startsWith('assets/weapon-art/ship/tp_aa_escort_ship_fire.svg?v='));
     // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
     // 三段甲板時代の最大速力31kt・機銃は少数、イラストURLは内容ハッシュ付き
     const shipClasses = globalThis.SolomonShips.SHIP_CLASSES;
