@@ -471,7 +471,7 @@ thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'カン
 refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_ise_1935:{year:1935,month:12,category:'改装判断',shipName:'伊勢',fromClass:'ise_1935_bb',presetKey:'ise_modernize',title:'伊勢 近代化大改装',body:'伊勢を近代化大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強・格納庫増設改装',body:'龍驤を船体補強・格納庫増設改装（約180日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強改装',body:'龍驤を船体補強改装（約180日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_myoko_1937:{year:1937,month:4,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第二次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_nachi_1937:{year:1937,month:10,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第二次改装',body:'那智を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},

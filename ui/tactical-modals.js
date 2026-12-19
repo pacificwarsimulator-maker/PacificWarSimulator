@@ -135,8 +135,8 @@
     uk_roberts_monitor: '識別点: 艦首側38cm連装1基のみ・浅喫水のモニター船体',
     kaga_cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）・前部白線標識',
     akagi_cv: '識別点: 左舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）',
-    akagi_3deck_cv: '識別点: 三段飛行甲板・島型艦橋なし・右舷下方湾曲煙突',
-    kaga_3deck_cv: '識別点: 三段飛行甲板・島型艦橋なし・右舷下方湾曲煙突',
+    akagi_3deck_cv: '識別点: 三段飛行甲板・島型艦橋なし・右舷に大小2本の煙突（前部は下方湾曲）',
+    kaga_3deck_cv: '識別点: 三段飛行甲板・島型艦橋なし・両舷の長い排煙路（艦尾排煙）',
     shokaku_cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）',
     soryu_cv: '識別点: 右舷小型艦橋・甲板上に煙突なし（右舷下方湾曲煙突）',
     taiho_cv: '識別点: 装甲飛行甲板・右舷艦橋と一体型煙突',
@@ -742,7 +742,7 @@
     const build = spec?.build;
 
     // catalogYear は建造解禁年と掲載年がずれる既存艦（イーグル等）の識別図譜掲載年
-    if (build && (build.catalogYear || build.minYear || 1935) > eraYear) return false;
+    if ((spec?.catalogYear || build?.catalogYear || build?.minYear || 1935) > eraYear) return false;
     // 解禁判定は SolomonTechTree.isItemUnlocked に一本化。識別図譜は従来どおり
     // 陣営状態が無い場合は reqTech 未達とみなさない（strictReqTech: false）。
     if (treeApi?.isItemUnlocked) {
@@ -779,7 +779,7 @@
       // 敵軍兵器は識別済み（lv >= 1）のもののみ表示し、未知の敵兵器は非表示。
       // 開戦前情報に将来艦級が残っていても、建造解禁年より前は図譜へ出さない。
       return (cat[catKind]?.[key]?.lv || 0) >= 1
-        && (spec?.build?.catalogYear || spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1935);
+        && (spec?.catalogYear || spec?.build?.catalogYear || spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1935);
     };
 
     // 調達ラベルは陣営文脈で出し分ける: 自軍タブで他国の供与表示を出さず、敵タブでは供給元を伏せる

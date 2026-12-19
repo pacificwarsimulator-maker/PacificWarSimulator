@@ -107,7 +107,7 @@
   }
 
   const REFIT_PRESETS = {
-    cv_flush_deck: { label: '一段全通甲板大改装（正規空母化）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 2, deltaMaxKt: 2, deltaAa: 6, deltaAsw: 1, deltaCargo: 0, deltaAirCap: 12, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { akagi_3deck_cv: 'akagi_cv', kaga_3deck_cv: 'kaga_cv' } },
+    cv_flush_deck: { label: '一段全通甲板大改装（正規空母化）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 2, deltaMaxKt: 2, deltaAa: 6, deltaAsw: 1, deltaCargo: 0, deltaAirCap: 12, secGunLabel: '高角砲・25mm機銃', convertMap: { akagi_3deck_cv: 'akagi_cv', kaga_3deck_cv: 'kaga_cv' } },
     bb_fast_refit: { label: '第二次近代化改装（機関換装・高速戦艦化）', kind: 'refit', minYear: 1935, days: 450, deltaCruiseKt: 2, deltaMaxKt: 3, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, convertMap: { kongo_1935_bb: 'kongo_bb' } },
     ca_20cm_refit: { label: '20.3cm主砲換装（重巡洋艦化）', kind: 'refit', minYear: 1938, reqTech: 'jp_nav_treaty_exit', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 0, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 8, deltaGunPen: 5, convertMap: { mogami_cl: 'mogami_ca' } },
     apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', minYear: 1940, reqTech: ['jp_arm_landing_1937', 'us_amphib_doctrine_dev'], deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
@@ -120,7 +120,7 @@
     fuso_aa_refit: { label: '対空兵装増備改装', kind: 'refit', minYear: 1936, days: 270, deltaCruiseKt: 1, deltaMaxKt: 1, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { fuso_1935_bb: 'fuso_bb' } },
     myoko_2nd_refit: { label: '第二次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1936, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
-    ryujo_reinforce: { label: '船体補強・格納庫増設改装（第四艦隊事件教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
+    ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
   const getShipAppliedMods = (ship) => Array.from(new Set([...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])]));

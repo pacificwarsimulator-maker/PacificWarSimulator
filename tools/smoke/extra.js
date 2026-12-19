@@ -72,14 +72,14 @@ try {
     const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
     const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && !manifest.path('ground', e.key, false)));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
-      shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
+      shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
       && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
       && shinshuHtml.includes('イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります')
       && shinshuHtml.includes('enc-art-fallback')
       && !yamatoHtml.includes('<img') && yamatoHtml.includes('<svg')
       && !airHtml.includes('<img')
-      && manifest.path('ship', 'lsv_shinshumaru', false) === 'assets/weapon-art/ship/lsv_shinshumaru.svg'
-      && manifest.path('ship', 'lsv_shinshumaru', true) === 'assets/weapon-art/ship/lsv_shinshumaru_fire.svg'
+      && manifest.path('ship', 'lsv_shinshumaru', false).startsWith('assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
+      && manifest.path('ship', 'lsv_shinshumaru', true).startsWith('assets/weapon-art/ship/lsv_shinshumaru_fire.svg?v=')
       && manifest.path('ship', 'yamato_bb', false) === null
       && manifest.path('air', 'lsv_shinshumaru', true) === null
       && manifest.path('ship', '../etc/passwd', false) === null
@@ -87,10 +87,10 @@ try {
       && manifest.path('ship', 'constructor', false) === null
       && manifest.path('shipFire', 'lsv_shinshumaru', false) === null
       && manifest.path('constructor', 'name', false) === null
-      && coastalHtml.includes('src="assets/weapon-art/ground/jp_14cm_coastal.svg"')
+      && coastalHtml.includes('src="assets/weapon-art/ground/jp_14cm_coastal.svg?v=')
       && coastalHtml.includes('三年式14cm単装沿岸砲')
       && !groundNoArtHtml.includes('<img')
-      && manifest.path('ground', 'jp_14cm_coastal', false) === 'assets/weapon-art/ground/jp_14cm_coastal.svg'
+      && manifest.path('ground', 'jp_14cm_coastal', false).startsWith('assets/weapon-art/ground/jp_14cm_coastal.svg?v=')
       && manifest.path('ground', 'jp_14cm_coastal', true) === null);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
@@ -151,10 +151,10 @@ try {
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
     const iseHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ise_1935_bb'));
     check('兵器イラスト: 扶桑型戦艦（改装前）は図鑑で通常絵のみ、改装後は未登録',
-      fusoHtml.includes('src="assets/weapon-art/ship/fuso_1935_bb.svg"')
+      fusoHtml.includes('src="assets/weapon-art/ship/fuso_1935_bb.svg?v=')
       && !fusoHtml.includes('fuso_1935_bb_fire.svg')
       && fusoHtml.includes('扶桑型戦艦（改装前）')
-      && manifest.path('ship', 'fuso_1935_bb', true) === 'assets/weapon-art/ship/fuso_1935_bb_fire.svg'
+      && manifest.path('ship', 'fuso_1935_bb', true).startsWith('assets/weapon-art/ship/fuso_1935_bb_fire.svg?v=')
       && manifest.path('ship', 'fuso_bb', false) === null
       && manifest.path('ship', 'fuso_bb', true) === null
       // 歴史考証回帰: 第一次改装後の扶桑型・大改装前の伊勢型とも高角砲は
@@ -166,12 +166,26 @@ try {
     // 赤城型（三段甲板）登録: 図鑑は通常絵のみ、改装後 akagi_cv は未登録のまま
     const akagiHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'akagi_3deck_cv'));
     check('兵器イラスト: 赤城型空母（三段甲板時代）は図鑑で通常絵のみ、改装後は未登録',
-      akagiHtml.includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg"')
+      akagiHtml.includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg?v=')
       && !akagiHtml.includes('akagi_3deck_cv_fire.svg')
       && akagiHtml.includes('赤城型空母（三段甲板時代）')
-      && manifest.path('ship', 'akagi_3deck_cv', true) === 'assets/weapon-art/ship/akagi_3deck_cv_fire.svg'
+      && manifest.path('ship', 'akagi_3deck_cv', true).startsWith('assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v=')
       && manifest.path('ship', 'akagi_cv', false) === null
       && manifest.path('ship', 'akagi_cv', true) === null);
+    // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
+    // 三段甲板時代の最大速力31kt・機銃は少数、イラストURLは内容ハッシュ付き
+    const shipClasses = globalThis.SolomonShips.SHIP_CLASSES;
+    const akagiPostHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'akagi_cv'));
+    check('赤城監査: 改装後掲載年・速力・機銃文面・イラストURLハッシュ',
+      shipClasses.akagi_cv.catalogYear === 1938
+      && akagiPostHtml.includes('1938年')
+      && shipClasses.akagi_3deck_cv.maxKt === 31
+      && shipClasses.kaga_3deck_cv.maxKt === 27
+      && shipClasses.ryujo_1935_cv.maxKt === 29 && shipClasses.ryujo_cv.maxKt === 29
+      && shipClasses.akagi_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
+      && shipClasses.kaga_3deck_cv.armament.mg === '13mm連装機銃・留式7.7mm機銃（少数）'
+      && /^assets\/weapon-art\/ship\/fuso_1935_bb\.svg\?v=[0-9a-f]{8}$/.test(manifest.path('ship', 'fuso_1935_bb', false))
+      && JSON.stringify(manifest.size('ship', 'fuso_1935_bb', false)) === '[1280,480]');
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

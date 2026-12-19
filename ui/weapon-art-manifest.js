@@ -5,18 +5,22 @@
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {'akagi_3deck_cv':[1280,480],'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
-    shipFire: {'akagi_3deck_cv':[1280,480],'fuso_1935_bb':[1280,480],'lsv_shinshumaru':[1280,480]},
+    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'fuso_1935_bb':[1280,480,'b0de53d0'],'lsv_shinshumaru':[1280,480,'681d1030']},
+    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'fuso_1935_bb':[1280,480,'c9c55058'],'lsv_shinshumaru':[1280,480,'4a635648']},
     air: {},
-    ground: {'jp_14cm_coastal':[1280,720]}
+    ground: {'jp_14cm_coastal':[1280,720,'6f05831b']}
   };
   // kind は 'ship' | 'air' | 'ground'。fire=true は艦艇の火災絵。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
+  // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
+  // ブラウザキャッシュが掴み続けないようにする。
   manifest.path = function(kind, key, fire) {
     if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
-    if (fire) return kind === 'ship' && Object.hasOwn(manifest.shipFire, key) ? `assets/weapon-art/ship/${key}_fire.svg` : null;
-    return Object.hasOwn(manifest[kind], key) ? `assets/weapon-art/${kind}/${key}.svg` : null;
+    const table2 = fire ? (kind === 'ship' ? manifest.shipFire : null) : manifest[kind];
+    const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
+    if (!v) return null;
+    return `assets/weapon-art/${kind}/${key}${fire ? '_fire' : ''}.svg?v=${v[2]}`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
   // ずれと枠との比率違いによる上下帯を防ぐ。未登録は null。
@@ -25,7 +29,7 @@
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
     const table2 = fire ? (kind === 'ship' ? manifest.shipFire : null) : manifest[kind];
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
-    return Array.isArray(v) ? v.slice() : null;
+    return Array.isArray(v) ? v.slice(0, 2) : null;
   };
   global.SolomonWeaponArtManifest = manifest;
 })(window);

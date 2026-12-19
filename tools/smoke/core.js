@@ -1212,29 +1212,29 @@ try {
     const catalog = silUi.buildShipCatalogArt('lsv', 'lsv_shinshumaru', '陸軍特殊船 神州丸');
     const unregistered = silUi.buildShipDetailArt('cvl',
       { classKey: 'hosho_cv', parts: [{ hp: 100, fire: 1 }] }, '鳳翔型軽空母');
-    return calm.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
-      && hit.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg"')
-      && burning.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg"')
-      && heavy.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg"')
+    return calm.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
+      && hit.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
+      && burning.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg?v=')
+      && heavy.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg?v=')
       && calm.includes('ship-detail-art-fallback')
       && !catalog.includes('<img') && catalog.includes('<svg')
       && !unregistered.includes('<img') && unregistered.includes('data-fire="1"')
       && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb', parts: [{ hp: 100, fire: 0 }] }, '扶桑型戦艦（改装前）')
-        .includes('src="assets/weapon-art/ship/fuso_1935_bb.svg"')
+        .includes('src="assets/weapon-art/ship/fuso_1935_bb.svg?v=')
       && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦（改装前）')
-        .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg"')
+        .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg?v=')
       && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb',
         parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '扶桑型戦艦（改装前）')
-        .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg"')
+        .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg?v=')
       && !silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦').includes('<img')
       && !silUi.buildShipCatalogArt('bb', 'fuso_1935_bb', '扶桑型戦艦（改装前）').includes('<img')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv', parts: [{ hp: 100, fire: 0 }] }, '赤城型空母（三段甲板時代）')
-        .includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg"')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv.svg?v=')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv', parts: [{ hp: 100, fire: 1 }] }, '赤城型空母（三段甲板時代）')
-        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg"')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v=')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv',
         parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '赤城型空母（三段甲板時代）')
-        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg"')
+        .includes('src="assets/weapon-art/ship/akagi_3deck_cv_fire.svg?v=')
       && !silUi.buildShipDetailArt('cv', { classKey: 'akagi_cv', parts: [{ hp: 100, fire: 1 }] }, '赤城型正規空母（近代化改装後）').includes('<img')
       && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）').includes('<img');
   })(), '');
