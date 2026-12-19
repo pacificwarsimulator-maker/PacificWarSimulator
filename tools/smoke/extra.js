@@ -230,6 +230,123 @@ try {
   }
 } catch (e) { check('保守性2回帰', false, e.stack); }
 
+console.log('[収支単一化] 表示netと実処理増減の特性化');
+try {
+  const resKeys = world.RESOURCE_TYPES.map((r) => r.key);
+  const compareBreakdownToProcess = (st) => {
+    const before = new Map(st.bases.map((b) => [b.id,
+      Object.fromEntries(resKeys.map((k) => [k, b[k] || 0]))]));
+    const shown = new Map(st.bases.map((b) => [b.id, api.getBaseResourceBreakdown(b, st.factions)]));
+    api.processBaseIndustryAndRefining(st);
+    const mismatches = [];
+    st.bases.forEach((b) => {
+      resKeys.forEach((k) => {
+        const row = shown.get(b.id)[k];
+        const delta = (b[k] || 0) - before.get(b.id)[k];
+        if (!row || row.produced < 0 || row.consumed < 0 || row.net !== row.produced - row.consumed
+          || Math.abs(delta - row.net) > 1e-9) {
+          mismatches.push(`${b.id}.${k}: delta=${delta} net=${row?.net} produced=${row?.produced} consumed=${row?.consumed}`);
+        }
+      });
+    });
+    return mismatches;
+  };
+  // 初期状態: 全321拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const mismatches = compareBreakdownToProcess(st);
+    check('収支単一化: 初期状態の全321拠点・全15物資で表示net＝実処理増減',
+      st.bases.length === 321 && resKeys.length === 15 && mismatches.length === 0,
+      mismatches.slice(0, 8).join(' / '));
+  }
+  // 原料・石炭・屑鉄・工作機械不足と維持消費不足が重なる状態
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.bases.forEach((b, i) => {
+      resKeys.forEach((k, j) => { b[k] = (i * 7 + j * 13) % 29; });
+    });
+    const mismatches = compareBreakdownToProcess(st);
+    check('収支単一化: 在庫不足状態でも全拠点・全物資で表示net＝実処理増減',
+      mismatches.length === 0, mismatches.slice(0, 8).join(' / '));
+  }
+  // 備蓄上限到達・上限超過（超過分は廃棄され、在庫は減らない）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.bases.forEach((b, i) => {
+      resKeys.forEach((k) => { b[k] = (b.maxStock?.[k] || 0) + (i % 3) * 123; });
+    });
+    const mismatches = compareBreakdownToProcess(st);
+    check('収支単一化: 備蓄上限・上限超過でも表示net＝実処理増減',
+      mismatches.length === 0, mismatches.slice(0, 8).join(' / '));
+  }
+  // 施設損傷（民需工場は全損にして確率的な自動復旧セメント消費を分離する）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.bases.forEach((b, i) => {
+      b.industryDamage = Object.fromEntries(Object.entries(b.industry || {})
+        .map(([fk, lv]) => [fk, fk === 'civilianFactory' ? lv : Math.ceil(lv / 2)]));
+      resKeys.forEach((k, j) => { b[k] = (i * 11 + j * 17) % 211; });
+    });
+    const mismatches = compareBreakdownToProcess(st);
+    check('収支単一化: 施設損傷・部分稼働でも表示net＝実処理増減',
+      mismatches.length === 0, mismatches.slice(0, 8).join(' / '));
+  }
+  // 備蓄上限が明示的に0の物資は産出が格納されず、表示と実処理で一致する
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.maxStock = { ...b.maxStock, iron: 0 };
+    b.iron = 0;
+    const shown = api.getBaseResourceBreakdown(b, st.factions).iron;
+    api.processBaseIndustryAndRefining(st);
+    check('収支単一化: 備蓄上限0では鉄鋼産出が格納されず表示と一致',
+      shown.produced === 0 && b.iron === 0
+      && b.industryStatus.steelWorks.outputText.includes('備蓄上限'),
+      `shown=${JSON.stringify(shown)} status=${b.industryStatus.steelWorks.outputText}`);
+  }
+  // 施設稼働表示は理論産出ではなく実際に格納された量（上限到達時は備蓄上限と表示）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.iron = b.maxStock.iron;
+    api.processBaseIndustryAndRefining(st);
+    check('収支単一化: 上限到達時の製鉄所表示は格納量基準になる',
+      b.industryStatus.steelWorks.outputText.includes('備蓄上限')
+      && !b.industryStatus.steelWorks.outputText.includes('鉄鋼+'),
+      b.industryStatus.steelWorks.outputText);
+  }
+  // 民需工場の自動復旧は確率事象として収支表示から意図的に除外される
+  // （起きたターンのみセメントを定数分だけ追加消費し、損傷が1減る）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.bases.forEach((b) => {
+      if ((b.industry?.civilianFactory || 0) > 0) { b.industryDamage = { steelWorks: 1 }; b.cement = 1000; }
+    });
+    const shown = new Map(st.bases.map((b) => [b.id, api.getBaseResourceBreakdown(b, st.factions).cement.net]));
+    const before = new Map(st.bases.map((b) => [b.id, b.cement]));
+    api.processBaseIndustryAndRefining(st);
+    const repaired = st.bases.filter((b) => (b.industry?.civilianFactory || 0) > 0
+      && (b.industryDamage?.steelWorks || 0) === 0);
+    const ok = st.bases.every((b) => {
+      const diff = (b.cement - before.get(b.id)) - shown.get(b.id);
+      return diff === 0 || diff === -api.AUTO_REPAIR_CEMENT_COST;
+    });
+    check('収支単一化: 自動復旧の追加消費は定数分のみで表示除外が明示される',
+      ok && repaired.length > 0, `repaired=${repaired.length}`);
+  }
+  // 表示計算自体は拠点状態を変更しない（在庫・稼働状態・組織率）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const snapshot = () => JSON.stringify(st.bases.map((b) => [
+      ...resKeys.map((k) => b[k] || 0), b.industryStatus || null,
+      (b.groundUnits || []).map((u) => u.orgPct ?? null)
+    ]));
+    const before = snapshot();
+    st.bases.forEach((b) => api.getBaseResourceBreakdown(b, st.factions));
+    check('収支単一化: 収支表示の計算は拠点状態を変更しない', snapshot() === before);
+  }
+} catch (e) { check('収支単一化回帰', false, e.stack); }
+
 console.log('[情報設計] 今やるべきこと・研究枠警告');
 try {
   const uiTodo = globalThis.SolomonStrategicUI;

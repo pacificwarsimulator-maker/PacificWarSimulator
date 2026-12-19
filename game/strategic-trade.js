@@ -46,7 +46,8 @@
     // 民需工場の輸出余力。工作機械不足の拠点は効率が下がる
     const econ = global.SolomonStrategicEconomy;
     const weighted = (strategicState.bases || []).filter((b) => b.owner === owner)
-      .reduce((a, b) => a + Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0))
+      .reduce((a, b) => a + (econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, 'civilianFactory')
+        : Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0)))
         * (econ?.getMachineToolFactor ? econ.getMachineToolFactor(b) : 1), 0);
     const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
     return Math.round(weighted * 60 * civilianAllocMul);
@@ -65,7 +66,8 @@
       let out = econ?.getEffectivePrimaryProd ? econ.getEffectivePrimaryProd(b, resourceKey) : (b.prodPerTurn?.[resourceKey] || 0);
       Object.values(recipes).forEach((rec) => {
         const perLv = rec.outputsPerLv?.[resourceKey];
-        if (perLv) out += perLv * Math.max(0, (b.industry?.[rec.facilityKey] || 0) - (b.industryDamage?.[rec.facilityKey] || 0));
+        if (perLv) out += perLv * (econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, rec.facilityKey)
+          : Math.max(0, (b.industry?.[rec.facilityKey] || 0) - (b.industryDamage?.[rec.facilityKey] || 0)));
       });
       return a + out;
     }, 0);
@@ -122,18 +124,23 @@
     const econ = global.SolomonStrategicEconomy;
     const effLv = (b, fk) => econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, fk)
       : Math.max(0, (b.industry?.[fk] || 0) - (b.industryDamage?.[fk] || 0));
+    // 単価は REFINING_RECIPES が正本。鉄鉱石だけは屑鉄代替が満額効く前提の実効単価
+    // （inputPerLv - scrapSubstitutePerLv）で数える推定であり、実消費ではない
+    const recs = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
     return (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
       let d = 0;
-      if (resourceKey === 'crudeOil') d = effLv(b, 'refinery') * 90;
-      else if (resourceKey === 'ironOre') d = effLv(b, 'steelWorks') * 60; // 屑鉄代替込みの実効単価
-      else if (resourceKey === 'scrapIron') d = effLv(b, 'steelWorks') * 50;
-      else if (resourceKey === 'bauxite') d = effLv(b, 'aluminumSmelter') * 80;
-      else if (resourceKey === 'iron') d = effLv(b, 'ammoFactory') * 55;
-      else if (resourceKey === 'coal') { const recs = global.SolomonStrategicWorld?.REFINING_RECIPES || {}; d = Object.values(recs).reduce((x, r) => x + effLv(b, r.facilityKey) * (r.coalPerLv || 0), 0); }
+      if (resourceKey === 'coal') d = Object.values(recs).reduce((x, r) => x + effLv(b, r.facilityKey) * (r.coalPerLv || 0), 0);
       else if (resourceKey === 'machineTools') d = econ?.getMachineToolNeed ? econ.getMachineToolNeed(b) : 0;
-      else if (resourceKey === 'food') {
-        const men = (b.groundUnits || []).reduce((x, u) => x + (u.manpower || 0), 0);
-        d = Math.round(men / 500) + Math.round((b.population || 0) * 0.15);
+      else if (resourceKey === 'food') d = econ?.getBaseUpkeepConsumption ? econ.getBaseUpkeepConsumption(b).food : 0;
+      else {
+        d = Object.values(recs).reduce((x, r) => {
+          if (r.inputKey === resourceKey) {
+            const perLv = r.inputPerLv - (r.scrapSubstitutePerLv || 0);
+            return x + effLv(b, r.facilityKey) * perLv;
+          }
+          if (resourceKey === 'scrapIron' && r.scrapPerLv) return x + effLv(b, r.facilityKey) * r.scrapPerLv;
+          return x;
+        }, 0);
       }
       return a + d;
     }, 0);

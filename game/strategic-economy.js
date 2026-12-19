@@ -60,17 +60,28 @@
     }
     return prod;
   }
-  function getMachineToolFactor(base) {
-    const need = getMachineToolNeed(base);
+  // 収支表示と実処理で共通に使う定数・係数（正本はここ。単価は REFINING_RECIPES）
+  const PRIMARY_PRODUCTION_KEYS = ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'];
+  const MACHINE_TOOL_FACTOR_FACILITIES = new Set(['ammoFactory', 'cementPlant']);
+  const AUTO_REPAIR_CEMENT_COST = 30; // 民需工場の自動復旧1回分のセメント消費（確率事象のため収支表示には含めない）
+  function machineToolFactorFor(stock, need) {
     if (need <= 0) return 1;
-    const coverage = Math.max(0, base.machineTools || 0) / need;
+    const coverage = Math.max(0, stock || 0) / need;
     return Math.max(0.55, Math.min(1, 0.55 + 0.45 * Math.min(1, coverage / 20)));
   }
-  // 屑鉄: 製鉄所1Lvあたり50/Tを消費し鉄鉱石を最大40/Lv代替。不足時は効率が最大45%低下。
-  const SCRAP_PER_STEEL_LV = 50;
-  function getSteelScrapRatio(base, effLv) {
-    if (!effLv) return 1;
-    return Math.min(1, Math.max(0, base?.scrapIron || 0) / (SCRAP_PER_STEEL_LV * effLv));
+  function getMachineToolFactor(base) {
+    return machineToolFactorFor(base?.machineTools || 0, getMachineToolNeed(base));
+  }
+  // セメント工場1Lvあたり産出（正本は REFINING_RECIPES.cementPlant）
+  function cementOutputPerLv() {
+    return global.SolomonStrategicWorld?.REFINING_RECIPES?.cementPlant?.outputsPerLv?.cement || 75;
+  }
+  // 固有セメント産出。未設定の旧データは産出表から工場分を差し引いて推定する
+  // （tier3はゼロ。都市型tier3の地方建材は innateCementProd に明示される）
+  function innateCementOf(base) {
+    if (typeof base?.innateCementProd === 'number' && Number.isFinite(base.innateCementProd)) return base.innateCementProd;
+    if ((base?.tier || 2) >= 3) return 0;
+    return Math.max(0, (base?.prodPerTurn?.cement || 0) - (base?.industry?.cementPlant || 0) * cementOutputPerLv());
   }
 
   function ensureGarrisonUnit(base, owner, defaultName, defaultMp = 800, strategicState = null) {
@@ -140,11 +151,11 @@
       const urban = bal && (base.population || 0) >= bal.urbanTier3PopThreshold && !(ind.cementPlant > 0);
       base.innateCementProd = urban ? Math.min(bal.urbanTier3CementCap, Math.round((base.population || 0) / 3)) : 0;
     } else if (typeof base.innateCementProd !== 'number' || !Number.isFinite(base.innateCementProd)) {
-      base.innateCementProd = Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75);
+      base.innateCementProd = innateCementOf({ ...base, innateCementProd: undefined });
     }
     // 施設由来でない品目の旧産出表残存を消す（貿易推定の膨らみ防止）。燃料固有産出は全tierで持たない
     ['diesel', 'avgas', 'iron', 'aluminum', 'ammo', 'fuel'].forEach((k) => { base.prodPerTurn[k] = 0; });
-    base.prodPerTurn.cement = base.innateCementProd + (ind.cementPlant || 0) * 75;
+    base.prodPerTurn.cement = base.innateCementProd + (ind.cementPlant || 0) * cementOutputPerLv();
 
     if (!base.maxStock) base.maxStock = {};
     Object.assign(base.maxStock, {
@@ -236,7 +247,7 @@
       if (ref?.industry?.cementPlant && (b.industry?.cementPlant || 0) < ref.industry.cementPlant) {
         b.industry = { ...(b.industry || {}), cementPlant: ref.industry.cementPlant };
       }
-      if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.prodPerTurn)b.prodPerTurn.coal=ref.industry.coalMine*140; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
+      if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       // 旧セーブの固有産出は現行定義へ寄せる（tier3ゼロ化・最低15/T廃止を遡及適用。
       // 固有産出はプレイヤー投資の対象ではないため、投資超過の保持は不要）
@@ -248,7 +259,7 @@
           b.prodPerTurn.fuel = ref.prodPerTurn.fuel;
         }
       } else if (typeof b.innateCementProd !== 'number') {
-        b.innateCementProd = (b.tier || 2) >= 3 ? 0 : Math.max(0, (b.prodPerTurn?.cement || 0) - (b.industry?.cementPlant || 0) * 75);
+        b.innateCementProd = innateCementOf(b);
       }
       if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...(b.resourceCaps || {}) };
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
@@ -1151,25 +1162,33 @@
     };
   }
 
-  // 拠点の1ターン資源収支を「産出（採掘・精製出力）／消費（精製・工場の原料＋維持消費）／純増減」に分解する
-  function getBaseResourceBreakdown(base, factions = null) {
+  // 拠点の1ターン産業処理を共通シミュレーションする（収支表示と実処理の単一正本）。
+  // 投影在庫に対して一次産出→精製→石炭・工作機械・維持消費の順に適用し、
+  // 「実際に格納/消費される量」の内訳（breakdown）・適用後の在庫（projected）・
+  // 施設稼働状態（industryStatus）・糧食不足（starved）を返す。拠点自体は変更しない。
+  // 表示は breakdown を読むだけ、実処理は projected を適用するだけにし、
+  // 単価・係数を変えても表示と実処理がずれないようにする。
+  // 意図的に含めないもの: 民需工場の自動復旧（確率事象。UI注記あり）、
+  // 在泊艦隊・輸送・工場生産の消費（作戦/生産消費。収支表示の注記どおり対象外）。
+  function simulateBaseIndustry(base, factions = null) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
     const recipes = world?.REFINING_RECIPES || {};
-    const breakdown = {};
-    resTypes.forEach((r) => { breakdown[r.key] = { produced: 0, consumed: 0, net: 0 }; });
-    if (!base || base.owner === 'NEUTRAL') return breakdown;
+    const breakdown = {}, projected = {};
+    resTypes.forEach((r) => {
+      breakdown[r.key] = { produced: 0, consumed: 0, net: 0 };
+      projected[r.key] = Number.isFinite(base?.[r.key]) ? Math.max(0, base[r.key]) : 0;
+    });
+    const industryStatus = {};
+    if (!base || base.owner === 'NEUTRAL') return { breakdown, projected, industryStatus, starved: false };
 
     const prodMul = global.SolomonTechTree?.industryProdMulOf?.(factions, base.owner) || 1.0;
     const ind = base.industry || {};
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
-    // processBaseIndustryAndRefining と同じ順序・同じ上限で「実際に格納/消費される量」を模擬する。
-    // 収支表示が理論消費（在庫不足でも全量消費・損傷二重計上等）にならないようにする。
-    const projected = {};
-    resTypes.forEach((r) => { projected[r.key] = Math.max(0, base[r.key] || 0); });
     const addProducedStored = (k, amount) => {
       if (!breakdown[k] || amount <= 0) return 0;
-      const stored = Math.max(0, Math.min(Math.round(amount), (maxS[k] || 99999) - (projected[k] || 0)));
+      const cap = Number.isFinite(maxS[k]) ? maxS[k] : 99999;
+      const stored = Math.max(0, Math.min(Math.round(amount), cap - (projected[k] || 0)));
       projected[k] = (projected[k] || 0) + stored;
       breakdown[k].produced += stored;
       return stored;
@@ -1182,16 +1201,29 @@
       return used;
     };
 
+    const primaryStored = {};
     if (base.prodPerTurn) {
-      ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
-        addProducedStored(k, getEffectivePrimaryProd(base, k) * prodMul);
+      PRIMARY_PRODUCTION_KEYS.forEach((k) => {
+        primaryStored[k] = addProducedStored(k, getEffectivePrimaryProd(base, k) * prodMul);
       });
-      const innateCement = typeof base.innateCementProd === 'number' && Number.isFinite(base.innateCementProd) ? base.innateCementProd : ((base.tier || 2) >= 3 ? 0 : Math.max(0, (base.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75));
+      const innateCement = innateCementOf(base);
       if (innateCement > 0) addProducedStored('cement', innateCement * prodMul);
     }
+    ['oilField', 'ironMine', 'bauxiteMine', 'coalMine'].forEach((fk) => {
+      const lv = ind[fk] || 0;
+      if (lv <= 0) return;
+      const effLv = effectiveIndustryLv(base, fk);
+      const resKey = world.INDUSTRIAL_FACILITY_TYPES?.[fk]?.resourceKey;
+      industryStatus[fk] = {
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? effLv / lv : 0,
+        shortageKey: null, shortageLabel: null,
+        // 理論産出ではなく備蓄上限を差し引いて実際に格納された量を表示する
+        outputText: resKey ? `${logi.getResourceLabel?.(resKey) || resKey}+${primaryStored[resKey] || 0}/T` : ''
+      };
+    });
+
     const machineNeed = getMachineToolNeed(base);
-    const machineFactor = machineNeed <= 0 ? 1
-      : Math.max(0.55, Math.min(1, 0.55 + 0.45 * Math.min(1, ((projected.machineTools || 0) / machineNeed) / 20)));
+    const machineFactor = machineToolFactorFor(projected.machineTools || 0, machineNeed);
 
     let coalBurn = 0;
     // 石炭予算: 製鉄と人造石油で同じ在庫を二重に数えない（残量に対して順に配分）
@@ -1200,39 +1232,87 @@
       const totalLv = ind[rec.facilityKey] || 0;
       if (totalLv <= 0) return;
       const effLv = effectiveIndustryLv(base, rec.facilityKey);
-      if (effLv <= 0) return;
+      if (effLv <= 0) {
+        industryStatus[rec.facilityKey] = { activeLv: 0, totalLv, ratio: 0, shortageKey: 'damage', shortageLabel: '空襲損傷停止', outputText: '停止中' };
+        return;
+      }
+      // 屑鉄の単価・代替量・効率下限はレシピが正本（製鉄所のみ）
       const isSteel = rec.facilityKey === 'steelWorks';
-      const scrapRatio = isSteel
-        ? Math.min(1, Math.max(0, projected.scrapIron || 0) / (SCRAP_PER_STEEL_LV * effLv)) : 1;
-      const scrapEff = isSteel ? 0.55 + 0.45 * scrapRatio : 1;
+      const scrapPerLv = rec.scrapPerLv || 0;
+      const scrapRatio = isSteel && scrapPerLv > 0
+        ? Math.min(1, Math.max(0, projected.scrapIron || 0) / (scrapPerLv * effLv)) : 1;
+      const scrapEffFloor = rec.scrapEffFloor ?? 0.55;
+      const scrapEff = isSteel ? scrapEffFloor + (1 - scrapEffFloor) * scrapRatio : 1;
+      let shortageKey = null, shortageLabel = null;
+      if (isSteel && scrapRatio < 0.99) { shortageKey = 'scrapIron'; shortageLabel = '屑鉄不足'; }
       const coalNeedPerLv = rec.coalPerLv || 0;
       const coalRatio = coalNeedPerLv > 0
         ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
       let inputRatio = 1.0;
       if (rec.inputKey && rec.inputPerLv > 0) {
-        const perLvNeed = isSteel ? rec.inputPerLv - 40 * scrapRatio : rec.inputPerLv;
+        const perLvNeed = isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv;
         const needInput = Math.round(perLvNeed * effLv), availInput = projected[rec.inputKey] || 0;
-        if (availInput <= 0) return; // 原料切れ停止: 消費も生産もなし
+        if (availInput <= 0) { // 原料切れ停止: 消費も生産もなし
+          industryStatus[rec.facilityKey] = {
+            activeLv: effLv, totalLv, ratio: 0, shortageKey: rec.inputKey,
+            shortageLabel: `${logi.getResourceLabel?.(rec.inputKey) || rec.inputKey}不足`, outputText: '原料切れ停止'
+          };
+          return;
+        }
         inputRatio = Math.min(1.0, availInput / Math.max(1, needInput));
+        if (inputRatio < 0.99 && inputRatio <= scrapRatio) {
+          shortageKey = rec.inputKey;
+          shortageLabel = `${logi.getResourceLabel?.(rec.inputKey) || rec.inputKey}不足`;
+        }
         addConsumedActual(rec.inputKey, Math.min(availInput, Math.round(needInput * inputRatio * coalRatio)));
-        if (isSteel) addConsumedActual('scrapIron', Math.round(SCRAP_PER_STEEL_LV * effLv * scrapRatio * inputRatio * coalRatio));
+        if (isSteel && scrapPerLv > 0) addConsumedActual('scrapIron', Math.round(scrapPerLv * effLv * scrapRatio * inputRatio * coalRatio));
       }
-      const machineMul = ['ammoFactory', 'cementPlant'].includes(rec.facilityKey) ? machineFactor : 1;
+      const machineMul = MACHINE_TOOL_FACTOR_FACILITIES.has(rec.facilityKey) ? machineFactor : 1;
       if (coalNeedPerLv > 0) {
         const burn = coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
         coalBurn += burn; coalBudget -= burn;
       }
       const scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul;
+      const outParts = [];
+      let capped = false;
       Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
-        addProducedStored(outKey, perLv * scale);
+        const gain = Math.round(perLv * scale);
+        const stored = addProducedStored(outKey, gain);
+        if (stored > 0) outParts.push(`${logi.getResourceLabel?.(outKey) || outKey}+${stored}`);
+        if (gain > stored) capped = true;
       });
+      if (capped) outParts.push('備蓄上限');
+      industryStatus[rec.facilityKey] = {
+        activeLv: effLv, totalLv,
+        ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul).toFixed(2)),
+        shortageKey, shortageLabel, outputText: outParts.join('・') || '稼働中'
+      };
+    });
+
+    ['militaryFactory', 'civilianFactory'].forEach((fk) => {
+      const lv = ind[fk] || 0;
+      if (lv <= 0) return;
+      const effLv = effectiveIndustryLv(base, fk);
+      industryStatus[fk] = {
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * machineFactor).toFixed(2)) : 0,
+        shortageKey: machineFactor < 0.99 ? 'machineTools' : null,
+        shortageLabel: machineFactor < 0.99 ? '工作機械不足' : null,
+        outputText: (fk === 'militaryFactory' ? `生産枠${Math.min(6, Math.max(2, effLv))}` : `建設枠${Math.min(3, Math.max(1, Math.ceil(effLv / 2)))}`) + `・工作機械効率${Math.round(machineFactor * 100)}%`
+      };
     });
 
     addConsumedActual('coal', coalBurn * prodMul);
     addConsumedActual('machineTools', machineNeed);
-    Object.entries(getBaseUpkeepConsumption(base)).forEach(([k, v]) => addConsumedActual(k, v));
+    const upkeep = getBaseUpkeepConsumption(base);
+    const starved = (upkeep.food || 0) > 0 && (projected.food || 0) < upkeep.food;
+    Object.entries(upkeep).forEach(([k, v]) => addConsumedActual(k, v));
     Object.values(breakdown).forEach((row) => { row.net = row.produced - row.consumed; });
-    return breakdown;
+    return { breakdown, projected, industryStatus, starved };
+  }
+
+  // 拠点の1ターン資源収支（産出／消費／純増減）。実処理と同じシミュレーション結果を読む
+  function getBaseResourceBreakdown(base, factions = null) {
+    return simulateBaseIndustry(base, factions).breakdown;
   }
 
   function getBaseResourceNetDelta(base, factions = null) {
@@ -1272,129 +1352,27 @@
   }
 
   function processBaseIndustryAndRefining(strategicState) {
-    const world = global.SolomonStrategicWorld, logi = getLogi();
+    const world = global.SolomonStrategicWorld;
     if (!strategicState || !world) return;
-
-    const recipes = world.REFINING_RECIPES || {};
     (strategicState.bases || []).forEach((b) => {
       if (b.owner === 'NEUTRAL') return;
-      const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, b.owner) || 1.0;
-      const ind = b.industry || {}, dmg = b.industryDamage || {}, statusMap = {};
+      // 産出・消費・稼働状態は表示と共通のシミュレーションで計算し、ここでは適用だけを行う
+      const sim = simulateBaseIndustry(b, strategicState.factions);
+      Object.entries(sim.projected).forEach(([k, v]) => { b[k] = v; });
+      b.industryStatus = sim.industryStatus;
 
-      if (b.prodPerTurn) {
-        ['crudeOil', 'heavyOil', 'ironOre', 'bauxite', 'coal', 'food', 'water', 'scrapIron', 'machineTools'].forEach((k) => {
-          const baseAdd = getEffectivePrimaryProd(b, k);
-          if (baseAdd > 0) addToBaseMax(b, k, Math.round(baseAdd * prodMul));
-        });
-        const innateCement = typeof b.innateCementProd === 'number' && Number.isFinite(b.innateCementProd) ? b.innateCementProd : ((b.tier || 2) >= 3 ? 0 : Math.max(0, (b.prodPerTurn.cement || 0) - (ind.cementPlant || 0) * 75));
-        if (innateCement > 0) addToBaseMax(b, 'cement', Math.round(innateCement * prodMul));
-      }
-
-      ['oilField', 'ironMine', 'bauxiteMine', 'coalMine'].forEach((fk) => {
-        const lv = ind[fk] || 0;
-        if (lv <= 0) return;
-        const effLv = Math.max(0, lv - (dmg[fk] || 0));
-        const resKey = world.INDUSTRIAL_FACILITY_TYPES?.[fk]?.resourceKey;
-        const perTurnGain = resKey ? Math.round(getEffectivePrimaryProd(b, resKey) * prodMul) : 0;
-        statusMap[fk] = {
-          activeLv: effLv, totalLv: lv, ratio: lv > 0 ? effLv / lv : 0,
-          shortageKey: null, shortageLabel: null,
-          outputText: resKey ? `${logi.getResourceLabel?.(resKey) || resKey}+${perTurnGain}/T` : ''
-        };
-      });
-
-      let coalBurn = 0;
-      let coalBudget = (b.coal || 0) / Math.max(0.01, prodMul); // 製鉄・人造石油で石炭在庫を二重消費しない
-      Object.values(recipes).forEach((rec) => {
-        const totalLv = ind[rec.facilityKey] || 0;
-        if (totalLv <= 0) return;
-        const effLv = Math.max(0, totalLv - (dmg[rec.facilityKey] || 0));
-        if (effLv <= 0) {
-          statusMap[rec.facilityKey] = { activeLv: 0, totalLv, ratio: 0, shortageKey: 'damage', shortageLabel: '空襲損傷停止', outputText: '停止中' };
-          return;
-        }
-
-        let inputRatio = 1.0, shortageKey = null, shortageLabel = null, scrapEff = 1;
-        const coalNeedPerLv = rec.coalPerLv || 0;
-        const coalRatio = coalNeedPerLv > 0 ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
-        const isSteel = rec.facilityKey === 'steelWorks';
-        const scrapRatio = isSteel ? getSteelScrapRatio(b, effLv) : 1;
-        if (isSteel) {
-          scrapEff = 0.55 + 0.45 * scrapRatio;
-          if (scrapRatio < 0.99) { shortageKey = 'scrapIron'; shortageLabel = '屑鉄不足'; }
-        }
-        if (rec.inputKey && rec.inputPerLv > 0) {
-          const perLvNeed = isSteel ? rec.inputPerLv - 40 * scrapRatio : rec.inputPerLv;
-          const needInput = Math.round(perLvNeed * effLv), availInput = b[rec.inputKey] || 0;
-          if (availInput <= 0) {
-            statusMap[rec.facilityKey] = {
-              activeLv: effLv, totalLv, ratio: 0, shortageKey: rec.inputKey,
-              shortageLabel: `${logi.getResourceLabel?.(rec.inputKey) || rec.inputKey}不足`, outputText: '原料切れ停止'
-            };
-            return;
-          }
-          inputRatio = Math.min(1.0, availInput / Math.max(1, needInput));
-          if (inputRatio < 0.99 && inputRatio <= scrapRatio) {
-            shortageKey = rec.inputKey;
-            shortageLabel = `${logi.getResourceLabel?.(rec.inputKey) || rec.inputKey}不足`;
-          }
-          b[rec.inputKey] = Math.max(0, availInput - Math.min(availInput, Math.round(needInput * inputRatio * coalRatio)));
-          if (isSteel) b.scrapIron = Math.max(0, (b.scrapIron || 0) - Math.round(SCRAP_PER_STEEL_LV * effLv * scrapRatio * inputRatio * coalRatio));
-        }
-
-        const machineMul = ['ammoFactory', 'cementPlant'].includes(rec.facilityKey) ? getMachineToolFactor(b) : 1;
-        if (coalNeedPerLv > 0) {
-          const burn = coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio;
-          coalBurn += burn; coalBudget -= burn;
-        }
-        const scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul, outParts = [];
-        Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
-          const gain = Math.round(perLv * scale);
-          if (gain > 0) {
-            addToBaseMax(b, outKey, gain);
-            outParts.push(`${logi.getResourceLabel?.(outKey) || outKey}+${gain}`);
-          }
-        });
-        statusMap[rec.facilityKey] = {
-          activeLv: effLv, totalLv, ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul).toFixed(2)),
-          shortageKey, shortageLabel, outputText: outParts.join('・') || '稼働中'
-        };
-      });
-
-      ['militaryFactory', 'civilianFactory'].forEach((fk) => {
-        const lv = ind[fk] || 0;
-        if (lv <= 0) return;
-        const effLv = Math.max(0, lv - (dmg[fk] || 0));
-        const mFactor = getMachineToolFactor(b);
-        statusMap[fk] = {
-          activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * mFactor).toFixed(2)) : 0,
-          shortageKey: mFactor < 0.99 ? 'machineTools' : null, shortageLabel: mFactor < 0.99 ? '工作機械不足' : null,
-          outputText: (fk === 'militaryFactory' ? `生産枠${Math.min(6, Math.max(2, effLv))}` : `建設枠${Math.min(3, Math.max(1, Math.ceil(effLv / 2)))}`) + `・工作機械効率${Math.round(mFactor * 100)}%`
-        };
-      });
-
-      b.coal = Math.max(0, (b.coal || 0) - Math.round(coalBurn * prodMul)); // 稼働率に応じた実消費のみ差し引く
-      b.machineTools = Math.max(0, (b.machineTools || 0) - getMachineToolNeed(b));
-      b.industryStatus = statusMap;
-
-      const civLv = Math.max(0, (ind.civilianFactory || 0) - (dmg.civilianFactory || 0));
-      if (civLv > 0 && (b.cement || 0) >= 30) {
+      const dmg = b.industryDamage || {};
+      const civLv = effectiveIndustryLv(b, 'civilianFactory');
+      if (civLv > 0 && (b.cement || 0) >= AUTO_REPAIR_CEMENT_COST) {
         const damagedKey = Object.keys(dmg).find((fk) => (dmg[fk] || 0) > 0);
         if (damagedKey && rngRandom() < Math.min(0.85, 0.25 * civLv)) {
           dmg[damagedKey] = Math.max(0, dmg[damagedKey] - 1);
-          b.cement = Math.max(0, b.cement - 30);
+          b.cement = Math.max(0, b.cement - AUTO_REPAIR_CEMENT_COST);
         }
       }
-      // 駐留部隊・航空隊の維持消費。糧食不足は組織率低下として表れる
-      const upkeep = getBaseUpkeepConsumption(b);
-      let starved = false;
-      Object.entries(upkeep).forEach(([k, v]) => {
-        if (v <= 0) return;
-        if ((b[k] || 0) < v && k === 'food') starved = true;
-        b[k] = Math.max(0, (b[k] || 0) - v);
-      });
+      // 維持消費の糧食不足は組織率低下として表れる（消費自体はシミュレーション側）
       (b.groundUnits || []).forEach((u) => {
-        u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (starved ? -3 : 1)));
+        u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (sim.starved ? -3 : 1)));
       });
       syncBaseFuelTotal(b);
     });
@@ -2732,7 +2710,7 @@
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
+    processBaseIndustryAndRefining, simulateBaseIndustry, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,

@@ -921,8 +921,10 @@
     // tier3生産ゼロ化後もAIが詰まらないよう、資材のある拠点の中から対象を選ぶ
     // （最優先拠点のセメント不足で全国の建設が止まらないようにする）
     // 名目産出ではなく損傷を差し引いた実効産出で判定する（工場損傷時の誤判定防止）
-    const nationalCementProd0 = ownBases.reduce((a, b) => a + (b.innateCementProd || 0)
-      + Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0)) * 75, 0);
+    const cementPerLv = world.REFINING_RECIPES?.cementPlant?.outputsPerLv?.cement || 75;
+    const nationalCementProd0 = ownBases.reduce((a, b) => a + (econ.innateCementOf ? econ.innateCementOf(b) : (b.innateCementProd || 0))
+      + (econ.effectiveIndustryLv ? econ.effectiveIndustryLv(b, 'cementPlant')
+        : Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0))) * cementPerLv, 0);
     // セメント自給が細い国は工場の実費用（セメント160・鉄鋼140）で着工を許す
     const cementNeed = nationalCementProd0 < 120 ? 160 : 260;
     const ironNeed = nationalCementProd0 < 120 ? 140 : 220;

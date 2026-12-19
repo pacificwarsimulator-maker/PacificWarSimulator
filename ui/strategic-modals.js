@@ -60,7 +60,7 @@
       </div>`;
     }).join('');
     const repairNote = (base.industry?.civilianFactory || 0) > 0 && Object.values(base.industryDamage || {}).some((d) => d > 0)
-      ? '<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを30消費します（確率事象のため収支には含みません）。</div>' : '';
+      ? `<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを${api.AUTO_REPAIR_CEMENT_COST || 30}消費します（確率事象のため収支には含みません）。</div>` : '';
     return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote0}${rowHtml}${repairNote}</div>`;
   }
 
@@ -603,8 +603,8 @@ const hiddenQueueCount = allBaseQueue.length - baseQueue.length;
 
       const rec = recipes[fk];
       const ioNote = rec?.facilityKey === 'steelWorks'
-        ? `消費: 鉄鉱石60〜100/Lv＋屑鉄${rec.scrapPerLv}/Lv＋石炭${rec.coalPerLv}/Lv → 生産: 鉄鋼72/Lv（屑鉄不足で効率低下）`
-        : rec && (rec.inputKey || rec.coalPerLv) ? `消費: ${[rec.inputKey ? `${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv` : null, rec.coalPerLv ? `石炭${rec.coalPerLv}/Lv` : null].filter(Boolean).join('＋')} → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
+        ? `消費: 鉄鉱石${rec.inputPerLv - (rec.scrapSubstitutePerLv || 0)}〜${rec.inputPerLv}/Lv＋屑鉄${rec.scrapPerLv}/Lv＋石炭${rec.coalPerLv}/Lv → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}（屑鉄不足で効率低下）`
+        : rec && (rec.inputKey || rec.coalPerLv || Object.keys(rec.outputsPerLv || {}).length) ? `消費: ${[rec.inputKey ? `${api.getResourceLabel(rec.inputKey)}${rec.inputPerLv}/Lv` : null, rec.coalPerLv ? `石炭${rec.coalPerLv}/Lv` : null].filter(Boolean).join('＋') || 'なし'} → 生産: ${Object.entries(rec.outputsPerLv || {}).map(([ok, v]) => `${api.getResourceLabel(ok)}${v}/Lv`).join('・')}` : def.desc;
       const isExpand = curLv > 0;
       const fq = api.facilityConstructionQuote?.(strategicState, activeBase, fk, side);
       const lack = fq && !fq.ok ? fq.blockers[0] : '';
