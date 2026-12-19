@@ -934,10 +934,14 @@
     const targetBases = ownBases
       .filter((b) => (b.cement || 0) >= cementNeed && (b.iron || 0) >= ironNeed)
       .sort((a, b) => {
+        // 建設優先の傾きは効果量に比例させる（軽い要請が最弱で最適にならないように）。
+        // 仏印は使用権範囲内の拠点だけが対象。
         const allyMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, side, 'construction') || 0;
         if (allyMag > 0) {
           const pref = { MAN: ['steelWorks', 'ironMine', 'coalMine'], TH: ['civilianFactory', 'cementPlant'], FR: ['cementPlant', 'civilianFactory'] }[side] || [];
-          const has = (base) => pref.some((fk) => (base.industry?.[fk] || 0) > 0) ? 1 : 0;
+          const has = (base) => (global.SolomonHistorical?.allyBaseInScope
+            ? global.SolomonHistorical.allyBaseInScope(strategicState, side, base) : true)
+            && pref.some((fk) => (base.industry?.[fk] || 0) > 0) ? allyMag : 0;
           if (has(a) !== has(b)) return has(b) - has(a);
         }
         const aShort = Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(a, strategicState.factions).industryStatus : (a.industryStatus || {})).some((st) => st?.shortageKey) ? 1 : 0;
@@ -966,12 +970,24 @@
       if ((targetBase.ironOre || 0) > 400 && (ind.steelWorks || 0) < 4) candidates.push('steelWorks');
       if ((ind.militaryFactory || 0) < 4 && (targetBase.tier || 2) <= 2) candidates.push('militaryFactory');
       if ((ind.civilianFactory || 0) < 3 && (targetBase.tier || 2) <= 2) candidates.push('civilianFactory');
-      if (allyPreferred.length) {
+      const inAllyScope = !global.SolomonHistorical?.allyBaseInScope
+        || global.SolomonHistorical.allyBaseInScope(strategicState, side, targetBase);
+      if (allyPreferred.length && inAllyScope) {
+        // 選定の傾きは効果量に比例: 強いほど希望施設が前に来る
         const rank = (fk) => { const i = allyPreferred.indexOf(fk); return i < 0 ? 99 : i; };
-        candidates.sort((a, b) => rank(a) - rank(b));
-        // 希望施設が候補に無い拠点でも、増築可能なら先頭へ足す（要請が空振りしないように）
-        const missing = allyPreferred.filter((fk) => !candidates.includes(fk) && (ind[fk] || 0) > 0);
-        candidates.unshift(...missing);
+        const indexed = candidates.map((fk, i) => ({ fk, i }));
+        indexed.sort((x, y) => {
+          const score = (e) => e.i - (rank(e.fk) < 99
+            ? allyConstructionMag * (allyPreferred.length - rank(e.fk)) : 0);
+          return score(x) - score(y);
+        });
+        candidates.length = 0;
+        candidates.push(...indexed.map((e) => e.fk));
+        // 希望施設が候補に無い拠点でも、効果量が十分なら増築可能施設を先頭へ足す
+        if (allyConstructionMag >= 1) {
+          const missing = allyPreferred.filter((fk) => !candidates.includes(fk) && (ind[fk] || 0) > 0);
+          candidates.unshift(...missing);
+        }
       }
       let started = false;
       for (const fk of candidates) {

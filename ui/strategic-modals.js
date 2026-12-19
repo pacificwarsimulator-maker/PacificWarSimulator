@@ -1263,8 +1263,10 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
 
   let factionNotice = '';
   const allyReqStrength = {}; // 同盟国への要請の強さ選択（国ごと、既定は通常）
+  let allyReqStateRef = null; // 新規開始・読込で状態が変わったら強さ選択を初期化する
   function renderFactionModal(ctxObj) {
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, smap = global.SolomonStrategicMap, { strategicState, addStratLog } = ctxObj;
+    if (allyReqStateRef !== strategicState) { allyReqStateRef = strategicState; Object.keys(allyReqStrength).forEach((k) => delete allyReqStrength[k]); }
     const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3), playerSide = strategicState.playerSide || 'JP';
     const exportCap = api.getExportCapacity ? api.getExportCapacity(strategicState, playerSide) : 0;
     const tradeCost = api.getTradeContractCost ? api.getTradeContractCost(strategicState, playerSide) : 0;
@@ -1297,7 +1299,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES).map(([cat, def]) => {
           const outlook = histApi.allyRequestOutlook(strategicState, fp.code, cat, strength);
           const note = outlook.ok ? `受諾の見込み: ${outlook.outlook}` : outlook.reason;
-          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span></span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${histApi.allyCategoryLabel ? histApi.allyCategoryLabel(fp.code, cat) : def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span></span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
         }).join('');
         const activeRows = summary.active.map((r) =>
           `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>進行中: ${r.label}（${r.strengthLabel}${r.acceptedLevel < 1 ? '・条件付き' : ''}、残り約${r.remainingDays}日）</span><span><button type="button" class="chip" data-ally-withdraw="${fp.code}|${r.category}">取り下げる</button></span></div>`).join('');
@@ -1305,7 +1307,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
           + `<div style="font-size:10px;"><b>同盟国への要請</b> <span style="color:#9bc5e8;">命令ではなく、相手の優先順位への働きかけです。負担: ${summary.burdenLabel}／相手の様子: ${summary.fatigueLabel}</span></div>`
           + `<div style="font-size:10px;margin-top:3px;">強さ: ${strengthBtns} <span style="color:#9bc5e8;">強いほど効果と反発が大きくなります</span></div>`
           + catRows + activeRows
-          + `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">相手への航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>`
+          + (fp.code === 'TH' ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">タイへの航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>` : '')
           + `</div>`;
       }
       return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
@@ -1354,7 +1356,11 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const [partner, cat] = v.split('|');
       const logs = [];
       const r = global.SolomonHistorical.issueAllyRequest(strategicState, partner, cat, allyReqStrength[partner] || 'normal', logs);
-      factionNotice = r.ok ? '' : r.reason;
+      // 結果と理由はログだけでなく外交モーダル内にも表示する
+      factionNotice = !r.ok ? r.reason
+        : r.result === 'accepted' ? `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}に受け入れられました。${r.reason || ''}`
+        : r.result === 'conditional' ? `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}から弱い形なら可能との条件付き回答です。効果と負担は半分で、不要なら取り下げられます。`
+        : `【要請結果】${global.SolomonHistorical.allyPartnerLabel(partner)}に断られました。${r.reason || ''}`;
       logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
       renderFactionModal(ctxObj);
     });

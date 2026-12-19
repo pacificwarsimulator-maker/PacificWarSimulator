@@ -70,7 +70,10 @@
         if (perLv) out += perLv * (econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, rec.facilityKey)
           : Math.max(0, (b.industry?.[rec.facilityKey] || 0) - (b.industryDamage?.[rec.facilityKey] || 0)));
       });
-      return a + out;
+      // 要請負担による産出低下を輸出余力推定にも反映する（係数は再導出済みの値）
+      const burdenMul = Number.isFinite(b.allyBurdenFactor)
+        ? Math.max(0.82, Math.min(1, b.allyBurdenFactor)) : 1;
+      return a + out * burdenMul;
     }, 0);
   }
   // 国内消費の基準量（1935年の産業構造での自国消費、ゲーム尺度）。
@@ -188,7 +191,9 @@
     const excessDemand = Math.max(0, domesticDemand - referenceDemand) * EXCESS_DEMAND_FACTOR;
     // 補充の下限も残存領土で絞る（全土占領後に下限分が湧き続けないように）
     // 同盟国への資源供出要請: 受諾中は輸出余力の補充が上乗せされる（相手の負担は要請側で蓄積）
-    const allyResourceMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0;
+    const allyItems = global.SolomonHistorical?.ALLY_RESOURCE_ITEMS?.[partner];
+    const allyResourceMag = (!allyItems || allyItems.includes(resourceKey))
+      ? global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0 : 0;
     const supply = Math.max(baseCap * 0.05 * territoryRatio, Math.min(baseCap * (1.15 + 0.3 * allyResourceMag),
       (grossSupply - referenceDemand - passThrough * excessDemand) * (1 + 0.18 * allyResourceMag)));
     return {
@@ -278,7 +283,9 @@
     // 外交ペア基準の貿易優遇: 同盟・共同交戦は上限+15%、敵対は-30%（1935年の米英蘭豪は中立=等倍）
     const alignment = global.SolomonHistorical?.pair?.(strategicState, playerSide, partner)?.alignment;
     const alignMul = ['ally','co_belligerent','puppet'].includes(alignment) ? 1.15 : alignment === 'hostile' ? 0.7 : alignment === 'vichy' ? 0.45 : 1;
-    const allyResourceMag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0;
+    const allyItems = global.SolomonHistorical?.ALLY_RESOURCE_ITEMS?.[partner];
+    const allyResourceMag = (!allyItems || allyItems.includes(resourceKey))
+      ? global.SolomonHistorical?.allyRequestEffect?.(strategicState, partner, 'resource') || 0 : 0;
     return Math.round(baseCap * Math.max(0.2, Math.min(1.5, 1 + relation / 200)) * alignMul * (1 + 0.15 * allyResourceMag) * (global.SolomonHistorical?.embargoMultiplier?.(strategicState,partner,resourceKey) ?? 1));
   }
   function setTradeContract(strategicState, partner, resourceKey, amountPerTurn) {

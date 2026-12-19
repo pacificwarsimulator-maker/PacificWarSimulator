@@ -1159,7 +1159,7 @@
     // 地上戦中は産業が半減する（占領直後の満額生産も戦闘継続中は抑える）
     const battleMul = base.groundBattle?.active ? 0.5 : 1;
     // 同盟国への要請の負担が積もると産出が細る（満州国は治安・産出へ跳ね返る。表示と実処理は同じ値）
-    const allyBurdenMul = Number.isFinite(base.allyBurdenFactor) ? Math.max(0.7, Math.min(1, base.allyBurdenFactor)) : 1;
+    const allyBurdenMul = Number.isFinite(base.allyBurdenFactor) ? Math.max(0.82, Math.min(1, base.allyBurdenFactor)) : 1;
     const prodMul = (Number.isFinite(rawMul) ? Math.max(0, rawMul) : 1.0) * battleMul * allyBurdenMul;
     const ind = base.industry || {};
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
@@ -1195,7 +1195,7 @@
       const theoretical = resKey ? Math.round(getEffectivePrimaryProd(base, resKey) * prodMul) : 0;
       const capped = theoretical > (primaryStored[resKey] || 0);
       industryStatus[fk] = {
-        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * battleMul).toFixed(2)) : 0,
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * battleMul * allyBurdenMul).toFixed(2)) : 0,
         shortageKey: effLv <= 0 ? 'damage' : null,
         shortageLabel: effLv <= 0 ? '空襲損傷停止' : null, capped,
         outputText: effLv <= 0 ? '停止中'
@@ -1282,7 +1282,7 @@
       if (capped) outParts.push('備蓄上限');
       industryStatus[rec.facilityKey] = {
         activeLv: effLv, totalLv, capped,
-        ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul * battleMul).toFixed(2)),
+        ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul * battleMul * allyBurdenMul).toFixed(2)),
         shortageKey, shortageLabel, outputText: outParts.join('・') || '稼働中'
       };
     });
@@ -1292,7 +1292,7 @@
       if (lv <= 0) return;
       const effLv = effectiveIndustryLv(base, fk);
       industryStatus[fk] = {
-        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * machineFactor * battleMul).toFixed(2)) : 0,
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * machineFactor * battleMul * allyBurdenMul).toFixed(2)) : 0,
         shortageKey: effLv <= 0 ? 'damage' : (machineFactor < 0.99 ? 'machineTools' : null),
         shortageLabel: effLv <= 0 ? '空襲損傷停止' : (machineFactor < 0.99 ? '工作機械不足' : null),
         outputText: effLv <= 0 ? '停止中'
@@ -1875,9 +1875,11 @@
   function turnPhaseQueues(ctx) {
     const { strategicState, logi, world, shipApi, logs, days, dateInfo, playerSide } = ctx;
     const [doneFacBuilds, remFacBuilds] = advanceQueueItems(strategicState.facilityQueue, days, (job) => {
-      // 同盟国への労働力要請: 受諾中はその国の工事（編成を除く）が速くなる
+      // 同盟国への労働力要請: 受諾中はその国の工事（編成を除く）が速くなる。
+      // 泰緬鉄道のように所有者が日本でも端点がタイならタイの協力が効く。
       if (!['facility', 'baseExpansion', 'railwayConstruction', 'survey'].includes(job.kind)) return 1;
-      const mag = global.SolomonHistorical?.allyRequestEffect?.(strategicState, job.owner, 'labor') || 0;
+      const mag = global.SolomonHistorical?.allyLaborEffectForJob?.(strategicState, job)
+        ?? global.SolomonHistorical?.allyRequestEffect?.(strategicState, job.owner, 'labor') ?? 0;
       return 1 + 0.15 * mag;
     });
     strategicState.facilityQueue = remFacBuilds;

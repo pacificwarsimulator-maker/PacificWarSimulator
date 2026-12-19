@@ -2576,7 +2576,7 @@ try {
     const outlook = hist.allyRequestOutlook(st, 'MAN', 'resource', 'normal');
     const r = hist.issueAllyRequest(st, 'MAN', 'resource', 'normal', []);
     check('要請: 満州国への資源供出（通常）が受諾され見込みが高い',
-      outlook.ok && outlook.outlook === '高い' && r.ok && r.result === 'accepted'
+      outlook.ok && outlook.outlook === '通りやすい' && r.ok && r.result === 'accepted'
       && hist.allyRequestEffect(st, 'MAN', 'resource') === 1,
       JSON.stringify({ outlook, r }));
     check('要請: 資源供出で貿易上限と輸出余力補充が上乗せされる',
@@ -2610,13 +2610,8 @@ try {
     st44.eraYear = 1944; st44.eraMonth = 8;
     hist.setPair(st44, 'JP', 'TH', { alignment: 'ally', access: true });
     const cooled = hist.issueAllyRequest(st44, 'TH', 'resource', 'normal', []);
-    check('要請: 1944年以降のタイは冷却して通常要請も通りにくい',
-      cooled.ok && cooled.result === 'rejected', JSON.stringify(cooled));
-    hist.setAllyAidCap(st44, 'TH', 120);
-    st44.currentTurn += 11; // 拒否後の間隔を空ける
-    const withAid = hist.issueAllyRequest(st44, 'TH', 'resource', 'normal', []);
-    check('要請: 供与を厚くするとタイの冷却が緩む（条件付き以上）',
-      withAid.ok && withAid.result !== 'rejected', JSON.stringify(withAid));
+    check('要請: 1944年後半のタイは冷却して通常要請が条件付き止まりになる',
+      cooled.ok && cooled.result === 'conditional', JSON.stringify(cooled));
   }
 
   // 仏印: 進駐前は不可、使用権後は軽い要請が通り強い要請は摩擦で拒否
@@ -2666,7 +2661,7 @@ try {
       hist.allyRequestEffect(st, 'MAN', 'labor') === 1);
     const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
     check('要請: 工事キュー進行に労働力要請の速度係数が配線されている',
-      econSrc.includes("allyRequestEffect?.(strategicState, job.owner, 'labor')")
+      econSrc.includes('allyLaborEffectForJob')
       && econSrc.includes('allyBurdenFactor'));
   }
 
@@ -2752,6 +2747,235 @@ try {
       sumT.aidCapMonthly === 300 && sumT.active.length === 1
       && sumT.active[0].remainingDays <= 90 && sumT.active[0].acceptedLevel === 1,
       JSON.stringify(sumT));
+  }
+
+
+  // 2026-12-19監査修正の回帰
+  {
+    // 1. 仏印はヴィシー単独（使用権なし）では要請できない
+    const st = mk(); st.eraYear = 1940; st.eraMonth = 7;
+    hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: false });
+    check('監査1: 1940年7月ヴィシー単独・使用権なしの仏印へは全要請不可',
+      ['resource', 'construction', 'labor'].every((c) => !hist.allyRequestEligibility(st, 'FR', c).ok));
+    // 5. タイ強い単独は拒否、1944年後半＋共通の敵＋関係低下で通常は条件付き
+    const stTh = mk(); hist.setPair(stTh, 'JP', 'TH', { alignment: 'ally', access: true });
+    const strongAlone = hist.issueAllyRequest(stTh, 'TH', 'resource', 'strong', []);
+    check('監査5: タイ同盟後・単独の強い要請は拒否される',
+      strongAlone.result === 'rejected', JSON.stringify(strongAlone));
+    const st44 = mk(); st44.eraYear = 1944; st44.eraMonth = 8;
+    hist.setPair(st44, 'JP', 'TH', { alignment: 'ally', access: true, relation: -15 });
+    hist.setPair(st44, 'JP', 'UK', { alignment: 'hostile', war: true });
+    hist.setPair(st44, 'TH', 'UK', { alignment: 'hostile', war: true });
+    const cooled44 = hist.issueAllyRequest(st44, 'TH', 'resource', 'normal', []);
+    check('監査5: 1944年後半・関係-15・共通の敵ありの通常要請は条件付き止まり',
+      cooled44.result === 'conditional', JSON.stringify(cooled44));
+    // 13/17. 見込み表示と分類差
+    const stM = mk();
+    check('監査13/17: 見込みは結果区分寄りで、労働力は資源より通りにくい',
+      hist.allyRequestOutlook(stM, 'MAN', 'resource', 'normal').outlook === '通りやすい'
+      && hist.allyRequestOutlook(stM, 'MAN', 'labor', 'normal').score
+        === hist.allyRequestOutlook(stM, 'MAN', 'resource', 'normal').score - 3);
+    // 14. 拒否理由は負の理由
+    const stR = mk(); hist.setPair(stR, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.setPair(stR, 'JP', 'UK', { alignment: 'hostile', war: true });
+    hist.setPair(stR, 'TH', 'UK', { alignment: 'hostile', war: true });
+    hist.ensureAllyRequest(stR, 'TH').fatigue = 30;
+    const rej = hist.issueAllyRequest(stR, 'TH', 'labor', 'strong', []);
+    check('監査14: 拒否理由に前向きな理由が出ない',
+      rej.result === 'rejected' && !/前向き|協力の理由があります/.test(rej.reason), JSON.stringify(rej));
+  }
+  {
+    // 2. 同盟解消・使用権喪失・交戦で進行中要請が失効し反発も止まる
+    const st = mk(); hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.issueAllyRequest(st, 'TH', 'construction', 'normal', []);
+    hist.ensureAllyRequest(st, 'TH').burden = 80;
+    hist.setPair(st, 'JP', 'TH', { alignment: 'neutral', access: false });
+    const logs = []; hist.processAllyRequests(st, logs);
+    check('監査2: 同盟解消で進行中要請が失効しログと負担係数リセットがある',
+      hist.allyRequestEffect(st, 'TH', 'construction') === 0
+      && hist.allyRequestSummary(st, 'TH').active.length === 0
+      && logs.some((x) => x.includes('失効'))
+      && st.bases.filter((b) => b.owner === 'TH').every((b) => b.allyBurdenFactor === 1),
+      JSON.stringify(logs));
+    const stFr = mk(); hist.setPair(stFr, 'JP', 'FR', { alignment: 'vichy', access: true });
+    stFr.bases.filter((b) => ['hanoi', 'haiphong'].includes(b.id)).forEach((b) => { b.accessOwner = 'JP'; });
+    hist.issueAllyRequest(stFr, 'FR', 'labor', 'light', []);
+    hist.setPair(stFr, 'JP', 'FR', { alignment: 'hostile', access: false, war: true });
+    check('監査2: 交戦・使用権喪失後は効果がゼロになる',
+      hist.allyRequestEffect(stFr, 'FR', 'labor') === 0);
+    // 読込時に提示不可要請が除去される
+    const saved = JSON.parse(econ.exportStrategicSaveData(mk()));
+    saved.historical.diplomacyPairs['FR-JP'].allyRequest = {
+      active: [{ category: 'resource', strength: 'light', acceptedLevel: 1, remainingDays: 30, totalDays: 90 }] };
+    const back = econ.importStrategicSaveData(JSON.stringify(saved));
+    check('監査2: 改竄セーブの提示不可要請は読込時に除去される',
+      hist.allyRequestSummary(back, 'FR').active.length === 0);
+  }
+  {
+    // 3/8/18. 負担係数の再導出・下限0.82・輸出余力と稼働率への反映
+    const st = mk();
+    const manBase = st.bases.find((b) => b.owner === 'MAN' && (b.prodPerTurn?.coal || 0) > 0);
+    const est0 = trade.partnerOutputEstimate(st, 'MAN', 'coal');
+    hist.ensureAllyRequest(st, 'MAN').burden = 100;
+    manBase.allyBurdenFactor = 0; // 改竄
+    hist.refreshAllyBurdenFactors(st);
+    check('監査3/8: 負担係数は下限0.82で再導出され輸出余力推定にも効く',
+      manBase.allyBurdenFactor === 0.82
+      && trade.partnerOutputEstimate(st, 'MAN', 'coal') < est0,
+      JSON.stringify({ f: manBase.allyBurdenFactor, est0 }));
+    manBase.owner = 'JP'; hist.refreshAllyBurdenFactors(st);
+    check('監査3: 所有者変更後は負担係数が1へ戻る', manBase.allyBurdenFactor === 1);
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    check('監査18: 施設稼働率ratioに負担係数が含まれる',
+      (econSrc.match(/ratio:.*allyBurdenMul/g) || []).length >= 3);
+  }
+  {
+    // 4/22. 実供与でだけ見返りが効き、冷却で関係が逆に上がらない
+    const st = mk(); hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.setAllyAidCap(st, 'TH', 300);
+    const capOnly = hist.allyRequestOutlook(st, 'TH', 'resource', 'normal').score;
+    hist.consumeAllyAid(st, 'TH', 60);
+    const withAid = hist.allyRequestOutlook(st, 'TH', 'resource', 'normal').score;
+    check('監査4: 供与上限の設定だけでは受諾ボーナスが効かず実供与で効く',
+      withAid === capOnly + 6, JSON.stringify({ capOnly, withAid }));
+    const st2 = mk(); hist.setPair(st2, 'JP', 'TH', { alignment: 'ally', access: true });
+    const rec2 = hist.ensureAllyRequest(st2, 'TH');
+    rec2.burden = 40; rec2.aidUsed = 60; // reliefが冷却を上回る条件
+    const rel0 = hist.relationValue(st2, 'TH');
+    hist.processAllyRequests(st2, []);
+    check('監査4: 負担冷却で関係値が逆に上昇しない',
+      hist.relationValue(st2, 'TH') <= rel0, JSON.stringify({ rel0, rel1: hist.relationValue(st2, 'TH') }));
+    rec2.aidCapNotifiedMonth = st2.eraYear * 12 + st2.eraMonth;
+    hist.setAllyAidCap(st2, 'TH', 120);
+    check('監査22: 上限を引き上げると到達通知フラグが消える', rec2.aidCapNotifiedMonth === 0);
+    // 前月実供与の保持
+    const st3 = mk(); hist.consumeAllyAid(st3, 'TH', 60);
+    st3.eraMonth += 1;
+    check('監査4: 前月の実供与量が保持される',
+      hist.allyRequestSummary(st3, 'TH').aidUsedPrevMonth === 60
+      && hist.allyRequestSummary(st3, 'TH').aidUsed === 0);
+  }
+  {
+    // 6/19. 負担回復・治安回復・満州国occupationResistanceの上書き防止
+    const st = mk();
+    hist.ensureAllyRequest(st, 'MAN').burden = 50;
+    const manBase = st.bases.find((b) => b.owner === 'MAN');
+    manBase.occupationResistance = 33;
+    for (let i = 0; i < 10; i++) hist.processAllyRequests(st, []);
+    check('監査6: 要請なし時の負担回復が速い（0.6/ターン）',
+      Math.abs(hist.allyRequestSummary(st, 'MAN').burden - 44) < 0.01,
+      JSON.stringify(hist.allyRequestSummary(st, 'MAN').burden));
+    const st2 = mk();
+    const man2 = st2.bases.find((b) => b.owner === 'MAN');
+    man2.occupationResistance = 33;
+    hist.processAllyRequests(st2, []);
+    check('監査19: 要請なしの満州国でoccupationResistanceが上書きされない',
+      man2.occupationResistance === 33);
+    const stFr = mk(); hist.setPair(stFr, 'JP', 'FR', { alignment: 'vichy', access: true });
+    const hanoi = stFr.bases.find((b) => b.id === 'hanoi');
+    hanoi.accessOwner = 'JP'; hanoi.security = 50;
+    for (let i = 0; i < 20; i++) hist.processAllyRequests(stFr, []);
+    check('監査6: 仏印の治安が基準へ緩やかに戻る', hanoi.security > 50, String(hanoi.security));
+  }
+  {
+    // 9. 北部進駐のみでは仏印全域へ及ばない／南部進駐後は全域
+    const st = mk(); hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
+    st.bases.filter((b) => ['hanoi', 'haiphong'].includes(b.id)).forEach((b) => { b.accessOwner = 'JP'; });
+    hist.ensureAllyRequest(st, 'FR').burden = 100;
+    const saigon = st.bases.find((b) => b.id === 'saigon');
+    const hanoi = st.bases.find((b) => b.id === 'hanoi');
+    saigon.security = 60; hanoi.security = 60;
+    hist.issueAllyRequest(st, 'FR', 'labor', 'light', []);
+    hist.processAllyRequests(st, []);
+    check('監査9: 北部進駐のみでは産出係数・治安が北部拠点だけに及ぶ',
+      hanoi.allyBurdenFactor < 1 && saigon.allyBurdenFactor === 1 && saigon.security === 60,
+      JSON.stringify({ h: hanoi.allyBurdenFactor, s: saigon.allyBurdenFactor, sec: saigon.security }));
+    st.historical.flags.southernIndochina = true;
+    hist.refreshAllyBurdenFactors(st);
+    check('監査9: 南部進駐後は仏印全域が対象になる', saigon.allyBurdenFactor < 1);
+    // 10. 泰緬鉄道と分類名
+    const stTh = mk(); hist.setPair(stTh, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.issueAllyRequest(stTh, 'TH', 'labor', 'normal', []);
+    const job = { kind: 'railwayConstruction', owner: 'JP', baseId: 'kanchanaburi', railwayId: 'kanchanaburi|moulmein' };
+    check('監査10: 泰緬鉄道工事にタイ労働力効果が接続し分類名が相手国別',
+      hist.allyLaborEffectForJob(stTh, job) > 0
+      && hist.allyCategoryLabel('TH', 'labor').includes('警備')
+      && !hist.allyCategoryLabel('MAN', 'labor').includes('警備')
+      && !hist.allyCategoryLabel('FR', 'labor').includes('警備'));
+    // 11. 資源供出は説明文の品目だけ
+    const stM = mk();
+    const ironCap0 = trade.getTradeCap(stM, 'MAN', 'iron');
+    const coalCap0 = trade.getTradeCap(stM, 'MAN', 'coal');
+    hist.issueAllyRequest(stM, 'MAN', 'resource', 'normal', []);
+    check('監査11: 資源供出は対象品目（石炭）に効き対象外（鉄鋼）に効かない',
+      trade.getTradeCap(stM, 'MAN', 'coal') > coalCap0
+      && trade.getTradeCap(stM, 'MAN', 'iron') === ironCap0);
+  }
+  {
+    // 12/15. 建設傾きの比例・タイ治安の強さ別・条件付き取り下げ無罰則
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    check('監査12: 建設優先の選定の傾きが効果量に比例する',
+      aiSrc.includes('allyConstructionMag * (allyPreferred.length - rank(e.fk))'));
+    const st = mk(); st.eraYear = 1944; st.eraMonth = 8;
+    hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true, relation: -15 });
+    const cond = hist.issueAllyRequest(st, 'TH', 'resource', 'normal', []);
+    const rel0 = hist.relationValue(st, 'TH');
+    const w = hist.withdrawAllyRequest(st, 'TH', 'resource', []);
+    check('監査15: 条件付き受諾の即時取り下げに罰則がない',
+      cond.result === 'conditional' && w.ok
+      && hist.relationValue(st, 'TH') === rel0
+      && hist.allyRequestEligibility(st, 'TH', 'resource').ok,
+      JSON.stringify({ cond, rel0 }));
+    const stTh = mk(); hist.setPair(stTh, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.consumeAllyAid(stTh, 'TH', 60);
+    const strongCond = hist.issueAllyRequest(stTh, 'TH', 'labor', 'strong', []);
+    const bangkok = stTh.bases.find((b) => b.id === 'bangkok');
+    bangkok.security = 70;
+    hist.processAllyRequests(stTh, []);
+    check('監査12: 強い労働力要請（条件付き含む）でタイ治安が下がる',
+      strongCond.result === 'conditional' && bangkok.security < 70,
+      JSON.stringify({ strongCond, sec: bangkok.security }));
+  }
+  {
+    // 7/16/20/23. UI・wiki文面
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const wikiEntry = globalThis.SolomonWiki.ENTRIES.find((e) => e.id === 'ally-requests');
+    const wikiText = (wikiEntry?.body || []).join('\n');
+    check('監査7/16/20: 支援上限UIはタイのみ・結果通知・強さ選択初期化がある',
+      modalSrc.includes("fp.code === 'TH' ? `<div")
+      && modalSrc.includes('【要請結果】')
+      && modalSrc.includes('allyReqStateRef'));
+    check('監査23: wikiが実態（同盟前は資源交渉のみ・負担残留・支援上限はタイのみ等）に合う',
+      wikiText.includes('同盟前は資源の交渉のみ')
+      && wikiText.includes('出す前に')
+      && wikiText.includes('負担は要請の期間が終わっても')
+      && wikiText.includes('支援の上限はタイだけ')
+      && wikiText.includes('条件付き止まり'));
+  }
+  {
+    // 21. 改竄クランプ強化と対象外国にレコードを作らない
+    const st = mk();
+    trade.getTradeCap(st, 'US', 'ironOre');
+    check('監査21: 対象外の国にallyRequestレコードが生成されず効果もゼロ',
+      hist.allyRequestEffect(st, 'US', 'resource') === 0
+      && !st.historical.diplomacyPairs['JP-US'].allyRequest);
+    const saved = JSON.parse(econ.exportStrategicSaveData(mk()));
+    saved.historical.diplomacyPairs['JP-MAN'].allyRequest = {
+      aidUsed: 45.7,
+      active: [
+        { category: 'constructor', strength: 'light', remainingDays: 10, totalDays: 90 },
+        { category: 'resource', strength: 'constructor', remainingDays: 10, totalDays: 90 },
+        { category: 'resource', strength: 'light', acceptedLevel: 0.7, remainingDays: 10, totalDays: 999, startedTurn: -5 },
+        { category: 'resource', strength: 'strong', acceptedLevel: 1, remainingDays: 50, totalDays: 999, startedTurn: 3 }],
+      cooldownUntilTurn: { constructor: 5, labor: 99999999 } };
+    const back = econ.importStrategicSaveData(JSON.stringify(saved));
+    const rec = back.historical.diplomacyPairs['JP-MAN'].allyRequest;
+    check('監査21: prototypeキー除去・重複は有効な方・期間/係数/間隔クランプ',
+      rec.active.length === 1 && rec.active[0].strength === 'strong'
+      && rec.active[0].totalDays === 60 && rec.active[0].remainingDays === 50
+      && rec.aidUsed === 46 && !Object.hasOwn(rec.cooldownUntilTurn, 'constructor')
+      && rec.cooldownUntilTurn.labor <= 100000,
+      JSON.stringify(rec));
   }
 
   // UI配線: 外交画面に要請ボタン・強さ・供与上限・取り下げがある
