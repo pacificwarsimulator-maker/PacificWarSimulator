@@ -267,13 +267,27 @@ try {
       && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
     // 高速タンカー登録: 図鑑は通常絵のみ、TL型タンカーとは別キー
     const aoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ao_high_speed'));
-    check('兵器イラスト: 高速タンカー（神国丸・東亜丸級）は図鑑で通常絵のみ',
+    check('兵器イラスト: 高速タンカー（川崎型・東亜丸／神国丸）は図鑑で通常絵のみ',
       aoHtml.includes('src="assets/weapon-art/ship/ao_high_speed.svg?v=')
       && !aoHtml.includes('ao_high_speed_fire.svg')
-      && aoHtml.includes('高速タンカー（神国丸・東亜丸級）')
+      && aoHtml.includes('高速タンカー（川崎型・東亜丸／神国丸）')
       && manifest.path('ship', 'ao_high_speed', true).startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
       && manifest.path('ship', 'ao_tl1', false) === null
       && manifest.path('ship', 'ao_tl2', false) === null);
+    // 高速タンカー監査回帰: 「神国丸・東亜丸級」は存在しない級のため川崎型へ是正。
+    // 巡航16kt、初期武装は神国丸1941年例（15cm砲・7.6cm高角砲・7.7mm機銃、爆雷なし）。
+    // 派生の速吸・神威・知床・能登呂が基底の武装を誤継承しないこと
+    const aoCls = globalThis.SolomonShips.SHIP_CLASSES;
+    check('高速タンカー監査: 川崎型名称・巡航・初期武装と派生艦の分離',
+      aoCls.ao_high_speed.cruiseKt === 16 && aoCls.ao_high_speed.maxKt === 19
+      && aoHtml.includes('1万総トン級') && aoHtml.includes('東亜丸は1934年、神国丸は1940年竣工')
+      && aoHtml.includes('15cm単装砲×2門') && aoHtml.includes('7.6cm単装高角砲×2門')
+      && !aoHtml.includes('25mm連装機銃') && !aoHtml.includes('爆雷投射機')
+      && aoCls.hayasui_ao.armament.aaGun.includes('12.7cm連装高角砲')
+      && aoCls.kamoi_ao.armament.main.includes('14cm単装砲')
+      && aoCls.shiretoko_ao.armament.aaGun.includes('8cm単装高角砲')
+      && aoCls.notoro_ao.armament.main.includes('12cm単装砲')
+      && aoCls.neches_ao.name.includes('カナワハ級'));
     // 工作艦朝日監査回帰: 掲載年1937（初期配備表示にしない）、速力は工作艦時12kt、
     // 兵装は7.6cm高角砲2門・13mm機銃（明石の12.7cm・25mmと混同しない）、
     // エピソードは条約武装解除→1937年8月改装→1942年5月25日サーモン雷撃
