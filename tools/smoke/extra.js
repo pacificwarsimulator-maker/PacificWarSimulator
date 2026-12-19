@@ -93,9 +93,10 @@ try {
       && !groundNoArtHtml.includes('<img')
       && manifest.path('ground', 'jp_14cm_coastal', false).startsWith('assets/weapon-art/ground/jp_14cm_coastal.svg?v=')
       && manifest.path('ground', 'jp_14cm_coastal', true) === null);
-    check('兵器イラスト: 三年式20cm単装沿岸砲は図鑑詳細に通常絵のみ表示',
+    check('兵器イラスト: 四一式20cm単装沿岸砲は図鑑詳細に通常絵のみ表示',
       coastal20Html.includes('src="assets/weapon-art/ground/jp_20cm_coastal.svg?v=')
-      && coastal20Html.includes('三年式20cm単装沿岸砲')
+      && coastal20Html.includes('四一式20cm単装沿岸砲')
+      && !coastal20Html.includes('三年式20cm単装沿岸砲')
       && coastal20Html.includes('width="1280" height="720"')
       && coastal20Html.includes('装備・標識の描き方は年代や部隊により異なります')
       && !coastal20Html.includes('jp_20cm_coastal_fire.svg')
