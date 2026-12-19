@@ -570,16 +570,25 @@
     if (!artPath) return svg;
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     // altは実際に表示する絵（火災絵・潜行絵・通常絵）に合わせる。読み込み失敗時は
-    // 隠してある現行SVGへ戻し、イラスト注記も一緒に隠す（図鑑側と揃える）。
-    // なお内包WebPだけの破損は外側SVGの固有幅が naturalWidth になるため
-    // ここでは検知できない。内包データの整合は生成ツールの検証で担保する。
-    const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
-      + `var c=this.parentNode.nextElementSibling;if(c&&c.classList.contains('enc-art-caption'))c.style.display='none';`;
+    // まず通常絵へ落とし（火災絵・潜行絵だけが欠けた場合に絵ごと消えないように）、
+    // 通常絵も失敗したら隠してある現行SVGへ戻してイラスト注記も一緒に隠す
+    // （図鑑側と揃える）。なお内包WebPだけの破損は外側SVGの固有幅が
+    // naturalWidth になるためここでは検知できない。内包データの整合は
+    // 生成ツールの検証で担保する。
+    const normalPath = artVariant === 'normal' ? null
+      : artManifest?.path?.('ship', classKey, 'normal') || null;
+    const fail = (normalPath
+      ? `if(!this.dataset.artFallback){this.dataset.artFallback='1';`
+        + `this.alt=this.alt.replace(/（[^）]*）$/,'');this.src='${normalPath}';}else{`
+      : '')
+      + `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
+      + `var c=this.parentNode.nextElementSibling;if(c&&c.classList.contains('enc-art-caption'))c.style.display='none';`
+      + (normalPath ? '}' : '');
     const artSize = artManifest?.size?.('ship', classKey, artVariant);
     const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
     return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"${sizeAttrs}`
       + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : submergedPath ? '（潜航中）' : ''}" loading="lazy" decoding="async"`
-      + ` onerror="${fail}" onload="if(!this.naturalWidth){${fail}}">`
+      + ` onerror="${fail}" onload="if(!this.naturalWidth)this.onerror();">`
       + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`
       + `<div class="enc-art-caption">イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります。</div>`;
   }

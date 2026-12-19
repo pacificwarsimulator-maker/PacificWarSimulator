@@ -1343,6 +1343,11 @@ try {
       && !surface.includes('l_type_ss_submerged.svg')
       && periscope.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
       && periscope.includes('alt="L型潜水艦のイラスト（潜航中）"')
+      // 読み込み失敗時は通常絵へ落とし、それも失敗したらSVGへ戻す二段フォールバック
+      && periscope.includes('dataset.artFallback')
+      && periscope.includes("this.src='assets/weapon-art/ship/l_type_ss.svg?v=")
+      && tankerFireDeep.includes('dataset.artFallback')
+      && !surface.includes('dataset.artFallback')
       && periscope.includes('width="1280" height="480"')
       && deep.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
       && docked.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')

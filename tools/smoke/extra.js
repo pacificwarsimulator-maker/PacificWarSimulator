@@ -299,6 +299,41 @@ try {
         .startsWith('assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
       && manifest.path('ship', 'l_type_ss', 'fire') === null
       && manifest.path('ship', 'ro_boat_ss', 'submerged') === null);
+    // L型監査回帰: 諸元はL4型（呂六十型）代表に統一し、区画ラベルと一致させる。
+    // 旧表記「12cm砲・53cm×4門10本・13mm機銃」はどの型にもない混成だった。
+    const lCls = globalThis.SolomonShips.SHIP_CLASSES.l_type_ss;
+    const ro35Cls = globalThis.SolomonShips.SHIP_CLASSES.ro35_ss;
+    const ro100Cls = globalThis.SolomonShips.SHIP_CLASSES.ro100_ss;
+    check('L型潜水艦監査: L4型代表諸元・ラベル一致・鋸歯フレーム注記',
+      lCls.armament.main.includes('40口径8cm単装砲')
+      && lCls.armament.torp.includes('53cm艦首魚雷発射管×6門（魚雷12本）')
+      && lCls.torpCount === 12
+      && lCls.weaponLabels.mg1 === '8cm単装甲板砲'
+      && lCls.weaponLabels.torp === '53cm艦首魚雷発射管(6門)'
+      && lTypeHtml.includes('L4型＝呂六十型が代表')
+      && lTypeHtml.includes('1920〜27年に竣工')
+      && lTypeHtml.includes('鋸歯状フレームは、L型の標準装備として確認できない')
+      && !lTypeHtml.includes('12cm単装甲板砲')
+      // 同種: 呂三五型・呂百型の汎用武装表記と搭載数を是正
+      && ro35Cls.armament.main.includes('8cm単装高角砲')
+      && ro35Cls.torpCount === 10 && ro100Cls.torpCount === 8
+      && ro100Cls.armament.main === 'なし'
+      && globalThis.SolomonShips.SHIP_CLASSES.i351_ss.weaponLabels.mg1 === '8.1cm迫撃砲'
+      && globalThis.SolomonShips.SHIP_CLASSES.kaiten_ss.weaponLabels.torp === '1.55t炸薬弾頭');
+    // 魚雷補給回帰: torpCount未定義級（サルゴ級等）でも上限は初期搭載12本と
+    // 一致し、補給で魚雷が0本に潰れないこと
+    {
+      const subFleet2 = { id: 'audit_sub', owner: 'US', type: 'SS', short: '監査潜水隊',
+        lat: 35, lon: 140, dockedBaseId: 'audit_port', fuel: 500, maxFuel: 500,
+        ammoPct: 100, waterPct: 100, batteryPct: 100,
+        ships: [{ name: 'サルゴ監査', classKey: 'sargo_ss', sunk: false, torpCount: 3 }] };
+      const auditBase = { id: 'audit_port', owner: 'US', short: '監査港', lat: 35, lon: 140,
+        portLv: 3, fuel: 0, ammo: 999, water: 999, food: 999 };
+      const rr = api.resupplyFleetAtBase(subFleet2, auditBase, 4242);
+      check('潜水艦魚雷補給: torpCount未定義級でも初期搭載まで補充される',
+        rr.ok && subFleet2.ships[0].torpCount === 12,
+        `ok=${rr.ok} torp=${subFleet2.ships[0].torpCount} reason=${rr.reason || ''}`);
+    }
     // 高速タンカー監査回帰: 「神国丸・東亜丸級」は存在しない級のため川崎型へ是正。
     // 巡航16kt、初期武装は神国丸1941年例（15cm砲・7.6cm高角砲・7.7mm機銃、爆雷なし）。
     // 派生の速吸・神威・知床・能登呂が基底の武装を誤継承しないこと

@@ -165,12 +165,12 @@ function main() {
   });
   found.shipFire.forEach((key) => {
     if (!found.ship.includes(key)) {
-      errors.push(`assets/weapon-art/ship/${key}_fire.webp: 通常絵 ${key}.webp がありません（火災絵だけの登録は不可）`);
+      errors.push(`assets/weapon-art/ship/${key}_fire: 通常絵 ${key} がありません（火災絵だけの登録は不可）`);
     }
   });
   found.shipSubmerged.forEach((key) => {
     if (!found.ship.includes(key)) {
-      errors.push(`assets/weapon-art/ship/${key}_submerged.webp: 通常絵 ${key}.webp がありません（潜行絵だけの登録は不可）`);
+      errors.push(`assets/weapon-art/ship/${key}_submerged: 通常絵 ${key} がありません（潜行絵だけの登録は不可）`);
     }
   });
   if (errors.length) {
