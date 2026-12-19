@@ -192,7 +192,7 @@
           && !b.groundBattle?.active && !histApi?.hostilePresentAt?.(strategicState, b, owner) && connected(b))
         .sort((a, b) => ((b.iron || 0) + (b.aluminum || 0)) - ((a.iron || 0) + (a.aluminum || 0)))];
     const reserveFloor = (b, k) => (isPlayer || b === base) ? 0
-      : Math.min(300, Math.round(((b.maxStock?.[k]) || 1000) * 0.2));
+      : Math.min(300, Math.round((Number.isFinite(b.maxStock?.[k]) ? b.maxStock[k] : 1000) * 0.2));
     const availOf = (b, k) => Math.max(0, (b[k] || 0) - reserveFloor(b, k));
     for (const [k, need] of Object.entries(needs)) {
       const total = sourceBases.reduce((a, b) => a + availOf(b, k), 0);
@@ -281,7 +281,7 @@
       : [base, ...(strategicState.bases || []).filter((b) => b.owner === owner && b !== base
           && !b.groundBattle?.active && !hist.hostilePresentAt?.(strategicState, b, owner) && connected(b))
         .sort((a, b) => (b.iron || 0) - (a.iron || 0))];
-    const reserveFloor = (b, k) => (isPlayer || b === base) ? 0 : Math.min(300, Math.round(((b.maxStock?.[k]) || 1000) * 0.2));
+    const reserveFloor = (b, k) => (isPlayer || b === base) ? 0 : Math.min(300, Math.round((Number.isFinite(b.maxStock?.[k]) ? b.maxStock[k] : 1000) * 0.2));
     const availOf = (b, k) => Math.max(0, (b[k] || 0) - reserveFloor(b, k));
     for (const [k, need] of Object.entries(spec.cost)) {
       const total = sourceBases.reduce((a, b) => a + availOf(b, k), 0);

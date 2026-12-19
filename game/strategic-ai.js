@@ -921,18 +921,21 @@
     // tier3生産ゼロ化後もAIが詰まらないよう、資材のある拠点の中から対象を選ぶ
     // （最優先拠点のセメント不足で全国の建設が止まらないようにする）
     // 名目産出ではなく損傷を差し引いた実効産出で判定する（工場損傷時の誤判定防止）
-    const cementPerLv = world.REFINING_RECIPES?.cementPlant?.outputsPerLv?.cement || 75;
+    const cementPerLv = world.REFINING_RECIPES?.cementPlant?.outputsPerLv?.cement ?? 0;
     const nationalCementProd0 = ownBases.reduce((a, b) => a + (econ.innateCementOf ? econ.innateCementOf(b) : (b.innateCementProd || 0))
       + (econ.effectiveIndustryLv ? econ.effectiveIndustryLv(b, 'cementPlant')
         : Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0))) * cementPerLv, 0);
-    // セメント自給が細い国は工場の実費用（セメント160・鉄鋼140）で着工を許す
-    const cementNeed = nationalCementProd0 < 120 ? 160 : 260;
-    const ironNeed = nationalCementProd0 < 120 ? 140 : 220;
+    // セメント自給が細い国はセメント工場の実費用で着工を許す（費用は施設定義が正本。在庫も併用）
+    const cementDef = world.INDUSTRIAL_FACILITY_TYPES?.cementPlant?.cost || {};
+    const cementStock = ownBases.reduce((a, b) => a + Math.max(0, b.cement || 0), 0);
+    const cementThin = nationalCementProd0 < 120 && cementStock < 2000;
+    const cementNeed = cementThin ? (cementDef.cement || 160) : 260;
+    const ironNeed = cementThin ? (cementDef.iron || 140) : 220;
     const targetBases = ownBases
       .filter((b) => (b.cement || 0) >= cementNeed && (b.iron || 0) >= ironNeed)
       .sort((a, b) => {
-        const aShort = Object.values(a.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
-        const bShort = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey) ? 1 : 0;
+        const aShort = Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(a, strategicState.factions).industryStatus : (a.industryStatus || {})).some((st) => st?.shortageKey) ? 1 : 0;
+        const bShort = Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(b, strategicState.factions).industryStatus : (b.industryStatus || {})).some((st) => st?.shortageKey) ? 1 : 0;
         if (aShort !== bShort) return bShort - aShort;
         return (a.tier || 2) - (b.tier || 2);
       })
@@ -942,7 +945,7 @@
       const ind = targetBase.industry || {};
       const candidates = [];
       // 全国のセメント産出が細い国（タイ等）はセメント工場を優先し、建設の原資を自給する
-      if (nationalCementProd0 < 120 && (ind.cementPlant || 0) < 3) candidates.push('cementPlant');
+      if (cementThin && (ind.cementPlant || 0) < 3) candidates.push('cementPlant');
       if ((ind.oilField || 0) > 0) candidates.push('oilField');
       if ((ind.ironMine || 0) > 0) candidates.push('ironMine');
       if ((ind.bauxiteMine || 0) > 0) candidates.push('bauxiteMine');

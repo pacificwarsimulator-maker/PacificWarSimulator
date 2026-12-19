@@ -170,15 +170,16 @@
   const getTreeBaseSide = (side = 'JP') => getTreeApi().getTreeBaseSide ? getTreeApi().getTreeBaseSide(side) : (getAllianceKey(side) === 'AXIS' ? 'JP' : 'US');
 
   function getBaseMaxStock(base) {
-    if (base?.maxStock) return base.maxStock;
-    const p = Math.max(1, base?.portLv || 1), a = Math.max(0, base?.airbaseLv || 0);
-    return {
-      crudeOil: p * 1200, heavyOil: p * 1100 + a * 250, diesel: p * 750 + a * 180, avgas: p * 650 + a * 450,
-      ironOre: p * 1100, scrapIron: p * 800, iron: p * 950, bauxite: p * 950, aluminum: p * 750, cement: p * 850 + a * 200,
-      coal: p * 1000, machineTools: p * 500,
-      ammo: p * 1100 + a * 450, food: p * 1000 + a * 350, water: p * 900 + a * 300,
-      fuel: p * 1800 + a * 600
-    };
+    const world = global.SolomonStrategicWorld;
+    const canonical = world?.buildMaxStockOf
+      ? world.buildMaxStockOf(base?.industry || {}, base?.portLv, base?.airbaseLv, base?.isDockyard) : {};
+    // 明示された上限（0含む）を優先し、欠落キーは正本式で補う
+    return base?.maxStock ? { ...canonical, ...base.maxStock } : canonical;
+  }
+  // 備蓄上限の読み方（正本）: 明示0は0、欠落・非有限のみ無制限
+  function capOf(maxStock, key) {
+    const v = maxStock?.[key];
+    return Number.isFinite(v) ? Math.max(0, v) : 99999;
   }
 
   function createDefaultFacilities(b) {
@@ -719,7 +720,7 @@
     if (load) resKeys.forEach((key) => {
       if (remCap <= 0 || !(load[key] > 0)) return;
       const dstKey = (key === 'fuel' && is12ResourceBase(base)) ? 'heavyOil' : key;
-      const take = Math.min(load[key], remCap, Math.max(0, (maxStock[dstKey] || 99999) - (base[dstKey] || 0)));
+      const take = Math.min(load[key], remCap, Math.max(0, capOf(maxStock, dstKey) - (base[dstKey] || 0)));
       if (take > 0) { load[key] -= take; base[dstKey] = (base[dstKey] || 0) + take; unloaded[dstKey] = (unloaded[dstKey] || 0) + take; remCap -= take; }
     });
     syncBaseFuelTotal(base);
@@ -1094,7 +1095,7 @@
     toggleResearchFocus: (...a) => getTreeApi().toggleResearchFocus?.(...a),
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
-    getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
+    getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,

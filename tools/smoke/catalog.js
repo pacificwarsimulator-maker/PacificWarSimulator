@@ -798,7 +798,7 @@ try {
     const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     stB.currentTurn = 10;
     const tokyo = stB.bases.find((b) => b.id === 'tokyo');
-    tokyo.industryStatus = { steelWorks: { ratio: 0.4, shortageLabel: '屑鉄不足' } };
+    tokyo.scrapIron = 0; tokyo.ironOre = 9999; tokyo.coal = 9999;
     tokyo.food = 10;
     const items = globalThis.SolomonStrategicTransport.collectLogisticsBottlenecks(stB);
     const logs = [];
@@ -1075,7 +1075,7 @@ try {
     const st = fresh();
     st.currentTurn = 10;
     const tokyo = st.bases.find((b) => b.id === 'tokyo');
-    tokyo.industryStatus = { steelWorks: { ratio: 0.4, shortageLabel: '屑鉄不足' } };
+    tokyo.scrapIron = 0; tokyo.ironOre = 9999; tokyo.coal = 9999;
     tokyo.food = 10; tokyo.ammo = 10;
     const rw = hist.allRailwayDefs(st).find((r) => {
       const a = st.bases.find((b) => b.id === r.from), b = st.bases.find((x) => x.id === r.to);
@@ -3340,7 +3340,7 @@ try {
     && mp('naha') + mp('miyako') + mp('ishigaki') === 900 && mp('gwangju') + mp('mokpo') === 400
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 261600
     && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 153150
-    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 110
+    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 105
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 166
     && sumOwner('CN', (b) => b.prodPerTurn.food) === 4195 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3805
     && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 0 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600

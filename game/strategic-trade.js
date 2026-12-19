@@ -59,6 +59,7 @@
   // 相手国の国内消費（基準構造を上回る増加分。動員・交戦・工場増設で膨らむ）を差し引く。
   // 禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
   const OFFMAP_SHARE = { US: 0.72, UK: 0.55, DE: 1, IT: 1, FR: 0.5, SU: 0.6, NL: 0.25, AU: 0.3, CN: 0.2, MAN: 0.1, TH: 0.2 };
+  // 産出推定は設備能力（名目産出）であり、原料不足・備蓄上限で止まる分は差し引かない
   function partnerOutputEstimate(strategicState, partner, resourceKey) {
     const recipes = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
     return (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
@@ -78,18 +79,20 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  // 2026-12-19監査で321拠点初期状態の実測へ再校正（tier3生産ゼロ化・拠点拡充・
+  // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 800, coal: 630, scrapIron: 450, machineTools: 121 },
+    US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 400, coal: 630, scrapIron: 450, machineTools: 121 },
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 262, scrapIron: 100, machineTools: 85, coal: 140 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 258, scrapIron: 100, machineTools: 85, coal: 140 },
     AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
-    FR: { ironOre: 0, food: 64, machineTools: 10 },
+    FR: { ironOre: 0, food: 63, machineTools: 12 },
     MAN: { ironOre: 300, food: 167, iron: 220, coal: 450, scrapIron: 250, machineTools: 61 },
-    TH: { food: 45 },
-    CN: { ironOre: 60, food: 771, coal: 70, scrapIron: 50 },
+    TH: { food: 44 },
+    CN: { ironOre: 60, food: 773, coal: 70, scrapIron: 50 },
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
+    SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -98,13 +101,12 @@
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
     NL: { crudeOil: 2.889, scrapIron: 1.067 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 22.813, scrapIron: 1.588, machineTools: 1.18, coal: 2.4 },
-    AU: { food: 5.6233, scrapIron: 3.12 },
-    FR: { ironOre: 1.6, food: 1.7 },
-    MAN: { food: 5.623, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
-    TH: { food: 0.896 },
-    CN: { ironOre: 5.6, food: 22.65, coal: 10.667, scrapIron: 4.72 },
-    SU: { coal: 3.2, food: 4.3, scrapIron: 1.6, machineTools: 1.2 }
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.7, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
+    AU: { food: 13.015, scrapIron: 3.12 },
+    FR: { food: 1.435 },
+    MAN: { food: 5.214, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
+    CN: { ironOre: 5.6, food: 20.975, coal: 10.667, scrapIron: 4.8 },
+    SU: { crudeOil: 1.3, coal: 3.2, food: 4.08, scrapIron: 1.6, machineTools: 1.2 }
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
@@ -448,7 +450,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

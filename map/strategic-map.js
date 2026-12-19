@@ -1127,9 +1127,9 @@
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
       const isInland = b.isPort === false || (b.portLv || 0) <= 0 || Boolean(b.riverPort); // 河川港は内陸拠点の六角形で描く
-      const isFriendlyBase = b.owner === playerSide || b.accessOwner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
+      const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide)); // 使用権だけでは不足・停泊を開示しない
       const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
-      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus || {}).filter((st) => st?.shortageKey) : [];
+      const shortageStates = isFriendlyBase ? Object.values(b.industryStatus && Object.keys(b.industryStatus).length ? b.industryStatus : (logi?.simulateBaseIndustry ? logi.simulateBaseIndustry(b).industryStatus : {})).filter((st) => st?.shortageKey) : [];
       const hasShortage = shortageStates.length > 0;
 
       ctx.save();
@@ -1147,9 +1147,9 @@
         ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
         ctx.fillText(String(node.cluster.length), pos.x, pos.y + 3.5); ctx.textAlign = 'left';
         // クラスタ内訳の警告を集約バッジで出す（交戦・原料不足・停泊が広域で消えないように）
-        const cFriendly = (cb) => cb.owner === playerSide || cb.accessOwner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
+        const cFriendly = (cb) => cb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
         if (node.cluster.some((cb) => cb.groundBattle?.active)) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
-        if (node.cluster.some((cb) => cFriendly(cb) && Object.values(cb.industryStatus || {}).some((st) => st?.shortageKey))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
+        if (node.cluster.some((cb) => cFriendly(cb) && Object.values(cb.industryStatus && Object.keys(cb.industryStatus).length ? cb.industryStatus : (logi?.simulateBaseIndustry ? logi.simulateBaseIndustry(cb).industryStatus : {})).some((st) => st?.shortageKey))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
         const cLabel = `${b.short}他${node.cluster.length - 1}`;

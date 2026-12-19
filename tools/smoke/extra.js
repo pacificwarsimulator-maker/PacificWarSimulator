@@ -346,6 +346,136 @@ try {
     check('収支単一化: 収支表示の計算は拠点状態を変更しない', snapshot() === before);
   }
 } catch (e) { check('収支単一化回帰', false, e.stack); }
+console.log('[収支監査] 2026-12-19監査修正の回帰');
+try {
+  const mk = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  { // 石炭不足警告と人造石油×製鉄の競合
+    const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.coal = 0; b.ironOre = 9999; b.scrapIron = 9999;
+    const sim = api.simulateBaseIndustry(b, st.factions);
+    check('収支監査: 石炭0で製鉄所に石炭不足警告が出る',
+      sim.industryStatus.steelWorks.shortageKey === 'coal' && sim.industryStatus.steelWorks.ratio < 1,
+      JSON.stringify(sim.industryStatus.steelWorks));
+  }
+  { // 上限到達時は原料・石炭を廃棄消費しない
+    const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.iron = b.maxStock.iron; b.ammo = b.maxStock.ammo;
+    const bd = api.getBaseResourceBreakdown(b, st.factions);
+    check('収支監査: 出力上限時は原料・石炭消費が絞られる',
+      bd.ironOre.consumed === 0 && bd.scrapIron.consumed === 0,
+      `ironOre=${bd.ironOre.consumed} scrap=${bd.scrapIron.consumed} coal=${bd.coal.consumed}`);
+  }
+  { // 全損施設の表示
+    const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.industryDamage = { militaryFactory: b.industry.militaryFactory, ironMine: 0, steelWorks: b.industry.steelWorks };
+    const sim = api.simulateBaseIndustry(b, st.factions);
+    check('収支監査: 全損した軍需工場・製鉄所は停止表示で生産枠0',
+      sim.industryStatus.militaryFactory.shortageKey === 'damage'
+      && sim.industryStatus.militaryFactory.outputText === '停止中'
+      && api.getFactoryMaxLines(b) === 0
+      && sim.industryStatus.steelWorks.shortageKey === 'damage',
+      JSON.stringify(sim.industryStatus.militaryFactory));
+    const b2 = st.bases.find((x) => (x.industry?.ironMine || 0) > 0);
+    b2.industryDamage = { ironMine: b2.industry.ironMine };
+    const sim2 = api.simulateBaseIndustry(b2, st.factions);
+    check('収支監査: 全損した一次施設は停止表示になる',
+      sim2.industryStatus.ironMine.shortageKey === 'damage' && sim2.industryStatus.ironMine.outputText === '停止中',
+      JSON.stringify(sim2.industryStatus.ironMine));
+  }
+  { // 地上戦中は産業半減、敵・行軍部隊は維持消費に数えない
+    const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
+    const normal = api.getBaseResourceBreakdown(b, st.factions).iron.produced;
+    b.groundBattle = { active: true };
+    const battle = api.getBaseResourceBreakdown(b, st.factions).iron.produced;
+    check('収支監査: 地上戦中は産業産出が半減する', battle > 0 && battle <= Math.ceil(normal / 2) + 1,
+      `normal=${normal} battle=${battle}`);
+    const up0 = api.getBaseUpkeepConsumption(b).food;
+    b.groundUnits = [...(b.groundUnits || []),
+      { owner: 'US', manpower: 100000, marching: null },
+      { owner: 'JP', manpower: 100000, marching: { toBaseId: 'kure' } }];
+    check('収支監査: 敵部隊・行軍中部隊は所有者の維持消費に数えない',
+      api.getBaseUpkeepConsumption(b).food === up0,
+      `before=${up0} after=${api.getBaseUpkeepConsumption(b).food}`);
+  }
+  { // 上限参照の正本と一次産出・上限式の正本化
+    check('収支監査: capOfは明示0を0、欠落を無制限と読む',
+      api.capOf({ iron: 0 }, 'iron') === 0 && api.capOf({}, 'iron') === 99999);
+    const st = mk();
+    const ok = st.bases.every((b) => {
+      const prim = world.primaryProductionOf(b.industry || {});
+      return Object.entries(prim).every(([k, v]) => (b.prodPerTurn?.[k] || 0) === v)
+        && JSON.stringify(b.maxStock) === JSON.stringify(world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard));
+    });
+    check('収支監査: 全321拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
+    const b = st.bases.find((x) => x.id === 'kitakyushu');
+    const before = JSON.stringify([b.prodPerTurn, b.maxStock]);
+    api.recalculateBaseIndustrialCapacity(b);
+    check('収支監査: 産業容量の再計算が冪等', JSON.stringify([b.prodPerTurn, b.maxStock]) === before);
+  }
+  { // 全国集計・参謀警告の鮮度（読込直後でも現在状態で警告）
+    const st = mk();
+    st.bases.forEach((b) => { delete b.industryStatus; });
+    const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.coal = 0; b.ironOre = 9999; b.scrapIron = 9999;
+    const summary = api.getNationalLogisticsSummary(st);
+    check('収支監査: 全国集計の不足警告は前ターン値でなく現在状態',
+      summary.shortageBases.some((sb) => sb.baseId === 'kitakyushu'
+        && sb.alerts.some((a) => a.shortageLabel === '石炭不足')),
+      JSON.stringify(summary.shortageBases.slice(0, 3)));
+  }
+  { // 異常値防御
+    const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
+    b.industryDamage = { steelWorks: -5 };
+    check('収支監査: 負の損傷で実効LvがLvを超えない',
+      api.effectiveIndustryLv(b, 'steelWorks') === b.industry.steelWorks);
+    b.iron = NaN; b.coal = -100;
+    const bd = api.getBaseResourceBreakdown(b, st.factions);
+    check('収支監査: NaN・負数在庫でも収支が有限値になる',
+      Object.values(bd).every((r) => Number.isFinite(r.produced) && Number.isFinite(r.consumed) && Number.isFinite(r.net)));
+  }
+  { // 鉄道石炭の初期均衡（大国が慢性的に枯渇しない）
+    const st = mk(); const hist = globalThis.SolomonHistorical;
+    hist.ensureHistoricalSystems(st);
+    const before = Object.fromEntries(Object.entries(st.historical.railStock).map(([k, v]) => [k, v.coal]));
+    for (let i = 0; i < 20; i++) hist.processHistoricalSystems?.(st, []);
+    const ratios = Object.entries(before).map(([k, v]) => [k, st.historical.railStock[k].coal / Math.max(1, v)]);
+    check('収支監査: 鉄道石炭が20ターンで枯渇域へ落ちない',
+      ratios.every(([, r]) => r > 0.75), ratios.map(([k, r]) => `${k}=${r.toFixed(2)}`).join(' '));
+  }
+  { // 貿易校正表が初期実測と一致し、初期補充が固定される
+    const st = mk(); const trade = globalThis.SolomonStrategicTrade;
+    let ok = true; const detail = [];
+    Object.entries(world.TRADE_EXPORT_CAPACITY).forEach(([partner, items]) => {
+      Object.entries(items).forEach(([res, cap]) => {
+        const domRef = trade.DOMESTIC_DEMAND_REFERENCE[partner]?.[res];
+        if (domRef !== undefined && st.bases.some((b) => b.owner === partner)) {
+          const dom = Math.round(trade.partnerDomesticDemand(st, partner, res));
+          if (Math.abs(dom - domRef) > 1) { ok = false; detail.push(`${partner}.${res} dom ${dom}!=${domRef}`); }
+        }
+        const ratioRef = trade.INITIAL_OUTPUT_RATIO[partner]?.[res];
+        const ratio = trade.partnerOutputEstimate(st, partner, res) / cap;
+        if (ratioRef !== undefined && Math.abs(ratio - ratioRef) > 0.01) { ok = false; detail.push(`${partner}.${res} ratio ${ratio.toFixed(3)}!=${ratioRef}`); }
+        if (ratioRef === undefined && ratio > 1.01) { ok = false; detail.push(`${partner}.${res} ratio未登録 ${ratio.toFixed(3)}`); }
+      });
+    });
+    check('収支監査: 貿易校正表が初期実測と一致する', ok, detail.join(' / '));
+    check('収支監査: 初期貿易補充スナップショット（TH糧食・AU鉄鉱・SU原油）',
+      trade.getTradeSupplyPerTurn(st, 'TH', 'food') === 213
+      && trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre') === 90
+      && trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil') === 100,
+      `TH=${trade.getTradeSupplyPerTurn(st, 'TH', 'food')} AU=${trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre')} SU=${trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil')}`);
+  }
+  { // 使用権拠点の不足が地図バッジで漏れない（ソース確認）
+    const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+    check('収支監査: 地図の不足・停泊バッジ判定に使用権を含めない',
+      !mapSrc.includes('accessOwner === playerSide || Boolean(logi?.isAlliedFaction'));
+    const transportSrc = fs.readFileSync(path.join(root, 'game/strategic-transport.js'), 'utf8');
+    const groundSrc = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+    check('収支監査: 上限0を無制限と読む旧式が輸送・揚陸系に残っていない',
+      !transportSrc.includes('|| 99999') && !groundSrc.includes('|| 99999'));
+  }
+} catch (e) { check('収支監査回帰', false, e.stack); }
+
 
 console.log('[情報設計] 今やるべきこと・研究枠警告');
 try {

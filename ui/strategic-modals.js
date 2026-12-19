@@ -40,15 +40,15 @@
       : Object.fromEntries(Object.entries(api.getBaseResourceNetDelta?.(base, factions) || {}).map(([k, net]) => [k, { produced: Math.max(0, net), consumed: Math.max(0, -net), net }]));
     const rows = api.getAllResourceTypes()
       .map((r) => ({ meta: r, ...(breakdown[r.key] || { produced: 0, consumed: 0, net: 0 }) }))
-      .filter((row) => row.produced > 0 || row.consumed > 0);
+      .filter((row) => row.produced > 0 || row.consumed > 0 || base.maxStock?.[row.meta.key] === 0);
     const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：固有の基礎産出はありません（糧食・真水のみ人口に応じた少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
     if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
 
     const fmt = (n) => Math.round(n).toLocaleString();
     const rowHtml = rows.map((row) => {
       const stock = Math.round(base[row.meta.key] || 0);
-      const cap = Math.round(base.maxStock?.[row.meta.key] || 0);
-      const atCap = cap > 0 && stock >= cap && (row.net > 0 || row.produced > 0);
+      const cap = Number.isFinite(base.maxStock?.[row.meta.key]) ? Math.round(base.maxStock[row.meta.key]) : null;
+      const atCap = cap !== null && stock >= cap;
       const netColor = row.net > 0 ? '#4ade80' : row.net < 0 ? '#f87171' : '#94a3b8';
       const netText = row.net > 0 ? `+${fmt(row.net)}` : row.net < 0 ? fmt(row.net) : '±0';
       const daysText = row.net < 0 && stock > 0 ? `<span class="prod-days">約${Math.max(1, Math.floor(stock / -row.net))}ターン分</span>` : '';
@@ -56,11 +56,11 @@
         <span class="prod-name">${row.meta.icon} ${row.meta.short}</span>
         <span class="prod-flow">${row.produced > 0 ? `<span style="color:#86efac;">産出 +${fmt(row.produced)}</span>` : ''}${row.produced > 0 && row.consumed > 0 ? ' ' : ''}${row.consumed > 0 ? `<span style="color:#fca5a5;">消費 -${fmt(row.consumed)}</span>` : ''}</span>
         <span class="prod-net" style="color:${netColor};">純 ${netText}/ターン</span>
-        <span class="prod-stock">備蓄 ${fmt(stock)}${cap > 0 ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
+        <span class="prod-stock">備蓄 ${fmt(stock)}${cap !== null ? `/${fmt(cap)}` : ''}${atCap ? ' <span style="color:#fbbf24;">[上限・超過分は廃棄]</span>' : ''}${daysText}</span>
       </div>`;
     }).join('');
     const repairNote = (base.industry?.civilianFactory || 0) > 0 && Object.values(base.industryDamage || {}).some((d) => d > 0)
-      ? `<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを${api.AUTO_REPAIR_CEMENT_COST || 30}消費します（確率事象のため収支には含みません）。</div>` : '';
+      ? `<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを${api.AUTO_REPAIR_CEMENT_COST ?? 0}消費します（確率事象のため収支には含みません）。</div>` : '';
     return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote0}${rowHtml}${repairNote}</div>`;
   }
 
@@ -540,9 +540,9 @@
       .sort((a, b) => b.score - a.score)
       .map((row) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;margin-top:3px;border-radius:5px;background:rgba(10,24,40,0.75);"><div style="font-size:10.5px;"><b>${row.b.short}</b> <span style="color:#9bc5e8;">純増減/T:</span> ${row.items}</div><button type="button" class="chip" style="white-space:nowrap;" data-jump-shortage-base="${row.b.id}">拠点へ ▶</button></div>`)
       .join('');
-    const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（産出量の多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスの資源がその拠点の産出、マイナスは精製・工場の原料消費です。部隊・航空隊の維持消費を含み、輸送と作戦消費は含みません。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
+    const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（プラスの純増減合計が多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスの資源がその拠点の産出、マイナスは精製・工場の原料消費です。部隊・航空隊の維持消費を含み、輸送と作戦消費は含みません。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
 
-    body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場消費による純増減見込みを表示しています（艦隊・基地の作戦消費は別途差し引かれます）。</div></div>` +
+    body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">各資源の現在総備蓄量と、毎ターン（3日）あたりの採掘・精製・工場の原料・石炭・工作機械消費と部隊・航空隊・都市の維持消費を含む純増減見込みを表示しています（輸送・工場生産・艦隊の作戦消費と、民需工場の自動復旧セメント消費は含みません）。マイナスの品目は総備蓄÷純減で何ターン持つか目安になります。</div></div>` +
       `<div class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">${catCardsHtml}</div>` +
       `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};"><b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>` + baseProdHtml;
 
@@ -568,7 +568,7 @@
     const activeBase = friendlyBases.find((b) => b.id === facilityBaseId) || friendlyBases[0], body = $('facility-modal-body');
     if (!activeBase) { body.innerHTML = '<div class="box">自軍の拠点が見つかりません。</div>'; return openModal('facility-modal'); }
 
-    const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = activeBase.industryStatus || {};
+    const facDefs = world.INDUSTRIAL_FACILITY_TYPES || {}, recipes = world.REFINING_RECIPES || {}, statusMap = api.simulateBaseIndustry ? api.simulateBaseIndustry(activeBase, strategicState.factions).industryStatus : (activeBase.industryStatus || {});
     const allBaseQueue = (strategicState.facilityQueue || []).filter((q) => q.baseId === activeBase.id);
 // 敵・中立所有ジョブの名称・残日数は霧の対象（占有数だけ示す）
 const baseQueue = allBaseQueue.filter((q) =>!q.owner || q.owner === side || isFriendlyOwner(q.owner, side));
@@ -576,7 +576,7 @@ const hiddenQueueCount = allBaseQueue.length - baseQueue.length;
     const civLv = api.effectiveIndustryLv ? api.effectiveIndustryLv(activeBase, 'civilianFactory') : (activeBase.industry?.civilianFactory || 0), civLvRaw = activeBase.industry?.civilianFactory || 0, maxSlots = api.getFacilityConstructionSlots ? api.getFacilityConstructionSlots(activeBase) : Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
 
     const baseSelectorHtml = `<div class="box"><b>対象拠点切替:</b><div class="chip-row" style="max-height:58px;overflow-y:auto;">${friendlyBases.map((b) => {
-      const hasShortage = Object.values(b.industryStatus || {}).some((st) => st?.shortageKey);
+      const hasShortage = Object.values(api.simulateBaseIndustry ? api.simulateBaseIndustry(b, strategicState.factions).industryStatus : (b.industryStatus || {})).some((st) => st?.shortageKey);
       return `<button type="button" class="chip ${b.id === activeBase.id ? 'active' : ''}" data-facbuild-base="${b.id}">${hasShortage ? '[!]' : ''}${b.short}</button>`;
     }).join('')}</div><div style="margin-top:4px;font-size:10px;color:#9bc5e8;"><b>${activeBase.name}</b> ｜ 建設施工枠: <b style="color:#fde68a;">${allBaseQueue.length}/${maxSlots}件</b>${hiddenQueueCount? `（うち他国工事${hiddenQueueCount}件が枠を占有中・詳細不明）`: ''}（民需工場Lv${civLvRaw}${civLv !== civLvRaw ? `・実効${civLv}` : ''}）｜ 備蓄: セメント<b>${Math.round(activeBase.cement || 0)}</b> / 鉄鋼<b>${Math.round(activeBase.iron || 0)}</b> / 軽油<b>${Math.round(activeBase.diesel || 0)}</b></div></div>`;
 
@@ -598,7 +598,8 @@ const hiddenQueueCount = allBaseQueue.length - baseQueue.length;
       const fk = def.key, curLv = activeBase.industry?.[fk] || 0, maxLv = api.getBaseFacilityLimit ? api.getBaseFacilityLimit(activeBase, fk) : (def.maxLv || 8);
       const st = statusMap[fk], isPrimaryUnavailable = def.category === 'primary' && curLv <= 0 && maxLv <= 0, inProgress = baseQueue.some((q) => q.kind !== 'survey' && q.facilityKey === fk);
       const statusBadge = curLv <= 0 ? '<span style="color:#94a3b8;font-size:9.5px;">未建設</span>'
-        : st?.shortageKey ? `<span style="color:${st.ratio <= 0 ? '#f87171' : '#fbbf24'};font-weight:bold;font-size:9.5px;">${st.ratio <= 0 ? '[停止]' : '[警告]'} ${st.shortageLabel}（稼働${Math.round(st.ratio * 100)}%）</span>`
+        : st?.shortageKey ? `<span style="color:${st.ratio <= 0 ? '#f87171' : '#fbbf24'};font-weight:bold;font-size:9.5px;">${st.ratio <= 0 ? '[停止]' : '[警告]'} ${st.shortageLabel}（稼働${Math.round(st.ratio * 100)}%）${st.outputText ? ` (${st.outputText})` : ''}</span>`
+        : st?.capped ? `<span style="color:#fbbf24;font-weight:bold;font-size:9.5px;">[上限] ${st.outputText || '備蓄上限'}</span>`
         : `<span style="color:#4ade80;font-size:9.5px;">[稼働中]${st?.outputText ? ` (${st.outputText})` : ''}</span>`;
 
       const rec = recipes[fk];
@@ -1284,7 +1285,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const poolText = pool ? ` <span style="color:#9bc5e8;">輸出余力: ${pool.stock > cap * 4 ? '十分' : pool.stock > cap ? 'やや逼迫' : '逼迫'}・価格${pool.price}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${label} 輸入 <b>${cur}</b>/上限${cap} /ターン${poolText}</span><span><button type="button" class="chip" data-trade="${fp.code}|${rk}|-50" ${cur <= 0 ? 'disabled' : ''}>−50</button> <button type="button" class="chip" data-trade="${fp.code}|${rk}|50" ${cur >= cap ? 'disabled' : ''}>＋50</button></span></div>`;
       }).join('') : '';
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 対日感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}</div>`;
     }).join('');
     // 再描画（配分・貿易・鉄道優先の操作）でスクロール位置が先頭へ戻らないよう保持する。
     // スクロール容器は body 自身ではなく親の .modal-card。初回表示（未open）は先頭から。

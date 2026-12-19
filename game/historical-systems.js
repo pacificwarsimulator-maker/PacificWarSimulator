@@ -2214,12 +2214,23 @@ function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRa
 function railUsageInfo(state,railwayId,owner){const cap=effectiveRailCapacity(state,railwayId,owner);const turn=state.currentTurn||1;const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const rec=state.historical?.railUsage?.turns?.[turn]?.routes?.[routeKey];const used=Number.isFinite(rec?.used)?Math.max(0,rec.used):0;return{capacity:cap,used,ratio:cap>0?used/cap:0,turn};}
 function railCongestionFactor(state,route,demand,owner){const cap=effectiveRailCapacity(state,route,owner);if(cap<=0)return 2;const remaining=railRemainingCapacity(state,route.railwayId||route.id,owner,(state.currentTurn||1)+1);const effective=Math.max(1,remaining);return demand<=effective?1:1+Math.min(1.5,(demand-effective)/effective);}
 function setRailPriority(state,side,priority){const h=ensureHistoricalSystems(state);if(!h.railStock[side]||!['military','civilian','coal'].includes(priority))return{ok:false,reason:'鉄道優先の項目を選んでください。'};h.railStock[side].priority=priority;return{ok:true,priority};}
-function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const mines=owned.reduce((a,b)=>a+(b.industry?.ironMine||0),0);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));
+function processRailStock(state,logs){const h=ensureHistoricalSystems(state);FACTIONS.forEach(side=>{const rs=h.railStock[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return;const owned=(state.bases||[]).filter(b=>b.owner===side);const civilian=owned.reduce((a,b)=>a+(b.industry?.civilianFactory||0),0);const atWar=FACTIONS.some(o=>isWarPair(side,o,state));
 // 摩耗は年率換算で平時約2%・戦時約2.5%（日本の1944年以降は空襲・整備崩壊で約4%）。
 // 小数で保持し丸めで小規模陣営が摩耗しない問題を避ける（表示側で整数化）。
 const wear=!atWar?0.00016:(side==='JP'&&(state.eraYear||1935)>=1944)?0.00033:0.00021;
 rs.locomotives=clamp(rs.locomotives-rs.locomotives*wear,0,abstractProductionHardCap(side,'railLocomotive'));
-rs.wagons=clamp(rs.wagons-rs.wagons*wear,0,abstractProductionHardCap(side,'railWagon'));const coalMines=owned.reduce((a,b)=>a+(b.industry?.coalMine||0),0);const baseCoal=owned.reduce((a,b)=>a+(b.coal||0),0);const coalSupply=(civilian*4+mines*25+coalMines*35+Math.min(150,baseCoal*0.004)+base.coal*0.02)/* 輸入石炭は配送時に鉄道備蓄へ直接配分済み。再加算しない */*(rs.priority==='coal'?1.35:rs.priority==='military'?0.88:1);const coalUse=base.coal*0.075*(rs.locomotives/base.locomotives)*(rs.priority==='military'?1.12:rs.priority==='coal'?0.9:1);rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
+rs.wagons=clamp(rs.wagons-rs.wagons*wear,0,abstractProductionHardCap(side,'railWagon'));const coalProd=owned.reduce((a,b)=>a+Math.max(0,b.prodPerTurn?.coal||0),0);
+// 鉄道石炭は全国規模の消費に対し、地図外本土の産出分＋地図内炭鉱産出分で賄う。
+// 旧式は地図内施設数だけで全国消費を賄おうとして大国ほど枯渇し、鉄鉱山・民需工場・
+// 拠点在庫から無原資に石炭が湧いていた（2026-12-19監査）。地図内分は炭鉱産出に
+// 連動させ、地図内需要分を上限とする。輸入石炭は配送時に直接配分済みで再加算しない。
+const RAIL_COAL_OFFMAP_SHARE={JP:0.2,US:0.98,UK:0.97,NL:0.95,AU:0.75,IT:1,DE:1,CN:0.1,CCP:0.95,MAN:0.15,TH:0.9,FR:0.98,SU:0.96};
+const offmapShare=RAIL_COAL_OFFMAP_SHARE[side]??0.5;
+const coalUseBase=base.coal*0.075*(rs.locomotives/base.locomotives);
+const mapSupply=Math.min(coalUseBase*(1-offmapShare)*1.15,coalProd*0.75+civilian*2);
+const coalSupply=(coalUseBase*offmapShare+mapSupply)*(rs.priority==='coal'?1.2:rs.priority==='civilian'?0.95:1);
+const coalUse=coalUseBase*(rs.priority==='military'?1.05:rs.priority==='coal'?0.95:1);
+rs.coal=clamp(rs.coal+coalSupply-coalUse,0,base.coal*1.6);if(side===(state.playerSide||'JP')&&rs.coal<base.coal*0.25&&(state.currentTurn%10===0))logs.push(`【石炭不足】鉄道用石炭備蓄が低下し、輸送容量が圧迫されています（備蓄${Math.round(rs.coal)}）。`);});}
 function allRailwayDefs(state){
 const existing=state?.historical?.customRailways;
 const custom=Array.isArray(existing)?existing:(ensureHistoricalSystems(state).customRailways??=[]);

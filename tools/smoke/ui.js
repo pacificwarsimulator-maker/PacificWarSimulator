@@ -847,7 +847,7 @@ module.exports = async (ctx) => {
   try {
     const joined = renderedHtml.join('\n');
     check('UI表示: 描画HTMLに undefined・NaN・[object が露出しない',
-      !/undefined|NaN|\[object/.test(joined));
+      !/undefined|NaN|\[object/.test(joined), joined.match(/.{80}(?:undefined|NaN|\[object).{80}/s)?.[0]);
     check('UI表示: 描画HTMLに内部キーそのままの表示（>JP<等）が露出しない',
       !/>(JP|US|UK|NEUTRAL)</.test(joined));
   } catch (e) { check('UI表示: 内部キー露出', false, e.stack); }

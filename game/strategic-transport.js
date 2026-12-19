@@ -359,7 +359,7 @@
         // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
         if (!src || !dst || lockedExportPairs.has(`${src.id}:${k}`)) return;
 
-        const maxDst = maxStockOf(dst)[k] || 99999;
+        const maxDst = (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxStockOf(dst), k) : 99999);
         // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
         // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
         const srcWant = src === a ? aWant : bWant;
@@ -546,7 +546,7 @@
         const leftover = {};
         Object.entries(cargoMap || {}).forEach(([k, amt]) => {
           if (!Number.isFinite(amt) || amt <= 0) return;
-          const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
           const add = Math.min(amt, room);
           if (add > 0) {
             toBase[k] = (toBase[k] || 0) + add;
@@ -591,7 +591,7 @@
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
       const resKeys = (lc.resources || []).filter((k) => {
         const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-        const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+        const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
         return avail >= 10 && room >= 10;
       });
 
@@ -601,7 +601,7 @@
         // 自動最適化: 容量を均等割りではなく到着先の不足量（上限までの空き）に比例配分し、満杯品目へ枠を浪費しない
         const deficits = resKeys.map((k) => Math.min(
           Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0)),
-          Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0))));
+          Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0))));
         const deficitTotal = deficits.reduce((a, v) => a + v, 0) || 1;
         const loaded = {};
         let totalLoaded = 0;
@@ -609,7 +609,7 @@
         resKeys.forEach((k, idx) => {
           if (remCap <= 0) return;
           const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-          const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0));
+          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
           const share = Math.max(20, Math.floor((lc.batchCapacity || 450) * deficits[idx] / deficitTotal));
           const take = Math.min(avail, room, share, remCap);
           if (take > 0) {
@@ -623,7 +623,7 @@
           resKeys.slice().sort((x, y) => deficits[resKeys.indexOf(y)] - deficits[resKeys.indexOf(x)]).forEach((k) => {
             if (remCap <= 0) return;
             const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-            const room = Math.max(0, (maxS[k] || 99999) - (toBase[k] || 0) - (loaded[k] || 0));
+            const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0) - (loaded[k] || 0));
             const take = Math.min(avail, room, remCap);
             if (take > 0) {
               fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
@@ -777,7 +777,7 @@
         Object.keys(fleet.cargoLoad).forEach((k) => {
           const amt = fleet.cargoLoad[k] || 0;
           if (amt <= 0) return;
-          const drop = Math.min(amt, Math.max(0, (maxS[k] || 99999) - (base[k] || 0)));
+          const drop = Math.min(amt, Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (base[k] || 0)));
           if (drop > 0) {
             fleet.cargoLoad[k] -= drop;
             base[k] = (base[k] || 0) + drop;
@@ -800,7 +800,7 @@
           const reserve = Math.min(250, Math.round((srcMax[k] || 0) * 0.12));
           const avail = Math.max(0, (base[k] || 0) - reserve);
           const destRoom = destBase
-            ? Math.max(0, (destMax[k] || 99999) - (destBase[k] || 0) - (fleet.cargoLoad[k] || 0))
+            ? Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(destMax, k) : 99999) - (destBase[k] || 0) - (fleet.cargoLoad[k] || 0))
             : avail;
           return { k, avail, want: Math.min(avail, destRoom) };
         }).filter((pl) => pl.want > 0);
@@ -1242,7 +1242,7 @@
         text: `${lc.name}: ${lc.backlogInfo?.routeName ? `${lc.backlogInfo.routeName}の` : ''}容量不足で${Math.round(lc.backlog)}繰越` }));
     // 拠点ごとに原料不足・糧食・弾薬を1件へ集約する
     (strategicState?.bases || []).filter((b) => b.owner === playerSide).forEach((b) => {
-      const labels = [...new Set(Object.values(b.industryStatus || {})
+      const labels = [...new Set(Object.values(global.SolomonLogistics?.simulateBaseIndustry ? global.SolomonLogistics.simulateBaseIndustry(b, strategicState.factions).industryStatus : (b.industryStatus || {}))
         .filter((st) => st?.shortageLabel && (st.ratio ?? 1) < 0.99)
         .map((st) => st.shortageLabel))];
       const garrison = (b.groundUnits || []).filter((u) => u.owner === playerSide).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);

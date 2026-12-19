@@ -566,7 +566,7 @@
     if (sendAmt <= 0) return { ok: false, reason: '輸送可能な物資備蓄がありません。' };
 
     const maxStock = logistics?.getBaseMaxStock ? logistics.getBaseMaxStock(destBase) : {};
-    const room = Math.max(0, (maxStock[supplyKey] || 99999) - (destBase[supplyKey] || 0));
+    const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxStock, supplyKey) : 99999) - (destBase[supplyKey] || 0));
     if (room <= 0) return { ok: false, reason: `${destBase.short}の保管庫が満杯です。` };
 
     const capacityLeft=global.SolomonHistorical?.railRemainingCapacity?.(battleState,route.railwayId,fromBase.owner)??99999;const actualSend = Math.min(sendAmt, Math.ceil(room / Math.max(0.2, terrain.supplyEff)),capacityLeft);if(actualSend<=0)return{ok:false,reason:'路線容量が満杯のため、今ターンは輸送できません。'};global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,actualSend,fromBase.owner);global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,actualSend,fromBase.owner,(battleState?.currentTurn||1)+1);
