@@ -819,26 +819,12 @@
 
     let listHtml = '';
     if (catalogState.category === 'ships') {
-      // 改装後艦級が表示できる場合は改装前（赤城・加賀三段甲板、龍驤改装前等）を二重掲載しない
-      const refitConvertMap = {};
-      Object.values(shipApi.REFIT_PRESETS || {}).forEach((p) => {
-        // 同じ改装前から複数経路がある場合（大和型の対空改装と空母化）は
-        // 先に定義された経路を正とし、同一艦種の時期連鎖で二重掲載を防ぐ。
-        // 艦種が変わる変換（大和型→信濃型の空母化等）は対象から外す
-        // （連鎖の末端が別艦種だと、時期艦級が全て図譜から消えてしまう）。
-        Object.entries(p.convertMap || {}).forEach(([from, to]) => {
-          const fromRole = shipApi.SHIP_CLASSES[from]?.role;
-          const toRole = shipApi.SHIP_CLASSES[to]?.role;
-          if (fromRole && toRole && fromRole !== toRole) return;
-          if (!(from in refitConvertMap)) refitConvertMap[from] = to;
-        });
-      });
+      // 改装前後の時期艦級は両方掲載する。改装後が表示可能になった時点で
+      // 改装前を消すと、改装を見送った艦・完了が遅い艦（山城・那智等）の
+      // 実際の姿が識別図譜で確認できなくなるため（最上CL→CA・大和→信濃と同形）。
       listHtml = Object.keys(shipApi.SHIP_CLASSES || {}).filter((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck];
         if (!canShowEntry('ships', ck, sc)) return false;
-        const convertedTo = refitConvertMap[ck];
-        if (convertedTo && shipApi.SHIP_CLASSES[convertedTo]
-          && canShowEntry('ships', convertedTo, shipApi.SHIP_CLASSES[convertedTo])) return false;
         return (sf === 'all' || (roleDefs[sc?.role]?.catalogGroup || 'AUX') === sf)
           && matchesQuery(sc, roleDefs[sc?.role]?.name || '', isFr || (cat.ships?.[ck]?.lv || 1) >= 3);
       }).map((ck) => {

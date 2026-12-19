@@ -575,8 +575,11 @@ module.exports = async (ctx) => {
     if (shipsTab) shipsTab.click();
     const catHtml = collect($('catalog-body').innerHTML);
     check('監査5 UI: 1945年識別図譜に大和型最終形と信濃型が両方掲載される',
-      catHtml.includes('大和型戦艦（1945年最終形）') && catHtml.includes('信濃型'),
-      catHtml.slice(0, 200));
+      catHtml.includes('大和型戦艦（1945年最終形）') && catHtml.includes('信濃型')
+      // 改装前加賀監査: 時期艦級は両方掲載（改装後が表示可能でも改装前を消さない）
+      && catHtml.includes('加賀型空母（三段甲板時代）')
+      && catHtml.includes('加賀型正規空母（近代化改装後）'),
+      JSON.stringify(['大和型戦艦（1945年最終形）','信濃型','加賀型空母（三段甲板時代）','加賀型正規空母（近代化改装後）'].map((n) => [n, catHtml.includes(n)])));
   } catch (e) { check('UI大和型監査: 改装UI・識別図譜', false, e.stack); }
 
   console.log('[ui] 戦術画面: 実起動・モード・上陸/補給ボタン');

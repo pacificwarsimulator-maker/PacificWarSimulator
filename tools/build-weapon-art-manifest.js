@@ -71,6 +71,7 @@ function main() {
   const sizes = { ship: {}, shipFire: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
   const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
+  const hashOwners = []; // 同一画像を別キーへ誤登録する事故を検出する
   ['ship', 'air', 'ground'].forEach((kind) => {
     const dir = path.join(ART_ROOT, kind);
     if (!fs.existsSync(dir)) return;
@@ -78,7 +79,13 @@ function main() {
     const webpNames = new Set(names.filter((n) => n.endsWith('.webp')));
     names.forEach((name) => {
       const rel = `assets/weapon-art/${kind}/${name}`;
-      if (name.startsWith('.')) return;
+      if (name.startsWith('.')) {
+        if (/\.(webp|svg)$/.test(name)) errors.push(`${rel}: 隠しファイルのイラストは登録できません`);
+        return;
+      }
+      if (!fs.statSync(path.join(dir, name)).isFile()) {
+        errors.push(`${rel}: ファイルではありません`); return;
+      }
       const m = name.match(/^([a-z0-9_]+)\.(webp|svg)$/);
       if (!m) { errors.push(`${rel}: ファイル名は <カタログキー>.webp（小文字英数字と _）にしてください`); return; }
       let key = m[1];
@@ -113,6 +120,8 @@ function main() {
           }
           found[bucket].push(key);
           sizes[bucket][key] = [size.width, size.height, artHash(buf)];
+      hashOwners.push([sizes[bucket][key][2], rel]);
+          hashOwners.push([sizes[bucket][key][2], rel]);
         }
         return;
       }
@@ -137,6 +146,12 @@ function main() {
         + ` href="data:image/webp;base64,${buf.toString('base64')}"/></svg>\n`;
       pendingSvg.push([path.join(dir, `${m[1]}.svg`), svg]);
     });
+  });
+  const seenHash = new Map();
+  hashOwners.forEach(([hash, rel]) => {
+    if (seenHash.has(hash)) {
+      errors.push(`${rel}: ${seenHash.get(hash)} と同一画像です（別キーへの誤登録の疑い）`);
+    } else seenHash.set(hash, rel);
   });
   found.shipFire.forEach((key) => {
     if (!found.ship.includes(key)) {

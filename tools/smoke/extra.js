@@ -324,12 +324,23 @@ try {
         .filter((n) => n.endsWith('.webp')).map((n) => n.slice(0, -5)).sort();
       const svgs = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
         .filter((n) => n.endsWith('.svg')).map((n) => n.slice(0, -4)).sort();
+      // リポジトリ複製環境（.webp原本なし・.svgが正本）では原本一致を免除する。
+      // 一部だけ欠ける場合は下の集合一致でNGになる。
+      if (webps.length === 0) return true;
       return JSON.stringify(webps) === JSON.stringify(svgs) && svgs.every((k) => {
         const svg = fs.readFileSync(path.join(dir, `${k}.svg`), 'utf8');
         const m = svg.match(/base64,([A-Za-z0-9+/=]+)"/);
         return m && Buffer.from(m[1], 'base64')
           .equals(fs.readFileSync(path.join(dir, `${k}.webp`)));
       });
+    });
+    // 図鑑汎用ループ: manifest登録全件（艦艇・陸上）が通常絵のみで表示される
+    // （新規登録時に列挙チェック追加を忘れてもここで捕捉する）
+    const encGeneric = [...Object.keys(manifest.ship).map((k) => ['ship', k]),
+      ...Object.keys(manifest.ground).map((k) => ['ground', k])].every(([kind, key]) => {
+      const html = enc.detailHtml(all.find((e) => e.kind === kind && e.key === key));
+      return html.includes(`src="assets/weapon-art/${kind}/${key}.svg?v=`)
+        && !html.includes(`${key}_fire.svg`);
     });
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
@@ -339,7 +350,22 @@ try {
       && shipClasses.hiyo_cv.airRadarNm === 40
       && shipClasses.kaga_cv.airCap === 72
       && new Set(allHashes).size === allHashes.length
-      && webpMatches);
+      && webpMatches
+      && encGeneric
+      // 改装後加賀監査: 25mm機銃の年代注記・土佐型代替の経緯・単艦明記、
+      // 龍驤は常用36機基準、瑞鳳・大鷹の電探早出し是正（千歳型軽空母1944は維持）、
+      // 飛鷹の機銃は竣工時8基
+      && shipClasses.kaga_cv.armament.mg.includes('1940年に4基増設し15基30挺')
+      && kagaCvHtml.includes('土佐型戦艦')
+      && kagaCvHtml.includes('1934年6月〜1935年6月の大改装')
+      && shipClasses.kaga_cv.note.includes('（単艦）')
+      && shipClasses.akagi_cv.note.includes('（単艦）')
+      && enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ryujo_cv'))
+        .includes('常用36機・補用込み約48機')
+      && shipClasses.zuiho_cvl.airRadarNm === 0
+      && shipClasses.taiyo_cve.airRadarNm === 0
+      && shipClasses.chitose_cvl.airRadarNm === 35
+      && shipClasses.hiyo_cv.armament.mg.includes('25mm連装機銃×8基'));
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
