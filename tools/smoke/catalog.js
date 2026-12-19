@@ -3952,6 +3952,35 @@ try {
   }
 } catch (e) { check('ディリ後追い回帰', false, e.stack); }
 
+// 残りゲート4クラスタ地図整理（NZ・フィリピン・ビルマ沿岸・福建沿岸）回帰 2026-12-19
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const seaLen = (a, b) => { const pts = [[a.lat, a.lon], ...globalThis.SolomonSeaRoute.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];
+    let L = 0; for (let i = 1; i < pts.length; i++) L += globalThis.SolomonLogistics.calcNauticalMiles(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]); return L; };
+  const pairLen = (x, y) => Math.max(seaLen(byId.get(x), byId.get(y)), seaLen(byId.get(y), byId.get(x)));
+  const nz = [pairLen('melbourne', 'wellington'), pairLen('auckland', 'christchurch'), pairLen('auckland', 'wellington')];
+  check('地図整理NZ: メルボルン―ウェリントンとオークランド―クライストチャーチの大迂回が解消する',
+    nz[0] < 1600 && nz[1] < 550 && nz[2] < 380, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
+  const ph = [pairLen('legazpi', 'manila'), pairLen('cebu', 'iloilo'), pairLen('cebu', 'manila'), pairLen('lingayen', 'manila')];
+  check('地図整理フィリピン: サンベルナルジノ・タニョン経由で実経路が短縮される',
+    ph[0] < 470 && ph[1] < 260 && ph[2] < 500 && ph[3] < 260, `lens=${ph.map((v) => Math.round(v)).join(',')}`);
+  const bm = [pairLen('akyab', 'rangoon'), pairLen('rangoon', 'calcutta'), pairLen('rangoon', 'bangkok'), pairLen('rangoon', 'singapore')];
+  check('地図整理ビルマ: デルタ沖合アプローチでアキャブ・カルカッタ・バンコク方面が短縮される',
+    bm[0] < 520 && bm[1] < 780 && bm[2] < 2050 && bm[3] < 1180, `lens=${bm.map((v) => Math.round(v)).join(',')}`);
+  const fj = [pairLen('hangzhou', 'fuzhou'), pairLen('hangzhou', 'wenzhou'), pairLen('fuzhou', 'xiamen')];
+  check('地図整理福建: 杭州湾アプローチと沿岸ゲートで実経路が短縮される',
+    fj[0] < 470 && fj[1] < 310 && fj[2] < 220, `lens=${fj.map((v) => Math.round(v)).join(',')}`);
+  // 接続性と旧セーブ互換: 拠点追加なし・海路ペア数不変・セーブ往復でv3維持
+  const pairSet = new Set();
+  st.bases.forEach((b) => (b.routes || []).forEach((r) => pairSet.add([b.id, r.to].sort().join('|'))));
+  const restored = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+  check('地図整理: 拠点330・海路437ペア不変で旧セーブ往復がv3のまま成立する',
+    st.bases.length === 330 && pairSet.size === 437
+    && restored.bases.length === 330 && restored.saveFormatVersion === 3,
+    `bases=${st.bases.length} pairs=${pairSet.size}`);
+} catch (e) { check('残りゲート4クラスタ地図整理回帰', false, e.stack); }
+
   // tier3生産ゼロ化（2026-12-19）: 固有産出ゼロ・糧食真水は人口連動・施設産出は残る・旧セーブ遡及
   try {
     const stT3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');

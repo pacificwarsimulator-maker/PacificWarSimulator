@@ -56,6 +56,7 @@
 - [base-expansion-stage3-design-2026-12-19.md](base-expansion-stage3-design-2026-12-19.md)
 - [base-expansion-stage3-2026-12-19.md](base-expansion-stage3-2026-12-19.md)
 - [dili-event-2026-12-19.md](dili-event-2026-12-19.md)
+- [sea-gate-clusters-2026-12-19.md](sea-gate-clusters-2026-12-19.md)
 - [condition-linkage-historical-audit-2026-12-16.md](condition-linkage-historical-audit-2026-12-16.md)
 - [damage-model-step1-plan.md](damage-model-step1-plan.md)
 - [diplomacy-unification-final-2026-12-17.md](diplomacy-unification-final-2026-12-17.md)
