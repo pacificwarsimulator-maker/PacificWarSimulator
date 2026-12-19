@@ -6,8 +6,8 @@
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'e9e82b9b'],'ao_high_speed':[1280,480,'b764c624'],'asahi_ar':[1280,480,'d61bf633'],'fuso_1935_bb':[1280,480,'b0de53d0'],'kaga_3deck_cv':[1280,480,'43317a38'],'kaga_cv':[1280,480,'1dc62f69'],'l_type_ss':[1280,480,'6c1ff92c'],'lsv_shinshumaru':[1280,480,'681d1030'],'tp_aa_escort_ship':[1280,480,'30133309']},
-    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'ao_high_speed':[1280,480,'148fad07'],'asahi_ar':[1280,480,'b98a0c37'],'fuso_1935_bb':[1280,480,'c9c55058'],'kaga_3deck_cv':[1280,480,'f0eed0ef'],'kaga_cv':[1280,480,'0c87df95'],'lsv_shinshumaru':[1280,480,'4a635648'],'tp_aa_escort_ship':[1280,480,'2601f9d0']},
+    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'e9e82b9b'],'ao_high_speed':[1280,480,'b764c624'],'asahi_ar':[1280,480,'d61bf633'],'fuso_1935_bb':[1280,480,'b0de53d0'],'kaga_3deck_cv':[1280,480,'43317a38'],'kaga_cv':[1280,480,'1dc62f69'],'kuma_cl':[1280,480,'faa5be1d'],'l_type_ss':[1280,480,'6c1ff92c'],'lsv_shinshumaru':[1280,480,'681d1030'],'tp_aa_escort_ship':[1280,480,'30133309']},
+    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'ao_high_speed':[1280,480,'148fad07'],'asahi_ar':[1280,480,'b98a0c37'],'fuso_1935_bb':[1280,480,'c9c55058'],'kaga_3deck_cv':[1280,480,'f0eed0ef'],'kaga_cv':[1280,480,'0c87df95'],'kuma_cl':[1280,480,'a784a098'],'lsv_shinshumaru':[1280,480,'4a635648'],'tp_aa_escort_ship':[1280,480,'2601f9d0']},
     shipSubmerged: {'l_type_ss':[1280,480,'32030950']},
     air: {},
     ground: {'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0']}

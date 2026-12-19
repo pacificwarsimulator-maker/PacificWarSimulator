@@ -134,8 +134,8 @@ try {
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null
-      && Object.keys(manifest.ship).length === 10
-      && Object.keys(manifest.shipFire).length === 9
+      && Object.keys(manifest.ship).length === 11
+      && Object.keys(manifest.shipFire).length === 10
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 0
       && Object.keys(manifest.ground).length === 3);
@@ -288,6 +288,15 @@ try {
       && manifest.path('ship', 'ao_high_speed', true).startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
       && manifest.path('ship', 'ao_tl1', false) === null
       && manifest.path('ship', 'ao_tl2', false) === null);
+    // 球磨型軽巡登録: 図鑑は通常絵のみ、派生の北上型重雷装巡洋艦とは別キー
+    const kumaHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kuma_cl'));
+    check('兵器イラスト: 球磨型軽巡は図鑑で通常絵のみ', 
+      kumaHtml.includes('src="assets/weapon-art/ship/kuma_cl.svg?v=')
+      && !kumaHtml.includes('kuma_cl_fire.svg')
+      && kumaHtml.includes('球磨型軽巡')
+      && manifest.path('ship', 'kuma_cl', true).startsWith('assets/weapon-art/ship/kuma_cl_fire.svg?v=')
+      && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
+      && manifest.path('ship', 'nagara_cl', false) === null);
     // L型潜水艦登録: 図鑑は通常絵のみ（潜行絵・火災絵は出さない）
     const lTypeHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'l_type_ss'));
     check('兵器イラスト: L型潜水艦は図鑑で通常絵のみ、潜行絵は艦艇詳細専用',
