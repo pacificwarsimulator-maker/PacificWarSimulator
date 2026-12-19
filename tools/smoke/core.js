@@ -1290,7 +1290,8 @@ try {
       && silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<svg')
       && !silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<img')
       // 登録艦すべてで通常／被弾のみ／火災／大破の経路と寸法属性を汎用確認
-      // （列挙式の個別ケース漏れ防止。加賀三段の被弾のみもここで踏む）
+      // （列挙式の個別ケース漏れ防止。加賀三段の被弾のみもここで踏む。
+      // 火災絵のない登録艦＝潜水艦は火災・大破でも通常絵のまま）
       && Object.keys(globalThis.SolomonWeaponArtManifest.ship).every((key) => {
         const mk = (hp, fire = 0) => ({ classKey: key,
           parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
@@ -1298,17 +1299,79 @@ try {
         const hitOnly = silUi.buildShipDetailArt('cv', mk(85), key);
         const burning = silUi.buildShipDetailArt('cv', mk(100, 1), key);
         const heavy = silUi.buildShipDetailArt('cv', mk(40), key);
+        const hasFire = Boolean(globalThis.SolomonWeaponArtManifest.shipFire[key]);
+        const fireOrNormal = hasFire
+          ? `src="assets/weapon-art/ship/${key}_fire.svg?v=`
+          : `src="assets/weapon-art/ship/${key}.svg?v=`;
         return normal.includes(`src="assets/weapon-art/ship/${key}.svg?v=`)
           && normal.includes('width="1280" height="480"')
           && hitOnly.includes(`src="assets/weapon-art/ship/${key}.svg?v=`)
-          && burning.includes(`src="assets/weapon-art/ship/${key}_fire.svg?v=`)
-          && heavy.includes(`src="assets/weapon-art/ship/${key}_fire.svg?v=`);
+          && burning.includes(fireOrNormal)
+          && heavy.includes(fireOrNormal);
       })
       // 識別図譜SVG: 加賀は排煙路で描き分け、赤城には排煙路を付けない
       && silUi.buildShipCatalogArt('cv', 'kaga_3deck_cv', '加賀型空母（三段甲板時代）')
         .includes('data-part="exhaust-duct"')
       && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）')
         .includes('data-part="exhaust-duct"');
+  })(), '');
+  check('兵器イラスト: 潜水艦は潜航中（港外）だけ潜行絵、火災・大破でも状態の絵＋バッジ', (() => {
+    const mkL = (hp, fire = 0) => ({ classKey: 'l_type_ss',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const art = (ship, opts) => silUi.buildShipDetailArt('ss', ship, 'L型潜水艦', null, opts);
+    const surface = art(mkL(100), { subDepth: 'surface' });
+    const periscope = art(mkL(100), { subDepth: 'periscope' });
+    const deep = art(mkL(100), { subDepth: 'deep' });
+    const docked = art(mkL(100), { subDepth: 'periscope', dockedBaseId: 'yokosuka' });
+    const noDepth = art(mkL(100), {});
+    const burningSub = art(mkL(100, 1), { subDepth: 'periscope' });
+    const heavySub = art(mkL(40), { subDepth: 'deep' });
+    const burningSurface = art(mkL(100, 1), { subDepth: 'surface' });
+    // 非潜水艦に深度を渡しても潜行絵にならない（火災絵の優先も維持）
+    const tankerDeep = silUi.buildShipDetailArt('tanker',
+      { classKey: 'ao_high_speed', parts: [{ hp: 100, fire: 0 }] },
+      '高速タンカー（川崎型）', null, { subDepth: 'deep' });
+    const tankerFireDeep = silUi.buildShipDetailArt('tanker',
+      { classKey: 'ao_high_speed', parts: [{ hp: 100, fire: 1 }] },
+      '高速タンカー（川崎型）', null, { subDepth: 'deep' });
+    // 潜行絵未登録の潜水艦級は現行SVGのまま
+    const unregisteredSub = silUi.buildShipDetailArt('ss',
+      { classKey: 'ro_boat_ss', parts: [{ hp: 100, fire: 0 }] },
+      '呂号潜水艦', null, { subDepth: 'periscope' });
+    const manifest = globalThis.SolomonWeaponArtManifest;
+    return surface.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')
+      && !surface.includes('l_type_ss_submerged.svg')
+      && periscope.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && periscope.includes('alt="L型潜水艦のイラスト（潜航中）"')
+      && periscope.includes('width="1280" height="480"')
+      && deep.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && docked.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')
+      && !docked.includes('l_type_ss_submerged.svg')
+      && noDepth.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')
+      && burningSub.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && burningSub.includes('data-fire="1"')
+      && heavySub.includes('src="assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && burningSurface.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')
+      && !burningSurface.includes('l_type_ss_fire.svg')
+      && tankerDeep.includes('src="assets/weapon-art/ship/ao_high_speed.svg?v=')
+      && !tankerDeep.includes('_submerged.svg')
+      && tankerFireDeep.includes('src="assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
+      && !unregisteredSub.includes('<img')
+      && !silUi.buildShipCatalogArt('ss', 'l_type_ss', 'L型潜水艦').includes('<img')
+      // manifest variant: 文字列指定と boolean 後方互換、不正 variant は null
+      && manifest.path('ship', 'l_type_ss', 'submerged')
+        .startsWith('assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && manifest.path('ship', 'l_type_ss', 'normal')
+        .startsWith('assets/weapon-art/ship/l_type_ss.svg?v=')
+      && manifest.path('ship', 'l_type_ss', false)
+        .startsWith('assets/weapon-art/ship/l_type_ss.svg?v=')
+      && manifest.path('ship', 'l_type_ss', 'fire') === null
+      && manifest.path('ship', 'ao_high_speed', true)
+        .startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
+      && manifest.path('air', 'l_type_ss', 'submerged') === null
+      && manifest.path('ship', 'l_type_ss', 'bogus') === null
+      && JSON.stringify(manifest.size('ship', 'l_type_ss', 'submerged')) === '[1280,480]'
+      && manifest.size('ship', 'l_type_ss', 'bogus') === null;
   })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
     const mk = (hp, extra = {}) => ({ classKey: 'takao_ca', parts: Array.from({ length: 10 }, () => ({ hp, fire: 0, flood: 0, ...extra })) });

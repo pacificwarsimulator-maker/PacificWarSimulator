@@ -3,6 +3,8 @@
 // 画像の置き場所（カタログキーそのままの命名）:
 //   assets/weapon-art/ship/<艦級キー>.webp       艦艇の通常絵（1280x480）
 //   assets/weapon-art/ship/<艦級キー>_fire.webp  艦艇の火災絵（1280x480）
+//   assets/weapon-art/ship/<艦級キー>_submerged.webp
+//                                                潜水艦の潜行絵（1280x480、艦種SSのみ）
 //   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（幅1280以下）
 //   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（幅1280以下）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
@@ -34,6 +36,7 @@ function loadCatalogKeys() {
   });
   return {
     ship: new Set(Object.keys(globalThis.SolomonShips.SHIP_CLASSES)),
+    shipClasses: globalThis.SolomonShips.SHIP_CLASSES,
     air: new Set(Object.keys(globalThis.SolomonAircraft.AIRCRAFT_TYPES)),
     ground: new Set(Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES))
   };
@@ -67,8 +70,8 @@ function webpSize(buf) {
 function main() {
   const catalogs = loadCatalogKeys();
   const errors = [];
-  const found = { ship: [], shipFire: [], air: [], ground: [] };
-  const sizes = { ship: {}, shipFire: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
+  const found = { ship: [], shipFire: [], shipSubmerged: [], air: [], ground: [] };
+  const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
   const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
   const hashOwners = []; // 同一画像を別キーへ誤登録する事故を検出する
@@ -90,12 +93,19 @@ function main() {
       if (!m) { errors.push(`${rel}: ファイル名は <カタログキー>.webp（小文字英数字と _）にしてください`); return; }
       let key = m[1];
       let bucket = kind;
-      if (key.endsWith('_fire')) {
+      if (key.endsWith('_submerged')) {
+        if (kind !== 'ship') { errors.push(`${rel}: 潜行絵は艦艇のみです`); return; }
+        key = key.slice(0, -'_submerged'.length);
+        bucket = 'shipSubmerged';
+      } else if (key.endsWith('_fire')) {
         if (kind !== 'ship') { errors.push(`${rel}: 火災絵は艦艇のみです`); return; }
         key = key.slice(0, -'_fire'.length);
         bucket = 'shipFire';
       }
       if (!catalogs[kind].has(key)) { errors.push(`${rel}: カタログにないキーです（${key}）`); return; }
+      if (bucket === 'shipSubmerged' && catalogs.shipClasses[key]?.role !== 'SS') {
+        errors.push(`${rel}: 潜行絵は潜水艦（艦種SS）のみです（${key}）`); return;
+      }
       if (m[2] === 'svg') {
         // WebP原本がある場合はそちらから再生成するので、ここでは登録だけ拾う。
         // 原本がない環境（リポジトリ複製直後）ではSVGが正本。
@@ -120,12 +130,11 @@ function main() {
           }
           found[bucket].push(key);
           sizes[bucket][key] = [size.width, size.height, artHash(buf)];
-      hashOwners.push([sizes[bucket][key][2], rel]);
           hashOwners.push([sizes[bucket][key][2], rel]);
         }
         return;
       }
-      found[bucket].push(key); // 検証失敗でも火災絵単独と誤判定しない
+      found[bucket].push(key); // 検証失敗でも火災絵・潜行絵単独と誤判定しない
       const buf = fs.readFileSync(path.join(dir, name));
       if (buf.length > MAX_BYTES) {
         errors.push(`${rel}: ${Math.round(buf.length / 1024)}KiB は上限 ${MAX_BYTES / 1024}KiB を超えています`);
@@ -133,6 +142,7 @@ function main() {
       const size = webpSize(buf);
       if (!size) { errors.push(`${rel}: WebPとして読めません`); return; }
       sizes[bucket][key] = [size.width, size.height, artHash(buf)];
+      hashOwners.push([sizes[bucket][key][2], rel]);
       if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
         errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
       }
@@ -158,6 +168,11 @@ function main() {
       errors.push(`assets/weapon-art/ship/${key}_fire.webp: 通常絵 ${key}.webp がありません（火災絵だけの登録は不可）`);
     }
   });
+  found.shipSubmerged.forEach((key) => {
+    if (!found.ship.includes(key)) {
+      errors.push(`assets/weapon-art/ship/${key}_submerged.webp: 通常絵 ${key}.webp がありません（潜行絵だけの登録は不可）`);
+    }
+  });
   if (errors.length) {
     console.error('兵器イラストの検証に失敗しました。SVG・manifestとも書き換えていません。');
     errors.forEach((e) => console.error(`  NG  ${e}`));
@@ -168,33 +183,47 @@ function main() {
   const body = `// 生成ファイル: 手で編集しないでください。
 // 再生成: node tools/build-weapon-art-manifest.js
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
-// （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg）。登録がない兵器は現行表示に
+// （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg、
+// 潜水艦の潜行絵は <艦級キー>_submerged.svg）。登録がない兵器は現行表示に
 // フォールバックします。
 (function(global) {
   const manifest = {
     ship: ${table('ship')},
     shipFire: ${table('shipFire')},
+    shipSubmerged: ${table('shipSubmerged')},
     air: ${table('air')},
     ground: ${table('ground')}
   };
-  // kind は 'ship' | 'air' | 'ground'。fire=true は艦艇の火災絵。
+  // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
+  // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）。
+  // 旧形式の boolean（true=火災絵 / false=通常絵）も後方互換で受ける。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
   // ブラウザキャッシュが掴み続けないようにする。
-  manifest.path = function(kind, key, fire) {
-    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+  const variantOf = (variant) => (variant === true ? 'fire'
+    : variant === false || variant == null ? 'normal' : variant);
+  const tableOf = (kind, variant) => {
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
-    const table2 = fire ? (kind === 'ship' ? manifest.shipFire : null) : manifest[kind];
+    if (variant === 'normal') return manifest[kind];
+    if (kind !== 'ship') return null;
+    if (variant === 'fire') return manifest.shipFire;
+    if (variant === 'submerged') return manifest.shipSubmerged;
+    return null;
+  };
+  manifest.path = function(kind, key, variant) {
+    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    const v2 = variantOf(variant);
+    const table2 = tableOf(kind, v2);
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     if (!v) return null;
-    return \`assets/weapon-art/\${kind}/\${key}\${fire ? '_fire' : ''}.svg?v=\${v[2]}\`;
+    const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged' : '';
+    return \`assets/weapon-art/\${kind}/\${key}\${suffix}.svg?v=\${v[2]}\`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
   // ずれと枠との比率違いによる上下帯を防ぐ。未登録は null。
-  manifest.size = function(kind, key, fire) {
+  manifest.size = function(kind, key, variant) {
     if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
-    if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
-    const table2 = fire ? (kind === 'ship' ? manifest.shipFire : null) : manifest[kind];
+    const table2 = tableOf(kind, variantOf(variant));
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     return Array.isArray(v) ? v.slice(0, 2) : null;
   };
@@ -203,7 +232,7 @@ function main() {
 `;
   fs.writeFileSync(OUT, body);
   console.log(`ui/weapon-art-manifest.js を生成しました`
-    + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}`
+    + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`
     + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
 }
 

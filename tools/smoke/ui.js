@@ -700,6 +700,27 @@ module.exports = async (ctx) => {
       && $('modal-ship-body').innerHTML.includes('data-dc='));
     $('ship-modal').classList.remove('open');
 
+    // 自軍潜水艦チップ: 潜航中（港外）は艦艇詳細に潜行絵が出る実経路
+    const subFleet = JSON.parse(JSON.stringify(ownFleet));
+    subFleet.id = 'ui_sub_fleet'; subFleet.type = 'SS';
+    subFleet.name = '第1潜水隊'; subFleet.short = '第1潜水隊';
+    subFleet.subDepth = 'periscope'; subFleet.dockedBaseId = null;
+    subFleet.ships = [JSON.parse(JSON.stringify(ownFleet.ships[0]))];
+    subFleet.ships[0].name = '呂号1'; subFleet.ships[0].classKey = 'l_type_ss';
+    bs.fleets.push(subFleet);
+    await bootTactical(bs);
+    selectTac('fleet', subFleet.id);
+    const subChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
+    if (subChip) subChip.click();
+    const subModalBody = collect($('modal-ship-body').innerHTML);
+    check('UI戦術自軍潜水艦: チップ押下で潜行絵の艦艇詳細が開く',
+      Boolean(subChip) && subChip.tagName === 'BUTTON'
+      && $('ship-modal').classList.contains('open')
+      && subModalBody.includes('l_type_ss_submerged.svg')
+      && subModalBody.includes('潜航中'),
+      `chip=${subChip?.tagName} body=${subModalBody.slice(0, 200)}`);
+    $('ship-modal').classList.remove('open');
+
     // ターン進行ボタン（実経路）
     const before = $('turn-badge').textContent;
     $('next-turn-btn').click();

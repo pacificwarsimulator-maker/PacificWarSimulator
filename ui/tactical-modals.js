@@ -548,26 +548,37 @@
       trimDeg: dmg.trimDeg, sinkRatio, className,
       year: opts.year, refits, radarFitted, detail: 'full'
     });
-    // 登録済みイラストがあれば側面図を差し替える。火災絵は区画火災あり
-    // または大破（stage 2）のときだけ。被弾のみは通常絵で、状態は
-    // 区画バッジ・傾斜図で読む。火災絵が未登録なら通常絵のまま。
+    // 登録済みイラストがあれば側面図を差し替える。表示優先順位は
+    // 火災絵（あれば）＞潜行絵＞通常絵。火災絵は区画火災ありまたは
+    // 大破（stage 2）のときだけ。潜水艦は火災絵を持たず、潜航中
+    // （潜望鏡深度／深々度かつ港外）は潜行絵のまま火災・大破を
+    // 区画バッジ・傾斜図で読む。被弾のみは状態の絵のまま。
+    // 深度は艦隊単位（opts.subDepth / opts.dockedBaseId）で受け取る。
     // 読み込み失敗時は隠してある現行SVGへ戻す。
     const artManifest = global.SolomonWeaponArtManifest;
+    const spec = global.SolomonShips?.SHIP_CLASSES?.[classKey] || null;
+    const isSub = stats?.isSub ?? (spec?.role === 'SS');
+    const isSubmerged = isSub && !opts.dockedBaseId
+      && (opts.subDepth === 'periscope' || opts.subDepth === 'deep');
     const useFire = isShipOnFire(ship) || dmg.stage === 2;
-    const firePath = useFire ? artManifest?.path?.('ship', classKey, true) : null;
-    const artPath = firePath || artManifest?.path?.('ship', classKey, false) || null;
+    const firePath = useFire ? artManifest?.path?.('ship', classKey, 'fire') : null;
+    const submergedPath = !firePath && isSubmerged
+      ? artManifest?.path?.('ship', classKey, 'submerged') : null;
+    const artVariant = firePath ? 'fire' : submergedPath ? 'submerged' : 'normal';
+    const artPath = firePath || submergedPath
+      || artManifest?.path?.('ship', classKey, 'normal') || null;
     if (!artPath) return svg;
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    // altは実際に表示する絵（火災絵か通常絵か）に合わせる。読み込み失敗時は
+    // altは実際に表示する絵（火災絵・潜行絵・通常絵）に合わせる。読み込み失敗時は
     // 隠してある現行SVGへ戻し、イラスト注記も一緒に隠す（図鑑側と揃える）。
     // なお内包WebPだけの破損は外側SVGの固有幅が naturalWidth になるため
     // ここでは検知できない。内包データの整合は生成ツールの検証で担保する。
     const fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
       + `var c=this.parentNode.nextElementSibling;if(c&&c.classList.contains('enc-art-caption'))c.style.display='none';`;
-    const artSize = artManifest?.size?.('ship', classKey, !!firePath);
+    const artSize = artManifest?.size?.('ship', classKey, artVariant);
     const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
     return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"${sizeAttrs}`
-      + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : ''}" loading="lazy" decoding="async"`
+      + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : submergedPath ? '（潜航中）' : ''}" loading="lazy" decoding="async"`
       + ` onerror="${fail}" onload="if(!this.naturalWidth){${fail}}">`
       + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`
       + `<div class="enc-art-caption">イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります。</div>`;
@@ -723,7 +734,7 @@
 
     $('modal-ship-body').innerHTML =
       `<div class="hull-diagram"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div>` +
-      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '', st, { year: battleState.eraYear })}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
+      `<div class="ship-silhouette-wrap">${buildShipDetailArt(st.role === 'CS' ? 'cs' : st.layout, ship, st.className || '', st, { year: battleState.eraYear, subDepth: fleet?.subDepth, dockedBaseId: fleet?.dockedBaseId || null })}${buildShipListSvg(st.role === 'CS' ? 'cs' : st.layout, st, ship.classKey || '')}</div><div class="hull-caption">予備浮力: <b>${st.remainingBuoyancy}/${st.maxBuoyancy}</b>（0で沈没）</div>` +
       `<div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>` +
       `<div class="spec-grid"><div><b>状態:</b> <span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}">${st.condition}</span></div><div><b>速力:</b> ${st.isSub ? `水上${st.maxKt}kt / 潜航${st.subCruiseKt}kt` : `${st.maxKt}kt`}</div>` +
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +

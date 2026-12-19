@@ -134,8 +134,9 @@ try {
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null
-      && Object.keys(manifest.ship).length === 9
+      && Object.keys(manifest.ship).length === 10
       && Object.keys(manifest.shipFire).length === 9
+      && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 0
       && Object.keys(manifest.ground).length === 3);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
@@ -163,13 +164,14 @@ try {
       && manifest.size('air', 'jp_14cm_coastal', false) === null
       && manifest.size('ground', '__proto__', false) === null
       && manifest.size('shipFire', 'lsv_shinshumaru', false) === null);
-    const diskKeys = { ship: [], shipFire: [], air: [], ground: [] };
+    const diskKeys = { ship: [], shipFire: [], shipSubmerged: [], air: [], ground: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
       (fs.existsSync(dir) ? fs.readdirSync(dir) : []).forEach((name) => {
         if (!name.endsWith('.svg')) return;
         const key = name.slice(0, -4);
-        if (key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
+        if (key.endsWith('_submerged')) diskKeys.shipSubmerged.push(key.slice(0, -'_submerged'.length));
+        else if (key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
         else diskKeys[kind].push(key);
       });
     });
@@ -180,9 +182,12 @@ try {
     check('兵器イラスト: manifestと画像ファイルが一致し全キーがカタログに実在（再生成漏れ検出）',
       sameSet(diskKeys.ship, Object.keys(manifest.ship))
       && sameSet(diskKeys.shipFire, Object.keys(manifest.shipFire))
+      && sameSet(diskKeys.shipSubmerged, Object.keys(manifest.shipSubmerged))
       && sameSet(diskKeys.air, Object.keys(manifest.air))
       && sameSet(diskKeys.ground, Object.keys(manifest.ground))
       && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
+      && diskKeys.shipSubmerged.every((k) => diskKeys.ship.includes(k)
+        && catalogOf.ship[k]?.role === 'SS')
       && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => catalogOf[kind][k]))
       // manifestの寸法・内容ハッシュと実ファイル（内包WebP）の一致まで見る
       // （manifest手編集・再生成漏れでキャッシュバスティングが静かに
@@ -202,6 +207,15 @@ try {
         const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
         if (!m) return false;
         const entry = manifest.shipFire[k];
+        const hash = require('crypto').createHash('sha256')
+          .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
+        return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
+      })
+      && diskKeys.shipSubmerged.every((k) => {
+        const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', 'ship', `${k}_submerged.svg`), 'utf8');
+        const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1280" height="480" viewBox="0 0 1280 480"><image width="1280" height="480" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
+        if (!m) return false;
+        const entry = manifest.shipSubmerged[k];
         const hash = require('crypto').createHash('sha256')
           .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
         return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
@@ -274,6 +288,17 @@ try {
       && manifest.path('ship', 'ao_high_speed', true).startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
       && manifest.path('ship', 'ao_tl1', false) === null
       && manifest.path('ship', 'ao_tl2', false) === null);
+    // L型潜水艦登録: 図鑑は通常絵のみ（潜行絵・火災絵は出さない）
+    const lTypeHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'l_type_ss'));
+    check('兵器イラスト: L型潜水艦は図鑑で通常絵のみ、潜行絵は艦艇詳細専用',
+      lTypeHtml.includes('src="assets/weapon-art/ship/l_type_ss.svg?v=')
+      && !lTypeHtml.includes('l_type_ss_submerged.svg')
+      && !lTypeHtml.includes('l_type_ss_fire.svg')
+      && lTypeHtml.includes('L型潜水艦')
+      && manifest.path('ship', 'l_type_ss', 'submerged')
+        .startsWith('assets/weapon-art/ship/l_type_ss_submerged.svg?v=')
+      && manifest.path('ship', 'l_type_ss', 'fire') === null
+      && manifest.path('ship', 'ro_boat_ss', 'submerged') === null);
     // 高速タンカー監査回帰: 「神国丸・東亜丸級」は存在しない級のため川崎型へ是正。
     // 巡航16kt、初期武装は神国丸1941年例（15cm砲・7.6cm高角砲・7.7mm機銃、爆雷なし）。
     // 派生の速吸・神威・知床・能登呂が基底の武装を誤継承しないこと
@@ -356,7 +381,7 @@ try {
         .includes('駆逐艦萩風の魚雷で処分'));
     // 加賀監査回帰: 龍驤の時期表記・掲載年1936、蒼龍は電探なし（飛鷹は明示）、
     // 加賀改装後は常用72機基準、manifest全ハッシュ相異なる・WebP原本一致
-    const allHashes = ['ship', 'shipFire', 'air', 'ground']
+    const allHashes = ['ship', 'shipFire', 'shipSubmerged', 'air', 'ground']
       .flatMap((kind) => Object.values(manifest[kind]).map((e) => e[2]));
     const webpMatches = ['ship', 'air', 'ground'].every((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
@@ -380,7 +405,8 @@ try {
       ...Object.keys(manifest.ground).map((k) => ['ground', k])].every(([kind, key]) => {
       const html = enc.detailHtml(all.find((e) => e.kind === kind && e.key === key));
       return html.includes(`src="assets/weapon-art/${kind}/${key}.svg?v=`)
-        && !html.includes(`${key}_fire.svg`);
+        && !html.includes(`${key}_fire.svg`)
+        && !html.includes(`${key}_submerged.svg`);
     });
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
