@@ -1017,50 +1017,127 @@
   // strategic-world を読まないため、両ページ共通のここに置く）。冪等。
   // 艦名は書き換えない（艦隊内検索キーであり、改名は同名衝突の原因になる）。
   const REMOVED_SHIP_CLASS_MIGRATIONS = { chogei_as: 'jingei_as' };
+  // 壊れたセーブ（ships非配列・partsにnull等）でも移行が例外を投げて
+  // 読込全体を失敗させないよう、容器はすべて配列ガードを通す。
+  const migArray = (v) => (Array.isArray(v) ? v : []);
+  const migObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  function migEachShip(st, fn) {
+    const visitFleet = (f) => {
+      if (!migObject(f)) return;
+      migArray(f.ships).forEach((sh) => { if (migObject(sh)) fn(sh, f.owner); });
+    };
+    migArray(st.fleets).forEach(visitFleet);
+    migArray(st.withdrawnFleets).forEach(visitFleet);
+    migArray(st.pendingReinforcements).forEach((r) => visitFleet(migObject(r)?.fleet));
+  }
+  // 変換先諸元へ吸収される汎用改装を mods/refits/fieldMods から除去する。
+  function migStripMods(sh, keys) {
+    ['mods', 'refits', 'fieldMods'].forEach((k) => {
+      if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) => !keys.includes(m));
+    });
+  }
+  // 移行で無効になる工事の取消。支払い記録があれば全額返還する
+  // （制度側の都合による取消のため進捗逓減はしない。冪等: 工事は消える）。
+  function migCancelRefitJob(st, sh, owner) {
+    const job = migObject(sh.refitJob);
+    if (!job) { sh.refitJob = null; return; }
+    const base = migArray(st.bases).find((b) => migObject(b) && b.id === job.baseId);
+    if (base && migObject(job.paidCost)) {
+      Object.entries(job.paidCost).forEach(([k, v]) => {
+        if (Number.isFinite(v) && v > 0 && typeof base[k] === 'number') base[k] += v;
+      });
+    }
+    const paidBy = job.paidBy || owner;
+    if (st.historical && paidBy && Number.isFinite(job.paidSkilled) && job.paidSkilled > 0) {
+      global.SolomonHistorical?.refundManpower?.(st, paidBy, { skilled: job.paidSkilled });
+    }
+    sh.refitJob = null;
+  }
+  // 艦級変換時に旧艦級の電探装備値（equipment・艦個別上書き）を消し、
+  // 変換先諸元の電探へ寄せる（古い値に固定されるのを防ぐ）。
+  function migClearRadarOverride(sh) {
+    delete sh.surfaceRadarNm;
+    delete sh.airRadarNm;
+    if (migObject(sh.equipment)) {
+      delete sh.equipment.surfaceRadar;
+      delete sh.equipment.airRadar;
+    }
+  }
   // 大和型3時期化（2026-12-20）の旧セーブ移行。旧仕様で1944年型対空機銃
   // 増設（aa_1944）を施工済みの大和型は、1944年改装後艦級へ変換し、
-  // aa_1944 を外して二重計上を防ぐ。未施工艦は新造時仕様のまま残し、
-  // 改装はプレイヤーの選択とする。aa_1944 工事中の艦は工事を
-  // 対空兵装大改装へ読み替える。冪等（変換後は再判定に掛からない）。
+  // 変換先諸元に吸収される aa_1943/aa_1944 を外して二重計上を防ぐ。
+  // 未施工艦は新造時仕様のまま残し、改装はプレイヤーの選択とする。
+  // aa_1944 工事中の艦は工事を対空兵装大改装へ読み替える。
+  // 信濃型・大鳳型・雲龍型は就役時から後期対空諸元を持つため、旧セーブに
+  // 残る aa_1944（施工済み・工事中とも）を除去／取消する。
+  // 冪等（変換・除去後は再判定に掛からない）。
   function migrateYamatoArmamentStages(st) {
-    if (!st || typeof st !== 'object') return st;
+    if (!migObject(st)) return st;
     // 戦略読込では eraYear 正規化より前に走るため、文字列・欠落に耐える
     const eraYear = Number(st.eraYear);
-    if (!Number.isFinite(eraYear) || eraYear < 1944) return st;
+    const canConvert = Number.isFinite(eraYear) && eraYear >= 1944;
     const converted = [];
     const migrateShip = (sh, owner) => {
-      if (!sh || sh.classKey !== 'yamato_bb') return;
+      const jobKey = migObject(sh.refitJob)?.presetKey;
+      if (['shinano_cv', 'taiho_cv', 'unryu_cv'].includes(sh.classKey)) {
+        migStripMods(sh, ['aa_1944']);
+        if (jobKey === 'aa_1944') migCancelRefitJob(st, sh, owner);
+        return;
+      }
+      if (['yamato_1944_bb', 'yamato_1945_bb'].includes(sh.classKey)) {
+        migStripMods(sh, ['aa_1943', 'aa_1944']);
+        // すでに到達済みの時期への変換工事は無効（完了時にdeltaが二重計上される）
+        if (['aa_1943', 'aa_1944'].includes(jobKey)
+          || (sh.classKey === 'yamato_1944_bb' && jobKey === 'yamato_aa_refit_1944')
+          || (sh.classKey === 'yamato_1945_bb'
+            && ['yamato_aa_refit_1944', 'yamato_final_refit_1945'].includes(jobKey))) {
+          migCancelRefitJob(st, sh, owner);
+        }
+        return;
+      }
+      if (sh.classKey !== 'yamato_bb' || !canConvert) return;
       const mods = ['mods', 'refits', 'fieldMods']
-        .flatMap((k) => (Array.isArray(sh[k]) ? sh[k] : []));
-      if (sh.refitJob?.presetKey === 'aa_1944') {
-        sh.refitJob = { ...sh.refitJob, presetKey: 'yamato_aa_refit_1944', label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・電探装備）' };
+        .flatMap((k) => migArray(sh[k]));
+      if (jobKey === 'aa_1944' && !mods.includes('aa_1944')) {
+        sh.refitJob = { ...sh.refitJob, presetKey: 'yamato_aa_refit_1944', label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・13号電探追加）' };
         return;
       }
       if (!mods.includes('aa_1944')) return;
       sh.classKey = 'yamato_1944_bb';
       converted.push({ owner, name: sh.name });
-      ['mods', 'refits', 'fieldMods'].forEach((k) => {
-        if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) => m !== 'aa_1944');
-      });
+      migStripMods(sh, ['aa_1943', 'aa_1944']);
+      migClearRadarOverride(sh);
+      // 変換と同時に残る時期変換工事は無効化する（空母化工事は変換先からも有効）
+      if (['aa_1943', 'aa_1944', 'yamato_aa_refit_1944'].includes(jobKey)) {
+        migCancelRefitJob(st, sh, owner);
+      }
       if (Array.isArray(sh.parts)) {
         const labels = global.SolomonShips?.SHIP_CLASSES?.yamato_1944_bb?.weaponLabels || {};
-        sh.parts.forEach((part) => { if (labels[part.id]) part.label = labels[part.id]; });
+        // 差分保存区画（typeなし）に label を付けると読込側の差分判定を
+        // 壊すため、typeのある完全形式の区画にだけ付ける
+        sh.parts.forEach((part) => {
+          if (migObject(part) && part.type !== undefined && labels[part.id]) part.label = labels[part.id];
+        });
       }
     };
-    (st.fleets || []).forEach((f) => (f?.ships || []).forEach((sh) => migrateShip(sh, f?.owner)));
-    (st.withdrawnFleets || []).forEach((f) => (f?.ships || []).forEach((sh) => migrateShip(sh, f?.owner)));
-    (st.pendingReinforcements || []).forEach((r) => (r?.fleet?.ships || [])
-      .forEach((sh) => migrateShip(sh, r?.fleet?.owner)));
+    migEachShip(st, migrateShip);
     // 戦闘前スナップショット（所有|艦名|艦級|連番）も変換艦に合わせて
-    // 再構築し、突き合わせで生きている艦が沈没と誤判定されないようにする
-    if (converted.length && st.beforeSnapshot?.ships
-      && typeof st.beforeSnapshot.ships === 'object') {
+    // 再構築し、突き合わせで生きている艦が沈没と誤判定されないようにする。
+    // 同名艦が複数いる場合は変換した隻数分だけ出現順に書き換える。
+    const snapShips = migObject(st.beforeSnapshot)?.ships;
+    if (converted.length && migObject(snapShips)) {
+      const pending = {};
+      converted.forEach((c) => {
+        const k = `${c.owner}|${c.name}`;
+        pending[k] = (pending[k] || 0) + 1;
+      });
       const rebuilt = {}, counts = {};
-      Object.values(st.beforeSnapshot.ships).forEach((v) => {
-        if (!v || typeof v !== 'object') return;
-        if (v.classKey === 'yamato_bb'
-          && converted.some((c) => c.owner === v.owner && c.name === v.name)) {
+      Object.values(snapShips).forEach((v) => {
+        if (!migObject(v)) return;
+        const k = `${v.owner}|${v.name}`;
+        if (v.classKey === 'yamato_bb' && pending[k] > 0) {
           v.classKey = 'yamato_1944_bb';
+          pending[k] -= 1;
         }
         const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
         const occ = counts[base] || 0; counts[base] = occ + 1;
@@ -1072,34 +1149,28 @@
   }
   function migrateRemovedShipClasses(st) {
     migrateYamatoArmamentStages(st);
-    if (!st || typeof st !== 'object') return st;
+    if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
-    const migrateFleet = (f) => {
-      (f?.ships || []).forEach((sh) => {
-        if (sh && mig[sh.classKey]) sh.classKey = mig[sh.classKey];
-      });
-    };
-    (st.fleets || []).forEach(migrateFleet);
-    (st.withdrawnFleets || []).forEach(migrateFleet);
-    (st.pendingReinforcements || []).forEach((r) => migrateFleet(r?.fleet));
-    (st.sunkShipRecords || []).forEach((r) => {
-      if (r?.ship && mig[r.ship.classKey]) r.ship.classKey = mig[r.ship.classKey];
+    migEachShip(st, (sh) => { if (mig[sh.classKey]) sh.classKey = mig[sh.classKey]; });
+    migArray(st.sunkShipRecords).forEach((r) => {
+      const ship = migObject(migObject(r)?.ship);
+      if (ship && mig[ship.classKey]) ship.classKey = mig[ship.classKey];
     });
-    (st.buildQueue || []).forEach((q) => {
-      if (q && mig[q.classKey]) q.classKey = mig[q.classKey];
+    migArray(st.buildQueue).forEach((q) => {
+      if (migObject(q) && mig[q.classKey]) q.classKey = mig[q.classKey];
     });
-    (st.ukOffmap?.queue || []).forEach((q) => {
-      if (q && mig[q.classKey]) q.classKey = mig[q.classKey];
+    migArray(migObject(st.ukOffmap)?.queue).forEach((q) => {
+      if (migObject(q) && mig[q.classKey]) q.classKey = mig[q.classKey];
     });
     // 上限台帳の合算: 合算しないと沈んだ長鯨の枠が復活して生涯3隻目が
     // 建造できてしまう。両キーとも欠落した旧セーブではキーを作らず、
     // 種付け（保有実数からの初期化）に委ねる。片方だけある場合は
     // 合算値と保有実数の大きい方を取る（欠けた側の生存艦分を補う）。
-    const ledger = st.limitedUnitLedger;
-    if (ledger && typeof ledger === 'object' && !Array.isArray(ledger)) {
+    const ledger = migObject(st.limitedUnitLedger);
+    if (ledger) {
       const finite = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
       Object.entries(ledger).forEach(([side, sideLedger]) => {
-        if (!sideLedger || typeof sideLedger !== 'object') return;
+        if (!migObject(sideLedger)) return;
         Object.entries(mig).forEach(([oldKey, newKey]) => {
           const ok = `ship:${oldKey}`, nk = `ship:${newKey}`;
           const hasOld = Object.prototype.hasOwnProperty.call(sideLedger, ok);
@@ -1107,8 +1178,9 @@
           if (!hasOld && !hasNew) return;
           // 保有実数は艦隊のみで数える（撤退・増援容器は戦略セーブに無く、
           // 含めると移行2回目で台帳が膨らんで冪等性が壊れる）。
-          const holdings = (st.fleets || []).reduce((n, f) => n
-            + (f?.owner === side ? (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === newKey).length : 0), 0);
+          const holdings = migArray(st.fleets).reduce((n, f) => n
+            + (migObject(f)?.owner === side
+              ? migArray(f.ships).filter((sh) => migObject(sh) && !sh.sunk && sh.classKey === newKey).length : 0), 0);
           // 両キーともある台帳は合算が正本（保有実数で上書きしない）。
           // 片側欠落時だけ、欠けた側の生存艦分を保有実数で補う。
           sideLedger[nk] = (hasOld && hasNew)
@@ -1119,18 +1191,19 @@
       });
     }
     // 識別図譜の合算（識別レベルは最大、ノートは和集合）
-    if (st.intelCatalog && typeof st.intelCatalog === 'object') {
-      Object.values(st.intelCatalog).forEach((obs) => {
-        const ships = obs?.ships;
-        if (!ships || typeof ships !== 'object') return;
+    const intelCatalog = migObject(st.intelCatalog);
+    if (intelCatalog) {
+      Object.values(intelCatalog).forEach((obs) => {
+        const ships = migObject(migObject(obs)?.ships);
+        if (!ships) return;
         Object.entries(mig).forEach(([oldKey, newKey]) => {
           if (!(oldKey in ships)) return;
-          const oldV = ships[oldKey] || {}, cur = ships[newKey] || { lv: 0, notes: [] };
+          const oldV = migObject(ships[oldKey]) || {}, cur = migObject(ships[newKey]) || { lv: 0, notes: [] };
           ships[newKey] = {
             lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
             notes: Array.from(new Set([
-              ...(Array.isArray(cur.notes) ? cur.notes : []),
-              ...(Array.isArray(oldV.notes) ? oldV.notes : [])
+              ...migArray(cur.notes),
+              ...migArray(oldV.notes)
             ]))
           };
           delete ships[oldKey];
@@ -1139,10 +1212,11 @@
     }
     // 作戦報告の戦闘前スナップショット: キー文字列（所有|艦名|艦級|連番）も
     // 含めて再構築し、突き合わせで沈没誤判定が出ないようにする
-    if (st.beforeSnapshot?.ships && typeof st.beforeSnapshot.ships === 'object') {
+    const snapShips = migObject(st.beforeSnapshot)?.ships;
+    if (migObject(snapShips)) {
       const rebuilt = {}, counts = {};
-      Object.values(st.beforeSnapshot.ships).forEach((v) => {
-        if (!v || typeof v !== 'object') return;
+      Object.values(snapShips).forEach((v) => {
+        if (!migObject(v)) return;
         if (mig[v.classKey]) v.classKey = mig[v.classKey];
         const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
         const occ = counts[base] || 0; counts[base] = occ + 1;
@@ -1152,7 +1226,6 @@
     }
     return st;
   }
-
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();

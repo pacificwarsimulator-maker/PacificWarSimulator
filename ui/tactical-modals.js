@@ -821,8 +821,13 @@
       const refitConvertMap = {};
       Object.values(shipApi.REFIT_PRESETS || {}).forEach((p) => {
         // 同じ改装前から複数経路がある場合（大和型の対空改装と空母化）は
-        // 先に定義された経路を正とし、時期の連鎖で二重掲載を防ぐ
+        // 先に定義された経路を正とし、同一艦種の時期連鎖で二重掲載を防ぐ。
+        // 艦種が変わる変換（大和型→信濃型の空母化等）は対象から外す
+        // （連鎖の末端が別艦種だと、時期艦級が全て図譜から消えてしまう）。
         Object.entries(p.convertMap || {}).forEach(([from, to]) => {
+          const fromRole = shipApi.SHIP_CLASSES[from]?.role;
+          const toRole = shipApi.SHIP_CLASSES[to]?.role;
+          if (fromRole && toRole && fromRole !== toRole) return;
           if (!(from in refitConvertMap)) refitConvertMap[from] = to;
         });
       });

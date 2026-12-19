@@ -399,7 +399,7 @@ try {
         && pCv.convertMap.yamato_bb === 'shinano_cv' && pCv.convertMap.yamato_1945_bb === 'shinano_cv'
         && y1.refitOptions.includes('yamato_aa_refit_1944') && y2.refitOptions.includes('yamato_final_refit_1945')
         && !y1.refitOptions.includes('yamato_final_refit_1945'));
-      check('大和型建造: 上限なし・名目540日（実効約1404日）・費用1600/1400/2400で超大和未満',
+      check('大和型建造: 上限なし・名目540日（1937年状態の実工期2066日）・費用1600/1400/2400で超大和未満',
         !world.limitedCapOf('ship', 'yamato_bb')
         && y1.build.buildDays === 540 && Math.round(y1.build.buildDays * 2.6) === 1404
         && JSON.stringify(y1.build.cost) === '[1600,1400,2400]'
@@ -497,12 +497,235 @@ try {
       // 歴史改装判断: 大和・武蔵1944年、大和1945年
       const histY = globalThis.SolomonHistorical;
       const decY = histY.DECISIONS;
-      check('大和型3時期: 歴史改装判断（大和1944・武蔵1944・大和1945）が定義済み',
+      check('大和型3時期: 歴史改装判断（大和1944・武蔵1944・大和1944年11月）が定義済み',
         decY.refit_yamato_1944?.shipName === '大和' && decY.refit_yamato_1944.year === 1944
         && decY.refit_yamato_1944.presetKey === 'yamato_aa_refit_1944'
         && decY.refit_musashi_1944?.shipName === '武蔵' && decY.refit_musashi_1944.year === 1944
-        && decY.refit_yamato_1945?.shipName === '大和' && decY.refit_yamato_1945.year === 1945
+        && decY.refit_yamato_1945?.shipName === '大和' && decY.refit_yamato_1945.year === 1944
+        && decY.refit_yamato_1945.month === 11
         && decY.refit_yamato_1945.fromClass === 'yamato_1944_bb');
+      // 監査修正（2026-12-20）: 欠陥1〜19の回帰
+      const richBase = (b) => { b.iron = 999999; b.cement = 999999; b.ammo = 999999; b.heavyOil = 999999; return b; };
+      const mkShipY = (name, classKey, extra = {}) => {
+        const sh = { name, classKey, sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {}, ...extra };
+        ships.ensureShipState(sh); return sh;
+      };
+      // 1: 損傷武器区画のある旧セーブ読込で区画が1個だけにならない
+      {
+        const st = mkYState(1944);
+        const sh = mkShipY('大和', 'yamato_bb', { mods: ['aa_1944'], refits: ['aa_1944'] });
+        sh.parts.find((p) => p.id === 'sec_p').hp = 40;
+        dockYamato(st, sh);
+        const loaded = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+        const ly = loaded.fleets.find((f) => f.id === 'yf_大和').ships[0];
+        check('監査1: 損傷区画あり旧セーブ移行で区画再生成・損傷引継ぎ・②化',
+          ly.classKey === 'yamato_1944_bb' && ly.parts.length > 10
+          && ly.parts.find((p) => p.id === 'sec_p').hp === 40
+          && ly.parts.find((p) => p.id === 'sec_p').label.includes('25mm機銃群'),
+          JSON.stringify([ly.classKey, ly.parts.length]));
+      }
+      // 2: 信濃型の並行工事（同時空母化／空母化中の新造起工／完了競合／竣工競合）
+      {
+        const st = mkYState(1944); const yoko = richBase(yBaseOf(st));
+        const a = mkShipY('大和', 'yamato_bb'); const b = mkShipY('武蔵', 'yamato_bb');
+        dockYamato(st, a); dockYamato(st, b);
+        const r1 = econY.startShipRefit(a, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const r2 = econY.startShipRefit(b, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const rBuild = econY.startShipConstruction(st, yoko, 'shinano_cv', '', null);
+        check('監査2: 空母化並行・空母化中の信濃型新造は上限で不可（工事中も数える）',
+          r1.ok && !r2.ok && !rBuild.ok
+          && world.countLimitedHoldings(st, null, 'ship', 'shinano_cv', true) === 1
+          && world.limitedCapRoom(st, 'JP', 'ship', 'shinano_cv') === 0,
+          JSON.stringify([r1.ok, r2.reason, rBuild.reason]));
+        // 旧セーブ等で両方工事中でも完了は1隻だけ（先着優先）
+        b.refitJob = { presetKey: 'yamato_carrier_conversion', label: '空母化', kind: 'refit', daysLeft: 1, totalDays: 900, baseId: 'yokosuka' };
+        a.refitJob.daysLeft = 1;
+        api.processStrategicTurn(st);
+        check('監査2: 空母化完了競合でも信濃型は1隻だけ',
+          [a, b].filter((s) => s.classKey === 'shinano_cv').length === 1 && a.classKey === 'shinano_cv',
+          JSON.stringify([a.classKey, b.classKey]));
+        // 新造竣工競合: 信濃型既存＋信濃型建造ジョブ完了でも2隻目にならない
+        const stB = mkYState(1944); richBase(yBaseOf(stB));
+        dockYamato(stB, mkShipY('信濃', 'shinano_cv'));
+        stB.buildQueue.push({ id: 'audit_shinano', baseId: 'yokosuka', owner: 'JP', classKey: 'shinano_cv',
+          shipName: '信濃2号', daysLeft: 1, totalDays: 1, paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 } });
+        api.processStrategicTurn(stB);
+        const shinanos = stB.fleets.flatMap((f) => f.ships || []).filter((s) => s.classKey === 'shinano_cv' && !s.sunk);
+        check('監査2: 信濃型新造竣工時も上限再判定で2隻目にならない', shinanos.length === 1,
+          JSON.stringify(shinanos.map((s) => s.name)));
+      }
+      // 3: 大和型1・2番艦の命名と歴史判断の到達・誤爆防止
+      {
+        const st = mkYState(1937);
+        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        histY.ensureHistoricalSystems(st);
+        const yoko = richBase(yBaseOf(st));
+        const b1 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
+        const b2 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
+        check('監査3: 大和型1・2番艦は大和・武蔵と命名（1937年状態の実工期2066日）',
+          b1.ok && b1.job.shipName === '大和' && b1.job.daysLeft === 2066
+          && b2.ok && b2.job.shipName === '武蔵',
+          JSON.stringify([b1.job?.shipName, b1.job?.daysLeft, b2.job?.shipName, b2.reason]));
+        // 判断対象: 日本所属・艦名・艦級の三点一致のみ
+        const stD = mkYState(1944); stD.eraMonth = 3; histY.ensureHistoricalSystems(stD);
+        const foreign = mkShipY('大和', 'yamato_bb');
+        stD.fleets.push({ id: 'yf_foreign', owner: 'US', short: 'US', dockedBaseId: 'yokosuka', ships: [foreign] });
+        const rForeign = histY.applyDecision(stD, 'refit_yamato_1944', true, []);
+        delete stD.historical.decisionsDone.refit_yamato_1944; // 対象不在skipを戻して本命を試す
+        const jpYamato = mkShipY('大和', 'yamato_bb'); dockYamato(stD, jpYamato);
+        const logsD = [];
+        const rJp = histY.applyDecision(stD, 'refit_yamato_1944', true, logsD);
+        check('監査3: 歴史改装判断は同名他国艦で誤爆せず日本艦大和に着工する',
+          !foreign.refitJob && rJp.ok && jpYamato.refitJob?.presetKey === 'yamato_aa_refit_1944',
+          JSON.stringify([rForeign, rJp, logsD]));
+      }
+      // 4・8・12: 後期空母のaa_1944除去＋工事取消返還、aa_1943吸収、電探整理
+      {
+        const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+          fleets: [{ id: 'f', owner: 'JP', ships: [
+            { name: '信濃', classKey: 'shinano_cv', mods: ['aa_1944'], refits: ['aa_1944'], fieldMods: ['aa_1944'], parts: [] },
+            { name: '大鳳', classKey: 'taiho_cv', mods: ['aa_1944'], parts: [],
+              refitJob: { presetKey: 'aa_1944', label: 'x', daysLeft: 5, baseId: 'yokosuka',
+                paidCost: { iron: 100, cement: 80, ammo: 80, skilled: 350 }, paidBy: 'JP' } },
+            { name: '雲龍', classKey: 'unryu_cv', mods: ['aa_1943', 'aa_1944'], parts: [] },
+            { name: '大和', classKey: 'yamato_bb', mods: ['aa_1943', 'aa_1944'], refits: ['aa_1943', 'aa_1944'],
+              equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99, airRadarNm: 99,
+              parts: [{ id: 'sec_p', hp: 40, fire: 0, flood: 0, submerged: false }] }] }] };
+        api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+        const ms = mig.fleets[0].ships;
+        check('監査4/8/12: 信濃・大鳳・雲龍のaa_1944除去と工事取消返還、大和②はaa34で電探諸元通り',
+          ms.slice(0, 3).every((s) => !s.mods.includes('aa_1944') && !(s.refits || []).includes('aa_1944'))
+          && !ms[1].refitJob && mig.bases[0].iron === 100 && mig.bases[0].cement === 80
+          && ms[3].classKey === 'yamato_1944_bb' && ms[3].mods.length === 0
+          && ships.getShipEffectiveStats(ms[3]).aa === 34
+          && ships.getShipEffectiveStats(ms[3]).surfaceRadarNm === 14
+          && ms[3].parts[0].label === undefined,
+          JSON.stringify(ms.map((s) => [s.classKey, s.mods])));
+        // 変換完了時も吸収される汎用改装と電探装備値を残さない
+        const st = mkYState(1945); richBase(yBaseOf(st));
+        const sh = mkShipY('大和', 'yamato_1944_bb', { mods: ['aa_1943', 'aa_1944'],
+          equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99 });
+        dockYamato(st, sh);
+        sh.refitJob = { presetKey: 'yamato_final_refit_1945', label: '最終', kind: 'refit', daysLeft: 1, totalDays: 45, baseId: 'yokosuka' };
+        api.processStrategicTurn(st);
+        check('監査8/12: ③変換完了でaa_1943/aa_1944と旧電探値が残らずaa38・電探16/45',
+          sh.classKey === 'yamato_1945_bb' && sh.mods.length === 0
+          && ships.getShipEffectiveStats(sh).aa === 38
+          && ships.getShipEffectiveStats(sh).surfaceRadarNm === 16
+          && ships.getShipEffectiveStats(sh).airRadarNm === 45,
+          JSON.stringify([sh.classKey, sh.mods, ships.getShipEffectiveStats(sh)]));
+      }
+      // 6: 戦術抽出スナップショットが移行後艦隊と対応（同名艦複数）
+      {
+        const st = mkYState(1944);
+        const a1 = mkShipY('大和', 'yamato_bb', { mods: ['aa_1944'], refits: ['aa_1944'] });
+        const a2 = mkShipY('大和', 'yamato_bb');
+        const us = mkShipY('アイオワ', 'iowa_bb');
+        st.fleets.push({ id: 'tfA', owner: 'JP', short: 'A', lat: 30, lon: 130, ships: [a1, a2], waypoints: [] },
+          { id: 'tfB', owner: 'US', short: 'B', lat: 30.1, lon: 130.1, ships: [us], waypoints: [] });
+        const tac = globalThis.SolomonTacticalTransition.extractEncounter(st,
+          { fleetIds: ['tfA', 'tfB'], baseIds: [], lat: 30, lon: 130 });
+        const keys = Object.keys(tac.beforeSnapshot.ships);
+        check('監査6: 戦術抽出スナップショットは移行後の艦級・同名連番で対応する',
+          keys.includes('JP|大和|yamato_1944_bb|0') && keys.includes('JP|大和|yamato_bb|0')
+          && tac.fleets.flatMap((f) => f.ships).filter((s) => s.name === '大和').length === 2,
+          JSON.stringify(keys));
+      }
+      // 7: 壊れたセーブでも移行が例外を投げない
+      {
+        let okBroken = true; let errBroken = '';
+        try {
+          api.migrateRemovedShipClasses({ eraYear: 1944, fleets: 'x', bases: [{ id: 'yokosuka' }],
+            buildQueue: {}, sunkShipRecords: [null, { classKey: 'chogei_as' }],
+            limitedCapLedger: { JP: { ship: 'x' } }, intelCatalog: 'x', beforeSnapshot: { ships: 'x' } });
+          api.migrateRemovedShipClasses({ eraYear: 1944,
+            fleets: [null, { id: 'f', owner: 'JP', ships: 'x' },
+              { id: 'g', owner: 'JP', ships: [null, { name: '大和', classKey: 'yamato_bb', mods: 'x', parts: [null, 42] }] }],
+            withdrawnFleets: [{ ships: [{ name: 'x', classKey: 'shinano_cv', mods: ['aa_1944'] }] }],
+            pendingReinforcements: 'x', bases: 'x' });
+          api.migrateRemovedShipClasses(null);
+          api.migrateRemovedShipClasses('broken');
+        } catch (e) { okBroken = false; errBroken = e.stack; }
+        check('監査7: 壊れたセーブ（非配列容器・null区画等）で移行が落ちない', okBroken, errBroken);
+      }
+      // 9・10: 見積もり（費用・実工期・条件・不可理由）と同盟国港の判定基準
+      {
+        const st = mkYState(1944); histY.ensureHistoricalSystems(st);
+        const kure = richBase(st.bases.find((b) => b.id === 'kure'));
+        const ar = mkShipY('明石', 'akashi_ar'); const sh = mkShipY('大和', 'yamato_bb');
+        st.fleets.push({ id: 'yf_ar', owner: 'JP', short: 'AR', dockedBaseId: 'kure', ships: [ar, sh] });
+        const q44 = econY.quoteShipRefit(sh, 'yamato_aa_refit_1944', kure, st, { ownerSide: 'JP' });
+        const qCv = econY.quoteShipRefit(sh, 'yamato_carrier_conversion', kure, st, { ownerSide: 'JP' });
+        check('監査9: 見積もりは工作艦短縮の実工期67日・費用・条件を返し、空母化は短縮なし900日',
+          q44.ok && q44.days === 67 && q44.assistedByRepairShip
+          && q44.cost.iron === 240 && q44.requirements.some((r) => r.includes('1944年以降'))
+          && qCv.ok && qCv.days === 900 && !qCv.assistedByRepairShip
+          && qCv.requirements.some((r) => r.includes('造船工廠必須'))
+          && qCv.requirements.some((r) => r.includes('生涯1隻')),
+          JSON.stringify([q44, qCv]));
+        const ally = richBase(st.bases.find((b) => b.owner === 'MAN' && b.isPort !== false));
+        ally.portLv = 5;
+        const sh2 = mkShipY('武蔵', 'yamato_bb');
+        st.fleets.push({ id: 'yf_ally', owner: 'JP', short: '同盟港', dockedBaseId: ally.id, ships: [sh2] });
+        const ironBefore = ally.iron; const skilledBefore = st.historical.mobilization.JP.skilled;
+        const rAlly = econY.startShipRefit(sh2, 'yamato_aa_refit_1944', ally, st, { ownerSide: 'JP' });
+        check('監査10: 同盟国港でも技術・熟練工は所属国、資材は拠点在庫で判定・消費する',
+          rAlly.ok && ironBefore - ally.iron === 240
+          && skilledBefore - st.historical.mobilization.JP.skilled === 900,
+          JSON.stringify([rAlly, ally.id]));
+      }
+      // 11: 工廠必須工事は条件を外れると停止し、回復で再開する（艦隊統合経路含む）
+      {
+        const st = mkYState(1944); const yoko = richBase(yBaseOf(st));
+        const sh = mkShipY('大和', 'yamato_bb'); dockYamato(st, sh);
+        econY.startShipRefit(sh, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const small = st.bases.find((b) => b.owner === 'JP' && b.isPort !== false && !b.isDockyard && (b.portLv || 0) > 0);
+        const fleet = st.fleets.find((f) => f.id === 'yf_大和');
+        fleet.dockedBaseId = small.id; fleet.lat = small.lat; fleet.lon = small.lon;
+        const resStop = api.processStrategicTurn(st);
+        const stopped = sh.refitJob.daysLeft === 900 && sh.refitJob.pausedNoDockyard === true
+          && resStop.logs.some((l) => l.includes('造船工廠へ入港するまで進みません'));
+        fleet.dockedBaseId = 'yokosuka'; fleet.lat = yoko.lat; fleet.lon = yoko.lon;
+        const resResume = api.processStrategicTurn(st);
+        check('監査11: 空母化は工廠条件を外れると停止＋ログ、入港で再開する',
+          stopped && sh.refitJob.daysLeft === 897 && !sh.refitJob.pausedNoDockyard
+          && resResume.logs.some((l) => l.includes('工事を再開しました')),
+          JSON.stringify([stopped, sh.refitJob.daysLeft, small.id]));
+      }
+      // 13〜19: 歴史考証の文面・年代ゲート
+      {
+        const ep = globalThis.SolomonWeaponEpisodes || {};
+        const artSrc = fs.readFileSync(path.join(root, 'ui', 'ship-parametric-art.js'), 'utf8');
+        check('監査13-18: 武蔵②注記・機銃挺数と13mm・電探時期・水偵表現・射出機描画',
+          y2.note.includes('高角砲の増設が間に合わず6基12門')
+          && y2.note.includes('25mm機銃は115挺')
+          && y2.armament.mg.includes('約110挺級') && y2.armament.mg.includes('13mm連装機銃×2基')
+          && y3.armament.mg.includes('約160挺級') && y3.armament.mg.includes('13mm連装機銃×2基')
+          && y1.note.includes('武蔵は新造時に25mm機銃12基36挺')
+          && y1.note.includes('電探は後に装備された')
+          && p44.label.includes('13号電探追加')
+          && y3.note.includes('水上偵察機はほぼ降ろされていた')
+          && (ep.yamato_1944_bb || '').includes('電探も増設した')
+          && (ep.yamato_1945_bb || '').includes('1944年末から1945年初めにかけて')
+          && /yamato_1945_bb: \{[^}]*catapult: true/.test(artSrc),
+          JSON.stringify([y2.note, y3.note]));
+        check('監査17/19: 最終形判断は1944年11月提示・空母化minYear1943で技術ノードと一致',
+          decY.refit_yamato_1945.year === 1944 && decY.refit_yamato_1945.month === 11
+          && p45.minYear === 1945 && pCv.minYear === 1943);
+        // 1944年11月承認→1945年1月再提示→45日で完了し4月7日前に最終形
+        const st = mkYState(1944); st.eraMonth = 11; st.currentTurn = 1200;
+        histY.ensureHistoricalSystems(st);
+        const sh = mkShipY('大和', 'yamato_1944_bb'); dockYamato(st, sh);
+        const logsNov = [];
+        histY.applyDecision(st, 'refit_yamato_1945', true, logsNov);
+        const retryAt = st.historical.decisionRetryAfter.refit_yamato_1945;
+        st.eraYear = 1945; st.eraMonth = 1; st.currentTurn = retryAt;
+        const rJan = histY.applyDecision(st, 'refit_yamato_1945', true, []);
+        check('監査17: 最終形は1944年11月判断・1945年1月着工45日で坊ノ岬沖前に完了可能',
+          retryAt > 1200 && retryAt <= 1225 && logsNov.some((l) => l.includes('1945年1月に再提示'))
+          && rJan.ok && sh.refitJob?.daysLeft === 45,
+          JSON.stringify([retryAt, logsNov, rJan]));
+      }
     }
     check('豪州・英印・タイ専用兵器と初期配置の代理解消',
       ships.SHIP_CLASSES.au_county_ca.owner === 'AU' && ships.SHIP_CLASSES.au_bathurst_corvette.owner === 'AU'

@@ -123,15 +123,16 @@ out.push({ key: shipKey(f.owner, sh, occ), fleet: f, sh });
 return out;
 }
 
-// 戦闘前スナップショット（作戦報告の差分用）
-function snapshotEncounter(state, enc) {
+// 戦闘前スナップショット（作戦報告の差分用）。移行後の戦術側艦隊から作る
+// （移行前の戦略状態から作ると、艦級移行した艦が突き合わせで沈没と
+// 誤判定される。同名同艦級は出現順の連番で対応付ける）。
+function snapshotEncounter(fleets, bases, enc) {
 const ships = {}, air = {};
-const fleets = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id));
-fleets.forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
+(fleets || []).forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
 keyedShips(fleets).forEach(({ key, fleet, sh }) => {
 ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk), ledger: clone(sh.damageLedger || {}) };
 });
-(state.bases || []).filter((b) => (enc.baseIds || []).includes(b.id)).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits); });
+(bases || []).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits); });
 return { ships, air, fleetIds: [...enc.fleetIds], baseIds: [...(enc.baseIds || [])] };
 }
 
@@ -301,9 +302,10 @@ tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
 tac.battleLog = [];
-tac.beforeSnapshot = snapshotEncounter(state, enc);
-// 後付けした増援・スナップショットにも廃止艦級の移行を通す
+// 後付けした増援にも廃止艦級の移行を通し、スナップショットは移行後の
+// 艦隊・基地から作る（増援は戦闘前スナップショットに含めない）
 logi.migrateRemovedShipClasses?.(tac);
+tac.beforeSnapshot = snapshotEncounter(tac.fleets, tac.bases, enc);
 return tac;
 }
 

@@ -168,10 +168,10 @@
     aoba_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     furutaka_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     // 大和型3時期: ①副砲4基・機銃少なめ、②両舷副砲撤去・高角砲／機銃増備、
-    // ③機銃さらに増設・艦載水偵なし（カタパルト描画なし）。
+    // ③機銃さらに増設。水偵はほぼ降ろされていたが射出機は残っていた。
     yamato_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 4 },
     yamato_1944_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 7 },
-    yamato_1945_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 8, catapult: false },
+    yamato_1945_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 8, catapult: true },
     nagato_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },

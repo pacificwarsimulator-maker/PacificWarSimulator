@@ -991,7 +991,9 @@
         {
           const shipApi = global.SolomonShips;
           const savedParts = Array.isArray(sh.parts) ? sh.parts.filter((p) => p && typeof p === 'object') : [];
-          const isDiff = savedParts.length && savedParts.every((p) => p.label === undefined && p.type === undefined);
+          // 差分保存区画は type を持たない。label の有無で判定すると、移行で
+          // label を付けられた差分区画が完全形式と誤認され区画が1個だけになる
+          const isDiff = savedParts.length && savedParts.every((p) => p.type === undefined);
           if (shipApi?.createShipParts && (!savedParts.length || isDiff)) {
             sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
             const byId = new Map(sh.parts.map((p) => [p.id, p]));
@@ -1534,79 +1536,136 @@
     });
   }
 
-  function startShipRefit(ship, presetKey, base, strategicState = null, options = {}) {
-    const shipApi = global.SolomonShips;
-    if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または泊地データが見つかりません。' };
-    if (ship.sunk) return { ok: false, reason: '撃沈された艦艇は改装できません。' };
-    if (ship.refitJob) return { ok: false, reason: `${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。` };
-    if (ship.repairJob) return { ok: false, reason: `${ship.name}は現在修理ドックに入渠中です。` };
+  // 艦の所属国（技術・熟練工の判定基準）。同盟国港での改装でも艦の
+  // 所属国の技術・熟練工で判定し、資材だけ拠点在庫から引く。
+  function shipOwnerSide(ship, base, strategicState = null, options = {}) {
+    if (options.ownerSide) return options.ownerSide;
+    const fleet = (strategicState?.fleets || []).find((f) => (f.ships || []).includes(ship));
+    if (fleet?.owner) return fleet.owner;
+    return global.SolomonShips?.SHIP_CLASSES?.[ship?.classKey]?.owner || base?.owner;
+  }
 
+  const refitTechName = (techKey) => {
+    const defs = global.SolomonTechTree?.TECH_TREE_DEFS || {};
+    for (const rows of Object.values(defs)) {
+      const hit = (rows || []).find((n) => n.key === techKey);
+      if (hit) return hit.name;
+    }
+    return techKey;
+  };
+
+  // 改装の見積もり（表示と着工判定の単一化）。消費はしない。
+  // ok=false でも費用・実工期・必須条件を返し、UIで理由と併せて表示できる。
+  function quoteShipRefit(ship, presetKey, base, strategicState = null, options = {}) {
+    const shipApi = global.SolomonShips;
+    const fail = (reason, extra = {}) => ({ ...extra, ok: false, reason, presetKey });
+    if (!ship || !base || !shipApi) return fail('艦艇または泊地データが見つかりません。');
     const sc = shipApi.SHIP_CLASSES[ship.classKey], preset = shipApi.REFIT_PRESETS[presetKey];
-    if (!sc || !preset) return { ok: false, reason: '改装の組み合わせが見つかりません。選び直してください。' };
-    if (!(sc.refitOptions || []).includes(presetKey)) return { ok: false, reason: `${ship.name}（${sc.name}）はこの改装に対応していません。` };
-    if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return { ok: false, reason: 'すでに施工済みの改装です。' };
+    if (!sc || !preset) return fail('改装の組み合わせが見つかりません。選び直してください。');
+    const ownerSide = shipOwnerSide(ship, base, strategicState, options);
+    const isMajor = Boolean(preset.convertMap);
+    const isFieldMod = preset.kind === 'fieldMod';
+    const pc = preset.cost || {};
+    const cost = {
+      iron: pc.iron ?? (isMajor ? 240 : isFieldMod ? 25 : 100),
+      cement: pc.cement ?? (isMajor ? 160 : isFieldMod ? 25 : 80),
+      ammo: pc.ammo ?? (isMajor ? 150 : isFieldMod ? 25 : 80),
+      skilled: pc.skilled ?? (isMajor ? 900 : isFieldMod ? 60 : 350)
+    };
+    const arBonus = getDockedRepairShipBonus(strategicState, base);
+    const rawDays = preset.days || (isMajor ? 180 : isFieldMod ? 6 : 18);
+    // 工廠必須の大改装は工作艦の工期短縮を受けない（②③等は既存仕様どおり短縮）
+    const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus)));
+    const assistedByRepairShip = Boolean(arBonus.hasRepairShip && !preset.requiresDockyard);
+    const reqTechs = preset.reqTech ? (Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech]) : [];
+    const requirements = [];
+    if (preset.minYear) requirements.push(`${preset.minYear}年以降`);
+    if (reqTechs.length) requirements.push(`技術「${reqTechs.map(refitTechName).join('」または「')}」`);
+    if (preset.requiresDockyard) requirements.push('港湾Lv4以上の造船工廠必須（工作艦では代替不可・工期短縮なし）');
+    else requirements.push(`港湾Lv${isFieldMod ? 2 : 4}以上${isFieldMod ? 'の前線泊地' : 'の軍港・工廠（または工作艦の随伴停泊）'}`);
+    const targetKey = preset.convertMap?.[ship.classKey] || null;
+    if (preset.uniqueTarget && targetKey) {
+      requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯1隻まで`);
+    }
+    const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
+      ownerSide, assistedByRepairShip, requirements, targetKey };
+    if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
+    if (ship.refitJob) return fail(`${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。`, quote);
+    if (ship.repairJob) return fail(`${ship.name}は現在修理ドックに入渠中です。`, quote);
+    if (!(sc.refitOptions || []).includes(presetKey)) {
+      return fail(`${ship.name}（${sc.name}）はこの改装に対応していません。`, quote);
+    }
+    if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return fail('すでに施工済みの改装です。', quote);
     const eraYear = strategicState?.eraYear || 1935;
-    if (preset.minYear && eraYear < preset.minYear) return { ok: false, reason: `「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。` };
+    if (preset.minYear && eraYear < preset.minYear) {
+      return fail(`「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。`, quote);
+    }
     // 後期艦級は対空・対潜兵装が諸元へ焼き付け済みのため、同年代改装の二重計上を防ぐ
     if (['aa_1943', 'aa_1944', 'asw_upgrade'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
-      return { ok: false, reason: `${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。` };
+      return fail(`${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。`, quote);
     }
-    if (preset.reqTech) {
-      const reqs = Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech];
-      const ownerState = strategicState?.factions?.[base.owner];
+    if (reqTechs.length) {
+      const ownerState = strategicState?.factions?.[ownerSide];
       // 技術ツリーを持たない陣営（英蘭仏等）は年代到達で改装可能（本土改装の抽象化）
-      const treeLess = !['JP', 'US'].includes(base.owner);
-      if (!treeLess && !reqs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
-        return { ok: false, reason: `「${preset.label}」に必要な技術が未開発です。` };
+      const treeLess = !['JP', 'US'].includes(ownerSide);
+      if (!treeLess && !reqTechs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
+        return fail(`「${preset.label}」に必要な技術「${reqTechs.map(refitTechName).join('」または「')}」が未開発です。`, quote);
       }
     }
-
-    // 空母化のような大規模転換は造船工廠必須（工作艦随伴では代替できない）。
     if (preset.requiresDockyard && (!base.isDockyard || (base.portLv || 0) < 4)) {
-      return { ok: false, reason: `「${preset.label}」は港湾Lv4以上の造船工廠でのみ実施できます。` };
+      return fail(`「${preset.label}」は港湾Lv4以上の造船工廠でのみ実施できます（工作艦では代替できません）。`, quote);
     }
     // 変換先が唯一艦（信濃型）の場合、新造・改装の二重出現を防ぐ。
-    if (preset.uniqueTarget && preset.convertMap?.[ship.classKey] && strategicState) {
-      const targetKey = preset.convertMap[ship.classKey];
-      const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, base.owner, 'ship', targetKey);
+    // 工事中の変換・建造キューも上限カウントに含まれる。
+    if (preset.uniqueTarget && targetKey && strategicState) {
+      const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, ownerSide, 'ship', targetKey);
       if (room != null && room < 1) {
         const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
-        return { ok: false, reason: `${targetName}はすでに存在するため、この転換は実施できません。` };
+        return fail(`${targetName}はすでに存在（または建造・転換工事中）のため、この転換は実施できません。`, quote);
       }
     }
-    const arBonus = getDockedRepairShipBonus(strategicState, base);
-    const isFieldMod = preset.kind === 'fieldMod', reqPortLv = isFieldMod ? 2 : 4;
+    const reqPortLv = isFieldMod ? 2 : 4;
     const effectivePortLv = Math.max(base.portLv || 0, arBonus.hasRepairShip ? 4 : 0);
     if (effectivePortLv < reqPortLv) {
-      return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠（または工作艦の随伴停泊）'}が必要です。` };
+      return fail(`この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠（または工作艦の随伴停泊）'}が必要です。`, quote);
     }
-    const isMajor = Boolean(preset.convertMap);
-    // プリセット個別費用（空母化のような大規模転換用）。未指定は種別固定費。
-    const pc = preset.cost || {};
-    const ironCost = pc.iron ?? (isMajor ? 240 : isFieldMod ? 25 : 100), cementCost = pc.cement ?? (isMajor ? 160 : isFieldMod ? 25 : 80), ammoCost = pc.ammo ?? (isMajor ? 150 : isFieldMod ? 25 : 80);
-    const skilledCost = pc.skilled ?? (isMajor ? 900 : isFieldMod ? 60 : 350);
-    const rawDays = preset.days || (isMajor ? 180 : isFieldMod ? 6 : 18);
-    const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus))), hasIron = typeof base.iron === 'number';
-    if (!options.waiveCost && ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost)) {
-      return { ok: false, reason: `${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}・弾薬${ammoCost}）。` };
+    if (!options.waiveCost) {
+      const hasIron = typeof base.iron === 'number';
+      if ((hasIron && base.iron < cost.iron) || (base.cement || 0) < cost.cement || (base.ammo || 0) < cost.ammo) {
+        return fail(`${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${cost.iron}・` : ''}セメント${cost.cement}・弾薬${cost.ammo}）。`, quote);
+      }
+      const skilledHave = strategicState?.historical?.mobilization?.[ownerSide]?.skilled;
+      if (Number.isFinite(skilledHave) && skilledHave < cost.skilled) {
+        return fail(`改装熟練工不足（必要${cost.skilled}・現在${Math.floor(skilledHave)}）。`, quote);
+      }
     }
+    return quote;
+  }
 
+  function startShipRefit(ship, presetKey, base, strategicState = null, options = {}) {
+    const quote = quoteShipRefit(ship, presetKey, base, strategicState, options);
+    if (!quote.ok) return { ok: false, reason: quote.reason };
+    const { cost } = quote;
+    const hasIron = typeof base.iron === 'number';
     if (!options.waiveCost && strategicState) {
-      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
-        { skilled: skilledCost });
+      // 熟練工は艦の所属国から、資材は停泊拠点の在庫から引く
+      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, quote.ownerSide,
+        { skilled: cost.skilled });
       if (labor && !labor.ok) return { ok: false, reason: `改装熟練工不足（${labor.reason}）` };
     }
     if (!options.waiveCost) {
-      if (hasIron) base.iron -= ironCost;
-      base.cement -= cementCost; base.ammo -= ammoCost;
+      if (hasIron) base.iron -= cost.iron;
+      base.cement -= cost.cement; base.ammo -= cost.ammo;
     }
-    ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, totalDays: days, baseId: base.id,
-      paidBy: base.owner,
-      paidCost: options.waiveCost ? null : { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost, ammo: ammoCost },
-      paidSkilled: options.waiveCost ? 0 : skilledCost };
-    return { ok: true, label: preset.label, days, assistedByRepairShip: arBonus.hasRepairShip };
+    const preset = global.SolomonShips.REFIT_PRESETS[presetKey];
+    ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit',
+      daysLeft: quote.days, totalDays: quote.days, baseId: base.id,
+      paidBy: quote.ownerSide,
+      paidCost: options.waiveCost ? null : { ...(hasIron ? { iron: cost.iron } : {}), cement: cost.cement, ammo: cost.ammo },
+      paidSkilled: options.waiveCost ? 0 : cost.skilled };
+    return { ok: true, label: preset.label, days: quote.days, cost,
+      assistedByRepairShip: quote.assistedByRepairShip };
   }
-
   function startShipRepair(ship, base, strategicState = null) {
     const shipApi = global.SolomonShips;
     if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または港湾が見つかりません。' };
@@ -1624,15 +1683,16 @@
     if ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost) {
       return { ok: false, reason: `修理資材が不足しています（${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}）。` };
     }
+    const ownerSide = shipOwnerSide(ship, base, strategicState);
     if (strategicState) {
-      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
+      const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, ownerSide,
         { skilled: Math.max(40, Math.round(st.severity * 90)) });
       if (labor && !labor.ok) return { ok: false, reason: `修理熟練工不足（${labor.reason}）` };
     }
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost;
     const days = Math.max(2, Math.round(Math.max(3, st.severity * 6) / arBonus.repairBonus));
-    ship.repairJob = { daysLeft: days, totalDays: days, baseId: base.id, paidBy: base.owner,
+    ship.repairJob = { daysLeft: days, totalDays: days, baseId: base.id, paidBy: ownerSide,
       paidCost: { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost },
       paidSkilled: Math.max(40, Math.round(st.severity * 90)) };
     return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
@@ -1683,7 +1743,19 @@
     const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
     const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))));
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
-    const shipName = (customName || '').trim() || `${entry.defaultPrefix}${seq}号`;
+    // 大和型の1・2番艦は「大和」「武蔵」と命名する（歴史改装判断が
+    // 艦名で対象を探すため、自動命名のままだと判断に到達できない）。
+    // 3番艦以降・同名艦が既にいる場合は従来命名。既存艦名は書き換えない。
+    let pooledName = '';
+    if (classKey === 'yamato_bb' && !(customName || '').trim()) {
+      const usedNames = new Set();
+      (strategicState.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => {
+        if (!sh.sunk && sh.name) usedNames.add(sh.name);
+      }));
+      (strategicState.buildQueue || []).forEach((q) => { if (q.shipName) usedNames.add(q.shipName); });
+      pooledName = ['大和', '武蔵'].find((n) => !usedNames.has(n)) || '';
+    }
+    const shipName = (customName || '').trim() || pooledName || `${entry.defaultPrefix}${seq}号`;
     const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays,
       paidCost: { iron: rc.iron || 0, heavyOil: rc.heavyOil || 0, ammo: rc.ammo || 0, cement: rc.cement || 0 },
       paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0 };
@@ -2157,9 +2229,10 @@
         return;
       }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
-      // 竣工時にも上限を再判定する（異常キューの唯一艦重複対策。自ジョブ分を除いて判定）
+      // 竣工時にも上限を再判定する（異常キュー・空母化転換との競合対策。
+      // 自ジョブはキューから除去済みで、工事中の変換・他キューは数えられる）
       if (world.limitedCapOf?.('ship', job.classKey)
-        && world.limitedCapRoom(strategicState, job.owner, 'ship', job.classKey) + 1 <= 0) {
+        && world.limitedCapRoom(strategicState, job.owner, 'ship', job.classKey) <= 0) {
         if (job.owner === playerSide) logs.push(`【建造取消】「${job.shipName}」は少数配備・唯一艦の総数上限に達しているため就役できませんでした。`);
         return;
       }
@@ -2195,55 +2268,109 @@
       // 修理・改装は友好港に在泊中のみ進む（洋上・敵地で全回復を受けない）
       const dockBaseForJob = f.dockedBaseId ? (strategicState.bases || []).find((b) => b.id === f.dockedBaseId) : null;
       const inRepairPort = Boolean(dockBaseForJob && isFriendly(dockBaseForJob.owner, f.owner)
-        && !dockBaseForJob.riverPort && dockBaseForJob.isPort !== false && (dockBaseForJob.portLv || 0) > 0);
+          &&!dockBaseForJob.riverPort && dockBaseForJob.isPort!== false && (dockBaseForJob.portLv || 0) > 0);
+      const inDockyard = Boolean(inRepairPort && dockBaseForJob.isDockyard && (dockBaseForJob.portLv || 0) >= 4);
       (f.ships || []).forEach((sh) => {
-        if (sh.sunk) return;
-        if (!inRepairPort && (sh.refitJob || sh.repairJob)) return;
-        if (sh.refitJob && (sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days)) === 0) {
-          const { presetKey: pk, label: lbl, kind } = sh.refitJob, preset = shipApi.REFIT_PRESETS?.[pk];
-          if (preset?.convertMap?.[sh.classKey]) {
-            sh.classKey = preset.convertMap[sh.classKey];
-            if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
-            sh.refits = (sh.refits || []).filter((m) => m !== pk);
-            if (!sh.airUnits) sh.airUnits = {};
-            // 変換先の搭載定数を超える艦載機・空母では運用できない水上機は
-            // 国家備蓄へ戻す（大和型1945年最終形の搭載機0・空母化転換用）。
-            const newSc = shipApi.SHIP_CLASSES[sh.classKey];
-            const newCap = Math.max(0, newSc?.airCap || 0);
-            const isCarrier = ['CV', 'CVL', 'CVE'].includes(newSc?.role);
-            let aboard = Object.values(sh.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0);
-            const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, f.owner);
-            Object.keys(sh.airUnits).forEach((ak) => {
-              const spec = global.SolomonAircraft?.AIRCRAFT_TYPES?.[ak];
-              let excess = Math.max(0, aboard - newCap);
-              if (isCarrier && spec?.isSeaplane) excess = Math.max(excess, sh.airUnits[ak] || 0);
-              const take = Math.min(sh.airUnits[ak] || 0, excess);
-              if (take > 0) {
-                sh.airUnits[ak] -= take; aboard -= take;
-                if (sh.airUnits[ak] <= 0) delete sh.airUnits[ak];
-                if (pool?.aircraft) pool.aircraft[ak] = (pool.aircraft[ak] || 0) + take;
-                if (f.owner === playerSide) logs.push(`【艦載機退避】${sh.name}の${spec?.name || ak}${take}機を国家備蓄へ戻しました。`);
+          if (sh.sunk) return;
+          // 工廠必須の大改装（空母化等）は着工時だけでなく、港湾Lv4以上の
+          // 造船工廠に停泊している間だけ進行する。艦隊統合・分離や拠点喪失・
+          // 港湾Lv低下で条件を外れたら停止し、条件回復で再開する。
+          const refitPreset = sh.refitJob? shipApi.REFIT_PRESETS?.[sh.refitJob.presetKey]: null;
+          const refitCanProgress = Boolean(sh.refitJob && inRepairPort
+              && (!refitPreset?.requiresDockyard || inDockyard));
+          if (sh.refitJob &&!refitCanProgress) {
+            if (!sh.refitJob.pausedNoDockyard) {
+              sh.refitJob.pausedNoDockyard = true;
+              if (f.owner === playerSide) {
+                logs.push(refitPreset?.requiresDockyard
+                    ? `【改装停止】${sh.name}の「${sh.refitJob.label}」は、港湾Lv4以上の造船工廠へ入港するまで進みません（残${sh.refitJob.daysLeft}日）。`
+                    : `【改装停止】${sh.name}の「${sh.refitJob.label}」は友好港へ入港するまで進みません（残${sh.refitJob.daysLeft}日）。`);
               }
-            });
-          } else if (kind === 'fieldMod') {
-            sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
-          } else {
-            sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
+            }
+          } else if (sh.refitJob?.pausedNoDockyard) {
+            delete sh.refitJob.pausedNoDockyard;
+            if (f.owner === playerSide) logs.push(`【改装再開】${sh.name}の「${sh.refitJob.label}」工事を再開しました（残${sh.refitJob.daysLeft}日）。`);
           }
-          sh.mods = shipApi.getShipAppliedMods(sh);
-          const oldParts = new Map((sh.parts || []).map((p) => [p.id, p]));
-          sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
-          // 改装は修理ではない: 既存区画の損傷・火災・浸水を引き継ぐ（新規区画のみ健全）
-          sh.parts.forEach((p) => { const o = oldParts.get(p.id); if (o) Object.assign(p, { hp: o.hp, fire: o.fire, flood: o.flood, submerged: o.submerged }); });
-          sh.refitJob = null;
-          if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);
-        }
-        if (sh.repairJob && (sh.repairJob.daysLeft = Math.max(0, sh.repairJob.daysLeft - days)) === 0) {
-          (sh.parts || []).forEach((p) => Object.assign(p, { hp: 100, fire: 0, flood: 0, submerged: false }));
-          sh.listDeg = 0; sh.counterFloodCount = 0; sh.landingCraftLost = 0; sh.repairJob = null;
-          if (f.owner === playerSide) logs.push(`【修理完了】${sh.name}の損傷復旧工事が完了し戦列へ復帰しました！`);
-        }
-      });
+          if (refitCanProgress && (sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days)) === 0) {
+            const { presetKey: pk, label: lbl, kind} = sh.refitJob, preset = shipApi.REFIT_PRESETS?.[pk];
+            const targetKey = preset?.convertMap?.[sh.classKey] || null;
+            // 唯一艦への変換は完了時にも上限を再判定する（自工事を外して数える。
+            // 並行工事・新造との競合で2隻目になる場合は転換せず工事を終える。
+            // 同じターンに完了する他の変換工事は先着を優先するため差し引く）
+            sh.refitJob = null;
+            if (targetKey && preset.uniqueTarget) {
+              let room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, f.owner, 'ship', targetKey)?? 1;
+              if (room <= 0) {
+                (strategicState.fleets || []).forEach((of) => (of.ships || []).forEach((osh) => {
+                      if (osh === sh || osh.sunk ||!osh.refitJob) return;
+                      const op = shipApi.REFIT_PRESETS?.[osh.refitJob.presetKey];
+                      if (op?.uniqueTarget && op.convertMap?.[osh.classKey] === targetKey
+                          && (osh.refitJob.daysLeft || 0) <= days) room += 1;
+                    }));
+              }
+              if (room <= 0) {
+                if (f.owner === playerSide) {
+                  const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
+                  logs.push(`【転換中止】${sh.name}の「${lbl}」は、${targetName}がすでに存在（または建造・転換工事中）のため転換できませんでした。艦級は改装前のままです。`);
+                }
+                return;
+              }
+            }
+            if (targetKey) {
+              sh.classKey = targetKey;
+              if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
+              // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
+              // （残るとdeltaが変換先諸元へ二重計上される）
+              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv'].includes(targetKey)
+                ? [pk, 'aa_1943', 'aa_1944']: [pk];
+              ['mods', 'refits', 'fieldMods'].forEach((k) => {
+                  if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
+                });
+              // 旧艦級の電探装備値を消し、変換先諸元の電探へ寄せる
+              delete sh.surfaceRadarNm;
+              delete sh.airRadarNm;
+              if (sh.equipment && typeof sh.equipment === 'object') {
+                delete sh.equipment.surfaceRadar;
+                delete sh.equipment.airRadar;
+              }
+              if (!sh.airUnits) sh.airUnits = {};
+              // 変換先の搭載定数を超える艦載機・空母では運用できない水上機は
+              // 国家備蓄へ戻す（大和型1945年最終形の搭載機0・空母化転換用）。
+              const newSc = shipApi.SHIP_CLASSES[sh.classKey];
+              const newCap = Math.max(0, newSc?.airCap || 0);
+              const isCarrier = ['CV', 'CVL', 'CVE'].includes(newSc?.role);
+              let aboard = Object.values(sh.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0);
+              const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, f.owner);
+              Object.keys(sh.airUnits).forEach((ak) => {
+                  const spec = global.SolomonAircraft?.AIRCRAFT_TYPES?.[ak];
+                  let excess = Math.max(0, aboard - newCap);
+                  if (isCarrier && spec?.isSeaplane) excess = Math.max(excess, sh.airUnits[ak] || 0);
+                  const take = Math.min(sh.airUnits[ak] || 0, excess);
+                  if (take > 0) {
+                    sh.airUnits[ak] -= take; aboard -= take;
+                    if (sh.airUnits[ak] <= 0) delete sh.airUnits[ak];
+                    if (pool?.aircraft) pool.aircraft[ak] = (pool.aircraft[ak] || 0) + take;
+                    if (f.owner === playerSide) logs.push(`【艦載機退避】${sh.name}の${spec?.name || ak}${take}機を国家備蓄へ戻しました。`);
+                  }
+                });
+            } else if (kind === 'fieldMod') {
+              sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
+            } else {
+              sh.refits = Array.from(new Set([...(sh.refits || []), pk]));
+            }
+            sh.mods = shipApi.getShipAppliedMods(sh);
+            const oldParts = new Map((sh.parts || []).map((p) => [p.id, p]));
+            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            // 改装は修理ではない: 既存区画の損傷・火災・浸水を引き継ぐ（新規区画のみ健全）
+            sh.parts.forEach((p) => { const o = oldParts.get(p.id); if (o) Object.assign(p, { hp: o.hp, fire: o.fire, flood: o.flood, submerged: o.submerged});});
+            if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);
+          }
+          if (inRepairPort && sh.repairJob && (sh.repairJob.daysLeft = Math.max(0, sh.repairJob.daysLeft - days)) === 0) {
+            (sh.parts || []).forEach((p) => Object.assign(p, { hp: 100, fire: 0, flood: 0, submerged: false}));
+            sh.listDeg = 0; sh.counterFloodCount = 0; sh.landingCraftLost = 0; sh.repairJob = null;
+            if (f.owner === playerSide) logs.push(`【修理完了】${sh.name}の損傷復旧工事が完了し戦列へ復帰しました！`);
+          }
+        });
       f.type = shipApi.inferFleetTypeFromShips ? shipApi.inferFleetTypeFromShips(f.ships) : f.type;
 
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
@@ -2905,7 +3032,7 @@
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, simulateBaseIndustry, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
+    quoteShipRefit, startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
     facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,
     processStrategicTurn, resolveDelegatedBattle,

@@ -1083,7 +1083,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
      if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地（または工作艦随伴泊地・自軍艦在泊港）がありません。</div>'; return openModal('dock-modal');}
 
     const arInfo = api.getDockedRepairShipBonus ? api.getDockedRepairShipBonus(strategicState, targetBase) : { hasRepairShip: false, shipNames: [] };
-    const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 造船工廠と同等の兵装改装および損傷修理・工期短縮支援が利用可能です。</div>` : '';
+    const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 兵装改装（空母化など造船工廠必須の大改装を除く）および損傷修理・工期短縮支援が利用可能です。造船工廠必須の大改装は工作艦では代替できず、工期短縮も受けません。</div>` : '';
 
     const baseSelectHtml = `<div class="box"><b>作業拠点切替:</b><div class="chip-row">${dockBases.map((b) => {
       const bAr = api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip;
@@ -1097,7 +1097,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
       const busy = sh.refitJob ? `[改装中] ${sh.refitJob.label}（残${sh.refitJob.daysLeft}日）` : sh.repairJob ? `[修理入渠中]（残${sh.repairJob.daysLeft}日）` : '';
       const scrapQ = !busy ? api.shipScrapQuote?.(strategicState, f, sh, side) : null;
       const scrapHtml = scrapQ ? `<button type="button" class="chip warn" data-scrap-ship="${f.id}:${sh.name}" ${scrapQ.ok ? '' : 'disabled'} title="${scrapQ.ok ? `除籍・解体して屑鉄約${scrapQ.scrapIronBack}・鉄鋼約${scrapQ.ironBack}・弾薬約${scrapQ.ammoBack}を回収します。艦載機は基地へ移り、乗員は損失計上されません。` : scrapQ.reason}">除籍・解体${scrapQ.ok ? '' : `不可: ${scrapQ.reason}`}</button>` : '';
-      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name || '艦級不明'} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy} <button type="button" class="chip warn" data-cancel-dockwork="${f.id}:${sh.name}" title="工事を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">工事取消</button></div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const d = p.days || (p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18); const reqs = p.reqTech ? (Array.isArray(p.reqTech) ? p.reqTech : [p.reqTech]) : []; const yearOk = !p.minYear || strategicState.eraYear >= p.minYear; const techOk = !reqs.length || !['JP', 'US'].includes(side) || reqs.some((tk) => (strategicState.factions[side]?.unlockedTechs || []).includes(tk)); const locked = !yearOk || !techOk; return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''}>${p.label}（${d}日${locked ? `・${p.minYear || ''}年/技術未達` : ''}）</button>`; }).join('')}${scrapHtml}</div>`}</div>`;
+      return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name || '艦級不明'} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy} <button type="button" class="chip warn" data-cancel-dockwork="${f.id}:${sh.name}" title="工事を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">工事取消</button></div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const q = api.quoteShipRefit ? api.quoteShipRefit(sh, rk, targetBase, strategicState, { ownerSide: f.owner }) : null; const d = q?.days ?? (p.days || (p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18)); const costText = q?.cost ? `鉄鋼${q.cost.iron}・セメント${q.cost.cement}・弾薬${q.cost.ammo}・熟練工${q.cost.skilled}` : ''; const reqText = (q?.requirements || []).join('／'); const locked = q ? !q.ok : false; const title = [reqText ? `必須条件: ${reqText}` : '', q?.assistedByRepairShip ? '工作艦支援で工期短縮中' : '', locked ? `不可理由: ${q.reason}` : ''].filter(Boolean).join('。').replace(/"/g, '&quot;'); return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''} title="${title}">${p.label}（実工期${d}日${q?.assistedByRepairShip ? '・工作艦支援' : ''}／${costText}${reqText ? `／${reqText}` : ''}${locked ? `／不可: ${q.reason}` : ''}）</button>`; }).join('')}${scrapHtml}</div>`}</div>`;
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません。</div>';
 
     const buildSpeedMul = strategicState.factions?.[side]?.techBonuses?.buildSpeedMul || 1.0;
@@ -1170,7 +1170,21 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       addStratLog(`【除籍・解体】${r.summary}`, 'tech'); renderDockModal(ctxObj); updateAll();
     });
     bindAll(body, 'data-repair-ship', (val) => { const [fid, sname] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRepair(sh, targetBase, strategicState); if (!r.ok) return addStratLog(`修理不可: ${r.reason}`); addStratLog(`【入渠修理】${targetBase.short}にて${sh.name}の修理開始（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
-    bindAll(body, 'data-refit-ship', (val) => { const [fid, sname, rk] = val.split(':'), sh = strategicState.fleets.find((x) => x.id === fid)?.ships.find((x) => x.name === sname), r = api.startShipRefit(sh, rk, targetBase, strategicState); if (!r.ok) return addStratLog(`改装不可: ${r.reason}`); addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    bindAll(body, 'data-refit-ship', async (val) => {
+      const [fid, sname, rk] = val.split(':');
+      const fleet = strategicState.fleets.find((x) => x.id === fid);
+      const sh = fleet?.ships.find((x) => x.name === sname);
+      if (!sh) return;
+      const q = api.quoteShipRefit ? api.quoteShipRefit(sh, rk, targetBase, strategicState, { ownerSide: fleet.owner }) : null;
+      if (q && !q.ok) return addStratLog(`改装不可: ${q.reason}`);
+      const costText = q?.cost ? `鉄鋼${q.cost.iron}・セメント${q.cost.cement}・弾薬${q.cost.ammo}・熟練工${q.cost.skilled}` : '';
+      const reqText = (q?.requirements || []).join('／');
+      if (!await window.confirmDialog(`${sh.name}の「${q?.label || rk}」を${targetBase.short}で着工しますか？実工期${q?.days ?? ''}日${q?.assistedByRepairShip ? '（工作艦支援で短縮）' : ''}、費用は${costText}です。${reqText ? `必須条件: ${reqText}。` : ''}工事中は出撃できません。`)) return;
+      const r = api.startShipRefit(sh, rk, targetBase, strategicState, { ownerSide: fleet.owner });
+      if (!r.ok) return addStratLog(`改装不可: ${r.reason}`);
+      addStratLog(`【兵装改装】${targetBase.short}にて${sh.name}の「${r.label}」着工（工期${r.days}日${r.assistedByRepairShip ? '・工作艦支援' : ''}）。`, 'tech');
+      renderDockModal(ctxObj); updateAll();
+    });
     openModal('dock-modal');
   }
 

@@ -973,6 +973,21 @@
     if (!includeQueues) return n;
     (st.factoryQueue || []).forEach((q) => { if (mine(q.owner) && q.kind === kind && keys.includes(q.itemKey)) n += finiteCount(q.lotSize); });
     (st.buildQueue || []).forEach((q) => { if (mine(q.owner) && kind === 'ship' && keys.includes(q.classKey)) n += 1; });
+    // 唯一艦への変換工事中（大和型→信濃型の空母化等）も変換先キーで数える。
+    // 数えないと並行工事・新造起工と重なって唯一艦が2隻出現する。
+    // 台帳種付け（includeQueues=false）では数えない（完了時commitと二重になる）。
+    if (kind === 'ship') {
+      const presets = global.SolomonShips?.REFIT_PRESETS || {};
+      (st.fleets || []).forEach((f) => {
+        if (!mine(f.owner)) return;
+        (f.ships || []).forEach((sh) => {
+          if (!sh || sh.sunk || !sh.refitJob) return;
+          const preset = presets[sh.refitJob.presetKey];
+          const to = preset?.uniqueTarget ? preset.convertMap?.[sh.classKey] : null;
+          if (to && keys.includes(to)) n += 1;
+        });
+      });
+    }
     (st.ukOffmap?.queue || []).forEach((q) => {
       // 本土枠ジョブは航空・重装備とも itemKey で保存される（旧形式の airKey/weaponKey も拾う）
       if ((side === null || side === 'UK') && q.kind === kind

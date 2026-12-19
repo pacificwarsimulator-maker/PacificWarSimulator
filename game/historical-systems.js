@@ -478,9 +478,9 @@ refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fro
 refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_yamato_1944:{year:1944,month:2,category:'改装判断',shipName:'大和',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'大和 対空兵装大改装',body:'大和を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、電探も装備します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_musashi_1944:{year:1944,month:4,category:'改装判断',shipName:'武蔵',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'武蔵 対空兵装大改装',body:'武蔵を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、電探も装備します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_yamato_1945:{year:1945,month:3,category:'改装判断',shipName:'大和',fromClass:'yamato_1944_bb',presetKey:'yamato_final_refit_1945',title:'大和 最終対空増備',body:'大和に最終対空増備（約45日）を行いますか？25mm機銃をさらに増設しますが、艦載の水上偵察機は搭載しなくなります。工事中は出撃できません。見送った場合は約1年後に再検討します。'}
+refit_yamato_1944:{year:1944,month:2,category:'改装判断',shipName:'大和',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'大和 対空兵装大改装',body:'大和を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、13号電探も追加します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_musashi_1944:{year:1944,month:4,category:'改装判断',shipName:'武蔵',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'武蔵 対空兵装大改装',body:'武蔵を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して25mm機銃を増備し、13号電探も追加します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_yamato_1945:{year:1944,month:11,category:'改装判断',shipName:'大和',fromClass:'yamato_1944_bb',presetKey:'yamato_final_refit_1945',title:'大和 最終対空増備',body:'呉へ帰投した大和に最終対空増備（約45日、着工は1945年以降）を行いますか？25mm機銃をさらに増設し、水上偵察機はほぼ降ろされます。1944年中に承認した場合は1945年1月に着工を再提示します。工事中は出撃できません。見送った場合は約1年後に再検討します。'}
 };
 const REFIT_DECISION_IDS = Object.keys(DECISIONS).filter((id) => DECISIONS[id].category === '改装判断');
 
@@ -1456,7 +1456,9 @@ canReconsider:['held','declined','pending','retry'].includes(status)};
 }).filter((d)=>d.status!=='future');
 }
 function findRefitTarget(state,def) {
-for (const f of (state.fleets||[])) { const sh=(f.ships||[]).find(x=>!x.sunk&&x.name===def.shipName&&x.classKey===def.fromClass); if (sh) return {fleet:f,ship:sh}; }
+// 日本艦の史実改装判断のため、所属・艦名・艦級の三点が合う艦だけを対象にする
+// （同名の他国艦・別艦級で誤爆しない。大和型1・2番艦は建造時に大和・武蔵と命名）
+for (const f of (state.fleets||[])) { if (f.owner!=='JP') continue; const sh=(f.ships||[]).find(x=>!x.sunk&&x.name===def.shipName&&x.classKey===def.fromClass); if (sh) return {fleet:f,ship:sh}; }
 return null;
 }
 function tryStartRefitDecision(state,id,logs) {
@@ -1465,9 +1467,19 @@ const found=findRefitTarget(state,def);
 if (!found) { h.decisionsDone[id]='accepted'; return {ok:true,skipped:true}; }
 const base=(state.bases||[]).find(b=>b.id===found.fleet.dockedBaseId);
 const retry=(reason)=>{ delete h.decisionsDone[id]; h.decisionRetryAfter[id]=(state.currentTurn||1)+40; logs.push(`${def.title}は現時点では着工できません（${reason}）。約4か月後に再提示されます。`); return {ok:false,reason}; };
+// 判断提示年より改装の年代ゲートが後の場合（大和最終形: 1944年11月提示・
+// 1945年以降着工）は、ゲート年の1月に再提示する（約4か月後では遅すぎる）
+const presetMinYear=global.SolomonShips?.REFIT_PRESETS?.[def.presetKey]?.minYear||0;
+if (presetMinYear>(state.eraYear||1935)) {
+const monthsLeft=(presetMinYear-(state.eraYear||1935))*12+(1-(state.eraMonth||1));
+delete h.decisionsDone[id];
+h.decisionRetryAfter[id]=(state.currentTurn||1)+Math.max(1,monthsLeft*10+2);
+logs.push(`${def.title}は${presetMinYear}年以降に着工できます。${presetMinYear}年1月に再提示されます。`);
+return {ok:false,reason:`着工は${presetMinYear}年以降です。`};
+}
 if (!base || (base.portLv||0)<4) return retry('港湾Lv4以上の軍港への停泊が必要');
 if (found.ship.refitJob || found.ship.repairJob) return retry('工事・修理中');
-const r=global.SolomonStrategicEconomy?.startShipRefit?.(found.ship,def.presetKey,base,state,{waiveCost:true});
+const r=global.SolomonStrategicEconomy?.startShipRefit?.(found.ship,def.presetKey,base,state,{waiveCost:true,ownerSide:found.fleet.owner});
 if (!r?.ok) return retry(r?.reason||'この改装は現在実行できません。');
 h.decisionsDone[id]='accepted';
 logs.push(`【改装着工】${def.shipName}は${base.short}で「${r.label}」工事に入りました（約${r.days}日）。`);

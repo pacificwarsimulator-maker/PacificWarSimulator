@@ -515,6 +515,70 @@ module.exports = async (ctx) => {
       removedAlly === false && gs.landConvoys.length === 1);
   } catch (e) { check('UI同盟国資産の操作権限', false, e.stack); }
 
+
+  console.log('[ui] 大和型監査: 改装UI・識別図譜');
+  try {
+    const st = newState();
+    st.eraYear = 1945; st.eraMonth = 6; st.currentTurn = 1270;
+    {
+      const defs = globalThis.SolomonTechTree.TECH_TREE_DEFS.JP;
+      const want = new Set(['jp_25mm_aa_net', 'jp_nav_shinano_conv']);
+      let grew = true;
+      while (grew) { grew = false; defs.forEach((d) => { if (want.has(d.key)) (d.prereq || []).forEach((pk) => { if (!want.has(pk)) { want.add(pk); grew = true; } }); }); }
+      st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []), ...want])];
+    }
+    const kure = st.bases.find((b) => b.id === 'kure');
+    kure.iron = 999999; kure.cement = 999999; kure.ammo = 999999; kure.heavyOil = 999999;
+    const yamato = { name: '大和', classKey: 'yamato_bb', sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {} };
+    const akashi = { name: '明石', classKey: 'akashi_ar', sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {} };
+    st.fleets.push({ id: 'ui_yamato_fleet', owner: 'JP', short: '大和隊', type: 'BB',
+      dockedBaseId: 'kure', lat: kure.lat, lon: kure.lon, ships: [yamato, akashi], waypoints: [] });
+    bootStrategic(st);
+    selectStrat('base', 'kure');
+    $('btn-open-dock').click();
+    const dockHtml = collect($('dock-modal-body').innerHTML);
+    const refitSeg = (rk) => dockHtml.split('data-refit-ship=').find((seg) => seg.includes(rk)) || '';
+    check('監査9 UI: 工作艦バナーが空母化を代替不可と明記し、改装ボタンに実工期・費用・必須条件が出る',
+      dockHtml.includes('空母化など造船工廠必須の大改装を除く')
+      && !dockHtml.includes('造船工廠と同等の兵装改装')
+      && refitSeg('yamato_aa_refit_1944').includes('実工期67日')
+      && refitSeg('yamato_aa_refit_1944').includes('工作艦支援')
+      && refitSeg('yamato_carrier_conversion').includes('実工期900日')
+      && refitSeg('yamato_carrier_conversion').includes('鉄鋼720')
+      && refitSeg('yamato_carrier_conversion').includes('生涯1隻まで')
+      && !refitSeg('yamato_carrier_conversion').includes('実工期900日・工作艦支援'),
+      dockHtml.slice(0, 300));
+    // 確認ダイアログ: 取消では着工せず、承認で着工する
+    const realConfirm = globalThis.confirmDialog;
+    let confirmMsg = '';
+    try {
+      globalThis.confirmDialog = async (msg) => { confirmMsg = msg; return false; };
+      $('dock-modal-body').querySelectorAll('[data-refit-ship]')
+        .find((el) => el.dataset.refitShip.endsWith('yamato_aa_refit_1944')).click();
+      await tick();
+      const cancelled = confirmMsg.includes('実工期67日') && confirmMsg.includes('必須条件')
+        && !$('strat-log').innerHTML.includes('対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・13号電探追加）」着工');
+      globalThis.confirmDialog = async () => true;
+      $('dock-modal-body').querySelectorAll('[data-refit-ship]')
+        .find((el) => el.dataset.refitShip.endsWith('yamato_aa_refit_1944')).click();
+      await tick();
+      check('監査9 UI: 着工前確認ダイアログ（取消で着工せず・承認で実工期つき着工ログ）',
+        cancelled && $('strat-log').innerHTML.includes('着工（工期67日・工作艦支援）'),
+        `${confirmMsg} / ${refitSeg('yamato_aa_refit_1944').slice(0, 300)} / ${$('strat-log').innerHTML.slice(0, 200)}`);
+    } finally {
+      if (realConfirm) globalThis.confirmDialog = realConfirm;
+    }
+    // 識別図譜: 1945年・信濃型技術解禁済みでも大和型最終形が消えない
+    $('btn-open-catalog').click();
+    const shipsTab = $('catalog-body').querySelectorAll('[data-cat-grp]')
+      .find((el) => el.dataset.catGrp === 'ships');
+    if (shipsTab) shipsTab.click();
+    const catHtml = collect($('catalog-body').innerHTML);
+    check('監査5 UI: 1945年識別図譜に大和型最終形と信濃型が両方掲載される',
+      catHtml.includes('大和型戦艦（1945年最終形）') && catHtml.includes('信濃型'),
+      catHtml.slice(0, 200));
+  } catch (e) { check('UI大和型監査: 改装UI・識別図譜', false, e.stack); }
+
   console.log('[ui] 戦術画面: 実起動・モード・上陸/補給ボタン');
   const realTacDraw = globalThis.SolomonMap.drawMap;
   try {
