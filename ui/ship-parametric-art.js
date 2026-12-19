@@ -307,8 +307,8 @@
     lsv_kumanomaru: { len: 0.907, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 陸軍特殊船 熊野丸
     av_kamikawa: { len: 0.909, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 特設水上機母艦（神川丸級）
     aux_cruiser: { len: 0.903, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [2, 2], barrels: 1, catapult: true, heights: [[0, 1], [1, 0]] }, // 特設巡洋艦（報国丸・愛国丸級）
-    akashi_ar: { len: 0.907, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 工作艦 明石（制式工作艦）
-    asahi_ar: { len: 0.927, freeboard: 21, bridge: 'box', funnels: 2, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, casemates: [3, 3], heights: [[0], [0]] }, // 工作艦 朝日（旧式戦艦改造・追加建造不可）
+    akashi_ar: { len: 0.907, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 2, calibre: 12.7, heights: [[0], [0]] }, // 工作艦 明石（制式工作艦）
+    asahi_ar: { len: 0.88, freeboard: 21, bridge: 'box', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 0, heights: [[], []] }, // 工作艦時代: 主砲・副砲撤去済み、煙突1本 // 工作艦 朝日（旧式戦艦改造・追加建造不可）
     mamiya_af: { len: 0.904, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 給糧艦 間宮
     irako_af: { len: 0.899, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 給糧艦 伊良湖
     kaidai_ss: { len: 0.856, freeboard: 18, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 海大型大型潜水艦（伊号海大1〜5型）
@@ -726,7 +726,7 @@
     const kind = LAYOUT_KIND[lay] || 'auxiliary';
     // 表示年代: opts.year（識別図譜の表示年代／艦艇詳細の現在年代）を優先し、
     // 無ければ識別図譜掲載年（catalogYear、無ければ建造解禁年 minYear）。
-    const year = Number(opts.year) || Number(spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
+    const year = Number(opts.year) || Number(spec?.catalogYear || spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
     const refits = Array.isArray(opts.refits) ? opts.refits : [];
     const p = {
       classKey, layout: lay, kind, year,
@@ -1488,7 +1488,7 @@
         spec.asw, spec.airCap, spec.torpPower, spec.airRadarNm,
         spec.surfaceRadarNm, spec.armament?.main || '',
         (spec.refitOptions || []).join(','),
-        spec.build?.catalogYear || '', spec.build?.minYear || ''].join('|') : '',
+        spec.catalogYear || spec.build?.catalogYear || '', spec.build?.minYear || ''].join('|') : '',
       opts.profile ? `${opts.profile.layout || ''}|${opts.profile.sx || ''}` : ''
     ].join('::');
     let template = artCache.get(key);

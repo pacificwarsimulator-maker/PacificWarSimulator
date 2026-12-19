@@ -875,6 +875,9 @@ module.exports = async (ctx) => {
       !todoHtml.includes('data-todo-action=') || todoHtml.includes('class="todo-item"'),
       todoHtml.slice(0, 200));
     const css = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('UI艦艇詳細イラスト注記: flex行で絵を圧迫せず下段全幅に回る',
+      css.includes('.ship-silhouette-wrap { margin: 5px 0; display: flex; flex-wrap: wrap;')
+      && css.includes('.ship-silhouette-wrap .enc-art-caption { flex-basis: 100%; order: 3; }'));
     check('UI横画面CSS: 右パネル上下分割・セーフエリア・タップ底上げが入っている',
       css.includes('#strat-todo') && css.includes('max-height: 58%')
       && css.includes('env(safe-area-inset-left)') && css.includes('.unit-card-actions .unit-action'));

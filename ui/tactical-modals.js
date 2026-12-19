@@ -253,7 +253,7 @@
     lst_2: { layout: 'transport', sx: 0.82, add: [['line', 322, 27, 344, 37]] },
     mamiya_af: { sx: 0.9 }, irako_af: { sx: 0.85 },
     akashi_ar: { sx: 0.95, add: [['line', 120, 26, 96, 10], ['line', 96, 10, 96, 20]] },
-    asahi_ar: { sx: 0.905 },
+    asahi_ar: { sx: 0.88 },
     aux_cruiser: { sx: 0.95, add: [['single', 52, 20, 14, 4.5, -1, 12], ['single', 296, 20, 14, 4.5, 1, 12]] },
     lsv_shinshumaru: { layout: 'lsv', sx: 0.92 }, lsv_akitsumaru: { layout: 'lsv', sx: 0.95 },
     lsv_nigitsumaru: { layout: 'lsv', sx: 0.9 }, lsv_kumanomaru: { layout: 'lsv', sx: 0.94 },

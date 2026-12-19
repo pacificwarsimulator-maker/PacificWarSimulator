@@ -204,6 +204,24 @@ try {
       && !asahiHtml.includes('asahi_ar_fire.svg')
       && asahiHtml.includes('工作艦 朝日（旧式戦艦改造・追加建造不可）')
       && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
+    // 工作艦朝日監査回帰: 掲載年1937（初期配備表示にしない）、速力は工作艦時12kt、
+    // 兵装は7.6cm高角砲2門・13mm機銃（明石の12.7cm・25mmと混同しない）、
+    // エピソードは条約武装解除→1937年8月改装→1942年5月25日サーモン雷撃
+    check('工作艦朝日監査: 掲載年・速力・兵装・明石との分離',
+      globalThis.SolomonShips.SHIP_CLASSES.asahi_ar.catalogYear === 1937
+      && globalThis.SolomonShips.SHIP_CLASSES.asahi_ar.maxKt === 12
+      && globalThis.SolomonShips.SHIP_CLASSES.asahi_ar.cruiseKt === 10
+      && asahiHtml.includes('1937年')
+      && asahiHtml.includes('登場・掲載年（ゲーム内）')
+      && !asahiHtml.includes('初期配備')
+      && asahiHtml.includes('7.6cm（八糎）単装高角砲×2門')
+      && asahiHtml.includes('13mm機銃×2')
+      && !asahiHtml.includes('25mm連装機銃')
+      && asahiHtml.includes('1937年8月に工作艦へ改装')
+      && asahiHtml.includes('木製のダミー砲')
+      && asahiHtml.includes('1942年5月25日')
+      && manifest.path('ship', 'akashi_ar', false) === null
+      && manifest.path('ship', 'akashi_ar', true) === null);
     // 防空基幹船監査回帰: ゲーム内抽象化と史実（陸軍の8隻・75mm/20mm・
     // 電探/護衛指揮なし）を説明文で区別し、イラスト武装（75mm単装6門・
     // 20mm単装4門）と矛盾させない

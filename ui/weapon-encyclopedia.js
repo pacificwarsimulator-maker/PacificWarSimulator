@@ -169,6 +169,7 @@
       if (s.armament) {
         add('主兵装', s.armament.main !== 'なし' ? s.armament.main : '');
         add('対空兵装', s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
+        add('機銃', s.armament.mg && s.armament.mg !== 'なし' ? s.armament.mg : '');
         add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
       }
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', s.aa||''); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
@@ -191,7 +192,7 @@
       add('防御', s.defense || '');
       add('設営能力', s.buildPower || ''); add('牽引能力', s.towCap||''); add('積載', s.cargo||s.transportCap||'');
     }
-    add('建造・生産解禁年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
+    add(s.build ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
     if (s.build?.buildDays) add('生産・建造期間（ゲーム内）', `${s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}`);
     return rows;
   }

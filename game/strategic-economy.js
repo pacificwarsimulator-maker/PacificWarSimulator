@@ -1982,7 +1982,7 @@
         }
         if (ev.id === 'ev_1937_marco_polo' && shipApi?.SHIP_CLASSES?.asahi_ar) {
           const alreadyHasAsahi = (strategicState.fleets || []).some((fl) => (fl.ships || []).some((s) => s.classKey === 'asahi_ar'));
-          const yokosuka = (strategicState.bases || []).find((b) => b.id === 'yokosuka') || (strategicState.bases || []).find((b) => b.owner === 'JP' && (b.portLv || 0) >= 3);
+          const yokosuka = (strategicState.bases || []).find((b) => b.id === 'kure') || (strategicState.bases || []).find((b) => b.id === 'yokosuka') || (strategicState.bases || []).find((b) => b.owner === 'JP' && (b.portLv || 0) >= 3);
           if (!alreadyHasAsahi && yokosuka) {
             const asahiShip = shipApi.ensureShipState({ name: '朝日', classKey: 'asahi_ar', mods: [], airUnits: {} });
             strategicState.fleets.push(logi.cloneFleetDef({
@@ -1991,7 +1991,7 @@
               strategicZoneId: yokosuka.zoneId || 'zone_home_islands', dockedBaseId: yokosuka.id, speedMode: 'cruise', radioSilence: true,
               fuel: 1200, maxFuel: 1200, baseFuelPerHour: 8, maxFuelMultiplier: 1.5, ships: [asahiShip]
             }, logi.getEraMaxShips(dateInfo.year, false, strategicState.factions?.JP)));
-            logs.push(`【特別艦編入】日中戦争勃発に伴い、旧式戦艦を改造した工作艦「朝日」が${yokosuka.short}へ入港・編入されました（前線泊地での修理・改装支援が可能）。`);
+            logs.push(`【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（前部には木製のダミー砲を載せ、工作艦であることを伏せています。前線泊地での修理・改装支援が可能）。`);
           }
         }
         logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : ''}`);

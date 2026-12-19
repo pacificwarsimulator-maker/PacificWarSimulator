@@ -1264,6 +1264,13 @@ try {
       && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）').includes('<img')
       && !silUi.buildShipCatalogArt('cv', 'akagi_cv', '赤城型正規空母（近代化改装後）').includes('<img')
       && !silUi.buildShipCatalogArt('aux', 'tp_aa_escort_ship', '防空基幹船（高角砲・機銃増備船）').includes('<img')
+      // 被弾のみ（stage 1）は通常絵のまま（朝日でも赤城改装後と同条件）
+      && silUi.buildShipDetailArt('aux', { classKey: 'asahi_ar',
+        parts: Array.from({ length: 10 }, () => ({ hp: 85, fire: 0, flood: 0 })) }, '工作艦 朝日（旧式戦艦改造・追加建造不可）')
+        .includes('src="assets/weapon-art/ship/asahi_ar.svg?v=')
+      // 明石は未登録のまま現行SVG表示（朝日の絵が明石へ出ない混同防止）
+      && !silUi.buildShipDetailArt('aux', { classKey: 'akashi_ar', parts: [{ hp: 100, fire: 0 }] }, '工作艦 明石（制式工作艦）').includes('<img')
+      && silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<svg')
       && !silUi.buildShipCatalogArt('aux', 'asahi_ar', '工作艦 朝日（旧式戦艦改造・追加建造不可）').includes('<img');
   })(), '');
   check('被弾・大破オーバーレイが判定条件どおり出て識別図譜は通常絵のみ', (() => {
