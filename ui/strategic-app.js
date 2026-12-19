@@ -507,7 +507,7 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
           + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
           + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${contestedHere ? `${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '交戦中（詳細不明）'}</b></div>` : '')
-          + `</div><div class="base-fog-note">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</div>`
+          + `</div><div class="base-fog-note">物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {
@@ -783,7 +783,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       const speedModes = [['eco', `経済(${moveSpec.ecoKt}kt)`], ['cruise', `通常(${moveSpec.cruiseKt}kt)`], ['max', `高速(${moveSpec.maxKt}kt)`]];
       const speedModeHtml = isOwn
-        ? `<div style="margin-top:4px;font-size:10px;"><b>航行速度モード:</b> <span style="color:#9bc5e8;">外洋燃料消費 約${estTurnFuel}/T</span><div class="chip-row">${speedModes.map(([mk, lbl]) => `<button type="button" class="chip ${moveSpec.mode === mk ? 'active' : ''}" data-speed-mode="${mk}">${lbl}</button>`).join('')}</div></div>`
+        ? `<div style="margin-top:4px;font-size:10px;"><b>航行速度モード:</b> <span style="color:#9bc5e8;">外洋燃料消費 約${estTurnFuel}/ターン</span><div class="chip-row">${speedModes.map(([mk, lbl]) => `<button type="button" class="chip ${moveSpec.mode === mk ? 'active' : ''}" data-speed-mode="${mk}">${lbl}</button>`).join('')}</div></div>`
         : '';
 
       const missions = [['decisive','決戦'],['patrol','哨戒'],['escort','護衛'],['raiding','通商破壊'],['avoid','回避']];
@@ -825,7 +825,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
           midgetReplenishBase ? `<button type="button" class="chip ok" id="btn-midget-replenish">甲標的再搭載（${midgetReplenishBase.short}・資材消費）</button>` : '',
-          landingTarget ? `${landingTarget.owner !== 'NEUTRAL' ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>上陸準備砲撃: ${landingTarget.short}（準備度${window.SolomonShips?.getLandingPrepPoints?window.SolomonShips.getLandingPrepPoints(f,landingTarget,curTurn):(f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0)}/5・同盟共有）</button>` : ''}<button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>強襲上陸: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
+          landingTarget ? `${landingTarget.owner !== 'NEUTRAL' ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'上陸準備砲撃（今ターンは実施済み）':'上陸準備砲撃'}: ${landingTarget.short}（準備度${window.SolomonShips?.getLandingPrepPoints?window.SolomonShips.getLandingPrepPoints(f,landingTarget,curTurn):(f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0)}/5・同盟共有）</button>` : ''}<button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'強襲上陸（今ターンは実施済み）':'強襲上陸'}: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
         ].filter(Boolean);
         actionsHtml = `<div class="chip-row">${btns.join('')}</div>`;
       }
@@ -924,7 +924,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const jump = $('strat-jump');
       const fleetOpts = strategicState.fleets.filter((f) => f.owner === strategicState.playerSide).map((f) => `<option value="fleet:${f.id}">${f.short}${f.dockedBaseId ? '(在泊)' : ''}</option>`).join('');
       const baseOpts = strategicState.bases.map((b) => `<option value="base:${b.id}">${b.short}</option>`).join('');
-      jump.innerHTML = `<optgroup label="味方艦隊・船団">${fleetOpts}</optgroup><optgroup label="全戦略拠点">${baseOpts}</optgroup>`;
+      const jumpHtml = `<optgroup label="味方艦隊・船団">${fleetOpts}</optgroup><optgroup label="全戦略拠点">${baseOpts}</optgroup>`;
+      if (jump.dataset.jumpHtml !== jumpHtml) { jump.innerHTML = jumpHtml; jump.dataset.jumpHtml = jumpHtml; }
       if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) jump.value = `${selectedType}:${selectedId}`;
 
       [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
@@ -976,11 +977,19 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('btn-next-strat-turn').onclick = () => {
       if (tacticalReturnInProgress) return; // 戦術帰還の適用中はターンを進めない
       const prevPos = Object.fromEntries(strategicState.fleets.map((f) => [f.id, [f.lat, f.lon]]));
-      const res = api.processStrategicTurn(strategicState);
-      (res.logs || []).forEach((m) => addStratLog(m));
-      const aiLogs = [];
-      stratAi.processStrategicAITurn(strategicState, aiLogs);
-      aiLogs.forEach((m) => addStratLog(m));
+      let res;
+      try {
+        res = api.processStrategicTurn(strategicState);
+        (res.logs || []).forEach((m) => addStratLog(m));
+        const aiLogs = [];
+        stratAi.processStrategicAITurn(strategicState, aiLogs);
+        aiLogs.forEach((m) => addStratLog(m));
+      } catch (err) {
+        console.error(err);
+        addStratLog('ターン処理で問題が発生したため、途中で止めました。セーブを読み直すか、直前のセーブから再開してください。', 'combat');
+        updateAll();
+        return;
+      }
       strategicState.pendingEncounters = res.pendingEncounters || [];
       if ((strategicState.currentTurn || 0) % 5 === 0) autosaveNow('オートセーブ失敗');
       const markers = [];

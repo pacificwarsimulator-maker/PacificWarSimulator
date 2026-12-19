@@ -189,7 +189,9 @@
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const events = [], airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
-    (fleets || []).forEach((f) => logi.ensureFleetIntel?.(f));
+    // 同一戦略ターン内の72時間ループでは外交関係が変わらないため、初期化済み艦隊は再初期化しない
+    const ensured = options?.sharedCache?.ensuredFleets;
+    (fleets || []).forEach((f) => { if (ensured?.has(f) && f.intel && f.knownBy) return; logi.ensureFleetIntel?.(f); ensured?.add(f); });
 
     const activeObservers = new Set();
     (fleets || []).forEach((f) => { if ((f.ships || []).some((s) => !s.sunk)) activeObservers.add(f.owner); });

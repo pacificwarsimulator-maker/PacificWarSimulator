@@ -807,7 +807,7 @@
   }
 
   function drawLayerInfoAndRecon(env) {
-    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer } = env;
+    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied } = env;
     // 3.5 情報レイヤー（勢力圏・航空行動半径）
     if (layers.control) {
       ctx.save(); clipToLand(ctx, w, h); // 勢力圏は陸地だけに塗り、海と陸地色を混同させない
@@ -878,7 +878,8 @@
           : (ratio >= 0.65 ? '制海優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗');
         const col = ratio >= 0.65 ? 'rgba(59,130,246,' : ratio <= 0.35 ? 'rgba(239,68,68,' : 'rgba(245,158,11,';
         ctx.font = 'bold 8.5px sans-serif'; ctx.fillStyle = col + '0.95)';
-        ctx.fillText(label, p.x - ctx.measureText(label).width / 2, p.y - r + 12);
+        const lx = p.x - ctx.measureText(label).width / 2;
+        if (tryPlaceLabel(ctx, label, lx, p.y - r + 12, ctx.font, w, h, occupied, 11, 2, 8)) ctx.fillText(label, lx, p.y - r + 12);
       });
     }
 
@@ -949,7 +950,9 @@
         if (label && strength > 0) {
           ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
           const mx = origin.x + (cp.x - origin.x) * 0.62, my = origin.y + (cp.y - origin.y) * 0.62;
-          ctx.fillStyle = `rgba(${rgb},0.95)`; ctx.fillText(label, mx, my - 4);
+          ctx.fillStyle = `rgba(${rgb},0.95)`;
+          const lx = mx - ctx.measureText(label).width / 2;
+          if (tryPlaceLabel(ctx, label, lx, my - 4, ctx.font, w, h, occupied, 11, 2, 8)) ctx.fillText(label, mx, my - 4);
         }
         ctx.restore();
       };

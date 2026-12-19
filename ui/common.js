@@ -2,15 +2,35 @@
   // 全画面解除防止: ブラウザ標準alert/confirmをゲーム内表示へ置換する。
   // confirmは常にtrueにせず、Promiseを返すゲーム内確認ダイアログを使う。
   const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const showDialog = (msg, buttons) => new Promise((resolve) => {
-    const m = document.createElement('div');
-    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
-    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:min(92vw,460px);max-height:92dvh;overflow-y:auto;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
-    document.body.appendChild(m);
-    m.querySelectorAll('[data-dialog-index]').forEach((btn) => {
-      btn.onclick = () => { const value = buttons[Number(btn.dataset.dialogIndex)].value; m.remove(); resolve(value); };
+  let dialogChain = Promise.resolve();
+  const showDialog = (msg, buttons) => {
+    const run = () => new Promise((resolve) => {
+      const prevFocus = document.activeElement;
+      const m = document.createElement('div');
+      m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.className = 'game-dialog';
+      m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
+      m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:min(92vw,460px);max-height:92dvh;overflow-y:auto;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
+      document.body.appendChild(m);
+      const inerted = [];
+      [...(document.body.children || [])].forEach((el) => { if (el !== m && !el.inert) { el.inert = true; inerted.push(el); } });
+      let done = false;
+      const finish = (value) => { if (done) return; done = true; inerted.forEach((el) => { el.inert = false; }); m.remove(); if (prevFocus?.focus) prevFocus.focus(); resolve(value); };
+      const btns = [...m.querySelectorAll('[data-dialog-index]')];
+      btns.forEach((btn) => { btn.onclick = () => finish(buttons[Number(btn.dataset.dialogIndex)].value); });
+      m.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(buttons[buttons.length - 1].value); }
+        else if (e.key === 'Tab' && btns.length) {
+          const i = btns.indexOf(document.activeElement);
+          e.preventDefault();
+          btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+        }
+      });
+      if (btns[0]?.focus) btns[0].focus();
     });
-  });
+    const result = dialogChain.then(run, run);
+    dialogChain = result.then(() => {}, () => {});
+    return result;
+  };
   global.alert = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
   global.noticeDialog = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
   global.confirmDialog = function(msg){
@@ -289,7 +309,9 @@
     bindAll(document, 'data-close-modal', (id) => closeModal(id));
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+      if (document.querySelector('.game-dialog')) return;
+      const open = document.querySelectorAll('.modal-backdrop.open');
+      if (open.length) open[open.length - 1].classList.remove('open');
     });
     document.querySelectorAll('.modal-backdrop').forEach((m) => {
       m.onclick = (e) => {

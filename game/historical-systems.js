@@ -2,7 +2,9 @@
 (function(global) {
 const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): Math.random();
 const FACTIONS = ['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU'];
-const pairKey = (a,b) => (a < b ? a + '-' + b : b + '-' + a); // 出力は sort 版と同一（高速化）
+const FACTION_INDEX = Object.fromEntries(FACTIONS.map((f,i)=>[f,i]));
+const PAIR_KEYS = FACTIONS.map((a)=>FACTIONS.map((b)=>(a<b?a+'-'+b:b+'-'+a)));
+const pairKey = (a,b) => { const ia=FACTION_INDEX[a], ib=FACTION_INDEX[b]; return ia!==undefined&&ib!==undefined? PAIR_KEYS[ia][ib]: (a < b? a + '-' + b: b + '-' + a);};
 const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
 let activeState = null;
 
@@ -556,9 +558,13 @@ if (has('SU')&&has('JP','MAN')) return pacificWar!==false&&(year>1945||(year===1
 if (has('SU')&&has('DE','IT')) return year>1941||(year===1941&&month>=6);
 return false;
 }
-const ensureHistCache=new WeakMap();
+const ensureHistCache=new WeakMap(); const ensureHistInProgress=new WeakSet();
 function ensureHistoricalSystems(state) {
-if (!state) return null;
+if (!state || ensureHistInProgress.has(state)) return state?.historical || null;
+ensureHistInProgress.add(state);
+try { return ensureHistoricalSystemsInner(state);} finally { ensureHistInProgress.delete(state);}
+}
+function ensureHistoricalSystemsInner(state) {
 activeState=state;
 // 高速経路: 同一ターン内の再呼び出しは全正規化（全拠点・全陣営走査）を繰り返さない。
 // ターン進行・年月変更・旧形式ミラー出現・拠点数変更で必ず再正規化する。
@@ -682,6 +688,7 @@ if (st && (st.declaredWars?.length || st.diplomacy)) ensureHistoricalSystems(st)
 // 正規化自体は processHistoricalSystems 等が明示的に ensureHistoricalSystems を呼ぶ。
 const existing=st?.historical?.diplomacyPairs?.[pairKey(a,b)];
 if (existing) { activeState=st; return existing; }
+if (!FACTIONS.includes(a)||!FACTIONS.includes(b)) return {alignment:'neutral',war:false,access:false,relation:0};
 const h=ensureHistoricalSystems(st);
 const pwKnown=st?.historical?Boolean(st.historical.flags?.pacificWar||st.historical.flags?.southernIndochina||st.historical.pacificWarTransitionDone):null;
 return h?.diplomacyPairs?.[pairKey(a,b)] || {alignment:defaultAlignment(a,b,state?.eraYear||1935,state?.eraMonth||1,pwKnown),war:historicalWar(a,b,state?.eraYear||1935,state?.eraMonth||1,pwKnown),access:false,relation:0};
@@ -702,7 +709,7 @@ return 'NEUTRAL';
 function isAlliedPair(a,b,state=activeState) {
 if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (a===b) return true;
-const p=pair(state,a,b);
+const p=(!(state?.declaredWars?.length||state?.diplomacy)&&state?.historical?.diplomacyPairs?.[pairKey(a,b)])||pair(state,a,b);
 if (p.war) return false; // 交戦中は同盟扱いにしない（遷移で同盟+交戦が重なった場合の防御）
 return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment);
 }
@@ -710,7 +717,7 @@ function isWarPair(a,b,state=activeState) {
 if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 // 旧形式（ミラーのみ）の状態が直接渡された場合は先に正本へ取り込む
 if (state && (state.declaredWars?.length || state.diplomacy)) ensureHistoricalSystems(state);
-return Boolean(pair(state,a,b).war);
+const ex=state?.historical?.diplomacyPairs?.[pairKey(a,b)];return Boolean(ex?ex.war:pair(state,a,b).war);
 }
 // 外交モデル分離 第一段階: ペア状態を正本とし、関係区分をここへ集約する。
 // AXIS/ALLIES 二分法は技術ツリー選択・魚雷プロファイル等の「陣営色」用途に限定し、
@@ -726,6 +733,7 @@ if (p.alignment==='hostile') return 'hostile';
 return 'neutral';
 }
 const isHostilePair=(a,b,state=activeState)=>['hostile','war'].includes(relationOf(a,b,state));
+const visibleToPlayer=(state,owner)=>{const ps=state?.playerSide||'JP';return owner===ps||isAlliedPair(owner,ps,state);};
 function setPair(state,a,b,patch) {
 const p=pair(state,a,b);
 // 交戦中のペアへ同盟系alignmentを上書きしない（海戦検出が消えるため）。停戦はwar:falseを明示すること
@@ -1574,7 +1582,7 @@ if(opts.offsetGarrison){let left=Math.round(actual*0.7);
 const unit={id,name,owner,category:'infantry',manpower:actual,establishment:manpower,orgPct:92,equipment:{...equipment}};
 base.groundUnits=(base.groundUnits||[]).concat([unit]);
 try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
-logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`);
+if(visibleToPlayer(state,owner))logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`);
 return true;};
 const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,truck:16};
 const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,truck:12};
@@ -1595,7 +1603,7 @@ histSpawn('aif_8div_malaya1941',ym(1941,8),ym(1941,12),()=>{
     if(left<=0)return; const cut=Math.min(left,Math.max(0,(u.manpower||0)-800));
     u.manpower-=cut; if(u.establishment)u.establishment=Math.max(u.manpower,u.establishment-cut); left-=cut;});
   dest.groundUnits=(dest.groundUnits||[]).concat([unit]);
-  logs.push('豪州第8師団がマレーへ派遣され、シンガポール防衛に就きました。');
+  if(visibleToPlayer(state,'AU')||visibleToPlayer(state,'UK'))logs.push('豪州第8師団がマレーへ派遣され、シンガポール防衛に就きました。');
   return true;});
 histSpawn('indian_9div1941',ym(1941,3),ym(1943,3),()=>spawnHistUnit('uk_indian_9div',['kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第9インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
 histSpawn('indian_11div1941',ym(1941,4),ym(1943,4),()=>spawnHistUnit('uk_indian_11div',['ipoh','kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第11インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
@@ -1613,7 +1621,7 @@ const added=[];
 ships.forEach(([name,classKey])=>{if((state.fleets||[]).some(f=>(f.ships||[]).some(sh=>sh.name===name)))return;
 const sh=global.SolomonShips?.ensureShipState?.({name,classKey,mods:[]}); if(!sh)return;
 global.SolomonAircraft?.initShipAirUnits?.(sh,owner); fleet.ships.push(sh); added.push(name);});
-if(added.length)logs.push(`${label}へ艦艇が納入されました（${added.join('・')}）。`);
+if(added.length&&visibleToPlayer(state,owner))logs.push(`${label}へ艦艇が納入されました（${added.join('・')}）。`);
 return true;};
 histSpawn('au_sloops1936',ym(1936,1),ym(1938,1),()=>spawnHistShips('AU','sydney',[['ヤラ','au_grimsby_sloop']],'豪州海軍'));
 histSpawn('au_swan1937',ym(1937,1),ym(1939,1),()=>spawnHistShips('AU','sydney',[['スワン','au_grimsby_sloop']],'豪州海軍'));
@@ -1624,7 +1632,7 @@ histSpawn('au_albatross_transfer1938',ym(1938,4),ym(1940,4),()=>{
   let removed=false;
   (state.fleets||[]).forEach(f=>{const i=(f.ships||[]).findIndex(sh=>sh.name==='アルバトロス');
     if(i>=0&&f.owner==='AU'){f.ships.splice(i,1);removed=true;}});
-  if(removed)logs.push('水上機母艦アルバトロスが英国へ譲渡されました。');
+  if(removed&&visibleToPlayer(state,'AU'))logs.push('水上機母艦アルバトロスが英国へ譲渡されました。');
   return true;});
 histSpawn('thai_sloops1937',ym(1937,6),ym(1940,6),()=>spawnHistShips('TH','bangkok',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']],'タイ海軍'));
 histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangkok',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']],'タイ海軍'));
@@ -2803,7 +2811,7 @@ logs.push(achieved?`【中間目標達成】${o.title}（${o.desc}）を達成�
 const judgment=finalJudgmentFor(state,date);
 if(judgment&&!h.finalJudgment&&!h.continueAfterJudgment){
 h.finalJudgment=judgment;h.judgmentPendingModal=true;
-logs.push(`【最終判定】${judgment.result}（戦略スコア${judgment.score}）${judgment.detail}判定後も判定後もそのまま続けることができます。`);
+logs.push(`【最終判定】${judgment.result}（戦略スコア${judgment.score}）${judgment.detail}判定後もそのまま続けることができます。`);
 }
 }
 function finalJudgmentFor(state,date){
@@ -2842,7 +2850,7 @@ if(continueSandbox)h.continueAfterJudgment=true;
 return{ok:true,continueAfterJudgment:Boolean(h.continueAfterJudgment)};
 }
 function railCapacityFactor(state,side){const h=state?.historical?.railStock ? state.historical : ensureHistoricalSystems(state),rs=h.railStock?.[side],base=RAIL_STOCK_BASE[side];if(!rs||!base)return 1;const vehicle=Math.sqrt(clamp(rs.locomotives/base.locomotives,0,1.6)*clamp(rs.wagons/base.wagons,0,1.6));const coalFactor=clamp(0.55+0.45*(rs.coal/base.coal),0.45,1.05);const priorityMul=rs.priority==='military'?1.18:rs.priority==='civilian'?0.82:1.0;return clamp(clamp(vehicle*coalFactor,0.4,1.08)*priorityMul,0.35,1.3);}
-function effectiveRailCapacity(state,route,owner){if(!route)return 0;const def=typeof route==='string'?allRailwayDefs(state).find(r=>r.id===route):route;if(!def)return 0;const rec=ensureRailways(state)[def.id||def.railwayId]||{};const cond=rec.condition??100;if(cond<=0)return 0;const condMul=cond<50?0.5:0.65+0.35*(cond/100);return Math.max(0,Math.round((rec.capacityOverride||def.capacity||550)*(rec.capacityMul||1)*condMul*railCapacityFactor(state,owner||state?.playerSide||'JP')));}
+function effectiveRailCapacity(state,route,owner){if(!route)return 0;const def=typeof route==='string'?allRailwayDefs(state).find(r=>r.id===route):route;if(!def)return 0;const railId=def.id||def.railwayId;const rec=state?.historical?.railways?.[railId]||ensureRailways(state)[railId]||{};const cond=rec.condition??100;if(cond<=0)return 0;const condMul=cond<50?0.5:0.65+0.35*(cond/100);return Math.max(0,Math.round((rec.capacityOverride||def.capacity||550)*(rec.capacityMul||1)*condMul*railCapacityFactor(state,owner||state?.playerSide||'JP')));}
 function railUsageForTurn(state,turn){const h=ensureHistoricalSystems(state);if(!h.railUsage||typeof h.railUsage!=='object')h.railUsage={turns:{}};if(!h.railUsage.turns||typeof h.railUsage.turns!=='object'){h.railUsage.turns={};if(h.railUsage.turn!=null&&h.railUsage.routes)h.railUsage.turns[h.railUsage.turn]={routes:h.railUsage.routes};delete h.railUsage.turn;delete h.railUsage.routes;}Object.keys(h.railUsage.turns).forEach(k=>{if(Number(k)<(state.currentTurn||1)-1)delete h.railUsage.turns[k];});if(!h.railUsage.turns[turn]||typeof h.railUsage.turns[turn]!=='object')h.railUsage.turns[turn]={routes:{}};if(!h.railUsage.turns[turn].routes)h.railUsage.turns[turn].routes={};return h.railUsage.turns[turn];}
 function reserveRailCapacity(state,railwayId,amount,owner,turn){if(!railwayId||amount<=0)return Math.max(0,amount||0);const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const useTurn=turn??(state.currentTurn||1);const usage=railUsageForTurn(state,useTurn);const cap=effectiveRailCapacity(state,railwayId,owner);const rec=usage.routes[routeKey]||(usage.routes[routeKey]={used:0,capacity:cap});rec.capacity=cap;rec.used=Number.isFinite(rec.used)?Math.max(0,rec.used):0;const granted=Math.max(0,Math.min(Number.isFinite(amount)?amount:0,cap-rec.used));rec.used+=granted;return granted;}
 function railRemainingCapacity(state,railwayId,owner,turn){const cap=effectiveRailCapacity(state,railwayId,owner);const routeKey=typeof railwayId==='object'?(railwayId.id||railwayId.railwayId):railwayId;const used=state.historical?.railUsage?.turns?.[turn??(state.currentTurn||1)]?.routes?.[routeKey]?.used||0;return Math.max(0,cap-used);}
@@ -2937,8 +2945,8 @@ function processRailways(state,logs){const railways=ensureRailways(state),defs=a
 // （同じ工兵部隊が無制限に複数路線を同時復旧しない。優先路線を先に処理する）
 const engineerBudget=new Map();
 const budgetOf=(b)=>{if(!engineerBudget.has(b.id))engineerBudget.set(b.id,engineerManpower(b,b.owner));return engineerBudget.get(b.id);};
-[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
-if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50)logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
+[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);if(ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
+if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50&&ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
 const NEW_LINE_CANDIDATES=[
@@ -3015,7 +3023,7 @@ const job={id:nextFormationId('rail'),kind:'railwayConstruction',constructionKin
 state.facilityQueue.push(job);return{ok:true,job,quote};}
 function completeRailwayConstruction(state,job,logs=[],playerSide){const h=ensureHistoricalSystems(state);ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===job.baseId),target=(state.bases||[]).find(b=>b.id===job.targetBaseId);
 const friendly=(b)=>b&&(b.owner===job.owner||b.accessOwner===job.owner||isAlliedPair(job.owner,b.owner,state));
-if(!friendly(base)||!friendly(target)){logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
+if(!friendly(base)||!friendly(target)){if(visibleToPlayer(state,job.owner))logs.push(`【鉄道工事中断】${job.label}は拠点喪失のため中止されました。`);return{ok:false};}
 let rec=h.railways[job.railwayId];
 if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:cand.seaCrossing?'ferry':null,capacity:job.constructionKind==='newRail'?(cand.gauge==='metre'?358:550):160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
 else if(!rec)return{ok:false};

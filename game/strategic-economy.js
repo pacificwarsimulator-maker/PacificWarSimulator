@@ -945,6 +945,10 @@
       const seenBaseIds = new Set();
       parsed.bases = parsed.bases.filter((b) => b && knownBaseIds.has(b.id) && !seenBaseIds.has(b.id) && seenBaseIds.add(b.id));
     }
+    // 担当陣営・艦隊・遭遇の異常値で読込やターン処理が例外死しないよう先に寄せる
+    if (!(getLogi().ALL_FACTIONS || []).includes(parsed.playerSide)) parsed.playerSide = 'JP';
+    parsed.fleets = parsed.fleets.filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+    parsed.fleets.forEach((x) => { x.ships = (Array.isArray(x.ships) ? x.ships : []).filter((sh) => sh && typeof sh === 'object' && !Array.isArray(sh)); });
     // セーブ正規化: 配列null・年月/ターン異常値・艦隊数値を有限・範囲内へ寄せる（v2維持）
     const numOr = (v, d) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return Number.isFinite(n) ? n : d; };
     ['tradeContracts', 'landConvoys', 'autoConvoys', 'airFlights', 'combatMarkers',
@@ -961,6 +965,16 @@
     parsed.eraYear = Math.max(1935, Math.min(1949, Math.round(numOr(parsed.eraYear, 1935))));
     parsed.eraMonth = Math.max(1, Math.min(12, Math.round(numOr(parsed.eraMonth, 1))));
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
+    parsed.strategicTurnDays = Math.max(1, Math.min(7, Math.round(numOr(parsed.strategicTurnDays, 3))));
+    if (!Number.isFinite(parsed.rngSeed)) parsed.rngSeed = 20261216;
+    parsed.pendingEncounters = (parsed.pendingEncounters || []).filter((e) => e && typeof e === 'object')
+      .map((e) => ({ ...e, involvesPlayer: Boolean(e.involvesPlayer),
+        fleetIds: (Array.isArray(e.fleetIds) ? e.fleetIds : []).filter((x) => typeof x === 'string'),
+        axisFleets: (Array.isArray(e.axisFleets) ? e.axisFleets : []).filter((x) => typeof x === 'string'),
+        alliesFleets: (Array.isArray(e.alliesFleets) ? e.alliesFleets : []).filter((x) => typeof x === 'string'),
+        sideAOwners: (Array.isArray(e.sideAOwners) ? e.sideAOwners : []).filter((x) => typeof x === 'string'),
+        sideBOwners: (Array.isArray(e.sideBOwners) ? e.sideBOwners : []).filter((x) => typeof x === 'string') }))
+      .filter((e) => !e.involvesPlayer || e.fleetIds.length);
     (parsed.fleets || []).forEach((f) => {
       if (!f || typeof f !== 'object') return;
       f.lat = Math.max(-90, Math.min(90, numOr(f.lat, 0)));
@@ -1212,6 +1226,12 @@
         if (sh.pendingDetach && !inRoute) delete sh.pendingDetach;
       }));
     }
+    // 工場ジョブの種別欠落（旧セーブ）は対象キーから補完する。未知キーのジョブは
+    // 取消・返還の対象として残し、竣工時に実体が無ければ何も生まない（下の竣工ガード）。
+    (parsed.factoryQueue || []).forEach((job) => {
+      if (!job.kind && global.SolomonAircraft?.AIRCRAFT_TYPES?.[job.itemKey]) job.kind = 'aircraft';
+      else if (!job.kind && global.SolomonGround?.GROUND_WEAPON_TYPES?.[job.itemKey]) job.kind = 'ground';
+    });
     // 全陣営プール・工場ジョブ（owner/lotSize等）を正規化
     global.SolomonStrategicStockpile?.ensureStrategicStockpile?.(parsed);
     if (Array.isArray(parsed.landConvoys)) parsed.landConvoys.forEach((lc) => {
@@ -1997,6 +2017,7 @@
     if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
     if (!Array.isArray(strategicState.combatMarkers)) strategicState.combatMarkers = [];
     strategicState.combatMarkers = [];
+    const reconSharedCache = { ensuredFleets: new WeakSet() };
     for (let h = 0; h < 72; h++) {
       const hour = (6 + h) % 24;
       const phase = (hour === 5 || hour === 18) ? 'twilight' : (hour >= 19 || hour <= 4) ? 'night' : 'day';
@@ -2019,7 +2040,7 @@
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
       const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))], playerSide,
-        allyIntelMul: 1 + Math.min(0.05, 0.02 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'DE', 'intelligence') || 0)
+        sharedCache: reconSharedCache, allyIntelMul: 1 + Math.min(0.05, 0.02 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'DE', 'intelligence') || 0)
           + 0.01 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'IT', 'intelligence') || 0)) }) || []);
       reconEvents.forEach((ev) => { if (ev?.text && (ev.observer === playerSide || logi.isAlliedFaction?.(ev.observer, playerSide))) logs.push(ev.text); }); // 敵が自軍を発見した事実は表示しない
     }
@@ -2148,7 +2169,7 @@
             logs.push(`【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功！${world.INDUSTRIAL_FACILITY_TYPES?.[dep.facilityKey]?.label || ''}Lv.${targetBase.industry[dep.facilityKey]}が稼働開始（最大Lv.${dep.newMaxLv}まで拡張可能）！`);
           }
         }
-      } else {
+      } else if (job.kind === 'facility' && world.INDUSTRIAL_FACILITY_TYPES?.[job.facilityKey]) {
         if (!targetBase.industry) targetBase.industry = {};
         targetBase.industry[job.facilityKey] = (targetBase.industry[job.facilityKey] || 0) + 1;
         recalculateBaseIndustrialCapacity(targetBase);
@@ -2189,6 +2210,10 @@
         if (job.owner === playerSide) logs.push(`【鉄道車両竣工】${job.baseShort}工場にて「${job.itemName}」${job.lotSize}${job.unitLabel}が竣工し、鉄道輸送能力へ反映されました。`);
         return;
       }
+      const itemValid = job.kind === 'aircraft'
+        ? Boolean(global.SolomonAircraft?.AIRCRAFT_TYPES?.[job.itemKey])
+        : job.kind === 'ground' && Boolean(global.SolomonGround?.GROUND_WEAPON_TYPES?.[job.itemKey]);
+      if (!itemValid) { settleChinaReserve(0); return; }
       const pool = global.SolomonStrategicStockpile.getFactionStockpile(strategicState, job.owner || playerSide);
       const bucket = job.kind === 'aircraft' ? pool.aircraft : pool.weapons;
       // 竣工時にも上限で切り捨てる（異常キュー・旧セーブの巨大ロット対策）。
@@ -2229,6 +2254,7 @@
         return;
       }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
+      if (!sc) return; // 未知艦級の旧・改竄ジョブで幽霊艦を就役させない
       // 竣工時にも上限を再判定する（異常キュー・空母化転換との競合対策。
       // 自ジョブはキューから除去済みで、工事中の変換・他キューは数えられる）
       if (world.limitedCapOf?.('ship', job.classKey)
@@ -2450,7 +2476,7 @@
     const logi = getLogi(), logs = [], world = global.SolomonStrategicWorld, shipApi = global.SolomonShips, treeApi = global.SolomonTechTree;
     if (!strategicState || !world) return { logs, pendingEncounters: [], triggeredEvents: [] };
 
-    const days = strategicState.strategicTurnDays || 3, nextTurn = (strategicState.currentTurn || 1) + 1;
+    const days = Math.max(1, Math.min(7, Math.round(Number.isFinite(strategicState.strategicTurnDays) ? strategicState.strategicTurnDays : 3))), nextTurn = (strategicState.currentTurn || 1) + 1;
     // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
     if (global.SolomonRng && strategicState.rngSeed) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
     strategicState.currentTurn = nextTurn;

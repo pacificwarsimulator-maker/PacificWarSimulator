@@ -3713,4 +3713,40 @@ try {
   }
 } catch (e) { check('同盟国要請回帰', false, e.stack); }
 
+
+console.log('[overall-audit] 全体監査回帰');
+try {
+  const base = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const saved = JSON.parse(api.exportStrategicSaveData(base));
+  saved.playerSide = 'XX'; saved.strategicTurnDays = -5; saved.rngSeed = 'abc';
+  saved.fleets.push(null); saved.fleets[0].ships.push(null);
+  saved.pendingEncounters = [{ involvesPlayer: true, fleetIds: 123 }, { involvesPlayer: true, fleetIds: ['x'] }];
+  saved.facilityQueue = [{ kind: 'bogus', baseId: 'tokyo', daysLeft: 1 }, { kind: 'facility', facilityKey: undefined, baseId: 'tokyo', daysLeft: 1 }];
+  saved.buildQueue = [{ kind: 'ship', classKey: 'bogus_class', baseId: 'tokyo', daysLeft: 1 }];
+  saved.factoryQueue = [{ kind: 'aircraft', itemKey: 'bogus_air', baseId: 'tokyo', daysLeft: 1 }, { kind: 'bogus', itemKey: 'x', baseId: 'tokyo', daysLeft: 1 }];
+  const restored = api.importStrategicSaveData(JSON.stringify(saved));
+  check('全体監査: 壊れたセーブ（担当・艦隊null・遭遇・キュー・日数・シード）が読めてターンが進む',
+    restored.playerSide === 'JP' && restored.strategicTurnDays >= 1 && Number.isFinite(restored.rngSeed)
+    && restored.fleets.every((f) => f && f.ships.every(Boolean))
+    && restored.pendingEncounters.every((e) => Array.isArray(e.fleetIds))
+    && Boolean(api.processStrategicTurn(restored))
+    && restored.facilityQueue.length === 0 && restored.buildQueue.length === 0 && restored.factoryQueue.length === 0
+    && !restored.bases.find((b) => b.id === 'tokyo').industry.undefined);
+  const hist = globalThis.SolomonHistorical;
+  check('全体監査: 未知陣営ペア判定で無限再帰しない',
+    hist.isAlliedPair('XX', 'JP', restored) === false && hist.isWarPair('XX', 'JP', restored) === false);
+  const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+  const commonSrc = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
+  check('全体監査: 識別図譜の未開示note検索・輜重タブ・戦果指数の伏せ',
+    tacSrc.includes("cat.aircraft?.[ak]?.lv") && tacSrc.includes("cat.weapons?.[wk]?.lv")
+    && tacSrc.includes("['logistics', '輜重・輸送']") && tacSrc.includes('作戦中は推定のみ（正確な指数は'));
+  check('全体監査: ダイアログ単一表示キュー・inert・Escape最前面のみ',
+    commonSrc.includes('dialogChain') && commonSrc.includes('el.inert = true')
+    && commonSrc.includes('open[open.length - 1]'));
+  const uiSrc = ['ui/wiki.js', 'ui/strategic-modals.js', 'ui/strategic-app.js']
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  check('全体監査: プレイヤー向け文面に tier3・/T 略記が残らない',
+    !uiSrc.includes('tier3）') && !uiSrc.includes('/T') && !uiSrc.includes('判定後も判定後も'));
+} catch (e) { check('全体監査回帰', false, e.stack); }
+
 };

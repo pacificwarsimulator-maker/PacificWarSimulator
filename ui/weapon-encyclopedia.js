@@ -261,7 +261,7 @@
     const more = list.length > lim
       ? `<button type="button" class="wiki-toc-item" id="enc-more">さらに表示（${lim}／全${list.length}件）</button>` : '';
     return shown.map((e) =>
-      `<button type="button" class="wiki-toc-item enc-item ${e.key === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}${e.episode ? '／エピソード有' : ''}</span></button>`).join('') + more;
+      `<button type="button" class="wiki-toc-item enc-item ${`${e.kind}:${e.key}` === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}${e.episode ? '／エピソード有' : ''}</span></button>`).join('') + more;
   }
   function chipsHtml(st) {
     return KINDS.map(([id, label]) =>
@@ -287,7 +287,7 @@
     return `<div class="wiki-tools"><input type="search" id="enc-search" placeholder="兵器名・特徴で検索（例：零戦 空母 戦車）" value="${esc(st.query || '')}" aria-label="兵器図鑑検索"><div class="wiki-count" id="enc-count">${list.length}件</div></div>`
       + `<div class="wiki-chips" id="enc-chips">${chipsHtml(st)}</div>`
       + `<div class="enc-filters" id="enc-filters">${filtersHtml(st)}</div>`
-      + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? selected.key : '', st.listLimit)}</nav>`
+      + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? `${selected.kind}:${selected.key}` : '', st.listLimit)}</nav>`
       + `<div class="wiki-body" id="enc-detail">${detailHtml(selected)}</div></div>`;
   }
 
@@ -318,7 +318,7 @@
     }
     const listEl = document.getElementById('enc-list');
     if (listEl) {
-      listEl.innerHTML = listHtml(list, selected ? selected.key : '', encState.listLimit);
+      listEl.innerHTML = listHtml(list, selected ? `${selected.kind}:${selected.key}` : '', encState.listLimit);
       const moreBtn=document.getElementById('enc-more'); if(moreBtn) moreBtn.addEventListener('click',()=>{encState.listLimit=(encState.listLimit||400)+400;updateResults();});
       listEl.querySelectorAll('[data-enc-key]').forEach((el) => el.addEventListener('click', () => {
         encState.selected = el.dataset.encKey; updateResults();
