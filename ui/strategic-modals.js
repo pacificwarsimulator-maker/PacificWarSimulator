@@ -915,7 +915,7 @@ if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進�
       return `<div class="tree-node"><div style="display:flex;justify-content:space-between;"><b>${sp?.name || ak}（配備 ${cnt}機）</b><span style="color:#7dd3fc;">増槽フェリー限界: ${maxFerryNm}nm</span></div><div class="chip-row">${destBtns}</div></div>`;
     }).join('');
 
-    body.innerHTML = `<div class="box">出発基地 航空機燃料: <b>${fromBase.avgas ?? fromBase.fuel}</b> ｜ 航続距離の2倍以内の味方航空基地へ最大6機単位で自力空輸します。</div>${rowsHtml}`;
+    body.innerHTML = `<div class="box">出発基地 航空機燃料: <b>${fromBase.avgas ?? fromBase.fuel}</b> ｜ 行動半径の2倍以内の味方航空基地へ最大6機単位で自力空輸します。</div>${rowsHtml}`;
     bindAll(body, 'data-exec-ferry', (val) => {
       const [ak, toId, cntStr] = val.split(':'), toBase = (strategicState.bases || []).find((b) => b.id === toId);
       const r = api.ferryAircraftBetweenBases(strategicState, fromBase, toBase, ak, Number(cntStr), side);

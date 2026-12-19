@@ -46,11 +46,11 @@
   }
   function airCommentary(spec) {
     const bits = [];
-    if (spec.speedKt >= 300) bits.push(spec.category==='fighter'?`最高速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`:`最高速度${spec.speedKt}kt級の高速を活かす機体です`);
-    else if (spec.speedKt >= 220) bits.push(`速度${spec.speedKt}ktは時代相応で、運用と数で勝負します`);
-    else if (spec.speedKt) bits.push(`速度${spec.speedKt}ktと低速で、敵戦闘機のいない空域での運用が前提です`);
-    if (spec.rangeNm >= 900) bits.push(`航続距離${spec.rangeNm}nmの長距離性能が最大の武器です`);
-    else if (spec.rangeNm >= 500) bits.push(`航続距離${spec.rangeNm}nmで、基地・空母から広い海域へ届きます`);
+    if (spec.speedKt >= 300) bits.push(spec.category==='fighter'?`ゲーム内速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`:`ゲーム内速度${spec.speedKt}kt級の高速を活かす機体です`);
+    else if (spec.speedKt >= 220) bits.push(`ゲーム内速度${spec.speedKt}ktは時代相応で、運用と数で勝負します`);
+    else if (spec.speedKt) bits.push(`ゲーム内速度${spec.speedKt}kt級と低速で、敵戦闘機のいない空域での運用が前提です`);
+    if (spec.rangeNm >= 900) bits.push(`行動半径${spec.rangeNm}nmの長距離性能が最大の武器です`);
+    else if (spec.rangeNm >= 500) bits.push(`行動半径${spec.rangeNm}nmで、基地・空母から広い海域へ届きます`);
     if (spec.airCombat >= 35) bits.push('空戦能力は第一線級で、制空権争いの主役になれます');
     if (spec.canTorpedo) bits.push('魚雷を抱えて敵艦へ肉薄する雷撃が可能です');
     if (spec.bombPower >= 25) bits.push('爆弾の威力が大きく、艦艇にも基地にも痛打を与えます');
@@ -179,8 +179,8 @@
       add('上陸用舟艇搭載', s.landingCraftCap || '');
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));
-      add('最高速度', s.speedKt ? `${s.speedKt}kt` : '');
-      add('航続距離', s.rangeNm ? `${s.rangeNm}nm` : '');
+      add('速度（ゲーム内）', s.speedKt ? `${s.speedKt}kt` : '');
+      add('行動半径（ゲーム内）', s.rangeNm ? `${s.rangeNm}nm` : '');
       add('空戦能力', s.airCombat || '');
       add('防御', s.defense || '');
       add('爆撃威力', s.bombPower || '');

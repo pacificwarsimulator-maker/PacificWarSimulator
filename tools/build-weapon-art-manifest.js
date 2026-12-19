@@ -5,8 +5,8 @@
 //   assets/weapon-art/ship/<艦級キー>_fire.webp  艦艇の火災絵（1280x480）
 //   assets/weapon-art/ship/<艦級キー>_submerged.webp
 //                                                潜水艦の潜行絵（1280x480、艦種SSのみ）
-//   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（幅1280以下）
-//   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（幅1280以下）
+//   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（1280x720）
+//   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（1280x720）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
 // → ブラウザで図鑑詳細・艦艇詳細の表示を目視確認する（ヘッダが正常で本体が
 // 破損したWebPはこのツールでも表示側フォールバックでも検知できないため）。
@@ -45,28 +45,67 @@ function loadCatalogKeys() {
 }
 
 // WebP の寸法を読む（VP8X / VP8 / VP8L）。読めなければ null。
-// RIFFサイズ・先頭チャンク長の整合も見る（切断・偽ヘッダを弾くため）。
+// RIFFサイズと全チャンクの整合も見る（切断・偽ヘッダを弾くため）。
+// 図鑑絵は静止画前提なので、アニメーションと EXIF/XMP メタデータは
+// 登録不可（メタデータが base64 埋め込みでそのまま公開されるため）。
 function webpSize(buf) {
   if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF'
     || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
-  const riffSize = buf.readUInt32LE(4);
-  if (riffSize + 8 > buf.length || riffSize + 8 < buf.length - 1) return null;
-  const chunkSize = buf.readUInt32LE(16);
-  if (20 + chunkSize > buf.length) return null;
-  const type = buf.toString('ascii', 12, 16);
-  if (type === 'VP8X') {
-    return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+  const riffEnd = buf.readUInt32LE(4) + 8;
+  if (riffEnd > buf.length || riffEnd < buf.length - 1) return null;
+  const frameSize = (type, payload, size) => {
+    if (type === 'VP8 ') {
+      if (size < 10 || buf[payload + 3] !== 0x9d || buf[payload + 4] !== 0x01
+        || buf[payload + 5] !== 0x2a) return null;
+      return { width: buf.readUInt16LE(payload + 6) & 0x3fff,
+        height: buf.readUInt16LE(payload + 8) & 0x3fff };
+    }
+    if (type === 'VP8L') {
+      if (size < 5 || buf[payload] !== 0x2f) return null;
+      const bits = buf.readUInt32LE(payload + 1);
+      return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+    }
+    return null;
+  };
+  let canvas = null;
+  let frame = null;
+  for (let pos = 12; pos < riffEnd;) {
+    if (pos + 8 > riffEnd) return null;
+    const type = buf.toString('ascii', pos, pos + 4);
+    const size = buf.readUInt32LE(pos + 4);
+    const payload = pos + 8;
+    const next = payload + size + (size % 2);
+    if (payload + size > riffEnd || next > riffEnd + 1) return null;
+    if (type === 'ANIM' || type === 'ANMF' || type === 'EXIF' || type === 'XMP ') return null;
+    if (pos === 12 && type === 'VP8X') {
+      if (size < 10) return null;
+      // VP8X フラグ: XMP=0x04 / EXIF=0x08 / アニメーション=0x02
+      if (buf[payload] & 0x0e) return null;
+      canvas = { width: 1 + buf.readUIntLE(payload + 4, 3),
+        height: 1 + buf.readUIntLE(payload + 7, 3) };
+    } else if (type === 'VP8 ' || type === 'VP8L') {
+      if (frame) return null; // 静止画のフレームは1つだけ
+      frame = frameSize(type, payload, size);
+      if (!frame) return null;
+    } else if (pos === 12) {
+      return null; // 先頭は VP8X / VP8 / VP8L のいずれか
+    }
+    pos = next;
   }
-  if (type === 'VP8 ') {
-    if (buf[23] !== 0x9d || buf[24] !== 0x01 || buf[25] !== 0x2a) return null;
-    return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
-  }
-  if (type === 'VP8L') {
-    if (buf[20] !== 0x2f) return null;
-    const bits = buf.readUInt32LE(21);
-    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
-  }
-  return null;
+  if (!frame) return null;
+  if (canvas && (canvas.width !== frame.width || canvas.height !== frame.height)) return null;
+  return frame;
+}
+
+function expectedArtSize(kind) {
+  return kind === 'ship' ? [1280, 480] : [1280, 720];
+}
+
+function artSizeError(kind, size) {
+  const [width, height] = expectedArtSize(kind);
+  if (size.width === width && size.height === height) return null;
+  const label = kind === 'ship' ? '艦艇' : kind === 'air' ? '航空機' : '陸上装備';
+  return `${label}イラストは${width}x${height}にしてください（現在 ${size.width}x${size.height}）`;
 }
 
 function main() {
@@ -74,7 +113,8 @@ function main() {
   const errors = [];
   const found = { ship: [], shipFire: [], shipSubmerged: [], air: [], ground: [] };
   const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
-  const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
+  const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+  const shortHash = (buf) => artHash(buf).slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
   const hashOwners = []; // 同一画像を別キーへ誤登録する事故を検出する
   ['ship', 'air', 'ground'].forEach((kind) => {
@@ -95,11 +135,13 @@ function main() {
       if (!m) { errors.push(`${rel}: ファイル名は <カタログキー>.webp（小文字英数字と _）にしてください`); return; }
       let key = m[1];
       let bucket = kind;
-      if (key.endsWith('_submerged')) {
+      // カタログキー自体が _fire / _submerged で終わる将来の兵器でも
+      // 通常絵を登録できるよう、完全一致キーを接尾辞判定より先に見る。
+      if (!catalogs[kind].has(key) && key.endsWith('_submerged')) {
         if (kind !== 'ship') { errors.push(`${rel}: 潜行絵は艦艇のみです`); return; }
         key = key.slice(0, -'_submerged'.length);
         bucket = 'shipSubmerged';
-      } else if (key.endsWith('_fire')) {
+      } else if (!catalogs[kind].has(key) && key.endsWith('_fire')) {
         if (kind !== 'ship') { errors.push(`${rel}: 火災絵は艦艇のみです`); return; }
         key = key.slice(0, -'_fire'.length);
         bucket = 'shipFire';
@@ -124,15 +166,11 @@ function main() {
           if (!size || size.width !== Number(sm[1]) || size.height !== Number(sm[2])) {
             errors.push(`${rel}: 埋め込みWebPの寸法がSVGと一致しません`); return;
           }
-          if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
-            errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
-          }
-          if (kind !== 'ship' && (size.width > 1280 || size.height > 1280)) {
-            errors.push(`${rel}: 幅・高さは1280px以下にしてください（現在 ${size.width}x${size.height}）`);
-          }
+          const sizeError = artSizeError(kind, size);
+          if (sizeError) errors.push(`${rel}: ${sizeError}`);
           found[bucket].push(key);
-          sizes[bucket][key] = [size.width, size.height, artHash(buf)];
-          hashOwners.push([sizes[bucket][key][2], rel]);
+          sizes[bucket][key] = [size.width, size.height, shortHash(buf)];
+          hashOwners.push([artHash(buf), rel]);
         }
         return;
       }
@@ -143,14 +181,10 @@ function main() {
       }
       const size = webpSize(buf);
       if (!size) { errors.push(`${rel}: WebPとして読めません`); return; }
-      sizes[bucket][key] = [size.width, size.height, artHash(buf)];
-      hashOwners.push([sizes[bucket][key][2], rel]);
-      if (kind === 'ship' && (size.width !== 1280 || size.height !== 480)) {
-        errors.push(`${rel}: 艦艇イラストは1280x480にしてください（現在 ${size.width}x${size.height}）`);
-      }
-      if (kind !== 'ship' && (size.width > 1280 || size.height > 1280)) {
-        errors.push(`${rel}: 幅・高さは1280px以下にしてください（現在 ${size.width}x${size.height}）`);
-      }
+      sizes[bucket][key] = [size.width, size.height, shortHash(buf)];
+      hashOwners.push([artHash(buf), rel]);
+      const sizeError = artSizeError(kind, size);
+      if (sizeError) errors.push(`${rel}: ${sizeError}`);
       // push可能なテキスト形式（base64埋め込みSVG）を生成する
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"`
         + ` viewBox="0 0 ${size.width} ${size.height}">`

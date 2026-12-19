@@ -68,11 +68,11 @@ try {
     const shinshu = all.find((e) => e.kind === 'ship' && e.key === 'lsv_shinshumaru');
     const shinshuHtml = enc.detailHtml(shinshu);
     const yamatoHtml = enc.detailHtml(all.find((e) => e.key === 'yamato_bb'));
-    const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && !manifest.path('air', e.key, false)));
+    const airHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'a5m_96'));
     const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
     const coastal20Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_20cm_coastal'));
     const coastal15Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_15cm_coastal'));
-    const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && !manifest.path('ground', e.key, false)));
+    const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
       && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
@@ -133,15 +133,10 @@ try {
       && coastal15Html.includes('沿岸砲として、接近する敵艦隊へ重い一撃を与えます')
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
-      && manifest.path('ground', 'type89_150mm', false) === null
-      && Object.keys(manifest.ship).length === 11
-      && Object.keys(manifest.shipFire).length === 10
-      && Object.keys(manifest.shipSubmerged).length === 1
-      && Object.keys(manifest.air).length === 1
-      && Object.keys(manifest.ground).length === 3);
+      && manifest.path('ground', 'type89_150mm', false) === null);
     // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
-    const airEntry = all.find((e) => e.kind === 'air');
+    const airEntry = all.find((e) => e.kind === 'air' && e.key === 'a5m_96');
     const origPath = manifest.path; const origSize = manifest.size;
     let airArtHtml = '';
     try {
@@ -180,7 +175,13 @@ try {
       ground: globalThis.SolomonGround.GROUND_WEAPON_TYPES };
     const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     check('兵器イラスト: manifestと画像ファイルが一致し全キーがカタログに実在（再生成漏れ検出）',
-      sameSet(diskKeys.ship, Object.keys(manifest.ship))
+      ['ship', 'air', 'ground'].every((kind) => {
+        const dir = path.join(root, 'assets', 'weapon-art', kind);
+        return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).every((name) =>
+          (name === '.gitkeep' || /^[a-z0-9_]+\.(webp|svg)$/.test(name))
+          && fs.statSync(path.join(dir, name)).isFile());
+      })
+      && sameSet(diskKeys.ship, Object.keys(manifest.ship))
       && sameSet(diskKeys.shipFire, Object.keys(manifest.shipFire))
       && sameSet(diskKeys.shipSubmerged, Object.keys(manifest.shipSubmerged))
       && sameSet(diskKeys.air, Object.keys(manifest.air))
@@ -196,7 +197,9 @@ try {
         const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', kind, `${k}.svg`), 'utf8');
         const m = svg.match(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2"><image width="\1" height="\2" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"\/><\/svg>\n?$/);
         if (!m || svg.length >= 400 * 1024) return false;
-        if (kind === 'ship' && (m[1] !== '1280' || m[2] !== '480')) return false;
+        const expected = kind === 'ship' ? ['1280', '480'] : ['1280', '720'];
+        if (m[1] !== expected[0] || m[2] !== expected[1]) return false;
+        if (Buffer.from(m[3], 'base64').length > 256 * 1024) return false;
         const entry = manifest[kind][k];
         const hash = require('crypto').createHash('sha256')
           .update(Buffer.from(m[3], 'base64')).digest('hex').slice(0, 8);
@@ -306,9 +309,27 @@ try {
       && a2nHtml.includes('width="1280" height="720"')
       && a2nHtml.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
       && manifest.path('air', 'a2n_90', false).startsWith('assets/weapon-art/air/a2n_90.svg?v=')
+      && a2nHtml.includes('class="enc-art enc-art-air"')
+      && a2nHtml.includes('alt="九〇式艦上戦闘機のイラスト"')
+      && a2nHtml.includes('onerror=')
+      && !a2nHtml.includes('搭載機')
       && manifest.path('air', 'a2n_90', true) === null
+      && manifest.path('air', 'a2n_90', 'submerged') === null
+      && manifest.size('air', 'a2n_90', 'submerged') === null
       && JSON.stringify(manifest.size('air', 'a2n_90', false)) === '[1280,720]'
-      && manifest.path('air', 'a5m_96', false) === null);
+      && manifest.path('air', 'a5m_96', false) === null
+      && !airHtml.includes('<img'));
+    const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+    check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
+      a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
+      && a2nHtml.includes('行動半径（ゲーム内）') && a2nHtml.includes('260nm')
+      && !a2nHtml.includes('最高速度135kt') && !a2nHtml.includes('航続距離260nm')
+      && airTypes.a2n_90.traitLabel.includes('7.7mm機銃2挺')
+      && airTypes.a4n_95.build.minYear === 1936
+      && airTypes.a4n_95.traitLabel.includes('九〇式の後継機')
+      && episodes.a2n_90.includes('1932年に採用')
+      && episodes.a2n_90.includes('後継の九五式艦戦')
+      && episodes.a2n_90.includes('1937年の日中戦争初期'));
     // 球磨監査回帰: 5500トン型の対空年代・射出機注記・同種軽巡の史実是正・
     // L型episodeの図鑑絵注記削除（本人指示）
     const sc = globalThis.SolomonShips.SHIP_CLASSES;
@@ -474,14 +495,32 @@ try {
     });
     // 図鑑汎用ループ: manifest登録全件（艦艇・航空機・陸上）が通常絵のみで表示される
     // （新規登録時に列挙チェック追加を忘れてもここで捕捉する）
-    const encGeneric = [...Object.keys(manifest.ship).map((k) => ['ship', k]),
+    const encGenericFailures = [...Object.keys(manifest.ship).map((k) => ['ship', k]),
       ...Object.keys(manifest.air).map((k) => ['air', k]),
-      ...Object.keys(manifest.ground).map((k) => ['ground', k])].every(([kind, key]) => {
-      const html = enc.detailHtml(all.find((e) => e.kind === kind && e.key === key));
-      return html.includes(`src="assets/weapon-art/${kind}/${key}.svg?v=`)
-        && !html.includes(`${key}_fire.svg`)
-        && !html.includes(`${key}_submerged.svg`);
-    });
+      ...Object.keys(manifest.ground).map((k) => ['ground', k])]
+      .filter(([kind, key]) => {
+        const entry = all.find((e) => e.kind === kind && e.key === key);
+        const html = entry ? enc.detailHtml(entry) : '';
+        const size = manifest.size(kind, key, false);
+        const caption = kind === 'ship'
+          ? '装備・標識・搭載機の描き方'
+          : kind === 'air' ? '装備・標識・塗装の描き方' : '装備・標識の描き方';
+        return !entry
+          || !html.includes(`src="${manifest.path(kind, key, false)}"`)
+          || html.includes(`${key}_fire.svg`)
+          || html.includes(`${key}_submerged.svg`)
+          || (html.match(/<img/g) || []).length !== 1
+          || !html.includes(`alt="${entry.name}のイラスト"`)
+          || !size || !html.includes(`width="${size[0]}" height="${size[1]}"`)
+          || !html.includes(caption);
+      }).map(([kind, key]) => `${kind}:${key}`);
+    check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
+      Object.keys(manifest.ship).length === 11
+      && Object.keys(manifest.shipFire).length === 10
+      && Object.keys(manifest.shipSubmerged).length === 1
+      && Object.keys(manifest.air).length === 1
+      && Object.keys(manifest.ground).length === 3
+      && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
       && shipClasses.ryujo_1935_cv.note.includes('1934年の復原性改善後')
@@ -491,7 +530,6 @@ try {
       && shipClasses.kaga_cv.airCap === 72
       && new Set(allHashes).size === allHashes.length
       && webpMatches
-      && encGeneric
       // 改装後加賀監査: 25mm機銃の年代注記・土佐型代替の経緯・単艦明記、
       // 龍驤は常用36機基準、瑞鳳・大鷹の電探早出し是正（千歳型軽空母1944は維持）、
       // 飛鷹の機銃は竣工時8基
@@ -506,6 +544,100 @@ try {
       && shipClasses.taiyo_cve.airRadarNm === 0
       && shipClasses.chitose_cvl.airRadarNm === 35
       && shipClasses.hiyo_cv.armament.mg.includes('25mm連装機銃×8基'));
+
+    // 生成ツール異常系CI回帰: 一時複製で実行し、異常登録を弾いて
+    // manifest・SVGを書き換えないことを確認する（CIは生成ツールを直接走らせない）。
+    {
+      const os = require('os');
+      const { spawnSync } = require('child_process');
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pws-weapon-art-'));
+      const copyRel = (rel) => {
+        const src = path.join(root, rel);
+        const dst = path.join(tmp, rel);
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.cpSync(src, dst, { recursive: true });
+      };
+      let generatorOk = false;
+      let generatorDetail = '';
+      try {
+        ['tools/build-weapon-art-manifest.js', 'game/rng.js', 'data/ships.js',
+          'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js', 'data/ground.js',
+          'assets/weapon-art', 'ui/weapon-art-manifest.js'].forEach(copyRel);
+        const manifestFile = path.join(tmp, 'ui/weapon-art-manifest.js');
+        const manifestBefore = fs.readFileSync(manifestFile);
+        const runTool = () => spawnSync(process.execPath,
+          [path.join(tmp, 'tools/build-weapon-art-manifest.js')],
+          { cwd: tmp, encoding: 'utf8' });
+        const artBytes = (kind, key) => {
+          const webp = path.join(tmp, 'assets/weapon-art', kind, `${key}.webp`);
+          if (fs.existsSync(webp)) return fs.readFileSync(webp);
+          const svg = fs.readFileSync(path.join(tmp, 'assets/weapon-art', kind, `${key}.svg`), 'utf8');
+          return Buffer.from(svg.match(/base64,([A-Za-z0-9+/=]+)"/)[1], 'base64');
+        };
+        const a2nBytes = artBytes('air', 'a2n_90');
+        const cases = [];
+        const addCase = (name, rel, bytes) => cases.push([name, rel, bytes]);
+        addCase('航空機fire', 'assets/weapon-art/air/a2n_90_fire.webp', a2nBytes);
+        addCase('航空機submerged', 'assets/weapon-art/air/a2n_90_submerged.webp', a2nBytes);
+        addCase('陸上fire', 'assets/weapon-art/ground/jp_14cm_coastal_fire.webp',
+          artBytes('ground', 'jp_14cm_coastal'));
+        addCase('同一画像の別キー', 'assets/weapon-art/air/a5m_96.webp', a2nBytes);
+        addCase('カタログ外キー', 'assets/weapon-art/air/unknown_air.webp', a2nBytes);
+        addCase('孤立ファイル', 'assets/weapon-art/air/orphan.png', Buffer.from('not webp'));
+        const wrongSize = Buffer.from(a2nBytes);
+        wrongSize.writeUInt16LE(1279, 26); // VP8フレーム幅だけ1279へ偽装
+        addCase('航空機寸法違い', 'assets/weapon-art/air/a2n_90.webp', wrongSize);
+        // VP8Xアニメーション＋EXIFフラグ付きラッパー（静止画前提を強制する）
+        const frameChunk = a2nBytes.subarray(12);
+        const vp8xPayload = Buffer.alloc(10);
+        vp8xPayload[0] = 0x0e; // animation + EXIF + XMP
+        vp8xPayload.writeUIntLE(1279, 4, 3);
+        vp8xPayload.writeUIntLE(719, 7, 3);
+        const vp8xChunk = Buffer.alloc(18);
+        vp8xChunk.write('VP8X', 0, 'ascii');
+        vp8xChunk.writeUInt32LE(10, 4);
+        vp8xPayload.copy(vp8xChunk, 8);
+        const animated = Buffer.concat([
+          Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), vp8xChunk, frameChunk]);
+        animated.writeUInt32LE(animated.length - 8, 4);
+        addCase('アニメーション・メタデータ', 'assets/weapon-art/air/a2n_90.webp', animated);
+
+        const positive = runTool();
+        const failures = [];
+        if (positive.status !== 0 || !fs.readFileSync(manifestFile).equals(manifestBefore)) {
+          failures.push(`正常系:${positive.status}:${positive.stderr || positive.stdout}`);
+        }
+        cases.forEach(([name, rel, bytes]) => {
+          const file = path.join(tmp, rel);
+          const existed = fs.existsSync(file);
+          const before = existed ? fs.readFileSync(file) : null;
+          const svgFile = rel.endsWith('.webp') ? file.replace(/\.webp$/, '.svg') : null;
+          const svgExisted = Boolean(svgFile && fs.existsSync(svgFile));
+          const svgBefore = svgExisted ? fs.readFileSync(svgFile) : null;
+          try {
+            fs.writeFileSync(file, bytes);
+            const result = runTool();
+            const svgAfter = svgFile && fs.existsSync(svgFile) ? fs.readFileSync(svgFile) : null;
+            const svgUnchanged = svgExisted
+              ? Boolean(svgAfter && svgAfter.equals(svgBefore)) : svgAfter === null;
+            if (result.status === 0 || !fs.readFileSync(manifestFile).equals(manifestBefore)
+              || !svgUnchanged) failures.push(name);
+          } finally {
+            if (existed) fs.writeFileSync(file, before); else fs.rmSync(file, { force: true });
+            if (svgFile && svgExisted) fs.writeFileSync(svgFile, svgBefore);
+            else if (svgFile) fs.rmSync(svgFile, { force: true });
+          }
+        });
+        generatorOk = failures.length === 0;
+        generatorDetail = failures.join(',');
+      } catch (e) {
+        generatorDetail = e.stack;
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+      check('兵器イラスト: 生成ツール異常系を弾きmanifest・SVGを書き換えない',
+        generatorOk, generatorDetail);
+    }
   }
   const stratHtml2 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const idxHtml2 = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
