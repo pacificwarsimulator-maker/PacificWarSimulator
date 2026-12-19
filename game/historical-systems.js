@@ -636,7 +636,7 @@ FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(sh
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
-Object.entries(h.diplomacyPairs).forEach(([k,p])=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);const player=state.playerSide||'JP';const partner=k.split('-').find(x=>x!==player);if(p.allyRequest!==undefined){if(k.split('-').includes(player)&&ALLY_REQUEST_PARTNERS.includes(partner))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest);else delete p.allyRequest;}});
+Object.entries(h.diplomacyPairs).forEach(([k,p])=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);const player=state.playerSide||'JP';const partner=k.split('-').find(x=>x!==player);if(p.allyRequest!==undefined){if(k.split('-').includes(player)&&ALLY_REQUEST_PARTNERS.includes(partner))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest,partner);else delete p.allyRequest;}});
 importLegacyDiplomacyMirrors(state,h);
 // 旧セーブ補完（外交分離第二段階）: 米英蘭豪中仏の内部ペアと日満対米英蘭豪ペアで、
 // 旧仕様の一括 ally/hostile が残っていれば年代既定へ寄せる。交戦中ペアと、判断イベントで
@@ -793,26 +793,26 @@ base:{label:'基地・通行の協力を求める',burdenWeight:1.0,scorePenalty
 const ALLY_REQUEST_OPTIONS={
 MAN:{
 military:[
-{key:'soviet_defense',label:'防衛：対ソ国境方面を固める',detail:'国境方面の守りを優先し、無理な進出は控えます。'},
+{key:'soviet_defense',label:'防衛：対ソ国境方面を固める',detail:'国境方面の部隊の 組織率回復を優先し、無理な進出は控えます。対ソ防衛の主力は関東軍であり、満州国軍はその補助です。'},
 {key:'security',label:'防衛：治安維持を優先する',detail:'満州国軍の警備を優先し、治安の回復に力を入れます。'},
 {key:'soviet_pressure',label:'攻勢：対ソ国境方面で圧力をかける',detail:'ソ連と交戦している場合に、国境方面への進出を優先します。戦力と補給が足りない進撃はしません。'}],
 shipping:[
-{key:'transport',label:'輸送船・河川輸送の融通',detail:'輸送船を航路へ回し、こちら側の港への輸送にも協力します。'},
-{key:'escort',label:'沿岸護衛への協力',detail:'小艦艇を船団の護衛と沿岸哨戒へ優先して回します。'}],
+{key:'transport',label:'輸送船の融通',detail:'商船を日本への輸送へ回し、対日輸送の船腹を厚くします。相手の船腹はその分細ります。'},
+{key:'escort',label:'沿岸護衛への協力',detail:'哨戒艇など小艦艇を沿岸哨戒と船団護衛へ優先して回します。'}],
 base:[
-{key:'airfield',label:'飛行場の優先整備・共同使用',detail:'飛行場の拡張を優先し、共同使用の受け入れを進めます。'},
-{key:'port',label:'港湾の優先整備・共同使用',detail:'港湾の拡張を優先し、共同使用の受け入れを進めます。'}]},
+{key:'airfield',label:'飛行場の優先整備・共同使用',detail:'飛行場の拡張を優先し、共同使用に備えます。'},
+{key:'port',label:'港湾の優先整備・共同使用',detail:'港湾の拡張を優先し、共同使用に備えます。'}]},
 TH:{
 military:[
-{key:'burma_offensive',label:'攻勢：ビルマ方面へ進出する',detail:'英国と交戦している場合に、ビルマ方面への進出を優先します。戦力と補給が足りない進撃はしません。'},
+{key:'burma_offensive',label:'攻勢：シャン州方面へ進出する',detail:'日泰とも英国と交戦している場合に、ビルマ北東部のシャン州方面（ラシオ方面）への進出を優先します。ラングーンなどビルマ中南部は対象にしません。戦力と補給が足りない進撃はしません。'},
 {key:'homeland_defense',label:'防衛：本土防衛を固める',detail:'本土の守りを優先し、無理な進出は控えます。'},
 {key:'preserve',label:'戦力温存：無理な進出を控える',detail:'艦隊と部隊の温存を優先し、新しい進出作戦は控えます。'}],
 shipping:[
-{key:'transport',label:'輸送船の融通',detail:'輸送船を航路へ回し、こちら側の港への輸送にも協力します。'},
+{key:'transport',label:'輸送船の融通',detail:'商船を日本への輸送へ回し、対日輸送の船腹を厚くします。相手の船腹はその分細ります。'},
 {key:'escort',label:'海上護衛への協力',detail:'艦艇を船団の護衛と哨戒へ優先して回します。'}],
 base:[
-{key:'airfield',label:'飛行場の優先整備・共同使用',detail:'飛行場の拡張を優先し、駐留の受け入れを進めます。'},
-{key:'port',label:'港湾の優先整備・共同使用',detail:'港湾の拡張を優先し、共同使用の受け入れを進めます。'}]},
+{key:'airfield',label:'飛行場の優先整備・共同使用',detail:'飛行場の拡張を優先し、共同使用に備えます。'},
+{key:'port',label:'港湾の優先整備・共同使用',detail:'港湾の拡張を優先し、共同使用に備えます。'}]},
 FR:{
 base:[
 {key:'airfield',label:'飛行場の優先整備・共同使用',detail:'使用権のある拠点で飛行場の拡張を優先します。'},
@@ -840,13 +840,13 @@ if(category==='construction')return partner==='MAN'?'製鉄・炭鉱など重工
 :'使用権のある拠点で産業施設の整備を優先してもらいます。';
 if(category==='military')return partner==='MAN'?'満州国軍の守りと進出の方向を傾けます。部隊を直接動かすことはできません。'
 :'タイ軍の進出と守りの方向を傾けます。部隊を直接動かすことはできません。';
-if(category==='shipping')return '輸送船の配備と船団護衛の優先順位を傾けます。相手の船腹はその分細ります。';
+if(category==='shipping')return partner==='MAN'?'商船の対日輸送と沿岸哨戒の優先順位を傾けます。相手の船腹はその分細ります。':'商船の対日輸送と船団護衛の優先順位を傾けます。相手の船腹はその分細ります。';
 if(category==='base')return partner==='FR'?'使用権のある拠点で、飛行場・港湾の整備と共同使用を優先してもらいます。'
-:'飛行場・港湾の整備と共同使用、駐留の受け入れを優先してもらいます。';
+:'飛行場・港湾の整備を優先し、共同使用に備えてもらいます。';
 return partner==='TH'?'工事への労務提供と警備の肩代わりを求めます。工事は速くなりますが、徴発が過ぎると反発を招きます。'
 :'工事への労務提供を求めます。工事は速くなりますが、徴発が過ぎると反発を招きます。';};
 const allyNormalizedRecords=new WeakSet();
-function normalizeAllyRequestRecord(rec){
+function normalizeAllyRequestRecord(rec,partner=null){
 const out=(rec&&typeof rec==='object'&&!Array.isArray(rec))?rec:{};
 out.fatigue=clamp(Number.isFinite(out.fatigue)?out.fatigue:0,0,100);
 out.burden=clamp(Number.isFinite(out.burden)?out.burden:0,0,100);
@@ -866,9 +866,12 @@ const maxDays=ALLY_REQUEST_STRENGTHS[r.strength].days;
 r.totalDays=clamp(Number.isFinite(r.totalDays)?Math.round(r.totalDays):maxDays,1,maxDays);
 r.remainingDays=clamp(Number.isFinite(r.remainingDays)?Math.round(r.remainingDays):r.totalDays,0,r.totalDays);
 if(r.remainingDays<=0)return;
-// 内容（方面・方向）は分類ごとの許可一覧にあるものだけ残す（改竄対策）
-const optDefs=Object.values(ALLY_REQUEST_OPTIONS).flatMap(byCat=>byCat[r.category]||[]);
-if(r.option!==undefined&&!optDefs.some(o=>o.key===r.option))delete r.option;
+// 内容（方面・方向）はその国・分類の許可一覧にあるものだけ残す（改竄対策）。
+// 内容が必須の分類（軍事・船舶・基地）で内容が不正・欠落した要請は要請ごと除去する。
+const optDefs=partner?allyRequestOptions(partner,r.category)
+:Object.values(ALLY_REQUEST_OPTIONS).flatMap(byCat=>byCat[r.category]||[]);
+if(optDefs.length&&!optDefs.some(o=>o.key===r.option))return;
+if(!optDefs.length&&r.option!==undefined)delete r.option;
 r.acceptedLevel=(Number.isFinite(r.acceptedLevel)&&r.acceptedLevel<0.75)?0.5:1;
 r.startedTurn=Number.isFinite(r.startedTurn)?clamp(Math.round(r.startedTurn),1,100000):1;
 if(!['ally','puppet','access','neutral'].includes(r.issuedForm))delete r.issuedForm;
@@ -887,7 +890,7 @@ if(!state||!ALLY_REQUEST_PARTNERS.includes(partner))return null;
 const player=state.playerSide||'JP';
 const p=pair(state,player,partner);
 if(!p||typeof p!=='object')return null;
-if(!allyNormalizedRecords.has(p.allyRequest))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest);
+if(!allyNormalizedRecords.has(p.allyRequest))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest,partner);
 if(p.alignment==='ally')p.allyRequest.everAllied=true;
 const monthKey=(state.eraYear||1935)*12+(state.eraMonth||1);
 if(p.allyRequest.aidMonthKey!==monthKey){
@@ -905,6 +908,11 @@ const p=pair(state,state.playerSide||'JP',partner);
 if(!p||p.war)return false;
 if(partner==='MAN')return p.alignment==='puppet';
 if(partner==='FR')return Boolean(p.access)&&category!=='military'&&category!=='shipping';
+if(active&&allyRequestOptions(partner,category).length
+&&!allyOptionDef(partner,category,active.option))return false;
+if(active?.option==='burma_offensive'
+&&!(isWarPair('TH','UK',state)&&isWarPair(state.playerSide||'JP','UK',state)))return false;
+if(active?.option==='soviet_pressure'&&!isWarPair('MAN','SU',state))return false;
 if(partner==='TH'){
 if(p.alignment==='ally')return true;
 if(active?.issuedForm==='ally')return false;
@@ -924,9 +932,9 @@ return true;}
 function allyBaseInScope(state,partner,base){
 if(!base||base.owner!==partner)return false;
 if(partner!=='FR')return true;
-// 北部進駐のみでは使用権拠点だけ、南部進駐後は仏印全域（ヌメア・広州湾を除く）
-if(state?.historical?.flags?.southernIndochina)return ALLY_FR_INDOCHINA_BASES.includes(base.id);
-return base.accessOwner===(state?.playerSide||'JP');}
+// 仏印は使用権のある拠点だけが対象（北部進駐ではハノイ・ハイフォン、
+// 南部進駐後は使用権を得た南部拠点も加わる。ラオスなど使用権のない拠点は除く）
+return ALLY_FR_INDOCHINA_BASES.includes(base.id)&&base.accessOwner===(state?.playerSide||'JP');}
 function allyBurdenFactorFor(state,partner){
 if(!ALLY_REQUEST_PARTNERS.includes(partner)||!allyBurdenApplies(state,partner))return 1;
 const rec=ensureAllyRequest(state,partner);if(!rec)return 1;
@@ -955,18 +963,27 @@ if(p.war)return{ok:false,reason:'交戦中の相手には要請を出せませ�
 if(partner==='MAN'&&p.alignment!=='puppet')return{ok:false,reason:'満州国との関係が変わっているため、要請を出せません。'};
 if(partner==='TH'&&p.alignment!=='ally'&&category!=='resource')
 return{ok:false,reason:'同盟が成立していないため、この要請は出せません。同盟前は資源の交渉のみです。'};
+if(partner==='TH'&&p.alignment!=='ally'&&rec.everAllied)
+return{ok:false,reason:'同盟が解消されているため、要請を出せません。'};
+if(!(state.bases||[]).some(b=>b.owner===partner))
+return{ok:false,reason:'相手の拠点が残っていないため、要請を出せません。'};
+if(partner==='FR'&&['base','construction','labor'].includes(category)
+&&!(state.bases||[]).some(b=>allyBaseInScope(state,'FR',b)))
+return{ok:false,reason:'使用権のある仏印拠点が残っていないため、この要請は出せません。'};
 if(partner==='FR'&&(category==='military'||category==='shipping'))
 return{ok:false,reason:'仏印は共同で戦う相手ではないため、軍事・船舶の要請は出せません。資源・建設・労働力・基地の協力に限られます。'};
 if(partner==='FR'&&!p.access)
 return{ok:false,reason:'仏印へ進駐して使用権を得ていないため、要請を出せません。'};
 // 内容（方面・方向）の指定と年代・交戦条件
 const optDefs=allyRequestOptions(partner,category);
-if(optDefs.length&&option&&!allyOptionDef(partner,category,option))
+if(optDefs.length&&!allyOptionDef(partner,category,option))
 return{ok:false,reason:'要請の内容（方面・方向）を選んでください。'};
-if(option==='burma_offensive'&&!isWarPair(partner,'UK',state))
-return{ok:false,reason:'タイが英国と交戦していないため、ビルマ方面への進出は求められません。'};
-if(option==='soviet_pressure'&&!isWarPair(partner,'SU',state)&&!isWarPair(state.playerSide||'JP','SU',state))
-return{ok:false,reason:'ソ連と交戦していないため、国境方面への圧力は求められません。'};
+if(!optDefs.length&&option)
+return{ok:false,reason:'この要請には内容（方面・方向）の指定はありません。'};
+if(option==='burma_offensive'&&!(isWarPair(partner,'UK',state)&&isWarPair(state.playerSide||'JP','UK',state)))
+return{ok:false,reason:'日泰とも英国と交戦していないため、シャン州方面への進出は求められません。'};
+if(option==='soviet_pressure'&&!isWarPair(partner,'SU',state))
+return{ok:false,reason:'満州国がソ連と交戦していないため、国境方面への圧力は求められません。'};
 if(rec.active.some(r=>r.category===category))
 return{ok:false,reason:'同じ内容の要請がすでに進行中です。終わるか取り下げるまで待ってください。'};
 const cooldown=rec.cooldownUntilTurn[category]||0,turn=state.currentTurn||1;
@@ -989,10 +1006,12 @@ score-=(ALLY_REQUEST_CATEGORIES[category]?.scorePenalty||0);
 if(category==='labor')reasons.push({text:'労働力の提供は相手の負担が重い内容です',positive:false});
 if(category==='military')reasons.push({text:'軍事行動の方向を変える要請は、相手にとって重い判断です',positive:false});
 if(option==='preserve'){score+=4;reasons.push({text:'戦力温存は相手の負担が軽い内容です',positive:true});}
-if(option==='burma_offensive'){score-=3;reasons.push({text:'ビルマ方面への進出は、補給と損耗の負担が大きい内容です',positive:false});}
-// 対ソ緊張期（1938〜39年、1941年6月以降）は国境防衛の要請が通りやすい
-if(option==='soviet_defense'&&((year0=>year0===1938||year0===1939)(state.eraYear||1935)
-||(state.eraYear||1935)>1941||((state.eraYear||1935)===1941&&(state.eraMonth||1)>=6))){
+if(option==='burma_offensive'){score-=3;reasons.push({text:'シャン州方面への進出は、補給と損耗の負担が大きい内容です',positive:false});}
+// 対ソ緊張期（1938年7月〜1939年9月の国境紛争期、1941年6〜12月の関特演期、
+// 1945年以降）は国境防衛の要請が通りやすい。中立条約下の1942〜44年には付けない。
+const ymNow=(state.eraYear||1935)*12+(state.eraMonth||1);
+if(option==='soviet_defense'&&((ymNow>=1938*12+7&&ymNow<=1939*12+9)
+||(ymNow>=1941*12+6&&ymNow<=1941*12+12)||ymNow>=1945*12+1)){
 score+=4;reasons.push({text:'ソ連との緊張が高まっており、国境防衛の必要性が共有されています',positive:true});}
 if(strength==='strong'){
 reasons.push({text:'強い要請は相手の負担が大きくなります',positive:false});
@@ -1011,6 +1030,10 @@ reasons.push({text:'国内情勢の変化で、日本への協力に慎重にな
 // 見返りは上限設定ではなく直近の実供与で判定する（同盟前は効かせない）
 if(partner==='TH'&&p.alignment==='ally'&&allyActualAid(rec)>=ALLY_AID_BONUS_THRESHOLD){
 score+=6;reasons.push({text:'こちらからの支援が実際に届いているため、前向きです',positive:true});}
+// 仏印は1944年後半（ヴィシー崩壊）以降、緊張が高まり通りにくくなる
+if(partner==='FR'&&p.access&&(year>1944||(year===1944&&month>=8))){
+score-=year>=1945?14:8;
+reasons.push({text:'仏印側の情勢が不安定で、日本への協力に慎重になっています',positive:false});}
 if(partner==='FR'&&strength==='strong'){score-=10;reasons.push({text:'使用権の範囲を超える強い要請は、仏印側の反発を招きます',positive:false});}
 return{score:Math.round(clamp(score,0,100)),reasons,rec,pair:p};}
 function allyRequestOutlook(state,partner,category,strength,option=null){
@@ -1040,6 +1063,9 @@ return{ok:true,result:'rejected',score,reason};}
 const acceptedLevel=score>=55?1:0.5;
 const issuedForm=p.alignment==='puppet'?'puppet':p.alignment==='ally'?'ally':p.access?'access':'neutral';
 rec.active.push({category,strength,acceptedLevel,remainingDays:st.days,totalDays:st.days,startedTurn:state.currentTurn||1,issuedForm,...(optDef?{option:optDef.key}:{})});
+// 着工・進撃・航路作成などの「着火」だけ借りて即取り下げる踏み倒しを防ぐため、
+// 受諾時に約12日分の負担を先に積む（継続中の負担加算は従来どおり）。
+rec.burden=clamp(rec.burden+ALLY_REQUEST_CATEGORIES[category].burdenWeight*st.magnitude*acceptedLevel*4,0,100);
 const positive=reasons.filter(r=>r.positive);
 const reason=positive[positive.length-1]?.text||'相手の事情の範囲内で応じられるとの回答です';
 if(acceptedLevel<1){
@@ -1053,11 +1079,14 @@ if(!rec)return{ok:false,reason:'要請の相手国を選んでください。'};
 const idx=rec.active.findIndex(r=>r.category===category);
 if(idx<0)return{ok:false,reason:'進行中の要請がありません。'};
 const[removed]=rec.active.splice(idx,1);
-// 条件付き受諾は「受けるか取り下げるか選べる」形なので、早期取り下げに罰則はない
+const ageDays=removed.totalDays-removed.remainingDays;
 if(removed.acceptedLevel>=1){
 rec.cooldownUntilTurn[category]=(state.currentTurn||1)+10;
-const ageDays=removed.totalDays-removed.remainingDays;
-if(ageDays<15&&partner!=='MAN')changeRelation(state,partner,-2);}
+if(ageDays<15&&partner!=='MAN')changeRelation(state,partner,-2);
+}else if(ageDays>=3){
+// 条件付き受諾の無料取り下げは発行直後（効果が動き出す前）だけに限る。
+// 数日経ってから取り下げる場合は短い間隔を空ける（関係悪化はない）。
+rec.cooldownUntilTurn[category]=(state.currentTurn||1)+5;}
 logs.push(`${allyPartnerLabel(partner)}への「${allyCategoryLabel(partner,category)}」を取り下げました。`);
 return{ok:true};}
 function setAllyAidCap(state,partner,capMonthly){
@@ -1112,7 +1141,7 @@ function allyRequestSummary(state,partner){
 const rec=ensureAllyRequest(state,partner);
 if(!rec)return null;
 const burdenLabel=rec.burden>=55?'重い':rec.burden>=28?'中くらい':'軽い';
-return{active:rec.active.map(r=>({category:r.category,option:r.option||null,
+return{active:rec.active.filter(r=>allyRequestQualified(state,partner,r.category,r)).map(r=>({category:r.category,option:r.option||null,
 optionLabel:allyOptionDef(partner,r.category,r.option)?.label||'',
 label:allyCategoryLabel(partner,r.category)+(allyOptionDef(partner,r.category,r.option)?`（${allyOptionDef(partner,r.category,r.option).label}）`:''),
 strength:r.strength,strengthLabel:ALLY_REQUEST_STRENGTHS[r.strength].label,
@@ -1150,7 +1179,7 @@ if(!allyBaseInScope(state,partner,b)||b.groundBattle?.active)return;
 const sec=b.security??70;
 if(partner==='MAN'){
 if(applies&&(rec.burden>0||magnitudeSum>0)){
-const secBonus=(militaryActive?.option==='security')?0.06*magnitudeSum:0;
+const secBonus=(militaryActive?.option==='security')?0.06*(ALLY_REQUEST_STRENGTHS[militaryActive.strength]?.magnitude||1)*militaryActive.acceptedLevel:0;
 b.security=clamp(sec-(rec.burden/100*0.12+magnitudeSum*0.03-secBonus)*turnScale,5,95);
 b.occupationResistance=clamp(100-b.security,5,95);}
 // 要請も負担もないときは occupationResistance を上書きしない
@@ -1164,6 +1193,15 @@ b.security=clamp(sec-0.04*turnScale,20,95);
 else{
 const target=applies&&laborActive?75:70;
 b.security=clamp(sec+Math.sign(target-sec)*Math.min(Math.abs(target-sec),0.05*turnScale),20,95);}}});
+// 防衛・温存の要請は、対象方面の部隊の組織率回復として効く
+// （満州国は対ソ国境拠点、タイは本土拠点。進出抑制はAI側で接続済み）。
+if(applies&&militaryActive&&['soviet_defense','homeland_defense','preserve'].includes(militaryActive.option)){
+const mag=(ALLY_REQUEST_STRENGTHS[militaryActive.strength]?.magnitude||1)*militaryActive.acceptedLevel;
+const borderIds=['manzhouli','hailar','heihe','suifenhe','tsitsihar','jiamusi'];
+(state.bases||[]).filter(b=>b.owner===partner&&!b.groundBattle?.active
+&&(militaryActive.option!=='soviet_defense'||borderIds.includes(b.id)))
+.forEach(b=>{(b.groundUnits||[]).filter(u=>u.owner===partner&&!u.marching)
+.forEach(u=>{u.orgPct=clamp((u.orgPct??100)+0.25*mag*turnScale,0,95);});});}
 // タイの冷却と仏印の摩擦は関係値に現れる。実供与がある間だけ冷却が緩み、
 // 符号が反転して関係が上がることはない。
 if(partner==='TH'&&applies&&rec.burden>35){
@@ -1210,8 +1248,17 @@ if (!base) return 0.25;
 const occupied=tanker?0:Math.max(0,ship.conditionOccupiedTonnage||0);
 const tonnage=Math.max(0,(tanker?ship.tanker:ship.cargo)-occupied);
 const allocation=ship.allocation?.economy??0.46;
-return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1),0,1.25);
-}
+// 輸送船融通の要請: 相手の商船が対日輸送へ回る分、輸送効率が上がる。
+// 日本側も同盟国の融通分だけ船腹が厚くなる（実艦の航路配備と併用）。
+let allyMul=1;
+if(ALLY_REQUEST_PARTNERS.includes(owner)){
+const eff=allyRequestEffect(state,owner,'shipping');
+if(eff>0&&allyRequestOption(state,owner,'shipping')==='transport')allyMul=1+0.10*eff;
+}else if(owner===(state.playerSide||'JP')){
+ALLY_REQUEST_PARTNERS.forEach(partner=>{
+const eff=allyRequestEffect(state,partner,'shipping');
+if(eff>0&&allyRequestOption(state,partner,'shipping')==='transport')allyMul+=0.05*eff;});}
+return clamp((tonnage/base)*(allocation/0.46)*(ship.efficiency||1)*allyMul,0,1.25);}
 function assignUnitTemplate(unit,_base=null) {
 if (!unit) return unit;
 if (unit.templateKey) { if (!unit.equipmentFillSeeded) ensureEquipmentFill(unit,_base); return unit; } // 種付け済みは再計算しない（充足更新は補充・戦闘側が明示）
@@ -1614,7 +1661,17 @@ const majorWar=enemies.length>0&&!limitedOnly;
 const threat=!enemies.length?0:!majorWar?SHIPPING_LOSS_BALANCE.limitedWarThreat
 :shippingThreatRate(side,state.eraYear||1935,state.eraMonth||1,enemies);
 const escortAllocMul=0.6+((h.mobilization[side]?.steelAllocation?.escort)??0.08)*5.0;
-const escortFactor=clamp(1-(escortShips/SHIPPING_LOSS_BALANCE.escortDenominator)*escortAllocMul,SHIPPING_LOSS_BALANCE.escortFloor,1);
+// 護衛協力の要請: 同盟国の哨戒・護衛が抽象船腹の損失を抑える分を加算する
+// （タイ・満州国には造船所がなく実艦建造では増えないため、抽象側で効かせる）。
+let allyEscortBonus=0;
+if(ALLY_REQUEST_PARTNERS.includes(side)){
+const eff=allyRequestEffect(state,side,'shipping');
+if(eff>0&&allyRequestOption(state,side,'shipping')==='escort')allyEscortBonus=Math.round(4*eff);
+}else if(side===(state.playerSide||'JP')){
+ALLY_REQUEST_PARTNERS.forEach(partner=>{
+const eff=allyRequestEffect(state,partner,'shipping');
+if(eff>0&&allyRequestOption(state,partner,'shipping')==='escort')allyEscortBonus+=Math.round(6*eff);});}
+const escortFactor=clamp(1-((escortShips+allyEscortBonus)/SHIPPING_LOSS_BALANCE.escortDenominator)*escortAllocMul,SHIPPING_LOSS_BALANCE.escortFloor,1);
 const militaryExposure=SHIPPING_LOSS_BALANCE.exposureBase+SHIPPING_LOSS_BALANCE.exposurePerMilitaryAlloc*(ship.allocation?.military||0.34);
 const lossRate=threat*escortFactor*militaryExposure;
 const cargoLoss=Math.round(ship.cargo*lossRate), tankerLoss=Math.round(ship.tanker*lossRate*SHIPPING_LOSS_BALANCE.tankerMul);

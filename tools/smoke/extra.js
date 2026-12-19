@@ -2620,6 +2620,7 @@ try {
     check('要請: 仏印進駐前は要請を出せない',
       !hist.allyRequestEligibility(st, 'FR', 'resource').ok);
     hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
+    st.bases.filter((b) => ['hanoi', 'haiphong'].includes(b.id)).forEach((b) => { b.accessOwner = 'JP'; });
     const light = hist.issueAllyRequest(st, 'FR', 'labor', 'light', []);
     const strong = hist.issueAllyRequest(st, 'FR', 'resource', 'strong', []);
     check('要請: 仏印は軽い労働力要請が通り、強い資源要請は拒否される',
@@ -2878,7 +2879,7 @@ try {
     check('監査6: 仏印の治安が基準へ緩やかに戻る', hanoi.security > 50, String(hanoi.security));
   }
   {
-    // 9. 北部進駐のみでは仏印全域へ及ばない／南部進駐後は全域
+    // 9. 仏印は使用権拠点だけが対象（南部進駐後もラオスは対象外）
     const st = mk(); hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
     st.bases.filter((b) => ['hanoi', 'haiphong'].includes(b.id)).forEach((b) => { b.accessOwner = 'JP'; });
     hist.ensureAllyRequest(st, 'FR').burden = 100;
@@ -2891,8 +2892,11 @@ try {
       hanoi.allyBurdenFactor < 1 && saigon.allyBurdenFactor === 1 && saigon.security === 60,
       JSON.stringify({ h: hanoi.allyBurdenFactor, s: saigon.allyBurdenFactor, sec: saigon.security }));
     st.historical.flags.southernIndochina = true;
+    saigon.accessOwner = 'JP'; // 南部進駐で使用権を得た拠点
+    const vientiane = st.bases.find((b) => b.id === 'vientiane');
     hist.refreshAllyBurdenFactors(st);
-    check('監査9: 南部進駐後は仏印全域が対象になる', saigon.allyBurdenFactor < 1);
+    check('監査9: 南部進駐後は使用権拠点が対象になり、使用権のないラオスは対象外',
+      saigon.allyBurdenFactor < 1 && vientiane.allyBurdenFactor === 1);
     // 10. 泰緬鉄道と分類名
     const stTh = mk(); hist.setPair(stTh, 'JP', 'TH', { alignment: 'ally', access: true });
     hist.issueAllyRequest(stTh, 'TH', 'labor', 'normal', []);
@@ -3010,6 +3014,7 @@ try {
       !hist.allyRequestEligibility(st, 'TH', 'military', 'burma_offensive').ok
       && hist.allyRequestEligibility(st, 'TH', 'military', 'preserve').ok);
     hist.setPair(st, 'TH', 'UK', { alignment: 'hostile', war: true });
+    hist.setPair(st, 'JP', 'UK', { alignment: 'hostile', war: true });
     const light = hist.issueAllyRequest(st, 'TH', 'military', 'light', [], 'burma_offensive');
     check('要請2: 英国と交戦後のビルマ進出（軽い）が受諾される',
       light.ok && light.result === 'accepted'
@@ -3020,6 +3025,7 @@ try {
     // 仏印: 軍事・船舶は使用権があっても出せず、基地協力は出せる
     const st = mk();
     hist.setPair(st, 'JP', 'FR', { alignment: 'vichy', access: true });
+    st.bases.filter((b) => ['hanoi', 'haiphong'].includes(b.id)).forEach((b) => { b.accessOwner = 'JP'; });
     check('要請2: 仏印へ軍事・船舶要請は出せず基地協力は出せる',
       !hist.allyRequestEligibility(st, 'FR', 'military', 'homeland_defense').ok
       && !hist.allyRequestEligibility(st, 'FR', 'shipping', 'transport').ok
@@ -3035,6 +3041,7 @@ try {
       const st = mk(); st.eraYear = 1942; st.eraMonth = 2;
       hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
       hist.setPair(st, 'TH', 'UK', { alignment: 'hostile', war: true });
+      hist.setPair(st, 'JP', 'UK', { alignment: 'hostile', war: true });
       const chiangMai = st.bases.find((b) => b.id === 'chiang_mai');
       const lashio = st.bases.find((b) => b.id === 'lashio');
       chiangMai.groundUnits = [{ id: 'th_test_army', owner: 'TH', name: 'タイ軍テスト部隊',
@@ -3086,15 +3093,97 @@ try {
     const saved = JSON.parse(econ.exportStrategicSaveData(mk()));
     saved.historical.diplomacyPairs['JP-MAN'].allyRequest = { active: [
       { category: 'military', strength: 'normal', acceptedLevel: 1, remainingDays: 80, totalDays: 90, option: 'bogus_option' }] };
-    saved.historical.diplomacyPairs['JP-FR'] = { relation: 0, alignment: 'vichy', war: false, access: true,
+    saved.historical.diplomacyPairs['FR-JP'] = { relation: 0, alignment: 'vichy', war: false, access: true,
       allyRequest: { active: [
         { category: 'military', strength: 'light', acceptedLevel: 1, remainingDays: 80, totalDays: 90, option: 'preserve' }] } };
     const back2 = econ.importStrategicSaveData(JSON.stringify(saved));
-    check('要請2: 改竄した内容は消え、仏印の軍事要請は読込時に除去される',
-      hist.allyRequestEffect(back2, 'MAN', 'military') > 0
+    check('要請2監査: 内容が不正な軍事要請と仏印の軍事要請は読込時に要請ごと除去される',
+      hist.allyRequestEffect(back2, 'MAN', 'military') === 0
       && hist.allyRequestOption(back2, 'MAN', 'military') === null
-      && hist.allyRequestEffect(back2, 'FR', 'military') === 0,
-      JSON.stringify(back2.historical.diplomacyPairs['JP-FR'].allyRequest));
+      && hist.allyRequestEffect(back2, 'FR', 'military') === 0
+      && hist.allyRequestSummary(back2, 'FR').active.length === 0,
+      JSON.stringify(back2.historical.diplomacyPairs['FR-JP'].allyRequest));
+  }
+
+  // 第2段階監査回帰
+  {
+    // 攻勢内容の交戦条件は継続中も再検証され、和平で失効する
+    const st = mk(); st.eraYear = 1942; st.eraMonth = 2;
+    hist.setPair(st, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.setPair(st, 'TH', 'UK', { alignment: 'hostile', war: true });
+    hist.setPair(st, 'JP', 'UK', { alignment: 'hostile', war: true });
+    hist.issueAllyRequest(st, 'TH', 'military', 'light', [], 'burma_offensive');
+    const before = hist.allyRequestEffect(st, 'TH', 'military');
+    hist.setPair(st, 'TH', 'UK', { alignment: 'neutral', war: false });
+    const logs = []; hist.processAllyRequests(st, logs);
+    check('要請2監査: 和平後はシャン州進出要請が失効する',
+      before > 0 && hist.allyRequestEffect(st, 'TH', 'military') === 0
+      && hist.allyRequestSummary(st, 'TH').active.length === 0, JSON.stringify(logs));
+    // 日本のみ対ソ交戦では対ソ圧力を出せない
+    const st2 = mk();
+    hist.setPair(st2, 'JP', 'SU', { alignment: 'hostile', war: true });
+    check('要請2監査: 日本のみ対ソ交戦では対ソ圧力を出せない',
+      !hist.allyRequestEligibility(st2, 'MAN', 'military', 'soviet_pressure').ok);
+    hist.setPair(st2, 'MAN', 'SU', { alignment: 'hostile', war: true });
+    check('要請2監査: 満州国がソ連と交戦中なら対ソ圧力を出せる',
+      hist.allyRequestEligibility(st2, 'MAN', 'military', 'soviet_pressure').ok);
+    // 内容なし・他国用内容は提示不可
+    check('要請2監査: 内容なし・他国用内容の軍事要請は出せない',
+      !hist.allyRequestEligibility(mk(), 'MAN', 'military', null).ok
+      && !hist.allyRequestEligibility(mk(), 'MAN', 'resource', 'burma_offensive').ok);
+    // タイ同盟解消後は資源も出せない
+    const st3 = mk();
+    hist.setPair(st3, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.ensureAllyRequest(st3, 'TH');
+    hist.setPair(st3, 'JP', 'TH', { alignment: 'neutral', access: false });
+    check('要請2監査: タイ同盟解消後は資源要請も出せない',
+      !hist.allyRequestEligibility(st3, 'TH', 'resource').ok);
+    // 仏印は使用権拠点がなければ基地要請を出せない
+    const st4 = mk(); hist.setPair(st4, 'JP', 'FR', { alignment: 'vichy', access: true });
+    check('要請2監査: 使用権拠点のない仏印へ基地要請を出せない',
+      !hist.allyRequestEligibility(st4, 'FR', 'base', 'airfield').ok);
+  }
+  {
+    // 着火後取り下げの負担踏み倒し防止: 受諾時に負担が先積みされ、
+    // 条件付きでも数日後の取り下げには間隔が空く
+    const st = mk();
+    const r = hist.issueAllyRequest(st, 'MAN', 'base', 'normal', [], 'airfield');
+    const burden0 = hist.allyRequestSummary(st, 'MAN').burden;
+    check('要請2監査: 受諾時に負担が先積みされる', r.ok && burden0 > 0, JSON.stringify({ r, burden0 }));
+    const st2 = mk(); st2.eraYear = 1942; st2.eraMonth = 2;
+    hist.setPair(st2, 'JP', 'TH', { alignment: 'ally', access: true });
+    hist.setPair(st2, 'TH', 'UK', { alignment: 'hostile', war: true });
+    hist.setPair(st2, 'JP', 'UK', { alignment: 'hostile', war: true });
+    const cond = hist.issueAllyRequest(st2, 'TH', 'military', 'normal', [], 'burma_offensive');
+    st2.currentTurn += 1; hist.processAllyRequests(st2, []);
+    hist.withdrawAllyRequest(st2, 'TH', 'military', []);
+    check('要請2監査: 条件付きでも数日後の取り下げには間隔が空く',
+      cond.result === 'conditional'
+      && !hist.allyRequestEligibility(st2, 'TH', 'military', 'burma_offensive').ok,
+      JSON.stringify(cond));
+    // 治安維持の上乗せは他分類を重ねても増えない
+    const mkSec = (extra) => {
+      const s2 = mk();
+      hist.issueAllyRequest(s2, 'MAN', 'military', 'light', [], 'security');
+      if (extra) { hist.issueAllyRequest(s2, 'MAN', 'resource', 'strong', []);
+        hist.issueAllyRequest(s2, 'MAN', 'labor', 'strong', []); }
+      const b = s2.bases.find((x) => x.owner === 'MAN'); b.security = 50;
+      hist.processAllyRequests(s2, []);
+      return b.security;
+    };
+    check('要請2監査: 治安維持中に他分類を重ねると治安はむしろ下がる',
+      mkSec(true) < mkSec(false), JSON.stringify({ a: mkSec(false), b: mkSec(true) }));
+  }
+  {
+    // 船舶要請の抽象接続（輸送船融通で輸送効率、護衛で損失抑制の入口）
+    const st = mk();
+    st.historical.shipping.MAN.cargo = Math.round(st.historical.shipping.MAN.cargo * 0.5);
+    const mul0 = hist.shippingMultiplier(st, 'MAN', 'coal');
+    hist.issueAllyRequest(st, 'MAN', 'shipping', 'normal', [], 'transport');
+    const mul1 = hist.shippingMultiplier(st, 'MAN', 'coal');
+    const jpMul = hist.shippingMultiplier(st, 'JP', 'coal');
+    check('要請2監査: 輸送船融通が抽象船腹の輸送効率へ接続する',
+      mul1 > mul0 && jpMul > 0, JSON.stringify({ mul0, mul1, jpMul }));
   }
 
   // UI配線: 外交画面に要請ボタン・強さ・供与上限・取り下げがある

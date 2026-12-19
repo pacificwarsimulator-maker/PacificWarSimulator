@@ -966,9 +966,9 @@
            FR: ['cementPlant', 'civilianFactory', 'steelWorks'] }[side] || [])
       : [];
     // 基地協力の要請: 飛行場・港湾の拡張を優先する（費用は相手国持ちで負担になる）。
-    // 条件付きの弱い受諾（効果量0.5未満）では着工せず、同じ拡張の重複着工もしない。
+    // 条件付きの弱い受諾（効果量0.6未満）では着工せず、同じ拡張の重複着工もしない。
     const allyBase = allyReq(strategicState, side, 'base');
-    if (allyBase.mag >= 0.5 && allyBase.option) {
+    if (allyBase.mag >= 0.6 && allyBase.option) { // 条件付きの弱い受諾（通常・条件付き=0.5）では着工しない
       const kind = allyBase.option === 'port' ? 'port' : 'airfield';
       const already = (strategicState.facilityQueue || [])
         .some((q) => q.owner === side && q.kind === 'baseExpansion' && q.expansionKind === kind);
@@ -1068,9 +1068,9 @@
     // 船舶・護衛の要請: 護衛艦艇・輸送船の目標数を効果量に応じて引き上げる
     const allyShip = allyReq(strategicState, side, 'shipping');
     if (allyShip.option === 'escort') {
-      roleTargets.DD += Math.round(4 * allyShip.mag);
+      // 満州国は哨戒艇のみ（駆逐艦・海防艦の建造目標は史実を超えるため増やさない）
+      if (side !== 'MAN') { roleTargets.DD += Math.round(4 * allyShip.mag); roleTargets.DE += Math.round(4 * allyShip.mag); }
       roleTargets.PB += Math.round(4 * allyShip.mag);
-      roleTargets.DE += Math.round(4 * allyShip.mag);
     } else if (allyShip.option === 'transport') {
       roleTargets.TP += Math.round(3 * allyShip.mag);
     }
@@ -1835,8 +1835,11 @@
         return;
       }
 
+      // 戦力温存・防衛の要請中は、輸送船の任意移動も控える
+      const allyDefensive = ['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option);
       // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
       if (f.type === 'TP') {
+        if (allyDefensive && f.dockedBaseId) return;
         const tpMoveP = 0.35 + (allyShipOps.option === 'transport' ? 0.3 * Math.min(1, allyShipOps.mag) : 0);
         if (ownPorts.length >= 2 && rngRandom() < tpMoveP) {
           const dest = ownPorts[Math.floor(rngRandom() * ownPorts.length)];
@@ -1849,7 +1852,7 @@
       }
 
       // 護衛協力の要請中は、重点海域への出撃より船団への随伴を優先する
-      if (allyShipOps.option === 'escort' && f.type !== 'SS' && convoyFleets.length) {
+      if (!allyDefensive && allyShipOps.option === 'escort' && f.type !== 'SS' && convoyFleets.length) {
         const convoy = convoyFleets
           .map((cf) => ({ cf, dist: logi.calcNauticalMiles(f.lat, f.lon, cf.lat, cf.lon) }))
           .filter((x) => x.dist > 60 && x.dist <= 1100)
@@ -1861,8 +1864,8 @@
         }
       }
       // 戦力温存・防衛の要請中は、遠方への出撃を控えて港に留まる
-      if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option)
-        && f.dockedBaseId && rngRandom() < 0.75) return;
+      if (allyDefensive && f.dockedBaseId
+        && rngRandom() < Math.min(0.9, 0.45 + 0.3 * allyMilOps.mag)) return;
 
       // 交戦相手の艦隊が近くにいる場合は迎撃へ
       const nearbyEnemy = enemyFleets
@@ -2091,7 +2094,7 @@
     if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1陣営1作戦まで
     // 軍事方向性の要請: 防衛・戦力温存では新しい進出作戦を始めない（進行中は止めない）
     const allyMil = allyReq(strategicState, side, 'military');
-    if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMil.option)) return;
+    if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMil.option) && allyMil.mag >= 0.6) return; // 条件付きの弱い受諾では完全停止にしない
     if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
     if ((strategicState.aiInvasionCooldown[side] || 0) > turn) return;
 
@@ -2194,9 +2197,10 @@
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
             + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
           // 攻勢要請は方面内の目標の優先順位だけを傾ける（実行可否の条件は緩めない）
-          const burmaIds = ['rangoon', 'moulmein', 'tavoy', 'mandalay', 'lashio', 'myitkyina', 'toungoo'];
-          const theaterBonus = allyMil.option === 'burma_offensive' && burmaIds.includes(b.id) ? 450 * allyMil.mag
-            : allyMil.option === 'soviet_pressure' && b.owner === 'SU' ? 450 * allyMil.mag : 0;
+          // 方面は史実の作戦範囲に限る: タイはシャン州方面（ラシオ）のみで海上侵攻
+          // ボーナスは付けず、満州国は対ソ国境拠点のみ。
+          const sovietBorderIds = ['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok'];
+          const theaterBonus = allyMil.option === 'soviet_pressure' && sovietBorderIds.includes(b.id) ? 450 * allyMil.mag : 0;
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland ? 500 : 0) + theaterBonus;
@@ -2264,17 +2268,21 @@
     const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
     if (!strategicState.aiAllyOffensiveCooldown) strategicState.aiAllyOffensiveCooldown = {};
     if ((strategicState.aiAllyOffensiveCooldown[side] || 0) > turn) return 0;
-    const burmaIds = new Set(['rangoon', 'moulmein', 'tavoy', 'mandalay', 'lashio', 'myitkyina', 'toungoo']);
+    // シャン州方面（ラシオ）のみ。ラングーン等ビルマ中南部は日本軍の担当で対象外。
+    const sovietBorderIds = new Set(['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok']);
     const inTheater = (dst) => allyMil.option === 'burma_offensive'
-      ? burmaIds.has(dst.id)
-      : dst.owner === 'SU';
+      ? dst.id === 'lashio'
+      : sovietBorderIds.has(dst.id);
     let launched = 0;
     const ownBases = (strategicState.bases || []).filter((b) => b.owner === side && !b.groundBattle?.active)
       .sort((a, b) => friendlyMenAt(b, side) - friendlyMenAt(a, side));
     for (const base of ownBases) {
       if (launched >= 1) break; // 1評価で1軸まで（各個投入の防止）
-      // 補給が薄い拠点からは進撃しない
-      if ((base.food || 0) < 200 || (base.ammo || 0) < 150) continue;
+      // 補給が薄い拠点からは進撃しない（投入規模に見合う備蓄を要求する）
+      const ownMenTotal = (base.groundUnits || []).filter((u) => u.owner === side && !u.marching)
+        .reduce((a, u) => a + (u.manpower || 0), 0);
+      if ((base.food || 0) < Math.max(200, ownMenTotal * 0.03)
+        || (base.ammo || 0) < Math.max(150, ownMenTotal * 0.02)) continue;
       const routes = (base.landRoutes || []).filter((lr) => {
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side)
@@ -2284,11 +2292,14 @@
         if (launched >= 1) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         const defMen = defenderMenOf(dst, side, strategicState);
-        const ownMen = friendlyMenAt(base, side);
+        // 守備残留は同盟国軍自身で判定する（日本軍を分母に入れて同盟国軍を
+        // 全て引き抜く「盾」運用を防ぐ）
+        const ownMen = (base.groundUnits || []).filter((u) => u.owner === side && !u.marching)
+          .reduce((a, u) => a + (u.manpower || 0), 0);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.35));
         const available = ownMen - reserveMen;
-        // 条件付き受諾（効果量が小さい）ほど慎重に、必要兵力比を引き上げる
-        const ratio = allyMil.mag >= 1 ? 1.45 : 1.7;
+        // 効果量が小さい（軽い・条件付き）ほど慎重に、強い受諾ほど踏み込む
+        const ratio = allyMil.mag >= 1.6 ? 1.3 : allyMil.mag >= 1 ? 1.45 : 1.7;
         const needMen = Math.max(1200, Math.round(defMen * ratio));
         if (available < needMen) continue;
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
@@ -2301,7 +2312,7 @@
         for (const u of units) {
           if (marchMen >= needMen) break;
           const take = Math.min(u.manpower || 0, capMen - marchMen);
-          if (take < 800) continue;
+          if (take < 400) continue; // 断片化した部隊でも総兵力が足りれば投入できる
           const detachment = splitDetachment(u, take, turn, 'allyoff');
           if (!detachment) continue;
           if (!detachment.whole) { base.groundUnits.push(detachment.unit); splits.push({ from: u, det: detachment.unit }); }
@@ -2316,6 +2327,12 @@
             Object.entries(det.abstractEquipment).forEach(([wk, cnt]) => { from.abstractEquipment[wk] = (from.abstractEquipment[wk] || 0) + cnt; });
           }
           from.skilledInvested = (from.skilledInvested || 0) + (det.skilledInvested || 0);
+          if (det.equipmentCreditByCat) {
+            from.equipmentCreditByCat = from.equipmentCreditByCat || {};
+            Object.entries(det.equipmentCreditByCat).forEach(([cat, n]) => {
+              from.equipmentCreditByCat[cat] = Number(((from.equipmentCreditByCat[cat] || 0) + n).toFixed(2));
+            });
+          }
           base.groundUnits = base.groundUnits.filter((x) => x !== det);
         });
         if (marchMen < needMen || !marchIds.length) { rollback(); continue; }
@@ -2606,9 +2623,15 @@
       || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
         .sort((a, b) => dist(a) - dist(b))[0];
     if (dest) {
+      // 日本の港への航路は、相手国の産品を日本へ運ぶ向きにする
+      const toPlayer = dest.owner === (strategicState.playerSide || 'JP');
+      const outbound = toPlayer
+        ? (side === 'TH' ? ['food'] : side === 'MAN' ? ['ironOre', 'coal', 'food'] : ['food', 'ironOre'])
+        : ['ammo', 'food', 'cement'];
+      const inbound = toPlayer ? ['ammo', 'cement'] : ['ironOre', 'crudeOil', 'food'];
       tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
         fromBaseId: fromBase.id, toBaseId: dest.id,
-        outboundResources: ['ammo', 'food', 'cement'], returnResources: ['ironOre', 'crudeOil', 'food'], oneWay: false });
+        outboundResources: outbound, returnResources: inbound, oneWay: false });
     }
   }
 

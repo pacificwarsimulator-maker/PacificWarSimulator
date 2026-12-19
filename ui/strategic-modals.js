@@ -1300,12 +1300,18 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const catRows = Object.entries(histApi.ALLY_REQUEST_CATEGORIES).map(([cat, def]) => {
           // 内容（方面・方向）の候補がある分類は、選んだ内容で見込みを出す
           const optDefs = histApi.allyRequestOptions ? histApi.allyRequestOptions(fp.code, cat) : [];
+          // 既定は提示可能な内容を優先する（例: 英国と非交戦の間はシャン州進出で
+          // ボタンが無効にならないよう、本土防衛側を既定にする）
           const optKey = optDefs.some((o) => o.key === allyReqOption[`${fp.code}|${cat}`])
-            ? allyReqOption[`${fp.code}|${cat}`] : (optDefs[0]?.key || null);
+            ? allyReqOption[`${fp.code}|${cat}`]
+            : (optDefs.find((o) => histApi.allyRequestEligibility(strategicState, fp.code, cat, o.key).ok)?.key
+              || optDefs[0]?.key || null);
           const outlook = histApi.allyRequestOutlook(strategicState, fp.code, cat, strength, optKey);
           const note = outlook.ok ? `受諾の見込み: ${outlook.outlook}` : outlook.reason;
+          const selOpt = optDefs.find((o) => o.key === optKey);
           const optBtns = optDefs.length
             ? `<br>${optDefs.map((o) => `<button type="button" class="chip ${optKey === o.key ? 'ok' : ''}" data-ally-option="${fp.code}|${cat}|${o.key}" ${optKey === o.key ? 'disabled' : ''} title="${o.detail}">${o.label}</button>`).join(' ')}`
+              + (selOpt ? `<br><span style="color:#9bc5e8;">${selOpt.detail}</span>` : '')
             : '';
           return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span>${histApi.allyCategoryLabel ? histApi.allyCategoryLabel(fp.code, cat) : def.label}<br><span style="color:#9bc5e8;">${histApi.allyCategoryDetail(fp.code, cat)} ${note}</span>${optBtns}</span><span><button type="button" class="chip" data-ally-request="${fp.code}|${cat}" ${outlook.ok ? '' : 'disabled'}>要請する</button></span></div>`;
         }).join('');
@@ -1366,7 +1372,9 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const logs = [];
       const optDefs = global.SolomonHistorical.allyRequestOptions ? global.SolomonHistorical.allyRequestOptions(partner, cat) : [];
       const optKey = optDefs.some((o) => o.key === allyReqOption[`${partner}|${cat}`])
-        ? allyReqOption[`${partner}|${cat}`] : (optDefs[0]?.key || null);
+        ? allyReqOption[`${partner}|${cat}`]
+        : (optDefs.find((o) => global.SolomonHistorical.allyRequestEligibility(strategicState, partner, cat, o.key).ok)?.key
+          || optDefs[0]?.key || null);
       const r = global.SolomonHistorical.issueAllyRequest(strategicState, partner, cat, allyReqStrength[partner] || 'normal', logs, optKey);
       // 結果と理由はログだけでなく外交モーダル内にも表示する
       factionNotice = !r.ok ? r.reason
