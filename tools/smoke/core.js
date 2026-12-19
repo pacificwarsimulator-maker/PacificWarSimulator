@@ -1362,7 +1362,10 @@ try {
     const noRadar = (svg) => svg.includes('data-radar="0"') && radarParts(svg) === 0;
     const R = (k, year, refits) => art.deriveParams(silClasses[k].layout, k, silClasses[k], null, { year, refits }).radar;
     // 日本: 主力/巡1943、駆逐は性能値あり1943・一般1944、潜水1944、補助は性能値あり1943
-    const jpOk = !R('yamato_bb', 1942) && R('yamato_bb', 1943)
+    // 大和型は新造時（yamato_bb）電探なし、1944年改装後艦級から電探あり
+    const jpOk = !R('yamato_bb', 1942) && !R('yamato_bb', 1943) && !R('yamato_bb', 1945)
+      && !R('yamato_1944_bb', 1943) && R('yamato_1944_bb', 1944)
+      && !R('yamato_1945_bb', 1944) && R('yamato_1945_bb', 1945)
       && !R('kagero_dd', 1943) && R('kagero_dd', 1944) && R('akizuki_dd', 1943)
       && !R('i_boat_ss', 1943) && R('i_boat_ss', 1944) && !R('kohyoteki_ss', 1945)
       && R('tp_aa_escort_ship', 1943) && !R('tp_transport', 1945)
@@ -1394,7 +1397,7 @@ try {
       && !R('de_ruyter', 1943, ['asw_upgrade']) && !R('th_phra_ruang_dd', 1945, ['asw_upgrade'])
       && R('pb_patrol', 1943, ['asw_upgrade']) && !R('pb_patrol', 1945, [])
       && !R('clemson_dd', 1941, ['asw_upgrade']) && R('clemson_dd', 1942, ['asw_upgrade']);
-    // 全388艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
+    // 全390艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
     // （不可視9件・二重描画の再発防止）。軽量予算も全艦級で検証。
     const years = [1935, 1940, 1941, 1942, 1943, 1944, 1945];
     let lightMaxBytes = 0, lightMaxElems = 0;
@@ -1447,7 +1450,8 @@ try {
       { classKey: 'kagero_dd', parts: [{ hp: 100, fire: 0, flood: 0 }], mods: ['asw_upgrade'] },
       '陽炎型駆逐艦', null, { year: 1943 });
     const legacy = silUi.buildLegacySilhouette('bb_us', 'iowa_bb', { year: 1945 });
-    const wiringOk = noRadar(cat1935) && hasRadar(cat1943)
+    const cat1944 = silUi.buildShipCatalogArt('bb', 'yamato_1944_bb', '大和型戦艦（1944年改装後）', { year: 1944 });
+    const wiringOk = noRadar(cat1935) && noRadar(cat1943) && hasRadar(cat1944)
       && cat1943.includes('data-art-detail="light"') && !cat1943.includes('data-ship-damage-overlay')
       && hasRadar(detailRefit) && detailRefit.includes('data-art-detail="full"')
       && legacy.includes('data-radar="0"') && legacy.includes('data-year="1945"')

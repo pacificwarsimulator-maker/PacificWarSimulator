@@ -1561,6 +1561,19 @@
       }
     }
 
+    // 空母化のような大規模転換は造船工廠必須（工作艦随伴では代替できない）。
+    if (preset.requiresDockyard && (!base.isDockyard || (base.portLv || 0) < 4)) {
+      return { ok: false, reason: `「${preset.label}」は港湾Lv4以上の造船工廠でのみ実施できます。` };
+    }
+    // 変換先が唯一艦（信濃型）の場合、新造・改装の二重出現を防ぐ。
+    if (preset.uniqueTarget && preset.convertMap?.[ship.classKey] && strategicState) {
+      const targetKey = preset.convertMap[ship.classKey];
+      const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, base.owner, 'ship', targetKey);
+      if (room != null && room < 1) {
+        const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
+        return { ok: false, reason: `${targetName}はすでに存在するため、この転換は実施できません。` };
+      }
+    }
     const arBonus = getDockedRepairShipBonus(strategicState, base);
     const isFieldMod = preset.kind === 'fieldMod', reqPortLv = isFieldMod ? 2 : 4;
     const effectivePortLv = Math.max(base.portLv || 0, arBonus.hasRepairShip ? 4 : 0);
@@ -1568,16 +1581,19 @@
       return { ok: false, reason: `この改装には港湾Lv${reqPortLv}以上の${isFieldMod ? '前線泊地' : '軍港・工廠（または工作艦の随伴停泊）'}が必要です。` };
     }
     const isMajor = Boolean(preset.convertMap);
-    const ironCost = isMajor ? 240 : isFieldMod ? 25 : 100, cementCost = isMajor ? 160 : isFieldMod ? 25 : 80, ammoCost = isMajor ? 150 : isFieldMod ? 25 : 80;
+    // プリセット個別費用（空母化のような大規模転換用）。未指定は種別固定費。
+    const pc = preset.cost || {};
+    const ironCost = pc.iron ?? (isMajor ? 240 : isFieldMod ? 25 : 100), cementCost = pc.cement ?? (isMajor ? 160 : isFieldMod ? 25 : 80), ammoCost = pc.ammo ?? (isMajor ? 150 : isFieldMod ? 25 : 80);
+    const skilledCost = pc.skilled ?? (isMajor ? 900 : isFieldMod ? 60 : 350);
     const rawDays = preset.days || (isMajor ? 180 : isFieldMod ? 6 : 18);
-    const days = Math.max(3, Math.round(rawDays / arBonus.repairBonus)), hasIron = typeof base.iron === 'number';
+    const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus))), hasIron = typeof base.iron === 'number';
     if (!options.waiveCost && ((hasIron && base.iron < ironCost) || (base.cement || 0) < cementCost || (base.ammo || 0) < ammoCost)) {
       return { ok: false, reason: `${base.short}の資材が不足しています（必要: ${hasIron ? `鉄鋼${ironCost}・` : ''}セメント${cementCost}・弾薬${ammoCost}）。` };
     }
 
     if (!options.waiveCost && strategicState) {
       const labor = global.SolomonHistorical?.consumeManpower?.(strategicState, base.owner,
-        { skilled: isMajor ? 900 : isFieldMod ? 60 : 350 });
+        { skilled: skilledCost });
       if (labor && !labor.ok) return { ok: false, reason: `改装熟練工不足（${labor.reason}）` };
     }
     if (!options.waiveCost) {
@@ -1587,7 +1603,7 @@
     ship.refitJob = { presetKey, label: preset.label, kind: preset.kind || 'refit', daysLeft: days, totalDays: days, baseId: base.id,
       paidBy: base.owner,
       paidCost: options.waiveCost ? null : { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost, ammo: ammoCost },
-      paidSkilled: options.waiveCost ? 0 : (isMajor ? 900 : isFieldMod ? 60 : 350) };
+      paidSkilled: options.waiveCost ? 0 : skilledCost };
     return { ok: true, label: preset.label, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
@@ -2187,8 +2203,28 @@
           const { presetKey: pk, label: lbl, kind } = sh.refitJob, preset = shipApi.REFIT_PRESETS?.[pk];
           if (preset?.convertMap?.[sh.classKey]) {
             sh.classKey = preset.convertMap[sh.classKey];
+            if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
             sh.refits = (sh.refits || []).filter((m) => m !== pk);
             if (!sh.airUnits) sh.airUnits = {};
+            // 変換先の搭載定数を超える艦載機・空母では運用できない水上機は
+            // 国家備蓄へ戻す（大和型1945年最終形の搭載機0・空母化転換用）。
+            const newSc = shipApi.SHIP_CLASSES[sh.classKey];
+            const newCap = Math.max(0, newSc?.airCap || 0);
+            const isCarrier = ['CV', 'CVL', 'CVE'].includes(newSc?.role);
+            let aboard = Object.values(sh.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0);
+            const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, f.owner);
+            Object.keys(sh.airUnits).forEach((ak) => {
+              const spec = global.SolomonAircraft?.AIRCRAFT_TYPES?.[ak];
+              let excess = Math.max(0, aboard - newCap);
+              if (isCarrier && spec?.isSeaplane) excess = Math.max(excess, sh.airUnits[ak] || 0);
+              const take = Math.min(sh.airUnits[ak] || 0, excess);
+              if (take > 0) {
+                sh.airUnits[ak] -= take; aboard -= take;
+                if (sh.airUnits[ak] <= 0) delete sh.airUnits[ak];
+                if (pool?.aircraft) pool.aircraft[ak] = (pool.aircraft[ak] || 0) + take;
+                if (f.owner === playerSide) logs.push(`【艦載機退避】${sh.name}の${spec?.name || ak}${take}機を国家備蓄へ戻しました。`);
+              }
+            });
           } else if (kind === 'fieldMod') {
             sh.fieldMods = Array.from(new Set([...(sh.fieldMods || []), pk]));
           } else {

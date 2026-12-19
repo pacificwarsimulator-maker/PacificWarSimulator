@@ -167,7 +167,11 @@
     tone_ca: { len: 0.97, turrets: [4, 0], heights: [[0, 1, 0, 1], []], funnels: 2, funnelStyle: 'curved1', bridge: 'castle', catapult: true, aftDeck: true },
     aoba_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     furutaka_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
-    yamato_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70 },
+    // 大和型3時期: ①副砲4基・機銃少なめ、②両舷副砲撤去・高角砲／機銃増備、
+    // ③機銃さらに増設・艦載水偵なし（カタパルト描画なし）。
+    yamato_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 4 },
+    yamato_1944_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 7 },
+    yamato_1945_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 8, catapult: false },
     nagato_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
@@ -621,7 +625,9 @@
     CN: { capital: null, carrier: null, escortCarrier: null, cruiser: null, destroyer: null, escort: null, submarine: null, aviation: null, auxiliary: null }
   };
   // 艦級例外（表より優先）。null は電探を描かない。
-  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943 };
+  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943,
+    // 大和型新造時は電探未装備（1944年改装後艦級で初めて描く）。
+    yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945 };
   // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
   const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
   const RADAR_NEVER = new Set([
@@ -1464,7 +1470,7 @@
   }
 
   // 軽量モード予算（識別図譜一覧・検索再生成用）: filter/mask/use/clipPath
-  // 禁止、要素数・バイト数上限。スモークで全388艦級を検証する。
+  // 禁止、要素数・バイト数上限。スモークで全390艦級を検証する。
   const LIGHT_BUDGET = {
     maxBytes: 12500, maxElements: 140, // ブルックリン級等15cm三連装5基の軽量+大破+火災実測12,276Bに合わせ2026-12-18是正（旧12,000は既存超過）
     forbidden: ['<filter', '<mask', '<use', '<clipPath', 'feTurbulence']

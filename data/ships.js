@@ -120,6 +120,15 @@
     fuso_aa_refit: { label: '対空兵装増備改装', kind: 'refit', minYear: 1936, days: 270, deltaCruiseKt: 1, deltaMaxKt: 1, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { fuso_1935_bb: 'fuso_bb' } },
     myoko_2nd_refit: { label: '第二次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1936, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
+    // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
+    // 3時期とも refitOptions から外し、変換後も+10が残る二重計上を防ぐ。
+    yamato_aa_refit_1944: { label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・電探装備）', kind: 'refit', minYear: 1944, days: 90, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 14, deltaAsw: 0, deltaCargo: 0, deltaGunPower: -2, secGunLabel: '12.7cm高角砲・25mm機銃群', convertMap: { yamato_bb: 'yamato_1944_bb' } },
+    yamato_final_refit_1945: { label: '最終対空増備（25mm機銃大量増設・艦載水偵撤去）', kind: 'refit', minYear: 1945, days: 45, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: -6, secGunLabel: '12.7cm高角砲・25mm機銃群', convertMap: { yamato_1944_bb: 'yamato_1945_bb' } },
+    // 大和型の空母化（信濃型への転換）: 信濃は1940年起工・1942年半ばに空母化決定、
+    // 1944年10月進水・11月竣工（未完成）で、船体が未完成の段階からの転換でも
+    // 約2年半を要した。完成済み戦艦からの転換は主砲塔撤去・格納庫／飛行甲板新設を
+    // 含むため900日（約2年半）とし、費用も大改装固定費ではなく個別指定する。
+    yamato_carrier_conversion: { label: '空母化大改装（信濃型装甲空母への転換）', kind: 'refit', minYear: 1942, days: 900, reqTech: 'jp_nav_shinano_conv', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 10, deltaAsw: 3, deltaCargo: 2, deltaAirCap: 45, deltaGunPower: -106, secGunLabel: '12.7cm高角砲・25mm機銃群', cost: { iron: 720, cement: 360, ammo: 210, skilled: 2400 }, requiresDockyard: true, uniqueTarget: true, convertMap: { yamato_bb: 'shinano_cv', yamato_1944_bb: 'shinano_cv', yamato_1945_bb: 'shinano_cv' } },
     ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
@@ -127,7 +136,7 @@
 
   // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
   const CLASS_ARMOR_SCALE = {
-    yamato_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
+    yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
     akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
     hosho_cv: 0.45, ryujo_cv: 0.55, ryujo_1935_cv: 0.5, unryu_cv: 0.85, chitose_cs: 0.7,
     takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,

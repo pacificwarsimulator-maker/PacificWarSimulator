@@ -1017,7 +1017,37 @@
   // strategic-world を読まないため、両ページ共通のここに置く）。冪等。
   // 艦名は書き換えない（艦隊内検索キーであり、改名は同名衝突の原因になる）。
   const REMOVED_SHIP_CLASS_MIGRATIONS = { chogei_as: 'jingei_as' };
+  // 大和型3時期化（2026-12-20）の旧セーブ移行。旧仕様で1944年型対空機銃
+  // 増設（aa_1944）を施工済みの大和型は、1944年改装後艦級へ変換し、
+  // aa_1944 を外して二重計上を防ぐ。未施工艦は新造時仕様のまま残し、
+  // 改装はプレイヤーの選択とする。aa_1944 工事中の艦は工事を
+  // 対空兵装大改装へ読み替える。冪等（変換後は再判定に掛からない）。
+  function migrateYamatoArmamentStages(st) {
+    if (!st || typeof st !== 'object' || (st.eraYear || 1935) < 1944) return st;
+    const migrateShip = (sh) => {
+      if (!sh || sh.classKey !== 'yamato_bb') return;
+      const mods = [...(sh.mods || []), ...(sh.refits || []), ...(sh.fieldMods || [])];
+      if (sh.refitJob?.presetKey === 'aa_1944') {
+        sh.refitJob = { ...sh.refitJob, presetKey: 'yamato_aa_refit_1944', label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・電探装備）' };
+        return;
+      }
+      if (!mods.includes('aa_1944')) return;
+      sh.classKey = 'yamato_1944_bb';
+      ['mods', 'refits', 'fieldMods'].forEach((k) => {
+        if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) => m !== 'aa_1944');
+      });
+      if (Array.isArray(sh.parts)) {
+        const labels = global.SolomonShips?.SHIP_CLASSES?.yamato_1944_bb?.weaponLabels || {};
+        sh.parts.forEach((part) => { if (labels[part.id]) part.label = labels[part.id]; });
+      }
+    };
+    (st.fleets || []).forEach((f) => (f?.ships || []).forEach(migrateShip));
+    (st.withdrawnFleets || []).forEach((f) => (f?.ships || []).forEach(migrateShip));
+    (st.pendingReinforcements || []).forEach((r) => (r?.fleet?.ships || []).forEach(migrateShip));
+    return st;
+  }
   function migrateRemovedShipClasses(st) {
+    migrateYamatoArmamentStages(st);
     if (!st || typeof st !== 'object') return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
     const migrateFleet = (f) => {
@@ -1241,7 +1271,7 @@
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
     spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
-    createBattleState, exportBattleState, importBattleState, migrateRemovedShipClasses,
+    createBattleState, exportBattleState, importBattleState, migrateRemovedShipClasses, migrateYamatoArmamentStages,
     ensureFleetIntel, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, calcFleetRouteStats,
     ownerLabel, ownerColor,
     calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcBearingDeg, bearingToCompass

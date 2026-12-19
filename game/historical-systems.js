@@ -477,7 +477,10 @@ refit_nachi_1937:{year:1937,month:10,category:'改装判断',shipName:'那智',f
 refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'}
+refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_yamato_1944:{year:1944,month:2,category:'改装判断',shipName:'大和',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'大和 対空兵装大改装',body:'大和を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、電探も装備します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_musashi_1944:{year:1944,month:4,category:'改装判断',shipName:'武蔵',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'武蔵 対空兵装大改装',body:'武蔵を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、電探も装備します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_yamato_1945:{year:1945,month:3,category:'改装判断',shipName:'大和',fromClass:'yamato_1944_bb',presetKey:'yamato_final_refit_1945',title:'大和 最終対空増備',body:'大和に最終対空増備（約45日）を行いますか？25mm機銃をさらに増設しますが、艦載の水上偵察機は搭載しなくなります。工事中は出撃できません。見送った場合は約1年後に再検討します。'}
 };
 const REFIT_DECISION_IDS = Object.keys(DECISIONS).filter((id) => DECISIONS[id].category === '改装判断');
 
