@@ -838,7 +838,7 @@ const ALLY_AID_CAP_DEFAULT=60; // 工作機械/月。1回の輸入補充供与30
 const ALLY_AID_CAP_MAX=300;
 const ALLY_AID_BONUS_THRESHOLD=60; // 見返りとみなす直近（当月または前月）の実供与量
 const ALLY_RESOURCE_ITEMS={MAN:['ironOre','coal','food'],TH:['food'],FR:['ironOre','food'],DE:['iron','machineTools'],IT:['iron','machineTools']};
-const ALLY_FR_INDOCHINA_BASES=['hanoi','haiphong','da_nang','vientiane','luang_prabang','phnom_penh','saigon','cam_ranh'];
+const ALLY_FR_INDOCHINA_BASES=['hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','phnom_penh','saigon','cam_ranh'];
 const allyPartnerLabel=(partner)=>({MAN:'満州国',TH:'タイ',FR:'仏印',DE:'ドイツ',IT:'イタリア'}[partner]||global.SolomonLogistics?.ownerLabel?.(partner)||partner);
 const allyCategoryLabel=(partner,category)=>category==='labor'&&partner==='TH'
 ?'労働力と警備の協力を求める':(ALLY_REQUEST_CATEGORIES[category]?.label||category);
@@ -1519,7 +1519,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','cam_ranh','phnom_penh','da_nang','hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
+['saigon','cam_ranh','phnom_penh','da_nang','qui_nhon','hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
 logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
@@ -1616,7 +1616,7 @@ histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangko
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
-const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','cam_ranh','phnom_penh','hanoi','haiphong','da_nang','vientiane','luang_prabang','zhanjiang'].includes(b.id));
+const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','cam_ranh','phnom_penh','hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','zhanjiang'].includes(b.id));
 if(frBases&&!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'&&!isWarPair('TH','FR',state)){
 setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
 spawnHistUnit('th_burapha_army',['khorat','bangkok'],'TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq,{forcePartial:true});
@@ -2216,7 +2216,9 @@ sanya:1.1,haikou:1.1,taipei:0.9,tianjin:1.1,okha:1.2,bandung:1.1,bintan:1.2,alor
 xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzhong:1.1,miyako:1.0,ishigaki:1.0,mokpo:1.0,
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
-vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1}};
+vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
+// 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
+thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]
