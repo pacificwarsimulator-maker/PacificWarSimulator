@@ -164,9 +164,9 @@
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
-        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv'].forEach((k) => {
+        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].forEach((k) => {
           // 仏印分割で既存IDが都市側へ移るため、hanoi/saigonの座標は旧セーブでも現行定義へ寄せる
-          if (b[k] === undefined || ['battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'tier'].includes(k) || (['hanoi', 'saigon'].includes(b.id) && ['lat', 'lon'].includes(k))) b[k] = ref[k];
+          if (b[k] === undefined || ['lat', 'lon', 'battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].includes(k)) b[k] = ref[k];
         });
         b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
         b.population = ref.population || 0; // 人口は静的値。旧セーブの欠落・旧定義で都市消費がずれないよう同期
@@ -234,21 +234,43 @@
       if (world.buildInitialResourceCaps) b.resourceCaps = { ...world.buildInitialResourceCaps(b.industry || {}), ...(b.resourceCaps || {}) };
       if (!Array.isArray(b.discoveredDepositIds)) b.discoveredDepositIds = [];
       if (!b.industryStatus) b.industryStatus = {};
-      // 旧セーブ補完: 負数・非数の資源・施設・部隊数値を0以上へ正規化する
+      // 旧セーブ補完・改竄クランプ: 所有者・施設Lv・在庫・部隊数値を妥当範囲へ正規化する
+      {
+        const FACTION_SET = new Set(['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU','NEUTRAL']);
+        if (!FACTION_SET.has(b.owner)) b.owner = ref?.owner || 'NEUTRAL';
+        if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL')) delete b.accessOwner;
+        const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+        b.portLv = Math.round(clampNum(b.portLv, 0, b.maxPortLv ?? ref?.maxPortLv ?? 5, ref?.portLv || 0));
+        b.airbaseLv = Math.round(clampNum(b.airbaseLv, 0, b.maxAirbaseLv ?? ref?.maxAirbaseLv ?? 5, ref?.airbaseLv || 0));
+        if (ref) b.isDockyard = Boolean(ref.isDockyard);
+        b.fortLevel = Math.round(clampNum(b.fortLevel || 0, 0, 5));
+        b.minefields = Math.round(clampNum(b.minefields || 0, 0, 10));
+        if (b.security != null) b.security = clampNum(b.security, 0, 100, 70);
+        if (b.occupationResistance != null) b.occupationResistance = clampNum(b.occupationResistance, 0, 100, 0);
+        if (!b.industry || typeof b.industry !== 'object' || Array.isArray(b.industry)) b.industry = { ...(ref?.industry || {}) };
+        if (!Array.isArray(b.groundUnits)) b.groundUnits = [];
+        b.groundUnits = b.groundUnits.filter((u) => u && typeof u === 'object');
+        if (!b.airUnits || typeof b.airUnits !== 'object' || Array.isArray(b.airUnits)) b.airUnits = {};
+      }
       ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
-        b[k] = Number.isFinite(b[k]) ? Math.max(0, b[k]) : 0;
+        const cap = Math.max(20000, (b.maxStock?.[k] || 0) * 4);
+        b[k] = Number.isFinite(b[k]) ? Math.min(cap, Math.max(0, b[k])) : 0;
       });
-      if (b.industry) Object.keys(b.industry).forEach((k) => { b.industry[k] = Number.isFinite(b.industry[k]) ? Math.max(0, b.industry[k]) : 0; });
+      if (b.industry) Object.keys(b.industry).forEach((k) => { b.industry[k] = Number.isFinite(b.industry[k]) ? Math.min(20, Math.max(0, Math.round(b.industry[k]))) : 0; });
       if (!b.industryDamage || typeof b.industryDamage !== 'object') b.industryDamage = {};
       Object.keys(b.industryDamage).forEach((k) => {
         b.industryDamage[k] = Math.min(b.industry?.[k] || 0, Number.isFinite(b.industryDamage[k]) ? Math.max(0, b.industryDamage[k]) : 0);
       });
       // airUnits 欠落は空として補完する（参照時の初期配備シードで機体が湧くのを防ぐ）
       if (!b.airUnits || typeof b.airUnits !== 'object') b.airUnits = {};
-      Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.max(0, Math.round(b.airUnits[k])) : 0; });
+      Object.keys(b.airUnits).forEach((k) => { b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.min(2000, Math.max(0, Math.round(b.airUnits[k]))) : 0; });
+      const FACTION_SET_GUARD = new Set(['JP','US','UK','NL','AU','IT','DE','CN','CCP','MAN','TH','FR','SU','NEUTRAL']);
       (b.groundUnits || []).forEach((u) => {
-        u.manpower = Number.isFinite(u.manpower) ? Math.max(0, u.manpower) : 0;
-        if (u.equipment) Object.keys(u.equipment).forEach((k) => { u.equipment[k] = Number.isFinite(u.equipment[k]) ? Math.max(0, u.equipment[k]) : 0; });
+        if (!FACTION_SET_GUARD.has(u.owner)) u.owner = b.owner;
+        u.manpower = Number.isFinite(u.manpower) ? Math.min(200000, Math.max(0, u.manpower)) : 0;
+        if (u.orgPct != null) u.orgPct = Number.isFinite(u.orgPct) ? Math.min(100, Math.max(0, u.orgPct)) : 100;
+        if (!u.equipment || typeof u.equipment !== 'object' || Array.isArray(u.equipment)) u.equipment = {};
+        Object.keys(u.equipment).forEach((k) => { u.equipment[k] = Number.isFinite(u.equipment[k]) ? Math.min(10000, Math.max(0, u.equipment[k])) : 0; });
       });
       recalculateBaseIndustrialCapacity(b);
       syncBaseFuelTotal(b);
@@ -436,6 +458,7 @@
       if (q.railwayId === 'da_nang|cam_ranh' && q.targetBaseId === 'saigon') q.targetBaseId = 'cam_ranh';
     });
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
+    const resyncDeductions = new Map(); // 周辺追随で反転した新拠点の差引分を集約側へ返すため記録
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
       ['kanazawa', 'niigata'], ['akita', 'niigata'], ['incheon', 'keijo'], ['hamhung', 'konan'], ['sinuiju', 'andong'],
@@ -471,6 +494,9 @@
         // （進行年セーブは補完側が圧縮されるため同じ率で差し引く。プレイヤー編成部隊は触らない）
         const freshNew = freshMap.get(newId);
         if (freshNew) {
+          const aggMenBefore = (agg.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+          const aggStockBefore = {}; ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { aggStockBefore[k] = agg[k] || 0; });
+          const freshOwnerBefore = freshNew.owner;
           const era = st.eraYear || 1935, gScale = era >= 1937 ? 0.5 : 1, sScale = era >= 1937 ? 0.4 : 1;
           // 集約側が占領等で所有者を変えている場合は新拠点も追随させ、旧所有者の守備・使用権を復活させない
           // （初期定義で所有者が異なる分割ペアは対象外）
@@ -518,6 +544,8 @@
           ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
             if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') { const want = Math.round(freshNew[k] * sScale), take = Math.min(agg[k], want); agg[k] -= take; if (want > take) freshNew[k] = Math.max(0, freshNew[k] - Math.ceil((want - take) / sScale)); }
           });
+          const stockDeducted = {}; Object.keys(aggStockBefore).forEach((k) => { stockDeducted[k] = Math.max(0, aggStockBefore[k] - (agg[k] || 0)); });
+          resyncDeductions.set(newId, { aggId, freshOwnerBefore, menDeducted: Math.max(0, aggMenBefore - (agg.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0)), stockDeducted });
         }
       }
       if (!keepIndustry && !resyncedAggIds.has(aggId)) {
@@ -592,14 +620,26 @@
     } else {
       missingBases.forEach((fb) => st.bases.push(fb));
     }
+    // 周辺追随で反転した新拠点は守備が消えるため、集約側から差し引いた分を返す（消失防止）
+    resyncDeductions.forEach((rec, newId) => {
+      const nb = st.bases.find((b) => b.id === newId), agg = st.bases.find((b) => b.id === rec.aggId);
+      if (!nb || !agg || nb.owner === rec.freshOwnerBefore) return;
+      if (rec.menDeducted > 0) {
+        let u = (agg.groundUnits || []).find((x) => x.owner === agg.owner && x.initialGarrison !== false);
+        if (!u) { u = { id: `${agg.id}_garrison`, name: `${agg.short}警備隊`, owner: agg.owner, category: 'infantry', manpower: 0, orgPct: 100, equipment: {}, initialGarrison: true }; agg.groundUnits = [...(agg.groundUnits || []), u]; }
+        u.manpower = (u.manpower || 0) + rec.menDeducted;
+        if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment);
+      }
+      Object.entries(rec.stockDeducted || {}).forEach(([k, v]) => { const take = Math.min(v, nb[k] || 0); if (take > 0) { nb[k] -= take; agg[k] = (agg[k] || 0) + take; } });
+    });
     // 仏印分割: 進駐済みセーブでは使用権を新拠点へ継承し、旧ハノイ停泊艦隊は外港ハイフォンへ移す
     {
       const byId = new Map(st.bases.map((b) => [b.id, b]));
       const flags = st.historical?.flags || {};
-      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina], ['qui_nhon', 'da_nang', flags.southernIndochina]].forEach(([newId, aggId, _progressed]) => {
+      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina], ['qui_nhon', 'da_nang', flags.southernIndochina]].forEach(([newId, aggId, progressed]) => {
         if (existingIds.has(newId)) return; // 現行セーブで消した使用権を復活させない
         const nb = byId.get(newId), agg = byId.get(aggId);
-        if (nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 喪失した使用権をフラグだけで復活させない
+        if (progressed && nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 進駐フラグと集約側使用権の両方が残る場合のみ継承
       });
       (st.fleets || []).forEach((f) => {
         // 内陸ハノイ・河川港サイゴンへ海洋艦隊は停泊できないため外港へ移す
@@ -696,7 +736,7 @@
 
   const STATIC_BASE_KEYS = new Set([
     'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort',
-    'tier', 'maxAirType', 'maxAirbaseLv', 'routes', 'landRoutes', 'maxStock',
+    'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub', 'routes', 'landRoutes', 'maxStock',
     'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel', 'population'
   ]);
 

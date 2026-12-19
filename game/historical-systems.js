@@ -1520,7 +1520,7 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
 ['saigon','cam_ranh','phnom_penh','da_nang','qui_nhon','hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
-logs.push('サイゴン・カムラン湾の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
+logs.push('南部仏印の主要港・飛行場（サイゴン・カムラン湾・トゥーラン・クイニョン等）の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
 (state.bases||[]).filter(b=>b.owner==='TH').forEach(b=>{b.accessOwner='JP';});
@@ -2086,7 +2086,7 @@ ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。',blockers:['拡張対象がありません。']};
 const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;
-const max=kind==='port'?(base.riverPort?Math.max(cur,3):Math.max(cur,terrainCap)):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
+const max=kind==='port'?(base.riverPort?Math.max(cur,3):Math.max(cur,Math.min(base.maxPortLv||terrainCap,terrainCap))):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
 const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
 const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
 const cost={cement:180+cur*140,iron:120+cur*100,manpower:500+cur*350,skilled:100+cur*70};
@@ -2129,7 +2129,7 @@ state.facilityQueue.push(job);
 return {ok:true,job,quote};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
-if (job.expansionKind==='port') { base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):5,(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
+if (job.expansionKind==='port') { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):Math.max(base.portLv||0,Math.min(base.maxPortLv||terrainCap,terrainCap)),(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
 else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }

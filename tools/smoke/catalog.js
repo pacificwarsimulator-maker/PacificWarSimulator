@@ -3693,6 +3693,48 @@ try {
       oById.get('qui_nhon').owner === 'JP' && oById.get('qui_nhon').groundUnits.length === 0
       && !oById.get('qui_nhon').accessOwner);
   }
+
+  {
+    // 監査是正: 潜在上限が実上限（キスカ・テルナテ水上機専用、マノクワリ等Lv2止まり）
+    check('拠点拡充S3監査: 新規8件の港・飛行場拡張上限が設計潜在値と一致する',
+      byId.get('kiska').maxAirType === 'seaplane' && byId.get('kiska').maxAirbaseLv === 1 && byId.get('kiska').maxPortLv === 2
+      && byId.get('ternate').maxAirType === 'seaplane' && byId.get('ternate').maxAirbaseLv === 1
+      && byId.get('manokwari').maxAirbaseLv === 2 && byId.get('manokwari').maxPortLv === 2
+      && byId.get('adak').maxAirbaseLv === 2 && byId.get('kodiak').maxPortLv === 2
+      && byId.get('alice_springs').maxPortLv === 0 && byId.get('alice_springs').relayHub === true
+      && byId.get('qui_nhon').maxAirbaseLv === 2 && byId.get('qui_nhon').maxPortLv === 3);
+  }
+  {
+    // 監査是正: アリス中継で自動配分がダーウィンへ弾薬を届ける（1940年開通後）
+    const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stR.eraYear = 1940;
+    const rId = new Map(stR.bases.map((b) => [b.id, b]));
+    rId.get('darwin').ammo = 0; rId.get('alice_springs').ammo = 0; rId.get('adelaide').ammo = 5000;
+    for (let i = 0; i < 4; i++) { stR.currentTurn++; globalThis.SolomonStrategicTransport.processRailwayNetworkDistribution(stR); }
+    check('拠点拡充S3監査: アリス中継の自動配分でダーウィンへ弾薬が届く',
+      rId.get('darwin').ammo > 0, `darwin=${rId.get('darwin').ammo} alice=${rId.get('alice_springs').ammo}`);
+  }
+  {
+    // 監査是正: 改竄値クランプ・南部進駐フラグなしでは使用権を継承しない
+    const tam = JSON.parse(api.exportStrategicSaveData(st));
+    const tq = tam.bases.find((b) => b.id === 'qui_nhon');
+    Object.assign(tq, { owner: 'XX', accessOwner: 'JP', portLv: 99, airbaseLv: 99, isDockyard: true,
+      fortLevel: 99, minefields: 99, security: 9999, lat: 89, lon: 999, food: 1e12,
+      industry: { militaryFactory: 99 }, airUnits: { zero_21: 99999 }, groundUnits: { bad: 1 } });
+    tam.historical = tam.historical || {}; tam.historical.flags = {};
+    const tamRestored = api.importStrategicSaveData(JSON.stringify(tam));
+    const tq2 = tamRestored.bases.find((b) => b.id === 'qui_nhon');
+    const noFlag = JSON.parse(api.exportStrategicSaveData(st));
+    noFlag.bases = noFlag.bases.filter((b) => b.id !== 'qui_nhon');
+    noFlag.bases.find((b) => b.id === 'da_nang').accessOwner = 'JP';
+    noFlag.historical = noFlag.historical || {}; noFlag.historical.flags = {};
+    const noFlagRestored = api.importStrategicSaveData(JSON.stringify(noFlag));
+    check('拠点拡充S3監査: 改竄値がクランプされ進駐フラグなしでは使用権を継承しない',
+      tq2.owner === 'FR' && tq2.portLv <= 3 && tq2.airbaseLv <= 2 && !tq2.isDockyard
+      && tq2.fortLevel <= 5 && tq2.minefields <= 10 && tq2.security <= 100
+      && Math.abs(tq2.lat - 13.77) < 0.01 && tq2.food <= 100000 && Array.isArray(tq2.groundUnits)
+      && !noFlagRestored.bases.find((b) => b.id === 'qui_nhon').accessOwner);
+  }
 } catch (e) { check('拠点拡充第3段階8件回帰', false, e.stack); }
 
   // tier3生産ゼロ化（2026-12-19）: 固有産出ゼロ・糧食真水は人口連動・施設産出は残る・旧セーブ遡及

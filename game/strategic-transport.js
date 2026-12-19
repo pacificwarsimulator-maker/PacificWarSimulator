@@ -310,10 +310,10 @@
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
       { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], needDockyard: true, batch: 110 },
       { key: 'aluminum', needFac: 'militaryFactory', batch: 100 },
+      { key: 'ammo',     needPort: true, batch: 120 },
       { key: 'heavyOil', needPort: true, batch: 120 },
       { key: 'diesel',   needPort: true, batch: 80 },
       { key: 'avgas',    needAir: true, batch: 80 },
-      { key: 'ammo',     needPort: true, batch: 120 },
       // 糧食・真水・セメントは内陸拠点も需要先（港湾条件だと内陸tier3の守備が枯渇する）
       { key: 'cement',   needAny: true, batch: 100 },
       { key: 'food',     needAny: true, batch: 120 },
@@ -327,12 +327,19 @@
       if (wantsCache.has(ck)) return wantsCache.get(ck);
       const k = rule.key;
       const v = ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-        || (rule.needDockyard && base.isDockyard) || (rule.needPort && base.isPort) || rule.needAny || (rule.needAir && (base.airbaseLv || 0) >= 3)
+        || (rule.needDockyard && base.isDockyard) || (rule.needPort && (base.isPort || base.relayHub)) || rule.needAny || (rule.needAir && ((base.airbaseLv || 0) >= 3 || base.relayHub))
         || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
              return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
       wantsCache.set(ck, Boolean(v));
       return Boolean(v);
     };
+    // 中継拠点は、先の需要拠点（ダーウィン等）が不足している品目だけを引き込む
+    // （不足していない品目や、供給先そのものから逆流させない）
+    const relayDownstreamNeed = (relay, rule, excludeId) => (relay.landRoutes || []).some((lr) => {
+      if (lr.to === excludeId || (lr.openedYear || 0) > (strategicState.eraYear || 1935)) return false;
+      const nb = baseMap.get(lr.to);
+      return nb && isFriendly(nb.owner, relay.owner) && wantsOf(nb, rule) && (nb[rule.key] || 0) < 250;
+    });
     const maxStockOf = (base) => {
       if (!maxStockCache.has(base.id)) maxStockCache.set(base.id, (logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : base.maxStock) || {});
       return maxStockCache.get(base.id);
@@ -352,10 +359,16 @@
         const aWant = wantsOf(a, rule), bWant = wantsOf(b, rule);
 
         let src = null, dst = null;
-        if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
+        // 中継拠点（アリススプリングス等）: 港湾・飛行場需要品目を内陸で受けて先へ送る。
+        // 送出側も需要拠点のため在庫差220条件では届かず、差40超で中継へ寄せる。
+        if (b.relayHub && bWant && !a.relayHub && (a[k] || 0) - (b[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(b, rule, a.id)) { src = a; dst = b; }
+        else if (a.relayHub && aWant && !b.relayHub && (b[k] || 0) - (a[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(a, rule, b.id)) { src = b; dst = a; }
+        else if (a.relayHub && bWant && !b.relayHub && (a[k] || 0) > 40 && (b[k] || 0) < (a[k] || 0)) { src = a; dst = b; }
+        else if (b.relayHub && aWant && !a.relayHub && (b[k] || 0) > 40 && (a[k] || 0) < (b[k] || 0)) { src = b; dst = a; }
+        else if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
         else if (aWant && !bWant && (b[k] || 0) > 40) { src = b; dst = a; }
-        else if (aWant === bWant && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
-        else if (aWant === bWant && (b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
+        else if (aWant === bWant && !b.relayHub && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
+        else if (aWant === bWant && !a.relayHub && (b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
         // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
         if (!src || !dst || lockedExportPairs.has(`${src.id}:${k}`)) return;
 
