@@ -1268,9 +1268,16 @@ try {
       && silUi.buildShipDetailArt('cv', { classKey: 'kaga_3deck_cv',
         parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '加賀型空母（三段甲板時代）')
         .includes('src="assets/weapon-art/ship/kaga_3deck_cv_fire.svg?v=')
-      // 改装後加賀は未登録のまま現行SVG表示（三段甲板の絵が改装後へ出ない混同防止）
-      && !silUi.buildShipDetailArt('cv', { classKey: 'kaga_cv', parts: [{ hp: 100, fire: 1 }] }, '加賀型正規空母（近代化改装後）').includes('<img')
+      // 改装後加賀は改装後の絵へ切替（三段甲板の絵が改装後へ出ない混同防止）
+      && silUi.buildShipDetailArt('cv', { classKey: 'kaga_cv', parts: [{ hp: 100, fire: 0 }] }, '加賀型正規空母（近代化改装後）')
+        .includes('src="assets/weapon-art/ship/kaga_cv.svg?v=')
+      && silUi.buildShipDetailArt('cv', { classKey: 'kaga_cv', parts: [{ hp: 100, fire: 1 }] }, '加賀型正規空母（近代化改装後）')
+        .includes('src="assets/weapon-art/ship/kaga_cv_fire.svg?v=')
+      && silUi.buildShipDetailArt('cv', { classKey: 'kaga_cv',
+        parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '加賀型正規空母（近代化改装後）')
+        .includes('src="assets/weapon-art/ship/kaga_cv_fire.svg?v=')
       && !silUi.buildShipCatalogArt('cv', 'kaga_3deck_cv', '加賀型空母（三段甲板時代）').includes('<img')
+      && !silUi.buildShipCatalogArt('cv', 'kaga_cv', '加賀型正規空母（近代化改装後）').includes('<img')
       && !silUi.buildShipCatalogArt('cv', 'akagi_3deck_cv', '赤城型空母（三段甲板時代）').includes('<img')
       && !silUi.buildShipCatalogArt('cv', 'akagi_cv', '赤城型正規空母（近代化改装後）').includes('<img')
       && !silUi.buildShipCatalogArt('aux', 'tp_aa_escort_ship', '防空基幹船（高角砲・機銃増備船）').includes('<img')
