@@ -81,7 +81,7 @@
     const encounters = (state.pendingEncounters || []).length;
     if (encounters > 0) push('encounter', 1, `海戦が発生しています（${encounters}件）`,
       '指揮／委任を選ぶまで戦況が確定しません。', 'tactical', '海戦へ');
-    const decTitle = (id) => hist?.DECISIONS?.[id]?.title || id;
+    const decTitle = (id) => hist?.DECISIONS?.[id]?.title || '外交判断';
     const pending = state.historical?.pendingDecisions || [];
     if (pending.length) push('decision-pending', 1, `未判断の外交判断が${pending.length}件あります`,
       `${pending.map(decTitle).join('・')}。期限を過ぎると時機を逸します。`, 'factions', '外交画面へ');
@@ -128,7 +128,7 @@
       const worst = embargoed[0].lv;
       push('embargo', worst >= 3 ? 1 : 2,
         `禁輸を受けています（${embargoed.map((x) => `${global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[x.p]?.name || api.ownerLabel?.(x.p) || x.p} Lv${x.lv}`).join('・')}）`,
-        worst >= 4 ? '全面禁輸で輸入が停止しています。備蓄の切り崩しと南方資源圏の確保が急務です。'
+        worst >= 4 ? '全面禁輸で輸入が停止しています。備蓄の切り崩しと南方の資源確保が急務です。'
           : '輸入量が制限されています。代替供給先と備蓄の持ちを確認してください。',
         'factions', '外交画面へ');
     }
@@ -279,15 +279,16 @@
       box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし（参謀報告を確認してください）</div>';
       return items;
     }
-    const shown = items.slice(0, 8);
+    const shown = items; // 上下分割スクロールで到達できるため表示上限は設けない
+    const prevScrollTop = box.scrollTop;
     box.innerHTML = `<div style="padding:4px 6px;border-bottom:1px solid #1d4263;">`
       + `<div style="font-size:10.5px;font-weight:bold;color:#ffe58f;">今やるべきこと（${items.length}件）</div>`
       + shown.map((i) => `<div class="todo-item">`
         + `<div class="todo-item-title"><span style="color:${TODO_PRIORITY_COLOR[i.priority]};">${TODO_PRIORITY_LABEL[i.priority]}</span> ${i.title}</div>`
         + `<div class="todo-item-reason">${i.reason}</div>`
         + `<button type="button" class="chip todo-action" data-todo-action="${i.action}"${i.baseId ? ` data-todo-base="${i.baseId}"` : ''}>${i.actionLabel} ▶</button></div>`).join('')
-      + (items.length > shown.length ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">他${items.length - shown.length}件（優先度の高い順に表示）</div>` : '')
       + '</div>';
+    box.scrollTop = prevScrollTop; // 再描画で読んでいる位置を先頭へ戻さない
     bindAll(box, 'data-todo-action', (action, el) => {
       if (action === 'tech') { treeNotice = ''; renderTechModal(ctxObj); }
       else if (action === 'factions') renderFactionModal(ctxObj);
@@ -303,7 +304,7 @@
         setSelection?.('base', el.dataset.todoBase);
         const b = (strategicState.bases || []).find((x) => x.id === el.dataset.todoBase);
         const smap = global.SolomonStrategicMap, c = $('strat-canvas');
-        if (b && smap?.focusGeo) smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        if (b && smap?.focusGeo) smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
         updateAll?.();
       }
     });
@@ -552,7 +553,7 @@
       closeModal('logistics-summary-modal');
       if (b && smap?.focusGeo) {
         const c = $('strat-canvas');
-        smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
+        smap.focusGeo(b.lat, b.lon, Math.max(smap.DETAIL_SCALE, smap.getView().scale), c?.clientWidth || 640, c?.clientHeight || 360);
       }
       updateAll();
     });

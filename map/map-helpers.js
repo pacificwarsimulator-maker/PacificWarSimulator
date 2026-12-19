@@ -7,13 +7,30 @@
 
   // ラベル矩形を占有リストへ登録できれば rect を、できなければ null を返す。
   // bounds: { left, right, top, bottom, cornerRight, cornerBottom }（画面端からの余白px）
+  // 文字幅キャッシュ: 候補ごとに同じ文字列を再計測しない（初期倍率のパン/ピンチ負荷対策）
+  const textWidthCache = new Map();
+  function measureTextCached(ctx, text, font) {
+    const key = font + '\u0000' + text;
+    let width = textWidthCache.get(key);
+    if (width === undefined) {
+      ctx.font = font;
+      width = ctx.measureText(text).width;
+      if (textWidthCache.size > 6000) textWidthCache.clear();
+      textWidthCache.set(key, width);
+    }
+    return width;
+  }
+
+  // ownerTag は文字列、または { tag, exempt: [衝突判定を免除するタグ] }。
+  // 拠点ラベルは自マーカーだけ免除し、詳細文・兵科アイコンとは衝突させるために使う。
   function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null) {
-    ctx.font = font;
-    const rect = { x: x - padX, y: y - topOff, w: ctx.measureText(text).width + padX * 2, h: boxH };
+    const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
+    const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
+    const rect = { x: x - padX, y: y - topOff, w: measureTextCached(ctx, text, font) + padX * 2, h: boxH };
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
-    if (occupied.some((e) => e.ownerTag !== ownerTag && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
-    if (ownerTag) rect.ownerTag = ownerTag;
+    if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    if (tag) rect.ownerTag = tag;
     occupied.push(rect);
     return rect;
   }

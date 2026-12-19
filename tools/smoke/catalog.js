@@ -432,7 +432,7 @@ try {
       mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
     return [...texts];
   };
-  check('マップ: 広域ズームで拠点クラスタ表示になる', drawAt(1.6, 1, 30, 135).some((t) => /他\d+$/.test(t)));
+  check('マップ: 広域ズームで拠点クラスタ表示になる', drawAt(1.6, 1, 30, 135).some((t) => /他\d+拠点$/.test(t)));
   const homeTexts = drawAt(9, 1, 35.5, 138);
   check('マップ: 京浜・横須賀のラベルが両方出る', homeTexts.some((t) => t.includes('京浜')) && homeTexts.some((t) => t.includes('横須賀')));
   const espiritu = st.bases.find((b) => b.id === 'espiritu_santo');
@@ -591,7 +591,7 @@ try {
     autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
     selectedType: 'base', selectedId: 'osaka', pendingEncounters: [], mapLayers: {},
     currentTurn: 1, tradeContracts: [], historical: stC.historical, airFlights: [], combatMarkers: [] });
-  const clusterLabel = calls.find((c) => c[0] === 'fillText' && /他\d+$/.test(c[1]));
+  const clusterLabel = calls.find((c) => c[0] === 'fillText' && /他\d+拠点$/.test(c[1]));
   const clusterHit = clusterLabel
     ? smap.findHitUnit(clusterLabel[2] + 4, clusterLabel[3] - 4, 900, 400, stC.bases, [], 'JP', 1935, 1, { selectedType: 'base', selectedId: 'osaka' })
     : null;

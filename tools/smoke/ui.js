@@ -878,11 +878,21 @@ module.exports = async (ctx) => {
     check('UI横画面CSS: 右パネル上下分割・セーフエリア・タップ底上げが入っている',
       css.includes('#strat-todo') && css.includes('max-height: 58%')
       && css.includes('env(safe-area-inset-left)') && css.includes('.unit-card-actions .unit-action'));
+    check('UI横画面監査CSS: セーフエリアは左右パネルで分離し、フェード末尾と小さい操作対象を底上げする',
+      css.includes('#left-panel { padding-left: max(8px, env(safe-area-inset-left)); }')
+      && css.includes('#right-panel { padding-right: max(8px, env(safe-area-inset-right)); }')
+      && css.includes('.hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips { padding-right: 18px;')
+      && css.includes('.ship-chip, .route-chip { min-height: 30px;')
+      && css.includes('.log-filter-btn { min-height: 30px; }')
+      && css.includes('.cat-subtab { min-height: 30px;')
+      && css.includes('.mode-btn { min-height: 30px; }')
+      && css.includes('.wiki-toc-item { min-height: 30px;'));
     const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
     check('UI倍率: クラスタタップと拠点ジャンプは詳細表示開始倍率以上へ拡大する',
       appSrc.includes('hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, smap.DETAIL_SCALE')
-      && appSrc.includes('Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale)')
-      && appSrc.includes('maxS: smap.MAX_SCALE || 48.0'));
+      && appSrc.includes('Math.max(smap.DETAIL_SCALE, smap.getView().scale)')
+      && appSrc.includes('maxS: smap.MAX_SCALE')
+      && !/(DETAIL_SCALE|MAX_SCALE|MIN_SCALE) \|\|/.test(appSrc));
   } catch (e) { check('UI横画面総点検', false, e.stack); }
 
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない

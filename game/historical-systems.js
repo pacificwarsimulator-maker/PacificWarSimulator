@@ -1925,9 +1925,10 @@ return added;
 let formationSeq=0;
 function nextFormationId(prefix){formationSeq=(formationSeq+1)%1000000000;
 return `${prefix}_${Date.now()}_${formationSeq}_${Math.floor(rngRandom()*9999)}`;}
-// 同拠点に交戦相手の部隊がいるか（groundBattle.active の有無によらず交戦扱い）
+// 同拠点に交戦相手の部隊がいるか（groundBattle.active の有無によらず交戦扱い）。
+// 行軍中（離脱中）の部隊は作戦命令画面・同盟駐留表示と定義を揃えて除外する。
 function hostilePresentAt(state,base,owner){
-return (base?.groundUnits||[]).some(u=>u.owner!==owner&&isWarPair(owner,u.owner,state)&&(u.manpower||0)>0);}
+return (base?.groundUnits||[]).some(u=>u.owner!==owner&&!u.marching&&isWarPair(owner,u.owner,state)&&(u.manpower||0)>0);}
 // 装備を備蓄在庫へ返納する（プレイヤー所有分のみ。率で逓減）
 function returnEquipmentToPool(state,owner,equipment,rate,abstractEquipment=null){
 const back={};

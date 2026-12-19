@@ -434,7 +434,9 @@ canvas:active { cursor: grabbing; }
 }
 .unit-card-note { font-size: 10px; color: #8fb7d9; margin-top: 3px; line-height: 1.4; overflow-wrap: break-word; }
 /* 横画面総点検: セーフエリア（ノッチ側パネル・スタート画面） */
-.side-panel { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+.side-panel { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+#left-panel { padding-left: max(8px, env(safe-area-inset-left)); }
+#right-panel { padding-right: max(8px, env(safe-area-inset-right)); }
 #start-screen { padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 /* 横画面総点検: 小さいタップ対象を底上げする */
 .quick-jump-select { min-height: 30px; font-size: 11px; padding: 3px 4px; }
@@ -444,4 +446,14 @@ canvas:active { cursor: grabbing; }
 .enc-select { min-height: 32px; }
 .hoi-tab { min-height: 30px; }
 /* 横画面総点検: 横スクロール列の右端フェード（続きがあることを示す） */
-.hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips { mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+.hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips { padding-right: 18px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+
+/* 横画面監査 2026-12-19: 残っていた小さいタップ対象を底上げする */
+.ship-chip, .route-chip { min-height: 30px; padding: 5px 7px; }
+.route-chip.form-chip { padding: 5px 2px; }
+.log-filter-btn { min-height: 30px; }
+.log-expand-btn { min-height: 30px; padding: 4px 8px; }
+.cat-subtab { min-height: 30px; padding: 6px 4px; }
+.mode-btn { min-height: 30px; }
+.wiki-toc-item { min-height: 30px; padding: 7px 3px; }
+@media (max-height: 500px) { .hoi-subbar .chip { min-height: 30px; } }

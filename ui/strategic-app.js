@@ -501,7 +501,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
          const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide &&!u.marching && (u.manpower || 0) > 0);
 const ownMarching = (b.groundUnits || []).filter((u) => u.owner === playerSide && u.marching &&!u.marching.returning && (u.manpower || 0) > 0);
 const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍行軍中部隊（出発拠点）: ${ownMarching.map((u) => `${u.name}→${u.marching.toBaseName || ''}（進捗${Math.min(100, Math.round((u.marching.progressNm || 0) / Math.max(1, u.marching.totalNm || 1) * 100))}%） <button type="button" class="chip warn" data-cancel-march-fallen="${u.id}">行軍取消・帰還</button>`).join('・')}</div>`: '';
-        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')} / ${isInland ? '内陸拠点' : `${isRiverPort?'河川港':'港湾'}${(b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模'}` }${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : ''}<br><span style="color:#94a3b8;">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div>': ''}${ownMarchingHtml}</div>`;
+        det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${b.name}</b> [${relLabel}]<br>施設概算: 航空${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')} / ${isInland ? '内陸拠点' : `${isRiverPort?'河川港':'港湾'}${(b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模'}` }${b.isDockyard ? ' / 工廠規模あり' : ''} / 地形:${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}${b.groundBattle?.active ? ` / 戦況:${b.groundBattle.phaseLabel || '膠着'}${contestedHere ? `（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '（詳細不明）'}` : ''}<br><span style="color:#94a3b8;">15物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</span>${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {
 const u = (b.groundUnits || []).find((x) => x.id === uid); if (!u ||!u.marching) return;
@@ -611,26 +611,30 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       const allyGarrison = (b.groundUnits || []).filter((u) => u.owner !== playerSide && isFriendlyOwner(u.owner, playerSide) && !u.marching && (u.manpower || 0) > 0);
       const allyGarrisonHtml = allyGarrison.length ? ` ／ <span style="color:#bbf7d0;">同盟駐留（共有情報）: ${allyGarrison.map((u) => `${u.name}(${u.manpower}名)`).join('・')}</span>` : '';
-      const enemyHere = (b.groundUnits || []).some((u) => u.owner !== playerSide && !isFriendlyOwner(u.owner, playerSide) && api.areFactionsAtWar?.(u.owner, playerSide, dInfo.year, dInfo.month) && (u.manpower || 0) > 0);
+      const enemyHere = (b.groundUnits || []).some((u) => u.owner !== playerSide && !isFriendlyOwner(u.owner, playerSide) && !u.marching && api.areFactionsAtWar?.(u.owner, playerSide, dInfo.year, dInfo.month) && (u.manpower || 0) > 0);
       // 駐留部隊は部隊ごとのカードで表示する（部隊名・兵員・装備・状態と操作ボタンの対応を一目で分かる形に）
       const ownGarrison = (b.groundUnits || []).filter((u) => u.owner === playerSide);
       const garrisonCardsHtml = ownGarrison.map((u) => {
         const lbl = window.SolomonGround?.OPERATION_ORDERS?.[window.SolomonGround?.getEffectiveOperationOrder?.(u, b.owner === u.owner, playerSide)]?.label;
         const rates = window.SolomonHistorical?.disbandRefundRates?.(u);
-        const mergeChk = ownBase ? window.SolomonHistorical?.canMergeGroundUnits?.(strategicState, b.id, u.id) : null;
-        const disbandChk = ownBase ? window.SolomonHistorical?.canDisbandGroundUnit?.(strategicState, b.id, u.id) : null;
+        // 同盟拠点でも判定を呼び、合併・解散できない理由をカードに出す（ボタンだけ消える状態を作らない）
+        const mergeChk = window.SolomonHistorical?.canMergeGroundUnits?.(strategicState, b.id, u.id);
+        const disbandChk = window.SolomonHistorical?.canDisbandGroundUnit?.(strategicState, b.id, u.id);
         // 合併ボタンは合併先（最大部隊）のカードにだけ出す。供出側カードには合併先を明記する
         const canMerge = Boolean(mergeChk?.ok && mergeChk.target?.id === u.id);
         const canDisband = Boolean(disbandChk?.ok);
         const unitNotes = [];
         if (mergeChk?.ok && mergeChk.target?.id !== u.id) unitNotes.push(`合併先：${mergeChk.target.name}（そのカードの「合併」で集約、上限${mergeChk.cap}名）`);
-        else if (ownBase && mergeChk && !mergeChk.ok && !u.marching) unitNotes.push(`合併不可：${mergeChk.reason}`);
-        if (ownBase && disbandChk && !disbandChk.ok && !u.marching && disbandChk.reason !== mergeChk?.reason) unitNotes.push(`解散不可：${disbandChk.reason}`);
+        else if (mergeChk && !mergeChk.ok) unitNotes.push(`合併不可：${mergeChk.reason}`);
+        // 理由が動詞違い（合併/解散）だけの場合は1行にまとめる
+        const normReason = (r) => String(r || '').replace(/合併|解散/g, '操作');
+        if (disbandChk && !disbandChk.ok && normReason(disbandChk.reason) !== normReason(mergeChk?.reason)) unitNotes.push(`解散不可：${disbandChk.reason}`);
         const skilledBackEst = u.formedViaFormation ? Math.round((u.skilledInvested || 0) * (rates?.skilledRate ?? 0.5)) : 0;
         const eqDetail = window.SolomonHistorical?.equipmentFillDetail?.(u, b);
         const eqShort = eqDetail && eqDetail.fill < eqDetail.baseline - 0.05 && eqDetail.shortest ? `${eqDetail.shortest.label}不足` : '';
         const statusText = u.marching
           ? `${u.marching.returning ? '帰還行軍中' : u.marching.retreat ? '後退行軍中' : '行軍中'}→${u.marching.toBaseName || ''}（進捗${Math.min(100, Math.round((u.marching.progressNm || 0) / Math.max(1, u.marching.totalNm || 1) * 100))}%）`
+          : enemyHere ? '交戦中'
           : `${lbl || '待機'}${u.reserve && lbl === '防御' ? '・予備' : ''}`;
         const actionBtns = [
           u.marching && !u.marching.returning ? `<button type="button" class="chip warn unit-action" data-cancel-march="${u.id}" title="行軍を中止します（出発直後は即時取消、進んでいる場合は来た道を戻る帰還行軍になります）">行軍取消・帰還</button>` : '',
@@ -643,7 +647,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           + (actionBtns ? `<div class="unit-card-actions">${actionBtns}</div>` : '')
           + '</div>';
       }).join('');
-      const garrisonHtml = `<div class="garrison-list"><div class="garrison-title">駐留部隊（${ownGarrison.length}部隊）</div>`
+      const stationedCount = ownGarrison.filter((u) => !u.marching && (u.manpower || 0) > 0).length;
+      const marchingCount = ownGarrison.filter((u) => u.marching).length;
+      const garrisonHtml = `<div class="garrison-list"><div class="garrison-title">駐留部隊（${stationedCount}部隊${marchingCount ? `・行軍中${marchingCount}部隊` : ''}）</div>`
         + (garrisonCardsHtml || '<div class="garrison-empty">なし</div>')
         + (allyGarrisonHtml ? `<div class="garrison-note">${allyGarrisonHtml.replace(/^ ／ /, '')}</div>` : '')
         + (enemyHere ? '<div class="garrison-note" style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</div>' : '')
@@ -657,8 +663,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.floor(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
       if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
       bindAll(det,'data-form-unit',async(cat)=>{const withSupport=cat==='infantry_division_support';const realCat=withSupport?'infantry_division':cat;const baseTpl=window.SolomonHistorical.allFormationTemplates()[realCat];if(!baseTpl)return;const sup=withSupport?window.SolomonHistorical.divisionSupportCost():{manpower:0,skilled:0,extraDays:0};const t={...baseTpl,label:withSupport?'歩兵師団（支援付属）':baseTpl.label,manpower:baseTpl.manpower+sup.manpower,days:baseTpl.days+sup.extraDays};const skilled=Math.round(baseTpl.manpower*(baseTpl.skilledFrac??window.SolomonHistorical?.SUPPORT_TEMPLATES?.[realCat]?.skilledFrac??0.1))+sup.skilled;if(!await window.confirmDialog(`${t.label}を編成しますか？人的資源${t.manpower}名・熟練工${skilled}名を消費し、装備は備蓄在庫から引き当てます（不足分は充足率が下がります）。訓練に約${t.days}日かかります。${withSupport?'完成時に工兵・偵察・通信・衛生の付属部隊（計1000名）も配備されます。':''}`))return;const r=window.SolomonHistorical.startUnitFormation(strategicState,b.id,realCat,{withSupport},playerSide);addStratLog(r.ok?`【部隊編成】${r.job.label}を開始（残${r.job.daysLeft}日・装備充足${Math.round((r.job.equipmentFill??1)*100)}%）。`:`編成不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-disband-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const rates=window.SolomonHistorical.disbandRefundRates(u);const skilledEst=u.formedViaFormation?Math.round((u.skilledInvested||0)*rates.skilledRate):0;if(!await window.confirmDialog(`${u.name}（${u.manpower}名・組織率${Math.round(u.orgPct??100)}%）を解散しますか？人的資源の約${Math.round(rates.manpowerRate*100)}%（約${Math.round(u.manpower*rates.manpowerRate)}名）${skilledEst?`と熟練工約${skilledEst}名（投資分の約${Math.round(rates.skilledRate*100)}%）`:''}と装備の約${Math.round(rates.equipmentRate*100)}%が返還されます（動員上限に達していると一部は切り捨てられます）。組織率が低い部隊ほど返還率は下がります。`))return;const r=window.SolomonHistorical.disbandGroundUnit(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊解散】${r.summary}`:`解散不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-merge-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const chk=window.SolomonHistorical.canMergeGroundUnits(strategicState,b.id,uid);const target=chk?.target||u;const peers=chk?.peers||[];const totalMen=peers.reduce((a,x)=>a+(x.manpower||0),0);const afterMen=Math.min(chk?.cap||totalMen,totalMen);if(!await window.confirmDialog(`${target.name}（${target.manpower}名）へ、同じ兵科の駐留部隊${peers.length}部隊・計${totalMen}名を合併しますか？合併後は約${afterMen}名になります（上限${chk?.cap||'-'}名、超過分は元の部隊に残ります）。兵力・装備は合計され、組織率・経験は兵力加重平均になります。`))return;const r=window.SolomonHistorical.mergeGroundUnits(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊合併】${r.summary}`:`合併不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-disband-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const dchk=window.SolomonHistorical.canDisbandGroundUnit(strategicState,b.id,uid);if(!dchk.ok){addStratLog(`解散不可: ${dchk.reason}`,'combat');updateAll();return;}const rates=window.SolomonHistorical.disbandRefundRates(u);const skilledEst=u.formedViaFormation?Math.round((u.skilledInvested||0)*rates.skilledRate):0;if(!await window.confirmDialog(`${u.name}（${u.manpower}名・組織率${Math.round(u.orgPct??100)}%）を解散しますか？人的資源の約${Math.round(rates.manpowerRate*100)}%（約${Math.round(u.manpower*rates.manpowerRate)}名）${skilledEst?`と熟練工約${skilledEst}名（投資分の約${Math.round(rates.skilledRate*100)}%）`:''}と装備の約${Math.round(rates.equipmentRate*100)}%が返還されます（動員上限に達していると一部は切り捨てられます）。組織率が低い部隊ほど返還率は下がります。`))return;const r=window.SolomonHistorical.disbandGroundUnit(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊解散】${r.summary}`:`解散不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-merge-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const chk=window.SolomonHistorical.canMergeGroundUnits(strategicState,b.id,uid);if(!chk.ok){addStratLog(`合併不可: ${chk.reason}`,'combat');updateAll();return;}const target=chk.target;const donors=chk.peers.filter(x=>x!==target).sort((a,b2)=>(a.manpower||0)-(b2.manpower||0));const donorMen=donors.reduce((a,x)=>a+(x.manpower||0),0);const afterMen=Math.min(chk.cap,(target.manpower||0)+donorMen);let room=chk.cap-(target.manpower||0);const remainNames=[];donors.forEach(d=>{const take=Math.min(room,d.manpower||0);room-=take;if(take<(d.manpower||0))remainNames.push(`${d.name}（${(d.manpower||0)-take}名が残ります）`);});if(!await window.confirmDialog(`${target.name}（${target.manpower}名）へ、他の同じ兵科の部隊${donors.length}部隊（${donors.map(d=>`${d.name} ${d.manpower}名`).join('・')}）から計${Math.min(donorMen,chk.cap-(target.manpower||0))}名を合併しますか？合併後は約${afterMen}名になります（上限${chk.cap}名${remainNames.length?`、上限超過分は${remainNames.join('・')}`:''}）。小さい部隊から吸収され、兵力・装備は合計、組織率・経験は兵力加重平均になります。`))return;const r=window.SolomonHistorical.mergeGroundUnits(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊合併】${r.summary}`:`合併不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-formation',async(jid)=>{const q=(strategicState.facilityQueue||[]).find(x=>x.id===jid);if(!q)return;const progress=Math.max(0,Math.min(1,1-(q.daysLeft||0)/Math.max(1,q.totalDays||1)));if(!await window.confirmDialog(`${q.label}の編成を取消しますか？進捗約${Math.round(progress*100)}%のため、人的資源・熟練工の約${Math.round((0.9-0.4*progress)*100)}%と装備の約${Math.round((1-0.2*progress)*100)}%が返還されます。`))return;const r=window.SolomonHistorical.cancelUnitFormation(strategicState,jid,playerSide);addStratLog(r.ok?`【編成取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-construction',async(jid)=>{const q=(strategicState.facilityQueue||[]).find(x=>x.id===jid);if(!q)return;const progress=Math.max(0,Math.min(1,1-(q.daysLeft||0)/Math.max(1,q.totalDays||1)));const hasPaid=Boolean(q.cost&&Object.keys(q.cost).length);if(!await window.confirmDialog(`${q.label}の工事を取消しますか？進捗約${Math.round(progress*100)}%のため、${hasPaid?`資材の約${Math.round((0.9-0.5*progress)*100)}%と労働力の約${Math.round((0.9-0.4*progress)*100)}%が返還されます`:'支払い記録がないため返還はありません（施工枠の解放のみ）'}。施工枠が空きます。`))return;const r=api.cancelConstructionJob(strategicState,jid,playerSide);addStratLog(r.ok?`【工事取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-march',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u||!u.marching)return;const progress=Math.min(100,Math.round((u.marching.progressNm||0)/Math.max(1,u.marching.totalNm||1)*100));const msg=(u.marching.progressNm||0)<=0?`${u.name}の${u.marching.toBaseName}への行軍を取り消し、${b.short}の駐留へ戻しますか？`:`${u.name}は${u.marching.toBaseName}へ${u.marching.retreat?'後退':'行軍'}中です（進捗約${progress}%）。中止して${b.short}へ帰還行軍させますか？来た道を戻るため時間がかかり、瞬間的には戻れません。${u.marching.retreat?'後退を中止すると戦場側へ戻ることになります。':''}`;if(!await window.confirmDialog(msg))return;const r=groundApi.cancelLandMarch(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【行軍取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
@@ -930,7 +936,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       routeAssignMode = false;
       airOrderMode = null; soEditing = false;
       const obj = t === 'fleet' ? strategicState.fleets.find((f) => f.id === id) : strategicState.bases.find((b) => b.id === id);
-      if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(smap.DETAIL_SCALE || 10.5, smap.getView().scale), viewW, viewH);
+      if (obj) smap.focusGeo(obj.lat, obj.lon, Math.max(smap.DETAIL_SCALE, smap.getView().scale), viewW, viewH);
       updateAll();
     };
 
@@ -1011,7 +1017,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     });
 
     const zoomAt = cui.attachPanZoom(canvas, smap, {
-      minS: smap.MIN_SCALE || 1.0, maxS: smap.MAX_SCALE || 48.0, wheelStep: 1.22,
+      minS: smap.MIN_SCALE, maxS: smap.MAX_SCALE, wheelStep: 1.22,
       getSize: () => ({ w: viewW, h: viewH }),
       onUpdate: updateAll,
       onMoveUpdate: drawMapOnly, // パン/ピンチ中は詳細パネル・拠点セレクト再構築を省く
@@ -1061,7 +1067,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month, { selectedType, selectedId, anim: window.__stratAnim || null });
         if (hit) {
           selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; soEditing = false;
-          if (hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, smap.DETAIL_SCALE || 10.5, viewW, viewH); // クラスタタップで詳細表示（tier3含む）まで拡大して構成拠点を選べるようにする
+          if (hit.cluster?.length > 1) smap.focusGeo(hit.lat, hit.lon, smap.DETAIL_SCALE, viewW, viewH); // クラスタタップで詳細表示（tier3含む）まで拡大して構成拠点を選べるようにする
           updateAll();
         }
       }

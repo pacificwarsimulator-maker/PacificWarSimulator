@@ -290,7 +290,7 @@
 
   // 地形はラベル接頭辞でなくマーカー左下の小さな色点で示し、拠点名を最優先で読めるようにする
   const TERRAIN_DOT = { mountain: '#c9a86a', jungle: '#2fae5f', river: '#38a8e4', urban: '#c4b5d9', island: '#e7d08a', plain: '#a8b878' };
-  const BRANCH_GLYPH = { infantry: '歩', artillery: '砲', armor: '機', engineer: '工', recon: '偵', signals: '通', medical: '衛', security: '治', logistics: '輜', coastalArtillery: '沿', antiAir: '空' };
+  const BRANCH_GLYPH = { infantry: '歩', artillery: '砲', armor: '機', engineer: '工', recon: '偵', signals: '通', medical: '衛', security: '治', logistics: '輜', coastalArtillery: '沿', antiAir: '空', heavyMachinery: '重', landingCraft: '艇' };
 
   const INLAND_ZONE_IDS = new Set(['zone_manchuria', 'zone_china_inland']);
   const GEO_LABELS_SORTED = [...GEO_LABELS].sort((a, b) => ({ strait: 0, detail: 1, region: 2, medium: 3, wide: 4 }[a.level] - { strait: 0, detail: 1, region: 2, medium: 3, wide: 4 }[b.level]));
@@ -1086,11 +1086,30 @@
 
       if (isPending || s >= 12.0) {
         const zText = isPending ? `[交戦発生] ${z.name}` : z.name, zFont = isPending ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
-        deferredLabels.push(() => {
+        const placeZoneLabel = () => {
           ctx.font = zFont; const tw = ctx.measureText(zText).width;
-          if (isPending) drawPillBadge(ctx, zText, pos.x - tw * 0.5, pos.y + r + 11, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13);
-          else if (tryPlaceLabel(ctx, zText, pos.x - tw * 0.5, pos.y + r + 10, zFont, w, h, occupied, 11, 2, 8)) { ctx.fillStyle = 'rgba(155,200,238,0.48)'; ctx.fillText(zText, pos.x - tw * 0.5, pos.y + r + 10); }
-        });
+          // 円の下端単一候補では高倍率で画面外へ出て幾何的に表示不能になるため、円内・画面端クランプ候補を持つ
+          const clampX = (x) => Math.max(20, Math.min(w - tw - 14, x));
+          const clampY = (y) => Math.max(56, Math.min(h - 26, y));
+          const cands = isPending
+            ? [[clampX(pos.x - tw * 0.5), clampY(pos.y - 14)], [clampX(pos.x - tw * 0.5), clampY(pos.y + 20)],
+               [clampX(pos.x + 14), clampY(pos.y + 3)], [clampX(pos.x - tw - 14), clampY(pos.y + 3)],
+               [clampX(pos.x - tw * 0.5), clampY(pos.y + r + 11)], [clampX(pos.x - tw * 0.5), clampY(pos.y - r - 6)]]
+            : [[clampX(pos.x - tw * 0.5), clampY(pos.y - Math.min(r * 0.55, 54))],
+               [clampX(pos.x - tw * 0.5), clampY(pos.y + Math.min(r * 0.55, 54))],
+               [clampX(pos.x - tw * 0.5), clampY(pos.y + 3)],
+               [clampX(pos.x - tw * 0.5), clampY(pos.y + r + 10)],
+               [clampX(pos.x - tw * 0.5), clampY(pos.y - r - 6)]];
+          for (const [lx, ly] of cands) {
+            if (isPending) {
+              if (drawPillBadge(ctx, zText, lx, ly, zFont, 'rgba(68,12,16,0.92)', '#ffccc7', '#ef4444', w, h, occupied, 13)) return;
+            } else if (tryPlaceLabel(ctx, zText, lx, ly, zFont, w, h, occupied, 11, 2, 8)) {
+              ctx.fillStyle = 'rgba(155,200,238,0.48)'; ctx.fillText(zText, lx, ly); return;
+            }
+          }
+        };
+        placeZoneLabel.prio = isPending ? 0 : 2; // 交戦発生は他の遅延ラベルより先に確保する
+        deferredLabels.push(placeZoneLabel);
       }
     });
 
@@ -1120,9 +1139,9 @@
     // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
     baseNodes.forEach((node) => {
       const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : 7;
-      occupied.push({ x: node.x - mr, y: node.y - mr, w: mr * 2, h: mr * 2, ownerTag: `base:${node.base.id}` });
+      occupied.push({ x: node.x - mr, y: node.y - mr, w: mr * 2, h: mr * 2, ownerTag: `baseMarker:${node.base.id}` });
     });
-    const deferredBaseDetails = []; // 詳細文は全拠点ラベルの配置後に描く（主要拠点の詳細文が他拠点名を塞がないように）
+    const deferredBaseDetails = [], leaderLines = []; // 詳細文は全拠点ラベルの配置後に描く（主要拠点の詳細文が他拠点名を塞がないように）。引き出し線も全ラベル後にまとめて描く
     baseNodes.forEach((node) => {
       const b = node.base, pos = { x: node.x, y: node.y };
       const bTier = b.tier || 2, isSel = (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id;
@@ -1153,12 +1172,24 @@
         if (node.cluster.some((cb) => cFriendly(cb) && Object.values(cb.industryStatus && Object.keys(cb.industryStatus).length ? cb.industryStatus : (logi?.simulateBaseIndustry ? logi.simulateBaseIndustry(cb).industryStatus : {})).some((st) => st?.shortageKey))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
-        const cLabel = `${b.short}他${node.cluster.length - 1}`;
-        ctx.font = 'bold 9.5px sans-serif'; const ctw = ctx.measureText(cLabel).width;
+        const cLabel = `${b.short}他${node.cluster.length - 1}拠点`;
         const cLat = node.cluster.reduce((a, cb) => a + cb.lat, 0) / node.cluster.length;
         const cLon = node.cluster.reduce((a, cb) => a + cb.lon, 0) / node.cluster.length;
-        for (const [lx, ly] of [[pos.x - ctw * 0.5, pos.y + r + 12], [pos.x + r + 4, pos.y + 3.5], [pos.x - ctw * 0.5, pos.y - r - 5]]) {
-          if (drawPillBadge(ctx, cLabel, lx, ly, 'bold 9.5px sans-serif', 'rgba(4,12,20,0.88)', '#f8fafc', col, w, h, occupied, 12, { type: 'base', item: b, cluster: node.cluster, lat: cLat, lon: cLon }, `base:${b.id}`)) break;
+        const cTag = { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] };
+        let cPlaced = false;
+        for (const [cFont, cBoxH] of [['bold 9.5px sans-serif', 12], ['8.5px sans-serif', 11]]) {
+          ctx.font = cFont; const ctw = ctx.measureText(cLabel).width;
+          const cCands = [];
+          for (const d of [0, 16, 32, 48]) {
+            cCands.push([pos.x - ctw * 0.5, pos.y + r + 12 + d], [pos.x - ctw * 0.5, pos.y - r - 5 - d],
+              [pos.x + r + 4 + d, pos.y + 3.5], [pos.x - ctw - r - 4 - d, pos.y + 3.5],
+              [pos.x + r + 3 + d * 0.8, pos.y - r - 5 - d * 0.7], [pos.x - ctw - r - 3 - d * 0.8, pos.y - r - 5 - d * 0.7],
+              [pos.x + r + 3 + d * 0.8, pos.y + r + 12 + d * 0.7], [pos.x - ctw - r - 3 - d * 0.8, pos.y + r + 12 + d * 0.7]);
+          }
+          for (const [lx, ly] of cCands) {
+            if (drawPillBadge(ctx, cLabel, lx, ly, cFont, 'rgba(4,12,20,0.88)', '#f8fafc', col, w, h, occupied, cBoxH, { type: 'base', item: b, cluster: node.cluster, lat: cLat, lon: cLon }, cTag)) { cPlaced = true; break; }
+          }
+          if (cPlaced) break;
         }
         ctx.restore();
         return;
@@ -1176,7 +1207,8 @@
       } else {
         ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
         ctx.fill(); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.4; ctx.stroke();
-        if (s >= DETAIL_SCALE && (b.portLv || 0) >= 3) { ctx.fillStyle = '#040b12'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, Math.PI * 2); ctx.fill(); }
+        // 敵港湾Lvの閾値は漏らさない（友好拠点のみ中心点）
+        if (s >= DETAIL_SCALE && isFriendlyBase && (b.portLv || 0) >= 3) { ctx.fillStyle = '#040b12'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, Math.PI * 2); ctx.fill(); }
       }
 
       if (dockedCnt > 0) {
@@ -1188,10 +1220,15 @@
       }
       if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
       if (b.groundBattle?.active) {
-        const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
-        ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, pos.y + radius + 2, 22, 4.5);
-        ctx.fillStyle = bt >= 75 ? '#ef4444' : bt >= 50 ? '#f59e0b' : '#eab308';
-        ctx.fillRect(pos.x - 10, pos.y + radius + 3, 20 * bt / 100, 2.5);
+        // 突破度の正確値は自軍・同盟が関与する戦闘だけ。自軍が関与しない交戦は⚔バッジのみ
+        const battleInvolved = isFriendlyBase || (b.groundUnits || []).some((u) => !u.marching && (u.manpower || 0) > 0
+          && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide)));
+        if (battleInvolved) {
+          const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
+          ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, pos.y + radius + 2, 22, 4.5);
+          ctx.fillStyle = bt >= 75 ? '#ef4444' : bt >= 50 ? '#f59e0b' : '#eab308';
+          ctx.fillRect(pos.x - 10, pos.y + radius + 3, 20 * bt / 100, 2.5);
+        }
         drawBadgeDot(ctx, pos.x + radius + 2.2, pos.y + radius + 2.2, 4.3, '#7f1d1d', '⚔');
       }
       if (s >= DETAIL_SCALE && isFriendlyBase && (b.fortLevel || 0) > 0) { // 敵要塞Lvの正確値は地図に出さない（詳細パネルの概算表示と整合）
@@ -1222,25 +1259,27 @@
         // 散らした拠点はグループ重心から外向きの候補を優先し、左寄せ積層を避ける
         if (typeof node.labelAngle === 'number') {
           const ox = Math.cos(node.labelAngle), oy = Math.sin(node.labelAngle);
-          const firstRing = labelCands.slice(0, 8).sort((a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy));
-          labelCands.splice(0, 8, ...firstRing); // 第2候補列は第1候補列が全滅した時だけ使う（既存配置を変えない）
+          const outward = (a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy);
+          // 候補列の順序（近い列優先）は保ち、各列内だけ外向き方位で並べ替える
+          for (const [from, to] of [[0, 8], [8, 18], [18, labelCands.length]]) {
+            labelCands.splice(from, to - from, ...labelCands.slice(from, to).sort(outward));
+          }
         }
         let labelPlaced = false;
         for (let ci = 0; ci < labelCands.length; ci++) {
           const [lx, ly] = labelCands[ci];
-          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, `base:${b.id}`)) {
-            if (ci >= 8) { // 遠方候補は引き出し線でマーカーとの対応を示す
+          if (drawPillBadge(ctx, bLabel, lx, ly, bFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 12, { type: 'base', item: b }, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
+            if (ci >= 8) { // 遠方候補は引き出し線でマーカーとの対応を示す（全ラベル後に描き、ピル背景に覆われないようにする）
               const tx = Math.max(lx, Math.min(lx + tw, pos.x)), ty = Math.max(ly - 9, Math.min(ly + 3, pos.y));
-              ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
-              ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+              leaderLines.push([pos.x, pos.y, tx, ty]);
             }
             labelPlaced = true;
             break;
           }
         }
-        if (!labelPlaced && bTier > 1) {
-          // 最終手段: 小さい文字で再試行する（脱落より読める小さいラベルを優先）
-          const smallFont = '8.5px sans-serif';
+        if (!labelPlaced) {
+          // 最終手段: 小さい文字で再試行する（脱落より読める小さいラベルを優先。tier1・選択中も対象）
+          const smallFont = (isSel || bTier === 1) ? 'bold 9px sans-serif' : '8.5px sans-serif';
           ctx.font = smallFont; const stw = ctx.measureText(bLabel).width;
           const smallCands = [];
           for (const d of [12, 26, 40, 56, 72]) {
@@ -1250,10 +1289,9 @@
               [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - stw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
           }
           for (const [lx, ly] of smallCands) {
-            if (drawPillBadge(ctx, bLabel, lx, ly, smallFont, 'rgba(4,12,20,0.86)', hasShortage ? '#fde68a' : '#cbd5e1', hasShortage ? '#f59e0b' : null, w, h, occupied, 11, { type: 'base', item: b }, `base:${b.id}`)) {
+            if (drawPillBadge(ctx, bLabel, lx, ly, smallFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(4,12,20,0.86)', isSel ? '#ffffff' : hasShortage ? '#fde68a' : '#cbd5e1', isSel ? col : hasShortage ? '#f59e0b' : null, w, h, occupied, 11, { type: 'base', item: b }, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
               const tx = Math.max(lx, Math.min(lx + stw, pos.x)), ty = Math.max(ly - 8, Math.min(ly + 3, pos.y));
-              ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
-              ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+              leaderLines.push([pos.x, pos.y, tx, ty]);
               break;
             }
           }
@@ -1261,7 +1299,7 @@
       }
       // 詳細表示の段階分け: 選択中・交戦中・主要拠点のみ施設+守備の全文。
       // それ以外は超詳細ズームでも港/空の簡略表示だけにし、文字の氾濫を防ぐ（敵の正確値は出さない）
-      deferredBaseDetails.push({ prio: (isSel || b.groundBattle?.active) ? 0 : 1, draw: () => {
+      deferredBaseDetails.push({ prio: (isSel || b.groundBattle?.active) ? 0 : bTier === 1 ? 1 : 2, draw: () => {
         ctx.save();
       const detailFull = isSel || Boolean(b.groundBattle?.active) || bTier === 1;
       // 選択中・交戦中は初期倍率（詳細表示開始）でも詳細を出す。主要拠点の全文は14以上、簡略は20以上
@@ -1269,26 +1307,31 @@
       if (s >= detailThreshold && (detailFull || s >= 20)) {
         const parts = [];
         if (isFriendlyBase) {
-          if ((b.portLv || 0) > 0) parts.push(b.riverPort ? `河港${b.portLv}` : `港${b.portLv}`);
+          if ((b.portLv || 0) > 0) parts.push(b.riverPort ? `河川港${b.portLv}` : `港${b.portLv}`);
           if ((b.airbaseLv || 0) > 0) parts.push(`空${b.airbaseLv}`);
           if (detailFull && (b.fortLevel || 0) > 0) parts.push(`要塞${b.fortLevel}`);
         } else if (detailFull) {
-          const scaleScore = (b.portLv || 0) + (b.airbaseLv || 0) + (b.fortLevel || 0);
+          const scaleScore = (b.portLv || 0) + (b.airbaseLv || 0); // 要塞Lvは規模区分に滲ませない
           parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模`); // 敵施設は概算のみ
         }
-        const friendlyUnits = (b.groundUnits || []).filter((u) => u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide));
+        const friendlyUnits = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide))); // 行軍中・0名は守備に数えない
         if (detailFull && isFriendlyBase && friendlyUnits.length) {
           const men = friendlyUnits.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
-          if (men > 0) parts.push(`守備${men >= 10000 ? `${Math.round(men / 1000)}k` : men}`);
+          if (men > 0) parts.push(`守備${men >= 10000 ? `約${(men / 10000).toFixed(1)}万` : `${men}名`}`);
         }
         if (parts.length) {
           const dText = parts.join('・');
           ctx.font = '8.5px sans-serif'; const dtw = ctx.measureText(dText).width;
-          const detailCands = (isSel || b.groundBattle?.active)
-            ? [[pos.x - dtw / 2, pos.y + radius + 22], [pos.x - dtw / 2, pos.y - radius - 16], [pos.x + radius + 6, pos.y + radius + 12], [pos.x - dtw - radius - 6, pos.y + radius + 12], [pos.x - dtw / 2, pos.y + radius + 34]]
-            : [[pos.x - dtw / 2, pos.y + radius + 22]]; // 主要拠点は単一候補のまま（詳細ズームの文字氾濫防止）
+          // 詳細文は自ラベルと衝突させる（マーカーだけ免除）。候補は上下左右＋遠方まで持たせ脱落を減らす
+          const detailCands = [];
+          for (const d of [22, 36, 50]) {
+            detailCands.push([pos.x - dtw / 2, pos.y + radius + d], [pos.x - dtw / 2, pos.y - radius - d + 6],
+              [pos.x + radius + 6 + (d - 22), pos.y + 3.5], [pos.x - dtw - radius - 6 - (d - 22), pos.y + 3.5],
+              [pos.x + radius + 5 + (d - 22) * 0.8, pos.y + radius + d * 0.7], [pos.x - dtw - radius - 5 - (d - 22) * 0.8, pos.y + radius + d * 0.7],
+              [pos.x + radius + 5 + (d - 22) * 0.8, pos.y - radius - d * 0.7 + 6], [pos.x - dtw - radius - 5 - (d - 22) * 0.8, pos.y - radius - d * 0.7 + 6]);
+          }
           for (const [lx, ly] of detailCands) {
-            if (tryPlaceLabel(ctx, dText, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, `base:${b.id}`)) {
+            if (tryPlaceLabel(ctx, dText, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, { tag: `baseDetail:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
               ctx.fillStyle = 'rgba(190,225,255,0.92)'; ctx.fillText(dText, lx, ly);
               break;
             }
@@ -1297,17 +1340,17 @@
         // 兵科アイコンは選択中・交戦中のみ（関西圏等の過密解消）
         if ((isSel || b.groundBattle?.active) && friendlyUnits.length) { // 敵拠点で交戦中でも自軍攻撃部隊の兵科は出す
           const byBranch = {};
-          friendlyUnits.forEach((u) => { const g = BRANCH_GLYPH[u.category] || '歩'; byBranch[g] = (byBranch[g] || 0) + Math.max(0, u.manpower || 0); });
+          friendlyUnits.forEach((u) => { const g = BRANCH_GLYPH[u.category] || '他'; byBranch[g] = (byBranch[g] || 0) + Math.max(0, u.manpower || 0); });
           const glyphs = Object.entries(byBranch).sort((a, b2) => b2[1] - a[1]).slice(0, 5).map(([g]) => g);
           const iconW = glyphs.length * 13;
-          const iconRowY = [pos.y - radius - 15, pos.y + radius + 38, pos.y - radius - 28].find((gy) => {
+          const iconRowY = [pos.y - radius - 15, pos.y + radius + 38, pos.y - radius - 28, pos.y + radius + 52, pos.y - radius - 42].find((gy) => {
             const rect = { x: pos.x - iconW / 2, y: gy - 6, w: iconW, h: 12 };
-            return rect.x >= LABEL_BOUNDS.left && rect.x + rect.w <= w - LABEL_BOUNDS.right && rect.y >= LABEL_BOUNDS.top
-              && !occupied.some((e) => e.ownerTag !== `base:${b.id}` && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y));
+            return rect.x >= LABEL_BOUNDS.left && rect.x + rect.w <= w - LABEL_BOUNDS.right && rect.y >= LABEL_BOUNDS.top && rect.y + rect.h <= h - LABEL_BOUNDS.bottom
+              && !occupied.some((e) => e.ownerTag !== `baseMarker:${b.id}` && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y));
           });
           if (iconRowY !== undefined) glyphs.forEach((g, i) => {
             const gx = pos.x + (i - (glyphs.length - 1) / 2) * 13, gy = iconRowY;
-            occupied.push({ x: gx - 6, y: gy - 6, w: 12, h: 12, ownerTag: `base:${b.id}` });
+            occupied.push({ x: gx - 6, y: gy - 6, w: 12, h: 12, ownerTag: `baseGlyph:${b.id}` });
             ctx.fillStyle = 'rgba(10,32,54,0.92)'; ctx.strokeStyle = col; ctx.lineWidth = 0.9;
             ctx.beginPath(); ctx.arc(gx, gy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
@@ -1319,6 +1362,11 @@
       } });
       ctx.restore();
     });
+    if (leaderLines.length) {
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
+      leaderLines.forEach(([x1, y1, x2, y2]) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); });
+      ctx.restore();
+    }
     deferredBaseDetails.sort((a, b2) => a.prio - b2.prio).forEach((d) => d.draw());
 
   }
@@ -1341,7 +1389,7 @@
       ctx.beginPath(); ctx.arc(p.x, p.y, 9 + age * 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = `rgba(248,113,113,${alpha})`;
       ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.fill();
-      const label = `最終確認 ${age}T前`;
+      const label = `最終確認 ${age}ターン前`;
       ctx.font = '8.5px sans-serif';
       if (tryPlaceLabel(ctx, label, p.x + 10, p.y + 3, '8.5px sans-serif', w, h, occupied, 11, 2, 8)) ctx.fillText(label, p.x + 10, p.y + 3);
     });
@@ -1356,12 +1404,17 @@
       pts.slice(1).forEach((p, i) => { const last = i === pts.length - 2; ctx.fillStyle = last ? '#60a5fa' : '#bae6fd'; ctx.beginPath(); ctx.arc(p.x, p.y, last ? 4 : 2.8, 0, Math.PI * 2); ctx.fill(); });
       if (isSel && logi?.calcFleetRouteStats) {
         const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner]), estT = rs.hours > 0 ? Math.max(1, Math.ceil(rs.hours / 72)) : 1, endPt = pts[pts.length - 1];
-        drawPillBadge(ctx, `約${estT}T (${rs.nm}nm)`, endPt.x + 7, endPt.y + 3, 'bold 9px sans-serif', 'rgba(10,26,46,0.92)', '#bae6fd', '#60a5fa', w, h, occupied, 12);
+        drawPillBadge(ctx, `約${estT}ターン (${rs.nm}nm)`, endPt.x + 7, endPt.y + 3, 'bold 9px sans-serif', 'rgba(10,26,46,0.92)', '#bae6fd', '#60a5fa', w, h, occupied, 12);
       }
       ctx.restore();
     });
 
-    computeFleetScreenNodes(seaFleets, w, h, animPos).forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
+    const fleetNodes = computeFleetScreenNodes(seaFleets, w, h, animPos);
+    fleetNodes.forEach(({ fleet: f, x, y }) => { // 艦隊マーカーを先行登録し、拠点・他艦隊ラベルに覆われないようにする
+      if (x >= -30 && x <= w + 30 && y >= -30 && y <= h + 30) occupied.push({ x: x - 11, y: y - 11, w: 22, h: 22, ownerTag: `fleetMarker:${f.id}` });
+    });
+    fleetNodes.sort((a, b2) => ((selType === 'fleet' && selId === b2.fleet.id) ? 1 : 0) - ((selType === 'fleet' && selId === a.fleet.id) ? 1 : 0));
+    fleetNodes.forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
       if (ox < -30 || ox > w + 30 || oy < -30 || oy > h + 30) return;
       const alive = (f.ships || []).filter((sh) => !sh.sunk), isSel = selType === 'fleet' && selId === f.id, col = resolveDiplomaticColor(f.owner, playerSide, eraYear, eraMonth);
       const rq0 = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
@@ -1415,8 +1468,22 @@
         : rq0 === 2 ? `${isWarFleet ? '敵艦隊' : '艦隊'}(${alive.length <= 2 ? '数隻?' : `約${approxCount}隻?`})` : '未確認艦隊';
       const fFont = isSel ? 'bold 10px sans-serif' : '9.5px sans-serif';
       ctx.font = fFont; const tw = ctx.measureText(fLabel).width;
-      for (const [lx, ly] of [[ox + 9, oy + 3.5], [ox - tw * 0.5, oy + 16], [ox - tw - 9, oy + 3.5], [ox - tw * 0.5, oy - 11]]) {
-        if (drawPillBadge(ctx, fLabel, lx, ly, fFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(6,18,30,0.88)', isSel ? '#ffffff' : '#e2e8f0', isSel ? '#ffffff' : col, w, h, occupied, 12, { type: 'fleet', item: f })) break;
+      const fCands = [];
+      for (const d of [0, 16, 32, 48]) {
+        fCands.push([ox + 12 + d, oy + 3.5], [ox - tw * 0.5, oy + 19 + d], [ox - tw - 12 - d, oy + 3.5], [ox - tw * 0.5, oy - 14 - d],
+          [ox + 11 + d * 0.8, oy - 13 - d * 0.7], [ox - tw - 11 - d * 0.8, oy - 13 - d * 0.7],
+          [ox + 11 + d * 0.8, oy + 18 + d * 0.7], [ox - tw - 11 - d * 0.8, oy + 18 + d * 0.7]);
+      }
+      for (let ci = 0; ci < fCands.length; ci++) {
+        const [lx, ly] = fCands[ci];
+        if (drawPillBadge(ctx, fLabel, lx, ly, fFont, isSel ? 'rgba(12,28,48,0.94)' : 'rgba(6,18,30,0.88)', isSel ? '#ffffff' : '#e2e8f0', isSel ? '#ffffff' : col, w, h, occupied, 12, { type: 'fleet', item: f }, { tag: `fleetLabel:${f.id}`, exempt: [`fleetMarker:${f.id}`] })) {
+          if (ci >= 8) { // 遠方候補は引き出し線で対応を示す
+            const tx = Math.max(lx, Math.min(lx + tw, ox)), ty = Math.max(ly - 9, Math.min(ly + 3, oy));
+            ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+          }
+          break;
+        }
       }
       if (f.owner === playerSide && f.waypoints?.length && s >= 7 && logi?.calcFleetRouteStats) {
         const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner]);
@@ -1426,10 +1493,13 @@
         const endWp = f.waypoints[f.waypoints.length - 1];
         const destBase = bases.map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, endWp[0], endWp[1]) }))
           .filter((x) => x.d <= 70).sort((a, b2) => a.d - b2.d)[0]?.b;
-        const etaText = destBase ? `→${destBase.short} 約${etaT}T` : `約${etaT}T（${rs.nm}nm）`;
+        const etaText = destBase ? `→${destBase.short} 約${etaT}ターン` : `約${etaT}ターン（${rs.nm}nm）`;
         ctx.font = '8.5px sans-serif'; const etw = ctx.measureText(etaText).width;
-        if (tryPlaceLabel(ctx, etaText, ox - etw / 2, oy + mR + 24, '8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
-          ctx.fillStyle = 'rgba(147,197,253,0.95)'; ctx.fillText(etaText, ox - etw / 2, oy + mR + 24);
+        for (const [lx, ly] of [[ox - etw / 2, oy + mR + 24], [ox - etw / 2, oy - mR - 18], [ox + mR + 8, oy + mR + 16], [ox - etw - mR - 8, oy + mR + 16], [ox - etw / 2, oy + mR + 38]]) {
+          if (tryPlaceLabel(ctx, etaText, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, { tag: `fleetEta:${f.id}`, exempt: [`fleetMarker:${f.id}`] })) {
+            ctx.fillStyle = 'rgba(147,197,253,0.95)'; ctx.fillText(etaText, lx, ly);
+            break;
+          }
         }
         }
       }
@@ -1461,23 +1531,36 @@
         });
         ctx.fillStyle = '#ef4444'; ctx.font = 'bold 13px sans-serif';
         ctx.fillText('⚔', p.x - 7, p.y + 5);
-        if (m.label) { ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#fecaca'; ctx.fillText(m.label, p.x + 12, p.y + 3); }
+        occupied.push({ x: p.x - 9, y: p.y - 9, w: 18, h: 18, ownerTag: 'animMarker' });
+        if (m.label) {
+          ctx.font = 'bold 9px sans-serif'; const mtw = ctx.measureText(m.label).width;
+          for (const [lx, ly] of [[p.x + 12, p.y + 3], [p.x - mtw * 0.5, p.y + 20], [p.x - mtw - 12, p.y + 3], [p.x - mtw * 0.5, p.y - 14]]) {
+            if (tryPlaceLabel(ctx, m.label, lx, ly, 'bold 9px sans-serif', w, h, occupied, 11, 2, 8, { tag: 'animLabel', exempt: ['animMarker'] })) {
+              ctx.fillStyle = '#fecaca'; ctx.fillText(m.label, lx, ly);
+              break;
+            }
+          }
+        }
       });
       ctx.restore();
     }
 
     // 7.6 天候・援蒋・海域名ラベル（拠点/艦隊ラベルの後に配置）
-    ctx.save(); deferredLabels.forEach((fn) => fn()); ctx.restore();
+    ctx.save(); deferredLabels.sort((a, b2) => (a.prio ?? 1) - (b2.prio ?? 1)).forEach((fn) => fn()); ctx.restore();
 
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
     ctx.save();
     GEO_LABELS_SORTED.forEach((gl) => {
       if ((gl.level === 'wide' && s >= 4.5) || (gl.level === 'medium' && (s < 1.15 || s >= 17)) || (gl.level === 'detail' && s < 6.5) || (gl.level === 'strait' && s < 8.5) || (gl.level === 'region' && (s < 1.6 || s >= 14))) return;
       const p = geoToPixel(gl.lat, gl.lon, w, h), font = gl.level === 'region' ? `600 ${gl.size}px serif` : `italic bold ${gl.size}px serif`;
-      ctx.font = font; const tx = p.x - ctx.measureText(gl.label).width * 0.5;
-      if (tryPlaceLabel(ctx, gl.label, tx, p.y, font, w, h, occupied, 13, 3, 10)) {
-        ctx.fillStyle = gl.level === 'region' ? 'rgba(190,220,190,0.40)' : 'rgba(126,194,234,0.44)';
-        ctx.fillText(gl.label, tx, p.y);
+      ctx.font = font; const gtw = ctx.measureText(gl.label).width, tx = p.x - gtw * 0.5;
+      // 単一候補では拠点ラベル・マーカー占有で全滅するため、小オフセット候補を持つ
+      for (const [dx, dy] of [[0, 0], [0, -16], [0, 18], [26, 0], [-26, 0], [0, -32], [0, 36], [52, -14], [-52, -14], [52, 18], [-52, 18]]) {
+        if (tryPlaceLabel(ctx, gl.label, tx + dx, p.y + dy, font, w, h, occupied, 13, 3, 10)) {
+          ctx.fillStyle = gl.level === 'region' ? 'rgba(190,220,190,0.40)' : 'rgba(126,194,234,0.44)';
+          ctx.fillText(gl.label, tx + dx, p.y + dy);
+          break;
+        }
       }
     });
     ctx.restore();
@@ -1490,8 +1573,17 @@
       ctx.save(); ctx.strokeStyle = 'rgba(248,113,113,0.85)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 9, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#fca5a5'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('⚔', pos.x, pos.y + 3.5);
-      if (mk.label) { ctx.font = '8.5px sans-serif'; ctx.fillStyle = 'rgba(254,202,202,0.92)'; ctx.fillText(mk.label, pos.x, pos.y + 20); }
+      ctx.fillText('⚔', pos.x, pos.y + 3.5); ctx.textAlign = 'left';
+      occupied.push({ x: pos.x - 10, y: pos.y - 10, w: 20, h: 20, ownerTag: 'combatMarker' });
+      if (mk.label) {
+        ctx.font = '8.5px sans-serif'; const mtw = ctx.measureText(mk.label).width;
+        for (const [lx, ly] of [[pos.x - mtw / 2, pos.y + 20], [pos.x - mtw / 2, pos.y - 14], [pos.x + 12, pos.y + 3], [pos.x - mtw - 12, pos.y + 3], [pos.x - mtw / 2, pos.y + 34]]) {
+          if (tryPlaceLabel(ctx, mk.label, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, { tag: 'combatLabel', exempt: ['combatMarker'] })) {
+            ctx.fillStyle = 'rgba(254,202,202,0.92)'; ctx.fillText(mk.label, lx, ly);
+            break;
+          }
+        }
+      }
       ctx.restore();
     });
 
@@ -1505,12 +1597,20 @@
         ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); ctx.restore();
       }
       ctx.save(); ctx.fillStyle = fl.mission === 'recon' ? '#95de64' : fl.mission === 'asw' ? '#2dd4bf' : '#ff7875'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('✈', pos.x, pos.y + 4);
-      ctx.font = '8.5px sans-serif'; ctx.fillStyle = 'rgba(220,240,255,0.9)';
-      ctx.fillText(fl.shortName || fl.name, pos.x, pos.y + 14); ctx.restore();
+      ctx.fillText('✈', pos.x, pos.y + 4); ctx.textAlign = 'left';
+      occupied.push({ x: pos.x - 8, y: pos.y - 8, w: 16, h: 16, ownerTag: 'airFlightMarker' });
+      const flLabel = fl.shortName || fl.name;
+      ctx.font = '8.5px sans-serif'; const ftw = ctx.measureText(flLabel).width;
+      for (const [lx, ly] of [[pos.x - ftw / 2, pos.y + 16], [pos.x - ftw / 2, pos.y - 12], [pos.x + 10, pos.y + 3], [pos.x - ftw - 10, pos.y + 3], [pos.x - ftw / 2, pos.y + 30]]) {
+        if (tryPlaceLabel(ctx, flLabel, lx, ly, '8.5px sans-serif', w, h, occupied, 11, 2, 8, { tag: 'airFlightLabel', exempt: ['airFlightMarker'] })) {
+          ctx.fillStyle = 'rgba(220,240,255,0.9)'; ctx.fillText(flLabel, lx, ly);
+          break;
+        }
+      }
+      ctx.restore();
     });
 
-    if (s >= DETAIL_SCALE && w >= 560) { // 地形色点の凡例（詳細ズームのみ、左下。狭い地図では倍率表示と重なるため出さない）
+    if (s >= DETAIL_SCALE && w >= 360) { // 地形色点の凡例（詳細ズームのみ、左下。横画面スマホの実地図幅でも出す）
       const legend = [['山地', TERRAIN_DOT.mountain], ['密林', TERRAIN_DOT.jungle], ['河川', TERRAIN_DOT.river], ['市街', TERRAIN_DOT.urban], ['島嶼', TERRAIN_DOT.island], ['平原', TERRAIN_DOT.plain]];
       ctx.save(); ctx.font = '8.5px sans-serif';
       const lw = legend.length * 38 + 8;
@@ -1537,7 +1637,7 @@
 
     const lodLabel = w < 560
       ? (s < 3.2 ? '広域' : s < DETAIL_SCALE ? '標準' : '詳細')
-      : (s < 3.2 ? '広域（クラスタ表示）' : s < DETAIL_SCALE ? '標準（主要工業都市・港湾・鉄道網）' : '詳細（全鉱山・内陸拠点・鉄道網）');
+      : (s < 3.2 ? '広域（近接拠点をまとめて表示）' : s < DETAIL_SCALE ? '標準（主要工業都市・港湾・鉄道網）' : '詳細（全拠点・鉄道網）');
     const zoomTag = `倍率 x${s.toFixed(1)} | ${lodLabel}`;
     ctx.font = 'bold 9.5px monospace'; const ztw = ctx.measureText(zoomTag).width;
     ctx.fillStyle = 'rgba(6,18,30,0.85)'; ctx.fillRect(w - ztw - 56, h - 22, ztw + 10, 15);
