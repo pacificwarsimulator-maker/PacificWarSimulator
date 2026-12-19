@@ -298,7 +298,7 @@
     kamikaze_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 神風型駆逐艦
     pb_patrol: { len: 0.868, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 12, masts: 2, heights: [[0], [0]] }, // 第一号型哨戒艇
     aux_gunboat: { len: 0.869, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 特設砲艦・特設駆潜艇
-    ao_high_speed: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速タンカー（川崎型・東亜丸／神国丸）
+    ao_high_speed: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速タンカー（川崎型）
     ao_tl1: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL1型タンカー（1TL戦時標準）
     ao_tl2: { len: 0.89, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL2型タンカー（2TL戦時標準）
     tp_transport: { len: 0.894, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 特設輸送船

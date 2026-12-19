@@ -267,10 +267,10 @@ try {
       && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
     // 高速タンカー登録: 図鑑は通常絵のみ、TL型タンカーとは別キー
     const aoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ao_high_speed'));
-    check('兵器イラスト: 高速タンカー（川崎型・東亜丸／神国丸）は図鑑で通常絵のみ',
+    check('兵器イラスト: 高速タンカー（川崎型）は図鑑で通常絵のみ',
       aoHtml.includes('src="assets/weapon-art/ship/ao_high_speed.svg?v=')
       && !aoHtml.includes('ao_high_speed_fire.svg')
-      && aoHtml.includes('高速タンカー（川崎型・東亜丸／神国丸）')
+      && aoHtml.includes('高速タンカー（川崎型）')
       && manifest.path('ship', 'ao_high_speed', true).startsWith('assets/weapon-art/ship/ao_high_speed_fire.svg?v=')
       && manifest.path('ship', 'ao_tl1', false) === null
       && manifest.path('ship', 'ao_tl2', false) === null);
@@ -288,6 +288,23 @@ try {
       && aoCls.shiretoko_ao.armament.aaGun.includes('8cm単装高角砲')
       && aoCls.notoro_ao.armament.main.includes('12cm単装砲')
       && aoCls.neches_ao.name.includes('カナワハ級'));
+    // 名称表記は「高速タンカー（川崎型）」に統一する（note・エピソードは不変）。
+    // 図鑑詳細、識別図譜の艦影ラベル、艦艇詳細の実効諸元・イラスト代替文で確認する。
+    const aoStats = globalThis.SolomonShips.getShipEffectiveStats(
+      { name: '神国丸', classKey: 'ao_high_speed', mods: [], refits: [], fieldMods: [] });
+    const aoCatalogArt = globalThis.SolomonTacticalUI.buildShipCatalogArt(
+      aoCls.ao_high_speed.layout, 'ao_high_speed', aoCls.ao_high_speed.name, { year: 1941 });
+    const aoDetailArt = globalThis.SolomonTacticalUI.buildShipDetailArt(
+      aoStats.layout,
+      { classKey: 'ao_high_speed', parts: [{ hp: 100, fire: 0, flood: 0 }] },
+      aoStats.className, aoStats, { year: 1941 });
+    check('高速タンカー名称表記: 図鑑・識別図譜・艦艇詳細で川崎型表記',
+      aoCls.ao_high_speed.name === '高速タンカー（川崎型）'
+      && aoHtml.includes('高速タンカー（川崎型）')
+      && !aoHtml.includes('東亜丸／神国丸）')
+      && aoCatalogArt.includes('高速タンカー（川崎型） 側面図')
+      && aoStats.className === '高速タンカー（川崎型）'
+      && aoDetailArt.includes('alt="高速タンカー（川崎型）のイラスト"'));
     // 工作艦朝日監査回帰: 掲載年1937（初期配備表示にしない）、速力は工作艦時12kt、
     // 兵装は7.6cm高角砲2門・13mm機銃（明石の12.7cm・25mmと混同しない）、
     // エピソードは条約武装解除→1937年8月改装→1942年5月25日サーモン雷撃
