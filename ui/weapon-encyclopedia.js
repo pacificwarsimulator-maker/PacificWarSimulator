@@ -176,9 +176,9 @@
         add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
       }
       const aaRefitDelta = (s.refitOptions || [])
-        .filter((rk) => rk === 'aa_1943' || rk === 'aa_1944')
+        .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk))
         .reduce((sum, rk) => sum + (window.SolomonShips?.getRefitAaDelta?.(rk, s) || 0), 0);
-      const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（対空改装後${s.aa + aaRefitDelta}）` : s.aa) : '';
+      const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '';
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
     } else if (e.kind === 'air') {

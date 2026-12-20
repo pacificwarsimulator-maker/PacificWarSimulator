@@ -1009,7 +1009,7 @@
           // label を付けられた差分区画が完全形式と誤認され区画が1個だけになる
           const isDiff = savedParts.length && savedParts.every((p) => p.type === undefined);
           if (shipApi?.createShipParts && (!savedParts.length || isDiff)) {
-            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            sh.parts = shipApi.createShipParts(sh.classKey, shipApi.getShipAppliedMods ? shipApi.getShipAppliedMods(sh) : sh.mods);
             const byId = new Map(sh.parts.map((p) => [p.id, p]));
             savedParts.forEach((sp) => { const p = byId.get(sp.id); if (p) { p.hp = sp.hp; p.fire = sp.fire; p.flood = sp.flood; p.submerged = Boolean(sp.submerged); } });
           } else sh.parts = savedParts;
@@ -2419,7 +2419,7 @@
             }
             sh.mods = shipApi.getShipAppliedMods(sh);
             const oldParts = new Map((sh.parts || []).map((p) => [p.id, p]));
-            sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+            sh.parts = shipApi.createShipParts(sh.classKey, shipApi.getShipAppliedMods ? shipApi.getShipAppliedMods(sh) : sh.mods);
             // 改装は修理ではない: 既存区画の損傷・火災・浸水を引き継ぐ（新規区画のみ健全）
             sh.parts.forEach((p) => { const o = oldParts.get(p.id); if (o) Object.assign(p, { hp: o.hp, fire: o.fire, flood: o.flood, submerged: o.submerged});});
             if (f.owner === playerSide) logs.push(`【兵装改装完了】${sh.name}の「${lbl}」工事が完了しました！`);

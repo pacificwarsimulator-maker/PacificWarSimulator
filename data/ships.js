@@ -193,10 +193,6 @@
     yorktown_cv: { aa: 16, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
     wasp_cv: { aa: 16, refitOptions: ['aa_1944'], armament: { mg: '28mm四連装×4・12.7mm機銃' } },
-    ranger_cv: { refitOptions: ['aa_1944'] },
-    essex_cv: { aa: 30, armament: { mg: '40mm四連装×8基(32門)・20mm×46挺' } },
-    midway_cv: { armament: { mg: '40mm四連装×21基(84門)・20mm連装×28基(56挺)' } },
-    langley_cvl: { armament: { main: '7.6cm単装高角砲×4門', aaGun: '主砲兼対空両用(4門)', mg: '12.7mm機銃' } },
     independence_cvl: { aa: 22, refitOptions: [],
       armament: { main: 'なし', aaGun: '40mm連装・単装機銃', mg: '20mm機銃×22挺' } },
     saipan_cvl: { armament: { main: 'なし', aaGun: '40mm四連装・連装機銃', mg: '20mm機銃' } },
@@ -205,14 +201,13 @@
     commencement_bay_cve: { aa: 20, refitOptions: [],
       armament: { main: '12.7cm連装両用砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '40mm四連装×3基・連装×12基・20mm機銃' } },
     bogue_cve: { aa: 10 }, charger_cve: { aa: 10 }, long_island_cve: { aa: 10 },
-    sangamon_cve: { aa: 10 },
     nc_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃' } },
     southdakota_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
-      armament: { aaGun: '12.7cm連装両用砲×8基(16門)', mg: '28mm四連装・12.7mm機銃' } },
+      armament: { main: '40.6cm三連装砲×3基(9門)', aaGun: '12.7cm連装両用砲×8〜10基(16〜20門)', mg: '40mm・28mm・20mm機銃混在' } },
     iowa_bb: { refitOptions: [] },
     montana_bb: { refitOptions: [],
-      armament: { aaGun: '12.7cm連装両用砲×10基(20門)', mg: '40mm四連装・20mm機銃' } },
+      armament: { main: '40.6cm三連装砲×4基(12門)', aaGun: '12.7cm連装両用砲×10基(20門)', mg: '40mm四連装・20mm機銃' } },
     pennsylvania_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
     newmexico_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
     colorado_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
@@ -243,14 +238,10 @@
     atlanta_cl: { refitOptions: ['aa_1943'] },
     cleveland_cl: { aa: 22, refitOptions: ['aa_1944'],
       armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm機銃・20mm機銃' } },
-    oakland_cl: { refitOptions: [] },
     omaha_cl: { refitOptions: ['aa_1944'], armament: { aaGun: '7.6cm単装高角砲×4門' } },
-    mount_mckinley_agc: { refitOptions: [] },
     mahan_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
     sims_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
     gleaves_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
-    allen_sumner_dd: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
-    gearing_dd: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
     oregon_city_ca: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm四連装・20mm機銃' } },
     fargo_cl: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm・20mm機銃' } },
     sargo_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
@@ -258,8 +249,6 @@
     gar_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
     porpoise_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
     salmon_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
-    porter_dd: { armament: { mg: '12.7mm機銃' } },
-    summers_dd: { armament: { mg: '12.7mm機銃' } },
     farragut_dd: { armament: { mg: '12.7mm機銃' } },
     gridley_dd: { armament: { mg: '12.7mm機銃' } },
     benham_dd: { armament: { mg: '12.7mm機銃' } },
@@ -282,7 +271,6 @@
     uk_nelson_bb: { armament: { aaGun: '12cm単装高角砲・40mmボフォース四連装×4基', mg: '20mm機銃×61挺' } },
     uk_illustrious_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
     uk_indomitable_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
-    uk_dido_cl: { aa: 24, surfaceRadarNm: 16, airRadarNm: 50 },
     uk_town_southampton_cl: { aa: 16, surfaceRadarNm: 10, airRadarNm: 35,
       armament: { mg: '12.7mm機銃' } },
     uk_county_london_ca: { aa: 12, surfaceRadarNm: 0, airRadarNm: 0,
@@ -299,7 +287,35 @@
       armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm単装高角砲・四連装ポンポン', mg: '20mm機銃' } },
     au_tribal_dd: { aa: 14, surfaceRadarNm: 14, airRadarNm: 40,
       armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm連装高角砲・四連装ポンポン', mg: '20mm機銃' } },
-    elan_aviso: { aa: 7 }
+    elan_aviso: { aa: 7 },
+    // 監査是正（2026-12-20）: 1943年解禁艦の後期姿への上積み・序列逆転・文面追随
+    taiho_cv: { aa: 26 },
+    unryu_cv: { aa: 24, armament: { mg: '25mm三連装機銃多数' } },
+    fuyutsuki_dd: { aa: 27, armament: { mg: '25mm三連装・連装機銃多数' } },
+    tenryu_cl: { refitOptions: ['aa_1944', 'asw_upgrade'] },
+    allen_sumner_dd: { aa: 20, refitOptions: [], armament: { main: '12.7cm連装両用砲×3基(6門)', aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
+    gearing_dd: { refitOptions: [], armament: { main: '12.7cm連装両用砲×3基(6門)', aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
+    cannon_de: { role: 'DE', refitOptions: ['asw_upgrade'], armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×1・20mm×8' } },
+    buckley_de: { role: 'DE', armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×1・20mm×8' } },
+    edsall_de: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×1・20mm×8' } },
+    evarts_de: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×1・20mm×8' } },
+    tacoma_pf: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×2・20mm×9' } },
+    lsd_tp: { refitOptions: [] },
+    admirable_minesweeper: { refitOptions: ['asw_upgrade'] },
+    sangamon_cve: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'] },
+    uk_implacable_cv: { aa: 34 },
+    uk_dido_cl: { aa: 20, surfaceRadarNm: 16, airRadarNm: 50 },
+    mount_mckinley_agc: { refitOptions: [], surfaceRadarNm: 16, airRadarNm: 55,
+      armament: { main: '12.7cm単装両用砲×2門', aaGun: '主砲兼対空両用', mg: '40mm連装×4基・20mm機銃' } },
+    nautilus_ssn: { aa: 2 },
+    essex_cv: { aa: 30, armament: { mg: '40mm四連装×8基(32門)・20mm×46挺' },
+      weaponLabels: { sec_ap: '40mm・20mm機銃', sec_as: '40mm・20mm機銃' } },
+    midway_cv: { armament: { mg: '40mm四連装×21基(84門)・20mm連装×28基(56挺)' },
+      weaponLabels: { sec_ap: '40mm・20mm機銃', sec_as: '40mm・20mm機銃' } },
+    juneau_cl: { weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
+    oakland_cl: { refitOptions: [], weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
+    langley_cvl: { weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
+    ranger_cv: { refitOptions: ['aa_1944'], weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } }
   };
   function normalizeAaConsistency(key, cls) {
     const override = AA_CONSISTENCY_OVERRIDES[key];
@@ -314,7 +330,7 @@
     let refs = [...(cls.refitOptions || [])];
     // 建造解禁年が改装年以降の艦級は、諸元へ後期兵装が入っているため
     // 見積りで遮断される死んだ候補を残さない（信濃・大鳳・雲龍の前例）。
-    refs = refs.filter((rk) => !(['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+    refs = refs.filter((rk) => !(['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
       && Number.isFinite(buildMin) && buildMin >= (REFIT_PRESETS[rk]?.minYear || 0)));
     // 潜水艦へ対空・対潜の汎用改装を付けると、対潜値まで生えて意味が通らない。
     if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
@@ -330,7 +346,7 @@
     if (!preset) return 0;
     const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
     const role = cls?.role || '';
-    if (presetKey === 'asw_upgrade') return role === 'SS' ? 0 : (['DD', 'DE', 'PB'].includes(role) ? 1 : 2);
+    if (presetKey === 'asw_upgrade') return (role === 'SS' || ['BB', 'CV', 'CA'].includes(role)) ? 0 : 1;
     const byRole = AA_REFIT_DELTA_BY_ROLE[presetKey];
     if (byRole && Object.prototype.hasOwnProperty.call(byRole, role)) return byRole[role];
     return preset.deltaAa || 0;
@@ -340,7 +356,7 @@
     if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
       const otherKey = presetKey === 'aa_1943' ? 'aa_1944' : 'aa_1943';
       const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
-      return otherDelta ? `対空+${delta}（1943年型と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
+      return otherDelta ? `対空+${delta}（${otherKey === 'aa_1943' ? '1943年型' : '1944年型'}と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
     }
     if (presetKey === 'asw_upgrade') return `対潜+8・対空+${delta}`;
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;

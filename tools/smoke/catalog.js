@@ -247,7 +247,7 @@ try {
       && aaOf('atlanta_cl', ['aa_1943']) === 34
       && aaOf('uk_king_george_v_bb', ['aa_1944']) === 36
       && aaOf('uk_illustrious_cv', ['aa_1944']) === 34
-      && aaOf('uk_dido_cl', ['aa_1944']) === 34
+      && aaOf('uk_dido_cl', ['aa_1944']) === 30
       && aaOf('uk_town_southampton_cl', ['aa_1944']) === 26);
     check('対空整合: 小型艦・護衛空母・日本艦の累積は艦種別に逓減する',
       aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
@@ -255,8 +255,8 @@ try {
       && aaOf('lst_2', ['aa_1944']) === 12
       && aaOf('taiyo_cve', ['aa_1944']) === 17
       && aaOf('soryu_cv', ['aa_1944']) === 24
-      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 22
-      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 26
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 21
+      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 25
       && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 21);
     const fletcher = { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'] };
     const fletcherStats = ships.getShipEffectiveStats(fletcher);
@@ -308,6 +308,38 @@ try {
       && ms[5].parts[0].label.includes('40mm') && !ms[5].parts[0].label.includes('25mm')
       && ms[5].parts[1].label === undefined,
       JSON.stringify([ms.map((s) => [s.classKey, s.mods]), mig.bases[0]]));
+    // 監査回帰（2026-12-20）: 文字列mods移行・返還白名单・1943年解禁艦の二重計上・序列
+    const mig2 = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, portLv: 5 }],
+      fleets: [{ id: 'f2', owner: 'US', ships: [
+        { name: 'アイオワ文字列', classKey: 'iowa_bb', mods: 'aa_1944', parts: [] },
+        { name: 'アトランタ文字列', classKey: 'atlanta_cl', refits: 'aa_1944', parts: [] },
+        { name: '改竄工事', classKey: 'iowa_bb', mods: [], parts: [],
+          refitJob: { presetKey: 'aa_1944', daysLeft: 5, baseId: 'yokosuka',
+            paidCost: { iron: 1000000000, portLv: 99 }, paidSkilled: 1000000000, paidBy: 'US' } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig2); api.migrateRemovedShipClasses(mig2);
+    const ms2 = mig2.fleets[0].ships;
+    check('対空整合監査: 文字列modsも移行で除去され、返還は白名单・上限内',
+      ships.getShipEffectiveStats(ms2[0]).aa === 42
+      && ships.getShipEffectiveStats(ms2[1]).aa === 28
+      && mig2.bases[0].iron === 10000 && mig2.bases[0].portLv === 5,
+      JSON.stringify([ms2.map((x) => [x.classKey, x.mods, x.refits]), mig2.bases[0]]));
+    check('対空整合監査: 1943年解禁艦・護衛艦・後期日本艦の序列逆転なし',
+      classes.allen_sumner_dd.aa === 20 && classes.allen_sumner_dd.refitOptions.length === 0
+      && classes.gearing_dd.aa === 21 && classes.gearing_dd.refitOptions.length === 0
+      && classes.cannon_de.role === 'DE' && classes.buckley_de.role === 'DE'
+      && aaOf('cannon_de', ['asw_upgrade']) === 15 && aaOf('edsall_de', ['asw_upgrade']) === 15
+      && aaOf('lsd_tp', []) === 12 && classes.lsd_tp.refitOptions.length === 0
+      && classes.unryu_cv.aa === 24 && classes.fuyutsuki_dd.aa === 27
+      && classes.taiho_cv.aa === 26 && classes.uk_implacable_cv.aa === 34
+      && aaOf('wichita_ca', ['aa_1943', 'aa_1944', 'asw_upgrade']) === 28
+      && aaOf('tenryu_cl', ['aa_1944', 'asw_upgrade']) === 19
+      && !ships.createShipParts('essex_cv', []).some((pt) => pt.label.includes('28mm'))
+      && classes.porter_dd.armament.mg.includes('28mm')
+      && classes.southdakota_bb.armament.mg.includes('40mm'));
+    check('対空整合監査: 1944年型先行施工時の効果文は相手年号を正しく出す',
+      ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('1944年型と合わせて対空+16')
+      && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('1943年型と合わせて対空+16'));
   }
   // 1935年将来兵器混入なし
   {

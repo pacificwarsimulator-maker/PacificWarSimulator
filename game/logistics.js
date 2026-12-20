@@ -1022,6 +1022,14 @@
   // 壊れたセーブ（ships非配列・partsにnull等）でも移行が例外を投げて
   // 読込全体を失敗させないよう、容器はすべて配列ガードを通す。
   const migArray = (v) => (Array.isArray(v) ? v : []);
+  // 文字列形式の mods（旧形式・壊れたセーブ）も施工済みとして扱われるため、
+  // 移行判定の前に配列へ正規化する（文字列のままでは除去をすり抜ける）。
+  const migModArray = (v) => (Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []));
+  function migNormalizeModContainers(sh) {
+    ['mods', 'refits', 'fieldMods'].forEach((k) => {
+      if (sh[k] !== undefined) sh[k] = migModArray(sh[k]);
+    });
+  }
   const migObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   function migEachShip(st, fn) {
     const visitFleet = (f) => {
@@ -1034,6 +1042,7 @@
   }
   // 変換先諸元へ吸収される汎用改装を mods/refits/fieldMods から除去する。
   function migStripMods(sh, keys) {
+    migNormalizeModContainers(sh);
     ['mods', 'refits', 'fieldMods'].forEach((k) => {
       if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) => !keys.includes(m));
     });
@@ -1044,14 +1053,21 @@
     const job = migObject(sh.refitJob);
     if (!job) { sh.refitJob = null; return; }
     const base = migArray(st.bases).find((b) => migObject(b) && b.id === job.baseId);
+    // 資源キー白名单と上限（手動取消側 refundPaidCost と同じ考え方。
+    // 移行は読込時クランプより前に走るため、改竄セーブの任意キー・
+    // 巨大値で拠点フィールドや在庫を書き換えさせない）。
+    const REFUND_KEYS = ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'scrapIron',
+      'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'machineTools', 'ammo', 'food', 'water'];
     if (base && migObject(job.paidCost)) {
       Object.entries(job.paidCost).forEach(([k, v]) => {
-        if (Number.isFinite(v) && v > 0 && typeof base[k] === 'number') base[k] += v;
+        if (REFUND_KEYS.includes(k) && Number.isFinite(v) && v > 0 && typeof base[k] === 'number') {
+          base[k] += Math.min(10000, Math.floor(v));
+        }
       });
     }
     const paidBy = job.paidBy || owner;
     if (st.historical && paidBy && Number.isFinite(job.paidSkilled) && job.paidSkilled > 0) {
-      global.SolomonHistorical?.refundManpower?.(st, paidBy, { skilled: job.paidSkilled });
+      global.SolomonHistorical?.refundManpower?.(st, paidBy, { skilled: Math.min(30000, Math.floor(job.paidSkilled)) });
     }
     sh.refitJob = null;
   }
@@ -1135,7 +1151,7 @@
       }
       if (sh.classKey !== 'yamato_bb' || !canConvert) return;
       const mods = ['mods', 'refits', 'fieldMods']
-        .flatMap((k) => migArray(sh[k]));
+        .flatMap((k) => migModArray(sh[k]));
       if (jobKey === 'aa_1944' && !mods.includes('aa_1944')) {
         sh.refitJob = { ...sh.refitJob, presetKey: 'yamato_aa_refit_1944', label: '対空兵装大改装（両舷副砲撤去・高角砲／機銃増備・13号電探追加）' };
         return;
@@ -1176,7 +1192,7 @@
       }
       if (sh.classKey !== 'fuso_bb' || !canConvert) return;
       const mods = ['mods', 'refits', 'fieldMods']
-        .flatMap((k) => migArray(sh[k]));
+        .flatMap((k) => migModArray(sh[k]));
       if (jobKey === 'aa_1944' && !mods.includes('aa_1944')) {
         sh.refitJob = { ...sh.refitJob, presetKey: 'fuso_aa_refit_1944', label: '対空強化改装（25mm機銃大量増設・電探装備）' };
         return;
@@ -1207,13 +1223,14 @@
     const classes = shipApi?.SHIP_CLASSES || {};
     const presets = shipApi?.REFIT_PRESETS || {};
     migEachShip(st, (sh, owner) => {
+      migNormalizeModContainers(sh);
       const cls = classes[sh.classKey];
       if (!cls) return;
       const allowed = new Set(cls.refitOptions || []);
       const buildMin = cls.build?.minYear;
       const strip = ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].filter((rk) => {
         if (!allowed.has(rk)) return true;
-        return ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+        return ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
           && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
       });
       if (strip.length) {
@@ -1221,7 +1238,7 @@
         if (strip.includes(migObject(sh.refitJob)?.presetKey)) migCancelRefitJob(st, sh, owner);
       }
       if (Array.isArray(sh.parts) && shipApi?.createShipParts) {
-        const mods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migArray(sh[k]));
+        const mods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migModArray(sh[k]));
         const labels = new Map(shipApi.createShipParts(sh.classKey, mods)
           .filter((p) => p.type === 'secGun').map((p) => [p.id, p.label]));
         sh.parts.forEach((part) => {
