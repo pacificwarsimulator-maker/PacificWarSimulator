@@ -4646,8 +4646,8 @@ try {
     && liner.requisition.cost.iron === 30 && liner.requisition.cost.cement === 15
     && liner.requisition.cost.ammo === 20
     && JSON.stringify(liner.requisition.namePool) === JSON.stringify(
-      ['エンプレス・オブ・アジア', 'エンプレス・オブ・ロシア', 'エンプレス・オブ・カナダ',
-       'エンプレス・オブ・ジャパン', 'エンプレス・オブ・オーストラリア', 'アクィタニア'])
+      ['エンプレス・オブ・オーストラリア', 'エンプレス・オブ・ジャパン', 'エンプレス・オブ・カナダ',
+       'エンプレス・オブ・ロシア', 'エンプレス・オブ・アジア', 'アクィタニア'])
     && !liner.requisition.namePool.includes('エンプレス・オブ・ブリテン'));
   check('英国輸送船: デール1937・グレン1940・LST/LCI1943へ年代是正し上限が付く',
     shipApiUk.SHIP_CLASSES.uk_dale_tanker.catalogYear === 1937
@@ -4690,14 +4690,14 @@ try {
   const cargoBeforeLin = stLin.historical.shipping.UK.cargo;
   const rLin = api.startRequisitionedTransport(stLin, ukPort, 'UK', 'uk_hmt_liner_tp');
   check('英国輸送船: 客船艤装は船腹15,000トンを引き史実艦名が付く',
-    rLin.ok && rLin.job.shipName === 'エンプレス・オブ・アジア'
+    rLin.ok && rLin.job.shipName === 'エンプレス・オブ・オーストラリア'
     && rLin.job.paidShippingTonnage === 15000
     && stLin.historical.shipping.UK.cargo === cargoBeforeLin - 15000, rLin.reason || '');
   const cLin = api.cancelRequisitionedTransport(stLin, rLin.job.id, 'UK');
   const qLin2 = api.requisitionedTransportQuote(stLin, ukPort, 'UK', 'uk_hmt_liner_tp');
   check('英国輸送船: 艤装取消で船腹全額返還され艦名も戻る',
     cLin.ok && stLin.historical.shipping.UK.cargo === cargoBeforeLin
-    && qLin2.pooledName === 'エンプレス・オブ・アジア');
+    && qLin2.pooledName === 'エンプレス・オブ・オーストラリア');
   // 就役で台帳へ記録され、沈んでも名は再使用されない
   const rLin2 = api.startRequisitionedTransport(stLin, ukPort, 'UK', 'uk_hmt_liner_tp');
   rLin2.job.daysLeft = 1;
@@ -4705,12 +4705,12 @@ try {
   const linerShip = stLin.fleets.flatMap((f) => f.ships || [])
     .find((sh) => sh.classKey === 'uk_hmt_liner_tp' && !sh.sunk);
   check('英国輸送船: 客船が港待機で就役し使用済み艦名台帳へ記録される',
-    Boolean(linerShip) && linerShip.name === 'エンプレス・オブ・アジア'
-    && (stLin.usedShipNames?.uk_hmt_liner_tp || []).includes('エンプレス・オブ・アジア'));
+    Boolean(linerShip) && linerShip.name === 'エンプレス・オブ・オーストラリア'
+    && (stLin.usedShipNames?.uk_hmt_liner_tp || []).includes('エンプレス・オブ・オーストラリア'));
   if (linerShip) linerShip.sunk = true;
   const qLin3 = api.requisitionedTransportQuote(stLin, ukPort, 'UK', 'uk_hmt_liner_tp');
   check('英国輸送船: 沈んだ客船の名は再使用されず次の名になる',
-    qLin3.pooledName === 'エンプレス・オブ・ロシア');
+    qLin3.pooledName === 'エンプレス・オブ・ジャパン');
   // セーブ往復で台帳と客船ジョブが残る
   stLin.eraYear = 1939; // ターン処理で実日付（1935年）へ戻るため再設定
   const rLin3 = api.startRequisitionedTransport(stLin, ukPort, 'UK', 'uk_hmt_liner_tp');
@@ -4718,9 +4718,9 @@ try {
   const loadedLin = api.importStrategicSaveData(savedLin);
   check('英国輸送船: セーブ往復で艦名台帳と客船艤装ジョブが保持される',
     rLin3.ok && loadedLin
-    && (loadedLin.usedShipNames?.uk_hmt_liner_tp || []).includes('エンプレス・オブ・アジア')
+    && (loadedLin.usedShipNames?.uk_hmt_liner_tp || []).includes('エンプレス・オブ・オーストラリア')
     && (loadedLin.buildQueue || []).some((q) => q.kind === 'requisition'
-      && q.classKey === 'uk_hmt_liner_tp' && q.shipName === 'エンプレス・オブ・ロシア'
+      && q.classKey === 'uk_hmt_liner_tp' && q.shipName === 'エンプレス・オブ・ジャパン'
       && q.paidShippingTonnage === 15000),
     JSON.stringify({ r: rLin3.reason, used: loadedLin?.usedShipNames,
       jobs: (loadedLin?.buildQueue || []).filter((q) => q.kind === 'requisition') }));
@@ -4740,7 +4740,7 @@ try {
   const startedUk = ai.runAiRequisition(stAiUk, 'UK', true);
   check('英国輸送船: AI英国が客船を徴用確保する',
     startedUk >= 1 && stAiUk.buildQueue.some((q) => q.kind === 'requisition'
-      && q.classKey === 'uk_hmt_liner_tp' && q.shipName === 'エンプレス・オブ・アジア'),
+      && q.classKey === 'uk_hmt_liner_tp' && q.shipName === 'エンプレス・オブ・オーストラリア'),
     JSON.stringify(startedUk));
   // AI英国は1940年以降、Empire船の新造枠を残して徴用を抑える
   const stAiCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -4855,6 +4855,65 @@ try {
     && tacticalSrcUk.includes("uk_glen_lsi: '識別点: 高速貨物船型船体")
     && tacticalSrcUk.includes("uk_lst2: '識別点: 低い船体・艦首の大きな扉")
     && tacticalSrcUk.includes("uk_lci_l: '識別点: 小型で低い船体"));
+
+  // --- バグチェック・歴史考証回帰（2026-12-20 夜） ---
+  // 徴用船の除籍は船腹返還のみで屑鉄等を併給しない（資源ファーム封鎖）
+  check('監査: 徴用客船除籍は船腹返還のみでスクラップ併給なし',
+    scrapRes.tonnageBack === 15000 && !scrapRes.refunded.scrapIron
+    && !scrapRes.refunded.iron && !scrapRes.refunded.ammo,
+    JSON.stringify(scrapRes).slice(0, 200));
+  // 移行: 沈没した徴用系艦も差し引き、旧ジョブへ支払い記録を補記する
+  const stMig = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stMig);
+  const jpShipsMig = stMig.fleets.filter((f) => f.owner === 'JP')
+    .flatMap((f) => f.ships || []).filter((sh) => sh.classKey === 'tp_transport');
+  jpShipsMig.slice(0, 2).forEach((sh) => { sh.sunk = true; });
+  stMig.historical.shipping.JP.cargo = 3900000;
+  delete stMig.historical.requisitionAccountingV1;
+  const oldJob = { id: 'old_tp_job', owner: 'JP', classKey: 'tp_transport', shipName: '旧特設輸送船',
+    baseId: stMig.bases.find((b) => b.owner === 'JP' && b.isDockyard)?.id, daysLeft: 30, totalDays: 60 };
+  stMig.buildQueue.push(oldJob);
+  hist.ensureHistoricalSystems(stMig);
+  check('監査: 移行は沈没分も差し引き旧ジョブへ支払い記録を補記する',
+    jpShipsMig.length === 5 && stMig.historical.shipping.JP.cargo === 3900000 - 36000
+    && oldJob.paidShippingTonnage === 6000,
+    JSON.stringify({ n: jpShipsMig.length, cargo: stMig.historical.shipping.JP.cargo, paid: oldJob.paidShippingTonnage }));
+  // 生涯上限台帳が実保有より小さい異常セーブでも除籍で枠が復活しない
+  const stLed = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stLed);
+  const ukFleetLed = stLed.fleets.find((f) => f.owner === 'UK');
+  for (let i = 1; i <= 4; i++) ukFleetLed.ships.push({ name: `グレン級${i}号`, classKey: 'uk_glen_lsi', mods: [], airUnits: {} });
+  stLed.limitedUnitLedger = { UK: { 'ship:uk_glen_lsi': 0 } };
+  const roomBefore = world.limitedCapRoom(stLed, 'UK', 'ship', 'uk_glen_lsi');
+  ukFleetLed.ships = ukFleetLed.ships.filter((sh) => sh.classKey !== 'uk_glen_lsi');
+  check('監査: 台帳が小さい異常セーブでも生涯枠は復活しない',
+    roomBefore === 0 && world.limitedCapRoom(stLed, 'UK', 'ship', 'uk_glen_lsi') === 0);
+  // AI積出港: 空の主要港・需要のある小拠点からは航路を作らない
+  const stOrigin = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stOrigin);
+  const sfO = stOrigin.bases.find((b) => b.id === 'san_francisco');
+  const adakO = stOrigin.bases.find((b) => b.id === 'adak');
+  ['ammo', 'food', 'cement', 'iron'].forEach((k) => { sfO[k] = 0; });
+  adakO.groundUnits = [{ id: 'g_adak_o', name: '守備隊', owner: 'US', manpower: 2000, equipment: {} }];
+  adakO.ammo = 0; adakO.food = 0;
+  for (let i = 1; i <= 6; i++) {
+    stOrigin.fleets.push({ id: `us_origin_tp_${i}`, name: `米輸送船${i}隊`, short: `米輸送船${i}`, owner: 'US',
+      type: 'TP', formation: 'double_column', lat: sfO.lat, lon: sfO.lon, dockedBaseId: sfO.id,
+      speedMode: 'cruise', radioSilence: true, fuel: 1000, maxFuel: 1200, baseFuelPerHour: 8,
+      maxShips: 20, waypoints: [], cargoLoad: {}, troopLoad: [],
+      ships: [{ name: `米輸送船${i}号`, classKey: 'liberty_tp', mods: [], airUnits: {} }] });
+  }
+  ai.runAiTransportAssignment(stOrigin, 'US', true);
+  check('監査: AIは空の主要港を積出港に航路を作らない',
+    !(stOrigin.autoConvoys || []).some((ac) => ac.owner === 'US' && ac.fromBaseId === 'san_francisco'),
+    JSON.stringify((stOrigin.autoConvoys || []).map((ac) => `${ac.fromBaseId}->${ac.toBaseId}`)));
+  // 歴史文面: グレン級改装3隻・ブリテン排除理由・艦名プール徴用順
+  check('監査: グレン級文面と艦名プール順が史実に合う',
+    shipApiUk.SHIP_CLASSES.uk_glen_lsi.note.includes('LSI改装は3隻')
+    && !shipApiUk.SHIP_CLASSES.uk_glen_lsi.note.includes('ビルマ・マレー上陸作戦に参加')
+    && liner.requisition.namePool[0] === 'エンプレス・オブ・オーストラリア'
+    && liner.requisition.namePool[4] === 'エンプレス・オブ・アジア');
+
 } catch (e) { check('英国輸送船回帰', false, e.stack); }
 
 };

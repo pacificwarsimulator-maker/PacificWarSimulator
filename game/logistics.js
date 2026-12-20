@@ -1303,6 +1303,7 @@
       const toKey = keyFor(owner);
       if (!toKey) return;
       sh.classKey = toKey;
+      if (!(Number.isFinite(sh.paidShippingTonnage) && sh.paidShippingTonnage > 0)) sh.paidShippingTonnage = 6000; // 旧汎用時代の支払いを刻む（除籍返還を実支払いに合わせる）
       migRelabelParts(sh, toKey);
     });
     if (Array.isArray(st.sunkShipRecords)) {
@@ -1325,6 +1326,7 @@
         if (!toKey) return false;
         q.owner = owner;
         q.classKey = toKey;
+        q.legacyRequisitionPaid = true; // 旧汎用6,000トン支払いの保持を明示（改竄クランプの例外）
         return true;
       });
     }

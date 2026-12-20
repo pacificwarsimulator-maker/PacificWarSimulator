@@ -1208,16 +1208,24 @@
         const reqTank = histApi?.requisitionedTankerTonnage?.(q.classKey) || 0;
         // 旧汎用徴用輸送船のジョブは6,000トン支払い済みのため、国別
         // トン数がそれより小さい陣営でも記録どおり返還できるよう上限を取る
-        const reqCap = q.kind === 'requisition' ? Math.max(reqTon, 6000) : reqTon;
+        const reqCap = (q.kind === 'requisition' && q.legacyRequisitionPaid) ? Math.max(reqTon, 6000) : reqTon;
         if (q.paidShippingTonnage !== undefined) q.paidShippingTonnage = reqCap ? Math.min(nonNeg(q.paidShippingTonnage), reqCap) : 0;
         if (q.paidTankerTonnage !== undefined) q.paidTankerTonnage = reqTank ? Math.min(nonNeg(q.paidTankerTonnage), reqTank) : 0;
         if (q.kind === 'requisition') {
-          return factions.has(q.owner) && baseIds.has(q.baseId)
+          const valid = factions.has(q.owner) && baseIds.has(q.baseId)
             && Boolean(histApi?.requisitionedTransportSpec?.(q.owner, q.classKey));
+          if (!valid && factions.has(q.owner)) { // 除去するジョブの支払い船腹は返還する
+            if (q.paidShippingTonnage) histApi?.refundShippingTonnage?.(parsed, q.owner, q.paidShippingTonnage);
+            if (q.paidTankerTonnage) histApi?.refundShippingTonnage?.(parsed, q.owner, q.paidTankerTonnage, 'tanker');
+          }
+          return valid;
         }
         if (!['merchantCargo', 'merchantTanker'].includes(q.kind)) return true;
         const ton = numOr(q.tonnage, 0);
-        if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) return false;
+        if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) {
+          if (factions.has(q.owner) && q.paidSkilled) histApi?.refundManpower?.(parsed, q.owner, { skilled: Math.floor(nonNeg(q.paidSkilled) * 0.5) });
+          return false;
+        }
         q.tonnage = Math.min(ton, 120000); // 緊急造船ロット（米9万t）を含む竣工時上限と一致させる
         ['paidSkilled', 'paidMachineTools', 'paidIronPool', 'paidScrapPool'].forEach((k) => { if (q[k] !== undefined) q[k] = nonNeg(q[k]); });
         if (q.paidCost && typeof q.paidCost === 'object') Object.keys(q.paidCost).forEach((k) => { q.paidCost[k] = nonNeg(q.paidCost[k]); });
@@ -2498,7 +2506,14 @@
     strategicState.buildQueue = remJobs;
     doneJobs.forEach((job) => {
       const homeBase = (strategicState.bases || []).find((b) => b.id === job.baseId);
-      if (!homeBase || !shipApi) return;
+      if (!homeBase || !shipApi) { // ジョブを捨てる経路でも支払い船腹・熟練工は返還する
+        if (job.paidShippingTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidShippingTonnage);
+        if (job.paidTankerTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
+        if (['merchantCargo', 'merchantTanker'].includes(job.kind) && job.paidSkilled) {
+          global.SolomonHistorical?.refundManpower?.(strategicState, job.owner, { skilled: Math.floor(job.paidSkilled * 0.5) });
+        }
+        return;
+      }
       if (!isFriendly(homeBase.owner, job.owner)) {
         if (['merchantCargo', 'merchantTanker'].includes(job.kind)) {
           global.SolomonHistorical?.refundManpower?.(strategicState, job.owner,
@@ -2525,17 +2540,25 @@
         return;
       }
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
-      if (!sc) return; // 未知艦級の旧・改竄ジョブで幽霊艦を就役させない
+      if (!sc) { // 未知艦級の旧・改竄ジョブで幽霊艦を就役させない（支払い船腹は返還）
+        if (job.paidShippingTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidShippingTonnage);
+        if (job.paidTankerTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
+        return;
+      }
       // 竣工時にも上限を再判定する（異常キュー・空母化転換との競合対策。
       // 自ジョブはキューから除去済みで、工事中の変換・他キューは数えられる）
       if (world.limitedCapOf?.('ship', job.classKey)
         && world.limitedCapRoom(strategicState, job.owner, 'ship', job.classKey) <= 0) {
+        if (job.paidShippingTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidShippingTonnage);
+        if (job.paidTankerTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
         if (job.owner === playerSide) logs.push(`【建造取消】「${job.shipName}」は少数配備・唯一艦の総数上限に達しているため就役できませんでした。`);
         return;
       }
       world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
       commitUsedShipName(strategicState, job.classKey, job.shipName);
-      const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
+      const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {},
+        ...(job.paidShippingTonnage ? { paidShippingTonnage: job.paidShippingTonnage } : {}),
+        ...(job.paidTankerTonnage ? { paidTankerTonnage: job.paidTankerTonnage } : {}) });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
       // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
@@ -3210,12 +3233,20 @@
     const ironBasis = entry?.resourceCost?.iron || Math.round((sc?.buoyancy || 100) * 7.5);
     const severity = shipApi?.getShipEffectiveStats?.(ship)?.severity || 0;
     const rate = Math.max(0.1, 0.35 - severity * 0.06);
-    const scrapIronBack = Math.floor(ironBasis * rate * 0.8);
-    const ironBack = Math.floor(ironBasis * rate * 0.15);
-    const ammoBack = Math.floor((entry?.resourceCost?.ammo || ironBasis * 0.2) * rate * 0.3);
+    // 徴用系は除籍＝商船返還（船腹返還のみ）。船体スクラップも併給すると
+    // 徴用→除籍の循環で屑鉄を増やせるため排他にする。
+    const histQ = global.SolomonHistorical;
+    const reqCargoTon = Number.isFinite(ship.paidShippingTonnage) && ship.paidShippingTonnage > 0
+      ? ship.paidShippingTonnage : (histQ?.requisitionedClassTonnage?.(ship.classKey) || 0);
+    const reqTankerTon = Number.isFinite(ship.paidTankerTonnage) && ship.paidTankerTonnage > 0
+      ? ship.paidTankerTonnage : (histQ?.requisitionedTankerTonnage?.(ship.classKey) || 0);
+    const isRequisitioned = reqCargoTon > 0 || reqTankerTon > 0;
+    const scrapIronBack = isRequisitioned ? 0 : Math.floor(ironBasis * rate * 0.8);
+    const ironBack = isRequisitioned ? 0 : Math.floor(ironBasis * rate * 0.15);
+    const ammoBack = isRequisitioned ? 0 : Math.floor((entry?.resourceCost?.ammo || ironBasis * 0.2) * rate * 0.3);
     const airCount = Object.values(ship.airUnits || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
     return { ok: !blockers.length, reason: blockers[0] || '', blockers, base, severity, rate,
-      scrapIronBack, ironBack, ammoBack, airCount };
+      scrapIronBack, ironBack, ammoBack, airCount, isRequisitioned, reqCargoTon, reqTankerTon };
   }
 
   function scrapShip(strategicState, fleetId, shipName, actorSide = null) {
@@ -3265,9 +3296,9 @@
     // 艦名台帳・生涯枠は消費されたまま）。
     const histApi = global.SolomonHistorical;
     const tonnageBack = (histApi?.refundShippingTonnage?.(strategicState, fleet.owner,
-      histApi?.requisitionedClassTonnage?.(ship.classKey) || 0) || 0)
+      quote.reqCargoTon || 0) || 0)
       + (histApi?.refundShippingTonnage?.(strategicState, fleet.owner,
-        histApi?.requisitionedTankerTonnage?.(ship.classKey) || 0, 'tanker') || 0);
+        quote.reqTankerTon || 0, 'tanker') || 0);
     const refundText = [refunded.scrapIron ? `屑鉄${refunded.scrapIron}` : '',
       refunded.iron ? `鉄鋼${refunded.iron}` : '', refunded.ammo ? `弾薬${refunded.ammo}` : '',
       tonnageBack ? `船腹${tonnageBack.toLocaleString()}トンを商船へ返還` : '']

@@ -706,9 +706,9 @@ if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];
 if(!h.requisitionAccountingV1&&Array.isArray(state.fleets)){
 FACTIONS.forEach((side)=>{
 let deduct=0,deductTanker=0;
-(state.fleets||[]).filter(f=>f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{if(!sh.sunk){deduct+=requisitionedClassTonnage(sh.classKey);deductTanker+=requisitionedTankerTonnage(sh.classKey);}}));
-(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage).forEach(q=>{deduct+=requisitionedClassTonnage(q.classKey);});
-(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidTankerTonnage).forEach(q=>{deductTanker+=requisitionedTankerTonnage(q.classKey);});
+(state.fleets||[]).filter(f=>f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{deduct+=requisitionedClassTonnage(sh.classKey);deductTanker+=requisitionedTankerTonnage(sh.classKey);})); // 沈没分も差し引く（沈んだ徴用商船の船腹を復活させない。除籍済みで艦隊から消えた分は捕捉不能）
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage).forEach(q=>{const t=requisitionedClassTonnage(q.classKey);if(t>0){deduct+=t;q.paidShippingTonnage=t;}}); // 支払い記録を補記し取消・中断で返還できるようにする
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidTankerTonnage).forEach(q=>{const t=requisitionedTankerTonnage(q.classKey);if(t>0){deductTanker+=t;q.paidTankerTonnage=t;}});
 if(deduct>0&&h.shipping[side])h.shipping[side].cargo=Math.max(0,(h.shipping[side].cargo||0)-deduct);
 if(deductTanker>0&&h.shipping[side])h.shipping[side].tanker=Math.max(0,(h.shipping[side].tanker||0)-deductTanker);
 });
@@ -1935,7 +1935,7 @@ if(!battle&&men<=0&&aircraft<=0&&!construction)return null; // 無人・無航�
 const demandMen=men+(construction?bal.constructionMen:0);
 // 備蓄上限が欠落・壊れている場合は正本式で補う（適用側 addToBaseMax と読み方を揃える）
 const canonical=global.SolomonStrategicWorld?.buildMaxStockOf
-?global.SolomonStrategicWorld.buildMaxStockOf(b.industry||{},portLv,b.airbaseLv,b.isDockyard):{};
+?global.SolomonStrategicWorld.buildMaxStockOf(b.industry||{},portLv,Number.isFinite(Number(b.airbaseLv))?Math.min(5,Math.max(0,Math.floor(Number(b.airbaseLv)))):0,b.isDockyard):{};
 const capOf=(key)=>{const v=Number(b.maxStock?.[key]);return Number.isFinite(v)?Math.max(0,v):Math.max(0,Number(canonical?.[key])||0);};
 const maxAmmo=capOf('ammo'),maxFood=capOf('food');
 const stockOf=(key)=>{const v=Number(b[key]);return Number.isFinite(v)?Math.max(0,v):0;};
@@ -1946,6 +1946,7 @@ const deficitFood=Math.max(0,targetFood-stockOf('food'));
 if(deficitAmmo<=0&&deficitFood<=0)return null;
 const throughput=bal.throughputBase+bal.throughputPerPortLv*portLv;
 const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);
+if(![targetAmmo,targetFood,deficitAmmo,deficitFood,weight].every(Number.isFinite))return null; // 異常値拠点は配分から外し正常拠点のプールを蒸発させない
 return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0};
 }).filter(Boolean).sort((a,b)=>(b.weight-a.weight)||((a.base.ammo||0)-(b.base.ammo||0)));
 const battleCandidates=candidates.filter(c=>c.battle);

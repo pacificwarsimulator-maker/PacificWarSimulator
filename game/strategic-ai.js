@@ -542,21 +542,23 @@
       if (deliverLot <= 0) return true; // 上限到達のため到着分は編入しない（ジョブは消化）
       job.lotSize = deliverLot;
     }
+    if (job.kind === 'ship' && (!global.SolomonShips || !port)) return false; // 台帳commit前に到着可否を確認（再試行で台帳が増えない）
+    if (job.kind !== 'ship' && !global.SolomonStrategicStockpile?.getFactionStockpile?.(st, 'UK')) return false;
     worldCap.commitLimitedCap?.(st, 'UK', job.kind, capKey, deliverLot);
     if (job.kind === 'ship') {
       const shipApi = global.SolomonShips, logi = getLogi();
-      if (!shipApi || !port) return false;
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
       const newShip = shipApi.ensureShipState({ name: job.shipName || job.itemName, classKey: job.classKey, mods: [], airUnits: {} });
       const maxShips = logi.getEraMaxShips ? logi.getEraMaxShips(st.eraYear || 1935, isSub, st.factions?.UK) : 10;
-      const host = (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
+      const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
+      const host = isTransportShip ? null : (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
         && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips);
       if (host) host.ships.push(newShip);
       else {
         st.fleets.push(logi.cloneFleetDef({
           id: `uk_offmap_${job.id}`, name: `${newShip.name}隊`, short: newShip.name, owner: 'UK',
-          type: isSub ? 'SS' : (sc?.role || 'DD'), formation: 'double_column', lat: port.lat, lon: port.lon,
+          type: isSub ? 'SS' : (isTransportShip ? 'TP' : (sc?.role || 'DD')), formation: 'double_column', lat: port.lat, lon: port.lon,
           strategicZoneId: port.zoneId || 'zone_indian_ocean', dockedBaseId: port.id, speedMode: 'cruise',
           radioSilence: true, fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
         }, maxShips));
@@ -998,6 +1000,7 @@
         for (const b of cands) {
           const r = econ.startBaseExpansion?.(strategicState, b, kind, side);
           if (r?.ok) {
+            if (r.job) r.job.allyRequestOrigin = true; // 自発開発の同時2件上限の外側
             logs.push(`【同盟国報告】${global.SolomonHistorical?.allyPartnerLabel?.(side) || side}が要請に応え、${b.short}の${kind === 'port' ? '港湾' : '飛行場'}拡張に着工しました。`);
             return;
           }
@@ -1012,7 +1015,7 @@
     const expansionAtWar = isFactionAtWarWithAnyone(side, eraYear, strategicState.eraMonth || 1);
     if (expansionAtWar || eraYear >= 1939) {
       const runningExpansions = (strategicState.facilityQueue || [])
-        .filter((q) => q.owner === side && q.kind === 'baseExpansion').length;
+        .filter((q) => q.owner === side && q.kind === 'baseExpansion' && !q.allyRequestOrigin).length;
       if (runningExpansions < 2) {
         // 拠点×拡張種別で評価する。飛行場新設ばかりが選ばれて港1→2が
         // 永久に後回しにならないよう、港拡張には揚陸能力の価値分を上乗せする。
@@ -2737,13 +2740,21 @@
     const originScore = (baseId) => {
       const b = (strategicState.bases || []).find((x) => x.id === baseId);
       if (!b) return -1;
-      const stock = (b.ammo || 0) + (b.food || 0) + (b.cement || 0) + (b.iron || 0);
-      return ((b.portLv || 0) >= 2 ? 100000 : 0) + stock;
+      // 需要のある小拠点は積出港にしない（補給先から吸い出す逆転の防止）
+      if ((b.portLv || 0) <= 2 && aiFrontPortNeed(strategicState, b) > 120) return -1;
+      // 備蓄下限（上限12%・最大250）を超えて実際に積める量だけを数える
+      // （空の主要港を積出港にして船を幽閉させない）
+      const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(b) : (b.maxStock || {});
+      const loadable = ['ammo', 'food', 'cement', 'iron'].reduce((a, k) => {
+        const reserve = Math.min(250, Math.round((maxS[k] || 0) * 0.12));
+        return a + Math.max(0, (Number.isFinite(b[k]) ? b[k] : 0) - reserve);
+      }, 0);
+      return loadable > 0 ? ((b.portLv || 0) >= 2 ? 100000 : 0) + loadable : -1;
     };
     const orderedWaiting = waiting.slice().sort((a, b) => originScore(b.baseId) - originScore(a.baseId));
     for (const w of orderedWaiting) {
       const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
-      if (!fromBase || originScore(w.baseId) <= 0) continue;
+      if (!fromBase || originScore(w.baseId) < 0) continue;
       const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.id !== fromBase.id
         && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 1);
       if (!ownPorts.length) continue;

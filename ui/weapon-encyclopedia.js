@@ -179,7 +179,7 @@
       const aaRefitDelta = (s.refitOptions || [])
         .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk))
         .reduce((sum, rk) => sum + (window.SolomonShips?.getRefitAaDelta?.(rk, s) || 0), 0);
-      const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '';
+      const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
       if (s.requisition) {
@@ -191,6 +191,8 @@
         if (s.requisition.minYear) add('徴用できる時期', `${s.requisition.minYear}年以降`);
         if (s.requisition.lifetimeCap) add('生涯上限', `${s.requisition.lifetimeCap}隻`);
         if (s.requisition.namePool?.length) add('史実艦名', s.requisition.namePool.join('、'));
+        add('艤装費用', `鉄鋼${s.requisition.cost.iron}・セメント${s.requisition.cost.cement}・弾薬${s.requisition.cost.ammo}・熟練工${s.requisition.skilled}`);
+        add('徴用条件', '港湾Lv2以上の自軍港（同一港で同時2隻まで）。艤装取消で船腹は全額返還、除籍でも船腹へ戻る（屑鉄は戻らない）');
       }
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));

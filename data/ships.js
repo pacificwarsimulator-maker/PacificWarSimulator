@@ -383,7 +383,7 @@
     IT: { classKey: 'it_requisitioned_tp', name: 'イタリア徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 10, landing: 1, buoyancy: 31, tonnage: 6500, days: 36, cost: { iron: 21, cement: 11, ammo: 11 }, skilled: 132, crewNeed: 150, fuelUseMul: 1.08,
       note: 'イタリアの貨物船・貨客船を徴用した輸送船。客船は一流でも貨物船隊の更新は遅れ気味で、老朽船や外国中古船を整えるのに時間がかかる。' },
     DE: { classKey: 'de_requisitioned_tp', name: 'ドイツ徴用輸送船', speeds: [9, 11, 14], aa: 1, cargo: 11, landing: 1, buoyancy: 33, tonnage: 7000, days: 27, cost: { iron: 22, cement: 11, ammo: 11 }, skilled: 114, crewNeed: 160, fuelUseMul: 0.9,
-      note: 'ドイツの定期船・貨物船を徴用した輸送船。第一次大戦後に再建された船隊は比較的新しく、ディーゼル船を中心に速力と燃費に優れる。' },
+      note: 'ドイツの定期船・貨物船を徴用した輸送船。第一次大戦後に再建された船隊は比較的新しく、ディーゼル化が進み、速力と燃費に優れる船が多い。' },
     CN: { classKey: 'cn_requisitioned_tp', name: '中華民国徴用輸送船', speeds: [6.5, 8.5, 11], aa: 0, cargo: 5, landing: 1, buoyancy: 22, tonnage: 3000, days: 36, cost: { iron: 16, cement: 8, ammo: 8 }, skilled: 144, crewNeed: 90, fuelUseMul: 1.18,
       note: '中華民国の沿岸・長江航路船を徴用した小型輸送船。中小型で老朽船が多く、遠洋・沿岸の重要部分を外国船に頼っていたため、軍用輸送への転用にも限界がある。' },
     CCP: { classKey: 'ccp_requisitioned_tp', name: '中国共産党軍徴用輸送船', speeds: [5.5, 7.5, 9.5], aa: 0, cargo: 3, landing: 0, buoyancy: 16, tonnage: 2000, days: 45, cost: { iron: 14, cement: 7, ammo: 7 }, skilled: 156, crewNeed: 60, fuelUseMul: 1.25,
@@ -393,9 +393,9 @@
     TH: { classKey: 'th_requisitioned_tp', name: 'タイ徴用輸送船', speeds: [7, 8.5, 11], aa: 0, cargo: 4, landing: 1, buoyancy: 20, tonnage: 2500, days: 36, cost: { iron: 15, cement: 8, ammo: 8 }, skilled: 144, crewNeed: 80, fuelUseMul: 1.15,
       note: 'タイの沿岸・河川輸送船を徴用した小型輸送船。自国商船隊はごく小さく、バンコクの外航輸送は外国船への依存が強かった。' },
     FR: { classKey: 'fr_requisitioned_tp', name: '仏印徴用輸送船', speeds: [8.5, 10.5, 13.5], aa: 1, cargo: 10, landing: 1, buoyancy: 32, tonnage: 6500, days: 30, cost: { iron: 21, cement: 11, ammo: 11 }, skilled: 126, crewNeed: 150, fuelUseMul: 0.98,
-      note: '仏印の遠洋貨客船とサイゴン・ハイフォン中心の沿岸船を徴用した輸送船。植民地定期船の質は悪くないが、数は限られる。' },
+      note: '仏印へ寄港する本国定期船とサイゴン・ハイフォン中心の沿岸船を徴用した輸送船。定期船の質は悪くないが、数は限られる。' },
     SU: { classKey: 'su_requisitioned_tp', name: 'ソ連徴用輸送船', speeds: [6.5, 8.5, 11.5], aa: 0, cargo: 8, landing: 1, buoyancy: 28, tonnage: 5000, days: 39, cost: { iron: 19, cement: 10, ammo: 10 }, skilled: 138, crewNeed: 130, fuelUseMul: 1.15,
-      note: 'ソ連の国営商船を徴用した輸送船。海域ごとに分散した中小型・沿岸船と老朽石炭焚き船が多く、太平洋方面の船腹は特に薄い。' }
+      note: 'ソ連の国営商船を徴用した輸送船。海域ごとに分散した中小型・沿岸船と老朽化した中古船が多く、太平洋方面の船腹は特に薄い。' }
   };
   const requisitionedTransportDef = (owner) => REQUISITIONED_TRANSPORT_DEFS[owner] || null;
   // 追加の徴用艦級（2026-12-20 英国輸送船）: 国別平均像とは別枠の
@@ -403,16 +403,18 @@
   // 解禁年を持ち、隻数も史実艦名プールの6隻で生涯上限を切る。
   // エンプレス・オブ・アジア等カナディアン・パシフィックの客船は
   // 英海軍省の兵員輸送体系に入っていたため英国陣営で扱う。
-  // エンプレス・オブ・ブリテン（42,348総トン）は別格のため
+  // エンプレス・オブ・ブリテン（42,348総トン）は1940年に失われたため
   // プールに入れず、図鑑エピソードでの言及に留める。
+  // 艦名は徴用時期の早い順（オーストラリア1939年9月、ジャパン・カナダ
+  // 1939年11月、アジア1941年1月。ロシアは時期未確認のため中間に置く）。
   const EXTRA_REQUISITION_DEFS = [
     { owner: 'UK', classKey: 'uk_hmt_liner_tp', name: '徴用兵員輸送船（客船）',
       speeds: [14, 17, 20], aa: 4, cargo: 16, landing: 1, buoyancy: 50,
       tonnage: 15000, days: 45, cost: { iron: 30, cement: 15, ammo: 20 },
       skilled: 200, crewNeed: 400, fuelUseMul: 1.6, minYear: 1939, lifetimeCap: 6, refitOptions: [],
-      namePool: ['エンプレス・オブ・アジア', 'エンプレス・オブ・ロシア',
-        'エンプレス・オブ・カナダ', 'エンプレス・オブ・ジャパン',
-        'エンプレス・オブ・オーストラリア', 'アクィタニア'],
+      namePool: ['エンプレス・オブ・オーストラリア', 'エンプレス・オブ・ジャパン',
+        'エンプレス・オブ・カナダ', 'エンプレス・オブ・ロシア',
+        'エンプレス・オブ・アジア', 'アクィタニア'],
       note: '大型客船を徴用した高速兵員輸送船。エンプレス・オブ・アジアをはじめとする定期客船は、数千名級の兵員を高速で運べる一方、重装備の揚陸には向かず、燃料消費も大きく、航空優勢のない海域では脆い。徴用できる大型客船の数自体が限られるため生涯6隻までで、沈んだ船の名は戻らない。' }
   ];
   const requisitionClassFromDef = (owner, def) => mkClass(owner, def.name, 'TP', 'aux', def.speeds,

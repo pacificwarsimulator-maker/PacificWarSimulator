@@ -968,7 +968,9 @@
       // squadrons は {機種キー: 機数} オブジェクト（配列ではない）
       (st.airFlights || []).forEach((fl) => { if (mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]); }); });
     } else if (kind === 'ship') {
-      (st.fleets || []).forEach((f) => { if (mine(f.owner)) n += (f.ships || []).filter((sh) => !sh.sunk && keys.includes(sh.classKey)).length; });
+      const shipFleets = [...(st.fleets || []), ...(st.withdrawnFleets || []),
+        ...(st.pendingReinforcements || []).map((r) => r?.fleet).filter(Boolean)];
+      shipFleets.forEach((f) => { if (mine(f.owner)) n += (f.ships || []).filter((sh) => !sh.sunk && keys.includes(sh.classKey)).length; });
     } else {
       (st.bases || []).forEach((b) => (b.groundUnits || []).forEach((u) => { if (mine(u.owner)) keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }); }));
       (st.fleets || []).forEach((f) => {
@@ -1020,7 +1022,7 @@
     if (!st.limitedUnitLedger[side] || typeof st.limitedUnitLedger[side] !== 'object' || Array.isArray(st.limitedUnitLedger[side])) st.limitedUnitLedger[side] = {};
     const lk = `${kind}:${key}`;
     const cur = st.limitedUnitLedger[side][lk];
-    if (!Number.isFinite(cur) || cur < 0) {
+    { // 台帳が実保有＋沈没より小さい異常セーブでも、除籍で生涯枠が復活しないよう引き上げる
       // 旧セーブ移行・初期配備の種付け: 納入済み保有（キュー除く）を累計の初期値とする。
       // キュー分は納入時commitで加算されるため、ここで数えると二重計上になる。
       // 艦艇は沈没艦・沈没記録も含める（含めないと上限新設艦級の旧セーブで
@@ -1029,7 +1031,7 @@
       if (kind === 'ship') {
         const keys = limitedKeysOf(kind, key);
         const seenSunk = new Set();
-        (st.fleets || []).forEach((f) => {
+        [...(st.fleets || []), ...(st.withdrawnFleets || [])].forEach((f) => {
           if (f.owner !== side) return;
           (f.ships || []).forEach((sh) => {
             if (sh?.sunk && keys.includes(sh.classKey)) {
@@ -1044,9 +1046,7 @@
           if (!seenSunk.has(id)) { seenSunk.add(id); seeded += 1; }
         });
       }
-      st.limitedUnitLedger[side][lk] = seeded;
-    } else {
-      st.limitedUnitLedger[side][lk] = Math.floor(cur);
+      st.limitedUnitLedger[side][lk] = Math.max(Number.isFinite(cur) && cur > 0 ? Math.floor(cur) : 0, seeded);
     }
     return st.limitedUnitLedger[side][lk];
   }
