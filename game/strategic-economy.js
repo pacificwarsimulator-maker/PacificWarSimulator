@@ -1601,14 +1601,17 @@
     const requirements = [];
     if (preset.minYear) requirements.push(`${preset.minYear}年以降`);
     if (reqTechs.length) requirements.push(`技術「${reqTechs.map(refitTechName).join('」または「')}」`);
+    // 艦級が変わる大改装（工期180日以上）は新造と同じ船台を占有する
+    const occupiesShipyard = Boolean(global.SolomonHistorical?.refitOccupiesShipyard?.(presetKey));
     if (preset.requiresDockyard) requirements.push('港湾Lv4以上の造船工廠必須（工作艦では代替不可・工期短縮なし）');
+    else if (occupiesShipyard) requirements.push('港湾Lv4以上の造船工廠必須（大改装のため船台を占有します）');
     else requirements.push(`港湾Lv${isFieldMod ? 2 : 4}以上${isFieldMod ? 'の前線泊地' : 'の軍港・工廠（または工作艦の随伴停泊）'}`);
     const targetKey = preset.convertMap?.[ship.classKey] || null;
     if (preset.uniqueTarget && targetKey) {
       requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯1隻まで`);
     }
     const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
-      ownerSide, assistedByRepairShip, requirements, targetKey };
+      ownerSide, assistedByRepairShip, requirements, targetKey, occupiesShipyard };
     if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
     if (ship.refitJob) return fail(`${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。`, quote);
     if (ship.repairJob) return fail(`${ship.name}は現在修理ドックに入渠中です。`, quote);
@@ -1634,6 +1637,17 @@
     }
     if (preset.requiresDockyard && (!base.isDockyard || (base.portLv || 0) < 4)) {
       return fail(`「${preset.label}」は港湾Lv4以上の造船工廠でのみ実施できます（工作艦では代替できません）。`, quote);
+    }
+    if (occupiesShipyard && strategicState) {
+      if (!base.isDockyard || (base.portLv || 0) < 4) {
+        return fail(`「${preset.label}」は大改装のため、港湾Lv4以上の造船工廠でのみ実施できます。`, quote);
+      }
+      const hist = global.SolomonHistorical;
+      const slots = hist.shipyardSlots(base, sc.role);
+      const used = hist.shipyardUse(strategicState, base, sc.role);
+      if (used >= slots) {
+        return fail(`${base.short}の${['BB', 'CV'].includes(sc.role) ? '大型' : '中小型'}船台（最大${slots}隻同時）が満杯です。新造艦・商船建造や他の大改装が終わるまで着工できません。`, quote);
+      }
     }
     // 変換先が唯一艦（信濃型）の場合、新造・改装の二重出現を防ぐ。
     // 工事中の変換・建造キューも上限カウントに含まれる。
@@ -1812,7 +1826,8 @@
         : (global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role || 'DD');
       return !['BB', 'CV'].includes(r);
     });
-    const used = smallJobs.filter((q) => !q.emergencyWay).length;
+    const used = smallJobs.filter((q) => !q.emergencyWay).length
+      + (hist.refitShipyardUse?.(strategicState, base.id, false) || 0); // 大改装中の中小型艦も船台を占有する
     const emergencyUsed = smallJobs.filter((q) => q.emergencyWay).length;
     // 通常船台が空いていても拠点鉄鋼が無い場合は増設船台（鉄鋼は輸出枠在庫）を使う。
     // 西海岸拠点の鉄鋼は常時干上がっており、これが無いと増設船台が実経路で使われない。

@@ -399,12 +399,29 @@ try {
         && pCv.convertMap.yamato_bb === 'shinano_cv' && pCv.convertMap.yamato_1945_bb === 'shinano_cv'
         && y1.refitOptions.includes('yamato_aa_refit_1944') && y2.refitOptions.includes('yamato_final_refit_1945')
         && !y1.refitOptions.includes('yamato_final_refit_1945'));
-      check('大和型建造: 上限なし・名目540日（1937年状態の実工期2066日）・費用1600/1400/2400で超大和未満',
+      check('大和型建造: 上限なし・名目430日（1937年状態の実工期1645日）・費用1600/1400/2400で超大和未満',
         !world.limitedCapOf('ship', 'yamato_bb')
-        && y1.build.buildDays === 540 && Math.round(y1.build.buildDays * 2.6) === 1404
+        && y1.build.buildDays === 430 && Math.round(y1.build.buildDays * 2.6) === 1118
         && JSON.stringify(y1.build.cost) === '[1600,1400,2400]'
         && ships.SHIP_CLASSES.super_yamato_bb.build.buildDays > y1.build.buildDays
         && !y2.build && !y3.build);
+      // 建造工期の序列: 大和型新造＜空母化900日＜信濃型新造＜超大和型（逆転解消）
+      {
+        const cat = (k) => world.SHIP_BUILD_CATALOG.find((c) => c.classKey === k)?.buildDays || 0;
+        check('建造工期序列: 大和型1118日＜信濃型1222日＜超大和型1352日、空母化900日は大和型新造より短い',
+          cat('yamato_bb') === 1118 && cat('shinano_cv') === 1222 && cat('super_yamato_bb') === 1352
+          && ships.REFIT_PRESETS.yamato_carrier_conversion.days === 900
+          && ships.REFIT_PRESETS.yamato_carrier_conversion.days < cat('yamato_bb')
+          && cat('yamato_bb') < cat('shinano_cv') && cat('shinano_cv') < cat('super_yamato_bb'),
+          JSON.stringify([cat('yamato_bb'), cat('shinano_cv'), cat('super_yamato_bb')]));
+        check('建造工期是正: 寧海450日・2TL75日・海防艦の簡略化順・米戦時量産艦の学習曲線',
+          cat('ninghai_cl') === 450 && cat('ao_tl2') === 75 && cat('tp_2a_standard') === 45
+          && cat('shimushu_de') > cat('etorofu_de') && cat('etorofu_de') > cat('mikura_de')
+          && cat('mikura_de') > cat('hiburi_de') && cat('hiburi_de') > cat('kaibokan_de')
+          && cat('tench_ss') < cat('balao_ss') && cat('balao_ss') < cat('gato_ss')
+          && cat('essex_cv') === 585 && cat('midway_cv') === 728 && cat('soryu_cv') === 624 && cat('hiyo_cv') === 676,
+          JSON.stringify(['ninghai_cl', 'ao_tl2', 'shimushu_de', 'kaibokan_de', 'tench_ss', 'gato_ss'].map(cat)));
+      }
       // 改装経路の実経路: 1943年は不可、1944年90日、完了で②、1945年45日で③＋搭載機退避
       const mkYState = (year) => {
         const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -510,6 +527,30 @@ try {
         const sh = { name, classKey, sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {}, ...extra };
         ships.ensureShipState(sh); return sh;
       };
+      // 大改装の船台占有: 空母化900日は大型船台を占有し、②90日は占有しない
+      {
+        const st = mkYState(1944);
+        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        histY.ensureHistoricalSystems(st);
+        const yoko = richBase(yBaseOf(st));
+        const conv = mkShipY('大和', 'yamato_bb'); dockYamato(st, conv);
+        const rConv = econY.startShipRefit(conv, 'yamato_carrier_conversion', yoko, st, { waiveCost: true });
+        const nb1 = econY.startShipConstruction(st, yoko, 'yamato_bb', '新造1', null);
+        const nb2 = econY.startShipConstruction(st, yoko, 'yamato_bb', '新造2', null);
+        check('船台占有: 空母化大改装中は横須賀の大型船台2枠のうち1枠を使い、3隻目の大型艦起工は不可',
+          rConv.ok && nb1.ok && !nb2.ok && /船台/.test(nb2.reason || ''),
+          JSON.stringify([rConv.ok, nb1.ok, nb2]));
+        const st2 = mkYState(1944);
+        st2.factions.JP.unlockedTechs = [...new Set([...st2.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        histY.ensureHistoricalSystems(st2);
+        const yoko2 = richBase(yBaseOf(st2));
+        const aa = mkShipY('武蔵', 'yamato_bb'); dockYamato(st2, aa);
+        const rAa = econY.startShipRefit(aa, 'yamato_aa_refit_1944', yoko2, st2, { waiveCost: true });
+        const mb1 = econY.startShipConstruction(st2, yoko2, 'yamato_bb', '新造1', null);
+        const mb2 = econY.startShipConstruction(st2, yoko2, 'yamato_bb', '新造2', null);
+        check('船台占有: 大和型②90日の兵装増備は船台を占有せず、大型艦2隻を同時起工できる',
+          rAa.ok && mb1.ok && mb2.ok, JSON.stringify([rAa.ok, mb1.ok, mb2]));
+      }
       // 1: 損傷武器区画のある旧セーブ読込で区画が1個だけにならない
       {
         const st = mkYState(1944);
@@ -562,8 +603,8 @@ try {
         const yoko = richBase(yBaseOf(st));
         const b1 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
         const b2 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
-        check('監査3: 大和型1・2番艦は大和・武蔵と命名（1937年状態の実工期2066日）',
-          b1.ok && b1.job.shipName === '大和' && b1.job.daysLeft === 2066
+        check('監査3: 大和型1・2番艦は大和・武蔵と命名（1937年状態の実工期1645日）',
+          b1.ok && b1.job.shipName === '大和' && b1.job.daysLeft === 1645
           && b2.ok && b2.job.shipName === '武蔵',
           JSON.stringify([b1.job?.shipName, b1.job?.daysLeft, b2.job?.shipName, b2.reason]));
         // 判断対象: 日本所属・艦名・艦級の三点一致のみ

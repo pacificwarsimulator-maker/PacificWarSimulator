@@ -2113,6 +2113,30 @@ if (['BB','CV'].includes(role)) return port>=5?2:1;
 if (['CA','CL','CVL','CS'].includes(role)) return 2;
 return 4;
 }
+// 艦級が変わる大改装（空母化・近代化等、工期180日以上）は新造と同じ船台を占有する。
+// 対空・対潜の小改装や大和型②90日・③45日の兵装増備は占有しない。
+function refitOccupiesShipyard(presetKey) {
+const preset=global.SolomonShips?.REFIT_PRESETS?.[presetKey];
+return Boolean(preset?.convertMap && (preset.days||180)>=180);
+}
+function refitShipyardUse(state,baseId,large) {
+let used=0;
+for (const f of (state?.fleets||[])) for (const sh of (f.ships||[])) {
+if (sh.sunk||!sh.refitJob||sh.refitJob.baseId!==baseId||!refitOccupiesShipyard(sh.refitJob.presetKey)) continue;
+const r=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role||'DD';
+if (['BB','CV'].includes(r)===large) used+=1;
+}
+return used;
+}
+// 船台の使用数（新造＋商船＋大改装）。新造・商船・大改装の開始判定で共通に使う。
+function shipyardUse(state,base,role) {
+const large=['BB','CV'].includes(role);
+const buildUsed=(state?.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit&&!q.emergencyWay).filter(q=>{
+const r=q.kind==='merchantCargo'||q.kind==='merchantTanker'?'TP':(global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD');
+return ['BB','CV'].includes(r)===large;
+}).length;
+return buildUsed+refitShipyardUse(state,base.id,large);
+}
 function canStartShipConstruction(state,base,classKey) {
 ensureHistoricalSystems(state);
 const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role||'DD';
@@ -2125,11 +2149,8 @@ const existing=(state.fleets||[]).filter(f=>f.owner===base.owner).reduce((a,f)=>
 if (existing>=allow) return {ok:false,reason:`軍縮条約下（1936年末まで）は${role==='CA'?'8インチ砲巡洋艦の保有枠超過':'主力艦の新規起工が禁止'}のため起工できません。無条約時代（1937年〜）に解禁されます。`};
 }
 const slots=shipyardSlots(base,role);
-const used=(state.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit&&!q.emergencyWay).filter(q=>{
-const r=q.kind==='merchantCargo'||q.kind==='merchantTanker'?'TP':(global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD');
-return (['BB','CV'].includes(role)&&['BB','CV'].includes(r))||(!['BB','CV'].includes(role)&&!['BB','CV'].includes(r));
-}).length;
-if (used>=slots) return {ok:false,reason:`${base.short}の${['BB','CV'].includes(role)?'大型':'中小型'}船台（最大${slots}隻同時）が満杯です。商船・護衛艦建造との競合を避けるため起工できません。`};
+const used=shipyardUse(state,base,role);
+if (used>=slots) return {ok:false,reason:`${base.short}の${['BB','CV'].includes(role)?'大型':'中小型'}船台（最大${slots}隻同時）が満杯です。商船・護衛艦建造や大改装との競合を避けるため起工できません。`};
 const mob=state.historical.mobilization[base.owner];
 const crewNeed=shipCrewNeed(classKey);
 // 乗員は訓練済み総数で管理する。既存艦の需要＋建造中艦の需要＋新規需要が総数を上回る起工は不可
@@ -3563,6 +3584,7 @@ productionMultiplier,
 allocationFactor,
 canStartShipConstruction,
 consumeShipConstruction,
+shipyardSlots,shipyardUse,refitOccupiesShipyard,refitShipyardUse,
 consumeManpower,
 refundManpower,
 drawManpower,

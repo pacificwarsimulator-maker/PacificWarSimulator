@@ -849,8 +849,9 @@
   const parseTriple = (v, def) => Array.isArray(v) ? v : [v?.fuel || def[0], v?.ammo || def[1], v?.cement || def[2]];
 
   // 艦種別建造期間係数: 名目工期を史実の約55〜65%水準へ（戦時標準船は対象外）
-  const ROLE_BUILD_DAY_FACTOR = { BB: 2.6, CV: 2.6, CA: 2.6, CL: 3.0, DD: 2.2, DE: 1.8, PB: 1.8, SS: 2.6, CS: 2.2, CVL: 2.2, CVE: 2.2, AV: 2.2, AR: 2.2, AO: 1.6, TP: 1.6, LSV: 2.2 };
-  const BUILD_DAY_FACTOR_EXEMPT = new Set(['liberty_tp', 't2_tanker_ao', 'tp_2a_standard', 'ao_tl2']);
+  // 母艦類（AS/AF）は同規模の工作艦・水上機母艦（AR/AV）と同係数にする（既定1.4だと実工期が同格艦の半分以下になるため）
+  const ROLE_BUILD_DAY_FACTOR = { BB: 2.6, CV: 2.6, CA: 2.6, CL: 3.0, DD: 2.2, DE: 1.8, PB: 1.8, SS: 2.6, CS: 2.2, CVL: 2.2, CVE: 2.2, AV: 2.2, AR: 2.2, AS: 2.2, AF: 2.2, AO: 1.6, TP: 1.6, LSV: 2.2 };
+  const BUILD_DAY_FACTOR_EXEMPT = new Set(['liberty_tp', 'victory_tp', 't2_tanker_ao', 'tp_2a_standard', 'ao_tl2']);
   function buildShipCatalogFromMaster() {
     return Object.entries(global.SolomonShips?.SHIP_CLASSES || {}).filter(([, sc]) => Boolean(sc?.build)).map(([classKey, sc]) => {
       const b = sc.build, [fuel, ammo, cement] = parseTriple(b.cost, [100, 80, 120]);
