@@ -484,6 +484,19 @@ try {
       && ryujoBurning.includes("this.src='assets/weapon-art/ship/ryujo_1935_cv.svg?v=")
       && ryujoBurning.includes('ship-detail-art-fallback')
       && !ryujoCatalog.includes('<img') && ryujoCatalog.includes('<svg'));
+    // 龍驤（補強前）監査回帰: 検索・陣営/種別フィルタ到達、補強後と
+    // 鳳翔への漏れなし、図鑑のalt・読み込み失敗時SVGフォールバック併記
+    check('龍驤（補強前）監査: 検索到達・隣接艦級分離・図鑑フォールバック併記',
+      all.filter((e) => e.key === 'ryujo_1935_cv').length === 1
+      && enc.filterEntries({ query: '龍驤型軽空母（補強前）' })
+        .some((e) => e.key === 'ryujo_1935_cv')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: ryujoEntry.category })
+        .some((e) => e.key === 'ryujo_1935_cv')
+      && ryujo1935Html.includes('alt="龍驤型軽空母（補強前）のイラスト"')
+      && ryujo1935Html.includes('onerror=')
+      && ryujo1935Html.includes('enc-art-fallback')
+      && manifest.path('ship', 'hosho_cv', false) === null
+      && manifest.path('ship', 'hosho_cv', true) === null);
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
