@@ -998,7 +998,7 @@
 
   const cloneFleetDef = (def, maxShips) => {
     const ships = (def.ships || []).map((sh) => {
-      const c = { ...sh, mods: [...(sh.mods || [])], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
+      const c = { ...sh, mods: [...(Array.isArray(sh.mods) ? sh.mods : (typeof sh.mods === 'string' && sh.mods ? [sh.mods] : []))], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
       global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c, def.owner);
       return c;
     });
@@ -1087,8 +1087,9 @@
       pending[k] = (pending[k] || 0) + 1;
     });
     const rebuilt = {}, counts = {};
-    Object.values(snapShips).forEach((v) => {
-      if (!migObject(v)) return;
+    Object.entries(snapShips).forEach(([origKey, v]) => {
+      // 壊れたエントリ（owner・艦名欠落）は脱落・undefinedキー化させず元のまま残す
+      if (!migObject(v) || typeof v.owner !== 'string' || typeof v.name !== 'string') { rebuilt[origKey] = v; return; }
       const k = `${v.owner}|${v.name}`;
       if (v.classKey === fromKey && pending[k] > 0) {
         v.classKey = toKey;
@@ -1194,9 +1195,28 @@
     migRebuildSnapshot(st, converted, 'fuso_bb', 'fuso_1944_bb');
     return st;
   }
+  // 後期焼き付け艦級（建造解禁年が改装プリセット年以降）は見積り・UIで
+  // aa_1943/aa_1944 が遮断されるため、旧セーブに残る施工済み・工事中も
+  // 除去／取消して二重計上を防ぐ（信濃・大鳳・雲龍のaa_1944除去の一般化）。
+  function migrateLateAaMods(st) {
+    if (!migObject(st)) return st;
+    const classes = global.SolomonShips?.SHIP_CLASSES || {};
+    migEachShip(st, (sh, owner) => {
+      const buildMin = classes[sh.classKey]?.build?.minYear;
+      if (!Number.isFinite(buildMin)) return;
+      const strip = [];
+      if (buildMin >= 1943) strip.push('aa_1943');
+      if (buildMin >= 1944) strip.push('aa_1944');
+      if (!strip.length) return;
+      migStripMods(sh, strip);
+      if (strip.includes(migObject(sh.refitJob)?.presetKey)) migCancelRefitJob(st, sh, owner);
+    });
+    return st;
+  }
   function migrateRemovedShipClasses(st) {
     migrateYamatoArmamentStages(st);
     migrateFusoAaStage(st);
+    migrateLateAaMods(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
     migEachShip(st, (sh) => { if (mig[sh.classKey]) sh.classKey = mig[sh.classKey]; });

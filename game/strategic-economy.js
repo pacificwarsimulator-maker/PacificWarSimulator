@@ -2304,7 +2304,7 @@
   }
 
   function turnPhaseFleetMovement(ctx) {
-    const { strategicState, logi, world, shipApi, logs, days, nextTurn, playerSide } = ctx;
+    const { strategicState, logi, world, shipApi, logs, days, nextTurn, playerSide, dateInfo } = ctx;
     (strategicState.fleets || []).forEach((f) => {
       // 修理・改装は友好港に在泊中のみ進む（洋上・敵地で全回復を受けない）
       const dockBaseForJob = f.dockedBaseId ? (strategicState.bases || []).find((b) => b.id === f.dockedBaseId) : null;
@@ -2358,11 +2358,20 @@
               }
             }
             if (targetKey) {
-              sh.classKey = targetKey;
+              // 旧セーブで①にaa_1944が施工済みのまま①→②改装を完了した艦は、
+              // ②+aa_1944（電探なし）の残存や③の再購入にならないよう、
+              // 1944年以降ならそのまま対空強化艦級へ進めて吸収する。
+              let effectiveTargetKey = targetKey;
+              if (targetKey === 'fuso_bb' && (dateInfo?.year || strategicState.eraYear || 1935) >= 1944
+                && shipApi.getShipAppliedMods(sh).includes('aa_1944')) {
+                effectiveTargetKey = 'fuso_1944_bb';
+                if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は1944年型対空兵装を施工済みのため、扶桑型戦艦（対空強化）として竣工しました。`);
+              }
+              sh.classKey = effectiveTargetKey;
               if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
-              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(targetKey)
+              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(effectiveTargetKey)
                 ? [pk, 'aa_1943', 'aa_1944']: [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
@@ -2498,7 +2507,14 @@
     // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
     (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
+    const prevEraYear = strategicState.eraYear;
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
+    // 1943年セーブ読込後にセッション内で1944年へ到達した場合も、旧仕様の
+    // aa_1944施工済み大和型・扶桑型を時期艦級へ変換する（読込タイミングで
+    // ③の再購入要否が変わらないようにする。移行は冪等）。
+    if (Number.isFinite(prevEraYear) && prevEraYear < 1944 && dateInfo.year >= 1944) {
+      logi.migrateRemovedShipClasses?.(strategicState);
+    }
     global.SolomonWeather?.setMonth?.(dateInfo.month); // 季節天候の月を同期
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);

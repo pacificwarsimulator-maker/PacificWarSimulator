@@ -140,7 +140,8 @@
     ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
-  const getShipAppliedMods = (ship) => Array.from(new Set([...(ship?.mods || []), ...(ship?.refits || []), ...(ship?.fieldMods || [])]));
+  const modArray = (v) => (Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []));
+  const getShipAppliedMods = (ship) => Array.from(new Set([...modArray(ship?.mods), ...modArray(ship?.refits), ...modArray(ship?.fieldMods)]));
 
   // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
   const CLASS_ARMOR_SCALE = {
@@ -159,15 +160,15 @@
 
   function createShipParts(classKey, mods = []) {
     const base = SHIP_CLASSES[classKey], tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
-    const wLabels = base?.weaponLabels || {}, refitSec = (mods || []).map((mk) => REFIT_PRESETS[mk]?.secGunLabel).find(Boolean);
+    const wLabels = base?.weaponLabels || {}, refitSec = modArray(mods).map((mk) => REFIT_PRESETS[mk]?.secGunLabel).find(Boolean);
     const armorScale = CLASS_ARMOR_SCALE[classKey] || 1.0;
     return tpl.map(([id, fallback, type, pos, side, armor]) => ({ id, label: type === 'secGun' && refitSec ? refitSec : (wLabels[id] || fallback), type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false }));
   }
 
   function ensureShipState(ship) {
     if (!ship) return null;
-    if (!Array.isArray(ship.refits)) ship.refits = (ship.mods || []).filter((m) => REFIT_PRESETS[m]?.kind !== 'fieldMod');
-    if (!Array.isArray(ship.fieldMods)) ship.fieldMods = (ship.mods || []).filter((m) => REFIT_PRESETS[m]?.kind === 'fieldMod');
+    if (!Array.isArray(ship.refits)) ship.refits = modArray(ship.mods).filter((m) => REFIT_PRESETS[m]?.kind !== 'fieldMod');
+    if (!Array.isArray(ship.fieldMods)) ship.fieldMods = modArray(ship.mods).filter((m) => REFIT_PRESETS[m]?.kind === 'fieldMod');
     ship.mods = getShipAppliedMods(ship);
     if (!ship.equipment || typeof ship.equipment !== 'object') {
       ship.equipment = { surfaceRadar: ship.surfaceRadarNm !== undefined ? { rangeNm: ship.surfaceRadarNm } : null, airRadar: ship.airRadarNm !== undefined ? { rangeNm: ship.airRadarNm } : null };

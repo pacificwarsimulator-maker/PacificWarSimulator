@@ -521,13 +521,13 @@ try {
           && f3.surfaceRadarNm === 12 && f3.airRadarNm === 35
           && f3.maxKt === 24 && !f3.build && f3.catalogYear === 1944
           && JSON.stringify(f1.refitOptions) === '["fuso_aa_refit"]'
-          && JSON.stringify(f2.refitOptions) === '["fuso_aa_refit_1944"]'
+          && JSON.stringify(f2.refitOptions) === '["aa_1943","fuso_aa_refit_1944"]'
           && f3.refitOptions.length === 0
           && [f1, f2, f3].every((c) => !c.refitOptions.includes('aa_1944'))
           && pf.days === 45 && pf.minYear === 1944 && pf.reqTech === 'jp_25mm_aa_net'
           && JSON.stringify(pf.cost) === '{"iron":120,"cement":80,"ammo":90,"skilled":450}'
           && JSON.stringify(pf.convertMap) === '{"fuso_bb":"fuso_1944_bb"}'
-          && f3.armament.mg.includes('約95挺級'),
+          && f3.armament.mg.includes('山城92挺級') && f3.armament.aaGun.includes('12.7cm連装高角砲'),
           JSON.stringify([f3, pf]));
         // 実経路: 1943年は不可、1944年45日で③へ（aa_1943は吸収され二重計上なし）
         const fShip = { name: '扶桑', classKey: 'fuso_bb', sunk: false, mods: ['aa_1943'], airUnits: { alf_94: 2 } };
@@ -593,6 +593,41 @@ try {
         // 歴史改装判断は追加しない（本人の判断）
         check('扶桑型対空強化: 歴史改装判断は追加されていない',
           !Object.keys(globalThis.SolomonHistorical.DECISIONS).some((k) => k.includes('fuso_1944') || k.includes('yamashiro_1944')));
+        // 監査回帰: 1943年段階（aa_1943）・煙突1本・搭載機・後期艦級の二重計上除去・壊れたmods
+        const artF = globalThis.SolomonShipParametricArt;
+        const dF = (k) => artF.deriveParams(ships.SHIP_CLASSES[k].layout, k, ships.SHIP_CLASSES[k]);
+        const stLate = { eraYear: 1945, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+          fleets: [{ owner: 'JP', ships: [
+            { name: '摩耶', classKey: 'maya_aa_ca', mods: ['aa_1943', 'aa_1944'],
+              refitJob: { presetKey: 'aa_1944', daysLeft: 3, baseId: 'yokosuka', paidCost: { iron: 100, cement: 80, ammo: 80 }, paidSkilled: 0 } },
+            { name: '信濃', classKey: 'shinano_cv', mods: ['aa_1943', 'aa_1944'] },
+            { name: '壊れた扶桑', classKey: 'fuso_bb', mods: 'aa_1943' }] }] };
+        api.migrateRemovedShipClasses(stLate); api.migrateRemovedShipClasses(stLate);
+        const lateShips = stLate.fleets[0].ships;
+        check('扶桑型対空強化監査: 1943年段階可・煙突1本・零式観測機・後期艦級aa除去と返還・文字列mods耐性',
+          f2.refitOptions.includes('aa_1943') && !f2.refitOptions.includes('aa_1944')
+          && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_1935_bb', 'ise_bb', 'ise_hybrid_bb']
+            .every((k) => dF(k).funnels === 1)
+          && dF('fuso_1935_bb').radar === false
+          && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_1944_bb' }, 'JP').airUnits.f1m2_pete === 2
+          && lateShips[0].mods.length === 0 && !lateShips[0].refitJob
+          && stLate.bases[0].iron === 100
+          && ships.getShipEffectiveStats(lateShips[0]).aa === ships.SHIP_CLASSES.maya_aa_ca.aa
+          && lateShips[1].mods.length === 0
+          && ships.getShipAppliedMods(lateShips[2]).includes('aa_1943')
+          && ships.createShipParts('fuso_bb', 'aa_1943').length > 0,
+          JSON.stringify(lateShips.map((x) => [x.classKey, x.mods, x.refitJob])));
+        // 監査回帰: ①+aa_1944施工済みの旧セーブが①→②完了で③へ吸収される
+        const fOldAa = { name: '扶桑', classKey: 'fuso_1935_bb', sunk: false, mods: ['aa_1944'], airUnits: {} };
+        const stFOldAa = mkYState(1944); stFOldAa.currentTurn = 1100; dockYamato(stFOldAa, fOldAa);
+        const rFOldAa = econY.startShipRefit(fOldAa, 'fuso_aa_refit', yBaseOf(stFOldAa), stFOldAa, { waiveCost: true });
+        if (fOldAa.refitJob) fOldAa.refitJob.daysLeft = 1;
+        api.processStrategicTurn(stFOldAa);
+        check('扶桑型対空強化監査: ①+aa_1944旧セーブは①→②完了で③へ吸収され再購入不要',
+          rFOldAa.ok && fOldAa.classKey === 'fuso_1944_bb'
+          && !(fOldAa.mods || []).includes('aa_1944')
+          && ships.getShipEffectiveStats(fOldAa).aa === 26,
+          JSON.stringify({ cls: fOldAa.classKey, mods: fOldAa.mods }));
       }
       // 歴史改装判断: 大和・武蔵1944年、大和1945年
       const histY = globalThis.SolomonHistorical;

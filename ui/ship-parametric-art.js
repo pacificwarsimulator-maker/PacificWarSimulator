@@ -150,7 +150,7 @@
     chuyo_cve: { bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1 },
     uk_unicorn_cv: { len: 0.9, bridge: 'island', islandX: 0.56, islandW: 34, islandH: 30, funnels: 1, funnelStyle: 'island' },
     super_yamato_bb: { len: 1.0, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 1, funnelW: 28, bridge: 'pagoda', bridgeH: 70 },
-    ise_hybrid_bb: { len: 0.95, turrets: [2, 0], midTurrets: 2, heights: [[0, 1], []], barrels: 2, calibre: 36, funnels: 2, bridge: 'pagoda', bridgeH: 68, aftDeck: true, catapult: true }, // 5・6番砲塔撤去、1〜4番残存・後部飛行甲板
+    ise_hybrid_bb: { len: 0.95, turrets: [2, 0], midTurrets: 2, heights: [[0, 1], []], barrels: 2, calibre: 36, funnels: 1, bridge: 'pagoda', bridgeH: 68, aftDeck: true, catapult: true }, // 5・6番砲塔撤去、1〜4番残存・後部飛行甲板
     montana_bb: { len: 1.0, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 3, funnels: 2, bridge: 'tower', bridgeW: 46, bridgeH: 52 },
     arkansas_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
     wyoming_bb: { turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'tower' },
@@ -176,11 +176,11 @@
     nagato_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
-    fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 82 },
-    fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
-    fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 78 },
-    ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 76 },
-    ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
+    fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82 },
+    fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
+    fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 78 },
+    ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 76 },
+    ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 72 },
     kuma_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     nagara_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     sendai_cl: { funnels: 4, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
@@ -630,8 +630,8 @@
   const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943,
     // 大和型新造時は電探未装備（1944年改装後艦級で初めて描く）。
     yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
-    // 扶桑型対空強化は1944年の姿として電探を描く（②は年代の表で1943年から）。
-    fuso_1944_bb: 1944 };
+    // 扶桑型対空強化は1944年の姿として電探を描く（②は1943年の21号装備に合わせ年代の表で1943年から。①改装前は描かない）。
+    fuso_1935_bb: null, fuso_1944_bb: 1944 };
   // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
   const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
   const RADAR_NEVER = new Set([
@@ -1133,7 +1133,7 @@
   function aaMountsSvg(p, x0, x1, deckY) {
     if (!p.aaMounts || p.kind === 'submarine') return '';
     const light = artDetail === 'light';
-    const n = light ? Math.min(p.aaMounts, 4) : p.aaMounts;
+    const n = light ? Math.min(p.aaMounts, p.role === 'BB' ? 6 : 4) : p.aaMounts; // 軽量描画でも対空強化戦艦（aaMounts 7〜8）を通常戦艦（4以下）と見分けられる上限（巡洋艦は要素予算のため4）
     const rnd = seedOf(`${p.classKey || p.layout}-aa`);
     let s = '';
     for (let i = 0; i < n; i++) {
