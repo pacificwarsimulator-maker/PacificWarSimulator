@@ -208,6 +208,107 @@ try {
     const r1935 = econ.startShipRefit(ship, 'aa_1944', base, { eraYear: 1935, factions: { JP: { unlockedTechs: [] } }, fleets: [] });
     check('1935年に1944年型改装は不可', !r1935.ok, JSON.stringify(r1935));
   }
+  // 米英主力艦の後期諸元と汎用対空改装の整合（2026-12-20）
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const classes = ships.SHIP_CLASSES;
+    const aaOf = (key, mods = []) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods }).aa;
+    const bothKeys = Object.entries(classes)
+      .filter(([, c]) => (c.refitOptions || []).includes('aa_1943') && (c.refitOptions || []).includes('aa_1944'))
+      .map(([k]) => k).sort();
+    const expectedBoth = ['arkansas_bb', 'brooklyn_cl', 'colorado_bb', 'lexington_cv', 'nc_bb',
+      'nevada_bb', 'newmexico_bb', 'neworleans_ca', 'newyork_bb', 'northampton_ca', 'pensacola_ca',
+      'pennsylvania_bb', 'portland_ca', 'sangamon_cve', 'southdakota_bb', 'st_louis_cl',
+      'tennessee_bb', 'wichita_ca', 'wyoming_bb', 'yorktown_cv'].sort();
+    const deadRefs = Object.entries(classes).flatMap(([k, c]) => (c.refitOptions || [])
+      .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+        && Number.isFinite(c.build?.minYear) && c.build.minYear >= ships.REFIT_PRESETS[rk].minYear)
+      .map((rk) => `${k}:${rk}`));
+    check('対空整合: 両方累積は基礎が早期姿の大型艦20艦級だけ・死んだ改装候補と潜水艦の汎用改装なし',
+      JSON.stringify(bothKeys) === JSON.stringify(expectedBoth) && deadRefs.length === 0
+      && Object.values(classes).filter((c) => c.role === 'SS')
+        .every((c) => !(c.refitOptions || []).some((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk))),
+      JSON.stringify({ bothKeys, deadRefs }));
+    check('対空整合: アイオワ・モンタナ・ボルチモア等は後期諸元のまま二重計上なし',
+      classes.iowa_bb.aa === 42 && classes.iowa_bb.refitOptions.length === 0
+      && classes.montana_bb.aa === 44 && classes.montana_bb.refitOptions.length === 0
+      && classes.baltimore_ca.aa === 28 && classes.baltimore_ca.refitOptions.length === 0
+      && classes.independence_cvl.aa === 22 && classes.independence_cvl.refitOptions.length === 0
+      && classes.oakland_cl.aa === 32 && classes.oakland_cl.refitOptions.length === 0
+      && classes.ise_hybrid_bb.refitOptions.length === 0
+      && classes.mogami_aviation_ca.refitOptions.length === 0);
+    check('対空整合: 米英主力艦は基礎を戻して改装で後期値へ到達する',
+      aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 42
+      && aaOf('southdakota_bb', ['aa_1943', 'aa_1944']) === 42
+      && aaOf('essex_cv', ['aa_1944']) === 40
+      && aaOf('lexington_cv', ['aa_1943', 'aa_1944']) === 32
+      && aaOf('pennsylvania_bb', ['aa_1943', 'aa_1944']) === 32
+      && aaOf('cleveland_cl', ['aa_1944']) === 32
+      && aaOf('atlanta_cl', ['aa_1943']) === 34
+      && aaOf('uk_king_george_v_bb', ['aa_1944']) === 36
+      && aaOf('uk_illustrious_cv', ['aa_1944']) === 34
+      && aaOf('uk_dido_cl', ['aa_1944']) === 34
+      && aaOf('uk_town_southampton_cl', ['aa_1944']) === 26);
+    check('対空整合: 小型艦・護衛空母・日本艦の累積は艦種別に逓減する',
+      aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
+      && aaOf('pt_boat', ['aa_1944']) === 10
+      && aaOf('lst_2', ['aa_1944']) === 12
+      && aaOf('taiyo_cve', ['aa_1944']) === 17
+      && aaOf('soryu_cv', ['aa_1944']) === 24
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 22
+      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 26
+      && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 21);
+    const fletcher = { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'] };
+    const fletcherStats = ships.getShipEffectiveStats(fletcher);
+    const kgvParts = ships.createShipParts('uk_king_george_v_bb', ['aa_1944']);
+    const kageroParts = ships.createShipParts('kagero_dd', ['aa_1944']);
+    check('対空整合: 区画名と兵装文面は陣営に合い、連合艦に25mm表記が残らない',
+      fletcher.parts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('40mm') && !p.label.includes('25mm'))
+      && fletcherStats.armament.mg.includes('40mm・20mm機銃増設')
+      && kgvParts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('ポンポン／ボフォース'))
+      && kageroParts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('25mm三連装機銃群増設')),
+      JSON.stringify([fletcher.parts, fletcherStats.armament, kgvParts, kageroParts]));
+    const richBase = { id: 'test_port', short: '検証港', owner: 'JP', portLv: 5, iron: 10000, cement: 10000, ammo: 10000 };
+    const quoteState = { eraYear: 1944, fleets: [], factions: {
+      JP: { unlockedTechs: ['jp_25mm_aa_net'] }, US: { unlockedTechs: ['us_bofors_oerlikon'] } } };
+    const qNc = econ.quoteShipRefit({ name: 'ノースカロライナ', classKey: 'nc_bb', mods: ['aa_1943'] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'US' });
+    const qKgv = econ.quoteShipRefit({ name: 'キング・ジョージ5世', classKey: 'uk_king_george_v_bb', mods: [] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'UK' });
+    const qKagero = econ.quoteShipRefit({ name: '陽炎', classKey: 'kagero_dd', mods: [] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'JP' });
+    check('対空整合: 見積もりは艦種別効果・累積・陣営に合う必須条件を表示する',
+      qNc.ok && qNc.effectText.includes('1943年型と合わせて対空+16')
+      && qKgv.ok && qKgv.requirements.some((r) => r.includes('本土での対空機銃増備'))
+      && !qKgv.requirements.some((r) => r.includes('25mm'))
+      && qKagero.ok && qKagero.effectText === '対空+6'
+      && qKagero.requirements.some((r) => r.includes('九六式25mm'))
+      && !qKagero.requirements.some((r) => r.includes('ボフォース')),
+      JSON.stringify([qNc, qKgv, qKagero]));
+    const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f', owner: 'US', ships: [
+        { name: 'アイオワ', classKey: 'iowa_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [],
+          refitJob: { presetKey: 'aa_1944', daysLeft: 5, baseId: 'yokosuka',
+            paidCost: { iron: 100, cement: 80, ammo: 80 }, paidSkilled: 0, paidBy: 'US' } },
+        { name: 'アトランタ', classKey: 'atlanta_cl', mods: ['aa_1943', 'aa_1944'], parts: [] },
+        { name: '蒼龍', classKey: 'soryu_cv', mods: ['aa_1943', 'aa_1944'], parts: [] },
+        { name: '呂35', classKey: 'ro35_ss', mods: ['aa_1944'], parts: [] },
+        { name: '伊1', classKey: 'kaidai_ss', mods: ['asw_upgrade'], parts: [] },
+        { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'],
+          parts: [{ id: 'sec_f', type: 'secGun', label: '25mm三連装機銃群', hp: 40 },
+            { id: 'sec_a', hp: 50 }] }
+      ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const ms = mig.fleets[0].ships;
+    check('対空整合: 旧セーブ移行は無効改装を除去・工事返還し、区画名を直して冪等',
+      ms[0].mods.length === 0 && !ms[0].refitJob && mig.bases[0].iron === 100
+      && JSON.stringify(ms[1].mods) === JSON.stringify(['aa_1943'])
+      && JSON.stringify(ms[2].mods) === JSON.stringify(['aa_1944'])
+      && ms[3].mods.length === 0 && ms[4].mods.length === 0
+      && ms[5].parts[0].label.includes('40mm') && !ms[5].parts[0].label.includes('25mm')
+      && ms[5].parts[1].label === undefined,
+      JSON.stringify([ms.map((s) => [s.classKey, s.mods]), mig.bases[0]]));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');

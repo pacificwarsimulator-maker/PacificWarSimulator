@@ -1195,21 +1195,39 @@
     migRebuildSnapshot(st, converted, 'fuso_bb', 'fuso_1944_bb');
     return st;
   }
-  // 後期焼き付け艦級（建造解禁年が改装プリセット年以降）は見積り・UIで
-  // aa_1943/aa_1944 が遮断されるため、旧セーブに残る施工済み・工事中も
-  // 除去／取消して二重計上を防ぐ（信濃・大鳳・雲龍のaa_1944除去の一般化）。
+  // 汎用対空・対潜改装の旧セーブ移行（2026-12-20）。
+  // 現在の艦級で施工できない改装（後期諸元へ吸収済み、両方累積の対象外、
+  // 潜水艦への対潜改装など）が施工済み・工事中なら除去／取消して
+  // 二重計上を防ぐ。工事取消は支払い記録があれば全額返還する。
+  // あわせて区画名を現在の艦級・改装・陣営に合わせて直し、連合艦に
+  // 「25mm三連装機銃群」が残らないようにする。冪等。
   function migrateLateAaMods(st) {
     if (!migObject(st)) return st;
-    const classes = global.SolomonShips?.SHIP_CLASSES || {};
+    const shipApi = global.SolomonShips;
+    const classes = shipApi?.SHIP_CLASSES || {};
+    const presets = shipApi?.REFIT_PRESETS || {};
     migEachShip(st, (sh, owner) => {
-      const buildMin = classes[sh.classKey]?.build?.minYear;
-      if (!Number.isFinite(buildMin)) return;
-      const strip = [];
-      if (buildMin >= 1943) strip.push('aa_1943');
-      if (buildMin >= 1944) strip.push('aa_1944');
-      if (!strip.length) return;
-      migStripMods(sh, strip);
-      if (strip.includes(migObject(sh.refitJob)?.presetKey)) migCancelRefitJob(st, sh, owner);
+      const cls = classes[sh.classKey];
+      if (!cls) return;
+      const allowed = new Set(cls.refitOptions || []);
+      const buildMin = cls.build?.minYear;
+      const strip = ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].filter((rk) => {
+        if (!allowed.has(rk)) return true;
+        return ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+          && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
+      });
+      if (strip.length) {
+        migStripMods(sh, strip);
+        if (strip.includes(migObject(sh.refitJob)?.presetKey)) migCancelRefitJob(st, sh, owner);
+      }
+      if (Array.isArray(sh.parts) && shipApi?.createShipParts) {
+        const mods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migArray(sh[k]));
+        const labels = new Map(shipApi.createShipParts(sh.classKey, mods)
+          .filter((p) => p.type === 'secGun').map((p) => [p.id, p.label]));
+        sh.parts.forEach((part) => {
+          if (migObject(part) && part.type === 'secGun' && labels.has(part.id)) part.label = labels.get(part.id);
+        });
+      }
     });
     return st;
   }

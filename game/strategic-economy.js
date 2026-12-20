@@ -1598,9 +1598,17 @@
     const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus)));
     const assistedByRepairShip = Boolean(arBonus.hasRepairShip && !preset.requiresDockyard);
     const reqTechs = preset.reqTech ? (Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech]) : [];
+    const ownerReqTechs = reqTechs.filter((tk) => ownerSide === 'JP' ? tk.startsWith('jp_')
+      : ownerSide === 'US' ? tk.startsWith('us_') : false);
+    const effectText = shipApi.getRefitEffectText?.(presetKey, sc, shipApi.getShipAppliedMods(ship)) || null;
     const requirements = [];
+    if (effectText) requirements.push(effectText);
     if (preset.minYear) requirements.push(`${preset.minYear}年以降`);
-    if (reqTechs.length) requirements.push(`技術「${reqTechs.map(refitTechName).join('」または「')}」`);
+    if (ownerReqTechs.length) requirements.push(`技術「${ownerReqTechs.map(refitTechName).join('」または「')}」`);
+    else if (reqTechs.length && !['JP', 'US'].includes(ownerSide)) {
+      requirements.push(presetKey === 'asw_upgrade' ? '本土での対潜兵装増備'
+        : presetKey === 'apd_transport' ? '本土での揚陸改装' : '本土での対空機銃増備');
+    }
     // 艦級が変わる大改装（工期180日以上）は新造と同じ船台を占有する
     const occupiesShipyard = Boolean(global.SolomonHistorical?.refitOccupiesShipyard?.(presetKey));
     if (preset.requiresDockyard) requirements.push('港湾Lv4以上の造船工廠必須（工作艦では代替不可・工期短縮なし）');
@@ -1611,7 +1619,7 @@
       requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯1隻まで`);
     }
     const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
-      ownerSide, assistedByRepairShip, requirements, targetKey, occupiesShipyard };
+      ownerSide, assistedByRepairShip, requirements, effectText, targetKey, occupiesShipyard };
     if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
     if (ship.refitJob) return fail(`${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。`, quote);
     if (ship.repairJob) return fail(`${ship.name}は現在修理ドックに入渠中です。`, quote);
@@ -1632,7 +1640,8 @@
       // 技術ツリーを持たない陣営（英蘭仏等）は年代到達で改装可能（本土改装の抽象化）
       const treeLess = !['JP', 'US'].includes(ownerSide);
       if (!treeLess && !reqTechs.some((tk) => (ownerState?.unlockedTechs || []).includes(tk))) {
-        return fail(`「${preset.label}」に必要な技術「${reqTechs.map(refitTechName).join('」または「')}」が未開発です。`, quote);
+        const shownTechs = ownerReqTechs.length ? ownerReqTechs : reqTechs;
+        return fail(`「${preset.label}」に必要な技術「${shownTechs.map(refitTechName).join('」または「')}」が未開発です。`, quote);
       }
     }
     if (preset.requiresDockyard && (!base.isDockyard || (base.portLv || 0) < 4)) {

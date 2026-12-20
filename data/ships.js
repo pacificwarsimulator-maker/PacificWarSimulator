@@ -103,7 +103,11 @@
 
   const SHIP_CLASSES = {};
   function registerShipClasses(mapObj) {
-    if (mapObj && typeof mapObj === 'object') Object.assign(SHIP_CLASSES, mapObj);
+    if (!mapObj || typeof mapObj !== 'object') return;
+    Object.entries(mapObj).forEach(([key, cls]) => {
+      if (cls && typeof cls === 'object') normalizeAaConsistency(key, cls);
+    });
+    Object.assign(SHIP_CLASSES, mapObj);
   }
 
   const REFIT_PRESETS = {
@@ -140,6 +144,230 @@
     ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
+  // 汎用対空改装の整合（2026-12-20）:
+  // 1943年型（+6）と1944年型（+10）は、大型艦では段階的な増備として
+  // 累積できる。ただし基礎諸元がすでに1942〜44年姿の艦や、小型艦へ
+  // 一律に積むと、アイオワ級42を上回るような二重計上になる。
+  // そのため (1) 効果は艦種別に逓減し、(2) 両方施工できるのは基礎が
+  // 早期姿で、史実の最終形まで大きな増分がある大型艦だけに限り、
+  // (3) 就役時から後期対空兵装を持つ艦級は基礎諸元へ寄せて改装を外す。
+  const AA_REFIT_DELTA_BY_ROLE = {
+    aa_1943: { BB: 6, CV: 6, CA: 6, CL: 6, CVL: 4, CVE: 4, CS: 4, AV: 4, AS: 3, AR: 3, AO: 3, AF: 3, LSV: 4, AMC: 4, APD: 3, DD: 4, DE: 3, PB: 2, TP: 2, SS: 0 },
+    aa_1944: { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, CS: 7, AV: 6, AS: 5, AR: 5, AO: 5, AF: 5, LSV: 7, AMC: 7, APD: 5, DD: 6, DE: 5, PB: 4, TP: 4, SS: 0 },
+    aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3 }
+  };
+  // 1943年型と1944年型の両方を施工できる艦級。いずれも基礎諸元を
+  // 就役時／解禁時相当へ戻し、到達値が既存序列（アイオワ42・
+  // ミッドウェイ44・大和③38・扶桑③26）を超えないものだけを残す。
+  const AA_BOTH_ALLOWED = new Set([
+    'pennsylvania_bb', 'newmexico_bb', 'colorado_bb', 'nevada_bb', 'tennessee_bb',
+    'newyork_bb', 'arkansas_bb', 'wyoming_bb', 'nc_bb', 'southdakota_bb',
+    'lexington_cv', 'yorktown_cv', 'pensacola_ca', 'northampton_ca', 'portland_ca',
+    'neworleans_ca', 'wichita_ca', 'brooklyn_cl', 'st_louis_cl', 'sangamon_cve'
+  ]);
+  // 基礎諸元・兵装文面・改装可否の是正表。派生艦級が基底から継承した
+  // 後期諸元や死んだ改装候補も、登録時にここで最終形へ揃える。
+  const AA_CONSISTENCY_OVERRIDES = {
+    // 日本: 両方累積の解消、後期姿の分離艦級、護衛空母・水母・特殊船の基礎是正
+    hiyo_cv: { aa: 14 },
+    taiyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
+    kaiyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
+    shinyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
+    unyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
+    chuyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
+    tachibana_dd: { armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数' } },
+    agano_cl: { aa: 14, refitOptions: ['aa_1943', 'asw_upgrade'] },
+    oyodo_cl: { aa: 18, refitOptions: ['aa_1943', 'asw_upgrade'] },
+    shimakaze_dd: { aa: 12, armament: { main: '12.7cm連装砲×3基(6門)', aaGun: '主砲兼対空（限定的）', mg: '25mm連装機銃×2基(4挺)・13mm機銃' } },
+    matsu_dd: { aa: 14, armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数' } },
+    ise_hybrid_bb: { refitOptions: [] },
+    mogami_aviation_ca: { refitOptions: [] },
+    chitose_cs: { aa: 10 }, mizuho_cs: { aa: 10 }, nisshin_cs: { aa: 10 },
+    lsv_akitsumaru: { aa: 10 }, lsv_nigitsumaru: { aa: 10 },
+    akitsushima_av: { weaponLabels: { sec_p: '12.7cm連装高角砲・40mm機銃', sec_s: '12.7cm連装高角砲・40mm機銃' } },
+    hayasui_ao: { refitOptions: [] },
+    // 米国主力艦・空母・巡洋艦: 基礎を就役時へ戻し、改装で後期値へ到達させる
+    lexington_cv: { aa: 16, refitOptions: ['aa_1943', 'aa_1944'],
+      note: '巡洋戦艦から改装された大型正規空母。高速力と大きな搭載機数を持つ米海軍初期の主力空母。',
+      armament: { aaGun: '12.7cm単装高角砲×12基(12門)', mg: '28mm四連装×4・12.7mm機銃' } },
+    yorktown_cv: { aa: 16, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
+    wasp_cv: { aa: 16, refitOptions: ['aa_1944'], armament: { mg: '28mm四連装×4・12.7mm機銃' } },
+    ranger_cv: { refitOptions: ['aa_1944'] },
+    essex_cv: { aa: 30, armament: { mg: '40mm四連装×8基(32門)・20mm×46挺' } },
+    midway_cv: { armament: { mg: '40mm四連装×21基(84門)・20mm連装×28基(56挺)' } },
+    langley_cvl: { armament: { main: '7.6cm単装高角砲×4門', aaGun: '主砲兼対空両用(4門)', mg: '12.7mm機銃' } },
+    independence_cvl: { aa: 22, refitOptions: [],
+      armament: { main: 'なし', aaGun: '40mm連装・単装機銃', mg: '20mm機銃×22挺' } },
+    saipan_cvl: { armament: { main: 'なし', aaGun: '40mm四連装・連装機銃', mg: '20mm機銃' } },
+    casablanca_cve: { refitOptions: ['aa_1943'],
+      armament: { main: '12.7cm単装両用砲×1基(1門)', aaGun: '主砲兼対空両用(1門)', mg: '40mm連装×4基(8門)・20mm×12挺' } },
+    commencement_bay_cve: { aa: 20, refitOptions: [],
+      armament: { main: '12.7cm連装両用砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '40mm四連装×3基・連装×12基・20mm機銃' } },
+    bogue_cve: { aa: 10 }, charger_cve: { aa: 10 }, long_island_cve: { aa: 10 },
+    sangamon_cve: { aa: 10 },
+    nc_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { mg: '28mm四連装×4・12.7mm機銃' } },
+    southdakota_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '12.7cm連装両用砲×8基(16門)', mg: '28mm四連装・12.7mm機銃' } },
+    iowa_bb: { refitOptions: [] },
+    montana_bb: { refitOptions: [],
+      armament: { aaGun: '12.7cm連装両用砲×10基(20門)', mg: '40mm四連装・20mm機銃' } },
+    pennsylvania_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
+    newmexico_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
+    colorado_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
+    nevada_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
+    tennessee_bb: { refitOptions: ['aa_1943', 'aa_1944'] },
+    newyork_bb: { aa: 14, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '7.6cm単装高角砲', mg: '12.7mm機銃' } },
+    arkansas_bb: { aa: 14, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '7.6cm単装高角砲', mg: '12.7mm機銃' } },
+    wyoming_bb: { aa: 12, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '7.6cm単装高角砲', mg: '12.7mm機銃' } },
+    pensacola_ca: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '12.7cm単装高角砲×4基(4門)', mg: '12.7mm機銃' } },
+    northampton_ca: { aa: 10,
+      armament: { aaGun: '12.7cm単装高角砲×4基(4門)', mg: '12.7mm機銃' } },
+    portland_ca: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '12.7cm単装高角砲×4基(4門)', mg: '12.7mm機銃' } },
+    neworleans_ca: { aa: 12, refitOptions: ['aa_1943', 'aa_1944'],
+      armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
+    wichita_ca: { aa: 12,
+      armament: { aaGun: '12.7cm単装両用砲×8基(8門)', mg: '12.7mm機銃' } },
+    baltimore_ca: { aa: 28, refitOptions: [],
+      armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm四連装×12基(48門)・20mm機銃' } },
+    brooklyn_cl: { aa: 12,
+      armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
+    st_louis_cl: { aa: 14, airRadarNm: 45,
+      armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
+    atlanta_cl: { refitOptions: ['aa_1943'] },
+    cleveland_cl: { aa: 22, refitOptions: ['aa_1944'],
+      armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm機銃・20mm機銃' } },
+    oakland_cl: { refitOptions: [] },
+    omaha_cl: { refitOptions: ['aa_1944'], armament: { aaGun: '7.6cm単装高角砲×4門' } },
+    mount_mckinley_agc: { refitOptions: [] },
+    mahan_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
+    sims_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
+    gleaves_dd: { armament: { aaGun: '主砲兼対空両用', mg: '12.7mm機銃' } },
+    allen_sumner_dd: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
+    gearing_dd: { armament: { aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
+    oregon_city_ca: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm四連装・20mm機銃' } },
+    fargo_cl: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm・20mm機銃' } },
+    sargo_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    tambor_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    gar_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    porpoise_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    salmon_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    porter_dd: { armament: { mg: '12.7mm機銃' } },
+    summers_dd: { armament: { mg: '12.7mm機銃' } },
+    farragut_dd: { armament: { mg: '12.7mm機銃' } },
+    gridley_dd: { armament: { mg: '12.7mm機銃' } },
+    benham_dd: { armament: { mg: '12.7mm機銃' } },
+    bagley_dd: { armament: { mg: '12.7mm機銃' } },
+    benson_dd: { armament: { mg: '12.7mm機銃' } },
+    vestal_ar: { armament: { mg: '12.7mm機銃' } },
+    holland_as: { armament: { mg: '12.7mm機銃' } },
+    dobbin_ad: { armament: { mg: '12.7mm機銃' } },
+    wright_av: { armament: { mg: '12.7mm機銃' } },
+    neches_ao: { armament: { mg: '12.7mm機銃' } },
+    dixie_ad: { armament: { mg: '20mm機銃' } },
+    barnegat_avp: { aa: 12, armament: { mg: '20mm機銃' } },
+    // 英・豪・仏・蘭: 配備時点の姿へ基礎を戻し、1944年型で後期値へ進める
+    uk_king_george_v_bb: { aa: 26, armament: { mg: '40mm八連装ポンポン・20mm機銃' } },
+    uk_queen_elizabeth_bb: { aa: 21, surfaceRadarNm: 10, airRadarNm: 35,
+      armament: { aaGun: '11.4cm連装高角砲・ポンポン砲', mg: '20mm機銃' } },
+    uk_renown_bc: { aa: 18,
+      armament: { aaGun: '11.4cm連装高角砲×10基(20門)・八連装ポンポン×3基', mg: '12.7mm機銃' } },
+    uk_revenge_bb: { aa: 14, armament: { mg: '12.7mm・20mm機銃' } },
+    uk_nelson_bb: { armament: { aaGun: '12cm単装高角砲・40mmボフォース四連装×4基', mg: '20mm機銃×61挺' } },
+    uk_illustrious_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
+    uk_indomitable_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
+    uk_dido_cl: { aa: 24, surfaceRadarNm: 16, airRadarNm: 50 },
+    uk_town_southampton_cl: { aa: 16, surfaceRadarNm: 10, airRadarNm: 35,
+      armament: { mg: '12.7mm機銃' } },
+    uk_county_london_ca: { aa: 12, surfaceRadarNm: 0, airRadarNm: 0,
+      armament: { aaGun: '10.2cm単装高角砲・ポンポン砲', mg: '12.7mm機銃' } },
+    uk_hawkins_ca: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃' } },
+    uk_emerald_cl: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃' } },
+    uk_dragonfly_gunboat: { surfaceRadarNm: 0, airRadarNm: 0 },
+    uk_attacker_cve: { refitOptions: [] },
+    uk_op_dd: { refitOptions: [] },
+    uk_qr_dd: { refitOptions: [] },
+    uk_river_ff: { refitOptions: [] },
+    au_leander_cl: { aa: 11, surfaceRadarNm: 0, airRadarNm: 0 },
+    au_n_dd: { aa: 12, surfaceRadarNm: 12, airRadarNm: 35,
+      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm単装高角砲・四連装ポンポン', mg: '20mm機銃' } },
+    au_tribal_dd: { aa: 14, surfaceRadarNm: 14, airRadarNm: 40,
+      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm連装高角砲・四連装ポンポン', mg: '20mm機銃' } },
+    elan_aviso: { aa: 7 }
+  };
+  function normalizeAaConsistency(key, cls) {
+    const override = AA_CONSISTENCY_OVERRIDES[key];
+    if (override) {
+      Object.entries(override).forEach(([field, value]) => {
+        if (field === 'armament' || field === 'weaponLabels') cls[field] = { ...(cls[field] || {}), ...value };
+        else if (field === 'refitOptions') cls.refitOptions = [...value];
+        else cls[field] = value;
+      });
+    }
+    const buildMin = cls.build?.minYear;
+    let refs = [...(cls.refitOptions || [])];
+    // 建造解禁年が改装年以降の艦級は、諸元へ後期兵装が入っているため
+    // 見積りで遮断される死んだ候補を残さない（信濃・大鳳・雲龍の前例）。
+    refs = refs.filter((rk) => !(['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+      && Number.isFinite(buildMin) && buildMin >= (REFIT_PRESETS[rk]?.minYear || 0)));
+    // 潜水艦へ対空・対潜の汎用改装を付けると、対潜値まで生えて意味が通らない。
+    if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
+    // 両方累積は許可艦級だけ。それ以外は1944年型だけを残す。
+    if (refs.includes('aa_1943') && refs.includes('aa_1944') && !AA_BOTH_ALLOWED.has(key)) {
+      refs = refs.filter((rk) => rk !== 'aa_1943');
+    }
+    cls.refitOptions = [...new Set(refs)];
+    return cls;
+  }
+  function getRefitAaDelta(presetKey, shipClass) {
+    const preset = REFIT_PRESETS[presetKey];
+    if (!preset) return 0;
+    const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
+    const role = cls?.role || '';
+    if (presetKey === 'asw_upgrade') return role === 'SS' ? 0 : (['DD', 'DE', 'PB'].includes(role) ? 1 : 2);
+    const byRole = AA_REFIT_DELTA_BY_ROLE[presetKey];
+    if (byRole && Object.prototype.hasOwnProperty.call(byRole, role)) return byRole[role];
+    return preset.deltaAa || 0;
+  }
+  function getRefitEffectText(presetKey, shipClass, appliedMods = []) {
+    const delta = getRefitAaDelta(presetKey, shipClass);
+    if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
+      const otherKey = presetKey === 'aa_1943' ? 'aa_1944' : 'aa_1943';
+      const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
+      return otherDelta ? `対空+${delta}（1943年型と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
+    }
+    if (presetKey === 'asw_upgrade') return `対潜+8・対空+${delta}`;
+    if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
+    if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
+    return null;
+  }
+  function aaModLabel(owner, presetKey) {
+    if (presetKey === 'aa_defense') {
+      if (owner === 'JP') return '25mm連装機銃増設';
+      if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃増設';
+      return '20mm機銃増設';
+    }
+    if (owner === 'JP') return presetKey === 'aa_1944' ? '25mm三連装機銃群増設' : '25mm三連装機銃増設';
+    if (owner === 'UK' || owner === 'AU') return 'ポンポン／ボフォース・20mm機銃増設';
+    if (owner === 'FR' || owner === 'NL') return 'ボフォース40mm・20mm機銃増設';
+    return '40mm・20mm機銃増設';
+  }
+  function secGunLabelForClass(base, mods, originalLabel) {
+    const applied = modArray(mods);
+    const conversion = applied.find((mk) => REFIT_PRESETS[mk]?.convertMap && REFIT_PRESETS[mk]?.secGunLabel);
+    if (conversion) return REFIT_PRESETS[conversion].secGunLabel;
+    const generic = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => applied.includes(mk));
+    if (!generic) return originalLabel;
+    const label = aaModLabel(base?.owner, generic);
+    return originalLabel.includes(label) ? originalLabel : `${originalLabel}＋${label}`;
+  }
+
   const modArray = (v) => (Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []));
   const getShipAppliedMods = (ship) => Array.from(new Set([...modArray(ship?.mods), ...modArray(ship?.refits), ...modArray(ship?.fieldMods)]));
 
@@ -160,9 +388,13 @@
 
   function createShipParts(classKey, mods = []) {
     const base = SHIP_CLASSES[classKey], tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
-    const wLabels = base?.weaponLabels || {}, refitSec = modArray(mods).map((mk) => REFIT_PRESETS[mk]?.secGunLabel).find(Boolean);
+    const wLabels = base?.weaponLabels || {};
     const armorScale = CLASS_ARMOR_SCALE[classKey] || 1.0;
-    return tpl.map(([id, fallback, type, pos, side, armor]) => ({ id, label: type === 'secGun' && refitSec ? refitSec : (wLabels[id] || fallback), type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false }));
+    return tpl.map(([id, fallback, type, pos, side, armor]) => {
+      const originalLabel = wLabels[id] || fallback;
+      return { id, label: type === 'secGun' ? secGunLabelForClass(base, mods, originalLabel) : originalLabel,
+        type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false };
+    });
   }
 
   function ensureShipState(ship) {
@@ -248,11 +480,11 @@
     fDef('jp_sub_i25', '伊25潜水艦（先遣支隊・南方哨戒）', '伊25潜', 'JP', 'SS', 'double_column', -12.20, 164.30, 'cruise', true, 900, 1000, 4, 1.6,
       [s('伊25', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('us_tf11', '第11任務部隊（TF11・サラトガ基幹）', 'TF11', 'US', 'CV', 'ring', -9.35, 163.20, 'cruise', true, 2200, 2600, 16, 1.8,
-      [s('サラトガ', 'lexington_cv', [], { airUnits: { f4f_4: 31, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca'), s('ニューオーリンズ', 'neworleans_ca'), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
+      [s('サラトガ', 'lexington_cv', ['aa_1943'], { airUnits: { f4f_4: 31, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1943']), s('ニューオーリンズ', 'neworleans_ca', ['aa_1943']), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
     fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', false, 2300, 2700, 17, 1.8,
-      [s('エンタープライズ', 'yorktown_cv', [], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb'), s('ポートランド', 'portland_ca'), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
+      [s('エンタープライズ', 'yorktown_cv', ['aa_1943'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1943']), s('ポートランド', 'portland_ca', ['aa_1943']), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
-      [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca'), s('ソルトレイクシティ', 'pensacola_ca'), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スターット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
+      [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1943']), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1943']), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スターット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
       { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.55, 168.00]], withdrawDest: 'エファテ・ヌメア方面' }),
     fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', false, 800, 1000, 7, 1.8,
       [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]),
@@ -462,7 +694,7 @@
       const m = REFIT_PRESETS[mk]; if (!m) return;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      aa += m.deltaAa || 0; asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
+      aa += getRefitAaDelta(mk, base); asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
       dGunPower += m.deltaGunPower || 0; dGunPen += m.deltaGunPen || 0;
     });
     landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));
@@ -543,9 +775,12 @@
     const rawAirRadar = ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0;
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
+    const genericAaMod = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => mods.includes(mk));
+    const mgWithRefit = genericAaMod && !String(baseArm.mg || '').includes('機銃増設')
+      ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod)}` : baseArm.mg;
     const armament = {
       ...baseArm,
-      mg: mods.includes('aa_1944') || mods.includes('aa_1943') ? `${baseArm.mg}＋機銃増設` : baseArm.mg,
+      mg: mgWithRefit,
       depthCharge: mods.includes('asw_upgrade') ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`) : baseArm.depthCharge
     };
 
@@ -1583,7 +1818,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, AUX_LABELS,
-    getShipAppliedMods, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    getShipAppliedMods, getRefitAaDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };
