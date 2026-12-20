@@ -178,6 +178,18 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
     }
 
+    // 海戦判断待ちのロック: 参加艦隊・参加基地の編成・位置・補給・即時解決を
+    // 判断前に変えられないようにする（閉じて戦況確認と任務・姿勢・航路等の
+    // 命令見直しは可能。2026-12-20監査）
+    const pendingPlayerEncounters = () => (strategicState.pendingEncounters || []).filter((e) => e.involvesPlayer);
+    const encounterFleetLocked = (id) => pendingPlayerEncounters().some((e) => (e.fleetIds || []).includes(id));
+    const encounterBaseLocked = (id) => pendingPlayerEncounters().some((e) => (e.baseIds || []).includes(id));
+    const encounterLockBlocks = (label, fleetIds = [], baseIds = []) => {
+      const locked = fleetIds.filter(Boolean).some(encounterFleetLocked) || baseIds.filter(Boolean).some(encounterBaseLocked);
+      if (locked) addStratLog(`海戦の指揮方針を決めるまで、${label}はできません（参加部隊の編成・位置・戦力を判断前に変えられないため）。`, 'combat');
+      return locked;
+    };
+
     // 読込直後・帰還直後に判断待ち／最終判定モーダルを表示する
     function showPendingDecisionOrJudgment() {
       if (!hasActiveSession) return;
@@ -196,15 +208,22 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }).join('');
       bindAll($('scenario-list-container'), 'data-sc-id', (id, el) => { if (el.dataset.scDis !== '1') { chosenScenarioId = id; renderScenarioCards(); } });
       if ($('btn-return-active-game')) $('btn-return-active-game').style.display = hasActiveSession ? 'block' : 'none';
+      // 戦術戦闘の途中保存があれば再開導線を出す（黙って消えたり残ったりしないように）
+      const hasMidBattle = Boolean(cui.storageGet('pacificwar_tactical_handoff'))
+        && !(cui.storageGet('pacificwar_tactical_result') && cui.storageGet('pacificwar_strategic_backup'));
+      if ($('btn-resume-tactical')) $('btn-resume-tactical').style.display = hasMidBattle ? 'block' : 'none';
+      if ($('btn-discard-tactical')) $('btn-discard-tactical').style.display = hasMidBattle ? 'block' : 'none';
     }
 
     function renderLoadPane() {
-      // 保存（圧縮）完了前に開かれたら完了を待ってから描く。保留が無ければ同期描画。
-      if (cui.hasPendingStorageWrites()) { cui.whenStorageWritesSettled().then(() => renderLoadPane()); return; }
       const slots = [
         { key: 'pacificwar_strategic_save', label: '手動セーブ', kind: 'strategic-save' },
         { key: 'pacificwar_strategic_autosave', label: 'オートセーブ（5ターンごと・画面を離れる時）', kind: 'strategic-autosave' }
       ];
+      // セーブ枠の保存（圧縮）完了前に開かれたら完了を待ってから描く。
+      // 戦術途中保存など無関係な書き込みでは待たない。保留が無ければ同期描画。
+      const slotKeys = slots.map((s) => s.key);
+      if (cui.hasPendingStorageWrites(slotKeys)) { cui.whenStorageWritesSettled(slotKeys).then(() => renderLoadPane()); return; }
       const cardHtml = (slot, slotIdx, info) => {
         const num = (v) => Number.isFinite(v) ? v : 0;
         const dInfo = world.getStrategicDateInfo(num(info.currentTurn) || 1, 3), side = info.playerSide || 'JP';
@@ -235,15 +254,32 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }).join('');
       $('load-slot-container').innerHTML = cards;
       bindAll($('load-slot-container'), 'data-load-slot', (idx) => {
-        if (loadInProgress || tacticalReturnInProgress) return;
+        if (loadInProgress || tacticalReturnInProgress || ui.isEncounterActionInProgress?.()) return;
         const applyLoaded = (text) => {
-          const parsed = deserializeSave(text);
-          const dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3);
-          strategicState = parsed; hydrateStrategicState(strategicState, false); hasActiveSession = true;
-          startScreen.classList.add('hidden');
-          addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
-          resize();
-          showPendingDecisionOrJudgment();
+          const prevState = strategicState, prevRngState = window.SolomonRng?.getState?.();
+          try {
+            const parsed = deserializeSave(text);
+            const dInfo = world.getStrategicDateInfo(parsed.currentTurn || 1, 3);
+            strategicState = parsed; hydrateStrategicState(strategicState, false); hasActiveSession = true;
+            startScreen.classList.add('hidden');
+            addStratLog(`セーブデータから作戦を再開しました（${dInfo.dateText}）。`, 'tech');
+            resize();
+          } catch (e) {
+            // 読込失敗で現行ゲームと乱数列を壊さない
+            strategicState = prevState;
+            if (Number.isFinite(prevRngState)) window.SolomonRng?.setState?.(prevRngState);
+            throw e;
+          }
+          // 読込を選んだ時点で、残留した戦術戦闘・帰還保持分は破棄する
+          // （次回起動で古い結果が再適用され進行が巻き戻るのを防ぐ）
+          appliedTacticalReturnKeys = null;
+          cui.removeStoredPayload('pacificwar_tactical_handoff');
+          cui.removeStoredPayload('pacificwar_strategic_backup');
+          cui.removeStoredPayload('pacificwar_tactical_result');
+          const hasDecision = strategicState.historical?.judgmentPendingModal
+            || (strategicState.historical?.pendingDecisions || []).length > 0;
+          if (!hasDecision && pendingPlayerEncounters().length > 0) ui.openEncounterModal(pendingPlayerEncounters()[0], getUiCtx());
+          else showPendingDecisionOrJudgment();
         };
         const raw = cui.storageGet(slots[Number(idx)].key);
         const rawHeader = cui.parseStoredHeader(raw);
@@ -288,7 +324,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
 
     $('btn-start-new-game').onclick = async () => {
-      if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress) return; // 解凍中・戦術帰還の適用中は新規開始で上書きしない
+      if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
       if (chosenScenarioId === 'short_1942_08_24') {
         newGameStartInProgress = true;
         try {
@@ -296,7 +332,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           // （保存キュー待ちの削除が遷移で中断され、古い戦闘へ入らないように）
           await Promise.all([
             cui.removeStoredPayload('pacificwar_tactical_handoff'),
-            cui.removeStoredPayload('pacificwar_strategic_backup')
+            cui.removeStoredPayload('pacificwar_strategic_backup'),
+            cui.removeStoredPayload('pacificwar_tactical_result')
           ]);
           cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
           window.location.href = './index.html';
@@ -305,6 +342,12 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }
       strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
       hydrateStrategicState(strategicState, false);
+      // 新規開始は前ゲームの乱数列を引き継がず、残留した戦術戦闘・帰還保持分も破棄する
+      if (Number.isFinite(strategicState.rngSeed)) window.SolomonRng?.setSeed?.((strategicState.rngSeed + (strategicState.currentTurn || 1) * 7919) >>> 0);
+      appliedTacticalReturnKeys = null;
+      cui.removeStoredPayload('pacificwar_tactical_handoff');
+      cui.removeStoredPayload('pacificwar_strategic_backup');
+      cui.removeStoredPayload('pacificwar_tactical_result');
       hasActiveSession = true;
       startScreen.classList.add('hidden');
       addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'event');
@@ -317,6 +360,17 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       startScreen.classList.add('hidden'); resize();
     };
     $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
+    if ($('btn-resume-tactical')) $('btn-resume-tactical').onclick = () => { if (ui.isEncounterActionInProgress?.()) return; window.location.href = './index.html'; };
+    if ($('btn-discard-tactical')) $('btn-discard-tactical').onclick = async () => {
+      if (ui.isEncounterActionInProgress?.()) return;
+      await Promise.all([
+        cui.removeStoredPayload('pacificwar_tactical_handoff'),
+        cui.removeStoredPayload('pacificwar_strategic_backup'),
+        cui.removeStoredPayload('pacificwar_tactical_result')
+      ]);
+      cui.sessionStorageRemove('pacificwar_short_scenario_start');
+      renderScenarioCards();
+    };
 
     // 戦術帰還: バックアップ（圧縮封筒可）と結果を解凍して適用し、オートセーブへ書く。
     // 手動セーブは上書きしない。オートセーブに失敗したら結果・バックアップを残し、
@@ -338,6 +392,9 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           hydrateStrategicState(strategicState, true);
           const parsedRes = JSON.parse(resultDecoded.text);
           returnedBattleReport = { outcome: parsedRes.outcome, syncInfo: api.applyTacticalOutcomeToStrategic(strategicState, parsedRes.tacticalState) };
+          // 戦術戦闘で進んだ乱数列の続きから戦略側も進める
+          // （バックアップ時点の乱数列を再利用しない。2026-12-20）
+          window.SolomonRng?.setState?.(parsedRes.tacticalState?.rngState); // 文字列形式も受理し、異常値は現状態を壊さない
           returnApplied = true;
           hasActiveSession = true;
           let autoRes;
@@ -453,12 +510,13 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       return h;
     }
     function bindAirPanel(det, sourceType, unit) {
-      bindAll(det, 'data-air-silence', () => { unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); refreshAirPanel(); });
+      bindAll(det, 'data-air-silence', () => { if (encounterLockBlocks('無線封止の切替', sourceType === 'fleet' ? [unit.id] : [], sourceType === 'base' ? [unit.id] : [])) return; unit.radioSilence = unit.radioSilence === false; addStratLog(`${unit.short}: 無線封止を${unit.radioSilence ? '開始' : '解除'}しました。`); refreshAirPanel(); });
       bindAll(det, 'data-air-cap', (v) => { addStratLog(window.SolomonAirPanel.applyCapRatio(airApi, sourceType, unit, v, 'に変更。')); refreshAirPanel(); });
-      bindAll(det, 'data-air-rearm', () => { const r = window.SolomonAirPanel.startRearm(airApi, sourceType, unit); if (!r.ok) return addStratLog(r.log, 'combat'); addStratLog(r.log); refreshAirPanel(); });
+      bindAll(det, 'data-air-rearm', () => { if (encounterLockBlocks('兵装転換', sourceType === 'fleet' ? [unit.id] : [], sourceType === 'base' ? [unit.id] : [])) return; const r = window.SolomonAirPanel.startRearm(airApi, sourceType, unit); if (!r.ok) return addStratLog(r.log, 'combat'); addStratLog(r.log); refreshAirPanel(); });
       bindAll(det, 'data-air-mode', (m) => { airOrderMode = airOrderMode === m ? null : m; routeAssignMode = false; refreshAirPanel(); });
       window.SolomonAirPanel.bindReconControls({ root: det, bindAll, reconParams, refresh: refreshAirPanel, variant: 'strategic', capAl: airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions) });
       bindAll(det, 'data-rc-launch', () => {
+        if (encounterLockBlocks('偵察発進', sourceType === 'fleet' ? [unit.id] : [], sourceType === 'base' ? [unit.id] : [])) return;
         if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
         const res = airApi.launchReconSector(sourceType, unit, reconParams, 'day', strategicState.factions);
         if (!res.ok) return addStratLog(`【警告】偵察発進不可: ${res.reason}`, 'combat');
@@ -482,8 +540,9 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       bindAll(det, 'data-so-target', (v) => { soDraft.targetBaseId = v; refreshAirPanel(); });
       bindAll(det, 'data-so-mode', (v) => { soDraft.baseTargetMode = v; refreshAirPanel(); });
       bindAll(det, 'data-so-loss', (v) => { soDraft.maxLossPct = Number(v); refreshAirPanel(); });
-      bindAll(det, 'data-so-clear', () => { soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); refreshAirPanel(); });
+      bindAll(det, 'data-so-clear', () => { if (encounterLockBlocks('常設命令の解除', sourceType === 'fleet' ? [unit.id] : [], sourceType === 'base' ? [unit.id] : [])) return; soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, null); addStratLog(`${unit.short}: 常設命令を解除しました。`); refreshAirPanel(); });
       bindAll(det, 'data-so-set', () => {
+        if (encounterLockBlocks('常設命令の設定', sourceType === 'fleet' ? [unit.id] : [], sourceType === 'base' ? [unit.id] : [])) return;
         if (soDraft.mission === 'baseStrike' && !soDraft.targetBaseId) return addStratLog('【警告】敵基地空爆の目標基地を選んでください。', 'combat');
         soEditing = false; window.SolomonAirStandingOrders?.setStandingOrder(unit, { ...soDraft });
         addStratLog(`【常設命令設定】${unit.short}: ${window.SolomonAirStandingOrders.describeOrder(unit, strategicState)}`, 'recon');
@@ -688,27 +747,27 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);
-      if ($('btn-ground-move')) $('btn-ground-move').onclick = () => window.SolomonTacticalBattle.openGroundMove(b, strategicState, renderDetailPanel);
-      if ($('btn-fortify')) $('btn-fortify').onclick = () => { const fc = fortCost; if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.floor(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
-      if ($('btn-mine')) $('btn-mine').onclick = () => { if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.floor(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
+      if ($('btn-ground-move')) $('btn-ground-move').onclick = () => { if (encounterLockBlocks('行軍開始', [], [b.id])) return; window.SolomonTacticalBattle.openGroundMove(b, strategicState, renderDetailPanel); };
+      if ($('btn-fortify')) $('btn-fortify').onclick = () => { if (encounterLockBlocks('要塞化', [], [b.id])) return; const fc = fortCost; if ((b.cement||0) < fc || (b.fortLevel||0) >= 5) { addStratLog((b.fortLevel||0) >= 5 ? '要塞度は最大Lv5です。' : `セメント不足で要塞化できません（必要${fc}・現在${Math.floor(b.cement||0)}）。`,'combat'); return; } b.cement -= fc; b.fortLevel = Math.min(5,(b.fortLevel||0)+1); b.fortIntegrity = 100; addStratLog(`【要塞化】${b.short}の要塞度がLv${b.fortLevel}になった。`); renderDetailPanel(); };
+      if ($('btn-mine')) $('btn-mine').onclick = () => { if (encounterLockBlocks('地雷敷設', [], [b.id])) return; if ((b.ammo||0) < 30 || (b.minefields||0) >= 10) { addStratLog((b.minefields||0) >= 10 ? '地雷原は最大10区画です。' : `弾薬不足で地雷敷設できません（必要30・現在${Math.floor(b.ammo||0)}）。`,'combat'); return; } b.ammo -= 30; b.minefields = Math.min(10,(b.minefields||0)+1); addStratLog(`【地雷敷設】${b.short}周辺に地雷原を敷設（計${b.minefields}区画）。`); renderDetailPanel(); };
       if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
-      bindAll(det,'data-form-unit',async(cat)=>{const withSupport=cat==='infantry_division_support';const realCat=withSupport?'infantry_division':cat;const baseTpl=window.SolomonHistorical.allFormationTemplates()[realCat];if(!baseTpl)return;const sup=withSupport?window.SolomonHistorical.divisionSupportCost():{manpower:0,skilled:0,extraDays:0};const t={...baseTpl,label:withSupport?'歩兵師団（支援付属）':baseTpl.label,manpower:baseTpl.manpower+sup.manpower,days:baseTpl.days+sup.extraDays};const skilled=Math.round(baseTpl.manpower*(baseTpl.skilledFrac??window.SolomonHistorical?.SUPPORT_TEMPLATES?.[realCat]?.skilledFrac??0.1))+sup.skilled;if(!await window.confirmDialog(`${t.label}を編成しますか？人的資源${t.manpower}名・熟練工${skilled}名を消費し、装備は備蓄在庫から引き当てます（不足分は充足率が下がります）。訓練に約${t.days}日かかります。${withSupport?'完成時に工兵・偵察・通信・衛生の付属部隊（計1000名）も配備されます。':''}`))return;const r=window.SolomonHistorical.startUnitFormation(strategicState,b.id,realCat,{withSupport},playerSide);addStratLog(r.ok?`【部隊編成】${r.job.label}を開始（残${r.job.daysLeft}日・装備充足${Math.round((r.job.equipmentFill??1)*100)}%）。`:`編成不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-disband-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const dchk=window.SolomonHistorical.canDisbandGroundUnit(strategicState,b.id,uid);if(!dchk.ok){addStratLog(`解散不可: ${dchk.reason}`,'combat');updateAll();return;}const rates=window.SolomonHistorical.disbandRefundRates(u);const skilledEst=u.formedViaFormation?Math.round((u.skilledInvested||0)*rates.skilledRate):0;if(!await window.confirmDialog(`${u.name}（${u.manpower}名・組織率${Math.round(u.orgPct??100)}%）を解散しますか？人的資源の約${Math.round(rates.manpowerRate*100)}%（約${Math.round(u.manpower*rates.manpowerRate)}名）${skilledEst?`と熟練工約${skilledEst}名（投資分の約${Math.round(rates.skilledRate*100)}%）`:''}と装備の約${Math.round(rates.equipmentRate*100)}%が返還されます（動員上限に達していると一部は切り捨てられます）。組織率が低い部隊ほど返還率は下がります。`))return;const r=window.SolomonHistorical.disbandGroundUnit(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊解散】${r.summary}`:`解散不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-merge-unit',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const chk=window.SolomonHistorical.canMergeGroundUnits(strategicState,b.id,uid);if(!chk.ok){addStratLog(`合併不可: ${chk.reason}`,'combat');updateAll();return;}const target=chk.target;const donors=chk.peers.filter(x=>x!==target).sort((a,b2)=>(a.manpower||0)-(b2.manpower||0));const donorMen=donors.reduce((a,x)=>a+(x.manpower||0),0);const afterMen=Math.min(chk.cap,(target.manpower||0)+donorMen);let room=chk.cap-(target.manpower||0);const remainNames=[];donors.forEach(d=>{const take=Math.min(room,d.manpower||0);room-=take;if(take<(d.manpower||0))remainNames.push(`${d.name}（${(d.manpower||0)-take}名が残ります）`);});if(!await window.confirmDialog(`${target.name}（${target.manpower}名）へ、他の同じ兵科の部隊${donors.length}部隊（${donors.map(d=>`${d.name} ${d.manpower}名`).join('・')}）から計${Math.min(donorMen,chk.cap-(target.manpower||0))}名を合併しますか？合併後は約${afterMen}名になります（上限${chk.cap}名${remainNames.length?`、上限超過分は${remainNames.join('・')}`:''}）。小さい部隊から吸収され、兵力・装備は合計、組織率・経験は兵力加重平均になります。`))return;const r=window.SolomonHistorical.mergeGroundUnits(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊合併】${r.summary}`:`合併不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-form-unit',async(cat)=>{if(encounterLockBlocks('部隊編成',[],[b.id]))return;const withSupport=cat==='infantry_division_support';const realCat=withSupport?'infantry_division':cat;const baseTpl=window.SolomonHistorical.allFormationTemplates()[realCat];if(!baseTpl)return;const sup=withSupport?window.SolomonHistorical.divisionSupportCost():{manpower:0,skilled:0,extraDays:0};const t={...baseTpl,label:withSupport?'歩兵師団（支援付属）':baseTpl.label,manpower:baseTpl.manpower+sup.manpower,days:baseTpl.days+sup.extraDays};const skilled=Math.round(baseTpl.manpower*(baseTpl.skilledFrac??window.SolomonHistorical?.SUPPORT_TEMPLATES?.[realCat]?.skilledFrac??0.1))+sup.skilled;if(!await window.confirmDialog(`${t.label}を編成しますか？人的資源${t.manpower}名・熟練工${skilled}名を消費し、装備は備蓄在庫から引き当てます（不足分は充足率が下がります）。訓練に約${t.days}日かかります。${withSupport?'完成時に工兵・偵察・通信・衛生の付属部隊（計1000名）も配備されます。':''}`))return;const r=window.SolomonHistorical.startUnitFormation(strategicState,b.id,realCat,{withSupport},playerSide);addStratLog(r.ok?`【部隊編成】${r.job.label}を開始（残${r.job.daysLeft}日・装備充足${Math.round((r.job.equipmentFill??1)*100)}%）。`:`編成不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-disband-unit',async(uid)=>{if(encounterLockBlocks('部隊解散',[],[b.id]))return;const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const dchk=window.SolomonHistorical.canDisbandGroundUnit(strategicState,b.id,uid);if(!dchk.ok){addStratLog(`解散不可: ${dchk.reason}`,'combat');updateAll();return;}const rates=window.SolomonHistorical.disbandRefundRates(u);const skilledEst=u.formedViaFormation?Math.round((u.skilledInvested||0)*rates.skilledRate):0;if(!await window.confirmDialog(`${u.name}（${u.manpower}名・組織率${Math.round(u.orgPct??100)}%）を解散しますか？人的資源の約${Math.round(rates.manpowerRate*100)}%（約${Math.round(u.manpower*rates.manpowerRate)}名）${skilledEst?`と熟練工約${skilledEst}名（投資分の約${Math.round(rates.skilledRate*100)}%）`:''}と装備の約${Math.round(rates.equipmentRate*100)}%が返還されます（動員上限に達していると一部は切り捨てられます）。組織率が低い部隊ほど返還率は下がります。`))return;const r=window.SolomonHistorical.disbandGroundUnit(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊解散】${r.summary}`:`解散不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-merge-unit',async(uid)=>{if(encounterLockBlocks('部隊合併',[],[b.id]))return;const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u)return;const chk=window.SolomonHistorical.canMergeGroundUnits(strategicState,b.id,uid);if(!chk.ok){addStratLog(`合併不可: ${chk.reason}`,'combat');updateAll();return;}const target=chk.target;const donors=chk.peers.filter(x=>x!==target).sort((a,b2)=>(a.manpower||0)-(b2.manpower||0));const donorMen=donors.reduce((a,x)=>a+(x.manpower||0),0);const afterMen=Math.min(chk.cap,(target.manpower||0)+donorMen);let room=chk.cap-(target.manpower||0);const remainNames=[];donors.forEach(d=>{const take=Math.min(room,d.manpower||0);room-=take;if(take<(d.manpower||0))remainNames.push(`${d.name}（${(d.manpower||0)-take}名が残ります）`);});if(!await window.confirmDialog(`${target.name}（${target.manpower}名）へ、他の同じ兵科の部隊${donors.length}部隊（${donors.map(d=>`${d.name} ${d.manpower}名`).join('・')}）から計${Math.min(donorMen,chk.cap-(target.manpower||0))}名を合併しますか？合併後は約${afterMen}名になります（上限${chk.cap}名${remainNames.length?`、上限超過分は${remainNames.join('・')}`:''}）。小さい部隊から吸収され、兵力・装備は合計、組織率・経験は兵力加重平均になります。`))return;const r=window.SolomonHistorical.mergeGroundUnits(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【部隊合併】${r.summary}`:`合併不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-formation',async(jid)=>{const q=(strategicState.facilityQueue||[]).find(x=>x.id===jid);if(!q)return;const progress=Math.max(0,Math.min(1,1-(q.daysLeft||0)/Math.max(1,q.totalDays||1)));if(!await window.confirmDialog(`${q.label}の編成を取消しますか？進捗約${Math.round(progress*100)}%のため、人的資源・熟練工の約${Math.round((0.9-0.4*progress)*100)}%と装備の約${Math.round((1-0.2*progress)*100)}%が返還されます。`))return;const r=window.SolomonHistorical.cancelUnitFormation(strategicState,jid,playerSide);addStratLog(r.ok?`【編成取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-cancel-construction',async(jid)=>{const q=(strategicState.facilityQueue||[]).find(x=>x.id===jid);if(!q)return;const progress=Math.max(0,Math.min(1,1-(q.daysLeft||0)/Math.max(1,q.totalDays||1)));const hasPaid=Boolean(q.cost&&Object.keys(q.cost).length);if(!await window.confirmDialog(`${q.label}の工事を取消しますか？進捗約${Math.round(progress*100)}%のため、${hasPaid?`資材の約${Math.round((0.9-0.5*progress)*100)}%と労働力の約${Math.round((0.9-0.4*progress)*100)}%が返還されます`:'支払い記録がないため返還はありません（施工枠の解放のみ）'}。施工枠が空きます。`))return;const r=api.cancelConstructionJob(strategicState,jid,playerSide);addStratLog(r.ok?`【工事取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
-      bindAll(det,'data-cancel-march',async(uid)=>{const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u||!u.marching)return;const progress=Math.min(100,Math.round((u.marching.progressNm||0)/Math.max(1,u.marching.totalNm||1)*100));const msg=(u.marching.progressNm||0)<=0?`${u.name}の${u.marching.toBaseName}への行軍を取り消し、${b.short}の駐留へ戻しますか？`:`${u.name}は${u.marching.toBaseName}へ${u.marching.retreat?'後退':'行軍'}中です（進捗約${progress}%）。中止して${b.short}へ帰還行軍させますか？来た道を戻るため時間がかかり、瞬間的には戻れません。${u.marching.retreat?'後退を中止すると戦場側へ戻ることになります。':''}`;if(!await window.confirmDialog(msg))return;const r=groundApi.cancelLandMarch(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【行軍取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
-      if($('btn-clear-mine'))$('btn-clear-mine').onclick=()=>{b.minefields=Math.max(0,(b.minefields||0)-1);addStratLog(`【地雷除去】${b.short}の地雷原を工兵が除去（残${b.minefields}区画）。`);renderDetailPanel();};
+      bindAll(det,'data-cancel-march',async(uid)=>{if(encounterLockBlocks('行軍取消',[],[b.id]))return;const u=(b.groundUnits||[]).find(x=>x.id===uid);if(!u||!u.marching)return;const progress=Math.min(100,Math.round((u.marching.progressNm||0)/Math.max(1,u.marching.totalNm||1)*100));const msg=(u.marching.progressNm||0)<=0?`${u.name}の${u.marching.toBaseName}への行軍を取り消し、${b.short}の駐留へ戻しますか？`:`${u.name}は${u.marching.toBaseName}へ${u.marching.retreat?'後退':'行軍'}中です（進捗約${progress}%）。中止して${b.short}へ帰還行軍させますか？来た道を戻るため時間がかかり、瞬間的には戻れません。${u.marching.retreat?'後退を中止すると戦場側へ戻ることになります。':''}`;if(!await window.confirmDialog(msg))return;const r=groundApi.cancelLandMarch(strategicState,b.id,uid,playerSide);addStratLog(r.ok?`【行軍取消】${r.summary}`:`取消不可: ${r.reason}`,'combat');updateAll();});
+      if($('btn-clear-mine'))$('btn-clear-mine').onclick=()=>{if(encounterLockBlocks('地雷除去',[],[b.id]))return;b.minefields=Math.max(0,(b.minefields||0)-1);addStratLog(`【地雷除去】${b.short}の地雷原を工兵が除去（残${b.minefields}区画）。`);renderDetailPanel();};
       bindAll(det,'data-rail-build',async(v)=>{const sep=v.indexOf(':');const kind=v.slice(0,sep),target=v.slice(sep+1);const q=window.SolomonHistorical.railwayConstructionQuote(strategicState,b.id,kind,target);if(!q.ok){addStratLog(`鉄道工事不可: ${q.blockers.join('／')}`,'combat');return;}if(!await window.confirmDialog(`${q.label}を開始しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。現地工兵${q.engineersRequired}名以上が必要です（現在${Math.floor(q.localEngineers)}名）。`))return;const r=window.SolomonHistorical.startRailwayConstruction(strategicState,b.id,kind,target);addStratLog(r.ok?`【鉄道工事】${r.job.label}を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}・人的資源${r.job.cost.manpower}名・熟練工${r.job.cost.skilled}名）。`:`鉄道工事不可: ${r.reason}`,'combat');updateAll();});
       bindAll(det,'data-repair-rail',(id)=>{if(strategicState.historical?.railwayRepairPriority===id){window.SolomonHistorical.setRailwayRepairPriority(strategicState,null);addStratLog('【鉄道復旧】復旧優先を解除しました（自動復旧は続きます）。');renderDetailPanel();return;}const q=window.SolomonHistorical.railwayRepairQuote(strategicState,b.id,id);window.SolomonHistorical.setRailwayRepairPriority(strategicState,id);addStratLog(`【鉄道復旧】優先区間を設定しました。工兵${q.engineersRequired}名分とセメント${q.costPerTurn.cement}・鉄鋼${q.costPerTurn.iron}/ターンで状態が22/ターン回復し、約${Math.ceil((100-(window.SolomonHistorical?.railwayCondition?.(strategicState,id)??100))/22)}ターンで完了見込みです${q.blockers.length?`（現在は${q.blockers[0]}のため進みません）`:''}。`);renderDetailPanel();});
-      bindAll(det,'data-demolish-rail',async(id)=>{if(!await window.confirmDialog('この要衝区間を破壊して不通にしますか？自軍の輸送・行軍も止まります。'))return;const r=window.SolomonHistorical.demolishRailway(strategicState,b.id,id,playerSide);addStratLog(r.ok?r.summary:`破壊不可: ${r.reason}`,'combat');updateAll();});
+      bindAll(det,'data-demolish-rail',async(id)=>{if(encounterLockBlocks('鉄道破壊',[],[b.id]))return;if(!await window.confirmDialog('この要衝区間を破壊して不通にしますか？自軍の輸送・行軍も止まります。'))return;const r=window.SolomonHistorical.demolishRailway(strategicState,b.id,id,playerSide);addStratLog(r.ok?r.summary:`破壊不可: ${r.reason}`,'combat');updateAll();});
       const expandClick=async(kind,label)=>{const q=api.baseExpansionQuote(strategicState,b,kind);if(!q.ok){addStratLog(`${label}拡張不可: ${q.blockers.join('／')}`);return;}if(!await window.confirmDialog(`${label}をLv${q.cur}からLv${q.targetLv}へ拡張しますか？セメント${q.cost.cement}・鉄鋼${q.cost.iron}（資材換算${q.cost.materialEquivalent}）・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名を消費し、工期は${q.days}日です。`))return;const r=api.startBaseExpansion(strategicState,b,kind,playerSide);addStratLog(r.ok?`【基地建設】${b.short}${label}拡張を開始（残${r.job.daysLeft}日・セメント${r.job.cost.cement}・鉄鋼${r.job.cost.iron}）。`:`${label}拡張不可: ${r.reason}`);renderDetailPanel();};
       if ($('btn-expand-port')) $('btn-expand-port').onclick=()=>expandClick('port',b.riverPort?'河川港':'港湾');
       if ($('btn-expand-air')) $('btn-expand-air').onclick=()=>expandClick('airfield','飛行場');
       if ($('btn-base-facility')) $('btn-base-facility').onclick = () => ui.renderFacilityModal(getUiCtx(), b.id);
-      if ($('btn-base-drill')) $('btn-base-drill').onclick = () => { const r = api.executeUnitTraining(strategicState, 'base', b.id); if (!r.ok) return addStratLog(`訓練不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
-      if ($('btn-base-ferry')) $('btn-base-ferry').onclick = () => ui.openFerryModal(b, getUiCtx());
-      if ($('btn-base-pool')) $('btn-base-pool').onclick = () => ui.renderFactoryAndPoolModal(getUiCtx(), b.id, 'pool');
+      if ($('btn-base-drill')) $('btn-base-drill').onclick = () => { if (encounterLockBlocks('訓練', [], [b.id])) return; const r = api.executeUnitTraining(strategicState, 'base', b.id); if (!r.ok) return addStratLog(`訓練不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
+      if ($('btn-base-ferry')) $('btn-base-ferry').onclick = () => { if (encounterLockBlocks('基地間空輸', [], [b.id])) return; ui.openFerryModal(b, getUiCtx()); };
+      if ($('btn-base-pool')) $('btn-base-pool').onclick = () => { if (encounterLockBlocks('備蓄配備', [], [b.id])) return; ui.renderFactoryAndPoolModal(getUiCtx(), b.id, 'pool'); };
       bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
     }
 
@@ -839,32 +898,35 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       bindAll(det, 'data-fleet-stance', (mk) => { f.stance = mk; updateAll(); });
       if (isOwn) bindAirPanel(det, 'fleet', f);
       bindAll(det, 'data-rendezvous-refuel', (oilerId) => {
+        if (encounterLockBlocks('洋上給油', [f.id, oilerId])) return;
         const oiler = (strategicState.fleets || []).find((x) => x.id === oilerId);
         const r = api.refuelFleetAtSea(oiler, f);
         if (!r.ok) return addStratLog(`洋上給油不可: ${r.reason}`);
         addStratLog(r.summary, 'tech'); updateAll();
       });
-      if ($('btn-fleet-drill')) $('btn-fleet-drill').onclick = () => { const r = api.executeUnitTraining(strategicState, 'fleet', f.id); if (!r.ok) return addStratLog(`演習不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
+      if ($('btn-fleet-drill')) $('btn-fleet-drill').onclick = () => { if (encounterLockBlocks('演習', [f.id])) return; const r = api.executeUnitTraining(strategicState, 'fleet', f.id); if (!r.ok) return addStratLog(`演習不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-fleet-autoconvoy')) $('btn-fleet-autoconvoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
-      if ($('btn-strat-undock')) $('btn-strat-undock').onclick = () => { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}から出港し、外洋へ展開しました。`); updateAll(); };
-      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(`【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
+      if ($('btn-strat-undock')) $('btn-strat-undock').onclick = () => { if (encounterLockBlocks('出港', [f.id])) return; const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}から出港し、外洋へ展開しました。`); updateAll(); };
+      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { if (encounterLockBlocks('入港', [f.id], [entryBase.id])) return; setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(`【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
       if ($('btn-toggle-convoy-flag')) $('btn-toggle-convoy-flag').onclick = () => { const r = api.setConvoyTacticalFlag(f, !f.tacticalCommand); if (!r.ok) return addStratLog(r.reason); addStratLog(`${f.short}: 戦術指揮を${r.tacticalCommand ? '有効' : '無効'}にしました。`); updateAll(); };
-      if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { if (!routeAssignMode && f.dockedBaseId) { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}を出港しました。海図上で目標地点をタップしてください。`); } routeAssignMode = !routeAssignMode; updateAll(); };
+      if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { if (!routeAssignMode && f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return; if (!routeAssignMode && f.dockedBaseId) { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}を出港しました。海図上で目標地点をタップしてください。`); } routeAssignMode = !routeAssignMode; updateAll(); };
       if ($('btn-strat-clear-route')) $('btn-strat-clear-route').onclick = () => { f.waypoints = []; routeAssignMode = false; updateAll(); };
-      if ($('btn-strat-split')) $('btn-strat-split').onclick = () => ui.openStratSplitModal(f, getUiCtx());
+      if ($('btn-strat-split')) $('btn-strat-split').onclick = () => { if (encounterLockBlocks('艦隊分離', [f.id])) return; ui.openStratSplitModal(f, getUiCtx()); };
       if ($('btn-fleet-disband')) $('btn-fleet-disband').onclick = async () => { if (!await window.confirmDialog(`${f.name}（${alive.length}隻）を解散し、各艦を${dockedBase?.short || '港'}の単艦待機へ分けますか？燃料は隻数で按分されます。積載物資・部隊がある場合や修理・改装中の艦がいる場合は解散できません。`)) return; const r = api.disbandFleet(strategicState, f.id, playerSide); if (!r.ok) return addStratLog(`艦隊解散不可: ${r.reason}`); addStratLog(`【艦隊解散】${r.summary}`); selectedType = 'base'; selectedId = r.baseId; updateAll(); };
-      if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => ui.openLoadingModal(f, dockedBase, getUiCtx());
+      if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => { if (encounterLockBlocks('積載', [f.id], [dockedBase.id])) return; ui.openLoadingModal(f, dockedBase, getUiCtx()); };
       if ($('btn-unload-cargo') && nearUnloadBase) $('btn-unload-cargo').onclick = () => {
+        if (encounterLockBlocks('揚陸', [f.id], [nearUnloadBase.id])) return;
         const r = api.unloadFleetCargoToBase(f, nearUnloadBase, curTurn);
         if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`);
         addStratLog(`【揚陸完了】${f.short}から${nearUnloadBase.short}へ揚陸（${r.summaryText}）。`, 'tech');
         updateAll();
       };
-      if ($('btn-unload-eq') && nearUnloadBase) $('btn-unload-eq').onclick = () => { const r = api.unloadFleetEquipmentToBase(strategicState, f, nearUnloadBase); if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
-      if ($('btn-midget-strike') && midgetTarget) $('btn-midget-strike').onclick=()=>{const r=shipApi.launchMidgetStrike(f,midgetTarget,strategicState);if(!r.ok)return addStratLog(`甲標的発進不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
-      if ($('btn-midget-replenish') && midgetReplenishBase) $('btn-midget-replenish').onclick=()=>{const r=shipApi.replenishMidgets(f,midgetReplenishBase,strategicState);if(!r.ok)return addStratLog(`甲標的再搭載不可: ${r.reason}`);addStratLog(r.summary,'tech');updateAll();};
-      if ($('btn-amphib-prep') && landingTarget) $('btn-amphib-prep').onclick=async()=>{const targetOwner=landingTarget.owner;if(targetOwner!=='NEUTRAL'&&!api.isAtWar(strategicState,f.owner,targetOwner)){if(!await window.confirmDialog(`${landingTarget.short}への準備砲撃は宣戦布告となります。実行しますか？`))return;const warLogs=[];api.declareWar(strategicState,f.owner,targetOwner,warLogs);warLogs.forEach(l=>addStratLog(l,'diplomacy'));}const r=shipApi.bombardBase(f,landingTarget,'day',curTurn,strategicState.factions,'amphib_prep',null,strategicState);if(!r.ok)return addStratLog(`上陸準備砲撃不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
+      if ($('btn-unload-eq') && nearUnloadBase) $('btn-unload-eq').onclick = () => { if (encounterLockBlocks('揚陸', [f.id], [nearUnloadBase.id])) return; const r = api.unloadFleetEquipmentToBase(strategicState, f, nearUnloadBase); if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
+      if ($('btn-midget-strike') && midgetTarget) $('btn-midget-strike').onclick=()=>{if(encounterLockBlocks('甲標的発進',[f.id],[midgetTarget.id]))return;const r=shipApi.launchMidgetStrike(f,midgetTarget,strategicState);if(!r.ok)return addStratLog(`甲標的発進不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
+      if ($('btn-midget-replenish') && midgetReplenishBase) $('btn-midget-replenish').onclick=()=>{if(encounterLockBlocks('甲標的再搭載',[f.id],[midgetReplenishBase.id]))return;const r=shipApi.replenishMidgets(f,midgetReplenishBase,strategicState);if(!r.ok)return addStratLog(`甲標的再搭載不可: ${r.reason}`);addStratLog(r.summary,'tech');updateAll();};
+      if ($('btn-amphib-prep') && landingTarget) $('btn-amphib-prep').onclick=async()=>{if(encounterLockBlocks('上陸準備砲撃',[f.id],[landingTarget.id]))return;const targetOwner=landingTarget.owner;if(targetOwner!=='NEUTRAL'&&!api.isAtWar(strategicState,f.owner,targetOwner)){if(!await window.confirmDialog(`${landingTarget.short}への準備砲撃は宣戦布告となります。実行しますか？`))return;const warLogs=[];api.declareWar(strategicState,f.owner,targetOwner,warLogs);warLogs.forEach(l=>addStratLog(l,'diplomacy'));}const r=shipApi.bombardBase(f,landingTarget,'day',curTurn,strategicState.factions,'amphib_prep',null,strategicState);if(!r.ok)return addStratLog(`上陸準備砲撃不可: ${r.reason}`);(r.logs||[]).forEach(l=>addStratLog(l,'combat'));updateAll();};
       if ($('btn-amphib-landing') && landingTarget) $('btn-amphib-landing').onclick = async () => {
+        if (encounterLockBlocks('強襲上陸', [f.id], [landingTarget.id])) return;
         const targetOwner = landingTarget.owner;
         if (landingTarget.id === 'dili' && targetOwner === 'NEUTRAL'
           && !strategicState.historical?.flags?.diliAlliedOccupation
@@ -883,8 +945,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         (r.logs || []).forEach((l) => addStratLog(l, 'combat'));
         updateAll();
       };
-      if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr), strategicState, strategicState.playerSide); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
+      if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { if (encounterLockBlocks('艦載機移転', [f.id], [nearAirBase.id])) return; const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr), strategicState, strategicState.playerSide); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
       bindAll(det, 'data-strat-merge', (id) => {
+        if (encounterLockBlocks('艦隊統合', [f.id, id])) return;
         const donor = strategicState.fleets.find((x) => x.id === id), wasConvoy = f.type === 'TP', prevFlag = Boolean(f.tacticalCommand);
         const r = shipApi.mergeFleets(f, donor, strategicState);
         if (!r.ok) return addStratLog(`艦隊統合不可: ${r.reason}`);
@@ -914,12 +977,23 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       window.SolomonWeather?.setMonth?.(dInfo.month);
       $('strat-date-badge').textContent = `T${dInfo.turn} ${dInfo.shortDate}`;
 
-      const tacBtn = $('btn-open-tactical'), pendingCount = (strategicState.pendingEncounters || []).length;
+      const tacBtn = $('btn-open-tactical'), pendingCount = pendingPlayerEncounters().length;
       const tacLabel = $('tactical-label'), tacBadge = $('tactical-badge');
       if (tacLabel) tacLabel.textContent = pendingCount > 0 ? '海戦判断' : '海戦判断なし'; // 数えているのは指揮方針待ちの海戦のみ（地上戦は含まない）
       if (tacBadge) { tacBadge.textContent = pendingCount > 0 ? String(pendingCount) : ''; tacBadge.hidden = !pendingCount; }
       tacBtn.classList.toggle('combat-alert', pendingCount > 0);
       tacBtn.title = pendingCount > 0 ? `指揮方針を選ぶ海戦が${pendingCount}件あります` : '指揮方針を選ぶ海戦はありません（地上戦の有無とは別です）';
+      // 海戦判断待ちの間は戦略時間を止める（設計仕様「止まるのは指揮/委任
+      // 選択の瞬間だけ」。後回しして増援・索敵・離脱で戦況を変えてから
+      // 判断できると公平でなく、時刻もねじれるため。2026-12-20）
+      const nextTurnBtn = $('btn-next-strat-turn');
+      if (nextTurnBtn) {
+        nextTurnBtn.disabled = pendingCount > 0;
+        nextTurnBtn.textContent = pendingCount > 0 ? '海戦判断待ち' : '3日進める ▶';
+        nextTurnBtn.title = pendingCount > 0
+          ? `海戦の指揮方針を決めるまで進められません（残り${pendingCount}件）`
+          : '';
+      }
 
       const jump = $('strat-jump');
       const fleetOpts = strategicState.fleets.filter((f) => f.owner === strategicState.playerSide).map((f) => `<option value="fleet:${f.id}">${f.short}${f.dockedBaseId ? '(在泊)' : ''}</option>`).join('');
@@ -976,6 +1050,13 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
     $('btn-next-strat-turn').onclick = () => {
       if (tacticalReturnInProgress) return; // 戦術帰還の適用中はターンを進めない
+      // 海戦判断待ち中は進めない（ボタン無効化に加えた二重ガード。
+      // 閉じて戦況確認はできるが、判断が済むまで時間は止まる）
+      if (pendingPlayerEncounters().length > 0) {
+        addStratLog('海戦の指揮方針を決めるまで、次の3日へは進めません。', 'combat');
+        ui.openEncounterModal(pendingPlayerEncounters()[0], getUiCtx());
+        return;
+      }
       const prevPos = Object.fromEntries(strategicState.fleets.map((f) => [f.id, [f.lat, f.lon]]));
       let res;
       try {
@@ -1034,7 +1115,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('btn-open-convoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
     $('btn-open-catalog').onclick = () => tacUi.renderCatalogModal(strategicState);
     $('btn-open-factions').onclick = () => ui.renderFactionModal(getUiCtx());
-    $('btn-open-tactical').onclick = () => (strategicState.pendingEncounters || []).length > 0 ? ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx()) : addStratLog('指揮方針を選ぶ海戦はありません。');
+    $('btn-open-tactical').onclick = () => pendingPlayerEncounters().length > 0 ? ui.openEncounterModal(pendingPlayerEncounters()[0], getUiCtx()) : addStratLog('指揮方針を選ぶ海戦はありません。');
     $('btn-save-strat').onclick = async () => {
       if (manualSaveInProgress || tacticalReturnInProgress) return; // 二重保存・帰還適用中の保存を防ぐ
       manualSaveInProgress = true;
@@ -1078,6 +1159,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             let tLat = g.lat, tLon = g.lon, tfId = null, tbId = null, tShort = '';
             if (hit2?.type === 'fleet' && hit2.item.owner !== strategicState.playerSide) { tLat = hit2.item.lat; tLon = hit2.item.lon; tfId = hit2.item.id; tShort = hit2.item.short; }
             else if (hit2?.type === 'base' && hit2.item.owner !== strategicState.playerSide && hit2.item.owner !== 'NEUTRAL') { tLat = hit2.item.lat; tLon = hit2.item.lon; tbId = hit2.item.id; tShort = hit2.item.short; }
+            if (encounterLockBlocks('攻撃発進', [...(src.type === 'fleet' ? [src.unit.id] : []), tfId], [...(src.type === 'base' ? [src.unit.id] : []), tbId])) return;
             if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
             const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, 'day', null, strikeOrdnance, strategicState.factions, tShort, tbId);
             if (!res.ok) { addStratLog(`【警告】発進不可: ${res.reason}`, 'combat'); return; }
@@ -1135,7 +1217,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     resize();
     if (tacticalReturnInProgress) { /* 戦術帰還の適用完了時に作戦報告を表示する */ }
     else if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
-    else if ((strategicState.pendingEncounters || []).length > 0 && hasActiveSession) ui.openEncounterModal(strategicState.pendingEncounters[0], getUiCtx());
+    else if (pendingPlayerEncounters().length > 0 && hasActiveSession) ui.openEncounterModal(pendingPlayerEncounters()[0], getUiCtx());
     else showPendingDecisionOrJudgment();
   } catch (err) {
     window.__PWS_RENDER_BOOT_ERROR__?.(`初期化実行エラー: ${err && err.stack ? err.stack.split('\n').slice(0, 2).join(' / ') : String(err)}`);

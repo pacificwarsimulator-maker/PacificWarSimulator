@@ -278,8 +278,12 @@ const bases = (state.bases || []).filter((b) => (enc.baseIds || []).includes(b.i
 const c = clone(b); convertUnitTimesToTactical(c, state, timeBaseHour); return c;
 });
 const sideOwnersAll = [...(enc.sideAOwners || []), ...(enc.sideBOwners || [])];
+// 他の判断待ち海戦の参加艦隊は増援に取り込まない（先に解決した海戦で
+// 損耗・移動すると、残りの海戦が参加者欠けた状態で始まるため）
+const otherPendingFleetIds = new Set((state.pendingEncounters || [])
+  .filter((e) => e.id !== enc.id).flatMap((e) => e.fleetIds || []));
 const pendingReinforcements = (state.fleets || [])
-.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id) && (!sideOwnersAll.length || sideOwnersAll.includes(f.owner)))
+.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id) && !otherPendingFleetIds.has(f.id) && (!sideOwnersAll.length || sideOwnersAll.includes(f.owner)))
 .map((f) => ({ f, d: logi.calcNauticalMiles(enc.lat, enc.lon, f.lat, f.lon)}))
 .filter(({ d}) => d > CONTACT_RADIUS_NM && d <= REINFORCE_RADIUS_NM)
 .map(({ f, d}) => {

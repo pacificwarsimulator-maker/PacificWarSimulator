@@ -87,7 +87,7 @@
         ${reportLines.length ? `<div style="margin-top:10px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;font-size:11px;max-height:150px;overflow:auto;"><b>直近の作戦報告</b><br>${reportLines.map(esc).join('<br>')}</div>` : ''}
         <div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap;">
           <button id="op-save" class="chip ok">閉じる（変更は保存済み）</button>
-          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) ? '' : 'disabled'}>${base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length? '今すぐ実行（3日分を前倒し）' : '敵不在のため実行不要'}</button>
+          <button id="op-execute" class="chip" style="background:#7f1d1d;" ${mine.length && enemy.length && base.operationExecutedTurn !== (strategicState.currentTurn || 1) && !(strategicState.pendingEncounters || []).some((e) => e.involvesPlayer) ? '' : 'disabled'}>${(strategicState.pendingEncounters || []).some((e) => e.involvesPlayer) ? '海戦判断待ちのため実行不可' : base.operationExecutedTurn === (strategicState.currentTurn || 1) ? '今ターンは実行済み' : enemy.length? '今すぐ実行（3日分を前倒し）' : '敵不在のため実行不要'}</button>
         </div>
         <div style="font-size:11px;color:#9bc5e8;margin-top:7px;">「今すぐ実行」はこの場で3日分を前倒し解決します（弾薬消費・損害は取消不可）。即時実行した拠点は次回戦略ターンで二重に解決されません。</div>
       </div>`;
@@ -109,6 +109,7 @@
       if (saveBtn) saveBtn.onclick = () => { saveOrders(); modal.remove(); renderDetailPanel(); };
       const execBtn = modal.querySelector('#op-execute');
       if (execBtn) execBtn.onclick = () => {
+        if ((strategicState.pendingEncounters || []).some((e) => e.involvesPlayer)) return; // 海戦判断待ち中は時間を前倒ししない
         if (base.operationExecutedTurn === (strategicState.currentTurn || 1)) return;
         saveOrders();
         base.operationExecutedTurn = strategicState.currentTurn || 1;

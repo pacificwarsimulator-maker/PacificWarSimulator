@@ -4029,4 +4029,161 @@ try {
     !uiSrc.includes('tier3）') && !uiSrc.includes('/T') && !uiSrc.includes('判定後も判定後も'));
 } catch (e) { check('全体監査回帰', false, e.stack); }
 
+console.log('[save-consistency] 海戦判断・戦術途中保存・乱数状態（2026-12-20）');
+try {
+  const rng = globalThis.SolomonRng;
+  // 乱数内部状態の取得・復元（0も正規状態、異常値は拒否して現状態を壊さない）
+  rng.setSeed(12345);
+  rng.random(); rng.random(); rng.random();
+  const savedState = rng.getState();
+  const expectedSeq = [rng.random(), rng.random(), rng.random()];
+  check('乱数状態: getState/setStateで同じ続きが得られる',
+    rng.setState(savedState) && [rng.random(), rng.random(), rng.random()].join() === expectedSeq.join());
+  const beforeBad = rng.getState();
+  check('乱数状態: 異常値の復元は拒否され現状態が変わらない',
+    rng.setState('abc') === false && rng.setState(NaN) === false && rng.getState() === beforeBad
+    && rng.setState(0) === true && rng.getState() === 0);
+
+  // 戦略セーブ: 乱数内部状態が保存され、読込後は同じ続きになる（引き直し不可）
+  const stRng = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  rng.setSeed(999);
+  for (let i = 0; i < 5; i++) rng.random();
+  const exportedRng = api.exportStrategicSaveData(stRng);
+  const parsedRng = JSON.parse(exportedRng);
+  const expectedAfterSave = [rng.random(), rng.random(), rng.random()];
+  const restoredRng = api.importStrategicSaveData(exportedRng);
+  check('乱数状態: 戦略セーブ（v3）に内部状態が含まれ読込で続きが再現される',
+    parsedRng.saveFormatVersion === 3 && Number.isFinite(parsedRng.rngState)
+    && restoredRng.rngState === parsedRng.rngState
+    && [rng.random(), rng.random(), rng.random()].join() === expectedAfterSave.join(),
+    `rngState=${parsedRng.rngState}`);
+
+  // 旧セーブ（rngStateなし）: 読めて、読込のたびに同じ乱数列から始まる
+  const legacySave = JSON.parse(exportedRng);
+  delete legacySave.rngState;
+  const legacyText = JSON.stringify(legacySave);
+  const legacy1 = api.importStrategicSaveData(legacyText);
+  const legacySeq1 = [rng.random(), rng.random()];
+  const legacy2 = api.importStrategicSaveData(legacyText);
+  const legacySeq2 = [rng.random(), rng.random()];
+  check('乱数状態: 旧セーブ（内部状態なし）が読めて読込ごとに同じ列になる',
+    legacy1.bases.length === 331 && legacy2.bases.length === 331
+    && legacySeq1.join() === legacySeq2.join());
+
+  // 壊れた rngState は旧セーブ扱い／数値は32bitへ正規化
+  const brokenSave = JSON.parse(exportedRng);
+  brokenSave.rngState = 'abc';
+  const brokenRestored = api.importStrategicSaveData(JSON.stringify(brokenSave));
+  const hugeSave = JSON.parse(exportedRng);
+  hugeSave.rngState = 2 ** 40 + 123;
+  const hugeRestored = api.importStrategicSaveData(JSON.stringify(hugeSave));
+  check('乱数状態: 壊れた内部状態でも読めて正規化される',
+    brokenRestored.bases.length === 331 && brokenRestored.rngState === undefined
+    && hugeRestored.rngState === ((2 ** 40 + 123) >>> 0));
+
+  // 戦術途中状態: ターン・位置・損傷・ログ・乱数列が保存/復元で戻る
+  const bs = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  bs.currentTurn = 12;
+  const bsFleet = bs.fleets.find((f) => f.owner === 'JP' && (f.ships || []).length);
+  bsFleet.lat += 0.5; bsFleet.lon -= 0.25;
+  bsFleet.fuel = 123.4;
+  bsFleet.ships[0].fire = true;
+  bs.battleLog = ['[水上砲雷撃・潜水艦・対潜戦]', 'テスト戦闘ログ'];
+  rng.setSeed(4242);
+  rng.random(); rng.random();
+  const bsExported = api.exportBattleState(bs);
+  const bsExpected = [rng.random(), rng.random()];
+  const bsRestored = api.importBattleState(JSON.stringify(bsExported));
+  const bsFleetR = bsRestored.fleets.find((f) => f.id === bsFleet.id);
+  check('戦術途中保存: ターン・位置・損傷・ログ・乱数列が復元される',
+    bsRestored.currentTurn === 12 && Math.abs(bsFleetR.lat - bsFleet.lat) < 1e-9
+    && bsFleetR.fuel === 123.4 && bsFleetR.ships[0].fire === true
+    && bsRestored.battleLog.includes('テスト戦闘ログ')
+    && Number.isFinite(bsExported.rngState)
+    && [rng.random(), rng.random()].join() === bsExpected.join());
+  // 旧ハンドオフ（rngStateなし）も読める
+  const legacyBs = JSON.parse(JSON.stringify(bsExported));
+  delete legacyBs.rngState;
+  const legacyBsRestored = api.importBattleState(JSON.stringify(legacyBs));
+  check('戦術途中保存: 旧ハンドオフ（内部状態なし）が読める',
+    legacyBsRestored.currentTurn === 12 && legacyBsRestored.fleets.length === bs.fleets.length);
+
+  // 配線の静的確認（実クリックは ui.js 側）
+  const stratAppSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const stratModalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const tacAppSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+  check('海戦判断: 判断待ち中はターン進行ボタン無効化＋ハンドラ二重ガード＋文面明記',
+    stratAppSrc.includes('nextTurnBtn.disabled = pendingCount > 0')
+    && stratAppSrc.includes('海戦の指揮方針を決めるまで、次の3日へは進めません')
+    && stratModalSrc.includes('指揮方針を決めるまで次の3日へは進めません'));
+  check('戦術途中保存: ターン後・操作後・画面離脱時にハンドオフへ自動保存する配線',
+    tacAppSrc.includes('function saveBattleProgress()')
+    && tacAppSrc.includes("saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff'")
+    && tacAppSrc.includes("window.addEventListener('pagehide', saveBattleProgress)")
+    && tacAppSrc.includes('保存されていた戦闘の続きから再開しました'));
+
+  // --- 2026-12-20監査の回帰 ---
+  // 読込が途中で例外になっても現行ゲームの乱数列が壊れない
+  const corruptSave = JSON.parse(exportedRng);
+  corruptSave.fleets[0].intel = 'x';
+  corruptSave.rngState = 424242;
+  rng.setState(777);
+  let importThrew = false;
+  try { api.importStrategicSaveData(JSON.stringify(corruptSave)); } catch { importThrew = true; }
+  check('監査: 読込失敗で現行の乱数列が壊れない', importThrew && rng.getState() === 777,
+    `threw=${importThrew} state=${rng.getState()}`);
+
+  // 判断待ちはプレイヤー関与・両軍実在のものだけ残る（詰み防止）
+  const pendSave = JSON.parse(exportedRng);
+  const jpFleetId = pendSave.fleets.find((f) => f.owner === 'JP').id;
+  const usFleetId = pendSave.fleets.find((f) => f.owner === 'US').id;
+  const mkEnc = (id, involvesPlayer, axis, allies) => ({
+    id, zoneId: 'z', zoneName: 'テスト海域', battleName: 'テスト海戦', lat: 10, lon: 140,
+    involvesPlayer, fleetIds: [...axis, ...allies], axisFleets: axis, alliesFleets: allies,
+    sideAOwners: ['JP'], sideBOwners: ['US'], baseIds: []
+  });
+  pendSave.pendingEncounters = [
+    mkEnc('enc_ai_only', false, [jpFleetId], [usFleetId]),
+    mkEnc('enc_ghost', true, ['no_such_fleet'], [usFleetId]),
+    mkEnc('enc_valid', true, [jpFleetId], [usFleetId])
+  ];
+  const pendRestored = api.importStrategicSaveData(JSON.stringify(pendSave));
+  check('監査: 判断待ちはプレイヤー関与・両軍実在のものだけ残る',
+    pendRestored.pendingEncounters.length === 1 && pendRestored.pendingEncounters[0].id === 'enc_valid',
+    `pending=${pendRestored.pendingEncounters.map((e) => e.id).join(',')}`);
+
+  // 戦術データ検証・文字列rngState・旧ハンドオフの決定的再開
+  let tacThrew = false;
+  try { api.importBattleState('{}'); } catch { tacThrew = true; }
+  const strRngBs = JSON.parse(JSON.stringify(bsExported));
+  strRngBs.rngState = '12345';
+  api.importBattleState(JSON.stringify(strRngBs));
+  const strRngState = rng.getState();
+  const legacySeqA = (() => { api.importBattleState(JSON.stringify(legacyBs)); return [rng.random(), rng.random()]; })();
+  const legacySeqB = (() => { api.importBattleState(JSON.stringify(legacyBs)); return [rng.random(), rng.random()]; })();
+  check('監査: 戦術データ検証・文字列内部状態・旧ハンドオフ決定的再開',
+    tacThrew && strRngState === 12345 && legacySeqA.join() === legacySeqB.join(),
+    `threw=${tacThrew} strState=${strRngState}`);
+
+  // 配線の静的確認（参加部隊ロック・モーダル二重実行・種別判定・再開導線・増援除外）
+  const tacBattleSrc = fs.readFileSync(path.join(root, 'ui/tactical-battle.js'), 'utf8');
+  const transitionSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+  check('監査: 判断待ち中の参加部隊ロックと陸戦前倒し停止の配線',
+    stratAppSrc.includes('encounterLockBlocks')
+    && stratAppSrc.includes("encounterLockBlocks('艦隊統合'")
+    && stratAppSrc.includes("encounterLockBlocks('入港'")
+    && stratAppSrc.includes("encounterLockBlocks('攻撃発進'")
+    && tacBattleSrc.includes('海戦判断待ちのため実行不可'));
+  check('監査: 判断モーダルの同時実行防止と残留結果の掃除',
+    stratModalSrc.includes('encounterActionEncId')
+    && stratModalSrc.includes("removeStoredPayload('pacificwar_tactical_result')")
+    && stratAppSrc.includes('isEncounterActionInProgress'));
+  check('監査: 戦闘種別判定・再開導線・別タブ終了検知・増援の二重参加防止',
+    tacAppSrc.includes("startsWith('encounter_')")
+    && tacAppSrc.includes("window.addEventListener('storage'")
+    && tacAppSrc.includes('if (!resumedMidBattle) runReconCheck')
+    && stratAppSrc.includes('btn-resume-tactical')
+    && transitionSrc.includes('otherPendingFleetIds'));
+} catch (e) { check('海戦判断・セーブ整合回帰', false, e.stack); }
+
 };

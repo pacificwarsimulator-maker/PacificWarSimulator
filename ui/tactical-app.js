@@ -3,7 +3,7 @@
 (async function() {
   const api = window.SolomonLogistics, map = window.SolomonMap, shipApi = window.SolomonShips;
   const airApi = window.SolomonAircraft, ui = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
-  if (!api || !map || !ui || !cui || !window.SolomonAirPanel || !window.SolomonMapHelpers) return;
+  if (!api || !map || !ui || !cui || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng) return; // 乱数が無いと保存・再開で結果を引き直せるため起動しない
 
   const rawHandoff = cui.storageGet('pacificwar_tactical_handoff');
   const isShortStart = cui.sessionStorageGet('pacificwar_short_scenario_start') === '1';
@@ -19,7 +19,9 @@
     try {
       if (!decoded.ok) throw new Error(decoded.reason || '戦術データを読み込めません');
       battleState = api.importBattleState(decoded.text);
-      isStrategicCampaignBattle = Boolean(cui.storageGet('pacificwar_strategic_backup'));
+      // 戦闘種別はバックアップ有無でなく戦闘データ自体で判定する
+      // （残留・削除で種別が反転し、結果を戻せなくなる／別戦闘へ適用されるのを防ぐ）
+      isStrategicCampaignBattle = String(battleState.scenarioId || '').startsWith('encounter_') || Boolean(battleState.encounter);
     } catch (e) {
       // ハンドオフがあるのに読めない場合は別の戦闘を勝手に始めず、戦略画面へ戻す
       console.error('戦術ハンドオフの読み込みに失敗', e);
@@ -28,22 +30,54 @@
       return;
     }
   }
-  if (!battleState) battleState = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+  if (!battleState) {
+    battleState = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    // 新規開始は前ゲームの乱数列を引き継がない（シードを状態へ持たせて初期化）
+    battleState.rngSeed = (Date.now() ^ 0x9e3779b9) >>> 0;
+    window.SolomonRng.setSeed(battleState.rngSeed);
+  }
   window.SolomonWeather?.setMonth?.(battleState.eraMonth || 8); // 戦術画面でも季節天候の月を同期（既定8月固定にしない）
   // 戦術マップ移行時は接触点中心の動的生成マップ（実海岸線・約1,200×800nm）で描く
   if (battleState.tacticalCenter && map.setTacticalArea) map.setTacticalArea(battleState.tacticalCenter.lat, battleState.tacticalCenter.lon);
 
   let finishInProgress = false;
+  let battleClosed = false; // 終了・離脱後は途中保存でハンドオフを復活させない
+  // 終了処理中は操作をロックする（保存待ち中の操作が遷移で黙って失われるのを防ぐ）
+  let battleLockEl = null;
+  const setBattleLock = (on) => {
+    if (on && !battleLockEl) {
+      battleLockEl = document.createElement('div');
+      battleLockEl.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.55);z-index:9998;display:flex;align-items:center;justify-content:center;color:#e0f2fe;font-size:14px;';
+      battleLockEl.textContent = '終了処理中です…';
+      document.body.appendChild(battleLockEl);
+      [...(document.body.children || [])].forEach((el) => { if (el !== battleLockEl) el.inert = true; });
+    } else if (!on && battleLockEl) {
+      [...(document.body.children || [])].forEach((el) => { el.inert = false; });
+      battleLockEl.remove(); battleLockEl = null;
+    }
+  };
   async function finishTacticalAndReturnToStrategic() {
     if (finishInProgress) return; // 二重押下で結果を二重保存しない
     finishInProgress = true;
+    battleClosed = true;
+    setBattleLock(true);
     try {
+      if (!cui.storageGet('pacificwar_strategic_backup')) {
+        battleClosed = false; setBattleLock(false);
+        await window.noticeDialog?.('戦略側の控えデータが見つからないため、戦果を戦略司令部へ戻せません。この画面に留まります。');
+        return;
+      }
       const resultText = JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() });
       const resultRes = await cui.saveStoredPayload('pacificwar_tactical_result', 'tactical-result', resultText, { currentTurn: battleState.currentTurn || 1 });
-      if (!resultRes.ok) { await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
-      await cui.removeStoredPayload('pacificwar_tactical_handoff');
+      if (!resultRes.ok) { battleClosed = false; setBattleLock(false); await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
+      const removed = await cui.removeStoredPayload('pacificwar_tactical_handoff');
       cui.sessionStorageRemove('pacificwar_short_scenario_start');
+      if (!removed) await window.noticeDialog?.('戦果は保存しましたが、終了済み戦闘の途中保存を削除できませんでした。戦略画面の「戦闘の続き」からは再開しないでください。');
       window.location.href = './strategic.html';
+    } catch (e) {
+      // export等の例外で自動保存が恒久停止したままにならないよう戻す
+      battleClosed = false; setBattleLock(false);
+      await window.noticeDialog?.(`戦術結果の保存に失敗しました。${e?.message || ''}\nこの画面に留まります。`);
     } finally { finishInProgress = false; }
   }
 
@@ -51,10 +85,65 @@
     $('return-strategic-btn').style.display = 'inline-block';
     $('return-strategic-btn').onclick = finishTacticalAndReturnToStrategic;
     if ($('title-menu-btn')) $('title-menu-btn').style.display = 'none';
-  } else if ($('title-menu-btn')) $('title-menu-btn').onclick = () => {
-    cui.sessionStorageRemove('pacificwar_short_scenario_start');
-    window.location.href = './strategic.html';
+  } else if ($('title-menu-btn')) $('title-menu-btn').onclick = async () => {
+    if (finishInProgress) return;
+    finishInProgress = true;
+    battleClosed = true;
+    setBattleLock(true);
+    try {
+      cui.sessionStorageRemove('pacificwar_short_scenario_start');
+      const removed = await cui.removeStoredPayload('pacificwar_tactical_handoff'); // 途中保存を残さない
+      if (!removed) await window.noticeDialog?.('途中保存を削除できませんでした。戦略画面の「戦闘の続き」からは再開しないでください。');
+      window.location.href = './strategic.html';
+    } catch {
+      battleClosed = false; setBattleLock(false);
+    } finally { finishInProgress = false; }
   };
+
+  // 戦術戦闘の途中状態を自動保存する（2026-12-20）。
+  // 従来は開始時点のハンドオフしか無く、再読み込みで戦闘が最初へ戻っていた。
+  // 現在の battleState（乱数内部状態込み）を同じハンドオフへ上書きし、
+  // 再読み込み・再訪時は続きから再開する。保存はキー別キューで直列化され、
+  // 終了時の削除より後ろに並ぶため、削除後に途中状態が復活しない。
+  let battleSaveTimer = null;
+  let battleSaveWarned = false;
+  const battleSaveToken = {};
+  window.__pwsTacticalSaveToken = battleSaveToken; // 最新の画面だけが保存する
+  function saveBattleProgress() {
+    if (battleClosed || finishInProgress || !battleState) return;
+    if (window.__pwsTacticalSaveToken !== battleSaveToken) return;
+    let text;
+    try { text = JSON.stringify(api.exportBattleState(battleState)); } catch (e) {
+      if (!battleSaveWarned) { battleSaveWarned = true; addLog('【警告】戦闘の途中経過を保存できませんでした。画面を再読み込みすると途中経過が失われます。'); }
+      return;
+    }
+    cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff', text,
+      { currentTurn: battleState.currentTurn || 1 }).then((res) => {
+      if (res.ok) { battleSaveWarned = false; return; } // 回復後の再失敗でも警告する
+      if (!battleSaveWarned) {
+        battleSaveWarned = true;
+        addLog(`【警告】戦闘の途中経過を保存できませんでした（${res.reason}）。画面を再読み込みすると途中経過が失われます。`);
+      }
+    }).catch(() => {});
+  }
+  function scheduleBattleSave() {
+    if (battleClosed) return;
+    if (battleSaveTimer) clearTimeout(battleSaveTimer);
+    battleSaveTimer = setTimeout(() => { battleSaveTimer = null; saveBattleProgress(); }, 400);
+  }
+  // 操作のたびに（少し遅らせて）保存する。ターン進行後は即時保存。
+  document.addEventListener('click', scheduleBattleSave);
+  document.addEventListener('change', scheduleBattleSave);
+  document.addEventListener('input', scheduleBattleSave);
+  window.addEventListener('pagehide', saveBattleProgress);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveBattleProgress(); });
+  // 別タブで終了・破棄されたら、このタブの途中保存で復活させない
+  window.addEventListener('storage', (e) => {
+    if ((e.key === 'pacificwar_tactical_result' && e.newValue)
+      || (e.key === 'pacificwar_tactical_handoff' && !e.newValue)) battleClosed = true;
+  });
+  // 終了後に「戻る」で復帰したら再評価する（保存だけ止まった画面で操作させない）
+  window.addEventListener('pageshow', (e) => { if (e.persisted && battleClosed) window.location.reload(); });
 
   const getPlayerSide = () => battleState.playerSide || 'JP', getFactionOf = (side) => battleState.factions?.[side] || null;
   const ownerClass = (o) => api.isPlayableFaction?.(o) ? `owner-${o.toLowerCase()}` : 'owner-neutral';
@@ -128,9 +217,12 @@
   cui.bindModal('split-modal', 'close-split-modal');
   cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
 
-  function addLog(text) {
+  function addLog(text, opts = null) {
     window.SolomonCommonUI?.maybeShowFailureToast?.(text); // モーダル背後の失敗を上部トーストで見せる
-    if (isStrategicCampaignBattle && Array.isArray(battleState.battleLog) && battleState.battleLog.length < 600) battleState.battleLog.push(text);
+    if (Array.isArray(battleState.battleLog) && opts?.persist !== false) {
+      battleState.battleLog.push(text);
+      while (battleState.battleLog.length > 600) battleState.battleLog.shift(); // 古い方を捨て直近を残す
+    }
     if (!turnLogs.length) startTurnBlock(battleState.currentTurn || 1, api.getTurnInfo(battleState.currentTurn || 1, battleState.maxTurn));
     const blk = turnLogs[0], { cat, cls } = classifyLogEntry(text);
     blk.entries.push({ text, cat, cls });
@@ -492,6 +584,7 @@
   }
 
   $('next-turn-btn').onclick = () => {
+    if (finishInProgress || battleClosed) return; // 終了処理中の操作は保存されないため受け付けない
     if (battleState.currentTurn >= battleState.maxTurn) return;
     const ps = getPlayerSide();
     for (const f of battleState.fleets) if (f.owner === ps && !f.withdrawDest && f.waypoints.length && f.collisionIsland) { selectFleet(f); return addLog(`【警告】${f.short} の進路が${f.collisionIsland}に接触しています。`); }
@@ -564,15 +657,32 @@
     if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
     else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
     else updateUI();
+    saveBattleProgress(); // ターン進行後の途中状態を即時保存
   };
 
   window.addEventListener('resize', resizeCanvas);
   startTurnBlock(battleState.currentTurn, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn));
-  addLog(isStrategicCampaignBattle ? '戦略司令部より戦域作戦指揮を受領しました。' : 'ショートシナリオ（1942年8月24日・第二次ソロモン海戦）を開始しました。');
-  runReconCheck('day', battleState.currentTurn);
+  // 途中保存から再開した場合は、保存済みの戦闘ログを表示へ戻す
+  // （battleLog へ二重に積まないよう表示側へ直接入れる）
+  const resumedMidBattle = (battleState.currentTurn || 1) > 1 || (battleState.battleLog || []).length > 0;
+  if (resumedMidBattle && turnLogs[0]) {
+    (battleState.battleLog || []).slice(-200).forEach((text) => {
+      const { cat, cls } = classifyLogEntry(String(text));
+      turnLogs[0].entries.push({ text: String(text), cat, cls });
+    });
+    renderBattleLogs();
+  }
+  addLog(resumedMidBattle
+    ? '保存されていた戦闘の続きから再開しました。'
+    : (isStrategicCampaignBattle ? '戦略司令部より戦域作戦指揮を受領しました。' : 'ショートシナリオ（1942年8月24日・第二次ソロモン海戦）を開始しました。'),
+  resumedMidBattle ? { persist: false } : null); // 再開のたびにログが積み上がらないように
+  // 初期索敵は初回開始時だけ。再開時に再実行すると乱数列と接触状態が
+  // 再読み込みのたびに進み、途中保存の意味が壊れる（2026-12-20監査）
+  if (!resumedMidBattle) runReconCheck(api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn);
   resizeCanvas();
   if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
   else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
+  saveBattleProgress(); // 開始直後の状態（乱数内部状態込み）も保存しておく
 })().catch((e) => {
   console.error('戦術画面の初期化に失敗', e);
   window.noticeDialog?.('戦術画面の読み込みに失敗しました。ページを再読み込みしてください。');

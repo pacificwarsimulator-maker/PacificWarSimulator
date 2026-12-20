@@ -1361,7 +1361,10 @@
       sunkShipRecords: Array.isArray(options.sunkShipRecords) ? JSON.parse(JSON.stringify(options.sunkShipRecords)) : [],
       // 戦略側の外交状態（diplomacyPairs 正本）を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
       historical: options.historical ? JSON.parse(JSON.stringify(options.historical)) : undefined,
-      rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined
+      rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined,
+      // 乱数内部状態（戦術途中状態の保存・再開で結果を引き直せないように。
+      // 旧ハンドオフには無いため undefined のまま＝従来動作。2026-12-20）
+      rngState: (() => { const n = typeof options.rngState === 'string' && options.rngState.trim() !== '' ? Number(options.rngState) : options.rngState; return Number.isFinite(n) ? Math.floor(n) >>> 0 : undefined; })()
     };
     // 旧形式の戦術セーブ（declaredWars/diplomacy のみ）は正本へ取り込んで削除する
     if (Array.isArray(options.declaredWars) || options.diplomacy) {
@@ -1376,8 +1379,30 @@
     return battleState;
   }
 
-  const exportBattleState = (state) => JSON.parse(JSON.stringify(state));
-  const importBattleState = (raw) => createBattleState(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  // 保存時点の乱数内部状態を埋め込む（戦略→戦術ハンドオフ、戦術途中保存、
+  // 戦術結果のいずれでも、再開・帰還後に同じ乱数列の続きから進む）
+  const exportBattleState = (state) => {
+    const out = JSON.parse(JSON.stringify(state));
+    if (global.SolomonRng?.getState) out.rngState = global.SolomonRng.getState();
+    return out;
+  };
+  const importBattleState = (raw) => {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    // JSONとしては正しくても戦闘データでないもの（{}等）を初期状態の
+    // 新規戦闘として黙って始めない。旧ハンドオフも fleets/bases を持つ。
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+      || !Array.isArray(parsed.fleets) || !Array.isArray(parsed.bases)) {
+      throw new Error('戦術データの形式が正しくありません。');
+    }
+    const battleState = createBattleState(parsed);
+    if (Number.isFinite(battleState.rngState)) global.SolomonRng?.setState?.(battleState.rngState);
+    else {
+      // 旧ハンドオフ（内部状態なし）は時刻由来にせず決定的に再開する
+      const seedBase = Number.isFinite(battleState.rngSeed) ? battleState.rngSeed : 20261216;
+      global.SolomonRng?.setSeed?.((seedBase + (battleState.currentTurn || 1) * 7919) >>> 0);
+    }
+    return battleState;
+  };
 
   function getTurnInfo(turn, maxTurn = 72) {
     const safeTurn = Math.max(1, Math.min(maxTurn, Math.floor(turn || 1))), totalHours = 6 + (safeTurn - 1), hour = totalHours % 24;

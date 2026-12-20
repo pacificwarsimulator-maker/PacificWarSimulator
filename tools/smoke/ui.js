@@ -436,6 +436,34 @@ module.exports = async (ctx) => {
     collect($('wiki-modal-body').innerHTML);
     check('UIwiki: 開いて本文が描画される', $('wiki-modal-body').innerHTML.length > 500
       && $('wiki-modal').classList.contains('open'));
+    // 海戦判断待ち中は「3日進める」が無効化され、押しても日付が進まない（2026-12-20）
+    {
+      const stPend = newState();
+      const jpF = jpFleet(stPend);
+      const usF = stPend.fleets.find((f) => f.owner === 'US');
+      stPend.pendingEncounters = [{
+        id: 'enc_ui_test', zoneId: 'ui_test', zoneName: 'テスト海域', battleName: 'テスト海戦',
+        lat: jpF.lat, lon: jpF.lon, involvesPlayer: true, detectedTurn: stPend.currentTurn,
+        fleetIds: [jpF.id, usF.id], axisFleets: [jpF.id], alliesFleets: [usF.id],
+        sideAOwners: ['JP'], sideBOwners: ['US'], baseIds: []
+      }];
+      bootStrategic(stPend);
+      const pendDate = $('strat-date-badge').textContent;
+      const nextBtn = $('btn-next-strat-turn');
+      const disabledWhilePending = nextBtn.disabled === true
+        && String(nextBtn.title).includes('指揮方針を決めるまで');
+      nextBtn.click(); // 無効化中は発火しない
+      await tick();
+      // 無効化を外して押しても、ハンドラ側ガードで進まず判断画面が開く
+      nextBtn.disabled = false;
+      nextBtn.click();
+      await tick();
+      check('UI海戦判断: 判断待ち中は3日進められず判断画面が開く',
+        disabledWhilePending && nextBtn.textContent.includes('海戦判断待ち') && $('strat-date-badge').textContent === pendDate
+        && $('encounter-modal').classList.contains('open')
+        && $('encounter-modal-body').innerHTML.includes('指揮方針を決めるまで次の3日へは進めません'),
+        `disabled=${disabledWhilePending} date=${pendDate}->${$('strat-date-badge').textContent} modal=${$('encounter-modal').classList.contains('open')}`);
+    }
   } catch (e) { check('UI戦略: 拠点・編成・航空・判断・図鑑', false, e.stack); }
 
   console.log('[ui] 同盟国資産の操作権限（方針統一）');
@@ -740,6 +768,58 @@ module.exports = async (ctx) => {
     await tick();
     check('UI戦術: 1時間進めるボタンでターンが進む', $('turn-badge').textContent !== before,
       `${before} -> ${$('turn-badge').textContent}`);
+    // 戦術途中保存: ターン進行後にハンドオフへ途中状態が書かれ、
+    // そのまま再起動（再読み込み相当）すると続きから再開する（2026-12-20）
+    {
+      const cui = globalThis.SolomonCommonUI;
+      let savedMid = null;
+      for (let i = 0; i < 200 && !savedMid; i++) {
+        const raw = cui.storageGet('pacificwar_tactical_handoff');
+        if (raw) {
+          const dec = await cui.decodeStoredPayload(raw, ['tactical-handoff']);
+          if (dec.ok) { const p = JSON.parse(dec.text); if (p.currentTurn >= 2) savedMid = p; }
+        }
+        if (!savedMid) await new Promise((r) => setTimeout(r, 5));
+      }
+      check('UI戦術途中保存: ターン進行後の途中状態（乱数内部状態・ログ込み）が保存される',
+        Boolean(savedMid) && Number.isFinite(savedMid.rngState)
+        && Array.isArray(savedMid.battleLog) && savedMid.battleLog.length > 0,
+        savedMid ? `turn=${savedMid.currentTurn} rngState=${savedMid.rngState} log=${savedMid.battleLog?.length}` : '保存なし');
+      // 保存済みハンドオフのまま再起動 → 続きから再開
+      domStub.resetDom('index.html');
+      sessionStorage.clear();
+      runApp('ui/tactical-app.js');
+      for (let i = 0; i < 200 && !$('log-box').innerHTML.includes('続きから再開'); i++) await new Promise((r) => setTimeout(r, 5));
+      check('UI戦術途中保存: 再読み込みで続きから再開しログが戻る',
+        $('log-box').innerHTML.includes('保存されていた戦闘の続きから再開しました'),
+        $('log-box').innerHTML.slice(0, 200));
+      // 再開のたびに索敵再実行で乱数列・ログが進まない（2026-12-20監査）
+      const readHandoff = async () => {
+        for (let i = 0; i < 200; i++) {
+          const raw = cui.storageGet('pacificwar_tactical_handoff');
+          if (raw) {
+            const dec = await cui.decodeStoredPayload(raw, ['tactical-handoff']);
+            if (dec.ok) { const p = JSON.parse(dec.text); if (p.currentTurn >= 2) return p; }
+          }
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        return null;
+      };
+      const beforeSecond = await readHandoff();
+      domStub.resetDom('index.html');
+      sessionStorage.clear();
+      runApp('ui/tactical-app.js');
+      for (let i = 0; i < 200 && !$('log-box').innerHTML.includes('続きから再開'); i++) await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 50));
+      const afterSecond = await readHandoff();
+      check('UI戦術途中保存: 再開を繰り返しても乱数列とログが進まない',
+        Boolean(beforeSecond && afterSecond)
+        && afterSecond.rngState === beforeSecond.rngState
+        && afterSecond.battleLog.length === beforeSecond.battleLog.length,
+        beforeSecond && afterSecond
+          ? `rng ${beforeSecond.rngState}->${afterSecond.rngState} log ${beforeSecond.battleLog.length}->${afterSecond.battleLog.length}`
+          : '保存なし');
+    }
   } catch (e) { check('UI戦術', false, e.stack); }
   globalThis.SolomonMap.drawMap = realTacDraw;
   globalThis.SolomonStrategicMap.drawStrategicMap = realDraw;

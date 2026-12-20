@@ -78,7 +78,7 @@
       items.push({ id, priority, title, reason, action, actionLabel, ...(baseId ? { baseId } : {}) });
 
     // 海戦・判断事項（未判断は至急、保留は再検討待ちとして重要）
-    const encounters = (state.pendingEncounters || []).length;
+    const encounters = (state.pendingEncounters || []).filter((e) => e.involvesPlayer).length;
     if (encounters > 0) push('encounter', 1, `海戦が発生しています（${encounters}件）`,
       '指揮／委任を選ぶまで戦況が確定しません。', 'tactical', '海戦へ');
     const decTitle = (id) => hist?.DECISIONS?.[id]?.title || '外交判断';
@@ -1466,18 +1466,40 @@ function renderBattleReportHtml(report) {
       `</div>`;
   }
 
+  let encounterActionEncId = null; // 指揮移行・委任の実行中は両ボタンを止める（閉じて開き直しても保持）
   function openEncounterModal(enc, ctxObj) {
     const api = global.SolomonLogistics, { strategicState, addStratLog, updateAll } = ctxObj;
     if (!enc) return;
-    const remaining = (strategicState.pendingEncounters || []).length;
+    const remaining = (strategicState.pendingEncounters || []).filter((e) => e.involvesPlayer).length;
     $('encounter-modal-title').textContent = `[海戦発生] ${enc.battleName || enc.zoneName} — 指揮方針の選択${remaining > 1 ? `（残り${remaining}件）` : ''}`;
-    const fmtNames = (ids) => ids.map((id) => { const f = strategicState.fleets.find((x) => x.id === id); if (!f) return null; const playerSide = strategicState.playerSide || 'JP'; const friendly = f.owner === playerSide || api.isAlliedFaction?.(f.owner, playerSide); const lv = f.intel?.[playerSide]?.detailLevel || 1; if (!friendly && lv < 2) return '正体不明の敵艦隊'; const alive = (f.ships || []).filter((sh) => !sh.sunk); const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length; return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`; }).filter(Boolean).join('・') || 'なし';
+    // 情報精度は地図・詳細パネルと同じ基準（索敵精度と識別記録の高い方）に揃える。
+    // 正確な隻数・空母数は精度3のみ、精度2以下は推定表示にする。
+    const fmtNames = (ids) => (ids || []).map((id) => {
+      const f = strategicState.fleets.find((x) => x.id === id); if (!f) return null;
+      const playerSide = strategicState.playerSide || 'JP';
+      const friendly = f.owner === playerSide || api.isAlliedFaction?.(f.owner, playerSide);
+      const alive = (f.ships || []).filter((sh) => !sh.sunk);
+      if (friendly) {
+        const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length;
+        return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`;
+      }
+      const rq = global.SolomonStrategicMap?.reconQuality?.(f, strategicState.bases, strategicState.fleets, playerSide, strategicState.eraYear || 1935, strategicState.eraMonth || 1) || 0;
+      const lv = Math.max(f.intel?.[playerSide]?.detailLevel || 0, rq);
+      const approx = alive.length <= 2 ? '数隻' : `約${Math.max(5, Math.round(alive.length / 5) * 5)}隻`;
+      if (lv >= 3) {
+        const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length;
+        return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`;
+      }
+      if (lv === 2) return `${api.ownerLabel(f.owner)}艦隊（推定${approx}）`;
+      if (lv === 1) return `正体不明の敵艦隊（推定規模${approx}）`;
+      return '正体不明の敵艦隊';
+    }).filter(Boolean).join('・') || 'なし';
     const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
     $('encounter-modal-body').innerHTML =
       `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
       `<div style="margin-top:4px;"><b>${sideLabel(enc.sideAOwners, '枢軸軍')}:</b> ${fmtNames(enc.axisFleets)}</div><div><b>${sideLabel(enc.sideBOwners, '連合軍')}:</b> ${fmtNames(enc.alliesFleets)}</div>` +
       (baseNames ? `<div style="margin-top:2px;"><b>参加基地航空:</b> ${baseNames}</div>` : '') +
-      '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。</div></div>' +
+      '<div style="margin-top:6px;font-size:10px;color:#ffd599;">※「自ら指揮」は1時間刻み最大72ターンの戦術マップへ移行（戦略時間は停止）、「司令官に委任」は戦略マップで解決し作戦報告を表示します。指揮方針を決めるまで次の3日へは進めません。閉じて戦況を確認したり任務・姿勢・航路を見直したりはできますが、参加部隊の編成・入出港・補給・即時攻撃はできません。</div></div>' +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-direct">自ら指揮する（戦術マップへ）</button><button type="button" class="chip ok" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-auto">司令官に委任する</button></div>';
 
     // 戦術移行用データ（バックアップ＋ハンドオフ）は対で扱う。どちらか一方でも
@@ -1485,15 +1507,23 @@ function renderBattleReportHtml(report) {
     const clearTacticalTransferKeys = async () => {
       const cui = global.SolomonCommonUI;
       if (!cui?.removeStoredPayload) return;
+      // 結果も含めて対で掃除する（残留結果が次のバックアップへ誤適用されるのを防ぐ）
       await Promise.all([
         cui.removeStoredPayload('pacificwar_tactical_handoff'),
-        cui.removeStoredPayload('pacificwar_strategic_backup')
+        cui.removeStoredPayload('pacificwar_strategic_backup'),
+        cui.removeStoredPayload('pacificwar_tactical_result')
       ]);
     };
+    const setEncounterButtonsDisabled = (disabled) => {
+      ['btn-enc-direct', 'btn-enc-auto'].forEach((id) => { const b = $(id); if (b) b.disabled = disabled; });
+    };
+    if (encounterActionEncId === enc.id) setEncounterButtonsDisabled(true);
     $('btn-enc-direct').onclick = async () => {
       const btn = $('btn-enc-direct');
-      if (btn?.disabled) return; // 二重押下でハンドオフを二重保存しない
-      if (btn) btn.disabled = true;
+      if (btn?.disabled || encounterActionEncId) return; // 委任との同時実行・二重押下を防ぐ
+      encounterActionEncId = enc.id;
+      setEncounterButtonsDisabled(true);
+      if (btn) btn.textContent = '戦術マップへ移行中…';
       try {
         const tacState = api.extractTacticalScenarioFromStrategic(strategicState, enc);
         const cui = global.SolomonCommonUI;
@@ -1510,6 +1540,7 @@ function renderBattleReportHtml(report) {
           ownBaseCount: (strategicState.bases || []).filter((b) => b.owner === side).length,
           baseCount: (strategicState.bases || []).length
         };
+        await cui.removeStoredPayload('pacificwar_tactical_result'); // 古い結果を新しい戦闘へ誤適用しない
         const backupRes = await cui.saveStoredPayload('pacificwar_strategic_backup', 'strategic-backup', backupText, backupMeta);
         if (!backupRes.ok) throw new Error(backupRes.reason);
         const handoffRes = await cui.saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff', handoffText, { currentTurn: strategicState.currentTurn || 1 });
@@ -1518,7 +1549,9 @@ function renderBattleReportHtml(report) {
       } catch (e) {
         // 保存失敗・生成失敗のいずれでも、対の片割れや旧残留を残さない
         await clearTacticalTransferKeys();
-        if (btn) btn.disabled = false;
+        encounterActionEncId = null;
+        setEncounterButtonsDisabled(false);
+        if (btn) btn.textContent = '自ら指揮する（戦術マップへ）';
         const reason = e?.message || 'ブラウザへ保存できませんでした。';
         addStratLog(`【戦術移行中止】${reason}`, 'combat');
         window.noticeDialog?.(`戦術マップへ移行できませんでした。${reason}`);
@@ -1526,8 +1559,9 @@ function renderBattleReportHtml(report) {
     };
     $('btn-enc-auto').onclick = async () => {
       const autoBtn = $('btn-enc-auto');
-      if (autoBtn?.disabled) return; // 二重押下で委任解決を二重実行しない
-      if (autoBtn) autoBtn.disabled = true;
+      if (autoBtn?.disabled || encounterActionEncId) return; // 指揮移行との同時実行・二重押下を防ぐ
+      encounterActionEncId = enc.id;
+      setEncounterButtonsDisabled(true);
       const res = api.resolveDelegatedBattle(strategicState, enc);
       if (res.ok && res.report) {
         addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（${sideLabel(res.report.summary.sideAOwners, '枢軸')}喪失${res.report.summary.axisSunk}隻 / ${sideLabel(res.report.summary.sideBOwners, '連合')}喪失${res.report.summary.alliesSunk}隻）`, 'combat');
@@ -1539,11 +1573,12 @@ function renderBattleReportHtml(report) {
         if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
       } else {
         addStratLog(`【委任戦闘失敗】${res.reason || '原因不明のため実行できませんでした'}`, 'combat');
-        if (autoBtn) autoBtn.disabled = false;
       }
       // 委任で決着した戦闘の残留ハンドオフ・バックアップは掃除する
       // （残ると次回起動や短編開始で古い戦闘へ誤って移行・再適用しかねない）
       if (res.ok) await clearTacticalTransferKeys();
+      encounterActionEncId = null;
+      if (!res.ok) setEncounterButtonsDisabled(false);
       updateAll();
     };
     openModal('encounter-modal');
@@ -1583,6 +1618,7 @@ function renderBattleReportHtml(report) {
     showDecisionModal,
     showJudgmentModal,
     openEncounterModal,
+    isEncounterActionInProgress: () => Boolean(encounterActionEncId),
     showReturnedBattleSummary
   };
 })(window);

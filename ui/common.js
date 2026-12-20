@@ -107,9 +107,17 @@
   function sessionStorageRemove(key) {
     try { sessionStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ }
   }
-  function hasPendingStorageWrites() { return storageWriteQueues.size > 0; }
-  function whenStorageWritesSettled() {
-    return Promise.all([...storageWriteQueues.values()]).then(() => undefined);
+  // keys を渡すとそのキー分だけを見る（戦術途中保存など無関係な書き込みで
+  // ロード画面の描画を待たせないため。2026-12-20）
+  function hasPendingStorageWrites(keys) {
+    if (!Array.isArray(keys)) return storageWriteQueues.size > 0;
+    return keys.some((k) => storageWriteQueues.has(k));
+  }
+  function whenStorageWritesSettled(keys) {
+    const pending = Array.isArray(keys)
+      ? keys.map((k) => storageWriteQueues.get(k)).filter(Boolean)
+      : [...storageWriteQueues.values()];
+    return Promise.all(pending).then(() => undefined);
   }
   function enqueueStorageWrite(key, task) {
     const prev = storageWriteQueues.get(key) || Promise.resolve();
@@ -122,8 +130,9 @@
   // 削除は保留中の書き込みより後に実行する（削除直後に圧縮完了分が復活しない）。
   // 保留が無ければ同期削除し、画面遷移直前の掃除でも確実に消える。
   function removeStoredPayload(key) {
-    const doRemove = () => { try { localStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ } };
-    if (!storageWriteQueues.has(key)) { doRemove(); return Promise.resolve(); }
+    // 成否を返す（削除失敗で終了済み戦闘が復活する経路を呼び出し側で検知するため）
+    const doRemove = () => { try { localStorage.removeItem(key); return localStorage.getItem(key) === null; } catch { return false; } };
+    if (!storageWriteQueues.has(key)) return Promise.resolve(doRemove());
     return enqueueStorageWrite(key, doRemove);
   }
 

@@ -31,7 +31,7 @@ header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px cal
 
 .next-btn, .next-turn-btn { background: #174978; border: 1px solid #5cc8ff; color: #fff; }
 .next-btn:active, .next-turn-btn:active { background: #2366a3; }
-.next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; cursor: not-allowed; }
+.next-btn:disabled, .next-turn-btn:disabled { opacity: 0.45; border-color: #3a6185; background: #0e2842; cursor: not-allowed; }
 @media (max-width: 1200px) { .title { display: none; } }
 
 /* === ワークスペース＆マップキャンバス === */

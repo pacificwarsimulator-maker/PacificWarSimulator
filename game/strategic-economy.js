@@ -917,6 +917,11 @@
     const outState = { ...strategicState };
     delete outState.diplomacy;
     delete outState.declaredWars;
+    // 乱数の内部状態も保存する（ターン途中の即時解決＝委任戦闘・艦砲射撃・
+    // 上陸等をセーブ＆ロードで引き直せないように。形式はv3のまま追加項目で、
+    // 旧セーブには無いため読込側で補う。2026-12-20）
+    if (global.SolomonRng?.getState) outState.rngState = global.SolomonRng.getState();
+    else delete outState.rngState;
     return JSON.stringify({ ...outState, saveFormatVersion: 3, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
       stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
   }
@@ -967,6 +972,17 @@
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
     parsed.strategicTurnDays = Math.max(1, Math.min(7, Math.round(numOr(parsed.strategicTurnDays, 3))));
     if (!Number.isFinite(parsed.rngSeed)) parsed.rngSeed = 20261216;
+    // 乱数内部状態の正規化だけ先に行い、実際の復元は読込処理の最後
+    // （return 直前）へ遅らせる。正規化の途中で例外になっても現行ゲームの
+    // 乱数列を壊さず、正規化側の乱数消費で保存時点の列がずれないため。
+    // 保存が無い旧セーブ・異常値は rngSeed＋現在ターンから決定的に再開する
+    // （読込のたびに違う乱数列にならない＝同じ旧セーブから引き直せない）。
+    {
+      const savedRngState = typeof parsed.rngState === 'string' && parsed.rngState.trim() !== ''
+        ? Number(parsed.rngState) : parsed.rngState;
+      if (Number.isFinite(savedRngState)) parsed.rngState = Math.floor(savedRngState) >>> 0;
+      else delete parsed.rngState;
+    }
     parsed.pendingEncounters = (parsed.pendingEncounters || []).filter((e) => e && typeof e === 'object')
       .map((e) => ({ ...e, involvesPlayer: Boolean(e.involvesPlayer),
         fleetIds: (Array.isArray(e.fleetIds) ? e.fleetIds : []).filter((x) => typeof x === 'string'),
@@ -974,7 +990,23 @@
         alliesFleets: (Array.isArray(e.alliesFleets) ? e.alliesFleets : []).filter((x) => typeof x === 'string'),
         sideAOwners: (Array.isArray(e.sideAOwners) ? e.sideAOwners : []).filter((x) => typeof x === 'string'),
         sideBOwners: (Array.isArray(e.sideBOwners) ? e.sideBOwners : []).filter((x) => typeof x === 'string') }))
-      .filter((e) => !e.involvesPlayer || e.fleetIds.length);
+      // 判断待ちとして残すのは、プレイヤー関与で両軍の参加艦隊が実在する
+      // ものだけ（AI同士・参加者不在の残留で「3日進める」が永久に
+      // 無効化される詰みを防ぐ。2026-12-20監査）
+      .filter((e) => {
+        if (!e.involvesPlayer) return false;
+        const existing = new Set((parsed.fleets || []).map((f) => f.id));
+        const axisAlive = e.axisFleets.some((id) => existing.has(id));
+        const alliesAlive = e.alliesFleets.some((id) => existing.has(id));
+        if (!axisAlive || !alliesAlive) return false;
+        if (!Number.isFinite(e.lat) || !Number.isFinite(e.lon)) {
+          const members = (parsed.fleets || []).filter((f) => e.fleetIds.includes(f.id));
+          if (!members.length) return false;
+          e.lat = members.reduce((sum, f) => sum + (Number.isFinite(f.lat) ? f.lat : 0), 0) / members.length;
+          e.lon = members.reduce((sum, f) => sum + (Number.isFinite(f.lon) ? f.lon : 0), 0) / members.length;
+        }
+        return true;
+      });
     (parsed.fleets || []).forEach((f) => {
       if (!f || typeof f !== 'object') return;
       f.lat = Math.max(-90, Math.min(90, numOr(f.lat, 0)));
@@ -1281,6 +1313,9 @@
     if (global.SolomonHistorical?.isWarPair?.('JP', 'SU', parsed)) {
       global.SolomonHistorical.setRelationValue(parsed, 'SU', -100);
     }
+    // 乱数内部状態の復元は全正規化が成功した最後に行う（上記コメント参照）
+    if (Number.isFinite(parsed.rngState)) global.SolomonRng?.setState?.(parsed.rngState);
+    else global.SolomonRng?.setSeed?.((parsed.rngSeed + parsed.currentTurn * 7919) >>> 0);
     return parsed;
   }
 
@@ -2511,7 +2546,7 @@
 
     const days = Math.max(1, Math.min(7, Math.round(Number.isFinite(strategicState.strategicTurnDays) ? strategicState.strategicTurnDays : 3))), nextTurn = (strategicState.currentTurn || 1) + 1;
     // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
-    if (global.SolomonRng && strategicState.rngSeed) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
+    if (global.SolomonRng && Number.isFinite(strategicState.rngSeed)) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
     strategicState.currentTurn = nextTurn;
     // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
     (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
