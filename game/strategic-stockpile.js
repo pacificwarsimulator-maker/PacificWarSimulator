@@ -143,6 +143,16 @@
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, owner))) {
       return { ok: false, reason: '技術研究が未完了のため量産開始できません。' };
     }
+    // 生産終了年（2026-12-21）: 一覧から消えた旧式を直接発注できないようにする。
+    // 発注済みジョブは終了年をまたいでも完成し、既存在庫の配備は影響を受けない。
+    if (Number.isFinite(entry.maxYear) && eraYear > entry.maxYear) {
+      const successorName = entry.successorKey ? getItemDisplayName(kind, entry.successorKey) : null;
+      return { ok: false, reason: `${getItemDisplayName(kind, itemKey)}は${entry.maxYear}年で生産を終了しました。${successorName ? `後継の${successorName}を生産してください。` : 'より新しい型を生産してください。'}` };
+    }
+    // 調達期間つき国内組立（ホーク系など）も発注APIで検証する（一覧経由だけに頼らない）。
+    if (world.procurementProductionOpen && !world.procurementProductionOpen(entry, strategicState)) {
+      return { ok: false, reason: `${getItemDisplayName(kind, itemKey)}の国内組立・調達期間は終了しています。より新しい型を生産してください。` };
+    }
 
     const maxLines = global.SolomonStrategicEconomy?.getFactoryMaxLines?.(base) ?? 0;
     if (maxLines <= 0) {

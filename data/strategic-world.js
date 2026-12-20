@@ -1098,6 +1098,175 @@
   const AIRCRAFT_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonAircraft?.AIRCRAFT_TYPES, true);
   const GROUND_BUILD_CATALOG = buildEquipmentCatalog(global.SolomonGround?.GROUND_WEAPON_TYPES, false);
 
+  // === 陳腐化・生産終了年・後継置換（2026-12-21） ===
+  // minYear=生産・建造を開始できる年（1935年は「1935年以前から作れる」への
+  // クランプで設計年ではない）。maxYear=新規発注・起工できる最後の年。
+  // 発注済みジョブは終了年をまたいでも完成し、既存在庫・配備・修理・改装は
+  // 終了後も使える。導出はここ一箇所で、セーブ形式v3は不変。
+  // 根拠と残課題は docs/production-obsolescence-2026-12-21.md。
+  const PRODUCTION_SPAN_YEARS = {
+    aircraft: { fighter: 6, diveBomber: 6, torpedoBomber: 6, levelBomber: 7, recon: 8 },
+    ground: { armor: 7, antiAir: 9, landingCraft: 10, artillery: 12,
+      coastalArtillery: 14, infantryWeapon: 14, logistics: 14, heavyMachinery: 14 },
+    ship: { BB: 7, CV: 7, CVL: 7, CVE: 7, CA: 7, CL: 7, CS: 7, DD: 7, SS: 7,
+      DE: 9, PB: 9, APD: 9, TP: 11, AO: 11, LSV: 11, AV: 9, AR: 9, AS: 9, AF: 9, AMC: 9 }
+  };
+  const SUCCESSOR_GRACE_YEARS = { aircraft: 1, ground: 2, ship: 2 };
+  // 1935年クランプ型など、基本期間では遅すぎる旧式の終了年を明示する。
+  // 長く生産された型（九五式軽戦車1943年まで等）は延ばす側もここに置く。
+  const PRODUCTION_END_OVERRIDES = {
+    aircraft: {
+      a2n_90: 1937, type91_fighter: 1936, type92_fighter: 1937, d1a1_94: 1937,
+      b2m_89: 1938, h4h_91: 1937, alf_94: 1938, e7k_95: 1940, type88_recon: 1937,
+      type92_recon: 1938, ki3_93_light: 1938, ki2_93_twinlight: 1938, ki1_93_heavy: 1937,
+      f4b_4: 1937, sbu_1: 1938, p2y_1: 1938, p26: 1938, singapore_3: 1938,
+      uk_osprey: 1940, uk_vildebeest_3: 1940, uk_vincent: 1941, uk_hart_audax: 1941,
+      in_wapiti: 1941, westland_wapiti: 1938, bristol_bulldog: 1937,
+      i15: 1938, r5_recon: 1938, tb3: 1937, fokker_cv: 1938, curtiss_p6_hawk: 1937,
+      fokker_t4: 1938, dornier_wal: 1937, potez_25: 1938, cams_37: 1938,
+      vought_v93s: 1939, a5m_96: 1941, ki27_97: 1942, tbd_devastator: 1940,
+      f2a_buffalo: 1942, uk_swordfish_2: 1944,
+      // 同年開始の派生型を後継から外した結果、基本期間まで延びてしまう
+      // 短命な初期型・後期型は明示で切る。
+      zero_11: 1941, kate_11: 1940, d4y_2: 1945, ki45_kai_c: 1945,
+      ki100_5: 1946, n1k2_shidenkai: 1946, ki84_1b: 1946
+    },
+    ground: {
+      su_bt5: 1940, su_t26: 1941, type89_iro: 1939, type92_tankette: 1938,
+      type94_tankette: 1940, type95_hago: 1943, type93_armored_car: 1939
+    },
+    ship: {
+      minekaze_dd: 1937, wakatake_dd: 1937, momi_dd: 1937, kamikaze_dd: 1937,
+      mutsuki_dd: 1937, fubuki_dd: 1939, hatsuharu_dd: 1939, shiratsuyu_dd: 1939,
+      akatsuki_dd: 1939, asashio_dd: 1940, kagero_dd: 1942, yugumo_dd: 1945,
+      kuma_cl: 1937, nagara_cl: 1937, sendai_cl: 1937, tenryu_cl: 1937,
+      aoba_ca: 1937, furutaka_ca: 1937, mogami_cl: 1937, mogami_ca: 1942,
+      takao_ca: 1942, myoko_ca: 1942, tone_ca: 1941, nagato_bb: 1937,
+      fuso_bb: 1941, ise_bb: 1941, kongo_bb: 1941, soryu_cv: 1938,
+      kaidai_ss: 1938, ro_boat_ss: 1938, l_type_ss: 1938, junseisen1_ss: 1938,
+      junseisen2_ss: 1938, kaichu3_ss: 1938, i121_ss: 1938, kaidai6_ss: 1940,
+      jingei_as: 1938, shiretoko_ao: 1938, av_kamikawa: 1939, chidori_tb: 1938,
+      otori_tb: 1940, armored_cruiser: 1936, seta_gunboat: 1938,
+      clemson_dd: 1937, wickes_dd: 1937, omaha_cl: 1937, pensacola_ca: 1938,
+      northampton_ca: 1938, s_boat_ss: 1938, wyoming_bb: 1938, arkansas_bb: 1938,
+      newyork_bb: 1938, nevada_bb: 1938, pennsylvania_bb: 1938, newmexico_bb: 1938,
+      tennessee_bb: 1938, colorado_bb: 1938, sacramento_gunboat: 1939,
+      bird_minesweeper: 1939, uk_c_class_cl: 1938, uk_hawkins_ca: 1940,
+      uk_emerald_cl: 1938, uk_county_kent_ca: 1940, uk_county_london_ca: 1940,
+      uk_vw_dd: 1940, uk_insect_gunboat: 1940, uk_shoreham_sloop: 1941,
+      uk_dragonfly_gunboat: 1941, uk_odin_ss: 1942, uk_parthian_ss: 1942,
+      // 完成・戦域再派遣を表す固有艦の短い建造窓（生涯上限1隻と併用）。
+      ryujo_cv: 1937, mamiya_af: 1937, taigei_as: 1937, lsv_shinshumaru: 1939,
+      kamoi_ao: 1946, notoro_ao: 1946, uk_eagle_cv: 1941, ranger_cv: 1937,
+      // ソ連潜水艦は後継（S級・K級等）が未収録だが、シチュカ級は1940年代
+      // 半ばまで、レーニネツ級も1942年頃まで建造が続いたため延ばす。
+      shchuka_ss: 1944, leninets_ss: 1942,
+      wichita_ca: 1939, de_ruyter: 1938, karel_doorman_qh1: 1948,
+      bearn_cv: 1947, dixmude_cve: 1949, arromanches_cv: 1950
+    }
+  };
+  // 1935年時点で戦域に実在する固有艦は新規建造しない（総数上限1隻とは別に
+  // 一覧へ出さない）。一方、龍驤・イーグル・レンジャー・ベアルンのように
+  // 「建造＝完成・戦域再派遣」を表す艦は、生涯上限1隻のまま短い建造窓
+  // （下の終了年上書き）でのみ入手できる。信濃・大鳳・島風等の試作・
+  // 少数建造は従来どおり上限内で建造できる。
+  const NO_NEW_BUILD_SHIPS = new Set([
+    'hosho_cv', 'yubari_cl', 'uk_hermes_cv', 'langley_cvl', 'soerabaia',
+    'pelikaan', 'francis_garnier_gunboat', 'au_albatross_av'
+  ]);
+  // 開発前提の系譜が無い代表的な後継（表示と終了年の前倒しに使う）。
+  const SUCCESSOR_OVERRIDES = {
+    aircraft: {
+      a2n_90: 'a5m_96', a5m_96: 'zero_11', type91_fighter: 'ki10_95',
+      type92_fighter: 'ki10_95', d1a1_94: 'd3a_96', b2m_89: 'kate_11',
+      alf_94: 'e7k_95', h4h_91: 'mavis_97', f4b_4: 'f3f', sbu_1: 'sb2u',
+      p2y_1: 'pby_5', i15: 'i16'
+    },
+    ground: {
+      type89_iro: 'type97_chiha', type92_tankette: 'type94_tankette',
+      type94_tankette: 'type97_teke'
+    },
+    ship: {
+      minekaze_dd: 'fubuki_dd', wakatake_dd: 'fubuki_dd', momi_dd: 'fubuki_dd',
+      kamikaze_dd: 'fubuki_dd', mutsuki_dd: 'fubuki_dd', fubuki_dd: 'asashio_dd',
+      hatsuharu_dd: 'kagero_dd', shiratsuyu_dd: 'kagero_dd', akatsuki_dd: 'kagero_dd',
+      asashio_dd: 'kagero_dd', kagero_dd: 'yugumo_dd', mogami_cl: 'mogami_ca',
+      // 開発系譜だと改装型（伊勢型航空戦艦）が後継に拾われてしまうため明示する。
+      kongo_bb: 'yamato_bb'
+    }
+  };
+  function annotateProductionWindow(catalog, kind, specs, keyField) {
+    const categoryOf = (entry) => kind === 'ship' ? entry.role : (specs?.[entry[keyField]]?.category || entry.category);
+    // 開発前提の系譜: 後継の dev 前提が前任の開発ノード（reqTech）を指す。
+    const keyByReqTech = {};
+    Object.entries(specs || {}).forEach(([key, spec]) => {
+      if (spec?.build?.reqTech && !keyByReqTech[spec.build.reqTech]) keyByReqTech[spec.build.reqTech] = key;
+    });
+    const successorsByKey = {};
+    Object.entries(specs || {}).forEach(([key, spec]) => {
+      const prereq = spec?.build?.dev?.[5];
+      const predecessor = prereq ? keyByReqTech[prereq] : null;
+      if (predecessor && predecessor !== key) {
+        (successorsByKey[predecessor] = successorsByKey[predecessor] || []).push(key);
+      }
+    });
+    const entryOf = (key, owner) => catalog.find((c) => c[keyField] === key && c.owner === owner) || null;
+    catalog.forEach((entry) => {
+      const key = entry[keyField], spec = specs?.[key];
+      const span = PRODUCTION_SPAN_YEARS[kind]?.[categoryOf(entry)] || 8;
+      let maxYear = entry.minYear + span - 1;
+      // 後継: 明示指定を優先し、次に開発系譜（同陣営・同種別・開始年が前任より後）。
+      // 開始年が同じ型は派生型・並行型（P-47Dに対するP-47C、M4に対するM4A1、
+      // ジープに対するダッジWC等）であり後継ではない。同年開始を後継にすると
+      // 主力型の生産が開始翌年に切れてしまうため、系譜導出では除外する
+      // （1935年クランプ型の明示後継＝若竹型→吹雪型等は明示指定で残す）。
+      let successorKey = spec?.build?.successorKey || SUCCESSOR_OVERRIDES[kind]?.[key] || null;
+      if (!successorKey) {
+        const candidates = (successorsByKey[key] || [])
+          .map((candidateKey) => entryOf(candidateKey, entry.owner))
+          .filter((candidate) => candidate && categoryOf(candidate) === categoryOf(entry)
+            && candidate.minYear > entry.minYear)
+          .sort((a, b) => a.minYear - b.minYear || String(a[keyField]).localeCompare(String(b[keyField])));
+        successorKey = candidates[0]?.[keyField] || null;
+      }
+      const successorEntry = successorKey ? entryOf(successorKey, entry.owner) : null;
+      if (successorEntry && successorEntry.minYear >= entry.minYear) {
+        maxYear = Math.min(maxYear, successorEntry.minYear + (SUCCESSOR_GRACE_YEARS[kind] || 1));
+      } else if (successorKey && !successorEntry) {
+        successorKey = null; // その陣営では生産できない後継は表示しない
+      }
+      const override = Number.isFinite(spec?.build?.maxYear) ? spec.build.maxYear
+        : PRODUCTION_END_OVERRIDES[kind]?.[key];
+      // 明示上書きは終了年そのもの（九五式軽戦車のように延ばす場合も含む）。
+      if (Number.isFinite(override)) maxYear = override;
+      // 調達期間つき国内組立は調達終了年でも切る（ホーク系など）。
+      // 同じ機体を他陣営が使うエントリ（タイのホーク等）には適用しない。
+      const procurementUntil = entry.procurement?.mode === 'domestic'
+        && (!entry.procurement.owner || entry.procurement.owner === entry.owner)
+        ? entry.procurement.until?.[0] : null;
+      if (Number.isFinite(procurementUntil)) maxYear = Math.min(maxYear, procurementUntil);
+      if (kind === 'ship' && NO_NEW_BUILD_SHIPS.has(key)) {
+        entry.noNewBuild = true;
+        maxYear = entry.minYear - 1;
+      }
+      entry.maxYear = Math.max(entry.minYear - (entry.noNewBuild ? 1 : 0), maxYear);
+      entry.successorKey = successorKey;
+    });
+    return catalog;
+  }
+  annotateProductionWindow(SHIP_BUILD_CATALOG, 'ship', global.SolomonShips?.SHIP_CLASSES, 'classKey');
+  annotateProductionWindow(AIRCRAFT_BUILD_CATALOG, 'aircraft', global.SolomonAircraft?.AIRCRAFT_TYPES, 'airKey');
+  annotateProductionWindow(GROUND_BUILD_CATALOG, 'ground', global.SolomonGround?.GROUND_WEAPON_TYPES, 'weaponKey');
+  const isProductionOpen = (entry, eraYear) => Boolean(entry)
+    && (eraYear || 1935) >= (entry.minYear || 1935)
+    && (!Number.isFinite(entry.maxYear) || (eraYear || 1935) <= entry.maxYear);
+  function getProductionWindow(kind, key, owner = null) {
+    const catalog = kind === 'ship' ? SHIP_BUILD_CATALOG
+      : kind === 'aircraft' ? AIRCRAFT_BUILD_CATALOG : GROUND_BUILD_CATALOG;
+    const keyField = kind === 'ship' ? 'classKey' : kind === 'aircraft' ? 'airKey' : 'weaponKey';
+    return catalog.find((c) => c[keyField] === key && (!owner || c.owner === owner)) || null;
+  }
+
   function createInitialStockpile(side = 'JP', eraYear = 1935) {
     if (side !== 'JP') return { aircraft: {}, weapons: {} };
     return eraYear <= 1936
@@ -1117,7 +1286,7 @@
     return true;
   }
 
-  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && (!st || !limitedCapOf('ship', c.classKey) || limitedCapRoom(st, owner, 'ship', c.classKey) > 0));
+  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isProductionOpen(c, st?.eraYear || 1935) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && (!st || !limitedCapOf('ship', c.classKey) || limitedCapRoom(st, owner, 'ship', c.classKey) > 0));
   // 調達区分の国内生産枠: 組立（ホーク系）・国内コピー（ボフォース山砲）は until/domesticFrom と
   // 総数上限（deliveredByKey）で絞る。AIが太原等でホークを無制限量産しないための歯止め。
   const procurementProductionOpen = (entry, st) => {
@@ -1138,8 +1307,8 @@
     }
     return true;
   };
-  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('aircraft', c.airKey) || limitedCapRoom(st, owner, 'aircraft', c.airKey) > 0));
-  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('ground', c.weaponKey) || limitedCapRoom(st, owner, 'ground', c.weaponKey) > 0));
+  const getAvailableAircraftCatalog = (st, owner = 'JP') => AIRCRAFT_BUILD_CATALOG.filter((c) => c.owner === owner && isProductionOpen(c, st?.eraYear || 1935) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('aircraft', c.airKey) || limitedCapRoom(st, owner, 'aircraft', c.airKey) > 0));
+  const getAvailableGroundCatalog = (st, owner = 'JP') => GROUND_BUILD_CATALOG.filter((c) => c.owner === owner && isProductionOpen(c, st?.eraYear || 1935) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && procurementProductionOpen(c, st) && (!st || !limitedCapOf('ground', c.weaponKey) || limitedCapRoom(st, owner, 'ground', c.weaponKey) > 0));
 
   const STRATEGIC_TIMELINE_EVENTS = [
     ['ev_1935_4th_fleet', 1935, 9, 15, '第四艦隊事件（三陸沖猛台風遭遇）', '演習中の第四艦隊が中心気圧918hPaの猛台風に遭遇し、吹雪型駆逐艦・最上型等に船体損傷が発生。艦体強度・復原性改善の貴重な戦訓を獲得。'],
@@ -1991,6 +2160,7 @@
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
+    isProductionOpen, getProductionWindow, procurementProductionOpen,
     LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };

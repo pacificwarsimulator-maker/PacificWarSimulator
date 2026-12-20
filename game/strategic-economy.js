@@ -1832,6 +1832,15 @@
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
       return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
     }
+    // 建造終了年・新規建造不可（2026-12-21）: 旧式艦と既存の固有艦・戦域到着艦を
+    // 後年・再び起工できないようにする。建造中ジョブと既存艦の修理・改装は影響なし。
+    if (entry.noNewBuild) {
+      return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は既存の固有艦のため、新規建造はできません。` };
+    }
+    if (Number.isFinite(entry.maxYear) && eraYear > entry.maxYear) {
+      const successorName = entry.successorKey ? shipApi.SHIP_CLASSES[entry.successorKey]?.name : null;
+      return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は${entry.maxYear}年で建造を終了しました。${successorName ? `後継の${successorName}を建造してください。` : 'より新しい艦級を建造してください。'}` };
+    }
 
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     const historicalCheck=global.SolomonHistorical?.canStartShipConstruction?.(strategicState,base,classKey); if(historicalCheck&&!historicalCheck.ok)return historicalCheck;

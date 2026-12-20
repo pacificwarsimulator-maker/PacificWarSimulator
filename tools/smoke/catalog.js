@@ -791,24 +791,25 @@ try {
       // 大改装の船台占有: 空母化900日は大型船台を占有し、②90日は占有しない
       {
         const st = mkYState(1944);
-        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design', 'jp_nav_unryu_plan'])];
         histY.ensureHistoricalSystems(st);
         const yoko = richBase(yBaseOf(st));
         const conv = mkShipY('大和', 'yamato_bb'); dockYamato(st, conv);
         const rConv = econY.startShipRefit(conv, 'yamato_carrier_conversion', yoko, st, { waiveCost: true });
-        const nb1 = econY.startShipConstruction(st, yoko, 'yamato_bb', '新造1', null);
-        const nb2 = econY.startShipConstruction(st, yoko, 'yamato_bb', '新造2', null);
+        // 大和型は1943年で建造終了のため、大型艦の例は1944年も建造可能な雲龍型を使う
+        const nb1 = econY.startShipConstruction(st, yoko, 'unryu_cv', '新造1', null);
+        const nb2 = econY.startShipConstruction(st, yoko, 'unryu_cv', '新造2', null);
         check('船台占有: 空母化大改装中は横須賀の大型船台2枠のうち1枠を使い、3隻目の大型艦起工は不可',
           rConv.ok && nb1.ok && !nb2.ok && /船台/.test(nb2.reason || ''),
           JSON.stringify([rConv.ok, nb1.ok, nb2]));
         const st2 = mkYState(1944);
-        st2.factions.JP.unlockedTechs = [...new Set([...st2.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        st2.factions.JP.unlockedTechs = [...new Set([...st2.factions.JP.unlockedTechs, 'jp_yamato_design', 'jp_nav_unryu_plan'])];
         histY.ensureHistoricalSystems(st2);
         const yoko2 = richBase(yBaseOf(st2));
         const aa = mkShipY('武蔵', 'yamato_bb'); dockYamato(st2, aa);
         const rAa = econY.startShipRefit(aa, 'yamato_aa_refit_1944', yoko2, st2, { waiveCost: true });
-        const mb1 = econY.startShipConstruction(st2, yoko2, 'yamato_bb', '新造1', null);
-        const mb2 = econY.startShipConstruction(st2, yoko2, 'yamato_bb', '新造2', null);
+        const mb1 = econY.startShipConstruction(st2, yoko2, 'unryu_cv', '新造1', null);
+        const mb2 = econY.startShipConstruction(st2, yoko2, 'unryu_cv', '新造2', null);
         check('船台占有: 大和型②90日の兵装増備は船台を占有せず、大型艦2隻を同時起工できる',
           rAa.ok && mb1.ok && mb2.ok, JSON.stringify([rAa.ok, mb1.ok, mb2]));
       }
@@ -5049,5 +5050,96 @@ try {
       texts.includes('!'), texts.slice(0, 30).join(','));
     smap.resetView(900, 400);
   } catch (e) { check('横画面総点検回帰', false, e.stack); }
+
+
+// 陳腐化・生産終了年・後継置換（2026-12-21）
+try {
+  const stock = globalThis.SolomonStrategicStockpile;
+  const econ = globalThis.SolomonStrategicEconomy;
+  const win = (kind, key, owner) => world.getProductionWindow(kind, key, owner);
+  check('陳腐化: 九〇艦戦は1937年まで・後継は九六艦戦、BT-5は1940年まで・後継なし、若竹型は1937年まで・後継は吹雪型',
+    win('aircraft', 'a2n_90', 'JP').maxYear === 1937 && win('aircraft', 'a2n_90', 'JP').successorKey === 'a5m_96'
+    && win('ground', 'su_bt5', 'SU').maxYear === 1940 && !win('ground', 'su_bt5', 'SU').successorKey
+    && win('ship', 'wakatake_dd', 'JP').maxYear === 1937 && win('ship', 'wakatake_dd', 'JP').successorKey === 'fubuki_dd');
+  check('陳腐化: 九五式軽戦車は長く生産されたため1943年まで、鳳翔は新規建造不可、イーグルは再派遣窓1937〜1941年',
+    win('ground', 'type95_hago', 'JP').maxYear === 1943
+    && win('ship', 'hosho_cv', 'JP').noNewBuild === true
+    && win('ship', 'uk_eagle_cv', 'UK').minYear === 1937 && win('ship', 'uk_eagle_cv', 'UK').maxYear === 1941);
+  const allEntries = [...world.SHIP_BUILD_CATALOG, ...world.AIRCRAFT_BUILD_CATALOG, ...world.GROUND_BUILD_CATALOG];
+  check('陳腐化: 全カタログに終了年があり、開始年≦終了年（新規建造不可を除く）で後継キーが実在する',
+    allEntries.every((c) => Number.isFinite(c.maxYear) && (c.noNewBuild || c.maxYear >= c.minYear))
+    && allEntries.filter((c) => c.successorKey).every((c) => {
+      const kind = c.classKey ? 'ship' : c.airKey ? 'aircraft' : 'ground';
+      return Boolean(world.getProductionWindow(kind, c.successorKey, c.owner));
+    }));
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  globalThis.SolomonHistorical.ensureHistoricalSystems(st);
+  const tokyo = st.bases.find((b) => b.id === 'tokyo');
+  ['aluminum', 'iron', 'avgas', 'ammo', 'diesel', 'cement', 'heavyOil', 'machineTools'].forEach((k) => { tokyo[k] = 99999; });
+  st.eraYear = 1937;
+  check('陳腐化: 終了年内（1937年）は九〇艦戦を発注でき一覧にも出る',
+    world.getAvailableAircraftCatalog(st, 'JP').some((c) => c.airKey === 'a2n_90')
+    && stock.startFactoryProduction(st, tokyo, 'aircraft', 'a2n_90').ok);
+  const job = st.factoryQueue.find((q) => q.itemKey === 'a2n_90');
+  if (job) job.daysLeft = 1;
+  const poolBefore = stock.ensureStrategicStockpile(st).aircraft.a2n_90 || 0;
+  st.eraYear = 1938;
+  check('陳腐化: 終了翌年は一覧から消え、直接発注も後継名つきで弾かれる',
+    !world.getAvailableAircraftCatalog(st, 'JP').some((c) => c.airKey === 'a2n_90')
+    && (() => { const r = stock.startFactoryProduction(st, tokyo, 'aircraft', 'a2n_90');
+      return !r.ok && /1937年で生産を終了/.test(r.reason) && /九六式艦上戦闘機/.test(r.reason); })());
+  api.processStrategicTurn(st);
+  check('陳腐化: 発注済みジョブは終了年をまたいでも完成して備蓄へ入る',
+    (stock.ensureStrategicStockpile(st).aircraft.a2n_90 || 0) > poolBefore);
+  st.eraYear = 1938; // ターン処理で年が再計算されるため戻す
+  const yokosuka = st.bases.find((b) => b.id === 'yokosuka');
+  ['iron', 'cement', 'ammo', 'heavyOil'].forEach((k) => { yokosuka[k] = 99999; });
+  const rWaka = econ.startShipConstruction(st, yokosuka, 'wakatake_dd', '若竹', null);
+  const rHosho = econ.startShipConstruction(st, yokosuka, 'hosho_cv', '鳳翔', null);
+  check('陳腐化: 若竹型は1938年に起工できず後継名が出る／鳳翔は新規建造不可',
+    !rWaka.ok && /1937年で建造を終了/.test(rWaka.reason) && /吹雪型/.test(rWaka.reason)
+    && !rHosho.ok && /新規建造はできません/.test(rHosho.reason),
+    JSON.stringify([rWaka, rHosho]));
+  // 調達期間つき国内組立（ホークIII）の直接発注も弾く
+  const stCn = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  globalThis.SolomonHistorical.ensureHistoricalSystems(stCn);
+  stCn.eraYear = 1939;
+  const cnBase = stCn.bases.find((b) => b.owner === 'CN' && (b.industry?.militaryFactory || 0) > 0)
+    || stCn.bases.find((b) => b.owner === 'CN');
+  if (cnBase) { cnBase.industry = { ...(cnBase.industry || {}), militaryFactory: Math.max(1, cnBase.industry?.militaryFactory || 0) };
+    ['aluminum', 'iron', 'avgas', 'ammo', 'machineTools'].forEach((k) => { cnBase[k] = 99999; }); }
+  const rHawk = cnBase ? stock.startFactoryProduction(stCn, cnBase, 'aircraft', 'hawk_3', 'CN') : { ok: true };
+  check('陳腐化: ホークIIIは調達期間終了後（1939年）に直接発注できない',
+    !rHawk.ok && /終了/.test(rHawk.reason || ''), JSON.stringify(rHawk));
+  // 監査（2026-12-21夜）: 同年開始の派生型・並行型を後継にしない
+  check('陳腐化監査: P-47D・M4シャーマン・ジープは同年開始の派生型で翌年終了にならない',
+    win('aircraft', 'p47_d', 'US').maxYear >= 1945 && win('aircraft', 'p47_d', 'US').successorKey !== 'p47_c'
+    && win('ground', 'm4_sherman', 'US').maxYear >= 1945
+    && win('ground', 'jeep_willys', 'US').maxYear >= 1945
+    && win('ground', 'bofors_40mm', 'US').maxYear >= 1945);
+  check('陳腐化監査: 短命な初期型は明示上書きで切れ、金剛型の後継は改装型でなく大和型',
+    win('aircraft', 'zero_11', 'JP').maxYear === 1941
+    && win('aircraft', 'tbd_devastator', 'US').maxYear === 1940
+    && win('ship', 'kongo_bb', 'JP').successorKey === 'yamato_bb'
+    && win('ship', 'shchuka_ss', 'SU').maxYear === 1944);
+  // 監査: 輸入・供与補充で生産終了済みの既存装備を新規補充しない
+  const stImp = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  globalThis.SolomonHistorical.ensureHistoricalSystems(stImp);
+  globalThis.SolomonStrategicTrade.ensureTradePools(stImp);
+  stImp.eraYear = 1945; stImp.eraMonth = 1;
+  stImp.bases.filter((b) => b.owner === 'NL').forEach((b) => {
+    b.airUnits = {}; b.iron = 2000; b.ammo = 2000;
+    (b.groundUnits || []).forEach((u) => { u.manpower = 5000; u.equipment = { bofors_80_aa: 5 }; u.marching = false; });
+  });
+  stImp.importReplenishment = { NL: { credit: 1, totalAircraft: 0, totalEquipment: 0, lastSupplier: null } };
+  const impRes = globalThis.SolomonStrategicAI.runImportedReplenishment(stImp, 'NL');
+  const bofors80Total = stImp.bases.filter((b) => b.owner === 'NL')
+    .flatMap((b) => b.groundUnits || []).reduce((a, u) => a + (u.equipment?.bofors_80_aa || 0), 0);
+  const nlUnitCount = stImp.bases.filter((b) => b.owner === 'NL').flatMap((b) => b.groundUnits || []).length;
+  check('陳腐化監査: 輸入補充は生産終了済み装備（蘭ボフォース80mm・1944年終了）を増やさない',
+    impRes?.delivered > 0 && bofors80Total === nlUnitCount * 5
+    && !(stock.getFactionStockpile(stImp, 'NL').weapons.bofors_80_aa > 0),
+    JSON.stringify({ impRes, bofors80Total, nlUnitCount }));
+} catch (e) { check('陳腐化・生産終了年回帰', false, e.stack); }
 
 };

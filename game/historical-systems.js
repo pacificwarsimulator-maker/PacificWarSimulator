@@ -3282,10 +3282,17 @@ const unlocked=new Set(state.factions?.[owner]?.unlockedTechs||[]);
 // 抽象給付の候補は研究解禁・調達区分・年代を満たす国内生産品のみ。
 // 未解禁兵器・輸入/供与/鹵獲品を抽象で実在庫化しない（充足クレジットのみ上限0.7）。
 const hasFactory=(state.bases||[]).some(b=>b.owner===owner&&(b.industry?.militaryFactory||0)>0);
-const abstractOk=(sp)=>{
+// 生産終了年（2026-12-21）: 抽象給付でも終了済み旧式を新規に湧かせない。
+// ただし同種別に生産可能な候補が無い陣営（ソ連戦車など後継未収録）だけは
+// 部隊が丸裸にならないよう旧式キーでの抽象化を残す（下の候補選択で判定）。
+const productionOpenKey=(k)=>{
+  const entry=global.SolomonStrategicWorld?.getProductionWindow?.('ground',k,owner);
+  return !entry||!Number.isFinite(entry.maxYear)||year<=entry.maxYear;};
+const abstractOk=(sp,k)=>{
   // 軍需工場のない陣営（蘭印・仏印・タイ等）は輸入が主経路のため、抽象給付で
   // 実装備キーを無原資生成しない（充足クレジットのみ）。仏印1940年6月輸入停止の迂回も防ぐ。
   if(!hasFactory)return false;
+  if(k&&!productionOpenKey(k))return false;
   if(owner==='FR'&&(year>1940||(year===1940&&month>=6)))return false;
   if(sp.build?.reqTech&&!unlocked.has(sp.build.reqTech))return false;
   const pr=sp.procurement;
@@ -3323,7 +3330,7 @@ if(need.key){ // 支援兵科の固定装備
   const spec=types[need.key];
   if(!spec||!ownerOk(spec)){abstractCredit([]);return;}
   drawReal(need.key);
-  abstractCredit(abstractOk(spec)?[need.key]:[]);
+  abstractCredit(abstractOk(spec,need.key)?[need.key]:[]);
   return;}
 const candidates=Object.entries(types).filter(([k,sp])=>sp.category===need.cat&&ownerOk(sp)&&!sp.needsEmplacement
   &&(sp.build?.minYear||1935)<=year
@@ -3335,7 +3342,11 @@ const candidates=Object.entries(types).filter(([k,sp])=>sp.category===need.cat&&
    return pref(a)-pref(b)||own(a)-own(b)||((b[1].build?.minYear||0)-(a[1].build?.minYear||0));});
 candidates.forEach(([k])=>drawReal(k));
 if(!isPlayerOwner){
-  const absCands=candidates.filter(([,sp])=>abstractOk(sp));
+  let absCands=candidates.filter(([k,sp])=>abstractOk(sp,k));
+  if(!absCands.length){
+    // 後継未収録で生産可能な候補が無い種別だけ、旧式キーでの抽象化を残す。
+    absCands=candidates.filter(([k,sp])=>abstractOk(sp,null)&&!productionOpenKey(k));
+  }
   const preferred=need.prefer?absCands.filter(([k])=>k.includes(need.prefer)):[];
   abstractCredit((preferred.length?preferred:absCands).map(([k])=>k));
 }

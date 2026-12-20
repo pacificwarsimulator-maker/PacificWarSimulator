@@ -459,7 +459,7 @@
     const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(st, 'UK', kind, entryKey) : Infinity;
     if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
     if (!catalogEntry) {
-      return { ok: false, reason: '年代または技術研究が未完了のため発注できません。' };
+      return { ok: false, reason: '年代・技術研究・生産終了のいずれかにより発注できません。' };
     }
     if (ukOffmapBuildingCount(st, kind) >= ukOffmapSlotCap(st, kind)) {
       return { ok: false, reason: '英国本土の東洋向け生産枠が満杯です。' };
@@ -1809,7 +1809,15 @@
           const allowed = global.SolomonStrategicStockpile?.EQUIP_UNIT_CATEGORIES?.[cat] || null;
           return !allowed || allowed.includes(unit.category || 'infantry');
         };
-        const suitable = existingKeys.filter(([k]) => allowedFor(k)).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+        // 生産終了済みの既存装備は輸入・供与でも新規補充しない（終了年の迂回防止）。
+        // 自陣営カタログに無い供与・汎用装備は調達期間・既定装備の抽象として残す。
+        const productionOpenForImport = (k) => {
+          const entry = world.getProductionWindow?.('ground', k, side)
+            || world.getProductionWindow?.('ground', k, null);
+          return !entry || !Number.isFinite(entry.maxYear) || year <= entry.maxYear;
+        };
+        const suitable = existingKeys.filter(([k]) => allowedFor(k) && productionOpenForImport(k))
+          .sort((a, b) => (b[1] || 0) - (a[1] || 0));
         // 既存装備がなければ自陣営カタログ（解禁済み）から選ぶ。蘭仏固有装備が輸入で届く経路。
         // 自陣営カタログが無い陣営（豪州等）は従来の既定装備にフォールバックする。
         const ownGround = (world.getAvailableGroundCatalog?.(strategicState, side) || [])
