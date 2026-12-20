@@ -58,6 +58,68 @@ try {
     && enc.filterEntries({ kind: 'ship', owner: 'JP', yearBand: '1944' }).every((e) => e.kind === 'ship' && e.owners.includes('JP') && e.year >= 1944)
     && enc.filterEntries({ kind: 'air', owner: 'US', category: 'fighter' }).every((e) => e.category === 'fighter')
     && enc.filterEntries({ query: '存在しない兵器xyz' }).length === 0);
+  // 種別ドロップダウンの並び（2026-12-21）: 大分類の見出し＋役割順。
+  // 全33種別が重複・欠落なく一度ずつ出て、見出し順と小見出しが意図どおり。
+  {
+    const groupLabels = (kind) => enc.categoryGroups(kind).map((g) => g.label);
+    const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
+    const allCats = flatCats('all');
+    check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（406件）', '航空機（408件）', '陸上装備（363件）'])
+      && allCats.length === 33 && new Set(allCats).size === 33
+      && JSON.stringify(allCats) === JSON.stringify([
+        'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
+        'CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP',
+        'fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon',
+        'armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon',
+        'landingCraft', 'heavyMachinery', 'logistics'])
+      && JSON.stringify(groupLabels('ship')) === JSON.stringify(['主力艦', '駆逐・護衛・潜水', '補助・輸送'])
+      && JSON.stringify(flatCats('ship')) === JSON.stringify(allCats.slice(0, 20))
+      && JSON.stringify(groupLabels('air')) === JSON.stringify([null])
+      && JSON.stringify(groupLabels('ground')) === JSON.stringify(['戦闘装備', '上陸・支援'])
+      && JSON.stringify(flatCats('ground')) === JSON.stringify(allCats.slice(25)));
+    const lsvOption = enc.categoryGroups('all').flatMap((g) => g.options).find(([v]) => v === 'LSV');
+    const lsvJp = all.find((e) => e.kind === 'ship' && e.category === 'LSV' && e.owners.includes('JP'));
+    const lsvUk = all.find((e) => e.kind === 'ship' && e.category === 'LSV' && e.owners.includes('UK'));
+    check('兵器図鑑: 種別表示は陸軍特殊船・揚陸艦、詳細の艦種表示は艦ごとのまま',
+      lsvOption && lsvOption[1] === '陸軍特殊船・揚陸艦'
+      && lsvJp && lsvJp.categoryLabel === '陸軍特殊船'
+      && lsvUk && lsvUk.categoryLabel === '揚陸艦'
+      && enc.filterEntries({ kind: 'all', category: 'LSV' }).length
+        === all.filter((e) => e.category === 'LSV').length);
+    // 並び順表に無い新しい種別は末尾の「その他」へ五十音順で自動追加される。
+    const synthetic = [
+      { kind: 'ship', category: 'BB', categoryLabel: '戦艦' },
+      { kind: 'ship', category: 'ZZ_NEW', categoryLabel: '新種別艦' },
+      { kind: 'ground', category: 'AA_NEW', categoryLabel: '新種別装備' },
+      { kind: 'air', category: 'fighter', categoryLabel: '戦闘機' }
+    ];
+    const synthGroups = enc.categoryGroups('all', synthetic);
+    check('兵器図鑑: 未知の種別は末尾のその他へ五十音順で自動追加される',
+      synthGroups[synthGroups.length - 1].label === 'その他'
+      && JSON.stringify(synthGroups[synthGroups.length - 1].options)
+        === JSON.stringify([['ZZ_NEW', '新種別艦'], ['AA_NEW', '新種別装備']])
+      && synthGroups[0].label === '艦艇（2件）');
+    // 描画経路でも optgroup 見出しと選択状態が届く。
+    const catSelect = (html) => {
+      const m = html.match(/<select id="enc-category"[^>]*>([\s\S]*?)<\/select>/);
+      return m ? m[1] : '';
+    };
+    const allSelect = catSelect(enc.renderHtml({ kind: 'all', category: 'BB' }));
+    const shipSelect = catSelect(enc.renderHtml({ kind: 'ship', category: 'LSV' }));
+    check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
+      allSelect.startsWith('<option value="all"')
+      && allSelect.includes('<optgroup label="艦艇（406件）">')
+      && allSelect.includes('<optgroup label="航空機（408件）">')
+      && allSelect.includes('<optgroup label="陸上装備（363件）">')
+      && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
+      && allSelect.indexOf('value="BB"') < allSelect.indexOf('value="fighter"')
+      && allSelect.includes('<option value="BB" selected>戦艦</option>')
+      && shipSelect.includes('<optgroup label="主力艦">')
+      && shipSelect.includes('<optgroup label="駆逐・護衛・潜水">')
+      && shipSelect.includes('<optgroup label="補助・輸送">')
+      && shipSelect.includes('<option value="LSV" selected>陸軍特殊船・揚陸艦</option>'));
+  }
   const encHtml = enc.renderHtml({ query: '大和', kind: 'ship' });
   check('兵器図鑑: 艦艇詳細に艦影SVGと性能が描画される',
     encHtml.includes('<svg') && encHtml.includes('大和型') && encHtml.includes('ゲームでの働き'));

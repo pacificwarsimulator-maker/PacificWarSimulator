@@ -17,6 +17,32 @@
     heavyMachinery: '重機・工兵器材', landingCraft: '上陸用舟艇'
   };
   const KINDS = [['all', 'すべて'], ['ship', '艦艇'], ['air', '航空機'], ['ground', '陸上装備']];
+  // 種別ドロップダウンの並び（2026-12-21）。五十音順に混ぜず、大分類の
+  // 見出し＋役割順にする。ここに無い新しい種別は末尾の「その他」へ
+  // 五十音順で自動追加され、一覧から消えない。
+  const CATEGORY_ORDER = {
+    ship: ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
+      'CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP'],
+    air: ['fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon'],
+    ground: ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon',
+      'landingCraft', 'heavyMachinery', 'logistics']
+  };
+  // 大分類チップで絞ったときの小見出し（航空機は5種別だけなので見出しなし）。
+  const CATEGORY_SUBGROUPS = {
+    ship: [
+      ['主力艦', ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL']],
+      ['駆逐・護衛・潜水', ['DD', 'DE', 'SS', 'PB']],
+      ['補助・輸送', ['CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP']]
+    ],
+    ground: [
+      ['戦闘装備', ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon']],
+      ['上陸・支援', ['landingCraft', 'heavyMachinery', 'logistics']]
+    ]
+  };
+  // ドロップダウンでの表示名だけの上書き。LSVは日本の陸軍特殊船と
+  // 英国の揚陸艦が同じ種別に入るため、両方を名乗る（詳細画面の艦種表示は
+  // 艦ごとに「陸軍特殊船」「揚陸艦」のまま）。
+  const CATEGORY_LABEL_OVERRIDES = { LSV: '陸軍特殊船・揚陸艦' };
   const YEAR_BANDS = [
     ['all', '年代：すべて'], ['1935', '1935年まで'], ['1939', '1936〜39年'],
     ['1941', '1940〜41年'], ['1943', '1942〜43年'], ['1944', '1944年以降']
@@ -146,13 +172,62 @@
     else list.sort((a, b) => ((a.year || 1934) - (b.year || 1934)) || byName(a, b));
     return list;
   }
-  function categoryOptions(kind) {
-    const seen = new Map();
-    for (const e of collectEntries()) {
-      if (kind && kind !== 'all' && e.kind !== kind) continue;
-      if (!seen.has(e.category)) seen.set(e.category, e.categoryLabel);
+  // 種別ドロップダウンの中身を、見出し（optgroup）ごとの配列で返す。
+  // 返り値: [{ label: 見出し or null, options: [[値, 表示名], ...] }, ...]
+  // label が null のグループは見出しなしで並ぶ（航空機のみのとき）。
+  // 「すべて」では大分類の見出しに総件数を出し、種別ごとの件数は付けない
+  // （閉じたドロップダウンで文字が切れやすくなるため）。
+  function categoryGroups(kind, entries) {
+    const all = entries || collectEntries();
+    const kinds = (!kind || kind === 'all') ? ['ship', 'air', 'ground'] : [kind];
+    // 大分類ごとに、実在する種別（値→表示名）と件数を集める。
+    const present = {};
+    const counts = {};
+    for (const e of all) {
+      counts[e.kind] = (counts[e.kind] || 0) + 1;
+      if (!present[e.kind]) present[e.kind] = new Map();
+      if (e.category && !present[e.kind].has(e.category)) {
+        present[e.kind].set(e.category, CATEGORY_LABEL_OVERRIDES[e.category] || e.categoryLabel);
+      }
     }
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ja'));
+    const known = new Set();
+    const optionOf = (kindId, cat) => [cat, present[kindId].get(cat)];
+    const orderedOptions = (kindId, cats) => cats
+      .filter((cat) => present[kindId] && present[kindId].has(cat))
+      .map((cat) => { known.add(`${kindId}:${cat}`); return optionOf(kindId, cat); });
+    const groups = [];
+    if (kinds.length > 1) {
+      const kindLabels = { ship: '艦艇', air: '航空機', ground: '陸上装備' };
+      for (const kindId of kinds) {
+        const options = orderedOptions(kindId, CATEGORY_ORDER[kindId] || []);
+        if (options.length) groups.push({ label: `${kindLabels[kindId]}（${counts[kindId] || 0}件）`, options });
+      }
+    } else {
+      const kindId = kinds[0];
+      const subgroups = CATEGORY_SUBGROUPS[kindId];
+      if (subgroups) {
+        for (const [label, cats] of subgroups) {
+          const options = orderedOptions(kindId, cats);
+          if (options.length) groups.push({ label, options });
+        }
+      } else {
+        const options = orderedOptions(kindId, CATEGORY_ORDER[kindId] || []);
+        if (options.length) groups.push({ label: null, options });
+      }
+    }
+    // 並び順表に無い新しい種別は、末尾の「その他」へ五十音順で足す。
+    const rest = [];
+    for (const kindId of kinds) {
+      if (!present[kindId]) continue;
+      for (const cat of present[kindId].keys()) {
+        if (!known.has(`${kindId}:${cat}`)) rest.push(optionOf(kindId, cat));
+      }
+    }
+    if (rest.length) {
+      rest.sort((a, b) => a[1].localeCompare(b[1], 'ja'));
+      groups.push({ label: 'その他', options: rest });
+    }
+    return groups;
   }
   function ownerOptions() {
     const seen = new Set();
@@ -333,12 +408,19 @@
       `<button type="button" class="wiki-chip ${(!st.kind || st.kind === 'all' ? id === 'all' : st.kind === id) ? 'active' : ''}" data-enc-kind="${esc(id)}">${esc(label)}</button>`).join('');
   }
   function selectHtml(id, label, options, value) {
-    return `<select id="${id}" class="enc-select" aria-label="${esc(label)}">${options.map(([v, l]) =>
-      `<option value="${esc(v)}" ${String(value || 'all') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    // options の要素は [値, 表示名] か、見出し付きの
+    // { label, options: [[値, 表示名], ...] }（label が null なら見出しなし）。
+    const optionHtml = ([v, l]) =>
+      `<option value="${esc(v)}" ${String(value || 'all') === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
+    return `<select id="${id}" class="enc-select" aria-label="${esc(label)}">${options.map((item) =>
+      Array.isArray(item) ? optionHtml(item)
+        : item.label
+          ? `<optgroup label="${esc(item.label)}">${item.options.map(optionHtml).join('')}</optgroup>`
+          : item.options.map(optionHtml).join('')).join('')}</select>`;
   }
   function filtersHtml(st) {
     const owners = [['all', '陣営：すべて']].concat(ownerOptions().map((o) => [o, ownerLabel(o)]));
-    const cats = [['all', '種別：すべて']].concat(categoryOptions(st.kind));
+    const cats = [['all', '種別：すべて']].concat(categoryGroups(st.kind));
     return selectHtml('enc-owner', '陣営で絞り込む', owners, st.owner)
       + selectHtml('enc-category', '種別で絞り込む', cats, st.category)
       + selectHtml('enc-year', '年代で絞り込む', YEAR_BANDS, st.yearBand)
@@ -413,5 +495,5 @@
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');
   }
-  window.SolomonWeaponEncyclopedia = { collectEntries, filterEntries, renderHtml, detailHtml, openEncyclopedia };
+  window.SolomonWeaponEncyclopedia = { collectEntries, filterEntries, categoryGroups, renderHtml, detailHtml, openEncyclopedia };
 })();
