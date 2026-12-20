@@ -73,6 +73,7 @@ try {
     const coastal20Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_20cm_coastal'));
     const coastal15Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_15cm_coastal'));
     const type95Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type95_hago'));
+    const cn152Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_152mm_coastal'));
     const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
@@ -129,6 +130,29 @@ try {
       && manifest.path('ground', 'type95_hago', true) === null
       && JSON.stringify(manifest.size('ground', 'type95_hago', false)) === '[1280,720]'
       && manifest.size('ground', 'type95_hago', true) === null);
+    check('兵器イラスト: 中華民国軍15.2cm沿岸砲は図鑑詳細に通常絵のみ表示',
+      cn152Html.includes('src="assets/weapon-art/ground/cn_152mm_coastal.svg?v=')
+      && cn152Html.includes('15.2cm沿岸砲（要塞砲）')
+      && cn152Html.includes('width="1280" height="720"')
+      && cn152Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !cn152Html.includes('cn_152mm_coastal_fire.svg')
+      && (cn152Html.match(/<img/g) || []).length === 1
+      && manifest.path('ground', 'cn_152mm_coastal', false).startsWith('assets/weapon-art/ground/cn_152mm_coastal.svg?v=')
+      && manifest.path('ground', 'cn_152mm_coastal', true) === null
+      && JSON.stringify(manifest.size('ground', 'cn_152mm_coastal', false)) === '[1280,720]'
+      && manifest.size('ground', 'cn_152mm_coastal', true) === null);
+    // 中華民国軍15.2cm沿岸砲の監査回帰: 検索・陣営/種別フィルタで到達でき、
+    // 隣接する未登録の20.3cm沿岸砲へ画像が漏れず、艦艇用注記も混入しないこと。
+    const cn203Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_203mm_coastal'));
+    check('兵器イラスト: 中華民国軍15.2cm沿岸砲は検索到達・隣接装備へ漏れない',
+      enc.filterEntries({ query: '15.2cm沿岸砲' }).some((e) => e.key === 'cn_152mm_coastal')
+      && enc.filterEntries({ kind: 'ground', owner: 'CN', category: 'coastalArtillery' })
+        .some((e) => e.key === 'cn_152mm_coastal')
+      && cn152Html.includes('alt="15.2cm沿岸砲（要塞砲）のイラスト"')
+      && !cn152Html.includes('搭載機') && !cn152Html.includes('艦により')
+      && cn152Html.includes('呉淞・江陰・虎門要塞の沿岸砲')
+      && !cn203Html.includes('<img')
+      && manifest.path('ground', 'cn_203mm_coastal', false) === null);
     // 四五式15cm加農砲の監査回帰: 八九式15cm加農砲（野戦重砲）と混同せず、
     // 図鑑の定型文が沿岸砲を対戦車・攻勢支援と誤述しないこと。
     // 1943年は島嶼要塞化技術による生産解禁年で、制式年1912年と分けて表示する。
@@ -547,7 +571,7 @@ try {
       && Object.keys(manifest.shipFire).length === 12
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
-      && Object.keys(manifest.ground).length === 4
+      && Object.keys(manifest.ground).length === 5
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
