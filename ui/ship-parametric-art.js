@@ -180,7 +180,7 @@
     fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
     fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 78 },
     ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 76 },
-    ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 72 },
+    ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kuma_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     nagara_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     sendai_cl: { funnels: 4, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },

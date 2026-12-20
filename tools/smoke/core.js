@@ -1226,10 +1226,15 @@ try {
       && silUi.buildShipDetailArt('bb', { classKey: 'fuso_1935_bb',
         parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '扶桑型戦艦（改装前）')
         .includes('src="assets/weapon-art/ship/fuso_1935_bb_fire.svg?v=')
-      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 0 }] }, '扶桑型戦艦')
+      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 0 }] }, '扶桑型戦艦（近代化改装後）')
         .includes('src="assets/weapon-art/ship/fuso_bb.svg?v=')
-      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦')
+      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦（近代化改装後）')
         .includes('src="assets/weapon-art/ship/fuso_bb_fire.svg?v=')
+      && silUi.buildShipDetailArt('bb', { classKey: 'fuso_bb',
+        parts: Array.from({ length: 10 }, () => ({ hp: 40, fire: 0, flood: 0 })) }, '扶桑型戦艦（近代化改装後）')
+        .includes('src="assets/weapon-art/ship/fuso_bb_fire.svg?v=')
+      && !silUi.buildShipCatalogArt('bb', 'fuso_bb', '扶桑型戦艦（近代化改装後）').includes('<img')
+      && !silUi.buildShipCatalogArt('bb', 'fuso_1944_bb', '扶桑型戦艦（対空強化）').includes('<img')
       && !silUi.buildShipDetailArt('bb', { classKey: 'fuso_1944_bb', parts: [{ hp: 100, fire: 1 }] }, '扶桑型戦艦（対空強化）').includes('<img')
       && !silUi.buildShipCatalogArt('bb', 'fuso_1935_bb', '扶桑型戦艦（改装前）').includes('<img')
       && silUi.buildShipDetailArt('cv', { classKey: 'akagi_3deck_cv', parts: [{ hp: 100, fire: 0 }] }, '赤城型空母（三段甲板時代）')

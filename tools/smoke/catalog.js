@@ -607,8 +607,17 @@ try {
         const lateShips = stLate.fleets[0].ships;
         check('扶桑型対空強化監査: 1943年段階可・煙突1本・零式観測機・後期艦級aa除去と返還・文字列mods耐性',
           f2.refitOptions.includes('aa_1943') && !f2.refitOptions.includes('aa_1944')
-          && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_1935_bb', 'ise_bb', 'ise_hybrid_bb']
+          && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb']
             .every((k) => dF(k).funnels === 1)
+          && dF('ise_1935_bb').funnels === 2
+          && f2.name === '扶桑型戦艦（近代化改装後）' && f2.note.includes('1937〜38年')
+          && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_bb' }, 'JP').airUnits.e7k_95 === 2
+          && ['ise_bb', 'kongo_bb', 'nagato_bb'].every((k) => globalThis.SolomonAircraft.initShipAirUnits({ classKey: k }, 'JP').airUnits.e7k_95 > 0)
+          && ships.SHIP_CLASSES.ise_hybrid_bb.armament.aaGun.includes('12.7cm連装高角砲×8基')
+          && !ships.SHIP_CLASSES.ise_hybrid_bb.armament.aaGun.includes('14cm単装副砲×8')
+          && ['ise_bb', 'kongo_1935_bb', 'kongo_bb', 'nagato_bb', 'yamato_bb', 'yamato_1944_bb', 'yamato_1945_bb']
+            .every((k) => ships.SHIP_CLASSES[k].armament.aaGun.includes('12.7cm連装高角砲'))
+          && api.getFleetFuelRatio({ ships: [{ classKey: 'fuso_bb' }, { classKey: 'ise_bb' }, { classKey: 'nagato_bb' }] }).coalRatio === 0
           && dF('fuso_1935_bb').radar === false
           && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_1944_bb' }, 'JP').airUnits.f1m2_pete === 2
           && lateShips[0].mods.length === 0 && !lateShips[0].refitJob

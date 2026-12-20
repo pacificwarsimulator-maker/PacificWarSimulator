@@ -304,7 +304,7 @@ try {
     check('兵器イラスト: 扶桑型戦艦（改装後）は図鑑で通常絵のみ、対空強化は未登録',
       fusoBbHtml.includes('src="assets/weapon-art/ship/fuso_bb.svg?v=')
       && !fusoBbHtml.includes('fuso_bb_fire.svg')
-      && fusoBbHtml.includes('扶桑型戦艦')
+      && fusoBbHtml.includes('扶桑型戦艦（近代化改装後）')
       && manifest.path('ship', 'fuso_bb', true).startsWith('assets/weapon-art/ship/fuso_bb_fire.svg?v=')
       && manifest.path('ship', 'fuso_1944_bb', false) === null
       && manifest.path('ship', 'fuso_1944_bb', true) === null);
