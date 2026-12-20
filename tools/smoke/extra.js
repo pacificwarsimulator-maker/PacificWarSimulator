@@ -461,7 +461,7 @@ try {
     const ryujoBurning = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(100, 1), '龍驤型軽空母（補強前）');
     const ryujoHeavy = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(40), '龍驤型軽空母（補強前）');
     const ryujoCatalog = ryujoUi.buildShipCatalogArt(ryujoLayout, 'ryujo_1935_cv', '龍驤型軽空母（補強前）');
-    check('兵器イラスト: 龍驤型軽空母（補強前）は図鑑で通常絵のみ・補強後へ漏れない',
+    check('兵器イラスト: 龍驤型軽空母（補強前）は図鑑で通常絵のみ・補強後と別絵',
       ryujo1935Html.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
       && !ryujo1935Html.includes('ryujo_1935_cv_fire.svg')
       && ryujo1935Html.includes('龍驤型軽空母（補強前）')
@@ -473,9 +473,12 @@ try {
         .startsWith('assets/weapon-art/ship/ryujo_1935_cv_fire.svg?v=')
       && JSON.stringify(manifest.size('ship', 'ryujo_1935_cv', false)) === '[1280,480]'
       && JSON.stringify(manifest.size('ship', 'ryujo_1935_cv', true)) === '[1280,480]'
-      && !ryujoHtml.includes('<img')
-      && manifest.path('ship', 'ryujo_cv', false) === null
-      && manifest.path('ship', 'ryujo_cv', true) === null
+      && ryujoHtml.includes('src="assets/weapon-art/ship/ryujo_cv.svg?v=')
+      && !ryujoHtml.includes('ryujo_1935_cv.svg')
+      && manifest.path('ship', 'ryujo_cv', false)
+        .startsWith('assets/weapon-art/ship/ryujo_cv.svg?v=')
+      && manifest.path('ship', 'ryujo_cv', true)
+        .startsWith('assets/weapon-art/ship/ryujo_cv_fire.svg?v=')
       && ryujoCalm.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
       && ryujoHit.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
       && ryujoBurning.includes('src="assets/weapon-art/ship/ryujo_1935_cv_fire.svg?v=')
@@ -495,6 +498,50 @@ try {
       && ryujo1935Html.includes('alt="龍驤型軽空母（補強前）のイラスト"')
       && ryujo1935Html.includes('onerror=')
       && ryujo1935Html.includes('enc-art-fallback')
+      && manifest.path('ship', 'hosho_cv', false) === null
+      && manifest.path('ship', 'hosho_cv', true) === null);
+    // 龍驤型軽空母（補強後）登録: 図鑑は通常絵のみ、補強前とは別キー・別絵。
+    // 艦艇詳細は無傷・被弾のみ通常絵、火災あり・大破で火災絵、識別図譜はSVG維持
+    const ryujoCvEntry = all.find((e) => e.kind === 'ship' && e.key === 'ryujo_cv');
+    const mkRyujoCv = (hp, fire = 0) => ({ classKey: 'ryujo_cv',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const ryujoCvLayout = ryujoCvEntry.spec.layout || 'cvl';
+    const ryujoCvCalm = ryujoUi.buildShipDetailArt(ryujoCvLayout, mkRyujoCv(100), '龍驤型軽空母');
+    const ryujoCvHit = ryujoUi.buildShipDetailArt(ryujoCvLayout, mkRyujoCv(85), '龍驤型軽空母');
+    const ryujoCvBurning = ryujoUi.buildShipDetailArt(ryujoCvLayout, mkRyujoCv(100, 1), '龍驤型軽空母');
+    const ryujoCvHeavy = ryujoUi.buildShipDetailArt(ryujoCvLayout, mkRyujoCv(40), '龍驤型軽空母');
+    const ryujoCvCatalog = ryujoUi.buildShipCatalogArt(ryujoCvLayout, 'ryujo_cv', '龍驤型軽空母');
+    check('兵器イラスト: 龍驤型軽空母（補強後）は図鑑で通常絵のみ・補強前と別絵',
+      ryujoHtml.includes('src="assets/weapon-art/ship/ryujo_cv.svg?v=')
+      && !ryujoHtml.includes('ryujo_cv_fire.svg')
+      && !ryujoHtml.includes('ryujo_1935_cv.svg')
+      && ryujoHtml.includes('龍驤型軽空母')
+      && ryujoHtml.includes('width="1280" height="480"')
+      && ryujoHtml.includes('alt="龍驤型軽空母のイラスト"')
+      && (ryujoHtml.match(/<img/g) || []).length === 1
+      && JSON.stringify(manifest.size('ship', 'ryujo_cv', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'ryujo_cv', true)) === '[1280,480]'
+      && manifest.ship.ryujo_cv[2] !== manifest.ship.ryujo_1935_cv[2]
+      && manifest.shipFire.ryujo_cv[2] !== manifest.shipFire.ryujo_1935_cv[2]
+      && ryujoCvCalm.includes('src="assets/weapon-art/ship/ryujo_cv.svg?v=')
+      && ryujoCvHit.includes('src="assets/weapon-art/ship/ryujo_cv.svg?v=')
+      && ryujoCvBurning.includes('src="assets/weapon-art/ship/ryujo_cv_fire.svg?v=')
+      && ryujoCvHeavy.includes('src="assets/weapon-art/ship/ryujo_cv_fire.svg?v=')
+      && ryujoCvBurning.includes('dataset.artFallback')
+      && ryujoCvBurning.includes("this.src='assets/weapon-art/ship/ryujo_cv.svg?v=")
+      && ryujoCvBurning.includes('ship-detail-art-fallback')
+      && !ryujoCvCatalog.includes('<img') && ryujoCvCatalog.includes('<svg'));
+    // 龍驤（補強後）監査回帰: 検索・陣営/種別/年代フィルタ到達、鳳翔への
+    // 漏れなし、図鑑の読み込み失敗時SVGフォールバック併記
+    check('龍驤（補強後）監査: 検索到達・隣接艦級分離・図鑑フォールバック併記',
+      all.filter((e) => e.key === 'ryujo_cv').length === 1
+      && enc.filterEntries({ query: '龍驤型軽空母' })
+        .some((e) => e.key === 'ryujo_cv')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP',
+        category: ryujoCvEntry.category, yearBand: '1939' })
+        .some((e) => e.key === 'ryujo_cv')
+      && ryujoHtml.includes('onerror=')
+      && ryujoHtml.includes('enc-art-fallback')
       && manifest.path('ship', 'hosho_cv', false) === null
       && manifest.path('ship', 'hosho_cv', true) === null);
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
@@ -730,8 +777,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 15
-      && Object.keys(manifest.shipFire).length === 14
+      Object.keys(manifest.ship).length === 16
+      && Object.keys(manifest.shipFire).length === 15
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 5
