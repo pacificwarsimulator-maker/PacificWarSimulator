@@ -10,7 +10,7 @@
     shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'ao_high_speed':[1280,480,'148fad07'],'asahi_ar':[1280,480,'b98a0c37'],'fuso_1935_bb':[1280,480,'c9c55058'],'fuso_1944_bb':[1280,480,'c9d8bd8c'],'fuso_bb':[1280,480,'ffcb124b'],'kaga_3deck_cv':[1280,480,'f0eed0ef'],'kaga_cv':[1280,480,'0c87df95'],'kuma_cl':[1280,480,'a784a098'],'lsv_shinshumaru':[1280,480,'4a635648'],'tp_aa_escort_ship':[1280,480,'2601f9d0']},
     shipSubmerged: {'l_type_ss':[1280,480,'32030950']},
     air: {'a2n_90':[1280,720,'e3309c8c']},
-    ground: {'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0']}
+    ground: {'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0'],'type95_hago':[1280,720,'50c1a518']}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
   // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）。

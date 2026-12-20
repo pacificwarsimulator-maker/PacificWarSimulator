@@ -72,6 +72,7 @@ try {
     const coastalHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_14cm_coastal'));
     const coastal20Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_20cm_coastal'));
     const coastal15Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_15cm_coastal'));
+    const type95Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type95_hago'));
     const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
     check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
@@ -117,6 +118,17 @@ try {
       && manifest.path('ground', 'jp_15cm_coastal', true) === null
       && JSON.stringify(manifest.size('ground', 'jp_15cm_coastal', false)) === '[1280,720]'
       && manifest.size('ground', 'jp_15cm_coastal', true) === null);
+    check('兵器イラスト: 九五式軽戦車（ハ号）は図鑑詳細に通常絵のみ表示',
+      type95Html.includes('src="assets/weapon-art/ground/type95_hago.svg?v=')
+      && type95Html.includes('九五式軽戦車（ハ号）')
+      && type95Html.includes('width="1280" height="720"')
+      && type95Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !type95Html.includes('type95_hago_fire.svg')
+      && (type95Html.match(/<img/g) || []).length === 1
+      && manifest.path('ground', 'type95_hago', false).startsWith('assets/weapon-art/ground/type95_hago.svg?v=')
+      && manifest.path('ground', 'type95_hago', true) === null
+      && JSON.stringify(manifest.size('ground', 'type95_hago', false)) === '[1280,720]'
+      && manifest.size('ground', 'type95_hago', true) === null);
     // 四五式15cm加農砲の監査回帰: 八九式15cm加農砲（野戦重砲）と混同せず、
     // 図鑑の定型文が沿岸砲を対戦車・攻勢支援と誤述しないこと。
     // 1943年は島嶼要塞化技術による生産解禁年で、制式年1912年と分けて表示する。
@@ -535,7 +547,7 @@ try {
       && Object.keys(manifest.shipFire).length === 12
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
-      && Object.keys(manifest.ground).length === 3
+      && Object.keys(manifest.ground).length === 4
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
