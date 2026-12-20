@@ -223,16 +223,14 @@ try {
           .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
         return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
       }));
-    // 扶桑型（改装前）登録: 図鑑は通常絵のみ、改装後 fuso_bb は未登録のまま
+    // 扶桑型（改装前）登録: 図鑑は通常絵のみ（改装後は別キーで登録済み）
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
     const iseHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ise_1935_bb'));
-    check('兵器イラスト: 扶桑型戦艦（改装前）は図鑑で通常絵のみ、改装後は未登録',
+    check('兵器イラスト: 扶桑型戦艦（改装前）は図鑑で通常絵のみ',
       fusoHtml.includes('src="assets/weapon-art/ship/fuso_1935_bb.svg?v=')
       && !fusoHtml.includes('fuso_1935_bb_fire.svg')
       && fusoHtml.includes('扶桑型戦艦（改装前）')
       && manifest.path('ship', 'fuso_1935_bb', true).startsWith('assets/weapon-art/ship/fuso_1935_bb_fire.svg?v=')
-      && manifest.path('ship', 'fuso_bb', false) === null
-      && manifest.path('ship', 'fuso_bb', true) === null
       // 歴史考証回帰: 第一次改装後の扶桑型・大改装前の伊勢型とも高角砲は
       // 12.7cm連装へ換装済み（8cm単装は換装前の姿）。扶桑型の副砲は16門。
       && fusoHtml.includes('15cm単装副砲×16・12.7cm連装高角砲×4基(8門)')
@@ -300,6 +298,16 @@ try {
       && manifest.path('ship', 'kuma_cl', true).startsWith('assets/weapon-art/ship/kuma_cl_fire.svg?v=')
       && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
       && manifest.path('ship', 'nagara_cl', false) === null);
+    // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
+    // ①改装前・③対空強化とは別キー（③は未登録のまま）
+    const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
+    check('兵器イラスト: 扶桑型戦艦（改装後）は図鑑で通常絵のみ、対空強化は未登録',
+      fusoBbHtml.includes('src="assets/weapon-art/ship/fuso_bb.svg?v=')
+      && !fusoBbHtml.includes('fuso_bb_fire.svg')
+      && fusoBbHtml.includes('扶桑型戦艦')
+      && manifest.path('ship', 'fuso_bb', true).startsWith('assets/weapon-art/ship/fuso_bb_fire.svg?v=')
+      && manifest.path('ship', 'fuso_1944_bb', false) === null
+      && manifest.path('ship', 'fuso_1944_bb', true) === null);
     // 九〇式艦上戦闘機登録（航空機初登録）: 図鑑は通常絵のみ、火災絵なし
     const a2nHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'a2n_90'));
     check('兵器イラスト: 九〇式艦上戦闘機は図鑑で通常絵のみ（航空機初登録）',
@@ -515,8 +523,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 11
-      && Object.keys(manifest.shipFire).length === 10
+      Object.keys(manifest.ship).length === 12
+      && Object.keys(manifest.shipFire).length === 11
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 3

@@ -578,15 +578,16 @@ try {
           && Boolean(stMigF.beforeSnapshot.ships['JP|扶桑|fuso_1944_bb|0'])
           && Boolean(stMigF.beforeSnapshot.ships['JP|山城|fuso_bb|0']),
           JSON.stringify(migF.map((s) => [s.classKey, s.mods])));
-        // 図鑑年代帯とイラスト未登録（②③は絵が届くまでSVG表示）
+        // 図鑑年代帯とイラスト登録（①②登録済み、③は絵が届くまでSVG表示）
         const fEntries = encY.collectEntries().filter((e) => e.kind === 'ship' && e.key.startsWith('fuso_'));
         const manifestF = globalThis.SolomonWeaponArtManifest;
-        check('扶桑型対空強化: 図鑑掲載年③1944・エピソード有・②③イラスト未登録で登録口のみ用意',
+        check('扶桑型対空強化: 図鑑掲載年③1944・エピソード有・①②イラスト登録済み・③未登録',
           fEntries.length === 3
           && fEntries.find((e) => e.key === 'fuso_1944_bb').year === 1944
           && fEntries.every((e) => e.episode)
           && manifestF.path('ship', 'fuso_1935_bb', false) !== null
-          && manifestF.path('ship', 'fuso_bb', false) === null
+          && manifestF.path('ship', 'fuso_bb', false) !== null
+          && manifestF.path('ship', 'fuso_bb', true) !== null
           && manifestF.path('ship', 'fuso_1944_bb', false) === null
           && manifestF.path('ship', 'fuso_1944_bb', true) === null,
           JSON.stringify(fEntries.map((e) => [e.key, e.year])));
