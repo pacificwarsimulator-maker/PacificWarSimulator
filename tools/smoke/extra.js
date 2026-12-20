@@ -49,10 +49,21 @@ try {
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1177件で全キーが実在兵器・エピソード有フィルタ到達',
+  check('兵器図鑑: 史実エピソード全1177件で全キーが実在兵器',
     epKeys.length === 1177 && epKeys.every((k) => all.some((e) => e.key === k))
-    && all.filter((e) => e.episode).length === epKeys.length
-    && enc.filterEntries({ episodeOnly: true }).length === epKeys.length, `episodes=${epKeys.length}`);
+    && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
+  // エピソード分類の削除（2026-12-21）: 全件にエピソードがあるため
+  // 「エピソード有のみ」絞り込みと一覧の「／エピソード有」表示は不要。
+  // 本文（詳細の史実エピソード）と本文検索は残す。
+  {
+    const html = enc.renderHtml({ kind: 'all' });
+    const sample = all.find((e) => e.episode);
+    check('兵器図鑑: エピソード分類（絞り込み・一覧表示）なし、本文は詳細に残る',
+      !html.includes('id="enc-episode"') && !html.includes('エピソード：すべて')
+      && !html.includes('エピソード有')
+      && enc.filterEntries({ episodeOnly: true }).length === all.length
+      && sample && enc.detailHtml(sample).includes('<h4>史実エピソード</h4>'));
+  }
   check('兵器図鑑: 検索・陣営/種別/年台フィルタが効く',
     enc.filterEntries({ query: '零戦' }).length > 0
     && enc.filterEntries({ kind: 'ship', owner: 'JP', yearBand: '1944' }).every((e) => e.kind === 'ship' && e.owners.includes('JP') && e.year >= 1944)

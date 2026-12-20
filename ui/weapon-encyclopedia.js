@@ -164,7 +164,7 @@
       (!st.kind || st.kind === 'all' || e.kind === st.kind)
       && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
       && (!st.category || st.category === 'all' || e.category === st.category)
-      && inYearBand(e.year, st.yearBand) && (!st.episodeOnly || e.episode)
+      && inYearBand(e.year, st.yearBand)
       && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.commentary} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ja', {numeric:true});
     if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
@@ -401,7 +401,7 @@
     const more = list.length > lim
       ? `<button type="button" class="wiki-toc-item" id="enc-more">さらに表示（${lim}／全${list.length}件）</button>` : '';
     return shown.map((e) =>
-      `<button type="button" class="wiki-toc-item enc-item ${`${e.kind}:${e.key}` === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}${e.episode ? '／エピソード有' : ''}</span></button>`).join('') + more;
+      `<button type="button" class="wiki-toc-item enc-item ${`${e.kind}:${e.key}` === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}</span></button>`).join('') + more;
   }
   function chipsHtml(st) {
     return KINDS.map(([id, label]) =>
@@ -424,8 +424,7 @@
     return selectHtml('enc-owner', '陣営で絞り込む', owners, st.owner)
       + selectHtml('enc-category', '種別で絞り込む', cats, st.category)
       + selectHtml('enc-year', '年代で絞り込む', YEAR_BANDS, st.yearBand)
-      + selectHtml('enc-sort', '並び順', [['year', '年代順'], ['name', '名前順']], st.sort || 'year')
-      + selectHtml('enc-episode', 'エピソード', [['all','エピソード：すべて'],['1','エピソード有のみ']], st.episodeOnly?'1':'all');
+      + selectHtml('enc-sort', '並び順', [['year', '年代順'], ['name', '名前順']], st.sort || 'year');
   }
   function renderHtml(state) {
     const st = state || {};
@@ -461,7 +460,6 @@
       };
       bind('enc-owner', 'owner'); bind('enc-category', 'category');
       bind('enc-year', 'yearBand'); bind('enc-sort', 'sort');
-      const ep=document.getElementById('enc-episode'); if(ep) ep.addEventListener('change',()=>{encState.episodeOnly=ep.value==='1';encState.selected='';encState.listLimit=400;updateResults();});
     }
     const listEl = document.getElementById('enc-list');
     if (listEl) {
@@ -490,7 +488,7 @@
     updateResults();
   }
   function openEncyclopedia(kind) {
-    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '', listLimit: 400, episodeOnly: false };
+    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '', listLimit: 400 };
     paint();
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');
