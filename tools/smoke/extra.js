@@ -334,6 +334,47 @@ try {
       && manifest.path('ship', 'kuma_cl', true).startsWith('assets/weapon-art/ship/kuma_cl_fire.svg?v=')
       && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
       && manifest.path('ship', 'nagara_cl', false) === null);
+    // 若竹型駆逐艦登録: 図鑑は通常絵のみ、神風型・峯風型とは別キー
+    const wakatakeHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'wakatake_dd'));
+    check('兵器イラスト: 若竹型駆逐艦は図鑑で通常絵のみ',
+      wakatakeHtml.includes('src="assets/weapon-art/ship/wakatake_dd.svg?v=')
+      && !wakatakeHtml.includes('wakatake_dd_fire.svg')
+      && wakatakeHtml.includes('若竹型駆逐艦')
+      && manifest.path('ship', 'wakatake_dd', true).startsWith('assets/weapon-art/ship/wakatake_dd_fire.svg?v=')
+      && manifest.path('ship', 'kamikaze_dd', false) === null
+      && manifest.path('ship', 'minekaze_dd', false) === null);
+    // 若竹型監査回帰: 検索・陣営/種別フィルタ到達、樅型を含む隣接艦級への
+    // 漏れなし、艦艇詳細の状態別切替と二段フォールバック、識別図譜SVG維持
+    const wakatakeEntry = all.find((e) => e.kind === 'ship' && e.key === 'wakatake_dd');
+    const wakatakeUi = globalThis.SolomonTacticalUI;
+    const mkWakatake = (hp, fire = 0) => ({ classKey: 'wakatake_dd',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const wakatakeLayout = wakatakeEntry.spec.layout || 'dd';
+    const wakatakeCalm = wakatakeUi.buildShipDetailArt(wakatakeLayout, mkWakatake(100), '若竹型駆逐艦');
+    const wakatakeHit = wakatakeUi.buildShipDetailArt(wakatakeLayout, mkWakatake(85), '若竹型駆逐艦');
+    const wakatakeBurning = wakatakeUi.buildShipDetailArt(wakatakeLayout, mkWakatake(100, 1), '若竹型駆逐艦');
+    const wakatakeHeavy = wakatakeUi.buildShipDetailArt(wakatakeLayout, mkWakatake(40), '若竹型駆逐艦');
+    const wakatakeCatalog = wakatakeUi.buildShipCatalogArt(wakatakeLayout, 'wakatake_dd', '若竹型駆逐艦');
+    check('若竹型監査: 検索到達・隣接艦級分離・詳細状態別切替・識別図譜SVG維持',
+      all.filter((e) => e.key === 'wakatake_dd').length === 1
+      && enc.filterEntries({ query: '若竹型駆逐艦' }).some((e) => e.key === 'wakatake_dd')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: wakatakeEntry.category })
+        .some((e) => e.key === 'wakatake_dd')
+      && wakatakeHtml.includes('width="1280" height="480"')
+      && wakatakeHtml.includes('alt="若竹型駆逐艦のイラスト"')
+      && wakatakeHtml.includes('onerror=')
+      && manifest.path('ship', 'momi_dd', false) === null
+      && manifest.path('ship', 'momi_dd', true) === null
+      && manifest.path('ship', 'kamikaze_dd', true) === null
+      && manifest.path('ship', 'minekaze_dd', true) === null
+      && wakatakeCalm.includes('src="assets/weapon-art/ship/wakatake_dd.svg?v=')
+      && wakatakeHit.includes('src="assets/weapon-art/ship/wakatake_dd.svg?v=')
+      && wakatakeBurning.includes('src="assets/weapon-art/ship/wakatake_dd_fire.svg?v=')
+      && wakatakeHeavy.includes('src="assets/weapon-art/ship/wakatake_dd_fire.svg?v=')
+      && wakatakeBurning.includes('dataset.artFallback')
+      && wakatakeBurning.includes("this.src='assets/weapon-art/ship/wakatake_dd.svg?v=")
+      && wakatakeBurning.includes('ship-detail-art-fallback')
+      && !wakatakeCatalog.includes('<img') && wakatakeCatalog.includes('<svg'));
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -567,8 +608,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 13
-      && Object.keys(manifest.shipFire).length === 12
+      Object.keys(manifest.ship).length === 14
+      && Object.keys(manifest.shipFire).length === 13
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 5
