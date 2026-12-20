@@ -1502,7 +1502,7 @@ try {
       && !R('de_ruyter', 1943, ['asw_upgrade']) && !R('th_phra_ruang_dd', 1945, ['asw_upgrade'])
       && R('pb_patrol', 1943, ['asw_upgrade']) && !R('pb_patrol', 1945, [])
       && !R('clemson_dd', 1941, ['asw_upgrade']) && R('clemson_dd', 1942, ['asw_upgrade']);
-    // 全390艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
+    // 全391艦級×年代: 1935年は全艦なし、data-radar と data-part="radar" 数が一致
     // （不可視9件・二重描画の再発防止）。軽量予算も全艦級で検証。
     const years = [1935, 1940, 1941, 1942, 1943, 1944, 1945];
     let lightMaxBytes = 0, lightMaxElems = 0;

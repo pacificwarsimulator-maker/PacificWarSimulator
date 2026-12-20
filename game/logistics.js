@@ -591,7 +591,7 @@
     const alive = (fleet?.ships || []).filter((s) => !s.sunk);
     if (!alive.length) return { heavyOilRatio: 1.0, dieselRatio: 0.0 };
     let dieselShips = 0, coalShare = 0;
-    const COAL_MIX={fuso_bb:0.5,ise_bb:0.5,kongo_1935_bb:0.4,nagato_bb:0.3,tenryu_cl:0.5,kuma_cl:0.4,ninghai_cl:1,yatsen_cl:1,yingswei_cl:1,haiyung_cl:1,haichi_cl:1};
+    const COAL_MIX={fuso_bb:0.5,fuso_1944_bb:0.5,ise_bb:0.5,kongo_1935_bb:0.4,nagato_bb:0.3,tenryu_cl:0.5,kuma_cl:0.4,ninghai_cl:1,yatsen_cl:1,yingswei_cl:1,haiyung_cl:1,haichi_cl:1};
     alive.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
       if (['SS', 'PB', 'APD'].includes(role)) dieselShips++;
@@ -1065,6 +1065,41 @@
       delete sh.equipment.airRadar;
     }
   }
+  // 艦級変換に合わせて区画ラベルを変換先のものへ更新する。
+  // 差分保存区画（typeなし）に label を付けると読込側の差分判定を
+  // 壊すため、typeのある完全形式の区画にだけ付ける。
+  function migRelabelParts(sh, toKey) {
+    if (!Array.isArray(sh.parts)) return;
+    const labels = global.SolomonShips?.SHIP_CLASSES?.[toKey]?.weaponLabels || {};
+    sh.parts.forEach((part) => {
+      if (migObject(part) && part.type !== undefined && labels[part.id]) part.label = labels[part.id];
+    });
+  }
+  // 戦闘前スナップショット（所有|艦名|艦級|連番）も変換艦に合わせて
+  // 再構築し、突き合わせで生きている艦が沈没と誤判定されないようにする。
+  // 同名艦が複数いる場合は変換した隻数分だけ出現順に書き換える。
+  function migRebuildSnapshot(st, converted, fromKey, toKey) {
+    const snapShips = migObject(st.beforeSnapshot)?.ships;
+    if (!converted.length || !migObject(snapShips)) return;
+    const pending = {};
+    converted.forEach((c) => {
+      const k = `${c.owner}|${c.name}`;
+      pending[k] = (pending[k] || 0) + 1;
+    });
+    const rebuilt = {}, counts = {};
+    Object.values(snapShips).forEach((v) => {
+      if (!migObject(v)) return;
+      const k = `${v.owner}|${v.name}`;
+      if (v.classKey === fromKey && pending[k] > 0) {
+        v.classKey = toKey;
+        pending[k] -= 1;
+      }
+      const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
+      const occ = counts[base] || 0; counts[base] = occ + 1;
+      rebuilt[`${base}|${occ}`] = v;
+    });
+    st.beforeSnapshot.ships = rebuilt;
+  }
   // 大和型3時期化（2026-12-20）の旧セーブ移行。旧仕様で1944年型対空機銃
   // 増設（aa_1944）を施工済みの大和型は、1944年改装後艦級へ変換し、
   // 変換先諸元に吸収される aa_1943/aa_1944 を外して二重計上を防ぐ。
@@ -1113,44 +1148,55 @@
       if (['aa_1943', 'aa_1944', 'yamato_aa_refit_1944'].includes(jobKey)) {
         migCancelRefitJob(st, sh, owner);
       }
-      if (Array.isArray(sh.parts)) {
-        const labels = global.SolomonShips?.SHIP_CLASSES?.yamato_1944_bb?.weaponLabels || {};
-        // 差分保存区画（typeなし）に label を付けると読込側の差分判定を
-        // 壊すため、typeのある完全形式の区画にだけ付ける
-        sh.parts.forEach((part) => {
-          if (migObject(part) && part.type !== undefined && labels[part.id]) part.label = labels[part.id];
-        });
-      }
+      migRelabelParts(sh, 'yamato_1944_bb');
     };
     migEachShip(st, migrateShip);
-    // 戦闘前スナップショット（所有|艦名|艦級|連番）も変換艦に合わせて
-    // 再構築し、突き合わせで生きている艦が沈没と誤判定されないようにする。
-    // 同名艦が複数いる場合は変換した隻数分だけ出現順に書き換える。
-    const snapShips = migObject(st.beforeSnapshot)?.ships;
-    if (converted.length && migObject(snapShips)) {
-      const pending = {};
-      converted.forEach((c) => {
-        const k = `${c.owner}|${c.name}`;
-        pending[k] = (pending[k] || 0) + 1;
-      });
-      const rebuilt = {}, counts = {};
-      Object.values(snapShips).forEach((v) => {
-        if (!migObject(v)) return;
-        const k = `${v.owner}|${v.name}`;
-        if (v.classKey === 'yamato_bb' && pending[k] > 0) {
-          v.classKey = 'yamato_1944_bb';
-          pending[k] -= 1;
+    migRebuildSnapshot(st, converted, 'yamato_bb', 'yamato_1944_bb');
+    return st;
+  }
+  // 扶桑型対空強化（2026-12-20）の旧セーブ移行。旧仕様で1944年型対空
+  // 機銃増設（aa_1944）を施工済みの扶桑型（改装後）は、対空強化艦級へ
+  // 変換し、変換先諸元に吸収される aa_1943/aa_1944 を外して二重計上を
+  // 防ぐ。未施工艦は改装後のまま残し、改装はプレイヤーの選択とする。
+  // aa_1944 工事中の艦は工事を対空強化改装へ読み替える。冪等。
+  function migrateFusoAaStage(st) {
+    if (!migObject(st)) return st;
+    const eraYear = Number(st.eraYear);
+    const canConvert = Number.isFinite(eraYear) && eraYear >= 1944;
+    const converted = [];
+    const migrateShip = (sh, owner) => {
+      const jobKey = migObject(sh.refitJob)?.presetKey;
+      if (sh.classKey === 'fuso_1944_bb') {
+        migStripMods(sh, ['aa_1943', 'aa_1944']);
+        if (['aa_1943', 'aa_1944', 'fuso_aa_refit_1944'].includes(jobKey)) {
+          migCancelRefitJob(st, sh, owner);
         }
-        const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
-        const occ = counts[base] || 0; counts[base] = occ + 1;
-        rebuilt[`${base}|${occ}`] = v;
-      });
-      st.beforeSnapshot.ships = rebuilt;
-    }
+        return;
+      }
+      if (sh.classKey !== 'fuso_bb' || !canConvert) return;
+      const mods = ['mods', 'refits', 'fieldMods']
+        .flatMap((k) => migArray(sh[k]));
+      if (jobKey === 'aa_1944' && !mods.includes('aa_1944')) {
+        sh.refitJob = { ...sh.refitJob, presetKey: 'fuso_aa_refit_1944', label: '対空強化改装（25mm機銃大量増設・電探装備）' };
+        return;
+      }
+      if (!mods.includes('aa_1944')) return;
+      sh.classKey = 'fuso_1944_bb';
+      converted.push({ owner, name: sh.name });
+      migStripMods(sh, ['aa_1943', 'aa_1944']);
+      migClearRadarOverride(sh);
+      if (['aa_1943', 'aa_1944', 'fuso_aa_refit_1944'].includes(jobKey)) {
+        migCancelRefitJob(st, sh, owner);
+      }
+      migRelabelParts(sh, 'fuso_1944_bb');
+    };
+    migEachShip(st, migrateShip);
+    migRebuildSnapshot(st, converted, 'fuso_bb', 'fuso_1944_bb');
     return st;
   }
   function migrateRemovedShipClasses(st) {
     migrateYamatoArmamentStages(st);
+    migrateFusoAaStage(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
     migEachShip(st, (sh) => { if (mig[sh.classKey]) sh.classKey = mig[sh.classKey]; });

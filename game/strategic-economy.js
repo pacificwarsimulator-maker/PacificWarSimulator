@@ -2362,7 +2362,7 @@
               if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
-              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv'].includes(targetKey)
+              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(targetKey)
                 ? [pk, 'aa_1943', 'aa_1944']: [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));

@@ -118,6 +118,10 @@
     // 年代別艦級（改装前仕様）から改装後仕様への大改装
     ise_modernize: { label: '近代化大改装（機関換装・対空兵装増備）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 1, deltaMaxKt: 2, deltaAa: 7, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '14cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { ise_1935_bb: 'ise_bb' } },
     fuso_aa_refit: { label: '対空兵装増備改装', kind: 'refit', minYear: 1936, days: 270, deltaCruiseKt: 1, deltaMaxKt: 1, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { fuso_1935_bb: 'fuso_bb' } },
+    // 扶桑型対空強化（2026-12-20）: ②→③の変換。汎用aa_1944は扶桑型
+    // 3時期とも refitOptions から外し二重計上を防ぐ。工期45日・費用は
+    // 機銃・電探の増設に見合う個別指定（大改装固定費より軽い）。
+    fuso_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・電探装備）', kind: 'refit', minYear: 1944, days: 45, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 12, deltaAsw: 0, deltaCargo: 0, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { fuso_bb: 'fuso_1944_bb' } },
     myoko_2nd_refit: { label: '第二次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1936, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
@@ -140,7 +144,7 @@
 
   // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
   const CLASS_ARMOR_SCALE = {
-    yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
+    yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, fuso_1944_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
     akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
     hosho_cv: 0.45, ryujo_cv: 0.55, ryujo_1935_cv: 0.5, unryu_cv: 0.85, chitose_cs: 0.7,
     takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,

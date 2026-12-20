@@ -42,15 +42,15 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇390・航空機408・陸上装備363の全1161件を収録',
-    all.length === 1161 && byKind('ship') === 390 && byKind('air') === 408 && byKind('ground') === 363,
+  check('兵器図鑑: 艦艇391・航空機408・陸上装備363の全1162件を収録',
+    all.length === 1162 && byKind('ship') === 391 && byKind('air') === 408 && byKind('ground') === 363,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   check('兵器図鑑: 全件に解説とゲームでの働きがある',
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1161件で全キーが実在兵器・エピソード有フィルタ到達',
-    epKeys.length === 1161 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1162件で全キーが実在兵器・エピソード有フィルタ到達',
+    epKeys.length === 1162 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length
     && enc.filterEntries({ episodeOnly: true }).length === epKeys.length, `episodes=${epKeys.length}`);
   check('兵器図鑑: 検索・陣営/種別/年台フィルタが効く',

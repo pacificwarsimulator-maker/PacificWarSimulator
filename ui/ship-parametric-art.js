@@ -177,6 +177,7 @@
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
     fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 82 },
+    fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
     fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 78 },
     ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 76 },
     ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
@@ -628,7 +629,9 @@
   // 艦級例外（表より優先）。null は電探を描かない。
   const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943,
     // 大和型新造時は電探未装備（1944年改装後艦級で初めて描く）。
-    yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945 };
+    yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
+    // 扶桑型対空強化は1944年の姿として電探を描く（②は年代の表で1943年から）。
+    fuso_1944_bb: 1944 };
   // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
   const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
   const RADAR_NEVER = new Set([

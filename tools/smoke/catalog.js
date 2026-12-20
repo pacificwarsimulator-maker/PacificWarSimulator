@@ -282,9 +282,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が390/408/363（長鯨統合・大和型3時期化後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が391/408/363（長鯨統合・大和型3時期化・扶桑型対空強化後）',
       added.length === 399
-      && Object.keys(ships.SHIP_CLASSES).length === 390
+      && Object.keys(ships.SHIP_CLASSES).length === 391
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 363,
       `added=${added.length}`);
@@ -511,6 +511,89 @@ try {
         && yEntries.find((e) => e.key === 'yamato_1945_bb').year === 1945
         && yEntries.every((e) => e.episode),
         JSON.stringify(yEntries.map((e) => [e.key, e.year])));
+      // 扶桑型対空強化（2026-12-20）: ③追加・改装実経路・旧セーブ移行・図鑑年代帯
+      {
+        const f1 = ships.SHIP_CLASSES.fuso_1935_bb, f2 = ships.SHIP_CLASSES.fuso_bb,
+          f3 = ships.SHIP_CLASSES.fuso_1944_bb, pf = ships.REFIT_PRESETS.fuso_aa_refit_1944;
+        check('扶桑型対空強化: ③諸元（aa26・砲撃82・浮力150・搭載機2・電探12/35・建造不可）と改装連鎖',
+          f3.name === '扶桑型戦艦（対空強化）' && f3.aa === 26 && f3.gunPower === 82
+          && f3.buoyancy === 150 && f3.airCap === 2
+          && f3.surfaceRadarNm === 12 && f3.airRadarNm === 35
+          && f3.maxKt === 24 && !f3.build && f3.catalogYear === 1944
+          && JSON.stringify(f1.refitOptions) === '["fuso_aa_refit"]'
+          && JSON.stringify(f2.refitOptions) === '["fuso_aa_refit_1944"]'
+          && f3.refitOptions.length === 0
+          && [f1, f2, f3].every((c) => !c.refitOptions.includes('aa_1944'))
+          && pf.days === 45 && pf.minYear === 1944 && pf.reqTech === 'jp_25mm_aa_net'
+          && JSON.stringify(pf.cost) === '{"iron":120,"cement":80,"ammo":90,"skilled":450}'
+          && JSON.stringify(pf.convertMap) === '{"fuso_bb":"fuso_1944_bb"}'
+          && f3.armament.mg.includes('約95挺級'),
+          JSON.stringify([f3, pf]));
+        // 実経路: 1943年は不可、1944年45日で③へ（aa_1943は吸収され二重計上なし）
+        const fShip = { name: '扶桑', classKey: 'fuso_bb', sunk: false, mods: ['aa_1943'], airUnits: { alf_94: 2 } };
+        const stF43 = mkYState(1943); dockYamato(stF43, fShip);
+        const rFEarly = econY.startShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF43), stF43, { waiveCost: true });
+        const stF44 = mkYState(1944); dockYamato(stF44, fShip);
+        const qF = econY.quoteShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF44), stF44, { ownerSide: 'JP' });
+        const rF = econY.startShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF44), stF44, { waiveCost: true });
+        if (fShip.refitJob) fShip.refitJob.daysLeft = 1;
+        api.processStrategicTurn(stF44);
+        check('扶桑型対空強化: 改装実経路（1943年不可→1944年45日・費用個別指定・aa26・電探12/35）',
+          !rFEarly.ok && qF.ok && qF.days === 45
+          && qF.cost.iron === 120 && qF.cost.cement === 80 && qF.cost.ammo === 90 && qF.cost.skilled === 450
+          && rF.ok && fShip.classKey === 'fuso_1944_bb' && !fShip.refitJob
+          && !(fShip.mods || []).includes('aa_1943')
+          && ships.getShipEffectiveStats(fShip).aa === 26
+          && ships.getShipEffectiveStats(fShip).surfaceRadarNm === 12
+          && ships.getShipEffectiveStats(fShip).airRadarNm === 35,
+          JSON.stringify({ rFEarly, qF, rF, cls: fShip.classKey, mods: fShip.mods }));
+        // ①から③への直接変換はない
+        const fOld = { name: '山城', classKey: 'fuso_1935_bb', sunk: false, airUnits: {} };
+        const stFOld = mkYState(1944); dockYamato(stFOld, fOld);
+        check('扶桑型対空強化: ①改装前から③への直接変換は不可',
+          !econY.startShipRefit(fOld, 'fuso_aa_refit_1944', yBaseOf(stFOld), stFOld, { waiveCost: true }).ok);
+        // 旧セーブ移行: aa_1944施工済み・1944年以降は③へ、未施工は②、工事読み替え、冪等
+        const stMigF = { eraYear: 1944, fleets: [{ owner: 'JP', ships: [
+          { name: '扶桑', classKey: 'fuso_bb', mods: ['aa_1943', 'aa_1944'], refits: ['aa_1944'],
+            equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99,
+            parts: [{ id: 'sec_p', type: 'secGun', label: '旧', hp: 40 }] },
+          { name: '山城', classKey: 'fuso_bb', mods: [] },
+          { name: '工事中扶桑型', classKey: 'fuso_bb', refitJob: { presetKey: 'aa_1944', daysLeft: 5 } }] }],
+          beforeSnapshot: { ships: {
+            'JP|扶桑|fuso_bb|0': { owner: 'JP', name: '扶桑', classKey: 'fuso_bb' },
+            'JP|山城|fuso_bb|0': { owner: 'JP', name: '山城', classKey: 'fuso_bb' } } } };
+        api.migrateRemovedShipClasses(stMigF); api.migrateRemovedShipClasses(stMigF);
+        const stMigF43 = { eraYear: 1943, fleets: [{ owner: 'JP', ships: [
+          { name: '扶桑', classKey: 'fuso_bb', mods: ['aa_1944'] }] }] };
+        api.migrateRemovedShipClasses(stMigF43);
+        const migF = stMigF.fleets[0].ships;
+        check('扶桑型対空強化: 旧セーブ移行（施工済み→③・未施工→②・工事読み替え・冪等・1943年は変換なし・スナップショット追随）',
+          migF[0].classKey === 'fuso_1944_bb' && migF[0].mods.length === 0
+          && ships.getShipEffectiveStats(migF[0]).aa === 26
+          && ships.getShipEffectiveStats(migF[0]).surfaceRadarNm === 12
+          && migF[0].parts[0].label.includes('25mm機銃群')
+          && migF[1].classKey === 'fuso_bb'
+          && migF[2].refitJob.presetKey === 'fuso_aa_refit_1944'
+          && stMigF43.fleets[0].ships[0].classKey === 'fuso_bb'
+          && Boolean(stMigF.beforeSnapshot.ships['JP|扶桑|fuso_1944_bb|0'])
+          && Boolean(stMigF.beforeSnapshot.ships['JP|山城|fuso_bb|0']),
+          JSON.stringify(migF.map((s) => [s.classKey, s.mods])));
+        // 図鑑年代帯とイラスト未登録（②③は絵が届くまでSVG表示）
+        const fEntries = encY.collectEntries().filter((e) => e.kind === 'ship' && e.key.startsWith('fuso_'));
+        const manifestF = globalThis.SolomonWeaponArtManifest;
+        check('扶桑型対空強化: 図鑑掲載年③1944・エピソード有・②③イラスト未登録で登録口のみ用意',
+          fEntries.length === 3
+          && fEntries.find((e) => e.key === 'fuso_1944_bb').year === 1944
+          && fEntries.every((e) => e.episode)
+          && manifestF.path('ship', 'fuso_1935_bb', false) !== null
+          && manifestF.path('ship', 'fuso_bb', false) === null
+          && manifestF.path('ship', 'fuso_1944_bb', false) === null
+          && manifestF.path('ship', 'fuso_1944_bb', true) === null,
+          JSON.stringify(fEntries.map((e) => [e.key, e.year])));
+        // 歴史改装判断は追加しない（本人の判断）
+        check('扶桑型対空強化: 歴史改装判断は追加されていない',
+          !Object.keys(globalThis.SolomonHistorical.DECISIONS).some((k) => k.includes('fuso_1944') || k.includes('yamashiro_1944')));
+      }
       // 歴史改装判断: 大和・武蔵1944年、大和1945年
       const histY = globalThis.SolomonHistorical;
       const decY = histY.DECISIONS;

@@ -533,7 +533,7 @@
     unryu_cv: { zero_21: 24, val_11: 18, kate_12: 18 },
     ryujo_cv: { a2n_90: 18, d1a1_94: 9, b2m_89: 9 },
     chitose_cs: { alf_94: 8, e7k_95: 8 },
-    fuso_bb: { alf_94: 2 }, ise_bb: { alf_94: 2 },
+    fuso_bb: { alf_94: 2 }, fuso_1944_bb: { alf_94: 2 }, ise_bb: { alf_94: 2 },
     kongo_bb: { alf_94: 3 }, nagato_bb: { alf_94: 3 }, yamato_bb: { f1m2_pete: 3, jake_0: 3 }, yamato_1944_bb: { f1m2_pete: 3, jake_0: 3 }, super_yamato_bb: { f1m2_pete: 3, jake_0: 3 },
     takao_ca: { alf_94: 3 }, takao_early_ca: { alf_94: 3 }, myoko_ca: { alf_94: 3 }, mogami_ca: { alf_94: 3 }, mogami_cl: { alf_94: 2 },
     tone_ca: { alf_94: 5 }, aoba_ca: { alf_94: 2 }, furutaka_ca: { alf_94: 2 },
