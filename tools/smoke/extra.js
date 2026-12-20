@@ -448,6 +448,42 @@ try {
       && wakatakeBurning.includes("this.src='assets/weapon-art/ship/wakatake_dd.svg?v=")
       && wakatakeBurning.includes('ship-detail-art-fallback')
       && !wakatakeCatalog.includes('<img') && wakatakeCatalog.includes('<svg'));
+    // 龍驤型軽空母（補強前）登録: 図鑑は通常絵のみ、補強後とは別キー
+    const ryujo1935Html = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ryujo_1935_cv'));
+    const ryujoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ryujo_cv'));
+    const ryujoEntry = all.find((e) => e.kind === 'ship' && e.key === 'ryujo_1935_cv');
+    const ryujoUi = globalThis.SolomonTacticalUI;
+    const mkRyujo = (hp, fire = 0) => ({ classKey: 'ryujo_1935_cv',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const ryujoLayout = ryujoEntry.spec.layout || 'cvl';
+    const ryujoCalm = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(100), '龍驤型軽空母（補強前）');
+    const ryujoHit = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(85), '龍驤型軽空母（補強前）');
+    const ryujoBurning = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(100, 1), '龍驤型軽空母（補強前）');
+    const ryujoHeavy = ryujoUi.buildShipDetailArt(ryujoLayout, mkRyujo(40), '龍驤型軽空母（補強前）');
+    const ryujoCatalog = ryujoUi.buildShipCatalogArt(ryujoLayout, 'ryujo_1935_cv', '龍驤型軽空母（補強前）');
+    check('兵器イラスト: 龍驤型軽空母（補強前）は図鑑で通常絵のみ・補強後へ漏れない',
+      ryujo1935Html.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
+      && !ryujo1935Html.includes('ryujo_1935_cv_fire.svg')
+      && ryujo1935Html.includes('龍驤型軽空母（補強前）')
+      && ryujo1935Html.includes('width="1280" height="480"')
+      && (ryujo1935Html.match(/<img/g) || []).length === 1
+      && manifest.path('ship', 'ryujo_1935_cv', false)
+        .startsWith('assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
+      && manifest.path('ship', 'ryujo_1935_cv', true)
+        .startsWith('assets/weapon-art/ship/ryujo_1935_cv_fire.svg?v=')
+      && JSON.stringify(manifest.size('ship', 'ryujo_1935_cv', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'ryujo_1935_cv', true)) === '[1280,480]'
+      && !ryujoHtml.includes('<img')
+      && manifest.path('ship', 'ryujo_cv', false) === null
+      && manifest.path('ship', 'ryujo_cv', true) === null
+      && ryujoCalm.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
+      && ryujoHit.includes('src="assets/weapon-art/ship/ryujo_1935_cv.svg?v=')
+      && ryujoBurning.includes('src="assets/weapon-art/ship/ryujo_1935_cv_fire.svg?v=')
+      && ryujoHeavy.includes('src="assets/weapon-art/ship/ryujo_1935_cv_fire.svg?v=')
+      && ryujoBurning.includes('dataset.artFallback')
+      && ryujoBurning.includes("this.src='assets/weapon-art/ship/ryujo_1935_cv.svg?v=")
+      && ryujoBurning.includes('ship-detail-art-fallback')
+      && !ryujoCatalog.includes('<img') && ryujoCatalog.includes('<svg'));
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -681,8 +717,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 14
-      && Object.keys(manifest.shipFire).length === 13
+      Object.keys(manifest.ship).length === 15
+      && Object.keys(manifest.shipFire).length === 14
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 5
