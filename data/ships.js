@@ -126,7 +126,7 @@
     // 3時期とも refitOptions から外し二重計上を防ぐ。工期45日・費用は
     // 機銃・電探の増設に見合う個別指定（大改装固定費より軽い）。
     fuso_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・電探装備）', kind: 'refit', minYear: 1944, days: 45, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 12, deltaAsw: 0, deltaCargo: 0, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { fuso_bb: 'fuso_1944_bb' } },
-    myoko_2nd_refit: { label: '第二次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1936, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
+    myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
     // 3時期とも refitOptions から外し、変換後も+10が残る二重計上を防ぐ。
@@ -183,14 +183,14 @@
     ise_hybrid_bb: { refitOptions: [] },
     mogami_aviation_ca: { refitOptions: [] },
     chitose_cs: { aa: 10 }, mizuho_cs: { aa: 10 }, nisshin_cs: { aa: 10 },
-    lsv_akitsumaru: { aa: 10 }, lsv_nigitsumaru: { aa: 10 },
+    lsv_akitsumaru: { aa: 10 }, lsv_nigitsumaru: { aa: 10, airCap: 0 },
     akitsushima_av: { weaponLabels: { sec_p: '12.7cm連装高角砲・40mm機銃', sec_s: '12.7cm連装高角砲・40mm機銃' } },
     hayasui_ao: { refitOptions: [] },
     // 米国主力艦・空母・巡洋艦: 基礎を就役時へ戻し、改装で後期値へ到達させる
-    lexington_cv: { aa: 16, refitOptions: ['aa_1943', 'aa_1944'],
+    lexington_cv: { aa: 16, maxKt: 33, refitOptions: ['aa_1943', 'aa_1944'],
       note: '巡洋戦艦から改装された大型正規空母。高速力と大きな搭載機数を持つ米海軍初期の主力空母。',
       armament: { aaGun: '12.7cm単装高角砲×12基(12門)', mg: '28mm四連装×4・12.7mm機銃' } },
-    yorktown_cv: { aa: 16, refitOptions: ['aa_1943', 'aa_1944'],
+    yorktown_cv: { aa: 16, maxKt: 32, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
     wasp_cv: { aa: 16, refitOptions: ['aa_1944'], armament: { mg: '28mm四連装×4・12.7mm機銃' } },
     independence_cvl: { aa: 22, refitOptions: [],
@@ -227,11 +227,11 @@
       armament: { aaGun: '12.7cm単装高角砲×4基(4門)', mg: '12.7mm機銃' } },
     neworleans_ca: { aa: 12, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
-    wichita_ca: { aa: 12,
+    wichita_ca: { aa: 12, catalogYear: 1939,
       armament: { aaGun: '12.7cm単装両用砲×8基(8門)', mg: '12.7mm機銃' } },
     baltimore_ca: { aa: 28, refitOptions: [],
       armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm四連装×12基(48門)・20mm機銃' } },
-    brooklyn_cl: { aa: 12,
+    brooklyn_cl: { aa: 12, catalogYear: 1937,
       armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
     st_louis_cl: { aa: 14, airRadarNm: 45,
       armament: { aaGun: '12.7cm単装高角砲×8基(8門)', mg: '12.7mm機銃' } },
@@ -250,9 +250,9 @@
     porpoise_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
     salmon_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
     farragut_dd: { armament: { mg: '12.7mm機銃' } },
-    gridley_dd: { armament: { mg: '12.7mm機銃' } },
-    benham_dd: { armament: { mg: '12.7mm機銃' } },
-    bagley_dd: { armament: { mg: '12.7mm機銃' } },
+    gridley_dd: { armament: { mg: '12.7mm機銃', torp: '53cm四連装魚雷×4基(16門)' } },
+    benham_dd: { armament: { mg: '12.7mm機銃', torp: '53cm四連装魚雷×4基(16門)' } },
+    bagley_dd: { armament: { mg: '12.7mm機銃', torp: '53cm四連装魚雷×4基(16門)' } },
     benson_dd: { armament: { mg: '12.7mm機銃' } },
     vestal_ar: { armament: { mg: '12.7mm機銃' } },
     holland_as: { armament: { mg: '12.7mm機銃' } },
@@ -276,7 +276,7 @@
     uk_county_london_ca: { aa: 12, surfaceRadarNm: 0, airRadarNm: 0,
       armament: { aaGun: '10.2cm単装高角砲・ポンポン砲', mg: '12.7mm機銃' } },
     uk_hawkins_ca: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃' } },
-    uk_emerald_cl: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃' } },
+    uk_emerald_cl: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃', torp: '53cm三連装魚雷×4基(12門)' } },
     uk_dragonfly_gunboat: { surfaceRadarNm: 0, airRadarNm: 0 },
     uk_attacker_cve: { refitOptions: [] },
     uk_op_dd: { refitOptions: [] },
@@ -315,7 +315,27 @@
     juneau_cl: { weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
     oakland_cl: { refitOptions: [], weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
     langley_cvl: { weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
-    ranger_cv: { refitOptions: ['aa_1944'], weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } }
+    ranger_cv: { refitOptions: ['aa_1944'], weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
+    // 歴史考証是正（2026-12-20 全体考証）: テンプレート継承で平坦化した
+    // 速力を設計速力へ戻す（docs/ship-historical-audit.md の是正値と整合）。
+    takao_ca: { maxKt: 34 }, takao_early_ca: { maxKt: 34 },
+    myoko_ca: { maxKt: 34 }, myoko_1935_ca: { maxKt: 34,
+      armament: { main: '20cm連装砲×5基(10門)', torp: '61cm連装魚雷×4基(8門)' } },
+    mogami_cl: { maxKt: 35 }, mogami_ca: { maxKt: 35 }, tone_ca: { maxKt: 35 },
+    kuma_cl: { maxKt: 36 }, nagara_cl: { maxKt: 36 }, sendai_cl: { maxKt: 35 },
+    kagero_dd: { maxKt: 35 }, yugumo_dd: { maxKt: 35 },
+    asashio_dd: { maxKt: 35 }, shiratsuyu_dd: { maxKt: 34 }, hatsuharu_dd: { maxKt: 36 },
+    // タンカー速力（T2は約15kt級、1TLは航海16.5kt級）
+    t2_tanker_ao: { cruiseKt: 14, maxKt: 16 },
+    ao_tl1: { cruiseKt: 16, maxKt: 19 },
+    // 兵装文面の確定誤り
+    desmoines_ca: { armament: { aaGun: '76mm連装速射砲×12基(24門)' } },
+    minelayer_tsugaru: { armament: { depthCharge: '爆雷投射機・機雷600個' } },
+    // 識別図譜・図鑑の掲載年（起工年ではなく就役・配備寄りへ）
+    maiale_ss: { catalogYear: 1940 },
+    soryu_cv: { catalogYear: 1937 },
+    uk_danae_cl: { catalogYear: 1935 }, uk_cd_dd: { catalogYear: 1935 },
+    kaga_3deck_cv: { catalogYear: 1928 }, akagi_3deck_cv: { catalogYear: 1927 }
   };
   function normalizeAaConsistency(key, cls) {
     const override = AA_CONSISTENCY_OVERRIDES[key];
@@ -701,6 +721,68 @@
     return { ok: true, mergedCount: donorAlive.length, donorName: donorFleet.short };
   }
 
+  // 電探の年代ゲート（2026-12-20 全体歴史考証）:
+  // 艦級諸元の電探値は後期姿の到達値であり、1935年時点から常時有効に
+  // すると米英艦が史実より早く電探索敵を得て、技術ツリーの電探ノードと
+  // 二重計上になる。艦影描画（ui/ship-parametric-art.js RADAR_TABLE）と
+  // 同じ陣営×艦種別の実用化年で性能側も止める。現在年代はシナリオ生成・
+  // ターン進行・戦術状態生成・セーブ読込で setEraYear により同期する。
+  // 未同期（図鑑等の単体参照）では後期値をそのまま返すため既定は1945年。
+  const RADAR_ERA_TABLE = {
+    JP: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: 1943, auxiliary: 1944 },
+    US: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1942, escort: 1943, submarine: 1942, aviation: 1942, auxiliary: 1943 },
+    UK: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1941, escort: 1941, submarine: 1943, aviation: 1942, auxiliary: 1943 },
+    AU: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: null, aviation: 1942, auxiliary: 1942 },
+    NL: { capital: null, carrier: null, escortCarrier: 1943, cruiser: null, destroyer: 1942, escort: 1943, submarine: 1943, aviation: null, auxiliary: null },
+    FR: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1943, escort: 1943, submarine: 1943, aviation: 1943, auxiliary: 1943 },
+    SU: { capital: 1943, carrier: null, escortCarrier: null, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: null, auxiliary: null },
+    IT: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 },
+    TH: {}, CN: {}, CCP: {}, MAN: {}, DE: { capital: 1941, carrier: 1941, escortCarrier: 1941, cruiser: 1941, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 }
+  };
+  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943, shokaku_cv: 1942,
+    yamato_bb: null, fuso_1935_bb: null };
+  const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
+    'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
+    'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
+    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat']);
+  const RADAR_ASW_REFIT_FLOOR = { JP: 1943, US: 1942, UK: 1942, AU: 1942, NL: 1943, FR: 1943 };
+  let currentEraYear = 1945;
+  function setEraYear(year) {
+    const y = Math.round(Number(year));
+    if (Number.isFinite(y)) currentEraYear = Math.max(1935, Math.min(1949, y));
+    return currentEraYear;
+  }
+  function radarCategoryOf(base) {
+    const role = base?.role || '';
+    if (role === 'BB') return 'capital';
+    if (role === 'CV') return 'carrier';
+    if (role === 'CVL' || role === 'CVE') return 'escortCarrier';
+    if (role === 'CA' || role === 'CL') return 'cruiser';
+    if (role === 'DD') return 'destroyer';
+    if (role === 'DE' || role === 'PB' || role === 'APD') return 'escort';
+    if (role === 'SS') return 'submarine';
+    if (role === 'CS' || role === 'AV') return 'aviation';
+    return 'auxiliary';
+  }
+  // その艦級・改装状態で電探が有効になる最初の年（null=有効にならない）
+  function radarFromYear(classKey, mods = []) {
+    const base = SHIP_CLASSES[classKey];
+    if (!base || RADAR_NEVER.has(classKey)) return null;
+    let fromYear = classKey in RADAR_CLASS_YEAR
+      ? RADAR_CLASS_YEAR[classKey]
+      : (RADAR_ERA_TABLE[base.owner]?.[radarCategoryOf(base)] ?? null);
+    // 対潜・電探強化改装は陣営別の下限年まで前倒しできる
+    if (modArray(mods).includes('asw_upgrade')) {
+      const floor = RADAR_ASW_REFIT_FLOOR[base.owner];
+      if (floor != null) fromYear = fromYear == null ? floor : Math.min(fromYear, floor);
+    }
+    return fromYear;
+  }
+  function radarActiveInEra(classKey, mods = [], year = currentEraYear) {
+    const fromYear = radarFromYear(classKey, mods);
+    return fromYear != null && year >= fromYear;
+  }
+
   function getShipEffectiveStats(ship, factionState = null) {
     if (!ship.parts?.length) ensureShipState(ship);
     const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, landingCraftCap: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
@@ -787,8 +869,9 @@
     const effectiveTorpPower = (!gunBlockedByList && torps.length && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 45) * (activeTorps / torps.length)) : 0;
 
     const bridgeDamaged = bridges.some((p) => p.hp <= 40) || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
-    const rawSurfaceRadar = ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm ?? 0;
-    const rawAirRadar = ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0;
+    const radarEraOk = radarActiveInEra(ship.classKey, mods);
+    const rawSurfaceRadar = radarEraOk ? (ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm ?? 0) : 0;
+    const rawAirRadar = radarEraOk ? (ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0) : 0;
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
     const genericAaMod = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => mods.includes(mk));
@@ -1836,6 +1919,6 @@
     mkClass, mkBuild, registerShipClasses, AUX_LABELS,
     getShipAppliedMods, getRefitAaDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
+    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };
 })(window);

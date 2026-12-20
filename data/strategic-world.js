@@ -905,12 +905,20 @@
       // 監査追加（2026-12-16）: 試作・少数生産機。holdingはif少数生産の天井、lifetimeは史実総数。
       kikka_jet:{total:6,mode:'holding'}, j8m_shusui:{total:12,mode:'holding'},
       g8n_renzan:{total:12,mode:'holding'}, ki74:{total:6,mode:'holding'},
-      c6n2:{total:6,mode:'holding'}, seiran_m6a:{total:28,mode:'lifetime'}
+      c6n2:{total:6,mode:'holding'}, seiran_m6a:{total:28,mode:'lifetime'},
+      // 全体歴史考証（2026-12-20）: 試作・少数生産機の天井（holding=if少数生産）
+      a7m_reppu:{total:24,mode:'holding'}, b7a_ryusei:{total:36,mode:'holding'},
+      ki84_1c:{total:24,mode:'holding'}, ki84_1b:{total:48,mode:'holding'},
+      betty_34:{total:60,mode:'holding'}, f1m1:{total:12,mode:'holding'}, ki102_b:{total:12,mode:'holding'}
     },
     ground: {
       // 少数生産の陸上装備（保有上限。損失で枠が空く）
       type4_ho_ro:{total:24,mode:'holding'}, type3_ka_chi:{total:24,mode:'holding'},
-      type93_armored_car:{total:48,mode:'holding'}
+      type93_armored_car:{total:48,mode:'holding'},
+      // 全体歴史考証（2026-12-20）: 試作・少数生産の陸上装備
+      type4_chito:{total:12,mode:'holding'}, type5_15cm_aa:{total:12,mode:'holding'},
+      au_sentinel:{total:65,mode:'lifetime'}, th_bofors_40_aa:{total:1,mode:'lifetime'},
+      type3_75at:{total:24,mode:'holding'}
     },
     ship: Object.fromEntries([...['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
       'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',
@@ -924,13 +932,18 @@
       'taiyo_cve','unyo_cve','chuyo_cve']
       .map((k) => [k, { total: 1, mode: 'lifetime' }]),
       // 少数級（史実隻数）
-      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3],['jingei_as',2]]
+      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3],['jingei_as',2],
+        // 全体歴史考証（2026-12-20）: 改装形態の新造は史実隻数を天井にする
+        ['ise_hybrid_bb',2],['mogami_aviation_ca',1],['maya_aa_ca',1],['kitakami_torpedo_cl',2],
+        ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
+        ['ninghai_cl',2],['ao_high_speed',8]]
         .map(([k,total]) => [k, { total, mode: 'lifetime' }])])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
   // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
   // 別名で数えないと新造＋改装で同一艦が2隻並立する。
-  const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'] };
+  const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'],
+    chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'] }; // 千歳型は水母/軽空母の同一2艦
   const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
   const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
   // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で
@@ -1242,9 +1255,9 @@
     sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
     busan: 20, keijo: 45, pyongyang: 18, dalian: 40, takao_tw: 8, taipei: 35, konan: 10, seishin: 8, miyako: 6, ishigaki: 3, mokpo: 6,
     mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15, vladivostok: 20, khabarovsk: 18, chita: 10, petropavlovsk: 3,
-    beiping: 85, tianjin: 65, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 22, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
-    wuhan: 120, changsha: 40, chongqing: 60, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 25, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 60, guiyang: 20, guilin: 15, liuzhou: 15, shantou: 20,
-    hanoi: 15, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 57, singapore: 55, rangoon: 35, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 40, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
+    beiping: 110, tianjin: 120, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 15, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
+    wuhan: 120, changsha: 40, chongqing: 60, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 12, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 45, guiyang: 12, guilin: 15, liuzhou: 15, shantou: 20,
+    hanoi: 15, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 57, singapore: 55, rangoon: 35, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 26, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
     manila: 56, davao: 10, batavia: 9, bintan: 2, soerabaja: 33, balikpapan: 5, brisbane: 35, darwin: 0, port_moresby: 0,
     jakarta: 44, bandung: 17, medan: 6, sabang: 1, tarakan: 1, banjarmasin: 4, makassar: 9, menado: 4, kupang: 2, ambon: 1, sorong: 0, ternate: 2,
     kuala_lumpur: 9, ipoh: 8, penang: 13, alor_setar: 2, kuching: 4, miri: 1, sandakan: 3,
@@ -1260,7 +1273,7 @@
     tarawa: 0, makin: 0, funafuti: 0, suva: 2, apia: 0, tongatapu: 0, noumea: 1,
     lae: 0, wewak: 0, hollandia: 0, madang: 0, milne_bay: 0, buna: 0,
     guam: 2, johnston: 0, palmyra: 0, canton: 0,
-    townsville: 3, sydney: 115, perth: 17, auckland: 21, melbourne: 99, adelaide: 31, canberra: 1, hobart: 6, cairns: 1, rockhampton: 3, newcastle_au: 11, fremantle: 3, broome: 0, port_hedland: 0, wellington: 15, christchurch: 13,
+    townsville: 3, sydney: 115, perth: 21, auckland: 21, melbourne: 99, adelaide: 31, canberra: 1, hobart: 6, cairns: 1, rockhampton: 3, newcastle_au: 11, fremantle: 3, broome: 0, port_hedland: 0, wellington: 15, christchurch: 13,
     hakodate: 19, asahikawa: 7, aomori: 10, akita: 8, kanazawa: 15, kyoto: 110, kobe: 91, okayama: 15, takamatsu: 8, moji: 10, nagasaki: 20, kumamoto: 15,
     incheon: 8, daejeon: 5, daegu: 11, jeonju: 5, gwangju: 6, wonsan: 6, hamhung: 6, rajin: 3, sinuiju: 6,
     benxi: 8, fuxin: 4, jixi: 2, heihe: 1, manzhouli: 2, ulanhot: 1, siping: 8, liaoyang: 10, suifenhe: 1,
@@ -1272,7 +1285,7 @@
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
     const logi = global.SolomonLogistics, rowMap = new Map(STRATEGIC_BASE_ROWS.map((r) => [r[0], r])), is1935 = scenarioId === 'long_1935_01_01';
-    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:2,taiyuan:4,jinan:2,xuzhou:2,tangshan:3,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:2,nagpur:1,newcastle_au:2,brisbane:1,seattle:2};
+    const COAL_MINES={hefei:1,ussuriysk:1,irkutsk:2,toyohara:1,vladivostok:2,khabarovsk:2,chita:3,ube:1,muroran:3,sapporo:2,kitakyushu:3,fushun:3,fuxin:1,jixi:1,anzan:1,benxi:1,datong:2,taiyuan:4,jinan:2,xuzhou:2,tangshan:3,shijiazhuang:2,zhengzhou:2,luoyang:2,konan:2,pyongyang:2,calcutta:2,nagpur:1,newcastle_au:2,brisbane:1,seattle:2,haiphong:1};
     const createdBases = STRATEGIC_BASE_ROWS.map(([id, rawName, rawShort, rawOwner, lat, lon, zoneId, tier, terrainSize, airType, rawAirLv, rawPortLv, isDockyard, prodArr, routeIds, rawIndustry]) => {
       let name = rawName, short = rawShort, owner = rawOwner, airLv = rawAirLv, portLv = rawPortLv, dockyard = isDockyard;
       // 1935年1月1日時点の歴史考証修正（docs/historical-revision-1935.md A段階）
@@ -1306,7 +1319,11 @@
         // 1935年に存在しない精油所・ボーキサイト鉱山
         colombo: { refinery: 0 }, bombay: { refinery: 0 }, manila: { refinery: 0 },
         // B1: トラックは未開発
-        truk: { ammoFactory: 0 }
+        truk: { ammoFactory: 0 },
+        // 延安は1935年時点で国民党支配下（紅軍到達は同年10月）。兵工廠は根拠地化後に付与
+        yanan: { ammoFactory: 0, militaryFactory: 0 },
+        haiphong: { coalMine: 1 }, // ホンガイ炭鉱（仏印の主要石炭産地）
+        adelaide: { ironMine: 1 } // アイアンノブ／ワイアラ鉄鉱（1938年対日禁輸まで輸出）
       };
       const effectiveIndustry = { ...(is1935 && industryOverride1935[id] ? { ...(rawIndustry || {}), ...industryOverride1935[id] } : (rawIndustry || {})), ...(COAL_MINES[id] ? { coalMine: COAL_MINES[id] } : {}) };
       if (is1935) {
@@ -1327,8 +1344,8 @@
         else if (id === 'iwo_jima') { name = '硫黄島（民間集落）'; }
         else if (id === 'paramushiro') { airLv = 0; }
         else if (id === 'saipan') { airLv = 1; }
-        else if (id === 'wake') { airLv = 1; }
-        else if (id === 'midway') { airLv = 1; }
+        else if (id === 'wake') { airLv = 0; name = 'ウェーク島（未開発）'; } // 1935年は水上機中継地の建設開始段階。陸上滑走路は1941年
+        else if (id === 'midway') { airLv = 0; name = 'ミッドウェー環礁（未開発）'; }
         else if (id === 'dutch_harbor') { portLv = 2; airLv = 0; }
         else if (id === 'kodiak') { portLv = 1; airLv = 0; } // 1935年は小港のみ。海軍航空基地整備は1939年以降
         else if (id === 'dili') { owner = 'NEUTRAL'; portLv = 1; airLv = 0; } // ポルトガル領。飛行場は連合軍進駐イベントでLv1
@@ -1340,7 +1357,7 @@
         else if (id === 'davao') { portLv = 2; airLv = 1; }
         else if (id === 'seishin') { portLv = 3; }
         else if (id === 'chongqing') { name = '重慶（四川）'; airLv = 2; portLv = 2; }
-        else if (id === 'kunming') { airLv = 2; }
+        else if (id === 'kunming') { airLv = 2; name = '昆明（雲南・滇越鉄道終点）'; } // 滇緬公路開通は1938年
         else if (id === 'singapore') { portLv = 4; airLv = 3; }
         else if (id === 'pearl_harbor') { portLv = 4; airLv = 4; }
         else if (id === 'wuhan') { portLv = 3; }
@@ -1355,6 +1372,8 @@
         // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
         else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang','adak','kiska','manokwari','qui_nhon','ternate','kolombangara'].includes(id)) { airLv = 0; } // 第3段階: 1935年に飛行場・水上機基地なし（行定義は潜在値） // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
         else if (id === 'lianyungang') { airLv = 0; portLv = 1; } // 連雲港築港は1933年着工・1号碼頭完成1936年1月。1935年は旧港のみ
+        else if (['lashio', 'myitkyina', 'mandalay'].includes(id)) { airLv = 1; if (id === 'lashio') name = 'ラシオ（ビルマ鉄道終点）'; } // 本格飛行場網は1940〜41年建設。滇緬公路起点の呼称は1938年以降
+        else if (id === 'toungoo') { airLv = 1; }
         else if (id === 'clark') { airLv = Math.min(airLv, 2); } // 1935年は小規模基地（拡張は1940〜41年）
         else if (['lae','madang','guam','johnston','trincomalee','dibrugarh','newcastle_au','akyab','songkhla','prachuap','semarang','bali','baoshan','hanzhong','ishigaki','thursday_island'].includes(id)) { airLv = Math.min(airLv, 1); } // 木曜島は1935年は小飛行場Lv1（潜在Lv2） // 保山・漢中（南鄭）・石垣島（平喜名）は1935年は小型飛行場Lv1
       } else if (scenarioId === 'long_1941_12_07') {
@@ -1362,6 +1381,8 @@
         else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
         else if (['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) { airLv = 0; portLv = 1; } // ヴィラ・ムンダ飛行場は1942年12月に日本軍が着工、バラコマは1943年に米軍が建設。1941年は未設営・無守備
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
+        else if (id === 'chongqing') { portLv = 2; } // 戦時首都の河川港（行定義の港Lv0を是正）
+        else if (id === 'wuhan') { portLv = 3; }
       }
 
       const buildInitialGround = () => {
@@ -1576,7 +1597,7 @@
         // 海軍水上偵察機の要港配備（九四式水偵）
         takao_tw: { alf_94: 6 }, ominato: { alf_94: 6 }, maizuru: { alf_94: 4 },
         palau: { alf_94: 4 }, chichijima: { alf_94: 4 },
-        nanjing: { hawk_2: 9, he66: 6, douglas_o2mc: 6 }, shanghai: { hawk_2: 9, p26_peashooter: 6 }, wuhan: { hawk_2: 6, douglas_o2mc: 6 },
+        nanjing: { hawk_2: 9, douglas_o2mc: 6 }, shanghai: { hawk_2: 9, p26_peashooter: 6 }, wuhan: { hawk_2: 6, douglas_o2mc: 6 },
         beiping: { hawk_2: 6 }, guangzhou: { cr32_fiat: 9 }, kunming: { hawk_2: 6 }, chongqing: { douglas_o2mc: 3 },
         // 米海軍: サンディエゴ艦上機・哨戒機、マニラ哨戒分遣隊
         pearl_harbor: { p2y_1: 6 }, san_diego: { f4b_4: 12, sbu_1: 12 }, manila: { p2y_1: 6 },
@@ -1642,7 +1663,7 @@
     });
     // 海路は双方向にし、港Lv0の内陸拠点への海路は除く
     const byId = new Map(createdBases.map((b) => [b.id, b]));
-    createdBases.forEach((b) => { b.routes = (b.routes || []).filter((r) => (byId.get(r.to)?.portLv || 0) > 0); });
+    createdBases.forEach((b) => { b.routes = (b.portLv || 0) > 0 ? (b.routes || []).filter((r) => (byId.get(r.to)?.portLv || 0) > 0) : []; });
     createdBases.forEach((b) => (b.routes || []).forEach((r) => {
       const peer = byId.get(r.to);
       if (peer && !peer.routes.some((x) => x.to === b.id)) peer.routes.push({ to: b.id, waypoints: [], nm: r.nm });
@@ -1695,10 +1716,10 @@
         ]),
         // 夕張は1934年11月に横須賀鎮守府へ転籍し横須賀警備戦隊に編入（1935年11月に第5水雷戦隊旗艦）
         mkFleet('jp_1935_yokosuka_guard', '横須賀鎮守府警備隊', '横須賀警備隊', 'JP', 'CL', 'double_column', 'yokosuka', 1800, [
-          mkShip('夕張', 'yubari_cl'), mkShip('那珂', 'sendai_cl'), mkShip('暁', 'fubuki_dd'), mkShip('若葉', 'hatsuharu_dd'), mkShip('神川丸', 'av_kamikawa')
+          mkShip('夕張', 'yubari_cl'), mkShip('那珂', 'sendai_cl'), mkShip('暁', 'fubuki_dd'), mkShip('若葉', 'hatsuharu_dd')
         ]),
         mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・上海駐留）', '第三艦隊', 'JP', 'CL', 'double_column', 'shanghai', 2100, [
-          mkShip('出雲', 'yingswei_cl'),
+          mkShip('出雲', 'armored_cruiser'),
           mkShip('天龍', 'tenryu_cl'), mkShip('龍田', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
         ]),
         mkFleet('jp_1935_sub_ron', '呉鎮守府潜水隊（海大型潜水艦）', '呉潜水隊', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊53', 'kaidai_ss')]),
@@ -1778,8 +1799,8 @@
             { repairJob: { daysLeft: 790, baseId: 'soerabaja', label: '練習艦改装・再就役準備' } })
         ]),
         mkFleet('nl_1935_sub', '蘭印潜水隊（K-XIV・K-XI）', '蘭潜水隊', 'NL', 'SS', 'double_column', 'soerabaja', 900, [mkShip('K-XIV', 'k_xiv_class'), mkShip('K-XI', 'k_xi_class')]),
-        // 豪州艦隊（ブリスベン、カウンティ級・V/W級は代理艦級）
-        mkFleet('au_1935_fleet', '豪州艦隊（ブリスベン駐留）', '豪州艦隊', 'AU', 'CA', 'double_column', 'brisbane', 2000, [
+        // 豪州艦隊（シドニー母港、カウンティ級・V/W級は代理艦級）
+        mkFleet('au_1935_fleet', '豪州艦隊（シドニー駐留）', '豪州艦隊', 'AU', 'CA', 'double_column', 'sydney', 2000, [
           mkShip('オーストラリア', 'au_county_ca'), mkShip('キャンベラ', 'au_county_ca'),
           mkShip('スチュアート', 'au_vw_dd'), mkShip('ヴァンパイア', 'au_vw_dd'), mkShip('アルバトロス', 'au_albatross_av')
         ]),
@@ -1826,6 +1847,7 @@
     const logi = global.SolomonLogistics;
     const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
+    global.SolomonShips?.setEraYear?.(sc.startYear);
     const stratBases = createStrategicBases(sc.id), factions = {};
     // 初期備蓄の適正化: 原料系は数ヶ月分を国別テーブルで配分する（平時は輸入で補う前提）
     if (sc.id === 'long_1935_01_01') {
@@ -1897,7 +1919,7 @@
         { id: 'build_init_kaga', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kaga_cv', shipName: '加賀', daysLeft: 175, totalDays: 175 },
         { id: 'build_init_mogami', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'mogami_cl', shipName: '最上', daysLeft: 210, totalDays: 210 },
         { id: 'build_init_mikuma', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'mogami_cl', shipName: '三隈', daysLeft: 240, totalDays: 240 },
-        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 700, totalDays: 900 },
+        { id: 'build_init_pinghai', baseId: 'shanghai', baseShort: '上海', owner: 'CN', classKey: 'ninghai_cl', shipName: '平海', daysLeft: 534, totalDays: 900 },
         { id: 'build_init_shinshumaru', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'lsv_shinshumaru', shipName: '神州丸', daysLeft: 56, totalDays: 56 },
         { id: 'build_init_ariake', baseId: 'kobe', baseShort: '神戸', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '有明', daysLeft: 83, totalDays: 83 },
         { id: 'build_init_yugure', baseId: 'maizuru', baseShort: '舞鶴', owner: 'JP', classKey: 'hatsuharu_dd', shipName: '夕暮', daysLeft: 88, totalDays: 88 },
@@ -1911,6 +1933,7 @@
         { id: 'build_init_kumano', baseId: 'kobe', baseShort: '神戸', owner: 'JP', classKey: 'mogami_cl', shipName: '熊野', daysLeft: 1034, totalDays: 1034 },
         { id: 'build_init_soryu', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'soryu_cv', shipName: '蒼龍', daysLeft: 1093, totalDays: 1093 },
         { id: 'build_init_chitose', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'chitose_cs', shipName: '千歳', daysLeft: 1301, totalDays: 1301 },
+        { id: 'build_init_chiyoda', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'chitose_cs', shipName: '千代田', daysLeft: 1460, totalDays: 1460 },
         { id: 'build_init_tone', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'tone_ca', shipName: '利根', daysLeft: 1419, totalDays: 1419 },
         { id: 'build_init_nagato', baseId: 'kure', baseShort: '呉', owner: 'JP', classKey: 'nagato_bb', shipName: '長門', daysLeft: 395, totalDays: 395 },
         { id: 'build_init_kirishima', baseId: 'sasebo', baseShort: '佐世保', owner: 'JP', classKey: 'kongo_bb', shipName: '霧島', daysLeft: 524, totalDays: 524 },
@@ -1925,7 +1948,7 @@
         { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
         // レンジャー: 1934年6月就役、1935年3月28日ノーフォーク出航→4月15日サンディエゴ到着（回航をキューで表す）
         { id: 'build_init_ranger', baseId: 'san_diego', baseShort: 'サンディエゴ', owner: 'US', classKey: 'ranger_cv', shipName: 'レンジャー', daysLeft: 104, totalDays: 104 },
-        { id: 'build_init_sydney', baseId: 'brisbane', baseShort: 'ブリスベン', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
+        { id: 'build_init_sydney', baseId: 'sydney', baseShort: 'シドニー', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
         { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],
       triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)

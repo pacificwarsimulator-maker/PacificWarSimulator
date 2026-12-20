@@ -1047,7 +1047,7 @@ try {
     check('収支監査: 貿易校正表が初期実測と一致する', ok, detail.join(' / '));
     check('収支監査: 初期貿易補充スナップショット（TH糧食・AU鉄鉱・SU原油）',
       trade.getTradeSupplyPerTurn(st, 'TH', 'food') === 213
-      && trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre') === 90
+      && trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre') === 174
       && trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil') === 100,
       `TH=${trade.getTradeSupplyPerTurn(st, 'TH', 'food')} AU=${trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre')} SU=${trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil')}`);
   }
@@ -4185,5 +4185,81 @@ try {
     && stratAppSrc.includes('btn-resume-tactical')
     && transitionSrc.includes('otherPendingFleetIds'));
 } catch (e) { check('海戦判断・セーブ整合回帰', false, e.stack); }
+
+
+console.log('[歴史考証] 2026-12-20 全体考証回帰');
+try {
+  const ships = globalThis.SolomonShips, air = globalThis.SolomonAircraft, ground = globalThis.SolomonGround;
+  const tech = globalThis.SolomonTechTree, hist = globalThis.SolomonHistorical;
+  const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseOf = (id) => st1935.bases.find((b) => b.id === id);
+  const fleetShips = st1935.fleets.flatMap((f) => f.ships);
+  check('歴史考証: 1935年初期編成に神川丸がおらず出雲は装甲巡洋艦',
+    !fleetShips.some((sh) => sh.name === '神川丸')
+    && fleetShips.find((sh) => sh.name === '出雲')?.classKey === 'armored_cruiser');
+  check('歴史考証: 平海・千代田・シドニーの建造キューと豪州艦隊母港',
+    st1935.buildQueue.find((q) => q.id === 'build_init_pinghai')?.daysLeft === 534
+    && st1935.buildQueue.some((q) => q.shipName === '千代田' && q.daysLeft === 1460)
+    && st1935.buildQueue.find((q) => q.id === 'build_init_sydney')?.baseId === 'sydney'
+    && st1935.fleets.find((f) => f.id === 'au_1935_fleet')?.dockedBaseId === 'sydney');
+  check('歴史考証: ウェーク/ミッドウェー/ビルマ飛行場と延安・資源産地',
+    baseOf('wake').airbaseLv === 0 && baseOf('midway').airbaseLv === 0
+    && ['lashio', 'myitkyina', 'mandalay', 'toungoo'].every((id) => baseOf(id).airbaseLv === 1)
+    && (baseOf('yanan').industry.ammoFactory || 0) === 0
+    && baseOf('haiphong').industry.coalMine === 1 && baseOf('adelaide').industry.ironMine === 1
+    && !baseOf('kunming').name.includes('滇緬公路') && !baseOf('lashio').name.includes('滇緬公路'));
+  check('歴史考証: 英潜水艦諸元と速力・タンカー・兵装文面',
+    ['uk_porpoise_ss', 'uk_s_ss', 'uk_t_ss', 'uk_u_ss', 'uk_xe_midget'].every((k) => Number.isFinite(ships.SHIP_CLASSES[k].airCap) && ships.SHIP_CLASSES[k].buoyancy > 0)
+    && ships.SHIP_CLASSES.takao_ca.maxKt === 34 && ships.SHIP_CLASSES.kuma_cl.maxKt === 36
+    && ships.SHIP_CLASSES.lexington_cv.maxKt === 33 && ships.SHIP_CLASSES.t2_tanker_ao.maxKt === 16
+    && ships.SHIP_CLASSES.ao_tl1.cruiseKt === 16
+    && ships.SHIP_CLASSES.gridley_dd.armament.torp.includes('16門')
+    && ships.SHIP_CLASSES.th_rattanakosin_gunboat.torpPower === 0);
+  // 電探年代ゲート: 1935年は米巡洋艦も電探なし、1940年以降有効、日本は1943年から
+  const mkShip = (classKey) => ships.ensureShipState({ name: 'test', classKey, mods: [] });
+  ships.setEraYear(1935);
+  const radar1935 = ships.getShipEffectiveStats(mkShip('neworleans_ca')).airRadarNm;
+  ships.setEraYear(1941);
+  const radar1941 = ships.getShipEffectiveStats(mkShip('neworleans_ca')).airRadarNm;
+  const jpRadar1941 = ships.getShipEffectiveStats(mkShip('fuso_1944_bb')).airRadarNm;
+  ships.setEraYear(1944);
+  const jpRadar1944 = ships.getShipEffectiveStats(mkShip('fuso_1944_bb')).airRadarNm;
+  ships.setEraYear(1945);
+  check('歴史考証: 電探は年代ゲートで1935年に効かない',
+    radar1935 === 0 && radar1941 > 0 && jpRadar1941 === 0 && jpRadar1944 > 0,
+    `us1935=${radar1935} us1941=${radar1941} jp1941=${jpRadar1941} jp1944=${jpRadar1944}`);
+  check('歴史考証: 上限（改装形態・試作・高速タンカー・千歳型別名）',
+    world.LIMITED_UNIT_CAPS.ship.ise_hybrid_bb.total === 2
+    && world.LIMITED_UNIT_CAPS.ship.chitose_cvl.total === 2
+    && world.LIMITED_UNIT_CAPS.ship.ao_high_speed.total === 8
+    && world.LIMITED_UNIT_CAPS.aircraft.a7m_reppu.mode === 'holding'
+    && world.LIMITED_UNIT_CAPS.ground.th_bofors_40_aa.total === 1);
+  check('歴史考証: 航空・陸上装備の解禁年と型式',
+    air.AIRCRAFT_TYPES.kate_12.build.minYear === 1939
+    && air.AIRCRAFT_TYPES.kikka_jet.airCombat <= 6
+    && air.AIRCRAFT_TYPES.ki102_b.name.includes('甲型')
+    && air.AIRCRAFT_TYPES.sb2c_helldiver.build.minYear === 1944
+    && ground.GROUND_WEAPON_TYPES.type88_75mm_aa.build.minYear === 1935
+    && ground.GROUND_WEAPON_TYPES.type99_105.name.includes('山砲')
+    && !baseOf('nanjing').airUnits?.he66);
+  const jpNode = (k) => tech.TECH_TREE_DEFS.JP.find((n) => n.key === k);
+  const usNode = (k) => tech.TECH_TREE_DEFS.US.find((n) => n.key === k);
+  const jpDoc = (k) => tech.DOCTRINE_TREE_DEFS.JP.find((n) => n.key === k);
+  check('歴史考証: 技術・戦訓の無効効果と前提是正',
+    jpDoc('jp_doc_sub_attrition').bonus.evasionMul > 1.04
+    && jpNode('jp_nav_escort_kaibokan').effect.shipAswMul > 1.17
+    && jpNode('jp_nav_escort_kaibokan').effect.unlockHulls.includes('ao_tl2')
+    && jpNode('jp_nav_shinano_conv').prereq.includes('jp_yamato_design')
+    && !jpNode('jp_nav_oxygen_torp').effect.shipAswMul
+    && usNode('us_air_std_44').effect.airSurvivabilityMul > 1.08
+    && !usNode('us_nuclear_sub_plan').effect.unlockUnits);
+  const dipState = (y, m) => { const s2 = world.createStrategicScenarioState('long_1935_01_01', 'JP'); hist.ensureHistoricalSystems(s2); s2.eraYear = y; s2.eraMonth = m; hist.processHistoricalSystems(s2, { year: y, month: m }, []); return s2; };
+  check('歴史考証: 外交年代（独蘭1940年5月・仏休戦・ソ連援助は共同交戦でない）',
+    hist.isWarPair('DE', 'NL', dipState(1939, 9)) === false
+    && hist.isWarPair('DE', 'NL', dipState(1940, 5)) === true
+    && hist.isWarPair('DE', 'FR', dipState(1940, 8)) === false
+    && hist.isWarPair('SU', 'CCP', dipState(1938, 1)) === false
+    && hist.isWarPair('SU', 'CN', dipState(1938, 1)) === false);
+} catch (e) { check('歴史考証回帰', false, e.stack); }
 
 };

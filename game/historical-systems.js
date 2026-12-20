@@ -463,19 +463,19 @@ frontlineOrderMul:{attack:0.55,encircle:0.55,bombard:0.70,defense:1.0,wait:1.25,
 replenishTarget:0.85}; // 装備補充の回復目標（基準が低い部隊も供与・生産でここまで改善できる）
 const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
-northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英の部分禁輸を招きます。'},
+northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英蘭の部分禁輸を招きます。'},
 tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟を締結しますか？独伊との連携（同盟化による貿易優遇）は強まりますが、米英関係が悪化し禁輸が進みます。'},
 soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（この条約自体では援助量は変わりません）'},
-southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭の資産凍結と石油禁輸を招きます。'},
-thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾は確定し、1941年12月21日の日泰同盟条約により同盟が成立して、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。'},
+southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭豪の資産凍結と石油禁輸を招きます。'},
+thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾すれば日泰同盟が成立し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。（史実では1941年12月21日に同盟条約が締結されました）'},
 thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'カンチャナブリとモールメイン（タンビュザヤ接続）を結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。カンチャナブリのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
 // 改装判断（史実の近代化改装時期。見送りは約1年後に再提示、改装前仕様のままでは対空等が劣る）
 refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_ise_1935:{year:1935,month:12,category:'改装判断',shipName:'伊勢',fromClass:'ise_1935_bb',presetKey:'ise_modernize',title:'伊勢 近代化大改装',body:'伊勢を近代化大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強改装',body:'龍驤を船体補強改装（約180日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_myoko_1937:{year:1937,month:4,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第二次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_nachi_1937:{year:1937,month:10,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第二次改装',body:'那智を20.3cm砲・四連装魚雷換装の第二次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_myoko_1937:{year:1935,month:6,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第一次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
+refit_nachi_1937:{year:1936,month:1,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第一次改装',body:'那智を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
 refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
@@ -496,7 +496,7 @@ if (a===b) return 'ally';
 if (['JP-MAN'].includes(k)) return 'puppet';
 if (k==='CCP-CN') return (year>1937||(year===1937&&month>=7))?'united_front':'hostile';
 if (k==='JP-TH') return 'neutral'; // 日泰同盟はタイ通行要求の判断イベント経由でのみ成立する
-if (k==='FR-JP') return year>=1940?'vichy':'neutral';
+if (k==='FR-JP') return (year>1940||(year===1940&&month>=6))?'vichy':'neutral'; // ヴィシー体制は1940年6月の仏休戦以降
 if (['DE-JP','IT-JP','DE-IT'].includes(k)) return (year>1940||(year===1940&&month>=9))?'ally':'neutral';
 // ソ連: 1935年は中立寄り。日ソは国境紛争期(1938-39)敵対、中立条約期(1941-04〜1945-08)は中立、1945-08参戦で敵対。対独は1941-06以降連合側と共同交戦、対中は1937年以降援助関係(共同交戦扱い)
 if (a==='SU'||b==='SU') {
@@ -511,8 +511,8 @@ if (['DE','IT'].includes(other)) return (year>1941||(year===1941&&month>=6))?'ho
 if (other==='UK') return (year>1941||(year===1941&&month>=6))?'co_belligerent':'neutral';
 if (other==='US') return (year>1941||(year===1941&&month>=12))?'co_belligerent':'neutral';
 if (['AU','NL','FR'].includes(other)) return 'neutral';
-if (other==='CN') return (year>1937||(year===1937&&month>=8))?'co_belligerent':'neutral';
-if (other==='CCP') return (year>1937||(year===1937&&month>=7))?'co_belligerent':'neutral';
+if (other==='CN') return 'neutral'; // 1937年8月の不可侵条約と軍事援助は共同交戦ではない（援助は援蒋ルートで表す）
+if (other==='CCP') return 'neutral'; // ソ連の援助先は国民政府。中共との共同交戦は史実にない
 return 'neutral';
 }
 // 外交モデル分離第二段階（経済・補給共有に関わる範囲）:
@@ -539,6 +539,8 @@ const other=['DE','IT'].includes(a)?b:a;
 if (['US','UK','NL','AU','FR','CN','CCP'].includes(other)) {
 if (other==='US') return atLeast(1941,12)?'hostile':'neutral';
 if (['DE','IT'].includes(a)&&['DE','IT'].includes(b)) return 'neutral';
+if (other==='NL') return atLeast(a==='IT'||b==='IT'?1940:1940,a==='IT'||b==='IT'?6:5)?'hostile':'neutral';
+if (other==='FR') return atLeast(a==='IT'||b==='IT'?1940:1939,a==='IT'||b==='IT'?6:9)&&!atLeast(1940,7)?'hostile':'neutral';
 return atLeast(a==='IT'||b==='IT'?1940:1939,a==='IT'||b==='IT'?6:9)?'hostile':'neutral';
 }
 return 'neutral';
@@ -550,8 +552,11 @@ const pacificOpen=pacificWar==null?(year>1941||(year===1941&&month>=12)):pacific
 const pair=[a,b], has=(...xs)=>xs.some(x=>pair.includes(x));
 if (has('CN','CCP')&&has('JP','MAN')) return year>1937||(year===1937&&month>=7);
 if (has('JP','MAN')&&has('US','UK','NL','AU')) return pacificOpen; // タイは判断イベント経由のため年代では交戦にしない
-if (has('DE')&&has('UK','FR','AU','NL')) return year>1939||(year===1939&&month>=9);
-if (has('IT')&&has('UK','FR','AU','NL')) return year>1940||(year===1940&&month>=6);
+if (has('DE')&&has('UK','AU')) return year>1939||(year===1939&&month>=9);
+if (has('DE')&&has('FR')) return (year===1939&&month>=9)||(year===1940&&month<=6); // 1940年6月休戦で終了
+if (has('DE')&&has('NL')) return year>1940||(year===1940&&month>=5); // 独蘭開戦は1940年5月
+if (has('IT')&&has('UK','AU','NL')) return year>1940||(year===1940&&month>=6);
+if (has('IT')&&has('FR')) return year===1940&&month===6; // 仏伊も1940年6月休戦で終了
 if (has('DE','IT')&&has('US')) return year>1941||(year===1941&&month>=12);
 // ソ連参戦: 1945年8月に対日・対満開戦。ノモンハンは限定紛争として全面戦争にしない（敵対+戦訓イベントで表現）
 if (has('SU')&&has('JP','MAN')) return pacificWar!==false&&(year>1945||(year===1945&&month>=8));
@@ -1410,6 +1415,8 @@ const y=state.eraYear||1935,m=state.eraMonth||1,at=(yy,mm)=>y>yy||(y===yy&&m>=mm
 if(id==='soviet_neutrality')return isWarPair('JP','SU',state);
 if(id==='tripartite')return at(1945,5); // 独降伏後は同盟の意味がない
 if(id==='thai_access')return isWarPair('JP','TH',state)||pair(state,'JP','TH').alignment==='ally'||at(1945,8); // 終戦後の新規同盟は失効
+if(id==='wang_regime')return at(1944,1)||!(state.bases||[]).some(b=>b.id==='nanjing'&&['JP','MAN'].includes(b.owner)); // 南京保持が前提
+if(id==='northern_indochina'||id==='southern_indochina')return at(1944,1); // 遅すぎる進駐で全面禁輸が再発しないよう失効
 if(id==='thai_burma_railway')return (state.facilityQueue||[]).some((q)=>q.kind==='railwayConstruction'&&['kanchanaburi|moulmein','bangkok|rangoon'].includes(q.railwayId)&&q.constructionKind!=='newRoad')
 ||(state.historical?.customRailways||[]).some((r)=>['kanchanaburi|moulmein','bangkok|rangoon'].includes(r.id)); // 公路完成済みは鉄道化工事（通常経路）に委ね判断は失効（公路工事中は失効させない）
 return false;
@@ -1542,12 +1549,12 @@ else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutra
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
-['saigon','cam_ranh','phnom_penh','da_nang','qui_nhon','hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';});
-logs.push('南部仏印の主要港・飛行場（サイゴン・カムラン湾・トゥーラン・クイニョン等）の使用権を獲得しました。米英蘭は資産凍結と石油禁輸に踏み切りました。');
+['saigon','cam_ranh','phnom_penh','da_nang','qui_nhon'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 北部（ハノイ・ハイフォン）は北部進駐の判断でのみ得る
+logs.push('南部仏印の主要港・飛行場（サイゴン・カムラン湾・トゥーラン・クイニョン等）の使用権を獲得しました。米英蘭豪は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
 setPair(state,'JP','TH',{alignment:'ally',access:true});
 (state.bases||[]).filter(b=>b.owner==='TH').forEach(b=>{b.accessOwner='JP';});
-logs.push('1941年12月21日の日泰同盟条約によりタイと同盟が成立し、通行権と基地使用権を獲得しました。マレー方面作戦が容易になりました。');
+logs.push(`日泰同盟が成立し、タイの通行権と基地使用権を獲得しました（${state.eraYear||1941}年${state.eraMonth||12}月。史実の同盟条約は1941年12月21日）。マレー方面作戦が容易になりました。`);
 } else if (id==='thai_burma_railway') {
 const r=startRailwayConstruction(state,'kanchanaburi','newRail','moulmein',{waiveEngineers:true,daysOverride:420,owner:state.playerSide||'JP'});
 if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter[id]=(state.currentTurn||1)+decisionRetryTurns(id);logs.push(`泰緬鉄道は現時点では建設できません（${r.reason}）。約4か月後に再提示されます。`);}else logs.push('泰緬鉄道の建設を開始しました。完成まで長期の工事が続きます（約420日）。');
@@ -1656,7 +1663,7 @@ logs.push('東京協定により仏タイ紛争が終結しました。タイは
 histSpawn('thai_war_declaration1942',ym(1942,1),ym(1945,8),()=>{
 if(pair(state,'JP','TH').alignment!=='ally')return false;
 if(!isWarPair('TH','UK',state)){setPair(state,'TH','UK',{alignment:'hostile',war:true});
-logs.push('タイが英国へ宣戦布告しました（1942年1月25日。対米布告はワシントンへ届かず交戦状態には至りませんでした）。');}
+logs.push(`タイが英国へ宣戦布告しました（${y}年${m}月。史実は1942年1月25日。対米布告はワシントンへ届かず交戦状態には至りませんでした）。`);}
 h.flags.thaiWarDeclaration1942=true; return true;});
 // パヤップ軍シャン州作戦（1942年5月、1943年末までに同盟・交戦条件が揃わなければ失効）
 histSpawn('phayap_shan1942',ym(1942,5),ym(1943,12),()=>{
@@ -1690,12 +1697,13 @@ h.timelineDone.red_army_shaanbei1935=true;
 const retreat=(state.bases||[]).find(b=>b.id==='xian'&&b.owner==='CN')||(state.bases||[]).find(b=>b.owner==='CN'&&b.id!=='yanan');
 const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
 if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); logs.push(`延安の国民党軍守備隊は${retreat.short}へ後退しました。`); }
-yb.owner='CCP'; yb.name='延安（陝甘寧辺区）'; yb.airUnits={};
+yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={};
+if(yb.industry){yb.industry.ammoFactory=Math.max(yb.industry.ammoFactory||0,1);yb.industry.militaryFactory=Math.max(yb.industry.militaryFactory||0,1);} // 根拠地の兵工廠
 yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN');
 yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4},initialGarrison:false});
 assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
 h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,12);
-logs.push('紅軍が長征を終え陝北へ到達しました。延安が共産党の根拠地となり、紅軍主力が陝甘寧辺区へ集結しています。');
+logs.push('紅軍が長征を終え陝北へ到達しました。延安周辺が共産党の根拠地となりつつあります（延安入城は1937年1月、陝甘寧辺区の成立は同年9月）。');
 }
 }
 if (at(1936,12)) once('xian_incident1936',()=>{ setPair(state,'CN','CCP',{alignment:'neutral'}); logs.push('西安事件: 張学良・楊虎城が蒋介石を拘束し、内戦停止と抗日統一戦線への転機となりました。'); });
@@ -1707,7 +1715,8 @@ if (yb && yb.owner==='CCP' && core) {
 h.timelineDone.ccp_yanan1937=true;
 core.manpower=Math.max(core.manpower||0,6000); core.name='紅軍主力（八路軍基幹）'; core.orgPct=Math.max(core.orgPct||0,92);
 core.equipment={...(core.equipment||{}),ccp_rifle_set:Math.max(core.equipment?.ccp_rifle_set||0,36),ccp_lmg:Math.max(core.equipment?.ccp_lmg||0,12),ccp_hmg:Math.max(core.equipment?.ccp_hmg||0,4),ccp_82mm_mortar:Math.max(core.equipment?.ccp_82mm_mortar||0,8),ccp_pack_horse:Math.max(core.equipment?.ccp_pack_horse||0,30)};
-logs.push('西安事件を経て紅軍主力が延安へ集結し、陝甘寧辺区の防衛が増強されました。');
+yb.name='延安（陝甘寧辺区）';
+logs.push('西安事件を経て紅軍主力が延安へ入城し、陝甘寧辺区の防衛が増強されました。');
 } else if (yb && yb.owner==='CCP' && !(yb.groundUnits||[]).some(u=>u.owner==='CCP')) {
 h.timelineDone.ccp_yanan1937=true;
 yb.groundUnits=(yb.groundUnits||[]).concat([{id:'ccp_red_army_core',name:'紅軍主力（八路軍基幹）',owner:'CCP',category:'infantry',manpower:6000,orgPct:92,equipment:{ccp_rifle_set:36,ccp_lmg:12,ccp_hmg:4,ccp_82mm_mortar:8,ccp_pack_horse:30,ccp_cavalry:4}}]);
@@ -1715,10 +1724,10 @@ assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
 logs.push('紅軍主力が延安へ集結しました。');
 }
 }
-if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); setPair(state,'MAN','CN',{alignment:'hostile',war:true}); setPair(state,'MAN','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35);});
-if (at(1939,9)) once('ww2_1939',()=>{ setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); });
-if (at(1940,5)) once('de_nl_1940',()=>{ setPair(state,'DE','NL',{alignment:'hostile',war:true}); });
-if (at(1940,6)) once('it_war_1940',()=>{ ['UK','FR','AU'].forEach((x)=>setPair(state,'IT',x,{alignment:'hostile',war:true})); setPair(state,'FR','UK',{alignment:'neutral'}); });
+if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); setPair(state,'MAN','CN',{alignment:'hostile',war:true}); setPair(state,'MAN','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35); logs.push('盧溝橋事件を機に日中全面戦争が始まり、国共統一戦線が成立しました。');});
+if (at(1939,9)) once('ww2_1939',()=>{ setPair(state,'DE','UK',{alignment:'hostile',war:true}); setPair(state,'DE','FR',{alignment:'hostile',war:true}); setPair(state,'DE','AU',{alignment:'hostile',war:true}); setPair(state,'FR','UK',{alignment:'ally'}); logs.push('【第二次世界大戦勃発】ドイツのポーランド侵攻を受け、英仏が対独宣戦しました。オランダはまだ中立です。'); });
+if (at(1940,5)) once('de_nl_1940',()=>{ setPair(state,'DE','NL',{alignment:'hostile',war:true}); logs.push('ドイツ軍がオランダへ侵攻し、独蘭戦争が始まりました（1940年5月）。'); });
+if (at(1940,6)) once('it_war_1940',()=>{ ['UK','FR','AU','NL'].forEach((x)=>setPair(state,'IT',x,{alignment:'hostile',war:true})); setPair(state,'FR','UK',{alignment:'neutral'}); logs.push('イタリアが英仏へ宣戦して参戦しました（1940年6月）。'); });
 // 1941年12月の共同交戦移行は太平洋戦争の開戦時のみ（下の pacific1941 で処理）。
 // 南部仏印進駐を見送った場合は米英蘭豪中を共同交戦にしない。
 if (at(1940,6)) { setPair(state,'JP','FR',{alignment:'vichy'});}
@@ -1798,13 +1807,13 @@ if (at(1940,6)) once('france_armistice1940',()=>{ // 仏独・仏伊休戦（ヴ
 ['DE','IT'].forEach(p=>{setPair(state,'FR',p,{alignment:'neutral',war:false});setPair(state,p,'FR',{alignment:'neutral',war:false});});
 logs.push('フランスがドイツ・イタリアと休戦しました。仏印は本土補給を絶たれ自活を強いられます。');});
 if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=true; changeRelation(state,'US',-15); logs.push('米国が屑鉄の対日輸出を禁止しました。屑鉄輸入はほぼ停止し、工作機械も制限されます。製鉄は国内回収と鉄鉱石への依存が高まります。'); });
-if (at(1943,9)) once('italy1943',()=>{setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));});
-if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));});
+if (at(1943,9)) once('italy1943',()=>{setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));logs.push('イタリアが連合国と休戦しました（1943年9月）。三国同盟は事実上崩壊しました。');});
+if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));logs.push('ドイツが無条件降伏しました（1945年5月）。欧州の戦争は終わりました。');});
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
 if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
 if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
-if (at(1937,8)) once('su_china_aid1937',()=>{ setPair(state,'SU','CN',{alignment:'co_belligerent'}); });
-if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); });
+if (at(1937,8)) once('su_china_aid1937',()=>{ changeRelation(state,'SU',5); logs.push('ソ連が国民政府と不可侵条約を結び、軍事援助を開始しました（共同交戦ではありません。援助は新疆ルートで届きます）。'); });
+if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); logs.push('【独ソ戦勃発】ドイツ軍がソ連へ侵攻しました。英ソは共同交戦関係となります。'); });
 if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{alignment:'co_belligerent'}); });
 // ソ連参戦は太平洋戦争（対米英蘭豪開戦）の帰結としてのみ発生する。平和回避時は
 // 1945年8月を過ぎても進攻せず、後から開戦した場合にその時点で再判定する。

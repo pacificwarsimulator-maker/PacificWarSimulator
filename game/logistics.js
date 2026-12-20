@@ -1331,6 +1331,7 @@
   }
   function createBattleState(options = {}) {
     const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
+    global.SolomonShips?.setEraYear?.(eraYear);
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
     const factions = {};

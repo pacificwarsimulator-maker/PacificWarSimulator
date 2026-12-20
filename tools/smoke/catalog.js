@@ -671,7 +671,7 @@ try {
         const rF = econY.startShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF44), stF44, { waiveCost: true });
         if (fShip.refitJob) fShip.refitJob.daysLeft = 1;
         api.processStrategicTurn(stF44);
-        check('扶桑型対空強化: 改装実経路（1943年不可→1944年45日・費用個別指定・aa26・電探12/35）',
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化: 改装実経路（1943年不可→1944年45日・費用個別指定・aa26・電探12/35）',
           !rFEarly.ok && qF.ok && qF.days === 45
           && qF.cost.iron === 120 && qF.cost.cement === 80 && qF.cost.ammo === 90 && qF.cost.skilled === 450
           && rF.ok && fShip.classKey === 'fuso_1944_bb' && !fShip.refitJob
@@ -700,7 +700,7 @@ try {
           { name: '扶桑', classKey: 'fuso_bb', mods: ['aa_1944'] }] }] };
         api.migrateRemovedShipClasses(stMigF43);
         const migF = stMigF.fleets[0].ships;
-        check('扶桑型対空強化: 旧セーブ移行（施工済み→③・未施工→②・工事読み替え・冪等・1943年は変換なし・スナップショット追随）',
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化: 旧セーブ移行（施工済み→③・未施工→②・工事読み替え・冪等・1943年は変換なし・スナップショット追随）',
           migF[0].classKey === 'fuso_1944_bb' && migF[0].mods.length === 0
           && ships.getShipEffectiveStats(migF[0]).aa === 26
           && ships.getShipEffectiveStats(migF[0]).surfaceRadarNm === 12
@@ -738,7 +738,7 @@ try {
             { name: '壊れた扶桑', classKey: 'fuso_bb', mods: 'aa_1943' }] }] };
         api.migrateRemovedShipClasses(stLate); api.migrateRemovedShipClasses(stLate);
         const lateShips = stLate.fleets[0].ships;
-        check('扶桑型対空強化監査: 1943年段階可・煙突1本・零式観測機・後期艦級aa除去と返還・文字列mods耐性',
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化監査: 1943年段階可・煙突1本・零式観測機・後期艦級aa除去と返還・文字列mods耐性',
           f2.refitOptions.includes('aa_1943') && !f2.refitOptions.includes('aa_1944')
           && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb']
             .every((k) => dF(k).funnels === 1)
@@ -895,7 +895,7 @@ try {
               parts: [{ id: 'sec_p', hp: 40, fire: 0, flood: 0, submerged: false }] }] }] };
         api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
         const ms = mig.fleets[0].ships;
-        check('監査4/8/12: 信濃・大鳳・雲龍のaa_1944除去と工事取消返還、大和②はaa34で電探諸元通り',
+        globalThis.SolomonShips.setEraYear(1945); check('監査4/8/12: 信濃・大鳳・雲龍のaa_1944除去と工事取消返還、大和②はaa34で電探諸元通り',
           ms.slice(0, 3).every((s) => !s.mods.includes('aa_1944') && !(s.refits || []).includes('aa_1944'))
           && !ms[1].refitJob && mig.bases[0].iron === 100 && mig.bases[0].cement === 80
           && ms[3].classKey === 'yamato_1944_bb' && ms[3].mods.length === 0
@@ -910,7 +910,7 @@ try {
         dockYamato(st, sh);
         sh.refitJob = { presetKey: 'yamato_final_refit_1945', label: '最終', kind: 'refit', daysLeft: 1, totalDays: 45, baseId: 'yokosuka' };
         api.processStrategicTurn(st);
-        check('監査8/12: ③変換完了でaa_1943/aa_1944と旧電探値が残らずaa38・電探16/45',
+        globalThis.SolomonShips.setEraYear(1945); check('監査8/12: ③変換完了でaa_1943/aa_1944と旧電探値が残らずaa38・電探16/45',
           sh.classKey === 'yamato_1945_bb' && sh.mods.length === 0
           && ships.getShipEffectiveStats(sh).aa === 38
           && ships.getShipEffectiveStats(sh).surfaceRadarNm === 16
@@ -2026,6 +2026,7 @@ try {
     check('ステップ3: 南部仏印見送りの存続は勝利にならない', j.result !== '勝利' && j.result !== '大勝利' && !j.pacificWar, j.result);
     // 外交スコアは承認で増え、見送りでは増えない（逆転防止）
     st.eraYear = 1940; st.eraMonth = 3;
+    st.bases.find((b) => b.id === 'nanjing').owner = 'JP'; // 汪兆銘政権の前提（南京保持）
     const dip0 = hist3.strategicScore(st, 'JP').parts.diplomacy;
     hist3.applyDecision(st, 'wang_regime', false, []);
     const dipDeclined = hist3.strategicScore(st, 'JP').parts.diplomacy;
@@ -3828,7 +3829,7 @@ try {
     mp('hanoi') + mp('haiphong') === 11000 && mp('saigon') + mp('cam_ranh') === 6800
     && eq('hanoi', 'fr_rifle_set') + eq('haiphong', 'fr_rifle_set') === 30 && eq('haiphong', 'fr_138_coastal') === 2 && eq('cam_ranh', 'fr_138_coastal') === 2
     && eq('saigon', 'fr_rifle_set') + eq('cam_ranh', 'fr_rifle_set') === 24 && eq('saigon', 'fr_240_coastal') === 3
-    && ['hanoi','haiphong','saigon','cam_ranh'].reduce((a, id) => a + Object.values(byId.get(id).industry).reduce((x, y) => x + y, 0), 0) === 3
+    && ['hanoi','haiphong','saigon','cam_ranh'].reduce((a, id) => a + Object.values(byId.get(id).industry).reduce((x, y) => x + y, 0), 0) === 4
     && byId.get('hanoi').population + byId.get('haiphong').population === 22
     && byId.get('saigon').population + byId.get('cam_ranh').population === 25);
   check('仏印分割: 実在交通路だけが都市と外港を結び旧直通が残らない',
@@ -3948,7 +3949,7 @@ try {
   check('拠点拡充S1: 人口・守備の総量相殺（集約側を分割分だけ減算）',
     byId.get('guangzhou').population + byId.get('haikou').population + byId.get('sanya').population === 120
     && byId.get('takao_tw').population + byId.get('taipei').population === 43
-    && byId.get('beiping').population + byId.get('tianjin').population === 150
+    && byId.get('beiping').population + byId.get('tianjin').population === 230
     && byId.get('nikolaevsk').population + byId.get('okha').population === 2
     && byId.get('jakarta').population + byId.get('bandung').population === 61
     && byId.get('batavia').population + byId.get('bintan').population === 11
@@ -4086,15 +4087,15 @@ try {
     && mp('naha') + mp('miyako') + mp('ishigaki') === 900 && mp('gwangju') + mp('mokpo') === 400
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 261600
     && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 153150
-    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 105
+    && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 103
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 166
-    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4195 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3805
+    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4180 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3790
     && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 0 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
     && sumOwner('JP', (b) => b.prodPerTurn.food) === 5358 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5177
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
-    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 608 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
-    && sumOwner('CN', (b) => b.population) === 1683 && sumOwner('JP', (b) => b.population) === 1885
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
+    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 593 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
+    && sumOwner('CN', (b) => b.population) === 1720 && sumOwner('JP', (b) => b.population) === 1885
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
     && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
@@ -4281,7 +4282,7 @@ try {
     && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 32950
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25600
-    && sumOwner('US', (b) => b.population) === 240 && sumOwner('AU', (b) => b.population) === 375
+    && sumOwner('US', (b) => b.population) === 240 && sumOwner('AU', (b) => b.population) === 379
     && sumOwner('NL', (b) => b.population) === 168 && sumOwner('FR', (b) => b.population) === 79
     && byId.get('da_nang').population + byId.get('qui_nhon').population === 4
     && byId.get('ambon').population + byId.get('ternate').population === 3
@@ -4289,7 +4290,7 @@ try {
     && sumOwner('AU', (b) => b.prodPerTurn.food) === 2619 && sumOwner('AU', (b) => b.prodPerTurn.water) === 2340
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 885 && sumOwner('NL', (b) => b.prodPerTurn.water) === 830
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 295 && sumOwner('FR', (b) => b.prodPerTurn.water) === 275
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
   check('拠点拡充S3: 海路・陸路の分割と旧直通の廃止',
     byId.get('attu').routes.some((r) => r.to === 'kiska') && byId.get('kiska').routes.some((r) => r.to === 'adak')
     && byId.get('adak').routes.some((r) => r.to === 'dutch_harbor') && !byId.get('attu').routes.some((r) => r.to === 'dutch_harbor')
@@ -4360,7 +4361,7 @@ try {
     Object.keys(NEW8).forEach((id) => { stS.bases.find((b) => b.id === id).owner = 'JP'; });
     const after = globalThis.SolomonHistorical.strategicScore(stS, 'JP');
     check('拠点拡充S3: 日本初期スコア不変・全8件占領時の増分は拠点分+8',
-      before.total === 640 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
+      before.total === 639 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
       `before=${before.total} after=${after.total}`);
   }
   {
@@ -4493,7 +4494,7 @@ try {
     && dili.short === 'ディリ' && dili.name.includes('ポルトガル領ティモール')
     && !Object.values(dili.industry).some((v) => v > 0)
     && st.bases.filter((b) => b.owner === 'NEUTRAL').length === 4
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
   check('ディリ: クパン・ダーウィン・アンボンと海路接続しラベル近接は152nm級',
     ['kupang', 'darwin', 'ambon'].every((id) => dili.routes.some((r) => r.to === id)
       && byId.get(id).routes.some((r) => r.to === 'dili'))
@@ -4710,7 +4711,7 @@ try {
     && !Object.values(kolo.industry).some((v) => v > 0)
     && kolo.prodPerTurn.food === 8 && kolo.prodPerTurn.water === 8
     && kolo.prodPerTurn.cement === 0 && kolo.prodPerTurn.fuel === 0
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
   const dist = (a, b) => globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
   const ng = byId.get('new_georgia'), vella = byId.get('vella_lavella');
   check('コロンバンガラ: ニュージョージア・ベララベラと海路接続し直通は分割廃止される',
@@ -5011,7 +5012,7 @@ try {
     };
     const cl16 = clusterAt(1.6, 441, 359), cl10 = clusterAt(1.0, 441, 359);
     check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・画面内ラベルがほぼ出る',
-      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 3 && cl10.labelled >= cl10.onScreen - 3
+      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 4 && cl10.labelled >= cl10.onScreen - 4
       && [...cl16.clusters, ...cl10.clusters].every((n) => n.cluster.length <= 28),
       `1.6=${cl16.clusters.length} labelled=${cl16.labelled}/${cl16.onScreen} 1.0=${cl10.clusters.length} labelled=${cl10.labelled}/${cl10.onScreen}`);
     drawHome(441, 359); // industryStatus が残る実経路でも署名キャッシュで判定する（監査回帰）

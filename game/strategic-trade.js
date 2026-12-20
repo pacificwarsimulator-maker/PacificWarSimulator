@@ -87,12 +87,12 @@
   const DOMESTIC_DEMAND_REFERENCE = {
     US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 400, coal: 630, scrapIron: 450, machineTools: 121 },
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 258, scrapIron: 100, machineTools: 85, coal: 140 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 85, coal: 140 },
     AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
     FR: { ironOre: 0, food: 62, machineTools: 12 },
     MAN: { ironOre: 300, food: 167, iron: 220, coal: 450, scrapIron: 250, machineTools: 61 },
     TH: { food: 44 },
-    CN: { ironOre: 60, food: 773, coal: 70, scrapIron: 50 },
+    CN: { ironOre: 60, food: 779, coal: 70, scrapIron: 50 },
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
     SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
@@ -108,7 +108,7 @@
     AU: { food: 13.095, scrapIron: 3.12 },
     FR: { food: 1.475 },
     MAN: { food: 5.214, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
-    CN: { ironOre: 5.6, food: 20.975, coal: 10.667, scrapIron: 4.8 },
+    CN: { ironOre: 5.6, food: 20.900, coal: 10.667, scrapIron: 4.740 },
     SU: { crudeOil: 1.3, coal: 3.2, food: 4.08, scrapIron: 1.6, machineTools: 1.2 }
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は

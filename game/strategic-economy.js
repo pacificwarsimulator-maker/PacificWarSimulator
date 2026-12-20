@@ -968,6 +968,7 @@
       Object.keys(fl.squadrons).forEach((k) => { fl.squadrons[k] = Math.max(0, Math.round(numOr(fl.squadrons[k], 0))); if (!fl.squadrons[k]) delete fl.squadrons[k]; });
     });
     parsed.eraYear = Math.max(1935, Math.min(1949, Math.round(numOr(parsed.eraYear, 1935))));
+    global.SolomonShips?.setEraYear?.(parsed.eraYear);
     parsed.eraMonth = Math.max(1, Math.min(12, Math.round(numOr(parsed.eraMonth, 1))));
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
     parsed.strategicTurnDays = Math.max(1, Math.min(7, Math.round(numOr(parsed.strategicTurnDays, 3))));
@@ -2553,6 +2554,7 @@
     const dateInfo = world.getStrategicDateInfo(nextTurn, days);
     const prevEraYear = strategicState.eraYear;
     strategicState.eraYear = dateInfo.year; strategicState.eraMonth = dateInfo.month;
+    global.SolomonShips?.setEraYear?.(dateInfo.year);
     // 1943年セーブ読込後にセッション内で1944年へ到達した場合も、旧仕様の
     // aa_1944施工済み大和型・扶桑型を時期艦級へ変換する（読込タイミングで
     // ③の再購入要否が変わらないようにする。移行は冪等）。
