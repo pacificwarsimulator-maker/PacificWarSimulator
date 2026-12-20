@@ -299,15 +299,23 @@ try {
       && manifest.path('ship', 'kitakami_torpedo_cl', false) === null
       && manifest.path('ship', 'nagara_cl', false) === null);
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
-    // ①改装前・③対空強化とは別キー（③は未登録のまま）
+    // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
-    check('兵器イラスト: 扶桑型戦艦（改装後）は図鑑で通常絵のみ、対空強化は未登録',
+    check('兵器イラスト: 扶桑型戦艦（改装後）は図鑑で通常絵のみ',
       fusoBbHtml.includes('src="assets/weapon-art/ship/fuso_bb.svg?v=')
       && !fusoBbHtml.includes('fuso_bb_fire.svg')
       && fusoBbHtml.includes('扶桑型戦艦（近代化改装後）')
-      && manifest.path('ship', 'fuso_bb', true).startsWith('assets/weapon-art/ship/fuso_bb_fire.svg?v=')
-      && manifest.path('ship', 'fuso_1944_bb', false) === null
-      && manifest.path('ship', 'fuso_1944_bb', true) === null);
+      && manifest.path('ship', 'fuso_bb', true).startsWith('assets/weapon-art/ship/fuso_bb_fire.svg?v='));
+    // 扶桑型（1944年・対空強化）登録: 図鑑は通常絵のみ、
+    // ①改装前・②近代化改装後とは別キー（3時期とも登録済み）
+    const fuso1944Html = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1944_bb'));
+    check('兵器イラスト: 扶桑型戦艦（対空強化）は図鑑で通常絵のみ',
+      fuso1944Html.includes('src="assets/weapon-art/ship/fuso_1944_bb.svg?v=')
+      && !fuso1944Html.includes('fuso_1944_bb_fire.svg')
+      && !fuso1944Html.includes('fuso_bb.svg')
+      && fuso1944Html.includes('扶桑型戦艦（対空強化）')
+      && manifest.path('ship', 'fuso_1944_bb', false).startsWith('assets/weapon-art/ship/fuso_1944_bb.svg?v=')
+      && manifest.path('ship', 'fuso_1944_bb', true).startsWith('assets/weapon-art/ship/fuso_1944_bb_fire.svg?v='));
     // 九〇式艦上戦闘機登録（航空機初登録）: 図鑑は通常絵のみ、火災絵なし
     const a2nHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'a2n_90'));
     check('兵器イラスト: 九〇式艦上戦闘機は図鑑で通常絵のみ（航空機初登録）',
@@ -523,8 +531,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 12
-      && Object.keys(manifest.shipFire).length === 11
+      Object.keys(manifest.ship).length === 13
+      && Object.keys(manifest.shipFire).length === 12
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 3
