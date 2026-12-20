@@ -302,6 +302,19 @@
     ao_high_speed: { len: 0.902, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速タンカー（川崎型）
     ao_tl1: { len: 0.9, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL1型タンカー（1TL戦時標準）
     ao_tl2: { len: 0.89, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, tankerDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // TL2型タンカー（2TL戦時標準）
+    jp_requisitioned_tp: { len: 0.85, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 日本徴用輸送船
+    us_requisitioned_tp: { len: 0.89, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 25, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 米国徴用輸送船
+    uk_requisitioned_tp: { len: 0.885, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 24, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 英国徴用輸送船
+    nl_requisitioned_tp: { len: 0.83, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 蘭印徴用輸送船
+    au_requisitioned_tp: { len: 0.8, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 豪州徴用輸送船
+    it_requisitioned_tp: { len: 0.86, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // イタリア徴用輸送船
+    de_requisitioned_tp: { len: 0.875, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // ドイツ徴用輸送船
+    cn_requisitioned_tp: { len: 0.74, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 19, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 中華民国徴用輸送船
+    ccp_requisitioned_tp: { len: 0.66, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 17, masts: 1, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 中国共産党軍徴用輸送船
+    man_requisitioned_tp: { len: 0.82, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 満州国徴用輸送船
+    th_requisitioned_tp: { len: 0.71, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 18, masts: 1, turrets: [0, 0], barrels: 1, heights: [[], []] }, // タイ徴用輸送船
+    fr_requisitioned_tp: { len: 0.865, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 仏印徴用輸送船
+    su_requisitioned_tp: { len: 0.81, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // ソ連徴用輸送船
     tp_transport: { len: 0.894, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // 特設輸送船
     tp_high_speed_cargo: { len: 0.892, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 高速貨物船（崎戸丸・畿内丸級）
     tp_1a_standard: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 1A型輸送船（1A戦時標準）
@@ -492,6 +505,8 @@
     uk_u_ss: { len: 0.806, freeboard: 16, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // U級潜水艦
     uk_xe_midget: { len: 0.68, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // XE型特殊潜航艇
     uk_amc: { len: 0.912, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [4, 4], barrels: 1, heights: [[0, 1, 0, 1], [1, 0, 1, 0]] }, // 特設巡洋艦（武装商船）
+    uk_empire_tp: { len: 0.885, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 24, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // Empire型標準貨物船
+    uk_hmt_liner_tp: { len: 0.94, freeboard: 24, bridge: 'merchant', funnels: 2, funnelW: 22, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 徴用兵員輸送船（客船）
     uk_glen_lsi: { len: 0.902, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // グレン級歩兵揚陸艦
     uk_lst2: { len: 0.881, freeboard: 18, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LST（2）型戦車揚陸艦
     uk_lci_l: { len: 0.847, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LCI（L）型歩兵揚陸艇

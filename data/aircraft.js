@@ -555,7 +555,7 @@
     uk_county_kent_ca: { uk_walrus: 1 }, uk_county_london_ca: { uk_walrus: 1 }, uk_exeter_ca: { uk_walrus: 1 },
     uk_hawkins_ca: { uk_walrus: 1 }, uk_town_southampton_cl: { uk_walrus: 2 }, uk_fiji_cl: { uk_walrus: 1 },
     uk_leander_cl: { uk_walrus: 1 }, uk_arethusa_cl: { uk_walrus: 1 }, uk_swiftsure_cl: { uk_walrus: 1 },
-    uk_emerald_cl: { uk_walrus: 1 }, uk_glen_lsi: { uk_walrus: 2 },
+    uk_emerald_cl: { uk_walrus: 1 },
     de_ruyter: { fokker_c11w: 1 }, java_class: {}, tromp_class: { fokker_c11w: 1 },
     pelikaan: { fokker_t4: 6 }, karel_doorman_qh1: { fairey_firefly_fr1: 12 },
     duguay_trouin_cl: { gl_832: 2 }, bougainville_aviso: { gl_832: 1 },

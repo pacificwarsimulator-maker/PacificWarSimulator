@@ -86,7 +86,8 @@
     const ships = window.SolomonShips?.SHIP_CLASSES || {};
     const roleDefs = window.SolomonShips?.SHIP_ROLE_DEFS || {};
     for (const [key, spec] of Object.entries(ships)) {
-      const roleName = roleDefs[spec.role]?.name || spec.role || '艦艇';
+      // LSVは日本の陸軍特殊船と英米の揚陸艦で意味が違うため、英国艦は揚陸艦と表示する。
+      const roleName = spec.role === 'LSV' && spec.owner !== 'JP' ? '揚陸艦' : (roleDefs[spec.role]?.name || spec.role || '艦艇');
       entries.push({
         kind: 'ship', key, name: spec.name || key, short: spec.name || key,
         owners: ownersOf(spec), category: spec.role || '', categoryLabel: roleName,
@@ -181,6 +182,16 @@
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '';
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
+      if (s.requisition) {
+        add('入手方法', '商船船腹から徴用（新造不可）');
+        add('船腹から引き出す量', `${s.requisition.tonnage.toLocaleString()}トン`);
+        add('艤装期間（ゲーム内）', `${s.requisition.days}日`);
+        add('乗員', s.crewNeed ? `${s.crewNeed}名` : '');
+        add('燃料消費の傾向', s.fuelUseMul <= 0.95 ? '少なめ' : s.fuelUseMul >= 1.1 ? '多め' : '標準的');
+        if (s.requisition.minYear) add('徴用できる時期', `${s.requisition.minYear}年以降`);
+        if (s.requisition.lifetimeCap) add('生涯上限', `${s.requisition.lifetimeCap}隻`);
+        if (s.requisition.namePool?.length) add('史実艦名', s.requisition.namePool.join('、'));
+      }
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));
       add('速度（ゲーム内）', s.speedKt ? `${s.speedKt}kt` : '');
@@ -199,8 +210,25 @@
       add('防御', s.defense || '');
       add('設営能力', s.buildPower || ''); add('牽引能力', s.towCap||''); add('積載', s.cargo||s.transportCap||'');
     }
+    if (e.kind === 'ship' && s.build) {
+      const ukOffmap = {
+        uk_empire_tp: '英国本土で新造し東洋へ回航（現地建造不可・船腹からは引き出さない）',
+        uk_glen_lsi: '英国本土で改装し東洋へ回航（現地建造不可）',
+        uk_dale_tanker: '英国本土枠から東洋へ回航（現地建造不可）',
+        uk_lst2: '米国で建造され英国へ供与（本土枠で回航・現地建造不可）',
+        uk_lci_l: '米国で建造され英国へ供与（本土枠で回航・現地建造不可）'
+      }[e.key];
+      if (ukOffmap) add('入手方法', ukOffmap);
+      const cap = window.SolomonStrategicWorld?.limitedCapOf?.('ship', e.key);
+      if (cap) add(cap.mode === 'holding' ? '同時保有上限' : '生涯上限', `${cap.total}隻`);
+    }
     add(s.build ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
-    if (s.build?.buildDays) add('生産・建造期間（ゲーム内）', `${s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}`);
+    if (s.build?.buildDays) {
+      // 艦艇は艦種係数を掛けた実工期をカタログから引く（名目値のままだと実工期と大きくずれる）。
+      const catalogDays = e.kind === 'ship'
+        ? window.SolomonStrategicWorld?.SHIP_BUILD_CATALOG?.find((c) => c.classKey === e.key)?.buildDays : null;
+      add('生産・建造期間（ゲーム内）', `${catalogDays || s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}${['uk_empire_tp','uk_glen_lsi','uk_dale_tanker','uk_lst2','uk_lci_l'].includes(e.key) ? '＋東洋への回航' : ''}`);
+    }
     return rows;
   }
 

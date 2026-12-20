@@ -160,7 +160,26 @@
     uk_queen_elizabeth_bb: '識別点: 箱型艦橋・改装後煙突1本・38.1cm連装（前2・後2）',
     clemson_dd: '識別点: 煙突4本の平甲板型駆逐艦・単装砲',
     atlanta_cl: '識別点: 12.7cm連装両用砲塔を前後背負い式に多数配置・煙突2本',
-    uk_dido_cl: '識別点: 13.3cm連装両用砲塔・煙突1本'
+    uk_dido_cl: '識別点: 13.3cm連装両用砲塔・煙突1本',
+    jp_requisitioned_tp: '識別点: 中型三島型貨物船・前後の荷役デリック・中央の艦橋と煙突1本',
+    us_requisitioned_tp: '識別点: 大型三島型貨物船・長い船倉ハッチ・中央の艦橋と煙突1本',
+    uk_requisitioned_tp: '識別点: 大型定期貨物船・前後の荷役デリック・中央の艦橋と煙突1本',
+    nl_requisitioned_tp: '識別点: 中小型貨客船・旅客甲板の上部構造・中央の艦橋と煙突1本',
+    au_requisitioned_tp: '識別点: 中小型沿岸貨物船・前後の船倉ハッチ・煙突1本',
+    it_requisitioned_tp: '識別点: 中型貨客船・やや大きな上部構造・中央の艦橋と煙突1本',
+    de_requisitioned_tp: '識別点: 中大型定期貨物船・整った三島型船体・煙突1本',
+    cn_requisitioned_tp: '識別点: 小型沿岸貨物船・低い乾舷・煙突1本',
+    ccp_requisitioned_tp: '識別点: 極小型河川・沿岸船・低い上部構造・小さな煙突1本',
+    man_requisitioned_tp: '識別点: 中小型貨客船・前後の荷役デリック・煙突1本',
+    th_requisitioned_tp: '識別点: 小型沿岸船・低い乾舷と小さな艦橋・煙突1本',
+    fr_requisitioned_tp: '識別点: 中型遠洋貨客船・大きな上部構造・煙突1本',
+    su_requisitioned_tp: '識別点: 中小型貨物船・やや旧式の三島型船体・煙突1本',
+    uk_empire_tp: '識別点: 標準型トランプ船・三島型船体・中央の艦橋と煙突1本・前後の荷役デリック',
+    uk_hmt_liner_tp: '識別点: 大型客船の長い旅客甲板・煙突2本・高い乾舷',
+    uk_glen_lsi: '識別点: 高速貨物船型船体・艦側ダビットに吊る上陸用舟艇・中央煙突',
+    uk_lst2: '識別点: 低い船体・艦首の大きな扉・艦尾寄りの艦橋と煙突',
+    uk_lci_l: '識別点: 小型で低い船体・艦首両舷の歩兵用スロープ・主砲なし',
+    uk_dale_tanker: '識別点: 長いタンカー船体・中央の艦橋・船尾寄りの機関室煙突・甲板上の配管'
   };
 
   // 艦級ごとの艦影プロファイル（識別図譜・艦艇詳細で共通）。
@@ -253,6 +272,14 @@
     // 補助艦艇・輸送船・タンカー
     ao_high_speed: { layout: 'tanker', sx: 0.97 }, ao_tl1: { layout: 'tanker', sx: 0.92 },
     ao_tl2: { layout: 'tanker', sx: 0.88 }, t2_tanker_ao: { layout: 'tanker' },
+    jp_requisitioned_tp: { layout: 'transport', sx: 0.9 }, us_requisitioned_tp: { layout: 'transport', sx: 0.96 },
+    uk_requisitioned_tp: { layout: 'transport', sx: 0.95 }, nl_requisitioned_tp: { layout: 'transport', sx: 0.88 },
+    au_requisitioned_tp: { layout: 'transport', sx: 0.84 }, it_requisitioned_tp: { layout: 'transport', sx: 0.92 },
+    de_requisitioned_tp: { layout: 'transport', sx: 0.94 }, cn_requisitioned_tp: { layout: 'transport', sx: 0.76 },
+    ccp_requisitioned_tp: { layout: 'transport', sx: 0.66 }, man_requisitioned_tp: { layout: 'transport', sx: 0.86 },
+    th_requisitioned_tp: { layout: 'transport', sx: 0.72 }, fr_requisitioned_tp: { layout: 'transport', sx: 0.92 },
+    su_requisitioned_tp: { layout: 'transport', sx: 0.85 },
+    uk_empire_tp: { layout: 'transport', sx: 0.94 }, uk_hmt_liner_tp: { layout: 'transport', sx: 1.0 },
     tp_transport: { layout: 'transport' }, tp_high_speed_cargo: { layout: 'transport', sx: 0.95 },
     tp_1a_standard: { layout: 'transport', sx: 0.9 }, tp_2a_standard: { layout: 'transport', sx: 0.85 },
     tp_aa_escort_ship: { layout: 'transport', sx: 0.92, add: [['single', 56, 21, 13, 4, -1, 11], ['single', 292, 21, 13, 4, 1, 11]] },
@@ -852,7 +879,7 @@
           && matchesQuery(sc, roleDefs[sc?.role]?.name || '', isFr || (cat.ships?.[ck]?.lv || 1) >= 3);
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${roleDefs[sc.role]?.name || sc.role})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1935 })}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲約${p.armor * 14}mm">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${sc.role === 'LSV' && sc.owner !== 'JP' ? '揚陸艦' : (roleDefs[sc.role]?.name || sc.role)})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1935 })}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${ARMOR_PROFILES[ck]}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="装甲約${p.armor * 14}mm">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">装甲約${p.armor * 14}mm</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf) && matchesQuery(sp, '', isFr || (cat.aircraft?.[ak]?.lv || 1) >= 3)).map(([ak, sp]) => {

@@ -361,6 +361,74 @@
     cls.refitOptions = [...new Set(refs)];
     return cls;
   }
+  // 国別「徴用輸送船」（2026-12-20）: 1935年時点で各国が持っていた
+  // 徴用商船の平均像。新造カタログには載せず（buildなし）、抽象船腹から
+  // 1隻分を引き出して艤装する転換経路でのみ得られる。戦時標準船
+  // （リバティ船・ビクトリー船・1A/2A型・T2タンカー）より積載・対空・
+  // 揚陸艇で劣るよう上限を置き、1941年以降の量産船への移行を残す。
+  // fuelUseMul は標準的な輸送船を1.0とした燃料消費の傾向、crewNeed は
+  // 船型に応じた乗員数。諸元・転換条件の単一正本はこの表であり、
+  // game/historical-systems.js の REQUISITIONED_TRANSPORT はここから作る。
+  const REQUISITIONED_TRANSPORT_DEFS = {
+    JP: { classKey: 'jp_requisitioned_tp', name: '日本徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 10, landing: 2, buoyancy: 34, tonnage: 6000, days: 30, cost: { iron: 20, cement: 10, ammo: 10 }, skilled: 120, crewNeed: 150, fuelUseMul: 1.15,
+      note: '日本の民間貨物船を徴用・傭船した輸送船。老朽不定期船も多い一方、船舶改善助成で新しい高速貨物船も増えつつあった。揚陸艇の扱いには慣れているが、平均像では特設輸送船より小さく、燃料消費も多めである。' },
+    US: { classKey: 'us_requisitioned_tp', name: '米国徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 12, landing: 1, buoyancy: 35, tonnage: 7500, days: 36, cost: { iron: 23, cement: 12, ammo: 12 }, skilled: 138, crewNeed: 180, fuelUseMul: 1.05,
+      note: '米国の民間貨物船を徴用した大型輸送船。船腹そのものは大きいが、1935年時点では第一次大戦期建造の老朽船が多く、整備と艤装に手間取る。後のリバティ船・ビクトリー船のような量産標準船とは別物である。' },
+    UK: { classKey: 'uk_requisitioned_tp', name: '英国徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 12, landing: 1, buoyancy: 35, tonnage: 7000, days: 27, cost: { iron: 20, cement: 10, ammo: 10 }, skilled: 110, crewNeed: 170, fuelUseMul: 1.0,
+      note: '英国の定期船・不定期船を徴用した輸送船。世界最大級の商船隊を背景に中型以上の船を揃えやすく、艤装も比較的速い。ただし1隻ごとに大きな船腹を軍へ回すことになる。' },
+    NL: { classKey: 'nl_requisitioned_tp', name: '蘭印徴用輸送船', speeds: [9, 11, 14], aa: 1, cargo: 8, landing: 2, buoyancy: 29, tonnage: 5000, days: 24, cost: { iron: 17, cement: 9, ammo: 9 }, skilled: 108, crewNeed: 120, fuelUseMul: 0.92,
+      note: '蘭印の島嶼間貨客船を徴用した輸送船。大型ではないが、小さな港への出入りと荷役に慣れ、速力と燃費、艤装の速さに優れる。' },
+    AU: { classKey: 'au_requisitioned_tp', name: '豪州徴用輸送船', speeds: [7.5, 9.5, 12], aa: 0, cargo: 7, landing: 1, buoyancy: 26, tonnage: 4500, days: 33, cost: { iron: 18, cement: 9, ammo: 9 }, skilled: 132, crewNeed: 110, fuelUseMul: 1.08,
+      note: '豪州の州際・沿岸航路船を徴用した中小型輸送船。遠洋輸送は英国船への依存が大きく、自国船だけでは大型輸送船を揃えにくい。' },
+    IT: { classKey: 'it_requisitioned_tp', name: 'イタリア徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 10, landing: 1, buoyancy: 31, tonnage: 6500, days: 36, cost: { iron: 21, cement: 11, ammo: 11 }, skilled: 132, crewNeed: 150, fuelUseMul: 1.08,
+      note: 'イタリアの貨物船・貨客船を徴用した輸送船。客船は一流でも貨物船隊の更新は遅れ気味で、老朽船や外国中古船を整えるのに時間がかかる。' },
+    DE: { classKey: 'de_requisitioned_tp', name: 'ドイツ徴用輸送船', speeds: [9, 11, 14], aa: 1, cargo: 11, landing: 1, buoyancy: 33, tonnage: 7000, days: 27, cost: { iron: 22, cement: 11, ammo: 11 }, skilled: 114, crewNeed: 160, fuelUseMul: 0.9,
+      note: 'ドイツの定期船・貨物船を徴用した輸送船。第一次大戦後に再建された船隊は比較的新しく、ディーゼル船を中心に速力と燃費に優れる。' },
+    CN: { classKey: 'cn_requisitioned_tp', name: '中華民国徴用輸送船', speeds: [6.5, 8.5, 11], aa: 0, cargo: 5, landing: 1, buoyancy: 22, tonnage: 3000, days: 36, cost: { iron: 16, cement: 8, ammo: 8 }, skilled: 144, crewNeed: 90, fuelUseMul: 1.18,
+      note: '中華民国の沿岸・長江航路船を徴用した小型輸送船。中小型で老朽船が多く、遠洋・沿岸の重要部分を外国船に頼っていたため、軍用輸送への転用にも限界がある。' },
+    CCP: { classKey: 'ccp_requisitioned_tp', name: '中国共産党軍徴用輸送船', speeds: [5.5, 7.5, 9.5], aa: 0, cargo: 3, landing: 0, buoyancy: 16, tonnage: 2000, days: 45, cost: { iron: 14, cement: 7, ammo: 7 }, skilled: 156, crewNeed: 60, fuelUseMul: 1.25,
+      note: '河川船・小型沿岸船を集めて輸送に転用した船。1935年時点では外洋商船隊はほぼ存在せず、港を確保してからでなければ本格的な海上輸送には使えない。' },
+    MAN: { classKey: 'man_requisitioned_tp', name: '満州国徴用輸送船', speeds: [8, 10, 12.5], aa: 1, cargo: 8, landing: 1, buoyancy: 29, tonnage: 5000, days: 27, cost: { iron: 18, cement: 9, ammo: 9 }, skilled: 114, crewNeed: 120, fuelUseMul: 1.05,
+      note: '満州国の渤海・黄海航路の石炭船・貨客船を徴用した輸送船。日本系資本と整備の影響で、沿岸船としては比較的整っている。' },
+    TH: { classKey: 'th_requisitioned_tp', name: 'タイ徴用輸送船', speeds: [7, 8.5, 11], aa: 0, cargo: 4, landing: 1, buoyancy: 20, tonnage: 2500, days: 36, cost: { iron: 15, cement: 8, ammo: 8 }, skilled: 144, crewNeed: 80, fuelUseMul: 1.15,
+      note: 'タイの沿岸・河川輸送船を徴用した小型輸送船。自国商船隊はごく小さく、バンコクの外航輸送は外国船への依存が強かった。' },
+    FR: { classKey: 'fr_requisitioned_tp', name: '仏印徴用輸送船', speeds: [8.5, 10.5, 13.5], aa: 1, cargo: 10, landing: 1, buoyancy: 32, tonnage: 6500, days: 30, cost: { iron: 21, cement: 11, ammo: 11 }, skilled: 126, crewNeed: 150, fuelUseMul: 0.98,
+      note: '仏印の遠洋貨客船とサイゴン・ハイフォン中心の沿岸船を徴用した輸送船。植民地定期船の質は悪くないが、数は限られる。' },
+    SU: { classKey: 'su_requisitioned_tp', name: 'ソ連徴用輸送船', speeds: [6.5, 8.5, 11.5], aa: 0, cargo: 8, landing: 1, buoyancy: 28, tonnage: 5000, days: 39, cost: { iron: 19, cement: 10, ammo: 10 }, skilled: 138, crewNeed: 130, fuelUseMul: 1.15,
+      note: 'ソ連の国営商船を徴用した輸送船。海域ごとに分散した中小型・沿岸船と老朽石炭焚き船が多く、太平洋方面の船腹は特に薄い。' }
+  };
+  const requisitionedTransportDef = (owner) => REQUISITIONED_TRANSPORT_DEFS[owner] || null;
+  // 追加の徴用艦級（2026-12-20 英国輸送船）: 国別平均像とは別枠の
+  // 特殊な徴用船。英国の大型客船は1939年の開戦後に徴用されたため
+  // 解禁年を持ち、隻数も史実艦名プールの6隻で生涯上限を切る。
+  // エンプレス・オブ・アジア等カナディアン・パシフィックの客船は
+  // 英海軍省の兵員輸送体系に入っていたため英国陣営で扱う。
+  // エンプレス・オブ・ブリテン（42,348総トン）は別格のため
+  // プールに入れず、図鑑エピソードでの言及に留める。
+  const EXTRA_REQUISITION_DEFS = [
+    { owner: 'UK', classKey: 'uk_hmt_liner_tp', name: '徴用兵員輸送船（客船）',
+      speeds: [14, 17, 20], aa: 4, cargo: 16, landing: 1, buoyancy: 50,
+      tonnage: 15000, days: 45, cost: { iron: 30, cement: 15, ammo: 20 },
+      skilled: 200, crewNeed: 400, fuelUseMul: 1.6, minYear: 1939, lifetimeCap: 6, refitOptions: [],
+      namePool: ['エンプレス・オブ・アジア', 'エンプレス・オブ・ロシア',
+        'エンプレス・オブ・カナダ', 'エンプレス・オブ・ジャパン',
+        'エンプレス・オブ・オーストラリア', 'アクィタニア'],
+      note: '大型客船を徴用した高速兵員輸送船。エンプレス・オブ・アジアをはじめとする定期客船は、数千名級の兵員を高速で運べる一方、重装備の揚陸には向かず、燃料消費も大きく、航空優勢のない海域では脆い。徴用できる大型客船の数自体が限られるため生涯6隻までで、沈んだ船の名は戻らない。' }
+  ];
+  const requisitionClassFromDef = (owner, def) => mkClass(owner, def.name, 'TP', 'aux', def.speeds,
+    [def.aa, 0, def.cargo, def.landing], [def.buoyancy, 0, 0], [0, 0],
+    [def.aa ? 1 : 0, 1, 0], def.refitOptions || ['aa_defense'], def.note,
+    { main: 'なし', aaGun: def.aa >= 4 ? '7.6cm高角砲・20mm機銃' : 'なし',
+      mg: def.aa ? '自衛用機銃' : 'なし', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
+    { catalogYear: def.minYear || 1935, owners: [owner], crewNeed: def.crewNeed, fuelUseMul: def.fuelUseMul,
+      requisition: { owner, tonnage: def.tonnage, days: def.days, cost: { ...def.cost }, skilled: def.skilled,
+        ...(def.minYear ? { minYear: def.minYear } : {}),
+        ...(def.lifetimeCap ? { lifetimeCap: def.lifetimeCap } : {}),
+        ...(def.namePool ? { namePool: [...def.namePool] } : {}) } });
+  registerShipClasses(Object.fromEntries([
+    ...Object.entries(REQUISITIONED_TRANSPORT_DEFS).map(([owner, def]) => [def.classKey, requisitionClassFromDef(owner, def)]),
+    ...EXTRA_REQUISITION_DEFS.map((def) => [def.classKey, requisitionClassFromDef(def.owner, def)])
+  ]));
   function getRefitAaDelta(presetKey, shipClass) {
     const preset = REFIT_PRESETS[presetKey];
     if (!preset) return 0;
@@ -893,6 +961,8 @@
       isSub: base.role === 'SS', isMidget: Boolean(base.isMidget), isCargoSub: Boolean(base.isCargoSub), isLimpet: Boolean(base.isLimpet),
       isTanker: base.role === 'AO', isRepairShip: base.role === 'AR', isProvisionShip: base.role === 'AF', isAssaultShip: base.role === 'LSV',
       fuelCargoCap: base.fuelCargoCap || (base.role === 'AO' ? cargo * 60 : 0),
+      fuelUseMul: Number.isFinite(base.fuelUseMul) ? base.fuelUseMul : 1,
+      crewNeed: Number.isFinite(base.crewNeed) ? base.crewNeed : null,
       nominalMaxKt: nominalMax, ecoKt: curEcoKt, cruiseKt: curCruiseKt, maxKt: curMaxKt, subCruiseKt, subDeepKt,
       aa: effectiveAa, asw, cargo, landingCraftCap, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
       gunPower: effectiveGunPower, gunPen: (base.gunPen || 5) + dGunPen, torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
@@ -1079,10 +1149,11 @@
   function summarizeFleetShips(fleet, factionState = null) {
     const list = getAliveShips(fleet), maxShips = fleet?.maxShips || FLEET_SIZE_RULES.defaultMaxShips;
     const form = getFormationSpec(fleet?.formation, factionState?.doctrine), subState = ensureSubmarineState(fleet, list[0]);
-    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, totalFuelCargoCap: 0, totalLandingCraft: 0, totalTorpCount: 0, maxSurfaceRadarNm: 0, maxAirRadarNm: 0, damagedCount: 0, hasTanker: false, hasRepairShip: false, hasProvisionShip: false, hasAssaultShip: false, roleCounts: {}, roleSummary: '全滅', shipNames: [], formation: form, isSubFleet: Boolean(subState) };
+    if (!list.length) return { count: 0, maxShips, ecoKt: 0, cruiseKt: 0, maxKt: 0, totalAa: 0, totalAsw: 0, totalCargo: 0, totalFuelCargoCap: 0, totalLandingCraft: 0, totalTorpCount: 0, maxSurfaceRadarNm: 0, maxAirRadarNm: 0, damagedCount: 0, hasTanker: false, hasRepairShip: false, hasProvisionShip: false, hasAssaultShip: false, fuelUseMul: 1, roleCounts: {}, roleSummary: '全滅', shipNames: [], formation: form, isSubFleet: Boolean(subState) };
 
     let minEco = Infinity, minCruise = Infinity, minMax = Infinity, totalAa = 0, totalAsw = 0, totalCargo = 0, totalFuelCargoCap = 0, totalLandingCraft = 0, totalTorpCount = 0, maxSurfaceRadarNm = 0, maxAirRadarNm = 0, damagedCount = 0;
     let hasTanker = false, hasRepairShip = false, hasProvisionShip = false, hasAssaultShip = false;
+    let fuelUseWeighted = 0, fuelUseWeight = 0;
     const roleCounts = {}, shipNames = [];
     list.forEach((sh) => {
       const st = getShipEffectiveStats(sh, factionState);
@@ -1100,6 +1171,9 @@
       if (st.isRepairShip) hasRepairShip = true;
       if (st.isProvisionShip) hasProvisionShip = true;
       if (st.isAssaultShip) hasAssaultShip = true;
+      const fuelWeight = Math.max(1, st.maxBuoyancy || 1);
+      fuelUseWeighted += (Number.isFinite(st.fuelUseMul) ? st.fuelUseMul : 1) * fuelWeight;
+      fuelUseWeight += fuelWeight;
       totalAa += (subState && fleet.subDepth !== 'surface') ? 0 : st.aa;
       totalAsw += st.asw; totalCargo += st.cargo; totalFuelCargoCap += st.fuelCargoCap || 0; totalLandingCraft += st.landingCraftCap || 0; totalTorpCount += st.torpCount || 0;
       if (!subState || fleet.subDepth === 'surface') {
@@ -1115,7 +1189,9 @@
     return {
       count: list.length, maxShips, ecoKt: minEco === Infinity ? 0 : applySpd(minEco), cruiseKt: minCruise === Infinity ? 0 : applySpd(minCruise), maxKt: minMax === Infinity ? 0 : applySpd(minMax),
       totalAa: Math.max(0, Math.round(totalAa * form.aaMul * ammoPenalty)), totalAsw: Math.round(totalAsw * form.aswMul), totalCargo, totalFuelCargoCap, totalLandingCraft, totalTorpCount, maxSurfaceRadarNm, maxAirRadarNm, damagedCount,
-      hasTanker, hasRepairShip, hasProvisionShip, hasAssaultShip, roleCounts, formation: form,
+      hasTanker, hasRepairShip, hasProvisionShip, hasAssaultShip,
+      fuelUseMul: fuelUseWeight ? fuelUseWeighted / fuelUseWeight : 1,
+      roleCounts, formation: form,
       roleSummary: Object.entries(roleCounts).map(([r, c]) => `${SHIP_ROLE_DEFS[r]?.short || r}${c}`).join('・'), shipNames, isSubFleet: Boolean(subState)
     };
   }
@@ -1916,7 +1992,7 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    mkClass, mkBuild, registerShipClasses, AUX_LABELS,
+    mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS, requisitionedTransportDef,
     getShipAppliedMods, getRefitAaDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets

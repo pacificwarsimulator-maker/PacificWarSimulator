@@ -14,6 +14,56 @@ NL:{cargo:2500000,tanker:700000}, AU:{cargo:900000,tanker:100000}, IT:{cargo:300
 DE:{cargo:4000000,tanker:500000}, CN:{cargo:600000,tanker:50000}, CCP:{cargo:20000,tanker:0},
 MAN:{cargo:300000,tanker:30000}, TH:{cargo:250000,tanker:30000}, FR:{cargo:2500000,tanker:400000}, SU:{cargo:1500000,tanker:300000}
 };
+// 国別徴用輸送船（2026-12-20）: 抽象船腹（貨物）から国ごとの1隻分を
+// 引き出して個別艦化する。諸元・トン数・艤装日数・費用の正本は
+// data/ships.js の REQUISITIONED_TRANSPORT_DEFS。船腹初期値が史実の
+// 商船総量に合っているため、徴用分を差し引かないと二重計上になる。
+// 日本の特設輸送船・高速貨物船・防空基幹船も徴用船なので、建造時に
+// 同じ考え方で船腹から引く。艤装は港湾Lv2以上（造船工廠は不要）。
+const REQUISITIONED_TRANSPORT=(()=>{
+const defs=global.SolomonShips?.REQUISITIONED_TRANSPORT_DEFS||{};
+const extraDefs=global.SolomonShips?.EXTRA_REQUISITION_DEFS||[];
+const bySide={}; const byClass={}; const classTonnage={requisitioned_tp:6000,tp_transport:6000,tp_high_speed_cargo:8000,tp_aa_escort_ship:6000};
+const toSpec=(side,def)=>({owner:side,classKey:def.classKey,name:def.name,tonnage:def.tonnage,days:def.days,
+cost:{...def.cost},skilled:def.skilled,crewNeed:def.crewNeed,fuelUseMul:def.fuelUseMul,
+cargo:def.cargo,landing:def.landing,cruiseKt:def.speeds?.[1],maxKt:def.speeds?.[2],
+...(def.minYear?{minYear:def.minYear}:{}),...(def.lifetimeCap?{lifetimeCap:def.lifetimeCap}:{}),
+...(def.namePool?{namePool:[...def.namePool]}:{})});
+Object.entries(defs).forEach(([side,def])=>{
+bySide[side]=toSpec(side,def); byClass[def.classKey]=bySide[side];
+classTonnage[def.classKey]=def.tonnage;});
+// 追加徴用艦級（英国客船等）は国別平均像とは別枠。bySide は従来どおり
+// 平均像を指し、艦級指定時のみこちらを返す。
+extraDefs.forEach((def)=>{byClass[def.classKey]=toSpec(def.owner,def);
+classTonnage[def.classKey]=def.tonnage;});
+return{bySide,byClass,legacy:{classKey:'requisitioned_tp',tonnage:6000,days:30,cost:{iron:20,cement:10,ammo:10},skilled:120},
+classTonnage,tankerClassTonnage:{ao_high_speed:10000}};})();
+function requisitionedTransportSpec(side,classKey=null){
+if(classKey){const spec=REQUISITIONED_TRANSPORT.byClass[classKey]||null;
+return spec&&spec.owner===side?spec:null;}
+return REQUISITIONED_TRANSPORT.bySide[side]||null;}
+function requisitionedTransportSpecs(side){
+return Object.values(REQUISITIONED_TRANSPORT.byClass).filter((spec)=>spec.owner===side);}
+function requisitionedClassTonnage(classKey){return REQUISITIONED_TRANSPORT.classTonnage[classKey]||0;}
+function requisitionedTankerTonnage(classKey){return REQUISITIONED_TRANSPORT.tankerClassTonnage[classKey]||0;}
+// 船腹から徴用分を引き出す。不足時は引かずに ok:false（部分徴用はしない）。
+function drawShippingTonnage(state,side,tonnage,kind='cargo'){
+const h=ensureHistoricalSystems(state),ship=h?.shipping?.[side];
+const key=kind==='tanker'?'tanker':'cargo';
+const need=Math.max(0,Math.round(Number.isFinite(tonnage)?tonnage:0));
+if(!ship)return{ok:false,reason:'船腹の記録がありません。'};
+if((ship[key]||0)<need)return{ok:false,reason:`徴用できる${key==='tanker'?'タンカー':'貨物'}船腹が不足しています（必要${need.toLocaleString()}トン・現在${Math.round(ship[key]||0).toLocaleString()}トン）。商船を建造して船腹を増やしてください。`};
+ship[key]=Math.max(0,(ship[key]||0)-need);
+return{ok:true,tonnage:need,remaining:ship[key]};}
+// 徴用取消・中断で船が商船へ戻る場合の返還（上限は抽象生産の硬上限）。
+function refundShippingTonnage(state,side,tonnage,kind='cargo'){
+const h=ensureHistoricalSystems(state),ship=h?.shipping?.[side];
+const key=kind==='tanker'?'tanker':'cargo';
+const back=Math.max(0,Math.round(Number.isFinite(tonnage)?tonnage:0));
+if(!ship||!back)return 0;
+const before=ship[key]||0;
+ship[key]=Math.max(before,Math.min(abstractProductionHardCap(side,key==='tanker'?'merchantTanker':'merchantCargo'),before+back));
+return ship[key]-before;}
 const MOBILIZATION_BASE = {
 JP:{manpower:4200000,skilled:900000,aircrew:6000,aircrewQuality:82,navalCrew:180000,seamen:90000},
 US:{manpower:12000000,skilled:3500000,aircrew:18000,aircrewQuality:72,navalCrew:300000,seamen:180000},
@@ -579,7 +629,7 @@ if(c&&c.h===state.historical&&c.turn===(state.currentTurn||1)&&c.year===(state.e
 &&c.month===(state.eraMonth||1)&&c.bases===(state.bases||[]).length
 &&!(state.declaredWars?.length||state.diplomacy)){
 // 同ターン内に外部から壊れた値が入った場合は高速経路を使わず再正規化する（安価な健全性確認）
-const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
+const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&h.requisitionAccountingV1&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
 if(sane){const done=h.decisionsDone||{};const seen=new Set();
 for(const id of [...(h.pendingDecisions||[]),...(h.heldDecisions||[])]){if(!DECISIONS[id]||done[id]||seen.has(id)){sane=false;break;}seen.add(id);}}
 if(sane)for(const f of FACTIONS){
@@ -649,6 +699,20 @@ const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([
 FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(ship.cargo,SHIPPING_BASE[side].cargo),0,abstractProductionHardCap(side,'merchantCargo'));ship.tanker=clamp(finite(ship.tanker,SHIPPING_BASE[side].tanker),0,abstractProductionHardCap(side,'merchantTanker'));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,initialAllocation(side,'shipping',year));const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,initialAllocation(side,'steel',year));const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{const capK=k==='locomotives'?abstractProductionHardCap(side,'railLocomotive'):k==='wagons'?abstractProductionHardCap(side,'railWagon'):v*1.6;rs[k]=clamp(finite(rs[k],v),0,capK);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
+// 徴用船腹の勘定移行（2026-12-20、一回限り・冪等）: 既存の徴用系輸送船
+// （日本の初期特設輸送船5隻・旧セーブで建造済みの特設/高速貨物船と
+// その建造中ジョブ）は船腹から引かれていなかったため、二重計上分を差し引く。
+// 艦隊配列が無い部分状態では旗を立てず、完全な状態で初めて移行する。
+if(!h.requisitionAccountingV1&&Array.isArray(state.fleets)){
+FACTIONS.forEach((side)=>{
+let deduct=0,deductTanker=0;
+(state.fleets||[]).filter(f=>f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{if(!sh.sunk){deduct+=requisitionedClassTonnage(sh.classKey);deductTanker+=requisitionedTankerTonnage(sh.classKey);}}));
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage).forEach(q=>{deduct+=requisitionedClassTonnage(q.classKey);});
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidTankerTonnage).forEach(q=>{deductTanker+=requisitionedTankerTonnage(q.classKey);});
+if(deduct>0&&h.shipping[side])h.shipping[side].cargo=Math.max(0,(h.shipping[side].cargo||0)-deduct);
+if(deductTanker>0&&h.shipping[side])h.shipping[side].tanker=Math.max(0,(h.shipping[side].tanker||0)-deductTanker);
+});
+h.requisitionAccountingV1=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
 Object.entries(h.diplomacyPairs).forEach(([k,p])=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);const player=state.playerSide||'JP';const partner=k.split('-').find(x=>x!==player);if(p.allyRequest!==undefined){if(k.split('-').includes(player)&&ALLY_REQUEST_PARTNERS.includes(partner))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest,partner);else delete p.allyRequest;}});
 importLegacyDiplomacyMirrors(state,h);
@@ -1783,6 +1847,7 @@ h.timelineDone.dili_allied_occupation1941=true;h.flags.diliAlliedOccupation=true
 dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）';
 // 1941年シナリオでは飛行場Lv1既設、1935年長期では進駐時にLv1化する（既設整備扱い）
 dili.airbaseLv=Math.max(dili.airbaseLv||0,1);dili.portLv=Math.max(dili.portLv||0,1);
+global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(dili);
 delete dili.accessOwner;dili.knownBy={...(dili.knownBy||{}),AU:true,NL:true,JP:true};
 // 守備は合計400名目安。既存の豪州部隊があればその分を差し引き、動員備蓄が
 // 不足すれば減員編成する（無原資で満額編成しない）。非AU部隊は削除しない。
@@ -1828,6 +1893,102 @@ changeRelation(state,'SU',-100);
 logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面へ進攻を開始します。');
 }
 }
+}
+// 前線補給の配分先計画（2026-12-20 小拠点・前線補給バランス）
+// 旧方式は弾薬の絶対量が少ない順に上位6件へ均等割りしていたため、初期弾薬の
+// 少ない港1・tier3小拠点（無守備・無航空を含む）が無条件に最優先され、
+// 交戦中の大拠点が選外になる逆転と、上限で切り捨てられた分の蒸発が起きた。
+// 新方式: 需要（交戦・守備・航空機・工事）のある拠点だけを対象に、目標在庫への
+// 不足量で重み付けし、港の揚陸能力で1ターン上限を掛けて反復再配分する。
+// 総量式（船腹×配分×効率）は国別難度そのものなので変えない。
+const FRONTLINE_SUPPLY_BALANCE={maxTargets:8,throughputBase:30,throughputPerPortLv:35,
+ammoTargetFloor:240,ammoTargetCapRatio:0.30,ammoPerMan:0.06,ammoPerAircraft:8,battleAmmoMul:1.6,
+foodTargetFloor:300,foodTargetCapRatio:0.35,foodPerMan:0.05,battleFoodMul:1.4,battleWeightMul:3,constructionMen:500};
+function frontlineSupplyPlan(state,side,totalSupply){
+const bal=FRONTLINE_SUPPLY_BALANCE;
+// プール・揚陸上限は品目別（弾薬・糧食それぞれに totalSupply まで）。
+// 従来方式も品目別であり、合計へ変えると前線補給が半減するため仕様として固定する。
+const poolNum=Number(totalSupply);
+const pool=Number.isFinite(poolNum)?Math.max(0,Math.floor(poolNum)):0;
+if(!state||pool<=0)return[];
+const queue=Array.isArray(state.facilityQueue)?state.facilityQueue:[];
+const constructionBases=new Set(queue
+.filter(q=>q&&(q.kind==='baseExpansion'||q.kind==='facility')&&(!q.owner||q.owner===side)).map(q=>q.baseId));
+const seenBaseIds=new Set();
+const candidates=(Array.isArray(state.bases)?state.bases:[]).filter(b=>{
+if(!b||b.owner!==side||b.riverPort||b.isPort===false)return false;
+const portLv=Number.isFinite(Number(b.portLv))?Math.floor(Number(b.portLv)):0;
+if(portLv<1||seenBaseIds.has(b.id))return false;
+seenBaseIds.add(b.id);return true;})
+.map(b=>{
+const portLv=Math.min(5,Math.max(1,Math.floor(Number(b.portLv))));
+const battle=b.groundBattle?.active===true||b.groundBattle?.active===1;
+const tier=Number.isFinite(Number(b.tier))&&b.tier!==null&&b.tier!==''?Number(b.tier):3;
+if(!battle&&tier<2)return null; // tier1は交戦中のみ（従来意図を維持）
+const men=(Array.isArray(b.groundUnits)?b.groundUnits:[])
+.filter(u=>u&&!u.marching&&(u.owner===side||b.accessOwner===u.owner||isAlliedPair(u.owner,side,state)))
+.reduce((a,u)=>a+Math.max(0,Number.isFinite(Number(u.manpower))?Number(u.manpower):0),0);
+const aircraft=Object.values(b.airUnits&&typeof b.airUnits==='object'?b.airUnits:{})
+.reduce((a,v)=>a+Math.max(0,Number.isFinite(Number(v))?Number(v):0),0);
+const construction=constructionBases.has(b.id);
+if(!battle&&men<=0&&aircraft<=0&&!construction)return null; // 無人・無航空・非交戦・無工事は需要なし
+const demandMen=men+(construction?bal.constructionMen:0);
+// 備蓄上限が欠落・壊れている場合は正本式で補う（適用側 addToBaseMax と読み方を揃える）
+const canonical=global.SolomonStrategicWorld?.buildMaxStockOf
+?global.SolomonStrategicWorld.buildMaxStockOf(b.industry||{},portLv,b.airbaseLv,b.isDockyard):{};
+const capOf=(key)=>{const v=Number(b.maxStock?.[key]);return Number.isFinite(v)?Math.max(0,v):Math.max(0,Number(canonical?.[key])||0);};
+const maxAmmo=capOf('ammo'),maxFood=capOf('food');
+const stockOf=(key)=>{const v=Number(b[key]);return Number.isFinite(v)?Math.max(0,v):0;};
+const targetAmmo=Math.round(Math.min(maxAmmo,Math.max(bal.ammoTargetFloor,demandMen*bal.ammoPerMan+aircraft*bal.ammoPerAircraft,maxAmmo*bal.ammoTargetCapRatio)*(battle?bal.battleAmmoMul:1)));
+const targetFood=Math.round(Math.min(maxFood,Math.max(bal.foodTargetFloor,demandMen*bal.foodPerMan,maxFood*bal.foodTargetCapRatio)*(battle?bal.battleFoodMul:1)));
+const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo'));
+const deficitFood=Math.max(0,targetFood-stockOf('food'));
+if(deficitAmmo<=0&&deficitFood<=0)return null;
+const throughput=bal.throughputBase+bal.throughputPerPortLv*portLv;
+const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);
+return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0};
+}).filter(Boolean).sort((a,b)=>(b.weight-a.weight)||((a.base.ammo||0)-(b.base.ammo||0)));
+const battleCandidates=candidates.filter(c=>c.battle);
+const cap=Math.max(bal.maxTargets,Math.min(10,battleCandidates.length));
+// 交戦拠点は枠から押し出されないよう先に確保し、残り枠を重み順で埋める
+const targets=[];
+battleCandidates.slice(0,cap).forEach(c=>targets.push(c));
+candidates.forEach(c=>{if(targets.length<cap&&!targets.includes(c))targets.push(c);});
+// 片品目のプールが選出枠の上限で余る場合は、その品目に不足のある候補を繰り上げる
+// （糧食不足の大拠点群が枠を占め、弾薬プールが丸ごと未使用になる逆転の防止）
+[['deficitAmmo'],['deficitFood']].forEach(([defKey])=>{
+let capTotal=targets.reduce((a,c)=>a+Math.min(c[defKey],c.throughput),0);
+for(const c of candidates){
+if(capTotal>=pool)break;
+if(targets.includes(c)||c[defKey]<=0)continue;
+targets.push(c);capTotal+=Math.min(c[defKey],c.throughput);
+}});
+targets.sort((a,b)=>(b.weight-a.weight)||((a.base.ammo||0)-(b.base.ammo||0)));
+// 品目ごとに、不足量×交戦重みへ比例配分し、揚陸上限・不足量で余った分を再配分する
+[['ammo','deficitAmmo'],['food','deficitFood']].forEach(([key,defKey])=>{
+let left=pool;
+const caps=new Map(targets.map(c=>[c,Math.min(c[defKey],c.throughput)]));
+while(left>0){
+const active=targets.filter(c=>caps.get(c)>0.001);
+if(!active.length)break;
+const totalWeight=active.reduce((a,c)=>a+c[defKey]*(c.battle?bal.battleWeightMul:1),0);
+if(totalWeight<=0)break;
+let distributed=0;
+active.forEach(c=>{
+const share=Math.min(caps.get(c),left*(c[defKey]*(c.battle?bal.battleWeightMul:1))/totalWeight);
+c[key]+=share;caps.set(c,caps.get(c)-share);distributed+=share;
+});
+left-=distributed;
+if(distributed<0.001)break;
+}
+// 整数化し、端数は重み順に1ずつ配る（品目ごとの配達総量がプールを超えない）
+let assigned=0;
+targets.forEach(c=>{c[key]=Math.min(Math.floor(caps.get(c)+c[key]),Math.floor(c[key]));assigned+=c[key];});
+let rest=Math.min(pool-assigned,targets.reduce((a,c)=>a+Math.max(0,Math.min(c[defKey],c.throughput)-c[key]),0));
+for(const c of targets){if(rest<=0)break;const room=Math.min(c[defKey],c.throughput)-c[key];if(room>=1){c[key]+=1;rest-=1;}}
+});
+return targets.filter(c=>c.ammo>0||c.food>0)
+.map(c=>({baseId:c.base.id,ammo:c.ammo,food:c.food,battle:c.battle,throughput:c.throughput,weight:c.weight}));
 }
 function processShipping(state,logs) {
 const h=ensureHistoricalSystems(state);
@@ -1882,18 +2043,17 @@ ship.efficiency=clamp((1-(enemies.length?0.18:0.03)-Math.max(0,0.45-(ship.alloca
 // 商船補充は造船所キューの抽象生産（startMerchantConstruction）でのみ増える。
 // 旧: 民需工場数×係数で無原資に毎ターン増えていた経路は廃止した。
 ship.lastSeamenRatio=seamenRatio;
-// 前線補給配分: 交戦中のみ、前線拠点へ弾薬・糧食を少量の定期船団で届ける（保守的）
+// 前線補給配分: 交戦中のみ、需要のある前線拠点へ弾薬・糧食を少量の定期船団で
+// 届ける。配分先は不足量・交戦・港の揚陸能力で決める（frontlineSupplyPlan）。
 if(enemies.length){
 const frontAlloc=(ship.allocation?.frontline??0.20)+0.6*(ship.allocation?.military??0.34); // 軍事配分を下げると前線補給も細る（無償の抜け道防止）
-const frontBases=ownedBases.filter(b=>(b.portLv||0)>0&&!b.riverPort&&(b.groundBattle?.active||(b.tier||3)>=2)).sort((a,b)=>((b.groundBattle?.active?1:0)-(a.groundBattle?.active?1:0))||((a.ammo||0)-(b.ammo||0))).slice(0,6);
 const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
-if(frontBases.length&&totalSupply>0){
-const per=Math.max(1,Math.round(totalSupply/frontBases.length));
-frontBases.forEach(b=>{
+frontlineSupplyPlan(state,side,totalSupply).forEach(plan=>{
+const b=(state.bases||[]).find(x=>x.id===plan.baseId);if(!b)return;
 const add=global.SolomonStrategicEconomy?.addToBaseMax;
-if(add){add(b,'ammo',per);add(b,'food',per);}else{b.ammo=(b.ammo||0)+per;b.food=(b.food||0)+per;}
+if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.food);}
+else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
 });
-}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
@@ -1912,7 +2072,7 @@ let n=0;
 return Math.round(n);
 }
 const SHIP_CREW_BY_ROLE={BB:1500,CV:1600,CVL:900,CVE:700,CA:800,CL:550,CS:600,DD:240,DE:180,PB:160,APD:220,SS:80,TP:160,AO:220,AR:500,AV:450};
-function shipCrewNeed(classKey){const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;return SHIP_CREW_BY_ROLE[role]||380;}
+function shipCrewNeed(classKey){const cls=global.SolomonShips?.SHIP_CLASSES?.[classKey];if(Number.isFinite(cls?.crewNeed))return cls.crewNeed;return SHIP_CREW_BY_ROLE[cls?.role]||380;}
 function embarkedCrewDemand(state,side){
 return (state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).reduce((x,sh)=>x+shipCrewNeed(sh.classKey),0),0);
 }
@@ -2186,10 +2346,18 @@ const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.te
 const max=kind==='port'?(base.riverPort?Math.max(cur,3):Math.max(cur,Math.min(base.maxPortLv||terrainCap,terrainCap))):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
 const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
 const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
-const cost={cement:180+cur*140,iron:120+cur*100,manpower:500+cur*350,skilled:100+cur*70};
+// 小規模拡張（Lv0→1の応急設営・Lv1→2）は費用・工期を抑える（2026-12-20）。
+// tier3小拠点は現地産出がほぼ無く、従来費用では輸送を何往復も重ねないと
+// 着工できず死に拠点化していた。Lv2以上への大規模拡張は従来どおり。
+// 国別難度は残す: 米設営隊（1942年〜）と工兵・重機の工期短縮は従来どおり効く。
+const smallScale=cur===0?0.78:cur===1?0.82:1;
+const round10=(v)=>Math.round(v/10)*10;
+const cost={cement:round10((180+cur*140)*smallScale),iron:round10((120+cur*100)*smallScale),
+manpower:round10((500+cur*350)*smallScale),skilled:round10((100+cur*70)*smallScale)};
 cost.materialEquivalent=cost.cement+cost.iron;
 const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?(usTotalWar(state)?1.45:1.15):1;
-const days=Math.max(45,Math.round((150+cur*90)/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
+const smallDaysScale=cur===0?0.73:cur===1?0.80:1;
+const days=Math.max(45,Math.round((150+cur*90)*smallDaysScale/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
 const mob=state.historical?.mobilization?.[base.owner]||{};const blockers=[];
 // 実行側ガード: actorSide指定時は拠点所有者と一致しない操作を拒否（省略時は所有国運用）。
 if(actorSide&&actorSide!==base.owner)blockers.push(`${base.short}は同盟国の拠点です。港湾・飛行場の拡張は同盟国が担当します。`);
@@ -2226,8 +2394,10 @@ state.facilityQueue.push(job);
 return {ok:true,job,quote};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
-if (job.expansionKind==='port') { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):Math.max(base.portLv||0,Math.min(base.maxPortLv||terrainCap,terrainCap)),(base.portLv||0)+1); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
-else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1); base.runwayLength=(base.airbaseLv||0)*450;}
+if (job.expansionKind==='port') { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):Math.max(base.portLv||0,Math.min(base.maxPortLv||terrainCap,terrainCap)),(base.portLv||0)+1,Number.isFinite(job.targetLv)?Math.max(base.portLv||0,job.targetLv):Infinity); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
+else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1,Number.isFinite(job.targetLv)?Math.max(base.airbaseLv||0,job.targetLv):Infinity); base.runwayLength=(base.airbaseLv||0)*450;}
+// 備蓄上限を新しい港/飛行場Lvへ即時追随させる
+global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(base);
 if (base.owner===playerSide) logs.push(`${base.short}の${job.label}が完成しました。`);
 }
 function recordLandingPreparation(fleet,base,points=1) {
@@ -3605,6 +3775,8 @@ countAircraft,
 mobilizationCap,
 startBaseExpansion,
 baseExpansionQuote,
+frontlineSupplyPlan,
+FRONTLINE_SUPPLY_BALANCE,
 completeBaseExpansion,
 processGarrisonGrowth,
 GARRISON_GROWTH,
@@ -3631,6 +3803,12 @@ setRailwayRepairPriority,
 damageRailwaysByBombardment,
 railCapacityFactor,
 ABSTRACT_PRODUCTION,
+REQUISITIONED_TRANSPORT,
+requisitionedTransportSpec,requisitionedTransportSpecs,
+requisitionedClassTonnage,
+requisitionedTankerTonnage,
+drawShippingTonnage,
+refundShippingTonnage,
 abstractProductionSpec,
 abstractProductionCap,
 SHIPPING_BASE,

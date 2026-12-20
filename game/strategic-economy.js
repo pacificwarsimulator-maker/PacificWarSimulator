@@ -1202,6 +1202,19 @@
       const factions = new Set(getLogi().ALL_FACTIONS || []);
       const baseIds = new Set((parsed.bases || []).map((b) => b.id));
       parsed.buildQueue = (parsed.buildQueue || []).filter((q) => {
+        // 徴用系ジョブの船腹支払い記録を艦級の定額でクランプ（改竄セーブで
+        // 取消返還が船腹上限まで膨らまないようにする）
+        const reqTon = histApi?.requisitionedClassTonnage?.(q.classKey) || 0;
+        const reqTank = histApi?.requisitionedTankerTonnage?.(q.classKey) || 0;
+        // 旧汎用徴用輸送船のジョブは6,000トン支払い済みのため、国別
+        // トン数がそれより小さい陣営でも記録どおり返還できるよう上限を取る
+        const reqCap = q.kind === 'requisition' ? Math.max(reqTon, 6000) : reqTon;
+        if (q.paidShippingTonnage !== undefined) q.paidShippingTonnage = reqCap ? Math.min(nonNeg(q.paidShippingTonnage), reqCap) : 0;
+        if (q.paidTankerTonnage !== undefined) q.paidTankerTonnage = reqTank ? Math.min(nonNeg(q.paidTankerTonnage), reqTank) : 0;
+        if (q.kind === 'requisition') {
+          return factions.has(q.owner) && baseIds.has(q.baseId)
+            && Boolean(histApi?.requisitionedTransportSpec?.(q.owner, q.classKey));
+        }
         if (!['merchantCargo', 'merchantTanker'].includes(q.kind)) return true;
         const ton = numOr(q.tonnage, 0);
         if (!factions.has(q.owner) || !baseIds.has(q.baseId) || !(ton > 0)) return false;
@@ -1210,6 +1223,20 @@
         if (q.paidCost && typeof q.paidCost === 'object') Object.keys(q.paidCost).forEach((k) => { q.paidCost[k] = nonNeg(q.paidCost[k]); });
         return true;
       });
+      // 史実艦名プールの使用済み台帳（沈んだ名を再使用しない）。異常値は
+      // 落とし、台帳が無い旧セーブでは現存・沈没記録の同級艦名から種付けする。
+      {
+        const rawUsed = (parsed.usedShipNames && typeof parsed.usedShipNames === 'object'
+          && !Array.isArray(parsed.usedShipNames)) ? parsed.usedShipNames : {};
+        const cleanUsed = {};
+        Object.entries(rawUsed).forEach(([k, v]) => {
+          if (!Array.isArray(v)) return;
+          const names = [...new Set(v.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.slice(0, 40)))];
+          if (names.length) cleanUsed[k] = names;
+        });
+        parsed.usedShipNames = cleanUsed;
+        ensureUsedShipNames(parsed);
+      }
       (parsed.factoryQueue || []).forEach((q) => {
         if (!['railLocomotive', 'railWagon'].includes(q.kind)) return;
         q.itemKey = q.kind;
@@ -1792,7 +1819,7 @@
     // 英国オフマップ化: 東洋造船所（シンガポール・香港・トリンコマリー・ボンベイ等）では
     // 小艦艇のみ建造可。主力艦・巡洋艦・駆逐艦・潜水艦は英国本土枠で建造し回航する。
     if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipClass?.(classKey))) {
-      return { ok: false, reason: `${base.short}では小艦艇（哨戒艦・護衛艦・輸送艦）のみ建造できます。主力艦等は英国本土で建造され、船腹を使って東洋へ回航されます。` };
+      return { ok: false, reason: `${base.short}では哨戒艦・護衛艦・現地輸送艦など小艦艇のみ建造できます。Empire型標準貨物船・LCI（L）を含む主力艦等は英国本土枠で建造・供与され、船腹を使って東洋へ回航されます。` };
     }
     if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
       return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
@@ -1810,7 +1837,31 @@
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・重油${rc.heavyOil}・弾薬${rc.ammo}・セメント${rc.cement}）。` };
     }
 
+    // 特設輸送船・高速貨物船は徴用商船のため、船腹から1隻分を引き出す
+    // （引かないと商船総量と個別艦で二重計上になる。2026-12-20）。
+    const requisitionTonnage = global.SolomonHistorical?.requisitionedClassTonnage?.(classKey) || 0;
+    const requisitionTankerTonnage = global.SolomonHistorical?.requisitionedTankerTonnage?.(classKey) || 0;
+    if (requisitionTonnage > 0) {
+      const cargoNow = strategicState.historical?.shipping?.[base.owner]?.cargo || 0;
+      if (cargoNow < requisitionTonnage) {
+        return { ok: false, reason: `徴用できる貨物船腹が不足しています（必要${requisitionTonnage.toLocaleString()}トン・現在${Math.round(cargoNow).toLocaleString()}トン）。商船を建造して船腹を増やしてください。` };
+      }
+    }
+    if (requisitionTankerTonnage > 0) {
+      const tankerNow = strategicState.historical?.shipping?.[base.owner]?.tanker || 0;
+      if (tankerNow < requisitionTankerTonnage) {
+        return { ok: false, reason: `徴用できるタンカー船腹が不足しています（必要${requisitionTankerTonnage.toLocaleString()}トン・現在${Math.round(tankerNow).toLocaleString()}トン）。タンカーを建造して船腹を増やしてください。` };
+      }
+    }
     const laborCheck = global.SolomonHistorical?.consumeShipConstruction?.(strategicState,base,classKey);
+    if (requisitionTonnage > 0) {
+      const drawn = global.SolomonHistorical.drawShippingTonnage(strategicState, base.owner, requisitionTonnage);
+      if (!drawn.ok) return { ok: false, reason: drawn.reason };
+    }
+    if (requisitionTankerTonnage > 0) {
+      const drawn = global.SolomonHistorical.drawShippingTonnage(strategicState, base.owner, requisitionTankerTonnage, 'tanker');
+      if (!drawn.ok) return { ok: false, reason: drawn.reason };
+    }
     base.iron -= rc.iron || 0; base.heavyOil -= rc.heavyOil || 0; base.ammo -= rc.ammo || 0; base.cement -= rc.cement || 0;
     syncBaseFuelTotal(base);
 
@@ -1837,6 +1888,8 @@
     const shipName = (customName || '').trim() || pooledName || `${entry.defaultPrefix}${seq}号`;
     const job = { id: `build_${Date.now()}_${seq}`, baseId: base.id, baseShort: base.short, owner: base.owner, classKey, shipName, daysLeft: effectiveDays, totalDays: effectiveDays,
       paidCost: { iron: rc.iron || 0, heavyOil: rc.heavyOil || 0, ammo: rc.ammo || 0, cement: rc.cement || 0 },
+      ...(requisitionTonnage > 0 ? { paidShippingTonnage: requisitionTonnage } : {}),
+      ...(requisitionTankerTonnage > 0 ? { paidTankerTonnage: requisitionTankerTonnage } : {}),
       paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0 };
     strategicState.buildQueue.push(job);
     return { ok: true, job };
@@ -1930,6 +1983,155 @@
     };
     strategicState.buildQueue.push(job);
     return { ok: true, job, spec };
+  }
+
+  // 国別徴用輸送船への転換（2026-12-20）: 抽象船腹（貨物）から
+  // その国の1隻分を引き出し、港湾Lv2以上で艤装工事を経て輸送船として
+  // 就役する。造船工廠・船台は不要（商船の改装であり新造ではない）。
+  // 輸送船を建造できない陣営でも船腹さえあれば輸送船を確保できる。
+  // 代償は船腹そのもの（貿易・前線補給に回る分が細る）＋小額の資材・熟練工。
+  // 史実艦名プール（2026-12-20 英国客船が初適用）: 就役した名は
+  // usedShipNames 台帳へ記録し、沈没・除籍後も再使用しない。艤装取消
+  // （未就役）の名は台帳に入らないため、再び使える。
+  function ensureUsedShipNames(strategicState) {
+    if (!strategicState || typeof strategicState !== 'object') return {};
+    if (!strategicState.usedShipNames || typeof strategicState.usedShipNames !== 'object'
+      || Array.isArray(strategicState.usedShipNames)) strategicState.usedShipNames = {};
+    const ledger = strategicState.usedShipNames;
+    // 台帳欠落の旧セーブ種付け: プールを持つ徴用艦級の現存・沈没艦名を拾う
+    const hist = global.SolomonHistorical;
+    const poolSpecs = (getLogi().ALL_FACTIONS || [])
+      .flatMap((side) => hist?.requisitionedTransportSpecs?.(side) || [])
+      .filter((spec) => Array.isArray(spec.namePool) && spec.namePool.length);
+    // 異常セーブで台帳が膨らまないよう、実在プールの艦級・艦名だけ残す
+    const poolByKey = new Map(poolSpecs.map((spec) => [spec.classKey, spec.namePool]));
+    Object.keys(ledger).forEach((k) => {
+      const pool = poolByKey.get(k);
+      if (!pool) { delete ledger[k]; return; }
+      ledger[k] = Array.isArray(ledger[k])
+        ? pool.filter((n) => ledger[k].includes(n))
+        : [];
+      if (!ledger[k].length) delete ledger[k];
+    });
+    poolSpecs.forEach((spec) => {
+      const used = new Set(ledger[spec.classKey] || []);
+      const note = (classKey, name) => {
+        if (classKey === spec.classKey && spec.namePool.includes(name)) used.add(name);
+      };
+      (strategicState.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => note(sh.classKey, sh.name)));
+      (strategicState.sunkShipRecords || []).forEach((r) => note(r?.ship?.classKey, r?.ship?.name));
+      if (used.size) ledger[spec.classKey] = spec.namePool.filter((n) => used.has(n));
+    });
+    return ledger;
+  }
+  function nextPooledShipName(strategicState, spec) {
+    if (!spec?.namePool?.length) return null;
+    const used = new Set(ensureUsedShipNames(strategicState)[spec.classKey] || []);
+    (strategicState.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => { if (sh.name) used.add(sh.name); }));
+    (strategicState.buildQueue || []).forEach((q) => { if (q.shipName) used.add(q.shipName); });
+    (strategicState.sunkShipRecords || []).forEach((r) => { if (r?.ship?.name) used.add(r.ship.name); });
+    return spec.namePool.find((n) => !used.has(n)) || null;
+  }
+  function commitUsedShipName(strategicState, classKey, name) {
+    const spec = global.SolomonHistorical?.requisitionedTransportSpecs?.(
+      global.SolomonShips?.SHIP_CLASSES?.[classKey]?.owner || '')
+      ?.find((x) => x.classKey === classKey);
+    if (!spec?.namePool?.includes(name)) return;
+    const ledger = ensureUsedShipNames(strategicState);
+    ledger[classKey] = spec.namePool.filter((n) => n === name || (ledger[classKey] || []).includes(n));
+  }
+
+  function requisitionedTransportQuote(strategicState, base, actorSide = null, classKey = null) {
+    const hist = global.SolomonHistorical;
+    const spec = hist?.requisitionedTransportSpec?.(base?.owner, classKey);
+    if (!strategicState || !base || !spec) return { ok: false, reason: 'この港では商船を徴用できません。自軍の港湾Lv2以上の港を選んでください。', spec: null, cargo: 0, queued: 0, crewNeed: 0 };
+    hist.ensureHistoricalSystems?.(strategicState);
+    const owner = base.owner;
+    const cargo = strategicState.historical?.shipping?.[owner]?.cargo || 0;
+    const queued = (strategicState.buildQueue || []).filter((q) => q.kind === 'requisition' && q.baseId === base.id).length;
+    const blockers = [];
+    if (spec.minYear && (strategicState.eraYear || 1935) < spec.minYear) {
+      blockers.push(`${spec.name}は${spec.minYear}年以降に徴用できます（開戦前の平時に大型客船は徴用されません）。`);
+    }
+    if (spec.lifetimeCap) {
+      const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, owner, 'ship', spec.classKey);
+      if (room !== undefined && room <= 0) {
+        blockers.push(`${spec.name}は生涯上限${spec.lifetimeCap}隻に達しています（徴用できる大型客船は残っていません）。`);
+      }
+    }
+    const pooledName = spec.namePool ? nextPooledShipName(strategicState, spec) : null;
+    if (spec.namePool && !pooledName) {
+      blockers.push(`${spec.name}として徴用できる大型客船は残っていません（沈んだ船の名は再使用できません）。`);
+    }
+    if (actorSide && actorSide !== owner) blockers.push(`${base.short}は同盟国の港です。商船の徴用は同盟国が担当します。`);
+    if (base.isPort === false || base.riverPort || (base.portLv || 0) < 2) blockers.push(`${base.short}では徴用できません。港湾Lv2以上の港が必要です。`);
+    if (base.groundBattle?.active || hist.hostilePresentAt?.(strategicState, base, owner)) blockers.push(`${base.short}は地上戦闘中のため徴用できません。`);
+    if (queued >= 2) blockers.push(`${base.short}では同時に2隻までしか艤装できません。進行中の艤装が終わるまで待ってください。`);
+    if (cargo < spec.tonnage) blockers.push(`徴用できる貨物船腹が不足しています（必要${spec.tonnage.toLocaleString()}トン・現在${Math.round(cargo).toLocaleString()}トン）。商船を建造して船腹を増やしてください。`);
+    if ((base.iron || 0) < spec.cost.iron || (base.cement || 0) < spec.cost.cement || (base.ammo || 0) < spec.cost.ammo) {
+      blockers.push(`${base.short}の艤装資材が不足しています（鉄鋼${spec.cost.iron}・セメント${spec.cost.cement}・弾薬${spec.cost.ammo}）。`);
+    }
+    const mob = strategicState.historical?.mobilization?.[owner];
+    if ((mob?.skilled || 0) < spec.skilled) blockers.push(`艤装の熟練工が不足しています（必要${spec.skilled}名・現在${Math.round(mob?.skilled || 0)}名）。`);
+    // 乗員は艦艇乗員の総数管理に乗る（就役後に需要として数えられる）。
+    const crewNeed = hist.shipCrewNeed?.(spec.classKey) || 160;
+    const queuedCrew = (strategicState.buildQueue || []).filter((q) => q.owner === owner && q.classKey)
+      .reduce((a, q) => a + (hist.shipCrewNeed?.(q.classKey) || 0), 0)
+      + (owner === 'UK' ? (strategicState.ukOffmap?.queue || [])
+        .filter((q) => q.kind === 'ship' && q.classKey)
+        .reduce((a, q) => a + (hist.shipCrewNeed?.(q.classKey) || 0), 0) : 0);
+    const crewDemand = (hist.embarkedCrewDemand?.(strategicState, owner) || 0) + queuedCrew;
+    if ((mob?.navalCrew || 0) < (crewDemand + crewNeed) * 0.92) {
+      blockers.push(`艦艇乗員が不足しています（訓練済み${Math.round(mob?.navalCrew || 0)}名／既存・工事中需要${crewDemand}名＋新規${crewNeed}名）。乗員養成が進むまで徴用できません。`);
+    }
+    return { ok: !blockers.length, reason: blockers[0] || '', blockers, spec, cargo, queued, crewNeed, pooledName };
+  }
+
+  function startRequisitionedTransport(strategicState, base, actorSide = null, classKey = null) {
+    const hist = global.SolomonHistorical;
+    const quote = requisitionedTransportQuote(strategicState, base, actorSide, classKey);
+    if (!quote.ok) return { ok: false, reason: quote.reason, quote };
+    const spec = quote.spec, owner = base.owner;
+    const labor = hist.consumeManpower?.(strategicState, owner, { skilled: spec.skilled });
+    if (labor && !labor.ok) return { ok: false, reason: `艤装の熟練工不足（${labor.reason}）`, quote };
+    const drawn = hist.drawShippingTonnage(strategicState, owner, spec.tonnage);
+    if (!drawn.ok) {
+      hist.refundManpower?.(strategicState, owner, { skilled: spec.skilled });
+      return { ok: false, reason: drawn.reason, quote };
+    }
+    base.iron -= spec.cost.iron; base.cement -= spec.cost.cement; base.ammo -= spec.cost.ammo;
+    if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
+    const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
+    const job = {
+      id: `requisition_${Date.now()}_${seq}`, kind: 'requisition', baseId: base.id, baseShort: base.short,
+      owner, classKey: spec.classKey, shipName: quote.pooledName || `${spec.name}${seq}号`,
+      daysLeft: spec.days, totalDays: spec.days,
+      paidShippingTonnage: spec.tonnage, paidCost: { ...spec.cost }, paidSkilled: spec.skilled
+    };
+    strategicState.buildQueue.push(job);
+    return { ok: true, job, quote };
+  }
+
+  // 徴用艤装の取消: 船は商船へ戻るため船腹は全額返還し、資材・熟練工は
+  // 進捗で逓減する返還率で戻す。
+  function cancelRequisitionedTransport(strategicState, jobId, actorSide = null) {
+    const hist = global.SolomonHistorical;
+    const idx = (strategicState?.buildQueue || []).findIndex((q) => q.id === jobId && q.kind === 'requisition');
+    if (idx < 0) return { ok: false, reason: '取消できる徴用艤装が見つかりません。' };
+    const job = strategicState.buildQueue[idx];
+    const base = (strategicState.bases || []).find((b) => b.id === job.baseId);
+    const owner = job.owner || base?.owner || null;
+    if (actorSide && actorSide !== owner) return { ok: false, reason: '同盟国の徴用艤装は取り消せません（同盟国が担当します）。' };
+    if (actorSide && base && owner && base.owner !== owner) return { ok: false, reason: '港を喪失しているため取消はできません（中断として処理されます）。' };
+    const { progress, resRate, laborRate } = cancelRefundRates(job);
+    const refunded = base && owner && isFriendly(base.owner, owner)
+      ? refundPaidCost(base, job.paidCost, resRate) : {};
+    const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
+    if (skilled > 0 && owner) hist?.refundManpower?.(strategicState, owner, { skilled });
+    const tonnageBack = owner ? (hist?.refundShippingTonnage?.(strategicState, owner, job.paidShippingTonnage || 0) || 0) : 0;
+    strategicState.buildQueue.splice(idx, 1);
+    return { ok: true, job, progress, refunded, refundedSkilled: skilled, tonnageBack,
+      summary: `${job.shipName}の徴用艤装を取消しました（進捗${Math.round(progress * 100)}%・船腹${tonnageBack.toLocaleString()}トンは商船へ返還、資材約${Math.round(resRate * 100)}%返還）。` };
   }
 
   // 商船抽象生産の取消: 進捗で逓減する返還率で資材・工作機械・熟練工を戻す
@@ -2213,6 +2415,8 @@
         global.SolomonHistorical?.completeRailwayConstruction?.(strategicState,job,logs,playerSide);
       } else if (job.kind === 'baseExpansion') {
         global.SolomonHistorical?.completeBaseExpansion?.(strategicState,job,targetBase,logs,playerSide);
+        // 拡張の主目的である備蓄上限の拡大を即時反映する（従来はセーブ読込まで追随しなかった）
+        recalculateBaseIndustrialCapacity(targetBase);
       } else if (job.kind === 'survey') {
         const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[targetBase.id];
         if (dep) {
@@ -2300,6 +2504,13 @@
           global.SolomonHistorical?.refundManpower?.(strategicState, job.owner,
             { skilled: Math.floor((job.paidSkilled || 0) * 0.5) });
         }
+        // 徴用系は船自体は残るため、船腹へ戻して消滅させない
+        if (job.paidShippingTonnage) {
+          global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidShippingTonnage);
+        }
+        if (job.paidTankerTonnage) {
+          global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
+        }
         if (job.owner === playerSide) logs.push(`【建造中断】${homeBase.short}が敵軍に占領されたため「${job.shipName}」の建造は中止されました。`);
         return;
       }
@@ -2323,6 +2534,7 @@
         return;
       }
       world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
+      commitUsedShipName(strategicState, job.classKey, job.shipName);
       const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {} });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
@@ -2343,7 +2555,9 @@
         fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
       }, logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
       if (job.owner === playerSide) {
-        logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+        logs.push(job.kind === 'requisition'
+          ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）。`
+          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }
@@ -2805,9 +3019,15 @@
     const skilled = Math.floor((job.paidSkilled || 0) * laborRate);
     const refundedLabor = skilled > 0 && owner
       ? (global.SolomonHistorical?.refundManpower?.(strategicState, owner, { skilled }) || {}) : {};
+    // 徴用系輸送船の取消は船が商船へ戻るため船腹を全額返還する
+    const tonnageBack = owner && job.paidShippingTonnage
+      ? (global.SolomonHistorical?.refundShippingTonnage?.(strategicState, owner, job.paidShippingTonnage) || 0) : 0;
+    if (owner && job.paidTankerTonnage) {
+      global.SolomonHistorical?.refundShippingTonnage?.(strategicState, owner, job.paidTankerTonnage, 'tanker');
+    }
     strategicState.buildQueue.splice(idx, 1);
-    return { ok: true, job, progress, refunded, refundedSkilled: refundedLabor.skilled || 0,
-      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・${Object.keys(refunded).length || refundedLabor.skilled ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（支払い記録なし）'}）。船台が空きます。` };
+    return { ok: true, job, progress, refunded, refundedSkilled: refundedLabor.skilled || 0, tonnageBack,
+      summary: `${job.shipName}の建造を取消しました（進捗${Math.round(progress * 100)}%・${Object.keys(refunded).length || refundedLabor.skilled ? `資材約${Math.round(resRate * 100)}%返還` : '返還なし（支払い記録なし）'}${tonnageBack ? `・船腹${tonnageBack.toLocaleString()}トンは商船へ返還` : ''}）。船台が空きます。` };
   }
 
   // 修理・改装取消: 工事中は艦の状態を変更していないため、ジョブ除去で完全に戻る。
@@ -3041,11 +3261,19 @@
     } else if (global.SolomonShips?.inferFleetTypeFromShips) {
       fleet.type = global.SolomonShips.inferFleetTypeFromShips(fleet.ships);
     }
+    // 徴用系の除籍は商船への返還として扱い、船腹へ戻す（沈没では戻らない。
+    // 艦名台帳・生涯枠は消費されたまま）。
+    const histApi = global.SolomonHistorical;
+    const tonnageBack = (histApi?.refundShippingTonnage?.(strategicState, fleet.owner,
+      histApi?.requisitionedClassTonnage?.(ship.classKey) || 0) || 0)
+      + (histApi?.refundShippingTonnage?.(strategicState, fleet.owner,
+        histApi?.requisitionedTankerTonnage?.(ship.classKey) || 0, 'tanker') || 0);
     const refundText = [refunded.scrapIron ? `屑鉄${refunded.scrapIron}` : '',
-      refunded.iron ? `鉄鋼${refunded.iron}` : '', refunded.ammo ? `弾薬${refunded.ammo}` : '']
+      refunded.iron ? `鉄鋼${refunded.iron}` : '', refunded.ammo ? `弾薬${refunded.ammo}` : '',
+      tonnageBack ? `船腹${tonnageBack.toLocaleString()}トンを商船へ返還` : '']
       .filter(Boolean).join('・');
-    return { ok: true, shipName: ship.name, quote, refunded, airMoved, airToPool, fleetRemoved,
-      summary: `${ship.name}を除籍・解体しました${refundText ? `（${refundText}を回収）` : ''}${airMoved ? `。艦載機${airMoved}機は${base.short}へ移しました` : ''}${airToPool ? `。収容超過の艦載機${airToPool}機は国家備蓄へ回しました` : ''}。乗員は損失計上されません。` };
+    return { ok: true, shipName: ship.name, quote, refunded, tonnageBack, airMoved, airToPool, fleetRemoved,
+      summary: `${ship.name}を除籍・解体しました${refundText ? `（${refundText}）` : ''}${airMoved ? `。艦載機${airMoved}機は${base.short}へ移しました` : ''}${airToPool ? `。収容超過の艦載機${airToPool}機は国家備蓄へ回しました` : ''}。乗員は損失計上されません。` };
   }
 
   // 艦隊解散（編成解散）: 入港中の艦隊を各艦単艦の待機艦隊へ分ける。
@@ -3136,6 +3364,7 @@
     processBaseIndustryAndRefining, simulateBaseIndustry, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     quoteShipRefit, startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
+    requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
     facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,
     processStrategicTurn, resolveDelegatedBattle,

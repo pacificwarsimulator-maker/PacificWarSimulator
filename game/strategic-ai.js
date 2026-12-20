@@ -117,8 +117,11 @@
     // 1942年4月（東洋艦隊セイロン後退）前はシンガポール・香港が東洋補充の正面到着港。
     arrivalPortsEarly: ['singapore', 'hong_kong', 'trincomalee', 'colombo', 'bombay', 'karachi', 'calcutta', 'madras'],
     localShipRoles: ['PB', 'DE', 'TP', 'APD'],
-    // PB分類でも本土建造・回航が史実の艦（15インチ砲モニター・40kt高速敷設艦）は現地建造不可。
-    localShipClassExceptions: ['uk_roberts_monitor', 'uk_abdiel_ml'],
+    // PB/TP分類でも本土建造・回航・供与が史実の艦は現地建造不可。
+    localShipClassExceptions: ['uk_roberts_monitor', 'uk_abdiel_ml',
+      // Empire型標準貨物船は本土建造、LCI（L）は米国建造・供与のため
+      // TP分類でも東洋現地建造は不可（本土枠で回航する）。
+      'uk_empire_tp', 'uk_lci_l'],
     localGroundCategories: ['infantryWeapon', 'logistics'],
     heavyGroundCategories: ['artillery', 'armor', 'antiAir', 'coastalArtillery', 'landingCraft', 'heavyMachinery'],
     transitDays: 45, // 本土→セイロン（スエズ経由の船団航行・集結込み）
@@ -320,7 +323,9 @@
     if (!j || !['ship', 'aircraft', 'ground'].includes(j.kind)) return false;
     if (j.kind === 'ship') {
       const sc = global.SolomonShips?.SHIP_CLASSES?.[j.classKey];
-      return Boolean(sc) && (sc.owner || 'JP') === 'UK';
+      // 本土枠は新造できる英国艦級だけ。徴用輸送船や改装でしか
+      // 到達できない艦級を入れると、船腹・改装元なしに到着してしまう。
+      return Boolean(sc?.build) && !sc.requisition && (sc.owner || 'JP') === 'UK';
     }
     if (j.kind === 'aircraft') {
       const sp = global.SolomonAircraft?.AIRCRAFT_TYPES?.[j.itemKey];
@@ -367,9 +372,12 @@
       const m = /(\d+)$/.exec(String(j.id || ''));
       if (m) o.seq = Math.max(o.seq, Number(m[1]));
     });
-    // 旧セーブ移行（1回だけ）: 東洋で建造/生産中だった主力艦・航空機・重装備は
+    // 旧セーブ移行: 東洋で建造/生産中だった主力艦・航空機・重装備は
     // 本土枠の建造中ジョブへ移し、残り工期を引き継ぐ（無償消滅・二重計上を避ける）。
-    if (!o.migratedLegacy) {
+    // migratedLegacy済みのセーブでも、後から現地建造不可になった艦級
+    // （LCI（L）・Empire型等）の現地ジョブが残っていれば移すため毎回走らせる。
+    // 移したジョブは元キューから消えるので冪等。
+    {
       o.migratedLegacy = true;
       (st.buildQueue || []).filter((q) => q.owner === 'UK'
         && ukOffmapJobCatalogValid({ kind: 'ship', classKey: q.classKey })
@@ -448,11 +456,11 @@
         : world.getAvailableGroundCatalog?.(st, 'UK');
     const catalogEntry = (catalog || []).find((c) => (kind === 'ship' ? c.classKey
       : kind === 'aircraft' ? c.airKey : c.weaponKey) === entryKey);
+    const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(st, 'UK', kind, entryKey) : Infinity;
+    if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
     if (!catalogEntry) {
       return { ok: false, reason: '年代または技術研究が未完了のため発注できません。' };
     }
-    const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(st, 'UK', kind, entryKey) : Infinity;
-    if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
     if (ukOffmapBuildingCount(st, kind) >= ukOffmapSlotCap(st, kind)) {
       return { ok: false, reason: '英国本土の東洋向け生産枠が満杯です。' };
     }
@@ -488,6 +496,13 @@
     mob.skilled = Math.max(0, (mob.skilled || 0) - labor.skilled);
     mob.manpower = Math.max(0, (mob.manpower || 0) - labor.manpower);
     payUkOffmapCost(st, paidCost);
+    // Empire型標準貨物船は新造船のため船腹からは引き出さない。代わりに
+    // 発注鉄鋼を商船建造と同じ東洋配分原資から払い、抽象商船生産と
+    // 競合させる（完成分を船腹へも加算すると二重計上になるため、
+    // 到着時は個別艦としてのみ就役する）。
+    if (kind === 'ship' && entry.classKey === 'uk_empire_tp') {
+      o.spent.merchantIron = (o.spent.merchantIron || 0) + (paidCost.iron || 0);
+    }
     const seq = ++o.seq;
     const itemName = kind === 'ship'
       ? (shipApi?.SHIP_CLASSES?.[entry.classKey]?.name || entry.defaultPrefix || entry.classKey)
@@ -989,6 +1004,47 @@
         }
       }
     }
+    // AI自発の小拠点開発（2026-12-20）: 従来、港湾・飛行場拡張は同盟国要請の
+    // ときだけ着工し、AIは占領・保有する港1前線港を育てなかった。交戦中（または
+    // 1939年以降の動員期）に、需要のある小拠点へ同時2件まで拡張を着工する。
+    // 資材・労働力・施工枠は見積もり（baseExpansionQuote）が正本で、不足時は
+    // 輸送船配備（aiFrontPortNeed）が資材を運ぶ前提になる。
+    const expansionAtWar = isFactionAtWarWithAnyone(side, eraYear, strategicState.eraMonth || 1);
+    if (expansionAtWar || eraYear >= 1939) {
+      const runningExpansions = (strategicState.facilityQueue || [])
+        .filter((q) => q.owner === side && q.kind === 'baseExpansion').length;
+      if (runningExpansions < 2) {
+        // 拠点×拡張種別で評価する。飛行場新設ばかりが選ばれて港1→2が
+        // 永久に後回しにならないよう、港拡張には揚陸能力の価値分を上乗せする。
+        const pairs = [];
+        ownBases
+          // 小拠点のみ（主要港の飛行場拡張で枠を食わない）。港0でも飛行場新設は対象。
+          // 需要は不足量だけでなく開発余地でも立つ（満在庫の小拠点ほど育たない逆転の防止）。
+          .filter((b) => !b.groundBattle?.active && !b.riverPort
+            && (b.portLv || 0) <= 2 && (b.airbaseLv || 0) <= 2
+            && ((b.portLv || 0) <= 1 || (b.airbaseLv || 0) <= 1)
+            && (((b.portLv || 0) >= 1 && aiFrontPortNeed(strategicState, b) > 0)
+              || (Array.isArray(b.groundUnits) && b.groundUnits.some((u) => u && !u.marching && u.owner === side && (u.manpower || 0) > 0))
+              || Object.values(b.airUnits || {}).some((v) => (Number(v) || 0) > 0)))
+          .forEach((b) => {
+            const need = Math.max(aiFrontPortNeed(strategicState, b), 200);
+            if ((b.airbaseLv || 0) === 0 && (b.maxAirbaseLv || 0) >= 1 && b.maxAirType === 'airfield') {
+              pairs.push({ b, kind: 'airfield', score: need + 120 });
+            }
+            if ((b.portLv || 0) === 1 && (b.maxPortLv || 0) >= 2) {
+              pairs.push({ b, kind: 'port', score: need + 220 });
+            }
+            if ((b.airbaseLv || 0) === 1 && (b.maxAirbaseLv || 0) >= 2) {
+              pairs.push({ b, kind: 'airfield', score: need });
+            }
+          });
+        pairs.sort((a, b) => b.score - a.score);
+        for (const { b, kind } of pairs) {
+          const r = econ.startBaseExpansion?.(strategicState, b, kind, side);
+          if (r?.ok) return;
+        }
+      }
+    }
     for (const targetBase of targetBases) {
       const ind = targetBase.industry || {};
       const candidates = [];
@@ -1050,10 +1106,15 @@
     const transportShips = ownFleets.reduce((acc, f) => acc + (f.ships || [])
       .filter((sh) => !sh.sunk && transportRoles.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role)).length, 0)
       + (strategicState.buildQueue || []).filter((q) => q.owner === side
-        && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length;
+        && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length
+      + (side === 'UK' ? (strategicState.ukOffmap?.queue || [])
+        .filter((q) => q.kind === 'ship'
+          && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length : 0);
+    // 配備側の侵攻用予備（戦時3・平時2）より常に多くし、小国・平時でも
+    // 小拠点航路へ回せる余剰が出るようにする（従来は目標＝予備で余剰ゼロ）
     const desiredTransportShips = atWar
-      ? (['US', 'UK', 'JP', 'SU'].includes(side) ? 5 : 3)
-      : 2;
+      ? (['US', 'UK', 'JP', 'SU'].includes(side) ? 6 : 4)
+      : 3;
 
     // 総艦数上限（建造中を含む）。上限がないと単艦艦隊が無限に増殖する
     // 英国平時は東洋艦隊の維持規模まで（本土枠で開戦前に膨らませない）。
@@ -1061,7 +1122,10 @@
       ? 22 : Math.max(12, (doctrine.desiredFleetCount || 2) * 8);
     const queuedShips = (strategicState.buildQueue || []).filter((q) => q.owner === side && q.classKey).length // 商船抽象生産は艦数に数えない
       + (side === 'UK' ? (ensureUkOffmap(strategicState)?.queue || []).filter((j) => j.kind === 'ship').length : 0);
-    if (totalShips + queuedShips >= maxTotalShips) return;
+    // 英国1940年以降のEmpire船2隻枠は総艦数上限でも確保する（後段参照）
+    const ukEmpireReserve = side === 'UK' && (strategicState.eraYear || 1935) >= 1940
+      && catalog.some((c) => c.classKey === 'uk_empire_tp');
+    if (totalShips + queuedShips >= maxTotalShips && !ukEmpireReserve) return;
 
     let transportCountNow = transportShips;
     const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, DE: 12, SS: 4, PB: 12, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, AS: 1, AMC: 1, TP: desiredTransportShips };
@@ -1105,15 +1169,28 @@
     // 英国: 主力艦・巡洋艦・駆逐艦・潜水艦等は本土枠へ発注し、東洋造船所は小艦艇のみ。
     if (side === 'UK') {
       let totalNow = totalShips + queuedShips;
+      // Empire型標準貨物船は徴用船で輸送目標が埋まっていても1940年以降
+      // 2隻分は新造枠を確保する（徴用目標を2隻抑えた分に対応）。
+      // これがないとTP目標=徴用船保有数で常に充足し標準船が発注されない。
+      // 総艦数上限・原資不足でも枠を譲らない（上限到達・安い艦の発注で
+      // 永久に後回しになるため。原資不足時は貯まるまで他艦を発注しない）。
+      const empireEntry = (strategicState.eraYear || 1935) >= 1940
+        ? catalog.find((c) => c.classKey === 'uk_empire_tp') : null;
+      const empireNeed = () => Boolean(empireEntry
+        && (shipCountByClass.uk_empire_tp || 0) < 2);
       while (ukOffmapBuildingCount(strategicState, 'ship') < ukOffmapSlotCap(strategicState, 'ship')
-        && totalNow < maxTotalShips) {
+        && (totalNow < maxTotalShips || empireNeed())) {
         const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
         const roleOrder = [...new Set([...priority, ...Object.keys(roleTargets)])]
-          .filter((r) => !['DE', 'TP', 'APD'].includes(r)) // PBは本土建造例外艦のみ後段で絞る
+          .filter((r) => !['DE', 'APD'].includes(r)) // TPは本土建造・供与艦（Empire船・LCI）のみ後段で絞る
           .sort((a, b) => ((roleTargets[b] ?? 2) - (roleCounts[b] || 0) + Math.max(0, 6 - priority.indexOf(b)) * 0.1)
             - ((roleTargets[a] ?? 2) - (roleCounts[a] || 0) + Math.max(0, 6 - priority.indexOf(a)) * 0.1));
         let chosen = null;
-        for (const role of roleOrder) {
+        if (empireNeed()) {
+          if (!ukOffmapAffordable(strategicState, 'ship', empireEntry)) break;
+          chosen = empireEntry;
+        } else if (totalNow >= maxTotalShips) break;
+        for (const role of chosen ? [] : roleOrder) {
           if ((roleCounts[role] || 0) >= (roleTargets[role] ?? 2) && roleOrder.length > 1) continue;
           const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
           const matches = catalog.filter((c) => (shipApi.SHIP_CLASSES[c.classKey]?.role || c.role) === role
@@ -1130,7 +1207,7 @@
         const r = shipApi.SHIP_CLASSES[chosen.classKey]?.role;
         if (r) roleCounts[r] = (roleCounts[r] || 0) + 1;
       }
-      if (offmapOnly) return;
+      if (offmapOnly || totalNow >= maxTotalShips) return;
     }
     const localCatalog = side === 'UK'
       ? catalog.filter((c) => isUkLocalShipClass(c.classKey))
@@ -2194,8 +2271,21 @@
             feasible = feasible && eraYear >= INVASION_BALANCE.homelandMinYear && distStaging <= INVASION_BALANCE.homelandMaxStagingNm
               && maxEmbark >= defMen * INVASION_BALANCE.homelandRatio && lift.maxLiftMen >= defMen * INVASION_BALANCE.homelandFirstWaveRatio;
           }
+          // 小拠点の作戦価値: 現在の港/飛行場だけでなく、拡張余地（潜在上限）と
+          // 無守備で足場にできる点を数える。従来は港1・飛行場0・工業なしが
+          // value=2 で距離減点に埋もれ、島伝いの前進がほぼ選ばれなかった。
+          // ただし主要拠点の価値差（数百点）を覆すほどにはしない。
+          const terrainCap = { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[b.terrainSize] || 5;
+          const portCap = Math.min(b.maxPortLv || terrainCap, terrainCap);
+          const airCap = b.maxAirType && b.maxAirType !== 'airfield' ? (b.airbaseLv || 0)
+            : Math.min(b.maxAirbaseLv || terrainCap, terrainCap);
+          const expansionPotential = Math.min(4,
+            Math.max(0, portCap - (b.portLv || 0)) + Math.max(0, airCap - (b.airbaseLv || 0)));
+          const steppingStone = (b.portLv || 0) >= 1 && defMen < 100 ? 1.2 : 0;
+          const airfieldPotential = (b.airbaseLv || 0) === 0 && airCap >= 2 ? 0.8 : 0;
           const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
-            + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
+            + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0)
+            + expansionPotential * 0.7 + steppingStone + airfieldPotential;
           // 攻勢要請は方面内の目標の優先順位だけを傾ける（実行可否の条件は緩めない）
           // 方面は史実の作戦範囲に限る: タイはシャン州方面（ラシオ）のみで海上侵攻
           // ボーナスは付けず、満州国は対ソ国境拠点のみ。
@@ -2551,88 +2641,233 @@
     }
   }
 
+  // 小拠点（港1等）の補給・建設需要スコア（2026-12-20 小拠点利用）。
+  // 無守備・無航空・非交戦・無工事の拠点は需要0とし、空の島へ船を回さない。
+  // 需要がある小拠点は、弾薬・糧食不足に加えて港/飛行場拡張の資材不足も数える。
+  function aiFrontPortNeed(strategicState, base) {
+    if (!base || (base.portLv || 0) < 1 || base.riverPort || base.isPort === false) return 0;
+    // 敵・行軍中部隊と他陣営の工事は需要に数えない（占領直後・通過部隊で船を回さない）
+    const men = (Array.isArray(base.groundUnits) ? base.groundUnits : [])
+      .filter((u) => u && !u.marching && (u.owner === base.owner || base.accessOwner === u.owner
+        || global.SolomonHistorical?.isAlliedPair?.(u.owner, base.owner, strategicState)))
+      .reduce((a, u) => a + Math.max(0, Number.isFinite(Number(u.manpower)) ? Number(u.manpower) : 0), 0);
+    const aircraft = Object.values(base.airUnits && typeof base.airUnits === 'object' ? base.airUnits : {})
+      .reduce((a, v) => a + Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0), 0);
+    const battle = base.groundBattle?.active === true || base.groundBattle?.active === 1;
+    const construction = (Array.isArray(strategicState?.facilityQueue) ? strategicState.facilityQueue : [])
+      .some((q) => q && q.baseId === base.id && (!q.owner || q.owner === base.owner)
+        && (q.kind === 'baseExpansion' || q.kind === 'facility'));
+    if (!battle && men <= 0 && aircraft <= 0 && !construction) return 0;
+    let need = 0;
+    if (battle) need += 600;
+    need += Math.max(0, 360 - (base.ammo || 0)) + Math.max(0, 420 - (base.food || 0));
+    const canExpand = (base.portLv || 0) < (base.maxPortLv || base.portLv || 0)
+      || (base.airbaseLv || 0) < (base.maxAirbaseLv || base.airbaseLv || 0);
+    if (canExpand && (base.portLv || 0) <= 2) {
+      need += Math.max(0, 260 - (base.cement || 0)) * 0.8 + Math.max(0, 180 - (base.iron || 0)) * 0.8; // 小規模拡張の現行費用
+    }
+    if (construction) need += 240;
+    // 需要の担い手が大きいほど優先する（小拠点でも守備・航空機があれば埋もれない）
+    need *= 1 + Math.min(1.5, men / 2000 + aircraft / 60);
+    return need;
+  }
+
   // AIの輸送船配備: 侵攻用に一定数を残し、余剰の待機輸送船を定期航路へ増強、
   // 航路がなければ前線への都度輸送（片道）か自軍港間の定期航路を新設する。
+  // 宛先は港1も対象にする（需要のある小拠点のみ。aiFrontPortNeed参照）。
   function runAiTransportAssignment(strategicState, side, atWar) {
     const tp = global.SolomonStrategicTransport, logi = getLogi();
     if (!tp?.listUnassignedTransportShips) return;
     const routes = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side && (ac.active || ac.suspended));
     const routeFleetIds = new Set(routes.map((ac) => ac.fleetId));
-    const unassignedCount = tp.listUnassignedTransportShips(strategicState, side)
-      .filter((w) => !w.pendingRouteId).length;
+    const routeDestIds = new Set(routes.flatMap((ac) => [ac.fromBaseId, ac.toBaseId]));
+    // 部隊・貨物を積んだ船は配備対象から外す（先頭1隻の失敗で全配備が止まる防止）
+    const shipFree = (fleetId) => {
+      const f = (strategicState.fleets || []).find((x) => x.id === fleetId);
+      return f && !(f.troopLoad || []).length
+        && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0);
+    };
+    let waiting = tp.listUnassignedTransportShips(strategicState, side)
+      .filter((w) => !w.pendingRouteId && shipFree(w.fleetId));
+    // 洋上の単艦輸送船団も配備対象にする（積出港へ向かって運航を始める）
+    const atSea = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP'
+      && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !(f.troopLoad || []).length
+      && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
+      && (f.fuel || 0) > 0
+      && (f.ships || []).filter((sh) => !sh.sunk).length === 1
+      && tp.isTransportShip?.((f.ships || []).find((sh) => !sh.sunk))
+      && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach || sh.repairJob || sh.refitJob));
     // 輸送船融通の要請中は予備を薄くして航路配備を増やす（最低1隻は残す）
     const allyShipTp = allyReq(strategicState, side, 'shipping');
-    const reserve = allyShipTp.option === 'transport'
+    // 需要の大きい小拠点（航路未整備）があるときは予備を1隻分だけ融通する
+    const needySmall = (strategicState.bases || []).filter((b) => b.owner === side
+      && b.isPort !== false && !b.riverPort
+      && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2 && !routeDestIds.has(b.id)
+      && aiFrontPortNeed(strategicState, b) > 320);
+    const reserve = Math.max(1, (allyShipTp.option === 'transport'
       ? Math.max(1, (atWar ? 3 : 2) - Math.round(allyShipTp.mag))
-      : (atWar ? 3 : 2); // 侵攻・上陸用に残す輸送船
-    if (unassignedCount <= reserve) return;
-    let waiting = tp.listUnassignedTransportShips(strategicState, side).filter((w) => !w.pendingRouteId);
+      : (atWar ? 3 : 2)) - (needySmall.length ? 1 : 0)); // 侵攻・上陸用に残す輸送船
+    if (waiting.length + atSea.length <= reserve) return;
     if (!waiting.length) {
-      // 洋上の単艦輸送船団も航路へ配備できる（積出港へ向かって運航を始める）
-      const atSea = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP'
-        && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !(f.troopLoad || []).length
-        && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
-        && (f.fuel || 0) > 0
-        && (f.ships || []).filter((sh) => !sh.sunk).length === 1
-        && tp.isTransportShip?.((f.ships || []).find((sh) => !sh.sunk))
-        && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach || sh.repairJob || sh.refitJob));
       if (!atSea.length) return;
       const f = atSea[0];
       const ship = (f.ships || []).find((sh) => !sh.sunk);
       const ports = (strategicState.bases || []).filter((b) => b.owner === side && b.isPort !== false
         && !b.riverPort && (b.portLv || 0) >= 2)
         .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon));
-      if (ports.length < 2) return;
+      if (!ports.length) return;
       waiting = [{ fleetId: f.id, shipName: ship.name, baseId: ports[0].id }];
     }
-    // 既存航路の寄港地で待機している船を増強配備する
-    for (const w of waiting) {
-      const matching = routes.filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId);
-      for (const route of matching) {
-        const r = tp.assignShipToConvoyRoute(strategicState, { fleetId: w.fleetId, shipName: w.shipName, routeId: route.id });
-        if (r.ok) return;
+    // 需要の大きい小拠点へ航路が無い間は、既存航路への増強より新規航路を優先する
+    // （主要港竣工船が主要港間航路へ吸収され続け、小拠点が永久に後回しになる防止）
+    if (!needySmall.length) {
+      for (const w of waiting) {
+        const matching = routes.filter((ac) => ac.fromBaseId === w.baseId || ac.toBaseId === w.baseId);
+        for (const route of matching) {
+          const r = tp.assignShipToConvoyRoute(strategicState, { fleetId: w.fleetId, shipName: w.shipName, routeId: route.id });
+          if (r.ok) return;
+        }
       }
     }
     // 寄港地が一致しない場合は航路数によらず新規航路を許可する（永久待機防止）
     const routeCap = 4 + (allyShipTp.option === 'transport' ? Math.round(2 * allyShipTp.mag) : 0);
-    if (routes.length >= routeCap) return;
-    const w = waiting[0];
-    const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
-    if (!fromBase) return;
-    const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.id !== fromBase.id
-      && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2);
-    if (!ownPorts.length) return;
-    const dist = (b) => logi.calcNauticalMiles(fromBase.lat, fromBase.lon, b.lat, b.lon);
-    // 戦時は補給の薄い前線港へ都度輸送（片道）、平時は主要港間の定期航路
-    const frontPort = atWar ? ownPorts.filter((b) => b.groundBattle?.active || (b.ammo || 0) < 300 || (b.food || 0) < 300)
-      .sort((a, b) => dist(a) - dist(b))[0] : null;
-    if (frontPort && dist(frontPort) <= 2500) {
-      tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
-        fromBaseId: fromBase.id, toBaseId: frontPort.id,
-        outboundResources: ['ammo', 'food', 'cement'], returnResources: [], oneWay: true });
-      return;
-    }
-    // 輸送船融通の要請中は、こちら側（プレイヤー国）の港への航路を優先する
-    const playerPorts = allyShipTp.option === 'transport'
-      ? (strategicState.bases || []).filter((b) => b.owner === (strategicState.playerSide || 'JP')
-        && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2
-        && dist(b) >= 300 && dist(b) <= 2500)
-        .sort((a, b) => dist(a) - dist(b))
-      : [];
-    const dest = playerPorts[0]
-      || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
-        .sort((a, b) => dist(a) - dist(b))[0];
-    if (dest) {
-      // 日本の港への航路は、相手国の産品を日本へ運ぶ向きにする
+    if (routes.length >= routeCap && !needySmall.length) return;
+    // 積出港は在庫のある主要港を優先し、空の港1小拠点から積み出さない・幽閉させない。
+    // 待機船は全件順に試し、1隻の失敗で止まらないようにする。
+    const originScore = (baseId) => {
+      const b = (strategicState.bases || []).find((x) => x.id === baseId);
+      if (!b) return -1;
+      const stock = (b.ammo || 0) + (b.food || 0) + (b.cement || 0) + (b.iron || 0);
+      return ((b.portLv || 0) >= 2 ? 100000 : 0) + stock;
+    };
+    const orderedWaiting = waiting.slice().sort((a, b) => originScore(b.baseId) - originScore(a.baseId));
+    for (const w of orderedWaiting) {
+      const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
+      if (!fromBase || originScore(w.baseId) <= 0) continue;
+      const ownPorts = (strategicState.bases || []).filter((b) => b.owner === side && b.id !== fromBase.id
+        && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 1);
+      if (!ownPorts.length) continue;
+      const dist = (b) => logi.calcNauticalMiles(fromBase.lat, fromBase.lon, b.lat, b.lon);
+      // 戦時は需要の大きい前線港（港1含む）へ都度輸送（片道）。距離で割り、
+      // 近い小拠点が遠い大拠点に常に負ける／空の島が最優先になる両極端を避ける。
+      // 既に航路のある宛先への重複作成はしない。
+      const frontPort = atWar ? ownPorts
+        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b), d: dist(b) }))
+        .filter((x) => x.need > 120 && x.d <= 2500 && !routeDestIds.has(x.b.id))
+        .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b : null;
+      if (frontPort) {
+        const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
+          fromBaseId: fromBase.id, toBaseId: frontPort.id,
+          outboundResources: ['ammo', 'food', 'cement', 'iron'], returnResources: [], oneWay: true });
+        if (r?.ok !== false) return;
+        continue;
+      }
+      // 輸送船融通の要請中は、こちら側（プレイヤー国）の港への航路を優先する
+      const playerPorts = allyShipTp.option === 'transport'
+        ? (strategicState.bases || []).filter((b) => b.owner === (strategicState.playerSide || 'JP')
+          && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2
+          && dist(b) >= 300 && dist(b) <= 2500)
+          .sort((a, b) => dist(a) - dist(b))
+        : [];
+      // 需要の大きい小拠点へは、主要港より先に定期航路を引いて建設資材・補給を
+      // 運ぶ。港1→2拡張は現地在庫だけでは資材が足りず、輸送が来なければ
+      // 着工できないため（平時の小拠点開発の足）。
+      const smallDest = ownPorts
+        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b), d: dist(b) }))
+        .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500 && x.need > 320
+          && !routeDestIds.has(x.b.id))
+        .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b;
+      const dest = playerPorts[0] || smallDest
+        || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
+          .sort((a, b) => dist(a) - dist(b))[0];
+      if (!dest) continue;
+      // 日本の港への航路は、相手国の産品を日本へ運ぶ向きにする。
+      // 小拠点宛の復路では糧食等を持ち帰らない（補給先から吸い出す逆転の防止）。
       const toPlayer = dest.owner === (strategicState.playerSide || 'JP');
       const outbound = toPlayer
         ? (side === 'TH' ? ['food'] : side === 'MAN' ? ['ironOre', 'coal', 'food'] : ['food', 'ironOre'])
-        : ['ammo', 'food', 'cement'];
-      const inbound = toPlayer ? ['ammo', 'cement'] : ['ironOre', 'crudeOil', 'food'];
-      tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
+        : ['ammo', 'food', 'cement', 'iron'];
+      const inbound = toPlayer ? ['ammo', 'cement']
+        : (dest.portLv || 0) <= 2 ? [] : ['ironOre', 'crudeOil', 'food'];
+      const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
         fromBaseId: fromBase.id, toBaseId: dest.id,
         outboundResources: outbound, returnResources: inbound, oneWay: false });
+      if (r?.ok !== false) return;
     }
+  }
+
+  // 徴用輸送船の確保（2026-12-20）: 輸送船を建造できない陣営でも、船腹から
+  // 転換して保有目標まで確保する。建造可能陣営も、工廠が無い・目標に大きく
+  // 足りない場合の補完として使う（造船側の目標判定と同じ数え方で二重確保を防ぐ）。
+  function runAiRequisition(strategicState, side, atWar) {
+    const econ = getEcon(), shipApi = global.SolomonShips;
+    if (!econ?.startRequisitionedTransport || !shipApi) return 0;
+    const transportRoles = ['LSV', 'APD', 'TP'];
+    const countTransport = () => (strategicState.fleets || []).filter((f) => f.owner === side)
+      .reduce((acc, f) => acc + (f.ships || [])
+        .filter((sh) => !sh.sunk && transportRoles.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role)).length, 0)
+      + (strategicState.buildQueue || []).filter((q) => q.owner === side
+        && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length
+      + (side === 'UK' ? (strategicState.ukOffmap?.queue || [])
+        .filter((q) => q.kind === 'ship'
+          && transportRoles.includes(shipApi.SHIP_CLASSES[q.classKey]?.role)).length : 0);
+    let desired = atWar ? (['US', 'UK', 'JP', 'SU'].includes(side) ? 6 : 4) : 3;
+    const allyShip = allyReq(strategicState, side, 'shipping');
+    if (allyShip.option === 'transport') desired += Math.round(3 * allyShip.mag);
+    // 英国は1940年以降、Empire型標準貨物船の新造枠を残すため徴用だけで
+    // 目標を埋めない（徴用船は速く安いので、放っておくと標準船が永遠に
+    // 発注されない。残りは本土枠の新造で埋まる）。
+    if (side === 'UK' && atWar && (strategicState.eraYear || 1935) >= 1940) {
+      desired = Math.max(3, desired - 2);
+    }
+    // 船腹を削り過ぎない下限: 初期船腹の25%を切る徴用はしない
+    // （貿易・前線補給が止まるほど船を軍へ回さない）。
+    const hist = global.SolomonHistorical;
+    const cargoNow = strategicState.historical?.shipping?.[side]?.cargo || 0;
+    const cargoFloor = (hist?.SHIPPING_BASE?.[side]?.cargo || 0) * 0.25;
+    const tonnage = hist?.requisitionedTransportSpec?.(side)?.tonnage;
+    if (!tonnage) return 0;
+    // 転換港は港湾Lvの高い自軍港を優先（主要港で艤装し、配備側が小拠点へ運ぶ）
+    const ports = (strategicState.bases || [])
+      .filter((b) => b.owner === side && b.isPort !== false && !b.riverPort && (b.portLv || 0) >= 2)
+      .sort((a, b) => (b.portLv || 0) - (a.portLv || 0));
+    let started = 0;
+    // 英国は開戦後、大型客船（徴用兵員輸送船）を優先して1隻確保する。
+    // 高速・大容量だが船腹15,000トンと生涯6隻の貴重船のため、
+    // 同時保有が無い場合だけ試み、失敗したら通常の徴用船へ進む。
+    const linerSpec = side === 'UK' && atWar && (strategicState.eraYear || 1935) >= 1939
+      ? hist?.requisitionedTransportSpec?.('UK', 'uk_hmt_liner_tp') : null;
+    const linerHeld = linerSpec ? (strategicState.fleets || []).filter((f) => f.owner === side)
+      .reduce((acc, f) => acc + (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === 'uk_hmt_liner_tp').length, 0)
+      + (strategicState.buildQueue || []).filter((q) => q.owner === side && q.classKey === 'uk_hmt_liner_tp').length : 0;
+    // 1回の輪番で最大2隻まで（船腹の急減と単艦艦隊の増殖を防ぐ）。
+    // 下限判定は実際に引き出した合計トン数で行う（客船15,000tの後に
+    // 通常船を続けると、隻数×通常トン数では過小評価になる）。
+    let spentTonnage = 0;
+    while (countTransport() < desired && started < 2) {
+      const tryLiner = Boolean(linerSpec && linerHeld + started === 0
+        && cargoNow - spentTonnage - linerSpec.tonnage >= cargoFloor);
+      if (!tryLiner && cargoNow - spentTonnage - tonnage < cargoFloor) break;
+      let done = false;
+      for (const port of ports) {
+        const r = econ.startRequisitionedTransport(strategicState, port, null,
+          tryLiner ? 'uk_hmt_liner_tp' : null);
+        if (r.ok) {
+          started++; done = true;
+          spentTonnage += tryLiner ? linerSpec.tonnage : tonnage;
+          break;
+        }
+      }
+      if (!done && tryLiner && cargoNow - spentTonnage - tonnage >= cargoFloor) {
+        // 客船が取れない（資材・乗員・上限）場合は通常船で埋める
+        for (const port of ports) {
+          const r = econ.startRequisitionedTransport(strategicState, port);
+          if (r.ok) { started++; done = true; spentTonnage += tonnage; break; }
+        }
+      }
+      if (!done) break;
+    }
+    return started;
   }
 
   function processStrategicAITurn(strategicState, logs = []) {
@@ -2677,6 +2912,8 @@
       // 動員前でも既存プールの配備は行う。発注は動員後（または交戦中）のみ。
       runAiMilitaryProduction(strategicState, side, atWar, isMobilizing);
       runAiAbstractProduction(strategicState, side, atWar, isMobilizing);
+      // 徴用は配備の直前（抽象生産で増えた船腹を即座に削らない順序）
+      if (isMobilizing || alliedWithPlayer) runAiRequisition(strategicState, side, atWar);
       runAiTransportAssignment(strategicState, side, atWar);
       if (industryActive) {
         runAiIndustry(strategicState, side, eraYear, logs);
@@ -2693,7 +2930,7 @@
 
   global.SolomonStrategicAI = {
     processStrategicAITurn,
-    runAiAbstractProduction, runAiTransportAssignment,
+    runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed,
     runImportedReplenishment,
     importSupplyFactor,
     runAiInvasion,

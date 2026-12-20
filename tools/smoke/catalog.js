@@ -415,9 +415,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が391/408/363（長鯨統合・大和型3時期化・扶桑型対空強化後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が406/408/363（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件追加後）',
       added.length === 399
-      && Object.keys(ships.SHIP_CLASSES).length === 391
+      && Object.keys(ships.SHIP_CLASSES).length === 406
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 363,
       `added=${added.length}`);
@@ -2906,8 +2906,8 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏・英印: 艦艇UK65・NL21・FR17、航空機UK55・NL25・FR20、陸上UK53・NL25・FR21',
-    byOwner(ships.SHIP_CLASSES, 'UK') === 65 && byOwner(ships.SHIP_CLASSES, 'NL') === 21 && byOwner(ships.SHIP_CLASSES, 'FR') === 17
+  check('英蘭仏・英印: 艦艇UK68・NL22・FR18（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK53・NL25・FR21',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 68 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 18
     && byOwner(air, 'UK') === 55 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
     && byOwner(groundAll, 'UK') === 53 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
@@ -4095,7 +4095,7 @@ try {
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
     && sumOwner('CN', (b) => b.prodPerTurn.cement) === 593 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
     && sumOwner('CN', (b) => b.population) === 1720 && sumOwner('JP', (b) => b.population) === 1885
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 638);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
     && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
@@ -4290,7 +4290,7 @@ try {
     && sumOwner('AU', (b) => b.prodPerTurn.food) === 2619 && sumOwner('AU', (b) => b.prodPerTurn.water) === 2340
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 885 && sumOwner('NL', (b) => b.prodPerTurn.water) === 830
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 295 && sumOwner('FR', (b) => b.prodPerTurn.water) === 275
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 638);
   check('拠点拡充S3: 海路・陸路の分割と旧直通の廃止',
     byId.get('attu').routes.some((r) => r.to === 'kiska') && byId.get('kiska').routes.some((r) => r.to === 'adak')
     && byId.get('adak').routes.some((r) => r.to === 'dutch_harbor') && !byId.get('attu').routes.some((r) => r.to === 'dutch_harbor')
@@ -4361,7 +4361,7 @@ try {
     Object.keys(NEW8).forEach((id) => { stS.bases.find((b) => b.id === id).owner = 'JP'; });
     const after = globalThis.SolomonHistorical.strategicScore(stS, 'JP');
     check('拠点拡充S3: 日本初期スコア不変・全8件占領時の増分は拠点分+8',
-      before.total === 639 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
+      before.total === 638 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
       `before=${before.total} after=${after.total}`);
   }
   {
@@ -4494,7 +4494,7 @@ try {
     && dili.short === 'ディリ' && dili.name.includes('ポルトガル領ティモール')
     && !Object.values(dili.industry).some((v) => v > 0)
     && st.bases.filter((b) => b.owner === 'NEUTRAL').length === 4
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 638);
   check('ディリ: クパン・ダーウィン・アンボンと海路接続しラベル近接は152nm級',
     ['kupang', 'darwin', 'ambon'].every((id) => dili.routes.some((r) => r.to === id)
       && byId.get(id).routes.some((r) => r.to === 'dili'))
@@ -4711,7 +4711,7 @@ try {
     && !Object.values(kolo.industry).some((v) => v > 0)
     && kolo.prodPerTurn.food === 8 && kolo.prodPerTurn.water === 8
     && kolo.prodPerTurn.cement === 0 && kolo.prodPerTurn.fuel === 0
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 638);
   const dist = (a, b) => globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
   const ng = byId.get('new_georgia'), vella = byId.get('vella_lavella');
   check('コロンバンガラ: ニュージョージア・ベララベラと海路接続し直通は分割廃止される',

@@ -965,7 +965,7 @@
     const speedKt = mode === 'eco' ? ecoKt : mode === 'max' ? maxKt : cruiseKt;
     const isSubmerged = fleet?.type === 'SS' && fleet?.subDepth !== 'surface';
     const mul = isSubmerged ? 0.15 : (mode === 'eco' ? (fleet?.ecoFuelMultiplier || 0.55) : mode === 'max' ? (fleet?.maxFuelMultiplier || 1.8) : 1.0);
-    return { mode, speedKt, ecoKt, cruiseKt, maxKt, summary, formation: form, fuelPerHour: (fleet?.baseFuelPerHour || 18) * mul * (fleet?.type === 'SS' ? 1.0 : (form.fuelMul || 1.0)), modeLabel: mode === 'eco' ? '経済航行' : mode === 'max' ? '最大船速' : '通常航行' };
+    return { mode, speedKt, ecoKt, cruiseKt, maxKt, summary, formation: form, fuelPerHour: (fleet?.baseFuelPerHour || 18) * mul * (fleet?.type === 'SS' ? 1.0 : (form.fuelMul || 1.0)) * (Number.isFinite(summary?.fuelUseMul) ? summary.fuelUseMul : 1), modeLabel: mode === 'eco' ? '経済航行' : mode === 'max' ? '最大船速' : '通常航行' };
   }
 
   const getEraMaxShips = (eraYear = 1942, isSubFleet = false, factionState = null) => isSubFleet ? (factionState?.doctrine?.maxSubmarines || 1) : (global.SolomonShips?.FLEET_SIZE_RULES?.eraLimits?.[eraYear] || 20);
@@ -1248,7 +1248,152 @@
     });
     return st;
   }
+  // 国別徴用輸送船（2026-12-20）の旧セーブ移行。旧汎用艦級
+  // requisitioned_tp は全陣営共通だったため、所有陣営が分かる容器
+  // （艦隊・沈没記録・建造キュー・上限台帳・作戦報告）では所有者で
+  // 国別艦級へ変換する。識別図譜だけではどの国の船を見たか分からない
+  // ため、状態内に残る旧汎用船の所有者が1陣営だけの場合に限りその
+  // 国別艦級へ引き継ぎ、特定できない場合は古い識別記録を落とす
+  // （全13陣営へ複写すると、見ていない国の諸元まで筒抜けになる）。
+  // 建造中ジョブの支払い済み船腹（旧仕様6,000トン）は記録どおり残し、
+  // 取消時に全額戻せるようにする。冪等。
+  function migrateNationalRequisitionedTransports(st) {
+    if (!migObject(st)) return st;
+    const defs = global.SolomonShips?.REQUISITIONED_TRANSPORT_DEFS || {};
+    const keyFor = (owner) => defs[owner]?.classKey || null;
+    const OLD_KEY = 'requisitioned_tp';
+    const baseOwnerById = new Map(migArray(st.bases)
+      .filter((b) => migObject(b) && b.id).map((b) => [b.id, b.owner]));
+    // 識別図譜の引き継ぎ先判定用に、変換前の所有者を集める
+    const intelOwners = new Set();
+    const noteOwner = (owner, classKey) => {
+      if (classKey === OLD_KEY && keyFor(owner)) intelOwners.add(owner);
+    };
+    migEachShip(st, (sh, owner) => noteOwner(owner, sh.classKey));
+    const fleetOwnerById = new Map();
+    const noteFleetOwner = (f) => { if (migObject(f) && f.id) fleetOwnerById.set(f.id, f.owner); };
+    migArray(st.fleets).forEach(noteFleetOwner);
+    migArray(st.withdrawnFleets).forEach(noteFleetOwner);
+    migArray(st.pendingReinforcements).forEach((r) => noteFleetOwner(migObject(r)?.fleet));
+    migArray(st.sunkShipRecords).forEach((r) => noteOwner(
+      migObject(r)?.owner || fleetOwnerById.get(migObject(r)?.fleetId),
+      migObject(migObject(r)?.ship)?.classKey));
+    migArray(st.buildQueue).forEach((q) => {
+      if (migObject(q) && q.kind === 'requisition') {
+        noteOwner(q.owner || baseOwnerById.get(q.baseId), q.classKey);
+      }
+    });
+    Object.entries(migObject(migObject(st.beforeSnapshot)?.ships) || {})
+      .forEach(([origKey, v]) => {
+        if (migObject(v)) noteOwner(v.owner || String(origKey).split('|')[0], v.classKey);
+      });
+
+    // 所有者が特定できない旧汎用船は、未知艦級として駆逐艦相当に
+    // 化けないよう除去する（通常セーブでは艦隊所有者が必ずある）。
+    const pruneUnknownOwnerShips = (fleet) => {
+      if (!migObject(fleet) || !Array.isArray(fleet.ships)) return;
+      fleet.ships = fleet.ships.filter((sh) => !(migObject(sh)
+        && sh.classKey === OLD_KEY && !keyFor(fleet.owner)));
+    };
+    migArray(st.fleets).forEach(pruneUnknownOwnerShips);
+    migArray(st.withdrawnFleets).forEach(pruneUnknownOwnerShips);
+    migArray(st.pendingReinforcements).forEach((r) => pruneUnknownOwnerShips(migObject(r)?.fleet));
+    migEachShip(st, (sh, owner) => {
+      if (sh.classKey !== OLD_KEY) return;
+      const toKey = keyFor(owner);
+      if (!toKey) return;
+      sh.classKey = toKey;
+      migRelabelParts(sh, toKey);
+    });
+    if (Array.isArray(st.sunkShipRecords)) {
+      st.sunkShipRecords = st.sunkShipRecords.filter((r) => {
+        const ship = migObject(migObject(r)?.ship);
+        if (!ship || ship.classKey !== OLD_KEY) return true;
+        const owner = migObject(r)?.owner || fleetOwnerById.get(migObject(r)?.fleetId);
+        const toKey = keyFor(owner);
+        if (!toKey) return false;
+        r.owner = owner;
+        ship.classKey = toKey;
+        return true;
+      });
+    }
+    if (Array.isArray(st.buildQueue)) {
+      st.buildQueue = st.buildQueue.filter((q) => {
+        if (!migObject(q) || q.classKey !== OLD_KEY) return true;
+        const owner = q.owner || baseOwnerById.get(q.baseId);
+        const toKey = q.kind === 'requisition' ? keyFor(owner) : null;
+        if (!toKey) return false;
+        q.owner = owner;
+        q.classKey = toKey;
+        return true;
+      });
+    }
+    // 英国本土枠は新造艦の回航枠であり、徴用船の入る経路はない。
+    // 旧汎用キーを英国艦級へ変換すると、船腹引き出しなしに到着する
+    // ジョブとして妥当化してしまうため、本土枠内の旧キーは除去する。
+    const ukOffmap = migObject(st.ukOffmap);
+    if (ukOffmap && Array.isArray(ukOffmap.queue)) {
+      ukOffmap.queue = ukOffmap.queue.filter((q) => !(migObject(q) && q.classKey === OLD_KEY));
+    }
+    const ledger = migObject(st.limitedUnitLedger);
+    if (ledger) {
+      const finite = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+      Object.entries(ledger).forEach(([side, sideLedger]) => {
+        if (!migObject(sideLedger)) return;
+        const toKey = keyFor(side);
+        const ok = `ship:${OLD_KEY}`;
+        if (!Object.prototype.hasOwnProperty.call(sideLedger, ok)) return;
+        if (!toKey) { delete sideLedger[ok]; return; }
+        const nk = `ship:${toKey}`;
+        sideLedger[nk] = finite(sideLedger[nk]) + finite(sideLedger[ok]);
+        delete sideLedger[ok];
+      });
+    }
+    const intelCatalog = migObject(st.intelCatalog);
+    if (intelCatalog) {
+      const onlyOwner = intelOwners.size === 1 ? [...intelOwners][0] : null;
+      const toKey = onlyOwner ? keyFor(onlyOwner) : null;
+      Object.values(intelCatalog).forEach((obs) => {
+        const ships = migObject(migObject(obs)?.ships);
+        if (!ships || !(OLD_KEY in ships)) return;
+        if (toKey) {
+          const oldV = migObject(ships[OLD_KEY]) || {}, cur = migObject(ships[toKey]) || { lv: 0, notes: [] };
+          ships[toKey] = {
+            lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
+            notes: Array.from(new Set([...migArray(cur.notes), ...migArray(oldV.notes)]))
+          };
+        }
+        delete ships[OLD_KEY];
+      });
+    }
+    const snapShips = migObject(st.beforeSnapshot)?.ships;
+    if (migObject(snapShips)) {
+      const rebuilt = {}, counts = {};
+      Object.entries(snapShips).forEach(([origKey, v]) => {
+        if (!migObject(v) || typeof v.name !== 'string') {
+          rebuilt[origKey] = v;
+          return;
+        }
+        if (v.classKey === OLD_KEY) {
+          const owner = keyFor(v.owner) ? v.owner : String(origKey).split('|')[0];
+          if (!keyFor(owner)) return; // 所有者不明の旧記録は沈没誤判定を避けて落とす
+          v.owner = owner;
+          v.classKey = keyFor(owner);
+        }
+        if (typeof v.owner !== 'string') {
+          rebuilt[origKey] = v;
+          return;
+        }
+        const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
+        const occ = counts[base] || 0; counts[base] = occ + 1;
+        rebuilt[`${base}|${occ}`] = v;
+      });
+      st.beforeSnapshot.ships = rebuilt;
+    }
+    return st;
+  }
   function migrateRemovedShipClasses(st) {
+    migrateNationalRequisitionedTransports(st);
     migrateYamatoArmamentStages(st);
     migrateFusoAaStage(st);
     migrateLateAaMods(st);
@@ -1330,6 +1475,17 @@
     return st;
   }
   function createBattleState(options = {}) {
+    // 旧ハンドオフの廃止艦級は、艦隊複製時の区画生成より前に移行する。
+    // 先に複製すると、未知艦級として駆逐艦layoutの区画が作られてしまう。
+    if (migObject(options)) {
+      options = { ...options };
+      ['fleets', 'withdrawnFleets', 'pendingReinforcements', 'sunkShipRecords',
+        'beforeSnapshot', 'intelCatalog', 'buildQueue', 'ukOffmap',
+        'limitedUnitLedger', 'bases', 'historical'].forEach((k) => {
+        if (options[k] !== undefined) options[k] = JSON.parse(JSON.stringify(options[k]));
+      });
+      migrateRemovedShipClasses(options);
+    }
     const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     global.SolomonShips?.setEraYear?.(eraYear);
     const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();

@@ -936,8 +936,12 @@
         // 全体歴史考証（2026-12-20）: 改装形態の新造は史実隻数を天井にする
         ['ise_hybrid_bb',2],['mogami_aviation_ca',1],['maya_aa_ca',1],['kitakami_torpedo_cl',2],
         ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
-        ['ninghai_cl',2],['ao_high_speed',8]]
-        .map(([k,total]) => [k, { total, mode: 'lifetime' }])])
+        ['ninghai_cl',2],['ao_high_speed',8],
+        // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
+        // グレン級は史実4隻が生涯上限。デール級は東洋配分の同時保有上限。
+        ['uk_hmt_liner_tp',6],['uk_glen_lsi',4]]
+        .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
+      ['uk_dale_tanker', { total: 4, mode: 'holding' }]])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
   // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
@@ -1019,8 +1023,28 @@
     if (!Number.isFinite(cur) || cur < 0) {
       // 旧セーブ移行・初期配備の種付け: 納入済み保有（キュー除く）を累計の初期値とする。
       // キュー分は納入時commitで加算されるため、ここで数えると二重計上になる。
-      // 過去の損失分は復元できないため過小になるが、超過分は消さず新規だけ止める。
-      st.limitedUnitLedger[side][lk] = countLimitedHoldings(st, side, kind, key, false);
+      // 艦艇は沈没艦・沈没記録も含める（含めないと上限新設艦級の旧セーブで
+      // 沈んだ分だけ生涯枠が復活する）。艦隊内残存と沈没記録の重複は除く。
+      let seeded = countLimitedHoldings(st, side, kind, key, false);
+      if (kind === 'ship') {
+        const keys = limitedKeysOf(kind, key);
+        const seenSunk = new Set();
+        (st.fleets || []).forEach((f) => {
+          if (f.owner !== side) return;
+          (f.ships || []).forEach((sh) => {
+            if (sh?.sunk && keys.includes(sh.classKey)) {
+              const id = `${f.id}|${sh.name}|${sh.classKey}`;
+              if (!seenSunk.has(id)) { seenSunk.add(id); seeded += 1; }
+            }
+          });
+        });
+        (st.sunkShipRecords || []).forEach((r) => {
+          if (r?.owner !== side || !keys.includes(r?.ship?.classKey)) return;
+          const id = `${r.fleetId || ''}|${r.ship?.name}|${r.ship?.classKey}`;
+          if (!seenSunk.has(id)) { seenSunk.add(id); seeded += 1; }
+        });
+      }
+      st.limitedUnitLedger[side][lk] = seeded;
     } else {
       st.limitedUnitLedger[side][lk] = Math.floor(cur);
     }
