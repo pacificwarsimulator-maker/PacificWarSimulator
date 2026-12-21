@@ -1120,8 +1120,17 @@ module.exports = async (ctx) => {
       modalsSrc.includes('heldDecisions') && modalsSrc.includes('decisionCount = pendingCount + heldCount')
       && (modalsSrc.match(/renderFactionModal\(ctxObj\); ctxObj\.updateAll/g) || []).length >= 5);
     check('UI横画面監査: バッジは絶対配置でボタン幅が変わらず、stickyは見出しの下に収まる',
-      css.includes('.hdr-badge { position: absolute;') && css.includes('.base-primary-actions { position: sticky; top: 30px;')
+      css.includes('.hdr-badge { position: absolute;')
       && css.includes('.cat-sticky-nav { position: sticky; top: 50px;'));
+    // 実機指摘 2026-12-21: 主要操作の入れ子スクローラがスワイプを吸い、左パネルが横にも揺れた
+    check('UI実機指摘: 主要操作は入れ子スクローラでなく、左右パネルは縦スクロールのみ',
+      !/\.base-primary-actions \{[^}]*position: sticky/.test(css)
+      && !/\.base-primary-actions \{[^}]*overflow-y: auto/.test(css)
+      && css.includes('.side-panel { background: #0a1929;')
+      && /\.side-panel \{[^}]*overflow-x: hidden; overflow-y: auto;[^}]*touch-action: pan-y;/.test(css)
+      && /#strat-todo \{[^}]*overflow-x: hidden;[^}]*touch-action: pan-y;/.test(css)
+      && /#strat-log \{[^}]*overflow-x: hidden;[^}]*touch-action: pan-y;/.test(css)
+      && css.includes('.res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }'));
     const anzanHtml = selectStrat('base', 'anzan');
     check('UI横画面監査: 主要操作が空の同盟拠点では空の追随バーを出さない',
       !anzanHtml.includes('class="base-primary-actions"'), anzanHtml.slice(0, 300));

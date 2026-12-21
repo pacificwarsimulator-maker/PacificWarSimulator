@@ -1,5 +1,5 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; height: 100svh; overflow: hidden; }
 
 /* === 共通ヘッダー === */
 header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px calc(6px + env(safe-area-inset-right)) 4px calc(6px + env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: center; gap: 5px; font-size: 11px; flex-shrink: 0; }
@@ -55,7 +55,7 @@ canvas:active { cursor: grabbing; }
 .collapsed { display: none !important; }
 
 /* === サイドパネル共通 === */
-.side-panel { background: #0a1929; border-top: 1px solid #1d4263; padding: 6px 8px; font-size: 11px; line-height: 1.4; overflow-y: auto; }
+.side-panel { background: #0a1929; border-top: 1px solid #1d4263; padding: 6px 8px; font-size: 11px; line-height: 1.4; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; overflow-anchor: none; }
 @media (orientation: portrait) { .side-panel { max-height: 33dvh; flex-shrink: 0; } }
 @media (orientation: landscape) {
   #workspace, #main-workspace { flex-direction: row; }
@@ -93,7 +93,7 @@ canvas:active { cursor: grabbing; }
 /* === 共通モーダル枠 === */
 .modal-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(2, 8, 16, 0.88); display: none; align-items: center; justify-content: center; padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));}
 .modal-backdrop.open { display: flex; }
-.modal-card { overflow-wrap: break-word; width: 100%; max-width: 860px; max-height: 94dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px 12px; font-size: 11px; }
+.modal-card { overflow-wrap: break-word; width: 100%; max-width: 860px; max-height: 94dvh; overflow-x: hidden; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 10px 12px; font-size: 11px; }
 .modal-card.tree-modal-wide { max-width: 96vw; height: 95dvh; display: flex; flex-direction: column; overflow: hidden;}
 .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding: 4px 0 6px; margin-bottom: 6px; flex-shrink: 0; position: sticky; top: -10px; background: #0b1d30; z-index: 3; }
 .close-btn, .close-modal-btn { background: #1b3b5c; border: 1px solid #5cc8ff; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold; cursor: pointer; flex-shrink: 0; touch-action: manipulation; }
@@ -132,7 +132,7 @@ canvas:active { cursor: grabbing; }
 .hoi-node-desc { font-size: 9px; color: #9bc5e8; margin-bottom: 4px; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hoi-node-foot { margin-top: auto; }
 
-.hoi-inspector { flex: 0 1 auto; margin-top: 6px; background: rgba(6, 17, 30, 0.96); border: 1px solid #356d9c; border-radius: 6px; padding: 7px 10px; font-size: 10.5px; line-height: 1.42; flex-shrink: 0; max-height: 28dvh; overflow-y: auto; }
+.hoi-inspector { flex: 0 1 auto; margin-top: 6px; background: rgba(6, 17, 30, 0.96); border: 1px solid #356d9c; border-radius: 6px; padding: 7px 10px; font-size: 10.5px; line-height: 1.42; flex-shrink: 0; max-height: 28dvh; overflow-x: hidden; overflow-y: auto; }
 .hoi-insp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(53, 109, 156, 0.45); padding-bottom: 4px; margin-bottom: 5px; }
 .hoi-insp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; }
 @media (max-width: 720px) { .hoi-insp-grid { grid-template-columns: 1fr; } }
@@ -149,7 +149,7 @@ canvas:active { cursor: grabbing; }
 /* === スタートメニュー画面 === */
 #start-screen { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 25%, #0e2c4a 0%, #050f1a 70%, #02070d 100%); display: flex; align-items: center; justify-content: center; padding: 12px; overflow-y: auto; }
 #start-screen.hidden { display: none; }
-.start-card { width: 100%; max-width: 680px; max-height: 94dvh; overflow-y: auto; background: rgba(9, 24, 40, 0.95); border: 1px solid #3c78ab; border-radius: 10px; padding: 16px 18px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85); }
+.start-card { width: 100%; max-width: 680px; max-height: 94dvh; overflow-x: hidden; overflow-y: auto; background: rgba(9, 24, 40, 0.95); border: 1px solid #3c78ab; border-radius: 10px; padding: 16px 18px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85); }
 .start-hero { text-align: center; border-bottom: 1px solid #1f486e; padding-bottom: 10px; margin-bottom: 12px; }
 .start-title { font-size: 22px; font-weight: bold; color: #5cc8ff; letter-spacing: 0.8px; }
 .start-sub { font-size: 11px; color: #9bc5e8; margin-top: 3px; }
@@ -215,7 +215,7 @@ canvas:active { cursor: grabbing; }
 .log-filter-btn.active { background: #174978; border-color: #5cc8ff; color: #fff; }
 .log-expand-btn { background: #102a44; border: 1px solid #356d9c; color: #bfe0ff; border-radius: 3px; padding: 1px 5px; font-size: 9.5px; font-weight: bold; touch-action: manipulation; }
 
-#log-box, #log-modal-list { background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 5px; font-size: 10.5px; line-height: 1.4; overflow-y: auto; color: #b5cde3; }
+#log-box, #log-modal-list { background: #04090f; border: 1px solid rgba(43, 91, 132, 0.5); border-radius: 4px; padding: 4px 5px; font-size: 10.5px; line-height: 1.4; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; color: #b5cde3; }
 #log-box { flex: 1; min-height: 54px; }
 #log-modal-list { max-height: 70dvh; font-size: 11.5px; line-height: 1.48; }
 
@@ -250,7 +250,7 @@ canvas:active { cursor: grabbing; }
 .mode-btn.danger { flex: 0.72; background: #331419; border-color: #a8323e; color: #ffccc7; }
 .mode-btn:disabled { opacity: 0.38; }
 
-.ship-modal-card { width: 100%; max-width: 680px; max-height: 92dvh; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 0 10px 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); font-size: 11px; }
+.ship-modal-card { width: 100%; max-width: 680px; max-height: 92dvh; overflow-x: hidden; overflow-y: auto; background: #0b1d30; border: 1px solid #3c78ab; border-radius: 8px; padding: 0 10px 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); font-size: 11px; }
 .ship-modal-header { position: sticky; top: 0; z-index: 8; background: #0b1d30; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #254e73; padding: 9px 0 7px; margin-bottom: 8px; gap: 6px; }
 .hull-diagram { background: linear-gradient(180deg, #07192b 0%, #09243d 58%, #04101c 58%, #030b14 100%); border: 1px solid #1e4366; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
 .diagram-axis { display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; color: #8fb7d9; margin-bottom: 4px; }
@@ -381,9 +381,9 @@ canvas:active { cursor: grabbing; }
 .wiki-chip { padding: 4px 8px; border-radius: 999px; border: 1px solid #2b5b84; background: #0d2238; color: #b8d5ef; font-size: 10.5px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .wiki-chip.active { background: #174978; border-color: #ffd166; color: #fff3c4; }
 .wiki-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px 1fr; gap: 8px; }
-.wiki-toc { overflow-y: auto; min-height: 0; border: 1px solid #1e4366; border-radius: 6px; padding: 5px; background: rgba(6,17,30,0.85); }
+.wiki-toc { overflow-x: hidden; overflow-y: auto; min-height: 0; border: 1px solid #1e4366; border-radius: 6px; padding: 5px; background: rgba(6,17,30,0.85); }
 .wiki-toc-item { display: block; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px dashed rgba(64,126,178,0.3); color: #b8d5ef; font-size: 10.5px; line-height: 1.35; padding: 5px 3px; cursor: pointer; }
-.wiki-body { position: relative; overflow-y: auto; min-height: 0; padding-right: 2px; }
+.wiki-body { position: relative; overflow-x: hidden; overflow-y: auto; min-height: 0; padding-right: 2px; }
 .wiki-entry { border: 1px solid #1e4366; border-radius: 6px; padding: 8px 10px; margin-bottom: 7px; background: rgba(6,17,30,0.85); scroll-margin-top: 4px; }
 .wiki-entry h3 { margin: 0 0 5px; font-size: 13px; color: #fff3c4; }
 .wiki-entry-cat { margin-left: 7px; font-size: 9.5px; color: #7dd3fc; font-weight: normal; }
@@ -440,8 +440,8 @@ canvas:active { cursor: grabbing; }
   /* 右パネル: 「今やるべきこと」が長くても参謀報告ログへ常時到達できるよう上下で分けてスクロールする */
   #workspace #right-panel { display: flex; flex-direction: column; overflow: hidden; }
   #workspace #right-panel .panel-title { flex-shrink: 0; }
-  #strat-todo { flex: 0 1 auto; min-height: 0; max-height: 58%; overflow-y: auto; overscroll-behavior: contain; }
-  #strat-log { flex: 1 1 auto; min-height: 64px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid rgba(43, 91, 132, 0.55); margin-top: 4px; }
+  #strat-todo { flex: 0 1 auto; min-height: 0; max-height: 58%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; }
+  #strat-log { flex: 1 1 auto; min-height: 64px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; border-top: 1px solid rgba(43, 91, 132, 0.55); margin-top: 4px; }
 }
 .unit-card-note { font-size: 10px; color: #8fb7d9; margin-top: 3px; line-height: 1.4; overflow-wrap: break-word; }
 /* 横画面総点検: セーフエリア（ノッチ側パネル・スタート画面） */
@@ -469,8 +469,9 @@ canvas:active { cursor: grabbing; }
 .wiki-toc-item { min-height: 30px; padding: 7px 3px; }
 @media (max-height: 500px) { .hoi-subbar .chip { min-height: 30px; } }
 
-/* 横画面残課題: 拠点の主要操作を駐留一覧より前へ出し、スクロール中も上部に留める */
-.base-primary-actions { position: sticky; top: 30px; z-index: 3; max-height: 46%; overflow-y: auto; overscroll-behavior: contain; margin-top: 5px; padding: 5px 6px; border: 1px solid #2b5b84; border-radius: 5px; background: rgba(8, 24, 40, 0.97); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
+/* 拠点の主要操作は駐留一覧より前に出す。sticky＋内部スクロールにすると入れ子スクローラが
+   スワイプを吸って左パネル自体が動かなくなる（実機指摘 2026-12-21）ため通常フローに置く */
+.base-primary-actions { margin-top: 5px; padding: 5px 6px; border: 1px solid #2b5b84; border-radius: 5px; background: rgba(8, 24, 40, 0.97); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
 .base-secondary-actions { margin-top: 6px; padding-top: 5px; border-top: 1px dashed rgba(64, 126, 178, 0.4); }
 .base-actions-title { font-size: 10px; font-weight: bold; color: #7dd3fc; }
 .base-primary-actions .chip-row, .base-secondary-actions .chip-row { margin-top: 3px; }
@@ -508,3 +509,16 @@ canvas:active { cursor: grabbing; }
   .todo-item-title { font-size: 10.5px; }
   .chip { padding: 6px 6px; }
 }
+
+/* 実機指摘 2026-12-21: 左パネルの横はみ出しを断つ。
+   overflow-x:hiddenだけでは右端が切れて読めないため、内側の最小幅を外して折り返させる */
+.side-panel .box, #strat-detail, #strat-todo, #strat-log { max-width: 100%; min-width: 0; }
+.side-panel img, .side-panel svg { max-width: 100%; }
+.res-tabs { min-width: 0; }
+.res-tab { min-width: 0; overflow-wrap: anywhere; }
+.res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.res-cell { min-width: 0; }
+.res-cell > span { white-space: normal; overflow-wrap: anywhere; }
+.base-facts { grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); }
+.ind-badge-row { grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); }
+.base-primary-actions .chip { min-width: 0; overflow-wrap: anywhere; }
