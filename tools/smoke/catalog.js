@@ -1163,6 +1163,7 @@ try {
   const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
     clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
     arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
     fillText: (t) => texts.push(String(t)) };
   const drawAt = (scale, month, lat, lon) => {
@@ -1291,6 +1292,7 @@ try {
     stroke() { calls.push(['stroke', this.strokeStyle]); }, fill() { calls.push(['fill', this.fillStyle]); },
     clearRect() {}, fillRect(x, y, w2, h2) { calls.push(['fillRect', x, y, w2, h2]); }, strokeRect() {},
     setLineDash() {}, clip(path) { calls.push(['clip', path ? 'path' : 'NOARG']); }, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
     arc(x, y, r) { calls.push(['arc', x, y, r]); }, ellipse(x, y, rx, ry) { calls.push(['ellipse', x, y, rx, ry]); },
     rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
     fillText(t, x, y) { calls.push(['fillText', String(t), x, y, this.fillStyle]); } };
@@ -4730,6 +4732,7 @@ try {
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
       save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
       arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 9.5 }), // 実フォント相当（監査: 8px固定は実幅より狭く脱落を見逃す）
       fillText: (t) => texts.push(String(t)) };
     const drawAt = (scale, w, h) => {
@@ -4958,6 +4961,7 @@ try {
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
       save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
       arc() {}, ellipse() {}, rect() {}, measureText(t) { const fs = parseFloat((/([\d.]+)px/.exec(this.font || '') || [])[1] || 9.5); return { width: [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? fs : fs * 0.55), 0) }; }, // 実フォント相当: 文字幅はフォントサイズ比例（tier3 8.5pxを過大評価しない）
       fillText: (t) => texts.push(String(t)) };
     const missingAt = (w, h) => st.bases.filter((b) => {

@@ -1,5 +1,5 @@
 // 地図描画ヘルパー共通部品（戦略マップ map/strategic-map.js / 戦術マップ map/solomon-map.js 共用）
-// ラベル配置・ピルバッジ・海岸線ポリゴン展開を一本化する。
+// ラベル配置・ピルバッジ（戦術マップ）・ハロー文字（戦略マップ、B案質感刷新第2段階）・海岸線ポリゴン展開を一本化する。
 // 画面ごとの差異（ラベル余白、ヒット矩形記録、海岸線の分割数・振幅・ハッシュ）は
 // bounds / onPlaced / profile パラメータで吸収し、描画結果は従来と同一に保つ。
 (function (global) {
@@ -35,7 +35,39 @@
     return rect;
   }
 
-  // 背景付きラベル。配置できたら true。onPlaced(rect) でヒット矩形等を記録できる。
+  // ハロー文字: 暗い縁取り（strokeText）を下に敷いてから文字を塗る。背景のピルは描かない。
+  // font は呼び出し側で設定済みであること。縁取り幅は文字サイズに比例させる。
+  function fillHaloText(ctx, text, x, y, fillStyle, haloStyle = 'rgba(3,14,24,0.92)') {
+    const size = parseFloat((/([\d.]+)px/.exec(ctx.font || '') || [])[1]) || 9.5;
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.miterLimit = 2;
+    ctx.strokeStyle = haloStyle;
+    ctx.lineWidth = Math.max(2.4, Math.min(3.8, size * 0.36));
+    if (typeof ctx.strokeText === 'function') ctx.strokeText(text, x, y); // 実Canvasには常にある。記録型ctx等では縁取りだけ省略
+    ctx.fillStyle = fillStyle;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // ハロー文字ラベル（B案質感刷新第2段階）。配置矩形・当たり判定はピルバッジと同一で、
+  // 背景矩形の代わりに文字＋暗い縁取りで描く。accentColor があれば文字下に細い色線を引く
+  // （選択中・原料不足・交戦発生など、旧ピルの枠色が担っていた区別を残すため）。
+  function drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null) {
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
+    if (!rect) return false;
+    ctx.font = font;
+    if (accentColor) {
+      ctx.save();
+      ctx.strokeStyle = accentColor; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y + 2.6); ctx.lineTo(x + rect.w - 6, y + 2.6); ctx.stroke();
+      ctx.restore();
+    }
+    fillHaloText(ctx, text, x, y, textColor);
+    if (onPlaced) onPlaced(rect);
+    return true;
+  }
+
+  // 背景付きラベル（戦術マップ用）。配置できたら true。onPlaced(rect) でヒット矩形等を記録できる。
   function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null) {
     const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
     if (!rect) return false;
@@ -139,5 +171,5 @@
     return { getPpd, geoToWorld, worldToGeo, clampView, setView, focusGeo, getView, worldToScreen, screenToWorld, geoToPixel, pixelToGeo };
   }
 
-  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, expandCoastPolygon, createProjection };
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, expandCoastPolygon, createProjection };
 })(window);

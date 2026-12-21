@@ -1063,10 +1063,136 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '1cc95f3427f2f5299be3cc5192f455e74ea8b07eb2fabe40b70a87b3bf91ae6b', `hash=${hash} calls=${log.length}`); // 横画面残課題2026-12-19＋同日監査修正（凡例・スケールバー占有登録、画面外ラベル抑制、クラスタ代表是正で描画変化）・数値0.001px丸め後の基準
+      hash === 'c0152e50f05fd33e1a2e0d18b4afb2b4b4344f52d1f934b159e4f9919384f59c', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化により描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
+  }
+  // 背景キャッシュ（B案質感刷新 第1段階）: 実canvas相当の偽canvasで
+  // 構築→同ビュー再利用→余白内パン再利用→余白超え/倍率変更で再構築を確認する
+  {
+    const smapB = globalThis.SolomonStrategicMap;
+    let dprVar = 1, failContext = false;
+    const drawImages = [], canvases = [];
+    const mkCtx = () => new Proxy({ measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage: (...a) => drawImages.push(a),
+      getTransform: () => ({ a: dprVar }) },
+      { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+    class FakeCanvas { constructor() { this.width = 0; this.height = 0; } getContext() { return failContext ? null : mkCtx(); } }
+    const prevCreate = document.createElement, prevHC = globalThis.HTMLCanvasElement;
+    document.createElement = () => { const c = new FakeCanvas(); canvases.push(c); return c; };
+    globalThis.HTMLCanvasElement = FakeCanvas;
+    try {
+      const drawBg = (w = 900, h = 400, eraMonth = 1, mapLayers = {}) => smapB.drawStrategicMap(mkCtx(), w, h, { bases: stS2.bases, fleets: stS2.fleets,
+        factions: stS2.factions, autoConvoys: stS2.autoConvoys, landConvoys: stS2.landConvoys,
+        aidRoutes: stS2.aidRoutes, playerSide: 'JP', eraYear: 1935, eraMonth, selectedType: 'base',
+        selectedId: 'tokyo', pendingEncounters: [], mapLayers, currentTurn: 1,
+        tradeContracts: stS2.tradeContracts, historical: stS2.historical, airFlights: [], combatMarkers: [] });
+      smapB.focusGeo(35.5, 138, 9, 900, 400);
+      const s0 = smapB.getBackgroundCacheStats();
+      drawBg();
+      const s1 = smapB.getBackgroundCacheStats();
+      drawBg(); // 同ビュー: 再利用
+      const v1 = smapB.getView();
+      smapB.setView(v1.scale, v1.offsetX + 40, v1.offsetY - 30, 900, 400);
+      drawBg(); // 余白内パン: 画像移動のみで再利用
+      const s2 = smapB.getBackgroundCacheStats();
+      smapB.focusGeo(10, 160, 9, 900, 400);
+      drawBg(); // 余白を超える移動: 再構築
+      const s3 = smapB.getBackgroundCacheStats();
+      smapB.focusGeo(10, 160, 12, 900, 400);
+      drawBg(); // 倍率変更: 再構築
+      const s4 = smapB.getBackgroundCacheStats();
+      check('背景キャッシュ: 構築・同ビュー/余白内パン再利用・余白超え/倍率変更で再構築',
+        s1.builds === s0.builds + 1 && s2.builds === s1.builds && s2.hits >= s1.hits + 2
+        && s3.builds === s2.builds + 1 && s4.builds === s3.builds + 1,
+        JSON.stringify({ s0, s1, s2, s3, s4 }));
+      // 監査2026-12-21: 月・情報レイヤーは動的層なので再構築しない。リサイズ・DPR変更は再構築。
+      // オフスクリーン取得失敗では例外にせず直接描画へ戻し、次回に構築し直す
+      drawBg(900, 400, 8, { control: true, seaControl: true, recon: true });
+      const s5 = smapB.getBackgroundCacheStats();
+      drawBg(800, 400); // リサイズ: 再構築
+      const s6 = smapB.getBackgroundCacheStats();
+      drawBg(); // 元サイズへ戻す: 再構築
+      dprVar = 2;
+      drawBg(); // DPR変更: 再構築（canvasは余白込み寸法×DPR）
+      const s7 = smapB.getBackgroundCacheStats();
+      const lastCanvas = canvases[canvases.length - 1], lastImg = drawImages[drawImages.length - 1];
+      smapB.focusGeo(10, 160, 13, 900, 400);
+      failContext = true;
+      drawBg(); // 取得失敗: 直接描画へフォールバックし例外にしない
+      const s8 = smapB.getBackgroundCacheStats();
+      failContext = false;
+      drawBg(); // 復旧後は構築し直す
+      const s9 = smapB.getBackgroundCacheStats();
+      check('背景キャッシュ監査: 月/レイヤーで再構築せず・リサイズ/DPRで再構築・取得失敗フォールバック・転写寸法',
+        s5.builds === s4.builds && s6.builds === s5.builds + 1 && s7.builds === s6.builds + 2
+        && lastCanvas.width === (900 + 288) * 2 && lastCanvas.height === (400 + 288) * 2
+        && lastImg[1] === -144 && lastImg[2] === -144 && lastImg[3] === 900 + 288 && lastImg[4] === 400 + 288
+        && s8.builds === s7.builds && s8.fallbacks === s7.fallbacks + 1 && s9.builds === s8.builds + 1,
+        JSON.stringify({ s4, s5, s6, s7, s8, s9, lastImg: lastImg.slice(1) }));
+    } finally {
+      document.createElement = prevCreate;
+      if (prevHC === undefined) delete globalThis.HTMLCanvasElement; else globalThis.HTMLCanvasElement = prevHC;
+      smapB.focusGeo(35.5, 138, 9, 900, 400);
+    }
+  }
+  // B案質感刷新第2段階: 地形の脱・楕円＋ラベルのハロー文字化
+  {
+    const helpers = globalThis.SolomonMapHelpers;
+    const hCalls = [];
+    const hCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', miterLimit: 10,
+      save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { hCalls.push(['stroke', this.strokeStyle]); },
+      fillRect() { hCalls.push(['fillRect']); }, strokeRect() { hCalls.push(['strokeRect']); },
+      measureText: (t) => ({ width: String(t).length * 9 }),
+      strokeText(t) { hCalls.push(['strokeText', String(t)]); }, fillText(t) { hCalls.push(['fillText', String(t)]); } };
+    const bounds = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
+    const placed = helpers.drawHaloLabel(hCtx, '京浜', 100, 100, 'bold 10px sans-serif', '#ffffff', '#3b82f6',
+      900, 400, [], 12, bounds);
+    check('質感第2段階: ハロー文字はピル背景なしで縁取り＋文字＋アクセント線を描く',
+      placed && hCalls.filter((c) => c[0] === 'strokeText').length === 1
+      && hCalls.filter((c) => c[0] === 'fillText').length === 1
+      && !hCalls.some((c) => c[0] === 'fillRect' || c[0] === 'strokeRect')
+      && hCalls.some((c) => c[0] === 'stroke' && c[1] === '#3b82f6'), JSON.stringify(hCalls));
+    // 戦略マップ実描画: 地形楕円が消え（残る楕円は天候圏・潜水艦隊のみ）、ハロー縁取りが出ること。
+    // 同じビューを2回描いて描画コール列が一致すること（不規則輪郭・記号配置の決定性）。
+    const smap2 = globalThis.SolomonStrategicMap;
+    const mkRec = (log) => new Proxy(
+      { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1, miterLimit: 10 },
+      { get(t, k) { if (k in t) return t[k];
+          return (...a) => { log.push([k, ...a.map((x) => (x && x.ops ? 'Path2D' : x))]);
+            if (k === 'measureText') return { width: String(a[0]).length * 8 };
+            if (k === 'createLinearGradient' || k === 'createRadialGradient') return { addColorStop() {} }; }; },
+        set(t, k, v) { t[k] = v; return true; } });
+    const state2 = { bases: stS2.bases, fleets: [], factions: stS2.factions, autoConvoys: [], landConvoys: [],
+      aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo',
+      pendingEncounters: [], mapLayers: {}, currentTurn: 1, tradeContracts: [], historical: stS2.historical,
+      airFlights: [], combatMarkers: [] };
+    const prevP22 = globalThis.Path2D;
+    globalThis.Path2D = class { constructor() { this.ops = []; } moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
+    try {
+      const drawLog = (lat, lon, scale) => {
+        const log = [];
+        smap2.focusGeo(lat, lon, scale, 900, 400);
+        smap2.drawStrategicMap(mkRec(log), 900, 400, state2);
+        return log;
+      };
+      drawLog(35.5, 138, 9); // 海路リンクの漸進生成キャッシュを温める
+      const logA = drawLog(35.5, 138, 9), logB = drawLog(35.5, 138, 9);
+      const logJ = drawLog(0.8, 114, 6); // ボルネオ密林
+      const count = (log, k) => log.filter((c) => c[0] === k).length;
+      check('質感第2段階: 地形楕円が消えハロー縁取りが出て、描画が決定的',
+        count(logA, 'strokeText') > 10 && count(logJ, 'strokeText') > 5
+        && count(logA, 'ellipse') <= 3 && count(logJ, 'ellipse') <= 3
+        && count(logJ, 'arc') > 100
+        && JSON.stringify(logA) === JSON.stringify(logB),
+        `japan strokeText=${count(logA, 'strokeText')} ellipse=${count(logA, 'ellipse')} borneo arc=${count(logJ, 'arc')} ellipse=${count(logJ, 'ellipse')}`);
+    } finally {
+      if (prevP22 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP22;
+      smap2.focusGeo(35.5, 138, 9, 900, 400);
+    }
   }
 } catch (e) { check('保守性2回帰', false, e.stack); }
 
