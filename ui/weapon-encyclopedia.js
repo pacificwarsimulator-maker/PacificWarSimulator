@@ -286,6 +286,8 @@
       add('装甲', s.armor || '');
       add('防御', s.defense || '');
       add('設営能力', s.buildPower || ''); add('牽引能力', s.towCap||''); add('積載', s.cargo||s.transportCap||'');
+      if (s.towWeight != null) add('牽引負担（ゲーム内）', String(s.towWeight));
+      if (s.speedMul != null) add('移動倍率（ゲーム内）', String(s.speedMul));
     }
     if (e.kind === 'ship' && s.build) {
       const ukOffmap = {

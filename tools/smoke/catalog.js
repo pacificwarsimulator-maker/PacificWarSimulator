@@ -5147,7 +5147,21 @@ try {
       && mot.speedMul > base.speedMul && base.note.includes('馬匹牽引が基本')
       && win('ground', 'type90_motorized_field_gun', 'JP').minYear === 1942
       && win('ground', 'type90_field_gun', 'JP').maxYear === 1943
-      && win('ground', 'type90_field_gun', 'JP').successorKey === 'type90_motorized_field_gun';
+      && win('ground', 'type90_field_gun', 'JP').successorKey === 'type90_motorized_field_gun'
+      && (() => {
+        // 牽引能力が足りていても、移動倍率の差（0.85対0.95）で行軍が速くなる
+        const quote = (key) => {
+          const from = { id: 'audit_a', short: '出発地', owner: 'JP',
+            landRoutes: [{ to: 'audit_b', nm: 100, terrain: 'road' }],
+            groundUnits: [{ id: 'audit_u', name: '監査部隊', owner: 'JP', manpower: 1000,
+              equipment: { [key]: 12, truck: 12 } }] };
+          const state = { bases: [from, { id: 'audit_b', short: '到着地', owner: 'JP' }],
+            eraYear: 1942, eraMonth: 1, currentTurn: 1 };
+          return globalThis.SolomonGround.landMarchQuote(from, 'audit_b', ['audit_u'], state, 'JP');
+        };
+        const qBase = quote('type90_field_gun'), qMot = quote('type90_motorized_field_gun');
+        return qBase.ok && qMot.ok && qMot.estHours < qBase.estHours;
+      })();
   })());
   check('陳腐化: 九五式軽戦車は長く生産されたため1943年まで、鳳翔は新規建造不可、イーグルは再派遣窓1937〜1941年',
     win('ground', 'type95_hago', 'JP').maxYear === 1943

@@ -410,7 +410,15 @@
     const logiMul = 1 + (maxFast - 1) * coverage;
     const hasHeavy = eq.some(([wk]) => GROUND_WEAPON_TYPES[wk]?.needsEmplacement);
     const terrainMul = hasHeavy ? Math.max(terrain.heavySpeedMul, 0.08) : terrain.speedMul;
-    return 1.45 * terrainMul * logiMul * (towNeed > towCap ? 0.55 : 1);
+    // 牽引砲・戦車など速度倍率1未満の装備は部隊全体の行軍をその分だけ
+    // 遅らせる（上陸用舟艇は陸路行軍の足を引っ張らないため除外）。
+    // これにより機動九〇式野砲（0.95）と通常型（0.85）の差が実処理に出る。
+    const slowMul = eq.reduce((a, [wk]) => {
+      const sp = GROUND_WEAPON_TYPES[wk];
+      return sp && sp.category !== 'landingCraft' && (sp.speedMul || 1) < 1
+        ? Math.min(a, sp.speedMul) : a;
+    }, 1);
+    return 1.45 * terrainMul * logiMul * slowMul * (towNeed > towCap ? 0.55 : 1);
   }
 
   // 行軍見積もり: ボタン・確認表示と実行で同じ渋滞・所要時間を使う（表示と実行の一致）

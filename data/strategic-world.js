@@ -932,7 +932,7 @@
       'taiyo_cve','unyo_cve','chuyo_cve']
       .map((k) => [k, { total: 1, mode: 'lifetime' }]),
       // 少数級（史実隻数）
-      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',3],['jingei_as',2],
+      ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',4],['jingei_as',2],
         // 全体歴史考証（2026-12-20）: 改装形態の新造は史実隻数を天井にする
         ['ise_hybrid_bb',2],['mogami_aviation_ca',1],['maya_aa_ca',1],['kitakami_torpedo_cl',2],
         ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
@@ -1147,7 +1147,9 @@
       fuso_bb: 1941, ise_bb: 1941, kongo_bb: 1941, soryu_cv: 1938,
       kaidai_ss: 1938, ro_boat_ss: 1938, l_type_ss: 1938, junseisen1_ss: 1938,
       junseisen2_ss: 1938, kaichu3_ss: 1938, i121_ss: 1938, kaidai6_ss: 1940,
-      jingei_as: 1938, shiretoko_ao: 1938, av_kamikawa: 1941, chidori_tb: 1938,
+      jingei_as: 1938, shiretoko_ao: 1938,
+      // 神川丸級は姉妹船4隻が特設水上機母艦化（国川丸は1942年改装）。
+      av_kamikawa: 1942, chidori_tb: 1938,
       otori_tb: 1940, armored_cruiser: 1936, seta_gunboat: 1938,
       clemson_dd: 1937, wickes_dd: 1937, omaha_cl: 1937, pensacola_ca: 1938,
       northampton_ca: 1938, s_boat_ss: 1938, wyoming_bb: 1938, arkansas_bb: 1938,

@@ -235,7 +235,10 @@ try {
       && manifest.path('ground', 'type95_field_gun', false) === null
       && JSON.stringify(manifest.size('ground', 'type90_field_gun', false)) === '[1280,720]'
       && manifest.size('ground', 'type90_field_gun', true) === null
+      && type90Html.includes('牽引負担（ゲーム内）') && type90Html.includes('移動倍率（ゲーム内）')
       && type90MotHtml.includes('機動九〇式野砲') && !type90MotHtml.includes('<img')
+      && type90MotHtml.includes('牽引負担（ゲーム内）') && type90MotHtml.includes('0.5')
+      && type90MotHtml.includes('移動倍率（ゲーム内）') && type90MotHtml.includes('0.95')
       && manifest.path('ground', 'type90_motorized_field_gun', false) === null);
     // 中華民国軍15.2cm沿岸砲の監査回帰: 検索・陣営/種別フィルタで到達でき、
     // 隣接する未登録の20.3cm沿岸砲へ画像が漏れず、艦艇用注記も混入しないこと。
@@ -688,9 +691,12 @@ try {
       && kamikawaHtml.includes('川崎汽船の高速貨物船「川型」')
       && kamikawaHtml.includes('1937年に竣工・徴用')
       && kamikawaHtml.includes('1941年の改装で射出機1基と水上機12機')
-      && kamikawaHtml.includes('1937〜1941年')
+      && kamikawaHtml.includes('1937〜1942年')
+      && kamikawaEntry.spec.airCap === 12 && kamikawaHtml.includes('12機まで搭載')
+      && kamikawaHtml.includes('生涯上限') && kamikawaHtml.includes('4隻')
+      && world.limitedCapOf('ship', 'av_kamikawa')?.total === 4
       && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.minYear === 1937
-      && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.maxYear === 1941
+      && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.maxYear === 1942
       && !kamikawaHtml.includes('イラストは姿の一例です')
       && !kamikawaBurning.includes('イラストは姿の一例です')
       && kamikawaHtml.includes('特設水上機母艦（神川丸級）')
