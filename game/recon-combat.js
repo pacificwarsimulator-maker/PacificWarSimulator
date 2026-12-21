@@ -191,32 +191,48 @@
     const events = [], airApi = global.SolomonAircraft, shipApi = global.SolomonShips;
     // 同一戦略ターン内の72時間ループでは外交関係が変わらないため、初期化済み艦隊は再初期化しない
     const ensured = options?.sharedCache?.ensuredFleets;
-    (fleets || []).forEach((f) => { if (ensured?.has(f) && f.intel && f.knownBy) return; logi.ensureFleetIntel?.(f); ensured?.add(f); });
+    const fleetList = fleets || [], flightList = airFlights || [];
+    for (let i = 0; i < fleetList.length; i++) {
+      const f = fleetList[i];
+      if (ensured?.has(f) && f.intel && f.knownBy) continue;
+      logi.ensureFleetIntel?.(f); ensured?.add(f);
+    }
 
     const activeObservers = new Set();
-    (fleets || []).forEach((f) => { if ((f.ships || []).some((s) => !s.sunk)) activeObservers.add(f.owner); });
-    list.forEach((b) => { if (logi.isPlayableFaction?.(b.owner)) activeObservers.add(b.owner); });
-    if (options?.observers) { const keep = new Set(options.observers); [...activeObservers].forEach((o) => { if (!keep.has(o)) activeObservers.delete(o); }); }
+    for (let i = 0; i < fleetList.length; i++) {
+      const ships = fleetList[i].ships || [];
+      for (let j = 0; j < ships.length; j++) if (!ships[j].sunk) { activeObservers.add(fleetList[i].owner); break; }
+    }
+    for (let i = 0; i < list.length; i++) if (logi.isPlayableFaction?.(list[i].owner)) activeObservers.add(list[i].owner);
+    if (options?.observers) { const keep = new Set(options.observers); for (const o of activeObservers) if (!keep.has(o)) activeObservers.delete(o); }
     const sensorCache = new Map();
-    const fleetSensors = (fl) => { if (!sensorCache.has(fl.id)) sensorCache.set(fl.id, logi.getFleetSensors(fl, phase, factions?.[fl.owner])); return sensorCache.get(fl.id); };
-    // 同盟・敵対判定と基地警戒範囲は呼び出し内で不変。陣営ペア単位でキャッシュし、
-    // 拠点102件×観測者×毎時の再判定（歴史システムの全走査）を避ける
-    const alliedCache = new Map(), enemyCache = new Map();
-    const isAllied = (owner, observer) => {
-      const k = `${owner}|${observer}`;
-      if (!alliedCache.has(k)) alliedCache.set(k, owner === observer || Boolean(logi.isAlliedFaction?.(owner, observer)));
-      return alliedCache.get(k);
-    };
-    const isEnemy = (owner, observer) => {
-      const k = `${owner}|${observer}`;
-      if (!enemyCache.has(k)) enemyCache.set(k, Boolean(logi.isEnemyFaction?.(owner, observer)));
-      return enemyCache.get(k);
-    };
-    const baseGuard = new Map(list.map((b) => [b.id, logi.getBaseAutoGuardRange(b, phase)]));
-    const flightSensor = new Map((airFlights || []).map((af) => [af.id, {
-      width: airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24),
-      power: airApi?.getFlightReconPower?.(af) || 12
-    }]));
+    const fleetSensors = (fl) => { if (!sensorCache.has(fl)) sensorCache.set(fl, logi.getFleetSensors(fl, phase, factions?.[fl.owner])); return sensorCache.get(fl); };
+    // 軽量化: 同盟・敵対判定は呼び出し内で不変のため、観測者ごとに「同盟陣営の集合」
+    // 「敵対陣営の集合」を事前構築し、判定は集合参照だけにする（文字列キー連結と
+    // 拠点×観測者×毎時の再判定を避ける）。判定結果・走査順・乱数消費は従来どおり。
+    const owners = new Set(), fleetOwners = new Set();
+    for (let i = 0; i < fleetList.length; i++) { owners.add(fleetList[i].owner); fleetOwners.add(fleetList[i].owner); }
+    for (let i = 0; i < list.length; i++) owners.add(list[i].owner);
+    for (let i = 0; i < flightList.length; i++) owners.add(flightList[i].owner);
+    const alliedByObserver = new Map(), enemyByObserver = new Map();
+    for (const observer of activeObservers) {
+      const allied = new Set(), enemy = new Set();
+      for (const owner of owners) if (owner === observer || logi.isAlliedFaction?.(owner, observer)) allied.add(owner);
+      for (const owner of fleetOwners) if (logi.isEnemyFaction?.(owner, observer)) enemy.add(owner);
+      alliedByObserver.set(observer, allied);
+      enemyByObserver.set(observer, enemy);
+    }
+    // 基地警戒範囲は同盟拠点でだけ必要になるため、初回参照時に計算して保持する
+    const baseGuard = new Map();
+    const guardOf = (b) => { if (!baseGuard.has(b)) baseGuard.set(b, logi.getBaseAutoGuardRange(b, phase)); return baseGuard.get(b); };
+    const flightSensor = new Map();
+    for (let i = 0; i < flightList.length; i++) {
+      const af = flightList[i];
+      flightSensor.set(af, {
+        width: airApi?.getFlightReconWidthNm ? airApi.getFlightReconWidthNm(af, phase) : (phase === 'night' ? 10 : 24),
+        power: airApi?.getFlightReconPower?.(af) || 12
+      });
+    }
     // 距離プリフィルタ: 緯度経度差だけで確実に圏外と言える候補を三角関数なしで弾く
     const beyondRange = (lat1, lon1, lat2, lon2, rangeNm) => {
       const dLatDeg = rangeNm / 59;
@@ -226,43 +242,60 @@
       return dLon > rangeNm / (59 * cosLat);
     };
 
-    activeObservers.forEach((observer) => {
-      const fBases = list.filter((b) => isAllied(b.owner, observer) && baseGuard.get(b.id) > 0);
-      const fFleets = (fleets || []).filter((f) => isAllied(f.owner, observer));
-      const fFlights = (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0 && isAllied(fl.owner, observer));
+    for (const observer of activeObservers) {
+      // センサー・敵艦隊の絞り込みは元の配列順を保つ（判定順＝乱数消費順を変えない）
+      const alliedOwners = alliedByObserver.get(observer), enemyOwners = enemyByObserver.get(observer);
+      const fBases = [], fFleets = [], fFlights = [], enemyFleets = [];
+      for (let i = 0; i < list.length; i++) if (alliedOwners.has(list[i].owner) && guardOf(list[i]) > 0) fBases.push(list[i]);
+      for (let i = 0; i < fleetList.length; i++) {
+        if (alliedOwners.has(fleetList[i].owner)) fFleets.push(fleetList[i]);
+        if (enemyOwners.has(fleetList[i].owner)) enemyFleets.push(fleetList[i]);
+      }
+      for (let i = 0; i < flightList.length; i++) if ((flightList[i].delayTurns || 0) <= 0 && alliedOwners.has(flightList[i].owner)) fFlights.push(flightList[i]);
+      // 観測者単位で不変の値は候補判定のたびに引き直さない
+      const rdObs = factions?.[observer]?.reconDoctrine || null;
+      // 独伊への情報協力要請（第3段階）: 自軍の発見率だけ小幅に上がる（上限は呼び出し側）
+      const allyIntelMul = observer === options?.playerSide ? (options?.allyIntelMul || 1) : 1;
 
-      (fleets || []).filter((f) => isEnemy(f.owner, observer)).forEach((ef) => {
+      for (let efi = 0; efi < enemyFleets.length; efi++) {
+        const ef = enemyFleets[efi];
         const intel = ef.intel[observer], prevVis = Boolean(intel.visible);
         let best = null;
         const isSubmerged = ef.type === 'SS' && ef.subDepth !== 'surface';
-        const subSh = isSubmerged ? (ef.ships || []).find((s) => !s.sunk) : null;
+        let subSh = null;
+        if (isSubmerged) { const efShips = ef.ships || []; for (let i = 0; i < efShips.length; i++) if (!efShips[i].sunk) { subSh = efShips[i]; break; } }
         const stealthDiv = Math.max(0.85, shipApi?.SHIP_CLASSES[subSh?.classKey]?.stealthBonus || 1.0);
-        const shadower = !isSubmerged ? fFlights.find((af) => af.status === 'shadowing' && af.targetFleetId === ef.id) : null;
+        let shadower = null;
+        if (!isSubmerged) for (let i = 0; i < fFlights.length; i++) if (fFlights[i].status === 'shadowing' && fFlights[i].targetFleetId === ef.id) { shadower = fFlights[i]; break; }
 
         if (shadower) {
           best = { name: shadower.shortName || shadower.name, dist: 0, rangeNm: 32, srcType: 'flight', lv: 3, isRadar: false, isSilent: false, isShadowing: true };
         } else if (isSubmerged) {
           const depthScale = ef.subDepth === 'deep' ? 0.38 : 1.0;
-          fFleets.forEach((fl) => {
-            if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) return;
+          for (let i = 0; i < fFleets.length; i++) {
+            const fl = fFleets[i];
+            if (fl.type === 'SS' || (ef.subDepth === 'deep' && (shipApi?.summarizeFleetShips?.(fl, factions?.[fl.owner])?.totalAsw || 0) <= 0)) continue;
             const s = fleetSensors(fl);
             const effSonar = Math.max(ef.subDepth === 'deep' ? 1 : 2, Math.round((s.sonarNm * depthScale) / stealthDiv));
-            if (beyondRange(fl.lat, fl.lon, ef.lat, ef.lon, effSonar)) return;
+            if (beyondRange(fl.lat, fl.lon, ef.lat, ef.lon, effSonar)) continue;
             const d = logi.calcNauticalMiles(fl.lat, fl.lon, ef.lat, ef.lon);
             if (d <= effSonar && rngRandom() < (prevVis ? 0.85 : 0.65)) {
               const lv = d <= 3 ? 2 : 1;
               if (!best || lv > best.lv || d < best.dist) best = { name: `${fl.short}(聴音)`, dist: d, rangeNm: effSonar, srcType: 'fleet', lv, isRadar: false, isSilent: fl.radioSilence !== false, isShadowing: false };
             }
-          });
+          }
           if (phase !== 'night' && ef.subDepth === 'periscope') {
-            fFlights.forEach((af) => {
-              if (beyondRange(af.lat, af.lon, ef.lat, ef.lon, 12 + Math.abs(af.lat - (af.prevLat ?? af.lat)) * 60 + Math.abs(((af.lon - (af.prevLon ?? af.lon) + 540) % 360) - 180) * 60)) return;
+            for (let i = 0; i < fFlights.length; i++) {
+              const af = fFlights[i];
+              if (beyondRange(af.lat, af.lon, ef.lat, ef.lon, 12 + Math.abs(af.lat - (af.prevLat ?? af.lat)) * 60 + Math.abs(((af.lon - (af.prevLon ?? af.lon) + 540) % 360) - 180) * 60)) continue;
               const d = logi.calcPointToSegmentNm(ef.lat, ef.lon, af.prevLat, af.prevLon, af.lat, af.lon);
               if (d <= 12 && rngRandom() < 0.35 / stealthDiv && (!best || 2 > best.lv)) best = { name: af.shortName || af.name, dist: d, rangeNm: 14, srcType: 'flight', lv: 2, isRadar: false, isSilent: false, isShadowing: false };
-            });
+            }
           }
         } else {
           const subSizeMul = ef.type === 'SS' ? 0.62 : 1.0;
+          // 天候は対象艦隊の位置だけで決まるため、最初の目視候補で1回だけ引いて使い回す
+          let wxMulCache;
           const consider = (name, lat, lon, visualNm, srcType, rp = 12, surfaceRadarNm = 0, isSilent = false, prevLat = null, prevLon = null) => {
             const effRange = Math.max(Math.round(visualNm * subSizeMul), Math.round(surfaceRadarNm * (ef.type === 'SS' ? 0.72 : 1.0)));
             if (effRange <= 0) return;
@@ -273,10 +306,7 @@
             const d = (srcType === 'flight' && typeof prevLat === 'number') ? logi.calcPointToSegmentNm(ef.lat, ef.lon, prevLat, prevLon, lat, lon) : logi.calcNauticalMiles(lat, lon, ef.lat, ef.lon);
             if (d > effRange) return;
             const isRadar = surfaceRadarNm > 0 && d <= surfaceRadarNm && d > visualNm * subSizeMul;
-            const rdObs = factions?.[observer]?.reconDoctrine || null;
-            const wxMul = isRadar ? 1 : (global.SolomonWeather?.getWeatherAt?.(ef.lat, ef.lon)?.reconMul ?? 1); // 悪天候は目視索敵のみ低下（電探は不変）
-            // 独伊への情報協力要請（第3段階）: 自軍の発見率だけ小幅に上がる（上限は呼び出し側）
-            const allyIntelMul = observer === options?.playerSide ? (options?.allyIntelMul || 1) : 1;
+            const wxMul = isRadar ? 1 : (wxMulCache ??= (global.SolomonWeather?.getWeatherAt?.(ef.lat, ef.lon)?.reconMul ?? 1)); // 悪天候は目視索敵のみ低下（電探は不変）
             const detP = prevVis ? 0.92 : Math.min(0.98, calcDetectionChance(d, effRange, srcType, phase, rp, isRadar) * (rdObs?.detectionMul || 1) * wxMul * allyIntelMul);
             if (rngRandom() > detP) return;
             let lv = computeDetailLevel(d, effRange, srcType, phase, isRadar);
@@ -286,9 +316,9 @@
               best = { name, dist: d, rangeNm: effRange, srcType, lv, isRadar, isSilent, isShadowing: false };
             }
           };
-          fBases.forEach((b) => consider(b.short, b.lat, b.lon, baseGuard.get(b.id), 'base', 14, 0, false));
-          fFleets.forEach((fl) => { const s = fleetSensors(fl); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); });
-          fFlights.forEach((af) => { const fs = flightSensor.get(af.id); consider(af.shortName || af.name, af.lat, af.lon, fs.width, 'flight', fs.power, 0, false, af.prevLat, af.prevLon); });
+          for (let i = 0; i < fBases.length; i++) { const b = fBases[i]; consider(b.short, b.lat, b.lon, guardOf(b), 'base', 14, 0, false); }
+          for (let i = 0; i < fFleets.length; i++) { const fl = fFleets[i], s = fleetSensors(fl); consider(fl.short, fl.lat, fl.lon, s.visualNm, 'fleet', 12, s.surfaceRadarNm, fl.radioSilence !== false); }
+          for (let i = 0; i < fFlights.length; i++) { const af = fFlights[i], fs = flightSensor.get(af); consider(af.shortName || af.name, af.lat, af.lon, fs.width, 'flight', fs.power, 0, false, af.prevLat, af.prevLon); }
         }
 
         if (best) {
@@ -302,8 +332,8 @@
           if (prevVis) { const ev = { type: 'lost', observer, targetFleet: ef, lastLat: intel.lastLat, lastLon: intel.lastLon, headingText: intel.headingText, detailLevel: intel.detailLevel || 1 }; ev.text = formatReconEventText(ev); events.push(ev); }
           intel.visible = false; ef.knownBy[observer] = false;
         }
-      });
-    });
+      }
+    }
     return events;
   }
 

@@ -294,13 +294,31 @@
     const playerSide = strategicState.playerSide || 'JP';
     const autoBottlenecks = new Map();
 
-    const lockedExportPairs = new Set();
-    (strategicState.landConvoys || []).forEach((lc) => {
-      if (!lc.active || lc.suspended) return; // 停止中航路は自動配分をロックしない
-      (lc.resources || []).forEach((rk) => lockedExportPairs.add(`${lc.fromBaseId}:${rk}`));
-    });
+    // 軽量化: 文字列キー連結を避け、拠点ID→品目集合の入れ子で持つ
+    const lockedExports = new Map();
+    const landConvoys = strategicState.landConvoys || [];
+    for (let i = 0; i < landConvoys.length; i++) {
+      const lc = landConvoys[i];
+      if (!lc.active || lc.suspended) continue; // 停止中航路は自動配分をロックしない
+      let locked = lockedExports.get(lc.fromBaseId);
+      if (!locked) { locked = new Set(); lockedExports.set(lc.fromBaseId, locked); }
+      const resources = lc.resources || [];
+      for (let j = 0; j < resources.length; j++) locked.add(resources[j]);
+    }
 
-    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    const baseMap = new Map();
+    const stateBases = strategicState.bases || [];
+    for (let i = 0; i < stateBases.length; i++) baseMap.set(stateBases[i].id, stateBases[i]);
+    const eraYear = strategicState.eraYear || 1935;
+    const hist = global.SolomonHistorical;
+    // 友好判定はこの処理内で不変のため陣営ペア単位でキャッシュする
+    const friendlyCache = new Map();
+    const isFriendlyCached = (owner, side) => {
+      let bySide = friendlyCache.get(owner);
+      if (!bySide) { bySide = new Map(); friendlyCache.set(owner, bySide); }
+      if (!bySide.has(side)) bySide.set(side, isFriendly(owner, side));
+      return bySide.get(side);
+    };
     const flowRules = [
       { key: 'crudeOil', needFac: 'refinery', batch: 160 },
       { key: 'ironOre',  needFac: 'steelWorks', batch: 180 },
@@ -320,49 +338,68 @@
       { key: 'water',    needAny: true, batch: 100 }
     ];
 
-    // 軽量化: 需要判定・在庫上限・路線容量はこの処理内で不変のため事前計算する
+    // 軽量化: 需要判定・在庫上限・路線容量はこの処理内で不変のため事前計算する。
+    // キャッシュキーは文字列連結ではなくオブジェクト自体（拠点→品目別配列、路線→陣営別）を使う。
     const wantsCache = new Map(), maxStockCache = new Map(), capCache = new Map();
-    const wantsOf = (base, rule) => {
-      const ck = `${base.id}:${rule.key}`;
-      if (wantsCache.has(ck)) return wantsCache.get(ck);
-      const k = rule.key;
-      const v = ((rule.needFacs || (rule.needFac ? [rule.needFac] : [])).some((fk) => (base.industry?.[fk] || 0) > 0))
-        || (rule.needDockyard && base.isDockyard) || (rule.needPort && (base.isPort || base.relayHub)) || rule.needAny || (rule.needAir && ((base.airbaseLv || 0) >= 3 || base.relayHub))
-        || (['iron', 'cement', 'diesel'].includes(k) && (() => { const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
-             return dep && !(base.discoveredDepositIds || []).includes(dep.id) && (strategicState.eraYear || 1935) >= dep.minYear - 2; })());
-      wantsCache.set(ck, Boolean(v));
-      return Boolean(v);
+    const wantsOf = (base, rule, ruleIdx) => {
+      let byRule = wantsCache.get(base);
+      if (!byRule) { byRule = new Array(flowRules.length); wantsCache.set(base, byRule); }
+      const cached = byRule[ruleIdx];
+      if (cached !== undefined) return cached;
+      let v = false;
+      if (rule.needFacs) {
+        for (let i = 0; i < rule.needFacs.length; i++) if ((base.industry?.[rule.needFacs[i]] || 0) > 0) { v = true; break; }
+      } else if (rule.needFac && (base.industry?.[rule.needFac] || 0) > 0) v = true;
+      if (!v) v = Boolean((rule.needDockyard && base.isDockyard) || (rule.needPort && (base.isPort || base.relayHub)) || rule.needAny || (rule.needAir && ((base.airbaseLv || 0) >= 3 || base.relayHub)));
+      if (!v && (rule.key === 'iron' || rule.key === 'cement' || rule.key === 'diesel')) {
+        const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
+        v = Boolean(dep && !(base.discoveredDepositIds || []).includes(dep.id) && eraYear >= dep.minYear - 2);
+      }
+      byRule[ruleIdx] = v;
+      return v;
     };
     // 中継拠点は、先の需要拠点（ダーウィン等）が不足している品目だけを引き込む
     // （不足していない品目や、供給先そのものから逆流させない）
-    const relayDownstreamNeed = (relay, rule, excludeId) => (relay.landRoutes || []).some((lr) => {
-      if (lr.to === excludeId || (lr.openedYear || 0) > (strategicState.eraYear || 1935)) return false;
-      const nb = baseMap.get(lr.to);
-      return nb && isFriendly(nb.owner, relay.owner) && wantsOf(nb, rule) && (nb[rule.key] || 0) < 250;
-    });
+    const relayDownstreamNeed = (relay, rule, ruleIdx, excludeId) => {
+      const routes = relay.landRoutes || [];
+      for (let i = 0; i < routes.length; i++) {
+        const lr = routes[i];
+        if (lr.to === excludeId || (lr.openedYear || 0) > eraYear) continue;
+        const nb = baseMap.get(lr.to);
+        if (nb && isFriendlyCached(nb.owner, relay.owner) && wantsOf(nb, rule, ruleIdx) && (nb[rule.key] || 0) < 250) return true;
+      }
+      return false;
+    };
     const maxStockOf = (base) => {
-      if (!maxStockCache.has(base.id)) maxStockCache.set(base.id, (logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : base.maxStock) || {});
-      return maxStockCache.get(base.id);
+      if (!maxStockCache.has(base)) maxStockCache.set(base, (logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : base.maxStock) || {});
+      return maxStockCache.get(base);
+    };
+    const capByOwnerOf = (rw) => {
+      let byOwner = capCache.get(rw);
+      if (!byOwner) { byOwner = new Map(); capCache.set(rw, byOwner); }
+      return byOwner;
     };
     const remainingOf = (rw, owner) => {
-      const ck = `${rw.id}:${owner}`;
-      if (!capCache.has(ck)) capCache.set(ck, global.SolomonHistorical?.railRemainingCapacity?.(strategicState, rw, owner) ?? 99999);
-      return capCache.get(ck);
+      const byOwner = capByOwnerOf(rw);
+      if (!byOwner.has(owner)) byOwner.set(owner, hist?.railRemainingCapacity?.(strategicState, rw, owner) ?? 99999);
+      return byOwner.get(owner);
     };
 
-    railways.forEach((rw) => {
+    for (let rwi = 0; rwi < railways.length; rwi++) {
+      const rw = railways[rwi];
       const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
-      if (!a || !b || a.owner === 'NEUTRAL' || b.owner === 'NEUTRAL' || !isFriendly(a.owner, b.owner) || (rw.openedYear||0)>(strategicState.eraYear||1935)) return;
+      if (!a || !b || a.owner === 'NEUTRAL' || b.owner === 'NEUTRAL' || !isFriendlyCached(a.owner, b.owner) || (rw.openedYear || 0) > eraYear) continue;
 
-      flowRules.forEach((rule) => {
+      for (let ruleIdx = 0; ruleIdx < flowRules.length; ruleIdx++) {
+        const rule = flowRules[ruleIdx];
         const k = rule.key;
-        const aWant = wantsOf(a, rule), bWant = wantsOf(b, rule);
+        const aWant = wantsOf(a, rule, ruleIdx), bWant = wantsOf(b, rule, ruleIdx);
 
         let src = null, dst = null;
         // 中継拠点（アリススプリングス等）: 港湾・飛行場需要品目を内陸で受けて先へ送る。
         // 送出側も需要拠点のため在庫差220条件では届かず、差40超で中継へ寄せる。
-        if (b.relayHub && bWant && !a.relayHub && (a[k] || 0) - (b[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(b, rule, a.id)) { src = a; dst = b; }
-        else if (a.relayHub && aWant && !b.relayHub && (b[k] || 0) - (a[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(a, rule, b.id)) { src = b; dst = a; }
+        if (b.relayHub && bWant && !a.relayHub && (a[k] || 0) - (b[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(b, rule, ruleIdx, a.id)) { src = a; dst = b; }
+        else if (a.relayHub && aWant && !b.relayHub && (b[k] || 0) - (a[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(a, rule, ruleIdx, b.id)) { src = b; dst = a; }
         else if (a.relayHub && bWant && !b.relayHub && (a[k] || 0) > 40 && (b[k] || 0) < (a[k] || 0)) { src = a; dst = b; }
         else if (b.relayHub && aWant && !a.relayHub && (b[k] || 0) > 40 && (a[k] || 0) < (b[k] || 0)) { src = b; dst = a; }
         else if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
@@ -370,9 +407,9 @@
         else if (aWant === bWant && !b.relayHub && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
         else if (aWant === bWant && !a.relayHub && (b[k] || 0) - (a[k] || 0) > 220) { src = b; dst = a; }
         // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
-        if (!src || !dst || lockedExportPairs.has(`${src.id}:${k}`)) return;
+        if (!src || !dst || lockedExports.get(src.id)?.has(k)) continue;
 
-        const maxDst = (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxStockOf(dst), k) : 99999);
+        const maxDst = (logi.capOf ? logi.capOf(maxStockOf(dst), k) : 99999);
         // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
         // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
         const srcWant = src === a ? aWant : bWant;
@@ -396,7 +433,7 @@
               routeName: rw.name || `${src.short}―${dst.short}`,
               fromBaseId: src.id, toBaseId: dst.id,
               fromShort: src.short, toShort: dst.short, shortfall: 0, resources: {},
-              capacity: global.SolomonHistorical?.effectiveRailCapacity?.(strategicState, rw, src.owner) ?? null,
+              capacity: hist?.effectiveRailCapacity?.(strategicState, rw, src.owner) ?? null,
               turn: strategicState.currentTurn || 1 };
             rec.shortfall += shortfall;
             rec.resources[k] = (rec.resources[k] || 0) + shortfall;
@@ -404,15 +441,15 @@
           }
         }
         if (send >= 15) {
-          const granted = global.SolomonHistorical?.reserveRailCapacity?.(strategicState,rw,send,src.owner) ?? send;
-          capCache.set(`${rw.id}:${src.owner}`, Math.max(0, capacityLeft - granted));
+          const granted = hist?.reserveRailCapacity?.(strategicState, rw, send, src.owner) ?? send;
+          capByOwnerOf(rw).set(src.owner, Math.max(0, capacityLeft - granted));
           src[k] = Math.max(0, (src[k] || 0) - send);
           dst[k] = (dst[k] || 0) + send;
           syncBaseFuelTotal(src);
           syncBaseFuelTotal(dst);
         }
-      });
-    });
+      }
+    }
     strategicState.railAutoBottlenecks = [...autoBottlenecks.values()]
       .sort((x, y) => y.shortfall - x.shortfall).slice(0, 12);
   }

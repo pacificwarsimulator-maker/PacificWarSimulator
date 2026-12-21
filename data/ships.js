@@ -475,7 +475,16 @@
   }
 
   const modArray = (v) => (Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []));
-  const getShipAppliedMods = (ship) => Array.from(new Set([...modArray(ship?.mods), ...modArray(ship?.refits), ...modArray(ship?.fieldMods)]));
+  // 軽量化: Set/スプレッド確保を避け、出現順・重複除去は従来どおり手作業で集める
+  const getShipAppliedMods = (ship) => {
+    const out = [];
+    const addAll = (v) => {
+      if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) if (!out.includes(v[i])) out.push(v[i]); }
+      else if (typeof v === 'string' && v && !out.includes(v)) out.push(v);
+    };
+    addAll(ship?.mods); addAll(ship?.refits); addAll(ship?.fieldMods);
+    return out;
+  };
 
   // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
   const CLASS_ARMOR_SCALE = {
@@ -858,63 +867,81 @@
     const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, landingCraftCap: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
     const mods = getShipAppliedMods(ship);
     let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0, dGunPower = 0, dGunPen = 0;
-    mods.forEach((mk) => {
-      const m = REFIT_PRESETS[mk]; if (!m) return;
+    // 機銃増設・対潜改装の有無も同じ走査で拾い、後の includes/find 反復をなくす
+    // （genericAaMod の優先順位は従来どおり aa_1944 > aa_1943 > aa_defense）
+    let hasAa1944 = false, hasAa1943 = false, hasAaDefense = false, hasAswUpgrade = false;
+    for (let i = 0; i < mods.length; i++) {
+      const mk = mods[i];
+      if (mk === 'aa_1944') hasAa1944 = true;
+      else if (mk === 'aa_1943') hasAa1943 = true;
+      else if (mk === 'aa_defense') hasAaDefense = true;
+      else if (mk === 'asw_upgrade') hasAswUpgrade = true;
+      const m = REFIT_PRESETS[mk]; if (!m) continue;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
       aa += getRefitAaDelta(mk, base); asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
       dGunPower += m.deltaGunPower || 0; dGunPen += m.deltaGunPen || 0;
-    });
+    }
     landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));
-    if (factionState?.techBonuses) {
-      aa = Math.round(aa * (factionState.techBonuses.shipAaMul || 1));
-      asw = Math.round(asw * (factionState.techBonuses.shipAswMul || 1));
+    const techBonuses = factionState?.techBonuses;
+    if (techBonuses) {
+      aa = Math.round(aa * (techBonuses.shipAaMul || 1));
+      asw = Math.round(asw * (techBonuses.shipAswMul || 1));
     }
 
     const parts = ship.parts;
-    // 区画を1回だけ走査して種別集計する（filter反復の削減。加算順序は従来どおり）
-    const engines = [], boilers = [], gens = [], mainGuns = [], secGuns = [], torps = [], hangars = [], bridges = [], hulls = [];
+    // 軽量化: 区画配列を作らず1回の走査で全集計を行う。各集計値への加算順序は
+    // 従来の複数走査と同じ区画順。機関出力だけは従来「機関→缶」の順で合計していたため、
+    // 缶の寄与を小さな配列に退避して後から同じ順序で加える（浮動小数点の丸めまで一致させる）。
+    let engineSum = 0, engineCount = 0, boilerCount = 0;
+    const boilerVals = [];
+    let genSum = 0, genCount = 0;
+    let totalMainGuns = 0, activeMainGuns = 0, totalSecGuns = 0, activeSecGuns = 0, totalTorps = 0, activeTorps = 0;
+    let hangarCount = 0, hangarOperable = false, hullOperable = false, bridgeDamagedPart = false;
     let propPart = null, steerPart = null, commsDamaged = false;
-    parts.forEach((p) => {
+    let portFlood = 0, stbdFlood = 0, totalFlood = 0, foreFlood = 0, aftFlood = 0;
+    let fireCount = 0, destroyedCount = 0, partialFloodCount = 0, anyDamaged = false;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p.hp <= 0) destroyedCount++;
+      if (p.hp < 100) anyDamaged = true;
+      if (p.fire > 0) fireCount += p.fire;
+      if (p.flood === 1) partialFloodCount++;
+      if (p.flood > 0) {
+        const fVal = p.flood * 13;
+        totalFlood += fVal;
+        if (p.side === 'port') portFlood += fVal; else if (p.side === 'starboard') stbdFlood += fVal;
+        if (p.pos === 'fore') foreFlood += fVal; else if (p.pos === 'aft') aftFlood += fVal;
+      }
       switch (p.type) {
-        case 'engine': engines.push(p); break;
-        case 'boiler': boilers.push(p); break;
-        case 'generator': gens.push(p); break;
+        case 'engine': engineCount++; engineSum += p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0; break;
+        case 'boiler': boilerCount++; boilerVals.push(p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0); break;
+        case 'generator': genCount++; genSum += !p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0; break;
         case 'propulsion': if (!propPart) propPart = p; break;
         case 'steering': if (!steerPart) steerPart = p; break;
         case 'comms': if (p.hp <= 40) commsDamaged = true; break;
-        case 'mainGun': mainGuns.push(p); break;
-        case 'secGun': secGuns.push(p); break;
-        case 'torpedo': torps.push(p); break;
-        case 'hangar': hangars.push(p); break;
-        case 'bridge': bridges.push(p); break;
-        case 'hull': hulls.push(p); break;
+        case 'mainGun': totalMainGuns++; if (p.hp > 0) activeMainGuns++; break;
+        case 'secGun': totalSecGuns++; if (p.hp > 0) activeSecGuns++; break;
+        case 'torpedo': totalTorps++; if (p.hp > 0) activeTorps++; break;
+        case 'hangar': hangarCount++; if (p.hp > 20 && p.fire < 2) hangarOperable = true; break;
+        case 'bridge': if (p.hp <= 40) bridgeDamagedPart = true; break;
+        case 'hull': if (p.hp > 20 && p.fire < 2) hullOperable = true; break;
         default: break;
       }
-    });
-    engines.push(...boilers);
-
-    const engineRatio = engines.length ? engines.reduce((a, p) => a + (p.hp > 0 ? Math.max(0.25, p.hp / 100) : 0), 0) / engines.length : 1;
-    const powerRatio = gens.length ? gens.reduce((a, p) => a + (!p.submerged && p.hp > 0 ? (p.hp >= 50 ? 1 : 0.5) : 0), 0) / gens.length : 1;
+    }
+    for (let i = 0; i < boilerVals.length; i++) engineSum += boilerVals[i];
+    const enginePartCount = engineCount + boilerCount;
+    const engineRatio = enginePartCount ? engineSum / enginePartCount : 1;
+    const powerRatio = genCount ? genSum / genCount : 1;
     const rudderBroken = Boolean((propPart && propPart.hp <= 0) || (steerPart && steerPart.hp <= 0));
     const propFactor = rudderBroken ? 0.35 : (propPart && propPart.hp <= 60 ? 0.72 : 1);
-
-    let portFlood = 0, stbdFlood = 0, totalFlood = 0, fireCount = 0, destroyedCount = 0;
-    parts.forEach((p) => {
-      if (p.hp <= 0) destroyedCount++;
-      if (p.fire > 0) fireCount += p.fire;
-      if (p.flood > 0) { const fVal = p.flood * 13; totalFlood += fVal; if (p.side === 'port') portFlood += fVal; else if (p.side === 'starboard') stbdFlood += fVal; }
-    });
 
     const maxBuoyancy = base.buoyancy || 35;
     const remainingBuoyancy = Math.max(0, Math.round(maxBuoyancy - totalFlood - (ship.counterFloodCount || 0) * (maxBuoyancy * 0.14)));
     // 自由表面効果: 部分浸水区画が多いほど復原力が低下し傾斜が増幅
-    const partialFloodCount = parts.filter((p) => p.flood === 1).length;
     const freeSurfaceMul = 1 + partialFloodCount * 0.12;
     const effectiveList = Math.round(((((stbdFlood - portFlood) / Math.max(15, maxBuoyancy)) * 45 * freeSurfaceMul) / (1 + (ship.counterFloodCount || 0) * 1.1)) * 10) / 10;
     // トリム: 前部/後部浸水の偏り（艦首・艦尾沈下）
-    let foreFlood = 0, aftFlood = 0;
-    parts.forEach((p) => { if (p.flood > 0) { if (p.pos === 'fore') foreFlood += p.flood * 13; else if (p.pos === 'aft') aftFlood += p.flood * 13; } });
     const trimDeg = Math.round(((foreFlood - aftFlood) / Math.max(15, maxBuoyancy)) * 18 * 10) / 10;
     ship.listDeg = effectiveList;
     const absList = Math.abs(effectiveList);
@@ -928,35 +955,35 @@
     const subDeepKt = engineRatio <= 0 ? 0 : Math.max(1, Math.round((base.subDeepKt || 3) * speedFactor));
 
     const gunBlockedByList = absList >= 12;
-    const deckParts = hangars.length ? hangars : hulls;
-    const canOperateAircraft = airCap > 0 && absList < 12 && deckParts.some((p) => p.hp > 20 && p.fire < 2);
-    const activeMainGuns = mainGuns.filter((p) => p.hp > 0).length, activeSecGuns = secGuns.filter((p) => p.hp > 0).length, activeTorps = torps.filter((p) => p.hp > 0).length;
+    const canOperateAircraft = airCap > 0 && absList < 12 && (hangarCount ? hangarOperable : hullOperable);
 
-    const effectiveAa = gunBlockedByList ? Math.round(aa * 0.25) : Math.max(0, Math.round(aa * (secGuns.length ? activeSecGuns / secGuns.length : 1) * (0.55 + powerRatio * 0.45)));
-    const mainRatio = mainGuns.length ? activeMainGuns / mainGuns.length : (secGuns.length ? activeSecGuns / secGuns.length : 0);
+    const effectiveAa = gunBlockedByList ? Math.round(aa * 0.25) : Math.max(0, Math.round(aa * (totalSecGuns ? activeSecGuns / totalSecGuns : 1) * (0.55 + powerRatio * 0.45)));
+    const mainRatio = totalMainGuns ? activeMainGuns / totalMainGuns : (totalSecGuns ? activeSecGuns / totalSecGuns : 0);
     const effectiveGunPower = gunBlockedByList ? 0 : Math.round(((base.gunPower || 10) + dGunPower) * mainRatio * (0.65 + powerRatio * 0.35));
     const torpStockOk = base.role !== 'SS' || (ship.torpCount ?? 0) > 0;
-    const effectiveTorpPower = (!gunBlockedByList && torps.length && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 45) * (activeTorps / torps.length)) : 0;
+    const effectiveTorpPower = (!gunBlockedByList && totalTorps && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 45) * (activeTorps / totalTorps)) : 0;
 
-    const bridgeDamaged = bridges.some((p) => p.hp <= 40) || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
+    const bridgeDamaged = bridgeDamagedPart || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
     const radarEraOk = radarActiveInEra(ship.classKey, mods);
     const rawSurfaceRadar = radarEraOk ? (ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm ?? 0) : 0;
     const rawAirRadar = radarEraOk ? (ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0) : 0;
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
-    const genericAaMod = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => mods.includes(mk));
+    const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAaDefense ? 'aa_defense' : undefined;
     const mgWithRefit = genericAaMod && !String(baseArm.mg || '').includes('機銃増設')
       ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod)}` : baseArm.mg;
     const armament = {
       ...baseArm,
       mg: mgWithRefit,
-      depthCharge: mods.includes('asw_upgrade') ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`) : baseArm.depthCharge
+      depthCharge: hasAswUpgrade ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`) : baseArm.depthCharge
     };
 
-    const [condition, severity] = ship.sunk ? ['撃沈', 4]
-      : (fireCount >= 3 || absList >= 15 || remainingBuoyancy <= maxBuoyancy * 0.28 || engineRatio <= 0.3 || rudderBroken) ? ['大破', 3]
-      : (fireCount > 0 || totalFlood > 0 || destroyedCount > 0 || absList >= 8) ? ['中破', 2]
-      : parts.some((p) => p.hp < 100) ? ['小破', 1] : ['無傷', 0];
+    let condition, severity;
+    if (ship.sunk) { condition = '撃沈'; severity = 4; }
+    else if (fireCount >= 3 || absList >= 15 || remainingBuoyancy <= maxBuoyancy * 0.28 || engineRatio <= 0.3 || rudderBroken) { condition = '大破'; severity = 3; }
+    else if (fireCount > 0 || totalFlood > 0 || destroyedCount > 0 || absList >= 8) { condition = '中破'; severity = 2; }
+    else if (anyDamaged) { condition = '小破'; severity = 1; }
+    else { condition = '無傷'; severity = 0; }
 
     return {
       name: ship.name || base.name, className: base.name, role: base.role, layout: base.layout || 'dd',
@@ -970,8 +997,8 @@
       gunPower: effectiveGunPower, gunPen: (base.gunPen || 5) + dGunPen, torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
       stealthBonus: base.stealthBonus || 1.0, deepDiveBonus: base.deepDiveBonus || 1.0,
       listDeg: effectiveList, absList, trimDeg, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
-      activeMainGuns, totalMainGuns: mainGuns.length, activeSecGuns, totalSecGuns: secGuns.length,
-      activeTorps, totalTorps: torps.length, canOperateAircraft, armament, condition, severity, bridgeDamaged
+      activeMainGuns, totalMainGuns, activeSecGuns, totalSecGuns,
+      activeTorps, totalTorps, canOperateAircraft, armament, condition, severity, bridgeDamaged
     };
   }
 
@@ -1157,10 +1184,13 @@
     let hasTanker = false, hasRepairShip = false, hasProvisionShip = false, hasAssaultShip = false;
     let fuelUseWeighted = 0, fuelUseWeight = 0;
     const roleCounts = {}, shipNames = [];
-    list.forEach((sh) => {
-      const st = getShipEffectiveStats(sh, factionState);
-      if (subState && fleet.subDepth !== 'surface') {
-        const subKt = fleet.subDepth === 'deep' ? st.subDeepKt : st.subCruiseKt;
+    // 潜航中かどうかは集計中に変わらないため一度だけ判定する（加算順序は従来どおり）
+    const submerged = Boolean(subState) && fleet.subDepth !== 'surface';
+    const deep = fleet?.subDepth === 'deep';
+    for (let i = 0; i < list.length; i++) {
+      const st = getShipEffectiveStats(list[i], factionState);
+      if (submerged) {
+        const subKt = deep ? st.subDeepKt : st.subCruiseKt;
         if (subKt === 0) minEco = minCruise = minMax = 0;
         else { minEco = Math.min(minEco, Math.max(1, subKt - 1)); minCruise = Math.min(minCruise, subKt); minMax = Math.min(minMax, subKt + 1); }
       } else if (st.ecoKt === 0) {
@@ -1176,17 +1206,19 @@
       const fuelWeight = Math.max(1, st.maxBuoyancy || 1);
       fuelUseWeighted += (Number.isFinite(st.fuelUseMul) ? st.fuelUseMul : 1) * fuelWeight;
       fuelUseWeight += fuelWeight;
-      totalAa += (subState && fleet.subDepth !== 'surface') ? 0 : st.aa;
+      totalAa += submerged ? 0 : st.aa;
       totalAsw += st.asw; totalCargo += st.cargo; totalFuelCargoCap += st.fuelCargoCap || 0; totalLandingCraft += st.landingCraftCap || 0; totalTorpCount += st.torpCount || 0;
-      if (!subState || fleet.subDepth === 'surface') {
+      if (!submerged) {
         maxSurfaceRadarNm = Math.max(maxSurfaceRadarNm, st.surfaceRadarNm || 0);
         maxAirRadarNm = Math.max(maxAirRadarNm, st.airRadarNm || 0);
       }
       roleCounts[st.role] = (roleCounts[st.role] || 0) + 1; shipNames.push(st.name);
-    });
+    }
     const spdScale = (subState ? 1.0 : form.speedMul) * ((fleet?.waterPct ?? 100) < 35 ? 0.88 : 1.0) * (fleet?.zigzag ? 0.88 : 1.0);
     const applySpd = (v) => v <= 0 ? 0 : Math.max(1, Math.round(v * spdScale));
     const ammoPenalty = (fleet?.ammoPct ?? 100) <= 0 ? 0.25 : (fleet?.ammoPct ?? 100) < 30 ? 0.65 : 1.0;
+    let roleSummary = '';
+    for (const r in roleCounts) roleSummary += `${roleSummary ? '・' : ''}${SHIP_ROLE_DEFS[r]?.short || r}${roleCounts[r]}`;
 
     return {
       count: list.length, maxShips, ecoKt: minEco === Infinity ? 0 : applySpd(minEco), cruiseKt: minCruise === Infinity ? 0 : applySpd(minCruise), maxKt: minMax === Infinity ? 0 : applySpd(minMax),
@@ -1194,7 +1226,7 @@
       hasTanker, hasRepairShip, hasProvisionShip, hasAssaultShip,
       fuelUseMul: fuelUseWeight ? fuelUseWeighted / fuelUseWeight : 1,
       roleCounts, formation: form,
-      roleSummary: Object.entries(roleCounts).map(([r, c]) => `${SHIP_ROLE_DEFS[r]?.short || r}${c}`).join('・'), shipNames, isSubFleet: Boolean(subState)
+      roleSummary, shipNames, isSubFleet: Boolean(subState)
     };
   }
 

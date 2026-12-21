@@ -13,27 +13,36 @@
         ? world.createInitialStockpile(strategicState.playerSide || 'JP', strategicState.eraYear || 1935)
         : { aircraft: {}, weapons: {} };
     }
-    const normBucket = (bucket, validKeys) => {
-      if (!bucket || typeof bucket !== 'object') return {};
-      Object.keys(bucket).forEach((k) => {
-        const v = Math.floor(Number(bucket[k]));
-        // 未知キー（旧セーブの削除済み兵器・"undefined"等）は除去し、配備で拡散させない
-        if (!Number.isFinite(v) || (validKeys && Object.keys(validKeys).length && !validKeys[k])) delete bucket[k];
-        else bucket[k] = Math.max(0, v);
-      });
-      return bucket;
-    };
+    // 軽量化: 有効カタログの有無は呼び出しごとに1回だけ判定する。従来は備蓄キーごとに
+    // Object.keys(validKeys).length（数百件の配列確保）を数え直していた。
     const validAir = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
     const validGround = global.SolomonGround?.GROUND_WEAPON_TYPES || null;
-    strategicState.stockpile.aircraft = normBucket(strategicState.stockpile.aircraft, validAir);
-    strategicState.stockpile.weapons = normBucket(strategicState.stockpile.weapons, validGround);
+    const hasValidAir = Boolean(validAir) && Object.keys(validAir).length > 0;
+    const hasValidGround = Boolean(validGround) && Object.keys(validGround).length > 0;
+    const normBucket = (bucket, validKeys, hasValidKeys) => {
+      if (!bucket || typeof bucket !== 'object') return {};
+      const keys = Object.keys(bucket);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const v = Math.floor(Number(bucket[k]));
+        // 未知キー（旧セーブの削除済み兵器・"undefined"等）は除去し、配備で拡散させない
+        if (!Number.isFinite(v) || (hasValidKeys && !validKeys[k])) delete bucket[k];
+        else bucket[k] = Math.max(0, v);
+      }
+      return bucket;
+    };
+    strategicState.stockpile.aircraft = normBucket(strategicState.stockpile.aircraft, validAir, hasValidAir);
+    strategicState.stockpile.weapons = normBucket(strategicState.stockpile.weapons, validGround, hasValidGround);
     if (!Array.isArray(strategicState.factoryQueue)) strategicState.factoryQueue = [];
     // 工場ジョブ正規化（旧セーブ: owner欠落はプレイヤー、lotSize欠落は既定ロット）
-    strategicState.factoryQueue = strategicState.factoryQueue.filter((q) => q && typeof q === 'object' && q.itemKey
-      && (['railLocomotive', 'railWagon'].includes(q.kind) || !validAir || !validGround || validAir[q.itemKey] || validGround[q.itemKey]));
-    strategicState.factoryQueue.forEach((q) => {
+    // 軽量化: 除外判定と正規化を1回の走査にまとめ、kind の includes 配列確保を避ける
+    const keptQueue = [];
+    for (let i = 0; i < strategicState.factoryQueue.length; i++) {
+      const q = strategicState.factoryQueue[i];
+      if (!q || typeof q !== 'object' || !q.itemKey) continue;
+      if (!(q.kind === 'railLocomotive' || q.kind === 'railWagon' || !validAir || !validGround || validAir[q.itemKey] || validGround[q.itemKey])) continue;
       if (!q.owner) q.owner = strategicState.playerSide || 'JP';
-      if (!['aircraft', 'ground', 'railLocomotive', 'railWagon'].includes(q.kind)) q.kind = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey] ? 'aircraft' : 'ground';
+      if (q.kind !== 'aircraft' && q.kind !== 'ground' && q.kind !== 'railLocomotive' && q.kind !== 'railWagon') q.kind = validAir?.[q.itemKey] ? 'aircraft' : 'ground';
       const lot = Math.floor(Number(q.lotSize));
       q.lotSize = Number.isFinite(lot) && lot > 0 ? lot : (q.kind === 'aircraft' ? 6 : 4);
       if (q.kind === 'aircraft' || q.kind === 'ground') q.lotSize = Math.min(q.lotSize, 24);
@@ -43,14 +52,18 @@
       if (!Number.isFinite(q.totalDays) || q.totalDays < q.daysLeft) q.totalDays = q.daysLeft;
       if (!q.unitLabel) q.unitLabel = q.kind === 'aircraft' ? '機' : (q.kind.startsWith('rail') ? '両' : '門/両');
       if (!q.itemName) q.itemName = q.itemKey;
-    });
+      keptQueue.push(q);
+    }
+    strategicState.factoryQueue = keptQueue;
     // 陣営別備蓄: 既存 stockpile はプレイヤー分の参照として維持し、AI分は stockpileBySide へ分離する
     if (!strategicState.stockpileBySide || typeof strategicState.stockpileBySide !== 'object') strategicState.stockpileBySide = {};
-    Object.values(strategicState.stockpileBySide).forEach((pool) => {
-      if (!pool || typeof pool !== 'object') return;
-      pool.aircraft = normBucket(pool.aircraft, validAir);
-      pool.weapons = normBucket(pool.weapons, validGround);
-    });
+    const sideKeys = Object.keys(strategicState.stockpileBySide);
+    for (let i = 0; i < sideKeys.length; i++) {
+      const pool = strategicState.stockpileBySide[sideKeys[i]];
+      if (!pool || typeof pool !== 'object') continue;
+      pool.aircraft = normBucket(pool.aircraft, validAir, hasValidAir);
+      pool.weapons = normBucket(pool.weapons, validGround, hasValidGround);
+    }
     strategicState.stockpileBySide[strategicState.playerSide || 'JP'] = strategicState.stockpile;
     return strategicState.stockpile;
   }

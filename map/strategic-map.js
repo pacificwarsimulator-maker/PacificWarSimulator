@@ -221,7 +221,10 @@
       const group = [nodes[i]];
       used[i] = true;
       for (let j = i + 1; j < nodes.length; j++) {
-        if (!used[j] && Math.hypot(nodes[j].baseX - nodes[i].baseX, nodes[j].baseY - nodes[i].baseY) < 26) { group.push(nodes[j]); used[j] = true; }
+        if (used[j]) continue;
+        const dx = nodes[j].baseX - nodes[i].baseX, dy = nodes[j].baseY - nodes[i].baseY;
+        // 矩形棄却（1e-9 の余裕は hypot の丸め誤差より大きく、判定結果は不変）
+        if (Math.abs(dx) < 26.000000001 && Math.abs(dy) < 26.000000001 && Math.hypot(dx, dy) < 26) { group.push(nodes[j]); used[j] = true; }
       }
       if (group.length === 1) { group[0].x += 12; group[0].y += 10; }
       else {
@@ -493,10 +496,15 @@
   // 引き出し線つきで散らして重なりを解消する。描画と当たり判定で共用する。
   function computeBaseScreenNodes(bases, w, h, opts = {}) {
     const s = view.scale;
+    // 同一呼び出し内では画面位置・優先度は不変なので、統合パスでの再計算を避ける
+    // （geoToPixel / baseLabelPriority は同じ入力へ同じ値を返す）
+    const posByBase = new Map(), prioByBase = new Map();
     const items = (bases || []).map((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
+      const basePrio = baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId);
+      if (s < 3.2) { posByBase.set(b, pos); prioByBase.set(b, basePrio); } // 統合パス（広域）でのみ使う
       return { base: b, baseX: pos.x, baseY: pos.y, x: pos.x, y: pos.y, cluster: null,
-        priority: baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId)
+        priority: basePrio
           // 画面端の拠点は候補が画面外へ出やすいため、ラベル配置の優先度を少し上げる
           + ((pos.x < 56 || pos.x > w - 56 || pos.y < 64 || pos.y > h - 64) ? 14 : 0) };
     }).filter((n) => n.baseX > -40 && n.baseX < w + 40 && n.baseY > -40 && n.baseY < h + 40);
@@ -513,9 +521,14 @@
       const group = [items[i]]; used[i] = true;
       for (let qi = 0; qi < group.length && group.length < maxGroupMembers; qi++) {
         for (let j = 0; j < items.length && group.length < maxGroupMembers; j++) {
-          if (!used[j]
-            && Math.hypot(items[j].baseX - group[qi].baseX, items[j].baseY - group[qi].baseY) < groupRadius
-            && Math.hypot(items[j].baseX - items[i].baseX, items[j].baseY - items[i].baseY) <= maxSeedDist) {
+          if (used[j]) continue;
+          const dx = items[j].baseX - group[qi].baseX, dy = items[j].baseY - group[qi].baseY;
+          const sx = items[j].baseX - items[i].baseX, sy = items[j].baseY - items[i].baseY;
+          // 矩形棄却（1e-9 の余裕は hypot の丸め誤差より大きく、判定結果は不変）
+          if (Math.abs(dx) < groupRadius + 1e-9 && Math.abs(dy) < groupRadius + 1e-9
+            && Math.abs(sx) <= maxSeedDist + 1e-9 && Math.abs(sy) <= maxSeedDist + 1e-9
+            && Math.hypot(dx, dy) < groupRadius
+            && Math.hypot(sx, sy) <= maxSeedDist) {
             group.push(items[j]); used[j] = true;
           }
         }
@@ -558,27 +571,31 @@
             const a = nodes[i], b = nodes[j];
             const aMembers = a.cluster || [a.base], bMembers = b.cluster || [b.base];
             if (aMembers.length + bMembers.length > 28) continue;
+            // 矩形棄却（1e-9 の余裕は hypot の丸め誤差より大きく、判定結果は不変）
+            if (Math.abs(a.x - b.x) >= 64.000000001 || Math.abs(a.y - b.y) >= 64.000000001) continue;
             if (Math.hypot(a.x - b.x, a.y - b.y) >= 64) continue;
             const members = [...aMembers, ...bMembers];
             const selMember = members.find((m) => m.id === opts.selId || m.id === opts.dockedBaseId);
-            const cx = selMember ? geoToPixel(selMember.lat, selMember.lon, w, h).x
-              : members.reduce((sum, m) => sum + geoToPixel(m.lat, m.lon, w, h).x, 0) / members.length;
-            const cy = selMember ? geoToPixel(selMember.lat, selMember.lon, w, h).y
-              : members.reduce((sum, m) => sum + geoToPixel(m.lat, m.lon, w, h).y, 0) / members.length;
-            if (members.some((m) => { const q = geoToPixel(m.lat, m.lon, w, h); return Math.hypot(q.x - cx, q.y - cy) > 100; })) continue;
+            const cx = selMember ? posByBase.get(selMember).x
+              : members.reduce((sum, m) => sum + posByBase.get(m).x, 0) / members.length;
+            const cy = selMember ? posByBase.get(selMember).y
+              : members.reduce((sum, m) => sum + posByBase.get(m).y, 0) / members.length;
+            if (members.some((m) => { const q = posByBase.get(m);
+              return Math.abs(q.x - cx) > 100.000000001 || Math.abs(q.y - cy) > 100.000000001
+                || Math.hypot(q.x - cx, q.y - cy) > 100; })) continue;
             const rep = a.priority >= b.priority ? a : b;
             // 長い正式名の拠点（エスピリトゥサント等）が統合で代表名から消えないよう、
             // 代表は優先度に長い名前の加点をして選び直す
+            const hasTier1 = members.some((x) => (x.tier || 2) === 1);
             const repBase = members.reduce((best, m) => {
-              const hasTier1 = members.some((x) => (x.tier || 2) === 1);
-              const score = baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId)
+              const score = (prioByBase.get(m) ?? baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId))
                 + (hasTier1 && (m.tier || 2) > 1 ? 0 : Math.min(80, (m.short || '').length * 9));
               return !best || score > best.score ? { base: m, score } : best;
             }, null).base;
             nodes.splice(j, 1);
-            const repPos = geoToPixel(repBase.lat, repBase.lon, w, h);
+            const repPos = posByBase.get(repBase);
             nodes[i] = { ...rep, base: repBase, baseX: repPos.x, baseY: repPos.y,
-              priority: baseLabelPriority(repBase, opts.playerSide, opts.selId, opts.dockedBaseId),
+              priority: prioByBase.get(repBase) ?? baseLabelPriority(repBase, opts.playerSide, opts.selId, opts.dockedBaseId),
               x: cx, y: cy, cluster: members };
             merged = true;
             break outer;
@@ -2396,6 +2413,18 @@
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
     const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId });
+    // 原料不足判定は占有登録と描画で同じ拠点へ複数回呼ばれる。1回の描画内では
+    // 入力（拠点状態・ターン）が変わらないため、署名生成ごとメモ化する
+    // （描画をまたぐ鮮度は従来どおり shortageStatesOf の署名キャッシュが担う）
+    const shortageMemo = new Map();
+    const shortageOf = (b) => {
+      let states = shortageMemo.get(b);
+      if (states === undefined) {
+        states = shortageStatesOf(b, logi, state?.factions, curTurn);
+        shortageMemo.set(b, states);
+      } else if (logi?.simulateBaseIndustry) shortageCacheStats.hits++;
+      return states;
+    };
     // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
     const nodeAlphaOf = (node) => (node.cluster || (node.base.tier || 2) < 3
       || (selType === 'base' && selId === node.base.id) || selectedDockedBaseId === node.base.id
@@ -2420,7 +2449,7 @@
         if (involved) decor(node.x - 11.5, node.y + radius + (ticksShown ? 6.5 : 1.5), 23, 5.5);
       }
       if (friendly && (dockedCountByBase.get(b.id) || 0) > 0) decor(node.x + radius - 2.5, node.y - radius - 7.5, 10, 10);
-      if (friendly && shortageStatesOf(b, logi, state?.factions, curTurn).length) decor(node.x - radius - 7.5, node.y - radius - 7.5, 10, 10);
+      if (friendly && shortageOf(b).length) decor(node.x - radius - 7.5, node.y - radius - 7.5, 10, 10);
       if (friendly && lodAlpha(s, DETAIL_SCALE) > 0.01 && (b.fortLevel || 0) > 0) decor(node.x - 11, node.y - radius - 8, 22, 4.5);
       if (lodAlpha(s, DETAIL_SCALE) > 0.01 && TERRAIN_DOT[b.battleTerrain]) decor(node.x - radius - 8.5, node.y + radius - 2.5, 7, 7);
     });
@@ -2447,7 +2476,7 @@
       const isInland = b.isPort === false || (b.portLv || 0) <= 0 || Boolean(b.riverPort); // 河川港は内陸拠点の六角形で描く
       const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide)); // 使用権だけでは不足・停泊を開示しない
       const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
-      const shortageStates = isFriendlyBase ? shortageStatesOf(b, logi, state?.factions, curTurn) : [];
+      const shortageStates = isFriendlyBase ? shortageOf(b) : [];
       const hasShortage = shortageStates.length > 0;
 
       ctx.save();
@@ -2468,7 +2497,7 @@
         // クラスタ内訳の警告を集約バッジで出す（交戦・原料不足・停泊が広域で消えないように）
         const cFriendly = (cb) => cb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
         if (node.cluster.some((cb) => cb.groundBattle?.active)) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
-        if (node.cluster.some((cb) => cFriendly(cb) && (cb.id === b.id ? hasShortage : shortageStatesOf(cb, logi, state?.factions, curTurn).length))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
+        if (node.cluster.some((cb) => cFriendly(cb) && (cb.id === b.id ? hasShortage : shortageOf(cb).length))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
         const cLabel = `${b.short}他${node.cluster.length - 1}拠点`;

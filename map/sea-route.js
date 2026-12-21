@@ -4,70 +4,126 @@
 // 陸上区間として数えない（河川港は河口ゲートまでの直線を河川航行として許容する）。
 (function(global){
   const STEP=0.5, MIN_LAT=-46, MAX_LAT=58, MIN_LON=66, MAX_LON=246; // 豪州南岸・タスマニア・NZ南島回り航路のため南緯46度まで
-  const normLon=(lon)=>{let x=(lon+30)%360;if(x<0)x+=360;return x-30;}; // [-30,330) に正規化（米西海岸・ハワイは180超）
+  // [-30,330) に正規化（米西海岸・ハワイは180超）。よくある範囲では剰余を省くが、
+  // 浮動小数の演算順・結果は剰余版と完全一致させる（(lon+30)-30 は lon 自体と1ulpずれる場合がある）
+  const normLon=(lon)=>{
+    if(lon>=-30&&lon<330)return (lon+30)-30;
+    if(lon>=330&&lon<690)return (lon+30)-360-30;
+    if(lon>-390&&lon<-30)return (lon+30)+360-30;
+    let x=(lon+30)%360;if(x<0)x+=360;return x-30;
+  };
   const dLonOf=(a,b)=>{let d=normLon(b)-normLon(a);if(d>180)d-=360;if(d<-180)d+=360;return d;};
   const distOf=(a,b)=>Math.hypot(b[0]-a[0],dLonOf(a[1],b[1]));
   const routeCache=new Map();
 
   // --- 陸地判定: 全リング走査は重い（ユーラシア大陸リングだけで約4,000辺）ため、
-  // 辺を緯度帯（0.25度）へ登録し、判定点の帯にある辺だけ偶奇判定する ---
-  const BAND=0.25, NBAND=Math.ceil(180/BAND);
-  let bands=null, parity=null, stamp=null, curStamp=0;
+  // 辺を緯度帯（1/32度）へ登録し、判定点の帯にある辺だけ偶奇判定する。
+  // 帯幅を変えても、判定緯度をまたぐ辺は必ずその帯へ登録されるため偶奇結果は不変。
+  // 辺データは型付き配列へ [x1,y1,y2,dx,dy,xmax] の順で詰める（dx/dy は従来式の
+  // 減算を事前計算したもので、交点計算の演算順・結果は従来と完全一致する） ---
+  const BAND=0.03125, NBAND=Math.ceil(180/BAND);
+  let bands=null, parity=null, stamp=null, touchedBuf=null, curStamp=0;
   function ensureBands(){
     if(bands)return bands;
-    bands=Array.from({length:NBAND},()=>[]);
-    (global.SolomonCoastline||[]).forEach((flat,ring)=>{
-      const n=flat.length/2;if(n<3)return;
-      for(let i=0;i<n;i++){
-        const j=(i+1)%n;
-        const y1=flat[2*i],x1=normLon(flat[2*i+1]),y2=flat[2*j],x2=normLon(flat[2*j+1]);
-        if(y1===y2)continue; // 水平辺はレイキャスティングで数えられない
-        const lo=Math.max(0,Math.floor((Math.min(y1,y2)+90)/BAND));
-        const hi=Math.min(NBAND-1,Math.floor((Math.max(y1,y2)+90)/BAND));
-        const e=[x1,y1,x2,y2,ring];
-        for(let b=lo;b<=hi;b++)bands[b].push(e);
+    const coast=global.SolomonCoastline||[];
+    // 1周目で帯ごとの辺数を数え、型付き配列を確保してから2周目で詰める
+    const counts=new Int32Array(NBAND);
+    const eachEdge=(fn)=>{
+      coast.forEach((flat,ring)=>{
+        const n=flat.length/2;if(n<3)return;
+        for(let i=0;i<n;i++){
+          const j=(i+1)%n;
+          const y1=flat[2*i],x1=normLon(flat[2*i+1]),y2=flat[2*j],x2=normLon(flat[2*j+1]);
+          if(y1===y2)continue; // 水平辺はレイキャスティングで数えられない
+          const lo=Math.max(0,Math.floor((Math.min(y1,y2)+90)/BAND));
+          const hi=Math.min(NBAND-1,Math.floor((Math.max(y1,y2)+90)/BAND));
+          fn(x1,y1,x2,y2,ring,lo,hi);
+        }
+      });
+    };
+    eachEdge((x1,y1,x2,y2,ring,lo,hi)=>{for(let b=lo;b<=hi;b++)counts[b]++;});
+    bands=Array.from(counts,(c)=>({d:new Float64Array(c*6),ring:new Int32Array(c),n:c}));
+    const cursor=new Int32Array(NBAND);
+    eachEdge((x1,y1,x2,y2,ring,lo,hi)=>{
+      for(let b=lo;b<=hi;b++){
+        const band=bands[b],k=cursor[b]++,o=k*6;
+        band.d[o]=x1;band.d[o+1]=y1;band.d[o+2]=y2;
+        band.d[o+3]=x2-x1;band.d[o+4]=y2-y1;band.d[o+5]=Math.max(x1,x2);
+        band.ring[k]=ring;
       }
     });
-    const nr=(global.SolomonCoastline||[]).length;
-    parity=new Uint8Array(nr);stamp=new Int32Array(nr);
+    parity=new Uint8Array(coast.length);stamp=new Int32Array(coast.length);
+    touchedBuf=new Int32Array(coast.length);
     return bands;
   }
   function isLand(lat,lon){
     if(lat<-90||lat>90)return false;
     lon=normLon(lon);
-    const edges=ensureBands()[Math.min(NBAND-1,Math.max(0,Math.floor((lat+90)/BAND)))];
-    curStamp++;const touched=[];
-    for(let k=0;k<edges.length;k++){
-      const e=edges[k];
-      if(((e[1]>lat)!==(e[3]>lat))&&(lon<(e[2]-e[0])*(lat-e[1])/(e[3]-e[1])+e[0])){
-        const ring=e[4];
-        if(stamp[ring]!==curStamp){stamp[ring]=curStamp;parity[ring]=0;touched.push(ring);}
+    const band=ensureBands()[Math.min(NBAND-1,Math.max(0,Math.floor((lat+90)/BAND)))];
+    if(curStamp>=2147483646){stamp.fill(0);curStamp=0;} // スタンプ溢れ防止（結果不変）
+    curStamp++;let touched=0;
+    const d=band.d,ringOf=band.ring,n=band.n,lonWest=lon-1e-9;
+    for(let k=0;k<n;k++){
+      const o=k*6;
+      // 辺全体が判定点より西（交点も西）なら数えられない。1e-9 の余裕は交点計算の
+      // 丸め誤差（最大でも1e-12程度）より大きく、境界付近の辺は従来どおり計算する
+      if(d[o+5]<lonWest)continue;
+      if(((d[o+1]>lat)!==(d[o+2]>lat))&&(lon<d[o+3]*(lat-d[o+1])/d[o+4]+d[o])){
+        const ring=ringOf[k];
+        if(stamp[ring]!==curStamp){stamp[ring]=curStamp;parity[ring]=0;touchedBuf[touched++]=ring;}
         parity[ring]^=1;
       }
     }
-    for(const r of touched)if(parity[r])return true;
+    for(let i=0;i<touched;i++)if(parity[touchedBuf[i]])return true;
     return false;
   }
 
-  // 線分上の陸地区間を測る。exclA/exclB は両端から除外する距離（度、港の陸上分）
-  function segmentLand(a,b,exclA=0,exclB=0,step=0.08){
+  // 線分上の陸地区間を測る。exclA/exclB は両端から除外する距離（度、港の陸上分）。
+  // crossOnly=true なら crosses の真偽だけを返し、最初の陸上サンプルで打ち切る
+  // （サンプル位置・除外判定は通常版と同一なので真偽は変わらない）。
+  // abortRun/abortLandLen を超えた時点で打ち切る場合は、呼び出し側が「閾値を超えた」
+  // ことだけを使う前提で、maxRun/landLen は途中までの値を返す。
+  function segmentLand(a,b,exclA=0,exclB=0,step=0.08,crossOnly=false,abortRun=Infinity,abortLandLen=Infinity){
     const dLat=b[0]-a[0],dl=dLonOf(a[1],b[1]),len=Math.hypot(dLat,dl);
-    const res={crosses:false,maxRun:0,landLen:0,worst:null,len};
-    if(len<1e-9)return res;
-    const steps=Math.max(2,Math.ceil(len/step)),lon0=normLon(a[1]);
-    let run=0;
+    if(len<1e-9)return crossOnly?false:{crosses:false,maxRun:0,landLen:0,worst:null,len};
+    const steps=Math.max(2,Math.ceil(len/step)),lon0=normLon(a[1]),stepLen=len/steps;
+    let run=0,crosses=false,maxRun=0,landLen=0,worst=null;
     for(let i=1;i<steps;i++){
       const t=i/steps,fromA=len*t;
       if(fromA<=exclA||len-fromA<=exclB){run=0;continue;}
       const lat=a[0]+dLat*t,lon=lon0+dl*t;
       if(isLand(lat,lon)){
-        run+=len/steps;res.landLen+=len/steps;res.crosses=true;
-        if(run>res.maxRun){res.maxRun=run;res.worst=[lat,normLon(lon)];}
+        if(crossOnly)return true;
+        run+=stepLen;landLen+=stepLen;crosses=true;
+        if(run>maxRun){maxRun=run;worst=[lat,normLon(lon)];}
+        if(run>abortRun||landLen>abortLandLen)break;
       }else run=0;
     }
-    return res;
+    return crossOnly?false:{crosses,maxRun,landLen,worst,len};
   }
-  function segmentCrossesLand(a,b){return segmentLand(a,b,0,0,0.08).crosses;}
+  const segmentCrosses=(a,b,exclA=0,exclB=0,step=0.08)=>segmentLand(a,b,exclA,exclB,step,true);
+  function segmentCrossesLand(a,b){return segmentCrosses(a,b);}
+  // 除外量の違う2条件（通常／厳密）の陸上長を1回の走査で同時に測る（evalPath用）。
+  // サンプル位置・加算順は segmentLand を2回呼んだ場合と同一で、結果は完全一致する。
+  function segmentLandDual(a,b,exclA,exclB,strictA,strictB){
+    const dLat=b[0]-a[0],dl=dLonOf(a[1],b[1]),len=Math.hypot(dLat,dl);
+    if(len<1e-9)return {len,landLen:0,maxRun:0,strictLandLen:0};
+    const steps=Math.max(2,Math.ceil(len/0.08)),lon0=normLon(a[1]),stepLen=len/steps;
+    let run=0,landLen=0,maxRun=0,strictLandLen=0;
+    for(let i=1;i<steps;i++){
+      const t=i/steps,fromA=len*t;
+      const exclE=fromA<=exclA||len-fromA<=exclB;
+      const exclS=fromA<=strictA||len-fromA<=strictB;
+      if(exclE&&exclS){run=0;continue;}
+      const lat=a[0]+dLat*t,lon=lon0+dl*t;
+      if(isLand(lat,lon)){
+        if(!exclE){run+=stepLen;landLen+=stepLen;if(run>maxRun)maxRun=run;}
+        else run=0;
+        if(!exclS)strictLandLen+=stepLen;
+      }else run=0;
+    }
+    return {len,landLen,maxRun,strictLandLen};
+  }
 
   // 端点（港）が陸上なら最寄り海面までの距離を除外量とする（河川港は最大10度まで）
   const exclCache=new Map();
@@ -169,24 +225,42 @@
     const key=i<j?i*1000+j:j*1000+i;
     if(gateEdgeCache.has(key))return gateEdgeCache.get(key);
     const gs=gates(),d=distOf(gs[i],gs[j]);
-    const ok=d<=24&&!segmentLand(gs[i],gs[j]).crosses;
+    const ok=d<=24&&!segmentCrosses(gs[i],gs[j]);
     gateEdgeCache.set(key,ok?d:-1);
     return ok?d:-1;
+  }
+  // ゲートごとの接続先一覧（相手番号の昇順）。Dijkstra の緩和順序を従来
+  // （全ゲートを番号順に走査）と同一に保ち、同点時の経路選択を変えない
+  const gateAdjCache=new Map();
+  function gateNeighbors(i){
+    let list=gateAdjCache.get(i);
+    if(list)return list;
+    list=[];
+    const gs=gates();
+    for(let j=0;j<gs.length;j++){
+      if(j===i)continue;
+      const l=gateEdgeLen(i,j);
+      if(l>=0)list.push([j,l]);
+    }
+    gateAdjCache.set(i,list);
+    return list;
   }
   // 端点から各ゲートへ直行できるか（端点の陸上分は除外）
   function endpointGateLens(p,excl){
     const key=p[0].toFixed(2)+','+normLon(p[1]).toFixed(2)+'|'+excl.toFixed(2);
     if(endpointGateCache.has(key))return endpointGateCache.get(key);
-    const gs=gates(),lens=new Float64Array(gs.length).fill(-1);
+    const gs=gates(),lens=new Float64Array(gs.length).fill(-1),dists=new Float64Array(gs.length);
     for(let i=0;i<gs.length;i++){
-      const d=distOf(p,gs[i]);
+      const d=distOf(p,gs[i]);dists[i]=d;
       if(d>24)continue;
-      const info=segmentLand(p,gs[i],excl,0);
+      // maxRun が0.4を超えたら不採用が確定するので、そこで走査を打ち切る
+      // （採用される場合の landLen/maxRun は最後まで測った値のまま）
+      const info=segmentLand(p,gs[i],excl,0,0.08,false,0.4);
       if(!info.crosses)lens[i]=d;
       else if(info.maxRun<=0.4)lens[i]=d+8*info.landLen+2*info.maxRun; // デルタ・湾口の小さい陸上区間はペナルティ付きで許容
     }
     if(excl>1){ // 河川港: 最寄りゲート3件までは河川航行として許容（陸上区間に重いペナルティ）
-      const near=gs.map((g,i)=>[distOf(p,g),i]).sort((x,y)=>x[0]-y[0]).slice(0,3);
+      const near=gs.map((g,i)=>[dists[i],i]).sort((x,y)=>x[0]-y[0]).slice(0,3);
       for(const [d,i] of near)if(lens[i]<0)lens[i]=d+3*segmentLand(p,gs[i]).landLen;
     }
     if(endpointGateCache.size>2000)endpointGateCache.clear();
@@ -203,13 +277,18 @@
       for(let i=0;i<N;i++)if(!done[i]&&dist[i]<best){best=dist[i];cur=i;}
       if(cur<0||cur===GOAL)break;
       done[cur]=1;
-      const relax=(n,d)=>{if(d>=0&&dist[cur]+d<dist[n]){dist[n]=dist[cur]+d;prev[n]=cur;}};
       if(cur===START){
-        for(let i=0;i<G;i++)relax(i+1,fromA[i]);
+        for(let i=0;i<G;i++){
+          const d=fromA[i];
+          if(d>=0&&dist[cur]+d<dist[i+1]){dist[i+1]=dist[cur]+d;prev[i+1]=cur;}
+        }
       }else{
         const ci=cur-1;
-        for(let i=0;i<G;i++)if(i!==ci&&!done[i+1])relax(i+1,gateEdgeLen(ci,i));
-        relax(GOAL,toB[ci]);
+        for(const [j,l] of gateNeighbors(ci)){
+          if(!done[j+1]&&dist[cur]+l<dist[j+1]){dist[j+1]=dist[cur]+l;prev[j+1]=cur;}
+        }
+        const d=toB[ci];
+        if(d>=0&&dist[cur]+d<dist[GOAL]){dist[GOAL]=dist[cur]+d;prev[GOAL]=cur;}
       }
     }
     if(!isFinite(dist[GOAL]))return null;
@@ -229,11 +308,12 @@
       landGrid.cells[r*cols+c]=isLand(MIN_LAT+r*STEP,MIN_LON+c*STEP)?1:0;
     // 海セルの連結成分（最大成分＝外洋）。湾・ラグーン内に閉じたセルからA*が脱出できない問題への対策
     const comp=new Int32Array(rows*cols).fill(-1);let compId=0,mainComp=-1,mainSize=0;
+    const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
     for(let i=0;i<rows*cols;i++){
       if(landGrid.cells[i]||comp[i]>=0)continue;
       let size=0;const stack=[i];comp[i]=compId;
       while(stack.length){const k=stack.pop();size++;const r=Math.floor(k/cols),c=k%cols;
-        for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const nr=r+dr,nc=c+dc;
+        for(const [dr,dc] of DIRS){const nr=r+dr,nc=c+dc;
           if(nr<0||nc<0||nr>=rows||nc>=cols)continue;const nk=nr*cols+nc;
           if(!landGrid.cells[nk]&&comp[nk]<0){comp[nk]=compId;stack.push(nk);}}}
       if(size>mainSize){mainSize=size;mainComp=compId;}
@@ -256,53 +336,73 @@
         if(r<0||c<0||r>=g.rows||c>=g.cols||g.cells[r*g.cols+c])continue;
         if(mainOnly&&g.comp[r*g.cols+c]!==g.mainComp)continue;
         if(firstRad<0)firstRad=rad;
-        const center=cellCenter(r,c);
-        const score=distOf(p,center)+3*segmentLand(p,center,excl,0).landLen;
+        const center=cellCenter(r,c),d0=distOf(p,center);
+        // 陸上長が既に最良スコアを超える分だけあれば不採用確定なので走査を打ち切る
+        // （採用される候補の landLen は最後まで測った値のまま）
+        const score=d0+3*segmentLand(p,center,excl,0,0.08,false,Infinity,(bestScore-d0)/3+1e-9).landLen;
         if(score<bestScore){bestScore=score;best={r,c};}
       }
     }
     return best||{r:r0,c:c0};
   }
+  // A*作業バッファは再利用し、触れたセルだけ戻す（全セル分の確保・初期化を避ける）。
+  // gridPath は再帰・再入しない前提（呼び出し側は逐次実行のみ）
+  let gridBuffers=null;
   function gridPath(a,b,exclA,exclB,mainOnly=false){
     const g=ensureGrid(),s=nearestSeaCell(a,exclA,mainOnly),t=nearestSeaCell(b,exclB,mainOnly);
-    const cols=g.cols,N=g.rows*cols;
-    const score=new Float64Array(N).fill(Infinity),came=new Int32Array(N).fill(-1),closed=new Uint8Array(N);
+    const cols=g.cols,N=g.rows*cols,cells=g.cells;
+    if(!gridBuffers||gridBuffers.score.length!==N){
+      gridBuffers={score:new Float64Array(N).fill(Infinity),came:new Int32Array(N).fill(-1),
+        closed:new Uint8Array(N),touched:[]};
+    }
+    const {score,came,closed,touched}=gridBuffers;
+    touched.length=0;
     const h=(r,c)=>Math.hypot(r-t.r,c-t.c);
-    // 二分ヒープ（f値, セル番号）
+    // 二分ヒープ（f値, セル番号）。比較・交換順は従来と同一で同点時の取り出し順も不変
     const heapF=[],heapK=[];
+    const swap=(i,j)=>{const tf=heapF[i];heapF[i]=heapF[j];heapF[j]=tf;
+      const tk2=heapK[i];heapK[i]=heapK[j];heapK[j]=tk2;};
     const push=(f,k)=>{heapF.push(f);heapK.push(k);let i=heapF.length-1;
-      while(i>0){const p=(i-1)>>1;if(heapF[p]<=heapF[i])break;
-        [heapF[p],heapF[i]]=[heapF[i],heapF[p]];[heapK[p],heapK[i]]=[heapK[i],heapK[p]];i=p;}};
+      while(i>0){const p=(i-1)>>1;if(heapF[p]<=heapF[i])break;swap(p,i);i=p;}};
     const pop=()=>{const top=heapK[0],lf=heapF.pop(),lk=heapK.pop();
       if(heapF.length){heapF[0]=lf;heapK[0]=lk;let i=0;
         for(;;){let m=i;const l=2*i+1,r=l+1;
           if(l<heapF.length&&heapF[l]<heapF[m])m=l;
           if(r<heapF.length&&heapF[r]<heapF[m])m=r;
           if(m===i)break;
-          [heapF[m],heapF[i]]=[heapF[i],heapF[m]];[heapK[m],heapK[i]]=[heapK[i],heapK[m]];i=m;}}
+          swap(m,i);i=m;}}
       return top;};
     const sk=s.r*cols+s.c,tk=t.r*cols+t.c;
-    score[sk]=0;push(h(s.r,s.c),sk);
-    while(heapF.length){
-      const cur=pop();if(closed[cur])continue;closed[cur]=1;
-      if(cur===tk){
-        const path=[];let k=cur;
-        while(k>=0){path.push(cellCenter(Math.floor(k/cols),k%cols));k=came[k];}
-        path.reverse();
-        return [a,...path,b];
+    try{
+      score[sk]=0;touched.push(sk);push(h(s.r,s.c),sk);
+      while(heapF.length){
+        const cur=pop();if(closed[cur])continue;closed[cur]=1;
+        if(cur===tk){
+          const path=[];let k=cur;
+          while(k>=0){path.push(cellCenter(Math.floor(k/cols),k%cols));k=came[k];}
+          path.reverse();
+          return [a,...path,b];
+        }
+        const r=Math.floor(cur/cols),c=cur%cols,curScore=score[cur];
+        for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+          if(!dr&&!dc)continue;
+          const nr=r+dr,nc=c+dc;
+          if(nr<0||nc<0||nr>=g.rows||nc>=cols||cells[nr*cols+nc])continue;
+          // 斜め移動は両隣が海のときだけ（陸地の角をかすめる横切り防止）
+          if(dr&&dc&&(cells[(r+dr)*cols+c]||cells[r*cols+c+dc]))continue;
+          // 移動コストは Math.hypot(dr,dc) と同一値（1 または √2）
+          const nk=nr*cols+nc,ns=curScore+(dr&&dc?Math.SQRT2:1);
+          if(ns<score[nk]){
+            if(score[nk]===Infinity)touched.push(nk);
+            score[nk]=ns;came[nk]=cur;push(ns+h(nr,nc),nk);
+          }
+        }
       }
-      const r=Math.floor(cur/cols),c=cur%cols;
-      for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
-        if(!dr&&!dc)continue;
-        const nr=r+dr,nc=c+dc;
-        if(nr<0||nc<0||nr>=g.rows||nc>=cols||g.cells[nr*cols+nc])continue;
-        // 斜め移動は両隣が海のときだけ（陸地の角をかすめる横切り防止）
-        if(dr&&dc&&(g.cells[(r+dr)*cols+c]||g.cells[r*cols+c+dc]))continue;
-        const nk=nr*cols+nc,ns=score[cur]+Math.hypot(dr,dc);
-        if(ns<score[nk]){score[nk]=ns;came[nk]=cur;push(ns+h(nr,nc),nk);}
-      }
+      return null;
+    }finally{
+      for(const k of touched){score[k]=Infinity;came[k]=-1;closed[k]=0;}
+      touched.length=0;
     }
-    return null;
   }
 
   // 見通し線で中間点を間引く。点数が少なければDPで最短の間引き、グリッド経路は貪欲法＋長さ保証
@@ -311,7 +411,7 @@
     // 近道判定は厳密な端点除外量（港の陸上分のみ）で行う。許容分(+0.3度)で判定すると
     // 短区間で島を横断する近道が「見通し可」になる（コロンバンガラ―ベララベラ監査）
     const sA=exclA>1?Infinity:(strictA!=null?strictA:Math.max(0,exclA-0.3)),sB=exclB>1?Infinity:(strictB!=null?strictB:Math.max(0,exclB-0.3)); // 河川港の河川航行区間は陸上判定から外す
-    const los=(i,j)=>!segmentLand(pts[i],pts[j],i===0?sA:0,j===pts.length-1?sB:0).crosses;
+    const los=(i,j)=>!segmentCrosses(pts[i],pts[j],i===0?sA:0,j===pts.length-1?sB:0);
     if(pts.length<=25){
       const n=pts.length,best=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1);
       best[0]=0;
@@ -335,8 +435,8 @@
       const eA=i===0?sA:0;
       let j=Math.min(pts.length-1,i+12);
       const eB=()=>j===pts.length-1?sB:0;
-      while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.18).crosses)j--;
-      while(j>i+1&&segmentLand(pts[i],pts[j],eA,eB(),0.08).crosses)j--;
+      while(j>i+1&&segmentCrosses(pts[i],pts[j],eA,eB(),0.18))j--;
+      while(j>i+1&&segmentCrosses(pts[i],pts[j],eA,eB(),0.08))j--;
       out.push(pts[j]);i=j;
     }
     const lenOf=(ps)=>ps.reduce((sum,p,k)=>k?sum+distOf(ps[k-1],p):0,0);
@@ -347,11 +447,12 @@
     for(let i=1;i<pts.length;i++){
       // 河川港（excl>1）の最初/最後の区間は河川航行として陸上判定から外す
       const eA=i===1?(exclA>1?Infinity:exclA):0, eB=i===pts.length-1?(exclB>1?Infinity:exclB):0;
-      const info=segmentLand(pts[i-1],pts[i],eA,eB);
-      len+=info.len;landLen+=info.landLen;maxRun=Math.max(maxRun,info.maxRun);
-      // 端点許容分（+0.3度）の中の陸地もスコアでは軽く数える（海上の端点への陸地かすめ防止）
+      // 端点許容分（+0.3度）の中の陸地もスコアでは軽く数える（海上の端点への陸地かすめ防止）。
+      // 通常／厳密の2条件は1回の走査で同時に測る（結果は2回測った場合と完全一致）
       const sA=i===1?(exclA>1?Infinity:(strictA!=null?strictA:Math.max(0,exclA-0.3))):0, sB=i===pts.length-1?(exclB>1?Infinity:(strictB!=null?strictB:Math.max(0,exclB-0.3))):0;
-      strictLandLen+=segmentLand(pts[i-1],pts[i],sA,sB).landLen;
+      const info=segmentLandDual(pts[i-1],pts[i],eA,eB,sA,sB);
+      len+=info.len;landLen+=info.landLen;maxRun=Math.max(maxRun,info.maxRun);
+      strictLandLen+=info.strictLandLen;
     }
     return {pts,len,maxRun,landLen,strictLandLen,valid:maxRun<=0.08};
   }
@@ -463,7 +564,7 @@
     const strictA=shortSeg?Math.min(exclA0,segLen*0.3):exclA0;
     const strictB=shortSeg?Math.min(exclB0,segLen*0.3):exclB0;
     const losA=shortSeg?strictA:exclA, losB=shortSeg?strictB:exclB;
-    if(!segmentLand(a,b,exclA,exclB).crosses)return finish([a,b]);
+    if(!segmentCrosses(a,b,exclA,exclB))return finish([a,b]);
 
     const candidates=[];
     const gp=gatePath(a,b,exclA0,exclB0);
@@ -500,15 +601,24 @@
     return finish(chosen.pts);
   }
 
-  // 方向非対称の解消: 両方向を計算し、長さ＋陸上ペナルティの小さい方を採用する
+  // 方向非対称の解消: 両方向を計算し、長さ＋陸上ペナルティの小さい方を採用する。
+  // 採用結果は入力座標の完全一致キーでキャッシュする（片方向キャッシュが効いても
+  // 毎回スコア計算の線分走査が走っていた分を省く。返り値はコピーで従来どおり）
+  const routePairCache=new Map();
   function buildSeaWaypoints(start,end){
+    const key=start[0]+','+start[1]+'|'+end[0]+','+end[1];
+    const cached=routePairCache.get(key);
+    if(cached)return cached.map(p=>p.slice());
     const fwd=buildSeaWaypointsOneWay(start,end);
     const revRaw=buildSeaWaypointsOneWay(end,start);
     const rev=revRaw.slice(0,-1).reverse(); rev.push([end[0],end[1]]);
     const score=(pts)=>{let len=0,land=0,prev=[start[0],start[1]];
       pts.forEach((q)=>{const info=segmentLand(prev,q,0.4,0.4);len+=info.len;land+=info.landLen;prev=q;});
       return len+land*10;};
-    return score(rev)<score(fwd)-0.01?rev:fwd;
+    const chosen=score(rev)<score(fwd)-0.01?rev:fwd;
+    if(routePairCache.size>4000)routePairCache.clear();
+    routePairCache.set(key,chosen.map(p=>p.slice()));
+    return chosen;
   }
   global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints,nearestSeaPoint};
 })(typeof window!=='undefined'?window:globalThis);
