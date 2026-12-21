@@ -508,10 +508,13 @@
     }, { passive: true });
 
     el.addEventListener('mousedown', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) startDrag(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', (e) => { if (Date.now() - lastT >= 500) moveDrag(e.clientX, e.clientY); });
+    window.addEventListener('mousemove', (e) => { if (Date.now() - lastT >= 500) { if (drag && !e.buttons) { drag = false; return; } moveDrag(e.clientX, e.clientY); } }); // ウィンドウ外で離したドラッグ残りを解除
+    window.addEventListener('blur', () => { drag = false; pinching = false; pDist = null; });
     window.addEventListener('mouseup', (e) => { if (Date.now() - lastT >= 500 && e.button === 0) endDrag(e.clientX, e.clientY); });
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
+      const cur = mapApi.getView().scale; // 倍率上限・下限では再描画も天候停止も起こさない
+      if ((e.deltaY < 0 && cur >= maxS) || (e.deltaY > 0 && cur <= minS)) return;
       const r = el.getBoundingClientRect();
       zoomAt(e.deltaY < 0 ? wheelStep : (1 / wheelStep), e.clientX - r.left, e.clientY - r.top, true, true); // ホイールもピンチと同じ軽量描画
     }, { passive: false });
@@ -524,6 +527,8 @@
       const rect = canvas.parentElement.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(110, rect.width), h = Math.max(110, rect.height);
+      if (resize.lastW === w && resize.lastH === h && resize.lastDpr === dpr && !requireInit) return; // 同寸法の重複resizeを止める
+      resize.lastW = w; resize.lastH = h; resize.lastDpr = dpr;
       setSize(w, h);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);

@@ -128,7 +128,7 @@
       const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
       st.eraYear = dInfo.year;
       st.eraMonth = dInfo.month;
-      window.SolomonWeather?.setMonth?.(dInfo.month); // 詳細パネルの天候表示を初回から正しい月にする
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day); // 詳細パネルの天候表示を初回から正しい日付にする
       if (!isReturnedFromTactical) smap.clearLastContacts?.(); // 新規開始・ロードで前ゲームの残像を持ち越さない
       if (!st.scenarioTitle) st.scenarioTitle = `開始年 ${st.eraYear}年 キャンペーン`;
       st.triggeredEventIds = Array.isArray(st.triggeredEventIds) ? st.triggeredEventIds : [];
@@ -733,7 +733,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : `Lv${b.portLv}`}</b></div>`
         + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
         + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
-        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵・上陸受入低下）</b></div>` : '')
+        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}）</b></div>` : '')
         + `<div class="base-fact"><span>治安</span><b>${Math.round(b.security ?? 70)}/100</b></div>`
         + (b.airType === 'seaplane'
           ? `<div class="base-fact"><span>航空種別</span><b>水上機泊地${b.maxAirType && b.maxAirType !== 'airfield' ? '（専用）' : ''}</b></div>`
@@ -974,7 +974,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
       strategicState.eraYear = dInfo.year;
       strategicState.eraMonth = dInfo.month;
-      window.SolomonWeather?.setMonth?.(dInfo.month);
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day);
       $('strat-date-badge').textContent = `T${dInfo.turn} ${dInfo.shortDate}`;
 
       const tacBtn = $('btn-open-tactical'), pendingCount = pendingPlayerEncounters().length;
@@ -1007,6 +1007,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (wxBtn) {
         wxBtn.style.background = strategicState.mapLayers?.weatherAnim !== false ? 'rgba(37,99,235,0.75)' : '';
         wxBtn.setAttribute('aria-pressed', String(weatherAnimEnabled()));
+        wxBtn.title = weatherReducedMotion ? '端末の「動きを減らす」設定のため天候アニメーションは止まっています' : '天候アニメーション（台風の渦や風の流れ）の入切';
       }
       startWeatherLoop(); // ロード／新規開始でON設定に戻った場合も再開する（監査2026-12-21）
       renderDetailPanel();
@@ -1028,43 +1029,45 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     }
     function drawMapOnly() {
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-      window.SolomonWeather?.setMonth?.(dInfo.month);
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day);
       smap.drawStrategicMap(ctx, viewW, viewH, {
         bases: strategicState.bases, fleets: strategicState.fleets, factions: strategicState.factions,
         autoConvoys: strategicState.autoConvoys, landConvoys: strategicState.landConvoys,
         aidRoutes: strategicState.aidRoutes,
-        playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
+        playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month, eraDay: dInfo.day,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
         reconPreview: getReconPreview(), weatherAnim: strategicState.mapLayers?.weatherAnim !== false, weatherTime: weatherClockSec(),
         // シーレーン折れ線の漸進生成（1フレーム10ms予算）の続きを次フレームで描く
-        onNeedRedraw: (done) => requestAnimationFrame(() => { done(); drawMapOnly(); })
+        onNeedRedraw: (done) => { if (drawMapOnly.redrawQueued) { done(); return; } drawMapOnly.redrawQueued = true; requestAnimationFrame(() => { drawMapOnly.redrawQueued = false; done(); drawMapOnly(); }); } // 背景＋場の静止再構築通知を1回の再描画へ合流
       });
     }
     // 天候アニメーション（第4段階4b）: レイヤーバー「天候」で切れる。既定はONだが
     // prefers-reduced-motion の環境では最初から止める。パン/ピンチ中・非表示タブ・
     // ターン進行アニメ中は位相を進めず再描画もしない（描画性能と操作感を優先）。
     // 位相は実時間ではなく「動いていた時間」の累積で、止めた間の位相跳びを防ぐ。
-    let weatherPhaseSec = 0, weatherLastTick = 0, weatherPointerDown = false, weatherWheelAt = 0;
+    let weatherPhaseSec = 0, weatherLastTick = 0, weatherWheelAt = 0;
+    const weatherPointers = new Set(); // ピンチで片指を離しても残りの指で停止を続ける
     const weatherReducedMotion = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function weatherClockSec() { return weatherPhaseSec; }
     function weatherAnimEnabled() {
       return strategicState.mapLayers?.weatherAnim !== false && !weatherReducedMotion;
     }
-    canvas.addEventListener('pointerdown', () => { weatherPointerDown = true; });
-    window.addEventListener('pointerup', () => { weatherPointerDown = false; });
-    window.addEventListener('pointercancel', () => { weatherPointerDown = false; });
+    canvas.addEventListener('pointerdown', (e) => { weatherPointers.add(e.pointerId); });
+    window.addEventListener('pointerup', (e) => { weatherPointers.delete(e.pointerId); });
+    window.addEventListener('pointercancel', (e) => { weatherPointers.delete(e.pointerId); });
+    window.addEventListener('blur', () => { weatherPointers.clear(); });
     canvas.addEventListener('wheel', () => { weatherWheelAt = performance.now(); }, { passive: true });
     let weatherLoopRunning = false;
     function weatherTick(now) {
       // 無効・非表示・戦略画面外ではループ自体を止める（再開は描画・表示復帰時）
-      if (!weatherAnimEnabled() || document.hidden) {
-        weatherLoopRunning = false; weatherLastTick = 0; return;
+      if (!weatherAnimEnabled() || document.hidden || !canvas.offsetParent) {
+        weatherLoopRunning = false; weatherLastTick = 0; return; // 非表示時はrAFを予約せず止まる（復帰はupdateAll/visibilitychange）
       }
       requestAnimationFrame(weatherTick);
       const dt = weatherLastTick ? Math.min(0.25, (now - weatherLastTick) / 1000) : 0;
       weatherLastTick = now;
-      if (weatherPointerDown || now - weatherWheelAt < 250 || window.__stratAnim
+      if (weatherPointers.size || now - weatherWheelAt < 250 || window.__stratAnim
         || (typeof canvas.getClientRects === 'function' && !canvas.getClientRects().length)) return;
       weatherPhaseSec += dt;
       if (!weatherTick.lastDraw || now - weatherTick.lastDraw >= 83) { // 約12fps

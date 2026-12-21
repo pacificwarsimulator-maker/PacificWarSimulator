@@ -21,12 +21,19 @@
     return width;
   }
 
+  // 字間（第5段階の地名階層・地理ラベル用）。占有矩形の幅は字間分を自前で足し、
+  // 描画は letterSpacing に任せる。spacing=0 は従来と同一。
+  const spacedWidth = (ctx, text, font, spacing = 0) => {
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* 未対応環境では計測に字間が乗らない */ }
+    return measureTextCached(ctx, text, font) + (spacing > 0 ? spacing * Math.max(0, [...String(text)].length - 1) : 0);
+  };
+
   // ownerTag は文字列、または { tag, exempt: [衝突判定を免除するタグ] }。
   // 拠点ラベルは自マーカーだけ免除し、詳細文・兵科アイコンとは衝突させるために使う。
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null) {
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0) {
     const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
     const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
-    const rect = { x: x - padX, y: y - topOff, w: measureTextCached(ctx, text, font) + padX * 2, h: boxH };
+    const rect = { x: x - padX, y: y - topOff, w: spacedWidth(ctx, text, font, spacing) + padX * 2, h: boxH };
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
     if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
@@ -40,7 +47,7 @@
   // x は常に文字左端として扱うため、呼び出し側の textAlign・破線などの状態に引きずられないよう
   // ここで正規化する。半透明の文字（地理名・最終確認の残像など）は縁取りも連動して薄くし、
   // 「控えめ／古い」という意味が不透明な暗い塊で消えないようにする。
-  function fillHaloText(ctx, text, x, y, fillStyle, haloStyle = null) {
+  function fillHaloText(ctx, text, x, y, fillStyle, haloStyle = null, spacing = 0) {
     const size = parseFloat((/([\d.]+)px/.exec(ctx.font || '') || [])[1]) || 9.5;
     const alphaMatch = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(String(fillStyle || ''));
     const textAlpha = alphaMatch ? Math.max(0, Math.min(1, parseFloat(alphaMatch[1]))) : 1;
@@ -51,29 +58,35 @@
     ctx.lineJoin = 'round'; ctx.miterLimit = 2;
     ctx.strokeStyle = haloStyle || `rgba(3,14,24,${haloAlpha.toFixed(3)})`;
     ctx.lineWidth = Math.max(2.2, Math.min(3.6, size * 0.32));
-    if (typeof ctx.strokeText === 'function') ctx.strokeText(text, x, y); // 実Canvasには常にある。記録型ctx等では縁取りだけ省略
     ctx.fillStyle = fillStyle;
+    // 字間は Canvas 標準の letterSpacing で付ける（1文字ずつ描くと描画コールが増え、
+    // 文字列として読めなくなる）。未対応環境では字間なしで描かれるが、占有矩形は
+    // spacedWidth 側で字間分を確保済みなので重なりは生じない。save/restore で戻る。
+    if (spacing > 0) { try { ctx.letterSpacing = `${spacing}px`; } catch (e) { /* 字間なしへフォールバック */ } }
+    if (typeof ctx.strokeText === 'function') ctx.strokeText(text, x, y); // 実Canvasには常にある。記録型ctx等では縁取りだけ省略
     ctx.fillText(text, x, y);
+    if (spacing > 0) { try { ctx.letterSpacing = '0px'; } catch (e) { /* 同上 */ } } // restore未対応環境でも計測へ残さない
     ctx.restore();
   }
 
   // ハロー文字ラベル（B案質感刷新第2段階）。配置矩形・当たり判定はピルバッジと同一で、
   // 背景矩形の代わりに文字＋暗い縁取りで描く。accentColor があれば文字下に細い色線を引く
   // （選択中・原料不足・交戦発生など、旧ピルの枠色が担っていた区別を残すため）。
-  function drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null) {
-    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
+  function drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null, opts = null) {
+    const spacing = opts?.spacing || 0, accentWidth = opts?.accentWidth || 1.6;
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag, spacing);
     if (!rect) return false;
     ctx.font = font;
-    fillHaloText(ctx, text, x, y, textColor);
+    fillHaloText(ctx, text, x, y, textColor, null, spacing);
     if (accentColor) {
       // 文字の後に引く（先に引くとハローが線の上端を削る）。色線の下に暗い下地を敷き、
       // 自軍青×海上・同盟緑×陸上など背景と同化する組み合わせでも線が読めるようにする。
       ctx.save();
       if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(3,14,24,0.85)'; ctx.lineWidth = 2.8;
+      ctx.strokeStyle = 'rgba(3,14,24,0.85)'; ctx.lineWidth = accentWidth + 1.2;
       ctx.beginPath(); ctx.moveTo(x, y + 2.6); ctx.lineTo(x + rect.w - 6, y + 2.6); ctx.stroke();
-      ctx.strokeStyle = accentColor; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = accentColor; ctx.lineWidth = accentWidth;
       ctx.beginPath(); ctx.moveTo(x, y + 2.6); ctx.lineTo(x + rect.w - 6, y + 2.6); ctx.stroke();
       ctx.restore();
     }
@@ -185,5 +198,5 @@
     return { getPpd, geoToWorld, worldToGeo, clampView, setView, focusGeo, getView, worldToScreen, screenToWorld, geoToPixel, pixelToGeo };
   }
 
-  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, expandCoastPolygon, createProjection };
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, spacedWidth, expandCoastPolygon, createProjection };
 })(window);

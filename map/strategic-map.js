@@ -64,7 +64,8 @@
   // クリップPathは構築時点のオフセットで保持し、余白内のパンでは平行移動して再利用する
   // （署名へオフセット完全値を含めるとパン毎フレーム海岸線Pathを再構築してしまうため）。
   // 余白を超えてパンしたら、画面へ入ってきたリングを取り込むため作り直す。
-  function getLandClipEntry(w, h, pad = 60) {
+  // 動的クリップ余白は背景・場と揃え、パン中の再構築を減らす
+  function getLandClipEntry(w, h, pad = 144) {
     const coast = global.SolomonCoastline;
     if (!Array.isArray(coast) || !coast.length || typeof global.Path2D === 'undefined') return null;
     // 背景キャッシュと同じく海岸線データ同一性を鍵に含める（差し替え時に古いクリップを使わない）
@@ -229,14 +230,16 @@
     // スケールバー・倍率表示（右下、ズームボタンの左）も後段描画でラベルを覆うため先行登録する
     occupied.push({ x: Math.max(0, w - 208), y: h - 44, w: 152, h: 42, ownerTag: 'mapOverlay' });
   }
-  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null) =>
-    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag);
+  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null, spacing = 0) =>
+    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag, spacing);
   // B案質感刷新第2段階: 戦略マップのラベルはピル型バッジをやめ、文字＋暗い縁取り（ハロー）を基本にする。
   // 配置矩形・当たり判定は従来と同一。旧ピルの枠色（選択・原料不足・交戦等）は文字下のアクセント線で残す。
-  const drawHaloLabel = (ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, hitTarget = null, ownerTag = null) =>
+  // 第5段階: opts.spacing（字間）と opts.accentWidth（下線の太さ）で地名階層を付ける。
+  const drawHaloLabel = (ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, hitTarget = null, ownerTag = null, opts = null) =>
     window.SolomonMapHelpers.drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH, LABEL_BOUNDS,
-      hitTarget ? (rect) => lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item, cluster: hitTarget.cluster || null, lat: hitTarget.lat, lon: hitTarget.lon }) : null, ownerTag);
-  const fillHaloText = (ctx, text, x, y, fillStyle) => window.SolomonMapHelpers.fillHaloText(ctx, text, x, y, fillStyle);
+      hitTarget ? (rect) => lastHitRects.push({ rect, type: hitTarget.type, item: hitTarget.item, cluster: hitTarget.cluster || null, lat: hitTarget.lat, lon: hitTarget.lon }) : null, ownerTag, opts);
+  const fillHaloText = (ctx, text, x, y, fillStyle, spacing = 0) => window.SolomonMapHelpers.fillHaloText(ctx, text, x, y, fillStyle, null, spacing);
+  const spacedTextWidth = (ctx, text, font, spacing = 0) => window.SolomonMapHelpers.spacedWidth(ctx, text, font, spacing);
 
   function drawHexagon(ctx, cx, cy, r) {
     ctx.beginPath();
@@ -252,6 +255,123 @@
   function strokeMarker(ctx) {
     ctx.strokeStyle = 'rgba(4,11,18,0.9)'; ctx.lineWidth = 2.6; ctx.stroke();
     ctx.strokeStyle = 'rgba(240,250,255,0.92)'; ctx.lineWidth = 1.15; ctx.stroke();
+  }
+
+  // B案質感刷新第5段階5a: 拠点マーカー内の白記号（形の意味は従来どおり
+  // 円=港／四角=造船廠／六角=内陸）。クレーン=造船廠、錨=港、滑走路=飛行場主体の
+  // 内陸（友好拠点のみ。敵の飛行場有無は漏らさず菱形にする）、菱形=その他内陸。
+  function drawBaseGlyph(ctx, kind, x, y, r) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.fillStyle = 'rgba(255,255,255,0.96)';
+    ctx.lineWidth = Math.max(0.9, r * 0.2); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const line = (pts) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py))); ctx.stroke(); };
+    if (kind === 'dock') {
+      line([[x - r * 0.55, y + r * 0.55], [x - r * 0.55, y - r * 0.6], [x + r * 0.6, y - r * 0.6]]);
+      line([[x + r * 0.35, y - r * 0.6], [x + r * 0.35, y - r * 0.05]]);
+      ctx.strokeRect(x + r * 0.18, y - r * 0.05, r * 0.34, r * 0.33);
+      line([[x - r * 0.7, y + r * 0.62], [x + r * 0.7, y + r * 0.62]]);
+    } else if (kind === 'port') {
+      ctx.beginPath(); ctx.arc(x, y - r * 0.5, r * 0.22, 0, Math.PI * 2); ctx.stroke();
+      line([[x, y - r * 0.3], [x, y + r * 0.62]]);
+      line([[x - r * 0.5, y - r * 0.05], [x + r * 0.5, y - r * 0.05]]);
+      ctx.beginPath(); ctx.arc(x, y - r * 0.15, r * 0.62, Math.PI * 0.11, Math.PI * 0.89); ctx.stroke();
+    } else if (kind === 'air') {
+      ctx.lineWidth = Math.max(1.6, r * 0.34);
+      line([[x - r * 0.65, y + r * 0.5], [x + r * 0.65, y - r * 0.5]]);
+      ctx.strokeStyle = 'rgba(10,30,50,0.95)'; ctx.lineWidth = Math.max(0.8, r * 0.16);
+      [-0.4, -0.13, 0.13, 0.4].forEach((t) => {
+        const px = x + t * 2 * r * 0.65, py = y - t * 2 * r * 0.5, d = r * 0.26;
+        line([[px - d, py - d], [px + d, py + d]]);
+      });
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 0.6); ctx.lineTo(x + r * 0.5, y); ctx.lineTo(x, y + r * 0.6); ctx.lineTo(x - r * 0.5, y);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, Math.max(0.9, r * 0.18), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // B案質感刷新第5段階5b: 山記号（主峰＋副峰。左斜面=明るい岩肌、右斜面=影、
+  // 高所は雪帽）と樹木記号（幹＋樹冠2円）。等高線・ケバは使わない（試作で確定）。
+  // 散布位置は地形リージョン相対の決定的配置で、地理座標に錨付くためパンで泳がない。
+  function drawMountainGlyph(ctx, x, y, halfW, alpha, snow) {
+    const hgt = halfW * 0.86;
+    const peak = [x - halfW * 0.22, y - hgt], valley = [x + halfW * 0.28, y - hgt * 0.48];
+    const peak2 = [x + halfW * 0.58, y - hgt * 0.76], left = [x - halfW, y], right = [x + halfW, y];
+    const mid = [x + halfW * 0.05, y];
+    const poly = (pts, fill) => {
+      ctx.fillStyle = fill; ctx.beginPath();
+      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath(); ctx.fill();
+    };
+    poly([left, peak, valley, mid], `rgba(196,164,112,${alpha.toFixed(3)})`);
+    poly([mid, valley, peak2, right], `rgba(128,96,62,${alpha.toFixed(3)})`);
+    poly([peak, valley, mid], `rgba(164,128,84,${alpha.toFixed(3)})`);
+    ctx.strokeStyle = `rgba(52,38,24,${alpha.toFixed(3)})`; ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    [left, peak, valley, peak2, right].forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.stroke(); // 輪郭は稜線側だけ（底辺は描かない）
+    if (snow) {
+      const sw = halfW * 0.2, sh = hgt * 0.24;
+      poly([[peak[0] - sw, peak[1] + sh], peak, [peak[0] + sw * 0.9, peak[1] + sh],
+        [peak[0] + sw * 0.35, peak[1] + sh * 0.72], [peak[0] - sw * 0.25, peak[1] + sh * 0.82]],
+        `rgba(238,242,240,${Math.min(1, alpha + 0.08).toFixed(3)})`);
+    }
+  }
+  function drawTreeGlyph(ctx, x, y, r, alpha) {
+    ctx.strokeStyle = `rgba(196,154,96,${(0.9 * alpha).toFixed(3)})`; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(x, y + r * 0.9); ctx.lineTo(x, y + r * 0.15); ctx.stroke();
+    ctx.fillStyle = `rgba(24,96,52,${(0.62 * alpha).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(74,176,104,${(0.88 * alpha).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(x, y - r * 0.4, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(32,116,62,${(0.58 * alpha).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(x, y - r * 0.9, r * 0.55, r * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // B案質感刷新第5段階5a: 艦隊の船体シルエット（真上から、艦首=進行方向）。
+  // 描き分け（空母=飛行甲板、戦艦=砲塔、潜水艦=細身、船団=貨物船）は接触精度の
+  // 範囲内でのみ行い、精度不足は汎用船体の固定形・固定向きにする（呼び出し側で判定）。
+  function drawFleetHull(ctx, x, y, halfLen, angle, col, kind) {
+    const P = (u, v) => [x + (u * Math.cos(angle) - v * Math.sin(angle)) * halfLen,
+      y + (u * Math.sin(angle) + v * Math.cos(angle)) * halfLen];
+    const pts = kind === 'sub'
+      ? [P(1, 0), P(0.55, 0.16), P(-0.8, 0.16), P(-1, 0), P(-0.8, -0.16), P(0.55, -0.16)]
+      : kind === 'convoy'
+        ? [P(0.9, 0.28), P(0.9, -0.28), P(-0.9, -0.28), P(-0.9, 0.28)]
+        : [P(1.15, 0), P(0.45, 0.3), P(-0.75, 0.34), P(-1, 0.18), P(-1, -0.18), P(-0.75, -0.34), P(0.45, -0.3)];
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // 落ち影で海面から浮かせる（拠点マーカーと揃える）
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px + 1.5, py + 2.5) : ctx.lineTo(px + 1.5, py + 2.5)));
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath(); ctx.fill(); strokeMarker(ctx);
+    const line = (a, b, style, width) => {
+      ctx.strokeStyle = style; ctx.lineWidth = width;
+      ctx.beginPath(); ctx.moveTo(...P(...a)); ctx.lineTo(...P(...b)); ctx.stroke();
+    };
+    if (kind === 'cv') {
+      line([0.95, 0], [-0.9, 0], 'rgba(255,255,255,0.95)', 2.4);
+      [-0.6, -0.2, 0.2, 0.6].forEach((u) => line([u, -0.2], [u, 0.2], 'rgba(10,30,50,0.9)', 1.1));
+    } else if (kind === 'bb') {
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      [0.62, 0.38, -0.55].forEach((u) => {
+        const [px, py] = P(u, 0);
+        ctx.beginPath(); ctx.arc(px, py, Math.max(1.6, halfLen * 0.16), 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (kind === 'sub') {
+      const [px, py] = P(0.25, 0), d = Math.max(1.8, halfLen * 0.18);
+      ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fillRect(px - d / 2, py - d / 2, d, d);
+    } else if (kind === 'convoy') {
+      [-0.45, 0, 0.45].forEach((u) => line([u, -0.26], [u, 0.26], 'rgba(255,255,255,0.85)', 1.4));
+    } else {
+      line([0.8, 0], [-0.8, 0], 'rgba(255,255,255,0.85)', 1.4);
+    }
+    ctx.restore();
   }
 
   function drawBadgeDot(ctx, cx, cy, r, fill, text = '', textColor = '#ffffff') {
@@ -463,6 +583,17 @@
 
   const INLAND_ZONE_IDS = new Set(['zone_manchuria', 'zone_china_inland']);
   const GEO_LABELS_SORTED = [...GEO_LABELS].sort((a, b) => ({ strait: 0, detail: 1, region: 2, medium: 3, wide: 4 }[a.level] - { strait: 0, detail: 1, region: 2, medium: 3, wide: 4 }[b.level]));
+  // 第5段階5a: 地理ラベルの色分け（海上=淡青、陸上=淡い砂色）用の陸海判定。
+  // ラベル座標は固定なので初回だけ判定してキャッシュする（毎フレーム全件判定しない）。
+  const geoLabelLandCache = new Map();
+  function geoLabelOnLand(gl) {
+    const key = `${gl.label}|${gl.lat}|${gl.lon}`;
+    if (!geoLabelLandCache.has(key)) {
+      geoLabelLandCache.set(key, typeof global.SolomonSeaRoute?.isLand === 'function'
+        ? global.SolomonSeaRoute.isLand(gl.lat, gl.lon) : gl.level === 'region');
+    }
+    return geoLabelLandCache.get(key);
+  }
   // 戦況アニメーション位置（描画と当たり判定で共用し、タップずれを構造的に防ぐ）
   function makeAnimPos(anim) {
     const animT = anim ? Math.max(0, Math.min(1, (Date.now() - anim.t0) / (anim.duration || 900))) : 1;
@@ -984,10 +1115,12 @@
           }
           ctx.restore();
         }
+        // 第5段階5b: 稜線ティント。稜線に近いほど茶色みを強く、高所（芯）は明るい岩色へ
+        // 寄せる連続した濃淡で、等高線・陰影は使わない。陸地の色そのものは現行のまま。
         if (lm.spine) {
           const sPts = lm.spine.map(([lat, lon]) => geoToPixel(lat, lon, w, h)), baseW = (lm.tier === 'major' ? 14 : 7.5) * Math.sqrt(s);
           withAlpha(ctx, lodAlpha(s, 1.8), () => {
-            [[1.55, 'rgba(16,42,32,0.42)'], [0.88, 'rgba(30,66,50,0.38)'], [0.38, 'rgba(58,110,84,0.34)'], [0.14, 'rgba(110,168,132,0.30)']].forEach(([mul, col]) => {
+            [[1.55, 'rgba(96,68,38,0.30)'], [0.88, 'rgba(124,92,54,0.34)'], [0.38, 'rgba(156,120,76,0.32)'], [0.14, 'rgba(190,158,110,0.30)']].forEach(([mul, col]) => {
               tracePath(ctx, sPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, baseW * mul); ctx.stroke();
             });
           });
@@ -997,7 +1130,7 @@
           ctx.save(); ctx.globalAlpha *= lodAlpha(s, 2.2);
           CHINA_MOUNTAIN_SPINES.forEach((chain) => {
             const cPts = chain.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
-            [[1.35, 'rgba(22,54,42,0.30)'], [0.55, 'rgba(58,108,84,0.24)']].forEach(([mul, col]) => {
+            [[1.35, 'rgba(110,80,46,0.28)'], [0.55, 'rgba(164,128,84,0.26)']].forEach(([mul, col]) => {
               tracePath(ctx, cPts, false); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, mW * mul); ctx.stroke();
             });
           });
@@ -1009,10 +1142,13 @@
       ctx.restore();
     });
 
-    // 3.1 地形質感（山地=三角記号、密林=樹冠斑点、砂漠=砂色+砂丘弧、平野=淡い斑点。陸戦地形の読み取り用）
+    // 3.1 地形質感（山地=山記号散布＋ティント、密林=樹木記号散布、砂漠=砂色+砂丘記号、
+    // 平野=淡い斑点。陸戦地形の読み取り用。陸地の色・ラベルは現行のまま）
     // B案質感刷新第2段階（脱・楕円）: リージョン輪郭は決定的な疑似乱数（調和波2/3/5/8）で
     // 不規則化し、縁は縮小コピーの重ね塗りでぼかす。記号は境界までの距離で密度・大きさ・
     // 濃さに勾配をつけ、位置も決定的にずらして水玉・格子感を消す。毎回同じ絵になる。
+    // 第5段階5b: 三角記号・樹冠斑点を山記号・樹木記号へ置き換え（等高線・ケバは試作で
+    // 不採用）、山地ティントを強めた。温帯（|緯度|>17）の山腹には樹木記号を混ぜる。
     // 実海岸線でクリップし、海上に山・密林記号が出ないようにする（Path2Dはビュー単位でキャッシュ）
     if (lodAlpha(s, 1.5) > 0.01 && coast && typeof global.Path2D !== 'undefined') {
       ctx.save(); ctx.globalAlpha *= lodAlpha(s, 1.5); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1031,7 +1167,7 @@
         desert: ['196,154,82', [[1, 0.07], [0.84, 0.09], [0.66, 0.11], [0.46, 0.13]]],
         jungle: ['10,70,38', [[1, 0.09], [0.84, 0.10], [0.66, 0.11], [0.46, 0.12]]],
         plain: ['150,168,96', [[1, 0.025], [0.84, 0.03], [0.66, 0.035], [0.46, 0.04]]],
-        mountain: ['128,102,66', [[1, 0.045], [0.84, 0.055], [0.66, 0.06], [0.46, 0.07]]]
+        mountain: ['124,92,54', [[1, 0.07], [0.84, 0.09], [0.66, 0.11], [0.46, 0.14]]]
       };
       TERRAIN_REGIONS.forEach((tr, ri) => {
         const c = geoToPixel(tr.lat, tr.lon, w, h);
@@ -1084,44 +1220,38 @@
             ctx.beginPath(); ctx.arc(q.x, q.y, d, a0, a0 + Math.PI * 0.82); ctx.stroke();
           });
         } else if (tr.kind === 'jungle') {
-          const dotR = Math.max(1.5, Math.min(3.8, ppdT * 0.07));
-          const canopy = (q, edge, vary, i) => {
+          // 第5段階5b: 樹冠斑点を樹木記号（幹＋樹冠2円）の散布へ置き換え。
+          // 縁では placeDots の密度勾配で疎らになって自然に消える。
+          const treeR = Math.max(2.2, Math.min(4.6, ppdT * 0.09));
+          const tree = (q, edge, vary, i) => {
             const thinAlpha = i % 2 ? lodAlpha(s, 3.4) : 1; // 広域では間引く分をフェードで出す
             if (thinAlpha <= 0.01) return;
-            const r = dotR * (0.72 + 0.6 * edge) * vary;
-            const a = (0.22 + 0.45 * edge) * thinAlpha;
-            // 樹冠の重なり: 暗い下地＋ずらした小円＋明るい上面で、単独の水玉に見せない
-            ctx.fillStyle = `rgba(13,74,40,${a.toFixed(3)})`;
-            ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(q.x + r * 0.72, q.y + r * 0.3, r * 0.66, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(q.x - r * 0.62, q.y + r * 0.42, r * 0.58, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = `rgba(64,190,104,${(a * 0.85).toFixed(3)})`;
-            ctx.beginPath(); ctx.arc(q.x - r * 0.22, q.y - r * 0.3, r * 0.62, 0, Math.PI * 2); ctx.fill();
+            drawTreeGlyph(ctx, q.x, q.y, treeR * (0.72 + 0.5 * edge) * vary,
+              Math.min(1, 0.35 + 0.65 * edge) * thinAlpha);
           };
-          placeDots(1, canopy);
-          if (lodAlpha(s, 4) > 0.01) { ctx.save(); ctx.globalAlpha *= lodAlpha(s, 4); placeDots(0.66, canopy); ctx.restore(); } // 中心部だけ密度を足す
+          placeDots(1, tree);
+          if (lodAlpha(s, 4) > 0.01) { ctx.save(); ctx.globalAlpha *= lodAlpha(s, 4); placeDots(0.66, tree); ctx.restore(); } // 中心部だけ密度を足す
         } else if (tr.kind === 'plain') {
           placeDots(1, (q, edge, vary, i) => {
             if (i % 3) return;
             ctx.fillStyle = `rgba(186,204,130,${(0.10 + 0.3 * edge).toFixed(3)})`;
             ctx.beginPath(); ctx.arc(q.x, q.y, 1.15 * (0.7 + 0.5 * edge) * vary, 0, Math.PI * 2); ctx.fill();
           });
-        } else { // mountain: 稜線方向（リージョン回転）に合わせた三角記号＋斜面の影ハッチ
-          const mh0 = Math.max(3.5, Math.min(9, ppdT * 0.16));
-          const off = (dx, dy) => [dx * cosR - dy * sinR, dx * sinR + dy * cosR];
-          ctx.lineWidth = 1.1;
+        } else { // mountain: 第5段階5b 山記号散布（主峰＋副峰、高所は雪帽）
+          // 中心（稜線側）ほど大きく濃く密に、縁では疎らに消える。温帯の山腹
+          // （edge 中程度）には樹木記号を混ぜ、密林リージョンが無くても森らしくする。
+          const mh0 = Math.max(4.2, Math.min(10, ppdT * 0.18));
+          const temperate = Math.abs(tr.lat) > 17;
           placeDots(1, (q, edge, vary, i) => {
             const thinAlpha = i % 2 ? lodAlpha(s, 6) : 1; // 広域では間引く分をフェードで出す
             if (thinAlpha <= 0.01) return;
-            const mh = mh0 * (0.68 + 0.52 * edge) * vary;
-            const [lx, ly] = off(-mh * 0.62, mh * 0.45), [tx, ty] = off(0, -mh * 0.55), [rx2, ry2] = off(mh * 0.62, mh * 0.45);
-            ctx.strokeStyle = `rgba(226,196,148,${((0.24 + 0.5 * edge) * thinAlpha).toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(q.x + lx, q.y + ly); ctx.lineTo(q.x + tx, q.y + ty); ctx.lineTo(q.x + rx2, q.y + ry2);
-            ctx.stroke();
-            const [sx, sy] = off(mh * 0.3, mh * 0.45); // 右斜面の影（B案試作のハッチ）
-            ctx.strokeStyle = `rgba(90,74,52,${((0.14 + 0.3 * edge) * thinAlpha).toFixed(3)})`;
-            ctx.beginPath(); ctx.moveTo(q.x + tx, q.y + ty); ctx.lineTo(q.x + sx, q.y + sy); ctx.stroke();
+            if (temperate && edge > 0.16 && edge < 0.52 && i % 3 === 0) {
+              drawTreeGlyph(ctx, q.x, q.y, Math.max(2, mh0 * 0.34) * vary, 0.75 * thinAlpha);
+              return;
+            }
+            const halfW = mh0 * (0.62 + 0.58 * edge) * vary;
+            drawMountainGlyph(ctx, q.x, q.y + halfW * 0.42, halfW,
+              Math.min(0.96, 0.42 + 0.58 * edge) * thinAlpha, edge > 0.72);
           });
         }
         ctx.restore();
@@ -1207,7 +1337,7 @@
     // 標高による山岳積雪や乾燥地帯の季節変化は含まない。
     {
       const month = Math.min(12, Math.max(1, Math.floor(env.eraMonth || 1)));
-      const SNOW_LAT = [40.5, 42, 45, 49, 53, 56.5, 59, 56, 52, 47, 43, 41]; // 月別の雪線緯度（北半球）
+      const SNOW_LAT = [38.5, 39, 42, 46, 51, 55, 58, 57, 53, 48, 42, 39.5]; // 再監査: 2〜3月の北上を緩め最深雪期と合わせる // 月別の雪線緯度（北半球）
       const WINTER_F = [1, 0.95, 0.7, 0.35, 0.1, 0, 0, 0, 0.05, 0.3, 0.65, 0.9];
       const SUMMER_F = [0, 0.05, 0.25, 0.55, 0.85, 1, 1, 0.95, 0.7, 0.4, 0.12, 0];
       const winterF = WINTER_F[month - 1], summerF = SUMMER_F[month - 1];
@@ -1255,9 +1385,10 @@
               // 経度補正: 日本海側・朝鮮北部は豪雪で雪線が南へ、華北内陸は乾燥で北へ、
               // 北米西岸は海洋性気候で北へ寄せる（緯度一本だと新潟・仙台が無雪で北京が白くなる逆転が起きる）
               const gauss = (c, wd) => Math.exp(-(((lon - c) / wd) ** 2));
-              const corr = -2.6 * gauss(138, 9) + 1.8 * gauss(114, 6)
-                + 4.5 * Math.max(0, Math.min(1, (lon - 205) / 15));
-              pts.push(geoToPixel(snowBase + corr + noise(snowBase, lon) * 3.2, disp, w, h));
+              const corr = -2.6 * gauss(138, 9) - 2.0 * gauss(127, 5) + 1.8 * gauss(114, 6)
+                + 3.2 * Math.max(0, Math.min(1, (lon - 205) / 15));
+              // ムラは経度だけの関数にして月間で固定する（月替わりで境界が跳ばない）
+              pts.push(geoToPixel(snowBase + corr + noise(0, lon) * 1.2, disp, w, h));
             }
             const topY = geoToPixel(70, 156, w, h).y;
             ctx.beginPath();
@@ -1279,11 +1410,12 @@
       {
         ctx.save();
         if (clipToSea(ctx, w, h, pad + 60)) {
-          [[54, 150, 5, 11, [1, 0.95, 0.8, 0.45, 0.12, 0, 0, 0, 0, 0.08, 0.45, 0.85]],
+          [[55, 149, 4.5, 10, [1, 0.95, 0.8, 0.45, 0.12, 0, 0, 0, 0, 0.08, 0.45, 0.85]],
            [58, 178, 4, 13, [1, 0.95, 0.85, 0.6, 0.3, 0.05, 0, 0, 0, 0.05, 0.35, 0.8]],
            [50, 142, 3.5, 3.5, [1, 0.9, 0.6, 0.2, 0, 0, 0, 0, 0, 0, 0.1, 0.6]],
-           [39, 120.5, 2, 2.5, [0.85, 0.6, 0.08, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.7]],
-           [43, 132, 1.6, 2.5, [0.9, 0.7, 0.25, 0, 0, 0, 0, 0, 0, 0, 0.2, 0.75]]]
+           [39.5, 120, 1.6, 2, [0.85, 0.6, 0.08, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.7]],
+           [43.5, 132, 1.2, 2.5, [0.9, 0.7, 0.25, 0, 0, 0, 0, 0, 0, 0, 0.2, 0.75]],
+           [45, 144, 1.8, 3, [0.55, 0.9, 1, 0.55, 0.1, 0, 0, 0, 0, 0, 0.05, 0.25]]] // 北海道オホーツク沿岸の流氷
             .forEach(([lat, lon, rLat, rLon, curve]) => {
             const iceF = curve[month - 1];
             if (iceF <= 0.03) return;
@@ -1453,10 +1585,14 @@
       })()) {
       scaledK = view.scale / entry.scale; // ピンチ中は拡大転写で凌ぎ、静止後に作り直す
       fieldCacheStats.scaledHits++;
-      if (entry.timer) clearTimeout(entry.timer);
-      const needRedraw = env.state.onNeedRedraw;
-      const stale = entry;
-      entry.timer = setTimeout(() => { stale.timer = null; if (fieldCache.get(key) === stale) fieldCache.delete(key); needRedraw(() => {}); }, 140);
+      // 天候アニメの定期再描画でタイマーを延長しない: 目標倍率が同じ間は期限を固定する
+      if (!entry.timer || entry.timerScale !== view.scale) {
+        if (entry.timer) clearTimeout(entry.timer);
+        const needRedraw = env.state.onNeedRedraw;
+        const stale = entry;
+        entry.timerScale = view.scale;
+        entry.timer = setTimeout(() => { stale.timer = null; if (fieldCache.get(key) === stale) fieldCache.delete(key); needRedraw(() => {}); }, 140);
+      }
     } else {
       // 低倍率では半径が数十pxしかなく6pxセルだと輪郭誤差が大きいためセルを細かくする
       const cell = view.scale < 2.2 ? 3 : view.scale < 4.5 ? 4 : FIELD_CELL;
@@ -1464,6 +1600,7 @@
       let built = null;
       try { built = buildFn(gw, gh, cell); } catch { built = null; }
       if (!built || !built.canvas) { fieldCacheStats.fallbacks++; fallbackFn(); return; }
+      if (entry?.timer) clearTimeout(entry.timer); // 旧タイマーの再描画通知だけ残さない
       entry = { ...built, sig, w, h, gw, gh, cell, scale: view.scale, offsetX: view.offsetX, offsetY: view.offsetY, timer: null };
       fieldCache.set(key, entry);
       fieldCacheStats.builds++;
@@ -1494,13 +1631,13 @@
   }
 
   function drawLayerWeather(env) {
-    const { ctx, w, h, eraMonth, s, occupied, deferredLabels } = env;
+    const { ctx, w, h, eraMonth, eraDay, s, occupied, deferredLabels } = env;
     // 3.4 季節天候（台風・モンスーン等の海域表示。月で変わるため静的背景には含めない）
     // B案質感刷新第4段階（4b季節表現）: 破線楕円の縁を消し、強度グラデーション＋
     // 記号（台風=渦の腕3本、モンスーン/季節風=風の流線、梅雨=前線の波線）で表す。
     // アニメーションは天候アニメ設定ONのときだけ env.weatherTime（秒）で位相が進む。
     // パン/ピンチ中・非表示タブではアプリ側ループが止まるため位相も止まる。
-    const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth) || [];
+    const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth, eraDay) || []; // 中心は季節で移動する
     if (!wxZones.length) return;
     const phase = env.weatherTime || 0; // OFF時は位相が進まないだけ（姿勢が跳ばない）
     const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123; return v - Math.floor(v); };
@@ -1527,7 +1664,7 @@
         ctx.save();
         ctx.translate(c.x, c.y); ctx.scale(Math.max(1, rx), Math.max(1, ry));
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        const a0 = Math.min(0.42, (0.10 + 0.30 * z.intensity) * alphaMul);
+        const a0 = Math.min(0.42, 0.42 * z.intensity * alphaMul); // 強度に比例させ弱い天候を濃く見せない
         g.addColorStop(0, `rgba(${col},${a0.toFixed(3)})`);
         g.addColorStop(0.55, `rgba(${col},${(a0 * 0.45).toFixed(3)})`);
         g.addColorStop(1, `rgba(${col},0)`);
@@ -1543,6 +1680,7 @@
       const symAlpha = lodAlpha(s, 2.2);
       if (symAlpha <= 0.01) return;
       ctx.save(); ctx.globalAlpha *= symAlpha;
+      if (typeof global.Path2D !== 'undefined') { const ep = new global.Path2D(); if (typeof ep.ellipse === 'function') { ep.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.clip(ep); } } // 記号を影響範囲の外へ出さない
       if (z.kind === 'typhoon') {
         // 渦の腕3本。回転は1回転約45秒（アニメOFF時は静止した一瞬として描く）。
         // 北半球の台風は反時計回り、南半球のサイクロンは時計回り（画面y軸は下向き）
@@ -1566,7 +1704,7 @@
         ctx.beginPath(); ctx.ellipse(c.x, c.y, 7, 5.2, 0, 0, Math.PI * 2); ctx.stroke();
       } else if (z.kind === 'rain') {
         // 梅雨前線: 東西に伸びる波線＋雨粒の点列（位相で東へ流れる）
-        const drift = (phase * 6) % 26;
+        const drift = (phase * 6) % (Math.PI * 2 * 34); // 波長と一致させ位相の跳びをなくす
         ctx.strokeStyle = `rgba(${col},${(0.55 * z.intensity + 0.15).toFixed(3)})`; ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let x = -rx; x <= rx; x += 8) {
@@ -1586,10 +1724,11 @@
         const id = z.id || '';
         const [vx, vy] = id.includes('monsoon_sw') ? [0.8, -0.6]
           : id.includes('monsoon_ne') ? [-0.8, 0.6]
-          : id.includes('aleutian') ? [1, 0.18] : [0.75, 0.66];
+          : id.includes('north_australia') ? [0.75, 0.66] // 北西モンスーン: 北西→南東
+          : id.includes('aleutian') ? [1, -0.18] : [0.75, 0.66];
         const vlen = Math.hypot(vx, vy), ux = vx / vlen, uy = vy / vlen;
-        const flow = (phase * 14) % 30;
         for (let i = 0; i < 40; i++) {
+          const flow = (phase * 14 + hash01(zi * 131 + i, 21.7) * 30) % 30; // 流線ごとに位相をずらし一斉リセットをなくす
           const a0 = hash01(zi * 131 + i, 5.1) * Math.PI * 2;
           const rr = Math.sqrt(hash01(zi * 131 + i, 9.7)) * 0.82;
           let x = c.x + Math.cos(a0) * rx * rr + ux * flow;
@@ -1651,7 +1790,7 @@
         sources.push({ x: p.x, y: p.y, lat: b.lat, r: rNm * pxPerNmLayer * 1.12, w: weight });
         fallback.push({ p, r: rNm * pxPerNmLayer, col: resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth) });
       });
-      const sig = [playerSide, eraYear, eraMonth, bases.map((b) => `${b.id}:${resolveDiplomaticClass(b.owner, playerSide, eraYear, eraMonth)}:${b.tier || 2}`).join(',')].join('|'); // 外交状態の変化（同盟・開戦）でも作り直す
+      const sig = [playerSide, bases.map((b) => `${b.id}:${resolveDiplomaticClass(b.owner, playerSide, eraYear, eraMonth)}:${b.tier || 2}:${b.lat},${b.lon}`).join(',')].join('|'); // 外交区分・座標の変化で作り直す（年月だけでは作り直さない）
       drawFieldLayer(env, 'control', sig, (gw, gh, cell) => {
         const fields = accumulateField(sources, 4, gw, gh, cell);
         const THR = 0.041; // 単独源の輪郭が tier半径に一致する閾値（核半径1.12倍）
@@ -1777,8 +1916,8 @@
           const mul = inland ? 0.45 : 1;
           return { x: p.x, y: p.y, lat: z.lat, r: r * 1.08, w: [(ratio - 0.5) * 2 * mul, mul] };
         });
-        const sig = [playerSide, eraYear, eraMonth,
-          entries.map((e) => `${e.z.id}:${e.ratio.toFixed(3)}`).join(',')].join('|');
+        const sig = [playerSide,
+          entries.map((e) => `${e.z.id}:${e.ratio.toFixed(3)}:${e.z.lat},${e.z.lon},${e.z.radiusNm || ''}`).join(',')].join('|'); // 比率・座標の変化でのみ作り直す
         drawFieldLayer(env, key, sig, (gw, gh, cell) => {
           const [signedF, weightF] = accumulateField(sources, 2, gw, gh, cell);
           const signed = new Float32Array(gw * gh);
@@ -2219,7 +2358,7 @@
       || node.base.groundBattle?.active) ? 1 : tier3Alpha(s);
     baseNodes.forEach((node) => {
       if (nodeAlphaOf(node) <= 0.35) return; // 薄れて消える途中のtier3はラベル配置を塞がない
-      const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : 7;
+      const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : (node.base.tier || 2) === 1 ? 10.5 : 8; // 第5段階: 意匠マーカー＋二重環の分
       occupied.push({ x: node.x - mr, y: node.y - mr, w: mr * 2, h: mr * 2, ownerTag: `baseMarker:${node.base.id}` });
     });
     const deferredBaseDetails = [], leaderLines = []; // 詳細文は全拠点ラベルの配置後に描く（主要拠点の詳細文が他拠点名を塞がないように）。引き出し線も全ラベル後にまとめて描く
@@ -2275,22 +2414,47 @@
         ctx.restore();
         return;
       }
-      if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(pos.x, pos.y, 12.5, 0, Math.PI * 2); ctx.stroke(); }
-      const radius = (bTier === 1 ? 5.6 : bTier === 2 ? 4.6 : 3.8) + 0.8 * lodAlpha(s, LOD_BOUNDARIES[2]);
+      // 第5段階5a: 意匠マーカー。形の意味は従来どおり（円=港／四角=造船廠／六角=内陸）、
+      // 中に白記号、下辺の刻みで施設規模、主要拠点は二重環＋落ち影で「置かれた駒」に。
+      const radius = (bTier === 1 ? 6.4 : bTier === 2 ? 5.2 : 4.3) + 0.5 * lodAlpha(s, LOD_BOUNDARIES[2]);
       const detailAlpha = lodAlpha(s, DETAIL_SCALE);
+      if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(pos.x, pos.y, radius + 6, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(0,0,0,0.42)'; // 落ち影
+      ctx.beginPath(); ctx.ellipse(pos.x + 1.5, pos.y + 3, radius, radius, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = col;
       if (b.isDockyard) {
         ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
         ctx.fill(); strokeMarker(ctx);
-        if (detailAlpha > 0.01) { ctx.save(); ctx.globalAlpha *= detailAlpha; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.9; ctx.strokeRect(pos.x - radius + 2.2, pos.y - radius + 2.2, (radius - 2.2) * 2, (radius - 2.2) * 2); ctx.restore(); }
       } else if (isInland) {
         drawHexagon(ctx, pos.x, pos.y, radius + 0.6);
         ctx.fill(); strokeMarker(ctx);
       } else {
         ctx.beginPath(); ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
         ctx.fill(); strokeMarker(ctx);
-        // 敵港湾Lvの閾値は漏らさない（友好拠点のみ中心点）
-        if (detailAlpha > 0.01 && isFriendlyBase && (b.portLv || 0) >= 3) { ctx.save(); ctx.globalAlpha *= detailAlpha; ctx.fillStyle = '#040b12'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      }
+      if (bTier === 1) { // 主要拠点の二重環（陣営色）
+        ctx.save(); ctx.globalAlpha *= 0.85; ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, radius + 3.2, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      const glyphAlpha = lodAlpha(s, 2.8); // 小倍率では記号が潰れるためフェードで出す
+      if (glyphAlpha > 0.01) {
+        // 滑走路は友好拠点のみ（敵の飛行場有無・規模は漏らさない。刻みも友好のみ）
+        const glyphKind = b.isDockyard ? 'dock'
+          : isInland && isFriendlyBase && (b.airbaseLv || 0) > 0 && (b.airbaseLv || 0) >= (b.portLv || 0) ? 'air'
+            : (b.portLv || 0) > 0 && !isInland ? 'port' : 'inland';
+        ctx.save(); ctx.globalAlpha *= glyphAlpha;
+        drawBaseGlyph(ctx, glyphKind, pos.x, pos.y, radius * 0.92);
+        ctx.restore();
+      }
+      // 施設規模の刻み: 左=港Lv（空色）・右=空Lv（黄色）、各最大5。友好拠点のみ。
+      const tickAlpha = isFriendlyBase ? lodAlpha(s, 5) : 0;
+      if (tickAlpha > 0.01 && ((b.portLv || 0) > 0 || (b.airbaseLv || 0) > 0)) {
+        ctx.save(); ctx.globalAlpha *= tickAlpha;
+        ctx.fillStyle = 'rgba(125,211,252,0.95)';
+        for (let i = 0; i < Math.min(5, b.portLv || 0); i++) ctx.fillRect(pos.x - radius + i * 2.6, pos.y + radius + 2.2, 1.7, 2.2);
+        ctx.fillStyle = 'rgba(253,224,71,0.95)';
+        for (let i = 0; i < Math.min(5, b.airbaseLv || 0); i++) ctx.fillRect(pos.x + radius - (i + 1) * 2.6, pos.y + radius + 2.2, 1.7, 2.2);
+        ctx.restore();
       }
 
       if (dockedCnt > 0) {
@@ -2309,9 +2473,10 @@
           && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide)));
         if (battleInvolved) {
           const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
-          ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, pos.y + radius + 2, 22, 4.5);
+          const barY = pos.y + radius + (tickAlpha > 0.01 ? 7 : 2); // 施設刻みと重ねない
+          ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, barY, 22, 4.5);
           ctx.fillStyle = bt >= 75 ? '#ef4444' : bt >= 50 ? '#f59e0b' : '#eab308';
-          ctx.fillRect(pos.x - 10, pos.y + radius + 3, 20 * bt / 100, 2.5);
+          ctx.fillRect(pos.x - 10, barY + 1, 20 * bt / 100, 2.5);
         }
         drawBadgeDot(ctx, pos.x + radius + 2.2, pos.y + radius + 2.2, 4.3, '#7f1d1d', '⚔');
       }
@@ -2328,10 +2493,14 @@
         && labelAlpha > 0.02;
       if (showLabel) {
         ctx.save(); ctx.globalAlpha *= labelAlpha;
-        // 拠点名のみ（地形=色点、停泊=白バッジ数、河川港/内陸/造船廠=マーカー形状で区別済み）
+        // 拠点名のみ（地形=色点、停泊=白バッジ数、河川港/内陸/造船廠=マーカー形状と白記号で区別済み）
+        // 第5段階5a 地名階層: 主要拠点は字間を空けた太字＋陣営色の下線、小拠点は細字で後退。
         const bLabel = b.short;
-        const bFont = isSel ? 'bold 10.5px sans-serif' : bTier === 1 ? 'bold 10px sans-serif' : bTier >= 3 ? '8.5px sans-serif' : '9.5px sans-serif'; // tier3は最初から小さい文字で過密地・画面端の脱落を減らす
-        ctx.font = bFont; const tw = ctx.measureText(bLabel).width;
+        const bFont = isSel ? 'bold 11px sans-serif' : bTier === 1 ? 'bold 11px sans-serif' : bTier >= 3 ? '8.5px sans-serif' : 'bold 9.5px sans-serif'; // tier3は最初から小さい文字で過密地・画面端の脱落を減らす
+        const bSpacing = bTier === 1 ? 1.2 : bTier === 2 ? 0.4 : 0;
+        const bAccent = hasShortage ? '#f59e0b' : isSel ? '#ffffff' : bTier <= 2 ? col : null;
+        const bLabelOpts = { spacing: bSpacing, accentWidth: bTier === 1 ? 1.6 : 1.0 };
+        const tw = spacedTextWidth(ctx, bLabel, bFont, bSpacing);
         const labelCands = [[pos.x - tw - radius - 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y - radius - 5], [pos.x + radius + 5, pos.y + 3.5], [pos.x - tw * 0.5, pos.y + radius + 12], [pos.x + radius + 4, pos.y - radius - 5], [pos.x - tw - radius - 4, pos.y - radius - 5], [pos.x + radius + 4, pos.y + radius + 12], [pos.x - tw - radius - 4, pos.y + radius + 12],
           // 第2候補列: 近接拠点に囲まれ第1候補列が全滅する拠点（興南・京都・熊本等）の脱落防止。
           // 第1候補列で置ける拠点の配置は変えない（到達するのは全滅時のみ）。
@@ -2364,7 +2533,7 @@
         let labelPlaced = false;
         for (let ci = 0; ci < labelCands.length; ci++) {
           const [lx, ly] = labelCands[ci];
-          if (drawHaloLabel(ctx, bLabel, lx, ly, bFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#f8fafc' : '#e2e8f0', hasShortage ? '#f59e0b' : isSel ? '#ffffff' : null, w, h, occupied, bTier >= 3 && !isSel ? 11 : 12, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
+          if (drawHaloLabel(ctx, bLabel, lx, ly, bFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : bTier === 1 ? '#ffffff' : bTier === 2 ? '#e8f0f8' : '#cbd8e4', bAccent, w, h, occupied, bTier >= 3 && !isSel ? 11 : 12, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] }, bLabelOpts)) {
             if (ci >= 8) { // 遠方候補は引き出し線でマーカーとの対応を示す（全ラベル後にまとめて描く）
               const tx = Math.max(lx, Math.min(lx + tw, pos.x)), ty = Math.max(ly - 9, Math.min(ly + 3, pos.y));
               leaderLines.push([pos.x, pos.y, tx, ty, labelAlpha * nodeAlphaOf(node)]); // 引き出し線もラベルと同じ実効濃度（監査2026-12-21）
@@ -2376,7 +2545,8 @@
         if (!labelPlaced) {
           // 最終手段: 小さい文字で再試行する（脱落より読める小さいラベルを優先。tier1・選択中も対象）
           const smallFont = (isSel || bTier === 1) ? 'bold 9px sans-serif' : '8.5px sans-serif';
-          ctx.font = smallFont; const stw = ctx.measureText(bLabel).width;
+          const smallSpacing = bTier === 1 ? 0.8 : 0;
+          const stw = spacedTextWidth(ctx, bLabel, smallFont, smallSpacing);
           const smallCands = [];
           for (const d of [12, 26, 40, 56, 72]) {
             smallCands.push([pos.x - stw * 0.5, pos.y - radius - d], [pos.x - stw * 0.5, pos.y + radius + d + 7],
@@ -2385,7 +2555,7 @@
               [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - stw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
           }
           for (const [lx, ly] of smallCands) {
-            if (drawHaloLabel(ctx, bLabel, lx, ly, smallFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : '#e2e8f0', hasShortage ? '#f59e0b' : isSel ? '#ffffff' : null, w, h, occupied, 11, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] })) {
+            if (drawHaloLabel(ctx, bLabel, lx, ly, smallFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : '#e2e8f0', bAccent, w, h, occupied, 11, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] }, { spacing: smallSpacing, accentWidth: 1.0 })) {
               const tx = Math.max(lx, Math.min(lx + stw, pos.x)), ty = Math.max(ly - 8, Math.min(ly + 3, pos.y));
               leaderLines.push([pos.x, pos.y, tx, ty, labelAlpha * nodeAlphaOf(node)]); // 引き出し線もラベルと同じ実効濃度（監査2026-12-21）
               break;
@@ -2521,7 +2691,7 @@
 
     const fleetNodes = computeFleetScreenNodes(seaFleets, w, h, animPos);
     fleetNodes.forEach(({ fleet: f, x, y }) => { // 艦隊マーカーを先行登録し、拠点・他艦隊ラベルに覆われないようにする
-      if (x >= -30 && x <= w + 30 && y >= -30 && y <= h + 30) occupied.push({ x: x - 11, y: y - 11, w: 22, h: 22, ownerTag: `fleetMarker:${f.id}` });
+      if (x >= -30 && x <= w + 30 && y >= -30 && y <= h + 30) occupied.push({ x: x - 15, y: y - 15, w: 30, h: 30, ownerTag: `fleetMarker:${f.id}` }); // 第5段階: 船体シルエットの分
     });
     fleetNodes.sort((a, b2) => ((selType === 'fleet' && selId === b2.fleet.id) ? 1 : 0) - ((selType === 'fleet' && selId === a.fleet.id) ? 1 : 0));
     fleetNodes.forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
@@ -2537,41 +2707,36 @@
       const approxCount = alive.length <= 2 ? 3 : Math.max(5, Math.round(alive.length / 5) * 5);
       const sizeCount = rq0 >= 3 ? alive.length : rq0 === 2 ? approxCount : 4;
       const mR = 5 + Math.min(4.5, Math.sqrt(sizeCount) * 1.15) + (hasBB ? 1 : 0);
+      // 第5段階5a: 船体シルエット＋航跡。進路（艦首の向き・航跡）は精度3未満の敵には
+      // 出さず固定向きにする。描き分けも接触精度の範囲内のみ（従来ルール維持）。
+      const courseKnown = Boolean(f.waypoints?.length)
+        && (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide) || rq0 >= 3);
+      let heading = -Math.PI / 2; // 固定向き（艦首=上）
+      if (courseKnown) {
+        const wp = geoToPixel(f.waypoints[0][0], f.waypoints[0][1], w, h);
+        if (Math.hypot(wp.x - ox, wp.y - oy) > 2) heading = Math.atan2(wp.y - oy, wp.x - ox);
+      }
+      const hullKind = isSubFleet ? 'sub' : isConvoy ? 'convoy' : hasCV ? 'cv' : hasBB ? 'bb' : 'dd';
+      const halfLen = mR + 4.5;
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(ox, oy); ctx.stroke();
-      if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(ox, oy, mR + 5.5, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.fillStyle = col;
-      if (isSubFleet) {
-        // 潜水艦隊: 細長い船体＋司令塔
-        ctx.beginPath(); ctx.ellipse(ox, oy, mR + 2.5, mR * 0.52, 0, 0, Math.PI * 2); ctx.fill(); strokeMarker(ctx);
-        ctx.fillRect(ox - 1.6, oy - mR * 0.52 - 3.2, 3.2, 3.2); ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.1; ctx.strokeRect(ox - 1.6, oy - mR * 0.52 - 3.2, 3.2, 3.2);
-      } else if (isConvoy) {
-        ctx.beginPath(); ctx.rect(ox - mR, oy - mR * 0.78, mR * 2, mR * 1.56); ctx.fill(); strokeMarker(ctx);
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 0.9;
-        ctx.beginPath(); ctx.moveTo(ox - mR, oy); ctx.lineTo(ox + mR, oy); ctx.stroke();
-      } else {
-        tracePath(ctx, [{ x: ox, y: oy - mR }, { x: ox + mR, y: oy }, { x: ox, y: oy + mR }, { x: ox - mR, y: oy }]); ctx.fill(); strokeMarker(ctx);
-        if (hasCV) {
-          // 空母: 飛行甲板の横線＋✈バッジ
-          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.moveTo(ox - mR * 0.85, oy - 1.2); ctx.lineTo(ox + mR * 0.85, oy - 1.2); ctx.stroke();
-          drawBadgeDot(ctx, ox + mR + 1.5, oy - mR - 1.5, 5.2, '#0c2a4a', '✈');
-        } else if (hasBB) {
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ox, oy, 2.1, 0, Math.PI * 2); ctx.fill();
-        }
+      if (courseKnown) { // 航跡: 後方へ開くV字。遠いほど薄く（区間ごとに濃さを落とす）
+        ctx.lineCap = 'round';
+        [-1, 1].forEach((sgn) => {
+          for (let seg = 0; seg < 4; seg++) {
+            const t0 = seg / 4, t1 = (seg + 1) / 4;
+            const at = (t) => {
+              const back = halfLen + 2 + t * 30, side = sgn * (2 + t * 11);
+              return [ox - Math.cos(heading) * back - Math.sin(heading) * side,
+                oy - Math.sin(heading) * back + Math.cos(heading) * side];
+            };
+            ctx.strokeStyle = `rgba(190,228,252,${(0.42 * (1 - t0)).toFixed(3)})`; ctx.lineWidth = 1.3;
+            ctx.beginPath(); ctx.moveTo(...at(t0)); ctx.lineTo(...at(t1)); ctx.stroke();
+          }
+        });
       }
-      if (f.waypoints?.length && (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide) || rq0 >= 3)) { // 進路矢印は精度3未満の敵には出さない
-        const wp = geoToPixel(f.waypoints[0][0], f.waypoints[0][1], w, h);
-        const ang = Math.atan2(wp.y - oy, wp.x - ox);
-        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(ox + Math.cos(ang) * 8, oy + Math.sin(ang) * 8);
-        ctx.lineTo(ox + Math.cos(ang) * 17, oy + Math.sin(ang) * 17); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(ox + Math.cos(ang) * 21, oy + Math.sin(ang) * 21);
-        ctx.lineTo(ox + Math.cos(ang + 2.6) * 15, oy + Math.sin(ang + 2.6) * 15);
-        ctx.lineTo(ox + Math.cos(ang - 2.6) * 15, oy + Math.sin(ang - 2.6) * 15);
-        ctx.closePath(); ctx.fill();
-      }
+      if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.3; ctx.beginPath(); ctx.arc(ox, oy, halfLen + 5, 0, Math.PI * 2); ctx.stroke(); }
+      drawFleetHull(ctx, ox, oy, halfLen, heading, col, hullKind);
 
       const isWarFleet = Boolean(logi?.areFactionsAtWar?.(f.owner, playerSide, eraYear, eraMonth));
       const fLabel = rq0 >= 3 ? `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${alive.length})`
@@ -2667,13 +2832,19 @@
         : gl.level === 'strait' ? lodAlpha(s, 8.5)
         : lodBandAlpha(s, 1.6, 14);
       if (geoAlpha <= 0.01) return;
+      // 第5段階5a: 字間を空けた明朝で階層を付け、海上は淡青・陸上は淡い砂色。
+      // 字間は小倍率ほど狭めて占有幅の膨張による脱落を抑える。
       const p = geoToPixel(gl.lat, gl.lon, w, h), font = gl.level === 'region' ? `600 ${gl.size}px serif` : `italic bold ${gl.size}px serif`;
-      ctx.font = font; const gtw = ctx.measureText(gl.label).width, tx = p.x - gtw * 0.5;
+      const baseSpacing = gl.level === 'wide' ? 6 : gl.level === 'medium' ? 4.5 : gl.level === 'region' ? 2.5 : 1.2;
+      const spacing = baseSpacing * Math.min(1, 0.45 + 0.12 * s);
+      const gtw = spacedTextWidth(ctx, gl.label, font, spacing), tx = p.x - gtw * 0.5;
+      const onLand = geoLabelOnLand(gl);
       // 単一候補では拠点ラベル・マーカー占有で全滅するため、小オフセット候補を持つ
       for (const [dx, dy] of [[0, 0], [0, -16], [0, 18], [26, 0], [-26, 0], [0, -32], [0, 36], [52, -14], [-52, -14], [52, 18], [-52, 18]]) {
-        if (tryPlaceLabel(ctx, gl.label, tx + dx, p.y + dy, font, w, h, occupied, 13, 3, 10)) {
+        if (tryPlaceLabel(ctx, gl.label, tx + dx, p.y + dy, font, w, h, occupied, 13, 3, 10, null, spacing)) {
+          ctx.font = font;
           fillHaloText(ctx, gl.label, tx + dx, p.y + dy,
-            gl.level === 'region' ? `rgba(205,232,200,${(0.55 * geoAlpha).toFixed(3)})` : `rgba(150,210,240,${(0.58 * geoAlpha).toFixed(3)})`);
+            onLand ? `rgba(226,216,188,${(0.62 * geoAlpha).toFixed(3)})` : `rgba(168,214,242,${(0.62 * geoAlpha).toFixed(3)})`, spacing);
           break;
         }
       }
@@ -2769,7 +2940,7 @@
   // 倍率・画面サイズ・DPRが変わるか、余白を超えてパンしたら作り直す。
   // 実canvasが無い環境（スモークの記録型ctx等）では従来どおり直接描く。
   const BG_PAD = 144;
-  let bgCache = null, bgCanvas = null, bgRebuildTimer = null;
+  let bgCache = null, bgCanvas = null, bgRebuildTimer = null, bgRebuildTimerScale = 0;
   const bgCacheStats = { builds: 0, hits: 0, fallbacks: 0, scaledHits: 0 };
   function drawStaticBackground(env) {
     drawLayerSeaAndGrid(env);
@@ -2807,9 +2978,13 @@
       if (destX <= 0 && destY <= 0 && destX + destW >= w && destY + destH >= h) {
         ctx.drawImage(bgCache.canvas, destX, destY, destW, destH);
         bgCacheStats.scaledHits++;
-        if (bgRebuildTimer) clearTimeout(bgRebuildTimer);
-        const needRedraw = env.state.onNeedRedraw;
-        bgRebuildTimer = setTimeout(() => { bgRebuildTimer = null; bgCache = null; needRedraw(() => {}); }, 140);
+        // 天候アニメの定期再描画で期限を先送りしない（目標倍率が変わった時だけ張り直す）
+        if (!bgRebuildTimer || bgRebuildTimerScale !== view.scale) {
+          if (bgRebuildTimer) clearTimeout(bgRebuildTimer);
+          const needRedraw = env.state.onNeedRedraw;
+          bgRebuildTimerScale = view.scale;
+          bgRebuildTimer = setTimeout(() => { bgRebuildTimer = null; bgCache = null; needRedraw(() => {}); }, 140);
+        }
         return;
       }
     }
@@ -2877,7 +3052,7 @@
     const pxPerNmLayer = (getPpd(w, h) / 60) * s;
     const baseMap = new Map(bases.map((b) => [b.id, b]));
     const env = { ctx, w, h, state, logi, world, bases, allFleets, zones, railways, autoConvoys, landConvoys,
-      aidRoutes, aidDefs, playerSide, eraYear, eraMonth, selType, selId, s, visibleFleets, seaFleets, curTurn,
+      aidRoutes, aidDefs, playerSide, eraYear, eraMonth, eraDay: state?.eraDay || 15, selType, selId, s, visibleFleets, seaFleets, curTurn,
       dockedCountByBase, maxVisibleTier, occupied, deferredLabels, anim, animT, animPos, layers, pxPerNmLayer,
       baseMap, seaLinkPending: false, weatherAnim: state?.weatherAnim !== false, weatherTime: state?.weatherTime || 0 };
     Object.assign(env, makeLinkHelpers(env));

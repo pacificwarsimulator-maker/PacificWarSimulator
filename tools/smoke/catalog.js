@@ -1246,11 +1246,24 @@ try {
     tradeContracts: [], historical: st2.historical, airFlights: [], combatMarkers: [] });
   check('マップ回帰: 敵拠点ラベルに停泊艦隊数が漏れない', !texts.some((x) => x.includes('[泊')));
   check('天候回帰: 肩月の梅雨・冬季季節風も表示海域に入る',
-    wx.getSeasonalZones(5).some((z) => z.id === 'mei_yu') && wx.getSeasonalZones(11).some((z) => z.id === 'winter_monsoon_home'));
+    wx.getSeasonalZones(5, 15).some((z) => z.id === 'mei_yu') && wx.getSeasonalZones(11, 15).some((z) => z.id === 'winter_monsoon_home'));
   check('マップ回帰: 投影外の死にラベル（ベーリング海峡）がない',
     !smap.GEO_LABELS.some((g) => g.label === 'ベーリング海峡') && smap.GEO_LABELS.length >= 98);
   const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
   const transSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+  // 再監査2026-12-21: 天候は日単位で連続し、中心が季節で移動する
+  check('天候再監査: 月境界で強度が跳ばず中心が移動する', (() => {
+    const a = wx.getWeatherAt(18, 137, 6, 28).intensity, b = wx.getWeatherAt(18, 137, 7, 1).intensity;
+    const jun = wx.getSeasonalZones(6, 1).find((z) => z.id === 'typhoon_nw_pacific');
+    const sep = wx.getSeasonalZones(9, 15).find((z) => z.id === 'typhoon_nw_pacific');
+    const meiMay = wx.getSeasonalZones(5, 15).find((z) => z.id === 'mei_yu');
+    const meiJul = wx.getSeasonalZones(7, 15).find((z) => z.id === 'mei_yu');
+    return Math.abs(b - a) < 0.12 && sep.lat > jun.lat + 1 && sep.lon < jun.lon - 1
+      && meiJul.lat > meiMay.lat + 0.8
+      && wx.getWeatherAt(35.7, 139.7, 9, 15).intensity > 0 // 東京へ台風影響が届く
+      && wx.getSeasonalZones(11, 15).some((z) => z.id === 'cyclone_bay_bengal')
+      && wx.getSeasonalZones(1, 15).some((z) => z.id === 'monsoon_north_australia');
+  })());
   check('天候回帰: 戦術画面・委任解決で月が同期される',
     tacSrc.includes('SolomonWeather?.setMonth?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setMonth?.(tac.eraMonth'));
   check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
@@ -1277,13 +1290,13 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 60
+    smap.TERRAIN_REGIONS.length === 72
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
-    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 34.5)
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 16.0 && r.lon === 98.5)
     && !smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && (r.lon === 102.0 || r.lon === 104.5)) // イサーン高原・チャオプラヤ平原を密林にしない（監査2026-12-21）
-    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'mountain' && r.lat === 16.5 && r.lon === 107.0)); // アンナン山脈
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'mountain' && r.lat === 15.0 && r.lon === 107.5)); // アンナン山脈
   // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };

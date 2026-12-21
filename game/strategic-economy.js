@@ -2807,7 +2807,7 @@
     if (Number.isFinite(prevEraYear) && prevEraYear < 1944 && dateInfo.year >= 1944) {
       logi.migrateRemovedShipClasses?.(strategicState);
     }
-    global.SolomonWeather?.setMonth?.(dateInfo.month); // 季節天候の月を同期
+    global.SolomonWeather?.setDate?.(dateInfo.month, dateInfo.day); // 季節天候の日付を同期（処理期間の日付で解決し、表示と連続させる）
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める

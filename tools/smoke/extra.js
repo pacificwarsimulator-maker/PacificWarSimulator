@@ -1066,7 +1066,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '2cd0f1964d2df9c633559142c95bb5cfc334f5ac4e8fc614df47db5c289b1908', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化）・数値0.001px丸め後の基準
+      hash === 'a701d3cc9239a318f545b5c5fb99d0cc63f72c919941db35907a00c33c459b29', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -1271,7 +1271,7 @@ try {
       && fillIdx >= 0 && underIdx > fillIdx && accentIdx > underIdx
       && ghostHalo[2] === 'rgba(3,14,24,0.250)' && ghostHalo[3] < 2.9,
       JSON.stringify(hCalls));
-    // 戦略マップ実描画: 地形楕円が消え（残る楕円は天候圏・潜水艦隊のみ）、ハロー縁取りが出ること。
+    // 戦略マップ実描画: ハロー縁取りが出て、山記号・樹木記号（楕円の樹冠＋落ち影）が散布されること（第5段階）。
     // 同じビューを2回描いて描画コール列が一致すること（不規則輪郭・記号配置の決定性）。
     const smap2 = globalThis.SolomonStrategicMap;
     const mkRec = (log) => new Proxy(
@@ -1280,7 +1280,7 @@ try {
           return (...a) => { log.push([k, ...a.map((x) => (x && x.ops ? 'Path2D' : x))]);
             if (k === 'measureText') return { width: String(a[0]).length * 8 };
             if (k === 'createLinearGradient' || k === 'createRadialGradient') return { addColorStop() {} }; }; },
-        set(t, k, v) { t[k] = v; return true; } });
+        set(t, k, v) { t[k] = v; log.push(['set', k, v]); return true; } });
     const state2 = { bases: stS2.bases, fleets: [], factions: stS2.factions, autoConvoys: [], landConvoys: [],
       aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo',
       pendingEncounters: [], mapLayers: {}, currentTurn: 1, tradeContracts: [], historical: stS2.historical,
@@ -1298,12 +1298,29 @@ try {
       const logA = drawLog(35.5, 138, 9), logB = drawLog(35.5, 138, 9);
       const logJ = drawLog(0.8, 114, 6); // ボルネオ密林
       const count = (log, k) => log.filter((c) => c[0] === k).length;
-      check('質感第2段階: 地形楕円が消えハロー縁取りが出て、描画が決定的',
+      check('質感第2・5段階: ハロー縁取りと山・樹木記号が出て、描画が決定的',
         count(logA, 'strokeText') > 10 && count(logJ, 'strokeText') > 5
-        && count(logA, 'ellipse') <= 3 && count(logJ, 'ellipse') <= 3
-        && count(logJ, 'arc') > 100
+        && count(logA, 'ellipse') > 50 && count(logJ, 'ellipse') > 500 // 樹木記号の樹冠2円＋拠点の落ち影（第5段階）
         && JSON.stringify(logA) === JSON.stringify(logB),
-        `japan strokeText=${count(logA, 'strokeText')} ellipse=${count(logA, 'ellipse')} borneo arc=${count(logJ, 'arc')} ellipse=${count(logJ, 'ellipse')}`);
+        `japan strokeText=${count(logA, 'strokeText')} ellipse=${count(logA, 'ellipse')} borneo ellipse=${count(logJ, 'ellipse')}`);
+      // 第5段階回帰: 字間（letterSpacing）・山記号の岩肌色・施設刻みの色が出ること。
+      // 艦隊は船体シルエット＋航跡（淡青のV字）で描かれること。
+      const setVals = (log) => log.filter((c) => c[0] === 'set').map((c) => `${c[1]}=${c[2]}`);
+      const logF = (() => {
+        const log = [];
+        smap2.focusGeo(34, 138, 9, 900, 400);
+        smap2.drawStrategicMap(mkRec(log), 900, 400, { ...state2, fleets: [
+          { id: 'test_cv', owner: 'JP', type: 'CV', short: '機動部隊', lat: 33.5, lon: 137.5,
+            waypoints: [[32.5, 139.5]], ships: [{ classKey: 'akagi_cv', sunk: false }] }] });
+        return log;
+      })();
+      check('質感第5段階: 字間・山記号・施設刻み・船体と航跡が出る',
+        setVals(logA).some((v) => v.startsWith('letterSpacing=') && v !== 'letterSpacing=0px')
+        && setVals(logA).some((v) => v.startsWith('fillStyle=rgba(196,164,112'))
+        && setVals(logA).some((v) => v === 'fillStyle=rgba(125,211,252,0.95)')
+        && setVals(logF).some((v) => v.startsWith('strokeStyle=rgba(190,228,252'))
+        && logF.some((c) => c[0] === 'fillText' && String(c[1]).includes('機動部隊')),
+        `letterSpacing=${setVals(logA).filter((v) => v.startsWith('letterSpacing')).slice(0, 3).join(',')}`);
     } finally {
       if (prevP22 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP22;
       smap2.focusGeo(35.5, 138, 9, 900, 400);
