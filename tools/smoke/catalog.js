@@ -1290,7 +1290,7 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 72
+    smap.TERRAIN_REGIONS.length === 78 // 監査2026-12-21で欠落山地6件追加
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)

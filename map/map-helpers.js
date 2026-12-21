@@ -23,17 +23,36 @@
 
   // 字間（第5段階の地名階層・地理ラベル用）。占有矩形の幅は字間分を自前で足し、
   // 描画は letterSpacing に任せる。spacing=0 は従来と同一。
+  // letterSpacing 対応判定（監査2026-12-21）: 未対応環境では代入が無言で無効化され、
+  // 占有だけ字間分広がって中心寄せ・下線がずれるため、実効字間を0へ落とす。
+  // 判定はプローブ用ctxで一度だけ行い、記録型ctx（代入を記録するだけ）では
+  // プロパティが残るため対応扱いになる（スモークの描画記録と整合）。
+  let letterSpacingSupport = null;
+  function supportsLetterSpacing(ctx) {
+    if (letterSpacingSupport !== null) return letterSpacingSupport;
+    // 代入プローブは未対応環境でも expando として残り得るため使わない。
+    // 実Canvasではプロトタイプに属性があるかで判定し、記録型ctx等の非ブラウザ環境は対応扱い。
+    letterSpacingSupport = typeof document === 'undefined' || 'letterSpacing' in ctx;
+    return letterSpacingSupport;
+  }
+  const effectiveSpacing = (ctx, spacing = 0) => (spacing > 0 && supportsLetterSpacing(ctx) ? spacing : 0);
   const spacedWidth = (ctx, text, font, spacing = 0) => {
-    try { ctx.letterSpacing = '0px'; } catch (e) { /* 未対応環境では計測に字間が乗らない */ }
-    return measureTextCached(ctx, text, font) + (spacing > 0 ? spacing * Math.max(0, [...String(text)].length - 1) : 0);
+    const sp = effectiveSpacing(ctx, spacing);
+    // 計測で呼び出し側の font / letterSpacing を壊さない（キャッシュ温冷で残る状態を変えない）
+    const prevFont = ctx.font, prevSpacing = ctx.letterSpacing;
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* 未対応 */ }
+    const width = measureTextCached(ctx, text, font);
+    ctx.font = prevFont;
+    try { ctx.letterSpacing = prevSpacing === undefined ? '0px' : prevSpacing; } catch (e) { /* 未対応 */ }
+    return width + (sp > 0 ? sp * Math.max(0, [...String(text)].length - 1) : 0);
   };
 
   // ownerTag は文字列、または { tag, exempt: [衝突判定を免除するタグ] }。
   // 拠点ラベルは自マーカーだけ免除し、詳細文・兵科アイコンとは衝突させるために使う。
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0) {
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0, preWidth = null) {
     const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
     const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
-    const rect = { x: x - padX, y: y - topOff, w: spacedWidth(ctx, text, font, spacing) + padX * 2, h: boxH };
+    const rect = { x: x - padX, y: y - topOff, w: (preWidth === null ? spacedWidth(ctx, text, font, spacing) : preWidth) + padX * 2, h: boxH };
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
     if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
@@ -51,7 +70,7 @@
     const size = parseFloat((/([\d.]+)px/.exec(ctx.font || '') || [])[1]) || 9.5;
     const alphaMatch = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(String(fillStyle || ''));
     const textAlpha = alphaMatch ? Math.max(0, Math.min(1, parseFloat(alphaMatch[1]))) : 1;
-    const haloAlpha = Math.min(0.92, Math.max(0.16, textAlpha * 1.25));
+    const haloAlpha = Math.min(0.92, textAlpha * 1.25); // 下限を置くとフェード帯で暗い塊だけ残る（監査2026-12-21）
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
@@ -62,23 +81,25 @@
     // 字間は Canvas 標準の letterSpacing で付ける（1文字ずつ描くと描画コールが増え、
     // 文字列として読めなくなる）。未対応環境では字間なしで描かれるが、占有矩形は
     // spacedWidth 側で字間分を確保済みなので重なりは生じない。save/restore で戻る。
-    if (spacing > 0) { try { ctx.letterSpacing = `${spacing}px`; } catch (e) { /* 字間なしへフォールバック */ } }
+    const sp = effectiveSpacing(ctx, spacing);
+    try { ctx.letterSpacing = `${sp}px`; } catch (e) { /* 字間なしへフォールバック */ }
     if (typeof ctx.strokeText === 'function') ctx.strokeText(text, x, y); // 実Canvasには常にある。記録型ctx等では縁取りだけ省略
     ctx.fillText(text, x, y);
-    if (spacing > 0) { try { ctx.letterSpacing = '0px'; } catch (e) { /* 同上 */ } } // restore未対応環境でも計測へ残さない
-    ctx.restore();
+    ctx.restore(); // 入口の letterSpacing は restore で戻る
   }
 
   // ハロー文字ラベル（B案質感刷新第2段階）。配置矩形・当たり判定はピルバッジと同一で、
   // 背景矩形の代わりに文字＋暗い縁取りで描く。accentColor があれば文字下に細い色線を引く
   // （選択中・原料不足・交戦発生など、旧ピルの枠色が担っていた区別を残すため）。
   function drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null, opts = null) {
-    const spacing = opts?.spacing || 0, accentWidth = opts?.accentWidth || 1.6;
+    const spacing = opts?.spacing || 0, accentWidth = opts?.accentWidth ?? 1.6;
     const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag, spacing);
     if (!rect) return false;
+    const prevFont = ctx.font;
     ctx.font = font;
     fillHaloText(ctx, text, x, y, textColor, null, spacing);
-    if (accentColor) {
+    ctx.font = prevFont;
+    if (accentColor && accentWidth > 0) {
       // 文字の後に引く（先に引くとハローが線の上端を削る）。色線の下に暗い下地を敷き、
       // 自軍青×海上・同盟緑×陸上など背景と同化する組み合わせでも線が読めるようにする。
       ctx.save();
@@ -98,9 +119,13 @@
   function drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null) {
     const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
     if (!rect) return false;
+    ctx.save();
+    ctx.font = font; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* 未対応 */ }
     ctx.fillStyle = bg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     if (borderColor) { ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); }
     ctx.fillStyle = textColor; ctx.fillText(text, x, y);
+    ctx.restore();
     if (onPlaced) onPlaced(rect);
     return true;
   }
@@ -198,5 +223,5 @@
     return { getPpd, geoToWorld, worldToGeo, clampView, setView, focusGeo, getView, worldToScreen, screenToWorld, geoToPixel, pixelToGeo };
   }
 
-  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, spacedWidth, expandCoastPolygon, createProjection };
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, spacedWidth, effectiveSpacing, expandCoastPolygon, createProjection };
 })(window);

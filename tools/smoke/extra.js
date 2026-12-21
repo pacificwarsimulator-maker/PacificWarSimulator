@@ -1066,7 +1066,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === 'a701d3cc9239a318f545b5c5fb99d0cc63f72c919941db35907a00c33c459b29', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化）・数値0.001px丸め後の基準
+      hash === 'ad3cccb600c87666d6a44a856af882cd2da1c7cbbdfcbe2fa6765b67c4c1dfa3', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -1321,6 +1321,49 @@ try {
         && setVals(logF).some((v) => v.startsWith('strokeStyle=rgba(190,228,252'))
         && logF.some((c) => c[0] === 'fillText' && String(c[1]).includes('機動部隊')),
         `letterSpacing=${setVals(logA).filter((v) => v.startsWith('letterSpacing')).slice(0, 3).join(',')}`);
+      // 第5段階監査回帰（2026-12-21）: 施設刻みの左右分離・地理ラベル誤色・雪帽の地理/季節・
+      // ハロー濃度・計測の状態漏れ。
+      const tickLog = (() => {
+        const log = [];
+        const bases2 = stS2.bases.map((b) => b.id === 'tokyo' ? { ...b, owner: 'JP', portLv: 5, airbaseLv: 5 } : b);
+        smap2.focusGeo(35.5, 138, 9, 900, 400);
+        smap2.drawStrategicMap(mkRec(log), 900, 400, { ...state2, bases: bases2 });
+        return log;
+      })();
+      const tickRects = (color) => {
+        const out = []; let cur = '';
+        tickLog.forEach((c) => { if (c[0] === 'set' && c[1] === 'fillStyle') cur = c[2];
+          if (c[0] === 'fillRect' && cur === color && c[3] < 1 && c[4] === 2.2) out.push(c); });
+        return out;
+      };
+      const portTicks = tickRects('rgba(125,211,252,0.95)'), airTicks = tickRects('rgba(253,224,71,0.95)');
+      const tickOverlap = portTicks.some((a) => airTicks.some((b) => Math.abs(a[2] - b[2]) < 2.5
+        && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
+      const honshuFill = (() => { let cur = ''; for (const c of logA) {
+        if (c[0] === 'set' && c[1] === 'fillStyle') cur = c[2];
+        if (c[0] === 'fillText' && c[1] === '本州') return cur; } return ''; })();
+      const snowCount = (lat, lon, month) => {
+        const log = []; smap2.focusGeo(lat, lon, 12, 900, 400);
+        smap2.drawStrategicMap(mkRec(log), 900, 400, { ...state2, eraMonth: month });
+        return setVals(log).filter((v) => v.startsWith('fillStyle=rgba(238,242,240')).length;
+      };
+      const hCtx2 = { font: '20px serif', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'center', textBaseline: 'middle', letterSpacing: '0px',
+        save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, setLineDash() {},
+        fillRect() {}, strokeRect() {}, measureText: (tx) => ({ width: String(tx).length * 9 }),
+        strokeText() {}, fillText() {} };
+      helpers.spacedWidth(hCtx2, '京浜', 'bold 10px sans-serif', 1.2);
+      const fontPreserved = hCtx2.font === '20px serif';
+      hCtx2.font = '8.5px sans-serif';
+      const haloCalls = [];
+      hCtx2.strokeText = function () { haloCalls.push(this.strokeStyle); };
+      helpers.fillHaloText(hCtx2, '残像', 0, 0, 'rgba(200,220,240,0.05)');
+      check('質感第5段階監査: 刻み左右分離・本州の陸色・雪帽の地理季節・ハロー濃度・計測状態',
+        portTicks.length >= 5 && airTicks.length >= 5 && !tickOverlap
+        && honshuFill.startsWith('rgba(226,216,188')
+        && snowCount(-7.2, 110.5, 1) === 0 && snowCount(29, 88, 1) > 0
+        && fontPreserved && haloCalls[0] === 'rgba(3,14,24,0.063)'
+        && smap2.TERRAIN_REGIONS.length === 78,
+        `port=${portTicks.length} air=${airTicks.length} overlap=${tickOverlap} honshu=${honshuFill} halo=${haloCalls[0]} snowJava=${snowCount(-7.2, 110.5, 1)} snowHim=${snowCount(29, 88, 1)} font=${fontPreserved} regions=${smap2.TERRAIN_REGIONS.length}`);
     } finally {
       if (prevP22 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP22;
       smap2.focusGeo(35.5, 138, 9, 900, 400);
