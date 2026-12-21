@@ -2770,8 +2770,10 @@
       // 戦時は需要の大きい前線港（港1含む）へ都度輸送（片道）。距離で割り、
       // 近い小拠点が遠い大拠点に常に負ける／空の島が最優先になる両極端を避ける。
       // 既に航路のある宛先への重複作成はしない。
+      const arrivalOf = (b) => global.SolomonHistorical?.supplyArrivalRate?.(strategicState, side, b.id) ?? 1;
       const frontPort = atWar ? ownPorts
-        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b), d: dist(b) }))
+        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)), d: dist(b), rate: arrivalOf(b) }))
+        .filter((x) => x.rate >= 0.15)
         .filter((x) => x.need > 120 && x.d <= 2500 && !routeDestIds.has(x.b.id))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b : null;
       if (frontPort) {
@@ -2792,7 +2794,8 @@
       // 運ぶ。港1→2拡張は現地在庫だけでは資材が足りず、輸送が来なければ
       // 着工できないため（平時の小拠点開発の足）。
       const smallDest = ownPorts
-        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b), d: dist(b) }))
+        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)), d: dist(b), rate: arrivalOf(b) }))
+        .filter((x) => x.rate >= 0.15)
         .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500 && x.need > 320
           && !routeDestIds.has(x.b.id))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b;

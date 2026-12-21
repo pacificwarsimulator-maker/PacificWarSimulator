@@ -5860,4 +5860,77 @@ try {
 
 } catch (e) { check('英国輸送船回帰', false, e.stack); }
 
+
+// 海路グラフと補給・封鎖の接続 第1段階（2026-12-22）
+try {
+  const hist = globalThis.SolomonHistorical;
+  const mkWar = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = 1943; st.eraMonth = 8;
+    const pairs = st.historical.diplomacyPairs;
+    for (const o of ['US', 'UK', 'AU', 'NL']) {
+      const k = ['JP', o].sort().join('-');
+      if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
+    }
+    return st;
+  };
+  const byId = (st, id) => st.bases.find((b) => b.id === id);
+  // 平時（交戦相手なし）は全拠点満額で現行と同一
+  const stPeace = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stPeace);
+  const peace = hist.seaSupplyArrival(stPeace, 'UK');
+  check('封鎖: 交戦相手なしは全拠点到達率1.00',
+    Object.values(peace.byBase).every((v) => v.rate === 1));
+  // A: ムンダ・ベララベラ保持時は補給成立、B: 両隣接が敵で孤立（下限）
+  const st = mkWar();
+  for (const id of ['kolombangara', 'new_georgia', 'vella_lavella', 'buin', 'bougainville', 'rabaul']) byId(st, id).owner = 'JP';
+  byId(st, 'kolombangara').airbaseLv = 1; byId(st, 'new_georgia').airbaseLv = 1; byId(st, 'vella_lavella').airbaseLv = 1;
+  byId(st, 'guadalcanal').owner = 'US'; byId(st, 'guadalcanal').airbaseLv = 3;
+  byId(st, 'guadalcanal').airUnits = { f4f_4: 60 };
+  byId(st, 'kolombangara').groundUnits = [{ id: 'g_kolo_jp', owner: 'JP', manpower: 5000, equipment: {} }];
+  byId(st, 'kolombangara').ammo = 0; byId(st, 'kolombangara').food = 0;
+  const rateA = hist.supplyArrivalRate(st, 'JP', 'kolombangara');
+  byId(st, 'new_georgia').owner = 'US'; byId(st, 'new_georgia').airbaseLv = 2;
+  byId(st, 'new_georgia').airUnits = { f4f_4: 40 };
+  byId(st, 'vella_lavella').owner = 'US'; byId(st, 'vella_lavella').airbaseLv = 2;
+  byId(st, 'vella_lavella').airUnits = { f4f_4: 40 };
+  st.currentTurn = 99;
+  const infoB = hist.seaSupplyArrival(st, 'JP').byBase.kolombangara;
+  check('封鎖: コロンバンガラは保持時成立・両隣接陥落で孤立（下限0.05）',
+    rateA > 0.6 && infoB.rate <= 0.1 && infoB.rate >= 0.05 && Boolean(infoB.bottleneck),
+    JSON.stringify({ rateA, infoB }));
+  // 前線補給は到達率で細り、未達分は再配分されない
+  const plan = hist.frontlineSupplyPlan(st, 'JP', 1000);
+  const koloPlan = plan.find((x) => x.baseId === 'kolombangara');
+  check('封鎖: 前線補給が到達率で細り未達分が記録される',
+    Boolean(koloPlan) && koloPlan.arrivalRate <= 0.1
+    && (koloPlan.blockedAmmo + koloPlan.blockedFood) > (koloPlan.ammo + koloPlan.food)
+    && plan.reduce((a, x) => a + x.ammo, 0) <= 1000,
+    JSON.stringify(koloPlan));
+  // 護衛艦隊（護衛任務・洋上）を海路沿いに置くと到達率が回復する
+  const kolo = byId(st, 'kolombangara'), buin = byId(st, 'buin');
+  st.fleets.push({ id: 'jp_escort_test', name: '護衛隊', short: '護衛隊', owner: 'JP', type: 'DD',
+    formation: 'double_column', lat: (kolo.lat + buin.lat) / 2, lon: (kolo.lon + buin.lon) / 2,
+    dockedBaseId: null, mission: 'escort', speedMode: 'cruise', fuel: 1000, maxFuel: 1200,
+    waypoints: [], cargoLoad: {}, troopLoad: [],
+    ships: Array.from({ length: 8 }, (_, i) => ({ name: `駆逐艦${i}`, classKey: 'kagero_dd', mods: [], airUnits: {} })) });
+  st.currentTurn = 100;
+  const rateEscort = hist.supplyArrivalRate(st, 'JP', 'kolombangara');
+  check('封鎖: 護衛艦隊で到達率が回復する', rateEscort > infoB.rate,
+    JSON.stringify({ before: infoB.rate, after: rateEscort }));
+  // 補充供給係数にも到達率が効く
+  const unit = { owner: 'JP', operationOrder: 'defense' };
+  const repl = hist.replenishmentSupplyFactor
+    ? hist.replenishmentSupplyFactor(st, kolo, unit) : null;
+  check('封鎖: 補充供給係数に到達率が反映される',
+    !repl || (repl.arrivalRate != null && repl.arrivalRate < 0.5),
+    JSON.stringify(repl));
+  // 壊れた入力で壊れない
+  check('封鎖: 壊れた入力でも例外にならない',
+    hist.seaSupplyArrival(null, 'JP').edges.length === 0
+    && hist.supplyArrivalRate({ bases: [] }, 'JP', 'x') === 1
+    && hist.frontlineSupplyPlan({ bases: [{ id: 'a', owner: 'UK', portLv: 1, tier: 3, isPort: true, groundUnits: [{ owner: 'UK', manpower: 1000 }], airUnits: {}, ammo: 0, food: 0, maxStock: { ammo: 1000, food: 1000 } }], facilityQueue: [] }, 'UK', 100).length >= 0);
+} catch (e) { check('封鎖・補給到達率回帰', false, e.stack); }
+
 };

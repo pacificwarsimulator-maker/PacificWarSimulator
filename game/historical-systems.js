@@ -1894,6 +1894,206 @@ logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面
 }
 }
 }
+// 海路グラフと補給・封鎖の接続 第1段階（2026-12-22、設計 docs/sea-blockade-supply-2026-12-22.md）
+// 物理航行は止めず、抽象補給（前線補給・補充供給）だけに封鎖を効かせる。
+// 辺通過率 = 1 − 遮断圧P ÷ (P + 護衛圧E + 2.0)（下限0.05）。
+// 拠点到達率 = 補給源から海路・陸路グラフの最大通過率経路の積（下限0.05）。
+// 交戦相手がいない陣営は全拠点1.00で現行と完全に同一。派生値のためセーブしない。
+const SEA_BLOCKADE_BALANCE={floor:0.05,edgeBase:2.0,nearbyNm:300,fleetNm:250,
+enemyAirLv:0.35,enemyPortLv:0.12,enemyAirPer:40,enemyAirCap:1.5,enemyMenPer:4000,enemyMenCap:1.2,
+allyAirLv:0.18,allyAirPer:60,allyAirCap:1.0,convoyEscort:0.8,
+transitEnemyMax:0.35,transitEnemyMin:0.10,transitNeutral:0.6,
+sourceHomeland:1.0,sourceMajorPort:0.85,sourceFallback:0.8,
+replenishBase:0.45,replenishSens:0.55,isolatedRate:0.35};
+const seaBlockadeCache=new WeakMap();
+function blockadeNum(v){const n=Number(v);return Number.isFinite(n)?n:0;}
+function blockadeAirCount(b){return Object.values(b?.airUnits&&typeof b.airUnits==='object'?b.airUnits:{})
+.reduce((a,v)=>a+Math.max(0,blockadeNum(v)),0);}
+function blockadeMen(b){return (Array.isArray(b?.groundUnits)?b.groundUnits:[])
+.filter(u=>u&&!u.marching).reduce((a,u)=>a+Math.max(0,blockadeNum(u.manpower)),0);}
+function blockadeDistNm(aLat,aLon,bLat,bLon){
+const dLat=(blockadeNum(aLat)-blockadeNum(bLat))*60;
+let dLon=blockadeNum(aLon)-blockadeNum(bLon);if(dLon>180)dLon-=360;if(dLon<-180)dLon+=360;
+return Math.hypot(dLat,dLon*60*Math.cos((blockadeNum(aLat)+blockadeNum(bLat))/2*Math.PI/180));}
+function seaSupplyArrival(state,side){
+const bal=SEA_BLOCKADE_BALANCE;
+const bases=Array.isArray(state?.bases)?state.bases.filter(b=>b&&b.id):[];
+const empty={byBase:{},edges:[],side};
+if(!state||!side||bases.length<2)return empty;
+const enemies=FACTIONS.filter(o=>o!==side&&isWarPair(side,o,state));
+// キャッシュはターン単位（派生値を毎ターン再計算する設計）。
+// 補充判定は部隊ごとに呼ばれるため、署名の全走査はせずターン・年月・拠点数で判定する。
+// ターン内の所有変更は翌ターンの再計算で反映される。
+const sig=(state.currentTurn||0)*100000+(state.eraYear||1935)*100+(state.eraMonth||1);
+let perState=seaBlockadeCache.get(state);
+if(!perState){perState=new Map();seaBlockadeCache.set(state,perState);}
+const cached=perState.get(side);
+if(cached&&cached.sig===sig&&cached.baseCount===bases.length)return cached.result;
+const byId=new Map();bases.forEach(b=>{if(!byId.has(b.id))byId.set(b.id,b);});
+const uniq=[...byId.values()];
+const result={byBase:{},edges:[],side};
+const allySet=new Set([side]),enemySet=new Set(enemies);
+{const owners=new Set();bases.forEach(b=>owners.add(b.owner));
+(state.fleets||[]).forEach(f=>f&&owners.add(f.owner));
+owners.forEach(o=>{if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);});}
+const finish=()=>{perState.set(side,{sig,baseCount:bases.length,result});return result;};
+// 交戦相手なし: 封鎖は働かず全拠点満額（平時バランス不変）
+if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};});return finish();}
+// 辺の構築（海路 routes ＋ 陸路 landRoutes。陸路は大きい方を取る形で同じグラフへ）
+const edgeMap=new Map();
+const addEdge=(a,b,kind,extra={})=>{
+if(!a||!b||a.id===b.id)return;
+const key=[a.id,b.id].sort().join('::')+'|'+kind;
+if(!edgeMap.has(key))edgeMap.set(key,{from:a.id,to:b.id,kind,...extra});};
+uniq.forEach(b=>{
+(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),'sea'));
+(b.landRoutes||[]).forEach(lr=>{
+if((lr.openedYear||0)>(state.eraYear||1935))return;
+addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null});});});
+const edges=[...edgeMap.values()];
+// 艦隊圧の事前集計（停泊中は数えない。決戦・回避は遮断に数えない）
+const roleW={BB:0.5,CV:0.5,CVL:0.45,CVE:0.35,CA:0.35,CL:0.3,CS:0.25,AV:0.2,DD:0.18,DE:0.16,PB:0.12,APD:0.2,SS:0.3,TP:0.03,AO:0.05,AR:0.05,AS:0.08,AMC:0.15,LSV:0.08};
+const fleetPressure=(Array.isArray(state.fleets)?state.fleets:[]).filter(f=>f&&!f.dockedBaseId)
+.map(f=>{
+const ships=(f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob);
+if(!ships.length)return null;
+let strength=0,hasSub=false,hasFast=false;
+ships.forEach(sh=>{const role=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role;
+strength+=roleW[role]??0.08;if(role==='SS')hasSub=true;if(role==='APD'||role==='DD')hasFast=true;});
+return{owner:f.owner,mission:f.mission||'patrol',lat:blockadeNum(f.lat),lon:blockadeNum(f.lon),
+strength:Math.min(2.5,strength),hasSub,hasFast};}).filter(Boolean);
+const convoyEdges=new Set((state.autoConvoys||[])
+.filter(ac=>ac&&ac.active&&!ac.suspended&&(allySet.has(ac.owner)))
+.map(ac=>[ac.fromBaseId,ac.toBaseId].sort().join('::')));
+const airBuckets=new Map();
+uniq.filter(b=>(blockadeNum(b.airbaseLv)>0||blockadeAirCount(b)>0)
+&&(enemySet.has(b.owner)||allySet.has(b.owner)))
+.forEach(b=>{const k=Math.floor(blockadeNum(b.lat)/5)+':'+Math.floor(((blockadeNum(b.lon)+540)%360)/5);
+if(!airBuckets.has(k))airBuckets.set(k,[]);airBuckets.get(k).push(b);});
+const nearbyAirBases=(lat,lon)=>{const out=[];
+const la=Math.floor(lat/5),lo=Math.floor(((lon+540)%360)/5);
+for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+const cell=airBuckets.get((la+i)+':'+(((lo+j)%72+72)%72));if(cell)out.push(...cell);}
+return out;};
+edges.forEach(e=>{
+const a=byId.get(e.from),b=byId.get(e.to);
+let P=0,E=0;const causes=[];
+if(e.kind==='land'){
+const cond=e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100;
+const enemyEnd=[a,b].some(x=>enemySet.has(x.owner));
+const neutralEnd=[a,b].some(x=>!allySet.has(x.owner)&&!enemySet.has(x.owner));
+e.pass=clamp((enemyEnd?0.25:neutralEnd?0.6:0.97)*clamp(cond/100,0.1,1),bal.floor,1);
+e.P=enemyEnd?3:0;e.E=0;e.cause=enemyEnd?'敵支配下の陸路':cond<100?'鉄道・陸路の損傷':'';
+return;}
+const midLat=(blockadeNum(a.lat)+blockadeNum(b.lat))/2;
+let midLon=(blockadeNum(a.lon)+blockadeNum(b.lon))/2;
+if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)midLon+=midLon<0?180:-180;
+[a,b].forEach(x=>{
+if(enemySet.has(x.owner)){
+const p=bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.portLv)
++Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
++Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
++0.3*blockadeNum(x.fortLevel);
+if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}の敵航空・守備`]);}
+}else if(allySet.has(x.owner)){
+E+=bal.allyAirLv*blockadeNum(x.airbaseLv)+Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer);}});
+nearbyAirBases(midLat,midLon).forEach(x=>{
+if(x.id===a.id||x.id===b.id)return;
+const d=blockadeDistNm(midLat,midLon,x.lat,x.lon);
+if(d>=bal.nearbyNm)return;
+const fade=1-d/bal.nearbyNm;
+if(enemySet.has(x.owner)){
+const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
+if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
+}else if(allySet.has(x.owner)){
+E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
+fleetPressure.forEach(f=>{
+if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
+const d=blockadeDistNm(midLat,midLon,f.lat,f.lon);
+if(d>=bal.fleetNm)return;
+const fade=1-d/bal.fleetNm;
+if(enemySet.has(f.owner)){
+if(f.mission==='avoid')return;
+const mul=f.mission==='decisive'?0.5:1;
+const p=f.strength*mul*fade;
+if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
+}else if(allySet.has(f.owner)){
+if(f.mission==='escort'||f.mission==='patrol')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
+if(convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+e.P=P;e.E=E;
+e.pass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
+causes.sort((x,y)=>y[0]-x[0]);
+e.cause=causes.length?causes[0][1]:'';});
+result.edges=edges.filter(e=>e.kind==='sea')
+.map(e=>({from:e.from,to:e.to,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
+// 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
+const adj=new Map(uniq.map(b=>[b.id,[]]));
+edges.forEach(e=>{adj.get(e.from)?.push(e);adj.get(e.to)?.push(e);});
+const dist=new Map(),prev=new Map();
+const seed=(b,strength)=>{if(strength>(dist.get(b.id)||0)){dist.set(b.id,strength);
+prev.set(b.id,{from:null,sourceId:b.id,bottleneck:null});}};
+uniq.forEach(b=>{
+if(!allySet.has(b.owner))return;
+const homeland=global.SolomonStrategicWorld?.isHomelandBase?.(b,b.owner);
+if(homeland&&(blockadeNum(b.portLv)>=2||(b.landRoutes||[]).length))seed(b,bal.sourceHomeland);
+else if((b.tier||2)<=2&&blockadeNum(b.portLv)>=3&&!b.riverPort)seed(b,bal.sourceMajorPort);
+else if(homeland&&(b.industry?.militaryFactory||0)>0)seed(b,bal.sourceHomeland);});
+if(!dist.size){
+const own=uniq.filter(b=>b.owner===side&&(adj.get(b.id)||[]).length)
+.sort((x,y)=>blockadeNum(y.portLv)-blockadeNum(x.portLv));
+if(own.length)seed(own[0],bal.sourceFallback);}
+const transitOf=(b)=>{
+if(!b||allySet.has(b.owner))return 1;
+if(enemySet.has(b.owner))return clamp(bal.transitEnemyMax
+-0.05*blockadeNum(b.airbaseLv)-0.03*blockadeNum(b.portLv)
+-Math.min(0.1,blockadeMen(b)/10000),bal.transitEnemyMin,bal.transitEnemyMax);
+return bal.transitNeutral;};
+// 最大通過率経路（積の最大化、二分ヒープ）
+const idxOf=new Map(uniq.map((b,i)=>[b.id,i]));
+const distArr=new Float64Array(uniq.length);
+dist.forEach((v,id)=>{distArr[idxOf.get(id)]=v;});
+const heap=[];dist.forEach((v,id)=>heap.push([v,idxOf.get(id)]));
+const heapPush=(item)=>{heap.push(item);let i=heap.length-1;
+while(i>0){const par=(i-1)>>1;if(heap[par][0]>=heap[i][0])break;
+[heap[par],heap[i]]=[heap[i],heap[par]];i=par;}};
+const heapPop=()=>{const top=heap[0],last=heap.pop();
+if(heap.length){heap[0]=last;let i=0;for(;;){let l=i*2+1,r=l+1,m=i;
+if(l<heap.length&&heap[l][0]>heap[m][0])m=l;
+if(r<heap.length&&heap[r][0]>heap[m][0])m=r;
+if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m;}}
+return top;};
+const settled=new Uint8Array(uniq.length);
+while(heap.length){
+const [best,ui]=heapPop();
+if(settled[ui]||best<distArr[ui]-1e-12)continue;
+settled[ui]=1;
+const u=uniq[ui].id,ub=uniq[ui],leave=prev.get(u)?.from===null?1:transitOf(ub);
+(adj.get(u)||[]).forEach(e=>{
+const v=e.from===u?e.to:e.from,vi=idxOf.get(v);
+if(settled[vi])return;
+const cand=best*leave*e.pass;
+if(cand>distArr[vi]){
+const bottleneckFactor=Math.min(leave,e.pass);
+const prevBottleneck=prev.get(u)?.bottleneck||null;
+distArr[vi]=cand;dist.set(v,cand);heapPush([cand,vi]);
+prev.set(v,{from:u,sourceId:prev.get(u)?.sourceId||u,
+bottleneck:(prevBottleneck&&prevBottleneck.factor<=bottleneckFactor)?prevBottleneck
+:{factor:bottleneckFactor,from:u,to:v,kind:e.kind,
+cause:leave<e.pass?`${ub.short||u}（敵支配下）の中継`:e.cause||''}});}});}
+uniq.forEach(b=>{
+const d=dist.get(b.id);
+const hasGraph=(adj.get(b.id)||[]).length>0;
+// グラフ外（合成状態・接続なし）は情報なしとして満額にし、既存経路を壊さない
+if(!hasGraph||!dist.size){result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};return;}
+const path=[];let cur=b.id,guard=0;
+while(cur&&guard++<400){path.unshift(cur);cur=prev.get(cur)?.from;}
+result.byBase[b.id]={rate:clamp(d||0,bal.floor,1),path,
+bottleneck:prev.get(b.id)?.bottleneck||null,sourceId:prev.get(b.id)?.sourceId||null};});
+return finish();
+}
+function supplyArrivalRate(state,side,baseId){
+if(!baseId)return 1;
+return seaSupplyArrival(state,side).byBase[baseId]?.rate??1;}
 // 前線補給の配分先計画（2026-12-20 小拠点・前線補給バランス）
 // 旧方式は弾薬の絶対量が少ない順に上位6件へ均等割りしていたため、初期弾薬の
 // 少ない港1・tier3小拠点（無守備・無航空を含む）が無条件に最優先され、
@@ -1988,8 +2188,17 @@ targets.forEach(c=>{c[key]=Math.min(Math.floor(caps.get(c)+c[key]),Math.floor(c[
 let rest=Math.min(pool-assigned,targets.reduce((a,c)=>a+Math.max(0,Math.min(c[defKey],c.throughput)-c[key]),0));
 for(const c of targets){if(rest<=0)break;const room=Math.min(c[defKey],c.throughput)-c[key];if(room>=1){c[key]+=1;rest-=1;}}
 });
+// 封鎖: 配分量へ補給到達率を掛ける。届かなかった分は他拠点へ再配分しない
+// （再配分すると封鎖の痛みが消えるため）。未達分は blocked として返す。
+const arrival=seaSupplyArrival(state,side);
 return targets.filter(c=>c.ammo>0||c.food>0)
-.map(c=>({baseId:c.base.id,ammo:c.ammo,food:c.food,battle:c.battle,throughput:c.throughput,weight:c.weight}));
+.map(c=>{
+const info=arrival.byBase[c.base.id]||{rate:1};
+const ammo=Math.floor(c.ammo*info.rate),food=Math.floor(c.food*info.rate);
+return{baseId:c.base.id,ammo,food,battle:c.battle,throughput:c.throughput,weight:c.weight,
+arrivalRate:info.rate,blockedAmmo:c.ammo-ammo,blockedFood:c.food-food,
+bottleneck:info.bottleneck||null};})
+.filter(c=>c.ammo>0||c.food>0||c.blockedAmmo>0||c.blockedFood>0);
 }
 function processShipping(state,logs) {
 const h=ensureHistoricalSystems(state);
@@ -2049,12 +2258,17 @@ ship.lastSeamenRatio=seamenRatio;
 if(enemies.length){
 const frontAlloc=(ship.allocation?.frontline??0.20)+0.6*(ship.allocation?.military??0.34); // 軍事配分を下げると前線補給も細る（無償の抜け道防止）
 const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
+let blockedAmmo=0,blockedFood=0,worstPlan=null;
 frontlineSupplyPlan(state,side,totalSupply).forEach(plan=>{
 const b=(state.bases||[]).find(x=>x.id===plan.baseId);if(!b)return;
+blockedAmmo+=plan.blockedAmmo||0;blockedFood+=plan.blockedFood||0;
+if((plan.arrivalRate??1)<0.35&&(!worstPlan||plan.arrivalRate<worstPlan.arrivalRate))worstPlan={...plan,short:b.short||b.id};
 const add=global.SolomonStrategicEconomy?.addToBaseMax;
 if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.food);}
 else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
 });
+if(side===(state.playerSide||'JP')&&(blockedAmmo+blockedFood)>=20&&(state.currentTurn%5===0||worstPlan)){
+logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。護衛艦隊・航空優勢・中継拠点の確保で改善できます。`);}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
@@ -2671,7 +2885,10 @@ else factor*=CONDITION_LINKAGE.fr.isolatedSupplyMul;}
 if(owner==='NL'&&((state?.eraYear||1935)>1940||((state?.eraYear||1935)===1940&&(state?.eraMonth||1)>=5)))factor*=0.65; // 本国占領・現地自給
 const order=unit?.operationOrder||'defense';
 factor*=EQUIPMENT_FILL_BALANCE.frontlineOrderMul[order]??1;
-return {factor:clamp(factor,0.08,1.5),rear,shippingRatio,rawShipping};}
+// 封鎖: 拠点の補給到達率を感応度付きで掛ける（孤立拠点は補充も細る）
+const arrivalRate=base?supplyArrivalRate(state,owner,base.id):1;
+factor*=SEA_BLOCKADE_BALANCE.replenishBase+SEA_BLOCKADE_BALANCE.replenishSens*arrivalRate;
+return {factor:clamp(factor,0.08,1.5),rear,shippingRatio,rawShipping,arrivalRate};}
 function processGarrisonGrowth(state,logs=[]){
 const h=ensureHistoricalSystems(state);
 const y=state.eraYear||1935,m=state.eraMonth||1;
@@ -3789,6 +4006,9 @@ startBaseExpansion,
 baseExpansionQuote,
 frontlineSupplyPlan,
 FRONTLINE_SUPPLY_BALANCE,
+seaSupplyArrival,
+supplyArrivalRate,
+SEA_BLOCKADE_BALANCE,
 completeBaseExpansion,
 processGarrisonGrowth,
 GARRISON_GROWTH,

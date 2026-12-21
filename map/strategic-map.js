@@ -2389,6 +2389,10 @@
     });
 
     // 5. シーレーン＆自動輸送船団ルート
+    // 補給レイヤーON時は海路辺を封鎖通過率で色分けする（緑=通る/黄/橙/赤=遮断）
+    const blockadeEdges = layers.supply
+      ? new Map((global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.edges || [])
+        .map((e) => [[e.from, e.to].sort().join('::'), e.pass])) : null;
     const drawnLines = new Set();
     ctx.save();
     bases.forEach((b) => (b.routes || []).forEach((rt) => {
@@ -2397,7 +2401,14 @@
       const routeAlpha = routeTier >= 3 ? tier3Alpha(s) : 1; // tier3航路は段階移行で薄れて消え、詳細で現れる
       if (routeAlpha <= 0.01) return;
       const key = [b.id, dst.id].sort().join('::'); if (drawnLines.has(key)) return; drawnLines.add(key);
-      withAlpha(ctx, routeAlpha, () => drawSeaLink(b, dst, routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)', routeTier === 1 ? 1.3 : 0.9, routeTier === 1 ? [6, 4] : [3, 4], false));
+      const pass = blockadeEdges ? blockadeEdges.get(key) : null;
+      const blockadeCol = pass == null ? null
+        : pass >= 0.85 ? 'rgba(74,222,128,0.55)' : pass >= 0.6 ? 'rgba(250,204,21,0.75)'
+        : pass >= 0.35 ? 'rgba(251,146,60,0.85)' : 'rgba(239,68,68,0.9)';
+      withAlpha(ctx, routeAlpha, () => drawSeaLink(b, dst,
+        blockadeCol || (routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)'),
+        blockadeCol ? (pass < 0.35 ? 2.0 : 1.5) : routeTier === 1 ? 1.3 : 0.9,
+        blockadeCol ? (pass < 0.6 ? [3, 3] : []) : routeTier === 1 ? [6, 4] : [3, 4], false));
     }));
 
     if (!layers.supply) autoConvoys.forEach((ac) => { // 補給レイヤーON時はそちらの太線と重複させない
@@ -2408,7 +2419,7 @@
   }
 
   function drawLayerBases(env) {
-    const { ctx, w, h, logi, bases, allFleets, seaFleets, animPos, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn } = env;
+    const { ctx, w, h, logi, bases, allFleets, seaFleets, animPos, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn, layers } = env;
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
@@ -2576,6 +2587,11 @@
         ctx.restore();
       }
       if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
+      // 孤立バッジ: 補給レイヤーON時、自軍・同盟拠点の補給到達率が低い場合のみ（敵の正確値は出さない）
+      if (layers?.supply && isFriendlyBase) {
+        const rate = global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.byBase?.[b.id]?.rate;
+        if (rate != null && rate < 0.35) drawBadgeDot(ctx, pos.x + radius + 6, pos.y + radius + 2, 4.6, '#7f1d1d', '孤');
+      }
       if (b.groundBattle?.active) {
         // 突破度の正確値は自軍・同盟が関与する戦闘だけ。自軍が関与しない交戦は⚔バッジのみ
         const battleInvolved = isFriendlyBase || (b.groundUnits || []).some((u) => !u.marching && (u.manpower || 0) > 0
