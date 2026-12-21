@@ -615,7 +615,10 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const railStates=(b.landRoutes||[]).map(lr=>({lr,cond:window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100})).filter(x=>x.cond<100);
       const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '') + railStates.map(({lr,cond})=>`<div style="font-size:9.5px;color:${cond<=0?'#94a3b8':'#f87171'};">${cond<=0?'[不通]':'[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）</div>`).join('') + (b.landRoutes||[]).map(lr=>({lr,info:window.SolomonHistorical?.railUsageInfo?.(strategicState,lr.railwayId,b.owner)})).filter(x=>x.info&&x.info.ratio>=0.85).map(({lr,info})=>`<div style="font-size:9.5px;color:#facc15;">[輸送隘路] ${lr.name} 使用${Math.round(info.used)}/${info.capacity}</div>`).join('');
 
-      const arrivalInfo = window.SolomonHistorical?.seaSupplyArrival?.(strategicState, playerSide)?.byBase?.[b.id];
+      // 到達率は自軍・同盟拠点だけに出す（敵・中立拠点は上の早期returnで概算表示のみ。
+      // ここでも明示ガードし、経路が変わっても正確値が漏れないようにする）
+      const arrivalInfo = isFriendlyOwner(b.owner, playerSide)
+        ? window.SolomonHistorical?.seaSupplyArrival?.(strategicState, playerSide)?.byBase?.[b.id] : null;
       const arrivalHtml = arrivalInfo && arrivalInfo.rate < 0.98
         ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}護衛艦隊・航空優勢・中継拠点の確保で改善できます（補給レイヤーで海路の色を確認）。</div>` : '';
       const resCats = world.RESOURCE_CATEGORIES || [];

@@ -1921,10 +1921,29 @@ const bases=Array.isArray(state?.bases)?state.bases.filter(b=>b&&b.id):[];
 const empty={byBase:{},edges:[],side};
 if(!state||!side||bases.length<2)return empty;
 const enemies=FACTIONS.filter(o=>o!==side&&isWarPair(side,o,state));
-// キャッシュはターン単位（派生値を毎ターン再計算する設計）。
-// 補充判定は部隊ごとに呼ばれるため、署名の全走査はせずターン・年月・拠点数で判定する。
-// ターン内の所有変更は翌ターンの再計算で反映される。
-const sig=(state.currentTurn||0)*100000+(state.eraYear||1935)*100+(state.eraMonth||1);
+const allySet=new Set([side]),enemySet=new Set(enemies);
+{const owners=new Set();bases.forEach(b=>owners.add(b.owner));
+(state.fleets||[]).forEach(f=>f&&owners.add(f.owner));
+owners.forEach(o=>{if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);});}
+// キャッシュ署名（2026-12-22監査で是正）: ターン・年月だけでは、ターン内の
+// 開戦・拠点陥落・艦隊任務変更・定期輸送の新設が翌ターンまで反映されず、
+// 平時の満額キャッシュが開戦後も返る欠陥があった。到達率に効く入力
+// （交戦・同盟、拠点所有と施設・航空機・守備の概数、洋上艦隊の任務と位置、
+// 定期輸送、鉄道状態）を軽量ハッシュ化して署名に含める。補充判定は部隊ごとに
+// 呼ばれるため、文字列化せず数値ハッシュで済ませる。
+let sigHash=((state.currentTurn||0)*2654435761+(state.eraYear||1935)*100+(state.eraMonth||1))>>>0;
+const mix=(n)=>{sigHash=((sigHash*31)+(n|0))>>>0;};
+const mixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)mix(t.charCodeAt(i));mix(t.length);};
+enemies.forEach(mixStr);[...allySet].sort().forEach(mixStr);
+bases.forEach(b=>{mixStr(b.owner);mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
+mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));});
+(Array.isArray(state.fleets)?state.fleets:[]).forEach(f=>{if(!f||f.dockedBaseId)return;
+mixStr(f.owner);mixStr(f.mission||'patrol');
+mix(Math.round(blockadeNum(f.lat)*2));mix(Math.round(blockadeNum(f.lon)*2));
+mix((f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob).length);});
+(state.autoConvoys||[]).forEach(ac=>{if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);}});
+Object.values(state.historical?.railways||{}).forEach(r=>mix(Math.round(blockadeNum(r?.condition??100)/5)));
+const sig=sigHash;
 let perState=seaBlockadeCache.get(state);
 if(!perState){perState=new Map();seaBlockadeCache.set(state,perState);}
 const cached=perState.get(side);
@@ -1932,10 +1951,6 @@ if(cached&&cached.sig===sig&&cached.baseCount===bases.length)return cached.resul
 const byId=new Map();bases.forEach(b=>{if(!byId.has(b.id))byId.set(b.id,b);});
 const uniq=[...byId.values()];
 const result={byBase:{},edges:[],side};
-const allySet=new Set([side]),enemySet=new Set(enemies);
-{const owners=new Set();bases.forEach(b=>owners.add(b.owner));
-(state.fleets||[]).forEach(f=>f&&owners.add(f.owner));
-owners.forEach(o=>{if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);});}
 const finish=()=>{perState.set(side,{sig,baseCount:bases.length,result});return result;};
 // 交戦相手なし: 封鎖は働かず全拠点満額（平時バランス不変）
 if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};});return finish();}
@@ -1978,13 +1993,16 @@ return out;};
 edges.forEach(e=>{
 const a=byId.get(e.from),b=byId.get(e.to);
 let P=0,E=0;const causes=[];
-if(e.kind==='land'){
-const cond=e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100;
-const enemyEnd=[a,b].some(x=>enemySet.has(x.owner));
-const neutralEnd=[a,b].some(x=>!allySet.has(x.owner)&&!enemySet.has(x.owner));
-e.pass=clamp((enemyEnd?0.25:neutralEnd?0.6:0.97)*clamp(cond/100,0.1,1),bal.floor,1);
-e.P=enemyEnd?3:0;e.E=0;e.cause=enemyEnd?'敵支配下の陸路':cond<100?'鉄道・陸路の損傷':'';
-return;}
+// 陸路辺: 鉄道・陸路の損傷に加え、敵航空・守備による遮断圧も受ける
+// （2026-12-22監査: 旧実装は敵端点0.25／中立端点0.6／味方0.97の固定値で、
+// 中継係数transitOfと二重計上になる一方、味方同士の陸路は隣接敵航空圧を
+// 全く受けなかった）。中立端点の係数はtransitOfで一度だけ掛け、味方陸路は
+// 距離・区間数では細らせない（圧力なし1.00で海路辺と揃える）。
+// 陸路の遮断は復旧・迂回が効くため圧力を0.6倍に抑え、艦隊圧と定期輸送
+// 護衛は陸路には効かせない。
+const landCond=e.kind==='land'
+?(e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100):null;
+const pressureScale=e.kind==='land'?0.6:1;
 const midLat=(blockadeNum(a.lat)+blockadeNum(b.lat))/2;
 let midLon=(blockadeNum(a.lon)+blockadeNum(b.lon))/2;
 if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)midLon+=midLon<0?180:-180;
@@ -2007,23 +2025,26 @@ const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
 if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
 }else if(allySet.has(x.owner)){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
-fleetPressure.forEach(f=>{
+if(e.kind!=='land')fleetPressure.forEach(f=>{
 if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
 const d=blockadeDistNm(midLat,midLon,f.lat,f.lon);
 if(d>=bal.fleetNm)return;
 const fade=1-d/bal.fleetNm;
 if(enemySet.has(f.owner)){
-if(f.mission==='avoid')return;
+// 回避・輸送任務の敵艦隊は遮断圧に数えない（輸送船団そのものは封鎖戦力ではない）
+if(f.mission==='avoid'||f.mission==='transport')return;
 const mul=f.mission==='decisive'?0.5:1;
 const p=f.strength*mul*fade;
 if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
 }else if(allySet.has(f.owner)){
-if(f.mission==='escort'||f.mission==='patrol')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
-if(convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
+if(e.kind!=='land'&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+P*=pressureScale;E*=pressureScale;
 e.P=P;e.E=E;
-e.pass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
+const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
+e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
-e.cause=causes.length?causes[0][1]:'';});
+e.cause=causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
 result.edges=edges.filter(e=>e.kind==='sea')
 .map(e=>({from:e.from,to:e.to,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
@@ -2067,10 +2088,17 @@ while(heap.length){
 const [best,ui]=heapPop();
 if(settled[ui]||best<distArr[ui]-1e-12)continue;
 settled[ui]=1;
-const u=uniq[ui].id,ub=uniq[ui],leave=prev.get(u)?.from===null?1:transitOf(ub);
+const u=uniq[ui].id,ub=uniq[ui];
 (adj.get(u)||[]).forEach(e=>{
 const v=e.from===u?e.to:e.from,vi=idxOf.get(v);
 if(settled[vi])return;
+// 海路で敵拠点を中継する場合、敵航空・守備の圧力は前後の辺通過率に
+// 既に含まれているため中継係数を重ねない（2026-12-22監査: 二重計上で
+// コロンバンガラ型の孤立が下限に張り付き、護衛艦隊を置いても到達率が
+// 回復しない＝鼠輸送の抽象化が効かなかった）。陸路の敵支配下中継と
+// 中立中継は係数を掛ける（中立は辺圧力に含まれていない）。
+const leave=prev.get(u)?.from===null?1
+:(e.kind==='sea'&&enemySet.has(ub.owner))?1:transitOf(ub);
 const cand=best*leave*e.pass;
 if(cand>distArr[vi]){
 const bottleneckFactor=Math.min(leave,e.pass);
@@ -2079,7 +2107,7 @@ distArr[vi]=cand;dist.set(v,cand);heapPush([cand,vi]);
 prev.set(v,{from:u,sourceId:prev.get(u)?.sourceId||u,
 bottleneck:(prevBottleneck&&prevBottleneck.factor<=bottleneckFactor)?prevBottleneck
 :{factor:bottleneckFactor,from:u,to:v,kind:e.kind,
-cause:leave<e.pass?`${ub.short||u}（敵支配下）の中継`:e.cause||''}});}});}
+cause:leave<e.pass?`${ub.short||u}（${enemySet.has(ub.owner)?'敵支配下':'中立国'}）の中継`:e.cause||''}});}});}
 uniq.forEach(b=>{
 const d=dist.get(b.id);
 const hasGraph=(adj.get(b.id)||[]).length>0;

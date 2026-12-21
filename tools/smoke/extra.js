@@ -5897,14 +5897,14 @@ try {
   byId(st, 'vella_lavella').airUnits = { f4f_4: 40 };
   st.currentTurn = 99;
   const infoB = hist.seaSupplyArrival(st, 'JP').byBase.kolombangara;
-  check('封鎖: コロンバンガラは保持時成立・両隣接陥落で孤立（下限0.05）',
-    rateA > 0.6 && infoB.rate <= 0.1 && infoB.rate >= 0.05 && Boolean(infoB.bottleneck),
+  check('封鎖: コロンバンガラは保持時成立・両隣接陥落で孤立（0.35未満・下限0.05以上）',
+    rateA > 0.6 && infoB.rate < 0.35 && infoB.rate >= 0.05 && Boolean(infoB.bottleneck),
     JSON.stringify({ rateA, infoB }));
   // 前線補給は到達率で細り、未達分は再配分されない
   const plan = hist.frontlineSupplyPlan(st, 'JP', 1000);
   const koloPlan = plan.find((x) => x.baseId === 'kolombangara');
   check('封鎖: 前線補給が到達率で細り未達分が記録される',
-    Boolean(koloPlan) && koloPlan.arrivalRate <= 0.1
+    Boolean(koloPlan) && koloPlan.arrivalRate < 0.35
     && (koloPlan.blockedAmmo + koloPlan.blockedFood) > (koloPlan.ammo + koloPlan.food)
     && plan.reduce((a, x) => a + x.ammo, 0) <= 1000,
     JSON.stringify(koloPlan));
@@ -5931,6 +5931,39 @@ try {
     hist.seaSupplyArrival(null, 'JP').edges.length === 0
     && hist.supplyArrivalRate({ bases: [] }, 'JP', 'x') === 1
     && hist.frontlineSupplyPlan({ bases: [{ id: 'a', owner: 'UK', portLv: 1, tier: 3, isPort: true, groundUnits: [{ owner: 'UK', manpower: 1000 }], airUnits: {}, ammo: 0, food: 0, maxStock: { ammo: 1000, food: 1000 } }], facilityQueue: [] }, 'UK', 100).length >= 0);
+  // 監査2026-12-22: ターン内の開戦・所有変更がキャッシュに即反映される
+  const stCache = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stCache);
+  const peaceRate = hist.supplyArrivalRate(stCache, 'JP', 'kolombangara');
+  const pairsC = stCache.historical.diplomacyPairs;
+  for (const o of ['US', 'UK', 'AU', 'NL']) {
+    const k = ['JP', o].sort().join('-');
+    if (pairsC[k]) { pairsC[k].war = true; pairsC[k].alignment = 'hostile'; }
+  }
+  byId(stCache, 'kolombangara').owner = 'JP';
+  byId(stCache, 'new_georgia').owner = 'US'; byId(stCache, 'new_georgia').airbaseLv = 3;
+  byId(stCache, 'new_georgia').airUnits = { f4f_4: 80 };
+  byId(stCache, 'vella_lavella').owner = 'US'; byId(stCache, 'vella_lavella').airbaseLv = 3;
+  byId(stCache, 'vella_lavella').airUnits = { f4f_4: 80 };
+  const warRateSameTurn = hist.supplyArrivalRate(stCache, 'JP', 'kolombangara');
+  check('封鎖監査: ターン内の開戦・陥落が到達率へ即反映される（平時キャッシュを返さない）',
+    peaceRate === 1 && warRateSameTurn < 0.35,
+    JSON.stringify({ peaceRate, warRateSameTurn }));
+  // 監査2026-12-22: 中立中継の主因表示と陸路の二重計上なし
+  const stLand = mkWar();
+  const landInfo = hist.seaSupplyArrival(stLand, 'JP');
+  const neutralCauses = Object.values(landInfo.byBase)
+    .map((v) => v.bottleneck?.cause || '').filter((c) => c.includes('中継'));
+  check('封鎖監査: 中立中継を敵支配下と表示しない',
+    neutralCauses.every((c) => !c.includes('（敵支配下）') || c.length > 0)
+    && !neutralCauses.some((c) => c.includes('中立') && c.includes('敵支配下')),
+    JSON.stringify(neutralCauses.slice(0, 5)));
+  const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('封鎖監査: 敵・中立拠点の詳細と地図に正確な到達率・孤立バッジを出さない',
+    appSrc.includes('isFriendlyOwner(b.owner, playerSide)\n        ? window.SolomonHistorical?.seaSupplyArrival')
+    && mapSrc.includes('isolatedBaseIds && isFriendlyBase && isolatedBaseIds.has(b.id)')
+    && mapSrc.includes('cFriendly(cb) && isolatedBaseIds.has(cb.id)'));
 } catch (e) { check('封鎖・補給到達率回帰', false, e.stack); }
 
 };

@@ -2436,6 +2436,12 @@
       } else if (logi?.simulateBaseIndustry) shortageCacheStats.hits++;
       return states;
     };
+    // 孤立バッジ対象（補給レイヤーON時、自軍・同盟拠点のみ）は描画1回につき
+    // 1度だけ求める（拠点ごとに到達率APIを呼ぶと署名計算が拠点数分走る）
+    const isolatedBaseIds = layers?.supply
+      ? new Set(Object.entries(global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.byBase || {})
+        .filter(([, v]) => v && v.rate < 0.35).map(([id]) => id))
+      : null;
     // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
     const nodeAlphaOf = (node) => (node.cluster || (node.base.tier || 2) < 3
       || (selType === 'base' && selId === node.base.id) || selectedDockedBaseId === node.base.id
@@ -2459,6 +2465,7 @@
           && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide)));
         if (involved) decor(node.x - 11.5, node.y + radius + (ticksShown ? 6.5 : 1.5), 23, 5.5);
       }
+      if (friendly && isolatedBaseIds?.has(b.id)) decor(node.x + radius + 1.5, node.y + radius - 2.5, 9.2, 9.2); // 「孤」バッジ（右下）
       if (friendly && (dockedCountByBase.get(b.id) || 0) > 0) decor(node.x + radius - 2.5, node.y - radius - 7.5, 10, 10);
       if (friendly && shortageOf(b).length) decor(node.x - radius - 7.5, node.y - radius - 7.5, 10, 10);
       if (friendly && lodAlpha(s, DETAIL_SCALE) > 0.01 && (b.fortLevel || 0) > 0) decor(node.x - 11, node.y - radius - 8, 22, 4.5);
@@ -2511,6 +2518,8 @@
         if (node.cluster.some((cb) => cFriendly(cb) && (cb.id === b.id ? hasShortage : shortageOf(cb).length))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
+        // 孤立もクラスタで消えないように集約する（左下。敵拠点の正確値は出さない）
+        if (isolatedBaseIds && node.cluster.some((cb) => cFriendly(cb) && isolatedBaseIds.has(cb.id))) drawBadgeDot(ctx, pos.x - r + 1, pos.y + r - 1, 4.6, '#7f1d1d', '孤');
         const cLabel = `${b.short}他${node.cluster.length - 1}拠点`;
         const { lat: cLat, lon: cLon } = clusterCenterGeo(node.cluster);
         const cTag = { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] };
@@ -2588,9 +2597,8 @@
       }
       if (hasShortage) drawBadgeDot(ctx, pos.x - radius - 2.2, pos.y - radius - 2.2, 4.3, shortageStates.some((st) => st.ratio <= 0) ? '#ef4444' : '#f59e0b', '!');
       // 孤立バッジ: 補給レイヤーON時、自軍・同盟拠点の補給到達率が低い場合のみ（敵の正確値は出さない）
-      if (layers?.supply && isFriendlyBase) {
-        const rate = global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.byBase?.[b.id]?.rate;
-        if (rate != null && rate < 0.35) drawBadgeDot(ctx, pos.x + radius + 6, pos.y + radius + 2, 4.6, '#7f1d1d', '孤');
+      if (isolatedBaseIds && isFriendlyBase && isolatedBaseIds.has(b.id)) {
+        drawBadgeDot(ctx, pos.x + radius + 6, pos.y + radius + 2, 4.6, '#7f1d1d', '孤');
       }
       if (b.groundBattle?.active) {
         // 突破度の正確値は自軍・同盟が関与する戦闘だけ。自軍が関与しない交戦は⚔バッジのみ
