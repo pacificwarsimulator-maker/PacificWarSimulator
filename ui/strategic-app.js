@@ -1003,6 +1003,12 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) jump.value = `${selectedType}:${selectedId}`;
 
       [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
+      const wxBtn = $('layer-weather-anim');
+      if (wxBtn) {
+        wxBtn.style.background = strategicState.mapLayers?.weatherAnim !== false ? 'rgba(37,99,235,0.75)' : '';
+        wxBtn.setAttribute('aria-pressed', String(weatherAnimEnabled()));
+      }
+      startWeatherLoop(); // ロード／新規開始でON設定に戻った場合も再開する（監査2026-12-21）
       renderDetailPanel();
       ui.renderStaffTodo?.(getUiCtx());
       drawMapOnly();
@@ -1029,11 +1035,50 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
-        reconPreview: getReconPreview(),
+        reconPreview: getReconPreview(), weatherAnim: strategicState.mapLayers?.weatherAnim !== false, weatherTime: weatherClockSec(),
         // シーレーン折れ線の漸進生成（1フレーム10ms予算）の続きを次フレームで描く
         onNeedRedraw: (done) => requestAnimationFrame(() => { done(); drawMapOnly(); })
       });
     }
+    // 天候アニメーション（第4段階4b）: レイヤーバー「天候」で切れる。既定はONだが
+    // prefers-reduced-motion の環境では最初から止める。パン/ピンチ中・非表示タブ・
+    // ターン進行アニメ中は位相を進めず再描画もしない（描画性能と操作感を優先）。
+    // 位相は実時間ではなく「動いていた時間」の累積で、止めた間の位相跳びを防ぐ。
+    let weatherPhaseSec = 0, weatherLastTick = 0, weatherPointerDown = false, weatherWheelAt = 0;
+    const weatherReducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function weatherClockSec() { return weatherPhaseSec; }
+    function weatherAnimEnabled() {
+      return strategicState.mapLayers?.weatherAnim !== false && !weatherReducedMotion;
+    }
+    canvas.addEventListener('pointerdown', () => { weatherPointerDown = true; });
+    window.addEventListener('pointerup', () => { weatherPointerDown = false; });
+    window.addEventListener('pointercancel', () => { weatherPointerDown = false; });
+    canvas.addEventListener('wheel', () => { weatherWheelAt = performance.now(); }, { passive: true });
+    let weatherLoopRunning = false;
+    function weatherTick(now) {
+      // 無効・非表示・戦略画面外ではループ自体を止める（再開は描画・表示復帰時）
+      if (!weatherAnimEnabled() || document.hidden) {
+        weatherLoopRunning = false; weatherLastTick = 0; return;
+      }
+      requestAnimationFrame(weatherTick);
+      const dt = weatherLastTick ? Math.min(0.25, (now - weatherLastTick) / 1000) : 0;
+      weatherLastTick = now;
+      if (weatherPointerDown || now - weatherWheelAt < 250 || window.__stratAnim
+        || (typeof canvas.getClientRects === 'function' && !canvas.getClientRects().length)) return;
+      weatherPhaseSec += dt;
+      if (!weatherTick.lastDraw || now - weatherTick.lastDraw >= 83) { // 約12fps
+        weatherTick.lastDraw = now;
+        drawMapOnly();
+      }
+    }
+    function startWeatherLoop() {
+      if (weatherLoopRunning || !weatherAnimEnabled()) return;
+      weatherLoopRunning = true;
+      requestAnimationFrame(weatherTick);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) startWeatherLoop(); });
+    startWeatherLoop();
     // 航空パネルの設定変更は詳細と地図（扇形プレビュー）を即時更新する
     function refreshAirPanel() { renderDetailPanel(); drawMapOnly(); }
 
@@ -1211,6 +1256,12 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('layer-sea').onclick = () => toggleLayer('seaControl', 'layer-sea');
     $('layer-recon').onclick = () => toggleLayer('recon', 'layer-recon');
     $('layer-supply').onclick = () => toggleLayer('supply', 'layer-supply');
+    $('layer-weather-anim').onclick = () => {
+      if (!strategicState.mapLayers) strategicState.mapLayers = {};
+      strategicState.mapLayers.weatherAnim = strategicState.mapLayers.weatherAnim === false;
+      updateAll();
+      startWeatherLoop();
+    };
 
     window.addEventListener('resize', resize);
     renderScenarioCards();

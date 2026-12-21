@@ -16,6 +16,9 @@ try {
     wiki.searchEntries('禁輸').some((e) => e.id === 'embargo')
     && wiki.searchEntries('存在しない用語xyz').length === 0
     && wiki.searchEntries('', 'tutorial').every((e) => e.cat === 'tutorial'));
+  check('wiki監査: 第4段階の読み方（同盟の線種・勢力の模式・内陸・サイクロン）が説明されている',
+    ['一点鎖線', '無主地', '満州・中国内陸', 'サイクロン', '全方位に模式表示']
+      .every((t) => wiki.ENTRIES.some((e) => e.body.some((b) => b.includes(t)))));
   check('wiki: 複数キーワードAND検索（半角・全角空白）',
     wiki.searchEntries('禁輸 石油').some((e) => e.id === 'embargo')
     && wiki.searchEntries('禁輸　石油').some((e) => e.id === 'embargo')
@@ -1063,7 +1066,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '63db27b99b1a505a00ad504c53f1f89cd10cfff482a2ccfcc9964574a1fd1a77', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化）・数値0.001px丸め後の基準
+      hash === '2cd0f1964d2df9c633559142c95bb5cfc334f5ac4e8fc614df47db5c289b1908', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -1109,17 +1112,20 @@ try {
         s1.builds === s0.builds + 1 && s2.builds === s1.builds && s2.hits >= s1.hits + 2
         && s3.builds === s2.builds + 1 && s4.builds === s3.builds + 1,
         JSON.stringify({ s0, s1, s2, s3, s4 }));
-      // 監査2026-12-21: 月・情報レイヤーは動的層なので再構築しない。リサイズ・DPR変更は再構築。
+      // 監査2026-12-21: 情報レイヤーは動的層なので再構築しない。第4段階2026-12-21で
+      // 季節表現が背景へ入ったため月変更では再構築する。リサイズ・DPR変更も再構築。
       // オフスクリーン取得失敗では例外にせず直接描画へ戻し、次回に構築し直す
       drawBg(900, 400, 8, { control: true, seaControl: true, recon: true });
       const s5 = smapB.getBackgroundCacheStats();
+      drawBg(900, 400, 8, {}); // 同月でレイヤーだけ切替: 再構築しない
+      const s5b = smapB.getBackgroundCacheStats();
       drawBg(800, 400); // リサイズ: 再構築
       const s6 = smapB.getBackgroundCacheStats();
       drawBg(); // 元サイズへ戻す: 再構築
       dprVar = 2;
       drawBg(); // DPR変更: 再構築（canvasは余白込み寸法×DPR）
       const s7 = smapB.getBackgroundCacheStats();
-      const lastCanvas = canvases[canvases.length - 1], lastImg = drawImages[drawImages.length - 1];
+      const lastCanvas = canvases[0], lastImg = drawImages[drawImages.length - 1]; // 背景canvasは再利用される先頭要素（場レイヤーの試行canvasが後ろに増える）
       smapB.focusGeo(10, 160, 13, 900, 400);
       failContext = true;
       drawBg(); // 取得失敗: 直接描画へフォールバックし例外にしない
@@ -1127,23 +1133,109 @@ try {
       failContext = false;
       drawBg(); // 復旧後は構築し直す
       const s9 = smapB.getBackgroundCacheStats();
-      check('背景キャッシュ監査: 月/レイヤーで再構築せず・リサイズ/DPRで再構築・取得失敗フォールバック・転写寸法',
-        s5.builds === s4.builds && s6.builds === s5.builds + 1 && s7.builds === s6.builds + 2
+      check('背景キャッシュ監査: 月変更で再構築・レイヤー切替では再構築せず・リサイズ/DPRで再構築・取得失敗フォールバック・転写寸法',
+        s5.builds === s4.builds + 1 && s5b.builds === s5.builds && s6.builds === s5b.builds + 1 && s7.builds === s6.builds + 2
         && lastCanvas.width === (900 + 288) * 2 && lastCanvas.height === (400 + 288) * 2
         && lastImg[1] === -144 && lastImg[2] === -144 && lastImg[3] === 900 + 288 && lastImg[4] === 400 + 288
         && s8.builds === s7.builds && s8.fallbacks === s7.fallbacks + 1 && s9.builds === s8.builds + 1,
-        JSON.stringify({ s4, s5, s6, s7, s8, s9, lastImg: lastImg.slice(1) }));
+        JSON.stringify({ s4, s5, s5b, s6, s7, s8, s9, lastImg: lastImg.slice(1) }));
       // 監査2026-12-21: ピンチ連続ズーム（倍率比1.1）では再構築せず拡大転写で凌ぐ
       smapB.focusGeo(10, 160, 14.3, 900, 400);
       drawBg(900, 400, 1, {}, () => {});
       const s10 = smapB.getBackgroundCacheStats();
-      check('背景キャッシュ監査: ピンチ中は拡大転写で再構築を遅延し、canvas要素を再利用する',
-        s10.builds === s9.builds && s10.scaledHits === (s9.scaledHits || 0) + 1 && canvases.length === 1,
+      check('背景キャッシュ監査: ピンチ中は拡大転写で再構築を遅延する',
+        s10.builds === s9.builds && s10.scaledHits === (s9.scaledHits || 0) + 1,
         JSON.stringify({ s9, s10, canvases: canvases.length }));
     } finally {
       document.createElement = prevCreate;
       if (prevHC === undefined) delete globalThis.HTMLCanvasElement; else globalThis.HTMLCanvasElement = prevHC;
       smapB.focusGeo(35.5, 138, 9, 900, 400);
+    }
+  }
+  // B案質感刷新第4段階（情報レイヤー統合・季節表現）: 場ラスタ＋等値線のキャッシュ、
+  // 索敵輪郭の校正（単独源で実半径に一致）、Okabe-Ito系パレットを回帰で固定する
+  {
+    const smapF = globalThis.SolomonStrategicMap;
+    check('第4段階パレット: 自軍=青・敵対=朱・中立=橙（Okabe-Ito系）',
+      smapF.resolveDiplomaticColor('JP', 'JP', 1935, 1) === '#3896d7'
+      && smapF.DIPLOMATIC_PALETTE.enemy.join(',') === '235,125,45'
+      && smapF.resolveDiplomaticColor('NEUTRAL', 'JP', 1935, 1) === '#f2c341'
+      && smapF.resolveDiplomaticClass('JP', 'JP', 1935, 1) === 'self',
+      smapF.resolveDiplomaticColor('JP', 'JP', 1935, 1));
+    const fieldCanvases = [];
+    const mkFieldCtx = (owner) => new Proxy({ measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData: (img) => { owner.img = img; },
+      drawImage: () => {}, getTransform: () => ({ a: 1 }) },
+      { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+    class FieldCanvas { constructor() { this.width = 0; this.height = 0; this.img = null; } getContext() { return mkFieldCtx(this); } }
+    const prevCreateF = document.createElement, prevHCF = globalThis.HTMLCanvasElement;
+    document.createElement = () => { const c = new FieldCanvas(); fieldCanvases.push(c); return c; };
+    globalThis.HTMLCanvasElement = FieldCanvas;
+    try {
+      const drawF = (mapLayers, onNeedRedraw = undefined, bases = stS2.bases, fleets = stS2.fleets) =>
+        smapF.drawStrategicMap(mkFieldCtx({}), 900, 400, { bases, fleets, onNeedRedraw,
+          factions: stS2.factions, autoConvoys: [], landConvoys: [], aidRoutes: [],
+          playerSide: 'JP', eraYear: 1935, eraMonth: 1, selectedType: null, selectedId: null,
+          pendingEncounters: [], mapLayers, currentTurn: 1,
+          tradeContracts: [], historical: stS2.historical, airFlights: [], combatMarkers: [] });
+      smapF.focusGeo(35.5, 138, 9, 900, 400);
+      const f0 = smapF.getFieldCacheStats();
+      drawF({ control: true, airRange: true, seaControl: true, recon: true });
+      const f1 = smapF.getFieldCacheStats();
+      drawF({ control: true, airRange: true, seaControl: true, recon: true }); // 同条件: 再利用
+      const vF = smapF.getView();
+      smapF.setView(vF.scale, vF.offsetX + 40, vF.offsetY - 30, 900, 400);
+      drawF({ control: true, seaControl: true, recon: true }); // 余白内パン: 画像移動のみ
+      const f2 = smapF.getFieldCacheStats();
+      smapF.focusGeo(35.5, 138, 9.9, 900, 400);
+      drawF({ control: true, seaControl: true, recon: true }, () => {}); // ピンチ: 拡大転写
+      const f3 = smapF.getFieldCacheStats();
+      check('第4段階場キャッシュ: 構築・再利用・パン再利用・ピンチ拡大転写',
+        f1.builds >= f0.builds + 3 && f2.builds === f1.builds && f2.hits > f1.hits
+        && f3.builds === f2.builds && f3.scaledHits > f2.scaledHits,
+        JSON.stringify({ f0, f1, f2, f3 }));
+      // 索敵輪郭の校正: 自軍拠点1つだけの索敵圏は、平時半径260nmの内側が塗られ
+      // 300nm先は塗られない（輪郭が実半径から大きくずれない）
+      smapF.focusGeo(35, 138, 9, 900, 400);
+      const soloBase = [{ id: 'solo', short: '単独', lat: 35, lon: 138, owner: 'JP', tier: 1, airbaseLv: 1, portLv: 1, zoneId: null, airUnits: {} }];
+      const beforeSolo = fieldCanvases.length;
+      drawF({ recon: true }, undefined, soloBase, []);
+      const reconCanvas = fieldCanvases.slice(beforeSolo).find((c) => c.img && c.width < 400);
+      const ppdPx = Math.abs(smapF.geoToPixel(36, 138, 900, 400).y - smapF.geoToPixel(35, 138, 900, 400).y);
+      const cellOf = (nmEast) => {
+        const px = 450 + (nmEast / 60) * ppdPx, py = 200;
+        const i = Math.floor((px + 144) / 6), j = Math.floor((py + 144) / 6);
+        return reconCanvas.img.data[(j * reconCanvas.width + i) * 4 + 3];
+      };
+      // 監査回帰: ピンチ＋大きなパンで拡大転写が画面端を空白にする場合は凌がず作り直す
+      smapF.focusGeo(35.5, 138, 9, 900, 400);
+      drawF({ control: true });
+      const fB0 = smapF.getFieldCacheStats();
+      const vB = smapF.getView();
+      smapF.setView(12, vB.offsetX + 900, vB.offsetY, 900, 400);
+      drawF({ control: true }, () => {});
+      const fB1 = smapF.getFieldCacheStats();
+      check('質感第4段階監査: 転写で空白が出るピンチ＋パンは場を作り直す',
+        fB1.builds > fB0.builds, JSON.stringify({ fB0, fB1 }));
+      // 監査回帰: 中立拠点も中立色の場が構築される（無塗りにならない）
+      const neutralBase = [{ id: 'dili', short: 'ディリ', lat: -8.5, lon: 125.6, owner: 'NEUTRAL', tier: 3, airbaseLv: 0, portLv: 1, zoneId: null, airUnits: {} }];
+      const beforeN = fieldCanvases.length;
+      smapF.focusGeo(-8.5, 125.6, 9, 900, 400);
+      drawF({ control: true }, undefined, neutralBase, []);
+      const neutralCanvas = fieldCanvases.slice(beforeN).find((c) => c.img && c.width < 400);
+      check('質感第4段階監査: 中立拠点の勢力圏が塗られる',
+        !!neutralCanvas && neutralCanvas.img.data.some((v, i) => i % 4 === 3 && v > 0),
+        neutralCanvas ? 'alpha found' : 'no canvas');
+      check('第4段階索敵校正: 単独源の覆域は260nm内側で塗られ300nm先は塗られない',
+        !!reconCanvas && cellOf(200) > 0 && cellOf(300) === 0,
+        reconCanvas ? `a200=${cellOf(200)} a300=${cellOf(300)} ppdPx=${ppdPx.toFixed(1)}` : 'no canvas');
+    } finally {
+      document.createElement = prevCreateF;
+      if (prevHCF === undefined) delete globalThis.HTMLCanvasElement; else globalThis.HTMLCanvasElement = prevHCF;
+      smapF.focusGeo(35.5, 138, 9, 900, 400);
     }
   }
   // B案質感刷新第2段階: 地形の脱・楕円＋ラベルのハロー文字化

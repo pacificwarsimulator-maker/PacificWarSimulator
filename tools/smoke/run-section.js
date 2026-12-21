@@ -9,6 +9,7 @@ if (!sections[name]) { console.error(`unknown section: ${name}`); process.exitCo
 else {
   (async () => {
     try { await sections[name](ctx); } catch (e) { ctx.check(`section ${name}`, false, e.stack); }
+    ctx.cancelAnimationFrames(); // 天候アニメ等の常時rAFを止め、自然終了できるようにする（ページ破棄相当）
     const failures = ctx.getFailures();
     console.log(failures ? `[${name}] 失敗: ${failures}件` : `[${name}] 全て合格`);
     process.exitCode = failures ? 1 : 0;

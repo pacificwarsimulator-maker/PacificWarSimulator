@@ -126,13 +126,24 @@
   });
 
 
-  function resolveDiplomaticColor(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
+  // B案質感刷新第4段階: 色覚多様性に配慮したOkabe-Ito系パレット（暗い地図面向けに明度調整）。
+  // 自軍=青、同盟=青緑、敵対=朱、中立=橙。勢力圏の輪郭線種（自軍=実線・敵対=破線・中立=点線）でも区別する。
+  // 拠点・艦隊マーカーと外交画面の文字色も resolveDiplomaticColor 経由で同じパレットに揃う。
+  const DIPLOMATIC_PALETTE = {
+    self: [56, 150, 215], ally: [45, 195, 145], enemy: [235, 125, 45], neutral: [242, 195, 65]
+  };
+  const DIPLOMATIC_DASH = { self: [], ally: [9, 3, 2, 3], enemy: [7, 4], neutral: [2, 4] };
+  function resolveDiplomaticClass(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
     const logi = global.SolomonLogistics;
-    if (!owner || owner === 'NEUTRAL') return '#eab308';
-    if (owner === playerSide) return '#3b82f6';
-    if (logi?.isAlliedFaction?.(owner, playerSide)) return '#22c55e';
-    if (logi?.areFactionsAtWar?.(owner, playerSide, eraYear, eraMonth)) return '#ef4444';
-    return '#eab308';
+    if (!owner || owner === 'NEUTRAL') return 'neutral';
+    if (owner === playerSide) return 'self';
+    if (logi?.isAlliedFaction?.(owner, playerSide)) return 'ally';
+    if (logi?.areFactionsAtWar?.(owner, playerSide, eraYear, eraMonth)) return 'enemy';
+    return 'neutral';
+  }
+  const paletteHex = (rgb) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+  function resolveDiplomaticColor(owner, playerSide = 'JP', eraYear = 1935, eraMonth = 1) {
+    return paletteHex(DIPLOMATIC_PALETTE[resolveDiplomaticClass(owner, playerSide, eraYear, eraMonth)]);
   }
 
   const getMaxVisibleTier = (scale) => (scale < 3.2 ? 3 : scale < DETAIL_SCALE ? 2 : 3);
@@ -1191,6 +1202,112 @@
         ctx.restore();
       }
     }
+    // 3.15 季節表現（B案質感刷新第4段階4b）: 雪線・植生色・沿岸結氷を静的背景へ入れる。
+    // 月単位で切り替わる（背景キャッシュの鍵に月を含む）。緯度＋決定論的ムラの模式表現で、
+    // 標高による山岳積雪や乾燥地帯の季節変化は含まない。
+    {
+      const month = Math.min(12, Math.max(1, Math.floor(env.eraMonth || 1)));
+      const SNOW_LAT = [40.5, 42, 45, 49, 53, 56.5, 59, 56, 52, 47, 43, 41]; // 月別の雪線緯度（北半球）
+      const WINTER_F = [1, 0.95, 0.7, 0.35, 0.1, 0, 0, 0, 0.05, 0.3, 0.65, 0.9];
+      const SUMMER_F = [0, 0.05, 0.25, 0.55, 0.85, 1, 1, 0.95, 0.7, 0.4, 0.12, 0];
+      const winterF = WINTER_F[month - 1], summerF = SUMMER_F[month - 1];
+      const noise = (lat, lon) => (Math.sin(lat * 1.7 + lon * 0.9) + Math.sin(lon * 2.3 - lat * 0.6) + Math.sin((lat + lon) * 0.8)) / 3;
+      // 植生・退色の緯度帯ティント（陸地クリップ内）
+      if (winterF > 0.02 || summerF > 0.02) {
+        ctx.save();
+        if (clipToLand(ctx, w, h, pad + 60)) {
+          const yOf = (lat) => geoToPixel(lat, 156, w, h).y;
+          if (summerF > 0.02) { // 夏: 温帯〜熱帯の植生が濃くなる
+            const g = ctx.createLinearGradient(0, yOf(48), 0, yOf(2)); // 北豪州（南半球・乾季）へ夏ティントを掛けない
+            g.addColorStop(0, 'rgba(24,96,44,0)');
+            g.addColorStop(0.45, `rgba(24,96,44,${(0.20 * summerF).toFixed(3)})`);
+            g.addColorStop(0.8, `rgba(18,84,40,${(0.16 * summerF).toFixed(3)})`);
+            g.addColorStop(1, 'rgba(24,96,44,0)');
+            ctx.fillStyle = g; ctx.fillRect(-pad, -pad, w + pad * 2, h + pad * 2);
+          }
+          if (winterF > 0.02) { // 冬: 温帯は黄褐色に退色する
+            const g = ctx.createLinearGradient(0, yOf(52), 0, yOf(20)); // 華南・台湾の常緑帯は退色させない
+            g.addColorStop(0, `rgba(104,96,58,${(0.34 * winterF).toFixed(3)})`);
+            g.addColorStop(0.6, `rgba(104,96,58,${(0.26 * winterF).toFixed(3)})`);
+            g.addColorStop(1, 'rgba(104,96,58,0)');
+            ctx.fillStyle = g; ctx.fillRect(-pad, -pad, w + pad * 2, h + pad * 2);
+          }
+          // 南半球は季節が逆（北半球の冬=南半球の夏）。豪州南部・NZへ弱いティントを掛ける
+          if (winterF > 0.02) {
+            const g = ctx.createLinearGradient(0, yOf(-18), 0, yOf(-46));
+            g.addColorStop(0, 'rgba(24,96,44,0)');
+            g.addColorStop(0.6, `rgba(24,96,44,${(0.13 * winterF).toFixed(3)})`);
+            g.addColorStop(1, `rgba(24,96,44,${(0.10 * winterF).toFixed(3)})`);
+            ctx.fillStyle = g; ctx.fillRect(-pad, -pad, w + pad * 2, h + pad * 2);
+          }
+          if (summerF > 0.02) {
+            const g = ctx.createLinearGradient(0, yOf(-24), 0, yOf(-46));
+            g.addColorStop(0, 'rgba(104,96,58,0)');
+            g.addColorStop(1, `rgba(104,96,58,${(0.15 * summerF).toFixed(3)})`);
+            ctx.fillStyle = g; ctx.fillRect(-pad, -pad, w + pad * 2, h + pad * 2);
+          }
+          // 雪線以北の積雪（境界はムラで直線にしない。南端はグラデーションでぼかす）
+          const snowBase = SNOW_LAT[month - 1];
+          if (snowBase < 58) {
+            const pts = [];
+            for (let lon = 66; lon <= 246; lon += 2) {
+              const disp = lon > 180 ? lon - 360 : lon;
+              // 経度補正: 日本海側・朝鮮北部は豪雪で雪線が南へ、華北内陸は乾燥で北へ、
+              // 北米西岸は海洋性気候で北へ寄せる（緯度一本だと新潟・仙台が無雪で北京が白くなる逆転が起きる）
+              const gauss = (c, wd) => Math.exp(-(((lon - c) / wd) ** 2));
+              const corr = -2.6 * gauss(138, 9) + 1.8 * gauss(114, 6)
+                + 4.5 * Math.max(0, Math.min(1, (lon - 205) / 15));
+              pts.push(geoToPixel(snowBase + corr + noise(snowBase, lon) * 3.2, disp, w, h));
+            }
+            const topY = geoToPixel(70, 156, w, h).y;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, topY);
+            pts.forEach((p) => ctx.lineTo(p.x, p.y));
+            ctx.lineTo(pts[pts.length - 1].x, topY);
+            ctx.closePath();
+            const g = ctx.createLinearGradient(0, geoToPixel(snowBase + 6, 156, w, h).y, 0, geoToPixel(snowBase - 3.5, 156, w, h).y);
+            g.addColorStop(0, 'rgba(226,233,240,0.82)');
+            g.addColorStop(0.65, 'rgba(226,233,240,0.55)');
+            g.addColorStop(1, 'rgba(226,233,240,0)');
+            ctx.fillStyle = g; ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      // 沿岸結氷（オホーツク・ベーリング・タタール海峡・渤海・ウラジオストク沖）。
+      // 海域ごとに結氷時期が違うため係数カーブを分ける（渤海は12〜2月中心、オホーツクは春まで流氷）。
+      {
+        ctx.save();
+        if (clipToSea(ctx, w, h, pad + 60)) {
+          [[54, 150, 5, 11, [1, 0.95, 0.8, 0.45, 0.12, 0, 0, 0, 0, 0.08, 0.45, 0.85]],
+           [58, 178, 4, 13, [1, 0.95, 0.85, 0.6, 0.3, 0.05, 0, 0, 0, 0.05, 0.35, 0.8]],
+           [50, 142, 3.5, 3.5, [1, 0.9, 0.6, 0.2, 0, 0, 0, 0, 0, 0, 0.1, 0.6]],
+           [39, 120.5, 2, 2.5, [0.85, 0.6, 0.08, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.7]],
+           [43, 132, 1.6, 2.5, [0.9, 0.7, 0.25, 0, 0, 0, 0, 0, 0, 0, 0.2, 0.75]]]
+            .forEach(([lat, lon, rLat, rLon, curve]) => {
+            const iceF = curve[month - 1];
+            if (iceF <= 0.03) return;
+            const c = geoToPixel(lat, lon, w, h);
+            const rx = rLon * COS_REF * getPpd(w, h) * s, ry = rLat * getPpd(w, h) * s;
+            if (c.x + rx < -pad || c.x - rx > w + pad || c.y + ry < -pad || c.y - ry > h + pad) return;
+            if (typeof ctx.scale !== 'function') { // 記録型ctx等の最小環境では淡い楕円で代替
+              ctx.fillStyle = `rgba(190,214,228,${(0.18 * iceF).toFixed(3)})`;
+              ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+              return;
+            }
+            ctx.save(); ctx.translate(c.x, c.y); ctx.scale(Math.max(1, rx), Math.max(1, ry));
+            const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+            g.addColorStop(0, `rgba(190,214,228,${(0.42 * iceF).toFixed(3)})`);
+            g.addColorStop(0.7, `rgba(190,214,228,${(0.22 * iceF).toFixed(3)})`);
+            g.addColorStop(1, 'rgba(190,214,228,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          });
+        }
+        ctx.restore();
+      }
+    }
     // 3.2. 国境線・行政境界線
     ctx.save();
     POLITICAL_BORDERS.forEach((pb) => {
@@ -1208,101 +1325,437 @@
 
   }
 
+  // B案質感刷新第4段階（4a情報レイヤー統合）: 勢力圏・制海権・索敵圏・航空半径の
+  // 「円の重なり」を、低解像度の場ラスタ＋等値線（マーチングスクエア）へ置き換える。
+  // 核は中心で1・半径で0の滑らかな (1-(d/r)^2)^2。場は余白付きでキャッシュし、
+  // パン中は画像移動、ピンチ中は拡大転写＋静止後再構築（背景キャッシュと同じ方式）。
+  // 実canvas/ImageDataが無い環境（スモークの記録型ctx等）では従来の円描画へ戻す。
+  const FIELD_CELL = 6, FIELD_PAD = 144;
+  const fieldCache = new Map();
+  const fieldCacheStats = { builds: 0, hits: 0, scaledHits: 0, fallbacks: 0 };
+  function accumulateField(sources, nCh, gw, gh, cell = FIELD_CELL) {
+    const fields = Array.from({ length: nCh }, () => new Float32Array(gw * gh));
+    sources.forEach((src) => {
+      const gx = (src.x + FIELD_PAD) / cell, gy = (src.y + FIELD_PAD) / cell;
+      const gr = src.r / cell;
+      // 投影は経度方向を cos28° で縮めるため、nm半径の円は画面では楕円になる。
+      // 東西半径へ cos28°/cos(緯度) を掛け、輪郭の東西も実距離に合わせる（監査2026-12-21）
+      const xScale = Number.isFinite(src.lat)
+        ? Math.max(0.7, Math.min(1.7, COS_REF / Math.max(0.3, Math.cos(src.lat * Math.PI / 180)))) : 1;
+      const grx = gr * xScale;
+      const x0 = Math.max(0, Math.floor(gx - grx)), x1 = Math.min(gw - 1, Math.ceil(gx + grx));
+      const y0 = Math.max(0, Math.floor(gy - gr)), y1 = Math.min(gh - 1, Math.ceil(gy + gr));
+      if (x1 < x0 || y1 < y0 || !(gr > 0)) return;
+      for (let j = y0; j <= y1; j++) {
+        const dy = (j + 0.5 - gy) / gr, row = j * gw;
+        for (let i = x0; i <= x1; i++) {
+          const dx = (i + 0.5 - gx) / grx, q = dx * dx + dy * dy;
+          if (q >= 1) continue;
+          const k = (1 - q) * (1 - q), idx = row + i;
+          for (let c = 0; c < nCh; c++) if (src.w[c]) fields[c][idx] += src.w[c] * k;
+        }
+      }
+    });
+    return fields;
+  }
+  function rasterizeField(gw, gh, colorAt) {
+    const doc = global.document;
+    if (!doc || typeof doc.createElement !== 'function') return null;
+    let canvas;
+    try { canvas = doc.createElement('canvas'); } catch { return null; }
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    canvas.width = gw; canvas.height = gh;
+    const fctx = canvas.getContext('2d');
+    if (!fctx || typeof fctx.createImageData !== 'function' || typeof fctx.putImageData !== 'function') return null;
+    let img;
+    try { img = fctx.createImageData(gw, gh); } catch { return null; }
+    if (!img || !img.data || img.data.length < gw * gh * 4) return null;
+    const data = img.data;
+    for (let idx = 0, p = 0; idx < gw * gh; idx++, p += 4) {
+      const col = colorAt(idx);
+      if (!col || col[3] <= 0) continue;
+      data[p] = col[0]; data[p + 1] = col[1]; data[p + 2] = col[2]; data[p + 3] = Math.min(255, col[3]);
+    }
+    try { fctx.putImageData(img, 0, 0); } catch { return null; }
+    return canvas;
+  }
+  // マーチングスクエア等値線。gridはセル中心サンプル。aux/auxMinで線分を間引ける
+  // （例: 制海権の拮抗線は場の重みが十分な所だけ）。classify(i,j)があればキー別に分ける。
+  function contourSegments(grid, gw, gh, level, aux, auxMin, classify, cell = FIELD_CELL) {
+    const groups = classify ? new Map() : null, flat = [];
+    const px = (i) => -FIELD_PAD + (i + 0.5) * cell;
+    const py = (j) => -FIELD_PAD + (j + 0.5) * cell;
+    for (let j = 0; j < gh - 1; j++) {
+      for (let i = 0; i < gw - 1; i++) {
+        const a = grid[j * gw + i], b = grid[j * gw + i + 1];
+        const c = grid[(j + 1) * gw + i + 1], d = grid[(j + 1) * gw + i];
+        let code = 0;
+        if (a > level) code |= 8; if (b > level) code |= 4; if (c > level) code |= 2; if (d > level) code |= 1;
+        if (code === 0 || code === 15) continue;
+        if (aux && (aux[j * gw + i] + aux[j * gw + i + 1] + aux[(j + 1) * gw + i] + aux[(j + 1) * gw + i + 1]) / 4 < auxMin) continue;
+        const lerp = (v0, v1) => { const t = (level - v0) / ((v1 - v0) || 1e-9); return Math.max(0, Math.min(1, t)); };
+        const top = [px(i) + cell * lerp(a, b), py(j)];
+        const right = [px(i + 1), py(j) + cell * lerp(b, c)];
+        const bottom = [px(i) + cell * lerp(d, c), py(j + 1)];
+        const left = [px(i), py(j) + cell * lerp(a, d)];
+        const table = { 1: [[left, bottom]], 2: [[bottom, right]], 3: [[left, right]], 4: [[top, right]],
+          5: [[left, top], [bottom, right]], 6: [[top, bottom]], 7: [[left, top]], 8: [[left, top]],
+          9: [[top, bottom]], 10: [[top, right], [left, bottom]], 11: [[top, right]], 12: [[left, right]],
+          13: [[bottom, right]], 14: [[left, bottom]] };
+        const segs = table[code] || [];
+        if (!segs.length) continue;
+        let target = flat;
+        if (classify) {
+          const key = classify(i, j);
+          if (key == null) continue; // 担当外の境界（区分ペアの重複描画防止）
+          if (!groups.has(key)) groups.set(key, []);
+          target = groups.get(key);
+        }
+        segs.forEach(([p, q]) => target.push(p[0], p[1], q[0], q[1]));
+      }
+    }
+    return classify ? groups : flat;
+  }
+  // ImageDataが使えない環境では場の構築（高コスト）を試さず最初から円描画へ戻す。
+  // 判定は document.createElement の同一性でキャッシュし、環境が変われば再判定する。
+  let fieldProbeFor = null, fieldProbeOk = false;
+  function fieldCanvasSupported() {
+    const doc = global.document;
+    if (!doc || typeof doc.createElement !== 'function') return false;
+    if (fieldProbeFor === doc.createElement) return fieldProbeOk;
+    fieldProbeFor = doc.createElement; fieldProbeOk = false;
+    try {
+      const c = doc.createElement('canvas');
+      const fctx = c && typeof c.getContext === 'function' ? c.getContext('2d') : null;
+      fieldProbeOk = !!(fctx && typeof fctx.createImageData === 'function' && typeof fctx.putImageData === 'function');
+    } catch { fieldProbeOk = false; }
+    return fieldProbeOk;
+  }
+  // buildFn(gw,gh,cell) -> {canvas, contours:[{stroke,dash,width,segments}]} | null
+  function drawFieldLayer(env, key, sig, buildFn, fallbackFn, clipFn) {
+    if (!fieldCanvasSupported()) { fieldCacheStats.fallbacks++; fallbackFn(); return; }
+    const { ctx, w, h } = env;
+    let entry = fieldCache.get(key);
+    const sameSig = entry && entry.sig === sig && entry.w === w && entry.h === h;
+    const dx = view.offsetX - (entry?.offsetX ?? 0), dy = view.offsetY - (entry?.offsetY ?? 0);
+    const reusable = sameSig && entry.scale === view.scale && Math.abs(dx) <= FIELD_PAD && Math.abs(dy) <= FIELD_PAD;
+    let scaledK = 0;
+    if (reusable) {
+      if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      fieldCacheStats.hits++;
+    } else if (sameSig && typeof env.state?.onNeedRedraw === 'function'
+      && view.scale / entry.scale >= 0.75 && view.scale / entry.scale <= 1.34
+      && (() => { // 拡大転写で画面端が空白になる場合は凌がず作り直す
+        const k = view.scale / entry.scale;
+        const destX = w * 0.5 + view.offsetX + k * (-FIELD_PAD - (w * 0.5 + entry.offsetX));
+        const destY = h * 0.5 + view.offsetY + k * (-FIELD_PAD - (h * 0.5 + entry.offsetY));
+        return destX <= 0 && destY <= 0 && destX + (entry.gw * entry.cell) * k >= w && destY + (entry.gh * entry.cell) * k >= h;
+      })()) {
+      scaledK = view.scale / entry.scale; // ピンチ中は拡大転写で凌ぎ、静止後に作り直す
+      fieldCacheStats.scaledHits++;
+      if (entry.timer) clearTimeout(entry.timer);
+      const needRedraw = env.state.onNeedRedraw;
+      const stale = entry;
+      entry.timer = setTimeout(() => { stale.timer = null; if (fieldCache.get(key) === stale) fieldCache.delete(key); needRedraw(() => {}); }, 140);
+    } else {
+      // 低倍率では半径が数十pxしかなく6pxセルだと輪郭誤差が大きいためセルを細かくする
+      const cell = view.scale < 2.2 ? 3 : view.scale < 4.5 ? 4 : FIELD_CELL;
+      const gw = Math.ceil((w + FIELD_PAD * 2) / cell), gh = Math.ceil((h + FIELD_PAD * 2) / cell);
+      let built = null;
+      try { built = buildFn(gw, gh, cell); } catch { built = null; }
+      if (!built || !built.canvas) { fieldCacheStats.fallbacks++; fallbackFn(); return; }
+      entry = { ...built, sig, w, h, gw, gh, cell, scale: view.scale, offsetX: view.offsetX, offsetY: view.offsetY, timer: null };
+      fieldCache.set(key, entry);
+      fieldCacheStats.builds++;
+    }
+    ctx.save();
+    if (clipFn) clipFn();
+    if (scaledK) {
+      ctx.translate(w * 0.5 + view.offsetX, h * 0.5 + view.offsetY);
+      ctx.scale(scaledK, scaledK);
+      ctx.translate(-(w * 0.5 + entry.offsetX), -(h * 0.5 + entry.offsetY));
+    } else {
+      ctx.translate(view.offsetX - entry.offsetX, view.offsetY - entry.offsetY);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(entry.canvas, -FIELD_PAD, -FIELD_PAD, entry.gw * entry.cell, entry.gh * entry.cell); // セル実寸で描き、塗りと輪郭のずれを防ぐ
+    (entry.contours || []).forEach((ct) => {
+      if (!ct.segments || !ct.segments.length) return;
+      ctx.strokeStyle = ct.stroke; ctx.lineWidth = (ct.width || 1.3) / (scaledK || 1);
+      ctx.setLineDash(ct.dash || []); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i + 3 < ct.segments.length; i += 4) {
+        ctx.moveTo(ct.segments[i], ct.segments[i + 1]);
+        ctx.lineTo(ct.segments[i + 2], ct.segments[i + 3]);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    });
+    ctx.restore();
+  }
+
   function drawLayerWeather(env) {
     const { ctx, w, h, eraMonth, s, occupied, deferredLabels } = env;
     // 3.4 季節天候（台風・モンスーン等の海域表示。月で変わるため静的背景には含めない）
-    {
-      const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth) || [];
-      if (wxZones.length) {
-        ctx.save(); ctx.lineJoin = 'round';
-        const ppdW = getPpd(w, h) * s;
-        wxZones.forEach((z) => {
-          const c = geoToPixel(z.lat, z.lon, w, h);
-          // 実影響は強度0.08未満で好天扱いになるため、表示楕円も影響範囲まで縮める
-          const shrink = Math.sqrt(Math.max(0.2, 1 - 0.08 / Math.max(0.09, z.intensity)));
-          const rx = z.rLon * COS_REF * ppdW * shrink, ry = z.rLat * ppdW * shrink;
-          if (c.x + rx < -20 || c.x - rx > w + 20 || c.y + ry < -20 || c.y - ry > h + 20) return;
-          const a = 0.05 + 0.10 * z.intensity;
-          const col = z.kind === 'typhoon' ? '168,130,255' : z.kind === 'monsoon' ? '56,189,248' : z.kind === 'storm' ? '148,180,220' : '110,200,160';
-          ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${col},${a.toFixed(3)})`; ctx.fill();
-          ctx.strokeStyle = `rgba(${col},${(0.25 + 0.35 * z.intensity).toFixed(3)})`;
-          ctx.lineWidth = 1.1; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
-          if (z.kind === 'typhoon' && lodAlpha(s, 2.2) > 0.01) {
-            // 渦巻き記号
-            ctx.strokeStyle = `rgba(${col},${(0.65 * lodAlpha(s, 2.2)).toFixed(3)})`; ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            for (let t = 0; t <= Math.PI * 4.2; t += 0.35) {
-              const rr = 2 + t * 2.1, px = c.x + Math.cos(t) * rr, py = c.y + Math.sin(t) * rr * 0.72;
-              if (t === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-            }
-            ctx.stroke();
-          }
-          const wxLabelAlpha = lodBandAlpha(s, 2.2, 17);
-          if (wxLabelAlpha > 0.01) {
-            const label = z.kind === 'typhoon' ? '台風シーズン' : z.label.split('（')[0];
-            deferredLabels.push(() => {
-              ctx.save(); ctx.globalAlpha *= wxLabelAlpha;
-              ctx.font = 'bold 8.5px sans-serif';
-              const tw = ctx.measureText(label).width;
-              for (const [lx, ly] of [[c.x - tw / 2, c.y], [c.x - tw / 2, c.y - ry * 0.35], [c.x - tw / 2, c.y + ry * 0.35], [c.x + rx * 0.4 - tw / 2, c.y], [c.x - rx * 0.4 - tw / 2, c.y], [c.x - tw / 2, c.y + ry * 0.55]]) {
-                if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
-                  fillHaloText(ctx, label, lx, ly, `rgba(${col},0.92)`);
-                  break;
-                }
-              }
-              ctx.restore();
-            });
-          }
-        });
+    // B案質感刷新第4段階（4b季節表現）: 破線楕円の縁を消し、強度グラデーション＋
+    // 記号（台風=渦の腕3本、モンスーン/季節風=風の流線、梅雨=前線の波線）で表す。
+    // アニメーションは天候アニメ設定ONのときだけ env.weatherTime（秒）で位相が進む。
+    // パン/ピンチ中・非表示タブではアプリ側ループが止まるため位相も止まる。
+    const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth) || [];
+    if (!wxZones.length) return;
+    const phase = env.weatherTime || 0; // OFF時は位相が進まないだけ（姿勢が跳ばない）
+    const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123; return v - Math.floor(v); };
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const ppdW = getPpd(w, h) * s;
+    const prepared = [];
+    wxZones.forEach((z) => {
+      const c = geoToPixel(z.lat, z.lon, w, h);
+      // 実影響は強度0.08未満で好天扱いになるため、表示範囲も影響範囲まで縮める
+      const shrink = Math.sqrt(Math.max(0.2, 1 - 0.08 / Math.max(0.09, z.intensity)));
+      const rx = z.rLon * COS_REF * ppdW * shrink, ry = z.rLat * ppdW * shrink;
+      if (c.x + rx < -20 || c.x - rx > w + 20 || c.y + ry < -20 || c.y - ry > h + 20) return;
+      const col = z.kind === 'typhoon' ? '168,130,255' : z.kind === 'monsoon' ? '56,189,248' : z.kind === 'storm' ? '148,180,220' : '110,200,160';
+      prepared.push({ z, c, rx, ry, col });
+    });
+    // 強度グラデーション（海は濃く陸は薄く。楕円の縁は出さない）
+    const drawGradients = (alphaMul) => {
+      prepared.forEach(({ z, c, rx, ry, col }) => {
+        if (typeof ctx.scale !== 'function') { // 記録型ctx等の最小環境では淡い楕円で代替
+          ctx.fillStyle = `rgba(${col},${(0.10 * alphaMul * z.intensity).toFixed(3)})`;
+          ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+          return;
+        }
+        ctx.save();
+        ctx.translate(c.x, c.y); ctx.scale(Math.max(1, rx), Math.max(1, ry));
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        const a0 = Math.min(0.42, (0.10 + 0.30 * z.intensity) * alphaMul);
+        g.addColorStop(0, `rgba(${col},${a0.toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(${col},${(a0 * 0.45).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+      });
+    };
+    ctx.save(); if (clipToSea(ctx, w, h)) drawGradients(1); ctx.restore();
+    ctx.save(); if (clipToLand(ctx, w, h)) drawGradients(0.38); else drawGradients(0.38); ctx.restore();
+    // 記号（渦・流線・前線）
+    prepared.forEach(({ z, c, rx, ry, col }, zi) => {
+      const symAlpha = lodAlpha(s, 2.2);
+      if (symAlpha <= 0.01) return;
+      ctx.save(); ctx.globalAlpha *= symAlpha;
+      if (z.kind === 'typhoon') {
+        // 渦の腕3本。回転は1回転約45秒（アニメOFF時は静止した一瞬として描く）。
+        // 北半球の台風は反時計回り、南半球のサイクロンは時計回り（画面y軸は下向き）
+        const dir = z.lat >= 0 ? -1 : 1;
+        const rot = dir * phase * Math.PI * 2 / 45;
+        const rMax = Math.min(rx, ry * 1.35) * 0.72;
+        for (let arm = 0; arm < 3; arm++) {
+          const pts = [];
+          for (let k = 0; k <= 28; k++) {
+            const t = k / 28, ang = rot + arm * 2.1 + dir * t * 4.6, rr = 5 + t * rMax;
+            pts.push([c.x + Math.cos(ang) * rr, c.y + Math.sin(ang) * rr * 0.74]);
+          }
+          [[4.6, 0.16], [2.4, 0.34], [1.3, 0.62]].forEach(([lw, a]) => {
+            ctx.strokeStyle = `rgba(${col},${(a * (0.5 + 0.5 * z.intensity)).toFixed(3)})`;
+            ctx.lineWidth = lw; ctx.beginPath();
+            pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+            ctx.stroke();
+          });
+        }
+        ctx.strokeStyle = `rgba(226,210,255,${(0.75 * z.intensity).toFixed(3)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(c.x, c.y, 7, 5.2, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (z.kind === 'rain') {
+        // 梅雨前線: 東西に伸びる波線＋雨粒の点列（位相で東へ流れる）
+        const drift = (phase * 6) % 26;
+        ctx.strokeStyle = `rgba(${col},${(0.55 * z.intensity + 0.15).toFixed(3)})`; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let x = -rx; x <= rx; x += 8) {
+          const y = c.y + Math.sin((x + drift) / 34) * ry * 0.16;
+          if (x === -rx) ctx.moveTo(c.x + x, y); else ctx.lineTo(c.x + x, y);
+        }
+        ctx.stroke();
+        ctx.fillStyle = `rgba(${col},${(0.5 * z.intensity).toFixed(3)})`;
+        for (let i = 0; i < 42; i++) {
+          const fx = (hash01(zi * 91 + i, 3.3) * 2 - 1) * rx * 0.92;
+          const fy = Math.sin((fx + drift) / 34) * ry * 0.16 + 6 + hash01(zi * 91 + i, 8.8) * ry * 0.5;
+          ctx.beginPath(); ctx.arc(c.x + fx, c.y + fy, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        // 風の流線: 南西モンスーン=南西→北東、北東モンスーン=北東→南西、
+        // 冬季季節風=北西→南東、アリューシャン荒天=西→東。点は決定的配置＋位相で流れる。
+        const id = z.id || '';
+        const [vx, vy] = id.includes('monsoon_sw') ? [0.8, -0.6]
+          : id.includes('monsoon_ne') ? [-0.8, 0.6]
+          : id.includes('aleutian') ? [1, 0.18] : [0.75, 0.66];
+        const vlen = Math.hypot(vx, vy), ux = vx / vlen, uy = vy / vlen;
+        const flow = (phase * 14) % 30;
+        for (let i = 0; i < 40; i++) {
+          const a0 = hash01(zi * 131 + i, 5.1) * Math.PI * 2;
+          const rr = Math.sqrt(hash01(zi * 131 + i, 9.7)) * 0.82;
+          let x = c.x + Math.cos(a0) * rx * rr + ux * flow;
+          let y = c.y + Math.sin(a0) * ry * rr + uy * flow;
+          // 楕円からはみ出た流線は反対側へ回して密度を保つ
+          const q = ((x - c.x) / rx) ** 2 + ((y - c.y) / ry) ** 2;
+          if (q > 0.92) { x -= ux * 30; y -= uy * 30; }
+          const L = 11 + hash01(zi * 131 + i, 14.2) * 9;
+          const fade = Math.max(0.15, 1 - q) * (0.35 + 0.65 * z.intensity);
+          ctx.strokeStyle = `rgba(165,220,252,${(0.5 * fade).toFixed(3)})`; ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          for (let k = 0; k <= 5; k++) {
+            const t = k / 5, px2 = x + ux * L * t - uy * Math.sin(t * 2.4) * 1.6;
+            const py2 = y + uy * L * t + ux * Math.sin(t * 2.4) * 1.6;
+            if (k === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+          }
+          ctx.stroke();
+          ctx.fillStyle = `rgba(200,235,255,${(0.65 * fade).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(x + ux * L, y + uy * L, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
       }
-    }
-
+      ctx.restore();
+      const wxLabelAlpha = lodBandAlpha(s, 2.2, 17);
+      if (wxLabelAlpha > 0.01) {
+        const label = z.kind === 'typhoon' ? (z.lat >= 0 ? '台風シーズン' : 'サイクロンシーズン') : z.label.split('（')[0];
+        deferredLabels.push(() => {
+          ctx.save(); ctx.globalAlpha *= wxLabelAlpha;
+          ctx.font = 'bold 8.5px sans-serif';
+          const tw = ctx.measureText(label).width;
+          for (const [lx, ly] of [[c.x - tw / 2, c.y], [c.x - tw / 2, c.y - ry * 0.35], [c.x - tw / 2, c.y + ry * 0.35], [c.x + rx * 0.4 - tw / 2, c.y], [c.x - rx * 0.4 - tw / 2, c.y], [c.x - tw / 2, c.y + ry * 0.55]]) {
+            if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+              fillHaloText(ctx, label, lx, ly, `rgba(${col},0.92)`);
+              break;
+            }
+          }
+          ctx.restore();
+        });
+      }
+    });
+    ctx.restore();
   }
 
   function drawLayerInfoAndRecon(env) {
     const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied } = env;
-    // 3.5 情報レイヤー（勢力圏・航空行動半径）
+    // 3.5 情報レイヤー（勢力圏・航空行動半径・制海権・索敵圏）
+    // B案質感刷新第4段階（4a）: 円の重ね塗りを場の統合＋等値線へ置き換えた。
+    // 核の半径は表示半径の1.08〜1.15倍、閾値は単独源の輪郭が表示半径に一致するよう校正
+    // （(1-(1/k)^2)^2 = 閾値）。複数源が重なる鞍部では輪郭がわずかに外へ膨らむのが
+    // メタボールの性質で、勢力の拮抗・索敵の重なりとして読める範囲に抑えている。
+    const CLASS_KEYS = ['self', 'ally', 'enemy', 'neutral'];
     if (layers.control) {
-      ctx.save(); clipToLand(ctx, w, h); // 勢力圏は陸地だけに塗り、海と陸地色を混同させない
+      const sources = [], fallback = [];
       bases.forEach((b) => {
-        if (!b.owner || b.owner === 'NEUTRAL') return;
+        if (!b.owner) return; // 中立拠点（ディリ等）も中立色で塗る
         const p = geoToPixel(b.lat, b.lon, w, h);
         const rNm = b.tier === 1 ? 420 : b.tier === 2 ? 300 : 200;
-        if (p.x + rNm * pxPerNmLayer < -20 || p.x - rNm * pxPerNmLayer > w + 20 || p.y + rNm * pxPerNmLayer < -20 || p.y - rNm * pxPerNmLayer > h + 20) return;
-        const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
-        ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
-        ctx.fillStyle = col + '38'; ctx.fill();
-        ctx.strokeStyle = col + '8c'; ctx.lineWidth = 1.1; ctx.stroke();
+        const cls = resolveDiplomaticClass(b.owner, playerSide, eraYear, eraMonth);
+        const weight = [0, 0, 0, 0]; weight[CLASS_KEYS.indexOf(cls)] = 1;
+        sources.push({ x: p.x, y: p.y, lat: b.lat, r: rNm * pxPerNmLayer * 1.12, w: weight });
+        fallback.push({ p, r: rNm * pxPerNmLayer, col: resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth) });
       });
-      ctx.restore();
+      const sig = [playerSide, eraYear, eraMonth, bases.map((b) => `${b.id}:${resolveDiplomaticClass(b.owner, playerSide, eraYear, eraMonth)}:${b.tier || 2}`).join(',')].join('|'); // 外交状態の変化（同盟・開戦）でも作り直す
+      drawFieldLayer(env, 'control', sig, (gw, gh, cell) => {
+        const fields = accumulateField(sources, 4, gw, gh, cell);
+        const THR = 0.041; // 単独源の輪郭が tier半径に一致する閾値（核半径1.12倍）
+        const winner = new Int16Array(gw * gh), strength = new Float32Array(gw * gh);
+        for (let idx = 0; idx < gw * gh; idx++) {
+          let best = -1, bestV = 0;
+          for (let c = 0; c < 4; c++) if (fields[c][idx] > bestV) { bestV = fields[c][idx]; best = c; }
+          winner[idx] = best; strength[idx] = bestV;
+        }
+        const canvas = rasterizeField(gw, gh, (idx) => {
+          const k = winner[idx];
+          if (k < 0 || strength[idx] <= THR) return null;
+          const rgb = DIPLOMATIC_PALETTE[CLASS_KEYS[k]];
+          const alpha = (0.10 + 0.22 * Math.min(1, (strength[idx] - THR) / 0.9)) * 255;
+          return [rgb[0], rgb[1], rgb[2], alpha];
+        });
+        if (!canvas) return null;
+        const contours = [];
+        // 外縁（強さ=閾値）は勝者区分の線種で、区分境界（自区分−他区分最大=0）も同じ線種で引く
+        const outer = contourSegments(strength, gw, gh, THR, null, 0, (i, j) => {
+          // セル四隅で最も強い勝者の区分で線種を決める（角が無勢力でも誤分類しない）
+          let best = 0, bestV = -1;
+          [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].forEach(([x, y]) => {
+            const idx = y * gw + x;
+            if (winner[idx] >= 0 && strength[idx] > bestV) { bestV = strength[idx]; best = winner[idx]; }
+          });
+          return CLASS_KEYS[best];
+        }, cell);
+        CLASS_KEYS.forEach((key, k) => {
+          const g = new Float32Array(gw * gh);
+          for (let idx = 0; idx < gw * gh; idx++) {
+            let other = 0;
+            for (let c = 0; c < 4; c++) if (c !== k && fields[c][idx] > other) other = fields[c][idx];
+            g[idx] = fields[k][idx] - other;
+          }
+          const rgb = DIPLOMATIC_PALETTE[key].map((v) => Math.round(v + (255 - v) * 0.38)); // 白へ寄せて色相を保つ
+          // 区分境界はペアごとに1回だけ引く（相手区分の番号が大きい側だけが担当し、二重描画を防ぐ）
+          const boundary = contourSegments(g, gw, gh, 0, fields[k], THR, (i, j) => {
+            let other = -1, otherV = -1;
+            for (let c = 0; c < 4; c++) {
+              if (c === k) continue;
+              const v = (fields[c][j * gw + i] + fields[c][j * gw + i + 1]
+                + fields[c][(j + 1) * gw + i] + fields[c][(j + 1) * gw + i + 1]) / 4;
+              if (v > otherV) { otherV = v; other = c; }
+            }
+            return other > k ? key : null;
+          }, cell).get(key) || [];
+          contours.push({ stroke: `rgba(${rgb.join(',')},0.95)`, dash: DIPLOMATIC_DASH[key], width: 1.4,
+            segments: [...(outer.get(key) || []), ...boundary] });
+        });
+        return { canvas, contours };
+      }, () => {
+        ctx.save(); clipToLand(ctx, w, h);
+        fallback.forEach(({ p, r, col }) => {
+          if (p.x + r < -20 || p.x - r > w + 20 || p.y + r < -20 || p.y - r > h + 20) return;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = col + '38'; ctx.fill();
+          ctx.strokeStyle = col + '8c'; ctx.lineWidth = 1.1; ctx.stroke();
+        });
+        ctx.restore();
+      }, () => clipToLand(ctx, w, h)); // 勢力圏は陸地だけに塗り、海と陸地色を混同させない
     }
     if (layers.airRange) {
       const airTypes = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
-      ctx.save();
+      const sources = [], fallback = [];
       bases.forEach((b) => {
         if (b.owner !== playerSide || !b.airUnits) return;
         let maxRange = 0;
         Object.entries(b.airUnits).forEach(([k, n]) => { if (n > 0) maxRange = Math.max(maxRange, airTypes[k]?.rangeNm || 0); });
         if (!maxRange) return;
         const p = geoToPixel(b.lat, b.lon, w, h);
-        if (p.x + (maxRange / 2) * pxPerNmLayer < -20 || p.x - (maxRange / 2) * pxPerNmLayer > w + 20 || p.y + (maxRange / 2) * pxPerNmLayer < -20 || p.y - (maxRange / 2) * pxPerNmLayer > h + 20) return;
-        ctx.beginPath(); ctx.arc(p.x, p.y, (maxRange / 2) * pxPerNmLayer, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(125,211,252,0.05)'; ctx.fill();
+        sources.push({ x: p.x, y: p.y, lat: b.lat, r: (maxRange / 2) * pxPerNmLayer * 1.08, w: [1], sig: `${b.id}:${maxRange}` });
+        fallback.push({ p, r: (maxRange / 2) * pxPerNmLayer });
       });
-      ctx.restore();
+      const sig = [playerSide, sources.map((src) => src.sig).join(';')].join('|');
+      drawFieldLayer(env, 'airRange', sig, (gw, gh, cell) => {
+        const [field] = accumulateField(sources, 1, gw, gh, cell);
+        const THR = 0.02; // 単独源の輪郭が行動半径に一致する閾値（核半径1.08倍）
+        const canvas = rasterizeField(gw, gh, (idx) => (field[idx] <= THR ? null
+          : [125, 211, 252, (0.05 + 0.13 * Math.min(1, field[idx] / 1.6)) * 255]));
+        if (!canvas) return null;
+        return { canvas, contours: [{ stroke: 'rgba(125,211,252,0.65)', dash: [6, 4], width: 1.2,
+          segments: contourSegments(field, gw, gh, THR, null, 0, null, cell) }] };
+      }, () => {
+        ctx.save();
+        fallback.forEach(({ p, r }) => {
+          if (p.x + r < -20 || p.x - r > w + 20 || p.y + r < -20 || p.y - r > h + 20) return;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(125,211,252,0.05)'; ctx.fill();
+        });
+        ctx.restore();
+      }, null);
     }
 
     if (layers.seaControl) {
-      // 勢力計算を先行させ、無勢力ゾーンではクリップ自体を走らせない。
-      // 海ゾーンは1回の海クリップで一括、内陸戦区は例外として別パス。ラベルはクリップ外で描く。
+      // 勢力計算を先行させ、無勢力ゾーンでは場の構築自体を走らせない。
+      // 海ゾーンは海クリップ、内陸戦区は例外として別レイヤー。ラベルはクリップ外で描く。
       const seaEntries = [], inlandEntries = [];
       zones.forEach((z) => {
         const p = geoToPixel(z.lat, z.lon, w, h);
         const r = Math.max(14, z.radiusNm * pxPerNmLayer);
-        if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+        // 画面外海域も署名に含める（パン/ピンチで署名が変わって場を作り直さないため。
+        // 場への加算側で画面外の源は切り捨てられる）
         let friend = 0, enemy = 0;
         seaFleets.filter((f) => f.strategicZoneId === z.id).forEach((f) => {
           const power = (f.ships || []).filter((sh) => !sh.sunk).length;
@@ -1318,50 +1771,106 @@
         const entry = { z, p, r, ratio, inland: INLAND_ZONE_IDS.has(z.id) };
         (entry.inland ? inlandEntries : seaEntries).push(entry);
       });
-      const drawSeaEntry = ({ p, r, ratio, inland }) => {
-        const col = ratio >= 0.65 ? 'rgba(59,130,246,' : ratio <= 0.35 ? 'rgba(239,68,68,' : 'rgba(245,158,11,';
-        const alpha = (0.08 + Math.abs(ratio - 0.5) * 0.35) * (inland ? 0.45 : 1);
-        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = col + alpha.toFixed(2) + ')'; ctx.fill();
-        ctx.strokeStyle = col + '0.55)'; ctx.lineWidth = 1.1; ctx.setLineDash([7, 4]); ctx.stroke(); ctx.setLineDash([]);
+      const seaField = (entries, key, clipFn) => {
+        if (!entries.length) return;
+        const sources = entries.map(({ z, p, r, ratio, inland }) => {
+          const mul = inland ? 0.45 : 1;
+          return { x: p.x, y: p.y, lat: z.lat, r: r * 1.08, w: [(ratio - 0.5) * 2 * mul, mul] };
+        });
+        const sig = [playerSide, eraYear, eraMonth,
+          entries.map((e) => `${e.z.id}:${e.ratio.toFixed(3)}`).join(',')].join('|');
+        drawFieldLayer(env, key, sig, (gw, gh, cell) => {
+          const [signedF, weightF] = accumulateField(sources, 2, gw, gh, cell);
+          const signed = new Float32Array(gw * gh);
+          const canvas = rasterizeField(gw, gh, (idx) => {
+            const cover = Math.min(1, weightF[idx] / 0.35);
+            if (weightF[idx] <= 0.02) { signed[idx] = 0; return null; } // 色は海域の名目半径付近で切る
+            const v = Math.max(-1, Math.min(1, signedF[idx] / Math.max(weightF[idx], 0.35)));
+            signed[idx] = v;
+            const rgb = v >= 0 ? DIPLOMATIC_PALETTE.self : DIPLOMATIC_PALETTE.enemy;
+            const alpha = cover * Math.pow(Math.abs(v), 0.6) * 0.62 * 255;
+            return [rgb[0], rgb[1], rgb[2], alpha];
+          });
+          if (!canvas) return null;
+          // 拮抗線（優勢が入れ替わる境目）だけ白破線で引く。海域ごとの円の縁は出さない
+          return { canvas, contours: [{ stroke: 'rgba(240,246,252,0.9)', dash: [7, 5], width: 1.3,
+            segments: contourSegments(signed, gw, gh, 0, weightF, 0.12, null, cell) }] };
+        }, () => {
+          ctx.save(); if (clipFn) clipFn();
+          entries.forEach(({ p, r, ratio, inland }) => {
+            const rgb = ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
+            const alpha = (0.08 + Math.abs(ratio - 0.5) * 0.35) * (inland ? 0.45 : 1);
+            ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${rgb.join(',')},${alpha.toFixed(2)})`; ctx.fill();
+            ctx.strokeStyle = `rgba(${rgb.join(',')},0.55)`; ctx.lineWidth = 1.1; ctx.setLineDash([7, 4]); ctx.stroke(); ctx.setLineDash([]);
+          });
+          ctx.restore();
+        }, clipFn);
       };
-      if (seaEntries.length) { ctx.save(); clipToSea(ctx, w, h); seaEntries.forEach(drawSeaEntry); ctx.restore(); }
-      inlandEntries.forEach(drawSeaEntry);
+      seaField(seaEntries, 'seaControl', () => clipToSea(ctx, w, h));
+      seaField(inlandEntries, 'seaControlInland', () => clipToLand(ctx, w, h)); // 内陸戦区は陸地だけに塗り、海の制海色と重ねない
       if (lodAlpha(s, 4) > 0.01) [...seaEntries, ...inlandEntries].forEach(({ p, r, ratio, inland }) => {
+        if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
         const label = inland
           ? (ratio >= 0.65 ? '優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗')
           : (ratio >= 0.65 ? '制海優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗');
-        const col = ratio >= 0.65 ? 'rgba(59,130,246,' : ratio <= 0.35 ? 'rgba(239,68,68,' : 'rgba(245,158,11,';
-        ctx.font = 'bold 8.5px sans-serif'; ctx.fillStyle = col + (0.95 * lodAlpha(s, 4)).toFixed(3) + ')';
+        const rgb = ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
+        ctx.font = 'bold 8.5px sans-serif';
         const lx = p.x - ctx.measureText(label).width / 2;
-        if (tryPlaceLabel(ctx, label, lx, p.y - r + 12, ctx.font, w, h, occupied, 11, 2, 8)) fillHaloText(ctx, label, lx, p.y - r + 12, ctx.fillStyle);
+        if (tryPlaceLabel(ctx, label, lx, p.y - r + 12, ctx.font, w, h, occupied, 11, 2, 8)) {
+          fillHaloText(ctx, label, lx, p.y - r + 12, `rgba(${rgb.join(',')},${(0.95 * lodAlpha(s, 4)).toFixed(3)})`);
+        }
       });
     }
 
     if (layers.recon) {
-      ctx.save();
-      // 可視判定は対象艦隊の所有者毎に交戦半径が変わる。平時半径を濃く、交戦相手への拡大分を薄い外輪で描き過大表示を防ぐ
+      // 可視判定は対象艦隊の所有者毎に交戦半径が変わる。平時半径を濃い面で、
+      // 交戦相手にだけ届く拡大分を外側の薄い帯として別レイヤーで描き過大表示を防ぐ。
+      // 索敵圏は「覆えているかどうか」が情報そのものなので、単独源の輪郭が
+      // 実際の索敵半径に一致するよう閾値を校正した（核半径1.08倍・閾値0.02）。
+      // 情報公開範囲は従来どおり自軍＋同盟分のみ。
       const anyWar = bases.some((b) => logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth));
-      const drawReconCircle = (p, rNm, alpha) => {
-        if (p.x + rNm * pxPerNmLayer < -20 || p.x - rNm * pxPerNmLayer > w + 20 || p.y + rNm * pxPerNmLayer < -20 || p.y - rNm * pxPerNmLayer > h + 20) return;
-        ctx.beginPath(); ctx.arc(p.x, p.y, rNm * pxPerNmLayer, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(250,204,21,${alpha * 0.13})`; ctx.fill();
-        ctx.strokeStyle = `rgba(250,204,21,${alpha})`; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
+      const reconSources = (war) => {
+        const list = [];
+        bases.forEach((b) => {
+          if (!(b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide))) return;
+          const rNm = Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * (war ? RECON_RANGE.baseBonusWar : RECON_RANGE.baseBonusPeace));
+          const p = geoToPixel(b.lat, b.lon, w, h);
+          list.push({ id: b.id, x: p.x, y: p.y, rNm, lat: b.lat, lon: b.lon });
+        });
+        allFleets.filter((f) => (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)) && (f.ships || []).some((sh) => !sh.sunk)).forEach((f) => { // 停泊艦隊も実判定では索敵源
+          const p = geoToPixel(f.lat, f.lon, w, h);
+          list.push({ id: f.id, x: p.x, y: p.y, rNm: war ? RECON_RANGE.fleetWar : RECON_RANGE.fleetPeace, lat: f.lat, lon: f.lon });
+        });
+        return list;
       };
-      bases.forEach((b) => {
-        if (!(b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide))) return;
-        const p = geoToPixel(b.lat, b.lon, w, h);
-        if (anyWar) drawReconCircle(p, Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * RECON_RANGE.baseBonusWar), 0.16); // 交戦相手のみ届く外輪
-        drawReconCircle(p, Math.max(RECON_RANGE.baseMin, (b.airbaseLv || 1) * RECON_RANGE.baseBonusPeace), 0.35);
-      });
-      seaFleets.filter((f) => f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)).forEach((f) => {
-        const p = geoToPixel(f.lat, f.lon, w, h);
-        if (anyWar) drawReconCircle(p, RECON_RANGE.fleetWar, 0.13);
-        drawReconCircle(p, RECON_RANGE.fleetPeace, 0.28);
-      });
-      ctx.restore();
+      const reconField = (key, list, alphaMul, contourAlpha) => {
+        if (!list.length) return;
+        const sources = list.map((src) => ({ x: src.x, y: src.y, lat: src.lat, r: src.rNm * pxPerNmLayer * 1.08, w: [1] }));
+        const sig = [playerSide, list.map((src) => `${src.id}:${src.rNm}:${src.lat.toFixed(2)},${src.lon.toFixed(2)}`).join(';')].join('|');
+        drawFieldLayer(env, key, sig, (gw, gh, cell) => {
+          const [field] = accumulateField(sources, 1, gw, gh, cell);
+          const THR = 0.02;
+          const canvas = rasterizeField(gw, gh, (idx) => (field[idx] <= THR ? null
+            : [250, 204, 21, (0.07 + 0.20 * Math.min(1, field[idx] / 1.6)) * alphaMul * 255]));
+          if (!canvas) return null;
+          return { canvas, contours: [{ stroke: `rgba(253,224,71,${contourAlpha})`, dash: [2, 5], width: 1.2,
+            segments: contourSegments(field, gw, gh, THR, null, 0, null, cell) }] };
+        }, () => {
+          ctx.save();
+          list.forEach((src) => {
+            const r = src.rNm * pxPerNmLayer;
+            if (src.x + r < -20 || src.x - r > w + 20 || src.y + r < -20 || src.y - r > h + 20) return;
+            ctx.beginPath(); ctx.arc(src.x, src.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(250,204,21,${(0.13 * alphaMul).toFixed(3)})`; ctx.fill();
+            ctx.strokeStyle = `rgba(250,204,21,${contourAlpha})`; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.stroke(); ctx.setLineDash([]);
+          });
+          ctx.restore();
+        }, null);
+      };
+      if (anyWar) reconField('reconWar', reconSources(true), 0.45, 0.35);
+      reconField('recon', reconSources(false), 1, 0.95);
     }
-
 
     // 3.5b 索敵・対潜哨戒の扇形表示（常設命令の設定扇形＋出撃中索敵隊の扇形）
     // 常時は薄く、索敵/航空レイヤーON時と選択中は濃く表示する
@@ -1639,8 +2148,8 @@
     });
     const drawZoneEntry = ({ pos, r, isPending, hasEnemy, hasFriend }) => {
       if (!isPending) { ctx.save(); ctx.globalAlpha *= lodAlpha(s, 2.2); }
-      ctx.strokeStyle = isPending ? '#ef4444' : hasEnemy ? 'rgba(239,68,68,0.22)' : hasFriend ? 'rgba(59,130,246,0.20)' : 'rgba(64,126,178,0.10)';
-      ctx.fillStyle = isPending ? 'rgba(239,68,68,0.14)' : 'transparent';
+      ctx.strokeStyle = isPending ? paletteHex(DIPLOMATIC_PALETTE.enemy) : hasEnemy ? 'rgba(235,125,45,0.22)' : hasFriend ? 'rgba(56,150,215,0.20)' : 'rgba(64,126,178,0.10)';
+      ctx.fillStyle = isPending ? 'rgba(235,125,45,0.14)' : 'transparent';
       ctx.lineWidth = isPending ? 2.0 : 0.9; ctx.setLineDash(isPending ? [4, 3] : [3, 4]);
       ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
       if (!isPending) ctx.restore();
@@ -2277,10 +2786,11 @@
       return;
     }
     const dx = view.offsetX - (bgCache?.offsetX ?? 0), dy = view.offsetY - (bgCache?.offsetY ?? 0);
-    // 静的層の入力は倍率・画面サイズ・DPRと海岸線データだけ（月・情報レイヤーは動的層）。
+    // 静的層の入力は倍率・画面サイズ・DPR・海岸線データと月（季節表現。情報レイヤーは動的層）。
     // 海岸線が差し替わった場合に古い絵を持ち越さないよう、データ同一性も鍵に含める
     const sameFrame = bgCache && bgCache.w === w && bgCache.h === h
-      && bgCache.dpr === dpr && bgCache.coast === global.SolomonCoastline;
+      && bgCache.dpr === dpr && bgCache.coast === global.SolomonCoastline
+      && bgCache.eraMonth === env.eraMonth; // 季節表現（雪線・植生・結氷）は月で変わる（第4段階4b）
     const reusable = sameFrame && bgCache.scale === view.scale
       && Math.abs(dx) <= BG_PAD && Math.abs(dy) <= BG_PAD;
     if (reusable) {
@@ -2328,7 +2838,7 @@
       }
       // 描き終えてから差し替える（途中で失敗した半端な絵を再利用しない）
       if (bgRebuildTimer) { clearTimeout(bgRebuildTimer); bgRebuildTimer = null; }
-      bgCache = { canvas, w, h, scale: view.scale, dpr, coast: global.SolomonCoastline, offsetX: view.offsetX, offsetY: view.offsetY };
+      bgCache = { canvas, w, h, scale: view.scale, dpr, coast: global.SolomonCoastline, eraMonth: env.eraMonth, offsetX: view.offsetX, offsetY: view.offsetY };
       bgCacheStats.builds++;
     }
     // 配置位置と寸法をデバイスピクセル格子へ寄せ、等倍転写の再標本化ぼけを防ぐ（ずれは0.5px未満）
@@ -2369,7 +2879,7 @@
     const env = { ctx, w, h, state, logi, world, bases, allFleets, zones, railways, autoConvoys, landConvoys,
       aidRoutes, aidDefs, playerSide, eraYear, eraMonth, selType, selId, s, visibleFleets, seaFleets, curTurn,
       dockedCountByBase, maxVisibleTier, occupied, deferredLabels, anim, animT, animPos, layers, pxPerNmLayer,
-      baseMap, seaLinkPending: false };
+      baseMap, seaLinkPending: false, weatherAnim: state?.weatherAnim !== false, weatherTime: state?.weatherTime || 0 };
     Object.assign(env, makeLinkHelpers(env));
     drawBackground(env);
     drawGridLabels(env);
@@ -2428,6 +2938,6 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
     lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints };
 })(window);
