@@ -593,6 +593,54 @@ try {
       && sendaiBurning.includes("this.src='assets/weapon-art/ship/sendai_cl.svg?v=")
       && sendaiBurning.includes('ship-detail-art-fallback')
       && !sendaiCatalog.includes('<img') && sendaiCatalog.includes('<svg'));
+    // 川内型監査回帰: 艦名検索・年代/種別フィルタ・選択描画で到達でき、
+    // URLは通常絵・火災絵とも内容ハッシュちょうどで終わる。隣接艦級
+    // （長良型・天龍型・夕張型）の詳細自体にも画像は出ず、球磨型は
+    // 自前の絵のみ。図鑑の読み込み失敗時は隠したSVGへ戻し、艦艇詳細は
+    // 火災絵→通常絵→SVGの二段フォールバック、通常絵は直接SVGへ戻す。
+    // 種別違い・不正variant・大文字キーでも登録絵を引けない。
+    const sendaiRender = enc.renderHtml({ query: '川内型軽巡', selected: 'ship:sendai_cl' });
+    const sendaiNeighborHtml = ['nagara_cl', 'tenryu_cl', 'yubari_cl']
+      .map((k) => enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === k)));
+    const sendaiKumaHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'kuma_cl'));
+    check('川内型監査: 艦名検索・選択描画・正確なハッシュURL・隣接詳細と二段フォールバック',
+      enc.filterEntries({ query: '神通' }).some((e) => e.key === 'sendai_cl')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: 'CL', yearBand: '1935' })
+        .some((e) => e.key === 'sendai_cl')
+      && (sendaiRender.match(/<img/g) || []).length === 1
+      && sendaiRender.indexOf('<img') > sendaiRender.indexOf('id="enc-detail"')
+      && manifest.path('ship', 'sendai_cl', false)
+        === `assets/weapon-art/ship/sendai_cl.svg?v=${manifest.ship.sendai_cl[2]}`
+      && manifest.path('ship', 'sendai_cl', true)
+        === `assets/weapon-art/ship/sendai_cl_fire.svg?v=${manifest.shipFire.sendai_cl[2]}`
+      && manifest.path('ship', 'sendai_cl', 'normal') === manifest.path('ship', 'sendai_cl', false)
+      && manifest.path('ship', 'sendai_cl', 'fire') === manifest.path('ship', 'sendai_cl', true)
+      && /^[0-9a-f]{8}$/.test(manifest.ship.sendai_cl[2])
+      && /^[0-9a-f]{8}$/.test(manifest.shipFire.sendai_cl[2])
+      && manifest.ship.sendai_cl[2] !== manifest.shipFire.sendai_cl[2]
+      && sendaiHtml.includes(`src="${manifest.path('ship', 'sendai_cl', false)}"`)
+      && sendaiNeighborHtml.every((html) => !html.includes('<img')
+        && !html.includes('sendai_cl'))
+      && sendaiKumaHtml.includes('src="assets/weapon-art/ship/kuma_cl.svg?v=')
+      && !sendaiKumaHtml.includes('sendai_cl')
+      && sendaiHtml.includes("onerror=\"var p=this.parentNode;p.style.display='none';"
+        + "var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))"
+        + "n.style.display='block';\"")
+      && sendaiHtml.includes('onload="if(!this.naturalWidth)this.onerror();"')
+      && sendaiHtml.includes('class="enc-art enc-art-fallback" style="display:none"')
+      && sendaiHtml.indexOf('enc-art-caption') < sendaiHtml.indexOf('class="enc-lead"')
+      && sendaiBurning.includes('alt="川内型軽巡のイラスト（火災・大破）"')
+      && sendaiBurning.includes(`this.src='${manifest.path('ship', 'sendai_cl', false)}'`)
+      && sendaiBurning.includes("c.classList.contains('enc-art-caption')")
+      && !sendaiCalm.includes('dataset.artFallback')
+      && sendaiCalm.includes('ship-detail-art-fallback')
+      && manifest.path('ship', 'sendai_cl', 'submerged') === null
+      && manifest.size('ship', 'sendai_cl', 'submerged') === null
+      && manifest.path('air', 'sendai_cl', false) === null
+      && manifest.path('ground', 'sendai_cl', false) === null
+      && manifest.path('ship', 'sendai_cl', 'bogus') === null
+      && manifest.size('ship', 'sendai_cl', 'bogus') === null
+      && manifest.path('ship', 'SENDAI_CL', false) === null);
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -630,6 +678,63 @@ try {
       && JSON.stringify(manifest.size('air', 'a2n_90', false)) === '[1280,720]'
       && manifest.path('air', 'a5m_96', false) === null
       && !airHtml.includes('<img'));
+    // 九一式戦闘機登録: 図鑑は通常絵のみ、火災絵なし、九二式・九五式へ漏れない
+    const type91Entry = all.find((e) => e.kind === 'air' && e.key === 'type91_fighter');
+    const type91Html = enc.detailHtml(type91Entry);
+    check('兵器イラスト: 九一式戦闘機は図鑑で通常絵のみ・隣接機種へ漏れない',
+      all.filter((e) => e.key === 'type91_fighter').length === 1
+      && enc.filterEntries({ query: '九一式戦闘機' })
+        .some((e) => e.key === 'type91_fighter')
+      && enc.filterEntries({ kind: 'air', owner: 'JP', category: type91Entry.category })
+        .some((e) => e.key === 'type91_fighter')
+      && type91Html.includes('src="assets/weapon-art/air/type91_fighter.svg?v=')
+      && !type91Html.includes('type91_fighter_fire.svg')
+      && !type91Html.includes('a2n_90.svg')
+      && type91Html.includes('九一式戦闘機')
+      && type91Html.includes('width="1280" height="720"')
+      && type91Html.includes('class="enc-art enc-art-air"')
+      && type91Html.includes('alt="九一式戦闘機のイラスト"')
+      && type91Html.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && type91Html.includes('onerror=')
+      && (type91Html.match(/<img/g) || []).length === 1
+      && manifest.path('air', 'type91_fighter', false)
+        .startsWith('assets/weapon-art/air/type91_fighter.svg?v=')
+      && manifest.path('air', 'type91_fighter', true) === null
+      && manifest.path('air', 'type91_fighter', 'submerged') === null
+      && JSON.stringify(manifest.size('air', 'type91_fighter', false)) === '[1280,720]'
+      && manifest.air.type91_fighter[2] !== manifest.air.a2n_90[2]
+      && manifest.path('air', 'type92_fighter', false) === null
+      && manifest.path('air', 'ki10_95', false) === null);
+    // 九一式監査回帰: 短縮名検索と選択描画で到達でき、URLは内容ハッシュ
+    // ちょうどで終わる。隣接機種の詳細自体にも画像は出ず、航空機の
+    // 読み込み失敗時は注記を含む枠だけを隠して本文（enc-lead）を残す。
+    // 種別違い・不正variant・大文字キーでも登録絵を引けない。
+    const type91Render = enc.renderHtml({ query: '九一式戦闘機', selected: 'air:type91_fighter' });
+    const type91NeighborHtml = ['type92_fighter', 'ki10_95', 'a4n_95']
+      .map((k) => enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === k)));
+    check('九一式監査: 短縮名検索・選択描画・正確なハッシュURL・隣接詳細と失敗時表示',
+      enc.filterEntries({ query: '九一戦' }).some((e) => e.key === 'type91_fighter')
+      && enc.filterEntries({ kind: 'air', owner: 'JP', category: 'fighter', yearBand: '1935' })
+        .some((e) => e.key === 'type91_fighter')
+      && (type91Render.match(/<img/g) || []).length === 1
+      && type91Render.indexOf('<img') > type91Render.indexOf('id="enc-detail"')
+      && manifest.path('air', 'type91_fighter', false)
+        === `assets/weapon-art/air/type91_fighter.svg?v=${manifest.air.type91_fighter[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.air.type91_fighter[2])
+      && type91Html.includes(`src="${manifest.path('air', 'type91_fighter', false)}"`)
+      && type91NeighborHtml.every((html) => !html.includes('<img')
+        && !html.includes('type91_fighter'))
+      && type91Html.includes("onerror=\"var p=this.parentNode;p.style.display='none';"
+        + "var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))"
+        + "n.style.display='block';\"")
+      && type91Html.includes('onload="if(!this.naturalWidth)this.onerror();"')
+      && !type91Html.includes('class="enc-art enc-art-fallback"')
+      && type91Html.indexOf('enc-art-caption') < type91Html.indexOf('class="enc-lead"')
+      && manifest.path('ship', 'type91_fighter', false) === null
+      && manifest.path('ground', 'type91_fighter', false) === null
+      && manifest.path('air', 'type91_fighter', 'bogus') === null
+      && manifest.size('air', 'type91_fighter', 'bogus') === null
+      && manifest.path('air', 'TYPE91_FIGHTER', false) === null);
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
       a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
@@ -829,7 +934,7 @@ try {
       Object.keys(manifest.ship).length === 17
       && Object.keys(manifest.shipFire).length === 16
       && Object.keys(manifest.shipSubmerged).length === 1
-      && Object.keys(manifest.air).length === 1
+      && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 5
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
