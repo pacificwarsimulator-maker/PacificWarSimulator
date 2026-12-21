@@ -188,9 +188,10 @@
         if (!Array.isArray(b.routes)) b.routes = [];
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
-        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, waypoints: [...(rt.waypoints || [])] }); });
+        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, kind: rt.kind || 'sea', waypoints: (rt.waypoints || []).map((w) => [...w]) }); });
         if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur', 'tangshan', 'yumen', 'baoshan', 'hanzhong', 'alice_springs'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
-        if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2; // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
+        if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2;
+        if (b.id === 'khabarovsk' && (b.portLv || 0) < 1) b.portLv = 1; // アムール川河川港化（2026-12-22） // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
       }
 
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {

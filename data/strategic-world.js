@@ -184,7 +184,7 @@
     ['harbin', 'ハルビン（北満鉄道ハブ・穀倉）', 'ハルビン', 'MAN', 45.75, 126.65, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [110, 130, 300, 210, 160], [], { militaryFactory: 1, civilianFactory: 2 }],
     ['botanko', '牡丹江（東満国境要塞・林産）', '牡丹江', 'MAN', 44.58, 129.60, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [85, 115, 180, 170, 130], [], { civilianFactory: 1 }],
     ['vladivostok', 'ウラジオストク（太平洋艦隊司令部・要塞）', 'ウラジオストク', 'SU', 43.12, 131.89, 'zone_sea_of_japan', 1, 'major_island', 'airfield', 3, 4, true, [150, 190, 230, 210, 170], ['seishin', 'maizuru', 'petropavlovsk'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2, cementPlant: 1 }],
-    ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 0, false, [130, 180, 240, 220, 180], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
+    ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道・アムール川河川港）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 1, false, [130, 180, 240, 220, 180], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
     ['chita', 'チタ（ザバイカル軍管区・シベリア鉄道）', 'チタ', 'SU', 52.03, 113.50, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [110, 150, 220, 210, 160], [], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['petropavlovsk', 'ペトロパブロフスク（カムチャツカ軍港）', 'ペトロパブロフスク', 'SU', 53.02, 158.65, 'zone_kurils', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 180, 180, 110], ['vladivostok', 'paramushiro'], { civilianFactory: 1 }],
     ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
@@ -691,8 +691,8 @@
   const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7 };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => {
     const gauge = /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
-      : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道/.test(name) ? 'narrow'
-      : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ジャワ縦貫|南ジャワ線|ルソン|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
+      : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道|ジャワ縦貫|南ジャワ線|ルソン/.test(name) ? 'narrow' // ジャワ・ルソンは1067mm狭軌（2026-12-22軌間監査でメートル軌から是正）
+      : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
     const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
     const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
     const baseCapacity = /南潯鉄道/.test(name) ? 280 // 南潯は短距離支線で幹線並み495は過大（監査是正）
@@ -719,6 +719,60 @@
       doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
       via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] };
   });
+
+  // === 海路辺の種別化（2026-12-22 海路データ是正一括） ===
+  // routes の各辺は kind を持つ。既定 'sea'（通常海路）、'river'（河川航路:
+  // 河川ポリライン via を持ち、補給・封鎖グラフ専用で海洋艦隊の入港・定期輸送の
+  // 対象外）、'ferry'（連絡船級の短距離辺で陸路並行）。保存 nm は実経路長を
+  // tools/build-sea-route-nm.js で事前計算し data/sea-route-nm.js へ焼き込む
+  // （ゲート・アプローチ・辺定義を変えたら再生成すること）。
+  // 回航辺の削除基準: 経路長/直線が4倍超で陸路並行があり、直線20nm以上
+  // （連絡船級の微小直線は除く）。該当は大阪—舞鶴のみで陸路へ一本化した。
+  // 武漢—重慶直行とメダン—ペカンバル直行は河川辺の連鎖へ置換して削除した。
+  const SEA_ROUTE_DELETED = new Set(['maizuru|osaka', 'chongqing|wuhan', 'medan|pekanbaru']);
+  const SEA_ROUTE_FERRY = new Set([
+    'tokyo|yokosuka', 'hiroshima|kure', 'kobe|osaka', 'moji|ube', 'kitakyushu|moji',
+    'aomori|ominato', 'hakodate|muroran', 'rajin|seishin', 'andong|sinuiju',
+    'aomori|hakodate', 'kumamoto|nagasaki', 'bougainville|buin'
+  ]);
+  // 河川辺: [from, to, via]。via は geo-data.js の河川流路から該当区間を写したもの。
+  // 海路辺ゼロだった河川港9港（九江・襄陽・佳木斯・ブラゴヴェシチェンスク・黒河・
+  // マンダレー・プノンペン・イェナンジャウン・カレワ）を河口・下流港へ接続する。
+  const RIVER_ROUTE_EDGES = [
+    // 長江・漢江
+    ['shanghai', 'nanjing', [[31.55, 121.55], [31.98, 120.86], [32.05, 120.30], [32.20, 119.43]]],
+    ['nanjing', 'jiujiang', [[31.35, 118.43], [30.53, 117.06], [29.72, 116.22]]],
+    ['jiujiang', 'wuhan', [[30.22, 115.05]]],
+    ['wuhan', 'yichang', [[30.05, 113.75], [29.37, 113.13], [29.85, 112.85], [30.35, 112.25]]],
+    ['yichang', 'chongqing', [[30.95, 109.9], [30.82, 108.42], [30.05, 107.6], [29.72, 107.39]]],
+    ['xiangyang', 'wuhan', [[31.35, 113.15], [30.85, 113.85]]],
+    // メコン川
+    ['saigon', 'phnom_penh', [[10.35, 105.85], [11.56, 104.93]]],
+    // イラワジ川・チンドウィン川
+    ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]]],
+    ['yenangyaung', 'mandalay', [[21.33, 95.08]]],
+    ['mandalay', 'kalewa', [[21.45, 95.18], [22.11, 95.13], [23.25, 94.95]]],
+    // アムール川・松花江
+    ['heihe', 'blagoveshchensk', []],
+    ['blagoveshchensk', 'khabarovsk', [[48.87, 130.38], [47.65, 132.55], [48.36, 134.30]]],
+    ['jiamusi', 'khabarovsk', [[47.35, 131.75], [47.65, 132.55], [48.36, 134.30]]],
+    ['komsomolsk', 'khabarovsk', [[49.55, 136.65]]],
+    ['komsomolsk', 'nikolaevsk', [[52.05, 138.85], [53.14, 140.73]]],
+    // シアク川（ペカンバルは河川港。河口からマラッカ海峡経由でシンガポールへ）
+    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]]]
+  ];
+  const seaRouteKeyOf = (a, b) => [a, b].sort().join('|');
+  const riverRouteViaOf = (a, b) => {
+    const e = RIVER_ROUTE_EDGES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    if (!e) return null;
+    return e[0] === a ? e[2].map((p) => p.slice()) : e[2].slice().reverse().map((p) => p.slice());
+  };
+  const seaRouteKindOf = (a, b) => {
+    const key = seaRouteKeyOf(a, b);
+    if (RIVER_ROUTE_EDGES.some(([x, y]) => seaRouteKeyOf(x, y) === key)) return 'river';
+    if (SEA_ROUTE_FERRY.has(key)) return 'ferry';
+    return 'sea';
+  };
 
   // === 援蒋ルート定義（戦況に応じた新設・遮断・諜報探知システム） ===
   const AID_CHIANG_ROUTES = [
@@ -1843,15 +1897,20 @@
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon'].includes(id), ...stock,
+        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
         airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},initialGarrison:true,operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },
         population: (is1935 ? POPULATION_1935[id] : POPULATION_1935[id] ? Math.round(POPULATION_1935[id] * 1.1) : 0) || 0,
-        routes: (routeIds || []).map((toId) => {
+        routes: (routeIds || []).filter((toId) => !SEA_ROUTE_DELETED.has(seaRouteKeyOf(id, toId))).map((toId) => {
           const d = rowMap.get(toId);
-          return { to: toId, waypoints: [], nm: (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
+          const kind = seaRouteKindOf(id, toId);
+          // nm は実経路長の焼き込み表（data/sea-route-nm.js）。表に無い辺は直線距離へ
+          // フォールバックする（表の再生成漏れをスモークで検出する）
+          const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(id, toId)];
+          return { to: toId, kind, waypoints: kind === 'river' ? (riverRouteViaOf(id, toId) || []) : [],
+            nm: typeof baked === 'number' ? baked : (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
         }),
         landRoutes
       };
@@ -1865,8 +1924,21 @@
     createdBases.forEach((b) => { b.routes = (b.portLv || 0) > 0 ? (b.routes || []).filter((r) => (byId.get(r.to)?.portLv || 0) > 0) : []; });
     createdBases.forEach((b) => (b.routes || []).forEach((r) => {
       const peer = byId.get(r.to);
-      if (peer && !peer.routes.some((x) => x.to === b.id)) peer.routes.push({ to: b.id, waypoints: [], nm: r.nm });
+      if (peer && !peer.routes.some((x) => x.to === b.id)) {
+        peer.routes.push({ to: b.id, kind: r.kind || 'sea',
+          waypoints: r.kind === 'river' ? (riverRouteViaOf(peer.id, b.id) || []) : [], nm: r.nm });
+      }
     }));
+    // 河川辺のうち拠点行の routes に無いものを補う（海路辺ゼロの河川港の接続）
+    RIVER_ROUTE_EDGES.forEach(([x, y]) => {
+      const a = byId.get(x), b = byId.get(y);
+      if (!a || !b || (a.portLv || 0) <= 0 || (b.portLv || 0) <= 0) return;
+      const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(x, y)];
+      const nm = typeof baked === 'number' ? baked
+        : (logi?.calcNauticalMiles ? Math.round(logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon)) : 600);
+      if (!a.routes.some((r) => r.to === y)) a.routes.push({ to: y, kind: 'river', waypoints: riverRouteViaOf(x, y) || [], nm });
+      if (!b.routes.some((r) => r.to === x)) b.routes.push({ to: x, kind: 'river', waypoints: riverRouteViaOf(y, x) || [], nm });
+    });
     return createdBases;
   }
 
@@ -2162,7 +2234,7 @@
     RESOURCE_CATEGORIES, RESOURCE_TYPES,
     INDUSTRIAL_FACILITY_TYPES, POTENTIAL_MAJOR_DEPOSITS, REFINING_RECIPES,
     STRATEGIC_SCENARIOS, STRATEGIC_FACTION_PROFILES, TRADE_EXPORT_CAPACITY, TRADE_PRICES, INITIAL_DIPLOMACY,
-    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, BASE_PRODUCTION_BALANCE, PRIMARY_PRODUCTION_RATES, primaryProductionOf, buildMaxStockOf, AID_CHIANG_ROUTES, createInitialAidRouteStates,
+    STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, RIVER_ROUTE_EDGES, SEA_ROUTE_FERRY, SEA_ROUTE_DELETED, seaRouteKindOf, BASE_PRODUCTION_BALANCE, PRIMARY_PRODUCTION_RATES, primaryProductionOf, buildMaxStockOf, AID_CHIANG_ROUTES, createInitialAidRouteStates,
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,

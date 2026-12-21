@@ -611,7 +611,14 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
        const facQueueHtml = (baseFacQueue.length || hiddenFacQueueCount)? `<div style="margin-top:3px;font-size:9.5px;color:#fde68a;">[工事中] ${baseFacQueue.map((q) => `${q.label}(残${q.daysLeft}日)${q.kind==='unitFormation'&&q.owner===playerSide&&b.owner===playerSide?` <button type="button" class="chip warn" data-cancel-formation="${q.id}" title="編成を取消します（進捗が浅いほど人的資源・熟練工・装備の返還率が高い）">編成取消</button>`:''}${['facility','survey','baseExpansion','railwayConstruction'].includes(q.kind)&&q.owner===playerSide?` <button type="button" class="chip warn" data-cancel-construction="${q.id}" title="工事を取消します（進捗が浅いほど資材・労働力の返還率が高い）">工事取消</button>`:''}` ).join('・')}${hiddenFacQueueCount ? `（他国工事${hiddenFacQueueCount}件が施工枠を占有中・詳細不明）` : ''}</div>` : '';
       const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[b.id];
       const depositHintHtml = dep && !(b.discoveredDepositIds || []).includes(dep.id) ? `<div style="margin-top:3px;font-size:9.5px;color:#5eead4;">[未開発鉱床] <b>${dep.name}</b>（${dep.minYear}年〜試掘可）</div>` : '';
-      const railPeers = (b.landRoutes || []).map((lr) => (strategicState.bases || []).find((x) => x.id === lr.to)?.short).filter(Boolean);
+      const gaugeLabel = { broad: '広軌', standard: '標準軌', metre: 'メートル軌', narrow: '狭軌' };
+      const railPeers = (b.landRoutes || []).map((lr) => {
+        const peer = (strategicState.bases || []).find((x) => x.id === lr.to)?.short;
+        if (!peer) return null;
+        // 鉄道は軌間を接尾表示する（改軌の上書きに追随。公路・水運は付けない）
+        const gauge = strategicState.historical?.railways?.[lr.railwayId]?.gauge || lr.gauge;
+        return lr.kind === 'railway' && gaugeLabel[gauge] ? `${peer}（${gaugeLabel[gauge]}）` : peer;
+      }).filter(Boolean);
       const railStates=(b.landRoutes||[]).map(lr=>({lr,cond:window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100})).filter(x=>x.cond<100);
       const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '') + railStates.map(({lr,cond})=>`<div style="font-size:9.5px;color:${cond<=0?'#94a3b8':'#f87171'};">${cond<=0?'[不通]':'[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）</div>`).join('') + (b.landRoutes||[]).map(lr=>({lr,info:window.SolomonHistorical?.railUsageInfo?.(strategicState,lr.railwayId,b.owner)})).filter(x=>x.info&&x.info.ratio>=0.85).map(({lr,info})=>`<div style="font-size:9.5px;color:#facc15;">[輸送隘路] ${lr.name} 使用${Math.round(info.used)}/${info.capacity}</div>`).join('');
 

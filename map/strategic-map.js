@@ -2254,6 +2254,7 @@
         const cond = state?.historical?.railways?.[rw.id]?.condition ?? global.SolomonHistorical?.railwayCondition?.(state, rw.id) ?? 100;
         const usage = global.SolomonHistorical?.railUsageInfo?.(state, rw, playerSide); const congested = usage && usage.ratio >= 0.85;
         const kind=(state?.historical?.railways?.[rw.id]?.kind||rw.kind);
+        const gauge=(state?.historical?.railways?.[rw.id]?.gauge||rw.gauge); // 軌間（改軌の上書きに追随）
         const isFerry = rw.chokepoint === 'ferry' || /連絡船|渡船|水運/.test(rw.name || ''); // 水運・渡船も水色系破線で公路・鉄道と分ける
         const dbl=(state?.historical?.railways?.[rw.id]?.doubleTrack||rw.doubleTrack);
         // 詳細ズームほど細くし、地理・拠点名を主役に戻す（太さも連続的に変える）
@@ -2278,7 +2279,11 @@
         strokeRoute(mainCol, (dbl?1.9:1.35)*zoomW, cond<50?[5,3]:isFerry?[2,3]:[]);
         if (tieAlpha > 0.01 && cond >= 50 && !isFerry) {
           ctx.save(); ctx.globalAlpha *= tieAlpha;
-          strokeRoute('rgba(254,243,199,0.5)', (dbl?2.8:2.2)*zoomW, dbl?[1.2,5]:[1.2,7.5]);
+          // 枕木ティック間隔で軌間を分ける: 広軌は密で太く、狭軌・メートル軌は細かく
+          const tieDash = dbl ? [1.2, 5]
+            : gauge === 'broad' ? [1.6, 4.5] : gauge === 'metre' ? [1.0, 5.5]
+            : gauge === 'narrow' ? [0.9, 4.0] : [1.2, 7.5];
+          strokeRoute('rgba(254,243,199,0.5)', (dbl?2.8:gauge==='broad'?2.5:2.2)*zoomW, tieDash);
           ctx.restore();
         }
       });
@@ -2330,7 +2335,7 @@
   }
 
   function drawLayerZonesAndSeaLanes(env) {
-    const { ctx, w, h, state, logi, bases, zones, autoConvoys, playerSide, eraYear, eraMonth, s, seaFleets, occupied, deferredLabels, layers, pxPerNmLayer, baseMap, drawSeaLink } = env;
+    const { ctx, w, h, state, logi, bases, zones, autoConvoys, playerSide, eraYear, eraMonth, s, seaFleets, occupied, deferredLabels, layers, pxPerNmLayer, baseMap, drawSeaLink, drawGeoPolyline } = env;
     // 4. 戦略海域ゾーン（表示円は海岸線で海側へクリップ。内陸戦区と交戦発生表示は例外）
     const pendingSet = new Set((state?.pendingEncounters || []).map((e) => e.zoneId));
     const zoneEntries = [];
@@ -2394,6 +2399,11 @@
       ? new Map((global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.edges || [])
         .map((e) => [[e.from, e.to].sort().join('::'), e.pass])) : null;
     const drawnLines = new Set();
+    // 陸路と並行する海路ペア（74ペア）は横ずれして鉄道・公路と重ならないようにする。
+    // 量は定期輸送線の4pxより小さい2.5pxで、鉄道(0)—海路(2.5)—輸送線(4)の3層分離。
+    // 陸側へずれるペアは offsetPolylinePoints の悪化縮小で自動的に寄る。
+    const parallelKeys = new Set();
+    bases.forEach((b) => (b.landRoutes || []).forEach((lr) => parallelKeys.add([b.id, lr.to].sort().join('::'))));
     ctx.save();
     bases.forEach((b) => (b.routes || []).forEach((rt) => {
       const dst = baseMap.get(rt.to); if (!dst) return;
@@ -2405,10 +2415,23 @@
       const blockadeCol = pass == null ? null
         : pass >= 0.85 ? 'rgba(74,222,128,0.55)' : pass >= 0.6 ? 'rgba(250,204,21,0.75)'
         : pass >= 0.35 ? 'rgba(251,146,60,0.85)' : 'rgba(239,68,68,0.9)';
-      withAlpha(ctx, routeAlpha, () => drawSeaLink(b, dst,
-        blockadeCol || (routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)'),
-        blockadeCol ? (pass < 0.35 ? 2.0 : 1.5) : routeTier === 1 ? 1.3 : 0.9,
-        blockadeCol ? (pass < 0.6 ? [3, 3] : []) : routeTier === 1 ? [6, 4] : [3, 4], false));
+      const kind = rt.kind || 'sea';
+      const col = blockadeCol || (kind === 'river' ? 'rgba(56,189,248,0.5)'
+        : kind === 'ferry' ? 'rgba(125,211,252,0.55)'
+        : routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)');
+      const width = blockadeCol ? (pass < 0.35 ? 2.0 : 1.5) : routeTier === 1 ? 1.3 : 0.9;
+      const dash = blockadeCol ? (pass < 0.6 ? [3, 3] : [])
+        : kind === 'river' ? [2, 3] : kind === 'ferry' ? [1.5, 2.5]
+        : routeTier === 1 ? [6, 4] : [3, 4];
+      withAlpha(ctx, routeAlpha, () => {
+        if (kind === 'river') {
+          // 河川辺は河川ポリラインで描く（海路ウェイポイント生成はしない）
+          drawGeoPolyline([[b.lat, b.lon], ...(rt.waypoints || []), [dst.lat, dst.lon]], col, width, dash, {});
+        } else {
+          drawSeaLink(b, dst, col, width, dash, false,
+            parallelKeys.has(key) ? { offsetPx: 2.5 } : {});
+        }
+      });
     }));
 
     if (!layers.supply) autoConvoys.forEach((ac) => { // 補給レイヤーON時はそちらの太線と重複させない
@@ -2416,6 +2439,32 @@
     });
     ctx.setLineDash([]); ctx.restore();
 
+  }
+
+  // 海判定拠点（水際座標の港湾都市21件等）のラベル陸側寄せ（2026-12-22）。
+  // 座標は港湾座標として正しいため動かさず、ラベル候補の優先方位だけ陸側へ寄せる。
+  // 陸側方位は拠点ごとに1回だけ求めてキャッシュする（画面座標系の角度、null=陸上拠点）。
+  const landwardAngleCache = new Map();
+  function landwardLabelAngle(b) {
+    if (!b || !b.id) return null;
+    if (landwardAngleCache.has(b.id)) return landwardAngleCache.get(b.id);
+    let angle = null;
+    const isLand = global.SolomonSeaRoute?.isLand;
+    if (typeof isLand === 'function' && (b.landRoutes || []).length && !isLand(b.lat, b.lon)) {
+      outer:
+      for (let rad = 0.02; rad <= 0.3; rad += 0.02) {
+        for (let k = 0; k < 36; k++) {
+          const t = k / 36 * Math.PI * 2;
+          if (isLand(b.lat + rad * Math.sin(t), b.lon + rad * Math.cos(t))) {
+            angle = Math.atan2(-Math.sin(t), Math.cos(t)); // 緯度上向き→画面y下向きへ反転
+            break outer;
+          }
+        }
+      }
+    }
+    if (landwardAngleCache.size > 600) landwardAngleCache.clear();
+    landwardAngleCache.set(b.id, angle);
+    return angle;
   }
 
   function drawLayerBases(env) {
@@ -2654,9 +2703,11 @@
           [6, pos.y + 3.5], [w - tw - 6, pos.y + 3.5], [clampX, 54], [clampX, h - 34],
           [6, pos.y + radius + 12], [w - tw - 6, pos.y + radius + 12],
           [6, pos.y - radius - 5], [w - tw - 6, pos.y - radius - 5]);
-        // 散らした拠点はグループ重心から外向きの候補を優先し、左寄せ積層を避ける
-        if (typeof node.labelAngle === 'number') {
-          const ox = Math.cos(node.labelAngle), oy = Math.sin(node.labelAngle);
+        // 散らした拠点はグループ重心から外向き、海判定拠点は陸側の候補を優先し、
+        // 左寄せ積層と海上へのラベルはみ出しを避ける
+        const prefAngle = typeof node.labelAngle === 'number' ? node.labelAngle : landwardLabelAngle(b);
+        if (typeof prefAngle === 'number') {
+          const ox = Math.cos(prefAngle), oy = Math.sin(prefAngle);
           const outward = (a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy);
           // 候補列の順序（近い列優先）は保ち、各列内だけ外向き方位で並べ替える
           for (const [from, to] of [[0, 8], [8, 18], [18, labelCands.length - 10]]) {

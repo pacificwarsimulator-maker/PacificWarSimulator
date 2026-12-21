@@ -1961,7 +1961,7 @@ if(!a||!b||a.id===b.id)return;
 const key=[a.id,b.id].sort().join('::')+'|'+kind;
 if(!edgeMap.has(key))edgeMap.set(key,{from:a.id,to:b.id,kind,...extra});};
 uniq.forEach(b=>{
-(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),'sea'));
+(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),r.kind||'sea',{via:r.waypoints||[]})); // 辺種別 sea/river/ferry（2026-12-22海路データ是正）
 (b.landRoutes||[]).forEach(lr=>{
 if((lr.openedYear||0)>(state.eraYear||1935))return;
 addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null});});});
@@ -2002,10 +2002,12 @@ let P=0,E=0;const causes=[];
 // 護衛は陸路には効かせない。
 const landCond=e.kind==='land'
 ?(e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100):null;
-const pressureScale=e.kind==='land'?0.6:1;
-const midLat=(blockadeNum(a.lat)+blockadeNum(b.lat))/2;
+const pressureScale=(e.kind==='land'||e.kind==='river')?0.6:1; // 河川辺は陸路と同様に圧力を抑える
+let midLat=(blockadeNum(a.lat)+blockadeNum(b.lat))/2;
 let midLon=(blockadeNum(a.lon)+blockadeNum(b.lon))/2;
 if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)midLon+=midLon<0?180:-180;
+// 河川辺は直線中点が陸上に出るため、河川ポリラインの中点で近傍圧力を測る
+if(e.kind==='river'&&Array.isArray(e.via)&&e.via.length){const m=e.via[Math.floor(e.via.length/2)];midLat=blockadeNum(m[0]);midLon=blockadeNum(m[1]);}
 [a,b].forEach(x=>{
 if(enemySet.has(x.owner)){
 const p=bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.portLv)
@@ -2025,7 +2027,7 @@ const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
 if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
 }else if(allySet.has(x.owner)){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
-if(e.kind!=='land')fleetPressure.forEach(f=>{
+if(e.kind==='sea'||e.kind==='ferry')fleetPressure.forEach(f=>{ // 河川辺へ洋上艦隊圧は効かせない
 if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
 const d=blockadeDistNm(midLat,midLon,f.lat,f.lon);
 if(d>=bal.fleetNm)return;
@@ -2038,15 +2040,15 @@ const p=f.strength*mul*fade;
 if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
 }else if(allySet.has(f.owner)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
-if(e.kind!=='land'&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+if((e.kind==='sea'||e.kind==='ferry')&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
 P*=pressureScale;E*=pressureScale;
 e.P=P;e.E=E;
 const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
 e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
 e.cause=causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
-result.edges=edges.filter(e=>e.kind==='sea')
-.map(e=>({from:e.from,to:e.to,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
+result.edges=edges.filter(e=>e.kind!=='land')
+.map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
 const adj=new Map(uniq.map(b=>[b.id,[]]));
 edges.forEach(e=>{adj.get(e.from)?.push(e);adj.get(e.to)?.push(e);});
@@ -2098,7 +2100,7 @@ if(settled[vi])return;
 // 回復しない＝鼠輸送の抽象化が効かなかった）。陸路の敵支配下中継と
 // 中立中継は係数を掛ける（中立は辺圧力に含まれていない）。
 const leave=prev.get(u)?.from===null?1
-:(e.kind==='sea'&&enemySet.has(ub.owner))?1:transitOf(ub);
+:(e.kind!=='land'&&enemySet.has(ub.owner))?1:transitOf(ub);
 const cand=best*leave*e.pass;
 if(cand>distArr[vi]){
 const bottleneckFactor=Math.min(leave,e.pass);

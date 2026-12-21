@@ -2478,7 +2478,8 @@ try {
       `NL=${totalMp('NL')} FR=${totalMp('FR')} TH=${totalMp('TH')}`);
     const mand = byId.get('mandalay');
     check('南方提案: マンダレーは河川港Lv2・海上上陸不可・イラワジ川水運で接続',
-      mand.portLv === 2 && mand.riverPort === true && mand.canLand === false && mand.routes.length === 0
+      mand.portLv === 2 && mand.riverPort === true && mand.canLand === false
+      && mand.routes.every((r) => r.kind === 'river') && mand.routes.some((r) => r.to === 'yenangyaung')
       && mand.landRoutes.some((r) => r.to === 'yenangyaung' && r.name.includes('イラワジ川水運'))
       && byId.get('yenangyaung').landRoutes.some((r) => r.to === 'rangoon'));
     // 第2段階: マンダレー—ラングーン水運はイェナンジャウン経由に分割済み
@@ -2906,9 +2907,10 @@ try {
     && byId.get('akyab').airbaseLv === 1
     && byId.get('clark').airbaseLv === 2 && byId.get('clark').portLv === 0 && byId.get('clark').canLand === false
     && byId.get('phnom_penh').airbaseLv === 1 && !byId.get('songkhla').routes.some((r) => r.to === 'penang'));
-  check('拠点拡充1: プノンペンは河川港（強襲上陸不可・海路なし・陸路でバンコク/サイゴン接続）',
+  check('拠点拡充1: プノンペンは河川港（強襲上陸不可・メコン河川辺でサイゴン接続・陸路でバンコク/サイゴン接続）',
     byId.get('phnom_penh').riverPort === true && byId.get('phnom_penh').canLand === false
-    && byId.get('phnom_penh').routes.length === 0
+    && byId.get('phnom_penh').routes.length === 1 && byId.get('phnom_penh').routes[0].kind === 'river'
+    && byId.get('phnom_penh').routes[0].to === 'saigon'
     && byId.get('phnom_penh').landRoutes.some((r) => r.to === 'bangkok')
     && byId.get('phnom_penh').landRoutes.some((r) => r.to === 'saigon')
     && !byId.get('bangkok').landRoutes.some((r) => r.to === 'saigon'));
@@ -2927,7 +2929,7 @@ try {
     && byId.get('prachuap').landRoutes.some((r) => r.to === 'bangkok') && byId.get('prachuap').landRoutes.some((r) => r.to === 'chumphon')
     && byId.get('chumphon').landRoutes.some((r) => r.to === 'hat_yai')
     && !byId.get('bangkok').landRoutes.some((r) => r.to === 'hat_yai')
-    && byId.get('clark').landRoutes.some((r) => r.to === 'manila' && r.gauge === 'metre')
+    && byId.get('clark').landRoutes.some((r) => r.to === 'manila' && r.gauge === 'narrow')
     && byId.get('clark').landRoutes.some((r) => r.to === 'lingayen')
     && byId.get('lingayen').landRoutes.some((r) => r.to === 'baguio' && r.kind === 'road')
     && !byId.get('manila').landRoutes.some((r) => r.to === 'baguio')
@@ -2966,8 +2968,8 @@ try {
     && restored.historical.railways['bangkok|phnom_penh']?.condition === 52
     && restored.historical.railways['phnom_penh|saigon']?.condition === 52
     && restored.historical.railways['manila|clark']?.condition === 63
-    && restored.historical.railways['manila|clark']?.kind === 'railway' && restored.historical.railways['manila|clark']?.gauge === 'metre'
-    && restored.historical.railways['clark|lingayen']?.kind === 'railway' && restored.historical.railways['clark|lingayen']?.gauge === 'metre'
+    && restored.historical.railways['manila|clark']?.kind === 'railway' && restored.historical.railways['manila|clark']?.gauge === 'narrow'
+    && restored.historical.railways['clark|lingayen']?.kind === 'railway' && restored.historical.railways['clark|lingayen']?.gauge === 'narrow'
     && restored.historical.railways['lingayen|baguio']?.condition === 63
     && !restored.historical.railways['bangkok|hat_yai']
     && !restored.historical.railways['bangkok|saigon']
@@ -3783,11 +3785,12 @@ try {
   check('拠点拡充2: 1935年飛行場（未設営Lv0、スマラン・バリはLv1、アパリは監査でLv0）',
     NEW20B.filter((id) => !['semarang', 'bali'].includes(id)).every((id) => byId.get(id).airbaseLv === 0)
     && ['semarang', 'bali'].every((id) => byId.get(id).airbaseLv === 1));
-  check('拠点拡充2: 河川港（イェナンジャウン・カレワは強襲上陸不可、ペカンバルはシアク川遡航で海路接続・上陸可）',
-    ['yenangyaung', 'kalewa'].every((id) => byId.get(id).riverPort === true && byId.get(id).canLand === false)
-    && byId.get('yenangyaung').routes.length === 0 && byId.get('kalewa').routes.length === 0
-    && byId.get('pekanbaru').canLand === true
-    && byId.get('pekanbaru').routes.some((r) => r.to === 'singapore') && byId.get('pekanbaru').routes.some((r) => r.to === 'medan')
+  check('拠点拡充2: 河川港（イェナンジャウン・カレワ・ペカンバルは強襲上陸不可、河川辺で接続）',
+    ['yenangyaung', 'kalewa', 'pekanbaru'].every((id) => byId.get(id).riverPort === true && byId.get(id).canLand === false)
+    && byId.get('yenangyaung').routes.every((r) => r.kind === 'river')
+    && byId.get('kalewa').routes.some((r) => r.to === 'mandalay' && r.kind === 'river')
+    && byId.get('pekanbaru').routes.some((r) => r.to === 'singapore' && r.kind === 'river')
+    && !byId.get('pekanbaru').routes.some((r) => r.to === 'medan')
     && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'medan' && r.capacity <= 20) && byId.get('pekanbaru').landRoutes.some((r) => r.to === 'batavia' && r.capacity <= 20));
   check('拠点拡充2: 守備は無守備・警備隊規模を明示（自動生成の過大守備なし）',
     ['sarmi_wakde', 'kiriwina', 'green_island', 'emirau', 'vella_lavella', 'abemama', 'peleliu'].every((id) => mp(id) === 0)
@@ -3804,7 +3807,7 @@ try {
   check('拠点拡充2: 陸路接続と旧直通の廃止（カレワ接続・ジャワ/スマトラ分割・水運分割）',
     byId.get('imphal').landRoutes.some((r) => r.to === 'kalewa' && r.kind === 'road' && r.capacity <= 70 && r.chokepoint === 'pass')
     && byId.get('kalewa').landRoutes.some((r) => r.to === 'mandalay' && r.kind === 'road')
-    && byId.get('jakarta').landRoutes.some((r) => r.to === 'semarang' && r.kind === 'railway' && r.gauge === 'metre')
+    && byId.get('jakarta').landRoutes.some((r) => r.to === 'semarang' && r.kind === 'railway' && r.gauge === 'narrow')
     && byId.get('semarang').landRoutes.some((r) => r.to === 'soerabaja' && r.kind === 'railway')
     && !byId.get('jakarta').landRoutes.some((r) => r.to === 'soerabaja')
     && !byId.get('jakarta').routes.some((r) => r.to === 'soerabaja')
@@ -4051,7 +4054,7 @@ try {
       .every((id) => !Object.values(byId.get(id).industry).some((v) => v > 0)));
   check('拠点拡充S1: 実在接続（縦貫鉄道・北寧/津浦・マレー縦貫・アッサム鉄道）と旧直通の廃止',
     byId.get('taipei').landRoutes.some((r) => r.to === 'takao_tw' && r.kind === 'railway' && r.gauge === 'narrow')
-    && byId.get('jakarta').landRoutes.some((r) => r.to === 'bandung' && r.kind === 'railway' && r.gauge === 'metre')
+    && byId.get('jakarta').landRoutes.some((r) => r.to === 'bandung' && r.kind === 'railway' && r.gauge === 'narrow')
     && byId.get('haikou').landRoutes.some((r) => r.to === 'sanya' && r.kind === 'road' && r.capacity <= 70)
     && byId.get('shanhaiguan').landRoutes.some((r) => r.to === 'tangshan') && byId.get('tangshan').landRoutes.some((r) => r.to === 'tianjin') && byId.get('tianjin').landRoutes.some((r) => r.to === 'beiping')
     && byId.get('tianjin').landRoutes.some((r) => r.to === 'jinan')
@@ -4144,7 +4147,7 @@ try {
   check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（331拠点）',
     st.bases.length === 331 && Object.entries(NEW10).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
     && byId.get('xiamen').portLv === 3 && byId.get('xiamen').airbaseLv === 1 && byId.get('xiamen').canLand
-    && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 0
+    && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 2 && byId.get('jiujiang').routes.every((r) => r.kind === 'river')
     && byId.get('lianyungang').portLv === 1 && byId.get('lianyungang').airbaseLv === 0
     && byId.get('tangshan').portLv === 0 && byId.get('tangshan').airbaseLv === 0 && !byId.get('tangshan').canLand && byId.get('tangshan').industry.coalMine === 3 && byId.get('datong').industry.coalMine === 2 && byId.get('taiyuan').industry.coalMine === 4 && !byId.get('beiping').industry.coalMine
     && byId.get('yumen').portLv === 0 && byId.get('yumen').airbaseLv === 0 && !byId.get('yumen').industry.oilField && !byId.get('yumen').industry.refinery
@@ -4922,10 +4925,10 @@ try {
     let L = 0; for (let i = 1; i < pts.length; i++) L += globalThis.SolomonLogistics.calcNauticalMiles(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]); return L; };
   const pairLen = (x, y) => Math.max(seaLen(byId.get(x), byId.get(y)), seaLen(byId.get(y), byId.get(x)));
   const nz = [pairLen('melbourne', 'wellington'), pairLen('auckland', 'christchurch'), pairLen('auckland', 'wellington')];
-  // 監査是正: オークランドはワイテマタ港（東岸）起点。西岸マヌカウ経由の地峡横切りはしないため
-  // ウェリントン約588nm・クライストチャーチ約695nm（東岸回りの実航路＋沖合アプローチ分）が正しい。
+  // 監査是正: オークランドはワイテマタ港（東岸）起点。西岸マヌカウ経由の地峡横切りはしない。
+  // 2026-12-22にハウラキ湾内の経由点列化でウェリントン約682nm・クライストチャーチ約790nm。
   check('地図整理NZ: メルボルン―ウェリントンの大迂回が解消しオークランドは東岸回りになる',
-    nz[0] < 1600 && nz[1] > 600 && nz[1] < 760 && nz[2] > 500 && nz[2] < 650, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
+    nz[0] < 1600 && nz[1] > 600 && nz[1] < 850 && nz[2] > 500 && nz[2] < 720, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
   const ph = [pairLen('legazpi', 'manila'), pairLen('cebu', 'iloilo'), pairLen('cebu', 'manila'), pairLen('lingayen', 'manila')];
   check('地図整理フィリピン: サンベルナルジノ・タニョン経由で実経路が短縮される',
     ph[0] < 470 && ph[1] < 260 && ph[2] < 500 && ph[3] < 260, `lens=${ph.map((v) => Math.round(v)).join(',')}`);
@@ -4947,15 +4950,16 @@ try {
     hasPt(wpOf('hangzhou', 'fuzhou'), 29.95, 121.95)
     && hasPt(wpOf('rangoon', 'penang'), 16.45, 96.32) && hasPt(wpOf('rangoon', 'penang'), 16.0, 96.6)
     && hasPt(wpOf('auckland', 'wellington'), -35.9, 175.2)
-    && wpOf('auckland', 'wellington').every((q) => q[1] > 174.7));
+    // ウェリントン接近時のみ経度174.61まで寄る。オークランド側（緯度-38以北）は東岸沖を保つ
+    && wpOf('auckland', 'wellington').filter((q) => q[0] > -38).every((q) => q[1] > 174.7));
   check('地図整理監査: マニラ逆行スパー解消と内海航路・悪化ペア上限',
     pairLen('legazpi', 'manila') < 390 && pairLen('cebu', 'manila') < 440
     && pairLen('manila', 'davao') < 860 && pairLen('auckland', 'noumea') < 1100
     && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
   check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
     pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
-  check('地図整理: 拠点331・海路438ペア（コロンバンガラ分割後）で旧セーブ往復がv3のまま成立する',
-    st.bases.length === 331 && pairSet.size === 438
+  check('地図整理: 拠点331・海路446ペア（河川辺追加・回航辺削除後）で旧セーブ往復がv3のまま成立する',
+    st.bases.length === 331 && pairSet.size === 446
     && restored.bases.length === 331 && restored.saveFormatVersion === 3,
     `bases=${st.bases.length} pairs=${pairSet.size}`);
 } catch (e) { check('残りゲート4クラスタ地図整理回帰', false, e.stack); }
