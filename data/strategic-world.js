@@ -1133,7 +1133,9 @@
     },
     ground: {
       su_bt5: 1940, su_t26: 1941, type89_iro: 1939, type92_tankette: 1938,
-      type94_tankette: 1940, type95_hago: 1943, type93_armored_car: 1939
+      type94_tankette: 1940, type95_hago: 1943, type93_armored_car: 1939,
+      // 九〇式野砲（通常型）は機動型の本格配備（1942年）後も移行期間を置いて1943年まで生産。
+      type90_field_gun: 1943
     },
     ship: {
       minekaze_dd: 1937, wakatake_dd: 1937, momi_dd: 1937, kamikaze_dd: 1937,
@@ -1145,7 +1147,7 @@
       fuso_bb: 1941, ise_bb: 1941, kongo_bb: 1941, soryu_cv: 1938,
       kaidai_ss: 1938, ro_boat_ss: 1938, l_type_ss: 1938, junseisen1_ss: 1938,
       junseisen2_ss: 1938, kaichu3_ss: 1938, i121_ss: 1938, kaidai6_ss: 1940,
-      jingei_as: 1938, shiretoko_ao: 1938, av_kamikawa: 1939, chidori_tb: 1938,
+      jingei_as: 1938, shiretoko_ao: 1938, av_kamikawa: 1941, chidori_tb: 1938,
       otori_tb: 1940, armored_cruiser: 1936, seta_gunboat: 1938,
       clemson_dd: 1937, wickes_dd: 1937, omaha_cl: 1937, pensacola_ca: 1938,
       northampton_ca: 1938, s_boat_ss: 1938, wyoming_bb: 1938, arkansas_bb: 1938,
@@ -1184,7 +1186,9 @@
     },
     ground: {
       type89_iro: 'type97_chiha', type92_tankette: 'type94_tankette',
-      type94_tankette: 'type97_teke'
+      type94_tankette: 'type97_teke',
+      // 九五式野砲は軽量化した並行型で、九〇式の後継は機動型。
+      type90_field_gun: 'type90_motorized_field_gun'
     },
     ship: {
       minekaze_dd: 'fubuki_dd', wakatake_dd: 'fubuki_dd', momi_dd: 'fubuki_dd',

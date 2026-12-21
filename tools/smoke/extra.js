@@ -14,6 +14,8 @@ try {
     wiki.CATEGORIES.every(([id]) => wiki.ENTRIES.some((e) => e.cat === id)));
   check('wiki: キーワード検索で絞り込める',
     wiki.searchEntries('禁輸').some((e) => e.id === 'embargo')
+    && wiki.searchEntries('イラスト AI').some((e) => e.id === 'catalog'
+      && e.body.some((b) => b.includes('兵器図鑑のイラストはAIで作成したもので')))
     && wiki.searchEntries('存在しない用語xyz').length === 0
     && wiki.searchEntries('', 'tutorial').every((e) => e.cat === 'tutorial'));
   check('wiki監査: 第4段階の読み方（同盟の線種・勢力の模式・内陸・サイクロン）が説明されている',
@@ -45,15 +47,15 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇406・航空機408・陸上装備363の全1177件を収録',
-    all.length === 1177 && byKind('ship') === 406 && byKind('air') === 408 && byKind('ground') === 363,
+  check('兵器図鑑: 艦艇406・航空機408・陸上装備364の全1178件を収録',
+    all.length === 1178 && byKind('ship') === 406 && byKind('air') === 408 && byKind('ground') === 364,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   check('兵器図鑑: 全件に解説とゲームでの働きがある',
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1177件で全キーが実在兵器',
-    epKeys.length === 1177 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1178件で全キーが実在兵器',
+    epKeys.length === 1178 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // エピソード分類の削除（2026-12-21）: 全件にエピソードがあるため
   // 「エピソード有のみ」絞り込みと一覧の「／エピソード有」表示は不要。
@@ -79,7 +81,7 @@ try {
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
     check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（406件）', '航空機（408件）', '陸上装備（363件）'])
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（406件）', '航空機（408件）', '陸上装備（364件）'])
       && allCats.length === 33 && new Set(allCats).size === 33
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
@@ -125,7 +127,7 @@ try {
       allSelect.startsWith('<option value="all"')
       && allSelect.includes('<optgroup label="艦艇（406件）">')
       && allSelect.includes('<optgroup label="航空機（408件）">')
-      && allSelect.includes('<optgroup label="陸上装備（363件）">')
+      && allSelect.includes('<optgroup label="陸上装備（364件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
       && allSelect.indexOf('value="BB"') < allSelect.indexOf('value="fighter"')
       && allSelect.includes('<option value="BB" selected>戦艦</option>')
@@ -150,11 +152,14 @@ try {
     const coastal15Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'jp_15cm_coastal'));
     const type95Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type95_hago'));
     const cn152Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_152mm_coastal'));
+    const type90Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type90_field_gun'));
+    const type95GunHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type95_field_gun'));
+    const type90MotHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type90_motorized_field_gun'));
     const groundNoArtHtml = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
-    check('兵器イラスト: 図鑑詳細は通常絵のみ＋注記、未登録は現行表示へフォールバック',
+    check('兵器イラスト: 図鑑詳細は通常絵のみで注記なし、未登録は現行表示へフォールバック',
       shinshuHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
       && !shinshuHtml.includes('lsv_shinshumaru_fire.svg')
-      && shinshuHtml.includes('イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります')
+      && !shinshuHtml.includes('イラストは姿の一例です')
       && shinshuHtml.includes('enc-art-fallback')
       && !yamatoHtml.includes('<img') && yamatoHtml.includes('<svg')
       && !airHtml.includes('<img')
@@ -177,7 +182,7 @@ try {
       && coastal20Html.includes('四一式20cm単装沿岸砲')
       && !coastal20Html.includes('三年式20cm単装沿岸砲')
       && coastal20Html.includes('width="1280" height="720"')
-      && coastal20Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !coastal20Html.includes('イラストは姿の一例です')
       && !coastal20Html.includes('jp_20cm_coastal_fire.svg')
       && !groundNoArtHtml.includes('<img')
       && manifest.path('ground', 'jp_20cm_coastal', false).startsWith('assets/weapon-art/ground/jp_20cm_coastal.svg?v=')
@@ -188,7 +193,7 @@ try {
       coastal15Html.includes('src="assets/weapon-art/ground/jp_15cm_coastal.svg?v=')
       && coastal15Html.includes('四五式15cm加農砲')
       && coastal15Html.includes('width="1280" height="720"')
-      && coastal15Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !coastal15Html.includes('イラストは姿の一例です')
       && !coastal15Html.includes('jp_15cm_coastal_fire.svg')
       && !groundNoArtHtml.includes('<img')
       && manifest.path('ground', 'jp_15cm_coastal', false).startsWith('assets/weapon-art/ground/jp_15cm_coastal.svg?v=')
@@ -199,7 +204,7 @@ try {
       type95Html.includes('src="assets/weapon-art/ground/type95_hago.svg?v=')
       && type95Html.includes('九五式軽戦車（ハ号）')
       && type95Html.includes('width="1280" height="720"')
-      && type95Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !type95Html.includes('イラストは姿の一例です')
       && !type95Html.includes('type95_hago_fire.svg')
       && (type95Html.match(/<img/g) || []).length === 1
       && manifest.path('ground', 'type95_hago', false).startsWith('assets/weapon-art/ground/type95_hago.svg?v=')
@@ -210,13 +215,28 @@ try {
       cn152Html.includes('src="assets/weapon-art/ground/cn_152mm_coastal.svg?v=')
       && cn152Html.includes('15.2cm沿岸砲（要塞砲）')
       && cn152Html.includes('width="1280" height="720"')
-      && cn152Html.includes('装備・標識の描き方は年代や部隊により異なります')
+      && !cn152Html.includes('イラストは姿の一例です')
       && !cn152Html.includes('cn_152mm_coastal_fire.svg')
       && (cn152Html.match(/<img/g) || []).length === 1
       && manifest.path('ground', 'cn_152mm_coastal', false).startsWith('assets/weapon-art/ground/cn_152mm_coastal.svg?v=')
       && manifest.path('ground', 'cn_152mm_coastal', true) === null
       && JSON.stringify(manifest.size('ground', 'cn_152mm_coastal', false)) === '[1280,720]'
       && manifest.size('ground', 'cn_152mm_coastal', true) === null);
+    check('兵器イラスト: 九〇式野砲は図鑑詳細に通常絵のみ表示',
+      type90Html.includes('src="assets/weapon-art/ground/type90_field_gun.svg?v=')
+      && type90Html.includes('九〇式野砲')
+      && type90Html.includes('width="1280" height="720"')
+      && !type90Html.includes('イラストは姿の一例です')
+      && !type90Html.includes('type90_field_gun_fire.svg')
+      && (type90Html.match(/<img/g) || []).length === 1
+      && !type95GunHtml.includes('<img')
+      && manifest.path('ground', 'type90_field_gun', false).startsWith('assets/weapon-art/ground/type90_field_gun.svg?v=')
+      && manifest.path('ground', 'type90_field_gun', true) === null
+      && manifest.path('ground', 'type95_field_gun', false) === null
+      && JSON.stringify(manifest.size('ground', 'type90_field_gun', false)) === '[1280,720]'
+      && manifest.size('ground', 'type90_field_gun', true) === null
+      && type90MotHtml.includes('機動九〇式野砲') && !type90MotHtml.includes('<img')
+      && manifest.path('ground', 'type90_motorized_field_gun', false) === null);
     // 中華民国軍15.2cm沿岸砲の監査回帰: 検索・陣営/種別フィルタで到達でき、
     // 隣接する未登録の20.3cm沿岸砲へ画像が漏れず、艦艇用注記も混入しないこと。
     const cn203Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_203mm_coastal'));
@@ -246,7 +266,7 @@ try {
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null);
-    // 陸上装備初登録の監査回帰: 注記は分類別（艦艇用の「搭載機・艦」を出さない）、
+    // 陸上装備初登録の監査回帰: イラスト注記は出さない（wikiへ移設）、
     // imgは本来の縦横比を予約する寸法属性付き、manifest.sizeは未登録・火災絵でnull
     const airEntry = all.find((e) => e.kind === 'air' && e.key === 'a5m_96');
     const origPath = manifest.path; const origSize = manifest.size;
@@ -258,12 +278,12 @@ try {
         ? [1280, 720] : origSize(kind, key, fire));
       airArtHtml = enc.detailHtml(airEntry);
     } finally { manifest.path = origPath; manifest.size = origSize; }
-    check('兵器イラスト: 注記は分類別で寸法属性が本来の縦横比を予約する',
-      coastalHtml.includes('装備・標識の描き方は年代や部隊により異なります')
+    check('兵器イラスト: 注記は出さず寸法属性が本来の縦横比を予約する',
+      !coastalHtml.includes('イラストは姿の一例です')
       && !coastalHtml.includes('搭載機') && !coastalHtml.includes('艦により')
       && coastalHtml.includes('width="1280" height="720"')
       && shinshuHtml.includes('width="1280" height="480"')
-      && airArtHtml.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && !airArtHtml.includes('イラストは姿の一例です')
       && !airArtHtml.includes('搭載機')
       && JSON.stringify(manifest.size('ground', 'jp_14cm_coastal', false)) === '[1280,720]'
       && JSON.stringify(manifest.size('ship', 'lsv_shinshumaru', true)) === '[1280,480]'
@@ -631,7 +651,8 @@ try {
       && sendaiHtml.indexOf('enc-art-caption') < sendaiHtml.indexOf('class="enc-lead"')
       && sendaiBurning.includes('alt="川内型軽巡のイラスト（火災・大破）"')
       && sendaiBurning.includes(`this.src='${manifest.path('ship', 'sendai_cl', false)}'`)
-      && sendaiBurning.includes("c.classList.contains('enc-art-caption')")
+      && !sendaiBurning.includes('イラストは姿の一例です')
+      && !sendaiBurning.includes("c.classList.contains('enc-art-caption')")
       && !sendaiCalm.includes('dataset.artFallback')
       && sendaiCalm.includes('ship-detail-art-fallback')
       && manifest.path('ship', 'sendai_cl', 'submerged') === null
@@ -662,6 +683,16 @@ try {
         .some((e) => e.key === 'av_kamikawa')
       && kamikawaHtml.includes('src="assets/weapon-art/ship/av_kamikawa.svg?v=')
       && !kamikawaHtml.includes('av_kamikawa_fire.svg')
+      && kamikawaEntry.year === 1937
+      && kamikawaHtml.includes('1937年') && !kamikawaHtml.includes('1935年以前')
+      && kamikawaHtml.includes('川崎汽船の高速貨物船「川型」')
+      && kamikawaHtml.includes('1937年に竣工・徴用')
+      && kamikawaHtml.includes('1941年の改装で射出機1基と水上機12機')
+      && kamikawaHtml.includes('1937〜1941年')
+      && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.minYear === 1937
+      && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.maxYear === 1941
+      && !kamikawaHtml.includes('イラストは姿の一例です')
+      && !kamikawaBurning.includes('イラストは姿の一例です')
       && kamikawaHtml.includes('特設水上機母艦（神川丸級）')
       && kamikawaHtml.includes('width="1280" height="480"')
       && kamikawaHtml.includes('alt="特設水上機母艦（神川丸級）のイラスト"')
@@ -715,7 +746,7 @@ try {
       && !a2nHtml.includes('a2n_90_fire.svg')
       && a2nHtml.includes('九〇式艦上戦闘機')
       && a2nHtml.includes('width="1280" height="720"')
-      && a2nHtml.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && !a2nHtml.includes('イラストは姿の一例です')
       && manifest.path('air', 'a2n_90', false).startsWith('assets/weapon-art/air/a2n_90.svg?v=')
       && a2nHtml.includes('class="enc-art enc-art-air"')
       && a2nHtml.includes('alt="九〇式艦上戦闘機のイラスト"')
@@ -743,7 +774,7 @@ try {
       && type91Html.includes('width="1280" height="720"')
       && type91Html.includes('class="enc-art enc-art-air"')
       && type91Html.includes('alt="九一式戦闘機のイラスト"')
-      && type91Html.includes('装備・標識・塗装の描き方は年代・型式や部隊により異なります')
+      && !type91Html.includes('イラストは姿の一例です')
       && type91Html.includes('onerror=')
       && (type91Html.match(/<img/g) || []).length === 1
       && manifest.path('air', 'type91_fighter', false)
@@ -756,7 +787,7 @@ try {
       && manifest.path('air', 'ki10_95', false) === null);
     // 九一式監査回帰: 短縮名検索と選択描画で到達でき、URLは内容ハッシュ
     // ちょうどで終わる。隣接機種の詳細自体にも画像は出ず、航空機の
-    // 読み込み失敗時は注記を含む枠だけを隠して本文（enc-lead）を残す。
+    // 読み込み失敗時は画像の枠だけを隠して本文（enc-lead）を残す。
     // 種別違い・不正variant・大文字キーでも登録絵を引けない。
     const type91Render = enc.renderHtml({ query: '九一式戦闘機', selected: 'air:type91_fighter' });
     const type91NeighborHtml = ['type92_fighter', 'ki10_95', 'a4n_95']
@@ -778,7 +809,8 @@ try {
         + "n.style.display='block';\"")
       && type91Html.includes('onload="if(!this.naturalWidth)this.onerror();"')
       && !type91Html.includes('class="enc-art enc-art-fallback"')
-      && type91Html.indexOf('enc-art-caption') < type91Html.indexOf('class="enc-lead"')
+      && !type91Html.includes('enc-art-caption')
+      && type91Html.indexOf('<img') < type91Html.indexOf('class="enc-lead"')
       && manifest.path('ship', 'type91_fighter', false) === null
       && manifest.path('ground', 'type91_fighter', false) === null
       && manifest.path('air', 'type91_fighter', 'bogus') === null
@@ -967,9 +999,6 @@ try {
         const entry = all.find((e) => e.kind === kind && e.key === key);
         const html = entry ? enc.detailHtml(entry) : '';
         const size = manifest.size(kind, key, false);
-        const caption = kind === 'ship'
-          ? '装備・標識・搭載機の描き方'
-          : kind === 'air' ? '装備・標識・塗装の描き方' : '装備・標識の描き方';
         return !entry
           || !html.includes(`src="${manifest.path(kind, key, false)}"`)
           || html.includes(`${key}_fire.svg`)
@@ -977,14 +1006,14 @@ try {
           || (html.match(/<img/g) || []).length !== 1
           || !html.includes(`alt="${entry.name}のイラスト"`)
           || !size || !html.includes(`width="${size[0]}" height="${size[1]}"`)
-          || !html.includes(caption);
+          || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
-    check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
+    check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
       Object.keys(manifest.ship).length === 18
       && Object.keys(manifest.shipFire).length === 17
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 2
-      && Object.keys(manifest.ground).length === 5
+      && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936

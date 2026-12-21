@@ -415,11 +415,11 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上129件を追加し英蘭仏・豪州英印タイ追加後の総数が406/408/363（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件追加後）',
-      added.length === 399
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が406/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件追加後）',
+      added.length === 400
       && Object.keys(ships.SHIP_CLASSES).length === 406
       && Object.keys(air).length === 408
-      && Object.keys(groundAll).length === 363,
+      && Object.keys(groundAll).length === 364,
       `added=${added.length}`);
     // 長鯨統合（2026-12-19 是正B）: 迅鯨型へ統合し上限2隻、旧セーブ移行
     {
@@ -5139,6 +5139,16 @@ try {
     win('aircraft', 'a2n_90', 'JP').maxYear === 1937 && win('aircraft', 'a2n_90', 'JP').successorKey === 'a5m_96'
     && win('ground', 'su_bt5', 'SU').maxYear === 1940 && !win('ground', 'su_bt5', 'SU').successorKey
     && win('ship', 'wakatake_dd', 'JP').maxYear === 1937 && win('ship', 'wakatake_dd', 'JP').successorKey === 'fubuki_dd');
+  check('機動九〇式野砲: 1942年生産開始・火力は通常型と同値で牽引負担半分、通常型は1943年までで後継は機動型', (() => {
+    const g = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    const base = g.type90_field_gun, mot = g.type90_motorized_field_gun;
+    return mot && mot.softAttack === base.softAttack && mot.hardAttack === base.hardAttack
+      && mot.coastalAttack === base.coastalAttack && mot.towWeight === 0.5 && base.towWeight === 1
+      && mot.speedMul > base.speedMul && base.note.includes('馬匹牽引が基本')
+      && win('ground', 'type90_motorized_field_gun', 'JP').minYear === 1942
+      && win('ground', 'type90_field_gun', 'JP').maxYear === 1943
+      && win('ground', 'type90_field_gun', 'JP').successorKey === 'type90_motorized_field_gun';
+  })());
   check('陳腐化: 九五式軽戦車は長く生産されたため1943年まで、鳳翔は新規建造不可、イーグルは再派遣窓1937〜1941年',
     win('ground', 'type95_hago', 'JP').maxYear === 1943
     && win('ship', 'hosho_cv', 'JP').noNewBuild === true

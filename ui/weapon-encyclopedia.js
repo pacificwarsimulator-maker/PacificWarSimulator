@@ -349,20 +349,14 @@
     const artManifest = window.SolomonWeaponArtManifest;
     const artPath = artManifest?.path?.(e.kind, e.key, false) || null;
     if (artPath) {
-      // 注記は分類ごとに分ける（艦艇用の「搭載機・艦」を航空機・陸上装備へ出さない）。
-      const caption = e.kind === 'ship'
-        ? 'イラストは姿の一例です。装備・標識・搭載機の描き方は年代・改装や艦により異なります。'
-        : e.kind === 'air'
-          ? 'イラストは姿の一例です。装備・標識・塗装の描き方は年代・型式や部隊により異なります。'
-          : 'イラストは姿の一例です。装備・標識の描き方は年代や部隊により異なります。';
+      // イラストの注意書きは各詳細に繰り返さず、wiki「識別図譜」項目に置く。
       // 寸法を属性で渡し、画像本来の縦横比で枠を予約する
       // （固定枠との比率違いで上下帯が出たり、読み込みでずれたりしない）。
       const artSize = artManifest?.size?.(e.kind, e.key, false);
       const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
       art = `<div class="enc-art enc-art-${e.kind}"><img src="${artPath}" alt="${esc(e.name)}のイラスト" loading="lazy" decoding="async"${sizeAttrs}`
         + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';"`
-        + ` onload="if(!this.naturalWidth)this.onerror();">`
-        + `<div class="enc-art-caption">${caption}</div></div>`;
+        + ` onload="if(!this.naturalWidth)this.onerror();"></div>`;
     }
     if (e.kind === 'ship') {
       try {
