@@ -641,6 +641,55 @@ try {
       && manifest.path('ship', 'sendai_cl', 'bogus') === null
       && manifest.size('ship', 'sendai_cl', 'bogus') === null
       && manifest.path('ship', 'SENDAI_CL', false) === null);
+    // 神川丸級登録: 図鑑は通常絵のみ、秋津洲型・千歳型へ漏れない。
+    // 艦艇詳細は無傷・被弾のみ通常絵、火災あり・大破で火災絵、識別図譜はSVG維持
+    const kamikawaEntry = all.find((e) => e.kind === 'ship' && e.key === 'av_kamikawa');
+    const kamikawaHtml = enc.detailHtml(kamikawaEntry);
+    const mkKamikawa = (hp, fire = 0) => ({ classKey: 'av_kamikawa',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const kamikawaLayout = kamikawaEntry.spec.layout || 'ca_tone';
+    const kamikawaCalm = ryujoUi.buildShipDetailArt(kamikawaLayout, mkKamikawa(100), '特設水上機母艦（神川丸級）');
+    const kamikawaHit = ryujoUi.buildShipDetailArt(kamikawaLayout, mkKamikawa(85), '特設水上機母艦（神川丸級）');
+    const kamikawaBurning = ryujoUi.buildShipDetailArt(kamikawaLayout, mkKamikawa(100, 1), '特設水上機母艦（神川丸級）');
+    const kamikawaHeavy = ryujoUi.buildShipDetailArt(kamikawaLayout, mkKamikawa(40), '特設水上機母艦（神川丸級）');
+    const kamikawaCatalog = ryujoUi.buildShipCatalogArt(kamikawaLayout, 'av_kamikawa', '特設水上機母艦（神川丸級）');
+    const kamikawaNeighborHtml = ['akitsushima_av', 'chitose_cs']
+      .map((k) => enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === k)));
+    check('兵器イラスト: 神川丸級は図鑑で通常絵のみ・隣接艦級へ漏れない',
+      all.filter((e) => e.key === 'av_kamikawa').length === 1
+      && enc.filterEntries({ query: '神川丸' }).some((e) => e.key === 'av_kamikawa')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: 'AV' })
+        .some((e) => e.key === 'av_kamikawa')
+      && kamikawaHtml.includes('src="assets/weapon-art/ship/av_kamikawa.svg?v=')
+      && !kamikawaHtml.includes('av_kamikawa_fire.svg')
+      && kamikawaHtml.includes('特設水上機母艦（神川丸級）')
+      && kamikawaHtml.includes('width="1280" height="480"')
+      && kamikawaHtml.includes('alt="特設水上機母艦（神川丸級）のイラスト"')
+      && kamikawaHtml.includes('onerror=')
+      && kamikawaHtml.includes('enc-art-fallback')
+      && (kamikawaHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ship', 'av_kamikawa', false)
+        === `assets/weapon-art/ship/av_kamikawa.svg?v=${manifest.ship.av_kamikawa[2]}`
+      && manifest.path('ship', 'av_kamikawa', true)
+        === `assets/weapon-art/ship/av_kamikawa_fire.svg?v=${manifest.shipFire.av_kamikawa[2]}`
+      && JSON.stringify(manifest.size('ship', 'av_kamikawa', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'av_kamikawa', true)) === '[1280,480]'
+      && manifest.ship.av_kamikawa[2] !== manifest.shipFire.av_kamikawa[2]
+      && kamikawaNeighborHtml.every((html) => !html.includes('<img')
+        && !html.includes('av_kamikawa'))
+      && manifest.path('ship', 'akitsushima_av', false) === null
+      && manifest.path('ship', 'akitsushima_av', true) === null
+      && manifest.path('ship', 'chitose_cs', false) === null
+      && manifest.path('ship', 'chitose_cs', true) === null
+      && kamikawaCalm.includes('src="assets/weapon-art/ship/av_kamikawa.svg?v=')
+      && kamikawaHit.includes('src="assets/weapon-art/ship/av_kamikawa.svg?v=')
+      && kamikawaBurning.includes('src="assets/weapon-art/ship/av_kamikawa_fire.svg?v=')
+      && kamikawaHeavy.includes('src="assets/weapon-art/ship/av_kamikawa_fire.svg?v=')
+      && kamikawaBurning.includes('alt="特設水上機母艦（神川丸級）のイラスト（火災・大破）"')
+      && kamikawaBurning.includes('dataset.artFallback')
+      && kamikawaBurning.includes("this.src='assets/weapon-art/ship/av_kamikawa.svg?v=")
+      && kamikawaBurning.includes('ship-detail-art-fallback')
+      && !kamikawaCatalog.includes('<img') && kamikawaCatalog.includes('<svg'));
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -931,8 +980,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 17
-      && Object.keys(manifest.shipFire).length === 16
+      Object.keys(manifest.ship).length === 18
+      && Object.keys(manifest.shipFire).length === 17
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 5
