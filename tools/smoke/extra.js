@@ -727,6 +727,59 @@ try {
       && kamikawaBurning.includes("this.src='assets/weapon-art/ship/av_kamikawa.svg?v=")
       && kamikawaBurning.includes('ship-detail-art-fallback')
       && !kamikawaCatalog.includes('<img') && kamikawaCatalog.includes('<svg'));
+    // 伊勢型（改装前）登録: 図鑑は通常絵のみ、改装後・航空戦艦へ漏れない。
+    // 艦艇詳細は無傷・被弾のみ通常絵、火災あり・大破で火災絵、識別図譜はSVG維持
+    const ise1935Entry = all.find((e) => e.kind === 'ship' && e.key === 'ise_1935_bb');
+    const ise1935Html = enc.detailHtml(ise1935Entry);
+    const mkIse1935 = (hp, fire = 0) => ({ classKey: 'ise_1935_bb',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const ise1935Layout = ise1935Entry.spec.layout || 'bb';
+    const ise1935Calm = ryujoUi.buildShipDetailArt(ise1935Layout, mkIse1935(100), '伊勢型戦艦（改装前）');
+    const ise1935Hit = ryujoUi.buildShipDetailArt(ise1935Layout, mkIse1935(85), '伊勢型戦艦（改装前）');
+    const ise1935Burning = ryujoUi.buildShipDetailArt(ise1935Layout, mkIse1935(100, 1), '伊勢型戦艦（改装前）');
+    const ise1935Heavy = ryujoUi.buildShipDetailArt(ise1935Layout, mkIse1935(40), '伊勢型戦艦（改装前）');
+    const ise1935Catalog = ryujoUi.buildShipCatalogArt(ise1935Layout, 'ise_1935_bb', '伊勢型戦艦（改装前）');
+    const iseNeighborHtml = ['ise_bb', 'ise_hybrid_bb']
+      .map((k) => enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === k)));
+    check('兵器イラスト: 伊勢型戦艦（改装前）は図鑑で通常絵のみ・改装後へ漏れない',
+      all.filter((e) => e.key === 'ise_1935_bb').length === 1
+      && enc.filterEntries({ query: '伊勢型戦艦（改装前）' })
+        .some((e) => e.key === 'ise_1935_bb')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: ise1935Entry.category })
+        .some((e) => e.key === 'ise_1935_bb')
+      && ise1935Html.includes('src="assets/weapon-art/ship/ise_1935_bb.svg?v=')
+      && !ise1935Html.includes('ise_1935_bb_fire.svg')
+      && ise1935Html.includes('伊勢型戦艦（改装前）')
+      && ise1935Html.includes('36cm連装砲×6基(12門)')
+      && ise1935Html.includes('14cm単装副砲×16・12.7cm連装高角砲×4基(8門)')
+      && ise1935Html.includes('40mm連装機関砲×2基')
+      && ise1935Html.includes('width="1280" height="480"')
+      && ise1935Html.includes('alt="伊勢型戦艦（改装前）のイラスト"')
+      && ise1935Html.includes('onerror=')
+      && ise1935Html.includes('enc-art-fallback')
+      && (ise1935Html.match(/<img/g) || []).length === 1
+      && manifest.path('ship', 'ise_1935_bb', false)
+        === `assets/weapon-art/ship/ise_1935_bb.svg?v=${manifest.ship.ise_1935_bb[2]}`
+      && manifest.path('ship', 'ise_1935_bb', true)
+        === `assets/weapon-art/ship/ise_1935_bb_fire.svg?v=${manifest.shipFire.ise_1935_bb[2]}`
+      && JSON.stringify(manifest.size('ship', 'ise_1935_bb', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'ise_1935_bb', true)) === '[1280,480]'
+      && manifest.ship.ise_1935_bb[2] !== manifest.shipFire.ise_1935_bb[2]
+      && iseNeighborHtml.every((html) => !html.includes('<img')
+        && !html.includes('ise_1935_bb'))
+      && manifest.path('ship', 'ise_bb', false) === null
+      && manifest.path('ship', 'ise_bb', true) === null
+      && manifest.path('ship', 'ise_hybrid_bb', false) === null
+      && manifest.path('ship', 'ise_hybrid_bb', true) === null
+      && ise1935Calm.includes('src="assets/weapon-art/ship/ise_1935_bb.svg?v=')
+      && ise1935Hit.includes('src="assets/weapon-art/ship/ise_1935_bb.svg?v=')
+      && ise1935Burning.includes('src="assets/weapon-art/ship/ise_1935_bb_fire.svg?v=')
+      && ise1935Heavy.includes('src="assets/weapon-art/ship/ise_1935_bb_fire.svg?v=')
+      && ise1935Burning.includes('alt="伊勢型戦艦（改装前）のイラスト（火災・大破）"')
+      && ise1935Burning.includes('dataset.artFallback')
+      && ise1935Burning.includes("this.src='assets/weapon-art/ship/ise_1935_bb.svg?v=")
+      && ise1935Burning.includes('ship-detail-art-fallback')
+      && !ise1935Catalog.includes('<img') && ise1935Catalog.includes('<svg'));
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -1015,8 +1068,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 18
-      && Object.keys(manifest.shipFire).length === 17
+      Object.keys(manifest.ship).length === 19
+      && Object.keys(manifest.shipFire).length === 18
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 6
