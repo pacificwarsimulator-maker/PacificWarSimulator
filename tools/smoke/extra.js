@@ -1063,7 +1063,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === 'c0152e50f05fd33e1a2e0d18b4afb2b4b4344f52d1f934b159e4f9919384f59c', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化により描画変化）・数値0.001px丸め後の基準
+      hash === '63db27b99b1a505a00ad504c53f1f89cd10cfff482a2ccfcc9964574a1fd1a77', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -1085,7 +1085,7 @@ try {
     document.createElement = () => { const c = new FakeCanvas(); canvases.push(c); return c; };
     globalThis.HTMLCanvasElement = FakeCanvas;
     try {
-      const drawBg = (w = 900, h = 400, eraMonth = 1, mapLayers = {}) => smapB.drawStrategicMap(mkCtx(), w, h, { bases: stS2.bases, fleets: stS2.fleets,
+      const drawBg = (w = 900, h = 400, eraMonth = 1, mapLayers = {}, onNeedRedraw = undefined) => smapB.drawStrategicMap(mkCtx(), w, h, { bases: stS2.bases, fleets: stS2.fleets, onNeedRedraw,
         factions: stS2.factions, autoConvoys: stS2.autoConvoys, landConvoys: stS2.landConvoys,
         aidRoutes: stS2.aidRoutes, playerSide: 'JP', eraYear: 1935, eraMonth, selectedType: 'base',
         selectedId: 'tokyo', pendingEncounters: [], mapLayers, currentTurn: 1,
@@ -1133,6 +1133,13 @@ try {
         && lastImg[1] === -144 && lastImg[2] === -144 && lastImg[3] === 900 + 288 && lastImg[4] === 400 + 288
         && s8.builds === s7.builds && s8.fallbacks === s7.fallbacks + 1 && s9.builds === s8.builds + 1,
         JSON.stringify({ s4, s5, s6, s7, s8, s9, lastImg: lastImg.slice(1) }));
+      // 監査2026-12-21: ピンチ連続ズーム（倍率比1.1）では再構築せず拡大転写で凌ぐ
+      smapB.focusGeo(10, 160, 14.3, 900, 400);
+      drawBg(900, 400, 1, {}, () => {});
+      const s10 = smapB.getBackgroundCacheStats();
+      check('背景キャッシュ監査: ピンチ中は拡大転写で再構築を遅延し、canvas要素を再利用する',
+        s10.builds === s9.builds && s10.scaledHits === (s9.scaledHits || 0) + 1 && canvases.length === 1,
+        JSON.stringify({ s9, s10, canvases: canvases.length }));
     } finally {
       document.createElement = prevCreate;
       if (prevHC === undefined) delete globalThis.HTMLCanvasElement; else globalThis.HTMLCanvasElement = prevHC;
@@ -1143,11 +1150,13 @@ try {
   {
     const helpers = globalThis.SolomonMapHelpers;
     const hCalls = [];
-    const hCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', miterLimit: 10,
+    const hCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'center', textBaseline: 'middle', lineJoin: '', lineCap: '', miterLimit: 10,
       save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { hCalls.push(['stroke', this.strokeStyle]); },
+      setLineDash(d) { hCalls.push(['dash', d.length]); },
       fillRect() { hCalls.push(['fillRect']); }, strokeRect() { hCalls.push(['strokeRect']); },
       measureText: (t) => ({ width: String(t).length * 9 }),
-      strokeText(t) { hCalls.push(['strokeText', String(t)]); }, fillText(t) { hCalls.push(['fillText', String(t)]); } };
+      strokeText(t) { hCalls.push(['strokeText', String(t), this.strokeStyle, this.lineWidth, this.textAlign]); },
+      fillText(t) { hCalls.push(['fillText', String(t)]); } };
     const bounds = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
     const placed = helpers.drawHaloLabel(hCtx, '京浜', 100, 100, 'bold 10px sans-serif', '#ffffff', '#3b82f6',
       900, 400, [], 12, bounds);
@@ -1156,6 +1165,20 @@ try {
       && hCalls.filter((c) => c[0] === 'fillText').length === 1
       && !hCalls.some((c) => c[0] === 'fillRect' || c[0] === 'strokeRect')
       && hCalls.some((c) => c[0] === 'stroke' && c[1] === '#3b82f6'), JSON.stringify(hCalls));
+    // 監査回帰: 呼び出し側の textAlign=center・破線に引きずられない。アクセント線は文字の後＋暗い下地つき。
+    // 半透明文字は縁取りも連動して薄くなる（地理名・最終確認の残像の意味を消さない）。
+    const fillIdx = hCalls.findIndex((c) => c[0] === 'fillText');
+    const accentIdx = hCalls.findIndex((c) => c[0] === 'stroke' && c[1] === '#3b82f6');
+    const underIdx = hCalls.findIndex((c) => c[0] === 'stroke' && String(c[1]).startsWith('rgba(3,14,24'));
+    hCtx.font = '8.5px sans-serif';
+    helpers.fillHaloText(hCtx, '残像', 200, 100, 'rgba(200,220,240,0.20)');
+    const ghostHalo = hCalls.filter((c) => c[0] === 'strokeText').pop();
+    check('質感監査: ハローはtextAlign・破線を正規化し、アクセント線は文字後＋下地、半透明文字は縁取りも薄い',
+      hCalls[0][0] === 'dash' && hCalls[0][1] === 0
+      && hCalls.find((c) => c[0] === 'strokeText')[4] === 'left'
+      && fillIdx >= 0 && underIdx > fillIdx && accentIdx > underIdx
+      && ghostHalo[2] === 'rgba(3,14,24,0.250)' && ghostHalo[3] < 2.9,
+      JSON.stringify(hCalls));
     // 戦略マップ実描画: 地形楕円が消え（残る楕円は天候圏・潜水艦隊のみ）、ハロー縁取りが出ること。
     // 同じビューを2回描いて描画コール列が一致すること（不規則輪郭・記号配置の決定性）。
     const smap2 = globalThis.SolomonStrategicMap;

@@ -37,12 +37,20 @@
 
   // ハロー文字: 暗い縁取り（strokeText）を下に敷いてから文字を塗る。背景のピルは描かない。
   // font は呼び出し側で設定済みであること。縁取り幅は文字サイズに比例させる。
-  function fillHaloText(ctx, text, x, y, fillStyle, haloStyle = 'rgba(3,14,24,0.92)') {
+  // x は常に文字左端として扱うため、呼び出し側の textAlign・破線などの状態に引きずられないよう
+  // ここで正規化する。半透明の文字（地理名・最終確認の残像など）は縁取りも連動して薄くし、
+  // 「控えめ／古い」という意味が不透明な暗い塊で消えないようにする。
+  function fillHaloText(ctx, text, x, y, fillStyle, haloStyle = null) {
     const size = parseFloat((/([\d.]+)px/.exec(ctx.font || '') || [])[1]) || 9.5;
+    const alphaMatch = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(String(fillStyle || ''));
+    const textAlpha = alphaMatch ? Math.max(0, Math.min(1, parseFloat(alphaMatch[1]))) : 1;
+    const haloAlpha = Math.min(0.92, Math.max(0.16, textAlpha * 1.25));
     ctx.save();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
     ctx.lineJoin = 'round'; ctx.miterLimit = 2;
-    ctx.strokeStyle = haloStyle;
-    ctx.lineWidth = Math.max(2.4, Math.min(3.8, size * 0.36));
+    ctx.strokeStyle = haloStyle || `rgba(3,14,24,${haloAlpha.toFixed(3)})`;
+    ctx.lineWidth = Math.max(2.2, Math.min(3.6, size * 0.32));
     if (typeof ctx.strokeText === 'function') ctx.strokeText(text, x, y); // 実Canvasには常にある。記録型ctx等では縁取りだけ省略
     ctx.fillStyle = fillStyle;
     ctx.fillText(text, x, y);
@@ -56,13 +64,19 @@
     const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag);
     if (!rect) return false;
     ctx.font = font;
+    fillHaloText(ctx, text, x, y, textColor);
     if (accentColor) {
+      // 文字の後に引く（先に引くとハローが線の上端を削る）。色線の下に暗い下地を敷き、
+      // 自軍青×海上・同盟緑×陸上など背景と同化する組み合わせでも線が読めるようにする。
       ctx.save();
-      ctx.strokeStyle = accentColor; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(3,14,24,0.85)'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(x, y + 2.6); ctx.lineTo(x + rect.w - 6, y + 2.6); ctx.stroke();
+      ctx.strokeStyle = accentColor; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(x, y + 2.6); ctx.lineTo(x + rect.w - 6, y + 2.6); ctx.stroke();
       ctx.restore();
     }
-    fillHaloText(ctx, text, x, y, textColor);
     if (onPlaced) onPlaced(rect);
     return true;
   }

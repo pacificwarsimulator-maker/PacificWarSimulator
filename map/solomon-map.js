@@ -258,17 +258,23 @@
     ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
     const stride = view.scale >= 1.5 ? 1 : 2;
+    // 沿岸グローは全陸地を塗る前に一括で引く。島ごとにグロー→塗りを繰り返すと、
+    // 後から描く島のグローが先に塗った隣接陸地の上へ漏れる（戦略マップ第1段階監査と同種）。
+    const rings = [];
     for (const ring of landPolygons()) {
       if (!inBbox(ring.bbox, BOUNDS.minLat, BOUNDS.maxLat, BOUNDS.minLon, BOUNDS.maxLon)) continue;
       const pts = [];
       for (let i = 0; i < ring.coords.length; i += stride) pts.push(geoToPixel(ring.coords[i][0], ring.coords[i][1], w, h));
-      if (pts.length < 3) continue;
-      tracePoly(ctx, pts);
-      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
-      ctx.fillStyle = '#0f251e'; ctx.fill();
+      if (pts.length >= 3) rings.push(pts);
+    }
+    ctx.beginPath();
+    rings.forEach((pts) => { pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); });
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
+    ctx.fillStyle = '#0f251e'; ctx.fill();
+    rings.forEach((pts) => {
       tracePoly(ctx, pts);
       ctx.strokeStyle = '#4fb28f'; ctx.lineWidth = 1.2; ctx.stroke();
-    }
+    });
     ctx.restore();
   }
 
@@ -319,6 +325,8 @@
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
 
     const stride = view.scale >= 1.5 ? 1 : 2;
+    // 沿岸グローは全島を塗る前に一括で引く（島ごとの繰り返しだと隣の陸地へ漏れる）。
+    const visibleIslands = [];
     for (const isl of ISLANDS) {
       if (view.scale < 0.75 && isl.tier === 'minor') continue;
       if (isl.bbox) {
@@ -327,15 +335,19 @@
       }
       const pts = [];
       for (let i = 0; i < isl.coords.length; i += stride) pts.push(geoToPixel(isl.coords[i][0], isl.coords[i][1], w, h));
-      if (pts.length < 3) continue;
-
+      if (pts.length >= 3) visibleIslands.push({ isl, pts });
+    }
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    visibleIslands.forEach(({ pts }) => { pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); });
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)'; ctx.lineWidth = Math.max(1.5, Math.min(9, 2.8 * Math.sqrt(view.scale))); ctx.stroke();
+    ctx.fillStyle = '#0f251e'; ctx.fill();
+    ctx.restore();
+    for (const { isl, pts } of visibleIslands) {
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      tracePoly(ctx, pts);
-      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
-      ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)'; ctx.lineWidth = Math.max(1.5, Math.min(9, 2.8 * Math.sqrt(view.scale))); ctx.stroke();
-      ctx.fillStyle = '#0f251e'; ctx.fill();
-
       if (isl.spine && view.scale >= 0.75) {
+        tracePoly(ctx, pts);
         ctx.save(); ctx.clip();
         const sPts = isl.spine.map((sp) => geoToPixel(sp[0], sp[1], w, h)), baseW = (isl.tier === 'major' ? 15 : 8.5) * Math.sqrt(view.scale);
         [[1.55, 'rgba(22,54,42,0.62)'], [0.92, 'rgba(36,76,58,0.55)'], [0.42, 'rgba(56,106,82,0.48)'], [0.16, 'rgba(84,138,110,0.40)']].forEach(([mul, col]) => {

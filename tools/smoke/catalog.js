@@ -1161,7 +1161,7 @@ try {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const texts = [];
   const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
-    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, fill() {},
     clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
     createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
     arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
@@ -1266,7 +1266,7 @@ try {
   check('マップ改善: 海域・勢力圏は海岸線クリップ、鉄道は詳細ズームで細線化',
     (() => { const src = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
       return src.includes('clipToSea(ctx, w, h)') && src.includes('clipToLand(ctx, w, h)')
-        && src.includes('s>=22?0.72') && src.includes('rgba(217,164,65,0.78)'); })());
+        && src.includes('const zoomW = Math.max(0.68') && src.includes('rgba(217,164,65,0.78)'); })()); // 第3段階で太さは倍率に連続追随
   check('マップ改善: 地形質感に平野が加わり密度が上がっている',
     smap.TERRAIN_REGIONS.some((r) => r.kind === 'plain') && smap.TERRAIN_REGIONS.length >= 55);
 } catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
@@ -1281,7 +1281,9 @@ try {
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 34.5)
-    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && r.lon === 102.0));
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 16.0 && r.lon === 98.5)
+    && !smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && (r.lon === 102.0 || r.lon === 104.5)) // イサーン高原・チャオプラヤ平原を密林にしない（監査2026-12-21）
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'mountain' && r.lat === 16.5 && r.lon === 107.0)); // アンナン山脈
   // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
@@ -1289,6 +1291,7 @@ try {
   const recCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
     save() { calls.push(['save']); }, restore() { calls.push(['restore']); },
     beginPath() {}, closePath() {}, moveTo(x, y) { calls.push(['moveTo', x, y]); }, lineTo(x, y) { calls.push(['lineTo', x, y]); },
+    quadraticCurveTo(cx, cy, x, y) { calls.push(['quadraticCurveTo', cx, cy, x, y]); },
     stroke() { calls.push(['stroke', this.strokeStyle]); }, fill() { calls.push(['fill', this.fillStyle]); },
     clearRect() {}, fillRect(x, y, w2, h2) { calls.push(['fillRect', x, y, w2, h2]); }, strokeRect() {},
     setLineDash() {}, clip(path) { calls.push(['clip', path ? 'path' : 'NOARG']); }, translate() {},
@@ -1357,6 +1360,64 @@ try {
     calls.some((c) => c[0] === 'fillText' && c[1] === '1' && c[4] === '#0b2239'));
   if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
 } catch (e) { check('マップ改善監査回帰', false, e.stack); }
+
+// 戦略マップ質感刷新B案第3段階回帰（2026-12-21）: 航路平滑化・並行線横ずれ・補給フロー・LODフェード
+try {
+  const smap = globalThis.SolomonStrategicMap;
+  // LODフェード関数: 境界ちょうど0.5、前後±15%（対数）で0→1、単調
+  check('第3段階: lodAlphaは境界で0.5・±15%で0/1・単調',
+    Math.abs(smap.lodAlpha(3.2, 3.2) - 0.5) < 1e-9
+    && smap.lodAlpha(3.2 / 1.15, 3.2) < 1e-9 && smap.lodAlpha(3.2 * 1.15, 3.2) > 1 - 1e-9
+    && [2, 2.8, 3.2, 3.6, 5].every((v, i, a) => i === 0 || smap.lodAlpha(v, 3.2) >= smap.lodAlpha(a[i - 1], 3.2)));
+  check('第3段階: LOD4段階（戦略/作戦/地域/詳細）の境界が3.2/7/16',
+    JSON.stringify(smap.LOD_BOUNDARIES) === '[3.2,7,16]'
+    && smap.lodStage(2) === 1 && smap.lodStage(3.2) === 2 && smap.lodStage(7) === 3 && smap.lodStage(16) === 4);
+  check('第3段階: tier3は戦略で全濃度・作戦/地域で消え・詳細で薄く現れる',
+    smap.tier3Alpha(2) === 1 && smap.tier3Alpha(5) === 0 && smap.tier3Alpha(10.5) > 0.2 && smap.tier3Alpha(10.5) < 0.5
+    && smap.tier3Alpha(20) > smap.tier3Alpha(10.5));
+  // 角丸め: 端点不変、丸め量は隣接区間28%・上限px以内
+  const cmds = smap.buildSmoothPathCommands([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], 10);
+  check('第3段階: 角丸めは端点を動かさず上限10pxで二次ベジェ化する',
+    cmds[0][1] === 0 && cmds[0][2] === 0 && cmds[cmds.length - 1][1] === 100 && cmds[cmds.length - 1][2] === 100
+    && cmds.some((c) => c[0] === 'q' && c[1] === 100 && c[2] === 0)
+    && cmds.some((c) => c[0] === 'l' && c[1] === 90 && c[2] === 0));
+  const cmdsShort = smap.buildSmoothPathCommands([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 20);
+  check('第3段階: 短区間の丸め量は隣接区間の28%以内',
+    cmdsShort.some((c) => c[0] === 'l' && Math.abs(c[1] - 7.2) < 1e-9 && c[2] === 0));
+  // 横ずれ: 端点不変・中間約4px・往復（符号反転）で同じ物理位置
+  const fwd = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }], 4, 1);
+  const rev = smap.offsetPolylinePoints([{ x: 200, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0 }], 4, -1);
+  check('第3段階: 補給線の横ずれは端点不変・中間4px・往復で同じ側',
+    fwd[0].x === 0 && fwd[0].y === 0 && fwd[2].x === 200 && Math.abs(fwd[1].y + 4) < 1e-9
+    && Math.abs(rev[1].y - fwd[1].y) < 1e-9);
+  const two = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 100, y: 0 }], 4, 1);
+  check('第3段階: 2点の補給線も端点を残して中間を横ずれさせる',
+    two.length === 4 && two[0].y === 0 && two[3].y === 0 && Math.abs(two[1].y + 4) < 1e-9);
+  // 監査2026-12-21: 短い2点線では横ずれが線長に対して過大にならない
+  const twoShort = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 20, y: 0 }], 4, 1);
+  check('第3段階監査: 短い2点線の横ずれは線長に応じて縮小する',
+    Math.abs(twoShort[1].y + 4 * 20 / 60) < 1e-9 && twoShort[0].y === 0 && twoShort[3].y === 0);
+  // 実描画: 補給レイヤーで二次ベジェ（平滑化）と有限座標のみが出る
+  const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const calls3 = [];
+  const rec3 = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
+    save() {}, restore() {}, beginPath() {}, closePath() {},
+    moveTo(x, y) { calls3.push(['moveTo', x, y]); }, lineTo(x, y) { calls3.push(['lineTo', x, y]); },
+    quadraticCurveTo(cx, cy, x, y) { calls3.push(['quadraticCurveTo', cx, cy, x, y]); },
+    stroke() {}, fill() {}, clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    arc(x, y, r) { calls3.push(['arc', x, y, r]); }, ellipse() {}, rect() {},
+    measureText: (t) => ({ width: String(t).length * 8 }), fillText() {} };
+  smap.focusGeo(35.5, 138, 10.5, 900, 400);
+  smap.drawStrategicMap(rec3, 900, 400, { bases: st3.bases, fleets: st3.fleets, factions: st3.factions,
+    autoConvoys: st3.autoConvoys, landConvoys: st3.landConvoys, aidRoutes: st3.aidRoutes, playerSide: 'JP',
+    eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+    mapLayers: { supply: true }, currentTurn: 1, tradeContracts: st3.tradeContracts,
+    historical: st3.historical, airFlights: [], combatMarkers: [] });
+  check('第3段階: 補給レイヤー描画で角丸め（二次ベジェ）が出て座標が有限',
+    calls3.some((c) => c[0] === 'quadraticCurveTo')
+    && calls3.every((c) => c.slice(1).every(Number.isFinite)), `calls=${calls3.length}`);
+} catch (e) { check('戦略マップ第3段階回帰', false, e.stack); }
 
 // ステップ1「世界を完成させる」回帰: ソ連陣営・海戦二分法解消・陸軍/蘭豪仏タイ航空・内地師団
 try {
@@ -3460,7 +3521,7 @@ try {
   const mapSrc2 = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
   check('表示監査: シーレーン・貿易・船団・陸路輸送・援蒋が折れ線描画（直線残存なし）',
     mapSrc2.includes('drawSeaLink(b, dst') && mapSrc2.includes('seaLinkPts(src, homePort, true)')
-    && mapSrc2.includes('drawLandLink(baseMap.get(nodes[i])')
+    && mapSrc2.includes('drawLandRoute(nodes')
     && !/drawGeoLink\(b, dst|drawGeoLink\(src, homePort|drawGeoLink\(baseMap\.get\(ac\./.test(mapSrc2));
   check('表示監査: 水運・渡船は水色系破線で区別される',
     mapSrc2.includes("/連絡船|渡船|水運/.test(rw.name"));
@@ -4730,7 +4791,7 @@ try {
     const smap = globalThis.SolomonStrategicMap;
     const texts = [];
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
-      save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+      save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
     createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
       arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 9.5 }), // 実フォント相当（監査: 8px固定は実幅より狭く脱落を見逃す）
@@ -4959,7 +5020,7 @@ try {
     // 実地図幅（900x400→441x359、800x360→392x319）で各拠点を中心に置き、ラベル脱落ゼロを確認
     const texts = [];
     const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
-      save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+      save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, fill() {},
       clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
     createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
       arc() {}, ellipse() {}, rect() {}, measureText(t) { const fs = parseFloat((/([\d.]+)px/.exec(this.font || '') || [])[1] || 9.5); return { width: [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? fs : fs * 0.55), 0) }; }, // 実フォント相当: 文字幅はフォントサイズ比例（tier3 8.5pxを過大評価しない）

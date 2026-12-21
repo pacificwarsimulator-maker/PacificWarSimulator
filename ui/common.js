@@ -392,7 +392,7 @@
   function attachPanZoom(el, mapApi, opts) {
     const { minS, maxS, wheelStep = 1.2, getSize, onTap, onUpdate, onMoveUpdate } = opts; // onMoveUpdate: パン/ピンチ中の軽量更新（省略時はonUpdate）
     let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0;
-    let pDist = null, pScale = 1, tCnt = 0, pinching = false, lastT = 0;
+    let pDist = null, pScale = 1, pMidX = 0, pMidY = 0, tCnt = 0, pinching = false, lastT = 0;
     // パン・ピンチ・ホイールの連続イベントは表示位置だけ即時更新し、再描画は
     // 次フレームへ合流する（1フレーム内に何度も全描画しない）。ボタン拡大は即時描画。
     let pendingUpdate = null, pendingRaf = null; // 'move' | 'full'
@@ -455,6 +455,7 @@
       drag = false; moved = pinching = true;
       pDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
       pScale = mapApi.getView().scale;
+      pMidX = (t0.clientX + t1.clientX) * 0.5; pMidY = (t0.clientY + t1.clientY) * 0.5;
     };
 
     el.addEventListener('touchstart', (e) => {
@@ -477,8 +478,15 @@
         const d = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
         if (d > 0) {
           const r = el.getBoundingClientRect();
+          const midX = (t0.clientX + t1.clientX) * 0.5, midY = (t0.clientY + t1.clientY) * 0.5;
+          // 2本指の平行移動も地図へ伝える（中点差分を先にオフセットへ加えてから倍率アンカー計算）
+          if (midX !== pMidX || midY !== pMidY) {
+            const { w, h } = getSize(), c = mapApi.getView();
+            mapApi.setView(c.scale, c.offsetX + (midX - pMidX), c.offsetY + (midY - pMidY), w, h);
+          }
+          pMidX = midX; pMidY = midY;
           const nextScale = Math.max(minS, Math.min(maxS, pScale * (d / pDist)));
-          zoomAt(nextScale / mapApi.getView().scale, (t0.clientX + t1.clientX) * 0.5 - r.left, (t0.clientY + t1.clientY) * 0.5 - r.top, true, true);
+          zoomAt(nextScale / mapApi.getView().scale, midX - r.left, midY - r.top, true, true);
         }
       }
     }, { passive: true });
