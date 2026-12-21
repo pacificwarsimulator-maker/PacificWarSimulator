@@ -547,6 +547,52 @@ try {
       && ryujoHtml.includes('enc-art-fallback')
       && manifest.path('ship', 'hosho_cv', false) === null
       && manifest.path('ship', 'hosho_cv', true) === null);
+    // 川内型軽巡登録: 図鑑は通常絵のみ、球磨型とは別絵、長良型・天龍型へ漏れない。
+    // 艦艇詳細は無傷・被弾のみ通常絵、火災あり・大破で火災絵、識別図譜はSVG維持
+    const sendaiEntry = all.find((e) => e.kind === 'ship' && e.key === 'sendai_cl');
+    const sendaiHtml = enc.detailHtml(sendaiEntry);
+    const mkSendai = (hp, fire = 0) => ({ classKey: 'sendai_cl',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const sendaiLayout = sendaiEntry.spec.layout || 'cl';
+    const sendaiCalm = ryujoUi.buildShipDetailArt(sendaiLayout, mkSendai(100), '川内型軽巡');
+    const sendaiHit = ryujoUi.buildShipDetailArt(sendaiLayout, mkSendai(85), '川内型軽巡');
+    const sendaiBurning = ryujoUi.buildShipDetailArt(sendaiLayout, mkSendai(100, 1), '川内型軽巡');
+    const sendaiHeavy = ryujoUi.buildShipDetailArt(sendaiLayout, mkSendai(40), '川内型軽巡');
+    const sendaiCatalog = ryujoUi.buildShipCatalogArt(sendaiLayout, 'sendai_cl', '川内型軽巡');
+    check('兵器イラスト: 川内型軽巡は図鑑で通常絵のみ・隣接艦級へ漏れない',
+      all.filter((e) => e.key === 'sendai_cl').length === 1
+      && enc.filterEntries({ query: '川内型軽巡' }).some((e) => e.key === 'sendai_cl')
+      && enc.filterEntries({ kind: 'ship', owner: 'JP', category: sendaiEntry.category })
+        .some((e) => e.key === 'sendai_cl')
+      && sendaiHtml.includes('src="assets/weapon-art/ship/sendai_cl.svg?v=')
+      && !sendaiHtml.includes('sendai_cl_fire.svg')
+      && !sendaiHtml.includes('kuma_cl.svg')
+      && sendaiHtml.includes('川内型軽巡')
+      && sendaiHtml.includes('width="1280" height="480"')
+      && sendaiHtml.includes('alt="川内型軽巡のイラスト"')
+      && sendaiHtml.includes('onerror=')
+      && sendaiHtml.includes('enc-art-fallback')
+      && (sendaiHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ship', 'sendai_cl', false)
+        .startsWith('assets/weapon-art/ship/sendai_cl.svg?v=')
+      && manifest.path('ship', 'sendai_cl', true)
+        .startsWith('assets/weapon-art/ship/sendai_cl_fire.svg?v=')
+      && JSON.stringify(manifest.size('ship', 'sendai_cl', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'sendai_cl', true)) === '[1280,480]'
+      && manifest.ship.sendai_cl[2] !== manifest.ship.kuma_cl[2]
+      && manifest.shipFire.sendai_cl[2] !== manifest.shipFire.kuma_cl[2]
+      && manifest.path('ship', 'nagara_cl', false) === null
+      && manifest.path('ship', 'nagara_cl', true) === null
+      && manifest.path('ship', 'tenryu_cl', false) === null
+      && manifest.path('ship', 'tenryu_cl', true) === null
+      && sendaiCalm.includes('src="assets/weapon-art/ship/sendai_cl.svg?v=')
+      && sendaiHit.includes('src="assets/weapon-art/ship/sendai_cl.svg?v=')
+      && sendaiBurning.includes('src="assets/weapon-art/ship/sendai_cl_fire.svg?v=')
+      && sendaiHeavy.includes('src="assets/weapon-art/ship/sendai_cl_fire.svg?v=')
+      && sendaiBurning.includes('dataset.artFallback')
+      && sendaiBurning.includes("this.src='assets/weapon-art/ship/sendai_cl.svg?v=")
+      && sendaiBurning.includes('ship-detail-art-fallback')
+      && !sendaiCatalog.includes('<img') && sendaiCatalog.includes('<svg'));
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -780,8 +826,8 @@ try {
           || !html.includes(caption);
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記）',
-      Object.keys(manifest.ship).length === 16
-      && Object.keys(manifest.shipFire).length === 15
+      Object.keys(manifest.ship).length === 17
+      && Object.keys(manifest.shipFire).length === 16
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 1
       && Object.keys(manifest.ground).length === 5
