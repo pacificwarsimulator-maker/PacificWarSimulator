@@ -56,6 +56,18 @@
     coastBboxCache = { src: coast, boxes };
     return boxes;
   }
+  // 穴（カスピ海）は外環と逆巻きのため、同じPathへ入れると nonzero 塗り・クリップで
+  // 自動的にくり抜かれる。外環＋穴の結合配列は海岸線同一性でキャッシュする。
+  let coastAllCache = null;
+  function coastAllRings() {
+    const coast = global.SolomonCoastline;
+    if (!Array.isArray(coast)) return coast;
+    if (coastAllCache?.src === coast) return coastAllCache.rings;
+    const holes = global.SolomonCoastlineHoles;
+    const rings = Array.isArray(holes) && holes.length ? coast.concat(holes) : coast;
+    coastAllCache = { src: coast, rings };
+    return rings;
+  }
   const ringOnScreen = (box, w, h, pad = 30) => !isBoxOffscreen(
     geoToPixel(box.maxLat, box.minLon, w, h), geoToPixel(box.minLat, box.maxLon, w, h), w, h, pad);
   // 小さいリングは間引きで退化（3点未満）させない
@@ -74,8 +86,9 @@
     const cached = landClipCache.get(sig);
     if (cached && Math.abs(view.offsetX - cached.offsetX) <= pad && Math.abs(view.offsetY - cached.offsetY) <= pad) return cached;
     const path = new global.Path2D(), cStride = view.scale >= 3.0 ? 1 : view.scale >= 1.6 ? 2 : 3;
-    const boxes = coastRingBboxes(coast);
-    coast.forEach((ring, ri) => {
+    const allRings = coastAllRings();
+    const boxes = coastRingBboxes(allRings);
+    allRings.forEach((ring, ri) => {
       if (!ringOnScreen(boxes[ri], w, h, pad)) return; // 画面外リングはクリップPathへ入れない
       let started = false;
       for (let i = 0; i + 1 < ring.length; i += 2 * ringStride(ring, cStride)) {
@@ -1098,17 +1111,29 @@
     if (coast) {
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       const cStride = s >= 3.0 ? 1 : s >= 1.6 ? 2 : 3;
-      const coastBoxes = coastRingBboxes(coast);
+      const allRings = coastAllRings();
+      const coastBoxes = coastRingBboxes(allRings);
       // 全リングを1パスへまとめてから帯→塗り→輪郭の順で描く（監査2026-12-21）。
       // リング毎に帯と塗りを繰り返すと、後から描く島の浅海帯が先に塗った本土の陸地へ
       // 漏れるうえ、広域では数百リング×7回のストロークで再構築（ピンチ）が重くなる。
       ctx.beginPath();
-      coast.forEach((ring, ri) => {
+      // 輪郭用パスは継ぎ目（経度-30°/329.99°）と南極底辺（緯度-90°）の直線区間を
+      // 除く（全球化でグリーンランド・南極を切る継ぎ目線が見えないように）。
+      // 塗りは従来どおり全区間を含む1パスで、断片同士の和集合が陸地になる。
+      const strokePath = typeof global.Path2D !== 'undefined' ? new global.Path2D() : null;
+      const isSeamPt = (la, lo) => la < -89.9 || Math.abs(lo + 30) < 0.02 || Math.abs(lo - 329.99) < 0.02 || Math.abs(lo - 180) < 0.02; // 180°は原典の分割線（チュクチ）
+      allRings.forEach((ring, ri) => {
         if (!ringOnScreen(coastBoxes[ri], w, h, 40 + pad)) return; // 画面外リング（本土表示で約9割）は描かない
-        let started = false;
+        let started = false, prevSeam = false;
         for (let i = 0; i + 1 < ring.length; i += 2 * ringStride(ring, cStride)) {
           const p = geoToPixel(ring[i], ring[i + 1] > 180 ? ring[i + 1] - 360 : ring[i + 1], w, h);
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+          const seam = isSeamPt(ring[i], ring[i + 1]);
+          if (!started) { ctx.moveTo(p.x, p.y); if (strokePath) strokePath.moveTo(p.x, p.y); started = true; }
+          else {
+            ctx.lineTo(p.x, p.y);
+            if (strokePath) { if (seam && prevSeam) strokePath.moveTo(p.x, p.y); else strokePath.lineTo(p.x, p.y); }
+          }
+          prevSeam = seam;
         }
         ctx.closePath();
       });
@@ -1122,8 +1147,10 @@
       });
       ctx.restore(); // 現在パスは save/restore の対象外なので、そのまま塗り・輪郭へ使える
       ctx.fillStyle = landFill; ctx.fill();
-      ctx.strokeStyle = 'rgba(6,24,18,0.55)'; ctx.lineWidth = 2.2; ctx.stroke(); // 海岸の落ち影
-      ctx.strokeStyle = 'rgba(120,220,180,0.95)'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.strokeStyle = 'rgba(6,24,18,0.55)'; ctx.lineWidth = 2.2;
+      if (strokePath) ctx.stroke(strokePath); else ctx.stroke(); // 海岸の落ち影
+      ctx.strokeStyle = 'rgba(120,220,180,0.95)'; ctx.lineWidth = 1.1;
+      if (strokePath) ctx.stroke(strokePath); else ctx.stroke();
       ctx.restore();
     }
     const visibleLandmasses = [];
@@ -2478,7 +2505,7 @@
 
   }
 
-  // 海判定拠点（水際座標の港湾都市37件、2026-12-22監査時点）のラベル陸側寄せ。
+  // 海判定拠点（水際座標の港湾都市31件、海岸線第2段階後の2026-12-22監査時点）のラベル陸側寄せ。
   // 座標は港湾座標として正しいため動かさず、ラベル候補の優先方位だけ陸側へ寄せる。
   // 陸側方位は拠点ごとに1回だけ求めてキャッシュする（画面座標系の角度、null=陸上拠点）。
   const landwardAngleCache = new Map();
@@ -2496,8 +2523,15 @@
           if (isLand(b.lat + rad * Math.sin(t), b.lon + rad * Math.cos(t) / cosLat)) hits.push(t);
         }
         if (hits.length) {
-          // 当たった方位群の中央を陸側とする（走査順の偏りを避ける）
-          const mid = hits[Math.floor(hits.length / 2)];
+          // 当たった方位群の中央を陸側とする（走査順の偏りを避ける）。
+          // 方位群が0°を跨ぐ場合（東向き等）は最大の空きの直後から並べ直す
+          // （そのまま中央を取ると反対側を指す。コロンボ・高雄・仁川で発生）。
+          let start = 0, maxGap = -1;
+          for (let i = 0; i < hits.length; i++) {
+            const gap = (hits[(i + 1) % hits.length] - hits[i] + Math.PI * 2) % (Math.PI * 2);
+            if (gap > maxGap) { maxGap = gap; start = (i + 1) % hits.length; }
+          }
+          const mid = hits[(start + Math.floor(hits.length / 2)) % hits.length];
           angle = Math.atan2(-Math.sin(mid), Math.cos(mid)); // 緯度上向き→画面y下向きへ反転
         }
       }

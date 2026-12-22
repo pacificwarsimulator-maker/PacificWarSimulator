@@ -139,7 +139,7 @@
     if (coastRings) return coastRings;
     // 海岸線データは東経202〜330等の表現を含む。リング内連続性を保って展開し、
     // リング全体を -180〜180 近傍へ寄せる（日付変更線を跨ぐリングは 180 超の座標を保持する）
-    coastRings = (global.SolomonCoastline || []).map((flat) => {
+    coastRings = (global.SolomonCoastline || []).concat(global.SolomonCoastlineHoles || []).map((flat, idx) => {
       const raw = toPairs(flat), coords = [];
       raw.forEach(([la, lo], i) => { coords.push([la, i === 0 ? lo : lonNear(lo, coords[i - 1][1])]); });
       let minLon = Math.min(...coords.map((c) => c[1])), maxLon = Math.max(...coords.map((c) => c[1]));
@@ -147,7 +147,7 @@
       if (shift) coords.forEach((c) => { c[1] += shift; });
       let minLat = Infinity, maxLat = -Infinity; minLon = Infinity; maxLon = -Infinity;
       coords.forEach(([la, lo]) => { minLat = Math.min(minLat, la); maxLat = Math.max(maxLat, la); minLon = Math.min(minLon, lo); maxLon = Math.max(maxLon, lo); });
-      return { name: '陸地', coords, bbox: { minLat, maxLat, minLon, maxLon } };
+      return { name: '陸地', coords, bbox: { minLat, maxLat, minLon, maxLon }, isHole: idx >= (global.SolomonCoastline || []).length };
     });
     return coastRings;
   }
@@ -159,7 +159,7 @@
       const center = (ring.bbox.minLon + ring.bbox.maxLon) / 2;
       const shift = 360 * Math.round((CENTER_LON - center) / 360);
       if (!shift) return ring;
-      return { name: ring.name, coords: ring.coords.map(([la, lo]) => [la, lo + shift]),
+      return { name: ring.name, coords: ring.coords.map(([la, lo]) => [la, lo + shift]), isHole: ring.isHole,
         bbox: { ...ring.bbox, minLon: ring.bbox.minLon + shift, maxLon: ring.bbox.maxLon + shift } };
     });
     shiftedCache = { centerLon: CENTER_LON, rings };
@@ -170,7 +170,9 @@
   function isPointOnLand(lat, lon, baseList = null) {
     if (isNearAnchorage(lat, lon, baseList)) return null;
     const [pLat, pLon] = pointNearCenter(lat, lon);
-    return landPolygons().find((isl) => inBbox(isl.bbox, pLat, pLat, pLon, pLon) && isPointInPolygon(pLat, pLon, isl.coords))?.name || null;
+    const polys = landPolygons();
+    if (polys.some((isl) => isl.isHole && inBbox(isl.bbox, pLat, pLat, pLon, pLon) && isPointInPolygon(pLat, pLon, isl.coords))) return null;
+    return polys.find((isl) => !isl.isHole && inBbox(isl.bbox, pLat, pLat, pLon, pLon) && isPointInPolygon(pLat, pLon, isl.coords))?.name || null;
   }
 
   function findSegmentHitIsland(p1raw, p2raw, baseList = null) {
@@ -263,16 +265,29 @@
     const rings = [];
     for (const ring of landPolygons()) {
       if (!inBbox(ring.bbox, BOUNDS.minLat, BOUNDS.maxLat, BOUNDS.minLon, BOUNDS.maxLon)) continue;
-      const pts = [];
-      for (let i = 0; i < ring.coords.length; i += stride) pts.push(geoToPixel(ring.coords[i][0], ring.coords[i][1], w, h));
-      if (pts.length >= 3) rings.push(pts);
+      const pts = [], geos = [];
+      for (let i = 0; i < ring.coords.length; i += stride) {
+        pts.push(geoToPixel(ring.coords[i][0], ring.coords[i][1], w, h));
+        geos.push(ring.coords[i]);
+      }
+      if (pts.length >= 3) rings.push({ pts, geos });
     }
     ctx.beginPath();
-    rings.forEach((pts) => { pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); });
+    rings.forEach(({ pts }) => { pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); });
     ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)'; ctx.lineWidth = Math.max(3, Math.min(18, 6.2 * Math.sqrt(view.scale))); ctx.stroke();
     ctx.fillStyle = '#0f251e'; ctx.fill();
-    rings.forEach((pts) => {
-      tracePoly(ctx, pts);
+    rings.forEach(({ pts, geos }) => {
+      // 継ぎ目（経度-30°/329.99°、中心近傍表現では±360°ずれ得る）と南極底辺の
+      // 直線区間は輪郭に描かない（全球化の継ぎ目線対策。塗りは全区間を含む）
+      const isSeamPt = ([la, lo]) => la < -89.9
+        || Math.abs(((lo + 30) % 360 + 360) % 360) < 0.02
+        || Math.abs(((lo - 329.99) % 360 + 360) % 360) < 0.02
+        || Math.abs(((lo - 180) % 360 + 360) % 360) < 0.02; // 180°は原典の分割線
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        if (i === 0 || (isSeamPt(geos[i]) && isSeamPt(geos[i - 1]))) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
       ctx.strokeStyle = '#4fb28f'; ctx.lineWidth = 1.2; ctx.stroke();
     });
     ctx.restore();

@@ -833,9 +833,11 @@ try {
     `land=${smap.isPointOnLand(21.5, -158.0, [])} sea=${smap.isPointOnLand(20.5, -157.0, [])}`);
   check('真珠湾で進路の陸地接触を検出できる',
     smap.checkRouteLandCollision([[21.5, -158.4], [21.5, -157.6]], []).hasCollision);
-  smap.setTacticalArea(65, -179);
+  // 海岸線データはゲーム範囲＋余白（北61°まで）で切り出すため、日付変更線の
+  // 両岸判定は範囲内のフィジー（東経側）／トンガ（西経側）で確認する（2026-12-22）
+  smap.setTacticalArea(-19, 179);
   check('日付変更線跨ぎで両岸の陸地判定ができる',
-    Boolean(smap.isPointOnLand(66, 179.5, [])) && Boolean(smap.isPointOnLand(64.8, -162, [])) && !smap.isPointOnLand(62, -175, []));
+    Boolean(smap.isPointOnLand(-17.8, 178.4, [])) && Boolean(smap.isPointOnLand(-21.14, -175.2, [])) && !smap.isPointOnLand(-25, -175, []));
   check('経度ラベルが西経表示になる', fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8').includes("'W'"));
 
   // 8. 未解決海戦はターン進行で消えない
