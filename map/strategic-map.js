@@ -340,13 +340,17 @@
         `rgba(238,242,240,${Math.min(1, alpha + 0.08).toFixed(3)})`);
     }
   }
-  function drawTreeGlyph(ctx, x, y, r, alpha) {
+  function drawTreeGlyph(ctx, x, y, r, alpha, temperate = false) {
+    // temperate=温帯林（forest）。密林より青緑寄りにして凡例の「森林」と「密林」を描き分ける
+    const canopy = temperate ? '16,80,66' : '24,96,52';
+    const canopyTop = temperate ? '22,98,78' : '32,116,62';
+    const rim = temperate ? '64,160,140' : '74,176,104';
     ctx.strokeStyle = `rgba(196,154,96,${(0.9 * alpha).toFixed(3)})`; ctx.lineWidth = 0.9;
     ctx.beginPath(); ctx.moveTo(x, y + r * 0.9); ctx.lineTo(x, y + r * 0.15); ctx.stroke();
-    ctx.fillStyle = `rgba(24,96,52,${(0.62 * alpha).toFixed(3)})`;
-    ctx.strokeStyle = `rgba(74,176,104,${(0.88 * alpha).toFixed(3)})`;
+    ctx.fillStyle = `rgba(${canopy},${(0.62 * alpha).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${rim},${(0.88 * alpha).toFixed(3)})`;
     ctx.beginPath(); ctx.ellipse(x, y - r * 0.4, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = `rgba(32,116,62,${(0.58 * alpha).toFixed(3)})`;
+    ctx.fillStyle = `rgba(${canopyTop},${(0.58 * alpha).toFixed(3)})`;
     ctx.beginPath(); ctx.ellipse(x, y - r * 0.9, r * 0.55, r * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 
@@ -1319,10 +1323,13 @@
         desert: ['196,154,82', [[1, 0.07], [0.84, 0.09], [0.66, 0.11], [0.46, 0.13]]],
         jungle: ['10,70,38', [[1, 0.09], [0.84, 0.10], [0.66, 0.11], [0.46, 0.12]]],
         plain: ['150,168,96', [[1, 0.025], [0.84, 0.03], [0.66, 0.035], [0.46, 0.04]]],
-        mountain: ['124,92,54', [[1, 0.07], [0.84, 0.09], [0.66, 0.11], [0.46, 0.14]]]
+        mountain: ['124,92,54', [[1, 0.07], [0.84, 0.09], [0.66, 0.11], [0.46, 0.14]]],
+        plateau: ['176,158,110', [[1, 0.05], [0.84, 0.06], [0.66, 0.07], [0.46, 0.08]]], // 高原は平坦な淡い茶（山地ティントより薄く均一）
+        forest: ['18,84,58', [[1, 0.06], [0.84, 0.07], [0.66, 0.08], [0.46, 0.09]]] // 温帯林は密林より薄く青緑寄り
       };
-      // 描画優先順位: 平野→砂漠→密林→山地（配列順任せで平野・密林が山地を上塗りしない。監査2026-12-21）
-      const KIND_ORDER = { plain: 0, desert: 1, jungle: 2, mountain: 3 };
+      // 描画優先順位: 平野→高原→砂漠→森林→密林→山地（配列順任せで平野・密林が山地を上塗りしない。
+      // ツァイダム砂漠はチベット高原の上に、四川盆地は山地の下に来る。監査2026-12-21、地形細部2026-12-22）
+      const KIND_ORDER = { plain: 0, plateau: 1, desert: 2, forest: 3, jungle: 4, mountain: 5 };
       TERRAIN_REGIONS.map((tr, ri) => [tr, ri]).sort((a, b) => (KIND_ORDER[a[0].kind] ?? 9) - (KIND_ORDER[b[0].kind] ?? 9)).forEach(([tr, ri]) => {
         if (!(tr.kind in KIND_ORDER)) return; // 未知種別を山地として描かない
         const c = geoToPixel(tr.lat, tr.lon, w, h);
@@ -1346,7 +1353,7 @@
           ctx.closePath();
           ctx.fillStyle = `rgba(${rgb},${alpha})`; ctx.fill();
         });
-        const symbolGate = tr.kind === 'jungle' ? 2.6 : tr.kind === 'mountain' ? 2.2 : tr.kind === 'plain' ? 3.2 : 3.0;
+        const symbolGate = tr.kind === 'jungle' ? 2.6 : tr.kind === 'mountain' ? 2.2 : tr.kind === 'forest' ? 3.4 : (tr.kind === 'plain' || tr.kind === 'plateau') ? 3.2 : 3.0; // forestは広域の混雑を避けて高ゲート
         const symbolAlpha = lodAlpha(s, symbolGate);
         if (symbolAlpha <= 0.01) return;
         ctx.save(); ctx.globalAlpha *= symbolAlpha;
@@ -1392,6 +1399,21 @@
           };
           placeDots(1, tree);
           if (lodAlpha(s, 4) > 0.01) { ctx.save(); ctx.globalAlpha *= lodAlpha(s, 4); placeDots(0.66, tree, 1000); ctx.restore(); } // 中心部だけ密度を足す（第1散布の縮小コピーにしない）
+        } else if (tr.kind === 'forest') {
+          // 温帯林: 密林と同じ樹木記号だが青緑寄り・疎密度（1/2間引き）・中心部の密度追加なし
+          const treeR = Math.max(2.2, Math.min(4.6, ppdT * 0.09));
+          placeDots(1, (q, edge, vary, i) => {
+            if (i % 2) return;
+            drawTreeGlyph(ctx, q.x, q.y, treeR * (0.72 + 0.5 * edge) * vary,
+              Math.min(1, 0.35 + 0.65 * edge), true);
+          });
+        } else if (tr.kind === 'plateau') {
+          // 高原: 山記号は出さず、疎な点だけで平坦な高地を示す（縁の山脈リージョンが記号を担う）
+          placeDots(1, (q, edge, vary, i) => {
+            if (i % 4) return;
+            ctx.fillStyle = `rgba(214,196,152,${(0.10 + 0.26 * edge).toFixed(3)})`;
+            ctx.beginPath(); ctx.arc(q.x, q.y, 1.15 * (0.7 + 0.5 * edge) * vary, 0, Math.PI * 2); ctx.fill();
+          });
         } else if (tr.kind === 'plain') {
           placeDots(1, (q, edge, vary, i) => {
             if (i % 3) return;

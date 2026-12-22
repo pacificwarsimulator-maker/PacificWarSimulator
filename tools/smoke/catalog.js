@@ -1290,13 +1290,45 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 78 // 監査2026-12-21で欠落山地6件追加
-    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain'].includes(r.kind)
+    smap.TERRAIN_REGIONS.length === 103 // 地形・地理データ細部2026-12-22（plateau/forest追加・中国山脈・砂漠平野是正）
+    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 16.0 && r.lon === 98.5)
     && !smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && (r.lon === 102.0 || r.lon === 104.5)) // イサーン高原・チャオプラヤ平原を密林にしない（監査2026-12-21）
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'mountain' && r.lat === 15.0 && r.lon === 107.5)); // アンナン山脈
+  check('地形細部: 海溝14件・plateau/forest・チベット置換・砂漠平野是正が揃う',
+    (() => { const gd = globalThis.SolomonGeoData; const R = smap.TERRAIN_REGIONS;
+      const count = (k) => R.filter((r) => r.kind === k).length;
+      return gd.BATHYMETRY.filter((f) => f.type === 'trench').length === 14
+        && gd.BATHYMETRY.every((f) => f.coords.length >= 4 && f.coords.flat().every(Number.isFinite))
+        && count('plateau') === 3 && count('forest') === 12 && count('mountain') === 44
+        && R.some((r) => r.kind === 'plateau' && r.lat === 33.0 && r.lon === 86.0) // チベット高原
+        && !R.some((r) => r.kind === 'mountain' && r.lat === 32.5 && r.lon === 88.0) // 旧チベット山地楕円は残らない
+        && R.some((r) => r.kind === 'mountain' && r.lat === 36.5 && r.lon === 85.0) // 崑崙
+        && R.some((r) => r.kind === 'plain' && r.lat === 30.5 && r.lon === 105.0) // 四川盆地
+        && R.some((r) => r.kind === 'desert' && r.lat === 43.5 && r.lon === 104.0) // ゴビ是正後
+        && !R.some((r) => r.kind === 'desert' && r.lat === 42.5 && r.lon === 103.0)
+        && R.some((r) => r.kind === 'forest' && r.lat === -39.5 && r.lon === 175.8); })()); // NZ北島林（陸上座標）
+  check('地形細部監査: 新海溝6件の帯が自己交差せず頂点が海面上（トンガねじれ・スンダ東縁陸上化の再発防止）',
+    (() => { const gd = globalThis.SolomonGeoData; const isLand = globalThis.SolomonSeaRoute?.isLand;
+      const norm = (lon) => (lon < -30 ? lon + 360 : lon);
+      const segX = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], t = [d[0] - c[0], d[1] - c[1]];
+        const den = r[0] * t[1] - r[1] * t[0]; if (!den) return false;
+        const u = ((c[0] - a[0]) * t[1] - (c[1] - a[1]) * t[0]) / den;
+        const v = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+        return u > 0.001 && u < 0.999 && v > 0.001 && v < 0.999; };
+      // 追加6件は BATHYMETRY 末尾側（陸棚3件の前）に連続する。件数でなく経度域で特定しないよう
+      // 海溝全体の自己交差なし＋スンダ/マニラ/トンガ帯の頂点海面上で判定する
+      const trenches = gd.BATHYMETRY.filter((f) => f.type === 'trench');
+      const selfFree = trenches.every((f) => { const pts = f.coords.map(([la, lo]) => [la, norm(lo)]);
+        for (let i = 0; i < pts.length; i++) for (let j = i + 2; j < pts.length; j++) {
+          if (i === 0 && j === pts.length - 1) continue;
+          if (segX(pts[i], pts[(i + 1) % pts.length], pts[j], pts[(j + 1) % pts.length])) return false;
+        } return true; });
+      const seaPts = typeof isLand === 'function' && trenches.slice(-6)
+        .every((f) => f.coords.every(([la, lo]) => !isLand(la, lo > 180 ? lo - 360 : lo)));
+      return selfFree && seaPts; })());
   // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
