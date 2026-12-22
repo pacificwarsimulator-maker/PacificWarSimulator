@@ -2129,7 +2129,10 @@ if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*f
 // 回避不能なため狭窄倍率2.0を掛け、圧力係数0.6倍の内側に入れる
 // （PB×4で通過率0.776、CL+DD×2で0.716）。結氷期（アムール水系
 // 11〜4月）は河川航行自体が止まるため艦隊圧はゼロ（敵・味方とも）。
-const frozenSeason=midLat>=47&&[11,12,1,2,3,4].includes(state.eraMonth||1);
+// 結氷判定は緯度閾値を下げず、水系名でも判定する（松花江水運は中点緯度約46.3で
+// 47度未満のため対象外だった。青函・稚泊など海峡連絡船は名称に該当せず凍らない）
+const frozenSeason=[11,12,1,2,3,4].includes(state.eraMonth||1)
+&&(midLat>=47||/松花江|アムール/.test(e.name||''));
 const riverFleets=riverFleetByEdge.get(e);
 if(riverFleets&&!frozenSeason)riverFleets.forEach(f=>{
 if(enemySet.has(f.owner)){
@@ -2146,11 +2149,11 @@ P*=pressureScale;E*=pressureScale;
 e.P=P;e.E=E;
 const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
 e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
-// アムール水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
+// アムール・松花江水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
 const frozen=(e.kind==='river'||e.waterRoute)&&frozenSeason;
 if(frozen)e.pass=clamp(e.pass*0.4,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
-e.cause=frozen?'アムール水系の結氷期':causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
+e.cause=frozen?(/松花江/.test(e.name||'')?'松花江の結氷期':'アムール水系の結氷期'):causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
 result.edges=edges.filter(e=>e.kind!=='land')
 .map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
@@ -2402,7 +2405,7 @@ if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.
 else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
 });
 if(side===(state.playerSide||'JP')&&(blockedAmmo+blockedFood)>=20&&(state.currentTurn%5===0||worstPlan)){
-logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${worstPlan?.bottleneck?.kind==='river'?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
+logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${worstPlan?.bottleneck?.kind==='river'||/結氷期/.test(worstPlan?.bottleneck?.cause||'')?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);

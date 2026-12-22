@@ -1080,9 +1080,11 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     const { strategicState, addStratLog, updateAll, getSelection, setSelection } = ctxObj;
     const side = strategicState.playerSide;
-     const canOperateDock = (b) => isFriendlyOwner(b.owner, side) && b.isPort!== false &&!b.riverPort && (b.portLv || 0) >= 1 && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip)
-// 自軍艦在泊港は常に対象（修理取消・スクラップ不可理由へ到達できるように）
-|| (strategicState.fleets || []).some((f) => f.owner === side && f.dockedBaseId === b.id && (f.ships || []).some((sh) =>!sh.sunk)));
+     // 条約港停泊中でも造船・修理の対象にはしない（停泊と最低限の補給のみ。
+     // 非友好港の備蓄正確値・修理/改装ボタンへ到達させない。2026-12-23）
+     const canOperateDock = (b) => (isFriendlyOwner(b.owner, side) || b.accessOwner === side) && b.isPort !== false && (b.portLv || 0) >= 1 && ((!b.riverPort && ((b.portLv || 0) >= 2 || Boolean(api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip)))
+// 自軍艦在泊の友好港は常に対象（修理取消・スクラップ不可理由へ到達できるように）
+|| (strategicState.fleets || []).some((f) => f.owner === side && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk)));
     const dockBases = strategicState.bases.filter(canOperateDock);
     const sel = getSelection();
     const targetBase = (sel.selectedType === 'base' ? strategicState.bases.find((b) => b.id === sel.selectedId && canOperateDock(b)) : null) || dockBases[0];
@@ -1219,6 +1221,11 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     const api = global.SolomonLogistics, world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
     const { strategicState, addStratLog, updateAll } = ctxObj;
     if (!fleet || !base) return;
+    // 条約港停泊では積載不可。非友好港の備蓄正確値も表示しない（2026-12-23）
+    if (!isFriendlyOwner(base.owner, fleet.owner) && base.accessOwner !== fleet.owner) {
+      addStratLog(`${base.short}は条約港のため、停泊と最低限の補給だけが認められています。積載は自軍・同盟国の港で行ってください。`, 'warn');
+      return;
+    }
     const side = strategicState.playerSide || 'JP', isHomeland = Boolean(world.isHomelandBase?.(base, side)), pool = api.ensureStrategicStockpile(strategicState);
     const cap = api.getFleetCargoCapacity(fleet), curLoad = fleet.cargoLoad || {}, curTotal = api.getFleetUsedCargoWeight(fleet);
     const troops = (base.groundUnits || []).filter((u) => u.owner === fleet.owner && !u.marching); // 同盟部隊の乗船・運用は同盟国が担当

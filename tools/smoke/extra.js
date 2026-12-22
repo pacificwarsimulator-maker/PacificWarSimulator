@@ -3432,9 +3432,10 @@ try {
     && ai.includes('noteAircraftTransfer?.(strategicState, side, delivered)'));
   check('全体監査: 改装完了で損傷が全回復しない',
     econ.includes('改装は修理ではない') && econ.includes('oldParts.get(p.id)'));
-  check('全体監査: 守備隊流用と敵港維持消費を防止',
+  check('全体監査: 守備隊流用と敵港維持消費を防止（条約港停泊のみ例外）',
     econ.includes('u.owner === owner && !u.marching')
-    && econ.includes('b.accessOwner !== f.owner)) return;'));
+    && econ.includes('b.accessOwner !== f.owner')
+    && econ.includes('canFleetTreatyDock?.(strategicState, f, b))) return;'));
   const tb = readSrc('ui/tactical-battle.js'), tm = readSrc('ui/tactical-modals.js');
   check('全体監査: 作戦命令・戦果の敵正確情報を推定化',
     tb.includes('詳細は偵察で判明') && tm.includes('作戦中は推定のみ'));
@@ -6919,5 +6920,179 @@ try {
       && mapSrc.includes("kind === 'river'") && appSrc.includes('btn-river-bombard'));
   }
 } catch (e) { check('河川港2監査回帰', false, e.stack); }
+
+// 条約港停泊・松花江結氷（2026-12-23 小段階）回帰
+console.log('[条約港・松花江] 条約港停泊と結氷判定回帰');
+try {
+  const hist = globalThis.SolomonHistorical;
+  const tp = globalThis.SolomonStrategicTransport;
+  const econ = globalThis.SolomonStrategicEconomy;
+  const ai = globalThis.SolomonStrategicAI;
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const mkState = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.autoConvoys = []; st.landConvoys = [];
+    return st;
+  };
+  const setWar = (st, a, b) => {
+    const k = [a, b].sort().join('-');
+    st.historical.diplomacyPairs[k].war = true;
+    st.historical.diplomacyPairs[k].alignment = 'hostile';
+  };
+  // 定義: 条約港14港のみ・初期配備2艦隊が停泊可・海洋艦のみ不可・交戦で失効
+  {
+    const st = mkState();
+    const shanghai = byIdOf(st).get('shanghai');
+    const jp3 = st.fleets.find((f) => f.id === 'jp_1935_3rd_fleet');
+    const usY = st.fleets.find((f) => f.id === 'us_1935_yangtze');
+    const oceanOnly = { ...jp3, ships: jp3.ships.filter((sh) => !api.fleetRiverineShips({ ships: [sh] }).length) };
+    const nonTreaty = ['qingdao', 'lianyungang', 'zhanjiang', 'sanya', 'xiangyang']
+      .map((id) => byIdOf(st).get(id)).filter(Boolean);
+    const before = api.canFleetTreatyDock(st, jp3, shanghai) && api.canFleetTreatyDock(st, usY, shanghai)
+      && jp3.dockedBaseId === 'shanghai' && usY.dockedBaseId === 'shanghai'
+      && shanghai.owner === 'CN'
+      && api.TREATY_PORT_IDS.length === 14
+      && api.TREATY_PORT_IDS.every((id) => { const b = byIdOf(st).get(id); return b && b.owner === 'CN' && (b.portLv || 0) >= 1; })
+      && nonTreaty.every((b) => !api.isTreatyPortBase(b))
+      && !api.canFleetTreatyDock(st, oceanOnly, shanghai);
+    setWar(st, 'JP', 'CN');
+    check('条約港: 定義14港・初期2艦隊停泊可・海洋艦のみ不可・交戦で失効',
+      before && !api.canFleetTreatyDock(st, jp3, shanghai) && api.canFleetTreatyDock(st, usY, shanghai));
+  }
+  // 最低限の補給: 燃料半分・弾薬50%・真水回復・揚陸艇補充なし
+  {
+    const st = mkState();
+    const shanghai = byIdOf(st).get('shanghai');
+    ['heavyOil', 'diesel', 'avgas', 'ammo', 'water', 'food', 'coal'].forEach((k) => { shanghai[k] = 99999; });
+    const jp3 = st.fleets.find((f) => f.id === 'jp_1935_3rd_fleet');
+    jp3.fuel = 0; jp3.ammoPct = 0; jp3.waterPct = 0;
+    jp3.ships[0].landingCraftLost = 3;
+    const r = api.resupplyFleetAtBase(jp3, shanghai, 99, st);
+    check('条約港: 最低限の補給は燃料半分・弾薬50%までで揚陸艇は補充されない',
+      r.ok && r.treaty && jp3.fuel <= Math.floor(jp3.maxFuel / 2) && jp3.ammoPct === 50
+      && jp3.waterPct === 100 && jp3.ships[0].landingCraftLost === 3,
+      JSON.stringify({ r, fuel: jp3.fuel, maxFuel: jp3.maxFuel, ammo: jp3.ammoPct }));
+  }
+  // ターン処理: 平時は停泊維持、交戦開始で失効しログ・AI帰投判定へ
+  {
+    const st = mkState();
+    econ.processStrategicTurn(st);
+    const jp3 = st.fleets.find((f) => f.id === 'jp_1935_3rd_fleet');
+    const usY = st.fleets.find((f) => f.id === 'us_1935_yangtze');
+    const kept = jp3.dockedBaseId === 'shanghai' && usY.dockedBaseId === 'shanghai';
+    setWar(st, 'JP', 'CN');
+    const res = econ.processStrategicTurn(st);
+    ai.runAiFleetOperations(st, 'JP', { priorityZones: [] }, true, 1937, 8);
+    check('条約港: 平時停泊維持・交戦で失効し失効ログと帰投判定へ戻る',
+      kept && jp3.dockedBaseId !== 'shanghai' && usY.dockedBaseId === 'shanghai'
+      && (res.logs || []).some((l) => l.includes('条約港停泊の失効'))
+      && (jp3.dockedBaseId || (jp3.waypoints || []).length > 0),
+      JSON.stringify({ kept, dock: jp3.dockedBaseId, wp: jp3.waypoints }));
+  }
+  // 禁止経路: 修理・積載・揚陸・定期輸送宛先
+  {
+    const st = mkState();
+    const shanghai = byIdOf(st).get('shanghai');
+    ['iron', 'cement', 'ammo', 'food', 'water'].forEach((k) => { shanghai[k] = 99999; });
+    shanghai.portLv = Math.max(3, shanghai.portLv || 0);
+    const jp3 = st.fleets.find((f) => f.id === 'jp_1935_3rd_fleet');
+    const ship = jp3.ships[0];
+    ship.parts = (ship.parts || []).map((pt) => ({ ...pt, hp: Math.floor((pt.maxHp || 100) * 0.5) }));
+    const repair = econ.startShipRepair(ship, shanghai, st);
+    const load = api.loadCargoAndTroopsToFleet(jp3, shanghai, { ammo: 10 }, []);
+    const unload = api.unloadFleetCargoToBase(jp3, shanghai, 99);
+    const tpFleet = { id: 'tp_treaty', name: 'tp', short: 'tp', owner: 'JP', type: 'TP',
+      lat: byIdOf(st).get('sasebo').lat, lon: byIdOf(st).get('sasebo').lon, dockedBaseId: 'sasebo',
+      fuel: 2000, maxFuel: 2000, ships: [{ name: '輸送船', classKey: 'jp_requisitioned_tp', mods: [] }] };
+    st.fleets.push(tpFleet);
+    const convoy = tp.createAutoConvoyRoute(st, { fleetId: tpFleet.id, fromBaseId: 'sasebo',
+      toBaseId: 'shanghai', outboundResources: ['ammo'] });
+    check('条約港: 修理・積載・揚陸・定期輸送宛先は認められない',
+      repair.ok === false && /条約港/.test(repair.reason || '')
+      && load.ok === false && unload.ok === false && convoy.ok === false,
+      JSON.stringify({ repair: repair.reason, load: load.reason, unload: unload.reason, convoy: convoy.reason }));
+  }
+  // セーブ読込後も条件を満たせば停泊維持
+  {
+    const st = mkState();
+    const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st));
+    const jp3 = back.fleets.find((f) => f.id === 'jp_1935_3rd_fleet');
+    check('条約港: セーブ読込後も上海停泊を維持できる',
+      jp3.dockedBaseId === 'shanghai'
+      && api.canFleetTreatyDock(back, jp3, back.bases.find((b) => b.id === 'shanghai')));
+  }
+  // 松花江結氷: 水系名判定で冬期通過率低下・艦隊圧ゼロ・原因表示
+  {
+    const mkSonghua = (month, withFleet) => {
+      const st = mkState();
+      st.eraYear = 1938; st.eraMonth = month;
+      setWar(st, 'SU', 'JP');
+      ['jiamusi', 'harbin', 'khabarovsk'].forEach((id) => { byIdOf(st).get(id).owner = 'SU'; });
+      const khab = byIdOf(st).get('khabarovsk');
+      khab.riverPort = false; khab.tier = 1; khab.portLv = 5;
+      const keep = new Set(['harbin|jiamusi', 'jiamusi|khabarovsk']);
+      st.bases.forEach((b) => {
+        b.airbaseLv = 0; b.airUnits = {}; b.groundUnits = []; b.fortLevel = 0;
+        b.routes = (b.routes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+        b.landRoutes = (b.landRoutes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+      });
+      st.fleets = [];
+      if (withFleet) {
+        const j = byIdOf(st).get('jiamusi'), h = byIdOf(st).get('harbin');
+        st.fleets = [{ id: 'jp_pb_songhua', owner: 'JP', mission: 'patrol',
+          lat: (j.lat + h.lat) / 2, lon: (j.lon + h.lon) / 2, dockedBaseId: null,
+          ships: Array.from({ length: 4 }, (_, i) => ({ name: `砲艦${i}`, classKey: 'seta_gunboat' })) }];
+      }
+      return st;
+    };
+    const summer = hist.supplyArrivalRate(mkSonghua(8, false), 'SU', 'harbin');
+    const summerFleet = hist.supplyArrivalRate(mkSonghua(8, true), 'SU', 'harbin');
+    const winterSt = mkSonghua(1, false);
+    const winter = hist.supplyArrivalRate(winterSt, 'SU', 'harbin');
+    const winterFleet = hist.supplyArrivalRate(mkSonghua(1, true), 'SU', 'harbin');
+    const cause = hist.seaSupplyArrival(winterSt, 'SU').byBase.harbin?.bottleneck?.cause || '';
+    check('松花江: 結氷期は通過率が落ち艦隊圧ゼロで原因に結氷期が出る',
+      winter < summer * 0.5 && Math.abs(winterFleet - winter) < 0.001
+      && summerFleet < summer && /結氷期/.test(cause),
+      JSON.stringify({ summer, summerFleet, winter, winterFleet, cause }));
+  }
+  // 海峡連絡船は凍らない（青函・稚泊）
+  {
+    const rate = (month, srcId, dstId) => {
+      const st = mkState();
+      st.eraYear = 1943; st.eraMonth = month;
+      setWar(st, 'JP', 'US');
+      const src = byIdOf(st).get(srcId);
+      src.owner = 'JP'; src.tier = 1; src.portLv = 5; src.riverPort = false;
+      byIdOf(st).get(dstId).owner = 'JP';
+      const keep = new Set([[srcId, dstId].sort().join('|')]);
+      st.bases.forEach((b) => {
+        b.airbaseLv = 0; b.airUnits = {}; b.groundUnits = []; b.fortLevel = 0;
+        b.routes = (b.routes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+        b.landRoutes = (b.landRoutes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+      });
+      st.fleets = [];
+      return hist.supplyArrivalRate(st, 'JP', dstId);
+    };
+    const seikan = [rate(8, 'aomori', 'hakodate'), rate(1, 'aomori', 'hakodate')];
+    const chihaku = [rate(8, 'ominato', 'toyohara'), rate(1, 'ominato', 'toyohara')];
+    check('松花江: 青函・稚泊連絡船は冬期でも結氷扱いにならない',
+      Math.abs(seikan[0] - seikan[1]) < 0.001 && Math.abs(chihaku[0] - chihaku[1]) < 0.001
+      && seikan[1] > 0.5 && chihaku[1] > 0.5,
+      JSON.stringify({ seikan, chihaku }));
+  }
+  // 表示・情報公開: 艦隊詳細文面・造船/積載モーダル遮断・wiki説明
+  {
+    const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+    check('条約港: 詳細表示・モーダル遮断・wiki説明が揃っている',
+      appSrc.includes('条約港停泊中') && appSrc.includes('canFleetTreatyDock')
+      && modalSrc.includes('条約港停泊中でも造船・修理の対象にはしない')
+      && modalSrc.includes('非友好港の備蓄正確値も表示しない')
+      && wikiSrc.includes('条約港停泊') && wikiSrc.includes('松花江は結氷期'));
+  }
+} catch (e) { check('条約港・松花江回帰', false, e.stack); }
 
 };

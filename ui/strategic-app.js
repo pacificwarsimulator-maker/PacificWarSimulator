@@ -92,7 +92,8 @@
     }
 
     const findNearbyEntryBase = (fleet, bases, maxRangeNm = 45.0) =>
-      findNearbyBase(fleet, bases, maxRangeNm, (b) => (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner) && api.canFleetDock(fleet, b).ok);
+      findNearbyBase(fleet, bases, maxRangeNm, (b) => ((isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner)
+        || api.canFleetTreatyDock?.(strategicState, fleet, b)) && api.canFleetDock(fleet, b).ok);
 
     function findNearbyAirTransferBase(fleet, bases, maxRangeNm = 85.0) {
       const isAirCapable = (b) => ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0;
@@ -148,7 +149,7 @@
         api.ensureFleetIntel(f);
         if (f.dockedBaseId === undefined) {
           const home = !isReturnedFromTactical && (st.currentTurn || 1) <= 1 && !(f.waypoints?.length)
-            ? (st.bases || []).find((b) => (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner) && api.canFleetDock(f, b).ok && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
+            ? (st.bases || []).find((b) => ((isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner) || api.canFleetTreatyDock?.(st, f, b)) && api.canFleetDock(f, b).ok && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
             : null;
           f.dockedBaseId = home ? home.id : null;
           if (home) { f.lat = home.lat; f.lon = home.lon; }
@@ -573,6 +574,8 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + (b.landRoutes || []).map((lr) => ({ lr, intel: window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId) }))
             .filter((x) => x.intel && x.intel.conditionBand !== '良好' || x.intel?.congested)
             .map(({ lr, intel }) => `<div style="font-size:9.5px;color:#fbbf24;">[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}${intel.congested ? '・混雑' : ''}（${intel.age}ターン前の${intel.source}）</div>`).join('')
+          + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時で河川艦艇を含む艦隊は、停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）だけが認められます。修理・改装・積載・揚陸・定期輸送の宛先には使えません。交戦が始まると停泊は失効します。</div>` : '')
+          + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
           + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇は偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
@@ -658,7 +661,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const arrivalInfo = isFriendlyOwner(b.owner, playerSide)
         ? window.SolomonHistorical?.seaSupplyArrival?.(strategicState, playerSide)?.byBase?.[b.id] : null;
       const arrivalHtml = arrivalInfo && arrivalInfo.rate < 0.98
-        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${arrivalInfo.bottleneck?.kind === 'river' ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給レイヤーで補給経路の色を確認）。</div>` : '';
+        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${arrivalInfo.bottleneck?.kind === 'river' || /結氷期/.test(arrivalInfo.bottleneck?.cause || '') ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給レイヤーで補給経路の色を確認）。</div>` : '';
       const resCats = world.RESOURCE_CATEGORIES || [];
       const curCat = resCats.find((c) => c.key === activeResTab) || resCats[0], allRes = api.getAllResourceTypes();
       const baseDelta = api.getBaseResourceNetDelta ? api.getBaseResourceNetDelta(b, strategicState.factions) : {};
@@ -843,22 +846,25 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       }
       const col = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);
       let dockedBase = f.dockedBaseId ? strategicState.bases.find((b) => b.id === f.dockedBaseId) : null;
-      if (dockedBase && ((!isFriendlyOwner(dockedBase.owner, f.owner) && dockedBase.accessOwner !== f.owner) || !api.canFleetDock(f, dockedBase).ok)) {
+      const treatyDock = Boolean(dockedBase && api.canFleetTreatyDock?.(strategicState, f, dockedBase));
+      if (dockedBase && ((!isFriendlyOwner(dockedBase.owner, f.owner) && dockedBase.accessOwner !== f.owner && !treatyDock) || !api.canFleetDock(f, dockedBase).ok)) {
         f.dockedBaseId = null;
         dockedBase = null;
       }
       const entryBase = !dockedBase && isOwn ? findNearbyEntryBase(f, strategicState.bases) : null;
+      const treatyEntry = Boolean(entryBase && api.canFleetTreatyDock?.(strategicState, f, entryBase));
       // 入港圏内の友好河川港へ遡航区分で入れない場合は、入港ボタンが無言で
       // 出ない状態にせず理由を表示する（2026-12-23監査）
       const blockedRiverDock = !dockedBase && isOwn && !entryBase
         ? (strategicState.bases || [])
-          .filter((b) => b.riverPort && (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner)
+          .filter((b) => b.riverPort && (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner || api.isTreatyPortBase?.(b))
             && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 45 && !api.canFleetDock(f, b).ok)
           .sort((a, b) => api.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null
         : null;
       const blockedRiverDockHtml = blockedRiverDock
         ? `<br><span style="color:#fca5a5;">[入港不可] ${api.canFleetDock(f, blockedRiverDock).reason}</span>` : '';
-      const nearUnloadBase = isOwn ? (dockedBase || entryBase) : null;
+      // 条約港では積載・揚陸はできないため、揚陸先候補から外す
+      const nearUnloadBase = isOwn && !treatyDock ? (dockedBase || (entryBase && (isFriendlyOwner(entryBase.owner, f.owner) || entryBase.accessOwner === f.owner) ? entryBase : null)) : null;
       const nearAirBase = isOwn ? findNearbyAirTransferBase(f, strategicState.bases, 85) : null;
       const landingTarget = isOwn && !dockedBase && (f.troopLoad || []).some((u) => (u.manpower || 0) > 0)
         ? findNearbyBase(f, strategicState.bases, 45, (b) => b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && b.canLand !== false)
@@ -874,7 +880,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const midgetTarget = isOwn && !dockedBase && midgetMother && midgetCount > 0 && midgetTechOk
         ? findNearbyBase(f, strategicState.bases, 60, (b) => b.owner !== 'NEUTRAL' && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && api.isAtWar(strategicState, f.owner, b.owner))
         : null;
-      const midgetReplenishBase = isOwn && dockedBase && midgetMother && midgetTechOk && (dockedBase.portLv || 0) >= 3
+      const midgetReplenishBase = isOwn && dockedBase && !treatyDock && midgetMother && midgetTechOk && (dockedBase.portLv || 0) >= 3
         && alive.some((sh) => (shipApi.SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > (shipApi.ensureShipState?.(sh)?.midgetCount ?? 0)) ? dockedBase : null;
       const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
       const nearbyOilers = isOwn && !dockedBase && api.findNearbyOilerFleets ? api.findNearbyOilerFleets(f, strategicState.fleets, 45) : [];
@@ -907,7 +913,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const fuelTypeLabel = fuelRatioInfo.dieselRatio >= 0.8 ? '軽油' : (fuelRatioInfo.dieselRatio > 0 ? '重油・軽油混成' : '重油');
       const estTurnFuel = Math.max(1, Math.round((moveSpec.fuelPerHour || 8) * 0.35 * 72));
       const statusText = dockedBase
-        ? `入港中: <b>[泊]${dockedBase.short}</b>（拠点格納・自動補給圏内）`
+        ? (treatyDock
+          ? `条約港停泊中: <b>[泊]${dockedBase.short}</b>（平時の停泊と最低限の補給のみ。燃料は最大の半分まで・弾薬50%まで。修理・改装・積載・揚陸は不可。交戦開始で失効）`
+          : `入港中: <b>[泊]${dockedBase.short}</b>（拠点格納・自動補給圏内）`)
         : f.waypoints?.length ? `外洋航行予定: ${routeStats.nm}nm（約${estTurns}ターン / ${estTurns * 3}日）`
         : entryBase ? `外洋待機中（<b>${entryBase.short}</b> 入港圏内 ${Math.round(api.calcNauticalMiles(f.lat, f.lon, entryBase.lat, entryBase.lon))}nm）` : '外洋待機中';
 
@@ -944,13 +952,13 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (isOwn) {
         const btns = [
           dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : '',
-          entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">${entryBase.short}へ入港</button>` : '',
+          entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">${entryBase.short}へ${treatyEntry ? '条約港停泊' : '入港'}</button>` : '',
           `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図・拠点タップ)' : '広域航路を指定'}</button>`,
           f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : '',
           `<button type="button" class="chip drill" id="btn-fleet-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>`,
           alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
-           alive.length >= 2 && dockedBase? (() => { const dq = api.disbandFleetQuote?.(strategicState, f.id, playerSide); return dq &&!dq.ok? `<button type="button" class="chip warn" disabled title="${dq.reason}">艦隊解散不可: ${dq.reason}</button>`: '<button type="button" class="chip warn" id="btn-fleet-disband">艦隊解散（単艦待機へ）</button>';})(): '',
-          dockedBase ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
+           alive.length >= 2 && dockedBase && !treatyDock ? (() => { const dq = api.disbandFleetQuote?.(strategicState, f.id, playerSide); return dq &&!dq.ok? `<button type="button" class="chip warn" disabled title="${dq.reason}">艦隊解散不可: ${dq.reason}</button>`: '<button type="button" class="chip warn" id="btn-fleet-disband">艦隊解散（単艦待機へ）</button>';})(): '',
+          dockedBase && !treatyDock ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
           hasCargoOrTroops && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-cargo">物資・部隊を${nearUnloadBase.short}へ揚陸</button>` : '',
           eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
@@ -979,7 +987,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-fleet-drill')) $('btn-fleet-drill').onclick = () => { if (encounterLockBlocks('演習', [f.id])) return; const r = api.executeUnitTraining(strategicState, 'fleet', f.id); if (!r.ok) return addStratLog(`演習不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-fleet-autoconvoy')) $('btn-fleet-autoconvoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
       if ($('btn-strat-undock')) $('btn-strat-undock').onclick = () => { if (encounterLockBlocks('出港', [f.id])) return; const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}から出港し、外洋へ展開しました。`); updateAll(); };
-      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { if (encounterLockBlocks('入港', [f.id], [entryBase.id])) return; setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(`【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
+      if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { if (encounterLockBlocks('入港', [f.id], [entryBase.id])) return; setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(treatyEntry ? `【条約港停泊】${f.short}が${entryBase.short}へ停泊しました（平時の停泊と最低限の補給のみ。修理・改装・積載・揚陸は不可）。` : `【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
       if ($('btn-toggle-convoy-flag')) $('btn-toggle-convoy-flag').onclick = () => { const r = api.setConvoyTacticalFlag(f, !f.tacticalCommand); if (!r.ok) return addStratLog(r.reason); addStratLog(`${f.short}: 戦術指揮を${r.tacticalCommand ? '有効' : '無効'}にしました。`); updateAll(); };
       if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { if (!routeAssignMode && f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return; if (!routeAssignMode && f.dockedBaseId) { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}を出港しました。海図上で目標地点をタップしてください。`); } routeAssignMode = !routeAssignMode; updateAll(); };
       if ($('btn-strat-clear-route')) $('btn-strat-clear-route').onclick = () => { f.waypoints = []; routeAssignMode = false; updateAll(); };

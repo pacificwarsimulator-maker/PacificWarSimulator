@@ -1691,7 +1691,9 @@
     (strategicState.fleets || []).forEach((f) => {
       if (!f.dockedBaseId) return;
       const b = baseMap.get(f.dockedBaseId);
-      if (!b || b.owner === 'NEUTRAL' || (!isFriendly(b.owner, f.owner) && b.accessOwner !== f.owner)) return;
+      // 条約港停泊も維持費は停泊先備蓄から引く（最低限の補給と対。2026-12-23）
+      if (!b || b.owner === 'NEUTRAL' || (!isFriendly(b.owner, f.owner) && b.accessOwner !== f.owner
+        && !getLogi().canFleetTreatyDock?.(strategicState, f, b))) return;
       const ships = (f.ships || []).filter((sh) => !sh.sunk).length;
       if (!ships) return;
       b.heavyOil = Math.max(0, (b.heavyOil || 0) - ships);
@@ -1765,6 +1767,10 @@
     }
     const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
       ownerSide, assistedByRepairShip, requirements, effectText, targetKey, occupiesShipyard };
+    // 条約港停泊では修理・改装は認めない（停泊と最低限の補給のみ。2026-12-23）
+    if (getLogi().isTreatyPortBase?.(base) && ownerSide !== base.owner && !isFriendly(base.owner, ownerSide)) {
+      return fail(`${base.short}は条約港のため、停泊と最低限の補給だけが認められています。改装は自軍・同盟国の港へ入港して行ってください。`, quote);
+    }
     if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
     if (ship.refitJob) return fail(`${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。`, quote);
     if (ship.repairJob) return fail(`${ship.name}は現在修理ドックに入渠中です。`, quote);
@@ -1858,6 +1864,11 @@
     const shipApi = global.SolomonShips;
     if (!ship || !base || !shipApi) return { ok: false, reason: '艦艇または港湾が見つかりません。' };
     if (ship.sunk) return { ok: false, reason: '撃沈艦は修理できません。' };
+    // 条約港停泊では修理は認めない（停泊と最低限の補給のみ。2026-12-23）
+    const repairOwnerSide = shipOwnerSide(ship, base, strategicState);
+    if (getLogi().isTreatyPortBase?.(base) && repairOwnerSide !== base.owner && !isFriendly(base.owner, repairOwnerSide)) {
+      return { ok: false, reason: `${base.short}は条約港のため、停泊と最低限の補給だけが認められています。修理は自軍・同盟国の港へ入港して行ってください。` };
+    }
     if (ship.repairJob || ship.refitJob) return { ok: false, reason: 'すでに入渠・工事中です。' };
     const st = shipApi.getShipEffectiveStats(ship);
     if (st.severity === 0 && (ship.landingCraftLost || 0) <= 0) return { ok: false, reason: `${ship.name}に修理が必要な損傷箇所はありません。` };
@@ -2833,13 +2844,25 @@
       }
 
       if (f.dockedBaseId) {
-        const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && isFriendly(b.owner, f.owner));
+        const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId
+          && (isFriendly(b.owner, f.owner) || logi.canFleetTreatyDock?.(strategicState, f, b)));
         // 河川港停泊も遡航区分内で入港可なら維持し自動補給する（2026-12-23監査:
-        // 一律除外だと南京・サイゴン・ハバロフスク停泊が毎ターン解除されていた）
+        // 一律除外だと南京・サイゴン・ハバロフスク停泊が毎ターン解除されていた）。
+        // 条約港停泊（平時・河川艦艇含有）も維持し最低限だけ補給する。
+        // 交戦開始・所有国変更・河川艦艇喪失で失効し、通常の停泊解除へ戻る
+        // （AI含有艦隊は同ターンのAI処理で帰投判定へ入る）。
         if (dockBase && (dockBase.portLv || 0) >= 1 && logi.canFleetDock(f, dockBase).ok) {
           f.lat = dockBase.lat; f.lon = dockBase.lon;
-          logi.resupplyFleetAtBase(f, dockBase, nextTurn);
-        } else f.dockedBaseId = null;
+          logi.resupplyFleetAtBase(f, dockBase, nextTurn, strategicState);
+        } else {
+          const lostBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId);
+          if (f.owner === playerSide && lostBase && logi.isTreatyPortBase?.(lostBase)
+            && logi.fleetRiverineShips?.(f).length
+            && global.SolomonHistorical?.isWarPair?.(f.owner, lostBase.owner, strategicState)) {
+            logs.push(`【条約港停泊の失効】${f.short}は${lostBase.short}の所有国と交戦状態になったため、条約港停泊が失効しました。自軍港へ帰投するか、航路を指定してください。`);
+          }
+          f.dockedBaseId = null;
+        }
       }
     });
   }

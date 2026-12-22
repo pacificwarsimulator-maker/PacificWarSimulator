@@ -561,6 +561,36 @@
       reason: `${base.short}は河川港（${RIVER_CLASS_LABELS[riverClass] || '遡航制限あり'}）のため、${blockers.map((sh) => sh.name).join('・')}は遡航できません。艦隊を分けてください。` };
   }
   const fleetRiverineShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk && shipClassOf(sh)?.riverine);
+  // === 条約港停泊（2026-12-23 小段階） ===
+  // 1935年の上海（民国所有）に日本第三艦隊・米揚子江哨戒隊が停泊するが、
+  // 非友好港のため停泊が毎ターン解除され補給もできず帰投してしまう問題への
+  // 対処。上海だけの特例にせず、中国の条約港（開港場）へ小さく一般化する。
+  // 対象は民国所有の天津・上海・杭州（寧波含む）・南京・九江・武漢（漢口）・
+  // 宜昌・重慶・福州・厦門・汕頭・広州・海口（瓊州）・温州。青島（旧租借地）・
+  // 連雲港（自開商埠）・長沙（港湾なし）・襄陽・三亜・広州湾（仏租借地）は含めない。
+  // 平時（停泊先所有国と交戦していない）かつ河川艦艇を含む艦隊に限り、
+  // 停泊維持と最低限の補給（燃料は最大の半分まで・弾薬50%まで・真水/糧食）
+  // だけ認める。修理・改装・積載・揚陸・定期輸送宛先は認めない（各経路の
+  // 友好判定をそのまま使う）。交戦開始・所有国変更・河川艦艇喪失で即失効し、
+  // 通常の停泊解除・帰投判定へ戻る。判定はここに一本化し、ターン処理・
+  // 艦隊詳細・入港候補・補給が共有する。
+  const TREATY_PORT_IDS = ['tianjin', 'shanghai', 'hangzhou', 'nanjing', 'jiujiang',
+    'wuhan', 'yichang', 'chongqing', 'fuzhou', 'xiamen', 'shantou', 'guangzhou',
+    'haikou', 'wenzhou'];
+  const isTreatyPortBase = (base) => Boolean(base && base.owner === 'CN'
+    && TREATY_PORT_IDS.includes(base.id) && base.isPort !== false && (base.portLv || 0) >= 1);
+  function canFleetTreatyDock(state, fleet, base) {
+    if (!fleet || !base || !isTreatyPortBase(base)) return false;
+    // 自軍・同盟港は通常の友好港扱い（条約港停泊の制限を重ねない）
+    if (fleet.owner === base.owner || isAlliedFaction(fleet.owner, base.owner)) return false;
+    if (!fleetRiverineShips(fleet).length) return false;
+    if (!canFleetDock(fleet, base).ok) return false;
+    const hist = global.SolomonHistorical;
+    const atWar = state && hist?.isWarPair
+      ? hist.isWarPair(fleet.owner, base.owner, state)
+      : areFactionsAtWar(fleet.owner, base.owner, state?.eraYear || 1935, state?.eraMonth || 1);
+    return !atWar;
+  }
   function canFleetUseRouteEdge(fleet, edge) {
     if (!edge) return false;
     if (edge.kind === 'river') return fleetRiverBlockers(fleet, edge.riverClass || 'upper').length === 0;
@@ -867,8 +897,12 @@
     }
   }
 
-  function resupplyFleetAtBase(fleet, base, turn = 1) {
-    if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
+  function resupplyFleetAtBase(fleet, base, turn = 1, state = null) {
+    // 条約港停泊では最低限の補給だけ認める（燃料は最大の半分まで・弾薬50%まで。
+    // 揚陸艇補充・魚雷補充・蓄電池充電は修理に近いため行わない）
+    const treaty = Boolean(fleet && base && fleet.owner !== base.owner
+      && !isAlliedFaction(fleet.owner, base.owner) && canFleetTreatyDock(state, fleet, base));
+    if (!fleet || !base || (!treaty && fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
     const dockChk = canFleetDock(fleet, base);
     if (!dockChk.ok) return { ok: false, reason: dockChk.reason };
     if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
@@ -881,11 +915,13 @@
     const provisionMul = hasProvisionShip ? 0.72 : 1.0;
     // torpCount未定義級の上限は初期搭載12本（createShip既定）と一致させる
     // （0扱いだと補給で魚雷が0本に潰れ、二度と補充できなくなる）。
-    const needTorps = isSub ? aliveShips.reduce((a, sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 12; return a + Math.max(0, maxT - (sh.torpCount ?? maxT)); }, 0) : 0;
-    const lostCraftTotal = !isSub ? aliveShips.reduce((a, sh) => a + (sh.landingCraftLost || 0), 0) : 0;
-    const curAmmoPct = fleet.ammoPct ?? 100, curWaterPct = fleet.waterPct ?? 100, curBat = fleet.batteryPct ?? 100;
-    const needFuel = Math.max(0, Math.ceil((fleet.maxFuel || 1000) - (fleet.fuel || 0)));
-    const needAmmo = (curAmmoPct < 100 || needTorps > 0) ? Math.max(1, Math.ceil(((100 - curAmmoPct) / 100) * aliveShips.length * (isMidget ? 4 : 22) + needTorps * 2)) : 0;
+    const needTorps = !treaty && isSub ? aliveShips.reduce((a, sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 12; return a + Math.max(0, maxT - (sh.torpCount ?? maxT)); }, 0) : 0;
+    const lostCraftTotal = !treaty && !isSub ? aliveShips.reduce((a, sh) => a + (sh.landingCraftLost || 0), 0) : 0;
+    const curAmmoPct = fleet.ammoPct ?? 100, curWaterPct = fleet.waterPct ?? 100, curBat = treaty ? 100 : (fleet.batteryPct ?? 100);
+    const fuelCap = treaty ? Math.floor((fleet.maxFuel || 1000) / 2) : (fleet.maxFuel || 1000);
+    const ammoCapPct = treaty ? 50 : 100;
+    const needFuel = Math.max(0, Math.ceil(fuelCap - (fleet.fuel || 0)));
+    const needAmmo = (curAmmoPct < ammoCapPct || needTorps > 0) ? Math.max(1, Math.ceil(((ammoCapPct - curAmmoPct) / 100) * aliveShips.length * (isMidget ? 4 : 22) + needTorps * 2)) : 0;
     const needWater = isMidget ? 0 : (curWaterPct < 100 ? Math.max(1, Math.ceil(((100 - curWaterPct) / 100) * aliveShips.length * 16 * provisionMul)) : 0);
     const needFood = isMidget ? 2 : Math.max(3, Math.round(aliveShips.length * 4 * provisionMul));
     if (!needFuel && !needAmmo && !needWater && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) return { ok: false, reason: `${fleet.short}はすでに燃料・弾薬・缶水・舟艇ともに満タンです。` };
@@ -912,14 +948,14 @@
     base.ammo -= gotAmmo; base.water -= gotWater; base.food -= gotFood;
     fleet.fuel = Math.min(fleet.maxFuel, Math.round((fleet.fuel || 0) + gotFuel));
     if (needAmmo > 0) {
-      fleet.ammoPct = gotAmmo >= needAmmo ? 100 : Math.min(100, Math.round(curAmmoPct + (100 - curAmmoPct) * (gotAmmo / needAmmo)));
+      fleet.ammoPct = gotAmmo >= needAmmo ? ammoCapPct : Math.min(ammoCapPct, Math.round(curAmmoPct + (ammoCapPct - curAmmoPct) * (gotAmmo / needAmmo)));
       if (isSub && gotAmmo > 0) aliveShips.forEach((sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 12; sh.torpCount = gotAmmo >= needAmmo ? maxT : Math.min(maxT, (sh.torpCount ?? 0) + Math.ceil((maxT - (sh.torpCount ?? 0)) * (gotAmmo / needAmmo))); });
     }
-    if (!isSub && (base.portLv || 0) > 0) aliveShips.forEach((sh) => { sh.landingCraftLost = 0; });
-    if (isSub) fleet.batteryPct = 100;
+    if (!treaty && !isSub && (base.portLv || 0) > 0) aliveShips.forEach((sh) => { sh.landingCraftLost = 0; });
+    if (!treaty && isSub) fleet.batteryPct = 100;
     if (needWater > 0) fleet.waterPct = gotWater >= needWater ? 100 : Math.min(100, Math.round(curWaterPct + (100 - curWaterPct) * (gotWater / needWater)));
     fleet.portOpDoneTurn = turn;
-    return { ok: true, gotFuel, gotAmmo, gotWater, gotFood, restoredCraft: (base.portLv || 0) > 0 ? lostCraftTotal : 0 };
+    return { ok: true, treaty, gotFuel, gotAmmo, gotWater, gotFood, restoredCraft: !treaty && (base.portLv || 0) > 0 ? lostCraftTotal : 0 };
   }
 
   function unloadFleetCargoToBase(fleet, base, turn = 1) {
@@ -1865,6 +1901,7 @@
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, canFleetUseRouteEdge, planFleetRouteToBase,
+    TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
