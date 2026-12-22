@@ -189,7 +189,7 @@
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
         const seenSea = new Set();
         b.routes = b.routes.filter((rt) => freshSea.has(rt.to) && !seenSea.has(rt.to) && seenSea.add(rt.to)); // 重複辺は古いkindの並行辺として残るため除去
-        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: (rt.waypoints || []).map((w) => [...w]) }); else Object.assign(existing, { nm: rt.nm, kind: rt.kind || 'sea', seaSegment: Boolean(rt.seaSegment), waypoints: (rt.waypoints || []).map((w) => [...w]) }); });
+        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: (rt.waypoints || []).map((w) => [...w]) }); else Object.assign(existing, { nm: rt.nm, kind: rt.kind || 'sea', seaSegment: Boolean(rt.seaSegment), riverClass: rt.riverClass || null, waypoints: (rt.waypoints || []).map((w) => [...w]) }); });
         if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur', 'tangshan', 'yumen', 'baoshan', 'hanzhong', 'alice_springs'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2;
         if (b.id === 'khabarovsk' && (b.portLv || 0) < 1) b.portLv = 1; // アムール川河川港化（2026-12-22） // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
@@ -457,18 +457,39 @@
       (st.autoConvoys || []).forEach((ac) => { if (ac.fromBaseId === 'beiping') ac.fromBaseId = 'tianjin'; if (ac.toBaseId === 'beiping') ac.toBaseId = 'tianjin'; });
       (st.fleets || []).forEach((f) => { if (f.dockedBaseId === 'beiping') { f.dockedBaseId = 'tianjin'; const b = freshMap.get('tianjin'); if (b) { f.lat = b.lat; f.lon = b.lon; } } });
     }
-    // 河川港化（ペカンバル・ハバロフスク）: 旧セーブの停泊艦隊・定期輸送端点を外港へ付け替える。
-    // 付け替えないと定期輸送が無言で永久停止し、停泊艦隊が河川港に残る（2026-12-22監査）。
+    // 河川港化（ペカンバル・ハバロフスク）: 定期輸送の河川港宛先が
+    // 解禁されたため（2026-12-23第2段階2c）、遡航区分内で運航できる
+    // 航路はそのまま残す。区分超過・経路なしの旧航路だけ端点を外港へ
+    // 付け替える防御を残す。停泊艦隊も入港可ならそのまま残し、
+    // 区分超過の艦隊だけ外港へ移す（2026-12-23監査）。
     [['pekanbaru', 'singapore'], ['khabarovsk', 'vladivostok']].forEach(([riverId, seaId]) => {
       const seaBase = st.bases.find((x) => x.id === seaId);
-      if (!seaBase) return;
+      const riverBase = st.bases.find((x) => x.id === riverId);
+      if (!seaBase || !riverBase) return;
       (st.autoConvoys || []).forEach((ac) => {
+        if (ac.fromBaseId !== riverId && ac.toBaseId !== riverId) return;
+        const fleet = (st.fleets || []).find((f) => f.id === ac.fleetId);
+        const fromBase = st.bases.find((x) => x.id === ac.fromBaseId);
+        const toBase = st.bases.find((x) => x.id === ac.toBaseId);
+        const plan = fleet && fromBase && toBase
+          ? global.SolomonStrategicTransport?.planConvoyLeg?.(st, fleet, fromBase, toBase)
+          : null;
+        const operable = plan ? plan.ok : Boolean(fleet && logi.canFleetDock?.(fleet, riverBase).ok);
+        if (operable) return; // 新規河川航路を読込で消さない
         if (ac.fromBaseId === riverId) ac.fromBaseId = seaId;
         if (ac.toBaseId === riverId) ac.toBaseId = seaId;
+        delete ac.pathNodeIds; delete ac.legPass; delete ac.riverReserve;
+        const newFrom = st.bases.find((x) => x.id === ac.fromBaseId);
+        const newTo = st.bases.find((x) => x.id === ac.toBaseId);
+        if (newFrom && newTo) {
+          ac.name = `${newFrom.short}${ac.oneWay ? '→' : '⇔'}${newTo.short} ${ac.oneWay ? '片道輸送便' : '定期船団'}`;
+        }
         if (ac.fromBaseId === ac.toBaseId) { ac.active = false; ac.suspended = true; } // 両端が同一港になった航路は停止
       });
       (st.fleets || []).forEach((f) => {
-        if (f.dockedBaseId === riverId) { f.dockedBaseId = seaId; f.lat = seaBase.lat; f.lon = seaBase.lon; }
+        if (f.dockedBaseId === riverId && !(riverBase && logi.canFleetDock?.(f, riverBase).ok)) {
+          f.dockedBaseId = seaId; f.lat = seaBase.lat; f.lon = seaBase.lon;
+        }
       });
     });
     // 仏印分割: 自動船団の端点を内陸・河川港から外港へ付け替える（旧セーブのみ）
@@ -698,8 +719,12 @@
         if (progressed && nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 進駐フラグと集約側使用権の両方が残る場合のみ継承
       });
       (st.fleets || []).forEach((f) => {
-        // 内陸ハノイ・河川港サイゴンへ海洋艦隊は停泊できないため外港へ移す
-        const moveTo = f.dockedBaseId === 'hanoi' ? 'haiphong' : f.dockedBaseId === 'saigon' ? 'cam_ranh' : null;
+        // 内陸ハノイへは停泊できないため外港へ移す。サイゴンは下流河川港のため
+        // 遡航区分内で入港可な艦隊はそのまま残し、区分超過だけ外港へ移す
+        // （2026-12-23監査: 無条件だと現行セーブの仏印艦隊が読込のたびに移動していた）。
+        const docked = f.dockedBaseId ? byId.get(f.dockedBaseId) : null;
+        const moveTo = f.dockedBaseId === 'hanoi' ? 'haiphong'
+          : (f.dockedBaseId === 'saigon' && !(docked && logi.canFleetDock?.(f, docked).ok)) ? 'cam_ranh' : null;
         if (moveTo && byId.has(moveTo)) { const b = byId.get(moveTo); f.dockedBaseId = moveTo; f.lat = b.lat; f.lon = b.lon; }
         else if (f.dockedBaseId && byId.has(f.dockedBaseId) && ['haiphong', 'cam_ranh'].includes(f.dockedBaseId)) { const b = byId.get(f.dockedBaseId); f.lat = b.lat; f.lon = b.lon; }
       });
@@ -900,14 +925,21 @@
       if (intel) out.intel = intel; else delete out.intel;
       // 艦区画は差分保存: 無傷艦は省略、損傷区画のみ可変値(hp/fire/flood/submerged)を保存し読込時に再生成する
       if (Array.isArray(f.ships)) out.ships = f.ships.map((sh) => {
-        if (!sh || !Array.isArray(sh.parts)) return sh;
-        const damaged = sh.parts.filter((p) => p && ((p.hp ?? 100) < 100 || (p.fire || 0) > 0 || (p.flood || 0) > 0 || p.submerged));
+        if (!sh || typeof sh !== 'object') return sh;
         const shipOut = { ...sh };
         // 空コンテナは保存しない（読込時に既定値で補完。河川艦艇・艦隊追加分の容量相殺。2026-12-22）
         ['mods', 'refits', 'fieldMods'].forEach((k) => { if (Array.isArray(shipOut[k]) && !shipOut[k].length) delete shipOut[k]; });
         if (shipOut.airUnits && !Object.keys(shipOut.airUnits).length) delete shipOut.airUnits;
-        if (!damaged.length) delete shipOut.parts;
-        else shipOut.parts = damaged.map((p) => ({ id: p.id, hp: p.hp, fire: p.fire || 0, flood: p.flood || 0, submerged: Boolean(p.submerged) }));
+        // 既定値（0・false・null）も保存しない（読込時に補完。初期配備追加分の容量相殺。2026-12-23監査）
+        ['landingCraftLost', 'listDeg', 'counterFloodCount'].forEach((k) => { if (!shipOut[k]) delete shipOut[k]; });
+        if (!shipOut.sunk) delete shipOut.sunk;
+        if (!shipOut.sunkReason) delete shipOut.sunkReason;
+        if (shipOut.equipment && Object.values(shipOut.equipment).every((v) => v == null)) delete shipOut.equipment;
+        if (Array.isArray(sh.parts)) {
+          const damaged = sh.parts.filter((p) => p && ((p.hp ?? 100) < 100 || (p.fire || 0) > 0 || (p.flood || 0) > 0 || p.submerged));
+          if (!damaged.length) delete shipOut.parts;
+          else shipOut.parts = damaged.map((p) => ({ id: p.id, hp: p.hp, fire: p.fire || 0, flood: p.flood || 0, submerged: Boolean(p.submerged) }));
+        }
         return shipOut;
       });
       return out;
@@ -1054,6 +1086,11 @@
         });
         ['mods', 'refits', 'fieldMods'].forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
+        // 保存省略した既定値を再補完する（2026-12-23監査）
+        ['landingCraftLost', 'listDeg', 'counterFloodCount'].forEach((k) => { if (typeof sh[k] !== 'number') sh[k] = 0; });
+        sh.sunk = Boolean(sh.sunk);
+        if (!sh.sunkReason) sh.sunkReason = null;
+        if (!sh.equipment || typeof sh.equipment !== 'object') sh.equipment = { surfaceRadar: null, airRadar: null };
         Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
         {
           const shipApi = global.SolomonShips;
@@ -2619,8 +2656,11 @@
     (strategicState.fleets || []).forEach((f) => {
       // 修理・改装は友好港に在泊中のみ進む（洋上・敵地で全回復を受けない）
       const dockBaseForJob = f.dockedBaseId ? (strategicState.bases || []).find((b) => b.id === f.dockedBaseId) : null;
+      // 河川港でも遡航区分内で入港可なら修理・改装は進む（2026-12-23監査:
+      // 一律除外だと着工だけできて工事が進まず艦隊が詰んでいた）
       const inRepairPort = Boolean(dockBaseForJob && isFriendly(dockBaseForJob.owner, f.owner)
-          &&!dockBaseForJob.riverPort && dockBaseForJob.isPort!== false && (dockBaseForJob.portLv || 0) > 0);
+          && dockBaseForJob.isPort!== false && (dockBaseForJob.portLv || 0) > 0
+          && logi.canFleetDock(f, dockBaseForJob).ok);
       const inDockyard = Boolean(inRepairPort && dockBaseForJob.isDockyard && (dockBaseForJob.portLv || 0) >= 4);
       (f.ships || []).forEach((sh) => {
           if (sh.sunk) return;
@@ -2744,7 +2784,9 @@
 
       if (f.dockedBaseId) {
         const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId && isFriendly(b.owner, f.owner));
-        if (dockBase && !dockBase.riverPort && (dockBase.portLv || 0) >= 1) {
+        // 河川港停泊も遡航区分内で入港可なら維持し自動補給する（2026-12-23監査:
+        // 一律除外だと南京・サイゴン・ハバロフスク停泊が毎ターン解除されていた）
+        if (dockBase && (dockBase.portLv || 0) >= 1 && logi.canFleetDock(f, dockBase).ok) {
           f.lat = dockBase.lat; f.lon = dockBase.lon;
           logi.resupplyFleetAtBase(f, dockBase, nextTurn);
         } else f.dockedBaseId = null;
@@ -2845,6 +2887,9 @@
     global.SolomonStrategicTransport?.processAidChiangRoutes(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processChinaProcurement?.(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processLandConvoyRoutes(strategicState, logs);
+    // 河川定期輸送の容量枠予約は自動配分より前に寄せる（2026-12-23第2段階2c。
+    // 明示設定した航路が自動配分に並行水運辺の枠を食われないようにする）
+    global.SolomonStrategicTransport?.reserveAutoConvoyRiverCapacity?.(strategicState);
     global.SolomonStrategicTransport?.processRailwayNetworkDistribution(strategicState);
 
     if (treeApi?.advanceFactionResearchAndDoctrine) {

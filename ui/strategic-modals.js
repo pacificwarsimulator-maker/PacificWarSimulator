@@ -708,7 +708,9 @@ if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進�
       contentHtml = `<div style="font-size:10px;color:#fde68a;margin-bottom:6px;">鉄道敷設区間は1ターン（3日）あたり約900nm相当の長距離・大容量（最大600/ターン）を輸送でき、満州・朝鮮・本土の資源を港湾や工業拠点へ効率的に集約できます。</div>${landListHtml}${landFormHtml}`;
     } else {
       const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
-      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
+      // 河川港も定期輸送の寄港地候補に出す（遡航区分は設定時に判定し理由を表示する）
+      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
+      const portLabel = (b) => `${b.short}${b.riverPort ? '（河川港）' : ''}（${api.ownerLabel(b.owner)}）`;
       const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side && (ac.active || ac.suspended));
 
       const activeListHtml = activeConvoys.length
@@ -743,7 +745,7 @@ if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進�
       const formHtml = (tpFleets.length || waitingShips.length) && portBases.length >= 2
         ? `<div class="box" style="border-color:#2dd4bf;"><b>新規・上書き 海上輸送航路の設定:</b><div style="font-size:9.5px;color:#fde68a;">担当船団に既存航路がある場合、その航路は閉じて置き換わります。</div><div style="margin-top:5px;display:grid;grid-template-columns:1fr;gap:5px;">` +
           (tpFleets.length ? `<div>担当輸送・油槽船団: ${mkSelect('ac-fleet', tpFleets.map((f) => `<option value="${f.id}">${f.name}（${(f.ships || []).filter((s) => !s.sunk).length}隻）</option>`).join(''))}</div>` : '<div style="font-size:9.5px;color:#fde68a;">待機中の輸送船を配備する場合は、上の待機船一覧のボタンを使ってください（積出港は待機港へ自動で合わせ、揚陸港・品目は下の設定が使われます）。</div>') +
-          `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${b.short}（${api.ownerLabel(b.owner)}）</option>`).join(''))}</span></div>` +
+          `<div style="display:flex;gap:6px;flex-wrap:wrap;"><span>積出港: ${mkSelect('ac-from', portBases.map((b) => `<option value="${b.id}" ${b.id === 'dalian' ? 'selected' : ''}>${portLabel(b)}</option>`).join(''))}</span><span>揚陸港: ${mkSelect('ac-to', portBases.map((b) => `<option value="${b.id}" ${b.id === 'kitakyushu' ? 'selected' : ''}>${portLabel(b)}</option>`).join(''))}</span></div>` +
           `<div>輸送品目の組み合わせ: ${mkSelect('ac-preset', SEA_CONVOY_PRESETS.map((p) => `<option value="${p.key}">${p.label}</option>`).join(''), 'max-width:100%;')}</div>` +
           `<div id="ac-custom-box" style="padding:4px 6px;background:rgba(10,24,40,0.7);border-radius:4px;font-size:10px;">` +
           `<div><b>カスタム往路資源:</b><div class="chip-row">${allRes.map((r, i) => `<label style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;"><input type="checkbox" class="ac-out-cb" value="${r.key}" ${i < 2 ? 'checked' : ''}> ${r.short}</label>`).join('')}</div></div>` +
@@ -764,7 +766,7 @@ if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進�
               ? `<div style="font-size:9.5px;color:#fde68a;">寄港地が待機港（${base?.short || w.baseId}）と合う航路がありません。護衛艦は既存航路への増強配備のみ可能なため、寄港地へ回航するか、輸送船の新規航路を作ってからその寄港地で待機させてください。</div>` : '';
             return `<div style="margin-top:4px;font-size:10px;"><b>${w.shipName}</b>（${sc?.name || w.classKey}／${base?.short || w.baseId}で待機${w.pendingRouteId ? '・配備予約中' : ''}）<div class="chip-row">${routeBtns}${w.pendingRouteId ? `<button type="button" class="chip warn" data-detach-ship="${w.fleetId}|${encodeURIComponent(w.shipName)}">配備予約を取消</button>` : ''}</div>${noRouteHint}</div>`;
           }).join('') + `</div>` : '';
-      contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。輸送船を増やすほど1便の輸送量が増え、遅い船を入れると船団速度はその船に合わせられます。護衛艦を編入すると損失リスクが下がります。</div>${activeListHtml}${waitingHtml}${escortHtml}${formHtml}`;
+      contentHtml = `<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">設定された輸送船団は毎ターン自動で積出港・揚陸港の間を運航します。「片道輸送」を選ぶと到着・揚陸後に自動で航路を終了します。輸送船を増やすほど1便の輸送量が増え、遅い船を入れると船団速度はその船に合わせられます。護衛艦を編入すると損失リスクが下がります。河川港（武漢・重慶・マンダレー等）へも航路を引けますが、遡航できる船の大きさに制限があります（上流は小型輸送船のみ、中流は中型まで）。河川区間の輸送量は水運の容量を陸路輸送と分け合います。</div>${activeListHtml}${waitingHtml}${escortHtml}${formHtml}`;
     }
 
     body.innerHTML = `${topTabsHtml}${contentHtml}`;

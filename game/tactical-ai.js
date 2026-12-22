@@ -267,11 +267,42 @@
         const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
         const ammoLow = (f.ammoPct ?? 100) < 35;
         const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
-        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2 && !b.riverPort && b.isPort !== false && b.canLand !== false).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
+        // 河川港は遡航区分内で入港可な場合だけ帰投先にし、内陸拠点への誤帰投をしない
+        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2 && b.isPort !== false && logi.canFleetDock(f, b).ok).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearestExit = aiExitZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearBaseInfo = logi.findNearbyFriendlyBase?.(f, 15, battleState.bases);
 
         if (airOnly && f.type !== 'CV') return;
+        // 河川艦艇を含む艦隊（純河川・混成とも）は帰投以外は現位置待機に
+        // 寄せる（河川港第2段階2a）。このループ内の艦隊移動命令は潜水艦
+        // 哨戒・退避・空母機動・輸送船上陸・水上艦隊交戦/哨戒の全てが
+        // assignSeaRoute 経由で、ここで止めれば素通りは残らない。
+        // 戦域離脱（withdrawDest）艦隊は帰投そのものなので末尾ループで
+        // 従来どおり処理する。airOnly時は艦隊移動自体が無いため対象外。
+        const hasRiverine = logi.fleetRiverineShips
+          ? logi.fleetRiverineShips(f).length > 0
+          : (f.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
+        if (!airOnly && hasRiverine) {
+          if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
+            logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
+          }
+          f.speedMode = 'cruise'; f.radioSilence = true; f.zigzag = false; f.aswSweepMode = false;
+          // 帰投先は入港可な自軍港（港Lv1・河川港含む）を距離順に試す。
+          // 戦術マップには河川via計画が無いため、経路が引ける最寄り港へ
+          // 寄せ、引けなければ現位置で待機する（直線で陸を切らない）。
+          const homePorts = aiBases
+            .filter((b) => (b.portLv || 0) >= 1 && b.isPort !== false && logi.canFleetDock(f, b).ok)
+            .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon));
+          let routed = false;
+          for (const home of homePorts) {
+            if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) <= 12) {
+              f.waypoints = []; f.collisionIsland = null; routed = true; break;
+            }
+            if (trySetRouteTo(f, home.lat, home.lon)) { routed = true; break; }
+          }
+          if (!routed) { f.waypoints = []; f.collisionIsland = null; }
+          return;
+        }
         if (f.type === 'SS') {
           shipApi.ensureSubmarineState?.(f);
           const hasTorps = (f.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0);

@@ -2309,6 +2309,25 @@
 
   }
 
+  // 定期輸送線は経路区間ごとに描く。河川区間は河川ポリラインで描き、
+  // 上海⇔武漢のような多区間河川航路が陸地を横切る直線にならないようにする
+  // （2026-12-23第2段階2c）。pathNodeIds が無い旧セーブは両端直結。
+  function drawAutoConvoyLink(ac, color, width, dash, baseMap, drawSeaLink, drawGeoPolyline) {
+    const nodes = Array.isArray(ac.pathNodeIds) && ac.pathNodeIds.length >= 2
+      ? ac.pathNodeIds : [ac.fromBaseId, ac.toBaseId];
+    for (let i = 1; i < nodes.length; i++) {
+      const a = baseMap.get(nodes[i - 1]), b = baseMap.get(nodes[i]);
+      if (!a || !b) continue;
+      const rt = (a.routes || []).find((r) => r.to === b.id);
+      if (rt?.kind === 'river') {
+        drawGeoPolyline([[a.lat, a.lon], ...(rt.waypoints || []), [b.lat, b.lon]],
+          color, width, dash, { offsetPx: 4, flow: true });
+      } else {
+        drawSeaLink(a, b, color, width, dash, true, { offsetPx: 4, flow: true });
+      }
+    }
+  }
+
   function drawLayerSupplyRailAid(env) {
     const { ctx, w, h, state, logi, bases, allFleets, railways, autoConvoys, landConvoys, aidRoutes, aidDefs, playerSide, eraYear, s, occupied, deferredLabels, layers, baseMap, drawGeoPolyline, drawSeaLink, drawLandRoute, seaLinkPts } = env;
     if (layers.supply) {
@@ -2349,7 +2368,8 @@
       autoConvoys.filter((ac) => ac.active && ac.owner === playerSide).forEach((ac) => {
         const fleet = allFleets.find((f) => f.id === ac.fleetId);
         const ships = fleet ? (fleet.ships || []).filter((sh) => !sh.sunk).length : 3;
-        drawSeaLink(baseMap.get(ac.fromBaseId), baseMap.get(ac.toBaseId), 'rgba(74,222,128,0.9)', 1.2 + Math.min(4, ships * 0.5), [7, 3], true, { offsetPx: 4, flow: true });
+        drawAutoConvoyLink(ac, 'rgba(74,222,128,0.9)', 1.2 + Math.min(4, ships * 0.5), [7, 3],
+          baseMap, drawSeaLink, drawGeoPolyline);
       });
       landConvoys.filter((lc) => lc.active && lc.owner === playerSide).forEach((lc) => {
         const nodes = Array.isArray(lc.pathNodeIds) && lc.pathNodeIds.length >= 2 ? lc.pathNodeIds : [lc.fromBaseId, lc.toBaseId];
@@ -2585,7 +2605,10 @@
     }));
 
     if (!layers.supply) autoConvoys.forEach((ac) => { // 補給レイヤーON時はそちらの太線と重複させない
-      if (ac.active && ac.owner === playerSide) drawSeaLink(baseMap.get(ac.fromBaseId), baseMap.get(ac.toBaseId), 'rgba(74, 222, 128, 0.52)', 1.8, [4, 3], true, { offsetPx: 4, flow: true });
+      if (ac.active && ac.owner === playerSide) {
+        drawAutoConvoyLink(ac, 'rgba(74, 222, 128, 0.52)', 1.8, [4, 3],
+          baseMap, drawSeaLink, drawGeoPolyline);
+      }
     });
     ctx.setLineDash([]); ctx.restore();
 

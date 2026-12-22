@@ -1900,6 +1900,7 @@ logs.push('ソ連が対日参戦しました。極東軍が満州・朝鮮方面
 // 拠点到達率 = 補給源から海路・陸路グラフの最大通過率経路の積（下限0.05）。
 // 交戦相手がいない陣営は全拠点1.00で現行と完全に同一。派生値のためセーブしない。
 const SEA_BLOCKADE_BALANCE={floor:0.05,edgeBase:2.0,nearbyNm:300,fleetNm:250,
+riverFleetNm:45,riverNarrowMul:2.0, // 河川封鎖（2026-12-23第2段階2b）: ポリライン45nm以内の最寄り1辺へ狭窄倍率2.0
 enemyAirLv:0.35,enemyPortLv:0.12,enemyAirPer:40,enemyAirCap:1.5,enemyMenPer:4000,enemyMenCap:1.2,
 allyAirLv:0.18,allyAirPer:60,allyAirCap:1.0,convoyEscort:0.8,
 transitEnemyMax:0.35,transitEnemyMin:0.10,transitNeutral:0.6,
@@ -1947,14 +1948,18 @@ if(cachedEdge&&cachedEdge.edgeCount===edgeCount&&cachedEdge.baseCount===bases.le
 else{let eh=0;const emix=(n)=>{eh=((eh*31)+(n|0))>>>0;};
 const emixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)emix(t.charCodeAt(i));emix(t.length);};
 bases.forEach(b=>{emixStr(b.id);
-(b.routes||[]).forEach(r=>{emixStr(r.to);emixStr(r.kind||'sea');emix(r.seaSegment?1:0);emix((r.waypoints||[]).length);});
-(b.landRoutes||[]).forEach(lr=>{emixStr(lr.to);emix(blockadeNum(lr.openedYear));});});
+(b.routes||[]).forEach(r=>{emixStr(r.to);emixStr(r.kind||'sea');emix(r.seaSegment?1:0);emixStr(r.riverClass||'');
+(r.waypoints||[]).forEach(w=>{emix(Math.round(blockadeNum(w[0])*10));emix(Math.round(blockadeNum(w[1])*10));});});
+// 陸路辺名称は水運辺の識別（河川封鎖の並行適用）に効くため署名に含める
+(b.landRoutes||[]).forEach(lr=>{emixStr(lr.to);emix(blockadeNum(lr.openedYear));emixStr(lr.name||'');});});
 seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount:bases.length,hash:eh});mix(eh);}}
 (Array.isArray(state.fleets)?state.fleets:[]).forEach(f=>{if(!f||f.dockedBaseId)return;
 mixStr(f.owner);mixStr(f.mission||'patrol');
-mix(Math.round(blockadeNum(f.lat)*2));mix(Math.round(blockadeNum(f.lon)*2));
+// 位置は0.1度刻み（河川封鎖の45nm境界を跨ぐ移動を同ターンで拾うため。
+// 旧0.5度刻みでは境界跨ぎが署名に現れず古い到達率を返し得た）
+mix(Math.round(blockadeNum(f.lat)*10));mix(Math.round(blockadeNum(f.lon)*10));
 (f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob).forEach(sh=>mixStr(sh.classKey));});
-(state.autoConvoys||[]).forEach(ac=>{if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);}});
+(state.autoConvoys||[]).forEach(ac=>{if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);(ac.pathNodeIds||[]).forEach(mixStr);}});
 Object.values(state.historical?.railways||{}).forEach(r=>mix(Math.round(blockadeNum(r?.condition??100)/5)));
 const sig=sigHash;
 let perState=seaBlockadeCache.get(state);
@@ -1971,13 +1976,17 @@ if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bot
 const edgeMap=new Map();
 const addEdge=(a,b,kind,extra={})=>{
 if(!a||!b||a.id===b.id)return;
-const key=[a.id,b.id].sort().join('::')+'|'+kind;
+// 同端点の鉄道と水運（佳木斯—ハルビン、コムソモリスク—ハバロフスク）は
+// 別辺として両方残す。畳むと鉄道開通後に水運辺が消え、鉄道損傷時の
+// 水運代替も河川封鎖の対象も失われる
+const key=[a.id,b.id].sort().join('::')+'|'+kind+(extra.waterRoute?'|water':'');
 if(!edgeMap.has(key))edgeMap.set(key,{from:a.id,to:b.id,kind,...extra});};
 uniq.forEach(b=>{
-(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),r.kind||'sea',{via:r.waypoints||[],seaSegment:Boolean(r.seaSegment)})); // 辺種別 sea/river/ferry（2026-12-22海路データ是正）
+(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),r.kind||'sea',{via:r.waypoints||[],seaSegment:Boolean(r.seaSegment),riverClass:r.riverClass||null})); // 辺種別 sea/river/ferry（2026-12-22海路データ是正）
 (b.landRoutes||[]).forEach(lr=>{
 if((lr.openedYear||0)>(state.eraYear||1935))return;
-addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null});});});
+// 水運陸路辺は河川辺と並行する水上輸送のため、河川封鎖の艦隊圧を同じく受ける
+addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null,name:lr.name||'',waterRoute:/水運/.test(lr.name||'')});});});
 const edges=[...edgeMap.values()];
 // 艦隊圧の事前集計（停泊中は数えない。決戦・回避は遮断に数えない）
 const roleW={BB:0.5,CV:0.5,CVL:0.45,CVE:0.35,CA:0.35,CL:0.3,CS:0.25,AV:0.2,DD:0.18,DE:0.16,PB:0.12,APD:0.2,SS:0.3,TP:0.03,AO:0.05,AR:0.05,AS:0.08,AMC:0.15,LSV:0.08};
@@ -1990,9 +1999,61 @@ ships.forEach(sh=>{const role=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.
 strength+=roleW[role]??0.08;if(role==='SS')hasSub=true;if(role==='APD'||role==='DD')hasFast=true;});
 return{owner:f.owner,mission:f.mission||'patrol',lat:blockadeNum(f.lat),lon:blockadeNum(f.lon),
 strength:Math.min(2.5,strength),hasSub,hasFast};}).filter(Boolean);
-const convoyEdges=new Set((state.autoConvoys||[])
-.filter(ac=>ac&&ac.active&&!ac.suspended&&(allySet.has(ac.owner)))
-.map(ac=>[ac.fromBaseId,ac.toBaseId].sort().join('::')));
+// 定期輸送の護衛加算は航路の全区間辺へ効かせる（2026-12-23第2段階2c。
+// 従来は両端直結辺のみで、上海⇔武漢のような多区間河川航路に効かなかった）。
+// pathNodeIds が無い旧セーブは両端直結として扱う。
+const convoyEdges=new Set();
+(state.autoConvoys||[]).filter(ac=>ac&&ac.active&&!ac.suspended&&(allySet.has(ac.owner)))
+.forEach(ac=>{const nodes=Array.isArray(ac.pathNodeIds)&&ac.pathNodeIds.length>=2
+?ac.pathNodeIds:[ac.fromBaseId,ac.toBaseId];
+for(let i=1;i<nodes.length;i++)convoyEdges.add([nodes[i-1],nodes[i]].sort().join('::'));});
+// 河川封鎖（2026-12-23第2段階2b）: 純河川辺へ艦隊圧を接続する。
+// 艦隊ごとに河川ポリライン（両端拠点＋via）への距離が45nm以内の
+// 最寄り1辺だけへ割り当てる（辺中点250nm方式だと1艦隊で長江全区間を
+// 封鎖できてしまう）。並行する水運陸路辺（同端点・名称に「水運」）へも
+// 同じ圧を適用し、最大通過率経路が水運辺へ迂回して封鎖が無効化される
+// のを防ぐ。河川辺と対にならない水運辺（松花江水運 佳木斯—ハルビン）は
+// 直線区間を対象に単独で判定する。seaSegment付き河川辺
+// （ペカンバル—シンガポール）は現行の洋上艦隊圧のまま対象外。
+const riverFleetByEdge=new Map();
+{
+const waterByPair=new Map();
+edges.forEach(e=>{if(e.kind==='land'&&e.waterRoute)waterByPair.set([e.from,e.to].sort().join('::'),e);});
+const matchedWater=new Set(),riverTargets=[];
+edges.forEach(e=>{
+if(e.kind!=='river'||e.seaSegment)return;
+const a=byId.get(e.from),b=byId.get(e.to);
+const parallel=waterByPair.get([e.from,e.to].sort().join('::'))||null;
+if(parallel)matchedWater.add(parallel);
+riverTargets.push({edge:e,parallel,pts:[[blockadeNum(a.lat),blockadeNum(a.lon)],
+...(e.via||[]).map(w=>[blockadeNum(w[0]),blockadeNum(w[1])]),
+[blockadeNum(b.lat),blockadeNum(b.lon)]]});});
+waterByPair.forEach(e=>{
+if(matchedWater.has(e))return;
+const a=byId.get(e.from),b=byId.get(e.to);
+riverTargets.push({edge:e,parallel:null,pts:[[blockadeNum(a.lat),blockadeNum(a.lon)],[blockadeNum(b.lat),blockadeNum(b.lon)]]});});
+const segDistNm=(f,p,q)=>{
+const cosLat=Math.cos(f.lat*Math.PI/180);
+const xy=(pt)=>{let dLon=pt[1]-f.lon;if(dLon>180)dLon-=360;if(dLon<-180)dLon+=360;
+return[dLon*60*cosLat,(pt[0]-f.lat)*60];};
+const [ax,ay]=xy(p),[bx,by]=xy(q);
+const dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy;
+const t=len2>0?clamp(-(ax*dx+ay*dy)/len2,0,1):0;
+return Math.hypot(ax+dx*t,ay+dy*t);};
+fleetPressure.forEach(f=>{
+if(!enemySet.has(f.owner)&&!allySet.has(f.owner))return;
+let best=null,bestD=Infinity;
+riverTargets.forEach(t=>{
+if(t.pts.every(pt=>Math.abs(pt[0]-f.lat)>6))return; // 緯度差6度超は45nmに入り得ない
+let d=Infinity;
+for(let i=1;i<t.pts.length;i++)d=Math.min(d,segDistNm(f,t.pts[i-1],t.pts[i]));
+if(d<=bal.riverFleetNm&&d<bestD){best=t;bestD=d;}});
+if(!best)return;
+[best.edge,best.parallel].forEach(e=>{
+if(!e)return;
+if(!riverFleetByEdge.has(e))riverFleetByEdge.set(e,[]);
+riverFleetByEdge.get(e).push(f);});});
+}
 const airBuckets=new Map();
 uniq.filter(b=>(blockadeNum(b.airbaseLv)>0||blockadeAirCount(b)>0)
 &&(enemySet.has(b.owner)||allySet.has(b.owner)))
@@ -2013,8 +2074,9 @@ let P=0,E=0;const causes=[];
 // 中継係数transitOfと二重計上になる一方、味方同士の陸路は隣接敵航空圧を
 // 全く受けなかった）。中立端点の係数はtransitOfで一度だけ掛け、味方陸路は
 // 距離・区間数では細らせない（圧力なし1.00で海路辺と揃える）。
-// 陸路の遮断は復旧・迂回が効くため圧力を0.6倍に抑え、艦隊圧と定期輸送
-// 護衛は陸路には効かせない。
+// 陸路の遮断は復旧・迂回が効くため圧力を0.6倍に抑える。艦隊圧と定期輸送
+// 護衛は陸路には効かせないが、水運陸路辺だけは河川辺と並行する水上輸送
+// のため河川封鎖の対象にする（2026-12-23第2段階2b）。
 const landCond=e.kind==='land'
 ?(e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100):null;
 const pressureScale=e.kind==='land'?0.6:e.kind==='river'?(e.seaSegment?0.85:0.6):1; // 河川辺は圧力を抑える。海峡区間を含む辺（ペカンバル—シンガポール）は海路寄り
@@ -2042,7 +2104,7 @@ const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
 if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
 }else if(allySet.has(x.owner)){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
-if(e.kind==='sea'||e.kind==='ferry'||e.seaSegment)fleetPressure.forEach(f=>{ // 純河川辺へ洋上艦隊圧は効かせない（海峡区間を含む辺は効く）
+if(e.kind==='sea'||e.kind==='ferry'||e.seaSegment)fleetPressure.forEach(f=>{ // 洋上艦隊圧は辺中点250nm。純河川辺は下の河川封鎖で別に扱う
 if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
 const d=blockadeDistNm(midLat,midLon,f.lat,f.lon);
 if(d>=bal.fleetNm)return;
@@ -2055,13 +2117,29 @@ const p=f.strength*mul*fade;
 if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
 }else if(allySet.has(f.owner)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
-if((e.kind==='sea'||e.kind==='ferry'||e.seaSegment)&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+// 河川封鎖: 最寄り1辺へ割り当てられた艦隊だけが効く。河川は狭窄で
+// 回避不能なため狭窄倍率2.0を掛け、圧力係数0.6倍の内側に入れる
+// （PB×4で通過率0.776、CL+DD×2で0.716）。結氷期（アムール水系
+// 11〜4月）は河川航行自体が止まるため艦隊圧はゼロ（敵・味方とも）。
+const frozenSeason=midLat>=47&&[11,12,1,2,3,4].includes(state.eraMonth||1);
+const riverFleets=riverFleetByEdge.get(e);
+if(riverFleets&&!frozenSeason)riverFleets.forEach(f=>{
+if(enemySet.has(f.owner)){
+if(f.mission==='avoid'||f.mission==='transport')return;
+const p=f.strength*(f.mission==='decisive'?0.5:1)*bal.riverNarrowMul;
+if(p>0.03){P+=p;causes.push([p,'敵河川哨戒艦隊']);}
+}else if(allySet.has(f.owner)){
+if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')
+E+=(f.strength+(f.hasFast&&f.mission==='escort'?0.3:0))*bal.riverNarrowMul;}});
+// 定期輸送の護衛加算は河川辺と並行水運辺へも拡張する（2cの河川港宛先で効く）
+if((e.kind==='sea'||e.kind==='ferry'||e.seaSegment||e.kind==='river'||e.waterRoute)
+&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
 P*=pressureScale;E*=pressureScale;
 e.P=P;e.E=E;
 const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
 e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
 // アムール水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
-const frozen=e.kind==='river'&&midLat>=47&&[11,12,1,2,3,4].includes(state.eraMonth||1);
+const frozen=e.kind==='river'&&frozenSeason;
 if(frozen)e.pass=clamp(e.pass*0.4,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
 e.cause=frozen?'アムール水系の結氷期':causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});

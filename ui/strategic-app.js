@@ -848,6 +848,16 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         dockedBase = null;
       }
       const entryBase = !dockedBase && isOwn ? findNearbyEntryBase(f, strategicState.bases) : null;
+      // 入港圏内の友好河川港へ遡航区分で入れない場合は、入港ボタンが無言で
+      // 出ない状態にせず理由を表示する（2026-12-23監査）
+      const blockedRiverDock = !dockedBase && isOwn && !entryBase
+        ? (strategicState.bases || [])
+          .filter((b) => b.riverPort && (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner)
+            && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 45 && !api.canFleetDock(f, b).ok)
+          .sort((a, b) => api.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null
+        : null;
+      const blockedRiverDockHtml = blockedRiverDock
+        ? `<br><span style="color:#fca5a5;">[入港不可] ${api.canFleetDock(f, blockedRiverDock).reason}</span>` : '';
       const nearUnloadBase = isOwn ? (dockedBase || entryBase) : null;
       const nearAirBase = isOwn ? findNearbyAirTransferBase(f, strategicState.bases, 85) : null;
       const landingTarget = isOwn && !dockedBase && (f.troopLoad || []).some((u) => (u.manpower || 0) > 0)
@@ -947,7 +957,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('')}</div></div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${blockedRiverDockHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
@@ -1299,8 +1309,13 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             }
             const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);
             const riverineShips = api.fleetRiverineShips ? api.fleetRiverineShips(f) : [];
-            if (riverineShips.length && api.calcNauticalMiles(from[0], from[1], dest[0], dest[1]) > (api.RIVERINE_COASTAL_MAX_NM || 300)) {
-              addStratLog(`${f.short}: ${riverineShips.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができません。沿岸の短い区間か拠点指定で航路を設定してください。`, 'combat'); return;
+            // 区間300nm判定だけだと300nm刻みのタップ連鎖で外洋を渡れてしまうため、
+            // 目標地点自体も港から300nm以内（沿岸・河川の範囲）に限る（2026-12-23監査）
+            const coastalMax = api.RIVERINE_COASTAL_MAX_NM || 300;
+            const destNearPort = (strategicState.bases || []).some((b) => (b.portLv || 0) > 0 && b.isPort !== false
+              && api.calcNauticalMiles(dest[0], dest[1], b.lat, b.lon) <= coastalMax);
+            if (riverineShips.length && (api.calcNauticalMiles(from[0], from[1], dest[0], dest[1]) > coastalMax || !destNearPort)) {
+              addStratLog(`${f.short}: ${riverineShips.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができません。沿岸の短い区間（目標は港から${coastalMax}nm以内）か拠点指定で航路を設定してください。`, 'combat'); return;
             }
             (f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,dest)||[dest]));
             addStratLog(`${f.short}: 戦略目標地点を追加設定しました${snapped ? '（陸上タップのため最寄り海面へ調整）' : ''}。`);

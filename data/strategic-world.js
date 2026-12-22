@@ -1010,9 +1010,14 @@
         // 河川艦艇（2026-12-22 河川港第1段階）: 史実隻数を生涯上限にする
         ['ataka_gunboat',1],['uji_gunboat',2],['fushimi_gunboat',2],['seta_gunboat',4],
         ['luzon_gunboat',2],['panay_gunboat',2],['guam_gunboat',2],['uk_falcon_gunboat',1],
-        ['doudart_gunboat',1],['shkval_monitor',8]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
+        ['doudart_gunboat',1],['shkval_monitor',8],
+        // 既存河川艦艇の上限漏れ是正（2026-12-23監査）: インセクト級は1935年残存11隻、
+        // アルギュス級2隻、ドラゴンフライ級4隻（1938年就役開始・河川艦艇）
+        ['uk_insect_gunboat',11],['argus_gunboat',2],['uk_dragonfly_gunboat',4]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
         .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
-      ['uk_dale_tanker', { total: 4, mode: 'holding' }], ['bka1124_gunboat', { total: 24, mode: 'holding' }]])
+      ['uk_dale_tanker', { total: 4, mode: 'holding' }],
+      /* 1124型は史実総数150隻超のため、24はアムール方面の戦域配分上限 */
+      ['bka1124_gunboat', { total: 24, mode: 'holding' }]])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
   // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
@@ -1240,7 +1245,7 @@
       // 河川艦艇: 1935年在籍艦は短い建造窓（完成・配備の表現）、後年型は史実の建造期間
       ataka_gunboat: 1937, uji_gunboat: 1941, fushimi_gunboat: 1941,
       luzon_gunboat: 1938, panay_gunboat: 1938, guam_gunboat: 1938,
-      uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938,
+      uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938, argus_gunboat: 1938,
       bearn_cv: 1947, dixmude_cve: 1949, arromanches_cv: 1950
     }
   };
@@ -2026,7 +2031,7 @@
           mkShip('寧海', 'ninghai_cl'), mkShip('海容', 'haiyung_cl'), mkShip('逸仙', 'yatsen_cl'), mkShip('楚有', 'chuyou_pb'), mkShip('江元', 'jiangyuan_pb'), mkShip('永綏', 'yongsui_gunboat')
         ]),
         mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [ /* 南京は下流河川港（軽巡以下入港可）のため南京停泊（2026-12-22 河川港第1段階） */
-          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb'), mkShip('民生', 'minsheng_gunboat')
+          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('永績', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb'), mkShip('民生', 'minsheng_gunboat'), mkShip('民権', 'minsheng_gunboat')
         ]),
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
           mkShip('海圻', 'haichi_cl'), mkShip('海琛', 'haiyung_cl'), mkShip('湖鵬', 'hupeng_tb')
@@ -2055,7 +2060,7 @@
           mkShip('オーガスタ', 'northampton_ca'), mkShip('ピルズベリー', 'clemson_dd'), mkShip('ポープ', 'clemson_dd')
         ]),
         mkFleet('us_1935_yangtze', '米揚子江哨戒隊（上海駐留）', '米揚子江哨戒隊', 'US', 'PB', 'double_column', 'shanghai', 800, [
-          mkShip('パナイ', 'panay_gunboat'), mkShip('ルソン', 'luzon_gunboat')
+          mkShip('パナイ', 'panay_gunboat'), mkShip('ルソン', 'luzon_gunboat'), mkShip('グアム', 'guam_gunboat'), mkShip('トゥトゥイラ', 'guam_gunboat')
         ]),
         mkFleet('us_1935_asiatic_sub', '米アジア艦隊潜水隊（S-38）', 'S-38潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-38', 's_boat_ss')]),
         mkFleet('us_1935_asiatic_sub2', '米アジア艦隊潜水隊（S-40）', 'S-40潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-40', 's_boat_ss')]),
@@ -2066,7 +2071,7 @@
           mkShip('ケント', 'uk_county_kent_ca'), mkShip('サフォーク', 'uk_county_kent_ca'), mkShip('バーウィック', 'uk_county_kent_ca'),
           mkShip('コーンウォール', 'uk_county_kent_ca'), mkShip('ハーミーズ', 'uk_hermes_cv'),
           mkShip('カラドック', 'uk_c_class_cl'), mkShip('スカウト', 'uk_vw_dd'), mkShip('テネドス', 'uk_vw_dd'), mkShip('スラシアン', 'uk_vw_dd'),
-          mkShip('クリケット', 'uk_insect_gunboat'), mkShip('レディバード', 'uk_insect_gunboat')
+          mkShip('モス', 'uk_insect_gunboat'), mkShip('シカラ', 'uk_insect_gunboat'), mkShip('ファルコン', 'uk_falcon_gunboat')
         ]),
         mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'uk_odin_ss'), mkShip('オサイリス', 'uk_odin_ss')]),
         mkFleet('uk_1935_east_indies', '英東インド艦隊（トリンコマリー駐留）', '東インド艦隊', 'UK', 'CA', 'double_column', 'trincomalee', 2000, [
@@ -2103,7 +2108,7 @@
         // 仏印へ派遣されるため初期配置には入れず1945年解禁のままにする）
         mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, /* サイゴンは下流河川港（軽巡以下入港可）のためサイゴン停泊へ戻した（2026-12-22 河川港第1段階） */ [
           mkShip('プリモゲ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
-          mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat'), mkShip('アルギュス', 'argus_gunboat')
+          mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat'), mkShip('アルギュス', 'argus_gunboat'), mkShip('ドゥダール・ド・ラグレ', 'doudart_gunboat')
         ]),
         // シャム海軍（バンコク、旧英R級駆逐艦は代理艦級）
         mkFleet('th_1935_fleet', 'シャム海軍（バンコク駐留）', 'シャム艦隊', 'TH', 'TP', 'double_column', 'bangkok', 1000, [

@@ -668,7 +668,10 @@
   function unloadFleetEquipmentToBase(strategicState, fleet, base) {
     const logi = getLogi(), world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
     if (!strategicState || !fleet || !base) return { ok: false, reason: '輸送データが見つかりません。' };
-    if (base.canLand === false || base.isPort === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません。` };
+    // 自軍・同盟の河川港への機材荷下ろしは可（敵への強襲上陸不可とは別）。
+    // 遡航区分超過艦は泊地圏からも降ろせない（2026-12-23監査）。
+    if ((base.canLand === false && !base.riverPort) || base.isPort === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません。` };
+    if (base.riverPort) { const dockChk = logi.canFleetDock?.(fleet, base); if (dockChk && !dockChk.ok) return { ok: false, reason: dockChk.reason }; }
     if (!fleet.dockedBaseId && logi.calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 45) {
       return { ok: false, reason: `${base.short}へ接岸または近接（45nm以内）していません。` };
     }

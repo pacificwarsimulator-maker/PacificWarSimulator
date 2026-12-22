@@ -429,7 +429,7 @@
     yingswei_cl: { len: 0.905, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, heights: [[0, 1], [1, 0]] }, // 応瑞級練習巡洋艦
     haiyung_cl: { len: 0.899, freeboard: 17, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海容級防護巡洋艦
     haichi_cl: { len: 0.919, freeboard: 18, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 20.3, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海圻級防護巡洋艦
-    chuyou_pb: { len: 0.852, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 楚有級河川砲艦
+    chuyou_pb: { len: 0.852, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 楚泰級河川砲艦
     jiangyuan_pb: { len: 0.846, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 江元級河川砲艦
     yongjian_pb: { len: 0.853, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 永健級砲艦
     zhongshan_pb: { len: 0.856, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 中山級砲艦

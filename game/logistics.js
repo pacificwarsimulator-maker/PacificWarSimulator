@@ -558,7 +558,7 @@
     const blockers = fleetRiverBlockers(fleet, riverClass);
     if (!blockers.length) return { ok: true, reason: '', blockers: [] };
     return { ok: false, blockers,
-      reason: `${base.short}は河川港（${RIVER_CLASS_LABELS[riverClass] || riverClass}）のため、${blockers.map((sh) => sh.name).join('・')}は遡航できません。艦隊を分けてください。` };
+      reason: `${base.short}は河川港（${RIVER_CLASS_LABELS[riverClass] || '遡航制限あり'}）のため、${blockers.map((sh) => sh.name).join('・')}は遡航できません。艦隊を分けてください。` };
   }
   const fleetRiverineShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk && shipClassOf(sh)?.riverine);
   function canFleetUseRouteEdge(fleet, edge) {
@@ -609,8 +609,10 @@
       });
     }
     if (!dist.has(destBase.id)) {
+      // 混成艦隊では真因が遡航区分側の場合もあるため、河川艦艇だけのせいにしない
+      const mixed = riverine.length && (fleet.ships || []).some((sh) => !sh.sunk && !shipClassOf(sh)?.riverine);
       const reason = riverine.length
-        ? `${riverine.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができず、${destBase.short}への沿岸・河川経路がありません。艦隊を分けてください。`
+        ? `${riverine.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができず、${destBase.short}への沿岸・河川経路がありません。${mixed ? '途中の河川の遡航区分を超える艦が含まれている可能性もあります。' : ''}艦隊を分けてください。`
         : `${destBase.short}への航路がありません（遡航区分を超える艦が含まれている可能性があります）。`;
       return { ok: false, reason };
     }
@@ -880,7 +882,11 @@
 
   function unloadFleetCargoToBase(fleet, base, turn = 1) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '揚陸可能な自軍・同盟軍拠点がありません。' };
-    if (base.canLand === false || base.isPort === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません（隣接する上陸拠点から陸路輸送してください）。` };
+    // 自軍・同盟の河川港への荷下ろしは積載と対になる基本操作として可
+    // （敵河川港への強襲上陸不可とは別。2026-12-23監査: canLand=false一律拒否で
+    // 重慶等へ入港しても降ろせなかった）。遡航区分超過艦は泊地圏からも降ろせない。
+    if ((base.canLand === false && !base.riverPort) || base.isPort === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません（隣接する上陸拠点から陸路輸送してください）。` };
+    if (base.riverPort) { const dockChk = canFleetDock(fleet, base); if (!dockChk.ok) return { ok: false, reason: dockChk.reason }; }
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const load = fleet.cargoLoad, troops = Array.isArray(fleet.troopLoad) ? fleet.troopLoad : [];
     const eqAir = fleet.equipmentCargo?.aircraft || {}, eqWp = fleet.equipmentCargo?.weapons || {};

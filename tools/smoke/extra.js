@@ -3668,6 +3668,35 @@ try {
       && r.ok && !rBb.ok && rBb.reason.includes('大和'),
       `river=${riverFleet} r=${JSON.stringify(r)} rBb=${JSON.stringify(rBb)}`);
   }
+  // 河川港第1段階監査（2026-12-23）: 読込転送・毎ターン停泊解除・荷下ろし不可・修理不進行の回帰
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const loaded = econ.importStrategicSaveData(econ.exportStrategicSaveData(st));
+    const dockOf = (s, id) => s.fleets.find((f) => f.id === id)?.dockedBaseId;
+    const loadOk = dockOf(loaded, 'cn_1935_2nd_fleet') === 'nanjing'
+      && dockOf(loaded, 'fr_1935_indochina') === 'saigon'
+      && dockOf(loaded, 'su_1935_amur') === 'khabarovsk';
+    // 南京停泊の民国第二艦隊に修理ジョブを付け、ターン進行で停泊維持＋修理進行を確認
+    const cnFleet = st.fleets.find((f) => f.id === 'cn_1935_2nd_fleet');
+    cnFleet.ships[0].repairJob = { daysLeft: 3, totalDays: 3, baseId: 'nanjing' };
+    econ.processStrategicTurn(st);
+    const turnOk = dockOf(st, 'cn_1935_2nd_fleet') === 'nanjing'
+      && dockOf(st, 'fr_1935_indochina') === 'saigon'
+      && dockOf(st, 'su_1935_amur') === 'khabarovsk'
+      && !cnFleet.ships[0].repairJob;
+    // 自軍河川港への荷下ろしは可、遡航区分超過艦は不可
+    const cq = st.bases.find((b) => b.id === 'chongqing');
+    const tpFleet = { owner: 'CN', short: '小型輸送船団', lat: cq.lat, lon: cq.lon, dockedBaseId: 'chongqing', type: 'TP',
+      ships: [{ name: '小型輸送船', classKey: 'cn_requisitioned_tp' }], cargoLoad: { food: 50 }, troopLoad: [] };
+    const unloadOk = api.unloadFleetCargoToBase(tpFleet, cq, 999).ok;
+    const sg = { ...st.bases.find((b) => b.id === 'saigon'), owner: 'JP' };
+    const bbFleet = { owner: 'JP', short: '大和隊', lat: sg.lat, lon: sg.lon, dockedBaseId: null, type: 'BB',
+      ships: [{ name: '大和', classKey: 'yamato_bb' }], cargoLoad: { food: 50 }, troopLoad: [] };
+    const bbUnload = api.unloadFleetCargoToBase(bbFleet, sg, 999);
+    check('河川港監査: 読込・ターン進行で河川港停泊を維持し修理が進み、自軍河川港へ荷下ろし可・区分超過は不可',
+      loadOk && turnOk && unloadOk && !bbUnload.ok && bbUnload.reason.includes('大和'),
+      `load=${loadOk} turn=${turnOk} unload=${unloadOk} bb=${JSON.stringify(bbUnload)}`);
+  }
   // 重複貿易契約は上限までしか配送されない
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -6070,7 +6099,8 @@ try {
   saved.bases.find((b) => b.id === 'osaka').routes.push({ to: 'maizuru', kind: 'sea', nm: 51, waypoints: [] }); // 削除辺の残存
   saved.bases.find((b) => b.id === 'khabarovsk').portLv = 0;
   saved.fleets = saved.fleets || [];
-  saved.fleets.push({ id: 'audit_river_fleet', name: '監査艦隊', short: '監査', owner: 'JP', type: 'TP', dockedBaseId: 'pekanbaru', lat: 0, lon: 0, ships: [] });
+  // 遡航区分超過（戦艦）の停泊だけ外港へ移る。区分内艦隊が残ることは河川港監査で確認済み
+  saved.fleets.push({ id: 'audit_river_fleet', name: '監査艦隊', short: '監査', owner: 'JP', type: 'BB', dockedBaseId: 'pekanbaru', lat: 0, lon: 0, ships: [{ name: '大和', classKey: 'yamato_bb' }] });
   saved.autoConvoys = saved.autoConvoys || [];
   saved.autoConvoys.push({ id: 'audit_river_convoy', name: '監査航路', owner: 'JP', fromBaseId: 'pekanbaru', toBaseId: 'khabarovsk', active: true, suspended: false, fleetId: 'audit_river_fleet', shipNames: [], outboundResources: ['ammo'], returnResources: [] });
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
@@ -6230,5 +6260,537 @@ try {
     winterEdge && winterEdge.pass < summerPass && /結氷/.test(winterEdge.cause || ''),
     JSON.stringify({ summerPass, winterPass: winterEdge?.pass, cause: winterEdge?.cause }));
 } catch (e) { check('海路データ是正回帰', false, e.stack); }
+
+// 河川港第2段階2a AI素通り封鎖（2026-12-23）回帰:
+// 河川艦艇を含む艦隊（純河川・混成とも）は通常出撃・護衛・迎撃・哨戒・
+// 侵攻に出ず帰投のみ。帰投は候補港を距離順に全件試し計画経由必須、
+// 全滅時は直線フォールバックせず待機＋再試行間隔。統合で混ぜない。
+console.log('[河川港2a] AI素通り封鎖回帰');
+try {
+  const ai = globalThis.SolomonStrategicAI;
+  const mkState = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const mkFleet = (id, owner, type, classes, at, st, extra = {}) => {
+    const b = byIdOf(st).get(at);
+    return { id, owner, type, short: id, name: id, lat: b.lat, lon: b.lon, dockedBaseId: null,
+      waypoints: [], fuel: 1000, maxFuel: 1000, ammoPct: 100, waterPct: 100,
+      ships: classes.map((c, i) => ({ name: `${c}_${i}`, classKey: c })), ...extra };
+  };
+  // 停泊中の混成艦隊は敵艦隊近傍・重点海域があっても出撃しない
+  {
+    const st = mkState();
+    api.declareWar(st, 'JP', 'CN', []);
+    const mixed = mkFleet('mixed', 'JP', 'CL', ['seta_gunboat', 'mutsuki_dd', 'mutsuki_dd'], 'sasebo', st, { dockedBaseId: 'sasebo' });
+    const enemy = mkFleet('enemy', 'CN', 'CL', ['ninghai_cl'], 'qingdao', st);
+    st.fleets = [mixed, enemy]; st.autoConvoys = [];
+    ai.runAiFleetOperations(st, 'JP', { priorityZones: ['zone_east_china_sea'] }, true, 1937, 8);
+    check('河川港2a: 停泊中の混成艦隊は迎撃・哨戒に出ず停泊を維持する',
+      mixed.dockedBaseId === 'sasebo' && mixed.waypoints.length === 0
+      && ai.fleetHasRiverineShips(mixed) && !ai.fleetHasRiverineShips(enemy));
+  }
+  // 洋上の混成艦隊の帰投は候補港を距離順に全件試す（最寄りの
+  // プエルトプリンセサは計画不可、次点リンガエンへ計画経由で戻る）
+  {
+    const st = mkState();
+    const mixed = mkFleet('mixed', 'US', 'DD', ['panay_gunboat', 'clemson_dd'], 'saigon', st);
+    st.fleets = [mixed]; st.autoConvoys = [];
+    ai.runAiFleetOperations(st, 'US', { priorityZones: ['zone_central_pacific'] }, true, 1942, 1);
+    const lingayen = byIdOf(st).get('lingayen');
+    const last = mixed.waypoints[mixed.waypoints.length - 1];
+    check('河川港2a: 混成艦隊の帰投は最寄り港の計画失敗で止まらず次点港へ計画経由する',
+      !mixed.dockedBaseId && last && last[0] === lingayen.lat && last[1] === lingayen.lon
+      && mixed.aiRiverineHomeRetryTurn === undefined,
+      `last=${JSON.stringify(last)}`);
+  }
+  // 帰投計画が全候補港で失敗したら直線で進まず待機し、再試行間隔を空ける
+  {
+    const st = mkState();
+    st.currentTurn = 10;
+    const mixed = mkFleet('mixed', 'CN', 'CL', ['chuyou_pb', 'ninghai_cl'], 'wuhan', st);
+    st.fleets = [mixed]; st.autoConvoys = [];
+    ai.runAiFleetOperations(st, 'CN', { priorityZones: ['zone_east_china_sea'] }, true, 1937, 8);
+    const retryTurn = mixed.aiRiverineHomeRetryTurn;
+    st.currentTurn = 12;
+    ai.runAiFleetOperations(st, 'CN', { priorityZones: [] }, true, 1937, 8);
+    const duringCooldown = mixed.aiRiverineHomeRetryTurn;
+    st.currentTurn = retryTurn + 1;
+    ai.runAiFleetOperations(st, 'CN', { priorityZones: [] }, true, 1937, 8);
+    check('河川港2a: 帰投計画全滅時は待機し再試行間隔後に再試行する',
+      mixed.waypoints.length === 0 && !mixed.dockedBaseId
+      && retryTurn === 16 && duringCooldown === 16 && mixed.aiRiverineHomeRetryTurn > retryTurn,
+      `retry=${retryTurn} during=${duringCooldown} after=${mixed.aiRiverineHomeRetryTurn}`);
+  }
+  // AI統合で河川艦艇と海洋艦を混ぜない（海洋艦同士・純河川同士は統合可）
+  {
+    const st = mkState();
+    const host = mkFleet('host', 'UK', 'DD', ['uk_vw_dd', 'uk_vw_dd', 'uk_vw_dd'], 'hong_kong', st, { dockedBaseId: 'hong_kong' });
+    const tinyR = mkFleet('tinyR', 'UK', 'PB', ['uk_insect_gunboat'], 'hong_kong', st, { dockedBaseId: 'hong_kong' });
+    const tinyO = mkFleet('tinyO', 'UK', 'DD', ['uk_vw_dd'], 'hong_kong', st, { dockedBaseId: 'hong_kong' });
+    st.fleets = [host, tinyR, tinyO]; st.autoConvoys = [];
+    ai.runAiFleetOperations(st, 'UK', { priorityZones: [] }, false, 1935, 1);
+    const st2 = mkState();
+    const host2 = mkFleet('host2', 'UK', 'PB', ['uk_insect_gunboat', 'uk_insect_gunboat'], 'hong_kong', st2, { dockedBaseId: 'hong_kong' });
+    const tinyR2 = mkFleet('tinyR2', 'UK', 'PB', ['uk_falcon_gunboat'], 'hong_kong', st2, { dockedBaseId: 'hong_kong' });
+    st2.fleets = [host2, tinyR2]; st2.autoConvoys = [];
+    ai.runAiFleetOperations(st2, 'UK', { priorityZones: [] }, false, 1935, 1);
+    check('河川港2a: AI統合で河川艦艇と海洋艦を混ぜず、同種同士は統合する',
+      host.ships.length === 4 && !ai.fleetHasRiverineShips(host)
+      && st.fleets.includes(tinyR) && tinyR.ships.length === 1
+      && st2.fleets.length === 1 && st2.fleets[0].ships.length === 3,
+      `host=${host.ships.length} fleets=${st.fleets.map((f) => f.id).join(',')} pure=${st2.fleets.map((f) => `${f.id}:${f.ships.length}`).join(',')}`);
+  }
+  // 侵攻候補から含有艦隊を除外する（輸送船を積める混成でも出撃しない）
+  {
+    const st = mkState();
+    api.declareWar(st, 'JP', 'US', []);
+    const mixed = mkFleet('mixed', 'US', 'TP',
+      ['panay_gunboat', 'liberty_tp', 'liberty_tp', 'liberty_tp', 'clemson_dd'], 'manila', st, { dockedBaseId: 'manila' });
+    st.fleets = [mixed]; st.autoConvoys = [];
+    ai.runAiInvasion(st, 'US', 1942, 1, []);
+    check('河川港2a: 河川艦艇を含む艦隊は侵攻候補から除外される',
+      !mixed.aiInvasionTargetId && !(mixed.troopLoad || []).length && mixed.dockedBaseId === 'manila');
+  }
+  // 進行中侵攻の含有艦隊は中止帰投し、候補港を全件試す
+  {
+    const st = mkState();
+    st.currentTurn = 20;
+    api.declareWar(st, 'JP', 'US', []);
+    byIdOf(st).get('manila').owner = 'JP';
+    const mixed = mkFleet('mixed', 'US', 'DD', ['panay_gunboat', 'clemson_dd'], 'saigon', st, {
+      aiInvasionTargetId: 'manila',
+      aiInvasion: { targetId: 'manila', phase: 'sail', prepTurnsLeft: 0, launchedTurn: 18, landedOnce: false },
+      troopLoad: [{ id: 't1', name: 't', owner: 'US', category: 'infantry', manpower: 1000, equipment: {} }]
+    });
+    st.fleets = [mixed]; st.autoConvoys = [];
+    ai.runAiInvasion(st, 'US', 1942, 1, []);
+    const lingayen = byIdOf(st).get('lingayen');
+    const last = mixed.waypoints[mixed.waypoints.length - 1];
+    check('河川港2a: 進行中侵攻の混成艦隊は中止し次点港へ計画経由で帰投する',
+      !mixed.aiInvasionTargetId && last && last[0] === lingayen.lat && last[1] === lingayen.lon,
+      `target=${mixed.aiInvasionTargetId} last=${JSON.stringify(last)}`);
+  }
+  // 中止帰投の計画が全滅したら直線フォールバックせず待機する
+  {
+    const st = mkState();
+    st.currentTurn = 20;
+    api.declareWar(st, 'JP', 'CN', []);
+    byIdOf(st).get('shanghai').owner = 'JP';
+    const mixed = mkFleet('mixed', 'CN', 'CL', ['chuyou_pb', 'ninghai_cl'], 'wuhan', st, {
+      aiInvasionTargetId: 'shanghai',
+      aiInvasion: { targetId: 'shanghai', phase: 'sail', prepTurnsLeft: 0, launchedTurn: 18, landedOnce: false },
+      troopLoad: [{ id: 't1', name: 't', owner: 'CN', category: 'infantry', manpower: 1000, equipment: {} }]
+    });
+    st.fleets = [mixed]; st.autoConvoys = [];
+    ai.runAiInvasion(st, 'CN', 1937, 8, []);
+    check('河川港2a: 中止帰投の計画全滅時は直線で進まず待機し再試行時刻を持つ',
+      !mixed.aiInvasionTargetId && mixed.waypoints.length === 0 && mixed.aiRiverineHomeRetryTurn === 26,
+      `wp=${JSON.stringify(mixed.waypoints)} retry=${mixed.aiRiverineHomeRetryTurn}`);
+  }
+  // 侵攻目標フィルタに河川港除外が明示されている（データ依存にしない）
+  {
+    const src = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    check('河川港2a: 侵攻目標フィルタに !riverPort が明示されている',
+      src.includes('b.canLand !== false && !b.riverPort && isWar(b.owner)'));
+  }
+  // 戦術AI: 含有艦隊は哨戒へ出ず最寄り自軍港へ寄せ、海洋艦隊は従来どおり動く
+  {
+    // 外交のアクティブ状態を日米開戦へ寄せる（先行テストの平時状態では
+    // runEnemyAI が米軍を敵として処理しない）
+    const warState = mkState();
+    api.declareWar(warState, 'JP', 'US', []);
+    globalThis.SolomonRng.setSeed(424242);
+    const bs = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+    // 先行テストの拠点状態変更に左右されないよう、拠点は最小構成で固定する
+    bs.bases = [
+      { id: 'guadalcanal', owner: 'US', short: 'ガダルカナル', lat: -9.44, lon: 160.05, portLv: 2, airbaseLv: 0, isPort: true, airUnits: {}, groundUnits: [] },
+      { id: 'tulagi', owner: 'US', short: 'ツラギ', lat: -9.1, lon: 160.15, portLv: 3, airbaseLv: 0, isPort: true, airUnits: {}, groundUnits: [] },
+      { id: 'buin_shortland', owner: 'JP', short: 'ブイン', lat: -6.8, lon: 155.8, portLv: 3, airbaseLv: 0, isPort: true, airUnits: {}, groundUnits: [] }
+    ];
+    const mkTac = (id, classes) => ({ id, owner: 'US', type: 'DD', short: id, name: id,
+      lat: -9.5, lon: 160.5, waypoints: [], fuel: 1000, maxFuel: 1000, ammoPct: 100, waterPct: 100,
+      radioSilence: true, ships: classes.map((c, i) => ({ name: `${c}_${i}`, classKey: c })) });
+    const mixed = mkTac('mixed', ['panay_gunboat', 'clemson_dd']);
+    const ocean = mkTac('ocean', ['clemson_dd', 'clemson_dd']);
+    bs.fleets = [mixed, ocean];
+    globalThis.SolomonTacticalAI.runEnemyAI(bs, null, null);
+    const guadalcanal = bs.bases.find((b) => b.id === 'guadalcanal');
+    const mixedLast = mixed.waypoints[mixed.waypoints.length - 1];
+    check('河川港2a: 戦術AIで混成艦隊は哨戒に出ず帰投先へ寄り、海洋艦隊は従来どおり動く',
+      mixedLast && mixedLast[0] === guadalcanal.lat && mixedLast[1] === guadalcanal.lon
+      && ocean.waypoints.length > 0
+      && JSON.stringify(ocean.waypoints[ocean.waypoints.length - 1]) !== JSON.stringify(mixedLast),
+      `mixed=${JSON.stringify(mixed.waypoints)} ocean=${JSON.stringify(ocean.waypoints)}`);
+  }
+} catch (e) { check('河川港2a回帰', false, e.stack); }
+
+// 河川港第2段階2b 封鎖圧の河川接続（2026-12-23）回帰:
+// 純河川辺へ艦隊圧（ポリライン45nm以内の最寄り1辺・狭窄倍率2.0）、
+// 並行水運陸路辺へも同圧、護衛加算の河川拡張、結氷期ゼロ、停泊中除外。
+console.log('[河川港2b] 封鎖圧の河川接続回帰');
+try {
+  const hist = globalThis.SolomonHistorical;
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const mkWar = (side, enemies, month = 8) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = 1943; st.eraMonth = month;
+    enemies.forEach((o) => {
+      const k = [side, o].sort().join('-');
+      if (st.historical.diplomacyPairs[k]) {
+        st.historical.diplomacyPairs[k].war = true;
+        st.historical.diplomacyPairs[k].alignment = 'hostile';
+      }
+    });
+    st.fleets = []; st.autoConvoys = [];
+    // 航空・守備圧を消して艦隊圧だけを測る
+    st.bases.forEach((b) => { b.airbaseLv = 0; b.airUnits = {}; b.groundUnits = []; b.fortLevel = 0; });
+    return st;
+  };
+  const pbFleet = (owner, lat, lon, extra = {}) => ({ id: `pb_${owner}_${lat}`, owner, mission: 'patrol',
+    lat, lon, dockedBaseId: null,
+    ships: Array.from({ length: 4 }, (_, i) => ({ name: `砲艦${i}`, classKey: 'seta_gunboat' })), ...extra });
+  const edgeOf = (st, side, a, b) => hist.seaSupplyArrival(st, side).edges
+    .find((e) => [e.from, e.to].sort().join('|') === [a, b].sort().join('|'));
+  // 九江—武漢間 via [30.22,115.05] に敵PB×4: 通過率0.776・隣接辺は不変
+  {
+    const st = mkWar('CN', ['JP']);
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yichang']
+      .forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+    st.fleets = [pbFleet('JP', 30.22, 115.05)];
+    const e = edgeOf(st, 'CN', 'jiujiang', 'wuhan');
+    check('河川港2b: 敵艦隊近傍の河川辺通過率が下がり、最寄り1辺だけに効く',
+      Math.abs(e.pass - 0.776) < 0.01 && /河川哨戒/.test(e.cause || '')
+      && edgeOf(st, 'CN', 'nanjing', 'jiujiang').pass === 1
+      && edgeOf(st, 'CN', 'wuhan', 'yichang').pass === 1,
+      JSON.stringify(e));
+  }
+  // 45nm外・停泊中・回避任務は効かない
+  {
+    const passes = [[31.22, 115.05, {}], [30.22, 115.05, { dockedBaseId: 'wuhan' }],
+      [30.22, 115.05, { mission: 'avoid' }]].map(([lat, lon, extra]) => {
+      const st = mkWar('CN', ['JP']);
+      ['jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+      st.fleets = [pbFleet('JP', lat, lon, extra)];
+      return edgeOf(st, 'CN', 'jiujiang', 'wuhan').pass;
+    });
+    check('河川港2b: 45nm外・停泊中・回避任務の敵艦隊は河川辺に効かない',
+      passes.every((p) => p === 1), JSON.stringify(passes));
+  }
+  // 並行水運辺への迂回無効化防止: 長江連鎖のみで武漢到達率が下がる
+  {
+    const rates = [false, true].map((withFleet) => {
+      const st = mkWar('JP', ['CN']);
+      ['shanghai', 'nanjing', 'jiujiang', 'wuhan']
+        .forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+      const keep = new Set(['nanjing|shanghai', 'jiujiang|nanjing', 'jiujiang|wuhan']);
+      st.bases.forEach((b) => {
+        b.routes = (b.routes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+        b.landRoutes = (b.landRoutes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+      });
+      if (withFleet) st.fleets = [pbFleet('CN', 30.22, 115.05)];
+      return hist.supplyArrivalRate(st, 'JP', 'wuhan');
+    });
+    check('河川港2b: 並行水運辺へ迂回しても封鎖が無効化されない',
+      Math.abs(rates[0] - 0.85) < 0.01 && Math.abs(rates[1] - 0.66) < 0.01,
+      JSON.stringify(rates));
+  }
+  // 河川辺と対にならない松花江水運（鉄道開通前）も単独で封鎖できる
+  {
+    const rates = [false, true].map((withFleet) => {
+      const st = mkWar('SU', ['JP']);
+      st.eraYear = 1938; // 綏佳線（1940年開通）前は水運辺だけが陸路接続
+      ['jiamusi', 'harbin', 'khabarovsk'].forEach((id) => { byIdOf(st).get(id).owner = 'SU'; });
+      const khab = byIdOf(st).get('khabarovsk');
+      khab.riverPort = false; khab.tier = 1; khab.portLv = 5; // 補給源にする
+      const keep = new Set(['harbin|jiamusi', 'jiamusi|khabarovsk']);
+      st.bases.forEach((b) => {
+        b.routes = (b.routes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+        b.landRoutes = (b.landRoutes || []).filter((r) => keep.has([b.id, r.to].sort().join('|')));
+      });
+      const j = byIdOf(st).get('jiamusi'), h = byIdOf(st).get('harbin');
+      if (withFleet) st.fleets = [pbFleet('JP', (j.lat + h.lat) / 2, (j.lon + h.lon) / 2)];
+      return [hist.supplyArrivalRate(st, 'SU', 'harbin'), hist.supplyArrivalRate(st, 'SU', 'jiamusi')];
+    });
+    check('河川港2b: 松花江水運辺も封鎖でき、隣接河川辺へは波及しない',
+      Math.abs(rates[0][0] - 0.85) < 0.01 && Math.abs(rates[1][0] - 0.66) < 0.01
+      && Math.abs(rates[1][1] - 0.85) < 0.01,
+      JSON.stringify(rates));
+  }
+  // 結氷期（アムール11〜4月）は艦隊圧ゼロ（通過率は結氷×0.4のみ）
+  {
+    const passes = [[8, false], [8, true], [1, false], [1, true]].map(([month, withFleet]) => {
+      const st = mkWar('SU', ['JP'], month);
+      ['komsomolsk', 'khabarovsk'].forEach((id) => { byIdOf(st).get(id).owner = 'SU'; });
+      if (withFleet) st.fleets = [pbFleet('JP', 49.55, 136.65)];
+      return edgeOf(st, 'SU', 'komsomolsk', 'khabarovsk').pass;
+    });
+    check('河川港2b: 結氷期は艦隊圧ゼロで、夏期だけ河川辺通過率が下がる',
+      passes[0] === 1 && Math.abs(passes[1] - 0.776) < 0.01
+      && Math.abs(passes[2] - 0.4) < 0.01 && Math.abs(passes[3] - 0.4) < 0.01,
+      JSON.stringify(passes));
+  }
+  // 定期輸送の護衛加算と味方護衛艦隊で河川辺通過率が回復する
+  {
+    const mk = (extra) => {
+      const st = mkWar('CN', ['JP']);
+      ['jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+      st.fleets = [pbFleet('JP', 30.22, 115.05)];
+      extra(st);
+      return edgeOf(st, 'CN', 'jiujiang', 'wuhan').pass;
+    };
+    const base = mk(() => {});
+    const convoy = mk((st) => {
+      st.autoConvoys = [{ owner: 'CN', fromBaseId: 'jiujiang', toBaseId: 'wuhan', active: true, suspended: false }];
+    });
+    const escort = mk((st) => { st.fleets.push(pbFleet('CN', 30.22, 115.05, { mission: 'escort' })); });
+    check('河川港2b: 定期輸送の護衛加算と味方護衛艦隊が河川辺にも効く',
+      convoy > base && Math.abs(escort - 0.817) < 0.01,
+      JSON.stringify({ base, convoy, escort }));
+  }
+  // キャッシュ署名: 同ターンで45nm境界を跨ぐ艦隊移動が即反映される
+  {
+    const st = mkWar('CN', ['JP']);
+    ['jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+    const fleet = pbFleet('JP', 30.82, 115.05); // viaから北へ約36nm
+    st.fleets = [fleet];
+    const inside = edgeOf(st, 'CN', 'jiujiang', 'wuhan').pass;
+    fleet.lat = 31.12; // 約54nm（旧0.5度刻み署名では同セル）
+    const outside = edgeOf(st, 'CN', 'jiujiang', 'wuhan').pass;
+    check('河川港2b: 45nm境界を跨ぐ艦隊移動が同ターンの到達率へ即反映される',
+      inside < 1 && outside === 1, JSON.stringify({ inside, outside }));
+  }
+  // 情報公開: 表示側は到達率％・主因・通過率色分けのみで敵圧の正確値を出さない
+  {
+    const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+    check('河川港2b: 表示側に敵圧の正確値（P/E）を出さない',
+      !/arrivalInfo\.(P|E)\b/.test(appSrc) && !/e\.(P|E)\b/.test(mapSrc)
+      && mapSrc.includes('e.pass'));
+  }
+} catch (e) { check('河川港2b回帰', false, e.stack); }
+
+
+// 河川港第2段階2c 定期輸送の河川港宛先（2026-12-23）回帰:
+// 容量枠共有（自動配分前の予約）、遡航区分、通過率減衰、読込防御、
+// 待機一覧・AI宛先・UI候補の解禁。
+console.log('[河川港2c] 定期輸送の河川港宛先回帰');
+try {
+  const hist = globalThis.SolomonHistorical;
+  const tp = globalThis.SolomonStrategicTransport;
+  const econ = globalThis.SolomonStrategicEconomy;
+  const ai = globalThis.SolomonStrategicAI;
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const mkFleet = (st, id, owner, classKeys, baseId) => {
+    const b = byIdOf(st).get(baseId);
+    const f = { id, name: id, short: id, owner, type: 'TP', formation: 'double_column',
+      lat: b.lat, lon: b.lon, dockedBaseId: baseId, speedMode: 'cruise', radioSilence: true,
+      fuel: 2000, maxFuel: 2000, baseFuelPerHour: 8, maxShips: 20, waypoints: [], cargoLoad: {}, troopLoad: [],
+      ships: classKeys.map((c, i) => ({ name: `${id}_${i}`, classKey: c, mods: [], airUnits: {} })) };
+    st.fleets.push(f);
+    return f;
+  };
+  const mkState = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.autoConvoys = []; st.landConvoys = [];
+    return st;
+  };
+  // 河川港宛先航路の作成と河川via経由の出港
+  {
+    const st = mkState();
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    byIdOf(st).get('shanghai').ammo = 5000;
+    byIdOf(st).get('wuhan').ammo = 0;
+    const f = mkFleet(st, 'river_tp', 'JP', ['jp_requisitioned_tp', 'jp_requisitioned_tp'], 'shanghai');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'shanghai', toBaseId: 'wuhan',
+      outboundResources: ['ammo'], returnResources: [] });
+    st.currentTurn = 5;
+    tp.reserveAutoConvoyRiverCapacity(st);
+    tp.processAutoConvoyRoutes(st, []);
+    check('河川港2c: 河川港宛先航路を作成でき河川via経由で出港する',
+      r.ok && JSON.stringify(r.route.pathNodeIds) === JSON.stringify(['shanghai', 'nanjing', 'jiujiang', 'wuhan'])
+      && (f.cargoLoad.ammo || 0) > 0 && !f.dockedBaseId
+      && f.waypoints.some((p) => p[0] === 30.22 && p[1] === 115.05)
+      && f.waypoints[f.waypoints.length - 1][0] === byIdOf(st).get('wuhan').lat,
+      JSON.stringify({ r: r.reason, cargo: f.cargoLoad, wp: f.waypoints }));
+  }
+  // 容量枠共有: 予約を自動配分より前に寄せ、合計が枠を超えない
+  {
+    const st = mkState();
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    const sh = byIdOf(st).get('shanghai'), wh = byIdOf(st).get('wuhan');
+    ['ammo', 'food', 'cement', 'iron', 'heavyOil', 'diesel'].forEach((k) => { sh[k] = 5000; wh[k] = 0; });
+    const f = mkFleet(st, 'river_big', 'JP', Array(10).fill('jp_requisitioned_tp'), 'shanghai');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'shanghai', toBaseId: 'wuhan',
+      outboundResources: ['ammo'], returnResources: [] });
+    st.currentTurn = 5;
+    const cap = hist.effectiveRailCapacity(st, 'jiujiang|wuhan', 'JP');
+    tp.reserveAutoConvoyRiverCapacity(st);
+    const reserved = r.route.riverReserve?.amount;
+    tp.processRailwayNetworkDistribution(st);
+    const shAmmoAfterAuto = sh.ammo;
+    tp.processAutoConvoyRoutes(st, []);
+    const usage = hist.railUsageInfo(st, 'jiujiang|wuhan', 'JP');
+    check('河川港2c: 容量枠予約で自動配分と合わせても枠を超えず積載は予約量まで',
+      r.ok && reserved === cap && shAmmoAfterAuto === 5000
+      && (f.cargoLoad.ammo || 0) === cap && usage.used <= usage.capacity,
+      JSON.stringify({ cap, reserved, cargo: f.cargoLoad, usage, shAmmoAfterAuto }));
+  }
+  // 予約なし単独呼び出し（旧セーブ形式の航路）でも残枠上限で二重計上しない
+  {
+    const st = mkState();
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    byIdOf(st).get('shanghai').ammo = 5000;
+    byIdOf(st).get('wuhan').ammo = 0;
+    const f = mkFleet(st, 'river_old', 'JP', Array(10).fill('jp_requisitioned_tp'), 'shanghai');
+    st.autoConvoys = [{ id: 'old_river', name: '上海⇔武漢 定期船団', owner: 'JP', fleetId: f.id,
+      fromBaseId: 'shanghai', toBaseId: 'wuhan', outboundResources: ['ammo'], returnResources: [],
+      oneWay: false, phase: 'outbound', departedTurn: -1, active: true }];
+    st.currentTurn = 5;
+    const cap = hist.effectiveRailCapacity(st, 'jiujiang|wuhan', 'JP');
+    tp.processAutoConvoyRoutes(st, []);
+    const usage = hist.railUsageInfo(st, 'jiujiang|wuhan', 'JP');
+    check('河川港2c: 旧形式航路でも残枠上限で積み枠を超えない',
+      (f.cargoLoad.ammo || 0) === cap && usage.used <= usage.capacity
+      && JSON.stringify(st.autoConvoys[0].pathNodeIds) === JSON.stringify(['shanghai', 'nanjing', 'jiujiang', 'wuhan']),
+      JSON.stringify({ cap, cargo: f.cargoLoad, usage }));
+  }
+  // 遡航区分: 上流は小型輸送船のみ（JP徴用10は不可、CN徴用5は可）
+  {
+    const st = mkState();
+    ['shanghai', 'chongqing'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    const jp = mkFleet(st, 'jp_tp', 'JP', ['jp_requisitioned_tp'], 'shanghai');
+    const bad = tp.createAutoConvoyRoute(st, { fleetId: jp.id, fromBaseId: 'shanghai', toBaseId: 'chongqing',
+      outboundResources: ['ammo'] });
+    ['shanghai', 'chongqing'].forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+    const cn = mkFleet(st, 'cn_tp', 'CN', ['cn_requisitioned_tp'], 'shanghai');
+    const good = tp.createAutoConvoyRoute(st, { fleetId: cn.id, fromBaseId: 'shanghai', toBaseId: 'chongqing',
+      outboundResources: ['ammo'], owner: 'CN' });
+    const leg = tp.planConvoyLeg(st, cn, byIdOf(st).get('shanghai'), byIdOf(st).get('chongqing'));
+    check('河川港2c: 遡航区分超過船団は拒否され小型輸送船は上流へ入れる',
+      bad.ok === false && /遡航できません/.test(bad.reason || '')
+      && good.ok && leg.ok && leg.nm === 984,
+      JSON.stringify({ bad: bad.reason, good: good.reason, nm: leg.nm }));
+  }
+  // 通過率減衰: 航路辺通過率の積で到達量が減り、護衛加算は全区間に効く
+  {
+    const st = mkState();
+    st.eraYear = 1943; st.eraMonth = 8;
+    const k = ['CN', 'JP'].sort().join('-');
+    st.historical.diplomacyPairs[k].war = true;
+    st.historical.diplomacyPairs[k].alignment = 'hostile';
+    st.fleets = [];
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+    st.bases.forEach((b) => { b.airbaseLv = 0; b.airUnits = {}; b.groundUnits = []; b.fortLevel = 0; });
+    byIdOf(st).get('shanghai').ammo = 5000;
+    byIdOf(st).get('wuhan').ammo = 0;
+    const f = mkFleet(st, 'cn_river', 'CN', ['cn_requisitioned_tp', 'cn_requisitioned_tp'], 'shanghai');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'shanghai', toBaseId: 'wuhan',
+      outboundResources: ['ammo'], returnResources: [], owner: 'CN' });
+    st.fleets.push({ id: 'jp_pb', owner: 'JP', mission: 'patrol', lat: 30.22, lon: 115.05, dockedBaseId: null,
+      ships: Array.from({ length: 4 }, (_, i) => ({ name: `砲艦${i}`, classKey: 'seta_gunboat' })) });
+    st.currentTurn = 5;
+    tp.processAutoConvoyRoutes(st, []);
+    const loaded = f.cargoLoad.ammo || 0, legPass = r.route.legPass;
+    const wh = byIdOf(st).get('wuhan');
+    f.lat = wh.lat; f.lon = wh.lon; f.waypoints = [];
+    st.currentTurn = 6;
+    tp.processAutoConvoyRoutes(st, []);
+    const edgePass = () => hist.seaSupplyArrival(st, 'CN').edges
+      .find((e) => [e.from, e.to].sort().join('|') === 'jiujiang|wuhan').pass;
+    const withPath = edgePass();
+    r.route.pathNodeIds = ['shanghai', 'wuhan'];
+    const directOnly = edgePass();
+    check('河川港2c: 到達量は航路辺通過率の積で減衰し護衛加算は全区間に効く',
+      loaded === 450 && legPass < 0.9 && wh.ammo === Math.floor(loaded * legPass) && wh.ammo < loaded
+      && withPath > directOnly,
+      JSON.stringify({ loaded, legPass, delivered: wh.ammo, withPath, directOnly }));
+  }
+  // 読込: 新規河川航路は消えず、遡航できない旧航路だけ外港へ付け替える
+  {
+    const st = mkState();
+    ['singapore', 'pekanbaru'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    const f = mkFleet(st, 'peka_tp', 'JP', ['jp_requisitioned_tp'], 'singapore');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'singapore', toBaseId: 'pekanbaru',
+      outboundResources: ['ammo'] });
+    const back = econ.importStrategicSaveData(econ.exportStrategicSaveData(st));
+    const kept = back.autoConvoys.find((ac) => ac.fleetId === 'peka_tp');
+    const st2 = mkState();
+    ['medan', 'pekanbaru', 'singapore'].forEach((id) => { byIdOf(st2).get(id).owner = 'JP'; });
+    mkFleet(st2, 'old_big', 'JP', ['liberty_tp'], 'medan');
+    st2.autoConvoys = [{ id: 'old_peka', name: 'メダン⇔ペカンバル 定期船団', owner: 'JP',
+      fleetId: 'old_big', fromBaseId: 'medan', toBaseId: 'pekanbaru',
+      outboundResources: ['ammo'], returnResources: [], oneWay: false, phase: 'outbound',
+      departedTurn: -1, active: true }];
+    const back2 = econ.importStrategicSaveData(econ.exportStrategicSaveData(st2));
+    const moved = back2.autoConvoys.find((ac) => ac.id === 'old_peka');
+    check('河川港2c: 読込で河川航路が消えず遡航不可の旧航路だけ付け替える',
+      r.ok && kept && kept.toBaseId === 'pekanbaru' && !kept.suspended
+      && moved && moved.fromBaseId === 'medan' && moved.toBaseId === 'singapore',
+      JSON.stringify({ kept: kept && [kept.fromBaseId, kept.toBaseId, kept.suspended],
+        moved: moved && [moved.fromBaseId, moved.toBaseId, moved.suspended] }));
+  }
+  // 待機一覧・配備: 河川港待機艦が出て、区分超過艦の合流は拒否される
+  {
+    const st = mkState();
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    const f = mkFleet(st, 'river_main', 'JP', ['jp_requisitioned_tp'], 'shanghai');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'shanghai', toBaseId: 'wuhan',
+      outboundResources: ['ammo'], returnResources: [] });
+    mkFleet(st, 'wait_big', 'JP', ['liberty_tp'], 'wuhan');
+    mkFleet(st, 'wait_small', 'JP', ['jp_requisitioned_tp'], 'wuhan');
+    const waiting = tp.listUnassignedTransportShips(st, 'JP').filter((w) => w.baseId === 'wuhan');
+    const big = waiting.find((w) => w.fleetId === 'wait_big');
+    const small = waiting.find((w) => w.fleetId === 'wait_small');
+    const badAssign = big && tp.assignShipToConvoyRoute(st,
+      { fleetId: big.fleetId, shipName: big.shipName, routeId: r.route.id });
+    const goodAssign = small && tp.assignShipToConvoyRoute(st,
+      { fleetId: small.fleetId, shipName: small.shipName, routeId: r.route.id });
+    check('河川港2c: 待機一覧に河川港停泊艦が出て区分超過艦の配備は拒否される',
+      waiting.length === 2 && badAssign && badAssign.ok === false
+      && goodAssign && goodAssign.ok === true && goodAssign.reserved === true,
+      JSON.stringify({ waiting: waiting.map((w) => w.fleetId), badAssign, goodAssign }));
+  }
+  // AI配備: 需要のある河川港へ航路を新設する（距離は河川経路nm）
+  {
+    const st = mkState();
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yichang', 'chongqing']
+      .forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
+    const sh = byIdOf(st).get('shanghai'), wh = byIdOf(st).get('wuhan');
+    ['ammo', 'food', 'cement', 'iron'].forEach((k2) => { sh[k2] = 3000; });
+    wh.ammo = 0; wh.food = 0; wh.cement = 0; wh.iron = 0;
+    wh.groundUnits = [{ id: 'g1', owner: 'CN', manpower: 5000, category: 'infantry' }];
+    for (let i = 1; i <= 5; i++) mkFleet(st, `cn_wait_${i}`, 'CN', ['cn_requisitioned_tp'], 'shanghai');
+    const need = ai.aiFrontPortNeed(st, wh);
+    ai.runAiTransportAssignment(st, 'CN', true);
+    check('河川港2c: AIが需要のある河川港へ定期輸送を配備する',
+      need > 320 && st.autoConvoys.some((ac) => ac.owner === 'CN' && ac.toBaseId === 'wuhan'),
+      JSON.stringify({ need, routes: st.autoConvoys.map((ac) => [ac.fromBaseId, ac.toBaseId]) }));
+  }
+  // UI候補・貿易の扱い（表示と対象外の固定）
+  {
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const tradeSrc = fs.readFileSync(path.join(root, 'game/strategic-trade.js'), 'utf8');
+    check('河川港2c: UI候補に河川港が出て貿易は海洋港のみのまま',
+      modalSrc.includes('portLabel') && modalSrc.includes('（河川港）')
+      && !modalSrc.includes('!b.riverPort && (b.portLv || 0) > 0')
+      && tradeSrc.includes('!b.riverPort && (b.portLv || 0) >= 3'));
+  }
+  // 短いターン進行で例外なく河川航路が残る
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan'].forEach((id) => { byIdOf(st).get(id).owner = 'JP'; });
+    byIdOf(st).get('shanghai').ammo = 5000;
+    const f = mkFleet(st, 'river_turn', 'JP', ['jp_requisitioned_tp', 'jp_requisitioned_tp'], 'shanghai');
+    const r = tp.createAutoConvoyRoute(st, { fleetId: f.id, fromBaseId: 'shanghai', toBaseId: 'wuhan',
+      outboundResources: ['ammo'], returnResources: [] });
+    for (let i = 0; i < 3; i++) econ.processStrategicTurn(st);
+    check('河川港2c: 短いターン進行で例外なく河川航路が残る',
+      r.ok && st.autoConvoys.some((ac) => ac.id === r.route.id && (ac.active || ac.suspended)),
+      JSON.stringify(st.autoConvoys.filter((ac) => ac.id === r.route.id)
+        .map((ac) => [ac.active, ac.suspended, ac.phase])));
+  }
+} catch (e) { check('河川港2c回帰', false, e.stack); }
 
 };

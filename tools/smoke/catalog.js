@@ -5335,7 +5335,13 @@ try {
     && world.limitedCapOf('ship', 'guam_gunboat')?.total === 2
     && world.limitedCapOf('ship', 'ataka_gunboat')?.total === 1
     && ['seta_gunboat', 'chuyou_pb', 'uk_insect_gunboat', 'francis_garnier_gunboat'].every((k) => ships.SHIP_CLASSES[k].riverine)
-    && !ships.SHIP_CLASSES.sacramento_gunboat.riverine);
+    && !ships.SHIP_CLASSES.sacramento_gunboat.riverine
+    // 監査是正（2026-12-23）: 既存河川艦艇の生涯上限漏れとドラゴンフライ級の河川艦艇化
+    && world.limitedCapOf('ship', 'uk_insect_gunboat')?.total === 11
+    && world.limitedCapOf('ship', 'argus_gunboat')?.total === 2
+    && ships.SHIP_CLASSES.uk_dragonfly_gunboat.riverine
+    && ships.SHIP_CLASSES.uk_dragonfly_gunboat.build.minYear === 1938
+    && world.limitedCapOf('ship', 'uk_dragonfly_gunboat')?.total === 4);
 } catch (e) { check('河川港第1段階回帰', false, e.stack); }
 
 };
