@@ -394,6 +394,19 @@
     yamashio_maru_cve: { len: 0.921, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 山汐丸型護衛空母
     armored_cruiser: { len: 0.951, freeboard: 20, bridge: 'box', bridgeH: 52, funnels: 2, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 20.3, torp: true, masts: 2, casemates: [4, 4], heights: [[0], [0]] }, // 装甲巡洋艦（出雲型等）
     seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 勢多型河川砲艦
+    // 河川艦艇（2026-12-22追加）: 乾舷低く平甲板、主砲は前後単装が基本
+    ataka_gunboat: { len: 0.848, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, heights: [[0], [0]] }, // 安宅型河川砲艦
+    uji_gunboat: { len: 0.85, freeboard: 16, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 2, calibre: 12, heights: [[0], [0]] }, // 宇治型河川砲艦（橋立型）
+    fushimi_gunboat: { len: 0.83, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 1, turrets: [1, 0], barrels: 1, calibre: 8, heights: [[0], []] }, // 伏見型河川砲艦
+    luzon_gunboat: { len: 0.845, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // ルソン級河川砲艦
+    panay_gunboat: { len: 0.842, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // パナイ級河川砲艦
+    guam_gunboat: { len: 0.84, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // グアム級河川砲艦
+    uk_falcon_gunboat: { len: 0.841, freeboard: 14, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 1, calibre: 9.4, heights: [[0], [0]] }, // ファルコン級河川砲艦
+    doudart_gunboat: { len: 0.836, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 2, turrets: [1, 0], barrels: 1, calibre: 7.5, heights: [[0], []] }, // ドゥダール・ド・ラグレ級河川砲艦
+    yongsui_gunboat: { len: 0.847, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 15, heights: [[0], [0]] }, // 永綏級河川砲艦
+    minsheng_gunboat: { len: 0.844, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, heights: [[0], [0]] }, // 民生級河川砲艦
+    shkval_monitor: { len: 0.852, freeboard: 13, bridge: 'tower', bridgeH: 32, funnels: 1, masts: 2, turrets: [2, 2], barrels: 1, calibre: 13, heights: [[0, 1], [1, 0]] }, // シュクヴァル級河川モニター
+    bka1124_gunboat: { len: 0.824, freeboard: 12, bridge: 'merchant', funnels: 0, masts: 1, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // 1124型装甲砲艇
     type1_torpedo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 一号型魚雷艇
     shinyo_boat: { len: 0.838, freeboard: 16, bridge: 'tower', bridgeH: 36, funnels: 1, turrets: [1, 1], barrels: 1, torp: true, masts: 2, heights: [[0], [0]] }, // 震洋（特攻艇）
     midway_cv: { len: 0.977, freeboard: 29, kind: 'carrier', bridge: 'island', islandX: 0.52, funnels: 1, funnelStyle: 'island', deckRatio: 0.97, armoredDeck: true }, // ミッドウェイ級大型装甲空母
@@ -656,7 +669,9 @@
     // 特殊潜航艇・特攻艇・魚雷艇・河川砲艦（電探アンテナを描かない）
     'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
-    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat'
+    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat',
+    'ataka_gunboat', 'uji_gunboat', 'fushimi_gunboat', 'luzon_gunboat', 'panay_gunboat', 'guam_gunboat',
+    'uk_falcon_gunboat', 'doudart_gunboat', 'yongsui_gunboat', 'minsheng_gunboat', 'shkval_monitor', 'bka1124_gunboat'
   ]);
   // 対潜・電探強化改装（asw_upgrade、minYear1942）で電探を前倒しできる
   // 下限年（陣営別）。対空改装 aa_1943/aa_1944 は電探の根拠にしない。

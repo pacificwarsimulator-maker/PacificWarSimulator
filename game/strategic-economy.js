@@ -164,9 +164,9 @@
     st.bases.forEach((b) => {
       const ref = freshMap.get(b.id);
       if (ref) {
-        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].forEach((k) => {
+        ['lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort', 'riverClass', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].forEach((k) => {
           // 仏印分割で既存IDが都市側へ移るため、hanoi/saigonの座標は旧セーブでも現行定義へ寄せる
-          if (b[k] === undefined || ['lat', 'lon', 'battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].includes(k)) b[k] = ref[k];
+          if (b[k] === undefined || ['lat', 'lon', 'battleTerrain', 'zoneId', 'isPort', 'canLand', 'riverPort', 'riverClass', 'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub'].includes(k)) b[k] = ref[k];
         });
         b.name = ref.name; b.short = ref.short; // 拠点改称（興南・清津等）を旧セーブへ反映
         b.population = ref.population || 0; // 人口は静的値。旧セーブの欠落・旧定義で都市消費がずれないよう同期
@@ -847,7 +847,7 @@
 
   const STATIC_BASE_KEYS = new Set([
     'lat', 'lon', 'zoneId', 'terrainSize', 'battleTerrain', 'waterSource', 'isPort', 'canLand', 'riverPort',
-    'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub', 'routes', 'landRoutes', 'maxStock',
+    'tier', 'maxAirType', 'maxAirbaseLv', 'maxPortLv', 'relayHub', 'routes', 'landRoutes', 'maxStock', 'riverClass',
     'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel', 'population'
   ]);
 
@@ -903,6 +903,9 @@
         if (!sh || !Array.isArray(sh.parts)) return sh;
         const damaged = sh.parts.filter((p) => p && ((p.hp ?? 100) < 100 || (p.fire || 0) > 0 || (p.flood || 0) > 0 || p.submerged));
         const shipOut = { ...sh };
+        // 空コンテナは保存しない（読込時に既定値で補完。河川艦艇・艦隊追加分の容量相殺。2026-12-22）
+        ['mods', 'refits', 'fieldMods'].forEach((k) => { if (Array.isArray(shipOut[k]) && !shipOut[k].length) delete shipOut[k]; });
+        if (shipOut.airUnits && !Object.keys(shipOut.airUnits).length) delete shipOut.airUnits;
         if (!damaged.length) delete shipOut.parts;
         else shipOut.parts = damaged.map((p) => ({ id: p.id, hp: p.hp, fire: p.fire || 0, flood: p.flood || 0, submerged: Boolean(p.submerged) }));
         return shipOut;
@@ -1049,6 +1052,7 @@
             if (jk === 'refitJob' && sh[jk].presetKey && !global.SolomonShips?.REFIT_PRESETS?.[sh[jk].presetKey]) sh[jk] = null;
           } else if (sh[jk] !== undefined) sh[jk] = null;
         });
+        ['mods', 'refits', 'fieldMods'].forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
         Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
         {

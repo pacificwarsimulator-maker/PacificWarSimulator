@@ -527,8 +527,111 @@
   }
 
   const findNearbyBase = (fleet, maxNm, baseList, pred) => !fleet ? null : (baseList || []).filter(pred).map((b) => ({ base: b, nm: calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) })).filter((x) => x.nm <= maxNm).sort((a, b) => a.nm - b.nm)[0] || null;
-  const isOceanPort = (b) => !b.riverPort && b.isPort !== false && (b.portLv || 0) > 0;
-  const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => isOceanPort(b) && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner)));
+  // === 河川港の遡航区分と入港判定（2026-12-22 河川港まわり一括 第1段階） ===
+  // 河川辺・河川港ごとに「遡航できる艦の上限」を持つ。下流は軽巡以下、
+  // 中流は駆逐艦以下、上流は哨戒艇・小型輸送船のみ。判定は艦種ロール基準
+  // （喫水データが無いため）。入港可否は canFleetDock に一本化し、
+  // 手動入港・入港圏・初期停泊・積載・泊地補給・手動目的地経路探索が使う。
+  // AI帰投・定期輸送など艦隊を特定しない港リストの接続は第2段階。
+  const RIVER_CLASS_LABELS = { lower: '下流（軽巡洋艦以下）', middle: '中流（駆逐艦以下）', upper: '上流（哨戒艇・小型輸送船のみ）' };
+  // 河川艦艇（riverine）が使える海路辺の上限。沿岸寄港の連鎖
+  // （香港—広州—汕頭—厦門—福州—温州—杭州—上海）が成立する値で、
+  // 外洋横断辺の大半はこれを超える。渡船辺・河川辺は常時可。
+  const RIVERINE_COASTAL_MAX_NM = 300;
+  const shipClassOf = (sh) => global.SolomonShips?.SHIP_CLASSES?.[sh?.classKey] || null;
+  function shipCanUseRiverClass(sc, riverClass) {
+    if (!sc) return false;
+    const role = sc.role || 'TP';
+    if (riverClass === 'upper') return role === 'PB' || (role === 'TP' && (sc.cargo || 0) <= 8);
+    if (riverClass === 'middle') return ['PB', 'DD', 'DE', 'APD'].includes(role) || (role === 'TP' && (sc.cargo || 0) <= 12);
+    // lower（既定）: 戦艦・重巡・空母・陸軍特殊船は遡航不可
+    return !['BB', 'CA', 'CV', 'CVL', 'CVE', 'LSV'].includes(role);
+  }
+  function fleetRiverBlockers(fleet, riverClass) {
+    return (fleet?.ships || []).filter((sh) => !sh.sunk && !shipCanUseRiverClass(shipClassOf(sh), riverClass));
+  }
+  function canFleetDock(fleet, base) {
+    if (!fleet || !base) return { ok: false, reason: '艦隊または拠点がありません。', blockers: [] };
+    if (base.isPort === false || (base.portLv || 0) <= 0) return { ok: false, reason: `${base.short}には港がありません。`, blockers: [] };
+    if (!base.riverPort) return { ok: true, reason: '', blockers: [] };
+    const riverClass = base.riverClass || 'upper'; // 旧セーブ互換: 区分不明は最も厳しい上流扱い
+    const blockers = fleetRiverBlockers(fleet, riverClass);
+    if (!blockers.length) return { ok: true, reason: '', blockers: [] };
+    return { ok: false, blockers,
+      reason: `${base.short}は河川港（${RIVER_CLASS_LABELS[riverClass] || riverClass}）のため、${blockers.map((sh) => sh.name).join('・')}は遡航できません。艦隊を分けてください。` };
+  }
+  const fleetRiverineShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk && shipClassOf(sh)?.riverine);
+  function canFleetUseRouteEdge(fleet, edge) {
+    if (!edge) return false;
+    if (edge.kind === 'river') return fleetRiverBlockers(fleet, edge.riverClass || 'upper').length === 0;
+    if (edge.kind === 'ferry') return true;
+    // 海路辺: 河川艦艇を含む艦隊は沿岸の短距離航路のみ
+    if (fleetRiverineShips(fleet).length && (edge.nm || 0) > RIVERINE_COASTAL_MAX_NM) return false;
+    return true;
+  }
+  // 手動目的地（拠点指定）の経路探索。拠点の routes グラフを遡航区分と
+  // 河川艦艇の外洋航行不可で絞り、河川辺は via ポリラインをそのまま航路にする。
+  // 敵河川港への遡航（砲撃・封鎖圧）も同じ経路で可（上陸は別判定で不可維持）。
+  function planFleetRouteToBase(state, fleet, destBase) {
+    const baseList = state?.bases || [];
+    if (!fleet || !destBase) return { ok: false, reason: '艦隊または目的地がありません。' };
+    if (destBase.isPort === false || (destBase.portLv || 0) <= 0) return { ok: false, reason: `${destBase.short}には港がないため艦隊は航行できません。` };
+    if (destBase.riverPort) {
+      const dock = canFleetDock(fleet, destBase);
+      if (!dock.ok) return { ok: false, reason: dock.reason, blockers: dock.blockers };
+    }
+    const byId = new Map(baseList.map((b) => [b.id, b]));
+    const riverine = fleetRiverineShips(fleet);
+    // 仮想始点: 現在位置から各港への直接接続。河川港へは入港圏内（45nm）の
+    // ときだけ直接接続し、河川辺を飛ばして内陸へ湧く経路を作らない。
+    const startEdges = [];
+    baseList.forEach((b) => {
+      if (b.isPort === false || (b.portLv || 0) <= 0) return;
+      const nm = calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
+      if (b.riverPort && nm > 45) return;
+      if (riverine.length && !b.riverPort && nm > RIVERINE_COASTAL_MAX_NM) return;
+      startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
+    });
+    // Dijkstra（辺数約900・拠点331のため単純な線形探索で十分）
+    const dist = new Map(), prev = new Map(), done = new Set();
+    const relax = (fromId, edge) => {
+      const nd = (fromId ? dist.get(fromId) : 0) + (edge.nm || 0);
+      if (nd < (dist.get(edge.to) ?? Infinity)) { dist.set(edge.to, nd); prev.set(edge.to, { fromId, edge }); }
+    };
+    startEdges.forEach((e) => relax(null, e));
+    for (;;) {
+      let cur = null, best = Infinity;
+      dist.forEach((d, id) => { if (!done.has(id) && d < best) { best = d; cur = id; } });
+      if (!cur || cur === destBase.id) break;
+      done.add(cur);
+      (byId.get(cur)?.routes || []).forEach((edge) => {
+        if (canFleetUseRouteEdge(fleet, edge)) relax(cur, edge);
+      });
+    }
+    if (!dist.has(destBase.id)) {
+      const reason = riverine.length
+        ? `${riverine.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができず、${destBase.short}への沿岸・河川経路がありません。艦隊を分けてください。`
+        : `${destBase.short}への航路がありません（遡航区分を超える艦が含まれている可能性があります）。`;
+      return { ok: false, reason };
+    }
+    const path = [];
+    for (let id = destBase.id; id; id = prev.get(id)?.fromId) path.unshift(id);
+    const waypoints = [];
+    let fromPt = [fleet.lat, fleet.lon];
+    path.forEach((id) => {
+      const b = byId.get(id), edge = prev.get(id)?.edge;
+      if (edge?.kind === 'river') {
+        (edge.waypoints || []).forEach((p) => waypoints.push([p[0], p[1]]));
+        waypoints.push([b.lat, b.lon]);
+      } else {
+        const sea = global.SolomonSeaRoute?.buildSeaWaypoints?.(fromPt, [b.lat, b.lon]);
+        (sea?.length ? sea : [[b.lat, b.lon]]).forEach((p) => waypoints.push([p[0], p[1]]));
+      }
+      fromPt = [b.lat, b.lon];
+    });
+    return { ok: true, waypoints, nm: Math.round(dist.get(destBase.id)), path };
+  }
+  const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => canFleetDock(fleet, b).ok && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner)));
   const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.canLand !== false && isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
   const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => !isAlliedFaction(b.owner, fleet.owner) && b.owner !== fleet.owner && b.canLand !== false && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
 
@@ -674,7 +777,8 @@
 
   function loadCargoAndTroopsToFleet(fleet, base, cargoReq = null, troopIds = []) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '積載可能な自軍・同盟軍拠点がありません。' };
-    if (!isOceanPort(base)) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海洋艦隊は積載できません。` };
+    const dockChk = canFleetDock(fleet, base);
+    if (!dockChk.ok) return { ok: false, reason: dockChk.reason };
     if (fleet.dockedBaseId && fleet.dockedBaseId !== base.id) return { ok: false, reason: '別の泊地に入港中のため積載できません。' };
     if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
 
@@ -721,7 +825,8 @@
 
   function resupplyFleetAtBase(fleet, base, turn = 1) {
     if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
-    if (!isOceanPort(base)) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海洋艦隊は泊地補給できません。` };
+    const dockChk = canFleetDock(fleet, base);
+    if (!dockChk.ok) return { ok: false, reason: dockChk.reason };
     if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = (fleet.ships || []).filter((s) => !s.sunk);
@@ -1711,6 +1816,7 @@
     ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
+    RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, canFleetUseRouteEdge, planFleetRouteToBase,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),

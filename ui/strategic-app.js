@@ -14,7 +14,7 @@
     let viewW = 400, viewH = 360;
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
-    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01';
+    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01', lastFleetId = null; // 拠点詳細の「この拠点へ航行」用に直近選択艦隊を覚える
     let airOrderMode = null, soEditing = false; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb: false };
     const logs = [], startScreen = $('start-screen');
 
@@ -92,7 +92,7 @@
     }
 
     const findNearbyEntryBase = (fleet, bases, maxRangeNm = 45.0) =>
-      findNearbyBase(fleet, bases, maxRangeNm, (b) => (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0);
+      findNearbyBase(fleet, bases, maxRangeNm, (b) => (isFriendlyOwner(b.owner, fleet.owner) || b.accessOwner === fleet.owner) && api.canFleetDock(fleet, b).ok);
 
     function findNearbyAirTransferBase(fleet, bases, maxRangeNm = 85.0) {
       const isAirCapable = (b) => ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) > 0;
@@ -106,7 +106,7 @@
     function setFleetDockState(fleet, baseOrNull) {
       if (!fleet) return;
       if (baseOrNull) {
-        if (baseOrNull.isPort === false || baseOrNull.riverPort || (baseOrNull.portLv || 0) <= 0) return; // 河川港へ海洋艦隊は入港不可
+        if (!api.canFleetDock(fleet, baseOrNull).ok) return; // 遡航区分を超える艦隊は河川港へ入港不可
         fleet.lat = baseOrNull.lat;
         fleet.lon = baseOrNull.lon;
         fleet.strategicZoneId = baseOrNull.zoneId || fleet.strategicZoneId;
@@ -148,7 +148,7 @@
         api.ensureFleetIntel(f);
         if (f.dockedBaseId === undefined) {
           const home = !isReturnedFromTactical && (st.currentTurn || 1) <= 1 && !(f.waypoints?.length)
-            ? (st.bases || []).find((b) => (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner) && b.isPort !== false && !b.riverPort && (b.portLv || 0) > 0 && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
+            ? (st.bases || []).find((b) => (isFriendlyOwner(b.owner, f.owner) || b.accessOwner === f.owner) && api.canFleetDock(f, b).ok && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 35)
             : null;
           f.dockedBaseId = home ? home.id : null;
           if (home) { f.lat = home.lat; f.lon = home.lon; }
@@ -714,17 +714,19 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const secondaryActions = `${fortifyBtns}${expansionBtns}${formationBtns}${railBuildBtns}${repairBtns}${demolishBtns}`;
       const baseActionsHtml = `${secondaryActions ? `<div class="base-secondary-actions"><div class="base-actions-title">工事・編成・拡張</div><div class="chip-row">${secondaryActions}</div></div>` : ''}${allyNoteHtml}`;
 
-      const dockedFleets = (isInland || isRiverPort) ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
-      const dockedHtml = isRiverPort
-        ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港のため海洋艦隊は入港・海上上陸不可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>`
-        : isInland
+      const dockedFleets = isInland ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
+      const sailFleet = lastFleetId ? strategicState.fleets.find((f) => f.id === lastFleetId && f.owner === playerSide && f.dockedBaseId !== b.id) : null;
+      const sailBtnHtml = sailFleet && (b.portLv || 0) > 0 && b.isPort !== false ? `<div class="chip-row"><button type="button" class="chip ok" id="btn-sail-to-base">${sailFleet.short}をこの拠点へ航行</button></div>` : '';
+      const dockedHtml = (isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。海上上陸は不可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
+        + sailBtnHtml
+        + (isInland
         ? '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※内陸拠点のため艦隊入港不可（鉄道網で接続された港湾と自動連携）。</div>'
         : dockedFleets.length
           ? dockedFleets.map((df) => {
               const alive = (df.ships || []).filter((s) => !s.sunk);
               return `<div class="box" style="margin:4px 0 3px;border-color:#2b5b84;"><div style="display:flex;justify-content:space-between;align-items:center;"><b>[泊] ${df.short}（${alive.length}隻）</b><button type="button" class="chip ok" data-select-docked-fleet="${df.id}">指揮・出撃</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">${alive.map((s) => s.name).join('・')}</div></div>`;
             }).join('')
-          : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>';
+          : '<div style="font-size:10px;color:#8fb7d9;margin-top:3px;">現在この拠点に入港中の艦隊はありません。</div>');
 
       const allyGarrison = (b.groundUnits || []).filter((u) => u.owner !== playerSide && isFriendlyOwner(u.owner, playerSide) && !u.marching && (u.manpower || 0) > 0);
       const allyGarrisonHtml = allyGarrison.length ? ` ／ <span style="color:#bbf7d0;">同盟駐留（共有情報）: ${allyGarrison.map((u) => `${u.name}(${u.manpower}名)`).join('・')}</span>` : '';
@@ -812,11 +814,21 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-base-drill')) $('btn-base-drill').onclick = () => { if (encounterLockBlocks('訓練', [], [b.id])) return; const r = api.executeUnitTraining(strategicState, 'base', b.id); if (!r.ok) return addStratLog(`訓練不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-base-ferry')) $('btn-base-ferry').onclick = () => { if (encounterLockBlocks('基地間空輸', [], [b.id])) return; ui.openFerryModal(b, getUiCtx()); };
       if ($('btn-base-pool')) $('btn-base-pool').onclick = () => { if (encounterLockBlocks('備蓄配備', [], [b.id])) return; ui.renderFactoryAndPoolModal(getUiCtx(), b.id, 'pool'); };
-      bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
+      bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; lastFleetId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
+      if ($('btn-sail-to-base') && sailFleet) $('btn-sail-to-base').onclick = () => {
+        if (encounterLockBlocks('航行命令', [sailFleet.id], [b.id])) return;
+        const plan = api.planFleetRouteToBase(strategicState, sailFleet, b);
+        if (!plan.ok) { addStratLog(`航行不可: ${plan.reason}`, 'combat'); return; }
+        if (sailFleet.dockedBaseId) setFleetDockState(sailFleet, null);
+        sailFleet.waypoints = plan.waypoints;
+        addStratLog(`【航行命令】${sailFleet.short}は${b.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。到着後は入港ボタンで入港してください。`);
+        selectedType = 'fleet'; selectedId = sailFleet.id; updateAll();
+      };
     }
 
     function renderFleetDetail(f, playerSide, dInfo, curTurn, det) {
       api.ensureFleetIntel(f);
+      if (f.owner === playerSide) lastFleetId = f.id;
       const isOwn = f.owner === playerSide, alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!isFriendlyOwner(f.owner, playerSide)) {
         // 戦場の霧: 非友好艦隊は索敵精度の範囲だけ表示する（燃料・弾薬・積載・航路予定は不明）。
@@ -831,7 +843,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       }
       const col = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);
       let dockedBase = f.dockedBaseId ? strategicState.bases.find((b) => b.id === f.dockedBaseId) : null;
-      if (dockedBase && ((!isFriendlyOwner(dockedBase.owner, f.owner) && dockedBase.accessOwner !== f.owner) || dockedBase.isPort === false || dockedBase.riverPort || (dockedBase.portLv || 0) <= 0)) {
+      if (dockedBase && ((!isFriendlyOwner(dockedBase.owner, f.owner) && dockedBase.accessOwner !== f.owner) || !api.canFleetDock(f, dockedBase).ok)) {
         f.dockedBaseId = null;
         dockedBase = null;
       }
@@ -918,7 +930,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const btns = [
           dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : '',
           entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">${entryBase.short}へ入港</button>` : '',
-          `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図タップ)' : '広域航路を指定'}</button>`,
+          `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図・拠点タップ)' : '広域航路を指定'}</button>`,
           f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : '',
           `<button type="button" class="chip drill" id="btn-fleet-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>`,
           alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
@@ -1264,6 +1276,18 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         if (routeAssignMode && selectedType === 'fleet') {
           const f = strategicState.fleets.find((x) => x.id === selectedId && x.owner === strategicState.playerSide);
           if (f) {
+            // 拠点タップは目的地指定（河川辺viaを含む経路探索。遡航区分・河川艦艇の外洋航行不可を判定）
+            const dInfoR = world.getStrategicDateInfo(strategicState.currentTurn, 3);
+            const hitR = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfoR.year, dInfoR.month, { selectedType, selectedId, anim: window.__stratAnim || null });
+            if (hitR?.type === 'base' && (hitR.item.portLv || 0) > 0 && hitR.item.isPort !== false) {
+              if (encounterLockBlocks('航行命令', [f.id], [hitR.item.id])) return;
+              const plan = api.planFleetRouteToBase(strategicState, f, hitR.item);
+              if (!plan.ok) { addStratLog(`航行不可: ${plan.reason}`, 'combat'); return; }
+              if (f.dockedBaseId) setFleetDockState(f, null);
+              f.waypoints = plan.waypoints;
+              addStratLog(`【航行命令】${f.short}は${hitR.item.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。`);
+              routeAssignMode = false; updateAll(); return;
+            }
             if (f.dockedBaseId) setFleetDockState(f, null);
             const g = smap.pixelToGeo(sx, sy, viewW, viewH);
             // 陸上タップは艦隊が陸上を航行しないよう最寄り海面へスナップする
@@ -1273,7 +1297,12 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
               if (!seaPt) { addStratLog(`${f.short}: 陸上深くのため目標地点を設定できません（海面をタップしてください）。`, 'combat'); return; }
               dest = seaPt; snapped = true;
             }
-            const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);(f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,dest)||[dest]));
+            const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);
+            const riverineShips = api.fleetRiverineShips ? api.fleetRiverineShips(f) : [];
+            if (riverineShips.length && api.calcNauticalMiles(from[0], from[1], dest[0], dest[1]) > (api.RIVERINE_COASTAL_MAX_NM || 300)) {
+              addStratLog(`${f.short}: ${riverineShips.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができません。沿岸の短い区間か拠点指定で航路を設定してください。`, 'combat'); return;
+            }
+            (f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,dest)||[dest]));
             addStratLog(`${f.short}: 戦略目標地点を追加設定しました${snapped ? '（陸上タップのため最寄り海面へ調整）' : ''}。`);
             updateAll();
             return;

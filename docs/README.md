@@ -111,5 +111,6 @@
 - [strategic-map-texture-stage5-2026-12-21.md](strategic-map-texture-stage5-2026-12-21.md)
 - [performance-2026-12-21.md](performance-2026-12-21.md)
 - [left-panel-scroll-fix-2026-12-21.md](left-panel-scroll-fix-2026-12-21.md)
+- [river-ports-stage1-2026-12-22.md](river-ports-stage1-2026-12-22.md)
 
 最新の保守性点検は `maintainability-2026-12-18.md`、直近の全体監査は `overall-audit-performance-2026-12-18.md`。

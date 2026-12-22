@@ -47,15 +47,15 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇406・航空機408・陸上装備364の全1178件を収録',
-    all.length === 1178 && byKind('ship') === 406 && byKind('air') === 408 && byKind('ground') === 364,
+  check('兵器図鑑: 艦艇418・航空機408・陸上装備364の全1190件を収録',
+    all.length === 1190 && byKind('ship') === 418 && byKind('air') === 408 && byKind('ground') === 364,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   check('兵器図鑑: 全件に解説とゲームでの働きがある',
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1178件で全キーが実在兵器',
-    epKeys.length === 1178 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1190件で全キーが実在兵器',
+    epKeys.length === 1190 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // エピソード分類の削除（2026-12-21）: 全件にエピソードがあるため
   // 「エピソード有のみ」絞り込みと一覧の「／エピソード有」表示は不要。
@@ -81,7 +81,7 @@ try {
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
     check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（406件）', '航空機（408件）', '陸上装備（364件）'])
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（418件）', '航空機（408件）', '陸上装備（364件）'])
       && allCats.length === 33 && new Set(allCats).size === 33
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
@@ -125,7 +125,7 @@ try {
     const shipSelect = catSelect(enc.renderHtml({ kind: 'ship', category: 'LSV' }));
     check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
       allSelect.startsWith('<option value="all"')
-      && allSelect.includes('<optgroup label="艦艇（406件）">')
+      && allSelect.includes('<optgroup label="艦艇（418件）">')
       && allSelect.includes('<optgroup label="航空機（408件）">')
       && allSelect.includes('<optgroup label="陸上装備（364件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
@@ -3650,17 +3650,23 @@ try {
       r.ok && totalMax === 200 && eqTotal === 6 && aliveN >= 3,
       `max=${totalMax} eq=${eqTotal}`);
   }
-  // 河川港への泊地補給・積載は不可、初期艦隊が河川港に入港していない
+  // 河川港第1段階: 遡航区分内の艦隊は入港・泊地補給可、区分超は不可。
+  // 初期停泊は民国第二艦隊=南京・仏印艦隊=サイゴン・アムール小艦隊=ハバロフスク。
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const riverFleet = st.fleets.filter((f) => f.dockedBaseId)
-      .filter((f) => st.bases.find((b) => b.id === f.dockedBaseId)?.riverPort);
+      .filter((f) => st.bases.find((b) => b.id === f.dockedBaseId)?.riverPort)
+      .map((f) => `${f.id}@${f.dockedBaseId}`).sort();
     const cnFleet = st.fleets.find((f) => f.id === 'cn_1935_2nd_fleet');
     const nanjing = st.bases.find((b) => b.id === 'nanjing');
-    cnFleet.lat = nanjing.lat; cnFleet.lon = nanjing.lon; cnFleet.dockedBaseId = null; cnFleet.fuel = 10;
+    cnFleet.fuel = 10;
     const r = api.resupplyFleetAtBase(cnFleet, nanjing, 999);
-    check('全体監査: 河川港に入港中の初期艦隊がなく泊地補給もできない',
-      riverFleet.length === 0 && !r.ok, `river=${riverFleet.map((f) => f.id)}`);
+    const bbFleet = { owner: 'CN', lat: nanjing.lat, lon: nanjing.lon, dockedBaseId: null, fuel: 10, maxFuel: 1000, ships: [{ name: '大和', classKey: 'yamato_bb' }] };
+    const rBb = api.resupplyFleetAtBase(bbFleet, nanjing, 999);
+    check('河川港第1段階: 初期停泊3件が河川港で、区分内は泊地補給可・戦艦は不可',
+      JSON.stringify(riverFleet) === JSON.stringify(['cn_1935_2nd_fleet@nanjing', 'fr_1935_indochina@saigon', 'su_1935_amur@khabarovsk'])
+      && r.ok && !rBb.ok && rBb.reason.includes('大和'),
+      `river=${riverFleet} r=${JSON.stringify(r)} rBb=${JSON.stringify(rBb)}`);
   }
   // 重複貿易契約は上限までしか配送されない
   {

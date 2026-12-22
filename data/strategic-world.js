@@ -208,9 +208,9 @@
     ['nanjing', '南京・長江要衝', '南京', 'CN', 32.06, 118.79, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [60, 110, 180, 170, 90], ['shanghai'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 2 }],
     ['nanchang', '南昌（江西省都・贛江沿岸）', '南昌', 'CN', 28.68, 115.88, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [30, 60, 120, 100, 45], [], { civilianFactory: 1 }],
     ['jiujiang', '九江（長江・鄱陽湖口河川港）', '九江', 'CN', 29.71, 116.00, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 2, false, [25, 35, 60, 60, 30], [], {}],
-    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 1, false, [55, 105, 175, 165, 80], ['chongqing'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 3, false, [55, 105, 175, 165, 80], ['chongqing'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['changsha', '長沙（湖南穀倉・粤漢線）', '長沙', 'CN', 28.22, 112.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [60, 105, 240, 180, 80], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
-    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 0, false, [55, 120, 190, 180, 85], ['wuhan'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
+    ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [55, 120, 190, 180, 85], ['wuhan'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
     ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], [], { ammoFactory: 1, civilianFactory: 1, militaryFactory: 1 }],
     ['xian', '西安（陝西・西北ルート中継点）', '西安', 'CN', 34.26, 108.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [35, 70, 120, 105, 55], [], { civilianFactory: 1 }],
     ['hanzhong', '漢中・南鄭（漢水上流・秦嶺南麓）', '漢中', 'CN', 33.07, 107.02, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [20, 30, 55, 50, 25], [], {}],
@@ -736,31 +736,32 @@
     'aomori|ominato', 'hakodate|muroran', 'rajin|seishin', 'andong|sinuiju',
     'aomori|hakodate', 'kumamoto|nagasaki' // ブーゲンビル—ブインは同一島内の沿岸航路で連絡船ではないため sea（2026-12-22監査）
   ]);
-  // 河川辺: [from, to, via]。via は geo-data.js の河川流路から該当区間を写したもの。
+  // 河川辺: [from, to, via, seaSegment?, 遡航区分]。via は geo-data.js の河川流路から該当区間を写したもの。
+  // 遡航区分（2026-12-22 河川港第1段階）: lower=軽巡以下、middle=駆逐艦以下、upper=哨戒艇・小型輸送船のみ。
   // 海路辺ゼロだった河川港9港（九江・襄陽・佳木斯・ブラゴヴェシチェンスク・黒河・
   // マンダレー・プノンペン・イェナンジャウン・カレワ）を河口・下流港へ接続する。
   const RIVER_ROUTE_EDGES = [
     // 長江・漢江
-    ['shanghai', 'nanjing', [[31.55, 121.55], [31.98, 120.86], [32.05, 120.30], [32.20, 119.43]]],
-    ['nanjing', 'jiujiang', [[31.35, 118.43], [30.53, 117.06], [29.72, 116.22]]],
-    ['jiujiang', 'wuhan', [[30.22, 115.05]]],
-    ['wuhan', 'yichang', [[30.05, 113.75], [29.37, 113.13], [29.85, 112.85], [30.35, 112.25]]],
-    ['yichang', 'chongqing', [[30.95, 109.9], [30.82, 108.42], [30.05, 107.6], [29.72, 107.39]]],
-    ['xiangyang', 'wuhan', [[31.35, 113.15], [30.85, 113.85]]],
+    ['shanghai', 'nanjing', [[31.55, 121.55], [31.98, 120.86], [32.05, 120.30], [32.20, 119.43]], 'lower'],
+    ['nanjing', 'jiujiang', [[31.35, 118.43], [30.53, 117.06], [29.72, 116.22]], 'middle'],
+    ['jiujiang', 'wuhan', [[30.22, 115.05]], 'middle'],
+    ['wuhan', 'yichang', [[30.05, 113.75], [29.37, 113.13], [29.85, 112.85], [30.35, 112.25]], 'upper'],
+    ['yichang', 'chongqing', [[30.95, 109.9], [30.82, 108.42], [30.05, 107.6], [29.72, 107.39]], 'upper'],
+    ['xiangyang', 'wuhan', [[31.35, 113.15], [30.85, 113.85]], 'upper'],
     // メコン川
-    ['saigon', 'phnom_penh', [[10.35, 105.85], [11.56, 104.93]]],
+    ['saigon', 'phnom_penh', [[10.35, 105.85], [11.56, 104.93]], 'upper'],
     // イラワジ川・チンドウィン川
-    ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]]],
-    ['yenangyaung', 'mandalay', [[21.33, 95.08]]],
-    ['mandalay', 'kalewa', [[21.45, 95.18], [22.11, 95.13], [22.9, 94.55]]], // 末点がカレワ東方へ外れて陸上を斜行していたためチンドウィン川沿いへ是正
+    ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]], 'middle'],
+    ['yenangyaung', 'mandalay', [[21.33, 95.08]], 'upper'],
+    ['mandalay', 'kalewa', [[21.45, 95.18], [22.11, 95.13], [22.9, 94.55]], 'upper'], // 末点がカレワ東方へ外れて陸上を斜行していたためチンドウィン川沿いへ是正
     // アムール川・松花江
-    ['heihe', 'blagoveshchensk', []],
-    ['blagoveshchensk', 'khabarovsk', [[48.87, 130.38], [47.65, 132.55], [48.36, 134.30]]],
-    ['jiamusi', 'khabarovsk', [[47.35, 131.75], [47.65, 132.55], [48.36, 134.30]]],
-    ['komsomolsk', 'khabarovsk', [[49.55, 136.65]]],
-    ['komsomolsk', 'nikolaevsk', [[52.05, 138.85], [53.14, 140.73]]],
+    ['heihe', 'blagoveshchensk', [], 'upper'],
+    ['blagoveshchensk', 'khabarovsk', [[48.87, 130.38], [47.65, 132.55], [48.36, 134.30]], 'upper'],
+    ['jiamusi', 'khabarovsk', [[47.35, 131.75], [47.65, 132.55], [48.36, 134.30]], 'upper'],
+    ['komsomolsk', 'khabarovsk', [[49.55, 136.65]], 'middle'],
+    ['komsomolsk', 'nikolaevsk', [[52.05, 138.85], [53.14, 140.73]], 'middle'],
     // シアク川（ペカンバルは河川港。河口からマラッカ海峡経由でシンガポールへ）
-    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]], true] // 第4要素=海峡区間を含む（seaSegment。封鎖で洋上艦隊圧・護衛が効く）
+    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]], true, 'middle'] // 第4要素=海峡区間を含む（seaSegment。封鎖で洋上艦隊圧・護衛が効く）
   ];
   const seaRouteKeyOf = (a, b) => [a, b].sort().join('|');
   const riverRouteViaOf = (a, b) => {
@@ -770,8 +771,15 @@
   };
   const riverRouteSeaSegmentOf = (a, b) => {
     const e = RIVER_ROUTE_EDGES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
-    return Boolean(e && e[3]);
+    return Boolean(e && e[3] === true);
   };
+  const riverRouteClassOf = (a, b) => {
+    const e = RIVER_ROUTE_EDGES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    return e ? (e[4] || e[3] || 'upper') : null;
+  };
+  // 河川港の入港上限（遡航区分）。下流港は軽巡以下、中流港は駆逐艦以下、上流港は哨戒艇・小型輸送船のみ。
+  const RIVER_PORT_CLASS = { nanjing: 'lower', saigon: 'lower', jiujiang: 'middle', wuhan: 'middle',
+    yenangyaung: 'middle', khabarovsk: 'middle', komsomolsk: 'middle', pekanbaru: 'middle' };
   const seaRouteKindOf = (a, b) => {
     const key = seaRouteKeyOf(a, b);
     if (RIVER_ROUTE_EDGES.some(([x, y]) => seaRouteKeyOf(x, y) === key)) return 'river';
@@ -998,9 +1006,13 @@
         ['ninghai_cl',2],['ao_high_speed',8],
         // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
         // グレン級は史実4隻が生涯上限。デール級は東洋配分の同時保有上限。
-        ['uk_hmt_liner_tp',6],['uk_glen_lsi',4]]
+        ['uk_hmt_liner_tp',6],['uk_glen_lsi',4],
+        // 河川艦艇（2026-12-22 河川港第1段階）: 史実隻数を生涯上限にする
+        ['ataka_gunboat',1],['uji_gunboat',2],['fushimi_gunboat',2],['seta_gunboat',4],
+        ['luzon_gunboat',2],['panay_gunboat',2],['guam_gunboat',2],['uk_falcon_gunboat',1],
+        ['doudart_gunboat',1],['shkval_monitor',8]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
         .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
-      ['uk_dale_tanker', { total: 4, mode: 'holding' }]])
+      ['uk_dale_tanker', { total: 4, mode: 'holding' }], ['bka1124_gunboat', { total: 24, mode: 'holding' }]])
   };
   const limitedCapOf = (kind, key) => LIMITED_UNIT_CAPS[kind]?.[key] || null;
   // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
@@ -1225,6 +1237,10 @@
       // 半ばまで、レーニネツ級も1942年頃まで建造が続いたため延ばす。
       shchuka_ss: 1944, leninets_ss: 1942,
       wichita_ca: 1939, de_ruyter: 1938, karel_doorman_qh1: 1948,
+      // 河川艦艇: 1935年在籍艦は短い建造窓（完成・配備の表現）、後年型は史実の建造期間
+      ataka_gunboat: 1937, uji_gunboat: 1941, fushimi_gunboat: 1941,
+      luzon_gunboat: 1938, panay_gunboat: 1938, guam_gunboat: 1938,
+      uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938,
       bearn_cv: 1947, dixmude_cve: 1949, arromanches_cv: 1950
     }
   };
@@ -1614,11 +1630,10 @@
         else if (id === 'takao_tw') { airLv = 2; }
         else if (id === 'davao') { portLv = 2; airLv = 1; }
         else if (id === 'seishin') { portLv = 3; }
-        else if (id === 'chongqing') { name = '重慶（四川）'; airLv = 2; portLv = 2; }
+        else if (id === 'chongqing') { name = '重慶（四川）'; airLv = 2; } // 港Lv2は行定義（河川港第1段階で上書きを廃止）
         else if (id === 'kunming') { airLv = 2; name = '昆明（雲南・滇越鉄道終点）'; } // 滇緬公路開通は1938年
         else if (id === 'singapore') { portLv = 4; airLv = 3; }
         else if (id === 'pearl_harbor') { portLv = 4; airLv = 4; }
-        else if (id === 'wuhan') { portLv = 3; }
         else if (['xian', 'changsha'].includes(id)) { airLv = 2; }
         else if (id === 'manila') { airLv = 3; }
         else if (id === 'hong_kong') { airLv = 2; }
@@ -1639,8 +1654,6 @@
         else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
         else if (['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) { airLv = 0; portLv = 1; } // ヴィラ・ムンダ飛行場は1942年12月に日本軍が着工、バラコマは1943年に米軍が建設。1941年は未設営・無守備
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
-        else if (id === 'chongqing') { portLv = 2; } // 戦時首都の河川港（行定義の港Lv0を是正）
-        else if (id === 'wuhan') { portLv = 3; }
       }
 
       const buildInitialGround = () => {
@@ -1902,7 +1915,7 @@
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk'].includes(id), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
+        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
         airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
@@ -1914,7 +1927,7 @@
           // nm は実経路長の焼き込み表（data/sea-route-nm.js）。表に無い辺は直線距離へ
           // フォールバックする（表の再生成漏れをスモークで検出する）
           const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(id, toId)];
-          return { to: toId, kind, seaSegment: kind === 'river' ? riverRouteSeaSegmentOf(id, toId) : false, waypoints: kind === 'river' ? (riverRouteViaOf(id, toId) || []) : [],
+          return { to: toId, kind, seaSegment: kind === 'river' ? riverRouteSeaSegmentOf(id, toId) : false, riverClass: kind === 'river' ? riverRouteClassOf(id, toId) : null, waypoints: kind === 'river' ? (riverRouteViaOf(id, toId) || []) : [],
             nm: typeof baked === 'number' ? baked : (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
         }),
         landRoutes
@@ -1930,7 +1943,7 @@
     createdBases.forEach((b) => (b.routes || []).forEach((r) => {
       const peer = byId.get(r.to);
       if (peer && !peer.routes.some((x) => x.to === b.id)) {
-        peer.routes.push({ to: b.id, kind: r.kind || 'sea', seaSegment: Boolean(r.seaSegment),
+        peer.routes.push({ to: b.id, kind: r.kind || 'sea', seaSegment: Boolean(r.seaSegment), riverClass: r.riverClass || null,
           waypoints: r.kind === 'river' ? (riverRouteViaOf(peer.id, b.id) || []) : [], nm: r.nm });
       }
     }));
@@ -1941,8 +1954,8 @@
       const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(x, y)];
       const nm = typeof baked === 'number' ? baked
         : (logi?.calcNauticalMiles ? Math.round(logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon)) : 600);
-      if (!a.routes.some((r) => r.to === y)) a.routes.push({ to: y, kind: 'river', seaSegment: riverRouteSeaSegmentOf(x, y), waypoints: riverRouteViaOf(x, y) || [], nm });
-      if (!b.routes.some((r) => r.to === x)) b.routes.push({ to: x, kind: 'river', seaSegment: riverRouteSeaSegmentOf(y, x), waypoints: riverRouteViaOf(y, x) || [], nm });
+      if (!a.routes.some((r) => r.to === y)) a.routes.push({ to: y, kind: 'river', seaSegment: riverRouteSeaSegmentOf(x, y), riverClass: riverRouteClassOf(x, y), waypoints: riverRouteViaOf(x, y) || [], nm });
+      if (!b.routes.some((r) => r.to === x)) b.routes.push({ to: x, kind: 'river', seaSegment: riverRouteSeaSegmentOf(y, x), riverClass: riverRouteClassOf(y, x), waypoints: riverRouteViaOf(y, x) || [], nm });
     });
     return createdBases;
   }
@@ -1962,10 +1975,11 @@
       const anchor = stratBases.find((b) => b.id === baseId) || stratBases[0];
       const f = {
         id, name, short, owner, type, formation, lat: anchor.lat, lon: anchor.lon,
-        strategicZoneId: anchor.zoneId || 'zone_home_islands', dockedBaseId: ((anchor.portLv || 0) > 0 && !anchor.riverPort && anchor.isPort !== false) ? anchor.id : null,
+        strategicZoneId: anchor.zoneId || 'zone_home_islands', dockedBaseId: null, // 入港可否は下で canFleetDock（遡航区分）で判定
         speedMode: 'cruise', radioSilence: true, fuel, maxFuel: fuel, ammoPct: 100, waterPct: 100,
         baseFuelPerHour: Math.max(4, ships.length * 2), ecoFuelMultiplier: 0.55, maxFuelMultiplier: 1.8, ships, waypoints: [], collisionIsland: null
       };
+      if (logi.canFleetDock ? logi.canFleetDock(f, anchor).ok : ((anchor.portLv || 0) > 0 && !anchor.riverPort && anchor.isPort !== false)) f.dockedBaseId = anchor.id;
       ships.forEach((sh) => airApi?.initShipAirUnits?.(sh, owner)); // 代理艦級の日本機を所有者基準で置換・除去
       logi.ensureFleetIntel(f);
       return f;
@@ -1996,7 +2010,8 @@
         ]),
         mkFleet('jp_1935_3rd_fleet', '第三艦隊（支那方面・上海駐留）', '第三艦隊', 'JP', 'CL', 'double_column', 'shanghai', 2100, [
           mkShip('出雲', 'armored_cruiser'),
-          mkShip('天龍', 'tenryu_cl'), mkShip('龍田', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd')
+          mkShip('天龍', 'tenryu_cl'), mkShip('龍田', 'tenryu_cl'), mkShip('睦月', 'mutsuki_dd'), mkShip('如月', 'mutsuki_dd'),
+          mkShip('安宅', 'ataka_gunboat'), mkShip('勢多', 'seta_gunboat')
         ]),
         mkFleet('jp_1935_sub_ron', '呉鎮守府潜水隊（海大型潜水艦）', '呉潜水隊', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊53', 'kaidai_ss')]),
         mkFleet('jp_1935_sub_i56', '呉鎮守府潜水隊（伊56）', '伊56潜水隊', 'JP', 'SS', 'double_column', 'kure', 1200, [mkShip('伊56', 'kaidai_ss')]),
@@ -2008,10 +2023,10 @@
           mkShip('特設輸送船3号', 'tp_transport'), mkShip('特設輸送船4号', 'tp_transport'), mkShip('特設輸送船5号', 'tp_transport')
         ]),
         mkFleet('cn_1935_1st_fleet', '中華民国海軍第一艦隊（上海・呉淞駐留）', '民国第一艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1400, [
-          mkShip('寧海', 'ninghai_cl'), mkShip('海容', 'haiyung_cl'), mkShip('逸仙', 'yatsen_cl'), mkShip('楚有', 'chuyou_pb'), mkShip('江元', 'jiangyuan_pb')
+          mkShip('寧海', 'ninghai_cl'), mkShip('海容', 'haiyung_cl'), mkShip('逸仙', 'yatsen_cl'), mkShip('楚有', 'chuyou_pb'), mkShip('江元', 'jiangyuan_pb'), mkShip('永綏', 'yongsui_gunboat')
         ]),
-        mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'shanghai', 1200, [ /* 南京は河川港のため海洋艦隊は上海泊地（長江警備の実態は上海・呉淞） */
-          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb')
+        mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [ /* 南京は下流河川港（軽巡以下入港可）のため南京停泊（2026-12-22 河川港第1段階） */
+          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb'), mkShip('民生', 'minsheng_gunboat')
         ]),
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
           mkShip('海圻', 'haichi_cl'), mkShip('海琛', 'haiyung_cl'), mkShip('湖鵬', 'hupeng_tb')
@@ -2039,6 +2054,9 @@
         mkFleet('us_1935_asiatic', '米アジア艦隊（マニラ警備隊）', '米アジア警備', 'US', 'CA', 'double_column', 'manila', 1600, [
           mkShip('オーガスタ', 'northampton_ca'), mkShip('ピルズベリー', 'clemson_dd'), mkShip('ポープ', 'clemson_dd')
         ]),
+        mkFleet('us_1935_yangtze', '米揚子江哨戒隊（上海駐留）', '米揚子江哨戒隊', 'US', 'PB', 'double_column', 'shanghai', 800, [
+          mkShip('パナイ', 'panay_gunboat'), mkShip('ルソン', 'luzon_gunboat')
+        ]),
         mkFleet('us_1935_asiatic_sub', '米アジア艦隊潜水隊（S-38）', 'S-38潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-38', 's_boat_ss')]),
         mkFleet('us_1935_asiatic_sub2', '米アジア艦隊潜水隊（S-40）', 'S-40潜水隊', 'US', 'SS', 'double_column', 'manila', 900, [mkShip('S-40', 's_boat_ss')]),
         // 英支那艦隊・第5巡洋戦隊（香港駐留）＋東インド艦隊（シンガポール駐留）。
@@ -2048,7 +2066,7 @@
           mkShip('ケント', 'uk_county_kent_ca'), mkShip('サフォーク', 'uk_county_kent_ca'), mkShip('バーウィック', 'uk_county_kent_ca'),
           mkShip('コーンウォール', 'uk_county_kent_ca'), mkShip('ハーミーズ', 'uk_hermes_cv'),
           mkShip('カラドック', 'uk_c_class_cl'), mkShip('スカウト', 'uk_vw_dd'), mkShip('テネドス', 'uk_vw_dd'), mkShip('スラシアン', 'uk_vw_dd'),
-          mkShip('クリケット', 'uk_insect_gunboat')
+          mkShip('クリケット', 'uk_insect_gunboat'), mkShip('レディバード', 'uk_insect_gunboat')
         ]),
         mkFleet('uk_1935_china_sub', '英第4潜水戦隊（香港）', '英潜水隊', 'UK', 'SS', 'double_column', 'hong_kong', 1000, [mkShip('オーディン', 'uk_odin_ss'), mkShip('オサイリス', 'uk_odin_ss')]),
         mkFleet('uk_1935_east_indies', '英東インド艦隊（トリンコマリー駐留）', '東インド艦隊', 'UK', 'CA', 'double_column', 'trincomalee', 2000, [
@@ -2083,7 +2101,7 @@
         // 仏印艦隊（サイゴン。1935年1月の旗艦はプリモゲ、ラモット・ピケ就任は1936年1月。
         // 空母ベアルンは地中海・大西洋在泊で太平洋には来ず、1945年に航空機輸送艦として
         // 仏印へ派遣されるため初期配置には入れず1945年解禁のままにする）
-        mkFleet('fr_1935_indochina', '仏印艦隊（カムラン湾駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'cam_ranh', 1400, [
+        mkFleet('fr_1935_indochina', '仏印艦隊（サイゴン駐留）', '仏印艦隊', 'FR', 'CL', 'double_column', 'saigon', 1400, /* サイゴンは下流河川港（軽巡以下入港可）のためサイゴン停泊へ戻した（2026-12-22 河川港第1段階） */ [
           mkShip('プリモゲ', 'duguay_trouin_cl'), mkShip('アミラル・シャルネ', 'bougainville_aviso'),
           mkShip('タユール', 'tahure_aviso'), mkShip('マルヌ', 'marne_aviso'), mkShip('フランシス・ガルニエ', 'francis_garnier_gunboat'), mkShip('アルギュス', 'argus_gunboat')
         ]),
@@ -2096,6 +2114,9 @@
         mkFleet('su_1935_pacific', 'ソ連太平洋艦隊（ウラジオストク駐留）', '太平洋艦隊', 'SU', 'PB', 'double_column', 'vladivostok', 1200, [
           mkShip('ヴォロフスキー', 'aux_gunboat', { mbr2: 1 }), mkShip('クラスヌイ・ヴィンペル', 'aux_gunboat'),
           mkShip('ジェルジンスキー', 'aux_gunboat'), mkShip('キーロフ', 'aux_gunboat')
+        ]),
+        mkFleet('su_1935_amur', 'ソ連アムール小艦隊（ハバロフスク駐留）', 'アムール小艦隊', 'SU', 'PB', 'double_column', 'khabarovsk', 900, [
+          mkShip('レーニン', 'shkval_monitor'), mkShip('スヴェルドロフ', 'shkval_monitor')
         ]),
         mkFleet('su_1935_sub', 'ソ連太平洋艦隊潜水隊（シチュカ級）', 'ソ連潜水隊', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [
           mkShip('シチュカ', 'shchuka_ss'), mkShip('オークニ', 'shchuka_ss'), mkShip('パルトゥス', 'shchuka_ss'), mkShip('デルフィン', 'shchuka_ss')
