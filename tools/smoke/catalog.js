@@ -4926,7 +4926,8 @@ try {
   const pairLen = (x, y) => Math.max(seaLen(byId.get(x), byId.get(y)), seaLen(byId.get(y), byId.get(x)));
   const nz = [pairLen('melbourne', 'wellington'), pairLen('auckland', 'christchurch'), pairLen('auckland', 'wellington')];
   // 監査是正: オークランドはワイテマタ港（東岸）起点。西岸マヌカウ経由の地峡横切りはしない。
-  // 2026-12-22に北島粗リング除去＋水道寄りアプローチでウェリントン約678nm・クライストチャーチ約733nm。
+  // 2026-12-22に北島粗リング除去＋ランギトト水道アプローチ＋NZ東岸コリドーで
+  // ウェリントン約684nm・クライストチャーチ約783nm（監査前は地峡横切り西岸回り733nm）。
   check('地図整理NZ: メルボルン―ウェリントンの大迂回が解消しオークランドは東岸回りになる',
     nz[0] < 1600 && nz[1] > 600 && nz[1] < 850 && nz[2] > 500 && nz[2] < 720, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
   const ph = [pairLen('legazpi', 'manila'), pairLen('cebu', 'iloilo'), pairLen('cebu', 'manila'), pairLen('lingayen', 'manila')];

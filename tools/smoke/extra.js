@@ -6074,10 +6074,33 @@ try {
   // 南島・タスマニアは実データが無いため粗リングを残す（消すと陸地ごと消える）。
   // オークランド拠点座標は港湾座標のまま海判定とし、ラベルは既存の陸側寄せで吸収する。
   const akl = byId.get('auckland');
-  const aklEdgeMaxNm = Math.max(...['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch'].map((id) => {
-    const pts = [[akl.lat, akl.lon], ...wpOf('auckland', id)];
-    return Math.max(...pts.map((q, i) => (i ? sr.segmentLand(pts[i - 1], q, 0.4, 0.4, 0.01).maxRun * 60 : 0)));
-  }));
+  // 経路全体の両端0.4度だけを除外して陸上連続区間を測る（監査是正: 旧測定は
+  // 区間ごとに両端0.4度を除外していたため、経由点近傍の地峡横切りを隠していた）
+  const pathLandMaxNm = (pts) => {
+    const lens = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0],
+      ((q[1] - pts[i][1] + 540) % 360) - 180));
+    const total = lens.reduce((a, v) => a + v, 0);
+    let acc = 0, run = 0, mx = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], len = lens[i - 1];
+      const dLon = ((b[1] - a[1] + 540) % 360) - 180;
+      const steps = Math.max(2, Math.ceil(len / 0.01)), sl = len / steps;
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps, fromStart = acc + len * t;
+        if (fromStart <= 0.4 || total - fromStart <= 0.4) { run = 0; continue; }
+        if (sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + dLon * t)) { run += sl; mx = Math.max(mx, run); }
+        else run = 0;
+      }
+      acc += len;
+    }
+    return mx * 60;
+  };
+  const aklEdgeMaxNm = Math.max(...['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch']
+    .flatMap((id) => {
+      const dst = byId.get(id);
+      return [pathLandMaxNm([[akl.lat, akl.lon], ...wpOf('auckland', id)]),
+        pathLandMaxNm([[dst.lat, dst.lon], ...wpOf(id, 'auckland')])];
+    }));
   check('海岸線第1段階: ハウラキ湾・ウェリントン港が海判定で北島/南島/タスマニア内陸は陸判定',
     globalThis.SolomonCoastline.length === 518
     && [[-36.84, 174.78], [-36.65, 174.95], [-36.78, 174.92], [-41.28, 174.82]]
@@ -6089,8 +6112,17 @@ try {
   check('海岸線第1段階: 全アプローチ経由点列が海面上でオークランド発着6辺の陸上横断が小さい',
     (sr._auditApproaches || []).every((a) => a.via.every((p) => !sr.isLand(p[0], p[1]))
       && a.via.every((p, i) => i === 0 || sr.segmentLand(a.via[i - 1], p, 0, 0, 0.01).maxRun < 0.08))
-    && aklEdgeMaxNm <= 6,
-    `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(1)}`);
+    // 監査是正後は両方向とも端点除外のみで陸上連続1nm未満（旧: 地峡横切り4.4nm・北岬3.6nm）
+    && aklEdgeMaxNm <= 1
+    // アプローチはランギトト水道（島北西側・水先位置）を通り、タマキ海峡側へ出ない
+    && hasPt(wpOf('auckland', 'suva'), -36.74, 174.85)
+    && !hasPt(wpOf('auckland', 'suva'), -36.82, 174.92)
+    // 拠点→第1経由点区間も陸上0（旧回帰は via 点間しか見ていなかった）
+    && sr.segmentLand([akl.lat, akl.lon], wpOf('auckland', 'suva')[0], 0, 0, 0.01).maxRun === 0
+    // ラベル陸側寄せが実際に陸側（南西＝画面左下象限）を返す
+    && (() => { const a = globalThis.SolomonStrategicMap?._auditLandwardLabelAngle?.(akl);
+      return typeof a === 'number' && a > Math.PI / 2 && a < Math.PI; })(),
+    `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(2)}`);
   check('海路監査: 軌間（同蒲線762mm軽便軌・スマトラ狭軌・咸鏡線は1935年開通済み）',
     byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.gauge === 'light'
     && byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.openedYear === 1939

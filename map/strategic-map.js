@@ -2456,7 +2456,7 @@
 
   }
 
-  // 海判定拠点（水際座標の港湾都市21件等）のラベル陸側寄せ（2026-12-22）。
+  // 海判定拠点（水際座標の港湾都市37件、2026-12-22監査時点）のラベル陸側寄せ。
   // 座標は港湾座標として正しいため動かさず、ラベル候補の優先方位だけ陸側へ寄せる。
   // 陸側方位は拠点ごとに1回だけ求めてキャッシュする（画面座標系の角度、null=陸上拠点）。
   const landwardAngleCache = new Map();
@@ -3324,5 +3324,7 @@
   }
 
   global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
-    lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints };
+    lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints,
+    // 監査用: 海判定拠点のラベル陸側方位（スモークで方位が陸側を向くことを機械検証する）
+    _auditLandwardLabelAngle: landwardLabelAngle };
 })(window);
