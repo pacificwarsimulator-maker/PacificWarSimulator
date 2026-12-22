@@ -1942,9 +1942,11 @@ mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
 mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);});
 // 辺の種別・via・接続も署名に含める（移行再適用や動的変更で古い封鎖結果を返さない）。
 // 辺構成は通常不変のため状態ごとに1回だけハッシュ化し、辺数が変わったら再計算する。
-{let edgeCount=0;bases.forEach(b=>{edgeCount+=(b.routes||[]).length+(b.landRoutes||[]).length;});
+{let edgeCount=0,edgeSig=0;bases.forEach(b=>{edgeCount+=(b.routes||[]).length+(b.landRoutes||[]).length;
+(b.routes||[]).forEach(r=>{edgeSig=((edgeSig*31)+(r.kind?.charCodeAt(0)||0)+(r.seaSegment?7:0)+(r.riverClass?.charCodeAt(0)||0))>>>0;});
+(b.landRoutes||[]).forEach(lr=>{edgeSig=((edgeSig*31)+String(lr.name||'').length+(lr.name?.charCodeAt(0)||0))>>>0;});});
 const cachedEdge=seaBlockadeEdgeHashCache.get(state);
-if(cachedEdge&&cachedEdge.edgeCount===edgeCount&&cachedEdge.baseCount===bases.length)mix(cachedEdge.hash);
+if(cachedEdge&&cachedEdge.edgeCount===edgeCount&&cachedEdge.baseCount===bases.length&&cachedEdge.edgeSig===edgeSig)mix(cachedEdge.hash);
 else{let eh=0;const emix=(n)=>{eh=((eh*31)+(n|0))>>>0;};
 const emixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)emix(t.charCodeAt(i));emix(t.length);};
 bases.forEach(b=>{emixStr(b.id);
@@ -1952,12 +1954,12 @@ bases.forEach(b=>{emixStr(b.id);
 (r.waypoints||[]).forEach(w=>{emix(Math.round(blockadeNum(w[0])*10));emix(Math.round(blockadeNum(w[1])*10));});});
 // 陸路辺名称は水運辺の識別（河川封鎖の並行適用）に効くため署名に含める
 (b.landRoutes||[]).forEach(lr=>{emixStr(lr.to);emix(blockadeNum(lr.openedYear));emixStr(lr.name||'');});});
-seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount:bases.length,hash:eh});mix(eh);}}
+seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount:bases.length,edgeSig,hash:eh});mix(eh);}}
 (Array.isArray(state.fleets)?state.fleets:[]).forEach(f=>{if(!f||f.dockedBaseId)return;
 mixStr(f.owner);mixStr(f.mission||'patrol');
 // 位置は0.1度刻み（河川封鎖の45nm境界を跨ぐ移動を同ターンで拾うため。
 // 旧0.5度刻みでは境界跨ぎが署名に現れず古い到達率を返し得た）
-mix(Math.round(blockadeNum(f.lat)*10));mix(Math.round(blockadeNum(f.lon)*10));
+mix(Math.round(blockadeNum(f.lat)*100));mix(Math.round(blockadeNum(f.lon)*100));
 (f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob).forEach(sh=>mixStr(sh.classKey));});
 (state.autoConvoys||[]).forEach(ac=>{if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);(ac.pathNodeIds||[]).forEach(mixStr);}});
 Object.values(state.historical?.railways||{}).forEach(r=>mix(Math.round(blockadeNum(r?.condition??100)/5)));
@@ -1986,7 +1988,7 @@ uniq.forEach(b=>{
 (b.landRoutes||[]).forEach(lr=>{
 if((lr.openedYear||0)>(state.eraYear||1935))return;
 // 水運陸路辺は河川辺と並行する水上輸送のため、河川封鎖の艦隊圧を同じく受ける
-addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null,name:lr.name||'',waterRoute:/水運/.test(lr.name||'')});});});
+addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null,name:lr.name||'',waterRoute:/水運|連絡船/.test(lr.name||'')});});});
 const edges=[...edgeMap.values()];
 // 艦隊圧の事前集計（停泊中は数えない。決戦・回避は遮断に数えない）
 const roleW={BB:0.5,CV:0.5,CVL:0.45,CVE:0.35,CA:0.35,CL:0.3,CS:0.25,AV:0.2,DD:0.18,DE:0.16,PB:0.12,APD:0.2,SS:0.3,TP:0.03,AO:0.05,AR:0.05,AS:0.08,AMC:0.15,LSV:0.08};
@@ -2004,7 +2006,13 @@ strength:Math.min(2.5,strength),hasSub,hasFast};}).filter(Boolean);
 // pathNodeIds が無い旧セーブは両端直結として扱う。
 const convoyEdges=new Set();
 (state.autoConvoys||[]).filter(ac=>ac&&ac.active&&!ac.suspended&&(allySet.has(ac.owner)))
-.forEach(ac=>{const nodes=Array.isArray(ac.pathNodeIds)&&ac.pathNodeIds.length>=2
+.forEach(ac=>{
+// 船団が実在し輸送船が生存し、両端が友好な航路だけ護衛加算する
+const fleet=(state.fleets||[]).find(f=>f.id===ac.fleetId
+&&(f.ships||[]).some(sh=>!sh.sunk&&['TP','AO','LSV','APD','AF'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)));
+const fromB=byId.get(ac.fromBaseId),toB=byId.get(ac.toBaseId);
+if(!fleet||!fromB||!toB||!allySet.has(fromB.owner)||!allySet.has(toB.owner))return;
+const nodes=Array.isArray(ac.pathNodeIds)&&ac.pathNodeIds.length>=2
 ?ac.pathNodeIds:[ac.fromBaseId,ac.toBaseId];
 for(let i=1;i<nodes.length;i++)convoyEdges.add([nodes[i-1],nodes[i]].sort().join('::'));});
 // 河川封鎖（2026-12-23第2段階2b）: 純河川辺へ艦隊圧を接続する。
@@ -2139,12 +2147,12 @@ e.P=P;e.E=E;
 const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
 e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
 // アムール水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
-const frozen=e.kind==='river'&&frozenSeason;
+const frozen=(e.kind==='river'||e.waterRoute)&&frozenSeason;
 if(frozen)e.pass=clamp(e.pass*0.4,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
 e.cause=frozen?'アムール水系の結氷期':causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
 result.edges=edges.filter(e=>e.kind!=='land')
-.map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
+.map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
 const adj=new Map(uniq.map(b=>[b.id,[]]));
 edges.forEach(e=>{adj.get(e.from)?.push(e);adj.get(e.to)?.push(e);});

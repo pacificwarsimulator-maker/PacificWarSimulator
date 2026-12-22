@@ -396,7 +396,7 @@
     seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 勢多型河川砲艦
     // 河川艦艇（2026-12-22追加）: 乾舷低く平甲板、主砲は前後単装が基本
     ataka_gunboat: { len: 0.848, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, heights: [[0], [0]] }, // 安宅型河川砲艦
-    uji_gunboat: { len: 0.85, freeboard: 16, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 2, calibre: 12, heights: [[0], [0]] }, // 宇治型河川砲艦（橋立型）
+    uji_gunboat: { len: 0.85, freeboard: 16, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 2, barrelsAft: 1, calibre: 12, heights: [[0], [0]] }, // 宇治型河川砲艦（橋立型）
     fushimi_gunboat: { len: 0.83, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 1, turrets: [1, 0], barrels: 1, calibre: 8, heights: [[0], []] }, // 伏見型河川砲艦
     luzon_gunboat: { len: 0.845, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // ルソン級河川砲艦
     panay_gunboat: { len: 0.842, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // パナイ級河川砲艦
@@ -780,7 +780,7 @@
       funnelW: base.funnelW || 22, funnelWidths: null,
       masts: base.masts ?? 2,
       turrets: (base.turrets || [0, 0]).slice(), midTurrets: 0,
-      heights: null, barrels: base.barrels || 2, calibre: 20,
+      heights: null, barrels: base.barrels || 2, barrelsAft: base.barrelsAft || null, calibre: 20,
       casemates: [0, 0], exhaustDuct: false, aaMounts: 0, torp: !!base.torp,
       catapult: !!base.catapult, aftDeck: !!base.aftDeck, tankerDeck: !!base.tankerDeck,
       hangar: kind === 'carrier' ? 'closed' : '',
@@ -1367,7 +1367,7 @@
     for (let i = 0; i < p.turrets[1]; i++) {
       const cx = x0 + 58 + i * step;
       const lift = (p.heights[1][p.turrets[1] - 1 - i] || 0) * 13;
-      s += turretSvg(cx, deckY - lift, turretW, turretH, -1, p.barrels, p.calibre, deckY + 3);
+      s += turretSvg(cx, deckY - lift, turretW, turretH, -1, p.barrelsAft || p.barrels, p.calibre, deckY + 3);
     }
     // 中央砲塔（扶桑・伊勢型）
     for (let i = 0; i < (p.midTurrets || 0); i++) {

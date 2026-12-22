@@ -744,35 +744,72 @@
       if (!dock.ok) return { ok: false, reason: dock.reason };
     }
     const riverLeg = Boolean(fromBase.riverPort || toBase.riverPort);
-    if (!riverLeg) {
-      // 海洋港同士は従来どおり直行（経路グラフの迂回で寄港地を増やさない）
-      return { ok: true, riverLeg: false, pathNodeIds: [fromBase.id, toBase.id],
-        edges: [{ fromId: fromBase.id, toId: toBase.id, kind: 'sea' }],
-        nm: Math.round(logi.calcNauticalMiles(fromBase.lat, fromBase.lon, toBase.lat, toBase.lon)),
-        waterRailwayIds: [] };
-    }
+    const hasRiverine = (fleet.ships || []).some((sh) => !sh.sunk
+      && global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.riverine);
+    // 海洋港同士も航行waypointは直行のまま、封鎖減衰・護衛加算の辺列だけ
+    // グラフ経路で取る（直結辺が無い便で封鎖が無効化されていた。2026-12-23監査）。
+    // 河川艦艇を含む船団は海洋港同士でも沿岸経路が引けなければ不可。
     const byId = new Map((strategicState?.bases || []).map((b) => [b.id, b]));
     const dist = new Map([[fromBase.id, 0]]), prev = new Map(), done = new Set();
+    // 二分ヒープDijkstra（海洋便もグラフ化したため線形探索だと重い）
+    const heap = [[0, fromBase.id]];
+    const heapPush = (item) => {
+      heap.push(item);
+      for (let i = heap.length - 1; i > 0;) {
+        const parent = (i - 1) >> 1;
+        if (heap[parent][0] <= heap[i][0]) break;
+        [heap[parent], heap[i]] = [heap[i], heap[parent]]; i = parent;
+      }
+    };
+    const heapPop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (let i = 0;;) {
+          const l = i * 2 + 1, r = l + 1;
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+        }
+      }
+      return top;
+    };
     for (;;) {
-      let cur = null, best = Infinity;
-      dist.forEach((d, id) => { if (!done.has(id) && d < best) { best = d; cur = id; } });
-      if (!cur || cur === toBase.id) break;
+      if (!heap.length) break;
+      const [best, cur] = heapPop();
+      if (done.has(cur) || best > (dist.get(cur) ?? Infinity)) continue;
+      if (cur === toBase.id) break;
       done.add(cur);
       const curBase = byId.get(cur);
       (curBase?.routes || []).forEach((edge) => {
         const next = byId.get(edge.to);
         if (!next || (next.portLv || 0) <= 0) return;
+        if (!riverLeg && edge.kind === 'river') return; // 海洋便の減衰辺列に河川辺を混ぜない
+        // 河川便の中継拠点は友好必須（敵・中立の河川港を素通りしない）
+        if (riverLeg && edge.to !== toBase.id && !isFriendly(next.owner, fleet.owner)) return;
         if (logi.canFleetUseRouteEdge && !logi.canFleetUseRouteEdge(fleet, edge)) return;
         const nm = edge.nm || Math.round(logi.calcNauticalMiles(curBase.lat, curBase.lon, next.lat, next.lon));
         const nd = best + nm;
         if (nd < (dist.get(edge.to) ?? Infinity)) {
           dist.set(edge.to, nd);
           prev.set(edge.to, { fromId: cur, kind: edge.kind || 'sea', riverClass: edge.riverClass || null });
+          heapPush([nd, edge.to]);
         }
       });
     }
     if (!dist.has(toBase.id)) {
-      return { ok: false, reason: `${fromBase.short}から${toBase.short}へ、船団の遡航区分内で通れる航路がありません。小型の輸送船に替えるか、艦隊を分けてください。` };
+      if (!riverLeg && !hasRiverine) {
+        // グラフで結べない海洋港同士は従来どおり直行（減衰辺列なし）
+        return { ok: true, riverLeg: false, pathNodeIds: [fromBase.id, toBase.id],
+          edges: [{ fromId: fromBase.id, toId: toBase.id, kind: 'sea' }],
+          nm: Math.round(logi.calcNauticalMiles(fromBase.lat, fromBase.lon, toBase.lat, toBase.lon)),
+          waterRailwayIds: [] };
+      }
+      return { ok: false, reason: hasRiverine && !riverLeg
+        ? `河川艦艇を含むため、${fromBase.short}から${toBase.short}への外洋航行はできません。沿岸の短距離航路で結べる寄港地を選ぶか、艦隊を分けてください。`
+        : `${fromBase.short}から${toBase.short}へ、船団の遡航区分内で通れる航路がありません。中継する河川港が自軍・同盟の支配下にあるか確認し、小型の輸送船に替えるか艦隊を分けてください。` };
     }
     const pathNodeIds = [];
     for (let id = toBase.id; id; id = prev.get(id)?.fromId) pathNodeIds.unshift(id);
@@ -787,11 +824,13 @@
     const waterRailwayIds = [];
     edges.filter((e) => e.kind === 'river').forEach((e) => {
       const a = byId.get(e.fromId);
-      const lr = (a?.landRoutes || []).find((x) => x.to === e.toId && /水運/.test(x.name || '') && x.railwayId);
+      const lr = (a?.landRoutes || []).find((x) => x.to === e.toId && /水運|連絡船/.test(x.name || '') && x.railwayId);
       if (lr && !waterRailwayIds.includes(lr.railwayId)) waterRailwayIds.push(lr.railwayId);
     });
-    return { ok: true, riverLeg: true, pathNodeIds, edges,
-      nm: Math.round(dist.get(toBase.id)), waterRailwayIds };
+    return { ok: true, riverLeg, pathNodeIds, edges,
+      nm: riverLeg ? Math.round(dist.get(toBase.id))
+        : Math.round(logi.calcNauticalMiles(fromBase.lat, fromBase.lon, toBase.lat, toBase.lon)),
+      waterRailwayIds };
   }
   function convoyLegWaypoints(strategicState, leg, fromBase, toBase) {
     if (!leg?.riverLeg) {
@@ -889,13 +928,11 @@
       const distToOrigin = logi.calcNauticalMiles(fleet.lat, fleet.lon, originBase.lat, originBase.lon);
       const cargoTotal = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
       let loadBase = null, loadDest = null, resKeys = [], planOpts = {}, existingCargo = 0;
-      if (distToTarget <= 28) {
+      const atOriginDock = distToOrigin <= 28 && fleet.dockedBaseId === originBase.id;
+      if (distToTarget <= 28 && !atOriginDock) {
         if (ac.oneWay) return;
-        // 揚陸先満杯で貨物が残る場合は今ターン積み込まない
-        const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(targetBase) : (targetBase.maxStock || {});
-        const leftover = Object.entries(fleet.cargoLoad || {}).some(([k, amt]) => (amt || 0)
-          > Math.max(0, (logi.capOf ? logi.capOf(maxS, k) : 99999) - (targetBase[k] || 0)));
-        if (leftover) return;
+        // 揚陸先満杯で貨物が残る場合も復路の見込み量で仮予約＋輸出ロックを
+        // 付ける（付けないと自動配分が先に枠と在庫を使う。2026-12-23監査）
         loadBase = targetBase; loadDest = originBase;
         resKeys = ac.phase === 'return' ? ac.outboundResources : ac.returnResources;
         const used = logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : cargoTotal;
@@ -903,19 +940,20 @@
       } else if (distToOrigin <= 28) {
         loadBase = originBase; loadDest = targetBase;
         resKeys = ac.phase === 'return' ? ac.returnResources : ac.outboundResources;
-        if (cargoTotal > 10) existingCargo = cargoTotal; // 積載済みで出港する便も枠を数える
+        if (cargoTotal > 0) existingCargo = cargoTotal; // 積載済み分も枠を数える（10以下も）
       } else return;
       const leg = planConvoyLeg(strategicState, fleet, loadBase, loadDest);
       if (!leg.ok || !leg.waterRailwayIds.length) return;
       const amount = existingCargo
-        || convoyLoadPlan(strategicState, fleet, loadBase, resKeys, loadDest, planOpts).amount;
+        + (existingCargo > 10 ? 0
+          : convoyLoadPlan(strategicState, fleet, loadBase, resKeys, loadDest, planOpts).amount);
       if (!(amount > 0)) return;
       const bottleneck = Math.min(...leg.waterRailwayIds.map((id) =>
         hist.railRemainingCapacity ? hist.railRemainingCapacity(strategicState, id, fleet.owner) : Infinity));
       const granted = Math.max(0, Math.min(amount, bottleneck));
       leg.waterRailwayIds.forEach((id) => hist.reserveRailCapacity(strategicState, id, granted, fleet.owner));
       ac.riverReserve = { turn: curTurn, amount: granted, fromBaseId: loadBase.id,
-        resources: existingCargo ? [] : [...(resKeys || [])], railwayIds: [...leg.waterRailwayIds] };
+        resources: existingCargo > 10 ? [] : [...(resKeys || [])], railwayIds: [...leg.waterRailwayIds] };
       ac.pathNodeIds = [...leg.pathNodeIds];
     });
   }
@@ -961,6 +999,9 @@
       outboundResources,
       returnResources: oneWay ? [] : normRes(params.returnResources),
       oneWay, phase: 'outbound', departedTurn: -1, active: true,
+      // 揚陸港で積載中の貨物は到着済みとして二重減衰させない（航路再作成対策）
+      ...(fleet.dockedBaseId === toBase.id
+        && Object.values(fleet.cargoLoad || {}).some((v) => (v || 0) > 0) ? { legPass: 1 } : {}),
       pathNodeIds: [...leg.pathNodeIds]
     };
     strategicState.autoConvoys.push(route);
@@ -1006,7 +1047,7 @@
         // 寄港地占領では航路を消さず一時停止し、奪還後に再開する（貨物は艦隊に保持）。
         // 味方港に停泊中なら合流・解除予約だけは処理する。
         if (!ac.suspended && fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため一時停止しました（奪還後に再開します）。`);
-        ac.suspended = true;
+        ac.suspended = true; ac.suspendReason = '寄港地喪失';
         const dockBase = (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId);
         if (dockBase && isFriendly(dockBase.owner, fleet.owner)) {
           joinPendingConvoyShips(strategicState, ac, dockBase.id, logs);
@@ -1026,13 +1067,13 @@
       const routeLeg = planConvoyLeg(strategicState, fleet, fromBase, toBase);
       if (!routeLeg.ok) {
         if (!ac.suspended && fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}は運航できません（${routeLeg.reason}）。船団の編成を直すと再開します。`);
-        ac.suspended = true;
+        ac.suspended = true; ac.suspendReason = routeLeg.reason;
         return;
       }
       ac.pathNodeIds = [...routeLeg.pathNodeIds];
       if (ac.suspended) {
-        ac.suspended = false; ac.active = true;
-        if (fleet.owner === playerSide) logs.push(`【自動航路再開】${ac.name}は寄港地の回復により運航を再開しました。`);
+        ac.suspended = false; ac.active = true; delete ac.suspendReason;
+        if (fleet.owner === playerSide) logs.push(`【自動航路再開】${ac.name}は運航条件の回復により運航を再開しました。`);
       }
       let cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 400 };
       const refreshCap = () => { cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 400 }; };
@@ -1097,18 +1138,19 @@
         const leg = planConvoyLeg(strategicState, fleet, loadBase, loadDest);
         if (!leg.ok) return { leg, limit: 0 };
         if (!leg.waterRailwayIds.length) return { leg, limit: Infinity };
+        const existing = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
         if (ac.riverReserve?.turn === curTurn && ac.riverReserve.fromBaseId === loadBase.id) {
-          return { leg, limit: Math.max(0, ac.riverReserve.amount || 0) };
+          return { leg, limit: Math.max(0, (ac.riverReserve.amount || 0) - existing) };
         }
         const hist = global.SolomonHistorical;
-        const planned = convoyLoadPlan(strategicState, fleet, loadBase, resKeys, loadDest).amount;
+        const planned = existing + convoyLoadPlan(strategicState, fleet, loadBase, resKeys, loadDest).amount;
         const bottleneck = Math.min(...leg.waterRailwayIds.map((id) =>
           hist?.railRemainingCapacity ? hist.railRemainingCapacity(strategicState, id, fleet.owner) : Infinity));
         const granted = Math.max(0, Math.min(planned, bottleneck));
         leg.waterRailwayIds.forEach((id) => hist?.reserveRailCapacity?.(strategicState, id, granted, fleet.owner));
         ac.riverReserve = { turn: curTurn, amount: granted, fromBaseId: loadBase.id,
           resources: [...(resKeys || [])], railwayIds: [...leg.waterRailwayIds] };
-        return { leg, limit: granted };
+        return { leg, limit: Math.max(0, granted - existing) };
       };
       // 出港の共通処理: 経路・通過率を記録してwaypointを引く
       const departTo = (loadBase, destBase, leg) => {
@@ -1123,7 +1165,8 @@
       const distToTarget = logi.calcNauticalMiles(fleet.lat, fleet.lon, targetBase.lat, targetBase.lon);
       const distToOrigin = logi.calcNauticalMiles(fleet.lat, fleet.lon, originBase.lat, originBase.lon);
 
-      if ((ac.departedTurn ?? -1) < curTurn && distToTarget <= 28) {
+      if ((ac.departedTurn ?? -1) < curTurn && distToTarget <= 28
+        && !(distToOrigin <= 28 && fleet.dockedBaseId === originBase.id)) {
         fleet.lat = targetBase.lat; fleet.lon = targetBase.lon; fleet.waypoints = [];
         // 出港時に記録した通過率が無い貨物（旧セーブ・航路新設時の積載）は
         // 到着時点の航路辺通過率で減衰させる
@@ -1201,16 +1244,27 @@
             ac.departedTurn = curTurn;
             return;
           }
-        } else if (originLeg.waterRailwayIds.length && ac.riverReserve?.turn !== curTurn) {
-          // 積載済みで出港する便（旧セーブ等）も並行水運辺の枠を数える
-          const hist = global.SolomonHistorical;
+        } else if (originLeg.waterRailwayIds.length) {
+          // 積載済みで出港する便（旧セーブ等）も並行水運辺の枠を数え、
+          // 枠が積載量に足りなければ出港を待つ（枠超過出港の防止）
           const cargoTotal = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
-          const bottleneck = Math.min(...originLeg.waterRailwayIds.map((id) =>
-            hist?.railRemainingCapacity ? hist.railRemainingCapacity(strategicState, id, fleet.owner) : Infinity));
-          const granted = Math.max(0, Math.min(cargoTotal, bottleneck));
-          originLeg.waterRailwayIds.forEach((id) => hist?.reserveRailCapacity?.(strategicState, id, granted, fleet.owner));
-          ac.riverReserve = { turn: curTurn, amount: granted, fromBaseId: originBase.id,
-            resources: [], railwayIds: [...originLeg.waterRailwayIds] };
+          if (ac.riverReserve?.turn !== curTurn || ac.riverReserve.fromBaseId !== originBase.id) {
+            const hist = global.SolomonHistorical;
+            const bottleneck = Math.min(...originLeg.waterRailwayIds.map((id) =>
+              hist?.railRemainingCapacity ? hist.railRemainingCapacity(strategicState, id, fleet.owner) : Infinity));
+            const granted = Math.max(0, Math.min(cargoTotal, bottleneck));
+            originLeg.waterRailwayIds.forEach((id) => hist?.reserveRailCapacity?.(strategicState, id, granted, fleet.owner));
+            ac.riverReserve = { turn: curTurn, amount: granted, fromBaseId: originBase.id,
+              resources: [], railwayIds: [...originLeg.waterRailwayIds] };
+          }
+          if ((ac.riverReserve.amount || 0) < cargoTotal) {
+            if (fleet.owner === playerSide) {
+              logs.push(`【定期船団待機】${fleet.short}は${originBase.short}で河川水運の容量が空くのを待っています。`);
+            }
+            fleet.dockedBaseId = originBase.id;
+            ac.departedTurn = curTurn;
+            return;
+          }
         }
         ac.departedTurn = curTurn;
         departTo(originBase, targetBase, originLeg);

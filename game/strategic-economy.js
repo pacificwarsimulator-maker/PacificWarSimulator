@@ -1326,7 +1326,24 @@
         ac.outboundResources = normRes(ac.outboundResources);
         ac.returnResources = ac.oneWay ? [] : normRes(ac.returnResources);
         if (!ac.outboundResources.length) return false;
-        ac.active = Boolean(ac.active); ac.suspended = Boolean(ac.suspended) && !ac.active;
+        ac.suspended = Boolean(ac.suspended);
+        ac.active = Boolean(ac.active) || ac.suspended;
+        if (Number.isFinite(ac.legPass)) ac.legPass = Math.max(0.05, Math.min(1, ac.legPass));
+        else delete ac.legPass;
+        if (Array.isArray(ac.pathNodeIds)) {
+          ac.pathNodeIds = ac.pathNodeIds.filter((id) => baseIds.has(id));
+          if (ac.pathNodeIds.length < 2) delete ac.pathNodeIds;
+        } else delete ac.pathNodeIds;
+        if (ac.riverReserve && typeof ac.riverReserve === 'object'
+          && Number.isFinite(ac.riverReserve.turn) && Number.isFinite(ac.riverReserve.amount)) {
+          ac.riverReserve.amount = Math.max(0, Math.min(100000, ac.riverReserve.amount));
+          ac.riverReserve.resources = normRes(ac.riverReserve.resources);
+          ac.riverReserve.railwayIds = (Array.isArray(ac.riverReserve.railwayIds)
+            ? ac.riverReserve.railwayIds : []).filter((id) => typeof id === 'string');
+          if (!baseIds.has(ac.riverReserve.fromBaseId)) delete ac.riverReserve;
+        } else delete ac.riverReserve;
+        if (typeof ac.suspendReason !== 'string') delete ac.suspendReason;
+        else ac.suspendReason = ac.suspendReason.slice(0, 200);
         return ac.active || ac.suspended;
       });
       const routeById = new Map(parsed.autoConvoys.map((ac) => [ac.id, ac]));
@@ -1899,6 +1916,20 @@
       return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は${entry.maxYear}年で建造を終了しました。${successorName ? `後継の${successorName}を建造してください。` : 'より新しい艦級を建造してください。'}` };
     }
 
+    // 河川艦艇は完成後に河川港へ回航できない工廠では起工しない（座礁防止）。
+    // 自軍・同盟河川港があれば鉄道輸送・現地組立で配備されるため起工可。
+    if (shipApi.SHIP_CLASSES[classKey]?.riverine && !base.riverPort) {
+      const logi = getLogi();
+      const probe = { lat: base.lat, lon: base.lon, owner: base.owner,
+        ships: [{ name: shipApi.SHIP_CLASSES[classKey].name, classKey }] };
+      const riverPorts = (strategicState.bases || []).filter((b) => b.riverPort && (b.portLv || 0) > 0
+        && logi.canFleetDock?.(probe, b).ok);
+      const reachable = riverPorts.some((b) => logi.planFleetRouteToBase?.(strategicState, probe, b).ok);
+      const friendly = riverPorts.some((b) => isFriendly(b.owner, base.owner));
+      if (!reachable && !friendly) {
+        return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}で完成しても河川港へ回航できません。河川に近い工廠で建造してください。` };
+      }
+    }
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
     const historicalCheck=global.SolomonHistorical?.canStartShipConstruction?.(strategicState,base,classKey); if(historicalCheck&&!historicalCheck.ok)return historicalCheck;
     if (world.limitedCapRoom && world.limitedCapRoom(strategicState, base.owner, 'ship', classKey) <= 0) {
@@ -2627,11 +2658,30 @@
         ...(job.paidTankerTonnage ? { paidTankerTonnage: job.paidTankerTonnage } : {}) });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
+      // 河川艦艇が外洋工廠で完成し、どの河川港へも沿岸経路で回航できない
+      // 場合は、鉄道輸送・現地組立扱いで最寄りの自軍・同盟河川港へ配備する
+      // （ソ連1124型の鉄道輸送、シュクヴァル級のアムール現地建造が史実）。
+      let deliverBase = homeBase;
+      if (sc?.riverine && !homeBase.riverPort && logi.planFleetRouteToBase) {
+        const probe = { lat: homeBase.lat, lon: homeBase.lon, owner: job.owner, ships: [newShip] };
+        const riverPorts = (strategicState.bases || []).filter((b) => b.riverPort && (b.portLv || 0) > 0
+          && logi.canFleetDock(probe, b).ok);
+        const reachable = riverPorts.some((b) => logi.planFleetRouteToBase(strategicState, probe, b).ok);
+        if (!reachable) {
+          const friendly = riverPorts.filter((b) => isFriendly(b.owner, job.owner))
+            .sort((a, b) => logi.calcNauticalMiles(homeBase.lat, homeBase.lon, a.lat, a.lon)
+              - logi.calcNauticalMiles(homeBase.lat, homeBase.lon, b.lat, b.lon))[0];
+          if (friendly) deliverBase = friendly;
+        }
+      }
       // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
       // 定期輸送・都度輸送への配備は定期輸送画面から明示的に行う。
-      const hostFleet = isTransportShip ? null : (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === homeBase.id
+      const hostFleet = isTransportShip ? null : (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === deliverBase.id
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
-        && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips);
+        && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips
+        // 河川艦艇と海洋艦を自動編入で混ぜない（混成艦隊はAI運用で停泊固定になる）
+        && (f.ships || []).filter((sh) => !sh.sunk)
+          .every((sh) => Boolean(shipApi.SHIP_CLASSES[sh.classKey]?.riverine) === Boolean(sc?.riverine)));
       if (hostFleet) {
         hostFleet.ships.push(newShip);
         if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${hostFleet.short}へ編入されました！`);
@@ -2639,14 +2689,14 @@
       }
       strategicState.fleets.push(logi.cloneFleetDef({
         id: `commissioned_${Date.now()}_${(strategicState.buildSeq = (strategicState.buildSeq || 1) + 1)}`, name: `${job.shipName}隊`, short: job.shipName, owner: job.owner,
-        type: isSub ? 'SS' : (isTransportShip ? 'TP' : (sc?.role || 'DD')), formation: 'double_column', lat: homeBase.lat, lon: homeBase.lon,
-        strategicZoneId: homeBase.zoneId || 'zone_home_islands', dockedBaseId: homeBase.id, speedMode: 'cruise', radioSilence: true,
+        type: isSub ? 'SS' : (isTransportShip ? 'TP' : (sc?.role || 'DD')), formation: 'double_column', lat: deliverBase.lat, lon: deliverBase.lon,
+        strategicZoneId: deliverBase.zoneId || 'zone_home_islands', dockedBaseId: deliverBase.id, speedMode: 'cruise', radioSilence: true,
         fuel: 1200, maxFuel: 1200, baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
       }, logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
       if (job.owner === playerSide) {
         logs.push(job.kind === 'requisition'
           ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）。`
-          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工・入港就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `鉄道輸送・現地組立を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }

@@ -1245,7 +1245,7 @@
       // 河川艦艇: 1935年在籍艦は短い建造窓（完成・配備の表現）、後年型は史実の建造期間
       ataka_gunboat: 1937, uji_gunboat: 1941, fushimi_gunboat: 1941,
       luzon_gunboat: 1938, panay_gunboat: 1938, guam_gunboat: 1938,
-      uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938, argus_gunboat: 1938,
+      uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938, argus_gunboat: 1938, bka1124_gunboat: 1946,
       bearn_cv: 1947, dixmude_cve: 1949, arromanches_cv: 1950
     }
   };

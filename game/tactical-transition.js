@@ -287,7 +287,7 @@ const sideOwnersAll = [...(enc.sideAOwners || []), ...(enc.sideBOwners || [])];
 const otherPendingFleetIds = new Set((state.pendingEncounters || [])
   .filter((e) => e.id !== enc.id).flatMap((e) => e.fleetIds || []));
 const pendingReinforcements = (state.fleets || [])
-.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id) && !otherPendingFleetIds.has(f.id) && (!sideOwnersAll.length || sideOwnersAll.includes(f.owner)))
+.filter((f) =>!f.dockedBaseId && fleetAlive(f) &&!enc.fleetIds.includes(f.id) && !otherPendingFleetIds.has(f.id) && (!sideOwnersAll.length || sideOwnersAll.includes(f.owner)) && !(logi.fleetRiverineShips?.(f) || []).length)
 .map((f) => ({ f, d: logi.calcNauticalMiles(enc.lat, enc.lon, f.lat, f.lon)}))
 .filter(({ d}) => d > CONTACT_RADIUS_NM && d <= REINFORCE_RADIUS_NM)
 .map(({ f, d}) => {

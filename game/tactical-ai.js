@@ -282,7 +282,7 @@
         const hasRiverine = logi.fleetRiverineShips
           ? logi.fleetRiverineShips(f).length > 0
           : (f.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
-        if (!airOnly && hasRiverine) {
+        if (hasRiverine) { // airOnlyでも混成空母艦隊は発進させない
           if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
             logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
           }

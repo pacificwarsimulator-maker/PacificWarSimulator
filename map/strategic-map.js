@@ -309,6 +309,16 @@
       line([[x, y - r * 0.3], [x, y + r * 0.62]]);
       line([[x - r * 0.5, y - r * 0.05], [x + r * 0.5, y - r * 0.05]]);
       ctx.beginPath(); ctx.arc(x, y - r * 0.15, r * 0.62, Math.PI * 0.11, Math.PI * 0.89); ctx.stroke();
+    } else if (kind === 'river') {
+      // 河川港: 錨＋波線（内陸拠点の菱形と区別する）
+      ctx.beginPath(); ctx.arc(x, y - r * 0.55, r * 0.2, 0, Math.PI * 2); ctx.stroke();
+      line([[x, y - r * 0.38], [x, y + r * 0.25]]);
+      line([[x - r * 0.42, y - r * 0.12], [x + r * 0.42, y - r * 0.12]]);
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.65, y + r * 0.5);
+      ctx.quadraticCurveTo(x - r * 0.32, y + r * 0.28, x, y + r * 0.5);
+      ctx.quadraticCurveTo(x + r * 0.32, y + r * 0.72, x + r * 0.65, y + r * 0.5);
+      ctx.stroke();
     } else if (kind === 'air') {
       ctx.lineWidth = Math.max(1.6, r * 0.34);
       line([[x - r * 0.65, y + r * 0.5], [x + r * 0.65, y - r * 0.5]]);
@@ -2800,7 +2810,8 @@
       if (glyphAlpha > 0.01) {
         // 滑走路は友好拠点のみ（敵の飛行場有無・規模は漏らさない。刻みも友好のみ）
         const glyphKind = dockyardShown ? 'dock'
-          : isInland && isFriendlyBase && (b.airbaseLv || 0) > 0 && (b.airbaseLv || 0) >= (b.portLv || 0) ? 'air'
+          : b.riverPort ? 'river'
+            : isInland && isFriendlyBase && (b.airbaseLv || 0) > 0 && (b.airbaseLv || 0) >= (b.portLv || 0) ? 'air'
             : (b.portLv || 0) > 0 && !isInland ? 'port' : 'inland';
         ctx.save(); ctx.globalAlpha *= glyphAlpha;
         drawBaseGlyph(ctx, glyphKind, pos.x, pos.y, radius * 0.92);

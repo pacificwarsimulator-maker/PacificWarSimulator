@@ -585,18 +585,57 @@
     // 仮想始点: 現在位置から各港への直接接続。河川港へは入港圏内（45nm）の
     // ときだけ直接接続し、河川辺を飛ばして内陸へ湧く経路を作らない。
     const startEdges = [];
-    baseList.forEach((b) => {
-      if (b.isPort === false || (b.portLv || 0) <= 0) return;
-      const nm = calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
-      if (b.riverPort && nm > 45) return;
-      if (riverine.length && !b.riverPort && nm > RIVERINE_COASTAL_MAX_NM) return;
-      startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
-    });
+    // 河川中途（河川ポリライン45nm以内）では始点接続をその河川辺の両端港に
+    // 限る。海洋港への仮想直線辺を許すと、内陸から陸地を横切って最寄り
+    // 海洋港へ湧く経路になる（2026-12-23監査）。
+    let riverStart = null;
+    baseList.forEach((b) => (b.routes || []).forEach((edge) => {
+      if (edge.kind !== 'river' || !(edge.waypoints || []).length) return;
+      const pts = [[b.lat, b.lon], ...edge.waypoints, [byId.get(edge.to)?.lat, byId.get(edge.to)?.lon]]
+        .filter((p) => typeof p[0] === 'number' && typeof p[1] === 'number');
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = calcPointToSegmentNm(fleet.lat, fleet.lon, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+        if (d <= 45 && (!riverStart || d < riverStart.d)) {
+          riverStart = { d, fromId: b.id, toId: edge.to, pts, seg: i, edgeNm: edge.nm || 0 };
+        }
+      }
+    }));
+    if (riverStart && canFleetUseRouteEdge(fleet, { kind: 'river', riverClass: (byId.get(riverStart.fromId)?.routes || []).find((e) => e.to === riverStart.toId && e.kind === 'river')?.riverClass })) {
+      const along = (upto) => {
+        let s = 0;
+        for (let i = 0; i < upto; i++) s += calcNauticalMiles(riverStart.pts[i][0], riverStart.pts[i][1], riverStart.pts[i + 1][0], riverStart.pts[i + 1][1]);
+        return s;
+      };
+      const total = along(riverStart.pts.length - 1);
+      const pos = along(riverStart.seg) + calcNauticalMiles(riverStart.pts[riverStart.seg][0], riverStart.pts[riverStart.seg][1], fleet.lat, fleet.lon);
+      const scaledPos = total > 0 && riverStart.edgeNm ? pos / total * riverStart.edgeNm : pos;
+      startEdges.push({ to: riverStart.fromId, kind: 'sea', nm: Math.round(riverStart.d + scaledPos), virtual: true,
+        riverPts: riverStart.pts.slice(0, riverStart.seg + 1).reverse() });
+      startEdges.push({ to: riverStart.toId, kind: 'sea', nm: Math.round(riverStart.d + Math.max(0, (riverStart.edgeNm || total) - scaledPos)), virtual: true,
+        riverPts: riverStart.pts.slice(riverStart.seg + 1) });
+      // 入港圏内の港は始点として残す（停泊地から出る経路の path を従来どおりにする）
+      baseList.forEach((b) => {
+        if (b.isPort === false || (b.portLv || 0) <= 0) return;
+        const nm = calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
+        if (nm <= 45) startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
+      });
+    } else {
+      baseList.forEach((b) => {
+        if (b.isPort === false || (b.portLv || 0) <= 0) return;
+        const nm = calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
+        if (b.riverPort && nm > 45) return;
+        if (riverine.length && !b.riverPort && nm > RIVERINE_COASTAL_MAX_NM) return;
+        startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
+      });
+    }
     // Dijkstra（辺数約900・拠点331のため単純な線形探索で十分）
     const dist = new Map(), prev = new Map(), done = new Set();
     const relax = (fromId, edge) => {
       const nd = (fromId ? dist.get(fromId) : 0) + (edge.nm || 0);
-      if (nd < (dist.get(edge.to) ?? Infinity)) { dist.set(edge.to, nd); prev.set(edge.to, { fromId, edge }); }
+      if (nd < (dist.get(edge.to) ?? Infinity)
+        || (nd === dist.get(edge.to) && fromId && prev.get(edge.to)?.fromId === null)) {
+        dist.set(edge.to, nd); prev.set(edge.to, { fromId, edge });
+      }
     };
     startEdges.forEach((e) => relax(null, e));
     for (;;) {
@@ -624,6 +663,9 @@
       const b = byId.get(id), edge = prev.get(id)?.edge;
       if (edge?.kind === 'river') {
         (edge.waypoints || []).forEach((p) => waypoints.push([p[0], p[1]]));
+        waypoints.push([b.lat, b.lon]);
+      } else if (edge?.riverPts?.length) {
+        edge.riverPts.forEach((p) => waypoints.push([p[0], p[1]]));
         waypoints.push([b.lat, b.lon]);
       } else {
         const sea = global.SolomonSeaRoute?.buildSeaWaypoints?.(fromPt, [b.lat, b.lon]);

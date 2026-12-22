@@ -553,7 +553,9 @@
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
       const host = isTransportShip ? null : (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
-        && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips);
+        && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips
+        && (f.ships || []).filter((sh) => !sh.sunk)
+          .every((sh) => Boolean(shipApi.SHIP_CLASSES[sh.classKey]?.riverine) === Boolean(sc?.riverine)));
       if (host) host.ships.push(newShip);
       else {
         st.fleets.push(logi.cloneFleetDef({
@@ -1098,7 +1100,10 @@
     if (!dockyards.length && side !== 'UK') return;
 
 
-    const catalog = world.getAvailableBuildCatalog?.(strategicState, side) || [];
+    // 河川艦艇はAI運用（遡航・封鎖ミッション）が未実装のため建造対象から外す。
+    // 建造すると主力艦隊へ編入されて艦隊全体が停泊固定になる（2026-12-23監査）。
+    const catalog = (world.getAvailableBuildCatalog?.(strategicState, side) || [])
+      .filter((c) => !shipApi.SHIP_CLASSES[c.classKey]?.riverine);
     if (!catalog.length) return;
 
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
@@ -1880,12 +1885,15 @@
         && ships.some((sh) => !shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
     };
     const mainFleets = ownFleets.filter((f) => f.type !== 'TP' && f.type !== 'SS');
-    const tinyFleets = ownFleets.filter((f) => f.dockedBaseId && f.type !== 'TP' && f.type !== 'SS' && (f.ships || []).filter((s) => !s.sunk).length <= 2);
+    const tinyFleets = ownFleets.filter((f) => f.dockedBaseId && f.type !== 'TP' && f.type !== 'SS' && !f.aiInvasionTargetId
+      && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId)
+      && (f.ships || []).filter((s) => !s.sunk).length <= 2);
     tinyFleets.forEach((tf) => {
       // 統合済みで艦隊一覧から消えた艦隊を再度統合先にしない（小規模艦隊
       // 同士が互いに吸収し合い、両方とも一覧から消える事故の防止）
       if (!(strategicState.fleets || []).includes(tf)) return;
-      const host = mainFleets.find((mf) => mf.id !== tf.id && mf.dockedBaseId === tf.dockedBaseId
+      const host = mainFleets.find((mf) => mf.id !== tf.id && mf.dockedBaseId === tf.dockedBaseId && !mf.aiInvasionTargetId
+        && !(mf.ships || []).some((sh) => sh.pendingConvoyRouteId)
         && (strategicState.fleets || []).includes(mf)
         && (mf.ships || []).filter((s) => !s.sunk).length <= 10 && !mixesRiverineAndOcean(mf, tf));
       if (host) shipApi.mergeFleets?.(host, tf, strategicState);
@@ -1919,6 +1927,9 @@
         return true;
       }
       const turn = strategicState.currentTurn || 1;
+      if (!Number.isFinite(f.aiRiverineHomeRetryTurn) || f.aiRiverineHomeRetryTurn > turn + 60) {
+        delete f.aiRiverineHomeRetryTurn; // 異常値セーブで永久待機しない
+      }
       if ((f.aiRiverineHomeRetryTurn || 0) > turn) return false; // 再試行間隔中は待機
       for (const home of candidates) {
         if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) <= 30) {
@@ -1950,16 +1961,23 @@
       if (routeFleetIds.has(f.id)) return; // 定期・都度輸送船団は航路処理が運航する（二重指揮防止）
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!alive.length) return;
-      if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
-      if (f.waypoints?.length) return;
-
       // 河川艦艇を含む艦隊（純河川・混成とも）は通常出撃・護衛・迎撃・
-      // 哨戒・輸送移動に出さず帰投のみ（停泊中はその場で待機し、洋上に
-      // いる場合だけ計画経由で自軍港へ戻す。輸送船型の混成も同じ）
+      // 哨戒・輸送移動に出さず帰投のみ。waypoint保持・修理中・燃料0でも
+      // 帰投判定へ入れる（除外条件が先だと永久待機になる。2026-12-23監査）
       if (fleetHasRiverineShips(f)) {
         if (!f.dockedBaseId) sailHome(f);
+        else {
+          // 帰投先に停泊したら積載部隊・貨物を降ろす（侵攻中止後の残留防止）
+          const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId);
+          if (dockBase && (dockBase.owner === side || logi.isAlliedFaction?.(dockBase.owner, side))
+            && ((f.troopLoad || []).length || Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0))) {
+            logi.unloadFleetCargoToBase?.(f, dockBase, strategicState.currentTurn || 1);
+          }
+        }
         return;
       }
+      if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
+      if (f.waypoints?.length) return;
 
       // 損傷艦や弾薬・燃料低下時は最寄り味方軍港へ帰投して自動補給
       const needsResupply = (f.fuel || 0) < (f.maxFuel || 1000) * 0.42 || (f.ammoPct ?? 100) < 55;
@@ -2810,7 +2828,14 @@
     const needySmall = (strategicState.bases || []).filter((b) => b.owner === side
       && b.isPort !== false
       && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2 && !routeDestIds.has(b.id)
-      && aiFrontPortNeed(strategicState, b) > 320);
+      && aiFrontPortNeed(strategicState, b) > 320
+      // 到達不能な河川港（遡航区分外の船しかいない等）で予備削減・増強
+      // スキップを働かせない
+      && (!b.riverPort || [...waiting, ...atSea.map((f) => ({ fleetId: f.id }))].some((w) => {
+        const f = (strategicState.fleets || []).find((x) => x.id === w.fleetId);
+        return f && logi.canFleetDock(f, b).ok
+          && logi.planFleetRouteToBase?.(strategicState, f, b).ok;
+      })));
     const reserve = Math.max(1, (allyShipTp.option === 'transport'
       ? Math.max(1, (atWar ? 3 : 2) - Math.round(allyShipTp.mag))
       : (atWar ? 3 : 2)) - (needySmall.length ? 1 : 0)); // 侵攻・上陸用に残す輸送船
