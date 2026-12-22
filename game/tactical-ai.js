@@ -267,7 +267,7 @@
         const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
         const ammoLow = (f.ammoPct ?? 100) < 35;
         const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
-        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
+        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2 && !b.riverPort && b.isPort !== false && b.canLand !== false).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || aiBases[0] || null;
         const nearestExit = aiExitZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearBaseInfo = logi.findNearbyFriendlyBase?.(f, 15, battleState.bases);
 

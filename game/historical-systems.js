@@ -1906,6 +1906,7 @@ transitEnemyMax:0.35,transitEnemyMin:0.10,transitNeutral:0.6,
 sourceHomeland:1.0,sourceMajorPort:0.85,sourceFallback:0.8,
 replenishBase:0.45,replenishSens:0.55,isolatedRate:0.35};
 const seaBlockadeCache=new WeakMap();
+const seaBlockadeEdgeHashCache=new WeakMap(); // 辺構成ハッシュ（状態ごとに1回だけ計算）
 function blockadeNum(v){const n=Number(v);return Number.isFinite(n)?n:0;}
 function blockadeAirCount(b){return Object.values(b?.airUnits&&typeof b.airUnits==='object'?b.airUnits:{})
 .reduce((a,v)=>a+Math.max(0,blockadeNum(v)),0);}
@@ -1936,11 +1937,23 @@ const mix=(n)=>{sigHash=((sigHash*31)+(n|0))>>>0;};
 const mixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)mix(t.charCodeAt(i));mix(t.length);};
 enemies.forEach(mixStr);[...allySet].sort().forEach(mixStr);
 bases.forEach(b=>{mixStr(b.owner);mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
-mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));});
+mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
+mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);});
+// 辺の種別・via・接続も署名に含める（移行再適用や動的変更で古い封鎖結果を返さない）。
+// 辺構成は通常不変のため状態ごとに1回だけハッシュ化し、辺数が変わったら再計算する。
+{let edgeCount=0;bases.forEach(b=>{edgeCount+=(b.routes||[]).length+(b.landRoutes||[]).length;});
+const cachedEdge=seaBlockadeEdgeHashCache.get(state);
+if(cachedEdge&&cachedEdge.edgeCount===edgeCount&&cachedEdge.baseCount===bases.length)mix(cachedEdge.hash);
+else{let eh=0;const emix=(n)=>{eh=((eh*31)+(n|0))>>>0;};
+const emixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)emix(t.charCodeAt(i));emix(t.length);};
+bases.forEach(b=>{emixStr(b.id);
+(b.routes||[]).forEach(r=>{emixStr(r.to);emixStr(r.kind||'sea');emix(r.seaSegment?1:0);emix((r.waypoints||[]).length);});
+(b.landRoutes||[]).forEach(lr=>{emixStr(lr.to);emix(blockadeNum(lr.openedYear));});});
+seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount:bases.length,hash:eh});mix(eh);}}
 (Array.isArray(state.fleets)?state.fleets:[]).forEach(f=>{if(!f||f.dockedBaseId)return;
 mixStr(f.owner);mixStr(f.mission||'patrol');
 mix(Math.round(blockadeNum(f.lat)*2));mix(Math.round(blockadeNum(f.lon)*2));
-mix((f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob).length);});
+(f.ships||[]).filter(sh=>sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob).forEach(sh=>mixStr(sh.classKey));});
 (state.autoConvoys||[]).forEach(ac=>{if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);}});
 Object.values(state.historical?.railways||{}).forEach(r=>mix(Math.round(blockadeNum(r?.condition??100)/5)));
 const sig=sigHash;
@@ -1961,7 +1974,7 @@ if(!a||!b||a.id===b.id)return;
 const key=[a.id,b.id].sort().join('::')+'|'+kind;
 if(!edgeMap.has(key))edgeMap.set(key,{from:a.id,to:b.id,kind,...extra});};
 uniq.forEach(b=>{
-(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),r.kind||'sea',{via:r.waypoints||[]})); // 辺種別 sea/river/ferry（2026-12-22海路データ是正）
+(b.routes||[]).forEach(r=>addEdge(b,byId.get(r.to),r.kind||'sea',{via:r.waypoints||[],seaSegment:Boolean(r.seaSegment)})); // 辺種別 sea/river/ferry（2026-12-22海路データ是正）
 (b.landRoutes||[]).forEach(lr=>{
 if((lr.openedYear||0)>(state.eraYear||1935))return;
 addEdge(b,byId.get(lr.to),'land',{railwayId:lr.railwayId||null});});});
@@ -1987,7 +2000,9 @@ uniq.filter(b=>(blockadeNum(b.airbaseLv)>0||blockadeAirCount(b)>0)
 if(!airBuckets.has(k))airBuckets.set(k,[]);airBuckets.get(k).push(b);});
 const nearbyAirBases=(lat,lon)=>{const out=[];
 const la=Math.floor(lat/5),lo=Math.floor(((lon+540)%360)/5);
-for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+// 高緯度では300nmが経度5度セルを大きく超えるため、緯度に応じて経度方向の探索幅を広げる
+const lonSpan=Math.min(6,Math.max(1,Math.ceil(5/Math.max(0.25,Math.cos(lat*Math.PI/180)))));
+for(let i=-1;i<=1;i++)for(let j=-lonSpan;j<=lonSpan;j++){
 const cell=airBuckets.get((la+i)+':'+(((lo+j)%72+72)%72));if(cell)out.push(...cell);}
 return out;};
 edges.forEach(e=>{
@@ -2002,7 +2017,7 @@ let P=0,E=0;const causes=[];
 // 護衛は陸路には効かせない。
 const landCond=e.kind==='land'
 ?(e.railwayId?blockadeNum(state.historical?.railways?.[e.railwayId]?.condition??100):100):null;
-const pressureScale=(e.kind==='land'||e.kind==='river')?0.6:1; // 河川辺は陸路と同様に圧力を抑える
+const pressureScale=e.kind==='land'?0.6:e.kind==='river'?(e.seaSegment?0.85:0.6):1; // 河川辺は圧力を抑える。海峡区間を含む辺（ペカンバル—シンガポール）は海路寄り
 let midLat=(blockadeNum(a.lat)+blockadeNum(b.lat))/2;
 let midLon=(blockadeNum(a.lon)+blockadeNum(b.lon))/2;
 if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)midLon+=midLon<0?180:-180;
@@ -2027,7 +2042,7 @@ const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
 if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
 }else if(allySet.has(x.owner)){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
-if(e.kind==='sea'||e.kind==='ferry')fleetPressure.forEach(f=>{ // 河川辺へ洋上艦隊圧は効かせない
+if(e.kind==='sea'||e.kind==='ferry'||e.seaSegment)fleetPressure.forEach(f=>{ // 純河川辺へ洋上艦隊圧は効かせない（海峡区間を含む辺は効く）
 if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
 const d=blockadeDistNm(midLat,midLon,f.lat,f.lon);
 if(d>=bal.fleetNm)return;
@@ -2040,13 +2055,16 @@ const p=f.strength*mul*fade;
 if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
 }else if(allySet.has(f.owner)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
-if((e.kind==='sea'||e.kind==='ferry')&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
+if((e.kind==='sea'||e.kind==='ferry'||e.seaSegment)&&convoyEdges.has([e.from,e.to].sort().join('::')))E+=bal.convoyEscort;
 P*=pressureScale;E*=pressureScale;
 e.P=P;e.E=E;
 const pressurePass=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
 e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass,bal.floor,1);
+// アムール水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
+const frozen=e.kind==='river'&&midLat>=47&&[11,12,1,2,3,4].includes(state.eraMonth||1);
+if(frozen)e.pass=clamp(e.pass*0.4,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
-e.cause=causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
+e.cause=frozen?'アムール水系の結氷期':causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
 result.edges=edges.filter(e=>e.kind!=='land')
 .map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,P:e.P,E:e.E,cause:e.cause}));
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
@@ -2298,7 +2316,7 @@ if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.
 else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
 });
 if(side===(state.playerSide||'JP')&&(blockedAmmo+blockedFood)>=20&&(state.currentTurn%5===0||worstPlan)){
-logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。護衛艦隊・航空優勢・中継拠点の確保で改善できます。`);}
+logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${worstPlan?.bottleneck?.kind==='river'?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
@@ -3416,7 +3434,7 @@ if(def.from!==baseId&&def.to!==baseId)return fatal('対象路線がこの拠点�
 if((def.openedYear||0)>(state.eraYear||1935))return fatal('未開通路線は工事できません。');
 targetBase=(state.bases||[]).find(b=>b.id===(def.from===baseId?def.to:def.from));const rec=h.railways[railwayId]||{};
 if(kind==='double'&&(rec.kind!=='railway'||rec.doubleTrack))return fatal('複線化できる単線鉄道ではありません。');
-if(kind==='regauge'&&(rec.kind!=='railway'||!['metre','narrow'].includes(rec.gauge)))return fatal('改軌対象ではありません（広軌・標準軌は対象外）。');
+if(kind==='regauge'&&(rec.kind!=='railway'||!['metre','narrow','light'].includes(rec.gauge)))return fatal('改軌対象ではありません（広軌・標準軌は対象外）。');
 if(kind==='upgrade'&&(rec.kind!=='road'||/連絡船|水運/.test(def.name||'')))return fatal('鉄道化できる公路・連絡路ではありません。');}
 else{targetBase=(state.bases||[]).find(b=>b.id===target);def=NEW_LINE_CANDIDATES.find(c=>(c.from===baseId&&c.to===target)||(c.to===baseId&&c.from===target));
 if(!targetBase||!def)return fatal('新線候補ではありません。');
@@ -3450,7 +3468,7 @@ stock:{cement:Math.round(base.cement||0),iron:Math.round(base.iron||0),manpower:
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];
 const push=(c)=>{c.quote=railwayConstructionQuote(state,baseId,c.kind,c.railwayId||c.targetBaseId);out.push(c);};
 (base.landRoutes||[]).forEach(lr=>{const peer=(state.bases||[]).find(b=>b.id===lr.to);const friendlyPeer=peer&&(peer.owner===base.owner||peer.accessOwner===base.owner||isAlliedPair(base.owner,peer.owner,state));if(!friendlyPeer||(lr.openedYear||0)>(state.eraYear||1935))return;if((state.facilityQueue||[]).some(q=>q.kind==='railwayConstruction'&&q.railwayId===lr.railwayId))return;const rec=state.historical.railways[lr.railwayId]||{};if(rec.kind==='railway'&&!rec.doubleTrack)push({kind:'double',railwayId:lr.railwayId,targetBaseId:lr.to,label:`複線化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
-if(rec.kind==='railway'&&['metre','narrow'].includes(rec.gauge))push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
+if(rec.kind==='railway'&&['metre','narrow','light'].includes(rec.gauge))push({kind:'regauge',railwayId:lr.railwayId,targetBaseId:lr.to,label:`改軌: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});
 if(rec.kind==='road'&&!/連絡船|水運/.test(lr.name||''))push({kind:'upgrade',railwayId:lr.railwayId,targetBaseId:lr.to,label:`鉄道化: ${(state.bases||[]).find(b=>b.id===lr.to)?.short||lr.to}`});});
 NEW_LINE_CANDIDATES.filter(c=>!c.legacyOnly&&(c.from===baseId||c.to===baseId)).forEach(c=>{const peer=c.from===baseId?c.to:c.from;const peerBase=(state.bases||[]).find(b=>b.id===peer);
 // 相手拠点が敵所有の間は新線候補を出さない（自軍・同盟・使用権下のみ）
@@ -3476,7 +3494,7 @@ let rec=h.railways[job.railwayId];
 if(job.constructionKind==='newRoad'||job.constructionKind==='newRail'){const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId);if(!cand)return{ok:false};if(!h.customRailways.some(r=>r.id===job.railwayId))h.customRailways.push({id:job.railwayId,from:cand.from,to:cand.to,name:cand.name,kind:job.constructionKind==='newRail'?'railway':'road',chokepoint:cand.seaCrossing?'ferry':null,capacity:job.constructionKind==='newRail'?(cand.gauge==='metre'?358:550):160,openedYear:state.eraYear||1935,gauge:cand.gauge||'standard',doubleTrack:false,via:cand.via||[]});ensureRailways(state);rec=h.railways[job.railwayId];}
 else if(!rec)return{ok:false};
 else if(job.constructionKind==='double'){if(!rec.doubleTrack){rec.doubleTrack=true;rec.capacityMul=clamp((rec.capacityMul||1)*1.8,0.5,4);}}
-else if(job.constructionKind==='regauge'){if(rec.gauge!=='standard'){rec.gauge='standard';rec.capacityMul=clamp((rec.capacityMul||1)*1.4,0.5,4);}}
+else if(job.constructionKind==='regauge'){if(rec.gauge!=='standard'){const gaugeMul={metre:0.65,narrow:0.7,light:0.45}[rec.gauge]||0.65;rec.gauge='standard';rec.capacityMul=clamp((rec.capacityMul||1)*(0.9/gaugeMul),0.5,4);}} // 標準軌容量へ寄せる（狭軌改軌が標準軌幹線を上回る逆転を防ぐ）
 else if(job.constructionKind==='upgrade'){if(rec.kind==='railway'){ensureRailways(state);return{ok:true};}const cand=NEW_LINE_CANDIDATES.find(c=>`${c.from}|${c.to}`===job.railwayId||`${c.to}|${c.from}`===job.railwayId);rec.kind='railway';if(cand?.gauge)rec.gauge=cand.gauge;rec.capacityOverride=(cand?.gauge||rec.gauge)==='metre'?358:(cand?.gauge||rec.gauge)==='narrow'?385:550;rec.nameOverride=(allRailwayDefs(state).find(r=>r.id===job.railwayId)?.name||'').replace(/公路|連絡路|水運連絡/g,'鉄道');}
 ensureRailways(state);
 if(job.owner===playerSide)logs.push(`【鉄道工事完成】${job.label}が完成しました。`);

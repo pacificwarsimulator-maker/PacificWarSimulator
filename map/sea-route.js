@@ -544,7 +544,7 @@
     ['34.67,135.25','34.22,132.52',[[34.5,135.2],...SETO_WEST]],
     // 呉—宇部・呉—佐世保: 安芸灘→周防灘（→関門→玄界灘）
     ['34.22,132.52','33.95,131.25',[[34.05,132.35],[33.9,132.2],[33.7,132.05],[33.8,131.55]]],
-    ['34.22,132.52','33.16,129.72',[[34.05,132.35],[33.9,132.2],[33.7,132.05],[33.8,131.55],[33.95,131.1],[33.95,130.95],[33.9,130.85],[33.75,130.45],[33.45,129.95]]],
+    ['34.22,132.52','33.16,129.72',[[34.05,132.35],[33.9,132.2],[33.7,132.05],[33.8,131.55],[33.95,131.1],[33.95,130.95],[33.9,130.85],[34.05,130.65],[34.1,130.3],[34.0,130.0],[33.8,129.65],[33.45,129.3],[33.1,129.45]]],
     // 宇部—北九州: 周防灘→関門海峡
     ['33.95,131.25','33.88,130.82',[[33.95,131.1],[33.95,130.95],[33.9,130.85]]],
     // 木浦—釜山: 朝鮮南岸の島嶼間を沿岸航路で辿る（旧経路は西へ回る212nm）
@@ -663,5 +663,8 @@
     routePairCache.set(key,chosen.map(p=>p.slice()));
     return chosen;
   }
-  global.SolomonSeaRoute={isLand,segmentCrossesLand,buildSeaWaypoints,nearestSeaPoint};
+  global.SolomonSeaRoute={isLand,segmentCrossesLand,segmentLand,buildSeaWaypoints,nearestSeaPoint,
+    // 監査用: コリドー・アプローチ経由点列（スモークで陸上横断を機械検証する）
+    _auditCorridors:CORRIDORS.map(([x,y,via])=>({from:x,to:y,via:via.map(q=>q.slice())})),
+    _auditApproaches:Object.entries(PORT_APPROACH).map(([k,v])=>({at:k,via:(Array.isArray(v[0])?v:[v]).map(q=>q.slice())}))};
 })(typeof window!=='undefined'?window:globalThis);

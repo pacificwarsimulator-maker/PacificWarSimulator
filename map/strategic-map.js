@@ -793,7 +793,7 @@
       if (cached && cached.length === px.length) dists = cached.slice();
       else {
         // 頂点だけでなく区間全体をサンプリングする（監査2026-12-21: 頂点だけの判定では
-        // 区間の中ほどが陸地/海へ入り、海路438リンク中102件が新たに陸地を横切っていた）
+        // 区間の中ほどが陸地/海へ入り、海路リンク中102件が新たに陸地を横切っていた）
         const posAt = (i, d) => ({ x: px[i].x + normals[i].x * d, y: px[i].y + normals[i].y * d });
         for (let iter = 0; iter < 6; iter++) {
           let anyBad = false;
@@ -895,7 +895,7 @@
       if (opts.flow) drawFlowDots(ctx, cmds, strokeStyle, flowPhase, opts.flowArrows !== false);
       return true;
     };
-    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。シーレーン全438ペアの生成は
+    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。シーレーン全ペアの生成は
     // 合計約2.8秒かかるため、1フレーム10ms予算で漸進生成し、残りは再描画を予約する。
     // 貿易・船団など少数で重要なリンクは immediate で即時生成する。
     let seaGenStart = null;
@@ -2279,11 +2279,11 @@
         strokeRoute(mainCol, (dbl?1.9:1.35)*zoomW, cond<50?[5,3]:isFerry?[2,3]:[]);
         if (tieAlpha > 0.01 && cond >= 50 && !isFerry) {
           ctx.save(); ctx.globalAlpha *= tieAlpha;
-          // 枕木ティック間隔で軌間を分ける: 広軌は密で太く、狭軌・メートル軌は細かく
-          const tieDash = dbl ? [1.2, 5]
-            : gauge === 'broad' ? [1.6, 4.5] : gauge === 'metre' ? [1.0, 5.5]
-            : gauge === 'narrow' ? [0.9, 4.0] : [1.2, 7.5];
-          strokeRoute('rgba(254,243,199,0.5)', (dbl?2.8:gauge==='broad'?2.5:2.2)*zoomW, tieDash);
+          // 枕木ティックの長さ（太さ）で軌間を分ける: 広軌ほど長く、軽便軌ほど短い（間隔は共通）
+          const tieDash = dbl ? [1.2, 5] : [1.2, 6];
+          const tieW = dbl ? 2.8 : gauge === 'broad' ? 2.8 : gauge === 'standard' ? 2.4
+            : gauge === 'narrow' ? 2.0 : gauge === 'metre' ? 1.9 : gauge === 'light' ? 1.6 : 2.2;
+          strokeRoute('rgba(254,243,199,0.5)', tieW*zoomW, tieDash);
           ctx.restore();
         }
       });
@@ -2395,9 +2395,23 @@
 
     // 5. シーレーン＆自動輸送船団ルート
     // 補給レイヤーON時は海路辺を封鎖通過率で色分けする（緑=通る/黄/橙/赤=遮断）
-    const blockadeEdges = layers.supply
-      ? new Map((global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.edges || [])
-        .map((e) => [[e.from, e.to].sort().join('::'), e.pass])) : null;
+    // 補給レイヤーは自軍・同盟拠点への補給経路上の辺だけを色分けする。
+    // 全辺を色分けすると未索敵の敵艦隊圧・敵内部の遮断状況まで漏れる（2026-12-22監査）。
+    const blockadeEdges = (() => {
+      if (!layers.supply) return null;
+      const arrival = global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide);
+      if (!arrival) return null;
+      const friendlyIds = new Set(bases.filter((b) => b.owner === playerSide
+        || logi?.isAlliedFaction?.(b.owner, playerSide)).map((b) => b.id));
+      const pathKeys = new Set();
+      Object.entries(arrival.byBase || {}).forEach(([id, v]) => {
+        if (!friendlyIds.has(id) || !Array.isArray(v?.path)) return;
+        for (let i = 1; i < v.path.length; i++) pathKeys.add([v.path[i - 1], v.path[i]].sort().join('::'));
+      });
+      return new Map((arrival.edges || [])
+        .filter((e) => pathKeys.has([e.from, e.to].sort().join('::')))
+        .map((e) => [[e.from, e.to].sort().join('::'), e.pass]));
+    })();
     const drawnLines = new Set();
     // 陸路と並行する海路ペア（74ペア）は横ずれして鉄道・公路と重ならないようにする。
     // 量は定期輸送線の4pxより小さい2.5pxで、鉄道(0)—海路(2.5)—輸送線(4)の3層分離。
@@ -2420,13 +2434,14 @@
         : kind === 'ferry' ? 'rgba(125,211,252,0.55)'
         : routeTier === 1 ? 'rgba(92,178,242,0.34)' : routeTier === 2 ? 'rgba(84,154,214,0.24)' : 'rgba(84,154,214,0.18)');
       const width = blockadeCol ? (pass < 0.35 ? 2.0 : 1.5) : routeTier === 1 ? 1.3 : 0.9;
-      const dash = blockadeCol ? (pass < 0.6 ? [3, 3] : [])
-        : kind === 'river' ? [2, 3] : kind === 'ferry' ? [1.5, 2.5]
-        : routeTier === 1 ? [6, 4] : [3, 4];
+      const dash = kind === 'river' ? [2, 3] : kind === 'ferry' ? [1.5, 2.5]
+        : blockadeCol ? (pass < 0.6 ? [3, 3] : [])
+        : routeTier === 1 ? [6, 4] : [3, 4]; // 補給レイヤーでも河川・短距離航路の破線は維持する
       withAlpha(ctx, routeAlpha, () => {
         if (kind === 'river') {
           // 河川辺は河川ポリラインで描く（海路ウェイポイント生成はしない）
-          drawGeoPolyline([[b.lat, b.lon], ...(rt.waypoints || []), [dst.lat, dst.lon]], col, width, dash, {});
+          drawGeoPolyline([[b.lat, b.lon], ...(rt.waypoints || []), [dst.lat, dst.lon]], col, width, dash,
+            parallelKeys.has(key) ? { offsetPx: 2.5 } : {});
         } else {
           drawSeaLink(b, dst, col, width, dash, false,
             parallelKeys.has(key) ? { offsetPx: 2.5 } : {});
@@ -2451,14 +2466,17 @@
     let angle = null;
     const isLand = global.SolomonSeaRoute?.isLand;
     if (typeof isLand === 'function' && (b.landRoutes || []).length && !isLand(b.lat, b.lon)) {
-      outer:
-      for (let rad = 0.02; rad <= 0.3; rad += 0.02) {
+      const cosLat = Math.max(0.3, Math.cos(b.lat * Math.PI / 180));
+      for (let rad = 0.02; rad <= 0.3 && angle === null; rad += 0.02) {
+        const hits = [];
         for (let k = 0; k < 36; k++) {
           const t = k / 36 * Math.PI * 2;
-          if (isLand(b.lat + rad * Math.sin(t), b.lon + rad * Math.cos(t))) {
-            angle = Math.atan2(-Math.sin(t), Math.cos(t)); // 緯度上向き→画面y下向きへ反転
-            break outer;
-          }
+          if (isLand(b.lat + rad * Math.sin(t), b.lon + rad * Math.cos(t) / cosLat)) hits.push(t);
+        }
+        if (hits.length) {
+          // 当たった方位群の中央を陸側とする（走査順の偏りを避ける）
+          const mid = hits[Math.floor(hits.length / 2)];
+          angle = Math.atan2(-Math.sin(mid), Math.cos(mid)); // 緯度上向き→画面y下向きへ反転
         }
       }
     }

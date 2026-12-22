@@ -2121,6 +2121,7 @@
         return;
       }
       if (!isWar(target.owner)) { abortInvasion(strategicState, side, f, target, logs, '中止しました（停戦）'); return; }
+      if (target.canLand === false || target.riverPort) { abortInvasion(strategicState, side, f, target, logs, '中止しました（海上上陸不可の目標）'); return; }
       const troopsLeft = (f.troopLoad || []).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
       const beachheadMen = friendlyMenAt(target, side);
       // 橋頭堡が全滅したら残存部隊を各個に投入せず撤退する

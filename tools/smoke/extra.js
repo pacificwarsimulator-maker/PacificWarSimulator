@@ -1455,7 +1455,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === 'bafb54cfc1f9507e9f3a6f55a1bf62736b655e346c6e5f3e6ba4b43d282b5a86', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化）・数値0.001px丸め後の基準
+      hash === '738d9ac1f3ad80dc9dc1e6cd1541edad8178dcd41909df815893c044067bb730', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化）・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -5978,9 +5978,9 @@ try {
   }));
   const kindCount = { sea: 0, river: 0, ferry: 0 };
   edges.forEach((r) => { kindCount[r.kind || 'sea']++; });
-  check('海路是正: 辺446（sea418・river16・ferry12）で保存nmが焼き込み表と完全一致',
-    edges.size === 446 && kindCount.sea === 418 && kindCount.river === 16 && kindCount.ferry === 12
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 446
+  check('海路是正: 辺445（sea419・river16・ferry10）で保存nmが焼き込み表と完全一致',
+    edges.size === 445 && kindCount.sea === 419 && kindCount.river === 16 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 445
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
@@ -6001,7 +6001,7 @@ try {
   check('海路是正: 瀬戸内コリドーと朝鮮南岸で実経路長が是正される',
     edges.get('kobe|kure').nm >= 140 && edges.get('kobe|kure').nm <= 155
     && edges.get('busan|mokpo').nm >= 170 && edges.get('busan|mokpo').nm <= 195
-    && edges.get('kure|sasebo').nm >= 165 && edges.get('kure|sasebo').nm <= 190
+    && edges.get('kure|sasebo').nm >= 200 && edges.get('kure|sasebo').nm <= 245
     && edges.get('bangkok|rangoon').nm > 1500,
     JSON.stringify({ kobeKure: edges.get('kobe|kure').nm, mokpoBusan: edges.get('busan|mokpo').nm, kureSasebo: edges.get('kure|sasebo').nm }));
   const wpOf = (x, y) => globalThis.SolomonSeaRoute.buildSeaWaypoints(
@@ -6017,15 +6017,34 @@ try {
     && byId.get('calcutta').landRoutes.find((r) => r.to === 'madras')?.gauge === 'broad');
   // 旧セーブ移行: kind/nm を落とした routes と港Lv0ハバロフスクが現行定義へ寄る
   const saved = JSON.parse(api.exportStrategicSaveData(st));
-  saved.bases.forEach((b) => (b.routes || []).forEach((r) => { delete r.kind; r.nm = 1; r.waypoints = []; }));
+  // exportはroutesを保存しないため、旧形式セーブを模してroutesを注入してから壊す
+  saved.bases.forEach((b) => {
+    b.routes = JSON.parse(JSON.stringify(byId.get(b.id).routes || []));
+    b.routes.forEach((r) => { delete r.kind; delete r.seaSegment; r.nm = 1; r.waypoints = []; });
+  });
+  const dupBase = saved.bases.find((b) => b.id === 'pekanbaru');
+  dupBase.routes.push({ to: 'singapore', kind: 'sea', nm: 999, waypoints: [] }); // 重複辺（古いkind）
+  saved.bases.find((b) => b.id === 'osaka').routes.push({ to: 'maizuru', kind: 'sea', nm: 51, waypoints: [] }); // 削除辺の残存
   saved.bases.find((b) => b.id === 'khabarovsk').portLv = 0;
+  saved.fleets = saved.fleets || [];
+  saved.fleets.push({ id: 'audit_river_fleet', name: '監査艦隊', short: '監査', owner: 'JP', type: 'TP', dockedBaseId: 'pekanbaru', lat: 0, lon: 0, ships: [] });
+  saved.autoConvoys = saved.autoConvoys || [];
+  saved.autoConvoys.push({ id: 'audit_river_convoy', name: '監査航路', owner: 'JP', fromBaseId: 'pekanbaru', toBaseId: 'khabarovsk', active: true, suspended: false, fleetId: 'audit_river_fleet', shipNames: [], outboundResources: ['ammo'], returnResources: [] });
   const restored = api.importStrategicSaveData(JSON.stringify(saved));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
   check('海路是正: 旧セーブのroutes種別・nm・河川viaとハバロフスク港Lvが移行で是正される',
     rById.get('khabarovsk').portLv === 1 && rById.get('khabarovsk').riverPort === true
     && rById.get('jiujiang').routes.every((r) => r.kind === 'river' && r.nm > 50)
     && rById.get('kobe').routes.find((r) => r.to === 'kure')?.nm === edges.get('kobe|kure').nm
-    && !rById.get('osaka').routes.some((r) => r.to === 'maizuru'));
+    && !rById.get('osaka').routes.some((r) => r.to === 'maizuru')
+    && rById.get('pekanbaru').routes.filter((r) => r.to === 'singapore').length === 1
+    && rById.get('pekanbaru').routes.find((r) => r.to === 'singapore')?.seaSegment === true
+    && restored.fleets.find((f) => f.id === 'audit_river_fleet')?.dockedBaseId === 'singapore'
+    && restored.autoConvoys.find((ac) => ac.id === 'audit_river_convoy')?.fromBaseId === 'singapore'
+    && restored.autoConvoys.find((ac) => ac.id === 'audit_river_convoy')?.toBaseId === 'vladivostok',
+    JSON.stringify({ khab: rById.get('khabarovsk').portLv, pek: rById.get('pekanbaru').routes,
+      fleet: restored.fleets.find((f) => f.id === 'audit_river_fleet')?.dockedBaseId,
+      convoy: restored.autoConvoys.find((ac) => ac.id === 'audit_river_convoy') }));
   // 封鎖グラフへ河川辺・連絡船辺が種別付きで参加する
   const hist = globalThis.SolomonHistorical;
   hist.ensureHistoricalSystems(st);
@@ -6036,10 +6055,45 @@ try {
     if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
   }
   const arrival = hist.seaSupplyArrival(st, 'JP');
-  check('海路是正: 封鎖グラフに河川辺16・連絡船辺12が種別付きで参加する',
+  check('海路是正: 封鎖グラフに河川辺16・短距離航路辺10が種別付きで参加する',
     arrival.edges.filter((e) => e.kind === 'river').length === 16
-    && arrival.edges.filter((e) => e.kind === 'ferry').length === 12
+    && arrival.edges.filter((e) => e.kind === 'ferry').length === 10
     && arrival.edges.every((e) => e.pass >= 0.05 && e.pass <= 1));
+  // 監査追加: コリドー・アプローチ経由点列が陸上を横断しない（オークランドは海岸線ポリゴン残課題で除外）
+  const sr = globalThis.SolomonSeaRoute;
+  const corridorBad = (sr._auditCorridors || []).filter((c) => {
+    const pts = c.via;
+    // 経由点自体は海面上。区間は小島かすめ（最大連続陸上0.08度未満）まで許容し、
+    // 九州横断級（旧呉—佐世保は連続23nm）の陸上横断を検出する
+    return pts.some((p) => sr.isLand(p[0], p[1]))
+      || pts.some((p, i) => i > 0 && sr.segmentLand(pts[i - 1], p).maxRun >= 0.08);
+  });
+  check('海路監査: コリドー経由点列は全区間海面上（呉—佐世保の九州横断を是正）',
+    corridorBad.length === 0, JSON.stringify(corridorBad.map((c) => c.from + '>' + c.to)));
+  check('海路監査: 軌間（同蒲線762mm軽便軌・スマトラ狭軌・咸鏡線は1935年開通済み）',
+    byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.gauge === 'light'
+    && byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.openedYear === 1939
+    && byId.get('medan').landRoutes.find((r) => r.to === 'pekanbaru')?.gauge === 'narrow'
+    && (byId.get('konan').landRoutes.find((r) => r.to === 'seishin')?.openedYear || 0) === 0
+    && !byId.get('andong').routes.some((r) => r.to === 'sinuiju')
+    && byId.get('bougainville').routes.find((r) => r.to === 'buin')?.kind === 'sea');
+  // アムール結氷期は河川辺通過率が落ちる
+  const stWinter = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stWinter);
+  stWinter.eraYear = 1943;
+  for (const o of ['US', 'UK', 'AU', 'NL', 'SU']) {
+    const k = ['JP', o].sort().join('-');
+    if (stWinter.historical.diplomacyPairs[k]) { stWinter.historical.diplomacyPairs[k].war = true; stWinter.historical.diplomacyPairs[k].alignment = 'hostile'; }
+  }
+  stWinter.eraMonth = 8;
+  const summerPass = hist.seaSupplyArrival(stWinter, 'JP').edges
+    .find((x) => [x.from, x.to].sort().join('|') === 'blagoveshchensk|khabarovsk')?.pass;
+  stWinter.eraMonth = 1;
+  const winterEdge = hist.seaSupplyArrival(stWinter, 'JP').edges
+    .find((x) => [x.from, x.to].sort().join('|') === 'blagoveshchensk|khabarovsk');
+  check('海路監査: アムール水系河川辺は結氷期に通過率が落ち主因に結氷が出る',
+    winterEdge && winterEdge.pass < summerPass && /結氷/.test(winterEdge.cause || ''),
+    JSON.stringify({ summerPass, winterPass: winterEdge?.pass, cause: winterEdge?.cause }));
 } catch (e) { check('海路データ是正回帰', false, e.stack); }
 
 };

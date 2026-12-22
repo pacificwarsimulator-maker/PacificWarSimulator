@@ -2701,7 +2701,7 @@ try {
     && pairSet.has('sapporo|hakodate') && pairSet.has('andong|benxi') && pairSet.has('benxi|mukden'));
   check('本土朝鮮満州監査: 鉄道開通年・種別・容量・軌間が史実寄り',
     railById.get('pyongyang|wonsan')?.openedYear === 1941
-    && railById.get('konan|seishin')?.openedYear === 1941
+    && (railById.get('konan|seishin')?.openedYear || 0) === 0
     && railById.get('jinzhou|fuxin')?.openedYear === 1938
     && railById.get('siping|tonghua')?.openedYear === 1938
     && railById.get('botanko|jixi')?.openedYear === 1937
@@ -4958,8 +4958,8 @@ try {
     && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
   check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
     pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
-  check('地図整理: 拠点331・海路446ペア（河川辺追加・回航辺削除後）で旧セーブ往復がv3のまま成立する',
-    st.bases.length === 331 && pairSet.size === 446
+  check('地図整理: 拠点331・海路445ペア（河川辺追加・回航辺削除後）で旧セーブ往復がv3のまま成立する',
+    st.bases.length === 331 && pairSet.size === 445
     && restored.bases.length === 331 && restored.saveFormatVersion === 3,
     `bases=${st.bases.length} pairs=${pairSet.size}`);
 } catch (e) { check('残りゲート4クラスタ地図整理回帰', false, e.stack); }

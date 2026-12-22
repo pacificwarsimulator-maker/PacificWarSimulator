@@ -514,7 +514,7 @@
     ['mukden', 'siping', '満鉄連京線（奉天—四平街）'], ['siping', 'hsinking', '満鉄連京線（四平街—新京）'], ['hsinking', 'harbin', '京哈線（新京—ハルビン）'], 
     ['harbin', 'botanko', '浜綏線（ハルビン—牡丹江）'], ['harbin', 'tsitsihar', '浜洲線（ハルビン—チチハル）'], ['busan', 'daegu', '京釜線（釜山—大邱）'], ['daegu', 'daejeon', '京釜線（大邱—大田）'], ['daejeon', 'keijo', '京釜線（大田—京城）'],
     ['keijo', 'pyongyang', '京義線（京城—平壌）'], ['pyongyang', 'sinuiju', '京義線（平壌—新義州）'], ['sinuiju', 'andong', '鴨緑江橋梁連絡（新義州—安東）'], ['andong', 'benxi', '安奉線（安東—本渓湖）'], ['keijo', 'wonsan', '京元線（京城—元山）'], ['wonsan', 'hamhung', '咸鏡線（元山—咸興）'], ['hamhung', 'konan', '咸鏡線（咸興—興南）'],
-    ['konan', 'seishin', '咸鏡線（興南—羅南—清津、1941年開通）'], ['seishin', 'yanji', '京図線（清津—図們—延吉）'], 
+    ['konan', 'seishin', '咸鏡線（興南—羅南—清津）'], ['seishin', 'yanji', '京図線（清津—図們—延吉）'], 
     
      ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
     ['mukden', 'jinzhou', '奉山線（奉天—錦州）'], ['jinzhou', 'shanhaiguan', '奉山線（錦州—山海関）'],
@@ -525,7 +525,7 @@
     ['tianjin', 'jinan', '津浦線（天津—済南）'], ['jinan', 'xuzhou', '津浦線（済南—徐州）'], ['jinan', 'qingdao', '膠済線（済南—青島）'],
     ['beiping', 'shijiazhuang', '平漢線北段（北平—石家荘）'], ['shijiazhuang', 'taiyuan', '正太線（石家荘—太原）'], ['shijiazhuang', 'zhengzhou', '平漢線（石家荘—鄭州）'],
     ['zhengzhou', 'luoyang', '隴海線（鄭州—洛陽）'], ['luoyang', 'xian', '隴海線西段（洛陽—西安）'],
-    ['zhengzhou', 'wuhan', '平漢線南段（鄭州—武漢）'], ['datong', 'taiyuan', '同蒲線（大同—太原、1937年開通）'],
+    ['zhengzhou', 'wuhan', '平漢線南段（鄭州—武漢）'], ['datong', 'taiyuan', '同蒲線（大同—太原、1939年開通）'],
     ['chengdu', 'chongqing', '成渝公路（成都—重慶）'], ['chengdu', 'kunming', '川滇公路（成都—昆明）'], ['guiyang', 'chongqing', '川黔公路（貴陽—重慶）'],
     ['guiyang', 'kunming', '滇黔公路（貴陽—昆明）'], ['guilin', 'liuzhou', '湘桂線（桂林—柳州、1939年開通）'],
     ['liuzhou', 'nanning', '桂南公路（柳州—南寧）'], ['liuzhou', 'guiyang', '黔桂公路（柳州—貴陽）'],
@@ -688,10 +688,11 @@
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
   // 軌間係数: 広軌が大容量、メートル軌・狭軌は小容量（改軌で標準軌容量へ寄る）
-  const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7 };
+  const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7, light: 0.45 }; // light=762mm級軽便軌（同蒲線）
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => {
-    const gauge = /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
-      : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|同蒲|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道|ジャワ縦貫|南ジャワ線|ルソン/.test(name) ? 'narrow' // ジャワ・ルソンは1067mm狭軌（2026-12-22軌間監査でメートル軌から是正）
+    const gauge = /同蒲/.test(name) ? 'light' // 同蒲線は762mm軽便級（1067mm狭軌ではない。2026-12-22監査）
+      : /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
+      : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道|ジャワ縦貫|南ジャワ線|ルソン|スマトラ縦貫/.test(name) ? 'narrow' // スマトラの鉄道も1067mm（鉄道化時にメートル軌で完成しないよう是正） // ジャワ・ルソンは1067mm狭軌（2026-12-22軌間監査でメートル軌から是正）
       : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
     const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
     const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
@@ -729,11 +730,11 @@
   // 回航辺の削除基準: 経路長/直線が4倍超で陸路並行があり、直線20nm以上
   // （連絡船級の微小直線は除く）。該当は大阪—舞鶴のみで陸路へ一本化した。
   // 武漢—重慶直行とメダン—ペカンバル直行は河川辺の連鎖へ置換して削除した。
-  const SEA_ROUTE_DELETED = new Set(['maizuru|osaka', 'chongqing|wuhan', 'medan|pekanbaru']);
+  const SEA_ROUTE_DELETED = new Set(['maizuru|osaka', 'chongqing|wuhan', 'medan|pekanbaru', 'andong|sinuiju']); // 安東—新義州は鴨緑江橋梁（陸路）であり海路辺ではない（2026-12-22監査）
   const SEA_ROUTE_FERRY = new Set([
     'tokyo|yokosuka', 'hiroshima|kure', 'kobe|osaka', 'moji|ube', 'kitakyushu|moji',
     'aomori|ominato', 'hakodate|muroran', 'rajin|seishin', 'andong|sinuiju',
-    'aomori|hakodate', 'kumamoto|nagasaki', 'bougainville|buin'
+    'aomori|hakodate', 'kumamoto|nagasaki' // ブーゲンビル—ブインは同一島内の沿岸航路で連絡船ではないため sea（2026-12-22監査）
   ]);
   // 河川辺: [from, to, via]。via は geo-data.js の河川流路から該当区間を写したもの。
   // 海路辺ゼロだった河川港9港（九江・襄陽・佳木斯・ブラゴヴェシチェンスク・黒河・
@@ -751,7 +752,7 @@
     // イラワジ川・チンドウィン川
     ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]]],
     ['yenangyaung', 'mandalay', [[21.33, 95.08]]],
-    ['mandalay', 'kalewa', [[21.45, 95.18], [22.11, 95.13], [23.25, 94.95]]],
+    ['mandalay', 'kalewa', [[21.45, 95.18], [22.11, 95.13], [22.9, 94.55]]], // 末点がカレワ東方へ外れて陸上を斜行していたためチンドウィン川沿いへ是正
     // アムール川・松花江
     ['heihe', 'blagoveshchensk', []],
     ['blagoveshchensk', 'khabarovsk', [[48.87, 130.38], [47.65, 132.55], [48.36, 134.30]]],
@@ -759,13 +760,17 @@
     ['komsomolsk', 'khabarovsk', [[49.55, 136.65]]],
     ['komsomolsk', 'nikolaevsk', [[52.05, 138.85], [53.14, 140.73]]],
     // シアク川（ペカンバルは河川港。河口からマラッカ海峡経由でシンガポールへ）
-    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]]]
+    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]], true] // 第4要素=海峡区間を含む（seaSegment。封鎖で洋上艦隊圧・護衛が効く）
   ];
   const seaRouteKeyOf = (a, b) => [a, b].sort().join('|');
   const riverRouteViaOf = (a, b) => {
     const e = RIVER_ROUTE_EDGES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
     if (!e) return null;
     return e[0] === a ? e[2].map((p) => p.slice()) : e[2].slice().reverse().map((p) => p.slice());
+  };
+  const riverRouteSeaSegmentOf = (a, b) => {
+    const e = RIVER_ROUTE_EDGES.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    return Boolean(e && e[3]);
   };
   const seaRouteKindOf = (a, b) => {
     const key = seaRouteKeyOf(a, b);
@@ -1909,7 +1914,7 @@
           // nm は実経路長の焼き込み表（data/sea-route-nm.js）。表に無い辺は直線距離へ
           // フォールバックする（表の再生成漏れをスモークで検出する）
           const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(id, toId)];
-          return { to: toId, kind, waypoints: kind === 'river' ? (riverRouteViaOf(id, toId) || []) : [],
+          return { to: toId, kind, seaSegment: kind === 'river' ? riverRouteSeaSegmentOf(id, toId) : false, waypoints: kind === 'river' ? (riverRouteViaOf(id, toId) || []) : [],
             nm: typeof baked === 'number' ? baked : (d && logi?.calcNauticalMiles) ? Math.round(logi.calcNauticalMiles(lat, lon, d[4], d[5])) : 600 };
         }),
         landRoutes
@@ -1925,7 +1930,7 @@
     createdBases.forEach((b) => (b.routes || []).forEach((r) => {
       const peer = byId.get(r.to);
       if (peer && !peer.routes.some((x) => x.to === b.id)) {
-        peer.routes.push({ to: b.id, kind: r.kind || 'sea',
+        peer.routes.push({ to: b.id, kind: r.kind || 'sea', seaSegment: Boolean(r.seaSegment),
           waypoints: r.kind === 'river' ? (riverRouteViaOf(peer.id, b.id) || []) : [], nm: r.nm });
       }
     }));
@@ -1936,8 +1941,8 @@
       const baked = global.SolomonSeaRouteNm?.[seaRouteKeyOf(x, y)];
       const nm = typeof baked === 'number' ? baked
         : (logi?.calcNauticalMiles ? Math.round(logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon)) : 600);
-      if (!a.routes.some((r) => r.to === y)) a.routes.push({ to: y, kind: 'river', waypoints: riverRouteViaOf(x, y) || [], nm });
-      if (!b.routes.some((r) => r.to === x)) b.routes.push({ to: x, kind: 'river', waypoints: riverRouteViaOf(y, x) || [], nm });
+      if (!a.routes.some((r) => r.to === y)) a.routes.push({ to: y, kind: 'river', seaSegment: riverRouteSeaSegmentOf(x, y), waypoints: riverRouteViaOf(x, y) || [], nm });
+      if (!b.routes.some((r) => r.to === x)) b.routes.push({ to: x, kind: 'river', seaSegment: riverRouteSeaSegmentOf(y, x), waypoints: riverRouteViaOf(y, x) || [], nm });
     });
     return createdBases;
   }

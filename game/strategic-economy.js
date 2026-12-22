@@ -187,8 +187,9 @@
         });
         if (!Array.isArray(b.routes)) b.routes = [];
         const freshSea = new Set(ref.routes.map((rt) => rt.to));
-        b.routes = b.routes.filter((rt) => freshSea.has(rt.to));
-        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: [...(rt.waypoints || [])] }); else Object.assign(existing, { nm: rt.nm, kind: rt.kind || 'sea', waypoints: (rt.waypoints || []).map((w) => [...w]) }); });
+        const seenSea = new Set();
+        b.routes = b.routes.filter((rt) => freshSea.has(rt.to) && !seenSea.has(rt.to) && seenSea.add(rt.to)); // 重複辺は古いkindの並行辺として残るため除去
+        ref.routes.forEach((rt) => { const existing = b.routes.find((x) => x.to === rt.to); if (!existing) b.routes.push({ ...rt, waypoints: (rt.waypoints || []).map((w) => [...w]) }); else Object.assign(existing, { nm: rt.nm, kind: rt.kind || 'sea', seaSegment: Boolean(rt.seaSegment), waypoints: (rt.waypoints || []).map((w) => [...w]) }); });
         if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur', 'tangshan', 'yumen', 'baoshan', 'hanzhong', 'alice_springs'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2;
         if (b.id === 'khabarovsk' && (b.portLv || 0) < 1) b.portLv = 1; // アムール川河川港化（2026-12-22） // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
@@ -456,6 +457,20 @@
       (st.autoConvoys || []).forEach((ac) => { if (ac.fromBaseId === 'beiping') ac.fromBaseId = 'tianjin'; if (ac.toBaseId === 'beiping') ac.toBaseId = 'tianjin'; });
       (st.fleets || []).forEach((f) => { if (f.dockedBaseId === 'beiping') { f.dockedBaseId = 'tianjin'; const b = freshMap.get('tianjin'); if (b) { f.lat = b.lat; f.lon = b.lon; } } });
     }
+    // 河川港化（ペカンバル・ハバロフスク）: 旧セーブの停泊艦隊・定期輸送端点を外港へ付け替える。
+    // 付け替えないと定期輸送が無言で永久停止し、停泊艦隊が河川港に残る（2026-12-22監査）。
+    [['pekanbaru', 'singapore'], ['khabarovsk', 'vladivostok']].forEach(([riverId, seaId]) => {
+      const seaBase = st.bases.find((x) => x.id === seaId);
+      if (!seaBase) return;
+      (st.autoConvoys || []).forEach((ac) => {
+        if (ac.fromBaseId === riverId) ac.fromBaseId = seaId;
+        if (ac.toBaseId === riverId) ac.toBaseId = seaId;
+        if (ac.fromBaseId === ac.toBaseId) { ac.active = false; ac.suspended = true; } // 両端が同一港になった航路は停止
+      });
+      (st.fleets || []).forEach((f) => {
+        if (f.dockedBaseId === riverId) { f.dockedBaseId = seaId; f.lat = seaBase.lat; f.lon = seaBase.lon; }
+      });
+    });
     // 仏印分割: 自動船団の端点を内陸・河川港から外港へ付け替える（旧セーブのみ）
     (st.autoConvoys || []).forEach((ac) => {
       if (!existingIds.has('haiphong')) { if (ac.fromBaseId === 'hanoi') ac.fromBaseId = 'haiphong'; if (ac.toBaseId === 'hanoi') ac.toBaseId = 'haiphong'; }

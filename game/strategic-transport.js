@@ -1102,6 +1102,10 @@
     const route = (strategicState.autoConvoys || []).find((ac) => ac.id === params.routeId && (ac.active || ac.suspended));
     if (!route) return { ok: false, reason: '配備先の航路が見つかりません。' };
     if (route.owner !== source.owner) return { ok: false, reason: '他陣営の航路へは配備できません。' };
+    const routeEnds = [route.fromBaseId, route.toBaseId].map((id) => (strategicState.bases || []).find((b) => b.id === id));
+    if (routeEnds.some((b) => !b || b.riverPort || b.isPort === false || (b.portLv || 0) <= 0)) {
+      return { ok: false, reason: '寄港地が河川港・内陸化したため運航できない航路です。航路を閉鎖して新規航路を作ってください。' };
+    }
     if (route.fleetId === source.id) return { ok: false, reason: 'すでにその航路の船団に配備されています。' };
     const target = (strategicState.fleets || []).find((f) => f.id === route.fleetId);
     if (!target) return { ok: false, reason: '配備先船団が見つかりません。' };
