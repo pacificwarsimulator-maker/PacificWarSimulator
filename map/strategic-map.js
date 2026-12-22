@@ -478,7 +478,7 @@
       p += Math.min(14, (b.portLv || 0) * 1.6 + (b.airbaseLv || 0) * 1.4);
       p += Math.min(10, Math.log10(Math.max(1, b.population || 0)) * 1.6);
     }
-    if (b.isDockyard) p += 6;
+    if (global.SolomonLogistics?.isDockyardKnownTo?.(b, playerSide)) p += 6; // 未判明の敵工廠は優先度でも漏らさない
     // LOD段階ごとの再配分（第3段階）: 地域ではtier2、詳細ではtier3のラベル確保を少し優先する
     const stage = lodStage(view.scale);
     if (stage >= 3 && (b.tier || 2) === 2) p += 8;
@@ -2000,34 +2000,86 @@
       // 勢力計算を先行させ、無勢力ゾーンでは場の構築自体を走らせない。
       // 海ゾーンは海クリップ、内陸戦区は例外として別レイヤー。ラベルはクリップ外で描く。
       const seaEntries = [], inlandEntries = [];
+      // 情報公開範囲（2026-12-22）: 敵入力は索敵・偵察で確認した推定のみ。
+      // 現在接触中は精度に応じた推定隻数、接触喪失後は最終確認位置×鮮度重み、
+      // 敵飛行場は拠点偵察の概算×鮮度重み。未索敵の敵艦隊・飛行場規模は集計に入れない。
+      const curTurn = state?.currentTurn || 1;
+      const friendlyOwner = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
+      const warOwner = (owner) => Boolean(logi?.areFactionsAtWar?.(owner, playerSide, eraYear, eraMonth));
+      const reconSrc = [];
+      bases.forEach((b) => { if (friendlyOwner(b.owner)) reconSrc.push({ lat: b.lat, lon: b.lon, airbaseLv: b.airbaseLv || 1, kind: 'base' }); });
+      allFleets.forEach((f) => { if (friendlyOwner(f.owner) && (f.ships || []).some((sh) => !sh.sunk)) reconSrc.push({ lat: f.lat, lon: f.lon, kind: 'fleet' }); });
+      const coveredAt = (lat, lon, war) => reconSrc.some((src) => logi.calcNauticalMiles(src.lat, src.lon, lat, lon)
+        <= (src.kind === 'base' ? Math.max(RECON_RANGE.baseMin, src.airbaseLv * (war ? RECON_RANGE.baseBonusWar : RECON_RANGE.baseBonusPeace))
+          : (war ? RECON_RANGE.fleetWar : RECON_RANGE.fleetPeace)));
+      const approxCount = (n) => n <= 2 ? 3 : Math.max(5, Math.round(n / 5) * 5);
+      // 接触喪失中の敵艦隊は最終確認位置が属する海域へ鮮度重み付きで計上する
+      const ghostByZone = new Map();
+      allFleets.forEach((f) => {
+        if (friendlyOwner(f.owner) || !warOwner(f.owner) || f.dockedBaseId) return;
+        if (seaFleets.some((vf) => vf.id === f.id)) return; // 現在接触中は下で推定計上
+        const intel = f.intel?.[playerSide];
+        if (!intel?.everSpotted || typeof intel.lastLat !== 'number') return;
+        const age = logi.intelAgeTurns ? logi.intelAgeTurns(intel.lastTurn, curTurn) : Math.max(0, curTurn - (intel.lastTurn || curTurn));
+        const weight = logi.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 0;
+        if (weight <= 0) return;
+        let bestZone = null, bestDist = Infinity;
+        zones.forEach((z) => {
+          const d = logi.calcNauticalMiles(intel.lastLat, intel.lastLon, z.lat, z.lon);
+          if (d <= (z.radiusNm || 0) * 1.2 && d < bestDist) { bestDist = d; bestZone = z; }
+        });
+        if (!bestZone) return;
+        const est = intel.estimatedCount > 0 ? intel.estimatedCount : approxCount((f.ships || []).filter((sh) => !sh.sunk).length);
+        const cur = ghostByZone.get(bestZone.id) || { power: 0, age: Infinity };
+        cur.power += est * weight; cur.age = Math.min(cur.age, age);
+        ghostByZone.set(bestZone.id, cur);
+      });
       zones.forEach((z) => {
         const p = geoToPixel(z.lat, z.lon, w, h);
         const r = Math.max(14, z.radiusNm * pxPerNmLayer);
-        // 画面外海域も署名に含める（パン/ピンチで署名が変わって場を作り直さないため。
-        // 場への加算側で画面外の源は切り捨てられる）
-        let friend = 0, enemy = 0;
+        let friend = 0, enemy = 0, enemyAge = Infinity, currentContact = false;
         seaFleets.filter((f) => f.strategicZoneId === z.id).forEach((f) => {
-          const power = (f.ships || []).filter((sh) => !sh.sunk).length;
-          if (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)) friend += power;
-          else if (logi?.areFactionsAtWar?.(f.owner, playerSide, eraYear, eraMonth)) enemy += power;
+          const alive = (f.ships || []).filter((sh) => !sh.sunk).length;
+          if (friendlyOwner(f.owner)) friend += alive;
+          else if (warOwner(f.owner)) {
+            const rq = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
+            const est = f.intel?.[playerSide]?.estimatedCount;
+            enemy += rq >= 3 ? alive : rq === 2 ? (est > 0 ? est : approxCount(alive)) : 4;
+            currentContact = true; enemyAge = 0;
+          }
         });
-        bases.filter((b) => b.zoneId === z.id && (b.airbaseLv || 0) > 0).forEach((b) => {
-          if (b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide)) friend += (b.airbaseLv || 0) * 1.5;
-          else if (logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth)) enemy += (b.airbaseLv || 0) * 1.5;
+        const ghost = ghostByZone.get(z.id);
+        if (ghost) { enemy += ghost.power; enemyAge = Math.min(enemyAge, ghost.age); }
+        bases.filter((b) => b.zoneId === z.id).forEach((b) => {
+          if (friendlyOwner(b.owner)) { if ((b.airbaseLv || 0) > 0) friend += (b.airbaseLv || 0) * 1.5; return; }
+          if (!warOwner(b.owner)) return;
+          const snap = b.intel?.[playerSide];
+          if (!snap?.everInspected || snap.estAirbaseLv == null) return;
+          const age = logi.intelAgeTurns ? logi.intelAgeTurns(snap.lastTurn, curTurn) : Math.max(0, curTurn - (snap.lastTurn || curTurn));
+          const weight = logi.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 0;
+          if (weight <= 0) return;
+          enemy += snap.estAirbaseLv * 1.5 * weight;
+          enemyAge = Math.min(enemyAge, age);
         });
+        const covered = coveredAt(z.lat, z.lon, true);
         if (!friend && !enemy) return;
         const ratio = friend / Math.max(1, friend + enemy);
-        const entry = { z, p, r, ratio, inland: INLAND_ZONE_IDS.has(z.id) };
+        // 確信度: 現在接触・索敵圏内は1、古い情報は鮮度重み、覆えていない海域は薄く「情報不足」
+        const confidence = currentContact || covered ? 1
+          : enemy > 0 ? Math.max(0.25, logi.intelFreshnessWeight ? logi.intelFreshnessWeight(enemyAge) : 0.25)
+          : 0.35;
+        const infoUnknown = !covered && !currentContact && enemy <= 0;
+        const entry = { z, p, r, ratio, inland: INLAND_ZONE_IDS.has(z.id), confidence, infoUnknown, enemyAge, covered };
         (entry.inland ? inlandEntries : seaEntries).push(entry);
       });
       const seaField = (entries, key, clipFn) => {
         if (!entries.length) return;
-        const sources = entries.map(({ z, p, r, ratio, inland }) => {
-          const mul = inland ? 0.45 : 1;
+        const sources = entries.map(({ z, p, r, ratio, inland, confidence }) => {
+          const mul = (inland ? 0.45 : 1) * (confidence ?? 1);
           return { x: p.x, y: p.y, lat: z.lat, r: r * 1.08, w: [(ratio - 0.5) * 2 * mul, mul] };
         });
         const sig = [playerSide,
-          entries.map((e) => `${e.z.id}:${e.ratio.toFixed(3)}:${e.z.lat},${e.z.lon},${e.z.radiusNm || ''}`).join(',')].join('|'); // 比率・座標の変化でのみ作り直す
+          entries.map((e) => `${e.z.id}:${e.ratio.toFixed(3)}:${(e.confidence ?? 1).toFixed(2)}:${e.z.lat},${e.z.lon},${e.z.radiusNm || ''}`).join(',')].join('|'); // 比率・座標の変化でのみ作り直す
         drawFieldLayer(env, key, sig, (gw, gh, cell) => {
           const [signedF, weightF] = accumulateField(sources, 2, gw, gh, cell);
           const signed = new Float32Array(gw * gh);
@@ -2046,9 +2098,9 @@
             segments: contourSegments(signed, gw, gh, 0, weightF, 0.12, null, cell) }] };
         }, () => {
           ctx.save(); if (clipFn) clipFn();
-          entries.forEach(({ p, r, ratio, inland }) => {
+          entries.forEach(({ p, r, ratio, inland, confidence }) => {
             const rgb = ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
-            const alpha = (0.08 + Math.abs(ratio - 0.5) * 0.35) * (inland ? 0.45 : 1);
+            const alpha = (0.08 + Math.abs(ratio - 0.5) * 0.35) * (inland ? 0.45 : 1) * (confidence ?? 1);
             ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(${rgb.join(',')},${alpha.toFixed(2)})`; ctx.fill();
             ctx.strokeStyle = `rgba(${rgb.join(',')},0.55)`; ctx.lineWidth = 1.1; ctx.setLineDash([7, 4]); ctx.stroke(); ctx.setLineDash([]);
@@ -2058,16 +2110,39 @@
       };
       seaField(seaEntries, 'seaControl', () => clipToSea(ctx, w, h));
       seaField(inlandEntries, 'seaControlInland', () => clipToLand(ctx, w, h)); // 内陸戦区は陸地だけに塗り、海の制海色と重ねない
-      if (lodAlpha(s, 4) > 0.01) [...seaEntries, ...inlandEntries].forEach(({ p, r, ratio, inland }) => {
+      // 情報不足の海域は斜線で示し、「敵がいない」と「分からない」を混同させない
+      [...seaEntries, ...inlandEntries].filter((e) => e.infoUnknown).forEach(({ p, r, inland }) => {
         if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
-        const label = inland
+        ctx.save();
+        if (inland) clipToLand(ctx, w, h); else clipToSea(ctx, w, h);
+        if (typeof global.Path2D === 'function') {
+          const circle = new global.Path2D();
+          for (let i = 0; i <= 24; i++) {
+            const t = i / 24 * Math.PI * 2, cx = p.x + Math.cos(t) * r, cy = p.y + Math.sin(t) * r;
+            if (i === 0) circle.moveTo(cx, cy); else circle.lineTo(cx, cy);
+          }
+          circle.closePath(); ctx.clip(circle);
+        }
+        ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
+        for (let d = -r * 2; d < r * 2; d += 9) {
+          ctx.beginPath(); ctx.moveTo(p.x + d, p.y + r); ctx.lineTo(p.x + d + r, p.y - r); ctx.stroke();
+        }
+        ctx.restore();
+      });
+      if (lodAlpha(s, 4) > 0.01) [...seaEntries, ...inlandEntries].forEach(({ p, r, ratio, inland, confidence, infoUnknown, enemyAge, covered }) => {
+        if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+        const baseLabel = inland
           ? (ratio >= 0.65 ? '優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗')
           : (ratio >= 0.65 ? '制海優勢' : ratio <= 0.35 ? '敵優勢' : '拮抗');
-        const rgb = ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
+        const label = infoUnknown ? '情報不足'
+          : enemyAge > 0 && Number.isFinite(enemyAge) ? `${baseLabel}（推定・${Math.round(enemyAge)}ターン前）`
+          : covered && ratio >= 0.65 && !inland ? '制海優勢（確認済み）' : baseLabel;
+        const rgb = infoUnknown ? DIPLOMATIC_PALETTE.neutral
+          : ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
         ctx.font = 'bold 8.5px sans-serif';
         const lx = p.x - ctx.measureText(label).width / 2;
         if (tryPlaceLabel(ctx, label, lx, p.y - r + 12, ctx.font, w, h, occupied, 11, 2, 8)) {
-          fillHaloText(ctx, label, lx, p.y - r + 12, `rgba(${rgb.join(',')},${(0.95 * lodAlpha(s, 4)).toFixed(3)})`);
+          fillHaloText(ctx, label, lx, p.y - r + 12, `rgba(${rgb.join(',')},${(0.95 * lodAlpha(s, 4) * Math.max(0.45, confidence ?? 1)).toFixed(3)})`);
         }
       });
     }
@@ -2235,7 +2310,7 @@
   }
 
   function drawLayerSupplyRailAid(env) {
-    const { ctx, w, h, state, bases, allFleets, railways, autoConvoys, landConvoys, aidRoutes, aidDefs, playerSide, eraYear, s, occupied, deferredLabels, layers, baseMap, drawGeoPolyline, drawSeaLink, drawLandRoute, seaLinkPts } = env;
+    const { ctx, w, h, state, logi, bases, allFleets, railways, autoConvoys, landConvoys, aidRoutes, aidDefs, playerSide, eraYear, s, occupied, deferredLabels, layers, baseMap, drawGeoPolyline, drawSeaLink, drawLandRoute, seaLinkPts } = env;
     if (layers.supply) {
       ctx.save();
       const partnerBase = { US:'san_francisco', NL:'jakarta', UK:'singapore', AU:'brisbane', MAN:'mukden', FR:'saigon', DE:'singapore', IT:'singapore', TH:'bangkok', SU:'vladivostok', CN:'nanjing', CCP:'yanan' };
@@ -2300,18 +2375,29 @@
         const pxPts = pts.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
         if (isBoxOffscreen({ x: Math.min(...pxPts.map((q) => q.x)), y: Math.min(...pxPts.map((q) => q.y)) },
             { x: Math.max(...pxPts.map((q) => q.x)), y: Math.max(...pxPts.map((q) => q.y)) }, w, h, 30)) return;
-        const cond = state?.historical?.railways?.[rw.id]?.condition ?? global.SolomonHistorical?.railwayCondition?.(state, rw.id) ?? 100;
-        const usage = global.SolomonHistorical?.railUsageInfo?.(state, rw, playerSide); const congested = usage && usage.ratio >= 0.85;
-        const kind=(state?.historical?.railways?.[rw.id]?.kind||rw.kind);
-        const gauge=(state?.historical?.railways?.[rw.id]?.gauge||rw.gauge); // 軌間（改軌の上書きに追随）
+        // 情報公開範囲: 状態・混雑・改軌/複線化は両端が自軍・同盟の区間か、
+        // 索敵・偵察で確認した区間（鮮度付き区分）だけ描く。未確認区間は通常色（不明）。
+        const friendlyEnd = (bb) => bb && (bb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(bb.owner, playerSide)));
+        const friendlyRoute = friendlyEnd(b1) && friendlyEnd(b2);
+        const railIntel = friendlyRoute ? null : global.SolomonHistorical?.railIntelFor?.(state, playerSide, rw.id);
+        const bandCond = { '良好': 100, '一部損傷': 75, '大破': 25, '不通': 0 };
+        const cond = friendlyRoute
+          ? (state?.historical?.railways?.[rw.id]?.condition ?? global.SolomonHistorical?.railwayCondition?.(state, rw.id) ?? 100)
+          : (railIntel ? (bandCond[railIntel.conditionBand] ?? 100) : 100);
+        const usage = friendlyRoute ? global.SolomonHistorical?.railUsageInfo?.(state, rw, playerSide) : null;
+        const congested = friendlyRoute ? Boolean(usage && usage.ratio >= 0.85) : Boolean(railIntel?.congested);
+        const kind = friendlyRoute ? (state?.historical?.railways?.[rw.id]?.kind || rw.kind) : (railIntel?.kind || rw.kind);
+        const gauge = friendlyRoute ? (state?.historical?.railways?.[rw.id]?.gauge || rw.gauge) : (railIntel?.gauge || rw.gauge); // 初期軌間は公知、改軌は確認時のみ
         const isFerry = rw.chokepoint === 'ferry' || /連絡船|渡船|水運/.test(rw.name || ''); // 水運・渡船も水色系破線で公路・鉄道と分ける
-        const dbl=(state?.historical?.railways?.[rw.id]?.doubleTrack||rw.doubleTrack);
+        const dbl = friendlyRoute ? (state?.historical?.railways?.[rw.id]?.doubleTrack || rw.doubleTrack) : Boolean(railIntel?.doubleTrack);
+        const intelAlpha = railIntel ? 0.45 + 0.55 * railIntel.weight : 1;
         // 詳細ズームほど細くし、地理・拠点名を主役に戻す（太さも連続的に変える）
         const zoomW = Math.max(0.68, Math.min(1.02, 1.02 - 0.18 * Math.log2(Math.max(1, s) / 8)));
         const cmds = buildSmoothPathCommands(pxPts, Math.min(10, 2.5 * s));
         const strokeRoute = (style, width, dash) => {
+          ctx.save(); ctx.globalAlpha *= intelAlpha;
           ctx.strokeStyle = style; ctx.lineWidth = width; ctx.setLineDash(dash);
-          traceSmoothCommands(ctx, cmds); ctx.stroke();
+          traceSmoothCommands(ctx, cmds); ctx.stroke(); ctx.restore();
         };
         if (kind==='road') {
           // 連絡船・渡船は水色系破線で公路と分ける。隘路は太い黄色の下敷きで別チャネル表示
@@ -2672,7 +2758,8 @@
       ctx.fillStyle = 'rgba(0,0,0,0.42)'; // 落ち影
       ctx.beginPath(); ctx.ellipse(pos.x + 1.5, pos.y + 3, radius, radius, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = col;
-      if (b.isDockyard) {
+      const dockyardShown = Boolean(logi?.isDockyardKnownTo?.(b, playerSide)); // 未判明の敵工廠は港扱い
+      if (dockyardShown) {
         ctx.beginPath(); ctx.rect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
         ctx.fill(); strokeMarker(ctx);
       } else if (isInland) {
@@ -2689,7 +2776,7 @@
       const glyphAlpha = lodAlpha(s, 2.8); // 小倍率では記号が潰れるためフェードで出す
       if (glyphAlpha > 0.01) {
         // 滑走路は友好拠点のみ（敵の飛行場有無・規模は漏らさない。刻みも友好のみ）
-        const glyphKind = b.isDockyard ? 'dock'
+        const glyphKind = dockyardShown ? 'dock'
           : isInland && isFriendlyBase && (b.airbaseLv || 0) > 0 && (b.airbaseLv || 0) >= (b.portLv || 0) ? 'air'
             : (b.portLv || 0) > 0 && !isInland ? 'port' : 'inland';
         ctx.save(); ctx.globalAlpha *= glyphAlpha;

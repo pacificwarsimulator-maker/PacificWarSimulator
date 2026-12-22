@@ -196,19 +196,60 @@
     };
   }
 
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  // 情報公開範囲（2026-12-22）: 鮮度は半減期2ターン・既定5ターンで期限切れ。
+  // 有名軍港・大造船所の所在は開戦前から公知として扱う（在泊艦艇・稼働状況は別情報で、偵察が要る）。
+  const INTEL_FRESHNESS = { halfLifeTurns: 2, maxAgeTurns: 5 };
+  const PUBLIC_DOCKYARD_IDS = new Set(['tokyo', 'yokosuka', 'osaka', 'kure', 'sasebo', 'maizuru', 'vladivostok',
+    'shanghai', 'sydney', 'trincomalee', 'melbourne', 'hong_kong', 'singapore', 'bombay', 'manila',
+    'soerabaja', 'pearl_harbor', 'seattle', 'san_francisco', 'san_diego']);
+  const intelFreshnessWeight = (ageTurns) => {
+    const age = Number(ageTurns);
+    if (!Number.isFinite(age) || age < 0 || age > INTEL_FRESHNESS.maxAgeTurns) return 0;
+    return Math.pow(0.5, age / INTEL_FRESHNESS.halfLifeTurns);
+  };
+  // 艦隊intelのlastTurnは戦略では時間刻み（ターン×72+時）で記録される場合があるため戦略ターンへ換算する
+  function intelAgeTurns(lastTurn, currentTurn) {
+    const last = Number(lastTurn) || 0, cur = Number(currentTurn) || 1;
+    if (last <= 0) return Infinity;
+    const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
+    return Math.max(0, cur - lastStrategic);
+  }
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
   function ensureBaseIntel(base) {
     if (!base) return;
     if (!base.intel || typeof base.intel !== 'object') base.intel = {};
-    ALL_FACTIONS.forEach((side) => { if (!base.intel[side]) base.intel[side] = createEmptyBaseIntel(); });
+    ALL_FACTIONS.forEach((side) => {
+      if (!base.intel[side]) base.intel[side] = createEmptyBaseIntel();
+      else base.intel[side] = { ...createEmptyBaseIntel(), ...base.intel[side] }; // 旧セーブの欠落項目を補う
+    });
   }
+  // 造船工廠の所在が観測者に判明しているか。自軍・同盟は正確、公知の有名軍港は初期判明、
+  // それ以外は拠点偵察（detailLevel2）等の確認記録がある場合のみ。未判明でも「無い」とは言わない。
+  function dockyardIntelStatus(base, observer) {
+    if (!base || !base.isDockyard) return { known: false, checked: false, source: '' };
+    if (base.owner === observer || isAlliedFaction(base.owner, observer)) return { known: true, checked: true, source: '自軍・同盟' };
+    if (PUBLIC_DOCKYARD_IDS.has(base.id)) return { known: true, checked: true, source: '公知の軍港・造船所' };
+    const snap = base.intel?.[observer];
+    if (snap?.dockyardKnown === true) return { known: true, checked: true, source: snap.dockyardSource || '偵察' };
+    return { known: false, checked: snap?.dockyardKnown === false, source: snap?.dockyardSource || '' };
+  }
+  const isDockyardKnownTo = (base, observer) => dockyardIntelStatus(base, observer).known;
 
   function recordBaseIntelSnapshot(base, observer, opts = {}) {
-    if (!base || !observer || !isEnemyFaction(base.owner, observer)) return null;
+    if (!base || !observer || base.owner === observer || isAlliedFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
     const prev = base.intel[observer], turn = opts.turn || 1, lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
     const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv) };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
+    // 施設規模は正確値でなく概算区分の中点で記録する（制海レイヤーの敵飛行場入力など）
+    const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
+    snap.estAirbaseLv = scaleMid(base.airbaseLv || 0);
+    snap.estPortLv = scaleMid(base.portLv || 0);
+    if (PUBLIC_DOCKYARD_IDS.has(base.id) && base.isDockyard) {
+      snap.dockyardKnown = true; snap.dockyardCheckedTurn = turn; snap.dockyardSource = '公知の軍港・造船所';
+    } else if (lv >= 2) {
+      snap.dockyardKnown = Boolean(base.isDockyard); snap.dockyardCheckedTurn = turn; snap.dockyardSource = opts.spotterName || '拠点偵察';
+    }
 
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
       if (typeof opts.runwayDamageKnown === 'number') {
@@ -223,7 +264,7 @@
 
     if (!opts.isCombatReport) {
       const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
-      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32))));
+      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (opts.noRandomEstimate ? 1 : (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32)))));
       const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
       snap.confirmedAirKeys = lv >= 2 ? keys.slice(0, 3) : [];
       if (lv >= 2) {
@@ -234,6 +275,35 @@
     if (opts.combatReportText) snap.combatReportText = opts.combatReportText;
     base.intel[observer] = snap;
     return snap;
+  }
+
+  // 戦略ターン末に、自軍・同盟の索敵圏（拠点・艦隊）に入った非友好拠点を偵察記録へ残す。
+  // 圏外へ出た後は鮮度劣化で薄れ、期限切れで不明に戻る。乱数は消費しない。
+  function updateStrategicBaseIntel(state, observer, turn, eraYear = 1935, eraMonth = 1) {
+    if (!state || !observer) return 0;
+    const bases = state.bases || [], fleets = state.fleets || [];
+    const friendly = (owner) => owner === observer || isAlliedFaction(owner, observer);
+    const sources = [];
+    bases.forEach((b) => {
+      if (!friendly(b.owner)) return;
+      sources.push({ lat: b.lat, lon: b.lon, airbaseLv: b.airbaseLv || 1, kind: 'base' });
+    });
+    fleets.forEach((f) => {
+      if (!friendly(f.owner) || !(f.ships || []).some((sh) => !sh.sunk)) return;
+      sources.push({ lat: f.lat, lon: f.lon, kind: 'fleet' });
+    });
+    let recorded = 0;
+    bases.forEach((b) => {
+      if (friendly(b.owner) || b.owner === 'NEUTRAL') return;
+      const war = areFactionsAtWar(b.owner, observer, eraYear, eraMonth);
+      let best = Infinity;
+      sources.forEach((src) => {
+        const range = src.kind === 'base' ? Math.max(260, src.airbaseLv * (war ? 130 : 90)) : (war ? 360 : 280);
+        best = Math.min(best, calcNauticalMiles(src.lat, src.lon, b.lat, b.lon) / range);
+      });
+      if (best <= 1 && recordBaseIntelSnapshot(b, observer, { turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察', noRandomEstimate: true })) recorded++;
+    });
+    return recorded;
   }
 
   // 戦術マップ（1942年8月第二次ソロモン海戦）用拠点定義
@@ -1638,7 +1708,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, recordBaseIntelSnapshot, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,

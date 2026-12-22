@@ -2859,6 +2859,9 @@
 
     turnPhaseFleetMovement(ctx);
     const pendingEncounters = turnPhaseEncounters(ctx);
+    // 情報公開範囲: ターン末の索敵圏で拠点・鉄道の確認記録を更新する（乱数不消費）
+    logi.updateStrategicBaseIntel?.(strategicState, playerSide, nextTurn, dateInfo.year, dateInfo.month);
+    global.SolomonHistorical?.updateRailIntel?.(strategicState, playerSide);
     return { logs, dateInfo, pendingEncounters, triggeredEvents };
   }
 

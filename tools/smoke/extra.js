@@ -1455,7 +1455,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '89d3e2a3f7799f881792009047a52e639919fee450bf041e7b8fd09aa9764ea7', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）・数値0.001px丸め後の基準
+      hash === '3c9a5ddadd19f7f0b7c710d68515c38a0bab6e478571e8eaf9e413002eae6ce0', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）情報公開範囲第1段階2026-12-22で未判明敵工廠の港扱い・敵鉄道の初期軌間表示により描画変化。・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -3378,6 +3378,43 @@ try {
   check('UI文面: 用語集に単位と戦場の霧の説明がある',
     wikiSrc2.includes('nm＝海里') && wikiSrc2.includes('戦場の霧'));
 } catch (e) { check('UI文面・情報公開回帰', false, e.stack); }
+
+try {
+  const histI = globalThis.SolomonHistorical;
+  const stI = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histI.ensureHistoricalSystems(stI); histI.ensureRailways(stI);
+  const sing = stI.bases.find((b) => b.id === 'singapore');
+  const bris = stI.bases.find((b) => b.id === 'brisbane');
+  check('情報公開: セレター等公知軍港は初期判明・小規模敵工廠は未判明',
+    api.isDockyardKnownTo(sing, 'JP') && !api.isDockyardKnownTo(bris, 'JP'));
+  api.recordBaseIntelSnapshot(bris, 'JP', { turn: stI.currentTurn || 1, detailLevel: 2, spotterName: '拠点偵察', noRandomEstimate: true });
+  check('情報公開: 拠点偵察Lv2で敵造船工廠が判明し飛行場概算も記録',
+    api.isDockyardKnownTo(bris, 'JP') && bris.intel.JP.estAirbaseLv != null);
+  check('情報公開: 鮮度は半減期2ターン・5ターン超で期限切れ',
+    Math.abs(api.intelFreshnessWeight(0) - 1) < 1e-9
+    && Math.abs(api.intelFreshnessWeight(2) - 0.5) < 1e-9
+    && api.intelFreshnessWeight(6) === 0
+    && api.intelAgeTurns(72 * 10 + 3, 12) === 2);
+  const railDef = histI.allRailwayDefs(stI).find((rw) => {
+    const a = stI.bases.find((b) => b.id === rw.from), b = stI.bases.find((x) => x.id === rw.to);
+    return a && b && a.owner !== 'JP' && b.owner !== 'JP';
+  });
+  histI.ensureRailways(stI)[railDef.id].condition = 20;
+  check('情報公開: 未確認の敵鉄道は状態が漏れない',
+    histI.railIntelFor(stI, 'JP', railDef.id) === null);
+  histI.recordRailIntel(stI, 'JP', railDef.id, '索敵・偵察');
+  const railSnap = histI.railIntelFor(stI, 'JP', railDef.id);
+  check('情報公開: 確認済み敵鉄道は区分表示で鮮度付き',
+    railSnap?.conditionBand === '大破' && railSnap.age === 0 && railSnap.weight === 1);
+  stI.currentTurn = (stI.currentTurn || 1) + 6;
+  check('情報公開: 鉄道情報は期限切れで不明に戻る',
+    histI.railIntelFor(stI, 'JP', railDef.id) === null);
+  const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('情報公開: 制海・鉄道・マーカーがintel経由（未索敵の正確値を集計しない）',
+    mapSrc.includes('情報不足') && mapSrc.includes('railIntelFor')
+    && mapSrc.includes('isDockyardKnownTo')
+    && !mapSrc.includes('else if (logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth)) enemy += (b.airbaseLv || 0) * 1.5'));
+} catch (e) { check('情報公開範囲回帰', false, e.stack); }
 
 
 try {

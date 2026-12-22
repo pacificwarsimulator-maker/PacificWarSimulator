@@ -155,6 +155,9 @@
         }
       });
       const side = st.playerSide || 'JP';
+      // 情報公開範囲: 開始・読込直後も現在の索敵圏分は確認済みとして記録する（旧セーブ互換）
+      api.updateStrategicBaseIntel?.(st, side, st.currentTurn || 1, st.eraYear, st.eraMonth);
+      window.SolomonHistorical?.updateRailIntel?.(st, side);
       const ownHome = (st.bases || []).find((b) => b.owner === side && (b.portLv || 0) >= 3) || st.bases[0];
       selectedType = 'base';
       selectedId = ownHome?.id || 'kure';
@@ -563,10 +566,14 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
         det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${relLabel}]</span></div>`
           + `<div class="base-actions-title">施設概算</div><div class="base-facts"><div class="base-fact"><span>航空</span><b>${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')}</b></div>`
           + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : ((b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模')}</b></div>`
-          + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
+          + (api.isDockyardKnownTo?.(b, playerSide) ? `<div class="base-fact"><span>造船工廠</span><b>あり（${api.dockyardIntelStatus?.(b, playerSide)?.source || '判明'}）</b></div>` : '')
           + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
           + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${contestedHere ? `${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '交戦中（詳細不明）'}</b></div>` : '')
-          + `</div><div class="base-fog-note">物資備蓄・産業施設・駐留部隊は戦場の霧により不明です。</div>`
+          + `</div>`
+          + (b.landRoutes || []).map((lr) => ({ lr, intel: window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId) }))
+            .filter((x) => x.intel && x.intel.conditionBand !== '良好' || x.intel?.congested)
+            .map(({ lr, intel }) => `<div style="font-size:9.5px;color:#fbbf24;">[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}${intel.congested ? '・混雑' : ''}（${intel.age}ターン前の${intel.source}）</div>`).join('')
+          + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇は偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {
@@ -612,15 +619,33 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dep = world.POTENTIAL_MAJOR_DEPOSITS?.[b.id];
       const depositHintHtml = dep && !(b.discoveredDepositIds || []).includes(dep.id) ? `<div style="margin-top:3px;font-size:9.5px;color:#5eead4;">[未開発鉱床] <b>${dep.name}</b>（${dep.minYear}年〜試掘可）</div>` : '';
       const gaugeLabel = { broad: '広軌', standard: '標準軌', metre: 'メートル軌', narrow: '狭軌', light: '軽便軌' };
+      const railDefsById = new Map((window.SolomonHistorical?.allRailwayDefs?.(strategicState) || []).map((rw) => [rw.id, rw]));
+      const railPeerBase = (lr) => (strategicState.bases || []).find((x) => x.id === lr.to);
+      const railFriendlyRoute = (lr) => { const peer = railPeerBase(lr); return peer && isFriendlyOwner(peer.owner, playerSide); };
       const railPeers = (b.landRoutes || []).map((lr) => {
-        const peer = (strategicState.bases || []).find((x) => x.id === lr.to)?.short;
+        const peer = railPeerBase(lr)?.short;
         if (!peer) return null;
-        // 鉄道は軌間を接尾表示する（改軌の上書きに追随。公路・水運は付けない）
-        const gauge = strategicState.historical?.railways?.[lr.railwayId]?.gauge || lr.gauge;
-        return lr.kind === 'railway' && gaugeLabel[gauge] ? `${peer}（${gaugeLabel[gauge]}）` : peer;
+        // 鉄道は軌間を接尾表示する（初期軌間は公知、改軌は自軍・同盟区間か確認済み区間のみ）
+        const intel = railFriendlyRoute(lr) ? null : window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId);
+        const gauge = railFriendlyRoute(lr)
+          ? (strategicState.historical?.railways?.[lr.railwayId]?.gauge || lr.gauge)
+          : (intel?.gauge || railDefsById.get(lr.railwayId)?.gauge || lr.gauge);
+        const kind = railFriendlyRoute(lr) ? lr.kind : (intel?.kind || railDefsById.get(lr.railwayId)?.kind || lr.kind);
+        return kind === 'railway' && gaugeLabel[gauge] ? `${peer}（${gaugeLabel[gauge]}）` : peer;
       }).filter(Boolean);
-      const railStates=(b.landRoutes||[]).map(lr=>({lr,cond:window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100})).filter(x=>x.cond<100);
-      const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '') + railStates.map(({lr,cond})=>`<div style="font-size:9.5px;color:${cond<=0?'#94a3b8':'#f87171'};">${cond<=0?'[不通]':'[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）</div>`).join('') + (b.landRoutes||[]).map(lr=>({lr,info:window.SolomonHistorical?.railUsageInfo?.(strategicState,lr.railwayId,b.owner)})).filter(x=>x.info&&x.info.ratio>=0.85).map(({lr,info})=>`<div style="font-size:9.5px;color:#facc15;">[輸送隘路] ${lr.name} 使用${Math.round(info.used)}/${info.capacity}</div>`).join('');
+      const railStates = (b.landRoutes || []).map((lr) => {
+        if (railFriendlyRoute(lr)) {
+          const cond = window.SolomonHistorical?.railwayCondition?.(strategicState, lr.railwayId) ?? 100;
+          return cond < 100 ? { lr, cond, text: `${cond <= 0 ? '[不通]' : '[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）`, color: cond <= 0 ? '#94a3b8' : '#f87171' } : null;
+        }
+        const intel = window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId);
+        return intel && intel.conditionBand !== '良好'
+          ? { lr, text: `[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}（${intel.age}ターン前の${intel.source}）`, color: '#fbbf24' } : null;
+      }).filter(Boolean);
+      const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '')
+        + railStates.map(({ text, color }) => `<div style="font-size:9.5px;color:${color};">${text}</div>`).join('')
+        + (b.landRoutes || []).filter((lr) => railFriendlyRoute(lr)).map((lr) => ({ lr, info: window.SolomonHistorical?.railUsageInfo?.(strategicState, lr.railwayId, b.owner) })).filter((x) => x.info && x.info.ratio >= 0.85).map(({ lr, info }) => `<div style="font-size:9.5px;color:#facc15;">[輸送隘路] ${lr.name} 使用${Math.round(info.used)}/${info.capacity}</div>`).join('')
+        + (b.landRoutes || []).filter((lr) => !railFriendlyRoute(lr)).map((lr) => ({ lr, intel: window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId) })).filter((x) => x.intel?.congested).map(({ lr, intel }) => `<div style="font-size:9.5px;color:#facc15;">[鉄道情報] ${lr.name} 混雑（${intel.age}ターン前の${intel.source}）</div>`).join('');
 
       const seaKindLabel = { sea: '', river: '（河川航路）', ferry: '（短距離航路）' };
       const seaPeers = (b.routes || []).map((rt) => {
@@ -657,7 +682,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const fortifyBtns = ownBase ? `<button type="button" class="chip" id="btn-fortify" ${(b.fortLevel || 0) >= 5 || (b.cement || 0) < fortCost ? 'disabled' : ''}>要塞化（現在Lv${b.fortLevel || 0}${(b.fortLevel || 0) >= 5 ? '・最大' : `・セメント${fortCost}`}）</button><button type="button" class="chip" id="btn-mine" ${(b.minefields || 0) >= 10 || (b.ammo || 0) < 30 ? 'disabled' : ''}>地雷敷設（現在${b.minefields || 0}区画${(b.minefields || 0) >= 10 ? '・最大' : '・弾薬30'}）</button>` : '';
       const hasOwnUnits = (b.groundUnits || []).some((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
       const battleBtn = hasOwnUnits ? `<button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button>` : '';
-      const repairBtns=ownBase?railStates.map(({lr,cond})=>{const q=window.SolomonHistorical?.railwayRepairQuote?.(strategicState,b.id,lr.railwayId);const isPri=strategicState.historical?.railwayRepairPriority===lr.railwayId;const lack=q&&q.blockers.length?q.blockers[0]:'';return `<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}"  title="${lack||`優先区間にすると工兵${q?.engineersRequired||500}名分とセメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}を毎ターン消費し、状態が22/ターン回復します（合計セメント約${q?.totalCost.cement}・鉄鋼約${q?.totalCost.iron}）`}">${isPri?'復旧優先を解除':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}（状態${Math.round(cond)}→100・約${q?.turns??'?'}ターン・セメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}/ターン${lack?`・${lack}`:''}）</button>`;}).join(''):'';
+      const repairBtns=ownBase?railStates.filter(({cond})=>cond!=null).map(({lr,cond})=>{const q=window.SolomonHistorical?.railwayRepairQuote?.(strategicState,b.id,lr.railwayId);const isPri=strategicState.historical?.railwayRepairPriority===lr.railwayId;const lack=q&&q.blockers.length?q.blockers[0]:'';return `<button type="button" class="chip ok" data-repair-rail="${lr.railwayId}"  title="${lack||`優先区間にすると工兵${q?.engineersRequired||500}名分とセメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}を毎ターン消費し、状態が22/ターン回復します（合計セメント約${q?.totalCost.cement}・鉄鋼約${q?.totalCost.iron}）`}">${isPri?'復旧優先を解除':'鉄道復旧優先'}: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}（状態${Math.round(cond)}→100・約${q?.turns??'?'}ターン・セメント${q?.costPerTurn.cement}/鉄鋼${q?.costPerTurn.iron}/ターン${lack?`・${lack}`:''}）</button>`;}).join(''):'';
       const demolishBtns=ownBase?(b.landRoutes||[]).filter(lr=>lr.chokepoint&&(window.SolomonHistorical?.railwayCondition?.(strategicState,lr.railwayId)??100)>0).map(lr=>`<button type="button" class="chip warn" data-demolish-rail="${lr.railwayId}">要衝破壊: ${(strategicState.bases||[]).find(x=>x.id===lr.to)?.short||lr.to}</button>`).join(''):'';
       const railBuildBtns=ownBase?(window.SolomonHistorical?.railwayConstructionCandidates?.(strategicState,b.id)||[]).map(c=>{const q=c.quote;const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" data-rail-build="${c.kind}:${c.railwayId||c.targetBaseId}" ${lack?'disabled':''} title="${lack||`現地工兵${q?.engineersRequired||500}名以上が必要（現在${Math.floor(q?.localEngineers||0)}名）。同時工事 ${q?.concurrent}/${q?.maxConcurrent}件`}">${lack?'工事不可: ':''}${c.label}（${costText}）${lack?` ${lack}`:''}</button>`;}).join(''):'';
       const mobNow=strategicState.historical?.mobilization?.[playerSide]||{};

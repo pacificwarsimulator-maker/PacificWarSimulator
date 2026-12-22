@@ -1359,7 +1359,8 @@ try {
   check('マップ監査: 描画コールにNaNがなく引数なしclipもない（山脈陰影クリップ）',
     allOn.every((c) => c.slice(1).every((v) => typeof v !== 'number' || Number.isFinite(v)))
     && !allOn.some((c) => c[0] === 'clip' && c[1] === 'NOARG')
-    && allOn.some((c) => c[0] === 'clip' && c[1] === 'path'));
+    && allOn.some((c) => c[0] === 'clip' && c[1] === 'path'),
+    JSON.stringify(allOn.filter((c) => c.slice(1).some((v) => typeof v === 'number' && !Number.isFinite(v))).slice(0, 5)));
   check('マップ監査: 情報レイヤーON/OFFで描画コール列が実際に変わる',
     allOn.length > allOff.length + 20);
   check('マップ監査: save/restoreが釣り合う',
