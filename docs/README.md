@@ -60,6 +60,7 @@
 - [kolombangara-2026-12-19.md](kolombangara-2026-12-19.md)
 - [landscape-display-audit-2026-12-19.md](landscape-display-audit-2026-12-19.md)
 - [landscape-remaining-2-6-2026-12-19.md](landscape-remaining-2-6-2026-12-19.md)
+- [coastline-stage1-2026-12-22.md](coastline-stage1-2026-12-22.md)
 - [condition-linkage-historical-audit-2026-12-16.md](condition-linkage-historical-audit-2026-12-16.md)
 - [damage-model-step1-plan.md](damage-model-step1-plan.md)
 - [diplomacy-unification-final-2026-12-17.md](diplomacy-unification-final-2026-12-17.md)

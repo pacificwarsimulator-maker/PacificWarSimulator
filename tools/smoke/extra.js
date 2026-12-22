@@ -6009,7 +6009,7 @@ try {
   const hasPt = (pts, la, lo) => pts.some((q) => Math.abs(q[0] - la) < 0.01 && Math.abs(q[1] - lo) < 0.01);
   check('海路是正: 杭州・オークランドのアプローチが経由点列になる',
     hasPt(wpOf('hangzhou', 'shanghai'), 30.30, 121.40) && hasPt(wpOf('hangzhou', 'shanghai'), 29.95, 121.95)
-    && hasPt(wpOf('auckland', 'wellington'), -36.75, 175.55) && hasPt(wpOf('auckland', 'wellington'), -35.9, 175.2));
+    && hasPt(wpOf('auckland', 'wellington'), -36.68, 175.08) && hasPt(wpOf('auckland', 'wellington'), -35.85, 175.05));
   check('海路是正: 軌間監査（ジャワ・ルソンは狭軌、マレー・ビルマはメートル軌、インドは広軌）',
     byId.get('jakarta').landRoutes.find((r) => r.to === 'semarang')?.gauge === 'narrow'
     && byId.get('clark').landRoutes.find((r) => r.to === 'manila')?.gauge === 'narrow'
@@ -6059,7 +6059,7 @@ try {
     arrival.edges.filter((e) => e.kind === 'river').length === 16
     && arrival.edges.filter((e) => e.kind === 'ferry').length === 10
     && arrival.edges.every((e) => e.pass >= 0.05 && e.pass <= 1));
-  // 監査追加: コリドー・アプローチ経由点列が陸上を横断しない（オークランドは海岸線ポリゴン残課題で除外）
+  // 監査追加: コリドー・アプローチ経由点列が陸上を横断しない
   const sr = globalThis.SolomonSeaRoute;
   const corridorBad = (sr._auditCorridors || []).filter((c) => {
     const pts = c.via;
@@ -6070,6 +6070,27 @@ try {
   });
   check('海路監査: コリドー経由点列は全区間海面上（呉—佐世保の九州横断を是正）',
     corridorBad.length === 0, JSON.stringify(corridorBad.map((c) => c.from + '>' + c.to)));
+  // 海岸線第1段階（2026-12-22）: NZ北島の手書き粗リング除去でハウラキ湾が海判定に戻る。
+  // 南島・タスマニアは実データが無いため粗リングを残す（消すと陸地ごと消える）。
+  // オークランド拠点座標は港湾座標のまま海判定とし、ラベルは既存の陸側寄せで吸収する。
+  const akl = byId.get('auckland');
+  const aklEdgeMaxNm = Math.max(...['sydney', 'suva', 'tongatapu', 'noumea', 'wellington', 'christchurch'].map((id) => {
+    const pts = [[akl.lat, akl.lon], ...wpOf('auckland', id)];
+    return Math.max(...pts.map((q, i) => (i ? sr.segmentLand(pts[i - 1], q, 0.4, 0.4, 0.01).maxRun * 60 : 0)));
+  }));
+  check('海岸線第1段階: ハウラキ湾・ウェリントン港が海判定で北島/南島/タスマニア内陸は陸判定',
+    globalThis.SolomonCoastline.length === 518
+    && [[-36.84, 174.78], [-36.65, 174.95], [-36.78, 174.92], [-41.28, 174.82]]
+      .every(([la, lo]) => !sr.isLand(la, lo))
+    && [[-37.8, 175.3], [-43.6, 171.2], [-42.0, 146.6]].every(([la, lo]) => sr.isLand(la, lo))
+    && akl.lat === -36.85 && akl.lon === 174.76 && !sr.isLand(akl.lat, akl.lon)
+    && akl.landRoutes.some((r) => r.to === 'wellington'),
+    `rings=${globalThis.SolomonCoastline.length}`);
+  check('海岸線第1段階: 全アプローチ経由点列が海面上でオークランド発着6辺の陸上横断が小さい',
+    (sr._auditApproaches || []).every((a) => a.via.every((p) => !sr.isLand(p[0], p[1]))
+      && a.via.every((p, i) => i === 0 || sr.segmentLand(a.via[i - 1], p, 0, 0, 0.01).maxRun < 0.08))
+    && aklEdgeMaxNm <= 6,
+    `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(1)}`);
   check('海路監査: 軌間（同蒲線762mm軽便軌・スマトラ狭軌・咸鏡線は1935年開通済み）',
     byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.gauge === 'light'
     && byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.openedYear === 1939

@@ -4926,7 +4926,7 @@ try {
   const pairLen = (x, y) => Math.max(seaLen(byId.get(x), byId.get(y)), seaLen(byId.get(y), byId.get(x)));
   const nz = [pairLen('melbourne', 'wellington'), pairLen('auckland', 'christchurch'), pairLen('auckland', 'wellington')];
   // 監査是正: オークランドはワイテマタ港（東岸）起点。西岸マヌカウ経由の地峡横切りはしない。
-  // 2026-12-22にハウラキ湾内の経由点列化でウェリントン約682nm・クライストチャーチ約790nm。
+  // 2026-12-22に北島粗リング除去＋水道寄りアプローチでウェリントン約678nm・クライストチャーチ約733nm。
   check('地図整理NZ: メルボルン―ウェリントンの大迂回が解消しオークランドは東岸回りになる',
     nz[0] < 1600 && nz[1] > 600 && nz[1] < 850 && nz[2] > 500 && nz[2] < 720, `lens=${nz.map((v) => Math.round(v)).join(',')}`);
   const ph = [pairLen('legazpi', 'manila'), pairLen('cebu', 'iloilo'), pairLen('cebu', 'manila'), pairLen('lingayen', 'manila')];
@@ -4949,7 +4949,7 @@ try {
   check('地図整理監査: 杭州は寧波沖・ラングーンは河口経由・オークランドは東岸沖を経由する',
     hasPt(wpOf('hangzhou', 'fuzhou'), 29.95, 121.95)
     && hasPt(wpOf('rangoon', 'penang'), 16.45, 96.32) && hasPt(wpOf('rangoon', 'penang'), 16.0, 96.6)
-    && hasPt(wpOf('auckland', 'wellington'), -35.9, 175.2)
+    && hasPt(wpOf('auckland', 'wellington'), -35.85, 175.05)
     // ウェリントン接近時のみ経度174.61まで寄る。オークランド側（緯度-38以北）は東岸沖を保つ
     && wpOf('auckland', 'wellington').filter((q) => q[0] > -38).every((q) => q[1] > 174.7));
   check('地図整理監査: マニラ逆行スパー解消と内海航路・悪化ペア上限',
