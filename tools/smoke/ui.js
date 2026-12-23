@@ -820,6 +820,172 @@ module.exports = async (ctx) => {
           ? `rng ${beforeSecond.rngState}->${afterSecond.rngState} log ${beforeSecond.battleLog.length}->${afterSecond.battleLog.length}`
           : '保存なし');
     }
+
+    // ソロモンショート監査（2026-12-23）: 実開始経路・日付・終了ロック・情報公開
+    {
+      const cui = globalThis.SolomonCommonUI;
+      // ショート実開始（sessionStorageフラグのみ、ハンドオフなし）
+      domStub.resetDom('index.html');
+      localStorage.clear(); sessionStorage.clear();
+      sessionStorage.setItem('pacificwar_short_scenario_start', '1');
+      runApp('ui/tactical-app.js');
+      for (let i = 0; i < 200 && $('detail-meta').innerHTML.length <= 100; i++) await new Promise((r) => setTimeout(r, 5));
+      let shortSaved = null;
+      for (let i = 0; i < 200 && !shortSaved; i++) {
+        const raw = cui.storageGet('pacificwar_tactical_handoff');
+        if (raw) {
+          const dec = await cui.decodeStoredPayload(raw, ['tactical-handoff']);
+          if (dec.ok) shortSaved = JSON.parse(dec.text);
+        }
+        if (!shortSaved) await new Promise((r) => setTimeout(r, 5));
+      }
+      check('UIショート開始: 8/24開始・シナリオID・天候seedが保存される',
+        $('turn-badge').textContent.includes('T1/72') && $('turn-badge').textContent.includes('8/24 06:00')
+        && shortSaved?.scenarioId === 'short_1942_08_24' && shortSaved?.eraDay === 24
+        && shortSaved?.maxTurn === 72 && Number.isFinite(shortSaved?.weatherSeed)
+        && shortSaved.weatherSeed !== 20261223,
+        `badge=${$('turn-badge').textContent} saved=${JSON.stringify(shortSaved && { scenarioId: shortSaved.scenarioId, eraDay: shortSaved.eraDay, weatherSeed: shortSaved.weatherSeed })}`);
+      sessionStorage.clear();
+
+      // getTurnInfo: 開始日基準の暦日（他月の海戦でも8/24固定にならない）
+      check('UI戦術日付: ターン情報が開始日から暦日を作る',
+        api.getTurnInfo(1, 72, { eraYear: 1942, eraMonth: 8, eraDay: 24 }).dateText === '8/24 06:00'
+        && api.getTurnInfo(19, 72, { eraYear: 1942, eraMonth: 8, eraDay: 24 }).dateText === '8/25 00:00'
+        && api.getTurnInfo(72, 72, { eraYear: 1942, eraMonth: 8, eraDay: 24 }).dateText === '8/27 05:00'
+        && api.getTurnInfo(25, 72, { eraYear: 1935, eraMonth: 1, eraDay: 15 }).dateText === '1/16 06:00');
+
+      // 旧ショートセーブ（eraDay=15）の移行と、初期艦載水偵の年代
+      const bsOld = newBattle();
+      const migrated = api.importBattleState(JSON.stringify({ ...api.exportBattleState(bsOld), eraDay: 15, scenarioId: 'solomon_1942_08' }));
+      const jpShips = bsOld.fleets.filter((f) => f.owner === 'JP').flatMap((f) => f.ships);
+      const usShips = bsOld.fleets.filter((f) => f.owner === 'US').flatMap((f) => f.ships);
+      check('UIショート初期配備: 旧セーブeraDay移行と1942年型艦載水偵',
+        migrated.eraDay === 24
+        && jpShips.every((sh) => !sh.airUnits?.alf_94 && !sh.airUnits?.e7k_95)
+        && jpShips.some((sh) => sh.airUnits?.jake_0 > 0)
+        && usShips.filter((sh) => ['neworleans_ca', 'portland_ca', 'pensacola_ca'].includes(sh.classKey))
+          .every((sh) => sh.airUnits?.os2u_3 > 0));
+
+      // 作戦中モーダル: 真値の勝敗文言・戦果指数ptを漏らさない
+      globalThis.SolomonTacticalUI.openOutcomeModal(bsOld, false, false, null);
+      const midBody = collect($('outcome-modal-body').innerHTML);
+      check('UI戦果モーダル: 作戦中は勝敗文言と戦果指数ptを出さない',
+        midBody.includes('作戦中（最終判定は作戦期間終了後）')
+        && !/戦果指数 -?\d+pt/.test(midBody) && !midBody.includes('戦術的敗北'),
+        midBody.slice(0, 200));
+      globalThis.SolomonTacticalUI.openOutcomeModal(bsOld, true, false, null);
+      const finalBody = collect($('outcome-modal-body').innerHTML);
+      check('UI戦果モーダル: 最終判定では勝敗文言と戦果指数ptを出す',
+        /戦果指数 -?\d+pt/.test(finalBody) && finalBody.includes('最終総合評価'));
+      $('outcome-modal').classList.remove('open');
+
+      // 終了状態（T72）で再開: 最終判定が自動で開き、操作ボタンが無効
+      bs = newBattle();
+      bs.currentTurn = 72;
+      const endBase = bs.bases.find((b) => b.id === 'tulagi');
+      const endFleet = bs.fleets.find((f) => f.owner === 'JP' && f.type !== 'SS');
+      endFleet.lat = endBase.lat + 0.1; endFleet.lon = endBase.lon + 0.1;
+      endFleet.troopLoad = troops(); endFleet.radioSilence = false;
+      await bootTactical(bs);
+      const autoOpened = $('outcome-modal').classList.contains('open');
+      $('outcome-modal').classList.remove('open');
+      selectTac('fleet', endFleet.id);
+      const bombardBtn = $('btn-bombard-base');
+      const runwayBefore = endBase.runwayDamage || 0;
+      if (bombardBtn) bombardBtn.click();
+      check('UI戦術終了: T72再開で最終判定が開き艦砲射撃等の操作が無効',
+        autoOpened && $('next-turn-btn').disabled
+        && Boolean(bombardBtn) && bombardBtn.disabled
+        && (endBase.runwayDamage || 0) === runwayBefore,
+        `auto=${autoOpened} bombardDisabled=${bombardBtn?.disabled}`);
+
+      // 天候第3段階・1時間刻み: 暴風域中心で損傷するが沈没せず、停泊中は無傷
+      const wx = globalThis.SolomonWeather;
+      let storm = null;
+      for (let seed = 1; seed < 200 && !storm; seed++) {
+        const big = wx.getStormsAt(1942, 9, 15, { seed }).find((x) => x.intensity >= 0.8);
+        if (big) storm = { seed, ...big };
+      }
+      const bsWx = newBattle();
+      const wxFleet = bsWx.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      wxFleet.lat = storm.lat; wxFleet.lon = storm.lon; delete wxFleet.dockedBaseId;
+      const dockFleet = bsWx.fleets.find((f) => f.id === 'jp_2nd_fleet');
+      dockFleet.lat = storm.lat; dockFleet.lon = storm.lon; dockFleet.dockedBaseId = 'rabaul';
+      const dockBefore = JSON.stringify(dockFleet.ships.map((sh) => sh.parts.map((pt) => pt.hp)));
+      wx.setDate(9, 15, 1942, storm.seed);
+      let hazardLogs = [];
+      for (let t = 1; t <= 72; t++) { bsWx.currentTurn = t; hazardLogs.push(...api.processHourlyWeatherHazard(bsWx, 'JP')); }
+      check('UI荒天損傷: 1時間刻みで暴風域中心の艦隊が損傷し沈没せず停泊中は無傷',
+        hazardLogs.length > 0
+        && wxFleet.ships.every((sh) => !sh.sunk && sh.parts.every((pt) => (pt.hp ?? 100) >= 45))
+        && wxFleet.ships.some((sh) => sh.parts.some((pt) => (pt.hp ?? 100) < 100))
+        && dockBefore === JSON.stringify(dockFleet.ships.map((sh) => sh.parts.map((pt) => pt.hp))),
+        `logs=${hazardLogs.length}`);
+
+      // 判断待ち推し案（2026-12-23）: 初期判定・改装名・委任粒度・戦術UI
+      const initOutcome = api.evaluateScenarioOutcome(newBattle());
+      const bsHenderson = newBattle();
+      bsHenderson.bases.find((b) => b.id === 'guadalcanal').owner = 'JP';
+      const hendersonOutcome = api.evaluateScenarioOutcome(bsHenderson);
+      check('UIショート判定: 開始直後は引き分け帯でヘンダーソン奪回は決定的大勝利',
+        initOutcome.axisNet === 135 && initOutcome.alliesNet === 180
+        && initOutcome.verdict.includes('引き分け')
+        && hendersonOutcome.verdict.includes('決定的大勝利'),
+        `init=${initOutcome.axisNet}/${initOutcome.alliesNet} ${initOutcome.verdict} henderson=${hendersonOutcome.verdict}`);
+      const bsEncounter = newBattle();
+      bsEncounter.encounter = { sideAOwners: ['JP'], sideBOwners: ['US'] };
+      const encounterOutcome = api.evaluateScenarioOutcome(bsEncounter);
+      check('UI海戦判定: 戦略海戦ではソロモン拠点点が判定へ漏れない',
+        encounterOutcome.axisNet === 0 && encounterOutcome.alliesNet === 0
+        && encounterOutcome.hasTheaterBases === false,
+        `enc=${encounterOutcome.axisNet}/${encounterOutcome.alliesNet}`);
+      const shipApi2 = globalThis.SolomonShips;
+      check('UI改装名: 対空改装は年代中立の第一段階・第二段階表記',
+        shipApi2.REFIT_PRESETS.aa_1943.label === '対空兵装強化（第一段階）'
+        && shipApi2.REFIT_PRESETS.aa_1944.label === '対空機銃増設（第二段階）'
+        && shipApi2.REFIT_PRESETS.aa_1943.minYear === 1943
+        && shipApi2.REFIT_PRESETS.aa_1944.minYear === 1944);
+      const transitionSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+      check('UI委任粒度: 委任解決は指揮経路と同じT2〜T72の71回進行',
+        transitionSrc.includes('for (let h = 2; h <= TACTICAL_MAX_TURN; h++)')
+        && transitionSrc.includes('firstHour: h === 2'));
+
+      // 戦術画面の洋上給油UI・航空常設命令UI（実経路）
+      bs = newBattle();
+      const cvFleet = bs.fleets.find((f) => f.owner === 'JP' && f.type === 'CV');
+      cvFleet.radioSilence = false;
+      cvFleet.fuel = Math.max(0, (cvFleet.maxFuel || 1000) - 200);
+      const oilerFleet = JSON.parse(JSON.stringify(bs.fleets.find((f) => f.owner === 'JP' && f.id !== cvFleet.id && f.type !== 'SS')));
+      oilerFleet.id = 'ui_oiler_fleet'; oilerFleet.name = '給油部隊'; oilerFleet.short = '給油部隊';
+      oilerFleet.lat = cvFleet.lat + 0.1; oilerFleet.lon = cvFleet.lon + 0.1;
+      oilerFleet.cargoLoad = { heavyOil: 500 }; oilerFleet.troopLoad = [];
+      delete oilerFleet.dockedBaseId; delete cvFleet.dockedBaseId;
+      bs.fleets.push(oilerFleet);
+      await bootTactical(bs);
+      const cvHtml = selectTac('fleet', cvFleet.id);
+      const fuelBefore = Number((cvHtml.match(/燃料: <b>(\d+)\//) || [])[1]);
+      const refuelBtn = document.querySelectorAll('[data-rendezvous-refuel]')[0];
+      if (refuelBtn) refuelBtn.click();
+      const fuelAfter = Number((tacDetail().match(/燃料: <b>(\d+)\//) || [])[1]);
+      check('UI戦術洋上給油: 45nm以内の友軍給油部隊から給油受領できる',
+        cvHtml.includes('data-rendezvous-refuel=') && Boolean(refuelBtn)
+        && Number.isFinite(fuelBefore) && fuelAfter > fuelBefore
+        && fuelAfter - fuelBefore <= Math.ceil((cvFleet.maxFuel || 1000) * 0.25),
+        `fuel ${fuelBefore}->${fuelAfter}`);
+      const soHtml = tacDetail();
+      const missionBtn = document.querySelectorAll('[data-so-mission]').find((el) => el.dataset.soMission === 'fleetStrike');
+      if (missionBtn) missionBtn.click();
+      const soSetBtn = document.querySelectorAll('[data-so-set]')[0];
+      if (soSetBtn) soSetBtn.click();
+      check('UI戦術常設命令: 艦隊詳細から設定でき現在命令が表示される',
+        soHtml.includes('data-so-set=') && Boolean(missionBtn) && Boolean(soSetBtn)
+        && tacDetail().includes('現在: 敵艦隊攻撃'),
+        tacDetail().slice(0, 200));
+      const soClearBtn = document.querySelectorAll('[data-so-clear]')[0];
+      if (soClearBtn) soClearBtn.click();
+      check('UI戦術常設命令: 解除できる',
+        Boolean(soClearBtn) && !tacDetail().includes('現在: 敵艦隊攻撃'));
+    }
   } catch (e) { check('UI戦術', false, e.stack); }
   globalThis.SolomonMap.drawMap = realTacDraw;
   globalThis.SolomonStrategicMap.drawStrategicMap = realDraw;

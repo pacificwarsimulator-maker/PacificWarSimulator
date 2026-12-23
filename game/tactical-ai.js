@@ -567,8 +567,20 @@
       stats[side].sunk.push(entry); stats[side].lossPts += pts;
       if (bucket) { bucket.sunk.push(entry); bucket.lossPts += pts; }
     });
-    const hasTheaterBases = Array.isArray(battleState?.bases) && battleState.bases.length > 0;
-    const keyBaseWeights = { guadalcanal: 140, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
+    // 拠点点はソロモンショート（戦域拠点が目標）の判定専用。戦略海戦
+    // （encounter）では近傍拠点が戦術状態へ入るため、ソロモン拠点の
+    // 重みが艦隊戦の判定へ漏れないよう encounter では加算しない
+    // （2026-12-23判断待ち推し案）。
+    const hasTheaterBases = !battleState?.encounter
+      && Array.isArray(battleState?.bases)
+      && battleState.bases.some((b) => b.id === 'guadalcanal');
+    // 拠点点（2026-12-23判断待ち推し案）: ヘンダーソンは140→120へ下げた。
+    // 開始直後は枢軸135pt（ブイン70＋タサファロンガ35＋レカタ30）対
+    // 連合180pt（ヘンダーソン120＋ツラギ60）で差-45＝引き分け帯に収まり、
+    // 「開始時点で戦術的敗北」が解消する。ヘンダーソン奪回は差+195で
+    // 決定的大勝利、ツラギ奪取は+75で戦術的勝利と、目標の重みは保たれる。
+    // 判定は終了時に都度計算するため旧セーブにもそのまま適用される。
+    const keyBaseWeights = { guadalcanal: 120, tulagi: 60, tassafaronga: 35, taivu_point: 35, buin_shortland: 70, santa_isabel: 30 };
     if (hasTheaterBases) {
       battleState.bases.forEach((b) => {
         const ak = logi.getAllianceKey?.(b.owner);

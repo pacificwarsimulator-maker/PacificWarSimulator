@@ -1007,7 +1007,7 @@
     const d = global.SolomonWeather?.getCurrentDate?.();
     return d ? `${d.year}-${d.month}-${d.day}` : 'nodate';
   }
-  function refuelFleetAtSea(oilerFleet, targetFleet) {
+  function refuelFleetAtSea(oilerFleet, targetFleet, opts = {}) {
     if (!oilerFleet || !targetFleet || oilerFleet.id === targetFleet.id) return { ok: false, reason: '給油対象艦隊が見つかりません。' };
     if (oilerFleet.owner !== targetFleet.owner && !isAlliedFaction(oilerFleet.owner, targetFleet.owner)) {
       return { ok: false, reason: '友軍以外の艦隊には洋上給油できません。' };
@@ -1034,9 +1034,14 @@
     if (transferMul < 0.55) {
       return { ok: false, weatherAbort: true, reason: `荒天のため洋上給油を中止しました（${wxTransfer?.label || '荒天'}。波浪が収まるか、暴風域を離れてから再実行してください）。` };
     }
-    const budgetKey = wxBudgetKey();
+    const budgetKey = opts.budgetKey || wxBudgetKey();
     if (!targetFleet.wxRefuel || targetFleet.wxRefuel.key !== budgetKey) {
-      targetFleet.wxRefuel = { key: budgetKey, cap: Math.max(1, Math.floor(needFuel * transferMul)), used: 0 };
+      // 戦術画面（1時間ターン）では opts.maxTransfer で1時間当たりの移送量を
+      // 絞り、budgetKeyをターン単位にして連打で満タン化できないようにする
+      const capByWeather = Math.max(1, Math.floor(needFuel * transferMul));
+      const cap = Number.isFinite(opts.maxTransfer) && opts.maxTransfer > 0
+        ? Math.max(1, Math.min(capByWeather, Math.floor(opts.maxTransfer))) : capByWeather;
+      targetFleet.wxRefuel = { key: budgetKey, cap, used: 0 };
     }
     const budgetLeft = Math.max(0, targetFleet.wxRefuel.cap - targetFleet.wxRefuel.used);
     if (budgetLeft <= 0) return { ok: false, weatherAbort: true, reason: `荒天のためこのターンの洋上給油量は上限に達しています（${wxTransfer?.label || '荒天'}。次ターン以降に再実行してください）。` };
@@ -2195,7 +2200,18 @@
       // 戦略側の外交状態（diplomacyPairs 正本）を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
       historical: options.historical ? JSON.parse(JSON.stringify(options.historical)) : undefined,
       rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined,
-      eraDay: typeof options.eraDay === 'number' && Number.isFinite(options.eraDay) ? Math.min(31, Math.max(1, Math.floor(options.eraDay))) : 15,
+      // ソロモンショートは1942年8月24日開始。旧セーブは eraDay 未指定のまま
+      // 既定値15日で保存されているため、ショート系シナリオの15日は24日へ寄せる
+      // （天候評価日が表示日付と9日ずれる欠陥の移行。2026-12-23監査）。
+      eraDay: (() => {
+        const scenarioId = options.scenarioId || 'solomon_1942_08';
+        const isSolomonShort = scenarioId === 'solomon_1942_08' || scenarioId === 'short_1942_08_24';
+        if (typeof options.eraDay === 'number' && Number.isFinite(options.eraDay)) {
+          const d = Math.min(31, Math.max(1, Math.floor(options.eraDay)));
+          return isSolomonShort && eraYear === 1942 && eraMonth === 8 && d === 15 ? 24 : d;
+        }
+        return isSolomonShort ? 24 : 15;
+      })(),
       weatherSeed: global.SolomonWeather?.normalizeSeed?.(options.weatherSeed) ?? 20261223,
       // 乱数内部状態（戦術途中状態の保存・再開で結果を引き直せないように。
       // 旧ハンドオフには無いため undefined のまま＝従来動作。2026-12-20）
@@ -2239,12 +2255,95 @@
     return battleState;
   };
 
-  function getTurnInfo(turn, maxTurn = 72) {
+  // era（{eraYear, eraMonth, eraDay} または battleState）を渡すと開始日から
+  // 経過日を数えて暦日を作る。未指定時はソロモンショート互換で1942年8月24日。
+  // 従来は日付が8/24固定で、他月の戦略海戦でも戦術画面に8/24と出ていた。
+  function getTurnInfo(turn, maxTurn = 72, era = null) {
     const safeTurn = Math.max(1, Math.min(maxTurn, Math.floor(turn || 1))), totalHours = 6 + (safeTurn - 1), hour = totalHours % 24;
-    const dateText = `8/${24 + Math.floor(totalHours / 24)} ${String(hour).padStart(2, '0')}:00`;
-    if (hour === 5 || hour === 18) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'twilight', phaseLabel: hour === 5 ? '黎明' : '薄暮', phaseIcon: hour === 5 ? '黎明' : '薄暮' };
-    if (hour >= 19 || hour <= 4) return { turn: safeTurn, maxTurn, dateText, hour, phase: 'night', phaseLabel: '夜間', phaseIcon: '夜' };
-    return { turn: safeTurn, maxTurn, dateText, hour, phase: 'day', phaseLabel: '昼間', phaseIcon: '昼' };
+    const dayOffset = Math.floor(totalHours / 24);
+    const start = new Date(Date.UTC(era?.eraYear || 1942, (era?.eraMonth || 8) - 1, era?.eraDay || 24));
+    start.setUTCDate(start.getUTCDate() + dayOffset);
+    const year = start.getUTCFullYear(), month = start.getUTCMonth() + 1, day = start.getUTCDate();
+    const dateText = `${month}/${day} ${String(hour).padStart(2, '0')}:00`;
+    const base = { turn: safeTurn, maxTurn, dateText, hour, dayOffset, year, month, day };
+    if (hour === 5 || hour === 18) return { ...base, phase: 'twilight', phaseLabel: hour === 5 ? '黎明' : '薄暮', phaseIcon: hour === 5 ? '黎明' : '薄暮' };
+    if (hour >= 19 || hour <= 4) return { ...base, phase: 'night', phaseLabel: '夜間', phaseIcon: '夜' };
+    return { ...base, phase: 'day', phaseLabel: '昼間', phaseIcon: '昼' };
+  }
+
+  // 天候第3段階の1時間刻み版（戦術画面・委任解決用）。戦略移動の
+  // applyStormDamage（72時間塊）と同じ考え方で、判定は艦隊・ターン・個体から
+  // 決定的に導き本体乱数を消費しない。沈没は入れず区画HPに下限45を残し、
+  // 火災・浸水も起こさない。停泊中と潜航中は対象外。
+  function weatherHash01(key) {
+    let h = 2166136261 >>> 0;
+    const str = String(key);
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  }
+  function processHourlyWeatherHazard(battleState, playerSide = 'JP') {
+    const logs = [];
+    const weather = global.SolomonWeather;
+    if (!weather?.getWeatherAt || !battleState) return logs;
+    const shipApi = global.SolomonShips;
+    const turn = battleState.currentTurn || 1;
+    (battleState.fleets || []).forEach((f) => {
+      if (!f || f.dockedBaseId) return;
+      if (f.type === 'SS' && f.subDepth !== 'surface') return;
+      if (!(f.ships || []).some((sh) => !sh.sunk)) return;
+      const wx = weather.getWeatherAt(f.lat, f.lon);
+      const hazard = wx?.hazard || 0;
+      if (hazard < 0.3) return;
+      // 戦略側の72時間判定（severity = min(1, exposure/18) * hazard）を
+      // 1時間あたりの確率へ換算する。exposure は (hazard-0.3)*滞在時間。
+      const severity72 = Math.min(1, ((hazard - 0.3) * 72) / 18) * hazard;
+      const damaged = [];
+      let aircraftLost = 0;
+      (f.ships || []).forEach((sh, shipIdx) => {
+        if (!sh || sh.sunk) return;
+        const role = shipApi?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
+        const sizeK = ['DD', 'DE', 'PB', 'TP', 'APD'].includes(role) ? 1
+          : ['CL', 'CA', 'AMC', 'AO', 'AF', 'LSV', 'CVE', 'CS', 'AV', 'AS', 'AR'].includes(role) ? 0.7
+          : role === 'CVL' ? 0.6
+          : role === 'SS' ? 0.8 : 0.45;
+        const p72 = Math.min(0.8, severity72 * sizeK);
+        const pHour = 1 - Math.pow(1 - p72, 1 / 72);
+        const shipKey = `${sh.name}|${sh.classKey}|${shipIdx}`;
+        const roll = weatherHash01(`storm-dmg-h|${f.id}|${turn}|${wx.hazardStormId || wx.stormId || ''}|${shipKey}`);
+        if (roll >= pHour) return;
+        if (!Array.isArray(sh.parts) || !sh.parts.length) {
+          if (shipApi?.createShipParts) sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+          else return;
+        }
+        const candidates = sh.parts.filter((pt) => ['bridge', 'secGun', 'hangar', 'hull', 'propulsion', 'steering', 'comms'].includes(pt.type) && (pt.hp ?? 100) > 45);
+        if (!candidates.length) return;
+        const buoyancy = shipApi?.SHIP_CLASSES?.[sh.classKey]?.buoyancy || 35;
+        const sinkThr = buoyancy <= 30 ? 60 : buoyancy <= 55 ? 48 : 38;
+        const avgHp = sh.parts.reduce((a, pt) => a + (pt.hp ?? 100), 0) / Math.max(1, sh.parts.length);
+        let dmgBudget = Math.max(0, Math.floor((avgHp - (sinkThr + 2)) * sh.parts.length));
+        const pt = candidates[Math.floor(weatherHash01(`storm-part-h|${f.id}|${turn}|${shipKey}`) * candidates.length)];
+        const amt = Math.round((2 + severity72 * 6) * (0.7 + weatherHash01(`storm-amt-h|${f.id}|${turn}|${shipKey}`) * 0.6));
+        const before = pt.hp ?? 100;
+        pt.hp = Math.max(45, before - Math.min(amt, dmgBudget));
+        const dealt = Math.max(0, before - pt.hp);
+        if (dealt > 0) {
+          shipApi?.recordShipDamage?.(sh, 'other', 1, dealt);
+          damaged.push(sh.name);
+        }
+        if (sh.airUnits && typeof sh.airUnits === 'object' && severity72 > 0.45
+          && weatherHash01(`storm-air-h|${f.id}|${turn}|${shipKey}`) < 0.02) {
+          Object.keys(sh.airUnits).forEach((ak) => {
+            const cnt = Math.max(0, sh.airUnits[ak] || 0);
+            if (cnt > 0) { sh.airUnits[ak] = cnt - 1; aircraftLost += 1; }
+          });
+        }
+      });
+      if ((damaged.length || aircraftLost) && (f.owner === playerSide || isAlliedFaction(f.owner, playerSide))) {
+        logs.push(`【荒天損傷】${f.short}は${wx.hazardStormLabel || wx.stormLabel || '台風'}の暴風域中心付近を航行し、${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}に損傷` : '艦艇損傷なし'}${aircraftLost ? `、艦載機${aircraftLost}機を損耗` : ''}しました（荒天だけで沈没はしません。修理が必要です）。`);
+      }
+    });
+    return logs;
   }
 
   function getFleetSensors(fleet, phase = 'day', factionState = null) {
@@ -2344,7 +2443,7 @@
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
-    processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
+    processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
     RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck, riverPortFrozen, riverFrozenReason,

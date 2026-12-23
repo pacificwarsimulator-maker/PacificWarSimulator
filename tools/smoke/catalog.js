@@ -278,7 +278,7 @@ try {
     const qKagero = econ.quoteShipRefit({ name: '陽炎', classKey: 'kagero_dd', mods: [] },
       'aa_1944', richBase, quoteState, { ownerSide: 'JP' });
     check('対空整合: 見積もりは艦種別効果・累積・陣営に合う必須条件を表示する',
-      qNc.ok && qNc.effectText.includes('1943年型と合わせて対空+16')
+      qNc.ok && qNc.effectText.includes('第一段階と合わせて対空+16')
       && qKgv.ok && qKgv.requirements.some((r) => r.includes('本土での対空機銃増備'))
       && !qKgv.requirements.some((r) => r.includes('25mm'))
       && qKagero.ok && qKagero.effectText === '対空+6'
@@ -337,9 +337,9 @@ try {
       && !ships.createShipParts('essex_cv', []).some((pt) => pt.label.includes('28mm'))
       && classes.porter_dd.armament.mg.includes('28mm')
       && classes.southdakota_bb.armament.mg.includes('40mm'));
-    check('対空整合監査: 1944年型先行施工時の効果文は相手年号を正しく出す',
-      ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('1944年型と合わせて対空+16')
-      && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('1943年型と合わせて対空+16'));
+    check('対空整合監査: 第二段階先行施工時の効果文は相手段階を正しく出す',
+      ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('第二段階と合わせて対空+16')
+      && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('第一段階と合わせて対空+16'));
   }
   // 対潜改装の序列是正（2026-12-23 推し案B）: 艦種別逓減・基礎是正・
   // 爆雷なし巡洋艦の対象外・香取型専用改装
@@ -1620,7 +1620,8 @@ try {
       && wx.getSeasonalZones(1, 15).some((z) => z.id === 'monsoon_north_australia');
   })());
   check('天候回帰: 戦術画面・委任解決で日付・seedが同期される',
-    tacSrc.includes('SolomonWeather?.setDate?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setDate?.(tac.eraMonth'));
+    tacSrc.includes('syncWeatherToTurn(battleState.currentTurn') && tacSrc.includes('info.dayOffset, battleState.weatherSeed')
+    && transSrc.includes('SolomonWeather?.setDate?.(tac.eraMonth') && transSrc.includes('info.dayOffset, tac.weatherSeed'));
   // 天候第1段階（2026-12-23）: 個別ストームの決定的生成・上限・予報・情報公開・中心上陸
   check('天候第1段階: 同一種・同日付で個体が一致し同時活動は最大6個', (() => {
     const a = wx.getStormsAt(1938, 8, 15, { seed: 12345 });

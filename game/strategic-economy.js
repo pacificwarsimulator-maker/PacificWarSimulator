@@ -1110,6 +1110,9 @@
           if (sh[jk] && typeof sh[jk] === 'object') {
             sh[jk].daysLeft = Math.max(0, Math.min(2000, numOr(sh[jk].daysLeft, 0)));
             if (jk === 'refitJob' && sh[jk].presetKey && !global.SolomonShips?.REFIT_PRESETS?.[sh[jk].presetKey]) sh[jk] = null;
+            // 改装名の改称（2026-12-23: 1943年型→第一段階等）に合わせ、旧セーブの
+            // 工事中ラベル（スナップショット）をプリセットから引き直す
+            if (jk === 'refitJob' && sh[jk]?.presetKey) sh[jk].label = global.SolomonShips.REFIT_PRESETS[sh[jk].presetKey].label;
           } else if (sh[jk] !== undefined) sh[jk] = null;
         });
         ['mods', 'refits', 'fieldMods'].forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
@@ -3040,7 +3043,7 @@
               if (targetKey === 'fuso_bb' && (dateInfo?.year || strategicState.eraYear || 1935) >= 1944
                 && shipApi.getShipAppliedMods(sh).includes('aa_1944')) {
                 effectiveTargetKey = 'fuso_1944_bb';
-                if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は1944年型対空兵装を施工済みのため、扶桑型戦艦（対空強化）として竣工しました。`);
+                if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は対空機銃増設（第二段階）を施工済みのため、扶桑型戦艦（対空強化）として竣工しました。`);
               }
               sh.classKey = effectiveTargetKey;
               if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);

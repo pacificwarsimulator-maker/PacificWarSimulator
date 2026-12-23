@@ -115,8 +115,8 @@
     bb_fast_refit: { label: '第二次近代化改装（機関換装・高速戦艦化）', kind: 'refit', minYear: 1935, days: 450, deltaCruiseKt: 2, deltaMaxKt: 3, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, convertMap: { kongo_1935_bb: 'kongo_bb' } },
     ca_20cm_refit: { label: '20.3cm主砲換装（重巡洋艦化）', kind: 'refit', minYear: 1938, reqTech: 'jp_nav_treaty_exit', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 0, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 8, deltaGunPen: 5, convertMap: { mogami_cl: 'mogami_ca' } },
     apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', minYear: 1940, reqTech: ['jp_arm_landing_1937', 'us_amphib_doctrine_dev'], deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
-    aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
-    aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
+    aa_1943: { label: '対空兵装強化（第一段階）', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
+    aa_1944: { label: '対空機銃増設（第二段階）', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
     asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0 }, // deltaAswは艦種別表 ASW_REFIT_DELTA_BY_ROLE が正本
     aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', minYear: 1938, deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' },
     // 年代別艦級（改装前仕様）から改装後仕様への大改装
@@ -475,7 +475,7 @@
     if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
       const otherKey = presetKey === 'aa_1943' ? 'aa_1944' : 'aa_1943';
       const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
-      return otherDelta ? `対空+${delta}（${otherKey === 'aa_1943' ? '1943年型' : '1944年型'}と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
+      return otherDelta ? `対空+${delta}（${otherKey === 'aa_1943' ? '第一段階' : '第二段階'}と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
     }
     if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
     if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
@@ -601,24 +601,27 @@
     baseFuelPerHour, ecoFuelMultiplier: 0.55, maxFuelMultiplier, knownBy: { JP: owner === 'JP', US: owner === 'US' }, ships, ...extra
   });
 
+  // ソロモンショート（1942年8月24日）初期配備。艦載水偵は汎用初期配備
+  // （1935年想定の九四式・九五式水偵）ではなく、1942年時点の零式水偵／
+  // 零式水上観測機・OS2Uを明示する（2026-12-23監査）。
   const INITIAL_FLEET_DEFS = [
     fDef('jp_3rd_fleet', '第三艦隊（空母機動部隊本隊）', '機動部隊本隊', 'JP', 'CV', 'ring', -4.85, 158.60, 'cruise', true, 1600, 1900, 13, 1.8,
       [s('翔鶴', 'shokaku_cv', [], { airRadarNm: 30, airUnits: { zero_21: 27, val_11: 27, kate_12: 18 } }), s('瑞鶴', 'shokaku_cv', [], { airUnits: { zero_21: 27, val_11: 26, kate_12: 18 } }), s('秋雲', 'kagero_dd'), s('夕雲', 'yugumo_dd'), s('巻雲', 'yugumo_dd'), s('風雲', 'yugumo_dd'), s('初風', 'kagero_dd'), s('秋月', 'akizuki_dd')]),
     fDef('jp_3rd_vanguard', '第三艦隊（前衛部隊）', '機動前衛部隊', 'JP', 'BB', 'line_ahead', -5.25, 158.95, 'cruise', true, 1800, 2100, 14, 1.8,
-      [s('比叡', 'kongo_bb'), s('霧島', 'kongo_bb'), s('熊野', 'mogami_ca'), s('鈴谷', 'mogami_ca'), s('筑摩', 'tone_ca'), s('長良', 'nagara_cl'), s('野分', 'kagero_dd'), s('舞風', 'kagero_dd'), s('谷風', 'kagero_dd')]),
+      [s('比叡', 'kongo_bb', [], { airUnits: { jake_0: 1, f1m2_pete: 2 } }), s('霧島', 'kongo_bb', [], { airUnits: { jake_0: 1, f1m2_pete: 2 } }), s('熊野', 'mogami_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('鈴谷', 'mogami_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('筑摩', 'tone_ca', [], { airUnits: { jake_0: 3, f1m2_pete: 2 } }), s('長良', 'nagara_cl', [], { airUnits: { f1m2_pete: 1 } }), s('野分', 'kagero_dd'), s('舞風', 'kagero_dd'), s('谷風', 'kagero_dd')]),
     fDef('jp_ryujo_det', '機動部隊支隊（龍驤分派隊）', '龍驤分派隊', 'JP', 'CV', 'double_column', -6.15, 159.35, 'cruise', true, 1100, 1300, 9, 1.8,
-      [s('龍驤', 'ryujo_cv', [], { airUnits: { zero_21: 24, kate_12: 9 } }), s('利根', 'tone_ca'), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')]),
+      [s('龍驤', 'ryujo_cv', [], { airUnits: { zero_21: 24, kate_12: 9 } }), s('利根', 'tone_ca', [], { airUnits: { jake_0: 3, f1m2_pete: 2 } }), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')]),
     fDef('jp_2nd_fleet', '第二艦隊（前進部隊）', '前進部隊', 'JP', 'CA', 'line_ahead', -5.55, 157.85, 'cruise', true, 2500, 2950, 18, 1.8,
-      [s('愛宕', 'takao_ca'), s('高雄', 'takao_ca'), s('妙高', 'myoko_ca'), s('羽黒', 'myoko_ca'), s('摩耶', 'takao_early_ca'), s('由良', 'nagara_cl'), s('千歳', 'chitose_cs', [], { airUnits: { jake_0: 8, f1m2_pete: 8 } }), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峯雲', 'asashio_dd'), s('夏雲', 'asashio_dd'), s('朝雲', 'asashio_dd'), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')]),
+      [s('愛宕', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('高雄', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('妙高', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('羽黒', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('摩耶', 'takao_early_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('由良', 'nagara_cl', [], { airUnits: { f1m2_pete: 1 } }), s('千歳', 'chitose_cs', [], { airUnits: { jake_0: 8, f1m2_pete: 8 } }), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峯雲', 'asashio_dd'), s('夏雲', 'asashio_dd'), s('朝雲', 'asashio_dd'), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')]),
     fDef('jp_mutsu_support', '支援隊（戦艦陸奥隊）', '陸奥支援隊', 'JP', 'BB', 'double_column', -4.45, 157.60, 'eco', true, 900, 1300, 9, 1.8,
-      [s('陸奥', 'nagato_bb'), s('嵐', 'kagero_dd'), s('萩風', 'kagero_dd')], { waterPct: 92 }),
+      [s('陸奥', 'nagato_bb', [], { airUnits: { jake_0: 1, f1m2_pete: 2 } }), s('嵐', 'kagero_dd'), s('萩風', 'kagero_dd')], { waterPct: 92 }),
     fDef('jp_reinforce', 'ガダルカナル増援船団', '増援船団', 'JP', 'TP', 'double_column', -6.40, 157.20, 'cruise', true, 1650, 1900, 12, 1.7,
-      [s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl'), s('陽炎', 'kagero_dd'), s('磯風', 'kagero_dd'), s('海風', 'shiratsuyu_dd'), s('江風', 'shiratsuyu_dd'), s('涼風', 'shiratsuyu_dd'), s('睦月', 'mutsuki_dd'), s('弥生', 'mutsuki_dd'), s('卯月', 'mutsuki_dd'), s('哨戒艇1号', 'pb_patrol'), s('哨戒艇2号', 'pb_patrol'), s('哨戒艇34号', 'pb_patrol'), s('哨戒艇35号', 'pb_patrol')],
+      [s('ぼすとん丸', 'tp_transport'), s('大福丸', 'tp_transport'), s('金龍丸', 'tp_transport'), s('神通', 'sendai_cl', [], { airUnits: { f1m2_pete: 1 } }), s('陽炎', 'kagero_dd'), s('磯風', 'kagero_dd'), s('海風', 'shiratsuyu_dd'), s('江風', 'shiratsuyu_dd'), s('涼風', 'shiratsuyu_dd'), s('睦月', 'mutsuki_dd'), s('弥生', 'mutsuki_dd'), s('卯月', 'mutsuki_dd'), s('哨戒艇1号', 'pb_patrol'), s('哨戒艇2号', 'pb_patrol'), s('哨戒艇34号', 'pb_patrol'), s('哨戒艇35号', 'pb_patrol')],
       { cargoLoad: { fuel: 200, ammo: 450, food: 500, water: 200, cement: 350 } }),
     fDef('jp_8th_fleet', '第八艦隊（外南洋部隊主隊）', '第八艦隊', 'JP', 'CA', 'echelon', -7.02, 156.22, 'cruise', true, 1050, 1250, 8, 1.8,
-      [s('鳥海', 'takao_early_ca'), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')]),
+      [s('鳥海', 'takao_early_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')]),
     fDef('jp_cruiser_div6', '第六戦隊（機動支援隊）', '第六戦隊', 'JP', 'CA', 'line_ahead', -6.72, 156.55, 'cruise', true, 1100, 1300, 8, 1.8,
-      [s('青葉', 'aoba_ca'), s('衣笠', 'aoba_ca'), s('古鷹', 'furutaka_ca')]),
+      [s('青葉', 'aoba_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } }), s('衣笠', 'aoba_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } }), s('古鷹', 'furutaka_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } })]),
     fDef('jp_sub_i11', '伊11潜水艦（第一潜水戦隊旗艦）', '伊11潜', 'JP', 'SS', 'double_column', -10.35, 162.55, 'cruise', true, 920, 1050, 4, 1.6,
       [s('伊11', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('jp_sub_i15', '伊15潜水艦（先遣支隊）', '伊15潜', 'JP', 'SS', 'double_column', -10.60, 162.70, 'cruise', true, 900, 1000, 4, 1.6,
@@ -632,11 +635,11 @@
     fDef('jp_sub_i25', '伊25潜水艦（先遣支隊・南方哨戒）', '伊25潜', 'JP', 'SS', 'double_column', -12.20, 164.30, 'cruise', true, 900, 1000, 4, 1.6,
       [s('伊25', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('us_tf11', '第11任務部隊（TF11・サラトガ基幹）', 'TF11', 'US', 'CV', 'ring', -9.35, 163.20, 'cruise', true, 2200, 2600, 16, 1.8,
-      [s('サラトガ', 'lexington_cv', ['aa_1943'], { airUnits: { f4f_4: 31, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1943']), s('ニューオーリンズ', 'neworleans_ca', ['aa_1943']), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
+      [s('サラトガ', 'lexington_cv', ['aa_1943'], { airUnits: { f4f_4: 31, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
     fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', false, 2300, 2700, 17, 1.8,
-      [s('エンタープライズ', 'yorktown_cv', ['aa_1943'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1943']), s('ポートランド', 'portland_ca', ['aa_1943']), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
+      [s('エンタープライズ', 'yorktown_cv', ['aa_1943'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1943']), s('ポートランド', 'portland_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
-      [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1943']), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1943']), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スターット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
+      [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スタレット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
       { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.55, 168.00]], withdrawDest: 'エファテ・ヌメア方面' }),
     fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', false, 800, 1000, 7, 1.8,
       [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]),

@@ -598,19 +598,23 @@ return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.s
 }
 
 // 委任解決: 72時間を両軍AI＋常設命令で解決する。
+// 時間粒度は指揮経路に揃える（2026-12-23判断待ち推し案）: T1は開始時点
+// （06:00）の状態で、進行はT2〜T72の71回。従来のh=1開始は72回処理となり
+// 日次補給が3回（指揮は2回）・移動も1時間多く、委任が指揮より得をしていた。
+// currentTurnの意味（セーブ互換）は変えず、委任側だけ開始点を寄せる。
 // 毎時の処理は指揮経路（index.html）と戦略側の航空ループに揃える:
 // AI判断→移動→潜水艦周期・基地修理・日次補給・兵装転換→常設命令→航空隊→
 // 水上戦→地上戦→艦損傷経過→増援→秘密拠点探知→索敵判定
 function resolveDelegated(state, enc) {
 const logi = getLogi();
 const tac = extractEncounter(state, enc);
-global.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 15, tac.eraYear || 1942, tac.weatherSeed); // 委任解決でも天候の日付・seedを同期
+global.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 24, tac.eraYear || 1942, tac.weatherSeed); // 委任解決でも天候の日付・seedを同期
 const sideLbl = (owners, fb) => owners?.length ? owners.map((o) => logi.ownerLabel?.(o) || o).join('・') : fb;
 const logs = [`${enc.battleName}（${sideLbl(enc.sideAOwners, '枢軸')}${enc.axisFleets.length}部隊×${sideLbl(enc.sideBOwners, '連合')}${enc.alliesFleets.length}部隊）— 司令官に委任`];
-for (let h = 1; h <= TACTICAL_MAX_TURN; h++) {
+for (let h = 2; h <= TACTICAL_MAX_TURN; h++) {
 tac.currentTurn = h;
-global.SolomonWeather?.setDatePlusDays?.(tac.eraYear || 1942, tac.eraMonth || 8, tac.eraDay || 15, Math.floor((h - 1) / 24), tac.weatherSeed);
-const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN);
+const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN, tac);
+global.SolomonWeather?.setDatePlusDays?.(tac.eraYear || 1942, tac.eraMonth || 8, tac.eraDay || 24, info.dayOffset, tac.weatherSeed);
 const aiRes = logi.runEnemyAI?.(tac, info);
 if (aiRes?.logs?.length) logs.push(...aiRes.logs);
 // 自軍側もAIに委任する（playerSideを一時的に反転して敵AI経路を流用）
@@ -643,11 +647,12 @@ else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.l
 }
 if (steamed > 0) f.fuel = Math.max(0, (f.fuel || 0) - (steamed / Math.max(1, effSpeed)) * effFuelPerHour);
 });
+logs.push(...(logi.processHourlyWeatherHazard?.(tac, tac.playerSide) || []));
 logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || []));
 logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions) || []));
 if (info.hour === 6) logs.push(...(logi.processDailyBaseLogistics?.(tac.bases, tac.playerSide, tac.fleets) || []));
 logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide) || []));
-const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 1 };
+const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2 };
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];
