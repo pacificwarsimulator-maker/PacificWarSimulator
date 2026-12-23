@@ -144,7 +144,7 @@
   for (const dest of ordered) {
   if (left <= 0 || crewRoom <= 0) break;
   airApi?.initBaseAirUnits?.(dest);
-  const cap = (dest.airbaseLv || 1) * 24;
+  const cap = global.SolomonStrategicStockpile?.effectiveAirCap?.(dest) ?? ((dest.airbaseLv || 1) * 24);
   const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
   const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
   if (add > 0) { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; left -= add; crewRoom -= add; directDeployed += add;}
@@ -877,7 +877,11 @@
     const logi = getLogi();
     const cap = logi.getFleetCargoCapacity ? logi.getFleetCargoCapacity(fleet) : { maxSupply: 400 };
     const used = opts.used ?? (logi.getFleetUsedCargoWeight ? logi.getFleetUsedCargoWeight(fleet) : 0);
-    const roomCap = Math.max(0, Math.min(cap.maxSupply - used, opts.limit ?? Infinity));
+    // 天候第3段階: 荒天港では定期船団の積込量も港湾機能倍率で細る
+    // （予約見込みと実積載で同じ計画を使うため二重に絞られない）
+    const portMul = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon)?.portMul ?? 1));
+    const roomCap = Math.max(0, Math.min(Math.floor(Math.max(0, cap.maxSupply - used) * portMul), opts.limit ?? Infinity));
     const destMax = destBase ? (logi.getBaseMaxStock ? logi.getBaseMaxStock(destBase) : (destBase.maxStock || {})) : {};
     const srcMax = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     const cargoLoad = opts.cargoLoad ?? fleet.cargoLoad ?? {};
@@ -1089,6 +1093,11 @@
       const unloadAt = (base, pass = 1) => {
         const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
         const unloadedList = [], lostList = [];
+        // 着港側も荒天で荷下ろしが細る（残りは停泊して翌ターン再揚陸）
+        const portMulU = Math.max(0.1, Math.min(1,
+          global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon)?.portMul ?? 1));
+        const totalCargo = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+        let unloadBudget = Math.max(10, Math.floor(totalCargo * portMulU));
         Object.keys(fleet.cargoLoad).forEach((k) => {
           const amt = fleet.cargoLoad[k] || 0;
           if (amt <= 0) return;
@@ -1096,8 +1105,9 @@
           const lost = amt - arrived;
           if (lost > 0) lostList.push(`${logi.getResourceLabel?.(k) || k}${lost}`);
           fleet.cargoLoad[k] = arrived;
-          const drop = Math.min(arrived, Math.max(0, (logi.capOf ? logi.capOf(maxS, k) : 99999) - (base[k] || 0)));
+          const drop = Math.min(arrived, unloadBudget, Math.max(0, (logi.capOf ? logi.capOf(maxS, k) : 99999) - (base[k] || 0)));
           if (drop > 0) {
+            unloadBudget -= drop;
             fleet.cargoLoad[k] -= drop;
             base[k] = (base[k] || 0) + drop;
             unloadedList.push(`${logi.getResourceLabel?.(k) || k}+${drop}`);

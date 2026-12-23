@@ -20,7 +20,7 @@
     const month = state?.eraMonth || derived?.month || 1;
     const day = (derived && derived.year === year && derived.month === month) ? derived.day : 15;
     return global.SolomonWeather?.getWeatherAt?.(lat, lon, month, day, year, { seed: global.SolomonWeather?.normalizeSeed?.(state?.weatherSeed) })
-      || { navMul: 1, sortieMul: 1, supplyMul: 1, intensity: 0 };
+      || { navMul: 1, sortieMul: 1, supplyMul: 1, hazard: 0, intensity: 0 };
   };
 
   // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
@@ -1485,7 +1485,7 @@
           .sort((a, b) => ((b.airbaseLv || 0) - (a.airbaseLv || 0)));
         bases.forEach((b) => {
           if (left <= 0 || factionAirRoom <= 0) return;
-          const cap = (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12);
+          const cap = global.SolomonStrategicStockpile?.effectiveAirCap?.(b) ?? ((b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12));
           const cur = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
           const fillTarget = atWar ? cap : Math.floor(cap * 0.65);
           const move = Math.min(left, Math.max(0, fillTarget - cur), factionAirRoom);
@@ -1866,7 +1866,7 @@
 
     const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
     if (!airCat.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
-    const capOf = (b) => (b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12);
+    const capOf = (b) => global.SolomonStrategicStockpile?.effectiveAirCap?.(b) ?? ((b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12));
     const totalCap = ownBases.reduce((a, b) => a + capOf(b), 0);
     const poolAir = Object.values(global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, side)?.aircraft || {})
       .reduce((a, v) => a + Math.max(0, v || 0), 0);
@@ -2387,6 +2387,19 @@
         return;
       }
 
+      // 天候第3段階: 暴風域中心級では新規出撃・任意移動を見送る。
+      // 損傷・燃料不足の帰投（上段）と進行中作戦は止めない。
+      // 敵艦隊位置など自軍外の地点は危険度の帯（0.5以上）でだけ見る。
+      const submergedAi = f.type === 'SS' && f.subDepth !== 'surface';
+      const ownHazard = submergedAi ? 0 : (aiWeatherAt(strategicState, f.lat, f.lon).hazard || 0);
+      if (ownHazard >= 0.3) return;
+      const destStormy = (lat, lon) => {
+        if (submergedAi) return false;
+        let midLon2 = (f.lon + lon) / 2;
+        if (Math.abs(f.lon - lon) > 180) midLon2 += midLon2 < 0 ? 180 : -180;
+        return (aiWeatherAt(strategicState, lat, lon).hazard || 0) >= 0.5
+          || (aiWeatherAt(strategicState, (f.lat + lat) / 2, midLon2).hazard || 0) >= 0.5;
+      };
       // 戦力温存・防衛の要請中は、輸送船の任意移動も控える
       const allyDefensive = ['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option);
       // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
@@ -2395,7 +2408,7 @@
         const tpMoveP = 0.35 + (allyShipOps.option === 'transport' ? 0.3 * Math.min(1, allyShipOps.mag) : 0);
         if (ownPorts.length >= 2 && rngRandom() < tpMoveP) {
           const dest = ownPorts[Math.floor(rngRandom() * ownPorts.length)];
-          if (dest && dest.id !== f.dockedBaseId) {
+          if (dest && dest.id !== f.dockedBaseId && !destStormy(dest.lat, dest.lon)) {
             f.dockedBaseId = null;
             f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[dest.lat,dest.lon]) || [[dest.lat,dest.lon]];
           }
@@ -2409,7 +2422,7 @@
           .map((cf) => ({ cf, dist: logi.calcNauticalMiles(f.lat, f.lon, cf.lat, cf.lon) }))
           .filter((x) => x.dist > 60 && x.dist <= 1100)
           .sort((a, b) => a.dist - b.dist)[0];
-        if (convoy && rngRandom() < 0.45 + 0.35 * Math.min(1, allyShipOps.mag)) {
+        if (convoy && !destStormy(convoy.cf.lat, convoy.cf.lon) && rngRandom() < 0.45 + 0.35 * Math.min(1, allyShipOps.mag)) {
           f.dockedBaseId = null;
           f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[convoy.cf.lat,convoy.cf.lon]) || [[convoy.cf.lat,convoy.cf.lon]];
           return;
@@ -2425,7 +2438,7 @@
         .filter((x) => x.dist <= 950)
         .sort((a, b) => a.dist - b.dist)[0];
 
-      if (nearbyEnemy && rngRandom() < 0.55) {
+      if (nearbyEnemy && !destStormy(nearbyEnemy.ef.lat, nearbyEnemy.ef.lon) && rngRandom() < 0.55) {
         f.dockedBaseId = null;
         f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]) || [[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]];
         return;
@@ -2433,7 +2446,7 @@
 
       if (priorityZones.length && rngRandom() < 0.45) {
         const targetZone = priorityZones[Math.floor(rngRandom() * priorityZones.length)];
-        if (targetZone && targetZone.id !== f.strategicZoneId) {
+        if (targetZone && targetZone.id !== f.strategicZoneId && !destStormy(targetZone.lat, targetZone.lon)) {
           f.dockedBaseId = null;
           f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[targetZone.lat,targetZone.lon]) || [[targetZone.lat,targetZone.lon]];
         }
@@ -2882,7 +2895,9 @@
           const targetNav = bandNav(aiWeatherAt(strategicState, b.lat, b.lon));
           const midNav = bandNav(aiWeatherAt(strategicState, (home.lat + b.lat) / 2, midLon));
           const wxSeverity = Math.max(1 - (homeWx.navMul ?? 1), 1 - targetNav, (1 - midNav) * 0.7);
-          if ((homeWx.navMul ?? 1) <= 0.70 || targetNav <= 0.70) feasible = false;
+          const targetWx = aiWeatherAt(strategicState, b.lat, b.lon);
+          if ((homeWx.navMul ?? 1) <= 0.70 || targetNav <= 0.70
+            || (homeWx.hazard || 0) >= 0.3 || (targetWx.hazard || 0) >= 0.5) feasible = false;
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260;
@@ -3424,6 +3439,9 @@
       });
     });
     if (!best || best.score < bal.scoreThreshold) return [];
+    // 荒天中心級では新規封鎖出撃を見送る（進行中作戦は止めない）
+    if ((aiWeatherAt(strategicState, best.fleet.lat, best.fleet.lon).hazard || 0) >= 0.3
+      || (aiWeatherAt(strategicState, best.edge.mid[0], best.edge.mid[1]).hazard || 0) >= 0.5) return [];
     const { fleet, edge, route, mode } = best;
     const dockBase = fleet.dockedBaseId
       ? (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId) : null;

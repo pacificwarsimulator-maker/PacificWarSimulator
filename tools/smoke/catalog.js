@@ -1791,6 +1791,95 @@ try {
     return res.edges.some((e) => e.waterRoute)
       && res.edges.every((e) => e.pass >= 0.05 && e.pass <= 1);
   })());
+  // 天候第3段階（2026-12-23）: 損傷・事故、港湾／飛行場、洋上給油・積載、AI回避
+  const findStormCenter = (pred) => {
+    for (let y = 1935; y < 1949; y++) for (let m = 1; m <= 12; m++) {
+      for (const s0 of wx.getStormsAt(y, m, 15, { seed: 12345 })) {
+        const c = wx.getWeatherAt(s0.lat, s0.lon, m, 15, y, { seed: 12345 });
+        if (pred(c)) return { s0, c, y, m };
+      }
+    }
+    return null;
+  };
+  check('天候第3段階: 危険度・港湾・飛行場・移送倍率が範囲内で好天は1、気候だけでは損傷閾値に届かない', (() => {
+    const hit = findStormCenter((c) => c.hazard >= 0.5);
+    const fair = wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 });
+    const monsoon = wx.getWeatherAt(15, 89, 7, 15, 1938, { seed: 12345 });
+    return Boolean(hit) && hit.c.portMul >= 0.35 && hit.c.portMul < 0.8
+      && hit.c.airfieldMul >= 0.4 && hit.c.airfieldMul < 0.85
+      && hit.c.transferMul >= 0.25 && hit.c.transferMul < 0.7
+      && fair.hazard === 0 && fair.portMul === 1 && fair.airfieldMul === 1 && fair.transferMul === 1
+      && monsoon.hazard < 0.3 && monsoon.portMul < 1;
+  })());
+  check('天候第3段階: 暴風域中心級では洋上給油が中止され燃料を消費しない', (() => {
+    const hit = findStormCenter((c) => c.transferMul < 0.45);
+    if (!hit) return false;
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const oiler = { id: 'wx-oiler', short: '油槽船団', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 500, maxFuel: 1000, cargoLoad: { heavyOil: 800 },
+      ships: [{ name: '油槽船', classKey: 'kawasaki_tanker', sunk: false }] };
+    const target = { id: 'wx-target', short: '対象艦隊', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 100, maxFuel: 1000, cargoLoad: {},
+      ships: [{ name: '駆逐艦', classKey: 'kagero_dd', sunk: false }] };
+    const res = api.refuelFleetAtSea(oiler, target);
+    return res.ok === false && res.weatherAbort === true
+      && oiler.cargoLoad.heavyOil === 800 && target.fuel === 100;
+  })());
+  check('天候第3段階: 荒天港の積載量と飛行場の新規受入容量が細る', (() => {
+    const hit = findStormCenter((c) => c.portMul < 0.75 && c.airfieldMul < 0.8);
+    if (!hit) return false;
+    const mkBase = () => ({ ...st.bases.find((b) => b.id === 'tokyo'), lat: hit.s0.lat, lon: hit.s0.lon,
+      owner: 'JP', portLv: 5, airbaseLv: 5, airType: 'airfield', iron: 99999, airUnits: {} });
+    const srcFleet = st.fleets.find((f) => api.getFleetCargoCapacity(f).maxSupply > 200) || st.fleets[0];
+    const mkFleet = (base) => ({ ...srcFleet, id: 'wx-load', owner: 'JP',
+      lat: base.lat, lon: base.lon, dockedBaseId: base.id, cargoLoad: {}, troopLoad: [],
+      ships: (srcFleet.ships || []).map((sh) => ({ ...sh })) });
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const stormBase = mkBase();
+    const stormRes = api.loadCargoAndTroopsToFleet(mkFleet(stormBase), stormBase, { iron: 99999 }, []);
+    const stormCap = globalThis.SolomonStrategicStockpile.effectiveAirCap(stormBase);
+    wx.setDate(1, 15, 1938, 12345);
+    const fairBase = { ...mkBase(), lat: 16, lon: 144 };
+    const fairRes = api.loadCargoAndTroopsToFleet(mkFleet(fairBase), fairBase, { iron: 99999 }, []);
+    const fairCap = globalThis.SolomonStrategicStockpile.effectiveAirCap(fairBase);
+    return stormRes.ok && fairRes.ok && stormRes.curSupply < fairRes.curSupply
+      && stormCap < fairCap && fairCap === 120;
+  })());
+  check('天候第3段階: 損傷判定とAI回避が配線され沈没を入れない', (() => {
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    const logiSrc = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+    return econSrc.includes('applyStormDamage') && econSrc.includes('Math.max(45, before - Math.min(amt, dmgBudget))')
+      && econSrc.includes('weatherHash01') && aiSrc.includes('ownHazard >= 0.3')
+      && aiSrc.includes('destStormy') && logiSrc.includes('weatherAbort');
+  })());
+  check('天候第3段階監査: 積載・給油の連打で累計上限を超えない', (() => {
+    const hit = findStormCenter((c) => c.portMul < 0.8 && c.transferMul >= 0.55 && c.transferMul < 0.9);
+    if (!hit) return false;
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const base = { ...st.bases.find((b) => b.id === 'tokyo'), lat: hit.s0.lat, lon: hit.s0.lon,
+      owner: 'JP', portLv: 5, iron: 99999 };
+    const srcFleet = st.fleets.find((f) => api.getFleetCargoCapacity(f).maxSupply > 200) || st.fleets[0];
+    const fleet = { ...srcFleet, id: 'wx-repeat', owner: 'JP', lat: base.lat, lon: base.lon,
+      dockedBaseId: base.id, cargoLoad: {}, troopLoad: [],
+      ships: (srcFleet.ships || []).map((sh) => ({ ...sh })) };
+    const capMax = api.getFleetCargoCapacity(fleet).maxSupply;
+    for (let i = 0; i < 8; i++) api.loadCargoAndTroopsToFleet(fleet, base, { iron: 99999 }, []);
+    const loaded = api.getFleetUsedCargoWeight(fleet);
+    const oiler = { id: 'wx-oiler2', short: '油槽船団', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 500, maxFuel: 1000, cargoLoad: { heavyOil: 5000 },
+      ships: [{ name: '油槽船', classKey: 'kawasaki_tanker', sunk: false }] };
+    const target = { id: 'wx-target2', short: '対象艦隊', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 100, maxFuel: 1000, cargoLoad: {},
+      ships: [{ name: '駆逐艦', classKey: 'kagero_dd', sunk: false }] };
+    for (let i = 0; i < 6; i++) api.refuelFleetAtSea(oiler, target);
+    return loaded <= Math.floor(capMax * hit.c.portMul) + 1
+      && target.fuel <= 100 + Math.floor(900 * hit.c.transferMul) + 1;
+  })());
+  check('天候第3段階監査: 複数ストームで危険度が個体を混ぜない', (() => {
+    const c = wx.getWeatherAt(13.43, 141.79, 11, 5, 1935, { seed: 777 });
+    return c.hazard < 0.45 && Boolean(c.hazardStormId) === (c.hazard > 0);
+  })());
   check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
   // マップ改善6項目回帰（2026-12-15）: ラベル過密・鉄道主張・海域形状・地形密度・守備段階・勢力色
   const kansai = drawAt(27, 1, 34.7, 135.5);

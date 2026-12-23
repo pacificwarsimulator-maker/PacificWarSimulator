@@ -9,6 +9,9 @@
   // 影響は第1段階の3効果（目視索敵発見率・航空索敵幅・上陸受入能力）に
   // 加え、第2段階で航行速度（navMul）・燃料消費（fuelMul）・航空出撃効率
   // （sortieMul）・補給辺通過率（supplyMul）へ接続する。
+  // 第3段階で危険度（hazard: 暴風域中心付近の損傷・事故の入口）と
+  // 港湾機能（portMul）・飛行場機能（airfieldMul）・洋上給油／積載効率
+  // （transferMul）へ接続する。沈没級の結果は入れない。
   // 中心付近（暴風域内）は上陸を中心に各倍率へ追加で効かせる。
   const DEFAULT_SEED = 20261223;
   let currentYear = 1935, currentMonth = 8, currentDay = 15;
@@ -426,7 +429,7 @@
     const d = resolveDate(year, month, day);
     const climate = climateAt(lat, lon, d.month, d.day);
     // 個別ストームの局地効果（正確値で評価する。表示のぼかしは別経路）
-    let stormHit = null, centerFactor = 1;
+    let stormHit = null, centerFactor = 1, hazardBest = 0, hazardStorm = null;
     const seed = opts.seed == null ? currentSeed : normalizeSeed(opts.seed);
     const ord = ordinalOf(d.year, d.month, d.day);
     [d.year - 1, d.year].forEach((y) => stormsOfYear(y, seed).forEach((storm) => {
@@ -447,12 +450,16 @@
       const ratioK = clamp((0.7 - ratio) / 0.4, 0, 1);
       const intensityK = clamp((state.intensity - 0.45) / 0.2, 0, 1);
       centerFactor = Math.min(centerFactor, 1 - 0.45 * ratioK * intensityK);
+      // 危険度は個体ごとに計算する（別個体の中心近さ×別個体の勢力を混ぜない）
+      const hz = ratioK * intensityK * clamp((state.intensity - 0.45) / 0.35, 0, 1);
+      if (hz > hazardBest) { hazardBest = hz; hazardStorm = storm; }
     }));
     const climateEffect = climate && climate.raw >= 0.08 ? climate.effect : 0;
     const stormEffect = stormHit && stormHit.local >= 0.08 ? stormHit.local : 0;
     if (climateEffect <= 0 && stormEffect <= 0) {
       return { kind: 'fair', label: '好天', intensity: 0, reconMul: 1, airMul: 1, landingMul: 1,
-        navMul: 1, fuelMul: 1, sortieMul: 1, supplyMul: 1, zoneId: null, stormId: null };
+        navMul: 1, fuelMul: 1, sortieMul: 1, supplyMul: 1,
+        hazard: 0, portMul: 1, airfieldMul: 1, transferMul: 1, zoneId: null, stormId: null, hazardStormId: null, hazardStormLabel: null };
     }
     const dropOf = (kind, effect) => {
       const i = clamp((effect - 0.08) / 0.92, 0, 1);
@@ -464,13 +471,19 @@
       const fuelAdd = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.22 : 0.05;
       const sortieDrop = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.18 : kind === 'storm' ? 0.22 : 0.12;
       const supplyDrop = kind === 'typhoon' ? 0.30 : kind === 'monsoon' ? 0.10 : kind === 'storm' ? 0.14 : 0.04;
+      // 第3段階: 港湾・飛行場・移送。荷役と給油ホースは波浪に弱く、
+      // 飛行場は滑走路冠水・横風で受入が細る（出撃機数はsortieMul側）。
+      const portDrop = kind === 'typhoon' ? 0.55 : kind === 'monsoon' ? 0.20 : kind === 'storm' ? 0.25 : 0.08;
+      const airfieldDrop = kind === 'typhoon' ? 0.50 : kind === 'monsoon' ? 0.18 : kind === 'storm' ? 0.22 : 0.12;
+      const transferDrop = kind === 'typhoon' ? 0.65 : kind === 'monsoon' ? 0.28 : kind === 'storm' ? 0.35 : 0.08;
       return { recon: reconDrop * i, landing: landingDrop * i,
-        nav: navDrop * i, fuel: fuelAdd * i, sortie: sortieDrop * i, supply: supplyDrop * i };
+        nav: navDrop * i, fuel: fuelAdd * i, sortie: sortieDrop * i, supply: supplyDrop * i,
+        port: portDrop * i, airfield: airfieldDrop * i, transfer: transferDrop * i };
     };
     const cDrop = climateEffect > 0 ? dropOf(climate.zone.kind, climateEffect)
-      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0 };
+      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0, port: 0, airfield: 0, transfer: 0 };
     const sDrop = stormEffect > 0 ? dropOf('typhoon', stormEffect)
-      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0 };
+      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0, port: 0, airfield: 0, transfer: 0 };
     let landingMul = 1 - Math.max(cDrop.landing, sDrop.landing);
     // 中心付近（暴風域内）の上陸は追加で強く抑える
     const centerLanding = centerFactor < 0.8;
@@ -482,6 +495,15 @@
     const fuelMul = clamp(navMul * (1 + Math.max(cDrop.fuel, sDrop.fuel)) * (1.15 - 0.15 * centerFactor), 0.5, 1.6);
     const sortieMul = clamp((1 - Math.max(cDrop.sortie, sDrop.sortie)) * (0.6 + 0.4 * centerFactor), 0.45, 1);
     const supplyMul = clamp((1 - Math.max(cDrop.supply, sDrop.supply)) * (0.85 + 0.15 * centerFactor), 0.65, 1);
+    const portMul = clamp((1 - Math.max(cDrop.port, sDrop.port)) * (0.7 + 0.3 * centerFactor), 0.35, 1);
+    const airfieldMul = clamp((1 - Math.max(cDrop.airfield, sDrop.airfield)) * (0.72 + 0.28 * centerFactor), 0.4, 1);
+    const transferMul = clamp((1 - Math.max(cDrop.transfer, sDrop.transfer)) * (0.55 + 0.45 * centerFactor), 0.25, 1);
+    // 危険度は個別ストーム中心付近だけが主。気候（モンスーン・冬季荒天）は
+    // 季節平均の荒れとして小さく上限を置き、損傷判定の閾値には届かせない。
+    const hazard = clamp(Math.max(
+      hazardBest,
+      climateEffect > 0 && climate.zone.kind !== 'typhoon' ? Math.min(0.18, climateEffect * 0.25) : 0
+    ), 0, 1);
     const stormDominant = stormEffect >= climateEffect && stormEffect > 0;
     const intensity = Math.max(climateEffect, stormEffect);
     return {
@@ -495,6 +517,8 @@
       zoneId: stormDominant ? stormHit.storm.basinId : climate.zone.id,
       stormId: stormHit && stormEffect > 0 ? stormHit.storm.id : null,
       stormLabel: stormHit && stormEffect > 0 ? stormHit.storm.label : null,
+      hazardStormId: hazardStorm && hazardBest > 0 ? hazardStorm.id : null,
+      hazardStormLabel: hazardStorm && hazardBest > 0 ? hazardStorm.label : null,
       stormDistanceNm: stormHit && stormEffect > 0 ? Math.round(stormHit.distNm) : null,
       inStormRadius: Boolean(stormHit && stormEffect > 0 && stormHit.radiusRatio <= 1),
       centerLandingPenalty: centerLanding,
@@ -504,7 +528,11 @@
       navMul: Number(navMul.toFixed(3)),
       fuelMul: Number(fuelMul.toFixed(3)),
       sortieMul: Number(sortieMul.toFixed(3)),
-      supplyMul: Number(supplyMul.toFixed(3))
+      supplyMul: Number(supplyMul.toFixed(3)),
+      hazard: Number(hazard.toFixed(3)),
+      portMul: Number(portMul.toFixed(3)),
+      airfieldMul: Number(airfieldMul.toFixed(3)),
+      transferMul: Number(transferMul.toFixed(3))
     };
   }
 
@@ -545,7 +573,7 @@
   global.SolomonWeather = {
     getWeatherAt, getSeasonalZones, getStormsAt, getApproachingStorm,
     setMonth, setDate, setDatePlusDays, setContext, setSeed, normalizeSeed,
-    getSeed: () => currentSeed, DEFAULT_SEED, MAX_ACTIVE_STORMS,
+    getSeed: () => currentSeed, getCurrentDate: () => ({ year: currentYear, month: currentMonth, day: currentDay, seed: currentSeed }), DEFAULT_SEED, MAX_ACTIVE_STORMS,
     zoneCenterAt, seasonalFactor
   };
 })(window);

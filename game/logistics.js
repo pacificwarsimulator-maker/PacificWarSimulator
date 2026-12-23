@@ -1001,6 +1001,12 @@
       .sort((a, b) => a.nm - b.nm);
   }
 
+  // 天候第3段階監査: 荷役・給油の制限は1回量ではなくターン内累計で効かせる
+  // （連打で漸近的に満載・満タン化できないようにする）。日付が変われば更新。
+  function wxBudgetKey() {
+    const d = global.SolomonWeather?.getCurrentDate?.();
+    return d ? `${d.year}-${d.month}-${d.day}` : 'nodate';
+  }
   function refuelFleetAtSea(oilerFleet, targetFleet) {
     if (!oilerFleet || !targetFleet || oilerFleet.id === targetFleet.id) return { ok: false, reason: '給油対象艦隊が見つかりません。' };
     if (oilerFleet.owner !== targetFleet.owner && !isAlliedFaction(oilerFleet.owner, targetFleet.owner)) {
@@ -1018,13 +1024,31 @@
     const avail = getFleetAvailableOilerFuel(oilerFleet);
     if (avail.total <= 10) return { ok: false, reason: `${oilerFleet.short}に洋上給油可能な積載重油・軽油がありません。` };
 
-    const transferred = consumeFleetOilerFuel(oilerFleet, Math.min(needFuel, avail.total));
+    // 天候第3段階: 荒天では給油ホースを渡せず中止、中程度では移送量を絞る
+    // （台風コブラで給油が中止された骨格）。中止時は燃料を消費しない。
+    let midLon = (oilerFleet.lon + targetFleet.lon) / 2;
+    if (Math.abs(oilerFleet.lon - targetFleet.lon) > 180) midLon += midLon < 0 ? 180 : -180;
+    const wxTransfer = global.SolomonWeather?.getWeatherAt?.(
+      (oilerFleet.lat + targetFleet.lat) / 2, midLon);
+    const transferMul = Math.max(0.1, Math.min(1, wxTransfer?.transferMul ?? 1));
+    if (transferMul < 0.55) {
+      return { ok: false, weatherAbort: true, reason: `荒天のため洋上給油を中止しました（${wxTransfer?.label || '荒天'}。波浪が収まるか、暴風域を離れてから再実行してください）。` };
+    }
+    const budgetKey = wxBudgetKey();
+    if (!targetFleet.wxRefuel || targetFleet.wxRefuel.key !== budgetKey) {
+      targetFleet.wxRefuel = { key: budgetKey, cap: Math.max(1, Math.floor(needFuel * transferMul)), used: 0 };
+    }
+    const budgetLeft = Math.max(0, targetFleet.wxRefuel.cap - targetFleet.wxRefuel.used);
+    if (budgetLeft <= 0) return { ok: false, weatherAbort: true, reason: `荒天のためこのターンの洋上給油量は上限に達しています（${wxTransfer?.label || '荒天'}。次ターン以降に再実行してください）。` };
+    const transferCap = Math.max(1, Math.min(budgetLeft, Math.floor(Math.min(needFuel, avail.total) * transferMul) || 1));
+    const transferred = consumeFleetOilerFuel(oilerFleet, transferCap);
     if (transferred <= 0) return { ok: false, reason: '洋上給油できる燃料が不足しています。' };
+    targetFleet.wxRefuel.used += transferred;
     targetFleet.fuel = Math.min(targetFleet.maxFuel || 1000, Math.round((targetFleet.fuel || 0) + transferred));
     return {
       ok: true,
       transferred,
-      summary: `【洋上ランデブー給油】${oilerFleet.short}が外洋にて${targetFleet.short}へ洋上給油を実施（燃料 +${transferred} → ${Math.round(targetFleet.fuel)}/${targetFleet.maxFuel}）。`
+      summary: `【洋上ランデブー給油】${oilerFleet.short}が外洋にて${targetFleet.short}へ洋上給油を実施（燃料 +${transferred} → ${Math.round(targetFleet.fuel)}/${targetFleet.maxFuel}${transferMul < 1 ? '。荒天のため移送量を制限' : ''}）。`
     };
   }
 
@@ -1057,17 +1081,31 @@
     if (!Array.isArray(fleet.troopLoad)) fleet.troopLoad = [];
 
     let curSupply = getFleetUsedCargoWeight(fleet);
+    // 天候第3段階: 荒天港では荷役が細り、1回の積載量が港湾機能倍率で絞られる
+    const wxPort = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
+    const portMul = Math.max(0.1, Math.min(1, wxPort?.portMul ?? 1));
+    const budgetKey = `${wxBudgetKey()}|${base.id}`;
+    if (!fleet.wxPortLoad || fleet.wxPortLoad.key !== budgetKey) {
+      fleet.wxPortLoad = { key: budgetKey,
+        cap: Math.floor(Math.max(0, cap.maxSupply - curSupply) * portMul), used: 0,
+        troopCap: Math.floor(Math.max(0, cap.maxTroops) * portMul), troopUsed: 0 };
+    }
+    let portBudget = Math.max(0, fleet.wxPortLoad.cap - fleet.wxPortLoad.used);
     const loadedSummary = [];
+    let requestedTotal = 0, loadedTotal = 0;
     const resDefs = is12ResourceBase(base) ? getAllResourceTypes() : SUPPLY_TYPES;
     if (cargoReq && typeof cargoReq === 'object') {
       resDefs.forEach((t) => {
         const key = t.key, label = t.short || t.label;
         const req = Math.max(0, Math.round(cargoReq[key] || 0)); if (req <= 0) return;
-        const take = Math.min(req, base[key] || 0, Math.max(0, cap.maxSupply - curSupply));
+        requestedTotal += req;
+        const take = Math.min(req, base[key] || 0, Math.max(0, cap.maxSupply - curSupply), portBudget);
         if (take > 0) {
           base[key] -= take;
           fleet.cargoLoad[key] = (fleet.cargoLoad[key] || 0) + take;
           curSupply += take;
+          portBudget -= take;
+          fleet.wxPortLoad.used += take; loadedTotal += take;
           loadedSummary.push(`${label}+${take}`);
         }
       });
@@ -1076,12 +1114,46 @@
     if (Array.isArray(troopIds) && troopIds.length && Array.isArray(base.groundUnits)) {
       let curMen = fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0);
       base.groundUnits = base.groundUnits.filter((u) => {
-        if (!troopIds.includes(u.id) || u.owner !== fleet.owner || u.marching || curMen + (u.manpower || 0) > cap.maxTroops) return true;
-        fleet.troopLoad.push(u); curMen += u.manpower || 0; loadedSummary.push(`${u.name}(${u.manpower}名)`);
-        return false;
+        if (!troopIds.includes(u.id) || u.owner !== fleet.owner || u.marching) return true;
+        requestedTotal += (u.manpower || 0);
+        const room = Math.min(cap.maxTroops - curMen,
+          fleet.wxPortLoad.troopCap - fleet.wxPortLoad.troopUsed);
+        if (room <= 0) return true;
+        if ((u.manpower || 0) <= room) {
+          fleet.troopLoad.push(u); curMen += u.manpower || 0;
+          fleet.wxPortLoad.troopUsed += u.manpower || 0; loadedTotal += u.manpower || 0;
+          loadedSummary.push(`${u.name}(${u.manpower}名)`);
+          return false;
+        }
+        // 荒天で乗船枠が部隊規模未満なら先遣波として分割乗船させる
+        const ratio = room / Math.max(1, u.manpower || 1);
+        const part = JSON.parse(JSON.stringify(u));
+        part.id = `${u.id}_wxpart_${budgetKey}`;
+        part.name = `${u.name}（先遣波）`;
+        part.manpower = room;
+        Object.entries(part.equipment || {}).forEach(([wk, cnt]) => {
+          const mc = Math.floor((cnt || 0) * ratio);
+          part.equipment[wk] = mc;
+          if (u.equipment) u.equipment[wk] = Math.max(0, (u.equipment[wk] || 0) - mc);
+        });
+        u.manpower -= room;
+        fleet.troopLoad.push(part); curMen += room;
+        fleet.wxPortLoad.troopUsed += room; loadedTotal += room;
+        loadedSummary.push(`${part.name}(${room}名)`);
+        return true;
       });
     }
-    return loadedSummary.length ? { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply } : { ok: false, reason: '積載容量上限または拠点備蓄不足のため積み込みできませんでした。' };
+    if (loadedSummary.length && portMul < 1 && loadedTotal < requestedTotal) {
+      loadedSummary.push(`荒天のため荷役制限（港湾×${portMul}）`);
+    }
+    if (loadedSummary.length) return { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply };
+    const noRoom = curSupply >= cap.maxSupply
+      && fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0) >= cap.maxTroops;
+    return { ok: false, reason: noRoom
+      ? '積載容量上限に達しているため積み込みできませんでした。'
+      : (portMul < 1 && portBudget <= 0)
+        ? `荒天のため${base.short}のこのターンの荷役量は上限に達しています（${wxPort?.label || '荒天'}。天候の回復か次ターンを待ってください）。`
+        : '拠点備蓄不足のため積み込みできませんでした。' };
   }
 
   // 15物資拠点の燃料合計（重油+軽油+航燃）。戦略経済モジュールを読まない
@@ -1125,11 +1197,14 @@
     const needFood = isMidget ? 2 : Math.max(3, Math.round(aliveShips.length * 4 * provisionMul));
     if (!needFuel && !needAmmo && !needWater && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) return { ok: false, reason: `${fleet.short}はすでに燃料・弾薬・缶水・舟艇ともに満タンです。` };
 
+    // 天候第3段階: 荒天港では補給作業が細る（満タン化は次ターン以降へ）
+    const wxPort = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
+    const portMul = Math.max(0.1, Math.min(1, wxPort?.portMul ?? 1));
     let gotFuel = 0;
     if (is12ResourceBase(base)) {
       const { heavyOilRatio, coalRatio } = getFleetFuelRatio(fleet);
-      const wantCoal = Math.round(needFuel * (coalRatio || 0));
-      const wantHeavy = Math.round(needFuel * heavyOilRatio), wantDiesel = Math.max(0, needFuel - wantHeavy - wantCoal);
+      const wantCoal = Math.round(needFuel * portMul * (coalRatio || 0));
+      const wantHeavy = Math.round(needFuel * portMul * heavyOilRatio), wantDiesel = Math.max(0, Math.round(needFuel * portMul) - wantHeavy - wantCoal);
       const takeHeavy = Math.min(base.heavyOil || 0, wantHeavy), takeDiesel = Math.min(base.diesel || 0, wantDiesel), takeCoal = Math.min(base.coal || 0, wantCoal);
       base.heavyOil = Math.max(0, (base.heavyOil || 0) - takeHeavy);
       base.diesel = Math.max(0, (base.diesel || 0) - takeDiesel);
@@ -1137,12 +1212,23 @@
       gotFuel = takeHeavy + takeDiesel + takeCoal;
       syncBaseFuelTotal(base);
     } else {
-      gotFuel = Math.min(base.fuel || 0, needFuel);
+      gotFuel = Math.min(base.fuel || 0, Math.round(needFuel * portMul));
       base.fuel -= gotFuel;
     }
 
-    const gotAmmo = Math.min(base.ammo || 0, needAmmo), gotWater = Math.min(base.water || 0, needWater), gotFood = Math.min(base.food || 0, needFood);
-    if (!gotFuel && !gotAmmo && !gotWater && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) return { ok: false, reason: `${base.short}に補給可能な重油/軽油・弾薬・真水の備蓄がありません。` };
+    const atLeast1 = (need, stock) => need > 0 && stock > 0
+      ? Math.min(stock, Math.max(1, Math.round(need * portMul))) : 0;
+    const gotAmmo = atLeast1(needAmmo, base.ammo || 0);
+    const gotWater = atLeast1(needWater, base.water || 0);
+    const gotFood = atLeast1(needFood, base.food || 0);
+    if (!gotFuel && !gotAmmo && !gotWater && !gotFood && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) {
+      // 燃料は品目別丸めで0になることがあるため、備蓄有無で理由を切り分ける
+      const hasStock = (base.fuel || 0) > 0 || (base.heavyOil || 0) > 0 || (base.diesel || 0) > 0
+        || (base.ammo || 0) > 0 || (base.water || 0) > 0 || (base.food || 0) > 0;
+      return { ok: false, reason: hasStock
+        ? `荒天のため${base.short}での補給作業が進みませんでした（港湾×${portMul}。次ターン以降に再実行してください）。`
+        : `${base.short}に補給可能な重油/軽油・弾薬・真水の備蓄がありません。` };
+    }
 
     base.ammo -= gotAmmo; base.water -= gotWater; base.food -= gotFood;
     fleet.fuel = Math.min(fleet.maxFuel, Math.round((fleet.fuel || 0) + gotFuel));
@@ -1150,11 +1236,16 @@
       fleet.ammoPct = gotAmmo >= needAmmo ? ammoCapPct : Math.min(ammoCapPct, Math.round(curAmmoPct + (ammoCapPct - curAmmoPct) * (gotAmmo / needAmmo)));
       if (isSub && gotAmmo > 0) aliveShips.forEach((sh) => { const maxT = shipApi?.SHIP_CLASSES[sh.classKey]?.torpCount ?? 12; sh.torpCount = gotAmmo >= needAmmo ? maxT : Math.min(maxT, (sh.torpCount ?? 0) + Math.ceil((maxT - (sh.torpCount ?? 0)) * (gotAmmo / needAmmo))); });
     }
-    if (!treaty && !isSub && (base.portLv || 0) > 0) aliveShips.forEach((sh) => { sh.landingCraftLost = 0; });
-    if (!treaty && isSub) fleet.batteryPct = 100;
+    let restoredCraft = 0;
+    if (!treaty && !isSub && (base.portLv || 0) > 0) aliveShips.forEach((sh) => {
+      const back = Math.ceil((sh.landingCraftLost || 0) * portMul);
+      sh.landingCraftLost = Math.max(0, (sh.landingCraftLost || 0) - back);
+      restoredCraft += back;
+    });
+    if (!treaty && isSub) fleet.batteryPct = Math.min(100, Math.round(curBat + (100 - curBat) * portMul));
     if (needWater > 0) fleet.waterPct = gotWater >= needWater ? 100 : Math.min(100, Math.round(curWaterPct + (100 - curWaterPct) * (gotWater / needWater)));
     fleet.portOpDoneTurn = turn;
-    return { ok: true, treaty, gotFuel, gotAmmo, gotWater, gotFood, restoredCraft: !treaty && (base.portLv || 0) > 0 ? lostCraftTotal : 0 };
+    return { ok: true, treaty, gotFuel, gotAmmo, gotWater, gotFood, portMul, restoredCraft };
   }
 
   function unloadFleetCargoToBase(fleet, base, turn = 1, state = null) {
@@ -1178,7 +1269,10 @@
 
     const maxStock = getBaseMaxStock(base), sum = global.SolomonShips?.summarizeFleetShips(fleet);
     const assaultLiftMul = sum?.hasAssaultShip ? 1.35 : 1.0;
-    let remCap = fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75) * assaultLiftMul));
+    // 天候第3段階: 友好港への荷下ろしも荒天で細る（強襲上陸の受入はlandingMul側）
+    const wxPortUnload = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
+    const portMulUnload = Math.max(0.1, Math.min(1, wxPortUnload?.portMul ?? 1));
+    let remCap = Math.max(10, Math.round((fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75) * assaultLiftMul))) * portMulUnload));
     const unloaded = {};
     if (load) resKeys.forEach((key) => {
       if (remCap <= 0 || !(load[key] > 0)) return;
@@ -1246,14 +1340,14 @@
     const airApi = global.SolomonAircraft, groundApi = getGroundApi();
     if (totalEqAir > 0) {
       airApi?.initBaseAirUnits?.(base);
-      const airCap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0);
+      const airCap = global.SolomonStrategicStockpile?.effectiveAirCap?.(base) ?? ((base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0));
       Object.entries(eqAir).forEach(([ak, cnt]) => {
         if (cnt <= 0) return;
         const sp = airApi?.AIRCRAFT_TYPES?.[ak];
         if (!['airfield', 'seaplane'].includes(base.airType) || airCap <= 0 || (base.airType === 'seaplane' && !sp?.isSeaplane)) return;
         const curAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-        const take = Math.min(cnt, Math.max(0, airCap - curAir));
-        if (take > 0) { base.airUnits[ak] = (base.airUnits[ak] || 0) + take; eqAir[ak] -= take; if (eqAir[ak] <= 0) delete eqAir[ak]; eqSummary.push(`${sp?.short || ak}+${take}機`); }
+        const take = Math.min(cnt, Math.max(0, airCap - curAir), Math.floor(remCap / 8));
+        if (take > 0) { remCap -= take * 8; base.airUnits[ak] = (base.airUnits[ak] || 0) + take; eqAir[ak] -= take; if (eqAir[ak] <= 0) delete eqAir[ak]; eqSummary.push(`${sp?.short || ak}+${take}機`); }
       });
     }
     if (totalEqWp > 0) {
@@ -1261,7 +1355,12 @@
       let gUnit = base.groundUnits.find((u) => (u.owner === fleet.owner || isAlliedFaction(u.owner, fleet.owner)) && !u.marching);
       if (!gUnit) { const drawn = global.SolomonHistorical?.drawManpower ? global.SolomonHistorical.drawManpower(null, base.owner, 600) : 600; gUnit = { id: `${base.id}_garrison_${Date.now()}`, name: `${base.short}守備隊`, owner: base.owner, category: 'infantry', manpower: Math.max(50, drawn), orgPct: 100, equipment: {}, initialGarrison: false }; base.groundUnits.push(gUnit); }
       if (!gUnit.equipment) gUnit.equipment = {};
-      Object.entries(eqWp).forEach(([wk, cnt]) => { if (cnt > 0) { gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + cnt; delete eqWp[wk]; eqSummary.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}+${cnt}`); } });
+      Object.entries(eqWp).forEach(([wk, cnt]) => {
+        const take = Math.min(cnt || 0, Math.floor(remCap / 5));
+        if (take > 0) { remCap -= take * 5; gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + take;
+          eqWp[wk] -= take; if (eqWp[wk] <= 0) delete eqWp[wk];
+          eqSummary.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk}+${take}`); }
+      });
     }
 
     const summaryText = [
@@ -2207,7 +2306,11 @@
       prev = wp;
     });
     const fuelCost = Math.round(fuelRaw);
-    const usableFuel = (fleet.fuel || 0) + (opts?.strategic ? (getFleetAvailableOilerFuel?.(fleet)?.total || 0) : 0);
+    const wxEst = global.SolomonWeather?.getWeatherAt?.(fleet.lat, fleet.lon);
+    const oilerUsable = opts?.strategic
+      ? ((wxEst?.transferMul ?? 1) < 0.55 ? 0
+        : Math.floor((getFleetAvailableOilerFuel?.(fleet)?.total || 0) * (wxEst?.transferMul ?? 1))) : 0;
+    const usableFuel = (fleet.fuel || 0) + oilerUsable;
     return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost,
       outOfFuel: fuelCost > usableFuel, weatherNavMul: Number(worstNavMul.toFixed(3)) };
   }

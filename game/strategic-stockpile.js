@@ -487,6 +487,16 @@
     return Math.max(0, Math.floor(aircrew / 2.0) - hist.countAircraft(strategicState, side));
   }
 
+  // 天候第3段階: 荒天飛行場は新規受入（配備・空輸・艦載機移転）が細る。
+  // 帰還機の着陸（returnAirToSource）は止めないため、ここでは扱わない。
+  function effectiveAirCap(base) {
+    const cap = (base?.airbaseLv || 0) * (base?.airType === 'airfield' ? 24 : base?.airType === 'seaplane' ? 12 : 0);
+    if (!cap) return 0;
+    const mul = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon)?.airfieldMul ?? 1));
+    return Math.floor(cap * mul);
+  }
+
   function deployFromStockpile(strategicState, base, kind, itemKey, targetSpec = 'base', countOverride = null) {
     const airApi = global.SolomonAircraft, groundApi = global.SolomonGround, shipApi = global.SolomonShips;
     const chk = validateHomelandPoolOp(strategicState, base, kind, itemKey, true);
@@ -503,7 +513,7 @@
         }
         if (base.airType === 'seaplane' && !sp.isSeaplane) return { ok: false, reason: `${base.short}は水上機基地のため陸上機・艦上機は配備できません。` };
         airApi?.initBaseAirUnits?.(base);
-        const cap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12);
+        const cap = effectiveAirCap(base);
         const room = Math.max(0, cap - Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
         if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${cap}機）に達しています。` };
 
@@ -647,7 +657,7 @@
       let left = donateCnt;
       if (dstBase && (dstBase.airbaseLv || 0) > 0 && (dstBase.airType !== 'seaplane' || sp?.isSeaplane)) {
         airApi?.initBaseAirUnits?.(dstBase);
-        const cap = (dstBase.airbaseLv || 0) * (dstBase.airType === 'airfield' ? 24 : 12);
+        const cap = effectiveAirCap(dstBase);
         const cur = Object.values(dstBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
         const crewRoom = aircrewSupportedDeploy(strategicState, targetSide);
         const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
@@ -690,10 +700,23 @@
     if (fleet.dockedBaseId !== base.id) return { ok: false, reason: `${fleet.short}を先に${base.short}へ入港させてください。` };
 
     const cap = logi.getFleetCargoCapacity(fleet), used = logi.getFleetUsedCargoWeight(fleet);
-    const maxByCap = Math.floor(Math.max(0, cap.maxSupply - used) / (kind === 'aircraft' ? 8 : 5));
+    const unitWeight = kind === 'aircraft' ? 8 : 5;
+    const maxByCap = Math.floor(Math.max(0, cap.maxSupply - used) / unitWeight);
     if (maxByCap <= 0) return { ok: false, reason: `${fleet.short}の貨物積載容量（${used}/${cap.maxSupply}）に空きがありません。` };
-
-    const moveCnt = Math.min(chk.avail, maxByCap, Math.max(1, count));
+    // 荒天港の荷役制限は物資積載と累計予算を共有する（連打迂回防止）
+    const wxPort = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
+    const portMul = Math.max(0.1, Math.min(1, wxPort?.portMul ?? 1));
+    const dNow = global.SolomonWeather?.getCurrentDate?.();
+    const budgetKey = `${dNow ? `${dNow.year}-${dNow.month}-${dNow.day}` : 'nodate'}|${base.id}`;
+    if (!fleet.wxPortLoad || fleet.wxPortLoad.key !== budgetKey) {
+      fleet.wxPortLoad = { key: budgetKey,
+        cap: Math.floor(Math.max(0, cap.maxSupply - used) * portMul), used: 0,
+        troopCap: Math.floor(Math.max(0, cap.maxTroops) * portMul), troopUsed: 0 };
+    }
+    const maxByWeather = Math.floor(Math.max(0, fleet.wxPortLoad.cap - fleet.wxPortLoad.used) / unitWeight);
+    if (maxByWeather <= 0) return { ok: false, reason: `荒天のため${base.short}のこのターンの荷役量は上限に達しています（港湾×${portMul}）。` };
+    const moveCnt = Math.min(chk.avail, maxByCap, maxByWeather, Math.max(1, count));
+    fleet.wxPortLoad.used += moveCnt * unitWeight;
     consumePoolItem(chk.bucket, itemKey, moveCnt);
 
     if (!fleet.equipmentCargo) fleet.equipmentCargo = { aircraft: {}, weapons: {} };
@@ -704,7 +727,7 @@
 
     return {
       ok: true, moved: moveCnt,
-      summary: `【輸送機材積載】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました。`
+      summary: `【輸送機材積載】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました${moveCnt < Math.max(1, count) && portMul < 1 ? `（荒天のため荷役制限・港湾×${portMul}）` : ''}。`
     };
   }
 
@@ -725,7 +748,12 @@
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     // 河川港では機材も受入量の物資枠（受入量×0.3＋60、共有）を消費する
     // （複数艦隊の無制限投入防止。2026-12-23監査）
-    let equipBudget = Infinity, equipMovedWeight = 0;
+    // 荒天港では機材荷下ろしも港湾倍率で細る（総重量ベース）
+    const wxPortU = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
+    const portMulU = Math.max(0.1, Math.min(1, wxPortU?.portMul ?? 1));
+    const totalEqWeight = Object.values(fleet.equipmentCargo?.aircraft || {}).reduce((a, c) => a + (c || 0) * 8, 0)
+      + Object.values(fleet.equipmentCargo?.weapons || {}).reduce((a, c) => a + (c || 0) * 5, 0);
+    let equipBudget = Math.max(10, Math.floor(totalEqWeight * portMulU)), equipMovedWeight = 0;
     if (base.riverPort) {
       const capMen = Math.max(0, Math.floor(base.portLv || 0)) * 150;
       const active = base.landingThroughputUsedTurn === turn
@@ -733,7 +761,7 @@
           && turn <= base.landingThroughputWindowEndTurn
           && (base.landingThroughputUsedTurn || 0) <= turn);
       const usedSupply = active ? Math.max(0, base.landingThroughputUsedSupply || 0) : 0;
-      equipBudget = Math.max(0, Math.round(capMen * 0.30) + 60 - usedSupply);
+      equipBudget = Math.min(equipBudget, Math.max(0, Math.round(capMen * 0.30) + 60 - usedSupply));
       if (equipBudget <= 0) return { ok: false, reason: `${base.short}の河川揚陸受入量（物資枠）が尽きており、このターンは機材を揚陸できません。` };
     }
     const spendBudget = (weight) => { equipBudget -= weight; equipMovedWeight += weight; };
@@ -747,7 +775,7 @@
 
     if (airKeys.length) {
       const hasAirFac = ['airfield', 'seaplane'].includes(base.airType) && (base.airbaseLv || 0) > 0;
-      const airCap = hasAirFac ? (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12) : 0;
+      const airCap = hasAirFac ? effectiveAirCap(base) : 0;
       airApi?.initBaseAirUnits?.(base);
 
       airKeys.forEach((ak) => {
@@ -855,7 +883,7 @@
     if (base.airType === 'seaplane' && !sp.isSeaplane) return { ok: false, reason: `${base.short}は水上機基地のため艦上機は着陸できません。` };
 
     airApi.initBaseAirUnits?.(base);
-    const airCap = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12);
+    const airCap = effectiveAirCap(base);
     const room = Math.max(0, airCap - Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
     if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${airCap}機）が満杯です。` };
 
@@ -863,7 +891,10 @@
     if (availOnFleet <= 0) return { ok: false, reason: `${fleet.short}に該当機種が搭載されていません。` };
 
     const reqCount = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 6;
-    const moveCnt = Math.min(availOnFleet, room, reqCount);
+    const sortieMulFleet = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(fleet.lat, fleet.lon)?.sortieMul ?? 1));
+    const moveCnt = Math.min(availOnFleet, room,
+      Math.max(1, Math.floor(reqCount * sortieMulFleet)));
     let rem = moveCnt;
     (fleet.ships || []).forEach((sh) => {
       if (rem <= 0 || sh.sunk || !(sh.airUnits?.[airKey] > 0)) return;
@@ -916,11 +947,14 @@
     }
 
     airApi.initBaseAirUnits?.(toBase);
-    const toCap = (toBase.airbaseLv || 0) * (toBase.airType === 'airfield' ? 24 : 12);
+    const toCap = effectiveAirCap(toBase);
     const room = Math.max(0, toCap - Object.values(toBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
     if (room <= 0) return { ok: false, reason: `${toBase.short}の基地航空隊収容上限（${toCap}機）が満杯です。` };
 
-    const sendCnt = Math.min(curFrom, room, Math.max(1, count));
+    const sortieMulFrom = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(fromBase.lat, fromBase.lon)?.sortieMul ?? 1));
+    const sendCnt = Math.min(curFrom, room,
+      Math.max(1, Math.floor(Math.max(1, count) * sortieMulFrom)));
     const fuelCost = Math.max(10, Math.round(sendCnt * (distNm / 120) * (sp.isLarge ? 4.5 : 2.5)));
     const hasAvgas = typeof fromBase.avgas === 'number', availFuel = hasAvgas ? fromBase.avgas : (fromBase.fuel || 0);
     if (availFuel < fuelCost) {
@@ -953,7 +987,7 @@
     };
   }
 
-  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, startFactoryProduction, startRailVehicleProduction, cancelRailVehicleProduction, cancelFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
+  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, effectiveAirCap, startFactoryProduction, startRailVehicleProduction, cancelRailVehicleProduction, cancelFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
   global.SolomonStrategicStockpile = exportsObj;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, exportsObj);

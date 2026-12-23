@@ -590,11 +590,13 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const intel = b.intel?.[playerSide];
       const age = intel?.lastTurn ? curTurn - intel.lastTurn : Infinity;
       if (age === 0 && (intel.detailLevel || 0) >= 1) {
-        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}・出撃×${wx.sortieMul ?? 1}・航行×${wx.navMul ?? 1}、今ターンの偵察で確認）</div>`;
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}・出撃×${wx.sortieMul ?? 1}・航行×${wx.navMul ?? 1}・港湾×${wx.portMul ?? 1}・飛行場×${wx.airfieldMul ?? 1}、今ターンの偵察で確認）</div>`;
       }
-      const band = wx.intensity < 0.3 ? '影響は小さい見込み'
-        : wx.intensity < 0.6 ? '索敵・上陸受入・航空出撃・航行・補給に中程度の低下が見込まれます'
-        : '索敵・上陸受入・航空出撃・航行・補給に大きな低下が見込まれます';
+      const worstMul = Math.min(wx.reconMul ?? 1, wx.landingMul ?? 1, wx.sortieMul ?? 1,
+        wx.navMul ?? 1, wx.supplyMul ?? 1, wx.portMul ?? 1, wx.airfieldMul ?? 1);
+      const band = worstMul >= 0.9 ? '影響は小さい見込み'
+        : worstMul >= 0.7 ? '索敵・上陸受入・航空出撃・航行・補給・港湾／飛行場機能に中程度の低下が見込まれます'
+        : '索敵・上陸受入・航空出撃・航行・補給・港湾／飛行場機能に大きな低下が見込まれます';
       const kindLabel = wx.stormId ? '台風・サイクロン接近の可能性' : wx.label;
       return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${kindLabel}: ${band}（正確な倍率は偵察で確認できます）</div>`;
     }
@@ -828,7 +830,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : `Lv${b.portLv}`}</b></div>`
         + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
         + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
-        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}・出撃×${wxHere.sortieMul ?? 1}・航行×${wxHere.navMul ?? 1}）</b></div>` : '')
+        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}・出撃×${wxHere.sortieMul ?? 1}・航行×${wxHere.navMul ?? 1}・港湾×${wxHere.portMul ?? 1}・飛行場×${wxHere.airfieldMul ?? 1}）</b></div>` : '')
         + (() => { const t = approachingStormText(b.lat, b.lon, playerSide, dInfo); return t ? `<div class="base-fact wide"><span>接近中</span><b style="color:#fda4af;">${t}</b></div>` : ''; })()
         + `<div class="base-fact"><span>治安</span><b>${Math.round(b.security ?? 70)}/100</b></div>`
         + (b.airType === 'seaplane'

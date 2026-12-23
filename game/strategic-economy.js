@@ -2439,21 +2439,95 @@
     return [done, active];
   }
 
+  // 天候第3段階: 暴風域中心付近の損傷・事故。判定は艦隊・ターン・個体から
+  // 決定的に導き本体乱数を消費しない（セーブ＆ロードで引き直せない）。
+  // 沈没は入れず区画HPに下限を残し、火災・浸水も起こさない。
+  function weatherHash01(key) {
+    let h = 2166136261 >>> 0;
+    const str = String(key);
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  }
+  function applyStormDamage(f, strategicState, logs, playerSide, worstHazard, hazardExposure, stormLabel, stormId) {
+    if (!(worstHazard >= 0.3) || !(hazardExposure > 0)) return;
+    const shipApi = global.SolomonShips;
+    const severity = Math.min(1, hazardExposure / 18) * worstHazard;
+    const turn = strategicState?.currentTurn ?? 0;
+    const damaged = [];
+    let aircraftLost = 0;
+    (f.ships || []).forEach((sh, shipIdx) => {
+      if (!sh || sh.sunk) return;
+      const role = shipApi?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
+      const sizeK = ['DD', 'DE', 'PB', 'TP', 'APD'].includes(role) ? 1
+        : ['CL', 'CA', 'AMC', 'AO', 'AF', 'LSV', 'CVE', 'CS', 'AV', 'AS', 'AR'].includes(role) ? 0.7
+        : role === 'CVL' ? 0.6
+        : role === 'SS' ? 0.8 : 0.45;
+      const shipKey = `${sh.name}|${sh.classKey}|${shipIdx}`;
+      const roll = weatherHash01(`storm-dmg|${f.id}|${turn}|${stormId || ''}|${shipKey}`);
+      if (roll >= Math.min(0.8, severity * sizeK)) return;
+      if (!Array.isArray(sh.parts) || !sh.parts.length) {
+        if (shipApi?.createShipParts) sh.parts = shipApi.createShipParts(sh.classKey, sh.mods);
+        else return;
+      }
+      // 上部構造・船体・推進系を中心に1〜3区画。HP下限45で沈没級にしない
+      const candidates = sh.parts.filter((pt) => ['bridge', 'secGun', 'hangar', 'hull', 'propulsion', 'steering', 'comms'].includes(pt.type) && (pt.hp ?? 100) > 45);
+      // 既損傷艦でも荒天損傷だけで沈没閾値を跨がないよう総ダメージを制限する
+      const buoyancy = shipApi?.SHIP_CLASSES?.[sh.classKey]?.buoyancy || 35;
+      const sinkThr = buoyancy <= 30 ? 60 : buoyancy <= 55 ? 48 : 38;
+      const avgHp = sh.parts.reduce((a, pt) => a + (pt.hp ?? 100), 0) / Math.max(1, sh.parts.length);
+      let dmgBudget = Math.max(0, Math.floor((avgHp - (sinkThr + 2)) * sh.parts.length));
+      const hits = 1 + Math.floor(weatherHash01(`storm-hits|${f.id}|${turn}|${stormId || ''}|${shipKey}`) * (severity > 0.6 ? 3 : 2));
+      let totalDmg = 0;
+      for (let i = 0; i < hits; i++) {
+        const pt = candidates[Math.floor(weatherHash01(`storm-part|${f.id}|${turn}|${stormId || ''}|${shipKey}|${i}`) * candidates.length)];
+        const amt = Math.round((4 + severity * 14) * (0.7 + weatherHash01(`storm-amt|${f.id}|${turn}|${stormId || ''}|${shipKey}|${i}`) * 0.6));
+        const before = pt.hp ?? 100;
+        pt.hp = Math.max(45, before - Math.min(amt, dmgBudget));
+        dmgBudget -= Math.max(0, before - pt.hp);
+        totalDmg += Math.max(0, before - pt.hp);
+      }
+      if (totalDmg > 0) {
+        shipApi?.recordShipDamage?.(sh, 'other', hits, totalDmg);
+        damaged.push(sh.name);
+      }
+      // 空母・水上機母艦は甲板・格納の航空機損耗（最大でも搭載の約1割）
+      if (sh.airUnits && typeof sh.airUnits === 'object' && severity > 0.45) {
+        Object.keys(sh.airUnits).forEach((ak) => {
+          const cnt = Math.max(0, sh.airUnits[ak] || 0);
+          if (!cnt) return;
+          const lost = Math.min(Math.ceil(cnt * 0.12), Math.floor(cnt * severity * 0.2
+            * weatherHash01(`storm-air|${f.id}|${turn}|${stormId || ''}|${shipKey}|${ak}`)));
+          if (lost > 0) { sh.airUnits[ak] = cnt - lost; aircraftLost += lost; }
+        });
+      }
+    });
+    if ((damaged.length || aircraftLost) && isFriendly(f.owner, playerSide)) {
+      logs.push(`【荒天損傷】${f.short}は${stormLabel || '台風'}の暴風域中心付近を航行し、${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}に損傷` : '艦艇損傷なし'}${aircraftLost ? `、艦載機${aircraftLost}機を損耗` : ''}しました（荒天だけで沈没はしません。修理が必要です）。`);
+    }
+  }
+
   function processFleetOpenSeaMovement(f, strategicState, logs, playerSide) {
     const logi = getLogi();
     const moveSpec = logi.getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
     const speedKt = Math.max(0, moveSpec.speedKt || 0);
-    if (speedKt <= 0) return;
+    if (speedKt <= 0) { applyStationaryStormDamage(f, strategicState, logs, playerSide); return; }
 
     const fuelPerHour = Math.max(1, (moveSpec.fuelPerHour || 8) * 0.35);
     const oilerInfo = logi.getFleetAvailableOilerFuel ? logi.getFleetAvailableOilerFuel(f) : { total: 0 };
-    const totalUsableFuel = (f.fuel || 0) + (oilerInfo.total || 0);
+    // 同艦隊内の油槽船・積載燃料も荒天移送の対象（中止域では使えない）
+    const wxStart = (f.type === 'SS' && f.subDepth !== 'surface') ? null
+      : global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
+    const transferMul0 = wxStart?.transferMul ?? 1;
+    const usableOiler = transferMul0 < 0.55 ? 0 : Math.floor((oilerInfo.total || 0) * transferMul0);
+    const totalUsableFuel = (f.fuel || 0) + usableOiler;
 
     if (totalUsableFuel <= 0) {
       if (f.owner === playerSide && !f.outOfFuelWarned) {
         f.outOfFuelWarned = true;
         logs.push(`【燃料枯渇・航行不能】${f.short}は外洋にて燃料が完全に尽き、機関停止・漂流状態となりました（油槽船団による洋上給油が必要です）。`);
       }
+      applyStationaryStormDamage(f, strategicState, logs, playerSide);
       return;
     }
     f.outOfFuelWarned = false;
@@ -2463,21 +2537,31 @@
     // 水面下のため天候の影響を受けない。好天時は従来と同一の移動・消費。
     const submerged = f.type === 'SS' && f.subDepth !== 'surface';
     let hoursLeft = 72, fuelLeft = totalUsableFuel, fuelUsed = 0, movedNm = 0;
+    let worstHazard = 0, hazardExposure = 0, hazardStormLabel = null, hazardStormId = null;
     while (hoursLeft > 0.01 && fuelLeft > 0 && f.waypoints.length) {
       const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
       if (dist <= 0.5) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); continue; }
       // 区間中点で標本化し、航路見積もり（中点標本）と系統的にずれないようにする
-      const guessNm = Math.min(dist, 120, speedKt * hoursLeft);
+      const guessNm = Math.min(dist, 60, speedKt * hoursLeft);
       const midR = dist > 0 ? (guessNm / 2) / dist : 0;
       const wx = submerged ? null : global.SolomonWeather?.getWeatherAt?.(
         f.lat + (wp[0] - f.lat) * midR, f.lon + (wp[1] - f.lon) * midR);
       const effSpeed = speedKt * Math.max(0.1, wx?.navMul ?? 1);
       const effFuelPerHour = fuelPerHour * Math.max(0.5, wx?.fuelMul ?? 1);
-      const chunkNm = Math.min(dist, 120, effSpeed * hoursLeft, effSpeed * (fuelLeft / effFuelPerHour));
+      const chunkNm = Math.min(dist, 60, effSpeed * hoursLeft, effSpeed * (fuelLeft / effFuelPerHour));
       if (chunkNm <= 0.01) break;
       const r = chunkNm / dist;
       f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r;
       const chunkHours = chunkNm / effSpeed;
+      // 天候第3段階: 暴風域中心付近の滞在を積算し、移動後に損傷判定する
+      if (wx && (wx.hazard || 0) >= 0.3) {
+        hazardExposure += ((wx.hazard || 0) - 0.3) * chunkHours;
+        if ((wx.hazard || 0) > worstHazard) {
+          worstHazard = wx.hazard || 0;
+          hazardStormLabel = wx.hazardStormLabel || wx.stormLabel || null;
+          hazardStormId = wx.hazardStormId || wx.stormId || null;
+        }
+      }
       hoursLeft -= chunkHours;
       fuelUsed += chunkHours * effFuelPerHour;
       fuelLeft -= chunkHours * effFuelPerHour;
@@ -2497,6 +2581,31 @@
       f.outOfFuelWarned = true;
       logs.push(`【燃料枯渇警告】${f.short}は外洋航行中に燃料を使い果たし、航行不能となりました！`);
     }
+    // 到着後の残り時間も洋上滞在として数える（中心で止まって無傷にならない）
+    if (!submerged && !f.waypoints.length && hoursLeft > 0.01) {
+      const wxStay = global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
+      if (wxStay && (wxStay.hazard || 0) >= 0.3) {
+        hazardExposure += ((wxStay.hazard || 0) - 0.3) * hoursLeft;
+        if ((wxStay.hazard || 0) > worstHazard) {
+          worstHazard = wxStay.hazard || 0;
+          hazardStormLabel = wxStay.hazardStormLabel || wxStay.stormLabel || null;
+          hazardStormId = wxStay.hazardStormId || wxStay.stormId || null;
+        }
+      }
+    }
+    if (!submerged) applyStormDamage(f, strategicState, logs, playerSide, worstHazard, hazardExposure, hazardStormLabel, hazardStormId);
+  }
+
+  // 洋上静止（waypointなし・燃料切れ・速度0）艦隊の荒天滞在判定。
+  // 停泊中と潜航中は対象外。
+  function applyStationaryStormDamage(f, strategicState, logs, playerSide) {
+    if (!f || f.dockedBaseId) return;
+    if (f.type === 'SS' && f.subDepth !== 'surface') return;
+    if (!(f.ships || []).some((sh) => !sh.sunk)) return;
+    const wx = global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
+    if (!wx || (wx.hazard || 0) < 0.3) return;
+    applyStormDamage(f, strategicState, logs, playerSide, wx.hazard,
+      ((wx.hazard || 0) - 0.3) * 72, wx.hazardStormLabel || wx.stormLabel, wx.hazardStormId || wx.stormId);
   }
 
   // processStrategicTurn のフェーズ分割: 逐語抽出し、実行順序・乱数消費順序は従来と同一に保つ。
@@ -2995,6 +3104,7 @@
       f.type = shipApi.inferFleetTypeFromShips ? shipApi.inferFleetTypeFromShips(f.ships) : f.type;
 
       const hasBusyShip = (f.ships || []).some((sh) => !sh.sunk && (sh.refitJob || sh.repairJob));
+      if (!f.waypoints?.length || hasBusyShip) applyStationaryStormDamage(f, strategicState, logs, playerSide);
       if (f.waypoints?.length && !hasBusyShip) {
         if (f.dockedBaseId) f.dockedBaseId = null;
         processFleetOpenSeaMovement(f, strategicState, logs, playerSide);
@@ -3573,7 +3683,7 @@
     // 艦載機は収容上限・種別の範囲で基地へ移し、超過分は国家備蓄へ回す
     // （総数を保ち搭乗員損失にしない。容量無視の保管庫化を防ぐ）
     let airMoved = 0, airToPool = 0;
-    const airCapTotal = (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0);
+    const airCapTotal = global.SolomonStrategicStockpile?.effectiveAirCap?.(base) ?? ((base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0));
     let airRoom = Math.max(0, airCapTotal - Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
     const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, fleet.owner);
     Object.entries(ship.airUnits || {}).forEach(([ak, c]) => {
