@@ -132,6 +132,12 @@
     // 時期・規模・魚雷撤去を表せないため変換型艦級 katori_asw_cl へ移す。
     // 工期60日・費用は個別指定。delta は変換前後の差分（対潜0→14・対空+4）。
     katori_asw_refit: { label: '対潜掃討艦改装（爆雷約300個・魚雷撤去）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_nav_type3_dc', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 14, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 140, cement: 90, ammo: 120, skilled: 550 }, convertMap: { katori_cl: 'katori_asw_cl' } },
+    // 鳳翔の飛行甲板延長（2026-12-23）: 1944年3月27日〜4月26日に
+    // 168.25mから180.8mへ延長し、昇降機・着艦制動装置・滑走制止装置を
+    // 更新した史実工事。格納庫は増えないため搭載機21は維持し、1940〜42年に
+    // 撤去済みの14cm砲・8cm高角砲と25mm機銃群への換装を変換先諸元へ吸収する。
+    // deltaは変換前後の差分（対空6→10・砲撃8→0）。工期31日・費用は個別指定。
+    hosho_deck_extension_1944: { label: '飛行甲板延長改装（180.8m・昇降機／着艦装置更新）', kind: 'refit', minYear: 1944, days: 31, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 0, deltaGunPower: -8, secGunLabel: '25mm機銃群', cost: { iron: 110, cement: 70, ammo: 40, skilled: 420 }, convertMap: { hosho_cv: 'hosho_1944_cv' } },
     myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
@@ -473,6 +479,13 @@
     }
     if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
     if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
+    if (presetKey === 'hosho_deck_extension_1944') {
+      // 汎用対空改装施工済み（対空12）では変換先諸元10へ吸収され対空は下がる。
+      // 固定の「対空+4」表示は実結果と食い違うため施工状態で出し分ける（監査2026-12-23）。
+      return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')
+        ? '飛行甲板180.8m・対空10（施工済み対空改装は吸収）・砲撃なし・搭載機21機維持'
+        : '飛行甲板180.8m・対空+4・砲撃なし・搭載機21機維持';
+    }
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
@@ -514,7 +527,7 @@
   const CLASS_ARMOR_SCALE = {
     yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, fuso_1944_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
     akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
-    hosho_cv: 0.45, ryujo_cv: 0.55, ryujo_1935_cv: 0.5, unryu_cv: 0.85, chitose_cs: 0.7,
+    hosho_cv: 0.45, hosho_1944_cv: 0.45, ryujo_cv: 0.55, ryujo_1935_cv: 0.5, unryu_cv: 0.85, chitose_cs: 0.7,
     takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,
     kuma_cl: 0.9, nagara_cl: 0.9, sendai_cl: 0.9, tenryu_cl: 0.8, yubari_cl: 0.75,
     lexington_cv: 1.35, yorktown_cv: 1.0, wasp_cv: 0.8, essex_cv: 1.0, midway_cv: 1.5,
@@ -864,7 +877,7 @@
     TH: {}, CN: {}, CCP: {}, MAN: {}, DE: { capital: 1941, carrier: 1941, escortCarrier: 1941, cruiser: 1941, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 }
   };
   const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943, shokaku_cv: 1942,
-    yamato_bb: null, fuso_1935_bb: null, katori_asw_cl: 1944 }; // 香取型対潜掃討艦は1944年改装で22号電探（艦影側と一致）
+    yamato_bb: null, fuso_1935_bb: null, katori_asw_cl: 1944, hosho_1944_cv: 1944 }; // 香取型対潜掃討艦は22号電探、鳳翔延長後は最終時の電探装備（艦影側と一致）
   const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
     'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
@@ -1006,7 +1019,7 @@
 
     const effectiveAa = gunBlockedByList ? Math.round(aa * 0.25) : Math.max(0, Math.round(aa * (totalSecGuns ? activeSecGuns / totalSecGuns : 1) * (0.55 + powerRatio * 0.45)));
     const mainRatio = totalMainGuns ? activeMainGuns / totalMainGuns : (totalSecGuns ? activeSecGuns / totalSecGuns : 0);
-    const effectiveGunPower = gunBlockedByList ? 0 : Math.round(((base.gunPower || 10) + dGunPower) * mainRatio * (0.65 + powerRatio * 0.35));
+    const effectiveGunPower = gunBlockedByList ? 0 : Math.max(0, Math.round(((base.gunPower ?? 10) + dGunPower) * mainRatio * (0.65 + powerRatio * 0.35))); // 明示値0（砲撤去艦）は既定10へ戻さない
     const torpStockOk = base.role !== 'SS' || (ship.torpCount ?? 0) > 0;
     // torpPower 0は「魚雷なし」の明示値。既定45へ化けさせると香取型対潜掃討艦・海防艦・米巡洋艦等が魚雷を撃つ（監査2026-12-23）。
     const effectiveTorpPower = (!gunBlockedByList && totalTorps && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 0) * (activeTorps / totalTorps)) : 0;
@@ -1042,7 +1055,7 @@
       crewNeed: Number.isFinite(base.crewNeed) ? base.crewNeed : null,
       nominalMaxKt: nominalMax, ecoKt: curEcoKt, cruiseKt: curCruiseKt, maxKt: curMaxKt, subCruiseKt, subDeepKt,
       aa: effectiveAa, asw, cargo, landingCraftCap, airCap, surfaceRadarNm: radarActive ? rawSurfaceRadar : 0, airRadarNm: radarActive ? rawAirRadar : 0,
-      gunPower: effectiveGunPower, gunPen: (base.gunPen || 5) + dGunPen, torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
+      gunPower: effectiveGunPower, gunPen: Math.max(0, (base.gunPen ?? 5) + dGunPen), torpPower: effectiveTorpPower, torpCount: ship.torpCount ?? 0,
       stealthBonus: base.stealthBonus || 1.0, deepDiveBonus: base.deepDiveBonus || 1.0,
       listDeg: effectiveList, absList, trimDeg, gunBlockedByList, rudderBroken, powerRatio, engineRatio, fireCount, totalFlood, remainingBuoyancy, maxBuoyancy,
       activeMainGuns, totalMainGuns, activeSecGuns, totalSecGuns,

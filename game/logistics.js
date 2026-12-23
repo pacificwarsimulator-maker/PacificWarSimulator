@@ -1709,9 +1709,9 @@
       if (!cls) return;
       const allowed = new Set(cls.refitOptions || []);
       const buildMin = cls.build?.minYear;
-      const strip = ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].filter((rk) => {
+      const strip = ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].filter((rk) => {
         if (!allowed.has(rk)) return true;
-        return ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
+        return ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk)
           && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
       });
       // 変換型プリセットは完了時に艦級へ吸収され施工済みとして残らない。

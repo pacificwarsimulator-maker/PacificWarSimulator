@@ -2925,7 +2925,9 @@
                 ? [pk, 'aa_1943', 'aa_1944']
                 // 香取型対潜掃討艦は対潜14・対空+4を諸元へ吸収済み。旧セーブの
                 // 汎用対潜・対空改装が残ると二重計上になるため一緒に外す。
-                : effectiveTargetKey === 'katori_asw_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
+                : effectiveTargetKey === 'katori_asw_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade']
+                // 鳳翔延長後は25mm機銃群を諸元へ吸収済み。汎用対空改装を残すと二重計上になる。
+                : effectiveTargetKey === 'hosho_1944_cv' ? [pk, 'aa_1943', 'aa_1944'] : [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

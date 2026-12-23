@@ -481,6 +481,104 @@ try {
       Boolean(katoriEntry) && enc.detailHtml(katoriEntry).includes('専用改装')
       && enc.detailHtml(katoriEntry).includes('香取型対潜掃討艦'));
   }
+  // 鳳翔1944年飛行甲板延長後（2026-12-23）: 固有艦1隻の変換型改装。
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const richBase = { id: 'kure', short: '呉', owner: 'JP', portLv: 5, isDockyard: true, iron: 10000, cement: 10000, ammo: 10000 };
+    const q1943 = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: [] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const q1944 = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: [] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const art = globalThis.SolomonShipParametricArt;
+    const hoshoArt = art.deriveParams('cvl', 'hosho_1944_cv', classes.hosho_1944_cv, null, { year: 1944 });
+    check('鳳翔延長: 1944年31日改装で延長後形態（搭載21維持・対空10・砲撃0・新造不可・電探1944年）',
+      (classes.hosho_cv.refitOptions || []).includes('hosho_deck_extension_1944')
+      && ships.REFIT_PRESETS.hosho_deck_extension_1944.minYear === 1944
+      && ships.REFIT_PRESETS.hosho_deck_extension_1944.days === 31
+      && JSON.stringify(ships.REFIT_PRESETS.hosho_deck_extension_1944.convertMap) === '{"hosho_cv":"hosho_1944_cv"}'
+      && !classes.hosho_1944_cv.build && classes.hosho_1944_cv.catalogYear === 1944
+      && classes.hosho_1944_cv.airCap === 21 && classes.hosho_1944_cv.aa === 10
+      && classes.hosho_1944_cv.gunPower === 0 && classes.hosho_1944_cv.maxKt === 23
+      && classes.hosho_1944_cv.refitOptions.length === 0
+      && !q1943.ok && q1944.ok && q1944.days === 31
+      && q1944.effectText.includes('180.8m')
+      && hoshoArt.deckRatio === 1 && JSON.stringify(hoshoArt.casemates) === '[0,0]'
+      && hoshoArt.radar === true && ships.radarFromYear('hosho_1944_cv', []) === 1944
+      && Object.entries(classes).every(([k, c]) => (c.gunPower || 0) > 0
+        || ships.getShipEffectiveStats({ name: '検証艦', classKey: k, mods: [] }).gunPower === 0),
+      JSON.stringify([q1943, q1944, hoshoArt]));
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1944;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    const hosho = st.fleets.flatMap((f) => f.ships || []).find((sh) => sh.classKey === 'hosho_cv');
+    const fleet = st.fleets.find((f) => (f.ships || []).includes(hosho));
+    fleet.dockedBaseId = kure.id; fleet.lat = kure.lat; fleet.lon = kure.lon;
+    hosho.mods = ['aa_1943']; hosho.refits = ['aa_1943'];
+    const roomBefore = world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv');
+    const r = econ.startShipRefit(hosho, 'hosho_deck_extension_1944', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (hosho.refitJob) hosho.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    const stats = ships.getShipEffectiveStats(hosho);
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const entry = enc.collectEntries().find((e) => e.key === 'hosho_cv');
+    const entry1944 = enc.collectEntries().find((e) => e.key === 'hosho_1944_cv');
+    check('鳳翔延長: 実経路で変換し汎用対空を吸収・上限合算・図鑑専用改装表示',
+      roomBefore === 0 && r.ok && r.days === 31 && hosho.classKey === 'hosho_1944_cv'
+      && !hosho.refitJob && stats.aa === 10 && stats.gunPower === 0 && stats.airCap === 21
+      && !(hosho.mods || []).includes('aa_1943')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_cv') === 0
+      && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv') === 0
+      && entry && enc.detailHtml(entry).includes('専用改装')
+      && enc.detailHtml(entry).includes('鳳翔型軽空母（1944年飛行甲板延長後）')
+      && entry1944 && enc.detailHtml(entry1944).includes('新規建造・生産はできません'),
+      JSON.stringify({ roomBefore, r, cls: hosho.classKey, mods: hosho.mods, stats: [stats.aa, stats.gunPower, stats.airCap] }));
+    const mig = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'hf', owner: 'JP', ships: [
+        { name: '鳳翔', classKey: 'hosho_1944_cv', mods: ['hosho_deck_extension_1944', 'aa_1943'], parts: [],
+          refitJob: { presetKey: 'hosho_deck_extension_1944', baseId: 'kure', paidCost: { iron: 110, cement: 70, ammo: 40 }, paidSkilled: 0 } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig);
+    const migSnap = JSON.stringify(mig.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob]));
+    api.migrateRemovedShipClasses(mig);
+    check('鳳翔延長: 旧セーブの変換プリセット残存・重複工事を移行で除去／取消・返還し冪等',
+      mig.fleets[0].ships[0].mods.length === 0 && !mig.fleets[0].ships[0].refitJob
+      && mig.bases[0].iron === 110 && mig.bases[0].cement === 70 && mig.bases[0].ammo === 40
+      && JSON.stringify(mig.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob])) === migSnap,
+      JSON.stringify([mig.fleets[0].ships[0], mig.bases[0]]));
+    // 監査2026-12-23: aa_1943施工済み（対空12）では変換で対空10へ下がるため
+    // 見積り表示が固定の「対空+4」にならないこと。図鑑では建造定義のない
+    // 変換型でも生涯上限1隻と、搭載定数0の抽象化・兵装年代が読めること。
+    const qAa = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: ['aa_1943'] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    check('鳳翔延長監査: 対空改装施工済みの見積り表示と図鑑の上限・抽象化明記',
+      qAa.ok && qAa.effectText.includes('対空10') && !qAa.effectText.includes('対空+4')
+      && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
+      && enc.detailHtml(entry1944).includes('搭載定数は1942年8月以降0')
+      && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')
+      && classes.hosho_1944_cv.armament.aaGun.includes('1930年代半ばに撤去'),
+      JSON.stringify([qAa.effectText, classes.hosho_cv.armament, classes.hosho_1944_cv.armament]));
+    // 監査2026-12-23: 別名台帳の片側だけが残っても枠が復活しないこと、
+    // 改装候補に無い apd_transport 残存が移行で除去されること、
+    // 図鑑で砲撃力0が明示されること。
+    const ledgerOnly = { playerSide: 'JP', bases: [], fleets: [], sunkShipRecords: [],
+      limitedUnitLedger: { JP: { 'ship:hosho_cv': 1 } } };
+    const apdMig = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'hf2', owner: 'JP', ships: [
+        { name: '鳳翔', classKey: 'hosho_1944_cv', mods: ['apd_transport'], refits: ['apd_transport'], parts: [] }
+      ] }] };
+    api.migrateRemovedShipClasses(apdMig);
+    check('鳳翔延長監査: 別名台帳合算・apd残存除去・図鑑の砲撃力0明示',
+      world.limitedCapRoom(ledgerOnly, 'JP', 'ship', 'hosho_1944_cv') === 0
+      && world.limitedCapRoom(ledgerOnly, 'JP', 'ship', 'hosho_cv') === 0
+      && !(apdMig.fleets[0].ships[0].mods || []).includes('apd_transport')
+      && enc.detailHtml(entry1944).includes('砲撃力（ゲーム内）')
+      && enc.detailHtml(entry1944).includes('対空（ゲーム内）'),
+      JSON.stringify([ledgerOnly.limitedUnitLedger, apdMig.fleets[0].ships[0].mods]));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -555,9 +653,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が421/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が422/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 421
+      && Object.keys(ships.SHIP_CLASSES).length === 422
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 364,
       `added=${added.length}`);

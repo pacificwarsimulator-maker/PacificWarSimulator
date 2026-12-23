@@ -258,7 +258,9 @@
       const aswRefitDelta = (s.refitOptions || []).includes('asw_upgrade')
         ? (window.SolomonShips?.getRefitAswDelta?.('asw_upgrade', s) || 0) : 0;
       const aswText = aswRefitDelta ? `${s.asw || 0}（対潜改装後${(s.asw || 0) + aswRefitDelta}）` : (s.asw || '');
-      add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
+      // 砲撃力0（砲撤去艦）も明示する（監査2026-12-23）
+      add('砲撃力（ゲーム内）', s.gunPower != null ? String(s.gunPower) : '');
+      add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
       // 変換型の専用改装は汎用改装後表示に乗らないため別行で出す
       // （香取型の対潜14が図鑑で見えなかった。監査2026-12-23）。
       const convertRefits = (s.refitOptions || [])
@@ -316,6 +318,9 @@
         uk_lci_l: '米国で建造され英国へ供与（本土枠で回航・現地建造不可）'
       }[e.key];
       if (ukOffmap) add('入手方法', ukOffmap);
+    }
+    if (e.kind === 'ship') {
+      // 建造定義のない変換型艦級（鳳翔延長後・香取型対潜掃討艦等）でも上限は表示する
       const cap = window.SolomonStrategicWorld?.limitedCapOf?.('ship', e.key);
       if (cap) add(cap.mode === 'holding' ? '同時保有上限' : '生涯上限', `${cap.total}隻`);
     }

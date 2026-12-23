@@ -130,6 +130,8 @@
     // 鳳翔: 平甲板・島型艦橋なし・右舷3本倒伏煙突・甲板下艦橋・主檣1本・
     // 14cm単装砲4門ケースメート式（艦首側2・艦尾側2）、全長168.25m
     hosho_cv: { len: 0.82, freeboard: 24, deckRatio: 0.94, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [2, 2], hangar: 'closed' },
+    // 鳳翔1944年延長後: 船体全長168.25mに対し飛行甲板180.8m。14cm砲ケースメートは撤去済み、25mm機銃群と電探を描く。
+    hosho_1944_cv: { len: 0.84, freeboard: 24, deckRatio: 1.0, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [0, 0], aaMounts: 4, hangar: 'closed' },
     ryujo_cv: { len: 0.86, deckRatio: 0.92, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
     ryujo_1935_cv: { len: 0.85, deckRatio: 0.9, bridge: 'underdeck', funnels: 2, funnelStyle: 'side', masts: 1 },
     akagi_cv: { len: 0.99, bridge: 'island', islandX: 0.6, islandW: 28, islandH: 26, funnels: 1, funnelStyle: 'side', casemates: [3, 3] },
@@ -664,7 +666,9 @@
     // 扶桑型対空強化は1944年の姿として電探を描く（②は1943年の21号装備に合わせ年代の表で1943年から。①改装前は描かない）。
     fuso_1935_bb: null, fuso_1944_bb: 1944,
     // 香取型対潜掃討艦は1944年改装で22号電探を装備した姿として描く。
-    katori_asw_cl: 1944 };
+    katori_asw_cl: 1944,
+    // 鳳翔延長後は最終時の電探1基を1944年形態として描く（型式・装備時期は抽象化）。
+    hosho_1944_cv: 1944 };
   // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
   const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
   const RADAR_NEVER = new Set([

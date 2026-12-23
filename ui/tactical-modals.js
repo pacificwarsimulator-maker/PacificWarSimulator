@@ -24,6 +24,7 @@
       taiho_cv: '飛行甲板75mm（装甲甲板）・舷側55〜152mm',
       shinano_cv: '舷側160mm・飛行甲板75mm（大和型船体）',
       hosho_cv: '装甲ほぼなし（船体構造材のみ）',
+      hosho_1944_cv: '装甲ほぼなし（船体構造材のみ）',
       ryujo_cv: '舷側13mm程度・甲板25mm',
       takao_ca: '舷側102mm・甲板35mm・砲塔25mm',
       myoko_ca: '舷側102mm・甲板35mm',
@@ -123,6 +124,7 @@
   // 艦級固有の識別点（layout共通文より優先）。鳳翔は煙突3本で、cvl共通文の2本とは異なる。
   const CLASS_SILHOUETTE_HINTS = {
     hosho_cv: '識別点: 飛行甲板上に島型艦橋なし（平甲板型）・甲板前端下の艦橋・右舷3本の倒伏煙突・主檣1本',
+    hosho_1944_cv: '識別点: 船体より前後へ張り出す180.8m飛行甲板・島型艦橋なし・甲板前端下の艦橋・右舷3本の倒伏煙突・25mm機銃群と電探',
     nagato_bb: '識別点: 高い檣楼型艦橋・直立2本煙突・41cm連装主砲塔（前2・後2）',
     yamato_bb: '識別点: 檣楼型艦橋・太い煙突1本・46cm三連装主砲塔（前2・後1）・両舷に副砲塔',
     yamato_1944_bb: '識別点: 檣楼型艦橋・太い煙突1本・46cm三連装主砲塔（前2・後1）・両舷副砲撤去跡に高角砲と機銃群',
@@ -216,7 +218,7 @@
     soryu_cv: { sx: 0.9 }, unryu_cv: { sx: 0.93 },
     zuiho_cvl: { sx: 0.88, add: [['rect', 228, 13, 14, 7]] },
     taiyo_cve: { layout: 'cve', sx: 0.92 },
-    hosho_cv: { sx: 0.78 }, ryujo_cv: { sx: 0.85 },
+    hosho_cv: { sx: 0.78 }, hosho_1944_cv: { sx: 0.84 }, ryujo_cv: { sx: 0.85 },
     ryujo_1935_cv: { sx: 0.83, add: [['rect', 292, 15, 18, 5]] },
     lexington_cv: { add: [['rect', 206, 5, 30, 15]] },
     yorktown_cv: { sx: 0.95 }, wasp_cv: { sx: 0.88 }, essex_cv: { sx: 0.97 },

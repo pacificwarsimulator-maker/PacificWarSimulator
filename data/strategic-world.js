@@ -989,7 +989,7 @@
     },
     ship: Object.fromEntries([...['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
       'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',
-      'arromanches_cv','francis_garnier_gunboat','au_albatross_av','hosho_cv','ryujo_cv',
+      'arromanches_cv','francis_garnier_gunboat','au_albatross_av','hosho_cv','hosho_1944_cv','ryujo_cv',
       'taiho_cv','shinano_cv','ryuho_cvl','kaiyo_cve','shinyo_cve','akitsushima_av','mizuho_cs',
       'nisshin_cs','yubari_cl','lsv_shinshumaru','lsv_kumanomaru','mamiya_af','irako_af',
       'wasp_cv','ranger_cv','langley_cvl','long_island_cve','wichita_ca',
@@ -1025,7 +1025,8 @@
   // 改装前クラスは変換先の上限に数える（龍驤1935年型→龍驤、大鯨→龍鳳）。
   // 別名で数えないと新造＋改装で同一艦が2隻並立する。
   const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'],
-    chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'] }; // 千歳型は水母/軽空母の同一2艦
+    hosho_cv: ['hosho_1944_cv'], hosho_1944_cv: ['hosho_cv'],
+    chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦
   const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
   const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
   // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で
@@ -1124,7 +1125,12 @@
           if (!seenSunk.has(id)) { seenSunk.add(id); seeded += 1; }
         });
       }
-      st.limitedUnitLedger[side][lk] = Math.max(Number.isFinite(cur) && cur > 0 ? Math.floor(cur) : 0, seeded);
+      // 別名キー（鳳翔延長前後・千歳水母/軽空母等）の台帳は同一艦を
+      // 両キーで数えた重複のため、合計でなく最大値で引き継ぐ。片側だけ
+      // 台帳が残る異常セーブでも、もう片側の枠が復活しない（監査2026-12-23）。
+      const aliasLedger = limitedKeysOf(kind, key)
+        .reduce((a, k) => Math.max(a, finiteCount(st.limitedUnitLedger[side][`${kind}:${k}`])), 0);
+      st.limitedUnitLedger[side][lk] = Math.max(Number.isFinite(cur) && cur > 0 ? Math.floor(cur) : 0, seeded, aliasLedger);
     }
     return st.limitedUnitLedger[side][lk];
   }
@@ -1156,8 +1162,10 @@
       used = countLimitedHoldings(st, null, kind, key);
     } else if (kind === 'ship') {
       // 唯一艦・少数級は全陣営合計（満州国が日本艦級を建造する経路等を塞ぐ）
+      // 陣営間は合計、別名キー間は同一艦の重複計上のため最大値
       const ledgerSum = Object.keys(st.limitedUnitLedger || {})
-        .reduce((a, s) => a + finiteCount(st.limitedUnitLedger[s]?.[`${kind}:${key}`]), 0);
+        .reduce((a, s) => a + limitedKeysOf(kind, key)
+          .reduce((m, k) => Math.max(m, finiteCount(st.limitedUnitLedger[s]?.[`${kind}:${k}`])), 0), 0);
       used = Math.max(ensureLimitedLedger(st, side, kind, key), ledgerSum,
         countLimitedHoldings(st, null, kind, key));
     } else {
