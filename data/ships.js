@@ -117,7 +117,7 @@
     apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', minYear: 1940, reqTech: ['jp_arm_landing_1937', 'us_amphib_doctrine_dev'], deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
     aa_1943: { label: '1943年型対空兵装強化', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
     aa_1944: { label: '1944年型対空機銃増設', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
-    asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 8, deltaCargo: 0 },
+    asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0 }, // deltaAswは艦種別表 ASW_REFIT_DELTA_BY_ROLE が正本
     aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', minYear: 1938, deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' },
     // 年代別艦級（改装前仕様）から改装後仕様への大改装
     ise_modernize: { label: '近代化大改装（機関換装・対空兵装増備）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 1, deltaMaxKt: 2, deltaAa: 7, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '14cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { ise_1935_bb: 'ise_bb' } },
@@ -126,6 +126,12 @@
     // 3時期とも refitOptions から外し二重計上を防ぐ。工期45日・費用は
     // 機銃・電探の増設に見合う個別指定（大改装固定費より軽い）。
     fuso_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・電探装備）', kind: 'refit', minYear: 1944, days: 45, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 12, deltaAsw: 0, deltaCargo: 0, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { fuso_bb: 'fuso_1944_bb' } },
+    // 香取型対潜掃討艦改装（2026-12-23）: 鹿島・香椎が1944年に爆雷約300個・
+    // 片舷式投射機8基・投下軌道2条を装備し、魚雷発射管を撤去して高角砲と
+    // 22号電探を増備した史実改装。汎用 asw_upgrade（1942年・艦種別逓減）では
+    // 時期・規模・魚雷撤去を表せないため変換型艦級 katori_asw_cl へ移す。
+    // 工期60日・費用は個別指定。delta は変換前後の差分（対潜0→14・対空+4）。
+    katori_asw_refit: { label: '対潜掃討艦改装（爆雷約300個・魚雷撤去）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_nav_type3_dc', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 14, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 140, cement: 90, ammo: 120, skilled: 550 }, convertMap: { katori_cl: 'katori_asw_cl' } },
     myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
@@ -156,6 +162,12 @@
     aa_1944: { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, CS: 7, AV: 6, AS: 5, AR: 5, AO: 5, AF: 5, LSV: 7, AMC: 7, APD: 5, DD: 6, DE: 5, PB: 4, TP: 4, SS: 0 },
     aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3 }
   };
+  // 汎用対潜改装の整合（2026-12-23）: 対空改装と同じく艦種別に逓減する。
+  // 一律+8では爆雷36個の第十三号型駆潜艇が27となり、爆雷120個の日振型
+  // 海防艦18やヘッジホッグ装備の米護衛駆逐艦24を上回っていた。護衛艦・
+  // 駆逐艦を最も伸ばし、巡洋艦・護衛空母・特設巡洋艦・水上機母艦は控えめに、
+  // 重巡洋艦は爆雷装備自体が確認できないため対象外とする。
+  const ASW_REFIT_DELTA_BY_ROLE = { DE: 6, PB: 6, DD: 6, CL: 4, CVE: 4, AMC: 3, AV: 2 };
   // 1943年型と1944年型の両方を施工できる艦級。いずれも基礎諸元を
   // 就役時／解禁時相当へ戻し、到達値が既存序列（アイオワ42・
   // ミッドウェイ44・大和③38・扶桑③26）を超えないものだけを残す。
@@ -354,6 +366,8 @@
       && Number.isFinite(buildMin) && buildMin >= (REFIT_PRESETS[rk]?.minYear || 0)));
     // 潜水艦へ対空・対潜の汎用改装を付けると、対潜値まで生えて意味が通らない。
     if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
+    // 重巡洋艦は爆雷装備が確認できないため汎用対潜改装の対象外（2026-12-23）。
+    if (cls.role === 'CA') refs = refs.filter((rk) => rk !== 'asw_upgrade');
     // 両方累積は許可艦級だけ。それ以外は1944年型だけを残す。
     if (refs.includes('aa_1943') && refs.includes('aa_1944') && !AA_BOTH_ALLOWED.has(key)) {
       refs = refs.filter((rk) => rk !== 'aa_1943');
@@ -441,6 +455,15 @@
     if (byRole && Object.prototype.hasOwnProperty.call(byRole, role)) return byRole[role];
     return preset.deltaAa || 0;
   }
+  function getRefitAswDelta(presetKey, shipClass) {
+    const preset = REFIT_PRESETS[presetKey];
+    if (!preset) return 0;
+    if (presetKey === 'asw_upgrade') {
+      const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
+      return ASW_REFIT_DELTA_BY_ROLE[cls?.role] || 0;
+    }
+    return preset.deltaAsw || 0;
+  }
   function getRefitEffectText(presetKey, shipClass, appliedMods = []) {
     const delta = getRefitAaDelta(presetKey, shipClass);
     if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
@@ -448,7 +471,8 @@
       const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
       return otherDelta ? `対空+${delta}（${otherKey === 'aa_1943' ? '1943年型' : '1944年型'}と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
     }
-    if (presetKey === 'asw_upgrade') return `対潜+8・対空+${delta}`;
+    if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
+    if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
@@ -900,7 +924,7 @@
       const m = REFIT_PRESETS[mk]; if (!m) continue;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      aa += getRefitAaDelta(mk, base); asw += m.deltaAsw || 0; cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
+      aa += getRefitAaDelta(mk, base); asw += getRefitAswDelta(mk, base); cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
       dGunPower += m.deltaGunPower || 0; dGunPen += m.deltaGunPen || 0;
     }
     landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));
@@ -2077,7 +2101,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS, requisitionedTransportDef,
-    getShipAppliedMods, getRefitAaDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };

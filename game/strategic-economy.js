@@ -2922,7 +2922,10 @@
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
               const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(effectiveTargetKey)
-                ? [pk, 'aa_1943', 'aa_1944']: [pk];
+                ? [pk, 'aa_1943', 'aa_1944']
+                // 香取型対潜掃討艦は対潜14・対空+4を諸元へ吸収済み。旧セーブの
+                // 汎用対潜・対空改装が残ると二重計上になるため一緒に外す。
+                : effectiveTargetKey === 'katori_asw_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

@@ -350,6 +350,7 @@
     nisshin_cs: { len: 0.913, freeboard: 20, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 0], barrels: 2, calibre: 12.7, masts: 2, catapult: true, aftDeck: true, heights: [[0, 1], []] }, // 日進型水上機母艦
     akitsushima_av: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 秋津洲型飛行艇母艦
     katori_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, torp: true, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型練習巡洋艦
+    katori_asw_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型対潜掃討艦（魚雷撤去）
     mogami_aviation_ca: { len: 0.969, freeboard: 22, bridge: 'castle', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [3, 0], barrels: 2, calibre: 20.3, torp: true, catapult: true, masts: 2, heights: [[0, 1, 0], []], funnelW: 29, aftDeck: true }, // 最上型航空巡洋艦（改装型）
     minekaze_dd: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 峯風型駆逐艦
     wakatake_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 若竹型駆逐艦
@@ -661,7 +662,9 @@
     // 大和型新造時は電探未装備（1944年改装後艦級で初めて描く）。
     yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
     // 扶桑型対空強化は1944年の姿として電探を描く（②は1943年の21号装備に合わせ年代の表で1943年から。①改装前は描かない）。
-    fuso_1935_bb: null, fuso_1944_bb: 1944 };
+    fuso_1935_bb: null, fuso_1944_bb: 1944,
+    // 香取型対潜掃討艦は1944年改装で22号電探を装備した姿として描く。
+    katori_asw_cl: 1944 };
   // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
   const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
   const RADAR_NEVER = new Set([

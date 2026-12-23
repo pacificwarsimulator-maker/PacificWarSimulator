@@ -341,6 +341,79 @@ try {
       ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('1944年型と合わせて対空+16')
       && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('1943年型と合わせて対空+16'));
   }
+  // 対潜改装の序列是正（2026-12-23 推し案B）: 艦種別逓減・基礎是正・
+  // 爆雷なし巡洋艦の対象外・香取型専用改装
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const classes = ships.SHIP_CLASSES;
+    const aswOf = (key, mods = []) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods }).asw;
+    const reached = Object.entries(classes).map(([k, c]) => (c.asw || 0)
+      + ((c.refitOptions || []).includes('asw_upgrade') ? ships.getRefitAswDelta('asw_upgrade', c) : 0));
+    check('対潜序列: 効果量は艦種別逓減し表示文と実効値が一致する',
+      ships.getRefitAswDelta('asw_upgrade', 'subchaser_no13') === 6
+      && ships.getRefitAswDelta('asw_upgrade', 'kagero_dd') === 6
+      && ships.getRefitAswDelta('asw_upgrade', 'kuma_cl') === 4
+      && ships.getRefitAswDelta('asw_upgrade', 'taiyo_cve') === 4
+      && ships.getRefitAswDelta('asw_upgrade', 'barnegat_avp') === 2
+      && ships.getRefitAswDelta('asw_upgrade', 'northampton_ca') === 0
+      && ships.getRefitEffectText('asw_upgrade', 'subchaser_no13') === '対潜+6・対空+1'
+      && ships.getRefitEffectText('asw_upgrade', 'kuma_cl') === '対潜+4・対空+1'
+      && aswOf('subchaser_no13', ['asw_upgrade']) === 20
+      && aswOf('aux_subchaser', ['asw_upgrade']) === 16);
+    check('対潜序列: 基礎是正6件と到達序列（最大24・第十三号型20・占守型18・フラワー級20）',
+      classes.subchaser_no13.asw === 14 && classes.otori_tb.asw === 12
+      && classes.chidori_tb.asw === 11 && classes.shimushu_de.asw === 12
+      && classes.barnegat_avp.asw === 9 && classes.au_bathurst_corvette.asw === 12
+      && classes.rin_bathurst_corvette.asw === 12
+      && Math.max(...reached) === 24 && reached.filter((v) => v >= 20).length === 9
+      && aswOf('shimushu_de', ['asw_upgrade']) === 18
+      && classes.hiburi_de.asw === 18
+      && aswOf('uk_flower_corvette', ['asw_upgrade']) === 20
+      && aswOf('barnegat_avp', ['asw_upgrade']) === 11);
+    check('対潜序列: 爆雷なし巡洋艦5件と重巡は対象外、トロンプ級は文面是正して残る',
+      ['northampton_ca', 'wichita_ca', 'brooklyn_cl', 'st_louis_cl', 'de_ruyter']
+        .every((k) => !(classes[k].refitOptions || []).includes('asw_upgrade'))
+      && Object.values(classes).filter((c) => c.role === 'CA')
+        .every((c) => !(c.refitOptions || []).includes('asw_upgrade'))
+      && (classes.tromp_class.refitOptions || []).includes('asw_upgrade')
+      && classes.tromp_class.armament.depthCharge.includes('ASDIC')
+      && classes.tromp_class.armament.depthCharge.includes('投射機×4')
+      && aswOf('tromp_class', ['asw_upgrade']) === 11);
+    const richBase = { id: 'test_port', short: '検証港', owner: 'JP', portLv: 5, iron: 10000, cement: 10000, ammo: 10000 };
+    const q1943 = econ.quoteShipRefit({ name: '鹿島', classKey: 'katori_cl', mods: [] },
+      'katori_asw_refit', richBase,
+      { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: ['jp_nav_type3_dc'] } } },
+      { ownerSide: 'JP' });
+    const q1944 = econ.quoteShipRefit({ name: '鹿島', classKey: 'katori_cl', mods: [] },
+      'katori_asw_refit', richBase,
+      { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: ['jp_nav_type3_dc'] } } },
+      { ownerSide: 'JP' });
+    check('対潜序列: 香取型は汎用改装なし・1944年専用改装で対潜掃討艦（対潜14・対空14・魚雷なし）へ',
+      !(classes.katori_cl.refitOptions || []).includes('asw_upgrade')
+      && (classes.katori_cl.refitOptions || []).includes('katori_asw_refit')
+      && ships.REFIT_PRESETS.katori_asw_refit.minYear === 1944
+      && ships.REFIT_PRESETS.katori_asw_refit.days === 60
+      && JSON.stringify(ships.REFIT_PRESETS.katori_asw_refit.convertMap) === '{"katori_cl":"katori_asw_cl"}'
+      && classes.katori_asw_cl.asw === 14 && classes.katori_asw_cl.aa === 14
+      && classes.katori_asw_cl.torpPower === 0 && !classes.katori_asw_cl.build
+      && classes.katori_asw_cl.catalogYear === 1944
+      && classes.katori_asw_cl.armament.depthCharge.includes('爆雷約300個')
+      && !q1943.ok && q1944.ok && q1944.effectText === '対潜14・対空+4・魚雷撤去',
+      JSON.stringify([q1943, q1944]));
+    // 旧セーブ移行: 対象外艦・香取型に施工済みの汎用対潜改装は除去される
+    const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f', owner: 'JP', ships: [
+        { name: '鹿島', classKey: 'katori_cl', mods: ['asw_upgrade'], parts: [] },
+        { name: 'ノーザンプトン', classKey: 'northampton_ca', mods: ['asw_upgrade'], parts: [] },
+        { name: '陽炎', classKey: 'kagero_dd', mods: ['asw_upgrade'], parts: [] }
+      ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const ms = mig.fleets[0].ships;
+    check('対潜序列: 旧セーブ移行で対象外の汎用対潜改装を除去し対象艦は残して冪等',
+      ms[0].mods.length === 0 && ms[1].mods.length === 0
+      && JSON.stringify(ms[2].mods) === JSON.stringify(['asw_upgrade']),
+      JSON.stringify(ms.map((s) => [s.classKey, s.mods])));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -415,9 +488,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が420/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が421/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 420
+      && Object.keys(ships.SHIP_CLASSES).length === 421
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 364,
       `added=${added.length}`);
@@ -527,7 +600,7 @@ try {
       check('特設艦艇分割: 派生（第十三号型・勢多型）の費用が従来水準を保つ',
         JSON.stringify(ships.SHIP_CLASSES.subchaser_no13.build.cost) === '[100,88,150]'
         && JSON.stringify(ships.SHIP_CLASSES.seta_gunboat.build.cost) === '[98,84,154]'
-        && ships.SHIP_CLASSES.subchaser_no13.asw === 19
+        && ships.SHIP_CLASSES.subchaser_no13.asw === 14
         && ships.SHIP_CLASSES.seta_gunboat.riverine === true);
       const initFleets35 = world.createScenarioInitialFleets('long_1935_01_01',
         world.createStrategicBases('long_1935_01_01'));

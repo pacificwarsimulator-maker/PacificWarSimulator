@@ -255,7 +255,10 @@
         .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk))
         .reduce((sum, rk) => sum + (window.SolomonShips?.getRefitAaDelta?.(rk, s) || 0), 0);
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
-      add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
+      const aswRefitDelta = (s.refitOptions || []).includes('asw_upgrade')
+        ? (window.SolomonShips?.getRefitAswDelta?.('asw_upgrade', s) || 0) : 0;
+      const aswText = aswRefitDelta ? `${s.asw || 0}（対潜改装後${(s.asw || 0) + aswRefitDelta}）` : (s.asw || '');
+      add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
       if (s.riverine) {
         const deployLabels = { kit: '分解輸送・現地組立（建造時に配備先を選択）',
