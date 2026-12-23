@@ -291,7 +291,7 @@
     aux_cruiser: { sx: 0.95, add: [['single', 52, 20, 14, 4.5, -1, 12], ['single', 296, 20, 14, 4.5, 1, 12]] },
     lsv_shinshumaru: { layout: 'lsv', sx: 0.92 }, lsv_akitsumaru: { layout: 'lsv', sx: 0.95 },
     lsv_nigitsumaru: { layout: 'lsv', sx: 0.9 }, lsv_kumanomaru: { layout: 'lsv', sx: 0.94 },
-    aux_gunboat: { layout: 'gunboat', sx: 0.9 }, chuyou_pb: { layout: 'gunboat', sx: 0.8 },
+    aux_gunboat: { layout: 'gunboat', sx: 0.9 }, aux_subchaser: { layout: 'gunboat', sx: 0.72 }, su_patrol_ship: { layout: 'gunboat', sx: 0.88 }, chuyou_pb: { layout: 'gunboat', sx: 0.8 },
     jiangyuan_pb: { layout: 'gunboat', sx: 0.75 }, yongjian_pb: { layout: 'gunboat', sx: 0.78 },
     zhongshan_pb: { layout: 'gunboat', sx: 0.72 }, hupeng_tb: { layout: 'gunboat', sx: 0.7 }
 ,

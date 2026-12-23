@@ -1013,7 +1013,9 @@
         ['doudart_gunboat',1],['shkval_monitor',8],
         // 既存河川艦艇の上限漏れ是正（2026-12-23監査）: インセクト級は1935年残存11隻、
         // アルギュス級2隻、ドラゴンフライ級4隻（1938年就役開始・河川艦艇）
-        ['uk_insect_gunboat',11],['argus_gunboat',2],['uk_dragonfly_gunboat',4]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
+        ['uk_insect_gunboat',11],['argus_gunboat',2],['uk_dragonfly_gunboat',4],
+        // 国境警備哨戒艦は太平洋方面の4隻のみ（建造不可・初期配備専用）
+        ['su_patrol_ship',4]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
         .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
       ['uk_dale_tanker', { total: 4, mode: 'holding' }],
       /* 1124型は史実総数150隻超のため、24はアムール方面の戦域配分上限 */
@@ -1246,6 +1248,9 @@
       ataka_gunboat: 1937, uji_gunboat: 1941, fushimi_gunboat: 1941,
       luzon_gunboat: 1938, panay_gunboat: 1938, guam_gunboat: 1938,
       uk_falcon_gunboat: 1938, doudart_gunboat: 1937, shkval_monitor: 1938, argus_gunboat: 1938, bka1124_gunboat: 1946,
+      // 特設砲艦・特設駆潜艇（2026-12-23分割）: 徴用改装は終戦まで継続。
+      // 後継（海防艦・第十三号型）解禁で自動的に切れないよう明示する。
+      aux_gunboat: 1945, aux_subchaser: 1945,
       bearn_cv: 1947, dixmude_cve: 1949, arromanches_cv: 1950
     }
   };
@@ -2117,8 +2122,8 @@
         // ソ連太平洋艦隊（1932年創設）。1935年1月時点は巡洋艦・駆逐艦不在で、
         // 鉄道輸送で組み立てた哨戒艦と魚雷艇・潜水艦が中心（ヴォイコフ・スターリンの回航は1936年）
         mkFleet('su_1935_pacific', 'ソ連太平洋艦隊（ウラジオストク駐留）', '太平洋艦隊', 'SU', 'PB', 'double_column', 'vladivostok', 1200, [
-          mkShip('ヴォロフスキー', 'aux_gunboat', { mbr2: 1 }), mkShip('クラスヌイ・ヴィンペル', 'aux_gunboat'),
-          mkShip('ジェルジンスキー', 'aux_gunboat'), mkShip('キーロフ', 'aux_gunboat')
+          mkShip('ヴォロフスキー', 'su_patrol_ship', { mbr2: 1 }), mkShip('クラスヌイ・ヴィンペル', 'su_patrol_ship'),
+          mkShip('ジェルジンスキー', 'su_patrol_ship'), mkShip('キーロフ', 'su_patrol_ship')
         ]),
         mkFleet('su_1935_amur', 'ソ連アムール小艦隊（ハバロフスク駐留）', 'アムール小艦隊', 'SU', 'PB', 'double_column', 'khabarovsk', 900, [
           mkShip('レーニン', 'shkval_monitor'), mkShip('スヴェルドロフ', 'shkval_monitor')

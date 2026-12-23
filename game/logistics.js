@@ -1653,8 +1653,67 @@
     }
     return st;
   }
+  // 特設砲艦・特設駆潜艇の分割（2026-12-23）: aux_gunboat キーは特設砲艦
+  // として残るため JP/MAN 所有はそのまま。SU 所有分だけ国境警備哨戒艦
+  // su_patrol_ship へ付け替える（旧初期艦隊4隻の JP 艦級流用是正）。冪等。
+  // 識別図譜の aux_gunboat 記録は観測対象の陣営を特定できないため
+  // 特設砲艦として残す。
+  function migrateAuxGunboatSplit(st) {
+    if (!migObject(st)) return st;
+    const OLD_KEY = 'aux_gunboat', NEW_KEY = 'su_patrol_ship';
+    const baseOwnerById = new Map(migArray(st.bases)
+      .filter((b) => migObject(b) && b.id).map((b) => [b.id, b.owner]));
+    const fleetOwnerById = new Map();
+    const noteFleetOwner = (f) => { if (migObject(f) && f.id) fleetOwnerById.set(f.id, f.owner); };
+    migArray(st.fleets).forEach(noteFleetOwner);
+    migArray(st.withdrawnFleets).forEach(noteFleetOwner);
+    migArray(st.pendingReinforcements).forEach((r) => noteFleetOwner(migObject(r)?.fleet));
+    migEachShip(st, (sh, owner) => {
+      if (sh.classKey === OLD_KEY && owner === 'SU') {
+        sh.classKey = NEW_KEY;
+        migRelabelParts(sh, NEW_KEY);
+      }
+    });
+    migArray(st.sunkShipRecords).forEach((r) => {
+      const ship = migObject(migObject(r)?.ship);
+      if (!ship || ship.classKey !== OLD_KEY) return;
+      const owner = migObject(r)?.owner || fleetOwnerById.get(migObject(r)?.fleetId);
+      if (owner === 'SU') { r.owner = owner; ship.classKey = NEW_KEY; }
+    });
+    migArray(st.buildQueue).forEach((q) => {
+      if (!migObject(q) || q.classKey !== OLD_KEY) return;
+      const owner = q.owner || baseOwnerById.get(q.baseId);
+      if (owner === 'SU') { q.owner = owner; q.classKey = NEW_KEY; }
+    });
+    const ledger = migObject(st.limitedUnitLedger);
+    const suLedger = migObject(ledger?.SU);
+    if (suLedger && Object.prototype.hasOwnProperty.call(suLedger, `ship:${OLD_KEY}`)) {
+      const finite = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+      suLedger[`ship:${NEW_KEY}`] = finite(suLedger[`ship:${NEW_KEY}`])
+        + finite(suLedger[`ship:${OLD_KEY}`]);
+      delete suLedger[`ship:${OLD_KEY}`];
+    }
+    const snapShips = migObject(st.beforeSnapshot)?.ships;
+    if (migObject(snapShips)) {
+      const rebuilt = {}, counts = {};
+      Object.entries(snapShips).forEach(([origKey, v]) => {
+        if (!migObject(v) || typeof v.name !== 'string') { rebuilt[origKey] = v; return; }
+        if (v.classKey === OLD_KEY) {
+          const owner = typeof v.owner === 'string' ? v.owner : String(origKey).split('|')[0];
+          if (owner === 'SU') { v.owner = owner; v.classKey = NEW_KEY; }
+        }
+        if (typeof v.owner !== 'string') { rebuilt[origKey] = v; return; }
+        const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
+        const occ = counts[base] || 0; counts[base] = occ + 1;
+        rebuilt[`${base}|${occ}`] = v;
+      });
+      st.beforeSnapshot.ships = rebuilt;
+    }
+    return st;
+  }
   function migrateRemovedShipClasses(st) {
     migrateNationalRequisitionedTransports(st);
+    migrateAuxGunboatSplit(st);
     migrateYamatoArmamentStages(st);
     migrateFusoAaStage(st);
     migrateLateAaMods(st);

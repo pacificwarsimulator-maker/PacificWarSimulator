@@ -47,15 +47,15 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇418・航空機408・陸上装備364の全1190件を収録',
-    all.length === 1190 && byKind('ship') === 418 && byKind('air') === 408 && byKind('ground') === 364,
+  check('兵器図鑑: 艦艇420・航空機408・陸上装備364の全1192件を収録',
+    all.length === 1192 && byKind('ship') === 420 && byKind('air') === 408 && byKind('ground') === 364,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   check('兵器図鑑: 全件に解説とゲームでの働きがある',
     all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1190件で全キーが実在兵器',
-    epKeys.length === 1190 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1192件で全キーが実在兵器',
+    epKeys.length === 1192 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // エピソード分類の削除（2026-12-21）: 全件にエピソードがあるため
   // 「エピソード有のみ」絞り込みと一覧の「／エピソード有」表示は不要。
@@ -81,7 +81,7 @@ try {
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
     check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（418件）', '航空機（408件）', '陸上装備（364件）'])
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（420件）', '航空機（408件）', '陸上装備（364件）'])
       && allCats.length === 33 && new Set(allCats).size === 33
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
@@ -125,7 +125,7 @@ try {
     const shipSelect = catSelect(enc.renderHtml({ kind: 'ship', category: 'LSV' }));
     check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
       allSelect.startsWith('<option value="all"')
-      && allSelect.includes('<optgroup label="艦艇（418件）">')
+      && allSelect.includes('<optgroup label="艦艇（420件）">')
       && allSelect.includes('<optgroup label="航空機（408件）">')
       && allSelect.includes('<optgroup label="陸上装備（364件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
@@ -881,6 +881,56 @@ try {
       && iseHybridBurning.includes('ship-detail-art-fallback')
       && !iseHybridCatalog.includes('<img') && iseHybridCatalog.includes('<svg'));
 
+    // 特設砲艦登録（2026-12-23）: 図鑑は通常絵のみ、艦艇詳細は
+    // 火災あり・大破で火災絵、特設駆潜艇・勢多型へ漏れない
+    const auxGunboatEntry = all.find((e) => e.kind === 'ship' && e.key === 'aux_gunboat');
+    const auxGunboatHtml = enc.detailHtml(auxGunboatEntry);
+    const auxSubchaserHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'aux_subchaser'));
+    const setaHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'seta_gunboat'));
+    const mkAuxGunboat = (hp, fire = 0) => ({ classKey: 'aux_gunboat',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const auxLayout = auxGunboatEntry.spec.layout || 'aux';
+    const auxCalm = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(100), '特設砲艦');
+    const auxHit = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(85), '特設砲艦');
+    const auxBurning = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(100, 1), '特設砲艦');
+    const auxHeavy = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(40), '特設砲艦');
+    const auxCatalog = ryujoUi.buildShipCatalogArt(auxLayout, 'aux_gunboat', '特設砲艦');
+    check('兵器イラスト: 特設砲艦は図鑑で通常絵のみ・特設駆潜艇へ漏れない',
+      all.filter((e) => e.key === 'aux_gunboat').length === 1
+      && enc.filterEntries({ query: '特設砲艦' })
+        .some((e) => e.key === 'aux_gunboat')
+      && auxGunboatHtml.includes('src="assets/weapon-art/ship/aux_gunboat.svg?v=')
+      && !auxGunboatHtml.includes('aux_gunboat_fire.svg')
+      && auxGunboatHtml.includes('特設砲艦')
+      && auxGunboatHtml.includes('12cm単装砲×1基(1門)')
+      && auxGunboatHtml.includes('width="1280" height="480"')
+      && auxGunboatHtml.includes('alt="特設砲艦のイラスト"')
+      && auxGunboatHtml.includes('onerror=')
+      && auxGunboatHtml.includes('enc-art-fallback')
+      && (auxGunboatHtml.match(/<img/g) || []).length === 1
+      && !auxSubchaserHtml.includes('<img')
+      && !setaHtml.includes('<img')
+      && manifest.path('ship', 'aux_gunboat', false)
+        === `assets/weapon-art/ship/aux_gunboat.svg?v=${manifest.ship.aux_gunboat[2]}`
+      && manifest.path('ship', 'aux_gunboat', true)
+        === `assets/weapon-art/ship/aux_gunboat_fire.svg?v=${manifest.shipFire.aux_gunboat[2]}`
+      && manifest.path('ship', 'aux_subchaser', false) === null
+      && manifest.path('ship', 'seta_gunboat', false) === null
+      && JSON.stringify(manifest.size('ship', 'aux_gunboat', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'aux_gunboat', true)) === '[1280,480]'
+      && manifest.ship.aux_gunboat[2] !== manifest.shipFire.aux_gunboat[2]
+      && auxCalm.includes('src="assets/weapon-art/ship/aux_gunboat.svg?v=')
+      && auxHit.includes('src="assets/weapon-art/ship/aux_gunboat.svg?v=')
+      && auxBurning.includes('src="assets/weapon-art/ship/aux_gunboat_fire.svg?v=')
+      && auxHeavy.includes('src="assets/weapon-art/ship/aux_gunboat_fire.svg?v=')
+      && auxBurning.includes('alt="特設砲艦のイラスト（火災・大破）"')
+      && auxBurning.includes('dataset.artFallback')
+      && auxBurning.includes("this.src='assets/weapon-art/ship/aux_gunboat.svg?v=")
+      && auxBurning.includes('ship-detail-art-fallback')
+      && !auxCatalog.includes('<img') && auxCatalog.includes('<svg'));
+
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -1169,8 +1219,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 21
-      && Object.keys(manifest.shipFire).length === 20
+      Object.keys(manifest.ship).length === 22
+      && Object.keys(manifest.shipFire).length === 21
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 6

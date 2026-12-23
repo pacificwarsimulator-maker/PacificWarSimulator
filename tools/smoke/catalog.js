@@ -415,9 +415,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が418/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が420/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦追加後）',
       added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 418
+      && Object.keys(ships.SHIP_CLASSES).length === 420
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 364,
       `added=${added.length}`);
@@ -505,6 +505,65 @@ try {
       check('長鯨統合: 帰還適用・遭遇抽出の後付け容器にも移行が配線されている',
         econSrc.includes('getLogi().migrateRemovedShipClasses?.(tacticalState)')
         && transSrc.includes('logi.migrateRemovedShipClasses?.(tac)'));
+    }
+    // 特設砲艦・特設駆潜艇の分割（2026-12-23）: 艦級分離・諸元・建造窓・
+    // 後継・派生親・ソ連哨戒艦・旧セーブ移行の回帰
+    {
+      const gun = ships.SHIP_CLASSES.aux_gunboat, sub = ships.SHIP_CLASSES.aux_subchaser,
+        suP = ships.SHIP_CLASSES.su_patrol_ship;
+      check('特設艦艇分割: 特設砲艦は砲撃寄り・特設駆潜艇は対潜寄りで独立艦級',
+        gun.name === '特設砲艦' && sub.name === '特設駆潜艇'
+        && gun.gunPower === 6 && gun.asw === 6 && gun.maxKt === 15 && gun.buoyancy === 24
+        && sub.gunPower === 4 && sub.asw === 13 && sub.maxKt === 12 && sub.buoyancy === 10
+        && gun.armament.main.includes('12cm単装砲×1基(1門)')
+        && sub.armament.depthCharge.includes('聴音機'));
+      const winGun = world.getProductionWindow('ship', 'aux_gunboat', 'JP');
+      const winSub = world.getProductionWindow('ship', 'aux_subchaser', 'JP');
+      check('特設艦艇分割: 建造窓1937〜1945年・後継表示・技術前提なし',
+        winGun.minYear === 1937 && winGun.maxYear === 1945 && winGun.successorKey === 'kaibokan_de'
+        && winSub.minYear === 1937 && winSub.maxYear === 1945 && winSub.successorKey === 'subchaser_no13'
+        && !winGun.reqTech && !winSub.reqTech
+        && winGun.buildDays === 63 && winSub.buildDays === 45);
+      check('特設艦艇分割: 派生（第十三号型・勢多型）の費用が従来水準を保つ',
+        JSON.stringify(ships.SHIP_CLASSES.subchaser_no13.build.cost) === '[100,88,150]'
+        && JSON.stringify(ships.SHIP_CLASSES.seta_gunboat.build.cost) === '[98,84,154]'
+        && ships.SHIP_CLASSES.subchaser_no13.asw === 19
+        && ships.SHIP_CLASSES.seta_gunboat.riverine === true);
+      const initFleets35 = world.createScenarioInitialFleets('long_1935_01_01',
+        world.createStrategicBases('long_1935_01_01'));
+      check('特設艦艇分割: ソ連哨戒艦は建造不可・上限4隻・初期艦隊4隻が付け替え済み',
+        suP.owner === 'SU' && !suP.build
+        && world.limitedCapOf('ship', 'su_patrol_ship')?.total === 4
+        && !world.SHIP_BUILD_CATALOG.some((c) => c.classKey === 'su_patrol_ship')
+        && initFleets35.filter((f) => f.owner === 'SU')
+          .flatMap((f) => f.ships).filter((sh) => sh.classKey === 'su_patrol_ship').length === 4
+        && !initFleets35.flatMap((f) => f.ships).some((sh) => sh.classKey === 'aux_gunboat'));
+      const stSplit = {
+        fleets: [{ id: 'su1', owner: 'SU', ships: [{ name: 'ヴォロフスキー', classKey: 'aux_gunboat' }] },
+          { id: 'jp1', owner: 'JP', ships: [{ name: '新京丸', classKey: 'aux_gunboat' }] },
+          { id: 'man1', owner: 'MAN', ships: [{ name: '満州砲艦', classKey: 'aux_gunboat' }] }],
+        buildQueue: [{ owner: 'SU', classKey: 'aux_gunboat' }, { owner: 'JP', classKey: 'aux_gunboat' }],
+        sunkShipRecords: [{ owner: 'SU', ship: { name: '沈没哨戒艦', classKey: 'aux_gunboat' } }],
+        limitedUnitLedger: { SU: { 'ship:aux_gunboat': 2 }, JP: { 'ship:aux_gunboat': 3 } },
+        intelCatalog: { JP: { ships: { aux_gunboat: { lv: 2, notes: ['x'] } } } },
+        beforeSnapshot: { ships: {
+          'SU|ヴォロフスキー|aux_gunboat|0': { owner: 'SU', name: 'ヴォロフスキー', classKey: 'aux_gunboat' },
+          'JP|新京丸|aux_gunboat|0': { owner: 'JP', name: '新京丸', classKey: 'aux_gunboat' } } }
+      };
+      api.migrateRemovedShipClasses(stSplit); api.migrateRemovedShipClasses(stSplit);
+      check('特設艦艇分割: 旧セーブ移行はSU所有分のみ哨戒艦へ（JP/MAN・図譜は不変・冪等）',
+        stSplit.fleets[0].ships[0].classKey === 'su_patrol_ship'
+        && stSplit.fleets[1].ships[0].classKey === 'aux_gunboat'
+        && stSplit.fleets[2].ships[0].classKey === 'aux_gunboat'
+        && stSplit.buildQueue[0].classKey === 'su_patrol_ship'
+        && stSplit.buildQueue[1].classKey === 'aux_gunboat'
+        && stSplit.sunkShipRecords[0].ship.classKey === 'su_patrol_ship'
+        && stSplit.limitedUnitLedger.SU['ship:su_patrol_ship'] === 2
+        && !('ship:aux_gunboat' in stSplit.limitedUnitLedger.SU)
+        && stSplit.limitedUnitLedger.JP['ship:aux_gunboat'] === 3
+        && stSplit.intelCatalog.JP.ships.aux_gunboat.lv === 2
+        && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('su_patrol_ship'))
+        && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('aux_gunboat')));
     }
     // 大和型3時期武装（2026-12-20 第1段階）: 艦級分割・改装経路・建造数値・
     // 空母化工期・旧セーブ移行・図鑑年代帯の回帰
